@@ -344,7 +344,7 @@ priv fn Desk.focus_stays_near(d: Desk)
     let s = d.fresh(false)?
     d.b.click("button[aria-label='Xóa đoạn 1']")?
     d.b.until("document.querySelector('[role=dialog]')?.contains(document.activeElement)")?
-    assert d.b.holds("document.querySelector('.topbar').matches('[inert]')")?
+    assert d.b.holds("document.querySelector(\"$RELOAD\").matches('[inert]') && !document.querySelector('[role=status]').closest('[inert]')")?
     d.press("Xóa")?
     d.b.until("!document.querySelector('[role=dialog]')")?
     assert d.b.holds("document.activeElement.closest('article')?.innerText.includes('Đoạn sau.')")?

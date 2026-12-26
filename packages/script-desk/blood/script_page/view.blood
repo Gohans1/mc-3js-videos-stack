@@ -8,7 +8,7 @@ pub fn Page.view(p: Page) -> Vec<dom.Node> {
         .with(dom.el("aside", "sidebar").attr("aria-label", "Kịch bản").flag("inert", covered)
             .with(dom.el("div", "brand").with(dom.el("span", "brand-icon").with(icon_book_open())).text("Script Desk"))
             .with_all(p.library()))
-        .with(p.top_bar().flag("inert", covered))
+        .with(p.top_bar())
         .with(p.editor().flag("inert", covered))
     if details { desk.kids.push(p.details().flag("inert", covered)) }
     let out: Vec<dom.Node> = [desk]
@@ -60,21 +60,23 @@ priv fn wide(class: str, label: str, move picture: dom.Node, busy: bool) -> dom.
     icon_button(class, label, picture).flag("disabled", busy).with(dom.el("span", "top-action-label").text(label))
 }
 
+/// Behind a dialog only the status stays live: a screen reader says nothing that changes inside `inert`.
 pub fn Page.top_bar(p: Page) -> dom.Node {
     let busy = p.is_busy()
+    let covered = p.window.is_some()
     let title = if p.script is .Some(script) { script.title.clone() } else { "" }
-    let name = dom.el("span", "breadcrumb")
-    let actions = dom.el("div", "top-actions")
-        .with(dom.el("span", "status").attr("role", "status").text(if p.doing is .Done(message) { message.clone() } else { "" }))
-        .with(press(icon_button("icon-button", "Tải lại dữ liệu", icon_refresh_cw()).flag("disabled", busy), .Reload))
+    let name = dom.el("span", "breadcrumb").flag("inert", covered)
+    let status = dom.el("span", "status").attr("role", "status").text(if p.doing is .Done(message) { message.clone() } else { "" })
+    let buttons: Vec<dom.Node> = [press(icon_button("icon-button", "Tải lại dữ liệu", icon_refresh_cw()).flag("disabled", busy), .Reload)]
     if p.script.is_some() {
         let toggle = if p.panel { "Ẩn chi tiết kịch bản" } else { "Hiện chi tiết kịch bản" }
-        actions.kids.push(press(wide("button quiet", "Sao chép lời đọc", icon_copy(), busy), .Copy(.Script)))
-        actions.kids.push(press(wide("button primary", "Lưu mốc", icon_history(), busy), .Snapshot))
-        actions.kids.push(press(person(icon_button("icon-button remove-button", "Xóa kịch bản", icon_trash_2()), "Xóa kịch bản").flag("disabled", busy), .Remove(.Script)))
-        actions.kids.push(press(icon_button("icon-button", toggle, if p.panel { icon_panel_right_close() } else { icon_panel_right_open() }).attr("aria-expanded", yes_no(p.panel)), .TogglePanel))
+        buttons.push(press(wide("button quiet", "Sao chép lời đọc", icon_copy(), busy), .Copy(.Script)))
+        buttons.push(press(wide("button primary", "Lưu mốc", icon_history(), busy), .Snapshot))
+        buttons.push(press(person(icon_button("icon-button remove-button", "Xóa kịch bản", icon_trash_2()), "Xóa kịch bản").flag("disabled", busy), .Remove(.Script)))
+        buttons.push(press(icon_button("icon-button", toggle, if p.panel { icon_panel_right_close() } else { icon_panel_right_open() }).attr("aria-expanded", yes_no(p.panel)), .TogglePanel))
     }
-    dom.el("header", "topbar").with(p.script_picker()).with(if p.script.is_some() { name.attr("title", title).text(title) } else { name.text("Kịch bản") }).with(actions)
+    dom.el("header", "topbar").with(p.script_picker().flag("inert", covered)).with(if p.script.is_some() { name.attr("title", title).text(title) } else { name.text("Kịch bản") })
+        .with(dom.el("div", "top-actions").with(status).with_all([b.clone().flag("inert", covered) for b in buttons]))
 }
 
 pub fn Page.editor(p: Page) -> dom.Node {
