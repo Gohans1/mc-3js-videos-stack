@@ -497,7 +497,7 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
             if !yes { return }
             save_note(mut model)
             let waiting: Vec<str> = []
-            for uid in model.refused.keys_view() { waiting.push(uid.to_owned()) }
+            for uid in model.refused.keys_view() { waiting.push(uid.clone()) }
             for uid in move waiting {
                 let .Some(note) = model.refused.remove(uid.clone()) else { continue }
                 model.outbox.push(.SetNote { uid, note })

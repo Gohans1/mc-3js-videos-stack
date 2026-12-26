@@ -135,7 +135,7 @@ priv fn title_bar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, sele
     let place = if selected.at is .Some(at) && s.rows.known { "${app.counted(at + 1)} of ${app.counted(s.rows.total)}" } else { "" }
     let place_w: f32 = if listed { s.fonts.width(place, app.SMALL) + 8.0 } else { 0.0 }
     let room = inner - place_w - if listed { 104.0 } else { 40.0 }
-    let names = if row.title.is_empty() { ["Opening…"] } else { s.fonts.wrapped(row.title, room, app.NAME, 3) }
+    let names: Vec<str> = if row.title.is_empty() { ["Opening…"] } else { s.fonts.wrapped(row.title, room, app.NAME, 3) }
     let more = (names.len() - 1).to_f32() * 20.0
     v.row("head", ui.Box { w: .Fill, h: .Fixed(app.BAR_H + more), gap: 4.0, align: .Center, style: look.side, pad: ui.Insets { left: PAD, top: 0.0, right: PAD - 8.0, bottom: 0.0, specified: true } }, |mut v| {
         v.col("words", ui.Box { w: .Fill, gap: 2.0 }, |mut v| {

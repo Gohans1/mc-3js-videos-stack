@@ -37,7 +37,8 @@ priv fn near_path(path: str) -> str {
         from = last
         last = i + 1
     }
-    path[from..].replace("/", " › ")
+    let near = "${path[from..]}"
+    near.replace("/", " › ")
 }
 
 /// What a card says under its name: a person's note, or YouTube's claim on a sound, or the rest of a
