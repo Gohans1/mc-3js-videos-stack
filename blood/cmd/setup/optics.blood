@@ -1,0 +1,217 @@
+/// `setup:optics`: small files of light and lens with a checksum each, and the GLSL studies.
+namespace setup
+
+const GROUPS: Vec<str> = ["gobos", "ies", "luts", "optics", "glsl-studies"]
+
+const OPTICS_HELP: str = """
+    Installs or checks MIT/CC0 lookdev optics, spectral LUTs, IES profiles, gobos, and GLSL studies in the local vault.
+
+    Usage (from the repo root):
+      bun run setup:optics                                          install all 5 groups into vault/
+      bun run setup:optics --only gobos,ies,luts,optics             install selected groups only
+      bun run setup:optics --only glsl-studies                      clone/index vault/glsl-studies
+      bun run setup:optics --check [--json]                         verify files and SHA-256 without downloading
+
+    Options:
+      --only <groups>  Comma-separated subset of: gobos, ies, luts, optics, glsl-studies
+      --check          Verify without downloading or cloning
+      --json           Print structured JSON summary to stdout
+    """
+
+@derive(std.Json)
+priv struct Group {
+    group: str
+    dir: str
+    ok: bool = false
+    total: u64 = 1
+    present: u64 = 0
+    downloaded: u64 = 0
+    missing: Vec<str> = []
+    mismatched: Vec<str> = []
+    @std.Json(rename: "indexCount", omit_empty: true) index_count: Option<u64> = .None
+    @std.Json(omit_empty: true) error: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct Optics { ok: bool, @std.Json(rename: "checkOnly") check_only: bool, local: str, groups: Vec<Group> }
+
+priv fn optics_list(root: str) -> std.json.Value needs { std.sys.Fs } { read_json("$root/scripts/real-asset/stock/optics.json") }
+
+priv fn sha_of(path: str) -> str needs { std.sys.Fs } { let bytes: Vec<u8> = std.sys.Fs.read(path) ?? []; files.sha256(bytes) }
+
+/// Why the file at `path` is not the one the list means.
+priv fn not_it(path: str, asset: std.json.Value) -> Option<str> needs { std.sys.Fs } {
+    let (name, sha) = (js.json.str(asset, "file") ?? "", js.json.str(asset, "sha256") ?? "")
+    let got = sha_of(path)
+    if got != sha { return .Some("$name SHA-256 mismatch (got $got, expected $sha)") }
+    let size = if (try std.sys.Fs.stat(path)) is .Ok(s) { s.len } else { 0 }
+    let wanted = js.json.whole(asset, "bytes") ?? 0
+    if size != wanted { .Some("$name size mismatch (got $size, expected $wanted)") } else { .None }
+}
+
+/// Downloads one file beside its place and moves it there when it is the right one.
+priv fn bring_asset(asset: std.json.Value, to: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { args.Halt, std.sys.IoError } {
+    let partial = web.beside(to, ".part")?
+    defer files.remove_quiet(partial)
+    web.download(js.json.str(asset, "sourceUrl") ?? "", partial, web.Wanted { headers: [], size: .None, timeout_ms: 120000 }) catch {
+        web.Down { why } => fail stop(why),
+        std.sys.IoError { kind, path } => fail std.sys.io(kind, path),
+    }
+    if not_it(partial, asset) is .Some(why) { fail stop(why) }
+    files.rename(partial, to)?
+}
+
+/// Checks a group of files, and unless `checks` brings what is missing or wrong.
+priv fn file_group(local: str, name: str, spec: std.json.Value, checks: bool, line: archives.Say) -> Group
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, web.Net } fails { std.sys.IoError }
+{
+    let assets = items_of(js.json.get(spec, "assets"))
+    let g = Group { group: name.clone(), dir: js.path.join(local, js.json.str(spec, "dir") ?? name), total: assets.len() }
+    for asset in assets {
+        let file = js.json.str(asset, "file") ?? ""
+        let to = js.path.join(g.dir, file)
+        let is_there = there(to)
+        if is_there && not_it(to, asset).is_none() { g.present += 1; continue }
+        if checks { if is_there { g.mismatched.push(file) } else { g.missing.push(file) }; continue }
+        let done = try bring_asset(asset, to)
+        if done is .Err(e) {
+            g.missing.push(file)
+            g.error = .Some(match e { args.Halt { err, .. } => err.trim(), std.sys.IoError { kind, path } => "${kind.message()}: $path" })
+            return g
+        }
+        g.downloaded += 1
+        g.present += 1
+    }
+    if !checks {
+        std.sys.Fs.make_dir_all(g.dir)?
+        let credit = [("license", js.json.get(spec, "license"))]
+        if js.json.str(spec, "source") is .Some(from) { credit.push(("source", .Str(from))) }
+        credit.push(("assets", js.json.get(spec, "assets")))
+        files.write(js.path.join(g.dir, "ATTRIBUTION.json"), "${js.stringify(object(credit), 2) ?? "null"}\n")?
+        line.line("$name: ${g.present}/${g.total} verified (${g.downloaded} downloaded)")
+    }
+    g.ok = g.missing.is_empty() && g.mismatched.is_empty()
+    g
+}
+
+priv fn git(words: Vec<str>, folder: str) -> (bool, str) needs { std.sys.Process } {
+    let cmd = std.sys.command("git")
+    cmd.args = words.clone()
+    cmd.cwd = folder.clone()
+    cmd.stdout = .Capture
+    cmd.stderr = .Capture
+    cmd.timeout_ns = 600_000_000_000
+    let done = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, .. } => return (false, kind.message()) }
+    let is_ok = done.status is .Code { code: 0 } && !done.timed_out
+    if is_ok { return (true, done.stdout.trim()) }
+    (false, if done.stderr.trim().is_empty() { done.stdout.trim() } else { done.stderr.trim() })
+}
+
+/// Clones the studies at their pinned commit. A clone that fails half way is removed, so the next run starts again.
+priv fn clone_studies(spec: std.json.Value, local: str, folder: str) -> Option<str> needs { std.sys.Fs, std.sys.Process } {
+    let commit = js.json.str(spec, "commit") ?? ""
+    let (cloned, why) = git(["clone", "--filter=blob:none", "--depth", "1", js.json.str(spec, "repo") ?? "", folder.clone()], local)
+    let trouble: Option<str> = if cloned { .None } else { .Some("git clone failed: $why") }
+    if cloned && !commit.is_empty() && git(["rev-parse", "HEAD"], folder).1 != commit {
+        let (fetched, no) = git(["fetch", "--depth", "1", "origin", commit.clone()], folder)
+        if !fetched { trouble = .Some("git fetch pinned commit $commit failed: $no") } else {
+            let (is_out, no) = git(["checkout", "--detach", "FETCH_HEAD"], folder)
+            if !is_out { trouble = .Some("git checkout pinned commit $commit failed: $no") }
+        }
+    }
+    if trouble.is_some() { std.sys.Fs.remove_tree(folder) ?? () }
+    trouble
+}
+
+priv fn study_group(local: str, spec: std.json.Value, checks: bool, line: archives.Say) -> Group
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError }
+{
+    let g = Group { group: "glsl-studies", dir: js.path.join(local, js.json.str(spec, "dir") ?? "glsl-studies") }
+    let index = js.path.join(g.dir, "index.json")
+    let has_studies = !categories_of(g.dir).is_empty()
+    if checks {
+        let doc = read_json(index)
+        let count = js.json.whole(doc, "count") ?? 0
+        if count > 0 && js.json.get(doc, "studies") is .List { .. } {
+            return Group { ok: true, total: count, present: count, index_count: .Some(count), ..g }
+        }
+        if there(index) && doc is .Null { g.mismatched = ["index.json"] } else { g.missing = [if has_studies { "index.json" } else { "glsl-studies" }] }
+        return g
+    }
+    std.sys.Fs.make_dir_all(local)?
+    if !there(js.path.join(g.dir, ".git")) && !has_studies {
+        line.line("cloning ${js.json.str(spec, "repo") ?? ""} into ${g.dir}")
+        if clone_studies(spec, local, g.dir) is .Some(why) {
+            g.missing = ["glsl-studies"]
+            g.error = .Some(why)
+            return g
+        }
+        g.downloaded = 1
+    }
+    let all = index_studies(g.dir, js.json.str(spec, "source") ?? "https://github.com/gokayfem/glsl-studies", js.json.str(spec, "license") ?? "MIT")
+    files.write(index, "${js.stringify(all, 2) ?? "null"}\n")?
+    line.line("glsl-studies: indexed ${all.count} studies across ${all.categories.len()} categories")
+    if all.count == 0 { g.missing = ["glsl-studies"] }
+    Group { ok: all.count > 0, total: all.count, present: all.count, index_count: .Some(all.count), ..g }
+}
+
+/// A group as `--check` prints it.
+priv fn Group.line(g: Group) -> str {
+    let detail = "${g.present}/${g.total}"
+    if !g.ok {
+        detail = "present $detail"
+        if !g.missing.is_empty() { detail.push(" missing=${g.missing.len()}") }
+        if !g.mismatched.is_empty() { detail.push(" mismatched=${g.mismatched.len()}") }
+    }
+    "${js.text.pad_end(g.group, 14)} ${js.text.pad_end(if g.ok { "ok" } else { "missing" }, 8)} $detail"
+}
+
+priv fn optics(v: vault.Vault, argv: Vec<str>) -> u8
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, web.Net } fails { args.Halt, std.sys.IoError }
+{
+    let given = args.read(args.Rules { help: OPTICS_HELP, options: ["--only GROUPS", "--check", "--json"], words: .Some(0) }, argv)?
+    let (picked, wrong) = pick(given.value("--only"), GROUPS)
+    if wrong is .Some(bad) { fail stop("unknown optics group $bad: expected ${std.text.join(GROUPS, ", ")}", 2) }
+    let (checks, as_json) = (given.has("--check"), given.has("--json"))
+    let line: archives.Say = if as_json { .Err } else { .Out }
+    let wanted = optics_list(v.root)
+    let done = Optics { ok: true, check_only: checks, local: v.local.clone(), groups: [] }
+    for name in picked {
+        let g = if name == "glsl-studies" { study_group(v.local, js.json.get(wanted, "glslStudies"), checks, line)? } else {
+            file_group(v.local, name, js.json.get(js.json.get(wanted, "groups"), name), checks, line)?
+        }
+        done.ok = done.ok && g.ok
+        done.groups.push(g)
+    }
+    if as_json { say(js.stringify(done, 2) ?? "null") } else if checks {
+        for g in done.groups { say(g.line()) }
+        if !done.ok { say("next: bun run setup:optics") }
+    } else if !done.ok {
+        let failed: Vec<str> = []
+        for g in done.groups { if !g.ok { failed.push(g.group.clone()); std.sys.Stdio.eprintln("${g.group} failed: ${g.error ?? "incomplete"}") } }
+        std.sys.Stdio.eprintln("next: bun run setup:optics --only ${std.text.join(failed, ",")}")
+    }
+    if done.ok { 0 } else { 1 }
+}
+
+test "files are checked, brought when missing and refused when they are not the ones listed" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-optics-")?
+        defer dir.close_quiet()
+        let root = js.path.resolve(dir.path(), "")
+        let text = "{\"dir\":\"gobos\",\"license\":\"CC0-1.0\",\"assets\":[{\"file\":\"sub/a.png\",\"sourceUrl\":\"https://x.y/a.png\",\"bytes\":3,\"sha256\":\"${files.sha256("abc")}\",\"license\":\"CC0-1.0\"}]}"
+        let spec = std.json.Value.parse(text)?
+        provide { web.Net.Recorded([web.Reply { url: "a.png", status: 200, body: "abX" }, web.Reply { url: "a.png", status: 200, body: "abc" }]) } {
+            let before = file_group(root, "gobos", spec, true, .Nowhere)?
+            assert !before.ok && before.missing == ["sub/a.png"] && before.line() == "gobos          missing  present 0/1 missing=1"
+            let wrong = file_group(root, "gobos", spec, false, .Nowhere)?
+            assert !wrong.ok && (wrong.error ?? "").starts_with("sub/a.png SHA-256 mismatch (got ") && names_in("$root/gobos/sub").is_empty()
+            let right = file_group(root, "gobos", spec, false, .Nowhere)?
+            assert right.ok && right.downloaded == 1 && std.sys.read_text("$root/gobos/sub/a.png")? == "abc"
+            assert file_group(root, "gobos", spec, false, .Nowhere)?.downloaded == 0
+            assert js.json.str(read_json("$root/gobos/ATTRIBUTION.json"), "license") == Option.Some("CC0-1.0")
+            std.sys.write_text("$root/gobos/sub/a.png", "abd")?
+            assert file_group(root, "gobos", spec, true, .Nowhere)?.line() == "gobos          missing  present 0/1 mismatched=1"
+        }
+    }
+}

@@ -1,0 +1,116 @@
+/// `setup:vault`: archives restored first, then what they did not hold is downloaded and built.
+namespace setup
+
+const FILL_HELP: str = """
+    Fills the local vault (vault/, vault.json "root") on a new machine, from the repo root: the Mixkit sound effects
+    (fetch:sfx), the sound vault (setup:sound) and the Minecraft sounds (setup:mc-sound).
+    Raw sound downloads stay under externalRoot (default E:/mc_vault, or MC_VAULT_EXTERNAL); runtime files stay in vault/.
+    A torrent pack, hours long, is named at the end for its own run. It first names every
+    tool missing from PATH, and stops when one it needs is.
+      bun run setup:vault
+      bun run setup:vault --vault-zip <core.zip> --vault-zip <heavy.zip>   restores private archives from bun run pack:vault first (repeatable)
+      bun run setup:vault --sound-zip <zip-or-link>                        restores a sound archive from bun run pack:sound
+    Google Drive share links ("anyone with the link") work; private links explain how to download in a browser first.
+    Downloads have time limits and every file is verified (hashes, WAV format); a rerun reuses what is already there.
+    Next: bun run setup:check.
+    """
+
+/// What the sound vault needs after the archives are back.
+priv enum Sound { Whole, NoLists, Missing }
+
+priv fn sound_state(local: str, restored: Vec<str>) -> Sound needs { std.sys.Fs } {
+    if !restored.contains("sound") { return .Missing }
+    if there("$local/sound/SOURCES.json") && there("$local/sound/PEAKS.json") { .Whole } else { .NoLists }
+}
+
+priv fn need(done: Ended, name: str) fails { args.Halt } {
+    if !done.is_ok() { fail stop("bun run $name failed (${done.code})${if done.why.is_empty() { "" } else { ": ${done.why}" }}") }
+}
+
+priv fn strings(v: std.json.Value) -> Vec<str> { let out: Vec<str> = []; for item in items_of(v) { if item is .Str(text) { out.push(text.clone()) } }; out }
+
+/// Downloads the raw packs that need no login; answers what waits for the user. `fetch_sound_raw.mjs` hands its result
+/// over only inside JavaScript.
+priv fn raw_packs(root: str) -> Vec<str> needs { std.sys.Process } fails { args.Halt } {
+    let cmd = std.sys.command("bun")
+    cmd.args = ["-e", "const { fetchSoundRaw } = await import('./scripts/fetch_sound_raw.mjs'); const r = await fetchSoundRaw({ torrents: false, log: console.error }); console.log(JSON.stringify(r))"]
+    cmd.cwd = root.clone()
+    cmd.stderr = .Inherit
+    cmd.timeout_ns = 4 * 3_600_000_000_000
+    let done = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, .. } => fail stop("cannot run bun: ${kind.message()}") }
+    if !(done.status is .Code { code: 0 }) { fail stop("Raw sound packs failed: see above. Run bun run setup:vault again.") }
+    let result = std.json.Value.parse(done.stdout.trim()) ?? std.json.Value.Null
+    let failed = strings(js.json.get(result, "failed"))
+    if !failed.is_empty() { fail stop("Raw sound packs failed: ${std.text.join(failed, ", ")}. Run bun run setup:vault again.") }
+    strings(js.json.get(result, "waiting"))
+}
+
+/// The game's jar: `setup:mc-sound` reads the English subtitles from it. Answers its version.
+priv fn game_jar(v: vault.Vault) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let game = js.json.get(read_json("${v.root}/scripts/vault-assets.json"), "minecraft")
+    let sha = js.json.str(game, "sha1") ?? ""
+    let _ = web.bring(js.json.str(game, "url") ?? "", js.path.join(v.local, "jar/client.jar"), .None, { path => sha1_of(path) == sha }) catch {
+        web.Down { why } => fail stop(why),
+        std.sys.IoError { kind, path } => fail std.sys.io(kind, path),
+    }
+    js.json.str(game, "version") ?? ""
+}
+
+priv fn sha1_of(path: str) -> str needs { std.sys.Fs } {
+    let h = std.crypto.Sha1.new()
+    h.update(std.sys.Fs.read(path) ?? [])
+    std.enc.hex_str_in(h.finish(), .Lower)
+}
+
+priv fn fill(v: vault.Vault, argv: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { archives.Bad, args.Halt, std.sys.IoError } {
+    let given = args.read(args.Rules { help: FILL_HELP, options: ["--vault-zip FILE", "--sound-zip FILE"], words: .Some(0) }, argv)?
+    let tools = missing_tools(v)
+    if !tools.stop.is_empty() { fail stop("Install these first, then run bun run setup:vault again:\n  ${std.text.join(tools.stop, "\n  ")}") }
+    let waiting = ["install $t" for t in tools.later]
+    for o in given.options { if no_archive(o.value ?? "", "vault archive")? is .Some(why) { fail stop(why) } }
+
+    let restored: Vec<str> = []
+    for o in given.options {
+        let (zip, is_mine) = archive(v, o.value ?? "", o.flag, "mc-films-archive")?
+        defer { if is_mine { files.remove_quiet(zip) } }
+        let done = if o.flag == "--sound-zip" { archives.restore_sound(zip, v.local, .Out)? } else { archives.restore_vault(zip, v.local, .Out)? }
+        for p in done.parts { if !restored.contains(p) { restored.push(p.clone()) } }
+    }
+
+    say("Light assets: ${v.local}. Downloads have time limits; verified files are reused on the next run.")
+    let version = game_jar(v)?
+    need(command(v.root, ["fetch:sfx"], 10), "fetch:sfx")?
+    match sound_state(v.local, restored) {
+        .Whole => say("Sound vault restored from archive (skipping raw sound packs and rebuild; run bun run setup:sound only to add new packs)."),
+        .NoLists => {
+            say("Raw sound packs skipped: the archive holds vault/sound (rebuilding missing sound metadata/peaks).")
+            need(command(v.root, ["setup:sound"], 240), "setup:sound")?
+        },
+        .Missing => {
+            if there(v.external) { waiting.append_move(raw_packs(v.root)?) } else {
+                waiting.push("raw sound packs (Kenney/Sonniss): create ${v.external} or set MC_VAULT_EXTERNAL, then bun run fetch:sound-raw (or restore with --vault-zip)")
+            }
+            need(command(v.root, ["setup:sound"], 240), "setup:sound")?
+        },
+    }
+    if restored.contains("mc-sound") && there("${v.local}/mc-sound/SOURCES.json") {
+        say("Minecraft sound vault restored from archive (skipping Modrinth sound downloads).")
+    } else { need(command(v.root, ["setup:mc-sound"], 15), "setup:mc-sound")? }
+    say("Light assets verified: Minecraft $version and curated sound vault.")
+    say("Runtime assets stay in the local vault; only raw downloads and backups use externalRoot.")
+    for w in waiting { say("Waiting for you: $w") }
+    0
+}
+
+test "the sound vault is built only as far as the archives left it unfinished" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("C:\\v\\sound")?
+        assert sound_state("C:/v", []) is .Missing
+        assert sound_state("C:/v", ["sound"]) is .NoLists
+        std.sys.write_text("C:\\v\\sound\\SOURCES.json", "{}")?
+        assert sound_state("C:/v", ["sound"]) is .NoLists
+        std.sys.write_text("C:\\v\\sound\\PEAKS.json", "{}")?
+        assert sound_state("C:/v", ["sound", "sfx"]) is .Whole
+        assert sound_state("C:/v", ["sfx"]) is .Missing
+    }
+}

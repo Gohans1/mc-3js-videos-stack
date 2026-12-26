@@ -1,0 +1,188 @@
+/// The index of the GLSL studies: what `bun run shader` searches.
+namespace setup
+
+@derive(std.Json)
+priv struct Study {
+    id: str
+    category: str
+    number: str
+    name: str
+    path: str
+    live: str
+    standalone: bool
+    lines: u64
+    @std.Json(rename: "liveLines") live_lines: u64
+    summary: str
+    tags: Vec<str>
+}
+
+@derive(std.Json)
+priv struct Studies { source: str, license: str, count: u64, categories: Vec<str>, studies: Vec<Study> }
+
+priv fn is_slug(text: str) -> bool { !text.is_empty() && [text.byte(i) for i in 0..text.len()].all { c => std.text.is_ascii_digit(c) || (c >= 'a' && c <= 'z') || c == '_' } }
+
+/// `12_soft_shadow` of `12_soft_shadow.glsl`; `None` for any other name.
+priv fn stem_of(file: str) -> Option<str> {
+    if !file.ends_with(".glsl") || file.len() < 9 { return .None }
+    let stem = file[..file.len() - 5].clone()
+    let is_study = std.text.is_ascii_digit(stem.byte(0)) && std.text.is_ascii_digit(stem.byte(1)) && stem.byte(2) == '_' && is_slug(stem[3..])
+    if is_study { .Some(stem) } else { .None }
+}
+
+priv fn in_order(names: Vec<str>) -> Vec<str> { let out = names.clone(); out.sort(); out }
+
+/// The studies in one category's `lib`; `00_` are shared parts, not studies.
+priv fn files_of(folder: str, category: str) -> Vec<str> needs { std.sys.Fs } {
+    in_order([f.clone() for f in names_in("$folder/$category/lib") if stem_of(f).is_some() && !f.starts_with("00_")])
+}
+
+priv fn categories_of(folder: str) -> Vec<str> needs { std.sys.Fs } {
+    let skipped = [".git", ".github", "common", "tools", "previews", "node_modules"]
+    in_order([n.clone() for n in names_in(folder) if !skipped.contains(n) && is_folder("$folder/$n") && !files_of(folder, n).is_empty()])
+}
+
+/// The study a link in a README leads to, below `under`.
+priv fn linked(target: str, under: str) -> Option<str> {
+    for sub in ["lib/", "animated/"] { if target.starts_with("$under$sub") { return stem_of(target[under.len() + sub.len()..]) } }
+    .None
+}
+
+/// `[title](target)` links in `text`.
+priv fn links(text: str) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let from: u64 = 0
+    while true {
+        let mid = text.find_from("](", from) ?? break
+        from = mid + 2
+        let end = text.find_from(")", from) ?? break
+        let start = mid
+        while start > 0 && !['[', ']', '\n'].contains(text.byte(start - 1)) { start -= 1 }
+        if start < mid && start > 0 && text.byte(start - 1) == '[' { out.push((text[start..mid].clone(), text[from..end].clone())) }
+    }
+    out
+}
+
+/// Titles by study: the category's own pages first, then the pictures of the front page.
+priv fn titles(folder: str, category: str) -> Map<str, str> needs { std.sys.Fs } {
+    let out: Map<str, str> = Map.new()
+    for name in in_order(names_in("$folder/$category")) {
+        let is_gallery = name.starts_with("gallery-") && name.ends_with(".md") && name.len() > 11 && std.num.parse_u64(name[8..name.len() - 3]) is .Some(_)
+        if name != "README.md" && !is_gallery { continue }
+        for (title, target) in links(std.sys.Fs.read_text("$folder/$category/$name") ?? "") {
+            if linked(target, "") is .Some(stem) { if !title.trim().is_empty() { out.insert(stem, title.trim().clone()) } }
+        }
+    }
+    let front = std.sys.Fs.read_text("$folder/README.md") ?? ""
+    let from: u64 = 0
+    while true {
+        // [![title](picture)](category/lib/12_name.glsl)
+        let at = front.find_from("[![", from) ?? break
+        from = at + 3
+        let mid = front.find_from("](", from) ?? break
+        let end = front.find_from(")", mid) ?? break
+        if front[from..mid].contains("]") || !front[end..].starts_with(")](") { continue }
+        let last = front.find_from(")", end + 1) ?? break
+        if linked(front[end + 3..last], "$category/") is .Some(stem) {
+            let title = front[from..mid].trim()
+            if !title.is_empty() && !out.contains_str(stem) { out.insert(stem, title.clone()) }
+        }
+    }
+    out
+}
+
+priv fn count_lines(text: str) -> u64 {
+    if text.is_empty() { return 0 }
+    let body = if text.ends_with("\n") { text[..text.len() - 1] } else { text[..] }
+    body.split("\n").len()
+}
+
+/// `soft_shadow` as `Soft shadow`.
+priv fn spoken(slug: str) -> str {
+    let words = [w.clone() for w in slug.split("_") if !w.is_empty()]
+    if words.is_empty() { return slug.clone() }
+    let text = std.text.join(words, " ")
+    "${std.text.upper(text[..1])}${text[1..]}"
+}
+
+/// The first line of the comment a study opens with that says something.
+priv fn summary_of(source: str, fallback: str) -> str {
+    let lines = source.split("\n")
+    for i in 0..std.num.min(24, lines.len()) {
+        let line = lines[i].trim()
+        if line.is_empty() || line.starts_with("#version") || line.starts_with("precision ") { continue }
+        if !line.starts_with("//") { break }
+        let at: u64 = 0
+        while at < line.len() && line.byte(at) == '/' { at += 1 }
+        let text = line[at..].trim()
+        let small = std.text.lower(text)
+        if small.starts_with("credit:") || small.starts_with("credits:") { continue }
+        let rest = text.clone()
+        for mark in ["=", "-", "*", "#", "_", "~", "·", " ", "\t"] { rest = rest.replace(mark, "") }
+        if !rest.is_empty() { return js.text.take(text, 180) }
+    }
+    fallback.clone()
+}
+
+/// Words of three letters or more, without addresses.
+priv fn tags_of(text: str) -> Vec<str> {
+    let small = std.text.lower(text)
+    let out: Vec<str> = []
+    for part in small.split_whitespace() {
+        let web_at = std.num.min(part.find("http://") ?? part.len(), part.find("https://") ?? part.len())
+        let from: u64 = 0
+        for i in 0..web_at + 1 {
+            if i < web_at && std.text.is_ascii_alnum(part.byte(i)) { continue }
+            if i - from >= 3 { let word = part[from..i].clone(); if !out.contains(word) { out.push(word) } }
+            from = i + 1
+        }
+    }
+    in_order(out)
+}
+
+priv fn index_studies(folder: str, source: str, license: str) -> Studies needs { std.sys.Fs } {
+    let out = Studies { source: source.clone(), license: license.clone(), count: 0, categories: categories_of(folder), studies: [] }
+    for category in out.categories.clone() {
+        let named = titles(folder, category)
+        for file in files_of(folder, category) {
+            let stem = stem_of(file) ?? continue
+            let (path, moving) = ("$category/lib/$file", "$category/animated/$file")
+            let text = std.sys.Fs.read_text("$folder/$path") ?? ""
+            let is_alone = text.trim().starts_with("#version") || !there("$folder/$moving")
+            let lines = count_lines(text)
+            let name = named.lookup_str(stem) ?? spoken(stem[3..].clone())
+            let summary = summary_of(text, name)
+            out.studies.push(Study {
+                id: "$category/${stem[..2]}", category: category.clone(), number: stem[..2].clone(), name: name.clone(), path: path.clone()
+                live: if is_alone { path } else { moving.clone() }, standalone: is_alone, lines
+                live_lines: if is_alone { lines } else { count_lines(std.sys.Fs.read_text("$folder/$moving") ?? "") }
+                tags: tags_of("$category $name $summary"), summary
+            })
+        }
+    }
+    out.count = out.studies.len()
+    out
+}
+
+test "studies are named from their pages, summed up from their first comment and tagged" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("C:\\s\\noise\\lib")?
+        std.sys.Fs.make_dir_all("C:\\s\\noise\\animated")?
+        std.sys.Fs.make_dir_all("C:\\s\\tools\\lib")?
+        std.sys.write_text("C:\\s\\tools\\lib\\01_x.glsl", "x")?
+        std.sys.write_text("C:\\s\\noise\\lib\\00_common.glsl", "x")?
+        std.sys.write_text("C:\\s\\noise\\lib\\01_value_noise.glsl", "// =====\n// Credits: me\n// Smooth value noise, see https://a.b/c-d\nfloat a;\n")?
+        std.sys.write_text("C:\\s\\noise\\animated\\01_value_noise.glsl", "#version 300 es\nvoid main() {}")?
+        std.sys.write_text("C:\\s\\noise\\lib\\02_fbm.glsl", "#version 300 es\nfloat b;")?
+        std.sys.write_text("C:\\s\\noise\\lib\\03_ridge_lines.glsl", "float c;\n")?
+        std.sys.write_text("C:\\s\\noise\\README.md", "- [Value Noise](lib/01_value_noise.glsl) and [other](x.md)")?
+        std.sys.write_text("C:\\s\\README.md", "[![Not this](a.png)](noise/lib/01_value_noise.glsl) [![Fractal sum](b.png)](noise/animated/02_fbm.glsl)")?
+        let all = index_studies("C:/s", "src", "MIT")
+        assert all.count == 3 && all.categories == ["noise"]
+        let a = all.studies[0]
+        assert a.id == "noise/01" && a.name == "Value Noise" && a.summary == "Smooth value noise, see https://a.b/c-d"
+        assert a.live == "noise/animated/01_value_noise.glsl" && !a.standalone && a.lines == 4 && a.live_lines == 2
+        assert a.tags == ["noise", "see", "smooth", "value"]
+        assert all.studies[1].name == "Fractal sum" && all.studies[1].standalone && all.studies[1].live == "noise/lib/02_fbm.glsl"
+        assert all.studies[2].name == "Ridge lines" && all.studies[2].summary == "Ridge lines"
+    }
+}

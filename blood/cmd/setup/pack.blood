@@ -1,0 +1,92 @@
+/// `pack:vault`: the vault as private archives for a new machine.
+namespace setup
+
+priv fn pack_help() -> str {
+    """
+    Packs pure static vault assets into private ZIP64 archives (excluding vault/tools/ and vault/cache/) for fast new-machine setup.
+
+    Usage (from the repo root):
+      bun run pack:vault                          writes TWO split archives into externalRoot (or vault):
+                                                    mc-films-vault-core-<date>.zip   (${std.text.join(archives.CORE_DIRS, ", ")}, ${std.text.join(archives.CORE_FILES, ", ")})
+                                                    mc-films-vault-heavy-<date>.zip  (${std.text.join(archives.HEAVY_DIRS, ", ")})
+      bun run pack:vault D:/backup                writes both split archives into directory D:/backup
+      bun run pack:vault --part core [out]        writes only the light core archive (~1.2 GB, easy to re-pack after adding mods)
+      bun run pack:vault --part heavy [out]       writes only the heavy archive (~13.8 GB: sound, openfilm, references)
+      bun run pack:vault --part all [out]         writes one single archive of all pure assets (still excludes tools/ and cache/)
+      bun run pack:vault --part real [out]        opt-in: packs <externalRoot>/real + vault/tools/mpfb into mc-films-vault-real-<date>.zip
+
+    Options:
+      --part <split|core|heavy|all|real>          which archive set to build (default: split)
+      --json                                      print one JSON summary to stdout; progress goes to stderr
+
+    Restore on a new machine:
+      bun run setup --vault-zip <core.zip> --vault-zip <heavy.zip>
+      bun run setup --real-zip <real.zip>      (--part real)
+
+    Keep these archives private: they contain Sonniss and Mojang assets that cannot be redistributed.
+    Local Python venvs and AI checkpoints in vault/tools/ are intentionally excluded; install tools cleanly on the new machine (INSTALL.md).
+    """
+}
+
+/// A path as people paste it into a command.
+priv fn shown(path: str) -> str {
+    let text = if path.starts_with("\\\\") { path.clone() } else { js.path.posix(path) }
+    if text.contains(" ") || text.contains("\t") { "\"$text\"" } else { text }
+}
+
+/// Where the archives go: a folder, or the file itself.
+priv struct Target { folder: str, file: Option<str> }
+
+priv fn target_of(v: vault.Vault, typed: Option<str>, part: str) -> Target needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    let word = typed ?? return Target { folder: if there(v.external) { v.external.clone() } else { v.local.clone() }, file: .None }
+    let path = js.path.absolute(word)?
+    let is_zip = std.text.lower(word).ends_with(".zip")
+    let blocks = there(path) && !is_folder(path)
+    if part == "split" {
+        if is_zip || blocks { fail stop("split mode writes two archives (core and heavy): pass a directory instead of $word, or pass --part core|heavy|all|real", 2) }
+        return Target { folder: path, file: .None }
+    }
+    if is_zip && is_folder(path) { fail stop("output path $word is an existing directory, not a .zip file", 2) }
+    if !is_zip && blocks { fail stop("output path $word is an existing file: pass a directory or a .zip path with --part $part", 2) }
+    if is_zip { Target { folder: js.path.parent(path), file: .Some(path) } } else { Target { folder: path, file: .None } }
+}
+
+priv fn pack(v: vault.Vault, argv: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { archives.Bad, args.Halt, std.sys.IoError } {
+    let given = args.read(args.Rules { help: pack_help(), options: ["--part NAME", "--json"], words: .Some(1) }, argv)?
+    let asked = given.values("--part")
+    if asked.len() > 1 { fail stop("--part may only be given once (--help for everything)", 2) }
+    let part = asked.get_cloned(0) ?? "split"
+    if !["split", "core", "heavy", "all", "real"].contains(part) { fail stop("unknown --part ${std.json.encode(part)}: expected split, core, heavy, all, or real (--help for everything)", 2) }
+    let target = target_of(v, given.words.get_cloned(0), part)?
+    let line: archives.Say = if given.has("--json") { .Err } else { .Out }
+    let date = js.iso(std.sys.Clock.wall())[..10].clone()
+
+    let made: Vec<(str, str, archives.Packed)> = []
+    let names: Vec<str> = if part == "split" { ["core", "heavy"] } else { [part.clone()] }
+    for name in names {
+        let out = target.file ?? js.path.join(target.folder, "mc-films-vault-$name-$date.zip")
+        let done = try {
+            match name {
+                "real" => archives.pack_real(v.local, v.external, out, line)?,
+                "core" => archives.pack_vault(v.local, out, .Core, line)?,
+                "heavy" => archives.pack_vault(v.local, out, .Heavy, line)?,
+                _ => archives.pack_vault(v.local, out, .All, line)?,
+            }
+        } catch {
+            archives.Bad { why } => {
+                if part != "split" { fail archives.Bad { why } }
+                line.line("$name: skipped (no matching files in ${v.local})")
+                continue
+            },
+            std.sys.IoError { kind, path } => fail std.sys.io(kind, path),
+        }
+        made.push((name.clone(), out, done))
+    }
+    if made.is_empty() { fail archives.Bad { why: "No matching vault assets found in ${v.local}." } }
+    let next = if part == "real" { "bun run setup --real-zip ${shown(made[0].1)}" } else { "bun run setup ${std.text.join(["--vault-zip ${shown(m.1)}" for m in made], " ")}" }
+    if given.has("--json") {
+        let all = [object([("part", .Str(m.0.clone())), ("out", .Str(m.1.clone())), ("files", whole(m.2.files)), ("bytes", whole(m.2.bytes)), ("parts", texts(m.2.parts))]) for m in made]
+        say(js.stringify(object([("archives", list(all)), ("next", .Str(next))]), 0) ?? "null")
+    } else { say("next: $next") }
+    0
+}
