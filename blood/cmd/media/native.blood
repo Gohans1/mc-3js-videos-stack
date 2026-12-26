@@ -55,7 +55,7 @@ priv fn native_ask(t: Tool, argv: Vec<str>) -> NativeAsk needs { std.sys.Fs, std
 priv fn native_plan(t: Tool, argv: Vec<str>) -> Plan needs { std.sys.Fs, std.sys.Process } fails { args.Halt, Fault, std.sys.IoError } {
     let a = native_ask(t, argv)?
     let needed: Vec<str> = [t.at(t.text("binary"))]
-    for path in [a.model, a.projector, a.soundfont] { if path is .Some(p) { needed.push(p.clone()) } }
+    for path in [a.model.clone(), a.projector.clone(), a.soundfont.clone()] { if path is .Some(p) { needed.push(p.clone()) } }
     for path in js.json.strs(js.json.get(t.about, "requiredFiles")) { needed.push(t.at(path)) }
     let about = Doc.of([
         ("tool", .Str(t.id.clone())), ("source", some_str(a.source)), ("clock", .Str("input-file seconds")), ("fromSeconds", py.real(a.start)), ("toSeconds", some_real(a.end))
