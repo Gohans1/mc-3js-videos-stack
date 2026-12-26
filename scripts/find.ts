@@ -3468,6 +3468,11 @@ export async function run(
         markStarred([...localEntries(fold), ...(await loadObjects())], stars.shown()),
         includeBanned,
       );
+    if (!asked && !sources && !jev && !set.has("--semantic"))
+      return applySoundKit(
+        markStarred([...localEntries(fold), ...filmWorldEntries()], stars.shown()),
+        includeBanned,
+      );
     return entriesOf(fold, includeBanned);
   };
   const useKit = set.has("--kit"),

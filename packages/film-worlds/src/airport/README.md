@@ -4,7 +4,7 @@ An invented airport, Halven International, with its airline Northway, one Boeing
 
 ## Take only what you need
 
-The whole airport is about 1 GB. It comes apart in three sizes; each brings only its own files. `bun run find queue --kind prop/airport` (or scanner, boarding, loading, reclaim, house) lists all three with their size, and `bun run find --show <id>` prints the command.
+The whole airport is about 1 GB. It comes apart in three sizes; each brings only its own files. `bun run find queue` (or scanner, boarding, loading, reclaim, house; add `--kind prop/airport` to see this world only) lists all three with their size, and `bun run find --show <id>` prints the command.
 
 **An area**: one whole place with its baked light, sky, people and motion. The names and the size of each on disk are in [Areas](#areas); several go with commas.
 
