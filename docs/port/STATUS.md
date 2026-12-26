@@ -29,7 +29,8 @@ Limits: 15 agents at once, all Opus 5.6 medium, at most four in the quiet hours.
 | shader-tool | the shader skill's commands in Blood, its GLSL untouched. Not started; the WGSL version (19b31674) belongs to `webgpu-port` | - | - |
 | camera-lab interface, server and tools | what is not picture | - | - |
 | studio-films (Live Studio Lite inside Blood Studio) | a category of its own, first of the Live Studio ones, once blood-studio is merged and the `lite-*` and `ui-lite-*` recordings exist (phone included): 35 files, see the charter. Steps: 1 every function of Lite in Blood Studio with one film, web and phone; 2 every film of a folder; 3 the native window; 4 Tailscale and several devices | two seats, one of them on a phone-sized screen and over Tailscale | - |
-| Live Studio: render pipeline, server and CLI, full UI, checks | need live-studio-spec | - | - |
+| studio-rooms (the full Live Studio inside Blood Studio) | after studio-films. Order: 1 editor without stage, 2 the 3D stage in a page of its own, 3 sound, camera and text tools, one room or panel at a time; each step meets the budgets before the next begins. `packages/live-studio/perf/NOTES.md` says where the time goes today | two seats, one of them only for speed and memory | - |
+| Live Studio: render pipeline, server and CLI, checks | need live-studio-spec | - | - |
 | skills and docs | last | - | - |
 | third-party notices | last | - | - |
 
