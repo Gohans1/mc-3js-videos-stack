@@ -60,7 +60,6 @@
     "setup:mc-sound": "bun node_modules/live-studio/wrong-place.mjs setup:mc-sound",
     "setup:real": "bun node_modules/live-studio/wrong-place.mjs setup:real",
     "setup:baku": "bun node_modules/live-studio/wrong-place.mjs setup:baku",
-    "script-desk": "bun node_modules/live-studio/wrong-place.mjs script-desk",
     "camera-lab": "bun node_modules/live-studio/wrong-place.mjs camera-lab",
     "camera-lab:build": "bun node_modules/live-studio/wrong-place.mjs camera-lab:build",
     "voice:mobile": "bun node_modules/live-studio/wrong-place.mjs voice:mobile",

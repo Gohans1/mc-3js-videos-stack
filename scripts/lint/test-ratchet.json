@@ -172,9 +172,6 @@
     "packages/live-studio/test/voice-region-waveform-dom.test.mjs": {
       "loc": 769
     },
-    "packages/script-desk/editor-dom.test.mjs": {
-      "testInLoop": 1
-    },
     "scripts/test/film-bootstrap.test.mjs": {
       "sourceGrep": 1
     }
