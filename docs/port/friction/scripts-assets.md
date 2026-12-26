@@ -13,3 +13,7 @@ The same as `scripts-find.md`, number 2. `blood/lib/web` gives the request to `c
 ## 3. `find` on a text fails where other searches answer
 
 `str.find` and `str.rfind` fail with `NotFound`, `std.bytes.find` answers the end of the range, and `Vec` searches answer an `Option`. Each call needs a look at the source.
+
+## 4. A checkout that has built before hides a missing row in `package.lock`
+
+`scripts-find` added `bsqlite` to four `package.blood` files without running `mc blood pkg lock`. Its own checkout goes on working, because `mc.cmd` fetches only while `dist\bin\mc.exe` is missing. A new checkout stops at `` package.lock: `bsqlite` exceeds its package.blood edge: the dep has no locked entry ``, and cannot build the `mc` it needs to write the lock. Way out: put an `mc.exe` of another checkout in `dist\bin`, run `mc blood pkg lock`, delete that program and run `mc.cmd` again.
