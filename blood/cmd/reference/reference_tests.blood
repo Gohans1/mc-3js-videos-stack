@@ -200,7 +200,7 @@ test "a pair that fails or runs out of time leaves the earlier one" {
         std.sys.Fs.make_dir_all("$here/tmp")?
         let patch = std.sys.EnvPatch.new().set("TEMP", "$here/tmp")?.set("TMP", "$here/tmp")?.set("TMPDIR", "$here/tmp")?
         provide { std.sys.Env.Overlay(patch) } {
-            assert run(here, ["sidebyside", "$here/long.mp4", "$here/long.mp4", "--out", kept, "--minutes", "0.01"])?.code == 1
+            assert run(here, ["sidebyside", "$here/long.mp4", "$here/long.mp4", "--out", kept.clone(), "--minutes", "0.01"])?.code == 1
         }
         assert files.read(kept)? == "prior-bytes" && std.sys.Fs.list("$here/tmp")?.is_empty()
     }

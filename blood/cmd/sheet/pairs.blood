@@ -26,7 +26,7 @@ priv fn write_ref(typed: Vec<str>, reference: str, out: str, per_sheet: Option<u
     try { r.extract([r.nearest(s)? for s in seconds], frames, exact)? } catch { t => fail stop("could not build --ref contact sheet from $reference: ${t.why}", 1) }
     let tiles: Vec<Tile> = []
     for i in 0..stills.len() {
-        let left = Side { path: frames[i].clone(), cut: .Nothing, name: reference }
+        let left = Side { path: frames[i].clone(), cut: .Nothing, name: reference.clone() }
         let right = Side { path: stills[i].clone(), cut: .LikeLeft, name: stills[i].clone() }
         tiles.push(.Two { pair: Pair { left, right, panel: PANEL, tags: ("REF", "OURS") } })
     }

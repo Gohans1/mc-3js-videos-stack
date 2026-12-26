@@ -84,7 +84,7 @@ test "a cut is drawn to, any folder name will do, and words outlive a broken vid
         let at = scenes.find_index({ e => std.json.encode(js.json.get(e, "reasons")).contains("\"scene-estimate\"") })
         assert at is .Some(i) && js.json.number(scenes[i], "sourceTime") == Option.Some(1.0)
         let out = js.path.resolve(here, "ký tự 100% và %03d")
-        let file = word(entries(done(run(here, ["inspect", video.clone(), "--at", "0.5", "--frames", "1", "--out", out])?)?)[0], "frame")
+        let file = word(entries(done(run(here, ["inspect", video.clone(), "--at", "0.5", "--frames", "1", "--out", out.clone()])?)?)[0], "frame")
         assert is_file(file) && file.starts_with(out)
         put_file("$here/corrupt.mkv", "not a video")?
         put_file("$here/speech.json", "[{\"start\":0.125,\"end\":1.5,\"text\":\"survives\"}]")?

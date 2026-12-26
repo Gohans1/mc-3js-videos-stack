@@ -315,7 +315,7 @@ priv fn show_video(a: Ask, s: Source, mode: Mode, here: str)
         let picks = [pictures.index_at(s.ours.times, t - s.start)? for t in seconds]
         s.ours.extract(picks, ["$tmp/still_${pictures.second_text(t)}s.jpg" for t in seconds], a.is_exact)?
     } catch { t => fail stop("ffmpeg could not read frames from $typed: ${t.why}", 1) }
-    finish(Stills { folder: tmp, prefix: "still_", name: "sheet_${stem(typed)}_${p.tag}", out, crop: a.crop.clone() }, p.after, here)?
+    finish(Stills { folder: tmp.clone(), prefix: "still_", name: "sheet_${stem(typed)}_${p.tag}", out, crop: a.crop.clone() }, p.after, here)?
 }
 
 /// Lays the stills out and says what to open.
@@ -361,7 +361,7 @@ priv fn review_video(a: Ask, s: Source, mode: Mode, here: str)
     }
     let reference: Option<str> = .None
     if a.vs is .Some(file) { reference = .Some(js.path.resolve(here, file)) } else if a.compare is .Some(file) { reference = .Some(js.path.resolve(here, file)) }
-    let job = Job { ours: s.ours, start: s.start, clock: s.clock, is_overview, times, reference, grid, is_exact: a.is_exact }
+    let job = Job { ours: s.ours.clone(), start: s.start, clock: s.clock, is_overview, times, reference, grid, is_exact: a.is_exact }
     let looks = job.run(context_of(here, s.render, s.clock), if place is .Folder(path) { .Some(path.clone()) } else { .None }, here)?
     if place is .Picture(path) {
         for i in 0..looks.len() {
