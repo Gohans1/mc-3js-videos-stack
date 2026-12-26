@@ -6,7 +6,7 @@ The orchestrator updates this after every change. Child threads branch from `blo
 
 Limits: 15 agents at once, all Opus 5.6 medium, at most four in the quiet hours. RAM is the real limit: read free RAM in one step and start agents in the next, only above 4 GB. The account limit cuts every agent off after about five hours of full load: resume the same threads after the reset.
 
-**Heavy work:** one job at a time on the whole computer, through the queue in `E:/mc-webgpu/scratch/owner/`; the rules are in the charter. Blood jobs go before WebGPU jobs.
+**Heavy work:** one job at a time on the whole computer, through the queue in `E:/mc-webgpu/scratch/owner/`; the rules are in the charter. Since 2026-12-26 it is first come, first served; before, a step could wait 79 minutes while others passed it. Start run scripts detached: a background command of an agent ends after two hours. Blood jobs go before WebGPU jobs.
 
 **Order of heavy jobs:** 1 Blood 0.0.23; 2 film-physics, scripts-find, script-desk as they finish; 3 blood-studio; 4 live-studio-spec (5 to 9 hours, resumable); 5 the later categories; WebGPU jobs fill every gap in which no Blood job is ready.
 
@@ -20,7 +20,7 @@ Limits: 15 agents at once, all Opus 5.6 medium, at most four in the quiet hours.
 | scripts-find | resumed 2026-12-26 00:55 | - | - |
 | script-desk | resumed 2026-12-26 00:55 | - | - |
 | blood-studio | done at 2484b80f: 87 Blood and 45 TypeScript tests, lint 0, desktop builds; pictures in `E:/mc-webgpu/scratch/blood-studio/after`. Still owed: speed old against new (`run/run-all.ps1`, needs a calm evening), rows of `blood.ts` and `toolbar.ts`, a folder opened by address can lie outside the visible part of the sidebar, real Minecraft sounds never tried. After the merge its packages get a `studio_` prefix | seats A (code, server, safety) and B (looks, grouping, defects from pictures and code) may read by day; seat C, an ordinary user, needs the running app: after 18:00 | - |
-| live-studio-spec | 79f3ec13: player and 39 proof cases written, nothing recorded with this version; run `E:/mc-webgpu/scratch/live-studio-spec/run/run-all.ps1`. The help line of `baku` was reworded on purpose. Must also hold the proof that a finished video does not change: frames, sound samples and FFmpeg arguments of old and new | two reviewers after the run | - |
+| live-studio-spec | 1f48a4da: the proof that a finished video does not change is recorded from the original: draft, 1440p and 1080p final, stills, sound mix and poster repeat exactly (frames to the encoder, sound samples, FFmpeg arguments), both deliberate faults caught; joined spans to record again. Still 5 to 9 hours: the behaviour recordings, their replay, the version without Minecraft, inventory, timings. First place tonight: `E:/mc-webgpu/scratch/live-studio-spec/run/run-all.ps1` | two reviewers after the run | - |
 | issue-writer | 33b4ae88: 7 new drafts from blood-core, 3 withdrawn, 23 in all; reproductions wait for Blood 0.0.23, then one fresh review | first 19 passed in round 3 (seat A 1, seat B 0) | first 19 |
 | scripts-assets | - | - | - |
 | scripts-sound | - | - | - |
