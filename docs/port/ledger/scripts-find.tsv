@@ -115,8 +115,8 @@ scripts/evals/load/frame.mjs	blood	todo	waits for the live-studio categories: bu
 scripts/evals/load/grade.mjs	blood	todo	waits for the live-studio categories: opens a page through packages/film-stage/test/gpu.ts
 scripts/evals/load/profile.ts	blood	todo	waits for the live-studio categories: Chrome profile of run.ts, built on scripts/webview-profile.ts (scripts-ops)
 scripts/evals/load/run.ts	blood	todo	waits for the live-studio categories: starts live.mjs and shares gpu-lock.mjs, kill-process.mjs and chrome-path.mjs with the render
-scripts/evals/semantic/known-item.json	data	done	
-scripts/evals/semantic/scenes-pilot.json	data	done	
+scripts/evals/semantic/known-item.json	data	done	read by the port; its Minecraft block and item cases go with the Minecraft removal
+scripts/evals/semantic/scenes-pilot.json	data	done	read by the port; its Minecraft block and item cases go with the Minecraft removal
 scripts/evals/shelf/cases/dev.tsv	data	done	
 scripts/evals/shelf/cases/holdout.tsv	data	done	
 scripts/evals/shelf/run.ts	blood	todo	waits for scripts-assets: tests real-asset/ledger, meaning and shelf
