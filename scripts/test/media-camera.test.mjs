@@ -5,12 +5,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { mediaPython } from "../media/home.mjs";
 import { cameraAt, FPS, markerFrames, markerVideo, tableShot, testVideo } from "./pinhole.mjs";
 
-const worker = fileURLToPath(new URL("../media/camera.py", import.meta.url));
+const MEDIA = fileURLToPath(new URL("../../dist/bin/media.exe", import.meta.url));
+/** The folder of the run that `media camera` made for these words. */
+const solved = (video, shot, out) => {
+  const run = spawnSync(MEDIA, ["camera", "solve", video, "--shot", shot, "--out", out], {
+    encoding: "utf8",
+    timeout: 120000,
+  });
+  expect(run.status, run.stdout + run.stderr).toBe(0);
+  return JSON.parse(run.stdout).folder;
+};
 
-test.skipIf(!existsSync(mediaPython("camera")))(
+test(
   "camera solve recovers known camera path and lens with subpixel reprojection",
   () => {
     const dir = mkdtempSync(join(tmpdir(), "camera-solve-"));
@@ -19,13 +27,7 @@ test.skipIf(!existsSync(mediaPython("camera")))(
       const made = spawnSync("ffmpeg", [...testVideo, video], { encoding: "utf8", timeout: 10000 });
       expect(made.status, made.stderr).toBe(0);
       writeFileSync(join(dir, "shot.json"), JSON.stringify(tableShot()));
-      const out = join(dir, "out");
-      const run = spawnSync(
-        mediaPython("camera"),
-        ["-B", worker, "solve", video, "--shot", join(dir, "shot.json"), "--out", out],
-        { encoding: "utf8", timeout: 120000 },
-      );
-      expect(run.status, run.stdout + run.stderr).toBe(0);
+      const out = solved(video, join(dir, "shot.json"), join(dir, "out"));
       const report = JSON.parse(readFileSync(join(out, "solve.json"), "utf8"));
       expect(report.fov).toBeCloseTo(40, 0);
       expect(report.summary.solved).toBe(13);
@@ -42,7 +44,7 @@ test.skipIf(!existsSync(mediaPython("camera")))(
   150000,
 );
 
-test.skipIf(!existsSync(mediaPython("camera")))(
+test(
   "camera solve tracks points smoothly across frames between sparse keyed seconds",
   () => {
     const dir = mkdtempSync(join(tmpdir(), "camera-solve-track-"));
@@ -58,13 +60,7 @@ test.skipIf(!existsSync(mediaPython("camera")))(
         join(dir, "shot.json"),
         JSON.stringify(tableShot({ frames: [0, 12], track: true, shake: 0.08 })),
       );
-      const out = join(dir, "out");
-      const run = spawnSync(
-        mediaPython("camera"),
-        ["-B", worker, "solve", video, "--shot", join(dir, "shot.json"), "--out", out],
-        { encoding: "utf8", timeout: 120000 },
-      );
-      expect(run.status, run.stdout + run.stderr).toBe(0);
+      const out = solved(video, join(dir, "shot.json"), join(dir, "out"));
       const report = JSON.parse(readFileSync(join(out, "solve.json"), "utf8"));
       expect(report.summary.solved).toBe(13);
       const off = report.keys.map((k, frame) =>

@@ -161,3 +161,19 @@ test "a track's filters act as the same filters on the clip" {
         assert filtered < open / 5.0
     }
 }
+
+test "drive pushes a hot sound into the limiter, not over it" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("mc-mix-drive-")?
+        defer dir.close_quiet()
+        made_film(dir.path(), [
+            ("src/edit.json", "{'end': 1, 'voice': {'warp': [], 'lines': []}}")
+            ("package.json", "{'live-studio': {}}")
+            ("src/timeline/audio.json", "{'voice': false, 'drive': 6, 'beds': [], 'sfx': [{'name': 'hit', 'at': 0.1, 'gain': 6}]}")
+        ])?
+        made_sound(dir.path(), "sound/sfx/hit.wav", "0.99*sin(2*PI*12000*t):s=48000:d=0.3")?
+        let x = mixed(dir.path(), How {})?
+        assert x.len() == 96000
+        assert ffmpeg.loudness(js.path.resolve(dir.path(), "out.wav"))?.peak <= -6.5
+    }
+}

@@ -259,3 +259,19 @@ test "a cutoff that jumps leaves no click" {
     for i in 1..1024 { most = std.num.max(most, (out[2 * i] - out[2 * i - 2]).abs()) }
     assert most < 0.1
 }
+
+test "a placed sound is heard as the studio plays it" {
+    // Pan, gain and cutoff from live-studio's app/sound/spatial.ts.
+    let front = Camera { at: Point { x: 0.0, y: 1.6, z: 5.0 }, toward: Point { x: 0.0, y: 1.6, z: 0.0 }, up: .None, roll: 0.0 }
+    let near = Point { x: 3.0, y: 1.6, z: 2.0 }
+    let a = Placement { at: .Some(near), target: .None, offset: .None, ref_distance: 2.0, max_distance: 30.0, rolloff: 1.2, occlusion: 0.25, air: true }.heard(front, near)
+    assert (a.pan - 0.7071067811865476).abs() < 1e-9 && (a.gain - 0.3677121980720855).abs() < 1e-9 && (a.cutoff - 7425.375075264608).abs() < 1e-6
+    let rolled = Camera { at: Point { x: -2.0, y: 3.0, z: -4.0 }, toward: Point { x: 1.0, y: 1.5, z: 2.0 }, up: .None, roll: 0.4 }
+    let behind = Point { x: -12.0, y: 5.0, z: -9.0 }
+    let b = Placement { at: .Some(behind), target: .None, offset: .None, ref_distance: 1.5, max_distance: 50.0, rolloff: 0.8, occlusion: 0.7, air: true }.heard(rolled, behind)
+    assert (b.pan - 0.5440011183321213).abs() < 1e-9 && (b.gain - 0.09828202641446834).abs() < 1e-9 && (b.cutoff - 1247.8360157567524).abs() < 1e-6
+    let moved = plain(near)
+    moved.offset = .Some(Point { x: 1.0, y: 2.0, z: 3.0 })
+    let at = moved.source(.None)
+    assert at.x == 4.0 && at.y == 3.6 && at.z == 5.0
+}
