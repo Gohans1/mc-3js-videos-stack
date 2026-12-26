@@ -1,0 +1,82 @@
+/// What the film plays at a second: its shot and its words, as the timeline is now.
+namespace sheet
+
+const TIMELINE_S: u64 = 30
+
+priv struct Line { text: str, from: std.json.Value, to: std.json.Value }
+
+priv struct Context {
+    status: str
+    reason: str
+    /// The file the cuts come from; `None` when shots cannot be told.
+    shots: Option<str> = .None
+    /// The film's timeline is the one this video shows.
+    is_fresh: bool = false
+    cut_status: str = ""
+    shot_reason: str = ""
+    cuts: Vec<f64> = []
+    lines: Vec<Line> = []
+}
+
+priv fn known(value: std.json.Value) -> bool {
+    match value { .Null => false, .Bool(on) => on, .Str(text) => !text.is_empty(), .List { items } => items.len() > 0, .Number(n) => (std.num.parse_f64(n.text) ?? 0.0) != 0.0, .Object { .. } => true }
+}
+
+priv fn context_of(here: str, r: studio.Render, clock: Clock) -> Context needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let no = { status: str, reason: str => Context { status, reason } }
+    if !is_file("$here/src/scene.ts") || !is_file("$here/package.json") { return no("unavailable", "no registered film timeline") }
+    if r.trouble is .Some(why) { return no("unavailable", why) }
+    if !r.is_render() { return no("foreign", "video is not a recognized film render; timeline associations omitted") }
+    if r.why_stale() is .Some(why) { return no("stale", why) }
+    if clock == .Manual { return no("manual-offset", "--start changes this render's offset; timeline associations omitted") }
+    let out = Context { status: "unavailable", reason: "", is_fresh: true }
+    if js.json.get(r.cuts, "times") is .List { items } {
+        out.shots = .Some(js.json.str(r.cuts, "file") ?? "")
+        out.cut_status = js.json.str(r.cuts, "status") ?? ""
+        let all: Vec<f64> = []
+        for i in 0..items.len() { if items.get(i) is .Number(n) { all.push(std.num.parse_f64(n.text) ?? 0.0) } }
+        out.cuts = rising(all)
+    } else {
+        out.shot_reason = js.json.str(r.cuts, "reason") ?? "no current cut metadata"
+    }
+    let doc = studio.cues(here, TIMELINE_S) catch { studio.NoCues { why } =>
+        out.reason = "narration context unavailable: $why; bun run voice:cues --json"
+        return out
+    }
+    let muted = js.json.get(doc, "voiceMuted")
+    let lines = js.json.get(doc, "lines")
+    (out.status, out.reason) = if known(js.json.get(doc, "voiceOff")) { ("off", "narration is disabled in the current timeline") } else if known(muted) {
+        ("muted", "narration track ${if muted is .Str(name) { name.clone() } else { std.json.encode(muted) }} is muted")
+    } else if known(js.json.get(doc, "unlaid")) || known(js.json.get(doc, "unplaced")) {
+        ("planning", "takes are not assembled; bun run voice:assemble then voice:cues")
+    } else if known(js.json.get(doc, "audioFault")) { ("unavailable", js.json.str(doc, "audioFault") ?? "") } else if !known(lines) {
+        ("unavailable", "no narration timing available; bun run voice:cues explains it")
+    } else { ("ready", "narration positions from bun run voice:cues --json") }
+    if out.status == "ready" && lines is .List { items } {
+        for i in 0..items.len() {
+            let one = items.get(i)
+            out.lines.push(Line { text: js.json.str(one, "text") ?? "", from: js.json.get(one, "s"), to: js.json.get(one, "e") })
+        }
+    }
+    out
+}
+
+priv fn number_of(v: std.json.Value) -> f64 { if v is .Number(n) { std.num.parse_f64(n.text) ?? 0.0 } else { 0.0 } }
+
+/// The line heard at `second`.
+priv fn Context.line_at(c: Context, second: f64) -> Option<Line> {
+    for l in c.lines { if number_of(l.from) <= second && second < number_of(l.to) { return .Some(l.clone()) } }
+    .None
+}
+
+/// How long the film plays, 0 when nobody knows. Asks `scripts/at.ts`.
+priv fn film_length(here: str) -> f64 needs { std.sys.Fs, std.sys.Process } {
+    if !is_file("$here/src/scene.ts") { return 0.0 }
+    let root = (try repo.root()?).ok() ?? return 0.0
+    let cmd = std.sys.command("bun")
+    cmd.args = ["-e", "import { whatsAt } from ${std.json.encode(js.path.posix(js.path.resolve(root, "scripts/at.ts")))}; console.log(whatsAt(process.cwd(), 0).length)"]
+    cmd.cwd = here.clone()
+    cmd.timeout_ns = TIMELINE_S * 1_000_000_000
+    let done = (try std.sys.Process.run_status(cmd)).ok() ?? return 0.0
+    if done.status is .Code { code: 0 } { py.float(done.stdout.trim()) ?? 0.0 } else { 0.0 }
+}

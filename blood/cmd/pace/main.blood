@@ -89,18 +89,9 @@ priv fn pictures(ask: Ask) -> (Vec<u8>, u64) needs { std.sys.Clock, std.sys.Proc
     (all, size)
 }
 
-/// The words the narration plans to say, or a line on why they are not known. Asks `voice:cues`.
+/// The words the narration plans to say, or a line on why they are not known. 
 priv fn words_of(project: str) -> (Vec<Word>, Option<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    let missing = { why: str => (Vec<Word>.new(), Option.Some("narration not read ($why): the holds are said without it; bun run voice:cues says why")) }
-    let root = (try repo.root()?).ok() ?? return missing("this repository was not found")
-    let cmd = std.sys.command("bun")
-    cmd.args = [js.path.resolve(root, "scripts/voice/cues.ts"), "--json"]
-    cmd.cwd = project.clone()
-    cmd.env = (try proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?)?).ok() ?? return missing("the environment is not UTF-8")
-    cmd.timeout_ns = 60_000_000_000
-    let done = (try std.sys.Process.run_status(cmd)).ok() ?? return missing("bun could not run")
-    if !(done.status is .Code { code: 0 }) { return missing([line.clone() for line in done.stderr.lines()].get_cloned(0) ?? "it failed") }
-    let doc = std.json.Value.parse(done.stdout) ?? return missing("it wrote no JSON")
+    let doc = studio.cues(project) catch { studio.NoCues { why } => return ([], .Some("narration not read ($why): the holds are said without it; bun run voice:cues says why")) }
     for no in ["voiceOff", "voiceMuted", "audioFault"] {
         let v = js.json.get(doc, no)
         if !(v is .Null || v is .Bool(false)) { return ([], .None) }

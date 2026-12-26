@@ -10,9 +10,8 @@ Package {
         Dep { name: "image", source: .Blood, caps: [] },
         Dep { name: "js", source: .Path { path: "../../lib/js" } },
         Dep { name: "pictures", source: .Path { path: "../../lib/pictures" } },
-        Dep { name: "proc", source: .Path { path: "../../lib/proc" }, allow_ffi: true },
         Dep { name: "py", source: .Path { path: "../../lib/py" } },
         Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
-        Dep { name: "studio", source: .Path { path: "../../lib/studio" } },
+        Dep { name: "studio", source: .Path { path: "../../lib/studio" }, allow_ffi: true },
     ]
 }
