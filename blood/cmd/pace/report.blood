@@ -1,0 +1,180 @@
+/// What the measurements say, line by line.
+namespace pace
+
+/// How far a pixel moves, of 255, before it counts as changed.
+const CHANGED: i32 = 24
+/// The share of the frame that must change to make a new picture.
+const SHARE: f64 = 0.3333333333333333
+
+priv struct Word { w: str, s: f64, e: f64 }
+
+/// A stretch of the film, in heard seconds.
+@derive(Copy)
+priv struct Stretch { a: f64, b: f64 }
+
+priv fn Stretch.len(s: Stretch) -> f64 { s.b - s.a }
+
+/// The seconds that bring a new picture: every cut, and every frame a third of which differs from the last new one.
+/// `frames` holds pictures of `size` bytes, `fps` a second; `cuts` rise.
+priv fn new_pictures(frames: [u8], size: u64, fps: f64, cuts: Vec<f64>) -> Vec<f64> {
+    let out: Vec<f64> = []
+    let anchor: Option<u64> = .None
+    let c: u64 = 0
+    let count = frames.len() / size
+    for i in 0..count {
+        let t = i.to_f64() / fps
+        let next = c
+        while c < cuts.len() && cuts[c] <= t + 1e-9 {
+            if cuts[c] > 0.0 { out.push(cuts[c]) }
+            c += 1
+        }
+        if anchor is .Some(last) {
+            if next == c {
+                if changed(frames[last * size..(last + 1) * size], frames[i * size..(i + 1) * size]).to_f64() / size.to_f64() < SHARE - 1e-9 { continue }
+                out.push(t)
+            }
+        } else { out.push(t) }
+        anchor = .Some(i)
+    }
+    while c < cuts.len() && cuts[c] < count.to_f64() / fps { out.push(cuts[c]); c += 1 }
+    out
+}
+
+/// How many pixels differ clearly.
+priv fn changed(a: [u8], b: [u8]) -> u64 {
+    let n: u64 = 0
+    for k in 0..a.len() { if (a[k].to_i32() - b[k].to_i32()).abs() > CHANGED { n += 1 } }
+    n
+}
+
+priv fn stills(news: Vec<f64>, length: f64) -> Vec<Stretch> {
+    [Stretch { a: news[i], b: if i + 1 < news.len() { news[i + 1] } else { length } } for i in 0..news.len()]
+}
+
+/// The longest first; equal ones stay in order.
+priv fn longest_first(move all: Vec<Stretch>) -> Vec<Stretch> {
+    all.sort_by { (p: Stretch, q: Stretch) -> std.Ordering => if q.len() < p.len() { .Less } else if q.len() > p.len() { .Greater } else { .Equal } }
+    all
+}
+
+priv fn first(all: Vec<Stretch>, most: u64) -> Vec<Stretch> { [all[i] for i in 0..std.num.min(all.len(), most)] }
+
+priv fn s2(x: f64) -> str { js.fixed(x, 2) }
+
+/// `5.00-25.00`.
+priv fn Stretch.text(s: Stretch) -> str { "${s2(s.a)}-${s2(s.b)}" }
+
+/// The narration between two seconds, `None` when nobody speaks.
+priv fn said(words: Vec<Word>, s: Stretch) -> Option<str> {
+    let text = std.text.join([w.w.clone() for w in words if w.e > s.a && w.s < s.b], " ")
+    if text.is_empty() { return .None }
+    .Some(if js.text.length(text) > 70 { "\"${js.text.take(text, 69)}…\"" } else { "\"$text\"" })
+}
+
+priv struct Measured {
+    length: f64
+    /// Rising.
+    cuts: Vec<f64>
+    news: Vec<f64>
+    words: Vec<Word>
+    /// From how many seconds a still picture is a hold.
+    hold: f64
+    /// A 9:16 film, read against Shorts.
+    short: bool = false
+}
+
+/// The mean shot of each quarter of the film, by where the middle of a shot lies.
+priv fn quarters(shots: Vec<Stretch>, length: f64) -> str {
+    let out: Vec<str> = []
+    for q in 0..4 {
+        let (from, to) = (q.to_f64() * length / 4.0, (q + 1).to_f64() * length / 4.0)
+        let (sum, n) = (0.0, 0.0)
+        for s in shots {
+            let middle = (s.a + s.b) / 2.0
+            if middle >= from && middle < to { sum += s.len(); n += 1.0 }
+        }
+        out.push(if n > 0.0 { js.fixed(sum / n, 1) } else { "-" })
+    }
+    std.text.join(out, " ")
+}
+
+priv fn report(m: Measured) -> Vec<str> {
+    let edges = [0.0]
+    for c in m.cuts { if c > 0.0 && c < m.length { edges.push(c) } }
+    edges.push(m.length)
+    let shots: Vec<Stretch> = [Stretch { a: edges[i], b: edges[i + 1] } for i in 0..edges.len() - 1]
+    let by_length = longest_first(shots.clone())
+    let count = shots.len().to_f64()
+    let mean = m.length / count
+    // The middle of the rising lengths, which here fall.
+    let median = by_length[shots.len() - 1 - shots.len() / 2].len()
+    let square: f64 = 0.0
+    for s in shots { square += (s.len() - mean) * (s.len() - mean) }
+    let spread = (square / count).sqrt() / mean
+    let gaps = stills(m.news, m.length)
+    let holds = [g for g in gaps if g.len() >= m.hold]
+    let near = first(longest_first([g for g in gaps if g.len() < m.hold]), 3)
+    let spoken = holds.count { g => said(m.words, g).is_some() }
+    let out: Vec<str> = []
+    out.push("shots: ${shots.len()}, mean ${s2(mean)} s, median ${s2(median)} s (${if m.short { "popular Shorts: about 2.5-4.7 s" } else { "popular films since 2000: about 4 s" }})")
+    out.push("  longest: ${std.text.join(["${s.text()} (${s2(s.len())} s)" for s in first(by_length, 3)], ", ")}")
+    out.push("  lengths vary by ${js.number((spread * 100.0 + 0.5).floor())}% of the mean (shots all one length read flat: mix short, medium, long)")
+    out.push("  mean by quarter of the film: ${quarters(shots, m.length)} s (${if m.short { "a Short opens at full pace and keeps the picture switching steadily to the end" } else { "films tend to open on longer shots and shorten into the climax" }})")
+    out.push("new pictures: ${m.news.len() - 1}, one every ${s2(m.length / m.news.len().to_f64())} s")
+    for g in holds { out.push("  HOLD ${g.text()} (${js.fixed(g.len(), 1)} s) with no new picture; narration there: ${said(m.words, g) ?? "no narration"}") }
+    if spoken > 0 { out.push("  a hold under narration: cut to what the words say, or move the camera; keep it when the stillness is the point") }
+    if holds.len() > spoken { out.push("  a hold with nothing said: a cut, a camera move or something moving in the frame, or keep it as a breath before what comes") }
+    if !near.is_empty() { out.push("  longest stills under ${js.number(m.hold)} s: ${std.text.join(["${g.text()} (${js.fixed(g.len(), 1)} s)" for g in near], ", ")}") }
+    out.push(opening(m))
+    let worst = longest_first(holds.clone()).get_cloned(0) ?? (near.get_cloned(0) ?? Stretch { a: 0.0, b: 0.0 })
+    let mid = js.number(js.rounded((worst.a + worst.b) / 2.0, 2))
+    let second_picture = m.news.get_cloned(1) ?? m.length
+    out.push(if m.short && second_picture > 2.0 {
+        "next: bun run render stills --at 1 shows the opening picture; a cut, a camera move or motion inside 2 s holds the swipe"
+    } else {
+        "next: bun run at $mid names what plays in the longest still; bun run render stills --at $mid to look"
+    })
+    out
+}
+
+priv fn opening(m: Measured) -> str {
+    let opens_in = if m.short { 3.0 } else { 30.0 }
+    let n = m.news.count { t => t > 0.0 && t < opens_in }
+    if m.short {
+        let change = if m.news.get_cloned(1) is .Some(t) { "the picture first changes at ${s2(t)}" } else { "the picture never changes" }
+        return "first 3 s: $n new pictures, $change (YouTube counts who stays past a Short's first seconds; viral Shorts change the picture within about 2 s)"
+    }
+    let cut = "no cut"
+    for c in m.cuts { if c > 0.0 { cut = "the first cut at ${s2(c)}"; break } }
+    "first 30 s: $n new pictures, $cut (YouTube judges an intro by who still watches at 30 s)"
+}
+
+/// `count` pictures of 8x6 pixels, each filled with `v` but for its first `changed` rows, which are white.
+priv fn flat(count: u64, v: u8, white: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for _ in 0..count { for i in 0..48 { out.push(if i < white * 8 { 255 } else { v }) } }
+    out
+}
+
+test "new pictures are cuts, gradual changes that add up, and cuts between samples" {
+    let gradual = flat(10, 0, 0)
+    for k in 1..=6 { gradual.append_move(flat(1, 0, k)) }
+    gradual.append_move(flat(14, 255, 0))
+    assert new_pictures(gradual, 48, 10.0, [2.5]) == [0.0, 1.1, 1.3, 1.5, 2.5]
+    let same = flat(15, 0, 0)
+    assert new_pictures(same, 48, 10.0, [0.0, 1.004, 1.065, 1.093, 1.453, 1.5]) == [0.0, 1.004, 1.065, 1.093, 1.453]
+}
+
+test "a film's holds are read with the narration, a Short by its first three seconds" {
+    let film = std.text.join(report(Measured {
+        length: 40.0, cuts: [5.0, 25.0], news: [0.0, 5.0, 25.0, 26.0, 28.0, 31.0, 33.0, 35.0, 37.0]
+        words: [Word { w: "the", s: 10.0, e: 10.2 }, Word { w: "door", s: 10.3, e: 10.6 }, Word { w: "opens.", s: 10.7, e: 11.2 }], hold: 8.0
+    }), "\n")
+    assert film.contains("longest: 5.00-25.00 (20.00 s)")
+    assert film.contains("  HOLD 5.00-25.00 (20.0 s) with no new picture; narration there: \"the door opens.\"")
+    assert film.contains("first 30 s: 4 new pictures, the first cut at 5.00")
+    let short = std.text.join(report(Measured { length: 30.0, cuts: [], news: [0.0, 6.9], words: [Word { w: "listen", s: 6.7, e: 7.4 }], hold: 5.0, short: true }), "\n")
+    assert short.contains("popular Shorts")
+    assert short.contains("first 3 s: 0 new pictures, the picture first changes at 6.90")
+    assert !short.contains("first 30 s") && !short.contains("popular films")
+}
