@@ -24,7 +24,7 @@ test "opening a form shows it and puts the caret at its end" {
     let s = stage()
     let reply = s.take(event(.Edit { beat: "b" }))
     assert reply.effects == [dom.Effect.Focus { selector: FORM_FIELD, caret: .Some(3), scroll: true }]
-    assert s.page.view(mut dom.Parts {})[0].find("aria-label", "Nội dung đoạn 2").is_some()
+    assert s.page.view(mut s.shown.parts)[0].find("aria-label", "Nội dung đoạn 2").is_some()
 }
 
 test "keys of an input method are not the form's" {

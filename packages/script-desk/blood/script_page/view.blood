@@ -112,7 +112,7 @@ pub fn Page.script_editor(p: Page, script: Script, mut parts: dom.Parts) -> dom.
     let selected = if p.selected() is .Some(beat) { beat.id.clone() } else { "" }
     let state = "$version ${p.is_busy()} ${p.is_dirty()} ${p.is_adding()}"
     for i in 0..script.beats.len() {
-        let id: view str = script.beats[i].id
+        let id = script.beats[i].id.clone()
         let is_selected = id == selected
         beats.kids.push(if p.is_open(id) { p.beat_card(script, i, is_selected) } else {
             parts.part(id, "$state $i $is_selected") { p.beat_card(script, i, is_selected) }
