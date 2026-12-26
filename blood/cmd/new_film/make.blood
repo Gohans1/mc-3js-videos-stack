@@ -43,7 +43,7 @@ priv fn free_port(root: str, films: Vec<str>, ask: Ask) -> u64 needs { std.sys.F
     let others: Vec<str> = [js.path.resolve(packages, "$name/package.json") for name in names_in(packages)]
     others.push(js.path.resolve(root, "package.json"))
     for file in others {
-        if is_there(file) { taken ||= js.json.str(package_of(root, file)?, "name") == Option.Some(ask.name.clone()) }
+        if is_there(file) { if js.json.str(package_of(root, file)?, "name") == Option.Some(ask.name.clone()) { taken = true } }
     }
     if taken { fail stop(2, "workspace package \"${ask.name}\" exists already; choose another film name.\nnext: bun run new-film <different-name> [port]") }
     let port = FIRST_PORT
