@@ -298,7 +298,7 @@ pub fn Job.run(j: Job, context: Context, folder: Option<str>, here: str) -> Vec<
     let name = safe(stem(j.ours.video))
     let to = if folder is .Some(path) { std.sys.Fs.make_dir_all(path)?; path.clone() } else { js.path.resolve(files.fresh_folder("$here/renders", "review_${name}_")?, "") }
     let film_end = if context.is_fresh { film_length(here) } else { 0.0 }
-    let x = Index { job: j, context, entries: [], folder: to, film_end }
+    let x = Index { job: j.clone(), context, entries: [], folder: to, film_end }
     for i in 0..j.times.len() {
         let beside = if j.is_overview { "tile" } else { "vs" }
         let own = if !j.is_overview { "frame" } else if j.reference.is_some() { "ours" } else { "tile" }

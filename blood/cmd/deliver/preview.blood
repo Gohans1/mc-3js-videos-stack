@@ -5,7 +5,6 @@ namespace deliver
 const OFF_GRID: f64 = 0.001
 
 /// The width and bitrate of a preview.
-@derive(Copy)
 priv struct Target { width: u64, bitrate: str }
 
 const WIDE: Target = Target { width: 2560, bitrate: "4M" }
@@ -53,7 +52,7 @@ priv fn tool(args: Vec<str>, seconds: u64) needs { std.sys.Clock, std.sys.Proces
     let _ = ffmpeg.run("ffmpeg", args, seconds) catch { f => fail Failure { why: "${f.said}${f.text()}" } }
 }
 
-priv fn target(shown: pictures.Size) -> Target { if shown.width >= shown.height { WIDE } else if shown.width >= 1440 { UPRIGHT } else { UPRIGHT_1080 } }
+priv fn target(shown: pictures.Size) -> Target { if shown.width >= shown.height { WIDE.clone() } else if shown.width >= 1440 { UPRIGHT.clone() } else { UPRIGHT_1080.clone() } }
 
 /// The size on screen of a stored format, with square pixels.
 priv fn shown_size(shape: Shape, pic: std.json.Value) -> pictures.Size {

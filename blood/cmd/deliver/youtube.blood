@@ -24,7 +24,7 @@ priv fn youtube(s: Stretch, film: Option<studio.Render>) -> Previewed
 {
     for part in s.formats {
         if part.from > py.round(s.first, 9) && part.from < py.round(s.stop, 9) {
-            return failed("Cannot compare CAMBI across a picture-format change at ${pictures.second_text(part.from)} file seconds. Choose a range on one side of the change or normalize the source first.")
+            return failed("Cannot compare CAMBI across a picture-format change at ${pictures.second_text(part.from)} file seconds. Choose a range on one side of the change or normalize the source first.")?
         }
     }
     let shown = shown_size(format_at(s.formats, s.first), s.pic)
@@ -66,8 +66,8 @@ priv fn compare(s: Stretch, g: Grid, preview: str, times: Vec<f64>, folder: str,
         let whole: Vec<str> = ["-t", py.number(s.stop - s.first + 1.0 / g.rate)]
         let after = cambi(preview, whole, g.scale, g.deadline, "$tmp/cambi_preview.json")?
         compared(before, after, g, s)
-    } catch { Failure { why } => return failed("CAMBI banding measurement failed: $why") }
-    if all.is_empty() { return failed("CAMBI returned no matching source/preview samples") }
+    } catch { Failure { why } => return failed("CAMBI banding measurement failed: $why")? }
+    if all.is_empty() { return failed("CAMBI returned no matching source/preview samples")? }
     let worst = all[0]
     let source_most = all[0].before
     for one in all {
@@ -83,8 +83,8 @@ priv fn compare(s: Stretch, g: Grid, preview: str, times: Vec<f64>, folder: str,
         let at = s.first + peak.n.to_f64() / g.rate
         let picture = "$folder/youtube_bands_0$i.png"
         try { band_picture(s, g, preview, times, at, tmp, picture)? } catch {
-            Failure { why } => return failed("band comparison image failed: $why"),
-            t => return failed("band comparison image failed: ${t.why}"),
+            Failure { why } => return failed("band comparison image failed: $why")?,
+            t => return failed("band comparison image failed: ${t.why}")?,
         }
         let (from, to) = ranges[i]
         std.sys.Stdio.write_out("BANDS ${py.general(from)}-${py.general(to)} s${shot_of(film, at)}: the re-encode scores ${py.fixed(peak.after, 1)} where the upload has ${py.fixed(peak.before, 1)} at ${py.general(at)} s; look: ${near(s, picture)} (top: source | preview, bottom: steps of light x16)\n")?

@@ -463,7 +463,7 @@ priv fn inspect(argv_in: Vec<str>, here: str) -> u8
         set(mut x.visual, [("status", .Str("failed"))])
         x.errors.push(why.clone())
         std.sys.Stdio.eprintln("inspection failed: $why; partial evidence remains at ${x.out}\\index.json")
-    } }
+    }, _ => ? }
     x.save()?
     for e in x.errors { std.sys.Stdio.eprintln("reference inspect: $e") }
     if is_late { std.sys.Stdio.eprintln("reference inspect: deadline reached; inspect the printed partial index before retrying") }

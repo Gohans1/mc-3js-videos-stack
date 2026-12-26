@@ -85,7 +85,7 @@ pub fn Pair.open(p: Pair) -> image.Image needs { std.sys.Clock, std.sys.Fs, std.
     let width = std.num.min(p.panel, std.num.max(1, py.whole(height.to_f64() * w / h)).to_u64())
     let out = canvas.blank(width * 2 + GAP, height, PAPER)
     let (first, second) = p.tags
-    let labels = [lay(mut out, left, 0, width, first)?, lay(mut out, right, width + GAP, width, second)?]
+    let labels: Vec<canvas.Label> = [lay(mut out, left, 0, width, first)?, lay(mut out, right, width + GAP, width, second)?]
     canvas.with_words(out, labels)?
 }
 

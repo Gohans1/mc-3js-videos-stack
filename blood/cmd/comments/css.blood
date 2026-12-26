@@ -161,6 +161,6 @@ test "what is left of a stylesheet says the same" {
     ]
     for (from, to) in cases {
         let blocks = read_css(from, "a.css")?.source.blocks
-        assert strip_css(from, blocks, "a.css") == Result<str, str>.Ok(to)
+        assert strip_css(from, blocks, "a.css") == Result<str, str>.Ok(to.clone())
     }
 }
