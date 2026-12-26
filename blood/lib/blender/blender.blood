@@ -1,0 +1,111 @@
+namespace blender
+
+/// Where Blender is looked for when nothing is found.
+const USUAL: str = "C:/Program Files/Blender Foundation/Blender 4.2/blender.exe"
+
+/// The number at the start of `text`, and what follows it.
+priv fn leading(text: str) -> (Option<u64>, str) {
+    let n: u64 = 0
+    while n < text.len() && std.text.is_ascii_digit(text.byte(n)) { n += 1 }
+    ((try std.num.parse_u64(text[..n])).ok(), text[n..].clone())
+}
+
+/// `Blender 4.5 LTS` as its two numbers.
+priv fn version_of(folder: str) -> Option<(u64, u64)> {
+    let name = folder.trim()
+    if name.len() < 9 || std.text.lower(name[..7]) != "blender" || !std.text.is_ascii_space(name.byte(7)) { return .None }
+    let (major, rest) = leading(name[7..].trim())
+    let minor = if rest.starts_with(".") { leading(rest[1..]).0 ?? 0 } else { 0 }
+    if major is .Some(n) { .Some((n, minor)) } else { .None }
+}
+
+/// The program: `named` (the setting BLENDER), the one on PATH, or the newest from 4.2 on in
+/// Program Files. The usual place when there is none, so that a message can name it.
+pub fn program(named: Option<str>) -> str needs { std.sys.Env, std.sys.Fs } {
+    let asked = (named ?? "").trim()
+    if !asked.is_empty() { return asked.clone() }
+    if std.sys.which("blender", .BinaryOnly) is .Some(path) { return path }
+    let base = js.path.join(std.sys.Env.var("ProgramFiles") ?? "C:/Program Files", "Blender Foundation")
+    let best: Option<(u64, u64, str)> = .None
+    for name in folders_in(base) {
+        let .Some((major, minor)) = version_of(name) else { continue }
+        let path = js.path.join(js.path.join(base, name), "blender.exe")
+        let is_newer = if best is .Some((a, b, _)) { major > a || (major == a && minor > b) } else { true }
+        if (major > 4 || (major == 4 && minor >= 2)) && is_newer && (std.sys.Fs.exists(path) ?? false) { best = .Some((major, minor, path)) }
+    }
+    if best is .Some((_, _, path)) { path } else { USUAL.clone() }
+}
+
+priv fn folders_in(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let entries = files.list(dir) catch { _ => return [] }
+    [entry.name.clone() for entry in entries if entry.kind == .Dir]
+}
+
+/// Newest first, part by part; a part that is no number counts as older.
+priv fn by_version(a: str, b: str) -> std.Ordering {
+    let of_a = a.split(".")
+    let of_b = b.split(".")
+    for i in 0..std.num.max(of_a.len(), of_b.len()) {
+        let x: Option<u64> = if i < of_a.len() { leading(of_a[i]).0 } else { .None }
+        let y: Option<u64> = if i < of_b.len() { leading(of_b[i]).0 } else { .None }
+        let (m, n) = (if x is .Some(k) { k + 1 } else { 0 }, if y is .Some(k) { k + 1 } else { 0 })
+        if m != n { return n.cmp(m) }
+    }
+    js.text.compare(b, a)
+}
+
+/// Where MPFB keeps skins, clothes and hair: `named` (the setting MPFB_DATA), or the folder of the
+/// newest Blender that has one.
+pub fn mpfb_data(named: Option<str>) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if named is .Some(path) { if !path.is_empty() && (std.sys.Fs.exists(path) ?? false) { return .Some(path.clone()) } }
+    let roaming = std.sys.Env.var("APPDATA") ?? js.path.join(std.sys.home_dir() ?? ".", "AppData/Roaming")
+    let base = js.path.join(roaming, "Blender Foundation/Blender")
+    let versions = folders_in(base)
+    versions.sort_by { (a: str, b: str) -> std.Ordering => by_version(a, b) }
+    for version in versions {
+        let path = js.path.join(base, "$version/extensions/.user/user_default/mpfb/data")
+        if std.sys.Fs.exists(path) ?? false { return .Some(path) }
+    }
+    .None
+}
+
+/// Runs `script` inside Blender without its window. The script reads `words` after `--`.
+pub fn run(program: str, script: str, words: Vec<str>, seconds: u64) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let all: Vec<str> = ["-b", "--python-exit-code", "1", "-P", script.clone(), "--"]
+    for word in words { all.push(word.clone()) }
+    let cmd = std.sys.Command { program: program.clone(), args: all, cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: seconds * 1000000000 }
+    std.sys.Process.run_status(cmd)?
+}
+
+/// Everything Blender printed; scripts mark their answers in it.
+pub fn log(done: std.sys.Output) -> str { "${done.stdout}\n${done.stderr}" }
+
+/// What follows `mark` on its line, for the first line of `log` that has it.
+pub fn marked(log: str, mark: str) -> Option<str> {
+    for line in log.split("\n") {
+        let at = line.find("$mark ") ?? line.len()
+        if at < line.len() { return .Some(line[at + mark.len() + 1..].trim().clone()) }
+    }
+    .None
+}
+
+test "folders of Blender are told apart by version" {
+    assert version_of("Blender 4.5") == Option.Some((4, 5)) && version_of("blender 5") == Option.Some((5, 0)) && version_of(" Blender 4.10 LTS") == Option.Some((4, 10))
+    for odd in ["Blender", "Blender x", "Blenderx4.5", "Launcher 4.5"] { assert version_of(odd).is_none() }
+    let all: Vec<str> = ["4.2", "5.0", "beta", "4.10", "5"]
+    all.sort_by { (a: str, b: str) -> std.Ordering => by_version(a, b) }
+    assert all == ["5.0", "5", "4.10", "4.2", "beta"]
+}
+
+test "the newest Blender that is new enough is taken" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        for name in ["Blender 4.1", "Blender 4.2", "Blender 4.10", "Blender 5.0"] { std.sys.Fs.make_dir_all("C:\\Program Files\\Blender Foundation\\$name")? }
+        assert program(.None) == USUAL && program(.Some(" D:/b.exe ")) == "D:/b.exe"
+        for name in ["Blender 4.1", "Blender 4.2", "Blender 4.10"] { std.sys.write_text("C:\\Program Files\\Blender Foundation\\$name\\blender.exe", "")? }
+        assert js.path.posix(program(.Some(""))) == "C:/Program Files/Blender Foundation/Blender 4.10/blender.exe"
+    }
+}
+
+test "a mark is read to the end of its line" {
+    assert marked("x\nCAST_MISSING clothes/a b\r\nCAST_MISSING c", "CAST_MISSING") == Option.Some("clothes/a b") && marked("CAST_OK", "CAST_MISSING").is_none()
+}

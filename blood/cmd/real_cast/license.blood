@@ -1,0 +1,58 @@
+/// Which licences of MakeHuman's assets a film may use, and what a person made of many of them is under.
+namespace real_cast
+
+/// `url` is empty when the header names no version.
+@derive(std.Eq)
+pub struct License { name: str, url: str }
+
+priv fn cc0() -> License { License { name: "CC0 1.0", url: "https://creativecommons.org/publicdomain/zero/1.0/" } }
+
+/// Whether `text` starts with the whole word or words `start`.
+priv fn starts_whole(text: str, start: str) -> bool {
+    if !text.starts_with(start) { return false }
+    if text.len() == start.len() { return true }
+    let next = text.byte(start.len())
+    !std.text.is_ascii_alnum(next) && next != '_'
+}
+
+/// The licence a header names; `None` for one a film may not use.
+priv fn license_of(header: str) -> Option<License> {
+    let low = std.text.lower(header).replace("_", " ").replace("-", " ")
+    let words = std.text.join([word.clone() for word in std.text.split_whitespace(low)], " ")
+    for name in ["cc0", "cc 0", "creative commons zero"] { if starts_whole(words, name) { return .Some(cc0()) } }
+    for name in ["cc by", "ccby"] {
+        if !starts_whole(words, name) { continue }
+        let rest = words[name.len()..]
+        for limit in [" sa", " nc", " nd"] { if starts_whole(rest, limit) { return .None } }
+        let is_numbered = rest.len() >= 4 && rest.byte(0) == ' ' && std.text.is_ascii_digit(rest.byte(1)) && rest.byte(2) == '.' && std.text.is_ascii_digit(rest.byte(3))
+        if !is_numbered { return .Some(License { name: "CC BY", url: "" }) }
+        let version = rest[1..4]
+        return .Some(License { name: "CC BY $version", url: "https://creativecommons.org/licenses/by/$version/" })
+    }
+    .None
+}
+
+/// What a person is under, made of parts under `parts`: every CC BY version, or CC0.
+priv fn person_license(parts: Vec<License>) -> License {
+    let by: Vec<License> = []
+    for part in parts { if part.name != cc0().name && !by.any({ one => one.name == part.name }) { by.push(part.clone()) } }
+    if by.is_empty() { return cc0() }
+    by.sort_by { (a: License, b: License) -> std.Ordering => js.text.compare(a.name, b.name) }
+    License { name: std.text.join([one.name.clone() for one in by], ", "), url: std.text.join([one.url.clone() for one in by if !one.url.is_empty()], " ") }
+}
+
+test "a header says CC0, CC BY or something a film may not use" {
+    for text in ["CC0", "cc 0", "CC-0", "CC_0 1.0", "Creative Commons Zero", "cc0 - do what you want"] { assert license_of(text) == Option.Some(cc0()) }
+    for text in ["CC-BY 4.0", "cc by 4.0", "CCBY 4.0", "CC_BY_4.0"] { assert license_of(text) == Option.Some(License { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" }) }
+    assert license_of("CC-BY") == Option.Some(License { name: "CC BY", url: "" }) && license_of("CC BY attribution") == Option.Some(License { name: "CC BY", url: "" })
+    for text in ["", "unknown", "CC-BY-SA 4.0", "CC BY NC", "CC-BY-ND 3.0", "AGPL3", "CC00", "CCBY4.0", "GPL (not CC0)", "All rights reserved"] { assert license_of(text).is_none() }
+}
+
+test "a person carries each CC BY version of its parts once" {
+    let four = license_of("CC BY 4.0") ?? cc0()
+    let three = license_of("CC BY 3.0") ?? cc0()
+    let plain = license_of("CC BY") ?? cc0()
+    assert person_license([cc0(), cc0()]) == cc0() && person_license([]) == cc0()
+    assert person_license([four, cc0(), three, four]) == License { name: "CC BY 3.0, CC BY 4.0", url: "https://creativecommons.org/licenses/by/3.0/ https://creativecommons.org/licenses/by/4.0/" }
+    assert person_license([plain, cc0()]) == License { name: "CC BY", url: "" }
+}

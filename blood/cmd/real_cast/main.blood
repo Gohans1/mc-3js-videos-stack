@@ -1,0 +1,120 @@
+/// `mc real-cast`: reads the words and starts what they ask for.
+namespace real_cast
+
+const OPTIONS: str = "--setup|--list|--assets|--wardrobe|--look|--all|--recipe <file>|--texture <px>|--film <path>|--json"
+const LOOK_MAX: u64 = 36
+const PACKS: str = "https://static.makehumancommunity.org/assets/assetpacks.html"
+
+/// What a run works with.
+priv struct Desk {
+    v: vault.Vault
+    /// The folder of the caller.
+    here: str
+    /// Where the raw Rocketbox files are kept: the shared shelf, or the vault while its drive is away.
+    shelf: str
+}
+
+/// The words, checked.
+pub struct Asked { given: args.Given, names: Vec<str>, json: bool, look: bool }
+
+pub fn Asked.has(a: Asked, flag: str) -> bool { a.given.has(flag) }
+
+/// The last value given to `flag`.
+pub fn Asked.value(a: Asked, flag: str) -> Option<str> {
+    let all = a.given.values(flag)
+    if all.is_empty() { .None } else { .Some(all[all.len() - 1].clone()) }
+}
+
+pub fn Asked.browses(a: Asked) -> bool { a.has("--assets") || a.has("--wardrobe") }
+
+priv fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
+
+priv fn broken(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
+
+priv fn unread(e: std.sys.IoError) -> args.Halt { broken("${e.path}: ${e.kind.message()}") }
+
+priv fn json<T: std.Json>(x: T) -> str { "${js.stringify(x, 2) ?? "null"}\n" }
+
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+priv fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    let bytes = std.sys.Fs.read(path) catch { e => fail unread(e) }
+    std.json.Value.parse(std.text.from_utf8_lossy(bytes)) catch { bad => fail broken("$path: ${bad.format()}") }
+}
+
+/// `--assets=hair` is `--assets hair`.
+priv fn with_kind_apart(argv: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for word in argv {
+        let at = word.find("=") ?? word.len()
+        let is_kind = (word.starts_with("--assets=") || word.starts_with("--wardrobe=")) && at + 1 < word.len()
+        if is_kind { out.push(word[..at].clone()); out.push(word[at + 1..].clone()) } else { out.push(word.clone()) }
+    }
+    out
+}
+
+priv fn read(argv: Vec<str>, help: str) -> Asked needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let given = args.read(args.Rules { help, options: [option.clone() for option in OPTIONS.split("|")] }, with_kind_apart(argv))?
+    let a = Asked { names: given.words.clone(), json: given.has("--json"), look: given.has("--look"), given }
+    let is_alone = a.names.is_empty() && !a.has("--list") && !a.browses() && !a.look && !a.has("--all") && a.value("--recipe").is_none()
+    if a.has("--setup") && !is_alone { fail wrong("--setup runs alone: run it first, then bun run real-cast <names>") }
+    if a.has("--list") && a.browses() { fail wrong("pick either --list or --assets, not both") }
+    if a.look && !a.has("--list") && !a.browses() { fail wrong("--look goes with --list or --assets") }
+    if a.has("--all") && !a.browses() { fail wrong("--all goes with --assets") }
+    a
+}
+
+priv fn desk() -> Desk needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let root = repo.root() catch { m => fail wrong(m.text()) }
+    let v = vault.open(root) catch { vault.Broken { why } => fail broken(why) }
+    let here = std.sys.Fs.resolve(".") catch { e => fail unread(e) }
+    let shelf = js.path.join(if is_there(v.external) { js.path.join(v.external, "real") } else { js.path.join(v.local, "cache") }, "rocketbox")
+    Desk { v, here, shelf }
+}
+
+/// Blender's program; one that is not there is said with the way to get it.
+priv fn blender_of(d: Desk) -> str needs { std.sys.Env, std.sys.Fs } fails { args.Halt } {
+    let program = blender.program(d.v.setting("BLENDER"))
+    if (program.contains("/") || program.contains("\\")) && !is_there(program) {
+        fail broken("no Blender at $program: install Blender 4.2 or newer (https://www.blender.org/download/ or winget install BlenderFoundation.Blender), or set BLENDER to its executable")
+    }
+    program
+}
+
+priv fn run(a: Asked, d: Desk) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    if a.browses() { return browse(a, d)? }
+    if a.has("--setup") { return setup(a, d, blender_of(d)?)? }
+    let path = if a.value("--recipe") is .Some(file) { js.path.resolve(d.here, file) } else { js.path.join(d.v.root, "scripts/real-cast/cast.json") }
+    if !is_there(path) { fail broken("no recipe book at $path") }
+    let book = read_json(path)?
+    let is_asked = a.has("--list") || a.names.any({ name => name.starts_with(BOX) })
+    let people = if is_asked { avatars(d.shelf)? } else { [] }
+    if a.has("--list") { list(a, d, book, people)? } else { build(a, d, book, people)? }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        let help = HELP.replace("@BLENDER@", blender.program(std.sys.Env.var("BLENDER"))).replace("@PACKS@", PACKS)
+        let a = read(std.os.args(), help)?
+        std.sys.Stdio.write_out(provide { web.Net.Curl, std.tasks.PoolTasks } { run(a, desk()?)? })?
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}
+
+priv fn why_not(line: str) -> str needs { std.sys.Fs, std.sys.Process } {
+    match try read(std.text.split_whitespace(line), "HELP") { .Ok(_) => "", .Err(h) => "${h.code} ${h.err.trim()}" }
+}
+
+test "words that do not go together say so" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        for line in ["--setup ann", "--setup --list", "--setup --assets", "--setup --recipe x.json"] { assert why_not(line) == "2 --setup runs alone: run it first, then bun run real-cast <names>" }
+        assert why_not("--list --assets") == "2 pick either --list or --assets, not both" && why_not("--look ann") == "2 --look goes with --list or --assets"
+        assert why_not("--all --list") == "2 --all goes with --assets" && why_not("--assets --all --look hair") == "" && why_not("--setup --json") == ""
+        let a = read(["--assets=hair", "red", "--texture", "512"], "")?
+        assert a.names == ["hair", "red"] && a.browses() && a.value("--texture") == Option.Some("512")
+    }
+}

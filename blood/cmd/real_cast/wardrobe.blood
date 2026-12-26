@@ -1,0 +1,181 @@
+/// MPFB's skins, hair, clothes, eyebrows and teeth as they lie on disk, read without Blender.
+namespace real_cast
+
+const KINDS: [str; 5] = ["clothes", "hair", "skins", "eyebrows", "teeth"]
+
+priv struct Asset {
+    kind: str
+    name: str
+    author: str
+    license: Option<License>
+    /// As the header has it.
+    said: str
+    tags: Vec<str>
+    /// Its preview; empty when there is none.
+    thumb: str = ""
+}
+
+priv struct Header { author: str, said: str, license: Option<License>, tags: Vec<str> }
+
+/// The maker and the licence, from the comments at the top of an `.mhclo` or `.mhmat`.
+priv fn read_header(text: str) -> Header {
+    let author = "unknown"
+    let said = "unknown"
+    let tags: Vec<str> = []
+    let in_header = true
+    for raw in text.split("\n") {
+        let line = raw.strip_suffix("\r") ?? raw
+        if in_header && line.starts_with("#") {
+            if line.contains("explicitly released as CC0") { said = "CC0" }
+            let words = line[1..].trim()
+            let at = words.find(" ") ?? words.len()
+            let key = words[..at].strip_suffix(":") ?? words[..at]
+            let value = words[at..].trim()
+            if key == "author" { if !value.is_empty() { author = value.clone() }; continue }
+            if key == "license" { if !value.is_empty() { said = value.clone() }; continue }
+            if maker_of_cc0(words) is .Some(maker) {
+                if author == "unknown" { author = maker.clone() }
+                if said == "unknown" { said = "CC0" }
+            }
+            continue
+        }
+        in_header = false
+        if line.starts_with("tag ") {
+            let tag = line[4..].trim()
+            if !tag.is_empty() && !tags.contains(tag) { tags.push(tag.clone()) }
+        }
+    }
+    Header { author, license: license_of(said), said, tags }
+}
+
+/// `Joel Palmius - CC0` names its maker.
+priv fn maker_of_cc0(words: str) -> Option<str> {
+    if !std.text.lower(words).ends_with("cc0") { return .None }
+    let left = words[..words.len() - 3]
+    let dash = left.trim()
+    if dash.len() == left.len() || !dash.ends_with("-") { return .None }
+    let before = dash[..dash.len() - 1]
+    let maker = before.trim()
+    if maker.is_empty() || maker.len() == before.len() { .None } else { .Some(maker.clone()) }
+}
+
+priv struct Spec { kind: str, name: str, dir: str, path: str }
+
+/// The files that describe the assets of a kind, each name once.
+priv fn specs_of(data: str, kind: str) -> Vec<Spec> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let base = js.path.join(data, kind)
+    if !(std.sys.Fs.exists(base)?) { return [] }
+    let ending = if kind == "skins" { ".mhmat" } else { ".mhclo" }
+    let out: Vec<Spec> = []
+    for file in files.walk(base)? {
+        let path = js.path.join(base, file)
+        if !file.ends_with(ending) || std.sys.Fs.stat(path)?.kind == .Dir { continue }
+        let name = js.path.name(file)
+        out.push(Spec { kind: kind.clone(), name: name[..name.len() - ending.len()].clone(), dir: js.path.parent(path), path })
+    }
+    out.sort_by { (a: Spec, b: Spec) -> std.Ordering => if a.name == b.name { js.text.compare(a.dir, b.dir) } else { js.text.compare(a.name, b.name) } }
+    let seen: Set<str> = Set.new()
+    [one.clone() for one in out if seen.insert(one.name.clone())]
+}
+
+priv fn read_asset(s: Spec) -> Asset needs { std.sys.Fs } fails { std.sys.IoError } {
+    let head = read_header(std.text.from_utf8_lossy(std.sys.Fs.read(s.path)?))
+    let thumb = js.path.join(s.dir, "${s.name}.thumb")
+    Asset { kind: s.kind.clone(), name: s.name.clone(), author: head.author, license: head.license, said: head.said, tags: head.tags, thumb: if std.sys.Fs.exists(thumb)? { thumb } else { "" } }
+}
+
+/// The assets of `kinds`. Reading is spread over workers: a full install has two thousand small files.
+priv fn assets_of(data: str, kinds: Vec<str>) -> Vec<Asset> needs { std.sys.Fs, std.tasks.Tasks } fails { std.sys.IoError } {
+    let specs: Vec<Spec> = []
+    for kind in kinds { for one in specs_of(data, kind)? { specs.push(one.clone()) } }
+    let read = std.tasks.for_n_bounded<std.Result<Asset, std.sys.IoError>>(specs.len(), 8) { i => try read_asset(specs[i]) }
+    let out: Vec<Asset> = []
+    for one in read { match one { .Ok(asset) => out.push(asset.clone()), .Err(e) => fail std.sys.io(e.kind, e.path) } }
+    out
+}
+
+/// Whether `text` has every term. `man` is not found in `woman`: those four count as whole words.
+priv fn has_terms(text: str, terms: Vec<str>) -> bool {
+    let low = std.text.lower(text)
+    let words: Vec<str> = [""]
+    for i in 0..low.len() {
+        let c = low.byte(i)
+        if c >= 'a' && c <= 'z' { let last = words.len() - 1; words[last] = "${words[last]}${low[i..i + 1]}" } else if !words[words.len() - 1].is_empty() { words.push("") }
+    }
+    for term in terms {
+        let is_whole = term == "male" || term == "female" || term == "man" || term == "woman"
+        if !(if is_whole { words.contains(term) } else { low.contains(term) }) { return false }
+    }
+    true
+}
+
+priv fn terms_of(words: Vec<str>) -> Vec<str> { [std.text.lower(word.trim()) for word in words if !word.trim().is_empty()] }
+
+priv fn asset_json(a: Asset) -> std.json.Value {
+    let o = std.json.object()
+    o.push("kind", .Str(a.kind.clone()))
+    o.push("name", .Str(a.name.clone()))
+    o.push("author", .Str(a.author.clone()))
+    o.push("license", if a.license is .Some(l) { .Str(l.name.clone()) } else { .Null })
+    o.push("rawLicense", .Str(a.said.clone()))
+    o.push("ok", .Bool(a.license.is_some()))
+    o.push("tags", js.json.of(a.tags))
+    if !a.thumb.is_empty() { o.push("thumb", .Str(a.thumb.clone())) }
+    o.finish()
+}
+
+/// The file of one asset: in its own folder, beside the others, or somewhere below its kind.
+priv fn spec_file(data: str, kind: str, name: str, ending: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    for word in [kind, name] { if word.is_empty() || word.contains("/") || word.contains("\\") || word.contains("..") { return .None } }
+    let base = js.path.join(data, kind)
+    for file in ["$name/$name$ending", "$name$ending"] { if std.sys.Fs.exists(js.path.join(base, file))? { return .Some(js.path.join(base, file)) } }
+    if !(std.sys.Fs.exists(base)?) { return .None }
+    for file in files.walk(base)? { if js.path.name(file) == "$name$ending" { return .Some(js.path.join(base, file)) } }
+    .None
+}
+
+/// What stops people from being built, found before Blender starts: assets that are missing or
+/// under a licence a film may not use.
+priv fn problems_of(data: str, people: Vec<Person>) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    for person in people {
+        let missing: Vec<str> = []
+        let blocked: Vec<str> = []
+        for (kind, name) in person.wears() {
+            let place = "$kind/$name"
+            let .Some(file) = spec_file(data, kind, name, if kind == "skins" { ".mhmat" } else { ".mhclo" })? else { missing.push(place); continue }
+            let head = read_header(std.text.from_utf8_lossy(std.sys.Fs.read(file)?))
+            if head.license.is_none() { blocked.push("$place (${head.said})") }
+        }
+        if !missing.is_empty() { out.push("${person.name}: missing ${std.text.join(missing, ", ")} in MPFB assets") }
+        if !blocked.is_empty() { out.push("${person.name}: ${std.text.join(blocked, ", ")} name no CC0 or CC-BY license in their .mhclo/.mhmat header") }
+    }
+    out
+}
+
+test "a header gives its maker, its licence and its tags" {
+    let one = read_header("# author: Ann Lee\r\n# license CC-BY 4.0\r\nname x\r\ntag Shirt\r\ntag Shirt\r\ntag  Red \r\n# author Not This\r\n")
+    assert one.author == "Ann Lee" && one.said == "CC-BY 4.0" && one.tags == ["Shirt", "Red"] && (one.license ?? cc0()).name == "CC BY 4.0"
+    let two = read_header("# Joel Palmius - CC0\nname y")
+    assert two.author == "Joel Palmius" && two.license == Option.Some(cc0())
+    let three = read_header("# This file is explicitly released as CC0\n# author:\n")
+    assert three.author == "unknown" && three.said == "CC0"
+    assert read_header("name x\n# license CC0").license.is_none() && read_header("# Sub-CC0").license.is_none() && read_header("# license AGPL3").said == "AGPL3"
+}
+
+test "a man is not a woman" {
+    assert has_terms("woman_young party", ["woman"]) && !has_terms("woman_young", ["man"]) && has_terms("Female_Adult_01", ["female", "adult"]) && has_terms("x construction", ["struct"])
+    assert terms_of([" Red ", "", "HAT"]) == ["red", "hat"]
+}
+
+test "assets are listed by name, each once, and problems are found before Blender runs" {
+    provide { std.sys.MemFs, std.tasks.PoolTasks } {
+        for dir in ["clothes\\b", "clothes\\a\\deep", "clothes\\z", "skins\\pale"] { std.sys.Fs.make_dir_all("C:\\m\\$dir")? }
+        for (file, text) in [("clothes\\b\\shirt.mhclo", "# license CC0"), ("clothes\\a\\deep\\shirt.mhclo", "# license GPL"), ("clothes\\z\\Hat.mhclo", "# license GPL"), ("clothes\\z\\Hat.thumb", ""), ("skins\\pale\\pale.mhmat", "# license CC-BY")] { std.sys.write_text("C:\\m\\$file", text)? }
+        let all = assets_of("C:\\m", ["clothes", "hair", "skins"])?
+        assert ["${one.kind}/${one.name}" for one in all] == ["clothes/Hat", "clothes/shirt", "skins/pale"]
+        assert all[0].thumb == "C:\\m\\clothes\\z\\Hat.thumb" && all[1].said == "GPL" && all[1].license.is_none()
+        let ann = Person { name: "ann", data: std.json.Value.parse("{\"who\":\"x\",\"skin\":\"pale\",\"assets\":[[\"clothes\",\"Hat\"],[\"hair\",\"bob\"],[\"..\",\"up\"]]}")? }
+        assert problems_of("C:\\m", [ann])? == ["ann: missing hair/bob, ../up in MPFB assets", "ann: clothes/Hat (GPL) name no CC0 or CC-BY license in their .mhclo/.mhmat header"]
+    }
+}

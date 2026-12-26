@@ -1,0 +1,109 @@
+/// `--setup`: puts MPFB and its asset packs into Blender.
+namespace real_cast
+
+const VERSION: str = "2.0.18"
+const PLUGIN_SHA: str = "c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad"
+const PLUGIN_SIZE: u64 = 45956992
+
+/// What Blender prints for `words`.
+priv fn blender_says(program: str, words: Vec<str>) -> str needs { std.sys.Process } fails { args.Halt } {
+    let cmd = std.sys.Command { program: program.clone(), args: words.clone(), cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: 300000000000 }
+    let shown = std.text.join(words, " ")
+    let done = std.sys.Process.run_status(cmd) catch { e => fail broken("blender $shown failed: ${e.kind.message()}") }
+    if done.status is .Code { code: 0 } { return done.stdout }
+    let said = if done.stderr.is_empty() { done.stdout } else { done.stderr }
+    let from = if said.len() > 800 { said.len() - 800 } else { 0 }
+    while from < said.len() && (said.byte(from) & 0xc0) == 0x80 { from += 1 }
+    fail broken("blender $shown failed: ${said[from..]}")
+}
+
+/// `version = "2.0.18"` of an installed add-on.
+priv fn version_in(manifest: str) -> str {
+    for line in manifest.split("\n") {
+        let text = line.trim()
+        if text.starts_with("version = \"") && text.ends_with("\"") && text.len() > 12 { return text[11..text.len() - 1].clone() }
+    }
+    ""
+}
+
+/// Brings a zip into the vault; whether it had to be fetched.
+priv fn bring_zip(url: str, to: str, size: Option<u64>) -> bool needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    if has_size(to, size) { return false }
+    let wanted = web.Wanted.of([], size)
+    wanted.timeout_ms = 1800000
+    web.download(url, to, wanted) catch {
+        web.Down { why } => fail broken(why),
+        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+    }
+    true
+}
+
+priv fn say(a: Asked, line: str) needs { std.sys.Stdio } fails { args.Halt } {
+    if !a.json { std.sys.Stdio.write_out("$line\n") catch { e => fail unread(e) } }
+}
+
+priv fn install_plugin(a: Asked, program: str, zips: str, mpfb: str) needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let manifest = js.path.join(mpfb, "blender_manifest.toml")
+    if is_there(manifest) && version_in(std.sys.read_text(manifest) ?? "") == VERSION { return }
+    let plugin = js.path.join(zips, "add-on-mpfb-v$VERSION.zip")
+    let _ = bring_zip("https://extensions.blender.org/download/sha256:$PLUGIN_SHA/add-on-mpfb-v$VERSION.zip", plugin, .Some(PLUGIN_SIZE))?
+    let bytes = std.sys.Fs.read(plugin) catch { e => fail unread(e) }
+    if files.sha256(bytes) != PLUGIN_SHA { fail broken("$plugin does not match the MPFB $VERSION checksum: delete it and rerun") }
+    let _ = blender_says(program, ["--command", "extension", "install-file", "-r", "user_default", "-e", plugin.clone()])?
+    say(a, "installed MPFB $VERSION into $mpfb")?
+}
+
+/// Unpacks the packs that are not there yet and notes each one; how many there are then.
+priv fn install_packs(a: Asked, packs: std.json.Value, zips: str, data: str) -> u64 needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    std.sys.Fs.make_dir_all(data) catch { e => fail unread(e) }
+    let list = js.path.join(data, ".real-cast-packs.json")
+    let done = if is_there(list) { js.json.strs(read_json(list)?) } else { [] }
+    let all = js.json.list(packs)
+    for i in 0..all.len() {
+        let file = js.json.str(all[i], "file") ?? ""
+        if done.contains(file) { continue }
+        let zip = js.path.join(zips, file)
+        let is_new = bring_zip(js.json.str(all[i], "url") ?? "", zip, js.json.whole(all[i], "size"))?
+        let _ = unpack.to_folder(zip, data, file) catch {
+            unpack.Bad { why } => fail broken(why),
+            std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+        }
+        done.push(file.clone())
+        files.write(list, json(done)) catch { e => fail unread(e) }
+        say(a, "[${i + 1}/${all.len()}] $file${if is_new { " downloaded and" } else { "" }} unpacked")?
+    }
+    done.len()
+}
+
+priv fn setup(a: Asked, d: Desk, program: str) -> str needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let packs = read_json(js.path.join(d.v.root, "scripts/real-cast/packs.json"))?
+    let zips = js.path.join(d.v.local, "tools/mpfb")
+    let said = blender_says(program, ["-b", "--factory-startup", "--python-expr", "import bpy; print('EXTENSIONS_DIR', bpy.utils.user_resource('EXTENSIONS'))"])?
+    let extensions = blender.marked(said, "EXTENSIONS_DIR") ?? ""
+    if extensions.is_empty() { fail broken("Blender did not name its extensions folder") }
+    install_plugin(a, program, zips, js.path.join(extensions, "user_default/mpfb"))?
+    let data = js.path.join(extensions, ".user/user_default/mpfb/data")
+    let count = install_packs(a, packs, zips, data)?
+    if a.json {
+        let o = std.json.object()
+        o.push("data", .Str(data))
+        o.push("packs", js.json.of(count))
+        return "${js.stringify(o.finish(), 0) ?? "{}"}\n"
+    }
+    "MPFB ready with $count packs in $data\nnext: bun run real-cast --list\n"
+}
+
+test "the version of an add-on is read from its manifest" {
+    assert version_in("id = \"mpfb\"\r\nversion = \"2.0.18\"\r\nschema_version = \"1\"") == "2.0.18" && version_in("schema_version = \"1.0.0\"") == ""
+}
+
+test "packs that are noted as unpacked are left alone" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, web.Net.Recorded([]) } {
+        std.sys.Fs.make_dir_all("C:\\d")?
+        std.sys.write_text("C:\\d\\.real-cast-packs.json", "[\"a.zip\"]")?
+        let quiet = read(["--setup", "--json"], "")?
+        assert install_packs(quiet, std.json.Value.parse("[{\"file\":\"a.zip\",\"url\":\"u\",\"size\":3}]")?, "C:\\z", "C:\\d")? == 1
+        let why = match try install_packs(quiet, std.json.Value.parse("[{\"file\":\"b.zip\",\"url\":\"https://x/b.zip\",\"size\":3}]")?, "C:\\z", "C:\\d") { .Ok(_) => "", .Err(h) => h.err }
+        assert why == "download failed (404): https://x/b.zip\n"
+    }
+}

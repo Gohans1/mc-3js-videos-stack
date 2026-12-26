@@ -3,7 +3,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-import { optimizeCastDocument } from "../../../scripts/real-cast";
+import { optimizeCastDocument } from "../../../scripts/real-cast/person";
 import { applyWetSkinAndRain } from "../src/actor-fx";
 import { metricSkin } from "../src/fur";
 import { dullScalp, mattePaintedHair } from "../src/hair";

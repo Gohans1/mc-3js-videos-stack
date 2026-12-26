@@ -1,0 +1,123 @@
+/// The people of Microsoft Rocketbox (MIT), fetched from GitHub at one fixed commit.
+namespace real_cast
+
+const ROCKETBOX: str = "https://github.com/microsoft/Microsoft-Rocketbox"
+const SHA: str = "0943055db6ec570bcef9f2c8b41c9e5467c808f9"
+const AVATARS: str = "Assets/Avatars/"
+
+/// A file of the repository.
+priv struct Blob { path: str, size: Option<u64> }
+
+priv struct Avatar { name: str, group: str, who: str, fbx: Blob, textures: Vec<Blob>, preview: Option<Blob> }
+
+pub fn Avatar.folder(a: Avatar) -> str { "$AVATARS${a.group}/${a.name}" }
+
+/// `Police_Female_01` is a `police female`.
+priv fn who_of(name: str) -> str {
+    let at = name.rfind("_") ?? name.len()
+    let digits = if at < name.len() { name[at + 1..] } else { "" }
+    let is_number = !digits.is_empty()
+    for i in 0..digits.len() { if !std.text.is_ascii_digit(digits.byte(i)) { is_number = false } }
+    std.text.lower((if is_number { name[..at] } else { name }).replace("_", " "))
+}
+
+priv fn is_texture(file: str) -> bool {
+    let low = std.text.lower(file)
+    [".tga", ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".dds"].any({ ending => low.ends_with(ending) })
+}
+
+/// The people in the repository's list of files: those with a face to move and something to wear.
+priv fn avatars_of(tree: std.json.Value) -> Vec<Avatar> {
+    let found: Vec<Avatar> = []
+    let at: Map<str, u64> = Map.new()
+    for one in js.json.list(tree) {
+        let path = js.json.str(one, "path") ?? ""
+        if js.json.str(one, "type") != Option.Some("blob") || !path.starts_with(AVATARS) { continue }
+        let parts = path[AVATARS.len()..].split("/")
+        if parts.len() != 3 && parts.len() != 4 { continue }
+        let (group, name, file) = (parts[0].clone(), parts[1].clone(), parts[parts.len() - 1].clone())
+        let is_preview = parts.len() == 3 && file == "$name.png"
+        if !is_preview && !(parts.len() == 4 && (parts[2] == "Export" || parts[2] == "Textures")) { continue }
+        let key = "$group/$name"
+        let i = at.lookup(key).clone() ?? found.len()
+        if i == found.len() {
+            at.insert(key, i)
+            found.push(Avatar { who: who_of(name), name: name.clone(), group, fbx: Blob { path: "", size: .None }, textures: [], preview: .None })
+        }
+        let blob = Blob { path: path.clone(), size: js.json.whole(one, "size") }
+        if is_preview { found[i].preview = .Some(blob) } else if parts[2] == "Export" { if file == "${name}_facial.fbx" { found[i].fbx = blob } } else if is_texture(file) { found[i].textures.push(blob) }
+    }
+    found.retain { a => !a.fbx.path.is_empty() && !a.textures.is_empty() }
+    found.sort_by { (a: Avatar, b: Avatar) -> std.Ordering => if a.name == b.name { js.text.compare(a.group, b.group) } else { js.text.compare(a.name, b.name) } }
+    found
+}
+
+/// Everyone there is. The list is kept beside the files, so it is asked for once.
+priv fn avatars(shelf: str) -> Vec<Avatar> needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let kept = js.path.join(shelf, "tree-${SHA[..8]}.json")
+    if !is_there(kept) {
+        let url = "https://api.github.com/repos/microsoft/Microsoft-Rocketbox/git/trees/$SHA?recursive=1"
+        let got = web.get_json(url, [("Accept", "application/vnd.github+json"), ("User-Agent", "mc-films-real-cast")]) catch {
+            web.Refused { status, .. } => fail broken("GitHub tree of Microsoft Rocketbox: HTTP $status"),
+            web.Down { why } => fail broken(why),
+        }
+        std.sys.Fs.make_dir_all(shelf) catch { e => fail unread(e) }
+        files.write(kept, js.stringify(js.json.get(got, "tree"), 0) ?? "[]") catch { e => fail unread(e) }
+    }
+    avatars_of(read_json(kept)?)
+}
+
+priv fn local(shelf: str, blob: Blob) -> str { js.path.join(shelf, blob.path[AVATARS.len()..]) }
+
+/// Brings a file of the repository to `to`, unless it is there whole.
+priv fn bring(path: str, to: str, size: Option<u64>) needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    if has_size(to, size) { return }
+    web.download("https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/$SHA/$path", to, web.Wanted.of([], size)) catch {
+        web.Down { why } => fail broken(why),
+        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+    }
+}
+
+priv fn has_size(path: str, size: Option<u64>) -> bool needs { std.sys.Fs } {
+    let found = std.sys.Fs.stat(path) catch { _ => return false }
+    if size is .Some(n) { found.len == n } else { true }
+}
+
+/// The files a person is built from.
+priv struct Raw { fbx: str, textures: str, license: str }
+
+priv fn fetch_avatar(a: Avatar, shelf: str) -> Raw needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let fbx = local(shelf, a.fbx)
+    bring(a.fbx.path, fbx, a.fbx.size)?
+    for one in a.textures { bring(one.path, local(shelf, one), one.size)? }
+    let license = js.path.join(shelf, "LICENSE.md")
+    bring("LICENSE.md", license, .None)?
+    Raw { fbx, textures: js.path.parent(local(shelf, a.textures[0])), license }
+}
+
+const TREE: str = "[{\"type\":\"tree\",\"path\":\"Assets/Avatars/Adults/Male_Adult_08\"},{\"type\":\"blob\",\"path\":\"Assets/Avatars/Adults/Male_Adult_08/Export/Male_Adult_08_facial.fbx\",\"size\":5},{\"type\":\"blob\",\"path\":\"Assets/Avatars/Adults/Male_Adult_08/Export/Male_Adult_08.fbx\",\"size\":4},{\"type\":\"blob\",\"path\":\"Assets/Avatars/Adults/Male_Adult_08/Textures/m_head.TGA\",\"size\":3},{\"type\":\"blob\",\"path\":\"Assets/Avatars/Adults/Male_Adult_08/Textures/notes.txt\",\"size\":3},{\"type\":\"blob\",\"path\":\"Assets/Avatars/Adults/Male_Adult_08/Male_Adult_08.png\",\"size\":2},{\"type\":\"blob\",\"path\":\"Assets/Avatars/Adults/Bare_01/Export/Bare_01_facial.fbx\",\"size\":5},{\"type\":\"blob\",\"path\":\"Assets/Avatars/Professions/Chef_Male_01/Textures/c.png\",\"size\":9},{\"type\":\"blob\",\"path\":\"Assets/Avatars/Professions/Chef_Male_01/Export/Chef_Male_01_facial.fbx\"},{\"type\":\"blob\",\"path\":\"LICENSE.md\"}]"
+
+test "people are read from the list of files" {
+    let all = avatars_of(std.json.Value.parse(TREE)?)
+    assert ["${a.name}: ${a.who}" for a in all] == ["Chef_Male_01: chef male", "Male_Adult_08: male adult"]
+    let man = all[1].clone()
+    assert man.folder() == "Assets/Avatars/Adults/Male_Adult_08" && man.fbx.size == Option.Some(5) && man.textures.len() == 1 && man.preview.is_some() && all[0].preview.is_none()
+    assert who_of("Business_Male_01_v2") == "business male 01 v2"
+}
+
+test "the list and the files are fetched once" {
+    let host = "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/$SHA"
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.SystemProcess, std.sys.Random.Live, web.Net.Recorded([
+        web.Reply { url: "/git/trees/", status: 200, body: "{\"tree\":$TREE}" }, web.Reply { url: "_facial.fbx", status: 200, body: "abcde" }
+        web.Reply { url: "m_head.TGA", status: 200, body: "abc" }, web.Reply { url: "LICENSE.md", status: 200, body: "MIT" }
+    ]) } {
+        let man = avatars("C:\\s")?[1].clone()
+        for _ in 0..2 {
+            let raw = fetch_avatar(man, "C:\\s")?
+            assert raw.fbx == "C:\\s\\Adults\\Male_Adult_08\\Export\\Male_Adult_08_facial.fbx" && raw.textures == "C:\\s\\Adults\\Male_Adult_08\\Textures" && raw.license == "C:\\s\\LICENSE.md"
+        }
+        assert avatars("C:\\s")?.len() == 2
+        let asked = web.Asked.asked()
+        assert asked.len() == 4 && asked[1] == "$host/Assets/Avatars/Adults/Male_Adult_08/Export/Male_Adult_08_facial.fbx"
+    }
+}

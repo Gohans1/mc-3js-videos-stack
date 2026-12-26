@@ -4,7 +4,7 @@ import { KHRMaterialsSpecular } from "@gltf-transform/extensions";
 import sharp from "sharp";
 import * as THREE from "three";
 
-import { optimizeCastDocument } from "../../../scripts/real-cast";
+import { optimizeCastDocument } from "../../../scripts/real-cast/person";
 import { applyFabricWeave } from "../src/actor-fx";
 import { bakeVatActor, createVatCrowd } from "../src/crowd";
 import { combHair, dullScalp, mattePaintedHair } from "../src/hair";

@@ -23,6 +23,7 @@ pub fn routes() -> Vec<Route> {
         Route { name: "ledger", program: "ledger" },
         Route { name: "parity", program: "parity", stays: true },
         Route { name: "real-asset", program: "real_asset", stays: true },
+        Route { name: "real-cast", program: "real_cast", stays: true },
         Route { name: "skills", program: "skills" },
     ]
 }

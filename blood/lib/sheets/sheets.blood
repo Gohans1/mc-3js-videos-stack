@@ -1,0 +1,65 @@
+namespace sheets
+
+/// A picture, whose it is, and the number of its row in the list that was printed.
+pub struct Picture { id: str, path: str, row: u64 }
+
+/// The sheets were not made.
+pub struct Failed { why: str }
+
+/// An id as the name of a file: `polyhaven:Barrel_01` is `polyhaven Barrel_01`.
+pub fn file_name(id: str) -> str {
+    let out = ""
+    let open = false
+    for i in 0..id.len() {
+        let c = id.byte(i)
+        if std.text.is_ascii_alnum(c) || c == '_' || c == '.' || c == '-' { out.push_str(id[i..i + 1]); open = false } else if !open { out.push(" "); open = true }
+    }
+    out.trim().clone()
+}
+
+/// The ending for a picture, by its first bytes; `""` for anything else.
+pub fn ending_of(head: [u8]) -> str {
+    if head.len() >= 3 && head[0] == 0xff && head[1] == 0xd8 { return ".jpg" }
+    if head.len() >= 8 && head[0] == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G' { return ".png" }
+    if head.len() >= 12 && head[0] == 'R' && head[1] == 'I' && head[2] == 'F' && head[3] == 'F' && head[8] == 'W' && head[9] == 'E' && head[10] == 'B' && head[11] == 'P' { return ".webp" }
+    ""
+}
+
+/// Lays `pictures` on sheets in the new folder `out`, twelve on each; the sheets.
+pub fn lay(root: str, pictures: Vec<Picture>, out: str) -> Vec<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Failed, std.sys.IoError } {
+    if pictures.is_empty() { return [] }
+    std.sys.Fs.make_dir_all(out)?
+    let words: Vec<str> = [js.path.join(root, "scripts/review/sheet.py")]
+    for one in pictures {
+        let name = js.path.name(one.path)
+        let ending = std.text.lower(name[name.rfind(".") ?? name.len()..])
+        // MPFB calls its previews `.thumb`.
+        if ![".jpg", ".jpeg", ".png", ".webp"].any({ known => known == ending }) {
+            ending = ending_of(std.sys.Fs.read(one.path)?)
+            if ending.is_empty() { ending = ".png" }
+        }
+        let copy = "${js.text.pad_start("${one.row}", 2).replace(" ", "0")} ${file_name(one.id)}$ending"
+        files.copy(one.path, js.path.join(out, copy))?
+        words.push(copy)
+    }
+    for word in ["--out", "sheet.jpg", "--per-sheet", "12"] { words.push(word.clone()) }
+    let cmd = std.sys.Command { program: "python", args: words, cwd: out.clone(), stdout: .Capture, stderr: .Capture, timeout_ns: 120000000000 }
+    let done = std.sys.Process.run_status(cmd)?
+    if !(done.status is .Code { code: 0 }) { fail Failed { why: "sheet.py: ${done.stderr}" } }
+    [js.path.join(out, entry.name) for entry in files.list(out)? if is_sheet(entry.name)]
+}
+
+/// `sheet.jpg` or `sheet_<n>.jpg`.
+priv fn is_sheet(name: str) -> bool {
+    let rest = (name.strip_suffix(".jpg") ?? "").strip_prefix("sheet") ?? "x"
+    if rest.is_empty() { return true }
+    if rest.len() < 2 || !rest.starts_with("_") { return false }
+    for i in 1..rest.len() { if !std.text.is_ascii_digit(rest.byte(i)) { return false } }
+    true
+}
+
+test "a picture is known by its bytes, a sheet by its name" {
+    assert file_name("polyhaven:Barrel_01") == "polyhaven Barrel_01" && file_name(":a::b:") == "a b"
+    assert ending_of("RIFF1234WEBP") == ".webp" && ending_of("<html></html>") == "" && ending_of("") == ""
+    assert is_sheet("sheet.jpg") && is_sheet("sheet_12.jpg") && !is_sheet("sheet_a.jpg") && !is_sheet("01 a.jpg") && !is_sheet("sheet_.jpg")
+}
