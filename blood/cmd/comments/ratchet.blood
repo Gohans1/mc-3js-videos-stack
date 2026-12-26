@@ -64,9 +64,9 @@ priv fn ratchet(w: Work, targets: Vec<str>, is_part: bool, is_check: bool)
     let live = counts(w, targets)?
     if !there(w.ratchet) { fail stop("ratchet file missing (${w.ratchet}); run `bun run comments ratchet --init` to create baseline") }
     let old = oxlint.entries(oxlint.ceilings(w.ratchet)?)
-    let scope = oxlint.Scope { root: w.root, tails: [] }
+    let looks = oxlint.Scope { root: w.root, tails: [] }
     let ours = [!is_part || oxlint.is_under(w.root, targets, e.0) for e in old]
-    let gone = [!there(js.path.resolve(w.root, e.0)) || scope.is_ignored(e.0) for e in old]
+    let gone = [!there(js.path.resolve(w.root, e.0)) || looks.is_ignored(e.0) for e in old]
     let c = compare(old, live, ours, gone)
     if is_check {
         let wrong = ["increased: $x" for x in c.raised]

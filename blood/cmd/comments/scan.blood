@@ -57,11 +57,11 @@ priv fn blocks_of(file: str, v: std.json.Value) -> Vec<Block> {
 priv fn read_js(w: Work, root: str, targets: Vec<str>, mode: str, passes_over: bool) -> oxlint.Ran
     needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.Malformed, std.sys.IoError }
 {
-    let scope = oxlint.Scope { root, tails: [] }
+    let looks = oxlint.Scope { root, tails: [] }
     let wanted: Vec<str> = []
     for t in targets {
         let rel = oxlint.told(root, js.path.resolve(root, t))
-        if passes_over && scope.is_ignored(rel) { continue }
+        if passes_over && looks.is_ignored(rel) { continue }
         wanted.push(if rel.is_empty() { "." } else { rel })
     }
     oxlint.run(oxlint.Job {
