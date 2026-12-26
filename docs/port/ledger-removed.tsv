@@ -14,7 +14,7 @@ packages/script-desk/origin.test.ts	blood	packages/script-desk/blood/script_serv
 packages/script-desk/origin.ts	blood	packages/script-desk/blood/script_server	
 packages/script-desk/server.ts	blood	packages/script-desk/blood/script_server	
 packages/script-desk/src/BeatText.tsx	blood	packages/script-desk/blood/script_page/view.blood	
-packages/script-desk/src/agent.ts	blood	packages/script-desk/blood/script_page/update.blood	
+packages/script-desk/src/agent.ts	blood	packages/script-desk/blood/script_page/answers.blood	
 packages/script-desk/src/api.ts	blood	packages/script-desk/blood/script_page/request.blood	
 packages/script-desk/src/forms.tsx	blood	packages/script-desk/blood/script_page/dialogs.blood	
 packages/script-desk/src/inspector.tsx	blood	packages/script-desk/blood/script_page/details.blood	

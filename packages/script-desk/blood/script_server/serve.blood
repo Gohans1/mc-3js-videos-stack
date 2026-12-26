@@ -12,22 +12,13 @@ priv struct Desk {
     store: script_store.Store
     files: Map<str, PageFile>
     tailnet: Option<str>
-    log: str
 }
 
-pub fn data_dir(root: str) -> str { js.path.join(root, "packages/script-desk/.data") }
-
-/// The file the scripts are in.
-pub fn database(root: str) -> str needs { std.sys.Env } {
+/// The file the scripts are in. `SCRIPT_DESK_DB` may name one from the folder `here`.
+pub fn database(root: str, here: str) -> str needs { std.sys.Env } {
     let given = std.sys.Env.var("SCRIPT_DESK_DB") ?? ""
-    if given.is_empty() { js.path.join(data_dir(root), "scripts.sqlite") } else { given }
-}
-
-/// Prints a line, or adds it to `log` in a program without a console.
-pub fn say(log: str, line: str) needs { std.sys.Fs, std.sys.Stdio } {
-    if log.is_empty() { std.sys.Stdio.eprintln(line); return }
-    let before = std.sys.Fs.read_text(log) ?? ""
-    std.sys.write_text(log, "$before$line\n") ?? ()
+    if given.is_empty() { return js.path.join(root, "packages/script-desk/.data/scripts.sqlite") }
+    if given == ":memory:" { given } else { js.path.resolve(here, given) }
 }
 
 priv layer Routes(desk: std.sync.Shared<std.sync.Mutex<Desk>>): http.Exchange
@@ -51,7 +42,7 @@ priv layer Routes(desk: std.sync.Shared<std.sync.Mutex<Desk>>): http.Exchange
             if path.starts_with("/api/") {
                 let body = std.bytes.to_str(req.body_bytes()) ?? ""
                 let got = answer(d.store, Ask { method, path, content_type: req.header("content-type") ?? "", body })
-                if !got.trouble.is_empty() { say(d.log, got.trouble) }
+                if !got.trouble.is_empty() { std.sys.Stdio.eprintln(got.trouble) }
                 http.Response.text(got.status, got.json).with_content_type("application/json;charset=utf-8")
             } else if method != "GET" {
                 http.Response.empty(405)
@@ -63,13 +54,12 @@ priv layer Routes(desk: std.sync.Shared<std.sync.Mutex<Desk>>): http.Exchange
     }
 }
 
-/// Serves until Ctrl-C. `log` is the file that gets what a console would show; empty prints it.
-/// `origin` replaces `SCRIPT_DESK_TAILNET_ORIGIN`.
-pub fn serve(log: str, origin: Option<str>)
+/// Serves until Ctrl-C.
+pub fn serve()
     needs { std.sys.Host, std.os.Libc, sqlite.Engine } fails { Stop }
 {
     let root = try { repo.root()? } catch { repo.Missing { tried } => fail Stop { message: repo.Missing { tried }.text() } }
-    let asked = origin.clone() ?? std.sys.Env.var("SCRIPT_DESK_TAILNET_ORIGIN") ?? ""
+    let asked = std.sys.Env.var("SCRIPT_DESK_TAILNET_ORIGIN") ?? ""
     let tailnet = tailnet_origin(asked)
     if !asked.is_empty() && tailnet.is_none() { fail stop("SCRIPT_DESK_TAILNET_ORIGIN must be an HTTPS Tailscale origin.") }
     let wanted = std.sys.Env.var("SCRIPT_DESK_PORT") ?? ""
@@ -78,16 +68,16 @@ pub fn serve(log: str, origin: Option<str>)
     let files = try { page_files(js.path.join(root, "dist/pages/script_page"))? } catch {
         std.sys.IoError { kind, path } => fail stop("cannot read $path: $kind; run: mc blood build script_page"),
     }
-    let store = try { script_store.open(database(root))? } catch { script_store.Refused { message, .. } => fail Stop { message } }
+    let store = try { script_store.open(database(root, js.path.join(root, "packages/script-desk")))? } catch { script_store.Refused { message, .. } => fail Stop { message } }
     defer store.close()
-    let desk = std.sync.Shared.new_mutex<Desk>(Desk { store, files, tailnet, log: log.clone() })
+    let desk = std.sync.Shared.new_mutex<Desk>(Desk { store, files, tailnet })
     defer std.sync.Shared.release_mutex(move desk)
     provide { http.SseHub.None, http.Ticker.None, http.WorkerLane.None, http.PipeLane.None } {
-        listen(port.to_u16(), log, desk)?
+        listen(port.to_u16(), desk)?
     }
 }
 
-priv fn listen(port: u16, log: str, desk: std.sync.Shared<std.sync.Mutex<Desk>>)
+priv fn listen(port: u16, desk: std.sync.Shared<std.sync.Mutex<Desk>>)
     needs { std.sys.Host, std.os.Libc, sqlite.Engine, http.SseHub, http.Ticker, http.WorkerLane, http.PipeLane } fails { Stop }
 {
     let (listener, handle) = try {
@@ -103,8 +93,7 @@ priv fn listen(port: u16, log: str, desk: std.sync.Shared<std.sync.Mutex<Desk>>)
         },
     }
     defer { std.sys.Signals.close(move signals) ?? () }
-    let line = "Script Desk · http://127.0.0.1:${listener.port()}/"
-    if log.is_empty() { std.sys.Stdio.write_out("$line\n") ?? () } else { say(log, line) }
+    std.sys.Stdio.write_out("Script Desk · http://127.0.0.1:${listener.port()}/\n") ?? ()
     try {
         provide { Routes(desk) } {
             listener.run_on_signals(signals)?

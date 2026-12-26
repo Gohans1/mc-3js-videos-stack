@@ -6,12 +6,14 @@ What the TypeScript version did, taken from its source and its running page. The
 
 - The commands are words of `bun run script-desk`; there is no second program. Without a word it starts the server, so the help needs `--help`. `Dùng với AI` shows `bun run script-desk read <id>`.
 - The page is built before (`mc blood build script_desk script_page`), not at each start; a build older than its source is refused.
-- The command line names the wrong field (`Missing, empty, too long or wrong: reason. See --help.`) where it printed the validator's JSON, and says `Not valid JSON at byte 1.` where it printed the parser's text.
+- The command line names the wrong field (`Missing, empty, too long or wrong: reason. See --help.`) where it printed the validator's JSON, and says `Not valid JSON at byte 1.` where it printed the parser's text. A draft file that is not there is `Cannot read nofile.json: No such file or directory`, exit 1, without Bun's `ENOENT`.
+- When the page itself fails, its text stays and an alert over it says so; React left an empty page.
+- `start-hidden` says so when the program or the page is not built; it built the page itself before.
 - Browser agents also get `snapshot`, `query` and `act`, see the end.
 
 ## Data on disk
 
-- One SQLite file: `SCRIPT_DESK_DB`, else `packages/script-desk/.data/scripts.sqlite`; the folder is created. `:memory:` works. `busy_timeout = 5000`, `journal_mode = WAL`, so the server and the command line use one file at once.
+- One SQLite file: `SCRIPT_DESK_DB`, else `packages/script-desk/.data/scripts.sqlite`; the folder is created. `:memory:` works. A relative path starts at `packages/script-desk` for the server and at the caller's folder for a command. `busy_timeout = 5000`, `journal_mode = WAL`, so the server and the command line use one file at once.
 - `scripts(id TEXT PRIMARY KEY, title, updatedAt, content)`, all text and `NOT NULL`. Listed by `updatedAt DESC, id`.
 - `content` is `JSON.stringify(script)`: `id, title, updatedAt, revision, beats, drafts, notes, proposals, snapshots`. A field keeps its place when it changes and goes to the end when it is new, so `editedBy`, `sourceId` and `highlights` stand in the order they were first set. Unknown fields survive a save.
 - Times are ISO with milliseconds. Ids are lower-case UUID v4.

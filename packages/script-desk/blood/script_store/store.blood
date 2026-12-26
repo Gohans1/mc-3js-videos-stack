@@ -280,8 +280,7 @@ priv fn apply(mut s: Script, change: Change) -> bool needs { std.sys.Clock, std.
         .Highlight { beat, mark } => {
             let at = find(s.beats, beat, "đoạn")?
             let text = s.beats[at].text("text")
-            let outside = mark.end > js.text.length(text) || mark.start >= mark.end
-            if outside || js.text.trim(text[js.text.byte_at(text, mark.start)..js.text.byte_at(text, mark.end)]).is_empty() {
+            if mark.end > js.text.length(text) || is_blank(text, mark.start, mark.end) {
                 fail Refused { status: 400, message: "Phần tô màu không nằm trong nội dung đoạn." }
             }
             s.beats[at].put("highlights", std.json.encode(script_text.paint(marks_in(s.beats[at]), mark)))
@@ -339,6 +338,17 @@ priv fn apply(mut s: Script, change: Change) -> bool needs { std.sys.Clock, std.
         }
         .Review { proposal, accept } => review(mut s, proposal, accept)?
         .Remove(target) => remove_target(mut s, target)?
+    }
+    true
+}
+
+/// Nothing but blanks stands between two places in UTF-16 units; half of a pair is something.
+priv fn is_blank(text: str, start: u64, end: u64) -> bool {
+    let at: u64 = 0
+    for c in text.chars() {
+        let next = at + (if c > 65535 { 2 } else { 1 })
+        if at < end && next > start && start < end && !js.text.is_space(c) { return false }
+        at = next
     }
     true
 }

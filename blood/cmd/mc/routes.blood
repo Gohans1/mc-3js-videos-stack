@@ -20,7 +20,7 @@ pub fn routes() -> Vec<Route> {
         Route { name: "ci", program: "ci" },
         Route { name: "ledger", program: "ledger" },
         Route { name: "parity", program: "parity", stays: true },
-        Route { name: "script-desk", program: "script_desk", page: "script_page" },
+        Route { name: "script-desk", program: "script_desk", page: "script_page", stays: true },
         Route { name: "skills", program: "skills" },
     ]
 }

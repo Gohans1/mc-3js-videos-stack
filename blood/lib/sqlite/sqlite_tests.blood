@@ -48,6 +48,9 @@ test "two connections share one file, and a writer is waited for" {
             assert two.rows("SELECT id FROM t", [])?.is_empty()
             let busy = try two.writing() { two.run("INSERT INTO t VALUES ('b')", [])? }
             assert busy is .Err(_)
+            // The lock comes before the first read, else two could change what both have read.
+            let reading = try two.writing() { two.rows("SELECT id FROM t", [])? }
+            assert reading is .Err(_)
         }?
         assert two.rows("SELECT id FROM t", [])? == [["a"]]
     }

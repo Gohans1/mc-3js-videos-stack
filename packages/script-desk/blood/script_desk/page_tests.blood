@@ -91,17 +91,23 @@ priv fn Desk.clear(d: Desk) needs { sqlite.Engine } fails { script_store.Refused
     }
 }
 
-/// Leaves only a new script and loads the page fresh.
+/// Leaves only a new script of two beats and loads the page fresh.
 priv fn Desk.fresh(d: Desk, phone: bool) -> Shown
     needs { sqlite.Engine, std.sys.Clock, std.sys.Random, std.sys.Process } fails { script_store.Refused, std.json.Bad, NotFound, browser.Trouble }
 {
+    d.fresh_with(phone, script_store.NewScript { title: "Kịch bản thử", text: "Đoạn đầu.\n\nĐoạn sau." })?
+}
+
+priv fn Desk.fresh_with(d: Desk, phone: bool, new: script_store.NewScript) -> Shown
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Random, std.sys.Process } fails { script_store.Refused, std.json.Bad, NotFound, browser.Trouble }
+{
     d.clear()?
-    let made = std.json.Value.parse(d.store.create(script_store.NewScript { title: "Kịch bản thử", text: "Đoạn đầu.\n\nĐoạn sau." })?)?
+    let made = std.json.Value.parse(d.store.create(new)?)?
     let beats = js.json.get(made, "beats")
     d.b.until_open("${d.url}/assets/styles.css")?
     if phone { d.b.phone()?; let _ = d.b.eval(WITH_TOUCH)? } else { d.b.size(1280, 800)? }
     let _ = d.b.eval(WITH_AGENTS)?
-    d.b.until("document.querySelector('h1')?.textContent === 'Kịch bản thử'")?
+    d.b.until("document.querySelector('h1')?.textContent === ${js_text(new.title)}")?
     d.b.until("!document.querySelector(\"$RELOAD\").disabled")?
     Shown { id: js.json.str(made, "id") ?? "", first: js.json.str(beats.at(0)?, "id") ?? "", second: js.json.str(beats.at(1)?, "id") ?? "", revision: .Some(js.json.get(made, "revision").as_u64() ?? 0) }
 }
@@ -140,7 +146,7 @@ priv fn Desk.pick_first_word(d: Desk) needs { std.sys.Clock, std.sys.Process } f
 
 /// Each group has a server and a browser of its own, and few enough cases for the 30 s a test may take.
 @derive(Copy)
-priv enum Group { Writing, Waiting, Notes, Agent }
+priv enum Group { Writing, Waiting, Notes, Agent, Sight, Keys }
 
 test "writing in the page" { provide { std.sys.Host, sqlite.Engine } { in_a_browser(.Writing) } }
 
@@ -149,6 +155,10 @@ test "the page while a save or a reload is under way" { provide { std.sys.Host, 
 test "one action a turn, and an unsent note" { provide { std.sys.Host, sqlite.Engine } { in_a_browser(.Notes) } }
 
 test "notes on changed text, and the agent's controls" { provide { std.sys.Host, sqlite.Engine } { in_a_browser(.Agent) } }
+
+test "a form is in sight, texts are only texts, and a failure is told" { provide { std.sys.Host, sqlite.Engine } { in_a_browser(.Sight) } }
+
+test "keys in dialogs, tabs and the narrow library" { provide { std.sys.Host, sqlite.Engine } { in_a_browser(.Keys) } }
 
 priv fn in_a_browser(group: Group) needs { std.sys.Host, sqlite.Engine } {
     try { use_the_page(group)? } catch {
@@ -165,8 +175,8 @@ priv fn use_the_page(group: Group)
     let box = std.r#test.TempDir.with_prefix("script-desk-page-")?
     defer box.close_quiet()
     let file = js.path.join(js.path.posix(box.path()), "scripts.sqlite")
-    let own = match group { .Writing => 0u64, .Waiting => 1, .Notes => 2, .Agent => 3 }
-    let port = 20000 + (std.sys.Process.pid() % 7000).to_u64() * 4 + own
+    let own = match group { .Writing => 0u64, .Waiting => 1, .Notes => 2, .Agent => 3, .Sight => 4, .Keys => 5 }
+    let port = 20000 + (std.sys.Process.pid() % 4500).to_u64() * 6 + own
     let server = serve(repo.root()?, file, port)?
     defer std.sys.IoChild.abort(move server)
     let d = Desk { b: browser.start("script-desk-test-$port")?, store: script_store.open(file)?, url: "http://127.0.0.1:$port" }
@@ -176,6 +186,8 @@ priv fn use_the_page(group: Group)
         .Waiting => { d.dialog_waits()?; d.newer_proposal_stays()?; d.agent_revision_keeps_text()? },
         .Notes => { d.one_action_a_turn()?; d.focus_stays_near()?; d.note_survives()? },
         .Agent => { d.stale_excerpt()?; d.orphan_note_stays()?; d.agent_controls()? },
+        .Sight => { d.form_is_in_sight()?; d.texts_are_texts()?; d.failure_is_told()? },
+        .Keys => { d.dialog_keeps_the_keys()?; d.tabs_leave_other_keys()?; d.library_closes_behind()? },
     }
 }
 
@@ -426,4 +438,89 @@ priv fn Desk.agent_controls(d: Desk)
     assert (js.json.str(refused, "error") ?? "").starts_with("Needs a person")
     assert !d.b.holds("document.querySelector('[role=dialog]')")?
     assert d.beat(s.id, 0)? == "Đoạn đầu."
+}
+
+const IN_SIGHT: str = "(() => { const at = document.querySelector('textarea.beat-input')?.getBoundingClientRect(); return at && at.top >= 0 && at.bottom <= innerHeight; })()"
+
+/// In a long script a form that opens or moves far away is scrolled to.
+priv fn Desk.form_is_in_sight(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let text = std.text.join(["Đoạn thứ ${i + 1} của một kịch bản dài." for i in 0..40], "\n\n")
+    let s = d.fresh_with(false, script_store.NewScript { title: "Kịch bản dài", text })?
+    d.press("Thêm đoạn")?
+    d.b.until(IN_SIGHT)?
+    d.press("Hủy")?
+    d.b.until("!$EDITOR")?
+    d.type_in_first(" Chưa lưu.")?
+    d.remove_first(s)?
+    d.b.click(RELOAD)?
+    d.b.until("document.body.innerText.includes('Đoạn này đã bị xóa')")?
+    assert d.b.holds("$EDITOR === document.activeElement")?
+    d.b.until(IN_SIGHT)?
+}
+
+/// Markup in a title or a beat is shown, not run.
+priv fn Desk.texts_are_texts(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let title = "<img src=x onerror=\"window.ran = 1\">"
+    let text = "<script>window.ran = 1</script> & <b>đậm</b>"
+    let _ = d.fresh_with(false, script_store.NewScript { title, text: "$text\n\nHai" })?
+    assert d.b.text("document.querySelector('.beat-text')?.textContent")? == text
+    assert d.b.holds("!window.ran && !document.querySelector('#root img, #root script, #root b')")?
+}
+
+/// A page whose module does not start says so.
+priv fn Desk.failure_is_told(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let _ = d.fresh(false)?
+    let _ = d.b.eval("(async () => { const { start } = await import('/assets/dom.js'); await start({ wasm: '/nowhere', root: document.createElement('div'), broken: 'Trang hỏng' }); return true; })()")?
+    assert d.b.text("document.querySelector('.page-broken[role=alert]')?.textContent")? == "Trang hỏng"
+    assert d.b.text("document.querySelector('.beat-text')?.textContent")? == "Đoạn đầu."
+}
+
+/// Tab goes round inside a dialog, and Escape of an input method does not close it.
+priv fn Desk.dialog_keeps_the_keys(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let _ = d.fresh(false)?
+    d.press("Kịch bản mới")?
+    d.b.until("document.querySelector('[role=dialog]')?.contains(document.activeElement)")?
+    for key in ["Shift+Tab", "Shift+Tab", "Tab", "Tab", "Tab", "Tab", "Tab"] {
+        d.b.press(key)?
+        assert d.b.holds("document.querySelector('[role=dialog]').contains(document.activeElement)")?
+    }
+    let _ = d.b.eval("(document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true })), true)")?
+    assert d.b.holds("document.querySelector('[role=dialog]')")?
+    d.b.press("Escape")?
+    d.b.until("!document.querySelector('[role=dialog]')")?
+}
+
+priv fn Desk.tabs_leave_other_keys(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let _ = d.fresh(false)?
+    let chosen = "document.querySelector('[role=tab][aria-selected=true]')"
+    let _ = d.b.eval("($chosen.focus(), true)")?
+    assert d.b.holds("$chosen.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true, cancelable: true }))")?
+    assert d.b.text("$chosen?.id")? == "tab-drafts"
+    d.b.press("ArrowRight")?
+    d.b.until("$chosen?.id === 'tab-notes' && $chosen === document.activeElement")?
+}
+
+/// The library of a narrow window closes when Tab leaves it, and the focus goes on.
+priv fn Desk.library_closes_behind(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let _ = d.fresh(false)?
+    d.b.size(700, 800)?
+    d.b.click(".script-picker-trigger")?
+    let open = "document.querySelector('.script-picker-content')"
+    d.b.until("$open?.contains(document.activeElement)")?
+    let _ = d.b.eval("([...$open.querySelectorAll('button')].at(-1).focus(), true)")?
+    d.b.press("Tab")?
+    d.b.until("!$open")?
+    assert d.b.holds("document.activeElement !== document.body && !document.querySelector('.script-picker').contains(document.activeElement)")?
 }

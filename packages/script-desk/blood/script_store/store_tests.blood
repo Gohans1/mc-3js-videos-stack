@@ -294,3 +294,75 @@ test "a request outside its limits is refused and says where" {
         assert got is .Err(e) && e.field == field
     }
 }
+
+/// Why a change is refused: its status and words; 0 when it is taken.
+priv fn refusal(s: Store, id: str, change: str) -> (u16, str) needs { sqlite.Engine, std.sys.Clock, std.sys.Random } fails { Invalid, std.json.Bad } {
+    let got = try s.change(id, read_change(std.json.Value.parse(change)?)?, .None)
+    if got is .Err(e) { (e.status, e.message.clone()) } else { (0, "") }
+}
+
+test "beats of an older version get the words they were imported or first saved with" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let old = """
+            {"id":"x","title":"Cũ","updatedAt":"2026-01-01T00:00:00.000Z","revision":3,
+            "beats":[{"id":"a","text":"A nay"},{"id":"b","text":"B nay"},{"id":"c","text":"C nay"},{"id":"d","text":"D nay"},{"id":"e","text":"E nay","originalText":"E đã có"}],
+            "drafts":[{"id":"o","name":"Bản gốc","segments":{"a":"A gốc"}},{"id":"p","name":"Bản 2","segments":{"d":"D bản 2"}}],"notes":[],"proposals":[],
+            "snapshots":[
+            {"id":"2","name":"Mới","createdAt":"2026-01-01T00:00:00.000Z","beats":[{"id":"b","text":"B mốc mới"},{"id":"c","text":"C mốc mới"}],"drafts":[],"notes":[]},
+            {"id":"1","name":"Cũ","createdAt":"2026-01-01T00:00:00.000Z","beats":[{"id":"a","text":"A mốc"},{"id":"b","text":"B mốc cũ","originalText":"B gốc trong mốc"},{"id":"c","text":"C mốc cũ"}],"drafts":[],"notes":[]}]}
+            """
+        let _ = ask(s.db, "INSERT INTO scripts (id, title, updatedAt, content) VALUES ('x', 'Cũ', '2026', ?)", [old])?
+        let script = seen(s.get("x")?)?
+        assert [beat.original.clone() ?? "" for beat in script.beats] == ["A gốc", "B gốc trong mốc", "C mốc cũ", "D nay", "E đã có"]
+        assert ask(s.db, "SELECT content FROM scripts", [])?[0][0] == old
+    }
+}
+
+test "a colour is placed in UTF-16 units and must cover something" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Test", "Đoạn 🩸 x\n\nạ  ab")?
+        let outside: (u16, str) = (400, "Phần tô màu không nằm trong nội dung đoạn.")
+        let taken: (u16, str) = (0, "")
+        for (beat, start, end, answer) in [
+            (0u64, 4u64, 5u64, outside.clone()), (0, 7, 8, outside.clone()), (0, 8, 9, taken.clone()), (0, 8, 10, outside.clone()),
+            // Half of the two units of an emoji.
+            (0, 5, 6, taken.clone()),
+            (1, 1, 3, outside.clone()), (1, 3, 5, taken.clone()), (1, 3, 6, outside.clone()),
+        ] {
+            let change = "{\"type\":\"highlight\",\"beatId\":\"${script.beats[beat].id}\",\"start\":$start,\"end\":$end,\"color\":\"red\"}"
+            assert refusal(s, script.id, change)? == answer
+        }
+        let now = seen(s.get(script.id)?)?
+        assert now.beats[0].highlights == .Some([mark(5, 6, "red"), mark(8, 9, "red")])
+        assert now.beats[1].highlights == .Some([mark(3, 5, "red")])
+    }
+}
+
+test "a proposal is decided once" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Test", "Một")?
+        let beat = script.beats[0].id.clone()
+        let asked = did(s, script.id, "{\"type\":\"propose\",\"beatId\":\"$beat\",\"baseText\":\"Một\",\"text\":\"Hai\"}")?
+        let id = asked.proposals[0].id.clone()
+        let after = did(s, script.id, "{\"type\":\"review\",\"proposalId\":\"$id\",\"accept\":false}")?
+        assert refusal(s, script.id, "{\"type\":\"review\",\"proposalId\":\"$id\",\"accept\":true}")? == (409, "Đề xuất đã được duyệt.")
+        assert seen(s.get(script.id)?)? == after
+    }
+}
+
+test "a note on words that are gone is refused" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Test", "Một hai")?
+        let note = "{\"type\":\"note\",\"beatId\":\"${script.beats[0].id}\",\"excerpt\":\"ba\",\"text\":\"Giữ\"}"
+        assert refusal(s, script.id, note)? == (409, "Phần bôi đen đã thay đổi. Chọn lại trước khi ghi chú.")
+        assert seen(s.get(script.id)?)? == script
+    }
+}
