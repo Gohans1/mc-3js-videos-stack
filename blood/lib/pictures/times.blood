@@ -223,7 +223,7 @@ pub fn sound_end(video: str, origin: f64, format: str) -> f64 needs { std.sys.Cl
 
 /// Where one sound track, as `ffprobe` lists it, begins and ends.
 pub fn sound_bounds(video: str, origin: f64, track: std.json.Value, format: str) -> (f64, f64) needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
-    let decode = contains(DECODE_BEFORE_TRIM, format)
+    let decode = DECODE_BEFORE_TRIM.any({ f => f == format })
     let (start, duration) = (stated(track, "start_time"), stated(track, "duration"))
     if !decode && format != MATROSKA { if start is .Some(at) { if duration is .Some(length) { return (at - origin, at - origin + length) } } }
     let seen = shown(video, origin, "${(js.json.number(track, "index") ?? 0.0).to_u64()}")?
