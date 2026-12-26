@@ -3,7 +3,10 @@ namespace ledger
 
 const HEADER: str = "path\tdisposition\tstate\tnote"
 
-pub fn dispositions() -> Vec<str> { ["blood", "webgpu", "ts-host", "data", "docs", "delete", "keep", "minecraft"] }
+pub fn dispositions() -> Vec<str> { ["blood", "picture", "ts-host", "data", "docs", "delete", "keep", "minecraft"] }
+
+/// Whether the port leaves such files alone, so they are never work to do.
+pub fn is_outside(disposition: str) -> bool { disposition == "minecraft" || disposition == "picture" }
 
 pub fn states() -> Vec<str> { ["todo", "done"] }
 

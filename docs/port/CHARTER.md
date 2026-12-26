@@ -94,7 +94,8 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 | --- | --- |
 | Frozen original (read only, commit 656263ad) | `E:\mc-webgpu\repo` |
 | Blood source, docs and packages (read only) | `E:\mc-webgpu\ref\blood` |
-| Blood 0.0.22 | `%LOCALAPPDATA%\Programs\Blood\bin\blood.exe` |
+| Blood 0.0.23 (version pinned in `workspace.blood`) | `E:\mc-webgpu\toolchain\blood-0.0.23\bin\blood.exe`; `mc blood` finds it. The `blood` in `Path` is 0.0.22: do not use it here |
+| Build cache of Blood | `E:\mc-webgpu\toolchain\cache` |
 | clang, lld-link, wasm-ld | `%USERPROFILE%\scoop\apps\llvm\current\bin` |
 | Windows libraries | `%LOCALAPPDATA%\xwin\winsysroot` (`mc blood` sets `LIB` and `INCLUDE`) |
 | Large scratch output | `E:\mc-webgpu\scratch\<category>` |
@@ -102,7 +103,7 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 
 ## Facts measured on this machine
 
-- Blood 0.0.22 tests, builds and runs a native Windows program here.
+- Blood 0.0.23 tests, builds and runs a native Windows program here.
 
 ## Ledger
 

@@ -37,7 +37,7 @@ packages/blood-studio/cli/package.blood	blood	done
 packages/blood-studio/desktop/glue.blood	blood	done	
 packages/blood-studio/desktop/jobs.blood	blood	done	
 packages/blood-studio/desktop/main.blood	blood	done	
-packages/blood-studio/desktop/native/host.c	keep	done	calls WebView2 over COM, through tables of function pointers; Blood 0.0.22 calls C functions by name only
+packages/blood-studio/desktop/native/host.c	keep	done	calls WebView2 over COM, through tables of function pointers; Blood calls C functions by name only
 packages/blood-studio/desktop/package.blood	blood	done	
 packages/blood-studio/perf/baseline/run1/react-slowed.pc.json	data	done	
 packages/blood-studio/perf/baseline/run1/react-slowed.pixel6.json	data	done	
@@ -50,7 +50,7 @@ packages/blood-studio/perf/metrics.ts	blood	todo
 packages/blood-studio/perf/page.ts	blood	todo	
 packages/blood-studio/perf/report.ts	blood	todo	
 packages/blood-studio/perf/screen/fixture.cpp	blood	todo	
-packages/blood-studio/perf/screen/probe.cpp	keep	done	reads the screen with DXGI over COM, through tables of function pointers; Blood 0.0.22 calls C functions by name only
+packages/blood-studio/perf/screen/probe.cpp	keep	done	reads the screen with DXGI over COM, through tables of function pointers; Blood calls C functions by name only
 packages/blood-studio/perf/screen/refs/fixture-slow/usable.bmp	data	done	
 packages/blood-studio/perf/screen/refs/fixture/usable.bmp	data	done	
 packages/blood-studio/perf/screen/refs/react-chrome/assets.bmp	data	done	
@@ -102,9 +102,9 @@ packages/blood-studio/tools/export.ts	blood	todo	leave out the minecraft() items
 packages/blood-studio/tools/pictures/plan.ts	blood	todo	leave out the minecraft, mob and toon-face recipes
 packages/blood-studio/tools/pictures/run.ts	blood	todo	
 packages/blood-studio/tools/pictures/sound.ts	blood	todo	
-packages/blood-studio/tools/pictures/stage/code.ts	webgpu	todo	
+packages/blood-studio/tools/pictures/stage/code.ts	picture	done	
 packages/blood-studio/tools/pictures/stage/page.ts	ts-host	todo	defines window.draw in the drawing page, which calls the three.js stages by recipe; leave out the minecraft, mob and toon-face cases
-packages/blood-studio/tools/pictures/stage/preset.ts	webgpu	todo	
+packages/blood-studio/tools/pictures/stage/preset.ts	picture	done	
 packages/blood-studio/tools/pictures/stage/recipe.ts	blood	todo	leave out the minecraft, mob and toon-face recipes
 packages/blood-studio/tools/pictures/stage/request.ts	blood	todo	leave out the minecraft, mob and toon-face recipes
 packages/blood-studio/tools/pictures/stage/server.ts	blood	todo	leave out the Minecraft archives
@@ -124,28 +124,28 @@ packages/blood-studio/viewer/fixture/harness.html	ts-host	todo	the page that tes
 packages/blood-studio/viewer/fixture/server.ts	blood	todo	
 packages/blood-studio/viewer/src/blood-viewer.ts	ts-host	todo	createViewer, connectWebView: called in the page by blood-studio/tools/pictures/stage/view.ts, on its document
 packages/blood-studio/viewer/src/clock.ts	ts-host	todo	Clock: called in the page by blood-studio/viewer/src/kinds/character.ts, blood-studio/viewer/src/kinds/shader.ts and 1 more
-packages/blood-studio/viewer/src/contact-shadow.ts	webgpu	todo	
-packages/blood-studio/viewer/src/dispose.ts	webgpu	todo	
+packages/blood-studio/viewer/src/contact-shadow.ts	picture	done	
+packages/blood-studio/viewer/src/dispose.ts	picture	done	
 packages/blood-studio/viewer/src/files.ts	ts-host	todo	fileUrl, fetchBytes: called in the page by gltf.ts, blood-studio/viewer/src/kinds/common.ts and 1 more; Blood half for blood-studio/viewer/src/kinds/media.ts
 packages/blood-studio/viewer/src/follower.ts	ts-host	todo	Follower builds three.js Box3, Vector3
 packages/blood-studio/viewer/src/framing.ts	ts-host	todo	fitDistance builds three.js Vector3
-packages/blood-studio/viewer/src/gltf.ts	webgpu	todo	
-packages/blood-studio/viewer/src/kinds/camera.ts	webgpu	todo	
+packages/blood-studio/viewer/src/gltf.ts	picture	done	
+packages/blood-studio/viewer/src/kinds/camera.ts	picture	done	
 packages/blood-studio/viewer/src/kinds/character.ts	ts-host	todo	relaxArms, open build three.js Vector3, Quaternion, AnimationMixer and 1 more
 packages/blood-studio/viewer/src/kinds/common.ts	ts-host	todo	requireStage, download, angleChoices and 8 more build three.js Box3, Vector3
 packages/blood-studio/viewer/src/kinds/hdri.ts	ts-host	todo	open builds three.js HDRLoader, DataTexture, Group and 5 more
 packages/blood-studio/viewer/src/kinds/media.ts	ts-host	todo	open: called in the page by blood-studio/viewer/src/registry.ts, on its document; Blood half for blood-studio/viewer/src/registry.ts
 packages/blood-studio/viewer/src/kinds/model.ts	ts-host	todo	open builds three.js Vector3, AnimationMixer
-packages/blood-studio/viewer/src/kinds/part-samples.ts	webgpu	todo	
-packages/blood-studio/viewer/src/kinds/part.ts	webgpu	todo	
+packages/blood-studio/viewer/src/kinds/part-samples.ts	picture	done	
+packages/blood-studio/viewer/src/kinds/part.ts	picture	done	
 packages/blood-studio/viewer/src/kinds/prop.ts	ts-host	todo	open builds three.js Vector3, Box3
-packages/blood-studio/viewer/src/kinds/shader.ts	webgpu	todo	
+packages/blood-studio/viewer/src/kinds/shader.ts	picture	done	
 packages/blood-studio/viewer/src/kinds/texture.ts	ts-host	todo	open builds three.js SphereGeometry, BoxGeometry, PlaneGeometry and 5 more
 packages/blood-studio/viewer/src/messages.ts	ts-host	todo	parseCommand: called in the page by blood-viewer.ts
 packages/blood-studio/viewer/src/motion.ts	ts-host	todo	loadMotion works on live three.js AnimationClip, Object3D
 packages/blood-studio/viewer/src/registry.ts	ts-host	todo	KINDS: called in the page by blood-viewer.ts; Blood half for blood-studio/tools/pictures/plan.ts
 packages/blood-studio/viewer/src/session.ts	ts-host	todo	ViewerError, createSession: called in the page by blood-studio/viewer/src/kinds/texture.ts, blood-viewer.ts and 11 more; Blood half for files.ts and 1 more
-packages/blood-studio/viewer/src/stage.ts	webgpu	todo	
+packages/blood-studio/viewer/src/stage.ts	picture	done	
 packages/blood-studio/viewer/src/transport.ts	ts-host	todo	createTransport: called in the page by blood-viewer.ts, on its document
 packages/blood-studio/viewer/test/follower.test.ts	ts-host	todo	tests Follower of blood-studio/viewer/src/follower.ts, by import
 packages/blood-studio/viewer/test/logic.test.ts	ts-host	todo	tests Clock of blood-studio/viewer/src/clock.ts; fetchBytes, fileUrl of blood-studio/viewer/src/files.ts; fitDistance of blood-studio/viewer/src/framing.ts and 2 more modules, by import; leave out the Minecraft case

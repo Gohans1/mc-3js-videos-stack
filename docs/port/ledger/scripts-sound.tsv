@@ -1,14 +1,14 @@
 path	disposition	state	note
 docs/port/ledger/scripts-sound.tsv	data	done	
 scripts/beats-fit.ts	blood	todo	
-scripts/beats.ts	blood	todo	
+scripts/beats.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/build_sound_vault.mjs	blood	todo	
 scripts/built-words.ts	blood	todo	
 scripts/fetch_mixkit.mjs	blood	todo	
 scripts/fetch_sound_raw.mjs	blood	todo	
-scripts/gap.ts	blood	todo	
+scripts/gap.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/gaps.jsonl	data	done	
-scripts/media.mjs	blood	todo	
+scripts/media.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/media/audio_sdk.py	keep	todo	calls audio-separator, basic-pitch, beat-this, sherpa-onnx and transformers models, all Python packages; ffmpeg, channel layout and reports go to Blood
 scripts/media/camera.py	blood	todo	
 scripts/media/camera_solve.py	blood	todo	
@@ -32,14 +32,14 @@ scripts/render_earshot_bank.py	blood	todo
 scripts/requirements.txt	blood	todo	shrinks to the packages the kept model scripts need
 scripts/sfx-catalogue.json	data	done	
 scripts/sfx-picks.json	data	done	
-scripts/sound-kit.ts	blood	todo	
+scripts/sound-kit.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/sound-raw.json	data	done	
 scripts/sound/beats.py	blood	todo	
-scripts/sound/get_sfx.py	blood	todo	
+scripts/sound/get_sfx.py	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/sound/ir.py	blood	todo	
-scripts/sound/listen.py	blood	todo	
+scripts/sound/listen.py	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/sound/match_ref.py	blood	todo	
-scripts/sound/mix.py	blood	todo	leave out placed objects and toon-face keys (placed.json, picks.json, face tracks)
+scripts/sound/mix.py	blood	todo	leave out placed objects and toon-face keys (placed.json, picks.json, face tracks); films run it by path: a line in removed-names.md before it goes
 scripts/sound/mix_cache.py	blood	todo	
 scripts/sound/process.py	blood	todo	
 scripts/sound/requirements.txt	blood	todo	shrinks to the packages the kept model scripts need
@@ -94,17 +94,17 @@ scripts/test/voice-fixes.test.ts	blood	todo
 scripts/test/voice.test.mjs	blood	todo	
 scripts/timeline_fmt.py	blood	todo	its examples name Steve and placed objects: use a realistic actor
 scripts/timeline_fmt.ts	blood	todo	
-scripts/voice/align.ts	blood	todo	
-scripts/voice/assemble.ts	blood	todo	
-scripts/voice/cues.ts	blood	todo	
+scripts/voice/align.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
+scripts/voice/assemble.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
+scripts/voice/cues.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/voice/fs_utils.py	blood	todo	
-scripts/voice/gen.ts	blood	todo	
+scripts/voice/gen.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/voice/genvoice.ts	blood	todo	
 scripts/voice/heard.ts	blood	todo	
-scripts/voice/lips.ts	blood	todo	
-scripts/voice/playground.mjs	blood	todo	
+scripts/voice/lips.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
+scripts/voice/playground.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/voice/sync.ts	blood	todo	
-scripts/voice/tighten.py	blood	todo	
+scripts/voice/tighten.py	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/voice/words-runner.ts	blood	todo	
 scripts/voice/words.py	keep	todo	calls a transformers speech model on PyTorch, a Python package; arguments, language choice and word files go to Blood
 sound-kit/core.json	data	done	
