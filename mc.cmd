@@ -9,6 +9,8 @@ if not defined MSVC echo mc: Windows libraries missing: %LOCALAPPDATA%\xwin\wins
 set "KITS=%LOCALAPPDATA%\xwin\winsysroot\Windows Kits\10"
 set "LIB=%MSVC%\lib\x64;%KITS%\Lib\%SDK%\ucrt\x64;%KITS%\Lib\%SDK%\um\x64"
 set "INCLUDE=%MSVC%\include;%KITS%\Include\%SDK%\ucrt;%KITS%\Include\%SDK%\shared;%KITS%\Include\%SDK%\um"
+set "VERSION="
+set "FOUND="
 pushd "%~dp0"
 rem findstr cannot open a path with letters outside the code page, so it gets the bare name.
 for /f "tokens=2 delims=: " %%v in ('findstr /c:"toolchain:" workspace.blood') do set "VERSION=%%~v"
@@ -23,6 +25,7 @@ if not exist "%BLOOD%\bin\blood.exe" echo mc: blood %VERSION% missing: %BLOOD%\b
 if not exist "%BLOOD%\uninstall.ps1" echo mc: %BLOOD% is only half unpacked: delete it and unpack the zip again %HELP%>&2& exit /b 1
 if not exist "%BLOOD%\share\blood\std-store" echo mc: %BLOOD% is only half unpacked: delete it and unpack the zip again %HELP%>&2& exit /b 1
 for /f "tokens=2" %%v in ('""%BLOOD%\bin\blood.exe" --version"') do set "FOUND=%%v"
+if not defined FOUND echo mc: %BLOOD%\bin\blood.exe does not run: delete the folder and unpack the zip again %HELP%>&2& exit /b 1
 if not "%FOUND%"=="%VERSION%" echo mc: %BLOOD% holds blood %FOUND%, this checkout needs %VERSION% %HELP%>&2& exit /b 1
 set "PATH=%USERPROFILE%\scoop\apps\llvm\current\bin;%BLOOD%\bin;%PATH%"
 if not defined BLOOD_JOBS set BLOOD_JOBS=4
