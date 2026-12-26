@@ -13,5 +13,7 @@ Package {
         Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
         Dep { name: "samples", source: .Path { path: "../../lib/samples" } },
         Dep { name: "studio", source: .Path { path: "../../lib/studio" }, allow_ffi: true },
+        Dep { name: "wav", source: .Path { path: "../../lib/wav" } },
+        Dep { name: "web", source: .Path { path: "../../lib/web" }, allow_ffi: true },
     ]
 }

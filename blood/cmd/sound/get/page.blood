@@ -1,0 +1,125 @@
+/// What Freesound's pages say. They are read as text: the site has no open door for programs without a key.
+namespace sound
+
+/// One tag of a page: its attributes, in lower case, with their values as written.
+priv struct Tag { attrs: Vec<(str, str)> }
+
+priv fn Tag.get(t: Tag, name: str) -> Option<str> {
+    for (key, value) in t.attrs { if key == name { return .Some(value.clone()) } }
+    .None
+}
+
+priv fn is_space(c: u8) -> bool { c == ' ' || c == '\t' || c == '\n' || c == '\r' }
+
+/// Every tag with attributes in quotes. A `>` inside quotes does not end a tag.
+priv fn tags(page: str) -> Vec<Tag> {
+    let out: Vec<Tag> = []
+    let at: u64 = 0
+    let n = page.len()
+    while at < n {
+        if page.byte(at) != '<' || at + 1 >= n || !page.byte(at + 1).is_ascii_alphabetic() { at += 1; continue }
+        let attrs: Vec<(str, str)> = []
+        at += 1
+        while at < n && page.byte(at) != '>' {
+            if page.byte(at) != '=' || at + 1 >= n || (page.byte(at + 1) != '"' && page.byte(at + 1) != '\'') { at += 1; continue }
+            let from = at
+            while from > 0 && !is_space(page.byte(from - 1)) && page.byte(from - 1) != '<' && page.byte(from - 1) != '"' && page.byte(from - 1) != '\'' { from -= 1 }
+            let quote = page.byte(at + 1)
+            let end = at + 2
+            while end < n && page.byte(end) != quote { end += 1 }
+            if end >= n { return out }
+            attrs.push((std.text.lower(page[from..at]), page[at + 2..end].clone()))
+            at = end + 1
+        }
+        if !attrs.is_empty() { out.push(Tag { attrs }) }
+    }
+    out
+}
+
+/// Text of a page with its entities turned into letters.
+pub fn unescaped(text: str) -> str {
+    let out = ""
+    let rest = text.clone()
+    while (try rest.find("&")) is .Ok(at) {
+        out.push(rest[..at])
+        let tail = rest[at..].clone()
+        let end = tail.find(";") ?? 0
+        let letter: Option<str> = if end < 2 || end > 10 { .None } else { entity(tail[1..end].clone()) }
+        if letter is .Some(shown) { out.push(shown); rest = tail[end + 1..].clone() } else { out.push("&"); rest = tail[1..].clone() }
+    }
+    out.push(rest)
+    out
+}
+
+priv fn entity(name: str) -> Option<str> {
+    if name.starts_with("#") {
+        let is_hex = name.starts_with("#x") || name.starts_with("#X")
+        let code = if is_hex { std.num.parse_u64_radix(name[2..], 16) ?? 0 } else { std.num.parse_u64(name[1..]) ?? 0 }
+        if code == 0 || code > 0x10ffff || (code >= 0xd800 && code < 0xe000) { return .None }
+        let out = ""
+        out.push_char(std.text.Char(code.to_u32()))
+        return .Some(out)
+    }
+    match name {
+        "amp" => .Some("&"), "lt" => .Some("<"), "gt" => .Some(">"), "quot" => .Some("\""), "apos" => .Some("'"), "nbsp" => .Some("\u{a0}")
+        "ndash" => .Some("–"), "mdash" => .Some("—"), "lsquo" => .Some("‘"), "rsquo" => .Some("’"), "ldquo" => .Some("“"), "rdquo" => .Some("”"), "hellip" => .Some("…")
+        _ => .None,
+    }
+}
+
+/// A sound in Freesound's answer to a search.
+pub struct Hit { id: u64, title: str, seconds: f64, downloads: u64, mp3: Option<str> }
+
+pub fn hits(page: str) -> Vec<Hit> {
+    let out: Vec<Hit> = []
+    for t in tags(page) {
+        if !(t.get("class") ?? "").split_whitespace().contains("bw-player") { continue }
+        let id = (try std.num.parse_u64(t.get("data-sound-id") ?? "")).ok()
+        let seconds = py.float(t.get("data-duration") ?? "")
+        let downloads = (try std.num.parse_u64(t.get("data-num-downloads") ?? "0")).ok()
+        let title = t.get("data-title")
+        if id is .Some(id) { if seconds is .Some(seconds) { if downloads is .Some(downloads) { if title is .Some(title) {
+            out.push(Hit { id, title: unescaped(title), seconds, downloads, mp3: t.get("data-mp3") })
+        } } } }
+    }
+    out
+}
+
+/// A sound's own page.
+pub struct SoundPage { is_cc0: bool, mp3: Option<str>, title: Option<str>, author: Option<str> }
+
+pub fn sound_page(page: str) -> SoundPage {
+    let out = SoundPage { is_cc0: false, mp3: .None, title: .None, author: .None }
+    let (is_zero, is_other) = (false, false)
+    for t in tags(page) {
+        if t.get("href") is .Some(link) {
+            let to = std.text.lower(link)
+            if to.contains("://creativecommons.org/") {
+                if to.contains("publicdomain/zero") { is_zero = true }
+                if to.contains("/licenses/") { is_other = true }
+            }
+        }
+        if out.mp3.is_none() { out.mp3 = t.get("data-mp3") }
+        if out.title.is_none() { if t.get("data-title") is .Some(title) { out.title = .Some(unescaped(title)) } }
+        // `data-username` is whoever looks at the page, not who made the sound.
+        if out.author.is_none() && t.get("property") == Option.Some("og:audio:artist") {
+            if t.get("content") is .Some(name) { if !name.trim().is_empty() { out.author = .Some(unescaped(name)) } }
+        }
+    }
+    // A link to another licence outweighs words about CC0 in the text.
+    out.is_cc0 = is_zero || (!is_other && (page.contains("Creative Commons 0") || page.contains("publicdomain/zero")))
+    out
+}
+
+test "hits of a search page" {
+    let all = hits("<p>x > y</p><div data-x='1' class=\"a bw-player b\" data-sound-id=\"101\" data-title=\"Cat &amp; Meow &#39;1&#39; > 2\" data-duration=\"1.5\" data-num-downloads=\"42\" data-mp3=\"https://e/1-lq.mp3\"></div><div class=\"bw-player\" data-sound-id=\"x\" data-title=\"\" data-duration=\"1\"></div>")
+    assert all.len() == 1 && all[0].id == 101 && all[0].title == "Cat & Meow '1' > 2" && all[0].downloads == 42 && all[0].mp3 == Option.Some("https://e/1-lq.mp3")
+}
+
+test "only CC0 counts, whatever the text around it says" {
+    let head = "<meta property=\"og:audio:artist\" content=\"Tester\"><div data-title=\"A\" data-mp3=\"https://e/1-lq.mp3\"></div>"
+    let zero = sound_page("$head<a href=\"http://creativecommons.org/publicdomain/zero/1.0/\">License</a>")
+    assert zero.is_cc0 && zero.author == Option.Some("Tester") && zero.title == Option.Some("A")
+    assert !sound_page("$head Creative Commons 0 <a href=\"https://creativecommons.org/licenses/by/4.0/\">License</a>").is_cc0
+    assert sound_page("$head Creative Commons 0").is_cc0 && !sound_page(head).is_cc0
+}
