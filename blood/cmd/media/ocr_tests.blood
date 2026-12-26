@@ -1,0 +1,86 @@
+namespace media
+
+test "frames, the turned picture's corner, the band's changes and the pass over a span are exact" {
+    provide { std.sys.Host } {
+        assert frame_times(10.0, 20.0, 2, [], 30.0)? == [12.5, 17.5] && frame_times(0.0, 30.0, 3, [12.5, 1.0, 12.5], 30.0)? == [1.0, 12.5]
+        let dir = std.r#test.TempDir.with_prefix("media-ocr-")?
+        defer dir.close_quiet()
+        let here = js.path.resolve(dir.path(), "")
+        made("$here/coded.mp4", ["-f", "lavfi", "-i", "color=red:s=160x90:d=0.2", "-pix_fmt", "yuv420p"])?
+        made("$here/turned.mp4", ["-display_rotation", "90", "-i", "$here/coded.mp4", "-c", "copy"])?
+        assert crop_corner("$here/coded.mp4", [0.5, 0.75, 0.5, 0.25])? == (80.0, 67.0) && crop_corner("$here/turned.mp4", [0.5, 0.75, 0.5, 0.25])? == (45.0, 120.0)
+        let boxes = "drawbox=x=20:y=220:w=120:h=20:color=white:t=fill:enable='between(t,0.5,1.5)',drawbox=x=30:y=215:w=100:h=25:color=yellow:t=fill:enable='between(t,2,2.8)'"
+        made("$here/captions.mp4", ["-f", "lavfi", "-i", "color=c=gray:s=160x284:d=3:r=30,$boxes", "-pix_fmt", "yuv420p"])?
+        assert [c.0 for c in band_changes("$here/captions.mp4", [0.0, 0.7, 1.0, 0.2], 0.0, 3.0)? if c.1 > 1.0] == [0.5, 1.533, 2.0, 2.833]
+
+        let colours: Vec<str> = []
+        for c in ["red", "lime", "blue"] { colours.append_move(["-f", "lavfi", "-i", "color=c=$c:s=64x64:d=0.5:r=20"]) }
+        colours.append_move(["-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0", "-c:v", "libx264", "-pix_fmt", "yuv420p"])
+        made("$here/three.mp4", colours)?
+        let a = ocr_ask(["$here/three.mp4", "--frames", "3"])?
+        std.sys.Fs.make_dir_all("$here/frames")?
+        all_frames(a, "$here/frames")
+        for i in 0..3 {
+            let pixel = raw_of("$here/frames/${frame_name(i, ".png")}", "rawvideo", ["-vf", "crop=1:1:32:32", "-pix_fmt", "rgb24"])?
+            for c in 0..3 { assert (pixel[c] > 180) == (c == i) }
+        }
+    }
+}
+
+priv fn refused_ocr(argv: Vec<str>) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } { try { let _ = ocr_plan(argv)?; "" } catch { args.Halt { code, err, .. } => "$code $err", std.sys.IoError { path, .. } => path } }
+
+test "what cannot be read is refused before anything starts" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("media-ocr-")?
+        defer dir.close_quiet()
+        let video = js.path.resolve(dir.path(), "a.mp4")
+        made(video, ["-f", "lavfi", "-i", "color=red:s=64x64:d=1"])?
+        let to = js.path.resolve(dir.path(), "text.json")
+        for (words, why) in [
+            (["--text-out", to.clone()], "requires --captions"), (["--captions", "--crop", "0,0.7,1,0.17", "--text-out", to.clone(), "--preset", ""], "preset ''"), (["--captions", "--crop", "0,0.7,1,0.17", "--text-out", to.clone(), "--preset", "clean-caption"], "preset 'clean-caption'")
+            (["--captions", "--crop", "0,0.7,1,0.17", "--text-out", to.clone(), "--preset", "zack-d-films"], "preset 'zack-d-films'"), (["--captions"], "reads a --crop band"), (["--crop", "0.5,0,0.6,1"], "leaves the picture"), (["--at", "5"], "inside the source range"), (["--snap-fps", "30"], "requires --captions")
+        ] {
+            let all = [video.clone()]
+            all.append_cloned(words)
+            let said = refused_ocr(all)
+            assert said.starts_with("2 ") && said.contains(why)
+        }
+        assert text(ocr_plan([video, "--captions", "--crop", "0,0.7,1,0.17", "--text-out", to])?.about.v, "preset") == "default"
+    }
+}
+
+test "a stopped run goes on from what it read, and never from another source or sampling" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("media-ocr-resume-")?
+        defer dir.close_quiet()
+        let here = js.path.resolve(dir.path(), "")
+        let source = js.path.resolve(here, "image.png")
+        std.sys.write_text(source, "a picture that is not read again")?
+        for made in ["prior/frames", "new", "fake/rapidocr-1.dist-info", "fake/onnxruntime-1.dist-info"] { std.sys.Fs.make_dir_all("$here/$made")? }
+        for name in ["rapidocr", "onnxruntime"] { std.sys.write_text("$here/fake/$name-1.dist-info/METADATA", "Metadata-Version: 2.1\nName: $name\nVersion: 1\n")? }
+        std.sys.write_text("$here/fake/omegaconf.py", "OmegaConf = None\n")?
+        std.sys.write_text("$here/fake/rapidocr.py", "from types import SimpleNamespace as NS\nRapidOCR = lambda **_: NS(cfg=NS(Global=NS(model_root_dir='none')))\n")?
+        let read = "{\"sourceSecond\": null, \"frame\": \"frames/frame-0000.png\", \"text\": [], \"secondsElapsed\": 1}"
+        std.sys.write_text("$here/prior/frames/frame-0000.png", "a picture that is not read again")?
+        let journal = std.bytes.of_str("$read\n").to_vec()
+        journal.push(0xe1)
+        std.sys.Fs.write("$here/prior/frames.jsonl", journal)?
+        let threads = "{\"EngineConfig.onnxruntime.intra_op_num_threads\": 2, \"EngineConfig.onnxruntime.inter_op_num_threads\": 2}"
+        let plan = "{\"source\": ${std.json.encode(source)}, \"times\": [null], \"language\": null, \"config\": null, \"scoreThreshold\": null, \"crop\": [0, 0.5, 1, 0.5]}"
+        std.sys.write_text("$here/prior/result.json", "{\"schemaVersion\": 1, \"status\": \"partial\", \"sourceSha256\": \"${digest(source)?}\", \"plan\": $plan, \"backend\": {\"name\": \"RapidOCR\", \"version\": \"1\", \"onnxruntime\": \"1\", \"params\": $threads}}")?
+
+        let words = [source.clone(), "--crop", "0,0.5,1,0.5", "--resume", js.path.resolve(here, "prior")]
+        let k = Keep { folder: js.path.resolve(here, "new"), report: Doc.of([("plan", ocr_plan(words)?.about.v)]) }
+        let root = root_folder()?
+        let reader = std.sys.command("python")
+        reader.args = ["-B", js.path.resolve(root, "scripts/media/ocr.py")]
+        reader.env = .Some(proc.env_with(std.sys.EnvPatch.new().set("PYTHONPATH", "$here/fake")?)?)
+        read_text(root, reader, ocr_ask(words)?, mut k)?
+        assert js.json.whole(k.report.v, "reusedReads") == Option.Some(1) && is_same(js.json.get(k.report.v, "frames"), std.json.Value.parse("[$read]")?)
+        assert std.bytes.eq(std.sys.Fs.read("$here/prior/frames.jsonl")?, journal)
+
+        let pins = std.json.Value.parse("{\"source\": ${std.json.encode(source)}, \"times\": [null], \"sampling\": {\"mode\": \"pins\"}, \"crop\": [0, 0.5, 1, 0.5]}")?
+        if (try kept_reads("$here/prior", pins, digest(source)?, object([]))) is .Err(Fault { why }) { assert why.contains("same source bytes, sampling and OCR settings") } else { assert false }
+        assert refused_ocr([source, "--captions", "--crop", "0,0.5,1,0.5", "--resume", js.path.resolve(here, "prior"), "--text-out", js.path.resolve(here, "prior/captions.json")]).contains("--text-out must be outside the previous OCR run")
+    }
+}

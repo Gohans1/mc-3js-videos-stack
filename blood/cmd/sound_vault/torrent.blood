@@ -97,8 +97,8 @@ priv fn read_torrent(raw: [u8]) -> Torrent fails { NoTorrent } {
 priv fn safe_name(name: str) -> str {
     let clean = ""
     for c in name.chars() {
-        let is_bad = c.0 < 32 || (c.0 >= 127 && c.0 < 160) || (c.0 < 128 && "<>:\"/\\|?*".bytes().any { b => b.to_u32() == c.0 })
-        if is_bad { clean.push("_") } else { clean.push_char(c) }
+        let is_bad = c < 32 || (c >= 127 && c < 160) || (c < 128 && "<>:\"/\\|?*".bytes().any { b => b.to_u32() == c })
+        if is_bad { clean.push("_") } else { clean.push_char(std.text.Char(c)) }
     }
     let out = without_end(std.text.join(clean.split_whitespace(), " "))
     if out.is_empty() { return "_" }

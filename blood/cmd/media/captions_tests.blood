@@ -1,0 +1,51 @@
+namespace media
+
+priv fn tall_word(text: str, x: f64, y: f64, score: f64, height: f64) -> Word { Word { text: text.clone(), score, left: x, right: x + 40.0, height, middle: y + height / 2.0 } }
+priv fn word_at(text: str, x: f64) -> Word { tall_word(text, x, 100.0, 0.9, 20.0) }
+
+priv fn shown_at(t: f64) -> Vec<Word> {
+    if t < 0.5 { return [word_at("made", 60.0), word_at("He", 10.0)] }
+    if t < 0.6 { return [word_at("madems", 60.0), word_at("He", 10.0)] }
+    if t < 0.7 { return [] }
+    [tall_word("real", 10.0, 100.0, 0.8, 20.0), tall_word("cookies", 60.0, 100.0, 0.8, 20.0)]
+}
+
+test "captions change where the text does, keep stacked lines and leave out what never changes" {
+    let first = shown_at(0.125)
+    first.push(tall_word("SALT", 10.0, 60.0, 1.0, 8.0))
+    let reads = [Read { at: 0.125, words: first }, Read { at: 0.375, words: [tall_word("He mode", 10.0, 100.0, 0.6, 20.0)] }, Read { at: 0.625, words: shown_at(0.625) }, Read { at: 0.875, words: shown_at(0.875) }]
+    let changes: Vec<(f64, f64)> = [(0.4, 1.0), (0.5, 30.0), (0.6, 2.0), (0.7, 3.0), (0.8, 25.0)]
+    assert captions_of(reads, changes, 0.0, 1.0, { _ => .None }) == [Caption { from: 0.0, to: 0.5, text: "He made", score: 0.9 }, Caption { from: 0.8, to: 1.0, text: "real cookies", score: 0.8 }]
+    assert captions_of(reads, changes, 0.0, 1.0, { t => .Some(shown_at(t)) }) == [Caption { from: 0.0, to: 0.6, text: "He made", score: 0.9 }, Caption { from: 0.7, to: 1.0, text: "real cookies", score: 0.8 }]
+    let handle = tall_word("@creator", 10.0, 1600.0, 0.9, 20.0)
+    let stacked = [
+        Read { at: 0.125, words: [tall_word("HE MADE", 10.0, 88.0, 0.9, 20.0), tall_word("REAL COOKIES", 10.0, 112.0, 0.9, 20.0), handle.clone()] }
+        Read { at: 0.375, words: [handle.clone()] }, Read { at: 0.625, words: [word_at("second", 10.0), handle] }
+    ]
+    assert [c.text.clone() for c in captions_of(stacked, [], 0.0, 1.0, { _ => .None })] == ["HE MADE REAL COOKIES", "second"]
+}
+
+test "likeness is difflib's" {
+    // Values of Python 3.12.
+    assert likeness("He made", "he made") == 1.0 && likeness("", "") == 1.0 && likeness("abc", "") == 0.0
+    assert py.round(likeness("the private thread", "private thread currently"), 6) == 0.666667
+    assert py.round(likeness("qabxcd", "abycdf"), 6) == 0.666667
+    assert likeness("that t made", "that made") == 1.0
+}
+
+test "edges on frames, and blanks of a frame or two closed" {
+    let all = [Caption { from: 0.04, to: 0.51, text: "a", score: 1.0 }, Caption { from: 0.54, to: 1.0, text: "b", score: 1.0 }, Caption { from: 1.1, to: 1.4, text: "c", score: 1.0 }, Caption { from: 2.0, to: 2.01, text: "d", score: 1.0 }]
+    let done = without_gaps(snapped(all, 30.0), 0.07)
+    assert done.len() == 3 && done[0].from == 0.0333 && done[0].to == done[1].from && done[1].from == 0.5333 && done[1].to == 1.0 && done[2].from == 1.1
+}
+
+test "subtitles lose their punctuation as film-stage shows them" {
+    // What `stripSubtitlePunctuation` of packages/film-stage/src/titles-catalog.ts answers.
+    for (said, shown) in [
+        ("Wait, really?! Yes; first: go.", "Wait really Yes first go"), ("It dropped to -40 degrees; (-14 LUFS)!", "It dropped to -40 degrees -14 LUFS"), ("3.5s, 30,000 FT, at 3:12.", "3.5s 30,000 FT at 3:12")
+        ("\"Hello,\" he said... One\u{2014}two", "Hello he said One two"), ("'Hello,' she said \u{2014} can't stop!", "Hello she said can't stop"), ("high-speed -- 24-hour test", "high-speed 24-hour test")
+        ("Why you,\ncan't.\r\n  Next\u{2026}line! ", "Why you\ncan't\nNext line"), ("a\u{301}-b\u{301}", "a\u{301}-b\u{301}"), ("Xin chào, thế giới! «100%»", "Xin chào thế giới 100%"), ("   ...   ", ""), ("...\n...", "")
+        ("   \n  !  \n   ", ""), ("\u{2014}\nWait, really?", "Wait really"), ("Hello,\n...", "Hello"), ("Line 1\n...\nLine 2", "Line 1\nLine 2")
+        ("it was, really?!", "it was really"), ("under -40C, 3.5m; a\u{301}-b\u{301}.", "under -40C 3.5m a\u{301}-b\u{301}")
+    ] { assert without_marks(said) == shown }
+}
