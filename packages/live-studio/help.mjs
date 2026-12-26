@@ -123,7 +123,7 @@ const GROUPS = [
     "Set up",
     {
       "new-film":
-        "create a photoreal starter (default, no Minecraft vault): bun run new-film <name> [port] [--ratio 16:9|9:16] [--template real-film|film]; --template film uses the legacy Minecraft template (prepared vault required)",
+        "create a photoreal starter: bun run new-film <name> [port] [--ratio 16:9|9:16] [--world <place>]",
       setup:
         "a new machine in one go: --profile real-film runs bun install, optional --real-zip restore, uv pip install, setup:chrome, setup:optics, setup:real, optional setup:baku, and setup:check; default/minecraft runs bun install, setup:vault, and link (--vault-zip <core.zip> --vault-zip <heavy.zip>)",
       "setup:check":
@@ -460,6 +460,6 @@ console.log(
                 .filter((f) => existsSync(join("films", f, "src/scene.ts")))
                 .join(", ") || "none yet"
             : "none yet"
-        } (a new one: bun run new-film <name> --template real-film). The packages: AGENTS.md; new-machine setup: bun run skills get core --ref setup / INSTALL.md`
+        } (a new one: bun run new-film <name>). The packages: AGENTS.md; new-machine setup: bun run skills get core --ref setup / INSTALL.md`
   }`,
 );

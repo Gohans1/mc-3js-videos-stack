@@ -1,0 +1,15 @@
+namespace js
+
+/// `x.toFixed(places)`, for up to 3 places.
+pub fn fixed(x: f64, places: u64) -> str {
+    let text = number(rounded(x, places))
+    if places == 0 || !x.is_finite() || text.contains("e") { return text }
+    let at = text.find(".") ?? text.len()
+    let have = if at < text.len() { text.len() - at - 1 } else { 0 }
+    "$text${if have == 0 && at == text.len() { "." } else { "" }}${"0".repeat(places - have)}"
+}
+
+test "a number keeps its places as toFixed writes them" {
+    let cases: Vec<(f64, u64, str)> = [(5.0, 2, "5.00"), (0.125, 2, "0.13"), (1.005, 2, "1.00"), (12.34, 1, "12.3"), (2.5, 0, "3"), (0.0, 1, "0.0"), (-1.25, 1, "-1.3")]
+    for c in cases { assert fixed(c.0, c.1) == c.2 }
+}

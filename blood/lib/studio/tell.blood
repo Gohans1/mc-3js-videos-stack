@@ -1,0 +1,187 @@
+/// A line about what the AI is doing now, for the creator's Studio (`tell.mjs` for the programs in Blood). Never in the
+/// command's way: with no Studio running, or one slow to answer, the command goes on as if nothing was said.
+namespace studio
+
+/// How long a Studio may take over one line.
+const WAIT_NS: u64 = 2_000_000_000
+
+pub struct Mark {
+    /// A heard second.
+    at: f64
+    to: Option<f64> = .None
+    say: str = ""
+}
+
+pub enum Level { Ok, Warn, Fail }
+
+/// What goes with a line; seconds are heard seconds.
+pub struct About {
+    at: Option<f64> = .None
+    to: Option<f64> = .None
+    level: Option<Level> = .None
+    notes: Vec<str> = []
+    lessons: Vec<str> = []
+    marks: Vec<Mark> = []
+}
+
+/// A long command, busy in the Studio until `Job.end` or until this program is gone.
+pub struct Job { project: str, key: str }
+
+/// On one line, and at most `most` letters.
+priv fn cut(text: str, most: u64) -> str {
+    let one = std.text.join([word.clone() for word in text.split_whitespace()], " ")
+    if js.text.length(one) <= most { one } else { "${js.text.take(one, most - 1)}…" }
+}
+
+/// Arithmetic lands a hair below 0, which the Studio refuses.
+priv fn second(x: f64) -> std.json.Value { number(std.num.max(0.0, x)) }
+
+priv fn number(x: f64) -> std.json.Value { std.json.Value.parse(js.number(x)) ?? std.json.Value.Null }
+
+priv fn texts(all: Vec<str>, most: u64) -> std.json.Value {
+    let kept: Vec<str> = [all[i].clone() for i in 0..std.num.min(all.len(), most)]
+    std.json.Value.parse(std.json.encode(kept)) ?? std.json.Value.Null
+}
+
+priv fn mark(m: Mark) -> str {
+    let out = std.json.object()
+    out.push("at", second(m.at))
+    if m.to is .Some(to) { out.push("to", second(to)) }
+    let words = cut(m.say, 80)
+    if !words.is_empty() { out.push("say", .Str(words)) }
+    std.json.encode(out.finish())
+}
+
+/// The line as `activity.mjs` takes it. Longer parts are cut here, for a refused line is lost.
+priv fn body(say: str, about: About, job: Option<std.json.Value>) -> str {
+    let out = std.json.object()
+    out.push("say", .Str(cut(say, 200)))
+    if about.at is .Some(at) { out.push("at", second(at)) }
+    if about.to is .Some(to) { out.push("to", second(to)) }
+    if about.level is .Some(level) { out.push("level", .Str(match level { .Ok => "ok", .Warn => "warn", .Fail => "fail" })) }
+    if !about.notes.is_empty() { out.push("notes", texts(about.notes, 50)) }
+    if !about.lessons.is_empty() { out.push("lessons", texts(about.lessons, 20)) }
+    if !about.marks.is_empty() {
+        let kept: Vec<str> = [mark(about.marks[i]) for i in 0..std.num.min(about.marks.len(), 20)]
+        out.push("marks", std.json.Value.parse("[${std.text.join(kept, ",")}]") ?? std.json.Value.Null)
+    }
+    if job is .Some(doc) { out.push("job", doc) }
+    std.json.encode(out.finish())
+}
+
+/// Says `say` to the Studio open on `project`; whether one took it.
+pub fn tell(project: str, say: str, about: About = About {}) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process } {
+    send(project, body(say, about, .None))
+}
+
+pub fn start(project: str, key: str, say: str, about: About = About {}) -> Job needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process } {
+    let doc = std.json.object()
+    doc.push("key", .Str(key.clone()))
+    doc.push("pid", number(std.sys.Process.pid().to_f64()))
+    let _ = send(project, body(say, about, .Some(doc.finish())))
+    Job { project: project.clone(), key: key.clone() }
+}
+
+/// The last line of the job: how it went.
+pub fn Job.end(job: Job, say: str, about: About = About {}) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process } {
+    let doc = std.json.object()
+    doc.push("key", .Str(job.key.clone()))
+    doc.push("end", .Bool(true))
+    send(job.project, body(say, about, .Some(doc.finish())))
+}
+
+priv fn send(project: str, text: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process } {
+    let to = port(project) ?? return false
+    let head = "POST /api/activity HTTP/1.1\r\nHost: 127.0.0.1:$to\r\nContent-Type: application/json\r\nContent-Length: ${text.len()}\r\nConnection: close\r\n\r\n"
+    (try ask(to.to_u16(), "$head$text")?).ok() ?? false
+}
+
+/// Sends one request to this computer and answers whether its status is 200 to 299.
+priv fn ask(port: u16, request: str) -> bool needs { std.sys.Clock, std.sys.Net } fails { std.sys.IoError } {
+    let until = std.sys.Clock.now() + WAIT_NS
+    let fd = std.sys.Net.connect(std.sys.SocketAddr.localhost(port), .Some(std.os.Timespec { sec: 2, nsec: 0 }))?
+    defer std.sys.Net.close_quiet(move fd)
+    std.sys.Net.send(fd, request)?
+    std.sys.Net.set_nonblocking(fd, true)?
+    let got = std.bytes.Bytes.with_capacity(256)
+    while got.len() < 12 {
+        let more: u64 = try { std.sys.Net.recv_upto(fd, mut got, 256)? } catch {
+            std.sys.IoError { kind: .WouldBlock, .. } => {
+                if std.sys.Clock.now() >= until { return false }
+                std.sys.Clock.sleep(std.time.millis(5))
+                continue
+            },
+            std.sys.IoError { kind, path } => fail std.sys.io(kind, path),
+        }
+        if more == 0 { return false }
+    }
+    std.text.lossy(got.view_range(9, 10)) == "2"
+}
+
+test "a line is cut to what the Studio takes" {
+    let many: Vec<str> = ["n$i" for i in 0..60]
+    let marks: Vec<Mark> = []
+    for _ in 0..15 {
+        marks.push(Mark { at: -0.01, to: .Some(2.0), say: "   " })
+        marks.push(Mark { at: 3.0, say: "BURIED ${"step ".repeat(30)}" })
+    }
+    let doc = std.json.Value.parse(body("Heard  the\nmix", About { at: .Some(-0.001), level: .Some(.Warn), notes: many, marks }, .None))?
+    assert js.json.str(doc, "say") == Option.Some("Heard the mix") && js.json.str(doc, "level") == Option.Some("warn")
+    assert js.json.number(doc, "at") == Option.Some(0.0)
+    let .List { items } = js.json.get(doc, "marks") else { assert false; return }
+    assert items.len() == 20 && std.json.encode(items.get(0)) == "{\"at\":0,\"to\":2}"
+    let said = js.json.str(items.get(1), "say") ?? ""
+    assert js.text.length(said) <= 80 && said.ends_with("…")
+    let .List { items: notes } = js.json.get(doc, "notes") else { assert false; return }
+    assert notes.len() == 50
+    assert js.text.length(cut("a".repeat(300), 200)) == 200
+}
+
+test "a job reaches a Studio with its process and its end" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-studio-")?
+        defer box.close_quiet()
+        let film = box.path()
+        assert !tell(film, "nobody listens")
+        std.sys.Fs.make_dir_all("$film/renders/live")?
+        let root = repo.root()?
+        std.sys.write_text("$film/server.mjs", """
+            import { writeFileSync } from "node:fs";
+            import { createServer } from "node:http";
+            import { Activity } from ${std.json.encode("file:///${js.path.posix(js.path.resolve(root, "packages/live-studio/src/activity.mjs"))}")};
+            const got = [];
+            const server = createServer((req, res) => {
+              let body = "";
+              req.on("data", (c) => (body += c));
+              req.on("end", () => {
+                const a = Activity.safeParse(JSON.parse(body));
+                got.push(a.success ? a.data : a.error.issues);
+                res.statusCode = a.success ? 200 : 400;
+                res.end();
+                writeFileSync("got.json", JSON.stringify(got));
+                if (got.length === 2) server.close();
+              });
+            });
+            server.listen(0, "127.0.0.1", () => writeFileSync("renders/live/studio.json", JSON.stringify({ port: server.address().port, pid: process.pid, project: process.cwd() })));
+            setTimeout(() => process.exit(3), 20000).unref();
+            """)?
+        let cmd = std.sys.command("bun")
+        cmd.args = ["server.mjs"]
+        cmd.cwd = film.clone()
+        let server = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Capture, own_group: false, reset_sigpipe: false })?
+        for _ in 0..400 {
+            if port(film).is_some() { break }
+            std.sys.Clock.sleep(std.time.millis(25))
+        }
+        let job = start(film, "listen", "Listening to the mix", About { at: .Some(-0.001) })
+        assert job.end("Heard the mix", About { level: .Some(.Warn), marks: [Mark { at: -0.01, to: .Some(2.0) }] })
+        assert server.close()?.status is .Code { code: 0 }
+        let got = std.json.Value.parse(files.read("$film/got.json")?)?
+        let .List { items } = got else { assert false; return }
+        assert items.len() == 2
+        assert js.json.number(items.get(0), "at") == Option.Some(0.0)
+        assert js.json.whole(js.json.get(items.get(0), "job"), "pid") == Option.Some(std.sys.Process.pid().to_u64())
+        assert std.json.encode(js.json.get(items.get(1), "job")) == "{\"key\":\"listen\",\"end\":true}"
+        assert std.json.encode(js.json.get(items.get(1), "marks")) == "[{\"at\":0,\"to\":2}]"
+    }
+}

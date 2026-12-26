@@ -1,0 +1,38 @@
+/// The fractions FFmpeg writes: time bases and pixel shapes.
+namespace pictures
+
+@derive(Copy)
+pub struct Ratio { num: i64, den: i64 }
+
+priv fn gcd(a: i64, b: i64) -> i64 {
+    let (x, y) = (a.abs(), b.abs())
+    while y != 0 { (x, y) = (y, x % y) }
+    x
+}
+
+pub fn Ratio.reduced(r: Ratio) -> Ratio {
+    let by = gcd(r.num, r.den)
+    if by <= 1 { r } else { Ratio { num: r.num / by, den: r.den / by } }
+}
+
+/// `1/90000` or `4:3`; `None` for `N/A` and what divides by zero.
+pub fn ratio(text: str) -> Option<Ratio> {
+    let parts = text.replace(":", "/").split("/")
+    let num = std.num.parse_i64(parts[0]) ?? return .None
+    let den: i64 = if parts.len() == 2 { std.num.parse_i64(parts[1]) ?? return .None } else { 1 }
+    if parts.len() > 2 || den == 0 { return .None }
+    .Some(Ratio { num, den }.reduced())
+}
+
+/// `4/3`, and `1` for a whole number, as Python writes a Fraction.
+pub fn Ratio.text(r: Ratio) -> str { if r.den == 1 { "${r.num}" } else { "${r.num}/${r.den}" } }
+
+/// `n` ticks in seconds, rounded once.
+pub fn Ratio.times(r: Ratio, n: i64) -> f64 { (n * r.num).to_f64() / r.den.to_f64() }
+
+test "fractions are read as FFmpeg writes them" {
+    assert (ratio("1/90000") ?? Ratio { num: 0, den: 1 }).times(135000) == 1.5
+    assert (ratio("32:27") ?? Ratio { num: 0, den: 1 }).text() == "32/27"
+    assert (ratio("2/2") ?? Ratio { num: 0, den: 1 }).text() == "1"
+    for none in ["N/A", "", "1/0", "1/2/3"] { assert ratio(none) is .None }
+}

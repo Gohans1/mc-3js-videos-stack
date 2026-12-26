@@ -1,0 +1,26 @@
+/// Which Studio has a film open.
+namespace studio
+
+/// The port of the Studio that runs on the film `project`, the full one before the light one.
+pub fn port(project: str) -> Option<u64> needs { std.sys.Fs, std.sys.Process } {
+    for name in ["studio.json", "studio-lite.json"] {
+        if read_port(project, js.path.resolve(project, "renders/live/$name")) is .Some(found) { return .Some(found) }
+    }
+    .None
+}
+
+priv fn read_port(project: str, file: str) -> Option<u64> needs { std.sys.Fs, std.sys.Process } {
+    let info = (try std.json.Value.parse(files.read(file)?)?).ok() ?? return .None
+    let found = js.json.whole(info, "port") ?? (std.num.parse_u64(js.json.str(info, "port") ?? "") ?? 0)
+    if found < 1 || found > 65535 { return .None }
+    if js.json.whole(info, "pid") is .Some(pid) { if !proc.alive(pid) { return .None } }
+    let of = js.json.str(info, "project") ?? ""
+    if !of.is_empty() && !is_same_folder(of, project) { return .None }
+    .Some(found)
+}
+
+priv fn is_same_folder(a: str, b: str) -> bool needs { std.sys.Fs } { real(a) == real(b) }
+
+priv fn real(path: str) -> str needs { std.sys.Fs } {
+    std.text.lower(js.path.posix(std.sys.Fs.resolve(path) ?? path.clone()))
+}

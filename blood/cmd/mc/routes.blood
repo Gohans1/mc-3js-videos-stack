@@ -19,8 +19,10 @@ pub fn routes() -> Vec<Route> {
         Route { name: "ci", program: "ci" },
         Route { name: "eval:find", program: "eval_find" },
         Route { name: "fetch:openfilm", program: "openfilm_fetch" },
+        Route { name: "films:commands", program: "films_commands" },
         Route { name: "find", program: "find", stays: true },
         Route { name: "ledger", program: "ledger" },
+        Route { name: "new-film", program: "new_film" },
         Route { name: "parity", program: "parity", stays: true },
         Route { name: "skills", program: "skills" },
     ]
