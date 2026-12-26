@@ -42,6 +42,8 @@ pub struct Model {
     pub selected: Option<app.Selected> = .None
     pub favorites: u64 = 0
     pub noted: u64 = 0
+    /// The server still reads some kinds of items for the first time; the others work.
+    pub reading: bool = false
     /// Every folder chip is shown, not only the first rows of them.
     pub more_chips: bool = false
     pub drawer: bool = false
@@ -134,7 +136,8 @@ pub enum Msg {
 /// Variants have named fields: a positional payload would be `{"Route":{"0":..}}` in JSON.
 @derive(std.Json)
 pub enum Inbound {
-    Folders { tree: Vec<protocol.Node>, favorites: u64, noted: u64 }
+    /// `reading` while the server still reads some of them for the first time.
+    Folders { tree: Vec<protocol.Node>, favorites: u64, noted: u64, reading: bool }
     Rows { generation: u64, offset: u64, total: u64, items: Vec<protocol.Row> }
     RowsFailed { generation: u64, offset: u64 }
     Item { detail: protocol.Detail }
@@ -515,9 +518,19 @@ priv fn open_address(mut model: app.Model, path: str) {
     if model.scope != scope { pick(mut model, scope) }
 }
 
+/// `receive` for a host. False when the screen stays as it is: a sign of life every second must not
+/// draw anything.
+pub fn hear(mut model: app.Model, move inbound: app.Inbound) -> bool {
+    let quiet = inbound is .Tick { .. } || inbound is .Woke { .. } || inbound is .Heard { .. } || inbound is .Missed { .. }
+    let before: Option<alive.Notice> = if quiet { model.desk.notice() } else { .None }
+    app.receive(mut model, move inbound)
+    !quiet || model.desk.notice() != before
+}
+
 pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
     match move inbound {
-        .Folders { tree, favorites, noted } => {
+        .Folders { tree, favorites, noted, reading } => {
+            model.reading = reading
             model.folders = app.folders_of(tree)
             model.favorites = favorites
             model.noted = noted

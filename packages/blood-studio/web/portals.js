@@ -1,8 +1,10 @@
-import { createViewer } from './blood-viewer.js'
-
 const VIEWER_SLOT = 0x40000000
 const SPARE_IMAGES = 160
-const LOADS_AT_ONCE = 12
+/**
+ * A browser opens six connections to a server without HTTPS. The event stream has one and two stay
+ * free, so that a search or a sound never waits behind pictures, however slow they are.
+ */
+const LOADS_AT_ONCE = 3
 const FLIGHT_MS = 260
 const FADE_MS = 160
 const TRAVEL = 'cubic-bezier(0.32, 0.72, 0, 1)'
@@ -123,7 +125,7 @@ function place(element, { rect: [x, y, w, h], clip: [cx, cy, cw, ch], radii }) {
   }
 }
 
-export function createPortals(layer, { pictureAt, uidAt, onViewerEvent }) {
+export function createPortals(layer, { pictureAt, uidAt, onViewerEvent, onFailure }) {
   const pictures = createPictures(layer)
   let viewer = null
   let box = null
@@ -179,20 +181,30 @@ export function createPortals(layer, { pictureAt, uidAt, onViewerEvent }) {
   }
 
   function present() {
-    if (!viewer || !shown || airborne) return
+    if (!viewer || !shown) return
     const { record, picture, large } = shown
+    // Building a 3D scene would make the flight stutter; a sound or a film starts at once.
+    if (airborne && !record.preview?.audio && !record.preview?.video) return
     const options = picture ? { poster: `pic/${picture}.webp`, large: large ? `pic/${picture}-2x.webp` : undefined } : {}
     viewer.send({ type: 'show', record, options })
     shown = null
   }
 
+  /** The first item opened brings the viewer; the page starts without it. */
   function embed() {
-    if (!viewer) {
-      box = document.createElement('div')
-      layer.append(box)
-      viewer = createViewer(box, { onEvent: onViewerEvent })
+    if (box) return box
+    box = document.createElement('div')
+    layer.append(box)
+    const mine = box
+    import('./blood-viewer.js').then(({ createViewer }) => {
+      viewer = createViewer(mine, { onEvent: onViewerEvent })
+      viewer.send({ type: 'visible', visible })
       present()
-    }
+    }).catch(error => {
+      mine.remove()
+      box = null
+      onFailure(error)
+    })
     return box
   }
 
@@ -237,10 +249,10 @@ export function createPortals(layer, { pictureAt, uidAt, onViewerEvent }) {
         place(pictures.at(surface.slotId, name), surface)
       }
       pictures.keepOnly(slots)
-      if (viewer && viewed !== visible) {
+      if (box && viewed !== visible) {
         visible = viewed
         if (!viewed) box.style.display = 'none'
-        viewer.send({ type: 'visible', visible })
+        viewer?.send({ type: 'visible', visible })
       }
     },
   }

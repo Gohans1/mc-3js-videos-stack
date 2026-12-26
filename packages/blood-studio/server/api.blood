@@ -86,7 +86,7 @@ pub fn index_response(mut app: server.App, library: catalog.Catalog, req: http.R
     let version = library.version()
     if app.index is .None || app.index_version != version {
         let (favorites, noted) = library.marked()
-        let body = std.json.encode(protocol.Index { version, favorites, noted, tree: library.tree(), problems: library.problems() })
+        let body = std.json.encode(protocol.Index { version, favorites, noted, reading: !library.missing.is_empty(), tree: library.tree(), problems: library.problems() })
         let raw = std.bytes.of_str(body)
         app.index = .Some(server.Asset {
             content_type: "application/json"

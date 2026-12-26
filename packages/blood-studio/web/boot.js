@@ -4,6 +4,9 @@ import { openDrafts, watchServer } from './alive.js'
 import { bindTouchScroll, bindShortcuts } from './input.js'
 
 const RETRY_MS = 2000
+/** What `push_inbox` answers; anything else was taken and changes nothing on the screen. */
+const REJECTED = 0
+const CHANGED = 2
 const COUNT_AGAIN_MS = 300
 /** Longer than the server waits for a file that another program holds. */
 const SAVE_WITHIN_MS = 8000
@@ -25,6 +28,7 @@ const portals = createPortals(document.getElementById('portals'), {
   onViewerEvent: event => {
     if (event.type === 'warning') console.warn(`viewer: ${event.reason}`)
   },
+  onFailure: report,
 })
 
 function withBuffer(length, use) {
@@ -40,12 +44,13 @@ function withBuffer(length, use) {
 
 function push(inbound) {
   const bytes = encoder.encode(JSON.stringify(inbound))
-  const accepted = withBuffer(bytes.length, pointer => {
+  const taken = withBuffer(bytes.length, pointer => {
     new Uint8Array(app.ui.exports.memory.buffer, pointer, bytes.length).set(bytes)
     return app.ui.exports.push_inbox(app.ui.handle, pointer, bytes.length)
   })
-  if (!accepted) throw Error(`Blood rejected ${JSON.stringify(inbound).slice(0, 80)}`)
-  app.send()
+  if (taken === REJECTED) throw Error(`Blood rejected ${JSON.stringify(inbound).slice(0, 80)}`)
+  if (taken === CHANGED) app.send()
+  else drain()
 }
 
 let troubled = false
@@ -232,18 +237,21 @@ function route() {
 addEventListener('popstate', route)
 
 async function readFolders() {
-  const { version, tree, favorites, noted } = await readJson('api/index')
-  push({ Folders: { tree, favorites, noted } })
+  const { version, tree, favorites, noted, reading } = await readJson('api/index')
+  push({ Folders: { tree, favorites, noted, reading } })
   return version
 }
 
 push({ Look: { light: document.documentElement.dataset.look === 'light' } })
 measureFonts()
 if (location.hash) route()
-// Without an answer now, the first event names a version that is not this one, and it is read then.
-let version = await readFolders().catch(report)
+// Nothing here waits for the folders. Without an answer, the first event names a version that is not
+// this one, and they are read then.
+let version
+const firstFolders = readFolders().then(read => { version = read }).catch(report)
 
 async function catalogChanged(next) {
+  await firstFolders
   if (next === version) return
   version = await readFolders()
   push('Changed')

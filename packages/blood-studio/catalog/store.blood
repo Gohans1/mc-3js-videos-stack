@@ -38,10 +38,11 @@ pub struct Export {
 pub fn cache_file(cache: str, name: str) -> str { "$cache/$name.json" }
 
 /// The cached set, when this binary wrote it or a newer one did. `built` is the running
-/// executable's time: a rebuilt adapter must not serve what the old one made.
+/// executable's time, since a rebuilt adapter must not serve what the old one made; 0 takes any.
 pub fn cached_set(cache: str, name: str, built: i64) -> Option<catalog.Snapshot> needs { std.sys.Fs } {
     let file = catalog.cache_file(cache, name)
-    if catalog.stamp_of(file).modified <= built { return .None }
+    let stamp = catalog.stamp_of(file)
+    if !stamp.found || stamp.modified <= built { return .None }
     try {
         let set = std.json.decode<catalog.Snapshot>(std.sys.Fs.read_text(file)?)?
         if set.schema != SCHEMA || set.name != name { return .None }

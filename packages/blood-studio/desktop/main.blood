@@ -159,7 +159,7 @@ priv fn upload(mut model: app.Model, mut gallery: Gallery, mut window: ui.Window
 
 /// Marks the pictures on screen as seen and asks for the missing ones.
 priv fn request_pictures(
-    model: app.Model, mut gallery: Gallery, info: ui.WindowInfo, jobs: std.sync.Channel<desktop.Job>,
+    model: app.Model, mut gallery: Gallery, info: ui.WindowInfo, wishes: std.sync.Channel<desktop.Job>,
 ) {
     let grid = app.grid_in(model, info.w, info.h)
     let w = std.f32.round(grid.picture_w * info.scale).to_u64().to_u32()
@@ -172,7 +172,7 @@ priv fn request_pictures(
             gallery.seen.insert(name, gallery.turn)
         } else if gallery.pending.len() < PICTURES_IN_FLIGHT && !gallery.pending.contains(name) {
             let _ = gallery.pending.insert(name.clone())
-            let _ = jobs.try_send(.Picture { name, w, h })
+            let _ = wishes.try_send(.Picture { name, w, h })
         }
     }
 }
@@ -216,7 +216,7 @@ priv fn perform(mut model: app.Model, mut viewer: Viewer, jobs: std.sync.Channel
     copied
 }
 
-priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, asks: std.sync.Channel<()>, replies: std.sync.Channel<desktop.Reply>) -> u8
+priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>, asks: std.sync.Channel<()>, replies: std.sync.Channel<desktop.Reply>) -> u8
     needs { ui.WindowHost, desktop.Glue, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio }
 {
     let r = ui.app.Runner.open<ui.app.Main, app.Msg>()
@@ -281,9 +281,9 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, asks: std.s
                 }
                 loop {
                     let .Ok(reply) = replies.try_recv() else { break }
-                    changed = true
+                    if !(reply is .Inbound { .. }) { changed = true }
                     match move reply {
-                        .Inbound { data } => app.receive(mut model, move data)
+                        .Inbound { data } => if app.hear(mut model, move data) { changed = true }
                         .Picture { name, w, h, rgba, decode_us } => {
                             gallery.decodes += 1
                             gallery.decode_us += decode_us
@@ -303,9 +303,11 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, asks: std.s
                 command_page(mut viewer)
             }
         }
-        if r.window(ui.app.MAIN) is .Some(info) { request_pictures(model, mut gallery, info, jobs) }
+        if r.window(ui.app.MAIN) is .Some(info) { request_pictures(model, mut gallery, info, wishes) }
         if changed {
             r.invalidate(ui.app.MAIN)
+            r.wake_now()
+        } else if !model.outbox.is_empty() {
             r.wake_now()
         }
     }
@@ -322,6 +324,8 @@ pub fn main() -> u8 needs { std.sys.Host } {
         if desktop.Glue.single_instance(title.view_of()) == 0 { return 0 }
         provide { http.ClientFetch(config), http.TlsNone } {
             let jobs = std.sync.Channel.unbounded<desktop.Job>()
+            // Pictures have workers of their own: however slow they are, a search or a sound waits for none.
+            let wishes = std.sync.Channel.unbounded<desktop.Job>()
             let replies = std.sync.Channel.unbounded<desktop.Reply>()
             let asks = std.sync.Channel.unbounded<()>()
             let wanted = std.sync.Channel.unbounded<()>()
@@ -330,13 +334,15 @@ pub fn main() -> u8 needs { std.sys.Host } {
             scope {
                 let first = fork { desktop.work(base, zone, jobs, replies) }
                 let second = fork { desktop.work(base, zone, jobs, replies) }
-                let third = fork { desktop.work(base, zone, jobs, replies) }
+                let third = fork { desktop.work(base, zone, wishes, replies) }
+                let fourth = fork { desktop.work(base, zone, wishes, replies) }
                 let events = fork { desktop.listen(base, zone, jobs, replies) }
                 let clock = fork { desktop.tick(zone, replies) }
                 let asking = fork { desktop.ask(base, zone, asks, wanted, replies) }
                 let keeping = fork { desktop.keep_server(args.port, wanted) }
-                code = window_loop(args, jobs, asks, replies)
+                code = window_loop(args, jobs, wishes, asks, replies)
                 std.sync.Channel.close(jobs)
+                std.sync.Channel.close(wishes)
                 std.sync.Channel.close(asks)
                 std.sync.Channel.close(wanted)
                 std.tasks.Task.cancel(move events)
@@ -346,8 +352,10 @@ pub fn main() -> u8 needs { std.sys.Host } {
                 let _ = std.tasks.Task.join(move first)
                 let _ = std.tasks.Task.join(move second)
                 let _ = std.tasks.Task.join(move third)
+                let _ = std.tasks.Task.join(move fourth)
             }
             std.sync.Channel.release(move jobs)
+            std.sync.Channel.release(move wishes)
             std.sync.Channel.release(move asks)
             std.sync.Channel.release(move wanted)
             std.sync.Channel.release(move replies)

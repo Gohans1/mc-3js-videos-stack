@@ -40,6 +40,7 @@ const surfaces: Surfaces = {
   setVisible: () => {},
   notice: () => {},
   poster: () => {},
+  rest: () => {},
   stats: () => ({ geometries: 0, textures: 0, programs: 0, contexts: 0, frames: 0, pixelRatio: 1 }),
   dispose: () => {},
 };

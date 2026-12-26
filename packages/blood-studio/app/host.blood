@@ -24,16 +24,17 @@ pub fn close_surface(handle: u64) -> bool {
     std.hot.try_box_drop<State>(handle)
 }
 
-/// Applies one JSON `app.Inbound` and marks the view dirty; `false` when it does not decode.
+/// Applies one JSON `app.Inbound`: 0 when it does not decode, 2 when the screen has to be drawn
+/// again, else 1.
 @export("push_inbox")
-pub fn push_inbox(handle: u64, data: [u8]) -> bool {
-    let .Some(s) = std.hot.try_box_take<State>(handle) else { return false }
+pub fn push_inbox(handle: u64, data: [u8]) -> u32 {
+    let .Some(s) = std.hot.try_box_take<State>(handle) else { return 0u32 }
     defer { std.hot.box_put<State>(handle, move s) }
-    let text = std.bytes.to_str(data) catch { std.Malformed { .. } => return false }
-    let inbound = std.json.decode<app.Inbound>(text) catch { std.json.Bad { .. } => return false }
-    app.receive(mut s.model, move inbound)
+    let text = std.bytes.to_str(data) catch { std.Malformed { .. } => return 0u32 }
+    let inbound = std.json.decode<app.Inbound>(text) catch { std.json.Bad { .. } => return 0u32 }
+    if !app.hear(mut s.model, move inbound) { return 1u32 }
     s.surface.win.invalidate()
-    true
+    2u32
 }
 
 /// Copies the pending effects as a JSON array and clears them. Returns the byte length; when `out`

@@ -23,6 +23,9 @@ pub enum Mode {
     Fresh,
     /// The cache whenever it exists, stale or not: the fastest start.
     Cached,
+    /// Only what is cached, by an older build too. Reads no source, starts no program and never
+    /// waits: `Catalog.missing` names what is not there yet.
+    Held,
     /// Every source from its files.
     Rebuild,
 }
@@ -33,6 +36,9 @@ pub struct Pass {
     /// Empty for every source.
     pub only: str = ""
     pub changed: Vec<str> = []
+    /// Every source passed, in the registry's order.
+    pub seen: Vec<str> = []
+    pub missing: Vec<str> = []
 }
 
 @derive(Copy)
@@ -59,6 +65,10 @@ pub struct Catalog {
     pub pictures: Map<str, str> = Map.new()
     /// Sources the opening pass read from their files, not the cache.
     pub reread: Vec<str> = []
+    /// Sources with nothing to show yet.
+    pub missing: Vec<str> = []
+    /// The registry's names, in its order.
+    priv order: Vec<str> = []
     priv items: Vec<catalog.Item> = []
     priv by_uid: Map<str, u64> = Map.new()
     /// Records more than one source described, merged.
@@ -136,12 +146,14 @@ pub fn open_with(move config: catalog.Config, mode: catalog.Mode) -> catalog.Cat
     }
     // Written once this build of the program has read every source.
     let complete = "${c.config.cache}/complete"
-    let all = mode == .Rebuild || catalog.stamp_of(complete).modified <= built
+    let all = mode != .Held && (mode == .Rebuild || catalog.stamp_of(complete).modified <= built)
     if all { std.sys.Stdio.eprintln("blood-studio: reading every source again, this takes a minute or two") }
     catalog.load_roots(mut c, mode)?
     let pass = catalog.Pass { mode }
     catalog.load_sources(mut c, mut pass)?
     c.reread = std.mem.take(mut pass.changed)
+    c.missing = std.mem.take(mut pass.missing)
+    c.order = std.mem.take(mut pass.seen)
     if all {
         try {
             std.sys.write_text(complete, "")?
@@ -174,12 +186,15 @@ priv fn load_roots(mut c: catalog.Catalog, mode: catalog.Mode)
     needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed }
 {
     let file = "${c.config.cache}/roots.json"
-    if mode != .Rebuild && catalog.stamp_of(file).modified > c.built {
-        if catalog.cached_roots(file) is .Some(cached) && (mode == .Cached || catalog.stamps_fresh(cached.stamps)) {
-            c.roots = cached.roots.clone()
-            return
+    if mode != .Rebuild && (mode == .Held || catalog.stamp_of(file).modified > c.built) {
+        if catalog.cached_roots(file) is .Some(cached) {
+            if mode != .Fresh || catalog.stamps_fresh(cached.stamps) {
+                c.roots = cached.roots.clone()
+                return
+            }
         }
     }
+    if mode == .Held { return }
     let exported = catalog.run_export(c.config, "paths")
     let .Some(roots) = exported.roots.clone() else {
         let why = if exported.set.problems.is_empty() { "no roots" } else { exported.set.problems[0].message.clone() }
@@ -219,7 +234,21 @@ priv fn place(mut c: catalog.Catalog, move set: catalog.Snapshot) {
             return
         }
     }
-    c.sets.push(move set)
+    let rank = catalog.rank_of(c.order, set.name)
+    let at = c.sets.len()
+    for i in 0..c.sets.len() {
+        if catalog.rank_of(c.order, c.sets[i].name) > rank {
+            at = i
+            break
+        }
+    }
+    c.sets.insert(at, move set) ?? ()
+}
+
+/// A name nobody knows stands at the end, after the others like it.
+priv fn rank_of(order: Vec<str>, name: str) -> u64 {
+    for i in 0..order.len() { if order[i] == name { return i } }
+    order.len()
 }
 
 priv fn current(c: catalog.Catalog, name: str) -> Option<u64> {
@@ -229,11 +258,20 @@ priv fn current(c: catalog.Catalog, name: str) -> Option<u64> {
     .None
 }
 
-/// Whether `name` needs no read: it is in memory or cached, and `mode` accepts it.
+/// Whether `name` needs no read: it is in memory or cached, `mode` accepts it, or `mode` reads nothing.
+priv fn settled(mut c: catalog.Catalog, mut pass: catalog.Pass, name: str) -> bool needs { std.sys.Fs } {
+    pass.seen.push(name.clone())
+    if !pass.only.is_empty() && pass.only != name { return true }
+    if catalog.reuse(mut c, name, pass.mode) { return true }
+    if pass.mode == .Held { pass.missing.push(name.clone()) }
+    pass.mode == .Held
+}
+
+/// Whether what is in memory or cached will do for `mode`.
 priv fn reuse(mut c: catalog.Catalog, name: str, mode: catalog.Mode) -> bool needs { std.sys.Fs } {
     if mode == .Rebuild { return false }
-    if catalog.current(c, name) is .Some(i) { return mode == .Cached || catalog.stamps_fresh(c.sets[i].stamps) }
-    let .Some(set) = catalog.cached_set(c.config.cache, name, c.built) else { return false }
+    if catalog.current(c, name) is .Some(i) { return mode != .Fresh || catalog.stamps_fresh(c.sets[i].stamps) }
+    let .Some(set) = catalog.cached_set(c.config.cache, name, if mode == .Held { 0 } else { c.built }) else { return false }
     if mode == .Fresh && !catalog.stamps_fresh(set.stamps) { return false }
     catalog.place(mut c, move set)
     true
@@ -244,8 +282,7 @@ pub fn step<S: catalog.Source>(mut c: catalog.Catalog, mut pass: catalog.Pass)
     needs { std.sys.Fs } fails { catalog.Failed }
 {
     let name = S.name()
-    if !pass.only.is_empty() && pass.only != name { return }
-    if catalog.reuse(mut c, name, pass.mode) { return }
+    if catalog.settled(mut c, mut pass, name) { return }
     let out = catalog.Out { source: name.clone() }
     let scanned = catalog.Scanned {}
     let inputs = S.inputs()
@@ -273,14 +310,54 @@ pub fn export(mut c: catalog.Catalog, mut pass: catalog.Pass, registry: str)
     needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed }
 {
     let name = "export-$registry"
-    if !pass.only.is_empty() && pass.only != name { return }
-    if catalog.reuse(mut c, name, pass.mode) { return }
+    if catalog.settled(mut c, mut pass, name) { return }
     let exported = catalog.run_export(c.config, registry)
     let set = exported.set.clone()
     catalog.shelve(mut set.records)
     catalog.save_set(c.config.cache, set)?
     catalog.place(mut c, move set)
     pass.changed.push(name)
+}
+
+/// The missing sources in the order to read them: sounds before all else, then what this program
+/// reads itself, then what a slower one has to tell.
+pub fn Catalog.wanted(c: catalog.Catalog) -> Vec<str> {
+    let first: Vec<str> = []
+    let soon: Vec<str> = []
+    let late: Vec<str> = []
+    for name in c.missing {
+        if name == "sounds" || name == "sound-kit" || name == "voices" {
+            first.push(name.clone())
+        } else if name.starts_with("export-") {
+            late.push(name.clone())
+        } else {
+            soon.push(name.clone())
+        }
+    }
+    for name in move soon { first.push(move name) }
+    for name in move late { first.push(move name) }
+    first
+}
+
+/// Reads one source for `take`. The folders of the vault are looked up before the first.
+pub fn Catalog.read_source(mut c: catalog.Catalog, name: str) -> catalog.Snapshot
+    needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed }
+{
+    if c.roots.local.is_empty() || !catalog.stamp_of("${c.config.cache}/roots.json").found { catalog.load_roots(mut c, .Fresh)? }
+    let pass = catalog.Pass { mode: .Fresh, only: name.clone() }
+    catalog.load_sources(mut c, mut pass)?
+    let .Some(i) = catalog.current(c, name) else { fail catalog.Failed { message: "no source \"$name\"" } }
+    c.sets[i].clone()
+}
+
+/// Puts a source that was missing among the others.
+pub fn Catalog.take(mut c: catalog.Catalog, move set: catalog.Snapshot) {
+    let left: Vec<str> = []
+    for name in c.missing { if name != set.name { left.push(name.clone()) } }
+    c.missing = move left
+    catalog.place(mut c, move set)
+    catalog.reindex(mut c)
+    c.revision += 1
 }
 
 /// Reads again every source whose files changed; answers their names (`favorites` for marks).

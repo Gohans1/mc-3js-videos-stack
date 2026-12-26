@@ -283,7 +283,7 @@ test "folder chips fit their row, and the rest are a click away" {
     let model = loaded(500)
     let children: Vec<protocol.Node> = []
     for i in 0..40u64 { children.push(protocol.Node { path: "Sound/Folder $i", title: "Folder $i", count: i }) }
-    app.receive(mut model, .Folders { tree: [protocol.Node { path: "Sound", title: "Sound", count: 780, children }], favorites: 0, noted: 0 })
+    app.receive(mut model, .Folders { tree: [protocol.Node { path: "Sound", title: "Sound", count: 780, children }], favorites: 0, noted: 0, reading: false })
     app.update(mut model, .Pick(.Folder { path: "Sound" }))
     let frame = app.frame_of(model, WIDTH)
     let shown: u64 = 0
@@ -448,4 +448,17 @@ test "an item opened while nothing answered is read once the server is back" {
     model.outbox.clear()
     alive_at(mut model, 102_000)
     assert !model.outbox.contains(.Open { uid: "item-3" })
+}
+
+test "a sign of life draws nothing, and its end does" {
+    let model = loaded(50)
+    alive_at(mut model, 100_000)
+    assert !app.hear(mut model, .Tick { now: 101_000 })
+    assert !app.hear(mut model, .Heard { now: 101_010, beat: alive.Beat { ok: true } })
+    assert !app.hear(mut model, .Tick { now: 102_000 })
+    assert !app.hear(mut model, .Missed { now: 102_010 })
+    assert app.hear(mut model, .Missed { now: 102_020 })
+    // The minutes since then stand on the screen, the seconds do not.
+    assert !app.hear(mut model, .Tick { now: 103_000 })
+    assert app.hear(mut model, .Heard { now: 104_000, beat: alive.Beat { ok: true } })
 }

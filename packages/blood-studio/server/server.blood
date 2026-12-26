@@ -34,8 +34,8 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, http.HostLookup, st
         std.sys.IoError { kind, .. } => fail Stop { message: "cannot create $logs: $kind" },
     }
     let app = open_app(args, config)?
-    // The cache as it is, so the server answers at once; the watcher reads what changed since.
-    let library = catalog.open_with(config.clone(), .Cached) catch {
+    // What is cached, so that the server answers at once; the watcher reads the rest.
+    let library = catalog.open_with(config.clone(), .Held) catch {
         catalog.Failed { message } => fail Stop { message: message.clone() }
     }
     let pipe = http.PipeConfig {

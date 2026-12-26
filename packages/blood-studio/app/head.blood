@@ -95,6 +95,7 @@ priv fn found(s: app.Model) -> str {
     if !s.rows.known { return "" }
     let n = app.counted(s.rows.total)
     if !s.query.is_empty() { return "$n found" }
+    if s.reading { return "$n items, more are coming" }
     if s.rows.total == 1 { "1 item" } else { "$n items" }
 }
 

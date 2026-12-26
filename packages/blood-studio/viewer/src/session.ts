@@ -27,6 +27,8 @@ export interface Surfaces {
   setVisible(visible: boolean): void;
   notice(text: string | null, details?: string): void;
   poster(url: string | null): void;
+  /** Nothing is looked at that needs a graphics card: what holds one goes, unless somebody comes back soon. */
+  rest(): void;
   stats(): ViewerStats;
   dispose(): void;
 }
@@ -176,6 +178,7 @@ export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions
       if (!kind) {
         if (!options.poster) throw new ViewerError("There is nothing to look at here yet.", { cause: record.cli || record.import_path || undefined });
         if (options.large) surfaces.poster(options.large);
+        surfaces.rest();
         slot = { at: "empty" };
         return;
       }
@@ -254,6 +257,7 @@ export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions
           return;
         case "clear":
           close();
+          surfaces.rest();
           emit({ type: "state", state: null });
           return;
         case "theme":

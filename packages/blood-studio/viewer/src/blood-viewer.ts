@@ -22,6 +22,9 @@ export interface Viewer {
   dispose(): void;
 }
 
+/** Going back to a 3D item within this time does not start 3D again. */
+const RETURN_WITHIN_MS = 10_000;
+
 const NO_STATS: ViewerStats = {
   geometries: 0,
   textures: 0,
@@ -60,7 +63,9 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
   let visible = true;
   let theme: Theme = "dark";
 
+  let leaving = 0;
   const releaseStage = () => {
+    window.clearTimeout(leaving);
     stage?.release();
     stage = null;
   };
@@ -85,22 +90,29 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
     return stage;
   };
 
+  const rest = () => {
+    if (!stage) return;
+    stage.reset();
+    stage.setActive(false);
+    stage.renderer.domElement.style.display = "none";
+    window.clearTimeout(leaving);
+    leaving = window.setTimeout(releaseStage, RETURN_WITHIN_MS);
+  };
+
   const surfaces: Surfaces = {
+    rest,
     async prepare(name, signal) {
       own = name === "own";
       if (name === "stage") {
         const current = await ensureStage(signal);
+        window.clearTimeout(leaving);
         current.renderer.domElement.style.display = "block";
         current.reset();
         current.setActive(visible);
         return { host, stage: current };
       }
       if (name === "own") releaseStage();
-      else if (stage) {
-        stage.reset();
-        stage.setActive(false);
-        stage.renderer.domElement.style.display = "none";
-      }
+      else rest();
       return { host, stage: null };
     },
     setTheme(next) {

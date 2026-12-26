@@ -6,8 +6,9 @@ namespace alive_server
 
 /// Many pages ask every second; the disk is tried this often.
 const TRY_EVERY_NS: i64 = 1_500_000_000
-/// More than one of the files kept here grows by at a time, so that a disk about to be full says so.
-const ROOM: u64 = 65_536
+/// Real space on the disk, not a few bytes that fit beside the name, and little enough to write all
+/// day long. A save that needs more than is left says so itself.
+const ROOM: u64 = 8192
 
 pub struct Pulse {
     /// Where to try. A folder of its own inside the folder that is kept: a file that comes and goes

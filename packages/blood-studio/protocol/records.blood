@@ -138,6 +138,8 @@ pub struct Index {
     /// Items on the default favourites list, and items with a note.
     pub favorites: u64 = 0
     pub noted: u64 = 0
+    /// Some sources are still being read for the first time; what is here works already.
+    pub reading: bool = false
     pub tree: Vec<protocol.Node> = []
     pub problems: Vec<protocol.Problem> = []
 }

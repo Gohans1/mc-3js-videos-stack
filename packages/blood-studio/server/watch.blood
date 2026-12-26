@@ -64,6 +64,7 @@ pub fn watch_task(
     stopping: std.sync.Shared<std.sync.Atomic<u64>>,
     handle: http.ServerHandle,
 ) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.os.Libc, std.sys.Stdio, http.SseHub } {
+    fill(config, library, stopping, handle)
     reload(config, library, [], handle)
     draw_pictures(config)
     while !stopped(stopping) {
@@ -184,6 +185,36 @@ priv fn take_in(
     if !sources && !paths.contains(config.picture_index()) { return }
     reload(config, library, paths.slice(0, std.num.min(paths.len(), PATHS_PER_EVENT)), handle)
     if sources { draw_pictures(config) }
+}
+
+/// Reads the sources no cache has, one by one, and shows each as soon as it is there. One that
+/// fails is told and left out; the others go on.
+priv fn fill(
+    config: catalog.Config,
+    library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
+    stopping: std.sync.Shared<std.sync.Atomic<u64>>,
+    handle: http.ServerHandle,
+) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio, http.SseHub } {
+    let reader = catalog.open_with(config.clone(), .Held) catch {
+        catalog.Failed { message } => {
+            std.sys.Stdio.eprintln("blood-studio: $message")
+            return
+        }
+    }
+    for name in reader.wanted() {
+        if stopped(stopping) { return }
+        let set = reader.read_source(name) catch {
+            catalog.Failed { message } => {
+                std.sys.Stdio.eprintln("blood-studio: $name: $message")
+                continue
+            }
+        }
+        let version: u64 = std.sync.Shared.with_mutex(library, { mut current =>
+            current.take(set.clone())
+            current.version()
+        })
+        server.announce(handle, "catalog", std.json.encode(CatalogEvent { version, paths: [] }))
+    }
 }
 
 /// Builds the catalog again beside the one being served, reading only the sources that changed,

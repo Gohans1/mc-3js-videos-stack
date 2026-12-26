@@ -118,7 +118,7 @@ pub fn work(base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, replies: 
                 try {
                     let response = http.Client.execute(http.ClientRequest.get("$base/api/index"))?.filter_status_ok()?
                     let index = response.json<protocol.Index>()?
-                    tell(replies, .Folders { tree: index.tree.clone(), favorites: index.favorites, noted: index.noted })
+                    tell(replies, .Folders { tree: index.tree.clone(), favorites: index.favorites, noted: index.noted, reading: index.reading })
                     tell(replies, .Changed)
                 } catch {
                     http.ClientError.Request { .. } | http.ClientError.Response { .. } => tell(replies, .Trouble { text: "The folders did not load. They load again as soon as the server answers." })
