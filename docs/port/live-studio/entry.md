@@ -2,7 +2,7 @@
 
 Everything the original does from `bun run studio` until it rests, in order, with the function that needs each thing. It decides what the port may load later ("The full Live Studio becomes a part of Blood Studio too" in [CHARTER.md](../CHARTER.md)).
 
-Read from the original's source on 2026-12-26. File sizes are those of the page built for the scratch film `spec-film` (one cube, five sounds, 4 s): packed means Brotli. Times, memory and counts at run time are not here yet: `packages/live-studio/spec/entry/measure.mjs` takes them in the quiet hours and writes `spec/entry/original.json`.
+Read from the original's source on 2026-12-26. File sizes are those of the page built for the scratch film `spec-film` (one cube, five sounds, 4 s): packed means Brotli. Times, memory and counts were measured the same evening with `packages/live-studio/spec/entry/measure.mjs`; all of them are in `spec/entry/original.json` and the main ones under [Measured](#measured).
 
 **When** says when the port needs it: *frame* = Blood Studio itself; *film* = the film opens with its video and notes; *editor* = timeline, tracks, sound, text; *stage* = the person asks for the live picture; *use* = the function itself is used; *never* = only the old frame or build needed it.
 
@@ -11,7 +11,7 @@ Read from the original's source on 2026-12-26. File sizes are those of the page 
 - Nothing can be used before everything is there. The controls wait for 3.5 MB of JavaScript and CSS (0.97 MB packed), three.js and the film's own scene included. Play then waits for the scene to be built, its shaders linked and the first frame drawn.
 - Building the scene and linking its shaders run on the main thread of the same page, so notes, timeline and buttons freeze with them. The film decides how long that takes: 27 s in one real film (`packages/live-studio/perf/NOTES.md`).
 - After "ready" the page goes on: two panels nobody opened with 0.56 MB of code, a check of the film's exports 3 s later, and shaders of up to 8 other shots once nobody has touched the page for 5 s.
-- The server starts all of its work whether a page is open or not: a build program that stays, about 40 watchers, a history snapshot, and 14 answers prepared in advance. None of it stops when the last page closes.
+- The server starts all of its work whether a page is open or not: a build program that stays, 47 watchers, a history snapshot, and 14 answers prepared in advance. None of it stops when the last page closes.
 
 ## 1. The server, before the page (`src/live.mjs`)
 
@@ -52,13 +52,14 @@ Read from the original's source on 2026-12-26. File sizes are those of the page 
 | 3c | `vendor-ui` 408 kB, `vendor-react` 218 kB | JavaScript | the old page's components | never |
 | 3d | CSS 345 kB, that of the titles included | CSS | all panels; titles in the live picture | frame; stage |
 | 4 | `studio-desktop` 304 kB and `App` 8 kB, asked for by a script | JavaScript | transport, timeline, side panels | editor |
-| 5 | The font Inter, and any other the page shows | fonts | text | frame, one family |
+| 5 | The font Inter | 48 kB | text | frame |
 | 6 | `/api/events` | stream | everything live | frame, one for all rooms |
 | 7 | The whole layout is drawn: stage, transport, timeline, library, side panel, activity | elements | what each is for | film; editor |
 | 8 | `studio-start` 40 kB: connects timeline, drawing, camera, keys, text and sound lanes | JavaScript | editing | editor |
 | 9 | `/api/mix.wav`, the whole film's sound as WAV, into an `<audio>` element that may load all of it | about 11 MB a minute | play | at play, in pieces |
 | 10 | `/api/openfilm`, `/api/ease-templates`, and every call of row 2 that was not used | API | overlays; ease menus | editor; use |
 | 11 | "Building scene…": the film's `buildScene`, with its models, textures, sky, shadows and bakes | WebGL 2 context, files, **the longest block** | live picture | stage |
+| 11a | In it, `makeTitles(…).ready`: called without the film's texts, as the scratch film does, it loads every title font, used or not, and the scene waits for them | 15 files, 443 kB | titles in the live picture | stage, only the fonts the film's texts use |
 | 12 | Waits for the timing and the sounds in use, although neither is in the picture | | | never |
 | 13 | "Rendering first frame…": links the shaders, waits up to 5 s for them, draws | WebGL, block | live picture | stage |
 | 14 | **Play can be pressed.** Notes, timeline and panels were on the page since row 7, but froze during 11 and 13 | | | |
@@ -95,6 +96,64 @@ No worker is started by the studio itself. A film starts them when it loads pack
 | 8 | The video, in pieces | video | picture, sound | film |
 
 Lite has no WebGL, no `AudioContext`, no worker, and no work after the video is there.
+
+## Measured
+
+2026-12-26, 18:40 - 19:00. What the numbers can and cannot say:
+
+- The film is one cube with three short sounds in use, so its scene costs almost nothing. A real film adds its own scene on top.
+- Drawing was done by the processor (SwiftShader), at Idle priority, on a computer others were using. Times are upper values; compare them with each other, not with a stopwatch at a desk. Memory of the graphics card was not measured: "graphics" is the browser's drawing process.
+- "Return" is the median of 7 visits with a filled browser cache. "First" is one visit of a browser that was never used.
+- **The first visits are not clean.** In the noted run a full page build ran beside the page for the whole time until it was ready (see "Builds nobody asked for"). The plain run was not noted, so the same is likely there but not shown.
+
+| | Live Studio, first | Live Studio, return | Lite, first | Lite, return |
+| --- | ---: | ---: | ---: | ---: |
+| Server started | 6.1 s | | 2.6 s | |
+| Controls on the page | 2.5 s | 0.30 s | 1.9 s | 0.12 s |
+| Play can be pressed (Lite: the video can play) | 32.2 s | 2.47 s (1.58 - 3.55) | 3.5 s | 0.26 s |
+| First picture, all panels | 33.8 s | 2.53 s (1.68 - 3.75) | 3.5 s | 0.26 s |
+| Main thread: all blocks over 50 ms, added | 16.1 s | 0.40 s | 1.05 s | 0.00 s |
+
+| Until ready, first visit | Live Studio | Lite |
+| --- | ---: | ---: |
+| Scripts | 38 files, 3304 kB (989 kB sent) | 2 files, 727 kB (194 kB sent) |
+| Scripts after ready | 19 files, 706 kB (197 kB sent) | none |
+| CSS | 345 kB | 122 kB |
+| API calls | 23, 271 kB | 7, 276 kB |
+| Fonts | 16 files, 492 kB | 1 file, 48 kB |
+| Workers, event streams | 0, 1 | 0, 1 |
+| `AudioContext`, sounds decoded | 1, 3 (292 kB) | none |
+| WebGL contexts | 1, with 3 programs and 8 draws | none |
+| Elements, JavaScript memory | 985, 22.8 MB | 273, 4.6 MB |
+
+| Memory of its own, MB, ready → 30 s later | Live Studio | Lite |
+| --- | ---: | ---: |
+| Page | 135 → 114 | 73 → 66 |
+| Browser's drawing process | 324 → 298 | 248 → 209 |
+| Rest of the browser | 47 → 45 | 44 → 44 |
+| Server | 239 → 224 | 202 → 181 |
+| Programs the server keeps | 287 → 182 | none |
+
+At rest neither draws a frame. Live Studio's page still uses about 5 % of one thread and the drawing process 8 - 11 %; Lite about 0. What uses it was not looked for.
+
+### The longest blocks
+
+From the noted visits, whose times are too long; the order counts. The file and function are from the profile; what the function does was looked up in the built page, except where it says "probably".
+
+| First | Return | What | Needed by |
+| ---: | ---: | --- | --- |
+| 2.9 s | - | `new AudioContext` (1.4 s of it), opened for the sounds near the playhead before anybody pressed play | play |
+| 2.6 s | 2.0 s | Drawing the timeline's ruler the first time, half of it in that one function, and measuring texts | editor |
+| 2.1 s | 0.5 s | three.js: size of the drawing surface, shaders | stage |
+| 1.5 s | 0.2 s | Opening the WebGL context | stage |
+| 1.2 s | 1.4 s | Probably building the elements of the desktop layout | film; editor |
+| 1.0 s | 0.1 s | Starting `studio-core` and `vendor-ui` | frame; never |
+
+On return most of the time until play is not a block but waiting: 7.7 s of 15.2 s in the noted visit, between the last panel and the opening of the `AudioContext` and the scene. Which step waits was not found; software drawing may be the cause. It has to be measured again with a graphics card.
+
+### Builds nobody asked for
+
+The built page was up to date when the noted server started: it served it and started its build program. Still, 0.7 s after the watchers began, it started a full page build (77 s), and after that a second one (36 s), and each time ended its build program and started a new one. Nobody edited anything. Which file event set it off was not recorded. The measuring tool puts the film's files back 1.5 s before the start, so it may be the cause; whether it happens at a normal start is open.
 
 ## What the recordings say about it
 

@@ -1,0 +1,5933 @@
+{
+ "full-deep": {
+  "started": 32304,
+  "alone": [
+   {
+    "name": "bun.exe",
+    "pid": 20800,
+    "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/live.mjs 4811",
+    "own": 184,
+    "mb": 103,
+    "cpu": 1.34375
+   },
+   {
+    "name": "bun.exe",
+    "pid": 60560,
+    "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/page-build-cli.mjs --serve",
+    "own": 188,
+    "mb": 84,
+    "cpu": 0.5625
+   },
+   {
+    "name": "bun.exe",
+    "pid": 34920,
+    "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/page-build-cli.mjs E:/mc-webgpu/scratch/live-studio-spec/original/films/spec-film/node_modules/.vite/live-studio-page/.p",
+    "own": 364,
+    "mb": 130,
+    "cpu": 1.015625
+   },
+   {
+    "name": "conhost.exe",
+    "pid": 63788,
+    "line": "/??/conhost.exe 0x4",
+    "own": 2,
+    "mb": 10,
+    "cpu": 0.015625
+   },
+   {
+    "name": "conhost.exe",
+    "pid": 43196,
+    "line": "/??/conhost.exe 0x4",
+    "own": 2,
+    "mb": 10,
+    "cpu": 0.03125
+   }
+  ],
+  "first visit": {
+   "marks": {
+    "controls on the page": 8589.9,
+    "play can be pressed": 34352.6,
+    "first picture": 34352.6,
+    "all panels loaded": 34352.6
+   },
+   "paints": {
+    "first-paint": 4476,
+    "first-contentful-paint": 6656
+   },
+   "long": [
+    {
+     "at": 3349,
+     "ms": 545,
+     "files": [
+      "(program) 433",
+      "page 71",
+      "fetch 28",
+      "matchMedia 13"
+     ],
+     "functions": [
+      "(program) in (program) 433",
+      "(no name) in page 42",
+      "f in page 29",
+      "fetch in fetch 28",
+      "matchMedia in matchMedia 13"
+     ]
+    },
+    {
+     "at": 5048,
+     "ms": 1005,
+     "files": [
+      "vendor-ui-BcnYEZW2.js 353",
+      "studio-core-BRurKbmv.js 330",
+      "(garbage collector) 188",
+      "vite-helpers-DGPA861Y.js 37",
+      "vendor-react-BOsrJBIE.js 33"
+     ],
+     "functions": [
+      "(no name) in studio-core-BRurKbmv.js 307",
+      "(no name) in vendor-ui-BcnYEZW2.js 232",
+      "(garbage collector) in (garbage collector) 188",
+      "eg in vendor-ui-BcnYEZW2.js 44",
+      "mH in vendor-ui-BcnYEZW2.js 41"
+     ]
+    },
+    {
+     "at": 6432,
+     "ms": 400,
+     "files": [
+      "studio-shared-DE4OMcWa.js 148",
+      "vendor-three-BeiV2ZE_.js 92",
+      "studio-core-BRurKbmv.js 34",
+      "vendor-react-BOsrJBIE.js 30",
+      "studio-stage-DxUXZOhP.js 22"
+     ],
+     "functions": [
+      "(no name) in studio-shared-DE4OMcWa.js 103",
+      "(no name) in vendor-three-BeiV2ZE_.js 42",
+      "mK in studio-shared-DE4OMcWa.js 40",
+      "ec in studio-core-BRurKbmv.js 32",
+      "fd in vendor-react-BOsrJBIE.js 26"
+     ]
+    },
+    {
+     "at": 6832,
+     "ms": 101,
+     "files": [
+      "(program) 90",
+      "vendor-react-BOsrJBIE.js 10"
+     ],
+     "functions": [
+      "(program) in (program) 90",
+      "n7 in vendor-react-BOsrJBIE.js 3",
+      "ca in vendor-react-BOsrJBIE.js 3"
+     ]
+    },
+    {
+     "at": 6965,
+     "ms": 1240,
+     "files": [
+      "studio-desktop-B8hrMvdU.js 639",
+      "vendor-ui-BcnYEZW2.js 177",
+      "vendor-react-BOsrJBIE.js 148",
+      "appendChild 145",
+      "createElementNS 40"
+     ],
+     "functions": [
+      "n in studio-desktop-B8hrMvdU.js 631",
+      "appendChild in appendChild 145",
+      "createElementNS in createElementNS 40",
+      "oi in vendor-ui-BcnYEZW2.js 38",
+      "rm in vendor-react-BOsrJBIE.js 28"
+     ]
+    },
+    {
+     "at": 8206,
+     "ms": 353,
+     "files": [
+      "(program) 208",
+      "studio-desktop-B8hrMvdU.js 129",
+      "studio-shared-DE4OMcWa.js 15"
+     ],
+     "functions": [
+      "(program) in (program) 208",
+      "F in studio-desktop-B8hrMvdU.js 105",
+      "P in studio-desktop-B8hrMvdU.js 22",
+      "(no name) in studio-shared-DE4OMcWa.js 12",
+      "(no name) in studio-desktop-B8hrMvdU.js 3"
+     ]
+    },
+    {
+     "at": 8840,
+     "ms": 124,
+     "files": [
+      "studio-shared-DE4OMcWa.js 77",
+      "shared-titles-BrNbHKy6.js 32",
+      "vendor-react-BOsrJBIE.js 5",
+      "studio-core-BRurKbmv.js 3",
+      "start-v0XPi_Vz.js 2"
+     ],
+     "functions": [
+      "WA in studio-shared-DE4OMcWa.js 63",
+      "(no name) in shared-titles-BrNbHKy6.js 32",
+      "g$ in studio-shared-DE4OMcWa.js 13",
+      "dl in start-v0XPi_Vz.js 2"
+     ]
+    },
+    {
+     "at": 8966,
+     "ms": 56,
+     "files": [
+      "(program) 55"
+     ],
+     "functions": [
+      "(program) in (program) 55"
+     ]
+    },
+    {
+     "at": 9031,
+     "ms": 330,
+     "files": [
+      "vendor-ui-BcnYEZW2.js 190",
+      "studio-core-BRurKbmv.js 57",
+      "vendor-react-BOsrJBIE.js 30",
+      "createElement 17",
+      "compareDocumentPosition 16"
+     ],
+     "functions": [
+      "oi in vendor-ui-BcnYEZW2.js 173",
+      "nu in studio-core-BRurKbmv.js 55",
+      "createElement in createElement 17",
+      "compareDocumentPosition in compareDocumentPosition 16",
+      "appendChild in appendChild 14"
+     ]
+    },
+    {
+     "at": 9362,
+     "ms": 591,
+     "files": [
+      "(program) 530",
+      "studio-shared-DE4OMcWa.js 70",
+      "start-v0XPi_Vz.js 3"
+     ],
+     "functions": [
+      "(program) in (program) 530",
+      "e in studio-shared-DE4OMcWa.js 19",
+      "ah in studio-shared-DE4OMcWa.js 12",
+      "Oz in studio-shared-DE4OMcWa.js 9",
+      "tx in studio-shared-DE4OMcWa.js 8"
+     ]
+    },
+    {
+     "at": 9954,
+     "ms": 220,
+     "files": [
+      "vendor-react-BOsrJBIE.js 105",
+      "vendor-ui-BcnYEZW2.js 72",
+      "(garbage collector) 19",
+      "studio-shared-DE4OMcWa.js 7",
+      "studio-core-BRurKbmv.js 3"
+     ],
+     "functions": [
+      "Ta in vendor-ui-BcnYEZW2.js 33",
+      "$ in vendor-react-BOsrJBIE.js 26",
+      "T6 in vendor-react-BOsrJBIE.js 23",
+      "ym in vendor-react-BOsrJBIE.js 21",
+      "(garbage collector) in (garbage collector) 19"
+     ]
+    },
+    {
+     "at": 10184,
+     "ms": 137,
+     "files": [
+      "studio-core-BRurKbmv.js 104",
+      "(program) 19",
+      "studio-shared-DE4OMcWa.js 11"
+     ],
+     "functions": [
+      "set in studio-core-BRurKbmv.js 104",
+      "(program) in (program) 19",
+      "mS in studio-shared-DE4OMcWa.js 11"
+     ]
+    },
+    {
+     "at": 10334,
+     "ms": 82,
+     "files": [
+      "(program) 81"
+     ],
+     "functions": [
+      "(program) in (program) 81"
+     ]
+    },
+    {
+     "at": 10417,
+     "ms": 374,
+     "files": [
+      "(program) 374"
+     ],
+     "functions": [
+      "(program) in (program) 374"
+     ]
+    },
+    {
+     "at": 10799,
+     "ms": 2587,
+     "files": [
+      "studio-shared-DE4OMcWa.js 1320",
+      "vendor-react-BOsrJBIE.js 479",
+      "studio-core-BRurKbmv.js 274",
+      "studio-desktop-B8hrMvdU.js 260",
+      "vendor-ui-BcnYEZW2.js 178"
+     ],
+     "functions": [
+      "mS in studio-shared-DE4OMcWa.js 1268",
+      "apply in studio-core-BRurKbmv.js 253",
+      "hM in studio-desktop-B8hrMvdU.js 170",
+      "add in vendor-ui-BcnYEZW2.js 156",
+      "ue in vendor-react-BOsrJBIE.js 97"
+     ]
+    },
+    {
+     "at": 13608,
+     "ms": 361,
+     "files": [
+      "vendor-react-BOsrJBIE.js 139",
+      "(program) 104",
+      "studio-desktop-B8hrMvdU.js 51",
+      "studio-shared-DE4OMcWa.js 35",
+      "App-C0DBtQ5x.js 16"
+     ],
+     "functions": [
+      "ll in vendor-react-BOsrJBIE.js 139",
+      "(program) in (program) 104",
+      "hM in studio-desktop-B8hrMvdU.js 51",
+      "ih in studio-shared-DE4OMcWa.js 35",
+      "measure in App-C0DBtQ5x.js 16"
+     ]
+    },
+    {
+     "at": 13969,
+     "ms": 503,
+     "files": [
+      "studio-shared-DE4OMcWa.js 301",
+      "studio-desktop-B8hrMvdU.js 97",
+      "vendor-ui-BcnYEZW2.js 41",
+      "studio-core-BRurKbmv.js 31",
+      "vendor-react-BOsrJBIE.js 22"
+     ],
+     "functions": [
+      "xC in studio-shared-DE4OMcWa.js 207",
+      "n3 in studio-desktop-B8hrMvdU.js 92",
+      "mS in studio-shared-DE4OMcWa.js 90",
+      "te in studio-core-BRurKbmv.js 31",
+      "(no name) in vendor-ui-BcnYEZW2.js 27"
+     ]
+    },
+    {
+     "at": 14474,
+     "ms": 76,
+     "files": [
+      "studio-desktop-B8hrMvdU.js 62",
+      "vendor-ui-BcnYEZW2.js 11",
+      "vendor-react-BOsrJBIE.js 4"
+     ],
+     "functions": [
+      "pF in studio-desktop-B8hrMvdU.js 60",
+      "r in vendor-ui-BcnYEZW2.js 11"
+     ]
+    },
+    {
+     "at": 21851,
+     "ms": 575,
+     "files": [
+      "(program) 534",
+      "studio-desktop-B8hrMvdU.js 38",
+      "studio-shared-DE4OMcWa.js 5"
+     ],
+     "functions": [
+      "(program) in (program) 534",
+      "gO in studio-desktop-B8hrMvdU.js 34",
+      "aO in studio-desktop-B8hrMvdU.js 2",
+      "qu in studio-shared-DE4OMcWa.js 2"
+     ]
+    },
+    {
+     "at": 22426,
+     "ms": 57,
+     "files": [
+      "(garbage collector) 43",
+      "studio-shared-DE4OMcWa.js 4",
+      "vendor-react-BOsrJBIE.js 3",
+      "rolldown-runtime-C_36Fl_j.js 2",
+      "studio-desktop-B8hrMvdU.js 2"
+     ],
+     "functions": [
+      "(garbage collector) in (garbage collector) 43",
+      "mS in studio-shared-DE4OMcWa.js 3",
+      "a.call.t.get in rolldown-runtime-C_36Fl_j.js 2",
+      "(no name) in studio-desktop-B8hrMvdU.js 2"
+     ]
+    },
+    {
+     "at": 22636,
+     "ms": 2886,
+     "files": [
+      "studio-shared-DE4OMcWa.js 1516",
+      "construct 1367",
+      "(program) 4"
+     ],
+     "functions": [
+      "construct in construct 1367",
+      "(no name) in studio-shared-DE4OMcWa.js 726",
+      "ph in studio-shared-DE4OMcWa.js 335",
+      "hW in studio-shared-DE4OMcWa.js 226",
+      "CD in studio-shared-DE4OMcWa.js 121"
+     ]
+    },
+    {
+     "at": 25583,
+     "ms": 184,
+     "files": [
+      "(program) 184"
+     ],
+     "functions": [
+      "(program) in (program) 184"
+     ]
+    },
+    {
+     "at": 25769,
+     "ms": 87,
+     "files": [
+      "(program) 88"
+     ],
+     "functions": [
+      "(program) in (program) 88"
+     ]
+    },
+    {
+     "at": 25866,
+     "ms": 298,
+     "files": [
+      "(program) 297"
+     ],
+     "functions": [
+      "(program) in (program) 297"
+     ]
+    },
+    {
+     "at": 26178,
+     "ms": 1518,
+     "files": [
+      "kind.getContext 984",
+      "vendor-three-BeiV2ZE_.js 411",
+      "kind.<computed> 71",
+      "shared-titles-BrNbHKy6.js 49",
+      "film-scene-Db6kl0em.js 3"
+     ],
+     "functions": [
+      "kind.getContext in kind.getContext 984",
+      "n in vendor-three-BeiV2ZE_.js 252",
+      "kind.<computed> in kind.<computed> 71",
+      "oe in vendor-three-BeiV2ZE_.js 47",
+      "(no name) in shared-titles-BrNbHKy6.js 39"
+     ]
+    },
+    {
+     "at": 27812,
+     "ms": 124,
+     "files": [
+      "(garbage collector) 83",
+      "(program) 35",
+      "studio-shared-DE4OMcWa.js 5"
+     ],
+     "functions": [
+      "(garbage collector) in (garbage collector) 83",
+      "(program) in (program) 35"
+     ]
+    },
+    {
+     "at": 27977,
+     "ms": 53,
+     "files": [
+      "(idle) 28",
+      "(program) 25"
+     ],
+     "functions": [
+      "(idle) in (idle) 28",
+      "(program) in (program) 25"
+     ]
+    },
+    {
+     "at": 28065,
+     "ms": 410,
+     "files": [
+      "studio-shared-DE4OMcWa.js 409"
+     ],
+     "functions": [
+      "(no name) in studio-shared-DE4OMcWa.js 409"
+     ]
+    },
+    {
+     "at": 28493,
+     "ms": 83,
+     "files": [
+      "(program) 83"
+     ],
+     "functions": [
+      "(program) in (program) 83"
+     ]
+    },
+    {
+     "at": 28578,
+     "ms": 57,
+     "files": [
+      "(program) 57"
+     ],
+     "functions": [
+      "(program) in (program) 57"
+     ]
+    },
+    {
+     "at": 28667,
+     "ms": 195,
+     "files": [
+      "(garbage collector) 163",
+      "(program) 31"
+     ],
+     "functions": [
+      "(garbage collector) in (garbage collector) 163",
+      "(program) in (program) 31"
+     ]
+    },
+    {
+     "at": 28894,
+     "ms": 444,
+     "files": [
+      "studio-desktop-B8hrMvdU.js 437",
+      "(program) 3",
+      "vendor-ui-BcnYEZW2.js 3"
+     ],
+     "functions": [
+      "n in studio-desktop-B8hrMvdU.js 437",
+      "(program) in (program) 3",
+      "gd in vendor-ui-BcnYEZW2.js 3"
+     ]
+    },
+    {
+     "at": 29339,
+     "ms": 386,
+     "files": [
+      "(program) 386"
+     ],
+     "functions": [
+      "(program) in (program) 386"
+     ]
+    },
+    {
+     "at": 29798,
+     "ms": 54,
+     "files": [
+      "vendor-ui-BcnYEZW2.js 28",
+      "(program) 20",
+      "vendor-react-BOsrJBIE.js 6"
+     ],
+     "functions": [
+      "eM in vendor-ui-BcnYEZW2.js 26",
+      "(program) in (program) 20"
+     ]
+    },
+    {
+     "at": 29854,
+     "ms": 202,
+     "files": [
+      "vendor-ui-BcnYEZW2.js 137",
+      "(program) 66"
+     ],
+     "functions": [
+      "(no name) in vendor-ui-BcnYEZW2.js 88",
+      "(program) in (program) 66",
+      "_o in vendor-ui-BcnYEZW2.js 49"
+     ]
+    },
+    {
+     "at": 30056,
+     "ms": 363,
+     "files": [
+      "vendor-three-BeiV2ZE_.js 314",
+      "kind.<computed> 21",
+      "(garbage collector) 10",
+      "(program) 5",
+      "studio-shared-DE4OMcWa.js 5"
+     ],
+     "functions": [
+      "E9 in vendor-three-BeiV2ZE_.js 151",
+      "customProgramCacheKey in vendor-three-BeiV2ZE_.js 66",
+      "z in vendor-three-BeiV2ZE_.js 55",
+      "cS in vendor-three-BeiV2ZE_.js 36",
+      "kind.<computed> in kind.<computed> 21"
+     ]
+    },
+    {
+     "at": 30420,
+     "ms": 2097,
+     "files": [
+      "vendor-three-BeiV2ZE_.js 1418",
+      "(garbage collector) 234",
+      "shared-titles-BrNbHKy6.js 221",
+      "studio-stage-DxUXZOhP.js 124",
+      "kind.<computed> 93"
+     ],
+     "functions": [
+      "setSize in vendor-three-BeiV2ZE_.js 941",
+      "(garbage collector) in (garbage collector) 234",
+      "S in vendor-three-BeiV2ZE_.js 140",
+      "kind.<computed> in kind.<computed> 93",
+      "eh in studio-stage-DxUXZOhP.js 92"
+     ]
+    },
+    {
+     "at": 32518,
+     "ms": 160,
+     "files": [
+      "(program) 159"
+     ],
+     "functions": [
+      "(program) in (program) 159"
+     ]
+    },
+    {
+     "at": 32818,
+     "ms": 75,
+     "files": [
+      "(program) 76"
+     ],
+     "functions": [
+      "(program) in (program) 76"
+     ]
+    },
+    {
+     "at": 32954,
+     "ms": 1054,
+     "files": [
+      "studio-stage-DxUXZOhP.js 580",
+      "(program) 410",
+      "appendChild 24",
+      "querySelector 23",
+      "custom-title.html 19"
+     ],
+     "functions": [
+      "(program) in (program) 410",
+      "(no name) in studio-stage-DxUXZOhP.js 329",
+      "eh in studio-stage-DxUXZOhP.js 126",
+      "sf in studio-stage-DxUXZOhP.js 67",
+      "appendChild in appendChild 24"
+     ]
+    },
+    {
+     "at": 34102,
+     "ms": 250,
+     "files": [
+      "studio-shared-DE4OMcWa.js 122",
+      "studio-stage-DxUXZOhP.js 67",
+      "vendor-ui-BcnYEZW2.js 36",
+      "vendor-three-BeiV2ZE_.js 9",
+      "vendor-react-BOsrJBIE.js 5"
+     ],
+     "functions": [
+      "Ja in studio-shared-DE4OMcWa.js 67",
+      "nm in studio-stage-DxUXZOhP.js 65",
+      "(no name) in vendor-ui-BcnYEZW2.js 34",
+      "e in studio-shared-DE4OMcWa.js 33",
+      "P3 in studio-shared-DE4OMcWa.js 9"
+     ]
+    },
+    {
+     "at": 34603,
+     "ms": 90,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 36525,
+     "ms": 312,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 36855,
+     "ms": 579,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 37439,
+     "ms": 726,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 38185,
+     "ms": 209,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 38468,
+     "ms": 1002,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 39485,
+     "ms": 151,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 39675,
+     "ms": 68,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 39756,
+     "ms": 139,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 39907,
+     "ms": 177,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 40154,
+     "ms": 50,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 40306,
+     "ms": 392,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 40903,
+     "ms": 569,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 41558,
+     "ms": 87,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 41722,
+     "ms": 68,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 41791,
+     "ms": 143,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 46051,
+     "ms": 185,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 55063,
+     "ms": 416,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 59780,
+     "ms": 660,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 72124,
+     "ms": 154,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 75402,
+     "ms": 232,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 85108,
+     "ms": 148,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 89733,
+     "ms": 110,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 89971,
+     "ms": 180,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 94817,
+     "ms": 91,
+     "files": [],
+     "functions": []
+    }
+   ],
+   "requests": [
+    {
+     "url": "/",
+     "method": "GET",
+     "type": "Document",
+     "priority": "VeryHigh",
+     "from": "other",
+     "at": 0,
+     "status": 200,
+     "bytes": 16378,
+     "sent": 16683,
+     "ms": 1098
+    },
+    {
+     "url": "/_studio/shared-timing-state-Czqgh_9u.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1792,
+     "status": 200,
+     "bytes": 250,
+     "sent": 586,
+     "ms": 259
+    },
+    {
+     "url": "/_studio/shared-render-DrlLRqTb.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1793,
+     "status": 200,
+     "bytes": 134,
+     "sent": 470,
+     "ms": 259
+    },
+    {
+     "url": "/_studio/shared-edit-T8kdFyQs.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1793,
+     "status": 200,
+     "bytes": 251,
+     "sent": 587,
+     "ms": 259
+    },
+    {
+     "url": "/_studio/shared-three_module-DajJGK3U.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1794,
+     "status": 200,
+     "bytes": 9714,
+     "sent": 3375,
+     "ms": 259
+    },
+    {
+     "url": "/_studio/shared-titles-BrNbHKy6.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1794,
+     "status": 200,
+     "bytes": 28549,
+     "sent": 11470,
+     "ms": 426
+    },
+    {
+     "url": "/_studio/shared-transitions-BZJEgvs4.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1836,
+     "status": 200,
+     "bytes": 368,
+     "sent": 704,
+     "ms": 384
+    },
+    {
+     "url": "/_studio/shared-grade-DsTcmrZe.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1836,
+     "status": 200,
+     "bytes": 19183,
+     "sent": 7579,
+     "ms": 552
+    },
+    {
+     "url": "/_studio/film-edit-DG09bhRr.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1836,
+     "status": 200,
+     "bytes": 321,
+     "sent": 657,
+     "ms": 553
+    },
+    {
+     "url": "/_studio/film-scene-Db6kl0em.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1836,
+     "status": 200,
+     "bytes": 2887,
+     "sent": 1900,
+     "ms": 987
+    },
+    {
+     "url": "/_studio/film-edit-C6XB4ya5.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1836,
+     "status": 200,
+     "bytes": 1456,
+     "sent": 1222,
+     "ms": 987
+    },
+    {
+     "url": "/_studio/index-DxesziR-.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1836,
+     "status": 200,
+     "bytes": 4293,
+     "sent": 2186,
+     "ms": 1122
+    },
+    {
+     "url": "/_studio/rolldown-runtime-C_36Fl_j.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1836,
+     "status": 200,
+     "bytes": 980,
+     "sent": 1316,
+     "ms": 1122
+    },
+    {
+     "url": "/_studio/vendor-react-BOsrJBIE.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1836,
+     "status": 200,
+     "bytes": 217841,
+     "sent": 63932,
+     "ms": 1184
+    },
+    {
+     "url": "/_studio/vendor-ui-BcnYEZW2.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1836,
+     "status": 200,
+     "bytes": 407854,
+     "sent": 124452,
+     "ms": 1198
+    },
+    {
+     "url": "/_studio/vite-helpers-DGPA861Y.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1836,
+     "status": 200,
+     "bytes": 1719,
+     "sent": 1191,
+     "ms": 1186
+    },
+    {
+     "url": "/_studio/studio-core-BRurKbmv.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 1836,
+     "status": 200,
+     "bytes": 91465,
+     "sent": 33176,
+     "ms": 1198
+    },
+    {
+     "url": "/_studio/studio-shared-B9Ob2sWh.css",
+     "method": "GET",
+     "type": "Stylesheet",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 1836,
+     "status": 200,
+     "bytes": 318696,
+     "sent": 42333,
+     "ms": 541
+    },
+    {
+     "url": "/_studio/shared-titles-CX9lR4w0.css",
+     "method": "GET",
+     "type": "Stylesheet",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 1837,
+     "status": 200,
+     "bytes": 25921,
+     "sent": 6296,
+     "ms": 539
+    },
+    {
+     "url": "/api/shots.json",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3545,
+     "status": 200,
+     "bytes": 34,
+     "sent": 377,
+     "ms": 65
+    },
+    {
+     "url": "/api/notes",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3575,
+     "status": 200,
+     "bytes": 670,
+     "sent": 769,
+     "ms": 22
+    },
+    {
+     "url": "/api/favorites",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3576,
+     "status": 200,
+     "bytes": 32,
+     "sent": 375,
+     "ms": 33
+    },
+    {
+     "url": "/api/activity",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3576,
+     "status": 200,
+     "bytes": 66,
+     "sent": 360,
+     "ms": 21
+    },
+    {
+     "url": "/api/timing",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3576,
+     "status": 200,
+     "bytes": 46,
+     "sent": 389,
+     "ms": 33
+    },
+    {
+     "url": "/api/shots",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3576,
+     "status": 200,
+     "bytes": 253,
+     "sent": 554,
+     "ms": 33
+    },
+    {
+     "url": "/api/voice",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3576,
+     "status": 200,
+     "bytes": 303,
+     "sent": 529,
+     "ms": 34
+    },
+    {
+     "url": "/api/cam",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3576,
+     "status": 200,
+     "bytes": 158,
+     "sent": 468,
+     "ms": 34
+    },
+    {
+     "url": "/api/lights",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3576,
+     "status": 200,
+     "bytes": 649,
+     "sent": 701,
+     "ms": 300
+    },
+    {
+     "url": "/api/keys",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3576,
+     "status": 200,
+     "bytes": 63,
+     "sent": 406,
+     "ms": 300
+    },
+    {
+     "url": "/api/text",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3576,
+     "status": 200,
+     "bytes": 231,
+     "sent": 541,
+     "ms": 300
+    },
+    {
+     "url": "/api/adjustment",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3576,
+     "status": 200,
+     "bytes": 56,
+     "sent": 399,
+     "ms": 300
+    },
+    {
+     "url": "/api/sound?used=1",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3576,
+     "status": 200,
+     "bytes": 434,
+     "sent": 583,
+     "ms": 301
+    },
+    {
+     "url": "/_studio/App-C0DBtQ5x.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 3622,
+     "status": 200,
+     "bytes": 8217,
+     "sent": 3377,
+     "ms": 449
+    },
+    {
+     "url": "/_studio/studio-shared-DE4OMcWa.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 3622,
+     "status": 200,
+     "bytes": 766208,
+     "sent": 244346,
+     "ms": 477
+    },
+    {
+     "url": "/_studio/studio-desktop-B8hrMvdU.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 3622,
+     "status": 200,
+     "bytes": 304102,
+     "sent": 94301,
+     "ms": 465
+    },
+    {
+     "url": "/_studio/studio-stage-DxUXZOhP.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 5990,
+     "status": 200,
+     "bytes": 245088,
+     "sent": 76277,
+     "ms": 176
+    },
+    {
+     "url": "/_studio/vendor-three-BeiV2ZE_.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 5991,
+     "status": 200,
+     "bytes": 1032343,
+     "sent": 252717,
+     "ms": 335
+    },
+    {
+     "url": "/_studio/doc-BEbdRKDv.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 5991,
+     "status": 200,
+     "bytes": 502,
+     "sent": 838,
+     "ms": 165
+    },
+    {
+     "url": "/api/events?clientId=9a802938-436f-4b68-96b4-2d626332bbdd",
+     "method": "GET",
+     "type": "EventSource",
+     "priority": "High",
+     "from": "other",
+     "at": 6024,
+     "status": 200,
+     "bytes": 382
+    },
+    {
+     "url": "/_studio/inter-latin-wght-normal-Dx4kXJAl.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 7965,
+     "status": 200,
+     "bytes": 48256,
+     "sent": 48574,
+     "ms": 262
+    },
+    {
+     "url": "/_studio/start-v0XPi_Vz.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 8570,
+     "status": 200,
+     "bytes": 14750,
+     "sent": 6596,
+     "ms": 65
+    },
+    {
+     "url": "/_studio/studio-start-B8-qUKlw.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 8570,
+     "status": 200,
+     "bytes": 40047,
+     "sent": 11377,
+     "ms": 65
+    },
+    {
+     "url": "/_studio/looks-BqpIwk5u.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 8638,
+     "status": 200,
+     "bytes": 9602,
+     "sent": 3810,
+     "ms": 109
+    },
+    {
+     "url": "/_studio/transitions-Bpqe6uo9.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 8638,
+     "status": 200,
+     "bytes": 4685,
+     "sent": 2408,
+     "ms": 169
+    },
+    {
+     "url": "/api/ease-templates",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 8852,
+     "status": 200,
+     "bytes": 2,
+     "sent": 295,
+     "ms": 83
+    },
+    {
+     "url": "/api/mix.wav",
+     "method": "GET",
+     "type": "Media",
+     "priority": "Low",
+     "from": "other",
+     "at": 8991,
+     "status": 206,
+     "bytes": 192078,
+     "sent": 192442,
+     "ms": 14
+    },
+    {
+     "url": "/api/note-img/n1abc.jpg?w=240",
+     "method": "GET",
+     "type": "Image",
+     "priority": "Low",
+     "from": "other",
+     "at": 9922,
+     "status": 200,
+     "bytes": 6773,
+     "sent": 7108,
+     "ms": 187
+    },
+    {
+     "url": "/api/openfilm",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 10141,
+     "status": 200,
+     "bytes": 216,
+     "sent": 525,
+     "ms": 13
+    },
+    {
+     "url": "/_openfilm/catalog",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 10155,
+     "status": 200,
+     "bytes": 2,
+     "sent": 284,
+     "ms": 124
+    },
+    {
+     "url": "/api/keys/0",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 10300,
+     "status": 200,
+     "bytes": 117,
+     "sent": 469,
+     "ms": 200
+    },
+    {
+     "url": "/api/sfx/hum.wav",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 10807,
+     "status": 200,
+     "bytes": 44178,
+     "sent": 44553,
+     "ms": 1000
+    },
+    {
+     "url": "/_studio/BlockSpeedPanel-5wKMkVcz.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 10910,
+     "status": 200,
+     "bytes": 22554,
+     "sent": 6587,
+     "ms": 505
+    },
+    {
+     "url": "/_studio/switch-BTcADej1.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 10916,
+     "status": 200,
+     "bytes": 1893,
+     "sent": 1016,
+     "ms": 891
+    },
+    {
+     "url": "/_studio/EasePicker-vMSnKbJW.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 10917,
+     "status": 200,
+     "bytes": 17348,
+     "sent": 6769,
+     "ms": 940
+    },
+    {
+     "url": "/_studio/callout-D1d0bIeK.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 10917,
+     "status": 200,
+     "bytes": 713,
+     "sent": 1049,
+     "ms": 889
+    },
+    {
+     "url": "/_studio/builtins-BxQXCawH.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 10917,
+     "status": 200,
+     "bytes": 7831,
+     "sent": 3622,
+     "ms": 1656
+    },
+    {
+     "url": "/_studio/custom-fields-D5jcYwXf.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 10917,
+     "status": 200,
+     "bytes": 585,
+     "sent": 921,
+     "ms": 1810
+    },
+    {
+     "url": "/_studio/FilmMark-BiyuGvHu.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 10917,
+     "status": 200,
+     "bytes": 399,
+     "sent": 735,
+     "ms": 1809
+    },
+    {
+     "url": "/_studio/keynav-f4XpXzfE.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 10917,
+     "status": 200,
+     "bytes": 182,
+     "sent": 518,
+     "ms": 1810
+    },
+    {
+     "url": "/api/sfx/peaks",
+     "method": "POST",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 13193,
+     "status": 200,
+     "bytes": 787,
+     "sent": 420,
+     "ms": 1646
+    },
+    {
+     "url": "/_studio/FilmSpeedPanel-Cp54iBO8.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 14016,
+     "status": 200,
+     "bytes": 23576,
+     "sent": 8578,
+     "ms": 619
+    },
+    {
+     "url": "/_studio/SpeedPanel-hNBy3-6b.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 14017,
+     "status": 200,
+     "bytes": 15350,
+     "sent": 6639,
+     "ms": 1298
+    },
+    {
+     "url": "/_studio/useFrameKey-C6ypBIoz.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 14017,
+     "status": 200,
+     "bytes": 808,
+     "sent": 1144,
+     "ms": 1292
+    },
+    {
+     "url": "/_studio/ibm-plex-mono-latin-400-normal-DMJ8VG8y.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27663,
+     "status": 200,
+     "bytes": 14708,
+     "sent": 15026,
+     "ms": 585
+    },
+    {
+     "url": "/_studio/ibm-plex-mono-latin-600-normal-BgSNZQsw.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27663,
+     "status": 200,
+     "bytes": 15620,
+     "sent": 15938,
+     "ms": 585
+    },
+    {
+     "url": "/_studio/source-serif-4-latin-wght-normal-DMe4EKeb.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27663,
+     "status": 200,
+     "bytes": 50936,
+     "sent": 51254,
+     "ms": 585
+    },
+    {
+     "url": "/_studio/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27663,
+     "status": 200,
+     "bytes": 30092,
+     "sent": 30410,
+     "ms": 585
+    },
+    {
+     "url": "/_studio/schibsted-grotesk-latin-wght-normal-Bb8VGrTG.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27663,
+     "status": 200,
+     "bytes": 46752,
+     "sent": 47070,
+     "ms": 586
+    },
+    {
+     "url": "/_studio/host-grotesk-latin-wght-normal-CBa0fl4q.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27663,
+     "status": 200,
+     "bytes": 20296,
+     "sent": 20614,
+     "ms": 1597
+    },
+    {
+     "url": "/_studio/funnel-display-latin-wght-normal-h7i3A3FI.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27663,
+     "status": 200,
+     "bytes": 17740,
+     "sent": 18058,
+     "ms": 1596
+    },
+    {
+     "url": "/_studio/funnel-sans-latin-wght-normal-zzU05adE.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27664,
+     "status": 200,
+     "bytes": 17440,
+     "sent": 17758,
+     "ms": 1596
+    },
+    {
+     "url": "/_studio/mona-sans-latin-wght-normal-Pz49MTQZ.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27664,
+     "status": 200,
+     "bytes": 39788,
+     "sent": 40106,
+     "ms": 1596
+    },
+    {
+     "url": "/_studio/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27664,
+     "status": 200,
+     "bytes": 34704,
+     "sent": 35022,
+     "ms": 1596
+    },
+    {
+     "url": "/_studio/geist-latin-wght-normal-BgDaEnEv.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27664,
+     "status": 200,
+     "bytes": 29400,
+     "sent": 29718,
+     "ms": 1923
+    },
+    {
+     "url": "/_studio/dm-sans-latin-wght-normal-Xz1IZZA0.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27664,
+     "status": 200,
+     "bytes": 36932,
+     "sent": 37250,
+     "ms": 1923
+    },
+    {
+     "url": "/_studio/manrope-latin-wght-normal-DHIcAJRg.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27664,
+     "status": 200,
+     "bytes": 24836,
+     "sent": 25154,
+     "ms": 1923
+    },
+    {
+     "url": "/_studio/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27664,
+     "status": 200,
+     "bytes": 41344,
+     "sent": 41662,
+     "ms": 1923
+    },
+    {
+     "url": "/_studio/geist-mono-latin-wght-normal-XN7g48iV.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 27664,
+     "status": 200,
+     "bytes": 23128,
+     "sent": 23446,
+     "ms": 1923
+    },
+    {
+     "url": "/custom-title.html",
+     "method": "GET",
+     "type": "Document",
+     "priority": "VeryHigh",
+     "from": "script",
+     "at": 32571,
+     "status": 200,
+     "bytes": 1060,
+     "sent": 945,
+     "ms": 99
+    },
+    {
+     "url": "data:…",
+     "method": "GET",
+     "type": "Image",
+     "priority": "Low",
+     "from": "other",
+     "at": 33976,
+     "cache": "memory",
+     "status": 200,
+     "bytes": 43115,
+     "sent": 0,
+     "ms": 1
+    },
+    {
+     "url": "/_studio/Side-C1UrIdWH.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34314,
+     "status": 200,
+     "bytes": 88,
+     "sent": 423,
+     "ms": 3
+    },
+    {
+     "url": "/api/sfx/tick.wav",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 34342,
+     "status": 200,
+     "bytes": 5370,
+     "sent": 5728,
+     "ms": 8
+    },
+    {
+     "url": "/api/sfx/thud.wav",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 34342,
+     "status": 200,
+     "bytes": 17718,
+     "sent": 18084,
+     "ms": 7
+    },
+    {
+     "url": "/_studio/SoundPanel-DSVTvV8T.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34549,
+     "status": 200,
+     "bytes": 104292,
+     "sent": 30902,
+     "ms": 125
+    },
+    {
+     "url": "/_studio/skeleton-D1AXz0Ro.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34551,
+     "status": 200,
+     "bytes": 257,
+     "sent": 593,
+     "ms": 1337
+    },
+    {
+     "url": "/_studio/VirtualList-CvNkqlgT.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34554,
+     "status": 200,
+     "bytes": 2966,
+     "sent": 1690,
+     "ms": 1335
+    },
+    {
+     "url": "/_studio/AssetFolders-BOkCueZQ.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34555,
+     "status": 200,
+     "bytes": 1364,
+     "sent": 1079,
+     "ms": 1344
+    },
+    {
+     "url": "/_studio/FilterTriggerButton-Eo3Y1JfU.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34555,
+     "status": 200,
+     "bytes": 1347,
+     "sent": 941,
+     "ms": 1344
+    },
+    {
+     "url": "/_studio/AuditionScrubber-DYfcksiP.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34555,
+     "status": 200,
+     "bytes": 5567,
+     "sent": 2647,
+     "ms": 1471
+    },
+    {
+     "url": "/_studio/HorizontalScrollRail-CbjhYP7k.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34556,
+     "status": 200,
+     "bytes": 2622,
+     "sent": 1581,
+     "ms": 1470
+    },
+    {
+     "url": "/_studio/HorizontalScrollRail-BvdQFb3w.css",
+     "method": "GET",
+     "type": "Stylesheet",
+     "priority": "VeryHigh",
+     "from": "script",
+     "at": 34556,
+     "status": 200,
+     "bytes": 1224,
+     "sent": 576,
+     "ms": 1370
+    },
+    {
+     "url": "/_studio/voice-preview-utils-DWJL6U_E.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34557,
+     "status": 200,
+     "bytes": 717,
+     "sent": 1053,
+     "ms": 1473
+    },
+    {
+     "url": "/_studio/SoundKitCategoryNav-CwwsAm2e.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34570,
+     "status": 200,
+     "bytes": 9654,
+     "sent": 2535,
+     "ms": 1461
+    },
+    {
+     "url": "/_studio/StarRatingPicker-V9Kcc6Rz.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34570,
+     "status": 200,
+     "bytes": 1175,
+     "sent": 997,
+     "ms": 1456
+    },
+    {
+     "url": "/_studio/voice-asset-entries-DynGBv4w.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34571,
+     "status": 200,
+     "bytes": 881,
+     "sent": 1217,
+     "ms": 1770
+    },
+    {
+     "url": "/_studio/CliPanel-DaKfd8EI.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34572,
+     "status": 200,
+     "bytes": 72898,
+     "sent": 18119,
+     "ms": 1771
+    },
+    {
+     "url": "/_studio/CliDialogs-Dv5Py9Hp.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34572,
+     "status": 200,
+     "bytes": 278984,
+     "sent": 66263,
+     "ms": 1912
+    },
+    {
+     "url": "/_studio/mocap-CgR5zRvF.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34572,
+     "status": 200,
+     "bytes": 155313,
+     "sent": 44527,
+     "ms": 1902
+    },
+    {
+     "url": "/_studio/voice-playground-contract-D349EImk.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34572,
+     "status": 200,
+     "bytes": 15977,
+     "sent": 4588,
+     "ms": 1771
+    },
+    {
+     "url": "/_studio/voice-playground-dubbing-contract-HE9f3gtS.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34572,
+     "status": 200,
+     "bytes": 2819,
+     "sent": 1635,
+     "ms": 1913
+    },
+    {
+     "url": "/_studio/OwnPanel-DCSskgoz.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34573,
+     "status": 200,
+     "bytes": 15576,
+     "sent": 5371,
+     "ms": 3020
+    },
+    {
+     "url": "/_studio/CustomFields-Bhlh7MT4.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 34573,
+     "status": 200,
+     "bytes": 2584,
+     "sent": 1569,
+     "ms": 3021
+    },
+    {
+     "url": "data:…",
+     "method": "GET",
+     "type": "Image",
+     "priority": "Low",
+     "from": "other",
+     "at": 39706,
+     "cache": "memory",
+     "status": 200,
+     "bytes": 43148,
+     "sent": 0,
+     "ms": 1
+    },
+    {
+     "url": "/_studio/contract-BDUJEq2f.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 40170,
+     "status": 200,
+     "bytes": 31097,
+     "sent": 10017,
+     "ms": 71
+    },
+    {
+     "url": "/api/contract",
+     "method": "POST",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 40587,
+     "status": 200,
+     "bytes": 2,
+     "sent": 278,
+     "ms": 58
+    }
+   ],
+   "workers": [],
+   "audio": [
+    {
+     "at": 22636.3,
+     "kind": "AudioContext",
+     "of": ""
+    }
+   ],
+   "decoded": [
+    {
+     "at": 27761.6,
+     "bytes": 44178,
+     "ms": 930.1,
+     "seconds": 1,
+     "memory": 192000
+    },
+    {
+     "at": 34696.5,
+     "bytes": 17718,
+     "ms": 690.4,
+     "seconds": 0.4,
+     "memory": 76800
+    },
+    {
+     "at": 34696.5,
+     "bytes": 5370,
+     "ms": 673.3,
+     "seconds": 0.12,
+     "memory": 23040
+    }
+   ],
+   "streams": [
+    {
+     "at": 5881.5,
+     "kind": "EventSource",
+     "of": "/api/events?clientId=9a802938-436f-4b68-96b4-2d626332bbdd"
+    }
+   ],
+   "contexts": [
+    {
+     "at": 27104.1,
+     "type": "webgl2",
+     "on": "page",
+     "size": "960x540"
+    }
+   ],
+   "graphics": {
+    "shaders": 6,
+    "programs": 3,
+    "draws": 8,
+    "uploads": 26,
+    "bytes": 8815040
+   },
+   "elements": 985,
+   "fonts": [
+    "Inter Variable normal U+0-FF, U+131, U+152-153",
+    "Inter Variable normal U+0-FF, U+131, U+152-153",
+    "Source Serif 4 Variable normal U+0-FF, U+131, U+152-153",
+    "IBM Plex Mono normal U+0-FF, U+131, U+152-153",
+    "IBM Plex Mono normal U+0-FF, U+131, U+152-153",
+    "Instrument Sans Variable normal U+0-FF, U+131, U+152-153",
+    "Schibsted Grotesk Variable normal U+0-FF, U+131, U+152-153",
+    "Host Grotesk Variable normal U+0-FF, U+131, U+152-153",
+    "Funnel Display Variable normal U+0-FF, U+131, U+152-153",
+    "Funnel Sans Variable normal U+0-FF, U+131, U+152-153",
+    "Mona Sans Variable normal U+0-FF, U+131, U+152-153",
+    "Hanken Grotesk Variable normal U+0-FF, U+131, U+152-153",
+    "Geist Variable normal U+0-FF, U+131, U+152-153",
+    "DM Sans Variable normal U+0-FF, U+131, U+152-153",
+    "Manrope Variable normal U+0-FF, U+131, U+152-153",
+    "Bricolage Grotesque Variable normal U+0-FF, U+131, U+152-153",
+    "Geist Mono Variable normal U+0-FF, U+131, U+152-153"
+   ],
+   "script": {
+    "heapMb": 22.8,
+    "scriptMs": 8484,
+    "layoutMs": 1606,
+    "styleMs": 2525
+   },
+   "usable": {
+    "page": {
+     "programs": 2,
+     "mb": 244,
+     "own": 135,
+     "cpu": 3.5625
+    },
+    "graphics": {
+     "programs": 1,
+     "mb": 310,
+     "own": 324,
+     "cpu": 13.203125
+    },
+    "browser": {
+     "programs": 4,
+     "mb": 216,
+     "own": 47,
+     "cpu": 1.359375
+    },
+    "server": {
+     "programs": 1,
+     "mb": 110,
+     "own": 239,
+     "cpu": 2.453125
+    },
+    "server's programs": {
+     "programs": 4,
+     "mb": 167,
+     "own": 287,
+     "cpu": 0.71875
+    },
+    "lines": [
+     {
+      "name": "bun.exe",
+      "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/live.mjs 4811",
+      "mb": 110,
+      "own": 239
+     },
+     {
+      "name": "bun.exe",
+      "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/page-build-cli.mjs --serve",
+      "mb": 73,
+      "own": 133
+     },
+     {
+      "name": "bun.exe",
+      "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/page-build-cli.mjs E:/mc-webgpu/scratch/live-studio-spec/original/films/spec-film/node_modules/.vite/live-studio-page/.p",
+      "mb": 74,
+      "own": 150
+     },
+     {
+      "name": "conhost.exe",
+      "line": "/??/conhost.exe 0x4",
+      "mb": 10,
+      "own": 2
+     },
+     {
+      "name": "conhost.exe",
+      "line": "/??/conhost.exe 0x4",
+      "mb": 10,
+      "own": 2
+     }
+    ]
+   },
+   "rest": {
+    "memory": {
+     "page": {
+      "programs": 2,
+      "mb": 221,
+      "own": 114,
+      "cpu": 7.21875
+     },
+     "graphics": {
+      "programs": 1,
+      "mb": 290,
+      "own": 298,
+      "cpu": 18.390625
+     },
+     "browser": {
+      "programs": 4,
+      "mb": 175,
+      "own": 45,
+      "cpu": 1.5
+     },
+     "server": {
+      "programs": 1,
+      "mb": 106,
+      "own": 224,
+      "cpu": 2.78125
+     },
+     "server's programs": {
+      "programs": 2,
+      "mb": 80,
+      "own": 182,
+      "cpu": 0.703125
+     },
+     "lines": [
+      {
+       "name": "bun.exe",
+       "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/live.mjs 4811",
+       "mb": 106,
+       "own": 224
+      },
+      {
+       "name": "bun.exe",
+       "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/page-build-cli.mjs --serve",
+       "mb": 70,
+       "own": 180
+      },
+      {
+       "name": "conhost.exe",
+       "line": "/??/conhost.exe 0x4",
+       "mb": 10,
+       "own": 2
+      }
+     ]
+    },
+    "processor, percent of one thread": {
+     "page": 5.2,
+     "graphics": 8.1,
+     "browser": 0.2,
+     "server": 0.4,
+     "server's programs": 0.6
+    },
+    "frames asked for in 10 s": 0,
+    "things drawn in 10 s": 0
+   }
+  },
+  "second visit": {
+   "marks": {
+    "controls on the page": 2148.6,
+    "play can be pressed": 15151,
+    "first picture": 15343.2,
+    "all panels loaded": 15343.2
+   },
+   "paints": {
+    "first-paint": 328,
+    "first-contentful-paint": 328
+   },
+   "long": [
+    {
+     "at": 410,
+     "ms": 123,
+     "files": [
+      "studio-core-BRurKbmv.js 87",
+      "vendor-ui-BcnYEZW2.js 33"
+     ],
+     "functions": [
+      "gf in studio-core-BRurKbmv.js 67",
+      "eg in vendor-ui-BcnYEZW2.js 27",
+      "(no name) in studio-core-BRurKbmv.js 20",
+      "(no name) in vendor-ui-BcnYEZW2.js 5"
+     ]
+    },
+    {
+     "at": 535,
+     "ms": 75,
+     "files": [
+      "(program) 75"
+     ],
+     "functions": [
+      "(program) in (program) 75"
+     ]
+    },
+    {
+     "at": 681,
+     "ms": 1446,
+     "files": [
+      "studio-desktop-B8hrMvdU.js 1218",
+      "vendor-react-BOsrJBIE.js 103",
+      "vendor-ui-BcnYEZW2.js 77",
+      "appendChild 32",
+      "studio-shared-DE4OMcWa.js 4"
+     ],
+     "functions": [
+      "n in studio-desktop-B8hrMvdU.js 1215",
+      "appendChild in appendChild 32",
+      "rm in vendor-react-BOsrJBIE.js 23",
+      "(no name) in vendor-ui-BcnYEZW2.js 21",
+      "hv in vendor-react-BOsrJBIE.js 18"
+     ]
+    },
+    {
+     "at": 2515,
+     "ms": 68,
+     "files": [
+      "studio-shared-DE4OMcWa.js 56",
+      "(program) 7",
+      "kind.getContext 2"
+     ],
+     "functions": [
+      "ah in studio-shared-DE4OMcWa.js 30",
+      "mS in studio-shared-DE4OMcWa.js 16",
+      "(program) in (program) 7",
+      "xC in studio-shared-DE4OMcWa.js 2",
+      "kind.getContext in kind.getContext 2"
+     ]
+    },
+    {
+     "at": 2626,
+     "ms": 905,
+     "files": [
+      "vendor-ui-BcnYEZW2.js 633",
+      "vendor-react-BOsrJBIE.js 229",
+      "studio-shared-DE4OMcWa.js 19",
+      "appendChild 15",
+      "createElementNS 6"
+     ],
+     "functions": [
+      "oi in vendor-ui-BcnYEZW2.js 504",
+      "en in vendor-ui-BcnYEZW2.js 83",
+      "rm in vendor-react-BOsrJBIE.js 83",
+      "z in vendor-react-BOsrJBIE.js 33",
+      "ii in vendor-react-BOsrJBIE.js 25"
+     ]
+    },
+    {
+     "at": 3531,
+     "ms": 62,
+     "files": [
+      "(program) 45",
+      "studio-shared-DE4OMcWa.js 11",
+      "studio-core-BRurKbmv.js 3"
+     ],
+     "functions": [
+      "(program) in (program) 45",
+      "mS in studio-shared-DE4OMcWa.js 9",
+      "set in studio-core-BRurKbmv.js 3"
+     ]
+    },
+    {
+     "at": 3594,
+     "ms": 331,
+     "files": [
+      "vendor-react-BOsrJBIE.js 242",
+      "vendor-ui-BcnYEZW2.js 54",
+      "studio-desktop-B8hrMvdU.js 19",
+      "(garbage collector) 15"
+     ],
+     "functions": [
+      "I in vendor-react-BOsrJBIE.js 192",
+      "(no name) in studio-desktop-B8hrMvdU.js 19",
+      "wa in vendor-ui-BcnYEZW2.js 18",
+      "(garbage collector) in (garbage collector) 15",
+      "n in vendor-react-BOsrJBIE.js 11"
+     ]
+    },
+    {
+     "at": 4003,
+     "ms": 1958,
+     "files": [
+      "studio-shared-DE4OMcWa.js 1881",
+      "vendor-react-BOsrJBIE.js 37",
+      "vendor-ui-BcnYEZW2.js 19",
+      "studio-desktop-B8hrMvdU.js 11",
+      "(garbage collector) 3"
+     ],
+     "functions": [
+      "mS in studio-shared-DE4OMcWa.js 1863",
+      "rm in vendor-react-BOsrJBIE.js 5",
+      "(no name) in studio-desktop-B8hrMvdU.js 5",
+      "(no name) in vendor-ui-BcnYEZW2.js 5",
+      "p in vendor-react-BOsrJBIE.js 4"
+     ]
+    },
+    {
+     "at": 5986,
+     "ms": 101,
+     "files": [
+      "vendor-react-BOsrJBIE.js 32",
+      "studio-shared-DE4OMcWa.js 17",
+      "vendor-ui-BcnYEZW2.js 12",
+      "vite-helpers-DGPA861Y.js 8",
+      "studio-desktop-B8hrMvdU.js 8"
+     ],
+     "functions": [
+      "mS in studio-shared-DE4OMcWa.js 15",
+      "c0 in vendor-react-BOsrJBIE.js 11",
+      "_ in vendor-react-BOsrJBIE.js 7",
+      "I in vendor-react-BOsrJBIE.js 7",
+      "length in vendor-three-BeiV2ZE_.js 7"
+     ]
+    },
+    {
+     "at": 6180,
+     "ms": 7729,
+     "files": [
+      "(idle) 7730"
+     ],
+     "functions": [
+      "(idle) in (idle) 7730"
+     ]
+    },
+    {
+     "at": 13998,
+     "ms": 209,
+     "files": [
+      "kind.getContext 166",
+      "vendor-three-BeiV2ZE_.js 36",
+      "shared-titles-BrNbHKy6.js 4",
+      "film-scene-Db6kl0em.js 3"
+     ],
+     "functions": [
+      "kind.getContext in kind.getContext 166",
+      "oC in vendor-three-BeiV2ZE_.js 29",
+      "(no name) in shared-titles-BrNbHKy6.js 4",
+      "n in vendor-three-BeiV2ZE_.js 4",
+      "g in film-scene-Db6kl0em.js 3"
+     ]
+    },
+    {
+     "at": 14283,
+     "ms": 64,
+     "files": [
+      "studio-shared-DE4OMcWa.js 32",
+      "vendor-react-BOsrJBIE.js 27"
+     ],
+     "functions": [
+      "ah in studio-shared-DE4OMcWa.js 32",
+      "a in vendor-react-BOsrJBIE.js 24"
+     ]
+    },
+    {
+     "at": 14405,
+     "ms": 57,
+     "files": [
+      "studio-shared-DE4OMcWa.js 24",
+      "(garbage collector) 14",
+      "vendor-react-BOsrJBIE.js 8",
+      "vendor-ui-BcnYEZW2.js 7"
+     ],
+     "functions": [
+      "mS in studio-shared-DE4OMcWa.js 14",
+      "(garbage collector) in (garbage collector) 14",
+      "(no name) in studio-shared-DE4OMcWa.js 9",
+      "(no name) in vendor-ui-BcnYEZW2.js 4",
+      "it in vendor-ui-BcnYEZW2.js 3"
+     ]
+    },
+    {
+     "at": 14534,
+     "ms": 84,
+     "files": [
+      "start-v0XPi_Vz.js 20",
+      "studio-desktop-B8hrMvdU.js 19",
+      "studio-core-BRurKbmv.js 13",
+      "(program) 9",
+      "studio-shared-DE4OMcWa.js 7"
+     ],
+     "functions": [
+      "dl in start-v0XPi_Vz.js 20",
+      "_N in studio-desktop-B8hrMvdU.js 15",
+      "mc in studio-core-BRurKbmv.js 13",
+      "(program) in (program) 9",
+      "(no name) in studio-shared-DE4OMcWa.js 4"
+     ]
+    },
+    {
+     "at": 14623,
+     "ms": 512,
+     "files": [
+      "vendor-three-BeiV2ZE_.js 213",
+      "vendor-react-BOsrJBIE.js 139",
+      "studio-shared-DE4OMcWa.js 58",
+      "studio-stage-DxUXZOhP.js 31",
+      "queueMicrotask 19"
+     ],
+     "functions": [
+      "setSize in vendor-three-BeiV2ZE_.js 122",
+      "Cm in vendor-react-BOsrJBIE.js 106",
+      "S in vendor-three-BeiV2ZE_.js 57",
+      "Ja in studio-shared-DE4OMcWa.js 41",
+      "(no name) in vendor-react-BOsrJBIE.js 21"
+     ]
+    },
+    {
+     "at": 15259,
+     "ms": 54,
+     "files": [
+      "(program) 21",
+      "vendor-three-BeiV2ZE_.js 20",
+      "studio-shared-DE4OMcWa.js 16",
+      "studio-desktop-B8hrMvdU.js 7",
+      "studio-stage-DxUXZOhP.js 3"
+     ],
+     "functions": [
+      "(program) in (program) 21",
+      "S in vendor-three-BeiV2ZE_.js 20",
+      "mS in studio-shared-DE4OMcWa.js 15",
+      "vN in studio-desktop-B8hrMvdU.js 7"
+     ]
+    },
+    {
+     "at": 15346,
+     "ms": 85,
+     "files": [
+      "mocap-CgR5zRvF.js 64",
+      "(garbage collector) 10",
+      "CliDialogs-Dv5Py9Hp.js 6",
+      "RegExp: [\\p{L}\\p{N}]+ 4"
+     ],
+     "functions": [
+      "s in mocap-CgR5zRvF.js 29",
+      "(no name) in mocap-CgR5zRvF.js 10",
+      "(garbage collector) in (garbage collector) 10",
+      "d_ in mocap-CgR5zRvF.js 9",
+      "e in mocap-CgR5zRvF.js 8"
+     ]
+    },
+    {
+     "at": 15432,
+     "ms": 63,
+     "files": [
+      "studio-stage-DxUXZOhP.js 48",
+      "(program) 13",
+      "film-scene-Db6kl0em.js 2"
+     ],
+     "functions": [
+      "(no name) in studio-stage-DxUXZOhP.js 33",
+      "(program) in (program) 13",
+      "a in studio-stage-DxUXZOhP.js 6",
+      "Q in studio-stage-DxUXZOhP.js 5",
+      "n.id in film-scene-Db6kl0em.js 2"
+     ]
+    },
+    {
+     "at": 15499,
+     "ms": 108,
+     "files": [
+      "(program) 90"
+     ],
+     "functions": [
+      "(program) in (program) 90"
+     ]
+    },
+    {
+     "at": 18597,
+     "ms": 164,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 20156,
+     "ms": 106,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 20287,
+     "ms": 50,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 52298,
+     "ms": 210,
+     "files": [],
+     "functions": []
+    },
+    {
+     "at": 58918,
+     "ms": 63,
+     "files": [],
+     "functions": []
+    }
+   ],
+   "requests": [
+    {
+     "url": "/",
+     "method": "GET",
+     "type": "Document",
+     "priority": "VeryHigh",
+     "from": "other",
+     "at": 0,
+     "status": 200,
+     "bytes": 16582,
+     "sent": 16887,
+     "ms": 96
+    },
+    {
+     "url": "/_studio/shared-render-DrlLRqTb.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 100,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 134,
+     "sent": 0,
+     "ms": 11
+    },
+    {
+     "url": "/_studio/shared-timing-state-Czqgh_9u.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 100,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 250,
+     "sent": 0,
+     "ms": 15
+    },
+    {
+     "url": "/_studio/shared-edit-T8kdFyQs.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 100,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 251,
+     "sent": 0,
+     "ms": 15
+    },
+    {
+     "url": "/_studio/shared-grade-DsTcmrZe.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 100,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 19183,
+     "sent": 0,
+     "ms": 178
+    },
+    {
+     "url": "/_studio/shared-transitions-BZJEgvs4.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 368,
+     "sent": 0,
+     "ms": 14
+    },
+    {
+     "url": "/_studio/shared-titles-BrNbHKy6.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 28549,
+     "sent": 0,
+     "ms": 93
+    },
+    {
+     "url": "/_studio/shared-three_module-DajJGK3U.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 9714,
+     "sent": 0,
+     "ms": 29
+    },
+    {
+     "url": "/_studio/film-edit-DG09bhRr.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 321,
+     "sent": 0,
+     "ms": 14
+    },
+    {
+     "url": "/_studio/film-scene-Db6kl0em.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 2887,
+     "sent": 0,
+     "ms": 15
+    },
+    {
+     "url": "/_studio/film-edit-C6XB4ya5.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 1456,
+     "sent": 0,
+     "ms": 15
+    },
+    {
+     "url": "/_studio/index-DxesziR-.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 4293,
+     "sent": 0,
+     "ms": 15
+    },
+    {
+     "url": "/_studio/rolldown-runtime-C_36Fl_j.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 980,
+     "sent": 0,
+     "ms": 15
+    },
+    {
+     "url": "/_studio/vendor-react-BOsrJBIE.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 217841,
+     "sent": 0,
+     "ms": 191
+    },
+    {
+     "url": "/_studio/vendor-ui-BcnYEZW2.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 407854,
+     "sent": 0,
+     "ms": 294
+    },
+    {
+     "url": "/_studio/vite-helpers-DGPA861Y.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 1719,
+     "sent": 0,
+     "ms": 15
+    },
+    {
+     "url": "/_studio/studio-core-BRurKbmv.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 91465,
+     "sent": 0,
+     "ms": 188
+    },
+    {
+     "url": "/_studio/studio-shared-B9Ob2sWh.css",
+     "method": "GET",
+     "type": "Stylesheet",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 318696,
+     "sent": 0,
+     "ms": 77
+    },
+    {
+     "url": "/_studio/shared-titles-CX9lR4w0.css",
+     "method": "GET",
+     "type": "Stylesheet",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 101,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 25921,
+     "sent": 0,
+     "ms": 176
+    },
+    {
+     "url": "/api/shots.json",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 111,
+     "status": 200,
+     "bytes": 34,
+     "sent": 301,
+     "ms": 16
+    },
+    {
+     "url": "/api/notes",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 111,
+     "status": 200,
+     "bytes": 670,
+     "sent": 769,
+     "ms": 15
+    },
+    {
+     "url": "/api/favorites",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 111,
+     "status": 200,
+     "bytes": 32,
+     "sent": 301,
+     "ms": 16
+    },
+    {
+     "url": "/api/activity",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 111,
+     "status": 200,
+     "bytes": 291,
+     "sent": 586,
+     "ms": 15
+    },
+    {
+     "url": "/api/timing",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 111,
+     "status": 200,
+     "bytes": 46,
+     "sent": 301,
+     "ms": 19
+    },
+    {
+     "url": "/api/shots",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 111,
+     "status": 200,
+     "bytes": 253,
+     "sent": 301,
+     "ms": 21
+    },
+    {
+     "url": "/api/voice",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 111,
+     "status": 200,
+     "bytes": 303,
+     "sent": 300,
+     "ms": 22
+    },
+    {
+     "url": "/api/cam",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 111,
+     "status": 200,
+     "bytes": 158,
+     "sent": 300,
+     "ms": 23
+    },
+    {
+     "url": "/api/lights",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 111,
+     "status": 200,
+     "bytes": 649,
+     "sent": 301,
+     "ms": 23
+    },
+    {
+     "url": "/api/keys",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 111,
+     "status": 200,
+     "bytes": 63,
+     "sent": 301,
+     "ms": 23
+    },
+    {
+     "url": "/api/text",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 112,
+     "status": 200,
+     "bytes": 231,
+     "sent": 301,
+     "ms": 179
+    },
+    {
+     "url": "/api/adjustment",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 112,
+     "status": 200,
+     "bytes": 56,
+     "sent": 301,
+     "ms": 180
+    },
+    {
+     "url": "/api/sound?used=1",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 112,
+     "status": 200,
+     "bytes": 434,
+     "sent": 301,
+     "ms": 227
+    },
+    {
+     "url": "/_studio/App-C0DBtQ5x.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 112,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 8217,
+     "sent": 0,
+     "ms": 225
+    },
+    {
+     "url": "/_studio/studio-shared-DE4OMcWa.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 112,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 766208,
+     "sent": 0,
+     "ms": 295
+    },
+    {
+     "url": "/_studio/studio-desktop-B8hrMvdU.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 112,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 304102,
+     "sent": 0,
+     "ms": 285
+    },
+    {
+     "url": "/_studio/studio-stage-DxUXZOhP.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 532,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 245088,
+     "sent": 0,
+     "ms": 51
+    },
+    {
+     "url": "/_studio/vendor-three-BeiV2ZE_.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 532,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 1032343,
+     "sent": 0,
+     "ms": 73
+    },
+    {
+     "url": "/_studio/doc-BEbdRKDv.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 532,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 502,
+     "sent": 0,
+     "ms": 2
+    },
+    {
+     "url": "/api/events?clientId=03068802-a27a-4a85-ad19-04af38275fbe",
+     "method": "GET",
+     "type": "EventSource",
+     "priority": "High",
+     "from": "other",
+     "at": 534,
+     "status": 200,
+     "bytes": 61
+    },
+    {
+     "url": "/_studio/inter-latin-wght-normal-Dx4kXJAl.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 2062,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 48256,
+     "sent": 0,
+     "ms": 30
+    },
+    {
+     "url": "/_studio/start-v0XPi_Vz.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 2420,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 14750,
+     "sent": 0,
+     "ms": 15
+    },
+    {
+     "url": "/_studio/studio-start-B8-qUKlw.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 2420,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 40047,
+     "sent": 0,
+     "ms": 23
+    },
+    {
+     "url": "/_studio/looks-BqpIwk5u.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 2448,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 9602,
+     "sent": 0,
+     "ms": 3
+    },
+    {
+     "url": "/_studio/transitions-Bpqe6uo9.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 2448,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 4685,
+     "sent": 0,
+     "ms": 3
+    },
+    {
+     "url": "/api/ease-templates",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 2502,
+     "status": 200,
+     "bytes": 2,
+     "sent": 295,
+     "ms": 3
+    },
+    {
+     "url": "/api/mix.wav",
+     "method": "GET",
+     "type": "Media",
+     "priority": "Low",
+     "from": "other",
+     "at": 2586,
+     "status": 206,
+     "bytes": 192078,
+     "sent": 192469,
+     "ms": 26
+    },
+    {
+     "url": "/_openfilm/catalog",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3532,
+     "status": 200,
+     "bytes": 2,
+     "sent": 284,
+     "ms": 16
+    },
+    {
+     "url": "/api/note-img/n1abc.jpg?w=240",
+     "method": "GET",
+     "type": "Image",
+     "priority": "Low",
+     "from": "other",
+     "at": 3594,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 6773,
+     "sent": 0,
+     "ms": 40
+    },
+    {
+     "url": "/api/openfilm",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3925,
+     "status": 200,
+     "bytes": 216,
+     "sent": 301,
+     "ms": 9
+    },
+    {
+     "url": "/api/keys/0",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 3998,
+     "status": 200,
+     "bytes": 117,
+     "sent": 301,
+     "ms": 11
+    },
+    {
+     "url": "/api/sfx/hum.wav",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 4046,
+     "status": 200,
+     "bytes": 44178,
+     "sent": 44551,
+     "ms": 15
+    },
+    {
+     "url": "/_studio/BlockSpeedPanel-5wKMkVcz.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 4070,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 22554,
+     "sent": 0,
+     "ms": 22
+    },
+    {
+     "url": "/_studio/switch-BTcADej1.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 4070,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 1893,
+     "sent": 0,
+     "ms": 7
+    },
+    {
+     "url": "/_studio/EasePicker-vMSnKbJW.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 4070,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 17348,
+     "sent": 0,
+     "ms": 23
+    },
+    {
+     "url": "/_studio/callout-D1d0bIeK.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 4070,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 713,
+     "sent": 0,
+     "ms": 8
+    },
+    {
+     "url": "/_studio/builtins-BxQXCawH.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 4070,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 7831,
+     "sent": 0,
+     "ms": 28
+    },
+    {
+     "url": "/_studio/custom-fields-D5jcYwXf.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 4070,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 585,
+     "sent": 0,
+     "ms": 8
+    },
+    {
+     "url": "/_studio/FilmMark-BiyuGvHu.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 4071,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 399,
+     "sent": 0,
+     "ms": 8
+    },
+    {
+     "url": "/_studio/keynav-f4XpXzfE.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 4071,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 182,
+     "sent": 0,
+     "ms": 9
+    },
+    {
+     "url": "/api/sfx/peaks",
+     "method": "POST",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 5961,
+     "status": 200,
+     "bytes": 787,
+     "sent": 422,
+     "ms": 6
+    },
+    {
+     "url": "/_studio/FilmSpeedPanel-Cp54iBO8.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 6017,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 23576,
+     "sent": 0,
+     "ms": 27
+    },
+    {
+     "url": "/_studio/SpeedPanel-hNBy3-6b.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 6019,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 15350,
+     "sent": 0,
+     "ms": 28
+    },
+    {
+     "url": "/_studio/useFrameKey-C6ypBIoz.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 6025,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 808,
+     "sent": 0,
+     "ms": 18
+    },
+    {
+     "url": "/_studio/ibm-plex-mono-latin-400-normal-DMJ8VG8y.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14200,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 14708,
+     "sent": 0,
+     "ms": 16
+    },
+    {
+     "url": "/_studio/ibm-plex-mono-latin-600-normal-BgSNZQsw.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14201,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 15620,
+     "sent": 0,
+     "ms": 15
+    },
+    {
+     "url": "/_studio/source-serif-4-latin-wght-normal-DMe4EKeb.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14202,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 50936,
+     "sent": 0,
+     "ms": 26
+    },
+    {
+     "url": "/_studio/instrument-sans-latin-wght-normal-BbzFLZTg.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14203,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 30092,
+     "sent": 0,
+     "ms": 26
+    },
+    {
+     "url": "/_studio/schibsted-grotesk-latin-wght-normal-Bb8VGrTG.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14206,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 46752,
+     "sent": 0,
+     "ms": 25
+    },
+    {
+     "url": "/_studio/host-grotesk-latin-wght-normal-CBa0fl4q.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14207,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 20296,
+     "sent": 0,
+     "ms": 25
+    },
+    {
+     "url": "/_studio/funnel-display-latin-wght-normal-h7i3A3FI.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14207,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 17740,
+     "sent": 0,
+     "ms": 25
+    },
+    {
+     "url": "/_studio/funnel-sans-latin-wght-normal-zzU05adE.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14207,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 17440,
+     "sent": 0,
+     "ms": 25
+    },
+    {
+     "url": "/_studio/mona-sans-latin-wght-normal-Pz49MTQZ.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14207,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 39788,
+     "sent": 0,
+     "ms": 25
+    },
+    {
+     "url": "/_studio/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14207,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 34704,
+     "sent": 0,
+     "ms": 25
+    },
+    {
+     "url": "/_studio/geist-latin-wght-normal-BgDaEnEv.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14207,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 29400,
+     "sent": 0,
+     "ms": 25
+    },
+    {
+     "url": "/_studio/dm-sans-latin-wght-normal-Xz1IZZA0.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14207,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 36932,
+     "sent": 0,
+     "ms": 26
+    },
+    {
+     "url": "/_studio/manrope-latin-wght-normal-DHIcAJRg.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14207,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 24836,
+     "sent": 0,
+     "ms": 26
+    },
+    {
+     "url": "/_studio/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14207,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 41344,
+     "sent": 0,
+     "ms": 26
+    },
+    {
+     "url": "/_studio/geist-mono-latin-wght-normal-XN7g48iV.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 14207,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 23128,
+     "sent": 0,
+     "ms": 26
+    },
+    {
+     "url": "/_studio/Side-C1UrIdWH.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15103,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 88,
+     "sent": 0,
+     "ms": 40
+    },
+    {
+     "url": "/custom-title.html",
+     "method": "GET",
+     "type": "Document",
+     "priority": "VeryHigh",
+     "from": "script",
+     "at": 15139,
+     "status": 200,
+     "bytes": 1060,
+     "sent": 342,
+     "ms": 9
+    },
+    {
+     "url": "data:…",
+     "method": "GET",
+     "type": "Image",
+     "priority": "Low",
+     "from": "other",
+     "at": 15234,
+     "cache": "memory",
+     "status": 200,
+     "bytes": 43115,
+     "sent": 0,
+     "ms": 0
+    },
+    {
+     "url": "/_studio/SoundPanel-DSVTvV8T.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15236,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 104292,
+     "sent": 0,
+     "ms": 28
+    },
+    {
+     "url": "/_studio/skeleton-D1AXz0Ro.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15237,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 257,
+     "sent": 0,
+     "ms": 12
+    },
+    {
+     "url": "/_studio/VirtualList-CvNkqlgT.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15237,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 2966,
+     "sent": 0,
+     "ms": 12
+    },
+    {
+     "url": "/_studio/AssetFolders-BOkCueZQ.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15237,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 1364,
+     "sent": 0,
+     "ms": 12
+    },
+    {
+     "url": "/_studio/FilterTriggerButton-Eo3Y1JfU.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15237,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 1347,
+     "sent": 0,
+     "ms": 12
+    },
+    {
+     "url": "/_studio/AuditionScrubber-DYfcksiP.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15238,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 5567,
+     "sent": 0,
+     "ms": 11
+    },
+    {
+     "url": "/_studio/HorizontalScrollRail-CbjhYP7k.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15238,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 2622,
+     "sent": 0,
+     "ms": 11
+    },
+    {
+     "url": "/_studio/HorizontalScrollRail-BvdQFb3w.css",
+     "method": "GET",
+     "type": "Stylesheet",
+     "priority": "VeryHigh",
+     "from": "script",
+     "at": 15238,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 1224,
+     "sent": 0,
+     "ms": 12
+    },
+    {
+     "url": "/_studio/voice-preview-utils-DWJL6U_E.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15239,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 717,
+     "sent": 0,
+     "ms": 11
+    },
+    {
+     "url": "/_studio/SoundKitCategoryNav-CwwsAm2e.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15239,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 9654,
+     "sent": 0,
+     "ms": 24
+    },
+    {
+     "url": "/_studio/StarRatingPicker-V9Kcc6Rz.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15239,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 1175,
+     "sent": 0,
+     "ms": 11
+    },
+    {
+     "url": "/_studio/voice-asset-entries-DynGBv4w.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15239,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 881,
+     "sent": 0,
+     "ms": 11
+    },
+    {
+     "url": "/_studio/CliPanel-DaKfd8EI.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15242,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 72898,
+     "sent": 0,
+     "ms": 28
+    },
+    {
+     "url": "/_studio/CliDialogs-Dv5Py9Hp.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15242,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 278984,
+     "sent": 0,
+     "ms": 31
+    },
+    {
+     "url": "/_studio/mocap-CgR5zRvF.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15242,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 155313,
+     "sent": 0,
+     "ms": 28
+    },
+    {
+     "url": "/_studio/voice-playground-contract-D349EImk.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15242,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 15977,
+     "sent": 0,
+     "ms": 20
+    },
+    {
+     "url": "/_studio/voice-playground-dubbing-contract-HE9f3gtS.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15242,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 2819,
+     "sent": 0,
+     "ms": 15
+    },
+    {
+     "url": "/_studio/OwnPanel-DCSskgoz.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15242,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 15576,
+     "sent": 0,
+     "ms": 21
+    },
+    {
+     "url": "/_studio/CustomFields-Bhlh7MT4.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 15243,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 2584,
+     "sent": 0,
+     "ms": 15
+    },
+    {
+     "url": "/api/sfx/tick.wav",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 15610,
+     "status": 200,
+     "bytes": 5370,
+     "sent": 5727,
+     "ms": 82
+    },
+    {
+     "url": "/api/sfx/thud.wav",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 15611,
+     "status": 200,
+     "bytes": 17718,
+     "sent": 18082,
+     "ms": 93
+    },
+    {
+     "url": "/_studio/contract-BDUJEq2f.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "script",
+     "at": 18543,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 31097,
+     "sent": 0,
+     "ms": 46
+    },
+    {
+     "url": "data:…",
+     "method": "GET",
+     "type": "Image",
+     "priority": "Low",
+     "from": "other",
+     "at": 20250,
+     "cache": "memory",
+     "status": 200,
+     "bytes": 43148,
+     "sent": 0,
+     "ms": 0
+    }
+   ],
+   "workers": [],
+   "audio": [
+    {
+     "at": 13951.1,
+     "kind": "AudioContext",
+     "of": ""
+    }
+   ],
+   "decoded": [
+    {
+     "at": 14464,
+     "bytes": 44178,
+     "ms": 26.2,
+     "seconds": 1,
+     "memory": 192000
+    },
+    {
+     "at": 15751.4,
+     "bytes": 5370,
+     "ms": 1,
+     "seconds": 0.12,
+     "memory": 23040
+    },
+    {
+     "at": 15751.5,
+     "bytes": 17718,
+     "ms": 8.2,
+     "seconds": 0.4,
+     "memory": 76800
+    }
+   ],
+   "streams": [
+    {
+     "at": 529.5,
+     "kind": "EventSource",
+     "of": "/api/events?clientId=03068802-a27a-4a85-ad19-04af38275fbe"
+    }
+   ],
+   "contexts": [
+    {
+     "at": 14162.3,
+     "type": "webgl2",
+     "on": "page",
+     "size": "480x270"
+    }
+   ],
+   "graphics": {
+    "shaders": 6,
+    "programs": 3,
+    "draws": 8,
+    "uploads": 26,
+    "bytes": 8815040
+   },
+   "elements": 983,
+   "fonts": [
+    "Inter Variable normal U+0-FF, U+131, U+152-153",
+    "Inter Variable normal U+0-FF, U+131, U+152-153",
+    "Source Serif 4 Variable normal U+0-FF, U+131, U+152-153",
+    "IBM Plex Mono normal U+0-FF, U+131, U+152-153",
+    "IBM Plex Mono normal U+0-FF, U+131, U+152-153",
+    "Instrument Sans Variable normal U+0-FF, U+131, U+152-153",
+    "Schibsted Grotesk Variable normal U+0-FF, U+131, U+152-153",
+    "Host Grotesk Variable normal U+0-FF, U+131, U+152-153",
+    "Funnel Display Variable normal U+0-FF, U+131, U+152-153",
+    "Funnel Sans Variable normal U+0-FF, U+131, U+152-153",
+    "Mona Sans Variable normal U+0-FF, U+131, U+152-153",
+    "Hanken Grotesk Variable normal U+0-FF, U+131, U+152-153",
+    "Geist Variable normal U+0-FF, U+131, U+152-153",
+    "DM Sans Variable normal U+0-FF, U+131, U+152-153",
+    "Manrope Variable normal U+0-FF, U+131, U+152-153",
+    "Bricolage Grotesque Variable normal U+0-FF, U+131, U+152-153",
+    "Geist Mono Variable normal U+0-FF, U+131, U+152-153"
+   ],
+   "script": {
+    "heapMb": 22.2,
+    "scriptMs": 2410,
+    "layoutMs": 1492,
+    "styleMs": 2801
+   },
+   "usable": {
+    "page": {
+     "programs": 2,
+     "mb": 266,
+     "own": 149,
+     "cpu": 3
+    },
+    "graphics": {
+     "programs": 1,
+     "mb": 302,
+     "own": 358,
+     "cpu": 23.96875
+    },
+    "browser": {
+     "programs": 4,
+     "mb": 178,
+     "own": 46,
+     "cpu": 1.90625
+    },
+    "server": {
+     "programs": 1,
+     "mb": 106,
+     "own": 233,
+     "cpu": 2.875
+    },
+    "server's programs": {
+     "programs": 2,
+     "mb": 80,
+     "own": 182,
+     "cpu": 0.703125
+    },
+    "lines": [
+     {
+      "name": "bun.exe",
+      "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/live.mjs 4811",
+      "mb": 106,
+      "own": 233
+     },
+     {
+      "name": "bun.exe",
+      "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/page-build-cli.mjs --serve",
+      "mb": 70,
+      "own": 180
+     },
+     {
+      "name": "conhost.exe",
+      "line": "/??/conhost.exe 0x4",
+      "mb": 10,
+      "own": 2
+     }
+    ]
+   },
+   "rest": {
+    "memory": {
+     "page": {
+      "programs": 2,
+      "mb": 248,
+      "own": 129,
+      "cpu": 5.5
+     },
+     "graphics": {
+      "programs": 1,
+      "mb": 321,
+      "own": 329,
+      "cpu": 31.171875
+     },
+     "browser": {
+      "programs": 4,
+      "mb": 176,
+      "own": 45,
+      "cpu": 2
+     },
+     "server": {
+      "programs": 1,
+      "mb": 105,
+      "own": 201,
+      "cpu": 2.890625
+     },
+     "server's programs": {
+      "programs": 2,
+      "mb": 79,
+      "own": 163,
+      "cpu": 0.71875
+     },
+     "lines": [
+      {
+       "name": "bun.exe",
+       "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/live.mjs 4811",
+       "mb": 105,
+       "own": 201
+      },
+      {
+       "name": "bun.exe",
+       "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/page-build-cli.mjs --serve",
+       "mb": 69,
+       "own": 161
+      },
+      {
+       "name": "conhost.exe",
+       "line": "/??/conhost.exe 0x4",
+       "mb": 10,
+       "own": 2
+      }
+     ]
+    },
+    "processor, percent of one thread": {
+     "page": 4.8,
+     "graphics": 10.6,
+     "browser": 0.1,
+     "server": 0,
+     "server's programs": 0
+    },
+    "frames asked for in 10 s": 0,
+    "things drawn in 10 s": 0
+   }
+  },
+  "second visit began after": 104811,
+  "server": [
+   {
+    "at": 15254,
+    "pid": 67452,
+    "program": [
+     "bun.exe",
+     "<root>/packages/live-studio/src/live.mjs",
+     "4811"
+    ],
+    "child": 20800
+   },
+   {
+    "at": 27713,
+    "pid": 20800,
+    "program": [
+     "bun.exe",
+     "<spec>/fixture/tailscale.mjs",
+     "serve",
+     "status",
+     "--json"
+    ],
+    "child": 49776
+   },
+   {
+    "at": 27725,
+    "pid": 20800,
+    "program": [
+     "bun.exe",
+     "<spec>/fixture/tailscale.mjs",
+     "status",
+     "--json"
+    ],
+    "child": 58076
+   },
+   {
+    "at": 28949,
+    "pid": 20800,
+    "watch": "<film>/src",
+    "recursive": true,
+    "id": "1798285283147-0.9430515417838037"
+   },
+   {
+    "at": 28950,
+    "pid": 20800,
+    "watch": "<root>/packages/live-studio/app",
+    "recursive": true,
+    "id": "1798285283152-0.9589897991835393"
+   },
+   {
+    "at": 28951,
+    "pid": 20800,
+    "watch": "<root>/packages/live-studio/src",
+    "recursive": true,
+    "id": "1798285283152-0.7178846714332482"
+   },
+   {
+    "at": 28951,
+    "pid": 20800,
+    "watch": "<root>/packages/live-studio/render",
+    "recursive": true,
+    "id": "1798285283153-0.2518666180971757"
+   },
+   {
+    "at": 28952,
+    "pid": 20800,
+    "watch": "<root>/packages/film-kit/src",
+    "recursive": true,
+    "id": "1798285283153-0.9527162139049982"
+   },
+   {
+    "at": 28953,
+    "pid": 20800,
+    "watch": "<root>/packages/film-physics/src",
+    "recursive": true,
+    "id": "1798285283154-0.511397492397307"
+   },
+   {
+    "at": 28954,
+    "pid": 20800,
+    "watch": "<root>/packages/film-props/src",
+    "recursive": true,
+    "id": "1798285283155-0.713605362560315"
+   },
+   {
+    "at": 28955,
+    "pid": 20800,
+    "watch": "<root>/packages/film-stage/src",
+    "recursive": true,
+    "id": "1798285283156-0.18194107992922803"
+   },
+   {
+    "at": 28957,
+    "pid": 20800,
+    "watch": "<root>/packages/film-worlds/src",
+    "recursive": true,
+    "id": "1798285283157-0.8148421765057523"
+   },
+   {
+    "at": 28958,
+    "pid": 20800,
+    "watch": "<root>/packages/mc-actor/src",
+    "recursive": true,
+    "id": "1798285283160-0.47775939875491336"
+   },
+   {
+    "at": 28959,
+    "pid": 20800,
+    "watch": "<root>/packages/mc-assets/src",
+    "recursive": true,
+    "id": "1798285283161-0.03220961444507553"
+   },
+   {
+    "at": 28961,
+    "pid": 20800,
+    "watch": "<root>/packages/real-actor/src",
+    "recursive": true,
+    "id": "1798285283161-0.11281398296924317"
+   },
+   {
+    "at": 28970,
+    "pid": 20800,
+    "program": [
+     "bun.exe",
+     "<root>/packages/live-studio/src/page-build-cli.mjs",
+     "--serve"
+    ],
+    "child": 60560
+   },
+   {
+    "at": 29157,
+    "pid": 20800,
+    "ended": 49776,
+    "code": 0,
+    "ms": 1458
+   },
+   {
+    "at": 29172,
+    "pid": 20800,
+    "ended": 58076,
+    "code": 0,
+    "ms": 1458
+   },
+   {
+    "at": 29273,
+    "pid": 20800,
+    "watch": "<root>/sound-kit",
+    "recursive": false,
+    "id": "1798285283475-0.03368183995257745"
+   },
+   {
+    "at": 29592,
+    "pid": 20800,
+    "watch": "<film>",
+    "recursive": true,
+    "id": "1798285283793-0.5785650737527624"
+   },
+   {
+    "at": 29593,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283794-0.7859559548637265"
+   },
+   {
+    "at": 29593,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283795-0.827275743660075"
+   },
+   {
+    "at": 29593,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283795-0.13423352633002483"
+   },
+   {
+    "at": 29594,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283796-0.3712399527605902"
+   },
+   {
+    "at": 29594,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283796-0.8053046696483032"
+   },
+   {
+    "at": 29594,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283796-0.8747834631755496"
+   },
+   {
+    "at": 29594,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283796-0.358308145002759"
+   },
+   {
+    "at": 29594,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283796-0.04776635438965671"
+   },
+   {
+    "at": 29595,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283797-0.1339257808047577"
+   },
+   {
+    "at": 29595,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283797-0.3640189242976474"
+   },
+   {
+    "at": 29596,
+    "pid": 20800,
+    "watch": "<film>/sound.py",
+    "recursive": false,
+    "id": "1798285283798-0.10648845659410977"
+   },
+   {
+    "at": 29597,
+    "pid": 20800,
+    "watch": "<film>/sound/sfx",
+    "recursive": true,
+    "id": "1798285283798-0.6894746770632731"
+   },
+   {
+    "at": 29597,
+    "pid": 20800,
+    "watch": "<film>/src/timeline/audio.json",
+    "recursive": false,
+    "id": "1798285283799-0.2796704675983325"
+   },
+   {
+    "at": 29598,
+    "pid": 20800,
+    "watch": "<film>/assets/public/agent/full_voice.wav",
+    "recursive": false,
+    "id": "1798285283800-0.24455690203107439"
+   },
+   {
+    "at": 29611,
+    "pid": 20800,
+    "program": [
+     "python",
+     "sound.py",
+     "<film>/renders/live/mix_dry.wav.new.wav",
+     "--dry",
+     "--live-lanes"
+    ],
+    "child": 73896
+   },
+   {
+    "at": 29612,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283814-0.04462573859924768"
+   },
+   {
+    "at": 29612,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283814-0.7767288868494514"
+   },
+   {
+    "at": 29612,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283814-0.5837483324227295"
+   },
+   {
+    "at": 29613,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283814-0.8371373478012449"
+   },
+   {
+    "at": 29613,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283815-0.02253553900691263"
+   },
+   {
+    "at": 29613,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283815-0.22456480200893192"
+   },
+   {
+    "at": 29614,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283816-0.8386086625573622"
+   },
+   {
+    "at": 29614,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283816-0.7180967115831755"
+   },
+   {
+    "at": 29615,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283817-0.9792420982000195"
+   },
+   {
+    "at": 29615,
+    "pid": 20800,
+    "watch": "<film>/src/timeline",
+    "recursive": false,
+    "id": "1798285283817-0.4326646078440418"
+   },
+   {
+    "at": 29616,
+    "pid": 20800,
+    "watch": "<film>/assets/public/agent/full_voice.wav",
+    "recursive": false,
+    "id": "1798285283818-0.4993258538323553"
+   },
+   {
+    "at": 29634,
+    "pid": 20800,
+    "watch": "<film>/voice",
+    "recursive": true,
+    "id": "1798285283836-0.27594354517986097"
+   },
+   {
+    "at": 29635,
+    "pid": 20800,
+    "watch": "<film>/notes",
+    "recursive": false,
+    "id": "1798285283837-0.8666590615325283"
+   },
+   {
+    "at": 29645,
+    "pid": 20800,
+    "watch": "<film>/renders",
+    "recursive": true,
+    "id": "1798285283847-0.8733272134861209"
+   },
+   {
+    "at": 29646,
+    "pid": 20800,
+    "watch": "<film>/references",
+    "recursive": false,
+    "id": "1798285283848-0.12645682906703992"
+   },
+   {
+    "at": 29647,
+    "pid": 20800,
+    "watch": "<film>/src/edit.json",
+    "recursive": false,
+    "id": "1798285283848-0.8484341295965064"
+   },
+   {
+    "at": 29657,
+    "pid": 20800,
+    "watch": "<film>/lessons",
+    "recursive": true,
+    "id": "1798285283857-0.4868501867077373"
+   },
+   {
+    "at": 29660,
+    "pid": 20800,
+    "watch": "<root>/lessons",
+    "recursive": true,
+    "id": "1798285283861-0.3013139449249036"
+   },
+   {
+    "at": 29669,
+    "pid": 20800,
+    "program": [
+     "bun.exe",
+     "<spec>/fixture/tailscale.mjs",
+     "serve",
+     "--bg",
+     "--https=8443",
+     "http://127.0.0.1:4811"
+    ],
+    "child": 39696
+   },
+   {
+    "at": 29686,
+    "pid": 20800,
+    "program": [
+     "bun.exe",
+     "<root>/packages/live-studio/src/page-build-cli.mjs",
+     "<film>/node_modules/.vite/live-studio-page/.page-build-20800-1.json"
+    ],
+    "child": 34920
+   },
+   {
+    "at": 29734,
+    "pid": 20800,
+    "ended": 73896,
+    "code": 0,
+    "ms": 136
+   },
+   {
+    "at": 29743,
+    "pid": 20800,
+    "ended": 39696,
+    "code": 0,
+    "ms": 81
+   },
+   {
+    "at": 29752,
+    "pid": 20800,
+    "program": [
+     "bun.exe",
+     "<spec>/fixture/tailscale.mjs",
+     "serve",
+     "status",
+     "--json"
+    ],
+    "child": 47684
+   },
+   {
+    "at": 29787,
+    "pid": 20800,
+    "watch": "<film>/sound/sfx",
+    "recursive": true,
+    "id": "1798285283989-0.4256262252471259"
+   },
+   {
+    "at": 32201,
+    "pid": 20800,
+    "ended": 47684,
+    "code": 0,
+    "ms": 2458
+   },
+   {
+    "at": 105849,
+    "pid": 20800,
+    "ended": 34920,
+    "code": 0,
+    "ms": 76171
+   },
+   {
+    "at": 106635,
+    "pid": 20800,
+    "program": [
+     "taskkill",
+     "/PID",
+     "60560",
+     "/T",
+     "/F"
+    ],
+    "blocking": true,
+    "ms": 742
+   },
+   {
+    "at": 106645,
+    "pid": 20800,
+    "ended": 60560,
+    "code": 1,
+    "ms": 77684
+   },
+   {
+    "at": 106652,
+    "pid": 20800,
+    "program": [
+     "bun.exe",
+     "<root>/packages/live-studio/src/page-build-cli.mjs",
+     "--serve"
+    ],
+    "child": 73068
+   },
+   {
+    "at": 106716,
+    "pid": 20800,
+    "program": [
+     "bun.exe",
+     "<root>/packages/live-studio/src/page-build-cli.mjs",
+     "<film>/node_modules/.vite/live-studio-page/.page-build-20800-2.json"
+    ],
+    "child": 14416
+   },
+   {
+    "at": 142031,
+    "pid": 20800,
+    "ended": 14416,
+    "code": 0,
+    "ms": 35322
+   },
+   {
+    "at": 142927,
+    "pid": 20800,
+    "program": [
+     "taskkill",
+     "/PID",
+     "73068",
+     "/T",
+     "/F"
+    ],
+    "blocking": true,
+    "ms": 799
+   },
+   {
+    "at": 142935,
+    "pid": 20800,
+    "ended": 73068,
+    "code": 1,
+    "ms": 36289
+   },
+   {
+    "at": 142943,
+    "pid": 20800,
+    "program": [
+     "bun.exe",
+     "<root>/packages/live-studio/src/page-build-cli.mjs",
+     "--serve"
+    ],
+    "child": 66252
+   }
+  ]
+ },
+ "full-plain": {
+  "started": 6106,
+  "first visit": {
+   "marks": {
+    "controls on the page": 2496.8,
+    "play can be pressed": 32226.6,
+    "first picture": 33750.3,
+    "all panels loaded": 33750.4
+   },
+   "paints": {
+    "first-paint": 1872,
+    "first-contentful-paint": 1872
+   },
+   "long": [
+    {
+     "at": 1985,
+     "ms": 66
+    },
+    {
+     "at": 2267,
+     "ms": 214
+    },
+    {
+     "at": 7836,
+     "ms": 914
+    },
+    {
+     "at": 8777,
+     "ms": 51
+    },
+    {
+     "at": 8867,
+     "ms": 366
+    },
+    {
+     "at": 9233,
+     "ms": 1184
+    },
+    {
+     "at": 10418,
+     "ms": 75
+    },
+    {
+     "at": 19851,
+     "ms": 1030
+    },
+    {
+     "at": 20882,
+     "ms": 1705
+    },
+    {
+     "at": 22617,
+     "ms": 55
+    },
+    {
+     "at": 22737,
+     "ms": 3028
+    },
+    {
+     "at": 25766,
+     "ms": 114
+    },
+    {
+     "at": 25980,
+     "ms": 2269
+    },
+    {
+     "at": 28283,
+     "ms": 193
+    },
+    {
+     "at": 28563,
+     "ms": 253
+    },
+    {
+     "at": 28854,
+     "ms": 892
+    },
+    {
+     "at": 29815,
+     "ms": 990
+    },
+    {
+     "at": 30848,
+     "ms": 172
+    },
+    {
+     "at": 31050,
+     "ms": 64
+    },
+    {
+     "at": 31137,
+     "ms": 1018
+    },
+    {
+     "at": 32262,
+     "ms": 182
+    },
+    {
+     "at": 32479,
+     "ms": 1017
+    },
+    {
+     "at": 33517,
+     "ms": 233
+    },
+    {
+     "at": 33870,
+     "ms": 62
+    }
+   ]
+  },
+  "visits": [
+   {
+    "marks": {
+     "controls on the page": 301.3,
+     "play can be pressed": 2415.1,
+     "first picture": 2533.5,
+     "all panels loaded": 2533.5
+    },
+    "paints": {
+     "first-paint": 120,
+     "first-contentful-paint": 120
+    },
+    "long": [
+     {
+      "at": 183,
+      "ms": 107
+     },
+     {
+      "at": 348,
+      "ms": 108
+     },
+     {
+      "at": 498,
+      "ms": 52
+     },
+     {
+      "at": 2335,
+      "ms": 74
+     },
+     {
+      "at": 2472,
+      "ms": 56
+     }
+    ]
+   },
+   {
+    "marks": {
+     "controls on the page": 263.8,
+     "play can be pressed": 1586.3,
+     "first picture": 1678.7,
+     "all panels loaded": 1678.7
+    },
+    "paints": {
+     "first-paint": 56,
+     "first-contentful-paint": 56
+    },
+    "long": [
+     {
+      "at": 149,
+      "ms": 98
+     },
+     {
+      "at": 310,
+      "ms": 60
+     },
+     {
+      "at": 406,
+      "ms": 53
+     },
+     {
+      "at": 1502,
+      "ms": 79
+     }
+    ]
+   },
+   {
+    "marks": {
+     "controls on the page": 252.9,
+     "play can be pressed": 3087.4,
+     "first picture": 3197.4,
+     "all panels loaded": 3197.4
+    },
+    "paints": {
+     "first-paint": 64,
+     "first-contentful-paint": 64
+    },
+    "long": [
+     {
+      "at": 131,
+      "ms": 103
+     },
+     {
+      "at": 469,
+      "ms": 79
+     },
+     {
+      "at": 568,
+      "ms": 52
+     },
+     {
+      "at": 2808,
+      "ms": 258
+     }
+    ]
+   },
+   {
+    "marks": {
+     "controls on the page": 271.5,
+     "play can be pressed": 2465.7,
+     "first picture": 2531.9,
+     "all panels loaded": 2531.9
+    },
+    "paints": {
+     "first-paint": 80,
+     "first-contentful-paint": 80
+    },
+    "long": [
+     {
+      "at": 151,
+      "ms": 111
+     },
+     {
+      "at": 316,
+      "ms": 62
+     },
+     {
+      "at": 414,
+      "ms": 67
+     },
+     {
+      "at": 2408,
+      "ms": 52
+     }
+    ]
+   },
+   {
+    "marks": {
+     "controls on the page": 310.5,
+     "play can be pressed": 1578.3,
+     "first picture": 1690,
+     "all panels loaded": 1690
+    },
+    "paints": {
+     "first-paint": 100,
+     "first-contentful-paint": 100
+    },
+    "long": [
+     {
+      "at": 176,
+      "ms": 121
+     },
+     {
+      "at": 357,
+      "ms": 64
+     },
+     {
+      "at": 460,
+      "ms": 62
+     },
+     {
+      "at": 1504,
+      "ms": 70
+     }
+    ]
+   },
+   {
+    "marks": {
+     "controls on the page": 436.6,
+     "play can be pressed": 2548.4,
+     "first picture": 2548.4,
+     "all panels loaded": 2548.4
+    },
+    "paints": {
+     "first-paint": 124,
+     "first-contentful-paint": 124
+    },
+    "long": [
+     {
+      "at": 126,
+      "ms": 64
+     },
+     {
+      "at": 250,
+      "ms": 172
+     },
+     {
+      "at": 512,
+      "ms": 69
+     },
+     {
+      "at": 630,
+      "ms": 73
+     },
+     {
+      "at": 734,
+      "ms": 112
+     },
+     {
+      "at": 1881,
+      "ms": 592
+     }
+    ]
+   },
+   {
+    "marks": {
+     "controls on the page": 559.3,
+     "play can be pressed": 3554.2,
+     "first picture": 3748.2,
+     "all panels loaded": 3748.2
+    },
+    "paints": {
+     "first-paint": 248,
+     "first-contentful-paint": 248
+    },
+    "long": [
+     {
+      "at": 380,
+      "ms": 145
+     },
+     {
+      "at": 628,
+      "ms": 591
+     },
+     {
+      "at": 2307,
+      "ms": 62
+     },
+     {
+      "at": 3041,
+      "ms": 100
+     },
+     {
+      "at": 3250,
+      "ms": 71
+     },
+     {
+      "at": 3438,
+      "ms": 101
+     },
+     {
+      "at": 3589,
+      "ms": 65
+     }
+    ]
+   }
+  ]
+ },
+ "lite-deep": {
+  "started": 5365,
+  "alone": [
+   {
+    "name": "bun.exe",
+    "pid": 46156,
+    "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/lite.mjs 5811",
+    "own": 157,
+    "mb": 63,
+    "cpu": 0.421875
+   }
+  ],
+  "first visit": {
+   "marks": {
+    "controls on the page": 1197.4,
+    "first picture": 4800.2,
+    "video can play": 4800.2
+   },
+   "paints": {
+    "first-paint": 984,
+    "first-contentful-paint": 984
+   },
+   "long": [
+    {
+     "at": 953,
+     "ms": 58,
+     "files": [
+      "(program) 58"
+     ],
+     "functions": [
+      "(program) in (program) 58"
+     ]
+    },
+    {
+     "at": 1016,
+     "ms": 94,
+     "files": [
+      "index-shBFfbwR.js 63",
+      "(garbage collector) 32"
+     ],
+     "functions": [
+      "(garbage collector) in (garbage collector) 32",
+      "(no name) in index-shBFfbwR.js 28",
+      "y in index-shBFfbwR.js 21",
+      "wI in index-shBFfbwR.js 9"
+     ]
+    },
+    {
+     "at": 1112,
+     "ms": 84,
+     "files": [
+      "index-shBFfbwR.js 83"
+     ],
+     "functions": [
+      "(no name) in index-shBFfbwR.js 42",
+      "an in index-shBFfbwR.js 10",
+      "gp in index-shBFfbwR.js 7",
+      "e.useCallback in index-shBFfbwR.js 3"
+     ]
+    },
+    {
+     "at": 1267,
+     "ms": 86,
+     "files": [
+      "(program) 84"
+     ],
+     "functions": [
+      "(program) in (program) 84"
+     ]
+    },
+    {
+     "at": 49974,
+     "ms": 79,
+     "files": [],
+     "functions": []
+    }
+   ],
+   "requests": [
+    {
+     "url": "/",
+     "method": "GET",
+     "type": "Document",
+     "priority": "VeryHigh",
+     "from": "other",
+     "at": 0,
+     "status": 200,
+     "bytes": 3095,
+     "sent": 3399,
+     "ms": 587
+    },
+    {
+     "url": "/_lite/index-shBFfbwR.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 699,
+     "status": 200,
+     "bytes": 725395,
+     "sent": 192390,
+     "ms": 235
+    },
+    {
+     "url": "/_lite/index-NlKwS-sm.css",
+     "method": "GET",
+     "type": "Stylesheet",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 699,
+     "status": 200,
+     "bytes": 122123,
+     "sent": 18388,
+     "ms": 232
+    },
+    {
+     "url": "/_lite/main-JHf_02N1.tsx",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 699,
+     "status": 200,
+     "bytes": 1406,
+     "sent": 1788,
+     "ms": 232
+    },
+    {
+     "url": "/api/film.json",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 951,
+     "status": 200,
+     "bytes": 226,
+     "sent": 521,
+     "ms": 2
+    },
+    {
+     "url": "/api/compare-videos",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 951,
+     "status": 200,
+     "bytes": 600,
+     "sent": 578,
+     "ms": 6
+    },
+    {
+     "url": "/api/notes",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 951,
+     "status": 200,
+     "bytes": 670,
+     "sent": 769,
+     "ms": 7
+    },
+    {
+     "url": "/_lite/inter-latin-wght-normal-Dx4kXJAl.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 1156,
+     "status": 200,
+     "bytes": 48256,
+     "sent": 48574,
+     "ms": 74
+    },
+    {
+     "url": "/api/events",
+     "method": "GET",
+     "type": "EventSource",
+     "priority": "High",
+     "from": "other",
+     "at": 1201,
+     "status": 200,
+     "bytes": 265
+    },
+    {
+     "url": "/api/compare-videos/preview?path=renders%2Freference%2Fref_vs_draft.mp4",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 1227,
+     "status": 200,
+     "bytes": 17,
+     "sent": 311,
+     "ms": 1245
+    },
+    {
+     "url": "/api/note-img/n1abc.jpg?w=240",
+     "method": "GET",
+     "type": "Image",
+     "priority": "Low",
+     "from": "other",
+     "at": 1354,
+     "status": 200,
+     "bytes": 6773,
+     "sent": 7108,
+     "ms": 1035
+    },
+    {
+     "url": "/api/compare-videos/file?path=renders%2Freference%2Fref_vs_draft.mp4",
+     "method": "GET",
+     "type": "Media",
+     "priority": "Low",
+     "from": "other",
+     "at": 4193,
+     "status": 206,
+     "bytes": 267482,
+     "sent": 267902,
+     "ms": 5
+    }
+   ],
+   "workers": [],
+   "audio": [],
+   "decoded": [],
+   "streams": [
+    {
+     "at": 1187.8,
+     "kind": "EventSource",
+     "of": "/api/events"
+    }
+   ],
+   "contexts": [],
+   "graphics": {
+    "shaders": 0,
+    "programs": 0,
+    "draws": 0,
+    "uploads": 0,
+    "bytes": 0
+   },
+   "elements": 273,
+   "fonts": [
+    "Inter Variable normal U+0-FF, U+131, U+152-153"
+   ],
+   "script": {
+    "heapMb": 4.6,
+    "scriptMs": 249,
+    "layoutMs": 132,
+    "styleMs": 32
+   },
+   "usable": {
+    "page": {
+     "programs": 2,
+     "mb": 154,
+     "own": 73,
+     "cpu": 0.609375
+    },
+    "graphics": {
+     "programs": 1,
+     "mb": 176,
+     "own": 248,
+     "cpu": 4.484375
+    },
+    "browser": {
+     "programs": 4,
+     "mb": 178,
+     "own": 44,
+     "cpu": 0.5625
+    },
+    "server": {
+     "programs": 1,
+     "mb": 66,
+     "own": 202,
+     "cpu": 0.484375
+    },
+    "server's programs": {
+     "programs": 0,
+     "mb": 0,
+     "own": 0,
+     "cpu": 0
+    },
+    "lines": [
+     {
+      "name": "bun.exe",
+      "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/lite.mjs 5811",
+      "mb": 66,
+      "own": 202
+     }
+    ]
+   },
+   "rest": {
+    "memory": {
+     "page": {
+      "programs": 2,
+      "mb": 149,
+      "own": 66,
+      "cpu": 0.671875
+     },
+     "graphics": {
+      "programs": 1,
+      "mb": 171,
+      "own": 209,
+      "cpu": 4.6875
+     },
+     "browser": {
+      "programs": 4,
+      "mb": 179,
+      "own": 44,
+      "cpu": 0.625
+     },
+     "server": {
+      "programs": 1,
+      "mb": 66,
+      "own": 181,
+      "cpu": 0.515625
+     },
+     "server's programs": {
+      "programs": 0,
+      "mb": 0,
+      "own": 0,
+      "cpu": 0
+     },
+     "lines": [
+      {
+       "name": "bun.exe",
+       "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/lite.mjs 5811",
+       "mb": 66,
+       "own": 181
+      }
+     ]
+    },
+    "processor, percent of one thread": {
+     "page": 0.4,
+     "graphics": 0,
+     "browser": 0,
+     "server": 0.1,
+     "server's programs": 0
+    },
+    "frames asked for in 10 s": 0,
+    "things drawn in 10 s": 0
+   }
+  },
+  "second visit": {
+   "marks": {
+    "controls on the page": 247.5,
+    "first picture": 430.7,
+    "video can play": 430.7
+   },
+   "paints": {
+    "first-paint": 96,
+    "first-contentful-paint": 96
+   },
+   "long": [
+    {
+     "at": 173,
+     "ms": 74,
+     "files": [
+      "index-shBFfbwR.js 70"
+     ],
+     "functions": [
+      "(no name) in index-shBFfbwR.js 35",
+      "gp in index-shBFfbwR.js 3",
+      "an in index-shBFfbwR.js 3"
+     ]
+    }
+   ],
+   "requests": [
+    {
+     "url": "/",
+     "method": "GET",
+     "type": "Document",
+     "priority": "VeryHigh",
+     "from": "other",
+     "at": 0,
+     "status": 200,
+     "bytes": 3095,
+     "sent": 3399,
+     "ms": 42
+    },
+    {
+     "url": "/_lite/index-shBFfbwR.js",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 52,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 725395,
+     "sent": 0,
+     "ms": 56
+    },
+    {
+     "url": "/_lite/index-NlKwS-sm.css",
+     "method": "GET",
+     "type": "Stylesheet",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 52,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 122123,
+     "sent": 0,
+     "ms": 19
+    },
+    {
+     "url": "/_lite/main-JHf_02N1.tsx",
+     "method": "GET",
+     "type": "Script",
+     "priority": "High",
+     "from": "parser",
+     "at": 52,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 1406,
+     "sent": 0,
+     "ms": 19
+    },
+    {
+     "url": "/api/film.json",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 75,
+     "status": 200,
+     "bytes": 226,
+     "sent": 521,
+     "ms": 5
+    },
+    {
+     "url": "/api/compare-videos",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 75,
+     "status": 200,
+     "bytes": 600,
+     "sent": 578,
+     "ms": 6
+    },
+    {
+     "url": "/api/notes",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 75,
+     "status": 200,
+     "bytes": 670,
+     "sent": 769,
+     "ms": 6
+    },
+    {
+     "url": "/_lite/inter-latin-wght-normal-Dx4kXJAl.woff2",
+     "method": "GET",
+     "type": "Font",
+     "priority": "VeryHigh",
+     "from": "parser",
+     "at": 214,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 48256,
+     "sent": 0,
+     "ms": 27
+    },
+    {
+     "url": "/api/events",
+     "method": "GET",
+     "type": "EventSource",
+     "priority": "High",
+     "from": "other",
+     "at": 250,
+     "status": 200,
+     "bytes": 265
+    },
+    {
+     "url": "/api/compare-videos/preview?path=renders%2Freference%2Fref_vs_draft.mp4",
+     "method": "GET",
+     "type": "Fetch",
+     "priority": "High",
+     "from": "script",
+     "at": 260,
+     "status": 200,
+     "bytes": 17,
+     "sent": 311,
+     "ms": 71
+    },
+    {
+     "url": "/api/note-img/n1abc.jpg?w=240",
+     "method": "GET",
+     "type": "Image",
+     "priority": "Low",
+     "from": "other",
+     "at": 361,
+     "status": 200,
+     "cache": "disk",
+     "bytes": 6773,
+     "sent": 0,
+     "ms": 4
+    },
+    {
+     "url": "/api/compare-videos/file?path=renders%2Freference%2Fref_vs_draft.mp4",
+     "method": "GET",
+     "type": "Media",
+     "priority": "Low",
+     "from": "other",
+     "at": 387,
+     "status": 206,
+     "bytes": 267482,
+     "sent": 267902,
+     "ms": 3
+    }
+   ],
+   "workers": [],
+   "audio": [],
+   "decoded": [],
+   "streams": [
+    {
+     "at": 244.5,
+     "kind": "EventSource",
+     "of": "/api/events"
+    }
+   ],
+   "contexts": [],
+   "graphics": {
+    "shaders": 0,
+    "programs": 0,
+    "draws": 0,
+    "uploads": 0,
+    "bytes": 0
+   },
+   "elements": 273,
+   "fonts": [
+    "Inter Variable normal U+0-FF, U+131, U+152-153"
+   ],
+   "script": {
+    "heapMb": 4.6,
+    "scriptMs": 114,
+    "layoutMs": 69,
+    "styleMs": 46
+   },
+   "usable": {
+    "page": {
+     "programs": 2,
+     "mb": 167,
+     "own": 73,
+     "cpu": 0.453125
+    },
+    "graphics": {
+     "programs": 1,
+     "mb": 172,
+     "own": 211,
+     "cpu": 8.03125
+    },
+    "browser": {
+     "programs": 4,
+     "mb": 180,
+     "own": 44,
+     "cpu": 0.78125
+    },
+    "server": {
+     "programs": 1,
+     "mb": 66,
+     "own": 198,
+     "cpu": 0.5625
+    },
+    "server's programs": {
+     "programs": 0,
+     "mb": 0,
+     "own": 0,
+     "cpu": 0
+    },
+    "lines": [
+     {
+      "name": "bun.exe",
+      "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/lite.mjs 5811",
+      "mb": 66,
+      "own": 198
+     }
+    ]
+   },
+   "rest": {
+    "memory": {
+     "page": {
+      "programs": 2,
+      "mb": 161,
+      "own": 66,
+      "cpu": 0.546875
+     },
+     "graphics": {
+      "programs": 1,
+      "mb": 162,
+      "own": 192,
+      "cpu": 8.390625
+     },
+     "browser": {
+      "programs": 4,
+      "mb": 180,
+      "own": 44,
+      "cpu": 0.8125
+     },
+     "server": {
+      "programs": 1,
+      "mb": 66,
+      "own": 181,
+      "cpu": 0.59375
+     },
+     "server's programs": {
+      "programs": 0,
+      "mb": 0,
+      "own": 0,
+      "cpu": 0
+     },
+     "lines": [
+      {
+       "name": "bun.exe",
+       "line": "bun.exe E:/mc-webgpu/scratch/live-studio-spec/original/packages/live-studio/src/lite.mjs 5811",
+       "mb": 66,
+       "own": 181
+      }
+     ]
+    },
+    "processor, percent of one thread": {
+     "page": 0,
+     "graphics": 0,
+     "browser": 0,
+     "server": 0.1,
+     "server's programs": 0
+    },
+    "frames asked for in 10 s": 0,
+    "things drawn in 10 s": 0
+   }
+  },
+  "second visit began after": 58623,
+  "server": [
+   {
+    "at": 3199,
+    "pid": 35904,
+    "program": [
+     "bun.exe",
+     "<root>/packages/live-studio/src/lite.mjs",
+     "5811"
+    ],
+    "child": 46156
+   },
+   {
+    "at": 3684,
+    "pid": 46156,
+    "program": [
+     "bun.exe",
+     "<spec>/fixture/tailscale.mjs",
+     "serve",
+     "status",
+     "--json"
+    ],
+    "child": 28600
+   },
+   {
+    "at": 3763,
+    "pid": 46156,
+    "program": [
+     "bun.exe",
+     "<spec>/fixture/tailscale.mjs",
+     "status",
+     "--json"
+    ],
+    "child": 3924
+   },
+   {
+    "at": 5142,
+    "pid": 46156,
+    "ended": 28600,
+    "code": 0,
+    "ms": 1532
+   },
+   {
+    "at": 5143,
+    "pid": 46156,
+    "ended": 3924,
+    "code": 0,
+    "ms": 1458
+   },
+   {
+    "at": 5168,
+    "pid": 46156,
+    "program": [
+     "bun.exe",
+     "<spec>/fixture/tailscale.mjs",
+     "serve",
+     "--bg",
+     "--https=8443",
+     "http://127.0.0.1:5811"
+    ],
+    "child": 79668
+   },
+   {
+    "at": 5217,
+    "pid": 46156,
+    "ended": 79668,
+    "code": 0,
+    "ms": 62
+   },
+   {
+    "at": 5224,
+    "pid": 46156,
+    "program": [
+     "bun.exe",
+     "<spec>/fixture/tailscale.mjs",
+     "serve",
+     "status",
+     "--json"
+    ],
+    "child": 36996
+   },
+   {
+    "at": 5262,
+    "pid": 46156,
+    "ended": 36996,
+    "code": 0,
+    "ms": 45
+   },
+   {
+    "at": 20218,
+    "pid": 46156,
+    "watch": "<film>/notes",
+    "recursive": false,
+    "id": "1798285666940-0.3128744760830833"
+   },
+   {
+    "at": 21341,
+    "pid": 46156,
+    "program": [
+     "ffprobe",
+     "-v",
+     "error",
+     "-show_entries",
+     "stream=codec_type,width,height,r_frame_rate,avg_frame_rate,duration:stream_disposition=attached_pic:stream_side_data=rotation:format=duration",
+     "-of",
+     "json",
+     "<film>/renders/reference/ref_vs_draft.mp4"
+    ],
+    "child": 32856
+   },
+   {
+    "at": 21462,
+    "pid": 46156,
+    "ended": 32856,
+    "code": 0,
+    "ms": 1234
+   },
+   {
+    "at": 77016,
+    "pid": 46156,
+    "unwatch": "1798285666940-0.3128744760830833"
+   },
+   {
+    "at": 77847,
+    "pid": 46156,
+    "watch": "<film>/notes",
+    "recursive": false,
+    "id": "1798285724569-0.23797365511540736"
+   },
+   {
+    "at": 127982,
+    "pid": 46156,
+    "unwatch": "1798285724569-0.23797365511540736"
+   }
+  ]
+ },
+ "lite-plain": {
+  "started": 2592,
+  "first visit": {
+   "marks": {
+    "controls on the page": 1859.1,
+    "first picture": 3533.5,
+    "video can play": 3533.6
+   },
+   "paints": {
+    "first-paint": 788,
+    "first-contentful-paint": 912
+   },
+   "long": [
+    {
+     "at": 864,
+     "ms": 208
+    },
+    {
+     "at": 1074,
+     "ms": 222
+    },
+    {
+     "at": 1297,
+     "ms": 112
+    },
+    {
+     "at": 1413,
+     "ms": 62
+    },
+    {
+     "at": 1476,
+     "ms": 102
+    },
+    {
+     "at": 1578,
+     "ms": 274
+    },
+    {
+     "at": 3143,
+     "ms": 70
+    }
+   ]
+  },
+  "visits": [
+   {
+    "marks": {
+     "controls on the page": 195.2,
+     "first picture": 662.4,
+     "video can play": 662.4
+    },
+    "paints": {
+     "first-paint": 36,
+     "first-contentful-paint": 36
+    },
+    "long": [
+     {
+      "at": 35,
+      "ms": 63
+     },
+     {
+      "at": 106,
+      "ms": 89
+     }
+    ]
+   },
+   {
+    "marks": {
+     "controls on the page": 145.2,
+     "first picture": 263,
+     "video can play": 263
+    },
+    "paints": {
+     "first-paint": 36,
+     "first-contentful-paint": 36
+    },
+    "long": [
+     {
+      "at": 80,
+      "ms": 64
+     }
+    ]
+   },
+   {
+    "marks": {
+     "controls on the page": 149.4,
+     "first picture": 259.4,
+     "video can play": 259.4
+    },
+    "paints": {
+     "first-paint": 52,
+     "first-contentful-paint": 52
+    },
+    "long": []
+   },
+   {
+    "marks": {
+     "controls on the page": 107.8,
+     "first picture": 333.4,
+     "video can play": 333.4
+    },
+    "paints": {
+     "first-paint": 28,
+     "first-contentful-paint": 28
+    },
+    "long": []
+   },
+   {
+    "marks": {
+     "controls on the page": 103.7,
+     "first picture": 208.7,
+     "video can play": 208.7
+    },
+    "paints": {
+     "first-paint": 24,
+     "first-contentful-paint": 24
+    },
+    "long": []
+   },
+   {
+    "marks": {
+     "controls on the page": 121.1,
+     "first picture": 209,
+     "video can play": 209
+    },
+    "paints": {
+     "first-paint": 28,
+     "first-contentful-paint": 28
+    },
+    "long": []
+   },
+   {
+    "marks": {
+     "controls on the page": 115.7,
+     "first picture": 234.9,
+     "video can play": 235
+    },
+    "paints": {
+     "first-paint": 28,
+     "first-contentful-paint": 28
+    },
+    "long": [
+     {
+      "at": 65,
+      "ms": 50
+     }
+    ]
+   }
+  ]
+ }
+}
