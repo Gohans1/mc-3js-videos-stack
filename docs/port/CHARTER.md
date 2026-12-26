@@ -71,6 +71,11 @@ Install nothing outside this repository: no programs, global packages, drivers, 
   - When the server is back, writing opens by itself. The native window starts a dead server again by itself.
   - One shared piece of code does this for all of them. Tests kill the server, freeze it, cut the network, fill the disk and put the phone to sleep in the middle of a sentence; a reviewer tries each by hand.
 - **Blood Studio** gets a full polish: looks, speed, animation, clarity, grouping, sizing, no visual defects. It needs three reviewers, one of whom uses the app as an ordinary person would.
+- **Every `better-*` skill of Jakub Krehel is applied to the whole interface of Blood Studio** (owner, 2026-12-26), Films and the "dead app" message included: `better-ui`, `better-motion`, `better-typography`, `better-colors`, `better-accessibility`, `better-layout`, `better-writing`, and `better-interface`, which joins the seven into one ranked report.
+  - Read them from `E:\mc-webgpu\ref\jakub-skills\skills\<name>` (commit 2c72762d, MIT). They are a reading copy, **not installed**: the owner does not want skills installed unasked, and nothing of them goes into this repo.
+  - The worker reads each `SKILL.md` and the files it points to, goes through every screen and state (empty, loading, error, dead, narrow, phone, light and dark, native window) once per skill, and fixes what fails. The report names the skill, the rule, the place, before and after; a rule left out on purpose gets one sentence saying why.
+  - Their values become named tokens and shared parts of the interface, not numbers scattered over pages. Where a recipe is written in CSS or React, web and native window get the same result in Blood.
+  - Reviewers use `better-interface` as their form, with our own severity words. Order when two things disagree: the owner's words, nothing lost or broken, speed and no lag, then the skills.
 - AI first: small modules, plain names, one way to do each thing, machine-readable output, exact error text.
 - No backward compatibility. Delete the old path in the commit that replaces it.
 
