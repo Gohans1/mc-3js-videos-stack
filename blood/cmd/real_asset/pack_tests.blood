@@ -35,6 +35,7 @@ test "a list with a mistake says which" {
     assert more("\"local\":[{}]") == "1 pack \"p\" has local entry missing \"relPath\""
     for path in ["../a", "/a", ".a", "a//b", "a/../b", "a b", "a\\\\b", "a/"] { assert more("\"local\":[{\"relPath\":\"$path\"}]").contains("has unsafe relPath") }
     assert more("\"local\":[{\"relPath\":\"a/b.glb\"}]") == "2 pack \"p\" local \"a/b.glb\": missing license metadata"
+    assert more("\"local\":[{\"relPath\":\"a/b.glb\",\"skipLedger\":true,\"sourceMeta\":{\"license\":\"Fab Standard License (Personal tier)\"}}]").contains("restricted license")
     assert more("\"clips\":[{\"id\":\"mixamo:x\",\"file\":\"x.glb\"}]") == "1 pack \"p\" has a clip without a mixamo: \"id\" and an .fbx \"file\""
     assert more("\"installUnder\":3") == "1 pack \"p\" has invalid \"installUnder\""
     assert more("\"installUnder\":\"worlds/p\",\"local\":[{\"relPath\":\"a/b.glb\",\"sourceMeta\":{\"license\":\"MIT\"}}]") == ""
@@ -98,5 +99,17 @@ test "packs that include each other are refused" {
         let d = desk_with([("$PACKS\\a.json", "{\"name\":\"a\",\"includes\":[\"b\"]}"), ("$PACKS\\b.json", "{\"name\":\"b\",\"includes\":[\"a\"]}")])?
         let said = match try layers_of(packs_dir(d), "a") { .Ok(_) => "", .Err(h) => h.err }
         assert said == "circular pack include involving \"a\"\n"
+    }
+}
+
+test "a pack comes after the ones it is made of, each once, however many ask for it" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        let lists: Vec<(str, str)> = []
+        for (name, parts) in [("homesick-crocodile", "crocodile-actors tropical-beach mangrove-river science-lab"), ("tropical-beach", "mangrove-trees"), ("mangrove-river", "mangrove-trees"), ("science-lab", "mangrove-trees"), ("mangrove-trees", ""), ("crocodile-actors", "")] {
+            let names: Vec<str> = [part.clone() for part in parts.split(" ") if !part.is_empty()]
+            lists.push(("$PACKS\\$name.json", "{\"name\":\"$name\",\"includes\":${js.stringify(js.json.of(names), 0) ?? "[]"}}"))
+        }
+        let d = desk_with(lists)?
+        assert [pack.name.clone() for pack in layers_of(packs_dir(d), "homesick-crocodile")?] == ["crocodile-actors", "mangrove-trees", "tropical-beach", "mangrove-river", "science-lab", "homesick-crocodile"]
     }
 }

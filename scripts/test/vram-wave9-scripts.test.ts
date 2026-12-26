@@ -301,25 +301,6 @@ print(json.dumps({
     expect(leftoverVault).toEqual([]);
   });
 
-  test("defaultBuildRocketbox passes bounded timeout and >=16MB maxBuffer to spawnSync", async () => {
-    const packMod = (await import("../real-asset/pack.ts")) as {
-      defaultBuildRocketbox?: (name: string, film: string, spawnFn?: typeof spawnSync) => void;
-    };
-    expect(typeof packMod.defaultBuildRocketbox).toBe("function");
-    let seenOpts: Record<string, unknown> | undefined;
-    const fakeSpawnSync = ((_cmd: string, _args: string[], opts: Record<string, unknown>) => {
-      seenOpts = opts;
-      return { status: 0, stdout: "", stderr: "" };
-    }) as unknown as typeof spawnSync;
-
-    packMod.defaultBuildRocketbox!("hero", "films/demo", fakeSpawnSync);
-
-    expect(typeof seenOpts?.timeout).toBe("number");
-    expect(seenOpts?.timeout as number).toBeGreaterThan(0);
-    expect(typeof seenOpts?.maxBuffer).toBe("number");
-    expect(seenOpts?.maxBuffer as number).toBeGreaterThanOrEqual(16 * 1024 * 1024);
-  });
-
   test("find.ts runCatalog enforces bounded timeout and kills stalled child process", async () => {
     const { runCatalog } = await import("../find.ts");
     const { spawn: realSpawn } = await import("node:child_process");

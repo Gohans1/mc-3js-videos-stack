@@ -1,0 +1,75 @@
+namespace real_asset
+
+const UID: str = "5e55e9c5-f523-4ce2-a2e1-e2f6af0f68cc"
+const LION: str = "{\"title\":\"Lion\",\"author\":\"Animal Animator\",\"url\":\"https://sketchfab.com/3d-models/lion\",\"license\":\"Creative Commons Attribution\",\"licenseUrl\":\"http://creativecommons.org/licenses/by/4.0/\",\"changes\":\"repainted skin\"}"
+const PERSON: str = "{\"title\":\"Male_Adult_11: male adult\",\"author\":\"Microsoft Rocketbox\",\"url\":\"https://github.com/microsoft/Microsoft-Rocketbox\",\"license\":\"MIT\"}"
+
+priv fn booked(film: str, folder: str, file: str, key: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    js.json.str(js.json.get(book_of("$film\\assets\\public\\$folder")?, file), key) ?? ""
+}
+
+test "what one film exports another film installs, each file with its licence" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded([]) } {
+        let d = desk_with([
+            ("$PACKS\\actors.json", "{\"name\":\"actors\",\"local\":[{\"relPath\":\"models/lion.glb\",\"sourceMeta\":$LION}],\"cast\":[{\"name\":\"Male_Adult_11\",\"licenseFile\":\"cast/LICENSE-rocketbox.txt\",\"sourceMeta\":$PERSON}]}"),
+            ("$PACKS\\world.json", "{\"name\":\"world\",\"assets\":[{\"id\":\"polyhaven:bark\",\"res\":\"2k\"},{\"id\":\"sketchfab:abc123\",\"rename\":\"bucket\"},{\"id\":\"fab:$UID\",\"res\":\"2k\",\"optional\":true}],\"local\":[{\"relPath\":\"textures/spruce/branch.png\",\"sourceDir\":\"textures\",\"sourceKey\":\"spruce\",\"sourceMeta\":{\"title\":\"Fir\",\"author\":\"Rob\",\"license\":\"CC0 1.0\"}}]}"),
+            ("$PACKS\\bundle.json", "{\"name\":\"bundle\",\"includes\":[\"actors\",\"world\"]}"),
+            ("C:\\ext\\real\\polyhaven\\tex\\bark_diff_2k.jpg", "diff"),
+            ("C:\\ext\\real\\polyhaven\\tex\\bark_nor_gl_2k.jpg", "nor"),
+            ("C:\\ext\\real\\sketchfab\\abc123.glb", "glb"),
+            ("C:\\ext\\real\\fab\\$UID\\wardrobe.gltf", "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[]}]}"),
+            ("C:\\ext\\real\\catalog.json", "{\"polyhaven:bark\":{\"id\":\"polyhaven:bark\",\"name\":\"Bark\",\"type\":\"texture\",\"res\":\"2k\",\"categories\":[\"bark\"],\"tags\":[],\"size\":\"1.00 x 1.00 m (width x height)\",\"license\":\"CC0 1.0\",\"author\":\"Tester\",\"url\":\"https://polyhaven.com/a/bark\",\"files\":[\"polyhaven/tex/bark_diff_2k.jpg\",\"polyhaven/tex/bark_nor_gl_2k.jpg\"],\"MB\":0.1},\"sketchfab:abc123\":{\"id\":\"sketchfab:abc123\",\"name\":\"Cool Bucket\",\"type\":\"model\",\"categories\":[],\"tags\":[],\"license\":\"CC BY 4.0\",\"author\":\"Artist\",\"url\":\"https://sketchfab.com/3d-models/abc123\",\"files\":[\"sketchfab/abc123.glb\"],\"MB\":0.1},\"fab:$UID\":{\"id\":\"fab:$UID\",\"name\":\"Historic Wardrobe\",\"type\":\"model\",\"res\":\"2k\",\"categories\":[\"Furniture\"],\"tags\":[],\"license\":\"Fab Standard License (Personal tier)\",\"author\":\"Quixel Megascans\",\"url\":\"https://www.fab.com/listings/$UID\",\"files\":[\"fab/$UID/wardrobe.gltf\"],\"MB\":0.1}}"),
+            ("$PUBLIC\\models\\lion.glb", "lion"),
+            ("$PUBLIC\\models\\SOURCES.json", "{\"lion.glb\":$LION}"),
+            ("$PUBLIC\\textures\\spruce\\branch.png", "png"),
+            ("$PUBLIC\\cast\\Male_Adult_11.glb", "person"),
+            ("$PUBLIC\\cast\\LICENSE-rocketbox.txt", "MIT License"),
+            ("$PUBLIC\\cast\\SOURCES.json", "{\"Male_Adult_11.glb\":$PERSON}"),
+        ])?
+        let _ = export_pack(d, "bundle", "C:\\f")?
+        assert list_packs(d)?.packs[1].shelf.ready
+        std.sys.Fs.make_dir_all("C:\\g\\src")?
+        let done = install_pack(d, "C:\\g", "bundle", .None, true)?
+        assert ["${one.item}: ${one.reason}" for one in done.skipped] == ["fab:$UID: --skip-fab"]
+        for file in ["models/lion.glb", "models/bucket.glb", "textures/bark/surface.json", "textures/spruce/branch.png", "cast/Male_Adult_11.glb", "cast/LICENSE-rocketbox.txt"] { assert is_there(js.path.join("C:\\g\\assets\\public", file)) }
+        assert booked("C:\\g", "models", "lion.glb", "license")? == "Creative Commons Attribution" && booked("C:\\g", "models", "lion.glb", "changes")? == "repainted skin"
+        assert booked("C:\\g", "models", "bucket.glb", "license")? == "CC BY 4.0" && booked("C:\\g", "models", "bucket.glb", "author")? == "Artist"
+        assert booked("C:\\g", "textures", "bark", "license")? == "CC0 1.0" && booked("C:\\g", "textures", "spruce", "license")? == "CC0 1.0"
+        assert booked("C:\\g", "cast", "Male_Adult_11.glb", "license")? == "MIT"
+        assert install_pack(d, "C:\\g", "bundle", .None, false)?.skipped.is_empty() && is_there("C:\\g\\assets\\public\\models\\historic-wardrobe\\wardrobe.gltf")
+        assert web.Asked.asked().is_empty()
+    }
+}
+
+test "a pack with a folder of its own leaves the film's file of the same name alone" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded([]) } {
+        let d = desk_with([
+            ("$PACKS\\world.json", "{\"name\":\"world\",\"installUnder\":\"worlds/savanna\",\"local\":[{\"relPath\":\"models/deer.glb\",\"sourceMeta\":{\"title\":\"World deer\",\"author\":\"A\",\"license\":\"CC0 1.0\",\"kind\":\"animal\",\"origin\":\"edited\"}}]}"),
+            ("C:\\ext\\real\\packs\\world\\models\\deer.glb", "the world's deer"),
+            ("$PUBLIC\\models\\deer.glb", "the film's own deer"),
+        ])?
+        let _ = install_pack(d, "C:\\f", "world", .None, false)?
+        assert files.read("$PUBLIC\\models\\deer.glb")? == "the film's own deer" && files.read("$PUBLIC\\worlds\\savanna\\models\\deer.glb")? == "the world's deer"
+        assert js.stringify(js.json.get(book_of("$PUBLIC\\worlds\\savanna\\models")?, "deer.glb"), 0)? == "{\"title\":\"World deer\",\"author\":\"A\",\"license\":\"CC0 1.0\",\"kind\":\"animal\",\"origin\":\"edited\"}"
+    }
+}
+
+test "a person whose licence text is missing is not installed quietly" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded([]) } {
+        let d = desk_with([
+            ("$PACKS\\cast-only.json", "{\"name\":\"cast-only\",\"cast\":[{\"name\":\"Bo\",\"licenseFile\":\"cast/LICENSE-rocketbox.txt\"}]}"),
+            ("C:\\ext\\real\\packs\\cast-only\\cast\\Bo.glb", "person"),
+        ])?
+        let why = match try install_pack(d, "C:\\f", "cast-only", .None, false) { .Ok(_) => "", .Err(h) => "${h.code} ${h.err}" }
+        assert why.starts_with("1 ") && why.contains("missing files") && why.contains("LICENSE-rocketbox.txt")
+    }
+}
+
+test "without the shelf's drive packs lie in the vault" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        let d = desk_with([])?
+        assert !storage(d).using_fallback && storage(d).root == "C:\\ext\\real\\packs"
+        std.sys.Fs.remove_tree("C:\\ext")?
+        assert storage(d).using_fallback && storage(d).root == js.path.join(d.v.local, "real-packs")
+    }
+}

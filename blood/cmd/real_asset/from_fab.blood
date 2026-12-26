@@ -235,3 +235,10 @@ test "a link that is a key is in no message" {
         }
     }
 }
+
+test "a zip above the size asked for is not taken" {
+    let zips = js.json.list(doc("[{\"name\":\"Mossy_Rock_tgjmbbqfa_mid.zip\"},{\"name\":\"Mossy_Rock_tgjmbbqfa_raw.zip\"}]"))
+    assert pick_fab(zips, "4k")?.res == "2k"
+    let why = match try pick_fab(zips, "1k") { .Ok(_) => "", .Err(h) => h.err }
+    assert why.starts_with("no glTF zip at 1k") && why.contains("_mid.zip")
+}

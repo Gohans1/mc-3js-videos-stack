@@ -56,3 +56,12 @@ test "a person carries each CC BY version of its parts once" {
     assert person_license([four.clone(), cc0(), three, four.clone()]) == License { name: "CC BY 3.0, CC BY 4.0", url: "https://creativecommons.org/licenses/by/3.0/ https://creativecommons.org/licenses/by/4.0/" }
     assert person_license([plain, cc0()]) == License { name: "CC BY", url: "" }
 }
+
+test "a licence is read from the words makers really wrote" {
+    for text in ["cc0", "creative commons zero (public domain)"] { assert license_of(text) == Option.Some(cc0()) }
+    for text in ["CC BY 3.0", "CC  BY 3.0", "CC BY 3.0 (based on female_skinsuit01 of Freehunter)"] { assert license_of(text) == Option.Some(License { name: "CC BY 3.0", url: "https://creativecommons.org/licenses/by/3.0/" }) }
+    for text in ["CC-BY", "CC_by", "CCBY", "cc-by"] { assert license_of(text) == Option.Some(License { name: "CC BY", url: "" }) }
+    for text in ["CC-BY-NC-SA", "CC BY-SA 4.0", "CC-BY-ND", "AGPL3 (see also http://www.CC0", "unknown"] { assert license_of(text).is_none() }
+    let parts: Vec<License> = [license_of(text) ?? cc0() for text in ["CC BY 4.0", "CC0", "CC BY 3.0", "CC BY 4.0", "CC BY"]]
+    assert person_license(parts) == License { name: "CC BY, CC BY 3.0, CC BY 4.0", url: "https://creativecommons.org/licenses/by/3.0/ https://creativecommons.org/licenses/by/4.0/" }
+}

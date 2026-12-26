@@ -2,12 +2,11 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { closeActiveBrowsers, openLoggedInTab } from "../real-asset/browser.ts";
-import { writeResponseToFile } from "../real-asset/stream.ts";
 import { openIndex } from "../semantic/store.ts";
 
 const temps: string[] = [];
@@ -279,60 +278,6 @@ describe("wave14 scripts fixes", () => {
       cdp.server.stop(true);
     }
   }, 20_000);
-
-  test("writeResponseToFile cancels reader on mid-download write error and skips cancel on completion", async () => {
-    const dir = makeTemp("w14-stream-");
-    const events: string[] = [];
-    const badFile = join(dir, "fail.bin");
-    const badResponse = {
-      body: {
-        getReader() {
-          return {
-            async read() {
-              return { done: false, value: { byteLength: 4 } };
-            },
-            async cancel() {
-              events.push("cancel");
-            },
-            releaseLock() {
-              events.push("releaseLock");
-            },
-          };
-        },
-      },
-    } as unknown as Response;
-
-    await expect(writeResponseToFile(badResponse, badFile, "fail.bin")).rejects.toThrow();
-    expect(events).toEqual(["cancel", "releaseLock"]);
-    expect(existsSync(badFile)).toBe(false);
-    expect(readdirSync(dir).filter((f) => f.includes(".part"))).toEqual([]);
-
-    const okEvents: string[] = [];
-    const okFile = join(dir, "ok.bin");
-    let step = 0;
-    const okResponse = {
-      body: {
-        getReader() {
-          return {
-            async read() {
-              if (step++ === 0) return { done: false, value: new TextEncoder().encode("ok") };
-              return { done: true, value: undefined };
-            },
-            async cancel() {
-              okEvents.push("cancel");
-            },
-            releaseLock() {
-              okEvents.push("releaseLock");
-            },
-          };
-        },
-      },
-    } as unknown as Response;
-
-    await writeResponseToFile(okResponse, okFile, "ok.bin", 2);
-    expect(okEvents).toEqual(["releaseLock"]);
-    expect(readFileSync(okFile, "utf8")).toBe("ok");
-  });
 
   test("openIndex closes sqlite Database handle if asset_errors DDL throws", () => {
     const dir = makeTemp("w14-store-");

@@ -13,19 +13,18 @@ import { join, resolve } from "node:path";
 import { Document, NodeIO } from "@gltf-transform/core";
 
 import { keywordSearch } from "../find.ts";
-import { collectUsedCredits, findUnusedFilmAssets, pickPolyHavenTextureFormat } from "../real-asset.ts";
 import {
   hasActiveNonBlankTabs,
   parseBrowserPort,
   resolveChromeBinary,
 } from "../real-asset/browser.ts";
 import { encodeKtx2Fallback } from "../real-asset/compress.ts";
-import { glbBounds, slimModel } from "../real-asset/glb.ts";
-import { commitStageDir, parseJsonSafe, partPath } from "../real-asset/ledger.ts";
-import { matchScore } from "../real-asset/lists.ts";
-import { modelParts, partsText } from "../real-asset/parts.ts";
-import { scanMpfbAssets } from "../real-cast/browse.ts";
+import { slimModel } from "../real-asset/glb.ts";
+import { parseJsonSafe, partPath } from "../real-asset/atomic.ts";
+import { modelParts } from "../real-asset/parts.ts";
 import { runMachineCheck } from "../setup_check.ts";
+import { findUnusedFilmAssets, usedCredits } from "./fixtures/film-assets";
+import { MC } from "./mc";
 
 const REPO_ROOT = resolve(import.meta.dir, "../..");
 const temps: string[] = [];
@@ -43,20 +42,10 @@ afterEach(() => {
   }
 });
 
-describe("real-asset ledger, browser, glb, lists, parts & compress fixes", () => {
-  it("parses UTF-8 BOM JSON and commits stage dirs atomically", () => {
+describe("real-asset browser, glb, parts & compress fixes", () => {
+  it("parses UTF-8 BOM JSON and stages files beside their target", () => {
     expect(parseJsonSafe<{ a: number }>('\uFEFF{"a": 42}\n')).toEqual({ a: 42 });
     const tmp = makeTempDir("ra-ledger-");
-    const dest = join(tmp, "barrel");
-    const stage = `${dest}.staging`;
-    mkdirSync(dest, { recursive: true });
-    writeFileSync(join(dest, "old.txt"), "old");
-    mkdirSync(stage, { recursive: true });
-    writeFileSync(join(stage, "new.txt"), "new");
-    commitStageDir(stage, dest);
-    expect(existsSync(join(dest, "new.txt"))).toBe(true);
-    expect(existsSync(join(dest, "old.txt"))).toBe(false);
-    expect(existsSync(stage)).toBe(false);
     const part = partPath(join(tmp, "out.glb"), ".glb");
     expect(part).toContain(`.${process.pid}.`);
     expect(part.endsWith(".glb")).toBe(true);
@@ -88,55 +77,8 @@ describe("real-asset ledger, browser, glb, lists, parts & compress fixes", () =>
     expect(await hasActiveNonBlankTabs("http://127.0.0.1:9334", 500, blankFetch)).toBe(false);
   });
 
-  it("ranks exact word matches above prefix-only matches in matchScore", () => {
-    const exact = matchScore(["cat"], "cat", ["cat"]);
-    const prefix = matchScore(["caterpillar"], "caterpillar", ["cat"]);
-    expect(exact).toBeGreaterThan(prefix);
-  });
-
-  it("scales normalized quantized POSITION bounds in glbBounds and handles malformed sibling gltf in slimModel", async () => {
+  it("a malformed gltf beside a model does not stop slimModel", async () => {
     const tmp = makeTempDir("ra-glb-");
-    const glbPath = join(tmp, "quantized.glb");
-    const bin = Buffer.alloc(12);
-    const json = JSON.stringify({
-      asset: { version: "2.0" },
-      scene: 0,
-      scenes: [{ nodes: [0] }],
-      nodes: [{ mesh: 0 }],
-      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
-      accessors: [
-        {
-          bufferView: 0,
-          componentType: 5122,
-          count: 1,
-          type: "VEC3",
-          normalized: true,
-          min: [-32767, 0, -16383],
-          max: [32767, 32767, 16383],
-        },
-      ],
-      bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 8 }],
-      buffers: [{ byteLength: 12 }],
-    });
-    const jsonBuf = Buffer.from(json.padEnd(Math.ceil(json.length / 4) * 4, " "), "utf8");
-    const header = Buffer.alloc(12);
-    header.writeUInt32LE(0x46546c67, 0);
-    header.writeUInt32LE(2, 4);
-    header.writeUInt32LE(12 + 8 + jsonBuf.length + 8 + bin.length, 8);
-    const jHdr = Buffer.alloc(8);
-    jHdr.writeUInt32LE(jsonBuf.length, 0);
-    jHdr.writeUInt32LE(0x4e4f534a, 4);
-    const bHdr = Buffer.alloc(8);
-    bHdr.writeUInt32LE(bin.length, 0);
-    bHdr.writeUInt32LE(0x004e4942, 4);
-    writeFileSync(glbPath, Buffer.concat([header, jHdr, jsonBuf, bHdr, bin]));
-
-    const bounds = glbBounds(glbPath);
-    expect(bounds).not.toBeNull();
-    expect(bounds!.min[0]).toBeCloseTo(-1, 3);
-    expect(bounds!.size[0]).toBeCloseTo(2, 3);
-    expect(bounds!.size[1]).toBeCloseTo(1, 3);
-
     const doc = new Document();
     const buf = doc.createBuffer();
     const pos = doc
@@ -161,7 +103,8 @@ describe("real-asset ledger, browser, glb, lists, parts & compress fixes", () =>
     const parts = await modelParts(triGlb);
     expect(parts.tris).toBe(1);
     expect(parts.uvs).toContain("TEXCOORD_0");
-    expect(partsText(parts)).toContain("1 tris");
+    const listed = spawnSync(MC, ["real-asset", "parts", triGlb], { encoding: "utf8", windowsHide: true });
+    expect(listed.stdout).toContain("1 tris");
   });
 
   it("restores console.log cleanly across concurrent encodeKtx2Fallback calls", async () => {
@@ -176,13 +119,6 @@ describe("real-asset ledger, browser, glb, lists, parts & compress fixes", () =>
 });
 
 describe("real-asset CLI credits, unused/prune, format fallback & exit codes", () => {
-  it("falls back to png when jpg is missing in Poly Haven texture metadata", () => {
-    expect(pickPolyHavenTextureFormat({ png: { url: "https://x/a.png", size: 123 } })).toEqual({
-      format: "png",
-      file: { url: "https://x/a.png", size: 123 },
-    });
-  });
-
   it("resolves soundTimeline, choices.json, dialogue SFX, mc-sound credits, and dynamic warnings", () => {
     const tmp = makeTempDir("ra-credits-");
     const film = join(tmp, "film");
@@ -190,6 +126,7 @@ describe("real-asset CLI credits, unused/prune, format fallback & exit codes", (
     mkdirSync(join(film, "src/timelines"), { recursive: true });
     mkdirSync(join(film, "assets/public/models"), { recursive: true });
     mkdirSync(join(localVault, "sound"), { recursive: true });
+    writeFileSync(join(film, "src/scene.ts"), "");
     mkdirSync(join(localVault, "mc-sound"), { recursive: true });
 
     writeFileSync(
@@ -244,7 +181,7 @@ describe("real-asset CLI credits, unused/prune, format fallback & exit codes", (
       }),
     );
 
-    const credits = collectUsedCredits(film, { used: true, localVault });
+    const credits = usedCredits(film, localVault);
     const files = credits.rows.map((r) => r.file);
     expect(files).toContain("vault/sound/rain_bed");
     expect(files).toContain("vault/sound/door_creak");
@@ -270,11 +207,12 @@ describe("real-asset CLI credits, unused/prune, format fallback & exit codes", (
       writeFileSync(join(dir, file), "x");
       writeFileSync(join(dir, "SOURCES.json"), JSON.stringify({ [file]: { title: file, author: "A", license } }));
     };
+    writeFileSync(join(film, "src/scene.ts"), "");
     ledger(world, "lobster.glb", "CC BY 4.0");
     ledger(clips, "Standing_Idle_c9c831cf.fbx", "Mixamo (Adobe)");
     writeFileSync(join(film, "src/world.ts"), 'import { loadPart } from "film-worlds/grand-buffet";\n');
 
-    expect(collectUsedCredits(film, { used: true }).must.map((r) => r.title)).toEqual(["lobster.glb"]);
+    expect(usedCredits(film).must.map((r) => r.title)).toEqual(["lobster.glb"]);
     expect(findUnusedFilmAssets(film).unused).toEqual([]);
 
     writeFileSync(join(film, "src/world.ts"), "");
@@ -282,8 +220,7 @@ describe("real-asset CLI credits, unused/prune, format fallback & exit codes", (
   });
 
   it("exits 2 on CLI usage error and 1 on runtime error", () => {
-    const usage = spawnSync("bun", ["scripts/real-asset.ts", "not-a-command"], {
-      cwd: REPO_ROOT,
+    const usage = spawnSync(MC, ["real-asset", "not-a-command"], {
       encoding: "utf8",
       windowsHide: true,
     });
@@ -291,7 +228,7 @@ describe("real-asset CLI credits, unused/prune, format fallback & exit codes", (
 
     const corrupt = join(makeTempDir("ra-corrupt-"), "corrupt.glb");
     writeFileSync(corrupt, "not a glb");
-    const runtime = spawnSync("bun", ["scripts/real-asset.ts", "compress", corrupt], {
+    const runtime = spawnSync(MC, ["real-asset", "compress", corrupt], {
       cwd: REPO_ROOT,
       encoding: "utf8",
       windowsHide: true,
@@ -301,18 +238,8 @@ describe("real-asset CLI credits, unused/prune, format fallback & exit codes", (
 });
 
 describe("real-cast, find, asset, vault, setup_check & new_film fixes", () => {
-  it("scans nested MPFB asset subdirectories recursively and exits 2 on real-cast usage error", () => {
-    const tmp = makeTempDir("rc-browse-");
-    const nested = join(tmp, "clothes", "urban", "jacket_01");
-    mkdirSync(nested, { recursive: true });
-    writeFileSync(
-      join(nested, "jacket_01.mhclo"),
-      "# author: MakeHuman\n# license: CC0\n# tag: coat\n",
-    );
-    const items = scanMpfbAssets(tmp, ["clothes"]);
-    expect(items.some((a) => a.name.includes("jacket_01"))).toBe(true);
-
-    const usage = spawnSync("bun", ["scripts/real-cast.ts", "--bogus-flag-xyz"], {
+  it("exits 2 on real-cast usage error", () => {
+    const usage = spawnSync(MC, ["real-cast", "--bogus-flag-xyz"], {
       cwd: REPO_ROOT,
       encoding: "utf8",
       windowsHide: true,

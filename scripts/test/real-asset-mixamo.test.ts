@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { loginNeeded, type Tab } from "../real-asset/browser";
-import { heldMixamo, mixamoFile, onMixamo, searchMixamo } from "../real-asset/mixamo";
+import { onMixamo, searchMixamo } from "../real-asset/mixamo";
+import { MC } from "./mc";
 
-const CLI = join(import.meta.dir, "../real-asset.ts");
 const dirs: string[] = [];
 const tempDir = (prefix: string) => {
   const d = mkdtempSync(join(tmpdir(), prefix));
@@ -18,36 +18,6 @@ afterEach(() => {
 });
 
 const ID = "c9c68c4c-b96c-11e4-a802-0aaa78deedf9";
-
-describe("heldMixamo finds a held clip only in the variant asked for", () => {
-  const ledger = { "Female_Start_Walking_c9c68c4c.fbx": { id: ID, inplace: false } };
-
-  test("the travelling clip for a travelling request", () => {
-    expect(heldMixamo(ledger, ID, false)).toBe("Female_Start_Walking_c9c68c4c.fbx");
-  });
-
-  test("nothing for an in-place request, so the in-place version gets exported", () => {
-    expect(heldMixamo(ledger, ID, true)).toBeUndefined();
-  });
-});
-
-describe("mixamoFile names a new clip without overwriting the other variant", () => {
-  test("the plain name when it is free", () => {
-    expect(mixamoFile("Female Start Walking", ID, true, () => false)).toBe(
-      "Female_Start_Walking_c9c68c4c.fbx",
-    );
-  });
-
-  test("a variant suffix when the other variant already has the plain name", () => {
-    const taken = (f: string) => f === "Female_Start_Walking_c9c68c4c.fbx";
-    expect(mixamoFile("Female Start Walking", ID, true, taken)).toBe(
-      "Female_Start_Walking_c9c68c4c_inplace.fbx",
-    );
-    expect(mixamoFile("Female Start Walking", ID, false, taken)).toBe(
-      "Female_Start_Walking_c9c68c4c_travel.fbx",
-    );
-  });
-});
 
 type PageRead = { origin: string; token?: string; refused?: boolean; navigating?: boolean };
 const HOME: PageRead = { origin: "https://www.mixamo.com", token: "t" };
@@ -211,7 +181,7 @@ describe("Mixamo CLI offline info and in-place loop speed hint", () => {
       for (const file of Object.keys(ledger))
         if (file !== `Female_Normal_Walk_c9c68c4c${held}.fbx`) delete ledger[file];
       writeFileSync(join(dir, "SOURCES.json"), JSON.stringify(ledger));
-      const run = Bun.spawnSync(["bun", CLI, "get", `mixamo:${ID}`, ...ask, "--film", film], {
+      const run = Bun.spawnSync([MC, "real-asset", "get", `mixamo:${ID}`, ...ask, "--film", film], {
         env: {
           ...process.env,
           MC_VAULT_ROOT: local,
@@ -231,7 +201,7 @@ describe("Mixamo CLI offline info and in-place loop speed hint", () => {
     writeFileSync(join(film, "src/scene.ts"), "");
 
     const inPlace = Bun.spawnSync(
-      ["bun", CLI, "get", `mixamo:${ID}`, "--in-place", "--film", film, "--json"],
+      [MC, "real-asset", "get", `mixamo:${ID}`, "--in-place", "--film", film, "--json"],
       { env: { ...process.env, MC_VAULT_ROOT: local } },
     );
     expect(inPlace.exitCode, inPlace.stderr.toString()).toBe(0);
@@ -239,7 +209,7 @@ describe("Mixamo CLI offline info and in-place loop speed hint", () => {
     expect(report.next).toContain("speed: <m/s>");
     expect(report.next).toContain("--in-place");
 
-    const travel = Bun.spawnSync(["bun", CLI, "get", `mixamo:${ID}`, "--film", film, "--json"], {
+    const travel = Bun.spawnSync([MC, "real-asset", "get", `mixamo:${ID}`, "--film", film, "--json"], {
       env: { ...process.env, MC_VAULT_ROOT: local },
     });
     expect(travel.exitCode, travel.stderr.toString()).toBe(0);
@@ -250,7 +220,7 @@ describe("Mixamo CLI offline info and in-place loop speed hint", () => {
     const local = setupVault();
     const env = { ...process.env, MC_VAULT_ROOT: local };
 
-    const jsonRes = Bun.spawnSync(["bun", CLI, "info", `mixamo:${ID}`, "--json"], { env });
+    const jsonRes = Bun.spawnSync([MC, "real-asset", "info", `mixamo:${ID}`, "--json"], { env });
     expect(jsonRes.exitCode, jsonRes.stderr.toString()).toBe(0);
     const info = JSON.parse(jsonRes.stdout.toString());
     expect(info.name).toBe("Female Normal Walk");
@@ -267,7 +237,7 @@ describe("Mixamo CLI offline info and in-place loop speed hint", () => {
       clip: "1.17 s, in place, loops, stand",
     });
 
-    const textRes = Bun.spawnSync(["bun", CLI, "info", `mixamo:${ID}`], { env });
+    const textRes = Bun.spawnSync([MC, "real-asset", "info", `mixamo:${ID}`], { env });
     expect(textRes.exitCode, textRes.stderr.toString()).toBe(0);
     const out = textRes.stdout.toString();
     expect(out).toContain("1.17 s, forward 1.25 m/s, loops, stand");
@@ -275,7 +245,7 @@ describe("Mixamo CLI offline info and in-place loop speed hint", () => {
     expect(out).toContain(`${ID} --in-place`);
 
     const missing = Bun.spawnSync(
-      ["bun", CLI, "info", "mixamo:00000000-0000-4000-8000-000000000000"],
+      [MC, "real-asset", "info", "mixamo:00000000-0000-4000-8000-000000000000"],
       { env },
     );
     expect(missing.exitCode).toBe(2);

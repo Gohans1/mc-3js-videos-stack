@@ -6,7 +6,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -14,15 +13,12 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { strToU8, zipSync } from "fflate";
 
 import { buildLoadEvalChromeArgs, createLoadEvalProfile } from "../evals/load/profile.ts";
 import { BrowserBlocked, closeActiveBrowsers, openLoggedInTab } from "../real-asset/browser.ts";
-import { unzipFileInside, unzipInside } from "../real-asset/unzip.ts";
-import { CliFailError as RealCastCliFailError, runRealCast } from "../real-cast.ts";
-import { writeResponseToFile } from "../real-cast/setup.ts";
 import { CliFailError as ShaderCliFailError, cmdSnippet } from "../shader.ts";
 import { CHROME_HYGIENE_ARGV } from "../webview-profile.ts";
+import { MC } from "./mc";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const SCRIPTS_DIR = resolve(import.meta.dir, "..");
@@ -45,159 +41,7 @@ afterEach(async () => {
 });
 
 describe("wave11 scripts fixes", () => {
-  test("unzipFileInside streams zip entries, rejects zip-slip, and cleans FDs/partials on corrupt archives", () => {
-    const root = makeTemp("w11-unzip-");
-    const zipPath = join(root, "pack.zip");
-    const dest = join(root, "dest");
-    const payload = strToU8("hello-stream-".repeat(2000));
-    const stored = strToU8("stored-bytes");
-    const rawZip = zipSync({
-      "dir/": new Uint8Array(0),
-      "dir/nested.txt": [payload, { level: 6 }],
-      "stored.bin": [stored, { level: 0 }],
-      "empty.txt": [new Uint8Array(0), { level: 0 }],
-    });
-    writeFileSync(zipPath, rawZip);
-
-    expect(unzipInside(rawZip, "pack").map(([n]) => n)).toEqual([
-      "dir/nested.txt",
-      "stored.bin",
-      "empty.txt",
-    ]);
-
-    const extracted = unzipFileInside(zipPath, dest, "pack.zip");
-    expect(extracted).toEqual(["dir/nested.txt", "stored.bin", "empty.txt"]);
-    expect(readFileSync(join(dest, "dir/nested.txt"))).toEqual(Buffer.from(payload));
-    expect(readFileSync(join(dest, "stored.bin"))).toEqual(Buffer.from(stored));
-    expect(readFileSync(join(dest, "empty.txt")).byteLength).toBe(0);
-
-    const slipZip = join(root, "slip.zip");
-    writeFileSync(slipZip, zipSync({ "../escaped.txt": strToU8("bad") }));
-    expect(() => unzipFileInside(slipZip, join(root, "slip-dest"), "slip.zip")).toThrow(
-      /points outside/,
-    );
-    expect(existsSync(join(root, "escaped.txt"))).toBe(false);
-
-    const driveZip = join(root, "drive.zip");
-    writeFileSync(driveZip, zipSync({ "C:/escaped-drive.txt": strToU8("bad") }));
-    expect(() => unzipFileInside(driveZip, join(root, "drive-dest"), "drive.zip")).toThrow(
-      /points outside/,
-    );
-
-    const dotdotZip = join(root, "dotdot.zip");
-    writeFileSync(dotdotZip, zipSync({ "..valid.txt": strToU8("ok") }));
-    const dotdotDest = join(root, "dotdot-dest");
-    expect(unzipFileInside(dotdotZip, dotdotDest, "dotdot.zip")).toEqual(["..valid.txt"]);
-    expect(readFileSync(join(dotdotDest, "..valid.txt"), "utf8")).toBe("ok");
-
-    const truncZip = join(root, "trunc.zip");
-    const large = zipSync({ "big.bin": [strToU8("A".repeat(65536)), { level: 6 }] });
-    writeFileSync(truncZip, large.subarray(0, Math.floor(large.length / 2)));
-    const truncDest = join(root, "trunc-dest");
-    expect(() => unzipFileInside(truncZip, truncDest, "trunc.zip")).toThrow();
-    expect(existsSync(join(truncDest, "big.bin"))).toBe(false);
-    rmSync(truncDest, { recursive: true, force: true });
-    expect(existsSync(truncDest)).toBe(false);
-
-    const zeroZip = join(root, "zero.zip");
-    writeFileSync(zeroZip, new Uint8Array(0));
-    expect(() => unzipFileInside(zeroZip, join(root, "zero-dest"), "zero.zip")).toThrow(
-      /invalid zip/,
-    );
-
-    const htmlZip = join(root, "bad-gateway.zip");
-    writeFileSync(htmlZip, "<html>502 Bad Gateway</html>");
-    expect(() => unzipFileInside(htmlZip, join(root, "html-dest"), "bad-gateway.zip")).toThrow(
-      /invalid zip/,
-    );
-
-    const shortHdrZip = join(root, "short-hdr.zip");
-    writeFileSync(shortHdrZip, rawZip.subarray(0, 15));
-    expect(() => unzipFileInside(shortHdrZip, join(root, "short-hdr-dest"), "short-hdr.zip")).toThrow(
-      /invalid zip/,
-    );
-
-    const twoEntryBytes = zipSync({
-      "a.txt": [strToU8("alpha"), { level: 0 }],
-      "b.txt": [strToU8("beta-payload"), { level: 0 }],
-    });
-    let secondLocalSig = -1;
-    for (let i = 4; i + 4 <= twoEntryBytes.length; i++) {
-      if (
-        twoEntryBytes[i] === 0x50 &&
-        twoEntryBytes[i + 1] === 0x4b &&
-        twoEntryBytes[i + 2] === 0x03 &&
-        twoEntryBytes[i + 3] === 0x04
-      ) {
-        secondLocalSig = i;
-        break;
-      }
-    }
-    expect(secondLocalSig).toBeGreaterThan(0);
-    const truncSecondZip = join(root, "trunc-second.zip");
-    writeFileSync(truncSecondZip, twoEntryBytes.subarray(0, secondLocalSig + 12));
-    const truncSecondDest = join(root, "trunc-second-dest");
-    expect(() => unzipFileInside(truncSecondZip, truncSecondDest, "trunc-second.zip")).toThrow(
-      /invalid zip/,
-    );
-    expect(existsSync(join(truncSecondDest, "a.txt"))).toBe(false);
-
-    const validEmptyZip = join(root, "empty-valid.zip");
-    writeFileSync(validEmptyZip, zipSync({}));
-    expect(unzipFileInside(validEmptyZip, join(root, "empty-valid-dest"), "empty-valid.zip")).toEqual([]);
-
-    const corruptPayload = Uint8Array.from(
-      zipSync({ "corrupt.bin": [strToU8("hello-world-".repeat(4000)), { level: 6 }] }),
-    );
-    const localHeaderEnd = 30 + "corrupt.bin".length;
-    for (let i = localHeaderEnd + 10; i < localHeaderEnd + 40; i++) {
-      corruptPayload[i] = (corruptPayload[i]! ^ 0xff) & 0xff;
-    }
-    const corruptZip = join(root, "corrupt-payload.zip");
-    writeFileSync(corruptZip, corruptPayload);
-    const corruptDest = join(root, "corrupt-dest");
-    expect(() => unzipFileInside(corruptZip, corruptDest, "corrupt-payload.zip")).toThrow();
-    expect(existsSync(join(corruptDest, "corrupt.bin"))).toBe(false);
-    rmSync(corruptDest, { recursive: true, force: true });
-    expect(existsSync(corruptDest)).toBe(false);
-  });
-
-  test("writeResponseToFile streams chunks to disk and cleans .part on size mismatch or stream error", async () => {
-    const dir = makeTemp("w11-dl-");
-    const okPath = join(dir, "ok.zip");
-    const okStream = new ReadableStream<Uint8Array>({
-      start(ctrl) {
-        ctrl.enqueue(strToU8("part1-"));
-        ctrl.enqueue(strToU8("part2"));
-        ctrl.close();
-      },
-    });
-    await writeResponseToFile(new Response(okStream), okPath, "ok.zip", 11);
-    expect(readFileSync(okPath, "utf8")).toBe("part1-part2");
-    expect(readdirSync(dir).filter((f) => f.includes(".part"))).toEqual([]);
-
-    const mismatchPath = join(dir, "bad-size.zip");
-    await expect(
-      writeResponseToFile(new Response("short"), mismatchPath, "bad-size.zip", 999),
-    ).rejects.toThrow(/expected 999/);
-    expect(existsSync(mismatchPath)).toBe(false);
-    expect(readdirSync(dir).filter((f) => f.includes(".part"))).toEqual([]);
-
-    const errPath = join(dir, "stream-err.zip");
-    const failingStream = new ReadableStream<Uint8Array>({
-      start(ctrl) {
-        ctrl.enqueue(strToU8("partial"));
-        ctrl.error(new Error("network drop"));
-      },
-    });
-    await expect(writeResponseToFile(new Response(failingStream), errPath, "stream-err.zip")).rejects.toThrow(
-      /network drop/,
-    );
-    expect(existsSync(errPath)).toBe(false);
-    expect(readdirSync(dir).filter((f) => f.includes(".part"))).toEqual([]);
-  });
-
-  test("real-cast.ts unlinks staged *.blender.glb when fail() runs inside try/finally", async () => {
+  test("real-cast without a Blender names the one it looked for and leaves no person behind", () => {
     const dir = makeTemp("w11-cast-");
     const film = join(dir, "film");
     mkdirSync(join(film, "src"), { recursive: true });
@@ -216,63 +60,7 @@ describe("wave11 scripts fixes", () => {
       }),
     );
 
-    const fakeBlender = join(dir, "fake-blender.exe");
-    writeFileSync(fakeBlender, "");
-
-    const envPatch: Record<string, string> = {
-      BLENDER: fakeBlender,
-      MPFB_DATA: join(dir, "no-mpfb"),
-      APPDATA: join(dir, "appdata"),
-      XDG_CONFIG_HOME: join(dir, "xdg"),
-    };
-    const prevEnv = Object.fromEntries(Object.keys(envPatch).map((k) => [k, process.env[k]]));
-    Object.assign(process.env, envPatch);
-
-    const runFailingCast = async (stdout: string, stderr: string, status: number) => {
-      let rawPath = "";
-      let caught: unknown;
-      try {
-        await runRealCast(["--recipe", recipePath, "--film", film], {
-          spawnSyncImpl: ((_cmd: string, args: readonly string[]) => {
-            rawPath = String(args.at(-1) ?? "");
-            writeFileSync(rawPath, "partial-blender-glb");
-            return { pid: 1, output: [null, stdout, stderr], stdout, stderr, status, signal: null };
-          }) as unknown as typeof spawnSync,
-        });
-      } catch (err) {
-        caught = err;
-      }
-      return { rawPath, caught };
-    };
-
-    try {
-      const missing = await runFailingCast("CAST_MISSING hair/missing_hair\n", "", 0);
-      expect(missing.rawPath.endsWith(".blender.glb")).toBe(true);
-      expect(missing.caught).toBeInstanceOf(RealCastCliFailError);
-      expect((missing.caught as RealCastCliFailError).exitCode).toBe(1);
-      expect((missing.caught as Error).message).toContain("no hair/missing_hair in MPFB's assets");
-      expect(existsSync(missing.rawPath)).toBe(false);
-
-      const crashed = await runFailingCast("", "blender crashed\n", 1);
-      expect(crashed.rawPath.endsWith(".blender.glb")).toBe(true);
-      expect(crashed.caught).toBeInstanceOf(RealCastCliFailError);
-      expect((crashed.caught as RealCastCliFailError).exitCode).toBe(1);
-      expect((crashed.caught as Error).message).toContain("Blender failed");
-      expect(existsSync(crashed.rawPath)).toBe(false);
-    } finally {
-      for (const [k, v] of Object.entries(prevEnv)) {
-        if (v === undefined) delete process.env[k];
-        else process.env[k] = v;
-      }
-    }
-
-    const castDir = join(film, "assets/public/cast");
-    expect(existsSync(castDir)).toBe(true);
-    expect(readdirSync(castDir).filter((f) => f.endsWith(".glb"))).toEqual([]);
-
-    const cliRun = spawnSync(
-      process.execPath,
-      [join(ROOT, "scripts/real-cast.ts"), "--recipe", recipePath, "--film", film],
+    const cliRun = spawnSync(MC, ["real-cast", "--recipe", recipePath, "--film", film],
       {
         cwd: ROOT,
         env: { ...process.env, BLENDER: join(dir, "missing-blender.exe") },
@@ -282,6 +70,15 @@ describe("wave11 scripts fixes", () => {
     );
     expect(cliRun.status).toBe(1);
     expect(cliRun.stderr).toContain("no Blender at");
+    const crashed = spawnSync(MC, ["real-cast", "--recipe", recipePath, "--film", film], {
+      cwd: ROOT,
+      env: { ...process.env, BLENDER: Bun.which("hostname")!, MPFB_DATA: "", APPDATA: join(dir, "appdata") },
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    expect(crashed.status).toBe(1);
+    expect(crashed.stderr).toContain("Blender failed");
+    expect(readdirSync(join(film, "assets/public/cast"))).toEqual([]);
   });
 
   test("shader.ts cmdSnippet cleans up mc-shader-snippet-* temp dir on CliFailError", () => {

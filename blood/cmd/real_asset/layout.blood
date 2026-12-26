@@ -162,3 +162,18 @@ test "versions of one plant are found by name, those of a scan by their place" {
         assert layout_of(doc(text))?.versions == versions
     }
 }
+
+test "real downloads are laid out as they were judged by eye" {
+    // Name, pieces, whether it has bones, whether the pieces are versions of one thing.
+    let downloads: Vec<(str, str, bool, bool)> = [
+        ("{\"scene\":0,\"scenes\":[{\"nodes\":[0,1,2,3,4,5]}],\"nodes\":[{\"name\":\"SM_fern_VarA\",\"mesh\":0},{\"name\":\"SM_fern_VarA_LOD1\",\"mesh\":0,\"extras\":{\"lod\":{\"index\":1}}},{\"name\":\"Rock 01.002\",\"children\":[6]},{\"name\":\"flood_lights_cable_a_curve\"},{\"name\":\"rig_cannon_01\",\"children\":[7]},{\"name\":\"lod_only_group\",\"children\":[8]},{\"name\":\"Rock_child_mesh\",\"mesh\":0},{\"name\":\"bone_root\"},{\"name\":\"child_lod1\",\"mesh\":0,\"extras\":{\"lod\":{\"index\":1}}}]}", "SM_fern_VarA Rock_01002", false, false),
+        ("{\"scene\":0,\"scenes\":[{\"nodes\":[0,1,2]}],\"nodes\":[{\"name\":\"cannon_01_ball_01\",\"mesh\":0},{\"name\":\"cannon_01_barrel\",\"mesh\":1},{\"name\":\"rig_cannon_01\"}],\"skins\":[{\"joints\":[2]}]}", "cannon_01_ball_01 cannon_01_barrel", true, false),
+        ("{\"scene\":0,\"scenes\":[{\"nodes\":[0,1,2]}],\"nodes\":[{\"name\":\"pdpg7_LOD0_TIER2_000\",\"mesh\":0},{\"name\":\"pdpg7_LOD0_TIER2_001\",\"mesh\":1},{\"name\":\"pdpg7_LOD0_TIER2_002\",\"mesh\":2}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]},{\"primitives\":[{\"attributes\":{\"POSITION\":1}}]},{\"primitives\":[{\"attributes\":{\"POSITION\":2}}]}],\"accessors\":[{\"min\":[-3,-4,-3.5],\"max\":[3,4,0]},{\"min\":[-3.5,-3,-5],\"max\":[3.5,3,0]},{\"min\":[-2.5,-2.2,-4.2],\"max\":[2.5,2.2,0]}]}", "pdpg7_LOD0_TIER2_000 pdpg7_LOD0_TIER2_001 pdpg7_LOD0_TIER2_002", false, true),
+        ("{\"scene\":0,\"scenes\":[{\"nodes\":[0,1]}],\"nodes\":[{\"name\":\"power_box_01_door\",\"mesh\":0},{\"name\":\"power_box_01_box\",\"mesh\":1}]}", "power_box_01_door power_box_01_box", false, false),
+        ("{\"scene\":0,\"scenes\":[{\"nodes\":[0,1,2]}],\"nodes\":[{\"name\":\"vmqifgedw_LOD0_TIER2_000\",\"mesh\":0},{\"name\":\"vmqifgedw_LOD0_TIER2_001\",\"mesh\":1},{\"name\":\"vmqifgedw_LOD0_TIER2_002\",\"mesh\":2}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]},{\"primitives\":[{\"attributes\":{\"POSITION\":1}}]},{\"primitives\":[{\"attributes\":{\"POSITION\":2}}]}],\"accessors\":[{\"min\":[-77,-3,-223],\"max\":[77,4,0]},{\"min\":[0,-6,-109],\"max\":[74,1,109]},{\"min\":[-73,-11,-109],\"max\":[1,5,109]}]}", "vmqifgedw_LOD0_TIER2_000 vmqifgedw_LOD0_TIER2_001 vmqifgedw_LOD0_TIER2_002", false, false),
+    ]
+    for (text, pieces, rigged, versions) in downloads {
+        let l = layout_of(doc(text))?
+        assert std.text.join(l.pieces, " ") == pieces && l.rigged == rigged && l.versions == versions
+    }
+}

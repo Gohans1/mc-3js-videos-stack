@@ -54,3 +54,22 @@ test "a whole word in the name counts most" {
     assert w.score(["gras", "moss"]) == 1 + 1 + 2
     assert w.score(["sand"]) == 0
 }
+
+test "a word counts from the start of a word, and as a whole word also in the plural" {
+    let started: fn(str, str) -> u64 = { (text: str, query: str) -> u64 => hits(words_of(text), words_of(query)) }
+    let whole: fn(str, str) -> u64 = { (text: str, query: str) -> u64 => whole_hits(words_of(text), words_of(query)) }
+    assert started("polyhaven:sand_rocks_small_01", "rock") == 1 && started("polyhaven:ArmChair_01 Arm Chair 01", "chair") == 1
+    assert started("Bboy Uprock Indian Step", "rock") == 0 && started("Pot Enamel 01 crockery", "rock") == 0
+    assert started("Running Tired To Dizzy", "tired walk") == 1 && started("Tired Walk", "tired walk") == 2
+    assert whole("Old Car 01", "car") == 1 && whole("parked cars", "car") == 1 && whole("Carrot Cake", "car") == 0
+    assert started("mixamo:abc Walking mixamo in-place in place", "in-place") == 2
+    assert started("polyhaven:venice_sunset Venice Sunset sunrise-sunset", "sunrise-sunset") == 2
+    assert started("polyhaven:Barrel_01 Barrel 01", "Barrel_01") == 2 && started("ambientcg:AsphaltDamage001 Asphalt Damage 001", "AsphaltDamage001") == 2
+    assert whole("polyhaven:wooden_stool_02 Wooden Stool 02", "polyhaven:wooden_stool_02") == 4
+}
+
+test "whole words go before starts of words, and names before tags" {
+    let score: fn(str, str, str) -> u64 = { (name: str, more: str, query: str) -> u64 => Words { all: words_of("$name $more"), name: words_of(name) }.score(words_of(query)) }
+    assert score("Covered Car", "", "car") > score("Carrot Cake", "", "car")
+    assert score("Kloofendal 43d Clear", "hard sun at azimuth 54", "hard sun") > score("Venice Sunset", "soft light", "hard sun")
+}

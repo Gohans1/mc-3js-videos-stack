@@ -375,3 +375,34 @@ test "the largest cut-out up to the size asked for comes along once" {
     let found = alpha_pieces(offered, "2k", held)?
     assert found.len() == 1 && found[0].rel == "textures/leaf_alpha_1k.png" && found[0].size == .Some(3) && found[0].key == "polyhaven/a/leaf_alpha_1k.png"
 }
+
+test "a map packed with others comes before the single ones, and a set without colour is refused" {
+    assert texture_maps(doc("{\"Diffuse\":{},\"nor_gl\":{},\"nor_dx\":{},\"arm\":{},\"Displacement\":{}}"))? == [("diff", "Diffuse"), ("nor_gl", "nor_gl"), ("arm", "arm"), ("disp", "Displacement")]
+    assert texture_maps(doc("{\"Diffuse\":{},\"nor_gl\":{},\"arm\":{},\"Rough\":{},\"AO\":{}}"))? == [("diff", "Diffuse"), ("nor_gl", "nor_gl"), ("arm", "arm")]
+    // `me_arm` holds other channels than `arm`.
+    assert texture_maps(doc("{\"Diffuse\":{},\"nor_gl\":{},\"me_arm\":{},\"AO\":{},\"Rough\":{},\"Displacement\":{}}"))? == [("diff", "Diffuse"), ("nor_gl", "nor_gl"), ("disp", "Displacement"), ("rough", "Rough"), ("ao", "AO")]
+    assert texture_maps(doc("{\"col_1\":{},\"col_2\":{},\"col_03\":{},\"nor_gl\":{},\"arm\":{}}"))? == [("col_1", "col_1"), ("col_2", "col_2"), ("col_03", "col_03"), ("nor_gl", "nor_gl"), ("arm", "arm")]
+    assert (match try texture_maps(doc("{\"nor_gl\":{}}")) { .Ok(_) => "", .Err(h) => h.err }) == "no colour map on offer; it has nor_gl\n"
+}
+
+test "a file of the shelf gets the name a surface is read by" {
+    let files: Vec<(str, str, str, str)> = [
+        ("forest_leaves_02_diffuse_2k.jpg", "forest_leaves_02", "leaves", "leaves_diff_2k.jpg")
+        ("brown_leather_albedo_2k.jpg", "brown_leather", "leather", "leather_diff_2k.jpg")
+        ("rocks_ground_02_col_2k.jpg", "rocks_ground_02", "rocks", "rocks_diff_2k.jpg")
+        ("rocks_ground_02_height_2k.jpg", "rocks_ground_02", "rocks", "rocks_disp_2k.jpg")
+        ("brick_wall_001_displacement_2k.jpg", "brick_wall_001", "brick", "brick_disp_2k.jpg")
+        ("leather_red_02_coll1_2k.jpg", "leather_red_02", "leather_red_02", "leather_red_02_col_1_2k.jpg")
+        ("book_pattern_col2_2k.jpg", "book_pattern", "book", "book_col_2_2k.jpg")
+        ("gravel_concrete_nor_gl_2k.jpg", "gravel_concrete", "gravel", "gravel_nor_gl_2k.jpg")
+        ("gravel_concrete_rough_2k.jpg", "gravel_concrete", "gravel", "gravel_rough_2k.jpg")
+        ("gravel_concrete_ao_2k.jpg", "gravel_concrete", "gravel", "gravel_ao_2k.jpg")
+    ]
+    for (kept, id, name, want) in files { assert texture_file("polyhaven/file/$kept", id, name)? == want }
+}
+
+test "each texture set of a model brings its own cut-out" {
+    let one: fn(str) -> str = { (name: str) -> str => "{\"1k\":{\"png\":{\"url\":\"https://example.test/$name\"}}}" }
+    let found = alpha_pieces(doc("{\"opacity\":${one("lamp_opacity_1k.png")},\"glass_opacity\":${one("lamp_glass_opacity_1k.png")}}"), "1k", [])?
+    assert [p.rel.clone() for p in found] == ["textures/lamp_opacity_1k.png", "textures/lamp_glass_opacity_1k.png"]
+}

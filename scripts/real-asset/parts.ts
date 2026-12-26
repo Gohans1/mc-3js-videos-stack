@@ -12,7 +12,6 @@ import sharp from "sharp";
 import {
   type ClipFacts,
   clipFacts,
-  factsLine,
   type RigNode,
   rigClipFacts,
   type RigTrack,
@@ -401,9 +400,3 @@ async function fbxParts(path: string): Promise<ModelParts> {
 
 export const modelParts = (path: string): Promise<ModelParts> =>
   /\.fbx$/i.test(path) ? fbxParts(path) : gltfParts(path);
-
-const metres = (size: Size | null, rigged: boolean) =>
-  size ? `${size.join(" x ")} m` : rigged ? "rigged" : "no geometry";
-
-const boundsNote = (min: Size | null, max: Size | null) =>
-  min && max ? ` at [${min.join(", ")}]..[${max.join(", ")}]` : "";

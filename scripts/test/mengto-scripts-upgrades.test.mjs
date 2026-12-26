@@ -11,6 +11,7 @@ import sharp from "sharp";
 
 import { auditSurfaceSkinWeights, inspectModel } from "../real-asset/check.ts";
 import { computeRigSignature, simplifyWithAttributes, slimModel } from "../real-asset/glb.ts";
+import { MC } from "./mc.ts";
 
 const REPO = resolve(import.meta.dir, "../..");
 const pyPath = (rel) => join(REPO, rel);
@@ -18,6 +19,7 @@ const tempDirs = [];
 const makeTemp = (prefix) => { const dir = mkdtempSync(join(tmpdir(), prefix)); tempDirs.push(dir); return dir; };
 afterEach(() => { while (tempDirs.length) rmSync(tempDirs.pop(), { recursive: true, force: true, maxRetries: 4, retryDelay: 50 }); });
 
+const runMc = (args) => spawnSync(MC, args, { encoding: "utf8", timeout: 60_000 });
 function runPy(args, cwd = REPO) {
   return spawnSync("python", ["-X", "utf8", ...args], {
     cwd,
@@ -302,7 +304,7 @@ print(json.dumps({
     }
   });
 
-  test("extract-ink-alpha.py produces un-premultiplied transparent ink PNG without white halos", async () => {
+  test("tools:extract-ink-alpha produces un-premultiplied transparent ink PNG without white halos", async () => {
     const dir = makeTemp("mengto-ink-");
     const inPng = join(dir, "plate.png");
     const outPng = join(dir, "ink.png");
@@ -321,8 +323,8 @@ print(json.dumps({
     }
     await sharp(raw, { raw: { width: w, height: h, channels: 3 } }).png().toFile(inPng);
 
-    expect(runPy([pyPath("scripts/tools/extract-ink-alpha.py"), "--help"]).status).toBe(0);
-    const run = runPy([pyPath("scripts/tools/extract-ink-alpha.py"), inPng, outPng, "--top-color", "#ff0000", "--bottom-color", "#0000ff", "--pad", "4", "--json"]);
+    expect(runMc(["tools:extract-ink-alpha", "--help"]).status).toBe(0);
+    const run = runMc(["tools:extract-ink-alpha", inPng, outPng, "--top-color", "#ff0000", "--bottom-color", "#0000ff", "--pad", "4", "--json"]);
     expect(run.status, run.stderr).toBe(0);
     const meta = JSON.parse(run.stdout);
     expect(meta.mode).toBe("dark-on-light");
@@ -342,18 +344,18 @@ print(json.dumps({
     expect(data[center + 1]).toBe(0);
   }, 30_000);
 
-  test("audit-glb-motion.py validates rest cuts, >90 deg quaternion jumps, and morph edge strain", () => {
+  test("tools:audit-glb-motion validates rest cuts, >90 deg quaternion jumps, and morph edge strain", () => {
     const dir = makeTemp("mengto-glb-audit-");
     const goodGlb = join(dir, "good.glb"), i8Glb = join(dir, "i8.glb"), badGlb = join(dir, "bad.glb");
     writeFileSync(goodGlb, buildTestGlb({ jumpDeg: 20, restShiftMm: 0.01, morphScale: 0.02 }));
     writeFileSync(i8Glb, buildTestGlb({ jumpDeg: 22.5, restShiftMm: 0.01, morphScale: 0.02, rotComp: 5120 }));
     writeFileSync(badGlb, buildTestGlb({ jumpDeg: 120, jumpDeg2: 110, restShiftMm: 5.0, morphScale: 1.5 }));
 
-    expect(runPy([pyPath("scripts/tools/audit-glb-motion.py"), "--help"]).status).toBe(0);
-    const i8Run = runPy([pyPath("scripts/tools/audit-glb-motion.py"), i8Glb, "--strict"]);
+    expect(runMc(["tools:audit-glb-motion", "--help"]).status).toBe(0);
+    const i8Run = runMc(["tools:audit-glb-motion", i8Glb, "--strict"]);
     expect(i8Run.status, i8Run.stdout + i8Run.stderr).toBe(0);
     expect(JSON.parse(i8Run.stdout).ok).toBe(true);
-    const goodRun = runPy([pyPath("scripts/tools/audit-glb-motion.py"), goodGlb, "--rest-cut", "enter:hold", "--strict"]);
+    const goodRun = runMc(["tools:audit-glb-motion", goodGlb, "--rest-cut", "enter:hold", "--strict"]);
     expect(goodRun.status, goodRun.stdout + goodRun.stderr).toBe(0);
     const goodRep = JSON.parse(goodRun.stdout);
     expect(goodRep.ok).toBe(true);
@@ -362,7 +364,7 @@ print(json.dumps({
     expect(goodRep.restCuts[0].ok).toBe(true);
     expect(goodRep.morphStrain[0].warn).toBe(false);
 
-    const badRun = runPy([pyPath("scripts/tools/audit-glb-motion.py"), badGlb, "--rest-cut", "enter:hold", "--strict"]);
+    const badRun = runMc(["tools:audit-glb-motion", badGlb, "--rest-cut", "enter:hold", "--strict"]);
     expect(badRun.status).toBe(1);
     const badRep = JSON.parse(badRun.stdout);
     expect(badRep.ok).toBe(false);

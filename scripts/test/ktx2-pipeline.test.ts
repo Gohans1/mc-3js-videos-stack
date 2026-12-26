@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { MeshoptDecoder } from "meshoptimizer";
@@ -10,8 +10,8 @@ import sharp from "sharp";
 
 import { inspectModel, inspectSurfaceDir, parseKtx2Header } from "../real-asset/check.ts";
 import { encodeKtx2Fallback } from "../real-asset/compress.ts";
+import { MC } from "./mc";
 
-const REAL_ASSET = resolve(import.meta.dir, "../real-asset.ts");
 const KTX2_MAGIC = [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a];
 const temps: string[] = [];
 
@@ -96,7 +96,7 @@ describe("turnkey KTX2 compression and surface check", () => {
     const outGlb = join(dir, "out.glb");
     await io.write(inGlb, doc);
 
-    const run = spawnSync("bun", [REAL_ASSET, "compress", inGlb, outGlb, "--ktx2", "--json"], {
+    const run = spawnSync(MC, ["real-asset", "compress", inGlb, outGlb, "--ktx2", "--json"], {
       cwd: dir,
       encoding: "utf8",
       timeout: 30_000,
@@ -136,7 +136,7 @@ describe("turnkey KTX2 compression and surface check", () => {
     expect(preCheck.warnings.some((w) => w.code === "unpacked-surface")).toBe(true);
     expect(preCheck.warnings.some((w) => w.code === "unused-displacement")).toBe(true);
 
-    const run = spawnSync("bun", [REAL_ASSET, "pack-surface", dir, "--ktx2", "--json"], {
+    const run = spawnSync(MC, ["real-asset", "pack-surface", dir, "--ktx2", "--json"], {
       cwd: dir,
       encoding: "utf8",
       timeout: 30_000,
@@ -183,7 +183,7 @@ describe("turnkey KTX2 compression and surface check", () => {
     expect(rawCheck.vramMB).toBeGreaterThan(40);
     expect(rawCheck.warnings.some((w) => w.code === "heavy-textures")).toBe(true);
 
-    const comp = spawnSync("bun", [REAL_ASSET, "compress", dirRaw, "--ktx2", "--max-size", "2048", "--max-data-size", "2048", "--json"], {
+    const comp = spawnSync(MC, ["real-asset", "compress", dirRaw, "--ktx2", "--max-size", "2048", "--max-data-size", "2048", "--json"], {
       cwd: dirRaw,
       encoding: "utf8",
       timeout: 60_000,
@@ -194,7 +194,7 @@ describe("turnkey KTX2 compression and surface check", () => {
     expect(ktxCheck.vramMB).toBeLessThan(12);
     expect(ktxCheck.warnings.some((w) => w.code === "heavy-textures")).toBe(false);
 
-    const recompDir = spawnSync("bun", [REAL_ASSET, "compress", dirRaw, "--ktx2", "--json"], {
+    const recompDir = spawnSync(MC, ["real-asset", "compress", dirRaw, "--ktx2", "--json"], {
       cwd: dirRaw,
       encoding: "utf8",
       timeout: 60_000,
@@ -239,14 +239,14 @@ describe("turnkey KTX2 compression and surface check", () => {
     const outGlb2 = join(dir, "out2.glb");
     writeFileSync(srcGlb, await io.writeBinary(doc));
 
-    const first = spawnSync("bun", [REAL_ASSET, "compress", srcGlb, outGlb1, "--ktx2", "--json"], {
+    const first = spawnSync(MC, ["real-asset", "compress", srcGlb, outGlb1, "--ktx2", "--json"], {
       cwd: dir,
       encoding: "utf8",
       timeout: 30_000,
     });
     expect(first.status).toBe(0);
 
-    const second = spawnSync("bun", [REAL_ASSET, "compress", outGlb1, outGlb2, "--ktx2", "--json"], {
+    const second = spawnSync(MC, ["real-asset", "compress", outGlb1, outGlb2, "--ktx2", "--json"], {
       cwd: dir,
       encoding: "utf8",
       timeout: 30_000,

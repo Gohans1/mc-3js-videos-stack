@@ -109,3 +109,14 @@ test "people are found by name, group and description" {
     assert names(matching(rows, ["male"])) == ["rocketbox:Chef_Male_01"] && names(matching(rows, ["PROF", "chef"])) == ["rocketbox:Chef_Male_01"] && matching(rows, [" "]).len() == 2 && matching(rows, ["man"]).is_empty()
     assert Looked { made: ["a"], pictured: 2, left: 3 }.note().starts_with("sheet: a\n2 pictures, ") && Looked { made: [], pictured: 1, left: 0 }.note().ends_with("its id): open the sheet to look")
 }
+
+test "male and man are whole words, not the end of female and woman" {
+    let rows: Vec<Row> = [
+        Row { name: "man_middle", who: "man, about 45, work overalls" }, Row { name: "rocketbox:Construction_Male_01", who: "construction male", group: "Professions" }
+        Row { name: "rocketbox:Police_Female_01", who: "police female", group: "Professions" }, Row { name: "rocketbox:Male_Adult_08", who: "male adult", group: "Adults" }
+        Row { name: "woman_old", who: "woman, about 70" }, Row { name: "rocketbox:Female_Adult_01", who: "female adult" }
+    ]
+    let found: fn(Vec<Row>, str) -> str = { (rows: Vec<Row>, query: str) -> str => std.text.join([row.name.clone() for row in matching(rows, [word.clone() for word in query.split(" ")])], " ") }
+    assert found(rows, "CONSTRUCTION") == "rocketbox:Construction_Male_01" && found(rows, "professions female") == "rocketbox:Police_Female_01" && found(rows, "overalls") == "man_middle"
+    assert found(rows, "construction female") == "" && found(rows, "male adult") == "rocketbox:Male_Adult_08" && found(rows, "man") == "man_middle"
+}

@@ -106,6 +106,18 @@ test "the newest Blender that is new enough is taken" {
     }
 }
 
+test "the assets of the newest Blender are taken, unless MPFB_DATA names a folder" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        assert mpfb_data(.None).is_none()
+        let base = js.path.join(js.path.join(std.sys.home_dir() ?? ".", "AppData/Roaming"), "Blender Foundation/Blender")
+        for name in ["4.2", "5.2", "10.0"] { std.sys.Fs.make_dir_all(js.path.join(base, "$name/extensions/.user/user_default/mpfb/data"))? }
+        std.sys.Fs.make_dir_all(js.path.join(base, "11.0/extensions"))?
+        assert js.path.posix(mpfb_data(.None) ?? "").ends_with("/Blender/10.0/extensions/.user/user_default/mpfb/data")
+        std.sys.Fs.make_dir_all("C:\\own")?
+        assert mpfb_data(.Some("C:\\own")) == Option.Some("C:\\own") && js.path.posix(mpfb_data(.Some("C:\\gone")) ?? "").contains("/10.0/")
+    }
+}
+
 test "a mark is read to the end of its line" {
     assert marked("x\nCAST_MISSING clothes/a b\r\nCAST_MISSING c", "CAST_MISSING") == Option.Some("clothes/a b") && marked("CAST_OK", "CAST_MISSING").is_none()
 }

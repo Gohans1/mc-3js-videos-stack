@@ -16,8 +16,8 @@ const ROOT = resolve(import.meta.dir, "../..");
 const SCRIPTS_DIR = join(ROOT, "scripts");
 const SHEET_PY = join(ROOT, "scripts/review/sheet.py");
 const REVIEW_DIR = join(ROOT, "scripts/review");
+const COMPRESS_TS = join(ROOT, "scripts/real-asset/compress.ts");
 const REFERENCE_MJS = join(ROOT, "scripts/review/reference.mjs");
-const REAL_ASSET_TS = join(ROOT, "scripts/real-asset.ts");
 const PYTHON = Bun.which("python") ?? Bun.which("python3") ?? "python";
 
 const temps: string[] = [];
@@ -266,32 +266,26 @@ describe("wave18 scripts fixes", () => {
   );
 
   test(
-    "real-asset.ts synchronously removes tracked ra-ktx2-* and ra-surf-ktx2-* scratch dirs on signal",
+    "a scratch folder of a KTX2 pack is gone when the process ends, also when it ends itself early",
     () => {
-      const dir = makeTemp("w18-ra-sig-");
-      const scratch1 = mkdtempSync(join(dir, "ra-ktx2-"));
-      const scratch2 = mkdtempSync(join(dir, "ra-surf-ktx2-"));
-      const missing = join(dir, "ra-ktx2-gone");
-      writeFileSync(join(scratch1, "temp.png"), "x");
-      writeFileSync(join(scratch2, "temp.ktx2"), "y");
-
       const script = [
-        `import { activeKtx2ScratchDirs, onSignal } from ${JSON.stringify(REAL_ASSET_TS)};`,
-        `activeKtx2ScratchDirs.add(${JSON.stringify(scratch1)});`,
-        `activeKtx2ScratchDirs.add(${JSON.stringify(scratch2)});`,
-        `activeKtx2ScratchDirs.add(${JSON.stringify(missing)});`,
-        "process.on('SIGTERM', () => onSignal(143));",
-        "process.emit('SIGTERM', 'SIGTERM');",
+        `import { writeFileSync } from "node:fs";`,
+        `import { join } from "node:path";`,
+        `import { scratchDir } from ${JSON.stringify(COMPRESS_TS)};`,
+        `const dirs = [scratchDir("ra-ktx2-"), scratchDir("ra-surf-ktx2-")];`,
+        `writeFileSync(join(dirs[0], "temp.png"), "x");`,
+        `console.log(JSON.stringify(dirs));`,
+        `process.exit(143);`,
       ].join("\n");
-
       const run = spawnSync(process.execPath, ["-e", script], {
         cwd: ROOT,
         encoding: "utf8",
         timeout: 15_000,
       });
-      expect(run.status).toBe(143);
-      expect(existsSync(scratch1)).toBe(false);
-      expect(existsSync(scratch2)).toBe(false);
+      expect(run.status, run.stderr).toBe(143);
+      const dirs = JSON.parse(run.stdout) as string[];
+      expect(dirs).toHaveLength(2);
+      for (const dir of dirs) expect(existsSync(dir)).toBe(false);
     },
     20_000,
   );

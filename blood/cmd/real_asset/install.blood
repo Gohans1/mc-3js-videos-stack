@@ -176,8 +176,8 @@ priv fn install_asset(mut run: Install, mut browser: Browser, one: std.json.Valu
 
 /// Makes a person the shelf does not hold.
 priv fn build_person(run: Install, name: str) needs { std.sys.Process } fails { args.Halt } {
-    let cmd = std.sys.Command { program: "bun", args: [js.path.join(run.d.v.root, "scripts/real-cast.ts"), name.clone(), "--film", run.film.clone()], cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: 600000000000 }
-    let done = std.sys.Process.run_status(cmd) catch { e => fail broken("bun did not run (${e.kind.message()})") }
+    let cmd = std.sys.Command { program: js.path.join(run.d.v.root, "dist/bin/mc.exe"), args: ["real-cast", name.clone(), "--film", run.film.clone()], cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: 600000000000 }
+    let done = std.sys.Process.run_status(cmd) catch { e => fail broken("mc did not run (${e.kind.message()})") }
     if done.status is .Code { code: 0 } { return }
     fail broken("real-cast $name failed (exit ${proc.exit_code(done.status)}): ${(if done.stderr.is_empty() { done.stdout } else { done.stderr }).trim()}")
 }

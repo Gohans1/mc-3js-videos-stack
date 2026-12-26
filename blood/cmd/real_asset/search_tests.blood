@@ -107,3 +107,13 @@ test "info names the licence, and offers get only for what a film may have" {
         assert said(["info", "polyhaven:nope"])?.starts_with("2 Poly Haven has no nope (use the exact case-sensitive id")
     }
 }
+
+test "Sketchfab fails only when no licence brought an answer" {
+    let replies: Vec<web.Reply> = [web.Reply { url: "api.sketchfab.com", status: 403, body: "" }]
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded(replies) } {
+        std.sys.Fs.make_dir_all("C:\\r")?
+        std.sys.write_text("C:\\r\\.env.local", "SKETCHFAB_API_TOKEN=t0")?
+        let why = said(["search", "box", "--source", "sketchfab"])?
+        assert why.starts_with("1 ") && why.contains("answered 403") && !why.contains("t0")
+    }
+}

@@ -125,6 +125,9 @@ pub fn Built.json(b: Built) -> std.json.Value {
     o.finish()
 }
 
+/// How a film loads a Rocketbox person, whose hair needs combing.
+priv fn groomed(file: str) -> str { "castPerson(\"cast/$file\", { realism: { groomHair: true } })" }
+
 /// What to write in the film for the people that were built.
 priv fn next_line(built: Vec<Built>) -> str {
     let calls: Vec<str> = []
@@ -179,7 +182,7 @@ priv fn build(a: Asked, d: Desk, book: std.json.Value, people: Vec<Avatar>) -> s
         write_row(dir, file, row)?
         let bytes = (std.sys.Fs.stat(out) catch { e => fail unread(e) }).len
         let mb = js.rounded(bytes.to_f64() / 1000000.0, 1)
-        built.push(Built { name: name.clone(), file: "assets/public/cast/$file", mb, call: if avatar.is_some() { "castPerson(\"cast/$file\", { realism: { groomHair: true } })" } else { "" } })
+        built.push(Built { name: name.clone(), file: "assets/public/cast/$file", mb, call: if avatar.is_some() { groomed(file) } else { "" } })
         if !a.json { std.sys.Stdio.write_out("wrote assets/public/cast/$file (${js.number(mb)} MB)\n") catch { e => fail unread(e) } }
     }
     if a.json {
@@ -215,4 +218,27 @@ test "the next step names a call for each kind of person" {
     let of: fn(str) -> Built = { (call: str) -> Built => Built { name: "a", file: "f", mb: 1.0, call: call.clone() } }
     assert next_line([of("A"), of("B"), of("")]).starts_with("next: A (the same look for each Rocketbox person) and castPerson(\"cast/<name>.glb\"), then perform")
     assert next_line([of("")]).starts_with("next: castPerson(\"cast/<name>.glb\"), then") && next_line([of("A")]).starts_with("next: A, then")
+    assert next_line([of(groomed("Test_Person_01.glb"))]).starts_with("next: castPerson(\"cast/Test_Person_01.glb\", { realism: { groomHair: true } }), then")
+}
+
+test "a person is booked only when every part names a free licence" {
+    let one: fn(str, str) -> Person = { (skin: str, worn: str) -> Person => Person { name: "p", data: std.json.Value.parse("{\"who\":\"test\",\"skin\":\"$skin\",\"assets\":[$worn]}") ?? std.json.Value.Null } }
+    let shoes = "[\"clothes\",\"shoes02\"]"
+    let plain = row_of(one("young", shoes), "CAST_CREDIT skins/young|unknown|CC0\nCAST_CREDIT clothes/shoes02|MakeHuman|CC0\nCAST_OK out.glb\n")?
+    assert js.json.str(plain, "title") == Option.Some("p: test") && js.json.str(plain, "license") == Option.Some("CC0 1.0") && js.json.str(plain, "changes") == Option.Some("skin young; clothes/shoes02")
+    assert js.json.str(plain, "licenseUrl") == Option.Some("https://creativecommons.org/publicdomain/zero/1.0/")
+    let by = row_of(one("custom", shoes), "CAST_CREDIT skins/custom|Jane Doe|CC BY 4.0\nCAST_CREDIT clothes/shoes02|Bob|CC0\n")?
+    assert js.json.str(by, "author") == Option.Some("MakeHuman community; clothes, hair and skin by Jane Doe, Bob (built with MPFB 2)") && js.json.str(by, "license") == Option.Some("CC BY 4.0")
+    let pants = row_of(one("asian", "[\"clothes\",\"pants\"]"), "CAST_CREDIT skins/asian|unknown|CC0\nCAST_CREDIT clothes/pants|Cortu Johnstone|CC0\n")?
+    assert js.json.str(pants, "author") == Option.Some("MakeHuman community; clothes, hair and skin by Cortu Johnstone (built with MPFB 2)")
+    let refused: Vec<(str, str)> = [
+        ("CAST_CREDIT skins/s|unknown|unknown\nCAST_CREDIT clothes/shoes02|x|CC0\n", "skins/s"),
+        ("CAST_CREDIT clothes/shoes02|MakeHuman|CC0\nCAST_OK out.glb\n", "skins/s"),
+        ("CAST_CREDIT skins/s|unknown|CC0\nCAST_CREDIT clothes/shoes02|Tio Megaman X|AGPL3 (see also http://www.CC0\n", "clothes/shoes02"),
+        ("CAST_CREDIT skins/s|unknown|CC0\nCAST_CREDIT clothes/shoes02|grinsegold|CC-BY-NC-SA\n", "clothes/shoes02"),
+    ]
+    for (log, part) in refused {
+        let why = match try row_of(one("s", shoes), log) { .Ok(_) => "", .Err(h) => h.err }
+        assert why.contains(part) && why.contains(".mhclo/.mhmat header")
+    }
 }
