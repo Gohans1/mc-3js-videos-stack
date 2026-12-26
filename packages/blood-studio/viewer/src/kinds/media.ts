@@ -1,4 +1,5 @@
 
+import { LOOK } from "../look";
 import { fetchBytes, type FilePart, fileUrl, refusal } from "../files";
 import type { Control, Fact } from "../messages";
 import { type OpenContext, type Opener, type View, type ViewCommand, ViewerError } from "../session";
@@ -64,7 +65,7 @@ function waveform(host: HTMLElement, poster: string | undefined, seek: (fraction
   let peaks: Float32Array | null = null;
   let picture: HTMLImageElement | null = null;
   let position = 0;
-  let color = "#b9bcc6";
+  let color: string = LOOK.soft;
   const draw = () => {
     const ratio = Math.min(window.devicePixelRatio, 2);
     const width = Math.max(1, Math.round(host.clientWidth * ratio));
@@ -80,7 +81,7 @@ function waveform(host: HTMLElement, poster: string | undefined, seek: (fraction
         let peak = 0;
         for (let k = from; k < to; k++) peak = Math.max(peak, peaks[k]!);
         const tall = Math.max(2, peak * height * 0.7);
-        g.fillStyle = i / bars < position ? "#5b9dff" : color;
+        g.fillStyle = i / bars < position ? LOOK.accentLine : color;
         g.fillRect(i * 3, (height - tall) / 2, 2, tall);
       }
     } else {
@@ -91,7 +92,7 @@ function waveform(host: HTMLElement, poster: string | undefined, seek: (fraction
         g.fillStyle = color;
         g.fillRect(0, height / 2 - 1, width, 2);
       }
-      g.fillStyle = "#5b9dff";
+      g.fillStyle = LOOK.accentLine;
       g.fillRect(width * position - ratio, 0, 2 * ratio, height);
     }
   };
@@ -117,7 +118,7 @@ function waveform(host: HTMLElement, poster: string | undefined, seek: (fraction
       draw();
     },
     theme(next: "light" | "dark") {
-      color = next === "dark" ? "#b9bcc6" : "#565a66";
+      color = next === "dark" ? LOOK.soft : LOOK.light.ink;
       draw();
     },
     fill(samples: Float32Array) {

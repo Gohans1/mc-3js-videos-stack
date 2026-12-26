@@ -5,6 +5,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 import { ContactShadow } from "./contact-shadow";
 import { fitDistance } from "./framing";
+import { LOOK } from "./look";
 import type { Choice, Theme, ViewerStats } from "./messages";
 import type { Capture } from "./session";
 
@@ -24,7 +25,7 @@ export const ANGLES: readonly (Choice & { from: readonly [number, number, number
 export const angleDirection = (id: string) =>
   new THREE.Vector3(...(ANGLES.find((a) => a.id === id) ?? ANGLES[0]!).from).normalize();
 
-const BACKGROUND: Record<Theme, number> = { dark: 0x1d1e22, light: 0xe6e7ea };
+const BACKGROUND: Record<Theme, string> = { dark: LOOK.backdrop, light: LOOK.light.backdrop };
 const FOV = 30;
 const SCALES = [1, 0.8, 0.65, 0.5];
 const SLOW_FRAME_MS = 24;

@@ -64,6 +64,19 @@ priv fn shortcuts(mut v: ui.View<app.Msg>, look: app.Palette) {
     })
 }
 
+priv fn colours(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, h: f32) {
+    let label = if s.light { "Dark colours" } else { "Light colours" }
+    v.rect("line over colours", ui.Box { h: .Fixed(1.0), style: look.line })
+    v.row("colours", ui.Box { h: .Fixed(h + 12.0), align: .Center, pad: ui.Insets.xy(SIDE_PAD, 6.0) }, |mut v| {
+        v.row("switch", ui.Box { h: .Fixed(h), align: .Center, style: look.row }, |mut v| {
+            v.on_click(.ToggleLight)
+            v.describe(0u8, "Use ${if s.light { "dark" } else { "light" }} colours")
+            v.text_box("sign", "◐", .Fixed(ARROW_W), .Fixed(18.0), look.sign)
+            v.text_box("label", label, .Fill, .Fixed(18.0), look.body)
+        })
+    })
+}
+
 pub fn sidebar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, touch: bool) {
     let h = if touch { ROW_TOUCH_H } else { ROW_H }
     v.col("side", ui.Box { w: .Fixed(app.SIDEBAR_W), h: .Fill, style: look.side }, |mut v| {
@@ -89,6 +102,7 @@ pub fn sidebar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, touch: 
             }
         })
         if !touch { shortcuts(mut v, look) }
+        colours(s, mut v, look, h)
     })
 }
 

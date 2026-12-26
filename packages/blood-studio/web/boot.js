@@ -186,6 +186,11 @@ const PERFORM = {
   Title({ text }) { document.title = text },
   Announce: ({ text, urgent }) => app.announce(text, !urgent),
   Keep: draft => drafts.keep(draft),
+  KeepLook({ light }) {
+    const look = light ? 'light' : 'dark'
+    wear(look)
+    try { localStorage.setItem('blood-studio/look', look) } catch (error) { console.warn(`This browser keeps no choice of colours: ${error.message}`) }
+  },
   Copy: ({ text }) => navigator.clipboard.writeText(text).then(() => push('Copied'), () => report(Error(NO_CLIPBOARD))),
   Visit: ({ url }) => { window.open(url, '_blank', 'noopener') },
   Address({ path }) {
@@ -232,10 +237,7 @@ async function readFolders() {
   return version
 }
 
-const light = matchMedia('(prefers-color-scheme: light)')
-const scheme = () => push({ Scheme: { light: light.matches } })
-light.addEventListener('change', scheme)
-scheme()
+push({ Look: { light: document.documentElement.dataset.look === 'light' } })
 measureFonts()
 if (location.hash) route()
 // Without an answer now, the first event names a version that is not this one, and it is read then.

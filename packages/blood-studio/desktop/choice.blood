@@ -1,0 +1,35 @@
+namespace desktop
+
+/// Light colours, chosen in this window: the file is there or it is not.
+pub struct Choice { pub dir: str }
+
+priv fn Choice.file(c: desktop.Choice) -> str { std.path.join(c.dir, "light") }
+
+pub fn Choice.light(c: desktop.Choice) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(c.file())? } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn Choice.keep(c: desktop.Choice, light: bool) needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        if light {
+            std.sys.Fs.make_dir_all(c.dir)?
+            std.sys.Fs.write_atomic(c.file(), std.bytes.of_str("light\n"))?
+        } else if std.sys.Fs.exists(c.file())? {
+            std.sys.Fs.remove(c.file())?
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("the choice of colours is not kept in ${c.dir}: $kind")
+    }
+}
+
+test "light colours stay chosen after a restart, until dark is chosen" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let choice = desktop.Choice { dir: "data" }
+        assert !choice.light()
+        choice.keep(true)
+        assert choice.light()
+        choice.keep(false)
+        choice.keep(false)
+        assert !choice.light()
+    }
+}

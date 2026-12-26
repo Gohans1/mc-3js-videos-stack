@@ -1,0 +1,33 @@
+namespace app
+
+priv fn far(mut weak: Vec<str>, least: f32, over: Vec<u32>, fore: u32, name: str) {
+    for i in 0..over.len() {
+        let ratio = ui.tokens.contrast_ratio(fore, over[i])
+        if ratio < least { weak.push("$name on surface $i: $ratio, not $least") }
+    }
+}
+
+/// Every pair of `c` that meets on the screen and is too close.
+priv fn weak_in(c: Colors) -> Vec<str> {
+    let weak: Vec<str> = []
+    let everywhere: Vec<u32> = [c.ground, c.panel, c.raised, c.lifted, c.held, c.chosen, c.warning_ground]
+    far(mut weak, 4.5, everywhere.clone(), c.ink, "ink")
+    far(mut weak, 4.5, everywhere.clone(), c.warning, "warning")
+    far(mut weak, 4.5, [c.ground, c.panel, c.raised, c.lifted, c.chosen, c.warning_ground], c.soft, "soft")
+    far(mut weak, 4.5, [c.ground, c.panel, c.raised, c.lifted, c.chosen], c.faint, "faint")
+    // The arrow of a folder, for as long as it is held down.
+    far(mut weak, 3.0, [c.held], c.faint, "sign")
+    far(mut weak, 4.5, [c.ground, c.panel, c.raised, c.lifted], c.accent_ink, "accent_ink")
+    far(mut weak, 4.5, [c.accent, c.accent_hover, c.accent_held], c.on_accent, "on_accent")
+    far(mut weak, 4.5, [c.ground, c.raised, c.lifted, c.held, c.chosen], c.favorite, "favorite")
+    far(mut weak, 3.0, [c.ground, c.panel, c.raised], c.edge, "edge")
+    far(mut weak, 3.0, [c.ground, c.chosen], c.accent_line, "accent_line")
+    far(mut weak, 3.0, [c.ground], c.grip, "grip")
+    weak
+}
+
+test "every pair of colours that meets on the screen is far enough apart" {
+    assert std.text.join(weak_in(DARK), "; ") == ""
+    assert std.text.join(weak_in(LIGHT), "; ") == ""
+    assert ui.tokens.contrast_ratio(ON_BACKDROP, BACKDROP) >= 4.5
+}

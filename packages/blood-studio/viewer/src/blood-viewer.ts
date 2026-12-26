@@ -1,4 +1,5 @@
 
+import { LOOK } from "./look";
 import { parseCommand, type ViewerCommand, type Theme, type ViewerEvent, type ViewerStats } from "./messages";
 import { KINDS } from "./registry";
 import { createSession, type Surfaces, ViewerError } from "./session";
@@ -104,8 +105,8 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
     },
     setTheme(next) {
       theme = next;
-      root.style.background = theme === "dark" ? "#1d1e22" : "#e6e7ea";
-      notice.style.color = theme === "dark" ? "#d8d9de" : "#2b2d33";
+      root.style.background = (theme === "dark" ? LOOK : LOOK.light).backdrop;
+      notice.style.color = (theme === "dark" ? LOOK : LOOK.light).ink;
       stage?.setTheme(theme);
     },
     setVisible(next) {

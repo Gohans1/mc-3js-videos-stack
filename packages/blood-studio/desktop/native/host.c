@@ -308,13 +308,6 @@ void bsd_wake(void) {
     if (g_host) ui_win_post_wake(g_host);
 }
 
-uint32_t bsd_light_scheme(void) {
-    DWORD light = 0, size = sizeof light;
-    RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                 L"AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &light, &size);
-    return light != 0;
-}
-
 uint64_t bsd_uptime_us(void) {
     FILETIME created, exited, kernel, user, now;
     GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);

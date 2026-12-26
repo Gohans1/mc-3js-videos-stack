@@ -69,6 +69,7 @@ pub struct Model {
     /// Web slots whose content the host already shows beneath the surface, so they need no placeholder.
     pub live: Set<u32> = Set.new()
     pub native: bool = false
+    /// Dark until the person chooses light; the host keeps the choice on this device.
     pub light: bool = false
     /// The note a person copies to let go of it.
     pub rescuing: str = ""
@@ -120,6 +121,7 @@ pub enum Msg {
     /// Sent a moment after a `Copy`; only the newest one puts the button back.
     CopyShown(u64)
     ToggleDrawer
+    ToggleLight
     Dismiss
 }
 
@@ -155,8 +157,8 @@ pub enum Inbound {
     /// `why` is empty when nothing answered.
     FavoriteFailed { uid: str, favorite: bool, why: str }
     Copied
-    /// Whether the person's system is set to light.
-    Scheme { light: bool }
+    /// What an earlier `KeepLook` stored.
+    Look { light: bool }
     /// The advances of the host's interface font at one point, from the space to the tilde, in its
     /// regular and its semibold weight.
     Fonts { regular: Vec<f32>, semibold: Vec<f32> }
@@ -176,6 +178,8 @@ pub enum Effect {
     Ask
     /// Store `draft` on this device under `id`, or remove it when it is empty.
     Keep { id: str, draft: str }
+    /// Store on this device which colours the person chose, and use them outside the app's surface too.
+    KeepLook { light: bool }
     Copy { text: str }
     /// Open a web page outside the app.
     Visit { url: str }
@@ -437,6 +441,10 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
         .Visit(url) => { if url.starts_with("http") { model.outbox.push(.Visit { url }) } }
         .CopyShown(copy) => if copy == model.copies { model.copied = false }
         .ToggleDrawer => { model.drawer = !model.drawer }
+        .ToggleLight => {
+            model.light = !model.light
+            model.outbox.push(.KeepLook { light: model.light })
+        }
         .Dismiss => {
             if model.drawer {
                 model.drawer = false
@@ -563,7 +571,7 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
             model.desk.forget(uid)
             keep(mut model, uid)
         }
-        .Scheme { light } => { model.light = light }
+        .Look { light } => { model.light = light }
         .Fonts { regular, semibold } => {
             if regular.len() == 95 { model.fonts.regular.ascii = move regular }
             if semibold.len() == 95 { model.fonts.semibold.ascii = move semibold }

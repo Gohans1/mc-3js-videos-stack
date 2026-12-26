@@ -2,8 +2,8 @@
 /// and declares no colour of its own.
 ///
 /// Surfaces rise in steps from the ground the pictures lie on. Text has three strengths. The accent
-/// marks what is chosen and the one main action, amber a favourite, coral a warning. Every text on
-/// every surface it is used on has a contrast of 4.5 to 1 or more, in both sets.
+/// marks what is chosen, what leads somewhere and the one main action; yellow is a favourite, red a
+/// warning. `style_tests.blood` measures every pair that meets on the screen, in both sets.
 namespace app
 
 priv struct Colors {
@@ -16,6 +16,8 @@ priv struct Colors {
     line: u32
     /// Encloses something to press or to write in: 3 to 1 on every surface.
     edge: u32
+    /// The handle of the scroll bar.
+    grip: u32
     ink: u32
     soft: u32
     faint: u32
@@ -26,62 +28,63 @@ priv struct Colors {
     accent_line: u32
     accent_ink: u32
     chosen: u32
-    amber: u32
-    coral: u32
+    favorite: u32
+    warning: u32
     /// Behind words that say writing is closed.
-    alarm: u32
+    warning_ground: u32
 }
 
 const DARK: Colors = Colors {
-    ground: 0x0F1012
-    panel: 0x151619
-    raised: 0x1D1E22
-    lifted: 0x26272D
-    held: 0x32343C
-    line: 0x2A2B31
-    edge: 0x6E7280
-    ink: 0xECEDF0
-    soft: 0xA8ABB6
-    faint: 0x9094A0
-    accent: 0x4F5BCB
-    accent_hover: 0x4852BB
-    accent_held: 0x414AA8
-    on_accent: 0xECEDF0
-    accent_line: 0x7C88F0
-    accent_ink: 0xB4BDFF
-    chosen: 0x282C47
-    amber: 0xF2C14E
-    coral: 0xFF9D7A
-    alarm: 0x4A2A22
+    ground: BLACK
+    panel: BASE_950
+    raised: BASE_900
+    lifted: BASE_850
+    held: BASE_800
+    line: BASE_850
+    edge: BASE_500
+    grip: BASE_600
+    ink: BASE_200
+    soft: BASE_300
+    faint: BASE_400
+    accent: BLUE_600
+    accent_hover: BLUE_500
+    accent_held: BLUE_700
+    on_accent: PAPER
+    accent_line: BLUE_400
+    accent_ink: BLUE_200
+    chosen: BLUE_850
+    favorite: YELLOW_300
+    warning: RED_200
+    warning_ground: RED_900
 }
 
 const LIGHT: Colors = Colors {
-    ground: 0xFBFBFC
-    panel: 0xF2F3F6
-    raised: 0xE9EAEF
-    lifted: 0xDFE1E8
-    held: 0xCDD0DA
-    line: 0xD9DBE2
-    edge: 0x7A7E8B
-    ink: 0x1A1B20
-    soft: 0x474A55
-    faint: 0x555965
-    accent: 0x4F5BCB
-    accent_hover: 0x4852BB
-    accent_held: 0x414AA8
-    on_accent: 0xFFFFFF
-    accent_line: 0x5560D2
-    accent_ink: 0x3B46B4
-    chosen: 0xDADEFB
-    amber: 0x745000
-    coral: 0x9C3410
-    alarm: 0xFBDCD0
+    ground: PAPER
+    panel: BASE_50
+    raised: BASE_100
+    lifted: BASE_150
+    held: BASE_200
+    line: BASE_150
+    edge: BASE_600
+    grip: BASE_500
+    ink: BLACK
+    soft: BASE_800
+    faint: BASE_700
+    accent: BLUE_600
+    accent_hover: BLUE_700
+    accent_held: BLUE_800
+    on_accent: PAPER
+    accent_line: BLUE_600
+    accent_ink: BLUE_700
+    chosen: BLUE_100
+    favorite: YELLOW_800
+    warning: RED_700
+    warning_ground: RED_100
 }
 
-/// The backdrop every picture and the viewer were drawn on, in both sets.
-const BACKDROP: u32 = 0x1D1E22
-const ON_BACKDROP: u32 = 0x9094A0
-const SCRIM: u32 = 0x000000
+/// Words on the ground of the pictures, which is dark in both sets.
+const ON_BACKDROP: u32 = BASE_400
+const SCRIM: u32 = BLACK
 
 const RADIUS: f32 = 7.0
 /// Around the corners of its picture.
@@ -179,15 +182,15 @@ pub fn palette(mut v: ui.View<app.Msg>, light: bool) -> app.Palette {
         row_on: v.style(pressable(c, .Some(c.chosen), c.chosen, c.chosen))
         quiet: v.style(pressable(c, .None, c.lifted, c.held))
         button: v.style(pressable(c, .Some(c.lifted), c.held, c.lifted))
-        button_on: v.style(ui.Style { color: .Some(rgb(c.amber)), ..pressable(c, .Some(c.lifted), c.held, c.lifted) })
+        button_on: v.style(ui.Style { color: .Some(rgb(c.favorite)), ..pressable(c, .Some(c.lifted), c.held, c.lifted) })
         accent: v.style(ui.Style { color: .Some(rgb(c.on_accent)), font: ui.Font.sized(app.STRONG.size, ui.FACE_SEMIBOLD), ..pressable(c, .Some(c.accent), c.accent_hover, c.accent_held) })
         chip: v.style(ui.Style { radius: app.CHIP_H / 2.0, ..pressable(c, .Some(c.raised), c.lifted, c.held) })
         chip_on: v.style(ui.Style { radius: app.CHIP_H / 2.0, ..pressable(c, .Some(c.chosen), c.chosen, c.chosen) })
         box: v.style(ui.Style { bg: .Some(rgb(c.raised)), radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.edge)), ..letters(app.BODY, c.ink) })
         field: v.style(ui.Style { bg: .Some(rgb(c.raised)), radius: RADIUS, ..letters(app.BODY, c.ink) })
         toast: v.style(ui.Style { bg: .Some(rgb(c.held)), radius: RADIUS, overlay: true, blocks_input: false, fade_enter: true, fade_exit: true, shadow_blur: 24.0, shadow_dy: 6.0, shadow_alpha: 0.5, transition: swift })
-        locked: v.style(ui.Style { bg: .Some(rgb(c.ground)), radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.coral)), ..letters(app.BODY, c.ink) })
-        banner: v.style(ui.Style { bg: .Some(rgb(c.alarm)) })
+        locked: v.style(ui.Style { bg: .Some(rgb(c.ground)), radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.warning)), ..letters(app.BODY, c.ink) })
+        banner: v.style(ui.Style { bg: .Some(rgb(c.warning_ground)) })
         closed: v.style(ui.Style { radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.edge)) })
         closed_text: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.BODY, c.faint) })
         head: v.style(letters(app.HEAD, c.ink))
@@ -200,17 +203,17 @@ pub fn palette(mut v: ui.View<app.Msg>, light: bool) -> app.Palette {
         small_on: v.style(letters(app.SMALL, c.soft))
         small_right_on: v.style(ui.Style { text_align: .Some(.Right), ..letters(app.SMALL, c.soft) })
         small_link: v.style(ui.Style { hover_color: .Some(rgb(c.ink)), inherit_hover: true, ..letters(app.SMALL, c.faint) })
-        warning: v.style(letters(app.SMALL, c.coral))
-        warning_body: v.style(letters(app.BODY, c.coral))
+        warning: v.style(letters(app.SMALL, c.warning))
+        warning_body: v.style(letters(app.BODY, c.warning))
         small_right: v.style(ui.Style { text_align: .Some(.Right), ..letters(app.SMALL, c.faint) })
         small_center: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SMALL, c.faint) })
         on_picture: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SMALL, ON_BACKDROP) })
         sign: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SIGN, c.faint) })
         hint: v.style(ui.Style { opacity: 0.0, hover_opacity: .Some(1.0), inherit_hover: true, text_align: .Some(.Right), ..letters(app.SMALL, c.soft) })
         label: v.style(letters(app.LABEL, c.faint))
-        star: v.style(letters(app.BODY, c.amber))
+        star: v.style(letters(app.BODY, c.favorite))
         link: v.style(letters(app.BODY, c.accent_ink))
-        grip: v.style(ui.Style { bg: .Some(rgb(c.held)), hover_bg: .Some(rgb(c.edge)), inherit_hover: true, radius: 3.0 })
+        grip: v.style(ui.Style { bg: .Some(rgb(c.grip)), hover_bg: .Some(rgb(c.edge)), inherit_hover: true, radius: 3.0 })
     }
 }
 

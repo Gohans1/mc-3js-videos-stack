@@ -178,7 +178,7 @@ priv fn request_pictures(
 }
 
 /// Hands the app's effects to the workers and the page; returns the text to put on the clipboard.
-priv fn perform(mut model: app.Model, mut viewer: Viewer, jobs: std.sync.Channel<desktop.Job>, asks: std.sync.Channel<()>, drafts: desktop.Drafts) -> Option<str>
+priv fn perform(mut model: app.Model, mut viewer: Viewer, jobs: std.sync.Channel<desktop.Job>, asks: std.sync.Channel<()>, drafts: desktop.Drafts, choice: desktop.Choice) -> Option<str>
     needs { desktop.Glue, std.sys.Fs, std.sys.Stdio }
 {
     let copied: Option<str> = .None
@@ -200,6 +200,7 @@ priv fn perform(mut model: app.Model, mut viewer: Viewer, jobs: std.sync.Channel
             }
             .Ask => { let _ = asks.try_send(()) }
             .Keep { id, draft } => drafts.keep(id, draft)
+            .KeepLook { light } => choice.keep(light)
             .Copy { text } => { copied = .Some(text.clone()) }
             .Visit { url } => {
                 let address = std.bytes.of_str(url)
@@ -224,6 +225,10 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, asks: std.s
     let home = std.path.join(std.sys.Env.var("LOCALAPPDATA") ?? ".", "blood-studio-desktop")
     let drafts = desktop.Drafts { dir: std.path.join(home, "drafts") }
     drafts.restore(mut model)
+    let choice = desktop.Choice { dir: home.clone() }
+    model.light = choice.light()
+    // The frame of the window, which Windows draws.
+    let framed_light = false
     let gallery = Gallery {}
     let bench = Bench { on: args.timing }
     let viewer = Viewer { line: std.bytes.Bytes.with_capacity(PAGE_LINE) }
@@ -240,7 +245,6 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, asks: std.s
         )
         if !alive { break }
         gallery.turn += 1
-        model.light = desktop.Glue.light_scheme() != 0
         let handle = r.window_handle(ui.app.MAIN)
         if handle == 0 { return 2 }
         let changed = false
@@ -262,11 +266,15 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, asks: std.s
         }
         if drain_page(mut model, mut viewer, args.timing) { changed = true }
         if r.window(ui.app.MAIN) is .Some(info) { app.plan(mut model, info.w, info.h) }
-        let copied = perform(mut model, mut viewer, jobs, asks, drafts)
+        let copied = perform(mut model, mut viewer, jobs, asks, drafts, choice)
         if r.find_slot(ui.app.MAIN) is .Some(ix) {
             let leased = r.take_slot(ix)
             if move leased is .Some(lw) {
                 defer r.restore_slot(ix, move lw)
+                if framed_light != model.light {
+                    let _ = lw.sh.set_theme(if model.light { ui.tokens.Theme.Light } else { ui.tokens.Theme.Dark })
+                    framed_light = model.light
+                }
                 if copied is .Some(text) && lw.sh.clipboard_write(text) {
                     app.receive(mut model, .Copied)
                     changed = true

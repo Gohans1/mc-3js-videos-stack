@@ -1,0 +1,37 @@
+/// The steps used here of Flexoki, by Steph Ango: https://stephango.com/flexoki (MIT, see
+/// `web/THIRD_PARTY_NOTICES.txt`). They name a colour and no job; `style.blood` gives them jobs, and
+/// the page and the viewer may use no colour that is not in this list.
+namespace app
+
+const PAPER: u32 = 0xFFFCF0
+const BASE_50: u32 = 0xF2F0E5
+const BASE_100: u32 = 0xE6E4D9
+const BASE_150: u32 = 0xDAD8CE
+const BASE_200: u32 = 0xCECDC3
+const BASE_300: u32 = 0xB7B5AC
+const BASE_400: u32 = 0x9F9D96
+const BASE_500: u32 = 0x878580
+const BASE_600: u32 = 0x6F6E69
+const BASE_700: u32 = 0x575653
+const BASE_800: u32 = 0x403E3C
+const BASE_850: u32 = 0x343331
+const BASE_900: u32 = 0x282726
+const BASE_950: u32 = 0x1C1B1A
+const BLACK: u32 = 0x100F0F
+const BLUE_100: u32 = 0xC6DDE8
+const BLUE_200: u32 = 0x92BFDB
+const BLUE_400: u32 = 0x4385BE
+const BLUE_500: u32 = 0x3171B2
+const BLUE_600: u32 = 0x205EA6
+const BLUE_700: u32 = 0x1A4F8C
+const BLUE_800: u32 = 0x163B66
+const BLUE_850: u32 = 0x133051
+const YELLOW_300: u32 = 0xDFB431
+const YELLOW_800: u32 = 0x664D01
+const RED_100: u32 = 0xFFCABB
+const RED_200: u32 = 0xF89A8A
+const RED_700: u32 = 0x942822
+const RED_900: u32 = 0x3E1715
+
+/// Not Flexoki: the ground every picture was drawn on. Close to grey, so that it tints none.
+const BACKDROP: u32 = 0x1D1E22

@@ -421,3 +421,14 @@ test "a note whose item is gone stays until the clipboard has it" {
     app.receive(mut model, .Copied)
     assert model.desk.text("item-3").is_none() && kept(mut model) == ""
 }
+
+test "it is dark until somebody chooses light, and the choice is kept" {
+    let model = loaded(3)
+    assert !model.light
+    app.update(mut model, .ToggleLight)
+    assert model.light && model.outbox.contains(.KeepLook { light: true })
+    app.update(mut model, .ToggleLight)
+    assert !model.light && model.outbox.contains(.KeepLook { light: false })
+    app.receive(mut model, .Look { light: true })
+    assert model.light
+}
