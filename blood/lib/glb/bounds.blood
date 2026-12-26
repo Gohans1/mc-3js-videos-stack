@@ -8,11 +8,9 @@ pub struct Bounds {
     clips: Vec<str>
 }
 
-/// Column-major, as glTF writes it.
-pub type Mat4 = [f64; 16]
-
-pub fn multiply(a: Mat4, b: Mat4) -> Mat4 {
-    let out: Mat4 = [0.0; 16]
+/// Matrices are column-major, as glTF writes them.
+pub fn multiply(a: [f64; 16], b: [f64; 16]) -> [f64; 16] {
+    let out: [f64; 16] = [0.0; 16]
     for i in 0..16 {
         let row = i % 4
         let col = i / 4
@@ -21,7 +19,7 @@ pub fn multiply(a: Mat4, b: Mat4) -> Mat4 {
     out
 }
 
-pub fn compose(t: [f64; 3], r: [f64; 4], s: [f64; 3]) -> Mat4 {
+pub fn compose(t: [f64; 3], r: [f64; 4], s: [f64; 3]) -> [f64; 16] {
     let (x, y, z, w) = (r[0], r[1], r[2], r[3])
     [
         (1.0 - 2.0 * (y * y + z * z)) * s[0], 2.0 * (x * y + z * w) * s[0], 2.0 * (x * z - y * w) * s[0], 0.0
@@ -46,9 +44,9 @@ pub fn numbers_of(v: std.json.Value, key: str, count: u64) -> Option<Vec<f64>> {
 }
 
 /// A node's own transform; a part that is missing or broken counts as none.
-pub fn local_of(node: std.json.Value) -> Mat4 {
+pub fn local_of(node: std.json.Value) -> [f64; 16] {
     if numbers_of(node, "matrix", 16) is .Some(m) {
-        let out: Mat4 = [0.0; 16]
+        let out: [f64; 16] = [0.0; 16]
         for i in 0..16 { out[i] = m[i] }
         return out
     }
@@ -64,7 +62,7 @@ priv struct Box {
     visited: Set<u64>
 }
 
-priv fn grow(mut box: Box, world: Mat4, min: Vec<f64>, max: Vec<f64>) {
+priv fn grow(mut box: Box, world: [f64; 16], min: Vec<f64>, max: Vec<f64>) {
     for c in 0..8 {
         let x = if c & 1 != 0 { max[0] } else { min[0] }
         let y = if c & 2 != 0 { max[1] } else { min[1] }
@@ -84,7 +82,7 @@ priv fn limit(accessor: std.json.Value, key: str) -> Option<Vec<f64>> {
     .Some([normalized(whole(accessor, "componentType"), v) for v in raw])
 }
 
-priv fn visit(doc: std.json.Value, index: std.json.Value, parent: Mat4, mut box: Box) {
+priv fn visit(doc: std.json.Value, index: std.json.Value, parent: [f64; 16], mut box: Box) {
     let .Some(at) = index.as_u64() else { return }
     if box.visited.contains(at) { return }
     let .Some(node) = member(doc, "nodes", at) else { return }

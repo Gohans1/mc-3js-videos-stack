@@ -1,0 +1,16 @@
+namespace media
+
+test "a pan over a made picture is measured" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("camera-")?
+        defer dir.close_quiet()
+        let clip = js.path.resolve(dir.path(), "pan.mkv")
+        made(clip, ["-f", "lavfi", "-i", "mandelbrot=s=960x540:rate=1", "-vf", "select=eq(n\\,0),loop=20:1:0,setpts=N/30/TB,crop=720:404:n*8:60", "-frames:v", "21", "-r", "30", "-c:v", "ffv1"])?
+        let (fps, steps) = measured(clip, 0.0, .None)?
+        assert fps == 30.0 && steps.len() == 21
+        assert steps[1..].to_vec().all { s => s.lost || (s.dx + 8.0 / 720.0).abs() < 0.0005 }
+        assert steps.count({ s => !s.lost }) > 15
+        let (_, some) = measured(clip, 0.2, .Some(0.4))?
+        assert some.len() == 7 && some[0].frame == 6
+    }
+}

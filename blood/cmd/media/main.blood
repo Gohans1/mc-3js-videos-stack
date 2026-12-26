@@ -39,7 +39,7 @@ priv fn controls_of(id: str, argv: Vec<str>, usual: f64) -> Controls needs { std
     while i < argv.len() {
         let word = argv[i].clone()
         i += 1
-        if word.starts_with("--") && (word.find("=") ?? 0) > 2 { fail bad_use("write ${word.replacen("=", " ", 1)}: a space between an option and its value, instead of =") }
+        if word.starts_with("--") && (word.find("=") ?? 0) > 2 { fail bad_use("write ${word[..word.find("=") ?? 0]} ${word[(word.find("=") ?? 0) + 1..]}: a space between an option and its value, instead of =") }
         if word != "--out" && word != "--minutes" { c.rest.push(word); continue }
         let value = argv.get_cloned(i) ?? ""
         i += 1

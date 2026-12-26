@@ -9,14 +9,17 @@ pub struct Playing { home: Home, known: Map<str, Vec<str>> }
 /// A second as `bun run at` takes it, without needless digits.
 pub fn row_time(second: f64) -> str {
     let shown = py.fixed(std.num.max(0.0, second), 9)
-    shown.trim_end_matches("0").trim_end_matches(".").clone()
+    let end = shown.len()
+    while shown.byte(end - 1) == '0' { end -= 1 }
+    if shown.byte(end - 1) == '.' { end -= 1 }
+    shown[..end].clone()
 }
 
 /// Asks for several seconds, four at a time.
 pub fn Playing.ask(mut p: Playing, seconds: Vec<f64>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
     if !files.is_file(p.home.at("src/scene.ts")) { return }
     let todo: Vec<str> = []
-    for x in seconds { let shown = row_time(x); if !p.known.contains_key(shown) && !todo.contains(shown) { todo.push(shown) } }
+    for x in seconds { let shown = row_time(x); if !p.known.contains(shown) && !todo.contains(shown) { todo.push(shown) } }
     let film = p.home.root.clone()
     let i: u64 = 0
     while i < todo.len() {

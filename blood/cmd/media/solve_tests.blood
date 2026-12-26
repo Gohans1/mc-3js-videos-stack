@@ -3,8 +3,8 @@ namespace media
 
 const TABLE: str = "0 0.8 0,1.2 0.8 0,1.2 0.8 0.6,0 0.8 0.6,0.3 1.1 0.2,0.9 1.25 0.4,0.6 0 0.3"
 
-priv fn table() -> Vec<tracking.Vec3> {
-    let out: Vec<tracking.Vec3> = []
+priv fn table() -> Vec<[f64; 3]> {
+    let out: Vec<[f64; 3]> = []
     for p in TABLE.split(",") {
         let v = [std.num.parse_f64(x) ?? 0.0 for x in p.split(" ")]
         out.push([v[0], v[1], v[2]])
@@ -12,16 +12,16 @@ priv fn table() -> Vec<tracking.Vec3> {
     out
 }
 
-priv fn eye_at(frame: u64, shake: f64) -> tracking.Vec3 { [0.6 + 0.02 * frame.to_f64(), 1.6 + shake * (frame.to_f64() * 0.9).sin(), -2.5] }
+priv fn eye_at(frame: u64, shake: f64) -> [f64; 3] { [0.6 + 0.02 * frame.to_f64(), 1.6 + shake * (frame.to_f64() * 0.9).sin(), -2.5] }
 
 /// A place in a 640x360 picture of a 40 degree lens that looks at the table from `c`.
-priv fn seen_from(c: tracking.Vec3, p: tracking.Vec3) -> (f64, f64) {
+priv fn seen_from(c: [f64; 3], p: [f64; 3]) -> (f64, f64) {
     let f = tracking.minus([0.6, 0.9, 0.3], c)
     let ahead = tracking.plus([0.0, 0.0, 0.0], f, 1.0 / tracking.size(f))
     let flat = std.f64.hypot(ahead[0], ahead[2])
     // Ahead across (0, 1, 0), then that across ahead.
-    let right: tracking.Vec3 = [-ahead[2] / flat, 0.0, ahead[0] / flat]
-    let up: tracking.Vec3 = [-right[2] * ahead[1], right[2] * ahead[0] - right[0] * ahead[2], right[0] * ahead[1]]
+    let right: [f64; 3] = [-ahead[2] / flat, 0.0, ahead[0] / flat]
+    let up: [f64; 3] = [-right[2] * ahead[1], right[2] * ahead[0] - right[0] * ahead[2], right[0] * ahead[1]]
     let d = tracking.minus(p, c)
     let focal = 180.0 / (20.0 * std.f64.PI / 180.0).tan()
     let z = tracking.dot(d, ahead)

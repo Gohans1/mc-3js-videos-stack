@@ -14,7 +14,6 @@ priv enum Seller { ElevenLabs, GenVoice }
 priv fn Seller.shown(s: Seller) -> str { if s == .ElevenLabs { "ElevenLabs" } else { "GenVoice" } }
 
 /// Who speaks, with what key. `base` has no slash at its end.
-@derive(Clone)
 priv struct Speaker { seller: Seller, key: str, base: str }
 
 /// A setting without the spaces around it; `None` when nothing is left.
@@ -152,7 +151,6 @@ priv fn component(text: str) -> str {
 priv fn amount(x: f64) -> std.json.Value { std.json.Value.parse(js.number(x)) ?? std.json.Value.Null }
 
 /// What one take asks for.
-@derive(Clone)
 priv struct Wish {
     voice: str
     text: str = ""

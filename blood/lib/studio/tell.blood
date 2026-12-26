@@ -120,7 +120,7 @@ priv fn ask(port: u16, request: str) -> bool needs { std.sys.Clock, std.sys.Net 
         }
         if more == 0 { return false }
     }
-    std.text.lossy(got.view_range(9, 10)) == "2"
+    std.text.from_utf8_lossy(got.view_range(9, 10)) == "2"
 }
 
 test "a line is cut to what the Studio takes" {

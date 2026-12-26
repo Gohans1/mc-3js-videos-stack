@@ -9,11 +9,11 @@ const PATCH: u64 = 441
 const TILE: u64 = 23
 const MOST_STEPS: u64 = 20
 
-@derive(Clone, Copy)
+@derive(Copy)
 priv struct Texel { grey: f32, gx: f32, gy: f32 }
 
 /// The shares of the four pixels around a place between them.
-@derive(Clone, Copy)
+@derive(Copy)
 priv struct Shares { a: f32, b: f32, c: f32, d: f32 }
 
 priv fn shares(p: Point) -> Shares {

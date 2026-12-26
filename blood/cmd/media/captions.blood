@@ -2,21 +2,19 @@
 namespace media
 
 /// A stretch of text in a frame, in pixels of the whole picture.
-@derive(Clone, Eq)
+@derive(Eq)
 priv struct Word { text: str, score: f64, left: f64, right: f64, height: f64, middle: f64 }
 
 /// The words of a frame at `at` seconds.
-@derive(Clone)
 priv struct Read { at: f64, words: Vec<Word> }
 
-@derive(Clone, Eq)
+@derive(Eq)
 priv struct Caption { from: f64, to: f64, text: str, score: f64 }
 
 /// Where the caption line sits over the whole span.
 priv struct Line { height: f64, middle: f64 }
 
 /// Reads of the same text, one after another.
-@derive(Clone)
 priv struct Run { first: f64, last: f64, text: str, score: f64 }
 
 const SURE: f64 = 0.8
@@ -301,7 +299,7 @@ priv fn without_marks(s: str) -> str {
         }
         let is_kept = if c == '.' || c == ',' || c == ':' { in_number } else if c == '-' {
             (is_word_char(before) && is_word_char(after)) || (!is_word_char(before) && is_digit(after))
-        } else if c == '\'' || c == 0x2018 || c == 0x2019 { is_word_char(before) && is_word_char(after) } else { !DROPPED.contains_char(c) }
+        } else if c == '\'' || c == 0x2018 || c == 0x2019 { is_word_char(before) && is_word_char(after) } else { !DROPPED.chars().any({ d => d == c }) }
         if is_kept { out.push(c); is_start = false }
     }
     while !out.is_empty() && (out[out.len() - 1] == ' ' || out[out.len() - 1] == '\n') { let _ = out.pop() }

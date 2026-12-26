@@ -2,7 +2,6 @@
 namespace media
 
 /// A tool's row, and its folder of binaries, models and Python packages.
-@derive(Clone)
 priv struct Tool { id: str, about: std.json.Value, home: str }
 
 priv fn Tool.text(t: Tool, key: str) -> str { text(t.about, key) }
@@ -91,7 +90,7 @@ priv fn is_whole(t: Tool) -> bool needs { std.sys.Fs } {
 priv fn package_name(package: str) -> str {
     for i in 0..package.len() {
         let c = package.byte(i)
-        if !(std.text.is_ascii_alphanumeric(c) || c == '_' || c == '.' || c == '-') { return package[..i].clone() }
+        if !(std.text.is_ascii_alnum(c) || c == '_' || c == '.' || c == '-') { return package[..i].clone() }
     }
     package.clone()
 }

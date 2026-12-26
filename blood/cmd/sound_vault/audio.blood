@@ -127,7 +127,6 @@ priv fn takes_in(sound: Vec<f32>) -> Vec<(f64, f64)> {
 /// What was measured of the recordings in a folder, kept in `.sort-cache.json` beside them.
 priv struct Cache { folder: str, rows: Map<str, Measured> }
 
-@derive(Clone)
 priv struct Measured { size: u64, changed: f64, seconds: Option<f64>, takes: Option<Vec<(f64, f64)>> }
 
 priv fn Cache.of(folder: str) -> Cache needs { std.sys.Fs } {

@@ -114,7 +114,7 @@ priv fn run(argv: Vec<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, 
     let root = try { repo.root()? } catch { m => fail args.Halt { code: 1, err: "${m.text()}\n" } }
     let here = js.path.absolute(".") ?? "."
     let name = if film.is_film(here) { Option<str>.Some(js.path.name(here)) } else { .None }
-    std.sys.Stdio.println(note(argv, js.path.resolve(root, "scripts/gaps.jsonl"), name)?)
+    std.sys.Stdio.write_out("${note(argv, js.path.resolve(root, "scripts/gaps.jsonl"), name)?}\n") ?? ()
 }
 
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {

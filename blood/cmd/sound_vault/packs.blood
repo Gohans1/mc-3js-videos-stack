@@ -16,7 +16,6 @@ priv struct Rule {
 priv struct Source { id: str, prefix: str, licence: std.json.Value, limit: Option<f64>, rules: Vec<Rule>, skip: Option<pattern.Pattern>, title_drop: Option<pattern.Pattern> }
 
 /// A file a rule took. `name` is its name in the vault, `family` what its takes share.
-@derive(Clone)
 priv struct Pick { file: str, rule: u64, limit: Option<f64>, name: str, family: str, title: str, span: Option<(f64, f64)> = .None }
 
 priv fn pattern_of(raw: str, where_: str) -> pattern.Pattern fails { Fault } {
@@ -188,7 +187,7 @@ priv fn add_pack(source: Source, pack: std.json.Value, folder: str, mut book: Bo
         let done = std.tasks.for_n_bounded<std.Result<bool, Fault>>(std.num.min(48, kept.len() - from), AT_ONCE) { i =>
             let p = kept[from + i].clone()
             try {
-                let target = book.claim("sfx", rule_at(p.rule).category, p.name)?
+                let target = book.claim("sfx", rules[p.rule].category, p.name)?
                 if is_wav(target) && book.span(p.name) == (if p.span is .Some(s) { shown_span(s) } else { "" }) { return .Ok(false) }
                 to_wav("$folder/${p.file}", target, Shape { is_levelled: true, span: p.span })?
                 .Ok(true)
@@ -212,7 +211,7 @@ priv fn add_pack(source: Source, pack: std.json.Value, folder: str, mut book: Bo
         so_far.insert(p.family.clone(), n)
         let has_family = (families.get(p.family) ?? 0) > 1
         book.rows.insert(p.name.clone(), object([
-            ("title", .Str(p.title.clone())), ("license", source.licence.clone()), ("url", js.json.get(pack, "page")), ("for", rule_at(p.rule).use_for.clone())
+            ("title", .Str(p.title.clone())), ("license", source.licence.clone()), ("url", js.json.get(pack, "page")), ("for", rules[p.rule].use_for.clone())
             ("source", .Str(source.id.clone())), ("kind", .Str("sfx")), ("origin", .Str("real"))
             ("family", if has_family { .Str(p.family.clone()) } else { std.json.Value.Null }), ("variant", if has_family { amount(n.to_f64()) } else { std.json.Value.Null })
             ("pack", .Str(id.clone())), ("span", if p.span is .Some(s) { span_json(s) } else { std.json.Value.Null })

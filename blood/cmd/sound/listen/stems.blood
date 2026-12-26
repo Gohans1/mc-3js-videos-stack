@@ -73,7 +73,7 @@ priv fn Score.cue(mut s: Score, row: std.json.Value, mut read: Map<str, Vec<f32>
     let length = num_at(row, "length") ?? left / rate_of(row)
     if length <= 0.0 { return .None }
     let path = s.present(name)?
-    if !read.contains_key(path) {
+    if !read.contains(path) {
         let data = try { ffmpeg.decode(path, .Some(1), .Some(LANDING_RATE), 120)? } catch { f => fail Fault { why: f.last_line(f.text()) } }
         read.insert(path.clone(), data)
     }

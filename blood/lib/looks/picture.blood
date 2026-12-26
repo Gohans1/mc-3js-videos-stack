@@ -61,7 +61,7 @@ pub fn Picture.grey(p: Picture) -> Vec<u8> requires p.channels == 3 {
     [((p.data[i * 3].to_u32() * 9798 + p.data[i * 3 + 1].to_u32() * 19235 + p.data[i * 3 + 2].to_u32() * 3735 + 16384) / 32768).to_u8() for i in 0..p.width * p.height]
 }
 
-@derive(Clone, Copy)
+@derive(Copy)
 pub struct Light { l: f64, a: f64, b: f64 }
 
 priv fn curve(t: f64) -> f64 { if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 } }
@@ -186,7 +186,7 @@ priv fn soft(p: [f32], w: u64, h: u64, sigma: f64) -> Vec<f32> {
 }
 
 /// Median blur of the edges, in pixels: of the middle ninth and of the top third.
-@derive(Clone, Copy)
+@derive(Copy)
 pub struct Focus { centre: f64, top: f64 }
 
 const REBLUR: f64 = 3.0
@@ -218,7 +218,7 @@ pub fn focus(grey: [u8], w: u64, h: u64) -> Option<Focus> {
 
 priv fn median(items: Vec<f32>) -> f64 {
     let sorted = items.clone()
-    sorted.sort_by({ a, b => a.total_cmp(b) })
+    sorted.sort_by({ (a: f32, b: f32) -> std.Ordering => a.cmp(b) })
     let n = sorted.len()
     py.round((if n % 2 == 1 { sorted[n / 2] } else { (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0 }).to_f64(), 3)
 }

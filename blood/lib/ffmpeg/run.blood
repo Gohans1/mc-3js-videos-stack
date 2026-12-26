@@ -52,7 +52,9 @@ priv fn start(program: str, args: Vec<str>, seconds: u64, input: Option<[u8]>) -
     let cmd = std.sys.command(program)
     cmd.args = args.clone()
     cmd.timeout_ns = seconds * SECOND
-    for attempt in 1..=2 {
+    let attempt: u64 = 0
+    while true {
+        attempt += 1
         let done = try { once(cmd, input)? } catch {
             std.sys.IoError { kind, .. } => {
                 let how = if kind is .TimedOut { Ending.Late { seconds } } else { Ending.NotStarted { kind } }
@@ -62,11 +64,10 @@ priv fn start(program: str, args: Vec<str>, seconds: u64, input: Option<[u8]>) -
         let said = std.text.from_utf8_lossy(done.stderr)
         if done.timed_out { fail Failed { program: program.clone(), args: args.clone(), how: .Late { seconds }, said } }
         if done.status is .Code { code: 0 } { return Done { out: done.stdout, said } }
-        if attempt == 1 && said.contains(SHIM_FAILED) { std.sys.Clock.sleep(std.time.Duration.from_secs(1)); continue }
+        if attempt == 1 && said.contains(SHIM_FAILED) { std.sys.Clock.sleep(std.time.millis(1000)); continue }
         let code = match done.status { .Code(code) => code, .Signal(number) => 128 | number, .Unknown => 1 }
         fail Failed { program: program.clone(), args: args.clone(), how: .Exit { code }, said }
     }
-    unreachable
 }
 
 /// Runs a tool to its end and answers its output bytes and what it said on stderr.
@@ -82,10 +83,10 @@ pub fn feed(program: str, args: Vec<str>, input: [u8], seconds: u64) -> Done nee
 /// `run` for a tool whose complaints the user should see: they go to stderr, whether it fails or not.
 pub fn run_shown(program: str, args: Vec<str>, seconds: u64) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Failed } {
     try {
-        std.sys.Stdio.write_err(run(program, args, seconds)?.said) ?? ()
+        std.sys.Stdio.write_err_bytes(run(program, args, seconds)?.said) ?? ()
     } catch {
         Failed { program: name, args: words, how, said } => {
-            std.sys.Stdio.write_err(said) ?? ()
+            std.sys.Stdio.write_err_bytes(said) ?? ()
             fail Failed { program: name, args: words, how, said: "" }
         },
     }

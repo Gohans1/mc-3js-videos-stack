@@ -34,10 +34,13 @@ priv fn all_open() -> Mask { let open: Vec<bool> = Vec.filled(360 * 202, true); 
 
 test "a zoom with a turn and a pan of a fifth of the frame are both found to a twentieth of a pixel" {
     let a = frame(view(Motion {}, 2.0, 1), 360, 202)
-    for (n, m) in [Motion { a: 1.03, c: 0.04, tx: -2.0, ty: -9.0 }, Motion { tx: 72.0, ty: 1.5 }].enumerate() {
+    let moves = [Motion { a: 1.03, c: 0.04, tx: -2.0, ty: -9.0 }, Motion { tx: 72.0, ty: 1.5 }]
+    for n in 0..moves.len {
+        let m = moves[n]
         let b = frame(view(m, 2.0, 7 + n), 360, 202)
         let pairs = follow_corners(a, b, all_open()) ?? []
-        assert fit(pairs) is .Some(f) && f.share() > 0.9
+        let .Some(f) = fit(pairs) else { assert false; return }
+        assert f.share() > 0.9
         let (want, got) = (m.shift(360, 202), f.motion.shift(360, 202))
         assert (want.x - got.x).abs() * 360.0 < 0.05 && (want.y - got.y).abs() * 202.0 < 0.05
         assert (f.motion.zoom() - m.zoom()).abs() < 0.001 && (f.motion.turn() - m.turn()).abs() < 0.03

@@ -234,7 +234,7 @@ priv fn Score.authored(s: Score, keys: Vec<std.json.Value>, times: Vec<f64>) -> 
         for side in ["p", "l"] { if written_point(get(key, side)) is .Some(p) { plain = with(plain, side, point_json(p)) } }
         ordered.push((num_at(key, "t") ?? 0.0, plain))
     }
-    ordered.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
+    ordered.sort_by { (a: (f64, std.json.Value), b: (f64, std.json.Value)) -> std.Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
     let aspect = if get(s.config, "ratio").as_str() == Option.Some("9:16") { 9.0 / 16.0 } else { 16.0 / 9.0 }
     let asked = object([("keys", listed([k.1.clone() for k in ordered])), ("times", listed([real(t) for t in times])), ("aspect", real(aspect))])
     let root = try { repo.root()? } catch { m => fail stop(m.text()) }

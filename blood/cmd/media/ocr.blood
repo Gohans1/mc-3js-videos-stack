@@ -41,7 +41,6 @@ const OCR_HELP: str = """
     """
 const PICTURES: [str; 7] = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"]
 
-@derive(Clone)
 priv struct OcrAsk {
     source: str, is_image: bool, is_captions: bool, has_pins: bool, start: f64, end: f64
     /// Seconds of the frames to read; one `None` for an image.
@@ -269,7 +268,7 @@ priv fn frame_index(path: str) -> Option<u64> {
 priv fn answer(mut child: std.sys.IoChild, mut held: std.bytes.Bytes) -> std.json.Value fails { Fault, std.sys.IoError } {
     let looked: u64 = 0
     loop {
-        let all = held.as_slice()
+        let all = held.view_of()
         let end = looked
         while end < all.len && all[end] != '\n' { end += 1 }
         if end < all.len {

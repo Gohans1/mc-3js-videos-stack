@@ -4,7 +4,7 @@ namespace sound_vault
 /// Why a command stops, in words for the user.
 pub struct Fault { why: str }
 
-priv fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.println(line) }
+priv fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$line\n") ?? () }
 
 /// A file another program wrote, or `Null` when it is missing.
 priv fn document(path: str) -> std.json.Value needs { std.sys.Fs } fails { Fault } {

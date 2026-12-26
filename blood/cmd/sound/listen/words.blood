@@ -7,7 +7,7 @@ priv fn a2(x: f64) -> str { py.fixed(x, 2) }
 pub fn Phrase.is_bad(p: Phrase) -> bool { p.verdict != "clear" }
 
 pub fn Phrase.said(p: Phrase, name: str) -> str {
-    "${p.verdict.to_ascii_uppercase()}$name ${a2(p.from)}-${a2(p.to)}: voice ${py.signed(p.margin, 1)} LU over the rest"
+    "${std.text.upper(p.verdict)}$name ${a2(p.from)}-${a2(p.to)}: voice ${py.signed(p.margin, 1)} LU over the rest"
 }
 
 pub fn Louder.said(x: Louder) -> str {

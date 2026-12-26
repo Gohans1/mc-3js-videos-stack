@@ -61,7 +61,7 @@ pub fn corners(f: Frame, m: Option<Mask>, grid: u64 = 1) -> Vec<Point> {
                     peaks.push(Peak { x, y, score: s[y * w + x] })
                 }
             }
-            peaks.sort_by({ a, b => b.score.total_cmp(a.score) })
+            peaks.sort_by({ (a: Peak, b: Peak) -> std.Ordering => b.score.cmp(a.score) })
             let kept: Vec<Point> = []
             for p in peaks {
                 if kept.len() == 400 / (grid * grid) || p.score < peaks[0].score * WEAKEST { break }

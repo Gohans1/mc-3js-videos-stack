@@ -18,9 +18,9 @@ priv fn stop(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
 /// The film to work on and the words given, once the environment names no mistyped setting.
 priv fn film_of(rules: args.Rules, settings: Vec<str>, argv: Vec<str>) -> (str, args.Given) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     let given = args.read(rules, argv)?
-    let names: Vec<str> = [std.text.from_utf8_lossy(e.key.as_slice()) for e in std.sys.Env.vars_bytes()]
+    let names: Vec<str> = [std.text.from_utf8_lossy(e.key) for e in std.sys.Env.vars_bytes()]
     let typos = args.env_typos(settings, names)
-    std.sys.Stdio.write_err(typos.warnings) ?? ()
+    std.sys.Stdio.write_err_bytes(typos.warnings) ?? ()
     if typos.stop { fail args.Halt { code: 2 } }
     let film = film.need(given.film) catch { film.Stop { code, message } => fail args.Halt { code, err: "$message\n" } }
     (js.path.absolute(film) ?? film, given)

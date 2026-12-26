@@ -23,9 +23,15 @@ const FIND_WHAT: str = "find what? words to search: bun run sfx:get find cat meo
 
 priv struct Order { words: Vec<str>, out: Option<str>, count: Option<u64> }
 
+priv fn after_signs(word: str, sign: str) -> str {
+    let from: u64 = 0
+    while word[from..].starts_with(sign) { from += 1 }
+    word[from..].clone()
+}
+
 priv fn is_flag(word: str) -> bool {
-    let bare = word.trim_start_matches("-")
-    word.starts_with("-") && !bare.is_empty() && bare.byte(0).is_ascii_alphabetic()
+    let bare = after_signs(word, "-")
+    word.starts_with("-") && !bare.is_empty() && std.text.is_ascii_alpha(bare.byte(0))
 }
 
 priv fn order_of(argv: Vec<str>) -> Order fails { args.Halt } {
@@ -70,7 +76,7 @@ pub fn get_sounds(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs
 priv struct Search { queries: Vec<str>, longest: f64 }
 
 priv fn is_number(word: str) -> bool {
-    let bare = word.trim_start_matches("+").trim_start_matches("-")
+    let bare = after_signs(after_signs(word, "+"), "-")
     !bare.is_empty() && bare.chars().all({ c => c == '.' || (c >= '0' && c <= '9') }) && py.float(word).is_some()
 }
 
@@ -91,7 +97,7 @@ priv fn search_of(typed: Vec<str>) -> Search fails { args.Halt } {
 
 /// A path as a word of a command line.
 priv fn shell_word(path: str) -> str {
-    let is_plain = path.chars().all { c => c > 127 || c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || "./:~+=-".contains_char(c) }
+    let is_plain = path.chars().all { c => c > 127 || c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || "./:~+=-".chars().any({ d => d == c }) }
     if is_plain { path.clone() } else { "\"$path\"" }
 }
 
@@ -198,7 +204,7 @@ priv fn shelf_of(home: Home, out: Option<str>) -> Shelf needs { std.sys.Fs } fai
                 if named.is_empty() { fail Fault { why: "package.json \"live-studio\".sfx must be a non-empty string" } }
             }
         }
-        if is_whole(named) { fail Fault { why: "live-studio.sfx must be relative to the film folder, got $named" } }
+        if named.starts_with("/") || named.starts_with("\\") || named.contains(":") { fail Fault { why: "live-studio.sfx must be relative to the film folder, got $named" } }
         folder = home.inside(named, named)?
         for part in ["raw", "SOURCES.json"] { let _ = home.inside("$named/$part", "$named/$part")? }
     }

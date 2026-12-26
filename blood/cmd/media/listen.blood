@@ -71,7 +71,7 @@ priv fn check_config(id: str, config: std.json.Value, is_given: bool) -> Option<
 }
 
 priv fn is_format_name(s: str) -> bool {
-    !s.is_empty() && std.text.is_ascii_alphanumeric(s.byte(0)) && s.bytes().all { c => std.text.is_ascii_alphanumeric(c) || c == '_' || c == '-' }
+    !s.is_empty() && std.text.is_ascii_alnum(s.byte(0)) && s.bytes().all { c => std.text.is_ascii_alnum(c) || c == '_' || c == '-' }
 }
 
 priv fn bad_named(v: std.json.Value, label: str) -> Option<str> {

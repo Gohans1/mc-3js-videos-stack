@@ -2,7 +2,6 @@
 namespace web
 
 /// What is sent with a request; `Nothing` makes it a GET.
-@derive(Clone)
 pub enum Body {
     Nothing
     Json { text: str }

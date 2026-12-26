@@ -17,7 +17,7 @@ priv fn tags(page: str) -> Vec<Tag> {
     let at: u64 = 0
     let n = page.len()
     while at < n {
-        if page.byte(at) != '<' || at + 1 >= n || !page.byte(at + 1).is_ascii_alphabetic() { at += 1; continue }
+        if page.byte(at) != '<' || at + 1 >= n || !std.text.is_ascii_alpha(page.byte(at + 1)) { at += 1; continue }
         let attrs: Vec<(str, str)> = []
         at += 1
         while at < n && page.byte(at) != '>' {

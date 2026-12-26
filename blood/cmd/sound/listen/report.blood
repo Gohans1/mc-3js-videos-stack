@@ -134,7 +134,7 @@ priv fn Listen.tell(mut l: Listen, got: Heeded, mono: Mono, phone: Phone, has_cu
 
 /// The studio lights the worst stretches first.
 priv fn finished(got: Heeded, bad: Vec<Phrase>, late: Vec<Struck>, mono: Mono, phone: Phone) -> Finished {
-    let marks: Vec<studio.Mark> = [studio.Mark { at: p.from, to: .Some(p.to), say: "${p.verdict.to_ascii_uppercase()} voice ${py.signed(p.margin, 1)} LU" } for p in bad]
+    let marks: Vec<studio.Mark> = [studio.Mark { at: p.from, to: .Some(p.to), say: "${std.text.upper(p.verdict)} voice ${py.signed(p.margin, 1)} LU" } for p in bad]
     for x in got.louder { if x.speaking { marks.push(studio.Mark { at: x.from, to: .Some(x.to), say: "LOUDER than the voice" }) } }
     for f in got.buried { marks.push(studio.Mark { at: f.at, say: "BURIED ${f.name}" }) }
     for f in got.quiet { marks.push(studio.Mark { at: f.at, say: "QUIET ${f.name}" }) }

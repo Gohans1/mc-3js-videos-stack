@@ -5,7 +5,6 @@ const CLOCK: str = "async=1:min_comp=0:min_hard_comp=0.002"
 const CHANGED: str = "Changing audio frame properties on the fly is not supported"
 
 /// Which stretch, and in what form.
-@derive(Clone)
 priv struct Cut { start: f64, end: Option<f64>, rate: u64, is_mono: bool, codec: str }
 
 priv fn sample_of(seconds: f64, rate: u64) -> i64 { py.whole(seconds * rate.to_f64()) }
@@ -106,7 +105,6 @@ priv fn decode_cut(source: str, wav: str, c: Cut, note: |str, Vec<str>| from { n
     let _ = runs(again, 120)?
 }
 
-@derive(Clone)
 priv struct WavFacts { rate: u64, channels: u64, frames: u64, layout: str }
 
 priv fn wav_facts(wav: str) -> WavFacts needs { std.sys.Clock, std.sys.Process } fails { Fault, ffmpeg.Failed } {

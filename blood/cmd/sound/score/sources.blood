@@ -75,7 +75,7 @@ priv fn stem(name: str) -> str { let .Ok(at) = (try name.rfind(".")) else { retu
 /// Every recording under `dir`, in the order of their paths whatever the case of the letters.
 priv fn recordings(dir: str, mut into: Vec<str>) needs { std.sys.Fs } {
     let entries = [(std.text.lower(e.name), e.name.clone(), e.kind) for e in std.sys.Fs.list(dir) ?? []]
-    entries.sort_by { a, b => a.0.cmp(b.0) }
+    entries.sort_by { (a: (str, str, std.sys.FileKind), b: (str, str, std.sys.FileKind)) -> std.Ordering => a.0.cmp(b.0) }
     for e in entries {
         let path = js.path.resolve(dir, e.1)
         if e.2 == .Dir { recordings(path, mut into) } else if e.0.ends_with(".ogg") || e.0.ends_with(".wav") { into.push(path) }

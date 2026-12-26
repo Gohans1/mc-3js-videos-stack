@@ -16,7 +16,7 @@ priv linear struct Ears { child: std.sys.Child, said: std.bytes.Bytes }
 priv fn Ears.ask(mut e: Ears, question: std.json.Value) -> std.json.Value needs { std.sys.Process } fails { Fault, Gone } {
     e.child.write_all("${std.json.encode(question)}\n") catch { std.sys.IoError { .. } => fail Gone {} }
     while true {
-        let have = std.text.from_utf8_lossy(e.said.as_slice())
+        let have = std.text.from_utf8_lossy(e.said.view_of())
         if (try have.find("\n")) is .Ok(end) {
             let line = have[..end].clone()
             e.said = std.bytes.Bytes.new()
@@ -27,7 +27,6 @@ priv fn Ears.ask(mut e: Ears, question: std.json.Value) -> std.json.Value needs 
         }
         if (e.child.read_stdout_some(mut e.said) ?? 0) == 0 { fail Gone {} }
     }
-    unreachable
 }
 
 /// Earshot's Python ended: its time was up, or it could not start.
@@ -143,7 +142,7 @@ priv fn Plan.match_one(p: Plan, c: Wish, mut ears: Ears, mut measured: Map<str, 
     let picks: Vec<std.json.Value> = []
     for (score, file) in ranking {
         if picks.len() == 5 { break }
-        if !measured.contains_key(file) { measured.insert(file.clone(), ears.measure(file, std.json.Value.Null, std.json.Value.Null)?) }
+        if !measured.contains(file) { measured.insert(file.clone(), ears.measure(file, std.json.Value.Null, std.json.Value.Null)?) }
         let .Some(sound) = measured.lookup(file) else { continue }
         if sound.silent { continue }
         let place = proposal(c, reference, sound)

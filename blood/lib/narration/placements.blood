@@ -3,10 +3,8 @@ namespace narration
 
 const DEFAULT_GAP: f64 = 0.4
 
-@derive(Clone)
 pub struct Word { said: str, from: f64, to: f64 }
 
-@derive(Clone)
 pub struct Placed {
     id: str
     file: str

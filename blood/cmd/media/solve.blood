@@ -11,7 +11,7 @@ const FOV_TO: u64 = 70
 /// How many frames try each lens.
 const FOV_FRAMES: u64 = 40
 
-priv struct Mark { name: str, place: tracking.Vec3, seen: Vec<(f64, tracking.Point)>, is_followed: bool, is_held: bool }
+priv struct Mark { name: str, place: [f64; 3], seen: Vec<(f64, tracking.Point)>, is_followed: bool, is_held: bool }
 
 priv struct Shot {
     name: str
@@ -22,7 +22,7 @@ priv struct Shot {
     smooth: f64
     roll_prior: Option<f64>
     aim: Option<tracking.Aim>
-    offset: Vec<(f64, tracking.Vec3)>
+    offset: Vec<(f64, [f64; 3])>
     is_cut: bool
     optics: Vec<(str, std.json.Value)>
 }
@@ -56,13 +56,13 @@ priv fn shot_of(v: std.json.Value) -> Shot fails { Fault } {
     let (from, to) = (number_of(js.json.get(v, "from")), number_of(js.json.get(v, "to")))
     if !(from >= 0.0 && from < to) { fail Fault { why: "from is a second from 0 and to comes after it" } }
     let points = [mark_of(p)? for p in js.json.list(js.json.get(v, "points"))]
-    let offset: Vec<(f64, tracking.Vec3)> = []
+    let offset: Vec<(f64, [f64; 3])> = []
     for (second, by) in js.json.entries(js.json.get(v, "offset")) {
         let d = numbers(by)
         if d.len() != 3 { fail Fault { why: "offset takes {second: [dx, dy, dz]}" } }
         offset.push((py.float(second) ?? 0.0, [d[0], d[1], d[2]]))
     }
-    offset.sort_by({ a, b => a.0.total_cmp(b.0) })
+    offset.sort_by({ (a: (f64, [f64; 3]), b: (f64, [f64; 3])) -> std.Ordering => a.0.cmp(b.0) })
     let aim: Option<tracking.Aim> = .None
     if js.json.truthy(js.json.get(v, "aim")) {
         let axis = numbers(js.json.get(js.json.get(v, "aim"), "axis"))
@@ -125,7 +125,7 @@ priv fn Footage.walk(f: Footage, mut walks: Vec<Walk>, by: i64) {
 /// The keyed frames of a point, in order.
 priv fn keys_of(m: Mark, fps: f64) -> Vec<(i64, tracking.Point)> fails { Fault } {
     let keys: Vec<(i64, tracking.Point)> = [(py.whole(s.0 * fps), s.1) for s in m.seen]
-    keys.sort_by({ a, b => a.0.cmp(b.0) })
+    keys.sort_by({ (a: (i64, tracking.Point), b: (i64, tracking.Point)) -> std.Ordering => a.0.cmp(b.0) })
     for n in 1..keys.len() { if keys[n].0 == keys[n - 1].0 { fail Fault { why: "point ${m.name}: two uv seconds fall on frame ${keys[n].0}; keep one" } } }
     keys
 }
@@ -205,7 +205,7 @@ priv fn poses_of(shot: Shot, series: Vec<Series>, frames: Vec<i64>, lens: tracki
         let pose = tracking.placed(seen, lens, out[near].pose)
         out.push(Solved { frame: i, pose, error: pose.error(lens, seen), seen: seen.clone(), is_placed: true })
     }
-    out.sort_by({ a, b => a.frame.cmp(b.frame) })
+    out.sort_by({ (a: Solved, b: Solved) -> std.Ordering => a.frame.cmp(b.frame) })
     out
 }
 
@@ -272,7 +272,7 @@ priv fn smoothed(rows: Vec<Vec<f64>>, r: f64) -> Vec<Vec<f64>> {
 }
 
 /// The offset at a second, straight between the given ones.
-priv fn offset_at(offsets: Vec<(f64, tracking.Vec3)>, t: f64) -> tracking.Vec3 {
+priv fn offset_at(offsets: Vec<(f64, [f64; 3])>, t: f64) -> [f64; 3] {
     if offsets.is_empty() { return [0.0, 0.0, 0.0] }
     let (a, b) = (offsets[0], offsets[offsets.len() - 1])
     if t <= a.0 { return a.1 }
@@ -285,7 +285,7 @@ priv fn offset_at(offsets: Vec<(f64, tracking.Vec3)>, t: f64) -> tracking.Vec3 {
 
 /// Position, look point and roll of each solved frame, smoothed.
 priv fn rows_of(shot: Shot, solved: Vec<Solved>) -> Vec<Vec<f64>> {
-    let centre: tracking.Vec3 = [0.0, 0.0, 0.0]
+    let centre: [f64; 3] = [0.0, 0.0, 0.0]
     for p in shot.points { centre = tracking.plus(centre, p.place, 1.0 / shot.points.len().to_f64()) }
     let rows: Vec<Vec<f64>> = []
     for s in solved {

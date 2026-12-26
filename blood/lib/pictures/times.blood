@@ -51,7 +51,7 @@ pub fn trouble(f: ffmpeg.Failed) -> Trouble {
 
 priv fn json_of(args: Vec<str>, seconds: u64) -> std.json.Value needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
     let done = ffmpeg.run("ffprobe", args, seconds) catch { f => fail trouble(f) }
-    std.json.Value.parse(std.text.lossy(done.out)) ?? fail Trouble { why: "ffprobe wrote no JSON" }
+    std.json.Value.parse(std.text.from_utf8_lossy(done.out)) ?? fail Trouble { why: "ffprobe wrote no JSON" }
 }
 
 /// The rows of a CSV listing. A complaint on stderr counts as a failure: such a listing has holes.
@@ -60,7 +60,7 @@ priv fn rows_of(args: Vec<str>, seconds: u64) -> Vec<Vec<str>> needs { std.sys.C
     let said = done.said.trim()
     if !said.is_empty() { fail Trouble { why: said[said.floor_char_boundary(said.len() - std.num.min(said.len(), 500))..].clone() } }
     let out: Vec<Vec<str>> = []
-    for line in std.text.lossy(done.out).lines() {
+    for line in std.text.from_utf8_lossy(done.out).lines() {
         let row = line.clone()
         while row.ends_with(",") { row = row[..row.len() - 1].clone() }
         if !row.is_empty() { out.push(row.split(",")) }

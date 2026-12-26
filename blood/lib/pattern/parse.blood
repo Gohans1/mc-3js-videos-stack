@@ -5,10 +5,8 @@ namespace pattern
 pub struct Bad { why: str }
 
 /// Which bytes may stand here, 256 of them. A letter that is not ASCII is several bytes one after the other.
-@derive(Clone)
 priv struct Bytes { is_in: Vec<bool>, is_whole_letter: bool }
 
-@derive(Clone)
 priv enum Node {
     One { of: Bytes }
     Start
@@ -17,7 +15,6 @@ priv enum Node {
     Look { is_behind: bool, is_not: bool, ways: Vec<Vec<Piece>> }
 }
 
-@derive(Clone)
 priv struct Piece { node: Node, is_optional: bool, is_repeated: bool }
 
 priv struct Reader { text: Vec<u8>, at: u64, any_case: bool }
