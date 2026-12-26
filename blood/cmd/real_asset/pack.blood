@@ -115,7 +115,7 @@ priv fn read_pack(m: std.json.Value, file_name: str) -> Pack fails { args.Halt }
 /// Adds the packs `name` includes, then itself, each once.
 priv fn add_layers(dir: str, name: str, mut open: Vec<str>, mut out: Vec<Pack>) needs { std.sys.Fs } fails { args.Halt } {
     if open.contains(name) { fail broken("circular pack include involving \"$name\"") }
-    if out.any { pack => pack.name == name } { return }
+    if out.any({ pack => pack.name == name }) { return }
     check_name(name)?
     let path = js.path.join(dir, "$name.json")
     if !is_there(path) { fail wrong("unknown pack \"$name\" (no scripts/real-asset/packs/$name.json)") }
@@ -231,7 +231,7 @@ priv fn list_packs(d: Desk) -> Listing needs { std.sys.Fs } fails { args.Halt } 
         let entries = files.list(dir) catch { e => fail unread(e) }
         for entry in entries { if entry.name.ends_with(".json") { names.push(entry.name.clone()) } }
     }
-    names.sort_by { (a, b) => js.text.compare(a, b) }
+    names.sort_by { (a: str, b: str) -> std.Ordering => js.text.compare(a, b) }
     let packs: Vec<Listed> = []
     for name in names { packs.push(listed(d, at, catalog, name[..name.len() - 5].clone())?) }
     Listing { dir, root: at.root.clone(), using_fallback: at.using_fallback, packs }

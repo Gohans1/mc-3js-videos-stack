@@ -4,7 +4,7 @@ namespace real_asset
 /// Where to look, and for what.
 priv struct Scope { source: str, kind: str }
 
-priv fn scope(source: Option<str>, kind: Option<str>) -> Scope fails { args.Halt } {
+priv fn scope_of(source: Option<str>, kind: Option<str>) -> Scope fails { args.Halt } {
     let from = source ?? ""
     if source.is_some() && !["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo", "unity", "all"].contains(from) {
         fail wrong("--source takes polyhaven, ambientcg, sketchfab, fab, mixamo, unity, all, got $from")
@@ -225,7 +225,7 @@ priv fn search_command(a: Asked, d: Desk) -> str
     needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
     let query = std.text.join(a.rest, " ")
     if query.is_empty() { fail wrong("search what? bun run real-asset search \"oil barrel\" --type model") }
-    let s = scope(a.value("--source"), a.kind())?
+    let s = scope_of(a.value("--source"), a.kind())?
     let n = count_of(a, 8, 100.0)?
     let from = { (site: str) -> bool => s.source == "all" || s.source == site }
     if s.source == "sketchfab" && !has_token(d) { fail wrong(no_token(d)) }
@@ -243,6 +243,6 @@ priv fn search_command(a: Asked, d: Desk) -> str
     let unity = [r for r in rows if (js.json.str(r, "id") ?? "").starts_with("unity:")].len()
     let note = if unity > 0 { " (a unity: id has no info: get it straight)" } else { "" }
     out.push(if unity == rows.len() { "next: bun run real-asset get <id>" } else { "next: bun run real-asset info <id>, then bun run real-asset get <id>$note" })
-    if rows.any { r => js.json.truthy(js.json.get(r, "thumb")) } { out.push(look_hint(a.argv)) }
+    if rows.any({ r => js.json.truthy(js.json.get(r, "thumb")) }) { out.push(look_hint(a.argv)) }
     "${std.text.join(out, "\n")}\n"
 }

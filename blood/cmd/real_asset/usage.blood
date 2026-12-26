@@ -31,9 +31,9 @@ priv fn text_of(path: str) -> str needs { std.sys.Fs } fails { args.Halt } {
 priv fn Code.loads(c: Code, s: Spot) -> bool {
     if names_asset(c.all, s.path, s.folder) { return true }
     for path in s.all {
-        if c.places.any { place => path.contains(place) } { return true }
+        if c.places.any({ place => path.contains(place) }) { return true }
         let bare = path[..path.len() - ending(path).len()].clone()
-        if c.names.any { parts => ends_as(path, parts) || ends_as(bare, parts) } { return true }
+        if c.names.any({ parts => ends_as(path, parts) || ends_as(bare, parts) }) { return true }
     }
     false
 }
@@ -45,7 +45,7 @@ priv fn Code.built_by(c: Code, s: Spot) -> Option<str> {
         let parts = path.split("/assets/public/")
         public.push(parts[parts.len() - 1].clone())
     }
-    for reach in c.reaches { if public.any { path => reach.holds(path) } { return .Some(reach.by.clone()) } }
+    for reach in c.reaches { if public.any({ path => reach.holds(path) }) { return .Some(reach.by.clone()) } }
     .None
 }
 
@@ -107,7 +107,7 @@ priv fn Use.find_unrowed(mut u: Use, sourced: Vec<str>) needs { std.sys.Fs } fai
         let end = std.text.lower(ending(name))
         if ![".glb", ".gltf", ".fbx", ".hdr", ".exr"].contains(end) || stems.contains(stem(name)) { continue }
         let path = js.path.join(public, name)
-        if sourced.any { row => path == row || path.starts_with("$row\\") } { continue }
+        if sourced.any({ row => path == row || path.starts_with("$row\\") }) { continue }
         let s = spot(path)
         let loaded = u.code.loads(s)
         if !loaded && u.code.built_by(s).is_none() { continue }
