@@ -30,8 +30,11 @@ packages/script-desk/tsconfig.json	data		the owner dropped Script Desk on 2026-1
 packages/script-desk/validation.ts	blood		the owner dropped Script Desk on 2026-12-26
 scripts/asset-search.ts	blood	blood/cmd/assets_semantic/main.blood	
 scripts/ci.mjs	blood	blood/cmd/ci/main.blood	`mc ci`
+scripts/comments.mjs	blood	blood/cmd/comments/main.blood	
 scripts/evals/find/dual.ts	blood	blood/cmd/eval_find/dual.blood	
 scripts/evals/find/run.ts	blood	blood/cmd/eval_find/main.blood	
+scripts/lint/comment-nonjs.mjs	blood	blood/cmd/comments/main.blood	
+scripts/new_film.ts	blood	blood/cmd/new_film/main.blood	
 scripts/openfilm.mjs	blood	blood/cmd/openfilm_fetch/main.blood	
 scripts/openfilm/audio.mjs	blood	blood/cmd/openfilm_fetch/convert.blood	
 scripts/openfilm/fetch.mjs	blood	blood/cmd/openfilm_fetch/download.blood	
@@ -39,6 +42,7 @@ scripts/openfilm/verify.mjs	blood	blood/cmd/openfilm_fetch/verify.blood
 scripts/semantic/engine.ts	blood	blood/cmd/assets_semantic/build.blood	
 scripts/semantic/evaluate.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
 scripts/semantic/media.ts	blood	blood/cmd/assets_semantic/media.blood	
+scripts/test-guard.mjs	blood	blood/cmd/test_guard/main.blood	
 scripts/test/ci.test.mjs	blood	blood/cmd/ci/ci_tests.blood	
 scripts/test/dual-eval.test.ts	blood	blood/cmd/eval_find/dual.blood	
 scripts/test/openfilm-verify.test.mjs	blood	blood/cmd/openfilm_fetch/openfilm_fetch_tests.blood	

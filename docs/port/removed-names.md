@@ -11,3 +11,5 @@ Files outside the page that a film's `package.json` or a script could name befor
 | `scripts/asset-search.ts` | `dist/bin/mc.exe assets:semantic` | the `assets:semantic` script of films made before the port: `bun ../../scripts/asset-search.ts`. Opening, playing and rendering do not use it, but `bun run assets:semantic` in such a film fails until its line is `../../dist/bin/mc.exe assets:semantic` |
 | `scripts/openfilm.mjs` | `dist/bin/mc.exe fetch:openfilm` | only the root `package.json` |
 | `scripts/new_film.ts` | `dist/bin/mc.exe new-film` | only the root `package.json`; without `--template`, a new film is always the photoreal one |
+| `scripts/comments.mjs` | `dist/bin/mc.exe comments` | only the root `package.json` |
+| `scripts/test-guard.mjs` | `dist/bin/mc.exe test:guard` | only the root `package.json` |
