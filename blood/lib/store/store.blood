@@ -24,10 +24,18 @@ pub fn open(path: str, writes: bool, wait_ms: u64) -> bsqlite.Database needs { s
         let got = if writes { try bsqlite.Database.open_rw(path) } else { try bsqlite.Database.open(path) }
         match move got {
             .Ok(db) => return db,
-            .Err(e) => if !(e is .Busy) || std.sys.Clock.now() >= until { fail broken(e) },
+            .Err(e) => if !(e is .Busy) || std.sys.Clock.now() >= until { fail stuck(e, path) },
         }
         std.sys.Clock.sleep(std.time.millis(20))
     }
+}
+
+/// A program that was killed, and Bun after it only read, can leave an index of the log that shuts
+/// everybody out. Whether somebody still uses it cannot be told, so it is named and not deleted.
+priv fn stuck(e: bsqlite.Error, path: str) -> Broken needs { std.sys.Fs } {
+    let shared = "$path-shm"
+    if !(e is .Busy) || !(std.sys.Fs.exists(shared) ?? false) { return broken(e) }
+    Broken { why: "database is locked. If no program uses it, $shared was left behind: delete that file and try again" }
 }
 
 /// Copies a database to a file that is not there yet. What waits in its log goes into it first, and a
@@ -70,4 +78,27 @@ pub fn number(rows: bsqlite.RowSet, row: u64, column: u64) -> i64 {
 pub fn blob(rows: bsqlite.RowSet, row: u64, column: u64) -> Vec<u8> {
     if rows.cell(row, column) is .Some(cell) { if cell is .Blob(bytes) { return bytes.clone() } }
     []
+}
+
+test "a log index left behind is named, and nothing is lost without it" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("store-left-")?
+        defer dir.close_quiet()
+        let file = "${dir.path()}\\a.sqlite"
+        {
+            let db = open(file, true, 0)?
+            defer db.close()
+            let _ = db.exec("PRAGMA journal_mode=WAL; CREATE TABLE t(n INTEGER); INSERT INTO t VALUES (7)")?
+        }
+        std.sys.Fs.write("$file-shm", Vec.filled(32768, 0))?
+        for writes in [false, true] {
+            let why = try { open(file, writes, 0)?.close(); "" } catch { Broken { why } => why }
+            assert why.starts_with("database is locked") && why.contains("a.sqlite-shm")
+        }
+        std.sys.Fs.remove("$file-shm")?
+        let again = open(file, false, 0)?
+        defer again.close()
+        let rows = again.query("SELECT n FROM t")?
+        assert number(rows, 0, 0) == 7
+    }
 }

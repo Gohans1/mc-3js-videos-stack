@@ -171,7 +171,7 @@ pub fn semantic_json(d: Desk, mode: str, query: str, notes: Vec<str>, xs: Vec<Ne
 pub struct Near { x: entries.Entry, meaning: std.json.Value = std.json.Value.Null }
 
 test "a hit in both lists is told once in full" {
-    let d = Desk { p: entries.Place { root: "C:\\r", local: "C:\\r\\vault", film: "C:\\r" }, lanes: Map.new(), fights: [], eases: [], curves: [], title_eases: [] }
+    let d = Desk { p: entries.Place { root: "C:\\r", local: "C:\\r\\vault", film: "C:\\r" }, python: Python {}, lanes: Map.new(), fights: [], eases: [], curves: [], title_eases: [] }
     let x = entries.Entry { kind: "sfx", id: "door", cat: "foley", title: "Door", about: "slam; Slam", src: "openfilm", secs: .Some(1.5), takes: ["door"], score: .Some(entries.Score { value: 2.5, matched: 1, of: 1 }) }
     let s = Dual { query: "door", matches: [x.clone()], outside: Outside { hits: [(x, 0.5)], categories: ["sound"] }, limit: 12, offset: 0, notes: [] }
     let v = std.json.Value.parse(dual_json(d, s))?

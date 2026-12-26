@@ -43,6 +43,24 @@ test "a run goes on after a cut checkpoint and fetches a damaged file again" {
     }
 }
 
+test "a checkpoint that is not UTF-8 is refused and stays as it is" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("openfilm-checkpoint-")?
+        defer dir.close_quiet()
+        let home = dir.path().clone()
+        let checkpoint = "$home\\fetch.jsonl"
+        let damaged = std.bytes.Bytes.new()
+        damaged.push_str(std.json.encode(Kept { path: "a.txt", bytes: 1, sha256: "x" }))
+        damaged.push_str("\n")
+        damaged.push_byte(255)
+        let bytes = damaged.into_vec()
+        std.sys.Fs.write(checkpoint, bytes)?
+        let why = try { let _ = read_checkpoint(checkpoint)?; "" } catch { openfilm.Broken { why } => why }
+        assert why.starts_with("Invalid checkpoint") && complaint(home).contains("Invalid checkpoint")
+        assert std.bytes.eq(std.sys.Fs.read(checkpoint)?, bytes)
+    }
+}
+
 const SOUND: str = "{\"id\":\"audio/sfx/clean-whoosh-123abc.mp3\",\"cat\":\"sound\",\"group\":\"transition\",\"kind\":\"sound\",\"name\":{\"en\":\"Clean whoosh\"},\"tags\":[\"airy\",\"camera\"],\"durationMs\":700}"
 
 priv fn ffmpeg(words: Vec<str>) needs { std.sys.Process } fails { std.sys.IoError } {
@@ -94,6 +112,21 @@ test "missing files and a missing upstream catalog are named" {
         put("$home\\missing.html", "<html></html>")?
         put("$home\\source.json", "{\"commit\":\"${openfilm.PIN}\",\"sourceHashes\":{\"audio.json\":\"expected-hash\"}}")?
         assert complaint(home).contains("audio.json")
+    }
+}
+
+test "a sound file shorter than its length is found" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("openfilm-truncated-")?
+        defer dir.close_quiet()
+        let home = dir.path().clone()
+        put("$home\\library\\index.json", "{\"items\":[$SOUND]}")?
+        // 8-bit samples: half the bytes a sound of this length has in the vault.
+        let bytes = wav.sample(2, 48000, Vec.filled(200, 0))
+        bytes[34] = 8
+        std.sys.Fs.make_dir_all("$home\\sound\\sfx\\transitions")?
+        std.sys.Fs.write("$home\\sound\\sfx\\transitions\\of-sfx-clean-whoosh-123abc.wav", bytes)?
+        assert complaint(home).contains("Truncated WAV")
     }
 }
 

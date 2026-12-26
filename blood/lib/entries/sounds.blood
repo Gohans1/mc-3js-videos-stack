@@ -79,7 +79,18 @@ priv fn is_under(root: str, path: str) -> bool {
     !rest.is_empty() && !rest.starts_with("..") && !rest.contains(":")
 }
 
-/// One row of `SOURCES.json` over another: what Studio's library says of the sound.
+/// The film's sound folder and what its own `SOURCES.json` says, by sound. A row there lies over the
+/// vault's for the same name, so its licence and Content ID note count.
+priv fn film_rows(p: Place, conf: std.json.Value) -> (str, Map<str, std.json.Value>) needs { std.sys.Fs } fails { Broken } {
+    let folder = js.path.resolve(p.film, js.json.str(conf, "sfx") ?? "sound/sfx")
+    let out: Map<str, std.json.Value> = Map.new()
+    if is_under(p.film, folder) {
+        if read_object(p, js.path.resolve(folder, "SOURCES.json"))? is .Object { keys, values } { for i in 0..keys.len() { out.insert(keys.get(i).clone(), values.get(i).clone()) } }
+    }
+    (folder, out)
+}
+
+/// One row of `SOURCES.json`: what Studio's library says of the sound.
 priv fn sound_entry(name: str, wave: Wave, row: std.json.Value, length: f64, source: str, file: str) -> Entry {
     let declared = openfilm.text(row, "kind")
     let category = openfilm.text(row, "category")
@@ -155,7 +166,8 @@ pub fn sounds(p: Place) -> Vec<Entry> needs { std.sys.Fs, std.sys.Process, std.t
     }
     let nothing = std.json.object().finish()
     let out: Vec<Entry> = []
-    let own = own_sounds(p, conf, rows, vault)?
+    let (folder, own_rows) = film_rows(p, conf)?
+    let own = own_sounds(p, conf, folder, own_rows, rows)?
     let mine: Set<str> = Set.new()
     for x in own { mine.insert(x.id.clone()); out.push(x.clone()) }
     if js.json.get(conf, "soundSources") is .Object { keys, .. } { for i in 0..keys.len() { mine.insert(keys.get(i).clone()) } }
@@ -165,6 +177,7 @@ pub fn sounds(p: Place) -> Vec<Entry> needs { std.sys.Fs, std.sys.Process, std.t
         let row = rows.lookup(name) ?? nothing
         let told = js.json.number(row, "seconds") ?? 0.0
         let length = if told > 0.0 { told } else { lengths.lookup(name) ?? seconds(wave.path) }
+        if own_rows.lookup(name) is .Some(over) { row = merged(row, over) }
         let source = openfilm.text(row, "source")
         out.push(sound_entry(name, wave, row, length, if source.is_empty() { "vault" } else { source }, js.path.posix(js.path.relative(p.root, wave.path))))
     }
@@ -172,11 +185,9 @@ pub fn sounds(p: Place) -> Vec<Entry> needs { std.sys.Fs, std.sys.Process, std.t
 }
 
 /// The sounds in the film's sound folder and those its settings point at, by name.
-priv fn own_sounds(p: Place, conf: std.json.Value, rows: Map<str, std.json.Value>, vault: Map<str, Wave>) -> Vec<Entry>
+priv fn own_sounds(p: Place, conf: std.json.Value, folder: str, own_rows: Map<str, std.json.Value>, rows: Map<str, std.json.Value>) -> Vec<Entry>
     needs { std.sys.Fs, std.sys.Process } fails { Broken } {
-    let folder = js.path.resolve(p.film, js.json.str(conf, "sfx") ?? "sound/sfx")
     let nothing = std.json.object().finish()
-    let own_rows = if is_under(p.film, folder) { read_object(p, js.path.resolve(folder, "SOURCES.json"))? } else { nothing.clone() }
     let found = if is_under(p.film, folder) { waves(folder, true) } else { Map.new() }
     let pointed: Map<str, str> = Map.new()
     if js.json.get(conf, "soundSources") is .Object { keys, values } {
@@ -197,17 +208,19 @@ priv fn own_sounds(p: Place, conf: std.json.Value, rows: Map<str, std.json.Value
             }
         }
         if !is_there(wave.path) || !is_under(p.film, wave.path) { continue }
-        let row = merged(rows.lookup(name) ?? nothing, js.json.get(own_rows, name))
+        let own_row = own_rows.lookup(name) ?? nothing
+        let row = merged(rows.lookup(name) ?? nothing, own_row)
         if wave.imported {
             let asset = read_object(p, js.path.join(js.path.parent(wave.path), ".asset.json"))?
             if openfilm.text(row, "title").is_empty() { row = openfilm.with(row, "title", js.json.get(asset, "title")) }
         }
-        let source = openfilm.text(js.json.get(own_rows, name), "source")
+        let source = openfilm.text(own_row, "source")
+        if source.is_empty() && wave.imported { source = "film" }
         let x = sound_entry(name, wave, row, seconds(wave.path), source, js.path.posix(js.path.relative(p.film, wave.path)))
         if x.text("origin").is_empty() { x.data = openfilm.with(x.data, "origin", std.json.Value.Str { value: x.origin() }) }
         // What was heard in a sound is read of the film's own files only, as in Studio's library.
         for key in ["heard", "tags"] {
-            let said = js.json.get(js.json.get(own_rows, name), key)
+            let said = js.json.get(own_row, key)
             if said.is_array() { x.data = openfilm.with(x.data, key, said) }
         }
         x.src = "this-film"
@@ -243,5 +256,14 @@ test "vault rows, folders and headers make one list, and a film's own come first
         assert all[2].note == "credit: CC BY 4.0" && all[2].licence() == "credit" && all[2].text("file") == "vault/sound/sfx/foley/door.wav"
         assert loudness(p, all[1])? is .Some(_)
         assert list(all[2].data, "heard").is_empty()
+        std.sys.write_text("C:\\r\\film\\sound\\sfx\\SOURCES.json", "{\"door\":{\"title\":\"Claimed door\",\"license\":\"Royalty free\",\"contentId\":true}}")?
+        std.sys.Fs.make_dir_all("C:\\r\\film\\sound\\sfx\\sfx\\imported\\bell")?
+        std.sys.Fs.write("C:\\r\\film\\sound\\sfx\\sfx\\imported\\bell\\bell.wav", one_second)?
+        let noted = sounds(p)?
+        assert [x.id.clone() for x in noted] == ["bell", "thud", "zombie", "door"]
+        assert noted[0].src == "this-film" && noted[0].text("source") == "film"
+        let door = noted[3].clone()
+        assert door.title == "Claimed door" && door.src == "mixkit" && door.cat == "doors"
+        assert door.licence() == "claim" && door.note == "YouTube Content ID: claimed if uploaded"
     }
 }

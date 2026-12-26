@@ -80,7 +80,7 @@ priv fn check_downloads(library: str, checkpoint: str, mut p: Problems) -> Set<s
     let checked: Set<str> = Set.new()
     if !openfilm.is_there(checkpoint) { return checked }
     let rows: Vec<Kept> = []
-    for line in (files.read(checkpoint) ?? "").trim().split("\n") {
+    for line in checkpoint_text(checkpoint)?.trim().split("\n") {
         if line.is_empty() { continue }
         rows.push(std.json.decode<Kept>(line) catch { std.json.Bad { .. } => fail openfilm.Broken { why: "Invalid checkpoint $checkpoint" } })
     }

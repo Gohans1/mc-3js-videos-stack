@@ -118,7 +118,7 @@ priv fn take_votes(mut h: Hunt, d: Desk, s: Scope, votes: Vec<Vote>, asked_of: u
 }
 
 /// Asks Jev; without an answer the word hits are shown and the reason is said.
-pub fn ask_judge(mut h: Hunt, d: Desk, s: Scope) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
+pub fn ask_judge(mut h: Hunt, d: Desk, s: Scope) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
     let pool = jev_pool(s, h.f)
     if pool.is_empty() {
         h.next.push(if s.kinds.is_empty() { "--jev without --kind only reorders word matches, and none matched: add --kind <kind>." } else {
@@ -127,7 +127,7 @@ pub fn ask_judge(mut h: Hunt, d: Desk, s: Scope) needs { std.sys.Clock, std.sys.
         return
     }
     let no_words = h.f.matches.is_empty()
-    match try judge(d.p.root, s.query, pool, std.num.min(s.n, CHECKED)) {
+    match try judge(d, s.query, pool, std.num.min(s.n, CHECKED)) {
         .Ok(votes) => {
             if votes.is_empty() {
                 h.next.push(if no_words { "Jev found no entry that fits, and no word matches either." } else { "Jev found no entry that fits; word matches below." })

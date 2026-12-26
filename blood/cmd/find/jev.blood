@@ -31,11 +31,12 @@ priv fn last_line(text: str) -> str {
 }
 
 /// One call. `questions` is JSON.
-priv fn ask_jev(script: str, python: str, until: u64, wanted: str, questions: str) -> Heard needs { std.sys.Clock, std.sys.Process } {
+priv fn ask_jev(script: str, python: Python, until: u64, wanted: str, questions: str) -> Heard needs { std.sys.Clock, std.sys.Process } {
     let now = std.sys.Clock.now()
     if now >= until { return .Nothing { why: "Jev run stopped after 180 seconds." } }
-    let cmd = std.sys.command(python)
+    let cmd = std.sys.command(python.program)
     cmd.args = [script.clone()]
+    cmd.env = python.env.clone()
     cmd.timeout_ns = until - now
     let done = proc.feed(cmd, "{\"state\":$wanted,\"questions\":$questions,\"options\":{},\"trace\":true}") catch { std.sys.IoError { kind, .. } => {
         return .Nothing { why: match kind {
@@ -53,7 +54,7 @@ priv fn ask_jev(script: str, python: str, until: u64, wanted: str, questions: st
 }
 
 /// The run of one question: how to call, until when, and what Python has already said.
-priv struct Run { script: str, python: str, until: u64, wanted: str, texts: Vec<str>, told: Set<str> = Set.new() }
+priv struct Run { script: str, python: Python, until: u64, wanted: str, texts: Vec<str>, told: Set<str> = Set.new() }
 
 priv fn Run.tell(mut r: Run, notes: str) needs { std.sys.Stdio } {
     for line in notes.split("\n") {
@@ -123,13 +124,12 @@ priv fn fits(mut r: Run, xs: Vec<str>) -> Vec<f64> needs { std.sys.Clock, std.sy
 }
 
 /// The entries of `pool` that got votes for `scene`, best first; the first `most` also with a fit.
-pub fn judge(root: str, scene: str, pool: Vec<entries.Entry>, most: u64) -> Vec<Vote>
-    needs { std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Silent } {
+pub fn judge(d: Desk, scene: str, pool: Vec<entries.Entry>, most: u64) -> Vec<Vote>
+    needs { std.sys.Clock, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Silent } {
     let owners: Map<str, Vec<u64>> = Map.new()
     for i in 0..pool.len() { owners.push_entry(described(pool[i]), i) }
-    let set = std.sys.Env.var("MC_PYTHON") ?? ""
     let r = Run {
-        script: js.path.resolve(root, "packages/clip-catalog/jev.py"), python: if set.is_empty() { "python" } else { set }
+        script: js.path.resolve(d.p.root, "packages/clip-catalog/jev.py"), python: d.python.clone()
         until: std.sys.Clock.now() + RUN_NS, wanted: "What a film editor is looking for: $scene", texts: owners.keys()
     }
     let left: Vec<u64> = [i for i in 0..r.texts.len()]

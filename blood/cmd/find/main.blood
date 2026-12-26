@@ -14,10 +14,10 @@ priv struct Stock {
 }
 
 /// Reads everything but props, which takes a walk through the vault's folders.
-priv fn stock(p: entries.Place, list: str) -> Stock needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { entries.Broken } {
+priv fn stock(v: vault.Vault, p: entries.Place, list: str) -> Stock needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { entries.Broken } {
     let made = entries.presets(p)?
     let d = Desk {
-        p: entries.Place { root: p.root.clone(), local: p.local.clone(), film: p.film.clone() }, lanes: lanes(p)?, fights: entries.fight_words(p)?
+        p: entries.Place { root: p.root.clone(), local: p.local.clone(), film: p.film.clone() }, python: python(v)?, lanes: lanes(p)?, fights: entries.fight_words(p)?
         eases: [x.id.clone() for x in made.entries if x.kind == "transition-ease"]
         curves: [x.id.clone() for x in made.entries if x.kind == "anim-curve"]
         title_eases: made.title_eases.clone()
@@ -304,7 +304,7 @@ priv fn searched(v: vault.Vault, d: Desk, mut s: Scope) -> str
     if s.chosen is .Some(k) { notes.append_move(k.read.clone()) }
     let dual = Dual {
         query: s.query.clone(), matches: found.matches, limit: s.n, offset: s.offset, notes
-        outside: if has_openfilm { outside(d.p.root, s.query, s.candidates, s.asked.has("--offline")) } else { Outside {} }
+        outside: if has_openfilm { outside(v, s.query, s.candidates, s.asked.has("--offline")) } else { Outside {} }
         next_page: "bun run find ${quoted(s.query)}${s.filters()} -n ${s.n} --offset ${s.offset + s.n}"
     }
     if json { dual_json(d, dual) } else { dual_text(d, dual) }
@@ -344,7 +344,7 @@ priv fn answer(argv: Vec<str>) -> str
         if digit.len() != 1 || digit.byte(0) < '0' || digit.byte(0) > '5' { fail wrong("--min-rating must be an integer from 0 to 5, got \"$typed\"") }
         min_rating = .Some((digit.byte(0) - '0').to_u64())
     }
-    let s = stock(p, list) catch { e => fail broken(e) }
+    let s = stock(v, p, list) catch { e => fail broken(e) }
     let banned_too = a.has("--include-banned")
     if a.has("--fav") && asked.is_empty() && s.stars.effects.any({ id => entries.lower(id).starts_with("prop:") }) { wants = Wants { props: true, others: true } }
     if !a.bare.is_empty() { fail needs_value(s.d, a, asked, sources, s.take_pool(wants, banned_too)?) }

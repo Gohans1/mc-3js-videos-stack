@@ -108,9 +108,10 @@ priv fn seconds_of(text: str) -> Option<f64> {
     if (try std.num.parse_f64(text)) is .Ok(x) { .Some(x) } else { .None }
 }
 
-/// Reads an error status: which quota is used up, and how long to wait.
-priv fn refusal(provider: str, status: u64, retry_after: str, body: str) -> Refused {
+/// Reads an error status: which quota is used up, and how long to wait. `retry_after` is seconds or a date.
+priv fn refusal(provider: str, status: u64, retry_after: str, body: str) -> Refused needs { std.sys.Clock } {
     let longest: Option<f64> = seconds_of(retry_after.trim())
+    if js.http_date(retry_after) is .Some(when) { longest = .Some(std.num.max(when.ns - std.sys.Clock.wall().ns, 0).to_f64() / 1000000000.0) }
     let scope = "unknown"
     let v = std.json.Value.parse(body) ?? std.json.Value.Null
     for detail in openfilm.list_of(js.json.get(js.json.get(v, "error"), "details")) ?? [] {
@@ -198,11 +199,19 @@ test "each provider gets its own request" {
 }
 
 test "a refusal says which quota is used up and how long to wait" {
+    provide { std.sys.Clock.Fixed } {
     let body = "{\"error\":{\"details\":[{\"violations\":[{\"quotaId\":\"RequestsPerMinute\"},{\"quotaId\":\"RequestsPerDayFree\"}]},{\"retryDelay\":\"2.5s\"}]}}"
     let day = refusal("gemini", 429, "1", body)
     assert day.scope == "day" && day.retry_ms == Option.Some(2500.0) && day.why == "gemini embeddings HTTP 429; daily quota reached; completed work is saved"
     let down = refusal("openrouter", 503, "", "<html>")
     assert down.why.contains("check provider access") && down.retry_ms.is_none() && down.scope == "unknown"
+    let soon = std.sys.Clock.wall().ns / 1000000000 + 90
+    let date = std.time.format_rfc3339(std.time.Timestamp { ns: soon * 1000000000 })
+    let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    let month = months[std.num.parse_u64(date[5..7])? - 1]
+    assert refusal("openrouter", 503, "Sun, ${date[8..10]} $month ${date[..4]} ${date[11..19]} GMT", "").retry_ms == Option.Some(90000.0)
+    assert refusal("openrouter", 503, "Sun, 06 Nov 1960 08:49:37 GMT", "").retry_ms == Option.Some(0.0)
+    }
 }
 
 test "an answer becomes a vector of length 1" {

@@ -9,6 +9,7 @@ priv fn catalog(d: Desk, words: Vec<str>) -> str needs { std.sys.Process } fails
     let cmd = std.sys.command("python")
     cmd.args = [js.path.resolve(d.p.root, "packages/clip-catalog/catalog.py")]
     cmd.args.append_move(words.clone())
+    cmd.env = d.python.env.clone()
     cmd.timeout_ns = CATALOG_NS
     let done = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, .. } => {
         fail no_catalog(if kind == .TimedOut { "catalog.py timed out after 180000 ms" } else { "python did not start ($kind)" })

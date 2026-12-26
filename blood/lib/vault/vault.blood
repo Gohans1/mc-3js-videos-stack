@@ -34,6 +34,14 @@ pub fn Vault.setting(v: Vault, name: str) -> Option<str> needs { std.sys.Env } {
     if value.is_empty() { .None } else { .Some(value) }
 }
 
+/// What the root `.env` adds to the environment of a program started from here. A name that is set
+/// already keeps its value, a blank one too.
+pub fn Vault.inherited(v: Vault) -> std.sys.EnvPatch needs { std.sys.Env } fails { std.Malformed } {
+    let out = std.sys.EnvPatch.new()
+    for row in v.settings.entries() { if std.sys.Env.var(row.0).is_none() { out = out.set(row.0, row.1)? } }
+    out
+}
+
 priv fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
 
 /// Reads `vault.json` and the root `.env`.

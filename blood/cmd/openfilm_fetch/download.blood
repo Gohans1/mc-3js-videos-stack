@@ -62,12 +62,20 @@ priv fn download(url: str, target: str, path: str, sha: Option<str>) -> bool
     true
 }
 
+/// The checkpoint as text. One that cannot be read is refused: its checksums must not get lost.
+pub fn checkpoint_text(checkpoint: str) -> str needs { std.sys.Fs } fails { openfilm.Broken } {
+    try { files.read(checkpoint)? } catch {
+        std.sys.IoError { kind, path } => fail openfilm.Broken { why: "$kind: $path" },
+        std.Malformed { .. } => fail openfilm.Broken { why: "Invalid checkpoint $checkpoint: not UTF-8" },
+    }
+}
+
 /// The checkpoint's rows. A last line cut short by a stopped run is dropped, any other is an error.
 pub fn read_checkpoint(checkpoint: str) -> Map<str, Kept>
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { openfilm.Broken } {
     let kept: Map<str, Kept> = Map.new()
     if !openfilm.is_there(checkpoint) { return kept }
-    let lines = (files.read(checkpoint) ?? "").trim_end().split("\n")
+    let lines = checkpoint_text(checkpoint)?.trim_end().split("\n")
     for i in 0..lines.len() {
         if (try std.json.decode<Kept>(lines[i])) is .Ok(row) { kept.insert(row.path.clone(), row); continue }
         if i + 1 < lines.len() { fail openfilm.Broken { why: "Invalid checkpoint $checkpoint:${i + 1}" } }

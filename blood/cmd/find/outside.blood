@@ -113,7 +113,7 @@ priv fn encode_found(found: Vec<(str, f64)>) -> str {
 }
 
 /// The entries of `pool` nearest to `query`. It never fails: a note says what did not work.
-pub fn outside(root: str, query: str, pool: Vec<entries.Entry>, offline: bool) -> Outside
+pub fn outside(v: vault.Vault, query: str, pool: Vec<entries.Entry>, offline: bool) -> Outside
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
     let named = entries.unique([openfilm_category(x) ?? "" for x in pool])
     let out = Outside { categories: [name.clone() for name in named if !name.is_empty()] }
@@ -123,14 +123,12 @@ pub fn outside(root: str, query: str, pool: Vec<entries.Entry>, offline: bool) -
         out.notes.push("OpenFilm skipped: query needs 1–2048 UTF-8 bytes")
         return out
     }
-    let set = std.sys.Env.var("MC_FIND_CACHE") ?? ""
-    let file = js.path.resolve(root, if set.is_empty() { ".studio/openfilm-search.sqlite" } else { set })
+    let file = js.path.resolve(v.root, v.setting("MC_FIND_CACHE") ?? ".studio/openfilm-search.sqlite")
     if offline && !openfilm.is_there(file) {
         out.notes.push("OpenFilm offline: no search cache")
         return out
     }
-    let host = std.sys.Env.var("OPENFILM_API_URL") ?? ""
-    let base = if host.is_empty() { "https://openfilm.dev" } else { host }
+    let base = v.setting("OPENFILM_API_URL") ?? "https://openfilm.dev"
     while base.ends_with("/") { base = base[..base.len() - 1].clone() }
     let endpoint = "$base/v1/library/search"
     let keys = ["[${std.json.encode(endpoint)},${std.json.encode(query)},${std.json.encode(cat)},50]" for cat in out.categories]
@@ -184,12 +182,19 @@ test "only a well formed answer is taken" {
 test "saved answers last a day and need no network" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.SystemProcess, std.tasks.PoolTasks } {
         std.sys.Fs.make_dir_all("C:\\r\\.studio")?
+        std.sys.write_text("C:\\r\\vault.json", "{\"root\":\"./vault\"}")?
+        let v = vault.open("C:\\r")?
         let snow = entries.Entry { kind: "asset", id: "of-snow", cat: "effect", src: "openfilm", data: std.json.Value.parse("{\"upstreamId\":\"effects/snow\"}")? }
         let pool: Vec<entries.Entry> = [snow]
-        assert outside("C:\\r", "snow", pool, true).notes == ["OpenFilm offline: no search cache"]
+        assert outside(v, "snow", pool, true).notes == ["OpenFilm offline: no search cache"]
         save("C:\\r\\.studio\\openfilm-search.sqlite", [("[\"https://openfilm.dev/v1/library/search\",\"snow\",\"effect\",50]", "{\"found\":[[\"effects/snow\",0.5],[\"other\",0.4]]}")])?
-        let found = outside("C:\\r", "snow", pool, true)
+        let found = outside(v, "snow", pool, true)
         assert found.notes.is_empty() && found.hits.len() == 1 && found.hits[0].1 == 0.5
-        assert outside("C:\\r", "rain", pool, true).notes == ["OpenFilm effect: offline cache miss; keyword results retained"]
+        assert outside(v, "rain", pool, true).notes == ["OpenFilm effect: offline cache miss; keyword results retained"]
+        // The root settings name another cache, or another library whose answers are not saved yet.
+        std.sys.write_text("C:\\r\\.env.local", "MC_FIND_CACHE=elsewhere.sqlite")?
+        assert outside(vault.open("C:\\r")?, "snow", pool, true).notes == ["OpenFilm offline: no search cache"]
+        std.sys.write_text("C:\\r\\.env.local", "OPENFILM_API_URL=https://example.test/")?
+        assert outside(vault.open("C:\\r")?, "snow", pool, true).notes == ["OpenFilm effect: offline cache miss; keyword results retained"]
     }
 }

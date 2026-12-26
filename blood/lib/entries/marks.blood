@@ -205,6 +205,11 @@ test "a star is kept once, and a take stars its family" {
         let xs: Vec<Entry> = [Entry { kind: "sfx", id: "boom-2", family: "boom", takes: ["boom-2"] }, Entry { kind: "sfx", id: "boom", family: "boom", takes: ["boom"] }]
         mark_starred(mut xs, stars(p, "horror"))
         assert xs[0].fav && xs[1].fav
+        // Studio's mark that the kit's old stars were brought over survives a new star.
+        std.sys.write_text(star_file(p, "horror"), "{\"sounds\":[],\"effects\":[],\"kitStarsImported\":true}")?
+        let last = Star { is_sound: true, id: "boom" }
+        let _ = set_stars(p, "horror", [last], true)?
+        assert js.json.get(std.json.Value.parse(files.read(star_file(p, "horror"))?)?, "kitStarsImported") is .Bool(true)
     }
 }
 
