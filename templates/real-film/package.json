@@ -100,7 +100,7 @@
     "ratio": "9:16",
     "sound": [
       "sound.py",
-      "../../scripts/sound/mix.py",
+      "../../dist/bin/sound.exe",
       "sound/sfx",
       "src/timeline/audio.json"
     ],

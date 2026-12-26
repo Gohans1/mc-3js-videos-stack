@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { loopPasses, loopPeriod } from "../app/sound/loop.ts";
 import { createSwiftShaderWebView } from "./helpers/webview.mjs";
+import { bloodProgram } from "../src/blood-program.mjs";
 
 const SR = 48000;
 const stream = (x, D, p, c) => {
@@ -25,7 +26,7 @@ const stream = (x, D, p, c) => {
   return want;
 };
 
-const PROCESS = fileURLToPath(new URL("../../../scripts/sound/process.py", import.meta.url));
+const SOUND = bloodProgram("sound");
 
 test("a looped bed plays its file in passes that overlap by the crossfade, the first never faded in", () => {
   assert.equal(loopPeriod(4), 3);
@@ -72,8 +73,8 @@ for (const [start, len] of [
         "src.wav",
       ]);
       run(
-        "python",
-        [PROCESS, "src.wav", "out.wav"],
+        SOUND,
+        ["process", "src.wav", "out.wav"],
         JSON.stringify({ start, duration: len, loop: true }),
       );
       const raw = (f) => {
