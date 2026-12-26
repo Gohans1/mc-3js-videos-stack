@@ -57,8 +57,8 @@ test "a holder's file says who it is, and goes when the work ends or fails" {
         assert owner.film == "alpha" && owner.what == "stills" && owner.command == Option.Some("stills --at 1")
         assert owner.pid_started_at.is_some() && owner.heartbeat_at == Option.Some(owner.started_at)
         assert !std.sys.Fs.exists(path)?
-        let failed = try { with_gpu(ask, { _held => std.sys.Fs.remove("${dir.path()}/none")? })?; "" } catch { NoTurn { text, .. } => text.clone(), std.sys.IoError { kind, .. } => "$kind" }
-        assert failed == "NotFound"
+        let failed = try { with_gpu(ask, { _held => std.sys.Fs.remove("${dir.path()}/none")? })?; "" } catch { NoTurn { text, .. } => text.clone(), std.sys.IoError { kind: .NotFound, .. } => "not found", std.sys.IoError { kind, .. } => "$kind" }
+        assert failed == "not found"
         assert !std.sys.Fs.exists(path)?
         assert std.sys.Fs.list("$path.queue")?.is_empty()
         let free = acquire(Ask { path: path.clone(), bypass: true })?
