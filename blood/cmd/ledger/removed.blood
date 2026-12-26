@@ -72,7 +72,7 @@ pub fn removed_faults(removed: Vec<Removed>, rows: Vec<Row>, original: Vec<str>,
         if told.contains(row.path) { out.push("$at: listed twice") }
         told.insert(row.path.clone())
         if there.contains(row.path) { out.push("$at: the file is still there") }
-        if row.was == "picture" { out.push("$at: picture files stay: put it back") }
+        if has_to_stay(row.path, row.was) { out.push("$at: picture files stay: put it back") }
         if row.by.is_empty() && row.note.is_empty() { out.push("$at: needs what replaced it or why nothing has to") }
         if !dispositions().contains(row.was) { out.push("$at: unknown disposition ${row.was}") }
         if row.by.is_empty() { continue }

@@ -16,11 +16,11 @@ packages/live-studio/perf/render-bench/tiny/package.json	data	done
 packages/live-studio/perf/render-bench/tiny/src/edit.json	data	done	
 packages/live-studio/perf/render-bench/tiny/src/edit.ts	ts-host	done	EDIT: film code over live-studio/src/edit.ts
 packages/live-studio/perf/render-bench/tiny/src/scene.ts	picture	done	
-packages/live-studio/render.mjs	blood	todo	--check touch loses its makePlayer half
+packages/live-studio/render.mjs	blood	todo	--check touch loses its makePlayer half; films run it by path: a line in removed-names.md before it goes
 packages/live-studio/render/accum.ts	picture	done	
 packages/live-studio/render/clearance.ts	ts-host	todo	runClearanceCheck, clearanceCheck work on live three.js Object3D
 packages/live-studio/render/encode.ts	ts-host	todo	buildVideoSourceConfig, NonEncoderRenderError, isNonEncoderError and 2 more: called in the page by page.ts
-packages/live-studio/render/lab.ts	ts-host	todo	post, log, checkLog and 5 more: called in the page by templates/real-film/lab/photoreal-loop.ts, clip-catalog/catalog_sheet.ts and 27 more, on its window
+packages/live-studio/render/lab.ts	ts-host	todo	post, log, checkLog and 5 more: called in the page by templates/real-film/lab/photoreal-loop.ts, clip-catalog/catalog_sheet.ts and 27 more, on its window; films may import live-studio/lab, so the name stays
 packages/live-studio/render/lens.ts	ts-host	todo	lensCheck, draftLens build three.js Vector3
 packages/live-studio/render/lighting.ts	ts-host	todo	pushTopLightingCandidate, lightingCheck: called in the page by page.ts, on its document
 packages/live-studio/render/motion.ts	ts-host	todo	motionCheck builds three.js Vector3, Quaternion
@@ -37,13 +37,13 @@ packages/live-studio/render/probe.ts	ts-host	todo	projectBoundsToScreen, collect
 packages/live-studio/render/seen.ts	picture	done	
 packages/live-studio/render/spatial-position.ts	ts-host	todo	sceneSpatialNames, sceneSpatialPosition, sceneSpatialCamera work on live three.js Object3D; live-studio/app/sound/scene-spatial.ts goes to Blood and needs sceneSpatialCamera, sceneSpatialNames, sceneSpatialPosition
 packages/live-studio/render/spatial-samples.ts	ts-host	todo	film code over lab.ts, spatial-position.ts, live-studio/src/frame.ts, on its HTMLCanvasElement
-packages/live-studio/render/target.ts	ts-host	todo	pairOf, findTarget, targetHelp and 6 more work on live three.js Object3D; live-studio/app/camera/camera-framing.ts goes to Blood and needs pairOf, findTarget, targetHelp
+packages/live-studio/render/target.ts	ts-host	todo	pairOf, findTarget, targetHelp and 6 more work on live three.js Object3D; live-studio/app/camera/camera-framing.ts goes to Blood and needs pairOf, findTarget, targetHelp; films may import live-studio/targets, so the name stays
 packages/live-studio/render/text.ts	ts-host	todo	textCheck: called in the page by page.ts, on its document
 packages/live-studio/render/threshold-seam.ts	ts-host	todo	runThresholdSeamCheck, thresholdSeamCheck: called in the page by page.ts, on its HTMLCanvasElement
 packages/live-studio/render/touch.ts	ts-host	todo	touchCheck builds three.js Vector3, BufferGeometry, BufferAttribute and 3 more; leave out the makePlayer scan
 packages/live-studio/src/basis-assets.mjs	blood	todo	
 packages/live-studio/src/camera-bake-merge.ts	blood	todo	
-packages/live-studio/src/camera-bake.ts	blood	todo	uses three.js only for a Catmull-Rom curve
+packages/live-studio/src/camera-bake.ts	blood	todo	uses three.js only for a Catmull-Rom curve; films may import live-studio/camera-bake in a script outside the page: a line in removed-names.md before it goes
 packages/live-studio/src/chrome-path.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/src/chrome-path.mjs	blood	todo	
 packages/live-studio/src/chrome-profile.mjs	blood	todo	
@@ -68,7 +68,7 @@ packages/live-studio/src/render-spent.mjs	blood	todo
 packages/live-studio/src/render-stamp.mjs	blood	todo	
 packages/live-studio/src/render-state.mjs	ts-host	todo	checkWorkKey, buildPageConfig, pendingWorkFlags: called in the page by live-studio/render/page.ts; Blood half for live-studio/render.mjs
 packages/live-studio/src/scopes-math.ts	ts-host	todo	SKIN_TONE_DEG, VECTOR_EXTENT, DEFAULT_MAX_WIDTH and 5 more: called in the page by live-studio/checks/lighting-qc.ts; Blood half for live-studio/src/film-engine/scopes.mjs
-packages/live-studio/src/shutter.ts	ts-host	todo	SHUTTER_TIMINGS, shutterTimes, shutterBounds and 10 more: called in the page by live-studio/app/film.d.ts, live-studio/app/picture/render.ts and 1 more; Blood half for live-studio/app/camera/CameraShotSettings.tsx
+packages/live-studio/src/shutter.ts	ts-host	todo	SHUTTER_TIMINGS, shutterTimes, shutterBounds and 10 more: called in the page by live-studio/app/film.d.ts, live-studio/app/picture/render.ts and 1 more; Blood half for live-studio/app/camera/CameraShotSettings.tsx; films may import live-studio/shutter, so the name stays
 packages/live-studio/src/stale.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/src/stale.mjs	blood	todo	
 packages/live-studio/src/still-store.mjs	blood	todo	

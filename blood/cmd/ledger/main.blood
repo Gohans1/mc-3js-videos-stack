@@ -27,13 +27,21 @@ const HELP: str = """
     ts-host and keep need a note with the blocker that is true of that one file. minecraft, and code
     that is data, docs or delete, need one too; every ending the ledger does not know is code.
     picture is the three.js picture layer, which stays as it is: check fails when such a file differs
-    from the original commit, line endings aside.
+    from the original commit, line endings aside, when a file in one of the layer's folders is anything
+    else, and when a version, patch or export that films get is not the original one.
     A new category starts as an empty file with the header.
     Files not committed yet count too. minecraft and picture rows are not part of the port and never count as todo.
     """
 
 /// The charter's folders that belong to Minecraft whole.
 const MINECRAFT: [str; 5] = ["packages/mc-actor", "packages/mc-assets", "packages/film-kit-demo", "templates/film", "scripts/mc"]
+
+/// What names files of this repository inside a film: the scripts and tools a new film gets.
+const FILM_FILES: [str; 5] = [
+    "templates/real-film/package.json", "templates/real-film/sound.py", "templates/film/package.json", "templates/film/sound.py"
+    "packages/live-studio/init.mjs"
+]
+const STUDIO: str = "packages/live-studio/package.json"
 
 /// The last commit before the port. Every file it holds must still be there or say what became of it.
 const ORIGINAL: str = "656263ad5f34549d48d8fd08c3ec169a7ba72be9"
@@ -57,12 +65,17 @@ priv fn tracked(root: str) -> Set<str> needs { std.sys.Process } fails { args.Ha
 
 /// The paths a git command prints between zero bytes.
 priv fn git(root: str, words: Vec<str>) -> Vec<str> needs { std.sys.Process } fails { args.Halt } {
+    let text = git_text(root, words)?
+    [path.clone() for path in text.split("\0") if !path.is_empty()]
+}
+
+priv fn git_text(root: str, words: Vec<str>) -> str needs { std.sys.Process } fails { args.Halt } {
     let cmd = proc.inherit("git", words)
     cmd.cwd = root.clone()
     cmd.stdout = .Capture
     let done = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => fail wrong("cannot run git: $kind") }
     if !(done.status is .Code { code: 0 }) { fail wrong("git ${words[0]} failed in $root") }
-    [path.clone() for path in done.stdout.split("\0") if !path.is_empty()]
+    done.stdout
 }
 
 /// The files whose content is not that of the commit `original`, line endings aside.
@@ -80,12 +93,23 @@ priv fn known(word: str, list: Vec<str>, what: str) fails { args.Halt } {
 }
 
 /// The ledger, and what it is compared with.
-priv struct Books { root: str, rows: Vec<Row>, removed: Vec<Removed>, there: Set<str>, original: Vec<str>, changed: Vec<str> }
+priv struct Books { root: str, rows: Vec<Row>, removed: Vec<Removed>, there: Set<str>, original: Vec<str>, changed: Vec<str>, pairs: Vec<Pair>, said: str, studio: str }
 
 priv fn open(root: str, original: str) -> Books needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let files = git(root, ["ls-tree", "-r", "-z", "--name-only", original.clone()])?
+    let changed = changed(root, original)?
+    let pairs: Vec<Pair> = []
+    for path in manifests() {
+        if !files.contains(path) { continue }
+        let now = std.sys.Fs.read_text(js.path.resolve(root, path)) ?? ""
+        pairs.push(Pair { path: path.clone(), old: if changed.contains(path) { git_text(root, ["show", "$original:$path"])? } else { now.clone() }, now })
+    }
+    let words: Vec<str> = ["show"]
+    for path in FILM_FILES { if files.contains(path) { words.push("$original:$path") } }
     Books {
-        root: root.clone(), rows: load(root)?, removed: load_removed(root)?, there: tracked(root)?
-        original: git(root, ["ls-tree", "-r", "-z", "--name-only", original.clone()])?, changed: changed(root, original)?
+        root: root.clone(), rows: load(root)?, removed: load_removed(root)?, there: tracked(root)?, original: files, changed, pairs
+        said: if words.len() > 1 { git_text(root, words)? } else { "" }
+        studio: if files.contains(STUDIO) { git_text(root, ["show", "$original:$STUDIO"])? } else { "" }
     }
 }
 
@@ -93,6 +117,9 @@ priv fn check(b: Books, json: bool) -> Answer needs { std.sys.Fs } {
     let found = faults(b.rows, b.there)
     found.append_move(move removed_faults(b.removed, b.rows, b.original, b.there))
     found.append_move(move picture_faults(b.rows, b.original, b.changed))
+    let names = std.sys.Fs.read_text(js.path.resolve(b.root, NAMES)) ?? ""
+    found.append_move(move try { pin_faults(b.pairs, names)? } catch { std.json.Bad { .. } => ["a package.json of the picture packages is not JSON"] })
+    found.append_move(move named_faults(b.removed, b.said, b.studio, names))
     found.append_move(move content_faults(b.root, b.rows, b.removed))
     let sums = totals(b.rows)
     let code: u8 = if found.is_empty() { 0 } else { 1 }

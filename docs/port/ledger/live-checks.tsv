@@ -1,6 +1,6 @@
 path	disposition	state	note
 docs/port/ledger/live-checks.tsv	data	done	
-packages/live-studio/check.mjs	blood	todo	leave out picks, blocks and mobs
+packages/live-studio/check.mjs	blood	todo	leave out picks, blocks and mobs; films run it by path: a line in removed-names.md before it goes
 packages/live-studio/checks/appear.ts	ts-host	todo	switchWatch builds three.js Matrix4, Vector3, Float32BufferAttribute and 7 more
 packages/live-studio/checks/contact.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/checks/contact.mjs	ts-host	todo	REACH, surface, gap and 2 more build three.js MeshBVH, Vector3, Matrix3 and 4 more
@@ -23,15 +23,15 @@ packages/live-studio/checks/template-contract.ts	ts-host	todo	calls buildScene a
 packages/live-studio/checks/text.mjs	ts-host	todo	SAFE_AREA, NEED, NEED_LARGE and 5 more: called in the page by live-studio/render/text.ts
 packages/live-studio/checks/threshold-seam.ts	ts-host	todo	THRESHOLD_SEAM_EPSILON_M, DEFAULT_THRESHOLD_SEAM_MAX_MEAN_LUMA_DELTA, DEFAULT_THRESHOLD_SEAM_MAX_P99_DELTA and 3 more: called in the page by live-studio/render/threshold-seam.ts
 packages/live-studio/checks/touch.mjs	ts-host	todo	SINK, TOUCH, HOVER and 4 more: called in the page by live-studio/render/touch.ts
-packages/live-studio/framecheck.mjs	blood	todo	
-packages/live-studio/qc.mjs	blood	todo	
+packages/live-studio/framecheck.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
+packages/live-studio/qc.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
 packages/live-studio/src/bisect.mjs	ts-host	todo	bisector, bisectRight: called in the page by timing.mjs, velocity.mjs and 3 more; Blood half for voice-playground-dubbing.mjs
 packages/live-studio/src/lookdev-guard.mjs	blood	todo	
 packages/live-studio/src/ref-coverage.mjs	blood	todo	
 packages/live-studio/src/ref-cuts.mjs	blood	todo	
 packages/live-studio/src/repeated-warnings.mjs	blood	todo	
 packages/live-studio/src/sweep.mjs	blood	todo	
-packages/live-studio/sweep.mjs	blood	todo	
+packages/live-studio/sweep.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
 packages/live-studio/test/astra-studio-qc.test.ts	picture	done	
 packages/live-studio/test/baku-studio-qa.test.ts	blood	todo	
 packages/live-studio/test/check-gain.test.mjs	blood	todo	

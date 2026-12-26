@@ -1,0 +1,195 @@
+/// The picture layer: the files and pins that decide what a film draws stay what the original commit
+/// holds, whatever their rows say.
+namespace ledger
+
+/// Folders of the charter and those films load their pictures from. Every file in them is `picture`.
+const PICTURE: [str; 11] = [
+    "packages/film-kit/src/", "packages/film-physics/src/", "packages/film-props/assets/textures/", "packages/film-props/src/"
+    "packages/film-stage/src/", "packages/film-worlds/src/", "packages/film-worlds/starters/", "packages/real-actor/src/"
+    "patches/", "templates/real-film/", "skill-data/pbr-tables/"
+]
+
+const SHAKES: str = "packages/film-kit/data/shakify.json"
+const SHADER_SKILL: str = ".claude/skills/shader-art-coding/"
+pub const NAMES: str = "docs/port/removed-names.md"
+
+/// The packages whose exports and versions a film's page gets.
+const PACKAGES: [str; 6] = ["film-kit", "film-physics", "film-props", "film-stage", "film-worlds", "real-actor"]
+
+/// What a file of the picture layer has to be, or `None` for one outside it.
+priv fn expected(path: str) -> Option<str> {
+    if path == "templates/real-film/package.json" { return .Some("data") }
+    if path == "packages/film-kit/src/mcmotion.ts" { return .Some("minecraft") }
+    let is_shader = path.starts_with(SHADER_SKILL) && (path.ends_with(".glsl") || path.ends_with(".frag") || path.ends_with(".vert"))
+    if is_shader || path == SHAKES || PICTURE.any({ folder => path.starts_with(folder) }) { .Some("picture") } else { .None }
+}
+
+/// Whether `path`, or a row that called it `was`, may not leave the repository.
+pub fn has_to_stay(path: str, was: str) -> bool { was == "picture" || expected(path) == Option.Some("picture") }
+
+/// Rows that call a picture file something else, and picture files that are not what the original
+/// commit holds. `original` is its files, `changed` those whose content differs now.
+pub fn picture_faults(rows: Vec<Row>, original: Vec<str>, changed: Vec<str>) -> Vec<str> {
+    let old: Set<str> = Set.new()
+    for path in original { old.insert(path.clone()) }
+    let out: Vec<str> = []
+    for row in rows {
+        let at = "${row.category}.tsv: ${row.path}"
+        if expected(row.path) is .Some(want) && want != row.disposition {
+            out.push("$at: ${row.disposition}, but it belongs to the picture layer: it has to be $want")
+        }
+        if !has_to_stay(row.path, row.disposition) { continue }
+        if !old.contains(row.path) { out.push("$at: picture, but the original has no such file") }
+        if changed.contains(row.path) { out.push("$at: picture, but it differs from the original: put it back (git diff ${ORIGINAL[..8]} -- ${row.path})") }
+    }
+    out
+}
+
+/// A file as the original commit holds it and as it is now.
+pub struct Pair { path: str, old: str, now: str }
+
+/// The manifests that decide which code a film's page gets.
+pub fn manifests() -> Vec<str> {
+    let out: Vec<str> = ["packages/$name/package.json" for name in PACKAGES]
+    for path in ["packages/live-studio/package.json", "package.json", "bun.lock"] { out.push(path.clone()) }
+    out
+}
+
+priv fn member(v: std.json.Value, keys: Vec<str>) -> std.json.Value {
+    let out = v.clone()
+    for key in keys { out = js.json.get(out, key) }
+    out
+}
+
+/// The members of an object whose values are text.
+priv fn texts_of(v: std.json.Value) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    if v is .Object { keys, .. } {
+        for i in 0..keys.len() { if js.json.str(v, keys.get(i)) is .Some(text) { out.push((keys.get(i).clone(), text)) } }
+    }
+    out
+}
+
+/// The members of `old` that `now` lacks or has with another value.
+priv fn moved(old: std.json.Value, now: std.json.Value) -> Vec<(str, str)> {
+    [(m.0.clone(), m.1.clone()) for m in texts_of(old) if js.json.str(now, m.0) != Option.Some(m.1.clone())]
+}
+
+/// The line of `bun.lock` that says which build of `name` is installed.
+priv fn locked(lock: str, name: str) -> str {
+    for line in lock.lines() { if line.starts_with("    \"$name\": [") { return line.clone() } }
+    ""
+}
+
+/// Versions, patches and exports that are not those of the original. `pairs` are the `manifests`;
+/// `names` is the text of `removed-names.md`, which a name films import has to be in before it goes.
+pub fn pin_faults(pairs: Vec<Pair>, names: str) -> Vec<str> fails { std.json.Bad } {
+    let out: Vec<str> = []
+    let used: Set<str> = Set.new()
+    for pair in pairs {
+        if !PACKAGES.any({ name => pair.path == "packages/$name/package.json" }) { continue }
+        let old = std.json.Value.parse(pair.old)?
+        let now = std.json.Value.parse(pair.now)?
+        for part in ["dependencies", "peerDependencies", "devDependencies"] {
+            for m in texts_of(js.json.get(old, part)) { if !m.1.starts_with("workspace:") { used.insert(m.0.clone()) } }
+            for m in moved(js.json.get(old, part), js.json.get(now, part)) {
+                if !m.1.starts_with("workspace:") { out.push("${pair.path}: $part: ${m.0} was ${m.1} in the original") }
+            }
+        }
+    }
+    for pair in pairs {
+        if pair.old == pair.now { continue }
+        if pair.path == "bun.lock" {
+            for name in used.items_view() {
+                let old = locked(pair.old, name)
+                if old != locked(pair.now, name) { out.push("bun.lock: $name is not the build of the original: ${old.trim()}") }
+            }
+            continue
+        }
+        let old = std.json.Value.parse(pair.old)?
+        let now = std.json.Value.parse(pair.now)?
+        if pair.path == "package.json" {
+            let catalog: Vec<str> = ["workspaces", "catalog"]
+            for m in moved(member(old, catalog), member(now, catalog)) { if used.contains(m.0) { out.push("package.json: ${m.0} was ${m.1} in the original") } }
+            for m in moved(js.json.get(old, "patchedDependencies"), js.json.get(now, "patchedDependencies")) { out.push("package.json: the patch of ${m.0} was ${m.1} in the original") }
+            continue
+        }
+        let package = js.json.str(old, "name") ?? ""
+        for m in moved(js.json.get(old, "exports"), js.json.get(now, "exports")) {
+            let name = "$package${m.0.strip_prefix(".") ?? ""}"
+            if !names.contains("`$name`") { out.push("${pair.path}: films import $name, which was ${m.1}; put it back, or say in $NAMES what does its work now") }
+        }
+    }
+    out.sort()
+    out
+}
+
+/// Files that go although a film names them: in the scripts of its `package.json`, in its `sound.py`
+/// or through an export. `said` is the original text of what a new film gets, `studio` the original
+/// manifest of `live-studio`.
+pub fn named_faults(removed: Vec<Removed>, said: str, studio: str, names: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for row in removed {
+        let own = row.path.strip_prefix("packages/live-studio/") ?? ""
+        let is_named = if own.is_empty() { row.path.starts_with("scripts/") && said.contains(row.path) } else {
+            said.contains("live-studio/$own") || studio.contains("\"./$own\"")
+        }
+        if is_named && !names.contains("`${row.path}`") { out.push("ledger-removed.tsv: ${row.path}: films name it: say in $NAMES what does its work now") }
+    }
+    out
+}
+
+test "the charter's folders are picture whatever a row says, and nothing new gets in" {
+    let original: Vec<str> = ["packages/film-stage/src/post.ts", "packages/film-kit/src/mcmotion.ts", "scripts/a.ts"]
+    let row = Row { path: "packages/film-stage/src/post.ts", category: "c", disposition: "picture", state: "done" }
+    assert picture_faults([row.clone()], original, []).is_empty()
+    assert picture_faults([Row { path: "packages/film-kit/src/mcmotion.ts", disposition: "minecraft", ..row.clone() }], original, []).is_empty()
+    assert picture_faults([Row { path: "scripts/a.ts", disposition: "blood", ..row.clone() }], original, ["scripts/a.ts"]).is_empty()
+    let ported = picture_faults([Row { disposition: "blood", ..row.clone() }], original, ["packages/film-stage/src/post.ts"])
+    assert ported.len() == 2 && ported[0].contains("it has to be picture") && ported[1].contains("differs from the original")
+    let beside = picture_faults([Row { path: "packages/film-stage/src/post.js", disposition: "data", ..row.clone() }], original, [])
+    assert beside.len() == 2 && beside[1].contains("the original has no such file")
+    for path in [SHAKES, "skill-data/pbr-tables/jerlov-water.json", "packages/film-props/assets/textures/a.jpg", ".claude/skills/shader-art-coding/glsl/sdf2d.glsl", "templates/real-film/src/world.ts"] {
+        assert has_to_stay(path, "data")
+    }
+    for path in ["templates/real-film/package.json", "packages/film-stage/package.json", ".claude/skills/shader-art-coding/SKILL.md", "packages/camera-lab/src/App.tsx"] {
+        assert !has_to_stay(path, "data")
+    }
+}
+
+test "versions, patches and exports are held to the original" {
+    let stage = "{\"name\":\"film-stage\",\"exports\":{\"./post\":\"./src/post.ts\"},\"dependencies\":{\"n8ao\":\"catalog:\",\"film-kit\":\"workspace:*\"},\"peerDependencies\":{\"three\":\"catalog:\"}}"
+    let root = "{\"workspaces\":{\"catalog\":{\"three\":\"0.187.0\",\"n8ao\":\"2.0.1\",\"vite\":\"8.4.4\"}},\"patchedDependencies\":{\"n8ao@2.0.1\":\"patches/n8ao@2.0.1.patch\"}}"
+    let lock = "    \"three\": [\"three@0.187.0\", \"\"],\n    \"vite\": [\"vite@8.4.4\", \"\"],\n"
+    let studio = "{\"name\":\"live-studio\",\"exports\":{\"./beats\":\"./src/beats.ts\"},\"dependencies\":{\"vite\":\"catalog:\"}}"
+    let cases: Vec<(str, str, str, str)> = [
+        ("package.json", "8.4.4", "9.0.0", ""), ("package.json", "0.187.0", "0.188.0", "three was 0.187.0")
+        ("package.json", "patches/n8ao@2.0.1.patch", "patches/other.patch", "the patch of n8ao@2.0.1"), ("package.json", "\"n8ao\":\"2.0.1\",", "", "n8ao was 2.0.1")
+        ("bun.lock", "vite@8.4.4", "vite@9.0.0", ""), ("bun.lock", "three@0.187.0", "three@0.188.0", "three is not the build of the original")
+        ("packages/film-stage/package.json", "./src/post.ts", "./src/post2.ts", "films import film-stage/post")
+        ("packages/film-stage/package.json", "\"three\":\"catalog:\"", "\"three\":\"0.188.0\"", "three was catalog:")
+        ("packages/live-studio/package.json", "\"./beats\":\"./src/beats.ts\"", "", "films import live-studio/beats")
+        ("packages/live-studio/package.json", "\"vite\":\"catalog:\"", "", "")
+    ]
+    let files: Vec<(str, str)> = [("packages/film-stage/package.json", stage), ("packages/live-studio/package.json", studio), ("package.json", root), ("bun.lock", lock)]
+    for c in cases {
+        let pairs: Vec<Pair> = []
+        for one in files {
+            pairs.push(Pair { path: one.0.clone(), old: one.1.clone(), now: if one.0 == c.0 { one.1.replace(c.1, c.2) } else { one.1.clone() } })
+        }
+        let found = pin_faults(pairs, "nothing is gone")?
+        if c.3.is_empty() { assert found.is_empty() } else { assert found.len() == 1 && found[0].contains(c.3) }
+        if c.0 == "packages/live-studio/package.json" { assert pin_faults(pairs, "| `live-studio/beats` | `mc beats` |")?.is_empty() }
+    }
+}
+
+test "a file films name goes only with a word about what follows" {
+    let said = "\"at\": \"bun ../../scripts/at.ts\", \"qc\": \"bun node_modules/live-studio/qc.mjs\""
+    let studio = "{\"exports\":{\"./beats\":\"./src/beats.ts\"}}"
+    let removed: Vec<Removed> = [
+        Removed { path: path.clone(), was: "blood", by: "blood/x" }
+        for path in ["scripts/at.ts", "scripts/ci.mjs", "packages/live-studio/qc.mjs", "packages/live-studio/src/beats.ts", "packages/live-studio/src/tool.ts"]
+    ]
+    let found = named_faults(removed, said, studio, "| `packages/live-studio/qc.mjs` | `mc qc` |")
+    assert found.len() == 2 && found[0].contains("scripts/at.ts") && found[1].contains("src/beats.ts")
+}

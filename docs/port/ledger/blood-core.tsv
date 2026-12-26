@@ -7,6 +7,7 @@ blood/cmd/ledger/content.blood	blood	done
 blood/cmd/ledger/ledger_tests.blood	blood	done	
 blood/cmd/ledger/main.blood	blood	done	
 blood/cmd/ledger/package.blood	blood	done	
+blood/cmd/ledger/picture.blood	blood	done	
 blood/cmd/ledger/removed.blood	blood	done	
 blood/cmd/ledger/rows.blood	blood	done	
 blood/cmd/mc/main.blood	blood	done	

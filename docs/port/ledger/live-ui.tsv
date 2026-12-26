@@ -272,7 +272,7 @@ packages/live-studio/app/picture/preview-model.ts	blood	todo
 packages/live-studio/app/picture/preview-monitor.ts	ts-host	todo	renderWithMonitor, EXPOSURE, drawPreviewMonitor build three.js MeshStandardMaterial, MeshBasicMaterial; ExposureLegend.tsx goes to Blood and needs EXPOSURE
 packages/live-studio/app/picture/preview-state.ts	blood	todo	
 packages/live-studio/app/picture/release-scene.ts	picture	done	
-packages/live-studio/app/picture/render.ts	picture	done	
+packages/live-studio/app/picture/render.ts	ts-host	todo	steps and draws the film with three.js for the Studio, and takes the clock, the store and the transport from Studio modules that go to Blood
 packages/live-studio/app/picture/scopes.ts	blood	todo	
 packages/live-studio/app/picture/slice.ts	blood	todo	
 packages/live-studio/app/picture/snapshot.ts	blood	todo	

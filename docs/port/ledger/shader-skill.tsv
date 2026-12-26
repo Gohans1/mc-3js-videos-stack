@@ -160,5 +160,5 @@ path	disposition	state	note
 .claude/skills/shader-art-coding/viewer/viewer.html	picture	done	
 .claude/skills/shader-art-coding/viewer/viewer.js	picture	done	
 docs/port/ledger/shader-skill.tsv	data	done	
-scripts/shader.ts	blood	todo	
+scripts/shader.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/test/shader-cli.test.ts	blood	todo	

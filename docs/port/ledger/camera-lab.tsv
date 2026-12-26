@@ -210,8 +210,8 @@ packages/camera-lab/scripts/bake-dances.ts	blood	todo	only sampling the TypeScri
 packages/camera-lab/scripts/render-thumbs.ts	blood	todo	
 packages/camera-lab/scripts/serve-dist.ts	blood	todo	
 packages/camera-lab/scripts/sync-assets.ts	blood	todo	
-packages/camera-lab/src/App.tsx	picture	done	
-packages/camera-lab/src/agent.ts	picture	done	
+packages/camera-lab/src/App.tsx	blood	todo	
+packages/camera-lab/src/agent.ts	blood	todo	plain logic without three.js, used only by App.tsx
 packages/camera-lab/src/assets/AssetsStageController.ts	picture	done	
 packages/camera-lab/src/assets/assets-streaming.test.ts	picture	done	
 packages/camera-lab/src/assets/assets.test.ts	picture	done	
@@ -219,14 +219,14 @@ packages/camera-lab/src/assets/assetsLoader.ts	picture	done
 packages/camera-lab/src/assets/catalog.ts	picture	done	ASSET_CATEGORIES, ASSETS_CATALOG, ASSET_BY_ID and 6 more build three.js Vector3; camera-lab/src/ui/AssetDetailStrip.tsx goes to Blood and needs ASSET_BY_ID, buildAssetImportSnippet, ASSETS_CATALOG and 5 more
 packages/camera-lab/src/assets/types.ts	picture	done	
 packages/camera-lab/src/assets/vram-wave13-assets.test.ts	picture	done	
-packages/camera-lab/src/catalogMeta.ts	picture	done	
+packages/camera-lab/src/catalogMeta.ts	blood	todo	plain logic without three.js, used only by camera-lab/src/ui/useLabHotkeys.ts, camera-lab/src/ui/CatalogPanel.tsx, App.tsx
 packages/camera-lab/src/dances/DanceMannequin.ts	picture	done	
 packages/camera-lab/src/dances/DancesStageController.ts	picture	done	
 packages/camera-lab/src/dances/catalog.generated.ts	picture	done	DEFAULT_DANCE_ID, DANCE_CATALOG, DANCE_BY_ID: called in the page by clipLoader.ts, DancesStageController.ts; Blood half for camera-lab/src/App.tsx, camera-lab/scripts/render-thumbs.ts and 3 more
 packages/camera-lab/src/dances/clipLoader.ts	picture	done	
 packages/camera-lab/src/dances/dances.test.ts	picture	done	
 packages/camera-lab/src/dances/skeletonSpec.ts	picture	done	DNC1_MAGIC, DNC1_VERSION, DNC1_HEADER_BYTES and 4 more build three.js Group, Bone; camera-lab/scripts/bake-dances.ts goes to Blood and needs DANCE_BONE_NAMES, DNC1_HEADER_BYTES, DNC1_MAGIC and 2 more
-packages/camera-lab/src/domains/registry.ts	picture	done	
+packages/camera-lab/src/domains/registry.ts	blood	todo	plain logic without three.js, used only by camera-lab/src/urlState.ts, camera-lab/src/App.tsx
 packages/camera-lab/src/domains/types.ts	picture	done	
 packages/camera-lab/src/engine/CameraLabEngine.ts	picture	done	
 packages/camera-lab/src/engine/director.ts	picture	done	
@@ -240,34 +240,34 @@ packages/camera-lab/src/engine/skyRig.ts	picture	done
 packages/camera-lab/src/engine/soundstage.ts	picture	done	
 packages/camera-lab/src/engine/stageFlight.test.ts	picture	done	
 packages/camera-lab/src/engine/stageFlight.ts	picture	done	STAGE_FOV, FLY_SPEED, clampFlySpeed and 12 more build three.js Vector3, Spherical; camera-lab/src/ui/TopBarMoreMenu.tsx goes to Blood and needs FLY_SPEED, prefersTouchOrbit, loadFlySpeed and 1 more
-packages/camera-lab/src/index.css	picture	done	
-packages/camera-lab/src/main.tsx	picture	done	
+packages/camera-lab/src/index.css	blood	todo	
+packages/camera-lab/src/main.tsx	blood	todo	
 packages/camera-lab/src/presets.test.ts	picture	done	
 packages/camera-lab/src/presets.ts	picture	done	STAGE_ZONES, CATEGORIES, PARAM_DEFS and 8 more: called in the page by camera-lab/src/engine/director.ts, camera-lab/src/engine/engineMath.ts and 3 more; Blood half for camera-lab/src/ui/TopBar.tsx, App.tsx and 9 more
-packages/camera-lab/src/thumbs.test.ts	picture	done	
-packages/camera-lab/src/thumbs.ts	picture	done	
+packages/camera-lab/src/thumbs.test.ts	blood	todo	
+packages/camera-lab/src/thumbs.ts	blood	todo	
 packages/camera-lab/src/types.ts	picture	done	DEFAULT_PRESET_ID, DEFAULT_VIEW_MODE, DEFAULT_DANCE_ANGLE and 9 more: called in the page by camera-lab/src/assets/catalog.ts, camera-lab/src/engine/engineMath.ts and 1 more; Blood half for App.tsx, camera-lab/src/ui/SkyControls.tsx and 3 more
-packages/camera-lab/src/ui/AssetDetailStrip.tsx	picture	done	
-packages/camera-lab/src/ui/AssetsPanel.tsx	picture	done	
-packages/camera-lab/src/ui/CatalogPanel.tsx	picture	done	
-packages/camera-lab/src/ui/DancesPanel.tsx	picture	done	
-packages/camera-lab/src/ui/MobileParamDrawer.tsx	picture	done	
-packages/camera-lab/src/ui/ParamControls.tsx	picture	done	
-packages/camera-lab/src/ui/ScrubBar.tsx	picture	done	
-packages/camera-lab/src/ui/ShotCard.tsx	picture	done	
-packages/camera-lab/src/ui/ShotGlyph.tsx	picture	done	
-packages/camera-lab/src/ui/ShowcaseCard.tsx	picture	done	
-packages/camera-lab/src/ui/SkyControls.tsx	picture	done	
-packages/camera-lab/src/ui/StageViewport.tsx	picture	done	
-packages/camera-lab/src/ui/TopBar.tsx	picture	done	
-packages/camera-lab/src/ui/TopBarMoreMenu.tsx	picture	done	
-packages/camera-lab/src/ui/ViewfinderHud.tsx	picture	done	
-packages/camera-lab/src/ui/agent.test.ts	picture	done	
-packages/camera-lab/src/ui/aiCopy.ts	picture	done	
-packages/camera-lab/src/ui/showcaseNav.test.ts	picture	done	
-packages/camera-lab/src/ui/testEngine.ts	picture	done	
-packages/camera-lab/src/ui/useLabHotkeys.ts	picture	done	
-packages/camera-lab/src/urlState.ts	picture	done	
+packages/camera-lab/src/ui/AssetDetailStrip.tsx	blood	todo	
+packages/camera-lab/src/ui/AssetsPanel.tsx	blood	todo	
+packages/camera-lab/src/ui/CatalogPanel.tsx	blood	todo	
+packages/camera-lab/src/ui/DancesPanel.tsx	blood	todo	
+packages/camera-lab/src/ui/MobileParamDrawer.tsx	blood	todo	
+packages/camera-lab/src/ui/ParamControls.tsx	blood	todo	
+packages/camera-lab/src/ui/ScrubBar.tsx	blood	todo	
+packages/camera-lab/src/ui/ShotCard.tsx	blood	todo	
+packages/camera-lab/src/ui/ShotGlyph.tsx	blood	todo	
+packages/camera-lab/src/ui/ShowcaseCard.tsx	blood	todo	
+packages/camera-lab/src/ui/SkyControls.tsx	blood	todo	
+packages/camera-lab/src/ui/StageViewport.tsx	blood	todo	
+packages/camera-lab/src/ui/TopBar.tsx	blood	todo	
+packages/camera-lab/src/ui/TopBarMoreMenu.tsx	blood	todo	
+packages/camera-lab/src/ui/ViewfinderHud.tsx	blood	todo	
+packages/camera-lab/src/ui/agent.test.ts	blood	todo	
+packages/camera-lab/src/ui/aiCopy.ts	blood	todo	
+packages/camera-lab/src/ui/showcaseNav.test.ts	blood	todo	
+packages/camera-lab/src/ui/testEngine.ts	blood	todo	
+packages/camera-lab/src/ui/useLabHotkeys.ts	blood	todo	
+packages/camera-lab/src/urlState.ts	blood	todo	plain logic without three.js, used only by camera-lab/src/ui/useLabHotkeys.ts, agent.ts, main.tsx and 1 more
 packages/camera-lab/start-hidden.vbs	blood	todo	
 packages/camera-lab/tsconfig.json	data	done	
 packages/camera-lab/vite.config.ts	ts-host	todo	Vite imports its config and plugins of the lab page as JavaScript functions

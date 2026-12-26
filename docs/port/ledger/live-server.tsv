@@ -4,7 +4,7 @@ packages/live-studio/.gitattributes	data	done
 packages/live-studio/.gitignore	data	done	
 packages/live-studio/.oxlintrc.json	delete	todo	configures the React app that Blood replaces
 packages/live-studio/LICENSE	data	done	
-packages/live-studio/collab.mjs	blood	todo	
+packages/live-studio/collab.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
 packages/live-studio/components.json	delete	todo	configures the React app that Blood replaces
 packages/live-studio/demo/.gitignore	data	done	
 packages/live-studio/demo/assets/public/agent/full_voice.wav	data	done	
@@ -16,12 +16,12 @@ packages/live-studio/demo/src/edit.json	data	done
 packages/live-studio/demo/src/edit.ts	ts-host	done	the edit of the studio demo film, imported by its scene.ts
 packages/live-studio/demo/src/scene.ts	picture	done	
 packages/live-studio/demo/voice_map.py	blood	todo	
-packages/live-studio/film.mjs	blood	todo	
-packages/live-studio/help.mjs	blood	todo	leave out the Minecraft commands
-packages/live-studio/history.mjs	blood	todo	
-packages/live-studio/init.mjs	blood	todo	leave out setup:mc-sound
-packages/live-studio/note.mjs	blood	todo	
-packages/live-studio/notes.mjs	blood	todo	
+packages/live-studio/film.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
+packages/live-studio/help.mjs	blood	todo	leave out the Minecraft commands; films run it by path: a line in removed-names.md before it goes
+packages/live-studio/history.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
+packages/live-studio/init.mjs	blood	todo	leave out setup:mc-sound; films run it by path: a line in removed-names.md before it goes
+packages/live-studio/note.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
+packages/live-studio/notes.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
 packages/live-studio/package.json	data	todo	depends on React, postprocessing, mc-actor and mc-assets, and its scripts run bun and node
 packages/live-studio/perf/.gitignore	data	done	
 packages/live-studio/perf/NOTES.md	docs	todo	names script files that the port replaces
@@ -42,7 +42,7 @@ packages/live-studio/src/assets.mjs	blood	todo	only copying Global props into a 
 packages/live-studio/src/audio-assets.mjs	blood	todo	
 packages/live-studio/src/audio-process.mjs	blood	todo	
 packages/live-studio/src/bake-store.mjs	blood	todo	
-packages/live-studio/src/beats.ts	blood	todo	
+packages/live-studio/src/beats.ts	ts-host	todo	cuesOf runs in the page: `bun run beats init` writes an import of live-studio/beats into the src/beats.ts of a film
 packages/live-studio/src/byte-range.mjs	blood	todo	
 packages/live-studio/src/camera-clock.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/src/camera-clock.mjs	ts-host	todo	canPlaceCameraCut, SHOT_CUT_NEAR, cameraShotAtBoundary and 1 more: called in the page by timing-data.mjs, timing-state.mjs; Blood half for live-studio/src/film-engine/timing-algebra.mjs, live-studio/src/film-engine/args.mjs and 2 more
@@ -70,7 +70,7 @@ packages/live-studio/src/crop.mjs	ts-host	todo	parseCropRect, computeCropView, w
 packages/live-studio/src/ease-templates.mjs	blood	todo	
 packages/live-studio/src/edit-protection.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/src/edit-protection.mjs	blood	todo	
-packages/live-studio/src/edit.ts	ts-host	todo	EDIT, setEdit, toSource and 1 more: called in the page by live-studio/render/motion.ts, scripts/evals/load/fixture/src/edit.ts and 5 more
+packages/live-studio/src/edit.ts	ts-host	todo	EDIT, setEdit, toSource and 1 more: called in the page by live-studio/render/motion.ts, scripts/evals/load/fixture/src/edit.ts and 5 more; films may import live-studio/edit, so the name stays
 packages/live-studio/src/favorites.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/src/favorites.mjs	blood	todo	
 packages/live-studio/src/file-json.ts	blood	todo	
@@ -112,8 +112,8 @@ packages/live-studio/src/lessons.d.mts	delete	todo	types of a .mjs module that m
 packages/live-studio/src/lessons.mjs	blood	todo	
 packages/live-studio/src/linkage.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/src/linkage.mjs	ts-host	todo	LINKAGE_DEFAULTS, LINKAGE_KINDS, timingPlan and 1 more: called in the page by timing.mjs, timing.d.mts and 1 more; Blood half for live-studio/app/openfilm/state.ts, scripts/voice/cues.ts and 9 more
-packages/live-studio/src/lips.ts	ts-host	todo	mouthCues: called in the page by templates/real-film/src/world.ts, templates/film/src/scene.ts
-packages/live-studio/src/live.mjs	blood	todo	
+packages/live-studio/src/lips.ts	ts-host	todo	mouthCues: called in the page by templates/real-film/src/world.ts, templates/film/src/scene.ts; films may import live-studio/lips, so the name stays
+packages/live-studio/src/live.mjs	blood	todo	films may import live-studio/src/live.mjs: a line in removed-names.md before it goes
 packages/live-studio/src/main-track.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/src/main-track.mjs	ts-host	todo	createMainItems, moveMainItem, mainShift and 3 more: called in the page by timing.mjs; Blood half for live-studio/app/timeline/timing.ts
 packages/live-studio/src/md-heads.ts	blood	todo	
@@ -428,4 +428,4 @@ packages/live-studio/voice-mobile/index.html	blood	todo
 packages/live-studio/voice-mobile/server.ts	blood	todo	
 packages/live-studio/voice-mobile/style.css	blood	todo	
 packages/live-studio/voice-mobile/tag-templates.js	blood	todo	
-packages/live-studio/wrong-place.mjs	blood	todo	
+packages/live-studio/wrong-place.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes

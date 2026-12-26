@@ -672,7 +672,7 @@ skill-data/lighting/references/dp-cinematography.md	docs	done
 skill-data/lighting/references/qc-and-debugging.md	docs	done	
 skill-data/lighting/references/recipes.md	docs	done	
 skill-data/lighting/references/threejs-webgl2-traps.md	docs	todo	names script files that the port replaces
-skill-data/pbr-tables/LICENSE-Apache-2.0.txt	data	done	
-skill-data/pbr-tables/LICENSE-CC0.txt	data	done	
-skill-data/pbr-tables/jerlov-water.json	data	done	
-skill-data/pbr-tables/physically-based-materials.json	data	done	
+skill-data/pbr-tables/LICENSE-Apache-2.0.txt	picture	done	
+skill-data/pbr-tables/LICENSE-CC0.txt	picture	done	
+skill-data/pbr-tables/jerlov-water.json	picture	done	
+skill-data/pbr-tables/physically-based-materials.json	picture	done	

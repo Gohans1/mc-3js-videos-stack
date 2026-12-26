@@ -196,13 +196,16 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
 - `ts-host` or `keep` without a reason, or with the same reason as another file: write what is true of that one file (`createDesk builds three.js Mesh; ..`), not "three.js code" or "hard";
 - `minecraft`, and code marked `data`, `docs` or `delete`, without a reason. An ending the ledger does not know counts as code;
 - `done` while the note says "leave out" or a document names a removed file;
-- a `picture` file whose content differs from the original commit, line endings aside, that is new, or that is gone. Put it back.
+- a `picture` file whose content differs from the original commit, line endings aside, that is new, or that is gone. Put it back;
+- another disposition for a file in a folder films load their pictures from (`PICTURE` in `blood/cmd/ledger/picture.blood`), so a changed row or a new file does not get around the rule above;
+- another version, `bun.lock` entry or patch of a library the picture packages use, or another export of those packages. An export of `live-studio` may go once `docs/port/removed-names.md` names it as `` `live-studio/<name>` ``;
+- a removed file that films name in their `package.json`, `sound.py` or imports, until `docs/port/removed-names.md` has its path in backticks and says what does its work now.
 
 Each category has its own file in `docs/port/ledger`, so workers do not collide. New files go to the category that owns them, not to `blood-core`.
 
 - `mc ledger set <path> --as ts-host --note "<what blocks it>"` changes a row and prints it. A folder changes every row in it, except to `done`, and to `data`, `docs` or `delete` when it holds code: those are said of one file at a time. So is `minecraft` outside the charter's Minecraft folders. A new file needs `--as` and `--category`.
 - `mc ledger set <path> --state done` when a file that stays (`ts-host`, `keep`, `docs`) is finished and checked. A `blood` row never becomes `done` on an old file: delete the file.
-- `picture` is the three.js picture layer, which this branch leaves as it is: it never counts as todo and needs no note. A note that is there says which Blood code needs a copy of its maths. A tool in one of those folders that runs outside the page and has to change is set to `blood` or `ts-host` first.
+- `picture` is the three.js picture layer, which this branch leaves as it is: it never counts as todo and needs no note. A note that is there says which Blood code needs a copy of its maths. `packages/camera-lab/src` is not one of the folders: its drawing files are `picture` by their rows alone, and its interface is `blood`.
 - `mc ledger removed <path> --by <new path>`, or `--note "<why nothing replaces it>"`, after you delete an original file. A renamed file goes the same way: its row moves to the new name with its disposition and note. What `data`, `docs`, `delete` and `minecraft` files were stays in the note by itself; a `blood`, `ts-host` or `keep` file needs a new note when its replacement is of another kind.
 - `mc ledger sync --category <yours>` adds your new `.blood` and `.md` files and drops the rows of deleted `.blood` files.
 - A command is `blood` even when it needs a module only JavaScript has: keep that one call in a script, `ts-host`, and write the rest in Blood.
