@@ -66,6 +66,7 @@ interface Role {
   head?: string;
   wear?: (person: THREE.Object3D) => void;
   without?: readonly ("glasses" | "hat" | "pistol" | "helmet")[];
+  ownHands?: true;
   hang?: "ears";
   pass?: string;
 }
@@ -88,7 +89,7 @@ export const ROLES = {
   steward: { label: "Cabin crew", body: "Business_Male_02" },
   stewardess: { label: "Cabin crew", body: "Business_Female_03", wear: navySkirt },
   checkinAgent: { label: "Check-in agent", body: "Business_Female_02", without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "M. SOLBERG" },
-  checkinAgentTwo: { label: "Check-in agent", body: "Business_Female_02", head: "Female_Adult_09", without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "L. OKORO" },
+  checkinAgentTwo: { label: "Check-in agent", body: "Business_Female_02", head: "Female_Adult_09", ownHands: true, without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "L. HARTE" },
   checkinAgentThree: { label: "Check-in agent", body: "Business_Male_06", head: "Male_Adult_13", pass: "D. PETIT" },
   gateAgent: { label: "Gate agent", body: "Business_Male_06", pass: "J. ABARA" },
   agent: { label: "Federal agent", body: "Business_Male_05" },
@@ -268,7 +269,7 @@ export async function makePerson(name: RoleName, size = 1024, indoors = false): 
   const person = await castPerson(worldUrl(`cast/${role.body}.glb`), look);
   if (role.head) {
     swapHead(person, await castPerson(worldUrl(`cast/${role.head}.glb`), look));
-    matchSkinTone(person);
+    if (!role.ownHands) matchSkinTone(person);
   }
   for (const without of role.without ?? (role.hang === "ears" ? ["helmet"] : [])) for (const o of person.getObjectsByProperty("isSkinnedMesh", true)) if ((o as unknown as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>).material.name.endsWith(`_${without}`)) o.removeFromParent();
   role.wear?.(person);

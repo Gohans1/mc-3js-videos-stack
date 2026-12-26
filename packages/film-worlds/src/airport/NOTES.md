@@ -604,6 +604,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **pass** Wears a staff pass with this name on it.
 - **CLIPS** Free UAL motion clips, by what a person is doing.
 - **built** Kit pieces as one movable group, for something a person carries.
+- **ownHands** Keeps the body's own skin after a change of head. Business_Female_02 has trousers so near to skin that matching them to the face turned the trousers brown and the hands white.
 - **hang** Hangs a thing on a bone, `at` in metres from it along the body's own left, up and forward while it stands in its bind pose.
 - **wearPack** Rucksack on the back, its straps laid over whatever this body wears; `pack` in an extra gives the colour.
 - **noChestPrint** The maker's name on a tracksuit top goes.
