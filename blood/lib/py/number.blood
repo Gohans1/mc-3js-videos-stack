@@ -54,29 +54,29 @@ pub fn float(text: str) -> Option<f64> {
     (try std.num.parse_f64(if s.starts_with("+") { bare } else { s[..] })).ok()
 }
 
-/// `f"{x:g}"`: six digits, without the zeros at the end.
-pub fn general(x: f64) -> str {
+/// `f"{x:.<digits>g}"`, up to 17 digits, without the zeros at the end; `f"{x:g}"` has six.
+pub fn general(x: f64, digits: u64 = 6) -> str {
     if !x.is_finite() { return number(x) }
     if x == 0.0 { return if x.to_bits() == 0 { "0" } else { "-0" } }
-    // The exponent after rounding to six digits decides the layout, as in C.
-    let sci = sci5(x)
+    // The exponent after rounding decides the layout, as in C.
+    let sci = scientific(x, digits - 1)
     let at = sci.find("e") ?? 0
     let raw = sci[at + 1..]
     let power = std.num.parse_i64(if raw.starts_with("+") { raw[1..] } else { raw }) ?? 0
-    if power < -4 || power >= 6 { return "${bare(sci[..at].clone())}${sci[at..]}" }
-    bare(std.text.fmt_f64_fixed_ties_even(x, (5 - power).to_u64()))
+    if power < -4 || power >= digits.to_i64() { return "${bare(sci[..at].clone())}${sci[at..]}" }
+    bare(std.text.fmt_f64_fixed_ties_even(x, (digits.to_i64() - 1 - power).to_u64()))
 }
 
-/// `x` with six digits in scientific form. `fmt_f64_sci` sends an exact tie away from zero and C sends it to the
-/// even digit, so a tie is found by asking for more digits.
-priv fn sci5(x: f64) -> str {
-    let near = std.text.fmt_f64_sci(x, 5)
+/// `x` with `places` digits after the point in scientific form. `fmt_f64_sci` sends an exact tie away from zero and C sends it to
+/// the even digit, so a tie is found by asking for more digits.
+priv fn scientific(x: f64, places: u64) -> str {
+    let near = std.text.fmt_f64_sci(x, places)
     let long = std.text.fmt_f64_sci(x, 18)
     let dot = long.find(".") ?? 0
     let mark = long.find("e") ?? 0
-    let sixth = long.byte(dot + 5)
-    let tie = long[dot + 6..mark] == "5${"0".repeat(12)}" && (sixth - '0') % 2 == 0
-    if tie { "${long[..dot + 6]}${long[mark..]}" } else { near }
+    let last = if places == 0 { dot - 1 } else { dot + places }
+    let tie = long[dot + places + 1..mark] == "5${"0".repeat(17 - places)}" && (long.byte(last) - '0') % 2 == 0
+    if tie { "${long[..last + 1]}${long[mark..]}" } else { near }
 }
 
 /// Without zeros at the end of the fraction, nor a point with nothing after it.
@@ -119,4 +119,5 @@ test "the general format keeps six digits" {
         (0.00001234, "1.234e-05"), (2.5, "2.5"), (100000.5, "100000"), (100001.5, "100002"), (-0.3333333333, "-0.333333"), (1000005.0, "1e+06"), (1e100, "1e+100")
     ]
     for c in cases { assert general(c.0) == c.1 }
+    assert general(0.1, 12) == "0.1" && general(1.0 / 3.0, 12) == "0.333333333333" && general(-2.50004, 4) == "-2.5" && general(12345.0, 4) == "1.234e+04"
 }

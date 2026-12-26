@@ -142,25 +142,27 @@ priv fn boxes(video: str) -> Boxes needs { std.sys.Fs } fails { std.sys.IoError,
     out
 }
 
+/// `value` in `count` bytes, the highest first.
+priv fn number(value: u64, count: u64) -> Vec<u8> { [((value >> ((count - 1 - i) * 8)) & 255).to_u8() for i in 0..count] }
+
+priv fn join(parts: Vec<Vec<u8>>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for p in parts { out.append_cloned(p) }
+    out
+}
+
+priv fn letters(text: str) -> Vec<u8> { [text.byte(i) for i in 0..text.len()] }
+priv fn box(kind: str, body: Vec<u8>) -> Vec<u8> { join([number(body.len() + 8, 4), letters(kind), body.clone()]) }
+/// A box whose size field says that it runs to the end.
+priv fn to_end(kind: str, body: Vec<u8>) -> Vec<u8> { join([number(0, 4), letters(kind), body.clone()]) }
+/// A box with a 64-bit size.
+priv fn wide(kind: str, body: Vec<u8>) -> Vec<u8> { join([number(1, 4), letters(kind), number(body.len() + 16, 8), body.clone()]) }
+priv fn media(kind: str) -> Vec<u8> { box("mdia", box("hdlr", join([number(0, 8), letters(kind), number(0, 8), number(0, 4)]))) }
+priv fn old(time: u64, rate: u64) -> Vec<u8> { box("elst", join([number(0, 4), number(1, 4), number(1000, 4), number(time, 4), number(rate, 4)])) }
+priv fn new(time: u64) -> Vec<u8> { box("elst", join([number(1 << 24, 4), number(1, 4), number(1000, 8), number(time, 8), number(65536, 4)])) }
+
 test "an edit list that shifts a track is found, however its box is written" {
-    let number = { value: u64, count: u64 =>
-        let out: Vec<u8> = []
-        for i in 0..count { out.push(((value >> ((count - 1 - i) * 8)) & 255).to_u8()) }
-        out
-    }
-    let join = { parts: Vec<Vec<u8>> =>
-        let out: Vec<u8> = []
-        for p in parts { out.append_cloned(p) }
-        out
-    }
-    let word = { text: str => [text.byte(i) for i in 0..text.len()] }
-    let box = { kind: str, body: Vec<u8> => join([number(body.len() + 8, 4), word(kind), body]) }
-    let to_end = { kind: str, body: Vec<u8> => join([number(0, 4), word(kind), body]) }
-    let wide = { kind: str, body: Vec<u8> => join([number(1, 4), word(kind), number(body.len() + 16, 8), body]) }
-    let nothing: Vec<u8> = [0; 8]
-    let media = { kind: str => box("mdia", box("hdlr", join([nothing, word(kind), [0; 12]]))) }
-    let old = { time: u64, rate: u64 => box("elst", join([number(0, 4), number(1, 4), number(1000, 4), number(time, 4), number(rate, 4)])) }
-    let new = { time: u64 => box("elst", join([number(1 << 24, 4), number(1, 4), number(1000, 8), number(time, 8), number(65536, 4)])) }
+    let nothing = number(0, 8)
     let shifts = box("trak", join([media("vide"), box("edts", old(500, 65536))]))
     let cases: Vec<(str, Vec<u8>, bool)> = [
         ("the last list runs to the end", box("trak", join([media("vide"), to_end("edts", old(500, 65536))])), true)
@@ -171,9 +173,9 @@ test "an edit list that shifts a track is found, however its box is written" {
         ("a shifted picture", box("trak", join([media("vide"), box("edts", new(512))])), true)
         ("double speed", box("trak", join([media("soun"), box("edts", old(1024, 131072))])), true)
         ("more than priming", box("trak", join([media("soun"), box("edts", old(4097, 65536))])), true)
-        ("a cut list", box("trak", join([media("vide"), box("edts", join([number(32, 4), word("elst"), [0]]))])), true)
-        ("a cut track", box("trak", join([media("vide"), number(32, 4), word("edts"), [0]])), true)
-        ("a cut index", join([number(32, 4), word("trak"), [0]]), true)
+        ("a cut list", box("trak", join([media("vide"), box("edts", join([number(32, 4), letters("elst"), [0]]))])), true)
+        ("a cut track", box("trak", join([media("vide"), number(32, 4), letters("edts"), [0]])), true)
+        ("a cut index", join([number(32, 4), letters("trak"), [0]]), true)
     ]
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("mc-deliver-")?
@@ -181,13 +183,13 @@ test "an edit list that shifts a track is found, however its box is written" {
         let file = "${dir.path()}/a.mp4"
         for (_, index, shifted) in cases {
             assert index_shifted(index) == shifted
-            std.sys.Fs.write(file, join([box("ftyp", word("isom0000isom")), box("moov", index), box("mdat", nothing)]))?
+            std.sys.Fs.write(file, join([box("ftyp", letters("isom0000isom")), box("moov", index), box("mdat", nothing)]))?
             let b = boxes(file)?
             assert b.edits == shifted && b.order == ["ftyp", "moov", "mdat"]
         }
         std.sys.Fs.write(file, join([box("ftyp", nothing), to_end("moov", shifts)]))?
         assert boxes(file)?.edits
-        std.sys.Fs.write(file, join([box("ftyp", nothing), number(99, 4), word("mdat"), nothing]))?
+        std.sys.Fs.write(file, join([box("ftyp", nothing), number(99, 4), letters("mdat"), nothing]))?
         let why = try { let _ = boxes(file)?; "" } catch { Broken { why } => why.clone(), std.sys.IoError { .. } => "io" }
         assert why == "truncated or invalid MP4 mdat box"
     }

@@ -22,8 +22,9 @@ priv fn known(value: std.json.Value) -> bool {
     match value { .Null => false, .Bool(on) => on, .Str(text) => !text.is_empty(), .List { items } => items.len() > 0, .Number(n) => (std.num.parse_f64(n.text) ?? 0.0) != 0.0, .Object { .. } => true }
 }
 
+priv fn no(status: str, reason: str) -> Context { Context { status: status.clone(), reason: reason.clone() } }
+
 priv fn context_of(here: str, r: studio.Render, clock: Clock) -> Context needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    let no = { status: str, reason: str => Context { status, reason } }
     if !is_file("$here/src/scene.ts") || !is_file("$here/package.json") { return no("unavailable", "no registered film timeline") }
     if r.trouble is .Some(why) { return no("unavailable", why) }
     if !r.is_render() { return no("foreign", "video is not a recognized film render; timeline associations omitted") }

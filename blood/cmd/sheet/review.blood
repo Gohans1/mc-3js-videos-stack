@@ -161,6 +161,8 @@ priv fn Index.save(x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process,
     files.write(x.path(), "$shown\n")?
 }
 
+priv fn number(n: u64, x: u64, y: u64) -> canvas.Label { canvas.Label { text: "$n", x, y, size: 12, color: MARK, edge: true } }
+
 /// Cuts `file` to the box and rules a line every `step` pixels, each with its own pixel's number.
 priv fn Grid.rule(g: Grid, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { canvas.Unusable } {
     let b = g.box
@@ -168,9 +170,7 @@ priv fn Grid.rule(g: Grid, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys
     let labels: Vec<canvas.Label> = []
     if g.step is .Some(step) {
         let (w, h) = (b.width(), b.height())
-        let number = { n: u64, x: u64, y: u64 => canvas.Label { text: "$n", x, y, size: 12, color: MARK, edge: true } }
-        let first = { from: u64 => (from + step - 1) / step * step }
-        let (x, y) = (first(b.x0), first(b.y0))
+        let (x, y) = ((b.x0 + step - 1) / step * step, (b.y0 + step - 1) / step * step)
         while x < b.x1 {
             canvas.tint(mut i, canvas.Box { x0: x - b.x0, y0: 0, x1: x - b.x0 + 1, y1: h }, LINE, 170)
             labels.push(number(x, x - b.x0 + 2, 1))
@@ -196,8 +196,9 @@ priv fn pair_up(ours: str, reference: Option<str>, to: str) needs { std.sys.Cloc
         canvas.paste(mut out, canvas.scaled(left, lw, lh, .Bicubic)?, (w - lw) / 2, 0)
     }
     canvas.paste(mut out, right, w, 0)
-    let label = { words: str, x: u64 => canvas.Label { text: words, x: x + 8, y: 8, size: std.num.max(12, h / 40), color: LINE, plate: .Some(5) } }
-    canvas.save(canvas.with_words(out, [label(if reference.is_some() { "REFERENCE" } else { "REFERENCE (none at this second)" }, 0), label("OURS", w)])?, to)?
+    let ours_label = canvas.Label { text: "OURS", x: w + 8, y: 8, size: std.num.max(12, h / 40), color: LINE, plate: .Some(5) }
+    let left_label = canvas.Label { text: if reference.is_some() { "REFERENCE" } else { "REFERENCE (none at this second)" }, x: 8, ..ours_label }
+    canvas.save(canvas.with_words(out, [left_label, ours_label])?, to)?
 }
 
 /// Which picture of the reference goes with each second; `None` where it has none.

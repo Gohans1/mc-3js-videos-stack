@@ -72,8 +72,9 @@ priv fn format_at(formats: Vec<Part>, second: f64) -> Shape {
     out
 }
 
+priv fn row(key: str, at: i64, size: str) -> Vec<str> { "$key,$at,$size,yuv420p,1:1,tv,bt709,bt709,bt709,left".split(",") }
+
 test "a rate that whole ticks cannot hold is even, a jump is not" {
-    let row = { key: str, at: i64, size: str => "$key,$at,$size,yuv420p,1:1,tv,bt709,bt709,bt709,left".split(",") }
     let milli = pictures.Ratio { num: 1, den: 1000 }
     let thirty = pictures.ratio("30/1")
     let film = [row("1", 0, "64,36"), row("0", 33, "64,36"), row("0", 67, "64,36"), row("1", 100, "64,36")]

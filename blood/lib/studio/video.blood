@@ -1,0 +1,117 @@
+/// What a video's own place and the record beside it say: which piece of the film it is and how it was rendered.
+namespace studio
+
+/// The piece of the film a file in `renders/` is.
+pub struct Piece {
+    /// The film's second at its first picture.
+    start: f64 = 0.0
+    kind: Kind = .Whole
+    /// It has the film's sound: `draft.mp4` and `final.mp4`.
+    mixed: bool = false
+}
+
+pub enum Kind { Whole, Chunk { number: u64 }, Span { from: str, to: str } }
+
+/// Seconds in a chunk.
+const CHUNK: u64 = 30
+
+/// What tells one version of a file from the next.
+@derive(Copy)
+pub struct Version { size: u64, mtime_ms: i64 }
+
+pub fn version(file: str) -> Version needs { std.sys.Fs } fails { std.sys.IoError } {
+    let s = std.sys.Fs.stat(file)?
+    Version { size: s.len, mtime_ms: s.modified.ns / 1_000_000 }
+}
+
+/// Where the record of a render is kept.
+pub fn record_file(video: str) -> str { "$video.review.json" }
+
+/// The record beside `video`: `None` when there is none, an empty object when it is of another version.
+pub fn record(video: str) -> Option<std.json.Value> needs { std.sys.Fs } {
+    if !(std.sys.Fs.exists(record_file(video)) ?? false) { return .None }
+    let empty = std.json.object().finish()
+    let doc = (try std.json.Value.parse(files.read(record_file(video))?)?).ok() ?? return .Some(empty)
+    let now = (try version(video)).ok() ?? return .Some(empty)
+    let is_same = js.json.number(doc, "size") == Option.Some(now.size.to_f64()) && js.json.number(doc, "mtimeMs") == Option.Some(now.mtime_ms.to_f64())
+    .Some(if is_same { doc } else { empty })
+}
+
+/// Writes `data` beside `video` as the record of the version there now.
+pub fn write_record(video: str, move data: std.json.ObjectBuilder) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let now = version(video)?
+    let doc = data
+    doc.push("size", std.json.Value.from_u64(now.size))
+    doc.push("mtimeMs", std.json.Value.from_i64(now.mtime_ms))
+    let text = js.stringify(doc.finish(), 0) catch { _ => fail std.sys.io(.Invalid, video) }
+    std.sys.write_text(record_file(video), text)?
+}
+
+/// `\d+(\.\d+)?`
+priv fn is_plain(text: str) -> bool {
+    let parts = text.split(".")
+    parts.len() <= 2 && parts.all { p => !p.is_empty() && [p.byte(i) for i in 0..p.len()].all { b => std.text.is_ascii_digit(b) } }
+}
+
+/// `span_10-12.5.mp4`, `span_10-12.5_2.mp4`
+priv fn span_of(name: str) -> Option<Kind> {
+    if !name.starts_with("span_") || !name.ends_with(".mp4") { return .None }
+    let parts = name["span_".len()..name.len() - ".mp4".len()].split("_")
+    if parts.len() > 2 || (parts.len() == 2 && (!is_plain(parts[1]) || parts[1].contains("."))) { return .None }
+    let ends = parts[0].split("-")
+    if ends.len() != 2 || !is_plain(ends[0]) || !is_plain(ends[1]) { return .None }
+    .Some(.Span { from: ends[0].clone(), to: ends[1].clone() })
+}
+
+/// `c02.mp4`
+priv fn chunk_of(name: str) -> Option<Kind> {
+    if !name.starts_with("c") || !name.ends_with(".mp4") || name.len() < 6 { return .None }
+    let digits = name[1..name.len() - 4].clone()
+    if !is_plain(digits) || digits.contains(".") { return .None }
+    .Some(.Chunk { number: std.num.parse_u64(digits) ?? return .None })
+}
+
+/// The piece `video` is by its place in the film `project`; `None` for a file the renderer does not write there.
+pub fn piece(project: str, video: str) -> Option<Piece> needs { std.sys.Fs } {
+    let file = js.path.resolve(project, video)
+    let place = js.path.posix(js.path.relative(project, file))
+    let name = js.path.name(file)
+    let folder = place[..place.len() - name.len()].clone()
+    let kind = match folder {
+        "renders/" => if ["draft.mp4", "final.mp4", "draft_video.mp4", "final_video.mp4"].contains(name) { Kind.Whole } else { span_of(name) ?? return .None },
+        "renders/final_spans/" => span_of(name) ?? return .None,
+        "renders/chunks/" | "renders/final_chunks/" => chunk_of(name) ?? return .None,
+        _ => return .None,
+    }
+    // A link elsewhere is no render of this film.
+    let (root, real) = ((try std.sys.Fs.resolve(project)).ok() ?? return .None, (try std.sys.Fs.resolve(file)).ok() ?? return .None)
+    if js.path.posix(js.path.relative(root, real)) != place { return .None }
+    let start = match kind { .Whole => 0.0, .Chunk(number) => (number * CHUNK).to_f64(), .Span { from, .. } => std.num.parse_f64(from) ?? 0.0 }
+    if record(file) is .Some(doc) { if js.json.number(doc, "start") is .Some(at) { if at >= 0.0 { start = at } } }
+    .Some(Piece { start, kind, mixed: folder == "renders/" && (name == "draft.mp4" || name == "final.mp4") })
+}
+
+test "a file is a piece of the film by its name and place" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-studio-")?
+        defer box.close_quiet()
+        let film = std.sys.Fs.resolve(box.path())?
+        let put = ["renders/draft.mp4", "renders/span_10-12.5_2.mp4", "renders/final_chunks/c02.mp4", "renders/draft_v2.mp4", "renders/span_1-.mp4"]
+        for p in put {
+            std.sys.Fs.make_dir_all(js.path.parent("$film/$p"))?
+            std.sys.write_text("$film/$p", "x")?
+        }
+        assert (piece(film, put[0]) ?? Piece {}).mixed
+        let span = piece(film, "$film/${put[1]}") ?? Piece {}
+        assert span.start == 10.0 && span.kind is .Span { to: "12.5", .. } && !span.mixed
+        assert (piece(film, put[2]) ?? Piece {}).start == 60.0
+        assert piece(film, put[3]) is .None && piece(film, put[4]) is .None && piece(film, "renders/final.mp4") is .None
+        assert record("$film/${put[1]}") is .None
+        let data = std.json.object()
+        data.push("start", std.json.Value.from_f64(3.0))
+        write_record("$film/${put[1]}", move data)?
+        assert (piece(film, put[1]) ?? Piece {}).start == 3.0
+        std.sys.write_text("$film/${put[1]}", "another version")?
+        assert (piece(film, put[1]) ?? Piece {}).start == 10.0 && record("$film/${put[1]}") is .Some(_)
+    }
+}

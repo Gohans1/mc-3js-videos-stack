@@ -1,0 +1,364 @@
+/// How each shot of a remake moves and looks against the reference's, from what `scripts/media/shot_look.py` measured
+/// every half second.
+namespace reference
+
+/// A camera or subject move a bin must hold to count, as a share of the frame.
+const MOVE: f64 = 0.015
+/// The whole move from which one side standing still is worth saying.
+const NOTICED: f64 = 0.05
+const SUBJECT_SHARE: f64 = 0.01
+/// Seconds a difference must last.
+const LASTING: f64 = 1.0
+/// Differences in L* and b*.
+const LIGHT: f64 = 10.0
+const WARMTH: f64 = 8.0
+/// How much blurrier the top third is than the centre when the focus is shallow.
+const SHALLOW: f64 = 2.0
+
+const PI: f64 = 3.141592653589793
+
+@derive(Copy)
+priv struct Move { dx: f64 = 0.0, dy: f64 = 0.0, zoom: f64 = 1.0, turn: f64 = 0.0 }
+
+@derive(Copy)
+priv struct Subject { dx: f64 = 0.0, dy: f64 = 0.0, share: f64 = 0.0 }
+
+@derive(Copy)
+priv struct Focus { centre: f64, top: f64 }
+
+/// What was measured in one half second.
+@derive(Copy)
+priv struct Bin {
+    t: f64 = 0.0
+    frames: f64 = 15.0
+    camera: Option<Move> = .Some(Move {})
+    subject: Option<Subject> = .Some(Subject {})
+    light: f64 = 50.0
+    warmth: f64 = 0.0
+    focus: Option<Focus> = .None
+}
+
+/// The same moment in both videos; `ours` is missing where nothing was measured.
+@derive(Copy)
+priv struct Pair { t: f64, r: Bin, ours: Option<Bin> }
+
+@derive(std.Json)
+priv struct Finding {
+    kind: str
+    @std.Json(omit_empty: true) from: Option<f64> = .None
+    @std.Json(omit_empty: true) to: Option<f64> = .None
+    say: str
+}
+
+@derive(std.Json)
+priv struct Shot {
+    from: f64
+    to: f64
+    findings: Vec<Finding> = []
+    @std.Json(omit_empty: true) skipped: Option<str> = .None
+}
+
+priv fn field(from: std.json.Value, key: str) -> f64 { js.json.number(from, key) ?? 0.0 }
+
+priv fn bins_of(v: std.json.Value) -> Vec<Bin> {
+    let out: Vec<Bin> = []
+    let .List { items } = v else { return out }
+    for i in 0..items.len() {
+        let b = items.get(i)
+        if !(b is .Object) { continue }
+        let light = js.json.get(b, "light")
+        let (camera, subject, focus) = (js.json.get(b, "camera"), js.json.get(b, "subject"), js.json.get(b, "focus"))
+        out.push(Bin {
+            t: field(b, "t"), frames: field(b, "frames"), light: field(light, "L"), warmth: field(light, "b")
+            camera: if camera is .Object { .Some(Move { dx: field(camera, "dx"), dy: field(camera, "dy"), zoom: js.json.number(camera, "zoom") ?? 1.0, turn: field(camera, "turn") }) } else { .None }
+            subject: if subject is .Object { .Some(Subject { dx: field(subject, "dx"), dy: field(subject, "dy"), share: field(subject, "share") }) } else { .None }
+            focus: if focus is .Object { .Some(Focus { centre: field(focus, "centre"), top: field(focus, "top") }) } else { .None }
+        })
+    }
+    out
+}
+
+/// `Math.round`
+priv fn rounded(x: f64) -> f64 { (x + 0.5).floor() }
+priv fn percent(x: f64) -> str { "${js.number(rounded(x.abs() * 100.0))}%" }
+priv fn sign(x: f64) -> str { if x > 0.0 { "1" } else if x < 0.0 { "-1" } else { "0" } }
+priv fn stretch(from: f64, to: f64) -> str { "${js.fixed(from, 2)}–${js.fixed(to, 2)} s" }
+
+priv enum Axis { Pan, Tilt, Zoom, Roll }
+
+const AXES: [Axis; 4] = [.Pan, .Tilt, .Zoom, .Roll]
+
+priv fn Axis.of(a: Axis, m: Move) -> f64 {
+    match a { .Pan => m.dx, .Tilt => m.dy, .Zoom => m.zoom.ln(), .Roll => m.turn * PI / 180.0 }
+}
+
+priv fn Axis.word(a: Axis, v: f64) -> str {
+    match a {
+        .Pan => if v < 0.0 { "pans right" } else { "pans left" },
+        .Tilt => if v < 0.0 { "tilts down" } else { "tilts up" },
+        .Zoom => if v > 0.0 { "pushes in" } else { "pulls out" },
+        .Roll => if v < 0.0 { "rolls clockwise" } else { "rolls counterclockwise" },
+    }
+}
+
+priv fn Axis.name(a: Axis) -> str { match a { .Pan => "horizontal pan", .Tilt => "vertical tilt", .Zoom => "zoom", .Roll => "roll" } }
+priv fn Axis.size(a: Axis, v: f64) -> str { if a is .Roll { "${js.number(rounded(v.abs() * 180.0 / PI))}°" } else { percent(v) } }
+priv fn Axis.unit(a: Axis) -> str { if a is .Roll { "" } else { " of the frame" } }
+
+priv fn is_big(v: f64) -> bool { v.abs() >= MOVE }
+priv fn is_still(v: f64) -> bool { v.abs() < MOVE / 3.0 }
+
+/// Neighbouring moments that differ in the same way.
+priv struct Run { status: str, pairs: Vec<Pair>, from: f64 = 0.0, to: f64 = 0.0 }
+
+/// The stretches of at least `LASTING` seconds through which `status_of` says the same.
+priv fn runs(pairs: Vec<Pair>, bin: f64, status_of: (Bin, Bin) -> Option<str>) -> Vec<Run> {
+    let all: Vec<Run> = []
+    let last = -1.0e9
+    let before: Option<str> = .None
+    for p in pairs {
+        let status: Option<str> = if p.ours is .Some(o) { status_of(p.r, o) } else { .None }
+        if status is .Some(s) {
+            if before == status && (p.t - last - bin).abs() < 1e-6 {
+                all[all.len() - 1].pairs.push(p)
+            } else { all.push(Run { status: s, pairs: [p] }) }
+            last = p.t
+        }
+        before = status
+    }
+    let out: Vec<Run> = []
+    for r in all {
+        if r.pairs.len().to_f64() * bin < LASTING - 1e-9 { continue }
+        out.push(Run { status: r.status.clone(), pairs: r.pairs.clone(), from: r.pairs[0].t, to: r.pairs[r.pairs.len() - 1].t + bin })
+    }
+    out
+}
+
+/// One axis summed over a run, in the reference and in ours.
+priv fn travelled(run: Run, axis: Axis) -> (f64, f64) {
+    let (r, o) = (0.0, 0.0)
+    for p in run.pairs {
+        r += axis.of(p.r.camera ?? Move {})
+        o += axis.of((p.ours ?? Bin {}).camera ?? Move {})
+    }
+    (r, o)
+}
+
+priv fn rest(run: Run, axis: Axis, in_ours: bool) -> str {
+    for p in run.pairs {
+        let m = (if in_ours { p.ours ?? Bin {} } else { p.r }).camera ?? Move {}
+        for a in AXES { if !is_still(a.of(m)) { return "has no ${axis.name()}" } }
+    }
+    "holds still"
+}
+
+priv fn camera_findings(pairs: Vec<Pair>, bin: f64) -> Vec<Finding> {
+    let out: Vec<Finding> = []
+    for axis in AXES {
+        let found = runs(pairs, bin, { (r: Bin, o: Bin) -> Option<str> =>
+            if r.camera is .None || o.camera is .None { return .None }
+            let (a, b) = (axis.of(r.camera ?? Move {}), axis.of(o.camera ?? Move {}))
+            if is_big(a) && is_big(b) && sign(a) != sign(b) { .Some("mirrored/${sign(a)}") }
+            else if is_big(a) && is_still(b) { .Some("ours still/${sign(a)}") }
+            else if is_big(b) && is_still(a) { .Some("reference still/${sign(b)}") }
+            else { .None }
+        })
+        for run in found {
+            let (r, o) = travelled(run, axis)
+            let (is_mirrored, is_ours) = (run.status.starts_with("mirrored"), run.status.starts_with("ours still"))
+            if !is_mirrored && (if is_ours { r } else { o }).abs() < NOTICED { continue }
+            let say = if is_mirrored {
+                "reference ${axis.word(r)} ${axis.size(r)}${axis.unit()}, ours ${axis.word(o)} ${axis.size(o)}: mirrored"
+            } else if is_ours {
+                "reference ${axis.word(r)} ${axis.size(r)}${axis.unit()}, ours ${rest(run, axis, true)}"
+            } else {
+                "reference ${rest(run, axis, false)}, ours ${axis.word(o)} ${axis.size(o)}${axis.unit()}"
+            }
+            out.push(Finding { kind: "CAMERA", from: .Some(run.from), to: .Some(run.to), say: "${stretch(run.from, run.to)}: $say" })
+        }
+    }
+    out
+}
+
+priv fn heading(dx: f64, dy: f64) -> str {
+    if dx.abs() >= dy.abs() { if dx > 0.0 { "right" } else { "left" } } else if dy > 0.0 { "down" } else { "up" }
+}
+
+/// Where the subject went through a run, and how far.
+priv fn went(run: Run, in_ours: bool) -> str {
+    let (dx, dy) = (0.0, 0.0)
+    for p in run.pairs {
+        let s = (if in_ours { p.ours ?? Bin {} } else { p.r }).subject ?? Subject {}
+        dx += s.dx
+        dy += s.dy
+    }
+    "${heading(dx, dy)} ${percent(dx.hypot(dy))}"
+}
+
+priv fn subject_findings(pairs: Vec<Pair>, bin: f64) -> Vec<Finding> {
+    let found = runs(pairs, bin, { (r: Bin, o: Bin) -> Option<str> =>
+        let (a, b) = (r.subject ?? Subject {}, o.subject ?? Subject {})
+        let (p, q) = (a.dx.hypot(a.dy), b.dx.hypot(b.dy))
+        if a.share < SUBJECT_SHARE || p < MOVE || b.share < SUBJECT_SHARE || q < MOVE { return .None }
+        if (a.dx * b.dx + a.dy * b.dy) / (p * q) < -0.5 { .Some("${heading(a.dx, a.dy)}/${heading(b.dx, b.dy)}") } else { .None }
+    })
+    [Finding {
+        kind: "SUBJECT", from: .Some(run.from), to: .Some(run.to)
+        say: "${stretch(run.from, run.to)}: what moves in the reference goes ${went(run, false)} of the frame, in ours ${went(run, true)}: mirrored"
+    } for run in found]
+}
+
+priv fn mean(bins: Vec<Bin>, of: (Bin) -> f64) -> f64 {
+    let (total, frames) = (0.0, 0.0)
+    for b in bins { total += of(b) * b.frames; frames += b.frames }
+    total / frames
+}
+
+priv fn median(all: Vec<f64>) -> f64 {
+    let xs = all.clone()
+    xs.sort_by { (a: f64, b: f64) -> std.Ordering => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+    let n = xs.len()
+    if n % 2 == 1 { xs[n / 2] } else { (xs[n / 2 - 1] + xs[n / 2]) / 2.0 }
+}
+
+priv fn whole_text(x: f64) -> str { js.number(rounded(x)) }
+
+priv fn light_findings(r: Vec<Bin>, o: Vec<Bin>) -> Vec<Finding> {
+    let out: Vec<Finding> = []
+    let (a, b) = (mean(r, { x: Bin => x.light }), mean(o, { x: Bin => x.light }))
+    if (b - a).abs() >= LIGHT { out.push(Finding { kind: "LIGHT", say: "ours is ${if b > a { "brighter" } else { "darker" }} by ${whole_text((b - a).abs())} L* (${whole_text(b)} against ${whole_text(a)})" }) }
+    let (c, d) = (mean(r, { x: Bin => x.warmth }), mean(o, { x: Bin => x.warmth }))
+    if (d - c).abs() >= WARMTH { out.push(Finding { kind: "WARMTH", say: "ours is ${if d > c { "warmer" } else { "cooler" }} by ${whole_text((d - c).abs())} b* (${whole_text(d)} against ${whole_text(c)})" }) }
+    out
+}
+
+/// How much blurrier the top third is than the centre.
+priv fn depth(bins: Vec<Bin>) -> Option<f64> {
+    let known = [f for b in bins if b.focus is .Some(f)]
+    if known.is_empty() { return .None }
+    .Some(median([f.top for f in known]) / std.num.max(median([f.centre for f in known]), 1e-6))
+}
+
+priv fn focus_findings(bins: Vec<Bin>, ours: Vec<Bin>) -> Vec<Finding> {
+    let r = depth(bins) ?? return []
+    let o = depth(ours) ?? return []
+    if (r >= SHALLOW) == (o >= SHALLOW) { return [] }
+    let (x, y) = (js.fixed(r, 1), js.fixed(o, 1))
+    let say = if r >= SHALLOW {
+        "the reference's top third is ${x}x blurrier than its centre (shallow focus), ours ${y}x"
+    } else { "our top third is ${y}x blurrier than its centre (shallow focus), the reference's ${x}x" }
+    [Finding { kind: "FOCUS", say }]
+}
+
+/// The bin of `ours` that starts `n` bins in.
+priv fn bin_at(ours: Vec<Bin>, n: i64, bin: f64) -> Option<Bin> {
+    for b in ours { if rounded(b.t / bin).to_i64() == n { return .Some(b) } }
+    .None
+}
+
+/// What ours moved while the reference's bin at `from` played, when ours runs `scale` times as long.
+priv fn fitted(ours: Vec<Bin>, from: f64, bin: f64, scale: f64) -> Option<Bin> {
+    let (start, end) = (from * scale, (from + bin) * scale)
+    let camera: Option<Move> = .Some(Move {})
+    let subject: Option<Subject> = .Some(Subject {})
+    for i in ((start + 1e-9) / bin).floor().to_i64()..((end - 1e-9) / bin).ceil().to_i64() {
+        let s = bin_at(ours, i, bin) ?? return .None
+        let at = i.to_f64()
+        let weight = (std.num.min(end, (at + 1.0) * bin) - std.num.max(start, at * bin)) / bin
+        camera = if camera is .Some(m) && s.camera is .Some(c) {
+            .Some(Move { dx: m.dx + c.dx * weight, dy: m.dy + c.dy * weight, zoom: m.zoom * c.zoom.pow(weight), turn: m.turn + c.turn * weight })
+        } else { .None }
+        subject = if subject is .Some(m) && s.subject is .Some(c) {
+            .Some(Subject { dx: m.dx + c.dx * weight, dy: m.dy + c.dy * weight, share: m.share + c.share * weight / scale })
+        } else { .None }
+    }
+    .Some(Bin { camera, subject })
+}
+
+/// The bins that lie whole between two seconds.
+priv fn within(all: Vec<Bin>, bin: f64, from: f64, to: f64) -> Vec<Bin> { [b for b in all if b.t >= from - 1e-9 && b.t + bin <= to + 1e-9] }
+
+/// What differs in each shot. `shots` are in the reference's seconds, ours runs `scale` times as long.
+priv fn compare_looks(shots: Vec<(f64, f64)>, bin: f64, scale: f64, r: Vec<Bin>, ours: Vec<Bin>) -> Vec<Shot> {
+    let out: Vec<Shot> = []
+    for (from, to) in shots {
+        let (theirs, own) = (within(r, bin, from, to), within(ours, bin, from * scale, to * scale))
+        if theirs.is_empty() || own.is_empty() {
+            out.push(Shot { from, to, skipped: .Some("no frames measured in ${if theirs.is_empty() { "the reference" } else { "ours" }}") })
+            continue
+        }
+        let pairs = [Pair { t: b.t, r: b, ours: if scale == 1.0 { bin_at(own, rounded(b.t / bin).to_i64(), bin) } else { fitted(own, b.t, bin, scale) } } for b in theirs]
+        let findings = camera_findings(pairs, bin)
+        for f in subject_findings(pairs, bin) { findings.push(f.clone()) }
+        findings.sort_by { (a: Finding, b: Finding) -> std.Ordering =>
+            let (x, y) = (a.from ?? 0.0, b.from ?? 0.0)
+            if x < y { .Less } else if x > y { .Greater } else { .Equal }
+        }
+        for f in light_findings(theirs, own) { findings.push(f.clone()) }
+        for f in focus_findings(theirs, own) { findings.push(f.clone()) }
+        out.push(Shot { from, to, findings })
+    }
+    out
+}
+
+const LOOK_HEAD: str = "Camera move and what moves in the frame, compared every half second at the same moment and listed when they disagree for a second or more; brightness, warmth (CIELAB means) and how much more blurred the top third's edges are than the centre's (medians over the shot), per shot. Samples crossing shot boundaries are left out, as are camera estimates without enough tracking evidence. compare.json look has every number."
+
+priv fn flagged(all: Vec<Shot>) -> u64 { [s.from for s in all if !s.findings.is_empty()].len() }
+
+/// The section `compare.md` gets.
+priv fn look_text(all: Vec<Shot>) -> str {
+    let lines: Vec<str> = ["## Look per shot", "", LOOK_HEAD, ""]
+    for k in 0..all.len() {
+        let s = all[k]
+        let said = s.skipped ?? std.text.join(["${f.kind} ${f.say}" for f in s.findings], "; ")
+        if !said.is_empty() { lines.push("- shot ${k + 1} ${stretch(s.from, s.to)}: $said") }
+    }
+    lines.push("")
+    lines.push("Look differences flagged in ${flagged(all)} of ${all.len()} shots")
+    std.text.join(lines, "\n")
+}
+
+const TEST_BIN: f64 = 0.5
+
+priv fn clip(to: f64, change: (Bin) -> Bin) -> Vec<Bin> {
+    [change(Bin { t: k.to_f64() * TEST_BIN, focus: .Some(Focus { centre: 0.8, top: 0.8 }) }) for k in 0..(to / TEST_BIN).to_u64()]
+}
+priv fn still(to: f64) -> Vec<Bin> { clip(to, { b: Bin => b }) }
+priv fn says(shots: Vec<(f64, f64)>, scale: f64, r: Vec<Bin>, ours: Vec<Bin>) -> Vec<str> {
+    [f.say.clone() for f in compare_looks(shots, TEST_BIN, scale, r, ours)[0].findings]
+}
+priv fn moving(length: f64, m: Move, from: f64, to: f64) -> Vec<Bin> { clip(length, { b: Bin => if b.t >= from - 1e-9 && b.t < to - 1e-9 { Bin { camera: .Some(m), ..b } } else { b } }) }
+
+test "a camera going the other way is told, a short or broken stretch is not" {
+    let one: Vec<(f64, f64)> = [(0.0, 4.0)]
+    assert says(one, 1.0, moving(4.0, Move { turn: 8.0 }, 0.0, 4.0), moving(4.0, Move { turn: -8.0 }, 0.0, 4.0)) == ["0.00–4.00 s: reference rolls counterclockwise 64°, ours rolls clockwise 64°: mirrored"]
+    let split = clip(4.0, { b: Bin => if b.t == 1.0 { Bin { camera: .None, subject: .None, ..b } } else if b.t >= 0.5 && b.t < 3.0 { Bin { camera: .Some(Move { dx: -0.04 }), ..b } } else { b } })
+    let found = compare_looks(one, TEST_BIN, 1.0, split, moving(4.0, Move { dx: 0.04 }, 0.5, 3.0))[0].findings
+    assert found.len() == 1 && found[0].from == Option.Some(1.5) && found[0].to == Option.Some(3.0)
+    let short: Vec<(f64, f64)> = [(0.0, 0.6), (0.6, 1.5)]
+    assert says(short, 1.0, moving(1.5, Move { dx: -0.04 }, 0.0, 9.0), moving(1.5, Move { dx: 0.04 }, 0.0, 9.0)).is_empty()
+    assert says(one, 1.0, moving(4.0, Move { zoom: 1.05 }, 0.0, 2.0), still(4.0)) == ["0.00–2.00 s: reference pushes in 20% of the frame, ours holds still"]
+}
+
+priv fn going(dx: f64, share: f64, until: f64) -> Vec<Bin> { clip(4.0, { b: Bin => if b.t < until { Bin { subject: .Some(Subject { dx, share }), ..b } } else { b } }) }
+priv fn blurred(top: f64) -> Vec<Bin> { clip(4.0, { b: Bin => Bin { focus: .Some(Focus { centre: 0.8, top }), ..b } }) }
+
+test "a subject going the other way is told, a tiny one is not" {
+    let one: Vec<(f64, f64)> = [(0.0, 4.0)]
+    assert says(one, 1.0, going(0.05, 0.05, 2.0), going(-0.04, 0.03, 2.0)) == ["0.00–2.00 s: what moves in the reference goes right 20% of the frame, in ours left 16%: mirrored"]
+    assert says(one, 1.0, going(0.05, 0.05, 4.0), going(-0.05, 0.002, 4.0)).is_empty()
+}
+
+test "large differences of light and focus are told, a missing focus is not" {
+    let one: Vec<(f64, f64)> = [(0.0, 4.0)]
+    assert says(one, 1.0, still(4.0), clip(4.0, { b: Bin => Bin { light: 64.0, warmth: -10.0, ..b } })) == ["ours is brighter by 14 L* (64 against 50)", "ours is cooler by 10 b* (-10 against 0)"]
+    assert says(one, 1.0, blurred(4.0), blurred(0.9)) == ["the reference's top third is 5.0x blurrier than its centre (shallow focus), ours 1.1x"]
+    assert says(one, 1.0, clip(4.0, { b: Bin => Bin { focus: .None, ..b } }), blurred(4.0)).is_empty()
+}
+
+test "a remake of another length is measured over the same moments, and the report counts the shots" {
+    assert says([(0.0, 1.0)], 1.5, moving(1.0, Move { dx: -0.05 }, 0.0, 9.0), moving(1.5, Move { dx: 0.02 }, 0.0, 9.0)) == ["0.00–1.00 s: reference pans right 10% of the frame, ours pans left 6%: mirrored"]
+    assert compare_looks([(0.0, 4.0)], TEST_BIN, 1.0, still(4.0), [])[0].skipped == Option.Some("no frames measured in ours")
+    let two = compare_looks([(0.0, 4.0), (4.0, 8.0)], TEST_BIN, 1.0, moving(8.0, Move { dx: -0.04 }, 0.0, 2.0), moving(8.0, Move { dx: 0.04 }, 0.0, 2.0))
+    assert look_text(two).starts_with("## Look per shot\n") && look_text(two).ends_with("\nLook differences flagged in 1 of 2 shots")
+}

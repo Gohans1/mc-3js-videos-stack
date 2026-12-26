@@ -71,14 +71,13 @@ priv fn compare(s: Stretch, g: Grid, preview: str, times: Vec<f64>, folder: str,
         if one.gain() > worst.gain() { worst = one }
         source_most = std.num.max(source_most, one.before)
     }
-    let second_of = { one: Sample => s.first + one.n.to_f64() / g.rate }
-    std.sys.Stdio.write_out("bands (Netflix CAMBI): largest measured gain ${py.signed(worst.gain(), 1)} at source second ${py.general(second_of(worst))}; flags require gain 3 and preview score 5. Source scores reach ${py.fixed(source_most, 1)}. Preview: $preview\n")?
+    std.sys.Stdio.write_out("bands (Netflix CAMBI): largest measured gain ${py.signed(worst.gain(), 1)} at source second ${py.general(s.first + worst.n.to_f64() / g.rate)}; flags require gain 3 and preview score 5. Source scores reach ${py.fixed(source_most, 1)}. Preview: $preview\n")?
     if film is .Some(r) { if js.json.str(r.cuts, "reason") is .Some(why) { std.sys.Stdio.write_out("$why\n")? } }
     let bands = bands_in(all, s.first, g.rate)
     let ranges = [(std.num.max(s.first, b.first.to_f64()), std.num.min(s.stop, b.last.to_f64() + 1.0)) for b in bands]
     for i in 0..std.num.min(PICTURES, bands.len()) {
         let peak = bands[i].peak
-        let at = second_of(peak)
+        let at = s.first + peak.n.to_f64() / g.rate
         let picture = "$folder/youtube_bands_0$i.png"
         try { band_picture(s, g, preview, times, at, tmp, picture)? } catch {
             Failure { why } => return failed("band comparison image failed: $why"),
@@ -92,7 +91,7 @@ priv fn compare(s: Stretch, g: Grid, preview: str, times: Vec<f64>, folder: str,
         std.sys.Stdio.write_out("No additional banding above the configured CAMBI thresholds in these samples.\n")?
     } else {
         std.sys.Stdio.write_out("Inspect the comparison before changing the source. Fine gradients can be sensitive to the bitrate.\n")?
-        if film.is_some() { std.sys.Stdio.write_out("bun run at ${py.general(second_of(bands[0].peak))} locates the current film rows; inspect the grade or texture there.\n")? }
+        if film.is_some() { std.sys.Stdio.write_out("bun run at ${py.general(s.first + bands[0].peak.n.to_f64() / g.rate)} locates the current film rows; inspect the grade or texture there.\n")? }
     }
     std.sys.Stdio.write_out("next: inspect \"$preview\" and the comparison images; preview seconds are relative to $start s of \"${s.video}\"\n")?
     Previewed { bands: .Some(ranges) }

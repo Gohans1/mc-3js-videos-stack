@@ -39,21 +39,27 @@ priv fn Crop.text(c: Crop) -> str {
 
 priv fn box_text(b: canvas.Box) -> str { "${b.x0},${b.y0},${b.x1},${b.y1}" }
 
+/// A share of a side in pixels.
+priv fn part(share: f64, all: u64) -> u64 { std.num.min(all, py.whole(share * all.to_f64()).to_u64()) }
+
 /// The part in a picture of this size, cut off at its edges.
 priv fn Crop.box(c: Crop, width: u64, height: u64, name: str) -> canvas.Box fails { args.Halt } {
-    let at = { share: f64, all: u64 => std.num.min(all, py.whole(share * all.to_f64()).to_u64()) }
     let b = match c {
-        .Share { x, y, w, h } => canvas.Box { x0: at(x, width), y0: at(y, height), x1: at(x + w, width), y1: at(y + h, height) },
+        .Share { x, y, w, h } => canvas.Box { x0: part(x, width), y0: part(y, height), x1: part(x + w, width), y1: part(y + h, height) },
         .Pixels { box } => canvas.Box { x0: std.num.min(box.x0, width), y0: std.num.min(box.y0, height), x1: std.num.min(box.x1, width), y1: std.num.min(box.y1, height) },
     }
     if b.x0 >= b.x1 || b.y0 >= b.y1 { fail stop("--crop ${c.text()} lies outside $name (${width}x$height)") }
     b
 }
 
+/// What `--crop` with `typed` cuts from a picture of 200x100, or why not.
+priv fn cut(typed: str) -> str {
+    try { box_text(crop_of(typed)?.box(200, 100, "a")?) } catch { args.Halt { err, .. } => err }
+}
+
 test "a crop is shares or pixels" {
-    let box = { typed: str => match (try crop_of(typed)) { .Ok(c) => (match (try c.box(200, 100, "a")) { .Ok(b) => box_text(b), .Err(h) => h.err }), .Err(h) => h.err } }
-    assert box("0.1,0.2,0.5,0.5") == "20,20,120,70" && box("0,0,1,1") == "0,0,200,100" && box(".5,0,1,1") == "100,0,200,100"
-    assert box("100,0,300,150") == "100,0,200,100"
-    assert box("250,0,300,100") == "--crop 250,0,300,100 lies outside a (200x100)\n"
-    assert box("5,5,5,9").contains("x0 < x1") && box("0.5,0.5,0,1").contains("0<w,h<=1") && box("1,2,3").contains("takes x0,y0") && box("a,2,3,4").contains("takes x0,y0")
+    assert cut("0.1,0.2,0.5,0.5") == "20,20,120,70" && cut("0,0,1,1") == "0,0,200,100" && cut(".5,0,1,1") == "100,0,200,100"
+    assert cut("100,0,300,150") == "100,0,200,100"
+    assert cut("250,0,300,100") == "--crop 250,0,300,100 lies outside a (200x100)\n"
+    assert cut("5,5,5,9").contains("x0 < x1") && cut("0.5,0.5,0,1").contains("0<w,h<=1") && cut("1,2,3").contains("takes x0,y0") && cut("a,2,3,4").contains("takes x0,y0")
 }

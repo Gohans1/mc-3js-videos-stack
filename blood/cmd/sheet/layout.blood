@@ -45,8 +45,8 @@ priv fn Stills.write(s: Stills, here: str) -> u64 needs { std.sys.Clock, std.sys
             if e.name.starts_with(s.name) && e.name.ends_with(".jpg") && e.name.len() > s.name.len() + 4 && is_digits(e.name[s.name.len()..e.name.len() - 4].clone()) { std.sys.Fs.remove("$here/renders/${e.name}")? }
         }
     }
-    let failed = { why: str => stop("could not lay out frames from ${s.folder}: $why", 1) }
-    let size = pictures.image_size(stills[0]) catch { t: pictures.Trouble => fail failed(t.why) }
+    let failed = "could not lay out frames from ${s.folder}"
+    let size = pictures.image_size(stills[0]) catch { t: pictures.Trouble => fail stop("$failed: ${t.why}", 1) }
     let (w, h, width) = (size.width, size.height, 640)
     let cut = ""
     if s.crop is .Some(c) {
@@ -72,7 +72,7 @@ priv fn Stills.write(s: Stills, here: str) -> u64 needs { std.sys.Clock, std.sys
         words.append_move(["-filter_complex", filter, "-frames:v", "1", tmp.clone()])
         std.sys.Fs.make_dir_all(js.path.parent(to))?
         defer files.remove_quiet(tmp)
-        let _ = ffmpeg.run("ffmpeg", words, 120) catch { f: ffmpeg.Failed => fail failed("${f.said}${f.text()}") }
+        let _ = ffmpeg.run("ffmpeg", words, 120) catch { f: ffmpeg.Failed => fail stop("$failed: ${f.said}${f.text()}", 1) }
         files.rename(tmp, to)?
         std.sys.Stdio.write_out("${shown_path(to, here)}  ${std.text.join([stem(p)[s.prefix.len()..].clone() for p in here_are], ", ")}\n")?
     }

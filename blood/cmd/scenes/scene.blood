@@ -23,6 +23,11 @@ priv struct Image { file: str, requested: f64, source: f64, aspect: Option<str> 
 
 priv struct Unusable { why: str }
 
+/// The number in the column `name`, NaN when there is none.
+priv fn cell(cells: Vec<str>, names: Vec<str>, name: str) -> f64 {
+    std.num.parse_f64(cells.get_cloned(names.find_index({ n => n == name }) ?? cells.len()) ?? "") ?? std.f64.NAN
+}
+
 /// `scenes.csv`, with frames counted from 0 and the end excluded.
 priv fn read_scenes(text: str) -> Vec<Scene> fails { Unusable } {
     let out: Vec<Scene> = []
@@ -31,9 +36,8 @@ priv fn read_scenes(text: str) -> Vec<Scene> fails { Unusable } {
         if line.trim().is_empty() { continue }
         let cells = line.trim().split(",")
         if names.is_empty() { names = cells; continue }
-        let cell = { name: str => std.num.parse_f64(cells.get_cloned(names.find_index({ n => n == name }) ?? cells.len()) ?? "") ?? std.f64.NAN }
-        let (number, first, last) = (cell("Scene Number"), cell("Start Frame") - 1.0, cell("End Frame"))
-        let (start, end) = (cell("Start Time (seconds)"), cell("End Time (seconds)"))
+        let (number, first, last) = (cell(cells, names, "Scene Number"), cell(cells, names, "Start Frame") - 1.0, cell(cells, names, "End Frame"))
+        let (start, end) = (cell(cells, names, "Start Time (seconds)"), cell(cells, names, "End Time (seconds)"))
         if first == last && start == end { continue }
         // NaN fails each comparison.
         if !(number >= 0.0 && first >= 0.0 && last > first && start >= 0.0 && end > start && end.is_finite()) { fail Unusable { why: "invalid scene bounds in scenes.csv" } }

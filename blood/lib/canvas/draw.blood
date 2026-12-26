@@ -33,16 +33,17 @@ pub fn crop(i: image.Image, b: Box) -> image.Image {
     image.Image { w: b.width().to_u32(), h: b.height().to_u32(), pixels }
 }
 
+priv fn mix(old: u8, new: u8, strength: u32) -> u8 { ((old.to_u32() * (255 - strength) + new.to_u32() * strength + 127) / 255).to_u8() }
+
 /// Mixes `color` into `b`; `strength` 255 covers it. What lies outside the picture is left out.
 pub fn tint(mut i: image.Image, b: Box, color: Color, strength: u32) {
     let (width, height) = (wide(i), high(i))
-    let mix = { old: u8, new: u8 => ((old.to_u32() * (255 - strength) + new.to_u32() * strength + 127) / 255).to_u8() }
     for y in b.y0..std.num.min(b.y1, height) {
         for x in b.x0..std.num.min(b.x1, width) {
             let p = (y * width + x) * 4
-            i.pixels[p] = mix(i.pixels[p], color.r)
-            i.pixels[p + 1] = mix(i.pixels[p + 1], color.g)
-            i.pixels[p + 2] = mix(i.pixels[p + 2], color.b)
+            i.pixels[p] = mix(i.pixels[p], color.r, strength)
+            i.pixels[p + 1] = mix(i.pixels[p + 1], color.g, strength)
+            i.pixels[p + 2] = mix(i.pixels[p + 2], color.b, strength)
         }
     }
 }

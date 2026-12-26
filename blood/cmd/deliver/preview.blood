@@ -135,10 +135,11 @@ test "a stretch is cut the way its file allows" {
     assert sound_words(s) == ([], [])
 }
 
+priv fn shape(width: u64, height: u64, aspect: str) -> Shape { Shape { width, height, aspect: aspect.clone(), rest: "" } }
+
 test "a preview has the size and bitrate of its shape" {
     let flat = std.json.Value.parse("{}")?
     let turned = std.json.Value.parse("{\"side_data_list\":[{\"rotation\":-90}]}")?
-    let shape = { width: u64, height: u64, aspect: str => Shape { width, height, aspect: aspect.clone(), rest: "" } }
     let wide = shown_size(shape(1440, 1080, "4:3"), flat)
     assert wide.width == 1920 && wide.height == 1080 && target(wide).bitrate == "4M"
     let up = shown_size(shape(1920, 1080, "1:1"), turned)

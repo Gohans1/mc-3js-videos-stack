@@ -1,0 +1,135 @@
+/// `reference frames`: stills with the time under them, in lists short enough for one upload.
+namespace reference
+
+/// The most pictures one list may hold, and how many `--relist` puts in one.
+const BATCH: u64 = 450
+const RELIST: u64 = 150
+
+/// Writes `list.txt`, or `list-001.txt` and on when there are more pictures than `most`.
+priv fn write_lists(folder: str, images: Vec<str>, most: u64) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let count = (images.len() + most - 1) / most
+    let digits = std.num.max(3, "$count".len())
+    let out: Vec<str> = []
+    for n in 0..count {
+        let list = js.path.join(folder, if count == 1 { "list.txt" } else { "list-${"0".repeat(digits - "${n + 1}".len())}${n + 1}.txt" })
+        let part = [images[i].clone() for i in n * most..std.num.min(images.len(), (n + 1) * most)]
+        std.sys.write_text(list, "${std.text.join(part, "\n")}\n")?
+        out.push(list)
+    }
+    out
+}
+
+priv fn print_lists(said: str, lists: Vec<str>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("$said in ${lists.len()} batch(es)\n${std.text.join(lists, "\n")}\n")?
+}
+
+priv fn is_jpeg(path: str) -> bool { let e = std.text.lower(ending(path)); e == ".jpg" || e == ".jpeg" }
+
+/// `--relist`: the pictures of a list in new lists, without decoding the video again.
+priv fn relist(typed: str, out: Option<str>, most: u64, here: str)
+    needs { std.sys.Fs, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let input = js.path.resolve(here, typed)
+    if !is_file(input) { fail usage("No local JPEG list: $typed") }
+    let text = files.read(input) catch { _ => fail stop("reference frames: cannot read $input") }
+    let images = [line.trim().clone() for line in text.lines() if !line.trim().is_empty()]
+    if images.is_empty() { fail usage("No JPEG paths in $typed") }
+    let names: Vec<str> = []
+    for path in images {
+        if !std.path.is_abs_in(std.path.host_flavor(), path) || !is_jpeg(path) || !is_file(path) { fail usage("Expected an existing absolute JPEG path in $typed: $path") }
+        let name = std.text.lower(js.path.name(path))
+        if names.contains(name) { fail usage("JPEG basenames must be unique in $typed") }
+        names.push(name)
+    }
+    if out is .Some(o) { if o.trim().is_empty() { fail usage("--out needs a folder path") } }
+    let parent = if out is .Some(o) { js.path.resolve(here, o) } else { js.path.parent(input) }
+    if is_file(parent) { fail usage("--out must be a folder") }
+    let lists = write_lists(files.fresh_folder(parent, "relist-")?, images, most)?
+    print_lists("relisted ${images.len()} JPEGs", lists)?
+}
+
+/// The folder the runs go into.
+priv fn folder_out(typed: Option<str>, fallback: str, here: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    if typed is .Some(o) { if o.trim().is_empty() { fail usage("--out needs a folder path") } }
+    let out = js.path.resolve(here, typed ?? fallback)
+    if is_file(out) { fail usage("--out must be a folder") }
+    out
+}
+
+/// Decodes into a fresh folder and lists the pictures; a run that fails leaves no folder.
+priv fn write_batches(words: Vec<str>, out: str, ask: Ask, fps: u64) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let folder = js.path.resolve(out, files.fresh_folder(out, "run-")?)
+    let all = words.clone()
+    all.append_move(["-an", "-fps_mode", "passthrough", "-q:v", "2", "-start_number", "1", js.path.join(folder.replace("%", "%%"), "f%06d.jpg")])
+    let w = worker("ffmpeg", all, ask.minutes)
+    let images: Vec<str> = []
+    if w.is_done() { images = [js.path.join(folder, e.name) for e in std.sys.Fs.list(folder)? if e.name.ends_with(".jpg")] }
+    if images.is_empty() {
+        std.sys.Fs.remove_tree(folder) ?? ()
+        let why = if w.stopped { "stopped after ${js.number(ask.minutes)} minute(s)" } else if w.code != 0 { "ffmpeg failed (exit ${w.code})" } else { "no shared video frame in the selected range" }
+        fail stop("reference frames: $why")
+    }
+    images.sort()
+    print_lists("wrote ${images.len()} JPEGs at $fps fps", write_lists(folder, images, ask.batch)?)?
+}
+
+/// Frames a second to work at: the video's own, whole and at most 60.
+priv fn steady(fps: f64) -> u64 { std.num.max(1.0, std.num.min(60.0, rounded(fps))).to_u64() }
+
+/// `reference frames <video>`
+priv fn single(ask: Ask, typed: str, here: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let video = source(typed, here)?
+    let out = folder_out(ask.out, "renders/reference/${stem(video)}_frames", here)?
+    let m = media(video) catch { args.Halt { code, err, .. } => fail args.Halt { code, err: "reference frames: $err" } }
+    let own = made(video, m, here)
+    let origin = own.window() ?? 0.0
+    let start = if ask.range is .Some(r) { r.from } else { origin }
+    let length = m.duration
+    if ask.range is .Some(r) {
+        if !(length > 0.0) { fail usage("--range could not establish the video duration") }
+        if start < origin - 1e-6 || r.to > origin + length + rate(js.json.str(m.video, "time_base")) + 1e-6 {
+            fail usage("--range ${r.text(",")} is outside the video window (${js.fixed(origin, 2)}-${js.fixed(origin + length, 2)}s)")
+        }
+        length = r.to - start
+    }
+    if !(length > 0.0) { fail stop("reference frames: input reports zero duration; nothing was written") }
+    let size = own.picture ?? pictures.Size { width: m.width, height: m.height }
+    let f = fit(size.width, size.height, ask.short)
+    let height = bar_height(f.height)
+    let fps = steady(m.fps)
+    let sampling = std.num.min(ask.fps ?? fps, fps)
+    let first = rounded(start * fps.to_f64()).to_u64()
+    let total = std.num.max(1.0, rounded(length * fps.to_f64())).to_u64()
+    let b = bar(f.width, height, 15 + "${first + total}".len(), ask.label)
+    let tmp = files.fresh_folder(std.sys.temp_dir(), "ref-sf-")?
+    defer { std.sys.Fs.remove_tree(tmp) ?? () }
+    let letters = font()
+    let filters: Vec<str> = []
+    if own.crop() is .Some(cut) { filters.push(cut) }
+    if f.is_smaller { filters.push("scale=${f.width}:${f.height}:flags=lanczos") }
+    filters.append_move(["setsar=1", "setpts=PTS-STARTPTS", "fps=$fps", "trim=end_frame=$total", "setpts=PTS-STARTPTS", "pad=${f.width}:${f.height + height}:0:0:black"])
+    filters.push(b.clock(letters, if start > 0.0 { .Some(start) } else { .None }, first))
+    if b.tag(letters, tmp)? is .Some(tag) { filters.push(tag) }
+    if sampling < fps { filters.push("fps=fps=$sampling:round=up") }
+    let words: Vec<str> = ["-v", "error", "-nostdin", "-y"]
+    let seek = if ask.range.is_some() { start - origin } else { 0.0 }
+    if seek > 0.0 { words.append_move(["-ss", js.fixed(seek, 6)]) }
+    words.append_move(["-i", video.clone(), "-map", "0:V:0", "-vf", std.text.join(filters, ",")])
+    write_batches(words, out, ask, sampling)?
+    if own.warning(video) is .Some(line) { std.sys.Stdio.eprintln(line) }
+}
+
+test "pictures go into lists of the size asked for" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-reference-")?
+        defer box.close_quiet()
+        let images = ["${box.path()}\\f00002$i.jpg" for i in 1..4]
+        for i in images { std.sys.write_text(i, "existing frame")? }
+        let one = write_lists(box.path(), images, 3)?
+        assert one.len() == 1 && one[0].ends_with("list.txt")
+        let two = write_lists(box.path(), images, 2)?
+        assert two.len() == 2 && two[1].ends_with("list-002.txt") && files.read(two[1])? == "${images[2]}\n"
+    }
+}

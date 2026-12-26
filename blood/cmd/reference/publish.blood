@@ -1,0 +1,96 @@
+/// Making a video beside the old one and putting it there only when it is whole.
+namespace reference
+
+/// What goes into one video.
+priv struct Making {
+    command: str
+    /// What the Studio shows while it runs and after.
+    start: str
+    done: str
+    out: str
+    words: Vec<str>
+    minutes: f64
+    /// Fail when the result holds no picture.
+    needs_picture: bool = false
+}
+
+/// `--out` as an .mp4 that is none of the inputs.
+priv fn mp4_out(typed: Option<str>, fallback: str, inputs: Vec<str>, conflict: str, here: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    if typed is .Some(text) { if text.trim().is_empty() { fail usage("--out needs an .mp4 file path") } }
+    let out = js.path.resolve(here, typed ?? fallback)
+    let real = std.text.lower(std.sys.Fs.resolve(out) ?? out.clone())
+    for i in inputs { if std.text.lower(out) == std.text.lower(i) || real == std.text.lower(std.sys.Fs.resolve(i) ?? i.clone()) { fail usage(conflict) } }
+    if is_folder(out) { fail usage("--out must be a file path, not a directory") }
+    if std.text.lower(ending(out)) != ".mp4" { fail usage("--out must end in .mp4") }
+    out
+}
+
+/// Puts the record in place before the video, and the old record back when the video cannot follow.
+priv fn put(from: str, to: str, record: Option<std.json.Value>) needs { std.sys.Clock, std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    let doc = record ?? { files.rename(from, to)?; return }
+    let (fresh, target) = (studio.record_file(from), studio.record_file(to))
+    let old = "$fresh.previous"
+    defer files.remove_quiet(fresh)
+    let data = std.json.object()
+    if doc is .Object { keys, values } { for i in 0..keys.len() { data.push(keys.get(i), values.get(i).clone()) } }
+    studio.write_record(from, move data)?
+    let had = std.sys.Fs.exists(target) ?? false
+    if had { let _ = std.sys.Fs.copy_file(target, old)? }
+    let swapped = try files.rename(fresh, target)
+    if swapped is .Err(e) { files.remove_quiet(old); fail std.sys.io(e.kind, e.path) }
+    let moved = try files.rename(from, to)
+    if moved is .Err(e) {
+        let back = if had { try files.rename(old, target) } else { try std.sys.Fs.remove(target) }
+        if back is .Err(b) {
+            let kept = if had { ". Previous metadata is at $old" } else { "" }
+            fail stop("${e.kind.message()}. Could not restore review metadata: ${b.kind.message()}$kept")
+        }
+        fail std.sys.io(e.kind, e.path)
+    }
+    files.remove_quiet(old)
+}
+
+/// Runs FFmpeg into a file beside `m.out`; whatever fails, an earlier `m.out` stays as it was.
+priv fn make(m: Making, record: Option<std.json.Value>, here: str)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let folder = js.path.parent(m.out)
+    std.sys.Fs.make_dir_all(folder)?
+    let tmp = js.path.join(folder, ".${js.path.name(m.out)}.tmp.${std.sys.Process.pid()}.mp4")
+    defer files.remove_quiet(tmp)
+    let job = studio.start(here, m.command, m.start)
+    let words = m.words.clone()
+    words.push(tmp.clone())
+    let w = worker("ffmpeg", words, m.minutes)
+    let why: Option<str> = if w.stopped { .Some("stopped after ${js.number(m.minutes)} minute(s)") } else if w.code != 0 || !is_file(tmp) { .Some("ffmpeg failed (exit ${w.code})") } else {
+        try {
+            let count = if m.needs_picture { stated(media(tmp)?.video, "nb_frames") ?? 0.0 } else { 1.0 }
+            if count > 0.0 { put(tmp, m.out, record)?; Option<str>.None } else { .Some("no shared video frame in the selected range") }
+        } catch {
+            args.Halt { err, .. } => .Some("could not publish output (${err.trim()})"),
+            std.sys.IoError { kind, path } => .Some("could not publish output (${kind.message()}, $path)"),
+        }
+    }
+    let _ = job.end("${m.done} ${if why is .None { "ready" } else { "failed" }}", studio.About { level: .Some(if why is .None { .Ok } else { .Warn }) })
+    if why is .Some(text) { fail stop("${m.command}: $text; ${m.out} unchanged") }
+}
+
+test "a video and its record go in place together or not at all" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-reference-")?
+        defer box.close_quiet()
+        let (from, to) = ("${box.path()}/new.mp4", "${box.path()}/out.mp4")
+        let doc = std.json.object()
+        doc.push("start", std.json.Value.from_u64(2))
+        let record = doc.finish()
+        std.sys.write_text(from, "one")?
+        put(from, to, .Some(record.clone()))?
+        assert js.json.number(studio.record(to) ?? std.json.Value.Null, "start") == Option.Some(2.0)
+        // Another program holds the place of the record.
+        std.sys.Fs.remove(studio.record_file(to))?
+        std.sys.Fs.make_dir_all(studio.record_file(to))?
+        std.sys.write_text(from, "two")?
+        assert (try put(from, to, .Some(record))) is .Err(_)
+        assert files.read(to)? == "one" && !is_file("${studio.record_file(from)}.previous") && !is_file(studio.record_file(from))
+    }
+}

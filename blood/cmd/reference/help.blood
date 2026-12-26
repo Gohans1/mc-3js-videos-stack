@@ -1,0 +1,119 @@
+/// What `--help` prints for each command.
+namespace reference
+
+const HELP: str = """
+    Optional reference analysis; never required to author a film.
+      bun run reference add <video> [--name ref]  Copy a downloaded reference into the film's references/; add --help
+      bun run reference timecode <video> [--out <file>] [--label <text>]  Burn a black timecode bar below a copy for AI review; timecode --help
+      bun run reference sidebyside <reference> <remake> [--range <from,to>] [--out <file>]  Tile the two videos into one synced video with shared film timecode; sidebyside --help
+      bun run reference frames <video> [<remake>] [--range <from,to>] [--fps 15]  Export timecoded JPEG batches (1 video for breakdown, or REF+OURS synced); frames --help
+      bun run reference frames --relist <list.txt> [--batch-size 150]  Rebatch already exported JPEGs without decoding the video again
+      bun run reference inspect <video-or-URL>  Retained visual/transcript evidence; inspect --help for controls
+      bun run reference study <video>
+      bun run reference compare <reference> <remake>
+      bun run reference solve <shot.json> [--write]  Matchmove one shot's camera from points of our set; solve --help
+      --out <folder>     Reports and comparison PNGs (default renders/reference/<video-name> or compare).
+      --fit              Align the remake to the reference duration and total motion over each aligned interval (compare only).
+      --film <film.html> Optional OpenFilm project for the upstream reused-media check (compare only).
+      --minutes <N>      Stop analysis and its FFmpeg processes after N minutes (default 5, maximum 60).
+    study/compare need local video files and ffmpeg/ffprobe on PATH; no account or paid API.
+    inspect uses Python 3.11+ and ffmpeg/ffprobe for pictures; URL sources additionally use yt-dlp.
+    inspect --detail transcript skips media download/decoding and never starts a speech model.
+    Writes study.json/study.md or compare.json/compare.md with side-by-side PNGs in a fresh run-* subfolder; earlier evidence is kept.
+    Cuts and pace are image-change estimates; flashes and equal-luminance cuts can fool them.
+    study also lists whip pans and the camera's move each frame once bun run media setup camera is done (tracked corners, not a solved camera).
+    With that camera setup, compare adds estimates of camera and subject motion, brightness, warmth and focus by shot
+    (compare.json look, compare.md "Look per shot"). Motion uses half-second samples. Samples across shot boundaries
+    and camera estimates without enough tracking evidence are skipped. Focus compares top-third and center edge blur.
+    Metrics and reused-media detection are advisory, not a quality gate or a copyright certificate.
+    Exit 0: analysis finished; 1: failed analysis OR detected reference-media reuse (read the report); 2: usage error.
+    Analysis keeps completed reports but does not resume decoding after interruption; use short reference clips.
+    Examples: bun run reference inspect references/ref.mp4 --scenes --frames 16
+              bun run reference study references/ref.mp4
+              bun run reference compare references/ref.mp4 renders/draft.mp4 --fit
+    """
+
+const ADD_HELP: str = """
+    Copy a downloaded reference into the film's references/ under a plain name, run in films/<name>.
+      bun run reference add <video> [--name ref] [--minutes 10]
+    An H.264 .mp4 up to 1920 px is copied as references/<name>.mp4.
+    Anything else (AV1, 4K, .mkv/.webm, ...) is kept byte for byte as references/<name>-source.<ext>,
+    and references/<name>.mp4 becomes an H.264 copy (CRF 18, long side 1920 at most, same frames;
+    AAC audio copied as it is, other audio AAC 256k).
+    Never replaces a file: an existing name stops it (exit 2) before anything is copied.
+    next: bun run reference study references/<name>.mp4
+    """
+
+const SOLVE_HELP: str = """
+    Solve one reference shot's camera from points of our set (a matchmove), run in films/<name>.
+      bun run reference solve shots/pour.json [--video references/ref.mp4] [--write] [--minutes 10]
+    The shot file names reference seconds (from, to), the lens (fov in degrees, or null to fit it) and 4 or more
+    points of our set: xyz in world metres and where each shows in the reference, uv {second: [x, y]} in video pixels,
+    followed frame to frame between those seconds. Every field: scripts/media/camera_solve.py.
+    Read a uv off bun run sheet references/ref.mp4 frames 7.2 --grid 50 --crop 100,500,1000,1600 (the video's own pixels).
+    Writes solve.json (cam.json keys, the error of each frame) and sheet.jpg (cyan crosses solved, yellow rings tracked)
+    to a fresh renders/reference/solve/<name>/run-* folder; needs bun run media setup camera.
+    --write puts the keys into the film's camera timeline, a reference second as a heard second (a remake keeps the
+    reference's timing); the keys between from and to and earlier mm-<name>-* keys are replaced, and listed.
+    "to" is the shot's last frame: a span reaching another shot's cut key stops before writing.
+    Exit 0: solved; 1: failed or stopped, cam.json unchanged; 2: usage error.
+    next: look at sheet.jpg before --write
+    """
+
+const TIMECODE_HELP: str = """
+    Add a black timecode bar below a reference video without covering the picture, for AI video review (e.g. analyze-ref-video).
+      bun run reference timecode <video> [--out <file>] [--label <text>] [--short-edge 720 | --full] [--crf 22] [--minutes 10]
+    Writes an H.264 .mp4 copy with a black bottom strip (HH:MM:SS.mmm, frame number, and label), keeping the source untouched.
+    Default output: renders/reference/<video-name>_timecode.mp4 (outside references/ so tools keep reading the clean source).
+      --out <file>       Output .mp4 path (must differ from <video>).
+      --label <text>     Right-side label on the strip (default REFERENCE; pass "" to omit).
+      --short-edge <px>  Cap the shorter picture side in pixels without upscaling (default 720; e.g. 720x1280 portrait / 1280x720 landscape).
+      --full             Keep native source picture resolution (disables --short-edge downscaling).
+      --crf <N>          H.264 quality factor 0-51 (default 22 for fast AI uploads; lower is larger).
+      --minutes <N>      Stop FFmpeg after N minutes (default 10, maximum 60).
+    Exit 0: wrote video; 1: encoding, publishing or timeout failed (prior output untouched); 2: usage error.
+    next: use the timecoded copy to extract single-source stills for analyze-ref-video; keep references/ clean
+    """
+
+const SIDEBYSIDE_HELP: str = """
+    Tile a reference video and a remake into one synced video with REF/OURS headers and a shared black timecode bar for local review.
+      bun run reference sidebyside <reference> <remake> [--out <file>] [--start <sec> | --range <from,to>] [--audio ours|ref|none] [--layout auto|hstack|vstack] [--short-edge 720 | --full] [--crf 22] [--minutes 10] [--allow-no-blur]
+    Writes an H.264 .mp4 copy without touching either source. Strips a film draft's bottom studio bar before tiling. Full comparisons pad a shorter clip with black to show duration mismatch.
+    Auto-aligns film spans (renders/span_<a>-<b>.mp4) and chunks (renders/chunks/cNN.mp4) to their matching window in <reference> with true film timecode; pass --start to override.
+    Default output: renders/reference/<ref-name>_vs_<remake-name>.mp4.
+      --out <file>       Output .mp4 path (must differ from both inputs).
+      --start <sec>      Reference start offset in seconds (e.g. 12, 0:12, 00:12.500) to align a partial/span clip against <reference>.
+      --range <from,to>  Cut both videos to the same film-time window (e.g. 1:45,3:35). The window must fall inside both picture tracks. Appends the range to the default filename.
+      --audio <mode>     Audio track to keep: ours (default), ref, or none.
+      --layout <mode>    auto (default: hstack for portrait/square, vstack for landscape), hstack, or vstack.
+      --short-edge <px>  Cap each panel's shorter side in pixels without upscaling (default 720).
+      --full             Keep native panel resolution (disables --short-edge downscaling).
+      --crf <N>          H.264 quality factor 0-51 (default 22).
+      --minutes <N>      Stop FFmpeg after N minutes (default 10, maximum 60).
+      --allow-no-blur    Accept a remake rendered with fewer than 8 shutter samples. Without it such a remake is refused with the render command
+                         that redoes it blurred: the side-by-side is what the creator watches, and the reference is filmed with motion blur.
+    Exit 0: wrote video and review metadata; 1: encoding, publishing or timeout failed (prior video kept); 2: usage error, or fewer than 8 shutter samples.
+    next: press V (or click Compare) in Studio — auto-loads renders/reference/*_vs_*.mp4. For AI review, run reference frames on the two sources.
+    """
+
+const FRAMES_HELP: str = """
+    Export timecoded JPEGs and ready-to-upload absolute-path file lists for AI review.
+      bun run reference frames <video> [--range <from,to>] [--fps 15] [--label REFERENCE] [--batch-size 450] [--short-edge 720 | --full] [--out <folder>] [--minutes 10]
+      bun run reference frames <reference> <remake> [--out <folder>] [--start <sec> | --range <from,to>] [--fps 15] [--batch-size 450] [--layout hstack|vstack|auto] [--short-edge 720 | --full] [--minutes 10]
+      bun run reference frames --relist <list.txt> [--batch-size 150] [--out <folder>]
+    Single-video mode burns a black timecode bar below the picture (ideal for analyze-ref-video or original renders): it auto-strips the studio draft bottom bar on canonical draft renders (renders/draft.mp4, renders/draft_video.mp4, renders/chunks/c<N>.mp4, renders/span_<from>-<to>.mp4) and auto-aligns canonical spans/chunks (including renders/final_chunks/c<N>.mp4) to their film-time start (--range takes film seconds; external, copied/renamed, and full-film videos start at 0, and non-canonical copies like renders/draft_v2.mp4 are not auto-cropped). Two-video mode uses the same span/chunk alignment and studio-bar crop as sidebyside (default layout: hstack, REF left, OURS right). Both modes warn on stderr if the rendered film input used --samples 1.
+      --out <folder>     Parent folder for fresh run-* folders (default renders/reference/<name>_frames or <ref>_vs_<remake>_frames).
+      --label <text>     Single-video mode: right-side bar label (default REFERENCE; pass "" to omit).
+      --start <sec>      Two-video mode: offset into REF for a standalone scene render; overrides automatic alignment.
+      --range <from,to>  Select a window on the film clock, e.g. 12,32. It must fit within the picture track(s).
+                         Omit --range on span_*.mp4 (auto-aligns without 30 fps 2-decimal rounding errors); floor the end to min(refEnd, remEnd).
+      --fps <N|native>   Sample at up to N fps (integer 1-60, default 15), or keep all frames of the source/composite.
+      --batch-size <N>   Maximum images per list (1-450, default 450).
+      --relist <file>    Split an existing JPEG list into new lists without decoding video. Defaults to 150 images per list, under a fresh relist-* folder beside the input list (or under --out).
+      --short-edge <px>  Cap each panel's shorter side without upscaling (default 720); --full keeps native size.
+      --minutes <N>      Stop FFmpeg after N minutes (default 10, maximum 60).
+    Prints absolute paths to list.txt (one batch) or list-001.txt, list-002.txt, etc. Each line names one JPEG.
+    Do not merge list.txt files across separate runs: every run writes f000001.jpg... and duplicate basenames fail upload.
+    Exit 0: wrote a new batch folder; 1: export failed or timed out; 2: usage error. Earlier runs and sources stay intact.
+    next: pass each list to AI Studio ask --batch --files-from <list>, or reuse it for another visual prompt
+    """

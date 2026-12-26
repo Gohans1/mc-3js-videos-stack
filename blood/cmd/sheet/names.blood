@@ -163,10 +163,11 @@ priv fn images_of(typed: Vec<str>) -> Vec<str> needs { std.sys.Env, std.sys.Fs }
 
 priv fn times_in(all: Vec<str>, one: str) -> u64 { all.count { x => x == one } }
 
+priv fn folder(path: str) -> str { js.path.name(js.path.parent(path)) }
+
 /// A name for each image that no other has: its stem, else with its folder, else with its ending, else numbered.
 priv fn captions(paths: Vec<str>) -> Vec<str> {
     let stems = [stem(p) for p in paths]
-    let folder = { p: str => js.path.name(js.path.parent(p)) }
     let labels = [if times_in(stems, stems[i]) == 1 { stems[i].clone() } else { "${folder(paths[i])}/${stems[i]}" } for i in 0..paths.len()]
     let again = labels.clone()
     for i in 0..paths.len() { if times_in(labels, labels[i]) > 1 { again[i] = "${folder(paths[i])}/${js.path.name(paths[i])}" } }
@@ -245,9 +246,8 @@ priv fn numbered(path: str, part: str) -> str {
 priv fn shown_path(path: str, here: str) -> str { js.path.posix(if is_inside(path, here) { js.path.relative(here, path) } else { path.clone() }) }
 
 test "a pattern names files as a shell does" {
-    let yes = { pattern: str, name: str => fits(pattern, name) }
-    assert yes("still_*.jpg", "still_4s.jpg") && yes("*", "") && yes("a?c", "ABC") && yes("[a-c]x", "bx") && yes("[!a]x", "bx")
-    assert !yes("still_*.jpg", "vs_still_4s.jpg") && !yes("a?", "a") && !yes("[!a]x", "ax") && yes("[a", "[a")
+    assert fits("still_*.jpg", "still_4s.jpg") && fits("*", "") && fits("a?c", "ABC") && fits("[a-c]x", "bx") && fits("[!a]x", "bx")
+    assert !fits("still_*.jpg", "vs_still_4s.jpg") && !fits("a?", "a") && !fits("[!a]x", "ax") && fits("[a", "[a")
 }
 
 test "captions tell files apart" {

@@ -63,10 +63,11 @@ priv fn read_ask(argv: Vec<str>) -> Ask needs { std.sys.Fs, std.sys.Process } fa
 
 priv fn exists(path: str, kind: std.sys.FileKind) -> bool needs { std.sys.Fs } { let stat = try std.sys.Fs.stat(path); if stat is .Ok(s) { s.kind == kind } else { false } }
 
+priv fn halt(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
+
 /// The video, or a halt that says which ones there are.
 priv fn video_of(ask: Ask) -> str needs { std.sys.Fs } fails { args.Halt } {
     let video = ask.video ?? "renders/final.mp4"
-    let halt = { why: str => args.Halt { code: 2, err: "$why\n" } }
     if exists(video, .Dir) { fail halt("$video is a folder: give it the video, as ${js.path.posix(js.path.join(video, "final.mp4"))}") }
     if exists(video, .File) { return video }
     let here: Vec<str> = []
@@ -121,15 +122,13 @@ priv fn print_findings(v: Verdict, r: studio.Render, is_whole: bool) -> u64
     needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError }
 {
     let out = ["${v.summary}"]
-    let count: u64 = 0
-    let advised = false
-    let tell = { f: Finding =>
-        if f.fix { count += 1 } else { advised = true }
-        out.push("${if f.fix { "FIX" } else { "ADVICE" }} ${f.words}")
-    }
-    if r.trouble is .Some(why) { tell(Finding { fix: false, words: why }) }
-    if r.why_stale() is .Some(why) { tell(Finding { fix: true, words: why }) }
-    for f in v.found { tell(f) }
+    let all: Vec<Finding> = []
+    if r.trouble is .Some(why) { all.push(Finding { fix: false, words: why }) }
+    if r.why_stale() is .Some(why) { all.push(Finding { fix: true, words: why }) }
+    all.append_cloned(v.found)
+    for f in all { out.push("${if f.fix { "FIX" } else { "ADVICE" }} ${f.words}") }
+    let count = all.count { f => f.fix }
+    let advised = count < all.len()
     out.push(if count > 0 { "$count to fix before upload" } else { "passes configured technical upload checks${if advised { " (review the ADVICE lines)" } else { "" }}" })
     std.sys.Stdio.write_out("${std.text.join(out, "\n")}\n")?
     let is_mixed_final = js.json.get(r.render, "final") is .Bool(true) && js.json.get(r.render, "mixed") is .Bool(true) && r.start() == 0.0

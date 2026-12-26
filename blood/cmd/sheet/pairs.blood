@@ -73,11 +73,10 @@ priv fn whole_frame(path: str, tall: f64, crop: Option<Crop>) -> Option<Shown> n
 priv struct Sorted { differ: Vec<str>, same: Vec<str>, lone: Vec<str>, gone: Vec<str>, unfair: Vec<str>, is_wide: bool }
 
 priv fn sorted(now: str, before: str, tall: f64, crop: Option<Crop>) -> Sorted needs { std.sys.Fs } fails { args.Halt } {
-    let second = { path: str => stem(path)[6..].clone() }
     let out = Sorted { differ: [], same: [], lone: [], gone: [], unfair: [], is_wide: false }
-    let stills = [second(p) for p in stills_in(now, "still_")]
+    let stills = [stem(p)[6..].clone() for p in stills_in(now, "still_")]
     if stills.is_empty() { fail stop("no renders/still_*.jpg: bun run render stills --at <s> first") }
-    for name in [second(p) for p in stills_in(before, "still_")] { if !stills.contains(name) { out.gone.push(name) } }
+    for name in [stem(p)[6..].clone() for p in stills_in(before, "still_")] { if !stills.contains(name) { out.gone.push(name) } }
     for name in stills {
         let old = "$before/still_$name.jpg"
         if !is_file(old) { out.lone.push(name); continue }
@@ -117,9 +116,10 @@ priv fn write_blind(folder: str, per_sheet: Option<u64>, crop: Option<Crop>, her
     let key: Vec<str> = []
     for i in 0..s.differ.len() {
         let name = s.differ[i]
-        let side = { from: str => Side { path: "$from/still_$name.jpg", cut: .Strip { tall }, crop: crop.clone(), name: "$from/still_$name.jpg" } }
+        let one = Side { path: "$now/still_$name.jpg", cut: .Strip { tall }, crop: crop.clone(), name: "$now/still_$name.jpg" }
+        let other = Side { path: "$folder/still_$name.jpg", name: "$folder/still_$name.jpg", ..one }
         let is_first = lots[i] % 2 == 0
-        let (left, right) = if is_first { (side(now), side(folder)) } else { (side(folder), side(now)) }
+        let (left, right) = if is_first { (one, other) } else { (other, one) }
         tiles.push(.Two { pair: Pair { left, right, panel: BLIND_PANEL, tags: ("$name A", "$name B") } })
         key.push("$name new=${if is_first { "A" } else { "B" }}")
     }
@@ -138,6 +138,13 @@ priv fn forget_blind(here: str) needs { std.sys.Fs } {
     }
 }
 
+/// A still 90 wide. One 168 high has the strip of a draft under the 160 rows of its picture.
+priv fn still(path: str, color: canvas.Color, height: u64, strip: u8) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { canvas.Unusable } {
+    let i = canvas.blank(90, height, color)
+    if height == 168 { canvas.fill(mut i, canvas.Box { x0: 0, y0: 160, x1: 90, y1: 168 }, canvas.Color { r: strip, g: strip, b: strip }) }
+    canvas.save(i, path)?
+}
+
 test "stills are the same, new, gone or not to be compared" {
     provide { std.sys.Host } {
         let box = std.r#test.TempDir.with_prefix("mc-sheet-")?
@@ -145,22 +152,16 @@ test "stills are the same, new, gone or not to be compared" {
         let (now, old) = ("${box.path()}/renders", "${box.path()}/before")
         let red = canvas.Color { r: 220, g: 30, b: 30 }
         let green = canvas.Color { r: 30, g: 200, b: 40 }
-        // Under the 160 rows of the picture stands the strip of a draft.
-        let still = { path: str, color: canvas.Color, height: u64, strip: u8 =>
-            let i = canvas.blank(90, height, color)
-            if height == 168 { canvas.fill(mut i, canvas.Box { x0: 0, y0: 160, x1: 90, y1: 168 }, canvas.Color { r: strip, g: strip, b: strip }) }
-            canvas.save(i, path) ?? ()
-        }
-        still("$now/still_1s.jpg", green, 168, 240)
-        still("$old/still_1s.jpg", red, 168, 0)
-        still("$now/still_2s.jpg", green, 160, 0)
-        still("$old/still_2s.jpg", green, 160, 0)
-        still("$now/still_3s.jpg", green, 100, 0)
-        still("$old/still_3s.jpg", red, 100, 0)
-        still("$now/still_4s.jpg", green, 160, 0)
-        still("$old/still_9s.jpg", red, 160, 0)
-        still("$now/still_10s.jpg", green, 160, 0)
-        still("$old/still_10s.jpg", red, 168, 0)
+        still("$now/still_1s.jpg", green, 168, 240)?
+        still("$old/still_1s.jpg", red, 168, 0)?
+        still("$now/still_2s.jpg", green, 160, 0)?
+        still("$old/still_2s.jpg", green, 160, 0)?
+        still("$now/still_3s.jpg", green, 100, 0)?
+        still("$old/still_3s.jpg", red, 100, 0)?
+        still("$now/still_4s.jpg", green, 160, 0)?
+        still("$old/still_9s.jpg", red, 160, 0)?
+        still("$now/still_10s.jpg", green, 160, 0)?
+        still("$old/still_10s.jpg", red, 168, 0)?
         let s = sorted(now, old, 16.0 / 9.0, .None)?
         assert s.differ == ["1s", "10s"] && s.same == ["2s"] && s.unfair == ["3s"] && s.lone == ["4s"] && s.gone == ["9s"] && !s.is_wide
     }

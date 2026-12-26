@@ -108,6 +108,12 @@ priv fn words_of(project: str) -> (Vec<Word>, Option<str>) needs { std.sys.Env, 
     (out, .None)
 }
 
+/// Ends the job in the Studio and answers the halt that says why.
+priv fn ended(job: studio.Job, shown: str, why: str) -> args.Halt needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process } {
+    let _ = job.end("Could not measure pace of $shown", studio.About { level: .Some(.Fail) })
+    stop(1, why)
+}
+
 /// Measures the film and answers what to print.
 priv fn answer(argv: Vec<str>) -> str
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { args.Halt }
@@ -115,15 +121,11 @@ priv fn answer(argv: Vec<str>) -> str
     let given = args.read(args.Rules { help: HELP, options: ["--hold S"], words: .Some(1) }, argv)?
     let ask = read_ask(given)?
     let job = studio.start(ask.project, "pace", "Measuring the pace of ${ask.shown}")
-    let failed = { why: str =>
-        let _ = job.end("Could not measure pace of ${ask.shown}", studio.About { level: .Some(.Fail) })
-        stop(1, why)
-    }
     let (frames, size) = pictures(ask) catch { f: ffmpeg.Failed =>
         let said = f.said.trim()
-        fail failed("ffmpeg could not read ${ask.shown}: ${if said.is_empty() { f.text() } else { said.clone() }}")
+        fail ended(job, ask.shown, "ffmpeg could not read ${ask.shown}: ${if said.is_empty() { f.text() } else { said.clone() }}")
     }
-    if frames.is_empty() { fail failed("${ask.shown} has no frames to measure: bun run render clip makes it again") }
+    if frames.is_empty() { fail ended(job, ask.shown, "${ask.shown} has no frames to measure: bun run render clip makes it again") }
     let (words, why) = words_of(ask.project)
     let out = ""
     if !words.is_empty() { out.push("Words are planned narration from voice:cues. Check the encoded audio separately.\n") }

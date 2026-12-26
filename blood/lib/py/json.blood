@@ -29,10 +29,7 @@ priv fn write(v: std.json.Value, how: Json, depth: u64, mut out: str) {
         .Null => out.push("null"),
         .Bool(on) => out.push(if on { "true" } else { "false" }),
         .Str(text) => out.push(quoted_json(text, how.ascii)),
-        .Number(n) => {
-            let is_float = n.text.contains(".") || n.text.contains("e") || n.text.contains("E")
-            out.push(if is_float { number(std.num.parse_f64(n.text) ?? 0.0) } else { n.text.clone() })
-        },
+        .Number(n) => out.push(shown_number(n)),
         .List(items) => {
             if items.len() == 0 { out.push("[]"); return }
             out.push("[")

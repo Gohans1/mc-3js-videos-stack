@@ -16,10 +16,11 @@ pub struct Render {
     trouble: Option<str>
 }
 
+priv fn nothing(why: str) -> Render { Render { render: .Null, stale: .Null, cuts: .Null, has_mix_evidence: false, trouble: .Some("cannot check film render context: $why") } }
+
 /// The render, clock and known freshness of `video` in the film `project`. Still asks `stale.mjs`, which goes to Blood
 /// with the renderer.
 pub fn render_context(project: str, video: str) -> Render needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    let nothing = { why: str => Render { render: .Null, stale: .Null, cuts: .Null, has_mix_evidence: false, trouble: .Some("cannot check film render context: $why") } }
     let root = (try repo.root()?).ok() ?? return nothing("this repository was not found")
     let env = (try proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?)?).ok() ?? return nothing("the environment is not UTF-8")
     let cmd = std.sys.command("bun")
