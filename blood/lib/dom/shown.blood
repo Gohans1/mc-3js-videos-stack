@@ -26,10 +26,13 @@ pub struct Parts {
     priv now: Map<str, str> = Map.new()
 }
 
-pub fn Parts.part(mut p: Parts, key: str, stamp: str, build: () -> Node) -> Node {
-    assert !p.now.contains(key)
-    p.now.insert(key.clone(), stamp.clone())
-    if p.was.get_view(key) is .Some(before) && before == stamp { return Node { tag: "", key: key.clone(), kept: true } }
+pub fn Parts.part(mut p: Parts, key: str, move stamp: str, build: () -> Node) -> Node {
+    let same = if p.was.get_view(key) is .Some(before) { before == stamp } else { false }
+    let others = p.now.len()
+    p.now.insert(key.clone(), stamp)
+    // Two parts with one key.
+    assert p.now.len() > others
+    if same { return Node { tag: "", key: key.clone(), kept: true } }
     build().keyed(key)
 }
 
@@ -47,7 +50,8 @@ pub fn Shown.show(mut s: Shown, move next: Vec<Node>) -> Vec<Step> {
     match_kids(mut s.kids, mut next, ROOT, mut last, mut steps)
     s.last = last
     s.kids = next
-    s.parts.was = std.mem.replace(mut s.parts.now, Map.new())
+    let count = s.parts.now.len()
+    s.parts.was = std.mem.replace(mut s.parts.now, Map.with_capacity(count))
     steps
 }
 
@@ -218,7 +222,7 @@ test "what stays is not touched" {
 priv fn list(mut parts: Parts, items: Vec<(str, str)>, mut built: u64) -> Vec<Node> {
     let ul = el("ul", "")
     for (key, label) in items {
-        ul.kids.push(parts.part(key, label) {
+        ul.kids.push(parts.part(key, label.clone()) {
             built += 1
             el("li", "").text(label)
         })

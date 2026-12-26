@@ -106,7 +106,7 @@ pub fn Page.script_editor(p: Page, script: Script, mut parts: dom.Parts) -> dom.
     let version = "${script.id} ${script.revision}"
     let head = dom.el("div", "editor-head").with(dom.el("h1", "").text(script.title))
         .with(dom.el("div", "document-meta")
-            .with(parts.part("size", version) { dom.el("span", "").text("${script.beats.len()} đoạn · ${word_count(spoken(script.beats))} từ") })
+            .with(parts.part("size", version.clone()) { dom.el("span", "").text("${script.beats.len()} đoạn · ${word_count(spoken(script.beats))} từ") })
             .with(dom.el("div", "row").with(press(drafts, .Compare)).with(press(more, .Draft))))
     let beats = dom.el("div", "beats")
     let selected = if p.selected() is .Some(beat) { beat.id.clone() } else { "" }

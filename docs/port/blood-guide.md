@@ -173,7 +173,7 @@ A page is a library with a `web/index.html`; `mc blood build <page>` puts it int
 - Set `page` in the program's `Route`, and `mc` refuses to serve a page older than its source.
 - In a view borrow with `if p.script is .Some(script)`. `p.script.clone()?` copies everything, and once per row that made typing slower than React.
 - Where nothing changed, answer without building the view: a key press is three events.
-- What repeats is a part: `parts.part(beat.id, stamp) { p.beat_card(..) }` builds the card only when `stamp` differs from the last view, and `show` leaves its elements alone. The stamp is a text with everything the card shows: revision, place, selected, busy. A key is unique in the page and stays with one parent; the page stops when either is broken. The one card that changes with each key, the open form, is built as before.
+- What repeats is a part: `parts.part(beat.id, stamp) { p.beat_card(..) }` builds the card only when `stamp` differs from the last view, and `show` leaves its elements alone. The stamp is a text with everything the card shows: revision, place, selected, busy. A key is unique in the page and stays with one parent; the page stops when either is broken. The one card that changes with each key, the open form, is built as before. One typed character in Script Desk, inside `page.wasm`, median: 120 beats 1.2 to 0.14 ms, 3,000 beats 52 to 5 ms.
 - `escape`, `away`, `leave` and `moved` are events of `dom`, for what happens outside an element. See `Node.on`.
 - A text in the page is always `words` or an attribute, so markup in it stays text. `dom.svg` takes trusted markup only.
 
@@ -183,7 +183,7 @@ What `dom` cannot do yet. Each comes with its first user, in the library and not
 - No drag. `pointerdown` with a new attribute `data-drag` should capture the pointer in `dom.js`, send at most one `drag` event per animation frame with the place, the way from the start and the keys held, then `dropped` or `cancelled`. What follows the pointer each frame, like a playhead, is a style on one element and not a new view of the page.
 - No timer and no server events. Both are effects that name themselves, so that a later one replaces or ends them: `Every { name, ms, on }` and `Listen { name, path, on }` (an `EventSource`), ended by `Stop { name }`. Events of one frame should come as one, else a busy stream builds the view many times.
 - A list whose first child goes to the end moves all others, one step each. Moving only what is not in the longest increasing run needs about 20 lines in `match_kids`; it matters from hundreds of children on, and for elements that lose something when they are moved (`iframe`, a playing `video`).
-- A change that is in every stamp, such as `busy`, builds every part. When that is slow, put it on the parent (`fieldset disabled`, a class) and out of the stamp.
+- A change that is in every stamp, such as `busy`, builds every part. At 3,000 beats that is 50 to 75 ms, up to a quarter more than without parts. When that is slow, put it on the parent (`fieldset disabled`, a class) and out of the stamp.
 - `host.blood`, 37 lines, is copied into each page: a library cannot export functions of WebAssembly for a type it does not know.
 
 `sqlite` gives texts: `NULL` comes back as an empty one and a blob is damaged. It cannot open a file only for reading, and makes one that is missing. A file deleted from a page's `web/` stays in `dist/pages/<page>` until that folder is deleted.
