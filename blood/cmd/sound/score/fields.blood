@@ -1,0 +1,83 @@
+/// Reading and changing the loose JSON of a film's timelines. Rows keep every field they came with: the studio's
+/// timing code gets them back.
+namespace sound
+
+/// A fault in the work itself; `args.Halt` is a message for the user that ends the program.
+pub struct Fault { why: str }
+
+priv fn stop(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
+
+priv fn get(v: std.json.Value, key: str) -> std.json.Value { js.json.get(v, key) }
+
+/// A finite number.
+priv fn num(v: std.json.Value) -> Option<f64> {
+    let .Some(x) = v.as_f64() else { return .None }
+    if x.is_finite() { .Some(x) } else { .None }
+}
+
+priv fn num_at(v: std.json.Value, key: str) -> Option<f64> { num(get(v, key)) }
+
+priv fn has(v: std.json.Value, key: str) -> bool { !get(v, key).is_null() }
+
+/// Whether Python would take `v` as true.
+priv fn truthy(v: std.json.Value) -> bool {
+    match v {
+        .Null => false,
+        .Bool(on) => on,
+        .Number(_) => (v.as_f64() ?? 0.0) != 0.0,
+        .Str(text) => !text.is_empty(),
+        .List(_) => v.len() > 0,
+        .Object { .. } => v.len() > 0,
+    }
+}
+
+priv fn is_true(v: std.json.Value, key: str) -> bool { get(v, key).as_bool() == Option.Some(true) }
+
+/// The entries of a list, and none of anything else.
+priv fn list(v: std.json.Value) -> Vec<std.json.Value> {
+    match v { .List(items) => [items.get(i).clone() for i in 0..items.len()], _ => [] }
+}
+
+priv fn list_at(v: std.json.Value, key: str) -> Vec<std.json.Value> { list(get(v, key)) }
+
+priv fn keys_of(v: std.json.Value) -> Vec<str> {
+    match v { .Object { keys, .. } => [keys.get(i).clone() for i in 0..keys.len()], _ => [] }
+}
+
+priv fn listed(items: Vec<std.json.Value>) -> std.json.Value { std.json.Value.List { items: items.clone().into_buf() } }
+
+priv fn text(s: str) -> std.json.Value { std.json.Value.Str { value: s.clone() } }
+
+priv fn real(x: f64) -> std.json.Value { std.json.Value.from_f64(x) }
+
+/// An object of these members.
+priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let keys: Vec<str> = []
+    let values: Vec<std.json.Value> = []
+    for m in members { keys.push(m.0.clone()); values.push(m.1.clone()) }
+    std.json.Value.Object { keys: keys.into_buf(), values: values.into_buf() }
+}
+
+/// `v` with `key` set; a new one goes last.
+priv fn with(v: std.json.Value, key: str, value: std.json.Value) -> std.json.Value {
+    let members: Vec<(str, std.json.Value)> = []
+    let there = false
+    for k in keys_of(v) {
+        if k == key { there = true; members.push((k, value.clone())) } else { let old = get(v, k); members.push((k, old)) }
+    }
+    if !there { members.push((key.clone(), value.clone())) }
+    object(members)
+}
+
+priv fn without(v: std.json.Value, key: str) -> std.json.Value {
+    let members: Vec<(str, std.json.Value)> = []
+    for k in keys_of(v) { if k != key { let kept = get(v, k); members.push((k, kept)) } }
+    object(members)
+}
+
+test "a row changes without losing its other fields" {
+    let row = std.json.Value.parse("{\"name\":\"a\",\"gain\":-3,\"note\":[1]}")?
+    assert std.json.encode(with(row, "gain", real(1.5))) == "{\"name\":\"a\",\"gain\":1.5,\"note\":[1]}"
+    assert std.json.encode(without(with(row, "x", text("y")), "note")) == "{\"name\":\"a\",\"gain\":-3,\"x\":\"y\"}"
+    assert truthy(row) && !truthy(get(row, "none")) && list_at(row, "note").len() == 1
+}

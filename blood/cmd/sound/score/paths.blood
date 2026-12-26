@@ -1,0 +1,93 @@
+/// Keeping what a film names inside the film: its timelines and names are written by many hands.
+namespace sound
+
+/// The film's folder, as the program was started in it and with its links resolved.
+pub struct Home { root: str, real: str }
+
+pub fn Home.here() -> Home needs { std.sys.Fs } fails { std.sys.IoError } {
+    let root = js.path.absolute(".")?
+    Home { root, real: js.path.resolve(std.sys.Fs.resolve(".")?, "") }
+}
+
+pub fn Home.at(h: Home, path: str) -> str { js.path.resolve(h.root, path) }
+
+/// Whether `path` is under `base`, and not `base` itself.
+pub fn is_under(base: str, path: str) -> bool {
+    let steps = js.path.relative(base, path)
+    !steps.is_empty() && steps != ".." && !steps.starts_with("..\\") && js.path.resolve(base, steps) == js.path.resolve(path, "") && !is_whole(steps)
+}
+
+/// Whether a path starts at a drive or a server.
+priv fn is_whole(path: str) -> bool { path.starts_with("\\") || path.starts_with("/") || (path.len() > 1 && path.byte(1) == ':') }
+
+/// Metadata of what stands at `path`, through a link.
+priv fn followed(path: str) -> std.sys.Stat needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))? }
+
+pub fn is_link(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.stat(path)?.kind == .Symlink } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn is_file(path: str) -> bool needs { std.sys.Fs } {
+    try { followed(path)?.kind == .File } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn is_folder(path: str) -> bool needs { std.sys.Fs } {
+    try { followed(path)?.kind == .Dir } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn exists(path: str) -> bool needs { std.sys.Fs } {
+    try { let _ = followed(path)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+/// `path` with its links resolved, or as it is when it is not there.
+pub fn real_of(path: str) -> str needs { std.sys.Fs } { try { std.sys.Fs.resolve(path)? } catch { std.sys.IoError { .. } => path.clone() } }
+
+/// The whole path of `target`, which must be in the film and pass no link: `label` names it in the refusal.
+pub fn Home.inside(h: Home, target: str, label: str) -> str needs { std.sys.Fs } fails { Fault } {
+    let whole = h.at(target)
+    let shown = py.quoted(target.replace("/", "\\"))
+    let base = if is_under(h.root, whole) { h.root.clone() } else if is_under(h.real, whole) { h.real.clone() } else {
+        fail Fault { why: "$label escapes film directory: $shown" }
+    }
+    let at = base
+    for step in js.path.relative(base, whole).split("\\") {
+        at = js.path.resolve(at, step)
+        // Nothing there yet, so nothing below it either.
+        if (try std.sys.Fs.stat(at)) is .Err(_) { break }
+        if is_link(at) { fail Fault { why: "$label cannot traverse symlink or junction: $shown" } }
+        if !is_under(h.real, real_of(at)) { fail Fault { why: "$label escapes film directory: $shown" } }
+    }
+    whole
+}
+
+/// As the film's files are written down: from the film, with `/`.
+pub fn Home.stored(h: Home, path: str) -> str {
+    js.path.posix(if is_under(h.root, path) { js.path.relative(h.root, path) } else { path.clone() })
+}
+
+/// What a file was when it was read.
+@derive(Copy, std.Eq)
+pub struct Stamp { size: u64, ns: i64 }
+
+pub fn stamp_of(path: str) -> Stamp needs { std.sys.Fs } fails { std.sys.IoError } {
+    let s = followed(path)?
+    Stamp { size: s.len, ns: s.modified.ns }
+}
+
+/// Whole milliseconds, as JavaScript's `mtimeMs` cut down.
+pub fn Stamp.ms(s: Stamp) -> i64 { s.ns / 1000000 }
+
+test "a film's files stay in the film" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-sound-")?
+        defer dir.close_quiet()
+        let root = js.path.resolve(dir.path(), "")
+        let h = Home { root, real: js.path.resolve(real_of(dir.path()), "") }
+        assert h.inside("src/a.json", "File")? == js.path.resolve(root, "src/a.json")
+        assert h.stored(js.path.resolve(root, "src/a.json")) == "src/a.json"
+        if (try h.inside("../a.json", "File")) is .Err(e) { assert e.why == "File escapes film directory: '..\\\\a.json'" } else { assert false }
+        assert (try h.inside(".", "File")) is .Err(_)
+        assert (try h.inside("Z:/a.json", "File")) is .Err(_)
+        assert is_under("C:\\a", "C:\\a\\b") && !is_under("C:\\a", "C:\\ab") && !is_under("C:\\a", "C:\\a")
+    }
+}

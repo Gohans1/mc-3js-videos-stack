@@ -1,0 +1,261 @@
+/// Where a sound stands around the camera: its side, its distance, and what the air and a wall take from it.
+/// `packages/live-studio/app/sound` plays the same maths live; change both together.
+namespace sound
+
+const REF_DISTANCE: f64 = 2.0
+const MAX_DISTANCE: f64 = 40.0
+/// Above every cutoff that is heard: no filter is run.
+const OPEN_HZ: f64 = 19950.0
+/// How many samples share one position; gain and side move smoothly between them.
+const BLOCK: u64 = 128
+
+@derive(Copy)
+pub struct Point { x: f64, y: f64, z: f64 }
+
+@derive(Copy)
+pub struct Camera {
+    at: Point
+    toward: Point
+    up: Option<Point>
+    roll: f64
+}
+
+/// How a clip's `spatial` member says it is heard.
+pub struct Placement {
+    at: Option<Point>
+    target: Option<str>
+    offset: Option<Point>
+    ref_distance: f64
+    max_distance: f64
+    rolloff: f64
+    occlusion: f64
+    air: bool
+}
+
+@derive(Copy)
+pub struct Heard { pan: f64, gain: f64, cutoff: f64 }
+
+priv fn Point.sub(a: Point, b: Point) -> Point { Point { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+priv fn Point.add(a: Point, b: Point) -> Point { Point { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+priv fn Point.scale(a: Point, k: f64) -> Point { Point { x: a.x * k, y: a.y * k, z: a.z * k } }
+priv fn Point.dot(a: Point, b: Point) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+priv fn Point.cross(a: Point, b: Point) -> Point { Point { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x } }
+priv fn Point.length(a: Point) -> f64 { a.dot(a).sqrt() }
+priv fn Point.unit(a: Point, fallback: Point) -> Point {
+    let m = a.length()
+    if m > 1e-9 { Point { x: a.x / m, y: a.y / m, z: a.z / m } } else { fallback }
+}
+
+/// `[x, y, z]`; more numbers are left out.
+pub fn point_of(v: std.json.Value) -> Option<Point> {
+    let .List(items) = v else { return .None }
+    if items.len() < 3 { return .None }
+    let .Some(x) = items.get(0).as_f64() else { return .None }
+    let .Some(y) = items.get(1).as_f64() else { return .None }
+    let .Some(z) = items.get(2).as_f64() else { return .None }
+    .Some(Point { x, y, z })
+}
+
+pub fn point_json(p: Point) -> std.json.Value {
+    std.json.Value.List { items: [std.json.Value.from_f64(p.x), std.json.Value.from_f64(p.y), std.json.Value.from_f64(p.z)].into_buf() }
+}
+
+/// A clip's `spatial` member; `None` when it names no place, so the clip is heard as it is.
+pub fn placement_of(v: std.json.Value) -> Option<Placement> {
+    let at = point_of(js.json.get(v, "at"))
+    let target = js.json.str(v, "target")
+    if target is .Some(name) { if name.is_empty() { target = .None } }
+    if at.is_none() && target.is_none() { return .None }
+    let near = std.num.max(0.01, js.json.number(v, "refDistance") ?? REF_DISTANCE)
+    .Some(Placement {
+        at
+        target
+        offset: point_of(js.json.get(v, "offset"))
+        ref_distance: near
+        max_distance: std.num.max(near, js.json.number(v, "maxDistance") ?? MAX_DISTANCE)
+        rolloff: std.num.max(0.0, js.json.number(v, "rolloff") ?? 1.0)
+        occlusion: std.num.clamp(js.json.number(v, "occlusion") ?? 0.0, 0.0, 1.0)
+        air: js.json.get(v, "airAbsorption").as_bool() ?? true
+    })
+}
+
+/// Where the sound is: at the scene object it follows, else at its own place.
+pub fn Placement.source(p: Placement, followed: Option<Point>) -> Point {
+    let base = followed ?? p.at ?? Point { x: 0.0, y: 0.0, z: 0.0 }
+    if p.offset is .Some(by) { base.add(by) } else { base }
+}
+
+/// The right side of the camera's picture.
+priv fn Camera.right(c: Camera, forward: Point) -> Point {
+    let x_axis = Point { x: 1.0, y: 0.0, z: 0.0 }
+    let y_axis = Point { x: 0.0, y: 1.0, z: 0.0 }
+    let up = if c.up is .Some(u) { u.unit(y_axis) } else { y_axis }
+    let raw = forward.cross(up)
+    let level = if raw.length() > 1e-6 { raw.unit(x_axis) } else if forward.y.abs() > 0.9 { x_axis } else { forward.cross(y_axis).unit(x_axis) }
+    if c.roll == 0.0 { return level }
+    let own_up = level.cross(forward).unit(y_axis)
+    level.scale(c.roll.cos()).add(own_up.scale(c.roll.sin())).unit(level)
+}
+
+pub fn Placement.heard(p: Placement, c: Camera, source: Point) -> Heard {
+    let forward = c.toward.sub(c.at).unit(Point { x: 0.0, y: 0.0, z: -1.0 })
+    let right = c.right(forward)
+    let away = source.sub(c.at)
+    let distance = away.length()
+    let behind_wall = 1.0 - 0.55 * p.occlusion
+    let wall_cutoff = 20000.0 * std.f64.pow(380.0 / 20000.0, p.occlusion)
+    if distance < 1e-6 {
+        return Heard { pan: 0.0, gain: std.num.clamp(behind_wall, 0.0, 1.0), cutoff: std.num.clamp(wall_cutoff, 250.0, 20000.0) }
+    }
+    let direction = Point { x: away.x / distance, y: away.y / distance, z: away.z / distance }
+    let front = std.num.clamp(direction.dot(forward), -1.0, 1.0)
+    let counted = p.ref_distance + p.rolloff * (std.num.clamp(distance, p.ref_distance, p.max_distance) - p.ref_distance)
+    let near = if counted > 0.0 { p.ref_distance / counted } else { 1.0 }
+    let air_cutoff: f64 = 20000.0
+    let back_cutoff: f64 = 20000.0
+    if p.air {
+        air_cutoff = std.num.max(1200.0, 20000.0 * std.f64.exp(-0.045 * std.num.max(0.0, distance - p.ref_distance)))
+        if front < 0.0 { back_cutoff = 20000.0 * std.f64.pow(5500.0 / 20000.0, -front) }
+    }
+    Heard {
+        pan: std.num.clamp(direction.dot(right), -1.0, 1.0)
+        gain: std.num.clamp(near * behind_wall, 0.0, 1.0)
+        cutoff: std.num.clamp(std.num.min(std.num.min(air_cutoff, back_cutoff), wall_cutoff), 250.0, 20000.0)
+    }
+}
+
+@derive(Copy)
+priv struct Biquad { b0: f64, b1: f64, b2: f64, a1: f64, a2: f64 }
+
+priv fn lowpass(hz: f64) -> Biquad {
+    let rate = RATE.to_f64()
+    let w = 2.0 * std.f64.PI * std.num.min(hz, 0.48 * rate) / rate
+    let c = w.cos()
+    let alpha = w.sin() * (1.0 / 2.0f64.sqrt())
+    let a0 = 1.0 + alpha
+    let b0 = (1.0 - c) * 0.5
+    Biquad { b0: b0 / a0, b1: (1.0 - c) / a0, b2: b0 / a0, a1: (-2.0 * c) / a0, a2: (1.0 - alpha) / a0 }
+}
+
+/// The last two samples of one side before and after the filter. The filter's state is worked out from them at each
+/// block, so a cutoff that jumps leaves no click.
+@derive(Copy)
+priv struct Past { x1: f64, x2: f64, y1: f64, y2: f64 }
+
+priv fn Past.run(mut h: Past, q: Biquad, mut x: Vec<f64>) {
+    let z0 = q.b1 * h.x1 + q.b2 * h.x2 - q.a1 * h.y1 - q.a2 * h.y2
+    let z1 = q.b2 * h.x1 - q.a2 * h.y1
+    for i in 0..x.len() {
+        let into = x[i]
+        let y = z0 + q.b0 * into
+        z0 = z1 + into * q.b1 - y * q.a1
+        z1 = into * q.b2 - y * q.a2
+        x[i] = y
+        h.x2 = h.x1
+        h.x1 = into
+        h.y2 = h.y1
+        h.y1 = y
+    }
+}
+
+/// Where in a clip of `frames` samples `heard` is asked for: every `BLOCK`, and once more at `last`.
+pub fn control_points(frames: u64, last: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let at: u64 = 0
+    while at < frames { out.push(at); at += BLOCK }
+    out.push(last)
+    out
+}
+
+/// `stereo` as the camera hears it; `heard` has one entry per `control_points`.
+pub fn placed(stereo: Vec<f32>, heard: Vec<Heard>) -> Vec<f32> {
+    let frames = stereo.len() / 2
+    let out: Vec<f32> = Vec.with_capacity(2 * frames)
+    let open = true
+    for h in heard { if h.cutoff < OPEN_HZ { open = false } }
+    let none = Past { x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 }
+    let (past_l, past_r) = (none, none)
+    let (left, right): (Vec<f64>, Vec<f64>) = ([], [])
+    let block: u64 = 0
+    while block * BLOCK < frames {
+        let from = block * BLOCK
+        let count = std.num.min(frames - from, BLOCK)
+        let (a, b) = (heard[block], heard[block + 1])
+        left.clear()
+        right.clear()
+        for i in from..from + count { left.push(stereo[2 * i].to_f64()); right.push(stereo[2 * i + 1].to_f64()) }
+        if !open {
+            let q = lowpass(0.5 * (a.cutoff + b.cutoff))
+            past_l.run(q, mut left)
+            past_r.run(q, mut right)
+        }
+        for i in 0..count {
+            let gain = between(a.gain, b.gain, i, count)
+            let pan = between(a.pan, b.pan, i, count)
+            let (l, r) = (left[i] * gain, right[i] * gain)
+            // As the browser's StereoPannerNode moves a stereo signal: equal power.
+            let angle = (if pan <= 0.0 { pan + 1.0 } else { pan }) * (std.f64.PI * 0.5)
+            let (gl, gr) = (angle.cos(), angle.sin())
+            if pan <= 0.0 { out.push((l + r * gl).to_f32()); out.push((r * gr).to_f32()) }
+            else { out.push((l * gl).to_f32()); out.push((r + l * gr).to_f32()) }
+        }
+        block += 1
+    }
+    out
+}
+
+/// Step `i` of `count` from `a` to `b`, both included, as `numpy.linspace` rounds it.
+@inline
+priv fn between(a: f64, b: f64, i: u64, count: u64) -> f64 {
+    if count > 1 && i == count - 1 { return b }
+    if count <= 1 { return a }
+    let step = (b - a) / (count - 1).to_f64()
+    if step == 0.0 { i.to_f64() / (count - 1).to_f64() * (b - a) + a } else { i.to_f64() * step + a }
+}
+
+priv fn front_camera() -> Camera {
+    Camera { at: Point { x: 0.0, y: 0.0, z: 0.0 }, toward: Point { x: 0.0, y: 0.0, z: -1.0 }, up: .None, roll: 0.0 }
+}
+
+priv fn plain(at: Point) -> Placement {
+    Placement { at: .Some(at), target: .None, offset: .None, ref_distance: 2.0, max_distance: 40.0, rolloff: 1.0, occlusion: 0.0, air: true }
+}
+
+test "a sound on the right is heard on the right, and rolls with the camera" {
+    let p = plain(Point { x: 2.0, y: 0.0, z: 0.0 })
+    let c = front_camera()
+    let h = p.heard(c, p.source(.None))
+    assert h.pan == 1.0 && h.gain == 1.0
+    c.roll = std.f64.PI
+    assert (p.heard(c, p.source(.None)).pan + 1.0).abs() < 1e-12
+    assert p.heard(c, Point { x: 0.0, y: 0.0, z: 0.0 }).pan == 0.0
+}
+
+test "distance, a wall and the back take high tones and gain" {
+    let c = front_camera()
+    let p = plain(Point { x: 0.0, y: 0.0, z: -10.0 })
+    let far = p.heard(c, p.source(.None))
+    assert (far.gain - 0.2).abs() < 1e-12 && far.cutoff < 20000.0
+    assert p.heard(c, Point { x: 0.0, y: 0.0, z: 2.0 }).cutoff == 5500.0
+    p.occlusion = 1.0
+    let walled = p.heard(c, Point { x: 0.0, y: 0.0, z: -2.0 })
+    assert (walled.gain - 0.45).abs() < 1e-12 && (walled.cutoff - 380.0).abs() < 1e-9
+}
+
+test "a centred sound at the reference distance passes unchanged" {
+    let data: Vec<f32> = [((i % 17).to_f64() / 17.0 - 0.5).to_f32() for i in 0..600]
+    let h = Heard { pan: 0.0, gain: 1.0, cutoff: 20000.0 }
+    let out = placed(data, [h for _ in control_points(300, 300)])
+    assert out.len() == 600
+    for i in 0..600 { assert (out[i] - data[i]).abs() < 1e-6 }
+}
+
+test "a cutoff that jumps leaves no click" {
+    let data: Vec<f32> = [(2.0 * std.f64.PI * 220.0 * (i / 2).to_f64() / 48000.0).sin().to_f32() for i in 0..2048]
+    let at = control_points(1024, 1024)
+    let heard = [Heard { pan: 0.0, gain: 1.0, cutoff: if i % 2 == 0 { 400.0 } else { 12000.0 } } for i in 0..at.len()]
+    let out = placed(data, heard)
+    let most: f32 = 0.0
+    for i in 1..1024 { most = std.num.max(most, (out[2 * i] - out[2 * i - 2]).abs()) }
+    assert most < 0.1
+}

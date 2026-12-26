@@ -1,0 +1,187 @@
+/// Finding a sound's recording: the film's own file, one it names in `soundSources`, or the vault.
+namespace sound
+
+pub struct Recording {
+    path: str
+    /// The folder it must not leave through a link.
+    base: str
+    is_local: bool
+}
+
+/// Letters, digits and `_`, then also `.` and `-`.
+pub fn is_safe_name(name: str) -> bool {
+    let first = true
+    for c in name.chars() {
+        let is_word = c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c > 127
+        if !is_word && (first || (c != '.' && c != '-')) { return false }
+        first = false
+    }
+    !first
+}
+
+/// The folders of recordings a film may use, the ones for everybody last.
+priv fn find_vaults(home: Home, config: std.json.Value, mut documents: Map<str, Option<Stamp>>) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    let asked = get(config, "soundVault")
+    if asked.as_bool() == Option.Some(false) { return [] }
+    if !asked.is_null() && !asked.is_str() { fail stop("package.json: \"live-studio.soundVault\" must be false or a relative directory path") }
+    if asked.as_str() is .Some(own) { return own_vault(home, own)? }
+    let at = home.root.clone()
+    while true {
+        let file = js.path.resolve(at, "vault.json")
+        if exists(file) {
+            let stated = try { documents.insert(home.stored(file), .Some(stamp_of(file)?)); files.read(file)? } catch { _ => "" }
+            let v = std.json.Value.parse(stated) ?? std.json.Value.Null
+            let vault = js.path.resolve(at, get(v, "root").as_str() ?? "./vault")
+            let out: Vec<str> = []
+            for name in ["mc-sound", "sound"] { let dir = js.path.resolve(vault, name); if exists(dir) { out.push(dir) } }
+            return out
+        }
+        let above = js.path.parent(at)
+        if above == at { return [] }
+        at = above
+    }
+    []
+}
+
+/// A vault the film names itself: in the film or in this repository.
+priv fn own_vault(home: Home, named: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    let allowed: Vec<str> = [home.real.clone()]
+    let at = home.real.clone()
+    while true {
+        if exists(js.path.resolve(at, "vault.json")) { allowed.push(at.clone()); break }
+        let above = js.path.parent(at)
+        if above == at { break }
+        at = above
+    }
+    let whole = home.at(named)
+    let bases: Vec<str> = [home.root.clone()]
+    bases.append_cloned(allowed)
+    for base in bases {
+        if !is_under(base, whole) { continue }
+        let step_at = base.clone()
+        for step in js.path.relative(base, whole).split("\\") {
+            step_at = js.path.resolve(step_at, step)
+            if is_link(step_at) { fail stop("soundVault cannot traverse symlink or junction: ${py.quoted(named)}") }
+        }
+        break
+    }
+    let real = js.path.resolve(real_of(whole), "")
+    if !allowed.any { base => real == base || is_under(base, real) } { fail stop("soundVault escapes allowed root: ${py.quoted(named)}") }
+    if exists(real) { [real] } else { [] }
+}
+
+priv fn stem(name: str) -> str { let .Ok(at) = (try name.rfind(".")) else { return name.clone() }; name[..at].clone() }
+
+/// Every recording under `dir`, in the order of their paths whatever the case of the letters.
+priv fn recordings(dir: str, mut into: Vec<str>) needs { std.sys.Fs } {
+    let entries = [(std.text.lower(e.name), e.name.clone(), e.kind) for e in std.sys.Fs.list(dir) ?? []]
+    entries.sort_by { a, b => a.0.cmp(b.0) }
+    for e in entries {
+        let path = js.path.resolve(dir, e.1)
+        if e.2 == .Dir { recordings(path, mut into) } else if e.0.ends_with(".ogg") || e.0.ends_with(".wav") { into.push(path) }
+    }
+}
+
+/// Every name's recordings, a later one winning: the vault holds some 20,000, so links are looked at only for a name asked for.
+priv fn Score.indexed(mut s: Score) needs { std.sys.Fs } {
+    let out: Map<str, Vec<Recording>> = Map.new()
+    let bases = s.vaults.clone()
+    bases.push(s.sfx.clone())
+    for i in 0..bases.len() {
+        let is_local = i == bases.len() - 1
+        let dir = bases[i]
+        if !exists(dir) { continue }
+        let real = js.path.resolve(real_of(dir), "")
+        if is_local && (is_link(dir) || !is_under(s.home.real, real)) { continue }
+        let found: Vec<str> = []
+        recordings(dir, mut found)
+        for ending in [".ogg", ".wav"] {
+            for path in found {
+                let name = js.path.name(path)
+                if !std.text.lower(name).ends_with(ending) || name.starts_with(".") || !is_safe_name(stem(name)) { continue }
+                let all = out.lookup(stem(name)) ?? []
+                all.push(Recording { path: path.clone(), base: if is_local { s.home.real.clone() } else { real.clone() }, is_local })
+                out.insert(stem(name), all)
+            }
+        }
+    }
+    s.index = .Some(out)
+}
+
+/// The file a sound name stands for. It may not be there: the film's own place for it is then the answer.
+pub fn Score.recording(mut s: Score, name: str) -> str needs { std.sys.Fs } fails { Fault } {
+    if !is_safe_name(name) { fail Fault { why: "Invalid audio source name: ${py.quoted(name)}" } }
+    let sources = get(s.config, "soundSources")
+    if get(sources, name).as_str() is .Some(own) { return s.home.inside(own, "Audio source")? }
+    if (try s.home.inside(s.sfx, "SFX folder")) is .Ok(_) {
+        for ending in [".wav", ".ogg"] {
+            let direct = js.path.resolve(s.sfx, "$name$ending")
+            if exists(direct) { return s.home.inside(direct, "Audio file")? }
+        }
+    }
+    if s.index.is_none() { s.indexed() }
+    if s.index is .Some(index) {
+        let all = index.lookup(name) ?? []
+        for i in 0..all.len() {
+            let r = all[all.len() - 1 - i]
+            if !(r.is_local && is_link(r.path)) && is_under(r.base, js.path.resolve(real_of(r.path), "")) { return r.path.clone() }
+        }
+    }
+    if name == "narration" && exists(s.home.at(VOICE_FILE)) { return s.home.inside(VOICE_FILE, "Narration audio")? }
+    s.home.inside(js.path.resolve(s.sfx, "$name.wav"), "Audio path")?
+}
+
+/// `recording`, which must be there.
+pub fn Score.present(mut s: Score, name: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let path = try { s.recording(name)? } catch { f: Fault => fail halt(f) }
+    if exists(path) { return path }
+    fail stop("no sound \"$name\" in ${s.home.stored(s.sfx)}/ or the vault: bun run check names every missing one, a near name or another film that has it, and how to replace it")
+}
+
+/// Every name's file from the film, or null: what `mix --resolve-audio` answers the studio.
+pub fn Score.resolved(mut s: Score, names: Vec<str>) -> std.json.Value needs { std.sys.Fs } {
+    let out: Vec<(str, std.json.Value)> = []
+    for name in names {
+        let found = (try s.recording(name)).ok()
+        let file = if found is .Some(path) { if is_file(path) { text(s.home.stored(path)) } else { std.json.Value.Null } } else { std.json.Value.Null }
+        out.push((name.clone(), file))
+    }
+    object(out)
+}
+
+/// A sound file's seconds, measured once for each content.
+pub fn Score.seconds(mut s: Score, name: str) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    if s.lengths.lookup(name) is .Some(known) { return known }
+    let path = s.present(name)?
+    let kept = s.cache.length_of(path)
+    let length = if kept is .Some(x) { x } else {
+        let x = probed_seconds(path)?
+        s.cache.keep_length(path, x)
+        x
+    }
+    s.lengths.insert(name.clone(), length)
+    length
+}
+
+priv fn probed_seconds(path: str) -> f64 needs { std.sys.Clock, std.sys.Process } fails { args.Halt } {
+    let done = try { ffmpeg.run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.clone()], 30)? } catch {
+        f: ffmpeg.Failed => fail stop("$path: could not probe duration (${f.last_line("ffprobe failed")})"),
+    }
+    let .Some(length) = py.float(std.text.from_utf8_lossy(done.out)) else { fail stop("$path: unreadable or corrupt audio file (missing duration)") }
+    if !length.is_finite() || length < 0.0 { fail stop("$path: invalid audio duration (${py.number(length)})") }
+    length
+}
+
+/// Mean level in dB, so an option comes in as loud as the sound it stands in for.
+pub fn Score.mean_level(mut s: Score, name: str) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let path = s.present(name)?
+    let done = try { ffmpeg.run("ffmpeg", ["-nostdin", "-xerror", "-v", "info", "-i", path.clone(), "-af", "volumedetect", "-f", "null", "-"], 30)? } catch {
+        f: ffmpeg.Failed => fail stop("$path: could not read loudness (${f.last_line("ffmpeg failed")})"),
+    }
+    let .Ok(at) = (try done.said.find("mean_volume: ")) else { return -91.0 }
+    py.float(done.said[at + 13..].split_whitespace().get_cloned(0) ?? "") ?? -91.0
+}
+
+test "a sound's name is a word" {
+    assert is_safe_name("room_hum-2.a") && is_safe_name("tiếng") && !is_safe_name("") && !is_safe_name(".a") && !is_safe_name("a/b") && !is_safe_name("-a")
+}

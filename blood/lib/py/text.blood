@@ -28,3 +28,31 @@ test "text prints as repr prints it" {
     assert quoted("C:\\x\n\u{7f}é") == "'C:\\\\x\\n\\x7fé'"
     assert list(["ffmpeg", "-i"]) == "['ffmpeg', '-i']"
 }
+
+/// `str` of a JSON number: a whole one stays whole.
+pub fn shown_number(n: std.json.Number) -> str {
+    let is_float = n.text.contains(".") || n.text.contains("e") || n.text.contains("E")
+    if is_float { number(float(n.text) ?? 0.0) } else { n.text.clone() }
+}
+
+/// `repr` of what `json.loads` answers.
+pub fn repr(v: std.json.Value) -> str {
+    match v {
+        .Null => "None",
+        .Bool(on) => if on { "True" } else { "False" },
+        .Number(n) => shown_number(n),
+        .Str(text) => quoted(text),
+        .List(items) => {
+            let parts: Vec<str> = [repr(items.get(i)) for i in 0..items.len()]
+            "[${std.text.join(parts, ", ")}]"
+        },
+        .Object { keys, values } => {
+            let parts: Vec<str> = ["${quoted(keys.get(i))}: ${repr(values.get(i))}" for i in 0..keys.len()]
+            "{${std.text.join(parts, ", ")}}"
+        },
+    }
+}
+
+test "JSON prints as Python's own values" {
+    assert repr(std.json.Value.parse("{\"a\":[1,1.0,null,true,\"x\"]}")?) == "{'a': [1, 1.0, None, True, 'x']}"
+}

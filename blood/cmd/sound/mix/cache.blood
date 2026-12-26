@@ -1,0 +1,164 @@
+/// What the mix keeps between runs in the film's `renders/mix_cache/`: processed clips, built mixes and sound lengths, each
+/// under a key of everything that shapes it. An entry is renamed into place whole, so a killed run or two at once leave no
+/// half entry, and ends in the SHA-256 of what comes before it, so one that a power cut or a disk spoiled is made again.
+namespace sound
+
+const KEEP_BYTES: u64 = 268435456
+const STALE_NS: i64 = 3600000000000
+const DIGEST: u64 = 32
+
+pub struct Cache {
+    /// `None` keeps nothing.
+    folder: Option<str>
+    /// Take nothing that was kept; keep what is made again.
+    fresh: bool
+    added: bool
+    lengths: Option<std.json.Value>
+    /// Contents already read in this run, by path, size and time.
+    contents: Map<str, str>
+    /// This program and the ffmpeg it starts: another version may make another sound.
+    made_by: Option<str>
+}
+
+pub fn Cache.at(folder: Option<str>) -> Cache {
+    Cache { folder: folder.clone(), fresh: false, added: false, lengths: .None, contents: Map.new(), made_by: .None }
+}
+
+/// The SHA-256 of `bytes`, in hex.
+pub fn digest(bytes: [u8]) -> str { std.enc.hex_32(std.crypto.sha256(bytes)) }
+
+/// A short name for `parts`, which hold everything that shapes an entry.
+pub fn key(parts: Vec<str>) -> str { digest(std.json.encode(parts))[..32].clone() }
+
+pub fn content(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } { digest(std.sys.Fs.read(path)?) }
+
+/// A sound by its bytes, because a copy keeps size and time and the vault was written in batches: two different sounds can
+/// share both. Read once per path, size and time in a run.
+pub fn Cache.content_of(mut c: Cache, path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let s = stamp_of(path)?
+    let known = "$path|${s.size}|${s.ns}"
+    if c.contents.lookup(known) is .Some(hash) { return hash }
+    let hash = content(path)?
+    c.contents.insert(known, hash.clone())
+    hash
+}
+
+/// Whether the sound is still the one read before. Reads it again: one swapped during a build can keep its size and time.
+pub fn is_same_sound(path: str, hash: str) -> bool needs { std.sys.Fs } {
+    try { content(path)? == hash } catch { std.sys.IoError { .. } => false }
+}
+
+/// This program and ffmpeg, as part of every key.
+pub fn Cache.maker(mut c: Cache) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed } {
+    if c.made_by is .Some(known) { return known.clone() }
+    let version = std.text.from_utf8_lossy(ffmpeg.run("ffmpeg", ["-version"], 120)?.out).lines().get_cloned(0) ?? ""
+    let own = try { let path = std.sys.Process.self_path()?; let s = stamp_of(path)?; "${s.size}.${s.ns}" } catch { std.sys.IoError { .. } => "" }
+    let made_by = "$own|$version"
+    c.made_by = .Some(made_by.clone())
+    made_by
+}
+
+/// The entry's bytes; `None` when it is not kept, not to be taken, or damaged.
+pub fn Cache.get(c: Cache, name: str) -> Option<Vec<u8>> needs { std.sys.Fs, std.sys.Stdio } { if c.fresh { .None } else { c.stored(name) } }
+
+priv fn Cache.stored(c: Cache, name: str) -> Option<Vec<u8>> needs { std.sys.Fs, std.sys.Stdio } {
+    let .Some(folder) = c.folder else { return .None }
+    let path = js.path.resolve(folder, name)
+    let .Ok(kept) = (try std.sys.Fs.read(path)) else { return .None }
+    let size = kept.len()
+    if size < DIGEST || !std.bytes.eq(std.crypto.sha256(kept[..size - DIGEST]), kept[size - DIGEST..]) {
+        std.sys.Stdio.eprintln("renders/mix_cache/$name is damaged: making it again")
+        files.remove_quiet(path)
+        return .None
+    }
+    // `prune` drops the entries longest unused.
+    std.sys.Fs.set_times(path, .Now, .Now) ?? ()
+    kept.truncate(size - DIGEST)
+    .Some(kept)
+}
+
+/// The entry written to `to`: a copy, so what later writes over it leaves the entry whole.
+pub fn Cache.take(c: Cache, name: str, to: str) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    let .Some(bytes) = c.get(name) else { return false }
+    (try std.sys.Fs.write_atomic(to, bytes)) is .Ok(_)
+}
+
+/// A full disk or an entry another mix is reading costs the next run some time, never this one its mix.
+pub fn Cache.put(mut c: Cache, name: str, bytes: [u8]) needs { std.sys.Fs } {
+    let .Some(folder) = c.folder else { return }
+    try {
+        std.sys.Fs.make_dir_all(folder)?
+        let whole = std.bytes.Bytes.with_capacity(bytes.len() + DIGEST)
+        whole.push_bytes(bytes)
+        whole.push_bytes(std.crypto.sha256(bytes))
+        std.sys.Fs.write_atomic(js.path.resolve(folder, name), whole)?
+        c.added = true
+    } catch { std.sys.IoError { .. } => {} }
+}
+
+pub fn Cache.keep(mut c: Cache, name: str, path: str) needs { std.sys.Fs } {
+    if c.folder.is_none() { return }
+    if (try std.sys.Fs.read(path)) is .Ok(bytes) { c.put(name, bytes) }
+}
+
+priv fn Cache.stored_lengths(c: Cache) -> std.json.Value needs { std.sys.Fs, std.sys.Stdio } {
+    let .Some(bytes) = c.stored("lengths") else { return object([]) }
+    let v = std.json.Value.parse_bytes(bytes) ?? std.json.Value.Null
+    if v.is_object() { v } else { object([]) }
+}
+
+/// The seconds of a sound file measured in an earlier run.
+pub fn Cache.length_of(mut c: Cache, path: str) -> Option<f64> needs { std.sys.Fs, std.sys.Stdio } {
+    if c.lengths.is_none() { c.lengths = .Some(c.stored_lengths()) }
+    if c.fresh { return .None }
+    let .Ok(hash) = (try c.content_of(path)) else { return .None }
+    if c.lengths is .Some(known) { num_at(known, hash) } else { .None }
+}
+
+pub fn Cache.keep_length(mut c: Cache, path: str, seconds: f64) needs { std.sys.Fs, std.sys.Stdio } {
+    let .Ok(hash) = (try c.content_of(path)) else { return }
+    if !is_same_sound(path, hash) { return }
+    // Another run may have added some since.
+    let all = c.stored_lengths()
+    if c.lengths is .Some(known) { for k in keys_of(known) { let v = get(known, k); all = with(all, k, v) } }
+    all = with(all, hash, real(seconds))
+    c.put("lengths", std.json.encode(all))
+    c.lengths = .Some(all)
+}
+
+/// The least recently used entries go once all of them pass `KEEP_BYTES`.
+pub fn Cache.prune(c: Cache) needs { std.sys.Clock, std.sys.Fs } {
+    if !c.added { return }
+    let .Some(folder) = c.folder else { return }
+    let entries: Vec<(i64, u64, str)> = []
+    let now = std.sys.Clock.wall().ns
+    for e in std.sys.Fs.list(folder) ?? [] {
+        let path = js.path.resolve(folder, e.name)
+        let .Ok(s) = (try stamp_of(path)) else { continue }
+        // Whole entries have a name without a point first; what a killed run left is not touched while it may still be written.
+        if !e.name.starts_with(".") { entries.push((s.ns, s.size, path)) } else if now - s.ns > STALE_NS { files.remove_quiet(path) }
+    }
+    entries.sort_by { a, b => b.0.cmp(a.0) }
+    let total: u64 = 0
+    for e in entries {
+        total += e.1
+        if total > KEEP_BYTES { files.remove_quiet(e.2) }
+    }
+}
+
+test "an entry comes back whole, and a spoiled one is made again" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-cache-")?
+        defer dir.close_quiet()
+        let c = Cache.at(.Some("${dir.path()}/cache"))
+        assert c.get("a").is_none()
+        c.put("a", b"hello")
+        assert c.get("a") == Option.Some(b"hello".to_vec())
+        assert c.take("a", "${dir.path()}/out") && std.sys.Fs.read("${dir.path()}/out")? == b"hello".to_vec()
+        std.sys.Fs.write("${dir.path()}/cache/a", b"hellp is not what was kept here, it is longer".to_vec())?
+        assert c.get("a").is_none() && !std.sys.Fs.exists("${dir.path()}/cache/a")?
+        std.sys.Fs.write("${dir.path()}/s.wav", b"sound".to_vec())?
+        c.keep_length("${dir.path()}/s.wav", 1.5)
+        assert Cache.at(.Some("${dir.path()}/cache")).length_of("${dir.path()}/s.wav") == Option.Some(1.5)
+    }
+}
