@@ -265,7 +265,7 @@ async function scripts(out: Out) {
       path: "Scripts",
       title: row.title || row.id,
       about: beats.map((beat) => beat.text ?? "").join(" ").slice(0, 300),
-      cli: `bun packages/script-desk/cli.ts read ${row.id}`,
+      cli: `bun run script-desk read ${row.id}`,
       facts: facts({ beats: beats.length, updated: row.updatedAt }),
       preview: { loader: "script" },
     });

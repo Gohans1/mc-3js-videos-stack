@@ -26,7 +26,7 @@ const GROUPS = [
       "camera-lab":
         "launch the Camera Lab framing, lighting & dance preview workbench (repo root; bun run camera-lab)",
       "script-desk":
-        "build and serve the Script Desk web app for authoring scripts and voice lines (repo root; CLI via packages/script-desk/cli.ts)",
+        "write scripts, beats and voice lines in the browser; with a word it reads or changes them: list, read, draft, propose, export (repo root; bun run script-desk --help)",
       beats:
         "lock rows to script words: a row with cue + dt follows its word before a voice exists and re-snaps when it lands (init, estimate, voice, retime [--from-dt], show; script prints the narration to paste into a voice generator)",
       film: "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, domain shortcuts; narration: voice cut/removePauses, captions: text fromVoice (--help)",

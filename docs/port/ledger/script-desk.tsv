@@ -1,25 +1,53 @@
 path	disposition	state	note
+blood/cmd/mc/pages.blood	blood	done	
+blood/lib/browser/browser.blood	blood	done	
+blood/lib/browser/package.blood	blood	done	
+blood/lib/dom/event.blood	blood	done	
+blood/lib/dom/node.blood	blood	done	
+blood/lib/dom/package.blood	blood	done	
+blood/lib/dom/shown.blood	blood	done	
+blood/lib/dom/web/controls.js	ts-host	done	browser agents call JavaScript functions through document.modelContext, which WebAssembly cannot register
+blood/lib/dom/web/dom.js	ts-host	done	WebAssembly cannot call the document: this applies the steps blood/lib/dom works out and reports events
+blood/lib/sqlite/package.blood	blood	done	
+blood/lib/sqlite/sqlite.blood	blood	done	
+blood/lib/sqlite/sqlite_tests.blood	blood	done	
+docs/port/friction/script-desk.md	docs	done	
 docs/port/ledger/script-desk.tsv	data	done	
+docs/port/script-desk.md	docs	done	
 packages/script-desk/.gitignore	data	done	
-packages/script-desk/cli.ts	blood	todo	
-packages/script-desk/editor-dom.test.mjs	blood	todo	
-packages/script-desk/highlights.ts	blood	todo	
-packages/script-desk/index.html	blood	todo	
-packages/script-desk/model.ts	blood	todo	
-packages/script-desk/origin.test.ts	blood	todo	
-packages/script-desk/origin.ts	blood	todo	
-packages/script-desk/package.json	data	todo	depends on React for a page that goes to Blood
-packages/script-desk/server.ts	blood	todo	
-packages/script-desk/src/BeatText.tsx	blood	todo	
-packages/script-desk/src/agent.ts	blood	todo	
-packages/script-desk/src/api.ts	blood	todo	
-packages/script-desk/src/forms.tsx	blood	todo	
-packages/script-desk/src/inspector.tsx	blood	todo	
-packages/script-desk/src/library.tsx	blood	todo	
-packages/script-desk/src/main.tsx	blood	todo	
-packages/script-desk/src/styles.css	blood	todo	
-packages/script-desk/start-hidden.vbs	blood	todo	
-packages/script-desk/store.test.ts	blood	todo	
-packages/script-desk/store.ts	blood	todo	
-packages/script-desk/tsconfig.json	data	done	
-packages/script-desk/validation.ts	blood	todo	
+packages/script-desk/blood/script_desk/main.blood	blood	done	
+packages/script-desk/blood/script_desk/main_tests.blood	blood	done	
+packages/script-desk/blood/script_desk/package.blood	blood	done	
+packages/script-desk/blood/script_desk/page_tests.blood	blood	done	
+packages/script-desk/blood/script_page/answers.blood	blood	done	
+packages/script-desk/blood/script_page/details.blood	blood	done	
+packages/script-desk/blood/script_page/dialogs.blood	blood	done	
+packages/script-desk/blood/script_page/host.blood	blood	done	
+packages/script-desk/blood/script_page/icons.blood	blood	done	
+packages/script-desk/blood/script_page/package.blood	blood	done	
+packages/script-desk/blood/script_page/page.blood	blood	done	
+packages/script-desk/blood/script_page/parts.blood	blood	done	
+packages/script-desk/blood/script_page/request.blood	blood	done	
+packages/script-desk/blood/script_page/script.blood	blood	done	
+packages/script-desk/blood/script_page/update.blood	blood	done	
+packages/script-desk/blood/script_page/view.blood	blood	done	
+packages/script-desk/blood/script_page/web/index.html	data	done	the page's document; the elements come from script_page
+packages/script-desk/blood/script_page/web/styles.css	data	done	the page's style sheet: colours, sizes and layout, no code
+packages/script-desk/blood/script_server/answer.blood	blood	done	
+packages/script-desk/blood/script_server/answer_tests.blood	blood	done	
+packages/script-desk/blood/script_server/files.blood	blood	done	
+packages/script-desk/blood/script_server/origin.blood	blood	done	
+packages/script-desk/blood/script_server/package.blood	blood	done	
+packages/script-desk/blood/script_server/serve.blood	blood	done	
+packages/script-desk/blood/script_store/change.blood	blood	done	
+packages/script-desk/blood/script_store/package.blood	blood	done	
+packages/script-desk/blood/script_store/record.blood	blood	done	
+packages/script-desk/blood/script_store/store.blood	blood	done	
+packages/script-desk/blood/script_store/store_tests.blood	blood	done	
+packages/script-desk/blood/script_text/mark_cases.json	data	done	answers of the first version, for marks_tests.blood
+packages/script-desk/blood/script_text/marks.blood	blood	done	
+packages/script-desk/blood/script_text/marks_tests.blood	blood	done	
+packages/script-desk/blood/script_text/package.blood	blood	done	
+packages/script-desk/blood/script_text/words.blood	blood	done	
+packages/script-desk/package.json	data	done	the tool's card for Blood Studio
+packages/script-desk/start-hidden.vbs	keep	done	Blood 0.0.22 refuses the linker flag for a program without a console window; goes when the port has a compiler that takes it

@@ -5,5 +5,25 @@ packages/blood-studio/package.lock	data	package.lock	one lock for the whole repo
 packages/blood-studio/workspace.blood	blood	workspace.blood	Blood Studio is a member of the one workspace
 packages/live-studio/skills.mjs	blood	blood/cmd/skills/main.blood	`mc skills`
 packages/live-studio/test/skills.test.mjs	blood	blood/cmd/skills/skills_tests.blood	
+packages/script-desk/cli.ts	blood	packages/script-desk/blood/script_desk/main.blood	
+packages/script-desk/editor-dom.test.mjs	blood	packages/script-desk/blood/script_desk/page_tests.blood	
+packages/script-desk/highlights.ts	blood	packages/script-desk/blood/script_text	
+packages/script-desk/index.html	blood	packages/script-desk/blood/script_page/web/index.html	only the empty document and the start of page.wasm; script_page makes every element
+packages/script-desk/model.ts	blood	packages/script-desk/blood/script_store	
+packages/script-desk/origin.test.ts	blood	packages/script-desk/blood/script_server	
+packages/script-desk/origin.ts	blood	packages/script-desk/blood/script_server	
+packages/script-desk/server.ts	blood	packages/script-desk/blood/script_server	
+packages/script-desk/src/BeatText.tsx	blood	packages/script-desk/blood/script_page/view.blood	
+packages/script-desk/src/agent.ts	blood	packages/script-desk/blood/script_page/update.blood	
+packages/script-desk/src/api.ts	blood	packages/script-desk/blood/script_page/request.blood	
+packages/script-desk/src/forms.tsx	blood	packages/script-desk/blood/script_page/dialogs.blood	
+packages/script-desk/src/inspector.tsx	blood	packages/script-desk/blood/script_page/details.blood	
+packages/script-desk/src/library.tsx	blood	packages/script-desk/blood/script_page/view.blood	
+packages/script-desk/src/main.tsx	blood	packages/script-desk/blood/script_page/update.blood	
+packages/script-desk/src/styles.css	blood	packages/script-desk/blood/script_page/web/styles.css	the same style sheet, moved to the page
+packages/script-desk/store.test.ts	blood	packages/script-desk/blood/script_store	
+packages/script-desk/store.ts	blood	packages/script-desk/blood/script_store	
+packages/script-desk/tsconfig.json	data		no TypeScript is left in the package
+packages/script-desk/validation.ts	blood	packages/script-desk/blood/script_store	
 scripts/ci.mjs	blood	blood/cmd/ci/main.blood	`mc ci`
 scripts/test/ci.test.mjs	blood	blood/cmd/ci/ci_tests.blood	
