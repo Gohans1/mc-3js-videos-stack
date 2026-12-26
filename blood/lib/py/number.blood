@@ -33,6 +33,18 @@ pub fn round(x: f64, places: u64) -> f64 {
     std.num.parse_f64(std.text.fmt_f64_fixed_ties_even(x, places)) ?? x
 }
 
+/// `sum(items)` of floats: Python 3.12 and later carry along what each step loses.
+pub fn sum(items: [f64]) -> f64 {
+    let total: f64 = 0.0
+    let lost: f64 = 0.0
+    for x in items {
+        let next = total + x
+        lost += if total.abs() >= x.abs() { (total - next) + x } else { (x - next) + total }
+        total = next
+    }
+    if lost != 0.0 && lost.is_finite() { total + lost } else { total }
+}
+
 /// `str(x)` of a float: `1.0`, `0.1`, `1e+16`, `1.5e-07`, `inf`, `nan`.
 pub fn number(x: f64) -> str {
     if x.is_nan() { return "nan" }
@@ -95,6 +107,10 @@ test "numbers print as Python prints them" {
     ]
     for c in cases { assert number(c.0) == c.1 }
     assert number(std.f64.NAN) == "nan"
+}
+
+test "a sum loses nothing to its order" {
+    assert sum([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]) == 1.0 && sum([1e16, 1.0, -1e16]) == 1.0 && sum([]) == 0.0
 }
 
 test "text reads as float() reads it" {

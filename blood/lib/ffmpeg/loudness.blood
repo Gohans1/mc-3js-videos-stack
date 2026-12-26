@@ -87,9 +87,8 @@ priv fn readings(printed: str, duration: Option<f64>) -> Vec<Reading> {
 /// The loudness of a stretch from its readings: the mean of their power, back in LUFS.
 pub fn power_mean(levels: [f64]) -> f64 {
     if levels.len() == 0 { return FLOOR }
-    let sum: f64 = 0.0
-    for v in levels { sum += std.f64.pow(10.0, v / 10.0) }
-    10.0 * (sum / levels.len().to_f64()).log10()
+    let powers: Vec<f64> = [std.f64.pow(10.0, v / 10.0) for v in levels]
+    10.0 * (py.sum(powers) / levels.len().to_f64()).log10()
 }
 
 /// Loudness, range and true peak of a whole file, or of its first `duration` seconds.

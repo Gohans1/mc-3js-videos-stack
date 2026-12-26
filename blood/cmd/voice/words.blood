@@ -1,0 +1,57 @@
+/// Word timings: `<take>.words.json`, a list of words or an object that holds one in `words`.
+namespace voice
+
+/// A second as its JSON wrote it. `0` stays `0` and `0.0` stays `0.0`, as in every file Python made before.
+@derive(Copy)
+priv struct Second { at: f64, is_whole: bool }
+
+priv struct Word { said: str, from: Second, to: Second, row: std.json.Value }
+
+/// `sheet` is the whole document: its other fields go into the files made from it.
+priv struct Timings { sheet: std.json.Value, words: Vec<Word> }
+
+priv fn second_of(v: std.json.Value) -> Option<Second> {
+    if v is .Number(n) {
+        if v.as_f64() is .Some(at) { return .Some(Second { at, is_whole: !n.text.contains(".") && !n.text.contains("e") && !n.text.contains("E") }) }
+    }
+    .None
+}
+
+priv fn Second.json(s: Second) -> std.json.Value { if s.is_whole { py.int(s.at.to_i64()) } else { py.real(s.at) } }
+
+priv fn thousandths(at: f64) -> Second { Second { at: py.round(at, 3), is_whole: false } }
+
+/// The word at other seconds, with the fields it came with.
+priv fn Word.moved(w: Word, from: Second, to: Second) -> Word {
+    Word { said: w.said.clone(), from, to, row: js.json.set(js.json.set(w.row, "s", from.json()), "e", to.json()) }
+}
+
+/// Reads the timings beside `take`; fails with what to tell the user.
+priv fn read_timings(path: str) -> Timings needs { std.sys.Fs } fails { args.Halt } {
+    let raw = try { files.read(path)? } catch {
+        std.sys.IoError { kind, .. } => fail refused("$path: ${kind.message()}"),
+        std.Malformed { .. } => fail refused("$path is not UTF-8"),
+    }
+    let sheet = try { py.loads(raw)? } catch { py.BadJson { why, line, column } => fail refused("$path is no JSON: $why (line $line, column $column)") }
+    let listed = if sheet is .List(_) { sheet.clone() } else { js.json.get(sheet, "words") }
+    if !(listed is .List(_)) { fail refused("$path holds no list of \"words\"") }
+    let rows = js.json.list(listed)
+    let words: Vec<Word> = []
+    for i in 0..rows.len() {
+        let row = rows[i].clone()
+        let said = js.json.str(row, "w")
+        let from = second_of(js.json.get(row, "s"))
+        let to = second_of(js.json.get(row, "e"))
+        let (.Some(w), .Some(s), .Some(e)) = (said, from, to) else { fail refused("$path: word $i needs \"w\", \"s\" and \"e\"") }
+        words.push(Word { said: w, from: s, to: e, row })
+    }
+    Timings { sheet, words }
+}
+
+priv fn rows_of(words: [Word]) -> std.json.Value { std.json.Value.List { items: [w.row.clone() for w in words].into_buf() } }
+
+/// The document again, with other words and the length `seconds`.
+priv fn Timings.with(t: Timings, words: [Word], seconds: f64) -> std.json.Value {
+    if t.sheet is .List(_) { return rows_of(words) }
+    js.json.set(js.json.set(t.sheet, "dur", py.real(py.round(seconds, 2))), "words", rows_of(words))
+}

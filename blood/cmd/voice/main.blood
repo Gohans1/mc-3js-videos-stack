@@ -1,0 +1,14 @@
+/// The programs behind the voice commands. The first word says which one.
+namespace voice
+
+priv fn run(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let rest: Vec<str> = if argv.is_empty() { [] } else { argv[1..].to_vec() }
+    match if argv.is_empty() { "" } else { argv[0].clone() } {
+        "tighten" => tighten(rest)?,
+        _ => fail args.wrong("voice knows: tighten"),
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try { run(std.os.args())?; 0 } catch { args.Halt { code, out, err } => args.halted(code, out, err) }
+}
