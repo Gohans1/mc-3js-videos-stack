@@ -13,6 +13,6 @@ priv fn look(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std
     for source in g.words { if !files.is_file(source) { fail args.wrong("$source is not a local video file") } }
     let seen = std.tasks.for_n_bounded<std.Result<std.json.Value, looks.Unseen>>(g.words.len(), 2) { i => try looks.look(js.path.absolute(g.words[i]) ?? g.words[i].clone()) }
     let videos: Vec<std.json.Value> = []
-    for s in seen { match s { .Ok(v) => videos.push(v), .Err(e) => fail Fault { why: e.why } } }
+    for s in seen { match s { .Ok(v) => videos.push(v.clone()), .Err(e) => fail Fault { why: e.why } } }
     files.write(js.path.absolute(out)?, "${py.dumps(object([("videos", row(videos))])) ?? "{}"}\n")?
 }

@@ -22,7 +22,7 @@ priv fn asked_of_model(program: str, a: NativeAsk, is_sound: bool, media: str, k
 {
     let port = free_port()?
     let words: Vec<str> = [
-        "--model", a.model ?? "", "--mmproj", a.projector ?? "", "--host", "127.0.0.1", "--port", "$port", "-c", "${a.context}", "-t", "${a.threads}", "--parallel", "1", "--log-disable"
+        "--model", (a.model ?? "").clone(), "--mmproj", (a.projector ?? "").clone(), "--host", "127.0.0.1", "--port", "$port", "-c", "${a.context}", "-t", "${a.threads}", "--parallel", "1", "--log-disable"
     ]
     let seconds = std.num.max(1, (std.num.parse_f64(std.sys.Env.var("MC_MEDIA_TIMEOUT_SECONDS") ?? "") ?? 300.0).to_u64())
     let question = object([

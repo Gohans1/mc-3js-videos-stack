@@ -104,7 +104,7 @@ test "real files are folded and split at 300 Hz" {
         let (voice, rest) = (js.path.resolve(dir.path(), "v.wav"), js.path.resolve(dir.path(), "r.wav"))
         made_tone(voice, "0.1*sin(2*PI*1000*t)|0.1*sin(2*PI*1000*t)")?
         made_tone(rest, "0.3*sin(2*PI*80*t)|-0.3*sin(2*PI*80*t)")?
-        let s = Stems { voice, rest, cues: [], is_kept: false }
+        let s = Stems { voice: voice.clone(), rest: rest.clone(), cues: [], is_kept: false }
         let m = in_one_speaker(s, curve_of(voice, 3.0)?, curve_of(rest, 3.0)?, dir.path(), 3.0)?
         assert m.voice == 0.0 && m.stretches.len() == 1 && m.stretches[0].stem == "rest"
         assert on_a_phone(rest, 3.0)?.why.is_some() && on_a_phone(voice, 3.0)?.why.is_none()

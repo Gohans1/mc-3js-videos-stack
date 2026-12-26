@@ -66,7 +66,7 @@ pub fn Score.build(mut s: Score, out: str, beds: Vec<std.json.Value>, sfx: Vec<s
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
     let folder = new_folder("studio-mix-clips-")?
     defer remove_folder(folder)
-    let desk = Desk { folder, paths: [], keys: [], chains: [], unmade: Map.new(), read: Map.new(), has_changed: false, rooms: Map.new() }
+    let desk = Desk { folder: folder.clone(), paths: [], keys: [], chains: [], unmade: Map.new(), read: Map.new(), has_changed: false, rooms: Map.new() }
     let end = how.end ?? s.end
     let end_shown = if how.end is .Some(x) { py.number(x) } else { s.end_shown.clone() }
     let shown = if scene is .Some(ready) { ready.clone() } else { s.scene(beds, sfx, end, false)? }

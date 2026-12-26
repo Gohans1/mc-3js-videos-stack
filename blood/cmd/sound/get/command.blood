@@ -193,7 +193,7 @@ priv fn shelf_of(home: Home, out: Option<str>) -> Shelf needs { std.sys.Fs } fai
     if out is .Some(asked) {
         folder = home.at(asked)
         if js.path.parent(folder) == folder { fail Fault { why: "--out cannot be filesystem root: $folder" } }
-        for path in [folder, js.path.resolve(folder, "raw"), js.path.resolve(folder, "SOURCES.json")] { if files.is_link(path) { fail Fault { why: "--out uses a symlink or junction: $path" } } }
+        for path in [folder.clone(), js.path.resolve(folder, "raw"), js.path.resolve(folder, "SOURCES.json")] { if files.is_link(path) { fail Fault { why: "--out uses a symlink or junction: $path" } } }
     } else {
         let named = "sound/sfx"
         if object_file(home.inside("package.json", "package.json")?, "package.json")? is .Some(doc) {
@@ -209,7 +209,7 @@ priv fn shelf_of(home: Home, out: Option<str>) -> Shelf needs { std.sys.Fs } fai
         for part in ["raw", "SOURCES.json"] { let _ = home.inside("$named/$part", "$named/$part")? }
     }
     let shelf = Shelf { out: folder.clone(), raw: js.path.resolve(folder, "raw"), shown: js.path.posix(home.stored(folder)) }
-    for (path, label) in [(shelf.out, shelf.shown), (shelf.raw, "${shelf.shown}/raw")] {
+    for (path, label) in [(shelf.out.clone(), shelf.shown.clone()), (shelf.raw.clone(), "${shelf.shown}/raw")] {
         if files.exists(path) && !files.is_folder(path) { fail Fault { why: "$label must be a directory, got a file: $path" } }
     }
     shelf

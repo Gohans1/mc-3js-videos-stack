@@ -81,7 +81,8 @@ test "a stopped run goes on from what it read, and never from another source or 
         assert std.bytes.eq(std.sys.Fs.read("$here/prior/frames.jsonl")?, journal)
 
         let pins = std.json.Value.parse("{\"source\": ${std.json.encode(source)}, \"times\": [null], \"sampling\": {\"mode\": \"pins\"}, \"crop\": [0, 0.5, 1, 0.5]}")?
-        if (try kept_reads("$here/prior", pins, digest(source)?, object([]))) is .Err(Fault { why }) { assert why.contains("same source bytes, sampling and OCR settings") } else { assert false }
+        let refused = try { kept_reads("$here/prior", pins, digest(source)?, object([]))?; "" } catch { Fault { why } => why, _ => "" }
+        assert refused.contains("same source bytes, sampling and OCR settings")
         assert refused_ocr([source, "--captions", "--crop", "0,0.5,1,0.5", "--resume", js.path.resolve(here, "prior"), "--text-out", js.path.resolve(here, "prior/captions.json")]).contains("--text-out must be outside the previous OCR run")
     }
 }

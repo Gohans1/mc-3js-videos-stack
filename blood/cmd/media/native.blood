@@ -85,7 +85,7 @@ priv fn native_parameters(id: str, a: NativeAsk) -> std.json.Value {
             "--language" => out.push(("language", .Str(a.language.clone()))),
             "--seed" => out.push(("seed", whole(a.seed))),
             "--dry-run" => {},
-            _ => out.push((flag[2..].replace("-", "_").clone(), asked.clone())),
+            _ => out.push(("${flag[2..].replace("-", "_")}", asked.clone())),
         }
     }
     object(out)
@@ -207,9 +207,13 @@ test "a plan names what must be there and refuses what makes no sense" {
         for bad in senseless {
             let words: Vec<str> = [source.clone()]
             words.append_cloned(bad)
-            assert (try native_plan(ced, words)) is .Err(_)
+            let planned: Option<Plan> = try native_plan(ced, words)
+            assert planned.is_none()
         }
         let speak = Tool { id: "tts", about, home: ced.home.clone() }
-        assert (try native_plan(speak, ["--text", " "])) is .Err(_) && (try native_plan(speak, [])) is .Err(_) && (try native_plan(speak, ["--text", "Hi", "--text-file", source])) is .Err(_)
+        let p1: Option<Plan> = try native_plan(speak, ["--text", " "])
+        let p2: Option<Plan> = try native_plan(speak, [])
+        let p3: Option<Plan> = try native_plan(speak, ["--text", "Hi", "--text-file", source])
+        assert p1.is_none() && p2.is_none() && p3.is_none()
     }
 }
