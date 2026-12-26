@@ -1,5 +1,3 @@
-// Height maps from build.py to compact meshes: bun mesh.mjs <place folder> <out folder>
-// Flat ground keeps few triangles and walls keep theirs; tile borders stay put, so tiles meet.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
