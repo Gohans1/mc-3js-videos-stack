@@ -28,10 +28,14 @@ export const wallX = (y: number) => {
   return a[0] * (2 * t ** 3 - 3 * t * t + 1) + ma * (t ** 3 - 2 * t * t + t) + b[0] * (3 * t * t - 2 * t ** 3) + mb * (t ** 3 - t * t);
 };
 
+export const READERS = [[5, 3], [8, 0], [11, 2], [14, 5], [17, 0], [22, 4]] as const;
+const PSU = { x: 1.31, y: 1.575, ahead: 0.5, lens: 0.065 } as const;
+export const readingLamp = (row: number, seat: number): V3 => [(seat < 3 ? -1 : 1) * PSU.x + ((seat % 3) - 1) * PSU.lens, PSU.y - 0.015, CABIN.row1 + (row - 1) * CABIN.pitch - PSU.ahead + 0.03];
+
 const PANEL = "laminate#e4e2dc";
 const GREY = "laminate#b9bcbd";
 
-function grid(k: Kit, mat: Mat, rows: readonly (readonly V3[])[], flip: boolean) {
+function grid(k: Kit, mat: Mat, rows: readonly (readonly V3[])[], flip: boolean, closed = false) {
   const n = rows[0]!.length;
   const uv: number[] = [];
   for (const [j, r] of rows.entries()) {
@@ -54,6 +58,15 @@ function grid(k: Kit, mat: Mat, rows: readonly (readonly V3[])[], flip: boolean)
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
   g.computeVertexNormals();
+  if (closed) {
+    const normal = g.getAttribute("normal");
+    const [a, b] = [new THREE.Vector3(), new THREE.Vector3()];
+    for (let j = 0; j < rows.length; j++) {
+      const [first, last] = [j * n, j * n + n - 1];
+      a.fromBufferAttribute(normal, first).add(b.fromBufferAttribute(normal, last)).normalize();
+      for (const i of [first, last]) normal.setXYZ(i, a.x, a.y, a.z);
+    }
+  }
   k.geo(mat, g);
 }
 
@@ -81,14 +94,15 @@ function windowBay(k: Kit, side: number, z: number, shade: number) {
   const [low, high] = [0.36, 1.6];
   const [a, b] = [0.112, 0.168];
   const corners = [[-1, low], [1, low], [1, high], [-1, high]].map(([s, y]) => Math.atan2(y! - cy, (s! * pitch) / 2));
-  const angles = [...Array.from({ length: 60 }, (_, i) => (i / 60) * Math.PI * 2 - Math.PI + 0.013), ...corners].sort((p, q) => p - q);
+  const even = Array.from({ length: 80 }, (_, i) => (i / 80) * Math.PI * 2 - Math.PI + 0.013).filter((t) => corners.every((c) => Math.abs(c - t) > 0.04));
+  const angles = [...even, ...corners].sort((p, q) => p - q);
   angles.push(angles[0]! + Math.PI * 2);
   const edge = (t: number) => {
     const [c, s] = [Math.cos(t), Math.sin(t)];
     const r = Math.min(pitch / 2 / Math.max(1e-9, Math.abs(c)), (s > 0 ? high - cy : cy - low) / Math.max(1e-9, Math.abs(s)));
     return [c * r, s * r] as const;
   };
-  const rings: [number, number][] = [[1, 0.085], [1.06, 0.06], [1.15, 0.032], [1.25, 0.011], [1.33, 0], [1.38, -0.0045], [1.44, -0.003], [1.5, 0]];
+  const rings = smoothLine([[1, 0.085], [1.06, 0.06], [1.15, 0.032], [1.25, 0.011], [1.33, 0], [1.38, -0.0045], [1.44, -0.003], [1.5, 0]], 12);
   const point = (dz: number, dy: number, depth: number): V3 => [side * (wallX(cy + dy) + depth), cy + dy, z + dz];
   const rows = rings.map(([s, depth]) => angles.map((t) => point(...oval(t, a * s, b * s), depth)));
   for (const f of [0.2, 0.45, 0.72, 1])
@@ -96,7 +110,7 @@ function windowBay(k: Kit, side: number, z: number, shade: number) {
       const [p, q] = [oval(t, a * 1.5, b * 1.5), edge(t)];
       return point(p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, 0);
     }));
-  grid(k, PANEL, rows, side > 0);
+  grid(k, PANEL, rows, side > 0, true);
   loft(k, PANEL, [0.16, 0.22, 0.29, 0.36].map((y) => [wallX(y), y] as const), z - pitch / 2, z + pitch / 2, side);
   const pane = (mat: Mat, s: number, depth: number, cut = -9) => {
     const shape = new THREE.Shape();
@@ -151,10 +165,11 @@ function bins(k: Kit, z0: number, z1: number) {
   for (const side of [-1, 1]) {
     loft(k, "rubber#2a2c2e", front.map(([x, y]) => [x + 0.018, y + 0.004] as const), z0, z1, side, 4);
     loft(k, PANEL, [[1.545, 1.575], [1.5, 1.566], [1.4, 1.578], [1.18, 1.59], [1.14, 1.594]], z0, z1, side, 0.508);
-    loft(k, "rubber#2a2c2e", [[1.61, 1.625], [1.545, 1.61]], z0, z1, side, 4);
-    k.box("mood34#fff1de", 0.03, 0.006, z1 - z0 - 0.1, side * 1.572, 1.6, (z0 + z1) / 2, { bevel: 0, rz: side * 0.9 });
-    k.box("alu#d5d6d4", 0.012, 0.045, z1 - z0, side * 0.905, 2.062, (z0 + z1) / 2, { bevel: 0.003 });
-    k.box("mood34#fff4e6", 0.03, 0.006, z1 - z0 - 0.1, side * 0.945, 2.075, (z0 + z1) / 2, { bevel: 0, rz: side * -0.5 });
+    loft(k, "laminate#d8d6cf", [[1.625, 1.585], [1.612, 1.675], [1.54, 1.675], [1.54, 1.574]], z0, z1, side, 4);
+    loft(k, "rubber#2a2c2e", [[1.545, 1.67], [1.54, 1.8], [1.165, 2.01]], z0, z1, side, 4);
+    k.box("mood18#fff1de", 0.055, 0.006, z1 - z0 - 0.1, side * 1.576, 1.662, (z0 + z1) / 2, { bevel: 0 });
+    k.box("alu#d5d6d4", 0.012, 0.03, z1 - z0, side * 0.905, 2.045, (z0 + z1) / 2, { bevel: 0.003 });
+    k.box("mood18#fff4e6", 0.08, 0.006, z1 - z0 - 0.1, side * 1.09, 2.03, (z0 + z1) / 2, { bevel: 0, rz: side * 0.3 });
     for (let i = 0; i < n; i++) {
       const [a, b] = [z0 + i * l + 0.004, z0 + (i + 1) * l - 0.004];
       const mid = (a + b) / 2;
@@ -172,7 +187,7 @@ function bins(k: Kit, z0: number, z1: number) {
       if (z < z1 - 0.1) rowPlate(k, side, r, onFront(side, 3, z).multiply(new THREE.Matrix4().setPosition(0, 0, 0.004)));
     }
   }
-  const arch = smoothLine([[0.985, 2.09], [0.9, 2.135], [0.7, 2.185], [0.4, 2.218], [0.035, 2.232]], 12);
+  const arch = smoothLine([[1.17, 2.0], [1.16, 2.08], [1.06, 2.095], [0.97, 2.108], [0.9, 2.135], [0.7, 2.185], [0.4, 2.218], [0.035, 2.232]], 24);
   for (const side of [-1, 1]) for (let z = z0; z < z1 - 0.01; z += l * 2) loft(k, PANEL, arch, z + 0.0025, Math.min(z1, z + l * 2) - 0.0025, side);
   k.box(GREY, 0.075, 0.012, z1 - z0, 0, 2.228, (z0 + z1) / 2, { bevel: 0.003 });
   k.box("rubber#3f4346", 0.004, 0.012, z1 - z0, 0, 2.226, (z0 + z1) / 2, { bevel: 0 });
@@ -195,16 +210,16 @@ const beltSign = () =>
     text(c, "FASTEN SEAT BELT", w * 0.4, h * 0.52, h * 0.24, { colour: "#ffb43c", max: w * 0.55 });
   } });
 
-function serviceUnit(k: Kit, side: number, z: number, lit: number) {
-  k.with(new THREE.Matrix4().makeRotationZ(side * -0.05).setPosition(side * 1.31, 1.575, z), () => {
+function serviceUnit(k: Kit, side: number, row: number) {
+  k.with(new THREE.Matrix4().makeRotationZ(side * -0.05).setPosition(side * PSU.x, PSU.y, CABIN.row1 + (row - 1) * CABIN.pitch - PSU.ahead), () => {
     k.box("plastic#cfcdc5", 0.24, 0.012, 0.44, 0, 0, 0, { bevel: 0.004 });
     k.box("plastic#bfbeb8", 0.2, 0.004, 0.13, 0, -0.003, -0.13, { bevel: 0.0015 });
-    for (const [i, x] of [-0.065, 0, 0.065].entries()) {
+    for (const [i, x] of [-PSU.lens, 0, PSU.lens].entries()) {
       k.cyl("plastic#26282a", 0.021, 0.008, x, -0.006, 0.12, { sides: 24 });
       k.geo("plastic#d5d4cd", new THREE.SphereGeometry(0.016, 18, 10), new THREE.Matrix4().setPosition(x, -0.006, 0.12));
       k.cyl("rubber#0c0d0e", 0.007, 0.002, x, -0.0232, 0.12, { sides: 14, bevel: 0 });
       k.cyl("plastic#d5d4cd", 0.022, 0.006, x, -0.005, 0.03, { sides: 24 });
-      k.cyl((lit >> i) & 1 ? "glow46#fff0da" : "plastic#8d9294", 0.015, 0.002, x, -0.0065, 0.03, { sides: 20, bevel: 0 });
+      k.cyl(READERS.some(([r, seat]) => r === row && seat === i + (side > 0 ? 3 : 0)) ? "glow46#fff0da" : "plastic#8d9294", 0.015, 0.002, x, -0.0065, 0.03, { sides: 20, bevel: 0 });
       k.box("plastic#e6e4dc", 0.018, 0.004, 0.018, x, -0.005, -0.03, { bevel: 0.002 });
     }
     k.box("plastic#5d87a8", 0.026, 0.005, 0.018, 0, -0.0055, -0.055, { bevel: 0.002 });
@@ -220,8 +235,8 @@ const exitSign = () =>
     text(c, "EXIT", w / 2, h * 0.55, h * 0.72, { align: "center", colour: "#b3221c", weight: 800 });
   } });
 
-export function mainCabin(k: Kit) {
-  const { entry, aft, window: w } = CABIN;
+export function mainCabin(k: Kit, aft: number = CABIN.aft) {
+  const { entry, window: w } = CABIN;
   const random = mulberry32(8);
   const bays = Math.floor((aft - w.first + w.pitch / 2) / w.pitch);
   const z0 = w.first - w.pitch / 2;
@@ -242,18 +257,18 @@ export function mainCabin(k: Kit) {
   }
   bins(k, entry, aft);
   for (const z of [entry - 0.02, aft + 0.02]) k.box(PANEL, 2.5, 0.2, 0.035, 0, 2.08, z, { bevel: 0 });
-  for (let i = 0; i < CABIN.rows; i++) for (const side of [-1, 1]) serviceUnit(k, side, CABIN.row1 + i * CABIN.pitch - 0.5, [0, 0, 1, 0, 4, 0, 0, 2][(i * 3 + (side > 0 ? 5 : 0)) % 8]!);
+  for (let row = 1; row <= CABIN.rows && CABIN.row1 + row * CABIN.pitch < aft; row++) for (const side of [-1, 1]) serviceUnit(k, side, row);
   k.floor("carpet#39424f", -1.7, entry, 1.7, aft, 0);
   for (const side of [-1, 1]) {
     k.box("plastic#c3cfa4", 0.022, 0.0025, aft - entry, side * 0.236, 0, (entry + aft) / 2, { bevel: 0.0008 });
     k.box("rubber#2b2f33", 0.045, 0.002, aft - entry, side * 0.236, -0.0002, (entry + aft) / 2, { bevel: 0 });
     for (const x of [0.575, 1.455]) k.box("rubber#59616a", 0.036, 0.004, aft - entry, side * x, 0, (entry + aft) / 2, { bevel: 0.0015 });
   }
-  for (const z of [9.2, 16.6, 24]) {
+  for (const z of [9.2, 16.6, 24]) if (z < aft) {
     k.box("plastic#dedcd4", 0.32, 0.12, 0.05, 0, 2.105, z, { bevel: 0.012 });
     for (const s of [-1, 1]) k.print(exitSign(), 0.3, 0.1, 0, 2.165, z + s * 0.0256, { ry: s > 0 ? 0 : Math.PI });
   }
-  for (const z of [11.6, 20.5]) {
+  for (const z of [11.6, 20.5]) if (z < aft) {
     k.cyl("plastic#d5d3cb", 0.055, 0.022, 0.32, 2.2, z, { sides: 28 });
     k.cyl("plastic#d5d3cb", 0.045, 0.014, -0.3, 2.206, z + 1.4, { sides: 24 });
   }

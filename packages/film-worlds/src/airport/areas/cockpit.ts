@@ -8,9 +8,9 @@ import { CRUISE } from "./cabin";
 
 const { day, sunset, night: dark } = CRUISE;
 const AHEAD: Record<Daylight, SkyLight> = {
-  day: { sky: { ...day.sky!, seen: 0.2 }, sun: { ...day.sun!, irradiance: 1.7 }, mood: [16, 12.4, 8.8] },
+  day: { ...day, sky: { ...day.sky!, seen: 0.5 }, mood: [1, 0.96, 0.9] },
   sunset: { ...sunset, sky: { ...sunset.sky!, seen: 0.45 } },
-  night: dark,
+  night: { ...dark, screens: 0.2 },
 };
 
 export const COCKPIT_SPEC: AreaSpec = {
@@ -18,7 +18,7 @@ export const COCKPIT_SPEC: AreaSpec = {
   room: { min: [-1.5, 0, 1.75], max: [1.5, 2.1, DECK.wall] },
   eye: [0, 1.2, 2.75],
   spacing: 0.4,
-  exposure: { day: 4.8, sunset: 2.4, night: 3 },
+  exposure: { day: 3.2, sunset: 2.4, night: 3 },
   live: { centre: [0, 1, 2.6], radius: 2.2 },
   outside: AHEAD,
 };
@@ -32,10 +32,9 @@ export async function cockpit(renderer: THREE.WebGLRenderer, opts: BuildOptions 
   for (const s of [-1, 1]) partition(k, s * gap, s * 1.72, DECK.wall + 0.02, { h: 2.25 });
   k.box("laminate#cfcdc6", gap * 2, 0.36, 0.035, 0, 1.9, DECK.wall + 0.02, { bevel: 0.003 });
   k.at(0, 0, DECK.wall + 0.02, 0, () => flightDeckFrame(k));
-  for (const s of [-1, 1]) k.cyl("mood136#fff1dc", 0.05, 0.006, s * 0.5, 1.86, 3.1, { sides: 28 });
   stage.piece("Flight deck door", (p) => p.at(-DECK_DOOR.w / 2, 0, 0, 0, () => flightDeckLeaf(p)), [DECK_DOOR.w / 2, 0, DECK.wall + 0.02]);
   stage.add(await instruments(night ? 0.12 : 0), "Instruments");
-  const faces = displays(opts.state ?? cruise, night ? 0.2 : 1);
+  const faces = displays(opts.state ?? cruise);
   stage.add(faces.group);
   stage.tick(faces.update);
   return stage.finish(renderer, COCKPIT_SPEC, opts);

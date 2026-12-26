@@ -1,12 +1,19 @@
 import * as THREE from "three";
 
 import { geometryChecksum } from "./baked-light";
-import { LAMP_DRAWN } from "./materials";
+
+const PAPER = 0.4;
+
+function given({ name, material }: THREE.Mesh) {
+  const lamp = /^(?:glow|mood|room)([\d.]+)$/.exec(name);
+  const { lit = 0 } = ([material].flat()[0] as THREE.Material).userData as { lit?: number };
+  return { radiance: lamp ? Number(lamp[1]) : lit * PAPER, picture: lit > 0 };
+}
 
 export function packForBake(targets: readonly THREE.Mesh[], occluders: readonly THREE.Object3D[]): Blob {
   const header: Record<string, unknown>[] = [];
   const parts: BlobPart[] = [];
-  const add = (name: string, role: "target" | "lamp" | "occluder", g: THREE.BufferGeometry, matrix: THREE.Matrix4 | null, tint: THREE.Color, radiance: number) => {
+  const add = (name: string, role: "target" | "lamp" | "occluder", g: THREE.BufferGeometry, matrix: THREE.Matrix4 | null, tint: THREE.Color, radiance = 0, picture = false) => {
     const p = g.getAttribute("position");
     const n = g.getAttribute("normal") ?? g.computeVertexNormals() ?? g.getAttribute("normal");
     const c = g.getAttribute("color");
@@ -26,14 +33,14 @@ export function packForBake(targets: readonly THREE.Mesh[], occluders: readonly 
       else colour.set([tint.r, tint.g, tint.b], i * 3);
     }
     const index = g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i);
-    header.push({ name, role, vertices: p.count, triangles: index.length / 3, radiance, checksum: geometryChecksum(position) });
+    header.push({ name, role, vertices: p.count, triangles: index.length / 3, radiance, picture, checksum: geometryChecksum(position) });
     parts.push(position, normal, colour, index);
   };
   for (const m of targets) {
     const material = m.material as THREE.MeshStandardMaterial;
-    const radiance = Number(/^(?:glow|mood|room)([\d.]+)$/.exec(m.name)?.[1] ?? material.userData.gives ?? 0);
-    if (radiance) add(m.name, "lamp", m.geometry, null, new THREE.Color(1, 1, 1), radiance);
-    else if (!material.transparent) add(m.name, "target", m.geometry, null, new THREE.Color(1, 1, 1), 0);
+    const { radiance, picture } = given(m);
+    if (radiance) add(m.name, "lamp", m.geometry, null, new THREE.Color(1, 1, 1), radiance, picture);
+    else if (!material.transparent) add(m.name, "target", m.geometry, null, new THREE.Color(1, 1, 1));
   }
   const at = new THREE.Matrix4();
   for (const root of occluders) {
@@ -42,9 +49,9 @@ export function packForBake(targets: readonly THREE.Mesh[], occluders: readonly 
       if (!(o instanceof THREE.Mesh) || o.userData.noBake) return;
       const material = [o.material].flat()[0] as THREE.MeshStandardMaterial;
       if (material.transparent) return;
-      const lit = material instanceof THREE.MeshBasicMaterial;
+      const { radiance, picture } = given(o);
       const places = o instanceof THREE.InstancedMesh ? Array.from({ length: o.count }, (_, i) => (o.getMatrixAt(i, at), at.clone().premultiply(o.matrixWorld))) : [o.matrixWorld];
-      for (const place of places) add(o.name || "piece", lit ? "lamp" : "occluder", o.geometry, place, lit ? new THREE.Color(0.5, 0.5, 0.5) : material.map ? new THREE.Color(0.35, 0.35, 0.35) : material.color, lit ? Math.min(LAMP_DRAWN, 1) : 0);
+      for (const place of places) add(o.name || "piece", radiance ? "lamp" : "occluder", o.geometry, place, radiance ? new THREE.Color(1, 1, 1) : material.map ? new THREE.Color(0.35, 0.35, 0.35) : material.color, radiance, picture);
     });
   }
   const text = new TextEncoder().encode(JSON.stringify({ meshes: header }));

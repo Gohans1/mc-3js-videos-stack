@@ -54,7 +54,7 @@ function sash(k: Kit, w: number, h: number, lit: boolean, trim: Mat) {
     for (const v of [0, h / 2 - 0.03]) k.box(trim, w - 0.1, 0.05, 0.035, 0, y + v, z, { bevel: 0.004 });
     k.box("glass#c9d8d8", w - 0.1, h / 2 - 0.05, 0.005, 0, y + 0.04, z, { bevel: 0 });
   }
-  k.box(lit ? "mood2.6#ffcf8f" : "paint#22252a", w + 0.1, h, 0.01, 0, 0, -0.42, { bevel: 0 });
+  k.box(lit ? "mood0.32#ffcf8f" : "paint#22252a", w + 0.1, h, 0.01, 0, 0, -0.42, { bevel: 0 });
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) k.cyl(`fabric${lit ? "#c9b48c" : "#a9a69c"}`, 0.032, h, s * (w / 2 - 0.03 - i * 0.05), 0, -0.12 - (i % 2) * 0.03, { sides: 10, bevel: 0 });
 }
 
@@ -63,7 +63,7 @@ function frontDoor(k: Kit, colour: string, trim: Mat) {
   for (const s of [-1, 1]) k.box(trim, 0.13, h + 0.42, 0.06, s * (w / 2 + 0.065), 0, 0.03, { bevel: 0.008 });
   k.box(trim, w + 0.36, 0.14, 0.08, 0, h + 0.42, 0.035, { bevel: 0.01 });
   k.box(trim, w, 0.06, 0.06, 0, h, 0.03, { bevel: 0.006 });
-  k.box("mood2#ffd296", w, 0.32, 0.01, 0, h + 0.08, -0.12, { bevel: 0 });
+  k.box("mood0.25#ffd296", w, 0.32, 0.01, 0, h + 0.08, -0.12, { bevel: 0 });
   k.box("glass#c9d8d8", w, 0.32, 0.008, 0, h + 0.08, 0.01, { bevel: 0 });
   k.box(`gloss${colour}`, w - 0.01, h - 0.02, 0.05, 0, 0.01, 0, { bevel: 0.004 });
   for (const s of [-1, 1]) for (const [y, ph] of [[0.16, 0.62], [0.92, 0.95]] as const) {

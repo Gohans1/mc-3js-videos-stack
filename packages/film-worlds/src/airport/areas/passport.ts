@@ -7,6 +7,8 @@ import { panel, pictogram, text } from "../signs";
 import { BOOTH, EGATE, eGate, eGateCabinet, passportBooth } from "../things/border";
 import { domeCamera, downlight, fireExtinguisher, linearLamp, serviceDoor, skirting, sprinkler } from "../things/building";
 import { gelStand, notice, signPost, wasteBin, wornFloor } from "../things/clutter";
+import { exitSign } from "../things/overhead";
+import { passage } from "../things/passage";
 import { beltLine } from "../things/security";
 
 export const PASSPORT = { width: 26, depth: 24, ceiling: 3.7, line: 9.5, booths: 6, firstBooth: 2.3, gates: 6, firstGate: 19.4 } as const;
@@ -39,15 +41,15 @@ export async function passportControl(renderer: THREE.WebGLRenderer, opts: Build
 }
 
 function shell(k: Kit) {
-  k.floor("terrazzo#c6c5c0", -0.1, -4, W + 0.1, D + 5, 0);
-  for (let z = -4; z <= D + 5; z += 0.9) k.box("rubber#807e78", W, 0.0012, 0.004, W / 2, -0.0004, z, { bevel: 0 });
-  for (let x = 0; x <= W; x += 0.9) k.box("rubber#807e78", 0.004, 0.0012, D + 9, x, -0.0004, D / 2 + 0.5, { bevel: 0 });
+  k.floor("terrazzo#c6c5c0", -0.1, -0.12, W + 0.1, D + 0.12, 0);
+  for (let z = 0.5; z <= D; z += 0.9) k.box("rubber#807e78", W, 0.0012, 0.004, W / 2, -0.0004, z, { bevel: 0 });
+  for (let x = 0; x <= W; x += 0.9) k.box("rubber#807e78", 0.004, 0.0012, D, x, -0.0004, D / 2, { bevel: 0 });
   for (const s of [0, 1]) {
     const x = s ? W : 0;
     const f = s ? -1 : 1;
-    k.box("wall#d6d5cf", 0.2, H + 0.7, D + 9, x - f * 0.1, 0, D / 2 + 0.5, { bevel: 0 });
-    for (let z = -4; z < D + 5; z += 1.5) k.box(z > 6 && z < 11 ? "laminate#22344a" : "laminate#dcdad3", 0.02, H - 0.16, 1.49, x + f * 0.011, 0.13, z + 0.75, { bevel: 0.002 });
-    skirting(k, "steel", x + f * 0.025, -4, x + f * 0.025, D + 5, 0.12);
+    k.box("wall#d6d5cf", 0.2, H + 0.7, D, x - f * 0.1, 0, D / 2, { bevel: 0 });
+    for (let z = 0; z < D; z += 1.5) k.box(z > 6 && z < 11 ? "laminate#22344a" : "laminate#dcdad3", 0.02, H - 0.16, 1.49, x + f * 0.011, 0.13, z + 0.75, { bevel: 0.002 });
+    skirting(k, "steel", x + f * 0.025, 0, x + f * 0.025, D, 0.12);
   }
   k.wall("wall#d6d5cf", 0, D, W, D, 0, H + 0.7, 0.24, [{ u0: 8, u1: 17, v0: 0, v1: 2.7 }]);
   k.wall("wall#d6d5cf", 0, 0, W, 0, 0, H + 0.7, 0.24, [{ u0: 4, u1: 22, v0: 0, v1: 2.7 }]);
@@ -56,11 +58,12 @@ function shell(k: Kit) {
     k.box("laminate#22344a", b - a + 0.3, 0.14, 0.3, (a + b) / 2, 2.62, z, { bevel: 0.006 });
     for (const x of [a, b]) k.box("steel", 0.03, 2.7, 0.3, x, 0, z, { bevel: 0.002 });
   }
-  for (const [z, f] of [[-4, 1], [D + 5, -1]] as const) {
-    k.box("wood#a98f6c", W, 3, 0.1, W / 2, 0, z - f * 0.05);
-    k.floor("paint#e0dfda", 0, Math.min(z, z + f * 5), W, Math.max(z, z + f * 5), 2.95, true);
-    for (let x = 3; x < W; x += 5) linearLamp(k, 3, x, 2.9, z + f * 2, "x", 15);
-  }
+  k.at(13, 0, -0.12, 0, () => passage(k, 18, 2.7, { wings: [4, 4] }));
+  k.at(12.5, 0, D + 0.12, Math.PI, () => passage(k, 9, 2.7, { wings: [8, 7] }));
+  exitSign(k, 20.6, 2.84, 0.16);
+  exitSign(k, 15.8, 2.84, D - 0.16, { ry: Math.PI });
+  exitSign(k, 0.05, 2.34, 4, { ry: Math.PI / 2 });
+  exitSign(k, W - 0.05, 2.34, 3, { ry: -Math.PI / 2 });
   k.floor("paint#dfdfda", 0, 0, W, D, H, true);
   for (let x = 0.6; x < W; x += 0.6) k.box("rubber#9b9b96", 0.004, 0.002, D, x, H - 0.001, D / 2, { bevel: 0 });
   for (let z = 0.6; z < D; z += 0.6) k.box("rubber#9b9b96", W, 0.002, 0.004, W / 2, H - 0.001, z, { bevel: 0 });
@@ -107,7 +110,7 @@ function signs(stage: Stage) {
   };
   hang(8.6, 19.2, 4.6, "person", "Passport control", "All passports", 2.6);
   hang(21.6, 19.2, 4.4, "person", "Automatic gates", "Chipped passports, age 12 and over", 2.6);
-  hang(13, 0.6, 3.6, "bag", "Baggage reclaim", "Belts 1 to 4", 2.72);
+  hang(13, 0.6, 3.6, "bag", "Baggage reclaim", "Belts 1 and 2", 2.72);
   stage.add(panel(5.6, 0.5, (c, w, h) => {
     c.fillStyle = "#22344a";
     c.fillRect(0, 0, w, h);

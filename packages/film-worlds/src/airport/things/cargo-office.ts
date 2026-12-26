@@ -67,7 +67,7 @@ function clerkSide(stage: Stage) {
   const { z0, counter } = OFFICE;
   k.box("laminate#c9c6bb", 1.9, 0.03, 0.75, 1.9, 0.74, counter - 0.75, { bevel: 0.006 });
   for (const x of [1.0, 2.8]) k.box("steel#8b9092", 0.05, 0.74, 0.6, x, 0, counter - 0.75, { bevel: 0.004 });
-  k.at(2.1, 0, counter - 1.55, 0.3, () => taskChair(k));
+  k.at(2.1, 0, counter - 1.55, 0.15, () => taskChair(k));
   k.box("plastic#1b1d1f", 0.52, 0.32, 0.03, 1.5, 0.93, counter - 0.6, { bevel: 0.008, ry: 0.1 });
   k.box("plastic#1b1d1f", 0.06, 0.18, 0.04, 1.5, 0.78, counter - 0.56, { bevel: 0.004 });
   k.box("plastic#1b1d1f", 0.24, 0.012, 0.18, 1.5, 0.77, counter - 0.58, { bevel: 0.003 });

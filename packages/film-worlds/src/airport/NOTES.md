@@ -11,13 +11,14 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **room** Inside size of the room in its own metres, used to place light probes and fit reflections.
 - **probes** Where people and loose things get their light, when that reaches past the room: a yard or pavement before its doors.
 - **floor** Height of the floor in the area's own metres, when that is not 0: the whole area is lowered by it, so that cameras and people have the floor at 0.
-- **ramp** Height of the floor along z, from the smallest z up, where it is not flat: contact shade lies on it.
 - **seen** How much of the sky's brightness shows behind the panes; the light it gives stays whole. The film crew's dark sheet on a window.
 - **eye** Where the reflection picture is taken, at about eye height in the open.
 - **near** Nearest and farthest metres a camera must draw here; 0.05 and 600 when left out.
+- **screens** Brightness of screens and lit signs, times their own. Left out, they are turned down where the exposure is high, as real ones are in the dark, so that a white page is never drawn brighter than 1.5.
+- **shadow** A spot with `shadow: false` is a small lamp near what it lights, such as a reading lamp. Shadow maps cost every material a texture slot, so only the few big lamps get one.
 - **spacing** Metres between light probes for people and loose things.
 - **exposure** Brings the picture to a normal level; the baked light keeps real ratios between lamps, windows and shade.
-- **live** Outdoor areas: sun and spots are drawn live, with sharp shadows inside this circle; the bake holds only what they bounce.
+- **live** The box in which the sun casts shadows. Left out, it is drawn round the room; give it where things in the sun stand outside the room, such as a yard behind open doors. Sun and spots are live in every area, so that people and loose things have a sunlit side and a shadow; the bake holds only what they bounce.
 - **outside** Light from outside per time of day; a room without windows needs only "day".
 - **fixed** Everything in the light map, one mesh per material.
 - **loose** Everything lit by probes: signs, screens, trays, bags, people.
@@ -476,15 +477,21 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 ## `bake-export.ts`
 
 - **packForBake** Packs an area for tools/bake-airport.py: a JSON header, then per mesh its positions, normals, colours and indices. `target` meshes receive light in the map; the rest only block, bounce or give it. Vertices are moved one by one into plain floats: `applyMatrix4` on the packed coordinates of a downloaded model would crush it into a 2 m box at the origin.
-- **radiance** Mood lamps are packed at full strength; the bake turns them down per time of day.
+- **given** What a mesh gives off: the number in a lamp's key, or for a lit picture its brightness times the mean of a page. Both are packed at full strength; the bake turns moods and pictures down per state.
 
 ## `baked-light.ts`
 
-- **mean** Mean of the light map, the level at which reflections are left at full strength.
+- **means** Mean of the light map inside the room for each state, the level at which reflections are left at full strength. One mean for all states would kill reflections at night; ground in front of the doors would lift it.
 - **geometryChecksum** Cheap fingerprint of a mesh, so that a light map baked for older geometry is refused instead of smeared.
 - **attachBakedLight** Puts the light map `light/<name>.exr` on the kit meshes it was baked for.
 - Cycles stores the radiance of a white surface; three.js wants irradiance.
 - **lightByMapOnly** Diffuse light comes from the map alone, and reflections fade where the map is dark (under desks, behind cabinets).
+
+## `contact.ts`
+
+- **makeContactShade** Dark ground under people and loose things, which are not in the light map. A camera under the floor looks straight up and keeps how high the lowest loose thing stands over every point, 4096 x 4096, there only while the area is shown. The map goes with the film camera: wide lenses get a small sharp square, long lenses a larger one further out, so a texel stays about as small as a pixel. It moves in whole texels, otherwise the shade would crawl.
+- **follow** Draws the map; `afterCamera` calls it, after the camera is set and before the picture. Repeated furniture is left out: its shade is in the light map.
+- **contactShade** Part of the baked light that still reaches a point of a floor, a belt or a deck: 16 directions, 6 steps from 1 to 60 cm in each. A thing is taken to be half a metre tall. The start of each direction differs, so that the steps do not show as rings. Only the baked light is dimmed; the sun has its own shadow.
 
 ## `extras.ts`
 
@@ -538,10 +545,10 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **activate** Makes this area's probes and reflections the ones the scene uses.
 - **dress** Sky, haze and reflections again, for a film whose light timeline also writes them every frame.
 - **loadOutside** The sky seen through windows and over the apron, or null for a closed room.
-- **liveLights** The sun and floodlights of an outdoor area as real lights with shadows.
+- **liveLights** Sun, floodlights and reading lamps as real lights. Up to 35 m round, a 4096 shadow map gives 17 mm per texel; larger areas take 8192. The shadow maps leave the graphics card when the area is left.
 - about 1 cm of the sun's 300 m range
 - **gel** Dark see-through sheet for a window; hidden while light is measured, so it only changes the picture.
-- **floorShade** Loose things and people are not in the light map, so nothing would tie them to the floor. A lamp too weak to light anything looks straight down from knee height, and its blurred shadow darkens a clear sheet lying on the floor. From higher up, bags on a belt would leave dark patches on the floor below it. On a ramp the lamp looks straight down on the longest slope, one lamp for the whole floor: each shadow map costs every material a texture slot.
+- **sunbox** Middle and radius of the space the sun's shadow map covers.
 - **lightArea** Takes the light of a baked room for everything that is not in its light map: reflections and a grid of light probes.
 - **first** Two rounds: metal is black in the first picture because it has nothing to reflect yet.
 
@@ -756,7 +763,8 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Light down the side wall from behind the rail, light over the ceiling from behind the bins.
 - Latch: an oval cup with a paddle.
 - **arch** Ceiling between the coves, with its centre channel.
-- **serviceUnit** Reading lamps, air outlets, call buttons and belt sign over one triple, seen from below. `lit` has a bit per lamp.
+- **serviceUnit** Reading lamps, air outlets, call buttons and belt sign over one triple, seen from below.
+- **READERS** Row and seat of the reading lamps that burn. Each is a live light, so there are few.
 - **mainCabin** The long room without its seats: walls, windows, bins, ceiling, floor.
 - Shadow gap at every second window.
 - **mid** Return-air grille along the floor.
@@ -1271,7 +1279,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 ## `tools/bake-airport.py`
 
 - **turn** three.js is y up, Blender z up: (x, y, z) -> (x, -z, y)
-- Sun and spots are drawn live by three.js: the map takes everything else, plus what they bounce.
+- Sun and spots are drawn live by three.js: the map takes everything else ("still"), plus what they bounce ("bounce").
 - **charts** Guides for the denoiser: without them it smears light from one chart into its neighbours in the map.
 - **SMALL** The denoiser still fades charts a few texels across (labels, tapes) into what surrounds them. Those take the raw bake, averaged within the chart.
 - **seams** Edges where a smooth surface goes from one chart to the next (both ends share place and normal). The light on both sides is brought to its mean, otherwise a curved window frame shows a step at every chart.
@@ -1306,7 +1314,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **PAD** Texels kept free round a chart, for bilinear reading over its edge.
 - **THIN** A chart thinner than one texel gets this many: it is stretched over them for the bake and read back along their middle.
 - **lay** Projects a chart along its seed's normal and turns it to its smallest upright box.
-- **shareOf** Places outside the room are seen from afar: their share of the map falls with distance.
+- **shareOf** Places outside the room are seen from afar: their share of the map falls with distance. Bent charts (window reveals, columns) get up to twice the texels per metre, because light changes fast across them.
 - **pack** Shelves of falling height; short charts are stacked in columns within a shelf.
 - **place** Where a point of a chart lies along one side of its cells, in texels: [for the bake, for reading]. Chart edges fall between texels, so that no sample is taken in the very corner where two surfaces touch.
 

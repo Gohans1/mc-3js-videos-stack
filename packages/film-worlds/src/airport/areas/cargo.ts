@@ -25,6 +25,7 @@ export const CARGO_SPEC: AreaSpec = {
   far: 1500,
   exposure: { day: 1, sunset: 1.1, night: 1.25 },
   dark: 2.2,
+  live: { centre: [20, 2, 28], radius: 34 },
   outside: OUTSIDE,
 };
 

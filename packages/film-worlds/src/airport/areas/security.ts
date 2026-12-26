@@ -5,12 +5,15 @@ import { Stage } from "../area";
 import type { Kit } from "../kit";
 import { panel, pictogram, screen, text } from "../signs";
 import { binStation, domeCamera, fireExtinguisher, linearLamp, serviceDoor, skirting, sprinkler } from "../things/building";
+import { exitSign, hangingSign } from "../things/overhead";
+import { passage } from "../things/passage";
 import {
   beltLine,
   bodyScanner,
   bottleBin,
   DESK_SCREENS,
   LANE_TOP,
+  laneScreen,
   metalDetector,
   operatorDesk,
   rollerBed,
@@ -51,19 +54,20 @@ export async function security(renderer: THREE.WebGLRenderer, opts: BuildOptions
 }
 
 function shell(k: Kit) {
-  k.floor("terrazzo", 0, -3, W, D + 4, 0);
-  for (let z = -3; z <= D + 4; z += 1.2) k.box("rubber#77746d", W, 0.0012, 0.004, W / 2, -0.0004, z, { bevel: 0 });
-  for (let x = 0; x <= W; x += 1.2) k.box("rubber#77746d", 0.004, 0.0012, D + 7, x, -0.0004, (D + 1) / 2, { bevel: 0 });
+  k.floor("terrazzo", 0, -0.15, W, D + 0.15, 0);
+  for (let z = 0; z <= D; z += 1.2) k.box("rubber#77746d", W, 0.0012, 0.004, W / 2, -0.0004, z, { bevel: 0 });
+  for (let x = 0; x <= W; x += 1.2) k.box("rubber#77746d", 0.004, 0.0012, D, x, -0.0004, D / 2, { bevel: 0 });
 
   for (const s of [0, 1]) {
     const x = s ? W : 0;
     const inward = s ? -1 : 1;
-    k.box("wall#d9d8d2", 0.2, C + 0.9, D + 7, x - inward * 0.1, 0, (D + 1) / 2, { bevel: 0 });
-    for (let z = -2.4; z < D + 3; z += 2.4) {
-      k.box("laminate#d3d1c9", 0.024, 2.62, 2.386, x + inward * 0.012, 0.14, z + 1.2, { bevel: 0.002 });
-      if (s === 0) k.box("wood", 0.03, 0.9, 2.386, x + inward * 0.015, 2.78, z + 1.2, { bevel: 0.002 });
+    k.box("wall#d9d8d2", 0.2, C + 0.9, D, x - inward * 0.1, 0, D / 2, { bevel: 0 });
+    for (let z = 0; z < D; z += 2.4) {
+      const l = Math.min(2.4, D - z);
+      k.box("laminate#d3d1c9", 0.024, 2.62, l - 0.014, x + inward * 0.012, 0.14, z + l / 2, { bevel: 0.002 });
+      if (s === 0) k.box("wood", 0.03, 0.9, l - 0.014, x + inward * 0.015, 2.78, z + l / 2, { bevel: 0.002 });
     }
-    skirting(k, "steel", x + inward * 0.03, -3, x + inward * 0.03, D + 4, 0.13);
+    skirting(k, "steel", x + inward * 0.03, 0, x + inward * 0.03, D, 0.13);
   }
 
   for (const [z, holes] of [
@@ -76,15 +80,9 @@ function shell(k: Kit) {
     for (const u of [h.u0, h.u1]) k.box("steel", 0.03, h.v1, 0.34, u, 0, z);
     k.box("alu", h.u1 - h.u0, 0.006, 0.2, (h.u0 + h.u1) / 2, 0, z, { bevel: 0.002 });
   }
-  for (const [z, face] of [
-    [D + 4, -1],
-    [-3, 1],
-  ] as const) {
-    k.box("wall#c9c7bf", W, 4, 0.2, W / 2, 0, z - face * 0.1, { bevel: 0 });
-    for (let x = 1.2; x < W; x += 2.4) k.box("wood#8d7a62", 2.385, 2.9, 0.03, x, 0.12, z + face * 0.015, { bevel: 0.002 });
-    k.floor("paint#e3e2dd", 0, Math.min(z, z + face * 4), W, Math.max(z, z + face * 4), 3.6, true);
-    for (let x = 2; x < W; x += 4) linearLamp(k, 2.6, x, 3.56, z + face * 1.7, "x", 12);
-  }
+  k.at(W / 2, 0, -0.15, 0, () => passage(k, 21.6, 3.5, { floor: "terrazzo" }));
+  k.at(W / 2, 0, D + 0.15, Math.PI, () => passage(k, 13.6, 3.4, { floor: "terrazzo" }));
+  exitSign(k, W / 2, 3.12, D - 0.18, { ry: Math.PI });
 
   k.floor("paint#1b1c1d", -0.1, -0.1, W + 0.1, D + 0.1, C + 0.85, true);
   for (let x = 0.3; x < W; x += 0.3) if (Math.abs(((x + 0.15) % 3) - 1.5) > 0.2) k.box("wood", 0.045, 0.19, D - 0.4, x, C, D / 2, { bevel: 0.002 });
@@ -110,6 +108,8 @@ function shell(k: Kit) {
     }
   }
   serviceDoor(k, 0.06, 10.5, { ry: Math.PI / 2, colour: "#6f7d86" });
+  exitSign(k, 0.06, 2.3, 10.5, { ry: Math.PI / 2 });
+  exitSign(k, W - 0.06, 2.3, 5.5, { ry: -Math.PI / 2 });
   serviceDoor(k, W - 0.06, 5.5, { ry: -Math.PI / 2, colour: "#6f7d86", double: true, vision: true });
   k.at(0.14, 0.12, 12, Math.PI / 2, () => fireExtinguisher(k));
   k.at(W - 0.3, 0, 3, -Math.PI / 2, () => binStation(k));
@@ -129,7 +129,7 @@ function lane(stage: Stage, x: number, i: number) {
     k.at(0, 0, entry + 5.2, 0, () => steelTable(k, 0.78, 1.55, 0.7));
     k.at(0, 0, leave - 5.2, 0, () => steelTable(k, 0.78, 1.7, 0.7));
     k.at(1.02, 0, z - 0.1, 0, () => operatorDesk(k));
-    k.at(1.72, 0, z - 0.05, 0.25, () => taskChair(k));
+    k.at(1.72, 0, z - 0.05, -Math.PI / 2 + 0.25, () => taskChair(k));
     k.at(-0.72, 0, z, Math.PI / 2, () => {
       k.box("glass#d6e8e4", 3.1, 1.75, 0.012, 0, 0.1, 0, { bevel: 0.001 });
       k.box("alu", 3.1, 0.06, 0.05, 0, 0.05, 0, { bevel: 0.004 });
@@ -138,10 +138,13 @@ function lane(stage: Stage, x: number, i: number) {
     });
     if (i % 2 === 0) k.at(-1.62, 0, z + 0.2, 0, () => metalDetector(k));
     else k.at(-1.95, 0, z - 0.1, 0, () => bodyScanner(k));
-    if (i % 2 === 0) k.at(-2.35, 0, z + 0.2, 0, () => {
-      k.box("glass#d6e8e4", 0.5, 1.5, 0.012, 0, 0.1, 0, { bevel: 0.001 });
-      for (const e of [-0.25, 0.25]) k.box("alu", 0.03, 1.62, 0.04, e, 0, 0, { bevel: 0.004 });
-    });
+    const walkway = i % 2 ? { from: -2.92, to: -1.02, z: z - 0.1 } : { from: -2.1, to: -1.18, z: z + 0.2 };
+    const across = z + 0.95;
+    laneScreen(k, walkway.to, walkway.z, -0.72, walkway.z);
+    laneScreen(k, -0.7, across, -0.47, across);
+    laneScreen(k, i ? SECURITY.lanes[i - 1]! - x + 0.47 : -x + 0.03, across, walkway.from, across, true);
+    laneScreen(k, walkway.from, across, walkway.from, walkway.z);
+    if (i === 3) laneScreen(k, 0.47, across, W - x - 0.03, across, true);
     k.pipe("rubber", [[0.36, 1.4, z - 0.4], [0.36, 2.2, z - 0.4], [0.42, 3.4, z - 0.44], [0.4, C + 0.3, z - 0.4]], 0.014, { bend: 0.4 });
     k.box("rubber#d6b21c", 0.06, 0.012, 1.2, 0.8, 0, z - 1.6, { bevel: 0.005 });
     k.box("paint#d9ae14", 1.1, 0.0016, 0.08, -1.62, 0, z + 1.9, { bevel: 0 });
@@ -176,9 +179,9 @@ function lane(stage: Stage, x: number, i: number) {
       panel(0.58, 0.58, (c, w, h) => {
         c.fillStyle = "#f3f4f2";
         c.fillRect(0, 0, w, h);
-        text(c, String(i + 2), w / 2, h * 0.54, h * 0.78, { align: "center", weight: 700, colour: "#14202b" });
+        text(c, String(i + 1), w / 2, h * 0.54, h * 0.78, { align: "center", weight: 700, colour: "#14202b" });
       }, { x, y: 3.06, z: entry + 0.4 + s * 0.082, ry: s > 0 ? 0 : Math.PI }, { lit: 1.5 }),
-      `Lane sign ${i + 2}`,
+      `Lane sign ${i + 1}`,
     );
   stage.add(panel(0.36, 0.066, (c, w, h) => {
     c.fillStyle = "#15181b";
@@ -262,20 +265,9 @@ function queue(stage: Stage) {
 
 function signs(stage: Stage) {
   const k = stage.kit;
-  for (const [x, words, icon] of [[7, "All gates 1-24", "plane"], [17, "Have your boarding pass ready", "person"]] as const) {
-    k.box("paint#15293d", 4.2, 0.62, 0.14, x, 3.45, 21.4, { bevel: 0.01 });
-    for (const s of [-1.7, 1.7]) k.cyl("alu", 0.01, C - 4, x + s, 4.07, 21.4, { sides: 8 });
-    for (const s of [1, -1])
-      stage.add(panel(4.12, 0.56, (c, w, h) => {
-        c.fillStyle = "#15293d";
-        c.fillRect(0, 0, w, h);
-        c.fillStyle = "#f0b91a";
-        c.fillRect(0, 0, h, h);
-        pictogram[icon]!(c, h / 2, h / 2, h * 0.7, "#15293d");
-        text(c, words, h * 1.3, h * 0.53, h * 0.46, { max: w - h * 2.6 });
-        pictogram.arrow!(c, w - h * 0.55, h / 2, h * 0.7, "#ffffff");
-      }, { x, y: 3.76, z: 21.4 + s * 0.072, ry: s > 0 ? 0 : Math.PI }, { lit: 0.95, pxPerM: 260 }), `Sign: ${words}`);
-  }
+  hangingSign(stage, [7, 3.45, 21.4], 4.12, C, { front: { words: "Lanes 1-4", icon: "person", way: "ahead" } });
+  hangingSign(stage, [17, 3.45, 21.4], 4.12, C, { front: { words: "Laptops and liquids out", icon: "bottle" } });
+  hangingSign(stage, [W / 2, 3.35, 0.32], 4.12, C, { front: { words: "All gates 1-24", icon: "plane", way: "ahead" } });
   for (const z of [17.5, 20.5]) {
     const s = screen(1.42, 0.8, (c, w, h, t) => {
       const page = Math.floor(t / 6) % 3;

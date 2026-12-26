@@ -10,6 +10,8 @@ import { panel, pictogram, screen, text } from "../signs";
 import { advert } from "../things/adverts";
 import { binStation, domeCamera, downlight, fireExtinguisher, serviceDoor, skirting, sprinkler } from "../things/building";
 import { bag, BAGS } from "../things/luggage";
+import { exitSign } from "../things/overhead";
+import { passage } from "../things/passage";
 import { beltLine } from "../things/security";
 import { beamSeats, curtainWall, lightBox, planter, slidingDoors, AGENT_SCREEN } from "../things/terminal";
 import { airside, APRON_SPEC, LOUNGE, terminalFront } from "./apron";
@@ -69,10 +71,8 @@ function shell(k: Kit) {
         if (z > 0.4 && z < 7.2 && y < 2.9) continue;
         k.box("laminate#cfc3ae", 0.024, h - 0.005, 1.195, x + face * 0.012, y, z + 0.6, { bevel: 0.002 });
       }
-    k.floor("terrazzo#cbc6bb", Math.min(x, x - face * 7), 0, Math.max(x, x - face * 7), 9, -0.002);
-    k.box("wall#c9c7bf", 0.2, 3.2, 9, x - face * 7, 0, 4.5);
-    k.floor("paint#e3e2dd", Math.min(x, x - face * 7), 0, Math.max(x, x - face * 7), 9, 3.05, true);
-    for (const z of [2.4, 4.6, 6.6]) for (const d of [2, 5]) downlight(k, x - face * d, 3.04, z, 90);
+    k.at(x - face * 0.24, 0, 4.4, (face * Math.PI) / 2, () => passage(k, 6, 3, { floor: "terrazzo#cbc6bb" }));
+    exitSign(k, x + face * 0.05, 3.14, 4.4, { ry: (face * Math.PI) / 2 });
     skirting(k, "steel", x + face * 0.03, Z0, x + face * 0.03, 1.2, 0.12);
   }
   k.floor("paint#1f2122", X0, Z0, X1, Z1 + 0.2, C + 0.55, true);
@@ -336,6 +336,8 @@ async function furnish(stage: Stage) {
     for (const [x, z, w] of [[-17, -10.8, 1.6], [22.2, 0.9, 2.4], [31.2, 0.9, 2.4], [6.4, -11, 2.4]] as const) k.at(x, 0, z, 0, () => planter(k, w, 0.7, 0.52));
     k.at(26.8, 0, 3.6, 0, () => lightBox(k, advert("sunrise")));
     serviceDoor(k, X1 - 0.06, -9, { ry: -Math.PI / 2, colour: "#a99c86" });
+    exitSign(k, X1 - 0.05, 2.35, -9, { ry: -Math.PI / 2 });
+    for (const x of [-3, 20]) exitSign(k, x, 3.4, 3.4, { ceiling: C });
   });
   for (const [i, [x, z, h, name]] of ([[-17, -10.8, 1.35, "potted-plant-01"], [21.6, 0.9, 0.9, "potted-plant-02"], [22.7, 0.9, 1.4, "potted-plant-01"], [30.6, 0.9, 1.35, "potted-plant-01"], [31.8, 0.9, 0.9, "potted-plant-02"], [5.8, -11, 0.95, "potted-plant-02"], [7, -11, 0.85, "potted-plant-02"]] as const).entries()) {
     const plant = await model(name, h);

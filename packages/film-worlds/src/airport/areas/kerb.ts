@@ -21,7 +21,7 @@ export const KERB_SPEC: AreaSpec = {
   room: { min: [-14, 0, 24], max: [62, 7.2, 46] },
   eye: [24, 1.8, 35],
   spacing: 3.2,
-  exposure: { day: 1.8, sunset: 1.8, night: 1.4 },
+  exposure: { day: 1.8, sunset: 2, night: 3 },
   live: { centre: [24, 0, 38], radius: 44 },
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.0009 } },
@@ -34,6 +34,7 @@ const { front: Z, edge: E, lane: LANE, island: [I0, I1], far: F, x0: X0, x1: X1,
 const [WIDE, MID] = [X1 - X0, (X0 + X1) / 2];
 const DOORS = [10.5, 37.5] as const;
 const dropOff = E + LANE / 2;
+const ROOFLIGHT = [E + 5.3, E + 7.3] as const;
 
 export async function kerbside(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   const stage = new Stage();
@@ -75,7 +76,7 @@ function front(k: Kit) {
     k.box("glow1#dfe8ee", 1, 0.54, 0.05, deskX(i), 2.27, CHECKIN.deskZ - 0.73, { bevel: 0.004 });
     k.box("glow40#fff4e4", 1, 0.004, 0.07, deskX(i), 2.897, CHECKIN.deskZ - 0.6, { bevel: 0 });
   }
-  for (let x = 2.35; x < W; x += 6) for (let z = 2; z < D; z += 4) for (const s of [-0.32, 0.32]) k.cyl("glow60#fff3e2", 0.075, 0.12, x + s, CHECKIN.truss - 0.12, z, { sides: 18 });
+  for (let x = 2.35; x < W; x += 6) for (let z = 2; z < D; z += 4) for (const s of [-0.32, 0.32]) k.cyl("glow60#fff3e2", 0.075, 0.005, x + s, CHECKIN.truss - 0.124, z, { sides: 18 });
   k.box("paint#22282e", 6.3, 2.75, 0.3, W / 2, 3.55, 14.6, { bevel: 0.012 });
   k.print(drawnKey("kerb_board", { w: 6.1, h: 2.55, lit: 1, pxPerM: 330, draw: flightTable(DEPARTURES.slice(2, 13), "Departures") }), 6.1, 2.55, W / 2, 4.92, 14.76);
   for (const [x0, x1] of [[8, 20], [28, 40]] as const) for (const z of [7.4, 9.6, 11.9]) for (let x = x0; x <= x1; x += 2) k.at(x, 0, z, 0, () => stanchion(k));
@@ -120,10 +121,15 @@ function ground(k: Kit) {
 
 function canopy(k: Kit) {
   const z1 = I1 - 0.4;
-  k.box("paint#e4e5e1", WIDE, 0.45, z1 - Z + 1.4, MID, C + 0.25, (Z + z1) / 2 + 0.3, { bevel: 0.05 });
+  for (const [a, b] of [[Z - 0.4, ROOFLIGHT[0]], [ROOFLIGHT[1], z1 + 1]] as const) {
+    k.box("paint#e4e5e1", WIDE, 0.45, b - a, MID, C + 0.25, (a + b) / 2, { bevel: 0.03 });
+    k.box("paint#dfe0dc", WIDE - 0.02, 0.02, b - a - 0.1, MID, C + 0.22, (a + b) / 2, { bevel: 0 });
+    for (let x = X0 + 0.6; x < X1 - 0.1; x += 0.6) k.box("paint#84878a", 0.008, 0.001, b - a - 0.1, x, C + 0.2192, (a + b) / 2, { bevel: 0 });
+  }
+  const [from, to] = ROOFLIGHT;
+  k.box("glass#dfe9e8", WIDE, 0.02, to - from + 0.2, MID, C + 0.71, (from + to) / 2, { bevel: 0 });
+  for (let x = X0 + 1; x < X1; x += 2) k.box("alu#b9bdbd", 0.05, 0.1, to - from, x, C + 0.6, (from + to) / 2, { bevel: 0.004 });
   k.box("paint#1d3a5c", WIDE + 0.02, 0.7, 0.12, MID, C + 0.12, z1 + 1, { bevel: 0.01 });
-  k.box("paint#dfe0dc", WIDE - 0.02, 0.02, z1 - Z + 1.2, MID, C + 0.22, (Z + z1) / 2 + 0.3, { bevel: 0 });
-  for (let x = X0 + 0.6; x < X1 - 0.1; x += 0.6) k.box("paint#84878a", 0.008, 0.001, z1 - Z + 1.2, x, C + 0.2192, (Z + z1) / 2 + 0.3, { bevel: 0 });
   for (let x = -26; x < X1; x += 10) {
     for (const z of [30.4, I0 + 1.65]) {
       k.cyl("paint#5b6165", 0.2, C - 0.6, x, 0, z, { sides: 32, bevel: 0.004 });

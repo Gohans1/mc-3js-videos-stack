@@ -13,11 +13,12 @@ import { ridge } from "../things/airfield";
 import { binStation, domeCamera, downlight, fireExtinguisher, glassScreen, serviceDoor, skirting, sprinkler } from "../things/building";
 import { baggageCart, cone } from "../things/carts";
 import { gelStand, wornFloor } from "../things/clutter";
+import { exitSign } from "../things/overhead";
+import { passage } from "../things/passage";
 import { groundPower, jetBridge, lightMast } from "../things/ramp";
 import { beamSeats, curtainWall, lightBox, planter, slidingDoors, AGENT_SCREEN } from "../things/terminal";
 import { defibrillator, escalator, escalatorTrack, liftDoors, movingWalk, waterFountain } from "../things/walkways";
 import { plant, type Spot, treeLine } from "../things/woods";
-import { entrySeen } from "./apron";
 
 export const PIER = {
   width: 18,
@@ -84,7 +85,7 @@ function floorTiles(k: Kit) {
   k.floor(pale, 0, 0, W, z0, 0);
   k.floor(pale, 0, z0, x0, z1, 0);
   k.floor(pale, x1, z0, W, z1, 0);
-  k.floor(pale, 0, z1, W, L + 8, 0);
+  k.floor(pale, 0, z1, W, L + 0.12, 0);
   for (let z = 0.6; z < L; z += 0.6) {
     const cut = z > z0 && z < z1;
     k.box("rubber#8a8478", cut ? x0 : W, 0.0012, 0.003, cut ? x0 / 2 : W / 2, -0.0004, z, { bevel: 0 });
@@ -115,9 +116,10 @@ function shell(k: Kit) {
   );
   k.at(W / 2, 0, 0, 0, () => curtainWall(k, W, C, { module: 2, transoms: [2.8], sill: 0.4, frame: "paint#6b7478", tie: true }));
   k.wall("wall#dcd9d1", 0, L, W, L, 0, C + 0.6, 0.24, [{ u0: 2, u1: 11, v0: 0, v1: 3 }]);
-  k.box("wood#a98f6c", W, 3.2, 0.1, W / 2, 0, L + 7.9);
-  k.floor("paint#e0dfda", 0, L, W, L + 8, 3.1, true);
-  for (const x of [3.5, 6.5, 9.5]) for (const z of [L + 2, L + 5]) downlight(k, x, 3.09, z, 120);
+  k.at(6.5, 0, L + 0.12, Math.PI, () => passage(k, 9, 3, { wings: [6.8, 1.8] }));
+  exitSign(k, 9.6, 3.24, L - 0.18, { ry: Math.PI });
+  exitSign(k, 15.6, 3.1, 44.2, { ceiling: C });
+  exitSign(k, W - 0.03, 2.4, 49, { ry: -Math.PI / 2 });
   for (const x of [2, 11]) k.box("steel", 0.03, 3, 0.3, x, 0, L, { bevel: 0.002 });
   k.box("laminate#1d3a5c", 9.2, 0.16, 0.3, 6.5, 2.92, L, { bevel: 0.006 });
   for (const [a, b] of [[0, 2], [11, W]] as const) for (let x = a; x < b - 0.05; x += 1.5) k.box("laminate#e3e1da", Math.min(1.49, b - x - 0.01), C - 0.14, 0.02, x + Math.min(1.5, b - x) / 2, 0.12, L - 0.131, { bevel: 0.002 });
@@ -150,7 +152,7 @@ function ceiling(k: Kit) {
     }
   for (const x of [1.35, 4.05, 6.75, 9.45, 12.15, 14.85]) for (let r = 1; r < rows; r += 3) downlight(k, x + (r % 2 ? 0 : 0.9), C - 0.004, (r + 0.5) * step - 0.25, 95);
   k.box("wall#dfddd6", 0.5, 0.42, L, W - 0.5, C - 0.42, L / 2, { bevel: 0.01 });
-  k.box("glow26#ffd9a4", 0.1, 0.006, L - 1, W - 0.16, C - 0.38, L / 2, { bevel: 0 });
+  k.box("glow18#fff0dc", 0.1, 0.006, L - 1, W - 0.16, C - 0.38, L / 2, { bevel: 0 });
   for (const [x, z] of [[4.9, 10], [4.9, 34], [12.6, 22], [12.6, 46], [6, 66]] as const) domeCamera(k, x, C - 0.002, z);
   for (let z = 4; z < L; z += 7) for (const x of [3.2, 10.9]) sprinkler(k, x, C, z);
 }
@@ -223,7 +225,9 @@ function below(k: Kit) {
   k.box("laminate#d9d6cd", 0.1, Y, z1 - z0, x0, 0, (z0 + z1) / 2, { bevel: 0 });
   k.box("laminate#d9d6cd", 0.1, Y, z1 - z0, x1, 0, (z0 + z1) / 2, { bevel: 0 });
   k.box("laminate#22344a", x1 - x0, Y, 0.1, (x0 + x1) / 2, 0, z0, { bevel: 0 });
-  k.box("wood#a98f6c", x1 - x0, Y, 0.1, (x0 + x1) / 2, 0, z1, { bevel: 0 });
+  k.wall("laminate#d9d6cd", x0, z1, x1, z1, 0, Y, 0.1, [{ u0: 3, u1: 9, v0: 0, v1: 3 }]);
+  k.at(x0 + 6, 0, z1 + 0.05, Math.PI, () => passage(k, 6, 3, { wings: [6, 4] }));
+  exitSign(k, x0 + 6, 3.2, z1 - 0.08, { ry: Math.PI });
   for (const [x, ry] of [[x0 + 0.056, Math.PI / 2], [x1 - 0.056, -Math.PI / 2]] as const) {
     for (let z = z0 + 1.5; z < z1; z += 1.5) k.box("rubber#6e6a62", 0.004, h - 0.12, 0.012, x, 0.12, z, { bevel: 0 });
     k.box("steel", 0.02, 0.12, z1 - z0, x, 0, (z0 + z1) / 2, { bevel: 0.003 });
@@ -257,14 +261,11 @@ function outside(k: Kit) {
   ridge(k, -1050, 90, "#54645f", 6);
   const door = DOORS.l1;
   for (const [i, z] of PLANES.entries()) {
-    k.at(NOSE, 0, z, -Math.PI / 2, () => {
-      airliner(k);
-      entrySeen(k);
-    });
+    k.at(NOSE, 0, z, -Math.PI / 2, () => airliner(k));
     k.box("paint#d8a512", 62, 0.004, 0.2, NOSE - 26, 0, z, { bevel: 0 });
     for (const s of [-1, 1]) k.box("paint#b3241f", 60, 0.004, 0.15, NOSE - 25, 0, z + s * 20.5, { bevel: 0 });
     const gate = z - 13;
-    jetBridge(k, [-0.4, 5.2, gate], [-7, 4.45, gate], [NOSE - (door.s0 + door.s1) / 2, door.y0, z - 1.72]);
+    jetBridge(k, 12 + i * 2, [-0.4, 5.2, gate], [-7, 4.45, gate], [NOSE - (door.s0 + door.s1) / 2, door.y0, z - 1.72], Math.PI / 2);
     k.at(NOSE + 2.4, 0, z + 4.2, 0.2, () => groundPower(k));
     for (const s of [-1, 1]) k.at(NOSE - AIRCRAFT.main - 3, 0, z + s * 18.6, 0, () => cone(k));
     for (let n = 0; n < 3; n++) k.at(NOSE - 8 - n * 3.7, 0, z + 8.5 + (i % 2), 0, () => baggageCart(k, { covered: n > 0, number: 360 + i * 10 + n }));
@@ -300,13 +301,13 @@ async function furnish(stage: Stage) {
 
 function signs(stage: Stage) {
   const k = stage.kit;
-  const hang = (x: number, z: number, w: number, lines: readonly (readonly [string, string])[], name: string, y = Y + 2.72, top = Y + C) => {
+  const hang = (x: number, z: number, w: number, lines: readonly (readonly [string, string])[], name: string, faces: readonly (1 | -1)[], y = Y + 2.72, top = Y + C) => {
     const h = lines.length * 0.34 + 0.08;
     k.at(x, 0, z, 0, () => {
       k.box("paint#15293d", w + 0.08, h + 0.06, 0.14, 0, y - 0.03, 0, { bevel: 0.01 });
       for (const s of [-1, 1]) k.cyl("alu", 0.011, top - y - h, s * w * 0.4, y + h, 0, { sides: 8 });
     });
-    for (const s of [1, -1]) {
+    for (const s of faces) {
       stage.add(panel(w, h, (c, pw, ph) => {
         c.fillStyle = "#15293d";
         c.fillRect(0, 0, pw, ph);
@@ -320,10 +321,11 @@ function signs(stage: Stage) {
       }, { x, y: y + h / 2, z: z + s * 0.072, ry: s > 0 ? 0 : Math.PI }, { lit: 0.95, pxPerM: 300 }), `Sign: ${name}`);
     }
   };
-  hang(5.2, 53.4, 3.2, [["plane", "Gates 14 to 18"], ["arrow", "Moving walkway"]], "gates");
-  hang(13.2, 51.2, 3.4, [["bag", "Baggage reclaim"], ["person", "Passport control"]], "arrivals");
-  hang(12.4, 9, 3, [["plane", "Gate 14"], ["person", "Toilets"]], "gate 14");
-  hang(11.5, 74, 3.4, [["person", "Passport control"], ["bag", "Baggage reclaim"]], "lower hall", 3.4, Y - 0.7);
+  hang(5.2, 53.4, 3.2, [["plane", "Gates 14 to 18"], ["arrow", "Moving walkway"]], "gates", [1]);
+  hang(13.2, 51.2, 3.4, [["bag", "Baggage reclaim"], ["person", "Passport control"]], "arrivals", [-1]);
+  hang(2.6, 21, 2.2, [["plane", "Gate 14"]], "gate 14", [1, -1]);
+  hang(13.4, 36.5, 2.4, [["person", "Toilets"]], "toilets", [1, -1]);
+  hang(11.5, 74, 3.4, [["person", "Passport control"], ["bag", "Baggage reclaim"]], "lower hall", [-1], 3.4, Y - 0.7);
   const board = screen(2.3, 1.35, flightTable(DEPARTURES.slice(1, 10), "Departures"), { x: 14.6, y: Y + 3.25, z: 40.08 }, { lit: 0.95, pxPerM: 460 });
   stage.add(board.mesh, "Departures screen");
   k.box("plastic#141517", 2.42, 1.47, 0.09, 14.6, Y + 2.515, 40.03, { bevel: 0.01 });

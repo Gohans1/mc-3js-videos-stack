@@ -12,7 +12,7 @@ export function panel(w: number, h: number, draw: Draw, at: At, opts: { lit?: nu
   const material = opts.lit
     ? new THREE.MeshBasicMaterial({ map, transparent: opts.clear ?? false })
     : new THREE.MeshStandardMaterial({ map, roughness: opts.roughness ?? 0.5, transparent: opts.clear ?? false });
-  if (opts.lit) material.color.setScalar(opts.lit);
+  material.userData.lit = opts.lit;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
   mesh.position.set(at.x, at.y, at.z);
   mesh.rotation.set(at.rx ?? 0, at.ry ?? 0, 0, "YXZ");
@@ -104,6 +104,23 @@ export const pictogram: Record<string, (c: Pen, x: number, y: number, s: number,
     c.roundRect(x - s * 0.12, y, s * 0.1, s * 0.46, s * 0.04);
     c.roundRect(x + s * 0.02, y, s * 0.1, s * 0.46, s * 0.04);
     c.fill();
+  },
+  run(c, x, y, s, colour) {
+    const stroke = (points: readonly (readonly [number, number])[], width: number) => {
+      c.lineWidth = s * width;
+      c.beginPath();
+      for (const [px, py] of points) c.lineTo(x + s * px, y + s * py);
+      c.stroke();
+    };
+    c.fillStyle = c.strokeStyle = colour;
+    c.lineCap = c.lineJoin = "round";
+    c.beginPath();
+    c.arc(x + s * 0.13, y - s * 0.38, s * 0.085, 0, 7);
+    c.fill();
+    stroke([[0.07, -0.2], [-0.03, 0.08]], 0.15);
+    stroke([[-0.24, -0.02], [-0.13, -0.2], [0.07, -0.21], [0.17, -0.05], [0.3, -0.07]], 0.075);
+    stroke([[-0.01, 0.08], [0.15, 0.2], [0.11, 0.44], [0.2, 0.44]], 0.085);
+    stroke([[-0.03, 0.08], [-0.13, 0.27], [-0.37, 0.29]], 0.085);
   },
   wheelchair(c, x, y, s, colour) {
     c.fillStyle = c.strokeStyle = colour;

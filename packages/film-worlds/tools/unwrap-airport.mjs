@@ -69,7 +69,9 @@ function chartsOf(mesh) {
         }
       }
     }
-    charts.push({ mesh, tris, n });
+    const whole = tris.reduce((sum, t) => sum + area[t], 0) || 1;
+    const bend = tris.reduce((sum, t) => sum + area[t] * (1 - normal[t * 3] * n[0] - normal[t * 3 + 1] * n[1] - normal[t * 3 + 2] * n[2]), 0) / whole;
+    charts.push({ mesh, tris, n, bend });
   }
   for (const c of charts) lay(c);
   mesh.seams = [];
@@ -151,7 +153,8 @@ function shareOf(chart, { min, max }) {
       for (let i = 0; i < 3; i++) d += Math.max(min[i] - p[a + i], 0, p[a + i] - max[i]) ** 2;
       near = Math.min(near, d);
     }
-  return 1 / (1 + Math.max(0, Math.sqrt(near) - 0.4) / 5);
+  chart.inside = near < 0.16;
+  return (1 + Math.min(1, chart.bend * 8)) / (1 + Math.max(0, Math.sqrt(near) - 0.4) / 5);
 }
 
 const densityOf = (c, size, density) => Math.min(density * c.share, (size - 6) / Math.max(c.w, 1e-6));
@@ -251,5 +254,5 @@ export function unwrap(bytes, size, room) {
   }
   for (const [i, c] of charts.entries()) for (const t of c.tris) owner[c.mesh.first + t] = i;
   const seams = Float32Array.from(targets.flatMap((m) => m.seams.flatMap((corner) => corner.flatMap((c) => [...sheets.get(m).read.subarray(c * 2, c * 2 + 2)]))));
-  return { records, parts, corners, owner, seams, density: low, charts: charts.length };
+  return { records, parts, corners, owner, seams, inside: Uint8Array.from(charts, (c) => Number(c.inside)), density: low, charts: charts.length };
 }

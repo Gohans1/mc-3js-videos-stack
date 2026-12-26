@@ -46,7 +46,7 @@ const SURFACES: Record<string, Surface> = {
   rubber: { normal: PLASTIC, ...SMUDGE, tile: 0.4, roughness: 0.72, normalScale: 0.6, wear: 0.7 },
   mat: { normal: "Rubber004/Rubber004_NormalGL.jpg", rough: "Rubber004/Rubber004_Roughness.jpg", meanRough: 151 / 255, tile: 0.75, roughness: 0.75, wear: 0.8 },
   tread: { normal: "DiamondPlate008C/DiamondPlate008C_NormalGL.jpg", rough: "DiamondPlate008C/DiamondPlate008C_Roughness.jpg", meanRough: 119 / 255, tile: 0.6, roughness: 0.45, metalness: 0.9, normalScale: 1.4, wear: 0.8 },
-  wood: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.83, roughness: 0.42, wear: 0.25, grey: 0.45, contrast: 0.9 },
+  wood: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.83, roughness: 0.42, normalScale: 0.5, wear: 0.25, grey: 0.45, contrast: 0.75 },
   timber: { colour: "plywood/plywood_diff_1k.jpg", normal: "plywood/plywood_nor_gl_1k.jpg", mean: 0.137, tile: 0.5, turned: true, roughness: 0.85, normalScale: 1.2, wear: 0.9, grey: 0.75, contrast: 0.85 },
   concrete: { colour: "concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg", normal: "concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg", rough: "concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg", mean: srgb(86 / 255), meanRough: 138 / 255, tile: 3, roughness: 0.55, wear: 1, hex: true, grey: 0.6 },
   slab: { colour: "hangar_concrete_floor/hangar_concrete_floor_diff_2k.jpg", normal: "hangar_concrete_floor/hangar_concrete_floor_nor_gl_2k.jpg", rough: "hangar_concrete_floor/hangar_concrete_floor_arm_2k.jpg", mean: srgb(48 / 255), meanRough: 197 / 255, tile: 2.6, roughness: 0.8, wear: 1, hex: true, grey: 0.7 },
@@ -157,8 +157,7 @@ async function makePrint(key: string): Promise<THREE.Material> {
   const map = createCanvasTexture(p.w, p.h, (c, w, h) => p.draw(c as unknown as CanvasRenderingContext2D, w, h, pictures), { pxPerM: p.pxPerM ?? 900, maxPx: 2048, repeat: [1, 1] });
   if (p.lit) {
     const m = new THREE.MeshBasicMaterial({ name: key, map });
-    m.color.setScalar(p.lit);
-    m.userData.gives = p.lit * 0.4;
+    m.userData.lit = p.lit;
     return m;
   }
   return new THREE.MeshStandardMaterial({ name: key, map, vertexColors: true, roughness: p.roughness ?? 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });

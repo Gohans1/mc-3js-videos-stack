@@ -315,13 +315,13 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   ],
   baggage: [
     stands("handler", 6.9, 6.5, 0, "stand", { size: 2048, pose: handsOn([7.22, 0.93, 7.1], [6.58, 0.93, 7.1], [-0.05, -0.4, 1], [0, -1, 0.2], 0.5) }),
-    stands("sorter", 11.4, 7.85, 0),
+    stands("sorter", 9.2, 8.65, 0),
     stands("loader", 28.1, 4.45, 0, "lift"),
     stands("loaderTwo", 32.4, 4.45, AWAY, "lift"),
     stands("sorterTwo", 18.6, 8.68, 0, "stand", { pose: grips([18.86, 1.1, 9.26], [18.34, 1.1, 9.26], [0, -0.1, 1]) }),
-    walks("driver", [25.5, 12], [43, 12]),
+    walks("driver", [25.5, 12.55], [43, 12.55]),
     stands("agent", 5.3, 27.25, AWAY, "arms"),
-    sits("officer", 1.1, 30, AWAY - 0.1, TASK),
+    sits("officer", 1.3, 30.42, 0.05, TASK),
   ],
   checkin: [
     sits("checkinAgent", DESK_X(7) + DESK.counterX, CHECKIN.deskZ - 1.35, 0, TASK, "chat"),

@@ -19,9 +19,10 @@ export interface SkyLight {
   sky?: { file: string; strength: number; seen?: number };
   sun?: { irradiance: number; colour: [number, number, number]; to: [number, number, number] };
   ambient?: [number, number, number];
-  spots?: { at: [number, number, number]; to: [number, number, number]; candela: number; colour: [number, number, number]; angle: number }[];
+  spots?: { at: [number, number, number]; to: [number, number, number]; candela: number; colour: [number, number, number]; angle: number; shadow?: false }[];
   haze?: { colour: string; density: number };
   mood?: [number, number, number];
+  screens?: number;
 }
 
 export const OUTSIDE: Record<Daylight, SkyLight> = {
@@ -35,7 +36,6 @@ export interface AreaSpec {
   room: { min: [number, number, number]; max: [number, number, number] };
   probes?: { min: [number, number, number]; max: [number, number, number] };
   floor?: number;
-  ramp?: readonly (readonly [z: number, y: number])[];
   eye: [number, number, number];
   near?: number;
   far?: number;
@@ -58,6 +58,11 @@ export interface Area extends Omit<AreaSpec, "exposure"> {
   objects: [THREE.Object3D, string][];
   update: (t: number) => void;
   dispose: () => void;
+}
+
+export function levelsOf(spec: AreaSpec, time: Daylight, lampsOff = false) {
+  const exposure = lampsOff ? spec.dark! : typeof spec.exposure === "number" ? spec.exposure : spec.exposure[time];
+  return { exposure, screens: spec.outside[time]?.screens ?? Math.min(1, 1.5 / exposure) };
 }
 
 export class Stage {
@@ -136,11 +141,16 @@ export class Stage {
     });
     const light = opts.baked === false ? null : await attachBakedLight(renderer, spec.name, fixed, lampsOff ? "-dark" : daylight === "day" ? "" : `-${daylight}`);
     for (const mesh of fixed) if (mesh.name.startsWith("glass")) mesh.renderOrder = 5;
+    const { exposure, screens } = levelsOf(spec, daylight, lampsOff);
+    group.traverse((o) => {
+      const { color, userData } = ((o as THREE.Mesh).material ?? {}) as THREE.MeshBasicMaterial;
+      if (userData?.lit) color.setScalar(userData.lit * screens);
+    });
     return {
       ...spec,
-      exposure: lampsOff ? spec.dark! : typeof spec.exposure === "number" ? spec.exposure : spec.exposure[daylight],
+      exposure,
       daylight,
-      mean: spec.live ? undefined : light?.mean,
+      mean: light?.mean,
       group,
       fixed,
       loose: this.loose,

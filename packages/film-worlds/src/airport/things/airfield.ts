@@ -252,19 +252,23 @@ export function openField(k: Kit, y = -0.01, half = 90) {
   ridge(k, -640, 60, "#5d6d72", 5, 700);
 }
 
-export function ridge(k: Kit, z: number, h: number, colour: string, seed: number, half = 1300) {
-  const [across, deep, depth] = [260, 14, h * 5];
+export function ridge(k: Kit, z: number, h: number, colour: string, seed: number, half = 2600) {
+  const [across, deep, depth] = [420, 22, h * 5];
   const g = new THREE.PlaneGeometry(half * 2, depth, across, deep).rotateX(-Math.PI / 2);
   const p = g.getAttribute("position");
+  const uv = g.getAttribute("uv");
+  const woods = Math.min(5, h * 0.06);
   for (let i = 0; i < p.count; i++) {
     const [x, d] = [p.getX(i), p.getZ(i)];
+    uv.setXY(i, x * 0.12, d * 0.12);
+    const ends = 1 - THREE.MathUtils.smoothstep(Math.abs(x), half * 0.55, half * 0.97);
     const crest = 0.2 + 1.5 * Math.max(0, fbm(x / (h * 9) + seed * 13, seed, 3, 4) - 0.28);
     const flank = Math.max(0, Math.cos((d / depth) * Math.PI)) ** 1.4;
     const spurs = 1 - 0.55 * (1 - flank) * fbm(x / (h * 0.8) + seed, d / (h * 1.6), 4, 4);
-    p.setY(i, -4 + h * crest * flank * spurs);
+    p.setY(i, -4 + ends * flank * (h * crest * spurs + woods * fbm(x / 19 + seed * 3, d / 19, 2, 2)));
   }
   g.computeVertexNormals();
-  k.geo(`grass${colour}`, g, new THREE.Matrix4().setPosition(0, 0, z));
+  k.geo(`turf${colour}`, g, new THREE.Matrix4().setPosition(0, 0, z));
 }
 
 export interface FlightPose {

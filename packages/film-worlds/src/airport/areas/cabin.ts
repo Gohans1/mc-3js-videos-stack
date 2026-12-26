@@ -4,7 +4,7 @@ import { type Area, type AreaSpec, type BuildOptions, type Daylight, type SkyLig
 import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { type Draw, screen, text } from "../signs";
-import { CABIN, curtain, DECK_DOOR, flightDeckFrame, flightDeckLeaf, mainCabin, partition, vestibule } from "../things/cabin";
+import { CABIN, curtain, DECK_DOOR, flightDeckFrame, flightDeckLeaf, mainCabin, partition, READERS, readingLamp, vestibule } from "../things/cabin";
 import { crewStation, galleyWall } from "../things/galley";
 import { SCREEN, screenBay, screenBezel, screenPose, SEAT_ROW, triple } from "../things/seat";
 
@@ -14,17 +14,26 @@ export const CRUISE: Record<Daylight, SkyLight> = {
   night: { sky: { file: "sky/cruise-night.hdr", strength: 1 }, mood: [0.022, 0.031, 0.062] },
 };
 
+export const HERO_SEAT = { row: 10, seat: 2 as 0 | 1 | 2, x: -1.015 } as const;
+export const rowZ = (row: number) => CABIN.row1 + (row - 1) * CABIN.pitch;
+
+const spots: SkyLight["spots"] = READERS.map(([row, seat]) => ({
+  at: [...readingLamp(row, seat)],
+  to: [(seat < 3 ? -1.015 : 1.015) + ((seat % 3) - 1) * (SEAT_ROW.seat + SEAT_ROW.arm), 0.6, rowZ(row) - 0.3],
+  candela: 1.2,
+  colour: [1, 0.92, 0.8],
+  angle: 0.28,
+  shadow: false,
+}));
+
 export const CABIN_SPEC: AreaSpec = {
   name: "cabin",
   room: { min: [-1.8, 0, CABIN.front], max: [1.8, 2.24, CABIN.back] },
   eye: [0, 1.6, 12],
   spacing: 0.9,
   exposure: { day: 1.9, sunset: 2, night: 7 },
-  outside: CRUISE,
+  outside: { day: { ...CRUISE.day, spots }, sunset: { ...CRUISE.sunset, spots }, night: { ...CRUISE.night, spots } },
 };
-
-export const HERO_SEAT = { row: 10, seat: 2 as 0 | 1 | 2, x: -1.015 } as const;
-export const rowZ = (row: number) => CABIN.row1 + (row - 1) * CABIN.pitch;
 
 export async function cabin(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();

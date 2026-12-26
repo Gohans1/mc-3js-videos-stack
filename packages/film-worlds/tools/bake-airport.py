@@ -34,6 +34,8 @@ for m in meshes:
     i = take(np.uint32, m["triangles"] * 3).astype(np.int64)
     if m["role"] == "lamp":
         c = c * m["radiance"]
+        if m["picture"]:
+            c = c * job["screens"]
         if m["name"].startswith("mood"):
             c = c * np.array(job.get("mood", (1, 1, 1)), np.float32)
         if job.get("lampsOff") and m["name"].startswith(("mood", "room")):
@@ -133,7 +135,7 @@ if job.get("sun"):
     shine(lamp, s["to"])
 for s in job.get("spots", []):
     lamp = bpy.data.lights.new("spot", "SPOT")
-    lamp.energy, lamp.color, lamp.spot_size, lamp.spot_blend, lamp.shadow_soft_size = 4 * np.pi * s["candela"], s["colour"], 2 * s["angle"], 0.6, 0.2
+    lamp.energy, lamp.color, lamp.spot_size, lamp.spot_blend, lamp.shadow_soft_size = 4 * np.pi * s["candela"], s["colour"], 2 * s["angle"], 0.6, 0.2 if s.get("shadow", True) else 0.015
     shine(lamp, [a - b for a, b in zip(s["at"], s["to"])], s["at"])
 
 size = job["size"]
@@ -175,18 +177,16 @@ def gather(name, light):
     return mean
 
 
-if job.get("live"):
-    for o in suns:
-        o.hide_render = True
-    raw = gather("still", {"DIRECT", "INDIRECT"})
+for o in suns:
+    o.hide_render = True
+raw = gather("still", {"DIRECT", "INDIRECT"})
+if suns:
     for o in suns:
         o.hide_render = False
     if lamps:
         lamps.hide_render = True
     t.nodes["Background"].inputs["Strength"].default_value = 0
     raw += gather("bounce", {"INDIRECT"})
-else:
-    raw = gather("all", {"DIRECT", "INDIRECT"})
 image.pixels.foreach_set(np.concatenate([raw, np.ones((len(raw), 1), np.float32)], 1).ravel())
 image.update()
 
@@ -310,5 +310,6 @@ r.image_settings.exr_codec = "DWAA"
 final.save_render(job["out"], scene=scene)
 print(f"{len(small) / (size * size):.0%} of the map in small charts, done after {time.time() - started:.0f} s", flush=True)
 light = light @ np.array([0.2126, 0.7152, 0.0722], np.float32)
-used = light[light > 1e-4]
+inside = np.fromfile(job["corners"] + ".inside", np.uint8)
+used = light[(light > 1e-4) & (inside[np.minimum(owner, len(inside) - 1)] > 0)]
 json.dump({"mean": float(used.mean()) if len(used) else 1.0, "p95": float(np.percentile(used, 95)) if len(used) else 1.0}, open(job["report"], "w"))

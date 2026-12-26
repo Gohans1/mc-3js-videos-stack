@@ -309,7 +309,7 @@ export async function aerial(night = 0) {
         const mesh = new THREE.Mesh(g, materials[which]!);
         mesh.name = `${name} ground`;
         mesh.position.y = drop;
-        mesh.castShadow = name === "inner";
+        mesh.userData.noShadow = name !== "inner";
         mesh.receiveShadow = true;
         group.add(mesh);
       }

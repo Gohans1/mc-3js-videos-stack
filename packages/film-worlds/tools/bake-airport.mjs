@@ -67,6 +67,7 @@ function bake(area) {
   writeFileSync(corners, laid.corners);
   writeFileSync(`${corners}.owner`, laid.owner);
   writeFileSync(`${corners}.seams`, laid.seams);
+  writeFileSync(`${corners}.inside`, laid.inside);
 
   const layout = join(light, `${area}.bin`);
   const parts = Buffer.concat(laid.parts.map((p) => Buffer.from(p.buffer, p.byteOffset, p.byteLength)));
@@ -78,8 +79,15 @@ function bake(area) {
     for (const state of setup.states) rmSync(join(light, `${area}${state.suffix}.exr`), { force: true });
   }
 
-  let mean = before?.mean ?? 1;
-  for (const [index, state] of setup.states.entries()) {
+  const means = same ? { ...before.means } : {};
+  const writeLayout = () => {
+    const text = new TextEncoder().encode(JSON.stringify({ meshes: laid.records, means }));
+    const header = new Uint8Array(Math.ceil((text.length + 4) / 4) * 4).fill(32);
+    new DataView(header.buffer).setUint32(0, header.length - 4, true);
+    header.set(text, 4);
+    writeFileSync(layout, Buffer.concat([header, parts]));
+  };
+  for (const state of setup.states) {
     if (!times.includes(state.suffix.slice(1) || "day")) continue;
     const job = join(work, `${area}${state.suffix}.json`);
     const report = join(work, `${area}${state.suffix}.report.json`);
@@ -89,7 +97,6 @@ function bake(area) {
       JSON.stringify({
         ...state,
         sky: state.sky && { ...state.sky, file: resolve(film, "assets/public/worlds/airport", state.sky.file) },
-        live: setup.live,
         scene,
         corners,
         size,
@@ -104,12 +111,8 @@ function bake(area) {
     for (const f of [`${report}.exr`, ...globSync(`${kept.replaceAll("\\", "/")}.*`)]) rmSync(f, { force: true });
     const r = JSON.parse(readFileSync(report, "utf8"));
     console.log(`${area}${state.suffix}: ${text.match(/goes on after \d+|\d+ samples after \d+ s|baked in .*/g)?.join(", ")}, mean ${r.mean.toFixed(3)}, p95 ${r.p95.toFixed(3)}`);
-    if (index === 0) mean = r.mean;
+    means[state.suffix] = r.mean;
+    writeLayout();
   }
-  const text = new TextEncoder().encode(JSON.stringify({ meshes: laid.records, mean }));
-  const header = new Uint8Array(Math.ceil((text.length + 4) / 4) * 4).fill(32);
-  new DataView(header.buffer).setUint32(0, header.length - 4, true);
-  header.set(text, 4);
-  writeFileSync(layout, Buffer.concat([header, parts]));
-  for (const file of [scene, corners, `${corners}.owner`, `${corners}.seams`]) rmSync(file, { force: true });
+  for (const file of [scene, corners, `${corners}.owner`, `${corners}.seams`, `${corners}.inside`]) rmSync(file, { force: true });
 }

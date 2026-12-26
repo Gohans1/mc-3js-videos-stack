@@ -9,15 +9,15 @@ import { AIRCRAFT, airliner, DOORS, engine } from "../things/aircraft";
 import { FIELD_TREES, openField } from "../things/airfield";
 import { fireExtinguisher, serviceDoor } from "../things/building";
 import { cone } from "../things/carts";
-import { clipboard, radio, wasteBin, wornFloor } from "../things/clutter";
+import { clipboard, gloveBox, laptop, radio, sprayBottle, wasteBin, wornFloor } from "../things/clutter";
+import { entrySeen } from "../things/entry";
 import { cartonStack, racking } from "../things/goods";
-import { binders, monitor, workDesk } from "../things/office";
+import { binders, monitor, mug, papers, workDesk } from "../things/office";
 import { groundPower } from "../things/ramp";
 import { taskChair } from "../things/security";
-import { platform, toolChest } from "../things/workshop";
 import { passengerStairs } from "../things/vehicles";
 import { plant } from "../things/woods";
-import { entrySeen } from "./apron";
+import { benchGrinder, brakeStack, partsBins, platform, pumpBody, toolBoard, toolChest, vice } from "../things/workshop";
 
 export const HANGAR = { half: 24, depth: 56, height: 17, door: 13.8, plane: [0, 9] } as const;
 
@@ -30,6 +30,7 @@ export const HANGAR_SPEC: AreaSpec = {
   far: 1500,
   exposure: { day: 1.4, sunset: 1.35, night: 1.4 },
   dark: 2.2,
+  live: { centre: [0, 6, 34], radius: 40 },
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.0009 } },
     sunset: { ...OUTSIDE.sunset, haze: { colour: "#c98f6a", density: 0.0014 } },
@@ -38,6 +39,7 @@ export const HANGAR_SPEC: AreaSpec = {
 };
 
 const { half: W, depth: D, height: H, door: DH, plane: [PX, PZ] } = HANGAR;
+const SIGN_X = 4;
 
 export async function hangar(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   const stage = new Stage();
@@ -80,12 +82,12 @@ function shell(k: Kit) {
   for (let x = -W + 8; x < W; x += 8) column(k, x, D - 0.32);
   serviceDoor(k, 18.6, D - 0.02, { ry: Math.PI, colour: "#51626e", vision: true });
   k.print("print_exit", 0.6, 0.2, 18.6, 2.45, D - 0.03, { ry: Math.PI });
-  k.print(drawnKey("hangar_name", { w: 9, h: 2.2, pxPerM: 110, roughness: 0.6, draw: (c, w, h) => {
+  k.print(drawnKey("hangar_name", { w: 7.2, h: 1.76, pxPerM: 140, roughness: 0.6, draw: (c, w, h) => {
     c.fillStyle = "#c3c7c7";
     c.fillRect(0, 0, w, h);
     text(c, "HANGAR 2", w / 2, h * 0.42, h * 0.6, { align: "center", colour: "#1d3a5c", weight: 800 });
     text(c, "ONE LOOSE BOLT IS ONE TOO MANY", w / 2, h * 0.86, h * 0.14, { align: "center", colour: "#5c6266", weight: 600 });
-  } }), 9, 2.2, 0, 13.6, D + 0.13, { ry: Math.PI });
+  } }), 7.2, 1.76, SIGN_X, 13.6, D + 0.13, { ry: Math.PI });
   k.box("corrugated#c3c7c7", W * 2, H - DH, 0.3, 0, DH, -0.15, { bevel: 0 });
   for (const z of [-0.25, -0.65, -1.05]) {
     k.box("steel#777b7d", W * 2, 0.012, 0.09, 0, -0.004, z, { bevel: 0.002 });
@@ -136,7 +138,7 @@ function roof(k: Kit) {
   k.box("paint#2b2f33", 1.4, 0.7, 1.1, -7, H - 2, 52, { bevel: 0.03 });
   k.cyl("steel", 0.014, 6.4, -7, H - 8.4, 52, { sides: 8 });
   k.box("paint#d8a512", 0.35, 0.5, 0.25, -7, H - 8.8, 52, { bevel: 0.03 });
-  for (const s of [-1, 1]) k.pipe("alu#b9bdbf", [[s * (W - 2), H - 2.6, 3], [s * (W - 2), H - 2.6, D - 3]], 0.45, { sides: 24 });
+  for (const s of [-1, 1]) k.pipe("alu#b9bdbf", [[s * (W + 0.1), H - 2.6, 3], [s * (W - 2), H - 2.6, 3], [s * (W - 2), H - 2.6, D - 3], [s * (W + 0.1), H - 2.6, D - 3]], 0.45, { sides: 24, bend: 0.9 });
   k.pipe("paint#a32020", [[-W + 1, H - 0.6, 24], [W - 1, H - 0.6, 24]], 0.07);
 }
 
@@ -165,7 +167,8 @@ function docks(stage: Stage) {
       k.at(PX + s * (track + 1.6), 0, PZ + main - 0.4, 0, () => {
         for (let i = 0; i < 3; i++) k.at(0, 0, 0, (i / 3) * Math.PI * 2, () => k.pipe("paint#a81b1b", [[0, 0.06, 0.6], [0, 0.85, 0.1]], 0.04, { sides: 12 }));
         k.cyl("paint#a81b1b", 0.11, 0.9, 0, 0.1, 0, { sides: 24 });
-        k.cyl("chrome", 0.06, 0.3, 0, 1, 0, { sides: 20 });
+        k.cyl("chrome", 0.06, 1.06, 0, 1, 0, { sides: 20 });
+        k.cyl("steel#7d8285", 0.09, 0.04, 0, 2.05, 0, { sides: 24, bevel: 0.006 });
       });
       k.box("steel#a9adaf", 1.2, 0.05, 0.8, PX + s * e.x, 0, PZ + e.inlet + 2, { bevel: 0.01 });
       k.stain("stain_oil", 0.6, 0.4, PX + s * e.x, PZ + e.inlet + 2.1, 0.052, s);
@@ -181,19 +184,28 @@ function workshop(k: Kit) {
   k.at(-W + 1.3, 0, 33, Math.PI / 2, () => {
     for (let i = 0; i < 4; i++) k.at(-4.5 + i * 2.4, 0, 0, 0, () => {
       workDesk(k, 2.3, 0.8, "#9b7b52", 0.92);
-      k.box("paint#5c6a73", 2.3, 1.2, 0.03, 0, 1.1, -0.42, { bevel: 0.004 });
-      for (let n = 0; n < 11; n++) {
-        const l = 0.16 + ((n * 7) % 5) * 0.05;
-        k.box(n % 3 ? "chrome" : "plastic#a81b1b", 0.022, l, 0.012, -1 + n * 0.2, 2.08 - l, -0.395, { bevel: 0.003 });
-      }
+      k.box("rubber#2b3034", 1.5, 0.004, 0.5, 0, 0.92, 0.1, { bevel: 0.0015 });
+      k.at(0, 1.1, -0.4, 0, () => toolBoard(k, i));
       k.box("room24#fff4e4", 1.8, 0.03, 0.08, 0, 2.34, -0.2, { bevel: 0 });
       k.box("alu#c4c7c9", 1.9, 0.05, 0.16, 0, 2.37, -0.2, { bevel: 0.006 });
     });
-    k.at(-4.6, 0.92, 0.1, 0.4, () => clipboard(k, 3));
-    k.at(-1.9, 0.92, 0.12, 0, () => radio(k));
-    k.box("paint#2d4f7d", 0.16, 0.16, 0.24, 0.3, 0.92, 0.28, { bevel: 0.02 });
-    k.box("steel", 0.18, 0.06, 0.06, 0.3, 1.06, 0.4, { bevel: 0.004 });
-    for (let n = 0; n < 6; n++) k.cyl(n % 2 ? "steel#7d6f60" : "steel", 0.21, 0.022, 2.6, 0.92 + n * 0.026, 0.05, { sides: 40 });
+    k.at(0, 0.924, 0, 0, () => {
+      k.at(-5.45, 0, 0.02, 0.1, () => laptop(k, "#4b5054"));
+      k.at(-4.85, 0, 0.16, -0.2, () => clipboard(k, 3));
+      k.at(-4.2, 0, 0.1, 0.12, () => pumpBody(k));
+      k.at(-3.7, 0, -0.16, 0.4, () => mug(k, "#e8a81c"));
+      k.at(-2.75, 0, 0.12, 0, () => vice(k));
+      k.at(-2.1, 0, -0.2, 0, () => partsBins(k));
+      k.at(-1.45, 0, 0.18, 0.5, () => radio(k));
+      k.at(-0.5, 0, 0.05, 0.05, () => benchGrinder(k));
+      k.at(0.15, 0, -0.18, 0, () => sprayBottle(k, "#2f6ea3"));
+      k.at(0.32, 0, -0.14, 0.6, () => sprayBottle(k, "#a81b1b"));
+      k.at(0.85, 0, 0.08, 0.3, () => papers(k, 14, 5));
+      k.at(1.05, 0, -0.1, -0.1, () => gloveBox(k));
+      k.at(2.1, 0, 0.06, 0, () => brakeStack(k));
+      k.at(2.6, 0, 0.14, 0.3, () => clipboard(k, 8));
+      k.at(3.4, 0, -0.2, 0, () => binders(k, 7, 4));
+    });
   });
   for (const [z, c, o] of [[26.6, "#a81b1b", 3], [38.6, "#1f4b8c", 2], [39.5, "#a81b1b", -1]] as const) k.at(-W + 1.2, 0, z, Math.PI / 2, () => toolChest(k, c, o));
   for (const [x, z, ry] of [[-6.6, 23.6, 0.6], [7.2, 26.2, 2.5], [2.6, 12.4, -1.9]] as const) k.at(x, 0, z, ry, () => toolChest(k, "#a81b1b", x < 0 ? 4 : 3));
@@ -226,7 +238,12 @@ function stores(k: Kit) {
         k.pipe("paint#d8a512", [[s * 1.1, 0.4, z], [s * 0.96, 1.5, z * 0.62]], 0.06, { sides: 14 });
       }
     }
-    k.at(-AIRCRAFT.engine.x, 0.06, -AIRCRAFT.engine.inlet - 1.9, 0, () => engine(k, 1));
+    k.at(-AIRCRAFT.engine.x, 0.06, -AIRCRAFT.engine.inlet - 1.9, 0, () => engine(k, 1, false));
+    for (const z of [-0.6, 0.9]) {
+      k.box("paint#d8a512", 1.5, 0.12, 0.14, 0, AIRCRAFT.engine.y + 1.16, z, { bevel: 0.01 });
+      for (const s of [-1, 1]) k.pipe("paint#d8a512", [[s * 0.7, AIRCRAFT.engine.y + 1.2, z], [s * 1.1, AIRCRAFT.engine.y + 0.6, z], [s * 1.1, 0.4, z]], 0.055, { sides: 14, bend: 0.2 });
+      k.box("steel#8d9295", 0.16, 0.14, 0.1, 0, AIRCRAFT.engine.y + 1.03, z, { bevel: 0.01 });
+    }
     k.cyl("fabric#a81b1b", 0.8, 0.05, 0, AIRCRAFT.engine.y + 0.06, -1.9, { axis: "z", sides: 48, bevel: 0.02 });
     k.print(plateKey(["REMOVE BEFORE", "FLIGHT"], 1, 0.34, "#a81b1b", "#ffffff"), 1, 0.34, 0, AIRCRAFT.engine.y + 0.06, -1.928, { ry: Math.PI });
   });
@@ -254,7 +271,7 @@ function glassOffice(k: Kit) {
       k.box("room12#f4f7ff", 1.2, 0.02, 0.3, x, 2.72, 0, { bevel: 0 });
       k.at(x, 0, -0.9, Math.PI, () => workDesk(k, 1.7));
       k.at(x, 0.74, -1, Math.PI, () => monitor(k, plateKey(["WORK ORDERS", "VX-NWB  C CHECK", "DAY 4 OF 12"], 0.531, 0.299, "#23364d", "#dfe6ee")));
-      k.at(x + 0.1, 0, 0.1, Math.PI / 2, () => taskChair(k));
+      k.at(x + 0.1, 0, -1.74, 0.15, () => taskChair(k));
     }
     k.at(-1.2, 1.5, 2.6, Math.PI, () => binders(k, 12, 6));
     k.box("steel#8f9497", 3, 0.03, 0.34, -1.9, 1.47, 2.6, { bevel: 0.003 });

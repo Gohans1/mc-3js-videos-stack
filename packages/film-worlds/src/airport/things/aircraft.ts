@@ -195,7 +195,7 @@ function fuselage(k: Kit, openings: readonly Opening[]) {
   k.cyl("steel#6d6f70", 0.17, 0.12, 0, 4.16, 38, { axis: "z", sides: 24 });
 }
 
-function reveal(k: Kit, o: Opening, depth: number, mat: Mat) {
+function reveal(k: Kit, o: Opening, depth: number, mat: Mat, outward = false) {
   const steps = 6;
   const edge: [number, number][] = [];
   for (let i = 0; i < steps; i++) edge.push([o.s0 + ((o.s1 - o.s0) * i) / steps, o.y0]);
@@ -207,9 +207,46 @@ function reveal(k: Kit, o: Opening, depth: number, mat: Mat) {
     const f = edge[(i + 1) % edge.length]!;
     const [a, b] = [e, f].map(([s, y]) => skin(s, o.side * angleOf(s, y)));
     const [ai, bi] = [a!, b!].map((p) => new THREE.Vector3(p.x - o.side * depth, p.y, p.z));
-    for (const p of o.side > 0 ? [a!, b!, ai!, b!, bi!, ai!] : [a!, ai!, b!, b!, ai!, bi!]) position.push(...p.toArray());
+    for (const p of o.side > 0 !== outward ? [a!, b!, ai!, b!, bi!, ai!] : [a!, ai!, b!, b!, ai!, bi!]) position.push(...p.toArray());
   }
   k.geo(mat, mesh(position));
+}
+
+function doorLeaf(k: Kit, o: Opening) {
+  const { side } = o;
+  const thick = 0.12;
+  const [a, b] = [3.05, 4.1].map((y) => skin(o.s0, side * angleOf(o.s0, y)));
+  const swing = new THREE.Matrix4()
+    .makeTranslation(a!.x + side * 0.15, a!.y + 0.02, a!.z)
+    .multiply(new THREE.Matrix4().makeRotationAxis(b!.clone().sub(a!).normalize(), side * 3.02))
+    .multiply(new THREE.Matrix4().makeTranslation(-a!.x, -a!.y, -a!.z));
+  const inner = (s: number, y: number, off = 0) => new THREE.Vector3(side * (halfWidthAt(s, y) - thick - off), y, s);
+  const mid = (o.s0 + o.s1) / 2;
+  const lining = "laminate#d3d2cb";
+  k.with(swing, () => {
+    const outline = [[o.s0, o.y0], [o.s1, o.y0], [o.s1, o.y1], [o.s0, o.y1]] as const;
+    onSkin(k, "airframe#e8eaea", outline, side, 0);
+    onSkin(k, lining, outline, side, -thick, { inside: true });
+    reveal(k, o, thick, "alu#b9bcbe", true);
+    onSkin(k, "gloss#15191d", outlineOf(mid - 0.1, o.y0 + 1.25, mid + 0.1, o.y0 + 1.5, 0.08), side, 0.004);
+    onSkin(k, "plastic#b9b8b1", outlineOf(mid - 0.14, o.y0 + 1.2, mid + 0.14, o.y0 + 1.55, 0.1), side, -thick - 0.003, { inside: true });
+    onSkin(k, "gloss#5f7282", outlineOf(mid - 0.1, o.y0 + 1.25, mid + 0.1, o.y0 + 1.5, 0.08), side, -thick - 0.006, { inside: true });
+    const at = (y: number, out: number) => inner(mid, y, out);
+    const slide = at(o.y0 + 0.3, 0.075);
+    k.box("laminate#c2c3bf", 0.17, 0.46, 0.76, slide.x, o.y0 + 0.07, mid, { bevel: 0.04 });
+    k.box("paint#b3221c", 0.03, 0.03, 0.8, at(o.y0 + 0.03, 0.05).x, o.y0 + 0.015, mid, { bevel: 0.008 });
+    const hub = at(o.y0 + 0.92, 0.015);
+    k.cyl("plastic#b3b6b7", 0.085, 0.03, hub.x, hub.y, hub.z, { axis: "x", sides: 32 });
+    k.pipe("steel#b7babc", [[hub.x, hub.y, hub.z], [hub.x - side * 0.05, hub.y, hub.z], [hub.x - side * 0.05, hub.y + 0.12, hub.z + 0.24]], 0.015, { bend: 0.03 });
+    for (const s of [o.s0 + 0.06, o.s1 - 0.06]) {
+      const [low, high] = [inner(s, o.y0 + 0.85, 0), inner(s, o.y0 + 1.2, 0)];
+      k.pipe("steel", [[low.x, low.y, s], [low.x - side * 0.06, low.y + 0.03, s], [high.x - side * 0.06, high.y - 0.03, s], [high.x, high.y, s]], 0.011, { bend: 0.03 });
+    }
+  });
+  for (const y of [3.05, 4.1]) {
+    const p = skin(o.s0, side * angleOf(o.s0, y));
+    k.pipe("steel#a9adaf", [[p.x - side * 0.1, y, o.s0 + 0.03], [p.x + side * 0.1, y, o.s0 + 0.02], [p.x + side * 0.17, y + 0.01, o.s0 - 0.16]], 0.024, { bend: 0.05 });
+  }
 }
 
 const foil = (x: number, t: number) => 5 * t * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x ** 3 - 0.1036 * x ** 4);
@@ -351,7 +388,7 @@ function flaps(k: Kit, side: number, degrees: number) {
     hinged("steel#c4c8ca", x0, x1, (x) => { const w = wingAt(x); return [w.y - 0.06 - 0.1 * out, w.le - 0.3 * out - 0.08]; }, 0.52, -0.42 * out, 0.22);
 }
 
-export function engine(k: Kit, side: number) {
+export function engine(k: Kit, side: number, pylon = true) {
   const { x, y, inlet } = AIRCRAFT.engine;
   const n = 64;
   const squash = (a: number) => 1 - 0.13 * Math.max(0, -Math.cos(a)) ** 1.6 + 0.02 * Math.abs(Math.sin(a));
@@ -393,7 +430,7 @@ export function engine(k: Kit, side: number) {
     });
     k.pipe("paint#f0f0ec", spiral, 0.012, { sides: 6, bend: 0.02 });
   });
-  surface(k, "gloss#e8eaea", [
+  if (pylon) surface(k, "gloss#e8eaea", [
     { x: side * x, y: y + 0.72, le: inlet + 1.1, te: inlet + 5.4, t: 0.09 },
     { x: side * x, y: y + 0.98, le: inlet + 1.75, te: inlet + 6.2, t: 0.08 },
     { x: side * x, y: y + 1.12, le: inlet + 3, te: inlet + 6.4, t: 0.07 },
@@ -645,6 +682,7 @@ export function airliner(k: Kit, opts: AirlinerOptions = {}) {
   fuselage(k, openings);
   belly(k);
   for (const o of openings) reveal(k, o, 0.12, "alu#b9bcbe");
+  if (opts.open?.includes("l1")) doorLeaf(k, DOORS.l1);
   for (const s of [-1, 1]) {
     wing(k, s);
     engine(k, s);

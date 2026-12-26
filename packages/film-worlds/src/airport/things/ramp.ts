@@ -192,7 +192,9 @@ function tunnel(k: Kit, length: number, w: number, h: number, colour: string) {
   k.box("paint#dcdcd7", w - 0.1, 0.01, length, 0, h - 0.2, length / 2, { bevel: 0 });
 }
 
-export function jetBridge(k: Kit, wall: V3, rotunda: V3, door: V3) {
+export const HOOD = 0.35;
+
+export function jetBridge(k: Kit, number: number, wall: V3, rotunda: V3, door: V3, out = 0) {
   const skin = "#d3d6d6";
   const line = (a: V3, b: V3, draw: (length: number) => void) => {
     const flat = Math.hypot(b[0] - a[0], b[2] - a[2]);
@@ -200,15 +202,14 @@ export function jetBridge(k: Kit, wall: V3, rotunda: V3, door: V3) {
     k.with(m, () => draw(Math.hypot(flat, b[1] - a[1])));
   };
   line(wall, rotunda, (l) => tunnel(k, l - 1.1, 2.3, 2.7, skin));
-  const cabCentre: V3 = [door[0] + 2.1, door[1], door[2]];
+  const cabCentre: V3 = [door[0] + 2.1 * Math.cos(out), door[1], door[2] - 2.1 * Math.sin(out)];
   const toCab = Math.hypot(cabCentre[0] - rotunda[0], cabCentre[2] - rotunda[2]);
   line(rotunda, cabCentre, (l) => {
     const half = l * 0.5;
     k.at(0, 0, 1.1, 0, () => tunnel(k, half + 0.3, 2.1, 2.55, skin));
     k.at(0, 0.02, half, 0, () => tunnel(k, half - 1.3, 2.45, 2.85, skin));
     k.box("rubber#1b1c1e", 2.6, 3, 0.1, 0, -0.2, half, { bevel: 0.01 });
-    k.print(plateKey("12", 1.2, 1.2, "#16304f", "#ffffff"), 1.2, 1.2, 1.31, 1.5, half + 3, { ry: Math.PI / 2 });
-    k.print(plateKey("12", 1.2, 1.2, "#16304f", "#ffffff"), 1.2, 1.2, -1.31, 1.5, half + 3, { ry: -Math.PI / 2 });
+    for (const s of [-1, 1]) k.print(plateKey(String(number), 1.2, 1.2, "#16304f", "#ffffff"), 1.2, 1.2, s * 1.31, 1.5, half + 3, { ry: (s * Math.PI) / 2 });
   });
   const [rx, ry, rz] = rotunda;
   k.cyl(`paint${skin}`, 1.55, 3, rx, ry - 0.25, rz, { sides: 40, bevel: 0.02 });
@@ -231,7 +232,7 @@ export function jetBridge(k: Kit, wall: V3, rotunda: V3, door: V3) {
     k.print("print_redwhite", 3.5, 0.16, 0, 0.86, 0.203, { repeat: 4 });
     beacon(k, 1.65, 1.6, 0.25);
   });
-  k.at(door[0], door[1], door[2], 0, () => {
+  k.at(door[0], door[1], door[2], out, () => {
     k.cyl(`paint${skin}`, 1.75, 2.95, 2.1, -0.3, 0, { sides: 40, bevel: 0.02 });
     k.box(`paint${skin}`, 1.6, 0.14, 3.1, 0.95, 2.5, 0, { bevel: 0.02 });
     for (const s of [-1, 1]) {
@@ -257,7 +258,7 @@ export function jetBridge(k: Kit, wall: V3, rotunda: V3, door: V3) {
     }
     k.box("glow5#fff1d6", 0.5, 0.02, 0.2, 1.4, 2.46, 0, { bevel: 0 });
   });
-  k.at(door[0] + 3.2, 0, door[2] - 1.9, 0, () => {
+  k.at(door[0], 0, door[2], out, () => k.at(3.2, 0, -1.9, 0, () => {
     const steps = Math.round(door[1] / 0.2);
     for (let i = 0; i < steps; i++) k.box("tread", 0.28, 0.03, 0.75, i * 0.25, door[1] - 0.2 - i * 0.2, 0, { bevel: 0.004 });
     for (const s of [-1, 1]) {
@@ -265,7 +266,7 @@ export function jetBridge(k: Kit, wall: V3, rotunda: V3, door: V3) {
       k.box(YELLOW, len, 0.16, 0.03, (steps * 0.25) / 2 - 0.12, door[1] / 2 - 0.18, s * 0.39, { rz: -Math.atan2(0.2, 0.25), bevel: 0.004 });
       k.pipe(YELLOW, [[-0.1, door[1] + 0.8, s * 0.39], [steps * 0.25 - 0.2, 0.95, s * 0.39], [steps * 0.25 - 0.2, 0, s * 0.39]], 0.02, { bend: 0.1 });
     }
-  });
+  }));
 }
 
 export function controlTower(k: Kit) {

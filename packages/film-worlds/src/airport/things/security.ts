@@ -159,25 +159,43 @@ export const DESK_SCREENS = [-0.31, 0.31].map((z) => {
 });
 
 export function taskChair(k: Kit, fabric = "#2a2e35") {
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + 0.3;
-    k.at(0, 0, 0, -a, () => {
-      k.box("plastic#17181a", 0.29, 0.03, 0.045, 0.16, 0.07, 0, { rz: -0.1, bevel: 0.01 });
-      k.cyl("rubber", 0.028, 0.022, 0.29, 0.028, 0.014, { axis: "z", sides: 14 });
-      k.cyl("rubber", 0.028, 0.022, 0.29, 0.028, -0.014, { axis: "z", sides: 14 });
+  k.at(0, 0, 0, Math.PI / 2, () => {
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.3;
+      k.at(0, 0, 0, -a, () => {
+        k.box("plastic#17181a", 0.29, 0.03, 0.045, 0.16, 0.07, 0, { rz: -0.1, bevel: 0.01 });
+        k.cyl("rubber", 0.028, 0.022, 0.29, 0.028, 0.014, { axis: "z", sides: 14 });
+        k.cyl("rubber", 0.028, 0.022, 0.29, 0.028, -0.014, { axis: "z", sides: 14 });
+      });
+    }
+    k.cyl("chrome", 0.025, 0.3, 0, 0.1, 0, { sides: 16 });
+    k.box("plastic#17181a", 0.24, 0.05, 0.2, 0, 0.38, 0, { bevel: 0.015 });
+    k.extrude(`fabric${fabric}`, roundRect(0.47, 0.48, 0.09), 0.075, { bevel: 0.024, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0.468, 0) });
+    k.with(new THREE.Matrix4().makeRotationZ(-0.17).setPosition(0.24, 0.5, 0), () => {
+      k.box("plastic#17181a", 0.02, 0.3, 0.07, 0.04, -0.05, 0, { bevel: 0.006 });
+      k.extrude(`fabric${fabric}`, roundRect(0.44, 0.52, 0.1), 0.07, { bevel: 0.024, matrix: new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(0, 0.36, 0) });
     });
-  }
-  k.cyl("chrome", 0.025, 0.3, 0, 0.1, 0, { sides: 16 });
-  k.box("plastic#17181a", 0.24, 0.05, 0.2, 0, 0.38, 0, { bevel: 0.015 });
-  k.extrude(`fabric${fabric}`, roundRect(0.47, 0.48, 0.09), 0.075, { bevel: 0.024, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0.468, 0) });
-  k.with(new THREE.Matrix4().makeRotationZ(-0.17).setPosition(0.24, 0.5, 0), () => {
-    k.box("plastic#17181a", 0.02, 0.3, 0.07, 0.04, -0.05, 0, { bevel: 0.006 });
-    k.extrude(`fabric${fabric}`, roundRect(0.44, 0.52, 0.1), 0.07, { bevel: 0.024, matrix: new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(0, 0.36, 0) });
+    for (const s of [-1, 1]) {
+      k.pipe("plastic#17181a", [[0.08, 0.42, s * 0.2], [0.08, 0.42, s * 0.28], [0.06, 0.66, s * 0.28]], 0.013, { bend: 0.04 });
+      k.box("plastic#1b1c1e", 0.25, 0.025, 0.07, 0, 0.655, s * 0.28, { bevel: 0.01 });
+    }
   });
-  for (const s of [-1, 1]) {
-    k.pipe("plastic#17181a", [[0.08, 0.42, s * 0.2], [0.08, 0.42, s * 0.28], [0.06, 0.66, s * 0.28]], 0.013, { bend: 0.04 });
-    k.box("plastic#1b1c1e", 0.25, 0.025, 0.07, 0, 0.655, s * 0.28, { bevel: 0.01 });
-  }
+}
+
+export function laneScreen(k: Kit, x0: number, z0: number, x1: number, z1: number, gate = false) {
+  const length = Math.hypot(x1 - x0, z1 - z0);
+  const panes = Math.max(1, Math.round(length / 1.15));
+  const w = length / panes;
+  k.at(x0, 0, z0, -Math.atan2(z1 - z0, x1 - x0), () => {
+    for (let i = 0; i < panes; i++) k.box("glass#d6e8e4", w - 0.05, 1.72, 0.012, (i + 0.5) * w, 0.1, 0, { bevel: 0.001 });
+    for (let i = 0; i <= panes; i++) k.box("alu", 0.045, 1.87, 0.05, i * w, 0, 0, { bevel: 0.004 });
+    for (const [y, h, d] of [[0.05, 0.06, 0.05], [1.82, 0.05, 0.045]] as const) k.box("alu", length, h, d, length / 2, y, 0, { bevel: 0.004 });
+    if (!gate) return;
+    const [hinge, lock] = [(panes - 1) * w + 0.03, length - 0.06];
+    for (const y of [0.35, 1.5]) k.cyl("steel", 0.014, 0.12, hinge, y, 0.032, { sides: 14 });
+    k.box("steel", 0.09, 0.16, 0.06, lock, 0.96, 0, { bevel: 0.006 });
+    for (const s of [-1, 1]) k.pipe("steel", [[lock - 0.02, 1.04, s * 0.03], [lock - 0.02, 1.04, s * 0.075], [lock - 0.15, 1.04, s * 0.075]], 0.009, { bend: 0.02 });
+  });
 }
 
 export function metalDetector(k: Kit) {

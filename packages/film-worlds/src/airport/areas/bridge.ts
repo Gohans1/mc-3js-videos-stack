@@ -7,8 +7,11 @@ import { drawnKey, plateKey } from "../prints";
 import { text } from "../signs";
 import { airliner, DOORS } from "../things/aircraft";
 import { fireExtinguisher, serviceDoor } from "../things/building";
+import { baggageCart } from "../things/carts";
 import { notice } from "../things/clutter";
-import { entrySeen } from "./apron";
+import { entrySeen } from "../things/entry";
+import { groundPower, HOOD, pushbackTug } from "../things/ramp";
+import { APRON_SPEC, far, ground, LOUNGE, neighbours, STAND, terminalFront } from "./apron";
 
 export const BRIDGE = { gate: 1.2, rotunda: -4.2, a: [-5.9, -13.6], b: [-13.6, -22.1], cab: -24, door: -1.98 } as const;
 
@@ -16,14 +19,15 @@ export const BRIDGE_SPEC: AreaSpec = {
   name: "bridge",
   room: { min: [-2, 0, -25.8], max: [2, 3.4, 0] },
   eye: [0, 1.65, -23.6],
-  ramp: [[-25.8, 0], [BRIDGE.b[1], 0], [BRIDGE.a[0], BRIDGE.gate], [0, BRIDGE.gate]],
   spacing: 1.2,
   far: 2000,
   exposure: 1.7,
-  outside: OUTSIDE,
+  live: { centre: [0, 0, -14], radius: 24 },
+  outside: { ...APRON_SPEC.outside, night: { ...OUTSIDE.night, haze: { colour: "#07090d", density: 0.0014 } } },
 };
 
 const GROUND = -DOORS.l1.y0;
+const GATE_AT = 27;
 const PANEL = "laminate#d9d8d1";
 const STEEL = "paint#8d9498";
 
@@ -55,16 +59,18 @@ function tunnel(k: Kit, l: number, w: number, h: number, outer: boolean) {
   const step = l / Math.round(l / 1.2);
   for (const s of [-1, 1]) {
     const x = s * (w / 2);
-    for (let z = step / 2; z < l; z += step) {
+    const end = outer && s > 0 ? l - step : l;
+    if (end < l) staffDoor(k, x, l - step / 2, step, h);
+    for (let z = step / 2; z < end; z += step) {
       k.box(PANEL, 0.025, 0.86, step - 0.012, x, 0.1, -z, { bevel: 0.003 });
       k.box(PANEL, 0.025, h - 1.91, step - 0.012, x, 1.92, -z, { bevel: 0.003 });
       k.box("glass#cfdfdb", 0.012, 0.92, step - 0.05, x + s * 0.02, 0.98, -z, { bevel: 0 });
       k.box(STEEL, 0.05, 0.96, 0.05, x + s * 0.01, 0.96, -z + step / 2, { bevel: 0.004 });
     }
-    for (const y of [0.955, 1.9]) k.box("alu#a9adaf", 0.05, 0.03, l, x, y, -l / 2, { bevel: 0.004 });
-    k.box("steel", 0.02, 0.1, l, x - s * 0.018, 0, -l / 2, { bevel: 0.003 });
-    k.pipe("steel", [[x - s * 0.075, 0.92, -0.25], [x - s * 0.075, 0.92, -l + 0.25]], 0.02, { sides: 16 });
-    for (let z = 0.5; z < l; z += 1.2) k.box("steel", 0.07, 0.014, 0.03, x - s * 0.04, 0.9, -z, { bevel: 0.003 });
+    for (const y of [0.955, 1.9]) k.box("alu#a9adaf", 0.05, 0.03, end, x, y, -end / 2, { bevel: 0.004 });
+    k.box("steel", 0.02, 0.1, end, x - s * 0.018, 0, -end / 2, { bevel: 0.003 });
+    k.pipe("steel", [[x - s * 0.02, 0.92, -0.25], [x - s * 0.075, 0.92, -0.25], [x - s * 0.075, 0.92, -end + 0.1], [x - s * 0.02, 0.92, -end + 0.1]], 0.02, { sides: 16, bend: 0.03 });
+    for (let z = 0.5; z < end - 0.2; z += 1.2) k.box("steel", 0.07, 0.014, 0.03, x - s * 0.04, 0.9, -z, { bevel: 0.003 });
   }
   if (!outer) return;
   k.box("tread", w, 0.02, 0.5, 0, 0, -0.1, { rx: 0.02, bevel: 0.003 });
@@ -74,6 +80,15 @@ function tunnel(k: Kit, l: number, w: number, h: number, outer: boolean) {
     k.print("print_hazard", 1.9, 0.05, s * (w / 2 - 0.152), 1.1, 0, { ry: -s * (Math.PI / 2), rz: Math.PI / 2, repeat: 3 });
   }
   k.box(STEEL, w, h - 2.18, 0.06, 0, 2.18, 0, { bevel: 0.006 });
+}
+
+function staffDoor(k: Kit, x: number, z: number, bay: number, h: number) {
+  const w = 0.75;
+  const side = (bay - w - 0.1) / 2;
+  for (const s of [-1, 1]) k.box(PANEL, 0.03, h, side, x, 0, -z + (s * (bay - side)) / 2, { bevel: 0.003 });
+  k.box(PANEL, 0.03, h - 2.05, w + 0.1, x, 2.05, -z, { bevel: 0.003 });
+  serviceDoor(k, x, -z, { ry: -Math.PI / 2, w, h: 2, colour: "#8d9498", vision: true });
+  k.print(plateKey("AIRSIDE - STAFF ONLY", 0.5, 0.1, "#b3241c", "#ffffff"), 0.5, 0.1, x - 0.018, 2.2, -z, { ry: -Math.PI / 2 });
 }
 
 function gate(k: Kit) {
@@ -153,6 +168,9 @@ function cab(k: Kit) {
     notice(k, "hands", 1.7, 1.45, 0.4, { ry: -Math.PI / 2, scale: 0.9 });
     k.pipe("paint#d8a512", [[0.1, 0.95, -w / 2 + 0.05], [0.1, 0.72, -w / 2 + 0.6], [0.1, 0.95, -w / 2 + 1.1]], 0.008, { bend: 0.3 });
     k.cyl("steel", 0.02, 1, 0.1, 0, -w / 2 + 1.1, { sides: 14 });
+    k.box("paint#b3b7b8", 0.46, h, 0.05, -1.22, 0, -w / 2, { bevel: 0.004 });
+    for (const s of [-1, 1]) k.box("paint#b3b7b8", 0.05, h, 0.3, -1.42, 0, s * (w / 2 - 0.13), { bevel: 0.004 });
+    k.box("paint#b3b7b8", 0.05, h - 2.4, w, -1.42, 2.4, 0, { bevel: 0.004 });
     k.box(STEEL, 0.36, 0.34, 2.9, -1.35, h - 0.36, 0, { bevel: 0.015 });
     for (const s of [-1, 1]) k.box(STEEL, 0.14, h - 0.3, 0.12, -1.35, 0, s * 1.42, { bevel: 0.01 });
     k.print("print_hazard", 2.7, 0.08, -1.7, 0.0125, 0, { rx: -Math.PI / 2, ry: Math.PI / 2, repeat: 3 });
@@ -170,8 +188,6 @@ function cab(k: Kit) {
       k.extrude("fabric#1d1f22", hoop, 0.08, { bevel: 0.03, matrix: new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-1.45 - i * 0.075, -0.08, 0) });
     }
   });
-  serviceDoor(k, 1.02, -21.2, { ry: -Math.PI / 2, w: 0.75, h: 2, colour: "#8d9498", vision: true });
-  k.print(plateKey("AIRSIDE - STAFF ONLY", 0.5, 0.1, "#b3241c", "#ffffff"), 0.5, 0.1, 0.96, 2.2, -21.2, { ry: -Math.PI / 2 });
 }
 
 function consoleDesk(k: Kit) {
@@ -202,15 +218,19 @@ function consoleDesk(k: Kit) {
 
 function outside(k: Kit) {
   const l1 = DOORS.l1;
-  k.at(BRIDGE.door - 1.72, GROUND, BRIDGE.cab + (l1.s0 + l1.s1) / 2, Math.PI, () => {
+  const plane = [BRIDGE.door - 1.72, BRIDGE.cab - HOOD + (l1.s0 + l1.s1) / 2] as const;
+  k.at(plane[0], GROUND, plane[1], Math.PI, () => {
     airliner(k, { open: ["l1"] });
-    entrySeen(k);
+    entrySeen(k, 3);
   });
-  k.floor("slab#9b9991", -90, -130, 90, 4, GROUND);
-  for (let x = -90; x < 90; x += 7.5) k.box("rubber#4c4b48", 0.022, 0.002, 134, x, GROUND - 0.0008, -63, { bevel: 0 });
-  for (let z = -126; z < 0; z += 7.5) k.box("rubber#4c4b48", 180, 0.002, 0.022, 0, GROUND - 0.0008, z, { bevel: 0 });
-  k.floor("grass", -400, -600, 400, -130, GROUND - 0.05);
-  for (const s of [-1, 1]) k.box("block#bab7af", 60, 9, 0.3, s * 36, GROUND, 0.3, { bevel: 0 });
-  for (const s of [-1, 1]) for (let x = 9; x < 60; x += 2) k.box("glassDark#4d5b61", 1.9, 3.4, 0.05, s * x, 1.4, 0.1, { bevel: 0 });
-  k.box("paint#e2e3de", 140, 0.4, 5, 0, 5.6, 1, { bevel: 0.03 });
+  k.at(plane[0] - STAND.x, GROUND, plane[1] - STAND.noseZ, 0, () => {
+    ground(k);
+    far(k);
+    neighbours(k, -4.4);
+    k.at(STAND.x, 0, -20.9, Math.PI, () => pushbackTug(k));
+    k.at(STAND.x - 4.4, 0, -26.4, -0.5, () => groundPower(k));
+    for (let i = 0; i < 3; i++) k.at(-3.4, 0, -29 - i * 3.7, Math.PI / 2, () => baggageCart(k, { covered: i > 0, number: 371 + i }));
+  });
+  k.at(-GATE_AT, BRIDGE.gate - LOUNGE.floor - 0.025, 0.35 - STAND.front, 0, () => terminalFront(k, false, GATE_AT));
+  k.box("wall#d6d3ca", 12, 2.1, 0.2, 0, BRIDGE.gate + 3.4, 0.1, { bevel: 0 });
 }

@@ -32,7 +32,7 @@ export async function interviewRoom(renderer: THREE.WebGLRenderer, opts: BuildOp
   k.at(TX - 0.1, 0, TZ - 0.95, 0.12, () => plainChair(k));
   k.at(TX - 0.25, 0, TZ + 0.95, Math.PI - 0.1, () => plainChair(k));
   k.at(TX + 0.45, 0, TZ + 1.05, Math.PI + 0.25, () => plainChair(k));
-  k.at(3.6, 0, 0.6, -2.4, () => taskChair(k));
+  k.at(3.6, 0, 0.6, -0.83, () => taskChair(k));
   k.at(2.35, 0, 0.3, 0, () => wasteBin(k, false));
   const top = 0.752;
   k.at(TX - 0.2, top, TZ + 0.22, 0.1, () => papers(k, 9, 11));

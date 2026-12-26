@@ -90,7 +90,7 @@ function shell(k: Kit) {
   for (let x = 0; x < W - 0.01; x += 0.2) k.box("paint#e4e4df", 0.192, 0.02, D, x + 0.1, H, D / 2, { bevel: 0.004 });
   for (let i = 0; i * PITCH < W - 1; i++) for (const z of [0.75, 2.6, 4.5]) if (z > 1 || i < N) downlight(k, S0 + (i + 0.5) * PITCH, H - 0.002, z, 34);
   k.box("alu#c4c7c9", 0.12, 0.06, 4.6, W - 0.3, H - 0.06, 2.9, { bevel: 0.004 });
-  k.box("glow30#fff2e0", 0.08, 0.006, 4.54, W - 0.3, H - 0.067, 2.9, { bevel: 0 });
+  k.box("glow14#fff2e0", 0.08, 0.006, 4.54, W - 0.3, H - 0.067, 2.9, { bevel: 0 });
   for (const x of [2.4, 6]) sprinkler(k, x, H, 3.6);
   k.cyl("steel#8d9190", 0.07, 0.004, 4.2, 0.001, 3.6, { sides: 28 });
   for (let i = 0; i < 5; i++) k.box("rubber#0f1011", 0.09, 0.001, 0.008, 4.2, 0.0052, 3.572 + i * 0.014, { bevel: 0 });

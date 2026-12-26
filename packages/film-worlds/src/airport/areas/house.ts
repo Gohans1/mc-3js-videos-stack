@@ -10,7 +10,7 @@ import { lawn } from "../things/woods";
 export const STREET = { kerb: -9.2, far: -16.4, lamp: [7.6, 6.4, -8.6], drive: [-4.95, -1.55] } as const;
 
 const MOOD: Record<Daylight, [number, number, number]> = { day: [0.02, 0.02, 0.02], sunset: [0.55, 0.5, 0.45], night: [1, 0.95, 0.88] };
-const LAMP = { at: STREET.lamp, to: [6.4, 0, -10.2], candela: 420, colour: [1, 0.78, 0.5], angle: 1.15 } as const;
+const LAMP = { at: STREET.lamp, to: [6.4, 0, -10.2], candela: 24, colour: [1, 0.78, 0.5], angle: 1.15 } as const;
 const outside = Object.fromEntries(
   Object.entries(OUTSIDE).map(([d, sky]) => [d, { ...sky, mood: MOOD[d as Daylight], ...(d === "night" ? { spots: [{ ...LAMP, at: [...LAMP.at], to: [...LAMP.to], colour: [...LAMP.colour] }] } : {}) }]),
 ) as Record<Daylight, SkyLight>;

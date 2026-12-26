@@ -1,17 +1,19 @@
 import * as THREE from "three";
 
 import { type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
-import { AIRLINE, flightTable } from "../flights";
+import { flightTable } from "../flights";
 import type { Kit } from "../kit";
 import { model, scannedBag } from "../models";
 import { drawnKey, plateKey } from "../prints";
-import { panel, pictogram, text } from "../signs";
+import { panel, text } from "../signs";
 import { advert } from "../things/adverts";
 import { customsBench, customsChannel } from "../things/border";
 import { binStation, domeCamera, fireExtinguisher, glassScreen, linearLamp, serviceDoor, skirting, sprinkler } from "../things/building";
 import { clipboard, gloveBox, laptop, notice, paperCup, signPost, sprayBottle, standMat, wasteBin, wornFloor } from "../things/clutter";
 import { BAGS, bag } from "../things/luggage";
 import { mug, papers } from "../things/office";
+import { exitSign, hangingSign } from "../things/overhead";
+import { passage } from "../things/passage";
 import { taskChair, xray } from "../things/security";
 import { beamSeats, curtainWall, lightBox, planter, slidingDoors, AGENT_SCREEN, trolley } from "../things/terminal";
 import { ARRIVALS } from "./reclaim";
@@ -23,7 +25,8 @@ export const ARRIVALS_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [ARRIVE.width, ARRIVE.high, ARRIVE.depth] },
   eye: [15, 1.7, 23],
   spacing: 2.1,
-  exposure: 2.5,
+  exposure: 2,
+  live: { centre: [15, 2, 24], radius: 30 },
   outside: OUTSIDE,
 };
 
@@ -41,24 +44,23 @@ export async function arrivalsHall(renderer: THREE.WebGLRenderer, opts: BuildOpt
 
 function customs(stage: Stage) {
   const k = stage.kit;
-  k.floor("terrazzo#c9c7c1", 0, -4, W, M, 0);
-  for (let z = -4; z <= M; z += 0.9) k.box("rubber#807e78", W, 0.0012, 0.004, W / 2, -0.0004, z, { bevel: 0 });
-  for (let x = 0; x <= W; x += 0.9) k.box("rubber#807e78", 0.004, 0.0012, M + 4, x, -0.0004, M / 2 - 2, { bevel: 0 });
+  k.floor("terrazzo#c9c7c1", 0, -0.12, W, M, 0);
+  for (let z = 0.5; z <= M; z += 0.9) k.box("rubber#807e78", W, 0.0012, 0.004, W / 2, -0.0004, z, { bevel: 0 });
+  for (let x = 0; x <= W; x += 0.9) k.box("rubber#807e78", 0.004, 0.0012, M, x, -0.0004, M / 2, { bevel: 0 });
   k.wall("wall#d8d6cf", 0, 0, W, 0, 0, L + 0.6, 0.24, [{ u0: 4, u1: 26, v0: 0, v1: 2.7 }]);
-  k.box("wood#a98f6c", W, 3, 0.1, W / 2, 0, -4.05);
-  k.floor("paint#e0dfda", 0, -4, W, 0, 2.95, true);
-  for (let x = 3; x < W; x += 5) linearLamp(k, 3, x, 2.9, -2, "x", 15);
+  k.at(15, 0, -0.12, 0, () => passage(k, 22, 2.7, { wings: [4, 4] }));
+  exitSign(k, W - 0.05, 2.34, 9.8, { ry: -Math.PI / 2 });
   for (const s of [0, 1]) {
     const x = s ? W : 0;
     const f = s ? -1 : 1;
-    k.box("wall#d8d6cf", 0.2, L + 0.6, M + 4, x - f * 0.1, 0, M / 2 - 2, { bevel: 0 });
-    for (let z = -4; z < M - 0.1; z += 1.5) k.box("laminate#dcdad2", 0.02, L - 0.16, 1.49, x + f * 0.011, 0.13, z + 0.75, { bevel: 0.002 });
-    skirting(k, "steel", x + f * 0.025, -4, x + f * 0.025, M, 0.12);
+    k.box("wall#d8d6cf", 0.2, L + 0.6, M, x - f * 0.1, 0, M / 2, { bevel: 0 });
+    for (let z = 0; z < M - 0.1; z += 1.5) k.box("laminate#dcdad2", 0.02, L - 0.16, 1.49, x + f * 0.011, 0.13, z + 0.75, { bevel: 0.002 });
+    skirting(k, "steel", x + f * 0.025, 0, x + f * 0.025, M, 0.12);
   }
   k.floor("paint#dfdfda", 0, 0, W, M, L, true);
   for (let x = 0.6; x < W; x += 0.6) k.box("rubber#9b9b96", 0.004, 0.002, M, x, L - 0.001, M / 2, { bevel: 0 });
   for (let z = 0.6; z < M; z += 0.6) k.box("rubber#9b9b96", W, 0.002, 0.004, W / 2, L - 0.001, z, { bevel: 0 });
-  for (const z of [2.7, 5.7, 8.7]) for (let x = 2.7; x < W; x += 3.6) linearLamp(k, 2.4, x, L - 0.05, z, "x", 24, 0.12);
+  for (const z of [2.7, 5.7, 8.7]) for (let x = 2.7; x < W; x += 3.6) linearLamp(k, 2.4, x, L - 0.05, z, "x", 11, 0.12);
   for (const [x, z] of [[6, 4.2], [15, 7.2], [24, 4.2]] as const) domeCamera(k, x, L - 0.002, z);
   k.at(RX, 0, 1.2, Math.PI, () => customsChannel(k, true, 4.6));
   k.at(GX, 0, 1.2, Math.PI, () => customsChannel(k, false, 4.6));
@@ -115,7 +117,7 @@ function hall(stage: Stage) {
   for (let z = M + 0.2; z < D; z += 0.4) k.box("paint#e4e4df", W, 0.24, 0.03, W / 2, H, z, { bevel: 0.004 });
   for (let z = M + 2; z < D; z += 3.2) for (let x = 2.4; x < W; x += 4.2) {
     k.cyl("paint#e4e4df", 0.13, 0.2, x, H - 0.04, z, { sides: 32, bevel: 0.01 });
-    k.cyl("glow75#fff1dd", 0.108, 0.004, x, H - 0.045, z, { sides: 28 });
+    k.cyl("glow130#fff1dd", 0.108, 0.004, x, H - 0.045, z, { sides: 28 });
   }
   for (const [x, z] of [[4, 17.2], [26, 17.2], [15, 28.4]] as const) domeCamera(k, x, H, z);
   for (let x = 4.5; x < W; x += 7) for (const z of [18, 26]) sprinkler(k, x, H, z);
@@ -137,19 +139,10 @@ function hall(stage: Stage) {
   serviceDoor(k, 0.075, 31.6, { ry: Math.PI / 2, colour: "#c9c8c2" });
   k.box("paint#22282e", 5, 2.1, 0.16, (RX + GX) / 2, 2.98, M + 0.25, { bevel: 0.012 });
   stage.add(panel(4.84, 1.96, flightTable(ARRIVALS, "Arrivals", { arrivals: true }), { x: (RX + GX) / 2, y: 4.03, z: M + 0.335 }, { lit: 1, pxPerM: 380 }), "Arrivals board");
-  for (const [x, words, icon] of [[7, "Taxis and buses", "person"], [23, "Car hire   Trains", "bag"]] as const) {
-    k.box("paint#15293d", 4.2, 0.62, 0.14, x, 3.5, 24, { bevel: 0.01 });
-    for (const s of [-1.7, 1.7]) k.cyl("alu", 0.01, H - 4.12, x + s, 4.12, 24, { sides: 8 });
-    for (const s of [1, -1]) stage.add(panel(4.12, 0.56, (c, w, h) => {
-      c.fillStyle = "#15293d";
-      c.fillRect(0, 0, w, h);
-      c.fillStyle = AIRLINE.gold;
-      c.fillRect(0, 0, h, h);
-      pictogram[icon]!(c, h / 2, h / 2, h * 0.7, "#15293d");
-      text(c, words, h * 1.3, h * 0.53, h * 0.44, { max: w - h * 2.4 });
-      pictogram.arrow!(c, w - h * 0.6, h / 2, h * 0.7, "#ffffff");
-    }, { x, y: 3.81, z: 24 + s * 0.072, ry: s > 0 ? 0 : Math.PI }, { lit: 0.95, pxPerM: 260 }), `Sign: ${words}`);
-  }
+  hangingSign(stage, [7, 3.5, 24], 4.2, H, { back: { words: "Taxis, buses, trains", icon: "person", way: "ahead" }, front: { words: "Currency exchange", icon: "person", way: "left" } });
+  hangingSign(stage, [23, 3.5, 24], 3.4, H, { back: { words: "Car hire", icon: "bag", way: "left" }, front: { words: "Car hire", icon: "bag", way: "right" } });
+  for (const x of [9, 21]) exitSign(k, x, 3.2, D - 0.7, { ceiling: H });
+  exitSign(k, 0.06, 2.34, 31.6, { ry: Math.PI / 2 });
 }
 
 const FIRMS = [
@@ -177,7 +170,7 @@ function desks(stage: Stage) {
       k.box("plastic#17191b", 0.5, 0.31, 0.03, x, 1.2, -0.12, { rx: -0.1, bevel: 0.006 });
       k.box("plastic#17191b", 0.05, 0.12, 0.04, x, 1.09, -0.12);
       k.print(AGENT_SCREEN, 0.47, 0.28, x, 1.357, -0.138, { ry: Math.PI, rx: 0.1 });
-      k.at(x, 0, -1, Math.PI, () => taskChair(k, "#2a2e35"));
+      k.at(x, 0, -1, x * 0.2, () => taskChair(k, "#2a2e35"));
     }
     k.at(0.05, 1.09, 0.12, 0.3, () => papers(k, 8, f.name.length));
     k.at(1.3, 1.09, 0.1, 0, () => mug(k, f.colour));

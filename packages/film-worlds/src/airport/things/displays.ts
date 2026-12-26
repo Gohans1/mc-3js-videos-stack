@@ -347,13 +347,13 @@ const COUNTERS: readonly (readonly [number, (s: FlightState) => string])[] = [
   [0.193, (s) => String(Math.round(s.selected.heading)).padStart(3, "0")],
 ];
 
-export function displays(state: (t: number) => FlightState = cruise, lit = 1) {
+export function displays(state: (t: number) => FlightState = cruise) {
   const group = new THREE.Group();
   group.name = "Displays";
   const updates: ((t: number) => void)[] = [];
   for (const [name, f] of Object.entries(FACES))
     for (const [x, y, z, w, h, rx] of f.places) {
-      const s = screen(w, h, (c, pw, ph, t) => f.draw(c, pw, ph, state(t), t), { x, y, z, rx }, { lit: 0.95 * lit, pxPerM: f.pxPerM, key: (t) => Math.floor(t * f.rate) });
+      const s = screen(w, h, (c, pw, ph, t) => f.draw(c, pw, ph, state(t), t), { x, y, z, rx }, { lit: 0.95, pxPerM: f.pxPerM, key: (t) => Math.floor(t * f.rate) });
       s.mesh.name = name;
       group.add(s.mesh);
       updates.push(s.update);
@@ -363,7 +363,7 @@ export function displays(state: (t: number) => FlightState = cruise, lit = 1) {
       c.fillStyle = "#050403";
       c.fillRect(0, 0, w, h);
       text(c, value(state(t)), w * 0.94, h * 0.54, h * 0.94, { align: "right", colour: "#fff4e2", font: "Consolas, monospace" });
-    }, { x, y: 0.957, z: 1.9985 }, { lit: 1.2 * lit, pxPerM: 6000, key: (t) => Math.floor(t * 2) });
+    }, { x, y: 0.957, z: 1.9985 }, { lit: 1.2, pxPerM: 6000, key: (t) => Math.floor(t * 2) });
     group.add(s.mesh);
     updates.push(s.update);
   }

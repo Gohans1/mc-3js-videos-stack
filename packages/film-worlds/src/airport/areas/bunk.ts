@@ -1,11 +1,17 @@
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type BuildOptions, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { shellGeometry } from "../things/luggage";
 
 export const BUNK = { half: 1.95, length: 6.3, height: 1.32, aisle: 0.34, bed: 1.95 } as const;
+
+const berthAt = (n: number) => 0.22 + Math.floor(n / 2) * (BUNK.bed + 0.06);
+const spots: SkyLight["spots"] = [0, 3].map((n) => {
+  const side = n % 2 ? 1 : -1;
+  return { at: [side * 1.28 - 0.095, 0.7, berthAt(n) + 0.122], to: [side * 1.2, 0.3, berthAt(n) + 0.55], candela: 0.35, colour: [1, 0.85, 0.66], angle: 0.5, shadow: false };
+});
 
 export const BUNK_SPEC: AreaSpec = {
   name: "bunk",
@@ -13,7 +19,7 @@ export const BUNK_SPEC: AreaSpec = {
   eye: [0, 0.8, 0.9],
   spacing: 0.6,
   exposure: { day: 2.6, sunset: 3, night: 5 },
-  outside: { day: { mood: [1, 0.92, 0.82] }, sunset: { mood: [0.5, 0.36, 0.28] }, night: { mood: [0.05, 0.09, 0.2] } },
+  outside: { day: { mood: [1, 0.92, 0.82], spots }, sunset: { mood: [0.5, 0.36, 0.28], spots }, night: { mood: [0.05, 0.09, 0.2], spots } },
 };
 
 const { half: X, length: L, height: H, aisle: A, bed: B } = BUNK;
@@ -24,7 +30,7 @@ export async function bunk(renderer: THREE.WebGLRenderer, opts: BuildOptions = {
   const stage = new Stage();
   const k = stage.kit;
   shell(k);
-  for (let i = 0; i < 3; i++) for (const s of [-1, 1]) berth(k, s, 0.22 + i * (B + 0.06), i * 2 + (s > 0 ? 1 : 0));
+  for (let i = 0; i < 3; i++) for (const s of [-1, 1]) berth(k, s, berthAt(i * 2), i * 2 + (s > 0 ? 1 : 0));
   entry(k);
   return stage.finish(renderer, BUNK_SPEC, opts);
 }
@@ -100,7 +106,7 @@ function berth(k: Kit, s: number, z0: number, n: number) {
     for (let i = 0; i < 3; i++) k.box(i ? "plastic#8b8f90" : "glow1.4#8fd0ff", 0.018, 0.018, 0.005, -0.15 + i * 0.027, 0.05, 0.013, { bevel: 0.002 });
     k.pipe("rubber#1c1d1f", [[-0.12, 0.13, 0.012], [-0.12, 0.17, 0.06], [-0.1, 0.13, 0.13]], 0.006, { bend: 0.05, sides: 8 });
     k.cyl("plastic#26282a", 0.017, 0.05, -0.095, 0.095, 0.14, { r2: 0.012, sides: 18 });
-    k.cyl(`mood${n % 3 ? 16 : 60}#ffffff`, 0.012, 0.004, -0.095, 0.093, 0.14, { sides: 16, bevel: 0 });
+    k.cyl(n % 3 ? "plastic#8d9294" : "glow60#ffd9a8", 0.012, 0.004, -0.095, 0.093, 0.14, { sides: 16, bevel: 0 });
   });
   if (n < 2) k.box(LINING, 0.02, 0.5, 0.3, s * (X - 0.03), 0.3, z0 + 0.2, { bevel: 0.004 });
   if (z0 > 1) {

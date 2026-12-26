@@ -16,20 +16,20 @@ export interface Flight {
 const row = (time: string, flight: string, to: string, gate: string, desk: string, status = "On time", colour = "#d5dee6"): Flight => ({ time, flight, to, gate, desk, status, colour });
 
 export const DEPARTURES: readonly Flight[] = [
-  row("14:05", "HV 0087", "Tessin Vale", "9", "01-04", "Departed", "#8d9aa6"),
-  row("14:20", "SA 2199", "Port Selwyn", "14", "17-20", "Closed", "#e07b6a"),
-  row("14:35", "NW 0412", "Kestrel Bay", "12", "09-14", "Boarding", "#7fd08a"),
-  row("14:50", "NW 0418", "Larmont", "11", "09-14", "Boarding", "#7fd08a"),
-  row("15:05", "SA 2207", "Orbrook", "16", "17-20"),
-  row("15:20", "HV 0091", "Tessin Vale", "8", "01-04"),
-  row("15:35", "NW 0430", "Halden Ridge", "12", "09-14", "Delayed 16:10", "#f0b43c"),
-  row("15:40", "KE 0552", "Marrow Point", "21", "05-08"),
-  row("16:00", "NW 1207", "Selwick Sound", "10", "09-14"),
-  row("16:15", "SA 2215", "Dunmere", "15", "17-20"),
-  row("16:30", "KE 0558", "New Carrow", "22", "05-08"),
-  row("16:45", "NW 0442", "Vantry", "12", "09-14"),
-  row("17:05", "HV 0099", "Ashcombe", "7", "01-04"),
-  row("17:20", "NW 1215", "Coral Heath", "11", "09-14"),
+  row("14:05", "HV 0087", "Tessin Vale", "9", "23-26", "Departed", "#8d9aa6"),
+  row("14:20", "SA 2199", "Port Selwyn", "14", "31-34", "Closed", "#e07b6a"),
+  row("14:35", "NW 0412", "Kestrel Bay", "12", "07-20", "Boarding", "#7fd08a"),
+  row("14:50", "NW 0418", "Larmont", "11", "07-20", "Boarding", "#7fd08a"),
+  row("15:05", "SA 2207", "Orbrook", "16", "31-34", "Go to gate", "#7fd08a"),
+  row("15:20", "HV 0091", "Tessin Vale", "8", "23-26", "Go to gate", "#7fd08a"),
+  row("15:35", "NW 0430", "Halden Ridge", "12", "07-20", "Delayed 16:10", "#f0b43c"),
+  row("15:40", "KE 0552", "Marrow Point", "21", "27-30"),
+  row("16:00", "NW 1207", "Selwick Sound", "10", "07-20"),
+  row("16:15", "SA 2215", "Dunmere", "15", "31-34"),
+  row("16:30", "KE 0558", "New Carrow", "22", "27-30"),
+  row("16:45", "NW 0442", "Vantry", "12", "07-20"),
+  row("17:05", "HV 0099", "Ashcombe", "7", "23-26"),
+  row("17:20", "NW 1215", "Coral Heath", "11", "07-20"),
 ];
 
 export const flightTable =

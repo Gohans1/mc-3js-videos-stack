@@ -8,17 +8,21 @@ import { plateKey } from "../prints";
 import { airliner, DOORS } from "../things/aircraft";
 import { ridge } from "../things/airfield";
 import { serviceDoor } from "../things/building";
+import { entrySeen } from "../things/entry";
 import { baggageCart, chock, cone, uldContainer, uldDolly } from "../things/carts";
 import { BAGS, lyingBag } from "../things/luggage";
-import { barrier, beltLoader, containerLoader, controlTower, groundPower, jetBridge, lightMast, LOADER, pushbackTug, towbar } from "../things/ramp";
+import { barrier, beltLoader, containerLoader, controlTower, groundPower, HOOD, jetBridge, lightMast, LOADER, pushbackTug, towbar } from "../things/ramp";
 import { curtainWall } from "../things/terminal";
 import { plant, treeLine } from "../things/woods";
 
 export const LOUNGE = { x0: -18, x1: 42, z0: -12, z1: 9, floor: 5.4, ceiling: 5 } as const;
 export const STAND = { x: 8, noseZ: -24, front: -12, taxiway: -112, runway: -290 } as const;
 
+const STANDS = [[-44, 11], [STAND.x, 12], [52, 14]] as const;
+
 export const parked = (x: number, y: number, z: number): [number, number, number] => [STAND.x - x, y, STAND.noseZ - z];
 
+const MASTS = [-60, -17, 31, 76] as const;
 const mast = (x: number) => ({ at: [x, 17.6, -21] as [number, number, number], to: [x * 0.35 + 5, 0, -44] as [number, number, number], candela: 2200, colour: [1, 0.93, 0.8] as [number, number, number], angle: 0.95 });
 
 export const APRON_SPEC: AreaSpec = {
@@ -33,7 +37,7 @@ export const APRON_SPEC: AreaSpec = {
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.0011 } },
     sunset: { ...OUTSIDE.sunset, haze: { colour: "#c98f6a", density: 0.0016 } },
-    night: { ...OUTSIDE.night, spots: [mast(-17), mast(31)], haze: { colour: "#07090d", density: 0.0014 } },
+    night: { ...OUTSIDE.night, spots: MASTS.map(mast), haze: { colour: "#07090d", density: 0.0014 } },
   },
 };
 
@@ -50,7 +54,8 @@ export async function airside(stage: Stage, renderer: THREE.WebGLRenderer, { for
   k.at(STAND.x, 0, STAND.noseZ, Math.PI, () => airliner(k, { open: ["l1", "holdFront", "holdAft"] }));
   insides(k, forwardHold);
   const door = DOORS.l1;
-  jetBridge(k, [27, 5.2, -12.4], [27, 4.45, -19.5], parked(-1.72, door.y0, (door.s0 + door.s1) / 2) as [number, number, number]);
+  const [dx, dy, dz] = parked(-1.72, door.y0, (door.s0 + door.s1) / 2);
+  jetBridge(k, 12, [27, 5.2, -12.4], [27, 4.45, -19.5], [dx, dy, dz + HOOD]);
   neighbours(k);
   far(k);
   masts(k);
@@ -58,17 +63,24 @@ export async function airside(stage: Stage, renderer: THREE.WebGLRenderer, { for
   await plant(stage, renderer, treeLine(-880, 880, -470, 420, 77));
 }
 
-function ground(k: Kit) {
+export function ground(k: Kit) {
   const slab = 7.5;
-  k.floor("slab#9b9991", -150, -100, 150, -12, 0);
-  for (let x = -150 + slab / 2; x < 150; x += slab) k.box("rubber#4c4b48", 0.022, 0.002, 88, x, -0.0008, -56, { bevel: 0 });
-  for (let z = -98; z < -12; z += slab) k.box("rubber#4c4b48", 300, 0.002, 0.022, 0, -0.0008, z, { bevel: 0 });
+  k.floor("slab#9b9991", -150, -100, 150, -9.9, 0);
+  k.floor("asphalt#4f4e4a", -150, -9.9, 150, 60, -0.02);
+  k.floor("grass", -150, 60, 150, 200, -0.06);
+  for (const [a, b] of [[-150, -62], [74, 150]] as const) {
+    k.box("block#b9b8b1", b - a, 2.4, 0.2, (a + b) / 2, 0, -9.6, { bevel: 0.01 });
+    k.box("concrete#a5a39b", b - a, 0.08, 0.3, (a + b) / 2, 2.4, -9.6, { bevel: 0.01 });
+  }
+  for (let x = -150 + slab / 2; x < 150; x += slab) k.box("rubber#4c4b48", 0.022, 0.002, 90, x, -0.0008, -55, { bevel: 0 });
+  for (let z = -98; z < -10; z += slab) k.box("rubber#4c4b48", 300, 0.002, 0.022, 0, -0.0008, z, { bevel: 0 });
   const paint = (w: number, d: number, x: number, z: number, colour = "#d8a512", ry = 0) => k.box(`paint${colour}`, w, 0.002, d, x, 0.0006, z, { bevel: 0, ry });
   for (const z of [-13.2, -19.4]) paint(300, 0.15, 0, z, "#dcdcd6");
   for (let x = -148; x < 148; x += 4) paint(2, 0.12, x, -16.3, "#dcdcd6");
-  for (const x of [-36, STAND.x, 52]) {
+  for (const [x, number] of STANDS) {
+    k.print(plateKey(String(number), 2.6, 2.6, "#d8a512", "#1b1c1e"), 2.6, 2.6, x + 3.4, 0.004, -66, { rx: -Math.PI / 2, ry: Math.PI });
     paint(0.18, 78, x, -61);
-    paint(0.32, 78, x, -61.001, "#26282a");
+    for (const s of [-1, 1]) paint(0.07, 78, x + s * 0.125, -61, "#26282a");
     for (const [z, words] of [[-28, "737"], [-29.6, "A320"]] as const) {
       paint(2.4, 0.18, x, z);
       k.print(plateKey(words, 0.9, 0.4, "#d8a512", "#1b1c1e"), 0.9, 0.4, x + 1.9, 0.004, z, { rx: -Math.PI / 2, ry: Math.PI });
@@ -80,7 +92,6 @@ function ground(k: Kit) {
     paint(41, 0.15, x, -22, "#b52a1c");
     paint(41, 0.15, x, -68, "#b52a1c");
   }
-  k.print(plateKey("12", 2.6, 2.6, "#d8a512", "#1b1c1e"), 2.6, 2.6, STAND.x + 3.4, 0.004, -66, { rx: -Math.PI / 2, ry: Math.PI });
   for (const [x, z, w, d] of [[-19, -28, 8, 12], [-19, -44, 8, 14]] as const) {
     for (const s of [-1, 1]) {
       paint(0.12, d, x + (s * w) / 2, z, "#dcdcd6");
@@ -112,7 +123,7 @@ function ground(k: Kit) {
     for (const s of [-0.75, 0.75]) k.stain("stain_tyre", 0.8, 13, x + Math.cos(ry) * s, z - Math.sin(ry) * s, 0.0045, ry);
 }
 
-export function terminalFront(k: Kit, lounge: boolean) {
+export function terminalFront(k: Kit, lounge: boolean, gate?: number) {
   const z = STAND.front;
   const [x0, x1] = [-62, 74];
   const w = x1 - x0;
@@ -134,7 +145,7 @@ export function terminalFront(k: Kit, lounge: boolean) {
   for (const x of [-26, 20, 33, 60]) serviceDoor(k, x, z + 1.82, { ry: Math.PI, colour: "#6f7d86" });
   k.box("paint#d9dad5", w, 0.55, 9, cx, 4.85, z + 4.5, { bevel: 0.02 });
   for (let x = x0 + 4; x < x1; x += 8) k.box("concrete#b0ada5", 0.6, 4.9, 0.6, x, 0, z + 0.7, { bevel: 0.03 });
-  const parts: [number, number][] = lounge ? [[x0, LOUNGE.x0], [LOUNGE.x1, x1]] : [[x0, x1]];
+  const parts: [number, number][] = lounge ? [[x0, LOUNGE.x0], [LOUNGE.x1, x1]] : gate === undefined ? [[x0, x1]] : [[x0, gate - 6], [gate + 6, x1]];
   for (const [a, b] of parts) k.at((a + b) / 2, 5.4, z, 0, () => curtainWall(k, b - a, 5.4, { module: 2, transoms: [2.7], sill: 0.4, frame: "paint#4b5257" }));
   k.box("paint#e2e3de", w + 3, 0.5, 14, cx, 10.8, z + 5, { bevel: 0.05 });
   k.box("alu", w + 3.04, 0.12, 0.1, cx, 11.3, z - 2, { bevel: 0.01 });
@@ -148,16 +159,6 @@ export function terminalFront(k: Kit, lounge: boolean) {
     k.box("paint#b9bdbd", 6, 2.2, 3.4, x, 11.3, z + 8, { bevel: 0.03 });
     for (let i = 0; i < 3; i++) k.cyl("paint#5c6266", 0.7, 0.3, x - 2 + i * 2, 13.5, z + 8, { sides: 28 });
   }
-}
-
-export function entrySeen(k: Kit) {
-  const d = DOORS.l1;
-  const mid = (d.s0 + d.s1) / 2;
-  k.box("paint#dcd9d0", 0.04, 2, 2.2, 0.75, d.y0, mid, { bevel: 0 });
-  k.box("carpet#2c3a4c", 2.3, 0.03, 2.2, -0.5, d.y0 - 0.03, mid, { bevel: 0 });
-  k.box("paint#e3e1da", 2.3, 0.03, 2.2, -0.5, d.y0 + 2.02, mid, { bevel: 0 });
-  for (const s of [-1.05, 1.05]) k.box("paint#dcd9d0", 2.3, 2, 0.04, -0.5, d.y0, mid + s, { bevel: 0 });
-  k.box("glow9#fff3df", 0.7, 0.01, 0.12, -0.7, d.y0 + 2.005, mid, { bevel: 0 });
 }
 
 function insides(k: Kit, forwardHold: boolean) {
@@ -176,18 +177,18 @@ function insides(k: Kit, forwardHold: boolean) {
   });
 }
 
-function neighbours(k: Kit) {
-  k.at(-36, 0, STAND.noseZ, Math.PI, () => airliner(k));
-  k.at(52, 0, STAND.noseZ, Math.PI, () => airliner(k));
-  jetBridge(k, [-17, 5.2, -12.4], [-17, 4.45, -19.5], [-34.28, 2.69, -28.68]);
-  jetBridge(k, [71, 5.2, -12.4], [71, 4.45, -19.5], [53.72, 2.69, -28.68]);
+export function neighbours(k: Kit, front = -12.4) {
+  for (const [x, number] of [STANDS[0], STANDS[2]]) {
+    k.at(x, 0, STAND.noseZ, Math.PI, () => airliner(k));
+    jetBridge(k, number, [x + 19, 5.2, front], [x + 19, 4.45, -19.5], [x + 1.72, 2.69, -28.68]);
+  }
 }
 
 function masts(k: Kit) {
-  for (const x of [-60, -17, 31, 76]) k.at(x, 0, -20.6, Math.PI, () => lightMast(k));
+  for (const x of MASTS) k.at(x, 0, -20.6, Math.PI, () => lightMast(k));
 }
 
-function far(k: Kit) {
+export function far(k: Kit) {
   const { taxiway, runway } = STAND;
   k.floor("grass", -900, -1300, 900, -100, -0.06);
   k.floor("grass", -900, -100, -150, 200, -0.06);
@@ -280,7 +281,7 @@ async function equipment(stage: Stage) {
     stage.piece(`Container dolly ${i + 1}`, (b) => {
       uldDolly(b);
       b.at(-0.22, 0.49, 0, 0, () => uldContainer(b, { code: `AKE ${40817 + i * 203} NW` }));
-    }, [-24 + (i % 2) * 0.1, 0, -24.4 - i * 3.3], i === 1 ? Math.PI : 0);
+    }, [-19.4 + (i % 2) * 0.1, 0, -24.4 - i * 3.3], i === 1 ? Math.PI : 0);
   stage.piece("Chocks", (b) => {
     for (const [x, z] of [[2.86, 19.6], [-2.86, 19.6], [0, 4]] as const)
       for (const s of [-1, 1]) {

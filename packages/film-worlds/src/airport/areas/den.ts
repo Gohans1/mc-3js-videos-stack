@@ -15,9 +15,9 @@ import { taskChair } from "../things/security";
 
 export const DEN = { width: 4.4, depth: 3.8, height: 2.45, bench: 0.42, bed: [3.3, 0.54, 1.75] } as const;
 
-const LAMPS: Record<Daylight, [number, number, number]> = { day: [0, 0, 0], sunset: [0.7, 0.62, 0.55], night: [1, 0.95, 0.9] };
-const IN: Record<Daylight, number> = { day: 20, sunset: 8, night: 1.5 };
-const GEL: Record<Daylight, number> = { day: 0.95, sunset: 0.75, night: 0 };
+const LAMPS: Record<Daylight, [number, number, number]> = { day: [0, 0, 0], sunset: [0.3, 0.27, 0.24], night: [1, 0.95, 0.9] };
+const IN: Record<Daylight, number> = { day: 5, sunset: 2.5, night: 1.5 };
+const GEL: Record<Daylight, number> = { day: 0.8, sunset: 0.5, night: 0 };
 const outside = Object.fromEntries(
   Object.entries(OUTSIDE).map(([d, { sky, sun }]) => {
     const more = IN[d as Daylight];
@@ -30,8 +30,9 @@ export const DEN_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [DEN.width, DEN.height, DEN.depth] },
   eye: [2, 1.4, 2.4],
   spacing: 0.75,
-  exposure: { day: 4.2, sunset: 2.1, night: 2.4 },
+  exposure: { day: 12, sunset: 5.5, night: 2.4 },
   dark: 3.4,
+  live: { centre: [2, 0, -14], radius: 26 },
   outside,
 };
 
@@ -75,7 +76,7 @@ function shell(k: Kit) {
   k.floor("wall#e2dfd6", -0.1, -0.1, W + 0.1, D + 0.1, H, true);
   for (const [x, z, l, ry] of [[W / 2, 0.009, W, 0], [0.009, D / 2, D, Math.PI / 2], [W - 0.009, D / 2, D, Math.PI / 2], [(1.35 + W) / 2, D - 0.009, W - 1.35, 0]] as const) {
     k.box("gloss#e4e1d8", l, 0.13, 0.018, x, 0, z, { ry, bevel: 0.005 });
-    k.box("gloss#e4e1d8", l, 0.05, 0.03, x, H - 0.047, z, { ry, bevel: 0.014 });
+    k.box("gloss#e4e1d8", l, 0.05, 0.03, x, H - 0.052, z, { ry, bevel: 0.014 });
   }
   k.at(0.875, 0, D + 0.02, Math.PI, () => serviceDoor(k, 0, 0, { w: 0.8, h: 2.02, colour: "#dcd9cf" }));
   const [c, w, h] = [(WINDOW.a + WINDOW.b) / 2, WINDOW.b - WINDOW.a, WINDOW.top - WINDOW.sill];
@@ -178,7 +179,7 @@ function bench(stage: Stage) {
     for (let i = 0; i < 6; i++) k.box(`plastic${["#c9cdd0", "#e0b010", "#2f5a86"][i % 3]}`, 0.1, 0.055, 0.15, -0.28 + (i % 3) * 0.105, 0.74 + Math.floor(i / 3) * 0.056, -0.27, { bevel: 0.004 });
     k.box("mat#2f5f4a", 0.46, 0.003, 0.32, -0.3, 0.74, 0.12, { bevel: 0.001 });
     k.at(-0.18, 0.743, 0.13, 0.5, () => screwdriver(k));
-    k.at(0.1, 0, 0.72, -Math.PI / 2 + 0.35, () => taskChair(k, "#3a3a3c"));
+    k.at(0.1, 0, 0.72, Math.PI + 0.35, () => taskChair(k, "#3a3a3c"));
   });
   printer3d(stage, [DEN.bench - 0.06, 0.74, 1.42], Math.PI / 2, 0.6);
   const lap = stage.piece("Laptop", (p) => {

@@ -21,12 +21,23 @@ export const DECK = {
   thrust: [0.61, 2.41],
 } as const;
 
-const LINING = "laminate#b7bab7";
-const TRIM = "plastic#5b5f60";
-const DARK = "paint#3a3f42";
+const LINING = "laminate#c4c3b9";
+const PALE = "laminate#d2cfc3";
+const TRIM = "plastic#5a6872";
+const DARK = "paint#46545e";
 const DEG = Math.PI / 180;
 
 const fromSkin = (k: Kit, draw: () => void) => k.at(0, -AIRCRAFT.floor, 0, 0, draw);
+
+export function deckCeiling(x: number, z: number) {
+  let [low, high] = [0, 1.2];
+  for (let i = 0; i < 24; i++) {
+    const mid = (low + high) / 2;
+    if (Math.abs(skin(z, mid).x) < x) low = mid;
+    else high = mid;
+  }
+  return skin(z, low).y - AIRCRAFT.floor - DECK.inset;
+}
 
 export const deckWidth = (z: number, y: number) => halfWidthAt(z, y + AIRCRAFT.floor) - DECK.inset;
 
@@ -41,7 +52,9 @@ function shell(k: Kit) {
     for (const side of [-1, 1]) {
       const foot = Array.from({ length: 16 }, (_, i) => s1 - ((s1 - s0) * i) / 15).map((s) => [s, angleOf(s, AIRCRAFT.floor + 0.005)] as const);
       const crown = Array.from({ length: 12 }, (_, i) => [s0 + ((s1 - s0) * i) / 11, 0.0005] as const);
-      onSkin(k, LINING, [...crown, ...foot], side, -DECK.inset, { polar: true, cells: 0.09, inside: true, holes: panes.map((p) => grow(p, 0.012)) });
+      const holes = panes.map((p) => grow(p, 0.012));
+      onSkin(k, LINING, [...crown, ...foot], side, -DECK.inset, { polar: true, cells: 0.09, inside: true, holes });
+      onSkin(k, "rubber#17191a", [...crown, ...foot], side, -0.03, { polar: true, cells: 0.2, inside: true, holes });
       for (const p of panes) {
         const rim = grow(p, 0.012);
         for (let i = 0; i < rim.length; i++) {
@@ -71,7 +84,88 @@ function shell(k: Kit) {
   });
   k.floor("mat#33373a", -1.5, 1.2, 1.5, DECK.wall + 0.34, 0);
   k.box("paint#5f6365", 3.7, 2.5, 0.02, 0, -0.05, DECK.wall + 0.34, { bevel: 0 });
-  for (const s of [-1, 1]) k.pipe(TRIM, [2.05, 2.3, 2.6, 2.9, 3.2, 3.54].map((z) => [s * (deckWidth(z, 0.98) - 0.012), 0.98, z] as const), 0.017, { bend: 0.2 });
+  for (const s of [-1, 1]) {
+    const y = deckCeiling(0.5, 3.1) - 0.012;
+    k.cyl("plastic#d6d5ce", 0.066, 0.03, s * 0.5, y - 0.012, 3.1, { sides: 32, bevel: 0.006 });
+    k.cyl("mood136#fff1dc", 0.05, 0.006, s * 0.5, y - 0.018, 3.1, { sides: 28 });
+  }
+}
+
+function onWall(k: Kit, side: number, s: number, angle: number, draw: () => void) {
+  const inward = skinNormal(s, side * angle).negate();
+  const at = skin(s, side * angle).addScaledVector(inward, DECK.inset + 0.006);
+  const along = new THREE.Vector3(0, 0, side).addScaledVector(inward, -inward.z * side).normalize();
+  k.with(new THREE.Matrix4().makeBasis(along, inward.clone().cross(along), inward).setPosition(at), draw);
+}
+
+const wallAngle = (s: number, y: number) => angleOf(s, y + AIRCRAFT.floor);
+
+const escapeRope = () =>
+  drawnKey("escape_rope", { w: 0.13, h: 0.075, pxPerM: 2600, draw: (c, w, h) => {
+    c.fillStyle = "#d2cfc3";
+    c.fillRect(0, 0, w, h);
+    for (const [i, l] of ["EMERGENCY", "ESCAPE", "ROPE"].entries()) text(c, l, w / 2, h * (0.2 + i * 0.3), h * 0.25, { align: "center", weight: 600, colour: "#b0332a" });
+  } });
+
+function linings(k: Kit) {
+  for (const side of [-1, 1]) {
+    const panel = (mat: string, outline: readonly (readonly [number, number])[], lift: number) =>
+      fromSkin(k, () => onSkin(k, mat, outline.map(([s, y]) => [s, y + AIRCRAFT.floor] as const), side, -DECK.inset - lift, { cells: 0.1, inside: true }));
+    panel(PALE, [[2.02, 0.62], [3.5, 0.62], [3.5, 1.3], [3.14, 1.3], [3.08, 1.05], [2.46, 0.83], [2.02, 0.86]], 0.006);
+    panel("paint#46545e", [[2.14, 1.36], [3.1, 1.35], [3.2, 1.28], [3.32, 1.3], [3.36, 1.42], [3.26, 1.54], [2.3, 1.5]], 0.014);
+    for (const [a, b] of [[2.36, 2.66], [2.78, 3.16]] as const) panel("rubber#191e21", [[a + 0.03, 1.392], [b - 0.03, 1.392], [b, 1.42], [b - 0.02, 1.485], [a + 0.04, 1.47], [a, 1.42]], 0.0155);
+    for (const [s0, y0, s1, y1] of [[2.02, 0.62, 2.02, 0.86], [2.62, 0.62, 2.62, 0.9], [3.14, 0.62, 3.14, 1.3]] as const)
+      k.pipe("rubber#8d8a80", Array.from({ length: 6 }, (_, i) => i / 5).map((t) => [side * (deckWidth(s0, y0 + (y1 - y0) * t) - 0.006), y0 + (y1 - y0) * t, s0 + (s1 - s0) * t] as const), 0.0022, { sides: 6, bend: 0.05 });
+    k.pipe(TRIM, ([[2.02, 0.9], [2.44, 0.865], [3.0, 1.075], [3.08, 1.12], [3.1, 1.3]] as const).map(([z, y]) => [side * (deckWidth(z, y) - 0.012), y, z] as const), 0.015, { bend: 0.06 });
+    fromSkin(k, () => {
+      onWall(k, side, 2.98, 0.56, () => {
+        k.extrude(PALE, roundRect(0.2, 0.2, 0.09, 0, 0), 0.008, { bevel: 0.003 });
+        for (let r = 0; r < 5; r++) for (let i = 0; i < Math.max(1, r * 6); i++) {
+          const a = (i / Math.max(1, r * 6)) * Math.PI * 2;
+          k.cyl("rubber#17191a", 0.0052, 0.002, Math.cos(a) * r * 0.017, Math.sin(a) * r * 0.017, 0.0045, { axis: "z", sides: 8, bevel: 0 });
+        }
+      });
+      onWall(k, side, 3.32, 0.66, () => {
+        k.extrude(PALE, roundRect(0.2, 0.24, 0.03, 0, 0), 0.01, { bevel: 0.004 });
+        k.print(escapeRope(), 0.13, 0.075, 0, 0.05, 0.0056);
+        k.box("rubber#15181a", 0.05, 0.035, 0.004, 0, -0.07, 0.005, { bevel: 0.0015 });
+        for (const [x, y] of [[-0.082, -0.1], [0.082, -0.1], [-0.082, 0.1], [0.082, 0.1]] as const) k.cyl("steel#8b8f91", 0.005, 0.002, x, y, 0.006, { axis: "z", sides: 12 });
+      });
+      onWall(k, side, 2.66, 0.5, () => {
+        k.extrude(PALE, roundRect(0.17, 0.12, 0.02, 0, 0), 0.006, { bevel: 0.002 });
+        k.box("rubber#101213", 0.075, 0.05, 0.003, 0.02, -0.025, 0.003, { bevel: 0.001 });
+        k.cyl("plastic#d9d7cf", 0.013, 0.03, -0.05, 0, 0.018, { axis: "z", sides: 20 });
+      });
+      for (const [s, y] of [[2.52, 1.43], [2.98, 1.44]] as const) onWall(k, side, s, wallAngle(s, y), () => {
+        k.cyl("plastic#1b1e20", 0.016, 0.03, 0, 0, 0.02, { axis: "z", sides: 18 });
+        k.with(new THREE.Matrix4().makeRotationX(0.9).setPosition(0, -0.01, 0.045), () => {
+          k.cyl("plastic#1b1e20", 0.026, 0.06, 0, 0, 0, { axis: "z", sides: 24, bevel: 0.006 });
+          k.cyl("gloss#d9d4c4", 0.019, 0.002, 0, 0, 0.031, { axis: "z", sides: 20, bevel: 0 });
+        });
+      });
+      onWall(k, side, 2.3, wallAngle(2.3, 0.75), () => {
+        if (side > 0) {
+          k.cyl("laminate#c9c6ba", 0.075, 0.004, 0, 0, 0, { axis: "z", sides: 36, bevel: 0.0015 });
+          return;
+        }
+        k.cyl("plastic#22262a", 0.05, 0.02, 0, 0, 0.008, { axis: "z", sides: 30, bevel: 0.004 });
+        k.cyl("plastic#15181a", 0.02, 0.055, 0, 0, 0.03, { axis: "z", sides: 20, bevel: 0.004 });
+        const rim = Array.from({ length: 22 }, (_, i) => -0.6 + (i / 21) * 4.4).map((a) => [Math.cos(a) * 0.078, Math.sin(a) * 0.078, 0.055] as const);
+        k.pipe("plastic#121416", rim, 0.012, { sides: 12, bend: 0.01 });
+        for (const a of [0.2, 1.6, 3.2]) k.pipe("plastic#121416", [[0, 0, 0.052], [Math.cos(a) * 0.078, Math.sin(a) * 0.078, 0.055]], 0.009, { sides: 10 });
+      });
+      onWall(k, side, 2.74, wallAngle(2.74, 0.86), () => {
+        k.cyl("steel#8d9193", 0.018, 0.016, 0, 0, 0.006, { axis: "z", sides: 20 });
+        k.box("plastic#1d2022", 0.022, 0.1, 0.012, 0, -0.09, 0.014, { bevel: 0.004 });
+        k.cyl("plastic#1d2022", 0.011, 0.04, 0, -0.085, 0.036, { axis: "z", sides: 16 });
+      });
+      onWall(k, side, 3.3, wallAngle(3.3, 0.85), () => {
+        k.box("paint#6d7678", 0.2, 0.26, 0.012, 0, -0.13, 0, { bevel: 0.004 });
+        k.box("rubber#15181a", 0.17, 0.018, 0.004, 0, 0.09, 0.008, { bevel: 0.001 });
+        k.box("paint#e4e1d4", 0.15, 0.21, 0.01, 0.005, -0.1, 0.012, { rz: 0.03, bevel: 0.001 });
+      });
+    });
+  }
 }
 
 function nose(k: Kit) {
@@ -131,8 +225,6 @@ function consoles(k: Kit) {
     k.at(s * (deckWidth(3, 1.2) - 0.16), 1.2, 2.92, 0, () => k.lathe("plastic#1b1d1e", [[0.02, -0.05], [0.024, -0.05], [0.02, 0], [0.008, 0.012], [0, 0.012]], 0, 0, 0, { sides: 20 }));
     k.pipe("steel#b9bcbd", [[s * (deckWidth(3.35, 1.45) + 0.02), 1.4, 3.35], [s * (deckWidth(3.35, 1.45) - 0.05), 1.42, 3.35], [s * (deckWidth(3.35, 1.45) - 0.05), 1.62, 3.33], [s * (deckWidth(3.3, 1.6) + 0.01), 1.65, 3.32]], 0.01, { bend: 0.03 });
   }
-  k.cyl("plastic#1a1c1d", 0.028, 0.05, -1.03, 0.63, 2.14, { sides: 24 });
-  k.pipe("plastic#101213", [[-1.03, 0.69, 2.14], [-0.97, 0.7, 2.19], [-0.95, 0.735, 2.21]], 0.014, { bend: 0.03, sides: 14 });
 }
 
 export function pilotSeat(k: Kit) {
@@ -281,6 +373,7 @@ export function headset(k: Kit) {
 
 export function flightDeck(k: Kit) {
   shell(k);
+  linings(k);
   nose(k);
   consoles(k);
   rear(k);

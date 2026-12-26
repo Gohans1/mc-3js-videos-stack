@@ -236,7 +236,7 @@ function desks(stage: Stage, night: boolean) {
       headset(k, -0.92, 0.73, desk - 0.05);
       k.pipe("rubber#141516", [[0.62, 0.76, desk + 0.2], [0.66, 0.78, desk + 0.02], [0.74, 0.735, desk - 0.12], [0.6, 0.735, desk - 0.3]], 0.004, { bend: 0.05, sides: 6 });
     });
-    stage.piece(["Local controller's chair", "Ground controller's chair", "Clearance controller's chair"][i]!, (p) => taskChair(p, "#2a2f38"), [Math.sin(a) * 3.05, 0, Math.cos(a) * 3.05], a + Math.PI / 2 + Math.PI + (i - 1) * 0.12);
+    stage.piece(["Local controller's chair", "Ground controller's chair", "Clearance controller's chair"][i]!, (p) => taskChair(p, "#2a2f38"), [Math.sin(a) * 3.05, 0, Math.cos(a) * 3.05], a + (i - 1) * 0.12);
     put(a, -0.36 - Math.sin(0.22) * MONITOR.z * 0.92, desk + 0.2 - Math.cos(0.22) * (MONITOR.z * 0.92 + 0.001), 0.22, MONITOR.w * 0.92, MONITOR.h * 0.92, 0.6 + MONITOR.y * 0.92, radar, 4.8);
     put(a, 0.3 + Math.sin(0.18) * MONITOR.z * 0.92, desk + 0.2 - Math.cos(0.18) * (MONITOR.z * 0.92 + 0.001), -0.18, MONITOR.w * 0.92, MONITOR.h * 0.92, 0.6 + MONITOR.y * 0.92, weather, 2);
   }
@@ -292,7 +292,7 @@ function middle(k: Kit) {
     k.at(0.95, 0.77, -0.24, 0, () => mug(k, "#28506e"));
     for (const [i, c] of ["#22364f", "#7b2320", "#25282b"].entries()) k.box(`plastic${c}`, 0.24, 0.045, 0.31, -0.95, 0.77 + i * 0.047, 0.1, { ry: i * 0.09 - 0.1, bevel: 0.004 });
   });
-  k.at(0.95, 0, 0.1, 0, () => taskChair(k, "#2a2f38"));
+  k.at(0.95, 0, 0.1, RUNWAY_SIDE, () => taskChair(k, "#2a2f38"));
   k.box("rubber#0b0c0d", 1.1, 0.012, 2.6, 3.1, 0.001, 1.4, { bevel: 0 });
   for (let i = 0; i < 7; i++) k.box("tread#6f7375", 1.0, 0.03, 0.27, 3.1, 0.012 - i * 0.0004, 0.3 + i * 0.28, { bevel: 0.003 });
   for (const y of [0.5, 1.02]) k.pipe("steel#9a9ea1", [[2.55, y, 0.05], [2.55, y, 2.72], [3.65, y, 2.72], [3.65, y, 0.05]], y > 1 ? 0.021 : 0.012, { bend: 0.06, sides: 14 });

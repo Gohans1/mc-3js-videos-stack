@@ -199,13 +199,14 @@ export class Kit {
       .makeRotationFromEuler(new THREE.Euler(opts.rx ?? 0, opts.ry ?? 0, opts.rz ?? 0, "YXZ"))
       .setPosition(x, y + h / 2, z);
     const [long, across] = [Math.max(w, h, d), [w, h, d].sort((a, b) => a - b)[1]!];
+    const grain = /^(timber|wood)/.test(mat) ? [w, h, d].indexOf(long) : undefined;
     const pieces = across < 0.03 ? Math.ceil(long / 4) : 1;
-    if (pieces === 1) return this.geo(mat, bevelledBox(w, h, d, bevel, mat.startsWith("timber") ? [w, h, d].indexOf(long) : undefined), matrix);
+    if (pieces === 1) return this.geo(mat, bevelledBox(w, h, d, bevel, grain), matrix);
     const step = (size: number) => (size === long ? size / pieces : 0);
     const cut = (size: number) => step(size) || size;
     for (let i = 0; i < pieces; i++) {
       const o = i + 0.5 - pieces / 2;
-      this.geo(mat, bevelledBox(cut(w), cut(h), cut(d), bevel), matrix.clone().multiply(new THREE.Matrix4().makeTranslation(step(w) * o, step(h) * o, step(d) * o)));
+      this.geo(mat, bevelledBox(cut(w), cut(h), cut(d), bevel, grain), matrix.clone().multiply(new THREE.Matrix4().makeTranslation(step(w) * o, step(h) * o, step(d) * o)));
     }
     return this;
   }

@@ -10,6 +10,7 @@ import { clipboard, gloveBox, heapedCoat, notice, paperCup, radio, standMat, was
 import { belt, beltCurve, chute, copies, holdScanner, Loop, loopRing, type P3, plates, polyline, ridingBags } from "../things/conveyor";
 import { carton } from "../things/goods";
 import { bag, BAGS, lyingBag } from "../things/luggage";
+import { exitSign } from "../things/overhead";
 import { steelTable, taskChair } from "../things/security";
 
 export const BAGGAGE = { width: 48, depth: 32, height: 5.6, sorterY: 2.75, makeupY: 0.78 } as const;
@@ -20,14 +21,18 @@ export const BAGGAGE_SPEC: AreaSpec = {
   eye: [20, 1.8, 11],
   spacing: 2.2,
   exposure: 3.1,
+  live: { centre: [24, 2, 10], radius: 32 },
   outside: OUTSIDE,
 };
 
 const { width: W, depth: D, height: H, sorterY, makeupY } = BAGGAGE;
 const sorter = new Loop(22, 17.5, 20, 3.4);
 const carousel = new Loop(31, 7.2, 11, 1.75);
-const CHUTES = [14.5, 18.5, 22.5] as const;
-const WALKWAY = 24.4;
+const LATERALS = [14.5, 18.5, 22.5] as const;
+const TABLE = { x: 12.2, y: 0.78, bend: 1.5, z: 7.4 } as const;
+const FEED = { x: 30.5, belt: 2.35, from: 13.5, edge: 11.6, foot: 9.62, low: 0.95 } as const;
+const CHUTES = [TABLE.x, ...LATERALS, FEED.x] as const;
+const WALKWAY = { from: 24.4, z: 12.55 } as const;
 
 export async function baggage(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   const stage = new Stage();
@@ -68,11 +73,12 @@ function building(k: Kit) {
   frame(k);
   services(k);
   const line = (x: number, z: number, w: number, d: number, colour = "#d6ab13") => k.box(`paint${colour}`, w, 0.0016, d, x, 0, z, { bevel: 0 });
-  for (const z of [11.45, 12.55]) line((WALKWAY + W - 3) / 2, z, W - 3 - WALKWAY, 0.1);
-  for (let x = WALKWAY + 0.7; x < W - 3; x += 1.6) line(x, 12, 0.8, 0.35, "#4c8a58");
+  for (const s of [-0.5, 0.5]) line((WALKWAY.from + W - 3) / 2, WALKWAY.z + s, W - 3 - WALKWAY.from, 0.1);
+  for (let x = WALKWAY.from + 0.7; x < W - 3; x += 1.6) line(x, WALKWAY.z, 0.8, 0.35, "#4c8a58");
   for (const d of doors) for (const x of [d.u0 + 0.6, d.u1 - 0.6]) line(x, 1.6, 0.1, 3.2);
   k.at(0.16, 0.15, 13.6, Math.PI / 2, () => fireExtinguisher(k));
   serviceDoor(k, 44.5, D - 0.13, { ry: Math.PI, colour: "#7f8a92", double: true, vision: true });
+  exitSign(k, 44.5, 2.32, D - 0.16, { ry: Math.PI });
   for (const [x, z] of [[8.6, 10.2], [24.6, 10.2], [40.6, 24], [16.6, 24]] as const) domeCamera(k, x, H - 0.55, z);
 }
 
@@ -142,7 +148,9 @@ function infeed(stage: Stage) {
   beltCurve(k, 13.6, 3.05, z - 1.5, 1.5, Math.PI / 2, Math.PI, {});
   belt(k, [12.1, 3.05, z - 1.5], [12.1, 2.98, 21.6], {});
   for (const s of [-1, 1]) k.box("steel", 1.6, 0.5, 0.05, 46.2, H - 0.5, z + s * 0.66);
-  belt(k, [26, 1, 26.6], [26, 0.86, 23.4], { width: 0.95 });
+  belt(k, [26, 1, 26.6], [26, 0.92, 24], { width: 0.95 });
+  belt(k, [26.6, 0.86, INSPECTION.belt], [8.6, 0.86, INSPECTION.belt], {});
+  stage.piece("Bag for inspection", (b) => lyingBag(b, { ...BAGS[6]!, seed: 63 }), [11.4, 0.862, INSPECTION.belt], 0.12);
   k.box("paint#c7a013", 0.7, 0.16, 0.18, 26, 1.06, z + 0.62, { bevel: 0.02 });
   const track = polyline(path);
   ridingBags(stage, "Incoming bag", { count: 9, length: track.length, speed: 0.6, seed: 5 }, (d) => track.at(d));
@@ -182,6 +190,7 @@ async function sorting(stage: Stage) {
     const past = s - dropAt(i);
     return i % 3 === 0 && past > -0.5 && past < 1.8 ? 0.6 * Math.sin(((past + 0.5) / 2.3) * Math.PI) : 0;
   };
+  const feed = polyline([[FEED.x, FEED.belt, FEED.from], [FEED.x, FEED.belt, FEED.edge], [FEED.x, FEED.low, FEED.foot], [FEED.x, makeupY + 0.012, carousel.cz + carousel.r]]);
   const m = new THREE.Matrix4();
   const e = new THREE.Euler(0, 0, 0, "YXZ");
   stage.tick((t) => {
@@ -198,7 +207,12 @@ async function sorting(stage: Stage) {
       const s = travelled(i, t);
       const p = sorter.at(s);
       const past = s - dropAt(i);
-      if (past > 0.55 && past < 4.6) {
+      if (chuteOf(i) === FEED.x && past > 0.55 && past < 4.8) {
+        const q = feed.at(Math.min(feed.length - 0.01, (past - 0.55) * 0.95))!;
+        g.visible = true;
+        g.position.set(q.x, q.y, q.z);
+        g.rotation.set(-q.pitch, p.heading, 0, "YXZ");
+      } else if (past > 0.55 && past < 4.6) {
         const u = Math.min(1, (past - 0.55) / 2.4);
         g.visible = true;
         g.position.set(chuteOf(i) - (1 - u) * 0.2, y - 0.12 - u * u * 1.72, sorter.cz - sorter.r - 0.7 - u * u * 3.2);
@@ -210,8 +224,13 @@ async function sorting(stage: Stage) {
       }
     });
   }
-  for (const [c, x] of CHUTES.entries()) {
-    k.at(x, 0, sorter.cz - sorter.r - 0.62, Math.PI, () => chute(k, 1.3, y - 0.14, 0.92, 3.3));
+  const edge = sorter.cz - sorter.r - 0.62;
+  k.at(TABLE.x, 0, edge, Math.PI, () => chute(k, 1.3, y - 0.14, TABLE.y + 0.04, edge - TABLE.z - TABLE.bend - 1.1, { open: true }));
+  beltCurve(k, TABLE.x - TABLE.bend, TABLE.y, TABLE.z + TABLE.bend, TABLE.bend, 0, -Math.PI / 2, { guard: 0.2 });
+  belt(k, [FEED.x, FEED.belt, FEED.from + 0.05], [FEED.x, FEED.belt, FEED.edge], { width: 1.2, motor: false, hazard: true });
+  k.at(FEED.x, 0, FEED.edge + 0.04, Math.PI, () => chute(k, 1.2, FEED.belt - 0.02, FEED.low, FEED.edge - FEED.foot, { lip: 0 }));
+  for (const [c, x] of LATERALS.entries()) {
+    k.at(x, 0, edge, Math.PI, () => chute(k, 1.3, y - 0.14, 0.92, 3.3));
     stage.piece(`Bag at chute ${c + 1}`, (b) => b.at(x + 0.1, 0.945, 9.45, Math.PI / 2 + 0.1, () => lyingBag(b, { ...BAGS[(c * 3 + 1) % 14]!, seed: 71 + c })));
   }
 }
@@ -248,7 +267,6 @@ async function makeup(stage: Stage) {
   });
   await plates(stage, carousel, { width: 1.18, y: makeupY, speed: 0.35, name: "Make-up plates" });
   ridingBags(stage, "Make-up bag", { count: 13, length: carousel.length, speed: 0.35, seed: 11, gapJitter: 0.4 }, (d) => ({ ...carousel.at(d), y: makeupY + 0.012 }));
-  belt(k, [37.4, 2.6, 13.4], [35, 1.25, 9.6], { guard: 0.35, hazard: true });
   const carts = [26, 29.7, 33.4];
   for (const [i, x] of carts.entries()) k.at(x, 0, 3.3, 0, () => baggageCart(k, { covered: i === 1, number: 214 + i }));
   stage.piece("Bags on carts", (b) => {
@@ -273,12 +291,12 @@ async function makeup(stage: Stage) {
 
 function handStation(stage: Stage) {
   const k = stage.kit;
-  k.at(7.2, 0, 7.4, Math.PI / 2, () => {
+  k.at(7.2, 0, TABLE.z, Math.PI / 2, () => {
     for (let i = 0; i < 74; i++) k.cyl("steel", 0.025, 0.78, 0, 0.72, -3.4 + i * 0.092, { axis: "x", sides: 14 });
     for (const s of [-1, 1]) {
       k.box("paint#5d7f9c", 0.045, 0.14, 7, s * 0.42, 0.63, 0, { bevel: 0.005 });
       k.box("steel", 0.02, 0.08, 7, s * 0.455, 0.72, 0, { bevel: 0.004 });
-      k.box("rubber#17181a", 0.86, 0.16, 0.05, 0, 0.72, s * 3.5, { bevel: 0.015 });
+      if (s < 0) k.box("rubber#17181a", 0.86, 0.16, 0.05, 0, 0.72, s * 3.5, { bevel: 0.015 });
       for (const z of [-3.2, -1.1, 1.1, 3.2]) k.box("paint#5d7f9c", 0.06, 0.64, 0.06, s * 0.4, 0, z, { bevel: 0.004 });
     }
   });
@@ -289,7 +307,7 @@ function handStation(stage: Stage) {
     for (let n = 0; n < 4; n++) b.at(3.6 + n * 0.75, 0.52, 4.2 + (n % 2) * 0.1, Math.PI / 2, () => lyingBag(b, { ...BAGS[(n * 5 + 3) % 14]!, seed: n + 90 }));
     b.at(11.6, 0, 6.2, 0.4, () => bag(b, { ...BAGS[1]!, seed: 99 }));
   });
-  k.at(11.4, 0, 8.6, -Math.PI / 2, () => {
+  k.at(9.2, 0, 9.4, -Math.PI / 2, () => {
     k.box("paint#3a4249", 0.5, 1.02, 0.42, 0, 0, 0, { bevel: 0.01 });
     k.box("steel", 0.56, 0.03, 0.5, 0, 1.02, 0, { rx: 0.14, bevel: 0.006 });
     k.box("plastic#17191b", 0.42, 0.3, 0.03, 0, 1.2, -0.12, { rx: -0.15, bevel: 0.008 });
@@ -297,12 +315,16 @@ function handStation(stage: Stage) {
   });
 }
 
-export const INSPECTION = { x0: 0.12, x1: 9.6, z0: 21.8, z1: 32, height: 3 } as const;
+export const INSPECTION = { x0: 0.12, x1: 9.6, z0: 21.8, z1: 32, height: 3, belt: 23.4 } as const;
 
 function inspection(k: Kit) {
   const { x0, x1, z0 } = INSPECTION;
   k.wall("wall#d6d5ce", x0, z0, x1, z0, 0, 3, 0.12, [{ u0: 1, u1: 6.2, v0: 1, v1: 2.4 }, { u0: 7.61, u1: 8.59, v0: 0, v1: 2.1 }]);
-  k.wall("wall#d6d5ce", x1, z0, x1, D, 0, 3, 0.12);
+  const hatch = INSPECTION.belt - z0;
+  k.wall("wall#d6d5ce", x1, z0, x1, D, 0, 3, 0.12, [{ u0: hatch - 0.62, u1: hatch + 0.62, v0: 0.6, v1: 1.62 }]);
+  for (const s of [-1, 1]) k.box("steel", 0.18, 1.02, 0.04, x1, 0.6, INSPECTION.belt + s * 0.62, { bevel: 0.004 });
+  k.box("steel", 0.18, 0.04, 1.28, x1, 1.6, INSPECTION.belt, { bevel: 0.004 });
+  for (let i = 0; i < 9; i++) k.box("rubber#17181a", 0.005, 0.72, 0.108, x1 + 0.07, 0.88, INSPECTION.belt - 0.44 + i * 0.11, { rz: ((i % 3) - 1) * 0.02, bevel: 0.001 });
   k.box("wall#cfcec8", x1 - x0 + 0.1, 0.12, D - z0, (x0 + x1) / 2, 3, (z0 + D) / 2);
   k.box("glass#d6e8e4", 5.2, 1.4, 0.01, x0 + 3.6, 1, z0, { bevel: 0 });
   for (const u of [1, 2.73, 4.46, 6.2]) k.box("alu", 0.05, 1.44, 0.14, x0 + u, 0.98, z0, { bevel: 0.004 });
@@ -315,7 +337,7 @@ function inspection(k: Kit) {
       k.box("glow11#fbfbff", 1.2, 0.005, 0.3, x, 2.945, z, { bevel: 0 });
     }
   k.at(5, 0, 26.4, Math.PI / 2, () => steelTable(k, 1, 2.4, 0.9));
-  k.at(1.1, 0, 30, Math.PI / 2, () => taskChair(k));
+  k.at(1.3, 0, 30.42, 0.1, () => taskChair(k));
   k.at(1.4, 0, 31.4, 0, () => {
     k.box("laminate", 1.6, 0.03, 0.75, 0, 0.72, -0.1, { bevel: 0.004 });
     for (const s of [-1, 1]) k.box("paint#8d9498", 0.04, 0.72, 0.6, s * 0.75, 0, -0.1);
@@ -371,6 +393,8 @@ function unclaimed(stage: Stage) {
   fence(40.4, 14.2, 47.8, 14.2);
   fence(40.4, 14.2, 40.4, 19);
   fence(40.4, 20.4, 40.4, 23);
+  fence(40.4, 20.4, 39.2, 19.94);
+  k.box("steel#6d7377", 0.05, 0.2, 0.12, 39.26, 1, 19.96, { bevel: 0.004 });
 }
 
 function inUse(stage: Stage) {
@@ -393,7 +417,7 @@ function inUse(stage: Stage) {
     k.at(-0.3, 0.32, 0, 0.2, () => heapedCoat(k, "#b8c21e", 4));
     k.at(0.4, 0.32, 0.02, 0, () => carton(k, 0.4, 0.26, 0.32, "#a98457", 3));
   });
-  for (const [x, z] of [[9.6, 9.8], [24.6, 24], [36.9, 5.2]] as const) k.at(x, 0, z, 0, () => wasteBin(k));
+  for (const [x, z] of [[10.4, 10.3], [24.8, 25.2], [36.9, 5.2]] as const) k.at(x, 0, z, 0, () => wasteBin(k));
   const face = 0.279;
   notice(k, "lift", 8.0, 1.62, 10.8 - face, { ry: Math.PI, tilt: -0.03 });
   notice(k, "hands", 8.14, 1.94, 10.8 - face, { ry: Math.PI, tilt: 0.04 });

@@ -1,11 +1,11 @@
 import * as THREE from "three";
 
 import { type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
-import { AIRLINE, airlineMark, DEPARTURES, flightTable } from "../flights";
+import { airlineMark, DEPARTURES, flightTable } from "../flights";
 import type { Kit } from "../kit";
 import { scannedBag } from "../models";
 import { drawnKey, plateKey } from "../prints";
-import { panel, pictogram, screen, text } from "../signs";
+import { panel, screen, text } from "../signs";
 import { advert, wallAdvert } from "../things/adverts";
 import { bagWrapper, floorScale } from "../things/bag-wrap";
 import { passport } from "../things/border";
@@ -13,8 +13,10 @@ import { binStation, domeCamera, downlight, fireExtinguisher, serviceDoor, skirt
 import { cone } from "../things/carts";
 import { belt, polyline, ridingBags } from "../things/conveyor";
 import { bag, BAGS } from "../things/luggage";
+import { exitSign, hangingSign } from "../things/overhead";
+import { passage } from "../things/passage";
 import { beltLine, taskChair } from "../things/security";
-import { checkinDesk, curtainWall, DESK, kiosk, lightBox, slidingDoors, trolley } from "../things/terminal";
+import { beamSeats, checkinDesk, curtainWall, DESK, kiosk, lightBox, slidingDoors, trolley } from "../things/terminal";
 
 export const CHECKIN = { width: 48, depth: 24, truss: 6.6, roof: 8.2, deskZ: 4.4, desks: 16, firstDesk: 7 } as const;
 
@@ -24,6 +26,7 @@ export const CHECKIN_SPEC: AreaSpec = {
   eye: [24, 1.9, 13],
   spacing: 2.4,
   exposure: 1.5,
+  live: { centre: [24, 2, 18], radius: 34 },
   outside: OUTSIDE,
 };
 
@@ -42,7 +45,7 @@ export async function checkin(renderer: THREE.WebGLRenderer, opts: BuildOptions 
 }
 
 function shell(k: Kit) {
-  k.floor("terrazzo#cfccc4", 0, 0, W, D, 0);
+  k.floor("terrazzo#cfccc4", -0.24, 0, W + 0.24, D, 0);
   for (let z = 0; z <= D; z += 1.2) k.box("rubber#8a877f", W, 0.0012, 0.004, W / 2, -0.0004, z, { bevel: 0 });
   for (let x = 0; x <= W; x += 1.2) k.box("rubber#8a877f", 0.004, 0.0012, D, x, -0.0004, D / 2, { bevel: 0 });
   k.box("wall#dcdbd6", W, R, 0.25, W / 2, 0, -0.125, { bevel: 0 });
@@ -60,13 +63,13 @@ function shell(k: Kit) {
     k.box("steel", 0.3, 0.04, 10, x - face * 0.12, 3.4, 14, { bevel: 0.004 });
     skirting(k, "steel", x + face * 0.035, 0, x + face * 0.035, 9, 0.12);
     skirting(k, "steel", x + face * 0.035, 19, x + face * 0.035, D, 0.12);
-    k.floor("terrazzo#cfccc4", Math.min(x, x - face * 8), 8, Math.max(x, x - face * 8), 20, -0.002);
-    k.box("wall#c9c7bf", 0.2, 3.6, 12, x - face * 8, 0, 14, { bevel: 0 });
-    k.box("wood#b39470", 0.04, 2.6, 11.6, x - face * 7.88, 0.1, 14);
-    k.floor("paint#e3e2dd", Math.min(x, x - face * 8), 8, Math.max(x, x - face * 8), 20, 3.5, true);
-    for (const z of [8, 20]) k.box("wall#d2d0c9", 8, 3.6, 0.2, x - face * 4.2, 0, z, { bevel: 0 });
-    for (const dx of [2, 5]) for (const z of [10, 12.6, 15.2, 17.8]) downlight(k, x - face * dx, 3.49, z, 26);
+    k.at(x - face * 0.24, 0, 14, (face * Math.PI) / 2, () => {
+      passage(k, 10, 3.5, { run: 4.2, wings: [4.8, 4.8], floor: "terrazzo#cfccc4" });
+      for (const u of [-3.6, -1.2, 1.2, 3.6]) for (const d of [1.2, 3.2]) downlight(k, u, 3.49, -d, 26);
+    });
   }
+  for (const x of [10.5, 37.5]) exitSign(k, x, 3.07, D - 0.18, { ry: Math.PI });
+  exitSign(k, 2.2, 2.3, 0.07);
   serviceDoor(k, 2.2, 0.06, { colour: "#c9c8c2" });
   k.at(0.16, 0.14, 20.5, Math.PI / 2, () => fireExtinguisher(k));
 }
@@ -195,7 +198,7 @@ function desks(stage: Stage) {
     const x = deskX(i);
     const number = CHECKIN.firstDesk + i;
     k.at(x, 0, Z, 0, () => checkinDesk(k, number, i === 5 ? "21.4" : i === 7 ? "18.6" : "0.0"));
-    k.at(x + DESK.counterX, 0, Z - 1.35, Math.PI + 0.3 * ((i % 3) - 1), () => taskChair(k, "#23364d"));
+    k.at(x + DESK.counterX, 0, Z - 1.35, 0.3 * ((i % 3) - 1), () => taskChair(k, "#23364d"));
   }
   const cz = Z + DESK.collectorZ;
   const last = deskX(CHECKIN.desks - 1) + 1.4;
@@ -233,7 +236,7 @@ function desks(stage: Stage) {
           text(c, "CLOSED", w / 2, h * 0.5, h * 0.18, { align: "center", colour: "#c9d2da" });
           return;
         }
-        const f = DEPARTURES[[2, 3, 2, 6, 3, 2, 11, 2, 6, 3, 2, 8][i - 2]!]!;
+        const f = DEPARTURES[[6, 8, 6, 8, 6, 11, 8, 13, 6, 11, 8, 13][i - 2]!]!;
         airlineMark()(c, w, h * 0.34);
         c.fillStyle = "#f3f5f6";
         c.fillRect(0, h * 0.34, w, h * 0.66);
@@ -273,20 +276,9 @@ async function hall(stage: Stage) {
   stage.add(board.mesh, "Departures board");
   stage.tick(board.update);
   stage.add(panel(6.1, 2.55, flightTable(DEPARTURES.slice(2, 13), "Departures"), { x: W / 2, y: 4.92, z: 14.435, ry: Math.PI }, { lit: 1, pxPerM: 330 }), "Departures board, back");
-  for (const [x, words, icon, turn] of [[12, "Security and gates 1-24", "plane", 0], [36, "Bag drop", "bag", 0]] as const) {
-    k.box("paint#15293d", 4.4, 0.66, 0.14, x, 3.7, 19, { bevel: 0.01 });
-    for (const s of [-1.8, 1.8]) k.cyl("alu", 0.01, T - 4.4, x + s, 4.36, 19, { sides: 8 });
-    for (const s of [1, -1])
-      stage.add(panel(4.32, 0.6, (c, w, h) => {
-        c.fillStyle = "#15293d";
-        c.fillRect(0, 0, w, h);
-        c.fillStyle = AIRLINE.gold;
-        c.fillRect(0, 0, h, h);
-        pictogram[icon]!(c, h / 2, h / 2, h * 0.7, "#15293d");
-        text(c, words, h * 1.3, h * 0.53, h * 0.44, { max: w - h * 2.6 });
-        pictogram.arrow!(c, w - h * 0.6, h / 2, h * 0.7, "#ffffff");
-      }, { x, y: 4.03, z: 19 + s * 0.072, ry: s > 0 ? turn : Math.PI }, { lit: 0.95, pxPerM: 260 }), `Sign: ${words}`);
-  }
+  hangingSign(stage, [12, 3.7, 19], 4.32, T, { front: { words: "Security and gates 1-24", icon: "plane", way: "left" }, back: { words: "Security and gates 1-24", icon: "plane", way: "right" } });
+  hangingSign(stage, [36, 3.7, 19], 4.32, T, { front: { words: "Bag drop", icon: "bag", way: "ahead" }, back: { words: "Desks 23-34", icon: "bag", way: "left" } });
+  stage.repeat("Seats", (b) => beamSeats(b, 5), [[24, 0, 20.4, 0], [24, 0, 19.65, Math.PI]]);
   stage.piece("Trolley rows", (t) => {
     for (const [x, n] of [[15.2, 11], [32.8, 8]] as const) for (let i = 0; i < n; i++) t.at(x, 0, D - 1.1 - i * 0.24, Math.PI, () => trolley(t));
   });

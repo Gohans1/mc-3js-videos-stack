@@ -169,7 +169,7 @@ const PRINTS: Record<string, Print> = {
       c.fillStyle = "#0d7a3a";
       c.fillRect(0, 0, w, h);
       text(c, "EXIT", w * 0.6, h * 0.54, h * 0.62, { align: "center", weight: 700 });
-      pictogram.person!(c, w * 0.17, h * 0.5, h * 0.78, "#ffffff");
+      pictogram.run!(c, w * 0.17, h * 0.5, h * 0.82, "#ffffff");
     },
   },
 };

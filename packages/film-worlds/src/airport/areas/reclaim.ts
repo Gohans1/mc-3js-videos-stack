@@ -10,6 +10,8 @@ import { wallAdvert } from "../things/adverts";
 import { binStation, domeCamera, downlight, fireExtinguisher, glassScreen, linearLamp, serviceDoor, skirting, sprinkler } from "../things/building";
 import { Loop, loopRing, plates, ridingBags } from "../things/conveyor";
 import { bag, BAGS } from "../things/luggage";
+import { exitSign } from "../things/overhead";
+import { passage } from "../things/passage";
 import { beltLine, taskChair } from "../things/security";
 import { beamSeats, trolley } from "../things/terminal";
 
@@ -32,8 +34,8 @@ export const ARRIVALS: readonly Flight[] = [
   arrival("13:40", "SA 2184", "Dunmere", "2", "Last bags", "#f0b43c"),
   arrival("13:55", "NW 0409", "Kestrel Bay", "1", "Bags on belt", "#7fd08a"),
   arrival("14:10", "NW 1203", "Coral Heath", "2", "Bags on belt", "#7fd08a"),
-  arrival("14:25", "KE 0547", "New Carrow", "4", "Landed"),
-  arrival("14:30", "HV 0084", "Ashcombe", "3", "Expected 14:42"),
+  arrival("14:25", "KE 0547", "New Carrow", "2", "Landed"),
+  arrival("14:30", "HV 0084", "Ashcombe", "1", "Expected 14:42"),
   arrival("14:55", "NW 0415", "Larmont", "1", "On time"),
 ];
 
@@ -46,9 +48,9 @@ export async function reclaim(renderer: THREE.WebGLRenderer, opts: BuildOptions 
 }
 
 function shell(k: Kit) {
-  k.floor("terrazzo#a29e96", -1, -1, W + 7, D + 6, 0);
-  for (let z = 0; z <= D + 6; z += 0.9) k.box("rubber#5b5955", W + 7, 0.0012, 0.003, W / 2 + 3, -0.0004, z, { bevel: 0 });
-  for (let x = 0; x <= W + 7; x += 0.9) k.box("rubber#5b5955", 0.003, 0.0012, D + 6, x, -0.0004, D / 2 + 3, { bevel: 0 });
+  k.floor("terrazzo#a29e96", -1, -1, W + 0.2, D + 0.2, 0);
+  for (let z = 0; z <= D; z += 0.9) k.box("rubber#5b5955", W, 0.0012, 0.003, W / 2, -0.0004, z, { bevel: 0 });
+  for (let x = 0; x <= W; x += 0.9) k.box("rubber#5b5955", 0.003, 0.0012, D, x, -0.0004, D / 2, { bevel: 0 });
   k.box("wall#d8d6cf", W, H + 0.8, 0.2, W / 2, 0, -0.1, { bevel: 0 });
   for (let x = 0; x < W; x += 1.7) k.box("laminate#27466b", 1.694, H - 0.14, 0.02, x + 0.85, 0.12, 0.012, { bevel: 0.002 });
   k.box("wall#d8d6cf", 0.2, H + 0.8, D, -0.1, 0, D / 2, { bevel: 0 });
@@ -61,12 +63,12 @@ function shell(k: Kit) {
     k.box("laminate#dddbd3", 0.02, through ? 1.06 : H - 0.14, 1.394, W - 0.012, through ? 2.92 : 0.12, z + 0.7, { bevel: 0.002 });
   }
   k.wall("wall#d8d6cf", 0, D + 0.1, W, D + 0.1, 0, H + 0.8, 0.2, [{ u0: 14, u1: 17.4, v0: 0, v1: 2.7 }, { u0: 19, u1: 22.4, v0: 0, v1: 2.7 }]);
-  k.box("wood#b39470", 0.05, 3, 18, W + 6, 0, 13.5);
-  k.box("wall#d8d6cf", W, 3.4, 0.1, W / 2, 0, D + 5);
-  k.floor("paint#e3e2dd", W + 0.2, 0, W + 7, D, 3, true);
-  k.floor("paint#e3e2dd", 0, D + 0.2, W, D + 6, 3, true);
-  for (const z of [6, 10, 14, 18, 22]) linearLamp(k, 3, W + 3, 2.94, z, "z", 16);
-  for (const x of [8, 13, 18, 23, 28]) linearLamp(k, 3, x, 2.94, D + 2.4, "x", 16);
+  k.at(W + 0.2, 0, 13.5, -Math.PI / 2, () => passage(k, 7, 2.9, { floor: "terrazzo#a29e96" }));
+  k.at(18.2, 0, D + 0.2, Math.PI, () => passage(k, 8.4, 2.7, { run: 3.4, wings: [4, 4], floor: "terrazzo#a29e96" }));
+  exitSign(k, 18.2, 2.9, D - 0.04, { ry: Math.PI });
+  exitSign(k, 0.05, 2.34, 25.6, { ry: Math.PI / 2 });
+  exitSign(k, 11, 3.2, 12.9, { ry: Math.PI / 2, ceiling: H });
+  exitSign(k, W - 0.05, 3.1, 13.5, { ry: -Math.PI / 2 });
 
   k.floor("paint#25282b", 0, 0, W, D, H + 0.7, true);
   for (let z = 0.15; z < D; z += 0.3) {
@@ -97,7 +99,13 @@ async function carousel(stage: Stage, loop: Loop, number: number) {
   ridingBags(stage, `Carousel ${number} bag`, { count: number === 1 ? 26 : 16, length: loop.length, speed: 0.4, seed: 40 + number * 3, gapJitter: 0.8 }, (d) => ({ ...loop.at(d), y: y + 0.062, roll: 0.34 }));
   k.extrude("steel", loop.shape(-0.7), 0.05, { bevel: 0.006, curveSegments: 28, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(loop.cx, y + 0.3, loop.cz) });
   k.at(loop.cx - 2.2, 0, loop.cz, 0, () => {
-    k.box("paint#d9dad6", 3.4, 1.05, 1.7, -0.6, y + 0.32, -0.2, { bevel: 0.02 });
+    k.box("steel#a9aeb1", 3.4, 1.05, 1.7, -0.6, y + 0.32, -0.2, { bevel: 0.02 });
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+      k.box("steel#b7bcbf", 0.82, 0.92, 0.012, -1.86 + i * 0.84, y + 0.38, -0.2 + s * 0.854, { bevel: 0.003 });
+      for (const dx of [-0.36, 0.36]) for (const dy of [0.06, 0.86]) k.cyl("steel#7d8285", 0.008, 0.006, -1.86 + i * 0.84 + dx, y + 0.38 + dy, -0.2 + s * 0.862, { axis: "z", sides: 10 });
+    }
+    k.box("rubber#1b1c1e", 3.44, 0.09, 1.74, -0.6, y + 0.32, -0.2, { bevel: 0.01 });
+    k.box("steel#8f9497", 3.46, 0.05, 1.76, -0.6, y + 1.34, -0.2, { bevel: 0.012 });
     k.box("rubber#0d0e0f", 1.3, 0.72, 0.02, 0, y + 0.42, 0.655, { bevel: 0.004 });
     for (let i = 0; i < 11; i++) k.box("rubber#1a1b1d", 0.112, 0.7, 0.005, -0.57 + i * 0.114, y + 0.43, 0.672, { rx: ((i * 5) % 3) * 0.01, bevel: 0.001 });
     k.box("steel", 1.4, 0.03, 0.75, 0, y + 0.34, 0.98, { rx: 0.32, bevel: 0.004 });

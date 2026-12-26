@@ -246,7 +246,7 @@ export function polyline(points: readonly P3[]) {
   };
 }
 
-export function chute(k: Kit, width: number, top: number, bottom: number, run: number) {
+export function chute(k: Kit, width: number, top: number, bottom: number, run: number, opts: { lip?: number; open?: boolean } = {}) {
   const slope = Math.atan2(top - bottom, run);
   const l = Math.hypot(run, top - bottom);
   k.with(new THREE.Matrix4().makeRotationX(slope).setPosition(0, top, 0), () => {
@@ -257,14 +257,16 @@ export function chute(k: Kit, width: number, top: number, bottom: number, run: n
       k.box("steel", 0.03, 0.02, l, s * (width / 2), 0.31, l / 2, { bevel: 0.006 });
     }
   });
-  const lip = 1.1;
+  for (const s of [-1, 1]) k.box(FRAME, 0.07, top - 0.25, 0.07, s * (width / 2 + 0.02), 0, 0.15);
+  const lip = opts.lip ?? 1.1;
+  if (!lip) return;
   k.box("steel", width, 0.006, lip, 0, bottom - 0.006, run + lip / 2, { bevel: 0.001 });
   for (let i = 0; i < 12; i++) k.cyl("steel", 0.022, width - 0.05, 0, bottom + 0.006, run + 0.1 + i * 0.085, { axis: "x", sides: 12 });
   for (const s of [-1, 1]) {
     k.box(FRAME, 0.05, 0.22, lip, s * (width / 2 + 0.02), bottom - 0.12, run + lip / 2);
     k.box(FRAME, 0.07, bottom - 0.1, 0.07, s * (width / 2 + 0.02), 0, run + lip - 0.08);
-    k.box(FRAME, 0.07, top - 0.25, 0.07, s * (width / 2 + 0.02), 0, 0.15);
   }
+  if (opts.open) return;
   k.box("rubber#17181a", width - 0.04, 0.12, 0.04, 0, bottom, run + lip + 0.01, { bevel: 0.012 });
   k.print("print_hazard", width, 0.09, 0, bottom - 0.06, run + lip + 0.032, { repeat: width / 0.8 });
 }

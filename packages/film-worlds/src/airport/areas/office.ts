@@ -20,7 +20,8 @@ export const OFFICE_SPEC: AreaSpec = {
   spacing: 0.9,
   exposure: { day: 1.45, sunset: 1.7, night: 1.9 },
   dark: 3,
-  outside: OUTSIDE,
+  live: { centre: [3, -2, -8], radius: 22 },
+  outside: { ...OUTSIDE, day: { ...OUTSIDE.day, sky: { ...OUTSIDE.day.sky!, strength: 2.5 } } },
 };
 
 const { width: W, depth: D, height: H } = BUREAU;
@@ -109,7 +110,7 @@ function desk(stage: Stage) {
     k.box("plastic#22262a", 0.036, 0.045, 0.14, 0.78, 0.74, 0.2, { bevel: 0.01, ry: 0.5 });
     k.box("paint#5e646a", 0.42, 0.55, 0.52, 0.62, 0.05, 0.02, { bevel: 0.005 });
     for (let j = 0; j < 3; j++) k.box("steel", 0.12, 0.012, 0.02, 0.62, 0.2 + j * 0.17, 0.29, { bevel: 0.003 });
-    k.at(-0.05, 0, 0.82, -Math.PI / 2 + 0.2, () => taskChair(k, "#2f2a26"));
+    k.at(-0.05, 0, 0.82, Math.PI + 0.2, () => taskChair(k, "#2f2a26"));
   });
   const s = screen(MONITOR.w, MONITOR.h, (c, w, h) => document(c, w, h), { x: x - 0.52 - Math.sin(0.25) * -MONITOR.z, y: 0.74 + MONITOR.y, z: z + 0.18 - Math.cos(0.25) * MONITOR.z, ry: Math.PI - 0.25 }, { lit: 0.9, pxPerM: 1700 });
   stage.add(s.mesh, "Office screen");

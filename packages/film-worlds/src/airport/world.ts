@@ -112,10 +112,13 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
     },
     afterCamera(camera) {
       if (!shown || !(camera instanceof THREE.PerspectiveCamera)) return;
-      const { near = 0.05, far = 600 } = find(shown).area;
-      if (camera.near === near && camera.far === far) return;
-      Object.assign(camera, { near, far });
-      camera.updateProjectionMatrix();
+      const { area, light } = find(shown);
+      const { near = 0.05, far = 600 } = area;
+      if (camera.near !== near || camera.far !== far) {
+        Object.assign(camera, { near, far });
+        camera.updateProjectionMatrix();
+      }
+      light!.follow(camera);
     },
     dispose() {
       for (const { area, light, sky, people: crowd } of built.values()) {

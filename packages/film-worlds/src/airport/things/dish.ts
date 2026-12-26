@@ -83,7 +83,7 @@ export function siteTrailer(k: Kit) {
   k.box("paint#4b4f52", w, 0.14, 0.12, 0, y - 0.14, -0.9, { bevel: 0.006 });
   const window = (x: number, z: number, ry: number, lit: boolean) => k.at(x, y + 0.95, z, ry, () => {
     k.box("alu#b9bdbe", 1.16, 0.86, 0.05, 0, 0, 0.012, { bevel: 0.006 });
-    k.box(lit ? "mood3#ffd9a4" : "glassDark#20282d", 1.04, 0.74, 0.012, 0, 0.06, 0.034, { bevel: 0 });
+    k.box(lit ? "mood0.35#ffd9a4" : "glassDark#20282d", 1.04, 0.74, 0.012, 0, 0.06, 0.034, { bevel: 0 });
     if (lit) for (let i = 0; i < 17; i++) k.box("paint#dcd8cb", 1.02, 0.004, 0.02, 0, 0.09 + i * 0.041, 0.05, { bevel: 0, rx: 0.5 });
     k.box("glass", 1.04, 0.74, 0.004, 0, 0.06, 0.064, { bevel: 0 });
     k.box("alu#b9bdbe", 0.035, 0.74, 0.02, 0, 0.06, 0.06, { bevel: 0.003 });

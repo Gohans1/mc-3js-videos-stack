@@ -52,7 +52,7 @@ export function passportBooth(k: Kit, number: number, open = true) {
   k.box("glow0.8#63ff9a", 0.07, 0.002, 0.08, 0.42, 1.18, 0.112, { rx: 0.3, bevel: 0 });
   k.cyl("plastic#17191b", 0.008, 0.42, 0.68, 1.12, 0, { sides: 10 });
   k.cyl("plastic#17191b", 0.028, 0.05, 0.68, 1.56, 0.01, { axis: "z", sides: 20 });
-  k.at(-0.02, step, -1.25, Math.PI, () => taskChair(k, "#23364d"));
+  k.at(-0.02, step, -1.25, 0.12, () => taskChair(k, "#23364d"));
 }
 
 export const EGATE = { pitch: 0.95, length: 2.6, height: 1.05 } as const;
