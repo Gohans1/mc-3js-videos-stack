@@ -2014,12 +2014,12 @@
   ]
  },
  "fuel-truck": {
-  "label": "Aircraft fuel truck",
+  "label": "Aircraft fuel truck with hose reel and rear platform",
   "area": "apron",
   "size": [
-   2.578,
-   3.2,
-   9.109
+   2.5,
+   3.1,
+   9.91
   ],
   "files": [
    "models/fuel-truck.glb"

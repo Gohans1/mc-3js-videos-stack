@@ -207,6 +207,8 @@ function carPark(k: Kit) {
     for (let x = X0 - 6; x < X1 + 8; x += 5) for (const z of [z0 + 3.4, z0 + 10]) k.box("glow9#fff2d8", 1.3, 0.05, 0.13, x, y + 2.76, z, { bevel: 0 });
     if (level) for (let x = X0; x < X1; x += 1.4) k.box("alu#8f9497", 0.05, 1.7, 0.14, x, y + 1.4, z0 + 0.05, { bevel: 0.004 });
   }
+  k.box("alu#8f9497", WIDE + 20, 0.1, 0.18, MID, 3 * 2.9 + 2.72, z0 + 0.05, { bevel: 0.006 });
+  carParkGate(k, 36.5, z0 - 2.4);
   for (let x = X0 - 6; x < X1 + 8; x += 7.8) for (const z of [z0 + 0.6, z0 + 8.6]) k.box("concrete#a9a7a0", 0.45, 11.3, 0.6, x, -0.1, z, { bevel: 0.02 });
   k.box("concrete#8f8d87", WIDE + 20, 11.4, 0.3, MID, 0, z0 + 18);
   k.box("paint#15293d", 8, 1.7, 0.3, 24, 9, z0 - 0.1, { bevel: 0.02 });
@@ -218,6 +220,26 @@ function carPark(k: Kit) {
     text(c, "P", h * 0.5, h * 0.54, h * 0.7, { align: "center", weight: 800 });
     text(c, "Short stay  1", h * 1.15, h * 0.54, h * 0.5, { weight: 700, max: w - h * 1.4 });
   } }), 7.8, 1.5, 24, 9.85, z0 - 0.255, { ry: Math.PI });
+}
+
+function carParkGate(k: Kit, x: number, z: number) {
+  k.box("concrete#a9a7a0", 1.1, 0.14, 4.4, x, 0, z, { bevel: 0.03 });
+  for (const s of [-1, 1]) {
+    const e = x + s * 0.2;
+    k.box("paint#e8a81c", 0.3, 1.05, 0.34, e, 0.14, z + s * 1.3, { bevel: 0.02 });
+    k.box("paint#e6e6e1", 3, 0.09, 0.05, x + s * 1.9, 0.98, z + s * 1.3, { bevel: 0.01 });
+    for (let i = 0; i < 4; i++) k.box("paint#b51d1d", 0.32, 0.092, 0.052, x + s * (0.9 + i * 0.68), 0.979, z + s * 1.3, { bevel: 0.01 });
+    k.box("paint#1f6f9f", 0.34, 1.35, 0.3, e, 0.14, z - s * 0.2, { bevel: 0.03 });
+    k.box("glow1.2#cfe6ff", 0.02, 0.12, 0.18, e + s * 0.171, 1.18, z - s * 0.2, { bevel: 0.002 });
+    k.box("rubber#17181a", 0.02, 0.05, 0.16, e + s * 0.171, 0.98, z - s * 0.2, { bevel: 0.002 });
+    k.cyl("paint#5b6165", 0.05, 2.75, x + s * 3.7, 0, z - 1.6, { sides: 16 });
+    k.pipe("rubber#1b1c1e", [[x + s * 0.7, 2.16, z - 1.6], [x + s * 3.5, 2.16, z - 1.6]], 0.05, { sides: 14 });
+    for (const d of [0.9, 3.3]) k.cyl("steel", 0.004, 0.46, x + s * d, 2.2, z - 1.6, { sides: 6 });
+    k.print(plateKey(s < 0 ? "ENTRANCE" : "EXIT", 1.7, 0.36, "#15293d", "#ffffff"), 1.7, 0.36, x + s * 2, 2.88, z - 1.675, { ry: Math.PI });
+    k.print(plateKey("MAX HEIGHT 2.1 m", 1.1, 0.14, "#e8a81c", "#15181b"), 1.1, 0.14, x + s * 2, 2.32, z - 1.655, { ry: Math.PI });
+    k.box("rubber#17181a", 1.12, 0.16, 0.02, x + s * 2, 2.24, z - 1.64, { bevel: 0.002 });
+  }
+  k.box("paint#15293d", 7.6, 0.46, 0.14, x, 2.65, z - 1.6, { bevel: 0.01 });
 }
 
 const board = (name: string, w: number, h: number, words: string, sub: string, icon: keyof typeof pictogram, mark = "") =>

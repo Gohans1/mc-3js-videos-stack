@@ -18,7 +18,7 @@ export const OFFICE_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [BUREAU.width, BUREAU.height, BUREAU.depth] },
   eye: [2.4, 1.5, 3],
   spacing: 0.9,
-  exposure: { day: 1.45, sunset: 1.7, night: 1.9 },
+  exposure: { day: 2, sunset: 1.9, night: 1.9 },
   dark: 3,
   live: { centre: [3, -2, -8], radius: 22 },
   outside: { ...OUTSIDE, day: { ...OUTSIDE.day, sky: { ...OUTSIDE.day.sky!, strength: 2.5 } } },
@@ -81,7 +81,7 @@ function street(k: Kit) {
   for (const [i, h] of holes.entries()) {
     const lit = (i * 7) % 5 === 0;
     const x = -12 + (h.u0 + h.u1) / 2;
-    k.box(lit ? "glow0.6#ffd79a" : "glassDark#26333b", 1.4, 1.65, 0.01, x, y0 + h.v0, z + 0.05, { bevel: 0 });
+    k.box(lit ? "glow0.25#ffd79a" : "glassDark#26333b", 1.4, 1.65, 0.01, x, y0 + h.v0, z + 0.05, { bevel: 0 });
     if (!lit) k.box("paint#22282c", 1.4, 1.65, 0.01, x, y0 + h.v0, z - 0.1, { bevel: 0 });
     k.box("paint#d6d2c6", 1.4, 0.05, 0.08, x, y0 + h.v0 + 0.8, z + 0.07, { bevel: 0 });
     k.box("concrete#a9a59a", 1.6, 0.12, 0.25, x, y0 + h.v0 - 0.12, z + 0.16, { bevel: 0.01 });

@@ -193,7 +193,7 @@ staged("ambulance", "vehicles", "Ambulance van", async (stage) => void (await V.
 staged("city-bus", "vehicles", "City bus", async (stage) => void (await V.cityBus(stage)));
 for (const [kind, colour] of Object.entries({ compact: "#a9b4ba", coupe: "#2a2c30", hatchback: "#8f1c1c", minivan: "#c9ccce", offroad: "#4b5a3c", pickup: "#e2e3e0", sedan: "#23364d", sport: "#b3271c", suv: "#c9ccce", wagon: "#5c6266" } satisfies Record<CarKind, string>) as [CarKind, string][])
   staged(`car-${kind}`, "vehicles", `Plain car: ${kind}; \`car(kind, colour)\` in models.ts gives any paint`, async (stage) => void stage.add(await car(kind, colour)));
-loaded("fuel-truck", "apron", "Aircraft fuel truck", "fuel-truck", 3.2);
+staged("fuel-truck", "apron", "Aircraft fuel truck with hose reel and rear platform", async (stage) => void (await V.fuelTruck(stage)));
 
 drawn("cargo-net", "aircraft", "Hold divider net", (k) => cargoNet(k, 0));
 drawn("seat-triple", "aircraft", "Row of three economy seats", (k) => triple(k, 6));

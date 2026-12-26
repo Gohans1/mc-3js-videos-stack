@@ -13,6 +13,7 @@ import { baggageCart, chock, cone, uldContainer, uldDolly } from "../things/cart
 import { BAGS, lyingBag } from "../things/luggage";
 import { barrier, beltLoader, containerLoader, controlTower, groundPower, HOOD, jetBridge, lightMast, LOADER, pushbackTug, towbar } from "../things/ramp";
 import { curtainWall } from "../things/terminal";
+import { fuelTruck } from "../things/vehicles";
 import { plant, treeLine } from "../things/woods";
 
 export const LOUNGE = { x0: -18, x1: 42, z0: -12, z1: 9, floor: 5.4, ceiling: 5 } as const;
@@ -269,12 +270,9 @@ async function equipment(stage: Stage) {
   }, [STAND.x, 0, -20.9], Math.PI);
   stage.piece("Ground power unit", (b) => groundPower(b), [STAND.x - 4.4, 0, -26.4], -0.5);
   k.pipe("rubber#1b1c1e", [[STAND.x - 3.9, 0.9, -26.8], [STAND.x - 3.2, 0.03, -27.2], [STAND.x - 2, 0.03, -28.6], [STAND.x - 0.9, 0.03, -28.2], [STAND.x - 0.75, 1.5, -27.9]], 0.026, { bend: 0.5 });
-  const fuel = await model("fuel-truck", 3.1);
-  const truck = new THREE.Group();
-  truck.add(fuel);
-  truck.position.set(-7.9, 0, -41);
-  truck.rotation.y = -0.8;
-  stage.add(truck, "Fuel truck");
+  const fuel = await fuelTruck(stage);
+  fuel.position.set(-7.9, 0, -41);
+  fuel.rotation.y = -0.8;
   k.pipe("rubber#1b1c1e", [[-5, 0.8, -43.6], [-4.4, 0.06, -43.8], [-1.4, 0.06, -43.4], [0.3, 0.5, -43.2], [0.42, 2.5, -43.1]], 0.05, { bend: 0.6 });
   stage.piece("Container loader", (b) => containerLoader(b), [-19, 0, -44.5], Math.PI);
   for (let i = 0; i < 3; i++)

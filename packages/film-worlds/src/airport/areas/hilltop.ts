@@ -5,7 +5,7 @@ import { type Area, type AreaSpec, type BuildOptions, type Daylight, OUTSIDE, ty
 import type { Kit } from "../kit";
 import { model } from "../models";
 import { groundStation, siteTrailer } from "../things/dish";
-import { lawn } from "../things/woods";
+import { lawn, plant, type Spot } from "../things/woods";
 
 export const HILL = { trailer: [8.6, 3.2, -0.5], generator: [5.4, 7.4], fence: 13 } as const;
 
@@ -48,7 +48,7 @@ export async function hilltop(renderer: THREE.WebGLRenderer, opts: BuildOptions 
   k.at(-6.2, 0, 4.6, 0.4, () => mast(k));
   fence(k);
   clutter(k);
-  scrub(stage);
+  await plant(stage, renderer, scrub());
   await planting(stage);
   return stage.finish(renderer, HILLTOP_SPEC, opts);
 }
@@ -206,38 +206,19 @@ function clutter(k: Kit) {
   }
 }
 
-function scrub(stage: Stage) {
+function scrub(): Spot[] {
   const random = mulberry32(31);
-  const bush = new THREE.IcosahedronGeometry(1, 3);
-  const p = bush.getAttribute("position");
-  for (let i = 0; i < p.count; i++) {
-    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
-    const f = 0.82 + 0.3 * noise(x * 2.6 + 5, z * 2.6 + y * 2.1) + 0.16 * noise(x * 7, z * 7 + y * 6);
-    p.setXYZ(i, x * f, Math.max(-0.2, y * f * 0.72), z * f);
-  }
-  bush.computeVertexNormals();
-  const COUNT = 5200;
-  const field = new THREE.InstancedMesh(bush, new THREE.MeshStandardMaterial({ roughness: 1 }), COUNT);
-  const place = new THREE.Object3D();
-  const colour = new THREE.Color();
-  for (let i = 0; i < COUNT; ) {
+  const spots: Spot[] = [];
+  while (spots.length < 4200) {
     const r = 24 + 1500 * random() ** 1.7;
     const a = random() * Math.PI * 2;
     const [x, z] = [Math.cos(a) * r, Math.sin(a) * r];
     if (noise(x * 0.012 + 3, z * 0.012) + 0.5 * noise(x * 0.05, z * 0.05 + 8) < random() * 0.9 - 0.35) continue;
     if (r < 130 && z > 0 && Math.abs(x + 8) < 16) continue;
-    const s = (0.5 + random() * 1.1) * (1 + Math.min(1.6, r / 300));
-    place.position.set(x, hillAt(x, z) + s * 0.1, z);
-    place.rotation.y = random() * 6;
-    place.scale.set(s * (0.8 + random() * 0.6), s * (0.6 + random() * 0.5), s);
-    place.updateMatrix();
-    field.setMatrixAt(i, place.matrix);
-    field.setColorAt(i, colour.setHSL(0.17 + random() * 0.07, 0.24 + random() * 0.14, 0.1 + random() * 0.09));
-    i++;
+    const h = (1.6 + random() * 2.2) * (1 + Math.min(1.6, r / 300));
+    spots.push([x, hillAt(x, z) - h * 0.32, z, h]);
   }
-  field.frustumCulled = false;
-  field.receiveShadow = true;
-  stage.add(field);
+  return spots;
 }
 
 async function planting(stage: Stage) {

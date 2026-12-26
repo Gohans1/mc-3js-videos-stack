@@ -46,9 +46,13 @@ export async function cargo(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   cargoOffice(stage, D);
   airside(k);
   await traffic(stage);
+  stage.repeat("Containers waiting on dollies", (d) => {
+    uldDolly(d);
+    d.at(-0.22, 0.49, 0, 0, () => uldContainer(d, { code: "AKE 40622 NW" }));
+  }, [-26.5, -30.2, -33.9].flatMap((z, row) => Array.from({ length: 13 }, (_, i) => [-14 + i * 3.7, 0, z, row === 1 ? Math.PI : 0] as const).filter((_, i) => (i * 7 + row * 5) % 11 > 1)));
   await plant(stage, renderer, [
     ...FIELD_TREES.map(([x, y, z, h]) => [x + W / 2, y, z, h] as const),
-    ...treeLine(-150, 150, -44, 80, 9).map(([x, , z, h]) => [W / 2 - x, YARD, D - z, h] as const),
+    ...treeLine(-150, 150, -44, 80, 9).map(([x, y, z, h]) => [W / 2 - x, YARD + y, D - z, h] as const),
   ]);
   return stage.finish(renderer, CARGO_SPEC, opts);
 }

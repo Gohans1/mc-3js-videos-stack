@@ -76,6 +76,26 @@ export function cupStack(k: Kit, x: number, y: number, z: number, n = 8) {
   for (let i = 0; i < n; i++) k.lathe("paint#f0eee8", [[0.026, i * 0.009], [0.036, 0.085 + i * 0.009], [0.0385, 0.086 + i * 0.009], [0.0385, 0.089 + i * 0.009], [0.035, 0.088 + i * 0.009]], x, y, z, { sides: 24 });
 }
 
+function brewer(k: Kit, x: number) {
+  k.box("steel#a4a8aa", 0.29, 0.5, 0.012, x, 1.09, -0.4, { bevel: 0 });
+  k.box("laminate#c7c8c3", 0.014, 0.5, 0.6, x + 0.153, 1.09, -0.34, { bevel: 0 });
+  k.box("laminate#c7c8c3", 0.32, 0.49, 0.6, x, 1.59, -0.34, { bevel: 0 });
+  k.box("steel#b1b5b7", 0.285, 0.2, 0.34, x, 1.375, -0.21, { bevel: 0.006 });
+  k.box("plastic#26282b", 0.24, 0.05, 0.006, x, 1.51, -0.038, { bevel: 0.002 });
+  for (let i = 0; i < 4; i++) k.box(i === 1 ? "glow1.6#ffb03a" : i === 3 ? "glow1.2#58d078" : "plastic#d9d7cf", 0.03, 0.02, 0.004, x - 0.08 + i * 0.054, 1.525, -0.034, { bevel: 0.002 });
+  k.print(plateKey("HOT WATER", 0.08, 0.014, "#b9bdbf", "#a02420"), 0.08, 0.014, x - 0.075, 1.47, -0.0385);
+  k.cyl("chrome", 0.012, 0.05, x - 0.075, 1.425, -0.02, { axis: "z", sides: 18 });
+  k.pipe("chrome", [[x - 0.075, 1.425, 0.002], [x - 0.075, 1.39, 0.004]], 0.008, { sides: 14 });
+  k.box("gloss#a3221d", 0.016, 0.05, 0.012, x - 0.075, 1.432, 0.002, { rx: -0.35, bevel: 0.005 });
+  k.box("plastic#26282b", 0.1, 0.045, 0.12, x + 0.055, 1.335, -0.12, { bevel: 0.01 });
+  k.pipe("steel", [[x + 0.005, 1.4, -0.036], [x + 0.005, 1.4, -0.01], [x + 0.105, 1.4, -0.01], [x + 0.105, 1.4, -0.036]], 0.006, { bend: 0.015 });
+  k.box("plastic#2b2d30", 0.13, 0.018, 0.16, x + 0.055, 1.092, -0.12, { bevel: 0.006 });
+  k.lathe("steel#c3c7c8", [[0, 0], [0.054, 0.002], [0.057, 0.015], [0.055, 0.1], [0.042, 0.15], [0.043, 0.17], [0, 0.172]], x + 0.055, 1.11, -0.12, { sides: 36 });
+  k.lathe("plastic#1d1f21", [[0.044, 0.168], [0.04, 0.186], [0, 0.19]], x + 0.055, 1.11, -0.12, { sides: 30 });
+  k.pipe("plastic#1d1f21", [[x + 0.055, 1.265, -0.08], [x + 0.055, 1.265, -0.03], [x + 0.055, 1.15, -0.026], [x + 0.055, 1.15, -0.066]], 0.009, { bend: 0.02, sides: 12 });
+  k.box("tread#8d9294", 0.11, 0.008, 0.13, x - 0.075, 1.09, -0.08, { bevel: 0.002 });
+}
+
 export function galleyWall(k: Kit, bays: number, gap = -1) {
   const w = bays * 0.32;
   const x = (i: number) => -w / 2 + 0.32 * (i + 0.5);
@@ -84,14 +104,17 @@ export function galleyWall(k: Kit, bays: number, gap = -1) {
     k.box(EDGE, 0.03, 0.98, 0.04, -w / 2 + i * 0.32, 1.09, -0.02, { bevel: 0.004 });
   }
   k.box("laminate#8f9496", w, 1.04, 0.02, 0, 0, -0.62, { bevel: 0 });
-  k.box("laminate#c7c8c3", w + 0.03, 0.99, 0.6, 0, 1.09, -0.34, { bevel: 0 });
+  const brews = bays > 2;
+  const solid = brews ? w - 0.305 : w + 0.03;
+  k.box("laminate#c7c8c3", solid, 0.99, 0.6, (solid - w - 0.03) / 2, 1.09, -0.34, { bevel: 0 });
+  if (brews) brewer(k, x(bays - 1));
   k.box("steel#a9adaf", w + 0.05, 0.035, 0.68, 0, 1.04, -0.3, { bevel: 0.008 });
   k.box("steel#a9adaf", w + 0.05, 0.05, 0.014, 0, 1.025, 0.036, { bevel: 0.005 });
   k.box(EDGE, w + 0.03, 0.045, 0.03, 0, 1.585, -0.015, { bevel: 0.004 });
   k.box(EDGE, w + 0.03, 0.03, 0.03, 0, 1.9, -0.015, { bevel: 0.004 });
   k.box(BLUE, w + 0.03, 0.15, 0.03, 0, 1.93, -0.025, { bevel: 0.003 });
   for (let i = 0; i < bays; i++) {
-    oven(k, x(i), 1.082, 0.002, i + 1);
+    if (!brews || i < bays - 1) oven(k, x(i), 1.082, 0.002, i + 1);
     atlasBox(k, x(i), 1.622, 0.004, i);
     for (const s of [-0.05, 0.05]) latch(k, x(i) + s, 1.62, 0.006, s * 3);
     latch(k, x(i) + 0.07, 1.585, 0.006, 0.05);

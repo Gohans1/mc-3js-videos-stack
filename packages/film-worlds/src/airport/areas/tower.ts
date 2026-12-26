@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 import { type Area, type AreaSpec, type BuildOptions, type Daylight, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
-import { drawnKey } from "../prints";
+import { drawnKey, plateKey } from "../prints";
 import { screen, text } from "../signs";
 import { fireExtinguisher } from "../things/building";
 import { clock } from "../things/feeds";
@@ -20,7 +20,7 @@ export const TOWER_SPEC: AreaSpec = {
   room: { min: [-7, 0, -7], max: [7, CAB.ceiling, 7] },
   eye: [-1, 1.6, 0],
   spacing: 1.6,
-  near: 0.05,
+  near: 0.1,
   far: 12000,
   exposure: { day: 1.9, sunset: 1.7, night: 3 },
   live: { centre: [-160, -20, 0], radius: 250 },
@@ -33,7 +33,7 @@ const RUNWAY_SIDE = -Math.PI / 2;
 
 export async function towerCab(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
-  airfield(stage, opts.daylight).position.set(-TOWER.x, -CAB.height, -TOWER.z);
+  airfield(stage, opts.daylight, [-TOWER.x, -CAB.height, -TOWER.z]);
   await plant(stage, renderer, RUNWAY_TREES.map(([x, y, z, h]) => [x - TOWER.x, y - CAB.height, z - TOWER.z, h] as const));
   const k = stage.kit;
   shell(k);
@@ -191,6 +191,54 @@ const RADIO = drawnKey("tower_radio", { w: 0.3, h: 0.2, pxPerM: 2000, lit: 0.8, 
   }
 } });
 
+const FIELD_LAMPS = drawnKey("tower_field_lamps", { w: 0.52, h: 0.2, pxPerM: 1500, lit: 0.7, draw: (c, w, h) => {
+  c.fillStyle = "#0d1316";
+  c.fillRect(0, 0, w, h);
+  c.fillStyle = "#39424a";
+  c.fillRect(w * 0.03, h * 0.2, w * 0.7, h * 0.12);
+  c.fillRect(w * 0.03, h * 0.56, w * 0.7, h * 0.06);
+  for (const x of [0.05, 0.3, 0.66]) c.fillRect(w * x, h * 0.3, w * 0.025, h * 0.3);
+  for (let i = 0; i < 30; i++) for (const [y, colour] of [[0.19, "#fff3d6"], [0.33, "#fff3d6"], [0.59, "#2bff7a"]] as const) {
+    c.fillStyle = colour;
+    c.fillRect(w * (0.035 + i * 0.0238), h * y, w * 0.005, h * 0.02);
+  }
+  c.fillStyle = "#ff3a26";
+  for (const x of [0.05, 0.3, 0.66]) c.fillRect(w * x, h * 0.44, w * 0.025, h * 0.03);
+  for (const [i, words] of ["EDGE 3", "CENTRE 3", "APPROACH 4", "PAPI ON", "STOP BARS", "TAXIWAY A"].entries()) {
+    const [x, y] = [w * (0.76 + (i % 2) * 0.12), h * (0.06 + Math.floor(i / 2) * 0.31)];
+    c.fillStyle = i === 4 ? "#7d2a22" : i % 3 ? "#2c5b46" : "#3c4a57";
+    c.fillRect(x, y, w * 0.11, h * 0.26);
+    text(c, words, x + w * 0.055, y + h * 0.13, h * 0.075, { align: "center", weight: 600, max: w * 0.1 });
+  }
+  text(c, "27", w * 0.71, h * 0.26, h * 0.09, { align: "right", colour: "#0d1316", weight: 800 });
+  text(c, "FIELD LIGHTING   LOCAL CONTROL", w * 0.03, h * 0.86, h * 0.08, { colour: "#9fb0b4", weight: 500 });
+} });
+
+function consolePanel(k: Kit, i: number) {
+  const besideRadio = i === -2 || i === 1 || i === 4;
+  const { desk } = CAB;
+  k.with(new THREE.Matrix4().makeTranslation(0, 0.86, desk + 0.42).multiply(new THREE.Matrix4().makeRotationX(0.35)).multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeTranslation(0, 0, 0.0155)), () => {
+    if (i === -4 || i === -1 || i === 2 || i === 5) {
+      k.box("plastic#15181a", 0.56, 0.236, 0.014, 0, -0.118, 0.004, { bevel: 0.004 });
+      k.print(FIELD_LAMPS, 0.52, 0.2, 0, 0, 0.0115);
+      k.box("plastic#1b1e21", 0.055, 0.2, 0.045, 0.37, -0.1, 0.02, { bevel: 0.014 });
+      k.pipe("rubber#141516", [[0.37, -0.09, 0.04], [0.33, -0.12, 0.05], [0.31, -0.06, 0.02]], 0.003, { bend: 0.03, sides: 6 });
+    } else {
+      for (const [x, w] of besideRadio ? ([[0.2, 0.44]] as const) : ([[-0.24, 0.36], [0.2, 0.44]] as const)) {
+        k.box("paint#30363a", w, 0.2, 0.006, x, -0.1, 0.002, { bevel: 0.002 });
+        for (const sx of [-1, 1]) for (const y of [-0.085, 0.085]) k.cyl("steel", 0.004, 0.002, x + sx * (w / 2 - 0.012), y, 0.006, { axis: "z", sides: 8, bevel: 0 });
+      }
+      if (!besideRadio) for (let n = 0; n < 12; n++) k.box(n === 4 ? "glow1.2#58d078" : n === 9 ? "glow1.2#ffb03a" : "plastic#c9cbc6", 0.032, 0.026, 0.008, -0.36 + (n % 6) * 0.048, 0.03 - Math.floor(n / 6) * 0.06, 0.008, { bevel: 0.002 });
+      for (const n of [0, 1, 2]) {
+        k.cyl("rubber#17181a", 0.016, 0.022, 0.05 + n * 0.09, -0.045, 0.014, { axis: "z", sides: 20, bevel: 0.003 });
+        k.box("paint#e6e3da", 0.003, 0.012, 0.001, 0.05 + n * 0.09, -0.037, 0.0256, { bevel: 0 });
+      }
+      for (let n = 0; n < 60; n++) k.box("rubber#0c0d0e", 0.004, 0.004, 0.001, 0.02 + (n % 12) * 0.012, 0.02 + Math.floor(n / 12) * 0.012, 0.0055, { bevel: 0 });
+      k.print(plateKey("CRASH ALARM TEST  0600", 0.14, 0.02, "#30363a", "#e6e3da"), 0.14, 0.02, 0.32, 0.05, 0.0056);
+    }
+  });
+}
+
 function desks(stage: Stage, night: boolean) {
   const k = stage.kit;
   const { desk } = CAB;
@@ -203,6 +251,7 @@ function desks(stage: Stage, night: boolean) {
       k.box("paint#a3aaad", 0.9, 0.6, 0.02, 0, 0.09, desk + 0.3, { bevel: 0.002 });
       if (Math.abs(i) % 2) k.box("paint#a3aaad", 0.03, 0.7, 0.78, 0, 0, desk + 0.02, { bevel: 0.004 });
       k.box("paint#24292d", 0.92, 0.26, 0.03, 0, 0.73, desk + 0.42, { rx: 0.35, bevel: 0.004 });
+      if (i % 3) consolePanel(k, i);
     });
   }
   const put = (a: number, x: number, z: number, turn: number, w: number, h: number, y: number, draw: Parameters<typeof screen>[2], every: number) => {

@@ -296,7 +296,7 @@ export async function aerial(night = 0) {
       ]);
       const size = land.metres / halves;
       const materials = photos.map((map, i) => {
-        const m = new THREE.MeshStandardMaterial({ map, roughness: 0.92, flatShading: true });
+        const m = new THREE.MeshStandardMaterial({ map, color: "#cfcfcf", roughness: 0.92, flatShading: true });
         if (light) {
           m.emissiveMap = light;
           m.emissive.setScalar(night * 1.5);

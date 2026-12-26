@@ -10,8 +10,8 @@ import { treeLine } from "./woods";
 
 export const RUNWAY = { length: 2600, half: 22.5, edge: 30, taxiway: 122, taxiwayHalf: 7.5, hold: 76, touchdown: 400, papi: 310 } as const;
 
-const WHITE = "paint#d9d9d3";
-const YELLOW = "paint#d8a512";
+const WHITE = "paint^5#d9d9d3";
+const YELLOW = "paint^5#d8a512";
 
 const mark = (k: Kit, mat: string, w: number, d: number, x: number, z: number, ry = 0, y = 0.012) => k.box(mat, w, 0.004, d, x, y, z, { bevel: 0, ry });
 
@@ -26,7 +26,7 @@ function designator(k: Kit, words: string, z: number, ry: number) {
     text(c, words, 0, ph * 0.045, ph * 1.32, { align: "center", colour: "#d9d9d3", weight: 700, font: "Arial, sans-serif" });
     c.restore();
   } });
-  k.print(key, w, h, 0, 0.013, z, { rx: -Math.PI / 2, ry });
+  k.print(`${key}^5`, w, h, 0, 0.013, z, { rx: -Math.PI / 2, ry });
 }
 
 export function runwayMarkings(k: Kit, numbers: readonly [string, string] = ["27", "9"]) {
@@ -51,7 +51,7 @@ export function runwayMarkings(k: Kit, numbers: readonly [string, string] = ["27
   for (let i = 0; i < 150; i++) {
     const d = 170 + random() ** 1.6 * 640;
     const x = (random() < 0.5 ? -1 : 1) * (2.9 + random() * 2.4) + (random() - 0.5) * 3;
-    k.stain("stain_tyre", 0.7 + random() * 0.8, 30 + random() * 70, x, -d, 0.016 + i * 0.00002, (random() - 0.5) * 0.006);
+    k.stain("stain_tyre^6", 0.7 + random() * 0.8, 30 + random() * 70, x, -d, 0.016 + i * 0.00002, (random() - 0.5) * 0.006);
   }
 }
 
@@ -66,13 +66,13 @@ export function taxiLine(k: Kit, points: readonly (readonly [number, number])[],
     });
     k.strap(mat, line, width, [0, 1, 0], 0.003);
   };
-  run(0, 0.5, "paint#24262a", 0.01);
+  run(0, 0.5, "paint^4#24262a", 0.01);
   run(0, 0.16, YELLOW, 0.014);
   if (half) for (const s of [-1, 1]) for (const d of [0, 0.3]) run(s * (half - d), 0.15, YELLOW, 0.012);
 }
 
 export function holdLine(k: Kit, x: number, z0: number, z1: number) {
-  mark(k, "paint#24262a", 2.6, z1 - z0, x, (z0 + z1) / 2, 0, 0.012);
+  mark(k, "paint^4#24262a", 2.6, z1 - z0, x, (z0 + z1) / 2, 0, 0.012);
   for (const [i, dashed] of [true, true, false, false].entries()) {
     const at = x + (i - 1.5) * 0.6;
     if (!dashed) mark(k, YELLOW, 0.3, z1 - z0, at, (z0 + z1) / 2, 0, 0.015);

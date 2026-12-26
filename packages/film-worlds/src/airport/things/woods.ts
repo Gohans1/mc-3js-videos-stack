@@ -10,12 +10,13 @@ export type Spot = readonly [x: number, y: number, z: number, h: number];
 
 export function treeLine(x0: number, x1: number, z: number, n: number, seed: number, deep = 60): Spot[] {
   const random = mulberry32(seed);
-  const groves = Array.from({ length: Math.ceil(n / 14) }, () => ({ at: random(), wide: 0.004 + random() ** 2 * 0.05, tall: 6 + random() * 9, back: random() }));
+  const groves = Array.from({ length: Math.ceil(n / 24) }, () => ({ at: random(), wide: 0.012 + random() ** 2 * 0.07, tall: 6 + random() * 9, back: random() }));
   return Array.from({ length: n }, (_, i) => {
     const g = groves[i % groves.length]!;
     const alone = random() < 0.12;
     const u = alone ? random() : g.at + (random() + random() - 1) * g.wide;
-    return [x0 + Math.min(1, Math.max(0, u)) * (x1 - x0), 0, z - (alone ? random() : g.back * 0.7 + random() * 0.3) * deep, random() < 0.2 ? 2 + random() * 2.5 : g.tall * (0.65 + random() * 0.6)] as const;
+    const h = random() < 0.45 ? 2 + random() * 3 : g.tall * (0.65 + random() * 0.6);
+    return [x0 + Math.min(1, Math.max(0, u)) * (x1 - x0), -0.12 * h, z - (alone ? random() : g.back * 0.7 + random() * 0.3) * deep, h] as const;
   });
 }
 
@@ -40,11 +41,19 @@ export async function plant(stage: Stage, renderer: THREE.WebGLRenderer, spots: 
   const forest = buildImpostorForest(renderer, subjects, spots.map(([x, y, z, h]) => {
     const kind = Math.min(2, Math.floor(random() * 3));
     return { x, y, z, kind, turn: random() * 6.283, size: h / subjects[kind]!.height, tone: random() };
-  }), { name: "Woods", fadeStart: 0, fadeEnd: 0.1, cellSize: 192 });
+  }), { name: "Woods", fadeStart: 0, fadeEnd: 0.1, cellSize: 192, chunkSize: 800 });
   forest.group.traverse((o) => {
     o.userData.noBake = o.userData.noShadow = true;
   });
   forest.material.envMapIntensity = 1.4;
+  addMaterialHook(forest.material, {
+    id: "airport-far-trees",
+    key: "airport-far-trees",
+    uniforms: {},
+    onBeforeCompile(shader) {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <roughnessmap_fragment>", "diffuseColor.rgb = mix(diffuseColor.rgb * 1.5, vec3(0.2, 0.25, 0.25), 0.7 * (1.0 - exp(-vDist * 0.0007)));\n#include <roughnessmap_fragment>");
+    },
+  });
   stage.add(forest.group);
   stage.tick(forest.update);
 }

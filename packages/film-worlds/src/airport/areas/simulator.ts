@@ -115,6 +115,12 @@ function gallery(k: Kit) {
         for (const z of [-0.05, -1.47, -2.9]) k.cyl("paint#e9ebea", 0.02, 1.0, s * 0.52, 0, z, { sides: 10 });
       }
     });
+    if (!i) {
+      for (const h of [0.5, 1.05]) k.pipe("paint#e0b010", [[x - 0.57, y + h, G + 0.15], [x + 0.57, y + h, G + 0.15]], 0.021, { sides: 12 });
+      for (const s of [-1, 1]) k.cyl("paint#e0b010", 0.021, 1.02, x + s * 0.55, y + 0.05, G + 0.15, { sides: 12 });
+      k.print(CAUTION, 1, 0.12, x, y + 0.8, G + 0.172);
+      k.box("paint#e0b010", 1.02, 0.14, 0.004, x, y + 0.73, G + 0.166, { bevel: 0.001 });
+    }
     k.box("paint#33383c", 0.3, 0.42, 0.14, x + 0.95, y + 0.75, G + 0.12, { bevel: 0.01 });
     for (const [j, c] of ["#2f8f4a", "#b3221c", "#e0b010"].entries()) k.cyl(`plastic${c}`, 0.02, 0.02, x + 0.88 + j * 0.07, y + 1.02, G + 0.045, { axis: "z", sides: 18 });
     k.box(i ? "glow3#4ad06a" : "glow4#ff4a3a", 0.12, 0.12, 0.02, x - 0.85, y + 1.25, G + 0.06, { bevel: 0.004 });

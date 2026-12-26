@@ -394,9 +394,10 @@ function applySkinDirt(material: THREE.MeshStandardMaterial) {
   float under = smoothstep(1.7, 2.8, abs(sk.y));
   float streak = wearNoise(vec3(sk.x * 0.5, sk.y * 30.0, 2.0)) * 0.6 + wearNoise(vec3(sk.x * 1.7, sk.y * 80.0, 5.0)) * 0.4;
   float aft = smoothstep(5.0, 20.0, sk.x);
+  streak = mix(0.5, streak, 1.0 - smoothstep(0.35, 1.0, fwidth(sk.y) * 30.0));
   diffuseColor.rgb *= 1.0 + sheet * 0.035;
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.80, 0.77, 0.72), under * (0.25 + 0.75 * aft) * smoothstep(0.25, 0.8, streak));
-  diffuseColor.rgb *= 1.0 - 0.05 * smoothstep(0.55, 0.9, streak);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.80, 0.77, 0.72), under * (0.12 + 0.5 * aft) * smoothstep(0.25, 0.8, streak));
+  diffuseColor.rgb *= 1.0 - 0.03 * smoothstep(0.55, 0.9, streak);
   roughnessFactor = clamp(roughnessFactor + sheet * 0.05 + under * streak * 0.25, 0.05, 1.0); }`,
       );
     },
@@ -459,6 +460,14 @@ function lightLamp(m: THREE.MeshBasicMaterial, radiance: THREE.Color) {
 }
 
 async function makeMaterial(key: string, mood: readonly [number, number, number], lampsOff: boolean): Promise<THREE.Material> {
+  const layer = /^(.+)\^(\d)$/.exec(key);
+  if (layer) {
+    const m = await makeMaterial(layer[1]!, mood, lampsOff);
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = 0;
+    m.polygonOffsetUnits = -2 * Number(layer[2]);
+    return m;
+  }
   const lamp = /^(glow|mood|room)([\d.]+)$/.exec(key);
   if (lamp) {
     const power = (lamp[1] === "mood" ? mood : lamp[1] === "room" && lampsOff ? OFF : WHITE).map((v) => v * Number(lamp[2])) as [number, number, number];

@@ -1,4 +1,3 @@
-import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
 import { type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
@@ -91,18 +90,12 @@ function floorTiles(k: Kit) {
     k.box("rubber#8a8478", cut ? x0 : W, 0.0012, 0.003, cut ? x0 / 2 : W / 2, -0.0004, z, { bevel: 0 });
     if (cut) k.box("rubber#8a8478", W - x1, 0.0012, 0.003, (W + x1) / 2, -0.0004, z, { bevel: 0 });
   }
-  const random = mulberry32(40);
-  const taken = new Set<string>();
   for (let row = 0; row < L / 0.6; row++) {
     const shift = row % 2 ? 0.6 : 0;
     for (let x = shift; x < W; x += 1.2) {
       const z = row * 0.6 + 0.3;
       if (x > x0 - 0.1 && x < x1 && z > z0 - 0.6 && z < z1 + 0.6) continue;
       k.box("rubber#8a8478", 0.003, 0.0012, 0.6, x, -0.0004, z, { bevel: 0 });
-      if (random() > 0.055 || taken.has(`${row - 1}`) && random() > 0.5) continue;
-      if (x > W - 1.3 || (x > 5 && x < 9.6 && z > 10 && z < 52)) continue;
-      taken.add(`${row}`);
-      k.box(random() > 0.4 ? "terrazzo#b9ad9b" : "terrazzo#c6bcab", 1.196, 0.0014, 0.596, x + 0.6, -0.0006, z, { bevel: 0 });
     }
   }
   for (const x of [4.05, 4.12, 4.19, 4.26]) k.box("rubber#3d3b38", 0.034, 0.004, L - 4, x, -0.0005, L / 2, { bevel: 0.0015 });
@@ -243,6 +236,7 @@ function below(k: Kit) {
   for (let z = z0 + 1.4; z < w.z1; z += 2.6) for (const x of [8, 9.9, 16.6]) downlight(k, x, h - 0.002, z, 110);
   k.at((w.x0 + w.x1) / 2, Y, w.z1, 0, () => glassScreen(k, w.x1 - w.x0, 1.12));
   for (const x of [w.x0, w.x1]) k.at(x, Y, (w.z0 + w.z1) / 2, Math.PI / 2, () => glassScreen(k, w.z1 - w.z0, 1.12));
+  k.pipe("steel#b9bdbf", [[w.x0, Y + 1.13, w.z0], [w.x0, Y + 1.13, w.z1], [w.x1, Y + 1.13, w.z1], [w.x1, Y + 1.13, w.z0]], 0.026, { bend: 0.12, sides: 16 });
 }
 
 function outside(k: Kit) {

@@ -67,6 +67,26 @@ function tape(k: Kit, side: number, s: number) {
   for (const y of [0.1, 0.27, 0.48, 0.71, 0.9].map((v) => F + v)) for (const d of [-0.014, 0.014]) k.with(onWall(side, y, s + d), () => k.cyl("steel#8b8d8d", 0.004, 0.002, 0, 0, 0.003, { axis: "z", sides: 8, bevel: 0 }));
 }
 
+function dirt(k: Kit, key: string, side: number, y: number, s: number, w: number, h: number, lift: number, flip = false) {
+  const [position, uv, index]: [number[], number[], number[]] = [[], [], []];
+  const rows = 8;
+  for (let j = 0; j <= rows; j++) {
+    const at = THREE.MathUtils.clamp(y + (j / rows - 0.5) * h, F + 0.004, C - 0.04);
+    const { x, lean } = wallAt(at);
+    for (const e of [0, 1]) {
+      position.push(side * (x - lift * Math.cos(lean)), at + lift * Math.sin(lean), s + (e - 0.5) * w * side);
+      uv.push(flip ? 1 - e : e, j / rows);
+    }
+    if (j) index.push(j * 2 - 2, j * 2 - 1, j * 2, j * 2, j * 2 - 1, j * 2 + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  k.geo(key, g, undefined, true);
+}
+
 const stencil = (words: string, w: number, h: number, colour = "#1c1e20") =>
   drawnKey(`hold_${words.replace(/\W+/g, "_")}`, { w, h, pxPerM: 900, roughness: 0.6, draw: (c, pw, ph) => {
     c.fillStyle = "#cdcac0";
@@ -190,11 +210,15 @@ export function forwardHold(k: Kit) {
       if (i % 2) k.with(onWall(side, F + 0.72, (a + b) / 2), () => k.print(stencil("MAX LOADING HEIGHT", 0.42, 0.035), 0.42, 0.035, 0, 0, 0.006));
       if (i === 1 || i === 5) k.with(onWall(side, F + 0.47, (a + b) / 2), () => k.print(stencil(i === 1 ? "11" : "12", 0.2, 0.15), 0.2, 0.15, 0, 0, 0.006));
       const random = mulberry32(i * 7 + side + 3);
-      for (let j = 0; j < 5; j++) k.with(onWall(side, F + 0.12 + random() * 0.55, a + random() * (b - a)), () => k.print(j % 2 ? "stain_scuff" : "stain_grime", 0.3 + random() * 0.4, 0.2 + random() * 0.2, 0, 0, 0.0055 + j * 0.0002, { rz: random() * 6 }));
+      const along = (w: number) => a + w / 2 + random() * Math.max(0, b - a - w);
+      dirt(k, "stain_slab", side, F + 0.31, (a + b) / 2, b - a, 0.62, 0.0052, i % 2 > 0);
       for (let j = 0; j < 7; j++) {
-        const y = [0.16, 0.24, 0.33, 0.42, 0.5, 0.6, 0.7][j]!;
-        const w = 0.35 + random() * 0.55;
-        k.with(onWall(side, F + y, a + w / 2 + random() * Math.max(0, b - a - w)), () => k.print("stain_scuff", w, 0.05 + random() * 0.07, 0, 0, 0.0066 + j * 0.0001, { rz: (random() - 0.5) * 0.16 + (j % 2 ? Math.PI : 0) }));
+        const w = 0.35 + random() * 0.5;
+        dirt(k, "stain_grime", side, F + 0.06 + random() ** 1.6 * 0.6, along(w), w, 0.25 + random() * 0.3, 0.0055 + j * 0.0002, j % 2 > 0);
+      }
+      for (let j = 0; j < 12; j++) {
+        const w = 0.35 + random() * 0.6;
+        dirt(k, "stain_scuff", side, F + 0.08 + j * 0.058, along(w), w, 0.08 + random() * 0.14, 0.007 + j * 0.0001, j % 2 > 0);
       }
       for (let j = 0; j < 2; j++) {
         const [w, h] = [0.05 + random() * 0.13, 0.05 + random() * 0.09];

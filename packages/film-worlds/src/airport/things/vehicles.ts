@@ -269,6 +269,53 @@ export async function serviceTruck(stage: Stage, waste = true) {
   });
 }
 
+export async function fuelTruck(stage: Stage) {
+  return build(stage, "Fuel truck", await model("fuel-truck", 3.1), (k) => {
+    beacon(k, 0, 2.58, 2.4);
+    for (const s of [-1, 1]) {
+      k.print(plateKey("JET A-1", 1.7, 0.36, "#15181b", "#ffffff"), 1.7, 0.36, s * 1.075, 1.98, -1.1, { ry: (s * Math.PI) / 2 });
+      k.print(plateKey("NO SMOKING", 1.1, 0.16, "#b5161c", "#ffffff"), 1.1, 0.16, s * 1.075, 1.5, -2.9, { ry: (s * Math.PI) / 2 });
+      hazard(k, s * 1.08, 1.98, -2.9, (s * Math.PI) / 2);
+      for (let i = 0; i < 9; i++) k.box(i % 2 ? "paint#d8d8d2" : "paint#a81b1b", 0.012, 0.19, 0.19, s * 1.075, 1.12 + Math.floor(i / 3) * 0.19, 0.75 + (i % 3) * 0.19, { bevel: 0 });
+    }
+    hazard(k, 0, 2.05, -4.44, Math.PI);
+    k.box("tread#a9adaf", 2.1, 0.05, 1.05, 0, 0.78, -4.85, { bevel: 0.006 });
+    for (const x of [-1, 1]) for (const z of [-5.33, -4.4]) k.pipe(YELLOW, [[x, 0.3, z], [x, 1.86, z]], 0.022, { sides: 10 });
+    for (const y of [1.34, 1.86]) k.pipe(YELLOW, [[-1, y, -4.4], [-1, y, -5.33], [1, y, -5.33], [1, y, -4.4]], 0.02, { bend: 0.05, sides: 10 });
+    for (let i = 0; i < 2; i++) k.box("tread#8d9190", 0.5, 0.04, 0.24, 0.6, 0.28 + i * 0.25, -5.5 + i * 0.02, { bevel: 0.006 });
+    for (const x of [-0.42, 0.42]) k.cyl("paint#a81b1b", 0.4, 0.025, x, 1.28, -4.75, { axis: "x", sides: 32 });
+    k.cyl(DARK, 0.1, 0.84, 0, 1.28, -4.75, { axis: "x", sides: 20 });
+    for (let i = 0; i < 9; i++) for (const r of [0.2, 0.29]) k.geo("rubber#17181a", new THREE.TorusGeometry(r, 0.043, 10, 32).rotateY(Math.PI / 2), new THREE.Matrix4().setPosition(-0.35 + i * 0.0875, 1.28, -4.75));
+    for (const [x, tone] of [[-0.75, "#c22a1c"], [0.8, "#c22a1c"]] as const) k.cyl(`gloss${tone}`, 0.075, 0.5, x, 0.83, -4.62, { sides: 20, bevel: 0.03 });
+    k.pipe("steel", [[1.12, 0.95, -0.4], [1.2, 0.8, -0.4], [1.2, 0.8, -1.6], [1.12, 0.95, -1.6]], 0.03, { bend: 0.06 });
+    for (const z of [-0.6, -1, -1.4]) k.cyl("steel", 0.055, 0.12, 1.2, 0.8, z, { axis: "x", sides: 20 });
+  });
+}
+
+function hazard(k: Kit, x: number, y: number, z: number, ry: number) {
+  const key = drawnKey("flammable", { w: 0.5, h: 0.5, pxPerM: 500, roughness: 0.4, draw: (c, w, h) => {
+    c.fillStyle = "#c01818";
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = "#ffffff";
+    c.lineWidth = w * 0.02;
+    c.strokeRect(w * 0.06, h * 0.06, w * 0.88, h * 0.88);
+    c.save();
+    c.translate(w / 2, h / 2);
+    c.rotate(Math.PI / 4);
+    text(c, "1863", 0, h * 0.06, h * 0.26, { align: "center", colour: "#ffffff", weight: 800 });
+    text(c, "3", 0, h * 0.34, h * 0.17, { align: "center", colour: "#ffffff", weight: 800 });
+    c.fillStyle = "#ffffff";
+    c.beginPath();
+    c.moveTo(-w * 0.09, -h * 0.14);
+    c.quadraticCurveTo(-w * 0.17, -h * 0.25, -w * 0.03, -h * 0.39);
+    c.quadraticCurveTo(0, -h * 0.3, w * 0.07, -h * 0.35);
+    c.quadraticCurveTo(w * 0.16, -h * 0.22, w * 0.07, -h * 0.14);
+    c.fill();
+    c.restore();
+  } });
+  k.at(x, y, z, ry, () => k.print(key, 0.46, 0.46, 0, 0, 0, { rz: Math.PI / 4 }));
+}
+
 export const ambulance = async (stage: Stage) => stage.add(await model("ambulance", 2.26), "Ambulance");
 
 function onBody(k: Kit, body: THREE.Object3D, key: string, at: V3, ry: number, size: V3) {

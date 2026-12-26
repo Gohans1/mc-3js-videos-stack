@@ -18,11 +18,29 @@ export interface AreaLight {
 }
 
 export async function loadOutside(area: Area): Promise<THREE.DataTexture | null> {
-  const sky = area.outside[area.daylight]?.sky;
+  const { sky, haze } = area.outside[area.daylight] ?? {};
   if (!sky) return null;
   const texture = await new HDRLoader().loadAsync(worldUrl(sky.file));
   texture.mapping = THREE.EquirectangularReflectionMapping;
+  if (haze) mistTheHorizon(texture, new THREE.Color(haze.colour).multiplyScalar(1 / sky.strength));
   return texture;
+}
+
+function mistTheHorizon(texture: THREE.DataTexture, haze: THREE.Color) {
+  const { data, width, height } = texture.image as unknown as { data: Uint16Array; width: number; height: number };
+  const { fromHalfFloat, toHalfFloat } = THREE.DataUtils;
+  for (let j = 0; j < height; j++) {
+    const up = 90 - ((j + 0.5) / height) * 180;
+    if (up > 9) continue;
+    const [veil, under] = [1 - THREE.MathUtils.smoothstep(up, 0, 9), 1 - THREE.MathUtils.smoothstep(up, -1, 0)];
+    for (let i = j * width; i < (j + 1) * width; i++)
+      for (const [c, far] of haze.toArray().entries()) {
+        const seen = fromHalfFloat(data[i * 4 + c]!);
+        const lifted = seen + (Math.max(seen, far) - seen) * veil;
+        data[i * 4 + c] = toHalfFloat(lifted + (far - lifted) * under);
+      }
+  }
+  texture.needsUpdate = true;
 }
 
 function sunbox({ live, room }: Area) {

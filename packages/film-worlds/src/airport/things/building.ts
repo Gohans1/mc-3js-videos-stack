@@ -5,7 +5,7 @@ import type { Kit } from "../kit";
 export function linearLamp(k: Kit, length: number, x: number, y: number, z: number, along: "x" | "z", radiance = 14, width = 0.09) {
   k.at(x, y, z, along === "x" ? 0 : Math.PI / 2, () => {
     k.box("alu", length, 0.07, width + 0.02, 0, 0.004, 0, { bevel: 0.004 });
-    k.box(`room${radiance}#fff6ea`, length - 0.02, 0.006, width, 0, 0, 0, { bevel: 0 });
+    k.box(`room${radiance}#fffaf3`, length - 0.02, 0.006, width, 0, 0, 0, { bevel: 0 });
   });
 }
 

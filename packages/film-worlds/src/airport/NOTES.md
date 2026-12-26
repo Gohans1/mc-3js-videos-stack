@@ -46,7 +46,6 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - The lit hall behind.
 - Upper floor overhang on columns.
 - The lounge seen from below: ceiling lamps, back wall, a few lit shop fronts.
-- **entrySeen** The entry with its galley side, seen through the open front door; in aircraft metres.
 - **insides** Seen through the open doors: the entry with its galley side, and both lined holds with bags.
 - **neighbours** Aircraft on the stands either side, so that no view ends in an empty apron.
 - **far** Taxiway, grass, runway, tower, hangars, tree line and hills.
@@ -119,6 +118,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Bulkhead between bunks at head height, with a grab handle.
 - Curtain on a rail, pushed to the foot end or drawn across.
 - **entry** Hatch and stairhead at z = 0 with its rail, the notice, an interphone and an extinguisher.
+- Pillows and blankets come from `softGoods`; the beds keep clear of the drawn curtain.
 
 ## `areas/cabin.ts`
 
@@ -128,7 +128,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **heroScreen** The one live screen: a flight map whose aircraft creeps along its track.
 - **front** Entry with the flight-deck door, crew seats, wardrobe and the forward galley.
 - Lavatory to port, wardrobe to starboard, both only as deep as the door allows.
-- **back** Lavatories, service doors and the rear galley.
+- **aftGalley** Lavatories, service doors and the rear galley. `open` leaves out the port lavatory, whose room is an area of its own.
 - **seatPoint** A gauge for people in seats: hip point of a seated passenger, area coordinates.
 
 ## `areas/cargo.ts`
@@ -156,6 +156,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **net** Diamonds on a flat sheet of width l, laid on each side; clipped at the edges.
 - **traffic** Truck at the dock, forklift with a pallet on its way there, a hand pallet truck.
 - Lip of the leveller down onto the truck bed.
+- Rows of containers wait on dollies outside, as at Taipei Songshan (`cargo/taipei-songshan-airport-air-cargo-warehouse`). Loose, so they cost no bake.
 
 ## `areas/checkin.ts`
 
@@ -221,6 +222,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Chest of drawers beside the door, low enough to look over; rug; paper-globe ceiling lamp; poster.
 - **GEL** Dark sheet outside the window, as a film crew hangs it: the room is lit by full daylight and the street still keeps its colours.
 - Socket with an adaptor and the bench's cables.
+- The pillow comes from `softGoods`.
 
 ## `areas/hangar.ts`
 
@@ -239,6 +241,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **stores** Right wall: racking with cartons, wheels on a stand, a spare engine on its cradle.
 - Inlet blanked with its red cover.
 - **glassOffice** Lit office in the back left corner with a look over the floor.
+- **SIGN_X** The sign over the doors hangs between two columns, not behind one.
 
 ## `areas/hilltop.ts`
 
@@ -251,7 +254,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **fence** Chain-link fence with barbed strands, open at the track.
 - **l** Diamond mesh as real wire: two sets of slanting strands per bay.
 - Cable trench covers from dish to trailer, drums, cones of spare conduit, stones.
-- **scrub** Low scrub in drifts over the slopes, from the fence out to a kilometre and a half: far too small there to need leaves.
+- **scrub** Low scrub in drifts over the slopes, from the fence out to a kilometre and a half: the crowns of small trees, their trunks below the ground.
 
 ## `areas/hold.ts`
 
@@ -267,6 +270,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Letter box, wheelie bins by the garage, a hose on its reel, a doormat's worth of clutter.
 - Overhead lines on timber poles across the road.
 - **PARKED** Cars at the kerb and on the drives.
+- Both ends of the street run into a cross street with a house facing it, so that no view down the road meets a side wall.
 
 ## `areas/interview.ts`
 
@@ -275,6 +279,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - One-way mirror in a deep frame.
 - **recorder** Recorder on a wall shelf beside the table with its running clock, and a camera in the corner.
 - **plainChair** Stacking chair, bent tube with padded seat and back, seat 0.48 m high; the sitter faces +z.
+- The one-way glass is a real `mirror` on the lit side.
 
 ## `areas/kerb.ts`
 
@@ -295,7 +300,9 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Bus stop on the island: glass shelter, bench, flag.
 - **WEST** Kerb on the driver's right, so every car points to -x.
 - **colours** Cars in the car park: along the front row of the ground and first floors.
-- **passing** One car and a coach that keep passing in the through lanes.
+- **passing** Three cars and a coach that keep passing in the through lanes.
+- **beyond** What a camera at the kerb sees past the hall: the road and its kerbs 420 m each way, the building's next bays, hills on three sides.
+- **carParkGate** Way in and out of the car park: ticket posts, arms, height bars.
 
 ## `areas/lavatory.ts`
 
@@ -308,6 +315,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **small** Paper, grab handle, placards, call button, changing table.
 - Changing table, folded shut.
 - **door** Two-leaf folding door hinged on the left; closed when its angle is 0.
+- **outside** The rear galley and three rows of the cabin, seen when the door is open.
 
 ## `areas/lounge.ts`
 
@@ -391,7 +399,10 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Fire station with its bays open to the taxiway, at a point it can reach both runway ends from.
 - Terminal and stands, seen across the taxiway.
 - Glide-slope mast and its hut.
-- **RUNWAY_TREES** The wood outside the fence along the whole field, and the one behind the far end.
+- **RUNWAY_TREES** The wood outside the fence along the whole field, the one behind the far end, and the trees of `landsideTrees`.
+- **apronPaint** Joints, taxilane, service road and stand lines of the apron, drawn for a camera in the tower.
+- **origin** Where the field's zero lies in the area: the tower has it 372 m off and 31.6 m down.
+- Layers of ground a few millimetres apart flicker into each other from the tower, 600 m away. Each layer has its own step towards the lens instead: see `^` under materials.ts. The step has no slope factor: with one, the ground would climb over wheels and sign posts.
 - Perimeter fence with its patrol track and a road outside.
 - **grass** Mown grass between the runway and the holding point, where a camera at eye height sees single blades.
 
@@ -430,7 +441,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Panel joints, steel frames, base rail.
 - Equipment door for bringing a cab in.
 - **gallery** Gallery along the back at cab height: deck, rails, stair, a drawbridge to each cab, the windows of the computer room below.
-- Bridge: down onto the resting cab, folded up by the one that flies.
+- Bridge: down onto the resting cab, folded up by the one that flies; then a yellow gate closes the gap in the rail.
 - **steps** Stair down at -x.
 - Under the gallery: computer room wall with a long window and server lights; above it, a door to the briefing rooms.
 - **floorThings** Floor marks, barrier, workbench, trolley, spare parts.
@@ -449,10 +460,13 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Hooks with vests under the ceiling line at the left.
 - **kitchen** Worktop with sink, kettle, microwave, coffee machine; fridge at its end; cupboards above.
 - **middle** Table with chairs, a shift's leftovers on it.
+- The vests on the hooks, over the bench and in the locker come from `softGoods`.
 
 ## `areas/tower.ts`
 
 - **CAB** The glass cab on top of the control tower: twelve sides, 31.6 m above the airfield, whose runway lies 372 m off at -x. Local, ground and clearance controllers sit in that order from +z to -z behind a desk that follows the windows.
+- **FIELD_LAMPS** Panel that switches the runway's, taxiways' and approach lamps.
+- **consolePanel** What is let into the raked face of a desk: that panel with a handset, or key rows, knobs and a loudspeaker. The desks beside a radio panel carry only the right half.
 - **MOOD** Lamps over the desks are turned low so that the glass stays clear; at night only these are lit.
 - **toward** Draws in the frame of the wall at turn `a` (0 is +z, a quarter turn +x): +z points out, the origin is the cab's middle.
 - **c** Mullion on the corner, leaning out with the glass.
@@ -539,6 +553,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **length** TubeGeometry samples evenly by length, so short bends need a dense walk along the whole path.
 - **creaseNormals** Splits normals where faces meet at more than `angle`, keeps them smooth elsewhere.
 - **insideOut** The same shape seen from inside, for bowls: faces and normals turned round.
+- Wood grain runs along the longest side of every `timber` and `wood` box.
 
 ## `light.ts`
 
@@ -551,6 +566,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **sunbox** Middle and radius of the space the sun's shadow map covers.
 - **lightArea** Takes the light of a baked room for everything that is not in its light map: reflections and a grid of light probes.
 - **first** Two rounds: metal is black in the first picture because it has nothing to reflect yet.
+- **mistTheHorizon** Where an area has haze, the sky's own picture is lifted to the haze's colour from 9 degrees above the horizon down, and is that colour below it. Distant ground and sky then meet in one tone in every direction. Brighter parts of the sky, such as a sunset, keep their light.
 
 ## `lookdev.ts`
 
@@ -580,6 +596,8 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **airframeNormals** Aircraft skin: flush rivets an inch apart along frames and stringers, and sheets that bulge a few tenths of a millimetre between them, which is what makes reflections in a real fuselage wobble. Half floats, because those slopes vanish in 8 bits.
 - **applySkinDirt** Each sheet a shade off its neighbour; oil and dust drawn back along the belly.
 - **lightLamp** Sets what a lamp gives off; it is drawn capped at LAMP_DRAWN.
+- **layer** A key with `^n` before its colour, as in `paint^5#d9d9d3`, is the same surface drawn n steps nearer to the lens, for flat things that lie on each other out of doors.
+- **applySkinDirt**, the streaks: they fade out where one is thinner than a pixel. Left in, they turned white aircraft grey and mottled from 30 m on.
 
 ## `models.ts`
 
@@ -625,6 +643,10 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **pose** Runs after the motion clip: hands onto things, eyes onto someone, things into hands.
 - **bring** Built once with the person, for `pose` to move.
 - **makePeople** `vehicles` are the objects an extra may ride, by label.
+- **newHandset**, **onThePhone** Everybody whose act is `phone` holds a handset at the ear; nothing has to be asked for.
+- **pilotShirt**, **serviceShirt** White or tinted shirt painted over what the body wears: collar, tie, shoulder bars with their stripes. **firmMark** takes a maker's badge away.
+- **wearPlate** Two words on the chest: BORDER CONTROL, CUSTOMS.
+- **captainFlying**, **copilotFlying** The same two pilots in shirt sleeves with headsets, for the flight deck; `captain` and `copilot` wear their jackets.
 
 ## `prints.ts`
 
@@ -660,7 +682,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Flap track fairings.
 - **flaps** Flaps run out behind the trailing edge and slats out ahead of the leading edge, both turned nose down by the setting.
 - Double-slotted: a main panel and a smaller one behind it.
-- **engine** CFM56 style nacelle: flat-bottomed inlet, fan, exhaust, pylon.
+- **engine** CFM56 style nacelle: flat-bottomed inlet, fan, exhaust, pylon. `pylon: false` for one that stands on a cradle.
 - **loft** Rings of [z, radius, share of the squashed belly], front to back.
 - **fanBlade** One twisted fan blade along +y, seen from both sides.
 - **noseGear** Nose gear with the ground under its wheels at the origin.
@@ -701,7 +723,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **windsock** Orange and white windsock on a mast, streaming to +x.
 - **localizer** Landing-system aerials: a row of orange frames across the far end.
 - **FIELD_TREES** The open field as a building beside it sees it: apron slabs, one taxiway, grass and a hill, all towards -z from z = 0. Its trees: FIELD_TREES.
-- **ridge** A flat outline of hills along x, `h` metres high.
+- **ridge** Hills along x, `h` metres high: a slope with spurs and a wooded skyline that sinks to the ground at both ends. Its picture is laid at 8 m a tile; at the turf's own 1.4 m it drew stripes over kilometres.
 - **FlightPose** Where an aircraft is: main wheels' contact point, compass turn about y (0 flies to -z), nose-up pitch, gear 0 down to 1 up.
 - **flyer** The airliner as a thing that flies and rolls: gear that folds, lamps that flash. `pose` is asked at every frame.
 - **follow** Follows points on the ground at a steady speed.
@@ -709,6 +731,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **takeOff** One take-off, `u` seconds after the brakes come off at z = -90: 2.3 m/s² to 75 m/s (146 knots), nose up at 3 degrees a second to 15, wheels leave the ground at 8 degrees, gear up once it climbs.
 - **departure** The whole run of a departure, `t` seconds into the cycle: waits at the line, lines up behind the landing, goes once the runway is clear; then the next one rolls up.
 - **arrival** The landing of the same cycle touches down at t = 22.
+- Chevrons before the threshold point at the runway (FAA AC 150/5340-1, figure A-9, note 3). Holding signs read 27-9: the threshold on the left of the reader comes first.
 
 ## `things/bag-wrap.ts`
 
@@ -765,7 +788,8 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **arch** Ceiling between the coves, with its centre channel.
 - **serviceUnit** Reading lamps, air outlets, call buttons and belt sign over one triple, seen from below.
 - **READERS** Row and seat of the reading lamps that burn. Each is a live light, so there are few.
-- **mainCabin** The long room without its seats: walls, windows, bins, ceiling, floor.
+- **mainCabin** The long room without its seats: walls, windows, bins, ceiling, floor. It ends where the rear galley begins.
+- **shortCabin** The first `rows` of the cabin behind the entry, for places that only look into it: the jet bridge door and the lavatory.
 - Shadow gap at every second window.
 - **mid** Return-air grille along the floor.
 - Carpet, glow strips along the aisle, covers over the seat tracks.
@@ -844,7 +868,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **spread** Wider on the outside so that the plates still cover the bends.
 - **ridingBags** Bags riding a path; `where` gives their place for a distance travelled. The same t always gives the same picture.
 - **polyline** Distance along straight pieces, for ridingBags.
-- **chute** A steel slide from the sorter down to a make-up place, falling along +z.
+- **chute** A steel slide from the sorter down to a make-up place, falling along +z. `lip` is the height of its end stop, `open` leaves the end stop out.
 - **holdScanner** Hold-baggage scanner: a long ring-shaped machine on the belt line, running along x, belt height y.
 
 ## `things/dish.ts`
@@ -910,6 +934,10 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - Hand rails along the top third.
 - The girt that holds it to the door sill.
 
+## `things/entry.ts`
+
+- **entrySeen** The aircraft's entry with its galley side, seen through the open front door; in aircraft metres. `rows` adds that many rows of the cabin behind it.
+
 ## `things/feeds.ts`
 
 - **Feed** Security camera pictures: stills of this world's own areas, kept in cctv/<name>.jpg at 16:9.
@@ -962,6 +990,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **atlasBox** Dented aluminium stowage box front, 0.27 square.
 - **trolleyFront** Half-size trolley, 0.30 x 1.02, front facing +z at z.
 - **bottle** Plastic drink bottle, part full.
+- **brewer** Water boiler with its tap over a coffee brewer with its jug, in the last bay of a wall of three bays or more; on Boeing 737 galleys they stand at the side of the ovens (`cabin/uia-b737-galley-1`).
 - **galleyWall** A galley wall facing +z: boxes on top, ovens, worktop, trolleys below. `bays` of 0.32 m, centred on x = 0, front at z = 0; `gap` is a bay whose trolley is out.
 - **bottle** What stands on the worktop in service.
 - **crewStation** Two folding crew seats with harness on a wall, interphone and panel above, facing +z.
@@ -995,6 +1024,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - Ceiling panels, taped, with caged lamps and a smoke detector.
 - **shape** Bulkheads with decompression panels.
 - Stencils and scuffs.
+- **dirt** A stain that follows the bend of the lining. A flat patch would lie behind the hollow wall everywhere but at its middle.
 - **doorway** Cut edge of the door opening from lining to skin, sill with rollers, and the door swung up inside. The door net hangs folded along the wall beside it, held by a red strap.
 - **mid** The leaf, hinged at the top and folded in under the ceiling.
 - Door net, unhooked and tied back at the forward jamb.
@@ -1017,6 +1047,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - Gutter and its pipes.
 - Chimney, vents.
 - Porch: deck, steps, posts, rail, its own low roof, a lantern by the door.
+- The plinth stops at the garage, whose door meets a concrete threshold.
 
 ## `things/luggage.ts`
 
@@ -1051,6 +1082,22 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **blind** Venetian blind facing +z, hung from y = 0 down to -h; `open` is the slat angle, 0 shut flat to 1 level.
 - **deskLamp** Angle-poise lamp; the shade's mouth is at (0.32, 0.4) from the foot, glowing down.
 
+## `things/overhead.ts`
+
+- **hangingSign** A sign on rods from the ceiling. Each face names its own way: an arrow copied to the back would send people the wrong way.
+- **exitSign** The green running-man sign, hung or on a wall.
+
+## `things/passage.ts`
+
+- **passage** What lies behind an opening between two areas: a short corridor that bends away, with a lit wall of matt glass at the bend. The opening is at z = 0 and looks to -z; `wings` is how far the corridor goes left and right. A film that follows one person cuts here.
+
+## `things/landside.ts`
+
+- **landside** The town side of the airport for views from the air and the tower: approach road, car parks, hotel, warehouses, motorway, houses, fields. Meant for 60 m and more; the kerb area is the close view.
+- **terminalBuilding** The depth of the terminal behind the two fronts that face the apron.
+- **farCar**, **farHouse**, **block**, **shed** Simple shapes, repeated.
+- **landsideLamps** Street and car park lamps, lit at sunset and night.
+
 ## `things/props.ts`
 
 - **key** A key lying flat, bow at the origin, blade along +x: the cut edge is made up and opens nothing.
@@ -1081,6 +1128,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **printer3d** Desk 3D printer, 0.44 wide, front to +z; it lays down a small toy boat, head and bed moving with t.
 - Control knob and screen, spool of filament on the top bar.
 - **hull** Outline of the toy boat at height f (0 to 1).
+- **headset** The headset of pilots and tower controllers, worn. The one in flightdeck.ts lies on a shelf.
 
 ## `things/ramp.ts`
 
@@ -1098,7 +1146,8 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **containerLoader** Container loader for wide-bodies: front lift with cab, main platform on scissors, rollers. Loads towards +z.
 - **lightMast** Floodlight mast. Lamps shine down and towards `ry`.
 - **tunnel** Fluted steel skin of a jet bridge tunnel along +z from the origin; the floor is at y = 0.
-- **jetBridge** Passenger boarding bridge from the terminal wall through a rotunda to the aircraft door. `wall`, `rotunda` and `door` are floor points; the cab turns to face -x (the port side of a nose-in aircraft).
+- **HOOD** How far the folding hood reaches past the cab onto the fuselage.
+- **jetBridge** `number` is the gate on its sign; `out` is the compass turn of the wall it leaves from. Passenger boarding bridge from the terminal wall through a rotunda to the aircraft door. `wall`, `rotunda` and `door` are floor points; the cab turns to face -x (the port side of a nose-in aircraft).
 - Rotunda on its column.
 - **t** Drive column: two legs, crossbeam, wheel bogie.
 - Cab and its bellows against the fuselage.
@@ -1149,7 +1198,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - Beam lamp on top: amber on a short stalk.
 - **operatorDesk** The operator's console: angled steel desk with a keypad and two monitors, facing -x towards the machine.
 - **DESK_SCREENS** Where the two monitor pictures of `operatorDesk` go: centre and turn, in the desk's frame.
-- **taskChair** Office chair on five castors, seat facing -x.
+- **taskChair** Office chair on five castors; the sitter faces +z.
 - **metalDetector** Walk-through metal detector. People pass along z; measured passage 0.76 x 2.05 m.
 - Column of zone lights on the exit side.
 - **bodyScanner** Millimetre-wave body scanner: a round glazed booth, open along z, with two masts that swing round inside the glass.
@@ -1161,6 +1210,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **beltLine** Posts along a path, 2 m apart at most, joined by belts.
 - **xrayPicture** What the operator sees: a bag in the usual two-energy colours (organic orange, mixed green, metal blue).
 - **box** Shoes, a charger, keys and a laptop.
+- **laneScreen** Glass and steel barrier between two points of the checkpoint, so that nobody walks round a lane; `gate` puts a staff gate in it.
 
 ## `things/simulator.ts`
 
@@ -1177,6 +1227,10 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **motionBase** Foot blocks and cabling of one motion base, fixed to the hall's floor.
 - **sleeve** One leg along +y from the origin, `length` long when level: sleeve with motor below, rod above.
 - **simulator** A simulator at (x, 0, z) whose cab moves on its legs; `pose` gives [roll, pitch, yaw] in radians and [x, y, z] in metres.
+
+## `things/soft.ts`
+
+- **softGoods** Pillows, blankets and hi-vis vests that fell into shape in Blender's cloth simulation. `lay(k, name, cloth)` puts one at the kit's present place in the cloth's colour. Made by `tools/soft-goods.py`.
 
 ## `things/terminal.ts`
 
@@ -1234,6 +1288,8 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - Lockers with roller shutters between lime panels.
 - Water cannons on the roof and the bumper.
 - **cityBus** City bus stop pole and shelter glass are in the kerb area; this is the coach that waits there.
+- **fuelTruck** Tank truck: the model with JET A-1, NO SMOKING and UN 1863 plates, checkers, beacon, hose reel and a rear platform (`apron/aircraft-refueling-truck-01`).
+- **hazard** Diamond for a flammable liquid, class 3.
 
 ## `things/woods.ts`
 
@@ -1242,6 +1298,8 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **kinds** Oak, ash and aspen from ez-tree, grown once a page.
 - **lawn** Blades of grass that move. Kept out of the light bake: the shader puts the blades in place, the bake would see them all at the origin. `blend` thins it out towards its edge and shades each blade almost like the ground under it, so that a patch of real blades does not stand out from the painted field.
 - **plant** Trees as cards that always show the right side of a real one: for woods 40 m away and farther. Spots are in the area's own metres.
+- **treeLine** Groves overlap into a belt, nearly half of it shrubs, every foot a little below the ground: from far off a real wood shows no trunks.
+- **plant** Trees turn paler and bluer with distance. `y` of a spot is the foot of the trunk.
 
 ## `things/workshop.ts`
 
@@ -1300,6 +1358,10 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - Vehicles used whole: painted shadows and brand badges go, fronts turn to +z.
 - The set also holds a covered cart, a cone and a chock; the airport draws its own.
 
+## `tools/soft-goods.py`
+
+- Lets the soft things of the world fall into shape and writes them into one GLB, with pictures to judge them by: `blender -b --python-exit-code 1 --python packages/film-worlds/tools/soft-goods.py -- <world>/models/soft-goods.glb <picture folder>`. It uses the cloth tools of `scripts/real-cast/tailor.py`.
+
 ## `tools/trim-flightdeck.mjs`
 
 - Cuts the instruments out of the downloaded flight deck and writes them as three merged meshes in aircraft metres. bun trim-flightdeck.mjs <cockpit.glb> <flightdeck.glb> The shell, seats, door and closets of the download are dropped: airport/things/flightdeck.ts builds those.
@@ -1323,3 +1385,4 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **PIER** The pier runs along z, walkers go to the gates at -z; its glass faces -x and the stands. The lower floor under the escalators is apron level, y 0 in site metres, -5.4 for cameras and people.
 - **track** Path of the steps by distance travelled: level landing, 1.5 m bend, 30 degrees, bend, landing. People standing on an escalator follow the same path in `extras.ts` (`carried`), started so that they stand on the middle of a step.
 - **movingSteps** The steps pass under the comb plates at both ends, so the loop is never seen to jump.
+- The glass round the escalator well carries a steel handrail; without it the well read as an open drop.

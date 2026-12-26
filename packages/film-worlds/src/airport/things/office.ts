@@ -147,8 +147,8 @@ export function binders(k: Kit, n: number, seed: number) {
 
 export function tileCeiling(k: Kit, x0: number, z0: number, x1: number, z1: number, y: number, colour = "#dcdad2") {
   k.floor(`wall${colour}`, x0, z0, x1, z1, y + 0.012, true);
-  for (let x = x0; x <= x1 + 0.01; x += 0.6) k.box("paint#e6e5df", 0.024, 0.014, z1 - z0, Math.min(x, x1), y, (z0 + z1) / 2, { bevel: 0 });
-  for (let z = z0; z <= z1 + 0.01; z += 0.6) k.box("paint#e6e5df", x1 - x0, 0.013, 0.024, (x0 + x1) / 2, y + 0.0005, Math.min(z, z1), { bevel: 0 });
+  for (let x = x0; x <= x1 + 0.01; x += 0.6) k.box("paint#e6e5df", 0.024, 0.0118, z1 - z0, Math.min(x, x1), y, (z0 + z1) / 2, { bevel: 0 });
+  for (let z = z0; z <= z1 + 0.01; z += 0.6) k.box("paint#e6e5df", x1 - x0, 0.0112, 0.024, (x0 + x1) / 2, y + 0.0005, Math.min(z, z1), { bevel: 0 });
 }
 
 export function blind(k: Kit, w: number, h: number, open = 0.7) {
