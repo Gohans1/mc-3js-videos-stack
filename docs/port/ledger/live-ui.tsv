@@ -208,7 +208,7 @@ packages/live-studio/app/notes/stage-review.ts	blood	todo
 packages/live-studio/app/notes/useNoteTimelineMarks.ts	blood	todo	
 packages/live-studio/app/objects/ObjectsPanel.tsx	blood	todo	keep the film's own objects, targets and Global props; placed objects and the expression library are Minecraft
 packages/live-studio/app/objects/PropLibrary.tsx	blood	todo	
-packages/live-studio/app/objects/PropModelPreview.tsx	webgpu	todo	the picture inside goes to the WebGPU stage, the panel around it to Blood
+packages/live-studio/app/objects/PropModelPreview.tsx	blood	todo	the panel goes to Blood; the three.js picture inside it stays JavaScript, as it is
 packages/live-studio/app/objects/TargetTransformTools.tsx	blood	todo	
 packages/live-studio/app/objects/placed.ts	ts-host	todo	moves, turns and scales a live three.js object with TransformControls; placed Minecraft objects go away
 packages/live-studio/app/objects/slice.ts	blood	todo	leave out placed objects and toon-face keys (placed.json, picks.json, face tracks)
@@ -216,11 +216,11 @@ packages/live-studio/app/objects/targets.ts	ts-host	todo	matchesRow, inferTarget
 packages/live-studio/app/openfilm/Library.tsx	blood	todo	
 packages/live-studio/app/openfilm/PageInspector.tsx	blood	todo	
 packages/live-studio/app/openfilm/PageProperties.tsx	blood	todo	
-packages/live-studio/app/openfilm/Preview.tsx	webgpu	todo	the picture inside goes to the WebGPU stage, the panel around it to Blood
+packages/live-studio/app/openfilm/Preview.tsx	blood	todo	the panel goes to Blood; the three.js picture inside it stays JavaScript, as it is
 packages/live-studio/app/openfilm/Source.tsx	blood	todo	
 packages/live-studio/app/openfilm/Track.tsx	blood	todo	
 packages/live-studio/app/openfilm/onpicture.ts	blood	todo	
-packages/live-studio/app/openfilm/render.ts	webgpu	todo	
+packages/live-studio/app/openfilm/render.ts	picture	done	
 packages/live-studio/app/openfilm/state.ts	blood	todo	
 packages/live-studio/app/options/OptionChips.tsx	blood	todo	
 packages/live-studio/app/options/options.ts	blood	todo	
@@ -264,15 +264,15 @@ packages/live-studio/app/picture/freecam.ts	ts-host	todo	flight, fly, freeHistor
 packages/live-studio/app/picture/gesture.ts	blood	todo	
 packages/live-studio/app/picture/guides-math.ts	blood	todo	
 packages/live-studio/app/picture/hud.ts	blood	todo	
-packages/live-studio/app/picture/live-gpu-draft.ts	webgpu	todo	
+packages/live-studio/app/picture/live-gpu-draft.ts	picture	done	
 packages/live-studio/app/picture/look.ts	ts-host	todo	lookAtClick, lookOnPlane build three.js Raycaster, Vector2, Vector3 and 1 more; pointer.ts goes to Blood and needs lookAtClick, lookOnPlane
 packages/live-studio/app/picture/nightvision.ts	ts-host	todo	nightVision builds three.js AmbientLight; ClipExport.tsx goes to Blood and needs nightVision
 packages/live-studio/app/picture/pointer.ts	blood	todo	
 packages/live-studio/app/picture/preview-model.ts	blood	todo	
 packages/live-studio/app/picture/preview-monitor.ts	ts-host	todo	renderWithMonitor, EXPOSURE, drawPreviewMonitor build three.js MeshStandardMaterial, MeshBasicMaterial; ExposureLegend.tsx goes to Blood and needs EXPOSURE
 packages/live-studio/app/picture/preview-state.ts	blood	todo	
-packages/live-studio/app/picture/release-scene.ts	webgpu	todo	
-packages/live-studio/app/picture/render.ts	webgpu	todo	
+packages/live-studio/app/picture/release-scene.ts	picture	done	
+packages/live-studio/app/picture/render.ts	ts-host	todo	steps and draws the film with three.js for the Studio, and takes the clock, the store and the transport from Studio modules that go to Blood
 packages/live-studio/app/picture/scopes.ts	blood	todo	
 packages/live-studio/app/picture/slice.ts	blood	todo	
 packages/live-studio/app/picture/snapshot.ts	blood	todo	
@@ -492,12 +492,12 @@ packages/live-studio/test/ease-templates.test.mjs	blood	todo
 packages/live-studio/test/envelope.test.mjs	blood	todo	
 packages/live-studio/test/events.test.mjs	blood	todo	
 packages/live-studio/test/gain.test.mjs	blood	todo	
-packages/live-studio/test/gpu/openfilm-preview.tsx	webgpu	todo	tests picture code
+packages/live-studio/test/gpu/openfilm-preview.tsx	picture	done	
 packages/live-studio/test/gpu/wave10-browser.ts	blood	todo	
 packages/live-studio/test/gpu/wave11-browser.ts	blood	todo	
 packages/live-studio/test/gpu/wave12-browser.ts	blood	todo	
-packages/live-studio/test/gpu/wave13-browser.tsx	webgpu	todo	tests picture code
-packages/live-studio/test/gpu/wave14-browser.tsx	webgpu	todo	tests picture code
+packages/live-studio/test/gpu/wave13-browser.tsx	picture	done	
+packages/live-studio/test/gpu/wave14-browser.tsx	picture	done	
 packages/live-studio/test/gpu/wave3-webgl.tsx	blood	todo	
 packages/live-studio/test/gpu/wave5-browser.ts	blood	todo	
 packages/live-studio/test/gpu/wave6-browser.ts	blood	todo	
@@ -523,7 +523,7 @@ packages/live-studio/test/openfilm-catalog.test.mjs	blood	todo
 packages/live-studio/test/own-work.test.mjs	blood	todo	
 packages/live-studio/test/pinfade.test.mjs	blood	todo	
 packages/live-studio/test/ports-view.test.mjs	blood	todo	
-packages/live-studio/test/render-pipeline-wave13.test.ts	webgpu	todo	tests picture code
+packages/live-studio/test/render-pipeline-wave13.test.ts	picture	done	
 packages/live-studio/test/render-pipeline-wave14.test.ts	blood	todo	
 packages/live-studio/test/review-nav.test.mjs	blood	todo	
 packages/live-studio/test/search.test.mjs	blood	todo	

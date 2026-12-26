@@ -1,4 +1,4 @@
-/// Rows that call a file finished while its own text says otherwise.
+/// Documents called finished while their own text says otherwise.
 namespace ledger
 
 /// How the names of files without code end. Every other one counts as code, a new kind too.
@@ -8,33 +8,11 @@ const PLAIN: [str; 36] = [
     ".txt", ".wav", ".webmanifest", ".webp", ".woff2", ".yaml", ".yml", "LICENSE"
 ]
 
-const GLSL: [str; 3] = [".glsl", ".frag", ".vert"]
-
-/// What only a WebGL picture uses.
-const WEBGL: [str; 32] = [
-    "from \"postprocessing\"", "\"postprocessing\":", "n8ao", "onBeforeCompile", "ShaderMaterial", "EffectComposer", "uniforms?.get("
-    "WebGLRenderer", "WebGLRenderTarget", "WebGLProgram", "WebGL2RenderingContext", "auditWebGL", "(\"webgl", "('webgl", "(`webgl", "WEBGL_", "WEBGL2_", ".NO_ERROR", "getExtension("
-    ".vertexShader", ".fragmentShader", "glslVersion", "glsl:", "_GLSL", ".glsl?raw"
-    "gl_Position", "gl_FragColor", "gl_FragCoord", "#version 300", "sampler2D", "texture2D(", "uniform vec"
-]
-
 /// Records of the port itself, which name what is gone on purpose.
 const HISTORY: [str; 3] = ["docs/port/", "blood-issues/", "install-later/"]
 
 pub fn is_code(path: str) -> bool {
     !PLAIN.any({ ending => path.ends_with(ending) })
-}
-
-/// Whether a file whose row is `row` has to be free of WebGL by now.
-priv fn is_finished(row: Row) -> bool {
-    row.disposition != "minecraft" && row.disposition != "blood" && (row.state == "done" || row.disposition == "keep")
-}
-
-/// Whether `note` tells why a file that does not use `mark` still has the word: `names <mark>: <why>`,
-/// up to a `;`.
-priv fn is_excused(note: str, mark: str) -> bool {
-    let parts = note.split("names $mark: ")
-    parts.len() > 1 && !parts[1].split(";")[0].trim().is_empty()
 }
 
 /// The repository paths a text names, `../` before them left out.
@@ -56,78 +34,35 @@ priv fn paths_in(text: str) -> Set<str> {
     out
 }
 
-/// Why the file is not what its row says, or `None`.
-pub fn unfinished(row: Row, text: str, gone: Set<str>) -> Option<str> {
-    let says = if row.state == "done" { "done" } else { row.disposition.clone() }
-    if GLSL.any({ ending => row.path.ends_with(ending) }) { return .Some("$says, but it is GLSL: write it for WebGPU and delete it") }
-    if is_code(row.path) || row.path.ends_with("package.json") {
-        for mark in WEBGL {
-            if text.contains(mark) && !is_excused(row.note, mark) {
-                return .Some("$says, but still uses WebGL: $mark (a file that only names it says so in its note: names $mark: <why>)")
-            }
-        }
-    }
-    if row.disposition == "docs" {
-        for path in paths_in(text).items_view() { if gone.contains(path) { return .Some("done, but still names $path, which is gone") } }
-    }
+/// Why a finished document is not finished, or `None`.
+priv fn unfinished(text: str, gone: Set<str>) -> Option<str> {
+    for path in paths_in(text).items_view() { if gone.contains(path) { return .Some("done, but still names $path, which is gone") } }
     .None
 }
 
-/// Reads the finished files whose text can prove them unfinished.
+/// Reads the finished documents, whose text can prove them unfinished.
 pub fn content_faults(root: str, rows: Vec<Row>, removed: Vec<Removed>) -> Vec<str> needs { std.sys.Fs } {
     let gone: Set<str> = Set.new()
     for row in removed { gone.insert(row.path.clone()) }
     let out: Vec<str> = []
     for row in rows {
-        if !is_finished(row) { continue }
+        if row.disposition != "docs" || row.state != "done" { continue }
         if HISTORY.any({ folder => row.path.starts_with(folder) }) { continue }
-        if !(row.disposition == "docs" || is_code(row.path) || row.path.ends_with("package.json")) { continue }
         let text = try { std.text.from_utf8_lossy(std.sys.Fs.read(js.path.resolve(root, row.path))?) } catch {
             std.sys.IoError { kind: .NotFound, .. } => continue,
             std.sys.IoError { kind, .. } => { out.push("${row.category}.tsv: ${row.path}: cannot be read: $kind"); continue },
         }
-        if unfinished(row, text, gone) is .Some(why) { out.push("${row.category}.tsv: ${row.path}: $why") }
+        if unfinished(text, gone) is .Some(why) { out.push("${row.category}.tsv: ${row.path}: $why") }
     }
     out
 }
 
-test "a done file that still uses WebGL or names a gone file is not done" {
+test "a done document that names a gone file is not done" {
     let gone: Set<str> = Set.new()
     gone.insert("scripts/skills.mjs")
-    let of = Row { path: "a.ts", category: "c", disposition: "webgpu", state: "done" }
-    assert unfinished(of, "import { ToneMappingMode } from \"postprocessing\";", gone).is_some()
-    assert unfinished(of, "m.onBeforeCompile = f;", gone).is_some()
-    assert unfinished(of, "import { pass } from \"three/tsl\"; // postprocessing", gone) is .None
-    for text in [
-        "new ShaderMaterial({", "`#version 300 es`", "gl_Position = p;", "{ glslVersion: GLSL3 }"
-        "c.getContext('webgl2')", "c.getContext(`webgl`)", "c.getContext?.(\"webgl2\")"
-        "shader.vertexShader = v;"
-        "shader.fragmentShader.replace(a, b)"
-        "uniform sampler2D map;"
-        "texture2D(map, uv)"
-        "let p: WebGLProgram;", "gl.getExtension(\"WEBGL_debug_renderer_info\")", "GL.WEBGL2_MAX", "e === gl.NO_ERROR", "gl.getExtension(name)"
-        "auditWebGL(gl)", "effect.uniforms?.get(\"time\")", "uniform vec3 tint;", "{ glsl: \"vec4 transition(vec2 uv)\" }", "NOISE_GLSL", "import a from \"./a.glsl?raw\";"
-    ] { assert unfinished(of, text, gone).is_some() }
-    for path in ["bake.frag", "a.glsl", "b.vert"] { assert unfinished(Row { path: path.clone(), ..of.clone() }, "", gone).is_some() }
-    of = Row { path: "a.md", disposition: "docs", ..of.clone() }
-    assert unfinished(of, "Run `bun ../../scripts/skills.mjs`.", gone).is_some()
-    assert unfinished(of, "See scripts/skills.mjs.", gone).is_some()
-    assert unfinished(of, "See scripts/skills.mjson and WebGLRenderer", gone) is .None
-}
-
-test "a file that only names WebGL says why for each word, and keep is checked too" {
-    let gone: Set<str> = Set.new()
-    let text = "{} as THREE.WebGLRenderer; let t: THREE.WebGLRenderTarget"
-    let of = Row { path: "a.test.ts", category: "c", disposition: "webgpu", state: "done" }
-    for note in ["only names it", "names WebGLRenderer: the type of a fake", "names WebGLRenderer: ; names WebGLRenderTarget: a fake", "names WebGL: a fake"] {
-        of.note = note.clone()
-        assert unfinished(of, text, gone).is_some()
-    }
-    of.note = "names WebGLRenderer: the type of a fake; names WebGLRenderTarget: the same"
-    assert unfinished(of, text, gone) is .None
-    let kept = Row { path: "bounce.ts", category: "c", disposition: "keep", state: "todo", note: "needs Blender" }
-    assert is_finished(kept)
-    assert (unfinished(kept, "gl_FragColor = c;", gone) ?? "").starts_with("keep, but still uses WebGL: gl_FragColor")
+    assert unfinished("Run `bun ../../scripts/skills.mjs`.", gone).is_some()
+    assert unfinished("See scripts/skills.mjs.", gone).is_some()
+    assert unfinished("See scripts/skills.mjson", gone) is .None
 }
 
 test "every kind of file is code unless it is known not to be" {

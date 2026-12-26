@@ -1,17 +1,35 @@
-# WebGPU + Blood port: charter
+# Blood port: charter
 
 Every worker and reviewer reads this whole file first. The owner's words outrank it.
 
 ## Goal
 
-The whole monorepo runs on two technologies:
-
-1. **WebGPU** draws every picture. No WebGL renderer, GLSL, `onBeforeCompile`, `EffectComposer`, or WebGL fallback remains.
-2. **Blood** (anomalyco/blood) runs everything else: CLIs, servers, build tools, media and audio code, search, bakes, checks, tests and studio UIs.
-
-three.js stays. Film code and the three.js picture layer stay TypeScript, because three.js needs a JavaScript host. Compute-heavy parts of that layer may move to Blood WebAssembly when a measurement shows a gain.
+Everything around the picture runs on **Blood** (anomalyco/blood): CLIs, servers, build tools, media and audio code, search, checks, tests and studio UIs. Whatever can move, moves.
 
 The owner asked for completeness over speed: time and tokens are not a reason to skip, stub, shrink or postpone work. If something truly cannot be ported, prove it (see Ledger).
+
+## Two separate scopes
+
+On 2026-12-26 the owner split the work in two, because Blood does not touch what viewers see on YouTube and WebGPU does.
+
+| Scope | Branch | Ends as |
+| --- | --- | --- |
+| Blood, first priority | `blood-port`, from `master` | one pull request that the owner can merge without worry |
+| WebGPU, new effects, picture guides | `webgpu-port`, on top of `blood-port` | its own pull request, merged when its pictures are proved at least as good |
+
+The owner confirmed on 2026-12-26 that the goal is still the whole repository on both, with full effort and no hurry. Blood goes first only where the two want the same computer or reviewer.
+
+`webgpu-port` takes in `blood-port`. **Nothing ever goes from `webgpu-port` into `blood-port`.**
+
+## The finished video does not change
+
+This is the rule that makes the Blood branch safe to merge. It outranks full coverage and speed.
+
+- three.js stays pinned at 0.187.0, with `WebGLRenderer`, GLSL, `onBeforeCompile`, `postprocessing` and `n8ao` as they are. r188 changes ambient light, occlusion and reflections in WebGL too.
+- The picture layer is left alone, faults included: `packages/{film-stage,film-props,film-worlds,film-kit,real-actor}/src`, the drawing part of `packages/camera-lab/src` (its interface moves to Blood), the parts of `packages/film-physics/src` that a film loads, `templates/real-film`, and the shader skill's GLSL. No faster helper, no tidier signature, no moved export. Found a fault there? Report it for the `webgpu-port` board.
+- An existing film must open, play and render after the merge without an edit of its code: every module that its page or its own scripts import stays, with the same names. Only command lines that call a program by its old path (`render.mjs`, `mix.py`, `skills.mjs` and the like) change. No stand-in files are kept at the old paths, by the owner's rule against compatibility layers; instead one script, run once at the merge, rewrites those lines in the `package.json` of the films on that computer, shows what it changed and keeps the old text. It is written with the last category that removes such a program, and is tried on copies. A name that film code can import may only go when it was a tool that runs outside the page, and then it is listed in `docs/port/removed-names.md` with its replacement.
+- A program that takes part in making the video (rendering, encoding, sound, voice, mixing, cues, baking) is ported only with proof on the same input: the same pixels for every compared frame, the same sound samples, the same arguments for FFmpeg. Close is not enough. Where the old program is itself not repeatable, show that the difference is no larger than between two runs of the old one.
+- A Blood copy of picture maths needs a user in this branch and a test that fails when the two versions part.
 
 ## Out of scope: Minecraft
 
@@ -35,10 +53,38 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 ## Owner requirements
 
 - 100% coverage. No file is forgotten.
-- Ported pictures match the WebGL original by 93-98%, or look better. "Better" needs a side-by-side image and a reviewer who agrees.
 - Faster than before. Record before and after numbers from the same machine and scene.
-- **Live Studio and Live Studio lite become all Blood with no behaviour change at all**: same commands, flags, output, routes, payloads, files on disk, shortcuts, gestures, layout and timing. The embedded picture stage is the only JavaScript left in them.
+- **Live Studio becomes all Blood with no behaviour change** except where the points below say so, and so does all that Live Studio Lite does: same commands, flags, output, routes, payloads, files on disk, shortcuts, gestures, layout and timing. The embedded picture stage is the only JavaScript left in them, and it stays WebGL.
+- **Live Studio Lite becomes a part of Blood Studio** (owner, 2026-12-26), not an app of its own: one program, one server, one address, one look. This outranks "no behaviour change" for Lite's shell only: every function, shortcut, gesture, note format and file of Lite stays and is proved against its recordings, while the frame around it is Blood Studio's.
+  - **Films**: Blood Studio's Films place lists every film and opens it: video, notes, drawing on the picture, scrubbing, sound, states. The assets are one click away, and something found there can be put into a note for the AI.
+  - **Three faces, one Blood code**: a native Windows window, the page in a PC browser, the page on a phone (installable on the home screen; no store app). All work here and over Tailscale from another device, with the address found and shown as `tailscale-route.mjs` does today, and changes shared live between them.
+  - **Every film**: by default it finds all films inside one folder by itself, the `films/` of its own repository, and notices films that are added or removed there while it runs. The owner can point it at another folder, or add more, in the app or with a flag; every film below appears without being named one by one, and a folder that is itself a film works too. A film is a folder with a `package.json` and `src/scene.ts`, the test Lite uses today; the search skips `node_modules`, `renders`, `vault` and hidden folders and must not make the disk busy. The newest work comes first. Several windows or devices may have different films open at once. Notes, position and state stay in each film's own files; a film is only read until somebody writes a note in it. Folders come from the owner's list, never from an address in the page, so a device on Tailscale cannot open any other part of the disk.
+  - **As light as Lite**: opening a film loads neither the asset catalogue nor three.js, starts no file watcher on the film, and is ready at least as fast as Lite today, on the phone too.
+  - `bun run studio:lite` stays, with its flags: inside a film it opens Blood Studio on that film; `--status` and `--stop` speak about the one server.
+  - Lite plays rendered MP4 files. How the native window shows them (Blood's own picture path fed by a decoder, or the system's web view for that one area, as its 3D viewer does) is decided by a small trial that must hold sound and picture together, jump to an exact frame and draw notes over it.
+- **The full Live Studio becomes a part of Blood Studio too** (owner, 2026-12-26: "one app"). He finds today's Live Studio bloated and very slow to enter on the PC, and wants an app that is extremely light. This outranks "no behaviour change" for its frame, its loading and its timing; every function, command, shortcut, route, note and file format stays and is proved against the recordings. No function is dropped as "bloat" without asking him: what is rarely used goes out of sight, not out of the app.
+  - **Rooms.** Blood Studio is a small core (frame, search, theme, connection, sound player) and rooms: assets, sounds, Films, the film editor, the 3D stage, camera-lab, renders. The core knows a room only by its name, icon and address. A room's code, data, fonts, workers and connections load when it is opened, never before, and never "in advance to be quick later" unless the person points at it.
+  - **Nobody waits for something else** (owner: "whatever I use must be quick; do not make me carry or wait for things I am not using"). This holds for each single function, inside a room too: it loads only what it needs itself, and is usable as soon as that is there, never after "everything has loaded". Hearing a sound does not wait for the rest of the catalogue, for pictures, waveforms or other sounds; writing a note does not wait for the video; the timeline does not wait for the 3D scene. There is no loading screen for the whole app. A slow or broken part shows that in its own place only. Reviewers slow down and break one part at a time and use the others meanwhile.
+  - **A film opens light**: the rendered video and the notes, as Lite does. The editor (timeline, tracks, sound, text) loads when it is opened. The 3D stage, with three.js, the film's own code and its models, starts only when the person asks for the live picture, with a visible state while it loads; meanwhile everything else stays usable.
+  - **What is heavy lives outside**: page builds, file watchers, catalogue reading, waveforms, thumbnails and rendering run in processes of their own below normal priority, started on demand and ended when no longer used. The 3D stage has a page of its own, so that building a scene cannot freeze the app and a crash there costs neither the app nor a note.
+  - **Leaving gives it back**: closing the stage or a room frees its graphics memory, sound, workers and processes; a short grace period for coming back is allowed. A hidden or minimised app draws nothing. A still picture is not drawn again.
+  - **Budgets**, on this PC, warm start, median of 15 runs, checked by `perf` on every merge that touches the app. First values, to be tightened after the first quiet measurement and loosened only with a reason written here: first usable screen 300 ms in the browser and 500 ms for the native window; another room, search results or an opened item 100 ms; every press answered in the next frame, 50 ms at worst; a sound is heard 100 ms after the press; no block of the main thread over 50 ms outside the 3D stage; at rest 0% processor and graphics card.
+  - **Guards that need no clock** and therefore always run: opening the app and playing a sound fetches no file of another room, starts no process and no watcher, and creates no WebGL context; the bytes of the start do not grow when a room is added; after leaving the stage its processes and its WebGL context are gone.
+  - `bun run studio` stays, with its flags: it opens Blood Studio on that film in the editor. There is one server for all; `render` and the other commands work without it.
+- **Nobody writes into a dead app** (owner, 2026-12-26: "an hour of notes, and only then you see that nothing was saved"). Wherever a person writes or draws something that a server keeps (notes and drawings on films, notes and stars in Blood Studio, Live Studio), on PC, phone, native window and web alike:
+  - The page knows within about 3 seconds that the server is dead, hung or out of reach, also while nobody types, and checks before the first letter after a phone wakes up or a tab comes back. An open connection alone is no proof: the server must answer that it can write.
+  - From then on writing is **blocked**: field, pen, buttons and shortcuts are locked, and a message that cannot be missed stands where the person is looking: not connected, nothing can be written now, and since when. No small toast, no colour alone.
+  - What was already typed or drawn is not lost: it stays visible and can be copied, is kept on the device through a reload or crash of the page, and is sent once when the server is back. If the note was changed elsewhere meanwhile, both versions are kept and shown.
+  - "Saved" appears only after the server has the text on the disk. While somebody types, it is saved every few seconds, not only at the end. A save that fails (disk full, file locked) blocks in the same way.
+  - When the server is back, writing opens by itself. The native window starts a dead server again by itself.
+  - One shared piece of code does this for all of them. Tests kill the server, freeze it, cut the network, fill the disk and put the phone to sleep in the middle of a sentence; a reviewer tries each by hand.
 - **Blood Studio** gets a full polish: looks, speed, animation, clarity, grouping, sizing, no visual defects. It needs three reviewers, one of whom uses the app as an ordinary person would.
+- **Every `better-*` skill of Jakub Krehel is applied to the whole interface of Blood Studio** (owner, 2026-12-26), Films and the "dead app" message included: `better-ui`, `better-motion`, `better-typography`, `better-colors`, `better-accessibility`, `better-layout`, `better-writing`, and `better-interface`, which joins the seven into one ranked report.
+  - Read them from `E:\mc-webgpu\ref\jakub-skills\skills\<name>` (commit 2c72762d, MIT). They are a reading copy, **not installed**: the owner does not want skills installed unasked, and nothing of them goes into this repo.
+  - The worker reads each `SKILL.md` and the files it points to, goes through every screen and state (empty, loading, error, dead, narrow, phone, light and dark, native window) once per skill, and fixes what fails. The report names the skill, the rule, the place, before and after; a rule left out on purpose gets one sentence saying why.
+  - Their values become named tokens and shared parts of the interface, not numbers scattered over pages. Where a recipe is written in CSS or React, web and native window get the same result in Blood.
+  - Reviewers use `better-interface` as their form, with our own severity words. Order when two things disagree: the owner's words, nothing lost or broken, speed and no lag, then the skills.
+- **Look of Blood Studio: Flexoki, dark, blue accent, by default** (owner, 2026-12-26), as in the owner's ultimate app. It starts dark on every device, also where the system is set to light; the light side (Flexoki on paper) stays as a choice that is remembered. Grounds, lines and text use the Flexoki base steps, the accent Flexoki blue, states its other colours; steps between come from the extended palette, not from new colours. Contrast is measured (`better-colors`), and where blue-400 or blue-600 is too weak for text, another step of the same blue is taken. One set of tokens serves web, phone, native window, 3D viewer and the "dead app" message; `theme-color` and the installed app's start screen too. The ground behind pictures and films stays neutral enough not to tint them. Flexoki is MIT: credit it in the third-party notices. Source: https://stephango.com/flexoki and github.com/kepano/flexoki.
 - AI first: small modules, plain names, one way to do each thing, machine-readable output, exact error text.
 - No backward compatibility. Delete the old path in the commit that replaces it.
 
@@ -46,9 +92,10 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 
 | What | Where |
 | --- | --- |
-| Frozen WebGL original (read only, commit 656263ad) | `E:\mc-webgpu\repo` |
+| Frozen original (read only, commit 656263ad) | `E:\mc-webgpu\repo` |
 | Blood source, docs and packages (read only) | `E:\mc-webgpu\ref\blood` |
-| Blood 0.0.22 | `%LOCALAPPDATA%\Programs\Blood\bin\blood.exe` |
+| Blood 0.0.23 (version pinned in `workspace.blood`) | `E:\mc-webgpu\toolchain\blood-0.0.23\bin\blood.exe`; `mc blood` finds it. The `blood` in `Path` is 0.0.22: do not use it here |
+| Build cache of Blood | `E:\mc-webgpu\toolchain\cache` |
 | clang, lld-link, wasm-ld | `%USERPROFILE%\scoop\apps\llvm\current\bin` |
 | Windows libraries | `%LOCALAPPDATA%\xwin\winsysroot` (`mc blood` sets `LIB` and `INCLUDE`) |
 | Large scratch output | `E:\mc-webgpu\scratch\<category>` |
@@ -56,15 +103,13 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 
 ## Facts measured on this machine
 
-- Installed Chrome 158 with `--headless` exposes the RTX 3060 through WebGPU. The same three.js r187 scene drawn, moved away and drawn again hashes identically.
-- `chrome-headless-shell` 159 returns no WebGPU adapter by default, so the current render path cannot stay on it unchanged.
-- `WebGPURenderer` silently falls back to WebGL 2. Code must fail loudly when the backend is not WebGPU.
-- Blood 0.0.22 tests, builds and runs a native Windows program here.
+- Blood 0.0.23 tests, builds and runs a native Windows program here.
 
 ## Ledger
 
-`docs/port/ledger` accounts for every tracked file with one disposition: `blood`, `webgpu`, `ts-host`, `data`, `docs`, `delete`, `keep` or `minecraft`.
+`docs/port/ledger` accounts for every tracked file with one disposition: `blood`, `picture`, `ts-host`, `data`, `docs`, `delete`, `keep` or `minecraft`.
 
+- `picture` is the picture layer: left as it is in this branch, never counted as work to do. The `webgpu-port` branch owns it.
 - `keep` and `ts-host` need a written reason naming the concrete blocker. "Hard", "large" and "works already" are not reasons.
 - Code that needs Blender's `bpy` or a machine-learning runtime with no native library may stay, as the thinnest possible script behind a Blood command.
 - Vendored third-party code keeps its licence notice, whatever happens to it.
@@ -77,11 +122,13 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 - Other agents and the owner use this computer now. Never kill a process you did not start. Never close the owner's browser.
 - GPU work takes the shared lock in `packages/live-studio/src/gpu-lock.mjs` (or its Blood successor). Never bypass it.
 - Before a heavy command, check that 6 GB of RAM is free, else wait. Set `BLOOD_JOBS=2`. Give every long command a timeout and make it resumable.
-- The owner must be able to work on this computer. Heavy work (builds, tests, installs, unpacking or cloning, renders, captures, browsers) runs only while nobody uses it. Before every heavy command, and between the steps of a long script, run `powershell -NoProfile -ExecutionPolicy Bypass -File E:/mc-webgpu/scratch/owner/may-run.ps1`: exit 0 go; exit 1 the owner is present, so stop your own running job; exit 2 memory is low, so wait. Put heavy steps in a resumable run script that ends its whole process tree within seconds when somebody comes back, skips steps that passed on the same source, and writes a log per step; `E:/mc-webgpu/scratch/blood-core/run/run-all.ps1` with its `job.ps1` is the model. The coordinator decides who runs: one heavy job at a time on the whole computer, never started on your own because `may-run.ps1` says yes. Priority Idle for the process and its children; Chrome lifts its GPU process above normal, so set that one back to Idle after the start.
+- The owner must be able to work on this computer. Heavy work (builds, tests, installs, unpacking or cloning, renders, captures, browsers) runs only while nobody uses it. Before every heavy command, and between the steps of a long script, run `powershell -NoProfile -ExecutionPolicy Bypass -File E:/mc-webgpu/scratch/owner/may-run.ps1`: exit 0 go; exit 1 the owner is present, so stop your own running job; exit 2 memory is low, so wait. Put heavy steps in a resumable run script that ends its whole process tree within seconds when somebody comes back, skips steps that passed on the same source, and writes a log per step; `E:/mc-webgpu/scratch/blood-core/run/run-all.ps1` with its `job.ps1` is the model. The coordinator decides who runs: one heavy job at a time on the whole computer. The queue in `E:/mc-webgpu/scratch/owner/` holds to that by itself: run every compile, test, lint, install and browser with `powershell -NoProfile -ExecutionPolicy Bypass -File E:/mc-webgpu/scratch/owner/heavy.ps1 -Dir <checkout> -Minutes <limit> -Script <file.sh>`; long run scripts take the same queue per step (`queue.ps1`). It waits its turn, asks `may-run.ps1`, runs at Idle priority with `BLOOD_JOBS=2`, and ends the process tree when somebody comes back (exit 91: commit and end your turn). Nothing heavy runs outside it. Priority Idle for the process and its children; Chrome lifts its GPU process above normal, so set that one back to Idle after the start.
+- Quiet hours, 08:15 to 18:00 every day (`C:/Users/PC/AppData/Local/ultimate-work/quiet-hours.txt`), because Jeff works here then: the queue starts nothing and ends what runs, even while the computer looks idle. No GPU, render, browser, benchmark, install, whole-repository build or search over a disk. What must run, the check or test of one package, goes through the runner all sessions share: `powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/PC/AppData/Local/ultimate-work/job.ps1 -Kind light -Minutes 5 -Dir <folder> -Run '<command>'` (it puts its own Blood 0.0.23 first in `PATH`), one waiting job per agent. At most four agents work then.
+- Whole films and stills that only somebody looks at go through the shared render tool `rc`: read `C:/Users/PC/AppData/Local/render-cloud/README.md` first. It decides between this computer and a rented machine; never create one or read its key. Pictures that are compared with others (proofs, golden, speed) stay on this computer in our own queue, because fine grain differs on another graphics card. Look at `--show-files` before the first job of a film.
 - Use a named `agent-browser` session of your own and close it when done.
-- Port tests with the code. Never weaken, skip or delete an assertion to get a pass. If an old test guards WebGL internals, replace it with one that guards the same visible behaviour.
+- Port tests with the code. Never weaken, skip or delete an assertion to get a pass.
 - Verify by looking: open the rendered image or drive the real UI. A green test alone is not proof.
-- Look things up in primary sources (three.js source and docs, Blood docs, WebGPU and WGSL specs). Do not trust memory for APIs.
+- Look things up in primary sources (Blood source and docs, FFmpeg docs, three.js source). Do not trust memory for APIs.
 - Comments only when they save the next agent several tool calls.
 - Commit small steps on your branch. Never push, publish, or post anywhere.
 - Do not edit any `AGENTS.md`. Put proposed wording in `docs/port/agents-md-proposals.md`.
@@ -96,7 +143,7 @@ Each category has two reviewers (Blood Studio has three). They did not write the
 
 Each review seat has its own loop. With two blockers or fewer, that seat is finished. With three or more, the worker fixes them and a fresh reviewer takes the seat, for as many rounds as it takes. A reviewer never reviews the same category twice. A fresh reviewer first forms its own findings, and only then opens the seat's earlier findings to check that each was really fixed. A category passes when every seat is finished. Blockers that remain are still fixed before the merge.
 
-A reviewer runs the code, compares against the frozen original, and checks coverage against the ledger. Reading the diff is not enough.
+A reviewer first checks "The finished video does not change", with `git diff master` on the picture layer. Then the reviewer runs the code, compares against the frozen original, and checks coverage against the ledger. Reading the diff is not enough.
 
 ## Report format
 

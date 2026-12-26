@@ -49,7 +49,7 @@ priv fn stands(there: Set<str>, path: str) -> bool {
 }
 
 pub fn is_work(disposition: str) -> bool {
-    disposition == "blood" || disposition == "webgpu" || disposition == "ts-host" || disposition == "keep"
+    disposition == "blood" || disposition == "ts-host" || disposition == "keep"
 }
 
 /// Whether the work of `row` goes on: in Blood, in a file with the same disposition, as after a
@@ -72,6 +72,7 @@ pub fn removed_faults(removed: Vec<Removed>, rows: Vec<Row>, original: Vec<str>,
         if told.contains(row.path) { out.push("$at: listed twice") }
         told.insert(row.path.clone())
         if there.contains(row.path) { out.push("$at: the file is still there") }
+        if has_to_stay(row.path, row.was) { out.push("$at: films load it, so it stays: put it back") }
         if row.by.is_empty() && row.note.is_empty() { out.push("$at: needs what replaced it or why nothing has to") }
         if !dispositions().contains(row.was) { out.push("$at: unknown disposition ${row.was}") }
         if row.by.is_empty() { continue }

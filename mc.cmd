@@ -9,10 +9,31 @@ if not defined MSVC echo mc: Windows libraries missing: %LOCALAPPDATA%\xwin\wins
 set "KITS=%LOCALAPPDATA%\xwin\winsysroot\Windows Kits\10"
 set "LIB=%MSVC%\lib\x64;%KITS%\Lib\%SDK%\ucrt\x64;%KITS%\Lib\%SDK%\um\x64"
 set "INCLUDE=%MSVC%\include;%KITS%\Include\%SDK%\ucrt;%KITS%\Include\%SDK%\shared;%KITS%\Include\%SDK%\um"
-set "PATH=%USERPROFILE%\scoop\apps\llvm\current\bin;%LOCALAPPDATA%\Programs\Blood\bin;%PATH%"
+set "VERSION="
+set "FOUND="
+pushd "%~dp0"
+rem findstr cannot open a path with letters outside the code page, so it gets the bare name.
+for /f "tokens=2 delims=: " %%v in ('findstr /c:"toolchain:" workspace.blood') do set "VERSION=%%~v"
+popd
+if not defined VERSION echo mc: no toolchain line in "%~dp0workspace.blood">&2& exit /b 1
+set "TOOLS=E:\mc-webgpu\toolchain"
+if not exist "%TOOLS%" set "TOOLS=%LOCALAPPDATA%\Programs\blood-toolchain"
+set "BLOOD=%TOOLS%\blood-%VERSION%"
+if not defined BLOOD_CACHE_DIR set "BLOOD_CACHE_DIR=%TOOLS%\cache"
+set "HELP=(see install-later\blood-toolchain.md)"
+if not exist "%BLOOD%\bin\blood.exe" echo mc: blood %VERSION% missing: %BLOOD%\bin\blood.exe %HELP%>&2& exit /b 1
+if not exist "%BLOOD%\uninstall.ps1" echo mc: %BLOOD% is only half unpacked: delete it and unpack the zip again %HELP%>&2& exit /b 1
+if not exist "%BLOOD%\share\blood\std-store" echo mc: %BLOOD% is only half unpacked: delete it and unpack the zip again %HELP%>&2& exit /b 1
+for /f "tokens=2" %%v in ('""%BLOOD%\bin\blood.exe" --version"') do set "FOUND=%%v"
+if not defined FOUND echo mc: %BLOOD%\bin\blood.exe does not run: delete the folder and unpack the zip again %HELP%>&2& exit /b 1
+if not "%FOUND%"=="%VERSION%" echo mc: %BLOOD% holds blood %FOUND%, this checkout needs %VERSION% %HELP%>&2& exit /b 1
+set "PATH=%USERPROFILE%\scoop\apps\llvm\current\bin;%BLOOD%\bin;%PATH%"
 if not defined BLOOD_JOBS set BLOOD_JOBS=4
 pushd "%~dp0"
 if not exist dist\bin mkdir dist\bin
+rem A build does not download the packages of package.lock. With all of them there this takes a moment and no network.
+blood pkg fetch >&2
+if errorlevel 1 echo mc: the packages of package.lock could not be fetched into %BLOOD_CACHE_DIR% %HELP%>&2& popd & exit /b 1
 set /a TRIES=0
 :memory
 set FREE=3000
