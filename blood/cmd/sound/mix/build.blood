@@ -320,7 +320,10 @@ priv fn Score.make(mut s: Score, mut desk: Desk, path: str) needs { std.sys.Cloc
     let .Some(job) = desk.unmade.lookup(path) else { return }
     let _ = desk.unmade.remove(path)
     if s.cache.take(job.entry, path) { return }
-    if attempt(job, path) is .Some(why) { fail stop(why) }
+    let band = if wants_band(job.settings) { try { rubberband()? } catch { f => fail stop(f.why) } } else { "" }
+    let folder = new_folder("studio-audio-process-")?
+    defer remove_folder(folder)
+    if attempt(job, path, band, folder) is .Some(why) { fail stop(why) }
     s.keep_clip(mut desk, job, path)
 }
 
@@ -331,8 +334,8 @@ priv fn wants_band(settings: std.json.Value) -> bool {
 }
 
 /// What stopped the clip from being made.
-priv fn attempt(job: Unmade, path: str, band: str) -> Option<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
-    try { process_with(job.source, path, job.settings, 32, band)?; .None } catch { f => .Some("audio processing failed for ${job.label}: ${f.why}") }
+priv fn attempt(job: Unmade, path: str, band: str, folder: str) -> Option<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    try { process_with(job.source, path, job.settings, 32, band, folder)?; .None } catch { f => .Some("audio processing failed for ${job.label}: ${f.why}") }
 }
 
 pub fn Score.keep_clip(mut s: Score, mut desk: Desk, job: Unmade, path: str) needs { std.sys.Fs } {
@@ -356,10 +359,14 @@ priv fn Score.make_all(mut s: Score, mut desk: Desk) needs { std.sys.Clock, std.
     while i < todo.len() {
         let a = todo[i].clone()
         let b = todo.get_cloned(i + 1)
+        let fa = new_folder("studio-audio-process-")?
+        let fb = if b.is_some() { new_folder("studio-audio-process-")? } else { "" }
         let (one, two) = all {
-            attempt(a.1, a.0, band.clone()),
-            if b is .Some(next) { attempt(next.1, next.0, band.clone()) } else { Option<str>.None },
+            attempt(a.1, a.0, band.clone(), fa.clone()),
+            if b is .Some(next) { attempt(next.1, next.0, band.clone(), fb.clone()) } else { Option<str>.None },
         }
+        remove_folder(fa)
+        if b.is_some() { remove_folder(fb) }
         if one is .Some(why) { fail stop(why) }
         if two is .Some(why) { fail stop(why) }
         s.keep_clip(mut desk, a.1, a.0)

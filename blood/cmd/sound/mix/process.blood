@@ -263,14 +263,14 @@ pub fn process(source: str, to: str, settings: std.json.Value, bits: u64 = 32) n
     let is_timed = !list_at(settings, "timeline").is_empty()
     let is_stretched = s.rate != 1.0 || s.shift != 1.0
     let band = if is_stretched { rubberband()? } else if is_timed { try { rubberband()? } catch { _ => "" } } else { "" }
-    process_with(source, to, settings, bits, band)
+    let folder = new_folder("studio-audio-process-")?
+    defer remove_folder(folder)
+    process_with(source, to, settings, bits, band, folder)?
 }
 
 /// `process` with the Rubber Band path already found, so a worker needs no environment.
-priv fn process_with(source: str, to: str, settings: std.json.Value, bits: u64, band: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault } {
+priv fn process_with(source: str, to: str, settings: std.json.Value, bits: u64, band: str, folder: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault } {
     let s = shape_of(settings)?
-    let folder = new_folder("studio-audio-process-")?
-    defer remove_folder(folder)
     let codec = if bits == 16 { "pcm_s16le" } else { FLOATS }
     let from = source.clone()
     if truthy(get(settings, "loop")) {
