@@ -194,6 +194,7 @@ packages/blood-studio/viewer/tsconfig.json	data	done
 packages/blood-studio/viewer/viewer.html	ts-host	todo	the page that loads blood-viewer.js, the three.js viewer, on its own
 packages/blood-studio/web/THIRD_PARTY_NOTICES.txt	docs	done	
 packages/blood-studio/web/alive.js	keep	done	timers, fetch and localStorage of the page for blood/lib/alive; WebAssembly cannot reach the page itself
+packages/blood-studio/web/alive.test.js	ts-host	done	tests the order in which web/alive.js starts; bun runs it
 packages/blood-studio/web/app.webmanifest	data	todo	
 packages/blood-studio/web/boot.js	keep	done	starts the WebAssembly program in the page and passes search results and pictures to it; WebAssembly cannot reach the page itself
 packages/blood-studio/web/host.patch	data	done	a patch git applies to the JavaScript host files of the ui.web package

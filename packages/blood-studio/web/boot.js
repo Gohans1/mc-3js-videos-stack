@@ -214,6 +214,7 @@ app = await start({
 })
 
 const server = watchServer(push)
+server.begin()
 await drafts.restore(draft => push({ Restored: { draft } }))
 
 // The browser keeps showing where the keyboard is after a click that follows typing.

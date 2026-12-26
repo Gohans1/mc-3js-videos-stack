@@ -8,7 +8,10 @@ const LEFT_BEHIND_MS = 60_000
 /** Milliseconds of the clock on the person's wall. */
 const now = () => Date.now() - new Date().getTimezoneOffset() * 60_000
 
-/** Returns `ask`, for the effect of that name, and `wake`, for any sign that the server came or went. */
+/**
+ * `begin` starts the clock and puts the first question, `ask` is for the effect of that name, and `wake`
+ * for any sign that the server came or went.
+ */
 export function watchServer(push) {
   let timer = 0
   let last = 0
@@ -32,7 +35,6 @@ export function watchServer(push) {
   const late = () => { if (Date.now() - last > 3 * TICK_MS) seen() }
   addEventListener('pointerdown', late, { capture: true })
   addEventListener('keydown', late, { capture: true })
-  seen()
 
   let question = 0
   async function ask() {
@@ -45,7 +47,7 @@ export function watchServer(push) {
     // A later question knows better.
     if (mine === question) push(beat ? { Heard: { now: now(), beat } } : { Missed: { now: now() } })
   }
-  return { ask, wake }
+  return { begin: seen, ask, wake }
 }
 
 const lockOf = tab => `blood-studio tab ${tab}`

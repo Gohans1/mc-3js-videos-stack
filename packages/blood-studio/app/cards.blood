@@ -83,12 +83,16 @@ priv fn card(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, grid: app
         }
         v.col("words", ui.Box { h: .Fill, gap: 1.0, justify: .Center, pad: ui.Insets.xy(4.0, 0.0) }, |mut v| {
             let star_w: f32 = if row.favorite { 18.0 } else { 0.0 }
-            let lines = s.fonts.wrapped(row.title, grid.picture_w - 8.0 - star_w, app.BODY, 2)
+            let title_w = grid.picture_w - 8.0 - star_w
+            let lines = s.fonts.wrapped(row.title, title_w, app.BODY, 2)
+            let rest = if lines.len() > 1 { lines[1].clone() } else { "" }
+            let line = second_line(s, row, rest)
+            // An ellipsis where the rest of the name is not on the line below.
+            let title = if line == rest && !rest.is_empty() { lines[0].clone() } else { s.fonts.fitted(row.title, title_w, app.BODY) }
             v.row("top", ui.Box { h: .Fixed(18.0) }, |mut v| {
-                v.text_box("title", if lines.is_empty() { "" } else { lines[0].clone() }, .Fill, .Fixed(18.0), look.body)
+                v.text_box("title", title, .Fill, .Fixed(18.0), look.body)
                 if row.favorite { v.text_box("star", "★", .Fixed(star_w), .Fixed(18.0), look.star) }
             })
-            let line = second_line(s, row, if lines.len() > 1 { lines[1].clone() } else { "" })
             let warned = row.content_id && row.note.is_empty()
             v.text_box("line", s.fonts.fitted(line, grid.picture_w - 8.0, app.SMALL), .Fill, .Fixed(16.0), if warned { look.warning } else if selected { look.small_on } else { look.small })
         })
