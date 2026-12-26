@@ -15,6 +15,16 @@ priv fn moved() -> Vec<Moved> {
     [
         Moved { old: "packages/live-studio/skills.mjs", name: "skills" },
         Moved { old: "scripts/asset-search.ts", name: "assets:semantic" },
+        Moved { old: "scripts/gap.ts", name: "gap" },
+        Moved { old: "scripts/media.mjs", name: "media" },
+        Moved { old: "scripts/sound/get_sfx.py", name: "sfx:get" },
+        Moved { old: "scripts/sound/listen.py", name: "listen" },
+        Moved { old: "scripts/sound/mix.py", name: "mix" },
+        Moved { old: "scripts/timeline_fmt.ts", name: "timeline:fmt" },
+        Moved { old: "scripts/voice/align.ts", name: "voice:align" },
+        Moved { old: "scripts/voice/gen.ts", name: "voice:gen" },
+        Moved { old: "scripts/voice/lips.ts", name: "voice:lips" },
+        Moved { old: "scripts/voice/tighten.py", name: "voice:tighten" },
     ]
 }
 
