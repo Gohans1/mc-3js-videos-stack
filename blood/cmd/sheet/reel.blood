@@ -7,9 +7,11 @@ priv struct Reel { video: str, file: str, b: pictures.Bounds, times: Vec<f64> }
 /// Fails with the video's trouble; the caller says what it was needed for.
 priv fn reel(video: str, here: str) -> Reel needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
     let file = js.path.resolve(here, video)
-    let b = pictures.bounds(file)?
-    let times = pictures.shown(file, b.origin)?.times
-    Reel { video: video.clone(), file, b, times }
+    try {
+        let b = pictures.bounds(file)?
+        let times = pictures.shown(file, b.origin)?.times
+        Reel { video: video.clone(), file: file.clone(), b, times }
+    } catch { t => fail pictures.Trouble { why: t.why.replace(file, video), late: t.late } }
 }
 
 /// The last moment that is still in the picture.

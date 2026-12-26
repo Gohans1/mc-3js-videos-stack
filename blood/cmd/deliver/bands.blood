@@ -72,7 +72,7 @@ priv fn band_picture(s: Stretch, g: Grid, preview: str, preview_times: Vec<f64>,
     let scale = "scale=960:$height:reset_sar=1,format=gray"
     let graph = "[0:v:0]$scale,split[a][a2];[1:v:0]$scale,split[b][b2];[a2]split[x][y];[y]gblur=sigma=8[yb];[x][yb]blend=all_expr='128+(A-B)*16'[ae];[b2]split[p][q];[q]gblur=sigma=8[qb];[p][qb]blend=all_expr='128+(A-B)*16'[be];[a][b]hstack[top];[ae][be]hstack[bottom];[top][bottom]vstack"
     let (left, right) = ("$tmp/source.png", "$tmp/preview.png")
-    let _ = pictures.extract(s.video, left, g.source_times[pictures.index_at(g.source_times, at)?], pictures.How { origin: s.origin })?
+    let _ = pictures.extract(s.file, left, g.source_times[pictures.index_at(g.source_times, at)?], pictures.How { origin: s.origin })?
     let _ = pictures.extract(preview, right, preview_times[pictures.index_at(preview_times, at - s.first)?], pictures.How {})?
     tool(["-nostdin", "-v", "error", "-y", "-i", left, "-i", right, "-lavfi", graph, "-frames:v", "1", to.clone()], 120)?
 }

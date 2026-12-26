@@ -1,6 +1,9 @@
 /// `--youtube`: makes the preview, measures both sides and prints where the preview bands.
 namespace deliver
 
+/// A path in the film as it is printed.
+priv fn Stretch.near(s: Stretch, path: str) -> str { path.replace("${s.project}/", "") }
+
 /// How a preview ended: the stretches that band, or `None` when it could not be made or measured.
 priv struct Previewed { bands: Option<Vec<(f64, f64)>> }
 
@@ -28,11 +31,11 @@ priv fn youtube(s: Stretch, film: Option<studio.Render>) -> Previewed
     let to = target(shown)
     let width = std.num.min(to.width, shown.width)
     let size = pictures.Size { width, height: even(shown.height.to_f64() * width.to_f64() / shown.width.to_f64()) }
-    let folder = files.fresh_folder("renders", "youtube_")?
+    let folder = files.fresh_folder("${s.project}/renders", "youtube_")?
     let preview = "$folder/preview.mp4"
     let start = pictures.second_text(s.first)
     let length = s.stop - s.first
-    std.sys.Stdio.write_out("preview: $preview; its second 0 starts at source file second $start\n")?
+    std.sys.Stdio.write_out("preview: ${s.near(preview)}; its second 0 starts at source file second $start\n")?
     let hint = if length > 60.0 { " (a few seconds judge banding as well: --youtube <from>-<to>)" } else { "" }
     std.sys.Stdio.write_err_bytes("local compression preview of ${about(length)} s (AV1 ${to.bitrate}bps, $width wide; approximate, not an actual YouTube rendition) and measuring bands in both, about ${wait_text(length)} s$hint ...\n")?
     let tmp = files.fresh_folder(std.sys.temp_dir(), "deliver-")?
@@ -45,7 +48,7 @@ priv fn youtube(s: Stretch, film: Option<studio.Render>) -> Previewed
         .Ok((g, times)) => compare(s, g, preview, times, folder, tmp, film)?,
         .Err(why) => {
             if !(std.sys.Fs.exists(preview) ?? false) { std.sys.Fs.remove_tree(folder) ?? () }
-            failed("Local compression preview failed: $why")?
+            failed("Local compression preview failed: ${s.near(why.replace(s.file, s.video))}")?
         },
     }
 }
@@ -55,7 +58,7 @@ priv fn compare(s: Stretch, g: Grid, preview: str, times: Vec<f64>, folder: str,
 {
     let start = pictures.second_text(s.first)
     if std.num.max(g.size.width, g.size.height) < SMALLEST {
-        std.sys.Stdio.write_out("CAMBI unavailable for ${g.size.width}x${g.size.height}: both dimensions are below 216 pixels. Preview kept.\nnext: inspect \"$preview\"; preview seconds are relative to $start s of \"${s.video}\"\n")?
+        std.sys.Stdio.write_out("CAMBI unavailable for ${g.size.width}x${g.size.height}: both dimensions are below 216 pixels. Preview kept.\nnext: inspect \"${s.near(preview)}\"; preview seconds are relative to $start s of \"${s.video}\"\n")?
         return Previewed { bands: .Some([]) }
     }
     let all = try {
@@ -71,7 +74,7 @@ priv fn compare(s: Stretch, g: Grid, preview: str, times: Vec<f64>, folder: str,
         if one.gain() > worst.gain() { worst = one }
         source_most = std.num.max(source_most, one.before)
     }
-    std.sys.Stdio.write_out("bands (Netflix CAMBI): largest measured gain ${py.signed(worst.gain(), 1)} at source second ${py.general(s.first + worst.n.to_f64() / g.rate)}; flags require gain 3 and preview score 5. Source scores reach ${py.fixed(source_most, 1)}. Preview: $preview\n")?
+    std.sys.Stdio.write_out("bands (Netflix CAMBI): largest measured gain ${py.signed(worst.gain(), 1)} at source second ${py.general(s.first + worst.n.to_f64() / g.rate)}; flags require gain 3 and preview score 5. Source scores reach ${py.fixed(source_most, 1)}. Preview: ${s.near(preview)}\n")?
     if film is .Some(r) { if js.json.str(r.cuts, "reason") is .Some(why) { std.sys.Stdio.write_out("$why\n")? } }
     let bands = bands_in(all, s.first, g.rate)
     let ranges = [(std.num.max(s.first, b.first.to_f64()), std.num.min(s.stop, b.last.to_f64() + 1.0)) for b in bands]
@@ -84,7 +87,7 @@ priv fn compare(s: Stretch, g: Grid, preview: str, times: Vec<f64>, folder: str,
             t => return failed("band comparison image failed: ${t.why}"),
         }
         let (from, to) = ranges[i]
-        std.sys.Stdio.write_out("BANDS ${py.general(from)}-${py.general(to)} s${shot_of(film, at)}: the re-encode scores ${py.fixed(peak.after, 1)} where the upload has ${py.fixed(peak.before, 1)} at ${py.general(at)} s; look: $picture (top: source | preview, bottom: steps of light x16)\n")?
+        std.sys.Stdio.write_out("BANDS ${py.general(from)}-${py.general(to)} s${shot_of(film, at)}: the re-encode scores ${py.fixed(peak.after, 1)} where the upload has ${py.fixed(peak.before, 1)} at ${py.general(at)} s; look: ${s.near(picture)} (top: source | preview, bottom: steps of light x16)\n")?
     }
     if bands.len() > PICTURES { std.sys.Stdio.write_out("  and ${bands.len() - PICTURES} more stretches\n")? }
     if bands.is_empty() {
@@ -93,7 +96,7 @@ priv fn compare(s: Stretch, g: Grid, preview: str, times: Vec<f64>, folder: str,
         std.sys.Stdio.write_out("Inspect the comparison before changing the source. Fine gradients can be sensitive to the bitrate.\n")?
         if film.is_some() { std.sys.Stdio.write_out("bun run at ${py.general(s.first + bands[0].peak.n.to_f64() / g.rate)} locates the current film rows; inspect the grade or texture there.\n")? }
     }
-    std.sys.Stdio.write_out("next: inspect \"$preview\" and the comparison images; preview seconds are relative to $start s of \"${s.video}\"\n")?
+    std.sys.Stdio.write_out("next: inspect \"${s.near(preview)}\" and the comparison images; preview seconds are relative to $start s of \"${s.video}\"\n")?
     Previewed { bands: .Some(ranges) }
 }
 

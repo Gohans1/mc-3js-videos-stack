@@ -14,7 +14,10 @@ const UPRIGHT_1080: Target = Target { width: 1080, bitrate: "1.5M" }
 
 /// What is compared: a stretch of one video.
 priv struct Stretch {
+    /// The film's folder; the video as it was typed, and where it lies.
+    project: str
     video: str
+    file: str
     first: f64
     stop: f64
     /// The file's zero on its own clock.
@@ -62,14 +65,14 @@ priv fn shown_size(shape: Shape, pic: std.json.Value) -> pictures.Size {
 
 priv fn grid(s: Stretch, size: pictures.Size, tmp: str) -> Grid needs { std.sys.Clock, std.sys.Process } fails { Failure, pictures.Trouble } {
     let length = s.stop - s.first
-    let times = pictures.shown(s.video, s.origin)?.times
+    let times = pictures.shown(s.file, s.origin)?.times
     let base = times[pictures.index_at(times, s.first)?]
     let seek = std.num.max(0.0, base - 0.000002)
     let nominal = rate(field(s.pic, "r_frame_rate"))
     let per_second = std.num.min(60.0, std.num.max(24.0, if nominal == 0.0 { 30.0 } else { nominal }))
     let samples = std.num.max(1.0, (length * per_second - 1e-9).ceil()).to_u64()
     let scale = "scale=${size.width}:${size.height}:flags=lanczos:reset_sar=1:out_color_matrix=bt709:out_range=tv,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
-    let source = s.video.clone()
+    let source = s.file.clone()
     let settings: Vec<str> = ["-ss", py.number(seek), "-t", py.number(s.stop - seek)]
     let window = ""
     if s.sequential {
@@ -80,7 +83,7 @@ priv fn grid(s: Stretch, size: pictures.Size, tmp: str) -> Grid needs { std.sys.
     if s.formats.len() > 1 {
         // Isolates the chosen format before filters that buffer frames.
         source = "$tmp/picture.nut"
-        tool(["-nostdin", "-xerror", "-v", "error", "-y", "-copyts", "-i", s.video.clone(), "-map", "0:${index_of(s.pic)}", "-vf", "${window}setpts=PTS-STARTPTS,$scale", "-c:v", "ffv1", "-enc_time_base", "filter", "-fps_mode", "passthrough", source.clone()], deadline)?
+        tool(["-nostdin", "-xerror", "-v", "error", "-y", "-copyts", "-i", s.file.clone(), "-map", "0:${index_of(s.pic)}", "-vf", "${window}setpts=PTS-STARTPTS,$scale", "-c:v", "ffv1", "-enc_time_base", "filter", "-fps_mode", "passthrough", source.clone()], deadline)?
         window = ""
     }
     let offset = py.fixed(std.num.max(0.0, s.first - base), 9)
@@ -93,7 +96,7 @@ priv fn sound_words(s: Stretch) -> (Vec<str>, Vec<str>) {
     let .Some(sound) = s.sound else { return ([], []) }
     let staged = s.formats.len() > 1
     let length = s.stop - s.first
-    let input: Vec<str> = if staged { ["-i", s.video.clone()] } else if s.sequential { [] } else { ["-ss", py.number(s.first), "-t", py.number(length), "-i", s.video.clone()] }
+    let input: Vec<str> = if staged { ["-i", s.file.clone()] } else if s.sequential { [] } else { ["-ss", py.number(s.first), "-t", py.number(length), "-i", s.file.clone()] }
     let filter = "aresample=async=1:first_pts=0,apad,atrim=duration=${py.number(length)}"
     if s.sequential {
         let from = py.fixed(s.origin + s.first, 9)
@@ -123,7 +126,7 @@ priv fn encode(s: Stretch, g: Grid, bitrate: str, to: str) -> Vec<f64> needs { s
 
 test "a stretch is cut the way its file allows" {
     let sound = std.json.Value.parse("{\"index\":1}")?
-    let s = Stretch { video: "a.ts", first: 2.0, stop: 3.5, origin: 1.0, pic: std.json.Value.parse("{\"index\":0}")?, sound: .Some(sound), formats: [], sequential: false }
+    let s = Stretch { project: "", video: "a.ts", file: "a.ts", first: 2.0, stop: 3.5, origin: 1.0, pic: std.json.Value.parse("{\"index\":0}")?, sound: .Some(sound), formats: [], sequential: false }
     let (input, map) = sound_words(s)
     assert input == ["-ss", "2.0", "-t", "1.5", "-i", "a.ts"]
     assert map == ["-map", "1:1", "-af", "aresample=async=1:first_pts=0,apad,atrim=duration=1.5"]

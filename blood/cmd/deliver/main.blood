@@ -32,7 +32,7 @@ priv fn looks_like_range(text: str) -> bool {
 priv fn heard(text: str) -> f64 fails { args.Halt } { args.second("--youtube", text, "heard", 0.0, 1e9)? }
 
 /// Takes `9-15` after `--youtube` out of `argv`, for the word there may also be the video.
-priv fn take_span(argv: Vec<str>) -> (Vec<str>, Option<(f64, f64)>) needs { std.sys.Fs } fails { args.Halt } {
+priv fn take_span(argv: Vec<str>, here: str) -> (Vec<str>, Option<(f64, f64)>) needs { std.sys.Fs } fails { args.Halt } {
     let rest: Vec<str> = []
     let span: Option<(f64, f64)> = .None
     let i: u64 = 0
@@ -44,7 +44,7 @@ priv fn take_span(argv: Vec<str>) -> (Vec<str>, Option<(f64, f64)>) needs { std.
         let next = argv.get_cloned(i) ?? ""
         if next.starts_with("-") { continue }
         let ends = next.split("-")
-        if looks_like_range(next) && !(std.sys.Fs.exists(next) ?? false) {
+        if looks_like_range(next) && !(std.sys.Fs.exists(js.path.resolve(here, next)) ?? false) {
             if ends.len() != 2 { fail args.wrong("--youtube takes heard seconds as <from>-<to> (65, 1:05 or 01:05.250 each), like --youtube 9-15; got $next") }
             let (from, to) = (heard(ends[0])?, heard(ends[1])?)
             if from >= to { fail args.wrong("--youtube $next: the first second must come before the second one, like --youtube 9-15") }
@@ -55,8 +55,8 @@ priv fn take_span(argv: Vec<str>) -> (Vec<str>, Option<(f64, f64)>) needs { std.
     (rest, span)
 }
 
-priv fn read_ask(argv: Vec<str>) -> Ask needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
-    let (rest, span) = take_span(argv)?
+priv fn read_ask(argv: Vec<str>, here: str) -> Ask needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let (rest, span) = take_span(argv, here)?
     let given = args.read(args.Rules { help: HELP, options: ["--youtube"], words: .Some(1) }, rest)?
     Ask { video: given.words.get_cloned(0), preview: given.has("--youtube"), span }
 }
@@ -66,36 +66,37 @@ priv fn exists(path: str, kind: std.sys.FileKind) -> bool needs { std.sys.Fs } {
 priv fn halt(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
 
 /// The video, or a halt that says which ones there are.
-priv fn video_of(ask: Ask) -> str needs { std.sys.Fs } fails { args.Halt } {
+priv fn video_of(ask: Ask, here: str) -> str needs { std.sys.Fs } fails { args.Halt } {
     let video = ask.video ?? "renders/final.mp4"
-    if exists(video, .Dir) { fail halt("$video is a folder: give it the video, as ${js.path.posix(js.path.join(video, "final.mp4"))}") }
-    if exists(video, .File) { return video }
-    let here: Vec<str> = []
-    let entries = try std.sys.Fs.list("renders")
-    if entries is .Ok(all) { for e in all { if e.name.ends_with(".mp4") { here.push("renders/${e.name}") } } }
-    here.sort()
+    let file = js.path.resolve(here, video)
+    if exists(file, .Dir) { fail halt("$video is a folder: give it the video, as ${js.path.posix(js.path.join(video, "final.mp4"))}") }
+    if exists(file, .File) { return video }
+    let there: Vec<str> = []
+    let entries = try std.sys.Fs.list("$here/renders")
+    if entries is .Ok(all) { for e in all { if e.name.ends_with(".mp4") { there.push("renders/${e.name}") } } }
+    there.sort()
     let picture = "renders/final_video.mp4"
-    let hint = if ask.video.is_some() && !here.is_empty() { "; videos here: ${std.text.join(here, ", ")}" } else if exists(picture, .File) { "; $picture is there: bun run mix $picture makes renders/final.mp4" } else {
+    let hint = if ask.video.is_some() && !there.is_empty() { "; videos here: ${std.text.join(there, ", ")}" } else if exists("$here/$picture", .File) { "; $picture is there: bun run mix $picture makes renders/final.mp4" } else {
         ": bun run render final, then bun run mix renders/final_video.mp4 makes renders/final.mp4"
     }
     fail halt("$video does not exist$hint")
 }
 
-priv fn probe(video: str) -> std.json.Value needs { std.sys.Clock, std.sys.Process } fails { args.Halt } {
-    let done = ffmpeg.run("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", video.clone()], 120) catch { f => {
+priv fn probe(video: str, file: str) -> std.json.Value needs { std.sys.Clock, std.sys.Process } fails { args.Halt } {
+    let done = ffmpeg.run("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", file.clone()], 120) catch { f => {
         if f.how is .NotStarted(_) { fail args.Halt { code: 1, err: "no ffprobe on PATH: INSTALL.md says how to set up ffmpeg\n" } }
-        fail args.Halt { code: 2, err: "$video is no video ffprobe can read: ${f.last_line(f.text())}\n" }
+        fail args.Halt { code: 2, err: "$video is no video ffprobe can read: ${f.last_line(f.text()).replace(file, video)}\n" }
     } }
     std.json.Value.parse(std.text.from_utf8_lossy(done.out)) ?? fail args.Halt { code: 2, err: "$video is no video ffprobe can read: it wrote no JSON\n" }
 }
 
 /// The review of the film's sound before mastering. It advises: whatever happens here, the upload check stands.
-priv fn review_mix() needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn review_mix(project: str) needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("Film audio review before mastering (advisory, up to five minutes):\n")?
-    let project = std.sys.Fs.resolve(".")?
     let ended = try {
         let cmd = proc.inherit("python", ["-u", js.path.resolve(repo.root()?, "scripts/sound/listen.py"), "--final"])
         cmd.env = .Some(proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?.set("PYTHONIOENCODING", "utf-8")?)?)
+        cmd.cwd = project.clone()
         cmd.timeout_ns = REVIEW_NS
         let done = std.sys.Process.run_status(cmd)?
         if done.timed_out { "ADVICE film audio review timed out after five minutes; run bun run listen --final separately" } else if done.status is .Code { code: 0 } { "Film audio findings: renders/listen.json. Inspect flagged times in the encoded final." } else {
@@ -118,7 +119,7 @@ priv fn in_picture(span: (f64, f64), b: pictures.Bounds) -> (f64, f64) fails { a
     (from, std.num.min(to, b.stop))
 }
 
-priv fn print_findings(v: Verdict, r: studio.Render, is_whole: bool) -> u64
+priv fn print_findings(v: Verdict, r: studio.Render, is_whole: bool, project: str) -> u64
     needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError }
 {
     let out = ["${v.summary}"]
@@ -133,40 +134,40 @@ priv fn print_findings(v: Verdict, r: studio.Render, is_whole: bool) -> u64
     std.sys.Stdio.write_out("${std.text.join(out, "\n")}\n")?
     let is_mixed_final = js.json.get(r.render, "final") is .Bool(true) && js.json.get(r.render, "mixed") is .Bool(true) && r.start() == 0.0
     if count == 0 && is_whole && is_mixed_final {
-        if r.has_mix_evidence { review_mix()? } else { std.sys.Stdio.write_out("ADVICE no matching mixer evidence for this final; inspect its encoded soundtrack directly\n")? }
+        if r.has_mix_evidence { review_mix(project)? } else { std.sys.Stdio.write_out("ADVICE no matching mixer evidence for this final; inspect its encoded soundtrack directly\n")? }
     }
     count
 }
 
-/// Runs the command; answers its exit code.
-priv fn answer(argv: Vec<str>) -> u8
+/// Runs the command in the folder `project`; answers its exit code.
+priv fn answer(argv: Vec<str>, project: str) -> u8
     needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
 {
-    let ask = read_ask(argv)?
-    let video = video_of(ask)?
-    let t = tracks(probe(video)?)
+    let ask = read_ask(argv, project)?
+    let video = video_of(ask, project)?
+    let file = js.path.resolve(project, video)
+    let t = tracks(probe(video, file)?)
     if ask.span is .Some(span) && !t.pictures.is_empty() {
-        let b = pictures.bounds(video) catch { e => fail args.Halt { code: 1, err: "could not determine picture duration of $video: ${e.why}\n" } }
+        let b = pictures.bounds(file) catch { e => fail args.Halt { code: 1, err: "could not determine picture duration of $video: ${e.why.replace(file, video)}\n" } }
         let _ = in_picture(span, b)?
     }
-    let project = std.sys.Fs.resolve(".")?
     let shown = js.path.posix(video)
     let job = studio.start(project, "deliver", "Checking $shown for upload${if ask.preview { " and a local compression preview" } else { "" }}")
     let r = studio.render_context(project, video)
     let is_whole = r.is_render() && r.kind() is .None && r.why_stale() is .None
     std.sys.Stdio.write_err_bytes("Checking the selected picture and audio streams (full decode; longer files can take several minutes) ...\n")?
     let source: Source = if !r.is_render() { .Other } else if r.kind().is_some() { .Piece } else if js.json.get(r.render, "final") is .Bool(true) { .Final } else { .Draft }
-    let v = check(video, t, source) catch { Unreadable { why } => {
+    let v = check(file, t, source) catch { Unreadable { why } => {
         let _ = job.end("Delivery check failed for $shown", studio.About { level: .Some(.Fail) })
-        fail args.Halt { code: 1, err: "could not check $video: $why\n" }
+        fail args.Halt { code: 1, err: "could not check $video: ${why.replace(file, video)}\n" }
     } }
-    let fixes = print_findings(v, r, is_whole)?
+    let fixes = print_findings(v, r, is_whole, project)?
     std.sys.Stdio.write_out(if t.sound.is_some() { "Use sheet for picture and earshot timeline \"$shown\" for sound choice and precise timing.\n" } else { "For picture content and timing, inspect the encoded file with sheet.\n" })?
     let bands: Vec<(f64, f64)> = []
     if ask.preview && v.bounds is .Some(b) {
         let (first, stop) = if ask.span is .Some(span) { in_picture(span, b)? } else { (b.first, b.stop) }
         let sequential = b.format == "mpeg" || b.format == "mpegts" || v.formats.len() > 1
-        let s = Stretch { video: video.clone(), first, stop, origin: b.origin, pic: t.pictures[0].clone(), sound: t.sound.clone(), formats: v.formats.clone(), sequential }
+        let s = Stretch { project: project.clone(), video: video.clone(), file: file.clone(), first, stop, origin: b.origin, pic: t.pictures[0].clone(), sound: t.sound.clone(), formats: v.formats.clone(), sequential }
         let .Some(found) = youtube(s, if is_whole { .Some(r.clone()) } else { .None })?.bands else {
             let _ = job.end("Stopped checking $shown", studio.About { level: .Some(.Fail) })
             return 1
@@ -198,7 +199,7 @@ priv fn last_words(video: str, fixes: u64, bands: u64) -> str {
 }
 
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } {
-    try { provide { proc.Kernel } { answer(std.os.args())? } } catch {
+    try { provide { proc.Kernel } { answer(std.os.args(), std.sys.Fs.resolve(".")?)? } } catch {
         args.Halt { code, out, err } => args.halted(code, out, err),
         std.sys.IoError { kind, path } => args.io_failed(kind, path),
     }
