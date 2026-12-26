@@ -88,6 +88,7 @@ priv fn video_of(home: Home, named: str) -> Video needs { std.sys.Clock, std.sys
 
 /// `mix` with these words.
 pub fn mix(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    if argv.get_cloned(0) == Option.Some("match-ref") { match_ref(argv[1..].to_vec())?; return }
     if argv.contains("-h") || argv.contains("--help") || (!argv.is_empty() && argv[0] == "help") { fail args.Halt { code: 0, out: "${MIX_HELP.trim()}\n" } }
     let is_fresh = argv.contains("--fresh")
     let ask = ask_of(argv.filter({ a => a != "--fresh" }))?

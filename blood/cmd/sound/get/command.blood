@@ -246,7 +246,7 @@ priv fn fetch_all(o: Order) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.
         let was = get(book, p.name)
         let facts = sound_facts(wav_file)
         let labels: Vec<(str, std.json.Value)> = if p.role is .Some(role) { [("role", text(role)), ("kind", text("sfx"))] } else if p.music { [("kind", text("bgm"))] } else { [] }
-        if py.repr(get(was, "id")) == "${p.id}" && py.dumps(get(was, "processing")) ?? "" == (py.dumps(p.processing()) ?? "-") && facts.is_some() {
+        if py.repr(get(was, "id")) == "${p.id}" && (py.dumps(get(was, "processing")) ?? "") == (py.dumps(p.processing()) ?? "-") && facts.is_some() {
             for (key, value) in labels { if get(was, key) != value { was = with(was, key, value); is_changed = true } }
             book = with(book, p.name, was)
             if p.bed && !p.music { if facts is .Some(w) { if w.channels == 1 { mono_beds.push("${shelf.shown}/${p.name}.wav") } } }

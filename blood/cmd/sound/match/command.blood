@@ -1,0 +1,165 @@
+/// `mix match-ref`: which local effects sound like the ones in a reference, and how to place them.
+namespace sound
+
+const MATCH_HELP: str = """
+    usage: bun run mix match-ref [-h] [--seconds SECONDS] plan
+
+    Shortlist sound effects for confirmed reference cues with the local Earshot cache.
+
+      plan               JSON with reference, pools and cues; paths relative to the film
+      --seconds SECONDS  stop after this many seconds; rerun to resume (default 300)
+    """
+
+/// Earshot's Python, answering one question at a time.
+priv linear struct Ears { child: std.sys.Child, said: std.bytes.Bytes }
+
+priv fn Ears.ask(mut e: Ears, question: std.json.Value) -> std.json.Value needs { std.sys.Process } fails { Fault, Gone } {
+    e.child.write_all("${std.json.encode(question)}\n") catch { std.sys.IoError { .. } => fail Gone {} }
+    while true {
+        let have = std.text.from_utf8_lossy(e.said.as_slice())
+        if (try have.find("\n")) is .Ok(end) {
+            let line = have[..end].clone()
+            e.said = std.bytes.Bytes.new()
+            e.said.push_str(have[end + 1..])
+            let v = std.json.Value.parse(line) ?? std.json.Value.Null
+            if get(v, "error").as_str() is .Some(why) { fail Fault { why } }
+            return v
+        }
+        if (e.child.read_stdout_some(mut e.said) ?? 0) == 0 { fail Gone {} }
+    }
+    unreachable
+}
+
+/// Earshot's Python ended: its time was up, or it could not start.
+priv struct Gone {}
+
+/// The Python that has Earshot: the one named, the documented one, or the one beside `earshot` in `Path`.
+priv fn ears_python() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.Env.var("EARSHOT_PYTHON") is .Some(own) { if !own.is_empty() { return .Some(own) } }
+    let places: Vec<str> = [js.path.resolve(std.sys.Env.var("USERPROFILE") ?? "", ".local/share/earshot-venv/Scripts/python.exe")]
+    if std.sys.which("earshot", .BinaryOnly) is .Some(program) {
+        let folder = js.path.parent(program)
+        places.push(js.path.resolve(folder, "python.exe"))
+        places.push(js.path.resolve(js.path.parent(folder), "python.exe"))
+    }
+    for path in places { if is_file(path) { return .Some(path) } }
+    .None
+}
+
+/// `mix match-ref` with these words.
+pub fn match_ref(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    if argv.contains("-h") || argv.contains("--help") { fail args.Halt { code: 0, out: "${MATCH_HELP.trim()}\n" } }
+    let seconds: u64 = 300
+    let named: Vec<str> = []
+    let i: u64 = 0
+    while i < argv.len() {
+        let word = argv[i].clone()
+        i += 1
+        if word == "--seconds" || word.starts_with("--seconds=") {
+            let value = if word == "--seconds" { i += 1; argv.get_cloned(i - 1) ?? "" } else { word[10..].clone() }
+            seconds = std.num.parse_u64(value) ?? 0
+            if seconds < 1 || seconds > 1800 { fail bad_use("--seconds must be between 1 and 1800") }
+        } else if word.starts_with("-") { fail bad_use("unknown option $word: bun run mix match-ref <plan.json> [--seconds N] (--help for more)") } else { named.push(word) }
+    }
+    if named.len() != 1 { fail bad_use("bun run mix match-ref <plan.json> [--seconds N] takes one plan (--help for more)") }
+    let home = Home.of(".")?
+    let plan = try {
+        let doc = object_file(home.at(named[0]), named[0])?
+        if doc is .Some(v) { plan_of(home, v)? } else { fail Fault { why: "no such file: ${named[0]}" } }
+    } catch { f: Fault => fail bad_use("bun run mix match-ref: ${f.why}") }
+    let .Some(python) = ears_python() else { fail stop("Earshot Python is unavailable. Set EARSHOT_PYTHON to its installed environment's interpreter.") }
+    std.sys.Stdio.eprintln("Matching reference cues locally, up to $seconds seconds. Completed cues and Earshot's cache survive a retry.")
+    let started = std.sys.Clock.monotonic()
+    let ears = Ears { child: try { hear(python, seconds)? } catch { f: Fault => fail stop(f.why) }, said: std.bytes.Bytes.new() }
+    let failed: Option<args.Halt> = .None
+    try { say(plan.matched(home, mut ears)?) } catch {
+        f: Fault => { failed = .Some(stop("match-ref failed: ${f.why}")) },
+        Gone {} => {
+            let is_late = started.elapsed().as_secs() + 1 >= seconds
+            failed = .Some(if is_late { args.Halt { code: 124, err: "match-ref timed out; rerun the same plan to continue from the saved cues.\n" } } else { stop("match-ref failed: Earshot's Python ended early ($python)") })
+        },
+    }
+    let Ears { child, .. } = move ears
+    child.abort()
+    if failed is .Some(h) { fail h }
+}
+
+priv fn hear(python: str, seconds: u64) -> std.sys.Child needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
+    let root = try { repo.root()? } catch { m: repo.Missing => fail Fault { why: m.text() } }
+    let cmd = std.sys.command(python)
+    cmd.args = ["-I", "-u", js.path.resolve(root, "scripts/sound/ears.py"), "$seconds"]
+    cmd.env = try { proc.env_with(std.sys.EnvPatch.new().set("HF_HUB_OFFLINE", "1")?.set("PYTHONIOENCODING", "utf-8")?)? } catch { std.Malformed { .. } => fail Fault { why: "the environment is not UTF-8" } }
+    try { std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Inherit, own_group: false, reset_sigpipe: false })? } catch {
+        std.sys.IoError { kind, .. } => fail Fault { why: "could not start Earshot Python: ${kind.message()}" },
+    }
+}
+
+priv fn Ears.measure(mut e: Ears, file: str, from: std.json.Value, to: std.json.Value) -> Facts needs { std.sys.Process } fails { Fault, Gone } {
+    let v = e.ask(object([("measure", text(file)), ("from", from), ("to", to)]))?
+    Facts { silent: is_true(v, "silent"), peak_at: num_at(v, "peakAt") ?? 0.0, peak: num_at(v, "peak") ?? 0.0, duration: num_at(v, "duration") ?? 0.0 }
+}
+
+/// Ranks every cue's candidates and answers the report's path. A cue that is done is kept: the next run goes on after it.
+priv fn Plan.matched(p: Plan, home: Home, mut ears: Ears) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault, Gone } {
+    let files: Vec<str> = [p.reference.clone()]
+    for (_, pool) in p.pools { for file in pool { if !files.contains(file) { files.push(file.clone()) } } }
+    let opened = ears.ask(object([("open", names(files))]))?
+    let duration = num_at(opened, "duration") ?? 0.0
+    for c in p.cues { if (num(c.to) ?? 0.0) > duration + 0.001 { fail Fault { why: "${c.id}: cue ends beyond the reference's ${py.general(duration)} seconds" } } }
+    let pools = object([(name.clone(), names(pool)) for (name, pool) in p.pools])
+    let wished = listed([listed([text(c.id), object(c.json())]) for c in p.cues])
+    let identity = listed([py.int(2), get(opened, "model"), get(opened, "ids"), pools, wished])
+    let digits = digest(std.bytes.of_str(try { py.dumps(identity, py.Json { sort_keys: true })? } catch { std.json.Bad { .. } => fail Fault { why: "the plan nests too deep" } }))
+    let shown = "renders/match-ref-${digits[..20]}"
+    let report = home.at("$shown/matches.json")
+    if is_file(report) { return "$shown/matches.json" }
+    std.sys.Stdio.eprintln("Evidence directory: $shown")
+    let measured: Map<str, Facts> = Map.new()
+    let cues: Vec<(str, std.json.Value)> = []
+    for i in 0..p.cues.len() {
+        let c = p.cues[i].clone()
+        let kept = home.at("$shown/cue-${js.text.pad_start("${i + 1}", 3).replace(" ", "0")}.json")
+        if object_file(kept, kept)? is .Some(was) { cues.push((c.id.clone(), was)); continue }
+        let found = p.match_one(c, mut ears, mut measured)?
+        put(kept, report_text(found)?)?
+        cues.push((c.id.clone(), found))
+    }
+    put(report, report_text(object([("schemaVersion", py.int(1)), ("reference", text(p.reference)), ("cues", object(cues))]))?)?
+    "$shown/matches.json"
+}
+
+priv fn report_text(v: std.json.Value) -> str fails { Fault } {
+    try { py.dumps(v, py.Json { indent: 2, ascii: false })? } catch { std.json.Bad { .. } => fail Fault { why: "the report cannot be written down" } }
+}
+
+/// The five candidates of a cue that sound most like it, each cut so that its peak falls on the reference's.
+priv fn Plan.match_one(p: Plan, c: Wish, mut ears: Ears, mut measured: Map<str, Facts>) -> std.json.Value needs { std.sys.Process } fails { Fault, Gone } {
+    let reference = ears.measure(p.reference, c.from, c.to)?
+    if reference.silent { fail Fault { why: "${c.id}: reference cue is silent or too short to measure" } }
+    let pool = p.pool(c.pool)
+    let scores = list_at(ears.ask(object([("like", text(p.reference)), ("from", c.from.clone()), ("to", c.to.clone()), ("pool", names(pool)), ("name", text(c.pool))]))?, "scores")
+    let ranking: Vec<(f64, str)> = [(num(scores[i]) ?? -1.0, pool[i].clone()) for i in 0..std.num.min(pool.len(), scores.len())]
+    ranking.sort_by { (a: (f64, str), b: (f64, str)) -> std.Ordering => if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { a.1.cmp(b.1) } }
+    let picks: Vec<std.json.Value> = []
+    for (score, file) in ranking {
+        if picks.len() == 5 { break }
+        if !measured.contains_key(file) { measured.insert(file.clone(), ears.measure(file, std.json.Value.Null, std.json.Value.Null)?) }
+        let .Some(sound) = measured.lookup(file) else { continue }
+        if sound.silent { continue }
+        let place = proposal(c, reference, sound)
+        if place.length < 0.01 { continue }
+        let end = py.round(place.start + place.length, 3)
+        if place.start > 0.0 || end < sound.duration {
+            sound = ears.measure(file, real(place.start), real(end))?
+            if sound.silent { continue }
+        }
+        let start = if place.start == 0.0 { py.int(0) } else { real(place.start) }
+        let suggested = object([("at", place.at), ("start", start), ("length", real(place.length)), ("gain", real(py.round(reference.peak - sound.peak, 1)))])
+        picks.push(object([("file", text(file)), ("similarity", real(py.round(score, 4))), ("suggested", suggested)]))
+    }
+    let row = c.json()
+    row.push(("referencePeakAt", real(reference.peak_at)))
+    row.push(("referencePeakDbtp", real(reference.peak)))
+    row.push(("candidates", listed(picks)))
+    object(row)
+}
