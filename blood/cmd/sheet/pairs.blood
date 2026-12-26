@@ -1,0 +1,167 @@
+/// Sheets of two pictures side by side: a reference and ours, or before and after an edit.
+namespace sheet
+
+/// The width of one side; a pair of them fills its tile.
+const PANEL: u64 = 400
+const PAIR_TILE: u64 = 804
+const BLIND_PANEL: u64 = 540
+const BLIND_TILE: u64 = 1084
+
+/// The film's height for a width of 1.
+priv fn film_tall(here: str) -> f64 needs { std.sys.Fs } { if js.json.str(settings_of(here), "ratio") == Option.Some("9:16") { 16.0 / 9.0 } else { 9.0 / 16.0 } }
+
+/// `--ref`: each still beside the reference's picture at the second in its name.
+priv fn write_ref(typed: Vec<str>, reference: str, out: str, per_sheet: Option<u64>, exact: bool, here: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    if !is_file(reference) { fail stop("no $reference: --ref takes a reference video, as references/ref.mp4") }
+    let stills = if typed.is_empty() { stills_in("$here/renders", "still_") } else { images_of(typed)? }
+    if stills.is_empty() { fail stop("no renders/still_*.jpg to pair with --ref: bun run render stills --at 1,4,8 first, or pass explicit image paths") }
+    let seconds: Vec<f64> = []
+    for s in stills { seconds.push(second_in(stem(s)) ?? fail stop("$s has no _<sec>s timestamp in its filename; --ref pairs timestamped stills like still_4s.jpg")) }
+    let r = reel(reference) catch { t: pictures.Trouble => fail stop("$reference is no video ffprobe can read: ${t.why}") }
+    let tmp = files.fresh_folder(std.sys.temp_dir(), "sheet-ref-")?
+    defer { std.sys.Fs.remove_tree(tmp) ?? () }
+    let frames = ["$tmp/ref_$i.jpg" for i in 0..stills.len()]
+    try { r.extract([r.nearest(s)? for s in seconds], frames, exact)? } catch { t: pictures.Trouble => fail stop("could not build --ref contact sheet from $reference: ${t.why}", 1) }
+    let tiles: Vec<Tile> = []
+    for i in 0..stills.len() {
+        let left = Side { path: frames[i].clone(), cut: .Nothing, name: reference }
+        let right = Side { path: stills[i].clone(), cut: .LikeLeft, name: stills[i].clone() }
+        tiles.push(.Two { pair: Pair { left, right, panel: PANEL, tags: ("REF", "OURS") } })
+    }
+    let captions = ["${stem(stills[i])} (${pictures.second_text(seconds[i])}s)" for i in 0..stills.len()]
+    Page { tiles, captions, names: stills, out, per_sheet: .Some(per_sheet ?? 6), tile_width: PAIR_TILE }.write(here)?
+}
+
+/// `--compare`: two videos at the same seconds. `start` is where the film's clock stands at our first picture.
+priv fn write_compare(ours: Reel, start: f64, other: Reel, seconds: Vec<f64>, crop: Option<Crop>, out: str, per_sheet: Option<u64>, exact: bool, here: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let other_start = studio.render_context(here, other.video).start()
+    let tmp = files.fresh_folder(std.sys.temp_dir(), "sheet-cmp-")?
+    defer { std.sys.Fs.remove_tree(tmp) ?? () }
+    let mine = ["$tmp/ours_$i.jpg" for i in 0..seconds.len()]
+    let theirs = ["$tmp/ref_$i.jpg" for i in 0..seconds.len()]
+    try {
+        ours.extract([pictures.index_at(ours.times, s - start)? for s in seconds], mine, exact)?
+        other.extract([other.nearest(s - other_start)? for s in seconds], theirs, exact)?
+    } catch { t: pictures.Trouble => fail stop("could not build --compare contact sheet from ${other.video}: ${t.why}", 1) }
+    let tall = film_tall(here)
+    let tiles: Vec<Tile> = []
+    for i in 0..seconds.len() {
+        let left = Side { path: theirs[i].clone(), cut: .Strip { tall }, crop: crop.clone(), name: other.video.clone() }
+        let right = Side { path: mine[i].clone(), cut: .Strip { tall }, crop: crop.clone(), name: ours.video.clone() }
+        tiles.push(.Two { pair: Pair { left, right, panel: PANEL, tags: ("REF", "OURS") } })
+    }
+    let captions = ["${pictures.second_text(s)}s" for s in seconds]
+    Page { tiles, captions, names: [ours.video.clone() for _ in seconds], out, per_sheet: .Some(per_sheet ?? 6), tile_width: PAIR_TILE, is_cropped: crop.is_some() }.write(here)?
+}
+
+/// What a still shows of the film; `None` for one that is no whole frame.
+priv struct Shown { width: u32, height: u32, picture: image.Image }
+
+priv fn whole_frame(path: str, tall: f64, crop: Option<Crop>) -> Option<Shown> needs { std.sys.Fs } fails { args.Halt } {
+    let i = opened(path)?
+    let own = picture_height(canvas.wide(i), canvas.high(i), tall) ?? return .None
+    let picture = top(i, own)
+    if crop is .Some(c) { picture = canvas.crop(picture, c.box(canvas.wide(i), own, path)?) }
+    .Some(Shown { width: i.w, height: own.to_u32(), picture })
+}
+
+/// The stills by what a comparison with the ones before can say of them; a name is the second.
+priv struct Sorted { differ: Vec<str>, same: Vec<str>, lone: Vec<str>, gone: Vec<str>, unfair: Vec<str>, is_wide: bool }
+
+priv fn sorted(now: str, before: str, tall: f64, crop: Option<Crop>) -> Sorted needs { std.sys.Fs } fails { args.Halt } {
+    let second = { path: str => stem(path)[6..].clone() }
+    let out = Sorted { differ: [], same: [], lone: [], gone: [], unfair: [], is_wide: false }
+    let stills = [second(p) for p in stills_in(now, "still_")]
+    if stills.is_empty() { fail stop("no renders/still_*.jpg: bun run render stills --at <s> first") }
+    for name in [second(p) for p in stills_in(before, "still_")] { if !stills.contains(name) { out.gone.push(name) } }
+    for name in stills {
+        let old = "$before/still_$name.jpg"
+        if !is_file(old) { out.lone.push(name); continue }
+        let (a, b) = (whole_frame(old, tall, crop)?, whole_frame("$now/still_$name.jpg", tall, crop)?)
+        if a is .Some(was) && b is .Some(is_now) && was.width == is_now.width && was.height == is_now.height {
+            if was.picture.pixels == is_now.picture.pixels { out.same.push(name) } else {
+                out.differ.push(name)
+                out.is_wide = was.picture.w > was.picture.h
+            }
+        } else {
+            out.unfair.push(name)
+        }
+    }
+    out
+}
+
+/// `sheet blind`: each still that changed beside the one before, on a side drawn by lot.
+priv fn write_blind(folder: str, per_sheet: Option<u64>, crop: Option<Crop>, here: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    if !is_folder(folder) { fail stop("no folder $folder: copy renders/still_*.jpg into an empty one before the edit") }
+    let tall = film_tall(here)
+    let now = "$here/renders"
+    let s = sorted(now, folder, tall, crop)?
+    let lists = [
+        ("same as before", s.same), ("not in $folder", s.lone), ("not rendered again", s.gone)
+        ("not two whole frames of one size (render without --crop at one --res; for a region, sheet blind --crop)", s.unfair)
+    ]
+    for (what, names) in lists { if !names.is_empty() { std.sys.Stdio.write_out("$what: ${std.text.join(names, ", ")}\n")? } }
+    if s.differ.is_empty() {
+        fail stop(if !s.same.is_empty() && s.lone.is_empty() && s.unfair.is_empty() { "nothing to compare: every still is the same as before, so the edit does not show at these seconds" } else {
+            "nothing to compare: render the --at seconds of the before stills again, after the edit"
+        })
+    }
+    let lots: Vec<u8> = std.sys.Random.bytes(s.differ.len()) catch { _ => fail stop("this computer gave no random bytes, so the sides cannot be shuffled", 1) }
+    let tiles: Vec<Tile> = []
+    let key: Vec<str> = []
+    for i in 0..s.differ.len() {
+        let name = s.differ[i]
+        let side = { from: str => Side { path: "$from/still_$name.jpg", cut: .Strip { tall }, crop: crop.clone(), name: "$from/still_$name.jpg" } }
+        let is_first = lots[i] % 2 == 0
+        let (left, right) = if is_first { (side(now), side(folder)) } else { (side(folder), side(now)) }
+        tiles.push(.Two { pair: Pair { left, right, panel: BLIND_PANEL, tags: ("$name A", "$name B") } })
+        key.push("$name new=${if is_first { "A" } else { "B" }}")
+    }
+    let page = Page {
+        tiles, captions: s.differ.clone(), names: ["$now/still_$n.jpg" for n in s.differ], out: js.path.resolve(here, "renders/sheet_blind.jpg")
+        per_sheet: .Some(per_sheet ?? 4), tile_width: BLIND_TILE, columns: if s.is_wide { .Some(1) } else { .None }, is_cropped: crop.is_some()
+    }
+    page.write(here)?
+    std.sys.Stdio.write_out("key, keep it from the reviewer: ${std.text.join(key, ", ")}\n")?
+}
+
+/// Earlier blind sheets go before anything else can fail, so none is judged by mistake.
+priv fn forget_blind(here: str) needs { std.sys.Fs } {
+    for e in std.sys.Fs.list("$here/renders") ?? [] {
+        if e.name == "sheet_blind.jpg" || (e.name.starts_with("sheet_blind_") && e.name.ends_with(".jpg") && is_digits(e.name[12..e.name.len() - 4].clone())) { files.remove_quiet("$here/renders/${e.name}") }
+    }
+}
+
+test "stills are the same, new, gone or not to be compared" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-")?
+        defer box.close_quiet()
+        let (now, old) = ("${box.path()}/renders", "${box.path()}/before")
+        let red = canvas.Color { r: 220, g: 30, b: 30 }
+        let green = canvas.Color { r: 30, g: 200, b: 40 }
+        // Under the 160 rows of the picture stands the strip of a draft.
+        let still = { path: str, color: canvas.Color, height: u64, strip: u8 =>
+            let i = canvas.blank(90, height, color)
+            if height == 168 { canvas.fill(mut i, canvas.Box { x0: 0, y0: 160, x1: 90, y1: 168 }, canvas.Color { r: strip, g: strip, b: strip }) }
+            canvas.save(i, path) ?? ()
+        }
+        still("$now/still_1s.jpg", green, 168, 240)
+        still("$old/still_1s.jpg", red, 168, 0)
+        still("$now/still_2s.jpg", green, 160, 0)
+        still("$old/still_2s.jpg", green, 160, 0)
+        still("$now/still_3s.jpg", green, 100, 0)
+        still("$old/still_3s.jpg", red, 100, 0)
+        still("$now/still_4s.jpg", green, 160, 0)
+        still("$old/still_9s.jpg", red, 160, 0)
+        still("$now/still_10s.jpg", green, 160, 0)
+        still("$old/still_10s.jpg", red, 168, 0)
+        let s = sorted(now, old, 16.0 / 9.0, .None)?
+        assert s.differ == ["1s", "10s"] && s.same == ["2s"] && s.unfair == ["3s"] && s.lone == ["4s"] && s.gone == ["9s"] && !s.is_wide
+    }
+}

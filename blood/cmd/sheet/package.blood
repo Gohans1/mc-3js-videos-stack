@@ -1,0 +1,18 @@
+/// `mc sheet`: frames of a video and stills side by side, for looking at the work.
+Package {
+    name: "sheet"
+    entry: "sheet.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "canvas", source: .Path { path: "../../lib/canvas" } },
+        Dep { name: "ffmpeg", source: .Path { path: "../../lib/ffmpeg" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "image", source: .Blood, caps: [] },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "pictures", source: .Path { path: "../../lib/pictures" } },
+        Dep { name: "proc", source: .Path { path: "../../lib/proc" }, allow_ffi: true },
+        Dep { name: "py", source: .Path { path: "../../lib/py" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "studio", source: .Path { path: "../../lib/studio" } },
+    ]
+}

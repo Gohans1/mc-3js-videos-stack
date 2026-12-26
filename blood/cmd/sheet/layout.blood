@@ -1,0 +1,86 @@
+/// Six stills a sheet, three beside each other, each under its own strip if it has one.
+namespace sheet
+
+const ROW: u64 = 3
+const A_SHEET: u64 = 6
+
+/// Which stills go on the sheets and what those are called.
+priv struct Stills {
+    folder: str
+    prefix: str
+    /// The sheets are `renders/<name><n>.jpg`, unless `out` says otherwise.
+    name: str
+    out: Option<str>
+    crop: Option<Crop> = .None
+    /// Of three panels keep the first two.
+    is_pairs: bool = false
+}
+
+priv fn tile_filters(count: u64, fit: str, width: u64, height: u64) -> (Vec<str>, str) {
+    let all = (count + ROW - 1) / ROW * ROW
+    let input: Vec<str> = []
+    let out = ""
+    for i in 0..count { out.push("[$i:v]$fit[v$i];") }
+    for i in count..all {
+        input.append_move(["-f", "lavfi", "-i", "color=black:s=${width}x$height"])
+        out.push("[$i:v]null[v$i];")
+    }
+    for i in 0..all { out.push("[v$i]") }
+    let places = ["${i % ROW * width}_${i / ROW * height}" for i in 0..all]
+    out.push("xstack=inputs=$all:layout=${std.text.join(places, "|")}")
+    (input, out)
+}
+
+/// Writes the sheets and answers how many stills are on them.
+priv fn Stills.write(s: Stills, here: str) -> u64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let stills = stills_in(s.folder, s.prefix)
+    if stills.is_empty() {
+        fail stop(if s.prefix == "vs_still_" { "no renders/vs_still_*.jpg to lay out: bun run render stills --at 1,4,8 --ref references/ref.mp4 first" } else {
+            "no renders/still_*.jpg to lay out: bun run render stills --at 1,4,8 first, or bun run sheet <video> 10,20,30"
+        })
+    }
+    std.sys.Fs.make_dir_all("$here/renders")?
+    if s.out is .None {
+        for e in std.sys.Fs.list("$here/renders")? {
+            if e.name.starts_with(s.name) && e.name.ends_with(".jpg") && e.name.len() > s.name.len() + 4 && is_digits(e.name[s.name.len()..e.name.len() - 4].clone()) { std.sys.Fs.remove("$here/renders/${e.name}")? }
+        }
+    }
+    let failed = { why: str => stop("could not lay out frames from ${s.folder}: $why", 1) }
+    let size = pictures.image_size(stills[0]) catch { t: pictures.Trouble => fail failed(t.why) }
+    let (w, h, width) = (size.width, size.height, 640)
+    let cut = ""
+    if s.crop is .Some(c) {
+        let b = c.box(w, h, stills[0])?
+        (w, h) = (b.width(), b.height())
+        cut = "crop=$w:$h:${b.x0}:${b.y0},"
+    }
+    if s.is_pairs {
+        (w, width) = (std.num.max(2, (2 * w - 12) / 3), 800)
+        cut = "crop=trunc((2*iw-12)/3):ih:0:0,"
+    }
+    let height = std.num.max(2, py.whole((width * h).to_f64() / w.to_f64() / 2.0) * 2).to_u64()
+    let fit = "$cut${pictures.compact_filter(pictures.Size { width, height }, true)}"
+    let sheets = (stills.len() + A_SHEET - 1) / A_SHEET
+    for n in 0..sheets {
+        let here_are = [stills[i].clone() for i in n * A_SHEET..std.num.min(stills.len(), (n + 1) * A_SHEET)]
+        let to = if s.out is .Some(out) { if sheets == 1 { out.clone() } else { numbered(out, "$n") } } else { js.path.resolve(here, "renders/${s.name}$n.jpg") }
+        let tmp = js.path.join(js.path.parent(to), ".${std.sys.Process.pid()}.${js.path.name(to)}")
+        let (fillers, filter) = tile_filters(here_are.len(), fit, width, height)
+        let words = ["-nostdin", "-v", "error", "-y"]
+        for path in here_are { words.append_move(["-i", path.clone()]) }
+        words.append_move(fillers)
+        words.append_move(["-filter_complex", filter, "-frames:v", "1", tmp.clone()])
+        std.sys.Fs.make_dir_all(js.path.parent(to))?
+        defer files.remove_quiet(tmp)
+        let _ = ffmpeg.run("ffmpeg", words, 120) catch { f: ffmpeg.Failed => fail failed("${f.said}${f.text()}") }
+        files.rename(tmp, to)?
+        std.sys.Stdio.write_out("${shown_path(to, here)}  ${std.text.join([stem(p)[s.prefix.len()..].clone() for p in here_are], ", ")}\n")?
+    }
+    stills.len()
+}
+
+test "a sheet is filled up to whole rows" {
+    let (input, filter) = tile_filters(4, "null", 640, 360)
+    assert input.len() == 8 && input[3] == "color=black:s=640x360"
+    assert filter.ends_with("[v0][v1][v2][v3][v4][v5]xstack=inputs=6:layout=0_0|640_0|1280_0|0_360|640_360|1280_360")
+}

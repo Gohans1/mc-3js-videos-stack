@@ -1,0 +1,36 @@
+/// A video with the second of each of its pictures.
+namespace sheet
+
+priv struct Reel { video: str, b: pictures.Bounds, times: Vec<f64> }
+
+/// Fails with the video's trouble; the caller says what it was needed for.
+priv fn reel(video: str) -> Reel needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
+    let b = pictures.bounds(video)?
+    let times = pictures.shown(video, b.origin)?.times
+    Reel { video: video.clone(), b, times }
+}
+
+/// The last moment that is still in the picture.
+priv fn before(second: f64) -> f64 { py.next_down(second) }
+
+/// The picture on screen at a file second; one before or after the picture counts as its first or last moment.
+priv fn Reel.nearest(r: Reel, second: f64) -> u64 fails { pictures.Trouble } {
+    pictures.index_at(r.times, std.num.min(std.num.max(second, r.b.first), before(r.b.stop)))?
+}
+
+/// Writes picture `picks[i]` to `to[i]`.
+priv fn Reel.extract(r: Reel, picks: Vec<u64>, to: Vec<str>, exact: bool) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { pictures.Trouble } {
+    if picks.is_empty() { return }
+    let shapes = r.shapes(picks)?
+    for i in 0..picks.len() {
+        let at = r.times[picks[i]]
+        let _ = pictures.extract(r.video, to[i], at, pictures.How { origin: r.b.origin, aspect: shapes.at(at), exact: if exact { .Some(picks[i]) } else { .None } })?
+    }
+}
+
+/// The pixel shapes up to the last of `picks`.
+priv fn Reel.shapes(r: Reel, picks: Vec<u64>) -> pictures.Aspects needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
+    let last: f64 = 0.0
+    for p in picks { last = std.num.max(last, r.times[p]) }
+    pictures.aspects(r.video, r.b.origin, last)?
+}
