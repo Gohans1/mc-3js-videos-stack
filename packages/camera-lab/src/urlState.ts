@@ -269,6 +269,11 @@ export const serializeUrlHash = (state: CameraLabState): string => {
     return `#${sp.toString()}`;
   }
 
+  if (state.domain === "worlds") {
+    sp.set("domain", "worlds");
+    return `#${sp.toString()}`;
+  }
+
   sp.set("shot", state.presetId);
   sp.set("t", state.t.toFixed(2));
   if (state.viewMode !== DEFAULT_VIEW_MODE) {
@@ -370,6 +375,10 @@ export const applyParsedHashState = async (
     }
     api.setAssetAngle(next.assetAngle ?? DEFAULT_ASSET_ANGLE);
     api.setAssetCutaway(next.assetCutaway ?? true);
+  } else if (targetDomain === "worlds") {
+    if (cur.domain !== "worlds") {
+      await api.setDomain("worlds");
+    }
   } else {
     if (cur.domain !== "camera") {
       await api.setDomain("camera");

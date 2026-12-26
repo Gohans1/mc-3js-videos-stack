@@ -16,6 +16,7 @@ import {
   Boxes,
   Camera,
   CheckCircle2,
+  Globe,
   Loader2,
   Music2,
   PanelLeftClose,
@@ -66,6 +67,8 @@ import { DesktopAdjustPanel } from "./ui/ParamControls";
 import { ScrubBar } from "./ui/ScrubBar";
 import { StageViewport } from "./ui/StageViewport";
 import { TopBar } from "./ui/TopBar";
+import { WORLD_KIND_LABEL, loadWorldsManifest, worldItemKey } from "./worlds/worlds";
+import type { WorldItem, WorldsManifest } from "./worlds/types";
 import { formatAssetAiCopy, formatDanceAiCopy } from "./ui/aiCopy";
 import {
   type CameraLabWindowBridge,
@@ -83,6 +86,8 @@ import {
 
 const LazyDancesPanel = lazy(() => import("./ui/DancesPanel"));
 const LazyAssetsPanel = lazy(() => import("./ui/AssetsPanel"));
+const LazyWorldsPanel = lazy(() => import("./ui/WorldsPanel"));
+const LazyWorldsStage = lazy(() => import("./ui/WorldsStage"));
 
 const SIDEBAR_WIDTH_KEY = "camera-lab.sidebarWidth";
 const SIDEBAR_COLLAPSED_KEY = "camera-lab.sidebarCollapsed";
@@ -94,6 +99,7 @@ const DOMAIN_ICONS: Record<ActiveDomainId, ComponentType<{ className?: string }>
   camera: Camera,
   dances: Music2,
   assets: Boxes,
+  worlds: Globe,
 };
 
 const clampSidebarWidth = (px: number): number =>
@@ -291,6 +297,28 @@ export function App({ initialState }: { initialState: Partial<CameraLabState> })
   const [visibleDanceIds, setVisibleDanceIds] = useState<readonly string[]>([]);
   const [visibleAssetIds, setVisibleAssetIds] = useState<readonly string[]>([]);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [worldsManifest, setWorldsManifest] = useState<WorldsManifest | null>(null);
+  const [worldsError, setWorldsError] = useState<string | null>(null);
+  const [worldsLoading, setWorldsLoading] = useState(true);
+  const [worldItemKeyState, setWorldItemKeyState] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadWorldsManifest()
+      .then((manifest) => {
+        if (!alive) return;
+        setWorldsManifest(manifest);
+        setWorldsLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (!alive) return;
+        setWorldsError(err instanceof Error ? err.message : String(err));
+        setWorldsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const setCollapsed = useCallback((next: boolean) => {
     setSidebarCollapsed(next);
@@ -477,6 +505,13 @@ export function App({ initialState }: { initialState: Partial<CameraLabState> })
 
   const activePreset = PRESET_BY_ID[labState.presetId] ?? PRESET_BY_ID[DEFAULT_PRESET_ID];
   const comparePreset = labState.compareId ? PRESET_BY_ID[labState.compareId] : null;
+  const activeWorld = worldsManifest?.worlds[0] ?? null;
+  const activeWorldItem: WorldItem | null =
+    activeWorld?.items.find((item) => worldItemKey(item) === worldItemKeyState) ??
+    activeWorld?.items[0] ??
+    null;
+  const activeWorldItemRef = useRef<WorldItem | null>(activeWorldItem);
+  activeWorldItemRef.current = activeWorldItem;
   const visiblePresets = useMemo(
     () => filterPresets({ tier, category, subtopic }),
     [tier, category, subtopic],
@@ -534,8 +569,20 @@ export function App({ initialState }: { initialState: Partial<CameraLabState> })
     };
   }, [domainSnap.asset]);
 
+  const handleCopyWorldCommand = useCallback(
+    (item: WorldItem) => {
+      copyText(item.command, "World command copied", item.label);
+    },
+    [copyText],
+  );
+
   const handleCopyPrompt = useCallback(async () => {
     const cur = labStateRef.current;
+    if (cur.domain === "worlds") {
+      const item = activeWorldItemRef.current;
+      if (item) copyText(item.command, "World command copied", item.label);
+      return;
+    }
     if (cur.domain === "camera") {
       const preset = PRESET_BY_ID[cur.presetId] ?? PRESET_BY_ID[DEFAULT_PRESET_ID];
       const text = engineRef.current?.getDirectorPrompt() ?? preset.directorPrompt(cur.params);
@@ -557,7 +604,12 @@ export function App({ initialState }: { initialState: Partial<CameraLabState> })
 
   const handleCopyActiveId = useCallback(() => {
     const cur = labStateRef.current;
-    const id = cur.domain === "dances" ? cur.danceId : cur.assetId;
+    const id =
+      cur.domain === "dances"
+        ? cur.danceId
+        : cur.domain === "worlds"
+          ? activeWorldItemRef.current?.id ?? "worlds"
+          : cur.assetId;
     copyText(id, "ID copied", id);
   }, [copyText]);
 
@@ -576,6 +628,11 @@ export function App({ initialState }: { initialState: Partial<CameraLabState> })
       if (cur.domain === "assets") {
         const { text, label } = await getActiveAssetCopyText();
         copyText(text, "Asset snippet copied", label);
+        return;
+      }
+      if (cur.domain === "worlds") {
+        const item = activeWorldItemRef.current;
+        if (item) copyText(item.command, "World command copied", item.label);
       }
     },
     [copyText, getActiveAssetCopyText, getActiveDanceCopyText],
@@ -602,6 +659,12 @@ export function App({ initialState }: { initialState: Partial<CameraLabState> })
       const tel = api.getTelemetry().assetTelemetry;
       if (!tel) return;
       copyText(JSON.stringify(tel, null, 2), "Asset JSON copied", tel.assetId);
+      return;
+    }
+    if (cur.domain === "worlds") {
+      const item = activeWorldItemRef.current;
+      if (!item) return;
+      copyText(JSON.stringify(item, null, 2), "World JSON copied", item.id);
       return;
     }
     const spec = api.getStructuredSpec();
@@ -756,7 +819,9 @@ export function App({ initialState }: { initialState: Partial<CameraLabState> })
       ? domainSnap.dance?.title ?? labState.danceId
       : labState.domain === "assets"
         ? domainSnap.asset?.label ?? labState.assetId
-        : activePreset.label;
+        : labState.domain === "worlds"
+          ? activeWorldItem?.label ?? "Worlds"
+          : activePreset.label;
 
   const activeItemBadge =
     labState.domain === "dances"
@@ -767,7 +832,11 @@ export function App({ initialState }: { initialState: Partial<CameraLabState> })
         ? domainSnap.asset?.scale === "set"
           ? "Set"
           : "Prop"
-        : activePreset.badge ?? activePreset.category;
+        : labState.domain === "worlds"
+          ? activeWorldItem
+            ? WORLD_KIND_LABEL[activeWorldItem.kind]
+            : "World"
+          : activePreset.badge ?? activePreset.category;
 
   const assetSupportsCutaway = domainSnap.asset?.supportsCutaway ?? false;
 
@@ -889,6 +958,20 @@ export function App({ initialState }: { initialState: Partial<CameraLabState> })
               />
             </Suspense>
           )}
+
+          {labState.domain === "worlds" && (
+            <Suspense fallback={<PanelFallback label="Loading Worlds…" />}>
+              <LazyWorldsPanel
+                world={activeWorld}
+                loading={worldsLoading}
+                error={worldsError}
+                activeKey={activeWorldItem ? worldItemKey(activeWorldItem) : null}
+                copiedCommand={copiedPrompt}
+                onSelect={(item) => setWorldItemKeyState(worldItemKey(item))}
+                onCopyCommand={handleCopyWorldCommand}
+              />
+            </Suspense>
+          )}
         </div>
       </aside>
 
@@ -952,29 +1035,42 @@ export function App({ initialState }: { initialState: Partial<CameraLabState> })
           onCopyJson={handleCopyJson}
         />
 
-        <StageViewport
-          domain={labState.domain}
-          initialState={initialState}
-          viewMode={labState.viewMode}
-          guides={labState.guides}
-          compareEnabled={labState.compareEnabled}
-          presetLabel={activePreset.label}
-          compareLabel={comparePreset?.label ?? null}
-          onEngineReady={handleEngineReady}
-        />
+        {labState.domain === "worlds" ? (
+          <Suspense fallback={<PanelFallback label="Loading World…" />}>
+            <LazyWorldsStage
+              world={activeWorld}
+              item={activeWorldItem}
+              copiedCommand={copiedPrompt}
+              onCopyCommand={handleCopyWorldCommand}
+            />
+          </Suspense>
+        ) : (
+          <>
+            <StageViewport
+              domain={labState.domain}
+              initialState={initialState}
+              viewMode={labState.viewMode}
+              guides={labState.guides}
+              compareEnabled={labState.compareEnabled}
+              presetLabel={activePreset.label}
+              compareLabel={comparePreset?.label ?? null}
+              onEngineReady={handleEngineReady}
+            />
 
-        <ScrubBar
-          domain={labState.domain}
-          engine={engine}
-          preset={activePreset}
-          params={labState.params}
-          durationSec={scrubDurationSec}
-          playing={labState.playing}
-          playbackRate={labState.playbackRate}
-          hasAssetAnimation={domainSnap.asset?.hasAnimation ?? false}
-          onTogglePlay={handleTogglePlay}
-          onCycleRate={handleCycleRate}
-        />
+            <ScrubBar
+              domain={labState.domain}
+              engine={engine}
+              preset={activePreset}
+              params={labState.params}
+              durationSec={scrubDurationSec}
+              playing={labState.playing}
+              playbackRate={labState.playbackRate}
+              hasAssetAnimation={domainSnap.asset?.hasAnimation ?? false}
+              onTogglePlay={handleTogglePlay}
+              onCycleRate={handleCycleRate}
+            />
+          </>
+        )}
       </main>
 
       <ToastRegion toaster={toaster} side="bottom" align="end">

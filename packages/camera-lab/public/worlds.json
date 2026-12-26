@@ -1,0 +1,4576 @@
+{
+  "worlds": [
+    {
+      "id": "airport",
+      "label": "Airport",
+      "about": "Halven International: every place, machine, vehicle, aircraft and person of an airport, in three sizes.",
+      "items": [
+        {
+          "id": "kerb",
+          "kind": "area",
+          "label": "Drop-off kerb",
+          "about": "arriving at the airport: drop-off, bus and taxi lanes, terminal front, trolleys, bag check at the kerb, car park",
+          "size": [
+            76,
+            7.2,
+            22
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-kerb.webp",
+          "command": "bun run new-film myfilm --world airport --area kerb"
+        },
+        {
+          "id": "checkin",
+          "kind": "area",
+          "label": "Check-in hall",
+          "about": "sixteen check-in desks with scales and belts, baggage drop, queues, self check-in kiosks, departures board",
+          "size": [
+            48,
+            6.6,
+            24
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-checkin.webp",
+          "command": "bun run new-film myfilm --world airport --area checkin"
+        },
+        {
+          "id": "security",
+          "kind": "area",
+          "label": "Security checkpoint",
+          "about": "scanning point: queue, ID check, four lanes with X-ray bag scanners, trays, body scanner and metal detectors, bag search",
+          "size": [
+            24,
+            5.2,
+            30
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-security.webp",
+          "command": "bun run new-film myfilm --world airport --area security"
+        },
+        {
+          "id": "lounge",
+          "kind": "area",
+          "label": "Gate lounge",
+          "about": "waiting for boarding: seats, gate 12 with desk and boarding lanes, shops, coffee bar, aircraft behind the glass",
+          "size": [
+            60,
+            5,
+            21
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-lounge.webp",
+          "command": "bun run new-film myfilm --world airport --area lounge"
+        },
+        {
+          "id": "concourse",
+          "kind": "area",
+          "label": "Pier with moving walkways",
+          "about": "the way to the gates: moving walkways, escalators, lifts, shops, gates 14 and 16, 5.4 m up",
+          "size": [
+            18,
+            4.8,
+            72
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-concourse.webp",
+          "command": "bun run new-film myfilm --world airport --area concourse"
+        },
+        {
+          "id": "bridge",
+          "kind": "area",
+          "label": "Boarding bridge",
+          "about": "boarding: the tunnel from the gate to the aircraft door",
+          "size": [
+            4,
+            3.4,
+            25.8
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-bridge.webp",
+          "command": "bun run new-film myfilm --world airport --area bridge"
+        },
+        {
+          "id": "passport",
+          "kind": "area",
+          "label": "Passport control",
+          "about": "border: queue, six booths with officers, six automatic gates",
+          "size": [
+            26,
+            3.7,
+            24
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-passport.webp",
+          "command": "bun run new-film myfilm --world airport --area passport"
+        },
+        {
+          "id": "reclaim",
+          "kind": "area",
+          "label": "Baggage reclaim",
+          "about": "two carousels with riding bags, waiting passengers, lost baggage desk, customs dog",
+          "size": [
+            34,
+            4.1,
+            28
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-reclaim.webp",
+          "command": "bun run new-film myfilm --world airport --area reclaim"
+        },
+        {
+          "id": "arrivals",
+          "kind": "area",
+          "label": "Customs and arrivals hall",
+          "about": "customs channels with search bench, sliding doors, people meeting travellers, car hire",
+          "size": [
+            30,
+            5.4,
+            34
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-arrivals.webp",
+          "command": "bun run new-film myfilm --world airport --area arrivals"
+        },
+        {
+          "id": "restroom",
+          "kind": "area",
+          "label": "Public toilets",
+          "about": "basins, mirrors and stalls",
+          "size": [
+            8.4,
+            2.8,
+            6
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-restroom.webp",
+          "command": "bun run new-film myfilm --world airport --area restroom"
+        },
+        {
+          "id": "interview",
+          "kind": "area",
+          "label": "Interview room",
+          "about": "airport police question the baggage handler behind one-way glass",
+          "size": [
+            4.2,
+            2.55,
+            3.4
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-interview.webp",
+          "command": "bun run new-film myfilm --world airport --area interview"
+        },
+        {
+          "id": "baggage",
+          "kind": "area",
+          "label": "Baggage hall",
+          "about": "behind check-in: bag scanner, sorter, chutes, make-up belts with carts, hand loading station, search room",
+          "size": [
+            48,
+            5.6,
+            32
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-baggage.webp",
+          "command": "bun run new-film myfilm --world airport --area baggage"
+        },
+        {
+          "id": "staffroom",
+          "kind": "area",
+          "label": "Ground crew room",
+          "about": "lockers, break table and kitchen of the baggage handlers",
+          "size": [
+            9,
+            2.7,
+            6.5
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-staffroom.webp",
+          "command": "bun run new-film myfilm --world airport --area staffroom"
+        },
+        {
+          "id": "cargo",
+          "kind": "area",
+          "label": "Cargo shed",
+          "about": "cargo counter, racking, pallets, forklift, valuables cage, truck docks and yard",
+          "size": [
+            40,
+            8,
+            30
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-cargo.webp",
+          "command": "bun run new-film myfilm --world airport --area cargo"
+        },
+        {
+          "id": "apron",
+          "kind": "area",
+          "label": "Aircraft on the stand",
+          "about": "loading: stand 12 with a 737, boarding bridge, belt loaders, baggage tugs and carts, fuel truck",
+          "size": [
+            58,
+            9,
+            54
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-apron.webp",
+          "command": "bun run new-film myfilm --world airport --area apron"
+        },
+        {
+          "id": "hold",
+          "kind": "area",
+          "label": "Forward hold of the aircraft",
+          "about": "loading: cargo hold with stowed bags and net, seen by a hidden camera",
+          "size": [
+            3.2,
+            1.02,
+            7.1
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-hold.webp",
+          "command": "bun run new-film myfilm --world airport --area hold"
+        },
+        {
+          "id": "runway",
+          "kind": "area",
+          "label": "Runway",
+          "about": "a landing and a take-off, taxiway, lamps, signs",
+          "size": [
+            480,
+            60,
+            520
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-runway.webp",
+          "command": "bun run new-film myfilm --world airport --area runway"
+        },
+        {
+          "id": "tower",
+          "kind": "area",
+          "label": "Control tower cab",
+          "about": "controllers at their desks over the field, 38 m up",
+          "size": [
+            14,
+            3.55,
+            14
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-tower.webp",
+          "command": "bun run new-film myfilm --world airport --area tower"
+        },
+        {
+          "id": "hangar",
+          "kind": "area",
+          "label": "Maintenance hangar",
+          "about": "a 737 between docks, stairs, engine on its stand, workbenches",
+          "size": [
+            48,
+            17,
+            56
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-hangar.webp",
+          "command": "bun run new-film myfilm --world airport --area hangar"
+        },
+        {
+          "id": "cabin",
+          "kind": "area",
+          "label": "Aircraft cabin",
+          "about": "inside the plane: 737 cabin with passengers, front and rear galley, row 6 to 32, seatback screens",
+          "size": [
+            3.6,
+            2.24,
+            27.78
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-cabin.webp",
+          "command": "bun run new-film myfilm --world airport --area cabin"
+        },
+        {
+          "id": "lavatory",
+          "kind": "area",
+          "label": "Aircraft lavatory",
+          "about": "inside the plane: basin, mirror and toilet",
+          "size": [
+            0.88,
+            1.95,
+            0.98
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-lavatory.webp",
+          "command": "bun run new-film myfilm --world airport --area lavatory"
+        },
+        {
+          "id": "cockpit",
+          "kind": "area",
+          "label": "Flight deck",
+          "about": "inside the plane: two pilots in cruise, live displays, yokes, overhead panel",
+          "size": [
+            3,
+            2.1,
+            1.8
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-cockpit.webp",
+          "command": "bun run new-film myfilm --world airport --area cockpit"
+        },
+        {
+          "id": "bunk",
+          "kind": "area",
+          "label": "Crew rest",
+          "about": "hidden bunks for the crew of a long-range aircraft, not a 737",
+          "size": [
+            3.9,
+            1.32,
+            6.3
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-bunk.webp",
+          "command": "bun run new-film myfilm --world airport --area bunk"
+        },
+        {
+          "id": "simulator",
+          "kind": "area",
+          "label": "Flight simulator hall",
+          "about": "two full-motion simulators on six legs, bridges",
+          "size": [
+            27,
+            10,
+            19
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-simulator.webp",
+          "command": "bun run new-film myfilm --world airport --area simulator"
+        },
+        {
+          "id": "house",
+          "kind": "area",
+          "label": "House front and street",
+          "about": "suburban home with drive, porch, lawn, neighbours and street",
+          "size": [
+            28,
+            9,
+            27
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-house.webp",
+          "command": "bun run new-film myfilm --world airport --area house"
+        },
+        {
+          "id": "den",
+          "kind": "area",
+          "label": "Spare room with a workbench",
+          "about": "at home: electronics bench, 3D printer, bed, window",
+          "size": [
+            4.4,
+            2.45,
+            3.8
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-den.webp",
+          "command": "bun run new-film myfilm --world airport --area den"
+        },
+        {
+          "id": "office",
+          "kind": "area",
+          "label": "Agents' office",
+          "about": "case board with photos and string, desks",
+          "size": [
+            5.4,
+            2.75,
+            4.6
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-office.webp",
+          "command": "bun run new-film myfilm --world airport --area office"
+        },
+        {
+          "id": "control",
+          "kind": "area",
+          "label": "Agents' control room",
+          "about": "video wall, desks, agents watching",
+          "size": [
+            15,
+            3.9,
+            12
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-control.webp",
+          "command": "bun run new-film myfilm --world airport --area control"
+        },
+        {
+          "id": "hilltop",
+          "kind": "area",
+          "label": "Ground station",
+          "about": "nine-metre satellite dish, mast and trailer on a hill",
+          "size": [
+            32,
+            12,
+            32
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-hilltop.webp",
+          "command": "bun run new-film myfilm --world airport --area hilltop"
+        },
+        {
+          "id": "coast",
+          "kind": "area",
+          "label": "City and coast from the air",
+          "about": "a real town, bay and waterfront airfield, traffic, lights at night",
+          "size": [
+            6000,
+            1500,
+            6000
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": "worlds/airport/area-coast.webp",
+          "command": "bun run new-film myfilm --world airport --area coast"
+        },
+        {
+          "id": "queue",
+          "kind": "corner",
+          "label": "Queue between belt barriers",
+          "about": "waiting line, people waiting with bags, belt posts in three rows, for check-in, security, boarding or passport",
+          "area": "corners",
+          "size": [
+            8.879,
+            1.881,
+            4.84
+          ],
+          "mb": 65.5,
+          "files": 22,
+          "still": "worlds/airport/corner-queue.webp",
+          "command": "bun run real-asset pack install airport --part queue --film films/myfilm"
+        },
+        {
+          "id": "id-check",
+          "kind": "corner",
+          "label": "Boarding pass and ID check",
+          "about": "checkpoint entrance, officers check passports and boarding passes at three desks, belt queue with waiting people, bins for liquids",
+          "area": "corners",
+          "size": [
+            19.7,
+            1.945,
+            8.058
+          ],
+          "mb": 98,
+          "files": 34,
+          "still": "worlds/airport/corner-id-check.webp",
+          "command": "bun run real-asset pack install airport --part id-check --film films/myfilm"
+        },
+        {
+          "id": "security-lane",
+          "kind": "corner",
+          "label": "One complete security lane",
+          "about": "scanning point, X-ray bag scanner, rollers and trays, body scanner, operator at the screens, bag search table; the lane sign hangs from 5.2 m",
+          "area": "corners",
+          "size": [
+            7.376,
+            5.512,
+            15.384
+          ],
+          "mb": 52.6,
+          "files": 21,
+          "still": "worlds/airport/corner-security-lane.webp",
+          "command": "bun run real-asset pack install airport --part security-lane --film films/myfilm"
+        },
+        {
+          "id": "bag-search",
+          "kind": "corner",
+          "label": "Hand search of a bag",
+          "about": "inspection table, officer searches an open suitcase while the passenger watches, gloves, swab bottle, radio",
+          "area": "corners",
+          "size": [
+            2.17,
+            1.782,
+            2.327
+          ],
+          "mb": 43.4,
+          "files": 15,
+          "still": "worlds/airport/corner-bag-search.webp",
+          "command": "bun run real-asset pack install airport --part bag-search --film films/myfilm"
+        },
+        {
+          "id": "checkin-desks",
+          "kind": "corner",
+          "label": "Two check-in desks with scale and belt",
+          "about": "check-in counter, agents check in passengers, suitcase on the weighing scale, bags leaving on the collector belt, baggage drop",
+          "area": "corners",
+          "size": [
+            6.81,
+            1.818,
+            7.006
+          ],
+          "mb": 45.9,
+          "files": 19,
+          "still": "worlds/airport/corner-checkin-desks.webp",
+          "command": "bun run real-asset pack install airport --part checkin-desks --film films/myfilm"
+        },
+        {
+          "id": "kiosks",
+          "kind": "corner",
+          "label": "Self check-in kiosks",
+          "about": "self-service machines back to back, passengers tap the screens and print boarding passes",
+          "area": "corners",
+          "size": [
+            3.487,
+            1.834,
+            4.93
+          ],
+          "mb": 23.5,
+          "files": 11,
+          "still": "worlds/airport/corner-kiosks.webp",
+          "command": "bun run real-asset pack install airport --part kiosks --film films/myfilm"
+        },
+        {
+          "id": "boarding-gate",
+          "kind": "corner",
+          "label": "Gate desk and boarding lanes",
+          "about": "boarding, gate agents at the desk, boarding pass readers, queue at gate 12, doors to the aircraft bridge",
+          "area": "corners",
+          "size": [
+            6.89,
+            2.922,
+            15.17
+          ],
+          "mb": 45.2,
+          "files": 20,
+          "still": "worlds/airport/corner-boarding-gate.webp",
+          "command": "bun run real-asset pack install airport --part boarding-gate --film films/myfilm"
+        },
+        {
+          "id": "gate-seats",
+          "kind": "corner",
+          "label": "Seating at a gate",
+          "about": "waiting area, rows of lounge seats back to back, passengers waiting for boarding",
+          "area": "corners",
+          "size": [
+            7.1,
+            1.463,
+            6.432
+          ],
+          "mb": 43,
+          "files": 15,
+          "still": "worlds/airport/corner-gate-seats.webp",
+          "command": "bun run real-asset pack install airport --part gate-seats --film films/myfilm"
+        },
+        {
+          "id": "passport-control",
+          "kind": "corner",
+          "label": "Passport booths and automatic gates",
+          "about": "border control, two officers in booths check passports, two e-gates for chipped passports, travellers waiting",
+          "area": "corners",
+          "size": [
+            8.408,
+            2.529,
+            5.35
+          ],
+          "mb": 52.9,
+          "files": 21,
+          "still": "worlds/airport/corner-passport-control.webp",
+          "command": "bun run real-asset pack install airport --part passport-control --film films/myfilm"
+        },
+        {
+          "id": "baggage-carousel",
+          "kind": "corner",
+          "label": "One baggage carousel",
+          "about": "reclaim, passengers wait for their bags at the moving belt, suitcases ride round; the two screens hang from 4.1 m",
+          "area": "corners",
+          "size": [
+            16.58,
+            4.112,
+            8.06
+          ],
+          "mb": 76,
+          "files": 26,
+          "still": "worlds/airport/corner-baggage-carousel.webp",
+          "command": "bun run real-asset pack install airport --part baggage-carousel --film films/myfilm"
+        },
+        {
+          "id": "makeup-belt",
+          "kind": "corner",
+          "label": "Make-up belt with carts",
+          "about": "baggage hall, handlers load suitcases from the moving belt into baggage carts and containers",
+          "area": "corners",
+          "size": [
+            31.19,
+            2.132,
+            7.22
+          ],
+          "mb": 34.1,
+          "files": 17,
+          "still": "worlds/airport/corner-makeup-belt.webp",
+          "command": "bun run real-asset pack install airport --part makeup-belt --film films/myfilm"
+        },
+        {
+          "id": "loading-station",
+          "kind": "corner",
+          "label": "Hand loading station",
+          "about": "baggage hall, handler at the roller table with suitcases, screen and two carts; place of the theft",
+          "area": "corners",
+          "size": [
+            8.858,
+            1.819,
+            6.206
+          ],
+          "mb": 30.8,
+          "files": 16,
+          "still": "worlds/airport/corner-loading-station.webp",
+          "command": "bun run real-asset pack install airport --part loading-station --film films/myfilm"
+        },
+        {
+          "id": "aircraft-stand",
+          "kind": "corner",
+          "label": "Aircraft on its stand with service vehicles",
+          "about": "737 being loaded and fuelled, belt loaders at both holds, baggage tug and carts, stairs at the front door, containers, crew",
+          "area": "corners",
+          "size": [
+            50.58,
+            12.498,
+            46.68
+          ],
+          "mb": 73.9,
+          "files": 30,
+          "still": "worlds/airport/corner-aircraft-stand.webp",
+          "command": "bun run real-asset pack install airport --part aircraft-stand --film films/myfilm"
+        },
+        {
+          "id": "cabin-rows",
+          "kind": "corner",
+          "label": "Six rows of the aircraft cabin",
+          "about": "inside the plane, seats, windows and bins, passengers buckled in, aisle; open at both ends, to be filmed from inside",
+          "area": "corners",
+          "size": [
+            3.735,
+            2.28,
+            7.133
+          ],
+          "mb": 117.3,
+          "files": 41,
+          "still": "worlds/airport/corner-cabin-rows.webp",
+          "command": "bun run real-asset pack install airport --part cabin-rows --film films/myfilm"
+        },
+        {
+          "id": "aircraft-galley",
+          "kind": "corner",
+          "label": "Aircraft entrance with galley",
+          "about": "inside the plane, front door, kitchen with ovens and trolleys, crew seat, lavatory door, locked flight deck door, cabin crew at work",
+          "area": "corners",
+          "size": [
+            3.7,
+            2.4,
+            2.806
+          ],
+          "mb": 29.7,
+          "files": 15,
+          "still": "worlds/airport/corner-aircraft-galley.webp",
+          "command": "bun run real-asset pack install airport --part aircraft-galley --film films/myfilm"
+        },
+        {
+          "id": "house-front",
+          "kind": "corner",
+          "label": "House front with drive, garden and street",
+          "about": "suburban home from the street, porch, lawn, parked car, mailbox, trees, the man walks to his door; no neighbours, ground 240 m wide",
+          "area": "corners",
+          "size": [
+            240,
+            14.13,
+            120
+          ],
+          "mb": 71,
+          "files": 47,
+          "still": "worlds/airport/corner-house-front.webp",
+          "command": "bun run real-asset pack install airport --part house-front --film films/myfilm"
+        },
+        {
+          "id": "taxi-dropoff",
+          "kind": "corner",
+          "label": "Taxi at the drop-off kerb",
+          "about": "arriving at the airport, taxi with driver at the kerb, travellers unload suitcases, loaded trolley, pavement and piece of road",
+          "area": "corners",
+          "size": [
+            14,
+            2,
+            11.3
+          ],
+          "mb": 58.4,
+          "files": 24,
+          "still": "worlds/airport/corner-taxi-dropoff.webp",
+          "command": "bun run real-asset pack install airport --part taxi-dropoff --film films/myfilm"
+        },
+        {
+          "id": "interview-table",
+          "kind": "corner",
+          "label": "Interview table with three chairs",
+          "about": "police interview, two agents question the baggage handler, papers and coffee on the table",
+          "area": "corners",
+          "size": [
+            1.516,
+            1.416,
+            2.622
+          ],
+          "mb": 24,
+          "files": 11,
+          "still": "worlds/airport/corner-interview-table.webp",
+          "command": "bun run real-asset pack install airport --part interview-table --film films/myfilm"
+        },
+        {
+          "id": "valuables-cage",
+          "kind": "corner",
+          "label": "Valuables cage",
+          "about": "cargo shed, locked mesh cage with gold and bank crates, guard at the gate, clerk inside; needs a wall behind and on its right",
+          "area": "corners",
+          "size": [
+            8.575,
+            3.058,
+            9.492
+          ],
+          "mb": 34.9,
+          "files": 16,
+          "still": "worlds/airport/corner-valuables-cage.webp",
+          "command": "bun run real-asset pack install airport --part valuables-cage --film films/myfilm"
+        },
+        {
+          "id": "cargo-counter",
+          "kind": "corner",
+          "label": "Cargo office with its counter",
+          "about": "cargo shed, driver collects a shipment with papers from the clerk; a room open towards -x and +z",
+          "area": "corners",
+          "size": [
+            6.529,
+            2.958,
+            10.34
+          ],
+          "mb": 34.2,
+          "files": 19,
+          "still": "worlds/airport/corner-cargo-counter.webp",
+          "command": "bun run real-asset pack install airport --part cargo-counter --film films/myfilm"
+        },
+        {
+          "id": "bag-1",
+          "kind": "object",
+          "label": "Bag 1: hard, 67 cm tall",
+          "area": "luggage",
+          "size": [
+            0.492,
+            0.71,
+            0.271
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-1 --film films/myfilm"
+        },
+        {
+          "id": "bag-2",
+          "kind": "object",
+          "label": "Bag 2: soft, 77 cm tall",
+          "area": "luggage",
+          "size": [
+            0.546,
+            0.81,
+            0.323
+          ],
+          "mb": 5.9,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-2 --film films/myfilm"
+        },
+        {
+          "id": "bag-3",
+          "kind": "object",
+          "label": "Bag 3: hard, 77 cm tall",
+          "area": "luggage",
+          "size": [
+            0.552,
+            0.81,
+            0.311
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-3 --film films/myfilm"
+        },
+        {
+          "id": "bag-4",
+          "kind": "object",
+          "label": "Bag 4: soft, 67 cm tall",
+          "area": "luggage",
+          "size": [
+            0.486,
+            0.71,
+            0.284
+          ],
+          "mb": 5.9,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-4 --film films/myfilm"
+        },
+        {
+          "id": "bag-5",
+          "kind": "object",
+          "label": "Bag 5: duffel, 32 cm tall",
+          "area": "luggage",
+          "size": [
+            0.62,
+            0.37,
+            0.338
+          ],
+          "mb": 5.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-5 --film films/myfilm"
+        },
+        {
+          "id": "bag-6",
+          "kind": "object",
+          "label": "Bag 6: hard, 67 cm tall",
+          "area": "luggage",
+          "size": [
+            0.492,
+            0.71,
+            0.271
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-6 --film films/myfilm"
+        },
+        {
+          "id": "bag-7",
+          "kind": "object",
+          "label": "Bag 7: box, 36 cm tall",
+          "area": "luggage",
+          "size": [
+            0.5,
+            0.4,
+            0.362
+          ],
+          "mb": 9.8,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-7 --film films/myfilm"
+        },
+        {
+          "id": "bag-8",
+          "kind": "object",
+          "label": "Bag 8: hard, 77 cm tall",
+          "area": "luggage",
+          "size": [
+            0.552,
+            0.81,
+            0.311
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-8 --film films/myfilm"
+        },
+        {
+          "id": "bag-9",
+          "kind": "object",
+          "label": "Bag 9: soft, 55 cm tall",
+          "area": "luggage",
+          "size": [
+            0.416,
+            0.59,
+            0.226
+          ],
+          "mb": 5.9,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-9 --film films/myfilm"
+        },
+        {
+          "id": "bag-10",
+          "kind": "object",
+          "label": "Bag 10: backpack, 56 cm tall",
+          "area": "luggage",
+          "size": [
+            0.32,
+            0.601,
+            0.307
+          ],
+          "mb": 5.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-10 --film films/myfilm"
+        },
+        {
+          "id": "bag-11",
+          "kind": "object",
+          "label": "Bag 11: hard, 55 cm tall",
+          "area": "luggage",
+          "size": [
+            0.422,
+            0.59,
+            0.211
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-11 --film films/myfilm"
+        },
+        {
+          "id": "bag-12",
+          "kind": "object",
+          "label": "Bag 12: hard, 67 cm tall",
+          "area": "luggage",
+          "size": [
+            0.492,
+            0.71,
+            0.271
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-12 --film films/myfilm"
+        },
+        {
+          "id": "bag-13",
+          "kind": "object",
+          "label": "Bag 13: soft, 77 cm tall",
+          "area": "luggage",
+          "size": [
+            0.546,
+            0.81,
+            0.323
+          ],
+          "mb": 5.9,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-13 --film films/myfilm"
+        },
+        {
+          "id": "bag-14",
+          "kind": "object",
+          "label": "Bag 14: duffel, 34 cm tall",
+          "area": "luggage",
+          "size": [
+            0.7,
+            0.392,
+            0.368
+          ],
+          "mb": 5.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-14 --film films/myfilm"
+        },
+        {
+          "id": "suitcase-open",
+          "kind": "object",
+          "label": "Packed suitcase lying open; turn its child \"Case lid\" about x, 0 is shut",
+          "area": "luggage",
+          "size": [
+            0.674,
+            0.567,
+            0.736
+          ],
+          "mb": 14.1,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part suitcase-open --film films/myfilm"
+        },
+        {
+          "id": "bag-hard-close",
+          "kind": "object",
+          "label": "Hard-shell suitcase, scanned, shut, for close-ups",
+          "area": "luggage",
+          "size": [
+            0.417,
+            0.55,
+            0.241
+          ],
+          "mb": 0.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-hard-close --film films/myfilm"
+        },
+        {
+          "id": "bag-soft-large-close",
+          "kind": "object",
+          "label": "Large soft suitcase, scanned, shut, for close-ups",
+          "area": "luggage",
+          "size": [
+            0.502,
+            0.82,
+            0.32
+          ],
+          "mb": 0.8,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-soft-large-close --film films/myfilm"
+        },
+        {
+          "id": "bag-soft-cabin-close",
+          "kind": "object",
+          "label": "Soft cabin case, scanned, shut, for close-ups",
+          "area": "luggage",
+          "size": [
+            0.361,
+            0.56,
+            0.23
+          ],
+          "mb": 0.8,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-soft-cabin-close --film films/myfilm"
+        },
+        {
+          "id": "bag-soft-small-close",
+          "kind": "object",
+          "label": "Small soft bag, scanned, shut, for close-ups",
+          "area": "luggage",
+          "size": [
+            0.366,
+            0.39,
+            0.228
+          ],
+          "mb": 0.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-soft-small-close --film films/myfilm"
+        },
+        {
+          "id": "bag-shoulder-close",
+          "kind": "object",
+          "label": "Shoulder bag, scanned, shut, for close-ups",
+          "area": "luggage",
+          "size": [
+            0.344,
+            0.51,
+            0.217
+          ],
+          "mb": 0.4,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-shoulder-close --film films/myfilm"
+        },
+        {
+          "id": "bag-hand-close",
+          "kind": "object",
+          "label": "Leather tote, scanned, shut, for close-ups",
+          "area": "luggage",
+          "size": [
+            0.404,
+            0.66,
+            0.186
+          ],
+          "mb": 0.2,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-hand-close --film films/myfilm"
+        },
+        {
+          "id": "water-bottle",
+          "kind": "object",
+          "label": "Plastic water bottle, 24 cm",
+          "area": "hand props",
+          "size": [
+            0.068,
+            0.235,
+            0.068
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part water-bottle --film films/myfilm"
+        },
+        {
+          "id": "newspaper",
+          "kind": "object",
+          "label": "Folded broadsheet, invented masthead",
+          "area": "hand props",
+          "size": [
+            0.381,
+            0.01,
+            0.29
+          ],
+          "mb": 2.2,
+          "files": 3,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part newspaper --film films/myfilm"
+        },
+        {
+          "id": "padlock",
+          "kind": "object",
+          "label": "Small luggage padlock",
+          "area": "luggage",
+          "size": [
+            0.03,
+            0.052,
+            0.016
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part padlock --film films/myfilm"
+        },
+        {
+          "id": "padlock-open",
+          "kind": "object",
+          "label": "Small luggage padlock, shackle up",
+          "area": "luggage",
+          "size": [
+            0.03,
+            0.064,
+            0.016
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part padlock-open --film films/myfilm"
+        },
+        {
+          "id": "key-ring",
+          "kind": "object",
+          "label": "Ring of seven keys with a tag",
+          "area": "hand props",
+          "size": [
+            0.152,
+            0.006,
+            0.146
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part key-ring --film films/myfilm"
+        },
+        {
+          "id": "tracker",
+          "kind": "object",
+          "label": "Coin-sized luggage tracker",
+          "area": "hand props",
+          "size": [
+            0.032,
+            0.008,
+            0.032
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part tracker --film films/myfilm"
+        },
+        {
+          "id": "phone",
+          "kind": "object",
+          "label": "Phone lying flat, a live map on its screen",
+          "area": "hand props",
+          "size": [
+            0.075,
+            0.01,
+            0.154
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part phone --film films/myfilm"
+        },
+        {
+          "id": "cash-bundle",
+          "kind": "object",
+          "label": "Banded bundle of banknotes, invented design",
+          "area": "hand props",
+          "size": [
+            0.157,
+            0.014,
+            0.068
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part cash-bundle --film films/myfilm"
+        },
+        {
+          "id": "cash-bundle-ink",
+          "kind": "object",
+          "label": "The same bundle stained by security ink",
+          "area": "hand props",
+          "size": [
+            0.157,
+            0.014,
+            0.068
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part cash-bundle-ink --film films/myfilm"
+        },
+        {
+          "id": "gold-bar",
+          "kind": "object",
+          "label": "Kilogram gold bar, 117 x 51 x 9 mm",
+          "area": "hand props",
+          "size": [
+            0.117,
+            0.009,
+            0.051
+          ],
+          "mb": 0.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part gold-bar --film films/myfilm"
+        },
+        {
+          "id": "badge",
+          "kind": "object",
+          "label": "Staff ID card in its holder with a clip, lying flat",
+          "area": "hand props",
+          "size": [
+            0.06,
+            0.008,
+            0.142
+          ],
+          "mb": 2.2,
+          "files": 3,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part badge --film films/myfilm"
+        },
+        {
+          "id": "agent-badge",
+          "kind": "object",
+          "label": "Federal agent's shield and card in an open wallet, invented seal",
+          "area": "hand props",
+          "size": [
+            0.076,
+            0.21,
+            0.014
+          ],
+          "mb": 7.9,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part agent-badge --film films/myfilm"
+        },
+        {
+          "id": "lanyard",
+          "kind": "object",
+          "label": "Lanyard ribbon lying in a loose loop",
+          "area": "hand props",
+          "size": [
+            0.189,
+            0.004,
+            0.204
+          ],
+          "mb": 3.3,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part lanyard --film films/myfilm"
+        },
+        {
+          "id": "pilot-hat",
+          "kind": "object",
+          "label": "Pilot's peaked cap",
+          "area": "hand props",
+          "size": [
+            0.273,
+            0.157,
+            0.303
+          ],
+          "mb": 5.2,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part pilot-hat --film films/myfilm"
+        },
+        {
+          "id": "screwdriver",
+          "kind": "object",
+          "label": "Screwdriver",
+          "area": "hand props",
+          "size": [
+            0.216,
+            0.03,
+            0.03
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part screwdriver --film films/myfilm"
+        },
+        {
+          "id": "gyroscope",
+          "kind": "object",
+          "label": "Desk gyroscope with a spinning wheel",
+          "area": "hand props",
+          "size": [
+            0.08,
+            0.131,
+            0.091
+          ],
+          "mb": 6.6,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part gyroscope --film films/myfilm"
+        },
+        {
+          "id": "blueprint",
+          "kind": "object",
+          "label": "Unrolled drawing, unreadable on purpose",
+          "area": "hand props",
+          "size": [
+            0.866,
+            0.032,
+            0.594
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part blueprint --film films/myfilm"
+        },
+        {
+          "id": "sealed-card",
+          "kind": "object",
+          "label": "Sealed plastic code card",
+          "area": "hand props",
+          "size": [
+            0.075,
+            0.003,
+            0.115
+          ],
+          "mb": 0.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part sealed-card --film films/myfilm"
+        },
+        {
+          "id": "meal-tray",
+          "kind": "object",
+          "label": "Economy meal on its tray",
+          "area": "hand props",
+          "size": [
+            0.331,
+            0.057,
+            0.239
+          ],
+          "mb": 11.4,
+          "files": 15,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part meal-tray --film films/myfilm"
+        },
+        {
+          "id": "ear-defenders",
+          "kind": "object",
+          "label": "Ear defenders, 0 at the ear line",
+          "area": "hand props",
+          "size": [
+            0.24,
+            0.203,
+            0.068
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part ear-defenders --film films/myfilm"
+        },
+        {
+          "id": "headset",
+          "kind": "object",
+          "label": "Pilot headset",
+          "area": "hand props",
+          "size": [
+            0.24,
+            0.098,
+            0.26
+          ],
+          "mb": 10.8,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part headset --film films/myfilm"
+        },
+        {
+          "id": "printer-3d",
+          "kind": "object",
+          "label": "Desktop 3D printer at work",
+          "area": "hand props",
+          "size": [
+            0.43,
+            0.68,
+            0.423
+          ],
+          "mb": 3.9,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part printer-3d --film films/myfilm"
+        },
+        {
+          "id": "two-way-radio",
+          "kind": "object",
+          "label": "Hand-held two-way radio lying on its back",
+          "area": "hand props",
+          "size": [
+            0.056,
+            0.035,
+            0.25
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part two-way-radio --film films/myfilm"
+        },
+        {
+          "id": "laptop",
+          "kind": "object",
+          "label": "Closed laptop",
+          "area": "hand props",
+          "size": [
+            0.32,
+            0.016,
+            0.22
+          ],
+          "mb": 0.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part laptop --film films/myfilm"
+        },
+        {
+          "id": "paper-cup",
+          "kind": "object",
+          "label": "Paper coffee cup",
+          "area": "hand props",
+          "size": [
+            0.088,
+            0.12,
+            0.088
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part paper-cup --film films/myfilm"
+        },
+        {
+          "id": "clipboard",
+          "kind": "object",
+          "label": "Clipboard with a filled-in form",
+          "area": "hand props",
+          "size": [
+            0.23,
+            0.017,
+            0.32
+          ],
+          "mb": 8.7,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part clipboard --film films/myfilm"
+        },
+        {
+          "id": "shoes",
+          "kind": "object",
+          "label": "Pair of leather shoes",
+          "area": "hand props",
+          "size": [
+            0.236,
+            0.101,
+            0.319
+          ],
+          "mb": 12.8,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part shoes --film films/myfilm"
+        },
+        {
+          "id": "rolled-belt",
+          "kind": "object",
+          "label": "Leather belt rolled up",
+          "area": "hand props",
+          "size": [
+            0.099,
+            0.04,
+            0.105
+          ],
+          "mb": 8.6,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part rolled-belt --film films/myfilm"
+        },
+        {
+          "id": "liquids-bag",
+          "kind": "object",
+          "label": "Clear bag of small bottles",
+          "area": "hand props",
+          "size": [
+            0.2,
+            0.045,
+            0.193
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part liquids-bag --film films/myfilm"
+        },
+        {
+          "id": "coat",
+          "kind": "object",
+          "label": "Coat dropped in a heap",
+          "area": "hand props",
+          "size": [
+            0.44,
+            0.166,
+            0.324
+          ],
+          "mb": 3.3,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part coat --film films/myfilm"
+        },
+        {
+          "id": "glove-box",
+          "kind": "object",
+          "label": "Box of disposable gloves",
+          "area": "hand props",
+          "size": [
+            0.241,
+            0.116,
+            0.126
+          ],
+          "mb": 5.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part glove-box --film films/myfilm"
+        },
+        {
+          "id": "handcuffs",
+          "kind": "object",
+          "label": "Chain handcuffs, shut",
+          "area": "hand props",
+          "size": [
+            0.199,
+            0.016,
+            0.063
+          ],
+          "mb": 4.8,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part handcuffs --film films/myfilm"
+        },
+        {
+          "id": "evidence-bag",
+          "kind": "object",
+          "label": "Sealed evidence bag with a filled-in label",
+          "area": "hand props",
+          "size": [
+            0.233,
+            0.02,
+            0.31
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part evidence-bag --film films/myfilm"
+        },
+        {
+          "id": "life-vest",
+          "kind": "object",
+          "label": "Life vest in its sealed pouch",
+          "area": "aircraft",
+          "size": [
+            0.2,
+            0.067,
+            0.315
+          ],
+          "mb": 5.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part life-vest --film films/myfilm"
+        },
+        {
+          "id": "life-vest-inflated",
+          "kind": "object",
+          "label": "Life vest inflated, lying on its back",
+          "area": "aircraft",
+          "size": [
+            0.404,
+            0.154,
+            0.59
+          ],
+          "mb": 5.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part life-vest-inflated --film films/myfilm"
+        },
+        {
+          "id": "oxygen-masks",
+          "kind": "object",
+          "label": "Four oxygen masks hanging from their open flap, y 0 at the panel above",
+          "area": "aircraft",
+          "size": [
+            0.374,
+            0.699,
+            0.186
+          ],
+          "mb": 8.4,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part oxygen-masks --film films/myfilm"
+        },
+        {
+          "id": "flight-recorder",
+          "kind": "object",
+          "label": "Orange flight recorder with its underwater beacon",
+          "area": "aircraft",
+          "size": [
+            0.125,
+            0.162,
+            0.495
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part flight-recorder --film films/myfilm"
+        },
+        {
+          "id": "escape-slide",
+          "kind": "object",
+          "label": "Inflated escape slide, top at a 737's door sill, running down to +z",
+          "area": "aircraft",
+          "size": [
+            1.735,
+            3.004,
+            4.882
+          ],
+          "mb": 5.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part escape-slide --film films/myfilm"
+        },
+        {
+          "id": "tray",
+          "kind": "object",
+          "label": "Checkpoint tray, 60 x 42 cm",
+          "area": "security",
+          "size": [
+            0.442,
+            0.132,
+            0.604
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part tray --film films/myfilm"
+        },
+        {
+          "id": "tray-stack",
+          "kind": "object",
+          "label": "Stack of twelve trays",
+          "area": "security",
+          "size": [
+            0.473,
+            0.429,
+            0.63
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part tray-stack --film films/myfilm"
+        },
+        {
+          "id": "roller-bed",
+          "kind": "object",
+          "label": "Two metres of roller table",
+          "area": "security",
+          "size": [
+            2.63,
+            1.971,
+            2.331
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part roller-bed --film films/myfilm"
+        },
+        {
+          "id": "search-table",
+          "kind": "object",
+          "label": "Steel search table",
+          "area": "security",
+          "size": [
+            1.8,
+            0.85,
+            0.8
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part search-table --film films/myfilm"
+        },
+        {
+          "id": "xray",
+          "kind": "object",
+          "label": "Cabin-bag X-ray with lead curtains",
+          "area": "security",
+          "size": [
+            1.006,
+            1.578,
+            2.772
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part xray --film films/myfilm"
+        },
+        {
+          "id": "xray-desk",
+          "kind": "object",
+          "label": "X-ray operator's desk with two screens",
+          "area": "security",
+          "size": [
+            0.62,
+            1.13,
+            1.25
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part xray-desk --film films/myfilm"
+        },
+        {
+          "id": "task-chair",
+          "kind": "object",
+          "label": "Swivel chair",
+          "area": "security",
+          "size": [
+            0.633,
+            1.112,
+            0.684
+          ],
+          "mb": 5.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part task-chair --film films/myfilm"
+        },
+        {
+          "id": "metal-detector",
+          "kind": "object",
+          "label": "Walk-through metal detector",
+          "area": "security",
+          "size": [
+            0.93,
+            2.26,
+            1.3
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part metal-detector --film films/myfilm"
+        },
+        {
+          "id": "body-scanner",
+          "kind": "object",
+          "label": "Body scanner",
+          "area": "security",
+          "size": [
+            2.4,
+            2.46,
+            2.72
+          ],
+          "mb": 5.5,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part body-scanner --film films/myfilm"
+        },
+        {
+          "id": "bottle-bin",
+          "kind": "object",
+          "label": "Clear bin of surrendered bottles",
+          "area": "security",
+          "size": [
+            0.66,
+            1.133,
+            0.66
+          ],
+          "mb": 2.6,
+          "files": 3,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bottle-bin --film films/myfilm"
+        },
+        {
+          "id": "stanchion",
+          "kind": "object",
+          "label": "Queue post",
+          "area": "security",
+          "size": [
+            0.34,
+            0.989,
+            0.34
+          ],
+          "mb": 2.6,
+          "files": 3,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part stanchion --film films/myfilm"
+        },
+        {
+          "id": "hand-wand",
+          "kind": "object",
+          "label": "Hand-held metal detector",
+          "area": "security",
+          "size": [
+            0.475,
+            0.457,
+            0.057
+          ],
+          "mb": 0,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part hand-wand --film films/myfilm"
+        },
+        {
+          "id": "checkin-desk",
+          "kind": "object",
+          "label": "Check-in desk with scale and belt",
+          "area": "terminal",
+          "size": [
+            2.095,
+            1.24,
+            2.539
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part checkin-desk --film films/myfilm"
+        },
+        {
+          "id": "kiosk",
+          "kind": "object",
+          "label": "Self-service check-in kiosk",
+          "area": "terminal",
+          "size": [
+            0.6,
+            1.519,
+            0.544
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part kiosk --film films/myfilm"
+        },
+        {
+          "id": "trolley",
+          "kind": "object",
+          "label": "Baggage trolley",
+          "area": "terminal",
+          "size": [
+            0.62,
+            1.008,
+            1.122
+          ],
+          "mb": 2.6,
+          "files": 3,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part trolley --film films/myfilm"
+        },
+        {
+          "id": "beam-seats",
+          "kind": "object",
+          "label": "Four lounge seats on a beam",
+          "area": "terminal",
+          "size": [
+            2.5,
+            0.885,
+            0.636
+          ],
+          "mb": 9.9,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part beam-seats --film films/myfilm"
+        },
+        {
+          "id": "fire-extinguisher",
+          "kind": "object",
+          "label": "Wall fire extinguisher",
+          "area": "terminal",
+          "size": [
+            0.181,
+            0.591,
+            0.192
+          ],
+          "mb": 2.6,
+          "files": 3,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part fire-extinguisher --film films/myfilm"
+        },
+        {
+          "id": "service-door",
+          "kind": "object",
+          "label": "Grey service door in its frame",
+          "area": "terminal",
+          "size": [
+            1.245,
+            2.15,
+            0.139
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part service-door --film films/myfilm"
+        },
+        {
+          "id": "passport-booth",
+          "kind": "object",
+          "label": "Passport officer's booth, open, counter to +z",
+          "area": "border",
+          "size": [
+            1.74,
+            2.51,
+            2.35
+          ],
+          "mb": 15.4,
+          "files": 11,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part passport-booth --film films/myfilm"
+        },
+        {
+          "id": "e-gate",
+          "kind": "object",
+          "label": "Automatic passport gate, walked through towards -z",
+          "area": "border",
+          "size": [
+            1.176,
+            2.5,
+            2.652
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part e-gate --film films/myfilm"
+        },
+        {
+          "id": "customs-bench",
+          "kind": "object",
+          "label": "Customs search bench",
+          "area": "border",
+          "size": [
+            2.2,
+            0.92,
+            0.855
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part customs-bench --film films/myfilm"
+        },
+        {
+          "id": "passport",
+          "kind": "object",
+          "label": "Passport lying open at the photo page, invented country",
+          "area": "hand props",
+          "size": [
+            0.125,
+            0.006,
+            0.176
+          ],
+          "mb": 9.5,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part passport --film films/myfilm"
+        },
+        {
+          "id": "passport-closed",
+          "kind": "object",
+          "label": "Closed passport",
+          "area": "hand props",
+          "size": [
+            0.088,
+            0.005,
+            0.125
+          ],
+          "mb": 7.3,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part passport-closed --film films/myfilm"
+        },
+        {
+          "id": "boarding-pass",
+          "kind": "object",
+          "label": "Boarding pass with its stub",
+          "area": "hand props",
+          "size": [
+            0.203,
+            0,
+            0.082
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part boarding-pass --film films/myfilm"
+        },
+        {
+          "id": "wheelchair",
+          "kind": "object",
+          "label": "Folding wheelchair",
+          "area": "terminal",
+          "size": [
+            0.622,
+            0.92,
+            0.927
+          ],
+          "mb": 0.3,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part wheelchair --film films/myfilm"
+        },
+        {
+          "id": "bag-wrapper",
+          "kind": "object",
+          "label": "Bag wrapping machine with a wrapped case on its turntable",
+          "area": "terminal",
+          "size": [
+            2.32,
+            2.82,
+            0.88
+          ],
+          "mb": 10.1,
+          "files": 9,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-wrapper --film films/myfilm"
+        },
+        {
+          "id": "floor-scale",
+          "kind": "object",
+          "label": "Bag scale on the floor with its display on a post",
+          "area": "terminal",
+          "size": [
+            0.69,
+            1.003,
+            0.592
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part floor-scale --film films/myfilm"
+        },
+        {
+          "id": "bag-sizer",
+          "kind": "object",
+          "label": "Cabin-bag sizer frame with its sign",
+          "area": "terminal",
+          "size": [
+            0.56,
+            1.44,
+            0.36
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part bag-sizer --film films/myfilm"
+        },
+        {
+          "id": "marshalling-wands",
+          "kind": "object",
+          "label": "Pair of lit marshalling wands",
+          "area": "apron",
+          "size": [
+            0.162,
+            0.046,
+            0.455
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part marshalling-wands --film films/myfilm"
+        },
+        {
+          "id": "binoculars",
+          "kind": "object",
+          "label": "Rubber-armoured binoculars",
+          "area": "hand props",
+          "size": [
+            0.156,
+            0.066,
+            0.176
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part binoculars --film films/myfilm"
+        },
+        {
+          "id": "working-dog",
+          "kind": "object",
+          "label": "Detection dog in its harness, German shepherd; userData.pose(t, metres walked or null, sniff 0..1)",
+          "area": "border",
+          "size": [
+            1.29,
+            0.796,
+            0.438
+          ],
+          "mb": 4.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part working-dog --film films/myfilm"
+        },
+        {
+          "id": "tool-chest",
+          "kind": "object",
+          "label": "Mechanic's tool chest, one drawer open",
+          "area": "hangar",
+          "size": [
+            0.74,
+            1,
+            0.758
+          ],
+          "mb": 5.5,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part tool-chest --film films/myfilm"
+        },
+        {
+          "id": "work-platform",
+          "kind": "object",
+          "label": "Rolling work platform, 1.7 m high",
+          "area": "hangar",
+          "size": [
+            3.56,
+            2.819,
+            1.26
+          ],
+          "mb": 4.7,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part work-platform --film films/myfilm"
+        },
+        {
+          "id": "wet-floor-sign",
+          "kind": "object",
+          "label": "Folding wet-floor board",
+          "area": "terminal",
+          "size": [
+            0.29,
+            0.607,
+            0.263
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part wet-floor-sign --film films/myfilm"
+        },
+        {
+          "id": "windsock",
+          "kind": "object",
+          "label": "Windsock on its mast inside a ring of markers",
+          "area": "airfield",
+          "size": [
+            9.35,
+            6.362,
+            9.35
+          ],
+          "mb": 8.8,
+          "files": 9,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part windsock --film films/myfilm"
+        },
+        {
+          "id": "taxiway-sign",
+          "kind": "object",
+          "label": "Lit holding-point sign, taxiway A1 and runway 27-9",
+          "area": "airfield",
+          "size": [
+            3.08,
+            1.16,
+            0.32
+          ],
+          "mb": 4.2,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part taxiway-sign --film films/myfilm"
+        },
+        {
+          "id": "runway-edge-lamp",
+          "kind": "object",
+          "label": "Elevated runway edge lamp",
+          "area": "airfield",
+          "size": [
+            0.26,
+            0.39,
+            0.256
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part runway-edge-lamp --film films/myfilm"
+        },
+        {
+          "id": "conveyor",
+          "kind": "object",
+          "label": "Four metres of belt conveyor",
+          "area": "baggage",
+          "size": [
+            4.01,
+            1.03,
+            1.17
+          ],
+          "mb": 3.9,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part conveyor --film films/myfilm"
+        },
+        {
+          "id": "hold-scanner",
+          "kind": "object",
+          "label": "Hold-baggage scanner",
+          "area": "baggage",
+          "size": [
+            5.3,
+            2.67,
+            2.387
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part hold-scanner --film films/myfilm"
+        },
+        {
+          "id": "baggage-cart",
+          "kind": "object",
+          "label": "Covered baggage cart",
+          "area": "baggage",
+          "size": [
+            3.715,
+            2.06,
+            1.62
+          ],
+          "mb": 8.9,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part baggage-cart --film films/myfilm"
+        },
+        {
+          "id": "baggage-cart-open",
+          "kind": "object",
+          "label": "Open baggage cart",
+          "area": "baggage",
+          "size": [
+            3.715,
+            1.571,
+            1.452
+          ],
+          "mb": 5.6,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part baggage-cart-open --film films/myfilm"
+        },
+        {
+          "id": "uld-container",
+          "kind": "object",
+          "label": "LD3 container",
+          "area": "baggage",
+          "size": [
+            2.031,
+            1.638,
+            1.542
+          ],
+          "mb": 0.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part uld-container --film films/myfilm"
+        },
+        {
+          "id": "uld-dolly",
+          "kind": "object",
+          "label": "Container dolly",
+          "area": "baggage",
+          "size": [
+            2.2,
+            0.55,
+            2.729
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part uld-dolly --film films/myfilm"
+        },
+        {
+          "id": "baggage-tractor",
+          "kind": "object",
+          "label": "Electric baggage tractor",
+          "area": "baggage",
+          "size": [
+            1.422,
+            2,
+            2.854
+          ],
+          "mb": 2.4,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part baggage-tractor --film films/myfilm"
+        },
+        {
+          "id": "airliner",
+          "kind": "object",
+          "label": "Boeing 737-800 size airliner, invented livery, nose at z 0, tail to +z",
+          "area": "apron",
+          "size": [
+            35.586,
+            12.493,
+            39.42
+          ],
+          "mb": 3.9,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part airliner --film films/myfilm"
+        },
+        {
+          "id": "airliner-open",
+          "kind": "object",
+          "label": "The airliner with its front door and forward hold open",
+          "area": "apron",
+          "size": [
+            35.586,
+            12.493,
+            39.42
+          ],
+          "mb": 3.9,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part airliner-open --film films/myfilm"
+        },
+        {
+          "id": "belt-loader",
+          "kind": "object",
+          "label": "Belt loader",
+          "area": "apron",
+          "size": [
+            2.38,
+            2.648,
+            7.661
+          ],
+          "mb": 10.8,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part belt-loader --film films/myfilm"
+        },
+        {
+          "id": "container-loader",
+          "kind": "object",
+          "label": "Container loader",
+          "area": "apron",
+          "size": [
+            3.805,
+            4.03,
+            8.6
+          ],
+          "mb": 5.6,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part container-loader --film films/myfilm"
+        },
+        {
+          "id": "pushback-tug",
+          "kind": "object",
+          "label": "Pushback tug",
+          "area": "apron",
+          "size": [
+            2.46,
+            2.16,
+            5.6
+          ],
+          "mb": 10.8,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part pushback-tug --film films/myfilm"
+        },
+        {
+          "id": "towbar",
+          "kind": "object",
+          "label": "Aircraft towbar",
+          "area": "apron",
+          "size": [
+            0.7,
+            0.414,
+            3.782
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part towbar --film films/myfilm"
+        },
+        {
+          "id": "ground-power",
+          "kind": "object",
+          "label": "Ground power unit",
+          "area": "apron",
+          "size": [
+            1.659,
+            1.96,
+            3.551
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part ground-power --film films/myfilm"
+        },
+        {
+          "id": "light-mast",
+          "kind": "object",
+          "label": "Apron light mast, 18 m",
+          "area": "apron",
+          "size": [
+            3,
+            18.12,
+            1.1
+          ],
+          "mb": 5.5,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part light-mast --film films/myfilm"
+        },
+        {
+          "id": "control-tower",
+          "kind": "object",
+          "label": "Airport control tower",
+          "area": "apron",
+          "size": [
+            13.2,
+            40.7,
+            13.2
+          ],
+          "mb": 4.2,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part control-tower --film films/myfilm"
+        },
+        {
+          "id": "chock",
+          "kind": "object",
+          "label": "Pair of wheel chocks on a rope",
+          "area": "apron",
+          "size": [
+            0.26,
+            0.15,
+            0.31
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part chock --film films/myfilm"
+        },
+        {
+          "id": "cone",
+          "kind": "object",
+          "label": "Traffic cone",
+          "area": "apron",
+          "size": [
+            0.36,
+            0.715,
+            0.36
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part cone --film films/myfilm"
+        },
+        {
+          "id": "catering-truck",
+          "kind": "object",
+          "label": "High-lift catering truck, box raised to a 737's door",
+          "area": "vehicles",
+          "size": [
+            3.151,
+            5.13,
+            7.771
+          ],
+          "mb": 13.9,
+          "files": 10,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part catering-truck --film films/myfilm"
+        },
+        {
+          "id": "passenger-stairs",
+          "kind": "object",
+          "label": "Passenger stairs on wheels, top step at a 737's door",
+          "area": "vehicles",
+          "size": [
+            2.66,
+            4.51,
+            5.69
+          ],
+          "mb": 12.9,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part passenger-stairs --film films/myfilm"
+        },
+        {
+          "id": "apron-bus",
+          "kind": "object",
+          "label": "Low-floor apron bus, doors shut",
+          "area": "vehicles",
+          "size": [
+            3.68,
+            3.16,
+            13.928
+          ],
+          "mb": 17,
+          "files": 10,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part apron-bus --film films/myfilm"
+        },
+        {
+          "id": "apron-bus-open",
+          "kind": "object",
+          "label": "Low-floor apron bus, doors open on its left",
+          "area": "vehicles",
+          "size": [
+            3.68,
+            3.16,
+            13.928
+          ],
+          "mb": 17,
+          "files": 10,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part apron-bus-open --film films/myfilm"
+        },
+        {
+          "id": "crash-tender",
+          "kind": "object",
+          "label": "Airport fire engine, 6x6",
+          "area": "vehicles",
+          "size": [
+            3.08,
+            3.755,
+            12.082
+          ],
+          "mb": 10.1,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part crash-tender --film films/myfilm"
+        },
+        {
+          "id": "follow-me",
+          "kind": "object",
+          "label": "Yellow follow-me car with its lit board",
+          "area": "vehicles",
+          "size": [
+            2.07,
+            2.45,
+            5.187
+          ],
+          "mb": 2.6,
+          "files": 3,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part follow-me --film films/myfilm"
+        },
+        {
+          "id": "deicer",
+          "kind": "object",
+          "label": "De-icing truck with its boom raised",
+          "area": "vehicles",
+          "size": [
+            3.151,
+            7.75,
+            9.47
+          ],
+          "mb": 11.4,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part deicer --film films/myfilm"
+        },
+        {
+          "id": "lavatory-truck",
+          "kind": "object",
+          "label": "Aircraft lavatory service truck",
+          "area": "vehicles",
+          "size": [
+            2.07,
+            2.085,
+            5.944
+          ],
+          "mb": 6,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part lavatory-truck --film films/myfilm"
+        },
+        {
+          "id": "water-truck",
+          "kind": "object",
+          "label": "Aircraft drinking-water truck",
+          "area": "vehicles",
+          "size": [
+            2.07,
+            2.085,
+            5.944
+          ],
+          "mb": 4.7,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part water-truck --film films/myfilm"
+        },
+        {
+          "id": "taxi",
+          "kind": "object",
+          "label": "Yellow cab with a lit roof sign",
+          "area": "vehicles",
+          "size": [
+            1.944,
+            1.482,
+            4.354
+          ],
+          "mb": 2.7,
+          "files": 3,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part taxi --film films/myfilm"
+        },
+        {
+          "id": "police-car",
+          "kind": "object",
+          "label": "Black and white police car with light bar",
+          "area": "vehicles",
+          "size": [
+            2.064,
+            1.885,
+            4.603
+          ],
+          "mb": 2.6,
+          "files": 3,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part police-car --film films/myfilm"
+        },
+        {
+          "id": "ambulance",
+          "kind": "object",
+          "label": "Ambulance van",
+          "area": "vehicles",
+          "size": [
+            2.347,
+            2.26,
+            5.015
+          ],
+          "mb": 1.8,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part ambulance --film films/myfilm"
+        },
+        {
+          "id": "city-bus",
+          "kind": "object",
+          "label": "City bus",
+          "area": "vehicles",
+          "size": [
+            3.336,
+            3.05,
+            11.453
+          ],
+          "mb": 0.4,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part city-bus --film films/myfilm"
+        },
+        {
+          "id": "car-compact",
+          "kind": "object",
+          "label": "Plain car: compact; `car(kind, colour)` in models.ts gives any paint",
+          "area": "vehicles",
+          "size": [
+            1.613,
+            1.32,
+            3.269
+          ],
+          "mb": 0.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part car-compact --film films/myfilm"
+        },
+        {
+          "id": "car-coupe",
+          "kind": "object",
+          "label": "Plain car: coupe; `car(kind, colour)` in models.ts gives any paint",
+          "area": "vehicles",
+          "size": [
+            3.667,
+            1.28,
+            4.773
+          ],
+          "mb": 0.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part car-coupe --film films/myfilm"
+        },
+        {
+          "id": "car-hatchback",
+          "kind": "object",
+          "label": "Plain car: hatchback; `car(kind, colour)` in models.ts gives any paint",
+          "area": "vehicles",
+          "size": [
+            1.739,
+            1.35,
+            3.949
+          ],
+          "mb": 0.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part car-hatchback --film films/myfilm"
+        },
+        {
+          "id": "car-minivan",
+          "kind": "object",
+          "label": "Plain car: minivan; `car(kind, colour)` in models.ts gives any paint",
+          "area": "vehicles",
+          "size": [
+            1.865,
+            1.76,
+            4.602
+          ],
+          "mb": 0.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part car-minivan --film films/myfilm"
+        },
+        {
+          "id": "car-offroad",
+          "kind": "object",
+          "label": "Plain car: offroad; `car(kind, colour)` in models.ts gives any paint",
+          "area": "vehicles",
+          "size": [
+            1.96,
+            1.57,
+            3.941
+          ],
+          "mb": 0.4,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part car-offroad --film films/myfilm"
+        },
+        {
+          "id": "car-pickup",
+          "kind": "object",
+          "label": "Plain car: pickup; `car(kind, colour)` in models.ts gives any paint",
+          "area": "vehicles",
+          "size": [
+            2.07,
+            1.7,
+            5.187
+          ],
+          "mb": 0.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part car-pickup --film films/myfilm"
+        },
+        {
+          "id": "car-sedan",
+          "kind": "object",
+          "label": "Plain car: sedan; `car(kind, colour)` in models.ts gives any paint",
+          "area": "vehicles",
+          "size": [
+            1.944,
+            1.34,
+            4.354
+          ],
+          "mb": 0.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part car-sedan --film films/myfilm"
+        },
+        {
+          "id": "car-sport",
+          "kind": "object",
+          "label": "Plain car: sport; `car(kind, colour)` in models.ts gives any paint",
+          "area": "vehicles",
+          "size": [
+            1.796,
+            1.04,
+            3.926
+          ],
+          "mb": 0.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part car-sport --film films/myfilm"
+        },
+        {
+          "id": "car-suv",
+          "kind": "object",
+          "label": "Plain car: suv; `car(kind, colour)` in models.ts gives any paint",
+          "area": "vehicles",
+          "size": [
+            2.064,
+            1.73,
+            4.603
+          ],
+          "mb": 0.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part car-suv --film films/myfilm"
+        },
+        {
+          "id": "car-wagon",
+          "kind": "object",
+          "label": "Plain car: wagon; `car(kind, colour)` in models.ts gives any paint",
+          "area": "vehicles",
+          "size": [
+            1.95,
+            1.38,
+            4.382
+          ],
+          "mb": 0.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part car-wagon --film films/myfilm"
+        },
+        {
+          "id": "fuel-truck",
+          "kind": "object",
+          "label": "Aircraft fuel truck with hose reel and rear platform",
+          "area": "apron",
+          "size": [
+            2.508,
+            3.1,
+            10.032
+          ],
+          "mb": 6,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part fuel-truck --film films/myfilm"
+        },
+        {
+          "id": "cargo-net",
+          "kind": "object",
+          "label": "Hold divider net",
+          "area": "aircraft",
+          "size": [
+            2.859,
+            1.016,
+            0.093
+          ],
+          "mb": 4.6,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part cargo-net --film films/myfilm"
+        },
+        {
+          "id": "seat-triple",
+          "kind": "object",
+          "label": "Row of three economy seats",
+          "area": "aircraft",
+          "size": [
+            1.488,
+            1.235,
+            0.671
+          ],
+          "mb": 14.1,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part seat-triple --film films/myfilm"
+        },
+        {
+          "id": "seat-screen-bezel",
+          "kind": "object",
+          "label": "Seatback screen frame",
+          "area": "aircraft",
+          "size": [
+            0.268,
+            0.168,
+            0.03
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part seat-screen-bezel --film films/myfilm"
+        },
+        {
+          "id": "seat-screen-bay",
+          "kind": "object",
+          "label": "What lies behind a seatback screen",
+          "area": "aircraft",
+          "size": [
+            0.262,
+            0.16,
+            0.01
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part seat-screen-bay --film films/myfilm"
+        },
+        {
+          "id": "galley-trolley",
+          "kind": "object",
+          "label": "Front of a galley trolley",
+          "area": "aircraft",
+          "size": [
+            0.3,
+            1,
+            0.437
+          ],
+          "mb": 3.9,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part galley-trolley --film films/myfilm"
+        },
+        {
+          "id": "pilot-seat",
+          "kind": "object",
+          "label": "Pilot seat",
+          "area": "aircraft",
+          "size": [
+            0.595,
+            1.32,
+            0.86
+          ],
+          "mb": 14.1,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part pilot-seat --film films/myfilm"
+        },
+        {
+          "id": "pallet",
+          "kind": "object",
+          "label": "Wooden pallet, 120 x 80 cm",
+          "area": "cargo",
+          "size": [
+            1.204,
+            0.144,
+            0.8
+          ],
+          "mb": 1.5,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part pallet --film films/myfilm"
+        },
+        {
+          "id": "loaded-pallet",
+          "kind": "object",
+          "label": "Pallet of cartons in stretch film",
+          "area": "cargo",
+          "size": [
+            1.205,
+            1.548,
+            0.805
+          ],
+          "mb": 3.7,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part loaded-pallet --film films/myfilm"
+        },
+        {
+          "id": "carton-stack",
+          "kind": "object",
+          "label": "Loose stack of cartons",
+          "area": "cargo",
+          "size": [
+            1.173,
+            1.259,
+            0.786
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part carton-stack --film films/myfilm"
+        },
+        {
+          "id": "wood-crate",
+          "kind": "object",
+          "label": "Wooden crate",
+          "area": "cargo",
+          "size": [
+            1.1,
+            0.812,
+            0.839
+          ],
+          "mb": 2.8,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part wood-crate --film films/myfilm"
+        },
+        {
+          "id": "valuables-crate",
+          "kind": "object",
+          "label": "Sealed valuables crate",
+          "area": "cargo",
+          "size": [
+            0.499,
+            0.218,
+            0.268
+          ],
+          "mb": 8.3,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part valuables-crate --film films/myfilm"
+        },
+        {
+          "id": "valuables-crate-open",
+          "kind": "object",
+          "label": "Valuables crate open",
+          "area": "cargo",
+          "size": [
+            0.499,
+            0.198,
+            0.261
+          ],
+          "mb": 4.8,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part valuables-crate-open --film films/myfilm"
+        },
+        {
+          "id": "racking",
+          "kind": "object",
+          "label": "Two bays of pallet racking",
+          "area": "cargo",
+          "size": [
+            5.56,
+            4.8,
+            1.1
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part racking --film films/myfilm"
+        },
+        {
+          "id": "forklift",
+          "kind": "object",
+          "label": "Forklift",
+          "area": "cargo",
+          "size": [
+            3.445,
+            2.1,
+            1.151
+          ],
+          "mb": 3,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part forklift --film films/myfilm"
+        },
+        {
+          "id": "pallet-truck",
+          "kind": "object",
+          "label": "Hand pallet truck",
+          "area": "cargo",
+          "size": [
+            1.627,
+            1.2,
+            0.588
+          ],
+          "mb": 3.8,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part pallet-truck --film films/myfilm"
+        },
+        {
+          "id": "box-truck",
+          "kind": "object",
+          "label": "Box truck, plain white body",
+          "area": "cargo",
+          "size": [
+            3.151,
+            3.5,
+            7.771
+          ],
+          "mb": 8.8,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part box-truck --film films/myfilm"
+        },
+        {
+          "id": "moving-walkway",
+          "kind": "object",
+          "label": "Moving walkway, 12 m, running",
+          "area": "terminal",
+          "size": [
+            1.75,
+            1.104,
+            14.8
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part moving-walkway --film films/myfilm"
+        },
+        {
+          "id": "escalator",
+          "kind": "object",
+          "label": "Escalator, 4 m rise, running up",
+          "area": "terminal",
+          "size": [
+            1.55,
+            5.7,
+            12.932
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part escalator --film films/myfilm"
+        },
+        {
+          "id": "lift-doors",
+          "kind": "object",
+          "label": "Lift doors with call buttons",
+          "area": "terminal",
+          "size": [
+            1.625,
+            2.43,
+            0.165
+          ],
+          "mb": 3.9,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part lift-doors --film films/myfilm"
+        },
+        {
+          "id": "defibrillator",
+          "kind": "object",
+          "label": "Defibrillator in its wall cabinet with sign",
+          "area": "terminal",
+          "size": [
+            0.38,
+            0.91,
+            0.218
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part defibrillator --film films/myfilm"
+        },
+        {
+          "id": "water-fountain",
+          "kind": "object",
+          "label": "Drinking fountain with bottle filler",
+          "area": "terminal",
+          "size": [
+            0.46,
+            1.3,
+            0.37
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part water-fountain --film films/myfilm"
+        },
+        {
+          "id": "work-desk",
+          "kind": "object",
+          "label": "Office desk",
+          "area": "office",
+          "size": [
+            1.6,
+            0.74,
+            0.8
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part work-desk --film films/myfilm"
+        },
+        {
+          "id": "monitor",
+          "kind": "object",
+          "label": "Desktop monitor",
+          "area": "office",
+          "size": [
+            0.55,
+            0.485,
+            0.2
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part monitor --film films/myfilm"
+        },
+        {
+          "id": "keyboard",
+          "kind": "object",
+          "label": "Keyboard",
+          "area": "office",
+          "size": [
+            0.551,
+            0.04,
+            0.135
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part keyboard --film films/myfilm"
+        },
+        {
+          "id": "mug",
+          "kind": "object",
+          "label": "Mug",
+          "area": "office",
+          "size": [
+            0.114,
+            0.095,
+            0.082
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part mug --film films/myfilm"
+        },
+        {
+          "id": "desk-phone",
+          "kind": "object",
+          "label": "Desk phone",
+          "area": "office",
+          "size": [
+            0.2,
+            0.101,
+            0.202
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part desk-phone --film films/myfilm"
+        },
+        {
+          "id": "filing-cabinet",
+          "kind": "object",
+          "label": "Four-drawer filing cabinet",
+          "area": "office",
+          "size": [
+            0.46,
+            1.34,
+            0.631
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part filing-cabinet --film films/myfilm"
+        },
+        {
+          "id": "binders",
+          "kind": "object",
+          "label": "Row of binders",
+          "area": "office",
+          "size": [
+            0.463,
+            0.321,
+            0.282
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part binders --film films/myfilm"
+        },
+        {
+          "id": "desk-lamp",
+          "kind": "object",
+          "label": "Desk lamp",
+          "area": "office",
+          "size": [
+            0.509,
+            0.514,
+            0.18
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part desk-lamp --film films/myfilm"
+        },
+        {
+          "id": "house",
+          "kind": "object",
+          "label": "Two-storey suburban house, front to -z",
+          "area": "off-airport",
+          "size": [
+            11.915,
+            9.38,
+            11.115
+          ],
+          "mb": 28.7,
+          "files": 20,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part house --film films/myfilm"
+        },
+        {
+          "id": "satellite-dish",
+          "kind": "object",
+          "label": "Nine-metre ground station dish",
+          "area": "off-airport",
+          "size": [
+            8.187,
+            10.355,
+            7.925
+          ],
+          "mb": 5.5,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part satellite-dish --film films/myfilm"
+        },
+        {
+          "id": "site-trailer",
+          "kind": "object",
+          "label": "Site office trailer",
+          "area": "off-airport",
+          "size": [
+            7.991,
+            3.7,
+            3.37
+          ],
+          "mb": 8,
+          "files": 10,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part site-trailer --film films/myfilm"
+        },
+        {
+          "id": "flight-simulator",
+          "kind": "object",
+          "label": "Full-motion flight simulator on six legs",
+          "area": "off-airport",
+          "size": [
+            5.499,
+            6.439,
+            6.175
+          ],
+          "mb": 9.4,
+          "files": 9,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part flight-simulator --film films/myfilm"
+        },
+        {
+          "id": "person-handler",
+          "kind": "object",
+          "label": "The dishonest baggage handler, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.35,
+            1.822,
+            0.382
+          ],
+          "mb": 9,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-handler --film films/myfilm"
+        },
+        {
+          "id": "person-handler-off",
+          "kind": "object",
+          "label": "The dishonest baggage handler, off duty, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.822,
+            0.362
+          ],
+          "mb": 2.7,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-handler-off --film films/myfilm"
+        },
+        {
+          "id": "person-loader",
+          "kind": "object",
+          "label": "Baggage handler, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.818,
+            0.373
+          ],
+          "mb": 7.9,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-loader --film films/myfilm"
+        },
+        {
+          "id": "person-sorter",
+          "kind": "object",
+          "label": "Baggage handler, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.753,
+            0.329
+          ],
+          "mb": 8.9,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-sorter --film films/myfilm"
+        },
+        {
+          "id": "person-loader-two",
+          "kind": "object",
+          "label": "Baggage handler, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.35,
+            1.818,
+            0.373
+          ],
+          "mb": 8.7,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-loader-two --film films/myfilm"
+        },
+        {
+          "id": "person-sorter-two",
+          "kind": "object",
+          "label": "Baggage handler, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.753,
+            0.329
+          ],
+          "mb": 9.5,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-sorter-two --film films/myfilm"
+        },
+        {
+          "id": "person-driver",
+          "kind": "object",
+          "label": "Tug driver, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.821,
+            0.363
+          ],
+          "mb": 9.9,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-driver --film films/myfilm"
+        },
+        {
+          "id": "person-officer",
+          "kind": "object",
+          "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.832,
+            0.35
+          ],
+          "mb": 3.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-officer --film films/myfilm"
+        },
+        {
+          "id": "person-screener",
+          "kind": "object",
+          "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.739,
+            0.339
+          ],
+          "mb": 2.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-screener --film films/myfilm"
+        },
+        {
+          "id": "person-captain",
+          "kind": "object",
+          "label": "Captain, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.812,
+            0.351
+          ],
+          "mb": 5.5,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-captain --film films/myfilm"
+        },
+        {
+          "id": "person-copilot",
+          "kind": "object",
+          "label": "First officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.736,
+            0.33
+          ],
+          "mb": 1.7,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-copilot --film films/myfilm"
+        },
+        {
+          "id": "person-steward",
+          "kind": "object",
+          "label": "Cabin crew, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.823,
+            0.351
+          ],
+          "mb": 2.3,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-steward --film films/myfilm"
+        },
+        {
+          "id": "person-stewardess",
+          "kind": "object",
+          "label": "Cabin crew, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.743,
+            0.315
+          ],
+          "mb": 2.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-stewardess --film films/myfilm"
+        },
+        {
+          "id": "person-checkin-agent",
+          "kind": "object",
+          "label": "Check-in agent, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.729,
+            0.342
+          ],
+          "mb": 10.4,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-checkin-agent --film films/myfilm"
+        },
+        {
+          "id": "person-checkin-agent-two",
+          "kind": "object",
+          "label": "Check-in agent, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.735,
+            0.356
+          ],
+          "mb": 14,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-checkin-agent-two --film films/myfilm"
+        },
+        {
+          "id": "person-checkin-agent-three",
+          "kind": "object",
+          "label": "Check-in agent, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.806,
+            0.337
+          ],
+          "mb": 9.6,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-checkin-agent-three --film films/myfilm"
+        },
+        {
+          "id": "person-gate-agent",
+          "kind": "object",
+          "label": "Gate agent, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.81,
+            0.337
+          ],
+          "mb": 7.1,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-gate-agent --film films/myfilm"
+        },
+        {
+          "id": "person-agent",
+          "kind": "object",
+          "label": "Federal agent, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.802,
+            0.35
+          ],
+          "mb": 2.4,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-agent --film films/myfilm"
+        },
+        {
+          "id": "person-agent-two",
+          "kind": "object",
+          "label": "Federal agent, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.733,
+            0.34
+          ],
+          "mb": 1.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-agent-two --film films/myfilm"
+        },
+        {
+          "id": "person-agent-three",
+          "kind": "object",
+          "label": "Federal agent, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.801,
+            0.363
+          ],
+          "mb": 2.3,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-agent-three --film films/myfilm"
+        },
+        {
+          "id": "person-controller",
+          "kind": "object",
+          "label": "Control room operator, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.819,
+            0.344
+          ],
+          "mb": 2.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-controller --film films/myfilm"
+        },
+        {
+          "id": "person-clerk",
+          "kind": "object",
+          "label": "Cargo clerk, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.81,
+            0.337
+          ],
+          "mb": 7.1,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-clerk --film films/myfilm"
+        },
+        {
+          "id": "person-collector",
+          "kind": "object",
+          "label": "Driver at the cargo counter, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.816,
+            0.337
+          ],
+          "mb": 3.1,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-collector --film films/myfilm"
+        },
+        {
+          "id": "person-officer-two",
+          "kind": "object",
+          "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.807,
+            0.35
+          ],
+          "mb": 6.3,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-officer-two --film films/myfilm"
+        },
+        {
+          "id": "person-officer-three",
+          "kind": "object",
+          "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.826,
+            0.35
+          ],
+          "mb": 6.5,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-officer-three --film films/myfilm"
+        },
+        {
+          "id": "person-officer-four",
+          "kind": "object",
+          "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.821,
+            0.35
+          ],
+          "mb": 7.1,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-officer-four --film films/myfilm"
+        },
+        {
+          "id": "person-officer-five",
+          "kind": "object",
+          "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.805,
+            0.35
+          ],
+          "mb": 5.9,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-officer-five --film films/myfilm"
+        },
+        {
+          "id": "person-screener-two",
+          "kind": "object",
+          "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.752,
+            0.312
+          ],
+          "mb": 5.6,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-screener-two --film films/myfilm"
+        },
+        {
+          "id": "person-screener-three",
+          "kind": "object",
+          "label": "Security officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.731,
+            0.356
+          ],
+          "mb": 4.1,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-screener-three --film films/myfilm"
+        },
+        {
+          "id": "person-police",
+          "kind": "object",
+          "label": "Airport police officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.811,
+            0.333
+          ],
+          "mb": 2.8,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-police --film films/myfilm"
+        },
+        {
+          "id": "person-police-two",
+          "kind": "object",
+          "label": "Airport police sergeant, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.856,
+            0.366
+          ],
+          "mb": 3.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-police-two --film films/myfilm"
+        },
+        {
+          "id": "person-policewoman",
+          "kind": "object",
+          "label": "Airport police officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.74,
+            0.393
+          ],
+          "mb": 5.8,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-policewoman --film films/myfilm"
+        },
+        {
+          "id": "person-tactical",
+          "kind": "object",
+          "label": "Armed response officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.356,
+            1.853,
+            0.466
+          ],
+          "mb": 6.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-tactical --film films/myfilm"
+        },
+        {
+          "id": "person-agent-vest",
+          "kind": "object",
+          "label": "Federal agent in a police vest, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.811,
+            0.356
+          ],
+          "mb": 2.3,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-agent-vest --film films/myfilm"
+        },
+        {
+          "id": "person-medic",
+          "kind": "object",
+          "label": "Paramedic, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.831,
+            0.352
+          ],
+          "mb": 3.7,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-medic --film films/myfilm"
+        },
+        {
+          "id": "person-medic-two",
+          "kind": "object",
+          "label": "Paramedic, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.734,
+            0.333
+          ],
+          "mb": 3,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-medic-two --film films/myfilm"
+        },
+        {
+          "id": "person-firefighter",
+          "kind": "object",
+          "label": "Airport firefighter, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.354,
+            1.858,
+            0.369
+          ],
+          "mb": 2.1,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-firefighter --film films/myfilm"
+        },
+        {
+          "id": "person-firefighter-two",
+          "kind": "object",
+          "label": "Airport firefighter, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.354,
+            1.858,
+            0.369
+          ],
+          "mb": 3,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-firefighter-two --film films/myfilm"
+        },
+        {
+          "id": "person-marshaller",
+          "kind": "object",
+          "label": "Aircraft marshaller, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.826,
+            0.363
+          ],
+          "mb": 9.3,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-marshaller --film films/myfilm"
+        },
+        {
+          "id": "person-border",
+          "kind": "object",
+          "label": "Passport officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.796,
+            0.35
+          ],
+          "mb": 8.1,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-border --film films/myfilm"
+        },
+        {
+          "id": "person-border-two",
+          "kind": "object",
+          "label": "Passport officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.731,
+            0.356
+          ],
+          "mb": 6.3,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-border-two --film films/myfilm"
+        },
+        {
+          "id": "person-customs",
+          "kind": "object",
+          "label": "Customs officer, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.81,
+            0.35
+          ],
+          "mb": 7.7,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-customs --film films/myfilm"
+        },
+        {
+          "id": "person-tower-controller",
+          "kind": "object",
+          "label": "Tower controller, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.816,
+            0.337
+          ],
+          "mb": 18.4,
+          "files": 11,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-tower-controller --film films/myfilm"
+        },
+        {
+          "id": "person-tower-controller-two",
+          "kind": "object",
+          "label": "Tower controller, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.751,
+            0.373
+          ],
+          "mb": 19.3,
+          "files": 11,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-tower-controller-two --film films/myfilm"
+        },
+        {
+          "id": "person-tower-supervisor",
+          "kind": "object",
+          "label": "Tower supervisor, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.823,
+            0.339
+          ],
+          "mb": 5.9,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-tower-supervisor --film films/myfilm"
+        },
+        {
+          "id": "person-mechanic",
+          "kind": "object",
+          "label": "Aircraft mechanic, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.35,
+            1.869,
+            0.373
+          ],
+          "mb": 6.4,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-mechanic --film films/myfilm"
+        },
+        {
+          "id": "person-cleaner",
+          "kind": "object",
+          "label": "Cleaner, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.736,
+            0.352
+          ],
+          "mb": 5.9,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-cleaner --film films/myfilm"
+        },
+        {
+          "id": "person-hijacker",
+          "kind": "object",
+          "label": "The hijacker, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.803,
+            0.324
+          ],
+          "mb": 2.3,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-hijacker --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-1",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.823,
+            0.339
+          ],
+          "mb": 2.9,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-1 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-2",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.807,
+            0.343
+          ],
+          "mb": 4.2,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-2 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-3",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.869,
+            0.344
+          ],
+          "mb": 3.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-3 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-4",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.831,
+            0.34
+          ],
+          "mb": 4,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-4 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-5",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.807,
+            0.361
+          ],
+          "mb": 2.7,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-5 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-6",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.796,
+            0.321
+          ],
+          "mb": 2.4,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-6 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-7",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.812,
+            0.349
+          ],
+          "mb": 2.7,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-7 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-8",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.743,
+            0.376
+          ],
+          "mb": 3.2,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-8 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-9",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.736,
+            0.286
+          ],
+          "mb": 3.7,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-9 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-10",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.736,
+            0.372
+          ],
+          "mb": 1.9,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-10 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-11",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.735,
+            0.362
+          ],
+          "mb": 3.1,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-11 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-12",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.735,
+            0.311
+          ],
+          "mb": 3.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-12 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-13",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.727,
+            0.372
+          ],
+          "mb": 3.1,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-13 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-14",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.752,
+            0.292
+          ],
+          "mb": 3.1,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-14 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-15",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.821,
+            0.345
+          ],
+          "mb": 3.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-15 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-16",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.826,
+            0.339
+          ],
+          "mb": 3,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-16 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-17",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.809,
+            0.334
+          ],
+          "mb": 2,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-17 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-18",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.735,
+            0.351
+          ],
+          "mb": 3.4,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-18 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-19",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.739,
+            0.326
+          ],
+          "mb": 3.4,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-19 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-20",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.766,
+            0.356
+          ],
+          "mb": 2.7,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-20 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-21",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.723,
+            0.359
+          ],
+          "mb": 3.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-21 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-22",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.736,
+            0.374
+          ],
+          "mb": 3.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-22 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-23",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.744,
+            0.304
+          ],
+          "mb": 4.9,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-23 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-24",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.739,
+            0.37
+          ],
+          "mb": 3.1,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-24 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-25",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.751,
+            0.321
+          ],
+          "mb": 2.4,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-25 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-26",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.824,
+            0.34
+          ],
+          "mb": 2.9,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-26 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-27",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.831,
+            0.368
+          ],
+          "mb": 7.9,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-27 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-28",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.805,
+            0.349
+          ],
+          "mb": 2.4,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-28 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-29",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.806,
+            0.345
+          ],
+          "mb": 2.5,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-29 --film films/myfilm"
+        },
+        {
+          "id": "person-passenger-30",
+          "kind": "object",
+          "label": "Passenger, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.819,
+            0.344
+          ],
+          "mb": 2.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-passenger-30 --film films/myfilm"
+        },
+        {
+          "id": "person-child-1",
+          "kind": "object",
+          "label": "Child, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            0.991,
+            1.433,
+            0.3
+          ],
+          "mb": 1.8,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-child-1 --film films/myfilm"
+        },
+        {
+          "id": "person-child-2",
+          "kind": "object",
+          "label": "Child, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.065,
+            1.433,
+            0.261
+          ],
+          "mb": 2,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-child-2 --film films/myfilm"
+        },
+        {
+          "id": "person-captain-flying",
+          "kind": "object",
+          "label": "Captain at the controls, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.348,
+            1.816,
+            0.335
+          ],
+          "mb": 18.4,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-captain-flying --film films/myfilm"
+        },
+        {
+          "id": "person-copilot-flying",
+          "kind": "object",
+          "label": "First officer at the controls, rigged person; `makePeople` in people.ts gives acts and walks",
+          "area": "people",
+          "size": [
+            1.217,
+            1.754,
+            0.33
+          ],
+          "mb": 12.5,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install airport --part person-copilot-flying --film films/myfilm"
+        }
+      ]
+    }
+  ]
+}

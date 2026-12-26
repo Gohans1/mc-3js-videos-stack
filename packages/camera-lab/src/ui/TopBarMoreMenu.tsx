@@ -95,7 +95,7 @@ export function TopBarMoreMenu({
           </>
         )}
 
-        {domain !== "camera" && !prefersTouchOrbit() && (
+        {domain !== "camera" && domain !== "worlds" && !prefersTouchOrbit() && (
           <>
             <Field className="flex flex-col gap-0.5">
               <Slider

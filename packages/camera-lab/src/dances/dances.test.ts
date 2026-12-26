@@ -15,12 +15,13 @@ import { DANCE_BONE_NAMES, createDanceSkeleton } from "./skeletonSpec";
 const PUBLIC_DANCES_DIR = resolve(import.meta.dir, "../../public/dances");
 
 describe("Camera Lab Domain Registry", () => {
-  test("exposes active camera, dances, and assets domains plus planned lighting and characters", () => {
-    expect(ACTIVE_DOMAINS.map((d) => d.id)).toEqual(["camera", "dances", "assets"]);
+  test("exposes active camera, dances, assets and worlds domains plus planned lighting and characters", () => {
+    expect(ACTIVE_DOMAINS.map((d) => d.id)).toEqual(["camera", "dances", "assets", "worlds"]);
     expect(DOMAINS.map((d) => d.id)).toEqual([
       "camera",
       "dances",
       "assets",
+      "worlds",
       "lighting",
       "characters",
     ]);
@@ -29,6 +30,7 @@ describe("Camera Lab Domain Registry", () => {
     expect(isActiveDomainId("camera")).toBe(true);
     expect(isActiveDomainId("dances")).toBe(true);
     expect(isActiveDomainId("assets")).toBe(true);
+    expect(isActiveDomainId("worlds")).toBe(true);
     expect(isActiveDomainId("lighting")).toBe(false);
   });
 });

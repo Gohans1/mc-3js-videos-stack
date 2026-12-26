@@ -23,6 +23,13 @@ export const DOMAINS: readonly DomainMeta[] = [
     description: "Sets (whole places) and individual props from film-props",
   },
   {
+    id: "worlds",
+    label: "Worlds",
+    shortLabel: "Worlds",
+    status: "active",
+    description: "Film worlds that come apart into areas, corners and single objects",
+  },
+  {
     id: "lighting",
     label: "Lighting",
     shortLabel: "Light",
@@ -51,5 +58,5 @@ export const DOMAIN_BY_ID: Readonly<Record<DomainId, DomainMeta>> = Object.fromE
 ) as Record<DomainId, DomainMeta>;
 
 export function isActiveDomainId(value: string): value is ActiveDomainId {
-  return value === "camera" || value === "dances" || value === "assets";
+  return value === "camera" || value === "dances" || value === "assets" || value === "worlds";
 }

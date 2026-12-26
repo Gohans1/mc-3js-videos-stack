@@ -11,6 +11,7 @@
     "test": "bun test",
     "bake:dances": "bun scripts/bake-dances.ts",
     "sync:assets": "bun scripts/sync-assets.ts",
+    "sync:worlds": "bun scripts/sync-worlds.ts",
     "render:thumbs": "bun scripts/render-thumbs.ts"
   },
   "dependencies": {

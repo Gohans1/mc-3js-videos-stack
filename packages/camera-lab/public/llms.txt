@@ -7,6 +7,7 @@ Interactive 3D cinematography camera simulator (`packages/camera-lab`).
 - `/presets.json` - Complete JSON catalog of all 6 categories, 50 presets, parameter definitions, and 5-zone soundstage coordinates.
 - `/dances.json` - Complete JSON manifest of all 17 pre-baked 52-bone Mixamo dance clips (16 Fortnite emotes plus `dance-outro`, the `real-actor/dance-outro` happy ending), tiers (`S`, `A`, `B`), BPM, duration, signature moves, and license credits.
 - `/assets.json` - Complete JSON manifest of film-props assets: `scale: "set"` (a whole place from `film-props/sets/<place>`) or `scale: "prop"` (one object from `film-props/<theme>`), with `category`, `subpath`, `factory`, `includedItemIds`.
+- `/worlds.json` - Film worlds that come apart into areas, corners and single objects, built from `packages/film-worlds/src/airport/areas.json` and `parts.json`: `kind` (`area` | `corner` | `object`), `label`, `about`, `size`, `mb`, `files`, `still`, `command`. Run `bun run sync:worlds` to refresh.
 
 ## Categories & Presets (50 total)
 
@@ -22,6 +23,7 @@ Interactive 3D cinematography camera simulator (`packages/camera-lab`).
 - Camera: `#shot=<presetId>&t=<0..1>&view=<cam|split|director>&ab=<presetBId>&fov=<deg>&dist=<m>&h=<m>&roll=<deg>&speed=<x>&focus=<m>&fstop=<f>&shake=<x>&range=<x>&guides=<csv>&loop=<0|1>&sky=<morning|dawn|noon|golden|sunset|twilight|night|studio>&az=<0..360>&el=<-10..88>&exp=<0.5..2.0>`
 - Dances: `#domain=dances&dance=<id>&t=<0..1>&angle=<front|three-quarter|side|full>&rate=<x>&loop=<0|1>&sky=<preset>&az=<deg>&el=<deg>&exp=<ev>`
 - Assets: `#domain=assets&asset=<id>&angle=<three-quarter|front|side|top>&cutaway=<0|1>&sky=<preset>&az=<deg>&el=<deg>&exp=<ev>`
+- Worlds: `#domain=worlds`
 
 ## Programmatic Bridges
 

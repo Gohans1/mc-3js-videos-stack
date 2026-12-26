@@ -220,7 +220,9 @@ export class CameraLabEngine implements CameraLabEngineApi {
         ? initialState.compareId
         : resolveComparePresetId(initialPreset, null);
     const initialDomain: ActiveDomainId =
-      initialState?.domain === "dances" || initialState?.domain === "assets"
+      initialState?.domain === "dances" ||
+      initialState?.domain === "assets" ||
+      initialState?.domain === "worlds"
         ? initialState.domain
         : "camera";
     const initialSky = resolveInitialSkyState(initialState);
@@ -700,6 +702,7 @@ export class CameraLabEngine implements CameraLabEngineApi {
 
   renderFrameNow(): void {
     if (this.disposed || this.isWebGLContextLost()) return;
+    if (this.state.domain === "worlds") return;
 
     if (this.layoutDirty) {
       this.updateLayout();
@@ -963,6 +966,21 @@ export class CameraLabEngine implements CameraLabEngineApi {
     this.layoutDirty = true;
     this.shadowDirty = true;
     this.updateLayout();
+
+    if (domain === "worlds") {
+      this.dancesController?.unmount();
+      this.assetsController?.unmount();
+      this.soundstage.setStudioFloorVisible(false);
+      this.soundstage.setCameraPropsVisible(false);
+      this.director.group.visible = false;
+      this.state.danceLoading = false;
+      this.state.assetLoading = false;
+      this.mountedDomain = "worlds";
+      this.markDirty();
+      this.emitState();
+      this.emitFrame();
+      return;
+    }
 
     if (domain === "camera") {
       this.dancesController?.unmount();

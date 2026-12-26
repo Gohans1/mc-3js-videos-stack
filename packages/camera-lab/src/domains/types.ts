@@ -2,9 +2,9 @@ import type * as THREE from "three";
 
 import type { MoveMode } from "../engine/stageFlight";
 
-export type DomainId = "camera" | "dances" | "assets" | "lighting" | "characters";
+export type DomainId = "camera" | "dances" | "assets" | "worlds" | "lighting" | "characters";
 
-export type ActiveDomainId = "camera" | "dances" | "assets";
+export type ActiveDomainId = "camera" | "dances" | "assets" | "worlds";
 
 export type DanceAnglePreset = "front" | "three-quarter" | "side" | "full";
 

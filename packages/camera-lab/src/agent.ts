@@ -101,11 +101,11 @@ export function connectCameraLabAgent(
       await context.registerTool<SetDomainInput>(
         {
           name: "set_showcase_domain",
-          description: "Switch the active showcase domain between camera, dances, and assets.",
+          description: "Switch the active showcase domain between camera, dances, assets, and worlds.",
           inputSchema: {
             type: "object",
             properties: {
-              domain: { type: "string", enum: ["camera", "dances", "assets"] },
+              domain: { type: "string", enum: ["camera", "dances", "assets", "worlds"] },
             },
             required: ["domain"],
             additionalProperties: false,

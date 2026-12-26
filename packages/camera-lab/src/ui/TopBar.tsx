@@ -289,6 +289,14 @@ export const TopBar = memo(function TopBar(props: TopBarProps) {
           </>
         )}
 
+        {domain === "worlds" && (
+          <CopyButton
+            ariaLabel="Copy World Command"
+            copied={copiedPrompt}
+            onClick={props.onCopyPrompt}
+          />
+        )}
+
         <TopBarMoreMenu
           domain={domain}
           guides={props.guides}
