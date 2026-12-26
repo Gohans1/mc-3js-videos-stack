@@ -11,7 +11,7 @@ import { CHECKIN } from "./areas/checkin";
 import { PIER } from "./areas/concourse";
 import { DEN } from "./areas/den";
 import { SECURITY } from "./areas/security";
-import { type Act, built, type Extra, type RoleName, ROLES } from "./people";
+import { type Act, built, type Extra, newHandset, type RoleName, ROLES } from "./people";
 import { boothX, gateX, PASSPORT } from "./areas/passport";
 import { ARRIVE } from "./areas/arrivals";
 import { BRIDGE } from "./areas/bridge";
@@ -187,10 +187,7 @@ const lapThings = () =>
       for (const s of [-1, 1]) k.strap("fabric#98a0a6", [[s * 0.19, 0.5, 0], [s * 0.165, 0.6, 0.085], [s * 0.09, 0.645, 0.15], [s * 0.01, 0.65, 0.165]], 0.046, [0, 0.75, 0.65], 0.002);
       k.at(0, 0.652, 0.169, 0, () => k.box("steel#d5d8d9", 0.062, 0.05, 0.014, 0, -0.025, 0, { rx: -0.85, bevel: 0.004 }));
     }),
-    built((k) => {
-      k.box("gloss#15171a", 0.074, 0.152, 0.008, 0, -0.076, 0, { bevel: 0.003 });
-      k.box("glow1#bfcbdc", 0.066, 0.142, 0.0004, 0, -0.071, 0.0042, { bevel: 0 });
-    }),
+    newHandset(),
   ]).then(([belt, handset]) => ({ belt, handset })));
 
 const seatBack = (row: number, y: number) => rowZ(row) - 0.045 + Math.tan(SEAT_ROW.tilt) * (y - 0.43);
@@ -377,7 +374,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   ],
   cockpit: [
     {
-      ...sits("captain", -DECK.seatX, DECK.hip[1], AWAY, 0.42, "drive"),
+      ...sits("captainFlying", -DECK.seatX, DECK.hip[1], AWAY, 0.42, "drive"),
       size: 2048,
       pose: (b) => {
         place(b, "Left", [-DECK.yoke[0] - DECK.horn - 0.035, DECK.yoke[1], DECK.yoke[2] + 0.085], [0.15, 0.1, -1], [1, 0, 0.1], 1.25);
@@ -385,7 +382,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
       },
     },
     {
-      ...sits("copilot", DECK.seatX, DECK.hip[1], AWAY, 0.42, "drive"),
+      ...sits("copilotFlying", DECK.seatX, DECK.hip[1], AWAY, 0.42, "drive"),
       size: 2048,
       pose: handsOn([DECK.seatX - 0.13, 0.63, 2.5], [DECK.seatX + 0.13, 0.63, 2.5], [0, -0.15, -1]),
     },
@@ -460,7 +457,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("passenger10", 20.2, 29.5, RIGHT + 0.6),
     tows(walks("passenger5", [30, 29.2], [12, 25.4], { act: "stroll" }), BAGS[0]!),
     walks("passenger12", [44, 27.4], [12, 26.6], { delay: 8 }),
-    stands("handler", 28, 28.45, 0),
+    stands("handler", 28, 28.45, 0, "stand", { indoors: true }),
     stands("passenger7", 28.5, 30.2, AWAY),
     stands("passenger3", 25.4, 43.4, 0, "phone"),
     stands("policewoman", 8.2, 30, 0, "arms"),

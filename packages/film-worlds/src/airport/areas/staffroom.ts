@@ -10,6 +10,7 @@ import { clipboard, notice, paperCup, radio, shoes, wasteBin, wornFloor } from "
 import { cupStack } from "../things/galley";
 import { mug, papers, tileCeiling, workDesk } from "../things/office";
 import { earDefenders, newspaper } from "../things/props";
+import { type LaySoft, softGoods } from "../things/soft";
 import { plainChair } from "./interview";
 
 export const STAFF = { width: 9, depth: 6.5, height: 2.7, locker: { w: 0.3, d: 0.48, h: 1.8, count: 14, z0: 0.9 }, table: [5.2, 3.1] } as const;
@@ -30,10 +31,11 @@ const DOOR = "paint#5b7f9c";
 export async function staffroom(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   const stage = new Stage();
   const k = stage.kit;
+  const lay = await softGoods();
   shell(k);
-  lockers(stage);
-  bench(k);
-  briefing(stage);
+  lockers(stage, lay);
+  bench(k, lay);
+  briefing(stage, lay);
   kitchen(k);
   middle(k);
   return stage.finish(renderer, STAFF_SPEC, opts);
@@ -61,7 +63,7 @@ function shell(k: Kit) {
   wornFloor(k, 0.6, 0.6, W - 0.5, D - 0.3, 93, 1);
 }
 
-function lockers(stage: Stage) {
+function lockers(stage: Stage, lay: LaySoft) {
   const k = stage.kit;
   const l = L.count * L.w;
   const mid = L.z0 + l / 2;
@@ -85,16 +87,13 @@ function lockers(stage: Stage) {
     }, [L.d - 0.02, 0.1, L.z0 + (i + 1) * L.w - 0.008], -(open[i] ?? 0));
   }
   k.at(L.d / 2, 0, L.z0 + 5.5 * L.w, 0, () => {
-    k.box("fabric#1f3a5c", 0.3, 0.86, 0.14, 0, 0.66, -0.02, { bevel: 0.05, rx: 0.02 });
-    k.box("fabric#c9d62b", 0.26, 0.62, 0.05, 0.02, 0.86, 0.085, { bevel: 0.02 });
-    k.box("alu#d6d8d9", 0.264, 0.05, 0.054, 0.02, 1.0, 0.085, { bevel: 0.004 });
+    k.at(0.04, 1.55, 0, Math.PI / 2, () => k.with(new THREE.Matrix4().makeScale(0.72, 1.2, 1), () => lay(k, "vest_hung_askew", "fabric#1f3a5c")));
     k.at(0, 0.112, 0, Math.PI / 2, () => shoes(k, "#201d1b"));
     k.box("fabric#2b2e33", 0.32, 0.16, 0.2, 0, 1.612, 0, { bevel: 0.05 });
   });
-  k.box("plastic#c9ccce", 0.36, 0.28, 0.3, 0.26, 1.98, 1.5, { bevel: 0.02, ry: 0.2, rz: -0.3 });
 }
 
-function bench(k: Kit) {
+function bench(k: Kit, lay: LaySoft) {
   k.at(1.42, 0, 3, Math.PI / 2, () => {
     for (const x of [-1.5, 0, 1.5]) {
       k.box("steel#777c7f", 0.04, 0.4, 0.04, x, 0, 0, { bevel: 0.004 });
@@ -103,14 +102,12 @@ function bench(k: Kit) {
     }
     for (const z of [-0.13, -0.043, 0.043, 0.13]) k.box("wood#b08c5a", 3.4, 0.028, 0.075, 0, 0.42, z, { bevel: 0.006 });
     k.at(0.9, 0, 0.05, 0.3, () => shoes(k, "#2a2420"));
-    k.box("fabric#c9d62b", 0.42, 0.03, 0.34, -0.7, 0.447, 0.02, { bevel: 0.012, ry: 0.2 });
-    k.box("fabric#c9d62b", 0.4, 0.3, 0.02, -0.72, 0.15, 0.19, { bevel: 0.008, ry: 0.2, rx: -0.06 });
-    k.box("alu#d6d8d9", 0.42, 0.05, 0.024, -0.72, 0.22, 0.194, { bevel: 0.004, ry: 0.2, rx: -0.06 });
+    k.at(-0.7, 0.449, 0, 0, () => lay(k, "vest_bench", "fabric#c9d62b"));
     k.at(0.1, 0.448, 0, 0.5, () => earDefenders(k));
   });
 }
 
-function briefing(stage: Stage) {
+function briefing(stage: Stage, lay: LaySoft) {
   const k = stage.kit;
   const names = ["DORAN", "OKAFOR", "LINDQVIST", "REYES", "PATEL", "NOVAK", "HASSAN", "BRANDT"];
   k.print(drawnKey("shift_board", { w: 1.8, h: 1.1, pxPerM: 700, roughness: 0.25, draw: (c, w, h) => {
@@ -168,10 +165,7 @@ function briefing(stage: Stage) {
   for (let i = 0; i < 5; i++) {
     const x = 0.98 + i * 0.21;
     k.pipe("chrome", [[x, 1.8, 0.02], [x, 1.78, 0.07], [x, 1.81, 0.08]], 0.005, { bend: 0.01, sides: 8 });
-    if (i === 3) continue;
-    const c = i % 2 ? "#e06a22" : "#c9d62b";
-    k.box(`fabric${c}`, 0.17, 0.62, 0.05, x, 1.14, 0.06, { bevel: 0.022, rz: (i - 2) * 0.012 });
-    for (const y of [1.26, 1.4]) k.box("alu#d6d8d9", 0.174, 0.045, 0.054, x, y, 0.06, { bevel: 0.004, rz: (i - 2) * 0.012 });
+    if (i % 2 === 0) k.at(x, 1.785, 0.07, 0, () => lay(k, i === 2 ? "vest_hung_askew" : "vest_hung", i === 2 ? "fabric#e06a22" : "fabric#c9d62b"));
   }
   notice(k, "lift", 8.25, 1.75, 0.004, { tilt: 0.02 });
   notice(k, "keys", 8.55, 1.72, 0.004, { tilt: -0.03 });

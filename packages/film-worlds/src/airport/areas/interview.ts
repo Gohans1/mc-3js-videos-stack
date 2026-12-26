@@ -6,6 +6,7 @@ import { drawnKey } from "../prints";
 import { screen, text } from "../signs";
 import { serviceDoor, skirting } from "../things/building";
 import { paperCup, wasteBin, wornFloor } from "../things/clutter";
+import { mirror } from "../things/mirror";
 import { papers, tileCeiling } from "../things/office";
 import { taskChair } from "../things/security";
 
@@ -41,6 +42,7 @@ export async function interviewRoom(renderer: THREE.WebGLRenderer, opts: BuildOp
   k.box("paint#7fa3b5", 0.23, 0.08, 0.12, TX - 0.42, top, TZ - 0.12, { ry: 0.3, bevel: 0.003 });
   k.box("paint#f3f2ee", 0.09, 0.05, 0.02, TX - 0.42, top + 0.075, TZ - 0.12, { ry: 0.5, rx: 0.3, bevel: 0.006 });
   wornFloor(k, 0.4, 0.4, W - 0.4, D - 0.3, 61, 0.6);
+  stage.put(mirror(1.79, 0.95, "#c3cccb"), [W + 0.022, 1.525, 1.7], -Math.PI / 2, "One-way mirror");
   return stage.finish(renderer, INTERVIEW_SPEC, opts);
 }
 
@@ -61,7 +63,7 @@ function shell(k: Kit) {
   k.box("wood#8d6f4c", 0.02, 0.09, D, 0.01, 0.82, D / 2, { bevel: 0.004 });
   skirting(k, "rubber#3a3e42", 0, 0.012, W, 0.012, 0.1);
   skirting(k, "rubber#3a3e42", 0.012, 0, 0.012, D, 0.1);
-  k.box("chrome#9aa3a6", 0.012, 0.93, 1.78, W + 0.03, 1.06, 1.7, { bevel: 0 });
+  k.box("rubber#15181a", 0.012, 0.95, 1.8, W + 0.03, 1.05, 1.7, { bevel: 0 });
   for (const y of [1.02, 1.98]) k.box("alu#8b9093", 0.04, 0.045, 1.88, W - 0.01, y, 1.7, { bevel: 0.004 });
   for (const z of [0.78, 2.62]) k.box("alu#8b9093", 0.04, 1, 0.045, W - 0.01, 1.02, z, { bevel: 0.004 });
   serviceDoor(k, 3.25, D + 0.04, { ry: Math.PI, w: 0.9, colour: "#6d7a82", vision: true });

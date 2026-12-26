@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { type Kit, type Mat, polygon, roundRect, type V3 } from "../kit";
 import { drawnKey } from "../prints";
 import { pictogram, text } from "../signs";
-import { cushion } from "./seat";
+import { cushion, triple } from "./seat";
 
 export const CABIN = {
   front: 3.62,
@@ -272,6 +272,13 @@ export function mainCabin(k: Kit, aft: number = CABIN.aft) {
     k.cyl("plastic#d5d3cb", 0.055, 0.022, 0.32, 2.2, z, { sides: 28 });
     k.cyl("plastic#d5d3cb", 0.045, 0.014, -0.3, 2.206, z + 1.4, { sides: 24 });
   }
+}
+
+export function shortCabin(k: Kit, rows: number) {
+  const end = CABIN.row1 + rows * CABIN.pitch + 0.1;
+  mainCabin(k, end);
+  for (let r = 0; r < rows; r++) for (const s of [-1, 1]) k.at(s * 1.015, 0, CABIN.row1 + r * CABIN.pitch, 0, () => triple(k, r * 2 + (s > 0 ? 4 : 3)));
+  return end;
 }
 
 export function partition(k: Kit, x0: number, x1: number, z: number, opts: { h?: number; mat?: Mat; thick?: number } = {}) {

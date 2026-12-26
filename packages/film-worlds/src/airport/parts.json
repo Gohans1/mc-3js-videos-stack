@@ -1365,7 +1365,7 @@
   ]
  },
  "taxiway-sign": {
-  "label": "Lit holding-point sign, taxiway A1 and runway 9-27",
+  "label": "Lit holding-point sign, taxiway A1 and runway 27-9",
   "area": "airfield",
   "size": [
    3.08,

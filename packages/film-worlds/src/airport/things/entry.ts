@@ -2,9 +2,8 @@ import * as THREE from "three";
 
 import { type Kit, polygon } from "../kit";
 import { DOORS, halfWidthAt, onSkin } from "./aircraft";
-import { CABIN, curtain, flightDeckFrame, flightDeckLeaf, mainCabin, partition } from "./cabin";
+import { curtain, flightDeckFrame, flightDeckLeaf, partition, shortCabin } from "./cabin";
 import { crewStation, galleyWall } from "./galley";
-import { triple } from "./seat";
 
 const [FRONT, GALLEY, CLASS, HEAD] = [3.75, 4.2, 5.95, 1.98] as const;
 
@@ -46,9 +45,6 @@ export function entrySeen(k: Kit, rows = 0) {
     partition(k, -1.76, -0.46, CLASS);
     curtain(k, -0.36, CLASS, 0.26);
     if (!rows) return void k.box("rubber#232527", 0.9, 2.1, 0.02, 0, 0, CLASS + 0.6, { bevel: 0 });
-    const end = CABIN.row1 + rows * CABIN.pitch + 0.1;
-    mainCabin(k, end);
-    for (let r = 0; r < rows; r++) for (const s of [-1, 1]) k.at(s * 1.015, 0, CABIN.row1 + r * CABIN.pitch, 0, () => triple(k, r * 2 + (s > 0 ? 4 : 3)));
-    partition(k, -1.76, 1.76, end, { mat: "laminate#b9b7b0" });
+    partition(k, -1.76, 1.76, shortCabin(k, rows), { mat: "laminate#b9b7b0" });
   });
 }

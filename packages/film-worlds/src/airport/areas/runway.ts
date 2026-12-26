@@ -111,8 +111,7 @@ function signs(k: Kit) {
   const taxi = Math.PI / 2;
   for (const [name, z] of LINKS) {
     const side = name === "A1" ? 23 : 17;
-    const runwayWords = name === "A1" ? "9-27" : name === "A6" ? "27-9" : "9-27";
-    for (const s of [-1, 1]) k.at(HOLD, 0, z + s * side, taxi, () => F.taxiSign(k, [{ words: name, kind: "location" }, { words: runwayWords, kind: "mandatory" }], [{ words: name, kind: "location" }, { words: "A \u2197", kind: "direction" }]));
+    for (const s of [-1, 1]) k.at(HOLD, 0, z + s * side, taxi, () => F.taxiSign(k, [{ words: name, kind: "location" }, { words: "27-9", kind: "mandatory" }], [{ words: name, kind: "location" }, { words: "A \u2197", kind: "direction" }]));
     k.at(X + 22, 0, z - 20, 0, () => F.taxiSign(k, [{ words: "A", kind: "location" }, { words: `\u2190 ${name}`, kind: "direction" }]));
   }
   k.at(X + 22, 0, -300, 0, () => F.taxiSign(k, [{ words: "RAMP \u2192", kind: "direction" }, { words: "A", kind: "location" }]));

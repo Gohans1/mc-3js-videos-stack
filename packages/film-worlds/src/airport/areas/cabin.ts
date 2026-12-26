@@ -40,7 +40,7 @@ export async function cabin(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   const k = stage.kit;
   mainCabin(k);
   front(k);
-  back(k);
+  aftGalley(k);
   seats(stage);
   heroScreen(stage);
   stage.piece("Flight deck door", (p) => p.at(-DECK_DOOR.w / 2, 0, 0, 0, () => flightDeckLeaf(p)), [DECK_DOOR.w / 2, 0, CABIN.front - 0.02]);
@@ -157,12 +157,14 @@ function front(k: Kit) {
   curtain(k, -0.36, entry - 0.02, 0.26);
 }
 
-function back(k: Kit) {
+export function aftGalley(k: Kit, open = false) {
   const { aft, back: z1 } = CABIN;
   vestibule(k, aft, z1, [30.3]);
   for (const s of [-1, 1]) {
     partition(k, s * 0.42, s * 1.76, aft + 0.02);
     partition(k, s * 0.42, s * 1.76, aft + 1.12);
+    k.at(s * 1.05, 0, aft + 1.14, 0, () => crewStation(k));
+    if (open && s < 0) continue;
     k.box("laminate#cfcdc6", 0.035, 2.1, 1.12, s * 0.43, 0, aft + 0.57, { bevel: 0.003 });
     k.at(s * 0.41, 0, aft + 0.6, (-s * Math.PI) / 2, () => {
       k.box("laminate#bfc1bf", 0.6, 1.86, 0.014, 0, 0.03, 0, { bevel: 0.004 });
@@ -171,7 +173,6 @@ function back(k: Kit) {
       k.print(plateKey("LAVATORY", 0.2, 0.035, "#bfc1bf", "#1c2226"), 0.2, 0.035, 0, 1.62, 0.0085);
       k.print(plateKey(s < 0 ? "VACANT" : "OCCUPIED", 0.05, 0.014, s < 0 ? "#2f7a4f" : "#b3221c", "#ffffff"), 0.05, 0.014, 0.23, 1.1, 0.0085);
     });
-    k.at(s * 1.05, 0, aft + 1.14, 0, () => crewStation(k));
   }
   k.at(0, 0, z1 - 0.62, Math.PI, () => galleyWall(k, 9, 4));
 }

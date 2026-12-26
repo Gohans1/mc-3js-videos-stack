@@ -4,12 +4,14 @@ import { disposePersonClone } from "real-actor/person";
 import { dyeTop, matchSkinTone, paintClothes, type RgbColor, swapHead } from "real-actor/wardrobe";
 import * as THREE from "three";
 
+import type { HandSide } from "real-actor/ik";
 import { puppet, type Puppet } from "../office-tower/body";
 import { AIRLINE } from "./flights";
 import { Kit, type V3 } from "./kit";
 import { loadMaterials } from "./materials";
 import { bag } from "./things/luggage";
-import { badge, earDefenders, type Holder } from "./things/props";
+import { plateKey } from "./prints";
+import { badge, earDefenders, headset, type Holder } from "./things/props";
 import { worldUrl } from "./url";
 
 const lum = ([r, g, b]: RgbColor) => 0.3 * r + 0.59 * g + 0.11 * b;
@@ -48,6 +50,32 @@ const plainPatch = (person: THREE.Object3D) => {
   paintClothes(person, (_, rgb) => (lum(rgb) > 60 ? [24, 25, 28] : null), { materialMatch: /_hat$/ });
 };
 
+const isSkin = ([r, , b]: RgbColor) => r > b * 1.18 + 4;
+const firmMark = (p: THREE.Vector3) => (p.z > 0 && p.x > 0.05 && p.x < 0.14 && p.y > 1.385 && p.y < 1.435) || (Math.abs(p.x) > 0.235 && Math.abs(p.x) < 0.345 && p.y > 1.325 && p.y < 1.45 && p.z > -0.085 && p.z < 0.03);
+
+function pilotShirt(person: THREE.Object3D, stripes: number) {
+  paintClothes(person, (p, rgb) => {
+    const [x, y, l] = [Math.abs(p.x), p.y, lum(rgb)];
+    if (isSkin(rgb)) return null;
+    if (y > 1.452 && x > 0.07 && x < 0.2 && l < 48) {
+      const s = (x - 0.092) / 0.021;
+      return s > 0 && s < stripes && s % 1 < 0.42 ? [196, 160, 78] : [20, 21, 24];
+    }
+    if (l < 48 && p.z > 0 && y > 0.97 && y < 1.512 && x < (y > 1.462 ? 0.04 : 0.02 + (1.462 - y) * 0.065)) return null;
+    if (y < 1.02 && x < 0.24 && (y < 0.99 || l < 46)) return null;
+    const plain = firmMark(p) || l > 112 || (l < 48 && p.z > 0 && y > 1.32 && y < 1.41 && x < 0.168);
+    const shade = plain ? 0.94 : Math.min(1.06, Math.max(0.55, 0.3 + (0.7 * l) / 88));
+    return [226 * shade, 228 * shade, 232 * shade];
+  });
+}
+
+const serviceShirt = (person: THREE.Object3D, tint: RgbColor = [1, 1, 1]) =>
+  void paintClothes(person, (p, rgb) => {
+    if (isSkin(rgb)) return null;
+    const c: RgbColor = firmMark(p) ? [80, 79, 85] : rgb;
+    return c.map((v, i) => v * tint[i]!) as RgbColor;
+  });
+
 const noChestPrint = (person: THREE.Object3D) => void paintClothes(person, (p, rgb) => (p.z > 0 && p.x > 0.03 && p.x < 0.17 && p.y > 1.28 && p.y < 1.46 && rgb[0] > 40 ? [16, 20, 20] : null));
 
 function navySkirt(person: THREE.Object3D) {
@@ -65,10 +93,11 @@ interface Role {
   body: string;
   head?: string;
   wear?: (person: THREE.Object3D) => void;
-  without?: readonly ("glasses" | "hat" | "pistol" | "helmet")[];
+  without?: readonly ("glasses" | "hat" | "pistol" | "helmet" | "equipment")[];
   ownHands?: true;
-  hang?: "ears";
+  hang?: "ears" | "headset";
   pass?: string;
+  plate?: string;
 }
 
 const YELLOW: RgbColor = [214, 226, 42];
@@ -84,8 +113,10 @@ export const ROLES = {
   driver: { label: "Tug driver", body: "Construction_Male_02", head: "Male_Adult_07", wear: (p) => hiVis(p, ORANGE), hang: "ears" },
   officer: { label: "Security officer", body: "Security_Male_01" },
   screener: { label: "Security officer", body: "Security_Female_01", without: ["pistol"] },
-  captain: { label: "Captain", body: "Pilot_Male_01" },
+  captain: { label: "Captain", body: "Pilot_Male_01", head: "Male_Adult_05" },
+  captainFlying: { label: "Captain at the controls", body: "Security_Male_01", head: "Male_Adult_05", without: ["equipment"], wear: (p) => pilotShirt(p, 4), hang: "headset" },
   copilot: { label: "First officer", body: "Pilot_Female_01", without: ["hat"] },
+  copilotFlying: { label: "First officer at the controls", body: "Pilot_Female_01", without: ["hat"], hang: "headset" },
   steward: { label: "Cabin crew", body: "Business_Male_02" },
   stewardess: { label: "Cabin crew", body: "Business_Female_03", wear: navySkirt },
   checkinAgent: { label: "Check-in agent", body: "Business_Female_02", without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "M. SOLBERG" },
@@ -101,7 +132,7 @@ export const ROLES = {
   officerTwo: { label: "Security officer", body: "Security_Male_01", head: "Male_Adult_12" },
   officerThree: { label: "Security officer", body: "Security_Male_01", head: "Male_Adult_08" },
   officerFour: { label: "Security officer", body: "Security_Male_01", head: "Male_Adult_07" },
-  officerFive: { label: "Security officer", body: "Security_Male_01", head: "Male_Adult_05" },
+  officerFive: { label: "Security officer", body: "Security_Male_01", head: "Male_Adult_20" },
   screenerTwo: { label: "Security officer", body: "Security_Female_01", head: "Female_Adult_13", without: ["pistol", "hat"], wear: plainPatch },
   screenerThree: { label: "Security officer", body: "Security_Female_01", head: "Business_Female_04", without: ["pistol", "hat"], wear: plainPatch },
   police: { label: "Airport police officer", body: "Police_Male_01", wear: (p) => (dark(p, [0.4, 0.42, 0.5]), darkCap(p)) },
@@ -114,9 +145,9 @@ export const ROLES = {
   firefighter: { label: "Airport firefighter", body: "Fire_Male_01" },
   firefighterTwo: { label: "Airport firefighter", body: "Fire_Male_03" },
   marshaller: { label: "Aircraft marshaller", body: "Construction_Male_02", head: "Male_Adult_08", wear: (p) => hiVis(p, YELLOW), hang: "ears" },
-  border: { label: "Passport officer", body: "Security_Male_01", head: "Male_Adult_14" },
-  borderTwo: { label: "Passport officer", body: "Security_Female_01", head: "Business_Female_04", without: ["pistol"], wear: plainPatch },
-  customs: { label: "Customs officer", body: "Security_Male_01", head: "Male_Adult_17" },
+  border: { label: "Passport officer", body: "Security_Male_01", head: "Male_Adult_14", wear: (p) => serviceShirt(p), plate: "BORDER CONTROL" },
+  borderTwo: { label: "Passport officer", body: "Security_Female_01", head: "Business_Female_04", without: ["pistol", "hat"], wear: plainPatch, plate: "BORDER CONTROL" },
+  customs: { label: "Customs officer", body: "Security_Male_01", head: "Male_Adult_16", wear: (p) => serviceShirt(p, [0.62, 0.68, 0.95]), plate: "CUSTOMS" },
   towerController: { label: "Tower controller", body: "Business_Male_06", head: "Male_Adult_12", pass: "S. LINDQVIST" },
   towerControllerTwo: { label: "Tower controller", body: "Female_Adult_09", head: "Business_Female_04", pass: "E. MARSH" },
   towerSupervisor: { label: "Tower supervisor", body: "Male_Adult_08", head: "Male_Adult_02" },
@@ -149,7 +180,7 @@ export const ROLES = {
   passenger24: { label: "Passenger", body: "Female_Adult_15" },
   passenger25: { label: "Passenger", body: "Female_Adult_17" },
   passenger26: { label: "Passenger", body: "Male_Adult_01" },
-  passenger27: { label: "Passenger", body: "Male_Adult_05" },
+  passenger27: { label: "Passenger", body: "Male_Adult_05", head: "Medical_Male_02" },
   passenger28: { label: "Passenger", body: "Male_Adult_20" },
   passenger29: { label: "Passenger", body: "Male_Adult_13" },
   passenger30: { label: "Passenger", body: "Business_Male_03" },
@@ -263,6 +294,21 @@ async function wearPass(person: THREE.Object3D, holder: Holder) {
   spine!.attach(thing);
 }
 
+async function wearPlate(person: THREE.Object3D, words: string) {
+  person.updateMatrixWorld(true);
+  const [x, y] = [0.095, 1.41];
+  const cloth = person.getObjectsByProperty("isSkinnedMesh", true).filter((o) => (o as unknown as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>).material.name.endsWith("_body"));
+  const hit = new THREE.Raycaster(new THREE.Vector3(x, y, 1), new THREE.Vector3(0, 0, -1)).intersectObjects(cloth, false)[0];
+  if (!hit) throw new Error(`${person.name}: no chest to pin "${words}" on`);
+  const n = hit.normal!.clone().setX(Math.abs(hit.normal!.x) * 0.6).normalize();
+  const thing = await built((k) =>
+    k.with(new THREE.Matrix4().lookAt(n, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).setPosition(hit.point), () => {
+      k.box("paint#c9ccd0", 0.078, 0.022, 0.003, 0, -0.011, 0.002, { bevel: 0.001 });
+      k.print(plateKey(words, 0.074, 0.018, "#16233a", "#f2f2ee"), 0.074, 0.018, 0, 0, 0.0037);
+    }));
+  person.getObjectByName("mixamorigSpine2")!.attach(thing);
+}
+
 export async function makePerson(name: RoleName, size = 1024, indoors = false): Promise<Performer> {
   const role: Role = ROLES[name];
   const look = { realism: { groomHair: true }, maxTextureSize: size };
@@ -275,6 +321,8 @@ export async function makePerson(name: RoleName, size = 1024, indoors = false): 
   role.wear?.(person);
   person.name = role.label;
   if (role.hang === "ears" && !indoors) hang(person, "Head", await built((k) => earDefenders(k)), [0, 0.075, 0.015]);
+  if (role.hang === "headset") hang(person, "Head", await built((k) => headset(k)), [0, 0.075, 0.015]);
+  if (role.plate) await wearPlate(person, role.plate);
   if (role.pass) await wearPass(person, { face: name, name: role.pass, job: role.label });
   person.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
@@ -313,6 +361,40 @@ export interface People {
   dispose: () => void;
 }
 
+let handset: Promise<THREE.Group> | undefined;
+export const newHandset = async () =>
+  (await (handset ??= built((k) => {
+    k.box("gloss#15171a", 0.074, 0.152, 0.008, 0, -0.076, 0, { bevel: 0.003 });
+    k.box("glow1#bfcbdc", 0.066, 0.142, 0.0004, 0, -0.071, 0.0042, { bevel: 0 });
+  }))).clone();
+
+const SIDES: readonly [HandSide, number][] = [["Left", 1], ["Right", -1]];
+
+async function onThePhone(person: THREE.Object3D, body: Puppet, parent: THREE.Object3D) {
+  const phone = await newHandset();
+  parent.add(phone);
+  const upright = body.head.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(person.getWorldQuaternion(new THREE.Quaternion()));
+  const turn = new THREE.Quaternion();
+  const joint = new THREE.Vector3();
+  let near: readonly [HandSide, number] | undefined;
+  return (talking: boolean) => {
+    phone.visible = talking;
+    if (!talking) return;
+    body.head.getWorldPosition(joint);
+    body.head.getWorldQuaternion(turn).multiply(upright);
+    const [side, s] = (near ??= [...SIDES].sort((a, b) => body.hands[a[0]].basis().at.distanceTo(joint) - body.hands[b[0]].basis().at.distanceTo(joint))[0]!);
+    const seen = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(turn);
+    const [up, inward] = [seen(-s * 0.1, 0.8, -0.58).normalize(), seen(-s, -0.12, 0).normalize()];
+    const centre = seen(s * 0.094, 0.045, 0.05).add(joint);
+    const fingers = seen(0, 0.86, -0.5).normalize();
+    body.hands[side].to(centre.clone().addScaledVector(fingers, -0.1).addScaledVector(inward, -0.03), fingers, inward, 1, joint.clone().addScaledVector(body.left, s * 0.42).addScaledVector(body.ahead, 0.16).setY(joint.y - 0.52));
+    body.hands[side].curl([0.35, 0.5, 0.55, 0.6, 0.6]);
+    const across = new THREE.Vector3().crossVectors(up, inward).normalize();
+    phone.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across, up, new THREE.Vector3().crossVectors(across, up)));
+    phone.position.copy(centre);
+  };
+}
+
 export async function makePeople(extras: readonly Extra[], vehicles: readonly (readonly [THREE.Object3D, string])[] = []): Promise<People> {
   const group = new THREE.Group();
   group.name = "People";
@@ -328,6 +410,7 @@ export async function makePeople(extras: readonly Extra[], vehicles: readonly (r
       const cues = x.cues ?? [{ t: 0, at: x.at ?? [0, 0], yaw: x.yaw ?? 0, act: x.act ?? "stand" }];
       const playing = perform(person, await acts([...new Set(cues.map((c) => c.act as Act))]), cues, { seed: x.seed ?? i + 1 });
       const body = puppet(person);
+      const call = cues.some((c) => c.act === "phone") ? await onThePhone(person, body, group) : undefined;
       const brought = await x.bring?.(person, group);
       return {
         person,
@@ -340,6 +423,7 @@ export async function makePeople(extras: readonly Extra[], vehicles: readonly (r
           }
           playing.at(t);
           body.begin();
+          call?.(cues.findLast((c) => c.t <= t)?.act === "phone");
           x.pose?.(body, t, person);
           brought?.(body, t);
         },

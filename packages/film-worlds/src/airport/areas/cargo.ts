@@ -167,11 +167,9 @@ function yard(k: Kit) {
   }
   k.box("block#a5a299", W + 12, 0.5, 0.25, W / 2, YARD, D + 30, { bevel: 0.01 });
   for (let x = -5; x < W + 6; x += 2.6) k.cyl("steel#8d9295", 0.03, 2.2, x, YARD + 0.4, D + 30, { sides: 10 });
-  k.floor("grass#4f6b34", -160, D + 30.2, W + 160, D + 260, YARD + 0.1);
-  for (const [x0, x1] of [[-160, -6], [W + 6, W + 160]] as const) k.floor("grass#4f6b34", x0, D - 20, x1, D + 30.2, YARD - 0.02);
-  k.at(W / 2, YARD, D, Math.PI, () => {
-    ridge(k, -250, 34, "#5d6d72", 8, 330);
-  });
+  k.floor("grass#4f6b34", -900, D + 30.2, W + 900, D + 640, YARD + 0.1);
+  for (const [x0, x1] of [[-900, -6], [W + 6, W + 900]] as const) k.floor("grass#4f6b34", x0, D - 20, x1, D + 30.2, YARD - 0.02);
+  k.at(W / 2, YARD, D, Math.PI, () => ridge(k, -600, 48, "#5d6d72", 8));
   k.box("corrugated#a9b1b5", 46, 8.5, 20, -46, YARD, D + 48, { bevel: 0.04 });
   for (let i = 0; i < 6; i++) k.box("paint#d9dbd8", 3, 3.4, 0.12, -64 + i * 7, YARD + 1, D + 37.9, { bevel: 0.01 });
   for (let x = -2; x < W + 4; x += 11) {

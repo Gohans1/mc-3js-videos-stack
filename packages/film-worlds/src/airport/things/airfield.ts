@@ -46,7 +46,7 @@ export function runwayMarkings(k: Kit, numbers: readonly [string, string] = ["27
   mark(k, WHITE, 2 * RUNWAY.half, 0.9, 0, 0);
   mark(k, WHITE, 2 * RUNWAY.half, 0.9, 0, -L);
   for (const [end, dir] of [[0, 1], [-L, -1]] as const)
-    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) mark(k, YELLOW, 0.9, 25, s * 8.7, end + dir * (16 + i * 18), dir * s * -0.785);
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) mark(k, YELLOW, 0.9, 25, s * 8.7, end + dir * (9 + i * 18), dir * s * 0.785);
   const random = mulberry32(27);
   for (let i = 0; i < 150; i++) {
     const d = 170 + random() ** 1.6 * 640;

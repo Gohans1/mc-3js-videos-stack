@@ -496,6 +496,20 @@ export function earDefenders(k: Kit, colour = "#c8261c") {
   k.extrude("rubber#17181a", arch, 0.026, { bevel: 0.0015, curveSegments: 28 });
 }
 
+export function headset(k: Kit) {
+  for (const s of [-1, 1]) {
+    k.geo("plastic#1b1d20", shellGeometry(0.058, 0.074, 0.026, 0.012, () => 0, [14, 18, 6]), new THREE.Matrix4().makeRotationY((s * Math.PI) / 2).setPosition(s * 0.094, -0.004, 0));
+    k.geo("leather#101113", shellGeometry(0.062, 0.078, 0.018, 0.0085, () => 0, [14, 18, 5]), new THREE.Matrix4().makeRotationY((s * Math.PI) / 2).setPosition(s * 0.08, -0.004, 0));
+    k.pipe("steel#8d9295", [[s * 0.107, 0, 0], [s * 0.108, 0.05, 0], [s * 0.098, 0.09, 0]], 0.002, { bend: 0.03, sides: 8 });
+  }
+  const arch = new THREE.Shape();
+  arch.absellipse(0, 0.06, 0.107, 0.093, Math.PI * 0.1, Math.PI * 0.9, false, 0);
+  arch.absellipse(0, 0.06, 0.102, 0.087, Math.PI * 0.9, Math.PI * 0.1, true, 0);
+  k.extrude("rubber#17181a", arch, 0.02, { bevel: 0.0015, curveSegments: 28 });
+  k.pipe("rubber#17181a", [[0.104, -0.02, 0.01], [0.092, -0.06, 0.075], [0.055, -0.088, 0.115], [0.022, -0.09, 0.128]], 0.0022, { bend: 0.03, sides: 8 });
+  k.box("rubber#0d0e10", 0.022, 0.012, 0.012, 0.018, -0.096, 0.128, { bevel: 0.005 });
+}
+
 export function printer3d(stage: Stage, at: V3, ry = 0, progress = 0.55) {
   const group = new THREE.Group();
   group.position.set(...at);

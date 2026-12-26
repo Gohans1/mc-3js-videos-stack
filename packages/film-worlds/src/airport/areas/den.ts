@@ -12,6 +12,7 @@ import { house } from "../things/house";
 import { deskLamp, mug, PAGE, papers, workDesk } from "../things/office";
 import { cashBundle, keyRing, phone, printer3d, screwdriver, tracker } from "../things/props";
 import { taskChair } from "../things/security";
+import { type LaySoft, softGoods } from "../things/soft";
 
 export const DEN = { width: 4.4, depth: 3.8, height: 2.45, bench: 0.42, bed: [3.3, 0.54, 1.75] } as const;
 
@@ -49,7 +50,7 @@ export async function den(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}
     stage.add(tree);
   }
   bench(stage);
-  bed(stage);
+  bed(stage, await softGoods());
   furniture(stage.kit);
   stage.add(gel(WINDOW.b - WINDOW.a, WINDOW.top - WINDOW.sill, GEL[opts.daylight ?? "day"])).position.set((WINDOW.a + WINDOW.b) / 2, (WINDOW.sill + WINDOW.top) / 2, -0.12);
   return stage.finish(renderer, DEN_SPEC, opts);
@@ -237,7 +238,7 @@ const sliceView = (c: CanvasRenderingContext2D, w: number, h: number, t: number)
   c.fillRect(w * 0.76, h * 0.62, w * 0.21 * 0.6, h * 0.04);
 };
 
-function bed(stage: Stage) {
+function bed(stage: Stage, lay: LaySoft) {
   const k = stage.kit;
   const [x, y, z] = DEN.bed;
   const [bw, bl] = [1.3, 2.0];
@@ -250,7 +251,7 @@ function bed(stage: Stage) {
   const wrinkle = (px: number, py: number) => 0.006 * Math.sin(px * 9 + Math.sin(py * 5) * 2) + 0.005 * Math.sin(py * 14 + px * 6) + 0.003 * Math.sin(px * 31 + py * 23);
   k.geo("fabric#3f5a63", shellGeometry(bw + 0.06, 1.55, 0.15, 0.05, (px, py, face) => (face === 2 ? wrinkle(px, py) : 0.012 * Math.sin((px + py) * 24)), [60, 70, 8]), lying(y - 0.085, x, z + 0.24));
   k.geo("fabric#d9d5ca", shellGeometry(bw + 0.05, 0.24, 0.07, 0.03, (px, py) => wrinkle(px, py) * 0.7, [50, 14, 5]), lying(y - 0.01, x, z - 0.42));
-  k.geo("fabric#e2dfd6", shellGeometry(0.66, 0.42, 0.15, 0.072, (px, py, face) => (face === 2 ? 0.012 * Math.sin(px * 11 + 1) * Math.cos(py * 9) : 0), [30, 22, 8]), lying(0.55, x + 0.05, z - 0.74, 0.08));
+  k.at(x + 0.05, 0.472, z - 0.74, 0.08, () => lay(k, "pillow_slept", "fabric#e2dfd6"));
   openCase(stage, { kind: "hard", size: [0.45, 0.67, 0.27], colour: "#23486b", ribs: "vertical" }, [x + 0.16, y + 0.004, z + 0.5], 0.1);
   for (let i = 0; i < 3; i++) stage.piece(i ? "" : "Cash", (p) => cashBundle(p, i + 5, i === 1), [x - 0.42 + (i === 2 ? 0.02 : 0), y + 0.012 + (i === 2 ? 0.0145 : 0), z + 0.38 + (i % 2) * 0.09], 0.25 + i * 0.2);
   stage.piece("Tracker", tracker, [x - 0.4, y + 0.006, z + 0.18]);

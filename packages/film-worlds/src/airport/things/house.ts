@@ -94,7 +94,6 @@ export function house(k: Kit, opts: HouseOptions = {}) {
   const trim = `gloss${opts.trim ?? "#e6e4db"}`;
   const lit = new Set(opts.lit ?? [3, 4]);
   k.box("brick", x1 - x0 + 0.06, floor, D + 0.06, 0, 0, D / 2, { bevel: 0 });
-  k.box("brick", wing.x1 - x0 + 0.06, floor, -wing.z0 + 0.1, (x0 + wing.x1) / 2, 0, wing.z0 / 2 - 0.02, { bevel: 0 });
   const top = H - floor;
   const face = (ax: number, az: number, bx: number, bz: number, holes: Hole[], gable = 0) => {
     const l = Math.hypot(bx - ax, bz - az);
@@ -111,6 +110,9 @@ export function house(k: Kit, opts: HouseOptions = {}) {
   const garage = { w: 3.3, h: 2.35 };
   const mid = (x0 + wing.x1) / 2;
   const half = (wing.x1 - x0) / 2;
+  const cheek = half + 0.03 - garage.w / 2;
+  for (const s of [-1, 1]) k.box("brick", cheek, floor, -wing.z0 + 0.1, mid + s * (garage.w / 2 + cheek / 2), 0, wing.z0 / 2 - 0.02, { bevel: 0 });
+  k.box("concrete#9c988d", garage.w, 0.07, 0.5, mid, -0.01, wing.z0 + 0.1, { bevel: 0.006 });
   const wingHoles: Hole[] = [
     { u0: half - garage.w / 2, u1: half + garage.w / 2, v0: -0.4, v1: garage.h - 0.35 },
     { u0: half - 1.35, u1: half - 0.25, v0: upper, v1: upper + 1.35 },

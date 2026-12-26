@@ -40,10 +40,10 @@ export async function houseFront(renderer: THREE.WebGLRenderer, opts: BuildOptio
     [24, -25.7, Math.PI, "#c9c4b8", "#d8d5ca", "#33383c", [5]],
     [-8, 27, 0, "#aab3b8", "#e3e1d8", "#7b2320", [1]],
     [12, 28, 0, "#bfb49a", "#e3e1d8", "#2f4f3f", []],
-    [66, -12, -Math.PI / 2, "#a9b7bd", "#e3e1d8", "#7b2320", [1, 4]],
-    [70, 6, -Math.PI / 2, "#c4b28d", "#efede4", "#2f4f3f", [2]],
-    [-68, -14, Math.PI / 2, "#b7a894", "#e8e6dd", "#28506e", [0, 3]],
-    [-66, 5, Math.PI / 2, "#9fb0a8", "#e8e6dd", "#5c2f2a", []],
+    [74, -12, Math.PI / 2, "#a9b7bd", "#e3e1d8", "#7b2320", [1, 4]],
+    [75, 6, Math.PI / 2, "#c4b28d", "#efede4", "#2f4f3f", [2]],
+    [-75, -14, -Math.PI / 2, "#b7a894", "#e8e6dd", "#28506e", [0, 3]],
+    [-74, 5, -Math.PI / 2, "#9fb0a8", "#e8e6dd", "#5c2f2a", []],
     [43, -26, Math.PI, "#aab3b8", "#e3e1d8", "#28506e", [2, 4]],
     [-33, -26, Math.PI, "#c9c4b8", "#d8d5ca", "#7b2320", [1]],
   ] as const;
@@ -67,16 +67,25 @@ const PARKED = [
 
 function ground(k: Kit) {
   const { kerb, far, drive } = STREET;
-  k.floor("asphalt", -70, far, 70, kerb, -0.12);
-  k.box("concrete#a19d93", 140, 0.13, 0.16, 0, -0.12, kerb + 0.08, { bevel: 0.012 });
-  k.box("concrete#a19d93", 140, 0.13, 0.16, 0, -0.12, far - 0.08, { bevel: 0.012 });
+  const [near, off] = [57.5, 64.5];
+  k.floor("asphalt", -near, far, near, kerb, -0.12);
+  k.box("concrete#a19d93", near * 2, 0.13, 0.16, 0, -0.12, kerb + 0.08, { bevel: 0.012 });
+  k.box("concrete#a19d93", near * 2, 0.13, 0.16, 0, -0.12, far - 0.08, { bevel: 0.012 });
+  for (const s of [-1, 1]) {
+    k.floor("asphalt", Math.min(s * near, s * off), -60, Math.max(s * near, s * off), 60, -0.12);
+    k.floor("grass#434e27", Math.min(s * (off + 0.16), s * 120), -60, Math.max(s * (off + 0.16), s * 120), 60, -0.012);
+    k.box("concrete#a19d93", 0.16, 0.13, 120, s * (off + 0.08), -0.12, 0, { bevel: 0.012 });
+    for (const [z0, z1] of [[-60, far - 0.16], [kerb + 0.16, 60]] as const) k.box("concrete#a19d93", 0.16, 0.13, z1 - z0, s * (near - 0.08), -0.12, (z0 + z1) / 2, { bevel: 0.012 });
+    for (let z = -58; z < 58; z += 1.5) k.box("concrete#a8a49a", 1.5, 0.06, 1.488, s * (off + 2.25), -0.055, z + 0.75, { bevel: 0.004 });
+    k.box("concrete#9c988d", 5.6, 0.09, 3.4, s * (off + 3), -0.072, s > 0 ? -8.4 : -17.6, { bevel: 0.004 });
+  }
   for (const [z0, z1] of [[kerb + 1.5, kerb + 3.0], [far - 3, far - 1.5]] as const)
-    for (let x = -48; x < 48; x += 1.5) k.box(`concrete${["#a8a49a", "#a29e94", "#aba79d"][Math.abs(Math.round(x * 2)) % 3]}`, 1.488, 0.06, z1 - z0, x + 0.75, -0.055, (z0 + z1) / 2, { bevel: 0.004 });
+    for (let x = -57; x < 57; x += 1.5) k.box(`concrete${["#a8a49a", "#a29e94", "#aba79d"][Math.abs(Math.round(x * 2)) % 3]}`, 1.488, 0.06, z1 - z0, x + 0.75, -0.055, (z0 + z1) / 2, { bevel: 0.004 });
   const turf = "grass#434e27";
-  k.floor(turf, -70, kerb + 3, 70, 60, -0.012);
-  k.floor(turf, -70, kerb + 0.16, 70, kerb + 1.5, -0.012);
-  k.floor(turf, -70, -60, 70, far - 3, -0.012);
-  k.floor(turf, -70, far - 1.5, 70, far - 0.16, -0.012);
+  k.floor(turf, -near + 0.16, kerb + 3, near - 0.16, 60, -0.012);
+  k.floor(turf, -near + 0.16, kerb + 0.16, near - 0.16, kerb + 1.5, -0.012);
+  k.floor(turf, -near + 0.16, -60, near - 0.16, far - 3, -0.012);
+  k.floor(turf, -near + 0.16, far - 1.5, near - 0.16, far - 0.16, -0.012);
   for (let z = kerb + 0.1; z < HOUSE.wing.z0 - 0.05; z += 1.84) for (const s of [0, 1]) {
     const w = (drive[1] - drive[0]) / 2;
     k.box("concrete#9c988d", w - 0.008, 0.09, 1.83, drive[0] + w * (s + 0.5), -0.07, z + 0.915, { bevel: 0.004 });
@@ -119,7 +128,10 @@ function yard(k: Kit) {
     k.cyl("rubber", 0.1, 0.05, -0.22, 0.1, -0.28, { axis: "x", sides: 24 });
   });
   k.print(plateKey("48", 0.22, 0.16, "#e6e4db", "#22262a"), 0.22, 0.16, 1.78, 2.2, -0.068, { ry: Math.PI });
-  for (let i = 0; i < 6; i++) k.cyl("brick#94523f", 0.13, 0.2, 2.3 + (i % 3) * 0.55, 0.4, -1.55, { r2: 0.15, sides: 24 });
+  for (const x of POTS) {
+    k.lathe("paint#9a5a42", [[0.1, 0.36], [0.125, 0.54], [0.142, 0.54], [0.142, 0.58], [0.124, 0.58], [0.118, 0.54]], x, 0, -1.55, { sides: 32 });
+    k.cyl("carpet#3a2c20", 0.119, 0.01, x, 0.54, -1.55, { sides: 24, bevel: 0 });
+  }
 }
 
 function lampPost(k: Kit) {
@@ -136,8 +148,11 @@ function lampPost(k: Kit) {
     for (const a of [-58, -22, 14]) k.pipe("rubber#1a1b1d", Array.from({ length: 13 }, (_, i) => [a + i * 3 + dx, y0 - 0.9 * Math.sin((i / 12) * Math.PI), STREET.far - 0.9 + dx * 0.05] as const), 0.012, { sides: 5, bend: 0 });
 }
 
+const POTS = [2.3, 2.85, 3.4] as const;
+
 async function planting(stage: Stage) {
-  const trees = [[8.4, 9.5, -6.3, 0.4], [-9.5, 8, -5.6, 2.1], [-6, 12, 15, 3.3], [9, 13, 17, 5.2], [24, 10, -6.5, 1.2], [-27, 11, -5.8, 4.1], [-4, 11, -31, 2.7], [15, 10, -21.5, 0.9], [57, 13, -3, 3.9], [58, 12, -21, 0.2], [-58, 13, -5, 2.4], [-57, 12, -20, 5.6], [36, 14, 14, 1.7], [-22, 14, 18, 4.9]] as const;
+  for (const [i, x] of POTS.entries()) stage.put(await model("shrub", 0.42 + (i % 2) * 0.08), [x, 0.53, -1.55], i * 2.1);
+  const trees = [[8.4, 9.5, -6.3, 0.4], [-9.5, 8, -5.6, 2.1], [-6, 12, 15, 3.3], [9, 13, 17, 5.2], [24, 10, -6.5, 1.2], [-27, 11, -5.8, 4.1], [-4, 11, -31, 2.7], [15, 10, -21.5, 0.9], [53, 13, -5.6, 3.9], [68.6, 12, -20.5, 0.2], [-54, 13, -5.8, 2.4], [-69, 12, -5, 5.6], [36, 14, 14, 1.7], [-22, 14, 18, 4.9]] as const;
   for (const [x, h, z, ry] of trees) {
     const tree = await model("tree", h);
     tree.position.set(x, 0, z);

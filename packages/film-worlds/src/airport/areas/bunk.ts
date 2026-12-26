@@ -4,6 +4,7 @@ import { type Area, type AreaSpec, type BuildOptions, type SkyLight, Stage } fro
 import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { shellGeometry } from "../things/luggage";
+import { type LaySoft, softGoods } from "../things/soft";
 
 export const BUNK = { half: 1.95, length: 6.3, height: 1.32, aisle: 0.34, bed: 1.95 } as const;
 
@@ -23,20 +24,22 @@ export const BUNK_SPEC: AreaSpec = {
 };
 
 const { half: X, length: L, height: H, aisle: A, bed: B } = BUNK;
-const ROOF: readonly (readonly [number, number])[] = [[0, H], [0.55, H - 0.02], [1.05, H - 0.12], [1.45, H - 0.32], [1.75, H - 0.6], [X, H - 0.92], [X, 0]];
+const ARCH = new THREE.SplineCurve([[0, H], [0.55, H - 0.02], [1.05, H - 0.12], [1.45, H - 0.32], [1.75, H - 0.6], [X, H - 0.92]].map(([x, y]) => new THREE.Vector2(x, y))).getPoints(40).map(({ x, y }) => [x, y] as const);
+const ROOF: readonly (readonly [number, number])[] = [...ARCH, [X, 0]];
 const LINING = "paint#d9d6cc";
 
 export async function bunk(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   const k = stage.kit;
   shell(k);
-  for (let i = 0; i < 3; i++) for (const s of [-1, 1]) berth(k, s, berthAt(i * 2), i * 2 + (s > 0 ? 1 : 0));
+  const lay = await softGoods();
+  for (let i = 0; i < 3; i++) for (const s of [-1, 1]) berth(k, lay, s, berthAt(i * 2), i * 2 + (s > 0 ? 1 : 0));
   entry(k);
   return stage.finish(renderer, BUNK_SPEC, opts);
 }
 
 function roofStrip(k: Kit, side: number, z0: number, z1: number, mat: string, inset = 0) {
-  const n = 8;
+  const n = 2;
   const pts = ROOF.flatMap((p, i) => (i + 1 < ROOF.length ? Array.from({ length: n }, (_, j) => [p[0] + ((ROOF[i + 1]![0] - p[0]) * j) / n, p[1] + ((ROOF[i + 1]![1] - p[1]) * j) / n] as const) : [p]));
   const position: number[] = [];
   const uv: number[] = [];
@@ -84,19 +87,20 @@ function shell(k: Kit) {
   k.lathe("plastic#e6e4dc", [[0, -0.035], [0.035, -0.035], [0.052, -0.02], [0.055, 0]], -0.24, H - 0.008, 2.2, { sides: 32 });
 }
 
-function berth(k: Kit, s: number, z0: number, n: number) {
+function berth(k: Kit, lay: LaySoft, s: number, z0: number, n: number) {
   const [x0, x1] = [A, X - 0.06];
   const [cx, w, cz] = [(s * (x0 + x1)) / 2, x1 - x0, z0 + B / 2];
   const lying = (y: number, x = cx, z = cz, ry = 0) => new THREE.Matrix4().makeRotationY(ry).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2)).setPosition(x, y, z);
   k.box("laminate#cfcabd", w, 0.16, B, cx, 0, cz, { bevel: 0.01 });
   k.geo("fabric#3b4d63", shellGeometry(w - 0.03, B - 0.04, 0.12, 0.035, (x, y, face) => (face === 2 ? 0.004 * Math.sin(y * 6.5) * Math.sin(x * 9) : 0), [30, 34, 5]), lying(0.215));
   const used = n === 3;
-  const rumple = (x: number, y: number) => (used ? 0.022 * Math.sin(x * 8 + Math.sin(y * 7) * 1.6) * Math.cos(y * 6) + 0.008 * Math.sin(x * 25 + y * 17) : 0.003 * Math.sin(x * 14 + y * 9));
-  k.geo("fabric#c9c4b6", shellGeometry(w - 0.12, used ? 1.1 : 0.42, used ? 0.09 : 0.07, 0.03, (x, y, face) => (face === 2 ? rumple(x, y) : 0), [48, 48, 6]), lying(used ? 0.31 : 0.305, cx - s * 0.02, used ? cz + 0.3 : z0 + B - 0.3, used ? 0.09 : 0));
-  k.geo("fabric#e4e1d8", shellGeometry(0.62, 0.38, 0.14, 0.066, (x, y, face) => (face === 2 ? 0.01 * Math.sin(x * 10 + n) * Math.cos(y * 9) : 0), [30, 22, 8]), lying(0.34, cx + s * 0.03, z0 + 0.24, (n % 3 - 1) * 0.07));
-  k.strap("fabric#22262b", [[s * (x0 + 0.02), 0.284, cz - 0.05], [cx - s * 0.1, 0.3, cz - 0.07], [cx, 0.302, cz - 0.05]], 0.048, [0, 1, 0], 0.002);
-  k.strap("fabric#22262b", [[cx + s * 0.02, 0.3, cz - 0.02], [cx + s * 0.3, 0.298, cz + 0.05], [s * (x1 - 0.02), 0.284, cz - 0.02]], 0.048, [0, 1, 0], 0.002);
-  k.box("steel", 0.07, 0.016, 0.052, cx + s * 0.01, 0.298, cz - 0.04, { bevel: 0.004, ry: 0.2 });
+  k.at(s * 1.2, 0.274, used ? z0 + 1.18 : z0 + B - 0.3, n % 2 ? 0.03 : Math.PI - 0.02, () => lay(k, used ? "blanket" : "blanket_folded", "fabric#c9c4b6"));
+  k.at(cx + s * 0.03, 0.274, z0 + 0.27, ((n % 3) - 1) * 0.07 + (n > 3 ? Math.PI : 0), () => lay(k, used ? "pillow_slept" : "pillow", "fabric#e4e1d8"));
+  if (!used) {
+    k.strap("fabric#22262b", [[s * (x0 + 0.02), 0.284, cz - 0.05], [cx - s * 0.1, 0.3, cz - 0.07], [cx, 0.302, cz - 0.05]], 0.048, [0, 1, 0], 0.002);
+    k.strap("fabric#22262b", [[cx + s * 0.02, 0.3, cz - 0.02], [cx + s * 0.3, 0.298, cz + 0.05], [s * (x1 - 0.02), 0.284, cz - 0.02]], 0.048, [0, 1, 0], 0.002);
+    k.box("steel", 0.07, 0.016, 0.052, cx + s * 0.01, 0.298, cz - 0.04, { bevel: 0.004, ry: 0.2 });
+  }
   const px = s * 1.28;
   k.at(px, 0.62, z0 - 0.018, 0, () => {
     k.box("plastic#c9c6bb", 0.4, 0.2, 0.024, 0, 0, 0, { bevel: 0.006 });
@@ -110,7 +114,7 @@ function berth(k: Kit, s: number, z0: number, n: number) {
   });
   if (n < 2) k.box(LINING, 0.02, 0.5, 0.3, s * (X - 0.03), 0.3, z0 + 0.2, { bevel: 0.004 });
   if (z0 > 1) {
-    const wall = new THREE.Shape(([[0.62, 0.16], [X - 0.02, 0.16], [X - 0.02, H - 0.95], [1.75, H - 0.63], [1.45, H - 0.35], [1.05, H - 0.15], [0.62, H - 0.08]] as const).map(([x, y]) => new THREE.Vector2(s * x, y)));
+    const wall = new THREE.Shape([[0.62, 0.16] as const, [X - 0.02, 0.16] as const, ...ARCH.filter(([x]) => x > 0.62).reverse().map(([x, y]) => [x - 0.02, y - 0.03] as const)].map(([x, y]) => new THREE.Vector2(s * x, y)));
     k.extrude("laminate#d3d0c5", wall, 0.03, { bevel: 0.004, matrix: new THREE.Matrix4().setPosition(0, 0, z0 - 0.035) });
     k.pipe("steel#a9adaf", [[s * 0.7, 0.55, z0 - 0.05], [s * 0.7, 0.55, z0 - 0.085], [s * 0.7, 0.8, z0 - 0.085], [s * 0.7, 0.8, z0 - 0.05]], 0.009, { bend: 0.02 });
   }

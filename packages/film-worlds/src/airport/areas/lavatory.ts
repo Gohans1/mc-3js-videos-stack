@@ -4,7 +4,9 @@ import { type AreaSpec, type BuildOptions, Stage } from "../area";
 import { type Kit, polygon } from "../kit";
 import { drawnKey } from "../prints";
 import { type Draw, pictogram, text } from "../signs";
+import { CABIN, partition, shortCabin } from "../things/cabin";
 import { mirror } from "../things/mirror";
+import { aftGalley } from "./cabin";
 
 export const LAV = { w: 0.88, d: 0.98, h: 1.95 } as const;
 
@@ -31,13 +33,14 @@ export async function lavatory(renderer: THREE.WebGLRenderer, opts: BuildOptions
   bowl(k);
   basin(k);
   small(k);
+  outside(k);
   stage.put(mirror(0.734, 0.81), [W / 2 - 0.009, 1.41, -0.46], -Math.PI / 2, "Mirror");
   stage.piece("Lavatory door", door, [-W / 2 + 0.02, 0, 0.012], -1.15);
   return stage.finish(renderer, LAVATORY_SPEC, opts);
 }
 
 function room(k: Kit) {
-  k.box("mat#5c6166", W, 0.02, D + 0.9, 0, -0.02, -D / 2 + 0.45, { bevel: 0 });
+  k.box("mat#5c6166", W, 0.02, D + 0.02, 0, -0.02, -D / 2 + 0.01, { bevel: 0 });
   k.box("steel", W - 0.1, 0.012, 0.06, 0, 0, 0.01, { bevel: 0.004 });
   k.box(SHELL, W, 0.02, D, 0, H, -D / 2, { bevel: 0 });
   k.extrude(SHELL, polygon([[-W / 2 - 0.03, 0], [-W / 2, 0], [-W / 2, 1.2], [-W / 2 + 0.09, H], [-W / 2 - 0.03, H]]), D, { bevel: 0, matrix: new THREE.Matrix4().setPosition(0, 0, -D / 2) });
@@ -50,10 +53,20 @@ function room(k: Kit) {
   k.box("alu#c4c7c9", 0.42, 0.02, 0.2, -0.05, H - 0.016, -0.4, { bevel: 0.006 });
   k.box("glow7#f7f8ff", 0.38, 0.004, 0.16, -0.05, H - 0.02, -0.4, { bevel: 0 });
   k.lathe("plastic#d5d4cc", [[0, -0.012], [0.02, -0.012], [0.055, 0], [0.05, 0.03]], 0.24, H, -0.2, { sides: 28 });
-  k.box("laminate#dadbd8", 0.03, 2.1, 0.9, -0.75, 0, 0.5, { bevel: 0 });
-  k.box("laminate#dadbd8", 2, 2.1, 0.03, 0, 0, 0.95, { bevel: 0 });
-  k.box("laminate#dadbd8", 2, 0.03, 0.95, 0, 2.05, 0.5, { bevel: 0 });
-  k.box("glow5#fff2df", 0.5, 0.005, 0.08, 0, 2.045, 0.5, { bevel: 0 });
+}
+
+function outside(k: Kit) {
+  const { aft, entry } = CABIN;
+  k.at(aft + 0.57, -0.006, 0.41, -Math.PI / 2, () => {
+    aftGalley(k, true);
+    for (const z of [0.066, 1.074]) k.box("laminate#cfcdc6", 0.03, 2.1, 0.135, -0.425, 0, aft + z, { bevel: 0.002 });
+    k.box("laminate#cfcdc6", 0.03, 0.17, 0.88, -0.425, H - 0.02, aft + 0.57, { bevel: 0.002 });
+    const end = CABIN.row1 + 3 * CABIN.pitch + 0.1;
+    k.at(0, 0, aft - end, 0, () => {
+      shortCabin(k, 3);
+      partition(k, -1.76, 1.76, entry);
+    });
+  });
 }
 
 function bowl(k: Kit) {
@@ -100,8 +113,10 @@ function basin(k: Kit) {
   plan.closePath();
   plan.holes.push(oval(0.255, 0.36, 0.13, 0.155, true));
   k.extrude("laminate#a9adad", plan, 0.03, { bevel: 0.008, curveSegments: 24, matrix: flat(0, top, -0.08) });
-  k.lathe("steel#c4c7c9", [[0.14, top + 0.016], [0.115, top - 0.05], [0.06, top - 0.096], [0.012, top - 0.1]], 0.255, 0, -0.44, { sides: 40 });
-  k.cyl("chrome", 0.016, 0.004, 0.255, top - 0.098, -0.44, { sides: 20 });
+  k.with(new THREE.Matrix4().makeScale(1, 1, 0.155 / 0.13).setPosition(0.255, top, -0.44), () =>
+    k.lathe("steel#c4c7c9", [[0.143, 0.0155], [0.141, 0.0185], [0.134, 0.0175], [0.1295, 0.01], [0.127, -0.02], [0.119, -0.06], [0.1, -0.094], [0.066, -0.115], [0.03, -0.122], [0.012, -0.123]], 0, 0, 0, { sides: 56 }));
+  k.cyl("chrome", 0.018, 0.004, 0.255, top - 0.122, -0.44, { sides: 24 });
+  k.cyl("rubber#101112", 0.011, 0.0045, 0.255, top - 0.122, -0.44, { sides: 18 });
   const front = new THREE.Shape();
   front.moveTo(0.225, 0.72);
   front.bezierCurveTo(0.2, 0.6, 0.095, 0.5, 0.095, 0.36);

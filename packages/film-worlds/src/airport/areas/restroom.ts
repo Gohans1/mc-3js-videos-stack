@@ -7,6 +7,7 @@ import { pictogram, text } from "../signs";
 import { downlight, skirting, sprinkler } from "../things/building";
 import { wasteBin, wornFloor } from "../things/clutter";
 import { mirror } from "../things/mirror";
+import { exitSign } from "../things/overhead";
 
 export const RESTROOM = { width: 8.4, depth: 6, height: 2.8, cubicle: 1.02, wide: 1.62, stalls: 5, basins: 5 } as const;
 
@@ -74,6 +75,8 @@ function shell(k: Kit) {
   });
   k.at(W, 0, D, Math.PI, () => tiles(k, W - 1.7, H));
   for (const x of [1.7, 0.02]) k.box("steel", 0.05, H, 0.16, x, 0, D + 0.02, { bevel: 0.004 });
+  k.box("wall#d0cfca", 1.72, 0.5, 0.1, 0.86, H - 0.44, D + 0.03, { bevel: 0.004 });
+  exitSign(k, 0.86, H - 0.38, D - 0.045, { ry: Math.PI });
   k.floor("terrazzo#c4c0b8", -3, D, W, D + 3.4, 0);
   k.box("wall#d0cfca", W + 3, H, 0.1, W / 2 - 1.5, 0, D + 1.9, { bevel: 0 });
   for (const x of [-3, W]) k.box("wall#d0cfca", 0.1, H, 2, x, 0, D + 0.95, { bevel: 0 });

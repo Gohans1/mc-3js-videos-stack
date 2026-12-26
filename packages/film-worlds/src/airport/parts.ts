@@ -157,7 +157,7 @@ drawn("tool-chest", "hangar", "Mechanic's tool chest, one drawer open", (k) => t
 drawn("work-platform", "hangar", "Rolling work platform, 1.7 m high", (k) => platform(k, 3.4, 1.2, 1.7, -1));
 drawn("wet-floor-sign", "terminal", "Folding wet-floor board", wetFloor);
 drawn("windsock", "airfield", "Windsock on its mast inside a ring of markers", windsock);
-drawn("taxiway-sign", "airfield", "Lit holding-point sign, taxiway A1 and runway 9-27", (k) => taxiSign(k, [{ words: "A1", kind: "location" }, { words: "9-27", kind: "mandatory" }]));
+drawn("taxiway-sign", "airfield", "Lit holding-point sign, taxiway A1 and runway 27-9", (k) => taxiSign(k, [{ words: "A1", kind: "location" }, { words: "27-9", kind: "mandatory" }]));
 drawn("runway-edge-lamp", "airfield", "Elevated runway edge lamp", (k) => edgeLamp(k, 0, 0, "#e9e4d4"));
 drawn("conveyor", "baggage", "Four metres of belt conveyor", (k) => belt(k, [0, 0.7, 0], [4, 0.7, 0]));
 drawn("hold-scanner", "baggage", "Hold-baggage scanner", (k) => holdScanner(k, 0.8));

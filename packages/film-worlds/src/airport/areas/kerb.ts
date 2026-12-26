@@ -9,9 +9,11 @@ import { pictogram, text } from "../signs";
 import { binStation, domeCamera, downlight } from "../things/building";
 import { gelStand, wornFloor } from "../things/clutter";
 import { bag, BAGS } from "../things/luggage";
+import { ridge } from "../things/airfield";
 import { stanchion } from "../things/security";
 import { beamSeats, checkinDesk, curtainWall, DESK, planter, slidingDoors, trolley } from "../things/terminal";
 import { cityBus, policeCar, taxi } from "../things/vehicles";
+import { plant, type Spot, treeLine } from "../things/woods";
 import { CHECKIN } from "./checkin";
 
 export const KERB = { front: CHECKIN.depth, edge: 31.5, lane: 3.4, island: [41.7, 45], far: 49.2, x0: -32, x1: 80, canopy: 7.4, road: -0.16 } as const;
@@ -47,7 +49,53 @@ export async function kerbside(renderer: THREE.WebGLRenderer, opts: BuildOptions
   furniture(k);
   await luggage(stage);
   await traffic(stage);
+  beyond(k);
+  await plant(stage, renderer, TREES);
   return stage.finish(renderer, KERB_SPEC, opts);
+}
+
+const REACH = 420;
+const WINGS = [[X0 - 46, X0], [X1, X1 + 46]] as const;
+const TREES: readonly Spot[] = ([[1, X1 + 60, 21], [-1, X0 - 60, 22]] as const).flatMap(([s, from, seed]) => [
+  ...treeLine(0, REACH - 60, F + 8, 60, seed, -40).map(([x, , z, h]) => [from + s * x, Y, z, h] as const),
+  ...treeLine(0, REACH - 60, Z - 4, 60, seed + 2, 40).map(([x, , z, h]) => [from + s * x, Y, z, h] as const),
+]);
+
+function beyond(k: Kit) {
+  for (const [side, x0, x1] of [[-1, X0 - REACH, X0], [1, X1, X1 + REACH]] as const) {
+    const [w, mid] = [x1 - x0, (x0 + x1) / 2];
+    for (const [z0, z1] of [[E, I0], [I1, F]] as const) k.floor("asphalt#4b4b49", x0, z0, x1, z1, Y);
+    for (const z of [E - 0.08, I0 + 0.08, I1 - 0.08, F + 0.08]) k.box("block#b7b4ab", w, 0.17, 0.16, mid, Y - 0.005, z, { bevel: 0.012 });
+    k.floor("grass#4f6b34", x0, I0 + 0.16, x1, I1 - 0.16, -0.02);
+    k.floor("slab#a8a59d", x0, E - 2.6, x1, E - 0.16, -0.002);
+    k.floor("grass#4f6b34", x0, -500, x1, E - 2.6, -0.02);
+    k.floor("grass#4f6b34", x0, F + 0.16, x1, 700, -0.02);
+    k.floor("grass#4f6b34", side < 0 ? x0 - 900 : x1, -900, side < 0 ? x0 : x1 + 900, 900, -0.2);
+    for (let x = x0; x < x1; x += 9) k.box("paint#dcdcd6", 3, 0.003, 0.12, x + 1.5, Y + 0.0005, E + LANE * 2, { bevel: 0 });
+    for (let x = x0; x < x1; x += 3) k.box("paint#dcdcd6", 1.5, 0.003, 0.12, x + 0.75, Y + 0.0005, E + LANE, { bevel: 0 });
+    for (const z of [I0 - 0.3, I1 + 0.3]) k.box("paint#d8a512", w, 0.003, 0.12, mid, Y + 0.0005, z, { bevel: 0 });
+    for (let i = 0; i < 12; i++) {
+      const x = (side < 0 ? x1 : x0) + side * (14 + i * 32);
+      k.cyl("steel#8d9295", 0.09, 9, x, 0, (I0 + I1) / 2, { r2: 0.05, sides: 14 });
+      for (const s of [-1, 1]) {
+        k.box("steel#8d9295", 0.06, 0.06, 1.6, x, 8.9, (I0 + I1) / 2 + s * 0.8, { bevel: 0.01 });
+        k.box("paint#5b6063", 0.3, 0.1, 0.7, x, 8.86, (I0 + I1) / 2 + s * 1.7, { bevel: 0.02 });
+        k.box("glow40#fff2dd", 0.24, 0.006, 0.5, x, 8.855, (I0 + I1) / 2 + s * 1.7, { bevel: 0 });
+      }
+    }
+  }
+  k.floor("grass#4f6b34", X0, F + 25, X1, 700, -0.06);
+  for (const [x0, x1] of WINGS) {
+    const [w, mid, h, depth] = [x1 - x0, (x0 + x1) / 2, 7.4, Z - 1.2];
+    k.box("concrete#bab8b1", w, h, depth, mid, 0, depth / 2, { bevel: 0.03 });
+    k.box("paint#5b6165", w + 0.3, 0.5, depth + 0.3, mid, h, depth / 2, { bevel: 0.02 });
+    for (const y of [0.9, 4.5]) for (let x = x0 + 1.4; x < x1 - 2; x += 3.2) {
+      k.box("paint#4b5257", 2.24, 1.84, 0.06, x + 1, y - 0.02, depth + 0.01, { bevel: 0.006 });
+      k.box("glassDark", 2.1, 1.7, 0.03, x + 1, y + 0.05, depth + 0.04, { bevel: 0 });
+      k.box("alu#b9bdbd", 2.3, 0.05, 0.16, x + 1, y - 0.07, depth + 0.08, { bevel: 0.006 });
+    }
+  }
+  for (const ry of [Math.PI / 2, -Math.PI / 2, Math.PI]) k.at((X0 + X1) / 2, Y, 40, ry, () => ridge(k, -1100, 80, "#5d6d72", 14 + ry));
 }
 
 function front(k: Kit) {
@@ -93,6 +141,7 @@ function ground(k: Kit) {
       if (low) k.extrude("block#b7b4ab", polygon([[-0.08, Y - 0.01], [0.08, Y - 0.01], [0.08, Y + 0.025], [-0.08, 0]]), 0.992, { bevel: 0.004, matrix: new THREE.Matrix4().makeRotationY(-s * Math.PI / 2).setPosition(x + 0.5, 0, z) });
       else k.box("block#b7b4ab", 0.992, 0.17, 0.16, x + 0.5, Y - 0.005, z, { bevel: 0.012 });
     }
+  for (const [z, s] of [[E, -1], [I0, 1], [I1, -1], [F, 1]] as const) k.box("concrete#6f6d68", WIDE, 0.14, 0.56, MID, Y - 0.12, z + s * 0.28, { bevel: 0 });
   k.floor("asphalt#4b4b49", X0, E, X1, I0, Y);
   k.floor("asphalt#4b4b49", X0, I1, X1, F, Y);
   k.floor("slab#a8a59d", X0, I0 + 0.16, X1, I1 - 0.16, -0.002);
@@ -311,12 +360,12 @@ async function traffic(stage: Stage) {
     if (i % 5 === 3) continue;
     await parked(kinds[(i * 3) % 8]!, colours[(i * 5) % 8]!, X0 + 8 + (i % 11) * 7.8 + (i % 2) * 2.6, F + 10.2, "", i % 3 ? 0 : Math.PI, i < 11 ? -0.01 : 2.89);
   }
-  const passing = await car("sedan", "#3d4d5c");
-  stage.add(passing, "Passing car");
+  const passing = [await car("sedan", "#3d4d5c"), await car("suv", "#8f9497"), await car("hatchback", "#22303c")];
+  for (const c of passing) stage.add(c, "Passing car");
   const coach = await model("bus", 3.05);
   stage.add(coach, "Passing coach");
   stage.tick((t) => {
-    put(passing, 92 - ((t * 7.5 + 30) % 136), E + LANE * 1.5);
-    put(coach, 100 - ((t * 6.5 + 104) % 156), E + LANE * 2.5);
+    for (const [i, c] of passing.entries()) put(c, 320 - ((t * 7.5 + 258 + i * 197) % 590), E + LANE * 1.5);
+    put(coach, 320 - ((t * 6.5 + 324) % 590), E + LANE * 2.5);
   });
 }
