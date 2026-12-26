@@ -20,17 +20,11 @@ priv fn Sample.gain(s: Sample) -> f64 { s.after - s.before }
 @derive(Copy)
 priv struct Band { first: u64, last: u64, peak: Sample }
 
-/// A path inside a filter graph: escaped for the option, then quoted for the graph.
-priv fn in_graph(path: str) -> str {
-    let option = js.path.posix(path).replace("'", "\\'").replace(":", "\\:")
-    "'${option.replace("'", "'\\''")}'"
-}
-
 /// The score of every fifth picture, by its number.
 priv fn cambi(video: str, settings: Vec<str>, filter: str, seconds: u64, log: str) -> Map<u64, f64> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Failure } {
     let words = ["-nostdin", "-xerror", "-v", "error", "-y"]
     words.append_cloned(settings)
-    let graph = "[0:V:0]$filter,format=yuv420p,split[a][b];[a][b]libvmaf=feature=name=cambi:n_subsample=5:log_fmt=json:log_path=${in_graph(log)}"
+    let graph = "[0:V:0]$filter,format=yuv420p,split[a][b];[a][b]libvmaf=feature=name=cambi:n_subsample=5:log_fmt=json:log_path=${ffmpeg.graph_text(js.path.posix(log))}"
     words.append_move(["-i", video.clone(), "-lavfi", graph, "-f", "null", "-"])
     tool(words, seconds)?
     let text = files.read(log) catch { _ => fail Failure { why: "libvmaf wrote no log" } }
@@ -92,5 +86,4 @@ test "seconds in a row are one band with its worst picture" {
     assert found.len() == 2
     assert found[0].first == 3 && found[0].last == 4 && found[0].peak.n == 10
     assert found[1].first == 7 && found[1].last == 7
-    assert in_graph("C:\\a b\\it's.json") == "'C\\:/a b/it\\'\\''s.json'"
 }

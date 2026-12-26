@@ -1,0 +1,10 @@
+/// Pictures in memory: open, crop, scale, compose, write on and save.
+Package {
+    name: "image"
+    deps: [
+        Dep { name: "ffmpeg", source: .Path { path: "../ffmpeg" } },
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "py", source: .Path { path: "../py" } },
+    ]
+}

@@ -1,0 +1,136 @@
+/// Pictures from and to files, by FFmpeg.
+namespace image
+
+const SECONDS: u64 = 120
+const FONTS: [str; 6] = [
+    "C:/Windows/Fonts/consola.ttf", "C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/System/Library/Fonts/Menlo.ttc"
+]
+
+/// Words written on a picture as it is saved.
+pub struct Label {
+    text: str
+    x: u64
+    /// The top of the letters, or of the row they stand in the middle of when `row` says its height.
+    y: u64
+    size: u64
+    color: Color
+    row: Option<u64> = .None
+    /// A dark plate behind the words, this many pixels wider on each side.
+    plate: Option<u64> = .None
+    /// A black edge around each letter, for words over a picture.
+    edge: bool = false
+}
+
+/// How wide `text` is at `size`, in the fixed-width font this computer has.
+pub fn text_width(text: str, size: u64) -> u64 { js.text.length(text) * ((size * 11 + 10) / 20) }
+
+/// `text`, or as much of it as fits with `...` behind it.
+pub fn fitted(text: str, size: u64, width: u64) -> str {
+    if text_width(text, size) <= width { return text }
+    let letters = js.text.length(text)
+    while letters > 1 && text_width("${js.text.take(text, letters)}...", size) > width { letters -= 1 }
+    "${js.text.take(text, letters)}..."
+}
+
+priv fn font() -> str needs { std.sys.Fs } {
+    for one in FONTS { if std.sys.Fs.exists(one) ?? false { return one.clone() } }
+    ""
+}
+
+priv fn Label.filter(l: Label, font: str) -> str {
+    let out = "drawtext=${if font.is_empty() { "" } else { "fontfile=${ffmpeg.graph_text(font)}:" }}expansion=none:text=${ffmpeg.graph_text(l.text)}:x=${l.x}:fontsize=${l.size}:fontcolor=${hex(l.color)}"
+    out.push(if l.row is .Some(high) { ":y=${l.y}+($high-th)/2" } else { ":y=${l.y}" })
+    if l.plate is .Some(by) { out.push(":box=1:boxcolor=black:boxborderw=$by") }
+    if l.edge { out.push(":borderw=2:bordercolor=black") }
+    out
+}
+
+priv fn hex(c: Color) -> str { "0x${std.text.fmt_hex_u64_upper(c.r.to_u64() * 65536 + c.g.to_u64() * 256 + c.b.to_u64(), 6)}" }
+
+priv fn why_of(f: ffmpeg.Failed) -> str { f.last_line(f.text()) }
+
+/// The header of a PAM picture: its size and where the bytes begin.
+priv fn pam(b: [u8]) -> Option<(u64, u64, u64)> {
+    let head = std.text.lossy(b[..std.num.min(b.len(), 200)])
+    let end = head.find("ENDHDR\n") ?? return .None
+    let (width, height): (u64, u64) = (0, 0)
+    for line in head[..end].lines() {
+        let words = line.split(" ")
+        if words[0] == "WIDTH" { width = std.num.parse_u64(words[1]) ?? 0 }
+        if words[0] == "HEIGHT" { height = std.num.parse_u64(words[1]) ?? 0 }
+    }
+    let from = end + 7
+    if width == 0 || height == 0 || b.len() < from + width * height * 4 { .None } else { .Some((width, height, from)) }
+}
+
+/// Opens an image, turned as its camera says. What is see-through lies over `under`; without it the colours count as
+/// they are stored.
+pub fn open(path: str, under: Option<Color> = .None) -> Image needs { std.sys.Clock, std.sys.Process } fails { Unusable } {
+    let words = ["-nostdin", "-v", "error", "-i", path.clone(), "-frames:v", "1", "-f", "image2pipe", "-c:v", "pam", "-pix_fmt", "rgba", "-"]
+    let done = ffmpeg.run("ffmpeg", words, SECONDS) catch { f: ffmpeg.Failed => fail Unusable { why: why_of(f) } }
+    let (width, height, from) = pam(done.out) ?? fail Unusable { why: "$path holds no picture" }
+    let rgb: Vec<u8> = Vec.with_capacity(width * height * 3)
+    for i in 0..width * height {
+        let p = from + i * 4
+        let a = done.out[p + 3].to_u32()
+        let mix = { top: u8, base: u8 => if a == 255 || under.is_none() { top } else { ((top.to_u32() * a + base.to_u32() * (255 - a) + 127) / 255).to_u8() } }
+        let base = under ?? Color { r: 0, g: 0, b: 0 }
+        rgb.push(mix(done.out[p], base.r))
+        rgb.push(mix(done.out[p + 1], base.g))
+        rgb.push(mix(done.out[p + 2], base.b))
+    }
+    Image { width, height, rgb }
+}
+
+/// The FFmpeg words that write a still in the format its name ends with, at a quality for looking at.
+priv fn coding(path: str) -> Vec<str> {
+    let name = std.text.lower(path)
+    if name.ends_with(".png") { ["-c:v", "png"] } else if name.ends_with(".webp") { ["-c:v", "libwebp", "-quality", "92"] } else { ["-pix_fmt", "yuvj420p", "-c:v", "mjpeg", "-q:v", "2"] }
+}
+
+/// Writes the picture with `labels` on it, whole or not at all.
+pub fn Image.save(i: Image, path: str, labels: Vec<Label> = []) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Unusable } {
+    let folder = js.path.parent(path)
+    let tmp = js.path.join(folder, ".${std.sys.Process.pid()}.${js.path.name(path)}")
+    let words = ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "${i.width}x${i.height}", "-i", "-"]
+    if !labels.is_empty() {
+        let face = font()
+        words.append_move(["-vf", std.text.join([l.filter(face) for l in labels if !l.text.is_empty()], ",")])
+    }
+    words.append_move(["-frames:v", "1"])
+    words.append_move(coding(path))
+    words.append_move(["-update", "1", tmp.clone()])
+    defer files.remove_quiet(tmp)
+    std.sys.Fs.make_dir_all(folder) catch { std.sys.IoError { kind, .. } => fail Unusable { why: "$folder: ${kind.message()}" } }
+    let _ = ffmpeg.feed("ffmpeg", words, i.rgb, SECONDS) catch { f: ffmpeg.Failed => fail Unusable { why: why_of(f) } }
+    files.rename(tmp, path) catch { std.sys.IoError { kind, .. } => fail Unusable { why: "$path: ${kind.message()}" } }
+}
+
+test "a picture comes back from a file, with words on it" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-image-")?
+        defer box.close_quiet()
+        let i = blank(200, 40, Color { r: 10, g: 20, b: 30 })
+        i.fill(Box { x0: 0, y0: 0, x1: 20, y1: 40 }, Color { r: 250, g: 0, b: 4 })
+        let png = "${box.path()}/new/it's a: b.png"
+        i.save(png)?
+        assert open(png)?.rgb == i.rgb
+        let written = Label { text: "a:b's 5% \\ [x], y;z", x: 24, y: 0, row: .Some(40), size: 18, color: Color { r: 255, g: 255, b: 255 }, plate: .Some(3), edge: true }
+        i.save(png, [written])?
+        let back = open(png)?
+        assert back.at(0, 0) == i.at(0, 0) && back.rgb != i.rgb
+        for name in ["a.jpg", "a.webp"] {
+            i.save("${box.path()}/$name")?
+            let near = open("${box.path()}/$name")?
+            assert near.width == 200 && near.at(5, 20).r > 235 && near.at(150, 20).r < 20
+        }
+        assert std.sys.Fs.list("${box.path()}/new")?.len() == 1
+        assert (try open("${box.path()}/none.png")) is .Err(_)
+    }
+}
+
+test "words that are too long end in dots" {
+    assert text_width("abcd", 18) == 40
+    assert fitted("abcd", 18, 40) == "abcd" && fitted("abcdefgh", 18, 60) == "abc..."
+}

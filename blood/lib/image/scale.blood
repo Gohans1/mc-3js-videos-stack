@@ -1,0 +1,90 @@
+/// Scaling to the same bytes Pillow gives, so numbers measured on a scaled picture stay comparable with older ones.
+namespace image
+
+@derive(Copy)
+pub enum Filter { Bilinear, Lanczos }
+
+/// Weights are whole numbers of this many bits.
+const BITS: u32 = 22
+
+/// What one new pixel is made of: `weights.len()` old ones from `first`.
+priv struct Mix { first: u64, weights: Vec<i64> }
+
+priv fn sinc(x: f64) -> f64 {
+    if x == 0.0 { return 1.0 }
+    let a = x * std.f64.PI
+    a.sin() / a
+}
+
+priv fn weight(filter: Filter, x: f64) -> f64 {
+    match filter {
+        .Bilinear => std.num.max(0.0, 1.0 - x.abs()),
+        .Lanczos => if x >= -3.0 && x < 3.0 { sinc(x) * sinc(x / 3.0) } else { 0.0 },
+    }
+}
+
+priv fn mixes(from: u64, to: u64, filter: Filter) -> Vec<Mix> {
+    let step = from.to_f64() / to.to_f64()
+    let wide = std.num.max(step, 1.0)
+    let reach = wide * (match filter { .Bilinear => 1.0, .Lanczos => 3.0 })
+    let out: Vec<Mix> = Vec.with_capacity(to)
+    for i in 0..to {
+        let centre = (i.to_f64() + 0.5) * step
+        let first = std.num.max(0.0, centre - reach + 0.5).to_u64()
+        let last = std.num.min((centre + reach + 0.5).to_u64(), from)
+        let raw = [weight(filter, (x.to_f64() - centre + 0.5) / wide) for x in first..last]
+        let sum: f64 = 0.0
+        for w in raw { sum += w }
+        let one = (1 << BITS).to_f64()
+        out.push(Mix { first, weights: [((if sum == 0.0 { w } else { w / sum }) * one + (if w < 0.0 { -0.5 } else { 0.5 })).to_i64() for w in raw] })
+    }
+    out
+}
+
+priv fn byte_of(sum: i64) -> u8 {
+    let v = sum >> BITS
+    if v < 0 { 0 } else if v > 255 { 255 } else { v.to_u8() }
+}
+
+/// One direction: new pixel `i` of a line is `mixes[i]` of the old line. `lines` lie `next_line` bytes apart and their
+/// pixels `next_pixel`, in the old and in the new picture.
+priv fn pass(rgb: Vec<u8>, all: Vec<Mix>, lines: u64, old: (u64, u64), new: (u64, u64)) -> Vec<u8> {
+    let (old_line, old_pixel) = old
+    let (new_line, new_pixel) = new
+    let out: Vec<u8> = [0; all.len() * lines * 3]
+    let half: i64 = 1 << (BITS - 1)
+    for line in 0..lines {
+        for i in 0..all.len() {
+            let (r, g, b): (i64, i64, i64) = (half, half, half)
+            let p = line * old_line + all[i].first * old_pixel
+            for w in all[i].weights {
+                r += rgb[p].to_i64() * w
+                g += rgb[p + 1].to_i64() * w
+                b += rgb[p + 2].to_i64() * w
+                p += old_pixel
+            }
+            let to = line * new_line + i * new_pixel
+            out[to] = byte_of(r)
+            out[to + 1] = byte_of(g)
+            out[to + 2] = byte_of(b)
+        }
+    }
+    out
+}
+
+pub fn Image.scaled(i: Image, width: u64, height: u64, filter: Filter = .Lanczos) -> Image {
+    let rgb = i.rgb.clone()
+    if width != i.width { rgb = pass(rgb, mixes(i.width, width, filter), i.height, (i.width * 3, 3), (width * 3, 3)) }
+    if height != i.height { rgb = pass(rgb, mixes(i.height, height, filter), width, (3, width * 3), (3, width * 3)) }
+    Image { width, height, rgb }
+}
+
+test "scaling gives Pillow's bytes" {
+    let i = blank(7, 5, Color { r: 0, g: 0, b: 0 })
+    for y in 0..5 { for x in 0..7 { i.fill(Box { x0: x, y0: y, x1: x + 1, y1: y + 1 }, Color { r: ((x * 37 + y * 91) % 256).to_u8(), g: ((x * x * 11 + y * 5) % 256).to_u8(), b: (x * y * 10).to_u8() }) } }
+    let reds = { p: Image => [p.rgb[n * 3] for n in 0..p.width * p.height] }
+    let greens = { p: Image => [p.rgb[n * 3 + 1] for n in 0..p.width * p.height] }
+    assert reds(i.scaled(3, 2)) == [91, 128, 139, 115, 114, 123]
+    assert greens(i.scaled(3, 2, .Bilinear)) == [19, 99, 101, 29, 109, 111]
+    assert reds(i.scaled(9, 5)) == [0, 21, 56, 81, 111, 141, 166, 201, 224, 89, 112, 147, 171, 202, 255, 115, 9, 64, 175, 230, 124, 0, 37, 68, 92, 127, 150, 15, 38, 73, 98, 128, 158, 183, 218, 241, 106, 129, 158, 203, 219, 39, 0, 60, 76]
+}
