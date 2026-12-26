@@ -12,6 +12,13 @@ priv struct Problem {
     message: str
 }
 
+/// Somebody else's note stands where this one was to go.
+@derive(std.Json)
+priv struct Clash {
+    message: str
+    theirs: str
+}
+
 @derive(std.Json)
 priv struct StudioBody {
     film: str
@@ -148,7 +155,8 @@ pub fn record_file(library: catalog.Catalog, req: http.Request, only_part: str) 
     .Ok(move related)
 }
 
-/// `POST /api/mark`: the item's favourite, note, role and tags.
+/// `POST /api/mark`: the item's favourite, note, role and tags. 404 when the item is gone, 412 with
+/// `theirs` when the note is not the `base` it was written on, 409 when the disk did not take it.
 pub fn mark_response(mut library: catalog.Catalog, req: http.Request) -> http.Response
     needs { std.sys.Fs, std.sys.Env, std.sys.Clock, http.SseHub }
 {
@@ -164,6 +172,7 @@ pub fn mark_response(mut library: catalog.Catalog, req: http.Request) -> http.Re
         http.Response.json(200, detail)
     } catch {
         catalog.Failed { message } => error_response(409, message),
+        catalog.Changed { theirs } => http.Response.json(412, Clash { message: "somebody else changed this note", theirs }),
     }
 }
 

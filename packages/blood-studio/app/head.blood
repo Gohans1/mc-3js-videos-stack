@@ -8,18 +8,18 @@ const TITLE_MIN_W: f32 = 560.0
 
 /// The search box's place in the tree `draw` declares.
 pub fn search_field() -> ui.Id {
-    ui.key("root").child("shell").child("main").child("head").child("bar").child("search").child("inner").child("field")
+    ui.key("root").child("window").child("shell").child("main").child("head").child("bar").child("search").child("inner").child("field")
 }
 
 /// A text field with a sign before it and a hint inside until something is typed. A native field
 /// draws its own hint.
-pub fn input(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, key: str, w: ui.Sizing, sign: str, hint: str, value: str, room: f32, send: |move str| -> app.Msg) {
+pub fn input(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, box: ui.StyleId, key: str, w: ui.Sizing, sign: str, hint: str, value: str, room: f32, send: |move str| -> app.Msg) {
     let lead: f32 = 34.0
-    v.stack(key, ui.Box { w, h: .Fixed(INPUT_H), style: look.box }, |mut v| {
+    v.stack(key, ui.Box { w, h: .Fixed(INPUT_H), style: box }, |mut v| {
         v.row("inner", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 10.0, top: 0.0, right: 10.0, bottom: 0.0, specified: true } }, |mut v| {
             // The field's own text starts 10 points in.
             v.text_box("sign", sign, .Fixed(lead - 20.0), .Fixed(24.0), look.sign)
-            v.field("field", hint, value, ui.FieldSpec { w: .Fill, h: .Fixed(INPUT_H), style: look.field }, send)
+            v.field("field", hint, value, ui.FieldSpec { w: .Fill, h: .Fixed(INPUT_H - 2.0), style: look.field }, send)
         })
         if value.is_empty() && !s.native {
             v.row("hint", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: lead, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }, |mut v| {
@@ -127,14 +127,14 @@ pub fn head(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, frame: app
                 .Noted => "Search my notes"
                 .Folder { .. } => "Search in ${app.scope_title(s.scope)}"
             }
-            app.input(s, mut v, look, "search", .Fixed(search_w), "⌕", hint, s.query, search_w, |move text| .Query(move text))
+            app.input(s, mut v, look, look.box, "search", .Fixed(search_w), "⌕", hint, s.query, search_w, |move text| .Query(move text))
         })
         for r in 0..frame.chips.rows.len() {
             let row: view Vec<app.Chip> = frame.chips.rows[r]
             v.row_at("chips", r, ui.Box { h: .Fixed(app.CHIP_H + app.CHIP_GAP), gap: app.CHIP_GAP }, |mut v| {
                 for i in 0..row.len() { chip(s, mut v, look, row[i], i) }
                 if frame.chips.hidden > 0 && r + 1 == frame.chips.rows.len() {
-                    v.button_box("more", "+${frame.chips.hidden} more", .Fixed(app.MORE_W), .Fixed(app.CHIP_H), look.quiet, .MoreChips)
+                    v.button_box("more", "Show ${frame.chips.hidden} more", .Fixed(app.MORE_W), .Fixed(app.CHIP_H), look.quiet, .MoreChips)
                 }
             })
         }

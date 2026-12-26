@@ -5,6 +5,8 @@ const PAD: f32 = 20.0
 const LINE_H: f32 = 19.0
 const LABEL_W: f32 = 92.0
 const HINT_W: f32 = 50.0
+/// About 75 letters: a longer line is hard to follow back.
+const MEASURE: f32 = 490.0
 /// Around a line of facts, so that its hover shows.
 const FACT_PAD: f32 = 8.0
 
@@ -99,7 +101,7 @@ priv fn facts(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, 
     let copied_w = w - LABEL_W - HINT_W - FACT_PAD * 2.0
     let told_w = copied_w + HINT_W
 
-    if !r.about.is_empty() { paragraph(mut v, "about", s.fonts.wrapped(r.about, w - FACT_PAD * 2.0, app.BODY, 0), look.soft) }
+    if !r.about.is_empty() { paragraph(mut v, "about", s.fonts.wrapped(r.about, std.num.min(w - FACT_PAD * 2.0, MEASURE), app.BODY, 0), look.soft) }
 
     let uses: Vec<Fact> = []
     if !r.cli.is_empty() { uses.push(copied(s, copied_w, "Command", r.cli)) }
@@ -130,19 +132,21 @@ priv fn facts(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, 
 
 priv fn title_bar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, selected: app.Selected, inner: f32) {
     let row: view protocol.Row = selected.row
-    let button = ui.Sizing.Fixed(30.0)
+    // Under a finger they are larger.
+    let side: f32 = if s.width < 720.0 { 40.0 } else { 30.0 }
+    let button = ui.Sizing.Fixed(side)
     let listed = selected.at.is_some() && s.rows.known
     let place = if selected.at is .Some(at) && s.rows.known { "${app.counted(at + 1)} of ${app.counted(s.rows.total)}" } else { "" }
     let place_w: f32 = if listed { s.fonts.width(place, app.SMALL) + 8.0 } else { 0.0 }
-    let room = inner - place_w - if listed { 104.0 } else { 40.0 }
+    let room = inner - place_w - if listed { side * 3.0 + 14.0 } else { side + 10.0 }
     let names: Vec<str> = if row.title.is_empty() { ["Opening…"] } else { s.fonts.wrapped(row.title, room, app.NAME, 3) }
     let more = (names.len() - 1).to_f32() * 20.0
     v.row("head", ui.Box { w: .Fill, h: .Fixed(app.BAR_H + more), gap: 4.0, align: .Center, style: look.side, pad: ui.Insets { left: PAD, top: 0.0, right: PAD - 8.0, bottom: 0.0, specified: true } }, |mut v| {
-        v.col("words", ui.Box { w: .Fill, gap: 2.0 }, |mut v| {
+        v.col("words", ui.Box { w: .Fill }, |mut v| {
             for i in 0..names.len() {
                 v.row_ix(i, ui.Box { h: .Fixed(20.0) }, |mut v| { v.text_box("name", names[i], .Fill, .Fixed(20.0), look.name) })
             }
-            v.row("where", ui.Box { h: .Fixed(16.0) }, |mut v| {
+            v.row("where", ui.Box { h: .Fixed(24.0), align: .Center }, |mut v| {
                 if !row.path.is_empty() {
                     v.on_click(.Pick(.Folder { path: row.path.clone() }))
                     v.describe(0u8, "Go to this folder")
@@ -163,23 +167,21 @@ priv fn title_bar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, sele
 }
 
 /// The note, in one box that grows with it: the line one types in, and under it the whole of a note
-/// too long for that line, since the web host has no field of several lines.
-priv fn note(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, selected: app.Selected, inner: f32) {
-    let state = match selected.kept {
-        .Same => ""
-        .Typed | .Sent => "Saving…"
-        .Saved => "Saved"
-        .Refused => "Not saved"
+/// too long for that line, since the web host has no field of several lines. While nobody can write
+/// there, the box holds no field: it says why, since when, and keeps the words in sight.
+priv fn note(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, row: protocol.Row, inner: f32) {
+    if app.locked(s, row.uid) is .Some(why) {
+        locked_note(s, mut v, look, row, why, inner)
+        return
     }
-    let refused = selected.kept == .Refused
+    let text = app.note_of(s, row)
+    let state = app.progress(s, row.uid)
     let state_w: f32 = if state.is_empty() { 0.0 } else { 64.0 }
-    let again_w: f32 = if refused { 84.0 } else { 0.0 }
-    let whole = s.fonts.wrapped(selected.draft, inner - 24.0, app.BODY, std.num.max((s.height * 0.25 / LINE_H).to_u64(), 3))
+    let whole = s.fonts.wrapped(text, inner - 24.0, app.BODY, note_lines(s))
     v.col("note box", ui.Box { style: look.box }, |mut v| {
         v.row("note row", ui.Box { h: .Fixed(app.INPUT_H), align: .Center, gap: 4.0 }, |mut v| {
-            app.input(s, mut v, look, "note", .Fill, "✎", "Write a note for the AI", selected.draft, inner - state_w - again_w, |move text| .Note(move text))
-            if state_w > 0.0 { v.text_box("state", state, .Fixed(state_w), .Fixed(16.0), if refused { look.warning } else { look.small_right }) }
-            if refused { v.button_box("again", "Try again", .Fixed(again_w), .Fixed(app.INPUT_H - 6.0), look.button, .SaveAgain) }
+            app.input(s, mut v, look, look.ink, "note", .Fill, "✎", "Write a note for the AI", text, inner - state_w, |move text| .Note(move text))
+            if state_w > 0.0 { v.text_box("state", state, .Fixed(state_w), .Fixed(16.0), look.small_right) }
             v.spacer("end", .Fixed(6.0), .Fill)
         })
         if whole.len() > 1 {
@@ -187,6 +189,47 @@ priv fn note(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, selected:
                 for i in 0..whole.len() {
                     v.row_ix(i, ui.Box { h: .Fixed(LINE_H) }, |mut v| { v.text_box("line", whole[i], .Fill, .Fixed(LINE_H), look.soft) })
                 }
+            })
+        }
+    })
+}
+
+/// A long note gets a quarter of the window, and no more.
+priv fn note_lines(s: app.Model) -> u64 { std.num.max((s.height * 0.25 / LINE_H).to_u64(), 3) }
+
+/// One version of a note under a name of its own, with what can be done with it.
+priv fn version(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, name: str, text: str, w: f32) {
+    let lines = s.fonts.wrapped(if text.is_empty() { "(empty)" } else { text.clone() }, w - 82.0, app.BODY, note_lines(s))
+    let done = s.copied && s.copy_of == name
+    v.row(name, ui.Box { gap: 8.0 }, |mut v| {
+        v.col("words", ui.Box { gap: 2.0 }, |mut v| {
+            v.row("name", ui.Box { h: .Fixed(16.0) }, |mut v| { v.text_box("text", name, .Fill, .Fixed(16.0), look.label) })
+            for i in 0..lines.len() {
+                v.row_ix(i, ui.Box { h: .Fixed(LINE_H) }, |mut v| { v.text_box("line", lines[i], .Fill, .Fixed(LINE_H), look.body) })
+            }
+        })
+        v.button_box("copy", if done { "✓ Copied" } else { "Copy" }, .Fixed(74.0), .Fixed(30.0), look.button, .Copy { of: name.clone(), text: text.clone() })
+        v.describe(0u8, "Copy: $name")
+    })
+}
+
+priv fn locked_note(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, row: protocol.Row, why: app.Locked, inner: f32) {
+    let w = inner - 24.0
+    let text = app.note_of(s, row)
+    let titles = s.fonts.wrapped(why.title, w, app.STRONG, 3)
+    let details = s.fonts.wrapped(why.detail, w, app.BODY, 4)
+    v.col("note box", ui.Box { style: look.locked, gap: 8.0, pad: ui.Insets.all(12.0) }, |mut v| {
+        v.col("why", ui.Box { gap: 2.0 }, |mut v| {
+            for i in 0..titles.len() { v.row_ix(i, ui.Box { h: .Fixed(LINE_H) }, |mut v| { v.text_box("line", titles[i], .Fill, .Fixed(LINE_H), look.strong) }) }
+            for i in 0..details.len() { v.row_ix(titles.len() + i, ui.Box { h: .Fixed(LINE_H) }, |mut v| { v.text_box("line", details[i], .Fill, .Fixed(LINE_H), look.soft) }) }
+        })
+        if !text.is_empty() || why.choice { version(s, mut v, look, "Your note", text, w) }
+        if why.choice {
+            version(s, mut v, look, "The other version", s.desk.theirs(row.uid), w)
+            v.row("choices", ui.Box { h: .Fixed(34.0), gap: 8.0 }, |mut v| {
+                v.button_box("mine", "Keep mine", .Fill, .Fill, look.button, .ChooseNote(.Mine))
+                v.button_box("theirs", "Keep the other", .Fill, .Fill, look.button, .ChooseNote(.Theirs))
+                v.button_box("both", "Keep both", .Fill, .Fill, look.accent, .ChooseNote(.Both))
             })
         }
     })
@@ -206,9 +249,16 @@ pub fn panel(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, selected:
                 } else {
                     v.rect("copy soon", ui.Box { w: .Fill, h: .Fill, style: look.picture })
                 }
+                if !s.desk.can_write() {
+                    v.row("favorite closed", ui.Box { w: .Fixed(132.0), h: .Fill, align: .Center, style: look.closed }, |mut v| {
+                        v.text_box("text", if row.favorite { "★ Favourite" } else { "☆ Favourite" }, .Fill, .Fixed(18.0), look.closed_text)
+                    })
+                    return
+                }
                 v.button_box("favorite", if row.favorite { "★ Favourite" } else { "☆ Favourite" }, .Fixed(132.0), .Fill, if row.favorite { look.button_on } else { look.button }, .ToggleFavorite)
+                v.describe(ui.SELECTABLE | if row.favorite { ui.SELECTED } else { 0u8 }, "Favourite")
             })
-            note(s, mut v, look, selected, inner)
+            note(s, mut v, look, row, inner)
             v.scroll("facts", ui.Box { h: .Fill, pad: ui.Insets { left: 0.0, top: 4.0, right: 0.0, bottom: 28.0, specified: true } }, |mut v| {
                 if selected.detail is .Some(known) {
                     v.col("known", ui.Box { gap: 14.0, style: look.arriving }, |mut v| {

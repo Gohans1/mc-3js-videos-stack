@@ -112,6 +112,7 @@ test "details of an item that is no longer open are ignored" {
 
 test "a favourite shows on the card at once and is sent to the server" {
     let model = loaded(300)
+    alive_at(mut model, 100_000)
     app.update(mut model, .Open(3))
     model.outbox.clear()
     app.update(mut model, .ToggleFavorite)
@@ -119,30 +120,54 @@ test "a favourite shows on the card at once and is sent to the server" {
     assert model.outbox == [.SetFavorite { uid: "item-3", favorite: true }]
 }
 
+/// The server answers that it can write.
+priv fn alive_at(mut model: app.Model, now: i64) {
+    app.receive(mut model, .Tick { now })
+    app.receive(mut model, .Heard { now, beat: alive.Beat { ok: true } })
+}
+
+/// What was sent to the server and to the device's own store, without the questions between.
+priv fn sent(mut model: app.Model) -> Vec<app.Effect> {
+    let out: Vec<app.Effect> = []
+    for effect in std.mem.take(mut model.outbox) { if effect is .SetNote { .. } || effect is .SetFavorite { .. } { out.push(effect.clone()) } }
+    out
+}
+
+priv fn kept(mut model: app.Model) -> str {
+    let last = ""
+    for effect in std.mem.take(mut model.outbox) { if effect is .Keep { draft, .. } { last = draft.clone() } }
+    last
+}
+
 test "a note is saved once after typing stops, or when the item closes" {
     let model = loaded(300)
+    alive_at(mut model, 100_000)
     app.update(mut model, .Open(3))
-    model.outbox.clear()
     app.update(mut model, .Note("wide"))
     let first = model.edits
     app.update(mut model, .Note("wide shot"))
     app.update(mut model, .SaveNote(first))
-    assert model.outbox.is_empty()
+    assert sent(mut model).is_empty()
     app.update(mut model, .SaveNote(model.edits))
-    assert model.outbox == [.SetNote { uid: "item-3", note: "wide shot" }]
+    assert sent(mut model) == [.SetNote { uid: "item-3", base: "", note: "wide shot" }]
+    app.receive(mut model, .Marked { uid: "item-3", mine: protocol.Mine { note: "wide shot" } })
     app.update(mut model, .Note("closer"))
-    model.outbox.clear()
     app.update(mut model, .CloseDetail)
-    assert model.outbox == [.SetNote { uid: "item-3", note: "closer" }, .Closed, .Address { path: "all" }]
+    assert sent(mut model) == [.SetNote { uid: "item-3", base: "wide shot", note: "closer" }]
 }
 
-test "someone else's note does not overwrite the one being typed" {
+test "someone else's note does not overwrite the one being typed, and a person chooses" {
     let model = loaded(300)
+    alive_at(mut model, 100_000)
     app.update(mut model, .Open(3))
     app.update(mut model, .Note("mine"))
     app.receive(mut model, .Marked { uid: "item-3", mine: protocol.Mine { lists: ["default"], note: "theirs" } })
-    assert model.selected is .Some(open) && open.draft == "mine" && open.row.favorite
+    assert model.selected is .Some(open) && app.note_of(model, open.row) == "mine" && open.row.favorite
+    assert app.locked(model, "item-3") is .Some(asks) && asks.choice
     assert model.rows.at(3) is .Some(card) && card.note == "theirs"
+    let _ = sent(mut model)
+    app.update(mut model, .ChooseNote(.Both))
+    assert sent(mut model) == [.SetNote { uid: "item-3", base: "theirs", note: "theirs / mine" }]
 }
 
 test "an address opens its folder or its item" {
@@ -277,53 +302,66 @@ test "folder chips fit their row, and the rest are a click away" {
 
 test "a note is called saved only once the server answers with it" {
     let model = loaded(50)
+    alive_at(mut model, 100_000)
     app.update(mut model, .Open(3))
     app.update(mut model, .Note("keep me"))
     app.update(mut model, .SaveNote(model.edits))
-    assert model.selected is .Some(sent) && sent.kept == .Sent
     app.receive(mut model, .Marked { uid: "item-3", mine: protocol.Mine { note: "older" } })
-    assert model.selected is .Some(waiting) && waiting.kept == .Sent && waiting.draft == "keep me"
+    assert app.progress(model, "item-3") == "Saving…"
+    assert model.selected is .Some(waiting) && app.note_of(model, waiting.row) == "keep me"
     app.receive(mut model, .Marked { uid: "item-3", mine: protocol.Mine { note: "keep me" } })
-    assert model.selected is .Some(taken) && taken.kept == .Saved
+    assert app.progress(model, "item-3") == "Saved" && kept(mut model) == ""
     assert model.rows.at(3) is .Some(card) && card.note == "keep me"
 }
 
-test "a note the server refused stays, and goes again when the server is back" {
+test "a dead server closes the note and the star, keeps the words, and takes them once it is back" {
     let model = loaded(50)
+    alive_at(mut model, 100_000)
     app.update(mut model, .Open(3))
     app.update(mut model, .Note("keep me"))
-    app.update(mut model, .CloseDetail)
-    app.receive(mut model, .NoteFailed { uid: "item-3", note: "keep me" })
-    app.update(mut model, .Open(3))
-    assert model.selected is .Some(open) && open.kept == .Refused && open.draft == "keep me"
-    model.outbox.clear()
-    app.update(mut model, .SaveAgain)
-    assert model.outbox == [.SetNote { uid: "item-3", note: "keep me" }]
-    app.receive(mut model, .NoteFailed { uid: "item-3", note: "keep me" })
-    app.receive(mut model, .NoteFailed { uid: "item-9", note: "other" })
-    model.outbox.clear()
-    app.receive(mut model, .Online { yes: true })
-    assert model.outbox == [.SetNote { uid: "item-3", note: "keep me" }, .SetNote { uid: "item-9", note: "other" }]
-    assert model.refused.is_empty()
+    app.update(mut model, .SaveNote(model.edits))
+    let _ = sent(mut model)
+    app.receive(mut model, .NoteLost { uid: "item-3" })
+    app.receive(mut model, .Tick { now: 101_000 })
+    app.receive(mut model, .Missed { now: 101_010 })
+    app.receive(mut model, .Missed { now: 101_020 })
+    assert app.locked(model, "item-3").is_some() && app.locked(model, "item-9").is_some()
+    app.update(mut model, .ToggleFavorite)
+    assert sent(mut model).is_empty()
+    assert model.selected is .Some(open) && !open.row.favorite && app.note_of(model, open.row) == "keep me"
+    alive_at(mut model, 130_000)
+    assert sent(mut model) == [.SetNote { uid: "item-3", base: "", note: "keep me" }]
+    app.receive(mut model, .Marked { uid: "item-3", mine: protocol.Mine { note: "keep me" } })
+    assert app.locked(model, "item-3").is_none()
 }
 
-test "words typed after a refused note are not marked refused" {
+test "a full disk says so in place of the field, and the words stay on the device" {
     let model = loaded(50)
+    alive_at(mut model, 100_000)
     app.update(mut model, .Open(3))
-    app.update(mut model, .Note("one"))
+    app.update(mut model, .Note("keep me"))
+    let stored = kept(mut model)
     app.update(mut model, .SaveNote(model.edits))
-    app.update(mut model, .Note("one two"))
-    app.receive(mut model, .NoteFailed { uid: "item-3", note: "one" })
-    assert model.selected is .Some(open) && open.kept == .Typed && open.draft == "one two"
+    app.receive(mut model, .NoteRefused { uid: "item-3", why: "the disk is full" })
+    assert app.locked(model, "item-3") is .Some(says) && says.title.contains("the disk is full")
+    // The page is loaded again.
+    let again = loaded(50)
+    app.receive(mut again, .Restored { draft: stored })
+    app.update(mut again, .Open(3))
+    assert again.selected is .Some(open) && app.note_of(again, open.row) == "keep me"
+    alive_at(mut again, 200_000)
+    assert sent(mut again) == [.SetNote { uid: "item-3", base: "", note: "keep me" }]
 }
 
 test "a favourite the server refused goes back to what it was" {
     let model = loaded(50)
+    alive_at(mut model, 100_000)
     app.update(mut model, .Open(3))
     app.update(mut model, .ToggleFavorite)
-    app.receive(mut model, .FavoriteFailed { uid: "item-3", favorite: true })
+    app.receive(mut model, .FavoriteFailed { uid: "item-3", favorite: true, why: "the disk is full" })
     assert model.selected is .Some(open) && !open.row.favorite
     assert model.rows.at(3) is .Some(card) && !card.favorite
+    assert !model.desk.can_write()
 }
 
 /// Answers the waiting search with `items`.
@@ -345,4 +383,41 @@ test "the open item has its own place in new results, or none" {
     app.update(mut model, .Query("thirty"))
     answer(mut model, 200, [row(30)])
     assert model.selected is .Some(gone) && gone.at.is_none()
+}
+
+priv fn told(mut model: app.Model) -> Vec<str> {
+    app.plan(mut model, WIDTH, HEIGHT)
+    let out: Vec<str> = []
+    for effect in std.mem.take(mut model.outbox) {
+        if effect is .Announce { text, .. } { out.push(text.clone()) }
+        if effect is .Title { text } { out.push(text.clone()) }
+    }
+    out
+}
+
+test "the window is named after what is open, and what changes by itself is said once" {
+    let model = loaded(50)
+    alive_at(mut model, 100_000)
+    let _ = told(mut model)
+    app.update(mut model, .Open(3))
+    assert told(mut model) == ["Item 3 – Blood Studio"]
+    app.receive(mut model, .Missed { now: 101_000 })
+    app.receive(mut model, .Missed { now: 101_010 })
+    assert told(mut model) == ["Not connected: nothing can be written now"]
+    assert told(mut model).is_empty()
+    alive_at(mut model, 102_000)
+    assert told(mut model) == ["Connected. Writing is open again."]
+}
+
+test "a note whose item is gone stays until the clipboard has it" {
+    let model = loaded(50)
+    alive_at(mut model, 100_000)
+    app.update(mut model, .Open(3))
+    app.update(mut model, .Note("words"))
+    app.update(mut model, .CloseDetail)
+    app.receive(mut model, .NoteGone { uid: "item-3" })
+    app.update(mut model, .Rescue("item-3"))
+    assert model.desk.text("item-3") == .Some("words")
+    app.receive(mut model, .Copied)
+    assert model.desk.text("item-3").is_none() && kept(mut model) == ""
 }

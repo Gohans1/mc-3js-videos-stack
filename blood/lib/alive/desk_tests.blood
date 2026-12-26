@@ -158,12 +158,18 @@ test "a text whose place is gone stays, and does not lock the others" {
     let _ = d.send("a")
     d.orphaned("a")
     assert d.can_write() && d.text("a") == .Some("words") && d.stored("a").is_some() && d.due().is_empty()
+    assert !d.can_edit("a") && d.can_edit("b") && d.unsettled() == ["a"]
+    d.forget("a")
+    assert d.stored("a").is_none() && d.unsettled().is_empty()
 }
 
-test "waking up locks without a word, and opens with the first answer" {
+test "a check after waking up closes writing when the answer is late, and holds the words before it" {
     let d = open()
-    let _ = d.line.wake(500_000)
-    assert !d.can_write() && d.notice().is_none()
-    d.line.heard(500_030, Beat { ok: true })
-    assert d.can_write()
+    let _ = d.line.wake(600_000)
+    d.write("a", "", "early")
+    assert d.can_edit("a") && d.send("a").is_none()
+    let _ = d.line.tick(601_000)
+    assert !d.can_edit("a") && d.notice().is_some()
+    d.line.heard(601_500, Beat { ok: true })
+    assert d.can_edit("a") && d.send("a").is_some()
 }

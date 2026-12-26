@@ -13,7 +13,7 @@ pub const CHIP_GAP: f32 = 6.0
 const CHIPS_END: f32 = 12.0
 const CHIP_PAD: f32 = 12.0
 /// The button that shows the rest of the chips.
-pub const MORE_W: f32 = 84.0
+pub const MORE_W: f32 = 104.0
 const CHIP_ROWS: u64 = 2
 /// A window this narrow shows one thing at a time.
 const NARROW_W: f32 = 720.0
@@ -27,6 +27,8 @@ pub struct Frame {
     pub alone: bool
     pub panel_w: f32
     pub main_w: f32
+    /// What the message across the window takes.
+    pub banner_h: f32
     pub head_h: f32
     pub chips: app.Chips
 }
@@ -101,7 +103,7 @@ pub fn frame_of(s: app.Model, width: f32) -> app.Frame {
     let chips = app.chips_of(s, main_w - EDGE * 2.0)
     let rows = chips.rows.len().to_f32()
     let head_h = BAR_H + if rows > 0.0 { rows * (CHIP_H + CHIP_GAP) - CHIP_GAP + CHIPS_END } else { 0.0 }
-    app.Frame { side, alone: open && narrow, panel_w, main_w, head_h, chips }
+    app.Frame { side, alone: open && narrow, panel_w, main_w, head_h, banner_h: app.banner_h(s, width), chips }
 }
 
 /// Empty cards standing in for a folder whose first page is on its way.
@@ -109,14 +111,14 @@ const PLACEHOLDERS: u64 = 48
 
 /// How many cards to stand in: the folder says how many are coming.
 priv fn expected(s: app.Model) -> u64 {
-    if s.offline { return 0 }
+    if s.desk.line.state == .Lost { return 0 }
     if s.scope is .Folder { path } && app.folder_at(s.folders, path) is .Some(i) { return std.num.min(s.folders[i].count, PLACEHOLDERS) }
     PLACEHOLDERS
 }
 
 pub fn grid_of(s: app.Model, frame: app.Frame, height: f32) -> app.Grid {
     let count = if s.rows.known { s.rows.total } else { app.expected(s) }
-    app.Grid.of(count, frame.main_w, height - frame.head_h, s.scroll)
+    app.Grid.of(count, frame.main_w, height - frame.banner_h - frame.head_h, s.scroll)
 }
 
 /// The card grid `draw` declares in a `width` by `height` window.

@@ -19,6 +19,7 @@ priv fn open_app(args: Args, config: catalog.Config) -> server.App needs { std.s
             repo: config.repo.clone()
             assets: server.load_assets(args.dir)?
             pictures: config.pictures.clone()
+            pulse: alive_server.Pulse.of("${config.repo}/favorites", ["${config.repo}/favorites/notes.jsonl", "${config.repo}/favorites/default.json"])
         }
     } catch {
         std.sys.IoError { kind, path, .. } => fail Stop { message: "cannot read $path: $kind (build the app first)" },

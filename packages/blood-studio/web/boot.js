@@ -1,11 +1,13 @@
 import { start } from './host.js'
 import { createPortals } from './portals.js'
+import { openDrafts, watchServer } from './alive.js'
 import { bindTouchScroll, bindShortcuts } from './input.js'
 
 const RETRY_MS = 2000
-const TROUBLE_MS = 6000
 const COUNT_AGAIN_MS = 300
-const NO_CLIPBOARD = 'Nothing was copied: the browser keeps this page from the clipboard.'
+/** Longer than the server waits for a file that another program holds. */
+const SAVE_WITHIN_MS = 8000
+const NO_CLIPBOARD = 'Nothing was copied. Allow this page to use the clipboard, then copy again.'
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 const surface = document.getElementById('surface')
@@ -46,26 +48,17 @@ function push(inbound) {
   app.send()
 }
 
-let trouble = 0
-let online = true
-
-/** Says so once each time it changes; the app keeps what could not be saved until the server is back. */
-function reachable(yes) {
-  if (online === yes) return
-  online = yes
-  push({ Online: { yes } })
-}
-
+let troubled = false
+/** Stays until somebody closes it or something loads again. */
 function tell(text) {
-  clearTimeout(trouble)
+  troubled = text !== ''
   push({ Trouble: { text } })
 }
 
 function report(error) {
   // `fetch` throws this when nothing answers at all.
-  if (error instanceof TypeError) return reachable(false)
+  if (error instanceof TypeError) return server.wake()
   tell(error.message)
-  trouble = setTimeout(tell, TROUBLE_MS, '')
 }
 
 function measureFonts() {
@@ -93,15 +86,15 @@ function drain(capacity = 4096) {
 
 async function readJson(path, signal) {
   const response = await fetch(path, { signal })
-  reachable(true)
-  if (!response.ok) throw Error(`The studio server refused this (${response.status})`)
+  if (!response.ok) throw Error(`Unable to load this (${response.status}). Reload the page to try again.`)
+  if (troubled) tell('')
   return response.json()
 }
 
 /** The server's own words when it has some. */
 async function reasonIn(response) {
   const said = await response.json().catch(() => null)
-  return said?.message ?? `The change was not saved (${response.status})`
+  return said?.message ?? `the server answers ${response.status}`
 }
 
 async function mark(change) {
@@ -109,9 +102,33 @@ async function mark(change) {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ ...change, by: 'human' }),
+    signal: AbortSignal.timeout(SAVE_WITHIN_MS),
   })
-  if (!response.ok) throw Error(await reasonIn(response))
-  push({ Item: { detail: await response.json() } })
+  if (response.ok) push({ Item: { detail: await response.json() } })
+  return response
+}
+
+async function setFavorite(change) {
+  let why = ''
+  try {
+    const response = await mark(change)
+    if (response.ok) return
+    why = await reasonIn(response)
+  } catch {}
+  push({ FavoriteFailed: { ...change, why } })
+}
+
+async function setNote(change) {
+  const { uid } = change
+  try {
+    const response = await mark(change)
+    if (response.ok) return
+    if (response.status === 404) return push({ NoteGone: { uid } })
+    if (response.status === 412) return push({ NoteChanged: { uid, theirs: (await response.json()).theirs } })
+    push({ NoteRefused: { uid, why: await reasonIn(response) } })
+  } catch {
+    push({ NoteLost: { uid } })
+  }
 }
 
 async function load({ generation, offset, limit, path, q, fav, noted }) {
@@ -163,20 +180,20 @@ const PERFORM = {
     opening.abort()
     portals.clear()
   },
-  SetFavorite: change => mark(change).catch(error => {
-    push({ FavoriteFailed: change })
-    report(error)
-  }),
-  SetNote: change => mark(change).catch(error => {
-    push({ NoteFailed: change })
-    report(error)
-  }),
+  SetFavorite: setFavorite,
+  SetNote: setNote,
+  Ask: () => server.ask(),
+  Title({ text }) { document.title = text },
+  Announce: ({ text, urgent }) => app.announce(text, !urgent),
+  Keep: draft => drafts.keep(draft),
   Copy: ({ text }) => navigator.clipboard.writeText(text).then(() => push('Copied'), () => report(Error(NO_CLIPBOARD))),
   Visit: ({ url }) => { window.open(url, '_blank', 'noopener') },
   Address({ path }) {
     if (location.hash !== hashOf(path)) history.pushState(null, '', hashOf(path))
   },
 }
+
+const drafts = await openDrafts()
 
 app = await start({
   onFrame(frame) {
@@ -185,6 +202,9 @@ app = await start({
     queueMicrotask(() => app && drain())
   },
 })
+
+const server = watchServer(push)
+await drafts.restore(draft => push({ Restored: { draft } }))
 
 // The browser keeps showing where the keyboard is after a click that follows typing.
 const usesPointer = yes => {
@@ -212,6 +232,10 @@ async function readFolders() {
   return version
 }
 
+const light = matchMedia('(prefers-color-scheme: light)')
+const scheme = () => push({ Scheme: { light: light.matches } })
+light.addEventListener('change', scheme)
+scheme()
 measureFonts()
 if (location.hash) route()
 // Without an answer now, the first event names a version that is not this one, and it is read then.
@@ -237,9 +261,9 @@ function listen() {
   events.addEventListener('mark', marked)
   events.addEventListener('hello', event => catalogChanged(JSON.parse(event.data).version).catch(report))
   events.addEventListener('catalog', event => catalogChanged(JSON.parse(event.data).version).catch(report))
-  events.onopen = () => reachable(true)
+  events.onopen = () => server.wake()
   events.onerror = () => {
-    reachable(false)
+    server.wake()
     // The browser tries again by itself, but not after an answer that was no event stream.
     if (events.readyState === EventSource.CLOSED) setTimeout(listen, RETRY_MS)
   }

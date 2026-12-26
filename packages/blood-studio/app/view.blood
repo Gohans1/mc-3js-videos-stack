@@ -7,19 +7,78 @@ pub const VIEWER_SLOT: u32 = 0x4000_0000
 
 /// What is wrong, over everything and in nobody's way.
 priv fn toast(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette) {
-    // Without any rows the message stands where they would be.
-    let lost = s.offline && s.rows.known
-    if s.trouble.is_empty() && !lost { return }
-    let text = s.fonts.fitted(if lost { "The studio server does not answer. Trying again…" } else { s.trouble.clone() }, std.num.min(s.width - 80.0, 560.0), app.BODY)
+    if s.trouble.is_empty() { return }
+    let close_w: f32 = 64.0
+    let lines = s.fonts.wrapped(s.trouble, std.num.min(s.width - 80.0 - close_w, 480.0), app.BODY, 4)
+    let w: f32 = 0.0
+    for line in lines { w = std.num.max(w, s.fonts.width(line, app.BODY)) }
     v.col("toast place", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets.all(24.0) }, |mut v| {
-        v.row("toast", ui.Box { w: .Fixed(s.fonts.width(text, app.BODY) + 32.0), h: .Fixed(38.0), align: .Center, pad: ui.Insets.xy(16.0, 0.0), style: look.toast }, |mut v| {
-            v.text_box("text", text, .Fill, .Fixed(18.0), look.warning_body)
+        v.row("toast", ui.Box { w: .Fixed(w + close_w + 36.0), h: .Fixed(lines.len().to_f32() * 19.0 + 20.0), align: .Center, gap: 8.0, pad: ui.Insets { left: 16.0, top: 0.0, right: 8.0, bottom: 0.0, specified: true }, style: look.toast }, |mut v| {
+            v.col("lines", ui.Box.fill(), |mut v| {
+                v.spacer("above", .Fill, .Fill)
+                for i in 0..lines.len() { v.row_ix(i, ui.Box { h: .Fixed(19.0) }, |mut v| { v.text_box("line", lines[i], .Fill, .Fixed(19.0), look.warning_body) }) }
+                v.spacer("below", .Fill, .Fill)
+            })
+            // It stays until somebody has read it.
+            v.button_box("close", "Close", .Fixed(close_w), .Fixed(28.0), look.quiet, .CloseTrouble)
         })
     })
 }
 
+priv struct Banner {
+    title: str
+    detail: str
+    /// The note that waits for a person.
+    note: str = ""
+}
+
+priv fn banner_of(s: app.Model) -> Option<Banner> {
+    if s.desk.notice() is .Some(notice) { return .Some(Banner { title: notice.title.clone(), detail: notice.detail.clone() }) }
+    for uid in s.desk.unsettled() {
+        if s.desk.stage(uid) == .Orphaned { return .Some(Banner { title: "The item of a note you wrote is gone", detail: "“${s.desk.text(uid) ?? ""}”", note: uid.clone() }) }
+        // The open item asks for itself.
+        let open = if s.selected is .Some(selected) { selected.row.uid == uid } else { false }
+        if !open { return .Some(Banner { title: "A note of yours was changed somewhere else too", detail: "Both versions are kept.", note: uid.clone() }) }
+    }
+    .None
+}
+
+priv fn is_stacked(width: f32) -> bool { width < 720.0 }
+
+/// What the banner takes from the window's height.
+pub fn banner_h(s: app.Model, width: f32) -> f32 {
+    if banner_of(s).is_none() { 0.0 } else if is_stacked(width) { 54.0 } else { 38.0 }
+}
+
+/// Across the whole window for as long as nothing can be written, or a note waits for a person.
+priv fn banner(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width: f32) {
+    let .Some(says) = banner_of(s) else { return }
+    let changed = s.desk.stage(says.note) == .Changed
+    let buttons: f32 = if says.note.is_empty() { 0.0 } else if changed { 96.0 } else { 144.0 }
+    let room = width - 40.0 - buttons
+    let title = s.fonts.fitted(says.title, room, app.STRONG)
+    let title_w = s.fonts.width(title, app.STRONG) + 4.0
+    v.row("banner", ui.Box { w: .Fill, h: .Fixed(banner_h(s, width)), align: .Center, gap: 12.0, pad: ui.Insets.xy(20.0, 0.0), style: look.banner }, |mut v| {
+        if is_stacked(width) {
+            v.col("words", ui.Box { w: .Fill, gap: 2.0 }, |mut v| {
+                v.row("title", ui.Box { h: .Fixed(18.0) }, |mut v| { v.text_box("text", title, .Fill, .Fixed(18.0), look.strong) })
+                v.row("detail", ui.Box { h: .Fixed(18.0) }, |mut v| { v.text_box("text", s.fonts.fitted(says.detail, room, app.BODY), .Fill, .Fixed(18.0), look.soft) })
+            })
+        } else {
+            v.text_box("title", title, .Fixed(title_w), .Fixed(18.0), look.strong)
+            v.text_box("detail", s.fonts.fitted(says.detail, std.num.max(room - title_w - 12.0, 0.0), app.BODY), .Fill, .Fixed(18.0), look.soft)
+        }
+        if says.note.is_empty() { return }
+        if changed {
+            v.button_box("choose", "Choose", .Fixed(84.0), .Fixed(28.0), look.button, .Show(says.note.clone()))
+            return
+        }
+        v.button_box("rescue", "Copy and remove", .Fixed(132.0), .Fixed(28.0), look.button, .Rescue(says.note.clone()))
+    })
+}
+
 pub fn draw(s: app.Model, mut v: ui.View<app.Msg>) {
-    let look = app.palette(mut v)
+    let look = app.palette(mut v, s.light)
     let width = v.width()
     let height = v.height()
     let frame = app.frame_of(s, width)
@@ -37,20 +96,23 @@ pub fn draw(s: app.Model, mut v: ui.View<app.Msg>) {
 
     // `root` has no background: it would cover the native window's web views.
     v.stack("root", ui.Box { w: .Fill, h: .Fill, style: look.ink }, |mut v| {
-        v.row("shell", ui.Box.fill(), |mut v| {
-            if frame.side { app.sidebar(s, mut v, look, false) }
-            if !frame.alone {
-                v.col("main", ui.Box { w: .Fill, h: .Fill, style: look.screen }, |mut v| {
-                    app.head(s, mut v, look, frame)
-                    let grid = app.grid_of(s, frame, height)
-                    v.stack("results", ui.Box.fill(), |mut v| {
-                        app.cards(s, mut v, look, frame, grid)
-                        app.scrollbar(mut v, look, grid)
-                        if grid.scroll > 0.0 { v.rect("edge", ui.Box { w: .Fill, h: .Fixed(1.0), style: look.line }) }
+        v.col("window", ui.Box.fill(), |mut v| {
+            banner(s, mut v, look, width)
+            v.row("shell", ui.Box.fill(), |mut v| {
+                if frame.side { app.sidebar(s, mut v, look, false) }
+                if !frame.alone {
+                    v.col("main", ui.Box { w: .Fill, h: .Fill, style: look.screen }, |mut v| {
+                        app.head(s, mut v, look, frame)
+                        let grid = app.grid_of(s, frame, height)
+                        v.stack("results", ui.Box.fill(), |mut v| {
+                            app.cards(s, mut v, look, frame, grid)
+                            app.scrollbar(mut v, look, grid)
+                            if grid.scroll > 0.0 { v.rect("edge", ui.Box { w: .Fill, h: .Fixed(1.0), style: look.line }) }
+                        })
                     })
-                })
-            }
-            if s.selected is .Some(selected) { app.panel(s, mut v, look, selected, frame.panel_w) }
+                }
+                if s.selected is .Some(selected) { app.panel(s, mut v, look, selected, frame.panel_w) }
+            })
         })
         toast(s, mut v, look)
         if !frame.side { app.drawer(s, mut v, look, width < 720.0) }

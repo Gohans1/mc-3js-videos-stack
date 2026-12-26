@@ -35,6 +35,19 @@ test "a note keeps the fields a later change leaves out and goes when nothing is
     }
 }
 
+test "a note is taken only on top of the one it was written on, and once" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        let on = |base: str, note: str| protocol.MarkChange { uid: "a", note: .Some(note.clone()), base: .Some(base.clone()) }
+        catalog.set_note("repo", on("", "one"))?
+        // The answer was lost and it comes again.
+        catalog.set_note("repo", on("", "one"))?
+        let written = try catalog.set_note("repo", on("", "other"))
+        assert written.is_err()
+        catalog.set_note("repo", on("one", "two"))?
+        assert catalog.load_marks("repo").notes.get_view("a") is .Some(a) && a.text == "two"
+    }
+}
+
 test "a notes file with a broken row refuses new notes instead of dropping the row" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
         std.sys.Fs.make_dir_all("repo/favorites")?

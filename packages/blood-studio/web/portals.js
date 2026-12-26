@@ -103,6 +103,8 @@ function createPictures(layer) {
   }
 }
 
+const meets = ([ax, ay, aw, ah], [bx, by, bw, bh]) => ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah
+
 function place(element, { rect: [x, y, w, h], clip: [cx, cy, cw, ch], radii }) {
   const { style, dataset } = element
   const size = `${w}x${h}`
@@ -217,7 +219,7 @@ export function createPortals(layer, { pictureAt, uidAt, onViewerEvent }) {
     sync(frame) {
       earlier = latest
       latest = frame.surfaces
-      const blocked = frame.modal || frame.controls.some(control => control.overlay)
+      const over = frame.controls.filter(control => control.overlay)
       const slots = new Set()
       let viewed = false
       for (const surface of frame.surfaces) {
@@ -225,6 +227,7 @@ export function createPortals(layer, { pictureAt, uidAt, onViewerEvent }) {
         if (surface.slotId === VIEWER_SLOT) {
           viewed = true
           place(embed(), surface)
+          const blocked = frame.modal || over.some(control => meets(control.rect, surface.rect))
           box.style.pointerEvents = blocked ? 'none' : 'auto'
           continue
         }

@@ -21,6 +21,35 @@ pub enum Reply {
 }
 
 const RETRY_S: i64 = 2
+/// Longer than the server waits for a file that another program holds.
+const SAVE_WITHIN_MS: u64 = 8000
+
+/// What the server says when it did not take a change.
+@derive(std.Json)
+priv struct Refusal {
+    message: str = ""
+    theirs: str = ""
+}
+
+priv fn refused(change: protocol.MarkChange, status: u16, body: str) -> app.Inbound {
+    let said = std.json.decode<Refusal>(body) catch { std.json.Bad { .. } => Refusal {} }
+    let why = if said.message.is_empty() { "the server answers $status" } else { said.message.clone() }
+    if change.favorite is .Some(favorite) { return .FavoriteFailed { uid: change.uid.clone(), favorite, why } }
+    match status {
+        404 => .NoteGone { uid: change.uid.clone() }
+        412 => .NoteChanged { uid: change.uid.clone(), theirs: said.theirs.clone() }
+        _ => .NoteRefused { uid: change.uid.clone(), why }
+    }
+}
+
+test "each refusal of a note is told apart" {
+    let note = protocol.MarkChange { uid: "a", note: .Some("mine"), base: .Some("") }
+    assert refused(note, 412, "{\"message\":\"changed\",\"theirs\":\"other\"}") is .NoteChanged { theirs: "other", .. }
+    assert refused(note, 409, "{\"message\":\"the disk is full\"}") is .NoteRefused { why: "the disk is full", .. }
+    assert refused(note, 404, "") is .NoteGone { .. }
+    let star = protocol.MarkChange { uid: "a", favorite: .Some(true) }
+    assert refused(star, 500, "not json") is .FavoriteFailed { favorite: true, .. }
+}
 
 /// The data of the `mark` event.
 @derive(std.Json)
@@ -92,7 +121,7 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                     tell(replies, .Folders { tree: index.tree.clone(), favorites: index.favorites, noted: index.noted })
                     tell(replies, .Changed)
                 } catch {
-                    http.ClientError.Request { .. } | http.ClientError.Response { .. } => tell(replies, .Trouble { text: "The list of folders did not load." })
+                    http.ClientError.Request { .. } | http.ClientError.Response { .. } => tell(replies, .Trouble { text: "The folders did not load. They load again as soon as the server answers." })
                 }
             }
             .Load { generation, path, q, fav, noted, offset, limit } => {
@@ -118,21 +147,26 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                     tell(replies, .Item { detail })
                     post(replies, .Show { uid: uid.clone(), command })
                 } catch {
-                    http.ClientError.Response { .. } => tell(replies, .Trouble { text: "This item is no longer in the catalog." })
-                    http.ClientError.Request { .. } => tell(replies, .Online { yes: false })
+                    http.ClientError.Response { .. } => tell(replies, .Trouble { text: "This item is no longer in the catalogue." })
+                    // The next tick tells.
+                    http.ClientError.Request { .. } => {}
                 }
             }
             .Mark { change } => {
                 try {
-                    let request = http.ClientRequest.post("$base/api/mark").with_json(change)
+                    let timeout = http.ClientTimeout { headers_ms: SAVE_WITHIN_MS, total_ms: SAVE_WITHIN_MS, ..http.ClientTimeout.default() }
+                    let request = http.ClientRequest.post("$base/api/mark").with_json(change).with_timeout(timeout)
                     let response = http.Client.execute(request)?.filter_status_ok()?
                     let detail = response.json<protocol.Detail>()?
                     tell(replies, .Item { detail })
                 } catch {
-                    http.ClientError.Request { .. } | http.ClientError.Response { .. } => {
-                        if change.favorite is .Some(favorite) { tell(replies, .FavoriteFailed { uid: change.uid.clone(), favorite }) }
-                        if change.note is .Some(note) { tell(replies, .NoteFailed { uid: change.uid.clone(), note: note.clone() }) }
-                        tell(replies, .Trouble { text: "The change was not saved." })
+                    http.ClientError.Response { status, body, .. } => tell(replies, refused(change, status, std.text.from_utf8_lossy(body.view_of())))
+                    http.ClientError.Request { .. } => {
+                        if change.favorite is .Some(favorite) {
+                            tell(replies, .FavoriteFailed { uid: change.uid.clone(), favorite, why: "" })
+                        } else {
+                            tell(replies, .NoteLost { uid: change.uid.clone() })
+                        }
                     }
                 }
             }
@@ -149,7 +183,6 @@ priv fn read_events(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std
     let config = http.StreamConfig { allow_http: true, allow_private_ips: true }
     let stream = http.HttpStream.open(request, config)?
     defer http.HttpStream.close(move stream)
-    tell(replies, .Online { yes: true })
     let parser = http.SseParser.new()
     loop {
         let .Some(event) = stream.next_sse(mut parser)? else { break }
@@ -169,7 +202,7 @@ priv fn read_events(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std
                 _ => {}
             }
         } catch {
-            std.json.Bad { .. } => tell(replies, .Trouble { text: "The studio server sent something this version does not read." })
+            std.json.Bad { .. } => tell(replies, .Trouble { text: "Blood Studio was updated. Close this window and open it again." })
         }
     }
 }
@@ -181,7 +214,8 @@ pub fn listen(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.
     let version = 0u64
     while !std.tasks.scope_cancelled() {
         try { read_events(base, jobs, replies, mut version)? } catch {
-            http.ClientError.Request { .. } | http.ClientError.Response { .. } => tell(replies, .Online { yes: false })
+            // The ticks tell whether the server is there.
+            http.ClientError.Request { .. } | http.ClientError.Response { .. } => {}
         }
         std.sys.Clock.sleep(std.time.seconds(1))
     }

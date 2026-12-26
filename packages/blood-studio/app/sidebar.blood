@@ -96,7 +96,7 @@ pub fn sidebar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, touch: 
 pub fn drawer(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, touch: bool) {
     let out = v.spring("drawer", if s.drawer { 1.0 } else { 0.0 }, ui.motion.GLIDE)
     if out <= 0.0 { return }
-    let scrim = v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(ui.Color.from_rgb(0x000000, 0.56 * out)) })
+    let scrim = app.scrim(mut v, out)
     let edge = v.style(ui.Style { clip_children: true })
     v.stack("drawer", ui.Box { w: .Fill, h: .Fill, style: scrim }, |mut v| {
         v.describe_dialog()

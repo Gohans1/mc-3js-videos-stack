@@ -54,6 +54,8 @@ export function bindTouchScroll(surface, send) {
     if (!touch || event.pointerId !== touch.id) return
     const { scrolling, samples, x, y } = touch
     touch = null
+    // A finger that is gone points at nothing: without this the last thing it touched stays lit.
+    setTimeout(send, 0, EV.move, 0, -16, -16)
     if (!scrolling) return
     const [t0, y0] = samples[0]
     const [t1, y1] = samples[samples.length - 1]

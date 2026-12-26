@@ -3,6 +3,8 @@ namespace alive
 
 /// While somebody types, their words go to the server at least this often.
 const SAVE_EVERY_MS: i64 = 3000
+/// A check that takes longer closes the fields and says so. Shorter than two ticks.
+const SHORT_CHECK_MS: i64 = 900
 
 @derive(Copy, Eq, Show)
 pub enum Stage {
@@ -65,16 +67,23 @@ pub struct Desk {
     priv drafts: Map<str, alive.Draft> = Map.new()
 }
 
-/// Whether fields, pens, buttons and shortcuts that write are open. They are locked while the
-/// server is unknown, gone or cannot write, and until it took what it refused before.
-pub fn Desk.can_write(d: alive.Desk) -> bool {
-    if d.line.state != .Open { return false }
-    for draft in d.drafts.values_view() { if draft.stage == .Failed { return false } }
-    true
+/// Whether fields, pens, buttons and shortcuts that write are open: while there is no `notice`. A
+/// check that has just begun closes nothing, so that coming back to a page does not take the
+/// keyboard away; what is written meanwhile is a draft, and goes nowhere before the answer.
+pub fn Desk.can_write(d: alive.Desk) -> bool { d.notice().is_none() }
+
+/// Whether the field or the drawing `id` is open: not while a person has to choose between two
+/// versions of it, nor when its place is gone.
+pub fn Desk.can_edit(d: alive.Desk, id: str) -> bool {
+    let stage = d.stage(id)
+    d.can_write() && stage != .Changed && stage != .Orphaned
 }
 
-/// Whether the text of `id` can be written: not while a person has to choose between two.
-pub fn Desk.can_edit(d: alive.Desk, id: str) -> bool { d.can_write() && d.stage(id) != .Changed }
+/// The server refused words it has not taken since.
+priv fn Desk.is_behind(d: alive.Desk) -> bool {
+    for draft in d.drafts.values_view() { if draft.stage == .Failed { return true } }
+    false
+}
 
 pub fn Desk.stage(d: alive.Desk, id: str) -> alive.Stage {
     if d.drafts.get_view(id) is .Some(draft) { draft.stage } else { .Untouched }
@@ -96,16 +105,24 @@ pub fn Desk.owes(d: alive.Desk, id: str) -> bool {
     stage != .Untouched && stage != .Saved
 }
 
-/// What to say where somebody writes; nothing while all is well. A check that has just begun is not
-/// worth a word.
+/// The texts that wait for a person: two versions, or a place that is gone.
+pub fn Desk.unsettled(d: alive.Desk) -> Vec<str> {
+    let out: Vec<str> = []
+    for id in d.drafts.keys_view() { if d.stage(id) == .Changed || d.stage(id) == .Orphaned { out.push(id.clone()) } }
+    out
+}
+
+/// What to say where somebody writes, while nothing can be written; nothing while all is well.
 pub fn Desk.notice(d: alive.Desk) -> Option<alive.Notice> {
     let l: view alive.Line = d.line
     let when = "Since ${alive.clock(l.since)} (${alive.lasting(l.now - l.since)})."
     match l.state {
-        .Checking => .None
+        .Checking => if l.now - l.since < SHORT_CHECK_MS { .None } else {
+            .Some(alive.Notice { title: "Checking the connection", detail: "Writing opens as soon as the server answers." })
+        }
         .Lost => .Some(alive.Notice { title: "Not connected: nothing can be written now", detail: "$when Writing opens by itself as soon as the server answers." })
         .Refusing => .Some(alive.Notice { title: "Nothing can be saved now: ${l.why}", detail: "$when Writing opens by itself as soon as saving works again." })
-        .Open => if d.can_write() { .None } else { .Some(alive.Notice { title: "Saving again", detail: "The server answers again and is taking what it could not take before." }) }
+        .Open => if !d.is_behind() { .None } else { .Some(alive.Notice { title: "Saving again", detail: "The server answers again and is taking what it could not take before." }) }
     }
 }
 
@@ -212,6 +229,9 @@ pub fn Desk.choose(mut d: alive.Desk, id: str, choice: alive.Choice, between: st
     draft.theirs = ""
     d.drafts.insert(id.clone(), move draft)
 }
+
+/// A person has copied an `Orphaned` text, or does not want it.
+pub fn Desk.forget(mut d: alive.Desk, id: str) { let _ = d.drafts.remove(id.clone()) }
 
 /// What the device keeps for `id`: a text for `restore`, or nothing once the server has it.
 pub fn Desk.stored(d: alive.Desk, id: str) -> Option<str> {

@@ -2,28 +2,34 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f1012">
+<meta name="theme-color" content="#0f1012" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfbfc" media="(prefers-color-scheme: light)">
 <title>Blood Studio</title>
 <link rel="icon" href="data:,">
 <style>
+  /* The colours of app/style.blood that the page itself needs. */
+  :root { color-scheme:light dark; --ground:light-dark(#fbfbfc,#0f1012); --ink:light-dark(#1a1b20,#ecedf0); --focus:light-dark(#3b46b4,#b4bdff); --coral:light-dark(#9c3410,#ff9d7a); --backdrop:#1d1e22 }
   * { box-sizing:border-box }
-  html,body { margin:0; height:100%; overflow:hidden; background:#0f1012; color-scheme:dark; font:13px system-ui,sans-serif }
-  #surface { position:relative; width:100%; height:100%; height:100dvh; overflow:hidden; user-select:none; touch-action:none; outline:none }
+  html,body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; background:var(--ground); font:13px system-ui,sans-serif }
+  body { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+  #surface { position:relative; width:100%; height:100%; overflow:hidden; user-select:none; touch-action:none; outline:none }
   #surface > canvas,#access,#access-overlay,:is(#access,#access-overlay) button,#portals { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
   :is(#access,#access-overlay) input { position:absolute; top:0; left:0; pointer-events:auto; user-select:text; touch-action:auto;
-    background:transparent; border:0; padding:0 10px; font:13px system-ui; color:#ecedf0; caret-color:#b4bdff; border-radius:6px; min-width:0 }
-  :is(#access,#access-overlay) button { background:none; padding:0; border:none; color:white }
+    background:transparent; border:0; padding:0 10px; font:13px system-ui; color:var(--ink); caret-color:var(--focus); border-radius:6px; min-width:0 }
+  :is(#access,#access-overlay) button { background:none; padding:0; border:none; color:var(--ink); -webkit-tap-highlight-color:transparent }
+  /* A phone zooms into a field with smaller letters. */
+  @media (pointer:coarse) { #surface :is(#access,#access-overlay) input { font-size:16px } }
   /* The frame goes around the whole box, whose sign stands in the 24 px before the field; 10 px follow it. */
   #surface :is(#access,#access-overlay) input { margin-left:-24px; padding:0 10px 0 24px; text-indent:10px; box-sizing:content-box }
-  #surface :is(#access,#access-overlay) input:focus-visible { outline:2px solid #b4bdff; outline-offset:-2px; border-radius:7px }
+  #surface :is(#access,#access-overlay) input:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; border-radius:7px }
   #surface[data-pointer] :is(#access,#access-overlay) button { outline:none }
-  #surface:not([data-pointer]) :is(#access,#access-overlay) button:focus-visible { outline:2px solid #b4bdff; outline-offset:-2px; border-radius:8px }
+  #surface:not([data-pointer]) :is(#access,#access-overlay) button:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; border-radius:8px }
   #portals { overflow:hidden }
   #portals > * { position:absolute; top:0; left:0; margin:0; display:block; will-change:transform }
-  #portals img { object-fit:cover; transition:opacity .16s ease }
-  #portals > div { background:#1d1e22; touch-action:none }
+  #portals img { object-fit:cover; outline:1px solid rgb(255 255 255 / .1); outline-offset:-1px; transition:opacity .16s ease }
+  #portals > div { background:var(--backdrop); touch-action:none }
   #portals > div:fullscreen { clip-path:none !important }
-  #error { position:fixed; left:12px; bottom:12px; color:#ffb6b5 }
+  #error { position:fixed; left:12px; bottom:12px; color:var(--coral) }
   #status, #counter, #stats, #renderer { display:none }
 </style>
 <div id="surface" data-manual="true" data-capture-scroll="true" role="group" aria-label="Blood Studio">

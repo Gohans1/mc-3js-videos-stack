@@ -4,7 +4,7 @@ namespace app
 /// The card of item `at`, in the tree `draw` declares.
 pub fn card_id(s: app.Model, at: u64) -> ui.Id {
     let cols = app.grid_in(s, s.width, s.height).cols
-    ui.key("root").child("shell").child("main").child("results").child("viewport").index(s.visits).child("cards").index(at / cols).index(at)
+    ui.key("root").child("window").child("shell").child("main").child("results").child("viewport").index(s.visits).child("cards").index(at / cols).index(at)
 }
 
 /// A kind in a person's words.
@@ -76,7 +76,7 @@ priv fn card(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, grid: app
                 v.surface_styled("picture", at.to_u32(), .Fill, .Fill, look.picture)
                 if row.picture.is_empty() {
                     v.col("missing", ui.Box { h: .Fill, justify: .Center }, |mut v| {
-                        v.text_box("kind", app.kind_name(row.kind), .Fill, .Fixed(16.0), look.small_center)
+                        v.text_box("kind", app.kind_name(row.kind), .Fill, .Fixed(16.0), look.on_picture)
                     })
                 }
             })
@@ -110,7 +110,7 @@ pub fn scrollbar(mut v: ui.View<app.Msg>, look: app.Palette, grid: app.Grid) {
 
 priv fn nothing(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width: f32) {
     let searched = !s.query.is_empty()
-    let away = s.offline && !s.rows.known
+    let away = s.desk.line.state == .Lost && !s.rows.known
     let (what, why) = if away {
         ("Blood Studio's server does not answer", "It may still be starting. This page goes on by itself as soon as it answers.")
     } else if searched {
@@ -138,7 +138,7 @@ priv fn nothing(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width:
 pub fn cards(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, frame: app.Frame, grid: app.Grid) {
     v.col("viewport", ui.Box { w: .Fill, h: .Fill }, |mut v| {
         v.describe(0u8, "Results")
-        if s.rows.known && s.rows.total == 0 || s.offline && !s.rows.known {
+        if s.rows.known && s.rows.total == 0 || s.desk.line.state == .Lost && !s.rows.known {
             nothing(s, mut v, look, frame.main_w)
             return
         }

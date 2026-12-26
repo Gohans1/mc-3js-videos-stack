@@ -257,7 +257,7 @@ pub fn Catalog.tree(c: catalog.Catalog) -> Vec<protocol.Node> {
 
 /// Stars, unstars or notes one item and answers it as it now is.
 pub fn Catalog.mark(mut c: catalog.Catalog, change: protocol.MarkChange) -> protocol.Detail
-    needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { catalog.Failed }
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { catalog.Failed, catalog.Changed }
 {
     let .Some(k) = c.by_uid.lookup(change.uid.clone()) else {
         fail catalog.Failed { message: "no item \"${change.uid}\"; find one with: blood-studio search <words>" }

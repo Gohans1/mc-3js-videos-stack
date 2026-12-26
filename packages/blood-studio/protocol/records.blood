@@ -166,6 +166,8 @@ pub struct MarkChange {
     pub favorite: Option<bool> = .None
     pub list: str = "default"
     pub note: Option<str> = .None
+    /// The note this one was written on top of. A file that holds neither is left as it is.
+    pub base: Option<str> = .None
     pub role: Option<str> = .None
     pub tags: Option<Vec<str>> = .None
     pub by: str = "human"

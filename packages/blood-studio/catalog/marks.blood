@@ -27,6 +27,9 @@ pub struct List {
     pub effects: Set<str>
 }
 
+/// The note is another one than the change was written on.
+pub struct Changed { pub theirs: str }
+
 pub struct Marks {
     pub lists: Vec<catalog.List> = []
     pub notes: Map<str, catalog.Note> = Map.new()
@@ -212,7 +215,7 @@ priv fn lock(file: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { catal
             if held.found && std.sys.Clock.wall().ns - held.modified > LOCK_STALE_NS { catalog.unlock(path) }
         }
         if std.sys.Clock.now() - started > LOCK_DEADLINE_NS {
-            fail catalog.Failed { message: "$file stayed locked for 5 s by another writer; try again" }
+            fail catalog.Failed { message: "another program is writing the same file ($file)" }
         }
         std.sys.Clock.sleep(std.time.millis(8 + (attempt % 14).to_i64()))
         continue(attempt + 1)
@@ -224,15 +227,15 @@ priv fn unlock(path: str) needs { std.sys.Fs } {
     std.sys.Fs.remove(path) ?? ()
 }
 
-/// Atomic replace, retried because Windows refuses it while a reader holds the old file open.
+/// Atomic replace, on the disk when it returns: "Saved" is said on the strength of it. Retried because Windows refuses it while a reader holds the old file open.
 priv fn replace_file(file: str, text: str) needs { std.sys.Fs, std.sys.Clock } fails { catalog.Failed } {
     loop (attempt: u64 = 0) {
         try {
-            std.sys.Fs.write_atomic(file, std.bytes.of_str(text))?
+            std.sys.Fs.write_durable(file, std.bytes.of_str(text), .Stable)?
             return
         } catch {
             std.sys.IoError { kind, .. } => {
-                if attempt >= 20 { fail catalog.Failed { message: "cannot write $file: $kind" } }
+                if attempt >= 20 { fail catalog.Failed { message: "${alive_server.words(kind)} ($file)" } }
             },
         }
         std.sys.Clock.sleep(std.time.millis(10))
@@ -273,9 +276,10 @@ priv fn stars_json(stars: catalog.Stars) -> str {
     "$pretty\n"
 }
 
-/// Writes the fields present in `change`; a row left with nothing is removed.
+/// Writes the fields present in `change`; a row left with nothing is removed. A note that is there
+/// already is not written again.
 pub fn set_note(repo: str, change: protocol.MarkChange)
-    needs { std.sys.Fs, std.sys.Clock } fails { catalog.Failed }
+    needs { std.sys.Fs, std.sys.Clock } fails { catalog.Failed, catalog.Changed }
 {
     let file = catalog.notes_file(repo)
     let held = catalog.lock(file)?
@@ -290,7 +294,13 @@ pub fn set_note(repo: str, change: protocol.MarkChange)
             out.push_str("${std.json.encode(rows[i])}\n")
         }
     }
-    if change.note is .Some(text) { row.text = text.clone() }
+    if change.note is .Some(text) {
+        if change.base is .Some(base) {
+            if row.text == text && change.role.is_none() && change.tags.is_none() { return }
+            if row.text != base && row.text != text { fail catalog.Changed { theirs: row.text.clone() } }
+        }
+        row.text = text.clone()
+    }
     if change.role is .Some(role) { row.role = role.clone() }
     if change.tags is .Some(tags) { row.tags = tags.clone() }
     row.by = change.by.clone()

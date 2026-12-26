@@ -184,6 +184,7 @@ priv fn print_mark(mut found: catalog.Catalog, change: protocol.MarkChange, done
 {
     let detail = try { found.mark(change)? } catch {
         catalog.Failed { message } => fail Stop { message },
+        catalog.Changed { theirs } => fail Stop { message: "somebody else changed the note to “$theirs”" },
     }
     if json {
         write("${std.json.encode(detail)}\n")?

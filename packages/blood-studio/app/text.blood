@@ -30,7 +30,7 @@ pub const NAME: app.Type = app.Type { size: 15.0, strong: true }
 pub const STRONG: app.Type = app.Type { size: 13.0, strong: true }
 pub const BODY: app.Type = app.Type { size: 13.0 }
 pub const SMALL: app.Type = app.Type { size: 12.0 }
-pub const LABEL: app.Type = app.Type { size: 11.0, strong: true }
+pub const LABEL: app.Type = app.Type { size: 12.0, strong: true }
 
 /// Segoe UI, the font of Windows: what a host that measures nothing draws with.
 const REGULAR: [f32; 95] = [

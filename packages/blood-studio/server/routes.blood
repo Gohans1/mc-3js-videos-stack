@@ -16,6 +16,7 @@ const EVENTS: u32 = 10
 const FILM_READ: u32 = 11
 const FILM_WRITE: u32 = 12
 const PICTURE: u32 = 13
+const ALIVE: u32 = 14
 
 /// Lite takes uploads of up to 24 MB.
 pub const MAX_UPLOAD: u64 = 25_165_824
@@ -37,6 +38,7 @@ pub struct App {
     pub repo: str
     pub assets: Map<str, server.Asset>
     pub pictures: str
+    pub pulse: alive_server.Pulse
     /// The compressed `/api/index` of catalog version `index_version`.
     pub index: Option<server.Asset> = .None
     pub index_version: u64 = 0
@@ -88,6 +90,7 @@ pub fn add_routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
     b.add(.Get, "/film/{film}/*path", FILM_READ)?
     b.add_with_plan(.Post, "/film/{film}/*path", FILM_WRITE, upload)?
     b.add(.Get, "/pic/{name}", PICTURE)?
+    b.add(.Get, "/api/alive", ALIVE)?
 }
 
 pub layer Dashboard(
@@ -96,7 +99,7 @@ pub layer Dashboard(
     board_state: std.sync.Shared<std.sync.Mutex<server.Board>>,
     asks: std.sync.Sink<server.StudioAsk>,
 ): http.Exchange
-    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, http.SseHub, http.Client }
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, http.SseHub, http.Client }
 {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { add_routes(mut b)? }
 
@@ -128,6 +131,7 @@ pub layer Dashboard(
                     let .Some(file) = world_file(app.repo, own) else { return reply(http.Response.status(404)) }
                     answer_file(mut app.sending, meta, req, .Ok(file), "private, no-cache")
                 }
+                ALIVE => reply(http.Response.json(200, app.pulse.beat()).with_header("cache-control", "no-store"))
                 INDEX => std.sync.Shared.with_mutex(library_state, { mut library => reply(index_response(mut app, library, req)) })
                 ITEMS => std.sync.Shared.with_mutex(library_state, { mut library => reply(items_response(library, req)) })
                 ITEM => std.sync.Shared.with_mutex(library_state, { mut library => reply(item_response(library, app.pictures, req)) })
