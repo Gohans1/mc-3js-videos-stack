@@ -74,3 +74,7 @@ The server starts a picture tool that must outlive it. On Windows the child is e
 ## The web host has no hook for an app that starts it itself
 
 The page has to receive each frame (to lay pictures over surfaces) and to call the app's own exports. Did instead: hunks in `web/host.patch` for `host.js` and `window.js`, which must be made again for each toolchain. Wanted: `start({ onFrame })` and a public handle.
+
+## No command scrolls a node into view
+
+`v.scroll` keeps its own position and `ui.Cmds` has `focus` but no way to scroll. A folder opened by its address, not by a click in the list, is marked in the sidebar and can lie outside what is visible. Did instead: nothing; the result grid avoids it by keeping its own scroll position. Wanted: `cmds.reveal(id)`.
