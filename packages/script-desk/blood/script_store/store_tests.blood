@@ -366,3 +366,18 @@ test "a note on words that are gone is refused" {
         assert seen(s.get(script.id)?)? == script
     }
 }
+
+test "a full disk refuses a change as a whole, and the next one is saved when there is room" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Test", "Một")?
+        let edit = "{\"type\":\"edit\",\"beatId\":\"${script.beats[0].id}\",\"text\":\"${"dài ".repeat(10_000)}\"}"
+        // SQLite answers the same as on a disk without room.
+        let _ = ask(s.db, "PRAGMA max_page_count = 1", [])?
+        assert refusal(s, script.id, edit)?.0 == 500
+        assert seen(s.get(script.id)?)? == script
+        let _ = ask(s.db, "PRAGMA max_page_count = 1000000", [])?
+        assert did(s, script.id, edit)?.revision == script.revision + 1
+    }
+}

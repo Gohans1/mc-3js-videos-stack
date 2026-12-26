@@ -40,6 +40,8 @@ test "two connections share one file, and a writer is waited for" {
         let one = open(path, 5000)?
         defer one.close()
         assert one.rows("PRAGMA journal_mode = WAL", [])? == [["wal"]]
+        // FULL: a change is on the disk when `writing` returns.
+        assert one.rows("PRAGMA synchronous", [])? == [["2"]]
         one.run("CREATE TABLE t (id TEXT)", [])?
         let two = open(path, 20)?
         defer two.close()
