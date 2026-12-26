@@ -146,19 +146,23 @@ export const TopBar = memo(function TopBar(props: TopBarProps) {
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        <SkyControls
-          skyPreset={skyPreset}
-          sunAzimuth={sunAzimuth}
-          sunElevation={sunElevation}
-          exposure={exposure}
-          onSkyPresetChange={props.onSkyPresetChange}
-          onSunAzimuthChange={props.onSunAzimuthChange}
-          onSunElevationChange={props.onSunElevationChange}
-          onExposureChange={props.onExposureChange}
-          onResetSky={props.onResetSky}
-        />
+        {domain !== "worlds" && (
+          <>
+            <SkyControls
+              skyPreset={skyPreset}
+              sunAzimuth={sunAzimuth}
+              sunElevation={sunElevation}
+              exposure={exposure}
+              onSkyPresetChange={props.onSkyPresetChange}
+              onSunAzimuthChange={props.onSunAzimuthChange}
+              onSunElevationChange={props.onSunElevationChange}
+              onExposureChange={props.onExposureChange}
+              onResetSky={props.onResetSky}
+            />
 
-        <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" />
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" />
+          </>
+        )}
 
         {domain === "camera" && (
           <>
