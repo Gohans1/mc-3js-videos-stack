@@ -1,0 +1,168 @@
+/// `parts` and `check`: what is inside a model, and what would go wrong with it in a film. The
+/// host reads and draws the model; this names the file and says what was found.
+namespace real_asset
+
+/// Whether `path` is of a kind the host can read.
+priv fn is_model(path: str) -> bool {
+    let low = std.text.lower(path)
+    low.ends_with(".glb") || low.ends_with(".gltf") || low.ends_with(".fbx")
+}
+
+/// `1,234,567`.
+priv fn grouped(n: f64) -> str {
+    let digits = js.number(n)
+    let out = ""
+    for i in 0..digits.len() {
+        if i > 0 && (digits.len() - i) % 3 == 0 { out.push(",") }
+        out.push(digits[i..i + 1])
+    }
+    out
+}
+
+/// Numbers of a report with `between` between them.
+priv fn listed_numbers(v: std.json.Value, between: str) -> str { std.text.join([js.json.shown(one) for one in js.json.list(v)], between) }
+
+priv fn size_text(of: std.json.Value, rigged: bool, none: str) -> str {
+    let size = js.json.get(of, "size")
+    if js.json.truthy(size) { "${listed_numbers(size, " x ")} m" } else if rigged { "rigged" } else { none.clone() }
+}
+
+/// ` at [low]..[high]`; nothing for what has no size of its own.
+priv fn place_text(of: std.json.Value) -> str {
+    let (low, high) = (js.json.get(of, "min"), js.json.get(of, "max"))
+    if js.json.truthy(low) && js.json.truthy(high) { " at [${listed_numbers(low, ", ")}]..[${listed_numbers(high, ", ")}]" } else { "" }
+}
+
+/// A name, or what to say of one that is empty.
+priv fn named(of: std.json.Value, key: str) -> str {
+    let name = js.json.str(of, key) ?? ""
+    if name.is_empty() { "(unnamed)" } else { name }
+}
+
+priv fn parts_text(model: std.json.Value, most: u64) -> str {
+    let parts = js.json.list(js.json.get(model, "parts"))
+    let skins = js.json.list(js.json.get(model, "skins"))
+    let materials = js.json.list(js.json.get(model, "materials"))
+    let clips = js.json.list(js.json.get(model, "clips"))
+    let rigged = !skins.is_empty()
+    let twins: Map<str, u64> = Map.new()
+    for part in parts { let name = js.json.str(part, "name") ?? ""; twins.insert(name.clone(), (twins.lookup(name) ?? 0) + 1) }
+    let lines: Vec<str> = []
+    if !parts.is_empty() {
+        let pick = if rigged { "getObjectByName" } else { "pass to pickPart / getObjectByName" }
+        lines.push("${parts.len()} named parts, whole model ${size_text(model, rigged, "no geometry")}${place_text(model)} (names as three.js gives them: $pick):")
+    }
+    for i in 0..std.num.min(most, parts.len()) {
+        let name = js.json.str(parts[i], "name") ?? ""
+        let meshes = js.json.whole(parts[i], "meshes") ?? 0
+        let same = twins.lookup(name) ?? 1
+        let many = if meshes > 1 { ", $meshes meshes" } else { "" }
+        let shared = if same > 1 { " ($same parts share this name: three.js adds _1, _2 in load order, so pick one by its position)" } else { "" }
+        lines.push("  $name  ${size_text(parts[i], rigged, "no geometry")}${place_text(parts[i])}$many$shared")
+    }
+    if parts.len() > most { lines.push("  and ${parts.len() - most} more: --all lists every part") }
+    if !materials.is_empty() { lines.push("${materials.len()} materials:") }
+    for material in materials {
+        let maps = js.json.strs(js.json.get(material, "maps"))
+        lines.push("  ${named(material, "name")}  ${if maps.is_empty() { "flat colour, no textures" } else { std.text.join(maps, ", ") }}")
+    }
+    let told: Vec<str> = []
+    for skin in skins {
+        let line = "skin: ${fact(skin, "joints")} bones, root ${named(skin, "root")}"
+        if !told.contains(line) { told.push(line.clone()); lines.push(line) }
+    }
+    if js.json.truthy(js.json.get(model, "shapes")) || (rigged && !parts.is_empty()) { lines.push("shapes: ${fact(model, "shapes")}") }
+    lines.push(if clips.is_empty() { "no clips" } else { "${clips.len()} clips:" })
+    for clip in clips {
+        let does = facts_line(js.json.get(clip, "facts"))
+        lines.push("  ${js.json.str(clip, "name") ?? ""}  ${fact(clip, "seconds")} s${if does.is_empty() { "" } else { "  ($does)" }}")
+    }
+    if js.json.number(model, "tris") is .Some(_) {
+        let uvs = js.json.strs(js.json.get(model, "uvs"))
+        let packed = js.json.strs(js.json.get(model, "quantized"))
+        let line = "mesh: ${fact(model, "tris")} tris"
+        if !uvs.is_empty() { line = "$line, UVs ${std.text.join(uvs, ", ")}" }
+        if !packed.is_empty() { line = "$line, quantized ${std.text.join(packed, ", ")}" }
+        if js.json.number(model, "textureMB") is .Some(mb) { line = "$line, decoded textures ~${js.fixed(mb, 1)} MB" }
+        lines.push(line)
+    }
+    "${std.text.join(lines, "\n")}\n"
+}
+
+priv fn parts_command(a: Asked, d: Desk) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    if a.rest.len() != 1 { fail wrong("parts takes one .glb, .gltf or .fbx file: bun run real-asset parts assets/public/models/<dir>/<file>.glb") }
+    let path = asset_file(a, d, a.rest[0])
+    if !is_there(path) { fail wrong("no $path") }
+    if !is_model(path) { fail wrong("${js.path.name(path)} is not a .glb, .gltf or .fbx file") }
+    let ask = std.json.object()
+    ask.push("path", .Str(path))
+    let model = ask_host(d.v.root, "parts", ask.finish())?
+    if a.json { json(model) } else { parts_text(model, if a.has("--all") { js.json.list(js.json.get(model, "parts")).len() } else { 80 }) }
+}
+
+priv fn check_text(r: std.json.Value) -> str {
+    let warnings = js.json.list(js.json.get(r, "warnings"))
+    let has: fn(std.json.Value, str) -> bool = { (r: std.json.Value, key: str) -> bool => js.json.truthy(js.json.get(r, key)) }
+    let status = if !has(r, "ok") { "FAIL" } else if warnings.is_empty() { "OK" } else { "WARN (${warnings.len()})" }
+    let triangles = js.json.number(r, "triangles") ?? 0.0
+    let drawn = js.json.number(r, "drawnTriangles") ?? triangles
+    let instances = if drawn == triangles { "" } else { ", ${grouped(drawn)} drawn tris (${js.number(js.json.number(r, "drawnPrimitives") ?? 0.0)} prims)" }
+    let skins = if has(r, "skins") { ", ${fact(r, "skins")} skin(s), ${fact(r, "shapes")} shape(s)" } else { "" }
+    let clips = if has(r, "clips") { ", ${fact(r, "clips")} clip(s)" } else { "" }
+    let texture = if has(r, "maxTexPx") { ", max texture ${fact(r, "maxTexPx")}px (~${fact(r, "vramMB")} MB VRAM)" } else { "" }
+    let lines: Vec<str> = [
+        "$status  ${js.path.name(js.json.str(r, "file") ?? "")}  (${fact(r, "fileMB")} MB)",
+        "size: ${size_text(r, has(r, "skins"), "no geometry")}${place_text(r)}",
+        "mesh: ${grouped(triangles)} tris$instances, ${fact(r, "meshes")} mesh(es), ${fact(r, "parts")} part(s), layout ${fact(r, "layout")}$skins$clips",
+        "materials: ${fact(r, "materials")} (${fact(r, "texturedMaterials")} textured)$texture",
+    ]
+    for w in warnings { lines.push("  [${std.text.upper(fact(w, "severity"))} ${fact(w, "code")}] ${fact(w, "message")}") }
+    if has(r, "sheet") { lines.push("sheet: ${fact(r, "sheet")}") }
+    if has(r, "mapSheet") { lines.push("colour maps: ${fact(r, "mapSheet")}") }
+    lines.push("next: ${fact(r, "next")}")
+    "${std.text.join(lines, "\n")}\n"
+}
+
+/// The file `check` looks at, and the name of the model when the shelf knows one.
+priv fn to_check(a: Asked, d: Desk) -> (str, Option<str>) needs { std.sys.Fs } fails { args.Halt } {
+    if a.rest.len() != 1 { fail wrong("check takes one .glb, .gltf, .fbx file, surface folder (or shelved model id): bun run real-asset check assets/public/models/<dir>/<file>.glb") }
+    let target = a.rest[0].clone()
+    if !is_shelf_id(target) { return (asset_file(a, d, target), .None) }
+    let entry = if is_there(d.v.external) { js.json.get(catalog_of(d)?, target) } else { std.json.Value.Null }
+    if js.json.str(entry, "type") != Option.Some("model") { fail wrong("$target is not a model on the shelf: bun run real-asset shelf --type model lists them") }
+    let models = [file.clone() for file in js.json.strs(js.json.get(entry, "files")) if is_model(file)]
+    let main = if target.starts_with("fab:") { fab_main(models) } else { models.get_cloned(0) }
+    let .Some(file) = main else { fail wrong("$target has no .glb, .gltf or .fbx file on the shelf") }
+    (js.path.join(d.shelf, file), js.json.str(entry, "name"))
+}
+
+priv fn check_command(a: Asked, d: Desk) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let (path, name) = to_check(a, d)?
+    if !is_there(path) { fail wrong("no $path") }
+    let folder = if is_folder(path) { path.clone() } else if std.text.lower(js.path.name(path)) == "surface.json" { js.path.parent(path) } else { "" }
+    if folder.is_empty() && !is_model(path) { fail wrong("${js.path.name(path)} is not a .glb, .gltf, .fbx file or surface texture folder") }
+    let ask = std.json.object()
+    let work = "check-surface"
+    if folder.is_empty() {
+        work = "check-model"
+        ask.push("path", .Str(path))
+        ask.push("render", .Bool(!a.has("--no-render")))
+        if a.value("--out") is .Some(out) { ask.push("out", .Str(js.path.resolve(d.here, out))) }
+        if name is .Some(label) { ask.push("label", .Str(label.clone())) }
+    } else { ask.push("folder", .Str(folder)) }
+    let report = ask_host(d.v.root, work, ask.finish())?
+    let said = if a.json { json(report) } else { check_text(report) }
+    if !js.json.truthy(js.json.get(report, "ok")) { fail args.Halt { code: 1, out: said, err: "" } }
+    said
+}
+
+test "the parts of a model are told with their names and sizes" {
+    let model = doc("{\"size\":[1,2,0.5],\"min\":[0,0,0],\"max\":[1,2,0.5],\"parts\":[{\"name\":\"lid\",\"size\":[1,0.1,0.5],\"min\":null,\"max\":null,\"meshes\":2},{\"name\":\"lid\",\"size\":null,\"min\":null,\"max\":null,\"meshes\":1}],\"materials\":[{\"name\":\"\",\"maps\":[]},{\"name\":\"wood\",\"maps\":[\"baseColor\",\"normal\"]}],\"skins\":[],\"shapes\":0,\"clips\":[],\"tris\":12,\"uvs\":[\"TEXCOORD_0\"],\"quantized\":[],\"textureMB\":4.19}")
+    assert parts_text(model, 1) == "2 named parts, whole model 1 x 2 x 0.5 m at [0, 0, 0]..[1, 2, 0.5] (names as three.js gives them: pass to pickPart / getObjectByName):\n  lid  1 x 0.1 x 0.5 m, 2 meshes (2 parts share this name: three.js adds _1, _2 in load order, so pick one by its position)\n  and 1 more: --all lists every part\n2 materials:\n  (unnamed)  flat colour, no textures\n  wood  baseColor, normal\nno clips\nmesh: 12 tris, UVs TEXCOORD_0, decoded textures ~4.2 MB\n"
+}
+
+test "a report says first whether the model is fit" {
+    let report = doc("{\"file\":\"C:\\\\a\\\\barrel.glb\",\"sheet\":null,\"ok\":false,\"size\":null,\"min\":null,\"max\":null,\"triangles\":1234567,\"drawnTriangles\":2469134,\"drawnPrimitives\":2,\"meshes\":1,\"parts\":1,\"layout\":\"rigged\",\"materials\":1,\"texturedMaterials\":0,\"maxTexPx\":0,\"vramMB\":0,\"skins\":1,\"shapes\":3,\"clips\":0,\"fileMB\":0.4,\"warnings\":[{\"code\":\"empty\",\"severity\":\"error\",\"message\":\"none\"}],\"next\":\"fix\"}")
+    assert check_text(report) == "FAIL  barrel.glb  (0.4 MB)\nsize: rigged\nmesh: 1,234,567 tris, 2,469,134 drawn tris (2 prims), 1 mesh(es), 1 part(s), layout rigged, 1 skin(s), 3 shape(s)\nmaterials: 1 (0 textured)\n  [ERROR empty] none\nnext: fix\n"
+    assert [grouped(n) for n in [0.0, 999.0, 1000.0, 45678.0]] == ["0", "999", "1,000", "45,678"]
+}

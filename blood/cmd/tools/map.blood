@@ -19,10 +19,10 @@ const TILES: str = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
 const TILE: f64 = 256.0
 const AROUND_EARTH_M: f64 = 40075016.686
 
-priv struct Area { min_lon: f64, min_lat: f64, max_lon: f64, max_lat: f64 }
+pub struct Area { min_lon: f64, min_lat: f64, max_lon: f64, max_lat: f64 }
 
 /// Heights in metres, row after row from the north.
-priv struct Land { cols: u64, rows: u64, zoom: u64, area: Area, low: f64, high: f64, span: (f64, f64), heights: Vec<f64> }
+pub struct Land { cols: u64, rows: u64, zoom: u64, area: Area, low: f64, high: f64, span: (f64, f64), heights: Vec<f64> }
 
 /// The pixel of the Web Mercator picture of the whole earth at `zoom`.
 priv fn pixel_of(lon: f64, lat: f64, zoom: u64) -> (f64, f64) {
@@ -31,7 +31,7 @@ priv fn pixel_of(lon: f64, lat: f64, zoom: u64) -> (f64, f64) {
     ((lon + 180.0) / 360.0 * across, (1.0 - (turn.tan() + 1.0 / turn.cos()).ln() / std.f64.PI) * 0.5 * across)
 }
 
-priv struct Spot { tile: (i64, i64), at: u64 }
+pub struct Spot { tile: (i64, i64), at: u64 }
 
 /// The tile a pixel is on, and which of its pixels it is.
 priv fn spot(x: f64, y: f64) -> Spot {
@@ -54,7 +54,7 @@ priv fn tile_at(tile: (i64, i64), zoom: u64, here: Option<str>, cache: Option<st
     }
     if cache.is_none() && here is .Some(dir) { fail broken("Terrarium tile $zoom/${tile.0}/${tile.1} missing in $dir") }
     let to = js.path.join(cache ?? temp, deep)
-    web.download("$TILES/$deep", to, web.Wanted.of([], .None)) catch { web.Down { why } => fail broken(why) }
+    web.download("$TILES/$deep", to, web.Wanted.of([], .None)) catch { web.Down { why } => fail broken(why), _ => ? }
     to
 }
 

@@ -4,7 +4,7 @@ namespace real_asset
 const SHARE_ALIKE_NOTE: str = "ShareAlike (CC BY-SA): requires --allow-share-alike and cannot mix with Fab content"
 
 /// What is said of an asset, and how to get it; no `get` when a film may not have it.
-priv struct Told { info: RowOf, get: Option<str> }
+pub struct Told { info: RowOf, get: Option<str> }
 
 /// `key: value` for each member.
 priv fn info_lines(info: std.json.Value) -> str {
@@ -18,14 +18,22 @@ pub fn RowOf.flag(mut r: RowOf, key: str, on: bool) { r.data = js.json.set(r.dat
 /// `12 MB zip`, for a size in bytes.
 priv fn zip_size(entry: std.json.Value) -> str { "${js.fixed((js.json.number(entry, "size") ?? 0.0) / 1000000.0, 0)} MB zip" }
 
-priv fn haven_info(d: Desk, target: str, id: str) -> Told needs { web.Net, std.sys.Clock, std.sys.Env, std.tasks.Tasks } fails { args.Halt } {
+/// What Poly Haven says of `id`, and the files it offers.
+priv fn haven_both(d: Desk, id: str) -> (std.json.Value, std.json.Value) needs { web.Net, std.sys.Clock, std.sys.Env, std.tasks.Tasks } fails { args.Halt } {
     let kinds: [str; 2] = ["info", "files"]
     let base = haven(d)
     let got = std.tasks.for_n_bounded<std.Result<std.json.Value, args.Halt>>(2, 2) { i => try haven_json(base, kinds[i], id) }
     let a = got[0].clone()?
     let offered = got[1].clone()?
     if (js.json.str(a, "name") ?? "").is_empty() { fail wrong("Poly Haven has no $id: bun run real-asset search <words>") }
-    let kind = match js.json.number(a, "type") ?? 2.0 { 0.0 => "hdri", 1.0 => "texture", _ => "model" }
+    (a, offered)
+}
+
+priv fn haven_kind(a: std.json.Value) -> str { match js.json.whole(a, "type") ?? 2 { 0 => "hdri", 1 => "texture", _ => "model" } }
+
+priv fn haven_info(d: Desk, target: str, id: str) -> Told needs { web.Net, std.sys.Clock, std.sys.Env, std.tasks.Tasks } fails { args.Halt } {
+    let (a, offered) = haven_both(d, id)?
+    let kind = haven_kind(a)
     let map = match kind { "hdri" => "hdri", "model" => "gltf", _ => colour_map(offered)? }
     let r = row_of(target)
     r.take("name", a, "name")

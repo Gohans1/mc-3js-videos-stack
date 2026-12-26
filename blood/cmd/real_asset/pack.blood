@@ -6,13 +6,16 @@ const NOT_SHARED: str = "(?i)fab\\s*standard|personal\\s*tier|mixamo|adobe|non[-
 const NOT_SHARED_SITE: str = "(?i)(?:^|//|\\.)(?:fab\\.com/|mixamo\\.com)"
 
 /// One list, checked.
-priv struct Pack {
+pub struct Pack {
     name: str
     description: str
     includes: Vec<str>
     assets: Vec<std.json.Value>
     cast: Vec<std.json.Value>
     local: Vec<std.json.Value>
+    clips: Vec<std.json.Value>
+    /// The folder of the public folder its local files go into.
+    under: str
 }
 
 /// Where the files of packs lie: the shelf, or the vault while the shelf's drive is not there.
@@ -99,7 +102,8 @@ priv fn read_pack(m: std.json.Value, file_name: str) -> Pack fails { args.Halt }
         let why = why_kept_out(js.json.get(one, "sourceMeta"), path)?
         if !why.is_empty() { fail wrong("pack \"$name\" local \"$path\": $why") }
     }
-    for one in entries_of(m, "clips", name)? {
+    let clips = entries_of(m, "clips", name)?
+    for one in clips {
         let file = js.json.str(one, "file") ?? ""
         if !(js.json.str(one, "id") ?? "").starts_with("mixamo:") || !file.ends_with(".fbx") {
             fail broken("pack \"$name\" has a clip without a mixamo: \"id\" and an .fbx \"file\"")
@@ -109,7 +113,7 @@ priv fn read_pack(m: std.json.Value, file_name: str) -> Pack fails { args.Halt }
     if (try m.get("installUnder")) is .Ok(under) {
         if under is .Str(path) { check_path(path, name)? } else { fail broken("pack \"$name\" has invalid \"installUnder\"") }
     }
-    Pack { description: js.json.str(m, "description") ?? "", name, includes, assets, cast, local }
+    Pack { description: js.json.str(m, "description") ?? "", name, includes, assets, cast, local, clips, under: js.json.str(m, "installUnder") ?? "" }
 }
 
 /// Adds the packs `name` includes, then itself, each once.
@@ -157,7 +161,7 @@ pub struct Listed {
 }
 
 @derive(std.Json)
-priv struct Listing {
+pub struct Listing {
     @std.Json(rename: "packsDir") dir: str
     @std.Json(rename: "packsRoot") root: str
     @std.Json(rename: "usingFallback") using_fallback: bool
@@ -237,7 +241,7 @@ priv fn list_packs(d: Desk) -> Listing needs { std.sys.Fs } fails { args.Halt } 
 }
 
 /// A file to copy into a pack, and what its licence book says.
-priv struct Copying {
+pub struct Copying {
     pack: str
     file: str
     from: str
@@ -246,13 +250,13 @@ priv struct Copying {
 }
 
 @derive(std.Json)
-priv struct Exported { pack: str, @std.Json(rename: "relPath") file: str, bytes: u64, sha256: str }
+pub struct Exported { pack: str, @std.Json(rename: "relPath") file: str, bytes: u64, sha256: str }
 
 @derive(std.Json)
-priv struct Skipped { pack: str, @std.Json(rename: "relPath") file: str, reason: str }
+pub struct Skipped { pack: str, @std.Json(rename: "relPath") file: str, reason: str }
 
 @derive(std.Json)
-priv struct ExportReport {
+pub struct ExportReport {
     pack: str
     from: str
     @std.Json(rename: "packsRoot") root: str
@@ -262,11 +266,11 @@ priv struct ExportReport {
 }
 
 @derive(std.Json)
-priv struct PackedFile { @std.Json(rename: "relPath") file: str, bytes: u64, sha256: str }
+pub struct PackedFile { @std.Json(rename: "relPath") file: str, bytes: u64, sha256: str }
 
 /// `pack-ledger.json`: what a pack's folder holds, and the licence of each file.
 @derive(std.Json)
-priv struct PackBook {
+pub struct PackBook {
     pack: str
     includes: Vec<str>
     @std.Json(rename: "exportedAt") at: str

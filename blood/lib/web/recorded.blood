@@ -7,10 +7,12 @@ pub struct Reply {
     /// 0 is no answer at all, and `body` says why.
     status: u64
     body: str
+    /// Header lines, `request-id: r1`.
+    head: str = ""
 }
 
 pub shareable service Asked {
-    /// Each request as `url`, then ` name: value` for each header.
+    /// Each request as `url`, then ` name: value` for each header and ` body: text` for JSON.
     fn asked() -> Vec<str>;
 }
 
@@ -21,6 +23,7 @@ pub layer Net.Recorded(replies: Vec<Reply>): Net, Asked needs { std.sys.Fs } {
     fn ask(ask: Ask) -> Answer fails { Down } {
         let line = ask.url.clone()
         for (name, value) in ask.headers { line.push(" $name: $value") }
+        if ask.body is .Json(text) { line.push(" body: $text") }
         let earlier = std.sync.Shared.with_mutex<Vec<str>, Vec<str>>(lines, |mut all: Vec<str>| -> Vec<str> {
             let before = all.clone()
             all.push(line.clone())
@@ -29,10 +32,10 @@ pub layer Net.Recorded(replies: Vec<Reply>): Net, Asked needs { std.sys.Fs } {
         let .Some(reply) = pick(replies, ask.url, earlier) else { return Answer { status: 404, reason: "Not Found", body: "" } }
         if reply.status == 0 { fail Down { why: reply.body.clone() } }
         let reason = match reply.status { 200 => "OK", 401 => "Unauthorized", 404 => "Not Found", 503 => "Service Unavailable", _ => "" }
-        let .Some(file) = ask.to.clone() else { return Answer { status: reply.status, reason, body: reply.body.clone() } }
+        let .Some(file) = ask.to.clone() else { return Answer { status: reply.status, reason, body: reply.body.clone(), head: reply.head.clone() } }
         let bytes: Vec<u8> = std.bytes.of_str(reply.body)
         std.sys.Fs.write(file, bytes) catch { std.sys.IoError { path, .. } => fail Down { why: "cannot write $path" } }
-        Answer { status: reply.status, reason, body: "" }
+        Answer { status: reply.status, reason, body: "", head: reply.head.clone() }
     }
     fn asked() -> Vec<str> { std.sync.Shared.with_mutex<Vec<str>, Vec<str>>(lines, |mut all: Vec<str>| -> Vec<str> { all.clone() }) }
 }
@@ -40,6 +43,6 @@ pub layer Net.Recorded(replies: Vec<Reply>): Net, Asked needs { std.sys.Fs } {
 priv fn pick(replies: Vec<Reply>, url: str, earlier: Vec<str>) -> Option<Reply> {
     let fitting = [i for i in 0..replies.len() if url.contains(replies[i].url)]
     if fitting.is_empty() { return .None }
-    let used = earlier.iter().filter({ line => line == url || line.starts_with("$url ") }).count()
+    let used = [line.clone() for line in earlier if line == url || line.starts_with("$url ")].len()
     .Some(replies[fitting[std.num.min(used, fitting.len() - 1)]].clone())
 }

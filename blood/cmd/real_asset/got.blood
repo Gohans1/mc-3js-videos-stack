@@ -1,0 +1,302 @@
+/// `get`: puts an asset into a film, with its licence.
+namespace real_asset
+
+const DECAL_USE: str = "laid on the surface it marks; it draws over it without z-fighting"
+const RIGHTS_NOTE: str = "Fab Standard License: rendered video is fine; never commit or share the raw files"
+const UNLIT: str = "KHR_materials_unlit"
+const UNLIT_NOTE: str = "baked lighting (KHR_materials_unlit): three.js draws it with MeshBasicMaterial, so the HDRI, the key light and shadows never touch it; keep it for a far backdrop or pick another model"
+const SPEC_GLOSS: str = "KHR_materials_pbrSpecularGlossiness"
+const METAL_ROUGH: str = "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough)"
+
+/// What came, where it lies, and how a film loads it.
+pub struct Got {
+    id: str
+    kind: str
+    license: str
+    res: str = ""
+    skipped: bool = false
+    files: Vec<str>
+    /// Something was missing before.
+    came: bool
+    load_path: str
+    notes: Vec<str>
+    next: str
+    /// Its entry for the shelf's catalogue, when the shelf does not hold it already.
+    entry: Option<std.json.Value> = .None
+}
+
+/// What the caller asked for beside the id.
+pub struct Wish {
+    film: str
+    res: Option<str> = .None
+    name: Option<str> = .None
+    dir: Option<str> = .None
+    slim: bool = false
+    share_alike: bool = false
+    in_place: bool = false
+    skip_existing: bool = false
+    /// Says nothing on stderr, for packs.
+    quiet: bool = false
+}
+
+/// A member of a report; `order` is the one of the original for each site.
+priv fn got_json(g: Got) -> std.json.Value {
+    let order = if g.skipped { "id type license skipped downloaded files loadPath notes next" } else if g.id.starts_with("polyhaven:") { "id type license res notes files downloaded loadPath next" } else { "id type license res files downloaded loadPath notes next" }
+    let o = std.json.object()
+    for key in order.split(" ") {
+        match key {
+            "id" => o.push(key, .Str(g.id.clone())),
+            "type" => o.push(key, .Str(g.kind.clone())),
+            "license" => o.push(key, .Str(g.license.clone())),
+            "res" => { if !g.res.is_empty() { o.push(key, .Str(g.res.clone())) } },
+            "skipped" => o.push(key, .Bool(true)),
+            "files" => o.push(key, texts(g.files)),
+            "downloaded" => o.push(key, .Bool(g.came)),
+            "loadPath" => o.push(key, .Str(g.load_path.clone())),
+            "notes" => o.push(key, texts(g.notes)),
+            _ => o.push(key, .Str(g.next.clone())),
+        }
+    }
+    o.finish()
+}
+
+priv fn surface_next(load_path: str) -> str {
+    "await loadSurface(\"$load_path\") (film-stage/assets) builds the MeshStandardMaterial from its surface.json; on geometry with UVs in metres (metreBox, metreUv) one tile covers its real size, else pass { repeat }"
+}
+
+/// `PlaneGeometry`'s two sides.
+priv fn sides(tile: Option<Tile>) -> str { if tile is .Some(t) { t.text(", ") } else { "w, h" } }
+
+priv fn decal_next(load_path: str, tile: Option<Tile>) -> str {
+    "await loadSurface(\"$load_path\") (film-stage/assets) gives a see-through decal material: put it on a PlaneGeometry(${sides(tile)}) $DECAL_USE"
+}
+
+/// The extensions a model uses.
+priv fn extensions(path: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } { js.json.strs(js.json.get(gltf_doc(path)?, "extensionsUsed")) }
+
+/// Converts materials three.js would draw white; whether it had any.
+priv fn to_metal_rough(d: Desk, path: str) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    if !extensions(path)?.contains(SPEC_GLOSS) { return false }
+    let ask = std.json.object()
+    ask.push("path", .Str(path.clone()))
+    let _ = ask_host(d.v.root, "metal-rough", ask.finish())?
+    true
+}
+
+/// The pictures a `.gltf` names, as paths.
+priv fn pictures_of(path: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    let out: Vec<str> = []
+    for one in js.json.list(js.json.get(read_json(path)?, "images")) {
+        let uri = js.json.str(one, "uri") ?? ""
+        if uri.is_empty() || uri.starts_with("data:") { continue }
+        out.push(js.path.resolve(js.path.parent(path), decoded(uri)))
+    }
+    out
+}
+
+/// `decodeURIComponent`; what is no escape stays.
+priv fn decoded(text: str) -> str {
+    let out = ""
+    std.url.decode_component(text, mut out) catch { _ => return text.clone() }
+    out
+}
+
+/// Makes a model lighter where it lies in the film; the line for its notes.
+priv fn slim_down(d: Desk, main: str, row: Option<RowAt>) -> str
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let folder = if row is .Some(at) { js.path.join(at.dir, at.key) } else { js.path.parent(main) }
+    // The twin for Unreal is never loaded here; its pictures go when nothing else names them.
+    let spare: Vec<str> = []
+    if main.ends_with("_nonUE.gltf") {
+        let twin = js.path.join(folder, js.path.name(main).replace("_nonUE.gltf", ".gltf"))
+        if is_there(twin) {
+            for one in pictures_of(twin)? { if one.starts_with("$folder\\") { spare.push(one.clone()) } }
+            files.remove_quiet(twin)
+        }
+    }
+    let ask = std.json.object()
+    ask.push("path", .Str(main.clone()))
+    ask.push("folder", .Str(if main.ends_with(".gltf") { folder.clone() } else { js.path.parent(main) }))
+    let slim = ask_host(d.v.root, "slim", ask.finish())?
+    if !spare.is_empty() {
+        let kept: Set<str> = Set.new()
+        let names = files.walk(folder) catch { e => fail unread(e) }
+        for name in names {
+            if name.ends_with(".gltf") { for one in pictures_of(js.path.join(folder, name))? { kept.insert(one.clone()) } }
+        }
+        for one in spare { if !kept.contains(one) { files.remove_quiet(one) } }
+    }
+    let after = js.json.shown(js.json.get(slim, "facesAfter"))
+    if row is .Some(at) {
+        drop_change(at.dir, at.key, SLIMMED)?
+        note_change(at.dir, at.key, js.json.str(slim, "change") ?? "")?
+    }
+    let weight = if main.ends_with(".glb") { ", ${mega(slim, "bytesBefore")} to ${mega(slim, "bytesAfter")} MB" } else { "" }
+    "slimmed: ${js.json.shown(js.json.get(slim, "facesBefore"))} to $after triangles$weight; the shelf keeps the original"
+}
+
+/// Megabytes with one decimal, of a member in bytes.
+priv fn mega(v: std.json.Value, key: str) -> str { js.fixed((js.json.number(v, key) ?? 0.0) / 1000000.0, 1) }
+
+/// `(12 files)` at the end of a line, with the number of now.
+priv fn recount(line: str, count: u64) -> str {
+    if !line.ends_with(" files)") { return line.clone() }
+    let at = line.rfind(" (") ?? line.len()
+    "${line[..at]} ($count files)"
+}
+
+/// The file of the film that came from `id`, by its licence books.
+priv fn already_in(d: Desk, wish: Wish, site: str, id: str, name: Option<str>) -> Option<str> needs { std.sys.Fs } fails { args.Halt } {
+    let zip = if site == "unity" { unity_zip(d, id)? } else { .None }
+    for one in book_rows(wish.film, "assets/public", .Assets)? {
+        let url = js.json.str(one.data, "url") ?? ""
+        let hit = match site {
+            "polyhaven" => url == "https://polyhaven.com/a/$id",
+            "ambientcg" => url.contains("id=$id") || url.ends_with("/$id"),
+            "fab" => url == "$FAB/listings/$id",
+            "sketchfab" => url.contains(id),
+            "unity" => if zip is .Some(found) { url == (js.json.str(found.data, "url") ?? "") } else { false },
+            _ => js.json.str(one.data, "id") == Option.Some(id.clone()) && js.json.truthy(js.json.get(one.data, "inplace")) == wish.in_place,
+        }
+        if hit && is_there(js.path.join(wish.film, one.file)) { return .Some(one.file.clone()) }
+    }
+    let .Some(wanted) = name else { return .None }
+    let base = js.path.join(js.path.join(wish.film, "assets/public"), wish.dir.clone() ?? (if site == "mixamo" { "motion/mixamo" } else { "models" }))
+    for end in ["", ".glb", ".fbx"] {
+        let path = js.path.join(base, "$wanted$end")
+        if is_there(path) { return .Some(js.path.posix(js.path.relative(wish.film, path))) }
+    }
+    .None
+}
+
+/// Gets one asset into the film, and what is new of it onto the shelf.
+priv fn get_asset(d: Desk, mut browser: Browser, target: str, wish: Wish) -> Got
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let (site, id) = site_and_id(target)?
+    let has_shelf = is_there(d.v.external)
+    let held = if has_shelf { js.json.get(catalog_of(d)?, target) } else { std.json.Value.Null }
+    let held_res = js.json.str(held, "res")
+    let want = usual_res(target, wish.res, held_res, false)
+    if res_rank(want) == 0 { fail wrong("--res takes ${std.text.join([res.clone() for res in RESOLUTIONS], ", ")}, got $want") }
+    if wish.res.is_some() && one_of(site, "sketchfab mixamo unity") { fail wrong("--res is not for $site: it offers one file") }
+    if site != "mixamo" && wish.in_place { fail wrong("--in-place is for Mixamo clips only") }
+    if wish.slim && one_of(site, "ambientcg mixamo") { fail wrong("--slim is for models, and $site has none") }
+    let unnamed = site == "mixamo" && wish.name.is_some()
+    if unnamed && !wish.quiet { std.sys.Stdio.eprintln("--as \"${wish.name.clone() ?? ""}\" ignored for Mixamo: the file name carries the clip id and its version") }
+    let name: Option<str> = if unnamed { .None } else { wish.name.clone() }
+    if wish.skip_existing {
+        if already_in(d, wish, site, id, name)? is .Some(file) {
+            let load_path = if file.starts_with("assets/public/") { file["assets/public/".len()..].clone() } else { file.clone() }
+            return Got { id: target.clone(), kind: "model", license: "", skipped: true, files: [file], came: false, load_path, notes: ["already in film (--skip-existing)"], next: "" }
+        }
+    }
+    let g = match site {
+        "polyhaven" => get_haven(d, id, wish, held, want, usual_res(target, wish.res, held_res, true))?,
+        "ambientcg" => get_acg(d, id, wish, held, want)?,
+        "fab" => get_fab(d, mut browser, id, wish, held, want)?,
+        "unity" => get_unity(d, id, wish)?,
+        "mixamo" => get_mixamo(d, mut browser, id, wish)?,
+        _ => get_sketchfab(d, id, wish, held)?,
+    }
+    let main = js.path.join(js.path.join(wish.film, "assets/public"), g.load_path)
+    if g.kind == "model" {
+        let row = row_at(wish.film, g.load_path)?
+        if wish.slim {
+            g.notes.push(slim_down(d, main, row)?)
+            if main.ends_with(".gltf") {
+                let folder = if row is .Some(at) { js.path.join(at.dir, at.key) } else { js.path.parent(main) }
+                let count = (files.walk(folder) catch { e => fail unread(e) }).len()
+                g.files = [recount(line, count) for line in g.files]
+            }
+        }
+        let used = extensions(main)?
+        if !wish.slim && !used.contains("EXT_meshopt_compression") { if row is .Some(at) { drop_change(at.dir, at.key, SLIMMED)? } }
+        if used.contains(UNLIT) { g.notes.push(UNLIT_NOTE.clone()) }
+    } else if wish.slim { g.notes.push("--slim is for models: this ${g.kind} is left as it came") }
+    if one_of(site, "unity mixamo") { return g }
+    let res: Option<str> = if site == "sketchfab" { .None } else if g.res.is_empty() { .Some(want) } else { .Some(g.res.clone()) }
+    if !has_shelf { remember(d, list_item(g.id, res, g.license))?; return g }
+    if g.entry is .Some(entry) {
+        if (try save_entry(d, entry)) is .Err(h) {
+            if !wish.quiet { std.sys.Stdio.eprintln("got it, but not catalogued on the shelf: ${h.err.trim()}") }
+            remember(d, list_item(g.id, res, g.license))?
+        }
+    }
+    g
+}
+
+/// `next:` once for all assets that are loaded the same way.
+priv fn next_lines(all: Vec<Got>, alone: bool) -> Vec<str> {
+    let out: Vec<str> = []
+    let ways: Vec<str> = []
+    let groups: Vec<Vec<u64>> = []
+    for i in 0..all.len() {
+        if all[i].skipped { continue }
+        let way = all[i].next.replace("\"${all[i].load_path}\"", "")
+        let at: Option<u64> = .None
+        for k in 0..ways.len() { if ways[k] == way { at = .Some(k) } }
+        if at is .Some(k) { groups[k].push(i) } else { ways.push(way); groups.push([i]) }
+    }
+    for group in groups {
+        let first = all[group[0]].clone()
+        out.push(if alone { "next: ${first.next}" } else { "next (${first.id}): ${first.next}" })
+        if group.len() == 1 { continue }
+        out.push("  the same for ${std.text.join(["\"${all[group[k]].load_path}\" (${all[group[k]].id})" for k in 1..group.len()], ", ")}")
+    }
+    out
+}
+
+priv fn get_command(a: Asked, d: Desk) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let wish = Wish {
+        film: film_dir(a, d)?, res: a.value("--res"), name: a.value("--as"), dir: a.value("--dir"), slim: a.has("--slim")
+        share_alike: a.has("--allow-share-alike"), in_place: a.has("--in-place"), skip_existing: a.has("--skip-existing")
+    }
+    let ids: Vec<str> = if a.rest.is_empty() { [""] } else { a.rest.clone() }
+    let alone = ids.len() == 1
+    let browser = browser_of(d)
+    let all: Vec<Got> = []
+    let failed: Vec<str> = []
+    let code: u8 = 1
+    let tried: u64 = 0
+    for id in ids {
+        tried += 1
+        match try get_asset(d, mut browser, id, wish) {
+            .Ok(g) => {
+                if !a.json { tell(g)? }
+                all.push(g.clone())
+            },
+            .Err(h) => {
+                if alone { browser.close(); fail h.clone() }
+                failed.push("$id: ${h.err.trim()}")
+                if browser.blocked { break }
+            },
+        }
+    }
+    browser.close()
+    let said = if a.json { json(if alone { got_json(all[0]) } else { js.json.of([got_json(g) for g in all]) }) } else {
+        let lines = next_lines(all, alone)
+        if lines.is_empty() { "" } else { "${std.text.join(lines, "\n")}\n" }
+    }
+    if failed.is_empty() { return said }
+    let why = "${failed.len()} of ${ids.len()} failed:\n${std.text.join(failed, "\n")}"
+    if tried < ids.len() { why = "$why\nnot tried: ${std.text.join([ids[i].clone() for i in tried..ids.len()], " ")}" }
+    fail args.Halt { code, out: said, err: "$why\n" }
+}
+
+/// Says at once what came, so that a long list shows its progress.
+priv fn tell(g: Got) needs { std.sys.Stdio } fails { args.Halt } {
+    let lines: Vec<str> = []
+    if g.skipped { lines.push("already in film, skipped: ${g.files[0]}") } else {
+        for file in g.files { lines.push("${if g.came { "wrote" } else { "already on disk:" }} $file") }
+        for note in g.notes { lines.push(note.clone()) }
+    }
+    std.sys.Stdio.write_out("${std.text.join(lines, "\n")}\n") catch { e => fail unread(e) }
+}
+
+test "assets loaded the same way share one line" {
+    let one: fn(str, str) -> Got = { (id: str, load_path: str) -> Got => Got { id: id.clone(), kind: "model", license: "", files: [], came: true, load_path: load_path.clone(), notes: [], next: "await loadModel(\"$load_path\")" } }
+    let all: Vec<Got> = [one("a:1", "m/1.glb"), one("a:2", "m/2.glb"), Got { id: "a:3", kind: "model", license: "", files: [], came: false, load_path: "m/3.glb", notes: [], next: "other" }]
+    assert next_lines(all, false) == ["next (a:1): await loadModel(\"m/1.glb\")", "  the same for \"m/2.glb\" (a:2)", "next (a:3): other"]
+    assert recount("assets/public/models/x/ (12 files)", 7) == "assets/public/models/x/ (7 files)" && recount("a (1.2 MB)", 7) == "a (1.2 MB)"
+}

@@ -1,0 +1,53 @@
+/// `login`: opens the Chrome that keeps the sign-ins at a site, for a person to sign in there.
+namespace real_asset
+
+@derive(std.Json)
+pub struct Opened { target: str, url: str, port: f64, profile: str, next: str }
+
+priv fn login_command(a: Asked, d: Desk) -> str needs { std.sys.Process } fails { args.Halt } {
+    let target = a.rest.get_cloned(0) ?? ""
+    if a.rest.len() != 1 || !one_of(target, "fab mixamo") { fail wrong("login takes fab or mixamo: bun run real-asset login <fab|mixamo>") }
+    let url = if target == "fab" { FAB } else { MIXAMO }
+    let ask = std.json.object()
+    ask.push("url", .Str(url.clone()))
+    let browser = browser_of(d)
+    let got = try browser.ask("login", ask.finish())
+    browser.close()
+    let at = got?
+    let shown = Opened { target: target.clone(), url: url.clone(), port: js.json.number(at, "port") ?? 0.0, profile: js.json.str(at, "profile") ?? "", next: "bun run real-asset stock scripts/real-asset/stock/$target.json" }
+    if a.json { return json(shown) }
+    "Opened ${shown.url} in Chrome (CDP port ${js.number(shown.port)}, profile ${shown.profile}).\nSign in to $target in the window, then close/confirm and run:\nnext: ${shown.next}\n"
+}
+
+/// The clips Mixamo has for `query`, asked through the signed-in Chrome.
+priv fn search_mixamo(d: Desk, query: str, n: u64) -> Vec<std.json.Value> needs { std.sys.Process } fails { args.Halt } {
+    let ask = std.json.object()
+    ask.push("query", .Str(query.clone()))
+    ask.push("n", number_value(n.to_f64()))
+    let browser = browser_of(d)
+    let got = try browser.ask("mixamo-search", ask.finish())
+    browser.close()
+    mixamo_rows(got?)
+}
+
+priv fn mixamo_rows(found: std.json.Value) -> Vec<std.json.Value> {
+    let out: Vec<std.json.Value> = []
+    for one in js.json.list(found) {
+        let name = js.json.str(one, "name") ?? ""
+        let more = js.json.str(one, "description") ?? ""
+        let r = row_of("mixamo:${js.json.str(one, "id") ?? ""}")
+        r.text("name", .Some(if more.is_empty() || more == name { name } else { "$name ($more)" }))
+        r.text("license", .Some(MIXAMO_LICENSE))
+        r.text("author", .Some("Mixamo"))
+        r.text("kind", .Some(if js.json.truthy(js.json.get(one, "inplace")) { "motion, in-place version on offer" } else { "motion" }))
+        r.take("thumb", one, "thumb")
+        out.push(r.data)
+    }
+    out
+}
+
+test "a clip of Mixamo is a row like any other" {
+    let rows = mixamo_rows(doc("[{\"id\":\"1\",\"name\":\"Walk\",\"description\":\"Old man\",\"inplace\":true,\"thumb\":\"u\"},{\"id\":\"2\",\"name\":\"Run\",\"description\":\"Run\",\"inplace\":false}]"))
+    assert search_line(rows[0]) == "mixamo:1 | Walk (Old man) | $MIXAMO_LICENSE | Mixamo | motion, in-place version on offer"
+    assert search_line(rows[1]) == "mixamo:2 | Run | $MIXAMO_LICENSE | Mixamo | motion"
+}

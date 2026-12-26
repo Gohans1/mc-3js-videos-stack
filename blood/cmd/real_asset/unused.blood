@@ -1,7 +1,7 @@
 /// `unused` and `prune`: the files a licence book names and the film does not load.
 namespace real_asset
 
-priv struct Spare {
+pub struct Spare {
     file: str
     book: str
     key: str
@@ -11,13 +11,13 @@ priv struct Spare {
 }
 
 @derive(std.Json)
-priv struct Named { file: str, @std.Json(omit_empty: true) title: Option<str> = .None }
+pub struct Named { file: str, @std.Json(omit_empty: true) title: Option<str> = .None }
 
 @derive(std.Json)
-priv struct Doubted { file: str, @std.Json(omit_empty: true) title: Option<str> = .None, why: str }
+pub struct Doubted { file: str, @std.Json(omit_empty: true) title: Option<str> = .None, why: str }
 
 @derive(std.Json)
-priv struct UnusedReport {
+pub struct UnusedReport {
     @std.Json(rename: "dryRun") dry_run: bool
     refused: bool
     unused: Vec<Named>

@@ -14,7 +14,7 @@ priv fn merged(old: std.json.Value) -> std.json.Value {
 }
 
 /// What was written, or would be.
-priv struct Settings { path: str, dry: bool, data: std.json.Value, runtime: str, note: str }
+pub struct Settings { path: str, dry: bool, data: std.json.Value, runtime: str, note: str }
 
 pub fn Settings.json(s: Settings) -> std.json.Value {
     let o = std.json.object()

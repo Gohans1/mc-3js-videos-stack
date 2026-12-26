@@ -27,7 +27,7 @@ const answers: Record<string, (ask: any) => unknown> = {
         ? picture.webp({ quality, effort: 6, exact: true })
         : how === "jpg"
           ? picture.jpeg({ quality, optimiseCoding: false })
-          : picture.png({ compressionLevel: 9 })
+          : picture.png({ compressionLevel: 9, adaptiveFiltering: true })
     ).toFile(to);
     return { bytes: size };
   },
@@ -48,9 +48,12 @@ const answers: Record<string, (ask: any) => unknown> = {
   },
 };
 
+const { write } = console;
+console.log = console.info = console.debug = console.error;
+const say = (it: unknown) => write(`${JSON.stringify(it)}\n`);
 try {
   const ask = JSON.parse(await Bun.stdin.text());
-  console.log(JSON.stringify({ answer: await answers[process.argv[2]!]!(ask) }));
+  say({ answer: await answers[process.argv[2]!]!(ask) });
 } catch (e) {
-  console.log(JSON.stringify({ error: e instanceof Error ? e.message : String(e) }));
+  say({ error: e instanceof Error ? e.message : String(e) });
 }

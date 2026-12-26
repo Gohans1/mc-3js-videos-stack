@@ -14,7 +14,7 @@ priv fn answer(line: Vec<str>, d: Desk) -> str
 
 test "a source is searched only for what it has" {
     let of: fn(str, str) -> str = { (source: str, kind: str) -> str =>
-        match try scope_of(if source.is_empty() { .None } else { .Some(source) }, if kind.is_empty() { .None } else { .Some(kind) }) { .Ok(s) => "${s.source} ${s.kind}", .Err(h) => h.err.split(":")[0].trim() }
+        match try scope_of(if source.is_empty() { .None } else { .Some(source.clone()) }, if kind.is_empty() { .None } else { .Some(kind.clone()) }) { .Ok(s) => "${s.source} ${s.kind}", .Err(h) => h.err.split(":")[0].trim() }
     }
     assert of("", "") == "all model" && of("", "hdri") == "polyhaven hdri" && of("", "texture") == "all texture"
     assert of("ambientcg", "") == "ambientcg texture" && of("unity", "") == "unity texture" && of("mixamo", "") == "mixamo motion"

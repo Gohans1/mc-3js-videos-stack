@@ -8,12 +8,12 @@ const PI: f64 = 3.141592653589793
 const SUN_RADIUS: f64 = 10.0
 
 /// A Radiance picture: four bytes a point, red, green, blue and their shared exponent.
-priv struct Hdr { width: u64, height: u64, rgbe: Vec<u8> }
+pub struct Hdr { width: u64, height: u64, rgbe: Vec<u8> }
 
-priv struct BadHdr { why: str }
+pub struct BadHdr { why: str }
 
 @derive(std.Json)
-priv struct Sun {
+pub struct Sun {
     azimuth: f64
     elevation: f64
     /// The part of all light that comes from it.
@@ -112,7 +112,7 @@ priv fn hex(x: f64) -> str {
 priv fn light(p: Hdr, step: Vec<f64>, i: u64, c: u64) -> f64 { single(p.rgbe[4 * i + c].to_f64() * step[p.rgbe[4 * i + 3].to_u64()]) }
 
 /// Where the rows and columns of a sky look.
-priv struct Angles { row_cos: Vec<f64>, row_sin: Vec<f64>, col_cos: Vec<f64>, col_sin: Vec<f64> }
+pub struct Angles { row_cos: Vec<f64>, row_sin: Vec<f64>, col_cos: Vec<f64>, col_sin: Vec<f64> }
 
 priv fn angles(width: u64, height: u64) -> Angles {
     let ups = [(0.5 - (row.to_f64() + 0.5) / height.to_f64()) * PI for row in 0..height]
@@ -144,12 +144,12 @@ priv fn sun_of(p: Hdr) -> Sun {
     let (peak_row, peak_col) = (brightest / width, brightest % width)
     let (px, py, pz) = (a.row_cos[peak_row] * a.col_cos[peak_col], a.row_sin[peak_row], a.row_cos[peak_row] * a.col_sin[peak_col])
     let near = std.f64.cos(SUN_RADIUS * (PI / 180.0))
-    let cap = 0.0
+    let cap: f64 = 0.0
     for row in 0..height { for col in 0..width { if toward(a, row, col, (px, py, pz)) < near { cap = cap.max(lum[row * width + col]) } } }
 
-    let (x, y, z) = (0.0, 0.0, 0.0)
+    let (x, y, z) = (0.0f64, 0.0f64, 0.0f64)
     let rgb: [f64; 3] = [0.0, 0.0, 0.0]
-    let (total, on_ground, flux, flux_on_ground) = (0.0, 0.0, 0.0, 0.0)
+    let (total, on_ground, flux, flux_on_ground) = (0.0f64, 0.0f64, 0.0f64, 0.0f64)
     for row in 0..height {
         let up = a.row_sin[row].max(0.0)
         let area = point * a.row_cos[row]

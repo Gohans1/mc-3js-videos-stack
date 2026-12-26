@@ -1,7 +1,7 @@
 /// Pictures as rows of bytes: read and written by the host, made smaller or larger as Pillow does it.
 namespace tools
 
-priv struct Raw { width: u64, height: u64, channels: u64, data: Vec<u8> }
+pub struct Raw { width: u64, height: u64, channels: u64, data: Vec<u8> }
 
 /// A new folder of its own; the caller removes it.
 priv fn temp_folder() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
@@ -10,7 +10,7 @@ priv fn temp_folder() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, s
     dir
 }
 
-priv struct Seen { width: u64, height: u64, rgb: Vec<u8> }
+pub struct Seen { width: u64, height: u64, rgb: Vec<u8> }
 
 /// The pixels of each picture as red, green and blue.
 priv fn pictures(paths: Vec<str>, temp: str) -> Vec<Seen> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
@@ -22,7 +22,7 @@ priv fn pictures(paths: Vec<str>, temp: str) -> Vec<Seen> needs { std.sys.Env, s
         asks.push(one.finish())
     }
     let ask = std.json.object()
-    ask.push("pictures", .List { items: asks })
+    ask.push("pictures", js.array(asks))
     let sizes = js.json.list(ask_host("pixels", ask.finish())?)
     let out: Vec<Seen> = []
     for i in 0..sizes.len() {
@@ -47,7 +47,7 @@ priv fn sinc(x: f64) -> f64 { if x == 0.0 { 1.0 } else { let a = x * std.f64.PI;
 priv fn lanczos(x: f64) -> f64 { if x >= -3.0 && x < 3.0 { sinc(x) * sinc(x / 3.0) } else { 0.0 } }
 
 /// The first old pixel under a new one, and the share of each from there on in 22 bits.
-priv struct Cover { from: u64, shares: Vec<i64> }
+pub struct Cover { from: u64, shares: Vec<i64> }
 
 /// `precompute_coeffs` of Pillow's Resample.c.
 priv fn covers(old: u64, new: u64) -> Vec<Cover> {
@@ -74,7 +74,7 @@ priv fn covers(old: u64, new: u64) -> Vec<Cover> {
 priv fn byte_of(sum: i64) -> u8 { std.num.max(0, std.num.min(255, sum >> 22)).to_u8() }
 
 /// `Image.resize((width, height), LANCZOS)`: across first, then down, each rounded to whole bytes.
-priv fn Raw.resized(p: Raw, width: u64, height: u64) -> Raw {
+pub fn Raw.resized(p: Raw, width: u64, height: u64) -> Raw {
     let n = p.channels
     let half: i64 = 2097152
     let flat = p.data.clone()

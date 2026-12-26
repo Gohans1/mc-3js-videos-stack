@@ -6,7 +6,7 @@ const LOOK_MAX: u64 = 36
 const PACKS: str = "https://static.makehumancommunity.org/assets/assetpacks.html"
 
 /// What a run works with.
-priv struct Desk {
+pub struct Desk {
     v: vault.Vault
     /// The folder of the caller.
     here: str
@@ -54,7 +54,7 @@ priv fn with_kind_apart(argv: Vec<str>) -> Vec<str> {
 }
 
 priv fn read(argv: Vec<str>, help: str) -> Asked needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
-    let given = args.read(args.Rules { help, options: [option.clone() for option in OPTIONS.split("|")] }, with_kind_apart(argv))?
+    let given = args.read(args.Rules { help: help.clone(), options: [option.clone() for option in OPTIONS.split("|")] }, with_kind_apart(argv))?
     let a = Asked { names: given.words.clone(), json: given.has("--json"), look: given.has("--look"), given }
     let is_alone = a.names.is_empty() && !a.has("--list") && !a.browses() && !a.look && !a.has("--all") && a.value("--recipe").is_none()
     if a.has("--setup") && !is_alone { fail wrong("--setup runs alone: run it first, then bun run real-cast <names>") }

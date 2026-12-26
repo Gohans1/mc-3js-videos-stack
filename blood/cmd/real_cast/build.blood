@@ -5,7 +5,7 @@ namespace real_cast
 const NEEDS_SETUP: str = "Blender is missing MPFB or its asset packs: run bun run real-cast --setup"
 
 /// What Blender said of one worn thing.
-priv struct Credit { asset: str, by: str, license: Option<License> }
+pub struct Credit { asset: str, by: str, license: Option<License> }
 
 /// `CAST_CREDIT <folder>/<name>|<maker>|<licence>`
 priv fn credits_in(log: str) -> Vec<Credit> {
@@ -13,7 +13,7 @@ priv fn credits_in(log: str) -> Vec<Credit> {
     for line in log.split("\n") {
         let at = line.find("CAST_CREDIT ") ?? line.len()
         if at == line.len() { continue }
-        let rest = line[at + "CAST_CREDIT ".len()..]
+        let rest = line[at + "CAST_CREDIT ".len()..].clone()
         let parts = rest.split("|")
         if parts.len() < 3 { continue }
         // A maker may have a bar in the name; the licence is what follows the last one.
@@ -62,7 +62,7 @@ priv fn row_of_avatar(a: Avatar) -> std.json.Value {
 }
 
 /// Runs a script of `scripts/real-cast` in Blender; what it said, and why that is no success.
-priv struct Said { log: str, exit: str, is_good: bool }
+pub struct Said { log: str, exit: str, is_good: bool }
 
 priv fn in_blender(d: Desk, program: str, script: str, words: Vec<str>, raw: str) -> Said needs { std.sys.Fs, std.sys.Process } {
     match try blender.run(program, js.path.join(d.v.root, "scripts/real-cast/$script"), words, 300) {
@@ -114,7 +114,7 @@ priv fn pack_person(d: Desk, name: str, raw: str, out: str, texture: Option<u64>
     if !(done.status is .Code { code: 0 }) { fail broken("$name: scripts/real-cast/person.ts failed: ${done.stderr.trim()}") }
 }
 
-priv struct Built { name: str, file: str, mb: f64, call: str }
+pub struct Built { name: str, file: str, mb: f64, call: str }
 
 pub fn Built.json(b: Built) -> std.json.Value {
     let o = std.json.object()

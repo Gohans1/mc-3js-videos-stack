@@ -6,7 +6,7 @@ const INSTALLER: str = "irm https://anoma.ly/release/baku/cli/stable/install-ps1
 const SHORT: str = "C:\\baku"
 
 /// What a step did: it ran, or was left out for `skipped`; `error` when it failed.
-priv struct Step { ran: bool = false, skipped: str = "", command: Vec<str> = [], code: Option<u8> = .Some(0), error: str = "" }
+pub struct Step { ran: bool = false, skipped: str = "", command: Vec<str> = [], code: Option<u8> = .Some(0), error: str = "" }
 
 priv fn install(tool: Option<ba.Tool>, leave: bool, force: bool, dry: bool) -> Step needs { std.sys.Process } {
     if leave { return Step { skipped: "--skip-install" } }
@@ -22,7 +22,7 @@ priv fn install(tool: Option<ba.Tool>, leave: bool, force: bool, dry: bool) -> S
 }
 
 /// The folder of Baku's socket: `now` when it is short enough, else one is set for the user.
-priv struct Folder { dir: str, is_set: bool = false, skipped: str = "", error: str = "" }
+pub struct Folder { dir: str, is_set: bool = false, skipped: str = "", error: str = "" }
 
 priv fn socket_folder(now: str, force: bool, dry: bool) -> Folder needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     if !now.is_empty() && !ba.is_long(now) && !force {
@@ -35,7 +35,7 @@ priv fn socket_folder(now: str, force: bool, dry: bool) -> Folder needs { std.sy
     if said.code == Option.Some(0) { Folder { dir: SHORT.clone(), is_set: true } } else { Folder { dir: SHORT.clone(), error: said.words("failed to set User BAKU_RUNTIME_DIR") } }
 }
 
-priv struct Skills { from: str = "", synced: Vec<str> = [], skipped: Vec<str> = [], error: str = "" }
+pub struct Skills { from: str = "", synced: Vec<str> = [], skipped: Vec<str> = [], error: str = "" }
 
 /// Copies Baku's skill, its own or the one of this repository, to where agents read skills.
 priv fn sync_skills(d: Desk, dry: bool) -> Skills needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } {

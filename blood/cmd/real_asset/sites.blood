@@ -109,7 +109,7 @@ priv fn no_token(d: Desk) -> str { "SKETCHFAB_API_TOKEN is not set: add SKETCHFA
 priv fn has_token(d: Desk) -> bool needs { std.sys.Env } { d.v.setting("SKETCHFAB_API_TOKEN").is_some() }
 
 /// Where Sketchfab is asked, and with what token.
-priv struct Door { base: str, token: str }
+pub struct Door { base: str, token: str }
 
 priv fn sketchfab_door(d: Desk) -> Door needs { std.sys.Env } fails { args.Halt } {
     let .Some(token) = d.v.setting("SKETCHFAB_API_TOKEN") else { fail wrong(no_token(d)) }

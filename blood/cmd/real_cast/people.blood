@@ -4,7 +4,7 @@ namespace real_cast
 const BOX: str = "rocketbox:"
 
 /// Someone of a recipe book.
-priv struct Person { name: str, data: std.json.Value }
+pub struct Person { name: str, data: std.json.Value }
 
 pub fn Person.who(p: Person) -> str { js.json.str(p.data, "who") ?? "undefined" }
 
@@ -19,7 +19,7 @@ pub fn Person.wears(p: Person) -> Vec<(str, str)> {
 }
 
 /// A line of the list; `avatar` is its place among the Rocketbox people.
-priv struct Row { name: str, who: str, group: str = "", avatar: Option<u64> = .None }
+pub struct Row { name: str, who: str, group: str = "", avatar: Option<u64> = .None }
 
 /// The rows with every word.
 priv fn matching(rows: Vec<Row>, words: Vec<str>) -> Vec<Row> {
@@ -28,7 +28,7 @@ priv fn matching(rows: Vec<Row>, words: Vec<str>) -> Vec<Row> {
 }
 
 /// The sheets of what was looked at, how many pictures, and how many more there are.
-priv struct Looked { made: Vec<str>, pictured: u64, left: u64 }
+pub struct Looked { made: Vec<str>, pictured: u64, left: u64 }
 
 pub fn Looked.note(l: Looked) -> str {
     let lines = ["sheet: $path" for path in l.made]
@@ -49,7 +49,7 @@ priv fn lay(d: Desk, pictures: Vec<(str, str)>, left: u64) -> Looked needs { std
 }
 
 /// A preview that came, or why it did not.
-priv struct Preview { path: str = "", why: str = "" }
+pub struct Preview { path: str = "", why: str = "" }
 
 priv fn fetch_preview(a: Avatar, shelf: str) -> str needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let .Some(blob) = a.preview else { return "" }
@@ -104,7 +104,7 @@ priv fn list(a: Asked, d: Desk, book: std.json.Value, people: Vec<Avatar>) -> st
 }
 
 test "people are found by name, group and description" {
-    let rows = [Row { name: "woman_young", who: "a young woman" }, Row { name: "rocketbox:Chef_Male_01", who: "chef male", group: "Professions", avatar: .Some(0) }]
+    let rows: Vec<Row> = [Row { name: "woman_young", who: "a young woman" }, Row { name: "rocketbox:Chef_Male_01", who: "chef male", group: "Professions", avatar: .Some(0) }]
     let names: fn(Vec<Row>) -> Vec<str> = { (rows: Vec<Row>) -> Vec<str> => [row.name.clone() for row in rows] }
     assert names(matching(rows, ["male"])) == ["rocketbox:Chef_Male_01"] && names(matching(rows, ["PROF", "chef"])) == ["rocketbox:Chef_Male_01"] && matching(rows, [" "]).len() == 2 && matching(rows, ["man"]).is_empty()
     assert Looked { made: ["a"], pictured: 2, left: 3 }.note().starts_with("sheet: a\n2 pictures, ") && Looked { made: [], pictured: 1, left: 0 }.note().ends_with("its id): open the sheet to look")

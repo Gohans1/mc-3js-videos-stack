@@ -1,0 +1,179 @@
+/// `--look`: the pictures of a list on contact sheets, numbered as the list is.
+namespace real_asset
+
+const LOOK_MAX: u64 = 36
+const AT_A_TIME: u64 = 12
+
+/// The sheets, how many pictures are on them, and how many rows were not looked at.
+pub struct Looked { sheets: Vec<str>, pictured: u64, left: u64 }
+
+pub struct Photo { path: str = "", why: str = "" }
+
+/// The picture of `id` that `dir` keeps already.
+priv fn kept_picture(dir: str, id: str) -> Option<str> needs { std.sys.Fs } {
+    if !is_there(dir) { return .None }
+    let stem = sheets.file_name(id)
+    let entries = files.list(dir) catch { _ => return .None }
+    for entry in entries { if entry.name[..entry.name.rfind(".") ?? entry.name.len()] == stem { return .Some(js.path.join(dir, entry.name)) } }
+    .None
+}
+
+/// Fetches the picture of `id` into `dir`; its path.
+priv fn save_picture(url: str, dir: str, id: str) -> str needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let raw = web.beside(js.path.join(dir, sheets.file_name(id)), ".picture") catch { e => fail unread(e) }
+    defer files.remove_quiet(raw)
+    let wanted = web.Wanted.of([], .None)
+    wanted.timeout_ms = 30000
+    fetch_as(url, raw, wanted)?
+    let bytes = std.sys.Fs.read(raw) catch { e => fail unread(e) }
+    let ending = sheets.ending_of(bytes)
+    if ending.is_empty() { fail broken("$url is no picture") }
+    let to = js.path.join(dir, "${sheets.file_name(id)}$ending")
+    files.rename(raw, to) catch { e => fail unread(e) }
+    to
+}
+
+/// Where the picture of a shelf entry is on its site; `""` when it has none.
+priv fn picture_url(haven_base: str, door: Option<Door>, no_door: str, id: str) -> str needs { web.Net, std.sys.Clock } fails { args.Halt } {
+    let (site, name) = site_and_id(id)?
+    let found: Option<str> = match site {
+        "polyhaven" => {
+            let shown = js.json.str(haven_json(haven_base, "info", name)?, "thumbnail_url") ?? ""
+            if shown.is_empty() { .None } else { .Some(haven_picture(shown)) }
+        },
+        "ambientcg" => js.json.str(js.json.get(acg_set(name)?, "thumbnails"), "512-JPG-242424"),
+        "sketchfab" => {
+            let .Some(open) = door else { fail wrong(no_door) }
+            picture(js.json.get(js.json.get(sketchfab(open, "/models/$name")?, "thumbnails"), "images"))
+        },
+        "fab" => {
+            let shown = js.json.list(js.json.get(fab_listing(name)?, "thumbnails"))
+            if shown.is_empty() { .None } else { picture(js.json.get(shown[0], "images")) }
+        },
+        _ => .None,
+    }
+    found ?? ""
+}
+
+/// Draws clips as strips of poses, those that have no picture yet.
+priv fn draw_clips(d: Desk, names: Vec<str>) -> Map<str, Photo> needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let dir = js.path.join(d.motion, "_tools/pictures")
+    let out: Map<str, Photo> = Map.new()
+    let todo: Vec<str> = []
+    let asks: Vec<std.json.Value> = []
+    for name in names {
+        let stem = name.strip_suffix(".fbx") ?? name
+        if kept_picture(dir, stem) is .Some(path) { out.insert(name.clone(), Photo { path: path.clone() }); continue }
+        let o = std.json.object()
+        o.push("path", .Str(js.path.join(d.motion, name)))
+        o.push("to", .Str(js.path.join(dir, "$stem.png")))
+        asks.push(o.finish())
+        todo.push(name.clone())
+    }
+    if todo.is_empty() { return out }
+    std.sys.Fs.make_dir_all(dir) catch { e => fail unread(e) }
+    let ask = std.json.object()
+    ask.push("clips", js.json.of(asks))
+    let said = js.json.list(ask_host(d.v.root, "pose-strips", ask.finish())?)
+    for i in 0..todo.len() {
+        let why = if i < said.len() { js.json.str(said[i], "error") ?? "" } else { "scripts/real-asset/host.ts did not draw it" }
+        let photo = if why.is_empty() { Photo { path: js.json.str(asks[i], "to") ?? "" } } else { Photo { why } }
+        out.insert(todo[i].clone(), photo)
+    }
+    out
+}
+
+/// The pictures of rows of the shelf, kept beside it.
+priv fn shelf_pictures(d: Desk, rows: Vec<Shelved>) -> Vec<Photo>
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let first: fn(Shelved) -> str = { (e: Shelved) -> str => js.json.strs(js.json.get(e.data, "files")).get_cloned(0) ?? "" }
+    let drawn = draw_clips(d, [first(e) for e in rows if e.kind == "motion"])?
+    let dir = js.path.join(d.shelf, "_pictures")
+    let haven_base = haven(d)
+    let door: Option<Door> = if has_token(d) { .Some(sketchfab_door(d)?) } else { .None }
+    let no_door = no_token(d)
+    let sites = std.tasks.for_n_bounded<Photo>(rows.len(), AT_A_TIME) { i =>
+        if rows[i].kind == "motion" { Photo {} } else if kept_picture(dir, rows[i].id) is .Some(path) { Photo { path } } else { photo_of(try fetch_picture(haven_base, door, no_door, dir, rows[i].id)) }
+    }
+    [if rows[i].kind == "motion" { drawn.lookup(first(rows[i])).clone() ?? Photo {} } else { sites[i].clone() } for i in 0..rows.len()]
+}
+
+priv fn fetch_picture(haven_base: str, door: Option<Door>, no_door: str, dir: str, id: str) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let url = picture_url(haven_base, door, no_door, id)?
+    if url.is_empty() { return "" }
+    save_picture(url, dir, id)?
+}
+
+priv fn photo_of(got: std.Result<str, args.Halt>) -> Photo { match got { .Ok(path) => Photo { path }, .Err(h) => Photo { why: h.err.trim() } } }
+
+priv fn look_folder() -> str needs { std.sys.Env } { js.path.join(std.sys.temp_dir(), "real-asset-look") }
+
+/// The pictures of rows a search found.
+priv fn search_pictures(rows: Vec<std.json.Value>) -> Vec<Photo>
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } {
+    let dir = js.path.join(look_folder(), "search")
+    std.tasks.for_n_bounded<Photo>(rows.len(), AT_A_TIME) { i =>
+        let url = js.json.str(rows[i], "thumb") ?? ""
+        if url.is_empty() { Photo {} } else { photo_of(try save_picture(url, dir, js.json.str(rows[i], "id") ?? "")) }
+    }
+}
+
+/// Puts the pictures on sheets. `ids` are the rows in their order.
+priv fn sheets_of(d: Desk, ids: Vec<str>, photos: Vec<Photo>, left: u64) -> Looked
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let shown: Vec<sheets.Picture> = []
+    for i in 0..ids.len() {
+        if !photos[i].why.is_empty() { std.sys.Stdio.eprintln("${ids[i]}: no picture (${photos[i].why})") }
+        if !photos[i].path.is_empty() { shown.push(sheets.Picture { id: ids[i].clone(), path: photos[i].path.clone(), row: i + 1 }) }
+    }
+    let made = sheets.lay(d.v.root, shown, js.path.join(look_folder(), "${std.sys.Clock.wall().ns / 1000000}")) catch {
+        sheets.Failed { why } => fail broken(why),
+        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+    }
+    Looked { sheets: made, pictured: shown.len(), left }
+}
+
+pub fn Looked.note(l: Looked) -> str {
+    if l.pictured == 0 { return "no pictures for these rows (flipbooks have none: get one and open its WebP)" }
+    let lines = ["sheet: $path" for path in l.sheets]
+    let more = if l.left > 0 { "; ${l.left} more not shown, narrow the words" } else { "" }
+    lines.push("${l.pictured} pictures, numbered in list order$more: open the sheet to look")
+    std.text.join(lines, "\n")
+}
+
+priv fn look_at_search(d: Desk, rows: Vec<std.json.Value>) -> Looked
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let shown = [rows[i].clone() for i in 0..std.num.min(rows.len(), LOOK_MAX)]
+    sheets_of(d, [js.json.str(row, "id") ?? "" for row in shown], search_pictures(shown), rows.len() - shown.len())?
+}
+
+priv fn look_at_shelf(d: Desk, rows: Vec<Shelved>) -> Looked
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let shown = [rows[i].clone() for i in 0..std.num.min(rows.len(), LOOK_MAX)]
+    sheets_of(d, [row.id.clone() for row in shown], shelf_pictures(d, shown)?, rows.len() - shown.len())?
+}
+
+/// `{ rows, sheets }`, for `--json`.
+priv fn with_sheets(rows: std.json.Value, l: Looked) -> str {
+    let o = std.json.object()
+    o.push("rows", rows.clone())
+    o.push("sheets", texts(l.sheets))
+    json(o.finish())
+}
+
+test "what was looked at is said, and what was not" {
+    assert Looked { sheets: ["a", "b"], pictured: 13, left: 4 }.note() == "sheet: a\nsheet: b\n13 pictures, numbered in list order; 4 more not shown, narrow the words: open the sheet to look"
+    assert Looked { sheets: [], pictured: 0, left: 0 }.note().starts_with("no pictures for these rows ")
+}
+
+test "a picture is kept under its id, and a page in its place is refused" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.SystemProcess, std.sys.Random.Live, web.Net.Recorded([
+        web.Reply { url: "https://p/1", status: 200, body: "RIFF1234WEBPxx" }, web.Reply { url: "https://p/2", status: 200, body: "<html>not here</html>" }
+    ]) } {
+        let path = save_picture("https://p/1", "C:\\pics", "fab:1")?
+        assert path == "C:\\pics\\fab 1.webp" && kept_picture("C:\\pics", "fab:1") == Option.Some(path)
+        let why = match try save_picture("https://p/2", "C:\\pics", "fab:2") { .Ok(_) => "", .Err(h) => h.err }
+        assert why == "https://p/2 is no picture\n" && files.list("C:\\pics")?.len() == 1
+    }
+}

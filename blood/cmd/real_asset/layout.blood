@@ -1,0 +1,164 @@
+/// How a glTF file is built: one prop, a kit of parts, or several versions standing at one spot.
+namespace real_asset
+
+pub struct Layout {
+    /// The names of its parts, as three.js gives them.
+    pieces: Vec<str>
+    rigged: bool = false
+    /// Its parts are versions of one thing, all at the same place.
+    versions: bool = false
+}
+
+/// The document of a `.glb` or `.gltf`.
+priv fn gltf_doc(path: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    if std.text.lower(ending(path)) == ".gltf" { return read_json(path)? }
+    let found = glb.doc_of(path) catch { e => fail unread(e) }
+    if found is .Some(doc) { doc } else { fail broken("$path is no glTF file") }
+}
+
+/// The name three.js gives a node.
+priv fn three_name(name: str) -> str {
+    let out = ""
+    for c: u32 in name.chars() {
+        if c == '[' || c == ']' || c == '.' || c == ':' || c == '/' { continue }
+        let mark = ""
+        mark.push_char(std.text.Char(c))
+        if has_space(mark) { out.push("_") } else { out.push(mark) }
+    }
+    out
+}
+
+/// Whether a node is one of the coarser versions for far away.
+priv fn is_lower_detail(node: std.json.Value) -> bool { js.json.truthy(js.json.get(js.json.get(js.json.get(node, "extras"), "lod"), "index")) }
+
+priv fn indices(v: std.json.Value, key: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for one in js.json.list(js.json.get(v, key)) { if one.as_u64() is .Some(i) { out.push(i) } }
+    out
+}
+
+/// Whether `index` or something under it has a mesh.
+priv fn holds_mesh(nodes: Vec<std.json.Value>, index: u64, mut seen: Set<u64>) -> bool {
+    if index >= nodes.len() || !seen.insert(index) { return false }
+    let node = nodes[index].clone()
+    if !js.json.truthy(node) || is_lower_detail(node) { return false }
+    if js.json.number(node, "mesh").is_some() { return true }
+    for child in indices(node, "children") { if holds_mesh(nodes, child, mut seen) { return true } }
+    false
+}
+
+/// The space a part takes, from the corners its meshes name.
+pub struct Extent { low: Vec<f64>, high: Vec<f64> }
+
+priv fn grow(doc: std.json.Value, nodes: Vec<std.json.Value>, index: u64, from: Vec<f64>, mut seen: Set<u64>, mut into: Extent) {
+    if index >= nodes.len() || !seen.insert(index) { return }
+    let node = nodes[index].clone()
+    if !js.json.truthy(node) || is_lower_detail(node) { return }
+    let moved = glb.numbers_of(node, "translation", 3) ?? [0.0, 0.0, 0.0]
+    let at = [from[k] + moved[k] for k in 0..3]
+    if js.json.whole(node, "mesh") is .Some(mesh) {
+        for one in js.json.list(js.json.get(item_of(doc, "meshes", mesh), "primitives")) {
+            let .Some(position) = js.json.whole(js.json.get(one, "attributes"), "POSITION") else { continue }
+            let numbers = item_of(doc, "accessors", position)
+            let .Some(low) = glb.numbers_of(numbers, "min", 3) else { continue }
+            let .Some(high) = glb.numbers_of(numbers, "max", 3) else { continue }
+            for k in 0..3 {
+                into.low[k] = into.low[k].min(low[k] + at[k])
+                into.high[k] = into.high[k].max(high[k] + at[k])
+            }
+        }
+    }
+    for child in indices(node, "children") { grow(doc, nodes, child, at, mut seen, mut into) }
+}
+
+/// `doc[list][index]`, or nothing.
+priv fn item_of(doc: std.json.Value, list: str, index: u64) -> std.json.Value { if glb.member(doc, list, index) is .Some(found) { found.clone() } else { std.json.Value.Null } }
+
+/// The name of a scan's part without its number: `rock_LOD0_TIER1_3` is `rock`.
+priv fn numbered_stem(name: str) -> str fails { args.Halt } {
+    let m = pattern("(?i)^(.+?)_LOD\\d+_TIER\\d+_\\d+$$") catch { bad => fail broken("bad pattern: ${bad.why}") }
+    for hit in m.captures_all(name) { return hit.text(name, 1) ?? "" }
+    ""
+}
+
+/// Whether numbered parts of one scan stand on each other: near in two directions of three.
+priv fn are_stacked(doc: std.json.Value, nodes: Vec<std.json.Value>, at: Vec<u64>, names: Vec<str>) -> bool fails { args.Halt } {
+    if at.len() < 3 { return false }
+    let stem = numbered_stem(names[0])?
+    if stem.is_empty() { return false }
+    for name in names { if numbered_stem(name)? != stem { return false } }
+    let extents: Vec<Extent> = []
+    for index in at {
+        let one = Extent { low: Vec.filled(3, std.f64.INFINITY), high: Vec.filled(3, -std.f64.INFINITY) }
+        let seen: Set<u64> = Set.new()
+        grow(doc, nodes, index, [0.0, 0.0, 0.0], mut seen, mut one)
+        if one.low[0] == std.f64.INFINITY { return false }
+        extents.push(one)
+    }
+    let near: u64 = 0
+    for k in 0..3 {
+        let centres = [(one.low[k] + one.high[k]) / 2.0 for one in extents]
+        let sizes = [one.high[k] - one.low[k] for one in extents]
+        sizes.sort_by { (a: f64, b: f64) -> std.Ordering => falling(b, a) }
+        let (least, most) = (centres[0], centres[0])
+        for c in centres { least = least.min(c); most = most.max(c) }
+        let middle = sizes[sizes.len() / 2]
+        if middle > 0.0 && most - least <= middle * 0.35 { near += 1 }
+    }
+    near >= 2
+}
+
+priv fn layout_of(doc: std.json.Value) -> Layout fails { args.Halt } {
+    let nodes = js.json.list(js.json.get(doc, "nodes"))
+    let at: Vec<u64> = []
+    let pieces: Vec<str> = []
+    for index in indices(item_of(doc, "scenes", js.json.whole(doc, "scene") ?? 0), "nodes") {
+        let seen: Set<u64> = Set.new()
+        if index >= nodes.len() { continue }
+        let name = js.json.str(nodes[index], "name") ?? ""
+        if name.is_empty() || !holds_mesh(nodes, index, mut seen) { continue }
+        at.push(index)
+        pieces.push(three_name(name))
+    }
+    if !js.json.list(js.json.get(doc, "skins")).is_empty() { return Layout { pieces, rigged: true } }
+    if pieces.len() < 2 { return Layout { pieces } }
+    let m = pattern("(?i)_Var[A-Z0-9]+") catch { bad => fail broken("bad pattern: ${bad.why}") }
+    let marked = [i for i in 0..pieces.len() if m.is_match_bytes_at(pieces[i], 0)].len()
+    let versions = marked >= 2 || are_stacked(doc, nodes, at, pieces)?
+    Layout { pieces, versions }
+}
+
+/// The first dozen names, and where to see the rest.
+priv fn some_pieces(pieces: Vec<str>, load_path: str) -> str {
+    if pieces.len() <= 12 { return std.text.join(pieces, ", ") }
+    "${std.text.join([pieces[i].clone() for i in 0..12], ", ")} and ${pieces.len() - 12} more; bun run real-asset parts $load_path"
+}
+
+/// What to know of the parts before the model is loaded; empty for one plain prop. `versions` ends
+/// the line for parts at one spot.
+priv fn layout_note(layout: Layout, load_path: str, versions: str) -> str {
+    if layout.rigged { return "rigged model: load the whole model with loadModel (pickPart / scatterModel do not take skinned parts)" }
+    if layout.pieces.len() < 2 { return "" }
+    let names = some_pieces(layout.pieces, load_path)
+    if layout.versions { return "${layout.pieces.len()} pieces sit at one spot: $names; $versions" }
+    "${layout.pieces.len()} named parts: $names; add the whole model when it is one prop, or if it is a kit/pack pick one with pickPart(model, \"${layout.pieces[0]}\") or scatter with scatterModel(model, { variants: true, count, radius })"
+}
+
+test "a prop, a kit and a rig are told apart" {
+    let kit = layout_of(doc("{\"scenes\":[{\"nodes\":[0,1,2]}],\"nodes\":[{\"name\":\"Oil can.1\",\"mesh\":0},{\"name\":\"far\",\"mesh\":0,\"extras\":{\"lod\":{\"index\":1}}},{\"name\":\"lid\",\"children\":[3]},{\"mesh\":1}]}"))?
+    assert kit.pieces == ["Oil_can1", "lid"] && !kit.rigged && !kit.versions
+    assert layout_note(kit, "models/a.gltf", "") == "2 named parts: Oil_can1, lid; add the whole model when it is one prop, or if it is a kit/pack pick one with pickPart(model, \"Oil_can1\") or scatter with scatterModel(model, { variants: true, count, radius })"
+    let rig = layout_of(doc("{\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"a\",\"mesh\":0}],\"skins\":[{}]}"))?
+    assert rig.rigged && layout_note(rig, "", "").starts_with("rigged model")
+    assert layout_note(layout_of(doc("{}"))?, "", "").is_empty()
+}
+
+test "versions of one plant are found by name, those of a scan by their place" {
+    let named = layout_of(doc("{\"scenes\":[{\"nodes\":[0,1]}],\"nodes\":[{\"name\":\"fern_VarA\",\"mesh\":0},{\"name\":\"fern_VarB\",\"mesh\":0}]}"))?
+    assert named.versions && layout_note(named, "p", "pick one") == "2 pieces sit at one spot: fern_VarA, fern_VarB; pick one"
+    for (x, versions) in [("0", true), ("5", false)] {
+        let moved = "\"translation\":[$x,0,$x]"
+        let text = "{\"scenes\":[{\"nodes\":[0,1,2]}],\"nodes\":[{\"name\":\"rock_LOD0_TIER1_1\",\"mesh\":0},{\"name\":\"rock_LOD0_TIER1_2\",\"mesh\":0,$moved},{\"name\":\"rock_LOD0_TIER1_3\",\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],\"accessors\":[{\"min\":[0,0,0],\"max\":[1,1,1]}]}"
+        assert layout_of(doc(text))?.versions == versions
+    }
+}

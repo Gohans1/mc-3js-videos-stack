@@ -8,7 +8,7 @@ priv fn is_recipe(name: str) -> bool {
     false
 }
 
-priv struct Recipe { name: str, script_path: str, script: str, manifest_path: str, manifest: std.json.Value, hints: Vec<str> }
+pub struct Recipe { name: str, script_path: str, script: str, manifest_path: str, manifest: std.json.Value, hints: Vec<str> }
 
 pub fn Recipe.json(r: Recipe, written: Vec<str>) -> std.json.Value {
     let o = std.json.object()
@@ -41,7 +41,7 @@ priv fn slug_of(text: str) -> str {
     let from = if text.is_empty() { "baku-asset" } else { text }
     for i in 0..from.len() {
         let c = from.byte(i)
-        if std.text.is_ascii_alnum(c) || c == '_' || c == '-' { out.push_str(from[i..i + 1]); open = false } else if !open { out.push("-"); open = true }
+        if std.text.is_ascii_alnum(c) || c == '_' || c == '-' { out.push(from[i..i + 1]); open = false } else if !open { out.push("-"); open = true }
     }
     out
 }
@@ -85,7 +85,7 @@ priv fn recipe(name: str, out: str, home: str, asked: str) -> Recipe {
             r.manifest = js.json.set(r.manifest, "uvChannel", js.json.of(1u64))
             r.manifest = js.json.set(r.manifest, "flipY", .Bool(false))
             r.manifest = js.json.set(r.manifest, "recommendedIntensity", js.json.of(1u64))
-            r.manifest = js.json.set(r.manifest, "recommendedIblDiffuseScale", js.json.of(0.3))
+            r.manifest = js.json.set(r.manifest, "recommendedIblDiffuseScale", js.json.of(0.3f64))
         },
         "delight-pbr" => {
             let input = at(out, "$slug-photo.png")

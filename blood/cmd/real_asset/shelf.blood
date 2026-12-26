@@ -105,7 +105,7 @@ priv fn looks(name: str) -> Vec<str> {
 }
 
 /// A flipbook Unity gives away: its effect, and its row in `stock/files.json`.
-priv struct UnityZip { name: str, to: str, data: std.json.Value }
+pub struct UnityZip { name: str, to: str, data: std.json.Value }
 
 priv fn unity_zips(d: Desk) -> Vec<UnityZip> needs { std.sys.Fs } fails { args.Halt } {
     let out: Vec<UnityZip> = []
@@ -187,7 +187,8 @@ priv fn count_of(a: Asked, normal: u64, most: f64) -> u64 fails { args.Halt } {
     args.number(flag, text, args.Range { min: 1.0, max: most, whole: true })?.to_u64()
 }
 
-priv fn shelf_command(a: Asked, d: Desk) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+priv fn shelf_command(a: Asked, d: Desk) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
     let query = std.text.join(a.rest, " ").trim()
     let kind = a.kind() ?? ""
     if !kind.is_empty() && !one_of(kind, "model hdri texture motion") { fail wrong("shelf --type takes model, hdri, texture or motion, got $kind") }
@@ -205,7 +206,11 @@ priv fn shelf_command(a: Asked, d: Desk) -> str needs { std.sys.Env, std.sys.Fs,
     let meaning: Option<Meaning> = if near.len() == all.len() && !all.is_empty() { .Some(Meaning { scores: [near[i] for i in at], floor: MEANING_FLOOR }) } else { .None }
     let found = rank([all[i].ranked() for i in at], query, meaning)
     let count = std.num.min(found.len(), most)
-    if a.json { return json([js.json.set(all[at[found[i].index]].data, "match", .Str(if found[i].by_words { "words" } else { "meaning" })) for i in 0..count]) }
+    let looked: Option<Looked> = if a.has("--look") { .Some(look_at_shelf(d, [all[at[found[i].index]].clone() for i in 0..count])?) } else { .None }
+    if a.json {
+        let rows = [js.json.set(all[at[found[i].index]].data, "match", .Str(if found[i].by_words { "words" } else { "meaning" })) for i in 0..count]
+        return if looked is .Some(l) { with_sheets(js.json.of(rows), l) } else { json(rows) }
+    }
     if count == 0 {
         if query.is_empty() && kind.is_empty() && from.is_empty() { return "the shelf is empty: bun run real-asset stock <list.json> fills it\n" }
         let asked: Vec<str> = [query.clone(), if from.is_empty() { "" } else { "--source $from" }, if kind.is_empty() { "" } else { "--type $kind" }]
@@ -218,7 +223,7 @@ priv fn shelf_command(a: Asked, d: Desk) -> str needs { std.sys.Env, std.sys.Fs,
         out.push("no shelf entry has the words \"$query\"; the rows above only come close in meaning: check them with --look, or bun run real-asset search $query looks online")
     }
     out.push("next: bun run real-asset get <first column> copies it into the film from the shelf")
-    out.push(look_hint(a.argv))
+    out.push(if looked is .Some(l) { l.note() } else { look_hint(a.argv) })
     "${std.text.join(out, "\n")}\n"
 }
 
@@ -262,7 +267,7 @@ test "the same command comes back quoted for both shells" {
     assert hint(["search", "$$mossy rock"]) == "bun run real-asset search '$$mossy rock' --look"
     assert hint(["search", "@mossy's rock"]) == "bun run real-asset search \"@mossy's rock\" --look"
     assert hint(["search", "-a.b", "--x-y.z"]) == "bun run real-asset search '-a.b' --x-y.z --look"
-    for word in ["mossy \"rock\"", "", "it's $$5", "a b\\"] { assert hint(["search", word]) == "add --look to the same command" }
+    for word in ["mossy \"rock\"", "", "it's $$5", "a b\\"] { assert hint(["search", word.clone()]) == "add --look to the same command" }
 }
 
 test "a clip and a sky are described in one line" {

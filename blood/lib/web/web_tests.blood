@@ -124,3 +124,22 @@ test "curl asks as told: headers, redirects, a refused port, an unknown host" {
         assert unknown == "getaddrinfo ENOTFOUND no-such-host.invalid"
     }
 }
+
+test "a request with a body, a checked address and a limit says so to curl" {
+    let ask = Ask { url: "https://a.example/x", headers: [("xi-api-key", "k")], timeout_ms: 1000, to: .None, body: .Json("{\"t\":\"a\\nb\"}"), pin: .Some("93.184.216.34"), most_bytes: .Some(5) }
+    let lines = config_of(ask)
+    assert lines.contains("data-raw = \"{\\\"t\\\":\\\"a\\\\nb\\\"}\"\n") && lines.contains("resolve = \"a.example:443:93.184.216.34\"\n")
+    assert lines.contains("max-filesize = 5\n") && !lines.contains("location")
+    let form = config_of(Ask { url: "https://a.example/x", headers: [], timeout_ms: 1000, to: .None, body: .Form { fields: [("model_id", "m")], file: ("audio", "C:\\a b\\g.wav") } })
+    assert form.contains("form-string = \"model_id=m\"\n") && form.contains("form = \"audio=@\\\"C:/a b/g.wav\\\";type=application/octet-stream\"\n") && form.contains("location\n")
+}
+
+test "a header is found whatever its case" {
+    let a = read_answer("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nRequest-Id: r1\r\nX: y:z\r\n\r\nbody") ?? Answer { status: 0, reason: "", body: "" }
+    assert a.header("request-id") == Option.Some("r1") && a.header("x") == Option.Some("y:z") && a.header("none") is .None && a.body == "body"
+}
+
+test "only addresses of the public internet are public" {
+    for own in ["127.0.0.1", "10.1.2.3", "169.254.169.254", "172.20.0.1", "192.168.1.1", "100.64.0.1", "0.0.0.0", "224.0.0.1", "::1", "::", "fc00::1", "fe80::1%4", "::ffff:10.0.0.1", "64:ff9b::a00:1", "2002:a00:1::", "2001:db8::1", "nonsense"] { assert !is_public(own) }
+    for open in ["93.184.216.34", "172.32.0.1", "2606:4700::1111", "::ffff:8.8.8.8"] { assert is_public(open) }
+}

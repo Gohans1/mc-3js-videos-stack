@@ -3,7 +3,7 @@ namespace baku
 
 const OPTIONS: str = "--config <path>|--film <dir>|--out <dir>|--session <name>|--slug <name>|--json|--force|--dry-run|--write|--all|--kill|--skip-install"
 
-priv struct Desk {
+pub struct Desk {
     v: vault.Vault
     /// The folder of the caller.
     here: str
@@ -45,7 +45,7 @@ priv fn film_of(g: args.Given, d: Desk) -> str needs { std.sys.Env, std.sys.Fs, 
         let .Some(dir) = film.find(spec, d.here) else { fail wrong("film not found for --film $spec (no src/scene.ts)") }
         return dir
     }
-    for dir in [std.sys.Env.var("LIVE_PROJECT") ?? "", d.here] { if !dir.is_empty() && film.is_film(dir) { return dir.clone() } }
+    for dir in [std.sys.Env.var("LIVE_PROJECT") ?? "", d.here.clone()] { if !dir.is_empty() && film.is_film(dir) { return dir.clone() } }
     ""
 }
 
@@ -95,10 +95,11 @@ priv fn shutdown_command(g: args.Given, d: Desk) -> str needs { std.sys.Env, std
     o.push("stdout", .Str(said.out.clone()))
     o.push("stderr", .Str(said.err.clone()))
     if !said.why.is_empty() { o.push("error", .Str(said.why.clone())) }
-    let lines: fn(str) -> str = { (text: str) -> str => if text.trim().is_empty() { "" } else { "${text.trim()}\n" } }
-    let halt = if g.has("--json") { args.Halt { code, out: json(o.finish()) } } else { args.Halt { code, out: lines(said.out), err: "${lines(said.err)}${lines(said.why)}" } }
-    fail halt
+    if g.has("--json") { fail args.Halt { code, out: json(o.finish()) } }
+    fail args.Halt { code, out: a_line(said.out), err: "${a_line(said.err)}${a_line(said.why)}" }
 }
+
+priv fn a_line(text: str) -> str { if text.trim().is_empty() { "" } else { "${text.trim()}\n" } }
 
 priv fn stop_words(session: Option<str>, kill: bool) -> Vec<str> {
     let out: Vec<str> = if session is .Some(name) {

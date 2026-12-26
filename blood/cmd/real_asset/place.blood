@@ -1,0 +1,339 @@
+/// Files on their way: from a site to the shelf, from the shelf into a film, and the books that
+/// say so.
+namespace real_asset
+
+const AGENT: str = "mc-films-real-asset"
+const CC0_URL: str = "https://creativecommons.org/publicdomain/zero/1.0/"
+const SLIMMED: str = "slimmed with glTF-Transform"
+
+/// A file of an asset: where it lies already, or where it comes from.
+pub struct Piece {
+    /// Its place in the asset's folder.
+    rel: str
+    size: Option<u64>
+    /// Its path on the shelf; empty when it has to be fetched.
+    held: str = ""
+    url: str = ""
+    /// Its place on the shelf once it is fetched.
+    key: str = ""
+}
+
+priv fn agent() -> Vec<(str, str)> { [("User-Agent", AGENT.clone())] }
+
+/// Whether there is a file at `path`, of the size it must have.
+priv fn has_size(path: str, size: Option<u64>) -> bool needs { std.sys.Fs } {
+    let found = std.sys.Fs.stat(path) catch { _ => return false }
+    if size is .Some(n) { found.len == n } else { true }
+}
+
+priv fn size_of_file(path: str) -> u64 needs { std.sys.Fs } fails { args.Halt } { (std.sys.Fs.stat(path) catch { e => fail unread(e) }).len }
+
+priv fn fetch_as(url: str, to: str, wanted: web.Wanted) needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    web.download(url, to, wanted) catch {
+        web.Down { why } => fail broken(why),
+        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+    }
+}
+
+priv fn fetch(url: str, to: str, size: Option<u64>) needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    fetch_as(url, to, web.Wanted.of(agent(), size))?
+}
+
+/// Brings the file at `url` to its place `key` on the shelf, unless it is there; its path.
+priv fn shelve(d: Desk, url: str, key: str, size: Option<u64>) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let at = js.path.join(d.shelf, key)
+    if !has_size(at, size) { fetch(url, at, size)? }
+    at
+}
+
+/// Copies a file that is not there yet, or not whole; whether it did.
+priv fn copy_missing(from: str, to: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    if has_size(to, .Some(size_of_file(from)?)) { return false }
+    files.copy(from, to) catch { e => fail unread(e) }
+    true
+}
+
+/// Puts a file of an asset at `to`, by way of the shelf when `keep`; whether it was missing.
+priv fn bring(d: Desk, p: Piece, to: str, keep: bool) -> bool
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    if !p.held.is_empty() { return copy_missing(p.held, to)? }
+    if keep { return copy_missing(shelve(d, p.url, p.key, p.size)?, to)? }
+    if has_size(to, p.size) { return false }
+    fetch(p.url, to, p.size)?
+    true
+}
+
+/// A file of the shelf as a piece.
+priv fn on_hand(d: Desk, name: str, rel: str) -> Piece needs { std.sys.Fs } fails { args.Halt } {
+    let held = js.path.join(d.shelf, name)
+    Piece { rel: rel.clone(), size: .Some(size_of_file(held)?), held }
+}
+
+/// Whether `folder` holds every piece whole, and no stage is waiting beside it.
+priv fn is_whole(folder: str, pieces: Vec<Piece>) -> bool needs { std.sys.Fs } {
+    if !is_there(folder) || is_there("$folder.part") { return false }
+    for p in pieces { if !has_size(js.path.join(folder, p.rel), p.size) { return false } }
+    true
+}
+
+priv fn stage(folder: str, url: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    sources.stage(folder, url) catch { e => fail unread(e) }
+}
+
+priv fn commit(part: str, folder: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    sources.commit(part, folder) catch { e => fail unread(e) }
+}
+
+/// Fills `folder` with the pieces; whether one was missing.
+priv fn fill(d: Desk, folder: str, url: str, pieces: Vec<Piece>, keep: bool) -> bool
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    if is_whole(folder, pieces) { return false }
+    let part = stage(folder, url)?
+    let came = false
+    for p in pieces { if bring(d, p, js.path.join(part, p.rel), keep)? { came = true } }
+    commit(part, folder)?
+    came
+}
+
+/// The folder under `assets/public`, from `--dir` or as usual.
+priv fn folder_name(dir: Option<str>, normal: str) -> str fails { args.Halt } {
+    let name = dir.clone() ?? normal.clone()
+    for part in name.split("/") { if !is_safe(part) { fail wrong("--dir takes folder names under assets/public joined by /, such as models/street; got $name") } }
+    name
+}
+
+priv fn asset_name(given: Option<str>, normal: str) -> str fails { args.Halt } {
+    let name = given.clone() ?? normal.clone()
+    if !is_safe(name) { fail wrong("--as takes letters, digits, dot, dash and underscore, such as oil-barrel; got $name") }
+    name
+}
+
+/// `/^[\w-][\w.-]*$/`
+priv fn is_safe(name: str) -> bool {
+    if name.is_empty() || name.byte(0) == '.' { return false }
+    for i in 0..name.len() { if !is_in(name.byte(i), "_.-") { return false } }
+    true
+}
+
+/// A title as a file's name: `Old Barrel (2)` is `old-barrel-2`.
+priv fn slug(title: str) -> str {
+    let out = ""
+    let low = std.text.lower(title)
+    for i in 0..low.len() {
+        let c = low.byte(i)
+        if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') { out.push(low[i..i + 1]) } else if !out.ends_with("-") { out.push("-") }
+    }
+    if out.starts_with("-") { out = out[1..].clone() }
+    if out.ends_with("-") { out[..out.len() - 1].clone() } else { out }
+}
+
+/// Refuses a name that holds something else.
+priv fn check_slot(dir: str, file: str, label: str, url: str) needs { std.sys.Fs } fails { args.Halt } {
+    sources.check_slot(dir, file, label, url) catch {
+        sources.Taken { why } => fail wrong(why),
+        sources.Unreadable { path, why } => fail broken("$path: $why"),
+        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+    }
+}
+
+/// Writes who made a file and under what licence.
+priv fn write_row(dir: str, file: str, entry: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    sources.write_entry(dir, file, entry) catch {
+        sources.Unreadable { path, why } => fail broken("$path: $why"),
+        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+    }
+}
+
+priv fn write_book(dir: str, book: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    sources.write(dir, book) catch { e => fail unread(e) }
+}
+
+/// Adds `change` to what the book says was done to `file`.
+priv fn note_change(dir: str, file: str, change: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let book = book_of(dir)?
+    let entry = js.json.get(book, file)
+    let was = js.json.str(entry, "changes") ?? ""
+    if !js.json.truthy(entry) || was.contains(change) { return }
+    let all = if was.is_empty() { change.clone() } else { "$was; $change" }
+    write_book(dir, js.json.set(book, file, js.json.set(entry, "changes", .Str(all))))?
+}
+
+/// Takes the changes that start with `start` out of the book.
+priv fn drop_change(dir: str, file: str, start: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let book = book_of(dir)?
+    let entry = js.json.get(book, file)
+    let was = js.json.str(entry, "changes") ?? ""
+    if !was.contains(start) { return }
+    let left = [one.clone() for one in was.split("; ") if !one.starts_with(start)]
+    let next = if left.is_empty() { js.json.without(entry, ["changes"]) } else { js.json.set(entry, "changes", .Str(std.text.join(left, "; "))) }
+    write_book(dir, js.json.set(book, file, next))?
+}
+
+/// A row of a licence book: the folder of the book and the name in it.
+pub struct RowAt { dir: str, key: str }
+
+/// The row that covers `load_path`: of the file, or of a folder it is in.
+priv fn row_at(film: str, load_path: str) -> Option<RowAt> needs { std.sys.Fs } fails { args.Halt } {
+    let parts = [part.clone() for part in load_path.split("/") if !part.is_empty()]
+    let i = parts.len()
+    while i > 1 {
+        i -= 1
+        let dir = js.path.join(js.path.join(film, "assets/public"), std.text.join([parts[k].clone() for k in 0..i], "/"))
+        if js.json.truthy(js.json.get(book_of(dir)?, parts[i])) { return .Some(RowAt { dir, key: parts[i].clone() }) }
+    }
+    .None
+}
+
+/// The licences of what the film holds.
+priv fn licences_in(film: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    sources.live_licenses(film) catch {
+        sources.Unreadable { path, why } => fail broken("$path: $why"),
+        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+    }
+}
+
+/// Refuses a place git would take in: files that may not be shared go only where it does not look.
+priv fn need_untracked(film: str, path: str, what: str) needs { std.sys.Process } fails { args.Halt } {
+    let cmd = std.sys.Command { program: "git", args: ["check-ignore", "-q", path.clone()], cwd: film.clone(), stdout: .Capture, stderr: .Capture, timeout_ns: 10000000000 }
+    let done = std.sys.Process.run_status(cmd) catch { e => fail wrong("$what must stay out of git, and git did not run to check: ${e.kind.message()}") }
+    if done.status is .Code { code: 1 } {
+        fail wrong("$what must stay out of git, and ${js.path.relative(film, path)} is not git-ignored here (the repo is public): get it into a film under films/, or gitignore that folder first")
+    }
+}
+
+/// The place of a resolution in `RESOLUTIONS`, from 1; 0 for none of them.
+priv fn res_rank(res: str) -> u64 {
+    for i in 0..RESOLUTIONS.len { if RESOLUTIONS[i] == res { return i + 1 } }
+    0
+}
+
+/// Whether both are known and `res` is the smaller.
+priv fn is_lower(res: Option<str>, than: Option<str>) -> bool {
+    let .Some(a) = res else { return false }
+    let .Some(b) = than else { return false }
+    res_rank(a) < res_rank(b)
+}
+
+/// The resolution to take: asked for, else the one on the shelf, else what suits the kind.
+priv fn usual_res(id: str, asked: Option<str>, held: Option<str>, sky: bool) -> str {
+    if asked is .Some(res) { return res.clone() }
+    if held is .Some(res) { return res.clone() }
+    if sky { "4k" } else if id.starts_with("fab:") { "2k" } else { "1k" }
+}
+
+/// The largest resolution on offer up to `want`.
+priv fn pick_res(offered: std.json.Value, want: str) -> str fails { args.Halt } {
+    let names = [pair.0.clone() for pair in js.json.entries(offered)]
+    let i = res_rank(want)
+    while i > 0 { i -= 1; if names.contains(RESOLUTIONS[i]) { return RESOLUTIONS[i].clone() } }
+    fail wrong("no $want or smaller on offer; it has ${std.text.join(names, ", ")}")
+}
+
+priv fn catalog_of(d: Desk) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } { read_book(js.path.join(d.shelf, "catalog.json"))? }
+
+/// Whether the shelf keeps `id` in a larger size than `res`.
+priv fn is_below_shelf(d: Desk, id: str, res: str) -> bool needs { std.sys.Fs } fails { args.Halt } {
+    let kept = js.json.str(js.json.get(catalog_of(d)?, id), "res") ?? ""
+    !kept.is_empty() && res_rank(res) < res_rank(kept)
+}
+
+/// Whether the shelf holds every file of `entry`, in the size `want` when one is given.
+priv fn is_ready(d: Desk, entry: std.json.Value, want: Option<str>) -> bool needs { std.sys.Fs } {
+    let names = js.json.strs(js.json.get(entry, "files"))
+    if names.is_empty() || (want.is_some() && js.json.str(entry, "res") != want) { return false }
+    for name in names { if !is_there(js.path.join(d.shelf, name)) { return false } }
+    true
+}
+
+/// A list of `scripts/real-asset/stock`, one item a line.
+priv fn list_text(items: Vec<std.json.Value>) -> str {
+    let lines = ["  { ${std.text.join(["${std.json.encode(pair.0)}: ${js.stringify(pair.1, 0) ?? "null"}" for pair in js.json.entries(item)], ", ")} }" for item in items]
+    "[\n${std.text.join(lines, ",\n")}\n]\n"
+}
+
+/// The list with `item` in the place of the one it renews; `None` when nothing changes.
+priv fn with_item(items: Vec<std.json.Value>, item: std.json.Value) -> Option<Vec<std.json.Value>> {
+    let out: Vec<std.json.Value> = []
+    let placed = false
+    for old in items {
+        let same = !placed && js.json.str(old, "id") == js.json.str(item, "id") && js.json.truthy(js.json.get(old, "inplace")) == js.json.truthy(js.json.get(item, "inplace"))
+        if !same { out.push(old.clone()); continue }
+        if is_lower(js.json.str(item, "res"), js.json.str(old, "res")) || (js.stringify(old, 0) ?? "") == (js.stringify(item, 0) ?? "") { return .None }
+        placed = true
+        out.push(item.clone())
+    }
+    if !placed { out.push(item.clone()) }
+    .Some(out)
+}
+
+/// Writes `item` into the list another machine is stocked from.
+priv fn remember(d: Desk, item: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let id = js.json.str(item, "id") ?? ""
+    let name = if id.starts_with("fab:") { "fab" } else if id.starts_with("mixamo:") { "mixamo" } else { "shelf" }
+    let path = js.path.join(d.v.root, "scripts/real-asset/stock/$name.json")
+    let items = if is_there(path) { js.json.list(read_json(path)?) } else { [] }
+    let .Some(next) = with_item(items, item) else { return }
+    files.write(path, list_text(next)) catch { e => fail unread(e) }
+}
+
+priv fn list_item(id: str, res: Option<str>, license: str) -> std.json.Value {
+    let o = std.json.object()
+    o.push("id", .Str(id.clone()))
+    if res is .Some(text) { if !text.is_empty() { o.push("res", .Str(text.clone())) } }
+    if shares_alike(license) { o.push("shareAlike", .Bool(true)) }
+    o.finish()
+}
+
+/// Puts `entry` into the catalogue, unless the shelf has it in a larger size.
+priv fn save_entry(d: Desk, entry: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let id = js.json.str(entry, "id") ?? ""
+    let res = js.json.str(entry, "res")
+    let all = catalog_of(d)?
+    if is_lower(res, js.json.str(js.json.get(all, id), "res")) { return }
+    files.write(js.path.join(d.shelf, "catalog.json"), json(js.json.set(all, id, entry))) catch { e => fail unread(e) }
+    remember(d, list_item(id, res, js.json.str(entry, "license") ?? ""))?
+}
+
+test "a larger size on the shelf is never replaced by a smaller one" {
+    assert is_lower(.Some("1k"), .Some("2k")) && !is_lower(.Some("2k"), .Some("2k")) && !is_lower(.None, .Some("1k")) && !is_lower(.Some("4k"), .Some("2k"))
+    assert usual_res("fab:x", .None, .None, false) == "2k" && usual_res("polyhaven:x", .None, .None, true) == "4k"
+    assert usual_res("polyhaven:x", .None, .Some("2k"), true) == "2k" && usual_res("polyhaven:x", .Some("1k"), .Some("2k"), false) == "1k"
+    assert pick_res(doc("{\"1k\":1,\"4k\":1}"), "2k")? == "1k" && pick_res(doc("{\"1k\":1,\"4k\":1}"), "8k")? == "4k"
+    let why = match try pick_res(doc("{\"4k\":1}"), "2k") { .Ok(_) => "", .Err(h) => h.err }
+    assert why == "no 2k or smaller on offer; it has 4k\n"
+}
+
+test "a stock list keeps its order and its one line an item" {
+    let items = js.json.list(doc("[{\"id\":\"polyhaven:a\",\"res\":\"2k\"},{\"id\":\"mixamo:b\"}]"))
+    assert with_item(items, doc("{\"id\":\"polyhaven:a\",\"res\":\"1k\"}")).is_none() && with_item(items, doc("{\"id\":\"polyhaven:a\",\"res\":\"2k\"}")).is_none()
+    let more = with_item(items, doc("{\"id\":\"mixamo:b\",\"inplace\":true}")) ?? []
+    assert list_text(more) == "[\n  { \"id\": \"polyhaven:a\", \"res\": \"2k\" },\n  { \"id\": \"mixamo:b\" },\n  { \"id\": \"mixamo:b\", \"inplace\": true }\n]\n"
+    let larger = with_item(items, doc("{\"id\":\"polyhaven:a\",\"res\":\"4k\"}")) ?? []
+    assert larger.len() == 2 && js.json.str(larger[0], "res") == Option.Some("4k")
+}
+
+test "a title becomes a name, and a name stays in its folder" {
+    assert [slug(text) for text in ["Old Barrel (2)", "--Ünï--", "a"]] == ["old-barrel-2", "n", "a"]
+    assert folder_name(.Some("models/street"), "x")? == "models/street"
+    for bad in ["../a", "a//b", "/a", "a\\b", ".a"] { assert (try folder_name(.Some(bad), "x")) is .Err(_) }
+    assert (try asset_name(.Some("a/b"), "x")) is .Err(_) && asset_name(.None, "barrel_01")? == "barrel_01"
+}
+
+test "what was done to a file is noted once and taken back by its start" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.SystemProcess, std.sys.Random.Live } {
+        std.sys.Fs.make_dir_all("C:\\f\\assets\\public\\models")?
+        let dir = "C:\\f\\assets\\public\\models"
+        write_row(dir, "box", doc("{\"title\":\"Box\",\"url\":\"u\",\"license\":\"CC0\"}"))?
+        note_change(dir, "box", "cut")?
+        note_change(dir, "box", "cut")?
+        note_change(dir, "box", "$SLIMMED: 9 triangles")?
+        assert js.json.str(js.json.get(book_of(dir)?, "box"), "changes") == Option.Some("cut; $SLIMMED: 9 triangles")
+        drop_change(dir, "box", SLIMMED)?
+        assert js.json.str(js.json.get(book_of(dir)?, "box"), "changes") == Option.Some("cut")
+        drop_change(dir, "box", "cut")?
+        assert js.stringify(js.json.get(book_of(dir)?, "box"), 0)? == "{\"title\":\"Box\",\"url\":\"u\",\"license\":\"CC0\"}"
+        let at = row_at("C:\\f", "models/box/x.gltf")? ?? RowAt { dir: "", key: "" }
+        assert at.key == "box" && at.dir == dir
+    }
+}

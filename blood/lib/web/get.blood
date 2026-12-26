@@ -106,7 +106,7 @@ pub fn bring(url: str, target: str, referer: Option<str>, is_valid: |str| -> boo
         "--retry", "2", "--retry-max-time", "60", "--connect-timeout", "15", "--max-time", "120"
     ]
     if referer is .Some(page) { cmd.args.push("--referer"); cmd.args.push(page.clone()) }
-    for word in ["--output", partial, url] { cmd.args.push(word.clone()) }
+    cmd.args.append_move(["--output", partial.clone(), url.clone()])
     cmd.timeout_ns = 180000000000
     let done = std.sys.Process.run_status(cmd)?
     if !(done.status is .Code { code: 0 }) { fail Down { why: "Command failed: curl.exe ${std.text.join(cmd.args, " ")}\n${done.stderr}" } }

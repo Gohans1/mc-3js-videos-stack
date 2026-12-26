@@ -53,6 +53,6 @@ test "a person carries each CC BY version of its parts once" {
     let three = license_of("CC BY 3.0") ?? cc0()
     let plain = license_of("CC BY") ?? cc0()
     assert person_license([cc0(), cc0()]) == cc0() && person_license([]) == cc0()
-    assert person_license([four, cc0(), three, four]) == License { name: "CC BY 3.0, CC BY 4.0", url: "https://creativecommons.org/licenses/by/3.0/ https://creativecommons.org/licenses/by/4.0/" }
+    assert person_license([four.clone(), cc0(), three, four.clone()]) == License { name: "CC BY 3.0, CC BY 4.0", url: "https://creativecommons.org/licenses/by/3.0/ https://creativecommons.org/licenses/by/4.0/" }
     assert person_license([plain, cc0()]) == License { name: "CC BY", url: "" }
 }

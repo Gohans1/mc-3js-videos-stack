@@ -56,6 +56,12 @@ priv fn sky_name(path: str) -> str {
     if i == digits || i == 0 || name.byte(i - 1) != '_' { name } else { name[..i - 1].clone() }
 }
 
+/// The sun in the photo at `path`.
+priv fn sun_in(path: str) -> Sun needs { std.sys.Fs } fails { args.Halt } {
+    let raw = std.sys.Fs.read(path) catch { e => fail unread(e) }
+    sun_of(read_hdr(raw) catch { BadHdr { why } => fail broken(why) })
+}
+
 priv fn sun_command(a: Asked, d: Desk) -> str needs { std.sys.Fs } fails { args.Halt } {
     let target = a.rest.get_cloned(0) ?? ""
     if target.is_empty() || a.rest.len() > 1 { fail wrong("sun takes one .hdr file or shelf id: bun run real-asset sun assets/public/hdri/<file>.hdr") }
@@ -71,8 +77,7 @@ priv fn sun_command(a: Asked, d: Desk) -> str needs { std.sys.Fs } fails { args.
         pure = pure_sky(sky_name(path), [])
     }
     if !is_there(path) { fail wrong("no $path") }
-    let raw = std.sys.Fs.read(path) catch { e => fail unread(e) }
-    let s = sun_of(read_hdr(raw) catch { BadHdr { why } => fail broken(why) })
+    let s = sun_in(path)?
     if a.json { s.pure_sky = pure; return json(s) }
     let lines = sun_lines(s, film_key(js.path.resolve(d.here, a.value("--film") ?? ".")))
     if pure is .Some(advice) { "$lines\n$advice\n" } else { "$lines\n" }

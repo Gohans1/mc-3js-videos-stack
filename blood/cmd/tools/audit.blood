@@ -17,19 +17,19 @@ const AUDIT_HELP: str = """
 const EASED: str = "LINEAR STEP CUBICSPLINE"
 
 /// Why the file cannot be judged.
-priv struct Unfit { why: str }
+pub struct Unfit { why: str }
 
 /// The numbers of an accessor. `single` says they are stored as f32: numpy then counts in f32.
-priv struct Table { rows: u64, width: u64, data: Vec<f64>, single: bool }
+pub struct Table { rows: u64, width: u64, data: Vec<f64>, single: bool }
 
-priv fn Table.row(t: Table, i: u64) -> Vec<f64> { [t.data[i * t.width + k] for k in 0..t.width] }
+pub fn Table.row(t: Table, i: u64) -> Vec<f64> { [t.data[i * t.width + k] for k in 0..t.width] }
 
-priv fn Table.is_finite(t: Table) -> bool {
+pub fn Table.is_finite(t: Table) -> bool {
     for x in t.data { if !x.is_finite() { return false } }
     true
 }
 
-priv fn check(ok: bool, why: str) fails { Unfit } { if !ok { fail Unfit { why } } }
+priv fn check(ok: bool, why: str) fails { Unfit } { if !ok { fail Unfit { why: why.clone() } } }
 
 priv fn file_of(bytes: Vec<u8>) -> glb.Glb fails { Unfit } {
     let size = bytes.len()
@@ -136,11 +136,11 @@ priv fn units(t: Table) -> (f64, Vec<Vec<f64>>) {
 }
 
 /// The first and the last value of a channel.
-priv struct End { node: u64, path: str, first: Vec<f64>, last: Vec<f64> }
+pub struct End { node: u64, path: str, first: Vec<f64>, last: Vec<f64> }
 
-priv struct Clip { name: str, seconds: f64 = 0.0, ends: Vec<End> = [], morphs: Vec<str> = [], turn: f64 = 0.0, joint: str = "" }
+pub struct Clip { name: str, seconds: f64 = 0.0, ends: Vec<End> = [], morphs: Vec<str> = [], turn: f64 = 0.0, joint: str = "" }
 
-priv fn Clip.json(c: Clip) -> std.json.Value {
+pub fn Clip.json(c: Clip) -> std.json.Value {
     let o = std.json.object()
     o.push("seconds", py.real(py.round(c.seconds, 5)))
     o.push("channels", js.json.of(c.ends.len()))
@@ -150,7 +150,7 @@ priv fn Clip.json(c: Clip) -> std.json.Value {
     o.finish()
 }
 
-priv struct Report {
+pub struct Report {
     clips: Vec<Clip> = []
     jumps: Vec<std.json.Value> = []
     cuts: Vec<std.json.Value> = []
@@ -159,7 +159,7 @@ priv struct Report {
     errors: Vec<str> = []
 }
 
-priv struct Limits { jump: f64 = 90.0, strain: f64 = 0.25 }
+pub struct Limits { jump: f64 = 90.0, strain: f64 = 0.25 }
 
 /// The keys of a channel, one row for each time.
 priv fn values_at(t: Table, times: u64, is_cubic: bool, clip: str, joint: str) -> Table fails { Unfit } {
@@ -241,7 +241,7 @@ priv fn worst_of(a: Clip, b: Clip, path: str) -> f64 {
         if end.path != path { continue }
         for start in b.ends {
             if start.node != end.node || start.path != path || start.first.len() != end.last.len() { continue }
-            let (u, v) = (end.last, start.first)
+            let (u, v) = (end.last.clone(), start.first.clone())
             let gap: Vec<f64> = [(u[i] - v[i]).abs() for i in 0..u.len()]
             let most = 0.0
             for x in gap { most = std.num.max(most, x) }
@@ -260,7 +260,7 @@ priv fn compare_cut(a: Clip, b: Clip, mut r: Report) {
     o.push("to", .Str(b.name.clone()))
     o.push("sharedChannels", js.json.of(shared))
     let broken_by: Vec<std.json.Value> = []
-    for (path, label, most) in [("translation", "translationMm", 0.1), ("rotation", "rotationDeg", 0.1), ("weights", "weights", 0.001), ("scale", "scale", 0.0001)] {
+    for (path, label, most) in [("translation", "translationMm", 0.1f64), ("rotation", "rotationDeg", 0.1), ("weights", "weights", 0.001), ("scale", "scale", 0.0001)] {
         let worst = worst_of(a, b, path)
         let shown = py.round(worst, 6)
         o.push(label, py.real(shown))
@@ -274,7 +274,7 @@ priv fn compare_cut(a: Clip, b: Clip, mut r: Report) {
         }
     }
     o.push("ok", .Bool(broken_by.is_empty()))
-    o.push("violations", .List { items: broken_by })
+    o.push("violations", js.array(broken_by))
     r.cuts.push(o.finish())
 }
 
@@ -382,16 +382,16 @@ priv fn report_of(g: glb.Glb, asked: Vec<(str, str)>, loops: bool, limits: Limit
     r
 }
 
-priv fn Report.json(r: Report, path: str) -> std.json.Value {
+pub fn Report.json(r: Report, path: str) -> std.json.Value {
     let clips = std.json.object()
     for c in r.clips { clips.push(c.name, c.json()) }
     let o = std.json.object()
     o.push("ok", .Bool(r.errors.is_empty()))
     o.push("file", .Str(py.path(path)))
     o.push("clips", clips.finish())
-    o.push("over90DegSteps", .List { items: r.jumps.clone() })
-    o.push("restCuts", .List { items: r.cuts.clone() })
-    o.push("morphStrain", .List { items: r.strains.clone() })
+    o.push("over90DegSteps", js.array(r.jumps.clone()))
+    o.push("restCuts", js.array(r.cuts.clone()))
+    o.push("morphStrain", js.array(r.strains.clone()))
     o.push("warnings", js.json.of(r.warnings))
     o.push("errors", js.json.of(r.errors))
     o.finish()

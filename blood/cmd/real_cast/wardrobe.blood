@@ -3,7 +3,7 @@ namespace real_cast
 
 const KINDS: [str; 5] = ["clothes", "hair", "skins", "eyebrows", "teeth"]
 
-priv struct Asset {
+pub struct Asset {
     kind: str
     name: str
     author: str
@@ -15,7 +15,7 @@ priv struct Asset {
     thumb: str = ""
 }
 
-priv struct Header { author: str, said: str, license: Option<License>, tags: Vec<str> }
+pub struct Header { author: str, said: str, license: Option<License>, tags: Vec<str> }
 
 /// The maker and the licence, from the comments at the top of an `.mhclo` or `.mhmat`.
 priv fn read_header(text: str) -> Header {
@@ -29,7 +29,7 @@ priv fn read_header(text: str) -> Header {
             if line.contains("explicitly released as CC0") { said = "CC0" }
             let words = line[1..].trim()
             let at = words.find(" ") ?? words.len()
-            let key = words[..at].strip_suffix(":") ?? words[..at]
+            let key = words[..at].strip_suffix(":") ?? words[..at].clone()
             let value = words[at..].trim()
             if key == "author" { if !value.is_empty() { author = value.clone() }; continue }
             if key == "license" { if !value.is_empty() { said = value.clone() }; continue }
@@ -59,7 +59,7 @@ priv fn maker_of_cc0(words: str) -> Option<str> {
     if maker.is_empty() || maker.len() == before.len() { .None } else { .Some(maker.clone()) }
 }
 
-priv struct Spec { kind: str, name: str, dir: str, path: str }
+pub struct Spec { kind: str, name: str, dir: str, path: str }
 
 /// The files that describe the assets of a kind, each name once.
 priv fn specs_of(data: str, kind: str) -> Vec<Spec> needs { std.sys.Fs } fails { std.sys.IoError } {
@@ -126,7 +126,7 @@ priv fn asset_json(a: Asset) -> std.json.Value {
 
 /// The file of one asset: in its own folder, beside the others, or somewhere below its kind.
 priv fn spec_file(data: str, kind: str, name: str, ending: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
-    for word in [kind, name] { if word.is_empty() || word.contains("/") || word.contains("\\") || word.contains("..") { return .None } }
+    for word in [kind.clone(), name.clone()] { if word.is_empty() || word.contains("/") || word.contains("\\") || word.contains("..") { return .None } }
     let base = js.path.join(data, kind)
     for file in ["$name/$name$ending", "$name$ending"] { if std.sys.Fs.exists(js.path.join(base, file))? { return .Some(js.path.join(base, file)) } }
     if !(std.sys.Fs.exists(base)?) { return .None }

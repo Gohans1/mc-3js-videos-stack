@@ -1,0 +1,300 @@
+/// `compress`, `pack-surface` and `metalrough`: the same asset, lighter or in the form three.js
+/// draws. The host codes the pictures and the meshes; what goes where is decided here.
+namespace real_asset
+
+const CODED: str = "jpe?g|png|webp"
+
+/// A picture to code: from the file `from`, or for an ARM map from up to three files.
+@derive(std.Json)
+pub struct Coding {
+    /// Its name in the folder of the surface.
+    name: str
+    @std.Json(omit_empty: true) from: Option<str> = .None
+    @std.Json(omit_empty: true) ao: Option<str> = .None
+    @std.Json(omit_empty: true) rough: Option<str> = .None
+    @std.Json(omit_empty: true) metal: Option<str> = .None
+    /// Where it is written before it takes its place.
+    to: str = ""
+    srgb: bool = false
+    @std.Json(rename: "maxPx") most: f64
+}
+
+/// What becomes of a folder of maps.
+pub struct Packing {
+    /// The maps after it, in the order `surface.json` is made from.
+    names: Vec<str> = []
+    codings: Vec<Coding> = []
+    /// Maps that stay as they are.
+    kept: Vec<str> = []
+    /// Maps that are read, for the size before.
+    read: Vec<str> = []
+    /// Maps nobody needs any more.
+    old: Vec<str> = []
+}
+
+pub struct Options { ktx2: bool, light: bool, most: f64, most_data: f64 }
+
+/// The first file that ends as one of `endings`, tried in turn.
+priv fn first_map(names: Vec<str>, endings: str, types: str) -> Option<str> fails { args.Halt } {
+    for ending in endings.split(" ") {
+        let m = pattern("(?i)^.+_$ending(?:_\\d+k)?\\.(?:$types)$$") catch { bad => fail broken("bad pattern: ${bad.why}") }
+        for name in names { if m.is_match_bytes_at(name, 0) { return .Some(name.clone()) } }
+    }
+    .None
+}
+
+pub fn Packing.code(mut p: Packing, map: str, o: Options, coding: Coding) {
+    let next = coding.clone()
+    next.name = "${coding.name}.${if o.ktx2 { "ktx2" } else if o.light { "webp" } else { "jpg" }}"
+    if next.name != map { p.old.push(map.clone()) }
+    p.names.push(next.name.clone())
+    p.codings.push(next)
+}
+
+pub fn Packing.keep(mut p: Packing, map: str) {
+    p.names.push(map.clone())
+    p.kept.push(map.clone())
+}
+
+priv fn is_ktx2(name: str) -> bool { std.text.lower(name).ends_with(".ktx2") }
+
+/// Decides what becomes of each map of the folder `dir`.
+priv fn plan_packing(dir: str, names: Vec<str>, o: Options) -> Packing fails { args.Halt } {
+    let every = "$CODED|ktx2"
+    let m = pattern("(?i)_(?:Color|diff|col_?\\d+|B|B-O)(?:_\\d+k)?\\.(?:$every)$$") catch { bad => fail broken("bad pattern: ${bad.why}") }
+    let colours = [name.clone() for name in names if m.is_match_bytes_at(name, 0)]
+    colours.sort_by { (a: str, b: str) -> std.Ordering => by_number(a, b) }
+    let main = first_map(names, "Color diff", every)? ?? (colours.get_cloned(0) ?? "")
+    let normal = first_map(names, "NormalGL nor_gl N", every)?
+    let ao = first_map(names, "AmbientOcclusion ao", CODED)?
+    let rough = first_map(names, "Roughness rough", CODED)?
+    let metal = first_map(names, "Metalness", CODED)?
+    let height = first_map(names, "Displacement disp D", CODED)?
+    let arm = first_map(names, "(?:arm|orm)", "[^.]+")?
+    let alpha = first_map(names, "Opacity", every)?
+    let glow = first_map(names, "Emission emit", every)?
+    let lead = ""
+    for one in [Option.Some(main), normal, rough, ao, metal, height, alpha, glow] { if one is .Some(name) { if lead.is_empty() { lead = name.clone() } } }
+    if lead.is_empty() && arm.is_none() {
+        fail wrong("no surface texture maps found in $dir (expected *_Color/*_diff, *_NormalGL/*_nor_gl, *_AmbientOcclusion/*_ao, *_Roughness/*_rough, *_Metalness, *_Displacement/*_disp, or *_arm)")
+    }
+    let stem = stem_of(lead)? ?? js.path.name(dir)
+    let at: fn(str, str) -> str = { (dir: str, name: str) -> str => js.path.join(dir, name) }
+    let p = Packing {}
+    let numbered = pattern("(?i)_(col_?\\d+)(?:_\\d+k)?\\.") catch { bad => fail broken("bad pattern: ${bad.why}") }
+    for name in colours {
+        p.read.push(name.clone())
+        if is_ktx2(name) { p.keep(name); continue }
+        let hits = numbered.captures_all(name)
+        let role = if hits.is_empty() { "diff" } else { hits[0].text(name, 1) ?? "diff" }
+        p.code(name, o, Coding { name: "${stem}_$role", from: .Some(at(dir, name)), srgb: true, most: o.most })
+    }
+    if normal is .Some(name) {
+        p.read.push(name.clone())
+        if is_ktx2(name) { p.keep(name) } else { p.code(name, o, Coding { name: "${stem}_nor_gl", from: .Some(at(dir, name)), most: o.most_data }) }
+    }
+    if ao.is_some() || rough.is_some() || metal.is_some() {
+        let coding = Coding { name: "${stem}_arm", most: o.most_data }
+        if ao is .Some(name) { p.read.push(name.clone()); p.old.push(name.clone()); coding.ao = .Some(at(dir, name)) }
+        if rough is .Some(name) { p.read.push(name.clone()); p.old.push(name.clone()); coding.rough = .Some(at(dir, name)) }
+        if metal is .Some(name) { p.read.push(name.clone()); p.old.push(name.clone()); coding.metal = .Some(at(dir, name)) }
+        p.code("", o, coding)
+    } else if arm is .Some(name) {
+        p.read.push(name.clone())
+        if is_ktx2(name) || (!o.ktx2 && !o.light) { p.keep(name) } else { p.code(name, o, Coding { name: "${stem}_arm", from: .Some(at(dir, name)), most: o.most_data }) }
+    }
+    if height is .Some(name) {
+        // Nothing in a film reads a height map, so none is coded for the graphics card.
+        if o.ktx2 { p.old.push(name.clone()) } else {
+            p.read.push(name.clone())
+            p.code(name, o, Coding { name: "${stem}_disp", from: .Some(at(dir, name)), most: o.most_data })
+        }
+    }
+    if alpha is .Some(name) {
+        p.read.push(name.clone())
+        if o.ktx2 && !is_ktx2(name) { p.code(name, o, Coding { name: "${stem}_Opacity", from: .Some(at(dir, name)), most: o.most }) } else { p.keep(name) }
+    }
+    if glow is .Some(name) {
+        p.read.push(name.clone())
+        if o.ktx2 && !is_ktx2(name) { p.code(name, o, Coding { name: "${stem}_emit", from: .Some(at(dir, name)), srgb: true, most: o.most }) } else { p.keep(name) }
+    }
+    p
+}
+
+/// A map's name without its role and size.
+priv fn stem_of(name: str) -> Option<str> fails { args.Halt } {
+    let m = pattern("(?i)^(.+?)_(?:Color|diff|col_?\\d+|B|B-O|NormalGL|nor_gl|N|AmbientOcclusion|ao|Roughness|rough|Metalness|Displacement|disp|D|Opacity|Emission|emit)(?:_\\d+k)?\\.") catch { bad => fail broken("bad pattern: ${bad.why}") }
+    let hits = m.captures_all(name)
+    if hits.is_empty() { .None } else { hits[0].text(name, 1) }
+}
+
+@derive(std.Json)
+pub struct PackedReport {
+    dir: str
+    files: Vec<str>
+    ktx2: bool
+    @std.Json(rename: "bytesBefore") before: u64
+    @std.Json(rename: "bytesAfter") after: u64
+    surface: std.json.Value
+}
+
+/// A whole number for `flag`, or `normal`.
+priv fn pixels(a: Asked, flag: str, normal: f64) -> f64 fails { args.Halt } {
+    if a.value(flag) is .Some(text) { args.number(flag, text, args.Range { min: 16.0, max: 8192.0, whole: true })? } else { normal }
+}
+
+/// A path as the caller would type it.
+priv fn seen_from(here: str, path: str) -> str { js.path.posix(js.path.relative(here, path)) }
+
+/// `pack-surface`, and `compress` for a folder of maps.
+priv fn pack_surface(a: Asked, d: Desk, source: str) -> str
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let light = a.command == "compress"
+    if a.value("--triangles").is_some() { fail wrong("--triangles is for .glb/.gltf models, not texture folders") }
+    let from = if is_folder(source) { source.clone() } else { js.path.parent(source) }
+    let into = if light && a.rest.len() > 1 { asset_file(a, d, a.rest[1]) } else { from.clone() }
+    if !is_folder(from) { fail wrong("no texture folder $from") }
+    let o = Options { ktx2: a.has("--ktx2"), light, most: pixels(a, "--max-size", 2048.0)?, most_data: pixels(a, "--max-data-size", 2048.0)? }
+    let names = [entry.name.clone() for entry in files.list(from) catch { e => fail unread(e) }]
+    let p = plan_packing(from, names, o)?
+    let known = js.path.join(from, "surface.json")
+    let was = if is_there(known) { read_json(known)? } else { std.json.Value.Null }
+    std.sys.Fs.make_dir_all(into) catch { e => fail unread(e) }
+    let before: u64 = 0
+    for name in p.read { before += size_of_file(js.path.join(from, name))? }
+    let parts: Vec<str> = []
+    defer { for part in parts { files.remove_quiet(part) } }
+    for i in 0..p.codings.len() {
+        let part = web.beside(js.path.join(into, p.codings[i].name), ".part") catch { e => fail unread(e) }
+        p.codings[i].to = part.clone()
+        parts.push(part)
+    }
+    if !p.codings.is_empty() {
+        let ask = std.json.object()
+        ask.push("ktx2", .Bool(o.ktx2))
+        ask.push("light", .Bool(light))
+        ask.push("maps", js.json.of(p.codings))
+        let _ = ask_host(d.v.root, "code-maps", ask.finish())?
+        for coding in p.codings { files.rename(coding.to, js.path.join(into, coding.name)) catch { e => fail unread(e) } }
+    }
+    if from != into { for name in p.kept { files.copy(js.path.join(from, name), js.path.join(into, name)) catch { e => fail unread(e) } } }
+    if light && from == into { for name in p.old { if !p.names.contains(name) { files.remove_quiet(js.path.join(into, name)) } } }
+    let after: u64 = 0
+    for name in p.names { after += size_of_file(js.path.join(into, name))? }
+    let sides = js.json.list(js.json.get(was, "tile"))
+    let tile: Option<Tile> = if sides.len() == 2 { .Some(Tile { wide: sides[0].as_f64() ?? 0.0, high: sides[1].as_f64() ?? 0.0 }) } else { .None }
+    let made = write_surface(into, p.names, tile, js.json.truthy(js.json.get(was, "decal")))?
+    let dir = seen_from(d.here, into)
+    if dir.is_empty() { dir = "." }
+    if a.json { return json(PackedReport { dir, files: p.names.clone(), ktx2: o.ktx2, before, after, surface: made.data }) }
+    "packed ${std.text.join(p.names, ", ")} -> $dir/surface.json${if o.ktx2 { " (ktx2)" } else { "" }}\n"
+}
+
+priv fn pack_surface_command(a: Asked, d: Desk) -> str
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    if a.rest.len() != 1 { fail wrong("pack-surface takes one texture folder: bun run real-asset pack-surface assets/public/textures/<dir> [--ktx2]") }
+    let source = asset_file(a, d, a.rest[0])
+    if !is_there(source) { fail wrong("no texture folder $source") }
+    pack_surface(a, d, source)?
+}
+
+/// A model file and the `.glb` to write; `out` is what the message calls the command's work.
+priv fn compress_command(a: Asked, d: Desk) -> str
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    if a.rest.is_empty() || a.rest.len() > 2 { fail wrong("compress takes <input.glb|surface-dir> [output.glb]: bun run real-asset compress assets/public/models/prop.glb") }
+    let input = asset_file(a, d, a.rest[0])
+    if !is_there(input) { fail wrong("no $input") }
+    if is_folder(input) || std.text.lower(js.path.name(input)) == "surface.json" { return pack_surface(a, d, input)? }
+    let low = std.text.lower(input)
+    if !low.ends_with(".glb") && !low.ends_with(".gltf") { fail wrong("${js.path.name(input)} is not a .glb, .gltf, or surface texture folder") }
+    let output = if a.rest.len() > 1 { asset_file(a, d, a.rest[1]) } else if low.ends_with(".gltf") { "${input[..input.len() - ".gltf".len()]}.glb" } else { input.clone() }
+    if !std.text.lower(output).ends_with(".glb") { fail wrong("compress writes binary .glb output; got ${js.path.name(output)} (use a .glb output path)") }
+    let most = pixels(a, "--max-size", 1024.0)?
+    let most_data = pixels(a, "--max-data-size", 512.0)?
+    let ask = std.json.object()
+    ask.push("input", .Str(input.clone()))
+    ask.push("output", .Str(output.clone()))
+    ask.push("maxSize", number_value(most))
+    ask.push("maxDataSize", number_value(most_data))
+    if a.value("--triangles") is .Some(text) {
+        let triangles = args.number("--triangles", text, args.Range { min: 1.0, max: 10000000.0, whole: true })?
+        if a.rest.len() < 2 { fail wrong(LOSSY) }
+        ask.push("triangles", number_value(triangles))
+    }
+    ask.push("ktx2", .Bool(a.has("--ktx2")))
+    ask.push("keepRawManifest", .Bool(a.has("--keep-raw-manifest")))
+    ask.push("keepRaw", texts([word.trim().clone() for word in (a.value("--keep-raw") ?? "").split(",") if !word.trim().is_empty()]))
+    let made = ask_host(d.v.root, "compress", ask.finish())?
+    let o = std.json.object()
+    o.push("input", .Str(seen_from(d.here, input)))
+    o.push("output", .Str(seen_from(d.here, output)))
+    for key in ["bytesBefore", "bytesAfter", "textures"] { o.push(key, js.json.get(made, key)) }
+    o.push("ktx2", .Bool(a.has("--ktx2")))
+    o.push("maxSize", number_value(most))
+    o.push("maxDataSize", number_value(most_data))
+    let faces = js.json.number(made, "facesBefore").is_some()
+    if faces { for key in ["facesBefore", "facesAfter"] { o.push(key, js.json.get(made, key)) } }
+    if a.has("--keep-raw-manifest") { o.push("rawManifest", .Str(seen_from(d.here, "$output.raw-manifest.json"))) }
+    if a.json { return json(o.finish()) }
+    let cut = if faces { ", ${fact(made, "facesBefore")} -> ${fact(made, "facesAfter")} triangles" } else { "" }
+    let weight = "${js.fixed((js.json.number(made, "bytesBefore") ?? 0.0) / 1000000.0, 2)} -> ${js.fixed((js.json.number(made, "bytesAfter") ?? 0.0) / 1000000.0, 2)} MB"
+    "compressed ${seen_from(d.here, input)} -> ${seen_from(d.here, output)}: $weight (${fact(made, "textures")} textures, ${if a.has("--ktx2") { "ktx2" } else { "webp" }}+meshopt)$cut\n"
+}
+
+const LOSSY: str = "--triangles is lossy, so name an output other than the input: compress <in.glb> <out.glb> --triangles <n>"
+
+priv fn metal_rough_command(a: Asked, d: Desk) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    if a.rest.is_empty() || a.rest.len() > 2 { fail wrong("metalrough takes <input.glb> [output.glb]: bun run real-asset metalrough assets/public/models/prop.glb") }
+    let input = asset_file(a, d, a.rest[0])
+    if !is_there(input) { fail wrong("no $input") }
+    if !std.text.lower(input).ends_with(".glb") { fail wrong("${js.path.name(input)} is not a .glb file") }
+    let output = if a.rest.len() > 1 { asset_file(a, d, a.rest[1]) } else { input.clone() }
+    if !std.text.lower(output).ends_with(".glb") { fail wrong("metalrough writes .glb output; got ${js.path.name(output)}") }
+    let converted = false
+    if output == input { converted = to_metal_rough(d, input)? } else {
+        std.sys.Fs.make_dir_all(js.path.parent(output)) catch { e => fail unread(e) }
+        let part = web.beside(output, ".glb") catch { e => fail unread(e) }
+        defer files.remove_quiet(part)
+        files.copy(input, part) catch { e => fail unread(e) }
+        converted = to_metal_rough(d, part)?
+        files.rename(part, output) catch { e => fail unread(e) }
+    }
+    if converted { note_conversion(a, d, output) ?? () }
+    let (from, to) = (seen_from(d.here, input), seen_from(d.here, output))
+    if a.json {
+        let o = std.json.object()
+        o.push("input", .Str(from))
+        o.push("output", .Str(to))
+        o.push("converted", .Bool(converted))
+        return json(o.finish())
+    }
+    if converted { "converted spec/gloss -> metal/rough: $to\n" } else { "already metal/rough: $from\n" }
+}
+
+/// Writes the change into the licence book when the model is one of a film.
+priv fn note_conversion(a: Asked, d: Desk, output: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let film = film_dir(a, d)?
+    let rel = js.path.posix(js.path.relative(js.path.join(film, "assets/public"), output))
+    if rel.is_empty() || rel.starts_with("..") { return }
+    if row_at(film, rel)? is .Some(at) { note_change(at.dir, at.key, METAL_ROUGH)? }
+}
+
+test "a folder of maps is packed: one ARM map, colours in order, no height map for the card" {
+    let names: Vec<str> = ["surface.json", "Brick_1K-JPG_AmbientOcclusion.jpg", "Brick_1K-JPG_Color.jpg", "Brick_1K-JPG_Displacement.jpg", "Brick_1K-JPG_NormalGL.jpg", "Brick_1K-JPG_Roughness.jpg"]
+    let card = plan_packing("C:\\t", names, Options { ktx2: true, light: false, most: 2048.0, most_data: 1024.0 })?
+    assert card.names == ["Brick_1K-JPG_diff.ktx2", "Brick_1K-JPG_nor_gl.ktx2", "Brick_1K-JPG_arm.ktx2"] && card.kept.is_empty()
+    assert card.codings[0].srgb && card.codings[0].most == 2048.0 && !card.codings[2].srgb && card.codings[2].most == 1024.0 && card.codings[2].metal.is_none()
+    assert !card.read.contains("Brick_1K-JPG_Displacement.jpg") && card.old.contains("Brick_1K-JPG_Displacement.jpg")
+    let plain = plan_packing("C:\\t", names, Options { ktx2: false, light: false, most: 2048.0, most_data: 1024.0 })?
+    assert plain.names == ["Brick_1K-JPG_diff.jpg", "Brick_1K-JPG_nor_gl.jpg", "Brick_1K-JPG_arm.jpg", "Brick_1K-JPG_disp.jpg"]
+}
+
+test "maps that need nothing are kept" {
+    let o = Options { ktx2: false, light: false, most: 2048.0, most_data: 2048.0 }
+    let p = plan_packing("C:\\t", ["w_col_10_1k.png", "w_col_2_1k.png", "w_arm_1k.jpg", "w_nor_gl_1k.ktx2", "w_Opacity.png"], o)?
+    assert p.names == ["w_col_2.jpg", "w_col_10.jpg", "w_nor_gl_1k.ktx2", "w_arm_1k.jpg", "w_Opacity.png"]
+    assert p.kept == ["w_nor_gl_1k.ktx2", "w_arm_1k.jpg", "w_Opacity.png"]
+    let why = match try plan_packing("C:\\t", ["readme.txt"], o) { .Ok(_) => "", .Err(h) => "${h.code} ${h.err}" }
+    assert why.starts_with("2 no surface texture maps found in C:\\t (expected ")
+}

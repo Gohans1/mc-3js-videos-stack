@@ -3,7 +3,7 @@ namespace ba
 /// The program and its version, when it says one.
 pub struct Tool { path: str, version: Option<str> }
 
-pub fn Tool.shown(t: Tool) -> str { t.version ?? "installed" }
+pub fn Tool.shown(t: Tool) -> str { if t.version is .Some(v) { v.clone() } else { "installed" } }
 
 priv fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
 

@@ -6,9 +6,9 @@ const SHA: str = "0943055db6ec570bcef9f2c8b41c9e5467c808f9"
 const AVATARS: str = "Assets/Avatars/"
 
 /// A file of the repository.
-priv struct Blob { path: str, size: Option<u64> }
+pub struct Blob { path: str, size: Option<u64> }
 
-priv struct Avatar { name: str, group: str, who: str, fbx: Blob, textures: Vec<Blob>, preview: Option<Blob> }
+pub struct Avatar { name: str, group: str, who: str, fbx: Blob, textures: Vec<Blob>, preview: Option<Blob> }
 
 pub fn Avatar.folder(a: Avatar) -> str { "$AVATARS${a.group}/${a.name}" }
 
@@ -18,7 +18,7 @@ priv fn who_of(name: str) -> str {
     let digits = if at < name.len() { name[at + 1..] } else { "" }
     let is_number = !digits.is_empty()
     for i in 0..digits.len() { if !std.text.is_ascii_digit(digits.byte(i)) { is_number = false } }
-    std.text.lower((if is_number { name[..at] } else { name }).replace("_", " "))
+    std.text.lower(name[..if is_number { at } else { name.len() }].replace("_", " "))
 }
 
 priv fn is_texture(file: str) -> bool {
@@ -84,7 +84,7 @@ priv fn has_size(path: str, size: Option<u64>) -> bool needs { std.sys.Fs } {
 }
 
 /// The files a person is built from.
-priv struct Raw { fbx: str, textures: str, license: str }
+pub struct Raw { fbx: str, textures: str, license: str }
 
 priv fn fetch_avatar(a: Avatar, shelf: str) -> Raw needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let fbx = local(shelf, a.fbx)

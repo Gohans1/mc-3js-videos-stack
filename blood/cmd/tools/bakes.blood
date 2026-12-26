@@ -63,7 +63,7 @@ priv fn trees(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     }
     let ask = std.json.object()
     ask.push("input", .Str(input))
-    ask.push("outputs", .List { items: outputs })
+    ask.push("outputs", js.array(outputs))
     ask.push("groundRoots", .Bool(g.has("--ground-roots")))
     ask.push("ao", .Bool(g.has("--ao")))
     ask.push("aoRes", js.json.of(number(g, "--ao-res", 24.0)?))
@@ -73,7 +73,7 @@ priv fn trees(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Pro
 
 priv fn physics(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     let path = js.path.absolute(need(g, "--config")?)?
-    let text = try { files.read(path)? } catch { std.Malformed { .. } => fail broken("$path is not UTF-8 text") }
+    let text = try { files.read(path)? } catch { std.Malformed { .. } => fail broken("$path is not UTF-8 text"), _ => ? }
     let config = std.json.Value.parse(text) catch { bad => fail broken("$path: ${bad.format()}") }
     let ask = std.json.object()
     ask.push("config", config)

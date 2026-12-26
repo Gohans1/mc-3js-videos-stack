@@ -2,7 +2,7 @@
 namespace baku
 
 /// What a program answered. `code` is empty when it did not run to its end, and `why` says so.
-priv struct Said { code: Option<u8>, out: str, err: str, why: str }
+pub struct Said { code: Option<u8>, out: str, err: str, why: str }
 
 priv fn ask(program: str, words: Vec<str>, seconds: u64) -> Said needs { std.sys.Process } {
     match try ba.run(program, words, seconds) {
@@ -12,10 +12,10 @@ priv fn ask(program: str, words: Vec<str>, seconds: u64) -> Said needs { std.sys
 }
 
 /// The first of what it said that is not empty.
-priv fn Said.words(s: Said, other: str) -> str { for text in [s.err.clone(), s.out.clone(), s.why.clone()] { if !text.is_empty() { return text.trim().clone() } }; other.clone() }
+pub fn Said.words(s: Said, other: str) -> str { for text in [s.err.clone(), s.out.clone(), s.why.clone()] { if !text.is_empty() { return text.trim().clone() } }; other.clone() }
 
 /// A skill of Baku's: for this repository, for Claude, for Antigravity.
-priv struct Skill { path: str, exists: bool }
+pub struct Skill { path: str, exists: bool }
 
 pub fn Skill.json(s: Skill) -> std.json.Value {
     let o = std.json.object()
@@ -27,7 +27,7 @@ pub fn Skill.json(s: Skill) -> std.json.Value {
 priv fn skill_in(folder: str) -> Skill needs { std.sys.Fs } { let path = js.path.join(folder, "skills/baku/SKILL.md"); Skill { exists: is_there(path), path } }
 
 /// Who holds the card for a render.
-priv struct Lock { path: str, active: bool = false, data: std.json.Value = std.json.Value.Null }
+pub struct Lock { path: str, active: bool = false, data: std.json.Value = std.json.Value.Null }
 
 pub fn Lock.film(l: Lock) -> str { let name = js.json.str(l.data, "film") ?? ""; if name.is_empty() { "unknown" } else { name } }
 
@@ -41,7 +41,7 @@ priv fn lock_of(path: str) -> Lock needs { std.sys.Fs, std.sys.Process } {
     l
 }
 
-priv struct State {
+pub struct State {
     tool: Option<ba.Tool>
     config: ba.Config
     runtime: str

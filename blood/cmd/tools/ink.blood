@@ -15,15 +15,15 @@ const INK_HELP: str = """
       --json               what was made, as JSON
     """
 
-priv struct Asked { top: [u8; 3], bottom: [u8; 3], polarity: str, margin: f64, cutoff: f64, gamma: f64, pad: u64, max_width: u64 }
+pub struct Asked { top: [u8; 3], bottom: [u8; 3], polarity: str, margin: f64, cutoff: f64, gamma: f64, pad: u64, max_width: u64 }
 
-priv struct Lifted { picture: Raw, mode: str, floor: f64, ceiling: f64 }
+pub struct Lifted { picture: Raw, mode: str, floor: f64, ceiling: f64 }
 
 priv fn color(text: str) -> [u8; 3] fails { Unfit } {
     let hex = text.trim()
     while hex.starts_with("#") { hex = hex[1..] }
     let full = ""
-    for i in 0..hex.len() { full.push_str(hex[i..i + 1]); if hex.len() == 3 { full.push_str(hex[i..i + 1]) } }
+    for i in 0..hex.len() { full.push(hex[i..i + 1]); if hex.len() == 3 { full.push(hex[i..i + 1]) } }
     let out: [u8; 3] = [0, 0, 0]
     let n: u64 = 0
     for i in 0..full.len() {
@@ -148,7 +148,7 @@ test "ink keeps its soft edge and takes the new colour" {
     assert made.mode == "dark-on-light" && p.width == 32 && p.height == 32 && p.data[3] == 0 && p.data[0] > 200
     let edge = (16 * 32 + 4) * 4
     let center = (16 * 32 + 16) * 4
-    assert p.data[edge + 3] > 0 && p.data[edge + 3] < 255 && p.data[edge + 1] == 0 && p.data[center + 3] == 255 && p.data[center] > 80 && p.data[center + 1] == 0
+    assert p.data[edge + 3] > 0u8 && p.data[edge + 3] < 255 && p.data[edge + 1] == 0 && p.data[center + 3] == 255 && p.data[center] > 80u8 && p.data[center + 1] == 0
     assert (try color("#12345")) is .Err(e) && e.why == "Invalid hex color: #12345"
     let blank: Vec<u8> = [250 for _ in 0..300]
     assert (try lift(Raw { width: 10, height: 10, channels: 3, data: blank }, asked)) is .Err(e) && e.why.starts_with("No ink strokes detected (mode=dark-on-light, bg_med=0.98)")

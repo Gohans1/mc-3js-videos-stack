@@ -6,7 +6,7 @@ const FOLDERS: str = "cast|demo|hdri|models|motion|textures|vfx"
 const MODEL_ENDS: [str; 6] = [".glb", ".gltf", ".fbx", ".hdr", ".exr", ".ktx2"]
 
 /// A path in backticks with `$${..}` in it.
-priv struct Template {
+pub struct Template {
     text: str
     /// What stands between the placeholders.
     parts: Vec<str>

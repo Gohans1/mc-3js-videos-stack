@@ -85,7 +85,7 @@ priv fn pose_hand(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys
     if last(g, "--input").is_none() || last(g, "--out").is_none() { fail wrong("--input and --out are required unless --list-poses is passed") }
     let custom: std.json.Value = .Null
     if last(g, "--pose-json") is .Some(path) {
-        let text = try { files.read(path)? } catch { std.Malformed { .. } => fail broken("$path is not UTF-8 text") }
+        let text = try { files.read(path)? } catch { std.Malformed { .. } => fail broken("$path is not UTF-8 text"), _ => ? }
         custom = std.json.Value.parse(text) catch { bad => fail broken("$path: ${bad.format()}") }
     }
     let ask = std.json.object()

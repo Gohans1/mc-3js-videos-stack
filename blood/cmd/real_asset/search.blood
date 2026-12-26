@@ -1,10 +1,10 @@
-/// `search`: what the sites have. Clips of Mixamo and contact sheets are looked up by the script.
+/// `search`: what the sites have.
 namespace real_asset
 
 /// Where to look, and for what.
 pub struct Scope { source: str, kind: str }
 
-priv fn Scope.asks(s: Scope, site: str) -> bool { s.source == "all" || s.source == site }
+pub fn Scope.asks(s: Scope, site: str) -> bool { s.source == "all" || s.source == site }
 
 priv fn scope_of(source: Option<str>, kind: Option<str>) -> Scope fails { args.Halt } {
     let from = source.clone() ?? ""
@@ -43,7 +43,8 @@ priv fn haven_picture(url: str) -> str {
     let sizes: [(str, str); 3] = [("width", "512"), ("height", "512"), ("format", "jpg")]
     let done: Vec<str> = []
     if at < url.len() {
-        for pair in url[at + 1..].split("&") {
+        let query = url[at + 1..].clone()
+        for pair in query.split("&") {
             let key = pair.split("=")[0].clone()
             let set: Option<str> = .None
             for (name, value) in sizes { if name == key { set = .Some(value.clone()) } }
@@ -105,9 +106,9 @@ priv fn search_acg(query: str, n: u64) -> Vec<std.json.Value> needs { web.Net, s
 }
 
 /// What one of several questions brought, or why it failed.
-priv struct Page { found: std.json.Value, why: str = "" }
+pub struct Page { found: std.json.Value, why: str = "" }
 
-priv fn page(got: std.Result<std.json.Value, args.Halt>) -> Page { match got { .Ok(found) => Page { found }, .Err(h) => Page { found: .Null, why: h.err.trim() } } }
+priv fn page(got: std.Result<std.json.Value, args.Halt>) -> Page { match got { .Ok(found) => Page { found: found.clone() }, .Err(h) => Page { found: .Null, why: h.err.trim().clone() } } }
 
 /// One page for each licence that lets a film use the model, asked together. A page that fails is
 /// said and left out, unless all fail.
@@ -233,7 +234,7 @@ priv fn search_line(r: std.json.Value) -> str {
 }
 
 priv fn search_command(a: Asked, d: Desk) -> str
-    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
     let query = std.text.join(a.rest, " ")
     if query.is_empty() { fail wrong("search what? bun run real-asset search \"oil barrel\" --type model") }
     let s = scope_of(a.value("--source"), a.kind())?
@@ -247,12 +248,14 @@ priv fn search_command(a: Asked, d: Desk) -> str
     if in_sketchfab && has_token(d) { or_left_out(try search_sketchfab(d, query, n, a.has("--allow-share-alike")), s.source == "sketchfab", "Sketchfab", mut rows)? }
     if s.asks("fab") && s.kind != "hdri" { or_left_out(try search_fab(query, s.kind, n), s.source == "fab", "Fab", mut rows)? }
     if s.asks("unity") && (a.kind() ?? "texture") == "texture" { for one in search_unity(d, query, n)? { rows.push(one.clone()) } }
-    if a.json { return json(rows) }
+    if s.source == "mixamo" { rows = search_mixamo(d, query, n)? }
+    let looked: Option<Looked> = if a.has("--look") { .Some(look_at_search(d, rows)?) } else { .None }
+    if a.json { return if looked is .Some(l) { with_sheets(js.json.of(rows), l) } else { json(rows) } }
     if rows.is_empty() { return "nothing for \"$query\": try fewer or broader words\n" }
     let out = [search_line(r) for r in rows]
-    let unity = rows.iter().filter({ r => (js.json.str(r, "id") ?? "").starts_with("unity:") }).count()
+    let unity = [r.clone() for r in rows if (js.json.str(r, "id") ?? "").starts_with("unity:")].len()
     let note = if unity > 0 { " (a unity: id has no info: get it straight)" } else { "" }
-    out.push(if unity == rows.len() { "next: bun run real-asset get <id>" } else { "next: bun run real-asset info <id>, then bun run real-asset get <id>$note" })
-    if rows.any({ r => js.json.truthy(js.json.get(r, "thumb")) }) { out.push(look_hint(a.argv)) }
+    out.push(if s.source == "mixamo" { "next: bun run real-asset get <id> (add --in-place for a clip that stays on the spot)" } else if unity == rows.len() { "next: bun run real-asset get <id>" } else { "next: bun run real-asset info <id>, then bun run real-asset get <id>$note" })
+    if looked is .Some(l) { out.push(l.note()) } else if rows.any({ r => js.json.truthy(js.json.get(r, "thumb")) }) { out.push(look_hint(a.argv)) }
     "${std.text.join(out, "\n")}\n"
 }

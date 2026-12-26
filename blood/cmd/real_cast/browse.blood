@@ -35,7 +35,7 @@ priv fn kinds_text(a: Asked, data: str) -> str needs { std.sys.Fs, std.tasks.Tas
 }
 
 @derive(std.Json)
-priv struct Count { kind: str, usable: u64, blocked: u64, total: u64 }
+pub struct Count { kind: str, usable: u64, blocked: u64, total: u64 }
 
 priv fn browse(a: Asked, d: Desk) -> str
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { args.Halt } {

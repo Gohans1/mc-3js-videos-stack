@@ -18,9 +18,9 @@ const TIMELINE_HELP: str = """
 const WIDE: f64 = 1.7777777777777777
 
 @derive(Copy)
-priv struct Eye { p: [f64; 3], l: [f64; 3], fov: f64 }
+pub struct Eye { p: [f64; 3], l: [f64; 3], fov: f64 }
 
-priv struct Key { t: f64, eye: Eye, ease: str, cut: bool }
+pub struct Key { t: f64, eye: Eye, ease: str, cut: bool }
 
 priv fn plus(a: [f64; 3], b: [f64; 3]) -> [f64; 3] { [a[0] + b[0], a[1] + b[1], a[2] + b[2]] }
 priv fn minus(a: [f64; 3], b: [f64; 3]) -> [f64; 3] { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
@@ -117,7 +117,7 @@ priv fn eased(name: str, u: f64) -> f64 {
 priv fn pose(keys: Vec<Key>, t: f64) -> Eye {
     if t <= keys[0].t { return with_lens(keys[0].eye, 50.0) }
     for i in 1..keys.len() {
-        let (a, b) = (keys[i - 1], keys[i])
+        let (a, b) = (keys[i - 1].clone(), keys[i].clone())
         if t > b.t || t < a.t { continue }
         if b.cut || b.t <= a.t { return with_lens(if t >= b.t { b.eye } else { a.eye }, 50.0) }
         let ease = if !b.ease.is_empty() { b.ease.clone() } else { a.ease.clone() }
@@ -156,7 +156,7 @@ priv fn path_of(keys: Vec<Key>) -> std.json.Value {
         }
     }
     let o = std.json.object()
-    o.push("samples", .List { items: samples })
+    o.push("samples", js.array(samples))
     o.push("max_speed", at_places(fastest, 4))
     o.finish()
 }
@@ -192,7 +192,7 @@ priv fn checked(rows: Vec<std.json.Value>, subject: Option<[f64; 3]>, fov: f64, 
         let keys = keys_of(rows, fov)?
         let all: Vec<std.json.Value> = []
         for i in 0..rows.len() { all.push(seen(keys[i].eye, point, aspect, js.json.get(rows[i], "t"))?) }
-        o.push("subject", .List { items: all })
+        o.push("subject", js.array(all))
     }
     o.finish()
 }
@@ -223,7 +223,7 @@ priv fn first_files(duration: f64, subject: [f64; 3]) -> Vec<(str, std.json.Valu
     push.push("t", py.real(mid))
     push.push("name", .Str("push"))
     push.push("transition", .Str("dissolve"))
-    [("cam.json", .List { items: keys }), ("shots.json", .List { items: [start.finish(), push.finish()] }), ("text.json", .List { items: [] })]
+    [("cam.json", js.array(keys)), ("shots.json", js.array([start.finish(), push.finish()])), ("text.json", js.array([]))]
 }
 
 priv fn timeline(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
@@ -237,7 +237,7 @@ priv fn timeline(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.
         },
         "check" => {
             let .Some(path) = g.words.get_cloned(1) else { fail wrong("check takes a cam.json (--help for everything)") }
-            let text = try { files.read(path)? } catch { std.Malformed { .. } => fail broken("$path is not UTF-8 text") }
+            let text = try { files.read(path)? } catch { std.Malformed { .. } => fail broken("$path is not UTF-8 text"), _ => ? }
             let raw = py.loads(text) catch { bad => fail broken("$path: ${bad.why}: line ${bad.line} column ${bad.column}") }
             let rows = js.json.list(if raw.get_view("keys").is_some() { js.json.get(raw, "keys") } else { raw.clone() })
             let subject: Option<[f64; 3]> = if last(g, "--subject") is .Some(point) { .Some(vector(g, "--subject", point)?) } else { .None }
@@ -254,7 +254,7 @@ priv fn timeline(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.
                 written.push(.Str(py.path(path)))
             }
             let o = std.json.object()
-            o.push("written", .List { items: written })
+            o.push("written", js.array(written))
             python(o.finish())
         },
         other => fail wrong("timeline-kit takes frame, check or emit, got ${std.json.encode(other)}")

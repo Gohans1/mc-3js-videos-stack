@@ -40,6 +40,12 @@ pub fn entries(v: std.json.Value) -> Vec<(str, std.json.Value)> {
     [(keys.get(i).clone(), values.get(i).clone()) for i in js.key_order(keys)]
 }
 
+pub fn array(items: Vec<std.json.Value>) -> std.json.Value {
+    let out = std.buf.new<std.json.Value>()
+    for item in items { out.push(item.clone()) }
+    .List { items: out }
+}
+
 /// The members of a list; nothing for what is no list.
 pub fn list(v: std.json.Value) -> Vec<std.json.Value> {
     let .List { items } = v else { return [] }
