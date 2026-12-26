@@ -54,7 +54,7 @@ const importsOf = (file: string): { found: string[]; lost: string[] } => {
 
 const read = (files: string[]) => files.map((f) => readFileSync(f, "utf8")).join("\n");
 
-const filmCode = (film: string) => {
+export const filmFiles = (film: string) => {
   const own = ["src", "lab", "tools"].flatMap((dir) => codeFiles(join(film, dir)));
   const files = new Set(own);
   const lost: string[] = [];
@@ -65,11 +65,12 @@ const filmCode = (film: string) => {
     const at = (inFilm.startsWith("..") ? relative(REPO, file) : inFilm).replaceAll("\\", "/");
     lost.push(...imports.lost.map((path) => `${at} "${path}"`));
   }
-  return {
-    own: read(own),
-    imported: read([...files].slice(own.length).filter((f) => CODE.test(f))),
-    lost,
-  };
+  return { own, imported: [...files].slice(own.length).filter((f) => CODE.test(f)), lost };
+};
+
+const filmCode = (film: string) => {
+  const { own, imported, lost } = filmFiles(film);
+  return { own: read(own), imported: read(imported), lost };
 };
 
 const buildsAssetPaths = (code: string): boolean =>

@@ -1,0 +1,142 @@
+/// Which of a film's files its code loads. A file it may load counts as in doubt, never as unused.
+namespace real_asset
+
+priv struct Use {
+    film: str
+    code: Code
+    warnings: Vec<str>
+    /// Models the code loads that no licence book names, seen from the public folder.
+    unrowed: Vec<str>
+    /// The same for models only a built path reaches.
+    reached: Vec<str>
+    /// Those of both that hold a mesh, so another file may have been made into them.
+    meshes: Vec<str>
+}
+
+/// A file or folder, with everything in it, by `/` paths.
+priv struct Spot { path: str, folder: bool, all: Vec<str> }
+
+priv fn spot(path: str) -> Spot needs { std.sys.Fs } {
+    let folder = is_folder(path)
+    let all: Vec<str> = [js.path.posix(path)]
+    if folder { for name in files.walk(path) ?? [] { all.push(js.path.posix(js.path.join(path, name))) } }
+    Spot { path: path.clone(), folder, all }
+}
+
+/// The text of `path`; bytes that are no UTF-8 become `U+FFFD`.
+priv fn text_of(path: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    std.text.from_utf8_lossy(std.sys.Fs.read(path) catch { e => fail unread(e) })
+}
+
+priv fn Code.loads(c: Code, s: Spot) -> bool {
+    if names_asset(c.all, s.path, s.folder) { return true }
+    for path in s.all {
+        if c.places.any { place => path.contains(place) } { return true }
+        let bare = path[..path.len() - ending(path).len()].clone()
+        if c.names.any { parts => ends_as(path, parts) || ends_as(bare, parts) } { return true }
+    }
+    false
+}
+
+/// The built path that reaches `s`.
+priv fn Code.built_by(c: Code, s: Spot) -> Option<str> {
+    let public: Vec<str> = []
+    for path in s.all {
+        let parts = path.split("/assets/public/")
+        public.push(parts[parts.len() - 1].clone())
+    }
+    for reach in c.reaches { if public.any { path => reach.holds(path) } { return .Some(reach.by.clone()) } }
+    .None
+}
+
+/// Whether a model file holds a mesh; one that cannot be read counts as one that does.
+priv fn has_mesh(path: str) -> bool needs { std.sys.Fs } {
+    let end = std.text.lower(ending(path))
+    if end != ".glb" && end != ".gltf" && end != ".fbx" { return false }
+    let raw = std.sys.Fs.read(path) catch { _ => return true }
+    if end == ".fbx" { return std.bytes.find(raw, 0, raw.len(), "PolygonVertexIndex") < raw.len() }
+    let doc = if raw.len() >= 20 && std.text.from_utf8_lossy(raw[..4]) == "glTF" {
+        let last = 20 + glb.le(raw, 12, 4)
+        std.json.Value.parse_bytes(raw[20..std.num.min(last, raw.len())]) catch { _ => return true }
+    } else {
+        std.json.Value.parse_bytes(raw) catch { _ => return true }
+    }
+    !js.json.list(js.json.get(doc, "meshes")).is_empty()
+}
+
+/// The first `most` of `names`, and how many more.
+priv fn some_of(names: Vec<str>, most: u64) -> str {
+    let shown = [names[i].clone() for i in 0..std.num.min(most, names.len())]
+    let more = if names.len() > most { " and ${names.len() - most} more" } else { "" }
+    "${std.text.join(shown, ", ")}$more"
+}
+
+/// Reads the film's code and what it imports. `sourced` are the files its licence books name.
+priv fn use_of(film: str, root: str, sourced: Vec<str>) -> Use needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let ask = std.json.object()
+    ask.push("film", .Str(film.clone()))
+    let found = ask_host(root, "film-code", ask.finish())?
+    let own_texts = [text_of(path)? for path in js.json.strs(js.json.get(found, "own"))]
+    let own = std.text.join(own_texts, "\n")
+    let texts: Vec<str> = [own.clone()]
+    for path in js.json.strs(js.json.get(found, "imported")) { texts.push(text_of(path)?) }
+    for name in ["choices.json", "sound_choices.json"] {
+        let path = js.path.join(film, name)
+        if is_there(path) { texts.push(text_of(path)?) }
+    }
+    let code = read_code(own, std.text.join(texts, "\n")) catch { bad => fail broken("bad pattern: ${bad.why}") }
+    let u = Use { film: film.clone(), code, warnings: [], unrowed: [], reached: [], meshes: [] }
+    let builds = builds_paths(own) catch { bad => fail broken("bad pattern: ${bad.why}") }
+    if builds {
+        u.warnings.push("the film's code builds some asset paths at run time, so a file it does not name may be in use")
+    }
+    let lost = js.json.strs(js.json.get(found, "lost"))
+    if !lost.is_empty() { u.warnings.push("imports that do not resolve, so what they load is not counted: ${some_of(lost, 5)}") }
+    u.find_unrowed(sourced)?
+    u
+}
+
+/// Finds the models in use that no book names.
+priv fn Use.find_unrowed(mut u: Use, sourced: Vec<str>) needs { std.sys.Fs } fails { args.Halt } {
+    let public = js.path.join(u.film, "assets/public")
+    if !is_there(public) { return }
+    let stems: Set<str> = Set.new()
+    for path in sourced { stems.insert(stem(path)) }
+    let names = files.walk(public) catch { e => fail unread(e) }
+    for name in names {
+        let end = std.text.lower(ending(name))
+        if ![".glb", ".gltf", ".fbx", ".hdr", ".exr"].contains(end) || stems.contains(stem(name)) { continue }
+        let path = js.path.join(public, name)
+        if sourced.any { row => path == row || path.starts_with("$row\\") } { continue }
+        let s = spot(path)
+        let loaded = u.code.loads(s)
+        if !loaded && u.code.built_by(s).is_none() { continue }
+        let shown = js.path.posix(name)
+        if has_mesh(path) { u.meshes.push(shown.clone()) }
+        if loaded { u.unrowed.push(shown) } else { u.reached.push(shown) }
+    }
+}
+
+/// Why a file the code does not load may be needed all the same. `credited`: its licence asks for a credit.
+priv fn Use.doubt(u: Use, s: Spot, credited: bool) -> Option<str> {
+    if u.code.built_by(s) is .Some(by) { return .Some("$by is built at run time") }
+    if u.meshes.is_empty() || !credited { return .None }
+    let more = if u.meshes.len() > 1 { " and ${u.meshes.len() - 1} more" } else { "" }
+    .Some("possible source of ${u.meshes[0]}$more (no SOURCES.json row)")
+}
+
+test "a file in doubt is told apart from one in use and one that is not" {
+    provide { std.sys.MemFs } {
+        for dir in ["cast", "models\\slim", "models\\lone"] { std.sys.Fs.make_dir_all("C:\\f\\assets\\public\\$dir")? }
+        for name in ["cast\\ann.glb", "models\\slim\\a.gltf", "models\\lone\\b.glb"] { std.sys.write_text("C:\\f\\assets\\public\\$name", "{\"meshes\":[{}]}")? }
+        let own = "castPerson(`cast/$${who}.glb`); loadModel(\"models/slim/a.gltf\")"
+        let u = Use { film: "C:\\f", code: read_code(own, own)?, warnings: [], unrowed: [], reached: [], meshes: [] }
+        u.find_unrowed(["C:\\f\\assets\\public\\models\\lone"])?
+        assert u.unrowed == ["models/slim/a.gltf"] && u.reached == ["cast/ann.glb"] && u.meshes == ["cast/ann.glb", "models/slim/a.gltf"]
+        assert u.code.loads(spot("C:\\f\\assets\\public\\models\\slim"))
+        let lone = spot("C:\\f\\assets\\public\\models\\lone")
+        assert !u.code.loads(lone) && u.doubt(lone, false) is .None
+        assert u.doubt(lone, true) == Option.Some("possible source of cast/ann.glb and 1 more (no SOURCES.json row)")
+        assert u.doubt(spot("C:\\f\\assets\\public\\cast\\ann.glb"), false) == Option.Some("cast/$${who}.glb is built at run time")
+    }
+}

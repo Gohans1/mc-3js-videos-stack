@@ -1,0 +1,56 @@
+/// Matching by words: a word counts when one of the texts has a word that starts with it.
+namespace real_asset
+
+/// Words of letters and digits, small; `MossyRock` is two.
+priv fn words_of(text: str) -> Vec<str> {
+    let apart = ""
+    let before: u32 = 0
+    for c in text.chars() {
+        if c >= 'A' && c <= 'Z' && before >= 'a' && before <= 'z' { apart.push(" ") }
+        apart.push_char(std.text.Char(c))
+        before = c
+    }
+    let out: Vec<str> = []
+    let word = ""
+    for c in std.text.lower(apart).chars() {
+        if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') { word.push_char(std.text.Char(c)); continue }
+        if !word.is_empty() { out.push(word.clone()); word = "" }
+    }
+    if !word.is_empty() { out.push(word) }
+    out
+}
+
+/// The words of a thing: all of them, and those of its name.
+priv struct Words { all: Vec<str>, name: Vec<str> }
+
+priv fn hits(words: Vec<str>, terms: Vec<str>) -> u64 {
+    let n: u64 = 0
+    for term in terms { if words.any { word => word.starts_with(term) } { n += 1 } }
+    n
+}
+
+/// As `hits`, for whole words and their plurals.
+priv fn whole_hits(words: Vec<str>, terms: Vec<str>) -> u64 {
+    let n: u64 = 0
+    for term in terms { if words.contains(term) || words.contains("${term}s") || words.contains("${term}es") { n += 1 } }
+    n
+}
+
+/// How well `terms` fit: whole words and the name count for more.
+priv fn Words.score(w: Words, terms: Vec<str>) -> u64 {
+    hits(w.all, terms) + 2 * whole_hits(w.all, terms) + 2 * hits(w.name, terms) + 3 * whole_hits(w.name, terms)
+}
+
+test "words are cut where a name changes case" {
+    assert words_of("MossyRock_01 (Oil-barrel) é2x") == ["mossy", "rock", "01", "oil", "barrel", "2x"]
+    assert words_of("HDRISky ABc") == ["hdrisky", "abc"]
+    assert words_of(" - ").is_empty()
+}
+
+test "a whole word in the name counts most" {
+    let w = Words { all: words_of("Mossy Rocks grass"), name: words_of("Mossy Rocks") }
+    assert w.score(["rock"]) == 1 + 2 + 2 + 3
+    assert w.score(["gra"]) == 1
+    assert w.score(["gras", "moss"]) == 1 + 1 + 2
+    assert w.score(["sand"]) == 0
+}

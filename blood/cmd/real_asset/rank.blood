@@ -1,0 +1,92 @@
+/// The order of the shelf for a query: by words, joined with closeness in meaning when it is known.
+namespace real_asset
+
+/// How much a place further down a list still counts.
+const RANK_K: f64 = 60.0
+/// How far down each list is read when two are joined.
+const DEPTH: u64 = 100
+
+/// What a row is ranked by.
+priv struct Ranked {
+    words: Words
+    /// A held pose goes after a motion that fits as well.
+    pose: bool
+}
+
+/// Closeness of every row to the query, and from where on it counts.
+priv struct Meaning { scores: Vec<f64>, floor: f64 }
+
+priv struct Hit { index: u64, by_words: bool }
+
+priv fn by_words(rows: Vec<Ranked>, terms: Vec<str>) -> Vec<u64> {
+    let asks_pose = terms.contains("pose")
+    let found: Vec<(u64, u64, bool)> = []
+    for i in 0..rows.len() {
+        if !terms.is_empty() && hits(rows[i].words.all, terms) == 0 { continue }
+        found.push((i, rows[i].words.score(terms), rows[i].pose && !asks_pose))
+    }
+    found.sort_by { (a: (u64, u64, bool), b: (u64, u64, bool)) -> std.Ordering => {
+        if a.1 != b.1 { return b.1.cmp(a.1) }
+        if a.2 == b.2 { .Equal } else if a.2 { .Greater } else { .Less }
+    } }
+    [row.0 for row in found]
+}
+
+/// Higher first; equal ones keep their order.
+priv fn falling(a: f64, b: f64) -> std.Ordering { if a > b { .Less } else if a < b { .Greater } else { .Equal } }
+
+priv fn rank(rows: Vec<Ranked>, query: str, meaning: Option<Meaning>) -> Vec<Hit> {
+    let terms = words_of(query)
+    let worded = by_words(rows, terms)
+    let .Some(near) = meaning else { return [Hit { index, by_words: true } for index in worded] }
+    if terms.is_empty() { return [Hit { index, by_words: true } for index in worded] }
+    let close = [(i, near.scores[i]) for i in 0..near.scores.len() if near.scores[i] >= near.floor]
+    close.sort_by { (a: (u64, f64), b: (u64, f64)) -> std.Ordering => falling(a.1, b.1) }
+    let lists: [Vec<u64>; 2] = [worded.clone(), [pair.0 for pair in close]]
+    let joined: Vec<(u64, f64)> = []
+    let at: Map<u64, u64> = Map.new()
+    for list in lists {
+        for place in 0..std.num.min(list.len(), DEPTH) {
+            let more = 1.0 / (RANK_K + place.to_f64() + 1.0)
+            if at.lookup(list[place]) is .Some(k) { joined[k].1 += more; continue }
+            at.insert(list[place], joined.len())
+            joined.push((list[place], more))
+        }
+    }
+    joined.sort_by { (a: (u64, f64), b: (u64, f64)) -> std.Ordering => falling(a.1, b.1) }
+    let has_word: Set<u64> = Set.new()
+    for index in worded { has_word.insert(index) }
+    let out = [Hit { index: pair.0, by_words: has_word.contains(pair.0) } for pair in joined]
+    for i in DEPTH..std.num.max(worded.len(), DEPTH) { if at.lookup(worded[i]).is_none() { out.push(Hit { index: worded[i], by_words: true }) } }
+    out
+}
+
+priv fn ranked(name: str, tags: str, pose: bool) -> Ranked { Ranked { words: Words { all: words_of("$name $tags"), name: words_of(name) }, pose } }
+
+priv fn places(rows: Vec<Ranked>, query: str) -> Vec<u64> { [hit.index for hit in rank(rows, query, .None)] }
+
+test "a name counts more than a tag, and rows without any word are left out" {
+    assert places([ranked("Barrel", "rock", false), ranked("Mossy Rock", "", false), ranked("Table", "", false)], "rock") == [1, 0]
+}
+
+test "a held pose goes after an equal motion unless a pose is asked for" {
+    let rows: Vec<Ranked> = [ranked("Sitting", "pose", true), ranked("Sitting", "", false)]
+    assert places(rows, "sitting") == [1, 0]
+    assert places(rows, "sitting pose") == [0, 1]
+    assert places(rows, "") == [1, 0]
+}
+
+test "a row close in meaning joins, one under the floor does not, and words with meaning go first" {
+    let rows: Vec<Ranked> = [ranked("Sofa", "", false), ranked("Couch Cover", "fabric", false), ranked("Couch Table", "", false), ranked("Tree", "", false)]
+    let found = rank(rows, "couch", .Some(Meaning { scores: [0.5, 0.2, 0.4, 0.1], floor: 0.3 }))
+    assert [hit.index for hit in found if hit.by_words] == [2, 1]
+    assert [hit.index for hit in found if !hit.by_words] == [0]
+}
+
+test "every row with a word is kept once, however long the list" {
+    let rows = [ranked("Rock $i", "", false) for i in 0..150]
+    let found = [hit.index for hit in rank(rows, "rock", .Some(Meaning { scores: [i.to_f64() / 150.0 for i in 0..150], floor: 0.3 }))]
+    assert found.len() == 150
+    found.sort_by { (a: u64, b: u64) -> std.Ordering => a.cmp(b) }
+    for i in 0..150 { assert found[i] == i }
+}

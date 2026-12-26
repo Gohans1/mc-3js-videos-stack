@@ -1,0 +1,18 @@
+/// `mc real-asset`: finds, downloads, credits and checks the models, skies, surfaces and motions a
+/// film loads.
+Package {
+    name: "real_asset"
+    entry: "real_asset.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "film", source: .Path { path: "../../lib/film" } },
+        Dep { name: "glb", source: .Path { path: "../../lib/glb" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "proc", source: .Path { path: "../../lib/proc" }, allow_ffi: true },
+        Dep { name: "regex", source: .Blood, caps: [] },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "sources", source: .Path { path: "../../lib/sources" } },
+        Dep { name: "vault", source: .Path { path: "../../lib/vault" } },
+    ]
+}

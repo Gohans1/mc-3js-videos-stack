@@ -1,0 +1,226 @@
+/// The sun of a sky photo. This is `packages/film-stage/src/hdri-sun.ts`, which the film uses in the
+/// browser; the numbers printed here are typed into a film's key light, so both must agree, and a
+/// test holds them together.
+namespace real_asset
+
+const PI: f64 = 3.141592653589793
+/// How far from the brightest point the sun reaches, in degrees.
+const SUN_RADIUS: f64 = 10.0
+
+/// A Radiance picture: four bytes a point, red, green, blue and their shared exponent.
+priv struct Hdr { width: u64, height: u64, rgbe: Vec<u8> }
+
+priv struct BadHdr { why: str }
+
+@derive(std.Json)
+priv struct Sun {
+    azimuth: f64
+    elevation: f64
+    /// The part of all light that comes from it.
+    share: f64
+    /// It throws shadows a key light has to draw.
+    hard: bool
+    intensity: f64
+    color: str
+    @std.Json(rename: "groundShadow") ground_shadow: f64
+    @std.Json(rename: "pureSky", omit_empty: true) pure_sky: Option<str> = .None
+}
+
+priv fn bad(why: str) -> BadHdr { BadHdr { why: "THREE.HDRLoader: $why" } }
+
+/// The line that starts at `at`, without its end, and where the next one starts.
+priv fn head_line(raw: [u8], at: u64) -> Option<(str, u64)> {
+    let end = std.bytes.find_byte(raw, at, raw.len(), '\n')
+    if end == raw.len() { .None } else { .Some((std.text.from_utf8_lossy(raw[at..end]), end + 1)) }
+}
+
+/// `-Y <height> +X <width>`
+priv fn size_of(line: str) -> Option<(u64, u64)> {
+    let words = [word.clone() for word in line.split_whitespace()]
+    if words.len() != 4 || words[0] != "-Y" || words[2] != "+X" { return .None }
+    let height = std.num.parse_u64(words[1]) catch { _ => return .None }
+    let width = std.num.parse_u64(words[3]) catch { _ => return .None }
+    .Some((width, height))
+}
+
+priv fn read_hdr(raw: [u8]) -> Hdr fails { BadHdr } {
+    let .Some((first, start)) = head_line(raw, 0) else { fail bad("Read Error: no header found") }
+    if !first.starts_with("#?") || first.len() < 3 { fail bad("Bad File Format: bad initial token") }
+    let at = start
+    let has_format = false
+    let size: Option<(u64, u64)> = .None
+    while !has_format || size.is_none() {
+        let .Some((line, next)) = head_line(raw, at) else { break }
+        at = next
+        if line.starts_with("#") { continue }
+        if line.trim().starts_with("FORMAT=") { has_format = true }
+        if size_of(line) is .Some(found) { size = .Some(found) }
+    }
+    if !has_format { fail bad("Bad File Format: missing format specifier") }
+    let .Some((width, height)) = size else { fail bad("Bad File Format: missing image size specifier") }
+    let body = raw[at..]
+    if width < 8 || width > 32767 || body.len() < 4 || body[0] != 2 || body[1] != 2 || body[2] >= 128 {
+        if body.len() < 4 * width * height { fail bad("Read Error: the picture is cut short") }
+        return Hdr { width, height, rgbe: body[..4 * width * height].to_vec() }
+    }
+    if width != body[2].to_u64() * 256 + body[3].to_u64() { fail bad("Bad File Format: wrong scanline width") }
+    Hdr { width, height, rgbe: unrolled(body, width, height)? }
+}
+
+/// The run-length coded lines: each holds its four channels one after the other.
+priv fn unrolled(body: [u8], width: u64, height: u64) -> Vec<u8> fails { BadHdr } {
+    let out: Vec<u8> = Vec.filled(4 * width * height, 0)
+    let line: Vec<u8> = Vec.filled(4 * width, 0)
+    let at: u64 = 0
+    let row: u64 = 0
+    while row < height && at < body.len() {
+        if at + 4 > body.len() { fail bad("Read Error: ") }
+        if body[at] != 2 || body[at + 1] != 2 || body[at + 2].to_u64() * 256 + body[at + 3].to_u64() != width { fail bad("Bad File Format: bad rgbe scanline format") }
+        at += 4
+        let filled: u64 = 0
+        while filled < line.len() && at < body.len() {
+            let head = body[at].to_u64()
+            at += 1
+            let is_run = head > 128
+            let count = if is_run { head - 128 } else { head }
+            if count == 0 || filled + count > line.len() { fail bad("Bad File Format: bad scanline data") }
+            if at + (if is_run { 1 } else { count }) > body.len() { fail bad("Read Error: the picture is cut short") }
+            for i in 0..count { line[filled + i] = body[if is_run { at } else { at + i }] }
+            filled += count
+            at += if is_run { 1 } else { count }
+        }
+        for x in 0..width { for c in 0..4 { out[4 * (row * width + x) + c] = line[c * width + x] } }
+        row += 1
+    }
+    out
+}
+
+/// A value kept as a 32-bit float, as the browser holds the picture.
+priv fn single(x: f64) -> f64 { x.to_f32().to_f64() }
+
+/// Light by exponent: what one step of a channel is worth.
+priv fn steps() -> Vec<f64> { [std.f64.pow(2.0, e.to_f64() - 128.0) / 255.0 for e in 0..256] }
+
+priv fn hex(x: f64) -> str {
+    let srgb = if x < 0.0031308 { x * 12.92 } else { 1.055 * std.f64.pow(x, 0.41666) - 0.055 }
+    let n = js.round((srgb * 255.0).max(0.0).min(255.0)).to_u64()
+    let digits = "0123456789abcdef"
+    "${digits[n / 16..n / 16 + 1]}${digits[n % 16..n % 16 + 1]}"
+}
+
+priv fn sun_of(p: Hdr) -> Sun {
+    let (width, height) = (p.width, p.height)
+    let count = width * height
+    let step = steps()
+    let light = { (i: u64, c: u64) -> f64 => single(p.rgbe[4 * i + c].to_f64() * step[p.rgbe[4 * i + 3].to_u64()]) }
+    let point = 2.0 * PI / width.to_f64() * (PI / height.to_f64())
+    let up_at = { (row: u64) -> f64 => (0.5 - (row.to_f64() + 0.5) / height.to_f64()) * PI }
+    let row_cos = [std.f64.cos(up_at(row)) for row in 0..height]
+    let row_sin = [std.f64.sin(up_at(row)) for row in 0..height]
+    let round_at = { (col: u64) -> f64 => ((col.to_f64() + 0.5) / width.to_f64() - 0.5) * 2.0 * PI }
+    let col_cos = [std.f64.cos(round_at(col)) for col in 0..width]
+    let col_sin = [std.f64.sin(round_at(col)) for col in 0..width]
+
+    let lum: Vec<f64> = Vec.with_capacity(count)
+    let brightest: u64 = 0
+    for i in 0..count {
+        lum.push(single(0.2126 * light(i, 0) + 0.7152 * light(i, 1) + 0.0722 * light(i, 2)))
+        if lum[i] > lum[brightest] { brightest = i }
+    }
+    let (peak_row, peak_col) = (brightest / width, brightest % width)
+    let (px, py, pz) = (row_cos[peak_row] * col_cos[peak_col], row_sin[peak_row], row_cos[peak_row] * col_sin[peak_col])
+    let near = std.f64.cos(SUN_RADIUS * (PI / 180.0))
+    let is_near = { (row: u64, col: u64) -> bool => row_cos[row] * col_cos[col] * px + row_sin[row] * py + row_cos[row] * col_sin[col] * pz >= near }
+    let cap = 0.0
+    for row in 0..height { for col in 0..width { if !is_near(row, col) { cap = cap.max(lum[row * width + col]) } } }
+
+    let (x, y, z) = (0.0, 0.0, 0.0)
+    let rgb: [f64; 3] = [0.0, 0.0, 0.0]
+    let (total, on_ground, flux, flux_on_ground) = (0.0, 0.0, 0.0, 0.0)
+    for row in 0..height {
+        let up = row_sin[row].max(0.0)
+        let area = point * row_cos[row]
+        for col in 0..width {
+            let i = row * width + col
+            total += lum[i] * area
+            on_ground += lum[i] * area * up
+            if lum[i] <= cap || !is_near(row, col) { continue }
+            let keep = cap / lum[i]
+            for c in 0..3 { rgb[c] += light(i, c) * (1.0 - keep) * area }
+            let more = (lum[i] - cap) * area
+            flux += more
+            flux_on_ground += more * up
+            x += row_cos[row] * col_cos[col] * more
+            y += row_sin[row] * more
+            z += row_cos[row] * col_sin[col] * more
+        }
+    }
+    let (dx, dy, dz) = if flux == 0.0 { (px, py, pz) } else {
+        let long = (x * x + y * y + z * z).sqrt()
+        let scale = 1.0 / (if long == 0.0 { 1.0 } else { long })
+        (x * scale, y * scale, z * scale)
+    }
+    let strongest = rgb[0].max(rgb[1]).max(rgb[2])
+    let share = if total == 0.0 { 0.0 } else { flux / total }
+    Sun {
+        azimuth: std.f64.atan2(dx, dz) * (180.0 / PI)
+        elevation: std.f64.asin(dy) * (180.0 / PI)
+        share, hard: share > 0.1, intensity: flux
+        color: if strongest == 0.0 { "#ffffff" } else { "#${hex(rgb[0] / strongest)}${hex(rgb[1] / strongest)}${hex(rgb[2] / strongest)}" }
+        ground_shadow: if on_ground == 0.0 { 0.0 } else { flux_on_ground / on_ground }
+    }
+}
+
+/// A sky of 64 by 32 points with a small sun, its lines run-length coded when `coded`.
+priv fn sky(coded: bool) -> Vec<u8> {
+    let out = std.bytes.of_str("#?RADIANCE\n# a sky\nFORMAT=32-bit_rle_rgbe\n\n-Y 32 +X 64\n").to_vec()
+    for row in 0..32 {
+        let line: Vec<u8> = []
+        for col in 0..64 {
+            let is_sun = row >= 9 && row <= 10 && col >= 20 && col <= 21
+            for v in if is_sun { [250u8, 220u8, 160u8, 140u8] } else { [(60 + row).to_u8(), 90u8, (120 + col).to_u8(), 128u8] } { line.push(v) }
+        }
+        if !coded { for v in line { out.push(v) }; continue }
+        for v in [2u8, 2u8, 0u8, 64u8] { out.push(v) }
+        for c in 0..4 {
+            let col: u64 = 0
+            while col < 64 {
+                let run: u64 = 1
+                while col + run < 64 && line[4 * (col + run) + c] == line[4 * col + c] { run += 1 }
+                out.push((if run > 2 { 128 + run } else { 1 }).to_u8())
+                out.push(line[4 * col + c])
+                col += if run > 2 { run } else { 1 }
+            }
+        }
+    }
+    out
+}
+
+test "the sun is the one the film's own code finds" {
+    provide { std.sys.Host } {
+        let root = repo.root()?
+        let dir = js.path.join(std.sys.Env.var("TEMP") ?? ".", "mc-hdr-${std.sys.Process.pid()}")
+        std.sys.Fs.make_dir_all(dir)?
+        defer { std.sys.Fs.remove_tree(dir) ?? () }
+        for coded in [false, true] {
+            let path = js.path.join(dir, "sky.hdr")
+            std.sys.Fs.write(path, sky(coded))?
+            let code = "import { hdrSun } from ${std.json.encode(js.path.posix(js.path.join(root, "packages/film-stage/src/hdri-sun.ts")))}; const b = require('node:fs').readFileSync(${std.json.encode(js.path.posix(path))}); console.log(JSON.stringify(hdrSun(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength))))"
+            let cmd = std.sys.Command { program: "bun", args: ["-e", code], cwd: root.clone(), stdout: .Capture, stderr: .Inherit, timeout_ns: 0 }
+            let theirs = std.json.Value.parse(proc.feed(cmd, "")?.stdout)?
+            let ours = sun_of(read_hdr(sky(coded))?)
+            let same = { (key: str, x: f64) -> bool => ((js.json.number(theirs, key) ?? std.f64.NAN) - x).abs() < 0.000000001 }
+            assert ours.hard && js.json.str(theirs, "color") == Option.Some(ours.color.clone())
+            assert same("azimuth", ours.azimuth) && same("elevation", ours.elevation) && same("share", ours.share)
+            assert same("intensity", ours.intensity) && same("groundShadow", ours.ground_shadow)
+        }
+    }
+}
+
+test "a file that is no sky photo says what is wrong with it" {
+    let why = { (text: str) -> str => match try read_hdr(std.bytes.of_str(text)) { .Ok(_) => "", .Err(e) => e.why.clone() } }
+    assert why("") == "THREE.HDRLoader: Read Error: no header found"
+    assert why("hello\n") == "THREE.HDRLoader: Bad File Format: bad initial token"
+    assert why("#?RADIANCE\n-Y 1 +X 1\n") == "THREE.HDRLoader: Bad File Format: missing format specifier"
+    assert why("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n") == "THREE.HDRLoader: Bad File Format: missing image size specifier"
+}

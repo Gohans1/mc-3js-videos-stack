@@ -16,6 +16,18 @@ pub fn set(v: std.json.Value, key: str, value: std.json.Value) -> std.json.Value
     out.finish()
 }
 
+/// `v` without the members `keys`.
+pub fn without(v: std.json.Value, keys: Vec<str>) -> std.json.Value {
+    let out = std.json.object()
+    if v is .Object { keys: held, values } {
+        for i in 0..held.len() { if !keys.contains(held.get(i)) { out.push(held.get(i), values.get(i).clone()) } }
+    }
+    out.finish()
+}
+
+/// `` `${v}` `` for a text, a number, a boolean or nothing.
+pub fn shown(v: std.json.Value) -> str { if v is .Str(text) { text.clone() } else { js.stringify(v, 0) ?? "" } }
+
 /// `Object.entries(v)`, in JavaScript's order; nothing for what is no object.
 pub fn entries(v: std.json.Value) -> Vec<(str, std.json.Value)> {
     let .Object { keys, values } = v else { return [] }
@@ -51,6 +63,12 @@ test "a member keeps its place when it is set again, and a new one goes last" {
     assert js.stringify(set(.Null, "c", .Bool(true)), 0)? == "{\"c\":true}"
     let keys = [pair.0 for pair in entries(std.json.Value.parse("{\"b\":1,\"10\":2,\"9\":3}")?)]
     assert keys == ["9", "10", "b"]
+}
+
+test "members are taken out by name" {
+    let v = std.json.Value.parse("{\"b\":1,\"a\":2,\"c\":\"x\"}")?
+    assert js.stringify(without(v, ["b", "z"]), 0)? == "{\"a\":2,\"c\":\"x\"}"
+    assert [shown(pair.1) for pair in entries(v)] == ["1", "2", "x"]
 }
 
 test "what JavaScript takes for false" {
