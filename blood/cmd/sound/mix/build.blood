@@ -316,7 +316,7 @@ priv fn Score.room_file(mut s: Score, space: str) -> str needs { std.sys.Fs } fa
 }
 
 /// Makes the processed clip that belongs at `path`, or takes it from the cache.
-priv fn Score.make(mut s: Score, mut desk: Desk, path: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+priv fn Score.make(mut s: Score, mut desk: Desk, path: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault } {
     let .Some(job) = desk.unmade.lookup(path) else { return }
     let _ = desk.unmade.remove(path)
     if s.cache.take(job.entry, path) { return }
@@ -344,7 +344,7 @@ pub fn Score.keep_clip(mut s: Score, mut desk: Desk, job: Unmade, path: str) nee
 }
 
 /// Makes every clip still missing, two at a time: more would only wait for the disk and each other.
-priv fn Score.make_all(mut s: Score, mut desk: Desk) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+priv fn Score.make_all(mut s: Score, mut desk: Desk) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
     let first: Map<str, str> = Map.new()
     let todo: Vec<(str, Unmade)> = []
     let same: Vec<(str, str)> = []

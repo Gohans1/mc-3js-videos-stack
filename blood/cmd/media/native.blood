@@ -85,7 +85,11 @@ priv fn native_parameters(id: str, a: NativeAsk) -> std.json.Value {
             "--language" => out.push(("language", .Str(a.language.clone()))),
             "--seed" => out.push(("seed", whole(a.seed))),
             "--dry-run" => {},
-            _ => out.push((std.text.concat(flag[2..].replace("-", "_"), ""), asked.clone())),
+            _ => {
+                let key = std.text.with_capacity(flag.len())
+                for i in 2..flag.len() { let b = flag.byte(i); std.text.push_byte(mut key, if b == '-' { '_' } else { b }) }
+                out.push((key, asked.clone()))
+            },
         }
     }
     object(out)
