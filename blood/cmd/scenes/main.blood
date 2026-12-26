@@ -146,7 +146,7 @@ priv fn study(mut r: Report, b: pictures.Bounds, times: Vec<f64>, run: str)
         let _ = ffmpeg.run("ffmpeg", decode, limit.seconds(3600, "FFmpeg picture decode")?)?
         r.stage = .None
         let version = ffmpeg.run(r.python, ["-c", "import importlib.metadata; print(importlib.metadata.version('scenedetect'))"], limit.seconds(10, "scenedetect version")?)?
-        r.version = .Some(std.text.lossy(version.out).trim().clone())
+        r.version = .Some(std.text.from_utf8_lossy(version.out).trim().clone())
         r.save(report)?
         detect(r.command, js.path.resolve(run, "detector.log"), limit.seconds(3600, "scenedetect")?)?
         let all = csv_of(run)?
@@ -204,7 +204,7 @@ priv fn answer(argv: Vec<str>) -> u8
     let r = begin(ask, run, picture_from)?
     r.save(report)?
     std.sys.Stdio.write_out("Scene detection: up to ${py.general(ask.minutes)} minutes; evidence: $run\n")?
-    if ask.from != 0.0 || ask.to.is_some() { std.sys.Stdio.write_err("Scanning the full source for detector context, then selecting evidence in the requested range.\n")? }
+    if ask.from != 0.0 || ask.to.is_some() { std.sys.Stdio.write_err_bytes("Scanning the full source for detector context, then selecting evidence in the requested range.\n")? }
     let stopped: Option<Stopped> = .None
     match bounds {
         .Err(t) => { r.stage = .Some("source-probe"); stopped = .Some(from_trouble(t)) },
@@ -220,7 +220,7 @@ priv fn answer(argv: Vec<str>) -> u8
     if stopped is .Some(s) {
         r.status = if s.late { "timed_out" } else { "failed" }
         let why = "${if r.stage.is_some() { "source picture validation: " } else { "" }}${s.why}"
-        std.sys.Stdio.write_err("${r.status}: $why; setup: bun run scenes --help; evidence: $run\n")?
+        std.sys.Stdio.write_err_bytes("${r.status}: $why; setup: bun run scenes --help; evidence: $run\n")?
         r.error = .Some(why)
     }
     r.finished = .Some(now())

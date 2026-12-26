@@ -291,7 +291,7 @@ priv fn three(n: u64) -> str { js.text.pad_start("$n", 3).replace(" ", "0") }
 priv fn Job.run(j: Job, context: Context, folder: Option<str>, here: str) -> Vec<str>
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
 {
-    if context.status != "ready" { std.sys.Stdio.write_err("context ${context.status}: ${context.reason}\n")? }
+    if context.status != "ready" { std.sys.Stdio.write_err_bytes("context ${context.status}: ${context.reason}\n")? }
     let mode = if j.is_overview { "overview" } else { "frames" }
     let name = safe(stem(j.ours.video))
     let to = if folder is .Some(path) { std.sys.Fs.make_dir_all(path)?; path.clone() } else { js.path.resolve(files.fresh_folder("$here/renders", "review_${name}_")?, "") }

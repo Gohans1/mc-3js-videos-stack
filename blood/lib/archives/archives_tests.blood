@@ -39,7 +39,7 @@ test "a vault packed and put back is the same vault, without what must stay out"
         assert !(std.sys.Fs.exists("$to/tools")?) && !(std.sys.Fs.exists("$to/props/.hidden")?)
         put("$to/props/b.PNG", "stored as it IS")?
         let second = restore_vault(zip, to, .Nowhere)?
-        assert second.written == 1 && second.kept == 3 && std.sys.read_text("$to/props/b.PNG")? == "stored as it is"
+        assert second.written == 1 && second.kept == 3 && std.sys.Fs.read_text("$to/props/b.PNG")? == "stored as it is"
         assert std.sys.Fs.list("$to/props")?.len() == 2 && std.sys.Fs.list(js.path.parent(zip))?.len() == 1
     }
 }

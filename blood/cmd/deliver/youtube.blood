@@ -5,7 +5,7 @@ namespace deliver
 priv struct Previewed { bands: Option<Vec<(f64, f64)>> }
 
 priv fn failed(why: str) -> Previewed needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_err("$why\n")?
+    std.sys.Stdio.write_err_bytes("$why\n")?
     Previewed { bands: .None }
 }
 
@@ -34,7 +34,7 @@ priv fn youtube(s: Stretch, film: Option<studio.Render>) -> Previewed
     let length = s.stop - s.first
     std.sys.Stdio.write_out("preview: $preview; its second 0 starts at source file second $start\n")?
     let hint = if length > 60.0 { " (a few seconds judge banding as well: --youtube <from>-<to>)" } else { "" }
-    std.sys.Stdio.write_err("local compression preview of ${about(length)} s (AV1 ${to.bitrate}bps, $width wide; approximate, not an actual YouTube rendition) and measuring bands in both, about ${wait_text(length)} s$hint ...\n")?
+    std.sys.Stdio.write_err_bytes("local compression preview of ${about(length)} s (AV1 ${to.bitrate}bps, $width wide; approximate, not an actual YouTube rendition) and measuring bands in both, about ${wait_text(length)} s$hint ...\n")?
     let tmp = files.fresh_folder(std.sys.temp_dir(), "deliver-")?
     defer { std.sys.Fs.remove_tree(tmp) ?? () }
     let made = try { let g = grid(s, size, tmp)?; let times = encode(s, g, to.bitrate, preview)?; Result<(Grid, Vec<f64>), str>.Ok((g, times)) } catch {

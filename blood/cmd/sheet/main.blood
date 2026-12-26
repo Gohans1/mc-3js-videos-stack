@@ -301,7 +301,7 @@ priv fn show_video(a: Ask, s: Source, mode: Mode, here: str)
         std.sys.Stdio.write_out("${s.clock.word()} seconds from ${py.general(s.start)} s on ($why)\n")?
     } else if s.clock != .Film { std.sys.Stdio.write_out("${s.clock.word()} seconds from 0\n")? }
     if !p.header.is_empty() { std.sys.Stdio.write_out("${p.header}\n")? }
-    if s.render.why_stale() is .Some(why) { std.sys.Stdio.write_out("STALE: $why\n")? } else if s.render.trouble is .Some(why) { std.sys.Stdio.write_err("$why\n")? }
+    if s.render.why_stale() is .Some(why) { std.sys.Stdio.write_out("STALE: $why\n")? } else if s.render.trouble is .Some(why) { std.sys.Stdio.write_err_bytes("$why\n")? }
     let is_linked = s.clock == .Film && s.render.why_stale() is .None
     let last = seconds[seconds.len() - 1]
     let _ = studio.tell(here, "Looking at frames of ${js.path.posix(typed)}: ${p.what}", studio.About {

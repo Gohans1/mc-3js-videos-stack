@@ -82,10 +82,10 @@ pub fn feed(program: str, args: Vec<str>, input: [u8], seconds: u64) -> Done nee
 /// `run` for a tool whose complaints the user should see: they go to stderr, whether it fails or not.
 pub fn run_shown(program: str, args: Vec<str>, seconds: u64) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Failed } {
     try {
-        std.sys.Stdio.write_err(run(program, args, seconds)?.said) ?? ()
+        std.sys.Stdio.write_err_bytes(run(program, args, seconds)?.said) ?? ()
     } catch {
         Failed { program: name, args: words, how, said } => {
-            std.sys.Stdio.write_err(said) ?? ()
+            std.sys.Stdio.write_err_bytes(said) ?? ()
             fail Failed { program: name, args: words, how, said: "" }
         },
     }

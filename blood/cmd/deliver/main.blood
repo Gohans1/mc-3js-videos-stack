@@ -86,7 +86,7 @@ priv fn probe(video: str) -> std.json.Value needs { std.sys.Clock, std.sys.Proce
         if f.how is .NotStarted(_) { fail args.Halt { code: 1, err: "no ffprobe on PATH: INSTALL.md says how to set up ffmpeg\n" } }
         fail args.Halt { code: 2, err: "$video is no video ffprobe can read: ${f.last_line(f.text())}\n" }
     } }
-    std.json.Value.parse(std.text.lossy(done.out)) ?? fail args.Halt { code: 2, err: "$video is no video ffprobe can read: it wrote no JSON\n" }
+    std.json.Value.parse(std.text.from_utf8_lossy(done.out)) ?? fail args.Halt { code: 2, err: "$video is no video ffprobe can read: it wrote no JSON\n" }
 }
 
 /// The review of the film's sound before mastering. It advises: whatever happens here, the upload check stands.
@@ -154,7 +154,7 @@ priv fn answer(argv: Vec<str>) -> u8
     let job = studio.start(project, "deliver", "Checking $shown for upload${if ask.preview { " and a local compression preview" } else { "" }}")
     let r = studio.render_context(project, video)
     let is_whole = r.is_render() && r.kind() is .None && r.why_stale() is .None
-    std.sys.Stdio.write_err("Checking the selected picture and audio streams (full decode; longer files can take several minutes) ...\n")?
+    std.sys.Stdio.write_err_bytes("Checking the selected picture and audio streams (full decode; longer files can take several minutes) ...\n")?
     let source: Source = if !r.is_render() { .Other } else if r.kind().is_some() { .Piece } else if js.json.get(r.render, "final") is .Bool(true) { .Final } else { .Draft }
     let v = check(video, t, source) catch { Unreadable { why } => {
         let _ = job.end("Delivery check failed for $shown", studio.About { level: .Some(.Fail) })

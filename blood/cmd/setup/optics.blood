@@ -207,7 +207,7 @@ test "files are checked, brought when missing and refused when they are not the 
             let wrong = file_group(root, "gobos", spec, false, .Nowhere)?
             assert !wrong.ok && (wrong.error ?? "").starts_with("sub/a.png SHA-256 mismatch (got ") && names_in("$root/gobos/sub").is_empty()
             let right = file_group(root, "gobos", spec, false, .Nowhere)?
-            assert right.ok && right.downloaded == 1 && std.sys.read_text("$root/gobos/sub/a.png")? == "abc"
+            assert right.ok && right.downloaded == 1 && std.sys.Fs.read_text("$root/gobos/sub/a.png")? == "abc"
             assert file_group(root, "gobos", spec, false, .Nowhere)?.downloaded == 0
             assert js.json.str(read_json("$root/gobos/ATTRIBUTION.json"), "license") == Option.Some("CC0-1.0")
             std.sys.write_text("$root/gobos/sub/a.png", "abd")?

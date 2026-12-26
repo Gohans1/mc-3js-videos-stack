@@ -137,11 +137,11 @@ test "an install replaces the old shell whole, and gives it back when the new on
         std.sys.write_text("$root/stage/chrome-headless-shell-win64/locales/en.pak", "words")?
         std.sys.write_text("$root/shell/$SHELL", "old")?
         lift("$root/stage")?
-        assert std.sys.read_text("$root/stage/locales/en.pak")? == "words" && !there("$root/stage/chrome-headless-shell-win64")
+        assert std.sys.Fs.read_text("$root/stage/locales/en.pak")? == "words" && !there("$root/stage/chrome-headless-shell-win64")
         swap("$root/stage", "$root/shell", "$root/old")?
-        assert std.sys.read_text("$root/shell/$SHELL")? == "new" && !there("$root/old") && !there("$root/stage")
+        assert std.sys.Fs.read_text("$root/shell/$SHELL")? == "new" && !there("$root/old") && !there("$root/stage")
         assert (try swap("$root/none", "$root/shell", "$root/old")) is .Err(_)
-        assert std.sys.read_text("$root/shell/$SHELL")? == "new"
+        assert std.sys.Fs.read_text("$root/shell/$SHELL")? == "new"
     }
 }
 
