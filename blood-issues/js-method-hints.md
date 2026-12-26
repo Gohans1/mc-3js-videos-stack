@@ -1,18 +1,18 @@
-# [compiler] No hint for JavaScript names such as `.startsWith`, `.indexOf`, `v.length`, `Math.sin` and `JSON.stringify`
+# [compiler] No hint for JavaScript names such as `.startsWith`, `.indexOf`, `.toFixed`, `Math.sin` and `JSON.stringify`
 
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
-- **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** `compiler/diag/render/hints.blood:554` (`DOT_CALL_HINTS`) and `:356` (the field hint covers `len`, `is_empty` and `cap`) do not list the methods, and `foreign_name` (`compiler/syntax/parse_foreign.blood:555`) does not list the globals, at `v0.0.23` and `f028655c` (read, not run). The unrelated suggestion for `Math` looks fixed in 0.0.23 by #4360
-- **Existing issues checked:** #4166 and #4287 (merged PRs that extended these tables), #4360 (merged; by reading, it drops the wrong guess for `Math` in 0.0.23), #697 (open PR, for `to_owned`) and #4453 (merged, in 0.0.23, for `Vec` methods on arrays), which edit the same table or function and do not cover these names, #2437 and #2449 (other wrong or empty messages for unknown methods); searches: `startsWith`, `includes`, `toFixed`, `no method`, `parseFloat`, `Math\.`, `JSON\.`
+- **Reproduced:** 3 of 3 with 0.0.23, from the text below, each in a new folder with a new store, 26 December 2026
+- **On dev:** `compiler/diag/render/hints.blood:554` (`DOT_CALL_HINTS`) does not list the methods, and `foreign_name` (`compiler/syntax/parse_foreign.blood:555`) does not list the globals, at `v0.0.23` and `f97bd0e1` (read, not run)
+- **Existing issues checked:** #4166 and #4287 (merged PRs that extended these tables), #5871 (open, with a patch, and open PR #7328: `.length` and `.size` only, left out here), #697 (open PR, for `to_owned`) and #4453 (merged, in 0.0.23, for `Vec` methods on arrays), which edit the same table or function and do not cover these names, #2437 and #2449 (other wrong or empty messages for unknown methods); searches: `startsWith`, `includes`, `toFixed`, `no method`, `parseFloat`, `Math\.`, `JSON\.`
 
 ---
 
 > [!NOTE]
-> 🤖 Drafted with Claude Code (claude-opus-5-6).
+> 🤖 An AI agent, Claude Code (claude-opus-5-6), found this, ran the reproduction and wrote the text.
 
 **Version**
-`blood 0.0.22 (#bf91a928, store vintage #97d9c993)`
+`blood 0.0.23 (#5451f8f8, store vintage #ce5d0f30)`
 
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
@@ -36,9 +36,6 @@ fn a(s: str) -> bool { s.includes("x") }
 fn b(s: str) -> bool { s.startsWith("x") }
 fn c(s: str) -> str { s.toUpperCase() }
 fn d(s: str) -> u64 { s.indexOf("x") }
-fn e(s: str) -> u64 { s.length }
-fn f(v: Vec<u64>) -> u64 { v.length }
-fn g(v: Vec<u64>) -> u64 { v.size() }
 fn h(v: Vec<u64>) -> u64 { v.first() }
 fn i(v: Vec<u64>) -> u64 { v.last() }
 fn j(v: Vec<str>) -> str { v.join(",") }
@@ -75,7 +72,7 @@ fn c(n: u64) -> str { JSON.stringify(n) }
 **Expected vs actual**
 
 - Expected: the Blood spelling, as `.to_lowercase`, `.contains_key`, `.len` and `console.log` get in this version.
-- Actual: "no method `.startsWith` on `str`" and nothing more. `v.length` says "no `length` field on std.Vec: it has `items`", and `Math` gets an unrelated suggestion.
+- Actual: "no method `.startsWith` on `str`" and nothing more.
 
 | You write | Blood spelling |
 |---|---|
@@ -83,7 +80,6 @@ fn c(n: u64) -> str { JSON.stringify(n) }
 | `s.startsWith("x")` | `s.starts_with("x")` |
 | `s.toUpperCase()` | `s.upper()` |
 | `s.indexOf("x")` | `s.find("x")?`, which fails with `NotFound` |
-| `s.length`, `v.length`, `v.size()` | `s.len()`, `v.len()` |
 | `v.first()`, `v.last()` | `v[0]`, `v[v.len() - 1]` |
 | `v.join(",")` | `std.text.join(v, ",")` |
 | `m.has(k)`, `m.set(k, x)`, `m.delete(k)` | `m.contains(k)`, `m.insert(k, x)`, `m.remove(k)` |
@@ -113,54 +109,42 @@ $ (cd methods && blood check)
  --> main.blood:6:23
   |
 6 | fn d(s: str) -> u64 { s.indexOf("x") }
-[check] rejected unknown_field: no `length` field on this type: use one of the type's fields, and `show` the type to list them (repro.e) at main.blood:7:23 (expr 0)
- --> main.blood:7:23
+[check] rejected dot_call: no method `.first` on `std.Vec<u64>` (repro.h) at main.blood:7:28 (expr 0)
+ --> main.blood:7:28
   |
-7 | fn e(s: str) -> u64 { s.length }
-[check] rejected unknown_field: no `length` field on std.Vec: it has `items` (repro.f) at main.blood:8:28 (expr 0)
+7 | fn h(v: Vec<u64>) -> u64 { v.first() }
+[check] rejected dot_call: no method `.last` on `std.Vec<u64>` (repro.i) at main.blood:8:28 (expr 0)
  --> main.blood:8:28
   |
-8 | fn f(v: Vec<u64>) -> u64 { v.length }
-[check] rejected dot_call: no method `.size` on `std.Vec<u64>` (repro.g) at main.blood:9:28 (expr 0)
+8 | fn i(v: Vec<u64>) -> u64 { v.last() }
+[check] rejected dot_call: no method `.join` on `std.Vec<str>` (repro.j) at main.blood:9:28 (expr 0)
  --> main.blood:9:28
   |
-9 | fn g(v: Vec<u64>) -> u64 { v.size() }
-[check] rejected dot_call: no method `.first` on `std.Vec<u64>` (repro.h) at main.blood:10:28 (expr 0)
-  --> main.blood:10:28
+9 | fn j(v: Vec<str>) -> str { v.join(",") }
+[check] rejected dot_call: no method `.has` on `std.Map<str, u64>` (repro.k) at main.blood:10:34 (expr 0)
+  --> main.blood:10:34
    |
-10 | fn h(v: Vec<u64>) -> u64 { v.first() }
-[check] rejected dot_call: no method `.last` on `std.Vec<u64>` (repro.i) at main.blood:11:28 (expr 0)
-  --> main.blood:11:28
+10 | fn k(m: Map<str, u64>) -> bool { m.has("x") }
+[check] rejected dot_call: no method `.set` on `std.Map<str, u64>` (repro.l) at main.blood:11:30 (expr 0)
+  --> main.blood:11:30
    |
-11 | fn i(v: Vec<u64>) -> u64 { v.last() }
-[check] rejected dot_call: no method `.join` on `std.Vec<str>` (repro.j) at main.blood:12:28 (expr 0)
-  --> main.blood:12:28
+11 | fn l(mut m: Map<str, u64>) { m.set("x", 1) }
+[check] rejected dot_call: no method `.delete` on `std.Map<str, u64>` (repro.n) at main.blood:12:30 (expr 0)
+  --> main.blood:12:30
    |
-12 | fn j(v: Vec<str>) -> str { v.join(",") }
-[check] rejected dot_call: no method `.has` on `std.Map<str, u64>` (repro.k) at main.blood:13:34 (expr 0)
-  --> main.blood:13:34
+12 | fn n(mut m: Map<str, u64>) { m.delete("x") }
+[check] rejected dot_call: no method `.toFixed` on `f64` (repro.o) at main.blood:13:23 (expr 0)
+  --> main.blood:13:23
    |
-13 | fn k(m: Map<str, u64>) -> bool { m.has("x") }
-[check] rejected dot_call: no method `.set` on `std.Map<str, u64>` (repro.l) at main.blood:14:30 (expr 0)
-  --> main.blood:14:30
+13 | fn o(x: f64) -> str { x.toFixed(2) }
+[check] rejected dot_call: no method `.toString` on `f64` (repro.p) at main.blood:14:23 (expr 0)
+  --> main.blood:14:23
    |
-14 | fn l(mut m: Map<str, u64>) { m.set("x", 1) }
-[check] rejected dot_call: no method `.delete` on `std.Map<str, u64>` (repro.n) at main.blood:15:30 (expr 0)
-  --> main.blood:15:30
-   |
-15 | fn n(mut m: Map<str, u64>) { m.delete("x") }
-[check] rejected dot_call: no method `.toFixed` on `f64` (repro.o) at main.blood:16:23 (expr 0)
-  --> main.blood:16:23
-   |
-16 | fn o(x: f64) -> str { x.toFixed(2) }
-[check] rejected dot_call: no method `.toString` on `f64` (repro.p) at main.blood:17:23 (expr 0)
-  --> main.blood:17:23
-   |
-17 | fn p(x: f64) -> str { x.toString() }
-error: 15 definition(s) refused
+14 | fn p(x: f64) -> str { x.toString() }
+error: 12 definition(s) refused
 [exit 1]
 $ (cd globals && blood check)
-[load] rejected unbound_name: Math is not bound; did you mean std.fs_ops.TempFile.path or std.json.Bad.path or std.test.TempDir.path? (main.blood) at main.blood:3:23
+[load] rejected unbound_name: Math (main.blood) at main.blood:3:23
  --> main.blood:3:23
   |
 3 | fn a(x: f64) -> f64 { Math.sin(x) }
@@ -178,7 +162,7 @@ $ (cd globals && blood check)
 </details>
 
 **Why it matters**
-Most of these are JavaScript names; `.size()`, `.first()` and `.last()` come from other languages. I tried them on purpose and did not count how often they come up, so please weigh them against your own evals. In 0.0.23, `dot_call_hint` lets `to_upper` share the `to_uppercase` row (read, not run). `toUpperCase` could do the same, and `toString` could share the `to_string` row.
+Most of these are JavaScript names; `.first()` and `.last()` come from other languages. I tried them on purpose and did not count how often they come up, so please weigh them against your own evals. In 0.0.23, `dot_call_hint` lets `to_upper` share the `to_uppercase` row (read, not run). `toUpperCase` could do the same, and `toString` could share the `to_string` row.
 
 **Workaround**
 The table. I ran every spelling in it.
@@ -188,6 +172,6 @@ The table. I ran every spelling in it.
 - Rejected code that should be accepted, or a misleading diagnostic
 
 **Related**
-#4166, #4287, #2437, #2449. #4360 looks like it already removes the wrong guess for `Math` in 0.0.23 (read, not run).
+#5871 (the same gap for `.length` and `.size`), #4166, #4287, #2437, #2449
 
 Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).
