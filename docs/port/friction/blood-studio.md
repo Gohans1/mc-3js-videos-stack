@@ -49,7 +49,7 @@ It is at `view.blood:3003` of the reference checkout. Did instead: no heading ro
 
 ## Web: text is squeezed when it is wider than its box
 
-`render.js` calls `ink.fillText(text, x, y, w)`. The fourth argument makes the canvas squeeze the letters sideways instead of clipping them, so a label a few pixels too wide is drawn narrower than the ones beside it. Did instead: `web/host.patch` removes the argument. Wanted: a clip or an ellipsis.
+`render.js` calls `ink.fillText(text, x, y, w)`. The fourth argument makes the canvas squeeze the letters sideways instead of clipping them, so a label a few pixels too wide is drawn narrower than the ones beside it. Fixed in 0.0.23, which clips to the box; the hunk in `web/host.patch` is gone.
 
 ## Web: an app cannot measure text
 
