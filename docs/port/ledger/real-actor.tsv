@@ -7,223 +7,223 @@ packages/real-actor/scripts/render-preview-dance.ts	blood	todo
 packages/real-actor/scripts/rig-canine.py	keep	todo	builds the corgi and wolf skeletons with bpy.ops, which exists only inside Blender; Blood starts Blender
 packages/real-actor/scripts/save-preview-catalog.ts	blood	todo	
 packages/real-actor/scripts/use-preview-dance.ts	blood	todo	only reading the fields of one TypeScript dance module needs JavaScript; arguments, checks and written files are Blood
-packages/real-actor/src/actor-fx.ts	webgpu	todo	
-packages/real-actor/src/beats/feet-on-desk-phone-call.ts	ts-host	todo	FEET_ON_DESK_PHONE_CALL_CLIPS, FEET_ON_DESK_PHONE_CALL_PRESETS, FEET_ON_DESK_PHONE_CALL_META and 6 more build three.js Vector3, Matrix4, Color and 1 more; registry.ts goes to Blood and needs FEET_ON_DESK_PHONE_CALL_META
-packages/real-actor/src/beats/index.ts	blood	todo	plain logic without three.js, used only by blood-studio/tools/export.ts, scripts/find.ts
-packages/real-actor/src/beats/police-crossed-arms-head-shake.ts	ts-host	todo	POLICE_CROSSED_ARMS_HEAD_SHAKE_CLIPS, POLICE_CROSSED_ARMS_HEAD_SHAKE_PRESETS, POLICE_CROSSED_ARMS_HEAD_SHAKE_META and 4 more build three.js Vector3, Quaternion; registry.ts goes to Blood and needs POLICE_CROSSED_ARMS_HEAD_SHAKE_META
-packages/real-actor/src/beats/registry.ts	blood	todo	plain logic without three.js, used only by index.ts
-packages/real-actor/src/beats/shared.ts	ts-host	todo	ramp, lin, findBone and 13 more build three.js Vector3, Quaternion, Matrix4 and 1 more
-packages/real-actor/src/beats/types.ts	ts-host	todo	ALL_ACTING_BEAT_IDS works on live three.js Vector3, Object3D, Quaternion; registry.ts goes to Blood and needs ALL_ACTING_BEAT_IDS
-packages/real-actor/src/beats/woman-crying-to-angry-desk-slam.ts	ts-host	todo	WOMAN_CRYING_TO_ANGRY_DESK_SLAM_CLIPS, WOMAN_CRYING_TO_ANGRY_DESK_SLAM_PRESETS, WOMAN_CRYING_TO_ANGRY_DESK_SLAM_META and 5 more build three.js Vector3, Quaternion; registry.ts goes to Blood and needs WOMAN_CRYING_TO_ANGRY_DESK_SLAM_META
-packages/real-actor/src/blend.ts	ts-host	todo	createRigPose, capturePose, applyPose and 3 more work on live three.js Object3D, Quaternion
-packages/real-actor/src/body-weight.ts	ts-host	todo	bodyWeight builds three.js Vector3, Quaternion
-packages/real-actor/src/canine.ts	webgpu	todo	
-packages/real-actor/src/characters.ts	ts-host	todo	meshOf, tannedFace, weatheredFace and 32 more build three.js Color, Quaternion, QuaternionLinearInterpolant and 2 more
-packages/real-actor/src/classic-pace.ts	ts-host	todo	measureClassicPace works on live three.js Object3D, AnimationClip
-packages/real-actor/src/climb.ts	ts-host	todo	isSheer, climbSteps work on live three.js Vector3, MathUtils
-packages/real-actor/src/clip-facts.ts	ts-host	todo	postureAt, rigPosture, clipFacts and 3 more build three.js Vector3, AnimationMixer, Quaternion and 3 more; scripts/real-asset/parts.ts goes to Blood and needs clipFacts, factsLine, rigClipFacts and 1 more
-packages/real-actor/src/clips.ts	ts-host	todo	stripTravel, walkInPlace, snapshotMixerBones and 9 more build three.js Matrix3, Quaternion, Matrix4 and 3 more
-packages/real-actor/src/crocodile-fall.ts	ts-host	todo	crocodileRecoveryOwn, createCrocodileFall, dentReader and 6 more build three.js Quaternion, Vector3, Euler
-packages/real-actor/src/crocodile.ts	webgpu	todo	
-packages/real-actor/src/crowd.ts	webgpu	todo	
-packages/real-actor/src/dance-outro.ts	ts-host	todo	DANCE_OUTRO_CLIPS, danceOutroCues, danceOutroCamera and 3 more work on live three.js MathUtils; camera-lab/scripts/bake-dances.ts goes to Blood and needs DANCE_OUTRO_CLIPS, danceOutroActsFrom, danceOutroCues and 3 more
-packages/real-actor/src/expressions.ts	ts-host	todo	EXPRESSION_PRESET_IDS, bilateral, ARKIT_EXPRESSIONS and 9 more build three.js BufferGeometry, BufferAttribute, Vector3
-packages/real-actor/src/eyes.ts	webgpu	todo	
-packages/real-actor/src/face.ts	ts-host	todo	setFace, mouthFromCues work on live three.js Mesh, Object3D
-packages/real-actor/src/flight.ts	ts-host	todo	leavesGround, givesWayIn, airborneIn and 2 more build three.js Vector3
-packages/real-actor/src/foot-leg.ts	ts-host	todo	findLegs, legSampler, legPoints and 1 more build three.js Vector3, Matrix4, Quaternion and 1 more
-packages/real-actor/src/foot-plan.ts	ts-host	todo	PLAN_HZ, PLAN_AHEAD, LEANS and 1 more build three.js Vector3
-packages/real-actor/src/foot-plant.ts	ts-host	todo	createFootPlant builds three.js Vector3, Quaternion, Matrix4
-packages/real-actor/src/foot-shadow.ts	ts-host	todo	createFootShadowTexture, footShadows build three.js DataTexture, PlaneGeometry, MeshBasicMaterial and 2 more
-packages/real-actor/src/fortnite-dance-data.ts	ts-host	done	FORTNITE_DANCE_SOURCE, FORTNITE_DANCE_FPS, FORTNITE_DANCE_FRAMES and 5 more: called in the page by real-actor/src/fortnite-dances/dances/default.ts
-packages/real-actor/src/fortnite-dance.ts	ts-host	todo	FORTNITE_DANCE_DURATION, FORTNITE_DANCE_CREDIT, fortniteDefaultDanceClip and 2 more work on live three.js Object3D, AnimationClip
-packages/real-actor/src/fortnite-dances/dances/best-mates-data.ts	ts-host	done	BEST_MATES_DATA: called in the page by best-mates.ts
-packages/real-actor/src/fortnite-dances/dances/best-mates.ts	ts-host	todo	BEST_MATES_CREDIT, BEST_MATES_HAND_TIMELINE_L, BEST_MATES_HAND_TIMELINE_R and 2 more work on live three.js MathUtils
-packages/real-actor/src/fortnite-dances/dances/billy-bounce-data.ts	ts-host	done	BILLY_BOUNCE_DATA: called in the page by billy-bounce.ts
-packages/real-actor/src/fortnite-dances/dances/billy-bounce.ts	ts-host	todo	BILLY_BOUNCE_CREDIT, BILLY_BOUNCE_HAND_TIMELINE_L, BILLY_BOUNCE_HAND_TIMELINE_R and 4 more build three.js Matrix4, Vector3, Quaternion and 1 more
-packages/real-actor/src/fortnite-dances/dances/boogie-down-data.ts	ts-host	done	BOOGIE_DOWN_DATA: called in the page by boogie-down.ts
-packages/real-actor/src/fortnite-dances/dances/boogie-down.ts	ts-host	todo	BOOGIE_DOWN_CREDIT, BOOGIE_DOWN_HAND_TIMELINE_L, BOOGIE_DOWN_HAND_TIMELINE_R and 2 more work on live three.js MathUtils
-packages/real-actor/src/fortnite-dances/dances/default.ts	ts-host	todo	DEFAULT_DANCE_CREDIT, DEFAULT_HAND_TIMELINE_R, DEFAULT_HAND_TIMELINE_L and 3 more work on live three.js MathUtils
-packages/real-actor/src/fortnite-dances/dances/electro-shuffle-data.ts	ts-host	done	ELECTRO_SHUFFLE_DATA: called in the page by electro-shuffle.ts
-packages/real-actor/src/fortnite-dances/dances/electro-shuffle.ts	ts-host	todo	ELECTRO_SHUFFLE_CREDIT, ELECTRO_SHUFFLE_HAND_TIMELINE_L, ELECTRO_SHUFFLE_HAND_TIMELINE_R and 4 more build three.js Matrix4, Vector3, Quaternion and 1 more
-packages/real-actor/src/fortnite-dances/dances/floss-data.ts	ts-host	done	FLOSS_DATA: called in the page by floss.ts
-packages/real-actor/src/fortnite-dances/dances/floss.ts	ts-host	todo	FLOSS_CREDIT, FLOSS_HAND_TIMELINE_L, FLOSS_HAND_TIMELINE_R and 3 more build three.js Vector3, Line3
-packages/real-actor/src/fortnite-dances/dances/fresh-data.ts	ts-host	done	FRESH_DATA: called in the page by fresh.ts
-packages/real-actor/src/fortnite-dances/dances/fresh.ts	ts-host	todo	FRESH_CREDIT, FRESH_HAND_TIMELINE_L, FRESH_HAND_TIMELINE_R and 3 more build three.js Vector3, Line3
-packages/real-actor/src/fortnite-dances/dances/gangnam-style-data.ts	ts-host	done	GANGNAM_STYLE_DATA: called in the page by gangnam-style.ts
-packages/real-actor/src/fortnite-dances/dances/gangnam-style.ts	ts-host	todo	GANGNAM_STYLE_CREDIT, GANGNAM_STYLE_HAND_TIMELINE_L, GANGNAM_STYLE_HAND_TIMELINE_R and 4 more build three.js Vector3, Quaternion, Matrix4 and 1 more
-packages/real-actor/src/fortnite-dances/dances/get-griddy-data.ts	ts-host	done	GET_GRIDDY_DATA: called in the page by get-griddy.ts
-packages/real-actor/src/fortnite-dances/dances/get-griddy.ts	ts-host	todo	GET_GRIDDY_CREDIT, GET_GRIDDY_HAND_TIMELINE_L, GET_GRIDDY_HAND_TIMELINE_R and 4 more build three.js Matrix4, Vector3, Quaternion and 1 more
-packages/real-actor/src/fortnite-dances/dances/hype-data.ts	ts-host	done	HYPE_DATA: called in the page by hype.ts
-packages/real-actor/src/fortnite-dances/dances/hype.ts	ts-host	todo	HYPE_CREDIT, HYPE_HAND_TIMELINE_L, HYPE_HAND_TIMELINE_R and 3 more build three.js Matrix4, Vector3, Quaternion
-packages/real-actor/src/fortnite-dances/dances/laugh-it-up-data.ts	ts-host	done	LAUGH_IT_UP_DATA: called in the page by laugh-it-up.ts
-packages/real-actor/src/fortnite-dances/dances/laugh-it-up.ts	ts-host	todo	LAUGH_IT_UP_CREDIT, LAUGH_IT_UP_HAND_TIMELINE_L, LAUGH_IT_UP_HAND_TIMELINE_R and 4 more build three.js Quaternion, Vector3, Line3
-packages/real-actor/src/fortnite-dances/dances/orange-justice-data.ts	ts-host	done	ORANGE_JUSTICE_DATA: called in the page by orange-justice.ts
-packages/real-actor/src/fortnite-dances/dances/orange-justice.ts	ts-host	todo	ORANGE_JUSTICE_CREDIT, ORANGE_JUSTICE_HAND_TIMELINE_L, ORANGE_JUSTICE_HAND_TIMELINE_R and 4 more build three.js Matrix4, Vector3, Quaternion and 1 more
-packages/real-actor/src/fortnite-dances/dances/renegade-data.ts	ts-host	done	RENEGADE_DATA: called in the page by renegade.ts
-packages/real-actor/src/fortnite-dances/dances/renegade.ts	ts-host	todo	RENEGADE_CREDIT, RENEGADE_HAND_TIMELINE_L, RENEGADE_HAND_TIMELINE_R and 4 more build three.js Matrix4, Vector3, Quaternion and 1 more
-packages/real-actor/src/fortnite-dances/dances/scenario-data.ts	ts-host	done	SCENARIO_DATA: called in the page by scenario.ts
-packages/real-actor/src/fortnite-dances/dances/scenario.ts	ts-host	todo	SCENARIO_CREDIT, SCENARIO_HAND_TIMELINE_L, SCENARIO_HAND_TIMELINE_R and 3 more build three.js Vector3, Line3
-packages/real-actor/src/fortnite-dances/dances/smooth-moves-data.ts	ts-host	done	SMOOTH_MOVES_DATA: called in the page by smooth-moves.ts
-packages/real-actor/src/fortnite-dances/dances/smooth-moves.ts	ts-host	todo	SMOOTH_MOVES_CREDIT, SMOOTH_MOVES_HAND_TIMELINE_L, SMOOTH_MOVES_HAND_TIMELINE_R and 3 more build three.js Matrix4, Vector3, Quaternion and 1 more
-packages/real-actor/src/fortnite-dances/dances/take-the-l-data.ts	ts-host	done	TAKE_THE_L_DATA: called in the page by take-the-l.ts
-packages/real-actor/src/fortnite-dances/dances/take-the-l.ts	ts-host	todo	TAKE_THE_L_CREDIT, TAKE_THE_L_HAND_TIMELINE_L, TAKE_THE_L_HAND_TIMELINE_R and 4 more build three.js Vector3, Line3, Quaternion
-packages/real-actor/src/fortnite-dances/engine.ts	ts-host	todo	decodeInt16Base64, resetToBindPose, buildFortniteDanceClip build three.js Quaternion, Matrix4, Vector3 and 3 more; real-actor/scripts/pack-fortnite-dance.ts goes to Blood and needs resetToBindPose
-packages/real-actor/src/fortnite-dances/hands.ts	ts-host	todo	FINGER_RE, relativeQuat, relativePos and 8 more build three.js Quaternion, Vector3, Matrix4; blood-studio/tools/export.ts goes to Blood and needs relativePos, relativeQuat
-packages/real-actor/src/fortnite-dances/index.ts	ts-host	todo	BEST_MATES_DANCE, BILLY_BOUNCE_DANCE, BOOGIE_DOWN_DANCE and 54 more: called in the page by real-actor/src/fortnite-dance.ts; Blood half for camera-lab/scripts/bake-dances.ts, camera-lab/src/ui/aiCopy.ts
-packages/real-actor/src/fortnite-dances/registry.ts	ts-host	todo	FORTNITE_DANCE_CATALOG_INFO, FORTNITE_DANCES, FORTNITE_DANCE_IDS and 9 more work on live three.js Object3D, AnimationClip
-packages/real-actor/src/fortnite-dances/solvers.ts	ts-host	todo	computeTorsoFrame, rotateJointToward, windowWeight and 13 more build three.js Quaternion, Vector3, Line3
-packages/real-actor/src/fortnite-dances/types.ts	ts-host	todo	ALL_FORTNITE_DANCE_IDS, FINGER_NAMES work on live three.js Object3D, Vector3, Quaternion
-packages/real-actor/src/fur.ts	webgpu	todo	
-packages/real-actor/src/garment.ts	ts-host	todo	wardrobeOf, dress, undress build three.js Uint16BufferAttribute, Float32BufferAttribute, MeshPhysicalMaterial and 5 more
-packages/real-actor/src/ground-rest.ts	ts-host	todo	surfaceUnder, createGroundRest build three.js Vector3, Matrix4, Quaternion
-packages/real-actor/src/hair.ts	webgpu	todo	
-packages/real-actor/src/ik.ts	ts-host	todo	matrixWorldTurn, pinchFrame, onBone and 29 more build three.js Vector3, Quaternion, Matrix4 and 2 more
-packages/real-actor/src/jump.ts	ts-host	todo	createJumpReader builds three.js Vector3
-packages/real-actor/src/kudu.ts	webgpu	todo	
-packages/real-actor/src/lion.ts	ts-host	todo	LION_MANE_GOLDEN, LION_MANE_DARK, LION_ASSETS and 11 more build three.js Vector3, Line3, Color and 3 more
-packages/real-actor/src/momentum.ts	ts-host	todo	REVERSAL, walkThrough, planWalks build three.js Vector3
-packages/real-actor/src/natural-acting.ts	ts-host	todo	createActing builds three.js Vector3, Quaternion, Box3 and 1 more
-packages/real-actor/src/natural-bind.ts	ts-host	todo	bindPose builds three.js Matrix4, Vector3, Quaternion
-packages/real-actor/src/natural-blink.ts	ts-host	todo	LIDS, soundsStill, performedFace and 4 more work on live three.js Object3D, Mesh, PropertyBinding and 3 more
-packages/real-actor/src/natural-body.ts	ts-host	todo	actingBodies builds three.js Vector3
-packages/real-actor/src/natural-gaze.ts	ts-host	todo	lookTrack, EYE_STYLE, restlessEyes work on live three.js MathUtils, Vector3, Object3D
-packages/real-actor/src/natural-hands.ts	ts-host	todo	RELAXED_HAND_CLIPS, relaxedHands build three.js Matrix4, Vector3, Quaternion
-packages/real-actor/src/natural-mood.ts	ts-host	todo	moodFromNames, moodTrack work on live three.js MathUtils
-packages/real-actor/src/natural-phase.ts	ts-host	todo	isDance, isDrill, personPhase work on live three.js Object3D
-packages/real-actor/src/natural-shapes.ts	ts-host	todo	shapeMakeHumanFace builds three.js Matrix4, Matrix3, Vector3 and 2 more
-packages/real-actor/src/natural-stance.ts	ts-host	todo	SQUARE_STANCE_CLIPS, standSquarely build three.js Vector3, Quaternion, QuaternionKeyframeTrack and 1 more
-packages/real-actor/src/natural-turn.ts	ts-host	todo	wrap, swingFacing, swingTo work on live three.js MathUtils
-packages/real-actor/src/natural-walk.ts	ts-host	done	setOff: called in the page by perform.ts
-packages/real-actor/src/noise.ts	ts-host	todo	lcgRandom, noise2, fbm and 9 more build three.js TubeGeometry, Vector3, GLTFLoader and 1 more
-packages/real-actor/src/perform.ts	ts-host	todo	castPerson, releasePeople, motionLibrary and 4 more build three.js Vector3, Object3D, Quaternion and 3 more; camera-lab/scripts/bake-dances.ts goes to Blood and needs perform
-packages/real-actor/src/person.ts	ts-host	todo	UE_TO_MIXAMO, RIGIFY_TO_MIXAMO, MIXAMO_TO_MIXAMO and 64 more build three.js Matrix4, Quaternion, Vector3 and 14 more; camera-lab/scripts/bake-dances.ts goes to Blood and needs motionRigOf
-packages/real-actor/src/planned-stop.ts	ts-host	todo	whenever, sinking, plannedStop work on live three.js MathUtils
-packages/real-actor/src/portraits.ts	webgpu	todo	
-packages/real-actor/src/pose-strip.ts	ts-host	todo	poseFrames, poseStripSvg, fbxPoseStrip build three.js Vector3, AnimationMixer; scripts/real-asset.ts goes to Blood and needs fbxPoseStrip
-packages/real-actor/src/puppet.ts	ts-host	todo	clamp01, between, during and 7 more build three.js Vector3, Line3, Quaternion and 2 more
-packages/real-actor/src/quadruped.ts	webgpu	todo	
-packages/real-actor/src/rest-limbs.ts	ts-host	todo	createRestLimbs builds three.js Vector3, Quaternion, Matrix4
-packages/real-actor/src/rest-surface.ts	ts-host	todo	restSurface works on live three.js MathUtils
-packages/real-actor/src/retarget.ts	ts-host	todo	retargetClip builds three.js Quaternion, Vector3, AnimationMixer and 3 more
-packages/real-actor/src/skin-proxy.ts	ts-host	todo	CORE, standingHips, skinProxy and 1 more build three.js Vector3
-packages/real-actor/src/skin.ts	webgpu	todo	
-packages/real-actor/src/stand-mix.ts	ts-host	todo	standingUnder, footfallAt work on live three.js MathUtils
-packages/real-actor/src/strand-hair.ts	ts-host	todo	fadeCut, mopCut, napeShade and 5 more build three.js Color
-packages/real-actor/src/travel/bodies.ts	ts-host	todo	GAITS, FIELDS, turnYaw and 2 more build three.js Vector3, Matrix4, Quaternion and 1 more
-packages/real-actor/src/travel/feet.ts	ts-host	todo	stances, plantFeet build three.js Vector3
-packages/real-actor/src/travel/index.ts	ts-host	todo	travel builds three.js Vector3
-packages/real-actor/src/travel/joints.ts	ts-host	todo	turnBone, reachLeg build three.js Matrix4, Vector3, Quaternion and 1 more
-packages/real-actor/src/travel/life.ts	ts-host	todo	livenUp, weightShift work on live three.js MathUtils
-packages/real-actor/src/travel/motion.ts	ts-host	todo	HZ, bakeMotion build three.js Vector3
-packages/real-actor/src/travel/path.ts	ts-host	todo	turnSeconds, wrap, animalPath build three.js Vector3, CurvePath, LineCurve3 and 1 more
-packages/real-actor/src/turn-lead.ts	ts-host	todo	turnSeconds, hurries, planTurns and 1 more work on live three.js MathUtils
-packages/real-actor/src/walk-chains.ts	ts-host	todo	walkChains, planFootfalls work on live three.js Vector3
-packages/real-actor/src/wardrobe.ts	webgpu	todo	
-packages/real-actor/test/acting-systems.test.ts	ts-host	todo	tests buildCrowd, planCrowd of real-actor/src/crowd.ts; createFootShadowTexture, footShadows of real-actor/src/foot-shadow.ts; extractHairCardLocks, furSharedUniforms, hairCardsToStrands and 5 more of real-actor/src/fur.ts and 2 more modules, by import
-packages/real-actor/test/animal-stand-ins.ts	ts-host	todo	catStandIn, deerStandIn, wolfStandIn and 1 more: shared by travel.test.ts, which run three.js code
-packages/real-actor/test/beats/feet-on-desk-phone-call.test.ts	ts-host	todo	tests FEET_ON_DESK_PHONE_CALL_CLIPS, FEET_ON_DESK_PHONE_CALL_META, FEET_ON_DESK_PHONE_CALL_PRESETS and 5 more of real-actor/src/beats/feet-on-desk-phone-call.ts; worldOf of real-actor/src/beats/shared.ts; clampMakeHumanMouth of real-actor/src/expressions.ts, by import
-packages/real-actor/test/beats/police-crossed-arms-head-shake.test.ts	ts-host	todo	tests worldOf of real-actor/src/beats/shared.ts; perform of real-actor/src/perform.ts, by import
-packages/real-actor/test/beats/registry.test.ts	blood	todo	tests real-actor/src/beats/index.ts, which goes to Blood
-packages/real-actor/test/beats/shared.test.ts	ts-host	todo	tests buildScaledAct, buildSeatedUpperAct, buriedFace and 12 more of real-actor/src/beats/shared.ts, by import
-packages/real-actor/test/beats/woman-crying-to-angry-desk-slam.test.ts	ts-host	todo	tests parabolicHop, ramp of real-actor/src/beats/shared.ts; WOMAN_CRYING_TO_ANGRY_DESK_SLAM_CLIPS, WOMAN_CRYING_TO_ANGRY_DESK_SLAM_META, WOMAN_CRYING_TO_ANGRY_DESK_SLAM_PRESETS and 4 more of real-actor/src/beats/woman-crying-to-angry-desk-slam.ts; MAKEHUMAN_MAX_JAW_OPEN, MAKEHUMAN_MAX_MOUTH_COMBINED of real-actor/src/expressions.ts, by import
-packages/real-actor/test/blend.test.ts	ts-host	todo	tests applyPose, BlendMode, blendRigPose and 4 more of real-actor/src/blend.ts, by import
-packages/real-actor/test/body-rig.ts	ts-host	todo	skinnedRig, quat, clipOf: shared by ground-rest.test.ts, which run three.js code
-packages/real-actor/test/canine-kudu.test.ts	webgpu	todo	
-packages/real-actor/test/characters.test.ts	ts-host	todo	tests actorBoneAt, actorHand, ActorClipPlayer and 23 more of real-actor/src/characters.ts; addGrin of real-actor/src/expressions.ts; metricSkin of real-actor/src/fur.ts and 2 more modules, by import
-packages/real-actor/test/clip-facts.test.ts	ts-host	todo	tests clipFacts of real-actor/src/clip-facts.ts, by import
-packages/real-actor/test/clips.test.ts	ts-host	todo	tests combineUpperLower, stripBonePositions, stripTravel and 1 more of real-actor/src/clips.ts, by import
-packages/real-actor/test/crocodile.test.ts	webgpu	todo	
-packages/real-actor/test/dance-outro.test.ts	ts-host	todo	tests danceOutroCamera, danceOutroCues, danceOutroFace of real-actor/src/dance-outro.ts; perform of real-actor/src/perform.ts, by import
-packages/real-actor/test/dye-top.test.ts	ts-host	todo	tests dyeTop, DyeTopOptions of real-actor/src/wardrobe.ts, by import
-packages/real-actor/test/expressions.test.ts	ts-host	todo	tests ARKIT_EXPRESSIONS, bilateral, blendExpressions and 5 more of real-actor/src/expressions.ts; mouthFromCues, setFace of real-actor/src/face.ts, by import
-packages/real-actor/test/face.test.ts	ts-host	todo	tests mouthFromCues, setFace of real-actor/src/face.ts, by import
+packages/real-actor/src/actor-fx.ts	picture	done	
+packages/real-actor/src/beats/feet-on-desk-phone-call.ts	picture	done	FEET_ON_DESK_PHONE_CALL_CLIPS, FEET_ON_DESK_PHONE_CALL_PRESETS, FEET_ON_DESK_PHONE_CALL_META and 6 more build three.js Vector3, Matrix4, Color and 1 more; registry.ts goes to Blood and needs FEET_ON_DESK_PHONE_CALL_META
+packages/real-actor/src/beats/index.ts	picture	done	
+packages/real-actor/src/beats/police-crossed-arms-head-shake.ts	picture	done	POLICE_CROSSED_ARMS_HEAD_SHAKE_CLIPS, POLICE_CROSSED_ARMS_HEAD_SHAKE_PRESETS, POLICE_CROSSED_ARMS_HEAD_SHAKE_META and 4 more build three.js Vector3, Quaternion; registry.ts goes to Blood and needs POLICE_CROSSED_ARMS_HEAD_SHAKE_META
+packages/real-actor/src/beats/registry.ts	picture	done	
+packages/real-actor/src/beats/shared.ts	picture	done	
+packages/real-actor/src/beats/types.ts	picture	done	ALL_ACTING_BEAT_IDS works on live three.js Vector3, Object3D, Quaternion; registry.ts goes to Blood and needs ALL_ACTING_BEAT_IDS
+packages/real-actor/src/beats/woman-crying-to-angry-desk-slam.ts	picture	done	WOMAN_CRYING_TO_ANGRY_DESK_SLAM_CLIPS, WOMAN_CRYING_TO_ANGRY_DESK_SLAM_PRESETS, WOMAN_CRYING_TO_ANGRY_DESK_SLAM_META and 5 more build three.js Vector3, Quaternion; registry.ts goes to Blood and needs WOMAN_CRYING_TO_ANGRY_DESK_SLAM_META
+packages/real-actor/src/blend.ts	picture	done	
+packages/real-actor/src/body-weight.ts	picture	done	
+packages/real-actor/src/canine.ts	picture	done	
+packages/real-actor/src/characters.ts	picture	done	
+packages/real-actor/src/classic-pace.ts	picture	done	
+packages/real-actor/src/climb.ts	picture	done	
+packages/real-actor/src/clip-facts.ts	picture	done	postureAt, rigPosture, clipFacts and 3 more build three.js Vector3, AnimationMixer, Quaternion and 3 more; scripts/real-asset/parts.ts goes to Blood and needs clipFacts, factsLine, rigClipFacts and 1 more
+packages/real-actor/src/clips.ts	picture	done	
+packages/real-actor/src/crocodile-fall.ts	picture	done	
+packages/real-actor/src/crocodile.ts	picture	done	
+packages/real-actor/src/crowd.ts	picture	done	
+packages/real-actor/src/dance-outro.ts	picture	done	DANCE_OUTRO_CLIPS, danceOutroCues, danceOutroCamera and 3 more work on live three.js MathUtils; camera-lab/scripts/bake-dances.ts goes to Blood and needs DANCE_OUTRO_CLIPS, danceOutroActsFrom, danceOutroCues and 3 more
+packages/real-actor/src/expressions.ts	picture	done	
+packages/real-actor/src/eyes.ts	picture	done	
+packages/real-actor/src/face.ts	picture	done	
+packages/real-actor/src/flight.ts	picture	done	
+packages/real-actor/src/foot-leg.ts	picture	done	
+packages/real-actor/src/foot-plan.ts	picture	done	
+packages/real-actor/src/foot-plant.ts	picture	done	
+packages/real-actor/src/foot-shadow.ts	picture	done	
+packages/real-actor/src/fortnite-dance-data.ts	picture	done	
+packages/real-actor/src/fortnite-dance.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/best-mates-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/best-mates.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/billy-bounce-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/billy-bounce.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/boogie-down-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/boogie-down.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/default.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/electro-shuffle-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/electro-shuffle.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/floss-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/floss.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/fresh-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/fresh.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/gangnam-style-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/gangnam-style.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/get-griddy-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/get-griddy.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/hype-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/hype.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/laugh-it-up-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/laugh-it-up.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/orange-justice-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/orange-justice.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/renegade-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/renegade.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/scenario-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/scenario.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/smooth-moves-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/smooth-moves.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/take-the-l-data.ts	picture	done	
+packages/real-actor/src/fortnite-dances/dances/take-the-l.ts	picture	done	
+packages/real-actor/src/fortnite-dances/engine.ts	picture	done	decodeInt16Base64, resetToBindPose, buildFortniteDanceClip build three.js Quaternion, Matrix4, Vector3 and 3 more; real-actor/scripts/pack-fortnite-dance.ts goes to Blood and needs resetToBindPose
+packages/real-actor/src/fortnite-dances/hands.ts	picture	done	FINGER_RE, relativeQuat, relativePos and 8 more build three.js Quaternion, Vector3, Matrix4; blood-studio/tools/export.ts goes to Blood and needs relativePos, relativeQuat
+packages/real-actor/src/fortnite-dances/index.ts	picture	done	BEST_MATES_DANCE, BILLY_BOUNCE_DANCE, BOOGIE_DOWN_DANCE and 54 more: called in the page by real-actor/src/fortnite-dance.ts; Blood half for camera-lab/scripts/bake-dances.ts, camera-lab/src/ui/aiCopy.ts
+packages/real-actor/src/fortnite-dances/registry.ts	picture	done	
+packages/real-actor/src/fortnite-dances/solvers.ts	picture	done	
+packages/real-actor/src/fortnite-dances/types.ts	picture	done	
+packages/real-actor/src/fur.ts	picture	done	
+packages/real-actor/src/garment.ts	picture	done	
+packages/real-actor/src/ground-rest.ts	picture	done	
+packages/real-actor/src/hair.ts	picture	done	
+packages/real-actor/src/ik.ts	picture	done	
+packages/real-actor/src/jump.ts	picture	done	
+packages/real-actor/src/kudu.ts	picture	done	
+packages/real-actor/src/lion.ts	picture	done	
+packages/real-actor/src/momentum.ts	picture	done	
+packages/real-actor/src/natural-acting.ts	picture	done	
+packages/real-actor/src/natural-bind.ts	picture	done	
+packages/real-actor/src/natural-blink.ts	picture	done	
+packages/real-actor/src/natural-body.ts	picture	done	
+packages/real-actor/src/natural-gaze.ts	picture	done	
+packages/real-actor/src/natural-hands.ts	picture	done	
+packages/real-actor/src/natural-mood.ts	picture	done	
+packages/real-actor/src/natural-phase.ts	picture	done	
+packages/real-actor/src/natural-shapes.ts	picture	done	
+packages/real-actor/src/natural-stance.ts	picture	done	
+packages/real-actor/src/natural-turn.ts	picture	done	
+packages/real-actor/src/natural-walk.ts	picture	done	
+packages/real-actor/src/noise.ts	picture	done	
+packages/real-actor/src/perform.ts	picture	done	castPerson, releasePeople, motionLibrary and 4 more build three.js Vector3, Object3D, Quaternion and 3 more; camera-lab/scripts/bake-dances.ts goes to Blood and needs perform
+packages/real-actor/src/person.ts	picture	done	UE_TO_MIXAMO, RIGIFY_TO_MIXAMO, MIXAMO_TO_MIXAMO and 64 more build three.js Matrix4, Quaternion, Vector3 and 14 more; camera-lab/scripts/bake-dances.ts goes to Blood and needs motionRigOf
+packages/real-actor/src/planned-stop.ts	picture	done	
+packages/real-actor/src/portraits.ts	picture	done	
+packages/real-actor/src/pose-strip.ts	picture	done	poseFrames, poseStripSvg, fbxPoseStrip build three.js Vector3, AnimationMixer; scripts/real-asset.ts goes to Blood and needs fbxPoseStrip
+packages/real-actor/src/puppet.ts	picture	done	
+packages/real-actor/src/quadruped.ts	picture	done	
+packages/real-actor/src/rest-limbs.ts	picture	done	
+packages/real-actor/src/rest-surface.ts	picture	done	
+packages/real-actor/src/retarget.ts	picture	done	
+packages/real-actor/src/skin-proxy.ts	picture	done	
+packages/real-actor/src/skin.ts	picture	done	
+packages/real-actor/src/stand-mix.ts	picture	done	
+packages/real-actor/src/strand-hair.ts	picture	done	
+packages/real-actor/src/travel/bodies.ts	picture	done	
+packages/real-actor/src/travel/feet.ts	picture	done	
+packages/real-actor/src/travel/index.ts	picture	done	
+packages/real-actor/src/travel/joints.ts	picture	done	
+packages/real-actor/src/travel/life.ts	picture	done	
+packages/real-actor/src/travel/motion.ts	picture	done	
+packages/real-actor/src/travel/path.ts	picture	done	
+packages/real-actor/src/turn-lead.ts	picture	done	
+packages/real-actor/src/walk-chains.ts	picture	done	
+packages/real-actor/src/wardrobe.ts	picture	done	
+packages/real-actor/test/acting-systems.test.ts	picture	done	
+packages/real-actor/test/animal-stand-ins.ts	picture	done	
+packages/real-actor/test/beats/feet-on-desk-phone-call.test.ts	picture	done	
+packages/real-actor/test/beats/police-crossed-arms-head-shake.test.ts	picture	done	
+packages/real-actor/test/beats/registry.test.ts	picture	done	
+packages/real-actor/test/beats/shared.test.ts	picture	done	
+packages/real-actor/test/beats/woman-crying-to-angry-desk-slam.test.ts	picture	done	
+packages/real-actor/test/blend.test.ts	picture	done	
+packages/real-actor/test/body-rig.ts	picture	done	
+packages/real-actor/test/canine-kudu.test.ts	picture	done	
+packages/real-actor/test/characters.test.ts	picture	done	
+packages/real-actor/test/clip-facts.test.ts	picture	done	
+packages/real-actor/test/clips.test.ts	picture	done	
+packages/real-actor/test/crocodile.test.ts	picture	done	
+packages/real-actor/test/dance-outro.test.ts	picture	done	
+packages/real-actor/test/dye-top.test.ts	picture	done	
+packages/real-actor/test/expressions.test.ts	picture	done	
+packages/real-actor/test/face.test.ts	picture	done	
 packages/real-actor/test/fixtures/cast/Female_Adult_08.glb	data	done	
 packages/real-actor/test/fixtures/cast/LICENSE-rocketbox.txt	data	done	
 packages/real-actor/test/fixtures/cast/SOURCES.json	data	done	
 packages/real-actor/test/fixtures/cast/man_young.glb	data	done	
 packages/real-actor/test/fixtures/cast/woman_asian.glb	data	done	
-packages/real-actor/test/foot-braking.test.ts	ts-host	todo	tests three.js code through foot-rig.ts, leg-rig.ts
-packages/real-actor/test/foot-plant.test.ts	ts-host	todo	tests Cue, perform of real-actor/src/perform.ts, by import; case "perform keeps standing feet on their spots"
-packages/real-actor/test/foot-rig.ts	ts-host	todo	reachFor, stance, gait and 14 more: shared by foot-braking.test.ts, foot-plant.test.ts, which run three.js code
-packages/real-actor/test/fortnite-dance.test.ts	ts-host	todo	tests FORTNITE_DANCE_CREDIT, FORTNITE_DANCE_DURATION, fortniteDefaultDanceAct and 2 more of real-actor/src/fortnite-dance.ts; perform of real-actor/src/perform.ts, by import
-packages/real-actor/test/fortnite-dances/_harness.ts	ts-host	todo	castPath, CAST_FIXTURES, loadCastFixture and 3 more: shared by electro-shuffle.test.ts, default.test.ts, natural-idle.test.ts and 17 more, which run three.js code
-packages/real-actor/test/fortnite-dances/best-mates.test.ts	ts-host	todo	tests BEST_MATES_DANCE, bestMatesFace of real-actor/src/fortnite-dances/dances/best-mates.ts; relativePos of real-actor/src/fortnite-dances/hands.ts; buildFortniteDanceClip of real-actor/src/fortnite-dances/index.ts and 2 more modules, by import
-packages/real-actor/test/fortnite-dances/billy-bounce-torso.test.ts	ts-host	todo	tests BILLY_BOUNCE_DANCE of real-actor/src/fortnite-dances/dances/billy-bounce.ts; resetToBindPose of real-actor/src/fortnite-dances/engine.ts; buildFortniteDanceClip, computeTorsoFrame, relativePos of real-actor/src/fortnite-dances/index.ts and 1 more modules, by import; case "billy-bounce clears full-arm and fingertip torso ellipsoid across all 4 rigs"
-packages/real-actor/test/fortnite-dances/billy-bounce.test.ts	ts-host	todo	tests BILLY_BOUNCE_DANCE of real-actor/src/fortnite-dances/dances/billy-bounce.ts; resetToBindPose of real-actor/src/fortnite-dances/engine.ts; buildFortniteDanceClip, computeTorsoFrame, relativePos of real-actor/src/fortnite-dances/index.ts and 1 more modules, by import; case "billy-bounce clears thighs, wrists/fingertips, clamps humerus twist, stays cente"
-packages/real-actor/test/fortnite-dances/boogie-down.test.ts	ts-host	todo	tests BOOGIE_DOWN_DANCE of real-actor/src/fortnite-dances/dances/boogie-down.ts; buildFortniteDanceClip of real-actor/src/fortnite-dances/index.ts; perform of real-actor/src/perform.ts, by import
-packages/real-actor/test/fortnite-dances/catalog.test.ts	ts-host	todo	tests FORTNITE_DANCE_DURATION, fortniteDefaultDanceClip, fortniteDefaultDanceFace of real-actor/src/fortnite-dance.ts; ALL_FORTNITE_DANCE_IDS, FORTNITE_DANCE_CATALOG_INFO, FORTNITE_DANCE_CREDITS and 9 more of real-actor/src/fortnite-dances/index.ts; perform of real-actor/src/perform.ts, by import
-packages/real-actor/test/fortnite-dances/default.test.ts	ts-host	done	tests ALL_FORTNITE_DANCE_IDS, FORTNITE_DANCE_CATALOG_INFO, FORTNITE_DANCE_CREDITS and 8 more of real-actor/src/fortnite-dances/index.ts; perform of real-actor/src/perform.ts, by import
-packages/real-actor/test/fortnite-dances/electro-shuffle.test.ts	ts-host	todo	tests ELECTRO_SHUFFLE_DANCE of real-actor/src/fortnite-dances/dances/electro-shuffle.ts; resetToBindPose of real-actor/src/fortnite-dances/engine.ts; relativePos, relativeQuat of real-actor/src/fortnite-dances/hands.ts and 3 more modules, by import
-packages/real-actor/test/fortnite-dances/floss.test.ts	ts-host	todo	tests FLOSS_DANCE, flossFace of real-actor/src/fortnite-dances/dances/floss.ts; buildFortniteDanceClip, computeTorsoFrame, relativePos of real-actor/src/fortnite-dances/index.ts; perform of real-actor/src/perform.ts, by import
-packages/real-actor/test/fortnite-dances/fresh.test.ts	ts-host	todo	tests FRESH_DANCE of real-actor/src/fortnite-dances/dances/fresh.ts; buildFortniteDanceClip, computeTorsoFrame, relativePos of real-actor/src/fortnite-dances/index.ts; perform of real-actor/src/perform.ts, by import
-packages/real-actor/test/fortnite-dances/gangnam-style.test.ts	ts-host	todo	tests GANGNAM_STYLE_DANCE of real-actor/src/fortnite-dances/dances/gangnam-style.ts; resetToBindPose of real-actor/src/fortnite-dances/engine.ts; buildFortniteDanceClip, computeTorsoFrame, relativePos of real-actor/src/fortnite-dances/index.ts and 1 more modules, by import
-packages/real-actor/test/fortnite-dances/get-griddy.test.ts	ts-host	todo	tests GET_GRIDDY_DANCE of real-actor/src/fortnite-dances/dances/get-griddy.ts; buildFingerRig of real-actor/src/fortnite-dances/hands.ts; buildFortniteDanceClip, computeTorsoFrame, relativePos and 1 more of real-actor/src/fortnite-dances/index.ts and 1 more modules, by import
-packages/real-actor/test/fortnite-dances/hype.test.ts	ts-host	todo	tests HYPE_DANCE of real-actor/src/fortnite-dances/dances/hype.ts; resetToBindPose of real-actor/src/fortnite-dances/engine.ts; relativePos, relativeQuat of real-actor/src/fortnite-dances/hands.ts and 3 more modules, by import
-packages/real-actor/test/fortnite-dances/laugh-it-up.test.ts	ts-host	todo	tests LAUGH_IT_UP_DANCE of real-actor/src/fortnite-dances/dances/laugh-it-up.ts; buildFortniteDanceClip, computeTorsoFrame, relativePos of real-actor/src/fortnite-dances/index.ts; perform of real-actor/src/perform.ts, by import
-packages/real-actor/test/fortnite-dances/orange-justice.test.ts	ts-host	todo	tests ORANGE_JUSTICE_DANCE of real-actor/src/fortnite-dances/dances/orange-justice.ts; buildFortniteDanceClip, computeTorsoFrame, relativePos and 1 more of real-actor/src/fortnite-dances/index.ts; perform of real-actor/src/perform.ts, by import
-packages/real-actor/test/fortnite-dances/renegade.test.ts	ts-host	todo	tests RENEGADE_DANCE of real-actor/src/fortnite-dances/dances/renegade.ts; buildFortniteDanceClip, computeTorsoFrame, relativePos and 1 more of real-actor/src/fortnite-dances/index.ts; perform of real-actor/src/perform.ts, by import
-packages/real-actor/test/fortnite-dances/scenario.test.ts	ts-host	todo	tests SCENARIO_DANCE of real-actor/src/fortnite-dances/dances/scenario.ts; relativePos, relativeQuat of real-actor/src/fortnite-dances/hands.ts; buildFortniteDanceClip of real-actor/src/fortnite-dances/index.ts and 2 more modules, by import
-packages/real-actor/test/fortnite-dances/smooth-moves.test.ts	ts-host	todo	tests SMOOTH_MOVES_DANCE, SMOOTH_MOVES_HAND_TIMELINE_L, SMOOTH_MOVES_HAND_TIMELINE_R of real-actor/src/fortnite-dances/dances/smooth-moves.ts; resetToBindPose of real-actor/src/fortnite-dances/engine.ts; relativeQuat, sampleHandPose of real-actor/src/fortnite-dances/hands.ts and 2 more modules, by import
-packages/real-actor/test/fortnite-dances/take-the-l.test.ts	ts-host	todo	tests TAKE_THE_L_DANCE, TAKE_THE_L_HAND_TIMELINE_L, takeTheLFace of real-actor/src/fortnite-dances/dances/take-the-l.ts; buildFortniteDanceClip of real-actor/src/fortnite-dances/index.ts; computeTorsoFrame of real-actor/src/fortnite-dances/solvers.ts and 1 more modules, by import
-packages/real-actor/test/fur-crowd-portraits-quadruped.test.ts	webgpu	todo	
-packages/real-actor/test/fur-empty-groom.test.ts	ts-host	todo	tests scatterFurCoat of real-actor/src/fur.ts, by import
-packages/real-actor/test/garment.test.ts	ts-host	todo	tests dress, undress, wardrobeOf of real-actor/src/wardrobe.ts, by import
-packages/real-actor/test/ground-rest.test.ts	ts-host	todo	tests Cue, perform of real-actor/src/perform.ts, by import; case "a body rests on the ground"
-packages/real-actor/test/hung-limbs.test.ts	ts-host	todo	tests bendActor of real-actor/src/characters.ts; bend, bendBone of real-actor/src/ik.ts; puppet of real-actor/src/puppet.ts, by import
-packages/real-actor/test/ik-clips-upgrades.test.ts	ts-host	todo	tests measureFootPace, restoreMixerBones, snapshotMixerBones and 1 more of real-actor/src/clips.ts; armReach, balanceHips, clampKneesToFloor and 7 more of real-actor/src/ik.ts, by import
-packages/real-actor/test/ik.test.ts	ts-host	todo	tests armReach, bendBone, betweenHands and 8 more of real-actor/src/ik.ts, by import
-packages/real-actor/test/leg-rig.ts	ts-host	todo	bone, leggedRig, legClip and 1 more: shared by foot-braking.test.ts, body-rig.ts, walking-speed.test.ts and 2 more, which run three.js code
-packages/real-actor/test/lion-fur.test.ts	webgpu	todo	
-packages/real-actor/test/load-retry.test.ts	ts-host	todo	tests castPerson, motionLibrary of real-actor/src/perform.ts; loadMotions, loadPerson of real-actor/src/person.ts, by import
-packages/real-actor/test/mengto-actor-upgrades.test.ts	webgpu	todo	
-packages/real-actor/test/momentum.test.ts	ts-host	todo	tests Cue, perform, PerformOptions of real-actor/src/perform.ts, by import
-packages/real-actor/test/natural-acting.test.ts	ts-host	todo	tests ARKIT_EXPRESSIONS of real-actor/src/expressions.ts; setFace of real-actor/src/face.ts; moodFromNames of real-actor/src/natural-mood.ts and 1 more modules, by import
-packages/real-actor/test/natural-eyes.test.ts	ts-host	todo	tests bakeVatActor of real-actor/src/crowd.ts; * as realisticEyes of real-actor/src/eyes.ts; setFace of real-actor/src/face.ts and 2 more modules, by import
-packages/real-actor/test/natural-idle.test.ts	ts-host	todo	tests perform of real-actor/src/perform.ts; motionRigOf, MotionLibrary of real-actor/src/person.ts, by import
-packages/real-actor/test/natural-rig.ts	ts-host	todo	FINGERS, SIDES, bone and 12 more: shared by natural-acting.test.ts, momentum.test.ts, natural-eyes.test.ts and 1 more, which run three.js code
-packages/real-actor/test/natural.test.ts	ts-host	todo	tests buildCrowd of real-actor/src/crowd.ts; ActSpec, perform, PerformOptions of real-actor/src/perform.ts; motionRigOf of real-actor/src/person.ts, by import
-packages/real-actor/test/paint-clothes.test.ts	ts-host	todo	tests paintClothes, BodySpacePaint of real-actor/src/wardrobe.ts, by import
-packages/real-actor/test/perform-cuts.test.ts	ts-host	todo	tests perform of real-actor/src/perform.ts, by import; case "perform cues that are reached off camera"
-packages/real-actor/test/perform-inplace-trim.test.ts	ts-host	todo	tests perform of real-actor/src/perform.ts, by import; case "perform supports in-place locomotion speed"
-packages/real-actor/test/perform-once.test.ts	ts-host	todo	tests perform of real-actor/src/perform.ts, by import; case "perform once, trimmed, and cut-short carrying/turning clips"
-packages/real-actor/test/perform-reuse.test.ts	ts-host	todo	tests perform of real-actor/src/perform.ts, by import; case "perform on a person who has already performed"
-packages/real-actor/test/perform-transitions.test.ts	ts-host	todo	tests perform of real-actor/src/perform.ts, by import; case "perform per-cue fade controls and validation"
-packages/real-actor/test/perform.test.ts	ts-host	todo	tests hold, perform of real-actor/src/perform.ts, by import
-packages/real-actor/test/person.test.ts	ts-host	todo	tests dressPerson, MIXAMO_TO_MIXAMO, motionFor and 2 more of real-actor/src/person.ts, by import
-packages/real-actor/test/pose-strip.test.ts	ts-host	todo	tests poseFrames of real-actor/src/pose-strip.ts, by import
-packages/real-actor/test/puppet-hands.test.ts	ts-host	todo	tests puppet, solidRod of real-actor/src/puppet.ts, by import
-packages/real-actor/test/realism.test.ts	webgpu	todo	
-packages/real-actor/test/retarget.test.ts	ts-host	todo	tests retargetClip of real-actor/src/retarget.ts, by import
-packages/real-actor/test/rocketbox-upgrades.test.ts	webgpu	todo	
-packages/real-actor/test/skin-hair-wardrobe-upgrades.test.ts	webgpu	todo	
-packages/real-actor/test/swapped-eyes.test.ts	ts-host	todo	tests pupilOf, ROCKETBOX_PUPIL_UV, swapRealisticEyes of real-actor/src/eyes.ts, by import
-packages/real-actor/test/travel.test.ts	ts-host	todo	tests AnimalCue, travel of real-actor/src/travel/index.ts, by import
-packages/real-actor/test/vram-export-shaders.test.ts	webgpu	todo	
-packages/real-actor/test/vram-morphs-textures.test.ts	ts-host	todo	tests addGrin of real-actor/src/expressions.ts; setFace of real-actor/src/face.ts; metricSkin of real-actor/src/fur.ts and 6 more modules, by import
-packages/real-actor/test/vram-sharing-shaders.test.ts	webgpu	todo	
-packages/real-actor/test/vram-wave10-actors.test.ts	ts-host	todo	tests castCanine of real-actor/src/canine.ts; castHuman, PersonSpec of real-actor/src/characters.ts; buildCrowd of real-actor/src/crowd.ts and 6 more modules, by import
-packages/real-actor/test/vram-wave11-actors.test.ts	ts-host	todo	tests castCanine of real-actor/src/canine.ts; castHerd of real-actor/src/kudu.ts; castLion of real-actor/src/lion.ts and 3 more modules, by import
-packages/real-actor/test/vram-wave12-actors.test.ts	webgpu	todo	
-packages/real-actor/test/vram-wave13-actors.test.ts	ts-host	todo	tests CANINE_SPECS, castCanine, growBrush of real-actor/src/canine.ts; CROCODILE_CLIPS, loadCrocodile of real-actor/src/crocodile.ts; buildCrowd, createVatCrowd of real-actor/src/crowd.ts and 5 more modules, by import
-packages/real-actor/test/vram-wave14-actors.test.ts	ts-host	todo	tests fbxClipFacts of real-actor/src/clip-facts.ts; groomHair of real-actor/src/hair.ts; clearSharedPersonTextures, createSkeletonFbxLoader, disposePersonClone and 4 more of real-actor/src/person.ts and 3 more modules, by import; leave out the mc-actor cases
-packages/real-actor/test/vram-wave15-actors.test.ts	ts-host	todo	tests attachCloneAssetsOwnership, capPersonTextures, clearSharedPersonTextures and 9 more of real-actor/src/person.ts; applyFaceGloss, darkenEyeIrises, disposeSupersededOwnedTexture and 4 more of real-actor/src/skin.ts; swapHead of real-actor/src/wardrobe.ts, by import
-packages/real-actor/test/vram-wave16-actors.test.ts	ts-host	todo	tests frayRoots, groomHair of real-actor/src/hair.ts; castPerson, releasePeople of real-actor/src/perform.ts; capPersonTextures, clearSharedPersonTextures, disposePersonClone and 6 more of real-actor/src/person.ts and 2 more modules, by import
-packages/real-actor/test/vram-wave17-actors.test.ts	ts-host	todo	tests castCanine, twinCanine of real-actor/src/canine.ts; teachActor of real-actor/src/characters.ts; CROCODILE_CLIPS, loadCrocodile of real-actor/src/crocodile.ts and 6 more modules, by import
-packages/real-actor/test/vram-wave18-actors.test.ts	ts-host	todo	tests castPerson, releasePeople of real-actor/src/perform.ts; clearSharedPersonTextures, disposePersonClone, disposeTrackedMaterial and 4 more of real-actor/src/person.ts; applyRealisticSkin of real-actor/src/skin.ts and 1 more modules, by import; leave out the mc-actor cases
-packages/real-actor/test/vram-wave19-actors.test.ts	ts-host	todo	tests releasePeople of real-actor/src/perform.ts; clearSharedPersonTextures, dedupPersonTextures, disposeCachedPersonScenes and 4 more of real-actor/src/person.ts, by import
-packages/real-actor/test/vram-wave2-actors.test.ts	webgpu	todo	
+packages/real-actor/test/foot-braking.test.ts	picture	done	
+packages/real-actor/test/foot-plant.test.ts	picture	done	
+packages/real-actor/test/foot-rig.ts	picture	done	
+packages/real-actor/test/fortnite-dance.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/_harness.ts	picture	done	
+packages/real-actor/test/fortnite-dances/best-mates.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/billy-bounce-torso.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/billy-bounce.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/boogie-down.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/catalog.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/default.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/electro-shuffle.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/floss.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/fresh.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/gangnam-style.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/get-griddy.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/hype.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/laugh-it-up.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/orange-justice.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/renegade.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/scenario.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/smooth-moves.test.ts	picture	done	
+packages/real-actor/test/fortnite-dances/take-the-l.test.ts	picture	done	
+packages/real-actor/test/fur-crowd-portraits-quadruped.test.ts	picture	done	
+packages/real-actor/test/fur-empty-groom.test.ts	picture	done	
+packages/real-actor/test/garment.test.ts	picture	done	
+packages/real-actor/test/ground-rest.test.ts	picture	done	
+packages/real-actor/test/hung-limbs.test.ts	picture	done	
+packages/real-actor/test/ik-clips-upgrades.test.ts	picture	done	
+packages/real-actor/test/ik.test.ts	picture	done	
+packages/real-actor/test/leg-rig.ts	picture	done	
+packages/real-actor/test/lion-fur.test.ts	picture	done	
+packages/real-actor/test/load-retry.test.ts	picture	done	
+packages/real-actor/test/mengto-actor-upgrades.test.ts	picture	done	
+packages/real-actor/test/momentum.test.ts	picture	done	
+packages/real-actor/test/natural-acting.test.ts	picture	done	
+packages/real-actor/test/natural-eyes.test.ts	picture	done	
+packages/real-actor/test/natural-idle.test.ts	picture	done	
+packages/real-actor/test/natural-rig.ts	picture	done	
+packages/real-actor/test/natural.test.ts	picture	done	
+packages/real-actor/test/paint-clothes.test.ts	picture	done	
+packages/real-actor/test/perform-cuts.test.ts	picture	done	
+packages/real-actor/test/perform-inplace-trim.test.ts	picture	done	
+packages/real-actor/test/perform-once.test.ts	picture	done	
+packages/real-actor/test/perform-reuse.test.ts	picture	done	
+packages/real-actor/test/perform-transitions.test.ts	picture	done	
+packages/real-actor/test/perform.test.ts	picture	done	
+packages/real-actor/test/person.test.ts	picture	done	
+packages/real-actor/test/pose-strip.test.ts	picture	done	
+packages/real-actor/test/puppet-hands.test.ts	picture	done	
+packages/real-actor/test/realism.test.ts	picture	done	
+packages/real-actor/test/retarget.test.ts	picture	done	
+packages/real-actor/test/rocketbox-upgrades.test.ts	picture	done	
+packages/real-actor/test/skin-hair-wardrobe-upgrades.test.ts	picture	done	
+packages/real-actor/test/swapped-eyes.test.ts	picture	done	
+packages/real-actor/test/travel.test.ts	picture	done	
+packages/real-actor/test/vram-export-shaders.test.ts	picture	done	
+packages/real-actor/test/vram-morphs-textures.test.ts	picture	done	
+packages/real-actor/test/vram-sharing-shaders.test.ts	picture	done	
+packages/real-actor/test/vram-wave10-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave11-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave12-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave13-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave14-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave15-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave16-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave17-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave18-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave19-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave2-actors.test.ts	picture	done	
 packages/real-actor/test/vram-wave2-split-parity.test.ts	ts-host	todo	tests dullScalp, groomHair of real-actor/src/hair.ts; dressPerson, splitStaticMorphMesh of real-actor/src/person.ts; swapHead of real-actor/src/wardrobe.ts, by import
-packages/real-actor/test/vram-wave3-actors.test.ts	webgpu	todo	
-packages/real-actor/test/vram-wave4-actors.test.ts	ts-host	todo	tests bakeVatActor, buildCrowd, createVatCrowd of real-actor/src/crowd.ts; getRealisticEyesHandle of real-actor/src/eyes.ts; setFace of real-actor/src/face.ts and 4 more modules, by import
-packages/real-actor/test/vram-wave5-actors.test.ts	webgpu	todo	
-packages/real-actor/test/vram-wave6-actors.test.ts	webgpu	todo	
-packages/real-actor/test/vram-wave7-actors.test.ts	webgpu	todo	
-packages/real-actor/test/vram-wave8-actors.test.ts	webgpu	todo	
-packages/real-actor/test/vram-wave8-helpers.ts	ts-host	todo	trackDispose, makeBone, makeSolidTex and 8 more: shared by vram-wave18-actors.test.ts, vram-wave15-actors.test.ts, vram-wave8-actors.test.ts and 10 more, which run three.js code
-packages/real-actor/test/vram-wave8-inflight-eviction.test.ts	ts-host	todo	tests castHerd of real-actor/src/kudu.ts; castLion, releaseLionTextures of real-actor/src/lion.ts; loadGltfAsset, releaseGltfAssets of real-actor/src/noise.ts and 2 more modules, by import
-packages/real-actor/test/vram-wave8-wardrobe-cleanup.test.ts	ts-host	todo	tests swapRealisticEyes of real-actor/src/eyes.ts; groomHair of real-actor/src/hair.ts; disposePersonClone, dressPerson, ensureFaceMorphs and 1 more of real-actor/src/person.ts and 2 more modules, by import
-packages/real-actor/test/vram-wave9-actors.test.ts	webgpu	todo	
-packages/real-actor/test/walking-speed.test.ts	ts-host	todo	tests measureInPlaceLocomotionPace of real-actor/src/clips.ts; ActSpec, perform, PerformOptions of real-actor/src/perform.ts, by import
-packages/real-actor/test/wardrobe.test.ts	ts-host	todo	tests setFace of real-actor/src/face.ts; AtlasCanvasLike, createBalaclava, dyeMaterials and 2 more of real-actor/src/wardrobe.ts, by import
-packages/real-actor/test/ws2-fixes.test.ts	webgpu	todo	
+packages/real-actor/test/vram-wave3-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave4-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave5-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave6-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave7-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave8-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave8-helpers.ts	picture	done	
+packages/real-actor/test/vram-wave8-inflight-eviction.test.ts	picture	done	
+packages/real-actor/test/vram-wave8-wardrobe-cleanup.test.ts	picture	done	
+packages/real-actor/test/vram-wave9-actors.test.ts	picture	done	
+packages/real-actor/test/walking-speed.test.ts	picture	done	
+packages/real-actor/test/wardrobe.test.ts	picture	done	
+packages/real-actor/test/ws2-fixes.test.ts	picture	done	

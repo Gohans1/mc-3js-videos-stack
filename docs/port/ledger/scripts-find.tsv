@@ -1,9 +1,9 @@
 path	disposition	state	note
 docs/port/ledger/scripts-find.tsv	data	done	
 favorites/default.json	data	done	
-scripts/asset-search.ts	blood	todo	leave out the block, item and mob kinds
-scripts/asset.mjs	blood	todo	leave out pick, blocks, items and mobs
-scripts/at.ts	blood	todo	
+scripts/asset-search.ts	blood	todo	leave out the block, item and mob kinds; films run it by path: a line in removed-names.md before it goes
+scripts/asset.mjs	blood	todo	leave out pick, blocks, items and mobs; films run it by path: a line in removed-names.md before it goes
+scripts/at.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/evals/find/cases/dev.tsv	data	done	
 scripts/evals/find/cases/holdout-a.tsv	data	done	
 scripts/evals/find/dual.ts	blood	todo	
@@ -38,8 +38,8 @@ scripts/evals/load/fixture/.gitignore	data	done
 scripts/evals/load/fixture/package.json	data	done	
 scripts/evals/load/fixture/src/edit.json	data	done	
 scripts/evals/load/fixture/src/edit.ts	ts-host	done	the edit of the load-test film, imported by its scene.ts
-scripts/evals/load/fixture/src/scene.ts	webgpu	todo	
-scripts/evals/load/frame-page.ts	webgpu	todo	leave out --objects, which places Minecraft blocks
+scripts/evals/load/fixture/src/scene.ts	picture	done	
+scripts/evals/load/frame-page.ts	ts-host	todo	times the film's WebGL renderer in the page with EXT_disjoint_timer_query; leave out --objects, which places Minecraft blocks
 scripts/evals/load/frame.mjs	blood	todo	leave out --objects, which places Minecraft blocks
 scripts/evals/load/grade.mjs	blood	todo	
 scripts/evals/load/profile.ts	blood	todo	
@@ -49,8 +49,8 @@ scripts/evals/semantic/scenes-pilot.json	data	todo	still holds the Minecraft cas
 scripts/evals/shelf/cases/dev.tsv	data	done	
 scripts/evals/shelf/cases/holdout.tsv	data	done	
 scripts/evals/shelf/run.ts	blood	todo	
-scripts/find.ts	blood	todo	leave out block, item, mob, recipe, vanilla effect, toon face and mc sound sources
-scripts/openfilm-use.mjs	blood	todo	
+scripts/find.ts	blood	todo	leave out block, item, mob, recipe, vanilla effect, toon face and mc sound sources; films run it by path: a line in removed-names.md before it goes
+scripts/openfilm-use.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/openfilm.mjs	blood	todo	
 scripts/openfilm/audio.mjs	blood	todo	
 scripts/openfilm/catalog.d.mts	delete	todo	types of a module that moves to Blood

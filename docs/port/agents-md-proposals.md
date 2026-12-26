@@ -19,7 +19,3 @@ A line for "SYSTEM RULES for AI Agent đang BUILD project":
 A line for "Skills for AI making vids":
 
 - Worktree hoặc checkout mới: chạy `.\mc.cmd blood setup` rồi `.\mc.cmd blood build` trước; chưa build thì `bun run skills`, `bun run ci` và các lệnh Blood khác báo thiếu `dist\bin\mc.exe`.
-
-## Script Desk removed
-
-Delete the row `packages/script-desk` from the table in "Bản đồ": the owner dropped the app on 2026-12-26.

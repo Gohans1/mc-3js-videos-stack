@@ -28,6 +28,10 @@ priv enum Verb {
         @cli.Command(help: "start the server after the build") serve: bool,
         @cli.Command(default: "8787", help: "the server's port") port: u64,
     },
+    @cli.Command(help: "run the compiler's own `pkg`: fetch, lock, add, info ..")
+    Pkg {
+        @cli.Command(positional: true, trailing_var_arg: true, allow_hyphen_values: true, help: "its words, e.g. fetch") words: Vec<str>,
+    },
     @cli.Command(help: "print the toolchain and what is missing")
     Setup {
         @cli.Command(help: "download the WebView2 SDK the desktop program needs") webview2: bool,
@@ -209,6 +213,11 @@ pub fn tool(root: str, args: Vec<str>) -> u8 needs {
         .Test { names, filter } => {
             let line = with_folders("test", chosen(root, names)?)
             if !filter.is_empty() { line.push("-k"); line.push(filter.clone()) }
+            t.run(line)?
+        },
+        .Pkg(words) => {
+            let line: Vec<str> = ["pkg"]
+            for word in words { line.push(word.clone()) }
             t.run(line)?
         },
         .Verify => verify(t)?,

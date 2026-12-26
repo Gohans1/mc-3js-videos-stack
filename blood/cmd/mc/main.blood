@@ -3,7 +3,7 @@ namespace mc
 
 const USAGE: str = """
     usage: mc <command> [args]
-           mc blood <build|check|lint|test|verify|studio|setup|list> [args]   (mc blood --help)
+           mc blood <build|check|lint|test|verify|studio|pkg|setup|list> [args]   (mc blood --help)
 
     Runs one command of this repository. `mc help` lists them all. A film's command
     runs in the film you are in, every other one at the root of the repository.
