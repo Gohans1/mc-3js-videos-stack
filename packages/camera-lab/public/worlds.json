@@ -45,8 +45,8 @@
             5.2,
             30
           ],
-          "mb": 0,
-          "files": 0,
+          "mb": 171.3,
+          "files": 53,
           "still": "worlds/airport/area-security.webp",
           "command": "bun run new-film myfilm --world airport --area security"
         },
@@ -105,8 +105,8 @@
             3.7,
             24
           ],
-          "mb": 0,
-          "files": 0,
+          "mb": 129.8,
+          "files": 44,
           "still": "worlds/airport/area-passport.webp",
           "command": "bun run new-film myfilm --world airport --area passport"
         },
@@ -120,8 +120,8 @@
             4.1,
             28
           ],
-          "mb": 0,
-          "files": 0,
+          "mb": 140.4,
+          "files": 53,
           "still": "worlds/airport/area-reclaim.webp",
           "command": "bun run new-film myfilm --world airport --area reclaim"
         },
@@ -150,8 +150,8 @@
             2.8,
             6
           ],
-          "mb": 0,
-          "files": 0,
+          "mb": 35,
+          "files": 14,
           "still": "worlds/airport/area-restroom.webp",
           "command": "bun run new-film myfilm --world airport --area restroom"
         },
@@ -165,8 +165,8 @@
             2.55,
             3.4
           ],
-          "mb": 0,
-          "files": 0,
+          "mb": 45.2,
+          "files": 21,
           "still": "worlds/airport/area-interview.webp",
           "command": "bun run new-film myfilm --world airport --area interview"
         },
@@ -195,8 +195,8 @@
             2.7,
             6.5
           ],
-          "mb": 0,
-          "files": 0,
+          "mb": 61.3,
+          "files": 25,
           "still": "worlds/airport/area-staffroom.webp",
           "command": "bun run new-film myfilm --world airport --area staffroom"
         },
@@ -255,8 +255,8 @@
             60,
             520
           ],
-          "mb": 0,
-          "files": 0,
+          "mb": 133.9,
+          "files": 46,
           "still": "worlds/airport/area-runway.webp",
           "command": "bun run new-film myfilm --world airport --area runway"
         },
@@ -315,8 +315,8 @@
             1.95,
             0.98
           ],
-          "mb": 0,
-          "files": 0,
+          "mb": 42.3,
+          "files": 17,
           "still": "worlds/airport/area-lavatory.webp",
           "command": "bun run new-film myfilm --world airport --area lavatory"
         },
@@ -420,8 +420,8 @@
             3.9,
             12
           ],
-          "mb": 0,
-          "files": 0,
+          "mb": 50.7,
+          "files": 27,
           "still": "worlds/airport/area-control.webp",
           "command": "bun run new-film myfilm --world airport --area control"
         },
@@ -450,8 +450,8 @@
             1500,
             6000
           ],
-          "mb": 0,
-          "files": 0,
+          "mb": 79.6,
+          "files": 17,
           "still": "worlds/airport/area-coast.webp",
           "command": "bun run new-film myfilm --world airport --area coast"
         },
