@@ -107,3 +107,29 @@ test "other programs read the archive" {
         assert empty == "No matching vault assets found in $root/none to pack into $root/none.zip"
     }
 }
+
+test "the realistic films' assets go to their two places and back, and nothing else is taken for them" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-archives-")?
+        defer dir.close_quiet()
+        let root = js.path.resolve(dir.path(), "")
+        put("$root/out/real/catalog.json", "{\"items\":1}")?
+        put("$root/in/tools/mpfb/pack1.zip", "zipbytes")?
+        for name in ["gobos", "ies", "luts", "optics", "glsl-studies"] { put("$root/in/$name/sample.txt", name)? }
+        let zip = js.path.resolve(root, "real.zip")
+        let made = pack_real("$root/in", "$root/out", zip, .Nowhere)?
+        assert made.files == 2 && made.parts == ["mpfb", "real"]
+        let first = restore_real(zip, "$root/to", "$root/far", .Nowhere)?
+        assert first.written == 2 && first.kept == 0 && first.parts == ["mpfb", "real"]
+        assert std.sys.Fs.read_text("$root/far/real/catalog.json")? == "{\"items\":1}" && std.sys.Fs.read_text("$root/to/tools/mpfb/pack1.zip")? == "zipbytes"
+        let second = restore_real(zip, "$root/to", "$root/far", .Nowhere)?
+        assert second.written == 0 && second.kept == 2
+        for name in ["real/../../escape.txt", "notes/escape.txt"] {
+            odd(js.path.resolve(root, "odd.zip"), name, "$root/in/ies/sample.txt")?
+            let why = try { let _ = restore_real(js.path.resolve(root, "odd.zip"), "$root/bad", "$root/worse", .Nowhere)?; "" } catch { Bad { why } => why, _ => "io" }
+            assert why.contains("is not a real-film vault archive")
+        }
+        assert !(std.sys.Fs.exists("$root/bad")?) && !(std.sys.Fs.exists("$root/worse")?)
+        assert pack_vault("$root/in", js.path.resolve(root, "core.zip"), .Core, .Nowhere)?.parts == ["glsl-studies", "gobos", "ies", "luts", "optics"]
+    }
+}
