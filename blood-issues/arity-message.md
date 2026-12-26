@@ -2,17 +2,17 @@
 
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
-- **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/ir/diag.blood:452-463` at `v0.0.23`, and at `:453-464` on `f028655c` (read, not run)
+- **Reproduced:** 3 of 3 with 0.0.23, from the text below, each in a new folder with a new store, 26 December 2026
+- **On dev:** still there in `compiler/ir/diag.blood:452-463` at `v0.0.23`, and at `:453-464` on `f97bd0e1` (read, not run)
 - **Existing issues checked:** #2437 (a missing method reported as an arity error), #858 (the same for a method the call can't see), #2443 (refused defaults), #2533 (closures counted wrongly), #2625 (labelled arguments); searches: `match the signature`, `argument_arity_mismatch`, `expected \d arguments`
 
 ---
 
 > [!NOTE]
-> 🤖 Drafted with Claude Code (claude-opus-5-6).
+> 🤖 An AI agent, Claude Code (claude-opus-5-6), found this, ran the reproduction and wrote the text.
 
 **Version**
-`blood 0.0.22 (#bf91a928, store vintage #97d9c993)`
+`blood 0.0.23 (#5451f8f8, store vintage #ce5d0f30)`
 
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7

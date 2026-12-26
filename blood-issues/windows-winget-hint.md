@@ -2,18 +2,18 @@
 
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
-- **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
+- **Reproduced:** 3 of 3 with 0.0.23, from the text below, each in a new folder with a new store, 26 December 2026
 - **Not run:** 1 (the `winget` command, copied from the installer: nothing was installed)
-- **On dev:** still there in `compiler/drive_core/toolchain/link_toolchain.blood:788,790` at `v0.0.23`, and at `:837,839` on `f028655c` (read, not run). The end of the hint changed in 0.0.23; the command did not
+- **On dev:** still there in `compiler/drive_core/toolchain/link_toolchain.blood:788,790` at `v0.0.23`, and at `:1089,1091` on `f97bd0e1` (read, not run)
 - **Existing issues checked:** #1442 (asks for an archive that needs no Build Tools); searches: `winget`, `BuildTools`, `VCTools`, `Windows SDK or MSVC`
 
 ---
 
 > [!NOTE]
-> 🤖 Drafted with Claude Code (claude-opus-5-6).
+> 🤖 An AI agent, Claude Code (claude-opus-5-6), found this, ran the reproduction and wrote the text.
 
 **Version**
-`blood 0.0.22 (#bf91a928, store vintage #97d9c993)`
+`blood 0.0.23 (#5451f8f8, store vintage #ce5d0f30)`
 
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
@@ -58,7 +58,7 @@ lld-link: error: could not open 'ucrt.lib': no such file or directory
 lld-link: error: could not open 'vcruntime.lib': no such file or directory
 clang: error: linker command failed with exit code 1 (use -v to see invocation)
 
-hint: Windows SDK or MSVC CRT libraries were not found. Install Visual Studio Build Tools with the C++ desktop workload (`winget install Microsoft.VisualStudio.2022.BuildTools`) or run from a Visual Studio Developer Prompt.
+hint: Windows SDK or MSVC CRT libraries were not found. Install Visual Studio Build Tools with the C++ desktop workload (`winget install Microsoft.VisualStudio.2022.BuildTools`) or run from the `x64 Native Tools Command Prompt`.
 [exit 1]
 ```
 

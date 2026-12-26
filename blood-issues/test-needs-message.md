@@ -2,17 +2,17 @@
 
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
-- **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/syntax/parse/item.blood:83`; `compiler/syntax/parse_item_tests.blood:385` asserts this text at `v0.0.23` and `f028655c` (read, not run)
+- **Reproduced:** 3 of 3 with 0.0.23, from the text below, each in a new folder with a new store, 26 December 2026
+- **On dev:** still there in `compiler/syntax/parse/item.blood:83`; `compiler/syntax/parse_item_tests.blood:385` asserts this text at `v0.0.23` and `f97bd0e1` (read, not run)
 - **Existing issues checked:** #334 and #2573 (the same message in two other places, both fixed, by #642 and #3257); searches: `expected braced item body`, `test.*needs`, `provide.*test`
 
 ---
 
 > [!NOTE]
-> 🤖 Drafted with Claude Code (claude-opus-5-6).
+> 🤖 An AI agent, Claude Code (claude-opus-5-6), found this, ran the reproduction and wrote the text.
 
 **Version**
-`blood 0.0.22 (#bf91a928, store vintage #97d9c993)`
+`blood 0.0.23 (#5451f8f8, store vintage #ce5d0f30)`
 
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7

@@ -17,7 +17,7 @@ One problem, short, with a reproduction the reader can paste. These are worth re
 And two that went wrong:
 
 - [#2131](https://github.com/anomalyco/blood/issues/2131): claimed an off-by-one. Running it would have shown the limit was right.
-- [#2270](https://github.com/anomalyco/blood/issues/2270): posted by an AI before the person had read it, so the author closed it. This is why every draft waits for the owner.
+- [#2270](https://github.com/anomalyco/blood/issues/2270): posted by an AI before the person had read it, so the author closed it. So every draft says openly that an AI agent found it, a second agent reviews it, and nothing claims that a person checked it.
 
 ## Which template
 
@@ -33,7 +33,7 @@ Maintainers add the `area/...` labels.
 ## Before you draft
 
 1. **Reduce it.** Remove lines until removing one more makes the problem disappear. Then make the nearest version that works, because maintainers often ask for that comparison.
-2. **Reproduce it three times**, each in a new folder with a new `.blood` store. `check.blood` does this from the draft itself (see "Prove the reproduction").
+2. **Reproduce it three times**, each in a new folder with a new `.blood` store. `check.blood` does this from the draft itself (see "Prove the reproduction"). Run one control too: the nearest program that works, so that the fault is not in the setup.
 3. **Look for a duplicate**, open and closed. Try the diagnostic code, the exact message, the function name and a plain description:
 
    ```sh
@@ -51,7 +51,7 @@ Maintainers add the `area/...` labels.
    gh api "repos/anomalyco/blood/contents/std/sys.blood?ref=<sha>" -H "Accept: application/vnd.github.raw"
    ```
 
-   If you only read the source and did not run it, say so. Read the newest release tag as well (`?ref=v0.0.23`), because a fix there changes what the draft may claim. The transcripts here are from 0.0.22, so run a draft again on the newest release before it is posted.
+   If you only read the source and did not run it, say so. Read the newest release tag as well (`?ref=v0.0.23`), because a fix there changes what the draft may claim. A new release means that every draft runs again before it is posted.
 6. **Check it is not deliberate.** Read `docs/guide/traps.md`, `docs/style.md` (since 0.0.23; it replaced `docs/lexicon.md` and `docs/blood-style.md`), `skills/blood/references/`, and the planned and refused lists in `_index.md`. Then search the tests of that package on `dev` for the behaviour itself. If a test asserts it, cite the test and ask for a change of the rule with the feature template: two drafts about WAV files, since withdrawn, were first written as bugs, and tests asserted both refusals.
 
 If an open issue already covers it but you have something new, such as a smaller case or another platform, write the draft as a comment. Put `comment-on: #1234` where the labels go.
@@ -86,7 +86,7 @@ Blood's `AGENTS.md` asks for formatting, diagnostic and syntax changes to be tes
 - For speed or size, give numbers, the machine, the compiler version and the commands.
 - Describe the behaviour you want, and leave the design to them. Offer a patch only if it was built and tested.
 - Remove user names and private paths from output. Replace a removed path with `...`. Do not name or describe the owner's project; where context is needed, "a three.js video project" is the most to say.
-- Keep the note that says an AI drafted it. Their pull request template asks for that disclosure, and the owner's earlier issues carry it.
+- Keep the note that says an AI agent found, ran and wrote it. Their pull request template asks for that disclosure, and the owner's earlier issues carry it.
 
 ## Prove the reproduction
 
@@ -110,6 +110,8 @@ It first builds and runs a new program, and stops if that fails. In a draft it r
 - HTML comments, `<pre>` and indented code are refused, and so is a section with nothing in it.
 - The operating system under **Platform** is not compared.
 
+The same without compiling the checker, for this shared computer: `E:/mc-webgpu/scratch/issue-writer/run23`. `bash go.sh <slug>...` runs drafts and their controls (`controls.mjs`) as one light job with the pinned Blood, `node run.mjs show <slug>...` compares, and `node update.mjs <slug>...` puts the output in.
+
 A draft that has not run yet has `(not run yet)` in place of every output, and says so after **Reproduced:**. It is not ready to post: run `--write`, compare the result with "Actual", and correct the text.
 
 Then read the output yourself: a match proves that the text is what Blood prints, not that the text around it is right.
@@ -130,10 +132,10 @@ Name the file with a short slug, such as `run-file-without-main.md`. The part ab
 ---
 
 > [!NOTE]
-> 🤖 Drafted with Claude Code (claude-opus-5-6).
+> 🤖 An AI agent, Claude Code (claude-opus-5-6), found this, ran the reproduction and wrote the text.
 
 **Version**
-`blood 0.0.22 (#bf91a928, store vintage #97d9c993)`
+`blood 0.0.23 (#5451f8f8, store vintage #ce5d0f30)`
 
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7

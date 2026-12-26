@@ -2,17 +2,17 @@
 
 - **Labels:** enhancement
 - **Template:** feature_request.md
-- **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** the list is in `compiler/drive/cli/new.blood:276` at `v0.0.23`, and at `:191` on `f028655c`, and has none of these (read, not run)
+- **Reproduced:** 3 of 3 with 0.0.23, from the text below, each in a new folder with a new store, 26 December 2026
+- **On dev:** the list is in `compiler/drive/cli/new.blood:276` at `v0.0.23`, and at `:163` on `f97bd0e1`, and has none of these (read, not run)
 - **Existing issues checked:** #264 (merged PR about the executable's name), #3822 (when the profile file is written); searches: `gitignore`, `profraw`, `blood new`
 
 ---
 
 > [!NOTE]
-> 🤖 Drafted with Claude Code (claude-opus-5-6).
+> 🤖 An AI agent, Claude Code (claude-opus-5-6), found this, ran the reproduction and wrote the text.
 
 **Version**
-`blood 0.0.22 (#bf91a928, store vintage #97d9c993)`
+`blood 0.0.23 (#5451f8f8, store vintage #ce5d0f30)`
 
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
@@ -49,7 +49,7 @@ $ git status --short
 ?? .gitattributes
 ?? .gitignore
 ?? AGENTS.md
-?? default_3024566338622219012_0.profraw
+?? default_3024854729573165828_0.profraw
 ?? demo.wasm
 ?? main.blood
 ?? package.blood

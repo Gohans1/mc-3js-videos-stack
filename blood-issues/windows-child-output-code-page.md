@@ -2,17 +2,17 @@
 
 - **Labels:** documentation
 - **Template:** none (documentation)
-- **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** at `v0.0.23` and `f028655c` (read, not run) the output is decoded with `decode_utf8_lossy` (`std/sys/win_process/run.blood:517-518`), the docs of `Output` do not mention it (`std/sys.blood:400-405`), and a child whose streams are all captured starts with `CREATE_NO_WINDOW` (`std/sys/win_process/spawn.blood:111-141`)
+- **Reproduced:** 3 of 3 with 0.0.23, from the text below, each in a new folder with a new store, 26 December 2026
+- **On dev:** at `v0.0.23` and `f97bd0e1` (read, not run; line numbers of the first) the output is decoded with `decode_utf8_lossy` (`std/sys/win_process/run.blood:517-518`), the docs of `Output` do not mention it (`std/sys.blood:400-405`), and a child whose streams are all captured starts with `CREATE_NO_WINDOW` (`std/sys/win_process/spawn.blood:111-141`)
 - **Existing issues checked:** #3470 (fixed; writing to a code page 437 console), #2293 (non-UTF-8 environment values changed without notice, on macOS), #2297 (a child handle with exact bytes), #2755 (child processes that outlive `blood`; it notes that such a child has a console of its own); searches: `code page`, `U\+FFFD`, `lossy`, `run_bytes`
 
 ---
 
 > [!NOTE]
-> 🤖 Drafted with Claude Code (claude-opus-5-6).
+> 🤖 An AI agent, Claude Code (claude-opus-5-6), found this, ran the reproduction and wrote the text.
 
 **Version**
-`blood 0.0.22 (#bf91a928, store vintage #97d9c993)`
+`blood 0.0.23 (#5451f8f8, store vintage #ce5d0f30)`
 
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7

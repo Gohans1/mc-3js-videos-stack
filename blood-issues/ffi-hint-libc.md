@@ -2,17 +2,17 @@
 
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
-- **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/ir/diag.blood:945,947` at `v0.0.23`, and at `:959,961` on `f028655c`; two lines above, the text for `.Unsafe` already says `ffi: Ffi {}` (read, not run)
+- **Reproduced:** 3 of 3 with 0.0.23, from the text below, each in a new folder with a new store, 26 December 2026
+- **On dev:** still there in `compiler/ir/diag.blood:945,947` at `v0.0.23`, and at `:1002,1004` on `f97bd0e1`; two lines above, the text for `.Unsafe` already says `ffi: Ffi {}` (read, not run)
 - **Existing issues checked:** #2927 (about `tui.run`; its last line notes in passing that the hint prints `.Some { value: .. }`), #2493 (fixed; it calls this message clear, and asks for `Ffi {}` in the docs of an example), #2923 (fixed, another part of the hint), #1612 and #2623 (quote the hint for other problems); searches: `does not declare capability`, `ffi: Ffi`, `symbols: \[`
 
 ---
 
 > [!NOTE]
-> 🤖 Drafted with Claude Code (claude-opus-5-6).
+> 🤖 An AI agent, Claude Code (claude-opus-5-6), found this, ran the reproduction and wrote the text.
 
 **Version**
-`blood 0.0.22 (#bf91a928, store vintage #97d9c993)`
+`blood 0.0.23 (#5451f8f8, store vintage #ce5d0f30)`
 
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
