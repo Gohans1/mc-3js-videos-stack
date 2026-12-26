@@ -151,10 +151,11 @@ pub fn language(entry: std.json.Value) -> str {
     if is_vietnamese(js.json.str(entry, "text") ?? "") { "vi" } else { "en" }
 }
 
+priv fn language_in(raw: str) -> str { language(std.json.Value.parse(raw) ?? std.json.Value.Null) }
+
 test "a take's language is its own, or that of its text" {
-    let of = { raw: str => language(std.json.Value.parse(raw) ?? std.json.Value.Null) }
-    assert of("{\"language\":\"PT-br\"}") == "pt" && of("{\"language\":\"english\",\"text\":\"Xin chào\"}") == "vi"
-    assert of("{\"text\":\"[thở dài] Hello\"}") == "en" && of("{}") == "en"
+    assert language_in("{\"language\":\"PT-br\"}") == "pt" && language_in("{\"language\":\"english\",\"text\":\"Xin chào\"}") == "vi"
+    assert language_in("{\"text\":\"[thở dài] Hello\"}") == "en" && language_in("{}") == "en"
 }
 
 test "tags go, other brackets stay" {

@@ -74,16 +74,17 @@ test "longer candidates are aligned inside their cue" {
     assert py.repr(quick.at) == "14.2" && quick.start == 0.0 && quick.length == 0.5
 }
 
+priv fn with_cue(cue: str) -> std.json.Value { json_of("{\"reference\":\"ref.wav\",\"pools\":{\"clicks\":[\"a.wav\",\"a.wav\"]},\"cues\":[$cue]}") }
+
 test "a plan with a reversed window is refused" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("mc-match-")?
         defer dir.close_quiet()
         let home = Home { root: js.path.resolve(dir.path(), ""), real: js.path.resolve(files.real_of(dir.path()), "") }
         for name in ["ref.wav", "a.wav"] { std.sys.Fs.write(home.at(name), "x")? }
-        let plan = { cue: str => plan_of(home, std.json.Value.parse("{\"reference\":\"ref.wav\",\"pools\":{\"clicks\":[\"a.wav\",\"a.wav\"]},\"cues\":[$cue]}") ?? std.json.Value.Null) }
-        let good = plan("{\"id\":\"click\",\"pool\":\"clicks\",\"from\":0.2,\"to\":0.4}")?
+        let good = plan_of(home, with_cue("{\"id\":\"click\",\"pool\":\"clicks\",\"from\":0.2,\"to\":0.4}"))?
         assert good.pool("clicks").len() == 1 && num(good.cues[0].at) == Option.Some(0.2)
-        if (try plan("{\"id\":\"click\",\"pool\":\"clicks\",\"from\":0.4,\"to\":0.2,\"at\":1}")) is .Err(f) { assert f.why == "click: from must come before to with a duration of 0.02 to 10 seconds" } else { assert false }
-        assert (try plan("{\"id\":\"click\",\"pool\":\"none\",\"from\":0.2,\"to\":0.4}")) is .Err(_)
+        if (try plan_of(home, with_cue("{\"id\":\"click\",\"pool\":\"clicks\",\"from\":0.4,\"to\":0.2,\"at\":1}"))) is .Err(f) { assert f.why == "click: from must come before to with a duration of 0.02 to 10 seconds" } else { assert false }
+        assert (try plan_of(home, with_cue("{\"id\":\"click\",\"pool\":\"none\",\"from\":0.2,\"to\":0.4}"))) is .Err(_)
     }
 }

@@ -93,8 +93,12 @@ pub fn format(film: str, words: Vec<str>)
     std.sys.Stdio.println("next: bun run check")
 }
 
+priv fn failed(why: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("$why: fix the named JSON file, or cd films/<name> first")
+    2
+}
+
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
-    let failed = { why: str => { std.sys.Stdio.eprintln("$why: fix the named JSON file, or cd films/<name> first"); 2 } }
     try {
         let given = args.read(args.Rules { help: HELP, options: [], words: .None }, std.os.args())?
         format(js.path.absolute(".")?, given.words)?

@@ -69,6 +69,8 @@ priv fn bad_spatial(spec: std.json.Value, place: str) -> Option<str> {
     .None
 }
 
+priv fn is_pair(line: std.json.Value) -> bool { list(line).len() == 2 && list(line).all { t => num(t).is_some() } }
+
 priv fn bad_edit(edit: std.json.Value) -> Option<str> {
     if !edit.is_object() { return .Some("missing or not a JSON object: $NAMELESS") }
     let end = get(edit, "end").as_f64() ?? 0.0
@@ -76,7 +78,6 @@ priv fn bad_edit(edit: std.json.Value) -> Option<str> {
     let voice = get(edit, "voice")
     if voice.is_object() && keys_of(voice).contains("lines") {
         let lines = get(voice, "lines")
-        let is_pair = { line: std.json.Value => list(line).len() == 2 && list(line).all({ t => num(t).is_some() }) }
         if !lines.is_array() || !list(lines).all({ line => is_pair(line) }) { return .Some("voice.lines must be a list of [start, end] seconds") }
     }
     .None
@@ -169,8 +170,10 @@ priv fn Score.missing_narration(s: Score) -> Option<str> {
     let is_voice_on = !keys_of(s.audio).contains("voice") || truthy(get(s.audio, "voice"))
     if name.is_empty() || !is_voice_on || s.live_lanes { return .None }
     let is_off = get(get(s.choices, name), "set").as_str() == Option.Some("off")
-    let is_heard = { row: std.json.Value => get(row, "name").as_str() == Option.Some(name) && !is_true(row, "_off") && !is_true(row, "muted") && !s.muted.contains(get(row, "track").as_str() ?? "\0") }
-    if !is_off && s.rows("sfx").any({ row => is_heard(row) }) { return .None }
+    for row in s.rows("sfx") {
+        let is_silent = is_off || is_true(row, "_off") || is_true(row, "muted") || s.muted.contains(get(row, "track").as_str() ?? "\0")
+        if !is_silent && get(row, "name").as_str() == Option.Some(name) { return .None }
+    }
     .Some("\"voice\" is enabled with narration \"$name\" but sfx has no active \"$name\" clip: the mix only plays \"$name\" via an sfx row named \"$name\" (run bun run voice:assemble, add a \"$name\" clip to sfx, or set \"voice\": false)")
 }
 
@@ -179,13 +182,14 @@ test "only filters that stay on their clip are let through" {
     for bad in ["", "amovie=x.wav", "lowpass=", "lowpass;anullsrc", "lowpass=f=300,amovie=a", "lowpass=f='1'", "low", " lowpass", "volume highpass"] { assert !is_filter(bad) }
 }
 
+priv fn row_fault(doc: str) -> str { bad_row("sfx", json_of(doc)) ?? "" }
+
 test "the first fault of a row is named with its place" {
-    let row = { doc: str => bad_row("sfx", std.json.Value.parse(doc) ?? std.json.Value.Null) ?? "" }
-    assert row("{\"name\":\"a\",\"at\":0,\"gain\":0}") == ""
-    assert row("{\"name\":\"a\",\"gain\":0}") == " has no at: bun run check names every fault and where"
-    assert row("{\"name\":\"a\",\"at\":-1,\"gain\":0}") == ".at must be >= 0 (got -1)"
-    assert row("{\"name\":\"a\",\"at\":1,\"gain\":0,\"pan\":2}") == ".pan must be between -1 and 1"
-    assert row("{\"name\":\"a\",\"at\":1,\"gain\":0,\"voiceFilter\":\"robot\"}") == ".voiceFilter unknown: 'robot'"
-    assert row("{\"name\":\"a\",\"at\":1,\"gain\":0,\"try\":[1]}") == ".try must be a list of sound names"
-    assert row("{\"name\":\"a\",\"at\":1,\"gain\":0,\"filters\":[\"amovie=x\"]}") == " Unsafe or invalid ffmpeg audio filter: 'amovie=x'"
+    assert row_fault("{\"name\":\"a\",\"at\":0,\"gain\":0}") == ""
+    assert row_fault("{\"name\":\"a\",\"gain\":0}") == " has no at: bun run check names every fault and where"
+    assert row_fault("{\"name\":\"a\",\"at\":-1,\"gain\":0}") == ".at must be >= 0 (got -1)"
+    assert row_fault("{\"name\":\"a\",\"at\":1,\"gain\":0,\"pan\":2}") == ".pan must be between -1 and 1"
+    assert row_fault("{\"name\":\"a\",\"at\":1,\"gain\":0,\"voiceFilter\":\"robot\"}") == ".voiceFilter unknown: 'robot'"
+    assert row_fault("{\"name\":\"a\",\"at\":1,\"gain\":0,\"try\":[1]}") == ".try must be a list of sound names"
+    assert row_fault("{\"name\":\"a\",\"at\":1,\"gain\":0,\"filters\":[\"amovie=x\"]}") == " Unsafe or invalid ffmpeg audio filter: 'amovie=x'"
 }

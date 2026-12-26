@@ -93,14 +93,17 @@ test "a stretch whose sides cancel is found" {
     assert loss > 0.0 && loss < 3.0
 }
 
+priv fn made_tone(path: str, tone: str) needs { std.sys.Clock, std.sys.Process } fails { Fault } {
+    let _ = tool("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=$tone:s=48000:d=3", "-c:a", "pcm_f32le", path.clone()], 60)?
+}
+
 test "real files are folded and split at 300 Hz" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let dir = std.r#test.TempDir.with_prefix("mc-listen-")?
         defer dir.close_quiet()
         let (voice, rest) = (js.path.resolve(dir.path(), "v.wav"), js.path.resolve(dir.path(), "r.wav"))
-        let made = { path: str, tone: str => let _ = tool("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=$tone:s=48000:d=3", "-c:a", "pcm_f32le", path], 60)? }
-        made(voice, "0.1*sin(2*PI*1000*t)|0.1*sin(2*PI*1000*t)")?
-        made(rest, "0.3*sin(2*PI*80*t)|-0.3*sin(2*PI*80*t)")?
+        made_tone(voice, "0.1*sin(2*PI*1000*t)|0.1*sin(2*PI*1000*t)")?
+        made_tone(rest, "0.3*sin(2*PI*80*t)|-0.3*sin(2*PI*80*t)")?
         let s = Stems { voice, rest, cues: [], is_kept: false }
         let m = in_one_speaker(s, curve_of(voice, 3.0)?, curve_of(rest, 3.0)?, dir.path(), 3.0)?
         assert m.voice == 0.0 && m.stretches.len() == 1 && m.stretches[0].stem == "rest"

@@ -60,6 +60,8 @@ priv fn native_of(said: str) -> (std.json.Value, str) {
     (.Null, if said.trim().is_empty() { "empty" } else { "text" })
 }
 
+priv fn vendor_rules(options: Vec<str>, words: u64) -> args.Rules { args.Rules { help: VENDOR_HELP, options: options.clone(), words: .Some(words) } }
+
 priv fn vendor(root: str, argv: Vec<str>) -> u8
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { args.Halt, Fault, std.sys.IoError }
 {
@@ -71,9 +73,8 @@ priv fn vendor(root: str, argv: Vec<str>) -> u8
     let native: Vec<str> = if split is .Some(at) { rest[at + 1..].to_vec() } else { [] }
     let home = js.path.resolve(root, "third-party/ffmpeg-skill")
     let contract = js.path.resolve(home, "scripts/_contract.py")
-    let read = { options: Vec<str>, words: u64 => args.read(args.Rules { help: VENDOR_HELP, options, words: .Some(words) }, controls)? }
     if tool == "contract" {
-        let _ = read([], 0)
+        let _ = args.read(vendor_rules([], 0), controls)?
         let words = [contract]
         words.append_cloned(native)
         fail hand_on(words)
@@ -81,16 +82,16 @@ priv fn vendor(root: str, argv: Vec<str>) -> u8
     let inventory = hand_on([contract.clone(), "--static"])
     if inventory.code != 0 { fail inventory }
     let specs = js.json.list(js.json.get(std.json.Value.parse(inventory.out) ?? .Null, "tools"))
-    let spec = { name: str => specs.find { s => text(s, "name") == name } }
     if tool == "schema" {
-        let given = read([], 1)
+        let given = args.read(vendor_rules([], 1), controls)?
         if !native.is_empty() { fail bad_vendor_use("schema takes one tool name before any -- separator") }
-        let .Some(found) = spec(given.words.get_cloned(0) ?? "") else { fail bad_vendor_use("schema needs a native tool name, e.g. schema cut") }
+        let asked = given.words.get_cloned(0) ?? ""
+        let .Some(found) = specs.find({ s => text(s, "name") == asked }) else { fail bad_vendor_use("schema needs a native tool name, e.g. schema cut") }
         say(js.stringify(found, 2) ?? "{}")
         return 0
     }
     if tool == "list" {
-        let given = read(["--json"], 0)
+        let given = args.read(vendor_rules(["--json"], 0), controls)?
         if !native.is_empty() { fail bad_vendor_use("list takes no native arguments") }
         let taken = read_json(js.path.resolve(home, "adoption.json"))?
         let rows: Vec<std.json.Value> = [object([
@@ -100,10 +101,10 @@ priv fn vendor(root: str, argv: Vec<str>) -> u8
         say(if given.has("--json") { js.stringify(row(rows), 2) ?? "[]" } else { std.text.join(["${text(r, "name")}: ${text(r, "adoption")}\n  ${text(r, "summary")}" for r in rows], "\n") })
         return 0
     }
-    if tool != "doctor" && spec(tool).is_none() { fail bad_vendor_use("unknown native tool $tool") }
+    if tool != "doctor" && !specs.any({ s => text(s, "name") == tool }) { fail bad_vendor_use("unknown native tool $tool") }
     let script = if tool == "doctor" { contract } else { js.path.resolve(home, "scripts/$tool.py") }
     if tool != "doctor" && (controls.any({ w => w == "-h" || w == "--help" }) || controls.get_cloned(0) == Option.Some("help")) { fail hand_on([script, "--help"]) }
-    let given = read(["--out DIR", "--minutes N"], 0)
+    let given = args.read(vendor_rules(["--out DIR", "--minutes N"], 0), controls)?
     let minutes = if given.value("--minutes") is .Some(raw) { args.number("--minutes", raw, args.Range { min: 1.0 / 60.0, max: 1440.0 })? } else { 5.0 }
     let out = js.path.absolute(given.value("--out") ?? "renders/media/ffmpeg/$tool")?
     if tool != "doctor" && split.is_none() { fail bad_vendor_use("native arguments require a -- separator") }

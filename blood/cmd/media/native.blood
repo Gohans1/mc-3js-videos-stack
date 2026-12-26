@@ -106,6 +106,11 @@ priv fn tags_of(said: str) -> Vec<std.json.Value> {
     out
 }
 
+/// What the tool printed.
+priv fn said_by(k: Keep) -> str needs { std.sys.Fs } fails { Fault } {
+    std.sys.Fs.read_text(k.at("native.stdout.txt")) catch { _ => fail Fault { why: "the tool's answer is not UTF-8; inspect native.stdout.txt" } }
+}
+
 priv fn native(t: Tool, argv: Vec<str>, mut k: Keep)
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError }
 {
@@ -119,7 +124,6 @@ priv fn native(t: Tool, argv: Vec<str>, mut k: Keep)
     for (key, path) in [("modelSha256", a.model), ("projectorSha256", a.projector), ("soundfontSha256", a.soundfont)] { if path is .Some(p) { about.set(key, .Str(digest(p)?)) } }
     k.report.set("backend", about.v.clone())
     let audio = k.at("input.wav")
-    let said = { => std.sys.Fs.read_text(k.at("native.stdout.txt")) catch { _ => fail Fault { why: "the tool's answer is not UTF-8; inspect native.stdout.txt" } } }
     if ["denoise", "ced", "fingerprint", "caption"].contains(t.id) {
         let words: Vec<str> = ["ffmpeg", "-v", "error", "-nostdin", "-ss", py.number(a.start), "-i", source.clone(), "-vn"]
         let length = if a.end is .Some(end) { Option.Some(end - a.start) } else if t.id == "fingerprint" { .Some(a.length) } else { .None }
@@ -136,7 +140,7 @@ priv fn native(t: Tool, argv: Vec<str>, mut k: Keep)
         },
         "ced" => {
             k.run([program, "classify", a.model ?? "", audio, "--top-k", "${a.top_k}", "--threads", "${a.threads}"], "native.stdout.txt", 1800)?
-            let tags = tags_of(said())
+            let tags = tags_of(said_by(k)?)
             if tags.is_empty() { fail Fault { why: "CED returned no recognizable scores; inspect native.stdout.txt" } }
             k.report.set("tags", row(tags))
         },

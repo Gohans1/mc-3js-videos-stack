@@ -10,23 +10,24 @@ priv fn guard(film: str, rel: str, text: str) needs { std.sys.Fs } fails { std.s
     std.sys.write_text("$film/.studio/collaboration/${files.sha256(std.bytes.of_str(rel))}.json", text)?
 }
 
+priv fn at(film: str, name: str) -> str { "$film\\src\\timeline\\$name.json" }
+
 test "only what is asked for changes, and what a person edited waits to be named" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("timeline-")?
         defer dir.close_quiet()
         let film = js.path.resolve(dir.path(), "")
-        let at = { name: str => "$film\\src\\timeline\\$name.json" }
         std.sys.Fs.make_dir_all("$film/src/timeline")?
-        for (name, text) in [("Cam", CAST), ("shots", "[{ \"t\": 0 }]"), ("props", PROPS), ("cast", CAST)] { std.sys.write_text(at(name), text)? }
+        for (name, text) in [("Cam", CAST), ("shots", "[{ \"t\": 0 }]"), ("props", PROPS), ("cast", CAST)] { std.sys.write_text(at(film, name), text)? }
         format(film, ["cast"])?
-        assert std.sys.Fs.read_text(at("cast"))? == CAST_FORMATTED && std.sys.Fs.read_text(at("props"))? == PROPS
+        assert std.sys.Fs.read_text(at(film, "cast"))? == CAST_FORMATTED && std.sys.Fs.read_text(at(film, "props"))? == PROPS
         guard(film, "src/timeline/cam.json", "{\"guards\":[{\"path\":[],\"value\":[]}]}")?
         guard(film, "src/timeline/shots.json", "{corrupt json")?
         format(film, [])?
-        assert std.sys.Fs.read_text(at("Cam"))? == CAST && std.sys.Fs.read_text(at("shots"))? == "[{ \"t\": 0 }]"
-        assert std.sys.Fs.read_text(at("props"))? == "{\"crate\": [{\"t\": 0, \"at\": [0, 0, 0]}]}\n"
+        assert std.sys.Fs.read_text(at(film, "Cam"))? == CAST && std.sys.Fs.read_text(at(film, "shots"))? == "[{ \"t\": 0 }]"
+        assert std.sys.Fs.read_text(at(film, "props"))? == "{\"crate\": [{\"t\": 0, \"at\": [0, 0, 0]}]}\n"
         format(film, ["CAM"])?
-        assert std.sys.Fs.read_text(at("Cam"))? == CAST_FORMATTED
+        assert std.sys.Fs.read_text(at(film, "Cam"))? == CAST_FORMATTED
         assert std.sys.Fs.list("$film/src/timeline")?.any { e => e.name == "Cam.json" }
     }
 }

@@ -87,18 +87,23 @@ priv fn env_of(job: Job, folder: str) -> Vec<str> needs { std.sys.Env } fails { 
     } catch { _ => fail std.sys.io(.Invalid, "the environment") }
 }
 
+priv fn shell_job(out: str, words: str, minutes: f64, file: Option<str>) -> Ran
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError }
+{
+    run_job(Job { tool: "t", command: ["cmd", "/d", "/c", words.clone()], out: out.clone(), minutes, stdout_file: file })?
+}
+
 test "a run keeps its log, its result and what it was, and ends at its deadline" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("media-job-")?
         defer dir.close_quiet()
-        let job = { words: str, minutes: f64, file: Option<str> => run_job(Job { tool: "t", command: ["cmd", "/d", "/c", words.clone()], out: dir.path(), minutes, stdout_file: file })? }
-        let good = job("echo hello& echo said>&2", 1.0, .None)
+        let good = shell_job(dir.path(), "echo hello& echo said>&2", 1.0, .None)?
         assert good.status == "completed" && good.code() == 0 && good.names() == ["process.log"]
         assert std.sys.Fs.read_text("${good.folder}/process.log")?.contains("hello") && std.sys.Fs.read_text("${good.folder}/process.log")?.contains("said")
         assert text(read_json("${good.folder}/job.json")?, "status") == "completed"
-        let kept = job("echo {}& exit 3", 1.0, .Some("native.json"))
+        let kept = shell_job(dir.path(), "echo {}& exit 3", 1.0, .Some("native.json"))?
         assert kept.status == "failed" && js.json.whole(kept.report.v, "exitCode") == Option.Some(3) && std.sys.Fs.read_text("${kept.folder}/native.json")?.trim() == "{}"
-        let late = job("ping -n 20 127.0.0.1", 0.01, .None)
+        let late = shell_job(dir.path(), "ping -n 20 127.0.0.1", 0.01, .None)?
         assert late.status == "timed_out" && late.code() == 1
         let none = run_job(Job { tool: "t", command: ["no-such-program"], out: dir.path(), minutes: 1.0 })?
         assert none.status == "failed" && js.json.str(none.report.v, "error").is_some()

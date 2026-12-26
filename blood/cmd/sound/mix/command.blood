@@ -151,11 +151,7 @@ priv fn Score.measured(mut s: Score, kind: str, index: u64) -> std.json.Value
     let open = said.rfind("{") ?? said.len()
     let close = said.rfind("}") ?? said.len()
     let stats = if open < close { std.json.Value.parse(said[open..close + 1]) ?? std.json.Value.Null } else { std.json.Value.Null }
-    let finite = { key: str =>
-        let x = py.float(get(stats, key).as_str() ?? "") ?? std.f64.NAN
-        if x.is_finite() { real(x) } else { std.json.Value.Null }
-    }
-    object([("loudness", finite("input_i")), ("peak", finite("input_tp"))])
+    object([("loudness", finite(py.float(get(stats, "input_i").as_str() ?? "") ?? std.f64.NAN)), ("peak", finite(py.float(get(stats, "input_tp").as_str() ?? "") ?? std.f64.NAN))])
 }
 
 /// The studio's own mix, whose voice and options it plays live.
@@ -181,6 +177,8 @@ priv fn Score.raw(mut s: Score, named: str, live: bool) needs { std.sys.Clock, s
 /// A row and whether it is a bed.
 priv struct Placed { is_bed: bool, row: std.json.Value }
 
+priv fn has_choice(choices: Map<str, Vec<str>>, row: std.json.Value) -> bool { (choices.lookup(get(row, "name").as_str() ?? "") ?? []).len() > 1 }
+
 /// Builds the mix without every sound that has options, then a stem for each option of each over the stretch where it plays, so the
 /// studio switches between them at once. Answers `trials.json`, which says where they are.
 priv fn Score.trials(mut s: Score, out: str, stems: str) -> str
@@ -199,14 +197,13 @@ priv fn Score.trials(mut s: Score, out: str, stems: str) -> str
             choices.insert(name, all)
         }
     }
-    let is_tried = { row: std.json.Value => (choices.lookup(get(row, "name").as_str() ?? "") ?? []).len() > 1 }
     let scene = s.scene(beds, sfx, s.end, true)?
     let used = Used.none()
-    let _ = s.build(out, beds.filter({ b => !is_tried(b) }), sfx.filter({ e => !is_tried(e) }), How {}, .Some(scene.clone()), mut used)?
+    let _ = s.build(out, beds.filter({ b => !has_choice(choices, b) }), sfx.filter({ e => !has_choice(choices, e) }), How {}, .Some(scene.clone()), mut used)?
     let sources = s.credits()?
     remove_folder(stems)
     let trials: Vec<(str, std.json.Value)> = []
-    for (name, group) in groups {
+    for (name, group) in groups.entries() {
         let all = choices.lookup(name) ?? []
         if all.len() < 2 { continue }
         let span = Span { from: std.f64.INFINITY, to: -std.f64.INFINITY }

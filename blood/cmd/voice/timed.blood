@@ -33,6 +33,8 @@ priv enum Timing {
 
 priv struct Job { audio: Vec<str>, lang: Option<str>, langs: Vec<(str, str)> }
 
+priv fn unfinished(why: str) -> Timing { .Failed { why: "did not finish ($why)", said: "" } }
+
 /// Times the words of `job.audio` when it is this program's turn on the GPU. `python` is what `model_python` answered.
 priv fn time_words(film: str, job: Job, python: str) -> Timing
     needs { gpu_lock.Caller, gpu_lock.Machine, proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks }
@@ -41,7 +43,6 @@ priv fn time_words(film: str, job: Job, python: str) -> Timing
     let minutes = 20 + 3 * job.audio.len()
     let on_cpu = std.text.lower((std.sys.Env.var("ASR_DEVICE") ?? "").trim()) == "cpu"
     let ask = gpu_lock.Ask { film: js.path.name(film), what: "voice:align", min_free_vram_mb: .Some(2000), bypass: on_cpu }
-    let failed = { why: str => Timing.Failed { why: "did not finish ($why)", said: "" } }
     let said = try {
         let langs = std.json.object()
         for (path, lang) in job.langs { langs.push(path, .Str(lang.clone())) }
@@ -52,10 +53,10 @@ priv fn time_words(film: str, job: Job, python: str) -> Timing
         cmd.env = proc.env_with(std.sys.EnvPatch.new().set("ASR_LANGS", if job.langs.is_empty() { "" } else { std.json.encode(langs.finish()) })?.set("PYTHONUTF8", "1")?.set("PYTHONIOENCODING", "utf-8")?)?
         gpu_lock.with_gpu(ask, { _ => proc.run_listening(cmd, minutes * 60)? })?
     } catch {
-        m: repo.Missing => return failed(m.text()),
-        gpu_lock.NoTurn { text, .. } => return failed(text),
-        std.sys.IoError { kind, .. } => return failed("$program: ${kind.message()}"),
-        std.Malformed { .. } => return failed("the environment is not UTF-8"),
+        m: repo.Missing => return unfinished(m.text()),
+        gpu_lock.NoTurn { text, .. } => return unfinished(text),
+        std.sys.IoError { kind, .. } => return unfinished("$program: ${kind.message()}"),
+        std.Malformed { .. } => return unfinished("the environment is not UTF-8"),
     }
     if said.code == Option.Some(0) { return .Done }
     let lines: Vec<str> = [l.clone() for l in said.err.trim().lines()]

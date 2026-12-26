@@ -40,21 +40,24 @@ priv fn all_tools(root: str) -> Vec<Tool> needs { std.sys.Env, std.sys.Fs } fail
     [Tool { id: id.clone(), about, home: js.path.resolve(home, id) } for (id, about) in js.json.entries(read_json(js.path.resolve(root, "scripts/media/tools.json"))?)]
 }
 
+priv fn Doc.is_ready(d: Doc) -> bool { js.json.truthy(js.json.get(d.v, "installed")) }
+
+priv fn add_group(mut lines: Vec<str>, label: str, names: Vec<str>) {
+    let shown: Vec<str> = [match id { "ffmpeg" => "ffmpeg (ffmpeg list / schema <tool>)", "qc" => "qc (--contract)", "timeline" => "timeline (OTIO)", _ => id.clone() } for id in names]
+    if !shown.is_empty() { lines.push("  ${js.text.pad_end("$label:", 9)}${std.text.join(shown, ", ")}") }
+}
+
 /// The lines of the help that name every tool.
 priv fn tool_lines(tools: Vec<Tool>) -> str {
     let ids: Vec<str> = [t.id.clone() for t in tools]
     ids.push("ffmpeg")
     let lines: Vec<str> = []
-    let line = { label: str, names: Vec<str> =>
-        let shown: Vec<str> = [match id { "ffmpeg" => "ffmpeg (ffmpeg list / schema <tool>)", "qc" => "qc (--contract)", "timeline" => "timeline (OTIO)", _ => id.clone() } for id in names]
-        if !shown.is_empty() { lines.push("  ${js.text.pad_end("$label:", 9)}${std.text.join(shown, ", ")}") }
-    }
     let grouped: Vec<str> = []
     for (label, names) in GROUPS {
-        line(label, [id.clone() for id in names.split(" ") if ids.contains(id)])
+        add_group(mut lines, label, [id.clone() for id in names.split(" ") if ids.contains(id)])
         grouped.append_move(names.split(" "))
     }
-    line("Other", [id.clone() for id in ids if !grouped.contains(id)])
+    add_group(mut lines, "Other", [id.clone() for id in ids if !grouped.contains(id)])
     std.text.join(lines, "\n")
 }
 
@@ -140,18 +143,16 @@ priv fn catalogue(tools: Vec<Tool>, asked: Option<str>, is_checked: bool, is_jso
         }
         rows.push(own)
     }
-    let is_ready = { d: Doc => js.json.truthy(js.json.get(d.v, "installed")) }
     if is_json { say(js.stringify(row([d.v.clone() for d in rows]), 2) ?? "[]") } else {
         for d in rows {
-            let state = if !is_checked { "" } else if !is_ready(d) { " (needs setup)" } else if text(d.v, "id") == "ffmpeg" { " (runtime ready; media ffmpeg doctor for capabilities)" } else if js.json.str(d.v, "binary").is_some() { " (setup complete; run tool to verify runtime)" } else { " (packages ready; model availability is separate)" }
+            let state = if !is_checked { "" } else if !d.is_ready() { " (needs setup)" } else if text(d.v, "id") == "ffmpeg" { " (runtime ready; media ffmpeg doctor for capabilities)" } else if js.json.str(d.v, "binary").is_some() { " (setup complete; run tool to verify runtime)" } else { " (packages ready; model availability is separate)" }
             say("${text(d.v, "id")}: ${text(d.v, "name")} \u{2014} ${text(d.v, "summary")}$state\n  ${text(d.v, "source")}")
         }
     }
-    !is_checked || rows.all { d => is_ready(d) }
+    !is_checked || rows.all { d => d.is_ready() }
 }
 
 test "names and the help's lines" {
     assert package_name("tapnet[torch] @ git+https://x") == "tapnet" && package_name("rfdetr==1.12.1") == "rfdetr" && package_name("numpy") == "numpy"
-    let tool = { id: str => Tool { id: id.clone(), about: .Null, home: "" } }
-    assert tool_lines([tool("ocr"), tool("qc"), tool("new")]) == "  Visual:  ocr\n  Finish:  ffmpeg (ffmpeg list / schema <tool>), qc (--contract)\n  Other:   new"
+    assert tool_lines([Tool { id: id.clone(), about: .Null, home: "" } for id in ["ocr", "qc", "new"]]) == "  Visual:  ocr\n  Finish:  ffmpeg (ffmpeg list / schema <tool>), qc (--contract)\n  Other:   new"
 }

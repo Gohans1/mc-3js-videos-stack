@@ -66,10 +66,9 @@ priv fn one(video: str, to: str, seek: f64, how: How, from: From) -> f64 needs {
 /// Writes the picture that begins at `seek` to `to` and answers its second. Some files seek to the group of pictures
 /// after the asked one: then it decodes from five seconds before, and at last from the start.
 pub fn extract(video: str, to: str, seek: f64, how: How) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Trouble } {
-    let is_it = { at: f64 => (at - seek).abs() <= SAME }
     if how.exact is .Some(n) {
         let at = one(video, to, seek, how, .Start)?
-        if is_it(at) { return at }
+        if (at - seek).abs() <= SAME { return at }
         std.sys.Fs.remove(to) ?? ()
         fail Trouble { why: "could not decode exact frame $n at ${py.general(seek)} source seconds" }
     }
@@ -77,11 +76,11 @@ pub fn extract(video: str, to: str, seek: f64, how: How) -> f64 needs { std.sys.
     if seek > 6.0 { tries.push(.Before { second: seek - 5.0 }) }
     for from in tries {
         let got = try one(video, to, seek, how, from)
-        if got is .Ok(at) { if is_it(at) { return at } }
+        if got is .Ok(at) { if (at - seek).abs() <= SAME { return at } }
         std.sys.Fs.remove(to) ?? ()
     }
     let at = one(video, to, seek, how, .Start)?
-    if is_it(at) { return at }
+    if (at - seek).abs() <= SAME { return at }
     std.sys.Fs.remove(to) ?? ()
     fail Trouble { why: "could not decode the expected frame at ${py.general(seek)} source seconds" }
 }

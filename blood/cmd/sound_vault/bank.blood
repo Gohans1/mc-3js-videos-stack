@@ -65,18 +65,20 @@ priv fn add_earshot(at: Places, mut book: Book) needs { std.sys.Clock, std.sys.E
         let from = js.json.get(row, "source")
         let is_fit = !js.json.entries(from).is_empty()
         let role = match id { "downlifter/air_fall" | "downlifter/flange_air" => "downlifter", "riser/air" => "riser", "whoosh_fast/crisp" => "whoosh", "cut_hit/kick" => "impact", _ => "" }
-        let optional = { t: str => if t.is_empty() { std.json.Value.Null } else { .Str(t.clone()) } }
         book.rows.insert(name, object([
             ("title", .Str(if text(from, "title").is_empty() { capital(id.replace("_", " ").replace("/", " · ")) } else { "${text(from, "title")} (fit)" }))
             ("license", .Str(if is_fit { "${text_or(from, "license", "CC0 1.0")} (Earshot fit)" } else { "Earshot Forge (Synthesized / CC0)" }))
             ("for", .Str(if note_of(row).is_empty() { text(row, "category") } else { note_of(row) }))
-            ("source", .Str("earshot")), ("kind", .Str("sfx")), ("origin", .Str("synth")), ("url", optional(text(from, "url"))), ("role", optional(role))
+            ("source", .Str("earshot")), ("kind", .Str("sfx")), ("origin", .Str("synth")), ("url", filled(text(from, "url"))), ("role", filled(role))
         ]))
     }
     if count > 0 { let _ = bank(python, at, folder, ["render"], js.compact(missing.finish()) ?? "{}")? }
     book.save()?
     say("Earshot SFX: ${rows.len()} recipes ($count rendered, ${rows.len() - count} reused)")
 }
+
+/// Null for an empty text.
+priv fn filled(t: str) -> std.json.Value { if t.is_empty() { .Null } else { .Str(t.clone()) } }
 
 /// Recordings whose entry in the bank names no preview to download.
 priv fn freesound_preview(id: str) -> str {

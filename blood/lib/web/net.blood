@@ -140,9 +140,10 @@ pub fn is_public(address: str) -> bool {
     if (try std.sys.Ipv4Addr.parse(bare)) is .Ok(ip) { let o = ip.octets(); return is_public_v4(o[0], o[1], o[2]) }
     let .Ok(ip) = (try std.sys.Ipv6Addr.parse(bare)) else { return false }
     let o = ip.octets()
-    let starts = { count: u64 => (0..count).all { i => o[i] == 0 } }
-    if starts(15) && o[15] <= 1 { return false }
-    if starts(10) && ((o[10] == 255 && o[11] == 255) || (o[10] == 0 && o[11] == 0)) { return is_public_v4(o[12], o[13], o[14]) }
+    let zeros: u64 = 0
+    while zeros < 16 && o[zeros] == 0 { zeros += 1 }
+    if zeros >= 15 && o[15] <= 1 { return false }
+    if zeros >= 10 && ((o[10] == 255 && o[11] == 255) || (o[10] == 0 && o[11] == 0)) { return is_public_v4(o[12], o[13], o[14]) }
     if o[0] == 0 && o[1] == 0x64 && o[2] == 0xff && o[3] == 0x9b { return is_public_v4(o[12], o[13], o[14]) }
     if o[0] == 0x20 && o[1] == 0x02 { return is_public_v4(o[2], o[3], o[4]) }
     let is_kept = (o[0] & 0xfe) == 0xfc || (o[0] == 0xfe && (o[1] & 0xc0) == 0x80) || o[0] == 0xff || (o[0] == 0x20 && o[1] == 0x01 && o[2] == 0x0d && o[3] == 0xb8)

@@ -56,31 +56,30 @@ pub fn fit_encoded(raw: str, out: str, target: f64, encode: |str| -> str from { 
 /// for the true peak; `about_upload` adds what YouTube will do with it.
 pub fn level_report(l: ffmpeg.Loudness, target: f64, held: f64, drive: f64, about_upload: bool, is_silent_draft: bool) -> Vec<str> {
     let .Some(i) = l.integrated else { return [shown_level(l, is_silent_draft)] }
-    let g = { x: f64 => py.general(x) }
     let out: Vec<str> = ["${py.fixed(i, 1)} LUFS integrated, true peak ${py.fixed(l.peak, 1)} dBTP, loudness range ${py.fixed(l.range, 1)} LU"]
     let is_short = held > 1.0
-    let most = g(DRIVE_MAX)
+    let most = py.general(DRIVE_MAX)
     if is_short {
         let want = std.num.min(DRIVE_MAX, drive + (3.0 * held).ceil())
         let far = py.fixed(held, 1)
         let lever = if drive >= DRIVE_MAX {
             let scope = if about_upload { "the upload plays $far dB under audio.json lufs, nothing else wrong" } else { "the mix is $far dB under audio.json lufs" }
-            "drive is at +${g(drive)}, the most before bun run check warns the hits flatten. Either leave it ($scope) or raise drive past $most and listen whether the hits still land"
+            "drive is at +${py.general(drive)}, the most before bun run check warns the hits flatten. Either leave it ($scope) or raise drive past $most and listen whether the hits still land"
         } else {
-            "set audio.json drive to ${g(want)} (now ${g(drive)})${if want == DRIVE_MAX { ", the most before the hits flatten" } else { "" }}; its limiter takes the peaks, each dB buying a third to a half of one; then bun run mix again"
+            "set audio.json drive to ${py.general(want)} (now ${py.general(drive)})${if want == DRIVE_MAX { ", the most before the hits flatten" } else { "" }}; its limiter takes the peaks, each dB buying a third to a half of one; then bun run mix again"
         }
-        out.push("  stopped $far dB short so its true peak stays under ${g(ffmpeg.CEILING)} dBTP; louder: $lever")
+        out.push("  stopped $far dB short so its true peak stays under ${py.general(ffmpeg.CEILING)} dBTP; louder: $lever")
     } else if (i - target).abs() > 1.0 {
-        out.push("  ${py.fixed((i - target).abs(), 1)} LU ${if i > target { "over" } else { "under" }} audio.json lufs (${g(target)})")
+        out.push("  ${py.fixed((i - target).abs(), 1)} LU ${if i > target { "over" } else { "under" }} audio.json lufs (${py.general(target)})")
     }
     let room = ffmpeg.CEILING - l.peak
     if !is_short && drive > 0.0 && room.is_finite() && room >= DRIVE_WASTED_DB {
         let better = std.num.max(0.0, (drive - room).round_ties_even())
-        out.push("  true peak is ${py.fixed(room, 1)} dB under the ${g(ffmpeg.CEILING)} dBTP ceiling, so drive's limiter has nothing to make room for and only flattens the mix: set audio.json drive to ${g(better)} (now +${g(drive)}), then bun run mix again")
+        out.push("  true peak is ${py.fixed(room, 1)} dB under the ${py.general(ffmpeg.CEILING)} dBTP ceiling, so drive's limiter has nothing to make room for and only flattens the mix: set audio.json drive to ${py.general(better)} (now +${py.general(drive)}), then bun run mix again")
     }
-    if drive > DRIVE_MAX { out.push("  warning: audio.json drive is +${g(drive)} dB (over $most dB): heavy limiting crushes loud impacts into snare-like pops; keep drive <= $most dB") }
+    if drive > DRIVE_MAX { out.push("  warning: audio.json drive is +${py.general(drive)} dB (over $most dB): heavy limiting crushes loud impacts into snare-like pops; keep drive <= $most dB") }
     if !about_upload { return out }
-    let tube = g(YOUTUBE)
+    let tube = py.general(YOUTUBE)
     if i > YOUTUBE + 1.0 {
         out.push("  YouTube turns it down ${py.fixed(i - YOUTUBE, 1)} dB to $tube LUFS: the loudness bought with limiting is thrown away")
     } else if i < YOUTUBE - 1.0 {

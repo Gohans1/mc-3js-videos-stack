@@ -9,6 +9,12 @@ priv fn refusal(film: str, words: Vec<str>) -> str needs { std.sys.Env, std.sys.
     } catch { args.Halt { code, err, .. } => "$code $err" }
 }
 
+/// `refusal` once `src/edit.json` holds `edit`.
+priv fn refused_with(film: str, edit: str, words: Vec<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    std.sys.write_text("$film/src/edit.json", edit) ?? ()
+    refusal(film, words)
+}
+
 test "voice:gen refuses what cannot be made before it asks anybody" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("gen-")?
@@ -18,17 +24,16 @@ test "voice:gen refuses what cannot be made before it asks anybody" {
         assert refusal(film, ["--takes", "1"]).starts_with("2 --takes N makes") && refusal(film, ["--takes", "21", "--try", "01"]).starts_with("2 --takes requires")
         assert refusal(film, ["--guide", "g.wav", "01", "02"]).starts_with("2 --guide requires exactly") && refusal(film, ["--try"]).starts_with("2 --try needs")
         assert refusal(film, []).starts_with("1 src/edit.json is not valid JSON")
-        let with = { edit: str, words: Vec<str> => { std.sys.write_text("$film/src/edit.json", edit) ?? (); refusal(film, words) } }
-        assert with("{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\"Hi.\"},{\"id\":\"02\",\"text\":\"Yo.\"},{\"id\":\"03\",\"guide\":\"g.wav\"}]}", []).contains("Take \"02\", \"03\" has no voice")
-        assert with("{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\" \"}]}", []).contains("missing non-empty text")
-        assert with("{\"takes\":[{\"id\":\"01\"},{\"id\":\"01\"}]}", []).contains("Duplicate take id")
-        assert with("{\"takes\":[{\"id\":7}]}", []).contains("Invalid take id \"7\"")
-        assert with("{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\"a\",\"stability\":2}]}", []).contains("between 0 and 1")
-        assert with("{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"guide\":\"../g.wav\"}]}", []).contains("escapes film directory")
-        assert with("{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"guide\":\"g.wav\"}]}", []).contains("Guide audio file not found")
-        assert with("{\"takes\":[]}", ["09"]).starts_with("2 Unknown take id \"09\"")
+        assert refused_with(film, "{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\"Hi.\"},{\"id\":\"02\",\"text\":\"Yo.\"},{\"id\":\"03\",\"guide\":\"g.wav\"}]}", []).contains("Take \"02\", \"03\" has no voice")
+        assert refused_with(film, "{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\" \"}]}", []).contains("missing non-empty text")
+        assert refused_with(film, "{\"takes\":[{\"id\":\"01\"},{\"id\":\"01\"}]}", []).contains("Duplicate take id")
+        assert refused_with(film, "{\"takes\":[{\"id\":7}]}", []).contains("Invalid take id \"7\"")
+        assert refused_with(film, "{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\"a\",\"stability\":2}]}", []).contains("between 0 and 1")
+        assert refused_with(film, "{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"guide\":\"../g.wav\"}]}", []).contains("escapes film directory")
+        assert refused_with(film, "{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"guide\":\"g.wav\"}]}", []).contains("Guide audio file not found")
+        assert refused_with(film, "{\"takes\":[]}", ["09"]).starts_with("2 Unknown take id \"09\"")
         std.sys.Fs.make_dir_all("$film/voice/takes/01.mp3")?
-        assert with("{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\"a\"}]}", []).contains("directory or non-file")
+        assert refused_with(film, "{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\"a\"}]}", []).contains("directory or non-file")
     }
 }
 
@@ -50,10 +55,11 @@ test "a preview names every file and its cost, and the command that sends it" {
     assert again(["--dry-run", "02", "--film", "x", "--guide", "voice/my guide.wav"]) == "02 --guide \"voice/my guide.wav\" --yes"
 }
 
+priv fn line_of(id: str, voice: str) -> Line { Line { id: id.clone(), text: .Some("text $id"), voice: voice.clone(), model: .None, language: .None, speed: .None, stability: .None, guide: .None } }
+
 test "a take continues the lines of its own voice, by request while ElevenLabs knows it" {
     provide { std.sys.MemFs, std.sys.Clock.Test } {
-        let line = { id: str, voice: str => Line { id, text: .Some("text $id"), voice, model: .None, language: .None, speed: .None, stability: .None, guide: .None } }
-        let order = Order { film: "C:\\film", lines: [line("a", "v"), line("x", "w"), line("b", "v"), line("c", "v")], ids: ["b"], is_named: true, tries: 0, guide: .None, texts: .Null }
+        let order = Order { film: "C:\\film", lines: [line_of("a", "v"), line_of("x", "w"), line_of("b", "v"), line_of("c", "v")], ids: ["b"], is_named: true, tries: 0, guide: .None, texts: .Null }
         let now = now_ms()
         let known = std.json.Value.parse("{\"a\":{\"id\":\"ra\",\"at\":$now,\"voiceId\":\"v\",\"model\":\"eleven_v4\"},\"c\":{\"id\":\"rc\",\"at\":${now - 7000000},\"voiceId\":\"v\",\"model\":\"eleven_v4\"}}")?
         let wish = wish_of(order, 2, known)?

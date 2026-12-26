@@ -24,13 +24,14 @@ pub fn align(argv: Vec<str>)
     for word in given.words { if !named.contains(word) { named.push(word.clone()) } }
     let langs = given.values("--lang")
     let lang = if langs.is_empty() { Option<str>.None } else { .Some(langs[langs.len() - 1].clone()) }
-    let is_path = { word: str => word.contains("/") || word.contains("\\") || word.contains(".") }
     let paths: Vec<str> = [w.clone() for w in named if is_path(w)]
     let ids: Vec<str> = [w.clone() for w in named if !is_path(w)]
     if paths.is_empty() { align_takes(film, ids, lang)?; return }
     if !ids.is_empty() { fail refused("take ids (${names(ids)}) and file paths (${names(paths)}) in one run: align them in two runs") }
     align_files(film, paths, lang)?
 }
+
+priv fn is_path(word: str) -> bool { word.contains("/") || word.contains("\\") || word.contains(".") }
 
 priv fn align_files(film: str, paths: Vec<str>, lang: Option<str>)
     needs { gpu_lock.Caller, gpu_lock.Machine, proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks }

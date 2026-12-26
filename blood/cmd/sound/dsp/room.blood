@@ -258,13 +258,12 @@ test "a made room starts at its first echo and ends in silence" {
 }
 
 test "a clip's own reverb wins over the space around it, and that over the film's" {
-    let read = { text: str => std.json.Value.parse(text) ?? std.json.Value.Null }
-    let spaces = read("[{\"from\":0,\"space\":\"hall\"},{\"from\":2,\"to\":4,\"space\":\"cave\",\"wet\":0.5}]")
-    let film = read("{\"space\":\"outdoor\"}")
+    let spaces = json_of("[{\"from\":0,\"space\":\"hall\"},{\"from\":2,\"to\":4,\"space\":\"cave\",\"wet\":0.5}]")
+    let film = json_of("{\"space\":\"outdoor\"}")
     let none = std.json.Value.Null
     assert (clip_reverb(none, 3.0, spaces, film) ?? Reverb { space: "", wet: 0.0, delay_ms: 0.0 }).space == "cave"
     assert (clip_reverb(none, 5.0, spaces, film) ?? Reverb { space: "", wet: 0.0, delay_ms: 0.0 }).space == "hall"
     assert (clip_reverb(none, 5.0, none, film) ?? Reverb { space: "", wet: 0.0, delay_ms: 0.0 }).space == "outdoor"
-    assert clip_reverb(read("{\"space\":\"dry\"}"), 3.0, spaces, film).is_none()
+    assert clip_reverb(json_of("{\"space\":\"dry\"}"), 3.0, spaces, film).is_none()
     assert is_safe_space("ir/hall.wav") && !is_safe_space("../hall.wav") && !is_safe_space("C:/a.wav") && !is_safe_space("")
 }

@@ -137,18 +137,21 @@ priv fn test_tone(path: str, source: str, seconds: str) needs { std.sys.Clock, s
     let _ = ffmpeg.run("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=$source:s=44100:d=$seconds", "-c:a", "libvorbis", path.clone()], 60)?
 }
 
+priv fn sorted_by(root: str, some: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text("$root/scripts/sound-raw.json", "{\"sources\":{\"kenney\":{\"licence\":\"CC0 1.0\",\"prefix\":\"ken\",\"skip\":\"(^|/)Preview[^/]*$$\",\"titleDrop\":\"(?i:(?<![a-z])(efx|int)(?![a-z]))\",\"maxSeconds\":1,\"packs\":[{\"id\":\"ui\",\"key\":\"ui\",\"title\":\"UI\",\"page\":\"https://kenney.nl/ui\",\"sort\":[$some]}]}}}")?
+}
+
 test "a pack is filed by its rules, levelled, named, cut at silences, and what no rule takes leaves" {
     provide { std.sys.Host, std.tasks.PoolTasks, proc.Kernel } {
         let dir = std.r#test.TempDir.with_prefix("sound-vault-")?
         defer dir.close_quiet()
         let root = js.path.posix(dir.path())
         let pack = "$root/ext/sound-raw/kenney/ui"
-        let tone = { name: str, level: str, hz: str, seconds: str => test_tone("$pack/$name", "$level*sin(2*PI*$hz*t)", seconds)? }
         for (name, level, hz, seconds) in [
             ("Audio/click_001.ogg", "0.7079", "660", "0.2"), ("Audio/click_002.ogg", "0.03162", "880", "0.2"), ("Audio/error_001.ogg", "0.7079", "220", "0.2")
             ("Audio/round_1.ogg", "0.7079", "660", "0.2"), ("Audio/round_2.ogg", "0.7079", "660", "0.2"), ("Audio/drone_001.ogg", "0.7079", "110", "2.5")
             ("Lib/EFX INT Rope,creak,taut 03.M.ogg", "0.7079", "660", "0.2"), ("Preview.ogg", "0.7079", "660", "0.2")
-        ] { tone(name, level, hz, seconds) }
+        ] { test_tone("$pack/$name", "$level*sin(2*PI*$hz*t)", seconds)? }
         test_tone("$pack/Lib/shots_01.ogg", "sin(2*PI*440*t)*(0.3*lt(mod(t\\,0.9)\\,0.3)*lt(t\\,1.5)+0.003*between(t\\,2.0\\,2.1))", "2.3")?
         std.sys.write_text("$pack/.pack.json", "{}")?
         std.sys.Fs.make_dir_all("$root/scripts")?
@@ -158,21 +161,19 @@ test "a pack is filed by its rules, levelled, named, cut at silences, and what n
             "{\"match\":\"/round_\",\"category\":\"voices\",\"takes\":false,\"for\":\"an announcer\"}", "{\"match\":\"(?i:rope)\",\"category\":\"foley\",\"for\":\"a rope\"}"
             "{\"match\":\"/shots_\",\"category\":\"weapons\",\"for\":\"a shot\"}", "{\"match\":\"/drone_\",\"category\":\"sci-fi\",\"for\":\"a drone\"}"
         ]
-        let list = { some: str => std.sys.write_text("$root/scripts/sound-raw.json", "{\"sources\":{\"kenney\":{\"licence\":\"CC0 1.0\",\"prefix\":\"ken\",\"skip\":\"(^|/)Preview[^/]*$$\",\"titleDrop\":\"(?i:(?<![a-z])(efx|int)(?![a-z]))\",\"maxSeconds\":1,\"packs\":[{\"id\":\"ui\",\"key\":\"ui\",\"title\":\"UI\",\"page\":\"https://kenney.nl/ui\",\"sort\":[$some]}]}}}")? }
         let at = Places { root: root.clone(), local: "$root/vault", external: "$root/ext", downloads: "$root/none" }
         let own = Parts { has_earshot: false, has_freesound: false, has_music: false }
-        list(std.text.join(rules, ","))
+        sorted_by(root, std.text.join(rules, ","))?
         let _ = build(at, own)?
         let book = document("$root/vault/sound/SOURCES.json")?
-        let of = { name: str, key: str => text(js.json.get(book, name), key) }
-        assert of("ken-ui-click-002", "family") == "ken-ui-click" && of("ken-ui-round-1", "title") == "Round 1" && of("ken-ui-round-1", "family") == ""
-        assert of("ken-ui-efx-int-rope-creak-taut-03", "title") == "Rope, creak, taut" && of("ken-ui-error-001", "title") == "Error beep"
+        assert text(js.json.get(book, "ken-ui-click-002"), "family") == "ken-ui-click" && text(js.json.get(book, "ken-ui-round-1"), "title") == "Round 1" && text(js.json.get(book, "ken-ui-round-1"), "family") == ""
+        assert text(js.json.get(book, "ken-ui-efx-int-rope-creak-taut-03"), "title") == "Rope, creak, taut" && text(js.json.get(book, "ken-ui-error-001"), "title") == "Error beep"
         assert book.get("ken-ui-drone-001") is .None && book.get("ken-ui-shots-01-take-2") is .Some(_) && book.get("ken-ui-shots-01-take-3") is .None
         let quiet: f64 = 0.0
         for x in wav.peaks("$root/vault/sound/sfx/clicks/ken-ui-click-002.wav", 0.02, 3)? ?? [] { quiet = std.num.max(quiet, x) }
         assert quiet > 0.8 && quiet < 0.92
         assert js.json.entries(document("$root/vault/sound/PEAKS.json")?).len() == js.json.entries(book).len()
-        list(rules[0].clone())
+        sorted_by(root, rules[0])?
         let _ = build(at, own)?
         assert document("$root/vault/sound/SOURCES.json")?.get("ken-ui-error-001") is .None && !files.exists("$root/vault/sound/sfx/notifications/ken-ui-error-001.wav")
     }

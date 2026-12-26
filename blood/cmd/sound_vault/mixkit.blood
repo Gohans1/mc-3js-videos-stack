@@ -69,6 +69,10 @@ priv fn mixkit(v: vault.Vault) needs { std.sys.Clock, std.sys.Fs, std.sys.Proces
     say("${all.len()} WAVs verified in $folder; $count downloaded.")
 }
 
+priv fn category_of(s: std.json.Value) -> str { js.json.str(s, "category") ?? mixkit_category(text(s, "id"), text(s, "role")) }
+
+priv fn limit_of(s: std.json.Value) -> f64 { js.json.number(s, "maxSeconds") ?? MIXKIT_MOST_S }
+
 priv fn add_mixkit(at: Places, mut book: Book)
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { Fault, ffmpeg.Failed, std.sys.IoError, web.Down }
 {
@@ -78,12 +82,11 @@ priv fn add_mixkit(at: Places, mut book: Book)
         if kept.find_index({ k => text(k, "id") == text(s, "id") }) is .Some(i) { kept[i] = s.clone() } else { kept.push(s.clone()) }
     }
     let folder = js.path.resolve(at.local, "sfx/mixkit")
-    let category = { s: std.json.Value => js.json.str(s, "category") ?? mixkit_category(text(s, "id"), text(s, "role")) }
     let fetched: Vec<str> = []
     for s in kept {
         let id = text(s, "id")
-        let target = book.claim("sfx", category(s), id)?
-        for other in book.categories("sfx") { if other != category(s) { files.remove_quiet(book.place("sfx", other, id)) } }
+        let target = book.claim("sfx", category_of(s), id)?
+        for other in book.categories("sfx") { if other != category_of(s) { files.remove_quiet(book.place("sfx", other, id)) } }
         if is_wav(target) || is_wav("$folder/$id.wav") { continue }
         let _ = web.bring(text(s, "file_url"), "$folder/$id.wav", .None, { p => is_playable_wav(p) })?
         fetched.push(id)
@@ -91,25 +94,33 @@ priv fn add_mixkit(at: Places, mut book: Book)
     let cache = Cache.of(folder)
     let here: Vec<str> = ["${text(s, "id")}.wav" for s in kept if is_wav("$folder/${text(s, "id")}.wav")]
     cache.learn(here, .Seconds)?
-    let limit = { s: std.json.Value => js.json.number(s, "maxSeconds") ?? MIXKIT_MOST_S }
-    let long = { s: std.json.Value => { let name = "${text(s, "id")}.wav"; let row = cache.rows.get(name) ?? return 0.0; let x = row.seconds ?? 0.0; if here.contains(name) && x > limit(s) { x } else { 0.0 } } }
-    let to_cut: Vec<str> = ["${text(s, "id")}.wav" for s in kept if long(s) > 0.0 && long(s) <= CUT_MOST_S]
+    // How long each one is that must be cut; 0 for the others.
+    let long: Vec<f64> = []
+    let to_cut: Vec<str> = []
+    for s in kept {
+        let name = "${text(s, "id")}.wav"
+        let seconds = if here.contains(name) { if cache.rows.get(name) is .Some(row) { row.seconds ?? 0.0 } else { 0.0 } } else { 0.0 }
+        let is_long = seconds > limit_of(s)
+        long.push(if is_long { seconds } else { 0.0 })
+        if is_long && seconds <= CUT_MOST_S { to_cut.push(name) }
+    }
     cache.learn(to_cut, .Takes)?
     let (linked, reused, cut, takes, whole): (u64, u64, u64, u64, u64) = (0, 0, 0, 0, 0)
-    for s in kept {
+    for n in 0..kept.len() {
+        let s = kept[n].clone()
         let id = text(s, "id")
-        let (target, raw) = (book.place("sfx", category(s), id), "$folder/$id.wav")
+        let (target, raw) = (book.place("sfx", category_of(s), id), "$folder/$id.wav")
         let ear = js.json.get(s, "ear")
         let about: Vec<(str, std.json.Value)> = [
             ("title", js.json.get(s, "title")), ("license", .Str("Mixkit Sound Effects Free License")), ("url", js.json.get(s, "page"))
             ("for", if js.json.get(s, "for") is .Null { if js.json.get(ear, "query") is .Null { js.json.get(s, "role") } else { js.json.get(ear, "query") } } else { js.json.get(s, "for") })
             ("source", .Str("mixkit")), ("kind", .Str("sfx")), ("origin", .Str("real")), ("role", if sweetener(id).is_empty() { std.json.Value.Null } else { .Str(sweetener(id)) })
         ]
-        let spans = if long(s) > 0.0 { cache.cuts("$id.wav", limit(s)) } else { [] }
-        if long(s) > 0.0 { if spans.is_empty() { whole += 1 } else { cut += 1; takes += spans.len() } }
+        let spans = if long[n] > 0.0 { cache.cuts("$id.wav", limit_of(s)) } else { [] }
+        if long[n] > 0.0 { if spans.is_empty() { whole += 1 } else { cut += 1; takes += spans.len() } }
         let names: Vec<str> = ["$id-take-${i + 1}" for i in 0..spans.len()]
         let old: Vec<str> = []
-        for (name, row) in book.rows { if text(row, "source") == "mixkit" && text(row, "family") == id && !names.contains(name) { old.push(name.clone()) } }
+        for (name, row) in book.rows.entries() { if text(row, "source") == "mixkit" && text(row, "family") == id && !names.contains(name) { old.push(name.clone()) } }
         for name in old { book.drop(name) }
         if spans.is_empty() {
             if is_wav(target) { reused += 1 } else {
@@ -125,7 +136,7 @@ priv fn add_mixkit(at: Places, mut book: Book)
         book.rows.remove(id)
         for i in 0..spans.len() {
             let name = names[i].clone()
-            let take = book.claim("sfx", category(s), name)?
+            let take = book.claim("sfx", category_of(s), name)?
             if !is_wav(take) || book.span(name) != shown_span(spans[i]) { to_wav(raw, take, Shape { span: .Some(spans[i]) })? }
             let row = about.clone()
             row.append_move([("family", .Str(id.clone())), ("variant", amount((i + 1).to_f64())), ("span", span_json(spans[i]))])

@@ -194,17 +194,19 @@ priv fn mux(o: Onto, wav: str, end: f64, to: str) needs { std.sys.Clock, std.sys
     }
 }
 
+/// An input as it was when it was read.
+priv fn bound(path: str, stamp: Option<Stamp>) -> std.json.Value {
+    let row: Vec<(str, std.json.Value)> = [("path", text(path))]
+    if stamp is .Some(known) { row.append_move(stamped(known)) } else { row.push(("missing", boolean(true))) }
+    object(row)
+}
+
 /// What the video was made of, for the tools that review it later.
 priv fn Score.evidence(s: Score, o: Onto, used: Used, staged: Stamp, input: Stamp) -> std.json.Value needs { std.sys.Fs } {
     let inputs: Vec<std.json.Value> = []
-    let bind = { path: str, stamp: Option<Stamp> =>
-        let row: Vec<(str, std.json.Value)> = [("path", text(path))]
-        if stamp is .Some(known) { row.append_move(stamped(known)) } else { row.push(("missing", boolean(true))) }
-        object(row)
-    }
-    for (path, stamp) in used.files { inputs.push(bind(path, if s.documents.lookup(path) is .Some(read) { read } else { Option.Some(stamp) })) }
-    for (path, stamp) in s.documents { if used.files.lookup(path).is_none() { inputs.push(bind(path, stamp)) } }
-    let sources: Vec<(str, std.json.Value)> = [(name.clone(), text(path)) for (name, path) in used.names]
+    for (path, stamp) in used.files.entries() { inputs.push(bound(path, if s.documents.lookup(path) is .Some(read) { read } else { Option.Some(stamp) })) }
+    for (path, stamp) in s.documents.entries() { if used.files.lookup(path).is_none() { inputs.push(bound(path, stamp)) } }
+    let sources: Vec<(str, std.json.Value)> = [(name.clone(), text(path)) for (name, path) in used.names.entries()]
     let out = stamped(staged)
     out.push(("audioInputs", listed(inputs)))
     out.push(("audioSources", object(sources)))
@@ -227,7 +229,6 @@ priv fn Score.evidence(s: Score, o: Onto, used: Used, staged: Stamp, input: Stam
 /// What the user reads about the finished video.
 priv fn Score.onto_words(s: Score, o: Onto, fit: Fit, picture_end: f64, target: f64, is_silent: bool, level: str) -> Done {
     let shown = s.home.stored(o.to)
-    let g = { x: f64 => py.general(x) }
     let said: Vec<str> = []
     let is_warning = false
     if !o.video.others.is_empty() { said.push("  source tracks kept only in the source file: ${std.text.join(o.video.others, ", ")}") }
@@ -237,11 +238,11 @@ priv fn Score.onto_words(s: Score, o: Onto, fit: Fit, picture_end: f64, target: 
             said.push(if is_silent && !o.is_final { "  silent draft track (no voice/beds/sfx configured)" } else { "  encoded audio is silent" })
             is_warning = o.is_final
         } else if fit.encoded.integrated is .Some(i) { if i < target - 1.0 { said.push("  encoded audio is ${py.fixed(target - i, 1)} LU below the mix target") } }
-        if picture_end + 0.001 < s.end { said.push("  picture ends at ${g(picture_end)} s; soundtrack from there to ${g(s.end)} s stays in sound/mix.wav") }
+        if picture_end + 0.001 < s.end { said.push("  picture ends at ${py.general(picture_end)} s; soundtrack from there to ${py.general(s.end)} s stays in sound/mix.wav") }
     }
     if fit.taken != 0.0 { said.push("  the AAC encode lifted its true peak over -1 dBTP: the mix went ${py.fixed(fit.taken, 1)} dB lower") }
     said.push("muxed $shown${if o.is_final { " (technical upload check: bun run deliver)" } else { "" }}")
-    if !o.is_whole { said.push("  file second 0 uses film audio from ${g(o.start)} s; inspect this exact file with sheet or earshot") }
+    if !o.is_whole { said.push("  file second 0 uses film audio from ${py.general(o.start)} s; inspect this exact file with sheet or earshot") }
     said.push(if o.is_whole { NEXT_LISTEN.clone() } else { "next: bun run sheet \"$shown\" overview for the picture; earshot timeline \"$shown\" for encoded audio events" })
     Done { status: if o.is_whole { "encoded audio: $level" } else { "preview audio $level" }, is_warning, after: std.text.join(said, "\n") }
 }
@@ -250,16 +251,16 @@ test "all outputs move, or none does" {
     provide { std.sys.Host } {
         let box = std.r#test.TempDir.with_prefix("mc-publish-")?
         defer box.close_quiet()
-        let at = { name: str => js.path.resolve(box.path(), name) }
-        std.sys.Fs.make_dir_all(at("work"))?
-        for f in [("work/a", "new a"), ("work/b", "new b"), ("a", "old a")] { std.sys.Fs.write_text(at(f.0), f.1)? }
-        publish([Output { from: at("work/a"), to: at("a") }, Output { from: at("work/b"), to: at("b") }], at("work"))?
-        assert std.sys.Fs.read_text(at("a"))? == "new a" && std.sys.Fs.read_text(at("b"))? == "new b"
-        remove_folder(at("work"))
-        std.sys.Fs.make_dir_all(at("work"))?
-        std.sys.Fs.write_text(at("work/a"), "newer a")?
-        assert (try publish([Output { from: at("work/a"), to: at("a") }, Output { from: at("work/none"), to: at("b") }], at("work"))) is .Err(_)
-        assert std.sys.Fs.read_text(at("a"))? == "new a" && std.sys.Fs.read_text(at("b"))? == "new b"
+        let here = box.path()
+        std.sys.Fs.make_dir_all(js.path.resolve(here, "work"))?
+        for f in [("work/a", "new a"), ("work/b", "new b"), ("a", "old a")] { std.sys.Fs.write_text(js.path.resolve(here, f.0), f.1)? }
+        publish([Output { from: js.path.resolve(here, "work/a"), to: js.path.resolve(here, "a") }, Output { from: js.path.resolve(here, "work/b"), to: js.path.resolve(here, "b") }], js.path.resolve(here, "work"))?
+        assert std.sys.Fs.read_text(js.path.resolve(here, "a"))? == "new a" && std.sys.Fs.read_text(js.path.resolve(here, "b"))? == "new b"
+        remove_folder(js.path.resolve(here, "work"))
+        std.sys.Fs.make_dir_all(js.path.resolve(here, "work"))?
+        std.sys.Fs.write_text(js.path.resolve(here, "work/a"), "newer a")?
+        assert (try publish([Output { from: js.path.resolve(here, "work/a"), to: js.path.resolve(here, "a") }, Output { from: js.path.resolve(here, "work/none"), to: js.path.resolve(here, "b") }], js.path.resolve(here, "work"))) is .Err(_)
+        assert std.sys.Fs.read_text(js.path.resolve(here, "a"))? == "new a" && std.sys.Fs.read_text(js.path.resolve(here, "b"))? == "new b"
     }
     assert review_of("C:\\f\\renders\\draft_video.mp4") == "C:\\f\\renders\\draft_video.mp4.review.json" && review_of("C:\\f\\a.mov") == "C:\\f\\a.mp4.review.json"
 }

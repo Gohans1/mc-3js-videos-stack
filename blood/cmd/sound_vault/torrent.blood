@@ -24,18 +24,18 @@ priv fn next_mark(raw: [u8], from: u64, mark: u8) -> u64 fails { NoTorrent } {
     fail NoTorrent {}
 }
 
+priv fn digits(raw: [u8]) -> u64 fails { NoTorrent } {
+    if raw.len == 0 || !raw.all({ c => c >= '0' && c <= '9' }) { fail NoTorrent {} }
+    std.num.parse_u64(std.text.from_utf8_lossy(raw)) catch { _ => fail NoTorrent {} }
+}
+
 /// The value at `at` and where the next one starts.
 priv fn node_at(raw: [u8], at: u64, depth: u64) -> (Node, u64) fails { NoTorrent } {
     if depth > DEEPEST || at >= raw.len { fail NoTorrent {} }
-    let digits = { from: u64, to: u64 =>
-        let whole = std.text.from_utf8_lossy(raw[from..to])
-        if whole.is_empty() || !whole.bytes().all { c => c >= '0' && c <= '9' } { fail NoTorrent {} }
-        std.num.parse_u64(whole) catch { _ => fail NoTorrent {} }
-    }
     if raw[at] == 'i' {
         let end = next_mark(raw, at + 1, 'e')?
         let is_below = raw[at + 1] == '-'
-        let x = digits(if is_below { at + 2 } else { at + 1 }, end)
+        let x = digits(raw[if is_below { at + 2 } else { at + 1 }..end])?
         return (.Whole { x: if is_below { 0 } else { x } }, end + 1)
     }
     if raw[at] == 'l' || raw[at] == 'd' {
@@ -55,7 +55,7 @@ priv fn node_at(raw: [u8], at: u64, depth: u64) -> (Node, u64) fails { NoTorrent
         return (if raw[at] == 'l' { .List { items } } else { .Dict { members } }, i + 1)
     }
     let colon = next_mark(raw, at, ':')?
-    let length = digits(at, colon)
+    let length = digits(raw[at..colon])?
     if length > raw.len - colon - 1 { fail NoTorrent {} }
     (.Text { from: colon + 1, to: colon + 1 + length }, colon + 1 + length)
 }
@@ -66,22 +66,24 @@ priv fn Node.member(n: Node, key: str) -> Option<Node> {
     .None
 }
 
+priv fn Node.text(n: Node, raw: [u8]) -> str fails { NoTorrent } { if n is .Text { from, to } { std.text.from_utf8_lossy(raw[from..to]) } else { fail NoTorrent {} } }
+
+priv fn Node.size(n: Node) -> u64 fails { NoTorrent } { if n.member("length") is .Some(.Whole { x }) { x } else { fail NoTorrent {} } }
+
 priv fn read_torrent(raw: [u8]) -> Torrent fails { NoTorrent } {
     let (whole, _) = node_at(raw, 0, 0)?
     let .Dict { members } = whole else { fail NoTorrent {} }
-    let words = { n: Node => if n is .Text { from, to } { std.text.from_utf8_lossy(raw[from..to]) } else { fail NoTorrent {} } }
-    let size = { n: Node => if n.member("length") is .Some(.Whole { x }) { x } else { fail NoTorrent {} } }
     for (key, info, from, to) in members {
         if key != "info" { continue }
         let list: Vec<TorrentFile> = []
         if info.member("files") is .Some(.List { items }) {
             for f in items {
                 let .Some(.List { items: parts }) = f.member("path.utf-8") ?? f.member("path") else { fail NoTorrent {} }
-                list.push(TorrentFile { path: [words(p) for p in parts], length: size(f) })
+                list.push(TorrentFile { path: [p.text(raw)? for p in parts], length: f.size()? })
             }
         } else {
             let .Some(name) = info.member("name.utf-8") ?? info.member("name") else { fail NoTorrent {} }
-            list.push(TorrentFile { path: [words(name)], length: size(info) })
+            list.push(TorrentFile { path: [name.text(raw)?], length: info.size()? })
         }
         let btih = ""
         std.enc.push_hex(mut btih, std.crypto.sha1(raw[from..to]), 20)
@@ -125,6 +127,8 @@ priv fn cut_name(name: str, most: u64) -> str {
     "${without_end(js.text.take(name, if most > end.len() { most - end.len() } else { 1 }))}$end"
 }
 
+priv fn left_of(budget: u64, used: u64) -> u64 { if budget > used { budget - used } else { 0 } }
+
 /// Where every file of a torrent goes in its folder, in the torrent's order, each path at most `budget` long.
 priv fn torrent_paths(t: Torrent, budget: u64) -> Vec<str> {
     let taken: Map<str, bool> = Map.new()
@@ -133,13 +137,13 @@ priv fn torrent_paths(t: Torrent, budget: u64) -> Vec<str> {
         let last = if f.path.is_empty() { 0 } else { f.path.len() - 1 }
         let prefix = ""
         for d in f.path[..last] { prefix.push("${cut_name(safe_name(d), 80)}/") }
-        let left = { less: u64 => let used = js.text.length(prefix) + less; if budget > used { budget - used } else { 0 } }
-        let base = cut_name(safe_name(f.path.get_cloned(last) ?? ""), std.num.max(24, left(0)))
+        let used = js.text.length(prefix)
+        let base = cut_name(safe_name(f.path.get_cloned(last) ?? ""), std.num.max(24, left_of(budget, used)))
         let path = "$prefix$base"
         let n: u64 = 2
         while taken.get(std.text.lower(path)).is_some() {
             let end = ending_of(base)
-            path = "$prefix${cut_name(base[..base.len() - end.len()].clone(), left(end.len() + 4 + "$n".len()))} ($n)$end"
+            path = "$prefix${cut_name(base[..base.len() - end.len()].clone(), left_of(budget, used + end.len() + 4 + "$n".len()))} ($n)$end"
             n += 1
         }
         taken.insert(std.text.lower(path), true)

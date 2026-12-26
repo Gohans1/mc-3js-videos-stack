@@ -114,9 +114,8 @@ priv fn search_all(typed: Vec<str>, count: Option<u64>) needs { std.sys.Clock, s
         let i: u64 = 0
         while i < found.len() {
             // Three previews at a time, each line printed as soon as those are there.
-            let link = { k: u64 => if i + k < found.len() { found[i + k].mp3.clone() } else { .None } }
-            let (l0, l1, l2) = (link(0), link(1), link(2))
-            let (a, b, c) = all { f.saved(l0), f.saved(l1), f.saved(l2) }
+            let links: Vec<Option<str>> = [if k < found.len() { found[k].mp3.clone() } else { Option<str>.None } for k in i..i + 3]
+            let (a, b, c) = all { f.saved(links[0]), f.saved(links[1]), f.saved(links[2]) }
             let got: Vec<Option<str>> = [a, b, c]
             for k in 0..std.num.min(3, found.len() - i) {
                 let h = found[i + k].clone()
@@ -283,8 +282,7 @@ test "words of sfx:get" {
 }
 
 test "a film's list is checked before anything is fetched" {
-    let list = { text: str => pins_of(std.json.Value.parse(text) ?? std.json.Value.Null) }
-    let pins = list("{\"theme\":{\"id\":7,\"music\":true,\"keep\":3,\"for\":\" score \"}}")?
+    let pins = pins_of(json_of("{\"theme\":{\"id\":7,\"music\":true,\"keep\":3,\"for\":\" score \"}}"))?
     assert pins.len() == 1 && pins[0].bed && pins[0].music && pins[0].keep == Option.Some(3.0) && pins[0].purpose == "score"
-    for bad in ["{\"a\":1}", "{\"a\":{\"id\":true,\"for\":\"x\"}}", "{\"a\":{\"id\":1.5,\"for\":\"x\"}}", "{\"a\":{\"id\":1}}", "{\"a\":{\"id\":1,\"for\":\"x\",\"keep\":0}}", "{\"a\":{\"id\":1,\"for\":\"x\",\"bed\":1}}"] { assert (try list(bad)) is .Err(_) }
+    for bad in ["{\"a\":1}", "{\"a\":{\"id\":true,\"for\":\"x\"}}", "{\"a\":{\"id\":1.5,\"for\":\"x\"}}", "{\"a\":{\"id\":1}}", "{\"a\":{\"id\":1,\"for\":\"x\",\"keep\":0}}", "{\"a\":{\"id\":1,\"for\":\"x\",\"bed\":1}}"] { assert (try pins_of(json_of(bad))) is .Err(_) }
 }

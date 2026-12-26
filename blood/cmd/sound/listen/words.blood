@@ -48,9 +48,10 @@ pub fn Cancelled.said(c: Cancelled) -> str {
 /// The film is shorter than one loudness reading, so only the peaks are known.
 pub struct Peaks { to: f64, voice: f64, rest: f64 }
 
+priv fn shown_peak(x: f64) -> str { if x.is_finite() { "${py.signed(x, 1)} dBTP" } else { "silent" } }
+
 pub fn Peaks.said(p: Peaks) -> str {
-    let peak = { x: f64 => if x.is_finite() { "${py.signed(x, 1)} dBTP" } else { "silent" } }
-    "0-${row_time(p.to)} s, 400 ms loudness window unavailable; measured peaks: voice ${peak(p.voice)}, rest ${peak(p.rest)}"
+    "0-${row_time(p.to)} s, 400 ms loudness window unavailable; measured peaks: voice ${shown_peak(p.voice)}, rest ${shown_peak(p.rest)}"
 }
 
 test "findings say what to do" {

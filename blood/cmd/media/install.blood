@@ -6,7 +6,6 @@ namespace media
 priv fn install(t: Tool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
     std.sys.Fs.make_dir_all(t.home)?
     let done: Vec<std.json.Value> = []
-    let receipt = { status: str => Doc.of([("tool", .Str(t.id.clone())), ("status", .Str(status.clone())), ("assets", row(done))]).save(t.at("installed.json"))? }
     for asset in js.json.list(js.json.get(t.about, "assets")) {
         let (url, sha) = (text(asset, "url"), text(asset, "sha256"))
         let size = js.json.whole(asset, "size") ?? 0
@@ -19,7 +18,7 @@ priv fn install(t: Tool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys
         if std.sys.Fs.stat(target)?.len != size || digest(target)? != sha { fail Fault { why: "size/SHA-256 mismatch; retained for inspection: $target" } }
         if js.json.str(asset, "unpackTo") is .Some(folder) { unpack_checked(target, inside_home(t, folder)?)? }
         done.push(js.json.set(asset, "verified", .Bool(true)))
-        receipt("partial")
+        write_receipt(t, "partial", done)?
         say("verified: $target")
     }
     let build = js.json.get(t.about, "build")
@@ -29,7 +28,11 @@ priv fn install(t: Tool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys
         let _ = ffmpeg.run("cmake", ["-S", source, "-B", folder.clone(), "-G", "MinGW Makefiles", "-DGGML_NATIVE=OFF", "-DGGML_CUDA=OFF", "-DLLAMA_CURL=OFF", "-DCMAKE_BUILD_TYPE=Release"], 180)?
         let _ = ffmpeg.run("cmake", ["--build", folder, "--target", text(build, "target"), "--parallel", "2"], 900)?
     }
-    receipt("completed")
+    write_receipt(t, "completed", done)?
+}
+
+priv fn write_receipt(t: Tool, status: str, assets: Vec<std.json.Value>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    Doc.of([("tool", .Str(t.id.clone())), ("status", .Str(status.clone())), ("assets", row(assets))]).save(t.at("installed.json"))?
 }
 
 priv fn inside_home(t: Tool, path: str) -> str needs { std.sys.Fs } fails { Fault } {
@@ -68,25 +71,26 @@ priv fn checked_out(repository: str, revision: str, source: str) needs { std.sys
     let _ = ffmpeg.run("git", ["-C", source, "checkout", "--detach", revision], 180)?
 }
 
+priv fn zipped(folder: str, name: str, entry: str, body: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError } {
+    std.sys.write_text("$folder/body.txt", body)?
+    let _ = ffmpeg.run("python", ["-c", "import sys,zipfile; zipfile.ZipFile(sys.argv[1],'w').write(sys.argv[2],sys.argv[3])", "$folder/$name", "$folder/body.txt", entry.clone()], 30)?
+}
+
 test "an archive goes in whole or not at all, and only what is missing is written" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("media-install-")?
         defer dir.close_quiet()
-        let at = { name: str => js.path.resolve(dir.path(), name) }
-        let zip = { name: str, entry: str, body: str =>
-            std.sys.write_text(at("body.txt"), body)?
-            let _ = ffmpeg.run("python", ["-c", "import sys,zipfile; zipfile.ZipFile(sys.argv[1],'w').write(sys.argv[2],sys.argv[3])", at(name), at("body.txt"), entry.clone()], 30)?
-        }
-        std.sys.write_text(at("keep"), "kept")?
-        zip("bad.zip", "../keep", "evil")
-        assert (try unpack_checked(at("bad.zip"), at("out"))) is .Err(_)
-        assert std.sys.Fs.read_text(at("keep"))? == "kept" && !files.exists(at("out"))
-        zip("good.zip", "runtime.dll", "a".repeat(300000))
-        unpack_checked(at("good.zip"), at("out"))?
-        assert std.sys.Fs.read_text(at("out/runtime.dll"))?.len() == 300000
-        unpack_checked(at("good.zip"), at("out"))?
-        std.sys.write_text(at("out/runtime.dll"), "mine")?
-        assert (try unpack_checked(at("good.zip"), at("out"))) is .Err(_) && std.sys.Fs.read_text(at("out/runtime.dll"))? == "mine"
+        let here = js.path.resolve(dir.path(), "")
+        std.sys.write_text("$here/keep", "kept")?
+        zipped(here, "bad.zip", "../keep", "evil")?
+        assert (try unpack_checked("$here/bad.zip", "$here/out")) is .Err(_)
+        assert std.sys.Fs.read_text("$here/keep")? == "kept" && !files.exists("$here/out")
+        zipped(here, "good.zip", "runtime.dll", "a".repeat(300000))?
+        unpack_checked("$here/good.zip", "$here/out")?
+        assert std.sys.Fs.read_text("$here/out/runtime.dll")?.len() == 300000
+        unpack_checked("$here/good.zip", "$here/out")?
+        std.sys.write_text("$here/out/runtime.dll", "mine")?
+        assert (try unpack_checked("$here/good.zip", "$here/out")) is .Err(_) && std.sys.Fs.read_text("$here/out/runtime.dll")? == "mine"
     }
 }
 
@@ -97,11 +101,12 @@ test "a new clone and one that stopped half way both hold the pinned files" {
         let origin = js.path.resolve(dir.path(), "origin")
         std.sys.Fs.make_dir_all(origin)?
         std.sys.write_text("$origin/CMakeLists.txt", "project(test)")?
-        let git = { words: Vec<str> => let all = ["-C", origin.clone()]; all.append_cloned(words); std.text.from_utf8_lossy(ffmpeg.run("git", all, 30)?.out).trim().clone() }
-        let _ = git(["init"])
-        let _ = git(["add", "."])
-        let _ = git(["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "fixture"])
-        let pin = git(["rev-parse", "HEAD"])
+        for words in [["init"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "fixture"]] {
+            let all = ["-C", origin.clone()]
+            all.append_cloned(words)
+            let _ = ffmpeg.run("git", all, 30)?
+        }
+        let pin = std.text.from_utf8_lossy(ffmpeg.run("git", ["-C", origin.clone(), "rev-parse", "HEAD"], 30)?.out).trim().clone()
         for name in ["fresh", "resumed"] {
             let source = js.path.resolve(dir.path(), name)
             if name == "resumed" { let _ = ffmpeg.run("git", ["clone", "--no-checkout", origin.clone(), source.clone()], 30)? }

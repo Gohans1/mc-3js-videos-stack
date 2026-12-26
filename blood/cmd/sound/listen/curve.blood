@@ -169,11 +169,10 @@ pub fn heed(voice: Vec<ffmpeg.Reading>, rest: Vec<ffmpeg.Reading>, cuts: Vec<f64
         }
     }
     let end = if curve.is_empty() { 0.0 } else { curve[curve.len() - 1].at }
-    let around = { a: f64, b: f64 => mean_of([all[i] for i in 0..all.len() if curve[i].at >= a && curve[i].at < b]) }
     let jumps: Vec<Jump> = []
     for c in cuts {
         if c <= 0.6 || c >= end - 0.6 { continue }
-        let change = around(c + 0.4, c + 0.9) - around(c - 0.5, c)
+        let change = mean_between(curve, all, c + 0.4, c + 0.9) - mean_between(curve, all, c - 0.5, c)
         if change.abs() > 6.0 { jumps.push(Jump { at: py.round(c, 2), change: py.round(change, 1) }) }
     }
     let dead: Vec<Span> = []
@@ -198,18 +197,21 @@ pub fn heed(voice: Vec<ffmpeg.Reading>, rest: Vec<ffmpeg.Reading>, cuts: Vec<f64
 /// Half a second of the film: the voice, the rest, and the rest at the last listen. `None` where nothing was measured.
 pub struct Row { from: f64, to: f64, voice: Option<f64>, rest: Option<f64>, was: Option<f64> }
 
+/// The mean of the `levels` whose moments are in `a..b`.
+priv fn mean_between(curve: Vec<Moment>, levels: Vec<f64>, a: f64, b: f64) -> f64 { mean_of([levels[i] for i in 0..levels.len() if curve[i].at >= a && curve[i].at < b]) }
+
+priv fn level_between(points: Vec<Moment>, from: f64, to: f64, is_voice: bool) -> Option<f64> {
+    let levels: Vec<f64> = [if is_voice { p.voice } else { p.rest } for p in points if p.at > from && p.at <= to + 1e-9]
+    if levels.is_empty() { .None } else { .Some(py.round(mean_of(levels), 1)) }
+}
+
 /// The two seconds either side of `at`.
 pub fn rows_around(curve: Vec<Moment>, at: f64, last: Vec<Moment>, duration: f64) -> Vec<Row> {
-    let mean = { points: Vec<Moment>, from: f64, to: f64, is_voice: bool =>
-        let levels: Vec<f64> = [if is_voice { p.voice } else { p.rest } for p in points if p.at > from && p.at <= to + 1e-9]
-        let out: Option<f64> = if levels.is_empty() { .None } else { .Some(py.round(mean_of(levels), 1)) }
-        out
-    }
     let out: Vec<Row> = []
     let from = at - 2.0
     while from < at + 2.0 - 1e-9 {
         let (a, b) = (std.num.max(0.0, from), std.num.min(duration, from + 0.5))
-        if a < b - 1e-9 { out.push(Row { from: py.round(a, 9), to: py.round(b, 9), voice: mean(curve, a, b, true), rest: mean(curve, a, b, false), was: mean(last, a, b, false) }) }
+        if a < b - 1e-9 { out.push(Row { from: py.round(a, 9), to: py.round(b, 9), voice: level_between(curve, a, b, true), rest: level_between(curve, a, b, false), was: level_between(last, a, b, false) }) }
         from += 0.5
     }
     out
@@ -229,13 +231,14 @@ test "a phrase under loud music is lost, and the music is named louder" {
     assert h.voice == -20.0 && !h.ends_abruptly && h.jumps.len() == 1
 }
 
+priv fn cue_at(at: f64, name: str) -> Cue { Cue { at, length: 0.5, name: name.clone(), landing: .None } }
+
 test "a hit is judged against the narration and the quiet before it" {
     let voice = steady(8.0, { t => if t <= 1.0 { -20.0 } else { -120.0 } })
     let rest = steady(8.0, { t => if t > 3.0 && t <= 3.5 { -38.0 } else if t > 6.0 && t <= 6.5 { -26.0 } else { -30.0 } })
-    let cue = { at: f64, name: str => Cue { at, length: 0.5, name, landing: .None } }
-    let h = heed(voice, rest, [], [cue(6.0, "thud"), cue(6.02, "crack"), cue(3.0, "tick")], 8.0)
+    let h = heed(voice, rest, [], [cue_at(6.0, "thud"), cue_at(6.02, "crack"), cue_at(3.0, "tick")], 8.0)
     assert h.buried.len() == 2 && h.buried[1].name == "thud + crack" && h.buried[1].by == 4.0
-    let far = heed(voice, steady(8.0, { t => -40.0 }), [], [cue(3.0, "tick")], 8.0)
+    let far = heed(voice, steady(8.0, { t => -40.0 }), [], [cue_at(3.0, "tick")], 8.0)
     assert far.quiet.len() == 1 && far.quiet[0].by == 20.0
 }
 

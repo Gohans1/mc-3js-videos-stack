@@ -18,10 +18,9 @@ priv fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
 /// A record, or `None` when a field is missing or of another type.
 priv fn gap_of(line: str) -> Option<Gap> {
     let row = std.json.Value.parse(line) ?? return .None
-    let said = { key: str => (js.json.str(row, key) ?? "").clone() }
-    for key in ["at", "need", "did"] { if said(key).trim().is_empty() { return .None } }
+    for key in ["at", "need", "did"] { if (js.json.str(row, key) ?? "").trim().is_empty() { return .None } }
     for key in ["cmd", "film"] { if row.get(key).is_some() && js.json.str(row, key).is_none() { return .None } }
-    .Some(Gap { at: said("at"), need: said("need"), did: said("did"), cmd: js.json.str(row, "cmd"), film: js.json.str(row, "film") })
+    .Some(Gap { at: js.json.str(row, "at") ?? "", need: js.json.str(row, "need") ?? "", did: js.json.str(row, "did") ?? "", cmd: js.json.str(row, "cmd"), film: js.json.str(row, "film") })
 }
 
 priv fn read_gaps(file: str, text: str) -> Vec<Gap> fails { args.Halt } {
@@ -56,6 +55,13 @@ priv fn report(gaps: Vec<Gap>) -> str {
     std.text.join(out, "\n")
 }
 
+priv fn unreadable(kind: std.sys.IoKind, path: str) -> args.Halt { args.Halt { code: 1, err: "$path: ${kind.message()}\n" } }
+
+priv fn given(set: Vec<(str, str)>, name: str) -> Option<str> {
+    for (flag, value) in set { if flag == name { return .Some(value.clone()) } }
+    .None
+}
+
 /// `bun run gap` with these words, on the records in `file`; answers what to print.
 pub fn note(argv: Vec<str>, file: str, film: Option<str>) -> str needs { std.sys.Clock, std.sys.Fs } fails { args.Halt } {
     let words: Vec<str> = []
@@ -72,15 +78,13 @@ pub fn note(argv: Vec<str>, file: str, film: Option<str>) -> str needs { std.sys
             set.push((word, value))
         } else if word.starts_with("-") { fail wrong("unknown option $word: gap takes --did and --cmd (bun run gap --help)") } else { words.push(word) }
     }
-    let failed = { kind: std.sys.IoKind, path: str => args.Halt { code: 1, err: "$path: ${kind.message()}\n" } }
     let text = if files.exists(file) {
-        try { files.read(file)? } catch { std.sys.IoError { kind, path } => fail failed(kind, path), std.Malformed { .. } => fail wrong("$file is not UTF-8") }
+        try { files.read(file)? } catch { std.sys.IoError { kind, path } => fail unreadable(kind, path), std.Malformed { .. } => fail wrong("$file is not UTF-8") }
     } else { "" }
     if words.is_empty() && set.is_empty() { return report(read_gaps(file, text)?) }
     let need = std.text.join(words, " ").trim().clone()
     if need.is_empty() { fail wrong("say what you needed, in words: bun run gap \"<what you needed>\" --did \"<what you did instead>\"") }
-    let of = { name: str => set.find({ x => x.0 == name }).map({ x => x.1.clone() }) }
-    let did = of("--did") ?? fail wrong("add --did \"<what you did instead>\" (or \"stopped: <why>\"): the next agent learns the way round, and the creator what to build")
+    let did = given(set, "--did") ?? fail wrong("add --did \"<what you did instead>\" (or \"stopped: <why>\"): the next agent learns the way round, and the creator what to build")
     let gaps = read_gaps(file, text)?
     let row = std.json.object()
     row.push("at", .Str(js.iso(std.sys.Clock.wall())))
@@ -88,7 +92,7 @@ pub fn note(argv: Vec<str>, file: str, film: Option<str>) -> str needs { std.sys
     row.push("did", .Str(did))
     let about = ""
     let same: u64 = 0
-    if of("--cmd") is .Some(typed) {
+    if given(set, "--cmd") is .Some(typed) {
         let cmd = if typed.starts_with("bun run ") { typed["bun run ".len()..].clone() } else { typed.clone() }
         for g in gaps { if g.cmd == Option.Some(cmd.clone()) { same += 1 } }
         about = ", ${same + 1} about $cmd"
@@ -100,7 +104,7 @@ pub fn note(argv: Vec<str>, file: str, film: Option<str>) -> str needs { std.sys
         let fd = std.sys.Fs.open(file, .Append)?
         defer std.sys.Fs.close_quiet(fd)
         std.sys.Fs.write_all(fd, line)?
-    } catch { std.sys.IoError { kind, path } => fail failed(kind, path) }
+    } catch { std.sys.IoError { kind, path } => fail unreadable(kind, path) }
     let count = gaps.len() + 1
     "noted: $count gap${if count > 1 { "s" } else { "" }} so far$about (scripts/gaps.jsonl).\nnext: bun run gap   historical reports; verify current capabilities before adding tools"
 }

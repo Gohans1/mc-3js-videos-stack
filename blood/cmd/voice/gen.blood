@@ -290,10 +290,11 @@ priv fn send(order: Order)
     for row in shown { say(row) }
     let ids: Vec<str> = [m.0.clone() for m in made]
     let count = "Voiced ${made.len()} take${many(made.len())}"
-    let end = { text: str, level: studio.Level => { if job is .Some(j) { let _ = j.end(text, studio.About { level: .Some(level) }) } } }
     let has_mouths = order.tries > 0 || shape_mouths(order.film, ids)
-    if !time_made(order, made) { end("$count; their word timings are missing", .Warn); fail args.Halt { code: 1 } }
-    if has_mouths { end("$count: ${names(ids)}", .Ok) } else { end("$count; mouth shapes need bun run voice:lips", .Warn) }
+    let is_timed = time_made(order, made)
+    let (text, level): (str, studio.Level) = if !is_timed { ("$count; their word timings are missing", .Warn) } else if has_mouths { ("$count: ${names(ids)}", .Ok) } else { ("$count; mouth shapes need bun run voice:lips", .Warn) }
+    if job is .Some(running) { let _ = running.end(text, studio.About { level: .Some(level) }) }
+    if !is_timed { fail args.Halt { code: 1 } }
     say_unheard(order)
     say(if order.tries > 0 { "next: hear the tries in the studio and keep one there (they are in voice/try), then bun run voice:assemble" }
         else if !has_mouths { "next: bun run voice:lips writes their mouth shapes, then bun run voice:assemble" }
@@ -336,6 +337,18 @@ priv fn keep_json(film: str, name: str, doc: std.json.Value) needs { std.sys.Clo
     }
 }
 
+/// The requests of these lines, made with `model` and their voice, that ElevenLabs still knows.
+priv fn live_requests(lines: Vec<Line>, requests: std.json.Value, model: str, now: f64) -> Vec<str> {
+    let out: Vec<str> = []
+    for l in lines {
+        let row = js.json.get(requests, l.id)
+        let age = now - (js.json.number(row, "at") ?? -1e18)
+        let is_same = js.json.str(row, "voiceId") == Option.Some(l.voice.clone()) && js.json.str(row, "model") == Option.Some(model.clone())
+        if js.json.str(row, "id") is .Some(id) && !id.is_empty() && is_same && age >= 0.0 && age <= REQUEST_LIVES_MS.to_f64() { out.push(id.clone()) }
+    }
+    out
+}
+
 /// The request for line `at`, with its neighbours of the same voice.
 priv fn wish_of(order: Order, at: u64, requests: std.json.Value) -> Wish needs { std.sys.Clock, std.sys.Fs } fails { narration.Fault } {
     let line = order.lines[at].clone()
@@ -344,17 +357,8 @@ priv fn wish_of(order: Order, at: u64, requests: std.json.Value) -> Wish needs {
     let before: Vec<Line> = [l.clone() for l in order.lines[..at] if l.voice == line.voice]
     let after: Vec<Line> = [l.clone() for l in order.lines[at + 1..] if l.voice == line.voice]
     let now = now_ms().to_f64()
-    let ids = { group: Vec<Line> => {
-        let out: Vec<str> = []
-        for l in group {
-            let row = js.json.get(requests, l.id)
-            let age = now - (js.json.number(row, "at") ?? -1e18)
-            let is_same = js.json.str(row, "voiceId") == Option.Some(line.voice.clone()) && js.json.str(row, "model") == Option.Some(model.clone())
-            if js.json.str(row, "id") is .Some(id) && !id.is_empty() && is_same && age >= 0.0 && age <= REQUEST_LIVES_MS.to_f64() { out.push(id.clone()) }
-        }
-        out
-    } }
-    let (ids_before, ids_after) = (ids(before), ids(after))
+    let ids_before = live_requests(before, requests, model, now)
+    let ids_after = live_requests(after, requests, model, now)
     Wish {
         voice: line.voice.clone(), text: line.text.clone() ?? "", language: line.language.clone(), speed: line.speed ?? 1.0, stability: line.stability ?? 0.5
         model: if guide.is_some() { "eleven_multilingual_sts_v2" } else { model }

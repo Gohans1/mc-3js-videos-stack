@@ -57,8 +57,8 @@ priv fn check_config(id: str, config: std.json.Value, is_given: bool) -> Option<
     if id == "effects" {
         let plugins = js.json.list(config)
         if !is_given || plugins.is_empty() { return .Some("effects requires --config with a nonempty plugin array") }
-        let is_plugin = { p: std.json.Value => js.json.str(p, "name").is_some() && (p.get("parameters").is_none() || js.json.get(p, "parameters").is_object()) }
-        return if plugins.all { p => is_plugin(p) } { .None } else { .Some("each effect needs name and parameters") }
+        for p in plugins { if js.json.str(p, "name").is_none() || (p.get("parameters").is_some() && !js.json.get(p, "parameters").is_object()) { return .Some("each effect needs name and parameters") } }
+        return .None
     }
     if !config.is_object() { return .Some("--config must be a JSON object") }
     let owned: Vec<str> = [key.clone() for key in OWNED if config.get(key).is_some()]
@@ -74,28 +74,30 @@ priv fn is_format_name(s: str) -> bool {
     !s.is_empty() && std.text.is_ascii_alphanumeric(s.byte(0)) && s.bytes().all { c => std.text.is_ascii_alphanumeric(c) || c == '_' || c == '-' }
 }
 
+priv fn bad_named(v: std.json.Value, label: str) -> Option<str> {
+    if !v.is_object() { return .Some("$label must be an object") }
+    if v.get("metadata") is .Some(m) { if !m.is_object() { return .Some("$label metadata must be an object") } }
+    if v.get("name") is .Some(n) { if n.as_str().is_none() { return .Some("$label name must be a string") } }
+    .None
+}
+
+priv fn is_below(v: std.json.Value, key: str, least: f64) -> bool { if js.json.number(v, key) is .Some(x) { x < least } else { true } }
+
 /// Why an edit list is none.
 priv fn check_timeline(data: std.json.Value) -> Option<str> {
-    let named = { v: std.json.Value, label: str =>
-        if !v.is_object() { return Option.Some("$label must be an object") }
-        if v.get("metadata") is .Some(m) { if !m.is_object() { return .Some("$label metadata must be an object") } }
-        if v.get("name") is .Some(n) { if n.as_str().is_none() { return .Some("$label name must be a string") } }
-        Option<str>.None
-    }
-    let too_low = { v: std.json.Value, key: str, least: f64 => if js.json.number(v, key) is .Some(x) { x < least } else { true } }
-    if named(data, "timeline") is .Some(why) { return .Some(why) }
-    if too_low(data, "fps", 0.000001) { return .Some("fps must be a finite number >= 1e-06") }
+    if bad_named(data, "timeline") is .Some(why) { return .Some(why) }
+    if is_below(data, "fps", 0.000001) { return .Some("fps must be a finite number >= 1e-06") }
     if !js.json.get(data, "tracks").is_array() { return .Some("tracks must be an array") }
     for track in js.json.list(js.json.get(data, "tracks")) {
-        if named(track, "track") is .Some(why) { return .Some(why) }
+        if bad_named(track, "track") is .Some(why) { return .Some(why) }
         if track.get("kind").is_some() && !["Video", "Audio"].contains(text(track, "kind")) { return .Some("track kind must be Video or Audio") }
         if !js.json.get(track, "clips").is_array() { return .Some("clips must be an array") }
         for clip in js.json.list(js.json.get(track, "clips")) {
-            if named(clip, "clip") is .Some(why) { return .Some(why) }
+            if bad_named(clip, "clip") is .Some(why) { return .Some(why) }
             let gap = js.json.get(clip, "gap")
             if clip.get("gap").is_some() && gap.as_bool().is_none() { return .Some("gap must be a boolean") }
-            if too_low(clip, "duration", 0.000001) { return .Some("duration must be a finite number >= 1e-06") }
-            if clip.get("start").is_some() && too_low(clip, "start", 0.0) { return .Some("start must be a finite number >= 0") }
+            if is_below(clip, "duration", 0.000001) { return .Some("duration must be a finite number >= 1e-06") }
+            if clip.get("start").is_some() && is_below(clip, "start", 0.0) { return .Some("start must be a finite number >= 0") }
             if !js.json.truthy(gap) && js.json.str(clip, "url").is_none() { return .Some("each clip requires url, or gap:true") }
         }
     }

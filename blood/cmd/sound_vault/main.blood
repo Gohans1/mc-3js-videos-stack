@@ -44,8 +44,12 @@ priv fn run(argv: Vec<str>)
     }
 }
 
+priv fn failed(why: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(why)
+    1
+}
+
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } {
-    let failed = { why: str => { std.sys.Stdio.eprintln(why); 1 } }
     try { provide { proc.Kernel, std.tasks.PoolTasks } { run(std.os.args())? }; 0 } catch {
         args.Halt { code, out, err } => args.halted(code, out, err),
         Fault { why } => failed(why),

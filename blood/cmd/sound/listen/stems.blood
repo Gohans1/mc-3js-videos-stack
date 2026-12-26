@@ -80,6 +80,8 @@ priv fn Score.cue(mut s: Score, row: std.json.Value, mut read: Map<str, Vec<f32>
     .Some(Cue { at, length: std.num.min(length, s.end - at), name, landing: landing(read.lookup(path) ?? [], row) })
 }
 
+priv fn landing_sample(seconds: f64, count: u64) -> u64 { std.num.min(count, std.num.max(0, py.whole(seconds * LANDING_RATE.to_f64())).to_u64()) }
+
 /// Where a one-shot is heard to hit: the first sample at half the peak of the part that plays. `data` is the whole recording.
 priv fn landing(data: Vec<f32>, row: std.json.Value) -> Option<Landing> {
     let hertz = LANDING_RATE.to_f64()
@@ -88,9 +90,8 @@ priv fn landing(data: Vec<f32>, row: std.json.Value) -> Option<Landing> {
     let edits = get(row, "__timing")
     let length = if truthy(edits) { num_at(edits, "duration") } else { num_at(row, "length") }
     let count = data.len()
-    let sample = { seconds: f64 => std.num.min(count, std.num.max(0, py.whole(seconds * hertz)).to_u64()) }
-    let from = sample(start)
-    let to = if length is .Some(n) { std.num.max(from, sample(start + n * rate)) } else { count }
+    let from = landing_sample(start, count)
+    let to = if length is .Some(n) { std.num.max(from, landing_sample(start + n * rate, count)) } else { count }
     let part: Vec<f32> = data[from..to].to_vec()
     let is_reversed = truthy(get(row, "reverse"))
     if is_reversed { part.reverse() }
@@ -122,17 +123,16 @@ priv fn two_parts(quiet: f64, faint: f32, loud: f64) -> Vec<f32> {
 }
 
 test "a hit lands where the sound reaches half its peak" {
-    let row = { text: str => std.json.Value.parse(text) ?? std.json.Value.Null }
     let fall = two_parts(0.3, 0.02, 0.3)
-    let plain = landing(fall, row("{}")) ?? Landing { off: -1.0, late: false, skip: .None }
+    let plain = landing(fall, json_of("{}")) ?? Landing { off: -1.0, late: false, skip: .None }
     assert plain.off == 0.3 && plain.late && plain.skip == Option.Some(0.24)
-    let skipped = landing(fall, row("{\"start\":0.24}")) ?? Landing { off: -1.0, late: true, skip: .None }
+    let skipped = landing(fall, json_of("{\"start\":0.24}")) ?? Landing { off: -1.0, late: true, skip: .None }
     assert skipped.off == 0.06 && !skipped.late
-    let fast = landing(fall, row("{\"rate\":2}")) ?? Landing { off: -1.0, late: false, skip: .None }
+    let fast = landing(fall, json_of("{\"rate\":2}")) ?? Landing { off: -1.0, late: false, skip: .None }
     assert fast.off == 0.15 && fast.late
-    let loud_lead = landing(two_parts(0.3, 0.2, 0.3), row("{}")) ?? Landing { off: -1.0, late: true, skip: .None }
+    let loud_lead = landing(two_parts(0.3, 0.2, 0.3), json_of("{}")) ?? Landing { off: -1.0, late: true, skip: .None }
     assert loud_lead.off == 0.3 && !loud_lead.late
-    assert landing(fall, row("{\"length\":0}")) is .None
+    assert landing(fall, json_of("{\"length\":0}")) is .None
     let cut = "{\"__timing\":{\"duration\":0.6,\"timeline\":[{\"kind\":\"play\",\"sourceFrom\":0.2,\"sourceTo\":0.6,\"from\":0,\"to\":0.4}]}}"
-    assert (landing(fall, row(cut)) ?? plain).off == 0.1
+    assert (landing(fall, json_of(cut)) ?? plain).off == 0.1
 }

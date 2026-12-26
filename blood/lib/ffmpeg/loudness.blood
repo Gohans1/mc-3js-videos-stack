@@ -100,23 +100,23 @@ pub fn loudness(path: str, duration: Option<f64> = .None) -> Loudness needs { st
     summary(done.said, path)?
 }
 
+/// The first number after `key:`.
+priv fn level_in(said: str, key: str, path: str) -> f64 fails { NoLevel } {
+    for line in said.lines() {
+        let .Ok(k) = (try line.find("$key:")) else { continue }
+        let word = line[k + key.len() + 1..].trim().split_whitespace().get_cloned(0) ?? ""
+        if word == "-inf" { return -std.f64.INFINITY }
+        if py.float(word) is .Some(x) { return x }
+    }
+    fail NoLevel { why: "ffmpeg ebur128 summary missing $key for $path" }
+}
+
 priv fn summary(said: str, path: str) -> Loudness fails { NoLevel } {
     let .Ok(at) = (try said.rfind("Summary:")) else { fail NoLevel { why: "ffmpeg ebur128 produced no loudness summary for $path" } }
     let all = said[at..]
-    let read = { key: str =>
-        let found: Option<f64> = .None
-        for line in all.lines() {
-            let .Ok(k) = (try line.find("$key:")) else { continue }
-            let word = line[k + key.len() + 1..].trim().split_whitespace().get_cloned(0) ?? ""
-            if word == "-inf" { found = .Some(-std.f64.INFINITY) } else { found = py.float(word) }
-            if found.is_some() { break }
-        }
-        found
-    }
-    let missing = { key: str => NoLevel { why: "ffmpeg ebur128 summary missing $key for $path" } }
-    let .Some(i) = read("I") else { fail missing("I") }
-    let .Some(range) = read("LRA") else { fail missing("LRA") }
-    let .Some(peak) = read("Peak") else { fail missing("Peak") }
+    let i = level_in(all, "I", path)?
+    let range = level_in(all, "LRA", path)?
+    let peak = level_in(all, "Peak", path)?
     // FFmpeg prints the absolute gate when no 400 ms block qualified.
     Loudness { integrated: if i > -70.0 { .Some(i) } else { .None }, range, peak }
 }

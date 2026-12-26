@@ -15,6 +15,9 @@ priv fn num(v: std.json.Value) -> Option<f64> {
     if x.is_finite() { .Some(x) } else { .None }
 }
 
+/// What `text` holds, or null when it is no JSON.
+priv fn json_of(text: str) -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
+
 priv fn num_at(v: std.json.Value, key: str) -> Option<f64> { num(get(v, key)) }
 
 priv fn has(v: std.json.Value, key: str) -> bool { !get(v, key).is_null() }
@@ -43,6 +46,9 @@ priv fn list_at(v: std.json.Value, key: str) -> Vec<std.json.Value> { list(get(v
 priv fn keys_of(v: std.json.Value) -> Vec<str> {
     match v { .Object { keys, .. } => [keys.get(i).clone() for i in 0..keys.len()], _ => [] }
 }
+
+/// Null for a level that is no number: silence.
+priv fn finite(x: f64) -> std.json.Value { if x.is_finite() { real(x) } else { .Null } }
 
 priv fn listed(items: Vec<std.json.Value>) -> std.json.Value { std.json.Value.List { items: items.clone().into_buf() } }
 

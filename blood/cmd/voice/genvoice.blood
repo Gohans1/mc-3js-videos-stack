@@ -30,11 +30,10 @@ priv fn genvoice_command(argv: Vec<str>)
             },
             "credits" => say(js.text.take(js.stringify(look_up(who, "user", "")?, 2) ?? "", 800)),
             _ => {
-                let word = { i: u64, other: str => { let w = rest.get_cloned(i) ?? ""; if w.is_empty() { other } else { w } } }
                 let out = js.path.absolute(rest[2]) ?? rest[2].clone()
-                let wish = if verb == "sts" { Wish { voice: rest[0].clone(), guide: .Some(rest[1].clone()), model: word(3, "eleven_multilingual_sts_v2") } } else {
+                let wish = if verb == "sts" { Wish { voice: rest[0].clone(), guide: .Some(rest[1].clone()), model: word_or(rest, 3, "eleven_multilingual_sts_v2") } } else {
                     let text = try { files.read(rest[1])? } catch { std.sys.IoError { kind, path } => fail cannot(kind, path), std.Malformed { .. } => fail narration.Fault { why: "${rest[1]} is not UTF-8" } }
-                    Wish { voice: rest[0].clone(), text: text.trim().clone(), model: word(3, "eleven_v4"), speed: js.parse_number(word(4, "1")), stability: js.parse_number(word(5, "0.5")) }
+                    Wish { voice: rest[0].clone(), text: text.trim().clone(), model: word_or(rest, 3, "eleven_v4"), speed: js.parse_number(word_or(rest, 4, "1")), stability: js.parse_number(word_or(rest, 5, "0.5")) }
                 }
                 let made = speak(who, wish, out)?
                 say("{")
@@ -43,6 +42,11 @@ priv fn genvoice_command(argv: Vec<str>)
             },
         }
     } catch { f: narration.Fault => fail ended(f) }
+}
+
+priv fn word_or(words: Vec<str>, i: u64, other: str) -> str {
+    let word = words.get_cloned(i) ?? ""
+    if word.is_empty() { other.clone() } else { word }
 }
 
 priv fn look_up(who: Speaker, what: str, query: str) -> std.json.Value needs { web.Net } fails { narration.Fault } {

@@ -14,52 +14,63 @@ priv fn raw_of(path: str, form: str, extra: Vec<str>) -> Vec<u8> needs { std.sys
     ffmpeg.run("ffmpeg", all, 60)?.out
 }
 
+priv fn joined(folder: str, a: str, b: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let all = std.sys.Fs.read("$folder/$a")?
+    all.append_move(std.sys.Fs.read("$folder/$b")?)
+    std.sys.Fs.write("$folder/$to", all)?
+}
+
+priv fn transport_words(shift: str) -> Vec<str> { ["-c:a", "aac", "-muxdelay", "0", "-mpegts_flags", "+initial_discontinuity", "-output_ts_offset", shift.clone()] }
+
+priv fn cut(folder: str, source: str, to: str, start: f64, end: f64, rate: u64, is_mono: bool, codec: str)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, ffmpeg.Failed }
+{
+    decode_cut("$folder/$source", "$folder/$to", Cut { start, end: .Some(end), rate, is_mono, codec: codec.clone() }, { _, _ => })?
+}
+
 test "a cut keeps the file's clock, its preroll, its gaps, its speakers and its headroom" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("media-decode-")?
         defer dir.close_quiet()
-        let at = { name: str => js.path.resolve(dir.path(), name) }
-        let cut = { source: str, to: str, start: f64, end: f64, rate: u64, is_mono: bool, codec: str => decode_cut(at(source), at(to), Cut { start, end: .Some(end), rate, is_mono, codec: codec.clone() }, { _, _ => })? }
+        let here = js.path.resolve(dir.path(), "")
 
-        made(at("late.mkv"), ["-f", "lavfi", "-i", "color=red:s=64x64:r=25:d=2", "-itsoffset", "0.35", "-f", "lavfi", "-i", "sine=f=1200:r=48000:d=1", "-c:v", "libx264", "-c:a", "pcm_s16le"])?
-        cut("late.mkv", "late.wav", 0.2, 1.2, 48000, true, "pcm_s16le")
-        let heard = ffmpeg.run("ffmpeg", ["-hide_banner", "-i", at("late.wav"), "-af", "silencedetect=n=-28dB:d=0.05", "-f", "null", "-"], 60)?.said
+        made("$here/late.mkv", ["-f", "lavfi", "-i", "color=red:s=64x64:r=25:d=2", "-itsoffset", "0.35", "-f", "lavfi", "-i", "sine=f=1200:r=48000:d=1", "-c:v", "libx264", "-c:a", "pcm_s16le"])?
+        cut(here, "late.mkv", "late.wav", 0.2, 1.2, 48000, true, "pcm_s16le")?
+        let heard = ffmpeg.run("ffmpeg", ["-hide_banner", "-i", "$here/late.wav", "-af", "silencedetect=n=-28dB:d=0.05", "-f", "null", "-"], 60)?.said
         let first = std.num.parse_f64((between(heard, "silence_end: ", " ") ?? "").trim()) ?? 0.0
         assert (first + 0.2 - 0.35).abs() < 0.004
 
-        made(at("pulse.mp3"), ["-f", "lavfi", "-i", "aevalsrc=if(between(t\\,0.15\\,0.175)\\,0.7*sin(2*PI*1200*t)\\,0):s=44100:d=1", "-c:a", "libmp3lame"])?
-        cut("pulse.mp3", "slice.wav", 0.16, 0.2, 16000, true, "pcm_s16le")
-        let whole_file = raw_of(at("pulse.mp3"), "s16le", ["-ar", "16000"])?
-        assert std.bytes.eq(raw_of(at("slice.wav"), "s16le", [])?, whole_file[5120..6400])
+        made("$here/pulse.mp3", ["-f", "lavfi", "-i", "aevalsrc=if(between(t\\,0.15\\,0.175)\\,0.7*sin(2*PI*1200*t)\\,0):s=44100:d=1", "-c:a", "libmp3lame"])?
+        cut(here, "pulse.mp3", "slice.wav", 0.16, 0.2, 16000, true, "pcm_s16le")?
+        let whole_file = raw_of("$here/pulse.mp3", "s16le", ["-ar", "16000"])?
+        assert std.bytes.eq(raw_of("$here/slice.wav", "s16le", [])?, whole_file[5120..6400])
 
-        made(at("before.aac"), ["-f", "lavfi", "-i", "sine=f=440:r=44100:d=0.7", "-c:a", "aac"])?
-        made(at("after.aac"), ["-f", "lavfi", "-i", "aevalsrc=0.2*sin(2*PI*880*t)|-0.2*sin(2*PI*880*t):s=48000:d=0.7", "-c:a", "aac"])?
-        let joined = { a: str, b: str, to: str => let all = std.sys.Fs.read(at(a))?; all.append_move(std.sys.Fs.read(at(b))?); std.sys.Fs.write(at(to), all)? }
-        joined("before.aac", "after.aac", "change.aac")
-        cut("change.aac", "aac.wav", 0.2, 1.3, 48000, false, "pcm_s16le")
-        assert raw_of(at("aac.wav"), "s16le", [])?.len() / 4 == 52800
+        made("$here/before.aac", ["-f", "lavfi", "-i", "sine=f=440:r=44100:d=0.7", "-c:a", "aac"])?
+        made("$here/after.aac", ["-f", "lavfi", "-i", "aevalsrc=0.2*sin(2*PI*880*t)|-0.2*sin(2*PI*880*t):s=48000:d=0.7", "-c:a", "aac"])?
+        joined(here, "before.aac", "after.aac", "change.aac")?
+        cut(here, "change.aac", "aac.wav", 0.2, 1.3, 48000, false, "pcm_s16le")?
+        assert raw_of("$here/aac.wav", "s16le", [])?.len() / 4 == 52800
 
-        let transport = { shift: str => ["-c:a", "aac", "-muxdelay", "0", "-mpegts_flags", "+initial_discontinuity", "-output_ts_offset", shift.clone()] }
         let stereo: Vec<str> = ["-f", "lavfi", "-i", "sine=f=800:r=44100:d=0.6"]
-        stereo.append_move(transport("0"))
-        made(at("stereo.ts"), stereo)?
+        stereo.append_move(transport_words("0"))
+        made("$here/stereo.ts", stereo)?
         let quad: Vec<str> = ["-f", "lavfi", "-i", "aevalsrc=0.2*sin(2*PI*440*t)|0.2*sin(2*PI*530*t)|0.2*sin(2*PI*670*t)|0.2*sin(2*PI*890*t):c=quad:s=48000:d=0.6"]
-        quad.append_move(transport("1.2"))
-        made(at("quad.ts"), quad)?
-        joined("stereo.ts", "quad.ts", "change.ts")
-        cut("change.ts", "quad.wav", 1.35, 1.6, 48000, false, "pcm_s16le")
-        assert wav_facts(at("quad.wav"))?.layout == "quad"
+        quad.append_move(transport_words("1.2"))
+        made("$here/quad.ts", quad)?
+        joined(here, "stereo.ts", "quad.ts", "change.ts")?
+        cut(here, "change.ts", "quad.wav", 1.35, 1.6, 48000, false, "pcm_s16le")?
+        assert wav_facts("$here/quad.wav")?.layout == "quad"
 
-        made(at("hot.wav"), ["-f", "lavfi", "-i", "aevalsrc=1.125*sin(2*PI*400*t):s=48000:d=0.5", "-c:a", "pcm_f32le"])?
-        cut("hot.wav", "hot-cut.wav", 0.05, 0.09, 48000, false, "pcm_f32le")
-        let before = samples.decode_wav(std.sys.Fs.read(at("hot-cut.wav"))?)?
+        made("$here/hot.wav", ["-f", "lavfi", "-i", "aevalsrc=1.125*sin(2*PI*400*t):s=48000:d=0.5", "-c:a", "pcm_f32le"])?
+        cut(here, "hot.wav", "hot-cut.wav", 0.05, 0.09, 48000, false, "pcm_f32le")?
+        let before = samples.decode_wav(std.sys.Fs.read("$here/hot-cut.wav")?)?
         assert before.data.len() == 1920 && samples.peak(before.data) == 1.125
-        name_speakers(at("hot-cut.wav"))?
-        assert samples.decode_wav(std.sys.Fs.read(at("hot-cut.wav"))?)?.data == before.data && wav_facts(at("hot-cut.wav"))?.layout == "mono"
+        name_speakers("$here/hot-cut.wav")?
+        assert samples.decode_wav(std.sys.Fs.read("$here/hot-cut.wav")?)?.data == before.data && wav_facts("$here/hot-cut.wav")?.layout == "mono"
 
-        assert (try replay(["pcm", "-i", at("hot.wav"), at("hot-cut.wav")])) is .Err(_)
-        replay(["effects", "-i", at("hot.wav"), "-c:a", "pcm_f32le", at("again.wav")])?
-        assert wav_facts(at("again.wav"))?.frames == 24000
+        assert (try replay(["pcm", "-i", "$here/hot.wav", "$here/hot-cut.wav"])) is .Err(_)
+        replay(["effects", "-i", "$here/hot.wav", "-c:a", "pcm_f32le", "$here/again.wav"])?
+        assert wav_facts("$here/again.wav")?.frames == 24000
     }
 }
 
@@ -70,20 +81,23 @@ test "one layout for speakers that differ" {
     assert layouts_in(said) == [(2, "stereo"), (4, "4 channels (FL+FR+BL+BR)")]
 }
 
+priv fn why_not(id: str, doc: str) -> str { check_config(id, std.json.Value.parse(doc) ?? .Null, true) ?? "" }
+
 test "a configuration may not take what the tool owns" {
-    let why = { id: str, doc: str => check_config(id, std.json.Value.parse(doc) ?? .Null, true) ?? "" }
-    assert why("melody", "{\"debug_file\":\"a.wav\"}").contains("['debug_file']") && why("beat", "[]").contains("object")
-    for format in ["wav/../../../source.wav", "C:source.wav", ""] { assert why("separate", "{\"output_format\":${std.json.encode(format)}}").contains("format name") }
-    assert why("separate", "{\"output_format\":\"FLAC\"}") == "" && why("separate", "{}") == ""
-    assert why("effects", "[]").contains("nonempty") && why("effects", "[{\"name\":\"Gain\",\"parameters\":[]}]").contains("name and parameters") && why("effects", "[{\"name\":\"Gain\"}]") == ""
+    assert why_not("melody", "{\"debug_file\":\"a.wav\"}").contains("['debug_file']") && why_not("beat", "[]").contains("object")
+    for format in ["wav/../../../source.wav", "C:source.wav", ""] { assert why_not("separate", "{\"output_format\":${std.json.encode(format)}}").contains("format name") }
+    assert why_not("separate", "{\"output_format\":\"FLAC\"}") == "" && why_not("separate", "{}") == ""
+    assert why_not("effects", "[]").contains("nonempty") && why_not("effects", "[{\"name\":\"Gain\",\"parameters\":[]}]").contains("name and parameters") && why_not("effects", "[{\"name\":\"Gain\"}]") == ""
 }
 
+priv fn why_no_list(doc: str) -> str { check_timeline(std.json.Value.parse(doc) ?? .Null) ?? "" }
+
+priv fn one_clip(members: str) -> str { "{\"fps\":24,\"tracks\":[{\"clips\":[{$members}]}]}" }
+
 test "an edit list is checked down to its clips" {
-    let why = { doc: str => check_timeline(std.json.Value.parse(doc) ?? .Null) ?? "" }
-    let clip = { more: str => "{\"fps\":24,\"tracks\":[{\"clips\":[{$more}]}]}" }
-    assert why("{\"fps\":24,\"tracks\":[null]}") == "track must be an object" && why("{\"fps\":24,\"tracks\":[{\"name\":null,\"clips\":[]}]}") == "track name must be a string"
-    assert why(clip("\"url\":\"file:///a.mp4\",\"duration\":24,\"gap\":\"false\"")) == "gap must be a boolean" && why(clip("\"url\":\"file:///a.mp4\",\"start\":0,\"duration\":-1")).starts_with("duration")
-    assert why(clip("\"duration\":1")) == "each clip requires url, or gap:true" && why(clip("\"duration\":1,\"gap\":true")) == ""
+    assert why_no_list("{\"fps\":24,\"tracks\":[null]}") == "track must be an object" && why_no_list("{\"fps\":24,\"tracks\":[{\"name\":null,\"clips\":[]}]}") == "track name must be a string"
+    assert why_no_list(one_clip("\"url\":\"file:///a.mp4\",\"duration\":24,\"gap\":\"false\"")) == "gap must be a boolean" && why_no_list(one_clip("\"url\":\"file:///a.mp4\",\"start\":0,\"duration\":-1")).starts_with("duration")
+    assert why_no_list(one_clip("\"duration\":1")) == "each clip requires url, or gap:true" && why_no_list(one_clip("\"duration\":1,\"gap\":true")) == ""
 }
 
 test "what was heard and where" {

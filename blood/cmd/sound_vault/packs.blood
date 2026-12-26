@@ -128,12 +128,16 @@ priv fn recordings(folder: str, at: str = "") -> Vec<(str, Vec<u32>)> needs { st
     out
 }
 
+priv fn some_pattern(row: std.json.Value, key: str, id: str) -> Option<pattern.Pattern> fails { Fault } {
+    let raw = js.json.str(row, key) ?? return .None
+    .Some(pattern_of(raw, "$id $key")?)
+}
+
 priv fn add_packs(at: Places, mut book: Book)
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { Fault, ffmpeg.Failed, std.sys.IoError }
 {
     for (id, row) in js.json.entries(js.json.get(document("${at.root}/scripts/sound-raw.json")?, "sources")) {
-        let one = { key: str => if js.json.str(row, key) is .Some(raw) { Option<pattern.Pattern>.Some(pattern_of(raw, "$id $key")?) } else { .None } }
-        let source = Source { id: id.clone(), prefix: text(row, "prefix"), licence: js.json.get(row, "licence"), limit: js.json.number(row, "maxSeconds"), rules: rules_of(js.json.get(row, "sort"), id)?, skip: one("skip"), title_drop: one("titleDrop") }
+        let source = Source { id: id.clone(), prefix: text(row, "prefix"), licence: js.json.get(row, "licence"), limit: js.json.number(row, "maxSeconds"), rules: rules_of(js.json.get(row, "sort"), id)?, skip: some_pattern(row, "skip", id)?, title_drop: some_pattern(row, "titleDrop", id)? }
         for pack in js.json.list(js.json.get(row, "packs")) {
             let folder = js.path.resolve(at.external, "sound-raw/$id/${text(pack, "id")}")
             if !files.exists("$folder/.pack.json") { say("$id/${text(pack, "id")}: not downloaded yet (bun run fetch:sound-raw)"); continue }
@@ -146,24 +150,24 @@ priv fn add_pack(source: Source, pack: std.json.Value, folder: str, mut book: Bo
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { Fault, ffmpeg.Failed, std.sys.IoError }
 {
     let id = "${source.id}/${text(pack, "id")}"
-    let own = rules_of(js.json.get(pack, "sort"), id)?
-    let rule_at = { i: u64 => if i < own.len() { own[i] } else { source.rules[i - own.len()] } }
-    let count = own.len() + source.rules.len()
+    let rules = rules_of(js.json.get(pack, "sort"), id)?
+    rules.append_cloned(source.rules)
+    let count = rules.len()
     let found: Vec<str> = [f.0 for f in recordings(folder)? if if source.skip is .Some(skip) { !skip.is_in(f.0) } else { true }]
     let stems: Map<str, u64> = Map.new()
     for file in found { let s = raw_stem(file); stems.insert(s.clone(), (stems.get(s) ?? 0) + 1) }
     // Matching a big pack against sixty rules is most of a rebuild that converts nothing.
     let taken = std.tasks.for_n_bounded<u64>(found.len(), AT_ONCE) { i =>
         let name = js.path.name(found[i])
-        for r in 0..count { if rule_at(r).fits.is_in(name) { return r } }
-        for r in 0..count { if rule_at(r).fits.is_in(found[i]) { return r } }
+        for r in 0..count { if rules[r].fits.is_in(name) { return r } }
+        for r in 0..count { if rules[r].fits.is_in(found[i]) { return r } }
         count
     }
     let unsorted: Vec<str> = [found[i].clone() for i in 0..found.len() if taken[i] == count]
     let picked: Vec<Pick> = []
     for i in 0..found.len() {
-        if taken[i] == count || rule_at(taken[i]).is_skip { continue }
-        let (file, rule) = (found[i].clone(), rule_at(taken[i]))
+        if taken[i] == count || rules[taken[i]].is_skip { continue }
+        let (file, rule) = (found[i].clone(), rules[taken[i]].clone())
         let s = raw_stem(file)
         let base = if rule.has_takes { base_of(s) } else { s.clone() }
         let whole = if (stems.get(s) ?? 0) > 1 { "${js.path.name(js.path.parent(file))}-$s" } else { s.clone() }
@@ -200,7 +204,7 @@ priv fn add_pack(source: Source, pack: std.json.Value, folder: str, mut book: Bo
     let names: Map<str, bool> = Map.new()
     for p in kept { names.insert(p.name.clone(), true) }
     let old: Vec<str> = []
-    for (name, row) in book.rows { if text(row, "pack") == id && names.get(name).is_none() { old.push(name.clone()) } }
+    for (name, row) in book.rows.entries() { if text(row, "pack") == id && names.get(name).is_none() { old.push(name.clone()) } }
     for name in old { book.drop(name) }
     let so_far: Map<str, u64> = Map.new()
     for p in kept {
@@ -222,6 +226,14 @@ priv fn add_pack(source: Source, pack: std.json.Value, folder: str, mut book: Bo
     }
 }
 
+/// How long the recording of `p` is when it is longer than its limit.
+priv fn seconds_over(cache: Cache, p: Pick) -> Option<f64> {
+    let limit = p.limit ?? return .None
+    let row = cache.rows.get(p.file) ?? return .None
+    let seconds = row.seconds ?? std.f64.INFINITY
+    if seconds <= limit { .None } else { .Some(seconds) }
+}
+
 /// The picks no longer than their limit; a longer one is cut into its takes, or left out. Also how many files were cut,
 /// into how many takes, and how many were left out.
 priv fn fitting(folder: str, picked: Vec<Pick>) -> (Vec<Pick>, u64, u64, u64)
@@ -229,14 +241,14 @@ priv fn fitting(folder: str, picked: Vec<Pick>) -> (Vec<Pick>, u64, u64, u64)
 {
     let cache = Cache.of(folder)
     cache.learn([p.file.clone() for p in picked if p.limit.is_some()], .Seconds)?
-    let seconds = { p: Pick => (cache.rows.get(p.file) ?? return 0.0).seconds ?? std.f64.INFINITY }
-    let is_long = { p: Pick => if p.limit is .Some(limit) { !(seconds(p) <= limit) } else { false } }
-    cache.learn([p.file.clone() for p in picked if is_long(p) && seconds(p) <= CUT_MOST_S], .Takes)?
+    let too_long: Vec<Option<f64>> = [seconds_over(cache, p) for p in picked]
+    cache.learn([picked[i].file.clone() for i in 0..picked.len() if (too_long[i] ?? std.f64.INFINITY) <= CUT_MOST_S], .Takes)?
     let out: Vec<Pick> = []
     let (cut, takes, left_out): (u64, u64, u64) = (0, 0, 0)
-    for p in picked {
-        if !is_long(p) { out.push(p.clone()); continue }
-        let spans = if seconds(p) <= CUT_MOST_S { cache.cuts(p.file, p.limit ?? 0.0) } else { [] }
+    for n in 0..picked.len() {
+        let p = picked[n].clone()
+        let .Some(seconds) = too_long[n] else { out.push(p); continue }
+        let spans = if seconds <= CUT_MOST_S { cache.cuts(p.file, p.limit ?? 0.0) } else { [] }
         if spans.is_empty() { left_out += 1; continue }
         cut += 1
         takes += spans.len()

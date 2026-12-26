@@ -39,18 +39,19 @@ pub fn pan_filter(p: f64) -> str {
     "pan=stereo|c0=${py.fixed(x.cos(), 6)}*c0|c1=c1+${py.fixed(x.sin(), 6)}*c0"
 }
 
+priv fn exact(x: f64) -> str { py.general(x, 12) }
+
 /// Ramps in dB between a row's `gainKeys`, on the clip's own clock and exact to the sample.
 pub fn gain_filter(keys: Vec<std.json.Value>, base: f64) -> Option<str> {
     if keys.is_empty() { return .None }
     let ordered: Vec<(f64, f64)> = [(num_at(k, "t") ?? 0.0, num_at(k, "gain") ?? 0.0) for k in keys]
     ordered.sort_by { (a: (f64, f64), b: (f64, f64)) -> std.Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
-    let shown = { x: f64 => py.general(x, 12) }
-    let terms: Vec<str> = ["(${shown(ordered[0].1 - base)})"]
+    let terms: Vec<str> = ["(${exact(ordered[0].1 - base)})"]
     for i in 1..ordered.len() {
         let (a, b) = (ordered[i - 1], ordered[i])
         let (time, change) = (b.0 - a.0, b.1 - a.1)
         if change == 0.0 { continue }
-        terms.push(if time <= 0.0 { "(${shown(change)})*gte(t,${shown(a.0)})" } else { "(${shown(change)})*clip((t-(${shown(a.0)}))/(${shown(time)}),0,1)" })
+        terms.push(if time <= 0.0 { "(${exact(change)})*gte(t,${exact(a.0)})" } else { "(${exact(change)})*clip((t-(${exact(a.0)}))/(${exact(time)}),0,1)" })
     }
     .Some("aeval='val(ch)*pow(10,(${sum_of(terms, 0, terms.len())})/20)':c=same")
 }

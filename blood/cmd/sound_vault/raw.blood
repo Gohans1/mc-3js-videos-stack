@@ -30,8 +30,7 @@ priv fn raw(v: vault.Vault, rest: Vec<str>)
     let given = args.read(args.Rules { help: RAW_HELP, options: ["--no-torrents", "--json"], words: .Some(0) }, rest)?
     if !files.exists(v.external) { fail Fault { why: "${v.external} is not there: mount it, or set vault.json \"externalRoot\" (or MC_VAULT_EXTERNAL) to a drive with room" } }
     let is_json = given.has("--json")
-    let tell = { line: str => if is_json { std.sys.Stdio.eprintln(line) } else { say(line) } }
-    let r = fetch(Places.of(v), !given.has("--no-torrents"), { line => tell(line) }, { input => aria2(input)? })?
+    let r = fetch(Places.of(v), !given.has("--no-torrents"), { line => if is_json { std.sys.Stdio.eprintln(line) } else { say(line) } }, { input => aria2(input)? })?
     if is_json { say(js.stringify(r, 2) ?? "{}") } else {
         say("Sound packs in ${js.path.resolve(v.external, "sound-raw")}: ${r.unpacked.len()} unpacked, ${r.kept.len()} already there.")
         for w in r.waiting { say("Waiting for you: $w") }
@@ -88,8 +87,7 @@ priv fn fetch(at: Places, has_torrents: bool, tell: |str| from { tell }, downloa
             let (id, title, page) = (text(p, "id"), text(p, "title"), text(p, "page"))
             let folder = js.path.resolve(raw, "$source/$id")
             let zip = js.path.resolve(raw, "$source/.zips/$id.zip")
-            let failed = { why: str => tell("$source/$id: $why"); r.failed.push(id.clone()) }
-            try {
+            let failed: Option<str> = try {
                 let pin = js.json.str(p, "btih") ?? text(p, "sha256")
                 let mark = document("$folder/.pack.json")?
                 if files.exists("$folder/.pack.json") && (pin.is_empty() || (js.json.str(mark, "btih") ?? text(mark, "sha256")) == pin) { r.kept.push(id.clone()); continue }
@@ -126,13 +124,15 @@ priv fn fetch(at: Places, has_torrents: bool, tell: |str| from { tell }, downloa
                 write_mark(folder, "sha256", files.sha256(std.sys.Fs.read(zip)?), count, js.json.str(p, "file") ?? page)?
                 r.unpacked.push(id.clone())
                 tell("$source/$id: $count files")
+                .None
             } catch {
-                Fault { why } => failed(why),
-                NoTorrent {} => failed("not a .torrent file"),
-                unpack.Bad { why } => failed(why),
-                web.Down { why } => failed(why),
-                std.sys.IoError { kind, path } => failed("$path: ${kind.message()}"),
+                Fault { why } => .Some(why),
+                NoTorrent {} => .Some("not a .torrent file"),
+                unpack.Bad { why } => .Some(why),
+                web.Down { why } => .Some(why),
+                std.sys.IoError { kind, path } => .Some("$path: ${kind.message()}"),
             }
+            if failed is .Some(why) { tell("$source/$id: $why"); r.failed.push(id.clone()) }
         }
     }
     if !queued.is_empty() { torrents(queued, mut r, { line => tell(line) }, { input => download(input)? })? }
@@ -181,24 +181,27 @@ priv fn aria2(input: str) needs { proc.Kernel, std.sys.Process, std.sys.Signals,
     } }
 }
 
+priv fn low_first(value: u64, width: u64) -> Vec<u8> { [((value >> (8 * i)) & 255).to_u8() for i in 0..width] }
+
 /// A zip that stores its files as they are.
 priv fn stored_zip(all: Vec<(str, str)>) -> Vec<u8> {
-    let le = { value: u64, width: u64 => [((value >> (8 * i)) & 255).to_u8() for i in 0..width] }
     let (out, list): (Vec<u8>, Vec<u8>) = ([], [])
     for (name, plain) in all {
         let (at, crc) = (out.len(), std.hash.crc32(std.bytes.of_str(plain)).to_u64())
-        for (value, width) in [(0x04034b50, 4), (20, 2), (0, 4), (0, 4), (crc, 4), (plain.len(), 4), (plain.len(), 4), (name.len(), 2), (0, 2)] { out.append_move(le(value, width)) }
+        for (value, width) in [(0x04034b50, 4), (20, 2), (0, 4), (0, 4), (crc, 4), (plain.len(), 4), (plain.len(), 4), (name.len(), 2), (0, 2)] { out.append_move(low_first(value, width)) }
         out.push_bytes(name)
         out.push_bytes(plain)
-        for (value, width) in [(0x02014b50, 4), (20, 2), (20, 2), (0, 4), (0, 4), (crc, 4), (plain.len(), 4), (plain.len(), 4), (name.len(), 2), (0, 2), (0, 2), (0, 2), (0, 2), (0, 4), (at, 4)] { list.append_move(le(value, width)) }
+        for (value, width) in [(0x02014b50, 4), (20, 2), (20, 2), (0, 4), (0, 4), (crc, 4), (plain.len(), 4), (plain.len(), 4), (name.len(), 2), (0, 2), (0, 2), (0, 2), (0, 2), (0, 4), (at, 4)] { list.append_move(low_first(value, width)) }
         list.push_bytes(name)
     }
     let start = out.len()
     let size = list.len()
     out.append_move(list)
-    for (value, width) in [(0x06054b50, 4), (0, 4), (all.len(), 2), (all.len(), 2), (size, 4), (start, 4), (0, 2)] { out.append_move(le(value, width)) }
+    for (value, width) in [(0x06054b50, 4), (0, 4), (all.len(), 2), (all.len(), 2), (size, 4), (start, 4), (0, 2)] { out.append_move(low_first(value, width)) }
     out
 }
+
+priv fn pinned(id: str, pin: str) -> str { "{\"id\":\"$id\",\"title\":\"$id\",\"file\":\"http://127.0.0.1:9/$id.zip\",\"sha256\":\"$pin\"}" }
 
 test "a zip is checked, unpacked without what macOS adds, and not asked for again" {
     provide { std.sys.Host } {
@@ -212,20 +215,28 @@ test "a zip is checked, unpacked without what macOS adds, and not asked for agai
         std.sys.Fs.write("$zips/ui.zip", good)?
         std.sys.Fs.write("$zips/bad.zip", good)?
         std.sys.Fs.write("$zips/escape.zip", out)?
-        let row = { id: str, pin: str => "{\"id\":\"$id\",\"title\":\"$id\",\"file\":\"http://127.0.0.1:9/$id.zip\",\"sha256\":\"$pin\"}" }
-        let packs = std.text.join([row("ui", files.sha256(good)), row("bad", "0".repeat(64)), row("escape", files.sha256(out)), "{\"id\":\"hand\",\"title\":\"Hand\",\"page\":\"P\",\"byHand\":\"Hand.zip\"}"], ",")
+        let packs = std.text.join([pinned("ui", files.sha256(good)), pinned("bad", "0".repeat(64)), pinned("escape", files.sha256(out)), "{\"id\":\"hand\",\"title\":\"Hand\",\"page\":\"P\",\"byHand\":\"Hand.zip\"}"], ",")
         std.sys.write_text("$root/scripts/sound-raw.json", "{\"sources\":{\"kenney\":{\"licence\":\"CC0 1.0\",\"packs\":[$packs]}}}")?
         let at = Places { root: root.clone(), local: "$root/vault", external: "$root/ext", downloads: "$root/downloads" }
-        let again = { => fetch(at, true, { _ => }, { _ => })? }
-        let first = again()
+        let first = fetch(at, true, { _ => }, { _ => })?
         assert first.unpacked == ["ui"] && first.failed == ["bad", "escape"] && first.waiting[0].contains("leave Hand.zip in Downloads")
         assert std.sys.Fs.read_text("$root/ext/sound-raw/kenney/ui/Audio/click.ogg")? == "ogg"
         assert !files.exists("$root/ext/sound-raw/kenney/ui/__MACOSX") && !files.exists("$root/ext/sound-raw/escape.ogg") && !files.exists("$root/ext/escape.ogg")
         std.sys.Fs.remove("$zips/ui.zip")?
         std.sys.Fs.write("$root/downloads/hand (1).zip", good)?
-        let second = again()
+        let second = fetch(at, true, { _ => }, { _ => })?
         assert second.kept == ["ui"] && second.unpacked == ["hand"]
     }
+}
+
+/// A fetch whose download leaves `made` in the torrent's one file; `runs` counts the downloads.
+priv fn with_torrent(at: Places, lib: str, made: str, has_torrents: bool, mut runs: u64) -> Fetched needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, std.sys.IoError } {
+    fetch(at, has_torrents, { _ => }, { input =>
+        runs += 1
+        assert std.sys.Fs.read_text(input)?.ends_with("  index-out=1=Lib/hit.wav\n")
+        std.sys.Fs.make_dir_all(lib)?
+        std.sys.write_text("$lib/hit.wav", made)?
+    })?
 }
 
 test "a torrent must be the pinned one, is downloaded once, and waits when torrents are left out" {
@@ -239,21 +250,13 @@ test "a torrent must be the pinned one, is downloaded once, and waits when torre
         let at = Places { root: root.clone(), local: "$root/vault", external: "$root/ext", downloads: "$root/downloads" }
         let lib = "$root/ext/sound-raw/sonniss/gdc-2016/Lib"
         let runs: u64 = 0
-        let again = { is_whole: bool, has_torrents: bool =>
-            fetch(at, has_torrents, { _ => }, { input =>
-                runs += 1
-                assert std.sys.Fs.read_text(input)?.ends_with("  index-out=1=Lib/hit.wav\n")
-                std.sys.Fs.make_dir_all(lib)?
-                std.sys.write_text("$lib/hit.wav", if is_whole { "x" } else { "" })?
-            })?
-        }
-        assert again(true, true).waiting[0].contains("GDC.torrent")
+        assert with_torrent(at, lib, "x", true, mut runs)?.waiting[0].contains("GDC.torrent")
         std.sys.write_text("$root/downloads/GDC.torrent", made_torrent([["other", "y.wav"]]).0)?
-        assert again(true, true).failed == ["gdc-2016"] && runs == 0
+        assert with_torrent(at, lib, "x", true, mut runs)?.failed == ["gdc-2016"] && runs == 0
         std.sys.write_text("$root/downloads/GDC.torrent", raw)?
-        assert again(true, false).waiting[0].contains("fetch:sound-raw") && runs == 0
-        assert again(false, true).failed == ["gdc-2016"]
-        assert again(true, true).unpacked == ["gdc-2016"]
-        assert again(true, true).kept == ["gdc-2016"] && runs == 2
+        assert with_torrent(at, lib, "x", false, mut runs)?.waiting[0].contains("fetch:sound-raw") && runs == 0
+        assert with_torrent(at, lib, "", true, mut runs)?.failed == ["gdc-2016"]
+        assert with_torrent(at, lib, "x", true, mut runs)?.unpacked == ["gdc-2016"]
+        assert with_torrent(at, lib, "x", true, mut runs)?.kept == ["gdc-2016"] && runs == 2
     }
 }

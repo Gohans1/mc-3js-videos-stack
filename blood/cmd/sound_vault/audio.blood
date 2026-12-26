@@ -83,6 +83,13 @@ const TAKE_RULES: str = "{\"rate\":16000,\"blockS\":0.005,\"gapDb\":45,\"gapS\":
 /// The takes of a recording, from and to in seconds.
 priv fn takes_of(path: str) -> Vec<(f64, f64)> needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } { takes_in(ffmpeg.decode(path, .Some(1), .Some(TAKE_RATE), 300)?) }
 
+/// The loudest of the blocks `from..=to`.
+priv fn loudest(level: Vec<f64>, from: u64, to: u64) -> f64 {
+    let top: f64 = 0.0
+    for x in level[from..to + 1] { top = std.num.max(top, x) }
+    top
+}
+
 priv fn takes_in(sound: Vec<f32>) -> Vec<(f64, f64)> {
     let level: Vec<f64> = []
     let at: u64 = 0
@@ -92,21 +99,19 @@ priv fn takes_in(sound: Vec<f32>) -> Vec<(f64, f64)> {
         level.push(top)
         at += BLOCK
     }
-    let loudest = { from: u64, to: u64 => { let top: f64 = 0.0; for x in level[from..to + 1] { top = std.num.max(top, x) }; top } }
     if level.is_empty() { return [] }
-    let peak = loudest(0, level.len() - 1)
-    let below = { db: f64 => peak * samples.gain(-db) }
+    let peak = loudest(level, 0, level.len() - 1)
     let runs: Vec<(u64, u64)> = []
     for b in 0..level.len() {
-        if level[b] <= below(45.0) { continue }
+        if level[b] <= peak * samples.gain(-45.0) { continue }
         let last = runs.len()
         if last > 0 && b - runs[last - 1].1 <= 70 { runs[last - 1].1 = b } else { runs.push((b, b)) }
     }
     let out: Vec<(f64, f64)> = []
     for i in 0..runs.len() {
         let (a, z) = runs[i]
-        let top = loudest(a, z)
-        if top < below(MOST_BOOST_DB) { continue }
+        let top = loudest(level, a, z)
+        if top < peak * samples.gain(-MOST_BOOST_DB) { continue }
         let from = if i > 0 { (runs[i - 1].1 + a + 1) / 2 } else { 0 }
         let to = std.num.min(if i + 1 < runs.len() { (z + runs[i + 1].0) / 2 } else { level.len() - 1 }, z + 100)
         let edge = top * samples.gain(-40.0)
@@ -195,12 +200,13 @@ priv fn Cache.cuts(c: Cache, name: str, limit: f64) -> Vec<(f64, f64)> {
 
 priv fn thousandth(x: f64) -> f64 { (x * 1000.0 + 0.5).floor() / 1000.0 }
 
+priv fn add_tone(mut s: Vec<f32>, from: f64, to: f64, level: f64) { for i in (from * 16000.0).to_u64()..(to * 16000.0).to_u64() { s[i] = (level * std.f64.sin(i.to_f64() * 0.1727)).to_f32() } }
+
 test "silence of a third of a second parts takes, and a faint one is no take" {
     let sound: Vec<f32> = Vec.filled(36800, 0.0)
-    let tone = { mut s: Vec<f32>, from: f64, to: f64, level: f64 => for i in (from * 16000.0).to_u64()..(to * 16000.0).to_u64() { s[i] = (level * std.f64.sin(i.to_f64() * 0.1727)).to_f32() } }
-    tone(mut sound, 0.0, 0.3, 0.3)
-    tone(mut sound, 0.9, 1.2, 0.3)
-    tone(mut sound, 2.0, 2.1, 0.003)
+    add_tone(mut sound, 0.0, 0.3, 0.3)
+    add_tone(mut sound, 0.9, 1.2, 0.3)
+    add_tone(mut sound, 2.0, 2.1, 0.003)
     let takes = takes_in(sound)
     assert takes.len() == 2 && takes[0].0 == 0.0 && (takes[0].1 - 0.32).abs() < 0.006 && (takes[1].0 - 0.89).abs() < 0.006
     assert takes_in([]).is_empty()

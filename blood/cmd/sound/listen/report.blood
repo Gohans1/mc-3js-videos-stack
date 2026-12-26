@@ -24,8 +24,7 @@ priv fn Listen.report(mut l: Listen, got: Heeded, peaks: Option<Peaks>, mono: Mo
     if l.asked.final { out.push(("video", text(FINAL))) }
     out.push(("cutsChecked", boolean(has_cuts && peaks.is_none())))
     if peaks is .Some(p) {
-        let peak = { x: f64 => if x.is_finite() { real(x) } else { std.json.Value.Null } }
-        out.push(("shortWindow", object([("from", py.int(0)), ("to", length), ("voicePeakDbtp", peak(p.voice)), ("restPeakDbtp", peak(p.rest))])))
+        out.push(("shortWindow", object([("from", py.int(0)), ("to", length), ("voicePeakDbtp", finite(p.voice)), ("restPeakDbtp", finite(p.rest))])))
     }
     let voice: Vec<std.json.Value> = []
     for p in got.phrases {
@@ -165,21 +164,23 @@ priv fn Listen.focus(mut l: Listen, got: Heeded, peaks: Option<Peaks>, at: f64, 
     let soon: Vec<str> = []
     for k in 1..6 { for row in l.playing.at(soon_at[k]) { if !rows.contains(row) && !soon.contains(row) { soon.push(row.clone()) } } }
     if !soon.is_empty() { say("  starting by ${a2(at + 0.5)}: ${std.text.join(soon, ", ")}") }
-    let near = { a: f64, b: f64 => a <= at + 2.0 && b >= at - 2.0 }
-    for p in got.phrases { if p.is_bad() && near(p.from, p.to) { say("  ${p.said(" line")}") } }
-    for x in got.louder { if near(x.from, x.to) { say("  ${x.said()}") } }
-    for f in got.buried { if near(f.at, f.at) { say("  ${f.buried()}") } }
-    for f in got.quiet { if near(f.at, f.at) { say("  ${f.quiet()}") } }
-    let hits = got.hits().filter { h => near(h.at, h.lands) }
+    for p in got.phrases { if p.is_bad() && is_near(at, p.from, p.to) { say("  ${p.said(" line")}") } }
+    for x in got.louder { if is_near(at, x.from, x.to) { say("  ${x.said()}") } }
+    for f in got.buried { if is_near(at, f.at, f.at) { say("  ${f.buried()}") } }
+    for f in got.quiet { if is_near(at, f.at, f.at) { say("  ${f.quiet()}") } }
+    let hits = got.hits().filter { h => is_near(at, h.at, h.lands) }
     for h in hits { say("  ${h.name} starts ${a2(h.at)}, hit lands ${a2(h.lands)} (+${a2(h.lands - h.at)} s)") }
     for h in hits { if h.is_late { say("  ${h.late()}") } }
-    for c in cuts { if near(c, c) { say("  cut at ${a2(c)}") } }
+    for c in cuts { if is_near(at, c, c) { say("  cut at ${a2(c)}") } }
     if has_sheet { say("sheet: $SHEET (pre-master stems; open it to inspect the window)") }
     let shown = py.general(at)
     let again = if l.asked.final { "bun run mix renders/final_video.mp4, then bun run listen --final --at $shown" } else { "bun run listen --at $shown" }
     say("next: change a row there (bun run at $shown names each file and row), then $again shows it next to this run")
     say("      ${l.encoded(at, cuts)}")
 }
+
+/// Whether `a..b` touches the two seconds either side of `at`.
+priv fn is_near(at: f64, a: f64, b: f64) -> bool { a <= at + 2.0 && b >= at - 2.0 }
 
 /// How to hear the same window in the encoded file.
 priv fn Listen.encoded(l: Listen, at: f64, cuts: Vec<f64>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
@@ -190,17 +191,17 @@ priv fn Listen.encoded(l: Listen, at: f64, cuts: Vec<f64>) -> str needs { std.sy
         let home = l.score.home.clone()
         length = try { sound_length(home, video, studio.render_context(home.root, video))? } catch { f: Fault => return "Rendered audio follow-up unavailable: ${f.why}" }
     }
-    let g = { x: f64 => py.general(x) }
     let (a, b) = (std.num.max(0.0, at - 2.0), std.num.min(length, at + 2.0))
-    if at > length || b <= a { return "$video audio ends at ${g(length)} s; mix the current cut and retry" }
-    let inside: Vec<str> = [g(c) for c in cuts if a < c && c < b]
+    if at > length || b <= a { return "$video audio ends at ${py.general(length)} s; mix the current cut and retry" }
+    let inside: Vec<str> = [py.general(c) for c in cuts if a < c && c < b]
     let cues = if inside.is_empty() { "" } else { " --cues ${std.text.join(inside, ",")}" }
-    "Encoded ${if l.asked.final { "final" } else { "draft" }} in this window: earshot timeline $video$cues --from ${g(a)} --to ${g(b)} --detail low"
+    "Encoded ${if l.asked.final { "final" } else { "draft" }} in this window: earshot timeline $video$cues --from ${py.general(a)} --to ${py.general(b)} --detail low"
 }
 
+priv fn shown_level_at(x: Option<f64>) -> str { if x is .Some(level) { if level <= -70.0 { "silent" } else { a1(level) } } else { "unmeasured" } }
+
 priv fn Row.said(r: Row) -> str {
-    let shown = { x: Option<f64> => if x is .Some(level) { if level <= -70.0 { "silent" } else { a1(level) } } else { "unmeasured" } }
-    let (voice, rest) = (shown(r.voice), shown(r.rest))
+    let (voice, rest) = (shown_level_at(r.voice), shown_level_at(r.rest))
     let was = ""
     if r.was is .Some(before) { if r.rest is .Some(now) { if (before - now).abs() >= 0.5 { was = " (was ${a1(before)})" } } }
     let margin = if voice == "unmeasured" || voice == "silent" || rest == "unmeasured" { "" } else if rest == "silent" { "  voice alone" } else {
