@@ -96,7 +96,7 @@ priv fn sources(w: Work, targets: Vec<str>) -> Vec<Source>
 {
     let out: Vec<Source> = []
     if !(oxlint.Scope { root: w.root.clone(), tails: JS_TAILS.clone() }).files(targets).is_empty() { out.append_move(js_sources(w, targets, "comments", true)?) }
-    out.append_move(py_sources(w, (oxlint.Scope { root: w.root, tails: PY_TAILS.clone() }).files(targets))?)
+    out.append_move(py_sources(w, (oxlint.Scope { root: w.root.clone(), tails: PY_TAILS.clone() }).files(targets))?)
     out.append_move(css_sources(w, (oxlint.Scope { root: w.root, tails: CSS_TAILS.clone() }).files(targets))?)
     out
 }

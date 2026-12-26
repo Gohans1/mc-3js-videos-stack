@@ -34,7 +34,7 @@ test "seconds and stretches give their pictures, and broken ones nothing" {
         let wrong: Vec<Vec<str>> = [["frames", "1-0/4"], ["frames", "0-2/41"], ["overview", "1"], ["frames", "0:75"]]
         for words in wrong { let all: Vec<str> = [video.clone()]; all.append_cloned(words); assert run(here, all)?.code == 2 }
         assert [e.name.clone() for e in std.sys.Fs.list("$here/renders")?] == ["draft_video.mp4"]
-        let index = index_of(run(here, [video, "frames", "0.5,1-2/2"])?)?
+        let index = index_of(run(here, [video.clone(), "frames", "0.5,1-2/2"])?)?
         assert numbers(index, "requestedTime") == [0.5, 1.25, 1.75]
         let shown = entries(index)
         assert seen(word(shown[0], "frame"), 0.5, 0.5)?.r > 220 && seen(word(shown[1], "frame"), 0.5, 0.5)?.b > 220
@@ -113,16 +113,16 @@ test "a frame is told with its shot and the words spoken over it" {
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
         let video = "renders/draft_video.mp4"
-        narrated("$here/ready", video, false, true)?
-        let ready = index_of(run("$here/ready", [video, "frames", "0.99,1.5"])?)?
+        narrated("$here/ready", video.clone(), false, true)?
+        let ready = index_of(run("$here/ready", [video.clone(), "frames", "0.99,1.5"])?)?
         assert context_status(ready) == "ready" && numbers(ready, "shot") == [0.0, 1.0]
         assert [word(js.json.get(e, "narration"), "text") for e in entries(ready)] == ["first", "second"]
-        narrated("$here/muted", video, true, true)?
-        assert context_status(index_of(run("$here/muted", [video, "frames", "0.5"])?)?) == "muted"
-        narrated("$here/stale", video, false, true)?
+        narrated("$here/muted", video.clone(), true, true)?
+        assert context_status(index_of(run("$here/muted", [video.clone(), "frames", "0.5"])?)?) == "muted"
+        narrated("$here/stale", video.clone(), false, true)?
         put("$here/stale/src/scene.ts", "export const changed = true;\n")?
         set_time("$here/stale/src/scene.ts", std.sys.Clock.wall().ns / 1_000_000_000 + 5)?
-        narrated("$here/missing", video, false, false)?
+        narrated("$here/missing", video.clone(), false, false)?
         narrated("$here/foreign", "reference.mp4", false, true)?
         for (film, file, status) in [("stale", video, "stale"), ("missing", video, "unavailable"), ("foreign", "reference.mp4", "foreign")] {
             let index = index_of(run("$here/$film", [file.clone(), "frames", "0.5"])?)?
@@ -171,12 +171,12 @@ test "a ruled crop and a plain one show the same pixels" {
         let here = std.sys.Fs.resolve(box.path())?
         let video = "renders/draft_video.mp4"
         two_colors("$here/$video")?
-        let ruled = word(entries(index_of(run(here, [video, "frames", "1.5", "--grid", "50", "--crop", "100,40,300,180"])?)?)[0], "frame")
+        let ruled = word(entries(index_of(run(here, [video.clone(), "frames", "1.5", "--grid", "50", "--crop", "100,40,300,180"])?)?)[0], "frame")
         assert size_of(ruled)? == (200u64, 140u64)
         let i = canvas.open(ruled)?
         assert canvas.at(i, 50, 100).g.to_u64() > canvas.at(i, 74, 100).g.to_u64() + 40
-        assert run(here, [video, "frames", "0.5", "--grid", "50", "--crop", "0,0,400,10"])?.code == 2
-        let plain = entries(index_of(run(here, [video, "frames", "1.5", "--crop", "100,40,300,180"])?)?)[0].clone()
+        assert run(here, [video.clone(), "frames", "0.5", "--grid", "50", "--crop", "0,0,400,10"])?.code == 2
+        let plain = entries(index_of(run(here, [video.clone(), "frames", "1.5", "--crop", "100,40,300,180"])?)?)[0].clone()
         assert size_of(word(plain, "frame"))? == (200u64, 140u64)
         let c = canvas.at(canvas.open(word(plain, "frame"))?, 50, 100)
         assert c.b > 200 && c.g < 40
@@ -192,13 +192,13 @@ test "a crop in shares is told in pixels, and --out takes a folder or a picture"
         let here = std.sys.Fs.resolve(box.path())?
         let video = "renders/draft_video.mp4"
         film_of("$here/$video", ["-f", "lavfi", "-i", "testsrc2=s=160x180:r=15:d=2", "-pix_fmt", "yuv420p"])?
-        let ruled = entries(index_of(run(here, [video, "frames", "0.5", "--grid", "40", "--crop", "0.1,0.1,0.8,0.8"])?)?)
+        let ruled = entries(index_of(run(here, [video.clone(), "frames", "0.5", "--grid", "40", "--crop", "0.1,0.1,0.8,0.8"])?)?)
         assert std.json.encode(js.json.get(js.json.get(ruled[0], "grid"), "crop")) == "[16,18,144,162]"
-        assert run(here, [video, "overview", "--grid", "40", "--crop", "0.1,0.1,0.8,0.8"])?.code == 2
-        assert run(here, [video, "frames", "0.5", "1.5", "--out", "renders/out_frames"])?.code == 0
+        assert run(here, [video.clone(), "overview", "--grid", "40", "--crop", "0.1,0.1,0.8,0.8"])?.code == 2
+        assert run(here, [video.clone(), "frames", "0.5", "1.5", "--out", "renders/out_frames"])?.code == 0
         assert numbers(std.json.Value.parse(files.read("$here/renders/out_frames/index.json")?)?, "requestedTime") == [0.5, 1.5]
-        assert run(here, [video, "0.5,2", "--out", "renders/custom/video_sheet.jpg"])?.code == 0 && is_file("$here/renders/custom/video_sheet.jpg")
-        assert run(here, [video, "overview", "0-2/2", "--out", "renders/ov_out.png"])?.code == 0 && is_file("$here/renders/ov_out.png")
+        assert run(here, [video.clone(), "0.5,2", "--out", "renders/custom/video_sheet.jpg"])?.code == 0 && is_file("$here/renders/custom/video_sheet.jpg")
+        assert run(here, [video.clone(), "overview", "0-2/2", "--out", "renders/ov_out.png"])?.code == 0 && is_file("$here/renders/ov_out.png")
         let _ = std.sys.Fs.copy_file("$here/$video", "$here/renders/span_10-12.mp4")?
         let wrong: Vec<Vec<str>> = [["renders/span_10-12.mp4", "frames", "0.5"], ["renders/span_10-12.mp4", "0.5"]]
         for words in wrong { let r = run(here, words.clone())?; assert r.code == 2 && r.err.contains("clip-relative seconds") }
