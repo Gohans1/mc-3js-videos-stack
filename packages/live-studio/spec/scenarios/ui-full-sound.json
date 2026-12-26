@@ -31,7 +31,7 @@
     {"id": "import-closed", "act": [{"press": "Escape"}, {"pause": 400}], "look": {}},
     {"id": "drop-file", "act": [{"drop": {"role": "Canvas", "name": "Audio timeline*", "at": [80, 60]}, "files": ["sound/sfx/thud.wav"]}, {"pause": 1500}], "look": {}, "shot": "drop-file"},
     {"id": "confirm", "act": [{"click": {"role": "button", "name": "Confirm pending changes"}}, {"pause": 2500}], "look": {}, "files": ["film/src/timeline/audio.json"]},
-    {"id": "section-kit", "act": [{"click": {"role": "radio", "name": "Kit*"}}, {"pause": 1000}], "look": {}, "shot": "section-kit"},
+    {"id": "section-kit", "act": [{"click": {"role": "radio", "name": "Kit*", "at": [8, 50]}}, {"pause": 1000}], "look": {}, "shot": "section-kit"},
     {"id": "kit-group", "act": [{"click": {"role": "radio", "name": "Impact*"}}, {"pause": 500}], "look": {}},
     {"id": "kit-sort", "act": [{"click": {"role": "button", "name": "Sort Core Kit*"}}, {"pause": 400}], "look": {}, "shot": "kit-sort"},
     {"id": "kit-sort-closed", "act": [{"press": "Escape"}, {"pause": 300}], "look": {}}

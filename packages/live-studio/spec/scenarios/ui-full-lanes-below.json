@@ -16,7 +16,7 @@
     {"id": "overlay-undo", "act": [{"press": "Control+Z"}, {"pause": 500}], "look": {}},
     {"id": "key", "act": [{"click": {"role": "Canvas", "name": "Keyframe tracks*", "at": [0.4, 75]}}, {"pause": 700}], "look": {}, "shot": "key"},
     {"id": "key-panel", "act": [{"click": {"role": "tab", "name": "Keyframes"}}, {"pause": 500}], "look": {}, "shot": "key-panel"},
-    {"id": "key-field", "act": [{"click": {"role": "textbox", "name": "*rough*"}}, {"press": "Control+A"}, {"text": "0.6"}, {"press": "Enter"}, {"pause": 600}], "look": {}, "shot": "key-field"},
+    {"id": "key-field", "act": [{"click": {"role": "spinbutton", "name": "Time (s)"}}, {"press": "Control+A"}, {"text": "0.6"}, {"press": "Enter"}, {"pause": 600}], "look": {}, "shot": "key-field"},
     {"id": "key-lane-closed", "act": [{"click": {"role": "button", "name": "FX*"}}, {"pause": 400}], "look": {}},
     {"id": "adjustment", "act": [{"click": {"role": "button", "name": "Select Adjustment 1"}}, {"pause": 500}], "look": {}, "shot": "adjustment"},
     {"id": "hide-text", "act": [{"click": {"role": "button", "name": "Hide Text 1"}}, {"pause": 400}], "look": {}},

@@ -17,7 +17,7 @@
     {"id": "file-none", "request": {"path": "/api/compare-videos/file?path=renders/none.mp4"}},
     {"id": "download", "request": {"path": "/api/compare-videos/file?path=renders/draft_video.mp4&download=1"}},
     {"id": "preview-stale", "request": {"path": "/api/compare-videos/preview?path=renders/draft_video.mp4&v=old"}},
-    {"id": "preview", "request": {"path": "/api/compare-videos/preview?path=renders/draft_video.mp4&v={{list:body/videos/0/version}}"}},
+    {"id": "preview", "request": {"path": "/api/compare-videos/preview?path=renders/draft_video.mp4&v={{list:body/videos/1/size}}-{{list:body/videos/1/mtimeMs}}"}},
     {"id": "preview-file-stale", "request": {"path": "/api/compare-videos/file?path=renders/draft_video.mp4&preview=1&v=old"}}
   ]
 }

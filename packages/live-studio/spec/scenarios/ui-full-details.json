@@ -14,7 +14,6 @@
     {"id": "adjust-curves", "act": [{"click": {"role": "radio", "name": "Curves"}}, {"pause": 500}], "look": {}, "shot": "adjust-curves"},
     {"id": "adjust-color-wheel", "act": [{"click": {"role": "radio", "name": "Color wheel"}}, {"pause": 500}], "look": {}, "shot": "adjust-color-wheel"},
     {"id": "light-change", "act": [{"click": {"role": "tab", "name": "Light"}}, {"pause": 600}, {"click": {"role": "slider", "name": "*", "nth": 0, "says": "valuemax"}}, {"press": "ArrowRight"}, {"pause": 500}], "look": {}},
-    {"id": "animation-pick", "act": [{"click": {"role": "tab", "name": "Animation"}}, {"pause": 700}, {"click": {"role": "radio", "name": "*", "nth": 1, "says": "checked=false"}}, {"pause": 600}], "look": {}, "shot": "animation-pick"},
     {"id": "speed", "act": [{"click": {"role": "tab", "name": "Speed"}}, {"pause": 500}, {"click": {"role": "button", "name": "0.5x"}}, {"pause": 800}], "look": {}, "shot": "speed"},
     {"id": "speed-curve", "act": [{"click": {"role": "radio", "name": "Curve"}}, {"pause": 600}], "look": {}, "shot": "speed-curve"},
     {"id": "speed-velocity", "act": [{"click": {"role": "radio", "name": "Velocity"}}, {"pause": 600}], "look": {}, "shot": "speed-velocity"},

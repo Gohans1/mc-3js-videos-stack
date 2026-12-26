@@ -1,6 +1,15 @@
 {
   "rules": [
     {
+      "id": "random-id-hash",
+      "why": "digests of timelines whose ids were just made up; numbered, so the same file is still compared. First, so that no other rule finds a time inside a digest",
+      "at": "cli-film-commands/*/stdout/*",
+      "kind": "hex32",
+      "after": "\"sha256\": \"",
+      "before": "\"",
+      "inside": true
+    },
+    {
       "id": "http-date",
       "why": "the clock at the time of the reply",
       "at": "*/*/headers/date",

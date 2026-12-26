@@ -29,6 +29,7 @@ class S:
         open(f"scenarios/{s.d['name']}.json","w",encoding="utf8",newline="\n").write(head+',\n  "steps": [\n    '+",\n    ".join(json.dumps(x,ensure_ascii=False) for x in s.steps)+"\n  ]\n}\n")
 
 AUDIO="Audio timeline*"
+KIT=[8,50] # With counts on the other sections, the panel cuts most of this one off.
 def on(x,y,name=AUDIO,**k): return click("Canvas",name,at=[x,y],**k)
 def reach(t,inside): return {"reach":t,"inside":inside}
 RIGHT={"wheel":T("tablist","Libraries"),"dx":400}
@@ -63,7 +64,7 @@ def sound():
     s.step("import-closed",key("Escape"),pause(400))
     s.step("drop-file",{"drop":T("Canvas",AUDIO,at=[80,60]),"files":["sound/sfx/thud.wav"]},pause(1500),shot=True)
     s.step("confirm",click("button","Confirm pending changes"),pause(2500),files=["film/src/timeline/audio.json"])
-    s.step("section-kit",click("radio","Kit*"),pause(1000),shot=True)
+    s.step("section-kit",click("radio","Kit*",at=KIT),pause(1000),shot=True)
     s.step("kit-group",click("radio","Impact*"),pause(500))
     s.step("kit-sort",click("button","Sort Core Kit*"),pause(400),shot=True); s.step("kit-sort-closed",key("Escape"),pause(300))
     s.save()
@@ -95,14 +96,14 @@ def mc_sound():
     s.step("on-timeline",click("radio","Yours*"),pause(700),click("radio","On timeline*",at=[15,50]),pause(700),shot=True)
     s.step("cue",click("button","Select the clip of *Cave*",nth=0),pause(900),shot=True)
     s.step("cue-basic",click("tab","Basic"),pause(700),shot=True)
-    BASIC=T("tabpanel","Basic")
-    s.step("swap",reach(T("button","Sound file"),BASIC),click("button","Sound file"),pause(700),shot=True)
+    PANEL=T("complementary","Details") # The tabs scroll with the panel, so the panel itself is the place that stays.
+    s.step("swap",reach(T("button","Sound file"),PANEL),click("button","Sound file"),pause(700),shot=True)
     s.step("swap-minecraft",click("radio","MC"),pause(600),shot=True)
     s.step("swap-search",click("searchbox","Search sound file"),text("chest"),pause(600),shot=True)
     s.step("swapped",click("button","Block Chest*Minecraft*"),pause(900),shot=True)
-    s.step("spatial-target",reach(T("radio","Target"),BASIC),click("radio","Target"),pause(700),shot=True); s.step("spatial-off",reach(T("radio","Off"),BASIC),click("radio","Off"),pause(500))
+    s.step("spatial-target",reach(T("radio","Target"),PANEL),click("radio","Target"),pause(700),shot=True); s.step("spatial-off",reach(T("radio","Off"),PANEL),click("radio","Off"),pause(500))
     s.step("confirm",click("button","Confirm pending changes"),pause(2500),files=["film/src/timeline/audio.json"])
-    s.step("kit",click("radio","Kit*"),pause(1000))
+    s.step("kit",click("radio","Kit*",at=KIT),pause(1000))
     s.step("kit-inbox",click("tab","Pool *"),pause(700),shot=True)
     s.step("kit-filter",click("button","Pool & source filters"),pause(400),shot=True)
     s.step("kit-with-minecraft",click("menuitemcheckbox","Include Minecraft (.ogg)"),pause(900),shot=True); s.step("kit-filter-closed",key("Escape"),pause(300),look={"storage":True})
@@ -162,7 +163,6 @@ def details():
     s.step("saturation",click("slider","Saturation",at=[50,50]),key("ArrowRight","ArrowRight"),pause(600))
     for r in ["HSL","Curves","Color wheel"]: s.step("adjust-"+r.lower().replace(" ","-"),click("radio",r),pause(500),shot=True)
     s.step("light-change",click("tab","Light"),pause(600),click("slider","*",nth=0,says="valuemax"),key("ArrowRight"),pause(500))
-    s.step("animation-pick",click("tab","Animation"),pause(700),click("radio","*",nth=1,says="checked=false"),pause(600),shot=True)
     s.step("speed",click("tab","Speed"),pause(500),click("button","0.5x"),pause(800),shot=True)
     for r in ["Curve","Velocity","Camera"]: s.step("speed-"+r.lower(),click("radio",r),pause(600),shot=True)
     s.step("camera-key",on(0.3,60,"Camera track*"),click("tab","Camera"),pause(700),shot=True)
@@ -313,7 +313,7 @@ def lanes():
     s.step("overlay-undo",key("Control+Z"),pause(500))
     s.step("key",on(0.4,75,"Keyframe tracks*"),pause(700),shot=True)
     s.step("key-panel",click("tab","Keyframes"),pause(500),shot=True)
-    s.step("key-field",click("textbox","*rough*"),key("Control+A"),text("0.6"),key("Enter"),pause(600),shot=True)
+    s.step("key-field",click("spinbutton","Time (s)"),key("Control+A"),text("0.6"),key("Enter"),pause(600),shot=True)
     s.step("key-lane-closed",click("button","FX*"),pause(400))
     s.step("adjustment",click("button","Select Adjustment 1"),pause(500),shot=True)
     s.step("hide-text",click("button","Hide Text 1"),pause(400)); s.step("lock-text",click("button","Lock Text 1"),pause(400))

@@ -16,7 +16,7 @@
     {"id": "cursor", "request": {"path": "/api/history?before=1"}},
     {"id": "restore-bad", "request": {"method": "POST", "path": "/api/history/restore", "json": {"id": "x", "base": "y"}}},
     {"id": "restore-unknown", "request": {"method": "POST", "path": "/api/history/restore", "json": {"id": "00000000-0000-4000-8000-000000000000", "base": "0000000000000000000000000000000000000000000000000000000000000000"}}},
-    {"id": "restore", "request": {"method": "POST", "path": "/api/history/restore", "json": {"id": "{{name:body/id}}", "base": "{{list-later:body/current/hash}}"}}, "settle_ms": 800},
+    {"id": "restore", "request": {"method": "POST", "path": "/api/history/restore", "json": {"id": "{{name:body/id}}", "base": "{{list-later:body/current/fingerprint}}"}}, "settle_ms": 800},
     {"id": "cam-after", "request": {"path": "/api/cam"}},
     {"id": "list-after", "request": {"path": "/api/history"}}
   ]

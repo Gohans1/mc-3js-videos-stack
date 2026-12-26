@@ -9,7 +9,7 @@
     {"id": "fav-effect", "request": {"method": "POST", "path": "/api/favorites", "json": {"kind": "effects", "id": "transition:fade", "on": true}}},
     {"id": "fav-bad", "request": {"method": "POST", "path": "/api/favorites", "json": {"kind": "other", "id": "x", "on": true}}},
     {"id": "ease", "request": {"method": "POST", "path": "/api/ease-templates", "json": {"name": "Snap", "curve": [0.2, 0, 0, 1]}}},
-    {"id": "ease-same-id", "request": {"method": "POST", "path": "/api/ease-templates", "json": {"id": "{{ease:body/0/id}}", "name": "Snap 2", "curve": [0.3, 0, 0, 1]}}},
+    {"id": "ease-same-id", "request": {"method": "POST", "path": "/api/ease-templates", "json": {"id": "{{ease:body/id}}", "name": "Snap 2", "curve": [0.3, 0, 0, 1]}}},
     {"id": "ease-bad", "request": {"method": "POST", "path": "/api/ease-templates", "json": {"name": "", "curve": [2, 0, 0, 1]}}},
     {"id": "eases", "request": {"path": "/api/ease-templates"}},
     {"id": "ease-delete", "request": {"method": "DELETE", "path": "/api/ease-templates/{{eases:body/0/id}}"}},
