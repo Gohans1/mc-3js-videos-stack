@@ -50,6 +50,7 @@ The Minecraft removal is a pull request of its own, on top of Blood: plan on t3/
 
 Read only from their README files, nothing run; all created after 21 December 2026.
 
+- `anomalyco/bloodshot` (MIT, 0.1.x, by the makers of Blood, public since 2026-12-25): a whole film studio in code with a path tracer. The owner asked for a trial on 2026-12-26: one scene against three.js, in `E:/mc-webgpu/bloodshot-trial`, nothing of it in this repository. On Windows it does not use RTX hardware yet (its issue 62). If it wins, the size of `webgpu-port` is put to the owner again.
 - `tuancookiez-hub/bloodyframes` (MIT, Windows first): videos from code with simple 3D scenes; its 3D drawing is C. Worth reading for the Live Studio render pipeline and sound.
 - `juanpimg/blood.3d`, `spacemandev-git/bones-games-engine`, `Joseluk/bgpu`: drawing libraries; notes on the `webgpu-port` branch.
 
