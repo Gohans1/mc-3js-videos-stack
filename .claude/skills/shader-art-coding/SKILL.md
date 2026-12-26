@@ -131,7 +131,7 @@ More in [the modeling guide](references/sdf-library-guide.md#wgsl-pitfalls).
 This skill writes no GLSL, but the web is full of it. Port it, then fix what `check` reports:
 
 ```sh
-shader port image.glsl -o scene.wgsl && shader check scene.wgsl
+shader port image.glsl --licence "author, source link, licence" -o scene.wgsl && shader check scene.wgsl
 ```
 
 Read [references/shadertoy-to-wgsl.md](references/shadertoy-to-wgsl.md) for licences, Common tabs, buffers, and what the

@@ -344,3 +344,19 @@ priv fn color_only_returned(p: Port, name: str, from: u64, to: u64) -> bool {
     }
     ended
 }
+
+/// Whether a source carries a licence notice: a licence name, SPDX tag, copyright line or CC mark.
+pub fn has_licence(text: str) -> bool {
+    let low = std.text.lower(text)
+    for mark in ["licen", "spdx", "cc by", "cc-by", "cc0", "public domain", "copyright", "©", "unlicense", "apache", "bsd", "gpl", "(mit)", "mit license", "mit licence"] {
+        if low.contains(mark) { return true }
+    }
+    false
+}
+
+test "a licence notice is found, a bare shader has none" {
+    assert has_licence("// CC BY 4.0, Jane Doe, https://shadertoy.com/view/abc")
+    assert has_licence("// SPDX-License-Identifier: MIT")
+    assert has_licence("// Copyright 2024 Someone")
+    assert !has_licence("void mainImage(out vec4 O, in vec2 U) { O = vec4(1.0); }")
+}

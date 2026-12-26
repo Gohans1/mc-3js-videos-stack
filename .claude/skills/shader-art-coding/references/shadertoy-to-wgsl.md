@@ -13,12 +13,12 @@
 
 ## Before the port
 
-Read the licence. A Shadertoy without a notice is CC BY-NC-SA 3.0: study it, but do not ship its code. Write the source link, author and licence at the top of the ported file.
+Read the licence. A Shadertoy without a notice is CC BY-NC-SA 3.0: study it, but do not ship its code. Write the source link, author and licence at the top of the ported file. `shader port` refuses a file with no licence notice; pass `--licence "author, source link, licence"` and it writes that line at the top of the port.
 
 ## One pass
 
 ```sh
-shader port image.glsl -o scene.wgsl     # GLSL in, WGSL out
+shader port image.glsl -o scene.wgsl     # GLSL in, WGSL out (needs a licence notice or --licence)
 shader check scene.wgsl                  # static rules, then Chrome's WebGPU
 shader shoot scene.wgsl --time 4 -o out  # a picture to compare with the original
 shader bundle scene.wgsl -o final.wgsl   # add the library code it uses

@@ -8,6 +8,7 @@ priv enum Verb {
         @cli.Command(positional: true, help: "the GLSL file") file: str,
         @cli.Command(help: "a GLSL file whose names the shader uses, e.g. its Common tab; repeat in order") with: Vec<str>,
         @cli.Command(default: "", help: "a file of `fbm(vec2,int) = fbm2d` lines that names overloads") names: str,
+        @cli.Command(default: "", help: "author, source link and licence; written at the top of the port") licence: str,
         @cli.Command(short: "o", default: "", help: "write here instead of printing") out: str,
     },
     @cli.Command(help: "list the library's modules")
@@ -103,15 +104,19 @@ priv fn read_names(text: str) -> Map<str, str> {
     out
 }
 
-priv fn port_file(file: str, with: Vec<str>, names: str, out: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stop } {
+priv fn port_file(file: str, with: Vec<str>, names: str, licence: str, out: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stop } {
     let context: Vec<str> = []
     for f in with { context.push(read(f)?.replace("\r\n", "\n")) }
     let table: Map<str, str> = if names.is_empty() { Map.new() } else { read_names(read(names)?) }
     let source = read(file)?.replace("\r\n", "\n")
+    if licence.is_empty() && !port.has_licence(source) {
+        fail Stop { message: "$file has no licence notice. A Shadertoy without one is CC BY-NC-SA 3.0: study it, do not ship it. Put the author, source link and licence at the top of the file, or pass --licence \"author, link, licence\" to write it at the top of the port." }
+    }
     let done = try { port.translate(source, context, table)? } catch {
         port.Error { line, message } => fail Stop { message: "$file:$line: $message" },
     }
-    if out.is_empty() { print(done)? } else { write(out, done)? }
+    let made = if licence.is_empty() { done } else { "// Licence: $licence\n$done" }
+    if out.is_empty() { print(made)? } else { write(out, made)? }
 }
 
 /// Bakes and prints the WGSL constants a shader needs to read the file back.
@@ -209,8 +214,8 @@ priv fn bundled(lib: library.Library, file: str, docs: bool, host: bool) -> str 
 }
 
 priv fn run(args: Args) -> bool needs { std.sys.Host } fails { Stop } {
-    if args.verb is .Port { file, with, names, out } {
-        port_file(file, with, names, out)?
+    if args.verb is .Port { file, with, names, licence, out } {
+        port_file(file, with, names, licence, out)?
         return true
     }
     if args.verb is .Sdf { mesh, cells, padding, out } {
