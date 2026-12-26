@@ -4,7 +4,7 @@ namespace media
 const CAMERA_HELP: str = """
     bun run media camera motion|solve <video> [options]
     The camera in a video on CPU: its motion frame by frame and its whip pans (motion), or one shot's camera solved from surveyed
-    points of our set (solve, a matchmove; bun run reference solve --help has the shot file).
+    points of our set (solve, a matchmove).
 
       bun run media camera motion reference.mp4
       bun run media camera motion reference.mp4 --from 2 --to 6
@@ -22,6 +22,16 @@ const CAMERA_HELP: str = """
       --to S       motion: where to end (the end)
       --shot FILE  solve: the shot file
       --dry-run    check and print the plan only
+
+    The shot file: {"name", "from", "to", "fov": 40 | null, "cut": true, "smooth": 2,
+    "points": [{"name", "xyz": [x, y, z], "uv": {"12.3": [x, y]}, "track": true, "hold": false}],
+    "offset": {second: [dx, dy, dz]}, "rollPrior": 400, "aim": {"axis": [0, 0, 1], "weight": 300},
+    "optics": {"fstop": 2, "focus": "jar0"}}
+      xyz    where the point stands in our set, in world metres
+      uv     where it shows in the video, in its pixels, at some seconds; between them it is followed from frame to frame,
+             with "track": false drawn in straight lines
+      fov    the lens in vertical degrees, or null to fit it
+      smooth, offset, rollPrior, aim    a smoothing over frames, a shift per second, and how strongly to hold the horizon and an axis
     """
 
 const LONG_SIDE: f64 = 360.0

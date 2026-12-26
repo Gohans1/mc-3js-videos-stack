@@ -26,3 +26,15 @@ try { load(path)? } catch { f: std.sys.IoError => none(f), _ => stop() }
 The first compile answered about 40 of these with a parse error, one per file, so the next mistake in a file stayed hidden. An arm names the type and takes its fields: `std.sys.IoError { kind, path } => ..`. Only the last arm may bind the whole fault (`f => ..`), and then `f` is the one type that is left. The same run refused four other forms that read naturally: a trailing closure in the head of an `if` (`if xs.any { x => .. } {`; write `.any({ x => .. })`), the slice pattern `let [x, y] = r`, `||=`, and `'$$'` for the character (`'$'`; the doubled form is for strings only).
 
 Did instead: a small script over the catch arms, the rest by hand.
+
+## 4. The type check names one mistake per function
+
+After the names loaded, `mc blood check` listed 289 errors, about one for each function that has any; the next mistake of a function shows only in the next round, 30 to 110 seconds of checking behind a queue of up to 90 minutes. What cost most, in the order of how often it came:
+
+- `Vec.pop`, `Map.get` and `json.Value.get` fail instead of returning an `Option`: `try_pop()`, `Map.lookup`.
+- `Map.insert` takes its key: a borrowed key is refused, `m.insert(k.clone(), v)`.
+- `try f()` over two failure types is no `Result`; with the type written it becomes an `Option`: `let x: Option<T> = try f()`.
+- `[x; N].contains(..)` does not exist, `Vec.contains` does: `.any({ s => s == x })`.
+- `priv fn Type.f` is seen in its file only, a plain `priv fn` in its whole namespace.
+
+Did instead: one script that lists the errors by rule, one written fix per rule applied to all files, not only where it was reported.
