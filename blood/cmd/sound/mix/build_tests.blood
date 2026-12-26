@@ -7,7 +7,7 @@ const KILOHERTZ: str = "0.25*sin(2*PI*1000*t):s=48000:d=1"
 const HALF_POWER: f64 = 0.17677669529663687
 
 /// Writes `files` into a new film; quotes are written as `'`.
-priv fn made_film(dir: str, files: Vec<(str, str)>) needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn made_film(dir: str, files: Vec<(str, str)>) needs { std.sys.Fs } fails { std.sys.IoError } {
     for f in files {
         let path = js.path.resolve(dir, f.0)
         std.sys.Fs.make_dir_all(js.path.parent(path))?
@@ -15,7 +15,7 @@ priv fn made_film(dir: str, files: Vec<(str, str)>) needs { std.sys.Fs } fails {
     }
 }
 
-priv fn made_sound(dir: str, name: str, wave: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Fault } {
+pub fn made_sound(dir: str, name: str, wave: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Fault } {
     let path = js.path.resolve(dir, name)
     std.sys.Fs.make_dir_all(js.path.parent(path))?
     let _ = tool("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "aevalsrc=$wave", path], 30)?

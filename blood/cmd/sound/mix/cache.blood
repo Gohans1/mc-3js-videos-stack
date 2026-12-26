@@ -120,14 +120,14 @@ pub fn Cache.keep_length(mut c: Cache, path: str, seconds: f64) needs { std.sys.
     if !is_same_sound(path, hash) { return }
     // Another run may have added some since.
     let all = c.stored_lengths()
-    if c.lengths is .Some(known) { all = merged(all, known) }
+    if c.lengths is .Some(known) { all = with_all(all, known) }
     all = with(all, hash, real(seconds))
     c.put("lengths", std.json.encode(all))
     c.lengths = .Some(all)
 }
 
-/// The least recently used entries go once all of them pass `KEEP_BYTES`.
-pub fn Cache.prune(c: Cache) needs { std.sys.Clock, std.sys.Fs } {
+/// The least recently used entries go once all of them pass `most` bytes.
+pub fn Cache.prune(c: Cache, most: u64) needs { std.sys.Clock, std.sys.Fs } {
     if !c.added { return }
     let .Some(folder) = c.folder else { return }
     let entries: Vec<(i64, u64, str)> = []
@@ -142,7 +142,7 @@ pub fn Cache.prune(c: Cache) needs { std.sys.Clock, std.sys.Fs } {
     let total: u64 = 0
     for e in entries {
         total += e.1
-        if total > KEEP_BYTES { files.remove_quiet(e.2) }
+        if total > most { files.remove_quiet(e.2) }
     }
 }
 

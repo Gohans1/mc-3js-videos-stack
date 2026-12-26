@@ -248,7 +248,7 @@ priv fn Score.credits(mut s: Score) -> std.json.Value needs { std.sys.Fs } fails
     books.push((s.home.inside(js.path.resolve(s.sfx, "SOURCES.json"), "Film SOURCES.json")?, "${s.home.stored(s.sfx)}/SOURCES.json"))
     for f in books {
         if !files.exists(f.0) { continue }
-        out = merged(out, read_object(s.home, f.0, f.1, mut s.documents)?)
+        out = with_all(out, read_object(s.home, f.0, f.1, mut s.documents)?)
     }
     out
 }

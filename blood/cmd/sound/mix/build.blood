@@ -97,13 +97,13 @@ pub fn Score.build(mut s: Score, out: str, beds: Vec<std.json.Value>, sfx: Vec<s
     for word in inputs { let i = desk.paths.find_index({ path => path == word }); parts.push(if i is .Some(at) { desk.keys[at].clone() } else { word.clone() }) }
     let entry = "mix-${key(parts)}${if is_web { ".webm" } else { ".wav" }}"
     try { std.sys.Fs.make_dir_all(js.path.parent(out))? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
-    if s.cache.take(entry, out) { s.cache.prune(); return true }
+    if s.cache.take(entry, out) { s.cache.prune(KEEP_BYTES); return true }
     s.make_all(mut desk)?
     render(graph, inputs, codec, out, if how.floats { 120 } else { 300 })?
     let is_whole = !desk.has_changed
     for (path, hash) in desk.read.entries() { if is_whole && !is_same_sound(path, hash) { is_whole = false } }
     if is_whole { s.cache.keep(entry, out) }
-    s.cache.prune()
+    s.cache.prune(KEEP_BYTES)
     false
 }
 

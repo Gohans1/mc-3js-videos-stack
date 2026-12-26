@@ -77,7 +77,7 @@ priv fn with(v: std.json.Value, key: str, value: std.json.Value) -> std.json.Val
 }
 
 /// `{**v, **more}`, for the books of thousands of sounds.
-priv fn merged(v: std.json.Value, more: std.json.Value) -> std.json.Value {
+pub fn with_all(v: std.json.Value, more: std.json.Value) -> std.json.Value {
     let members: Vec<(str, std.json.Value)> = []
     let places: Map<str, u64> = Map.new()
     for part in [v.clone(), more.clone()] {
@@ -108,5 +108,5 @@ test "a row changes without losing its other fields" {
 
 test "a book laid over another keeps the places of the first" {
     let (a, b) = (std.json.Value.parse("{\"a\":1,\"b\":2}")?, std.json.Value.parse("{\"c\":3,\"a\":4}")?)
-    assert std.json.encode(merged(a, b)) == "{\"a\":4,\"b\":2,\"c\":3}"
+    assert std.json.encode(with_all(a, b)) == "{\"a\":4,\"b\":2,\"c\":3}"
 }

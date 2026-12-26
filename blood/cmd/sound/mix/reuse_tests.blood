@@ -1,0 +1,216 @@
+/// What a second mix takes from the first, and what makes it start again.
+namespace sound
+
+const SOUND_ROWS: str = "{'name': 'hit', 'at': 0.5, 'gain': -6}, {'name': 'hit', 'at': 1.5, 'gain': -6, 'rate': 1.5}, {'name': 'hit', 'at': 2, 'gain': -9, 'rate': 0.8}"
+
+priv fn reuse_film(dir: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Fault } {
+    made_film(dir, [
+        ("src/edit.json", "{'end': 3, 'voice': {'lines': [[0.2, 1.2]]}}")
+        ("package.json", "{'live-studio': {}}")
+        ("src/timeline/audio.json", "{'voice': false, 'beds': [{'name': 'hum', 'from': 0, 'to': 3, 'gain': -20, 'duck': 6}], 'sfx': [$SOUND_ROWS]}")
+    ])?
+    made_sound(dir, "sound/sfx/hum.wav", "0.3*sin(2*PI*110*t):s=48000:d=1")?
+    made_sound(dir, "sound/sfx/hit.wav", "0.3*sin(2*PI*880*t):s=48000:d=0.4")?
+}
+
+/// The film as a new run of the program reads it.
+priv fn opened(dir: str) -> Score needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let s = Score.read(Home.of(dir)?, .None)?
+    s.ready(true)?
+    s
+}
+
+/// Whether the build was reused, and what it sounds like.
+priv fn built(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Value>) -> (bool, str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault, std.sys.IoError } {
+    let out = s.home.at("out.wav")
+    let used = Used.none()
+    let reused = s.build(out, beds, sfx, How {}, .None, mut used)?
+    (reused, content(out)?)
+}
+
+/// The kept entries whose names start with `kind`.
+priv fn kept(dir: str, kind: str) -> Vec<str> needs { std.sys.Fs } {
+    let folder = js.path.resolve(dir, "renders/mix_cache")
+    [js.path.resolve(folder, e.name) for e in std.sys.Fs.list(folder) ?? [] if e.name.starts_with(kind)]
+}
+
+priv fn drawn(video: str, size: str) needs { std.sys.Clock, std.sys.Process } fails { Fault } {
+    let _ = tool("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=$size:r=24:d=1", "-c:v", "libx264", video.clone()], 60)?
+}
+
+test "only the clips whose own settings changed are processed again" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("mc-reuse-clips-")?
+        defer dir.close_quiet()
+        reuse_film(dir.path())?
+        let s = opened(dir.path())?
+        let (beds, sfx) = (s.rows("beds"), s.rows("sfx"))
+        // Two beds that sound alike are one clip.
+        let twice: Vec<std.json.Value> = [beds[0].clone(), beds[0].clone()]
+        assert !built(mut s, twice, sfx)?.0 && kept(dir.path(), "clip-").len() == 3
+        assert built(mut s, twice, sfx)?.0
+        sfx[2] = with(sfx[2], "at", real(1.7))
+        assert !built(mut s, twice, sfx)?.0 && kept(dir.path(), "clip-").len() == 3
+        sfx[2] = with(sfx[2], "rate", real(1.25))
+        assert !built(mut s, twice, sfx)?.0 && kept(dir.path(), "clip-").len() == 4
+    }
+}
+
+test "another rubberband makes the stretched clips again, and no others" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-reuse-tool-")?
+        defer dir.close_quiet()
+        let tool = js.path.resolve(dir.path(), "rubberband.exe")
+        let (plain, stretched) = (object([("rate", real(1.0))]), object([("rate", real(1.5))]))
+        provide { std.sys.Env.Overlay(std.sys.EnvPatch.new().set("RUBBERBAND", tool)?) } {
+            std.sys.Fs.write(tool, b"three".to_vec())?
+            let first = stretched_by(stretched)
+            std.sys.Fs.write(tool, b"number four".to_vec())?
+            assert first != "none" && stretched_by(stretched) != first
+            assert stretched_by(plain) == ""
+        }
+    }
+}
+
+test "another program, reverb file or drawn place builds again" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("mc-reuse-inputs-")?
+        defer dir.close_quiet()
+        reuse_film(dir.path())?
+        let s = opened(dir.path())?
+        let hit = s.rows("sfx")[0].clone()
+        let dry: Vec<std.json.Value> = [hit.clone()]
+        let _ = built(mut s, [], dry)?
+        assert built(mut s, [], dry)?.0
+        let own = s.cache.maker()?
+        s.cache.made_by = .Some("other")
+        assert !built(mut s, [], dry)?.0
+        s.cache.made_by = .Some(own)
+
+        let room = "sound/room.wav"
+        made_sound(dir.path(), room, "0.3*sin(2*PI*500*t):s=48000:d=0.2")?
+        let wet: Vec<std.json.Value> = [with(hit, "reverb", object([("space", .Str(room)), ("wet", real(0.5))]))]
+        let _ = built(mut s, [], wet)?
+        assert built(mut s, [], wet)?.0
+        std.sys.Fs.remove(js.path.resolve(dir.path(), room))?
+        made_sound(dir.path(), room, "0.3*sin(2*PI*700*t):s=48000:d=0.2")?
+        assert !built(mut s, [], wet)?.0
+
+        let bird: Vec<std.json.Value> = [with(hit, "spatial", object([("target", .Str("bird"))]))]
+        let used = Used.none()
+        for (side, is_kept) in [(2.0, false), (2.0, true), (-2.0, false)] {
+            let track: Map<str, Point> = Map.new()
+            for i in 0..91 { track.insert("$i", Point { x: side, y: 0.0, z: 0.0 }) }
+            let scene = Scene.none()
+            scene.positions.insert("bird", track)
+            assert s.build(s.home.at("out.wav"), [], bird, How {}, .Some(scene), mut used)? == is_kept
+        }
+    }
+}
+
+test "a sound's length is measured once for each content" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-reuse-length-")?
+        defer dir.close_quiet()
+        reuse_film(dir.path())?
+        let hit = js.path.resolve(dir.path(), "sound/sfx/hit.wav")
+        assert (opened(dir.path())?.seconds("hit")? - 0.4).abs() < 0.001
+        assert opened(dir.path())?.cache.length_of(hit).is_some()
+        std.sys.Fs.remove(hit)?
+        made_sound(dir.path(), "sound/sfx/hit.wav", "0:s=48000:d=0.8")?
+        assert opened(dir.path())?.cache.length_of(hit).is_none()
+        assert (opened(dir.path())?.seconds("hit")? - 0.8).abs() < 0.001
+    }
+}
+
+test "what was kept stays under its bound, the least used going first" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-reuse-bound-")?
+        defer dir.close_quiet()
+        let folder = js.path.resolve(dir.path(), "kept")
+        let c = Cache.at(.Some(folder))
+        let blob = Vec.filled(1000, 0u8)
+        let age: i64 = 0
+        for name in ["c", "b", "a"] {
+            c.put(name, blob)
+            let when = std.sys.FileTime.At(std.time.Timestamp { ns: (1000000 - age * 100) * 1000000000 })
+            std.sys.Fs.set_times(js.path.resolve(folder, name), when, when)?
+            age += 1
+        }
+        let half = js.path.resolve(folder, ".d.1.tmp")
+        std.sys.Fs.write(half, b"half".to_vec())?
+        let old = std.sys.FileTime.At(std.time.Timestamp { ns: 1000000000000 })
+        std.sys.Fs.set_times(half, old, old)?
+        c.prune(2500)
+        let left: Vec<str> = [e.name.clone() for e in std.sys.Fs.list(folder)?]
+        left.sort()
+        assert left == ["b", "c"]
+    }
+}
+
+test "a kept mix or clip that is not what was written is made again" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("mc-reuse-damage-")?
+        defer dir.close_quiet()
+        reuse_film(dir.path())?
+        let s = opened(dir.path())?
+        let cues: Vec<std.json.Value> = [s.rows("sfx")[1].clone()]
+        let truth = built(mut s, [], cues)?.1
+        for kind in ["mix-", "clip-"] {
+            for is_cut in [false, true] {
+                let entry = kept(dir.path(), kind)[0].clone()
+                let bytes = std.sys.Fs.read(entry)?
+                if is_cut { bytes.truncate(bytes.len() / 3) } else { for i in bytes.len() / 2..bytes.len() { bytes[i] = 0 } }
+                std.sys.Fs.write(entry, bytes)?
+                if kind == "clip-" { std.sys.Fs.remove(kept(dir.path(), "mix-")[0])? }
+                assert built(mut s, [], cues)? == (false, truth.clone())
+                assert built(mut s, [], cues)? == (true, truth.clone())
+            }
+        }
+    }
+}
+
+test "nothing made from a sound that changed meanwhile is kept" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-reuse-swap-")?
+        defer dir.close_quiet()
+        reuse_film(dir.path())?
+        let hit = js.path.resolve(dir.path(), "sound/sfx/hit.wav")
+        let s = opened(dir.path())?
+        let hash = s.cache.content_of(hit)?
+        // The same size and time as before, so only its bytes tell.
+        let was = std.sys.Fs.stat(hit)?
+        std.sys.Fs.write(hit, Vec.filled(was.len, 1u8))?
+        let when = std.sys.FileTime.At(was.modified)
+        std.sys.Fs.set_times(hit, when, when)?
+        let desk = Desk { folder: dir.path().clone(), paths: [], keys: [], chains: [], unmade: Map.new(), read: Map.new(), has_changed: false, rooms: Map.new() }
+        let made = js.path.resolve(dir.path(), "made.wav")
+        std.sys.Fs.write(made, b"made".to_vec())?
+        s.keep_clip(mut desk, Unmade { entry: "clip-x", source: hit.clone(), hash, settings: object([]), label: "hit" }, made)
+        assert desk.has_changed && kept(dir.path(), "clip-").is_empty()
+        s.cache.keep_length(hit, 9.0)
+        assert s.cache.length_of(hit).is_none()
+    }
+}
+
+test "a picture that decoded whole is not decoded again until it changes" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-reuse-picture-")?
+        defer dir.close_quiet()
+        let video = js.path.resolve(dir.path(), "a.mp4")
+        drawn(video, "64x64")?
+        let c = Cache.at(.Some(js.path.resolve(dir.path(), "renders/mix_cache")))
+        let first = checked_picture(video, "x", mut c)?
+        assert first.tracks.len() == 1 && first.tracks[0].times.len() == 24 && kept(dir.path(), "picture-").len() == 1
+        // An answer that is not the picture's own shows it was taken, not made.
+        let entry = js.path.name(kept(dir.path(), "picture-")[0])
+        c.put(entry, std.json.encode(Picture { tracks: [], end: 7.0 }))
+        assert checked_picture(video, "x", mut c)?.end == 7.0
+        std.sys.Fs.write(kept(dir.path(), "picture-")[0], b"damaged".to_vec())?
+        assert checked_picture(video, "x", mut c)?.end == first.end
+        drawn(video, "96x64")?
+        let _ = checked_picture(video, "x", mut c)?
+        assert kept(dir.path(), "picture-").len() == 2
+    }
+}
