@@ -4,11 +4,22 @@ Read `docs/port/CHARTER.md` first: its working rules, heavy-work queue, quiet ho
 
 ## Goal
 
-WebGPU draws every picture, with three.js r188 and TSL. The owner sees it as the future, and is afraid that it is less stable and less beautiful than today's WebGL. This branch answers that with pictures and numbers. It is second in line: Blood work goes first on the computer and in the review queue. The owner decides whether and when it is merged, so nothing in `blood-port` may depend on it.
+WebGPU draws every picture, with three.js r188 and TSL. The owner sees it as the future, and is afraid that it is less stable and less beautiful than today's WebGL. This branch answers that with pictures and numbers. The owner confirmed on 2026-12-26 that the whole repository should end on WebGPU: full effort, no hurry, every category. Blood goes first only where both want the computer or a reviewer. The owner decides when it is merged, so nothing in `blood-port` may depend on it.
+
+## Always the newest three.js, never for Jeff
+
+The owner, 2026-12-26: this branch follows the newest three.js release, now r188 (0.188.0 of 21 December 2026), and takes up what a release brings after studying it. Jeff produces films on this computer, and nothing here may touch or influence his work or his agents.
+
+- Every new release: read the migration guide and release notes, move `three` and `@types/three` together, name each change in the picture, and list what is new and useful for light, shadow and speed in `three-releases.md` beside this file, with "used", "later" or "not for us" and why.
+- `postprocessing` 6.39.6 and `three-good-godrays` 0.12.2 allow only versions below 0.188. They belong to the WebGL path and go with it; do not force them.
+- r188 lives only in our own checkouts under `E:/mc-webgpu` and `.t3/worktrees`, each with its own `node_modules`. Never install, pull, switch branch or edit in a checkout under `Desktop`, never write to a vault, never push to the remote `jeff`.
+- `blood-port` stays on 0.187.0, so its merge changes no film. When this branch is merged, films that exist keep the version they were made with; how Jeff's side stays on 0.187.0 is settled and tested on copies before that merge, and the owner sees it first.
 
 ## Light comes first
 
 The owner's own words for a film's light are "extremely real and beautiful". Today that light is made in three.js, not in Blender: HDRI surroundings, soft sun shadows, bounce light in a probe grid, corner shade, fog and light shafts, skin and glass, the film look at the end. All of it must be there afterwards, with the same knobs.
+
+The bar is what he has published: the realistic films of December 2026 on his YouTube channel @gohans3d (six with contact sheets in `E:/mc-webgpu/scratch/owner-channel`). In his words (2026-12-26) a picture need not be mistaken for reality, but viewers must see that it is carefully made and close to real life, as good as those films or better, with light and shadow first and no feature lost. So comparisons use scenes like his: a room with a person and sun through the window, a sunny road with trees, dry grass and traffic, sea by day and at sunset, night with lamps, fur, fire, a crowd, always with motion blur and the final grade.
 
 Two changes happen at once and must be judged apart, because each alone can change the light:
 

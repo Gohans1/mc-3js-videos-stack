@@ -15,7 +15,9 @@ On 2026-12-26 the owner split the work in two, because Blood does not touch what
 | Scope | Branch | Ends as |
 | --- | --- | --- |
 | Blood, first priority | `blood-port`, from `master` | one pull request that the owner can merge without worry |
-| WebGPU, new effects, picture guides | `webgpu-port`, on top of `blood-port` | its own pull request, which may wait for a long time |
+| WebGPU, new effects, picture guides | `webgpu-port`, on top of `blood-port` | its own pull request, merged when its pictures are proved at least as good |
+
+The owner confirmed on 2026-12-26 that the goal is still the whole repository on both, with full effort and no hurry. Blood goes first only where the two want the same computer or reviewer.
 
 `webgpu-port` takes in `blood-port`. **Nothing ever goes from `webgpu-port` into `blood-port`.**
 
