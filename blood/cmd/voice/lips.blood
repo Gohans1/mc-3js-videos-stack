@@ -1,0 +1,141 @@
+/// `voice:lips`: mouth shapes for the takes a character speaks on screen.
+namespace voice
+
+const LIPS_HELP: str = """
+    Lip sync: mouth shapes for every take a character speaks on screen (a take with "by": "<character>" in
+    src/edit.json; the narrator, off screen, has none). Rhubarb Lip Sync hears each take with its line and writes
+    voice/takes/<take>.{mp3,wav}.mouth.json, then src/timeline/mouth.json gathers them where the voice places each take; the scene gives
+    them to a mouth with mouthCues(EDIT, "<character>") from live-studio/lips (the template's Alex uses the "steve" track). Local and free:
+    about a take's own length on a CPU; each take is kept as it finishes, so a stopped run picks up where it was. Run inside the film.
+      bun run voice:lips          the takes with no shapes yet, or newer audio than their shapes
+      bun run voice:lips 03 07    these takes, again
+    A take whose "language" is not English is heard by sound, less precisely. RHUBARB names another Rhubarb program.
+    Next: bun run render stills --at <a second it speaks>, and look at the mouth.
+    """
+
+priv fn stop(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
+
+/// The film to work on and the words given, once the environment names no mistyped setting.
+priv fn film_of(rules: args.Rules, settings: Vec<str>, argv: Vec<str>) -> (str, args.Given) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let given = args.read(rules, argv)?
+    let names: Vec<str> = [std.text.from_utf8_lossy(e.key.as_slice()) for e in std.sys.Env.vars_bytes()]
+    let typos = args.env_typos(settings, names)
+    std.sys.Stdio.write_err(typos.warnings) ?? ()
+    if typos.stop { fail args.Halt { code: 2 } }
+    let film = film.need(given.film) catch { film.Stop { code, message } => fail args.Halt { code, err: "$message\n" } }
+    (js.path.absolute(film) ?? film, given)
+}
+
+priv fn ended(fault: narration.Fault) -> args.Halt { stop(fault.why) }
+
+/// The list of takes, each named once.
+priv fn take_list(film: str) -> Vec<std.json.Value> needs { std.sys.Fs } fails { args.Halt } {
+    let path = js.path.resolve(film, "src/edit.json")
+    if !files.exists(path) { fail args.Halt { code: 2, err: "no src/edit.json in $film: make a take list first.\nnext: bun run voice:gen\n" } }
+    let edit = try { narration.json_file(film, path)? } catch { f: narration.Fault => fail stop("src/edit.json: ${f.why}") }
+    let listed = js.json.get(edit, "takes")
+    if !(listed is .List(_)) { fail stop("src/edit.json must have a \"takes\" list: fix src/edit.json, then run bun run voice:lips again") }
+    let rows = js.json.list(listed)
+    let seen: Vec<str> = []
+    for row in rows {
+        if !(row is .Object { .. }) { fail stop("src/edit.json has an invalid entry in \"takes\": fix it, then run again") }
+        let id = js.json.str(row, "id") ?? ""
+        if !narration.is_take_id(id) { fail stop("invalid take id ${std.json.encode(js.json.get(row, "id"))} in src/edit.json: use 1-80 letters, numbers, \"_\" or \"-\"") }
+        if seen.contains(id) { fail stop("duplicate take id \"$id\" in src/edit.json: keep every take id unique") }
+        seen.push(id)
+    }
+    rows
+}
+
+priv fn speaker(row: std.json.Value) -> str { (js.json.str(row, "by") ?? "").trim().clone() }
+
+priv fn usable_rhubarb(asked: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    if files.is_folder(asked) { fail stop("RHUBARB ($asked) is a directory, not the Rhubarb executable: point RHUBARB to rhubarb.exe inside it") }
+    if files.exists(asked) {
+        let ending = std.text.lower(asked)
+        if ending.ends_with(".cmd") || ending.ends_with(".bat") { fail stop("RHUBARB ($asked) is a Windows .cmd/.bat script; point RHUBARB to a native .exe because voice:lips spawns it directly") }
+        return asked
+    }
+    std.sys.which(asked, .BinaryOnly) ?? fail stop("no Rhubarb Lip Sync at $asked: unpack its release into vault/tools/ (INSTALL.md, the lip sync row) or set RHUBARB to its program, then bun run voice:lips again")
+}
+
+priv fn names(ids: Vec<str>) -> str { std.text.join(ids, ", ") }
+
+priv fn many(count: u64) -> str { if count == 1 { "" } else { "s" } }
+
+/// `voice:lips` with these words.
+pub fn lips(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let (film, given) = film_of(args.Rules { help: LIPS_HELP, options: [] }, ["LIVE_PROJECT", "RHUBARB"], argv)?
+    try {
+        for part in ["src/edit.json", "voice", "voice/takes", "src/timeline", narration.MOUTH_MAP] {
+            if (try std.sys.Fs.stat(js.path.resolve(film, part))) is .Ok(_) { let _ = narration.inside(film, part, part)? }
+        }
+    } catch { f: narration.Fault => fail ended(f) }
+    let rows = take_list(film)?
+    let said = narration.spoken(film)
+    let silent: Vec<str> = []
+    for row in rows {
+        let id = js.json.str(row, "id") ?? ""
+        if !speaker(row).is_empty() && !said.any({ k => k.id == id }) { silent.push("$id (by ${speaker(row)})") }
+    }
+    let unknown: Vec<str> = []
+    for id in given.words {
+        if said.any({ k => k.id == id }) { continue }
+        let row = rows.find({ r => js.json.str(r, "id") == Option.Some(id.clone()) })
+        unknown.push(if row is .Some(r) {
+            if speaker(r).is_empty() { "$id (has no \"by\" character in src/edit.json)" } else { "$id (by ${speaker(r)}, no audio in voice/takes yet — run bun run voice:gen)" }
+        } else { "$id (not in src/edit.json)" })
+    }
+    if !unknown.is_empty() {
+        let able: Vec<str> = [k.id.clone() for k in said]
+        fail refused("cannot lip-sync ${std.text.join(unknown, "; ")}. Takes with \"by\" and audio in voice/takes: ${if able.is_empty() { "none" } else { names(able) }}")
+    }
+    if said.is_empty() {
+        if files.exists(js.path.resolve(film, narration.MOUTH_MAP)) { try { let _ = narration.write_mouth_map(film)? } catch { f: narration.Fault => fail ended(f) } }
+        if !silent.is_empty() {
+            let one = silent.len() == 1
+            say("${if one { "take" } else { "takes" }} ${names(silent)} ${if one { "has" } else { "have" }} \"by\" in src/edit.json but no audio in voice/takes yet.\nnext: bun run voice:gen")
+        } else {
+            say("no take is said on screen: give each take a character speaks \"by\": \"<character>\" in src/edit.json (a narrator off screen has none), then bun run voice:lips.\nnext: bun run voice:cues")
+        }
+        return
+    }
+    let todo: Vec<narration.Spoken> = [k.clone() for k in said if if given.words.is_empty() { !k.is_fresh } else { given.words.contains(k.id) }]
+    let program = ""
+    if !todo.is_empty() {
+        program = usable_rhubarb(narration.rhubarb())?
+        if std.sys.which("ffmpeg", .BinaryOnly) is .None { fail stop("ffmpeg not found in PATH: Rhubarb needs ffmpeg to decode audio before lip-sync. Install ffmpeg and add it to PATH, then run bun run voice:lips again") }
+    }
+    let wanted: Vec<str> = [k.id.clone() for k in todo]
+    let job: Option<studio.Job> = if todo.is_empty() { .None } else { .Some(studio.start(film, "voice:lips", "Shaping the mouths of take${many(todo.len())} ${names(wanted)}", studio.About { surface: "sound" })) }
+    let failed: Vec<str> = []
+    for k in todo {
+        let started = std.sys.Clock.monotonic()
+        try {
+            let count = narration.shape(k, program)?
+            say("take ${k.id} (by ${k.by}): $count mouth shapes in ${js.fixed(started.elapsed().as_millis().to_f64() / 1000.0, 1)} s")
+        } catch { f: narration.Fault => { failed.push(k.id.clone()); std.sys.Stdio.eprintln("take ${k.id}: ${f.why}") } }
+    }
+    let laid: u64 = try { narration.write_mouth_map(film)? } catch {
+        f: narration.Fault => {
+            if job is .Some(j) { let _ = j.end("Mouth shapes failed: ${f.why}", studio.About { level: .Some(.Fail) }) }
+            fail ended(f)
+        },
+    }
+    if job is .Some(j) {
+        let _ = if failed.is_empty() { j.end("Shaped the mouths of ${todo.len()} take${many(todo.len())}", studio.About { level: .Some(.Ok) }) }
+            else { j.end("Mouth shapes failed for take${many(failed.len())} ${names(failed)}", studio.About { level: .Some(.Fail) }) }
+    }
+    let who: Vec<str> = []
+    for k in said { if !who.contains(k.by) { who.push(k.by.clone()) } }
+    say("wrote ${narration.MOUTH_MAP}: $laid take${many(laid)} for ${names(who)}${if todo.is_empty() { " (every take already had its shapes)" } else { "" }}")
+    if !silent.is_empty() { say("note: ${names(silent)} ${if silent.len() == 1 { "has" } else { "have" }} \"by\" in src/edit.json without audio in voice/takes yet (bun run voice:gen)") }
+    let edit = files.read(js.path.resolve(film, "src/edit.ts")) ?? "mouth.json"
+    if !edit.contains("mouth.json") {
+        let source = js.path.resolve(repo.root() ?? ".", "templates/film/src")
+        let near = js.path.posix(js.path.relative(film, source))
+        say("src/edit.ts does not import ${narration.MOUTH_MAP}, so no mouth reads it yet: import it as \"mouth\" into setEdit and give each mouth mouthCues(EDIT, \"<character>\") (as ${if near.starts_with("../../../") { js.path.posix(source) } else { near }}/edit.ts and scene.ts do)")
+    }
+    if !failed.is_empty() { fail stop("${failed.len()} take${many(failed.len())} without shapes (${names(failed)}): bun run voice:lips again resumes") }
+    say("next: bun run render stills --at <a second ${who[0]} speaks> and look at the mouth (bun run voice:cues gives the seconds)")
+}

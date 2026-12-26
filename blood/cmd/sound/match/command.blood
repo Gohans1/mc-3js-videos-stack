@@ -42,7 +42,7 @@ priv fn ears_python() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
         places.push(js.path.resolve(folder, "python.exe"))
         places.push(js.path.resolve(js.path.parent(folder), "python.exe"))
     }
-    for path in places { if is_file(path) { return .Some(path) } }
+    for path in places { if files.is_file(path) { return .Some(path) } }
     .None
 }
 
@@ -112,7 +112,7 @@ priv fn Plan.matched(p: Plan, home: Home, mut ears: Ears) -> str needs { std.sys
     let digits = digest(std.bytes.of_str(try { py.dumps(identity, py.Json { sort_keys: true })? } catch { std.json.Bad { .. } => fail Fault { why: "the plan nests too deep" } }))
     let shown = "renders/match-ref-${digits[..20]}"
     let report = home.at("$shown/matches.json")
-    if is_file(report) { return "$shown/matches.json" }
+    if files.is_file(report) { return "$shown/matches.json" }
     std.sys.Stdio.eprintln("Evidence directory: $shown")
     let measured: Map<str, Facts> = Map.new()
     let cues: Vec<(str, std.json.Value)> = []

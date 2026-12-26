@@ -1,0 +1,183 @@
+/// Mouth shapes: Rhubarb Lip Sync hears a take that a character speaks on screen and says when the mouth has which shape.
+namespace narration
+
+/// Where the scene reads the shapes of every such take.
+pub const MOUTH_MAP: str = "src/timeline/mouth.json"
+
+/// A take with audio and a character who speaks it.
+pub struct Spoken {
+    id: str
+    by: str
+    /// What is said, with its audio tags.
+    text: str
+    language: str
+    audio: str
+    /// The file of its shapes, there or not.
+    shapes: str
+    /// The shapes are there and not older than the audio.
+    is_fresh: bool
+}
+
+/// `[second, shape]`, in order; shapes are `A` to `H` and `X`.
+priv fn are_cues(v: std.json.Value) -> bool {
+    let cues = js.json.list(v)
+    let last: f64 = 0.0
+    for cue in cues {
+        let pair = js.json.list(cue)
+        if pair.len() < 2 { return false }
+        let at = pair[0].as_f64() ?? -1.0
+        let shape = pair[1].as_str() ?? ""
+        if !at.is_finite() || at < last { return false }
+        if shape.len() != 1 || !((shape.byte(0) >= 'A' && shape.byte(0) <= 'H') || shape == "X") { return false }
+        last = at
+    }
+    !cues.is_empty()
+}
+
+/// The shapes in a file, or `None` when it has no usable ones.
+pub fn cues_of(path: str) -> Option<std.json.Value> needs { std.sys.Fs } {
+    if files.is_link(path) { return .None }
+    let cues = js.json.get(json_of(path) ?? return .None, "cues")
+    if are_cues(cues) { .Some(cues) } else { .None }
+}
+
+/// The takes a character speaks, in the order of `src/edit.json`.
+pub fn spoken(film: str) -> Vec<Spoken> needs { std.sys.Fs } {
+    let rows = entries(film)
+    let out: Vec<Spoken> = []
+    for t in takes(film) {
+        // As in a map filled in order, the last entry of an id counts.
+        let row = std.json.Value.Null
+        for r in rows { if js.json.str(r, "id") == Option.Some(t.id.clone()) { row = r.clone() } }
+        let by = js.json.str(row, "by") ?? continue
+        if by.is_empty() { continue }
+        let shapes = "${t.audio}.mouth.json"
+        let is_fresh = cues_of(shapes).is_some() && (if (try files.followed(shapes)) is .Ok(s) { s.modified.ns >= t.changed } else { false })
+        out.push(Spoken { id: t.id.clone(), by, text: js.json.str(row, "text") ?? "", language: js.json.str(row, "language") ?? "", audio: t.audio.clone(), shapes, is_fresh })
+    }
+    out
+}
+
+/// Gathers the shapes of all takes where the voice places them, and writes them for the scene. Answers how many.
+pub fn write_mouth_map(film: str) -> u64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault } {
+    let said = spoken(film)
+    let rows: Vec<std.json.Value> = []
+    for p in placements(film) {
+        let take = said.find({ k => k.id == p.id }) ?? continue
+        let cues = cues_of(take.shapes) ?? continue
+        let row = std.json.object()
+        row.push("id", .Str(p.id.clone()))
+        row.push("at", std.json.Value.parse(js.number(p.start)) ?? std.json.Value.Null)
+        row.push("cues", cues)
+        rows.push(row.finish())
+    }
+    let count = rows.len()
+    let map = std.json.object()
+    map.push("takes", .List(rows.into_buf()))
+    keep(inside(film, MOUTH_MAP, "Mouth file")?, map.finish())?
+    count
+}
+
+priv fn keep(path: str, doc: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault } {
+    if files.is_link(path) { fail Fault { why: "Mouth file cannot traverse symlink or junction: \"$path\"" } }
+    try { files.write(path, "${js.compact(doc)?}\n")? } catch {
+        std.sys.IoError { kind, .. } => fail Fault { why: "$path: ${kind.message()}" },
+        std.json.Bad { .. } => fail Fault { why: "$path would nest too deep" },
+    }
+}
+
+/// `RHUBARB`, or the newest one unpacked in the vault's tools; it may be missing.
+pub fn rhubarb() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if std.sys.Env.var_non_empty("RHUBARB") is .Some(own) { return own }
+    let tools = js.path.resolve(vault(), "tools")
+    let found: Vec<str> = [e.name.clone() for e in std.sys.Fs.list(tools) ?? [] if e.name.starts_with("Rhubarb-Lip-Sync") && files.exists(js.path.resolve(tools, "${e.name}/rhubarb.exe"))]
+    found.sort()
+    let folder = if found.is_empty() { "Rhubarb-Lip-Sync-1.14.0-Windows" } else { found[found.len() - 1].clone() }
+    js.path.resolve(tools, "$folder/rhubarb.exe")
+}
+
+/// The vault's folder: `MC_VAULT_ROOT`, from the repository's root.
+pub fn vault() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let asked = (std.sys.Env.var("MC_VAULT_ROOT") ?? "").trim().clone()
+    js.path.resolve(repo.root() ?? ".", if asked.is_empty() { "vault" } else { asked })
+}
+
+/// Lets Rhubarb hear a take with its line and writes the shapes beside it. Answers how many.
+pub fn shape(take: Spoken, program: str) -> u64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault } {
+    let folder = "${std.sys.temp_dir()}/lips-${std.sys.Process.pid()}-${std.sys.Clock.now()}"
+    defer { std.sys.Fs.remove_tree(folder) ?? () }
+    let (sound, line_file, out) = (js.path.resolve(folder, "take.wav"), js.path.resolve(folder, "line.txt"), js.path.resolve(folder, "cues.json"))
+    let line = without_tags(take.text)
+    try {
+        std.sys.Fs.make_dir_all(folder)?
+        if !line.is_empty() { std.sys.write_text(line_file, line)? }
+        let _ = ffmpeg.run("ffmpeg", ["-v", "error", "-y", "-i", take.audio.clone(), "-ac", "1", sound.clone()], 120)?
+    } catch {
+        std.sys.IoError { kind, path } => fail Fault { why: "$path: ${kind.message()}" },
+        f: ffmpeg.Failed => {
+            let why = if f.how is .Exit(code) { if f.said.trim().is_empty() { "exit $code" } else { f.said.trim().clone() } } else { f.text() }
+            fail Fault { why: "ffmpeg could not read ${take.audio}: $why" }
+        },
+    }
+    // The recognizer that knows words knows English ones only.
+    let tongue = std.text.lower(take.language)
+    let is_english = tongue.is_empty() || tongue == "en" || (tongue.starts_with("en") && !std.text.is_ascii_alnum(tongue.byte(2)) && tongue.byte(2) != '_')
+    let words: Vec<str> = ["--quiet", "-r", if is_english { "pocketSphinx" } else { "phonetic" }, "-f", "json"]
+    if !line.is_empty() { words.append_move(["-d", line_file]) }
+    words.append_move(["-o", out.clone(), sound])
+    try { let _ = ffmpeg.run(program, words, 600)? } catch {
+        f: ffmpeg.Failed => {
+            let why = if f.how is .Exit(code) { "failed: ${if f.said.trim().is_empty() { "exit $code" } else { f.said.trim().clone() }}" } else { "did not finish (${f.text()})" }
+            fail Fault { why: "Rhubarb $why" }
+        },
+    }
+    if !files.is_file(out) { fail Fault { why: "Rhubarb wrote no output file" } }
+    let heard = js.json.get(json_of(out) ?? std.json.Value.Null, "mouthCues")
+    if !(heard is .List(_)) { fail Fault { why: "Rhubarb produced invalid output JSON for ${take.id}" } }
+    let pairs: Vec<std.json.Value> = []
+    for c in js.json.list(heard) {
+        let pair: Vec<std.json.Value> = [js.json.get(c, "start"), js.json.get(c, "value")]
+        pairs.push(std.json.Value.List { items: pair.into_buf() })
+    }
+    let count = pairs.len()
+    let cues = std.json.Value.List { items: pairs.into_buf() }
+    if !are_cues(cues) { fail Fault { why: "Rhubarb produced no usable mouth cues for ${take.id}" } }
+    let doc = std.json.object()
+    doc.push("tool", .Str("Rhubarb Lip Sync"))
+    doc.push("line", .Str(line))
+    doc.push("cues", cues)
+    keep(take.shapes, doc.finish())?
+    count
+}
+
+test "the map places each take's shapes where the voice places the take" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("narration-")?
+        defer dir.close_quiet()
+        let film = dir.path()
+        test_film(film, "{\"takes\":[{\"id\":\"hi\",\"by\":\"steve\",\"start\":2},{\"id\":\"intro\",\"start\":5}]}", ["hi.mp3", "intro.mp3"])?
+        std.sys.write_text("$film/voice/takes/hi.mp3.mouth.json", "{\"cues\":[[0,\"X\"],[0.4,\"D\"]]}")?
+        assert write_mouth_map(film)? == 1
+        assert std.sys.Fs.read_text("$film/$MOUTH_MAP")? == "{\"takes\":[{\"id\":\"hi\",\"at\":2,\"cues\":[[0,\"X\"],[0.4,\"D\"]]}]}\n"
+        let said = spoken(film)
+        assert said.len() == 1 && said[0].by == "steve" && said[0].is_fresh
+    }
+}
+
+test "shapes that are no shapes do not count" {
+    for bad in ["[]", "{}", "[[-10,\"A\"]]", "[[0,\"I\"]]", "[[1,\"A\"],[0,\"B\"]]", "[[0]]", "[[0,\"AB\"]]"] { assert !are_cues(std.json.Value.parse(bad)?) }
+    assert are_cues(std.json.Value.parse("[[0,\"X\"],[0,\"A\"],[1.5,\"H\"]]")?)
+}
+
+test "a program that writes no cues leaves no shapes behind" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("narration-")?
+        defer dir.close_quiet()
+        let audio = "${dir.path()}/hi.wav"
+        std.sys.Fs.write_atomic(audio, wav.sample(1, 8000, [0; 2000]))?
+        let take = Spoken { id: "hi", by: "steve", text: "Hello", language: "", audio, shapes: "$audio.mouth.json", is_fresh: false }
+        // `where` ends with an error; `hostname` succeeds without writing the file it was given.
+        if (try shape(take, "where")) is .Err(f) { assert f.why.starts_with("Rhubarb ") } else { assert false }
+        assert !files.exists(take.shapes)
+    }
+}

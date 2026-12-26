@@ -17,7 +17,7 @@ pub fn shaping(settings: std.json.Value) -> std.json.Value {
 pub fn rubberband() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
     let none = Fault { why: "Install the Rubber Band command-line tool or set RUBBERBAND to its executable path" }
     let asked = (std.sys.Env.var("RUBBERBAND") ?? "").trim().clone()
-    if !asked.is_empty() { if is_file(asked) { return asked }; fail none }
+    if !asked.is_empty() { if files.is_file(asked) { return asked }; fail none }
     if std.sys.which("rubberband", .BinaryOnly) is .Some(path) { return path }
     let folders: Vec<str> = []
     if (try repo.root()) is .Ok(root) {
@@ -27,12 +27,12 @@ pub fn rubberband() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fa
     folders.push(js.path.resolve(std.sys.home_dir() ?? ".", ".local/share/live-studio/tools"))
     for folder in folders {
         let plain = js.path.resolve(folder, "rubberband/rubberband.exe")
-        if is_file(plain) { return plain }
+        if files.is_file(plain) { return plain }
         let versions: Vec<str> = [e.name.clone() for e in std.sys.Fs.list(folder) ?? [] if e.name.starts_with("rubberband-")]
         versions.sort()
         versions.reverse()
         for inside in ["rubberband.exe", "bin/rubberband.exe"] {
-            for v in versions { let path = js.path.resolve(folder, "$v/$inside"); if is_file(path) { return path } }
+            for v in versions { let path = js.path.resolve(folder, "$v/$inside"); if files.is_file(path) { return path } }
         }
     }
     fail none
@@ -300,7 +300,7 @@ pub fn process_command(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.s
     if given.words.len() != 2 || !["16", "32"].contains(bits) { fail args.Halt { code: 2, err: "$help\n" } }
     let settings = try { from_stdin("sound:process", " on stdin")? } catch { args.Halt { err, .. } => fail args.Halt { code: 2, err } }
     if !settings.is_object() { fail args.Halt { code: 2, err: "sound:process: settings JSON must be an object\n" } }
-    if !is_file(given.words[0]) { fail stop("sound:process: missing source file ${given.words[0]}") }
+    if !files.is_file(given.words[0]) { fail stop("sound:process: missing source file ${given.words[0]}") }
     let to = try { js.path.absolute(given.words[1])? } catch { std.sys.IoError { kind, .. } => fail stop("sound:process: ${kind.message()}") }
     try { process(given.words[0], to, shaping(settings), if bits == "16" { 16 } else { 32 })? } catch { f: Fault => fail stop("sound:process: ${f.why}") }
 }

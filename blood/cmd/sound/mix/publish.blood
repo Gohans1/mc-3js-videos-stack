@@ -19,7 +19,7 @@ pub fn publish(outputs: Vec<Output>, folder: str) needs { std.sys.Clock, std.sys
     let backups: Vec<Option<str>> = []
     for i in 0..outputs.len() {
         let to = outputs[i].to.clone()
-        if !exists(to) { backups.push(.None); continue }
+        if !files.exists(to) { backups.push(.None); continue }
         let backup = js.path.resolve(folder, "backup-$i")
         // A second name costs nothing; a disk without them gets a copy.
         try { std.sys.Fs.link_os(std.path.OsPath.from_str(to), std.path.OsPath.from_str(backup))? } catch {

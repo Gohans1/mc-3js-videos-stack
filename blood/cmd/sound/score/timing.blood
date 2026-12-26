@@ -16,7 +16,7 @@ pub fn Score.prepare(mut s: Score, choose: bool, keep_off: bool) needs { std.sys
     let rel = (named.as_str() ?? "").trim().clone()
     if rel.is_empty() { fail stop("package.json: \"live-studio.timingTimeline\" must be a relative file path") }
     let path = inside(s.home, rel, "Timing timeline")?
-    if !is_file(path) { fail stop("$rel: missing timingTimeline file (set in package.json; restore it, write {}, or remove timingTimeline)") }
+    if !files.is_file(path) { fail stop("$rel: missing timingTimeline file (set in package.json; restore it, write {}, or remove timingTimeline)") }
     let timing = read_object(s.home, path, rel, mut s.documents)?
     if !truthy(get(timing, "layers")) && !EDITS.any({ key => truthy(get(timing, key)) }) { return }
     let rows = s.rows("sfx")
@@ -83,7 +83,7 @@ pub fn Score.timeline(mut s: Score, key: str, usual: str) -> std.json.Value need
     let rel = if keys_of(s.config).contains(key) { get(s.config, key).as_str() ?? "" } else { usual.clone() }
     if rel.trim().is_empty() { return std.json.Value.Null }
     let path = inside(s.home, rel, key)?
-    if !is_file(path) { return std.json.Value.Null }
+    if !files.is_file(path) { return std.json.Value.Null }
     read_json(s.home, path, rel, mut s.documents)?
 }
 

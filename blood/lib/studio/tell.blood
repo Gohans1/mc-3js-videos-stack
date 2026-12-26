@@ -22,10 +22,12 @@ pub struct About {
     notes: Vec<str> = []
     lessons: Vec<str> = []
     marks: Vec<Mark> = []
+    /// The part of the Studio it is about: `sound`, `film`, `cli`.
+    surface: str = ""
 }
 
 /// A long command, busy in the Studio until `Job.end` or until this program is gone.
-pub struct Job { project: str, key: str }
+pub struct Job { project: str, key: str, surface: str }
 
 /// On one line, and at most `most` letters.
 priv fn cut(text: str, most: u64) -> str {
@@ -56,6 +58,7 @@ priv fn mark(m: Mark) -> str {
 priv fn body(say: str, about: About, job: Option<std.json.Value>) -> str {
     let out = std.json.object()
     out.push("say", .Str(cut(say, 200)))
+    if !about.surface.is_empty() { out.push("surface", .Str(about.surface.clone())) }
     if about.at is .Some(at) { out.push("at", second(at)) }
     if about.to is .Some(to) { out.push("to", second(to)) }
     if about.level is .Some(level) { out.push("level", .Str(match level { .Ok => "ok", .Warn => "warn", .Fail => "fail" })) }
@@ -79,7 +82,7 @@ pub fn start(project: str, key: str, say: str, about: About = About {}) -> Job n
     doc.push("key", .Str(key.clone()))
     doc.push("pid", number(std.sys.Process.pid().to_f64()))
     let _ = send(project, body(say, about, .Some(doc.finish())))
-    Job { project: project.clone(), key: key.clone() }
+    Job { project: project.clone(), key: key.clone(), surface: about.surface.clone() }
 }
 
 /// The last line of the job: how it went.
@@ -87,7 +90,9 @@ pub fn Job.end(job: Job, say: str, about: About = About {}) -> bool needs { std.
     let doc = std.json.object()
     doc.push("key", .Str(job.key.clone()))
     doc.push("end", .Bool(true))
-    send(job.project, body(say, about, .Some(doc.finish())))
+    let last = about.clone()
+    if last.surface.is_empty() { last.surface = job.surface.clone() }
+    send(job.project, body(say, last, .Some(doc.finish())))
 }
 
 priv fn send(project: str, text: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process } {

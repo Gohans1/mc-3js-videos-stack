@@ -15,8 +15,8 @@ priv fn Wish.json(c: Wish) -> Vec<(str, std.json.Value)> { [("pool", text(c.pool
 
 priv fn local_audio(home: Home, v: std.json.Value) -> str needs { std.sys.Fs } fails { Fault } {
     let path = home.at(v.as_str() ?? "")
-    if (v.as_str() ?? "").trim().is_empty() || !is_file(path) { fail Fault { why: "expected a local audio file, got ${py.repr(v)}" } }
-    js.path.posix(real_of(path))
+    if (v.as_str() ?? "").trim().is_empty() || !files.is_file(path) { fail Fault { why: "expected a local audio file, got ${py.repr(v)}" } }
+    js.path.posix(files.real_of(path))
 }
 
 priv fn plan_of(home: Home, doc: std.json.Value) -> Plan needs { std.sys.Fs } fails { Fault } {
@@ -78,7 +78,7 @@ test "a plan with a reversed window is refused" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("mc-match-")?
         defer dir.close_quiet()
-        let home = Home { root: js.path.resolve(dir.path(), ""), real: js.path.resolve(real_of(dir.path()), "") }
+        let home = Home { root: js.path.resolve(dir.path(), ""), real: js.path.resolve(files.real_of(dir.path()), "") }
         for name in ["ref.wav", "a.wav"] { std.sys.Fs.write(home.at(name), "x")? }
         let plan = { cue: str => plan_of(home, std.json.Value.parse("{\"reference\":\"ref.wav\",\"pools\":{\"clicks\":[\"a.wav\",\"a.wav\"]},\"cues\":[$cue]}") ?? std.json.Value.Null) }
         let good = plan("{\"id\":\"click\",\"pool\":\"clicks\",\"from\":0.2,\"to\":0.4}")?

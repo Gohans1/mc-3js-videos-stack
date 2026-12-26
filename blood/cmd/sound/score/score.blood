@@ -82,19 +82,19 @@ priv fn inside(home: Home, target: str, label: str) -> str needs { std.sys.Fs } 
 pub fn Score.read(home: Home, given: Option<std.json.Value>) -> Score needs { std.sys.Fs } fails { args.Halt } {
     let documents: Map<str, Option<Stamp>> = Map.new()
     let package = home.at("package.json")
-    if !exists(package) { documents.insert("package.json", .None) }
-    let config = if exists(package) { get(read_object(home, inside(home, "package.json", "package.json")?, "package.json", mut documents)?, "live-studio") } else { std.json.Value.Null }
+    if !files.exists(package) { documents.insert("package.json", .None) }
+    let config = if files.exists(package) { get(read_object(home, inside(home, "package.json", "package.json")?, "package.json", mut documents)?, "live-studio") } else { std.json.Value.Null }
     if !config.is_null() && !config.is_object() { fail stop("package.json: \"live-studio\" must be a JSON object") }
     let sound = get(config, "soundTimeline")
     if has_key(config, "soundTimeline") && (sound.as_str() ?? "").trim().is_empty() { fail stop("package.json: \"live-studio.soundTimeline\" must be a relative file path") }
     let sound_rel = sound.as_str() ?? "src/timeline/audio.json"
     let sound_path = inside(home, sound_rel, "Sound timeline")?
-    if given.is_none() && !is_file(sound_path) {
+    if given.is_none() && !files.is_file(sound_path) {
         fail args.Halt { code: 2, err: "no $sound_rel here: run it inside a film (cd films/<name>)\n" }
     }
     let edit_path = home.at("src/edit.json")
-    if !exists(edit_path) { documents.insert("src/edit.json", .None) }
-    let edit = if is_file(edit_path) { read_json(home, inside(home, "src/edit.json", "src/edit.json")?, "src/edit.json", mut documents)? } else { std.json.Value.Null }
+    if !files.exists(edit_path) { documents.insert("src/edit.json", .None) }
+    let edit = if files.is_file(edit_path) { read_json(home, inside(home, "src/edit.json", "src/edit.json")?, "src/edit.json", mut documents)? } else { std.json.Value.Null }
     let audio = if given is .Some(v) { v.clone() } else { read_json(home, sound_path, sound_rel, mut documents)? }
     let tracks: Map<str, std.json.Value> = Map.new()
     let muted: Vec<str> = []
@@ -115,10 +115,10 @@ pub fn Score.read(home: Home, given: Option<std.json.Value>) -> Score needs { st
     let sources = get(config, "soundSources")
     let named = sources.is_object() && keys_of(sources).all { k => get(sources, k).is_str() }
     if has_key(config, "soundSources") && !named { fail stop("package.json: \"live-studio.soundSources\" must map sound names to file paths") }
-    let choices_name = if exists(home.at("choices.json")) || !exists(home.at("sound_choices.json")) { "choices.json" } else { "sound_choices.json" }
+    let choices_name = if files.exists(home.at("choices.json")) || !files.exists(home.at("sound_choices.json")) { "choices.json" } else { "sound_choices.json" }
     let choices = std.json.Value.Null
     let choices_stamp: Option<Stamp> = .None
-    if exists(home.at(choices_name)) {
+    if files.exists(home.at(choices_name)) {
         let path = inside(home, choices_name, choices_name)?
         choices_stamp = (try stamp_of(path)).ok()
         choices = read_object(home, path, choices_name, mut documents)?
@@ -165,7 +165,7 @@ pub fn Score.rows(s: Score, kind: str) -> Vec<std.json.Value> { list_at(s.audio,
 /// Whether the old single voice file plays: there is no narration row, and the timeline or the file itself says so.
 pub fn Score.has_voice_file(s: Score) -> bool needs { std.sys.Fs } {
     if truthy(get(s.audio, "narration")) { return false }
-    is_true(s.audio, "voice") || (!has(s.audio, "voice") && is_file(s.home.at(VOICE_FILE)))
+    is_true(s.audio, "voice") || (!has(s.audio, "voice") && files.is_file(s.home.at(VOICE_FILE)))
 }
 
 /// A second of the voice as it was read, moved by the voice edit's warp (`src/edit.ts` in live-studio).

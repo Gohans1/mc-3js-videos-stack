@@ -107,7 +107,7 @@ pub fn Score.scene(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Va
 }
 
 priv fn draw(film: str, asked: str) -> Scene needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
-    if !is_file(js.path.resolve(film, "src/scene.ts")) { fail Fault { why: "src/scene.ts is missing" } }
+    if !files.is_file(js.path.resolve(film, "src/scene.ts")) { fail Fault { why: "src/scene.ts is missing" } }
     if std.sys.which("bun", .BinaryOnly).is_none() { fail Fault { why: "Bun is required to sample a film's named scene targets" } }
     let studio = try { js.path.resolve(repo.root()?, "packages/live-studio") } catch { m: repo.Missing => fail Fault { why: m.text() } }
     let cmd = std.sys.command("bun")

@@ -28,12 +28,12 @@ priv fn find_vaults(home: Home, config: std.json.Value, mut documents: Map<str, 
     let at = home.root.clone()
     while true {
         let file = js.path.resolve(at, "vault.json")
-        if exists(file) {
+        if files.exists(file) {
             let stated = try { documents.insert(home.stored(file), .Some(stamp_of(file)?)); files.read(file)? } catch { _ => "" }
             let v = std.json.Value.parse(stated) ?? std.json.Value.Null
             let vault = js.path.resolve(at, get(v, "root").as_str() ?? "./vault")
             let out: Vec<str> = []
-            for name in ["mc-sound", "sound"] { let dir = js.path.resolve(vault, name); if exists(dir) { out.push(dir) } }
+            for name in ["mc-sound", "sound"] { let dir = js.path.resolve(vault, name); if files.exists(dir) { out.push(dir) } }
             return out
         }
         let above = js.path.parent(at)
@@ -48,7 +48,7 @@ priv fn own_vault(home: Home, named: str) -> Vec<str> needs { std.sys.Fs } fails
     let allowed: Vec<str> = [home.real.clone()]
     let at = home.real.clone()
     while true {
-        if exists(js.path.resolve(at, "vault.json")) { allowed.push(at.clone()); break }
+        if files.exists(js.path.resolve(at, "vault.json")) { allowed.push(at.clone()); break }
         let above = js.path.parent(at)
         if above == at { break }
         at = above
@@ -57,17 +57,17 @@ priv fn own_vault(home: Home, named: str) -> Vec<str> needs { std.sys.Fs } fails
     let bases: Vec<str> = [home.root.clone()]
     bases.append_cloned(allowed)
     for base in bases {
-        if !is_under(base, whole) { continue }
+        if !files.is_under(base, whole) { continue }
         let step_at = base.clone()
         for step in js.path.relative(base, whole).split("\\") {
             step_at = js.path.resolve(step_at, step)
-            if is_link(step_at) { fail stop("soundVault cannot traverse symlink or junction: ${py.quoted(named)}") }
+            if files.is_link(step_at) { fail stop("soundVault cannot traverse symlink or junction: ${py.quoted(named)}") }
         }
         break
     }
-    let real = js.path.resolve(real_of(whole), "")
-    if !allowed.any { base => real == base || is_under(base, real) } { fail stop("soundVault escapes allowed root: ${py.quoted(named)}") }
-    if exists(real) { [real] } else { [] }
+    let real = js.path.resolve(files.real_of(whole), "")
+    if !allowed.any { base => real == base || files.is_under(base, real) } { fail stop("soundVault escapes allowed root: ${py.quoted(named)}") }
+    if files.exists(real) { [real] } else { [] }
 }
 
 priv fn stem(name: str) -> str { let .Ok(at) = (try name.rfind(".")) else { return name.clone() }; name[..at].clone() }
@@ -90,9 +90,9 @@ priv fn Score.indexed(mut s: Score) needs { std.sys.Fs } {
     for i in 0..bases.len() {
         let is_local = i == bases.len() - 1
         let dir = bases[i]
-        if !exists(dir) { continue }
-        let real = js.path.resolve(real_of(dir), "")
-        if is_local && (is_link(dir) || !is_under(s.home.real, real)) { continue }
+        if !files.exists(dir) { continue }
+        let real = js.path.resolve(files.real_of(dir), "")
+        if is_local && (files.is_link(dir) || !files.is_under(s.home.real, real)) { continue }
         let found: Vec<str> = []
         recordings(dir, mut found)
         for ending in [".ogg", ".wav"] {
@@ -116,7 +116,7 @@ pub fn Score.recording(mut s: Score, name: str) -> str needs { std.sys.Fs } fail
     if (try s.home.inside(s.sfx, "SFX folder")) is .Ok(_) {
         for ending in [".wav", ".ogg"] {
             let direct = js.path.resolve(s.sfx, "$name$ending")
-            if exists(direct) { return s.home.inside(direct, "Audio file")? }
+            if files.exists(direct) { return s.home.inside(direct, "Audio file")? }
         }
     }
     if s.index.is_none() { s.indexed() }
@@ -124,17 +124,17 @@ pub fn Score.recording(mut s: Score, name: str) -> str needs { std.sys.Fs } fail
         let all = index.lookup(name) ?? []
         for i in 0..all.len() {
             let r = all[all.len() - 1 - i]
-            if !(r.is_local && is_link(r.path)) && is_under(r.base, js.path.resolve(real_of(r.path), "")) { return r.path.clone() }
+            if !(r.is_local && files.is_link(r.path)) && files.is_under(r.base, js.path.resolve(files.real_of(r.path), "")) { return r.path.clone() }
         }
     }
-    if name == "narration" && exists(s.home.at(VOICE_FILE)) { return s.home.inside(VOICE_FILE, "Narration audio")? }
+    if name == "narration" && files.exists(s.home.at(VOICE_FILE)) { return s.home.inside(VOICE_FILE, "Narration audio")? }
     s.home.inside(js.path.resolve(s.sfx, "$name.wav"), "Audio path")?
 }
 
 /// `recording`, which must be there.
 pub fn Score.present(mut s: Score, name: str) -> str needs { std.sys.Fs } fails { args.Halt } {
     let path = try { s.recording(name)? } catch { f: Fault => fail halt(f) }
-    if exists(path) { return path }
+    if files.exists(path) { return path }
     fail stop("no sound \"$name\" in ${s.home.stored(s.sfx)}/ or the vault: bun run check names every missing one, a near name or another film that has it, and how to replace it")
 }
 
@@ -143,7 +143,7 @@ pub fn Score.resolved(mut s: Score, names: Vec<str>) -> std.json.Value needs { s
     let out: Vec<(str, std.json.Value)> = []
     for name in names {
         let found = (try s.recording(name)).ok()
-        let file = if found is .Some(path) { if is_file(path) { text(s.home.stored(path)) } else { std.json.Value.Null } } else { std.json.Value.Null }
+        let file = if found is .Some(path) { if files.is_file(path) { text(s.home.stored(path)) } else { std.json.Value.Null } } else { std.json.Value.Null }
         out.push((name.clone(), file))
     }
     object(out)

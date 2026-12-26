@@ -1,14 +1,21 @@
 /// The programs behind the voice commands. The first word says which one.
 namespace voice
 
-priv fn run(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+priv fn run(argv: Vec<str>)
+    needs { gpu_lock.Caller, gpu_lock.Machine, proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks }
+    fails { args.Halt }
+{
     let rest: Vec<str> = if argv.is_empty() { [] } else { argv[1..].to_vec() }
     match if argv.is_empty() { "" } else { argv[0].clone() } {
+        "align" => align(rest)?,
+        "lips" => lips(rest)?,
         "tighten" => tighten(rest)?,
-        _ => fail args.wrong("voice knows: tighten"),
+        _ => fail args.wrong("voice knows: align, lips, tighten"),
     }
 }
 
-pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
-    try { run(std.os.args())?; 0 } catch { args.Halt { code, out, err } => args.halted(code, out, err) }
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try { provide { proc.Kernel, gpu_lock.Machine.Live, std.tasks.PoolTasks } { run(std.os.args())? }; 0 } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+    }
 }

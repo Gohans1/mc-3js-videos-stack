@@ -1,0 +1,63 @@
+/// What stands at a path, and whether it is in a folder that must not be left.
+namespace files
+
+/// A path that leaves its folder, straight or through a link.
+pub struct Outside { is_link: bool }
+
+/// Whether `path` is under `base`, and not `base` itself.
+pub fn is_under(base: str, path: str) -> bool {
+    let steps = js.path.relative(base, path)
+    !steps.is_empty() && steps != ".." && !steps.starts_with("..\\") && !is_whole(steps)
+}
+
+/// Whether a path starts at a drive or a server.
+priv fn is_whole(path: str) -> bool { path.starts_with("\\") || path.starts_with("/") || (path.len() > 1 && path.byte(1) == ':') }
+
+/// Metadata of what stands at `path`, through a link.
+pub fn followed(path: str) -> std.sys.Stat needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))? }
+
+pub fn is_link(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.stat(path)?.kind == .Symlink } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn is_file(path: str) -> bool needs { std.sys.Fs } {
+    try { followed(path)?.kind == .File } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn is_folder(path: str) -> bool needs { std.sys.Fs } {
+    try { followed(path)?.kind == .Dir } catch { std.sys.IoError { .. } => false }
+}
+
+pub fn exists(path: str) -> bool needs { std.sys.Fs } {
+    try { let _ = followed(path)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+/// `path` with its links resolved, or as it is when it is not there.
+pub fn real_of(path: str) -> str needs { std.sys.Fs } { js.path.resolve(try { std.sys.Fs.resolve(path)? } catch { std.sys.IoError { .. } => path.clone() }, "") }
+
+/// The whole path of `target`, which must be under `root` and pass no link. What is not there yet is fine.
+pub fn inside(root: str, target: str) -> str needs { std.sys.Fs } fails { Outside } {
+    let real = real_of(root)
+    let whole = js.path.resolve(root, target)
+    let base = if is_under(root, whole) { root.clone() } else if is_under(real, whole) { real.clone() } else { fail Outside { is_link: false } }
+    let at = base
+    for step in js.path.relative(base, whole).split("\\") {
+        at = js.path.resolve(at, step)
+        // Nothing there yet, so nothing below it either.
+        if (try std.sys.Fs.stat(at)) is .Err(_) { break }
+        if is_link(at) { fail Outside { is_link: true } }
+        if !is_under(real, real_of(at)) { fail Outside { is_link: false } }
+    }
+    whole
+}
+
+test "a path stays in its folder" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("files-")?
+        defer dir.close_quiet()
+        let root = js.path.resolve(dir.path(), "")
+        assert inside(root, "src/a.json")? == js.path.resolve(root, "src/a.json")
+        for out in ["../a.json", ".", "Z:/a.json"] { assert (try inside(root, out)) is .Err(_) }
+        assert is_under("C:\\a", "C:\\a\\b") && !is_under("C:\\a", "C:\\ab") && !is_under("C:\\a", "C:\\a")
+    }
+}

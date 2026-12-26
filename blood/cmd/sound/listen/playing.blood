@@ -14,7 +14,7 @@ pub fn row_time(second: f64) -> str {
 
 /// Asks for several seconds, four at a time.
 pub fn Playing.ask(mut p: Playing, seconds: Vec<f64>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
-    if !is_file(p.home.at("src/scene.ts")) { return }
+    if !files.is_file(p.home.at("src/scene.ts")) { return }
     let todo: Vec<str> = []
     for x in seconds { let shown = row_time(x); if !p.known.contains_key(shown) && !todo.contains(shown) { todo.push(shown) } }
     let film = p.home.root.clone()

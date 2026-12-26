@@ -304,13 +304,13 @@ priv fn Score.room_file(mut s: Score, space: str) -> str needs { std.sys.Fs } fa
     let own = s.home.at(space)
     if (try std.sys.Fs.stat(own)) is .Ok(_) {
         let _ = s.home.inside(own, "reverb IR '$space'")?
-        if is_file(own) { return real_of(own) }
+        if files.is_file(own) { return files.real_of(own) }
         fail Fault { why: "reverb IR '$space' is not a regular file" }
     }
     if !space.contains("/") && !space.contains("\\") && is_safe_name(space) {
         let path = s.recording(space)?
-        if is_link(path) { fail Fault { why: "reverb IR '$space' cannot be a symlink" } }
-        if is_file(path) { return real_of(path) }
+        if files.is_link(path) { fail Fault { why: "reverb IR '$space' cannot be a symlink" } }
+        if files.is_file(path) { return files.real_of(path) }
     }
     fail Fault { why: "missing reverb IR '$space'" }
 }

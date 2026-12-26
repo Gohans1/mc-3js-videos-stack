@@ -133,7 +133,7 @@ pub fn Score.unfit(s: Score) -> Option<str> needs { std.sys.Fs } {
 priv fn Score.bad_sound(s: Score) -> Option<str> needs { std.sys.Fs } {
     let a = s.audio.clone()
     if !a.is_object() { return .Some("not a JSON object: $NAMELESS") }
-    if is_true(a, "voice") && !truthy(get(a, "narration")) && !is_file(s.home.at(VOICE_FILE)) { return .Some("\"voice\" is true without \"narration\", and $VOICE_FILE does not exist") }
+    if is_true(a, "voice") && !truthy(get(a, "narration")) && !files.is_file(s.home.at(VOICE_FILE)) { return .Some("\"voice\" is true without \"narration\", and $VOICE_FILE does not exist") }
     for key in ["lufs", "drive", "voiceGain", "voiceStrength"] { if has(a, key) && num_at(a, key).is_none() { return .Some("$key must be a finite number") } }
     if !is_within(a, "voiceStrength", 0.0, 100.0) { return .Some("voiceStrength must be between 0 and 100") }
     if has(a, "narration") && (get(a, "narration").as_str() ?? "").is_empty() { return .Some("narration must be a sound name") }

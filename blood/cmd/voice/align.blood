@@ -1,0 +1,133 @@
+/// `voice:align`: word timings for the takes of a film, or for any audio file.
+namespace voice
+
+const ALIGN_HELP: str = """
+    Writes the word timings voice:assemble needs (voice/takes/<take>.words.json) with Cohere Transcribe 2 Nano, for every
+    take of src/edit.json that has none or has newer audio than its timings. Local and free: seconds a take on a GPU, slower
+    on a CPU; each take is kept as it finishes, so a stopped run picks up where it was. Run inside the film.
+      bun run voice:align          every take with no or stale word timings
+      bun run voice:align 03 07    these takes, again even if they are already aligned
+    The python is ASR_PYTHON (INSTALL.md, the ASR row says how to make it).
+      bun run voice:align inbox/take.mp3 [more files] [--lang en]
+                                   any audio file by its path (one the creator handed over, an audition): writes
+                                   <file>.words.json beside it, src/edit.json is not read. Next: bun run voice:tighten
+    Next: bun run voice:assemble.
+    """
+
+/// `voice:align` with these words.
+pub fn align(argv: Vec<str>)
+    needs { gpu_lock.Caller, gpu_lock.Machine, proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks }
+    fails { args.Halt }
+{
+    let (film, given) = film_of(args.Rules { help: ALIGN_HELP, options: ["--lang <code>"] }, ["LIVE_PROJECT", "ASR_PYTHON", "THREEJS_LAB", "ASR_DEVICE"], argv)?
+    let named: Vec<str> = []
+    for word in given.words { if !named.contains(word) { named.push(word.clone()) } }
+    let langs = given.values("--lang")
+    let lang = if langs.is_empty() { Option<str>.None } else { .Some(langs[langs.len() - 1].clone()) }
+    let is_path = { word: str => word.contains("/") || word.contains("\\") || word.contains(".") }
+    let paths: Vec<str> = [w.clone() for w in named if is_path(w)]
+    let ids: Vec<str> = [w.clone() for w in named if !is_path(w)]
+    if paths.is_empty() { align_takes(film, ids, lang)?; return }
+    if !ids.is_empty() { fail refused("take ids (${names(ids)}) and file paths (${names(paths)}) in one run: align them in two runs") }
+    align_files(film, paths, lang)?
+}
+
+priv fn align_files(film: str, paths: Vec<str>, lang: Option<str>)
+    needs { gpu_lock.Caller, gpu_lock.Machine, proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks }
+    fails { args.Halt }
+{
+    let lost: Vec<str> = [p.clone() for p in paths if !files.is_file(p)]
+    if !lost.is_empty() { fail refused("no audio file ${names(lost)} (paths are read from ${js.path.absolute(".") ?? "."})") }
+    let python = model_python()
+    if program_at(python) is .None { fail stop("no ASR python at $python: $NO_PYTHON") }
+    say("aligning ${paths.len()} file${many(paths.len())} with Cohere Transcribe 2 Nano; torch and the model load first (about 15 s, much longer off a busy hard disk)")
+    let result = time_words(film, Job { audio: paths.clone(), lang, langs: [] }, python)
+    let unwritten: Vec<str> = [p.clone() for p in paths if !files.exists("$p.words.json")]
+    let why = match result {
+        .Done => if unwritten.is_empty() { "" } else { "failed (exit 0)" },
+        .NoPython(path) => "failed (no ASR python at $path)",
+        .Failed(why, said) => { if !said.is_empty() { std.sys.Stdio.eprintln(said) }; why },
+    }
+    if !why.is_empty() { fail stop("word timing $why: no timings for ${if unwritten.is_empty() { "some files" } else { names(unwritten) }}") }
+    let written: Vec<str> = ["$p.words.json" for p in paths]
+    say("${names(written)} written.\nnext: bun run voice:tighten ${paths[0]} voice/takes/<id>.wav cuts the pauses (--help), or score the candidates first")
+}
+
+/// The takes of `src/edit.json`, checked: every id can be a file's name.
+priv fn checked_takes(film: str) -> Vec<std.json.Value> needs { std.sys.Fs } fails { args.Halt } {
+    let path = js.path.resolve(film, "src/edit.json")
+    if !files.exists(path) { fail stop("Missing src/edit.json in \"$film\"") }
+    let edit = try { narration.json_file(film, path)? } catch { f: narration.Fault => fail ended(f) }
+    if !(edit is .Object { .. }) { fail stop("src/edit.json must be a JSON object: fix it, then run bun run voice:align again") }
+    let listed = js.json.get(edit, "takes")
+    if !(listed is .List(_) || listed is .Null) { fail stop("src/edit.json \"takes\" must be an array") }
+    let rows = js.json.list(listed)
+    for row in rows {
+        let raw = js.json.get(row, "id")
+        let id = raw.as_str() ?? (if raw is .Null { "\"\"" } else { std.json.encode(raw) })
+        if !raw.is_str() || !narration.is_take_id(id) { fail stop("Invalid take id \"$id\" in src/edit.json") }
+    }
+    rows
+}
+
+priv fn align_takes(film: str, ids: Vec<str>, lang: Option<str>)
+    needs { gpu_lock.Caller, gpu_lock.Machine, proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks }
+    fails { args.Halt }
+{
+    let rows = checked_takes(film)?
+    try {
+        for (part, label) in [("voice", "Voice directory"), ("voice/takes", "Voice takes directory")] {
+            if (try std.sys.Fs.stat(js.path.resolve(film, part))) is .Ok(_) { let _ = narration.inside(film, part, label)? }
+        }
+    } catch { f: narration.Fault => fail ended(f) }
+    let all: Vec<narration.Take> = []
+    for t in narration.takes(film) { if !all.any({ x => x.id == t.id }) { all.push(t.clone()) } }
+    let unknown: Vec<str> = [id.clone() for id in ids if !all.any({ x => x.id == id })]
+    if !unknown.is_empty() {
+        let able: Vec<str> = [x.id.clone() for x in all]
+        fail refused("no take ${names(unknown)} with audio in voice/takes (takes of src/edit.json with audio: ${if able.is_empty() { "none" } else { names(able) }}; bun run voice:gen makes them)")
+    }
+    for t in all {
+        let path = "${t.audio}.words.json"
+        if files.is_link(path) { fail stop("Word alignment file cannot traverse symlink or junction: \"$path\"") }
+        if files.exists(path) && !files.is_file(path) { fail stop("Word alignment file is not a regular file: \"$path\"") }
+    }
+    let todo: Vec<narration.Take> = [x.clone() for x in all if if ids.is_empty() { !x.is_aligned } else { ids.contains(x.id) }]
+    if todo.is_empty() {
+        say(if all.is_empty() { "no takes with audio in voice/takes yet.\nnext: bun run voice:gen" } else { "every take (${all.len()}) has its word timings.\nnext: bun run voice:assemble" })
+        return
+    }
+    let python = model_python()
+    if program_at(python) is .None { fail stop("no ASR python at $python: $NO_PYTHON") }
+    let before: Vec<Option<i64>> = [written_at("${x.audio}.words.json") for x in todo]
+    let audio: Vec<str> = [x.audio.clone() for x in todo]
+    let listed: Vec<str> = [x.id.clone() for x in todo]
+    let s = many(todo.len())
+    say("aligning ${todo.len()} take$s (${names(listed)}) with Cohere Transcribe 2 Nano; torch and the model load first (about 15 s, much longer off a busy hard disk), then about a second a take on a GPU, longer on a CPU")
+    let langs: Vec<(str, str)> = []
+    if lang is .None { for x in todo { langs.push((x.audio.clone(), narration.language(rows.find({ r => js.json.str(r, "id") == Option.Some(x.id.clone()) }) ?? std.json.Value.Null))) } }
+    let job = studio.start(film, "voice:align", "Aligning the words of take$s ${names(listed)}", studio.About { surface: "sound" })
+    let result = time_words(film, Job { audio, lang, langs }, python)
+    let left: Vec<str> = []
+    for i in 0..todo.len() {
+        let x = todo[i].clone()
+        let at = narration.words_changed("${x.audio}.words.json") ?? -1
+        let is_new = if before[i] is .Some(old) { at > old } else { true }
+        if at < x.changed || !is_new { left.push(x.id.clone()) }
+    }
+    let done = todo.len() - left.len()
+    let why = match result {
+        .Done => if left.is_empty() { "" } else { "did not write valid word timings for all takes" },
+        .NoPython(path) => "failed (no ASR python at $path)",
+        .Failed(why, said) => { if !said.is_empty() { std.sys.Stdio.eprintln(said) }; why },
+    }
+    if !why.is_empty() {
+        let _ = job.end("Aligned $done of ${todo.len()} take$s: word timing failed", studio.About { level: .Some(.Fail) })
+        fail stop("word timing $why: $done of ${todo.len()} aligned; still without timings: ${names(left)}. bun run voice:align again resumes")
+    }
+    let _ = job.end("Aligned the words of $done take$s", studio.About { level: .Some(.Ok) })
+    let first = js.path.posix(js.path.relative(film, "${todo[0].audio}.words.json"))
+    say("wrote $done word timing file$s ($first${if done > 1 { " and the rest beside their takes" } else { "" }})\nnext: bun run voice:assemble")
+}
+
+priv fn written_at(path: str) -> Option<i64> needs { std.sys.Fs } { if (try files.followed(path)) is .Ok(s) { .Some(s.modified.ns) } else { .None } }

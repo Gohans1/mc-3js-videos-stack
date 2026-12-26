@@ -74,7 +74,7 @@ priv fn video_of(home: Home, named: str) -> Video needs { std.sys.Clock, std.sys
     let path = try { home.inside(named, "Video")? } catch { f: Fault => fail bad_use(f.why) }
     let there: Vec<str> = ["renders/${e.name}" for e in std.sys.Fs.list(home.at("renders")) ?? [] if e.name.ends_with("_video.mp4")]
     let pictures = std.text.join(there, ", ")
-    if !is_file(path) { fail bad_use("no $named (the pictures here: ${if there.is_empty() { "none yet" } else { pictures }}); $DRAFTS") }
+    if !files.is_file(path) { fail bad_use("no $named (the pictures here: ${if there.is_empty() { "none yet" } else { pictures }}); $DRAFTS") }
     let known = if there.is_empty() { DRAFTS.clone() } else { pictures }
     let doc = try { ffmpeg.probe(path, ["-show_entries", "stream=codec_type"], 30)? } catch { _ => fail bad_use("$named is not a readable video ($known)") }
     let kinds: Vec<str> = [get(s, "codec_type").as_str() ?? "" for s in list_at(doc, "streams")]
@@ -250,7 +250,7 @@ priv fn Score.credits(mut s: Score) -> std.json.Value needs { std.sys.Fs } fails
     let files: Vec<(str, str)> = [(js.path.resolve(v, "SOURCES.json"), js.path.resolve(v, "SOURCES.json")) for v in s.vaults]
     files.push((s.home.inside(js.path.resolve(s.sfx, "SOURCES.json"), "Film SOURCES.json")?, "${s.home.stored(s.sfx)}/SOURCES.json"))
     for f in files {
-        if !exists(f.0) { continue }
+        if !files.exists(f.0) { continue }
         let doc = read_object(s.home, f.0, f.1, mut s.documents)?
         for k in keys_of(doc) { let v = get(doc, k); out = with(out, k, v) }
     }

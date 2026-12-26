@@ -151,7 +151,7 @@ pub fn is_pin_name(name: str) -> bool {
 
 /// A JSON file that must hold an object; `None` when it is not there.
 priv fn object_file(path: str, label: str) -> Option<std.json.Value> needs { std.sys.Fs } fails { Fault } {
-    if !exists(path) { return .None }
+    if !files.exists(path) { return .None }
     let v = try { py.loads(files.read(path)?)? } catch {
         std.sys.IoError { kind, .. } => fail Fault { why: "cannot read $label: ${kind.message()}" },
         std.Malformed { .. } => fail Fault { why: "cannot read $label: not UTF-8" },
@@ -188,7 +188,7 @@ priv fn shelf_of(home: Home, out: Option<str>) -> Shelf needs { std.sys.Fs } fai
     if out is .Some(asked) {
         folder = home.at(asked)
         if js.path.parent(folder) == folder { fail Fault { why: "--out cannot be filesystem root: $folder" } }
-        for path in [folder, js.path.resolve(folder, "raw"), js.path.resolve(folder, "SOURCES.json")] { if is_link(path) { fail Fault { why: "--out uses a symlink or junction: $path" } } }
+        for path in [folder, js.path.resolve(folder, "raw"), js.path.resolve(folder, "SOURCES.json")] { if files.is_link(path) { fail Fault { why: "--out uses a symlink or junction: $path" } } }
     } else {
         let named = "sound/sfx"
         if object_file(home.inside("package.json", "package.json")?, "package.json")? is .Some(doc) {
@@ -205,7 +205,7 @@ priv fn shelf_of(home: Home, out: Option<str>) -> Shelf needs { std.sys.Fs } fai
     }
     let shelf = Shelf { out: folder, raw: js.path.resolve(folder, "raw"), shown: js.path.posix(home.stored(folder)) }
     for (path, label) in [(shelf.out, shelf.shown), (shelf.raw, "${shelf.shown}/raw")] {
-        if exists(path) && !is_folder(path) { fail Fault { why: "$label must be a directory, got a file: $path" } }
+        if files.exists(path) && !files.is_folder(path) { fail Fault { why: "$label must be a directory, got a file: $path" } }
     }
     shelf
 }
@@ -213,13 +213,13 @@ priv fn shelf_of(home: Home, out: Option<str>) -> Shelf needs { std.sys.Fs } fai
 /// A place for a file that nothing else takes: no folder, no link.
 priv fn Shelf.check_file(s: Shelf, path: str) needs { std.sys.Fs } fails { Fault } {
     let label = "${s.shown}/${js.path.posix(js.path.relative(s.out, path))}"
-    if is_link(path) { fail Fault { why: "$label uses a symlink or junction: $path" } }
-    if is_folder(path) { fail Fault { why: "$label must be a file, got a directory: $path" } }
+    if files.is_link(path) { fail Fault { why: "$label uses a symlink or junction: $path" } }
+    if files.is_folder(path) { fail Fault { why: "$label must be a file, got a directory: $path" } }
 }
 
 priv fn fetch_all(o: Order) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, web.Net } fails { args.Halt, Fault } {
     let home = Home.of(".")?
-    if o.out.is_none() && !exists(home.at("src/scene.ts")) && !exists(home.at("package.json")) {
+    if o.out.is_none() && !files.exists(home.at("src/scene.ts")) && !files.exists(home.at("package.json")) {
         fail bad_use("${home.root} is not a film (no src/scene.ts or package.json): cd films/<name> first or pass --out <dir>")
     }
     if std.sys.which("ffmpeg", .BinaryOnly).is_none() { fail Fault { why: "ffmpeg not found on PATH: install ffmpeg so sfx:get can decode preview mp3s into 48 kHz wav" } }
