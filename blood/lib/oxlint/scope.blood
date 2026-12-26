@@ -40,7 +40,8 @@ pub fn Scope.files(s: Scope, targets: Vec<str>) -> Vec<str> needs { std.sys.Fs }
     let real = std.sys.Fs.resolve(s.root) ?? return []
     let (found, seen): (Vec<str>, Set<str>) = ([], Set.new())
     let open: Vec<str> = [js.path.resolve(s.root, t) for t in targets]
-    while open.pop() is .Some(path) {
+    while !open.is_empty() {
+        let path = open.pop() ?? break
         if s.is_ignored(told(s.root, path)) { continue }
         let own = std.sys.Fs.resolve(path) ?? continue
         if !is_inside(real, own) || seen.contains(own) { continue }
