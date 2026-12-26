@@ -319,6 +319,15 @@ pub fn export(mut c: catalog.Catalog, mut pass: catalog.Pass, registry: str)
     pass.changed.push(name)
 }
 
+/// Whether some item has no picture yet. The picture tool gives every item one, if only a plain card.
+pub fn Catalog.undrawn(c: catalog.Catalog) -> bool {
+    for i in 0..c.items.len() {
+        let at = c.items[i].at
+        if !c.pictures.contains(c.sets[at.set].records[at.record].uid) { return true }
+    }
+    false
+}
+
 /// The missing sources in the order to read them: sounds before all else, then what this program
 /// reads itself, then what a slower one has to tell.
 pub fn Catalog.wanted(c: catalog.Catalog) -> Vec<str> {

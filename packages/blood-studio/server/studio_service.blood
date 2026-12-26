@@ -182,8 +182,6 @@ pub fn studios_task(
     handle: http.ServerHandle,
 ) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.tasks.Tasks, http.Client, http.SseHub } {
     let published = Published {}
-    look(root, published, shared, handle)
-    learn(root, mut published, shared, handle)
     while (try asks.recv()).ok() is .Some(ask) {
         match ask {
             .Scan => look(root, published, shared, handle),
