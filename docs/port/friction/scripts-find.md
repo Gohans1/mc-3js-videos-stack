@@ -23,3 +23,7 @@ With `C:` full, `blood build` ended with `rejected emit: cc exit 1: unable to op
 ## 5. Large lists of records are costly to filter
 
 Blood has no shared pointer, so `[x.clone() for x in xs if ..]` copies every string and the whole JSON tree of an entry. Nine thousand entries took 20 ms a pass and `find` made nine passes: it was slower than the original with a full vault. Work around: `retain` in place, move with `std.mem.take`, and work out what only a message needs when it is written. Search time fell from 450 to 200 ms.
+
+## 6. A new .Blood dep leaves mc.cmd stuck before pkg lock
+
+After adding sqlite (a .Blood dep) to the packages, mc.cmd runs lood pkg fetch before anything else and fails on the old package.lock (sqlite exceeds its package.blood edge: the dep has no locked entry), so mc blood pkg lock cannot run either. Work around: run lood pkg lock from the toolchain directly once; it adds sqlite, egex and zip.
