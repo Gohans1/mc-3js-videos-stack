@@ -124,7 +124,7 @@ test "a frame is told with its shot and the words spoken over it" {
         set_time("$here/stale/src/scene.ts", std.sys.Clock.wall().ns / 1_000_000_000 + 5)?
         narrated("$here/missing", video.clone(), false, false)?
         narrated("$here/foreign", "reference.mp4", false, true)?
-        for (film, file, status) in [("stale", video, "stale"), ("missing", video, "unavailable"), ("foreign", "reference.mp4", "foreign")] {
+        for (film, file, status) in [("stale", video.clone(), "stale"), ("missing", video.clone(), "unavailable"), ("foreign", "reference.mp4", "foreign")] {
             let index = index_of(run("$here/$film", [file.clone(), "frames", "0.5"])?)?
             assert context_status(index) == status && entries(index).all({ e => js.json.get(e, "narration") is .Null })
         }
