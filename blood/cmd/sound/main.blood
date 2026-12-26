@@ -1,0 +1,17 @@
+/// The programs behind the sound commands. The first word says which one.
+namespace sound
+
+priv fn run(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let rest: Vec<str> = if argv.is_empty() { [] } else { argv[1..].to_vec() }
+    match if argv.is_empty() { "" } else { argv[0].clone() } {
+        "mix" => mix(rest)?,
+        "process" => process_command(rest)?,
+        _ => fail args.wrong("sound knows: mix, process"),
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try { provide { std.tasks.PoolTasks } { run(std.os.args())? }; 0 } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+    }
+}

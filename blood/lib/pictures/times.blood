@@ -171,6 +171,9 @@ priv fn turned(stream: std.json.Value) -> bool {
 
 priv fn contains(all: [str], one: str) -> bool { all.contains(one) }
 
+/// Whether the picture length a file of this format states is not to be trusted.
+pub fn is_observed(format: str) -> bool { contains(USE_PRESENTATION_BOUNDS, format) }
+
 /// The picture's bounds and size; with `with_sound` also the end of its sound tracks.
 pub fn bounds(video: str, with_sound: bool = false) -> Bounds needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
     let doc = json_of(["-v", "error", "-select_streams", "V:0", "-show_entries", "stream=r_frame_rate,width,height,duration,start_time:stream_side_data=rotation:format=start_time,format_name", "-of", "json", video.clone()], 30)?
@@ -180,14 +183,16 @@ pub fn bounds(video: str, with_sound: bool = false) -> Bounds needs { std.sys.Cl
     if format.starts_with("image2") || format.ends_with("_pipe") { fail Trouble { why: "expected a video" } }
     let origin = stated(container, "start_time") ?? 0.0
     let seen = shown(video, origin)?
-    let (first, stop) = picture_bounds(seen, stated(stream, "start_time"), stated(stream, "duration"), contains(USE_PRESENTATION_BOUNDS, format), origin)?
+    let (first, stop) = picture_bounds(seen, stated(stream, "start_time"), stated(stream, "duration"), is_observed(format), origin)?
     let (w, h) = (js.json.whole(stream, "width") ?? 0, js.json.whole(stream, "height") ?? 0)
     if turned(stream) { (w, h) = (h, w) }
     let all = if with_sound { std.num.max(stop, sound_end(video, origin, format)?) } else { stop }
     Bounds { first, stop, origin, width: w, height: h, format, rate: js.json.str(stream, "r_frame_rate") ?? "", source_duration: std.num.max(all, py.round(all, 9)) }
 }
 
-priv fn picture_bounds(seen: Shown, start: Option<f64>, duration: Option<f64>, observed: bool, origin: f64) -> (f64, f64) fails { Trouble } {
+/// Where the picture of one stream begins and ends, from what the file states and what was `shown`. `observed` trusts only
+/// what was shown.
+pub fn picture_bounds(seen: Shown, start: Option<f64>, duration: Option<f64>, observed: bool, origin: f64) -> (f64, f64) fails { Trouble } {
     let first = std.num.max(0.0, seen.times[0])
     let stop = seen.end
     if duration is .Some(length) {

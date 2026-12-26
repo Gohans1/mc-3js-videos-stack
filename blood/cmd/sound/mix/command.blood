@@ -1,0 +1,267 @@
+/// `mix`: the film's soundtrack, alone or put on a video.
+namespace sound
+
+const MIX_HELP: str = """
+    The film's soundtrack from src/timeline/audio.json in one ffmpeg graph: the narration (assets/public/agent/full_voice.wav,
+    already placed on the film clock by bun run voice:assemble and the studio's voice edits), beds (room hum, CCTV hiss) and
+    one-shot sound effects (sound/sfx, CC0, bun run sfx:get). A limiter catches peaks (audio.json drive pushes into it), then
+    one linear gain brings it to audio.json lufs, or only as far as its true peak stays under -1.5 dBTP, and
+    ffmpeg's ebur128 measures the result. -14 LUFS is what YouTube plays at.
+      bun run mix                          -> sound/mix.wav (48 kHz stereo, film length)
+      bun run mix renders/draft_video.mp4  also muxes it -> renders/draft.mp4, the draft with its sound (bun run render clip
+                                           makes the silent video first)
+      bun run mix renders/final_video.mp4  the same for bun run render final -> renders/final.mp4, the file to upload
+      bun run mix renders/span_40-44.mp4 -> a separate MP4 under renders/mixed_*/, with sound from film second 40
+      bun run mix other.mp4 --start 40  the same with an explicit film offset (default 0 for external files)
+    While nothing the sound is made of has changed, the samples built last time are reused and only the level and the mux run again;
+    processed clips are reused one by one, and a picture that decoded whole is not decoded again until its file changes
+    (renders/mix_cache/, bounded). --fresh, with any of the above, does all of it again.
+      bun run mix match-ref plan.json  rank local SFX for confirmed reference cues and suggest placement and gain (--help)
+    Mux outputs carry the video tracks and new AAC. Other tracks remain in the source file.
+    Use bun run listen for pre-master measurements, then inspect the encoded audio with earshot.
+    """
+
+const DRAFTS: str = "bun run render clip makes renders/draft_video.mp4"
+
+/// What the user asked `mix` for.
+enum Ask {
+    Sound
+    Onto { video: str, start: Option<f64> }
+    /// For the studio: the mix without the sounds that have options, and one stem per option.
+    Raw { out: str, live: bool }
+    Measure { kind: str, index: u64 }
+    /// For the studio: which files these names stand for.
+    Resolve
+}
+
+priv fn bad_use(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
+
+priv fn ask_of(argv: Vec<str>) -> Ask fails { args.Halt } {
+    if argv.is_empty() { return .Sound }
+    if argv == ["--resolve-audio"] { return .Resolve }
+    let rest: Vec<str> = argv[1..].to_vec()
+    if argv[0] == "--raw" {
+        let names = rest.filter { a => !a.starts_with("-") }
+        let flags = rest.filter { a => a.starts_with("-") }
+        if names.len() != 1 || !flags.all({ f => f == "--live-lanes" }) { fail bad_use("usage: bun run mix --raw <out.wav> [--live-lanes] (--help for more)") }
+        return .Raw { out: names[0].clone(), live: !flags.is_empty() }
+    }
+    if argv[0] == "--measure" {
+        let index: Option<u64> = if rest.len() == 2 { (try std.num.parse_u64(rest[1])).ok() } else { .None }
+        if index.is_none() || !["beds", "sfx"].contains(rest[0]) { fail bad_use("usage: bun run mix --measure <beds|sfx> <index> (--help for more)") }
+        return .Measure { kind: rest[0].clone(), index: index ?? 0 }
+    }
+    let start: Option<f64> = .None
+    let words = argv.clone()
+    if argv.len() == 3 && argv[1] == "--start" {
+        start = (try args.second("--start", argv[2], "film", 0.0, 999999.0)).ok()
+        if start.is_none() { fail bad_use("--start needs a nonnegative film second, got ${py.quoted(argv[2])}") }
+        words = [argv[0].clone()]
+    }
+    if words.len() != 1 || words[0].starts_with("-") { fail bad_use("bun run mix, or bun run mix <video> to put the sound on it; got ${std.text.join(words, " ")} (--help for more)") }
+    .Onto { video: words[0].clone(), start }
+}
+
+/// The video a mix goes onto.
+priv struct Video {
+    named: str
+    path: str
+    /// What it holds besides pictures.
+    others: Vec<str>
+}
+
+priv fn video_of(home: Home, named: str) -> Video needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let path = try { home.inside(named, "Video")? } catch { f: Fault => fail bad_use(f.why) }
+    let there: Vec<str> = ["renders/${e.name}" for e in std.sys.Fs.list(home.at("renders")) ?? [] if e.name.ends_with("_video.mp4")]
+    let pictures = std.text.join(there, ", ")
+    if !is_file(path) { fail bad_use("no $named (the pictures here: ${if there.is_empty() { "none yet" } else { pictures }}); $DRAFTS") }
+    let known = if there.is_empty() { DRAFTS.clone() } else { pictures }
+    let doc = try { ffmpeg.probe(path, ["-show_entries", "stream=codec_type"], 30)? } catch { _ => fail bad_use("$named is not a readable video ($known)") }
+    let kinds: Vec<str> = [get(s, "codec_type").as_str() ?? "" for s in list_at(doc, "streams")]
+    if !kinds.contains("video") { fail bad_use("$named is not a readable video ($known)") }
+    if kinds.contains("audio") { fail bad_use("$named already has sound: mix puts the soundtrack on a picture-only render ($known)") }
+    let others = kinds.filter { k => k != "video" && !k.is_empty() }
+    others.sort()
+    others.dedup()
+    Video { named: named.clone(), path, others }
+}
+
+/// `mix` with these words.
+pub fn mix(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    if argv.contains("-h") || argv.contains("--help") || (!argv.is_empty() && argv[0] == "help") { fail args.Halt { code: 0, out: "${MIX_HELP.trim()}\n" } }
+    let is_fresh = argv.contains("--fresh")
+    let ask = ask_of(argv.filter({ a => a != "--fresh" }))?
+    let home = try { Home.here()? } catch { std.sys.IoError { kind, .. } => fail stop("cannot read this folder: ${kind.message()}") }
+    let video: Option<Video> = if ask is .Onto { video: named, .. } { .Some(video_of(home, named)?) } else { .None }
+    let s = if ask is .Measure { .. } { Score.read(.Some(object_in("Audio timeline stdin")?))? } else { Score.read(.None)? }
+    s.cache.fresh = is_fresh
+    match ask {
+        .Resolve => resolve(s)?,
+        .Measure { kind, index } => {
+            s.prepare(true, true)?
+            let answer = try { s.measured(kind, index)? } catch { f: Fault => fail stop(f.why) }
+            say(py.dumps(answer) ?? "{}")
+        },
+        .Raw { out, live } => s.raw(out, live)?,
+        .Sound => { s.ready(true)?; s.finish(.None, .None)? },
+        .Onto { start, .. } => { s.ready(true)?; s.finish(video, start)? },
+    }
+}
+
+priv fn object_in(label: str) -> std.json.Value needs { std.sys.Stdio } fails { args.Halt } {
+    let v = from_stdin(label, "")?
+    if !v.is_object() { fail stop("$label: JSON input must be an object") }
+    v
+}
+
+priv fn resolve(mut s: Score) needs { std.sys.Fs, std.sys.Stdio } fails { args.Halt } {
+    let asked = get(object_in("Audio source names")?, "names")
+    let names: Vec<str> = [n.as_str() ?? "" for n in list(asked)]
+    if !asked.is_array() || !names.all({ n => is_safe_name(n) }) { fail stop("audio source names must be a JSON array of valid names") }
+    say(py.dumps(s.resolved(names)) ?? "{}")
+}
+
+/// Stops on the first fault, then makes the rows final.
+priv fn Score.ready(mut s: Score, choose: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    if s.unfit() is .Some(why) { fail stop(why) }
+    s.prepare(choose, false)?
+}
+
+/// One clip's loudness as it sits in the film, without its track.
+priv fn Score.measured(mut s: Score, kind: str, index: u64) -> std.json.Value
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
+    let rows = s.rows(kind)
+    if index >= rows.len() || !rows[index].is_object() { fail Fault { why: "$kind[$index] does not exist" } }
+    let .Some(c) = s.chosen_row(with(without(rows[index], "track"), "muted", std.json.Value.Bool { value: false }))? else { fail Fault { why: "Choose an audible sound option before normalizing" } }
+    let is_bed = kind == "beds"
+    let first = num_at(c, if is_bed { "from" } else { "at" })
+    if !has(c, "name") || first.is_none() || !has(c, "gain") || (is_bed && !has(c, "to")) { fail Fault { why: "$kind[$index] is missing required clip fields" } }
+    let start = first ?? 0.0
+    let length = if is_bed { (num_at(c, "to") ?? 0.0) - start } else if num_at(c, "length") is .Some(x) { x } else { (s.seconds(get(c, "name").as_str() ?? "")? - (num_at(c, "start") ?? 0.0)) / rate_of(c) }
+    if length < 0.4 { fail Fault { why: "Loudness needs at least 0.4 seconds of audio" } }
+    let folder = new_folder("studio-loudness-")?
+    defer remove_folder(folder)
+    let out = js.path.resolve(folder, "clip.wav")
+    let how = How { voice: false, span: .Some(Span { from: start, to: start + length }), master: false, floats: true, end: .Some(start + length) }
+    let used = Used.none()
+    let (beds, sfx): (Vec<std.json.Value>, Vec<std.json.Value>) = if is_bed { ([c], []) } else { ([], [c]) }
+    let _ = s.build(out, beds, sfx, how, .None, mut used)?
+    let said = tool("ffmpeg", ["-nostdin", "-v", "info", "-i", out, "-af", "loudnorm=I=-14:TP=-1:LRA=11:print_format=json", "-f", "null", "-"], 120)?.said
+    let open = said.rfind("{") ?? said.len()
+    let close = said.rfind("}") ?? said.len()
+    let stats = if open < close { std.json.Value.parse(said[open..close + 1]) ?? std.json.Value.Null } else { std.json.Value.Null }
+    let finite = { key: str =>
+        let x = py.float(get(stats, key).as_str() ?? "") ?? std.f64.NAN
+        if x.is_finite() { real(x) } else { std.json.Value.Null }
+    }
+    object([("loudness", finite("input_i")), ("peak", finite("input_tp"))])
+}
+
+/// The studio's own mix, whose voice and options it plays live.
+priv fn Score.raw(mut s: Score, named: str, live: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    if live {
+        s.live_lanes = true
+        s.audio = with(with(if s.audio.is_object() { s.audio.clone() } else { object([]) }, "beds", listed([])), "sfx", listed([]))
+    }
+    s.ready(live)?
+    try {
+        let out = s.home.inside(named, "Raw mix output")?
+        let stems = s.home.inside("assets/public/agent/stems", "Stems directory")?
+        let beside = js.path.resolve(js.path.parent(out), "trials.json")
+        if live {
+            let used = Used.none()
+            let _ = s.build(out, [], [], How { master: false }, .None, mut used)?
+            remove_folder(stems)
+            put(beside, "{}")?
+        } else { put(beside, s.trials(out, stems)?)? }
+    } catch { f: Fault => fail stop(f.why) }
+}
+
+/// A row and whether it is a bed.
+priv struct Placed { is_bed: bool, row: std.json.Value }
+
+/// Builds the mix without every sound that has options, then a stem for each option of each over the stretch where it plays, so the
+/// studio switches between them at once. Answers `trials.json`, which says where they are.
+priv fn Score.trials(mut s: Score, out: str, stems: str) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
+    let groups: Map<str, Vec<Placed>> = Map.new()
+    let choices: Map<str, Vec<str>> = Map.new()
+    let (beds, sfx) = (s.rows("beds"), s.rows("sfx"))
+    for kind in ["beds", "sfx"] {
+        for row in s.rows(kind) {
+            let name = get(row, "name").as_str() ?? ""
+            let group = groups.lookup(name) ?? []
+            group.push(Placed { is_bed: kind == "beds", row: row.clone() })
+            groups.insert(name, group)
+            let all = choices.lookup(name) ?? []
+            for o in options(row) { if !all.contains(o) { all.push(o.clone()) } }
+            choices.insert(name, all)
+        }
+    }
+    let is_tried = { row: std.json.Value => (choices.lookup(get(row, "name").as_str() ?? "") ?? []).len() > 1 }
+    let scene = s.scene(beds, sfx, s.end, true)?
+    let used = Used.none()
+    let _ = s.build(out, beds.filter({ b => !is_tried(b) }), sfx.filter({ e => !is_tried(e) }), How {}, .Some(scene.clone()), mut used)?
+    let sources = s.credits()?
+    remove_folder(stems)
+    let trials: Vec<(str, std.json.Value)> = []
+    for (name, group) in groups {
+        let all = choices.lookup(name) ?? []
+        if all.len() < 2 { continue }
+        let span = Span { from: std.f64.INFINITY, to: -std.f64.INFINITY }
+        for p in group {
+            let from = num_at(p.row, if p.is_bed { "from" } else { "at" }) ?? 0.0
+            let to = if p.is_bed { num_at(p.row, "to") ?? 0.0 } else { from + s.options_length(p.row)? }
+            span = Span { from: std.num.min(span.from, from), to: std.num.max(span.to, to) }
+        }
+        let made: Vec<std.json.Value> = []
+        for o in all {
+            let (own_beds, own_sfx): (Vec<std.json.Value>, Vec<std.json.Value>) = ([], [])
+            for p in group {
+                let row = s.as_option(p.row, if options(p.row).contains(o) { o } else { name }, 1.0)?
+                if p.is_bed { own_beds.push(row) } else { own_sfx.push(row) }
+            }
+            let _ = s.build(js.path.resolve(stems, "$name/$o.webm"), own_beds, own_sfx, How { voice: false, span: .Some(span) }, .Some(scene.clone()), mut used)?
+            let credit = get(sources, o)
+            made.push(object([
+                ("id", text(o))
+                ("title", if keys_of(credit).contains("title") { get(credit, "title") } else { text(o) })
+                ("files", listed([text("/agent/stems/$name/$o.webm")]))
+                ("source", if keys_of(credit).contains("url") { get(credit, "url") } else { text("") })
+            ]))
+        }
+        let kinds: Vec<str> = []
+        for p in group { let kind = if p.is_bed { "bed" } else { "sfx" }; if !kinds.contains(kind) { kinds.push(kind) } }
+        trials.push((name.clone(), object([
+            ("title", text("${name.replace("_", " ")} (${std.text.join(kinds, "/")})"))
+            ("kind", text("stem"))
+            ("from", real(span.from))
+            ("to", real(span.to))
+            ("options", listed(made))
+        ])))
+    }
+    try { py.dumps(object(trials), py.Json { ascii: false })? } catch { std.json.Bad { .. } => fail Fault { why: "the options cannot be written down" } }
+}
+
+/// Where each recording comes from: the vaults' `SOURCES.json`, then the film's own.
+priv fn Score.credits(mut s: Score) -> std.json.Value needs { std.sys.Fs } fails { args.Halt, Fault } {
+    let out = object([])
+    let files: Vec<(str, str)> = [(js.path.resolve(v, "SOURCES.json"), js.path.resolve(v, "SOURCES.json")) for v in s.vaults]
+    files.push((s.home.inside(js.path.resolve(s.sfx, "SOURCES.json"), "Film SOURCES.json")?, "${s.home.stored(s.sfx)}/SOURCES.json"))
+    for f in files {
+        if !exists(f.0) { continue }
+        let doc = read_object(s.home, f.0, f.1, mut s.documents)?
+        for k in keys_of(doc) { let v = get(doc, k); out = with(out, k, v) }
+    }
+    out
+}
+
+test "words ask for one thing" {
+    assert ask_of([])? is .Sound && ask_of(["--resolve-audio"])? is .Resolve
+    if ask_of(["renders/a.mp4", "--start", "1:05"])? is .Onto { video, start } { assert video == "renders/a.mp4" && start == Option.Some(65.0) } else { assert false }
+    if ask_of(["--raw", "x.wav", "--live-lanes"])? is .Raw { out, live } { assert out == "x.wav" && live } else { assert false }
+    if ask_of(["--measure", "sfx", "3"])? is .Measure { kind, index } { assert kind == "sfx" && index == 3 } else { assert false }
+    for bad in [["--raw"], ["--measure", "x", "1"], ["--measure", "sfx", "-1"], ["a.mp4", "--start", "x"], ["--what"], ["a", "b"]] {
+        if (try ask_of(bad)) is .Err(h) { assert h.code == 2 } else { assert false }
+    }
+}

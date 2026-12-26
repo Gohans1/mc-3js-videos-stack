@@ -1,0 +1,58 @@
+/// Starting tools and making folders for one piece of work.
+namespace sound
+
+/// Runs a tool; what it complained about ends up in the fault.
+pub fn tool(program: str, words: Vec<str>, seconds: u64) -> ffmpeg.Done needs { std.sys.Clock, std.sys.Process } fails { Fault } {
+    try { ffmpeg.run(program, words, seconds)? } catch { f: ffmpeg.Failed => fail Fault { why: f.last_line(f.text()) } }
+}
+
+/// `tool` that passes its complaints on to the user and answers nothing.
+pub fn tool_shown(program: str, words: Vec<str>, seconds: u64) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Fault } {
+    try { ffmpeg.run_shown(program, words, seconds)? } catch { f: ffmpeg.Failed => fail Fault { why: f.text() } }
+}
+
+/// What went wrong with a file, in words for the user.
+pub fn disk(kind: std.sys.IoKind, path: str) -> Fault { Fault { why: "$path: ${kind.message()}" } }
+
+/// A new empty folder, in `parent` or among the computer's temporary files. Whoever makes it removes it.
+pub fn new_folder(prefix: str, parent: Option<str> = .None) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Random } fails { Fault } {
+    let salt = try { std.enc.hex_str(std.sys.Random.bytes(6)?) } catch { std.os.Errno { .. } => fail Fault { why: "the computer gives no random numbers" } }
+    let path = js.path.resolve(parent ?? std.sys.temp_dir(), "$prefix$salt")
+    try { std.sys.Fs.make_dir_all(path)? } catch { std.sys.IoError { kind, .. } => fail disk(kind, path) }
+    path
+}
+
+pub fn remove_folder(path: str) needs { std.sys.Fs } { std.sys.Fs.remove_tree(path) ?? () }
+
+/// Puts `bytes` at `to` whole or not at all.
+pub fn put(to: str, bytes: [u8]) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault } {
+    let staged = js.path.resolve(js.path.parent(to), ".${js.path.name(to)}.${std.sys.Process.pid()}.tmp")
+    try {
+        std.sys.Fs.make_dir_all(js.path.parent(to))?
+        std.sys.Fs.write_atomic(staged, bytes)?
+        replace(staged, to)?
+    } catch { std.sys.IoError { kind, .. } => { files.remove_quiet(staged); fail disk(kind, to) } }
+}
+
+/// Moves a finished file over `to`. A player that holds the old one open gets a few seconds to let go.
+pub fn replace(from: str, to: str) needs { std.sys.Clock, std.sys.Fs } fails { Fault } {
+    try { files.rename(from, to)? } catch {
+        std.sys.IoError { kind, .. } => {
+            if files.is_busy(kind) { fail Fault { why: "could not replace locked file $to (held open by studio:lite, browser, or media player): ${kind.message()}" } }
+            fail disk(kind, to)
+        },
+    }
+}
+
+/// Prints a line. The work goes on when nobody reads it any more.
+pub fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$line\n") ?? () }
+
+/// The JSON object another program sends on standard input.
+pub fn from_stdin(label: str, missing: str) -> std.json.Value needs { std.sys.Stdio } fails { args.Halt } {
+    let raw = std.bytes.Bytes.with_capacity(65536)
+    try { while std.sys.Stdio.read_in(mut raw)? > 0 {} } catch { std.sys.IoError { kind, .. } => fail stop("$label: could not read JSON from stdin (${kind.message()})") }
+    let v = try { py.loads(std.text.from_utf8_lossy(raw.into_vec()))? } catch {
+        py.BadJson { line, column, .. } => fail stop("$label: invalid JSON$missing (line $line, col $column)"),
+    }
+    v
+}

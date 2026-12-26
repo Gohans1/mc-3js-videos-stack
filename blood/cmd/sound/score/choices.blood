@@ -1,0 +1,159 @@
+/// Which sound a row plays: its own, or the option chosen in the studio.
+namespace sound
+
+/// A row's sound and the ones to try in its place, each once.
+pub fn options(row: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = [get(row, "name").as_str() ?? ""]
+    for o in list_at(row, "try") { let name = o.as_str() ?? ""; if !out.contains(name) { out.push(name) } }
+    out
+}
+
+/// The row played with another sound at the same loudness, `gain` times as loud. Its start belongs to the first sound, so
+/// another plays from its own beginning.
+pub fn Score.as_option(mut s: Score, row: std.json.Value, name: str, gain: f64) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let own = get(row, "name").as_str() ?? ""
+    if name == own && gain == 1.0 { return row.clone() }
+    let was = num_at(row, "gain") ?? 0.0
+    let from = s.mean_level(own)?
+    let to = if name == own { from } else { s.mean_level(name)? }
+    let now = was + from - to + 20.0 * gain.log10()
+    let out = with(with(row, "name", text(name)), "gain", real(now))
+    if truthy(get(row, "gainKeys")) {
+        let keys: Vec<std.json.Value> = [with(k, "gain", real((num_at(k, "gain") ?? 0.0) + now - was)) for k in list_at(row, "gainKeys")]
+        out = with(out, "gainKeys", listed(keys))
+    }
+    if name != own {
+        out = without(out, "start")
+        if is_true(row, "_auto_length") { out = without(out, "length") }
+    }
+    out
+}
+
+/// The row as chosen in the studio; `None` when the sound was switched off there.
+pub fn Score.picked(mut s: Score, row: std.json.Value) -> Option<std.json.Value> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let own = get(row, "name").as_str() ?? ""
+    let choice = get(s.choices, own)
+    let set = get(choice, "set").as_str() ?? ""
+    if set == "off" { return .None }
+    let gain = num_at(choice, "gain") ?? 1.0
+    .Some(s.as_option(row, if options(row).contains(set) { set } else { own }, gain)?)
+}
+
+/// `picked` for a row of any stage: once the choices are made the rows are final.
+pub fn Score.chosen_row(mut s: Score, row: std.json.Value) -> Option<std.json.Value> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    if is_true(row, "_off") { return .None }
+    if s.chosen { return .Some(row.clone()) }
+    s.picked(row)?
+}
+
+/// The rows of one list that are heard.
+pub fn Score.heard_rows(mut s: Score, kind: str) -> Vec<std.json.Value> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let out: Vec<std.json.Value> = []
+    for row in s.rows(kind) { if s.chosen_row(row)? is .Some(c) { out.push(c) } }
+    out
+}
+
+/// Makes every row the chosen one. `keep_off` leaves the switched-off rows in, marked, so rows keep their numbers.
+pub fn Score.choose(mut s: Score, keep_off: bool) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    if s.chosen || !s.audio.is_object() { return }
+    let narration = get(s.audio, "narration").as_str() ?? ""
+    if !narration.is_empty() {
+        // The narration may be played by another sound from here on, so its rows are marked.
+        let rows = s.rows("sfx").map { row => if get(row, "name").as_str() == Option.Some(narration) { with(row, "_narration", std.json.Value.Bool { value: true }) } else { row.clone() } }
+        if !rows.is_empty() { s.audio = with(s.audio, "sfx", listed(rows)) }
+        let read = rows.filter { row => is_true(row, "_narration") }
+        let set = get(get(s.choices, narration), "set").as_str() ?? ""
+        if !set.is_empty() && set != "off" && !read.is_empty() && read.all({ row => options(row).contains(set) }) { s.audio = with(s.audio, "narration", text(set)) }
+    }
+    for kind in ["beds", "sfx"] {
+        let out: Vec<std.json.Value> = []
+        for row in s.rows(kind) {
+            if s.picked(row)? is .Some(c) { out.push(c) } else if keep_off { out.push(with(row, "_off", std.json.Value.Bool { value: true })) }
+        }
+        s.audio = with(s.audio, kind, listed(out))
+    }
+    s.chosen = true
+}
+
+/// How long an effect is heard, in film seconds.
+pub fn Score.row_length(mut s: Score, row: std.json.Value) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let left = s.seconds(get(row, "name").as_str() ?? "")? - (num_at(row, "start") ?? 0.0)
+    if left <= 0.0 { return 0.0 }
+    num_at(row, "length") ?? left / rate_of(row)
+}
+
+/// The longest any of the row's options is heard.
+pub fn Score.options_length(mut s: Score, row: std.json.Value) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let stated = num_at(row, "length")
+    if stated is .Some(length) { if !is_true(row, "_auto_length") { return length } }
+    let own = get(row, "name").as_str() ?? ""
+    let longest = -std.f64.INFINITY
+    for name in options(row) {
+        let from = if name == own { num_at(row, "start") ?? 0.0 } else { 0.0 }
+        longest = std.num.max(longest, (s.seconds(name)? - from) / rate_of(row))
+    }
+    if stated is .Some(length) { std.num.max(length, longest) } else { longest }
+}
+
+/// A row's speed; 0 and nothing count as 1.
+pub fn rate_of(row: std.json.Value) -> f64 {
+    let rate = num_at(row, "rate") ?? 1.0
+    if rate == 0.0 { 1.0 } else { rate }
+}
+
+/// A clip that speaks: beds go down under it.
+pub fn Score.is_voice(mut s: Score, row: std.json.Value) -> bool needs { std.sys.Fs } {
+    if !row.is_object() || is_true(row, "_off") || truthy(get(row, "guide")) { return false }
+    if s.is_narration(row) || is_true(row, "dialogue") { return true }
+    if get(row, "track").as_str() is .Some(id) {
+        if s.tracks.lookup(id) is .Some(track) { if get(track, "role").as_str() == Option.Some("voice") { return true } }
+    }
+    let .Some(name) = get(row, "name").as_str() else { return false }
+    if name.starts_with("import-voice-") { return true }
+    let .Ok(path) = (try s.recording(name)) else { return false }
+    // The studio keeps a voice somebody brought in under voice/imported/<name>/.
+    js.path.posix(js.path.parent(path)).contains("/voice/imported/$name")
+}
+
+priv fn Score.is_narration(s: Score, row: std.json.Value) -> bool {
+    let narration = get(s.audio, "narration").as_str() ?? ""
+    truthy(get(row, "_narration")) || (!narration.is_empty() && get(row, "name").as_str() == Option.Some(narration))
+}
+
+/// The spoken lines of `src/edit.json`, in seconds of the narration's file.
+pub fn Score.lines(s: Score) -> Vec<Span> { [span_of(line) for line in list_at(get(s.edit, "voice"), "lines")] }
+
+pub fn span_of(v: std.json.Value) -> Span {
+    let pair = list(v)
+    if pair.len() < 2 { return Span { from: 0.0, to: 0.0 } }
+    Span { from: pair[0].as_f64() ?? 0.0, to: pair[1].as_f64() ?? 0.0 }
+}
+
+/// When a clip speaks: the narration line by line, any other from its beginning to its end.
+pub fn Score.clip_speech(mut s: Score, row: std.json.Value) -> Vec<Span> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let rate = rate_of(row)
+    let start = num_at(row, "start") ?? 0.0
+    let left = std.num.max(0.0, (s.seconds(get(row, "name").as_str() ?? "")? - start) / rate)
+    if left <= 0.0 { return [] }
+    let length = if num_at(row, "length") is .Some(stated) { std.num.min(stated, left) } else { left }
+    if length <= 0.0 { return [] }
+    let at = num_at(row, "at") ?? 0.0
+    let lines = s.lines()
+    if !s.is_narration(row) || lines.is_empty() { return [Span { from: at, to: at + length }] }
+    let end = start + length * rate
+    let is_reversed = truthy(get(row, "reverse"))
+    let out: Vec<Span> = []
+    for line in lines {
+        if line.to <= start || line.from >= end { continue }
+        let (a, b) = (std.num.max(start, line.from), std.num.min(end, line.to))
+        out.push(if is_reversed { Span { from: at + (end - b) / rate, to: at + (end - a) / rate } } else { Span { from: at + (a - start) / rate, to: at + (b - start) / rate } })
+    }
+    out
+}
+
+/// When anybody speaks, before the timing edits.
+pub fn Score.speech(mut s: Score) -> Vec<Span> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let out: Vec<Span> = if s.has_voice_file() { s.lines() } else { [] }
+    for row in s.rows("sfx") { if s.is_voice(row) { out.append_move(s.clip_speech(row)?) } }
+    out
+}

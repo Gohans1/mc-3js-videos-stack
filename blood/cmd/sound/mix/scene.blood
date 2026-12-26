@@ -1,0 +1,265 @@
+/// Where the camera and the followed objects of a film are, for sounds that have a place in it. The camera comes from its keys, or
+/// from the scene itself when the keys name objects; the scene is drawn small, 30 times a second, by the film's own renderer.
+namespace sound
+
+const HZ: f64 = 30.0
+const MARK: str = "SPATIAL-SAMPLES "
+
+/// What the running scene showed, by the number of the drawn picture.
+pub struct Scene {
+    positions: Map<str, Map<str, Point>>
+    cameras: Map<str, Camera>
+}
+
+pub fn Scene.none() -> Scene { Scene { positions: Map.new(), cameras: Map.new() } }
+
+pub fn Scene.is_sampled(s: Scene) -> bool { s.positions.len() > 0 || s.cameras.len() > 0 }
+
+/// The film's camera keys, and whether they can only be placed inside the running scene.
+pub struct Keys { all: Vec<std.json.Value>, needs_scene: bool }
+
+/// A point written out, as `[x, y, z]` or in one of the members a key may have.
+priv fn written_point(v: std.json.Value) -> Option<Point> {
+    if !v.is_object() { return point_of(v) }
+    for key in ["eye", "at", "p", "pos"] { if point_of(get(v, key)) is .Some(p) { return .Some(p) } }
+    .None
+}
+
+priv fn Score.camera_keys(mut s: Score) -> Keys needs { std.sys.Fs } fails { args.Halt } {
+    if s.keys is .Some(read) { return read.clone() }
+    let doc = s.timeline("camTimeline", "src/timeline/cam.json")?
+    let all = if doc.is_array() { list(doc) } else { list_at(doc, "keys") }
+    let needs_scene = false
+    for key in all {
+        for side in ["p", "l"] { let v = get(key, side); if v.is_object() && written_point(v).is_none() { needs_scene = true } }
+    }
+    if !needs_scene {
+        for shot in list(s.timeline("shotsTimeline", "")?) {
+            if get(shot, "cameraClock").as_str() == Option.Some("output") || truthy(get(shot, "camera")) { needs_scene = true }
+        }
+    }
+    let read = Keys { all, needs_scene }
+    s.keys = .Some(read.clone())
+    read
+}
+
+/// Ranges of pictures, those that touch joined.
+priv fn merged(ranges: Vec<(i64, i64)>) -> std.json.Value {
+    let sorted = ranges.clone()
+    sorted.sort()
+    let out: Vec<(i64, i64)> = []
+    for r in sorted {
+        let n = out.len()
+        if n > 0 && r.0 <= out[n - 1].1 + 1 { out[n - 1] = (out[n - 1].0, std.num.max(out[n - 1].1, r.1)) } else { out.push(r) }
+    }
+    listed([listed([real(r.0.to_f64()), real(r.1.to_f64())]) for r in out])
+}
+
+/// Draws the scene wherever one of these rows needs it. `whole_options` covers the longest option of a row.
+pub fn Score.scene(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Value>, end: f64, whole_options: bool) -> Scene
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let wanted: Map<str, Vec<(i64, i64)>> = Map.new()
+    let must: Vec<str> = []
+    let camera: Vec<(i64, i64)> = []
+    let needs_scene: Option<bool> = .None
+    let rows = beds.clone()
+    rows.append_cloned(sfx)
+    for row in rows {
+        let .Some(place) = placement_of(get(row, "spatial")) else { continue }
+        if needs_scene.is_none() { needs_scene = .Some(s.camera_keys()?.needs_scene) }
+        if place.target.is_none() && needs_scene != Option.Some(true) { continue }
+        let (from, to): (f64, f64) = (0.0, 0.0)
+        if num_at(row, "from") is .Some(at) { (from, to) = (at, num_at(row, "to") ?? at) } else {
+            from = num_at(row, "at") ?? 0.0
+            let length = s.row_length(row)?
+            if whole_options && options(row).len() > 1 { length = std.num.max(length, s.options_length(row)?) }
+            to = from + length
+        }
+        (from, to) = (std.num.max(0.0, from), std.num.min(to, end))
+        if to <= from { continue }
+        let pictures = ((from * HZ).floor().to_i64(), (to * HZ).ceil().to_i64())
+        if place.target is .Some(name) {
+            let all = wanted.lookup(name) ?? []
+            all.push(pictures)
+            wanted.insert(name, all)
+            if place.at.is_none() && !must.contains(name) { must.push(name) }
+        } else { camera.push(pictures) }
+    }
+    if wanted.len() == 0 && camera.is_empty() { return Scene.none() }
+    let names: Vec<str> = [name.clone() for (name, _) in wanted]
+    let targets: Vec<(str, std.json.Value)> = [(name.clone(), merged(wanted.lookup(name) ?? [])) for name in names]
+    let asked = object([("targets", object(targets)), ("camera", merged(camera))])
+    must.sort()
+    names.sort()
+    let scene = try { draw(s.home.root, py.dumps(asked, py.Json { tight: true })?)? } catch {
+        f: Fault => {
+            let is_camera = needs_scene == Option.Some(true)
+            let subject = if is_camera { "spatial listener camera" } else { "spatial scene targets (${std.text.join(if must.is_empty() { names } else { must }, ", ")})" }
+            if is_camera || !must.is_empty() { fail stop("cannot resolve $subject: ${f.why}") }
+            std.sys.Stdio.eprintln("Warning: cannot resolve $subject: ${f.why}; using authored XYZ fallback.")
+            return Scene.none()
+        },
+        std.json.Bad { .. } => fail stop("cannot ask the scene for its places"),
+    }
+    let missing = must.filter { name => (scene.positions.lookup(name) ?? Map.new()).len() == 0 }
+    if !missing.is_empty() { fail stop("spatial target not found: ${std.text.join(missing, ", ")} (check the scene name or add spatial.at)") }
+    scene
+}
+
+priv fn draw(film: str, asked: str) -> Scene needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
+    if !is_file(js.path.resolve(film, "src/scene.ts")) { fail Fault { why: "src/scene.ts is missing" } }
+    if std.sys.which("bun", .BinaryOnly).is_none() { fail Fault { why: "Bun is required to sample a film's named scene targets" } }
+    let studio = try { js.path.resolve(repo.root()?, "packages/live-studio") } catch { m: repo.Missing => fail Fault { why: m.text() } }
+    let cmd = std.sys.command("bun")
+    cmd.args = [js.path.resolve(studio, "render.mjs"), "stills", "--entry", js.path.resolve(studio, "render/spatial-samples.ts"), "--check", "spatial-samples", "--lab", "spatial=$asked"]
+    cmd.cwd = film.clone()
+    let software = std.sys.Env.var("LIVE_CHROME_SWIFTSHADER") ?? "1"
+    cmd.env = try { proc.env_with(std.sys.EnvPatch.new().unset("LIVE_PROJECT").set("LIVE_CHROME_SWIFTSHADER", software)?)? } catch { std.Malformed { .. } => fail Fault { why: "the environment is not UTF-8" } }
+    cmd.timeout_ns = 120000000000
+    let done = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => fail Fault { why: kind.message() } }
+    if done.timed_out { fail Fault { why: "named scene target render exceeded 120 seconds" } }
+    let answer: Option<str> = .None
+    for line in done.stdout.lines() { if answer.is_none() && line.starts_with(MARK) { answer = .Some(line[MARK.len()..].clone()) } }
+    if !(done.status is .Code { code: 0 }) || answer.is_none() {
+        let why = "no scene samples returned"
+        for line in done.stderr.lines() { if !line.trim().is_empty() { why = line.clone(); break } }
+        fail Fault { why }
+    }
+    scene_of(std.json.Value.parse(answer ?? "") ?? std.json.Value.Null)
+}
+
+priv fn scene_of(doc: std.json.Value) -> Scene {
+    let scene = Scene.none()
+    let positions = get(doc, "positions")
+    for name in keys_of(positions) {
+        let track: Map<str, Point> = Map.new()
+        let all = get(positions, name)
+        for picture in keys_of(all) { if point_of(get(all, picture)) is .Some(p) { track.insert(picture, p) } }
+        scene.positions.insert(name, track)
+    }
+    let cameras = get(doc, "cameras")
+    for picture in keys_of(cameras) { if camera_of(get(cameras, picture)) is .Some(c) { scene.cameras.insert(picture, c) } }
+    scene
+}
+
+priv fn camera_of(v: std.json.Value) -> Option<Camera> {
+    let .Some(at) = point_of(get(v, "p")) else { return .None }
+    let .Some(toward) = point_of(get(v, "l")) else { return .None }
+    .Some(Camera { at, toward, up: point_of(get(v, "up")), roll: num_at(v, "roll") ?? 0.0 })
+}
+
+priv fn blend(a: Point, b: Point, k: f64) -> Point { Point { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k } }
+
+/// Between two drawn pictures. Past the last one, `last`, nothing was drawn.
+priv struct Between { left: str, right: str, k: f64 }
+
+priv fn between_pictures(at: f64, last: f64) -> Between {
+    let place = std.num.min(std.num.max(at, 0.0) * HZ, last)
+    let first = place.floor()
+    Between { left: "${first.to_i64()}", right: "${place.ceil().to_i64()}", k: place - first }
+}
+
+priv fn Scene.camera(s: Scene, b: Between) -> Option<Camera> {
+    let (left, right) = (s.cameras.lookup(b.left), s.cameras.lookup(b.right))
+    let .Some(a) = left else { return right }
+    let .Some(c) = right else { return left }
+    let up: Option<Point> = if a.up is .Some(u) { if c.up is .Some(v) { .Some(blend(u, v, b.k)) } else { .Some(u) } } else { c.up }
+    .Some(Camera { at: blend(a.at, c.at, b.k), toward: blend(a.toward, c.toward, b.k), up, roll: 0.0 })
+}
+
+priv fn position_in(track: Map<str, Point>, b: Between) -> Option<Point> {
+    let (left, right) = (track.lookup(b.left), track.lookup(b.right))
+    let .Some(a) = left else { return right }
+    let .Some(c) = right else { return left }
+    .Some(blend(a, c, b.k))
+}
+
+/// The picture number the clip's last sample must stay before.
+priv fn last_picture(clip_end: f64) -> f64 {
+    let end = clip_end * HZ
+    // Sums such as 0.2 + 0.1 can land just above the cut's picture.
+    if (end - end.round_ties_even()).abs() <= 4.0 * py.ulp(end) { end = end.round_ties_even() }
+    py.next_down(end)
+}
+
+/// `stereo`, which starts at film second `at`, as the camera hears it from where `place` puts it. `length` is the clip's own; `end`
+/// the film's.
+pub fn Score.heard_from(mut s: Score, stereo: Vec<f32>, at: f64, length: Option<f64>, end: f64, place: Placement, scene: Scene) -> Vec<f32>
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let frames = stereo.len() / 2
+    if frames == 0 { return stereo.clone() }
+    let keys = s.camera_keys()?
+    let track: Option<Map<str, Point>> = if place.target is .Some(name) { scene.positions.lookup(name) } else { .None }
+    let clip_end = if length is .Some(x) { std.num.min(at + x, end) } else { end }
+    let uses_scene = (keys.needs_scene || track.is_some()) && at < clip_end
+    let last = last_picture(clip_end)
+    let sources: Vec<Point> = []
+    let cameras: Vec<Option<Camera>> = []
+    let open: Vec<f64> = []
+    for i in control_points(frames, if uses_scene { frames - 1 } else { frames }) {
+        let t = at + i.to_f64() / RATE.to_f64()
+        let camera: Option<Camera> = .None
+        let position: Option<Point> = .None
+        if uses_scene {
+            let b = between_pictures(t, last)
+            camera = scene.camera(b)
+            if track is .Some(points) { position = position_in(points, b) }
+            if keys.needs_scene && camera.is_none() { fail stop("spatial listener camera is unavailable at ${py.fixed(t, 3)}s") }
+            if track.is_some() && position.is_none() && place.at.is_none() { fail stop("spatial target ${py.quoted(place.target ?? "")} is unavailable at ${py.fixed(t, 3)}s") }
+        }
+        if camera.is_none() { open.push(s.picture_second(t)) }
+        sources.push(place.source(position))
+        cameras.push(camera)
+    }
+    let authored = s.authored(keys.all, open)?
+    let next: u64 = 0
+    let heard: Vec<Heard> = []
+    for i in 0..sources.len() {
+        let camera = if cameras[i] is .Some(c) { c } else { next += 1; authored[next - 1] }
+        heard.push(place.heard(camera, sources[i]))
+    }
+    placed(stereo, heard)
+}
+
+/// The camera its keys describe at these picture seconds, from the code that moves it in the film.
+priv fn Score.authored(s: Score, keys: Vec<std.json.Value>, times: Vec<f64>) -> Vec<Camera> needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    if times.is_empty() { return [] }
+    if keys.is_empty() {
+        let still = Camera { at: Point { x: 0.0, y: 1.6, z: 5.0 }, toward: Point { x: 0.0, y: 1.6, z: 0.0 }, up: .None, roll: 0.0 }
+        return Vec.filled(times.len(), still)
+    }
+    let ordered: Vec<(f64, std.json.Value)> = []
+    for key in keys {
+        let plain = key.clone()
+        for side in ["p", "l"] { if written_point(get(key, side)) is .Some(p) { plain = with(plain, side, point_json(p)) } }
+        ordered.push((num_at(key, "t") ?? 0.0, plain))
+    }
+    ordered.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
+    let aspect = if get(s.config, "ratio").as_str() == Option.Some("9:16") { 9.0 / 16.0 } else { 16.0 / 9.0 }
+    let asked = object([("keys", listed([k.1.clone() for k in ordered])), ("times", listed([real(t) for t in times])), ("aspect", real(aspect))])
+    let root = try { repo.root()? } catch { m: repo.Missing => fail stop(m.text()) }
+    let cmd = std.sys.command("bun")
+    cmd.args = [js.path.resolve(root, "packages/live-studio/src/spatial-camera-cli.ts")]
+    cmd.timeout_ns = 30000000000
+    let done = try { proc.feed(cmd, std.json.encode(asked))? } catch { std.sys.IoError { kind, .. } => fail stop("cannot sample authored spatial camera: ${kind.message()}") }
+    if done.timed_out { fail stop("authored spatial camera sampling exceeded 30 seconds") }
+    if !(done.status is .Code { code: 0 }) { fail stop("cannot sample authored spatial camera: ${done.stderr.trim().lines().get_cloned(0) ?? "no reason given"}") }
+    let out: Vec<Camera> = []
+    for v in list(std.json.Value.parse(done.stdout) ?? std.json.Value.Null) { if camera_of(v) is .Some(c) { out.push(c) } }
+    if out.len() != times.len() { fail stop("authored spatial camera returned an incomplete batch") }
+    out
+}
+
+test "ranges of pictures that touch are drawn once" {
+    assert std.json.encode(merged([(10, 20), (0, 4), (5, 8), (15, 30)])) == "[[0,8],[10,30]]"
+}
+
+test "places between two drawn pictures are blended, never past the cut" {
+    let scene = scene_of(std.json.Value.parse("{\"positions\":{\"a\":{\"0\":[0,0,0],\"1\":[3,0,6]}},\"cameras\":{\"0\":{\"p\":[0,0,0],\"l\":[0,0,1],\"up\":[0,1,0]}}}")?)
+    let b = between_pictures(0.01, 100.0)
+    let p = position_in(scene.positions.lookup("a") ?? Map.new(), b) ?? Point { x: 0.0, y: 0.0, z: 0.0 }
+    assert (p.x - 0.9).abs() < 1e-12 && (p.z - 1.8).abs() < 1e-12
+    assert (scene.camera(b) ?? Camera { at: p, toward: p, up: .None, roll: 1.0 }).toward.z == 1.0
+    assert last_picture(0.2 + 0.1) < 9.0 && last_picture(0.2 + 0.1) > 8.999
+    assert between_pictures(5.0, last_picture(0.1)).left == "2"
+}

@@ -1,0 +1,368 @@
+/// The whole soundtrack, or a part of it, in one FFmpeg graph.
+namespace sound
+
+/// What a build is asked for.
+pub struct How {
+    /// The old single voice file plays too.
+    voice: bool = true
+    /// Only this stretch of the film.
+    span: Option<Span> = .None
+    /// `drive` and the peak limiter.
+    master: bool = true
+    /// 32-bit floats instead of 16 bits.
+    floats: bool = false
+    /// Where the sound ends; the film's end when left out.
+    end: Option<f64> = .None
+}
+
+/// Which recordings a build read, for the evidence beside a finished video.
+pub struct Used {
+    files: Map<str, Stamp>
+    /// The SHA-256 of each file.
+    hashes: Map<str, str>
+    /// Sound name to file.
+    names: Map<str, str>
+    /// The scene was drawn to place a sound, so the film's code shapes the sound too.
+    has_scene: bool
+}
+
+pub fn Used.none() -> Used { Used { files: Map.new(), hashes: Map.new(), names: Map.new(), has_scene: false } }
+
+/// One sound in the graph, before its filters are written.
+priv struct Clip {
+    path: str
+    /// The row it comes from; the voice file has settings of its own.
+    settings: std.json.Value
+    at: f64
+    gain: f64
+    start: f64
+    length: Option<f64>
+    length_shown: str
+    loops: bool
+    filters: Vec<str>
+    reverb: Option<Reverb>
+    /// The timing edits of the whole voice file.
+    timeline: std.json.Value
+}
+
+/// A processed clip that is made only when something reads it: a mix taken from the cache reads none.
+priv struct Unmade { entry: str, source: str, hash: str, settings: std.json.Value, label: str }
+
+priv struct Desk {
+    folder: str
+    /// The file of each chain and what stands for it in the mix's key.
+    paths: Vec<str>
+    keys: Vec<str>
+    chains: Vec<str>
+    unmade: Map<str, Unmade>
+    /// Each recording's content when it was first read.
+    read: Map<str, str>
+    has_changed: bool
+    rooms: Map<str, Response>
+}
+
+/// Builds `out` from these rows; true when it is the samples of an earlier build of the same graph and recordings.
+pub fn Score.build(mut s: Score, out: str, beds: Vec<std.json.Value>, sfx: Vec<std.json.Value>, how: How, scene: Option<Scene>, mut used: Used) -> bool
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
+    let folder = new_folder("studio-mix-clips-")?
+    defer remove_folder(folder)
+    let desk = Desk { folder, paths: [], keys: [], chains: [], unmade: Map.new(), read: Map.new(), has_changed: false, rooms: Map.new() }
+    let end = how.end ?? s.end
+    let end_shown = if how.end is .Some(x) { py.number(x) } else { s.end_shown.clone() }
+    let shown = if scene is .Some(ready) { ready.clone() } else { s.scene(beds, sfx, end, false)? }
+    if shown.is_sampled() { used.has_scene = true }
+    for clip in s.clips(beds, sfx, how.voice)? { s.add(mut desk, clip, end, shown, mut used)? }
+    let count = desk.chains.len()
+    let inputs: Vec<str> = []
+    let graph: Vec<str> = []
+    if count == 0 {
+        inputs = ["-f", "lavfi", "-t", end_shown.clone(), "-i", "anullsrc=r=48000:cl=stereo"]
+        graph = ["[0:a]anull[a0]"]
+    } else {
+        let (paths, chains) = share_inputs(desk.paths, desk.chains)
+        for path in paths { inputs.push("-i"); inputs.push(path.clone()) }
+        graph = chains
+    }
+    let labels = std.text.join(["[a$i]" for i in 0..std.num.max(1, count)], "")
+    let last = "${labels}amix=inputs=${std.num.max(1, count)}:normalize=0,apad=whole_dur=$end_shown,asetpts=N/SR/TB,atrim=duration=$end_shown"
+    if how.master { last = "$last,volume=${py.number(num_at(s.audio, "drive") ?? 0.0)}dB,aresample=192000,alimiter=limit=0.45:level=false:latency=true,aresample=48000" }
+    if how.span is .Some(x) { last = "$last,atrim=${py.number(x.from)}:${py.number(x.to)},asetpts=PTS-STARTPTS" }
+    graph.push("$last[out]")
+    let is_web = out.ends_with(".webm")
+    let codec: Vec<str> = if is_web { ["-c:a", "libopus", "-b:a", "96k"] } else { ["-c:a", if how.floats { FLOATS } else { "pcm_s16le" }] }
+    let parts: Vec<str> = [s.maker()?]
+    parts.append_cloned(codec)
+    parts.append_cloned(graph)
+    // A processed clip goes by what shapes it: its path is new in every run.
+    for word in inputs { let i = desk.paths.find_index({ path => path == word }); parts.push(if i is .Some(at) { desk.keys[at].clone() } else { word.clone() }) }
+    let entry = "mix-${key(parts)}${if is_web { ".webm" } else { ".wav" }}"
+    try { std.sys.Fs.make_dir_all(js.path.parent(out))? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+    if s.cache.take(entry, out) { s.cache.prune(); return true }
+    s.make_all(mut desk)?
+    render(graph, inputs, codec, out, if how.floats { 120 } else { 300 })?
+    let is_whole = !desk.has_changed
+    for (path, hash) in desk.read { if is_whole && !is_same_sound(path, hash) { is_whole = false } }
+    if is_whole { s.cache.keep(entry, out) }
+    s.cache.prune()
+    false
+}
+
+priv fn Score.maker(mut s: Score) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    try { s.cache.maker()? } catch { f: ffmpeg.Failed => fail stop("ffmpeg does not run: ${f.last_line(f.text())}") }
+}
+
+priv fn render(graph: Vec<str>, inputs: Vec<str>, codec: Vec<str>, out: str, seconds: u64) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, Fault } {
+    let script = "$out.graph.txt"
+    defer files.remove_quiet(script)
+    try { std.sys.Fs.write_atomic(script, std.text.join(graph, ";\n"))? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+    let words: Vec<str> = ["-nostdin", "-xerror", "-v", "error", "-y"]
+    words.append_cloned(inputs)
+    words.append_move(["-/filter_complex", script.clone(), "-map", "[out]", "-ar", "48000"])
+    words.append_cloned(codec)
+    words.push(out.clone())
+    let _ = try { ffmpeg.run("ffmpeg", words, seconds)? } catch {
+        f: ffmpeg.Failed => {
+            if f.how is .Late { .. } { fail stop("ffmpeg mix timed out") }
+            fail stop("ffmpeg mix failed${reading(f.said, inputs)}: ${f.said.lines().get_cloned(0) ?? f.text()}")
+        },
+    }
+}
+
+/// ` reading <file>` when FFmpeg's complaint names an input: `[in#3/wav @ ..]`.
+priv fn reading(said: str, inputs: Vec<str>) -> str {
+    let .Ok(at) = (try said.find("in#")) else { return "" }
+    let digits = ""
+    for c in said[at + 3..].chars() { if c >= '0' && c <= '9' { digits.push_char(std.text.Char(c)) } else { break } }
+    let paths: Vec<str> = [inputs[i + 1].clone() for i in 0..inputs.len() if inputs[i] == "-i"]
+    let .Ok(n) = (try std.num.parse_u64(digits)) else { return "" }
+    if n < paths.len() { " reading ${paths[n]}" } else { "" }
+}
+
+/// Every sound of the mix, in the order it is added up.
+priv fn Score.clips(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Value>, with_voice: bool) -> Vec<Clip> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, Fault } {
+    let out: Vec<Clip> = []
+    if with_voice && s.has_voice_file() {
+        out.push(Clip {
+            path: s.home.inside(VOICE_FILE, "Voice audio")?
+            settings: object([("dialogue", std.json.Value.Bool { value: true })])
+            at: 0.0, gain: num_at(s.audio, "voiceGain") ?? 0.0, start: 0.0, length: .Some(s.end), length_shown: s.end_shown.clone()
+            loops: false, filters: [], reverb: .None
+            timeline: if truthy(s.legacy_timeline) { s.legacy_timeline.clone() } else { std.json.Value.Null }
+        })
+    }
+    let spaces = get(s.audio, "spaces")
+    let film_room = get(s.audio, "reverb")
+    let windows: Option<Vec<Span>> = .None
+    for b in beds {
+        let (from, to) = (num_at(b, "from") ?? 0.0, num_at(b, "to") ?? 0.0)
+        if to <= from { continue }
+        let filters = filters_of(get(b, "filters"))?
+        filters.append_move(s.track_filters(b)?)
+        let down = num_at(b, "duck") ?? 0.0
+        if down != 0.0 {
+            if windows.is_none() { windows = .Some(duck_windows(if s.voice is .Some(known) { known.clone() } else { s.speech()? })) }
+            if duck_filter(windows ?? [], from, to, down) is .Some(duck) { filters.push(duck) }
+        }
+        if pan_of(b) is .Some(pan) { filters.push(pan) }
+        out.push(Clip {
+            path: s.present(get(b, "name").as_str() ?? "")?
+            settings: b.clone(), at: from, gain: num_at(b, "gain") ?? 0.0, start: num_at(b, "start") ?? 0.0
+            length: .Some(to - from), length_shown: py.number(to - from), loops: true, filters
+            reverb: clip_reverb(get(b, "reverb"), s.picture_second(0.5 * (from + to)), spaces, film_room)
+            timeline: std.json.Value.Null
+        })
+    }
+    for e in sfx {
+        let name = get(e, "name").as_str() ?? ""
+        let start = num_at(e, "start") ?? 0.0
+        let length = num_at(e, "length")
+        let whole = s.seconds(name)?
+        if start >= whole || (length ?? 1.0) <= 0.0 { continue }
+        let filters = filters_of(get(e, "filters"))?
+        filters.append_move(s.track_filters(e)?)
+        if pan_of(e) is .Some(pan) { filters.push(pan) }
+        let at = num_at(e, "at") ?? 0.0
+        let heard = length ?? std.num.max(0.0, (whole - start) / rate_of(e))
+        out.push(Clip {
+            path: s.present(name)?
+            settings: e.clone(), at, gain: num_at(e, "gain") ?? 0.0, start, length, length_shown: py.number(length ?? 0.0), loops: false, filters
+            reverb: clip_reverb(get(e, "reverb"), s.picture_second(at + 0.5 * heard), spaces, film_room)
+            timeline: std.json.Value.Null
+        })
+    }
+    out
+}
+
+priv fn pan_of(row: std.json.Value) -> Option<str> {
+    let pan = num_at(row, "pan") ?? 0.0
+    if pan == 0.0 { .None } else { .Some(pan_filter(pan)) }
+}
+
+/// Whether FFmpeg's `atrim` alone cannot make the clip.
+priv fn Score.needs_processing(mut s: Score, c: Clip, rate: f64) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let row = c.settings.clone()
+    if !c.timeline.is_null() || truthy(get(row, "dialogue")) || rate != 1.0 || truthy(get(row, "pitch")) || truthy(get(row, "reverse")) { return true }
+    let effect = get(row, "voiceFilter").as_str() ?? "none"
+    if !effect.is_empty() && effect != "none" && (num_at(row, "voiceStrength") ?? 100.0) > 0.0 { return true }
+    let .Some(length) = c.length else { return false }
+    c.loops && c.start + length * rate > s.seconds(get(row, "name").as_str() ?? "")?
+}
+
+/// Puts one clip into the graph.
+priv fn Score.add(mut s: Score, mut desk: Desk, c: Clip, end: f64, scene: Scene, mut used: Used)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault } {
+    if (c.length ?? 1.0) <= 0.0 { return }
+    let name = get(c.settings, "name").as_str()
+    let stored = s.home.stored(c.path)
+    let hash = try {
+        used.files.insert(stored, stamp_of(c.path)?)
+        s.cache.content_of(c.path)?
+    } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+    if used.hashes.lookup(stored).is_none() { used.hashes.insert(stored, hash.clone()) }
+    if name is .Some(n) { used.names.insert(n, stored) }
+    if desk.read.lookup(c.path) is .Some(was) { if was != hash { desk.has_changed = true } } else { desk.read.insert(c.path, hash.clone()) }
+    let rate = rate_of(c.settings)
+    let length = c.length
+    let (path, start, sound_key, length_shown) = (c.path.clone(), py.number(c.start), hash.clone(), c.length_shown.clone())
+    if s.needs_processing(c, rate)? {
+        if length.is_none() {
+            let left = (s.seconds(name ?? "")? - c.start) / rate
+            if left <= 0.0 { return }
+            length = .Some(left)
+            length_shown = py.number(left)
+        }
+        let settings = with(with(c.settings, "start", real(c.start)), "loop", std.json.Value.Bool { value: c.loops })
+        settings = with(settings, "duration", real(if c.timeline.is_null() { length ?? 0.0 } else { s.source_end }))
+        if !c.timeline.is_null() { settings = with(settings, "timeline", c.timeline) }
+        settings = shaping(settings)
+        let entry = "clip-${key([hash.clone(), std.json.encode(settings), stretched_by(settings), s.maker()?])}.wav"
+        path = js.path.resolve(desk.folder, "${desk.chains.len()}.wav")
+        desk.unmade.insert(path, Unmade { entry: entry.clone(), source: c.path.clone(), hash, settings, label: name ?? c.path })
+        start = "0"
+        sound_key = entry
+    }
+    let filters: Vec<str> = ["atrim=start=$start${if length.is_some() { ":duration=$length_shown" } else { "" }}", "asetpts=PTS-STARTPTS", "aformat=sample_rates=48000:channel_layouts=stereo", "volume=${py.number(c.gain)}dB"]
+    filters.append_cloned(c.filters)
+    if gain_filter(list_at(c.settings, "gainKeys"), c.gain) is .Some(ramps) { filters.push(ramps) }
+    let (rise, fall) = (num_at(c.settings, "fadeIn") ?? 0.0, num_at(c.settings, "fadeOut") ?? 0.0)
+    if rise != 0.0 { filters.push("afade=t=in:d=${py.number(rise)}") }
+    if fall != 0.0 { if length is .Some(x) { filters.push("afade=t=out:st=${if x - fall > 0.0 { py.number(x - fall) } else { "0" }}:d=${py.number(fall)}") } }
+    let delay = std.num.max(0, (c.at * 48000.0 + 0.5).floor().to_i64())
+    let place = placement_of(get(c.settings, "spatial"))
+    let i = desk.chains.len()
+    if place.is_some() || c.reverb.is_some() {
+        s.make(mut desk, path)?
+        let made = s.in_place(mut desk, path, filters, c, length, end, place, scene, mut used)?
+        path = js.path.resolve(desk.folder, "${i}_fx.wav")
+        try { std.sys.Fs.write_atomic(path, made)? } catch { std.sys.IoError { kind, path: at } => fail disk(kind, at) }
+        sound_key = digest(made)
+        filters = []
+    }
+    filters.push("adelay=${delay}S|${delay}S")
+    desk.paths.push(path)
+    desk.keys.push(sound_key)
+    desk.chains.push("${std.text.join(filters, ",")}[a$i]")
+}
+
+/// The clip with its filters, then where it stands, then its room: a WAV file.
+priv fn Score.in_place(mut s: Score, mut desk: Desk, path: str, filters: Vec<str>, c: Clip, length: Option<f64>, end: f64, place: Option<Placement>, scene: Scene, mut used: Used) -> Vec<u8>
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, Fault } {
+    let dry = js.path.resolve(desk.folder, "dry.wav")
+    let script = js.path.resolve(desk.folder, "dry.graph.txt")
+    try { std.sys.Fs.write_atomic(script, "[0:a]${std.text.join(filters, ",")}[p]")? } catch { std.sys.IoError { kind, path: at } => fail disk(kind, at) }
+    let _ = try { ffmpeg.run("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-y", "-i", path.clone(), "-/filter_complex", script, "-map", "[p]", "-ar", "48000", "-ac", "2", "-c:a", FLOATS, dry.clone()], 120)? } catch {
+        f: ffmpeg.Failed => fail stop("ffmpeg spatial pre-render failed for $path: ${f.said.lines().get_cloned(0) ?? f.text()}"),
+    }
+    let heard = try { samples.decode_wav(std.sys.Fs.read(dry)?)?.data } catch {
+        std.sys.IoError { kind, path: at } => fail disk(kind, at),
+        u: samples.Unreadable => fail Fault { why: "$dry: ${u.why}" },
+    }
+    if place is .Some(p) { heard = s.heard_from(heard, c.at, length, end, p, scene)? }
+    if c.reverb is .Some(room) { heard = with_reverb(heard, s.response(mut desk, room.space, mut used)?, room.wet, room.delay_ms) }
+    samples.encode_wav(samples.Sound { rate: RATE, channels: 2, data: heard })
+}
+
+/// The room `space` names: a made one, or a recording of the film or the vault.
+priv fn Score.response(mut s: Score, mut desk: Desk, space: str, mut used: Used) -> Response needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    if desk.rooms.lookup(space) is .Some(known) { return known }
+    if made_response(space) is .Some(made) { desk.rooms.insert(space, made.clone()); return made }
+    let path = try { s.room_file(space)? } catch { f: Fault => fail stop(f.why) }
+    let said = "failed reading reverb IR '$space'"
+    try {
+        used.files.insert(s.home.stored(path), stamp_of(path)?)
+        used.hashes.insert(s.home.stored(path), s.cache.content_of(path)?)
+    } catch { std.sys.IoError { kind, .. } => fail stop("$said: ${kind.message()}") }
+    let raw = try { samples.from_bytes(ffmpeg.run("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-i", path.clone(), "-ar", "48000", "-ac", "2", "-f", "f32le", "-"], 30)?.out) } catch { f: ffmpeg.Failed => fail stop("$said: ${f.text()}") }
+    let n = raw.len() / 2
+    let r = if n == 0 { Response { left: [1.0], right: [1.0] } } else { normalized(Response { left: [raw[2 * i].to_f64() for i in 0..n], right: [raw[2 * i + 1].to_f64() for i in 0..n] }) }
+    desk.rooms.insert(space, r.clone())
+    r
+}
+
+priv fn Score.room_file(mut s: Score, space: str) -> str needs { std.sys.Fs } fails { Fault } {
+    if !is_safe_space(space) { fail Fault { why: "unsafe reverb space path: $space" } }
+    let own = s.home.at(space)
+    if (try std.sys.Fs.stat(own)) is .Ok(_) {
+        let _ = s.home.inside(own, "reverb IR '$space'")?
+        if is_file(own) { return real_of(own) }
+        fail Fault { why: "reverb IR '$space' is not a regular file" }
+    }
+    if !space.contains("/") && !space.contains("\\") && is_safe_name(space) {
+        let path = s.recording(space)?
+        if is_link(path) { fail Fault { why: "reverb IR '$space' cannot be a symlink" } }
+        if is_file(path) { return real_of(path) }
+    }
+    fail Fault { why: "missing reverb IR '$space'" }
+}
+
+/// Makes the processed clip that belongs at `path`, or takes it from the cache.
+priv fn Score.make(mut s: Score, mut desk: Desk, path: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let .Some(job) = desk.unmade.lookup(path) else { return }
+    desk.unmade.remove(path)
+    if s.cache.take(job.entry, path) { return }
+    if attempt(job, path) is .Some(why) { fail stop(why) }
+    s.keep_clip(mut desk, job, path)
+}
+
+/// What stopped the clip from being made.
+priv fn attempt(job: Unmade, path: str) -> Option<str> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try { process(job.source, path, job.settings)?; .None } catch { f: Fault => .Some("audio processing failed for ${job.label}: ${f.why}") }
+}
+
+priv fn Score.keep_clip(mut s: Score, mut desk: Desk, job: Unmade, path: str) needs { std.sys.Fs } {
+    // A recording that changed meanwhile must not go into the cache under its old content.
+    if is_same_sound(job.source, job.hash) { s.cache.keep(job.entry, path) } else { desk.has_changed = true }
+}
+
+/// Makes every clip still missing, two at a time: more would only wait for the disk and each other.
+priv fn Score.make_all(mut s: Score, mut desk: Desk) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let first: Map<str, str> = Map.new()
+    let todo: Vec<(str, Unmade)> = []
+    let same: Vec<(str, str)> = []
+    for (path, job) in desk.unmade {
+        if first.lookup(job.entry) is .Some(made) { same.push((made, path.clone())); continue }
+        first.insert(job.entry, path.clone())
+        if !s.cache.take(job.entry, path) { todo.push((path.clone(), job.clone())) }
+    }
+    let i: u64 = 0
+    while i < todo.len() {
+        let a = todo[i].clone()
+        let b = todo.get_cloned(i + 1)
+        let (one, two) = all {
+            attempt(a.1, a.0),
+            if b is .Some(next) { attempt(next.1, next.0) } else { Option<str>.None },
+        }
+        if one is .Some(why) { fail stop(why) }
+        if two is .Some(why) { fail stop(why) }
+        s.keep_clip(mut desk, a.1, a.0)
+        if b is .Some(next) { s.keep_clip(mut desk, next.1, next.0) }
+        i += 2
+    }
+    for pair in same { try { std.sys.Fs.write_atomic(pair.1, std.sys.Fs.read(pair.0)?)? } catch { std.sys.IoError { kind, path } => fail stop("$path: ${kind.message()}") } }
+    desk.unmade = Map.new()
+}
+
+test "an input FFmpeg complains about is named" {
+    let inputs = ["-i", "a.wav", "-i", "b.wav"]
+    assert reading("[in#1/wav @ 000] Error", inputs) == " reading b.wav" && reading("[in#9/wav @ 000] Error", inputs) == "" && reading("Error", inputs) == ""
+}

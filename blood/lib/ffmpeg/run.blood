@@ -40,7 +40,7 @@ pub fn Failed.last_line(f: Failed, fallback: str) -> str {
 priv fn once(cmd: std.sys.Command, input: Option<[u8]>) -> std.sys.BytesOutput needs { std.sys.Process } fails { std.sys.IoError } {
     let .Some(bytes) = input else { return std.sys.run_bytes(cmd, MOST_BYTES)? }
     // Only for a tool that writes a file: its own output is read after all input is written.
-    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Piped, stdout: .Capture, stderr: .Capture, own_group: false, reset_sigpipe: false })?
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Capture, own_group: false, reset_sigpipe: false })?
     // A tool that ends early closes its input; its exit code says why.
     child.write_all(bytes) ?? ()
     child.close_stdin()

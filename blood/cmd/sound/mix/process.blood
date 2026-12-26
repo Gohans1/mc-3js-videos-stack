@@ -1,0 +1,339 @@
+/// One clip as the timeline asks for it: cut, reversed, looped, faster or slower, higher or lower, through a voice effect
+/// and along the timing edits. The studio plays the same files, so what is heard there is what the mix holds.
+namespace sound
+
+/// The settings that shape a clip; no other is read, so together they name it in the cache.
+const SETTINGS: [str; 11] = ["dialogue", "duration", "start", "rate", "pitch", "changePitch", "voiceFilter", "voiceStrength", "reverse", "loop", "timeline"]
+const FLOATS: str = "pcm_f32le"
+const HERTZ: f64 = 48000.0
+
+pub fn shaping(settings: std.json.Value) -> std.json.Value {
+    let kept: Vec<(str, std.json.Value)> = []
+    for key in SETTINGS { if keys_of(settings).contains(key) { let v = get(settings, key); kept.push((key.clone(), v)) } }
+    object(kept)
+}
+
+/// The Rubber Band program: `RUBBERBAND`, on the PATH, in the vault's tools or where live-studio puts its own.
+pub fn rubberband() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
+    let none = Fault { why: "Install the Rubber Band command-line tool or set RUBBERBAND to its executable path" }
+    let asked = (std.sys.Env.var("RUBBERBAND") ?? "").trim().clone()
+    if !asked.is_empty() { if is_file(asked) { return asked }; fail none }
+    if std.sys.which("rubberband", .BinaryOnly) is .Some(path) { return path }
+    let folders: Vec<str> = []
+    if (try repo.root()) is .Ok(root) {
+        let vault = (std.sys.Env.var("MC_VAULT_ROOT") ?? "").trim().clone()
+        folders.push(js.path.resolve(js.path.resolve(root, if vault.is_empty() { "vault" } else { vault }), "tools"))
+    }
+    folders.push(js.path.resolve(std.sys.home_dir() ?? ".", ".local/share/live-studio/tools"))
+    for folder in folders {
+        let plain = js.path.resolve(folder, "rubberband/rubberband.exe")
+        if is_file(plain) { return plain }
+        let versions: Vec<str> = [e.name.clone() for e in std.sys.Fs.list(folder) ?? [] if e.name.starts_with("rubberband-")]
+        versions.sort()
+        versions.reverse()
+        for inside in ["rubberband.exe", "bin/rubberband.exe"] {
+            for v in versions { let path = js.path.resolve(folder, "$v/$inside"); if is_file(path) { return path } }
+        }
+    }
+    fail none
+}
+
+/// Which Rubber Band makes these settings, for the clip's name in the cache; empty when none is used.
+pub fn stretched_by(settings: std.json.Value) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let rate = num_at(settings, "rate") ?? 1.0
+    if rate == 1.0 && !truthy(get(settings, "pitch")) && !truthy(get(settings, "timeline")) { return "" }
+    let .Ok(path) = (try rubberband()) else { return "none" }
+    try { let s = stamp_of(path)?; "$path|${s.size}|${s.ns}" } catch { std.sys.IoError { .. } => "none" }
+}
+
+priv struct Shape { rate: f64, rate_text: str, pitch: f64, shift: f64, duration: f64, start: f64, strength: f64, effect: Option<str> }
+
+priv fn shape_of(settings: std.json.Value) -> Shape fails { Fault } {
+    let real_at = { key: str, fallback: f64 => if has(settings, key) { get(settings, key).as_f64() ?? std.f64.NAN } else { fallback } }
+    let rate = real_at("rate", 1.0)
+    if !rate.is_finite() || rate <= 0.0 { fail Fault { why: "Invalid playback rate: ${py.number(rate)}" } }
+    let pitch = real_at("pitch", 0.0)
+    if !pitch.is_finite() { fail Fault { why: "Invalid pitch: ${py.number(pitch)}" } }
+    let preset = if truthy(get(settings, "voiceFilter")) { get(settings, "voiceFilter").as_str() ?? "?" } else { "none" }
+    let effect = voice_effect(preset)?
+    let strength = real_at("voiceStrength", 100.0) / 100.0
+    if !has(settings, "duration") { fail Fault { why: "Missing required duration in audio process settings" } }
+    let duration = real_at("duration", 0.0)
+    let start = if truthy(get(settings, "start")) { real_at("start", 0.0) } else { 0.0 }
+    if !duration.is_finite() || duration < 0.0 || !start.is_finite() || start < 0.0 {
+        fail Fault { why: "Invalid trim bounds: start=${py.number(start)}, duration=${py.number(duration)}" }
+    }
+    let shift = std.f64.pow(2.0, pitch / 12.0) * if truthy(get(settings, "changePitch")) { rate } else { 1.0 }
+    let rate_text = if has(settings, "rate") { py.number(rate) } else { "1" }
+    Shape { rate, rate_text, pitch, shift, duration, start, strength, effect: if strength > 0.0 { effect } else { .None } }
+}
+
+priv fn voice_effect(preset: str) -> Option<str> fails { Fault } {
+    match preset {
+        "telephone" => .Some("highpass=f=300,lowpass=f=3400"),
+        "walkieTalkie" => .Some("highpass=f=400,lowpass=f=3000,volume=32,asoftclip=type=tanh:output=0.08:oversample=4,lowpass=f=3500"),
+        "megaphone" => .Some("highpass=f=300,equalizer=f=1500:t=q:w=1:g=6,volume=24,asoftclip=type=tanh:output=0.1:oversample=4,lowpass=f=4500"),
+        "none" => .None,
+        _ => fail Fault { why: "Unknown voice filter: $preset" },
+    }
+}
+
+priv fn cut_filters(settings: std.json.Value, s: Shape) -> str {
+    let chain: Vec<str> = ["aformat=sample_fmts=flt:sample_rates=48000:channel_layouts=stereo"]
+    // Before the cut, so both halves of a split clip keep the compressor's envelope and the limiter's delay.
+    if truthy(get(settings, "dialogue")) { chain.append_move(["acompressor=threshold=0.03:ratio=4:attack=1:release=150:makeup=3", "alimiter=limit=0.35:level=false"]) }
+    chain.append_move(["atrim=start=${py.number(s.start)}:duration=${py.number(s.duration * s.rate)}", "asetpts=PTS-STARTPTS"])
+    if truthy(get(settings, "reverse")) { chain.push("areverse") }
+    std.text.join(chain, ",")
+}
+
+/// The file played again and again up to `seconds`, as `app/sound/loop.ts` does it: each pass fades into the next with equal
+/// power over 1.5 s, or a quarter of a short file. `None` when the file alone is long enough.
+pub fn looped(source: str, seconds: f64) -> Option<samples.Sound> needs { std.sys.Clock, std.sys.Process } fails { Fault } {
+    let facts = try { ffmpeg.probe(source, ["-select_streams", "a:0", "-show_entries", "stream=channels,sample_rate"], 60)? } catch {
+        f: ffmpeg.Failed => fail Fault { why: f.last_line(f.text()) },
+        n: ffmpeg.NoFacts => fail Fault { why: n.why },
+    }
+    let streams = list_at(facts, "streams")
+    if streams.is_empty() { fail Fault { why: "No audio stream found in $source" } }
+    let channels = js.json.whole(streams[0], "channels") ?? 0
+    let rate = (std.num.parse_u64(js.json.str(streams[0], "sample_rate") ?? "") ?? 0).to_u32()
+    if channels == 0 || rate == 0 { fail Fault { why: "No audio stream found in $source" } }
+    let x = samples.from_bytes(tool("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-i", source.clone(), "-f", "f32le", "-acodec", FLOATS, "-"], 120)?.out)
+    let need = (seconds * rate.to_f64()).ceil().to_u64()
+    if need <= x.len() / channels { return .None }
+    if x.is_empty() { return .Some(samples.Sound { rate, channels: if channels == 1 { 1 } else { 2 }, data: Vec.filled(need * if channels == 1 { 1 } else { 2 }, 0.0) }) }
+    .Some(samples.Sound { rate, channels, data: wrapped(x, channels, rate, need + 1) })
+}
+
+/// `need` frames of `x` played over and over.
+priv fn wrapped(x: Vec<f32>, channels: u64, rate: u32, need: u64) -> Vec<f32> {
+    let d = x.len() / channels
+    let fade = std.num.min(py.whole(1.5 * rate.to_f64()).to_u64(), d / 4)
+    let period = d - fade
+    let sum: Vec<f64> = Vec.filled(need * channels, 0.0)
+    let quarter = std.f64.PI / 2.0
+    for k in 0..=need / period {
+        let at = k * period
+        if at >= need { break }
+        for i in 0..std.num.min(d, need - at) {
+            let w: f64 = 1.0
+            if k > 0 && i < fade { w = (quarter * (i.to_f64() / fade.to_f64())).sin() }
+            if i >= period { w *= (quarter * ((i - period).to_f64() / fade.to_f64())).cos() }
+            for c in 0..channels { sum[(at + i) * channels + c] += x[i * channels + c].to_f64() * w }
+        }
+    }
+    [v.to_f32() for v in sum]
+}
+
+priv fn silence(to: str, samples: i64, codec: str) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Fault } {
+    tool_shown("ffmpeg", ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-af", "atrim=end_sample=${std.num.max(0, samples)}", "-c:a", codec.clone(), to.clone()], 120)?
+}
+
+/// A stretch of the timing edits, in seconds of the source and of the film.
+priv struct Part { plays: bool, source_from: f64, source_to: f64, from: f64, to: f64, first: f64, last: f64 }
+
+priv fn sample_at(seconds: f64) -> i64 { py.whole(seconds * HERTZ) }
+
+priv fn part_of(v: std.json.Value) -> Part {
+    let at = { key: str => num_at(v, key) ?? 0.0 }
+    let p = Part { plays: false, source_from: at("sourceFrom"), source_to: at("sourceTo"), from: at("from"), to: at("to"), first: num_at(v, "rate0") ?? 1.0, last: num_at(v, "rate1") ?? 1.0 }
+    p.plays = get(v, "kind").as_str() == Option.Some("play") && !truthy(get(v, "blank")) && p.source_to > p.source_from
+    p
+}
+
+priv fn Part.input(p: Part) -> i64 { sample_at(p.source_to) - sample_at(p.source_from) }
+priv fn Part.output(p: Part) -> i64 { std.num.max(0, sample_at(p.to) - sample_at(p.from)) }
+
+/// How long the first `x` source seconds of the part take in the film.
+priv fn Part.elapsed(p: Part, x: f64) -> f64 {
+    let slope = (p.last - p.first) / (p.source_to - p.source_from)
+    if slope.abs() < 1e-10 { x / p.first } else { std.f64.log1p(slope * x / p.first) / slope }
+}
+
+/// Where each played input sample goes, as rising pairs of input and output samples.
+priv fn time_map(plays: Vec<Part>) -> (Vec<(i64, i64)>, i64, i64) {
+    let points: Vec<(i64, i64)> = [(0, 0)]
+    let input: i64 = 0
+    let output: i64 = 0
+    for p in plays {
+        let taken = p.input()
+        if taken <= 0 { continue }
+        let length = p.output()
+        let span = p.source_to - p.source_from
+        let total = p.elapsed(span)
+        let steps: u64 = if p.first == p.last { 1 } else { std.num.max(1, (span * 30.0).ceil().to_u64()) }
+        for j in 0..=steps {
+            let u = j.to_f64() / steps.to_f64()
+            let part = if total <= 0.0 { u } else { p.elapsed(span * u) / total }
+            let at = input + py.whole(taken.to_f64() * u)
+            let to = output + py.whole(length.to_f64() * part)
+            if points[points.len() - 1].0 == at { points[points.len() - 1] = (at, to) } else { points.push((at, to)) }
+        }
+        input += taken
+        output += length
+    }
+    (points, input, output)
+}
+
+/// The lines of Rubber Band's `-M` file, 30 for each second. Its R3 engine takes one key per block, so closer keys would add up
+/// to a drift, and 4.0.0 divides by zero for a first pair of 0 and 0 (issue #124); `-D` states the end.
+priv fn map_lines(points: Vec<(i64, i64)>, input: i64) -> str {
+    let out = ""
+    let i: u64 = 0
+    let a: i64 = 1600
+    while a < input {
+        while i + 1 < points.len() && points[i + 1].0 <= a { i += 1 }
+        let (left, right) = (points[i], points[i + 1])
+        let b = py.whole(left.1.to_f64() + ((right.1 - left.1) * (a - left.0)).to_f64() / (right.0 - left.0).to_f64())
+        out.push("$a $b\n")
+        a += 1600
+    }
+    out
+}
+
+priv fn stretch(program: str, words: Vec<str>) needs { std.sys.Clock, std.sys.Process } fails { Fault } {
+    let _ = try { ffmpeg.run(program, words, 120)? } catch { f: ffmpeg.Failed => fail Fault { why: "rubberband failed: ${if f.said.trim().is_empty() { f.text() } else { f.said.trim().clone() }}" } }
+}
+
+/// The sound along the timing edits: the played parts joined, sped up and down, and put back between the silences.
+priv fn retimed(source: str, to: str, timeline: Vec<std.json.Value>, folder: str, codec: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault } {
+    let parts: Vec<Part> = [part_of(v) for v in timeline]
+    let total = if parts.is_empty() { 0 } else { sample_at(parts[parts.len() - 1].to) }
+    let plays = parts.filter { p => p.plays && p.to > p.from }
+    let ranges: Vec<(i64, i64)> = []
+    for p in plays {
+        let (a, b) = (sample_at(p.source_from), sample_at(p.source_to))
+        if b <= a { continue }
+        let n = ranges.len()
+        if n > 0 && ranges[n - 1].1 == a { ranges[n - 1] = (ranges[n - 1].0, b) } else { ranges.push((a, b)) }
+    }
+    if total <= 0 || ranges.is_empty() { return silence(to, total, codec)? }
+    let last: i64 = 0
+    for r in ranges { last = std.num.max(last, r.1) }
+    let ins = std.text.join(["[in$i]" for i in 0..ranges.len()], "")
+    let graph: Vec<str> = ["[0:a]apad=whole_len=$last,asplit=${ranges.len()}$ins"]
+    for i in 0..ranges.len() { graph.push("[in$i]atrim=start_sample=${ranges[i].0}:end_sample=${ranges[i].1},asetpts=PTS-STARTPTS[part$i]") }
+    graph.push("${std.text.join(["[part$i]" for i in 0..ranges.len()], "")}concat=n=${ranges.len()}:v=0:a=1[cut]")
+    let cut = js.path.resolve(folder, "sequence-cut.wav")
+    tool_shown("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-y", "-i", source.clone(), "-filter_complex", std.text.join(graph, ";"), "-map", "[cut]", "-c:a", FLOATS, cut.clone()], 120)?
+    let (points, input, output) = time_map(plays)
+    let timed = cut.clone()
+    if output > 0 && input > 0 && points.any { p => p.0 != p.1 } {
+        timed = js.path.resolve(folder, "sequence-timed.wav")
+        let words: Vec<str> = ["-q", "-3", "--centre-focus", "-D", py.number(output.to_f64() / HERTZ)]
+        let lines = map_lines(points, input)
+        if !lines.is_empty() {
+            let file = js.path.resolve(folder, "sequence-map.txt")
+            try { std.sys.Fs.write_atomic(file, lines)? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+            words.append_move(["-M", file])
+        }
+        words.append_move([cut.clone(), timed.clone()])
+        stretch(rubberband()?, words)?
+    }
+    let runs: Vec<(bool, i64)> = []
+    for p in parts {
+        let length = p.output()
+        if length == 0 { continue }
+        let n = runs.len()
+        if n > 0 && runs[n - 1].0 == p.plays { runs[n - 1] = (p.plays, runs[n - 1].1 + length) } else { runs.push((p.plays, length)) }
+    }
+    let played = runs.filter({ r => r.0 }).len()
+    if played == 0 { return silence(to, total, codec)? }
+    let joined: Vec<str> = ["[0:a]apad=whole_len=$output,asplit=$played${std.text.join(["[in$i]" for i in 0..played], "")}"]
+    let cursor: i64 = 0
+    let next: u64 = 0
+    for i in 0..runs.len() {
+        let (is_play, length) = runs[i]
+        if is_play {
+            joined.push("[in$next]atrim=start_sample=$cursor:end_sample=${cursor + length},asetpts=PTS-STARTPTS[out$i]")
+            cursor += length
+            next += 1
+        } else { joined.push("anullsrc=r=48000:cl=stereo,atrim=end_sample=$length,asetpts=PTS-STARTPTS[out$i]") }
+    }
+    joined.push("${std.text.join(["[out$i]" for i in 0..runs.len()], "")}concat=n=${runs.len()}:v=0:a=1,atrim=end_sample=$total[out]")
+    tool_shown("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", timed, "-filter_complex", std.text.join(joined, ";"), "-map", "[out]", "-c:a", codec.clone(), to.clone()], 120)?
+}
+
+/// Writes the clip `settings` describe to `to`, in 32-bit floats or in 16 bits.
+pub fn process(source: str, to: str, settings: std.json.Value, bits: u64 = 32) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault } {
+    let s = shape_of(settings)?
+    let folder = new_folder("studio-audio-process-")?
+    defer remove_folder(folder)
+    let codec = if bits == 16 { "pcm_s16le" } else { FLOATS }
+    let from = source.clone()
+    if truthy(get(settings, "loop")) {
+        if looped(source, s.start + s.duration * s.rate)? is .Some(long) {
+            from = js.path.resolve(folder, "looped.wav")
+            try { std.sys.Fs.write_atomic(from, samples.encode_wav(long))? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+        }
+    }
+    let name = js.path.name(to)
+    let ending = if (try name.rfind(".")) is .Ok(at) { name[at..].clone() } else { ".wav" }
+    let staged = js.path.resolve(folder, "staged-output$ending")
+    let timeline = list_at(settings, "timeline")
+    let is_timed = !timeline.is_empty()
+    let processed = if is_timed { js.path.resolve(folder, "source-processed.wav") } else { staged.clone() }
+    let is_stretched = s.rate != 1.0 || s.shift != 1.0
+    let quantized_last = !is_timed && s.effect.is_none() && is_stretched && bits == 16
+    let timed = if s.effect.is_some() || quantized_last { js.path.resolve(folder, "timed.wav") } else { processed.clone() }
+    let trimmed = js.path.resolve(folder, "trimmed.wav")
+    let program = if is_stretched { rubberband()? } else { "" }
+    let is_only_step = !is_timed && s.effect.is_none() && !is_stretched
+    tool_shown("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-y", "-i", from, "-af", cut_filters(settings, s), "-c:a", if is_only_step { codec.clone() } else { FLOATS }, if is_stretched { trimmed.clone() } else { timed.clone() }], 120)?
+    if is_stretched { stretch(program, ["-q", "-3", "--centre-focus", "-T", s.rate_text.clone(), "-f", py.number(s.shift), trimmed, timed.clone()])? }
+    if quantized_last { tool_shown("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", timed.clone(), "-c:a", codec.clone(), staged.clone()], 120)? }
+    if s.effect is .Some(effect) {
+        let graph = "[0:a]asplit[dry][wet];[wet]$effect[fx];[dry][fx]amix=inputs=2:weights='${py.number(1.0 - s.strength)} ${py.number(s.strength)}':normalize=0[out]"
+        tool_shown("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", timed, "-filter_complex", graph, "-map", "[out]", "-c:a", if is_timed { FLOATS } else { codec.clone() }, processed.clone()], 120)?
+    }
+    if is_timed { retimed(processed, staged, timeline, folder, codec)? }
+    let made = try { std.sys.Fs.read(staged)? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+    put(to, made)?
+}
+
+/// `process <source> <output> [--bits 16|32]`, with the settings on standard input: how the studio has one clip made.
+pub fn process_command(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let help = "usage: mc sound:process <source> <output> [--bits 16|32] < settings.json"
+    let given = args.read(args.Rules { help, options: ["--bits N"], words: .Some(2) }, argv)?
+    let bits = given.value("--bits") ?? "32"
+    if given.words.len() != 2 || !["16", "32"].contains(bits) { fail args.Halt { code: 2, err: "$help\n" } }
+    let settings = try { from_stdin("sound:process", " on stdin")? } catch { args.Halt { err, .. } => fail args.Halt { code: 2, err } }
+    if !settings.is_object() { fail args.Halt { code: 2, err: "sound:process: settings JSON must be an object\n" } }
+    if !is_file(given.words[0]) { fail stop("sound:process: missing source file ${given.words[0]}") }
+    let to = try { js.path.absolute(given.words[1])? } catch { std.sys.IoError { kind, .. } => fail stop("sound:process: ${kind.message()}") }
+    try { process(given.words[0], to, shaping(settings), if bits == "16" { 16 } else { 32 })? } catch { f: Fault => fail stop("sound:process: ${f.why}") }
+}
+
+test "a loop fades its passes into one another with equal power" {
+    let ones: Vec<f32> = Vec.filled(8, 1.0)
+    let out = wrapped(ones, 1, 48000, 14)
+    assert out.len() == 14 && out[0] == 1.0 && out[5] == 1.0
+    // The first pass ends on cos(0) and cos(45 degrees), where the second begins on sin(0) and sin(45 degrees).
+    assert out[6] == 1.0 && (out[7] - 1.4142135).abs() < 1e-6 && out[8] == 1.0
+    let stereo = wrapped([1.0, -1.0, 1.0, -1.0], 2, 48000, 5)
+    assert stereo == [1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0]
+}
+
+test "the played samples keep their place in the film" {
+    let part = { from: f64, to: f64, start: f64, stop: f64, first: f64, last: f64 => Part { plays: true, source_from: from, source_to: to, from: start, to: stop, first, last } }
+    let (same, input, output) = time_map([part(1.0, 2.0, 0.0, 1.0, 1.0, 1.0)])
+    assert same == [(0, 0), (48000, 48000)] && input == 48000 && output == 48000
+    let (half, _, halved) = time_map([part(0.0, 1.0, 0.0, 0.5, 2.0, 2.0)])
+    assert half == [(0, 0), (48000, 24000)] && halved == 24000
+    assert map_lines(half, 4000) == "1600 800\n3200 1600\n"
+    let (ramp, _, _) = time_map([part(0.0, 1.0, 0.0, 0.6931471805599453, 1.0, 2.0)])
+    assert ramp.len() == 31 && ramp[30] == (48000, 33271) && ramp[15].1 == py.whole(33271.0 * std.f64.log1p(0.5) / std.f64.log1p(1.0))
+}
+
+test "bad settings are refused before any work" {
+    let refused = { doc: str, why: str =>
+        let got = try shape_of(std.json.Value.parse(doc) ?? std.json.Value.Null)
+        if got is .Err(e) { e.why == why } else { false }
+    }
+    assert refused("{\"duration\":1,\"rate\":0}", "Invalid playback rate: 0.0")
+    assert refused("{\"rate\":1}", "Missing required duration in audio process settings")
+    assert refused("{\"duration\":-1}", "Invalid trim bounds: start=0.0, duration=-1.0")
+    assert refused("{\"duration\":1,\"voiceFilter\":\"robot\"}", "Unknown voice filter: robot")
+    assert !refused("{\"duration\":1,\"voiceFilter\":\"none\"}", "")
+}

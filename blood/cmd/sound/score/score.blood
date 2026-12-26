@@ -40,10 +40,14 @@ pub struct Score {
     /// How long the film is before and after its timing edits.
     source_end: f64
     end: f64
+    /// `end` as the film's files write it.
+    end_shown: str
     /// From the timing edits: where the voice speaks, the old voice file's own timeline, and the camera's clock.
     voice: Option<Vec<Span>>
     legacy_timeline: std.json.Value
     camera_clock: std.json.Value
+    /// The camera's keys, once something asked for them.
+    keys: Option<Keys>
 }
 
 priv fn halt(f: Fault) -> args.Halt { stop(f.why) }
@@ -134,9 +138,11 @@ pub fn Score.read(given: Option<std.json.Value>) -> Score needs { std.sys.Fs } f
         live_lanes: false
         source_end
         end: source_end
+        end_shown: shown_end(get(edit, "end"), source_end)
         voice: .None
         legacy_timeline: std.json.Value.Null
         camera_clock: std.json.Value.Null
+        keys: .None
     }
 }
 
