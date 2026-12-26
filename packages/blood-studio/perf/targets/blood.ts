@@ -8,15 +8,30 @@ const images = `$visibleImagesDone('#portals > img')`;
 const field = `$q('#access input')`;
 const go = (path: string, ready: string) => ({ eval: `location.hash = '#/${path}'`, done: { ready } });
 
+/** Counts the WebGL contexts that are alive: a room that was left has to give its own back. */
+export const CONTEXTS = `(() => {
+  const made = [];
+  for (const { prototype } of [HTMLCanvasElement, OffscreenCanvas]) {
+    const get = prototype.getContext;
+    prototype.getContext = function (type, ...rest) {
+      const context = get.call(this, type, ...rest);
+      if (context && /webgl/.test(type) && !made.includes(context)) made.push(context);
+      return context;
+    };
+  }
+  window.__contexts = () => made.filter((context) => !context.isContextLost()).length;
+})();`;
+
 const FOLDERS = ["Camera", "People", "Motion", "Animals", "Everything"];
 const DANCES = ["The Floss", "Take the L", "Fresh", "Hype", "Scenario"];
 
 const blood: Target = {
   id: "blood",
   url: "http://127.0.0.1:8791/",
-  usable: `document.documentElement.dataset.ready && ${cards}.length >= 24 && ${images}`,
+  screen: `document.documentElement.dataset.ready && ${cards}.length >= 12`,
+  usable: `document.documentElement.dataset.ready && ${cards}.length >= 12 && ${images}`,
   appReady: `document.documentElement.dataset.ready`,
-  inject: `window.__wheel = 0; addEventListener('wheel', (e) => { window.__wheel += e.deltaY }, { capture: true, passive: true });`,
+  inject: `${CONTEXTS} window.__wheel = 0; addEventListener('wheel', (e) => { window.__wheel += e.deltaY }, { capture: true, passive: true });`,
   scenarios: [
     {
       id: "switchCategory",
@@ -44,6 +59,13 @@ const blood: Target = {
           },
         };
       },
+    },
+    {
+      id: "leaveStage",
+      reps: 1,
+      prepare: [go("in/Motion/Dances", `${pressed("Dances")} && ${label(DANCES[0]!)}`), { tap: rect(DANCES[0]!), done: { stage: `window.__contexts() > 0` } }],
+      step: () => ({ eval: `document.body.dispatchEvent(new KeyboardEvent('keydown')); location.hash = '#/'`, done: { result: `!${label("Copy for AI")} && ${cards}.length > 0` } }),
+      after: { webglContextsLeft: `new Promise((done) => setTimeout(() => done(window.__contexts()), 12_000))` },
     },
     {
       id: "search",

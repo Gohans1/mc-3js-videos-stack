@@ -487,3 +487,48 @@ test "acting modules say what one sees, and helpers are left out" {
         assert c.sets[0].problems.len() == 1
     }
 }
+
+/// A catalog on a computer that has cached nothing yet, as the server opens it.
+priv fn first_start() -> catalog.Catalog needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed } {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let pass = catalog.Pass { mode: .Held }
+    catalog.load_sources(mut c, mut pass)?
+    c.missing = std.mem.take(mut pass.missing)
+    c.order = std.mem.take(mut pass.seen)
+    c
+}
+
+test "a sound is found and played while nothing else is read, and after all else failed" {
+    // No program starts here, so every source that needs one fails.
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv, std.sys.Process.Test } {
+        std.sys.Fs.make_dir_all("repo/vault/sound/doors")?
+        std.sys.Fs.make_dir_all("cache")?
+        std.sys.write_text("repo/vault/sound/doors/door-slam.wav", "")?
+        std.sys.write_text("cache/roots.json", "")?
+        let c = first_start()?
+        let reader = first_start()?
+        assert c.len() == 0 && c.missing.len() == c.order.len()
+        let wanted = c.wanted()
+        assert wanted.len() == c.missing.len() && wanted[0] == "sounds"
+        assert wanted[wanted.len() - 1].starts_with("export-")
+
+        c.take(reader.read_source("sounds")?)
+        assert c.missing.len() == wanted.len() - 1
+        let found = c.query(protocol.Query { q: "door slam" })
+        assert found.total == 1 && found.items[0].audio
+        assert c.get(found.items[0].uid) is .Some(slam) && slam.record.preview.audio == "repo/vault/sound/doors/door-slam.wav"
+
+        for name in c.wanted() { c.take(reader.read_source(name)?) }
+        assert c.missing.is_empty() && c.query(protocol.Query { q: "door slam" }).total == 1
+        let failed: u64 = 0
+        for i in 0..c.sets.len() {
+            // The listing keeps the registry's order, whatever was read first.
+            assert c.sets[i].name == c.order[i]
+            for problem in c.sets[i].problems { if problem.message.starts_with("export failed") { failed += 1 } }
+        }
+        assert failed > 5
+    }
+}

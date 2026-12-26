@@ -127,4 +127,26 @@ describe("viewer session", () => {
     expect(error?.type === "error" && error.reason).toBe("There is nothing to look at here yet.");
     expect(notices.at(-1)?.details).toContain("bun run find --show p:1");
   });
+
+  test("leaving an item, or opening one that is only a picture, gives the graphics card back", async () => {
+    const seen: string[] = [];
+    const slow = slowKind();
+    const session = createSession({
+      kinds: [slow.kind],
+      surfaces: { ...surfaces, rest: () => void seen.push("rest") },
+      apiBase: "",
+      emit: () => {},
+    });
+    session.send({ type: "show", record: record("a") });
+    await settle();
+    slow.gates.get("a")!.done();
+    await settle();
+    expect(seen).toEqual([]);
+    session.send({ type: "clear" });
+    expect(seen).toEqual(["rest"]);
+    expect(slow.log).toContain("a:dispose");
+    session.send({ type: "show", record: { uid: "p", kind: "look", title: "Picture" }, options: { poster: "p.webp" } });
+    await settle();
+    expect(seen).toEqual(["rest", "rest"]);
+  });
 });
