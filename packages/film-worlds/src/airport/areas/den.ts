@@ -32,9 +32,9 @@ export const DEN_SPEC: AreaSpec = {
   eye: [2, 1.4, 2.4],
   spacing: 0.75,
   exposure: { day: 12, sunset: 5.5, night: 2.4 },
-  dark: 3.4,
+  dark: 10,
   live: { centre: [2, 0, -14], radius: 26 },
-  outside,
+  outside: { ...outside, night: { ...outside.night, sky: { ...OUTSIDE.night.sky!, strength: 0.05 }, spots: [{ at: [8, 3.4, -9], to: [2.1, 1.4, 0], candela: 26, colour: [1, 0.78, 0.5], angle: 0.3 }] } },
 };
 
 const { width: W, depth: D, height: H } = DEN;

@@ -76,7 +76,9 @@ function liveLights(area: Area): (THREE.DirectionalLight | THREE.SpotLight)[] {
     light.target.position.set(...s.to).add(area.group.position);
     if (s.shadow !== false) {
       Object.assign(light.shadow.camera, { near: 1, far: 140 });
-      setShadow(light, 2048, 0.03);
+      const size = s.angle < 0.4 ? 4096 : 2048;
+      const reach = light.position.distanceTo(light.target.position);
+      setShadow(light, size, Math.min(0.03, (3.6 * Math.tan(s.angle) * reach) / size));
     }
     out.push(light);
   }

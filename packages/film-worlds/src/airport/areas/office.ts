@@ -19,9 +19,9 @@ export const OFFICE_SPEC: AreaSpec = {
   eye: [2.4, 1.5, 3],
   spacing: 0.9,
   exposure: { day: 2, sunset: 1.9, night: 1.9 },
-  dark: 3,
+  dark: 15,
   live: { centre: [3, -2, -8], radius: 22 },
-  outside: { ...OUTSIDE, day: { ...OUTSIDE.day, sky: { ...OUTSIDE.day.sky!, strength: 2.5 } } },
+  outside: { ...OUTSIDE, day: { ...OUTSIDE.day, sky: { ...OUTSIDE.day.sky!, strength: 2.5 } }, night: { sky: { ...OUTSIDE.night.sky!, strength: 0.05 }, spots: [{ at: [13, 7, -18.3], to: [2.7, 1.5, 0], candela: 110, colour: [1, 0.78, 0.5], angle: 0.24 }] } },
 };
 
 const { width: W, depth: D, height: H } = BUREAU;
@@ -44,6 +44,7 @@ const WINDOWS = [[0.75, 2.35], [3.05, 4.65]] as const;
 function shell(k: Kit) {
   k.floor("carpetTile#59605f", 0, 0, W, D, 0);
   tileCeiling(k, 0, 0, W, D, H, "#d6d2c6");
+  k.box("wall#b9b3a4", W + 0.4, 0.2, D + 0.4, W / 2, H + 0.1, D / 2, { bevel: 0 });
   panelLamp(k, 1.2, 0.6, 3.3, H - 0.012, 2.1, 7);
   panelLamp(k, 1.2, 0.6, 1.5, H - 0.012, 2.7, 7);
   k.wall("wall#c9c3b2", -0.1, 0, W + 0.1, 0, 0, H + 0.1, 0.24, WINDOWS.map(([a, b]) => ({ u0: a + 0.1, u1: b + 0.1, v0: 0.92, v1: 2.35 })));

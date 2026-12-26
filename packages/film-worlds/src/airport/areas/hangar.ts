@@ -13,13 +13,14 @@ import { clipboard, gloveBox, laptop, radio, sprayBottle, wasteBin, wornFloor } 
 import { entrySeen } from "../things/entry";
 import { cartonStack, racking } from "../things/goods";
 import { binders, monitor, mug, papers, workDesk } from "../things/office";
-import { groundPower } from "../things/ramp";
+import { groundPower, lightMast } from "../things/ramp";
 import { taskChair } from "../things/security";
 import { passengerStairs } from "../things/vehicles";
 import { plant } from "../things/woods";
 import { benchGrinder, brakeStack, partsBins, platform, pumpBody, toolBoard, toolChest, vice } from "../things/workshop";
 
 export const HANGAR = { half: 24, depth: 56, height: 17, door: 13.8, plane: [0, 9] } as const;
+const MASTS = [[-27, -50], [31, -50]] as const;
 
 export const HANGAR_SPEC: AreaSpec = {
   name: "hangar",
@@ -34,7 +35,7 @@ export const HANGAR_SPEC: AreaSpec = {
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.0009 } },
     sunset: { ...OUTSIDE.sunset, haze: { colour: "#c98f6a", density: 0.0014 } },
-    night: { ...OUTSIDE.night, haze: { colour: "#07090d", density: 0.0014 } },
+    night: { ...OUTSIDE.night, spots: MASTS.map(([x, z]) => ({ at: [x, 17.6, z + 0.4], to: [x * 0.2, 0, 8], candela: 2200, colour: [1, 0.93, 0.8], angle: 0.8 })), haze: { colour: "#07090d", density: 0.0014 } },
   },
 };
 
@@ -144,6 +145,7 @@ function roof(k: Kit) {
 
 function outside(k: Kit) {
   openField(k);
+  for (const [x, z] of MASTS) k.at(x, 0, z, 0, () => lightMast(k));
   k.box("paint#d8a512", 0.18, 0.003, 70, PX, -0.0095, -35.5, { bevel: 0 });
 }
 

@@ -19,7 +19,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 
 - **haze** Haze over distance: colour and density per metre.
 - **mood** Dimmer and tint of the lamps drawn with "mood<n>" keys, such as cabin lighting.
-- **dark** Exposure of the state with the room's lamps off; an area without it has no such state. Off are the lamps drawn with "room<n>" and "mood<n>"; "glow<n>" is what nobody switches: yard lamps, indicators. Its light is baked as `<area>-dark`.
+- **dark** Exposure of the state with the room's lamps off; an area without it has no such state. Off are the lamps drawn with "room<n>" and "mood<n>"; "glow<n>" is what nobody switches: yard lamps, indicators. Its light is baked as `<area>-dark`. A room with its lamps off still needs a light of its own outside: a street lamp or flood lamp as a night `spot` that falls through the window (office, den, hangar). The sky at night and the lit windows opposite give a five-hundredth of that, which draws black.
 - **OUTSIDE** Sun and sky shared by every area with windows. x and z follow the site plan: airside is -z.
 - **room** Inside size of the room in its own metres, used to place light probes and fit reflections.
 - **probes** Where people and loose things get their light, when that reaches past the room: a yard or pavement before its doors.
@@ -28,7 +28,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **eye** Where the reflection picture is taken, at about eye height in the open.
 - **near** Nearest and farthest metres a camera must draw here; 0.05 and 600 when left out.
 - **screens** Brightness of screens and lit signs, times their own. Left out, they are turned down where the exposure is high, as real ones are in the dark, so that a white page is never drawn brighter than 1.5.
-- **shadow** A spot with `shadow: false` is a small lamp near what it lights, such as a reading lamp. Shadow maps cost every material a texture slot, so only the few big lamps get one.
+- **shadow** A spot with `shadow: false` is a small lamp near what it lights, such as a reading lamp. Shadow maps cost every material a texture slot, so only the few big lamps get one. A narrow spot is one that shines through a window: it gets a map of 4096, fine enough for the slats of a blind.
 - **spacing** Metres between light probes for people and loose things.
 - **exposure** Brings the picture to a normal level; the baked light keeps real ratios between lamps, windows and shade.
 - **live** The box in which the sun casts shadows. Left out, it is drawn round the room; give it where things in the sun stand outside the room, such as a yard behind open doors. Sun and spots are live in every area, so that people and loose things have a sunlit side and a shadow; the bake holds only what they bounce.
