@@ -1,10 +1,10 @@
 /// `mc reference`: each kind of work is one file of this folder.
 namespace reference
 
-priv fn answer(argv: Vec<str>) -> u8
+/// `here` is the folder the command runs in.
+priv fn answer(argv: Vec<str>, here: str) -> u8
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
 {
-    let here = std.sys.cwd()?
     let rest: Vec<str> = [argv[i].clone() for i in 1..argv.len()]
     match argv.get_cloned(0) ?? "" {
         "inspect" => return inspect(rest, here)?,
@@ -19,7 +19,7 @@ priv fn answer(argv: Vec<str>) -> u8
 }
 
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } {
-    try { answer(std.os.args())? } catch {
+    try { answer(std.os.args(), std.sys.Fs.resolve(".")?)? } catch {
         args.Halt { code, out, err } => args.halted(code, out, err),
         std.sys.IoError { kind, path } => args.io_failed(kind, path),
     }

@@ -1,0 +1,226 @@
+/// The command on small videos made here.
+namespace reference
+
+priv struct Said { code: u8, out: str, err: str }
+
+/// `reference <words>` typed in the folder `here`.
+priv fn run(here: str, words: Vec<str>) -> Said needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random } fails { std.Malformed } {
+    provide { std.sys.Stdio.Capture } {
+        let (code, more) = try { (answer(words, here)?, "") } catch {
+            args.Halt { code, out, err } => (code, "$out$err"),
+            std.sys.IoError { path, .. } => (1u8, "could not use $path"),
+        }
+        Said { code, out: std.sys.Stdio.Capture.stdout_text()?, err: "${std.sys.Stdio.Capture.stderr_text()?}$more" }
+    }
+}
+
+priv fn ff(words: Vec<str>) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    let all: Vec<str> = ["-v", "error", "-y"]
+    all.append_cloned(words)
+    let _ = ffmpeg.run("ffmpeg", all, 60)?
+}
+
+/// A video of `seconds` from an FFmpeg source, with a tone when `tone` is not 0.
+priv fn clip(file: str, source: str, seconds: u64, tone: u64) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError } {
+    std.sys.Fs.make_dir_all(js.path.parent(file))?
+    let words: Vec<str> = ["-f", "lavfi", "-i", source.clone()]
+    if tone > 0 { words.append_move(["-f", "lavfi", "-i", "sine=f=$tone:d=$seconds"]) }
+    words.append_move(["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"])
+    if tone > 0 { words.append_move(["-c:a", "aac"]) }
+    words.push(file.clone())
+    ff(words)?
+}
+
+priv fn put(file: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(js.path.parent(file))?
+    std.sys.write_text(file, text)?
+}
+
+/// The size of a file's picture, `320x208`.
+priv fn size_of(file: str) -> str needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    std.text.from_utf8_lossy(ffmpeg.run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", file.clone()], 60)?.out).trim().clone()
+}
+
+/// What the Studio's JavaScript says, for it reads what this command writes: `code` uses `video` and `compare`, the modules.
+priv fn studio_says(here: str, code: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { repo.Missing, std.sys.IoError } {
+    let folder = js.path.posix(js.path.resolve(repo.root()?, "packages/live-studio/src"))
+    let cmd = std.sys.command("bun")
+    cmd.args = ["-e", "import * as video from ${std.json.encode("file:///$folder/video.mjs")}; import * as compare from ${std.json.encode("file:///$folder/compare-videos.mjs")}; const dir = ${std.json.encode(js.path.posix(here))}; const row = (path) => compare.listCompareVideos(dir).videos.find((v) => v.path === path); console.log(JSON.stringify($code));"]
+    cmd.cwd = here.clone()
+    let done = std.sys.Process.run_status(cmd)?
+    assert done.status is .Code { code: 0 }
+    done.stdout.trim().clone()
+}
+
+priv fn record(video: str, start: Option<str>) needs { std.sys.Fs } fails { std.json.Bad, std.sys.IoError } {
+    let doc = std.json.object()
+    doc.push("samples", std.json.Value.parse("1")?)
+    if start is .Some(second) { doc.push("start", std.json.Value.parse(second)?) }
+    studio.write_record(video, doc)?
+}
+
+test "help is given, and words that make no sense write nothing" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-reference-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        assert run(here, ["--help"])?.code == 0
+        let wrong: Vec<Vec<str>> = [
+            [], ["study"], ["compare", "a.mp4"], ["study", "missing.mp4"], ["study", "a.mp4", "--minutes", "0"]
+            ["study", "a.mp4", "--typo"], ["timecode", "--unknown"], ["sidebyside", "a.mp4"]
+        ]
+        for words in wrong { assert run(here, words.clone())?.code == 2 }
+        assert !run(here, ["timecode", "--help"])?.out.contains("--allow-no-blur")
+        assert std.sys.Fs.list(here)?.is_empty()
+    }
+}
+
+test "frames go into lists without the draft's strip, and a list is cut again" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-reference-frames-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        put("$here/package.json", "{\"name\":\"draft\",\"live-studio\":{\"ratio\":\"16:9\"}}")?
+        let draft = "$here/renders/draft_video.mp4"
+        clip(draft, "color=c=navy:s=320x220:r=10:d=1", 1, 0)?
+        record(draft, .None)?
+        let r = run(here, ["frames", draft, "--fps", "5", "--label", "OURS", "--out", "$here/batches"])?
+        assert r.code == 0 && r.err.contains("--samples 1")
+        let folders = std.sys.Fs.list("$here/batches")?
+        assert folders.len() == 1
+        let images = files.read("$here/batches/${folders[0].name}/list.txt")?.trim().split("\n")
+        assert images.len() == 5
+        for file in images { assert is_file(file) }
+        assert size_of(images[0])? == "320x208"
+        clip("$here/renders/span_10-12.mp4", "color=c=navy:s=160x90:r=10:d=1", 1, 0)?
+        let outside = run(here, ["frames", "renders/span_10-12.mp4", "--range", "0,1", "--fps", "5", "--out", "$here/batches"])?
+        assert outside.code == 2 && outside.err.contains("outside the video window")
+        let stills = [js.path.resolve(here, name) for name in ["f000021.jpg", "f000022.jpg", "f000023.jpg"]]
+        for file in stills { put(file, "existing frame")? }
+        put("$here/list-002.txt", "${std.text.join(stills, "\r\n")}\r\n")?
+        let again = run(here, ["frames", "--relist", "$here/list-002.txt", "--batch-size", "2"])?
+        assert again.code == 0
+        let lists: Vec<Vec<str>> = []
+        for line in again.out.lines() {
+            let word = line.trim()
+            if word.contains("list-") && word.ends_with(".txt") && is_file(word) { lists.push(files.read(word)?.trim().split("\n")) }
+        }
+        assert lists == [[stills[0].clone(), stills[1].clone()], [stills[2].clone()]]
+    }
+}
+
+/// Where the reports of a run lie.
+priv fn reports_of(r: Said) -> str {
+    for line in r.err.lines() { if (try line.find("Reports: ")) is .Ok(at) { return line[at + 9..].trim().clone() } }
+    ""
+}
+
+test "a study finds the cut and keeps earlier reports, and a comparison claims no pass" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-reference-study-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        let video = "$here/clip with spaces.mkv"
+        ff(["-f", "lavfi", "-i", "color=black:s=128x72:r=30:d=2,drawbox=color=white:t=fill:enable='gte(t,1)'", "-c:v", "ffv1", video.clone()])?
+        let first = run(here, ["study", video])?
+        assert first.code == 0
+        let cuts = js.json.get(js.json.get(std.json.Value.parse(files.read("${reports_of(first)}/study.json")?)?, "picture"), "cuts")
+        assert std.json.encode(cuts) == "[{\"at\":1,\"frame\":30}]"
+        let second = run(here, ["study", video])?
+        assert second.code == 0 && reports_of(second) != reports_of(first) && is_file("${reports_of(first)}/study.json")
+        let both = run(here, ["compare", video, video, "--out", "$here/comparison output"])?
+        assert both.code <= 1 && std.text.lower("${both.out}${both.err}").contains("not a quality gate")
+    }
+}
+
+test "a timecode goes on a copy, 720 wide unless --full" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-reference-timecode-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        let video = "$here/references/ref.mp4"
+        clip(video, "testsrc2=s=1080x1920:r=15:d=1", 1, 440)?
+        let before = std.sys.Fs.read(video)?
+        assert run(here, ["timecode", "references/ref.mp4"])?.code == 0
+        assert std.sys.Fs.read(video)? == before
+        let small = size_of("$here/renders/reference/ref_timecode.mp4")?.split("x")
+        assert small[0] == "720" && std.num.parse_u64(small[1])? > 1280
+        assert run(here, ["timecode", video, "--full", "--out", "$here/full.mp4"])?.code == 0
+        let full = size_of("$here/full.mp4")?.split("x")
+        assert full[0] == "1080" && std.num.parse_u64(full[1])? > 1920
+    }
+}
+
+priv fn sound_hash(file: str) -> Vec<u8> needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    ffmpeg.run("ffmpeg", ["-v", "error", "-i", file.clone(), "-map", "0:a", "-c", "copy", "-f", "md5", "-"], 60)?.out
+}
+
+test "two videos side by side are found by the Studio, which sees when one changed" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-reference-pair-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        put("$here/package.json", "{\"name\":\"pair\",\"live-studio\":{\"ratio\":\"9:16\"}}")?
+        let draft = "$here/renders/draft.mp4"
+        clip("$here/references/ref.mp4", "color=c=#cc2020:s=180x320:r=15:d=1", 1, 440)?
+        clip(draft, "color=c=#2040cc:s=180x356:r=15:d=1,drawbox=x=0:y=320:w=180:h=36:color=black:t=fill", 1, 880)?
+        let r = run(here, ["sidebyside", "references/ref.mp4", "renders/draft.mp4"])?
+        assert r.code == 0 && r.out.contains("stripped draft bar") && r.out.contains("hstack REF | OURS")
+        let out = "renders/reference/ref_vs_draft.mp4"
+        assert sound_hash("$here/$out")? == sound_hash(draft)?
+        let same = "(({ compareOurs, compareReferenceInput }, id) => [Bun.deepEquals(compareOurs, { path: 'renders/draft.mp4', ...id('renders/draft.mp4') }), Bun.deepEquals(compareReferenceInput, { path: 'references/ref.mp4', ...id('references/ref.mp4') })])(video.readRenderEvidence(dir + '/$out'), (f) => video.renderIdentity(dir + '/' + f))"
+        assert studio_says(here, same)? == "[true,true]"
+        assert studio_says(here, "[row('$out').layout, row('$out').referencePath]")? == "[\"hstack\",\"references/ref.mp4\"]"
+        assert studio_says(here, "await compare.probeCompareVideo(dir, '$out').then((p) => [p.ok, p.layout])")? == "[true,\"hstack\"]"
+        let chunk = "renders/chunks/c0.mp4"
+        std.sys.Fs.make_dir_all("$here/renders/chunks")?
+        let _ = std.sys.Fs.copy_file(draft, "$here/$chunk")?
+        assert run(here, ["sidebyside", "references/ref.mp4", chunk, "--short-edge", "144"])?.code == 0
+        let stale = "[row('renders/reference/ref_vs_c0.mp4').staleReason?.includes('$chunk') ?? null, row('$chunk') ?? null]"
+        assert studio_says(here, stale)? == "[null,null]"
+        std.sys.Fs.write("$here/$chunk", std.sys.Fs.read("$here/$out")?)?
+        assert studio_says(here, stale)? == "[true,null]"
+    }
+}
+
+test "a pair that fails or runs out of time leaves the earlier one" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-reference-kept-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        let video = "$here/references/ref.mp4"
+        clip(video, "color=c=#cc2020:s=180x320:r=15:d=1", 1, 440)?
+        let kept = "$here/kept.mp4"
+        put(kept, "prior-bytes")?
+        std.sys.Fs.make_dir_all("$kept.review.json")?
+        assert run(here, ["sidebyside", video, video, "--out", kept])?.code == 1
+        assert files.read(kept)? == "prior-bytes"
+        std.sys.Fs.remove_tree("$kept.review.json")?
+        ff(["-stream_loop", "120", "-i", video, "-c", "copy", "$here/long.mp4"])?
+        std.sys.Fs.make_dir_all("$here/tmp")?
+        let patch = std.sys.EnvPatch.new().set("TEMP", "$here/tmp")?.set("TMP", "$here/tmp")?.set("TMPDIR", "$here/tmp")?
+        provide { std.sys.Env.Overlay(patch) } {
+            assert run(here, ["sidebyside", "$here/long.mp4", "$here/long.mp4", "--out", kept, "--minutes", "0.01"])?.code == 1
+        }
+        assert files.read(kept)? == "prior-bytes" && std.sys.Fs.list("$here/tmp")?.is_empty()
+    }
+}
+
+test "a span without motion blur is refused beside a reference unless that is allowed" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-reference-span-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        put("$here/package.json", "{\"name\":\"pair\",\"live-studio\":{\"ratio\":\"16:9\"}}")?
+        let span = "$here/renders/span_2-3.mp4"
+        clip(span, "color=c=#2040cc:s=320x180:r=15:d=1", 1, 880)?
+        clip("$here/references/wide.mp4", "color=c=#cc2020:s=320x180:r=15:d=4", 4, 440)?
+        record(span, .Some("2"))?
+        let words = ["sidebyside", "references/wide.mp4", span.clone(), "--audio", "ref", "--out", "$here/renders/reference/pair.mp4"]
+        let refused = run(here, words)?
+        assert refused.code == 2 && refused.err.contains("render clip --span 2,3 --samples 8") && !is_file("$here/renders/reference/pair.mp4")
+        words.push("--allow-no-blur")
+        assert run(here, words)?.code == 0
+        assert studio_says(here, "[row('renders/reference/pair.mp4').startSec, row('renders/reference/pair.mp4').layout]")? == "[2,\"vstack\"]"
+    }
+}
