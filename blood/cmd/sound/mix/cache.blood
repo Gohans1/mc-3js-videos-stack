@@ -107,21 +107,21 @@ priv fn Cache.stored_lengths(c: Cache) -> std.json.Value needs { std.sys.Fs, std
     if v.is_object() { v } else { object([]) }
 }
 
-/// The seconds of a sound file measured in an earlier run.
-pub fn Cache.length_of(mut c: Cache, path: str) -> Option<f64> needs { std.sys.Fs, std.sys.Stdio } {
+/// The seconds of a sound file measured in an earlier run `by` the same tools.
+pub fn Cache.length_of(mut c: Cache, path: str, by: str) -> Option<f64> needs { std.sys.Fs, std.sys.Stdio } {
     if c.lengths.is_none() { c.lengths = .Some(c.stored_lengths()) }
     if c.fresh { return .None }
     let .Ok(hash) = (try c.content_of(path)) else { return .None }
-    if c.lengths is .Some(known) { num_at(known, hash) } else { .None }
+    if c.lengths is .Some(known) { num_at(known, key([hash, by.clone()])) } else { .None }
 }
 
-pub fn Cache.keep_length(mut c: Cache, path: str, seconds: f64) needs { std.sys.Fs, std.sys.Stdio } {
+pub fn Cache.keep_length(mut c: Cache, path: str, by: str, seconds: f64) needs { std.sys.Fs, std.sys.Stdio } {
     let .Ok(hash) = (try c.content_of(path)) else { return }
     if !is_same_sound(path, hash) { return }
     // Another run may have added some since.
     let all = c.stored_lengths()
     if c.lengths is .Some(known) { all = with_all(all, known) }
-    all = with(all, hash, real(seconds))
+    all = with(all, key([hash, by.clone()]), real(seconds))
     c.put("lengths", std.json.encode(all))
     c.lengths = .Some(all)
 }
@@ -158,8 +158,9 @@ test "an entry comes back whole, and a spoiled one is made again" {
         std.sys.Fs.write("${dir.path()}/cache/a", b"hellp is not what was kept here, it is longer".to_vec())?
         assert c.get("a").is_none() && !std.sys.Fs.exists("${dir.path()}/cache/a")?
         std.sys.Fs.write("${dir.path()}/s.wav", b"sound".to_vec())?
-        c.keep_length("${dir.path()}/s.wav", 1.5)
+        c.keep_length("${dir.path()}/s.wav", "five", 1.5)
         let later = Cache.at(.Some("${dir.path()}/cache"))
-        assert later.length_of("${dir.path()}/s.wav") == Option.Some(1.5)
+        assert later.length_of("${dir.path()}/s.wav", "five") == Option.Some(1.5)
+        assert later.length_of("${dir.path()}/s.wav", "six").is_none()
     }
 }

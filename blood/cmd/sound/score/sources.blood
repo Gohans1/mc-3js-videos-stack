@@ -153,10 +153,11 @@ pub fn Score.resolved(mut s: Score, names: Vec<str>) -> std.json.Value needs { s
 pub fn Score.seconds(mut s: Score, name: str) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     if s.lengths.lookup(name) is .Some(known) { return known }
     let path = s.present(name)?
-    let kept = s.cache.length_of(path)
+    let by = s.maker()?
+    let kept = s.cache.length_of(path, by)
     let length = if kept is .Some(x) { x } else {
         let x = probed_seconds(path)?
-        s.cache.keep_length(path, x)
+        s.cache.keep_length(path, by, x)
         x
     }
     s.lengths.insert(name.clone(), length)

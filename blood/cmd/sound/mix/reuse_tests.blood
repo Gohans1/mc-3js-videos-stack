@@ -116,10 +116,12 @@ test "a sound's length is measured once for each content" {
         reuse_film(dir.path())?
         let hit = js.path.resolve(dir.path(), "sound/sfx/hit.wav")
         assert (opened(dir.path())?.seconds("hit")? - 0.4).abs() < 0.001
-        assert opened(dir.path())?.cache.length_of(hit).is_some()
+        let again = opened(dir.path())?
+        let by = again.maker()?
+        assert again.cache.length_of(hit, by).is_some()
         std.sys.Fs.remove(hit)?
         made_sound(dir.path(), "sound/sfx/hit.wav", "0:s=48000:d=0.8")?
-        assert opened(dir.path())?.cache.length_of(hit).is_none()
+        assert opened(dir.path())?.cache.length_of(hit, by).is_none()
         assert (opened(dir.path())?.seconds("hit")? - 0.8).abs() < 0.001
     }
 }
@@ -189,8 +191,42 @@ test "nothing made from a sound that changed meanwhile is kept" {
         std.sys.Fs.write(made, b"made".to_vec())?
         s.keep_clip(mut desk, Unmade { entry: "clip-x", source: hit.clone(), hash, settings: object([]), label: "hit" }, made)
         assert desk.has_changed && kept(dir.path(), "clip-").is_empty()
-        s.cache.keep_length(hit, 9.0)
-        assert s.cache.length_of(hit).is_none()
+        s.cache.keep_length(hit, "x", 9.0)
+        assert s.cache.length_of(hit, "x").is_none()
+    }
+}
+
+test "a cache folder that goes during a mix does not stop it" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-reuse-gone-")?
+        defer dir.close_quiet()
+        let c = Cache.at(.Some(js.path.resolve(dir.path(), "gone")))
+        c.put("a", b"x")
+        remove_folder(js.path.resolve(dir.path(), "gone"))
+        c.prune(KEEP_BYTES)
+        assert c.get("a").is_none()
+    }
+}
+
+test "listen's stems are made again when a sound or the program is another one" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("mc-reuse-stems-")?
+        defer dir.close_quiet()
+        reuse_film(dir.path())?
+        assert !opened(dir.path())?.stems()?.is_kept
+        assert opened(dir.path())?.stems()?.is_kept
+        // Same size and time: only the bytes tell.
+        let hit = js.path.resolve(dir.path(), "sound/sfx/hit.wav")
+        let was = std.sys.Fs.stat(hit)?
+        let bytes = std.sys.Fs.read(hit)?
+        for i in bytes.len() / 2..bytes.len() { bytes[i] = 0 }
+        std.sys.Fs.write(hit, bytes)?
+        let when = std.sys.FileTime.At(was.modified)
+        std.sys.Fs.set_times(hit, when, when)?
+        assert !opened(dir.path())?.stems()?.is_kept
+        let other = opened(dir.path())?
+        other.cache.made_by = .Some("other")
+        assert !other.stems()?.is_kept
     }
 }
 
