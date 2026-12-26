@@ -1,10 +1,8 @@
 /// The end of `mix`: level it, put it on the picture, and move everything into place at once.
 namespace sound
 
-priv fn whole(n: i64) -> std.json.Value { std.json.Value.parse("$n") ?? std.json.Value.Null }
-
 /// `size` and `mtimeMs`, as the review tools compare them.
-priv fn stamped(s: Stamp) -> Vec<(str, std.json.Value)> { [("size", whole(s.size.to_i64())), ("mtimeMs", whole(s.ms()))] }
+priv fn stamped(s: Stamp) -> Vec<(str, std.json.Value)> { [("size", py.int(s.size.to_i64())), ("mtimeMs", py.int(s.ms()))] }
 
 /// `renders/a.mp4` and `renders/a.mov` both have `renders/a.mp4.review.json` beside them.
 pub fn review_of(video: str) -> str {
@@ -201,7 +199,7 @@ priv fn Score.evidence(s: Score, o: Onto, used: Used, staged: Stamp, input: Stam
     let inputs: Vec<std.json.Value> = []
     let bind = { path: str, stamp: Option<Stamp> =>
         let row: Vec<(str, std.json.Value)> = [("path", text(path))]
-        if stamp is .Some(known) { row.append_move(stamped(known)) } else { row.push(("missing", std.json.Value.Bool { value: true })) }
+        if stamp is .Some(known) { row.append_move(stamped(known)) } else { row.push(("missing", boolean(true))) }
         object(row)
     }
     for (path, stamp) in used.files { inputs.push(bind(path, if s.documents.lookup(path) is .Some(read) { read } else { Option.Some(stamp) })) }

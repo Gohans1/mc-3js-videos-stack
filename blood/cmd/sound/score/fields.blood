@@ -48,7 +48,9 @@ priv fn listed(items: Vec<std.json.Value>) -> std.json.Value { std.json.Value.Li
 
 priv fn text(s: str) -> std.json.Value { std.json.Value.Str { value: s.clone() } }
 
-priv fn real(x: f64) -> std.json.Value { std.json.Value.from_f64(x) }
+priv fn real(x: f64) -> std.json.Value { py.real(x) }
+
+priv fn boolean(on: bool) -> std.json.Value { std.json.Value.Bool { value: on } }
 
 /// An object of these members.
 priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value {

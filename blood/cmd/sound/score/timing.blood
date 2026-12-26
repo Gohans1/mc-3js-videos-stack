@@ -43,7 +43,7 @@ pub fn Score.prepare(mut s: Score, choose: bool, keep_off: bool) needs { std.sys
     if !choose {
         // The edits write a length into every row; an option of another length still plays to its own end.
         let moved = s.rows("sfx")
-        for i in open { if i < moved.len() && has(moved[i], "length") { moved[i] = with(moved[i], "_auto_length", std.json.Value.Bool { value: true }) } }
+        for i in open { if i < moved.len() && has(moved[i], "length") { moved[i] = with(moved[i], "_auto_length", boolean(true)) } }
         s.audio = with(s.audio, "sfx", listed(moved))
     }
     s.voice = .Some([span_of(v) for v in list_at(result, "voiceIntervals")])

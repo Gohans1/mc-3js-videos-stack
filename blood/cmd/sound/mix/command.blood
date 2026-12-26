@@ -91,9 +91,9 @@ pub fn mix(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.s
     if argv.contains("-h") || argv.contains("--help") || (!argv.is_empty() && argv[0] == "help") { fail args.Halt { code: 0, out: "${MIX_HELP.trim()}\n" } }
     let is_fresh = argv.contains("--fresh")
     let ask = ask_of(argv.filter({ a => a != "--fresh" }))?
-    let home = try { Home.here()? } catch { std.sys.IoError { kind, .. } => fail stop("cannot read this folder: ${kind.message()}") }
+    let home = Home.of(".")?
     let video: Option<Video> = if ask is .Onto { video: named, .. } { .Some(video_of(home, named)?) } else { .None }
-    let s = if ask is .Measure { .. } { Score.read(.Some(object_in("Audio timeline stdin")?))? } else { Score.read(.None)? }
+    let s = if ask is .Measure { .. } { Score.read(home, .Some(object_in("Audio timeline stdin")?))? } else { Score.read(home, .None)? }
     s.cache.fresh = is_fresh
     match ask {
         .Resolve => resolve(s)?,
@@ -132,7 +132,7 @@ priv fn Score.measured(mut s: Score, kind: str, index: u64) -> std.json.Value
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
     let rows = s.rows(kind)
     if index >= rows.len() || !rows[index].is_object() { fail Fault { why: "$kind[$index] does not exist" } }
-    let .Some(c) = s.chosen_row(with(without(rows[index], "track"), "muted", std.json.Value.Bool { value: false }))? else { fail Fault { why: "Choose an audible sound option before normalizing" } }
+    let .Some(c) = s.chosen_row(with(without(rows[index], "track"), "muted", boolean(false)))? else { fail Fault { why: "Choose an audible sound option before normalizing" } }
     let is_bed = kind == "beds"
     let first = num_at(c, if is_bed { "from" } else { "at" })
     if !has(c, "name") || first.is_none() || !has(c, "gain") || (is_bed && !has(c, "to")) { fail Fault { why: "$kind[$index] is missing required clip fields" } }

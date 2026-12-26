@@ -4,9 +4,11 @@ namespace sound
 /// The film's folder, as the program was started in it and with its links resolved.
 pub struct Home { root: str, real: str }
 
-pub fn Home.here() -> Home needs { std.sys.Fs } fails { std.sys.IoError } {
-    let root = js.path.absolute(".")?
-    Home { root, real: js.path.resolve(std.sys.Fs.resolve(".")?, "") }
+/// The film in `folder`.
+pub fn Home.of(folder: str) -> Home needs { std.sys.Fs } fails { args.Halt } {
+    try { Home { root: js.path.absolute(folder)?, real: js.path.resolve(std.sys.Fs.resolve(folder)?, "") } } catch {
+        std.sys.IoError { kind, .. } => fail stop("cannot read $folder: ${kind.message()}"),
+    }
 }
 
 pub fn Home.at(h: Home, path: str) -> str { js.path.resolve(h.root, path) }

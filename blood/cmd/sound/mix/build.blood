@@ -144,7 +144,7 @@ priv fn Score.clips(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.V
     if with_voice && s.has_voice_file() {
         out.push(Clip {
             path: s.home.inside(VOICE_FILE, "Voice audio")?
-            settings: object([("dialogue", std.json.Value.Bool { value: true })])
+            settings: object([("dialogue", boolean(true))])
             at: 0.0, gain: num_at(s.audio, "voiceGain") ?? 0.0, start: 0.0, length: .Some(s.end), length_shown: s.end_shown.clone()
             loops: false, filters: [], reverb: .None
             timeline: if truthy(s.legacy_timeline) { s.legacy_timeline.clone() } else { std.json.Value.Null }
@@ -231,7 +231,7 @@ priv fn Score.add(mut s: Score, mut desk: Desk, c: Clip, end: f64, scene: Scene,
             length = .Some(left)
             length_shown = py.number(left)
         }
-        let settings = with(with(c.settings, "start", real(c.start)), "loop", std.json.Value.Bool { value: c.loops })
+        let settings = with(with(c.settings, "start", real(c.start)), "loop", boolean(c.loops))
         settings = with(settings, "duration", real(if c.timeline.is_null() { length ?? 0.0 } else { s.source_end }))
         if !c.timeline.is_null() { settings = with(settings, "timeline", c.timeline) }
         settings = shaping(settings)

@@ -1,0 +1,246 @@
+/// What a listener would notice, worked out from the momentary loudness of two stems: the voice alone and everything else.
+/// Every time is a heard second.
+namespace sound
+
+/// The voice this many LU over the rest is clear; under `LOST` its words may go unheard.
+const GOOD: f64 = 15.0
+const LOST: f64 = 8.0
+/// A hit rises this far over the quiet before it, in dB.
+const BURIED: f64 = 6.0
+/// A hit lies at most this far under the narration, in LU.
+const QUIET: f64 = 14.0
+
+@derive(Copy)
+pub struct Moment { at: f64, voice: f64, rest: f64 }
+
+/// A phrase and how far it stands over the rest.
+pub struct Phrase { from: f64, to: f64, voice: f64, rest: f64, margin: f64, verdict: str }
+
+/// A stretch where the rest is louder than the narration usually is.
+@derive(Copy)
+pub struct Louder { from: f64, to: f64, peak: f64, speaking: bool }
+
+/// The loudness changes by `change` at a cut.
+@derive(Copy)
+pub struct Jump { at: f64, change: f64 }
+
+/// An effect that is hard to hear, and by how much.
+pub struct Faint { at: f64, name: str, by: f64 }
+
+/// Where a one-shot is heard to hit after its `at`. Late: it is quiet until then; `skip` seconds of it can be left out.
+@derive(std.Json)
+pub struct Landing { off: f64, late: bool, skip: Option<f64> }
+
+/// An effect as it is placed.
+@derive(std.Json)
+pub struct Cue { at: f64, length: f64, name: str, landing: Option<Landing> }
+
+pub struct Heeded {
+    loudness: f64
+    voice: f64
+    phrases: Vec<Phrase>
+    louder: Vec<Louder>
+    jumps: Vec<Jump>
+    dead: Vec<Span>
+    ends_abruptly: bool
+    buried: Vec<Faint>
+    quiet: Vec<Faint>
+    cues: Vec<Cue>
+    length: f64
+    curve: Vec<Moment>
+}
+
+priv fn mean_of(levels: Vec<f64>) -> f64 { ffmpeg.power_mean(levels) }
+
+/// Where the narration speaks: within 20 LU of its own level, with gaps under 0.6 s joined.
+priv fn spoken(curve: Vec<Moment>, usual: f64) -> Vec<Span> {
+    let runs: Vec<Span> = []
+    for m in curve {
+        if m.voice < usual - 20.0 { continue }
+        let n = runs.len()
+        if n > 0 && m.at - runs[n - 1].to <= 0.6 { runs[n - 1].to = m.at } else { runs.push(Span { from: m.at, to: m.at }) }
+    }
+    // A reading looks 0.4 s back, so the speech began that much before the first loud one.
+    [Span { from: std.num.max(0.0, r.from - 0.4), to: r.to } for r in runs if r.to - r.from >= 0.3]
+}
+
+/// Long stretches cut at their quietest reading: with pauses under 0.6 s a whole film is one stretch, whose average hides a buried
+/// phrase.
+priv fn phrases(curve: Vec<Moment>, stretches: Vec<Span>) -> Vec<Span> {
+    let longest: f64 = 3.0
+    let out: Vec<Span> = []
+    for s in stretches {
+        let from = s.from
+        while s.to - from > longest {
+            let quietest: Option<Moment> = .None
+            for m in curve {
+                if m.at < from + longest / 2.0 || m.at > std.num.min(from + longest, s.to - 1.0) { continue }
+                if quietest is .Some(q) { if m.voice >= q.voice { continue } }
+                quietest = .Some(m)
+            }
+            let .Some(cut) = quietest else { break }
+            out.push(Span { from, to: cut.at })
+            from = cut.at
+        }
+        out.push(Span { from, to: s.to })
+    }
+    out
+}
+
+/// Effects that begin together are one hit.
+priv struct Hit { at: f64, length: f64, name: str }
+
+priv fn together(cues: Vec<Cue>) -> Vec<Hit> {
+    let out: Vec<Hit> = []
+    for c in cues {
+        let length = if c.length == 0.0 { 1.0 } else { c.length }
+        if out.find_index({ h => (h.at - c.at).abs() < 0.05 }) is .Some(i) {
+            out[i] = Hit { at: out[i].at, length: std.num.max(out[i].length, length), name: "${out[i].name} + ${c.name}" }
+        } else { out.push(Hit { at: c.at, length, name: c.name.clone() }) }
+    }
+    out
+}
+
+priv fn sorted(cues: Vec<Cue>) -> Vec<Cue> {
+    let out = cues.clone()
+    out.sort_by { (a: Cue, b: Cue) -> std.Ordering => if a.at < b.at { .Less } else if a.at > b.at { .Greater } else if a.length < b.length { .Less } else if a.length > b.length { .Greater } else { a.name.cmp(b.name) } }
+    out
+}
+
+/// The hits nobody hears: under the narration's usual level, or not over the quietest moment of the second before them.
+priv fn faint(curve: Vec<Moment>, hits: Vec<Hit>, usual: Option<f64>) -> (Vec<Faint>, Vec<Faint>) {
+    let (buried, quiet): (Vec<Faint>, Vec<Faint>) = ([], [])
+    for i in 0..hits.len() {
+        let h = hits[i].clone()
+        // In a run of hits the quiet is before the first of them.
+        let first = h.at
+        let j = i
+        while j > 0 && first - hits[j - 1].at <= 1.0 && h.at - hits[j - 1].at <= 8.0 { j -= 1; first = hits[j].at }
+        if first < 0.2 { first = h.at }
+        let before: Option<f64> = .None
+        let top: Option<f64> = .None
+        for m in curve {
+            if m.at >= first - 1.0 && m.at <= first - 0.1 { before = .Some(std.num.min(before ?? m.rest, m.rest)) }
+            // A reading still holds a short hit 0.4 s after its end.
+            if m.at >= h.at + 0.1 && m.at <= h.at + std.num.min(h.length, 1.0) + 0.4 { top = .Some(std.num.max(top ?? m.rest, m.rest)) }
+        }
+        let .Some(peak) = top else { continue }
+        let under = (usual ?? peak) - peak
+        if under > QUIET { quiet.push(Faint { at: py.round(h.at, 2), name: h.name, by: py.round(under, 1) }); continue }
+        let bed = before ?? ffmpeg.FLOOR
+        if bed > -70.0 && peak - bed < BURIED { buried.push(Faint { at: py.round(h.at, 2), name: h.name, by: py.round(peak - bed, 1) }) }
+    }
+    (buried, quiet)
+}
+
+priv fn louder_than(curve: Vec<Moment>, usual: f64) -> Vec<Louder> {
+    let out: Vec<Louder> = []
+    for m in curve {
+        if m.rest <= usual + 1.0 { continue }
+        let speaking = m.voice > -70.0
+        let peak = py.round(m.rest - usual, 1)
+        let n = out.len()
+        if n == 0 || m.at - out[n - 1].to > 0.5 || out[n - 1].speaking != speaking {
+            out.push(Louder { from: std.num.max(0.0, py.round(m.at - 0.4, 2)), to: py.round(m.at, 2), peak, speaking })
+        } else {
+            out[n - 1].to = py.round(m.at, 2)
+            out[n - 1].peak = std.num.max(out[n - 1].peak, peak)
+        }
+    }
+    out
+}
+
+/// Judges the two stems, `voice` and `rest`, around the film's `cuts` and effects.
+pub fn heed(voice: Vec<ffmpeg.Reading>, rest: Vec<ffmpeg.Reading>, cuts: Vec<f64>, cues: Vec<Cue>, duration: f64) -> Heeded {
+    let curve: Vec<Moment> = [Moment { at: voice[i].at, voice: voice[i].level, rest: rest[i].level } for i in 0..std.num.min(voice.len(), rest.len())]
+    let talk: Vec<f64> = [m.voice for m in curve if m.voice > -70.0]
+    let usual = mean_of(talk)
+    let all: Vec<f64> = [10.0 * (std.f64.pow(10.0, m.voice / 10.0) + std.f64.pow(10.0, m.rest / 10.0)).log10() for m in curve]
+    let loud: Vec<f64> = [x for x in all if x > -70.0]
+    let whole = mean_of(loud)
+    let said: Vec<Phrase> = []
+    if !talk.is_empty() {
+        for p in phrases(curve, spoken(curve, usual)) {
+            let v = mean_of([m.voice for m in curve if m.at >= p.from && m.at <= p.to])
+            let r = mean_of([m.rest for m in curve if m.at >= p.from && m.at <= p.to])
+            let margin = v - r
+            let verdict = if margin < LOST { "lost" } else if margin < GOOD { "thin" } else { "clear" }
+            said.push(Phrase { from: py.round(p.from, 2), to: py.round(p.to, 2), voice: py.round(v, 1), rest: py.round(r, 1), margin: py.round(margin, 1), verdict })
+        }
+    }
+    let end = if curve.is_empty() { 0.0 } else { curve[curve.len() - 1].at }
+    let around = { a: f64, b: f64 => mean_of([all[i] for i in 0..all.len() if curve[i].at >= a && curve[i].at < b]) }
+    let jumps: Vec<Jump> = []
+    for c in cuts {
+        if c <= 0.6 || c >= end - 0.6 { continue }
+        let change = around(c + 0.4, c + 0.9) - around(c - 0.5, c)
+        if change.abs() > 6.0 { jumps.push(Jump { at: py.round(c, 2), change: py.round(change, 1) }) }
+    }
+    let dead: Vec<Span> = []
+    let since: Option<f64> = .None
+    for i in 0..all.len() {
+        let at = curve[i].at
+        if all[i] < whole - 30.0 { if since.is_none() { since = .Some(at) }; continue }
+        if since is .Some(from) { if at - from >= 2.0 { dead.push(Span { from: py.round(from, 2), to: py.round(at, 2) }) } }
+        since = .None
+    }
+    let tail = mean_of([m.rest for m in curve if m.at >= end - 0.3])
+    let ordered = sorted(cues)
+    let (buried, quiet) = faint(curve, together(ordered), if talk.is_empty() { .None } else { .Some(usual) })
+    Heeded {
+        loudness: py.round(whole, 1), voice: py.round(usual, 1), phrases: said, jumps, dead, buried, quiet, cues: ordered, length: duration
+        louder: if talk.is_empty() { [] } else { louder_than(curve, usual) }
+        ends_abruptly: !loud.is_empty() && tail > -70.0 && tail > whole - 15.0
+        curve: [Moment { at: m.at, voice: py.round(m.voice, 1), rest: py.round(m.rest, 1) } for m in curve]
+    }
+}
+
+/// Half a second of the film: the voice, the rest, and the rest at the last listen. `None` where nothing was measured.
+pub struct Row { from: f64, to: f64, voice: Option<f64>, rest: Option<f64>, was: Option<f64> }
+
+/// The two seconds either side of `at`.
+pub fn rows_around(curve: Vec<Moment>, at: f64, last: Vec<Moment>, duration: f64) -> Vec<Row> {
+    let mean = { points: Vec<Moment>, from: f64, to: f64, is_voice: bool =>
+        let levels: Vec<f64> = [if is_voice { p.voice } else { p.rest } for p in points if p.at > from && p.at <= to + 1e-9]
+        let out: Option<f64> = if levels.is_empty() { .None } else { .Some(py.round(mean_of(levels), 1)) }
+        out
+    }
+    let out: Vec<Row> = []
+    let from = at - 2.0
+    while from < at + 2.0 - 1e-9 {
+        let (a, b) = (std.num.max(0.0, from), std.num.min(duration, from + 0.5))
+        if a < b - 1e-9 { out.push(Row { from: py.round(a, 9), to: py.round(b, 9), voice: mean(curve, a, b, true), rest: mean(curve, a, b, false), was: mean(last, a, b, false) }) }
+        from += 0.5
+    }
+    out
+}
+
+priv fn steady(seconds: f64, level: |f64| -> f64) -> Vec<ffmpeg.Reading> {
+    [ffmpeg.Reading { at: py.round(i.to_f64() / 10.0, 9), level: level(i.to_f64() / 10.0) } for i in 1..=(seconds * 10.0).to_u64()]
+}
+
+test "a phrase under loud music is lost, and the music is named louder" {
+    let voice = steady(6.0, { t => if t > 1.0 && t <= 3.0 { -20.0 } else { -120.0 } })
+    let rest = steady(6.0, { t => if t > 4.0 { -120.0 } else { -18.0 } })
+    let h = heed(voice, rest, [4.0], [], 6.0)
+    assert h.phrases.len() == 1 && h.phrases[0].verdict == "lost" && h.phrases[0].margin == -2.0
+    assert h.phrases[0].from == 0.7 && h.phrases[0].to == 3.0
+    assert h.louder.len() == 3 && !h.louder[0].speaking && h.louder[1].speaking && h.louder[1].peak == 2.0
+    assert h.voice == -20.0 && !h.ends_abruptly && h.jumps.len() == 1
+}
+
+test "a hit is judged against the narration and the quiet before it" {
+    let voice = steady(8.0, { t => if t <= 1.0 { -20.0 } else { -120.0 } })
+    let rest = steady(8.0, { t => if t > 3.0 && t <= 3.5 { -38.0 } else if t > 6.0 && t <= 6.5 { -26.0 } else { -30.0 } })
+    let cue = { at: f64, name: str => Cue { at, length: 0.5, name, landing: .None } }
+    let h = heed(voice, rest, [], [cue(6.0, "thud"), cue(6.02, "crack"), cue(3.0, "tick")], 8.0)
+    assert h.buried.len() == 2 && h.buried[1].name == "thud + crack" && h.buried[1].by == 4.0
+    let far = heed(voice, steady(8.0, { t => -40.0 }), [], [cue(3.0, "tick")], 8.0)
+    assert far.quiet.len() == 1 && far.quiet[0].by == 20.0
+}
+
+test "the rows around a second stop at the film's ends" {
+    let curve: Vec<Moment> = [Moment { at: py.round(i.to_f64() / 10.0, 9), voice: -20.0, rest: -30.0 } for i in 1..=30]
+    let rows = rows_around(curve, 0.5, [], 3.0)
+    assert rows.len() == 5 && rows[0].from == 0.0 && rows[0].to == 0.5 && rows[0].voice == Option.Some(-20.0) && rows[0].was is .None
+}

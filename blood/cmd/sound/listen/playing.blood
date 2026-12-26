@@ -1,0 +1,76 @@
+/// What plays at a second, by file and row, as `bun run at` names it.
+namespace sound
+
+const AT_NS: u64 = 60_000_000_000
+
+/// Rows already asked for, by second.
+pub struct Playing { home: Home, known: Map<str, Vec<str>> }
+
+/// A second as `bun run at` takes it, without needless digits.
+pub fn row_time(second: f64) -> str {
+    let shown = py.fixed(std.num.max(0.0, second), 9)
+    shown.trim_end_matches("0").trim_end_matches(".").clone()
+}
+
+/// Asks for several seconds, four at a time.
+pub fn Playing.ask(mut p: Playing, seconds: Vec<f64>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    if !is_file(p.home.at("src/scene.ts")) { return }
+    let todo: Vec<str> = []
+    for x in seconds { let shown = row_time(x); if !p.known.contains_key(shown) && !todo.contains(shown) { todo.push(shown) } }
+    let film = p.home.root.clone()
+    let i: u64 = 0
+    while i < todo.len() {
+        let asked: Vec<str> = [todo.get_cloned(i + k) ?? "" for k in 0..4]
+        let (a, b, c, d) = all { rows_at(film, asked[0]), rows_at(film, asked[1]), rows_at(film, asked[2]), rows_at(film, asked[3]) }
+        p.known.insert(asked[0].clone(), a)
+        if !asked[1].is_empty() { p.known.insert(asked[1].clone(), b) }
+        if !asked[2].is_empty() { p.known.insert(asked[2].clone(), c) }
+        if !asked[3].is_empty() { p.known.insert(asked[3].clone(), d) }
+        i += 4
+    }
+}
+
+pub fn Playing.at(mut p: Playing, second: f64) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    p.ask([second])
+    p.known.lookup(row_time(second)) ?? []
+}
+
+/// In the middle of a stretch, or at its end when nothing plays there.
+pub fn Playing.during(mut p: Playing, from: f64, to: f64) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    let rows = p.at((from + to) / 2.0)
+    if rows.is_empty() { p.at(to - 0.05) } else { rows }
+}
+
+/// `bun run at` still runs on Bun: it reads the film's own code.
+priv fn rows_at(film: str, second: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if second.is_empty() { return [] }
+    let .Ok(root) = (try repo.root()) else { return [] }
+    let cmd = std.sys.command("bun")
+    cmd.args = [js.path.resolve(root, "scripts/at.ts"), second.clone(), "--json"]
+    cmd.cwd = film.clone()
+    cmd.timeout_ns = AT_NS
+    let .Ok(done) = (try std.sys.Process.run_status(cmd)) else { return [] }
+    rows_of(std.json.Value.parse(done.stdout) ?? std.json.Value.Null)
+}
+
+priv fn rows_of(doc: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    let sounds = list_at(doc, "sounds")
+    for s in sounds {
+        let picked = get(s, "picked").as_str() ?? ""
+        if truthy(get(s, "muted")) || picked == "off" { continue }
+        let name = get(s, "name").as_str() ?? ""
+        let shown = if picked.is_empty() || picked == name { name.clone() } else { "$name -> $picked" }
+        out.push("${get(s, "list").as_str() ?? ""}[${(num_at(s, "i") ?? 0.0).to_i64()}] $shown")
+    }
+    let line = get(get(doc, "narration"), "line")
+    if !line.is_null() && !sounds.any({ s => truthy(get(s, "narration")) }) { out.push("narration line ${py.repr(line)} (voice:cues)") }
+    out
+}
+
+test "rows are named as the timeline names them" {
+    let doc = std.json.Value.parse("{\"sounds\":[{\"list\":\"beds\",\"i\":0,\"name\":\"hum\",\"picked\":\"hum\"},{\"list\":\"sfx\",\"i\":2,\"name\":\"hit\",\"picked\":\"hit_b\"},{\"list\":\"sfx\",\"i\":3,\"name\":\"x\",\"muted\":true}],\"narration\":{\"line\":4}}")?
+    assert rows_of(doc) == ["beds[0] hum", "sfx[2] hit -> hit_b", "narration line 4 (voice:cues)"]
+    assert rows_of(std.json.Value.Null).is_empty()
+    assert row_time(12.0) == "12" && row_time(0.1 + 0.2) == "0.3" && row_time(-1.0) == "0" && row_time(35.25) == "35.25"
+}

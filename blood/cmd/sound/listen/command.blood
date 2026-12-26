@@ -1,0 +1,241 @@
+/// `listen`: what nobody notices in a mix until a viewer does, measured.
+namespace sound
+
+const LISTEN_HELP: str = """
+    Ears for an AI that cannot hear: the film's mix measured (EBU R128 / ITU-R BS.1770 through ffmpeg's ebur128), from two
+    stems the film's own mix graph renders (bun run mix, before the master limiter): the narration alone, and every
+    bed and sound effect without it. Run inside the film. Spatial cues that follow the scene render the stems every run.
+      bun run listen               where the voice is buried, sounds louder than the narration, a sound effect lands far
+                                   under the narration, level jumps at cuts, dead
+                                   air, an abrupt end, a sound that cancels in one speaker (mono); each with the second (bun run at <second> names the rows to change)
+                                   every fault also lands in renders/listen.json; the first run renders the stems (about a
+                                   second per film second), later runs take them from renders/mix_cache/ until the film's sounds change
+                                   renders/listen.json "hits" has every one-shot's `at` (where its file starts) and `lands` (where
+                                   it reaches half its peak, what is heard as the hit); LATE HIT flags one that is quiet until then
+      bun run listen --fresh       force a new render of the stems
+      bun run listen --final       use the current renders/final.mp4's duration and cut metadata; still measures pre-master stems
+      bun run listen --allow-abrupt-end  suppress the abrupt-end warning for intentional hard endings
+      bun run listen --sheet       spectrogram and events of the pre-master stems, with frames from the selected picture if available.
+                                   Writes renders/listen_sheet.png; add --at to limit the sheet to the same window.
+      bun run listen --at 35.2     the 2 s either side of one heard second using rolling 400 ms LUFS readings: the voice, the rest, what
+                                   plays, where each effect there hits, and the rest's level at the last listen, so a change shows what it did
+    Voice over the rest is a masking estimate: 15 LU is the target margin, below 8 LU flags a high risk. Use an audio
+    model or listen to the exported file to verify what the audience hears.
+    A sound effect may hit close to the voice (about 10 LU under), not over it; QUIET flags one more than 14 LU under (Cave Home's
+    approved mix kept all 60 hits within 13; the same mix with its track gains zeroed, sent back as too quiet, put 38 past 14).
+    Clips on a track with role "voice" count as the voice. Gains live in src/timeline/audio.json.
+    """
+
+const LISTEN_USE: str = "bun run listen [--sheet] [--at <second>] [--fresh] [--final] [--allow-abrupt-end] (--help for more)"
+const SHEET: str = "renders/listen_sheet.png"
+const FINAL: str = "renders/final.mp4"
+const DRAFT: str = "renders/draft.mp4"
+
+priv struct Asked { at: Option<f64>, sheet: bool, fresh: bool, final: bool, may_end_abruptly: bool }
+
+priv fn asked_of(argv: Vec<str>) -> Asked fails { args.Halt } {
+    let out = Asked { at: .None, sheet: false, fresh: false, final: false, may_end_abruptly: false }
+    let i: u64 = 0
+    while i < argv.len() {
+        let word = argv[i].clone()
+        i += 1
+        if word == "--at" || word.starts_with("--at=") {
+            let value = if word == "--at" { i += 1; argv.get_cloned(i - 1) ?? "" } else { word[5..].clone() }
+            out.at = .Some(args.second("--at", value, "heard", 0.0, std.f64.INFINITY)?)
+            continue
+        }
+        match word {
+            "--sheet" => { out.sheet = true },
+            "--fresh" => { out.fresh = true },
+            "--final" => { out.final = true },
+            "--allow-abrupt-end" => { out.may_end_abruptly = true },
+            _ => {
+                let is_option = word.starts_with("-")
+                let is_file = !is_option && (word.contains("/") || word.contains("\\") || [".mp4", ".mov", ".mkv", ".wav", ".webm"].any({ end => word.to_ascii_lowercase().ends_with(end) }))
+                fail bad_use("unknown ${if is_option { "option" } else { "word" }} $word${if is_file { " (did you mean --final or run without a path?)" } else { "" }}: $LISTEN_USE")
+            },
+        }
+    }
+    out
+}
+
+/// One run of `listen`.
+priv struct Listen {
+    asked: Asked
+    score: Score
+    /// How long the film is, and as its files write it. `--final` takes the encoded sound's own length.
+    duration: f64
+    duration_shown: str
+    /// The finished file as it was when the run began.
+    final_stamp: Option<Stamp>
+    context: Option<studio.Render>
+    playing: Playing
+}
+
+priv fn Listen.video(l: Listen) -> str { if l.asked.final { FINAL } else { DRAFT } }
+
+/// The length of a render's sound, or why it cannot be used.
+priv fn sound_length(home: Home, video: str, context: studio.Render) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault } {
+    let stem = if video == FINAL { "final" } else { "draft" }
+    if !is_file(home.at(video)) { fail Fault { why: "no mixed $stem; bun run mix renders/${stem}_video.mp4 makes it" } }
+    if context.trouble is .Some(why) { fail Fault { why } }
+    if context.why_stale() is .Some(why) { fail Fault { why } }
+    if !context.is_render() { fail Fault { why: "$video is outside the film render paths" } }
+    let doc = try { ffmpeg.probe(home.at(video), ["-select_streams", "a:0", "-show_entries", "stream=duration"], 30)? } catch { _ => std.json.Value.Null }
+    let length: Option<f64> = .None
+    for stream in list_at(doc, "streams") { if length.is_none() { length = py.float(get(stream, "duration").as_str() ?? "") } }
+    let seconds = length ?? 0.0
+    if !seconds.is_finite() || seconds <= 0.0 { fail Fault { why: "$video has no usable audio track; check it with media ffmpeg probe" } }
+    seconds
+}
+
+/// `listen` with these words.
+pub fn listen(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    if argv.contains("-h") || argv.contains("--help") || argv.get_cloned(0) == Option.Some("help") { fail args.Halt { code: 0, out: "${LISTEN_HELP.trim()}\n" } }
+    let asked = asked_of(argv)?
+    let home = Home.of(std.sys.Env.var("LIVE_PROJECT") ?? ".")?
+    if !is_file(home.at("src/scene.ts")) { fail bad_use("${home.root} has no src/scene.ts: run this inside a film (cd films/<name>)") }
+    let score = try { Score.read(home, .None)? } catch {
+        // Only a film without its sound timeline answers 2.
+        args.Halt { code, err, out } => {
+            if code != 2 { fail args.Halt { code, err, out } }
+            fail bad_use("${err.split(" here:")[0]}: the film has no sound yet (bun run find <words> picks some)")
+        },
+    }
+    score.cache.fresh = asked.fresh
+    let l = Listen { asked, duration: score.end, duration_shown: score.end_shown.clone(), final_stamp: .None, context: .None, playing: Playing { home, known: Map.new() }, score }
+    if asked.final { l.take_final()? }
+    l.score.ready(true)?
+    if !asked.final { l.duration = l.score.end; l.duration_shown = l.score.end_shown.clone() }
+    if asked.at is .Some(at) {
+        if at > l.duration { fail bad_use("--at ${py.general(at)} is outside the ${if asked.final { "final" } else { "film" }}: it is ${a2(l.duration)} s long (heard)") }
+    }
+    let job = studio.start(home.root, "listen", "Listening to the mix${if asked.at is .Some(at) { " at ${py.general(at)} s" } else { "" }}", studio.About { at: asked.at })
+    let halted: Option<args.Halt> = .None
+    try { let end = l.work()?; let _ = job.end(end.say, end.about) } catch {
+        h: args.Halt => { halted = .Some(h) },
+        f: Fault => { halted = .Some(stop("listen failed: ${f.why}")) },
+    }
+    if halted is .Some(h) {
+        let _ = job.end("Listening stopped: ${h.err.trim()}", studio.About { level: .Some(.Fail) })
+        fail h
+    }
+}
+
+/// Takes the clock of the finished video, which must be the current mix of the whole film.
+priv fn Listen.take_final(mut l: Listen) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let home = l.score.home.clone()
+    if (try stamp_of(home.at(FINAL))) is .Ok(stamp) { l.final_stamp = .Some(stamp) }
+    let context = studio.render_context(home.root, FINAL)
+    l.duration = try { sound_length(home, FINAL, context)? } catch { f: Fault => fail stop(f.why) }
+    l.duration_shown = py.number(l.duration)
+    if !context.has_mix_evidence || context.start() != 0.0 { fail stop("no matching mixer evidence for $FINAL; bun run mix renders/final_video.mp4 records it") }
+    l.context = .Some(context)
+}
+
+/// The studio's last line of the run.
+priv struct Finished { say: str, about: studio.About }
+
+priv fn Listen.work(mut l: Listen) -> Finished
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
+    let home = l.score.home.clone()
+    let folder = new_folder("listen-")?
+    defer remove_folder(folder)
+    std.sys.Stdio.eprintln("the narration and the rest as two stems (the film's own mix graph, about a second per film second the first time; kept until the sound changes) ...")
+    let stems = l.score.stems()?
+    if stems.is_kept { std.sys.Stdio.eprintln("  unchanged since the last listen: the kept stems (--fresh forces a fresh render)") }
+    let picture = if l.asked.final { FINAL } else { "renders/draft_video.mp4" }
+    let context = if l.context is .Some(known) { known.clone() } else { studio.render_context(home.root, picture) }
+    let cuts: Vec<f64> = [num(x) ?? 0.0 for x in list_at(context.cuts, "times")]
+    let has_cuts = keys_of(context.cuts).contains("times")
+    if get(context.cuts, "reason").as_str() is .Some(why) { std.sys.Stdio.eprintln(why) }
+    let (voice, rest) = all { curve_of(stems.voice, l.duration)?, curve_of(stems.rest, l.duration)? }
+    let got = heed(voice, rest, cuts, stems.cues, l.duration)
+    let peaks: Option<Peaks> = if l.duration < 0.4 { .Some(Peaks { to: l.duration, voice: peak_of(stems.voice, l.duration)?, rest: peak_of(stems.rest, l.duration)? }) } else { .None }
+    let is_whole = l.asked.at.is_none() && peaks.is_none()
+    let mono = if is_whole { in_one_speaker(stems, voice, rest, folder, l.duration)? } else { Mono { voice: 0.0, rest: 0.0, stretches: [] } }
+    let phone = if is_whole { on_a_phone(stems.rest, l.duration)? } else { Phone { low: ffmpeg.FLOOR, band: ffmpeg.FLOOR, why: .None } }
+    let is_current = context.is_render() && context.why_stale().is_none()
+    let sheet: Option<Vec<u8>> = if l.asked.sheet { l.sheet(stems, cuts, if is_current { .Some(home.at(picture)) } else { .None }, folder)? } else { .None }
+    let curve_file = home.inside("renders/listen_curve.json", "Loudness curve")?
+    let last = last_curve(curve_file)
+    let report = if l.asked.at.is_none() { l.report(got, peaks, mono, phone, has_cuts) } else { std.json.Value.Null }
+    if l.asked.final { l.check_final()? }
+    let samples: Vec<std.json.Value> = [listed([real(m.at), real(m.voice), real(m.rest)]) for m in got.curve]
+    put(curve_file, written(object([("sampleTime", text("block-end")), ("samples", listed(samples))]), 0)?)?
+    if sheet is .Some(png) { put(home.at(SHEET), png)? }
+    if l.asked.at is .Some(at) {
+        l.focus(got, peaks, at, last, cuts, sheet.is_some())
+        return Finished { say: "Listened at ${py.general(at)} s", about: studio.About {} }
+    }
+    put(home.at("renders/listen.json"), written(report, 1)?)?
+    if peaks is .Some(p) {
+        say(p.said())
+        say(if l.asked.final { "next: earshot measure $FINAL for encoded peaks, or bun run listen --final --at <second> for timeline rows" } else { "next: check the encoded audio with earshot measure FILE or bun run listen --at for timeline rows" })
+        return Finished { say: "Listened to the short pre-master window", about: studio.About {} }
+    }
+    l.tell(got, mono, phone, has_cuts, sheet.is_some())?
+}
+
+priv fn written(v: std.json.Value, indent: u64) -> str fails { Fault } {
+    try { if indent == 0 { py.dumps(v)? } else { py.dumps(v, py.Json { indent: .Some(indent) })? } } catch { std.json.Bad { .. } => fail Fault { why: "the report cannot be written down" } }
+}
+
+priv fn peak_of(path: str, duration: f64) -> f64 needs { std.sys.Clock, std.sys.Process } fails { Fault } {
+    try { ffmpeg.loudness(path, .Some(duration))?.peak } catch { n: ffmpeg.NoLevel => fail Fault { why: n.why } }
+}
+
+/// The finished file must still be the one this run measured against.
+priv fn Listen.check_final(l: Listen) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
+    let now = studio.render_context(l.score.home.root, FINAL)
+    let stamp = (try stamp_of(l.score.home.at(FINAL))).ok()
+    if now.trouble.is_some() || now.why_stale().is_some() || !now.has_mix_evidence || stamp != l.final_stamp {
+        fail Fault { why: "final or its inputs changed during audio review; mix and review the current final again" }
+    }
+}
+
+/// The curve of the last listen; empty when there is none to compare with.
+priv fn last_curve(path: str) -> Vec<Moment> needs { std.sys.Fs, std.sys.Stdio } {
+    if !exists(path) { return [] }
+    let doc = std.json.Value.parse(files.read(path) ?? "") ?? std.json.Value.Null
+    let out: Vec<Moment> = []
+    let samples = list_at(doc, "samples")
+    for p in samples {
+        let x: Vec<f64> = [num(v) ?? std.f64.NAN for v in list(p)]
+        if x.len() < 3 || !x.all({ v => v.is_finite() }) { break }
+        out.push(Moment { at: x[0], voice: x[1], rest: x[2] })
+    }
+    if out.len() == samples.len() && get(doc, "samples").is_array() { return out }
+    std.sys.Stdio.eprintln("warning: renders/listen_curve.json has invalid shape; ignoring it")
+    []
+}
+
+/// Earshot's picture of both stems together, with the video's frames when it is current.
+priv fn Listen.sheet(l: Listen, stems: Stems, cuts: Vec<f64>, video: Option<str>, folder: str) -> Option<Vec<u8>>
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault } {
+    let .Some(earshot) = std.sys.which("earshot", .BinaryOnly) else {
+        std.sys.Stdio.eprintln("no earshot on PATH for the sheet: INSTALL.md sets it up, earshot doctor checks it; the numbers below stand on their own")
+        return .None
+    }
+    let (full, png) = (js.path.resolve(folder, "full.wav"), js.path.resolve(folder, "listen_sheet.png"))
+    let words: Vec<str> = ["-nostdin", "-v", "error", "-y", "-i", stems.voice, "-i", stems.rest, "-filter_complex", "amix=inputs=2:normalize=0"]
+    if l.asked.final { words.push("-t"); words.push(py.fixed(l.duration, 9)) }
+    words.push(full.clone())
+    tool_shown("ffmpeg", words, 300)?
+    let ask: Vec<str> = ["sheet", full, "-o", png]
+    if l.asked.at is .Some(at) { ask.append_move(["--from", py.general(std.num.max(0.0, at - 2.0)), "--to", py.general(std.num.min(l.duration, at + 2.0))]) }
+    if video is .Some(path) { ask.push("--video"); ask.push(path.clone()) }
+    if !cuts.is_empty() { ask.push("--cues"); ask.push(std.text.join([a2(c) for c in cuts], ",")) }
+    try { let _ = ffmpeg.run(earshot, ask, 900)? } catch {
+        f: ffmpeg.Failed => { std.sys.Stdio.eprintln("earshot sheet failed: ${f.last_line(f.text())}"); return .None },
+    }
+    try { .Some(std.sys.Fs.read(png)?) } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+}
+
+test "words of listen" {
+    let a = asked_of(["--sheet", "--at", "1:05", "--final"])?
+    assert a.sheet && a.final && !a.fresh && a.at == Option.Some(65.0)
+    if (try asked_of(["renders/x.mp4"])) is .Err(h) { assert h.code == 2 && h.err.contains("unknown word renders/x.mp4 (did you mean --final or run without a path?)") } else { assert false }
+    if (try asked_of(["--what"])) is .Err(h) { assert h.err.starts_with("unknown option --what: bun run listen") } else { assert false }
+    assert (try asked_of(["--at"])) is .Err(_)
+}

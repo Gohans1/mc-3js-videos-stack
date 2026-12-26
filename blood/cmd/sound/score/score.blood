@@ -77,10 +77,9 @@ priv fn inside(home: Home, target: str, label: str) -> str needs { std.sys.Fs } 
     try { home.inside(target, label)? } catch { f: Fault => fail halt(f) }
 }
 
-/// Reads the film around the current folder. `given` is a sound timeline from elsewhere: the studio measures a clip it has
+/// Reads the film in `home`. `given` is a sound timeline from elsewhere: the studio measures a clip it has
 /// not saved.
-pub fn Score.read(given: Option<std.json.Value>) -> Score needs { std.sys.Fs } fails { args.Halt } {
-    let home = try { Home.here()? } catch { std.sys.IoError { kind, .. } => fail stop("cannot read this folder: ${kind.message()}") }
+pub fn Score.read(home: Home, given: Option<std.json.Value>) -> Score needs { std.sys.Fs } fails { args.Halt } {
     let documents: Map<str, Option<Stamp>> = Map.new()
     let package = home.at("package.json")
     if !exists(package) { documents.insert("package.json", .None) }
