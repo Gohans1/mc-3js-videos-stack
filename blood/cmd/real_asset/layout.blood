@@ -72,7 +72,10 @@ priv fn grow(doc: std.json.Value, nodes: Vec<std.json.Value>, index: u64, from: 
 }
 
 /// `doc[list][index]`, or nothing.
-priv fn item_of(doc: std.json.Value, list: str, index: u64) -> std.json.Value { if glb.member(doc, list, index) is .Some(found) { found.clone() } else { std.json.Value.Null } }
+priv fn item_of(doc: std.json.Value, list: str, index: u64) -> std.json.Value { 
+    let .Some(found) = glb.member(doc, list, index) else { return .Null }
+    found.clone()
+}
 
 /// The name of a scan's part without its number: `rock_LOD0_TIER1_3` is `rock`.
 priv fn numbered_stem(name: str) -> str fails { args.Halt } {

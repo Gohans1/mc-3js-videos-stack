@@ -39,7 +39,7 @@ priv fn row_of(p: Person, log: str) -> std.json.Value fails { args.Halt } {
     let makers: Vec<str> = []
     for c in credits { if c.by != "unknown" && !makers.contains(c.by) { makers.push(c.by.clone()) } }
     let by = if makers.is_empty() { "" } else { "; clothes, hair and skin by ${std.text.join(makers, ", ")}" }
-    let license = person_license([c.license ?? cc0() for c in credits])
+    let license = person_license([c.license.clone() ?? cc0() for c in credits])
     let o = std.json.object()
     o.push("title", .Str("${p.name}: ${p.who()}"))
     o.push("author", .Str("MakeHuman community$by (built with MPFB 2)"))
@@ -218,7 +218,8 @@ test "the next step names a call for each kind of person" {
     let of: fn(str) -> Built = { (call: str) -> Built => Built { name: "a", file: "f", mb: 1.0, call: call.clone() } }
     assert next_line([of("A"), of("B"), of("")]).starts_with("next: A (the same look for each Rocketbox person) and castPerson(\"cast/<name>.glb\"), then perform")
     assert next_line([of("")]).starts_with("next: castPerson(\"cast/<name>.glb\"), then") && next_line([of("A")]).starts_with("next: A, then")
-    assert next_line([of(groomed("Test_Person_01.glb"))]).starts_with("next: castPerson(\"cast/Test_Person_01.glb\", { realism: { groomHair: true } }), then")
+    let hair = groomed("Test_Person_01.glb")
+    assert next_line([of(hair)]).starts_with("next: castPerson(\"cast/Test_Person_01.glb\", { realism: { groomHair: true } }), then")
 }
 
 test "a person is booked only when every part names a free licence" {

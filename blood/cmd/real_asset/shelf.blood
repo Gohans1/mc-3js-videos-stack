@@ -154,7 +154,7 @@ pub fn Shelved.ranked(e: Shelved) -> Ranked {
 priv fn meaning_of(d: Desk, all: Vec<Shelved>, query: str) -> Vec<f64> needs { std.sys.Env, std.sys.Process, std.sys.Stdio } {
     if (d.v.setting("REAL_ASSET_MEANING") ?? "") == "off" { return [] }
     let ask = std.json.object()
-    ask.push("queries", js.json.of([query.clone()]))
+    ask.push("queries", js.json.array([.Str(query.clone())]))
     ask.push("entries", js.json.of([e.data.clone() for e in all]))
     let got = ask_host(d.v.root, "meaning", ask.finish()) catch { args.Halt { err, .. } => {
         std.sys.Stdio.eprintln("meaning search failed (${err.trim()}); ranked by words only (REAL_ASSET_MEANING=off skips it)")

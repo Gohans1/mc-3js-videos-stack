@@ -316,7 +316,7 @@ test "a stock list keeps its order and its one line an item" {
 test "a title becomes a name, and a name stays in its folder" {
     assert [slug(text) for text in ["Old Barrel (2)", "--Ünï--", "a"]] == ["old-barrel-2", "n", "a"]
     assert folder_name(.Some("models/street"), "x")? == "models/street"
-    for bad in ["../a", "a//b", "/a", "a\\b", ".a"] { assert (try folder_name(.Some(bad), "x")) is .Err(_) }
+    for bad in ["../a", "a//b", "/a", "a\\b", ".a"] { assert (try folder_name(.Some(bad.clone()), "x")) is .Err(_) }
     assert (try asset_name(.Some("a/b"), "x")) is .Err(_) && asset_name(.None, "barrel_01")? == "barrel_01"
 }
 

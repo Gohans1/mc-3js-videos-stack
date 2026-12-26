@@ -118,7 +118,7 @@ priv fn run(a: Asked, d: Desk) -> str
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
     let argv = std.os.args()
     try {
-        let said = if argv.first() is .Some("eval:shelf") { score_command([argv[i].clone() for i in 1..argv.len()], desk()?)? } else { provide { web.Net.Curl, std.tasks.PoolTasks } { run(read(argv)?, desk()?)? } }
+        let said = if (argv.get_cloned(0) ?? "") == "eval:shelf" { score_command([argv[i].clone() for i in 1..argv.len()], desk()?)? } else { provide { web.Net.Curl, std.tasks.PoolTasks } { run(read(argv)?, desk()?)? } }
         std.sys.Stdio.write_out(said)?
         0
     } catch {

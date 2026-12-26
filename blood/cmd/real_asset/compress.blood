@@ -74,7 +74,7 @@ priv fn plan_packing(dir: str, names: Vec<str>, o: Options) -> Packing fails { a
     let alpha = first_map(names, "Opacity", every)?
     let glow = first_map(names, "Emission emit", every)?
     let lead = ""
-    for one in [Option.Some(main), normal, rough, ao, metal, height, alpha, glow] { if one is .Some(name) { if lead.is_empty() { lead = name.clone() } } }
+    for one in [Option.Some(main), normal.clone(), rough.clone(), ao.clone(), metal.clone(), height.clone(), alpha.clone(), glow.clone()] { if one is .Some(name) { if lead.is_empty() { lead = name.clone() } } }
     if lead.is_empty() && arm.is_none() {
         fail wrong("no surface texture maps found in $dir (expected *_Color/*_diff, *_NormalGL/*_nor_gl, *_AmbientOcclusion/*_ao, *_Roughness/*_rough, *_Metalness, *_Displacement/*_disp, or *_arm)")
     }
@@ -95,9 +95,9 @@ priv fn plan_packing(dir: str, names: Vec<str>, o: Options) -> Packing fails { a
     }
     if ao.is_some() || rough.is_some() || metal.is_some() {
         let coding = Coding { name: "${stem}_arm", most: o.most_data }
-        if ao is .Some(name) { p.read.push(name.clone()); p.old.push(name.clone()); coding.ao = .Some(at(dir, name)) }
-        if rough is .Some(name) { p.read.push(name.clone()); p.old.push(name.clone()); coding.rough = .Some(at(dir, name)) }
-        if metal is .Some(name) { p.read.push(name.clone()); p.old.push(name.clone()); coding.metal = .Some(at(dir, name)) }
+        if ao is .Some(name) { p.read.push(name.clone()); p.old.push(name.clone()); coding.ao = .Some(js.path.join(dir, name)) }
+        if rough is .Some(name) { p.read.push(name.clone()); p.old.push(name.clone()); coding.rough = .Some(js.path.join(dir, name)) }
+        if metal is .Some(name) { p.read.push(name.clone()); p.old.push(name.clone()); coding.metal = .Some(js.path.join(dir, name)) }
         p.code("", o, coding)
     } else if arm is .Some(name) {
         p.read.push(name.clone())

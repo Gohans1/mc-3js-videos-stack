@@ -47,9 +47,9 @@ priv fn tile_at(tile: (i64, i64), zoom: u64, here: Option<str>, cache: Option<st
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { args.Halt, std.sys.IoError } {
     let deep = "$zoom/${tile.0}/${tile.1}.png"
     let flat = "${zoom}_${tile.0}_${tile.1}.png"
-    for dir in [here, cache] {
+    for dir in [here.clone(), cache.clone()] {
         if dir is .Some(base) {
-            for name in [deep, flat] { if std.sys.Fs.exists(js.path.join(base, name))? { return js.path.join(base, name) } }
+            for name in [deep.clone(), flat.clone()] { if std.sys.Fs.exists(js.path.join(base, name))? { return js.path.join(base, name) } }
         }
     }
     if cache.is_none() && here is .Some(dir) { fail broken("Terrarium tile $zoom/${tile.0}/${tile.1} missing in $dir") }

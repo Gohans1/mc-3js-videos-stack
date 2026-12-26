@@ -90,6 +90,7 @@ priv fn stock_command(a: Asked, d: Desk) -> str
     }
     if !failed.is_empty() { std.sys.Stdio.eprintln("${failed.len()} Sketchfab items left out: ${no_token(d)}") }
     let browser = browser_of(d)
+    defer browser.close()
     let done: u64 = 0
     for item in left {
         match try stock_one(d, mut browser, item) {
@@ -98,14 +99,13 @@ priv fn stock_command(a: Asked, d: Desk) -> str
                 if !a.json { std.sys.Stdio.write_out("[${done + failed.len()}/${items.len()}] $shown\n") catch { e => fail unread(e) } }
             },
             .Err(h) => {
-                if browser.blocked { browser.close(); fail h.clone() }
+                if browser.blocked { fail h.clone() }
                 let why = h.err.trim().clone()
                 failed.push(Missed { id: label(item), why: why.clone() })
                 if !a.json { std.sys.Stdio.eprintln("[${done + failed.len()}/${items.len()}] ${label(item)} skipped: $why") }
             },
         }
     }
-    browser.close()
     let all = js.json.entries(catalog_of(d)?)
     let mb = 0.0
     for (_, entry) in all { mb += js.json.number(entry, "MB") ?? 0.0 }

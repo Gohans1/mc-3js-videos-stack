@@ -63,7 +63,7 @@ priv fn trees(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Pro
     }
     let ask = std.json.object()
     ask.push("input", .Str(input))
-    ask.push("outputs", js.array(outputs))
+    ask.push("outputs", js.json.array(outputs))
     ask.push("groundRoots", .Bool(g.has("--ground-roots")))
     ask.push("ao", .Bool(g.has("--ao")))
     ask.push("aoRes", js.json.of(number(g, "--ao-res", 24.0)?))

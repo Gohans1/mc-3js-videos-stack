@@ -2,7 +2,7 @@
 /// starts with the first question and stays until `close`, so a long list opens one window.
 namespace real_asset
 
-pub struct Browser {
+pub linear struct Browser {
     root: str
     /// The running script; none before the first question.
     child: Vec<std.sys.IoChild>
@@ -33,9 +33,14 @@ pub fn Browser.ask(mut b: Browser, work: str, ask: std.json.Value) -> std.json.V
 }
 
 /// Lets the script close its tabs, and Chrome when nobody has to sign in there.
-pub fn Browser.close(mut b: Browser) needs { std.sys.Process } {
-    while !b.child.is_empty() {
-        let child = b.child.pop() catch { _ => return }
-        let _ = try child.close()
-    }
+pub fn Browser.close(move b: Browser) needs { std.sys.Process } {
+    let Browser { child, .. } = move b
+    for one in move child { let _ = try one.close() }
+}
+
+/// Asks one thing and closes again.
+priv fn asked_once(d: Desk, work: str, ask: std.json.Value) -> std.json.Value needs { std.sys.Process } fails { args.Halt } {
+    let browser = browser_of(d)
+    defer browser.close()
+    browser.ask(work, ask)?
 }

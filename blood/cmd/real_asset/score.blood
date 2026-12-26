@@ -133,7 +133,8 @@ priv fn score_command(argv: Vec<str>, d: Desk) -> str needs { std.sys.Clock, std
     let model = given.value("--model") ?? MODELS.split("|")[0].clone()
     if !MODELS.split("|").contains(model) { fail wrong("--model takes ${MODELS.replace("|", ", ")}") }
     let cases: Vec<Wanted> = []
-    for name in if set == "all" { ["dev", "holdout"] } else { [set.clone()] } {
+    let sets: Vec<str> = if set == "all" { ["dev", "holdout"] } else { [set.clone()] }
+    for name in sets {
         let path = js.path.join(d.v.root, "scripts/evals/shelf/cases/$name.tsv")
         let text = try { files.read(path)? } catch { std.sys.IoError { .. } => fail wrong("--set takes dev, holdout or all, got $name"), _ => fail broken("$path is not UTF-8 text") }
         cases.append_move(wanted(text))
@@ -144,7 +145,7 @@ priv fn score_command(argv: Vec<str>, d: Desk) -> str needs { std.sys.Clock, std
     let ask = std.json.object()
     ask.push("model", .Str(model.clone()))
     ask.push("queries", js.json.of([c.query.clone() for c in cases]))
-    ask.push("entries", js.array([e.data.clone() for e in all]))
+    ask.push("entries", js.json.array([e.data.clone() for e in all]))
     let answers = js.json.list(ask_host(d.v.root, "meaning", ask.finish())?)
     std.sys.Stdio.eprintln("meaning ready in ${(std.sys.Clock.now() - start) / 1000000} ms ($model)")
 
@@ -192,7 +193,7 @@ priv fn score_command(argv: Vec<str>, d: Desk) -> str needs { std.sys.Clock, std
 priv fn reals_of(x: std.json.Value) -> Vec<f64> { [if value is .Number(n) { std.num.parse_f64(n.text) ?? 0.0 } else { 0.0 } for value in js.json.list(x)] }
 
 priv fn way(name: str, ranks: Vec<i64>) -> Way {
-    Way { name, rows: [Scored { id: "c", rank, p5: 0.2, worded: rank >= 0, top: [], cos: "" } for rank in ranks] }
+    Way { name: name.clone(), rows: [Scored { id: "c", rank, p5: 0.2, worded: rank >= 0, top: [], cos: "" } for rank in ranks] }
 }
 
 test "a case is one line of four cells" {

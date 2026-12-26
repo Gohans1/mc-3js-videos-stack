@@ -89,7 +89,7 @@ priv fn shelve_fab(d: Desk, mut browser: Browser, uid: str, listing: std.json.Va
     let held_res = js.json.str(held, "res")
     let is_kept = held_res.is_some() && is_ready(d, held, .None) && !is_lower(held_res, .Some(zip.res.clone()))
     let names = if is_kept { fab_names(uid, held) } else { fetch_fab(mut browser, listing, zip, folder)? }
-    let tile = if is_surface(listing) { fab_tile(folder, names)? } else { .None }
+    let tile: Option<Tile> = if is_surface(listing) { fab_tile(folder, names)? } else { .None }
     let o = std.json.object()
     o.push("id", .Str("fab:$uid"))
     o.push("name", js.json.get(listing, "title"))

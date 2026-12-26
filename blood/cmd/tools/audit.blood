@@ -274,7 +274,7 @@ priv fn compare_cut(a: Clip, b: Clip, mut r: Report) {
         }
     }
     o.push("ok", .Bool(broken_by.is_empty()))
-    o.push("violations", js.array(broken_by))
+    o.push("violations", js.json.array(broken_by))
     r.cuts.push(o.finish())
 }
 
@@ -389,9 +389,9 @@ pub fn Report.json(r: Report, path: str) -> std.json.Value {
     o.push("ok", .Bool(r.errors.is_empty()))
     o.push("file", .Str(py.path(path)))
     o.push("clips", clips.finish())
-    o.push("over90DegSteps", js.array(r.jumps.clone()))
-    o.push("restCuts", js.array(r.cuts.clone()))
-    o.push("morphStrain", js.array(r.strains.clone()))
+    o.push("over90DegSteps", js.json.array(r.jumps.clone()))
+    o.push("restCuts", js.json.array(r.cuts.clone()))
+    o.push("morphStrain", js.json.array(r.strains.clone()))
     o.push("warnings", js.json.of(r.warnings))
     o.push("errors", js.json.of(r.errors))
     o.finish()

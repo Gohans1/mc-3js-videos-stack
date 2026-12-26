@@ -141,7 +141,7 @@ priv fn merge_row(d: Desk, dir: str, file: str, meta: std.json.Value) needs { st
         if value is .Null || (!one_of(key, "title author license") && !js.json.truthy(value)) { continue }
         o.push(key, value)
     }
-    let entry = sources.declare(o.finish(), [was, meta])
+    let entry = sources.declare(o.finish(), [was.clone(), meta.clone()])
     let changes = js.json.get(was, "changes")
     if js.json.truthy(changes) && js.json.get(entry, "changes") is .Null { entry = js.json.set(entry, "changes", changes) }
     std.sys.Fs.make_dir_all(dir) catch { e => fail unread(e) }
@@ -228,7 +228,7 @@ priv fn install_local(mut run: Install, item: Item) needs { std.sys.Clock, std.s
     let to = js.path.join(run.public, place)
     let copied = false
     if find_packed(run.at, [item.pack.clone(), run.pack.clone()], file) is .Some(from) {
-        if !is_same(from, to) catch { e => fail unread(e) } {
+        if !(is_same(from, to) catch { e => fail unread(e) }) {
             files.copy(from, to) catch { e => fail unread(e) }
             copied = true
         }
@@ -257,10 +257,11 @@ priv fn install_pack(d: Desk, film: str, name: str, part: Option<str>, skip_fab:
     let layers = layers_of(packs_dir(d), name)?
     if part is .Some(wanted) { layers = keep_part(layers, name, wanted, js.path.join(d.v.root, "packages/film-worlds/src"))? }
     let run = Install { d: d.clone(), at: storage(d), pack: name.clone(), film: film.clone(), public, assets: [], cast: [], local: [], skipped: [], required: [], licences: Set.new() }
-    let browser = browser_of(d)
-    let done = try install_all(mut run, mut browser, layers, skip_fab)
-    browser.close()
-    if done is .Err(h) { fail h.clone() }
+    {
+        let browser = browser_of(d)
+        defer browser.close()
+        install_all(mut run, mut browser, layers, skip_fab)?
+    }
     let seen: Set<str> = Set.new()
     let missing: Vec<str> = []
     for path in run.required { if seen.insert(path.clone()) && !is_there(path) { missing.push("  - ${js.path.relative(film, path)}") } }
@@ -318,16 +319,16 @@ test "a part of a place takes only what it loads, with the licence text beside i
         let inn = read_pack(doc("{\"name\":\"inn\",\"installUnder\":\"places/inn\",\"assets\":[{\"id\":\"polyhaven:stool\",\"rename\":\"stool\",\"dir\":\"places/inn/models\"},{\"id\":\"polyhaven:bed\",\"rename\":\"bed\",\"dir\":\"places/inn/models\"}],\"cast\":[{\"name\":\"ann\"},{\"name\":\"bob\"}],\"local\":[{\"relPath\":\"props/cup.glb\",\"sourceMeta\":{\"license\":\"CC0\"}},{\"relPath\":\"props/LICENSE.txt\",\"skipLedger\":true,\"sourceMeta\":{\"license\":\"CC0\"}},{\"relPath\":\"other/LICENSE.txt\",\"skipLedger\":true,\"sourceMeta\":{\"license\":\"CC0\"}}],\"clips\":[{\"id\":\"mixamo:1\",\"file\":\"sit.fbx\"}]}"), "inn")?
         let moved = inn.clone()
         moved.under = ""
-        let why = match try keep_part([inn], "inn", "attic", "C:\\w") { .Ok(_) => "", .Err(h) => h.err }
+        let why = match try keep_part([inn.clone()], "inn", "attic", "C:\\w") { .Ok(_) => "", .Err(h) => h.err }
         assert why == "pack \"inn\" does not carry what \"attic\" loads:\n  - props/none.glb\n"
         // The clip lies in the film's own motion folder, outside `installUnder`.
-        let outside = match try keep_part([inn], "inn", "bar", "C:\\w") { .Ok(_) => "", .Err(h) => h.err }
+        let outside = match try keep_part([inn.clone()], "inn", "bar", "C:\\w") { .Ok(_) => "", .Err(h) => h.err }
         assert outside == "pack \"inn\" does not carry what \"bar\" loads:\n  - motion/mixamo/sit.fbx\n"
         std.sys.write_text("C:\\w\\inn\\parts.json", "{\"bar\":{\"files\":[\"models/stool/stool.glb\",\"props/cup.glb\",\"cast/ann.glb\",\"../../motion/mixamo/sit.fbx\"]}}")?
-        let bar = keep_part([inn], "inn", "bar", "C:\\w")?
+        let bar = keep_part([inn.clone()], "inn", "bar", "C:\\w")?
         assert bar[0].assets.len() == 1 && bar[0].cast.len() == 1 && bar[0].clips.len() == 1
         assert [js.json.str(one, "relPath") ?? "" for one in bar[0].local] == ["props/cup.glb", "props/LICENSE.txt"]
-        let none = match try keep_part([inn], "inn", "cellar", "C:\\w") { .Ok(_) => "", .Err(h) => h.err }
+        let none = match try keep_part([inn.clone()], "inn", "cellar", "C:\\w") { .Ok(_) => "", .Err(h) => h.err }
         assert none.starts_with("\"inn\" has no part \"cellar\": ")
     }
 }

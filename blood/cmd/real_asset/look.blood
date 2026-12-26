@@ -105,7 +105,7 @@ priv fn fetch_picture(haven_base: str, door: Option<Door>, no_door: str, dir: st
     save_picture(url, dir, id)?
 }
 
-priv fn photo_of(got: std.Result<str, args.Halt>) -> Photo { match got { .Ok(path) => Photo { path }, .Err(h) => Photo { why: h.err.trim() } } }
+priv fn photo_of(got: std.Result<str, args.Halt>) -> Photo { match got { .Ok(path) => Photo { path: path.clone() }, .Err(h) => Photo { why: h.err.trim().clone() } } }
 
 priv fn look_folder() -> str needs { std.sys.Env } { js.path.join(std.sys.temp_dir(), "real-asset-look") }
 

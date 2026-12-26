@@ -10,10 +10,7 @@ priv fn login_command(a: Asked, d: Desk) -> str needs { std.sys.Process } fails 
     let url = if target == "fab" { FAB } else { MIXAMO }
     let ask = std.json.object()
     ask.push("url", .Str(url.clone()))
-    let browser = browser_of(d)
-    let got = try browser.ask("login", ask.finish())
-    browser.close()
-    let at = got?
+    let at = asked_once(d, "login", ask.finish())?
     let shown = Opened { target: target.clone(), url: url.clone(), port: js.json.number(at, "port") ?? 0.0, profile: js.json.str(at, "profile") ?? "", next: "bun run real-asset stock scripts/real-asset/stock/$target.json" }
     if a.json { return json(shown) }
     "Opened ${shown.url} in Chrome (CDP port ${js.number(shown.port)}, profile ${shown.profile}).\nSign in to $target in the window, then close/confirm and run:\nnext: ${shown.next}\n"
@@ -24,10 +21,7 @@ priv fn search_mixamo(d: Desk, query: str, n: u64) -> Vec<std.json.Value> needs 
     let ask = std.json.object()
     ask.push("query", .Str(query.clone()))
     ask.push("n", number_value(n.to_f64()))
-    let browser = browser_of(d)
-    let got = try browser.ask("mixamo-search", ask.finish())
-    browser.close()
-    mixamo_rows(got?)
+    mixamo_rows(asked_once(d, "mixamo-search", ask.finish())?)
 }
 
 priv fn mixamo_rows(found: std.json.Value) -> Vec<std.json.Value> {

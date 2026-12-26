@@ -109,7 +109,7 @@ priv fn get_mixamo(d: Desk, mut browser: Browser, id: str, wish: Wish) -> Got
     check_slot(dir, file, load_path, url)?
     let copied = copy_missing(js.path.join(d.motion, file), js.path.join(dir, file))?
     let row = std.json.object()
-    row.push("title", .Str(js.json.str(held, "title") ?? file))
+    row.push("title", .Str(js.json.str(held, "title") ?? file.clone()))
     row.push("author", .Str("Mixamo"))
     row.push("url", .Str(url))
     row.push("license", .Str(MIXAMO_LICENSE.clone()))

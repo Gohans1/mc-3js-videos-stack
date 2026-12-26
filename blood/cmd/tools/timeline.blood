@@ -156,7 +156,7 @@ priv fn path_of(keys: Vec<Key>) -> std.json.Value {
         }
     }
     let o = std.json.object()
-    o.push("samples", js.array(samples))
+    o.push("samples", js.json.array(samples))
     o.push("max_speed", at_places(fastest, 4))
     o.finish()
 }
@@ -192,7 +192,7 @@ priv fn checked(rows: Vec<std.json.Value>, subject: Option<[f64; 3]>, fov: f64, 
         let keys = keys_of(rows, fov)?
         let all: Vec<std.json.Value> = []
         for i in 0..rows.len() { all.push(seen(keys[i].eye, point, aspect, js.json.get(rows[i], "t"))?) }
-        o.push("subject", js.array(all))
+        o.push("subject", js.json.array(all))
     }
     o.finish()
 }
@@ -223,7 +223,7 @@ priv fn first_files(duration: f64, subject: [f64; 3]) -> Vec<(str, std.json.Valu
     push.push("t", py.real(mid))
     push.push("name", .Str("push"))
     push.push("transition", .Str("dissolve"))
-    [("cam.json", js.array(keys)), ("shots.json", js.array([start.finish(), push.finish()])), ("text.json", js.array([]))]
+    [("cam.json", js.json.array(keys)), ("shots.json", js.json.array([start.finish(), push.finish()])), ("text.json", js.json.array([]))]
 }
 
 priv fn timeline(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
@@ -254,7 +254,7 @@ priv fn timeline(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.
                 written.push(.Str(py.path(path)))
             }
             let o = std.json.object()
-            o.push("written", js.array(written))
+            o.push("written", js.json.array(written))
             python(o.finish())
         },
         other => fail wrong("timeline-kit takes frame, check or emit, got ${std.json.encode(other)}")

@@ -22,7 +22,7 @@ priv fn pictures(paths: Vec<str>, temp: str) -> Vec<Seen> needs { std.sys.Env, s
         asks.push(one.finish())
     }
     let ask = std.json.object()
-    ask.push("pictures", js.array(asks))
+    ask.push("pictures", js.json.array(asks))
     let sizes = js.json.list(ask_host("pixels", ask.finish())?)
     let out: Vec<Seen> = []
     for i in 0..sizes.len() {

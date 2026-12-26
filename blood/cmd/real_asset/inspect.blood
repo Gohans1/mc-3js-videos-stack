@@ -164,5 +164,5 @@ test "the parts of a model are told with their names and sizes" {
 test "a report says first whether the model is fit" {
     let report = doc("{\"file\":\"C:\\\\a\\\\barrel.glb\",\"sheet\":null,\"ok\":false,\"size\":null,\"min\":null,\"max\":null,\"triangles\":1234567,\"drawnTriangles\":2469134,\"drawnPrimitives\":2,\"meshes\":1,\"parts\":1,\"layout\":\"rigged\",\"materials\":1,\"texturedMaterials\":0,\"maxTexPx\":0,\"vramMB\":0,\"skins\":1,\"shapes\":3,\"clips\":0,\"fileMB\":0.4,\"warnings\":[{\"code\":\"empty\",\"severity\":\"error\",\"message\":\"none\"}],\"next\":\"fix\"}")
     assert check_text(report) == "FAIL  barrel.glb  (0.4 MB)\nsize: rigged\nmesh: 1,234,567 tris, 2,469,134 drawn tris (2 prims), 1 mesh(es), 1 part(s), layout rigged, 1 skin(s), 3 shape(s)\nmaterials: 1 (0 textured)\n  [ERROR empty] none\nnext: fix\n"
-    assert [grouped(n) for n in [0.0, 999.0, 1000.0, 45678.0]] == ["0", "999", "1,000", "45,678"]
+    assert [grouped(n) for n in [0.0f64, 999.0, 1000.0, 45678.0]] == ["0", "999", "1,000", "45,678"]
 }

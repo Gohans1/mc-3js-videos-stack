@@ -48,7 +48,7 @@ priv fn surface_of(names: Vec<str>, tile: Option<Tile>, decal: bool) -> Surface 
         fail broken("no colour map among ${std.text.join(names, ", ")}$why")
     }
     let o = std.json.object()
-    if tile is .Some(t) { o.push("tile", js.json.of([t.wide, t.high])) }
+    if tile is .Some(t) { o.push("tile", js.json.array([js.json.of(t.wide), js.json.of(t.high)])) }
     o.push("map", .Str(colours[0].clone()))
     if colours.len() > 1 { o.push("colors", texts(colours)) }
     let has_alpha = false

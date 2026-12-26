@@ -147,7 +147,7 @@ priv fn recount(line: str, count: u64) -> str {
 
 /// The file of the film that came from `id`, by its licence books.
 priv fn already_in(d: Desk, wish: Wish, site: str, id: str, name: Option<str>) -> Option<str> needs { std.sys.Fs } fails { args.Halt } {
-    let zip = if site == "unity" { unity_zip(d, id)? } else { .None }
+    let zip: Option<UnityZip> = if site == "unity" { unity_zip(d, id)? } else { .None }
     for one in book_rows(wish.film, "assets/public", .Assets)? {
         let url = js.json.str(one.data, "url") ?? ""
         let hit = match site {
@@ -255,6 +255,7 @@ priv fn get_command(a: Asked, d: Desk) -> str
     let ids: Vec<str> = if a.rest.is_empty() { [""] } else { a.rest.clone() }
     let alone = ids.len() == 1
     let browser = browser_of(d)
+    defer browser.close()
     let all: Vec<Got> = []
     let failed: Vec<str> = []
     let code: u8 = 1
@@ -267,13 +268,12 @@ priv fn get_command(a: Asked, d: Desk) -> str
                 all.push(g.clone())
             },
             .Err(h) => {
-                if alone { browser.close(); fail h.clone() }
+                if alone { fail h.clone() }
                 failed.push("$id: ${h.err.trim()}")
                 if browser.blocked { break }
             },
         }
     }
-    browser.close()
     let said = if a.json { json(if alone { got_json(all[0]) } else { js.json.of([got_json(g) for g in all]) }) } else {
         let lines = next_lines(all, alone)
         if lines.is_empty() { "" } else { "${std.text.join(lines, "\n")}\n" }

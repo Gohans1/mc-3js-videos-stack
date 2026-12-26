@@ -54,7 +54,7 @@ priv fn choice(g: args.Given, flag: str, or: str, items: str) -> str fails { arg
 /// `json.dumps(x, indent=2)` and a line end.
 priv fn python(x: std.json.Value) -> str { "${py.dumps(x, py.Json { indent: 2 }) ?? "null"}\n" }
 
-priv fn reals(items: Vec<f64>) -> std.json.Value { js.array([py.real(x) for x in items]) }
+priv fn reals(items: Vec<f64>) -> std.json.Value { js.json.array([py.real(x) for x in items]) }
 
 priv fn root() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
     repo.root() catch { m => fail wrong(m.text()) }
