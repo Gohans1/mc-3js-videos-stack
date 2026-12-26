@@ -313,7 +313,7 @@ test "beats of an older version get the words they were imported or first saved 
             {"id":"2","name":"Mới","createdAt":"2026-01-01T00:00:00.000Z","beats":[{"id":"b","text":"B mốc mới"},{"id":"c","text":"C mốc mới"}],"drafts":[],"notes":[]},
             {"id":"1","name":"Cũ","createdAt":"2026-01-01T00:00:00.000Z","beats":[{"id":"a","text":"A mốc"},{"id":"b","text":"B mốc cũ","originalText":"B gốc trong mốc"},{"id":"c","text":"C mốc cũ"}],"drafts":[],"notes":[]}]}
             """
-        let _ = ask(s.db, "INSERT INTO scripts (id, title, updatedAt, content) VALUES ('x', 'Cũ', '2026', ?)", [old])?
+        let _ = ask(s.db, "INSERT INTO scripts (id, title, updatedAt, content) VALUES ('x', 'Cũ', '2026', ?)", [old.clone()])?
         let script = seen(s.get("x")?)?
         assert [beat.original.clone() ?? "" for beat in script.beats] == ["A gốc", "B gốc trong mốc", "C mốc cũ", "D nay", "E đã có"]
         assert ask(s.db, "SELECT content FROM scripts", [])?[0][0] == old
