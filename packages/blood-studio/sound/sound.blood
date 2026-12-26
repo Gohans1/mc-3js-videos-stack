@@ -105,7 +105,8 @@ test "what Windows may not read becomes a wav" {
             defer std.r#test.TempDir.close_quiet(move dir)
             let wav = dir.join("tone.wav")?
             sound.convert("$SAMPLES/tone.ogg", wav)?
-            assert frames(wav, 0) == 22_050
+            // ffmpeg starts an ogg 128 frames late, also when it is asked alone.
+            assert frames(wav, 0) == 22_050 - 128
         }
     } catch {
         std.sys.IoError { path, .. } => assert path == "no failure"
