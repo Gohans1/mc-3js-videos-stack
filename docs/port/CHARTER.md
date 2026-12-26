@@ -135,7 +135,7 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 
 ## Blood friction
 
-Write each problem, missing feature or confusing message you hit to `docs/port/friction/<category>.md` when it happens: the command, minimal code, full output and what you did instead. The issue writer turns these into files in `blood-issues/`. Nobody posts to the Blood repository.
+Write each problem, missing feature or confusing message you hit to `docs/port/friction/<category>.md` when it happens: the command, minimal code, full output and what you did instead. The issue writer turns these into files in `blood-issues/`. By order of the owner (2026-12-26) checked faults of Blood and Bloodshot are filed on GitHub as Gohans1 at once. Only the one publisher agent of the ultimate app session posts, after the issue writer has reproduced the fault and a fresh reader has passed the text. Security problems are never filed in public.
 
 ## Review
 
