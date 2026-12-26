@@ -13,11 +13,7 @@ Two parts are worth taking. Neither touches the sound or picture of a finished f
 | Ducking (`src/audio/mix_duck.blood`), mixer (`mix.blood`) | leave | Follows the signal (6 ms down, 130 ms up); ours follows the spoken words (0.3 s, 0.8 s). It would change every mix | - |
 | Beats (`src/audio/audio_analysis_beats.blood`) | leave | Another method than librosa's `beat_track` in `scripts/sound/beats.py`, so other beat times | - |
 | Sound checks (`src/verify/audio/audio_qa.blood`) | take the idea | One check is new to us: a sudden step of more than 6 dB in the quiet hiss, as when two voice takes are joined. `listen.py` already finds abrupt ends | scripts-sound, after parity |
-| Loop seam, pops, flicker (`seam_qa`, `flicker_qa`) | leave | `framecheck` and the QC skill already have a frame and a loop check | - |
-| Deflicker (`deflicker.blood`) | leave | Changes pixels | - |
-| Captions (`src/project/text`) | leave | Tied to its project file, and breaks lines by other rules than `src/captions.mjs` | - |
-| Timeline edits (`src/edit`), project, encoders, ProRes, x265 delivery | leave | Work on its own project format or macOS; our FFmpeg arguments must stay identical | - |
-| Surface, plane and cylinder trackers | leave | Objective-C and C | - |
+| Loop, flicker, deflicker, captions, timeline edits, encoders, native trackers | leave | We have the check already, or it changes pixels, or it is tied to its project file, macOS or C | - |
 
 ## Point tracker
 
@@ -39,7 +35,7 @@ Two parts are worth taking. Neither touches the sound or picture of a finished f
 
 ## Flash and picture scanner
 
-**What it is.** Two files plus one 27-line number formatter, pure Blood. It takes RGB frames one by one. Its 4 tests pass alone. It also lists black starts and ends, very dark stretches and frozen frames, which `framecheck` already does; switch those off.
+**What it is.** Two files plus one 27-line number formatter, pure Blood. It takes RGB frames one by one. Its 4 tests pass alone. Its black and frozen frame lists repeat `framecheck`; switch those off.
 
 **Differences from ours** (`third-party/qc-skill/.../temporal.py`). Ours follows ITU-R BT.1702: more than 25% of the whole screen, no red flashes, and it runs only when asked. Bloodshot follows WCAG 2.3.1: also 25% of a window about a third of the frame wide and high, plus saturated red, plus a warning for small patches with their place. Results on 16 made clips (limit: 3 flashes a second):
 
@@ -57,11 +53,11 @@ Where ours fails a clip, Bloodshot does too. It is stricter, so it **cannot repl
 
 Measured on 28 made files: five EBU test signals, noise, one channel, silence, short files, each at 48 and 44.1 kHz. Compared with FFmpeg (`listen.py:115`, what mix and deliver use) and our JavaScript meter (`audio-dsp.mjs:397`).
 
-- 48 kHz stereo: the loudness equals our JavaScript meter to 0.01 and FFmpeg to its one printed decimal. All five EBU signals are right.
+- 48 kHz stereo: the loudness equals our JavaScript meter to 0.01 and FFmpeg to its one printed decimal.
 - 44.1 kHz: 0.05 too low every time, because one filter is scaled differently (`dynamics.blood`, `k_weight_stage2`).
 - One channel: 3.01 too high, because `decode_wav` copies it to both sides.
 - Silence gives -120 instead of "none"; files under 0.4 s get a number where FFmpeg gives none (our JavaScript meter gives one too).
-- True peak differs from our JavaScript meter by up to 0.06 dB.
+- True peak is up to 0.06 dB off our JavaScript meter.
 
 Our gains are computed from these numbers. So mix, listen and deliver keep FFmpeg, and the category that owns `audio-dsp.mjs` (live-server) ports our own meter.
 
@@ -69,7 +65,7 @@ Our gains are computed from these numbers. So mix, listen and deliver keep FFmpe
 
 ## Not checked
 
-- Real footage: `films/` was off limits, so all signals and frames were made. How many warnings the scanner gives on our finished films is unknown.
+- Real footage: `films/` was off limits, so all signals and frames were made, and I averaged our flash grid in Python, not in FFmpeg. How many warnings the scanner gives on our finished films is unknown.
 - Speed and memory of both parts, also at 1080p.
 - The point tracker on `camera solve`, whose test allows an error of 0.01.
 - `audio` came from the Blood checkout at efa5782; I could not compare it with the 0.0.23 release, whose commit is not in that checkout.
