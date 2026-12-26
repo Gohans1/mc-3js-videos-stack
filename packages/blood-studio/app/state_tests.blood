@@ -325,6 +325,9 @@ test "a dead server closes the note and the star, keeps the words, and takes the
     app.receive(mut model, .Tick { now: 101_000 })
     app.receive(mut model, .Missed { now: 101_010 })
     app.receive(mut model, .Missed { now: 101_020 })
+    // The tick sent it again before anybody knew, and that got lost too.
+    app.receive(mut model, .NoteLost { uid: "item-3" })
+    let _ = sent(mut model)
     assert app.locked(model, "item-3").is_some() && app.locked(model, "item-9").is_some()
     app.update(mut model, .ToggleFavorite)
     assert sent(mut model).is_empty()
@@ -431,4 +434,18 @@ test "it is dark until somebody chooses light, and the choice is kept" {
     assert !model.light && model.outbox.contains(.KeepLook { light: false })
     app.receive(mut model, .Look { light: true })
     assert model.light
+}
+
+test "an item opened while nothing answered is read once the server is back" {
+    let model = loaded(50)
+    alive_at(mut model, 100_000)
+    app.receive(mut model, .Missed { now: 100_500 })
+    app.receive(mut model, .Missed { now: 100_510 })
+    app.update(mut model, .Open(3))
+    model.outbox.clear()
+    alive_at(mut model, 101_000)
+    assert model.outbox.contains(.Open { uid: "item-3" })
+    model.outbox.clear()
+    alive_at(mut model, 102_000)
+    assert !model.outbox.contains(.Open { uid: "item-3" })
 }

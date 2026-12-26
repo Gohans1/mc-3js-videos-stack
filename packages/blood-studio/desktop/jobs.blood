@@ -108,7 +108,7 @@ priv fn show_command(detail: protocol.Detail) -> str {
     "{\"type\":\"show\",\"record\":${std.json.encode(detail.record)}$options}"
 }
 
-pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
+pub fn work(base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
     needs { http.Client, std.sys.Clock, desktop.Waker }
 {
     loop {
@@ -148,8 +148,7 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                     post(replies, .Show { uid: uid.clone(), command })
                 } catch {
                     http.ClientError.Response { .. } => tell(replies, .Trouble { text: "This item is no longer in the catalogue." })
-                    // The next tick tells.
-                    http.ClientError.Request { .. } => {}
+                    http.ClientError.Request { .. } => tell(replies, .Woke { now: wall_ms(zone) })
                 }
             }
             .Mark { change } => {
@@ -208,14 +207,13 @@ priv fn read_events(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std
 }
 
 /// Holds the server's event stream open, reconnecting until the scope is cancelled.
-pub fn listen(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
+pub fn listen(base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
     needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, http.HostLookup, desktop.Waker }
 {
     let version = 0u64
     while !std.tasks.scope_cancelled() {
         try { read_events(base, jobs, replies, mut version)? } catch {
-            // The ticks tell whether the server is there.
-            http.ClientError.Request { .. } | http.ClientError.Response { .. } => {}
+            http.ClientError.Request { .. } | http.ClientError.Response { .. } => tell(replies, .Woke { now: wall_ms(zone) })
         }
         std.sys.Clock.sleep(std.time.seconds(1))
     }

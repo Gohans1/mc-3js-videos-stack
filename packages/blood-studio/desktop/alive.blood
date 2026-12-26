@@ -44,7 +44,7 @@ pub fn ask(base: str, zone: i64, asks: std.sync.Channel<()>, wanted: std.sync.Ch
 
 /// Starts the server that lies beside this program, each time one is `wanted` and none of ours
 /// runs. It ends with the window: a cancelled scope ends the child it waits for.
-pub fn keep_server(port: u16, wanted: std.sync.Channel<()>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+pub fn keep_server(port: u16, wanted: std.sync.Channel<()>) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } {
     let started: Option<i64> = .None
     loop {
         try { wanted.recv()? } catch { std.sync.ChannelClosed {} => break }

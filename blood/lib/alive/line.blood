@@ -53,7 +53,7 @@ pub fn Line.tick(mut l: alive.Line, now: i64) -> bool {
     l.now = now
     if l.state == .Open && now - l.heard >= LOST_AFTER_MS { l.enter(.Lost, l.heard) }
     if l.state == .Checking && now - l.since >= LOST_AFTER_MS { l.enter(.Lost, if l.heard == 0 { l.since } else { l.heard }) }
-    if l.asked is .Some(at) && now - at < ANSWER_WITHIN_MS { return false }
+    if l.asked is .Some(at) { if now - at < ANSWER_WITHIN_MS { return false } }
     l.asked = .Some(now)
     true
 }

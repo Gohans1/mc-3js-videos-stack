@@ -554,6 +554,10 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
         }
         .Woke { now } => if model.desk.line.wake(now) { model.outbox.push(.Ask) }
         .Heard { now, beat } => {
+            // What was asked for while nothing answered.
+            if model.desk.line.state == .Lost {
+                if model.selected is .Some(open) { if open.detail.is_none() { model.outbox.push(.Open { uid: open.row.uid.clone() }) } }
+            }
             model.desk.line.heard(now, beat)
             send_due(mut model)
         }

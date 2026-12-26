@@ -11,8 +11,8 @@ priv fn far(mut weak: Vec<str>, least: f32, over: Vec<u32>, fore: u32, name: str
 priv fn weak_in(c: Colors) -> Vec<str> {
     let weak: Vec<str> = []
     let everywhere: Vec<u32> = [c.ground, c.panel, c.raised, c.lifted, c.held, c.chosen, c.warning_ground]
-    far(mut weak, 4.5, everywhere.clone(), c.ink, "ink")
-    far(mut weak, 4.5, everywhere.clone(), c.warning, "warning")
+    far(mut weak, 4.5, everywhere, c.ink, "ink")
+    far(mut weak, 4.5, everywhere, c.warning, "warning")
     far(mut weak, 4.5, [c.ground, c.panel, c.raised, c.lifted, c.chosen, c.warning_ground], c.soft, "soft")
     far(mut weak, 4.5, [c.ground, c.panel, c.raised, c.lifted, c.chosen], c.faint, "faint")
     // The arrow of a folder, for as long as it is held down.

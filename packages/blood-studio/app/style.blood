@@ -165,10 +165,9 @@ priv fn pressable(c: Colors, glide: ui.Transition, rest: Option<u32>, hover: u32
     }
 }
 
-/// `changing`: from one set to the other just now, so that nothing glides.
-pub fn palette(mut v: ui.View<app.Msg>, light: bool, changing: bool) -> app.Palette {
-    let c = if light { LIGHT } else { DARK }
-    let swift: ui.Transition = if changing { .Snap } else { .Curve(ui.motion.SWIFT.enter) }
+pub fn palette(s: app.Model, mut v: ui.View<app.Msg>) -> app.Palette {
+    let c = if s.light { LIGHT } else { DARK }
+    let swift: ui.Transition = if s.changing_look { .Snap } else { .Curve(ui.motion.SWIFT.enter) }
     app.Palette {
         screen: v.style(ui.Style { bg: .Some(rgb(c.ground)) })
         ink: v.style(letters(app.BODY, c.ink))

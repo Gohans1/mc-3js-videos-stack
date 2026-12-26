@@ -15,7 +15,7 @@ test "a favourites list that does not parse is refused and left as it was" {
         std.sys.Fs.make_dir_all("repo/favorites")?
         std.sys.write_text("repo/favorites/boom.json", "{broken")?
         let written = try catalog.set_favorite("repo", "boom", .Sounds, ["whoosh"], true)
-        assert written.is_none()
+        assert written.is_err()
         assert std.sys.Fs.read_text("repo/favorites/boom.json")? == "{broken"
         assert !std.sys.Fs.exists("repo/favorites/boom.json.lock")?
     }
