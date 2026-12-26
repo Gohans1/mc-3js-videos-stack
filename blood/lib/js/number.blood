@@ -59,12 +59,18 @@ pub fn rounded(x: f64, places: u64) -> f64 {
     if power >= 1075 { return x }
     let shift = 1075 - power
     if shift >= 64 { return 0.0 }
-    let scale: u64 = 1
-    for _ in 0..places { scale *= 10 }
-    let exact = ((bits & 0x000f_ffff_ffff_ffffu64) | 0x0010_0000_0000_0000u64) * scale
-    let units = (exact >> shift) + ((exact >> (shift - 1)) & 1u64)
-    let size = parse_number("${units}e-$places")
-    if x < 0.0 { -size } else { size }
+    if places <= 3 {
+        let scale: u64 = 1
+        for _ in 0..places { scale *= 10 }
+        let exact = ((bits & 0x000f_ffff_ffff_ffffu64) | 0x0010_0000_0000_0000u64) * scale
+        let units = (exact >> shift) + ((exact >> (shift - 1)) & 1u64)
+        let size = parse_number("${units}e-$places")
+        return if x < 0.0 { -size } else { size }
+    }
+    let factor = 1.0
+    for _ in 0..places { factor *= 10.0 }
+    let scaled = x * factor
+    (scaled + if x < 0.0 { -0.5 } else { 0.5 }).floor() / factor
 }
 
 /// Digits of a base up to 16, or `None`.

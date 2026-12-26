@@ -123,7 +123,7 @@ pub fn Writer.finish(mut w: Writer) needs { std.sys.Fs } fails { std.sys.IoError
         le(mut list, if e.size >= FULL { FULL } else { e.size }, 4)
         le(mut list, e.name.len(), 2)
         le(mut list, if wide.is_empty() { 0 } else { wide.len() + 4 }, 2)
-        le(mut list, 0, 10)
+        le(mut list, 0, 4); le(mut list, 0, 6)
         le(mut list, std.num.min(e.at, FULL), 4)
         list.push_bytes(e.name)
         if !wide.is_empty() {

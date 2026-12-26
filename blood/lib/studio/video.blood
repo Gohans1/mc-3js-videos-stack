@@ -75,6 +75,7 @@ priv fn chunk_of(name: str) -> Option<Kind> {
 /// The piece `video` is by its place in the film `project`; `None` for a file the renderer does not write there.
 pub fn piece(project: str, video: str) -> Option<Piece> needs { std.sys.Fs } {
     let file = js.path.resolve(project, video)
+    if !(std.sys.Fs.exists(file) ?? false) { return .None }
     let place = js.path.posix(js.path.relative(project, file))
     let name = js.path.name(file)
     let folder = place[..place.len() - name.len()].clone()

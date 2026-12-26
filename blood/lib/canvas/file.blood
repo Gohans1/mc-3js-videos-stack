@@ -79,8 +79,12 @@ pub fn with_words(i: image.Image, labels: Vec<Label>) -> image.Image needs { std
     let face = font()
     let filters = [l.filter(face) for l in labels if !l.text.is_empty()]
     if filters.is_empty() { return i.clone() }
-    let words: Vec<str> = ["-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${i.w}x${i.h}", "-i", "-", "-vf", std.text.join(filters, ","), "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", "-"]
-    let done = ffmpeg.feed("ffmpeg", words, i.pixels, SECONDS) catch { f => fail Unusable { why: f.last_line(f.text()) } }
+    let tmp = try { files.fresh_folder(std.sys.temp_dir(), "canvas-")? } catch { _ => fail Unusable { why: "no temporary folder for the words" } }
+    defer { std.sys.Fs.remove_tree(tmp) ?? () }
+    let raw = js.path.join(tmp, "raw.rgba")
+    try { std.sys.Fs.write(raw, i.pixels)? } catch { _ => fail Unusable { why: "cannot write the picture for the words" } }
+    let words: Vec<str> = ["-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${i.w}x${i.h}", "-i", raw, "-vf", std.text.join(filters, ","), "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", "-"]
+    let done = ffmpeg.run("ffmpeg", words, SECONDS) catch { f => fail Unusable { why: f.last_line(f.text()) } }
     if done.out.len() != i.pixels.len() { fail Unusable { why: "FFmpeg wrote no picture" } }
     image.Image { w: i.w, h: i.h, pixels: done.out }
 }
