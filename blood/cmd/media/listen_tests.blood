@@ -68,7 +68,8 @@ test "a cut keeps the file's clock, its preroll, its gaps, its speakers and its 
         name_speakers("$here/hot-cut.wav")?
         assert samples.decode_wav(std.sys.Fs.read("$here/hot-cut.wav")?)?.data == before.data && wav_facts("$here/hot-cut.wav")?.layout == "mono"
 
-        assert (try replay(["pcm", "-i", "$here/hot.wav", "$here/hot-cut.wav"])) is .Err(_)
+        let again: Option<()> = try replay(["pcm", "-i", "$here/hot.wav", "$here/hot-cut.wav"])
+        assert again is .None
         replay(["effects", "-i", "$here/hot.wav", "-c:a", "pcm_f32le", "$here/again.wav"])?
         assert wav_facts("$here/again.wav")?.frames == 24000
     }

@@ -87,7 +87,7 @@ pub fn format(film: str, words: Vec<str>)
         let t = targets[i].clone()
         if t.is_guarded { std.sys.Stdio.eprintln("warning: ${t.label} has Studio-protected edits; formatting anyway as explicitly requested") }
         files.write(t.path, texts[i])?
-        std.sys.Stdio.write_out("${t.label} ${texts[i].bytes().filter({ c => c == '\n' }).count()} lines\n") ?? ()
+        std.sys.Stdio.write_out("${t.label} ${std.bytes.of_str(texts[i]).count({ c => c == '\n' })} lines\n") ?? ()
     }
     std.sys.Stdio.write_out("next: bun run check\n") ?? ()
 }

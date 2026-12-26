@@ -125,11 +125,11 @@ priv fn takes_in(sound: Vec<f32>) -> Vec<(f64, f64)> {
 }
 
 /// What was measured of the recordings in a folder, kept in `.sort-cache.json` beside them.
-priv struct Cache { folder: str, rows: Map<str, Measured> }
+pub struct Cache { folder: str, rows: Map<str, Measured> }
 
 priv struct Measured { size: u64, changed: f64, seconds: Option<f64>, takes: Option<Vec<(f64, f64)>> }
 
-priv fn Cache.of(folder: str) -> Cache needs { std.sys.Fs } {
+pub fn Cache.of(folder: str) -> Cache needs { std.sys.Fs } {
     let rows: Map<str, Measured> = Map.new()
     let doc = document(js.path.resolve(folder, ".sort-cache.json")) catch { _ => std.json.Value.Null }
     if js.json.str(doc, "params") == Option.Some(TAKE_RULES) {
@@ -147,11 +147,11 @@ priv fn Cache.of(folder: str) -> Cache needs { std.sys.Fs } {
 priv fn Cache.row(c: Cache, name: str) -> Measured needs { std.sys.Fs } fails { std.sys.IoError } {
     let s = files.followed(js.path.resolve(c.folder, name))?
     let changed = s.modified.ns.to_f64() / 1000000.0
-    if c.rows.get(name) is .Some(row) { if row.size == s.len && (row.changed - changed).abs() < 0.001 { return row.clone() } }
+    if c.rows.lookup(name) is .Some(row) { if row.size == s.len && (row.changed - changed).abs() < 0.001 { return row.clone() } }
     Measured { size: s.len, changed, seconds: .None, takes: .None }
 }
 
-priv fn Cache.save(c: Cache) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+pub fn Cache.save(c: Cache) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
     let names: Vec<str> = [k.clone() for k in c.rows.keys()]
     names.sort()
     let rows = std.json.object()
@@ -169,7 +169,7 @@ const AT_ONCE: u64 = 6
 priv enum Asked { Seconds, Takes }
 
 /// Measures the files that nothing is known of yet, and saves the cache as it goes: a pack is hours of audio.
-priv fn Cache.learn(mut c: Cache, names: Vec<str>, what: Asked)
+pub fn Cache.learn(mut c: Cache, names: Vec<str>, what: Asked)
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { ffmpeg.Failed, std.sys.IoError }
 {
     let todo: Vec<(str, Measured)> = []
@@ -191,7 +191,7 @@ priv fn Cache.learn(mut c: Cache, names: Vec<str>, what: Asked)
 }
 
 /// The cuts of a recording longer than `limit`, when its silences part it into takes that all fit.
-priv fn Cache.cuts(c: Cache, name: str, limit: f64) -> Vec<(f64, f64)> {
+pub fn Cache.cuts(c: Cache, name: str, limit: f64) -> Vec<(f64, f64)> {
     let takes = (c.rows.get(name) ?? return []).takes.clone() ?? return []
     if takes.len() < 2 || takes.any({ t => t.1 - t.0 > limit }) { return [] }
     [(thousandth(t.0), thousandth(t.1)) for t in takes]

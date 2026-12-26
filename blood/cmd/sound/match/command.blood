@@ -11,9 +11,9 @@ const MATCH_HELP: str = """
     """
 
 /// Earshot's Python, answering one question at a time.
-priv linear struct Ears { child: std.sys.Child, said: std.bytes.Bytes }
+pub linear struct Ears { child: std.sys.IoChild, said: std.bytes.Bytes }
 
-priv fn Ears.ask(mut e: Ears, question: std.json.Value) -> std.json.Value needs { std.sys.Process } fails { Fault, Gone } {
+pub fn Ears.ask(mut e: Ears, question: std.json.Value) -> std.json.Value needs { std.sys.Process } fails { Fault, Gone } {
     e.child.write_all("${std.json.encode(question)}\n") catch { std.sys.IoError { .. } => fail Gone {} }
     while true {
         let have = std.text.from_utf8_lossy(e.said.view_of())
@@ -41,7 +41,7 @@ priv fn ears_python() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
         places.push(js.path.resolve(folder, "python.exe"))
         places.push(js.path.resolve(js.path.parent(folder), "python.exe"))
     }
-    for path in places { if files.is_file(path) { return .Some(path) } }
+    for path in places { if files.is_file(path) { return .Some(path.clone()) } }
     .None
 }
 
@@ -83,11 +83,11 @@ pub fn match_ref(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs,
     if failed is .Some(h) { fail h }
 }
 
-priv fn hear(python: str, seconds: u64) -> std.sys.Child needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
+priv fn hear(python: str, seconds: u64) -> std.sys.IoChild needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
     let root = try { repo.root()? } catch { m => fail Fault { why: m.text() } }
     let cmd = std.sys.command(python)
     cmd.args = ["-I", "-u", js.path.resolve(root, "scripts/sound/ears.py"), "$seconds"]
-    cmd.env = try { proc.env_with(std.sys.EnvPatch.new().set("HF_HUB_OFFLINE", "1")?.set("PYTHONIOENCODING", "utf-8")?)? } catch { std.Malformed { .. } => fail Fault { why: "the environment is not UTF-8" } }
+    cmd.env = try { .Some(proc.env_with(std.sys.EnvPatch.new().set("HF_HUB_OFFLINE", "1")?.set("PYTHONIOENCODING", "utf-8")?)?) } catch { std.Malformed { .. } => fail Fault { why: "the environment is not UTF-8" } }
     try { std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Inherit, own_group: false, reset_sigpipe: false })? } catch {
         std.sys.IoError { kind, .. } => fail Fault { why: "could not start Earshot Python: ${kind.message()}" },
     }

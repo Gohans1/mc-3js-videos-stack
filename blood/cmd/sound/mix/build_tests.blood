@@ -153,7 +153,7 @@ test "a track's filters act as the same filters on the clip" {
         let worst = 0.0
         for k in 0..38400 { worst = std.num.max(worst, (x[k * 2].to_f64() - x[(48000 + k) * 2].to_f64()).abs()) }
         assert worst < 1e-6
-        let (filtered, open) = (0.0, 0.0)
+        let (filtered, open) = (0.0f64, 0.0f64)
         for k in 0..4800 {
             filtered = std.num.max(filtered, x[(14400 + k) * 2].to_f64().abs())
             open = std.num.max(open, x[(110400 + k) * 2].to_f64().abs())

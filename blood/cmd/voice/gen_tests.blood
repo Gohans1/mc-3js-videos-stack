@@ -68,7 +68,7 @@ test "a take continues the lines of its own voice, by request while ElevenLabs k
 }
 
 test "a sent take is written with its text and request, and what belonged to the old audio goes" {
-    provide { std.sys.Host, std.sys.Env.Overlay(std.sys.EnvPatch.new().set("ELEVENLABS_API_KEY", "el")?.set("ELEVENLABS_API_BASE", "http://127.0.0.1:1")?.set("RHUBARB", "C:/none/rhubarb.exe")?), std.sys.Dns.Memory, proc.Kernel, gpu_lock.Machine.Live, std.tasks.PoolTasks } {
+    provide { std.sys.Host } { provide { std.sys.Env.Overlay(std.sys.EnvPatch.new().set("ELEVENLABS_API_KEY", "el")?.set("ELEVENLABS_API_BASE", "http://127.0.0.1:1")?.set("RHUBARB", "C:/none/rhubarb.exe")?), std.sys.Dns.Memory, proc.Kernel, gpu_lock.Machine.Live, std.tasks.PoolTasks } {
         let dir = std.r#test.TempDir.with_prefix("gen-")?
         defer dir.close_quiet()
         let film = dir.path()
@@ -82,5 +82,5 @@ test "a sent take is written with its text and request, and what belonged to the
         left.sort()
         assert left == [".request_ids.json", ".texts.json", "01.mp3", "01.mp3.words.json"]
         assert files.read("$film/$TEXTS")? == "{\n \"01\": \"Hi\"\n}\n" && files.read("$film/$REQUESTS")?.contains("\"id\": \"r1\"")
-    }
+    } }
 }

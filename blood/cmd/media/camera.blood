@@ -66,13 +66,12 @@ priv fn Step.row(s: Step) -> std.json.Value {
 }
 
 /// Greys of a video as they are read: the ones around the current frame.
-priv struct Greys { size: u64, held: std.bytes.Bytes, first: u64, near: Vec<Vec<u8>>, window: tracking.Window, is_over: bool }
+pub struct Greys { size: u64, held: std.bytes.Bytes, first: u64, near: Vec<Vec<u8>>, window: tracking.Window, is_over: bool }
 
 /// Forgets what lies before `from` and reads on up to picture `until`.
 priv fn Greys.around(mut g: Greys, mut child: std.sys.IoChild, from: u64, until: u64) fails { std.sys.IoError } {
     while g.first < from && !g.near.is_empty() {
-        let old = g.near.remove(0)
-        g.window.drop(old)
+        if g.near.try_remove(0) is .Some(old) { g.window.drop(old) }
         g.first += 1
     }
     while !g.is_over && g.first + g.near.len() < until {
@@ -80,7 +79,7 @@ priv fn Greys.around(mut g: Greys, mut child: std.sys.IoChild, from: u64, until:
     }
 }
 
-priv fn Greys.at(g: Greys, i: u64) -> Vec<u8> { g.near[i - g.first].clone() }
+pub fn Greys.at(g: Greys, i: u64) -> Vec<u8> { g.near[i - g.first].clone() }
 
 /// The picture's motion in each frame of the video, `w` by `h` as `child` plays it from frame `start` on.
 priv fn steps_of(mut child: std.sys.IoChild, w: u64, h: u64, start: u64, fps: f64) -> Vec<Step> fails { std.sys.IoError } {
@@ -125,7 +124,7 @@ priv fn measured(source: str, start: f64, end: Option<f64>) -> (f64, Vec<Step>) 
     let done = child.close()?
     let all = steps?
     if all.len() < 2 {
-        let said = std.text.from_utf8_lossy(done.stderr.to_bytes()).trim().clone()
+        let said = done.stderr.trim().clone()
         fail Fault { why: if said.is_empty() { "fewer than 2 frames in the span" } else { said } }
     }
     (reel.fps, all)

@@ -27,11 +27,12 @@ pub fn remove_folder(path: str) needs { std.sys.Fs } { std.sys.Fs.remove_tree(pa
 /// Puts `bytes` at `to` whole or not at all.
 pub fn put(to: str, bytes: [u8]) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault } {
     let staged = js.path.resolve(js.path.parent(to), ".${js.path.name(to)}.${std.sys.Process.pid()}.tmp")
+    defer files.remove_quiet(staged)
     try {
         std.sys.Fs.make_dir_all(js.path.parent(to))?
         std.sys.Fs.write_atomic(staged, bytes)?
         replace(staged, to)?
-    } catch { std.sys.IoError { kind, .. } => { files.remove_quiet(staged); fail disk(kind, to) } }
+    } catch { std.sys.IoError { kind, .. } => fail disk(kind, to), _ => ? }
 }
 
 /// Moves a finished file over `to`. A player that holds the old one open gets a few seconds to let go.

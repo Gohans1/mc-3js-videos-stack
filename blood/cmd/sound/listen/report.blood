@@ -16,7 +16,7 @@ priv fn Listen.ask_all(mut l: Listen, got: Heeded, mono: Mono) needs { std.sys.E
 }
 
 /// Everything found, for programs.
-priv fn Listen.report(mut l: Listen, got: Heeded, peaks: Option<Peaks>, mono: Mono, phone: Phone, has_cuts: bool) -> std.json.Value
+pub fn Listen.report(mut l: Listen, got: Heeded, peaks: Option<Peaks>, mono: Mono, phone: Phone, has_cuts: bool) -> std.json.Value
     needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
     l.ask_all(got, mono)
     let length = std.json.Value.parse(l.duration_shown) ?? std.json.Value.Null
@@ -79,7 +79,7 @@ priv fn with_rows(line: str, rows: Vec<str>, lead: str = "playing: ") -> str {
 }
 
 /// Prints what was found and answers the studio's last line, with the stretches to look at.
-priv fn Listen.tell(mut l: Listen, got: Heeded, mono: Mono, phone: Phone, has_cuts: bool, has_sheet: bool) -> Finished
+pub fn Listen.tell(mut l: Listen, got: Heeded, mono: Mono, phone: Phone, has_cuts: bool, has_sheet: bool) -> Finished
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
     let rel = l.score.sound_rel.clone()
     let is_silent = get(l.score.audio, "voice").as_bool() == Option.Some(false) && l.score.heard_rows("beds")?.is_empty() && l.score.heard_rows("sfx")?.is_empty()
@@ -150,7 +150,7 @@ priv fn finished(got: Heeded, bad: Vec<Phrase>, late: Vec<Struck>, mono: Mono, p
 }
 
 /// `listen --at`: one second up close.
-priv fn Listen.focus(mut l: Listen, got: Heeded, peaks: Option<Peaks>, at: f64, last: Vec<Moment>, cuts: Vec<f64>, has_sheet: bool)
+pub fn Listen.focus(mut l: Listen, got: Heeded, peaks: Option<Peaks>, at: f64, last: Vec<Moment>, cuts: Vec<f64>, has_sheet: bool)
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
     if peaks is .Some(p) { say(p.said()) } else {
         say("around ${row_time(at)} s heard, every 0.5 s: the voice, the rest (everything but the voice), the voice over the rest${if last.is_empty() { " (no earlier listen to compare with)" } else { ", and the rest at the last listen" }}")
@@ -200,7 +200,7 @@ priv fn Listen.encoded(l: Listen, at: f64, cuts: Vec<f64>) -> str needs { std.sy
 
 priv fn shown_level_at(x: Option<f64>) -> str { if x is .Some(level) { if level <= -70.0 { "silent" } else { a1(level) } } else { "unmeasured" } }
 
-priv fn Row.said(r: Row) -> str {
+pub fn Row.said(r: Row) -> str {
     let (voice, rest) = (shown_level_at(r.voice), shown_level_at(r.rest))
     let was = ""
     if r.was is .Some(before) { if r.rest is .Some(now) { if (before - now).abs() >= 0.5 { was = " (was ${a1(before)})" } } }

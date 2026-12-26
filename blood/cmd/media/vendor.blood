@@ -41,7 +41,7 @@ priv fn safe_numbers(v: std.json.Value) -> std.json.Value {
     match v {
         .Number(n) => {
             let digits = n.text.strip_prefix("-") ?? n.text
-            let is_big = !digits.is_empty() && digits.bytes().all({ c => c >= '0' && c <= '9' }) && (std.num.parse_f64(digits) ?? 0.0) > 9007199254740991.0
+            let is_big = !digits.is_empty() && std.bytes.of_str(digits).all({ c => c >= '0' && c <= '9' }) && (std.num.parse_f64(digits) ?? 0.0) > 9007199254740991.0
             if is_big { .Str(n.text.clone()) } else { v.clone() }
         },
         .List(_) => row([safe_numbers(x) for x in js.json.list(v)]),
@@ -52,10 +52,10 @@ priv fn safe_numbers(v: std.json.Value) -> std.json.Value {
 
 /// What the tool printed: a document, lines of documents, or neither.
 priv fn native_of(said: str) -> (std.json.Value, str) {
-    if std.json.Value.parse(said) is .Ok(v) { return (safe_numbers(v), "json") }
+    if (try std.json.Value.parse(said)) is .Ok(v) { return (safe_numbers(v), "json") }
     let lines: Vec<str> = [l.clone() for l in said.trim().lines()]
     let rows: Vec<std.json.Value> = []
-    for line in lines { if std.json.Value.parse(line) is .Ok(v) { rows.push(safe_numbers(v)) } }
+    for line in lines { if (try std.json.Value.parse(line)) is .Ok(v) { rows.push(safe_numbers(v)) } }
     if lines.len() > 1 && rows.len() == lines.len() { return (row(rows), "jsonl") }
     (.Null, if said.trim().is_empty() { "empty" } else { "text" })
 }
@@ -66,7 +66,7 @@ priv fn vendor(root: str, argv: Vec<str>) -> u8
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { args.Halt, Fault, std.sys.IoError }
 {
     let tool = argv.get_cloned(0) ?? "help"
-    if ["help", "-h", "--help"].contains(tool) { say(VENDOR_HELP.trim()); return 0 }
+    if ["help", "-h", "--help"].any({ s => s == tool }) { say(VENDOR_HELP.trim()); return 0 }
     let rest = argv[1..].to_vec()
     let split = rest.find_index({ w => w == "--" })
     let controls = rest[..split ?? rest.len()].to_vec()

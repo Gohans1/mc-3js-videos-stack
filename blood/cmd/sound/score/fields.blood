@@ -50,7 +50,7 @@ priv fn keys_of(v: std.json.Value) -> Vec<str> {
 /// Null for a level that is no number: silence.
 priv fn finite(x: f64) -> std.json.Value { if x.is_finite() { real(x) } else { .Null } }
 
-priv fn listed(items: Vec<std.json.Value>) -> std.json.Value { std.json.Value.List { items: items.clone().into_buf() } }
+priv fn listed(items: Vec<std.json.Value>) -> std.json.Value { js.json.array(items) }
 
 priv fn text(s: str) -> std.json.Value { std.json.Value.Str { value: s.clone() } }
 
@@ -60,10 +60,9 @@ priv fn boolean(on: bool) -> std.json.Value { std.json.Value.Bool { value: on } 
 
 /// An object of these members.
 priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value {
-    let keys: Vec<str> = []
-    let values: Vec<std.json.Value> = []
-    for m in members { keys.push(m.0.clone()); values.push(m.1.clone()) }
-    std.json.Value.Object { keys: keys.into_buf(), values: values.into_buf() }
+    let out = std.json.object()
+    for m in members { out.push(m.0, m.1.clone()) }
+    out.finish()
 }
 
 /// `v` with `key` set; a new one goes last.

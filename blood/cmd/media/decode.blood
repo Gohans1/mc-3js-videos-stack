@@ -87,7 +87,7 @@ priv fn decode_cut(source: str, wav: str, c: Cut, note: |str, Vec<str>| from { n
     if failed is .Err(f) { if !f.said.contains(CHANGED) { fail f } }
 
     // The sound changes its form on the way: brought to one form first.
-    let is_raw = ["aac", "mp3"].contains(text(facts, "format_name"))
+    let is_raw = ["aac", "mp3"].any({ s => s == text(facts, "format_name") })
     let resample = "aresample=${c.rate}${if c.is_mono { ":ochl=mono:rematrix_maxval=1" } else { "" }}"
     // Raw ADTS and MP3 clocks are made up and can drift when the rate changes. Elsewhere packets past the end stay, so
     // their times can anchor a gap.
@@ -116,7 +116,7 @@ priv fn wav_facts(wav: str) -> WavFacts needs { std.sys.Clock, std.sys.Process }
 /// Gives a mono or stereo WAV of floats the header that names its speakers, which FFmpeg leaves out and effects ask for.
 priv fn name_speakers(wav: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
     let facts = wav_facts(wav)?
-    if !["", "unknown", "mono", "stereo"].contains(facts.layout) || facts.channels < 1 || facts.channels > 2 { return }
+    if !["", "unknown", "mono", "stereo"].any({ s => s == facts.layout }) || facts.channels < 1 || facts.channels > 2 { return }
     let sound = try { samples.decode_wav(std.sys.Fs.read(wav)?)? } catch { samples.Unreadable { why } => fail Fault { why: "$wav: $why" }, _ => ? }
     std.sys.Fs.write_atomic(wav, extensible(sound))?
 }
@@ -148,13 +148,13 @@ priv fn extensible(s: samples.Sound) -> Vec<u8> {
     out.push_u32_le(s.frames().to_u32())
     out.push_str("data")
     out.push_u32_le(bytes.to_u32())
-    out.append(samples.to_bytes(s.data))
+    out.push_bytes(samples.to_bytes(s.data))
     out.into_vec()
 }
 
 /// `media replay pcm|effects <ffmpeg arguments>`: a saved decode command again, into a file that must not exist yet.
 priv fn replay(argv: Vec<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError } {
-    if argv.len() < 3 || !["pcm", "effects"].contains(argv[0]) { fail args.Halt { code: 1, err: "Use the decode command saved by the media SDK.\n" } }
+    if argv.len() < 3 || !["pcm", "effects"].any({ s => s == argv[0] }) { fail args.Halt { code: 1, err: "Use the decode command saved by the media SDK.\n" } }
     let to = js.path.absolute(argv[argv.len() - 1])?
     if files.exists(to) { fail Fault { why: "Audio replay output already exists: $to" } }
     let part = "$to.${std.sys.Process.pid()}.part.wav"

@@ -31,7 +31,7 @@ priv fn native_ask(t: Tool, argv: Vec<str>) -> NativeAsk needs { std.sys.Fs, std
     let g = args.read(native_rules(t.id), argv)?
     let (start, end) = span_of(g)?
     let source: Option<str> = if t.id == "tts" { .None } else { .Some(source_of(g)?) }
-    if t.id == "midi" && ![".mid", ".midi"].contains(suffix(source ?? "")) { fail args.wrong("midi takes a .mid or .midi file") }
+    if t.id == "midi" && ![".mid", ".midi"].any({ s => s == (suffix(source ?? "")) }) { fail args.wrong("midi takes a .mid or .midi file") }
     let words = g.value("--text") ?? ""
     if t.id == "tts" {
         if g.has("--text") == g.has("--text-file") { fail args.wrong("tts takes one of --text and --text-file") }
@@ -69,7 +69,7 @@ priv fn native_parameters(id: str, a: NativeAsk) -> std.json.Value {
     let out: Vec<(str, std.json.Value)> = []
     if a.source.is_some() { out.push(("source", some_str(a.source))) }
     for option in native_rules(id).options {
-        let flag = option.split(" ")[0]
+        let flag = option.split(" ")[0].clone()
         let asked = some_str(a.given.value(flag))
         match flag {
             "--threads" => out.push(("threads", whole(a.threads))),
@@ -98,9 +98,9 @@ priv fn tags_of(said: str) -> Vec<std.json.Value> {
         let words = line.trim().split_whitespace()
         if words.len() < 2 { continue }
         let parts = words[0].split(".")
-        let digits = parts.len() <= 2 && parts.all { p => !p.is_empty() && p.bytes().all { c => c >= '0' && c <= '9' } }
+        let digits = parts.len() <= 2 && parts.all { p => !p.is_empty() && std.bytes.of_str(p).all { c => c >= '0' && c <= '9' } }
         let score = std.num.parse_f64(words[0]) ?? 2.0
-        if !digits || !["0", "1"].contains(parts[0]) || score > 1.0 { continue }
+        if !digits || !["0", "1"].any({ s => s == parts[0] }) || score > 1.0 { continue }
         out.push(object([("label", .Str(line.trim()[words[0].len()..].trim().clone())), ("score", py.real(score))]))
     }
     out
@@ -124,7 +124,7 @@ priv fn native(t: Tool, argv: Vec<str>, mut k: Keep)
     for (key, path) in [("modelSha256", a.model), ("projectorSha256", a.projector), ("soundfontSha256", a.soundfont)] { if path is .Some(p) { about.set(key, .Str(digest(p)?)) } }
     k.report.set("backend", about.v.clone())
     let audio = k.at("input.wav")
-    if ["denoise", "ced", "fingerprint", "caption"].contains(t.id) {
+    if ["denoise", "ced", "fingerprint", "caption"].any({ s => s == t.id }) {
         let words: Vec<str> = ["ffmpeg", "-v", "error", "-nostdin", "-ss", py.number(a.start), "-i", source.clone(), "-vn"]
         let length = if a.end is .Some(end) { Option.Some(end - a.start) } else if t.id == "fingerprint" { .Some(a.length) } else { .None }
         if length is .Some(s) { words.append_move(["-t", py.number(s)]) }
@@ -165,7 +165,7 @@ priv fn native(t: Tool, argv: Vec<str>, mut k: Keep)
         "caption" | "vision" => {
             let media = audio
             if t.id == "vision" {
-                let is_picture = [".png", ".jpg", ".jpeg", ".webp", ".bmp"].contains(suffix(source))
+                let is_picture = [".png", ".jpg", ".jpeg", ".webp", ".bmp"].any({ s => s == suffix(source) })
                 let name = if is_picture { "frame${suffix(source)}" } else { "frame.png" }
                 media = k.at(name)
                 if is_picture { let _ = std.sys.Fs.copy_file(source, media)? } else { k.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", py.number(a.at), "-i", source, "-frames:v", "1", "-update", "1", "frame.png"], "decode.stdout.txt", 1800)? }

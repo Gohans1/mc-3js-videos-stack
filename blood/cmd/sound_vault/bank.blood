@@ -102,7 +102,7 @@ priv fn add_freesound(at: Places, mut book: Book)
         let id = text(from, "id")
         let url = text_or(from, "preview_url", freesound_preview(id))
         if id.is_empty() || url.is_empty() { continue }
-        let category = if ["fs-452621", "fs-760337", "fs-329098"].contains(id) { "foley" } else { fit_category(fit) }
+        let category = if ["fs-452621", "fs-760337", "fs-329098"].any({ s => s == id }) { "foley" } else { fit_category(fit) }
         let target = book.claim("sfx", category, id)?
         if is_wav(target) { reused += 1 } else {
             let raw = js.path.resolve(at.local, "sfx/freesound-cache/$id.ogg")
@@ -146,7 +146,7 @@ priv fn music_category(id: str, profile: str) -> str {
 priv fn dropped(folder: str, id: str, page: str) -> Option<str> needs { std.sys.Fs } {
     let bare = if page.ends_with("/") { page[..page.len() - 1].clone() } else { page.clone() }
     let number = bare[(if (try bare.rfind("-")) is .Ok(i) { i + 1 } else { bare.len() })..].clone()
-    let has_number = !number.is_empty() && number.bytes().all { c => c >= '0' && c <= '9' }
+    let has_number = !number.is_empty() && std.bytes.of_str(number).all { c => c >= '0' && c <= '9' }
     for e in std.sys.Fs.list(folder) ?? [] {
         let name = std.text.lower(e.name)
         if !name.ends_with(".mp3") && !name.ends_with(".wav") { continue }

@@ -47,7 +47,8 @@ priv fn is_short(project: str) -> bool needs { std.sys.Fs } fails { args.Halt } 
 
 /// Whether ffprobe finds a moving picture in the file.
 priv fn is_video(file: str) -> bool needs { std.sys.Clock, std.sys.Process } {
-    let facts = (try ffmpeg.probe(file, ["-select_streams", "V:0", "-show_entries", "stream=r_frame_rate,avg_frame_rate:format=format_name"], 30)?).ok() ?? return false
+    let read: Option<std.json.Value> = try ffmpeg.probe(file, ["-select_streams", "V:0", "-show_entries", "stream=r_frame_rate,avg_frame_rate:format=format_name"], 30)
+    let facts = read ?? return false
     let .List { items } = js.json.get(facts, "streams") else { return false }
     let form = js.json.str(js.json.get(facts, "format"), "format_name") ?? ""
     items.len() > 0 && !form.starts_with("image2") && !form.ends_with("_pipe")
@@ -80,7 +81,7 @@ priv fn read_ask(given: args.Given) -> Ask
 /// The film's pictures in grey, `WIDTH` wide, `FPS` a second, and the size of one. The bars below a render that is
 /// taller than its film are cut away.
 priv fn pictures(ask: Ask) -> (Vec<u8>, u64) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
-    let (tall, height) = if ask.short { ("16/9", 114) } else { ("9/16", 36) }
+    let (tall, height): (str, u64) = if ask.short { ("16/9", 114) } else { ("9/16", 36) }
     let filter = "fps=$FPS,crop=iw:min(ih\\,trunc(iw*$tall/2)*2):0:0,scale=$WIDTH:$height:flags=area,format=gray"
     let done = ffmpeg.run("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-i", ask.file.clone(), "-map", "0:V:0", "-vf", filter, "-f", "rawvideo", "-"], 600)?
     let size = WIDTH * height
@@ -89,19 +90,9 @@ priv fn pictures(ask: Ask) -> (Vec<u8>, u64) needs { std.sys.Clock, std.sys.Proc
     (all, size)
 }
 
-priv fn unread(why: str) -> str { "narration not read ($why): the holds are said without it; bun run voice:cues says why" }
-
-/// The words the narration plans to say, or a line on why they are not known. Asks `voice:cues`.
+/// The words the narration plans to say, or a line on why they are not known. 
 priv fn words_of(project: str) -> (Vec<Word>, Option<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    let root = (try repo.root()?).ok() ?? return (Vec<Word>.new(), .Some(unread("this repository was not found")))
-    let cmd = std.sys.command("bun")
-    cmd.args = [js.path.resolve(root, "scripts/voice/cues.ts"), "--json"]
-    cmd.cwd = project.clone()
-    cmd.env = (try proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?)?).ok() ?? return (Vec<Word>.new(), .Some(unread("the environment is not UTF-8")))
-    cmd.timeout_ns = 60_000_000_000
-    let done = (try std.sys.Process.run_status(cmd)).ok() ?? return (Vec<Word>.new(), .Some(unread("bun could not run")))
-    if !(done.status is .Code { code: 0 }) { return (Vec<Word>.new(), .Some(unread([line.clone() for line in done.stderr.lines()].get_cloned(0) ?? "it failed"))) }
-    let doc = std.json.Value.parse(done.stdout) ?? return (Vec<Word>.new(), .Some(unread("it wrote no JSON")))
+    let doc = studio.cues(project) catch { studio.NoCues { why } => return ([], .Some("narration not read ($why): the holds are said without it; bun run voice:cues says why")) }
     for no in ["voiceOff", "voiceMuted", "audioFault"] {
         let v = js.json.get(doc, no)
         if !(v is .Null || v is .Bool(false)) { return ([], .None) }

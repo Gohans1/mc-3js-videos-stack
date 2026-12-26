@@ -28,7 +28,7 @@ test "samples go in on standard input" {
         let dir = std.r#test.TempDir.with_prefix("mc-ffmpeg-")?
         defer dir.close_quiet()
         let out = "${dir.path()}/a.wav"
-        let data: Vec<f32> = [0.25; 9600]
+        let data: Vec<f32> = Vec.filled(9600, 0.25)
         let _ = feed("ffmpeg", ["-v", "error", "-y", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "-", "-c:a", "pcm_f32le", out.clone()], samples.to_bytes(data), 60)?
         assert decode(out, .None, .None)? == data
     }

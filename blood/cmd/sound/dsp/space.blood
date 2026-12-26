@@ -36,7 +36,7 @@ pub struct Placement {
 pub struct Heard { pan: f64, gain: f64, cutoff: f64 }
 
 priv fn Point.sub(a: Point, b: Point) -> Point { Point { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
-priv fn Point.add(a: Point, b: Point) -> Point { Point { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+pub fn Point.add(a: Point, b: Point) -> Point { Point { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
 priv fn Point.scale(a: Point, k: f64) -> Point { Point { x: a.x * k, y: a.y * k, z: a.z * k } }
 priv fn Point.dot(a: Point, b: Point) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
 priv fn Point.cross(a: Point, b: Point) -> Point { Point { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x } }
@@ -57,7 +57,7 @@ pub fn point_of(v: std.json.Value) -> Option<Point> {
 }
 
 pub fn point_json(p: Point) -> std.json.Value {
-    std.json.Value.List { items: [std.json.Value.from_f64(p.x), std.json.Value.from_f64(p.y), std.json.Value.from_f64(p.z)].into_buf() }
+    js.json.array([std.json.Value.from_f64(p.x), std.json.Value.from_f64(p.y), std.json.Value.from_f64(p.z)])
 }
 
 /// A clip's `spatial` member; `None` when it names no place, so the clip is heard as it is.
@@ -140,9 +140,9 @@ priv fn lowpass(hz: f64) -> Biquad {
 /// The last two samples of one side before and after the filter. The filter's state is worked out from them at each
 /// block, so a cutoff that jumps leaves no click.
 @derive(Copy)
-priv struct Past { x1: f64, x2: f64, y1: f64, y2: f64 }
+pub struct Past { x1: f64, x2: f64, y1: f64, y2: f64 }
 
-priv fn Past.run(mut h: Past, q: Biquad, mut x: Vec<f64>) {
+pub fn Past.run(mut h: Past, q: Biquad, mut x: Vec<f64>) {
     let z0 = q.b1 * h.x1 + q.b2 * h.x2 - q.a1 * h.y1 - q.a2 * h.y2
     let z1 = q.b2 * h.x1 - q.a2 * h.y1
     for i in 0..x.len() {

@@ -101,7 +101,7 @@ test "a stage goes on for the same address, starts over for another, and replace
         std.sys.Fs.make_dir_all(folder)?
         std.sys.write_text("$folder/old.jpg", "old")?
         commit(part, folder)?
-        assert [entry.name for entry in std.sys.Fs.list(folder)?] == ["b.jpg"]
+        assert [entry.name.clone() for entry in std.sys.Fs.list(folder)?] == ["b.jpg"]
         assert std.sys.Fs.list(dir.path())?.len() == 1
     }
 }

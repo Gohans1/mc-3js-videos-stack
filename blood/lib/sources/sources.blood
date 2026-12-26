@@ -10,6 +10,7 @@ pub struct Unreadable { path: str, why: str }
 
 pub fn Unreadable.text(u: Unreadable) -> str { "${u.path}: ${u.why}" }
 
+@derive(std.Eq)
 pub enum Kind { Assets, Sound }
 
 const SOUND_EXTS: [str; 6] = [".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"]
@@ -29,7 +30,7 @@ pub fn read(dir: str) -> std.json.Value needs { std.sys.Fs } fails { Unreadable,
 pub fn books_in(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
     let out: Vec<str> = []
     if !std.sys.Fs.exists(dir)? { return out }
-    for entry in std.sys.Fs.list(dir)? {
+    for entry in files.list(dir)? {
         let path = js.path.join(dir, entry.name)
         if entry.kind == .Dir { for book in books_in(path)? { out.push(book.clone()) } } else if entry.name == "SOURCES.json" { out.push(path) }
     }

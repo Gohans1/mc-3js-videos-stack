@@ -5,20 +5,20 @@ namespace media
 pub struct Fault { why: str }
 
 /// A JSON object whose members are set as they become known; they keep that order.
-priv struct Doc { v: std.json.Value }
+pub struct Doc { v: std.json.Value }
 
-priv fn Doc.of(members: Vec<(str, std.json.Value)>) -> Doc {
+pub fn Doc.of(members: Vec<(str, std.json.Value)>) -> Doc {
     let out = std.json.object()
     for (key, value) in members { out.push(key, value.clone()) }
     Doc { v: out.finish() }
 }
 
-priv fn Doc.set(mut d: Doc, key: str, value: std.json.Value) { d.v = js.json.set(d.v, key, value) }
+pub fn Doc.set(mut d: Doc, key: str, value: std.json.Value) { d.v = js.json.set(d.v, key, value) }
 
-priv fn Doc.text(d: Doc) -> str { js.stringify(d.v, 2) ?? "{}" }
+pub fn Doc.text(d: Doc) -> str { js.stringify(d.v, 2) ?? "{}" }
 
 /// Readers see the old report or the new one, never half of it.
-priv fn Doc.save(d: Doc, path: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } { files.write(path, "${d.text()}\n")? }
+pub fn Doc.save(d: Doc, path: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } { files.write(path, "${d.text()}\n")? }
 
 priv fn num(x: f64) -> std.json.Value { std.json.Value.parse(js.number(x)) ?? std.json.Value.Null }
 
@@ -26,7 +26,7 @@ priv fn some_num(x: Option<f64>) -> std.json.Value { if x is .Some(n) { num(n) }
 
 priv fn some_str(x: Option<str>) -> std.json.Value { if x is .Some(s) { .Str(s.clone()) } else { .Null } }
 
-priv fn row(items: Vec<std.json.Value>) -> std.json.Value { .List { items: items.clone().into_buf() } }
+priv fn row(items: Vec<std.json.Value>) -> std.json.Value { js.json.array(items) }
 
 priv fn strings(items: Vec<str>) -> std.json.Value { row([.Str(s.clone()) for s in items]) }
 

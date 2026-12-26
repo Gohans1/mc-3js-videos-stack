@@ -18,7 +18,7 @@ priv fn run(argv: Vec<str>)
 }
 
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Dns, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } {
-    try { provide { proc.Kernel, gpu_lock.Machine.Live, std.tasks.PoolTasks, web.Net.Curl } { run(std.os.args())? }; 0 } catch {
+    try { provide { proc.Kernel, gpu_lock.Caller.Plain, gpu_lock.Machine.Live, std.tasks.PoolTasks, web.Net.Curl } { run(std.os.args())? }; 0 } catch {
         args.Halt { code, out, err } => args.halted(code, out, err),
     }
 }

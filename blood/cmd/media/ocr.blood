@@ -102,7 +102,7 @@ priv fn ocr_ask(argv: Vec<str>) -> OcrAsk needs { std.sys.Clock, std.sys.Fs, std
         if text_out is .Some(path) { if files.is_under(old, path) { fail args.wrong("--text-out must be outside the previous OCR run") } }
     }
     let count = count(g, "--frames", 12)?
-    let is_image = PICTURES.contains(suffix(source))
+    let is_image = PICTURES.any({ s => s == suffix(source) })
     let has_pins = !pins.is_empty()
     let start = if g.value("--from") is .Some(raw) { second("--from", raw)? } else { 0.0 }
     let end = 0.0
@@ -148,7 +148,7 @@ priv fn crop_corner(source: str, crop: Vec<f64>) -> (f64, f64) needs { std.sys.C
     if crop.is_empty() { return (0.0, 0.0) }
     let facts = try { ffmpeg.probe(source, ["-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation"], 15)? } catch { ffmpeg.NoFacts { why } => fail Fault { why }, _ => ? }
     let s = js.json.list(js.json.get(facts, "streams")).get_cloned(0) ?? std.json.Value.Null
-    let turns: Vec<f64> = [js.json.number(d, "rotation") ?? 0.0 for d in js.json.list(js.json.get(s, "side_data_list")) if d.get("rotation").is_some()]
+    let turns: Vec<f64> = [js.json.number(d, "rotation") ?? 0.0 for d in js.json.list(js.json.get(s, "side_data_list")) if js.json.has(d, "rotation")]
     let (width, height) = (js.json.number(s, "width") ?? 0.0, js.json.number(s, "height") ?? 0.0)
     if !turns.is_empty() && turns[0].abs() % 180.0 == 90.0 { ((height * crop[0]).trunc(), (width * crop[1]).trunc()) } else { ((width * crop[0]).trunc(), (height * crop[1]).trunc()) }
 }
@@ -207,11 +207,11 @@ priv fn is_same(a: std.json.Value, b: std.json.Value) -> bool {
     match (a, b) {
         (.List { .. }, .List { .. }) => {
             let (x, y) = (js.json.list(a), js.json.list(b))
-            x.len() == y.len() && (0..x.len()).all { i => is_same(x[i], y[i]) }
+            x.len() == y.len() && [i for i in 0..x.len()].all { i => is_same(x[i], y[i]) }
         },
         (.Object { .. }, .Object { .. }) => {
             let x = js.json.entries(a)
-            x.len() == js.json.entries(b).len() && x.all { p => b.get(p.0).is_some() && is_same(p.1, js.json.get(b, p.0)) }
+            x.len() == js.json.entries(b).len() && x.all { p => js.json.has(b, p.0) && is_same(p.1, js.json.get(b, p.0)) }
         },
         _ => if a.as_f64() is .Some(x) { b.as_f64() == Option.Some(x) } else { std.json.encode(a) == std.json.encode(b) },
     }
@@ -256,10 +256,10 @@ priv fn kept_reads(old: str, plan: std.json.Value, hash: str, backend: std.json.
 /// The number in `frames/frame-0012.png`.
 priv fn frame_index(path: str) -> Option<u64> {
     let ending = suffix(path)
-    if !PICTURES.contains(ending) || !path.starts_with("frames/frame-") { return .None }
+    if !PICTURES.any({ s => s == ending }) || !path.starts_with("frames/frame-") { return .None }
     let digits = path["frames/frame-".len()..path.len() - ending.len()]
-    if digits.is_empty() || !digits.bytes().all({ c => c >= '0' && c <= '9' }) { return .None }
-    (try std.num.parse_u64(digits)).ok()
+    if digits.is_empty() || !std.bytes.of_str(digits).all({ c => c >= '0' && c <= '9' }) { return .None }
+    try std.num.parse_u64(digits)
 }
 
 // ---- the reader
@@ -268,14 +268,11 @@ priv fn frame_index(path: str) -> Option<u64> {
 priv fn answer(mut child: std.sys.IoChild, mut held: std.bytes.Bytes) -> std.json.Value fails { Fault, std.sys.IoError } {
     let looked: u64 = 0
     loop {
-        let all = held.view_of()
         let end = looked
-        while end < all.len && all[end] != '\n' { end += 1 }
-        if end < all.len {
-            let said = std.json.Value.parse(std.text.from_utf8_lossy(all[..end])) ?? .Null
-            let rest = all[end + 1..].to_vec()
-            held.clear()
-            held.append(rest)
+        while end < held.len() && held.view_of()[end] != '\n' { end += 1 }
+        if end < held.len() {
+            let said = std.json.Value.parse(std.text.from_utf8_lossy(held.view_of()[..end])) ?? std.json.Value.Null
+            held.consume(end + 1)
             if js.json.str(said, "error") is .Some(why) { fail Fault { why } }
             return said
         }
@@ -290,10 +287,10 @@ priv fn asked(mut child: std.sys.IoChild, mut held: std.bytes.Bytes, question: s
 }
 
 /// What the run knows while it reads.
-priv struct Reading { a: OcrAsk, kept: Vec<Kept>, corner: (f64, f64), reused: u64, held: std.bytes.Bytes }
+pub struct Reading { a: OcrAsk, kept: Vec<Kept>, corner: (f64, f64), reused: u64, held: std.bytes.Bytes }
 
 /// Reads frame number `index`, of the second `at`, or takes what an earlier run read; its row is in the journal then.
-priv fn Reading.frame(mut r: Reading, mut child: std.sys.IoChild, mut k: Keep, index: u64, at: Option<f64>, seek: Option<f64>) -> std.json.Value
+pub fn Reading.frame(mut r: Reading, mut child: std.sys.IoChild, mut k: Keep, index: u64, at: Option<f64>, seek: Option<f64>) -> std.json.Value
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, ffmpeg.Failed, std.sys.IoError }
 {
     let name = frame_name(index, if r.a.is_image { suffix(r.a.source) } else { ".png" })

@@ -83,14 +83,16 @@ test "an archive goes in whole or not at all, and only what is missing is writte
         let here = js.path.resolve(dir.path(), "")
         std.sys.write_text("$here/keep", "kept")?
         zipped(here, "bad.zip", "../keep", "evil")?
-        assert (try unpack_checked("$here/bad.zip", "$here/out")) is .Err(_)
+        let bad: Option<()> = try unpack_checked("$here/bad.zip", "$here/out")
+        assert bad is .None
         assert std.sys.Fs.read_text("$here/keep")? == "kept" && !files.exists("$here/out")
         zipped(here, "good.zip", "runtime.dll", "a".repeat(300000))?
         unpack_checked("$here/good.zip", "$here/out")?
         assert std.sys.Fs.read_text("$here/out/runtime.dll")?.len() == 300000
         unpack_checked("$here/good.zip", "$here/out")?
         std.sys.write_text("$here/out/runtime.dll", "mine")?
-        assert (try unpack_checked("$here/good.zip", "$here/out")) is .Err(_) && std.sys.Fs.read_text("$here/out/runtime.dll")? == "mine"
+        let other: Option<()> = try unpack_checked("$here/good.zip", "$here/out")
+        assert other is .None && std.sys.Fs.read_text("$here/out/runtime.dll")? == "mine"
     }
 }
 
@@ -101,8 +103,9 @@ test "a new clone and one that stopped half way both hold the pinned files" {
         let origin = js.path.resolve(dir.path(), "origin")
         std.sys.Fs.make_dir_all(origin)?
         std.sys.write_text("$origin/CMakeLists.txt", "project(test)")?
-        for words in [["init"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "fixture"]] {
-            let all = ["-C", origin.clone()]
+        let steps: Vec<Vec<str>> = [["init"], ["add", "."], ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "fixture"]]
+        for words in steps {
+            let all: Vec<str> = ["-C", origin.clone()]
             all.append_cloned(words)
             let _ = ffmpeg.run("git", all, 30)?
         }

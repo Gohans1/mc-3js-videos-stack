@@ -69,13 +69,17 @@ pub fn Score.scene(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Va
         if needs_scene.is_none() { needs_scene = .Some(s.camera_keys()?.needs_scene) }
         if place.target.is_none() && needs_scene != Option.Some(true) { continue }
         let (from, to): (f64, f64) = (0.0, 0.0)
-        if num_at(row, "from") is .Some(at) { (from, to) = (at, num_at(row, "to") ?? at) } else {
+        if num_at(row, "from") is .Some(at) {
+            from = at
+            to = num_at(row, "to") ?? at
+        } else {
             from = num_at(row, "at") ?? 0.0
             let length = s.row_length(row)?
             if whole_options && options(row).len() > 1 { length = std.num.max(length, s.options_length(row)?) }
             to = from + length
         }
-        (from, to) = (std.num.max(0.0, from), std.num.min(to, end))
+        from = std.num.max(0.0, from)
+        to = std.num.min(to, end)
         if to <= from { continue }
         let pictures = ((from * HZ).floor().to_i64(), (to * HZ).ceil().to_i64())
         if place.target is .Some(name) {
@@ -114,7 +118,7 @@ priv fn draw(film: str, asked: str) -> Scene needs { std.sys.Env, std.sys.Fs, st
     cmd.args = [js.path.resolve(studio, "render.mjs"), "stills", "--entry", js.path.resolve(studio, "render/spatial-samples.ts"), "--check", "spatial-samples", "--lab", "spatial=$asked"]
     cmd.cwd = film.clone()
     let software = std.sys.Env.var("LIVE_CHROME_SWIFTSHADER") ?? "1"
-    cmd.env = try { proc.env_with(std.sys.EnvPatch.new().unset("LIVE_PROJECT").set("LIVE_CHROME_SWIFTSHADER", software)?)? } catch { std.Malformed { .. } => fail Fault { why: "the environment is not UTF-8" } }
+    cmd.env = try { .Some(proc.env_with(std.sys.EnvPatch.new().unset("LIVE_PROJECT").set("LIVE_CHROME_SWIFTSHADER", software)?)?) } catch { std.Malformed { .. } => fail Fault { why: "the environment is not UTF-8" } }
     cmd.timeout_ns = 120000000000
     let done = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => fail Fault { why: kind.message() } }
     if done.timed_out { fail Fault { why: "named scene target render exceeded 120 seconds" } }
@@ -134,11 +138,11 @@ priv fn scene_of(doc: std.json.Value) -> Scene {
     for name in keys_of(positions) {
         let track: Map<str, Point> = Map.new()
         let all = get(positions, name)
-        for picture in keys_of(all) { if point_of(get(all, picture)) is .Some(p) { track.insert(picture, p) } }
-        scene.positions.insert(name, track)
+        for picture in keys_of(all) { if point_of(get(all, picture)) is .Some(p) { track.insert(picture.clone(), p) } }
+        scene.positions.insert(name.clone(), track)
     }
     let cameras = get(doc, "cameras")
-    for picture in keys_of(cameras) { if camera_of(get(cameras, picture)) is .Some(c) { scene.cameras.insert(picture, c) } }
+    for picture in keys_of(cameras) { if camera_of(get(cameras, picture)) is .Some(c) { scene.cameras.insert(picture.clone(), c) } }
     scene
 }
 

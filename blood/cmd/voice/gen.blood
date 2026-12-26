@@ -34,7 +34,7 @@ priv struct Line {
 }
 
 /// What a run was asked for.
-priv struct Order {
+pub struct Order {
     film: str
     lines: Vec<Line>
     ids: Vec<str>
@@ -49,7 +49,7 @@ priv struct Order {
 
 priv fn Order.guide_of(o: Order, line: Line) -> Option<str> { if o.guide.is_some() { o.guide.clone() } else { line.guide.clone() } }
 
-priv fn Order.path(o: Order, name: str, label: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+pub fn Order.path(o: Order, name: str, label: str) -> str needs { std.sys.Fs } fails { args.Halt } {
     try { narration.inside(o.film, name, label)? } catch { f => fail ended(f) }
 }
 
@@ -101,7 +101,7 @@ priv fn again(argv: Vec<str>) -> str {
         i += 1
         if word == "--film" { i += 1; continue }
         if word == "--yes" || word == "--dry-run" || word.starts_with("--film=") { continue }
-        out.push(if word.bytes().any({ c => c <= ' ' || c == '"' || c == '\'' || c == '$' || c == '`' }) {
+        out.push(if std.bytes.of_str(word).any({ c => c <= ' ' || c == '"' || c == '\'' || c == '$' || c == '`' }) {
             "\"${word.replace("\"", "\\\"").replace("$$", "\\$$").replace("`", "\\`")}\""
         } else { word })
     }
@@ -168,7 +168,7 @@ priv fn check(order: Order) needs { std.sys.Fs } fails { args.Halt } {
             if size == 0 { fail stop("Guide audio file is empty (0 bytes): \"$guide\"") }
             if size > MOST_BYTES { fail stop("Guide audio file \"$guide\" exceeds maximum size limit ($MOST_BYTES bytes)") }
         } else if (line.text.clone() ?? "").trim().is_empty() { fail stop("Take \"${line.id}\" is missing non-empty text in src/edit.json") }
-        let outs = if order.tries > 0 { free_tries(order.film, line.id, order.tries) } else { ["voice/takes/${line.id}.mp3"] }
+        let outs: Vec<str> = if order.tries > 0 { free_tries(order.film, line.id, order.tries) } else { ["voice/takes/${line.id}.mp3"] }
         for out in outs {
             let _ = must_be_file(order, out, if order.tries > 0 { "Voice try output" } else { "Voice take output" })?
             let _ = must_be_file(order, "$out.words.json", "Take words file")?
@@ -205,13 +205,13 @@ priv fn lines_of(film: str) -> Vec<Line> needs { std.sys.Fs } fails { args.Halt 
         let id = raw.as_str() ?? ""
         if !narration.is_take_id(id) { fail stop("Invalid take id \"${if raw is .Null || raw is .Str(_) { id } else { std.json.encode(raw) }}\" in src/edit.json") }
         if out.any({ l => l.id == id }) { fail stop("Duplicate take id \"$id\" in src/edit.json") }
-        if row.get("text") is .Some(text) && !(text is .Str(_)) { fail stop("Take \"$id\" text must be a string in src/edit.json") }
+        if js.json.has(row, "text") && js.json.str(row, "text").is_none() { fail stop("Take \"$id\" text must be a string in src/edit.json") }
         for key in ["voice", "model", "language", "guide"] {
-            if row.get(key).is_some() && (js.json.str(row, key) ?? "").trim().is_empty() { fail stop("Take \"$id\" $key must be a non-empty string in src/edit.json") }
+            if js.json.has(row, key) && (js.json.str(row, key) ?? "").trim().is_empty() { fail stop("Take \"$id\" $key must be a non-empty string in src/edit.json") }
         }
         let (speed, stability) = (js.json.number(row, "speed"), js.json.number(row, "stability"))
-        if row.get("speed").is_some() && (speed ?? 0.0) <= 0.0 { fail stop("Take \"$id\" speed must be a finite number > 0 in src/edit.json") }
-        if row.get("stability").is_some() && ((stability ?? -1.0) < 0.0 || (stability ?? 2.0) > 1.0) { fail stop("Take \"$id\" stability must be a finite number between 0 and 1 in src/edit.json") }
+        if js.json.has(row, "speed") && (speed ?? 0.0) <= 0.0 { fail stop("Take \"$id\" speed must be a finite number > 0 in src/edit.json") }
+        if js.json.has(row, "stability") && ((stability ?? -1.0) < 0.0 || (stability ?? 2.0) > 1.0) { fail stop("Take \"$id\" stability must be a finite number between 0 and 1 in src/edit.json") }
         out.push(Line {
             id: id.clone(), text: js.json.str(row, "text"), voice: js.json.str(row, "voice") ?? "", model: js.json.str(row, "model")
             language: js.json.str(row, "language"), speed, stability, guide: js.json.str(row, "guide")
@@ -231,7 +231,7 @@ priv fn preview(order: Order) -> Vec<(str, str, std.json.Value)> needs { std.sys
         info.push("chars", amount(if guide.is_some() { 0.0 } else { js.text.length(line.text.clone() ?? "").to_f64() }))
         info.push("voice", .Str(line.voice.clone()))
         let doc = info.finish()
-        if order.tries > 0 { for name in free_tries(order.film, line.id, order.tries) { out.push((line.id.clone(), name, doc.clone())) }; continue }
+        if order.tries > 0 { for name in free_tries(order.film, line.id, order.tries) { out.push((line.id.clone(), name.clone(), doc.clone())) }; continue }
         let note = if !has_audio(order.film, "voice/takes/${line.id}") { "" } else if order.is_reworded(line) { ", replacing its audio: its words changed since" } else { ", replacing its audio" }
         out.push((line.id.clone(), "voice/takes/${line.id}.mp3$note", doc))
     }
@@ -247,6 +247,7 @@ priv fn send(order: Order)
     let who = try { speaker_of(seller())? } catch { f => fail ended(f) }
     can_pay(order, who)?
     let requests = requests_of(order)?
+    let texts = order.texts.clone()
     let made: Vec<(str, str)> = []
     let shown: Vec<str> = []
     let job: Option<studio.Job> = .None
@@ -264,8 +265,8 @@ priv fn send(order: Order)
                 let result = speak(who, wish, out)?
                 if order.tries == 0 {
                     for old in outdated(line.id) { files.remove_quiet(js.path.resolve(order.film, old)) }
-                    order.texts = js.json.set(order.texts, line.id, .Str(line.text.clone() ?? ""))
-                    keep_json(order.film, TEXTS, order.texts)?
+                    texts = js.json.set(texts, line.id, .Str(line.text.clone() ?? ""))
+                    keep_json(order.film, TEXTS, texts)?
                     if result.request is .Some(id) {
                         let row = std.json.object()
                         row.push("id", .Str(id.clone()))
@@ -352,7 +353,7 @@ priv fn live_requests(lines: Vec<Line>, requests: std.json.Value, model: str, no
 /// The request for line `at`, with its neighbours of the same voice.
 priv fn wish_of(order: Order, at: u64, requests: std.json.Value) -> Wish needs { std.sys.Clock, std.sys.Fs } fails { narration.Fault } {
     let line = order.lines[at].clone()
-    let guide = if order.guide_of(line) is .Some(path) { Option<str>.Some(narration.inside(order.film, path, "Guide audio file")?) } else { .None }
+    let guide = if order.guide_of(line) is .Some(path) { Option<str>.Some(narration.inside(order.film, path, "Guide audio file")?) } else { Option<str>.None }
     let model = line.model.clone() ?? "eleven_v4"
     let before: Vec<Line> = [l.clone() for l in order.lines[..at] if l.voice == line.voice]
     let after: Vec<Line> = [l.clone() for l in order.lines[at + 1..] if l.voice == line.voice]
@@ -407,8 +408,8 @@ priv fn time_made(order: Order, made: Vec<(str, str)>) -> bool
     say("aligning the words of ${if audio.len() == 1 { "this take" } else { "these ${audio.len()} takes" }} with Cohere Transcribe 2 Nano...")
     let why = match time_words(order.film, Job { audio, lang: .None, langs }, model_python()) {
         .Done => return true,
-        .NoPython(path) => "no ASR python at $path (ASR_PYTHON names one: INSTALL.md, the ASR row)",
-        .Failed(why, said) => { std.sys.Stdio.eprintln(if said.is_empty() { why } else { said }); "word timing failed" },
+        .NoPython { path } => "no ASR python at $path (ASR_PYTHON names one: INSTALL.md, the ASR row)",
+        .Failed { why, said } => { std.sys.Stdio.eprintln(if said.is_empty() { why } else { said }); "word timing failed" },
     }
     std.sys.Stdio.eprintln("$why: the audio is saved, only its word timings are missing, and bun run voice:assemble needs them: bun run voice:align")
     false

@@ -43,15 +43,15 @@ priv fn mark_of(p: std.json.Value) -> Mark fails { Fault } {
     if !is_whole { fail Fault { why: "point ${js.json.str(p, "name") ?? "?"} needs name, xyz [x, y, z] and uv {second: [x, y]}" } }
     Mark {
         name: text(p, "name"), place: [place[0], place[1], place[2]], seen
-        is_followed: p.get("track").is_none() || js.json.truthy(js.json.get(p, "track")), is_held: js.json.truthy(js.json.get(p, "hold"))
+        is_followed: !js.json.has(p, "track") || js.json.truthy(js.json.get(p, "track")), is_held: js.json.truthy(js.json.get(p, "hold"))
     }
 }
 
 priv fn shot_of(v: std.json.Value) -> Shot fails { Fault } {
-    let lacks: Vec<str> = [key for key in ["name", "from", "to", "points"] if v.get(key).is_none()]
+    let lacks: Vec<str> = [key for key in ["name", "from", "to", "points"] if !js.json.has(v, key)]
     if !lacks.is_empty() { fail Fault { why: "the shot file lacks ${std.text.join(lacks, ", ")}" } }
     let name = text(v, "name")
-    let is_name = !name.is_empty() && std.text.is_ascii_alnum(name.byte(0)) && name.bytes().all({ c => std.text.is_ascii_alnum(c) || c == '_' || c == '-' })
+    let is_name = !name.is_empty() && std.text.is_ascii_alnum(name.byte(0)) && std.bytes.of_str(name).all({ c => std.text.is_ascii_alnum(c) || c == '_' || c == '-' })
     if !is_name { fail Fault { why: "name takes letters, digits, - and _" } }
     let (from, to) = (number_of(js.json.get(v, "from")), number_of(js.json.get(v, "to")))
     if !(from >= 0.0 && from < to) { fail Fault { why: "from is a second from 0 and to comes after it" } }
@@ -78,27 +78,27 @@ priv fn shot_of(v: std.json.Value) -> Shot fails { Fault } {
 // ---- where the points show
 
 /// Where a point shows in each frame from `first` on.
-priv struct Series { first: i64, at: Vec<Option<tracking.Point>> }
+pub struct Series { first: i64, at: Vec<Option<tracking.Point>> }
 
 priv fn Series.over(first: i64, last: i64) -> Series { Series { first, at: [Option<tracking.Point>.None for _ in first..=last] } }
 
-priv fn Series.get(s: Series, i: i64) -> Option<tracking.Point> { if i < s.first || i >= s.first + s.at.len().to_i64() { .None } else { s.at[(i - s.first).to_u64()] } }
+pub fn Series.get(s: Series, i: i64) -> Option<tracking.Point> { if i < s.first || i >= s.first + s.at.len().to_i64() { .None } else { s.at[(i - s.first).to_u64()] } }
 
 priv fn Series.put(mut s: Series, i: i64, p: tracking.Point) { s.at[(i - s.first).to_u64()] = .Some(p) }
 
 /// A point on its way from the frame `from` to the frame `to`, forward or back; `now` is where it was seen last.
-priv struct Walk { point: u64, from: i64, to: i64, now: tracking.Point, seen: Series, is_lost: bool }
+pub struct Walk { point: u64, from: i64, to: i64, now: tracking.Point, seen: Series, is_lost: bool }
 
-priv fn Walk.of(point: u64, from: i64, to: i64, at: tracking.Point) -> Walk {
+pub fn Walk.of(point: u64, from: i64, to: i64, at: tracking.Point) -> Walk {
     let seen = Series.over(std.num.min(from, to), std.num.max(from, to))
     seen.put(from, at)
     Walk { point, from, to, now: at, seen, is_lost: false }
 }
 
 /// The frames of a shot in grey; the first one has the number `first` in the video.
-priv struct Footage { reel: ffmpeg.Reel, first: i64, frames: Vec<Vec<u8>> }
+pub struct Footage { reel: ffmpeg.Reel, first: i64, frames: Vec<Vec<u8>> }
 
-priv fn Footage.frame(f: Footage, i: i64) -> tracking.Frame { tracking.frame(f.frames[(i - f.first).to_u64()], f.reel.width, f.reel.height) }
+pub fn Footage.frame(f: Footage, i: i64) -> tracking.Frame { tracking.frame(f.frames[(i - f.first).to_u64()], f.reel.width, f.reel.height) }
 
 /// Lets the walks of one direction go together, `by` 1 or -1, so each frame is prepared once. One that starts outside the frames
 /// never sets off.
@@ -371,9 +371,9 @@ priv fn solve(source: str, shot: Shot, k: Keep) -> std.json.Value needs { std.sy
 // ---- the sheet
 
 /// A picture to draw on, red, green and blue bytes.
-priv struct Canvas { width: u64, height: u64, rgb: Vec<u8> }
+pub struct Canvas { width: u64, height: u64, rgb: Vec<u8> }
 
-priv fn Canvas.dot(mut c: Canvas, x: i64, y: i64, colour: [u8; 3]) {
+pub fn Canvas.dot(mut c: Canvas, x: i64, y: i64, colour: [u8; 3]) {
     if x < 0 || y < 0 || x >= c.width.to_i64() || y >= c.height.to_i64() { return }
     let at = (y.to_u64() * c.width + x.to_u64()) * 3
     for i in 0..3 { c.rgb[at + i] = colour[i] }

@@ -94,7 +94,7 @@ priv fn run_tool(root: str, t: Tool, argv: Vec<str>) -> u8
     command.append_cloned(c.rest)
     let ran = run_job(Job { tool: t.id.clone(), command, out: c.out, minutes: c.minutes, env: [("MC_MEDIA_TIMEOUT_SECONDS", js.number(c.minutes * 60.0))] })?
     let result = js.path.resolve(ran.folder, "result.json")
-    if LISTENERS.contains(t.id) && files.exists(result) {
+    if LISTENERS.any({ s => s == t.id }) && files.exists(result) {
         let said = read_json(result)?
         for key in ["audioCoverage", "error"] { if js.json.truthy(js.json.get(said, key)) { ran.report.set(key, js.json.get(said, key)) } }
     }
@@ -114,14 +114,14 @@ priv fn run(argv: Vec<str>) -> u8
     if verb == "look" { look(rest)?; return 0 }
     let tools = all_tools(root)?
     let help = help_of(tools)
-    if ["help", "--help", "-h"].contains(verb) { say(help); return 0 }
+    if ["help", "--help", "-h"].any({ s => s == verb }) { say(help); return 0 }
     if verb == "list" || verb == "doctor" {
         let given = args.read(args.Rules { help, options: ["--json"], words: .Some(if verb == "doctor" { 1 } else { 0 }) }, rest)?
         let asked = given.words.get_cloned(0)
         if asked is .Some(id) { if id != "ffmpeg" && !tools.any({ t => t.id == id }) { fail bad_use("unknown tool $id") } }
         return if catalogue(tools, asked, verb == "doctor", given.has("--json")) { 0 } else { 1 }
     }
-    let has_id = ["setup", "install", "work"].contains(verb)
+    let has_id = ["setup", "install", "work"].any({ s => s == verb })
     if verb == "setup" && (rest.any({ w => w == "--help" || w == "-h" }) || rest.get_cloned(0) == Option.Some("help")) { say(help); return 0 }
     let id = if has_id { rest.get_cloned(0) ?? "(missing)" } else { verb.clone() }
     let own: Vec<str> = if has_id && !rest.is_empty() { rest[1..].to_vec() } else { rest }

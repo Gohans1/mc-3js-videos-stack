@@ -2,9 +2,9 @@
 namespace sound
 
 /// One tag of a page: its attributes, in lower case, with their values as written.
-priv struct Tag { attrs: Vec<(str, str)> }
+pub struct Tag { attrs: Vec<(str, str)> }
 
-priv fn Tag.get(t: Tag, name: str) -> Option<str> {
+pub fn Tag.get(t: Tag, name: str) -> Option<str> {
     for (key, value) in t.attrs { if key == name { return .Some(value.clone()) } }
     .None
 }
@@ -74,9 +74,9 @@ pub fn hits(page: str) -> Vec<Hit> {
     let out: Vec<Hit> = []
     for t in tags(page) {
         if !(t.get("class") ?? "").split_whitespace().contains("bw-player") { continue }
-        let id = (try std.num.parse_u64(t.get("data-sound-id") ?? "")).ok()
+        let id: Option<u64> = try std.num.parse_u64(t.get("data-sound-id") ?? "")
         let seconds = py.float(t.get("data-duration") ?? "")
-        let downloads = (try std.num.parse_u64(t.get("data-num-downloads") ?? "0")).ok()
+        let downloads: Option<u64> = try std.num.parse_u64(t.get("data-num-downloads") ?? "0")
         let title = t.get("data-title")
         if id is .Some(id) { if seconds is .Some(seconds) { if downloads is .Some(downloads) { if title is .Some(title) {
             out.push(Hit { id, title: unescaped(title), seconds, downloads, mp3: t.get("data-mp3") })

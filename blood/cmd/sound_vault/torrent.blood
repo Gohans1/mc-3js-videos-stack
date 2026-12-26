@@ -5,7 +5,7 @@ priv struct NoTorrent { }
 
 priv const DEEPEST: u64 = 64
 
-priv enum Node {
+pub enum Node {
     Whole { x: u64 }
     /// Where its bytes are in the file.
     Text { from: u64, to: u64 }
@@ -66,7 +66,12 @@ priv fn Node.member(n: Node, key: str) -> Option<Node> {
     .None
 }
 
-priv fn Node.text(n: Node, raw: [u8]) -> str fails { NoTorrent } { if n is .Text { from, to } { std.text.from_utf8_lossy(raw[from..to]) } else { fail NoTorrent {} } }
+priv fn Node.either(n: Node, first: str, second: str) -> Option<Node> {
+    let known = n.member(first)
+    if known.is_some() { known } else { n.member(second) }
+}
+
+pub fn Node.text(n: Node, raw: [u8]) -> str fails { NoTorrent } { if n is .Text { from, to } { std.text.from_utf8_lossy(raw[from..to]) } else { fail NoTorrent {} } }
 
 priv fn Node.size(n: Node) -> u64 fails { NoTorrent } { if n.member("length") is .Some(.Whole { x }) { x } else { fail NoTorrent {} } }
 
@@ -78,11 +83,11 @@ priv fn read_torrent(raw: [u8]) -> Torrent fails { NoTorrent } {
         let list: Vec<TorrentFile> = []
         if info.member("files") is .Some(.List { items }) {
             for f in items {
-                let .Some(.List { items: parts }) = f.member("path.utf-8") ?? f.member("path") else { fail NoTorrent {} }
+                let .Some(.List { items: parts }) = f.either("path.utf-8", "path") else { fail NoTorrent {} }
                 list.push(TorrentFile { path: [p.text(raw)? for p in parts], length: f.size()? })
             }
         } else {
-            let .Some(name) = info.member("name.utf-8") ?? info.member("name") else { fail NoTorrent {} }
+            let .Some(name) = info.either("name.utf-8", "name") else { fail NoTorrent {} }
             list.push(TorrentFile { path: [name.text(raw)?], length: info.size()? })
         }
         let btih = ""
@@ -97,7 +102,7 @@ priv fn read_torrent(raw: [u8]) -> Torrent fails { NoTorrent } {
 priv fn safe_name(name: str) -> str {
     let clean = ""
     for c in name.chars() {
-        let is_bad = c < 32 || (c >= 127 && c < 160) || (c < 128 && "<>:\"/\\|?*".bytes().any { b => b.to_u32() == c })
+        let is_bad = c < 32 || (c >= 127 && c < 160) || (c < 128 && std.bytes.of_str("<>:\"/\\|?*").any { b => b.to_u32() == c })
         if is_bad { clean.push("_") } else { clean.push_char(std.text.Char(c)) }
     }
     let out = without_end(std.text.join(clean.split_whitespace(), " "))
@@ -105,7 +110,7 @@ priv fn safe_name(name: str) -> str {
     let low = std.text.lower(out)
     let first = low.split(".").get_cloned(0) ?? ""
     let is_port = first.len() == 4 && (first.starts_with("com") || first.starts_with("lpt")) && first.byte(3) >= '0' && first.byte(3) <= '9'
-    if is_port || ["con", "prn", "aux", "nul"].contains(first) { "_$out" } else { out }
+    if is_port || ["con", "prn", "aux", "nul"].any({ s => s == first }) { "_$out" } else { out }
 }
 
 priv fn without_end(s: str) -> str {
@@ -118,7 +123,7 @@ priv fn without_end(s: str) -> str {
 priv fn ending_of(name: str) -> str {
     let at = name.rfind(".") catch { _ => return "" }
     let end = name[at + 1..]
-    if end.len() >= 1 && end.len() <= 5 && end.bytes().all({ c => std.text.is_ascii_alnum(c) }) { name[at..].clone() } else { "" }
+    if end.len() >= 1 && end.len() <= 5 && std.bytes.of_str(end).all({ c => std.text.is_ascii_alnum(c) }) { name[at..].clone() } else { "" }
 }
 
 priv fn cut_name(name: str, most: u64) -> str {
@@ -141,7 +146,7 @@ priv fn torrent_paths(t: Torrent, budget: u64) -> Vec<str> {
         let base = cut_name(safe_name(f.path.get_cloned(last) ?? ""), std.num.max(24, left_of(budget, used)))
         let path = "$prefix$base"
         let n: u64 = 2
-        while taken.get(std.text.lower(path)).is_some() {
+        while taken.lookup(std.text.lower(path)).is_some() {
             let end = ending_of(base)
             path = "$prefix${cut_name(base[..base.len() - end.len()].clone(), left_of(budget, used + end.len() + 4 + "$n".len()))} ($n)$end"
             n += 1

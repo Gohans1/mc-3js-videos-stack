@@ -150,7 +150,7 @@ pub fn Score.resolved(mut s: Score, names: Vec<str>) -> std.json.Value needs { s
 }
 
 /// A sound file's seconds, measured once for each content.
-pub fn Score.seconds(mut s: Score, name: str) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+pub fn Score.seconds(mut s: Score, name: str) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     if s.lengths.lookup(name) is .Some(known) { return known }
     let path = s.present(name)?
     let kept = s.cache.length_of(path)

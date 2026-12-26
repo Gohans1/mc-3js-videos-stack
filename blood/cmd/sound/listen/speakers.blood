@@ -54,7 +54,7 @@ pub struct Phone { low: f64, band: f64, why: Option<str> }
 const PHONE_LOW_DB: f64 = 6.0
 
 priv fn band_level(path: str, filters: str, duration: f64) -> f64 needs { std.sys.Clock, std.sys.Process } fails { Fault } {
-    let words = ["-nostdin", "-xerror", "-hide_banner", "-v", "info", "-i", path, "-af", "atrim=duration=${py.fixed(duration, 9)},$filters,astats=measure_perchannel=0:measure_overall=RMS_level", "-f", "null", "-"]
+    let words: Vec<str> = ["-nostdin", "-xerror", "-hide_banner", "-v", "info", "-i", path.clone(), "-af", "atrim=duration=${py.fixed(duration, 9)},$filters,astats=measure_perchannel=0:measure_overall=RMS_level", "-f", "null", "-"]
     let said = try { ffmpeg.run("ffmpeg", words, 600)?.said } catch { f => fail Fault { why: "ffmpeg astats failed on $path: ${f.last_line(f.text())}" } }
     let level = ffmpeg.FLOOR
     for line in said.lines() {

@@ -35,7 +35,6 @@ pub struct Fit {
 
 /// Levels `raw` into `out` and encodes that with `encode`, which answers the file it wrote. A lossy codec can lift the true peak
 /// (AES TD1004), so the file that goes out is the one measured: over the limit, the mix is leveled lower and encoded again.
-@inline
 pub fn fit_encoded(raw: str, out: str, target: f64, encode: |str| -> str from { encode } fails E) -> Fit needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Fault, E } {
     let held = leveled(raw, out, target)?
     let ceiling = ffmpeg.CEILING

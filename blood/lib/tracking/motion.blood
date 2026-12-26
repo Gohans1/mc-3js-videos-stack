@@ -94,7 +94,9 @@ pub fn fit(pairs: Vec<Pair>) -> Option<Fit> {
         let m = best(two, [true, true]) ?? continue
         let (near, many, miss) = judged(pairs, m)
         if many < count || (many == count && miss >= sum) { continue }
-        (agrees, count, sum) = (near, many, miss)
+        agrees = near
+        count = many
+        sum = miss
         // Enough draws to have met two true pairs with a chance of 999 in 1000.
         let share = count.to_f64() / pairs.len().to_f64()
         if share == 1.0 { break }

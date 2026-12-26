@@ -54,7 +54,7 @@ priv fn usable_rhubarb(asked: str) -> str needs { std.sys.Env, std.sys.Fs, std.s
     if files.exists(asked) {
         let ending = std.text.lower(asked)
         if ending.ends_with(".cmd") || ending.ends_with(".bat") { fail stop("RHUBARB ($asked) is a Windows .cmd/.bat script; point RHUBARB to a native .exe because voice:lips spawns it directly") }
-        return asked
+        return asked.clone()
     }
     std.sys.which(asked, .BinaryOnly) ?? fail stop("no Rhubarb Lip Sync at $asked: unpack its release into vault/tools/ (INSTALL.md, the lip sync row) or set RHUBARB to its program, then bun run voice:lips again")
 }

@@ -10,11 +10,11 @@ priv struct Plan {
 }
 
 /// The folder a run fills, and its `result.json`.
-priv struct Keep { folder: str, report: Doc }
+pub struct Keep { folder: str, report: Doc }
 
-priv fn Keep.at(k: Keep, name: str) -> str { js.path.resolve(k.folder, name) }
+pub fn Keep.at(k: Keep, name: str) -> str { js.path.resolve(k.folder, name) }
 
-priv fn Keep.save(k: Keep) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } { write_doc(k.at("result.json"), k.report.v)? }
+pub fn Keep.save(k: Keep) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } { write_doc(k.at("result.json"), k.report.v)? }
 
 /// A document of the workers, whose decimals keep their point: `1.0`.
 priv fn write_doc(path: str, v: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
@@ -26,7 +26,7 @@ priv fn some_real(x: Option<f64>) -> std.json.Value { if x is .Some(n) { py.real
 priv fn whole(n: u64) -> std.json.Value { py.int(n.to_i64()) }
 
 /// Runs a program in the run's folder; what it prints goes to the file `out`, its complaints to the log.
-priv fn Keep.run(mut k: Keep, words: Vec<str>, out: str, seconds: u64, env: Option<Vec<str>> = .None)
+pub fn Keep.run(mut k: Keep, words: Vec<str>, out: str, seconds: u64, env: Option<Vec<str>> = .None)
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, std.sys.IoError }
 {
     k.report.set("command", strings(words))

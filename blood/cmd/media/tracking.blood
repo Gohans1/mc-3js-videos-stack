@@ -33,7 +33,7 @@ priv fn point_of(raw: str) -> Vec<f64> fails { args.Halt } {
     v
 }
 
-priv fn track_ask(t: Tool, argv: Vec<str>) -> TrackAsk needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+priv fn track_ask(t: Tool, argv: Vec<str>) -> TrackAsk needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     let g = args.read(track_rules(t.id), argv)?
     let source = source_of(g)?
     let (start, end) = span_of(g)?
@@ -77,7 +77,7 @@ priv fn timed_frames(source: str, folder: str, start: f64, end: Option<f64>, fps
     let times: Vec<f64> = []
     for line in said.lines() {
         if !line.contains("] n:") { continue }
-        if between(line, " pts_time:", " ") is .Some(raw) { if std.num.parse_f64(raw) is .Ok(t) { times.push(t) } }
+        if between(line, " pts_time:", " ") is .Some(raw) { if (try std.num.parse_f64(raw)) is .Ok(t) { times.push(t) } }
     }
     let names: Vec<str> = [e.name.clone() for e in std.sys.Fs.list(folder)? if e.name.starts_with("frame-") && e.name.ends_with(".png")]
     names.sort()

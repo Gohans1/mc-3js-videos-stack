@@ -36,11 +36,12 @@ test "what cannot be read is refused before anything starts" {
         let video = js.path.resolve(dir.path(), "a.mp4")
         made(video, ["-f", "lavfi", "-i", "color=red:s=64x64:d=1"])?
         let to = js.path.resolve(dir.path(), "text.json")
-        for (words, why) in [
+        let cases: Vec<(Vec<str>, str)> = [
             (["--text-out", to.clone()], "requires --captions"), (["--captions", "--crop", "0,0.7,1,0.17", "--text-out", to.clone(), "--preset", ""], "preset ''"), (["--captions", "--crop", "0,0.7,1,0.17", "--text-out", to.clone(), "--preset", "clean-caption"], "preset 'clean-caption'")
             (["--captions", "--crop", "0,0.7,1,0.17", "--text-out", to.clone(), "--preset", "zack-d-films"], "preset 'zack-d-films'"), (["--captions"], "reads a --crop band"), (["--crop", "0.5,0,0.6,1"], "leaves the picture"), (["--at", "5"], "inside the source range"), (["--snap-fps", "30"], "requires --captions")
-        ] {
-            let all = [video.clone()]
+        ]
+        for (words, why) in cases {
+            let all: Vec<str> = [video.clone()]
             all.append_cloned(words)
             let said = refused_ocr(all)
             assert said.starts_with("2 ") && said.contains(why)
@@ -62,7 +63,7 @@ test "a stopped run goes on from what it read, and never from another source or 
         std.sys.write_text("$here/fake/rapidocr.py", "from types import SimpleNamespace as NS\nRapidOCR = lambda **_: NS(cfg=NS(Global=NS(model_root_dir='none')))\n")?
         let read = "{\"sourceSecond\": null, \"frame\": \"frames/frame-0000.png\", \"text\": [], \"secondsElapsed\": 1}"
         std.sys.write_text("$here/prior/frames/frame-0000.png", "a picture that is not read again")?
-        let journal = std.bytes.of_str("$read\n").to_vec()
+        let journal = std.bytes.of_str("$read\n")
         journal.push(0xe1)
         std.sys.Fs.write("$here/prior/frames.jsonl", journal)?
         let threads = "{\"EngineConfig.onnxruntime.intra_op_num_threads\": 2, \"EngineConfig.onnxruntime.inter_op_num_threads\": 2}"

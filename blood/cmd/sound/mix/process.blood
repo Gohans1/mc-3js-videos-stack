@@ -297,7 +297,7 @@ pub fn process_command(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.s
     let help = "usage: mc sound:process <source> <output> [--bits 16|32] < settings.json"
     let given = args.read(args.Rules { help, options: ["--bits N"], words: .Some(2) }, argv)?
     let bits = given.value("--bits") ?? "32"
-    if given.words.len() != 2 || !["16", "32"].contains(bits) { fail args.Halt { code: 2, err: "$help\n" } }
+    if given.words.len() != 2 || !["16", "32"].any({ s => s == bits }) { fail args.Halt { code: 2, err: "$help\n" } }
     let settings = try { from_stdin("sound:process", " on stdin")? } catch { args.Halt { err, .. } => fail args.Halt { code: 2, err } }
     if !settings.is_object() { fail args.Halt { code: 2, err: "sound:process: settings JSON must be an object\n" } }
     if !files.is_file(given.words[0]) { fail stop("sound:process: missing source file ${given.words[0]}") }

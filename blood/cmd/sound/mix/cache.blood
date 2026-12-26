@@ -61,7 +61,7 @@ pub fn Cache.maker(mut c: Cache) -> str needs { std.sys.Clock, std.sys.Fs, std.s
 /// The entry's bytes; `None` when it is not kept, not to be taken, or damaged.
 pub fn Cache.get(c: Cache, name: str) -> Option<Vec<u8>> needs { std.sys.Fs, std.sys.Stdio } { if c.fresh { .None } else { c.stored(name) } }
 
-priv fn Cache.stored(c: Cache, name: str) -> Option<Vec<u8>> needs { std.sys.Fs, std.sys.Stdio } {
+pub fn Cache.stored(c: Cache, name: str) -> Option<Vec<u8>> needs { std.sys.Fs, std.sys.Stdio } {
     let .Some(folder) = c.folder else { return .None }
     let path = js.path.resolve(folder, name)
     let .Ok(kept) = (try std.sys.Fs.read(path)) else { return .None }
@@ -159,6 +159,7 @@ test "an entry comes back whole, and a spoiled one is made again" {
         assert c.get("a").is_none() && !std.sys.Fs.exists("${dir.path()}/cache/a")?
         std.sys.Fs.write("${dir.path()}/s.wav", b"sound".to_vec())?
         c.keep_length("${dir.path()}/s.wav", 1.5)
-        assert Cache.at(.Some("${dir.path()}/cache")).length_of("${dir.path()}/s.wav") == Option.Some(1.5)
+        let later = Cache.at(.Some("${dir.path()}/cache"))
+        assert later.length_of("${dir.path()}/s.wav") == Option.Some(1.5)
     }
 }

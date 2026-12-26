@@ -129,12 +129,18 @@ priv fn caption_in(words: Vec<Word>, row: Option<Line>) -> (str, f64) {
 /// How alike two reads are, 0 to 1. The reader glues stray letters on ("that t made"), so words of one letter are left out.
 priv fn likeness(a: str, b: str) -> f64 {
     let (x, y) = (without_letters(a), without_letters(b))
-    if x == y { 1.0 } else { ratio([c for c in x.chars()], [c for c in y.chars()]) }
+    if x == y { 1.0 } else { ratio(scalars(x), scalars(y)) }
+}
+
+priv fn scalars(s: str) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for c in s.chars() { out.push(c) }
+    out
 }
 
 priv fn without_letters(s: str) -> str {
     let low = std.text.lower(s)
-    let kept = std.text.join([w.clone() for w in low.split_whitespace() if w.chars().count() > 1], " ")
+    let kept = std.text.join([w.clone() for w in low.split_whitespace() if std.text.char_count(w) > 1], " ")
     if kept.is_empty() { low } else { kept }
 }
 
@@ -147,7 +153,7 @@ priv fn ratio(a: Vec<u32>, b: Vec<u32>) -> f64 {
     if b.len() >= 200 { for (c, own) in places.entries() { if own.len() > b.len() / 100 + 1 { places.remove(c) } } }
     let same: u64 = 0
     let open: Vec<(u64, u64, u64, u64)> = [(0, a.len(), 0, b.len())]
-    while open.pop() is .Some((a0, a1, b0, b1)) {
+    while open.try_pop() is .Some((a0, a1, b0, b1)) {
         let (i, j, size) = longest(a, b, places, a0, a1, b0, b1)
         if size == 0 { continue }
         same += size
@@ -182,7 +188,7 @@ priv fn strays(s: str) -> u64 {
     let count: u64 = 0
     for w in s.split_whitespace() {
         let letters = [c for c in w.chars()]
-        if letters.len() == 1 && std.text.is_alphabetic(std.text.Char(letters[0])) && !["a", "i"].contains(std.text.lower(w)) { count += 1 }
+        if letters.len() == 1 && std.text.is_alphabetic(std.text.Char(letters[0])) && !["a", "i"].any({ s => s == std.text.lower(w) }) { count += 1 }
     }
     count
 }
@@ -276,7 +282,8 @@ priv fn is_digit(c: u32) -> bool { c >= '0' && c <= '9' }
 /// Subtitle text without punctuation, as `stripSubtitlePunctuation` of film-stage shows it: marks inside a number or a
 /// word stay.
 priv fn without_marks(s: str) -> str {
-    let all = [c for c in s.chars()]
+    let all = scalars(s)
+    let dropped = scalars(DROPPED)
     let out: Vec<u32> = []
     let is_start = true
     for i in 0..all.len() {
@@ -286,7 +293,7 @@ priv fn without_marks(s: str) -> str {
         let in_number = is_digit(before) && is_digit(after)
         if c == '\r' { continue }
         if c == '\n' {
-            while !out.is_empty() && out[out.len() - 1] == ' ' { let _ = out.pop() }
+            while !out.is_empty() && out[out.len() - 1] == ' ' { out.truncate(out.len() - 1) }
             if !is_start { out.push(c) }
             is_start = true
             continue
@@ -299,10 +306,10 @@ priv fn without_marks(s: str) -> str {
         }
         let is_kept = if c == '.' || c == ',' || c == ':' { in_number } else if c == '-' {
             (is_word_char(before) && is_word_char(after)) || (!is_word_char(before) && is_digit(after))
-        } else if c == '\'' || c == 0x2018 || c == 0x2019 { is_word_char(before) && is_word_char(after) } else { !DROPPED.chars().any({ d => d == c }) }
+        } else if c == '\'' || c == 0x2018 || c == 0x2019 { is_word_char(before) && is_word_char(after) } else { !dropped.contains(c) }
         if is_kept { out.push(c); is_start = false }
     }
-    while !out.is_empty() && (out[out.len() - 1] == ' ' || out[out.len() - 1] == '\n') { let _ = out.pop() }
+    while !out.is_empty() && (out[out.len() - 1] == ' ' || out[out.len() - 1] == '\n') { out.truncate(out.len() - 1) }
     let text = ""
     for c in out { text.push_char(std.text.Char(c)) }
     text

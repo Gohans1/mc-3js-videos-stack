@@ -2,16 +2,16 @@
 namespace media
 
 /// A tool's row, and its folder of binaries, models and Python packages.
-priv struct Tool { id: str, about: std.json.Value, home: str }
+pub struct Tool { id: str, about: std.json.Value, home: str }
 
-priv fn Tool.text(t: Tool, key: str) -> str { text(t.about, key) }
-priv fn Tool.packages(t: Tool) -> Vec<str> { js.json.strs(js.json.get(t.about, "packages")) }
-priv fn Tool.at(t: Tool, path: str) -> str { js.path.resolve(t.home, path) }
-priv fn Tool.python(t: Tool) -> str { t.at("env/Scripts/python.exe") }
-priv fn Tool.models(t: Tool) -> str { t.at("models") }
+pub fn Tool.text(t: Tool, key: str) -> str { text(t.about, key) }
+pub fn Tool.packages(t: Tool) -> Vec<str> { js.json.strs(js.json.get(t.about, "packages")) }
+pub fn Tool.at(t: Tool, path: str) -> str { js.path.resolve(t.home, path) }
+pub fn Tool.python(t: Tool) -> str { t.at("env/Scripts/python.exe") }
+pub fn Tool.models(t: Tool) -> str { t.at("models") }
 
 /// What the user named, else the tool's own; `None` when it has none.
-priv fn Tool.weights(t: Tool, given: Option<str>, key: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn Tool.weights(t: Tool, given: Option<str>, key: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
     if given is .Some(path) { return .Some(js.path.absolute(path)?) }
     if js.json.str(t.about, key) is .Some(own) { .Some(t.at(own)) } else { .None }
 }
@@ -32,11 +32,11 @@ priv fn media_home(root: str) -> str needs { std.sys.Env } {
     js.path.resolve(js.path.resolve(root, if vault.is_empty() { "vault" } else { vault }), "tools/media")
 }
 
-priv fn root_folder() -> str needs { std.sys.Env, std.sys.Fs } fails { Fault } { try { repo.root()? } catch { m => fail Fault { why: m.text() } } }
+priv fn root_folder() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } { try { repo.root()? } catch { m => fail Fault { why: m.text() } } }
 
 priv fn all_tools(root: str) -> Vec<Tool> needs { std.sys.Env, std.sys.Fs } fails { Fault } {
     let home = media_home(root)
-    [Tool { id: id.clone(), about, home: js.path.resolve(home, id) } for (id, about) in js.json.entries(read_json(js.path.resolve(root, "scripts/media/tools.json"))?)]
+    [Tool { id: id.clone(), about: about.clone(), home: js.path.resolve(home, id) } for (id, about) in js.json.entries(read_json(js.path.resolve(root, "scripts/media/tools.json"))?)]
 }
 
 priv fn Doc.is_ready(d: Doc) -> bool { js.json.truthy(js.json.get(d.v, "installed")) }
@@ -65,7 +65,7 @@ priv fn versions_of(programs: Vec<str>) -> (std.json.Value, bool) needs { std.sy
     let is_all = true
     let out: Vec<(str, std.json.Value)> = []
     for program in programs {
-        let said = try { .Some(std.text.from_utf8_lossy(ffmpeg.run(program, [if program == "python" { "--version" } else { "-version" }], 10)?.out)) } catch { _ => Option<str>.None }
+        let said = try { Option<str>.Some(std.text.from_utf8_lossy(ffmpeg.run(program, [if program == "python" { "--version" } else { "-version" }], 10)?.out)) } catch { _ => Option<str>.None }
         if said.is_none() { is_all = false }
         out.push((program.clone(), object([("available", .Bool(said.is_some())), ("version", some_str(if said is .Some(s) { [l for l in s.lines()].get_cloned(0) } else { .None }))])))
     }

@@ -41,8 +41,8 @@ priv struct Place { scheme: str, host: str }
 /// `None` for an address that curl and this check could read differently: with a user name, an escaped host, a backslash.
 priv fn place_of(url: str) -> Option<Place> {
     let at = url.find("://") ?? return .None
-    if at == 0 || !url[..at].bytes().all({ c => std.text.is_ascii_alnum(c) || c == '+' || c == '-' || c == '.' }) { return .None }
-    if url.bytes().any({ c => c <= ' ' || c == '\\' || c == 127 }) { return .None }
+    if at == 0 || !std.bytes.of_str(url[..at]).all({ c => std.text.is_ascii_alnum(c) || c == '+' || c == '-' || c == '.' }) { return .None }
+    if std.bytes.of_str(url).any({ c => c <= ' ' || c == '\\' || c == 127 }) { return .None }
     let whole = web.host(url)
     let bare = whole.clone()
     if whole.starts_with("[") {
@@ -54,12 +54,12 @@ priv fn place_of(url: str) -> Option<Place> {
         let colon = whole.find(":") ?? whole.len()
         bare = whole[..colon].clone()
         if colon < whole.len() && !is_port(whole[colon..].clone()) { return .None }
-        if bare.is_empty() || bare.ends_with(".") || !bare.bytes().all({ c => std.text.is_ascii_alnum(c) || c == '.' || c == '-' || c == '_' }) { return .None }
+        if bare.is_empty() || bare.ends_with(".") || !std.bytes.of_str(bare).all({ c => std.text.is_ascii_alnum(c) || c == '.' || c == '-' || c == '_' }) { return .None }
     }
     .Some(Place { scheme: std.text.lower(url[..at]), host: bare })
 }
 
-priv fn is_port(text: str) -> bool { text.starts_with(":") && text[1..].bytes().all { c => c >= '0' && c <= '9' } }
+priv fn is_port(text: str) -> bool { text.starts_with(":") && std.bytes.of_str(text[1..]).all { c => c >= '0' && c <= '9' } }
 
 /// How a finished recording may be fetched.
 priv enum Way { Local, Pinned { address: str } }
@@ -137,7 +137,7 @@ priv fn hide(text: str, name: str, gap: Gap) -> str {
 
 /// One request with the speaker's key. A failure of the network is told without it.
 priv fn ask_speaker(who: Speaker, path: str, body: web.Body, seconds: u64, to: Option<str> = .None) -> web.Answer needs { web.Net } fails { narration.Fault } {
-    let most_bytes = if to.is_some() { Option<u64>.Some(MOST_BYTES) } else { .None }
+    let most_bytes = if to.is_some() { Option<u64>.Some(MOST_BYTES) } else { Option<u64>.None }
     let ask = web.Ask { url: "${who.base}/$path", headers: [("xi-api-key", who.key.clone())], timeout_ms: seconds * 1000, to: to.clone(), body: body.clone(), most_bytes }
     try { web.Net.ask(ask)? } catch { web.Down { why } => fail narration.Fault { why: without_keys(why, [who.key.clone()]) } }
 }
@@ -168,9 +168,9 @@ priv struct Wish {
 }
 
 /// What was made, as the fields a user sees in their order. `request` names it to ElevenLabs for the neighbours made later.
-priv struct Made { fields: Vec<(str, std.json.Value)>, request: Option<str> }
+pub struct Made { fields: Vec<(str, std.json.Value)>, request: Option<str> }
 
-priv fn Made.json(m: Made) -> std.json.Value {
+pub fn Made.json(m: Made) -> std.json.Value {
     let out = std.json.object()
     for (name, value) in m.fields { if !(value is .Null) { out.push(name, value.clone()) } }
     out.finish()
@@ -229,7 +229,7 @@ priv fn speak_eleven(who: Speaker, wish: Wish, out: str) -> Made
     let (full, bare) = (wish_json(wish, true, true), wish_json(wish, true, false))
     let answer = ask_speaker(who, path, .Json(full.clone()), 90)?
     // Ids it no longer knows make it refuse the line; the neighbours' texts alone are always fine.
-    if [400, 404, 422, 500].contains(answer.status) && full != bare { answer = ask_speaker(who, path, .Json(bare), 90)? }
+    if [400u64, 404, 422, 500].any({ s => s == answer.status }) && full != bare { answer = ask_speaker(who, path, .Json(bare), 90)? }
     if !answer.ok() { fail refused_by(who, "TTS", answer) }
     let doc = answer_json(answer, "ElevenLabs TTS response")?
     let sound = js.json.str(doc, "audio_base64") ?? ""
@@ -259,7 +259,7 @@ priv fn speak_eleven(who: Speaker, wish: Wish, out: str) -> Made
 /// Base64 as `Buffer.from` reads it: characters that are none are passed over, `=` ends it, both alphabets count.
 priv fn loose_base64(text: str) -> Vec<u8> {
     let kept: Vec<u8> = []
-    for c in text.bytes() {
+    for c in std.bytes.of_str(text) {
         if c == '=' { break }
         if std.text.is_ascii_alnum(c) || c == '+' || c == '/' { kept.push(c) } else if c == '-' { kept.push('+') } else if c == '_' { kept.push('/') }
     }
@@ -313,7 +313,7 @@ priv fn words_of_letters(timed: std.json.Value) -> Option<std.json.Value> {
     let sheet = std.json.object()
     sheet.push("text", .Str(std.text.join(said, " ")))
     sheet.push("dur", amount(narration.r3(length)))
-    sheet.push("words", std.json.Value.List { items: words.into_buf() })
+    sheet.push("words", js.json.array(words))
     .Some(sheet.finish())
 }
 
@@ -341,7 +341,7 @@ priv fn speak_genvoice(who: Speaker, wish: Wish, out: str) -> Made
     let url = js.json.str(js.json.get(job, "result"), "audio_url") ?? ""
     if url.is_empty() { fail narration.Fault { why: "GenVoice task $task completed without result.audio_url" } }
     if place_of(url) is .None { fail narration.Fault { why: "GenVoice task $task returned invalid audio_url" } }
-    let pin = match way_to(url, who.base)? { .Local => Option<str>.None, .Pinned(address) => .Some(address) }
+    let pin = match way_to(url, who.base)? { .Local => Option<str>.None, .Pinned { address } => Option<str>.Some(address) }
     let part = part_of(out)?
     defer files.remove_quiet(part)
     // The recording lies elsewhere: the key does not go there.

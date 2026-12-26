@@ -28,7 +28,7 @@ test "an answered error is reported at once, without asking again" {
 }
 
 test "a busy server is asked again" {
-    for status in [504, 502, 503, 429] {
+    for status in [504u64, 502, 503, 429] {
         provide { std.sys.MemFs, std.sys.Clock.Test, Net.Recorded([reply("q=mailbox", status, "{}"), reply("q=mailbox", 200, "{\"ok\":true}")]) } {
             let got = get_json("https://api.sketchfab.com/v3/search?q=mailbox", [("Authorization", "Token x")])?
             assert js.json.get(got, "ok").as_bool() == Option.Some(true)
@@ -51,7 +51,7 @@ priv fn fetched(url: str, to: str, size: Option<u64>) -> str
 }
 
 test "a file comes whole or not at all, and leaves no part behind" {
-    let replies = [
+    let replies: Vec<Reply> = [
         reply("/a.bin", 503, ""), reply("/a.bin", 200, "hello-world")
         reply("/cut.bin", 200, "short"), reply("/cut.bin", 200, "hello-world")
         reply("/short.bin", 200, "short")
@@ -68,7 +68,7 @@ test "a file comes whole or not at all, and leaves no part behind" {
         assert fetched("https://example.test/short.bin", "$at/short.bin", .Some(11))? == "https://example.test/short.bin: got 5 bytes, expected 11"
         assert fetched("https://example.test/404.bin", "$at/404.bin", .None)? == "download failed (404): https://example.test/404.bin"
         assert fetched("https://example.test/empty.bin", "$at/empty.bin", .None)? == ""
-        let names = [entry.name for entry in std.sys.Fs.list(at)?]
+        let names = [entry.name.clone() for entry in std.sys.Fs.list(at)?]
         names.sort()
         assert names == ["a.bin", "cut.bin", "empty.bin"]
         assert Asked.asked().len() == 8

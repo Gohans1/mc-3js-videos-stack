@@ -149,7 +149,7 @@ priv fn edges(p: [f32], w: u64, h: u64, low: i64, high: i64) -> Vec<bool> {
             if m > high { out[y * w + x] = true; open.push(y * w + x) } else { maybe[y * w + x] = true }
         }
     }
-    while open.pop() is .Some(at) {
+    while open.try_pop() is .Some(at) {
         let (x, y) = (at % w, at / w)
         for j in std.num.max(y, 1) - 1..std.num.min(y + 2, h) {
             for i in std.num.max(x, 1) - 1..std.num.min(x + 2, w) {
@@ -240,7 +240,7 @@ test "colours read as CIELAB" {
 }
 
 test "a blurred top reads blurrier than a sharp middle" {
-    let (w, h) = (300, 300)
+    let (w, h): (u64, u64) = (300, 300)
     let grey: Vec<u8> = []
     for y in 0..h { for x in 0..w {
         // Vertical stripes; over the top third their edges are ramps 13 pixels wide.

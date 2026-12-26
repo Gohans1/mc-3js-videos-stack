@@ -55,7 +55,7 @@ priv fn by_hand(folders: Vec<str>, name: str) -> Option<str> needs { std.sys.Fs 
 }
 
 priv fn write_mark(folder: str, key: str, pin: str, count: u64, from: str) needs { std.sys.Fs } fails { std.sys.IoError } {
-    let mark = object([(key, .Str(pin.clone())), ("files", amount(count.to_f64())), ("from", .Str(from.clone()))])
+    let mark = object([(key.clone(), .Str(pin.clone())), ("files", amount(count.to_f64())), ("from", .Str(from.clone()))])
     std.sys.write_text("$folder/.pack.json", "${js.stringify(mark, 2) ?? "{}"}\n")?
 }
 
@@ -110,7 +110,7 @@ priv fn fetch(at: Places, has_torrents: bool, tell: |str| from { tell }, downloa
                     continue
                 }
                 if js.json.str(p, "file") is .Some(url) {
-                    let _ = web.bring(url, zip, .None, { path => (files.sha256(std.sys.Fs.read(path)?) catch { std.sys.IoError { .. } => "" }) == pin })?
+                    let _ = web.bring(url, zip, .None, { path => (try { files.sha256(std.sys.Fs.read(path)?) } catch { std.sys.IoError { .. } => "" }) == pin })?
                 } else {
                     let name = text(p, "byHand")
                     let .Some(found) = by_hand([inbox.clone(), at.downloads.clone()], name) else {
@@ -177,27 +177,32 @@ priv fn aria2(input: str) needs { proc.Kernel, std.sys.Process, std.sys.Signals,
     if !std.sys.Stdio.is_tty(1) { cmd.args.push("--show-console-readout=false") }
     let _ = proc.run(cmd) catch { std.sys.IoError { kind, .. } => {
         std.sys.Stdio.eprintln("aria2c could not start (${kind.message()}): install it (scoop install aria2, brew install aria2, apt install aria2)")
-        1
+        1u8
     } }
 }
 
-priv fn low_first(value: u64, width: u64) -> Vec<u8> { [((value >> (8 * i)) & 255).to_u8() for i in 0..width] }
+/// Each value in its width of bytes, the lowest first.
+priv fn low_firsts(all: Vec<(u64, u64)>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for (value, width) in all { for i in 0..width { out.push(((value >> (8 * i)) & 255).to_u8()) } }
+    out
+}
 
 /// A zip that stores its files as they are.
 priv fn stored_zip(all: Vec<(str, str)>) -> Vec<u8> {
     let (out, list): (Vec<u8>, Vec<u8>) = ([], [])
     for (name, plain) in all {
         let (at, crc) = (out.len(), std.hash.crc32(std.bytes.of_str(plain)).to_u64())
-        for (value, width) in [(0x04034b50, 4), (20, 2), (0, 4), (0, 4), (crc, 4), (plain.len(), 4), (plain.len(), 4), (name.len(), 2), (0, 2)] { out.append_move(low_first(value, width)) }
+        out.append_move(low_firsts([(0x04034b50, 4), (20, 2), (0, 4), (0, 4), (crc, 4), (plain.len(), 4), (plain.len(), 4), (name.len(), 2), (0, 2)]))
         out.push_bytes(name)
         out.push_bytes(plain)
-        for (value, width) in [(0x02014b50, 4), (20, 2), (20, 2), (0, 4), (0, 4), (crc, 4), (plain.len(), 4), (plain.len(), 4), (name.len(), 2), (0, 2), (0, 2), (0, 2), (0, 2), (0, 4), (at, 4)] { list.append_move(low_first(value, width)) }
+        list.append_move(low_firsts([(0x02014b50, 4), (20, 2), (20, 2), (0, 4), (0, 4), (crc, 4), (plain.len(), 4), (plain.len(), 4), (name.len(), 2), (0, 2), (0, 2), (0, 2), (0, 2), (0, 4), (at, 4)]))
         list.push_bytes(name)
     }
     let start = out.len()
     let size = list.len()
     out.append_move(list)
-    for (value, width) in [(0x06054b50, 4), (0, 4), (all.len(), 2), (all.len(), 2), (size, 4), (start, 4), (0, 2)] { out.append_move(low_first(value, width)) }
+    out.append_move(low_firsts([(0x06054b50, 4), (0, 4), (all.len(), 2), (all.len(), 2), (size, 4), (start, 4), (0, 2)]))
     out
 }
 
@@ -233,7 +238,7 @@ test "a zip is checked, unpacked without what macOS adds, and not asked for agai
 priv fn with_torrent(at: Places, lib: str, made: str, has_torrents: bool, mut runs: u64) -> Fetched needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, std.sys.IoError } {
     fetch(at, has_torrents, { _ => }, { input =>
         runs += 1
-        assert std.sys.Fs.read_text(input)?.ends_with("  index-out=1=Lib/hit.wav\n")
+        assert (std.sys.Fs.read_text(input) ?? "").ends_with("  index-out=1=Lib/hit.wav\n")
         std.sys.Fs.make_dir_all(lib)?
         std.sys.write_text("$lib/hit.wav", made)?
     })?

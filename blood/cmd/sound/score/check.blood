@@ -116,7 +116,7 @@ priv fn bad_row(kind: str, row: std.json.Value) -> Option<str> {
     if !is_above_zero(row, "rate") { return .Some(".rate must be > 0") }
     if !is_within(row, "pan", -1.0, 1.0) { return .Some(".pan must be between -1 and 1") }
     if !is_within(row, "voiceStrength", 0.0, 100.0) { return .Some(".voiceStrength must be between 0 and 100") }
-    if has(row, "voiceFilter") && !["none", "telephone", "walkieTalkie", "megaphone"].contains(get(row, "voiceFilter").as_str() ?? "") {
+    if has(row, "voiceFilter") && !["none", "telephone", "walkieTalkie", "megaphone"].any({ s => s == (get(row, "voiceFilter").as_str() ?? "") }) {
         return .Some(".voiceFilter unknown: ${py.repr(get(row, "voiceFilter"))}")
     }
     if !is_list_of(row, "try", { o => !(o.as_str() ?? "").is_empty() }) { return .Some(".try must be a list of sound names") }
@@ -172,7 +172,7 @@ priv fn Score.missing_narration(s: Score) -> Option<str> {
     let is_off = get(get(s.choices, name), "set").as_str() == Option.Some("off")
     for row in s.rows("sfx") {
         let is_silent = is_off || is_true(row, "_off") || is_true(row, "muted") || s.muted.contains(get(row, "track").as_str() ?? "\0")
-        if !is_silent && get(row, "name").as_str() == Option.Some(name) { return .None }
+        if !is_silent && get(row, "name").as_str() == Option.Some(name.clone()) { return .None }
     }
     .Some("\"voice\" is enabled with narration \"$name\" but sfx has no active \"$name\" clip: the mix only plays \"$name\" via an sfx row named \"$name\" (run bun run voice:assemble, add a \"$name\" clip to sfx, or set \"voice\": false)")
 }

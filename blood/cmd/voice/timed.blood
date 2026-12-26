@@ -50,7 +50,7 @@ priv fn time_words(film: str, job: Job, python: str) -> Timing
         if job.lang is .Some(l) { words.append_move(["--lang", l.clone()]) }
         words.append_cloned(job.audio)
         let cmd = proc.inherit(program, words)
-        cmd.env = proc.env_with(std.sys.EnvPatch.new().set("ASR_LANGS", if job.langs.is_empty() { "" } else { std.json.encode(langs.finish()) })?.set("PYTHONUTF8", "1")?.set("PYTHONIOENCODING", "utf-8")?)?
+        cmd.env = .Some(proc.env_with(std.sys.EnvPatch.new().set("ASR_LANGS", if job.langs.is_empty() { "" } else { std.json.encode(langs.finish()) })?.set("PYTHONUTF8", "1")?.set("PYTHONIOENCODING", "utf-8")?)?)
         gpu_lock.with_gpu(ask, { _ => proc.run_listening(cmd, minutes * 60)? })?
     } catch {
         gpu_lock.NoTurn { text, .. } => return unfinished(text),

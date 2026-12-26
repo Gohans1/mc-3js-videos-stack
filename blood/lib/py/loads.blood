@@ -23,7 +23,7 @@ priv fn place(text: str, at: u64, why: str) -> BadJson {
     for _ in before[start..].chars() { column += 1 }
     let line: u64 = 1
     for i in 0..before.len() { if before.byte(i) == '\n' { line += 1 } }
-    BadJson { why, line, column }
+    BadJson { why: why.clone(), line, column }
 }
 
 /// Walks a document as CPython's scanner does and stops at the first fault: `why` is then set and `at` is its place.

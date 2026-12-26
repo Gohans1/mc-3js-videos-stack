@@ -88,7 +88,7 @@ pub fn mask(open: [bool], width: u64, height: u64) -> Mask requires open.len == 
 }
 
 /// Whether every pixel up to `radius` away is open; what lies outside the picture counts as open.
-priv fn Mask.is_open(m: Mask, x: u64, y: u64, radius: u64) -> bool {
+pub fn Mask.is_open(m: Mask, x: u64, y: u64, radius: u64) -> bool {
     let w = m.width + 1
     let (left, top) = (std.num.max(x, radius) - radius, std.num.max(y, radius) - radius)
     let (right, bottom) = (std.num.min(x + radius + 1, m.width), std.num.min(y + radius + 1, m.height))

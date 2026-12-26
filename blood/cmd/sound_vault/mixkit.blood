@@ -51,7 +51,7 @@ priv fn mixkit(v: vault.Vault) needs { std.sys.Clock, std.sys.Fs, std.sys.Proces
     files.write("$folder/catalogue.json", js.stringify(own, 2) ?? "{}")?
     let got = std.tasks.for_n_bounded<std.Result<bool, str>>(all.len(), 8) { i =>
         let id = text(all[i], "id")
-        if id.is_empty() || !id.bytes().all({ c => std.text.is_ascii_lower(c) || (c >= '0' && c <= '9') || c == '-' }) { return .Err("Invalid sound id: $id") }
+        if id.is_empty() || !std.bytes.of_str(id).all({ c => std.text.is_ascii_lower(c) || (c >= '0' && c <= '9') || c == '-' }) { return .Err("Invalid sound id: $id") }
         try { .Ok(web.bring(text(all[i], "file_url"), "$folder/$id.wav", .None, { p => is_playable_wav(p) })?) } catch {
             web.Down { why } => .Err(why),
             std.sys.IoError { kind, path } => .Err("$path: ${kind.message()}"),

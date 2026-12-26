@@ -60,7 +60,7 @@ priv fn asked_of(argv: Vec<str>) -> Asked fails { args.Halt } {
 }
 
 /// One run of `listen`.
-priv struct Listen {
+pub struct Listen {
     asked: Asked
     score: Score
     /// How long the film is, and as its files write it. `--final` takes the encoded sound's own length.
@@ -72,7 +72,7 @@ priv struct Listen {
     playing: Playing
 }
 
-priv fn Listen.video(l: Listen) -> str { if l.asked.final { FINAL } else { DRAFT } }
+pub fn Listen.video(l: Listen) -> str { if l.asked.final { FINAL } else { DRAFT } }
 
 /// The length of a render's sound, or why it cannot be used.
 priv fn sound_length(home: Home, video: str, context: studio.Render) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault } {
@@ -136,7 +136,7 @@ priv fn Listen.take_final(mut l: Listen) needs { std.sys.Clock, std.sys.Env, std
 /// The studio's last line of the run.
 priv struct Finished { say: str, about: studio.About }
 
-priv fn Listen.work(mut l: Listen) -> Finished
+pub fn Listen.work(mut l: Listen) -> Finished
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
     let home = l.score.home.clone()
     let folder = new_folder("listen-")?

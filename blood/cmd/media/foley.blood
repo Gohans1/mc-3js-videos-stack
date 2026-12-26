@@ -31,7 +31,7 @@ priv fn path_in(settings: std.json.Value, table: str, key: str) -> str needs { s
 priv fn foley_ask(argv: Vec<str>) -> FoleyAsk needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     let g = args.read(args.Rules { help: FOLEY_HELP, options: ["--config FILE", "--limit N", "--workers N", "--dry-run"], words: .Some(2) }, argv)?
     let action = g.words.get_cloned(0) ?? ""
-    if !["index", "search", "status", "describe"].contains(action) { fail args.wrong("foley takes index, search, status or describe") }
+    if !["index", "search", "status", "describe"].any({ s => s == action }) { fail args.wrong("foley takes index, search, status or describe") }
     let .Some(file) = g.value("--config") else { fail args.wrong("foley needs --config FILE") }
     let config = js.path.absolute(file)?
     let said = try { std.text.from_utf8_lossy(ffmpeg.run("python", ["-c", TOML, config.clone()], 15)?.out) } catch { f => fail args.wrong(f.last_line(f.text())) }

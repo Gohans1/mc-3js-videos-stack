@@ -12,7 +12,7 @@ priv fn genvoice_command(argv: Vec<str>)
     if (verb == "tts" || verb == "sts") && (rest.len() < 3 || rest[..3].any({ w => w.is_empty() })) {
         fail refused(if verb == "tts" { "usage: bun run voice:genvoice tts <voiceId> <textFile> <out> [model] [speed] [stability]" } else { "usage: bun run voice:genvoice sts <voiceId> <audioPath> <out> [model]" })
     }
-    if !["voices", "models", "credits", "tts", "sts"].contains(verb) { fail refused(GENVOICE_USAGE) }
+    if !["voices", "models", "credits", "tts", "sts"].any({ s => s == verb }) { fail refused(GENVOICE_USAGE) }
     try {
         let who = speaker_of(seller())?
         match verb {

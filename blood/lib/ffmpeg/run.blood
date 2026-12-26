@@ -33,7 +33,7 @@ pub fn Failed.text(f: Failed) -> str {
 
 /// The last line the tool wrote, or `fallback` when it wrote none.
 pub fn Failed.last_line(f: Failed, fallback: str) -> str {
-    let lines = [l for l in f.said.trim().lines()]
+    let lines = [l.clone() for l in f.said.trim().lines()]
     if lines.is_empty() || f.said.trim().is_empty() { fallback.clone() } else { lines[lines.len() - 1].clone() }
 }
 
@@ -45,7 +45,7 @@ priv fn once(cmd: std.sys.Command, input: Option<[u8]>) -> std.sys.BytesOutput n
     child.write_all(bytes) ?? ()
     child.close_stdin()
     let done = child.close()?
-    std.sys.BytesOutput { status: done.status, stdout: done.stdout.to_bytes(), stderr: done.stderr.to_bytes() }
+    std.sys.BytesOutput { status: done.status, stdout: std.bytes.of_str(done.stdout), stderr: std.bytes.of_str(done.stderr) }
 }
 
 priv fn start(program: str, args: Vec<str>, seconds: u64, input: Option<[u8]>) -> Done needs { std.sys.Clock, std.sys.Process } fails { Failed } {
@@ -53,7 +53,7 @@ priv fn start(program: str, args: Vec<str>, seconds: u64, input: Option<[u8]>) -
     cmd.args = args.clone()
     cmd.timeout_ns = seconds * SECOND
     let attempt: u64 = 0
-    while true {
+    loop {
         attempt += 1
         let done = try { once(cmd, input)? } catch {
             std.sys.IoError { kind, .. } => {

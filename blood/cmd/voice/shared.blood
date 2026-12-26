@@ -89,7 +89,7 @@ priv fn library_speaker() -> Speaker needs { std.sys.Env } fails { args.Halt } {
     let name = if seller == .ElevenLabs { "ELEVENLABS" } else { "GENVOICE" }
     if setting("${name}_API_KEY").is_none() { fail told_next("Missing API key: set GENVOICE_API_KEY (or ELEVENLABS_API_KEY) in environment.", "set GENVOICE_API_KEY and run bun run setup:voices") }
     try { speaker_of(seller)? } catch { narration.Fault { .. } =>
-        fail told_next("${name}_API_BASE must be a valid http(s) URL, got ${std.json.encode(setting("${name}_API_BASE") ?? "")}.", "fix ${name}_API_BASE and run bun run setup:voices", code: 2)
+        fail told_next("${name}_API_BASE must be a valid http(s) URL, got ${std.json.encode(setting("${name}_API_BASE") ?? "")}.", "fix ${name}_API_BASE and run bun run setup:voices", 2)
     }
 }
 
@@ -125,7 +125,7 @@ priv fn read_library(who: Speaker, mut library: Library) -> bool needs { std.sys
                 },
             }
         }
-        if std.sys.Clock.now() - told_at >= 5000 * MS {
+        if std.sys.Clock.now() - told_at >= 5000 * MS.to_u64() {
             told_at = std.sys.Clock.now()
             say("  pages=${library.pages} scanned=${library.scanned} en=${library.voices.len()} v4=${library.v4}")
         }
@@ -156,7 +156,7 @@ priv fn page_of(who: Speaker, page: u64) -> std.json.Value needs { std.sys.Clock
     let path = "shared-voices?page_size=$PAGE_SIZE&page=$page&language=en"
     let why = ""
     for attempt in 0..=PAGE_RETRIES {
-        let wait: i64 = 400 << attempt.to_u32()
+        let wait: i64 = 400 << attempt.to_i64()
         let answer: Option<web.Answer> = try { .Some(ask_speaker(who, path, .Nothing, 45)?) } catch { narration.Fault { why: text } => { why = text; .None } }
         if answer is .Some(got) {
             if got.ok() {
@@ -210,7 +210,7 @@ priv fn or_other(text: str) -> str { if text.is_empty() { "other" } else { text.
 priv fn is_english(tag: str) -> bool { tag == "en" || tag.starts_with("en_") }
 
 priv fn https_url(row: std.json.Value, name: str) -> str {
-    let url = (try std.url.parse((js.json.str(row, name) ?? "").trim())) ?? return ""
+    let url = std.url.parse((js.json.str(row, name) ?? "").trim()) ?? return ""
     let text = url.href()
     if text.starts_with("https:") { text } else { "" }
 }
@@ -272,7 +272,7 @@ priv fn keep_library(file: str, source: str, library: Library, is_cut: bool)
     let doc = std.json.object()
     doc.push("version", amount(1.0))
     for (name, value) in facts { doc.push(name, value.clone()) }
-    doc.push("voices", .List(library.voices.clone()))
+    doc.push("voices", js.json.array(library.voices))
     files.write(file, js.compact(doc.finish()) ?? "{}")?
     let stat = std.sys.Fs.stat(file)?
     let meta = std.json.object()

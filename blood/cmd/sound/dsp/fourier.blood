@@ -114,8 +114,8 @@ priv fn slow(x: [f64], h: [f64]) -> Vec<f64> {
 test "the fast convolution equals the slow one" {
     let noise = Mulberry { state: 7 }
     let (l, r, hl, hr): (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) = ([], [], [], [])
-    for _ in 0..1000 { l.push(noise.next() - 0.5); r.push(noise.next() - 0.5) }
-    for _ in 0..37 { hl.push(noise.next() - 0.5); hr.push(noise.next() - 0.5) }
+    for _ in 0..1000 { l.push(noise.unit() - 0.5); r.push(noise.unit() - 0.5) }
+    for _ in 0..37 { hl.push(noise.unit() - 0.5); hr.push(noise.unit() - 0.5) }
     let (a, b) = convolve(l, r, hl, hr)
     let (c, d) = (slow(l, hl), slow(r, hr))
     assert a.len() == 1036 && b.len() == 1036

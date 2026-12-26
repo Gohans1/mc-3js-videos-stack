@@ -46,7 +46,7 @@ priv fn tail(text: str, most: u64) -> str {
 /// What the user reads when ffmpeg could not measure `path`.
 priv fn no_level(filter: str, path: str, f: Failed) -> NoLevel {
     if f.how is .Exit(code) {
-        let said = f.said
+        let said = f.said.clone()
         if filter == "ebur128" && (try said.rfind("Summary:")) is .Ok(at) { said = said[..at].clone() }
         let shown = tail(said, if filter == "ebur128 " { 300 } else { 500 })
         return NoLevel { why: "ffmpeg ${filter.trim()} failed on $path: ${if shown.is_empty() { "exit $code" } else { shown }}" }
@@ -58,8 +58,7 @@ priv fn no_level(filter: str, path: str, f: Failed) -> NoLevel {
 pub fn momentary(path: str, duration: Option<f64>) -> Vec<Reading> needs { std.sys.Clock, std.sys.Process } fails { NoLevel } {
     let window = started(duration)
     if duration is .Some(d) { window = "${window}apad=whole_dur=${py.general((d * 10.0 - 1e-9).ceil() / 10.0)}," }
-    let words: Vec<str> = []
-    words.append_cloned(QUIET)
+    let words: Vec<str> = [w.clone() for w in QUIET]
     words.append_move(["-nostats", "-i", path.clone(), "-af", "${window}ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-", "-f", "null", "-"])
     let done = try { run("ffmpeg", words, 600)? } catch { f => fail no_level("ebur128 ", path, f) }
     readings(std.text.from_utf8_lossy(done.out), duration)
@@ -93,8 +92,7 @@ pub fn power_mean(levels: [f64]) -> f64 {
 
 /// Loudness, range and true peak of a whole file, or of its first `duration` seconds.
 pub fn loudness(path: str, duration: Option<f64> = .None) -> Loudness needs { std.sys.Clock, std.sys.Process } fails { NoLevel } {
-    let words: Vec<str> = []
-    words.append_cloned(QUIET)
+    let words: Vec<str> = [w.clone() for w in QUIET]
     words.append_move(["-nostats", "-i", path.clone(), "-map", "0:a:0", "-af", "${started(duration)}ebur128=peak=true", "-f", "null", "-"])
     let done = try { run("ffmpeg", words, 600)? } catch { f => fail no_level("ebur128", path, f) }
     summary(done.said, path)?

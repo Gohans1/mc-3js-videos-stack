@@ -42,7 +42,8 @@ test "nothing outside the film, nothing internal, and nothing at all when one fi
         std.sys.write_text("$film/src/timeline/z.json", "{broken")?
         std.sys.write_text("$film/.studio/meta.json", "{   }")?
         std.sys.write_text("$film/../secret.json", "{   }")?
-        for words in [["cast", "../secret.json"], ["cast", js.path.resolve(film, "../secret.json")], ["cast", ".studio/meta.json"], ["src/timeline/dir.json"], ["cast", "none"], ["cast", "z"], []] {
+        let refused: Vec<Vec<str>> = [["cast", "../secret.json"], ["cast", js.path.resolve(film, "../secret.json")], ["cast", ".studio/meta.json"], ["src/timeline/dir.json"], ["cast", "none"], ["cast", "z"], []]
+        for words in refused {
             assert (try format(film, words)) is .Err(_)
             assert std.sys.Fs.read_text("$film/src/timeline/cast.json")? == CAST
         }

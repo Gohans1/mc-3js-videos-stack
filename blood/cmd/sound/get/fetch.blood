@@ -5,7 +5,7 @@ const FREESOUND: str = "https://freesound.org"
 const WAIT_MS: u64 = 30000
 
 /// Where Freesound is. `FREESOUND_BASE` puts another server in its place, for tests.
-priv struct Freesound { base: str, is_real: bool }
+pub struct Freesound { base: str, is_real: bool }
 
 priv fn freesound() -> Freesound needs { std.sys.Env } fails { args.Halt } {
     let own = (std.sys.Env.var("FREESOUND_BASE") ?? "").trim().clone()
@@ -17,7 +17,7 @@ priv fn freesound() -> Freesound needs { std.sys.Env } fails { args.Halt } {
 
 /// The address `url` as text, or into the file `to`.
 priv fn asked(url: str, to: Option<str>) -> str needs { web.Net } fails { Fault } {
-    let answer = try { web.Net.ask(web.Ask { url: url.clone(), headers: [("User-Agent", "Mozilla/5.0")], timeout_ms: WAIT_MS, to })? } catch {
+    let answer = try { web.Net.ask(web.Ask { url: url.clone(), headers: [("User-Agent", "Mozilla/5.0")], timeout_ms: WAIT_MS, to: to.clone() })? } catch {
         web.Down { why } => fail Fault { why: "cannot reach Freesound ($url): $why" },
     }
     if !answer.ok() { fail Fault { why: "Freesound HTTP ${answer.status} for $url" } }
@@ -52,7 +52,7 @@ priv fn bring(url: str, to: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.
 }
 
 /// The saved preview of a hit, or `None` when it cannot be had.
-priv fn Freesound.saved(f: Freesound, listed: Option<str>) -> Option<str> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, web.Net } {
+pub fn Freesound.saved(f: Freesound, listed: Option<str>) -> Option<str> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, web.Net } {
     let .Some(link) = listed else { return .None }
     try {
         let mp3 = f.preview(link)?
@@ -62,7 +62,7 @@ priv fn Freesound.saved(f: Freesound, listed: Option<str>) -> Option<str> needs 
 }
 
 /// CC0 sounds for `words`, up to `longest` seconds, the most downloaded first.
-priv fn Freesound.search(f: Freesound, words: str, longest: f64) -> Vec<Hit> needs { web.Net } fails { Fault } {
+pub fn Freesound.search(f: Freesound, words: str, longest: f64) -> Vec<Hit> needs { web.Net } fails { Fault } {
     let url = "${f.base}/search/?q=${form_text(words)}&f=license%3A%22Creative+Commons+0%22&s=Downloads+%28most+first%29"
     hits(asked(url, .None)?).filter { h => h.seconds >= 0.0 && h.seconds <= longest }
 }
@@ -82,14 +82,14 @@ priv fn form_text(text: str) -> str {
 pub struct Shelf { out: str, raw: str, shown: str }
 
 /// How a sound was cut, kept beside its credit: another cut makes it again.
-priv fn Pinned.processing(p: Pinned) -> std.json.Value {
+pub fn Pinned.processing(p: Pinned) -> std.json.Value {
     object([("keep", if p.keep is .Some(x) { real(x) } else { std.json.Value.Null }), ("bed", boolean(p.bed)), ("music", boolean(p.music))])
 }
 
-priv fn Shelf.wav(s: Shelf, p: Pinned) -> str { js.path.resolve(s.out, "${p.name}.wav") }
+pub fn Shelf.wav(s: Shelf, p: Pinned) -> str { js.path.resolve(s.out, "${p.name}.wav") }
 
 /// Gets a sound, cuts it and answers its credit. Its page must still say CC0.
-priv fn Freesound.fetch(f: Freesound, p: Pinned, shelf: Shelf) -> std.json.Value
+pub fn Freesound.fetch(f: Freesound, p: Pinned, shelf: Shelf) -> std.json.Value
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, web.Net } fails { Fault } {
     let url = "${f.base}/s/${p.id}/"
     let page = sound_page(asked(url, .None)?)
@@ -101,7 +101,7 @@ priv fn Freesound.fetch(f: Freesound, p: Pinned, shelf: Shelf) -> std.json.Value
     let raw = js.path.resolve(shelf.raw, "${p.id}.mp3")
     let heard = preview_file(mp3)?
     if !has_bytes(raw) {
-        if has_bytes(heard) { try { put(raw, std.sys.Fs.read(heard)?)? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) } } else if !bring(mp3, raw)? {
+        if has_bytes(heard) { try { put(raw, std.sys.Fs.read(heard)?)? } catch { std.sys.IoError { kind, path } => fail disk(kind, path), _ => ? } } else if !bring(mp3, raw)? {
             fail Fault { why: "${p.name}: empty preview download from $mp3" }
         }
     }

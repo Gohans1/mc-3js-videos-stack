@@ -119,7 +119,7 @@ priv fn Eye.see(mut e: Eye, grey: Vec<u8>, mut bin: Bin) {
     let now = tracking.frame(grey, e.width, e.height)
     e.window.add(grey)
     e.recent.push(grey.clone())
-    if e.recent.len() > STILL { let old = e.recent.remove(0); e.window.drop(old) }
+    if e.recent.len() > STILL { if e.recent.try_remove(0) is .Some(old) { e.window.drop(old) } }
     if e.before is .Some(before) { e.pair(before, now, mut bin) }
     e.before = .Some(now)
 }
@@ -149,10 +149,10 @@ pub fn look(source: str) -> std.json.Value needs { std.sys.Clock, std.sys.Proces
         eye.see(small.grey(), mut bins[k])
     }
     let done = child.close() catch { std.sys.IoError { kind, .. } => fail Unseen { why: "ffmpeg: ${kind.message()}" } }
-    if !(done.status is .Code { code: 0 }) && count == 0 { fail Unseen { why: std.text.from_utf8_lossy(done.stderr.to_bytes()).trim().clone() } }
+    if !(done.status is .Code { code: 0 }) && count == 0 { fail Unseen { why: done.stderr.trim().clone() } }
     if count < 2 { fail Unseen { why: "fewer than ${STEP + 1} frames in the video" } }
     let rows = [b.row() for b in bins]
-    object([("fps", py.real(reel.fps)), ("bin", py.real(BIN)), ("bins", .List { items: rows.into_buf() })])
+    object([("fps", py.real(reel.fps)), ("bin", py.real(BIN)), ("bins", js.json.array(rows))])
 }
 
 /// A picture made of random greys, always the same for the same seed.
@@ -180,7 +180,7 @@ test "a pan is seen behind a caption that stands still" {
 
 test "a subject that crosses a still background keeps its own direction" {
     let (back, front) = (noise(7, 360 * 202, 117, 134), noise(8, 68 * 68, 30, 220))
-    for step in [3, -3] {
+    for step in [3i64, -3i64] {
         let (bin, eye) = (Bin { t: 0.0 }, Eye.of(360, 202))
         for i in 0..45 {
             let left: i64 = (if step > 0 { 30 } else { 230 }) + step * i

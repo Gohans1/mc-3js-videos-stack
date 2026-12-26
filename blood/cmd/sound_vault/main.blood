@@ -23,10 +23,10 @@ priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value {
     out.finish()
 }
 
-priv fn listed(items: Vec<std.json.Value>) -> std.json.Value { std.json.Value.List { items: items.clone().into_buf() } }
+priv fn listed(items: Vec<std.json.Value>) -> std.json.Value { js.json.array(items) }
 
 priv fn nothing_given(help: str, argv: Vec<str>) needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
-    let _ = args.read(args.Rules { help, options: [], words: .Some(0) }, argv)?
+    let _ = args.read(args.Rules { help: help.clone(), options: [], words: .Some(0) }, argv)?
 }
 
 priv fn run(argv: Vec<str>)

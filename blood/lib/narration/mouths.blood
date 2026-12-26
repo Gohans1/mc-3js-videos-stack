@@ -73,7 +73,7 @@ pub fn write_mouth_map(film: str) -> u64 needs { std.sys.Clock, std.sys.Fs, std.
     }
     let count = rows.len()
     let map = std.json.object()
-    map.push("takes", .List(rows.into_buf()))
+    map.push("takes", js.json.array(rows))
     keep(inside(film, MOUTH_MAP, "Mouth file")?, map.finish())?
     count
 }
@@ -103,7 +103,7 @@ pub fn vault() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
 }
 
 /// Lets Rhubarb hear a take with its line and writes the shapes beside it. Answers how many.
-pub fn shape(take: Spoken, program: str) -> u64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault } {
+pub fn shape(take: Spoken, program: str) -> u64 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault } {
     let folder = "${std.sys.temp_dir()}/lips-${std.sys.Process.pid()}-${std.sys.Clock.now()}"
     defer { std.sys.Fs.remove_tree(folder) ?? () }
     let (sound, line_file, out) = (js.path.resolve(folder, "take.wav"), js.path.resolve(folder, "line.txt"), js.path.resolve(folder, "cues.json"))
@@ -174,7 +174,7 @@ test "a program that writes no cues leaves no shapes behind" {
         let dir = std.r#test.TempDir.with_prefix("narration-")?
         defer dir.close_quiet()
         let audio = "${dir.path()}/hi.wav"
-        std.sys.Fs.write_atomic(audio, wav.sample(1, 8000, [0; 2000]))?
+        std.sys.Fs.write_atomic(audio, wav.sample(1, 8000, Vec.filled(2000, 0)))?
         let take = Spoken { id: "hi", by: "steve", text: "Hello", language: "", audio, shapes: "$audio.mouth.json", is_fresh: false }
         // `where` ends with an error; `hostname` succeeds without writing the file it was given.
         if (try shape(take, "where")) is .Err(f) { assert f.why.starts_with("Rhubarb ") } else { assert false }

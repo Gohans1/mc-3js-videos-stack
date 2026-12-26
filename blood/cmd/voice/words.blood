@@ -3,12 +3,12 @@ namespace voice
 
 /// A second as its JSON wrote it. `0` stays `0` and `0.0` stays `0.0`, as in every file Python made before.
 @derive(Copy)
-priv struct Second { at: f64, is_whole: bool }
+pub struct Second { at: f64, is_whole: bool }
 
-priv struct Word { said: str, from: Second, to: Second, row: std.json.Value }
+pub struct Word { said: str, from: Second, to: Second, row: std.json.Value }
 
 /// `sheet` is the whole document: its other fields go into the files made from it.
-priv struct Timings { sheet: std.json.Value, words: Vec<Word> }
+pub struct Timings { sheet: std.json.Value, words: Vec<Word> }
 
 priv fn second_of(v: std.json.Value) -> Option<Second> {
     if v is .Number(n) {
@@ -17,12 +17,12 @@ priv fn second_of(v: std.json.Value) -> Option<Second> {
     .None
 }
 
-priv fn Second.json(s: Second) -> std.json.Value { if s.is_whole { py.int(s.at.to_i64()) } else { py.real(s.at) } }
+pub fn Second.json(s: Second) -> std.json.Value { if s.is_whole { py.int(s.at.to_i64()) } else { py.real(s.at) } }
 
 priv fn thousandths(at: f64) -> Second { Second { at: py.round(at, 3), is_whole: false } }
 
 /// The word at other seconds, with the fields it came with.
-priv fn Word.moved(w: Word, from: Second, to: Second) -> Word {
+pub fn Word.moved(w: Word, from: Second, to: Second) -> Word {
     Word { said: w.said.clone(), from, to, row: js.json.set(js.json.set(w.row, "s", from.json()), "e", to.json()) }
 }
 
@@ -48,10 +48,10 @@ priv fn read_timings(path: str) -> Timings needs { std.sys.Fs } fails { args.Hal
     Timings { sheet, words }
 }
 
-priv fn rows_of(words: [Word]) -> std.json.Value { std.json.Value.List { items: [w.row.clone() for w in words].into_buf() } }
+priv fn rows_of(words: [Word]) -> std.json.Value { js.json.array([w.row.clone() for w in words]) }
 
 /// The document again, with other words and the length `seconds`.
-priv fn Timings.with(t: Timings, words: [Word], seconds: f64) -> std.json.Value {
+pub fn Timings.with(t: Timings, words: [Word], seconds: f64) -> std.json.Value {
     if t.sheet is .List(_) { return rows_of(words) }
     js.json.set(js.json.set(t.sheet, "dur", py.real(py.round(seconds, 2))), "words", rows_of(words))
 }

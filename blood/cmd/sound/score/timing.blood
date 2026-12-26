@@ -62,7 +62,7 @@ priv fn Score.voice_clips(mut s: Score, rows: Vec<std.json.Value>) -> std.json.V
     if clips.is_empty() { return std.json.Value.Null }
     let lines = s.lines()
     if s.has_voice_file() && !lines.is_empty() {
-        clips.insert(0, object([("from", real(0.0)), ("to", real(s.source_end)), ("intervals", spans_json(lines))]))
+        clips.insert(0, object([("from", real(0.0)), ("to", real(s.source_end)), ("intervals", spans_json(lines))])) ?? ()
     }
     listed(clips)
 }

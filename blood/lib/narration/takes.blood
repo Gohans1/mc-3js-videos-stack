@@ -15,7 +15,7 @@ pub struct Take {
 
 /// 1 to 80 letters, digits, `_` and `-`.
 pub fn is_take_id(id: str) -> bool {
-    id.len() > 0 && id.len() <= 80 && id.bytes().all { c => std.text.is_ascii_alnum(c) || c == '_' || c == '-' }
+    id.len() > 0 && id.len() <= 80 && std.bytes.of_str(id).all { c => std.text.is_ascii_alnum(c) || c == '_' || c == '-' }
 }
 
 /// `Math.round(x * 1000) / 1000`.
@@ -78,7 +78,7 @@ pub fn heard(word: std.json.Value) -> Option<Heard> {
 /// The aligned words of a timing file that is an object.
 priv fn words_of(info: std.json.Value) -> Vec<std.json.Value> {
     if !(info is .Object { .. }) { return [] }
-    [w for w in js.json.list(js.json.get(info, "words")) if heard(w).is_some()]
+    [w.clone() for w in js.json.list(js.json.get(info, "words")) if heard(w).is_some()]
 }
 
 /// When usable word timings at `path` were written, in nanoseconds.
@@ -147,7 +147,7 @@ pub fn is_vietnamese(text: str) -> bool {
 pub fn language(entry: std.json.Value) -> str {
     let named = std.text.lower((js.json.str(entry, "language") ?? "").trim())
     let base = named[..std.num.min(named.find("-") ?? named.len(), named.find("_") ?? named.len())].clone()
-    if (base.len() == 2 || base.len() == 3) && base.bytes().all({ c => std.text.is_ascii_lower(c) }) { return base }
+    if (base.len() == 2 || base.len() == 3) && std.bytes.of_str(base).all({ c => std.text.is_ascii_lower(c) }) { return base }
     if is_vietnamese(js.json.str(entry, "text") ?? "") { "vi" } else { "en" }
 }
 

@@ -36,7 +36,7 @@ priv fn qc_plan(root: str, argv: Vec<str>) -> Plan needs { std.sys.Env, std.sys.
     cmd.args = ["-c", QC_CHECK, request.clone()]
     let done = std.sys.Process.run_status(cmd)?
     if !(done.status is .Code { code: 0 }) {
-        let lines = [l for l in done.stderr.trim().lines()]
+        let lines = [l.clone() for l in done.stderr.trim().lines()]
         fail args.wrong(if lines.is_empty() { "the request is not one qc-skill takes" } else { lines[lines.len() - 1].clone() })
     }
     Plan { about: Doc.of([("tool", .Str("qc")), ("request", .Str(request)), ("requiredFiles", row([])), ("clock", .Str("input-file seconds"))]) }

@@ -19,7 +19,7 @@ priv fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
 priv fn gap_of(line: str) -> Option<Gap> {
     let row = std.json.Value.parse(line) ?? return .None
     for key in ["at", "need", "did"] { if (js.json.str(row, key) ?? "").trim().is_empty() { return .None } }
-    for key in ["cmd", "film"] { if row.get(key).is_some() && js.json.str(row, key).is_none() { return .None } }
+    for key in ["cmd", "film"] { if js.json.has(row, key) && js.json.str(row, key).is_none() { return .None } }
     .Some(Gap { at: js.json.str(row, "at") ?? "", need: js.json.str(row, "need") ?? "", did: js.json.str(row, "did") ?? "", cmd: js.json.str(row, "cmd"), film: js.json.str(row, "film") })
 }
 
@@ -113,11 +113,11 @@ priv fn run(argv: Vec<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, 
     if argv.any({ w => w == "-h" || w == "--help" }) || argv.get_cloned(0) == Option.Some("help") { fail args.Halt { code: 0, out: "${HELP.trim()}\n" } }
     let root = try { repo.root()? } catch { m => fail args.Halt { code: 1, err: "${m.text()}\n" } }
     let here = js.path.absolute(".") ?? "."
-    let name = if film.is_film(here) { Option<str>.Some(js.path.name(here)) } else { .None }
+    let name = if film.is_film(here) { Option<str>.Some(js.path.name(here)) } else { Option<str>.None }
     std.sys.Stdio.write_out("${note(argv, js.path.resolve(root, "scripts/gaps.jsonl"), name)?}\n") ?? ()
 }
 
-pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     try { run(std.os.args())?; 0 } catch { args.Halt { code, out, err } => args.halted(code, out, err) }
 }
 

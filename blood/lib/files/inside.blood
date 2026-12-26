@@ -40,7 +40,7 @@ pub fn inside(root: str, target: str) -> str needs { std.sys.Fs } fails { Outsid
     let real = real_of(root)
     let whole = js.path.resolve(root, target)
     let base = if is_under(root, whole) { root.clone() } else if is_under(real, whole) { real.clone() } else { fail Outside { is_link: false } }
-    let at = base
+    let at = base.clone()
     for step in js.path.relative(base, whole).split("\\") {
         at = js.path.resolve(at, step)
         // Nothing there yet, so nothing below it either.

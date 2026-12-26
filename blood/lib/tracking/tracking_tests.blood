@@ -15,12 +15,12 @@ priv fn plane(grid: [f64], x: f64, y: f64) -> f64 {
 /// The plane as seen after `m`; `noise` greys of noise from `seed`.
 priv fn view(m: Motion, noise: f64, seed: u64) -> Vec<u8> {
     let made = std.rand.seeded(6147)
-    let grid: Vec<f64> = [made.unit() for _ in 0..128 * 128]
+    let grid: Vec<f64> = [made.unit() for _ in 0..16384u64]
     let rng = std.rand.seeded(seed)
     let size = m.a * m.a + m.c * m.c
     let out: Vec<u8> = Vec.with_capacity(360 * 202)
-    for row in 0..202 {
-        for column in 0..360 {
+    for row in 0..202u64 {
+        for column in 0..360u64 {
             let (u, v) = (column.to_f64() - m.tx, row.to_f64() - m.ty)
             let (x, y) = ((m.a * u + m.c * v) / size + 1300.0, (m.a * v - m.c * u) / size + 1300.0)
             let grey = 18.0 + 150.0 * plane(grid, x / 4.0, y / 4.0) + 70.0 * plane(grid, x / 13.0, y / 13.0) + noise * (2.0 * rng.unit() - 1.0)

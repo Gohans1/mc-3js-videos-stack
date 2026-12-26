@@ -23,7 +23,7 @@ pub fn publish(outputs: Vec<Output>, folder: str) needs { std.sys.Clock, std.sys
         let backup = js.path.resolve(folder, "backup-$i")
         // A second name costs nothing; a disk without them gets a copy.
         try { std.sys.Fs.link_os(std.path.OsPath.from_str(to), std.path.OsPath.from_str(backup))? } catch {
-            std.sys.IoError { .. } => { try { std.sys.Fs.copy_file(to, backup)? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) } },
+            std.sys.IoError { .. } => { try { let _ = std.sys.Fs.copy_file(to, backup)? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) } },
         }
         backups.push(.Some(backup))
     }
@@ -74,7 +74,7 @@ priv fn Score.check_guides(mut s: Score) needs { std.sys.Clock, std.sys.Fs, std.
 }
 
 /// Builds the mix and publishes it, telling the studio how it goes.
-priv fn Score.finish(mut s: Score, video: Option<Video>, start: Option<f64>)
+pub fn Score.finish(mut s: Score, video: Option<Video>, start: Option<f64>)
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
     let onto: Option<Onto> = if video is .Some(v) { .Some(s.onto(v, start)?) } else { .None }
     if onto is .Some(o) { if o.is_final { s.check_guides()? } }
@@ -103,7 +103,7 @@ priv fn Score.finish(mut s: Score, video: Option<Video>, start: Option<f64>)
 
 priv struct Done { status: str, is_warning: bool, after: str }
 
-priv fn Score.work(mut s: Score, mut onto: Option<Onto>) -> Done
+pub fn Score.work(mut s: Score, mut onto: Option<Onto>) -> Done
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
     if onto is .Some(o) {
         let folder = s.home.inside("renders", "Mux output directory")?
@@ -253,12 +253,12 @@ test "all outputs move, or none does" {
         defer box.close_quiet()
         let here = box.path()
         std.sys.Fs.make_dir_all(js.path.resolve(here, "work"))?
-        for f in [("work/a", "new a"), ("work/b", "new b"), ("a", "old a")] { std.sys.Fs.write_text(js.path.resolve(here, f.0), f.1)? }
+        for f in [("work/a", "new a"), ("work/b", "new b"), ("a", "old a")] { std.sys.write_text(js.path.resolve(here, f.0), f.1)? }
         publish([Output { from: js.path.resolve(here, "work/a"), to: js.path.resolve(here, "a") }, Output { from: js.path.resolve(here, "work/b"), to: js.path.resolve(here, "b") }], js.path.resolve(here, "work"))?
         assert std.sys.Fs.read_text(js.path.resolve(here, "a"))? == "new a" && std.sys.Fs.read_text(js.path.resolve(here, "b"))? == "new b"
         remove_folder(js.path.resolve(here, "work"))
         std.sys.Fs.make_dir_all(js.path.resolve(here, "work"))?
-        std.sys.Fs.write_text(js.path.resolve(here, "work/a"), "newer a")?
+        std.sys.write_text(js.path.resolve(here, "work/a"), "newer a")?
         assert (try publish([Output { from: js.path.resolve(here, "work/a"), to: js.path.resolve(here, "a") }, Output { from: js.path.resolve(here, "work/none"), to: js.path.resolve(here, "b") }], js.path.resolve(here, "work"))) is .Err(_)
         assert std.sys.Fs.read_text(js.path.resolve(here, "a"))? == "new a" && std.sys.Fs.read_text(js.path.resolve(here, "b"))? == "new b"
     }

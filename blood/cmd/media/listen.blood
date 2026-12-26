@@ -57,27 +57,27 @@ priv fn check_config(id: str, config: std.json.Value, is_given: bool) -> Option<
     if id == "effects" {
         let plugins = js.json.list(config)
         if !is_given || plugins.is_empty() { return .Some("effects requires --config with a nonempty plugin array") }
-        for p in plugins { if js.json.str(p, "name").is_none() || (p.get("parameters").is_some() && !js.json.get(p, "parameters").is_object()) { return .Some("each effect needs name and parameters") } }
+        for p in plugins { if js.json.str(p, "name").is_none() || (js.json.has(p, "parameters") && !js.json.get(p, "parameters").is_object()) { return .Some("each effect needs name and parameters") } }
         return .None
     }
     if !config.is_object() { return .Some("--config must be a JSON object") }
-    let owned: Vec<str> = [key.clone() for key in OWNED if config.get(key).is_some()]
+    let owned: Vec<str> = [key.clone() for key in OWNED if js.json.has(config, key)]
     if !owned.is_empty() { return .Some("--config cannot override owned paths/device: ${py.list(owned)}") }
     if id == "separate" {
-        let format = if config.get("output_format").is_some() { js.json.str(config, "output_format") ?? "" } else { "WAV" }
+        let format = if js.json.has(config, "output_format") { js.json.str(config, "output_format") ?? "" } else { "WAV" }
         if !is_format_name(format) { return .Some("output_format must be a format name, without path separators or a drive") }
     }
     .None
 }
 
 priv fn is_format_name(s: str) -> bool {
-    !s.is_empty() && std.text.is_ascii_alnum(s.byte(0)) && s.bytes().all { c => std.text.is_ascii_alnum(c) || c == '_' || c == '-' }
+    !s.is_empty() && std.text.is_ascii_alnum(s.byte(0)) && std.bytes.of_str(s).all { c => std.text.is_ascii_alnum(c) || c == '_' || c == '-' }
 }
 
 priv fn bad_named(v: std.json.Value, label: str) -> Option<str> {
     if !v.is_object() { return .Some("$label must be an object") }
-    if v.get("metadata") is .Some(m) { if !m.is_object() { return .Some("$label metadata must be an object") } }
-    if v.get("name") is .Some(n) { if n.as_str().is_none() { return .Some("$label name must be a string") } }
+    if js.json.has(v, "metadata") { if !js.json.get(v, "metadata").is_object() { return .Some("$label metadata must be an object") } }
+    if js.json.has(v, "name") { if js.json.str(v, "name").is_none() { return .Some("$label name must be a string") } }
     .None
 }
 
@@ -90,14 +90,14 @@ priv fn check_timeline(data: std.json.Value) -> Option<str> {
     if !js.json.get(data, "tracks").is_array() { return .Some("tracks must be an array") }
     for track in js.json.list(js.json.get(data, "tracks")) {
         if bad_named(track, "track") is .Some(why) { return .Some(why) }
-        if track.get("kind").is_some() && !["Video", "Audio"].contains(text(track, "kind")) { return .Some("track kind must be Video or Audio") }
+        if js.json.has(track, "kind") && !["Video", "Audio"].any({ s => s == text(track, "kind") }) { return .Some("track kind must be Video or Audio") }
         if !js.json.get(track, "clips").is_array() { return .Some("clips must be an array") }
         for clip in js.json.list(js.json.get(track, "clips")) {
             if bad_named(clip, "clip") is .Some(why) { return .Some(why) }
             let gap = js.json.get(clip, "gap")
-            if clip.get("gap").is_some() && gap.as_bool().is_none() { return .Some("gap must be a boolean") }
+            if js.json.has(clip, "gap") && gap.as_bool().is_none() { return .Some("gap must be a boolean") }
             if is_below(clip, "duration", 0.000001) { return .Some("duration must be a finite number >= 1e-06") }
-            if clip.get("start").is_some() && is_below(clip, "start", 0.0) { return .Some("start must be a finite number >= 0") }
+            if js.json.has(clip, "start") && is_below(clip, "start", 0.0) { return .Some("start must be a finite number >= 0") }
             if !js.json.truthy(gap) && js.json.str(clip, "url").is_none() { return .Some("each clip requires url, or gap:true") }
         }
     }
@@ -111,7 +111,7 @@ priv fn listen_plan(t: Tool, argv: Vec<str>) -> Plan needs { std.sys.Fs, std.sys
         ("tool", .Str(t.id.clone())), ("source", .Str(a.source)), ("fromSeconds", py.real(a.start)), ("toSeconds", some_real(a.end)), ("clock", .Str("source-file seconds; timeline ranges are frames"))
         ("configuration", a.config), ("model", some_str(a.model)), ("queries", strings(a.queries)), ("threshold", py.real(a.threshold)), ("tailSeconds", py.real(a.tail)), ("requiredFiles", strings(needed))
     ])
-    if ["beat", "vad", "locate"].contains(t.id) { about.set("threads", whole(a.threads)) }
+    if ["beat", "vad", "locate"].any({ s => s == t.id }) { about.set("threads", whole(a.threads)) }
     if t.id == "separate" { about.set("threadControl", object([("torch", whole(a.threads)), ("onnx", .Str("upstream defaults; no supported SDK thread setting"))])) }
     Plan { about, needed }
 }
@@ -154,7 +154,7 @@ priv fn run_model(root: str, t: Tool, script: str, words: Vec<str>, ask: std.jso
     let done = child.close()?
     std.sys.Stdio.eprintln(done.stderr.trim())
     if !(done.status is .Code { code: 0 }) {
-        let lines = [l for l in done.stderr.trim().lines()]
+        let lines = [l.clone() for l in done.stderr.trim().lines()]
         fail Fault { why: if done.stderr.trim().is_empty() { "$script ended with exit status ${proc.exit_code(done.status)}" } else { lines[lines.len() - 1].clone() } }
     }
 }
@@ -191,7 +191,7 @@ priv fn listen_to(root: str, t: Tool, argv: Vec<str>, mut k: Keep)
     let is_effects = t.id == "effects"
     let wav = k.at("input.wav")
     let cut = Cut {
-        start: a.start, end: a.end, rate: match t.id { "vad" => 16000, "separate" => 44100, _ => 48000 }, is_mono: ["vad", "locate", "beat"].contains(t.id)
+        start: a.start, end: a.end, rate: match t.id { "vad" => 16000, "separate" => 44100, _ => 48000 }, is_mono: ["vad", "locate", "beat"].any({ s => s == t.id })
         codec: if is_effects { "pcm_f32le" } else { "pcm_s16le" }
     }
     decode_cut(a.source, wav, cut, { key, words =>
@@ -229,7 +229,7 @@ priv fn listen_to(root: str, t: Tool, argv: Vec<str>, mut k: Keep)
 /// Which model answered: the hash of its file, or of each file of its folder.
 priv fn note_model(path: str, mut k: Keep) needs { std.sys.Fs } fails { std.sys.IoError } {
     if files.is_file(path) { k.report.set("modelSha256", .Str(digest(path)?)); return }
-    let names: Vec<str> = [e.name.clone() for e in std.sys.Fs.list(path) ?? [] if [".json", ".safetensors", ".bin", ".onnx"].contains(suffix(e.name))]
+    let names: Vec<str> = [e.name.clone() for e in std.sys.Fs.list(path) ?? [] if [".json", ".safetensors", ".bin", ".onnx"].any({ s => s == suffix(e.name) })]
     names.sort()
     let rows: Vec<std.json.Value> = []
     for name in names { rows.push(object([("file", .Str(name.clone())), ("sha256", .Str(digest(js.path.resolve(path, name))?))])) }
@@ -238,7 +238,7 @@ priv fn note_model(path: str, mut k: Keep) needs { std.sys.Fs } fails { std.sys.
 
 /// Names the speakers of an effect with more than two channels, which the model's library cannot.
 priv fn keep_layout(layout: str, k: Keep) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError } {
-    if ["", "unknown", "mono", "stereo"].contains(layout) { return }
+    if ["", "unknown", "mono", "stereo"].any({ s => s == layout }) { return }
     let part = k.at("effect.part.wav")
     defer files.remove_quiet(part)
     let _ = ffmpeg.run("ffmpeg", ["-v", "error", "-xerror", "-nostdin", "-ch_layout", layout.clone(), "-i", k.at("effect.wav"), "-c:a", "copy", part.clone()], 120)?

@@ -49,7 +49,7 @@ priv fn moved_line(line: str, table: Vec<Moved>) -> str {
         if name is .Some(command) {
             let at = runner_of(out)
             if at is .Some(i) {
-                while out.len() > i { let _ = out.pop() }
+                out.truncate(i)
                 out.push("../../dist/bin/mc.exe")
                 out.push(command)
                 continue
@@ -65,7 +65,7 @@ priv fn runner_of(before: Vec<str>) -> Option<u64> {
     let i = before.len()
     while i > 0 {
         i -= 1
-        if RUNNERS.view_of().contains(before[i]) { return .Some(i) }
+        if RUNNERS.any({ name => name == before[i] }) { return .Some(i) }
         if !before[i].starts_with("-") { return .None }
     }
     .None

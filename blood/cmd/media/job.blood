@@ -12,7 +12,7 @@ priv struct Job {
     stdout_file: Option<str> = .None
 }
 
-priv struct Ran { folder: str, status: str, report: Doc }
+pub struct Ran { folder: str, status: str, report: Doc }
 
 /// How often the end, the deadline and Ctrl-C are looked at.
 const LOOK_NS: u64 = 100000000
@@ -20,7 +20,7 @@ const LOOK_NS: u64 = 100000000
 priv fn Ran.names(r: Ran) -> Vec<str> { js.json.strs(js.json.get(r.report.v, "artifacts")) }
 
 /// The exit code of a command that is only this run.
-priv fn Ran.code(r: Ran) -> u8 { match r.status { "completed" => 0, "interrupted" => 130, _ => 1 } }
+pub fn Ran.code(r: Ran) -> u8 { match r.status { "completed" => 0, "interrupted" => 130, _ => 1 } }
 
 priv fn now() -> str needs { std.sys.Clock } { js.iso(std.sys.Clock.wall()) }
 
@@ -70,11 +70,12 @@ priv fn watched(job: Job, folder: str) -> (Option<u8>, Option<str>) needs { std.
     let until = std.sys.Clock.now() + (job.minutes * 60e9).to_u64()
     let stopped: Option<str> = .None
     loop {
-        if child.wait_within(LOOK_NS)? is .Some(exit) {
+        let ended = child.wait_within(LOOK_NS) catch { std.sys.IoError { kind, path } => { child.abort(); fail std.sys.IoError { kind, path } } }
+        if ended is .Some(exit) {
             let _ = child.close() ?? return (.None, stopped)
             return (.Some(proc.exit_code(exit)), stopped)
         }
-        if std.sys.Signals.try_recv(interrupts)? is .Some(_) { stopped = .Some("interrupted") } else if std.sys.Clock.now() > until { stopped = .Some("timed_out") }
+        if (std.sys.Signals.try_recv(interrupts) ?? .None) is .Some(_) { stopped = .Some("interrupted") } else if std.sys.Clock.now() > until { stopped = .Some("timed_out") }
         if stopped.is_some() { child.abort(); return (.None, stopped) }
     }
 }

@@ -10,9 +10,9 @@ priv struct Word { w: str, s: f64, e: f64 }
 
 /// A stretch of the film, in heard seconds.
 @derive(Copy)
-priv struct Stretch { a: f64, b: f64 }
+pub struct Stretch { a: f64, b: f64 }
 
-priv fn Stretch.len(s: Stretch) -> f64 { s.b - s.a }
+pub fn Stretch.len(s: Stretch) -> f64 { s.b - s.a }
 
 /// The seconds that bring a new picture: every cut, and every frame a third of which differs from the last new one.
 /// `frames` holds pictures of `size` bytes, `fps` a second; `cuts` rise.
@@ -62,7 +62,7 @@ priv fn first(all: Vec<Stretch>, most: u64) -> Vec<Stretch> { [all[i] for i in 0
 priv fn s2(x: f64) -> str { js.fixed(x, 2) }
 
 /// `5.00-25.00`.
-priv fn Stretch.text(s: Stretch) -> str { "${s2(s.a)}-${s2(s.b)}" }
+pub fn Stretch.text(s: Stretch) -> str { "${s2(s.a)}-${s2(s.b)}" }
 
 /// The narration between two seconds, `None` when nobody speaks.
 priv fn said(words: Vec<Word>, s: Stretch) -> Option<str> {
@@ -88,7 +88,7 @@ priv fn quarters(shots: Vec<Stretch>, length: f64) -> str {
     let out: Vec<str> = []
     for q in 0..4 {
         let (from, to) = (q.to_f64() * length / 4.0, (q + 1).to_f64() * length / 4.0)
-        let (sum, n) = (0.0, 0.0)
+        let (sum, n) = (0.0f64, 0.0f64)
         for s in shots {
             let middle = (s.a + s.b) / 2.0
             if middle >= from && middle < to { sum += s.len(); n += 1.0 }
@@ -99,7 +99,7 @@ priv fn quarters(shots: Vec<Stretch>, length: f64) -> str {
 }
 
 priv fn report(m: Measured) -> Vec<str> {
-    let edges = [0.0]
+    let edges: Vec<f64> = [0.0]
     for c in m.cuts { if c > 0.0 && c < m.length { edges.push(c) } }
     edges.push(m.length)
     let shots: Vec<Stretch> = [Stretch { a: edges[i], b: edges[i + 1] } for i in 0..edges.len() - 1]

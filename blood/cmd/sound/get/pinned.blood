@@ -17,7 +17,7 @@ pub struct Pinned {
 
 priv fn pin(name: str, id: u64, keep: Option<f64>, purpose: str) -> Pinned {
     let music = name.starts_with("bgm_")
-    let bed = music || name.starts_with("hum_") || ["room_hum", "cctv_hiss", "lamp_flicker", "heartbeat", "dig_papers"].contains(name)
+    let bed = music || name.starts_with("hum_") || ["room_hum", "cctv_hiss", "lamp_flicker", "heartbeat", "dig_papers"].any({ s => s == name })
     Pinned { name: name.clone(), id, keep, bed, music, purpose: purpose.clone(), role: .None }
 }
 

@@ -98,7 +98,7 @@ pub fn Job.end(job: Job, say: str, about: About = About {}) -> bool needs { std.
 priv fn send(project: str, text: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process } {
     let to = port(project) ?? return false
     let head = "POST /api/activity HTTP/1.1\r\nHost: 127.0.0.1:$to\r\nContent-Type: application/json\r\nContent-Length: ${text.len()}\r\nConnection: close\r\n\r\n"
-    (try ask(to.to_u16(), "$head$text")?).ok() ?? false
+    ask(to.to_u16(), "$head$text") ?? false
 }
 
 /// Sends one request to this computer and answers whether its status is 200 to 299.

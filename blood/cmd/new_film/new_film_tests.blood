@@ -75,8 +75,8 @@ test "wrong words and taken ports or names end before a file is made" {
             assert run(root, c.0) == (2u8, c.1.clone())
             assert names_in(js.path.resolve(root, "films")) == ["old"]
         }
-        let none = try answer(root, [])
-        if none is .Err(args.Halt { err, .. }) { assert err.starts_with("which name?: bun run new-film <name>") } else { assert false }
+        let said = try { let _ = answer(root, [])?; "" } catch { args.Halt { err, .. } => err, _ => ? }
+        assert said.starts_with("which name?: bun run new-film <name>")
     }
 }
 

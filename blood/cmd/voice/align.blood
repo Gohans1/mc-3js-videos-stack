@@ -23,7 +23,7 @@ pub fn align(argv: Vec<str>)
     let named: Vec<str> = []
     for word in given.words { if !named.contains(word) { named.push(word.clone()) } }
     let langs = given.values("--lang")
-    let lang = if langs.is_empty() { Option<str>.None } else { .Some(langs[langs.len() - 1].clone()) }
+    let lang = if langs.is_empty() { Option<str>.None } else { Option<str>.Some(langs[langs.len() - 1].clone()) }
     let paths: Vec<str> = [w.clone() for w in named if is_path(w)]
     let ids: Vec<str> = [w.clone() for w in named if !is_path(w)]
     if paths.is_empty() { align_takes(film, ids, lang)?; return }
@@ -46,8 +46,8 @@ priv fn align_files(film: str, paths: Vec<str>, lang: Option<str>)
     let unwritten: Vec<str> = [p.clone() for p in paths if !files.exists("$p.words.json")]
     let why = match result {
         .Done => if unwritten.is_empty() { "" } else { "failed (exit 0)" },
-        .NoPython(path) => "failed (no ASR python at $path)",
-        .Failed(why, said) => { if !said.is_empty() { std.sys.Stdio.eprintln(said) }; why },
+        .NoPython { path } => "failed (no ASR python at $path)",
+        .Failed { why, said } => { if !said.is_empty() { std.sys.Stdio.eprintln(said) }; why },
     }
     if !why.is_empty() { fail stop("word timing $why: no timings for ${if unwritten.is_empty() { "some files" } else { names(unwritten) }}") }
     let written: Vec<str> = ["$p.words.json" for p in paths]
@@ -119,8 +119,8 @@ priv fn align_takes(film: str, ids: Vec<str>, lang: Option<str>)
     let done = todo.len() - left.len()
     let why = match result {
         .Done => if left.is_empty() { "" } else { "did not write valid word timings for all takes" },
-        .NoPython(path) => "failed (no ASR python at $path)",
-        .Failed(why, said) => { if !said.is_empty() { std.sys.Stdio.eprintln(said) }; why },
+        .NoPython { path } => "failed (no ASR python at $path)",
+        .Failed { why, said } => { if !said.is_empty() { std.sys.Stdio.eprintln(said) }; why },
     }
     if !why.is_empty() {
         let _ = job.end("Aligned $done of ${todo.len()} take$s: word timing failed", studio.About { level: .Some(.Fail) })

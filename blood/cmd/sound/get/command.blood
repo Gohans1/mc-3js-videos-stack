@@ -48,7 +48,7 @@ priv fn order_of(argv: Vec<str>) -> Order fails { args.Halt } {
             continue
         }
         if word == "-n" {
-            let count = (try std.num.parse_u64(argv.get_cloned(i) ?? "")).ok() ?? 0
+            let count = std.num.parse_u64(argv.get_cloned(i) ?? "") ?? 0
             if count == 0 { fail bad_use("-n needs a count of 1 or more: bun run sfx:get find \"words\" -n 5") }
             o.count = .Some(count)
             i += 1
@@ -69,7 +69,7 @@ pub fn get_sounds(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs
         if o.count.is_some() { fail bad_use("-n only goes with find") }
         if !o.words.is_empty() && o.words != ["sweeteners"] { fail bad_use("usage: $GET_USE; got ${std.text.join(o.words, " ")}") }
         fetch_all(o)?
-    } catch { f => fail stop(f.why) }
+    } catch { Fault { why } => fail stop(why), _ => ? }
 }
 
 /// What to search for, and the longest sound to show.
@@ -77,7 +77,7 @@ priv struct Search { queries: Vec<str>, longest: f64 }
 
 priv fn is_number(word: str) -> bool {
     let bare = after_signs(after_signs(word, "+"), "-")
-    !bare.is_empty() && bare.chars().all({ c => c == '.' || (c >= '0' && c <= '9') }) && py.float(word).is_some()
+    !bare.is_empty() && [c for c in bare.chars()].all({ c => c == '.' || (c >= '0' && c <= '9') }) && py.float(word).is_some()
 }
 
 priv fn search_of(typed: Vec<str>) -> Search fails { args.Halt } {
@@ -97,7 +97,7 @@ priv fn search_of(typed: Vec<str>) -> Search fails { args.Halt } {
 
 /// A path as a word of a command line.
 priv fn shell_word(path: str) -> str {
-    let is_plain = path.chars().all { c => c > 127 || c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || "./:~+=-".chars().any({ d => d == c }) }
+    let is_plain = [c for c in path.chars()].all { c => c > 127 || (c >= '+' && c <= ':' && c != ',') || c == '_' || c == '~' || c == '=' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
     if is_plain { path.clone() } else { "\"$path\"" }
 }
 
@@ -151,7 +151,7 @@ pub fn is_pin_name(name: str) -> bool {
     if name.contains("..") || !name.is_ascii() || !is_safe_name(name) { return false }
     let stem = std.text.lower(name.split(".")[0])
     let is_port = stem.len() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) && stem.byte(3) >= '1' && stem.byte(3) <= '9'
-    !is_port && !["con", "prn", "aux", "nul"].contains(stem)
+    !is_port && !["con", "prn", "aux", "nul"].any({ s => s == stem })
 }
 
 /// A JSON file that must hold an object; `None` when it is not there.
@@ -174,7 +174,7 @@ priv fn pins_of(doc: std.json.Value) -> Vec<Pinned> fails { Fault } {
         let row = get(doc, name)
         let place = "$LIST[${py.quoted(name)}]"
         if !row.is_object() { fail Fault { why: "$place must be a JSON object" } }
-        let id = if get(row, "id") is .Number(n) { (try std.num.parse_u64(n.text)).ok() ?? 0 } else { 0 }
+        let id = if get(row, "id") is .Number(n) { std.num.parse_u64(n.text) ?? 0 } else { 0 }
         if id == 0 { fail Fault { why: "$place.id must be a positive integer" } }
         let purpose = (get(row, "for").as_str() ?? "").trim().clone()
         if purpose.is_empty() { fail Fault { why: "$place is missing a non-empty \"for\" description" } }
@@ -282,8 +282,10 @@ test "words of sfx:get" {
     assert o.count == Option.Some(2) && o.words == ["find", "cat meow,", "door slam"]
     let s = search_of(["cat meow,", "door slam", "5"])?
     assert s.queries == ["cat meow", "door slam"] && s.longest == 5.0
-    for bad in [["-n", "0"], ["--out"], ["--out", "--x"], ["--out=a", "--out=b"], ["--what"]] { if (try order_of(bad)) is .Err(h) { assert h.code == 2 } else { assert false } }
-    for bad in [[""], ["cat", "0"], [","]] { assert (try search_of(bad)) is .Err(_) }
+    let refused: Vec<Vec<str>> = [["-n", "0"], ["--out"], ["--out", "--x"], ["--out=a", "--out=b"], ["--what"]]
+    for bad in refused { if (try order_of(bad)) is .Err(h) { assert h.code == 2 } else { assert false } }
+    let empty: Vec<Vec<str>> = [[""], ["cat", "0"], [","]]
+    for bad in empty { assert (try search_of(bad)) is .Err(_) }
     assert is_pin_name("a.b-c") && !is_pin_name("../evil") && !is_pin_name("con") && !is_pin_name("COM1.wav") && !is_pin_name(".x") && is_pin_name("com")
 }
 

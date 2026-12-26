@@ -107,7 +107,7 @@ pub fn Score.build(mut s: Score, out: str, beds: Vec<std.json.Value>, sfx: Vec<s
     false
 }
 
-priv fn Score.maker(mut s: Score) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+pub fn Score.maker(mut s: Score) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
     try { s.cache.maker()? } catch { f => fail stop("ffmpeg does not run: ${f.last_line(f.text())}") }
 }
 
@@ -134,7 +134,7 @@ priv fn reading(said: str, inputs: Vec<str>) -> str {
     let digits = ""
     for c in said[at + 3..].chars() { if c >= '0' && c <= '9' { digits.push_char(std.text.Char(c)) } else { break } }
     let paths: Vec<str> = [inputs[i + 1].clone() for i in 0..inputs.len() if inputs[i] == "-i"]
-    let .Ok(n) = (try std.num.parse_u64(digits)) else { return "" }
+    let n = std.num.parse_u64(digits) ?? return ""
     if n < paths.len() { " reading ${paths[n]}" } else { "" }
 }
 
@@ -209,7 +209,7 @@ priv fn Score.needs_processing(mut s: Score, c: Clip, rate: f64) -> bool needs {
 }
 
 /// Puts one clip into the graph.
-priv fn Score.add(mut s: Score, mut desk: Desk, c: Clip, end: f64, scene: Scene, mut used: Used)
+pub fn Score.add(mut s: Score, mut desk: Desk, c: Clip, end: f64, scene: Scene, mut used: Used)
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault } {
     if (c.length ?? 1.0) <= 0.0 { return }
     let name = get(c.settings, "name").as_str()
@@ -220,7 +220,7 @@ priv fn Score.add(mut s: Score, mut desk: Desk, c: Clip, end: f64, scene: Scene,
     } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
     if used.hashes.lookup(stored).is_none() { used.hashes.insert(stored, hash.clone()) }
     if name is .Some(n) { used.names.insert(n, stored) }
-    if desk.read.lookup(c.path) is .Some(was) { if was != hash { desk.has_changed = true } } else { desk.read.insert(c.path, hash.clone()) }
+    if desk.read.lookup(c.path) is .Some(was) { if was != hash { desk.has_changed = true } } else { desk.read.insert(c.path.clone(), hash.clone()) }
     let rate = rate_of(c.settings)
     let length = c.length
     let (path, start, sound_key, length_shown) = (c.path.clone(), py.number(c.start), hash.clone(), c.length_shown.clone())
@@ -285,7 +285,7 @@ priv fn Score.in_place(mut s: Score, mut desk: Desk, path: str, filters: Vec<str
 /// The room `space` names: a made one, or a recording of the film or the vault.
 priv fn Score.response(mut s: Score, mut desk: Desk, space: str, mut used: Used) -> Response needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
     if desk.rooms.lookup(space) is .Some(known) { return known }
-    if made_response(space) is .Some(made) { desk.rooms.insert(space, made.clone()); return made }
+    if made_response(space) is .Some(made) { desk.rooms.insert(space.clone(), made.clone()); return made }
     let path = try { s.room_file(space)? } catch { f => fail stop(f.why) }
     let said = "failed reading reverb IR '$space'"
     try {
@@ -341,7 +341,7 @@ priv fn Score.make_all(mut s: Score, mut desk: Desk) needs { std.sys.Clock, std.
     let same: Vec<(str, str)> = []
     for (path, job) in desk.unmade.entries() {
         if first.lookup(job.entry) is .Some(made) { same.push((made, path.clone())); continue }
-        first.insert(job.entry, path.clone())
+        first.insert(job.entry.clone(), path.clone())
         if !s.cache.take(job.entry, path) { todo.push((path.clone(), job.clone())) }
     }
     let i: u64 = 0
@@ -363,6 +363,6 @@ priv fn Score.make_all(mut s: Score, mut desk: Desk) needs { std.sys.Clock, std.
 }
 
 test "an input FFmpeg complains about is named" {
-    let inputs = ["-i", "a.wav", "-i", "b.wav"]
+    let inputs: Vec<str> = ["-i", "a.wav", "-i", "b.wav"]
     assert reading("[in#1/wav @ 000] Error", inputs) == " reading b.wav" && reading("[in#9/wav @ 000] Error", inputs) == "" && reading("Error", inputs) == ""
 }

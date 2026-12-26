@@ -128,11 +128,11 @@ priv fn walk(p: Pattern, text: str, op: u64, from: u64, goal: u64) -> u64 {
                 let left = p.masks[masks + (if at < text.len() { text.byte(at).to_u64() } else { 256 })]
                 if left == 0 { return NOWHERE }
                 while (left & (left - 1)) != 0 {
-                    let end = walk(p, text, p.targets[targets + left.trailing_zeros().to_u64()], at, goal)
+                    let end = walk(p, text, p.targets[targets + left.trailing_zeros()], at, goal)
                     if end != NOWHERE { return end }
                     left &= left - 1
                 }
-                pc = p.targets[targets + left.trailing_zeros().to_u64()]
+                pc = p.targets[targets + left.trailing_zeros()]
             },
             .Either { first, second } => {
                 let end = walk(p, text, first, at, goal)

@@ -57,7 +57,7 @@ pub fn run_listening(cmd: std.sys.Command, seconds: u64) -> Said needs { Kernel,
     let job = tie(child.pid())
     defer { untie(job) }
     let done = child.close()?
-    Said { code: if done.timed_out { .None } else { .Some(exit_code(done.status)) }, err: std.text.from_utf8_lossy(done.stderr.to_bytes()) }
+    Said { code: if done.timed_out { .None } else { .Some(exit_code(done.status)) }, err: done.stderr }
 }
 
 test "a child's complaints are read, and one that takes too long is ended" {

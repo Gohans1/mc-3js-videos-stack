@@ -194,7 +194,7 @@ priv fn first_guesses(seen: [Seen], l: Lens) -> Vec<Pose> {
     for s in seen { let d = size(minus(s.place, middle)); wide += d * d; let e = far(s.at, shown); large += e * e }
     let away = l.focal * wide.sqrt() / std.num.max(large.sqrt(), 1e-9)
     let out: Vec<Pose> = []
-    for pitch in [-75.0, -40.0, -10.0, 20.0, 60.0] {
+    for pitch in [-75.0f64, -40.0, -10.0, 20.0, 60.0] {
         for step in 0..12 {
             let turn = turn_of(step.to_f64() * std.f64.PI / 6.0, pitch * std.f64.PI / 180.0, 0.0)
             let (x, y) = ((shown.x - l.middle.x) / l.focal, (shown.y - l.middle.y) / l.focal)

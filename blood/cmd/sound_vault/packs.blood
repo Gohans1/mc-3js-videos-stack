@@ -62,7 +62,7 @@ priv fn humanize(s: str) -> str {
     for part in split_capitals(s, " ").split(",") { if !spaced.is_empty() { spaced.push(", ") }; spaced.push(part.trim()) }
     let words: Vec<str> = []
     for word in spaced.replace("_", " ").replace("-", " ").split_whitespace() {
-        let is_code = word.len() >= 2 && word.bytes().all { c => std.text.is_ascii_upper(c) || (c >= '0' && c <= '9') }
+        let is_code = word.len() >= 2 && std.bytes.of_str(word).all { c => std.text.is_ascii_upper(c) || (c >= '0' && c <= '9') }
         words.push(if is_code { word.clone() } else { std.text.lower(word) })
     }
     capital(std.text.join(words, " "))
@@ -152,7 +152,7 @@ priv fn add_pack(source: Source, pack: std.json.Value, folder: str, mut book: Bo
     let rules = rules_of(js.json.get(pack, "sort"), id)?
     rules.append_cloned(source.rules)
     let count = rules.len()
-    let found: Vec<str> = [f.0 for f in recordings(folder)? if if source.skip is .Some(skip) { !skip.is_in(f.0) } else { true }]
+    let found: Vec<str> = [f.0.clone() for f in recordings(folder)? if if source.skip is .Some(skip) { !skip.is_in(f.0) } else { true }]
     let stems: Map<str, u64> = Map.new()
     for file in found { let s = raw_stem(file); stems.insert(s.clone(), (stems.get(s) ?? 0) + 1) }
     // Matching a big pack against sixty rules is most of a rebuild that converts nothing.

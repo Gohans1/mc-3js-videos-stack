@@ -47,8 +47,8 @@ priv fn ask_of(argv: Vec<str>) -> Ask fails { args.Halt } {
         return .Raw { out: names[0].clone(), live: !flags.is_empty() }
     }
     if argv[0] == "--measure" {
-        let index: Option<u64> = if rest.len() == 2 { (try std.num.parse_u64(rest[1])).ok() } else { .None }
-        if index.is_none() || !["beds", "sfx"].contains(rest[0]) { fail bad_use("usage: bun run mix --measure <beds|sfx> <index> (--help for more)") }
+        let index: Option<u64> = if rest.len() == 2 { try std.num.parse_u64(rest[1]) } else { Option<u64>.None }
+        if index.is_none() || !["beds", "sfx"].any({ s => s == rest[0] }) { fail bad_use("usage: bun run mix --measure <beds|sfx> <index> (--help for more)") }
         return .Measure { kind: rest[0].clone(), index: index ?? 0 }
     }
     let start: Option<f64> = .None
@@ -97,7 +97,7 @@ pub fn mix(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.s
     let s = if ask is .Measure { .. } { Score.read(home, .Some(object_in("Audio timeline stdin")?))? } else { Score.read(home, .None)? }
     s.cache.fresh = is_fresh
     match ask {
-        .Resolve => resolve(s)?,
+        .Resolve => resolve(mut s)?,
         .Measure { kind, index } => {
             s.prepare(true, true)?
             let answer = try { s.measured(kind, index)? } catch { f => fail stop(f.why) }
@@ -123,13 +123,13 @@ priv fn resolve(mut s: Score) needs { std.sys.Fs, std.sys.Stdio } fails { args.H
 }
 
 /// Stops on the first fault, then makes the rows final.
-priv fn Score.ready(mut s: Score, choose: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+pub fn Score.ready(mut s: Score, choose: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
     if s.unfit() is .Some(why) { fail stop(why) }
     s.prepare(choose, false)?
 }
 
 /// One clip's loudness as it sits in the film, without its track.
-priv fn Score.measured(mut s: Score, kind: str, index: u64) -> std.json.Value
+pub fn Score.measured(mut s: Score, kind: str, index: u64) -> std.json.Value
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
     let rows = s.rows(kind)
     if index >= rows.len() || !rows[index].is_object() { fail Fault { why: "$kind[$index] does not exist" } }
@@ -171,7 +171,7 @@ priv fn Score.raw(mut s: Score, named: str, live: bool) needs { std.sys.Clock, s
             remove_folder(stems)
             put(beside, "{}")?
         } else { put(beside, s.trials(out, stems)?)? }
-    } catch { f => fail stop(f.why) }
+    } catch { Fault { why } => fail stop(why), _ => ? }
 }
 
 /// A row and whether it is a bed.
@@ -244,9 +244,9 @@ priv fn Score.trials(mut s: Score, out: str, stems: str) -> str
 /// Where each recording comes from: the vaults' `SOURCES.json`, then the film's own.
 priv fn Score.credits(mut s: Score) -> std.json.Value needs { std.sys.Fs } fails { args.Halt, Fault } {
     let out = object([])
-    let files: Vec<(str, str)> = [(js.path.resolve(v, "SOURCES.json"), js.path.resolve(v, "SOURCES.json")) for v in s.vaults]
-    files.push((s.home.inside(js.path.resolve(s.sfx, "SOURCES.json"), "Film SOURCES.json")?, "${s.home.stored(s.sfx)}/SOURCES.json"))
-    for f in files {
+    let books: Vec<(str, str)> = [(js.path.resolve(v, "SOURCES.json"), js.path.resolve(v, "SOURCES.json")) for v in s.vaults]
+    books.push((s.home.inside(js.path.resolve(s.sfx, "SOURCES.json"), "Film SOURCES.json")?, "${s.home.stored(s.sfx)}/SOURCES.json"))
+    for f in books {
         if !files.exists(f.0) { continue }
         let doc = read_object(s.home, f.0, f.1, mut s.documents)?
         for k in keys_of(doc) { let v = get(doc, k); out = with(out, k, v) }
@@ -259,7 +259,8 @@ test "words ask for one thing" {
     if ask_of(["renders/a.mp4", "--start", "1:05"])? is .Onto { video, start } { assert video == "renders/a.mp4" && start == Option.Some(65.0) } else { assert false }
     if ask_of(["--raw", "x.wav", "--live-lanes"])? is .Raw { out, live } { assert out == "x.wav" && live } else { assert false }
     if ask_of(["--measure", "sfx", "3"])? is .Measure { kind, index } { assert kind == "sfx" && index == 3 } else { assert false }
-    for bad in [["--raw"], ["--measure", "x", "1"], ["--measure", "sfx", "-1"], ["a.mp4", "--start", "x"], ["--what"], ["a", "b"]] {
+    let refused: Vec<Vec<str>> = [["--raw"], ["--measure", "x", "1"], ["--measure", "sfx", "-1"], ["a.mp4", "--start", "x"], ["--what"], ["a", "b"]]
+    for bad in refused {
         if (try ask_of(bad)) is .Err(h) { assert h.code == 2 } else { assert false }
     }
 }

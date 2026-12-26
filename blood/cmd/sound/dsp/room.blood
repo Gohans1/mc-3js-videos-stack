@@ -128,10 +128,10 @@ pub fn clip_reverb(own: std.json.Value, at: f64, spaces: std.json.Value, film: s
 }
 
 /// The random numbers of the studio's JavaScript, bit for bit.
-priv struct Mulberry { state: u32 }
+pub struct Mulberry { state: u32 }
 
 @overflow(wrap)
-priv fn Mulberry.next(mut m: Mulberry) -> f64 {
+pub fn Mulberry.unit(mut m: Mulberry) -> f64 {
     m.state += 0x6D2B79F5u32
     let a = m.state
     let t = (a ^ (a >> 15u32)) * (1u32 | a)
@@ -182,11 +182,11 @@ pub fn made_response(space: str) -> Option<Response> {
     let step = rate / r.density
     let count = ((length - start).to_f64() / step).floor().to_u64()
     for k in 0..count {
-        let i = start + ((k.to_f64() + noise.next()) * step).floor().to_u64()
-        let sign = if noise.next() < 0.5 { -1.0 } else { 1.0 }
+        let i = start + ((k.to_f64() + noise.unit()) * step).floor().to_u64()
+        let sign = if noise.unit() < 0.5 { -1.0 } else { 1.0 }
         if i < length { left[i] += sign }
-        let j = start + ((k.to_f64() + noise.next()) * step).floor().to_u64()
-        let other = if noise.next() < 0.5 { -1.0 } else { 1.0 }
+        let j = start + ((k.to_f64() + noise.unit()) * step).floor().to_u64()
+        let other = if noise.unit() < 0.5 { -1.0 } else { 1.0 }
         if j < length { right[j] += other }
     }
     let alpha = std.f64.exp(-2.0 * std.f64.PI * r.crossover_hz / rate)
@@ -211,10 +211,10 @@ pub fn made_response(space: str) -> Option<Response> {
 }
 
 @derive(Copy)
-priv struct Tail { alpha: f64, start: f64, fade_in: f64, low: f64, high: f64, gain: f64 }
+pub struct Tail { alpha: f64, start: f64, fade_in: f64, low: f64, high: f64, gain: f64 }
 
 /// Adds the tail of one side: low sounds and high ones die at their own speed.
-priv fn Tail.add(t: Tail, raw: Vec<f64>, mut into: Vec<f64>) {
+pub fn Tail.add(t: Tail, raw: Vec<f64>, mut into: Vec<f64>) {
     let kept: f64 = 0.0
     for i in 0..raw.len() {
         let low = kept + (1.0 - t.alpha) * raw[i]

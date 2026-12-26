@@ -8,7 +8,7 @@ const USE_PRESENTATION_BOUNDS: [str; 3] = ["avi", "mpeg", "matroska,webm"]
 const MATROSKA: str = "matroska,webm"
 
 /// A video that cannot be read, in words for the user.
-pub struct Trouble { why: str }
+pub struct Trouble { why: str, late: bool = false }
 
 /// When the pictures or packets of one stream are shown, rising, in seconds from the file's own zero.
 pub struct Shown { times: Vec<f64>, end: f64 }
@@ -31,6 +31,7 @@ pub struct Bounds {
 }
 
 /// Seconds until which a slow read may go on; `None` has each step's own limit.
+@derive(Copy)
 pub struct Limit { until: Option<u64> = .None }
 
 pub fn within(seconds: f64) -> Limit needs { std.sys.Clock } { Limit { until: .Some(std.sys.Clock.now() + (seconds * 1e9).to_u64()) } }
@@ -39,14 +40,14 @@ pub fn within(seconds: f64) -> Limit needs { std.sys.Clock } { Limit { until: .S
 pub fn Limit.seconds(l: Limit, most: u64, step: str) -> u64 needs { std.sys.Clock } fails { Trouble } {
     let until = l.until ?? return most
     let now = std.sys.Clock.now()
-    if now >= until { fail Trouble { why: "Command '$step' timed out: no time was left for it" } }
+    if now >= until { fail Trouble { why: "Command '$step' timed out: no time was left for it", late: true } }
     std.num.max(1, std.num.min(most, (until - now) / 1_000_000_000))
 }
 
 /// What went wrong with a tool: its words, else how it ended.
 pub fn trouble(f: ffmpeg.Failed) -> Trouble {
     let said = f.said.trim()
-    Trouble { why: if said.is_empty() { f.text() } else { said.clone() } }
+    Trouble { why: if said.is_empty() { f.text() } else { said.clone() }, late: f.how is .Late(_) }
 }
 
 priv fn json_of(args: Vec<str>, seconds: u64) -> std.json.Value needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
@@ -55,7 +56,7 @@ priv fn json_of(args: Vec<str>, seconds: u64) -> std.json.Value needs { std.sys.
 }
 
 /// The rows of a CSV listing. A complaint on stderr counts as a failure: such a listing has holes.
-priv fn rows_of(args: Vec<str>, seconds: u64) -> Vec<Vec<str>> needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
+pub fn rows(args: Vec<str>, seconds: u64) -> Vec<Vec<str>> needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
     let done = ffmpeg.run("ffprobe", args, seconds) catch { f => fail trouble(f) }
     let said = done.said.trim()
     if !said.is_empty() { fail Trouble { why: said[said.floor_char_boundary(said.len() - std.num.min(said.len(), 500))..].clone() } }
@@ -74,7 +75,7 @@ priv fn first_of(doc: std.json.Value, list: str) -> Option<std.json.Value> {
 }
 
 /// A number ffprobe writes as text; `None` for `N/A`.
-priv fn stated(v: std.json.Value, key: str) -> Option<f64> { std.num.parse_f64(js.json.str(v, key) ?? return .None).ok() }
+priv fn stated(v: std.json.Value, key: str) -> Option<f64> { try std.num.parse_f64(js.json.str(v, key) ?? return .None) }
 
 priv fn column(row: Vec<str>, i: u64) -> str { let text = row.get_cloned(i) ?? ""; if text == "N/A" { "" } else { text } }
 
@@ -84,7 +85,7 @@ priv struct Stamp { pts: i64, ticks: i64 }
 /// The packets of a stream; `None` when one has no presentation time. Packets the decoder drops are left out.
 priv fn packets(video: str, stream: str) -> Option<Vec<Stamp>> needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
     let out: Vec<Stamp> = []
-    for row in rows_of(["-v", "error", "-select_streams", stream.clone(), "-show_packets", "-show_entries", "packet=pts,duration,flags", "-of", "csv=p=0", video.clone()], 120)? {
+    for row in rows(["-v", "error", "-select_streams", stream.clone(), "-show_packets", "-show_entries", "packet=pts,duration,flags", "-of", "csv=p=0", video.clone()], 120)? {
         if column(row, 2).contains("D") { continue }
         let pts = std.num.parse_i64(column(row, 0)) ?? return .None
         out.push(Stamp { pts, ticks: std.num.parse_i64(column(row, 1)) ?? 0 })
@@ -94,7 +95,7 @@ priv fn packets(video: str, stream: str) -> Option<Vec<Stamp>> needs { std.sys.C
 
 priv fn sound_frames(video: str, stream: str) -> Vec<Stamp> needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
     let out: Vec<Stamp> = []
-    for row in rows_of(["-v", "error", "-select_streams", stream.clone(), "-show_frames", "-show_entries", "frame=best_effort_timestamp,duration", "-of", "csv=p=0", video.clone()], 600)? {
+    for row in rows(["-v", "error", "-select_streams", stream.clone(), "-show_frames", "-show_entries", "frame=best_effort_timestamp,duration", "-of", "csv=p=0", video.clone()], 600)? {
         let pts = std.num.parse_i64(column(row, 0)) ?? continue
         out.push(Stamp { pts, ticks: std.num.parse_i64(column(row, 1)) ?? 0 })
     }
@@ -107,19 +108,19 @@ priv fn number_after(line: str, key: str) -> Option<i64> {
     let rest = line[at + key.len()..].trim_start()
     let end: u64 = if rest.starts_with("-") { 1 } else { 0 }
     while end < rest.len() && std.text.is_ascii_digit(rest.byte(end)) { end += 1 }
-    std.num.parse_i64(rest[..end]).ok()
+    try std.num.parse_i64(rest[..end])
 }
 
 /// The time base `showinfo` names.
 priv fn base_in(line: str) -> Option<Ratio> {
     let key = "config in time_base: "
     let at = line.find(key) ?? return .None
-    ratio(line[at + key.len()..].split_whitespace().get_cloned(0) ?? "").map({ r => r })
+    ratio(line[at + key.len()..].split_whitespace().get_cloned(0) ?? "")
 }
 
 /// The time of a picture `showinfo` lists: `n:   3 pts:   1500 .. duration: 512`.
 priv fn shown_picture(line: str) -> Option<Stamp> {
-    if line.find(" n:") is .Err(_) { return .None }
+    if !line.contains(" n:") { return .None }
     let pts = number_after(line, " pts:") ?? return .None
     .Some(Stamp { pts, ticks: number_after(line, " duration:") ?? 0 })
 }
@@ -146,7 +147,9 @@ pub fn shown(video: str, origin: f64, stream: str = "V:0") -> Shown needs { std.
     let base = ratio(js.json.str(info, "time_base") ?? "") ?? fail Trouble { why: "no time base for stream $stream" }
     let stamps: Vec<Stamp> = []
     if packets(video, stream)? is .Some(all) { stamps = all } else if js.json.str(info, "codec_type") == Option.Some("video") {
-        (base, stamps) = decoded(video, stream)?
+        let (tick, all) = decoded(video, stream)?
+        base = tick
+        stamps = all
     } else {
         stamps = sound_frames(video, stream)?
     }
@@ -158,7 +161,8 @@ pub fn shown(video: str, origin: f64, stream: str = "V:0") -> Shown needs { std.
     Shown { times, end }
 }
 
-priv fn turned(stream: std.json.Value) -> bool {
+/// Whether the picture is shown a quarter turn from how it is stored.
+pub fn turned(stream: std.json.Value) -> bool {
     let .List { items } = js.json.get(stream, "side_data_list") else { return false }
     for i in 0..items.len() {
         if js.json.number(items.get(i), "rotation") is .Some(angle) {
@@ -169,10 +173,9 @@ priv fn turned(stream: std.json.Value) -> bool {
     false
 }
 
-priv fn contains(all: [str], one: str) -> bool { all.contains(one) }
 
 /// Whether the picture length a file of this format states is not to be trusted.
-pub fn is_observed(format: str) -> bool { contains(USE_PRESENTATION_BOUNDS, format) }
+pub fn is_observed(format: str) -> bool { USE_PRESENTATION_BOUNDS.any({ name => name == format }) }
 
 /// The picture's bounds and size; with `with_sound` also the end of its sound tracks.
 pub fn bounds(video: str, with_sound: bool = false) -> Bounds needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
@@ -185,7 +188,7 @@ pub fn bounds(video: str, with_sound: bool = false) -> Bounds needs { std.sys.Cl
     let seen = shown(video, origin)?
     let (first, stop) = picture_bounds(seen, stated(stream, "start_time"), stated(stream, "duration"), is_observed(format), origin)?
     let (w, h) = (js.json.whole(stream, "width") ?? 0, js.json.whole(stream, "height") ?? 0)
-    if turned(stream) { (w, h) = (h, w) }
+    if turned(stream) { std.mem.swap(mut w, mut h) }
     let all = if with_sound { std.num.max(stop, sound_end(video, origin, format)?) } else { stop }
     Bounds { first, stop, origin, width: w, height: h, format, rate: js.json.str(stream, "r_frame_rate") ?? "", source_duration: std.num.max(all, py.round(all, 9)) }
 }
@@ -270,8 +273,8 @@ pub fn aspects(video: str, origin: f64, through: f64, limit: Limit = Limit {}) -
     let tick = ratio(js.json.str(stream, "time_base") ?? "") ?? fail Trouble { why: "no time base for the picture" }
     let is_turned = turned(stream)
     let out: Map<str, Ratio> = Map.new()
-    let args = ["-v", "error", "-select_streams", "V:0", "-read_intervals", "%${py.fixed(origin + through + 1.0, 9)}", "-show_entries", "frame=best_effort_timestamp,sample_aspect_ratio", "-of", "csv=p=0", video.clone()]
-    for row in rows_of(args, limit.seconds(600, "FFprobe frame metadata")?)? {
+    let args: Vec<str> = ["-v", "error", "-select_streams", "V:0", "-read_intervals", "%${py.fixed(origin + through + 1.0, 9)}", "-show_entries", "frame=best_effort_timestamp,sample_aspect_ratio", "-of", "csv=p=0", video.clone()]
+    for row in rows(args, limit.seconds(600, "FFprobe frame metadata")?)? {
         let pts = std.num.parse_i64(column(row, 0)) ?? continue
         let shape = ratio(column(row, 1)) ?? Ratio { num: 1, den: 1 }
         if shape.num == 0 { shape = Ratio { num: 1, den: 1 } }
@@ -289,7 +292,7 @@ pub fn second_text(t: f64) -> str {
 }
 
 test "the picture on screen is the last one that began" {
-    let times = [0.0, 0.1, 0.2]
+    let times: Vec<f64> = [0.0, 0.1, 0.2]
     assert index_at(times, 0.0)? == 0 && index_at(times, 0.1)? == 1 && index_at(times, 0.1999)? == 1 && index_at(times, 9.0)? == 2
     let before = try index_at(times, -0.5)
     if before is .Err(e) { assert e.why == "no frame is displayed at -0.5 source seconds" } else { assert false }

@@ -60,7 +60,7 @@ test "ElevenLabs' recording and timings are written, and stale ids are left out 
 }
 
 test "a GenVoice job is waited for, a cancelled one ends at once, and the key stays with the API" {
-    provide { std.sys.Host, std.sys.Clock.Test, std.sys.Dns.Memory } {
+    provide { std.sys.Host } { provide { std.sys.Clock.Test, std.sys.Dns.Memory } {
         let dir = std.r#test.TempDir.with_prefix("speech-")?
         defer dir.close_quiet()
         std.sys.DnsTable.set("cdn.example", ["93.184.216.34"])
@@ -77,7 +77,7 @@ test "a GenVoice job is waited for, a cancelled one ends at once, and the key st
             let said = try { let _ = speak(genvoice(), Wish { voice: "v", text: "Hi" }, out)?; "" } catch { narration.Fault { why } => why }
             assert said == "GenVoice task t2 cancelled: aborted" && web.Asked.asked().len() == 2
         }
-    }
+    } }
 }
 
 test "a guide is sent as a file and comes back in the other voice" {

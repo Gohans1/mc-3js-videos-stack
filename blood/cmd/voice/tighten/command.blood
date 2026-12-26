@@ -56,8 +56,9 @@ priv fn piece_of(typed: str) -> Piece {
     let .Ok(at) = (try typed.rfind(":")) else { return whole }
     let ends = [part.clone() for part in typed[at + 1..].split("-")]
     if at == 0 || ends.len() != 2 { return whole }
-    for e in ends { if e.is_empty() || !e.bytes().all({ c => std.text.is_ascii_digit(c) }) { return whole } }
-    let (.Ok(first), .Ok(last)) = ((try std.num.parse_u64(ends[0])), (try std.num.parse_u64(ends[1]))) else { return whole }
+    for e in ends { if e.is_empty() || !std.bytes.of_str(e).all({ c => std.text.is_ascii_digit(c) }) { return whole } }
+    let first = std.num.parse_u64(ends[0]) ?? return whole
+    let last = std.num.parse_u64(ends[1]) ?? return whole
     Piece { typed: typed.clone(), file: typed[..at].clone(), range: .Some((first, last)) }
 }
 
@@ -76,7 +77,7 @@ priv fn asked_of(argv: Vec<str>) -> Asked fails { args.Halt } {
         if !word.starts_with("-") || word == "-" { words.push(word); continue }
         let eq = word.find("=") ?? word.len()
         let flag = word[..eq].clone()
-        if !["--keep", "--hold", "--lead", "--tail", "--quiet"].contains(flag) { fail tighten_usage("unrecognized arguments: $word") }
+        if !["--keep", "--hold", "--lead", "--tail", "--quiet"].any({ s => s == flag }) { fail tighten_usage("unrecognized arguments: $word") }
         let value = if eq < word.len() { word[eq + 1..].clone() } else {
             let next = argv.get_cloned(i) ?? "-"
             if next.starts_with("-") && py.float(next) is .None { fail tighten_usage("argument $flag: expected one argument") }
@@ -137,7 +138,7 @@ priv fn write_take(path: str, x: Vec<f32>, sheet: std.json.Value) needs { std.sy
     try {
         let text = py.dumps(sheet, py.Json { ascii: false })?
         std.sys.Fs.make_dir_all(folder)?
-        std.sys.Fs.write_atomic(staged, samples.encode_wav16(samples.Sound { rate: 48000, channels: 1, data: x }))?
+        std.sys.Fs.write_atomic(staged, samples.encode_wav16(samples.Sound { rate: 48000, channels: 1, data: x.clone() }))?
         files.rename(staged, path)?
         files.write("$path.words.json", text)?
     } catch {
@@ -203,7 +204,7 @@ priv fn holds_of(asked: Vec<str>, words: [Word], timings: str) -> Vec<Option<f64
         let hash = name.find("#") ?? name.len()
         let pause = py.float(if eq < item.len() { item[eq + 1..].clone() } else { "" })
         let nth_text = if hash < name.len() { name[hash + 1..].trim().clone() } else { "" }
-        let nth: Option<i64> = if nth_text.is_empty() { .None } else { (try std.num.parse_i64(nth_text)).ok() }
+        let nth: Option<i64> = if nth_text.is_empty() { Option<i64>.None } else { try std.num.parse_i64(nth_text) }
         if pause is .None || (!nth_text.is_empty() && nth is .None) {
             fail refused("--hold $item: write it as <word>=<seconds> or <word>#<n>=<seconds>, e.g. --hold crime=0.15")
         }

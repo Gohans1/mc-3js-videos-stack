@@ -2,16 +2,16 @@
 namespace sound
 
 /// Numbers keep the text they were written with: they go into the report and into its folder's name.
-priv struct Wish { id: str, pool: str, from: std.json.Value, to: std.json.Value, at: std.json.Value }
+pub struct Wish { id: str, pool: str, from: std.json.Value, to: std.json.Value, at: std.json.Value }
 
-priv struct Plan { reference: str, pools: Vec<(str, Vec<str>)>, cues: Vec<Wish> }
+pub struct Plan { reference: str, pools: Vec<(str, Vec<str>)>, cues: Vec<Wish> }
 
-priv fn Plan.pool(p: Plan, name: str) -> Vec<str> {
+pub fn Plan.pool(p: Plan, name: str) -> Vec<str> {
     for (own, files) in p.pools { if own == name { return files.clone() } }
     []
 }
 
-priv fn Wish.json(c: Wish) -> Vec<(str, std.json.Value)> { [("pool", text(c.pool)), ("from", c.from.clone()), ("to", c.to.clone()), ("at", c.at.clone())] }
+pub fn Wish.json(c: Wish) -> Vec<(str, std.json.Value)> { [("pool", text(c.pool)), ("from", c.from.clone()), ("to", c.to.clone()), ("at", c.at.clone())] }
 
 priv fn local_audio(home: Home, v: std.json.Value) -> str needs { std.sys.Fs } fails { Fault } {
     let path = home.at(v.as_str() ?? "")
@@ -29,7 +29,7 @@ priv fn plan_of(home: Home, doc: std.json.Value) -> Plan needs { std.sys.Fs } fa
         let all: Vec<str> = []
         for row in rows { let path = local_audio(home, row)?; if !all.contains(path) { all.push(path) } }
         if all.contains(reference) { fail Fault { why: "pool ${py.quoted(name)} contains the reference itself" } }
-        pools.push((name, all))
+        pools.push((name.clone(), all))
     }
     let rows = list_at(doc, "cues")
     if rows.is_empty() || rows.len() > 100 { fail Fault { why: "plan needs 1 to 100 cues" } }
@@ -41,7 +41,7 @@ priv fn plan_of(home: Home, doc: std.json.Value) -> Plan needs { std.sys.Fs } fa
         if !pools.any({ p => p.0 == pool }) { fail Fault { why: "$id: pool must name a candidate list" } }
         let at = if keys_of(row).contains("at") { get(row, "at") } else { get(row, "from") }
         let c = Wish { id, pool, from: get(row, "from"), to: get(row, "to"), at }
-        for v in [c.from, c.to, c.at] { if !((num(v) ?? -1.0) >= 0.0 && (num(v) ?? 0.0).is_finite()) { fail Fault { why: "$id: from, to and at must be nonnegative seconds" } } }
+        for v in [c.from.clone(), c.to.clone(), c.at.clone()] { if !((num(v) ?? -1.0) >= 0.0 && (num(v) ?? 0.0).is_finite()) { fail Fault { why: "$id: from, to and at must be nonnegative seconds" } } }
         let length = (num(c.to) ?? 0.0) - (num(c.from) ?? 0.0)
         if length < 0.02 || length > 10.0 { fail Fault { why: "$id: from must come before to with a duration of 0.02 to 10 seconds" } }
         cues.push(c)
@@ -81,7 +81,7 @@ test "a plan with a reversed window is refused" {
         let dir = std.r#test.TempDir.with_prefix("mc-match-")?
         defer dir.close_quiet()
         let home = Home { root: js.path.resolve(dir.path(), ""), real: js.path.resolve(files.real_of(dir.path()), "") }
-        for name in ["ref.wav", "a.wav"] { std.sys.Fs.write(home.at(name), "x")? }
+        for name in ["ref.wav", "a.wav"] { std.sys.write_text(home.at(name), "x")? }
         let good = plan_of(home, with_cue("{\"id\":\"click\",\"pool\":\"clicks\",\"from\":0.2,\"to\":0.4}"))?
         assert good.pool("clicks").len() == 1 && num(good.cues[0].at) == Option.Some(0.2)
         if (try plan_of(home, with_cue("{\"id\":\"click\",\"pool\":\"clicks\",\"from\":0.4,\"to\":0.2,\"at\":1}"))) is .Err(f) { assert f.why == "click: from must come before to with a duration of 0.02 to 10 seconds" } else { assert false }

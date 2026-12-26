@@ -3,9 +3,9 @@ namespace media
 
 priv fn free_port() -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
     let fd = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
-    let port = std.sys.Net.local_port(fd)?
+    let port = try std.sys.Net.local_port(fd)
     std.sys.Net.close_quiet(move fd)
-    port
+    port?
 }
 
 /// The prompt, then the whole file.
