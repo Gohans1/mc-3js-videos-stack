@@ -51,8 +51,13 @@ priv fn module_items(v: vault.Vault, python: Option<str>) -> Vec<Item> needs { s
             if qc.is_none() && has_all(more, QC_MODULES) { qc = .Some(other.clone()) }
         }
     }
+    module_report(have, has_scenes, python.is_some(), qc)
+}
+
+/// `have` is what the Python on PATH can import, `qc` the Python with all three modules of `qc`.
+priv fn module_report(have: Vec<str>, has_scenes: bool, has_python: bool, qc: Option<str>) -> Vec<Item> {
     let missing = [m.clone() for m in CORE_MODULES if if m == "scenedetect" { !has_scenes } else { !have.contains(m) }]
-    let is_ok = python.is_some() && missing.is_empty()
+    let is_ok = has_python && missing.is_empty()
     [
         Item {
             id: "python-modules", label: "Core Python modules", status: if is_ok { "ok" } else { "fail" }, fix: unless(is_ok, PIP)
@@ -124,26 +129,34 @@ priv fn external_item(v: vault.Vault) -> Item needs { std.sys.Env, std.sys.Fs } 
     }
 }
 
-priv fn core_items(v: vault.Vault, chrome_exe: Option<str>) -> Vec<Item> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    let ffmpeg = probe("ffmpeg")
-    let (is_ffmpeg_ok, ffmpeg_detail) = if ffmpeg is .Some(t) {
+priv fn ffmpeg_item(tool: Option<Tool>, how: str) -> Item {
+    let (is_ok, detail) = if tool is .Some(t) {
         if !t.is_ok() { (false, "ffmpeg exited with status ${t.code}") } else if is_at_least(t.version, 7, 0) { (true, "ffmpeg ${t.shown()}") } else { (false, "ffmpeg ${t.version ?? "unknown"} is older than 7.0") }
     } else { (false, "missing ffmpeg on PATH") }
-    let python = probe("python")
-    let (is_python_ok, python_detail) = if python is .Some(t) {
+    program_item("ffmpeg", "FFmpeg (>= 7)", tool, is_ok, detail, "Install FFmpeg >= 7: $how")
+}
+
+priv fn python_item(tool: Option<Tool>) -> Item {
+    let (is_ok, detail) = if tool is .Some(t) {
         if is_store_stub(t.path) { (false, "WindowsApps Store stub detected at ${t.path} (not a real Python install)") } else if !t.is_ok() { (false, "missing real python on PATH") } else if is_at_least(t.version, 3, 11) { (true, "python ${t.shown()}") } else { (false, "python ${t.shown()} is older than 3.11") }
     } else { (false, "missing real python on PATH") }
+    program_item("python", "Python (3.11+, non-Store stub)", tool, is_ok, detail, "Install Python 3.12+ (winget install Python.Python.3.12 or scoop install python) and disable WindowsApps python aliases")
+}
+
+priv fn core_items(v: vault.Vault, chrome_exe: Option<str>) -> Vec<Item> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let python = probe("python")
+    let python_row = python_item(python)
+    let path: Option<str> = if python is .Some(t) && python_row.is_ok() { .Some(t.path.clone()) } else { .None }
     let get_ffmpeg = "scoop install ffmpeg (or winget install Gyan.FFmpeg)"
     let out = [
         plain_item("bun", "Bun runtime", probe("bun"), true, "Install Bun: https://bun.sh (powershell: irm bun.sh/install.ps1 | iex)")
         plain_item("git", "Git", probe("git"), true, "Install Git (>= 2.54): winget install Git.Git")
-        program_item("ffmpeg", "FFmpeg (>= 7)", ffmpeg, is_ffmpeg_ok, ffmpeg_detail, "Install FFmpeg >= 7: $get_ffmpeg")
+        ffmpeg_item(probe("ffmpeg"), get_ffmpeg)
         plain_item("ffprobe", "FFprobe", probe("ffprobe"), false, "Install FFmpeg/FFprobe: $get_ffmpeg")
         plain_item("curl", "curl", probe("curl"), false, "Install curl: scoop install curl")
-        program_item("python", "Python (3.11+, non-Store stub)", python, is_python_ok, python_detail, "Install Python 3.12+ (winget install Python.Python.3.12 or scoop install python) and disable WindowsApps python aliases")
+        python_row
         plain_item("uv", "uv", probe("uv"), false, "Install uv: powershell -ExecutionPolicy ByPass -c \"irm https://astral.sh/uv/install.ps1 | iex\"")
     ]
-    let path: Option<str> = if python is .Some(t) && is_python_ok { .Some(t.path.clone()) } else { .None }
     out.append_move(module_items(v, path))
     out.push(shell_item(v, chrome_exe))
     out.push(external_item(v))
@@ -167,5 +180,43 @@ test "a worktree finds the checkout it belongs to" {
         std.sys.Fs.make_dir_all("C:\\plain\\.git")?
         std.sys.write_text("C:\\tree\\.git", "gitdir: C:/main/.git/worktrees/tree\n")?
         assert main_checkout("C:\\tree") == Option.Some("C:\\main") && main_checkout("C:\\plain") == Option<str>.None
+    }
+}
+
+test "an old Python and the stub of the Store do not count" {
+    let old = python_item(.Some(Tool { path: "C:/Python310/python.exe", version: .Some("3.10.12") }))
+    assert old.blocks() && old.detail == "python 3.10.12 is older than 3.11"
+    let stub = python_item(.Some(Tool { path: "C:/Users/x/AppData/Local/Microsoft/WindowsApps/python.exe", version: .Some("3.12.0") }))
+    assert stub.blocks() && stub.detail.starts_with("WindowsApps Store stub")
+    assert ffmpeg_item(.Some(Tool { path: "f", version: .Some("6.1") }), "x").detail == "ffmpeg 6.1 is older than 7.0"
+}
+
+test "only scenedetect may live in another Python, and the modules of qc must live together" {
+    let most = ["numpy", "PIL", "scipy", "librosa", "soundfile"]
+    let good = module_report(most, true, true, .Some("C:/venv/python.exe"))
+    assert good[0].is_ok() && good[1].is_ok() && good[1].detail == "co-located in C:/venv/python.exe"
+    let bad = module_report(["PIL", "scipy", "librosa", "soundfile"], true, true, .None)
+    assert bad[0].blocks() && bad[0].detail == "missing: numpy" && bad[1].blocks() && bad[0].fix == Option.Some(PIP)
+}
+
+test "the shell of the main checkout serves its worktrees, and CHROME comes after it" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-check-")?
+        defer dir.close_quiet()
+        let root = js.path.resolve(dir.path(), "")
+        for path in ["main/vault/tools/chrome-headless-shell", "tree/vault", "alone/vault"] { std.sys.Fs.make_dir_all("$root/$path")? }
+        for name in ["tree", "alone"] { std.sys.write_text("$root/$name/vault.json", "{\"root\":\"./vault\"}")? }
+        std.sys.write_text("$root/main/vault/tools/chrome-headless-shell/$SHELL", "x")?
+        std.sys.write_text("$root/tree/.git", "gitdir: $root/main/.git/worktrees/tree\n")?
+        std.sys.write_text("$root/own.exe", "x")?
+        provide { std.sys.Env.Test } {
+            let found = shell_item(vault.open("$root/tree")?, .None)
+            assert found.is_ok() && found.detail.contains("main") && found.version == Option.Some(std.json.Value.Null)
+            assert shell_item(vault.open("$root/alone")?, .None).blocks()
+            assert shell_item(vault.open("$root/alone")?, .Some("C:/chrome.exe")).status == "warn"
+            std.sys.Env.Test.set("CHROME", "$root/own.exe")
+            let named = shell_item(vault.open("$root/alone")?, .None)
+            assert named.is_ok() && named.detail.starts_with("CHROME env override ready")
+        }
     }
 }
