@@ -36,7 +36,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **fixed** Everything in the light map, one mesh per material.
 - **loose** Everything lit by probes: signs, screens, trays, bags, people.
 - **still** The loose things that never move, whose shadow is already in the baked floor.
-- **ceiling** `floor(..., true)` is one sheet with open sky above it. Where a beam ends flush with it, lay a slab 2 cm above, or the bake draws a bright line along the beam.
+- **ceiling** `floor(..., true)` is one sheet with open sky above it. Where a beam ends flush with it, lay a slab 2 cm above, or the bake draws a bright line along the beam. Floorboards the same: a solid slab under them, not a sheet, or their ends glow.
 - **cast** Holds people and what a film adds, in the metres cameras use: floor at y 0.
 - **Stage** What an area draws with: `kit` goes into the light map, `loose` stays movable.
 - **put** Stands an object in the area at a place, turned about its upright axis.

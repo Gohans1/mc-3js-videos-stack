@@ -68,13 +68,14 @@ function shell(k: Kit) {
       z += l;
     }
   }
-  k.floor("paint#1a1510", 0, 0, W, D, -0.015);
+  k.box("paint#1a1510", W + 0.4, 0.2, D + 0.4, W / 2, -0.221, D / 2, { bevel: 0 });
   const wall = "wall#b9c0b6";
   k.wall(wall, -0.1, -0.06, W + 0.1, -0.06, 0, H, 0.12, [{ u0: WINDOW.a + 0.1, u1: WINDOW.b + 0.1, v0: WINDOW.sill, v1: WINDOW.top }]);
   k.wall(wall, -0.1, D + 0.06, W + 0.1, D + 0.06, 0, H, 0.12, [{ u0: 0.55, u1: 1.4, v0: 0, v1: 2.05 }]);
   k.wall(wall, -0.06, 0, -0.06, D, 0, H, 0.12);
   k.wall(wall, W + 0.06, 0, W + 0.06, D, 0, H, 0.12);
   k.floor("wall#e2dfd6", -0.1, -0.1, W + 0.1, D + 0.1, H, true);
+  k.box("wall#e2dfd6", W + 0.4, 0.2, D + 0.4, W / 2, H + 0.02, D / 2, { bevel: 0 });
   for (const [x, z, l, ry] of [[W / 2, 0.009, W, 0], [0.009, D / 2, D, Math.PI / 2], [W - 0.009, D / 2, D, Math.PI / 2], [(1.35 + W) / 2, D - 0.009, W - 1.35, 0]] as const) {
     k.box("gloss#e4e1d8", l, 0.13, 0.018, x, 0, z, { ry, bevel: 0.005 });
     k.box("gloss#e4e1d8", l, 0.05, 0.03, x, H - 0.052, z, { ry, bevel: 0.014 });
