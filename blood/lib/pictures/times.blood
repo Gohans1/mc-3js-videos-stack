@@ -8,7 +8,7 @@ const USE_PRESENTATION_BOUNDS: [str; 3] = ["avi", "mpeg", "matroska,webm"]
 const MATROSKA: str = "matroska,webm"
 
 /// A video that cannot be read, in words for the user.
-pub struct Trouble { why: str }
+pub struct Trouble { why: str, late: bool = false }
 
 /// When the pictures or packets of one stream are shown, rising, in seconds from the file's own zero.
 pub struct Shown { times: Vec<f64>, end: f64 }
@@ -31,6 +31,7 @@ pub struct Bounds {
 }
 
 /// Seconds until which a slow read may go on; `None` has each step's own limit.
+@derive(Copy)
 pub struct Limit { until: Option<u64> = .None }
 
 pub fn within(seconds: f64) -> Limit needs { std.sys.Clock } { Limit { until: .Some(std.sys.Clock.now() + (seconds * 1e9).to_u64()) } }
@@ -39,14 +40,14 @@ pub fn within(seconds: f64) -> Limit needs { std.sys.Clock } { Limit { until: .S
 pub fn Limit.seconds(l: Limit, most: u64, step: str) -> u64 needs { std.sys.Clock } fails { Trouble } {
     let until = l.until ?? return most
     let now = std.sys.Clock.now()
-    if now >= until { fail Trouble { why: "Command '$step' timed out: no time was left for it" } }
+    if now >= until { fail Trouble { why: "Command '$step' timed out: no time was left for it", late: true } }
     std.num.max(1, std.num.min(most, (until - now) / 1_000_000_000))
 }
 
 /// What went wrong with a tool: its words, else how it ended.
 pub fn trouble(f: ffmpeg.Failed) -> Trouble {
     let said = f.said.trim()
-    Trouble { why: if said.is_empty() { f.text() } else { said.clone() } }
+    Trouble { why: if said.is_empty() { f.text() } else { said.clone() }, late: f.how is .Late(_) }
 }
 
 priv fn json_of(args: Vec<str>, seconds: u64) -> std.json.Value needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
@@ -114,7 +115,7 @@ priv fn number_after(line: str, key: str) -> Option<i64> {
 priv fn base_in(line: str) -> Option<Ratio> {
     let key = "config in time_base: "
     let at = line.find(key) ?? return .None
-    ratio(line[at + key.len()..].split_whitespace().get_cloned(0) ?? "").map({ r => r })
+    ratio(line[at + key.len()..].split_whitespace().get_cloned(0) ?? "")
 }
 
 /// The time of a picture `showinfo` lists: `n:   3 pts:   1500 .. duration: 512`.

@@ -4,6 +4,7 @@ namespace pictures
 /// How far the decoded picture may lie from the asked one.
 const SAME: f64 = 0.000001
 
+@derive(Copy)
 pub struct Size { width: u64, height: u64 }
 
 pub struct How {

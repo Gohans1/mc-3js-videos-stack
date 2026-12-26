@@ -1,0 +1,69 @@
+/// `scenes.html`: up to three pictures of each scene.
+namespace scenes
+
+/// Where in a scene its pictures are taken.
+const FRACTIONS: [f64; 3] = [0.15, 0.5, 0.85]
+
+priv struct Source { video: str, origin: f64, times: Vec<f64> }
+
+priv fn escaped(text: str) -> str {
+    text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#x27;")
+}
+
+priv fn page_head(video: str) -> str {
+    let title = escaped(js.path.name(video))
+    "<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Scenes · $title</title><h1>Scenes · $title</h1><style>figure{display:inline-block;margin:0 1em 1em 0}img{max-width:320px}</style>"
+}
+
+/// Takes the pictures of every scene between `from` and `to` into `run` and writes the page.
+priv fn write_gallery(s: Source, run: str, mut all: Vec<Scene>, from: f64, to: Option<f64>, limit: pictures.Limit)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { pictures.Trouble, std.sys.IoError }
+{
+    let page = [page_head(s.video)]
+    if !all.is_empty() {
+        let last = s.times[s.times.len() - 1]
+        let shapes = pictures.aspects(s.video, s.origin, std.num.min(to ?? last, last), limit)?
+        for i in 0..all.len() {
+            let n = all[i].number
+            page.push("<section><h2>Scene $n</h2>")
+            if !(all[i].start_matched && all[i].end_matched) {
+                all[i].gallery = .Some(Gallery { images: [], status: "unverified-bounds" })
+                page.push("<p>Images unavailable. The scene bounds are detector estimates.</p></section>")
+                continue
+            }
+            let images = take(s, run, all[i], from, to, shapes, limit)?
+            for one in images {
+                let shown = pictures.second_text(one.source)
+                page.push("<figure><img src=\"${one.file}\" alt=\"Scene $n at $shown s\"><figcaption>PTS $shown s</figcaption></figure>")
+            }
+            if images.is_empty() { page.push("<p>No verified picture in the selected range.</p>") }
+            all[i].gallery = .Some(Gallery { status: if images.is_empty() { "unavailable" } else { "ready" }, images })
+            page.push("</section>")
+        }
+    }
+    page.push("</html>")
+    files.write(js.path.resolve(run, "scenes.html"), "${std.text.join(page, "\n")}\n")?
+}
+
+/// The different pictures at the fractions of one scene, each a file of `run`.
+priv fn take(s: Source, run: str, scene: Scene, from: f64, to: Option<f64>, shapes: pictures.Aspects, limit: pictures.Limit) -> Vec<Image>
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { pictures.Trouble }
+{
+    let left = std.num.max(scene.start, from)
+    let right = std.num.min(scene.end, to ?? scene.end)
+    let out: Vec<Image> = []
+    let seen: Vec<u64> = []
+    for part in FRACTIONS {
+        let target = left + (right - left) * part
+        let k = pictures.index_at(s.times, target)?
+        let at = s.times[k]
+        if seen.contains(k) || k < scene.start_frame || at >= scene.end { continue }
+        seen.push(k)
+        let number = js.text.pad_start("${scene.number}", 3).replace(" ", "0")
+        let name = "scene-$number-0${out.len() + 1}.jpg"
+        let shape = shapes.at(at)
+        let actual = pictures.extract(s.video, js.path.resolve(run, name), at, pictures.How { origin: s.origin, compact: true, aspect: shape, limit })?
+        out.push(Image { file: name, requested: py.round(target, 9), source: py.round(actual, 9), aspect: if shape is .Some(r) { .Some(r.text()) } else { .None } })
+    }
+    out
+}
