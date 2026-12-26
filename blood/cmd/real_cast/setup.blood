@@ -44,7 +44,7 @@ priv fn say(a: Asked, line: str) needs { std.sys.Stdio } fails { args.Halt } {
 
 priv fn install_plugin(a: Asked, program: str, zips: str, mpfb: str) needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
     let manifest = js.path.join(mpfb, "blender_manifest.toml")
-    if is_there(manifest) && version_in(std.sys.read_text(manifest) ?? "") == VERSION { return }
+    if is_there(manifest) && version_in(files.read(manifest) ?? "") == VERSION { return }
     let plugin = js.path.join(zips, "add-on-mpfb-v$VERSION.zip")
     let _ = bring_zip("https://extensions.blender.org/download/sha256:$PLUGIN_SHA/add-on-mpfb-v$VERSION.zip", plugin, .Some(PLUGIN_SIZE))?
     let bytes = std.sys.Fs.read(plugin) catch { e => fail unread(e) }

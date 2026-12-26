@@ -1,0 +1,161 @@
+/// `status` and `doctor`: what there is of Baku here, and what stands in its way.
+namespace baku
+
+/// What a program answered. `code` is empty when it did not run to its end, and `why` says so.
+priv struct Said { code: Option<u8>, out: str, err: str, why: str }
+
+priv fn ask(program: str, words: Vec<str>, seconds: u64) -> Said needs { std.sys.Process } {
+    match try ba.run(program, words, seconds) {
+        .Ok(done) => Said { code: if done.timed_out { .None } else { .Some(proc.exit_code(done.status)) }, out: done.stdout, err: done.stderr, why: if done.timed_out { "no answer in $seconds s" } else { "" } }
+        .Err(e) => Said { code: .None, out: "", err: "", why: e.kind.message() },
+    }
+}
+
+/// The first of what it said that is not empty.
+priv fn Said.words(s: Said, other: str) -> str { for text in [s.err.clone(), s.out.clone(), s.why.clone()] { if !text.is_empty() { return text.trim().clone() } }; other.clone() }
+
+/// A skill of Baku's: for this repository, for Claude, for Antigravity.
+priv struct Skill { path: str, exists: bool }
+
+pub fn Skill.json(s: Skill) -> std.json.Value {
+    let o = std.json.object()
+    o.push("path", .Str(s.path.clone()))
+    o.push("exists", .Bool(s.exists))
+    o.finish()
+}
+
+priv fn skill_in(folder: str) -> Skill needs { std.sys.Fs } { let path = js.path.join(folder, "skills/baku/SKILL.md"); Skill { exists: is_there(path), path } }
+
+/// Who holds the card for a render.
+priv struct Lock { path: str, active: bool = false, data: std.json.Value = std.json.Value.Null }
+
+pub fn Lock.film(l: Lock) -> str { let name = js.json.str(l.data, "film") ?? ""; if name.is_empty() { "unknown" } else { name } }
+
+pub fn Lock.pid(l: Lock) -> Option<u64> { js.json.whole(l.data, "pid") }
+
+priv fn lock_of(path: str) -> Lock needs { std.sys.Fs, std.sys.Process } {
+    let text = files.read(path) catch { _ => return Lock { path: path.clone() } }
+    let data = std.json.Value.parse(text) ?? std.json.Value.Null
+    let l = Lock { path: path.clone(), data }
+    if l.pid() is .Some(pid) { l.active = proc.alive(pid) }
+    l
+}
+
+priv struct State {
+    tool: Option<ba.Tool>
+    config: ba.Config
+    runtime: str
+    repo: Skill
+    claude: Skill
+    gemini: Skill
+    lock: Lock
+    sessions: std.json.Value
+    gpu: std.json.Value
+    warnings: Vec<str>
+}
+
+pub fn State.is_ready(s: State) -> bool { s.tool.is_some() && s.config.risks.is_empty() && !ba.is_long(s.runtime) }
+
+/// What `ba` answers to `words`, as JSON when it is; what went wrong goes to `warnings`.
+priv fn answer(path: str, words: Vec<str>, mut warnings: Vec<str>) -> std.json.Value needs { std.sys.Process } {
+    let said = ask(path, words, 10)
+    if said.code != Option.Some(0) {
+        let code = if said.code is .Some(n) { "$n" } else { "err" }
+        warnings.push("ba ${std.text.join(words, " ")} exited $code: ${said.words("failed")}")
+        return .Null
+    }
+    let text = said.out.trim()
+    if text.is_empty() { .Null } else { std.json.Value.parse(text) ?? std.json.Value.Str(text.clone()) }
+}
+
+priv fn state_of(d: Desk) -> State needs { std.sys.Env, std.sys.Fs, std.sys.Process } { state_with(d, ba.runtime_dir(d.v)) }
+
+/// The state as it is with the runtime folder `runtime`.
+priv fn state_with(d: Desk, runtime: str) -> State needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let me = ba.home()
+    let s = State {
+        tool: ba.program(d.v), config: ba.config(ba.config_path(d.v)), runtime: runtime.clone(), lock: lock_of(gpu_lock.lock_path()), sessions: .Null, gpu: .Null, warnings: []
+        repo: skill_in(js.path.join(d.v.root, ".claude")), claude: skill_in(js.path.join(me, ".claude")), gemini: skill_in(js.path.join(me, ".gemini/config"))
+    }
+    if s.tool.is_none() { s.warnings.push("ba binary not found (run bun run setup:baku; checked PATH and %LOCALAPPDATA%\\baku\\current\\bin\\ba.exe)") }
+    for risk in s.config.risks { s.warnings.push(risk.clone()) }
+    if ba.is_long(runtime) { s.warnings.push("BAKU_RUNTIME_DIR \"$runtime\" is ${js.text.length(runtime)} chars (> 80 risks Winsock 107-byte AF_UNIX truncation; run bun run setup:baku or set BAKU_RUNTIME_DIR=C:\\baku)") }
+    if !s.gemini.exists { s.warnings.push("Antigravity Baku skill missing at ${s.gemini.path} (run bun run setup:baku)") }
+    if !s.claude.exists { s.warnings.push("Claude Baku skill missing at ${s.claude.path} (run bun run setup:baku)") }
+    if !s.repo.exists { s.warnings.push("repo Baku skill missing at ${s.repo.path}") }
+    if s.lock.active { s.warnings.push("live-studio GPU lock active (pid ${s.lock.pid() ?? 0} film ${s.lock.film()}); avoid concurrent Baku GPU renders on 6GB VRAM") }
+    let .Some(tool) = s.tool.clone() else { return s }
+    s.sessions = answer(tool.path, ["session.list"], mut s.warnings)
+    s.gpu = answer(tool.path, ["gpu", "status"], mut s.warnings)
+    s
+}
+
+pub fn State.json(s: State) -> std.json.Value {
+    let tool = std.json.Value.Null
+    if s.tool is .Some(t) {
+        let o = std.json.object()
+        o.push("path", .Str(t.path.clone()))
+        o.push("version", if t.version is .Some(text) { .Str(text.clone()) } else { .Null })
+        tool = o.finish()
+    }
+    let c = std.json.object()
+    c.push("configPath", .Str(s.config.path.clone()))
+    c.push("exists", .Bool(s.config.exists))
+    c.push("parseError", or_null(s.config.broken))
+    c.push("config", s.config.data.clone())
+    c.push("runtimeDir", .Str(s.runtime.clone()))
+    c.push("runtimeDirBytes", js.json.of(s.runtime.len()))
+    c.push("runtimePathTooLong", .Bool(ba.is_long(s.runtime)))
+    c.push("unsafeReasons", js.json.of(s.config.risks))
+    c.push("ok", .Bool(s.config.risks.is_empty()))
+    let k = std.json.object()
+    for (name, skill) in [("repo", s.repo.json()), ("claude", s.claude.json()), ("gemini", s.gemini.json())] { k.push(name, skill.clone()) }
+    k.push("allPresent", .Bool(s.repo.exists && s.claude.exists && s.gemini.exists))
+    let l = std.json.object()
+    l.push("path", .Str(s.lock.path.clone()))
+    l.push("active", .Bool(s.lock.active))
+    l.push("pid", if s.lock.pid() is .Some(pid) { js.json.of(pid) } else { .Null })
+    for key in ["film", "what"] { l.push(key, or_null(js.json.str(s.lock.data, key) ?? "")) }
+    let o = std.json.object()
+    o.push("installed", .Bool(s.tool.is_some()))
+    o.push("ready", .Bool(s.is_ready()))
+    o.push("ba", tool)
+    o.push("hostConfig", c.finish())
+    o.push("skill", s.gemini.json())
+    o.push("skills", k.finish())
+    o.push("gpuLock", l.finish())
+    o.push("sessions", s.sessions.clone())
+    o.push("gpuStatus", s.gpu.clone())
+    o.push("warnings", js.json.of(s.warnings))
+    o.finish()
+}
+
+pub fn State.text(s: State) -> str {
+    let here: fn(Skill) -> str = { (k: Skill) -> str => if k.exists { "ok" } else { "missing" } }
+    let lines: Vec<str> = [
+        "baku: ${if s.tool is .Some(t) { "ba ${t.shown()} (${t.path})" } else { "not installed" }}"
+        "config: ${if s.config.risks.is_empty() { "safe" } else { "unsafe" }} (${s.config.path})"
+        "runtime: ${s.runtime} (${s.runtime.len()} UTF-8 bytes${if ba.is_long(s.runtime) { " > 80 WARN" } else { "" }})"
+        "skills: repo=${here(s.repo)}, claude=${here(s.claude)}, gemini=${here(s.gemini)}"
+        "gpu-lock: ${if s.lock.active { "ACTIVE pid=${s.lock.pid() ?? 0} film=${s.lock.film()}" } else { "idle" }} (${s.lock.path})"
+    ]
+    for key in ["sessions", "entries"] { if js.json.get(s.sessions, key) is .List { items } { lines.push("sessions: ${items.len()}"); break } }
+    let slots = js.json.list(js.json.get(s.gpu, "slots"))
+    let queued = js.json.list(js.json.get(s.gpu, "queue")).len()
+    if !slots.is_empty() || queued > 0 { lines.push("gpu: ${slots.count { one => js.json.truthy(js.json.get(one, "taken")) }}/${slots.len()} slot(s) taken, queue=$queued") }
+    if !s.warnings.is_empty() { lines.push("warnings:") }
+    for one in s.warnings { lines.push("  - $one") }
+    "${std.text.join(lines, "\n")}\n"
+}
+
+test "the state is told with what stands in the way" {
+    let none = Skill { path: "x", exists: false }
+    let s = State {
+        tool: .Some(ba.Tool { path: "C:/ba.exe", version: .None }), config: ba.Config { path: "c.json" }, runtime: "C:\\baku", repo: Skill { path: "r", exists: true }, claude: none.clone(), gemini: none
+        lock: Lock { path: "l.json", active: true, data: std.json.Value.parse("{\"pid\":7,\"film\":\"\"}")? }, sessions: std.json.Value.parse("{\"entries\":[1,2]}")?
+        gpu: std.json.Value.parse("{\"slots\":[{\"taken\":true},{}],\"queue\":[1]}")?, warnings: ["w"]
+    }
+    assert s.is_ready() && s.text() == "baku: ba installed (C:/ba.exe)\nconfig: safe (c.json)\nruntime: C:\\baku (7 UTF-8 bytes)\nskills: repo=ok, claude=missing, gemini=missing\ngpu-lock: ACTIVE pid=7 film=unknown (l.json)\nsessions: 2\ngpu: 1/2 slot(s) taken, queue=1\nwarnings:\n  - w\n"
+    let row = s.json()
+    assert js.json.get(js.json.get(row, "gpuLock"), "film") is .Null && js.json.truthy(js.json.get(row, "ready"))
+}

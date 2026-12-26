@@ -1,0 +1,120 @@
+/// `recipe`: a script to start from, and a manifest that says what its files are for.
+namespace baku
+
+const RECIPES: [str; 4] = ["hero-prop", "lightmap-bake", "delight-pbr", "lint-glb"]
+
+priv struct Recipe { name: str, script_path: str, script: str, manifest_path: str, manifest: std.json.Value, hints: Vec<str> }
+
+pub fn Recipe.json(r: Recipe, written: Vec<str>) -> std.json.Value {
+    let o = std.json.object()
+    o.push("name", .Str(r.name.clone()))
+    o.push("scriptPath", .Str(r.script_path.clone()))
+    o.push("scriptCode", .Str(r.script.clone()))
+    o.push("manifestPath", .Str(r.manifest_path.clone()))
+    o.push("manifest", r.manifest.clone())
+    o.push("cliHints", js.json.of(r.hints))
+    o.push("writtenFiles", js.json.of(written))
+    o.finish()
+}
+
+/// `name` in `dir`, as Baku takes it.
+priv fn at(dir: str, name: str) -> str { js.path.posix(js.path.join(dir, name)) }
+
+priv fn quoted(text: str) -> str { js.stringify(std.json.Value.Str(text.clone()), 0) ?? "\"\"" }
+
+/// The template with each `@NAME@` as a quoted path.
+priv fn filled(template: str, paths: Vec<(str, str)>) -> str {
+    let out = template.trim_end().clone()
+    for (name, path) in paths { out = out.replace("@$name@", quoted(path)) }
+    "$out\n"
+}
+
+/// Letters, digits, `_` and `-`; everything between them is one `-`.
+priv fn slug_of(text: str) -> str {
+    let out = ""
+    let open = false
+    let from = if text.is_empty() { "baku-asset" } else { text }
+    for i in 0..from.len() {
+        let c = from.byte(i)
+        if std.text.is_ascii_alnum(c) || c == '_' || c == '-' { out.push_str(from[i..i + 1]); open = false } else if !open { out.push("-"); open = true }
+    }
+    out
+}
+
+priv fn manifest_of(rows: Vec<(str, str)>) -> std.json.Value {
+    let o = std.json.object()
+    for (key, value) in rows { o.push(key, .Str(value.clone())) }
+    o.finish()
+}
+
+/// The recipe `name` for files in `out` and in the film at `home`.
+priv fn recipe(name: str, out: str, home: str, asked: str) -> Recipe {
+    let slug = slug_of(asked)
+    let public = js.path.join(home, "assets/public")
+    let script_path = at(out, "$name.js")
+    let hint = "ba script \"$script_path\" --root \"${js.path.posix(if name == "delight-pbr" { home } else { out })}\""
+    let r = Recipe { name: name.clone(), script_path, script: "", manifest_path: at(out, if name == "lightmap-bake" { "lightmap.manifest.json" } else { "$name.manifest.json" }), manifest: .Null, hints: [hint] }
+    match name {
+        "hero-prop" => {
+            let glb = at(public, "props/$slug.glb")
+            let blend = at(out, "$slug.blend")
+            let pack = "bun run real-asset compress \"$glb\""
+            r.script = filled(HERO_PROP, [("GLB", glb.clone()), ("BLEND", blend.clone())])
+            r.hints.push(pack.clone())
+            r.manifest = manifest_of([("recipe", name.clone()), ("glb", glb), ("blend", blend), ("sourcesJsonPath", at(public, "props/SOURCES.json"))])
+            let row = manifest_of([("title", slug.clone()), ("author", "local"), ("source", "baku-procedural"), ("license", "CC0-1.0"), ("url", "local:baku-procedural/$slug")])
+            r.manifest = js.json.set(r.manifest, "sourcesSnippet", js.json.set(.Null, "$slug.glb", row))
+            r.manifest = js.json.set(r.manifest, "postExportCommand", .Str(pack))
+            let notes: Vec<str> = [
+                "Exports uncompressed GLB when max_texture_edge is set; run bun run real-asset compress afterwards for Meshopt + KTX2."
+                "Always check result.warnings[] on ba.asset.export."
+            ]
+            r.manifest = js.json.set(r.manifest, "notes", js.json.of(notes))
+        },
+        "lightmap-bake" => {
+            let input = at(out, "$slug-source.glb")
+            let exr = at(public, "lightmaps/$slug-indirect.exr")
+            let glb = at(public, "sets/$slug.glb")
+            r.script = filled(LIGHTMAP_BAKE, [("INPUT", input.clone()), ("EXR", exr.clone()), ("GLB", glb.clone())])
+            r.manifest = manifest_of([("recipe", name.clone()), ("input", input), ("glb", glb), ("lightmapExr", exr), ("lightmapPng", at(public, "lightmaps/$slug-indirect.png"))])
+            r.manifest = js.json.set(r.manifest, "uvChannel", js.json.of(1u64))
+            r.manifest = js.json.set(r.manifest, "flipY", .Bool(false))
+            r.manifest = js.json.set(r.manifest, "recommendedIntensity", js.json.of(1u64))
+            r.manifest = js.json.set(r.manifest, "recommendedIblDiffuseScale", js.json.of(0.3))
+        },
+        "delight-pbr" => {
+            let input = at(out, "$slug-photo.png")
+            let surface = at(public, "surfaces/$slug")
+            r.script = filled(DELIGHT_PBR, [("INPUT", input.clone()), ("SURFACEDIR", surface.clone())])
+            r.hints.push("ba texture delight \"$input\" --out \"$surface\" --pbr --strength 0.85 --specular-suppress 0.6")
+            r.hints.push("ba texture extract \"$input\" --box 0,0,1023,1023 --out \"$surface\" --size 1024 --tileable --delight --pbr")
+            r.hints.push("ba texture project \"${at(out, "$slug.glb")}\" --views \"${at(out, "cameras.json")}\" --out \"$surface\" --material Default --mask \"${at(out, "uv-mask.png")}\" --delight --pbr")
+            r.manifest = manifest_of([("recipe", name.clone()), ("input", input), ("surfaceDir", surface)])
+            r.manifest = js.json.set(r.manifest, "cliCommands", js.json.of(r.hints))
+            let made: Vec<str> = ["albedo.png", "normal.png", "roughness.png", "height.png", "cavity.png"]
+            r.manifest = js.json.set(r.manifest, "expectedOutputs", js.json.of(made))
+        },
+        _ => {
+            let input = at(out, "$slug.glb")
+            let temp = at(out, ".$slug-lint-check.glb")
+            r.script = filled(LINT_GLB, [("INPUT", input.clone()), ("TEMPGLB", temp.clone())])
+            r.manifest = manifest_of([("recipe", name.clone()), ("input", input), ("tempExportPath", temp)])
+            r.manifest = js.json.set(r.manifest, "nearGapMm", js.json.of(5u64))
+        },
+    }
+    r
+}
+
+test "every recipe has its paths filled in and a manifest that names them" {
+    for name in RECIPES {
+        let r = recipe(name, "C:\\f\\lab", "C:\\f", "a vase!")
+        assert !r.script.contains("@") && r.script.contains("\nreturn {") && r.script.ends_with(";\n") && r.script.starts_with(if name == "delight-pbr" { "const delighted" } else { "await ba.session.reset(" })
+        assert r.script_path == "C:/f/lab/$name.js" && js.json.str(r.manifest, "recipe") == Option.Some(name.clone()) && r.hints[0].starts_with("ba script \"C:/f/lab/$name.js\" --root \"C:/f")
+    }
+    let hero = recipe("hero-prop", "C:\\f\\lab", "C:\\f", "a vase!")
+    assert hero.script.contains("path: \"C:/f/assets/public/props/a-vase-.glb\"") && hero.script.contains("max_texture_edge: 2048") && !hero.script.contains("meshopt")
+    assert js.json.str(js.json.get(js.json.get(hero.manifest, "sourcesSnippet"), "a-vase-.glb"), "source") == Option.Some("baku-procedural")
+    let map = recipe("lightmap-bake", "C:\\f\\lab", "C:\\f", "")
+    for line in ["C.scene.render.engine = \"CYCLES\"", "C.scene.render.bake.use_pass_direct = false", "C.scene.render.bake.use_pass_indirect = true", "C.scene.render.bake.use_pass_color = false", "mode_set({ mode: \"EDIT\" })", "mode_set({ mode: \"OBJECT\" })", "PREF_CONTEXT"] { assert map.script.contains(line) }
+    assert map.manifest_path == "C:/f/lab/lightmap.manifest.json" && js.json.str(map.manifest, "lightmapExr") == Option.Some("C:/f/assets/public/lightmaps/baku-asset-indirect.exr")
+}

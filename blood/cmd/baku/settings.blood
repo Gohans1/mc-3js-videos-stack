@@ -1,0 +1,71 @@
+/// `init-config`: settings that are safe for a card with 6 GB.
+namespace baku
+
+const SAFE: str = "{\"gpu\":\"auto\",\"default_engine\":\"CYCLES\",\"cycles_device\":\"AUTO\",\"gpu_slots\":1,\"max_gpu_sessions\":1,\"gpu_min_free_mib\":1024,\"gpu_slots_for_cpu_renders\":false,\"idle_shutdown_secs\":180,\"render_stall_secs\":300,\"default_timeout_ms\":600000,\"max_parked_bytes\":2147483648,\"parked_ttl_secs\":21600,\"shader_cache_size\":2147483648,\"cache_dir\":\"C:\\\\baku\\\\shader-cache\",\"script_max_source_bytes\":67108864,\"file_rollback_max_bytes\":1073741824,\"tasks\":true}"
+
+/// The safe settings with what a person set, except where that would run two renders on one card.
+priv fn merged(old: std.json.Value) -> std.json.Value {
+    let safe = std.json.Value.parse(SAFE) ?? std.json.Value.Null
+    let out = safe.clone()
+    for (key, value) in js.json.entries(old) { if key != "farm" { out = js.json.set(out, key, value) } }
+    for key in ["gpu_slots", "max_gpu_sessions"] { out = js.json.set(out, key, js.json.get(safe, key)) }
+    if !((js.json.number(old, "gpu_min_free_mib") ?? 0.0) > 1024.0) { out = js.json.set(out, "gpu_min_free_mib", js.json.get(safe, "gpu_min_free_mib")) }
+    out
+}
+
+/// What was written, or would be.
+priv struct Settings { path: str, dry: bool, data: std.json.Value, runtime: str, note: str }
+
+pub fn Settings.json(s: Settings) -> std.json.Value {
+    let o = std.json.object()
+    o.push("configPath", .Str(s.path.clone()))
+    o.push("written", .Bool(!s.dry))
+    o.push("dryRun", .Bool(s.dry))
+    o.push("config", s.data.clone())
+    o.push("runtimeDir", .Str(s.runtime.clone()))
+    o.push("runtimePathWarning", or_null(s.note))
+    o.finish()
+}
+
+priv fn write_settings(d: Desk, path: str, force: bool, dry: bool) -> Settings needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let data = merged(if force { std.json.Value.Null } else { ba.config(path).data })
+    if !dry {
+        files.write(path, json(data)) catch { e => fail unread(e) }
+        let cache = js.json.str(data, "cache_dir") ?? ""
+        // Baku makes the folder itself; making it here only finds a wrong drive early.
+        if !cache.trim().is_empty() { std.sys.Fs.make_dir_all(cache) ?? () }
+    }
+    let runtime = ba.runtime_dir(d.v)
+    let is_unset = d.v.setting("BAKU_RUNTIME_DIR").is_none()
+    let note = if is_unset || ba.is_long(runtime) { "Recommend setting short Windows runtime path: setx BAKU_RUNTIME_DIR C:\\baku (current: $runtime, ${js.text.length(runtime)} chars; Winsock AF_UNIX cap is 107 bytes)" } else { "" }
+    Settings { path: path.clone(), dry, data, runtime, note }
+}
+
+priv fn config_command(g: args.Given, d: Desk) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let s = write_settings(d, config_at(g, d), g.has("--force"), g.has("--dry-run"))?
+    if g.has("--json") { return json(s.json()) }
+    let first = if s.dry { "[dry-run] config preview: ${s.path}" } else { "config written: ${s.path}" }
+    "$first\n${json(s.data)}${if s.note.is_empty() { "" } else { "note: ${s.note}\n" }}"
+}
+
+test "a person's settings stay, but never two renders on one card" {
+    let fresh = merged(.Null)
+    assert js.stringify(fresh, 0)? == SAFE && js.json.entries(fresh).len() == 17
+    let kept = merged(std.json.Value.parse("{\"gpu_slots\":2,\"max_gpu_sessions\":3,\"gpu_min_free_mib\":128,\"cache_dir\":\"D:/c\",\"farm\":true,\"mine\":1}")?)
+    assert js.json.number(kept, "gpu_slots") == Option.Some(1.0) && js.json.number(kept, "max_gpu_sessions") == Option.Some(1.0) && js.json.number(kept, "gpu_min_free_mib") == Option.Some(1024.0)
+    assert js.json.str(kept, "cache_dir") == Option.Some("D:/c") && js.json.get(kept, "farm") is .Null && js.json.number(kept, "mine") == Option.Some(1.0)
+    assert js.json.number(merged(std.json.Value.parse("{\"gpu_min_free_mib\":2048}")?), "gpu_min_free_mib") == Option.Some(2048.0)
+}
+
+test "a preview writes nothing, a run writes the file and the cache folder" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Clock.Test, std.sys.SystemProcess, std.sys.Random.Live } {
+        std.sys.Fs.make_dir_all("C:\\r")?
+        std.sys.write_text("C:\\r\\vault.json", "{\"root\":\"./vault\",\"externalRoot\":\"C:/ext\",\"requiredFiles\":[]}")?
+        let d = Desk { v: vault.open("C:/r")?, here: "C:\\r" }
+        let path = "C:\\u\\baku\\config.json"
+        assert write_settings(d, path, false, true)?.dry && !is_there(path)
+        let s = write_settings(d, path, false, false)?
+        assert files.read(path)? == json(s.data) && is_there("C:\\baku\\shader-cache") && s.note.starts_with("Recommend setting short Windows runtime path")
+        assert ba.config(path).risks.is_empty()
+    }
+}

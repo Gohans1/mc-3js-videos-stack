@@ -16,6 +16,7 @@ pub struct Route {
 pub fn routes() -> Vec<Route> {
     [
         Route { name: "assets:semantic", program: "assets_semantic", stays: true },
+        Route { name: "baku", program: "baku", stays: true },
         Route { name: "ci", program: "ci" },
         Route { name: "eval:find", program: "eval_find" },
         Route { name: "fetch:openfilm", program: "openfilm_fetch" },
@@ -24,6 +25,7 @@ pub fn routes() -> Vec<Route> {
         Route { name: "parity", program: "parity", stays: true },
         Route { name: "real-asset", program: "real_asset", stays: true },
         Route { name: "real-cast", program: "real_cast", stays: true },
+        Route { name: "setup:baku", program: "baku", lead: ["setup"], stays: true },
         Route { name: "skills", program: "skills" },
     ]
 }

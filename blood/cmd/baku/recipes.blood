@@ -1,0 +1,115 @@
+/// The scripts `ba script` runs, one for each recipe. `@NAME@` stands for a path.
+namespace baku
+
+const HERO_PROP: str = """
+    await ba.session.reset({ width: 1920, height: 1080, fps: 30 });
+    bpy.ops.mesh.primitive_ico_sphere_add({ subdivisions: 3, radius: 0.4, location: [0, 0, 0.4] });
+    const prop = C.active_object;
+    prop.name = "HeroProp";
+    prop.data.shade_smooth();
+    await ba.mesh.sculpt_strokes({
+      object: "HeroProp",
+      space: "world",
+      strokes: [{ op: "inflate", at: [0, 0, 0.6], radius: 0.18, strength: 0.015 }],
+    });
+    const lint = await ba.scene.lint({ near_gap_mm: 5 });
+    const exported = await ba.asset.export({
+      path: @GLB@,
+      format: "GLB",
+      apply_modifiers: true,
+      max_texture_edge: 2048,
+      budget: { triangles: 50000, materials: 8, max_texture_edge: 2048 },
+    });
+    const warnings = Array.isArray(exported.warnings) ? exported.warnings : [];
+    await ba.session.save({ path: @BLEND@ });
+    return { glb: exported.path, blend: @BLEND@, lint, warnings };
+    """
+
+const LIGHTMAP_BAKE: str = """
+    await ba.session.reset({ width: 1920, height: 1080, fps: 30 });
+    await ba.asset.import({ path: @INPUT@ });
+    C.scene.render.engine = "CYCLES";
+    C.scene.cycles.device = "GPU";
+    C.scene.cycles.denoiser = "OPENIMAGEDENOISE";
+    C.scene.cycles.samples = 64;
+    C.scene.render.bake.use_pass_direct = false;
+    C.scene.render.bake.use_pass_indirect = true;
+    C.scene.render.bake.use_pass_color = false;
+    const bakeImage = D.images.new("BakuIndirectLightmap", 1024, 1024, {
+      alpha: false,
+      float_buffer: true,
+    });
+    const target = Array.from(D.objects).find((o) => o.type === "MESH");
+    if (!target) throw new Error("lightmap-bake requires at least one MESH object");
+    await bpy.ops.object.select_all({ action: "DESELECT" });
+    C.view_layer.objects.active = target;
+    target.select_set(true);
+    while (target.data.uv_layers.length < 2) {
+      target.data.uv_layers.new({ name: "UVMap_Lightmap" });
+    }
+    target.data.uv_layers.active_index = 1;
+    for (const slot of target.material_slots) {
+      const mat = slot.material;
+      if (!mat || !mat.use_nodes || !mat.node_tree) continue;
+      const imgNode = mat.node_tree.nodes.new("ShaderNodeTexImage");
+      imgNode.image = bakeImage;
+      mat.node_tree.nodes.active = imgNode;
+    }
+    await bpy.ops.object.mode_set({ mode: "EDIT" });
+    await bpy.ops.uv.lightmap_pack({
+      PREF_CONTEXT: "ALL_FACES",
+      PREF_PACK_IN_ONE: true,
+      PREF_NEW_UVLAYER: false,
+      PREF_MARGIN_DIV: 0.15,
+    });
+    await bpy.ops.object.mode_set({ mode: "OBJECT" });
+    await bpy.ops.object.bake({ type: "DIFFUSE", pass_filter: ["INDIRECT"], margin: 8 });
+    await ba.image.save({
+      image: bakeImage.name,
+      path: @EXR@,
+      raw: true,
+      bit_depth: 16,
+    });
+    const exported = await ba.asset.export({
+      path: @GLB@,
+      format: "GLB",
+      apply_modifiers: true,
+    });
+    return {
+      glb: exported.path,
+      lightmapExr: @EXR@,
+      warnings: exported.warnings ?? [],
+    };
+    """
+
+const DELIGHT_PBR: str = """
+    const delighted = await ba.texture.delight({
+      image: @INPUT@,
+      out: @SURFACEDIR@,
+      pbr: true,
+      strength: 0.85,
+      specular_suppress: 0.6,
+    });
+    return {
+      surfaceDir: @SURFACEDIR@,
+      files: delighted.files ?? [],
+    };
+    """
+
+const LINT_GLB: str = """
+    await ba.session.reset({ width: 1280, height: 720, fps: 30 });
+    await ba.asset.import({ path: @INPUT@ });
+    const lint = await ba.scene.lint({ near_gap_mm: 5 });
+    const exported = await ba.asset.export({
+      path: @TEMPGLB@,
+      format: "GLB",
+      budget: { triangles: 100000, materials: 16 },
+    });
+    const warnings = Array.isArray(exported.warnings) ? exported.warnings : [];
+    return {
+      ok: Boolean(lint.ok) && warnings.length === 0,
+      lint,
+      gltf: exported.gltf ?? null,
+      warnings,
+    };
+    """

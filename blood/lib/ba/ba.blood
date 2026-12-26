@@ -1,0 +1,133 @@
+namespace ba
+
+/// The program and its version, when it says one.
+pub struct Tool { path: str, version: Option<str> }
+
+pub fn Tool.shown(t: Tool) -> str { t.version ?? "installed" }
+
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+pub fn home() -> str needs { std.sys.Env } { std.sys.home_dir() ?? "." }
+
+/// Where Baku lives for this user.
+pub fn folder(v: vault.Vault) -> str needs { std.sys.Env } {
+    js.path.join(v.setting("LOCALAPPDATA") ?? js.path.join(home(), "AppData/Local"), "baku/current")
+}
+
+/// The first number with a dot in what a program says.
+priv fn version_in(text: str) -> Option<str> {
+    let at: u64 = 0
+    while at < text.len() {
+        if !std.text.is_ascii_digit(text.byte(at)) { at += 1; continue }
+        let to = at
+        let dots: u64 = 0
+        while to < text.len() && (std.text.is_ascii_digit(text.byte(to)) || (text.byte(to) == '.' && to + 1 < text.len() && std.text.is_ascii_digit(text.byte(to + 1)))) {
+            if text.byte(to) == '.' { dots += 1 }
+            to += 1
+        }
+        if dots > 0 { return .Some(text[at..to].clone()) }
+        at = to
+    }
+    .None
+}
+
+/// Runs `program`. A batch file goes through `cmd.exe`, which Blood does not start by itself.
+pub fn run(program: str, words: Vec<str>, seconds: u64) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let low = std.text.lower(program)
+    let is_batch = low.ends_with(".cmd") || low.ends_with(".bat")
+    let all: Vec<str> = if is_batch { ["/d", "/c", program.clone()] } else { [] }
+    for word in words { all.push(word.clone()) }
+    let cmd = std.sys.Command { program: if is_batch { "cmd.exe" } else { program.clone() }, args: all, cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: seconds * 1000000000 }
+    std.sys.Process.run_status(cmd)?
+}
+
+priv fn version_of(path: str) -> Option<str> needs { std.sys.Process } {
+    let done = run(path, ["--version"], 8) catch { _ => return .None }
+    if done.status is .Code { code: 0 } { version_in("${done.stdout} ${done.stderr}") } else { .None }
+}
+
+/// The program: BAKU_BIN, the one on PATH, or the one its installer made. A batch file on PATH
+/// gives way to the real program.
+pub fn program(v: vault.Vault) -> Option<Tool> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if v.setting("BAKU_BIN") is .Some(path) { if is_there(path) { return .Some(Tool { version: version_of(path), path }) } }
+    let own = js.path.join(folder(v), "bin/ba.exe")
+    let has_own = is_there(own)
+    if std.sys.which("ba", .AllowScripts) is .Some(found) {
+        let path = if has_own && std.text.lower(found).ends_with(".cmd") { own } else { found }
+        return .Some(Tool { version: version_of(path), path })
+    }
+    if has_own { .Some(Tool { version: version_of(own), path: own }) } else { .None }
+}
+
+pub fn config_path(v: vault.Vault) -> str needs { std.sys.Env, std.sys.Fs } {
+    if v.setting("BAKU_CONFIG") is .Some(path) { return js.path.absolute(path) ?? path }
+    js.path.join(v.setting("APPDATA") ?? js.path.join(home(), "AppData/Roaming"), "baku/config.json")
+}
+
+pub fn runtime_dir(v: vault.Vault) -> str needs { std.sys.Env } { v.setting("BAKU_RUNTIME_DIR") ?? js.path.join(home(), ".baku") }
+
+/// Whether Baku's socket in `dir` could pass the 107 bytes Windows allows.
+pub fn is_long(dir: str) -> bool { dir.len() > 80 }
+
+/// The settings as they lie on disk.
+pub struct Config {
+    path: str
+    exists: bool = false
+    /// Why the file cannot be read as settings; empty when it can.
+    broken: str = ""
+    /// `Null` when there are none.
+    data: std.json.Value = std.json.Value.Null
+    /// Why they are not safe on a card with 6 GB.
+    risks: Vec<str> = []
+}
+
+pub fn config(path: str) -> Config needs { std.sys.Fs } {
+    let c = Config { path: path.clone() }
+    let bytes = std.sys.Fs.read(path) catch { _ => { c.risks = ["missing host config"]; return c } }
+    c.exists = true
+    let text = std.text.from_utf8_lossy(bytes)
+    let doc = std.json.Value.parse(text.strip_prefix("\u{feff}") ?? text) catch { bad => {
+        c.broken = bad.format()
+        c.risks = ["invalid JSON: ${c.broken}"]
+        return c
+    } }
+    if !(doc is .Object { .. }) { c.broken = "expected JSON object"; c.risks = [c.broken.clone()]; return c }
+    c.data = doc.clone()
+    c.risks = risks_of(doc)
+    c
+}
+
+priv fn risks_of(doc: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    if (try doc.get("farm")) is .Ok(_) { out.push("deprecated farm key present (omit farm from host config)") }
+    for name in ["gpu_slots", "max_gpu_sessions"] {
+        if js.json.number(doc, name) == Option.Some(1.0) { continue }
+        let got = js.json.get(doc, name)
+        out.push("$name=${if got is .Null { "\"unset\"" } else { js.stringify(got, 0) ?? "" }} (must be 1 for 6GB VRAM)")
+    }
+    let free = js.json.number(doc, "gpu_min_free_mib") ?? 0.0
+    if free < 768.0 { out.push("gpu_min_free_mib=${js.number(free)} (< 768 MiB headroom)") }
+    out
+}
+
+test "settings are judged for a card with 6 GB" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("C:\\b")?
+        let path = "C:\\b\\config.json"
+        assert config(path).risks == ["missing host config"] && !config(path).exists
+        std.sys.write_text(path, "\u{feff}{\"gpu_slots\":1,\"max_gpu_sessions\":1,\"gpu_min_free_mib\":1024}")?
+        assert config(path).risks.is_empty()
+        std.sys.write_text(path, "{\"farm\":{},\"gpu_slots\":2,\"gpu_min_free_mib\":512}")?
+        assert config(path).risks == [
+            "deprecated farm key present (omit farm from host config)", "gpu_slots=2 (must be 1 for 6GB VRAM)", "max_gpu_sessions=\"unset\" (must be 1 for 6GB VRAM)", "gpu_min_free_mib=512 (< 768 MiB headroom)"
+        ]
+        std.sys.write_text(path, "[]")?
+        assert config(path).risks == ["expected JSON object"]
+        std.sys.write_text(path, "{")?
+        assert config(path).risks[0].starts_with("invalid JSON: ")
+    }
+}
+
+test "a version is the first number with a dot" {
+    assert version_in("ba 5 build 0.12.3-x 9.9") == Option.Some("0.12.3") && version_in("ba 5.") == .None && version_in("") == .None
+}

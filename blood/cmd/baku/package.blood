@@ -1,0 +1,17 @@
+/// `mc baku`: the optional Baku (`ba`) headless Blender: setting it up safely, its state, and
+/// scripts to start from.
+Package {
+    name: "baku"
+    entry: "baku.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "ba", source: .Path { path: "../../lib/ba" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "film", source: .Path { path: "../../lib/film" } },
+        Dep { name: "gpu_lock", source: .Path { path: "../../lib/gpu_lock" }, allow_ffi: true },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "proc", source: .Path { path: "../../lib/proc" }, allow_ffi: true },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "vault", source: .Path { path: "../../lib/vault" } },
+    ]
+}
