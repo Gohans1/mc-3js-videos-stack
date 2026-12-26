@@ -128,7 +128,7 @@ test "a study finds the cut and keeps earlier reports, and a comparison claims n
         assert std.json.encode(cuts) == "[{\"at\":1,\"frame\":30}]"
         let second = run(here, ["study", video.clone()])?
         assert second.code == 0 && reports_of(second) != reports_of(first) && is_file("${reports_of(first)}/study.json")
-        let both = run(here, ["compare", video, video, "--out", "$here/comparison output"])?
+        let both = run(here, ["compare", video.clone(), video.clone(), "--out", "$here/comparison output"])?
         assert both.code <= 1 && std.text.lower("${both.out}${both.err}").contains("not a quality gate")
     }
 }
@@ -193,7 +193,7 @@ test "a pair that fails or runs out of time leaves the earlier one" {
         let kept = "$here/kept.mp4"
         put_file(kept, "prior-bytes")?
         std.sys.Fs.make_dir_all("$kept.review.json")?
-        assert run(here, ["sidebyside", video.clone(), video.clone(), "--out", kept])?.code == 1
+        assert run(here, ["sidebyside", video.clone(), video.clone(), "--out", kept.clone()])?.code == 1
         assert files.read(kept)? == "prior-bytes"
         std.sys.Fs.remove_tree("$kept.review.json")?
         ff(["-stream_loop", "120", "-i", video, "-c", "copy", "$here/long.mp4"])?

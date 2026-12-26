@@ -19,7 +19,7 @@ priv fn write_ref(typed: Vec<str>, reference: str, out: str, per_sheet: Option<u
     if stills.is_empty() { fail stop("no renders/still_*.jpg to pair with --ref: bun run render stills --at 1,4,8 first, or pass explicit image paths") }
     let seconds: Vec<f64> = []
     for s in stills { seconds.push(second_in(stem(s)) ?? fail stop("$s has no _<sec>s timestamp in its filename; --ref pairs timestamped stills like still_4s.jpg")) }
-    let r = reel(reference, here) catch { t => fail stop("$reference is no video ffprobe can read: ${t.why}") }
+    let r = reel(reference.clone(), here) catch { t => fail stop("$reference is no video ffprobe can read: ${t.why}") }
     let tmp = files.fresh_folder(std.sys.temp_dir(), "sheet-ref-")?
     defer { std.sys.Fs.remove_tree(tmp) ?? () }
     let frames = ["$tmp/ref_$i.jpg" for i in 0..stills.len()]

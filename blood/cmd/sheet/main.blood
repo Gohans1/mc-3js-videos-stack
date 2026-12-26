@@ -315,7 +315,7 @@ priv fn show_video(a: Ask, s: Source, mode: Mode, here: str)
         let picks = [pictures.index_at(s.ours.times, t - s.start)? for t in seconds]
         s.ours.extract(picks, ["$tmp/still_${pictures.second_text(t)}s.jpg" for t in seconds], a.is_exact)?
     } catch { t => fail stop("ffmpeg could not read frames from $typed: ${t.why}", 1) }
-    finish(Stills { folder: tmp, prefix: "still_", name: "sheet_${stem(typed)}_${p.tag}", out, crop: a.crop }, p.after, here)?
+    finish(Stills { folder: tmp, prefix: "still_", name: "sheet_${stem(typed)}_${p.tag}", out, crop: a.crop.clone() }, p.after, here)?
 }
 
 /// Lays the stills out and says what to open.

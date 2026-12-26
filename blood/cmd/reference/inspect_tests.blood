@@ -40,7 +40,7 @@ test "words lead to their pictures, and a video that changed since is refused" {
         let video = "$here/reference with spaces.mkv"
         red_then_blue(video.clone())?
         put_file("$here/dialogue.vtt", "WEBVTT\n\n00:00.125 --> 00:01.500\n<v Steve>Door!\n\n00:00.250 --> 00:01.000\n<v Alex>Door!\n")?
-        let index = done(run(here, ["inspect", video, "--transcript", "$here/dialogue.vtt", "--at", "0.25,0.9999995,1,1.25", "--frames", "4", "--find", "door"])?)?
+        let index = done(run(here, ["inspect", video.clone(), "--transcript", "$here/dialogue.vtt", "--at", "0.25,0.9999995,1,1.25", "--frames", "4", "--find", "door"])?)?
         let all = entries(index)
         assert all.len() == 4 && average_color(word(all[1], "frame"))?[0] > 220 && average_color(word(all[2], "frame"))?[2] > 220
         let follow = command(js.json.list(js.json.get(js.json.get(index, "transcript"), "matches"))[0])
@@ -80,11 +80,11 @@ test "a cut is drawn to, any folder name will do, and words outlive a broken vid
         let here = std.sys.Fs.resolve(box.path())?
         let video = "$here/reference with spaces.mkv"
         red_then_blue(video.clone())?
-        let scenes = entries(done(run(here, ["inspect", video, "--scenes", "--start", "0.99", "--end", "1.8", "--frames", "4"])?)?)
+        let scenes = entries(done(run(here, ["inspect", video.clone(), "--scenes", "--start", "0.99", "--end", "1.8", "--frames", "4"])?)?)
         let at = scenes.find_index({ e => std.json.encode(js.json.get(e, "reasons")).contains("\"scene-estimate\"") })
         assert at is .Some(i) && js.json.number(scenes[i], "sourceTime") == Option.Some(1.0)
         let out = js.path.resolve(here, "ký tự 100% và %03d")
-        let file = word(entries(done(run(here, ["inspect", video, "--at", "0.5", "--frames", "1", "--out", out])?)?)[0], "frame")
+        let file = word(entries(done(run(here, ["inspect", video.clone(), "--at", "0.5", "--frames", "1", "--out", out])?)?)[0], "frame")
         assert is_file(file) && file.starts_with(out)
         put_file("$here/corrupt.mkv", "not a video")?
         put_file("$here/speech.json", "[{\"start\":0.125,\"end\":1.5,\"text\":\"survives\"}]")?
