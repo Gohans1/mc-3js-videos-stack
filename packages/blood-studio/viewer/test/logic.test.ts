@@ -144,7 +144,7 @@ describe("files by uid", () => {
 
   test("a missing file is explained, not just numbered", async () => {
     const missing = fetchBytes(fileUrl(base, "nothing", "model"), new AbortController().signal, () => {});
-    expect(missing).rejects.toThrow("the server has no file for this item");
+    expect(missing).rejects.toThrow("The file of this item is not on this computer.");
   });
 
   test("a sibling of a glTF is asked for by its relative path", () => {

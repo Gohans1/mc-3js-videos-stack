@@ -17,10 +17,7 @@ export const open: Opener = async (context) => {
   const id = context.record.uid.replace(/^film-props:/, "");
   const meta = ASSET_BY_ID[id];
   if (!meta) {
-    const how = context.record.cli || context.record.import_path;
-    throw new ViewerError(
-      `"${context.record.title}" is not in the Camera Lab prop gallery, so it has no live preview${how ? `; use: ${how}` : ""}`,
-    );
+    throw new ViewerError("There is no 3D view of this prop yet.", { cause: id });
   }
 
   let angle = context.options.angle ?? "three-quarter";
@@ -62,7 +59,7 @@ export const open: Opener = async (context) => {
   const telemetry = controller.getTelemetry();
   if (telemetry.assetId !== id || telemetry.meshCount === 0) {
     release();
-    throw new ViewerError(`"${context.record.title}" failed to build in the Camera Lab gallery`);
+    throw new ViewerError("This prop could not be built.", { cause: id });
   }
   const [w, h, d] = telemetry.boundsMeters;
   const box = new THREE.Box3(new THREE.Vector3(-w / 2, 0, -d / 2), new THREE.Vector3(w / 2, h, d / 2));

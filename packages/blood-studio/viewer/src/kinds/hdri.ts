@@ -20,7 +20,7 @@ export const open: Opener = async (context) => {
   try {
     parsed = new HDRLoader().parse(data);
   } catch (error) {
-    throw new ViewerError(`this HDR cannot be read: ${(error as Error).message}`);
+    throw new ViewerError("This sky could not be read: the file may be damaged.", { cause: error });
   }
   const sky = new THREE.DataTexture(parsed.data, parsed.width, parsed.height, THREE.RGBAFormat, parsed.type);
   sky.mapping = THREE.EquirectangularReflectionMapping;

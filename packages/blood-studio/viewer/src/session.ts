@@ -8,8 +8,10 @@ import type {
   ViewerStats,
   ViewSnapshot,
 } from "./messages";
+import { NOT_RUNNING } from "./files";
 import type { Stage } from "./stage";
 
+/** Its message is for the person looking; `cause` is what a developer would want to copy. */
 export class ViewerError extends Error {}
 
 export type SurfaceName = "stage" | "own" | "dom";
@@ -23,7 +25,7 @@ export interface Surfaces {
   prepare(name: SurfaceName, signal: AbortSignal): Promise<Surface>;
   setTheme(theme: Theme): void;
   setVisible(visible: boolean): void;
-  notice(text: string | null): void;
+  notice(text: string | null, details?: string): void;
   poster(url: string | null): void;
   stats(): ViewerStats;
   dispose(): void;
@@ -99,20 +101,30 @@ function missingFile(error: unknown, message: string): string | null {
   return address && decodeURIComponent(new URL(address, "http://localhost").pathname.slice(1));
 }
 
-function reasonOf(error: unknown): string {
-  if (error instanceof ViewerError) return error.message;
-  const message = error instanceof Error ? error.message : String(error);
-  // The page outlived the build it came from, or the server is gone.
-  if (/dynamically imported module|module script failed/i.test(message)) return "Blood Studio was updated while this page was open.\nReload the page to see this item.";
-  const missing = missingFile(error, message);
-  if (missing) return `A file this item needs is not on this computer.\n${missing}`;
-  return `This item could not be shown.\n${message}`;
+interface Reason {
+  text: string;
+  details?: string;
 }
 
-function noViewerReason(record: ViewerRecord): string {
-  const how = record.cli || record.import_path;
-  return how ? `Nothing to look at here yet.\n${how}` : "Nothing to look at here yet.";
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** A part of the page that no longer loads: either the server is gone, or it serves a newer build. */
+const isLostPart = (error: unknown) => /dynamically imported module|module script failed/i.test(messageOf(error));
+
+function reasonOf(error: unknown): Reason {
+  if (error instanceof ViewerError) return { text: error.message, details: error.cause === undefined ? undefined : messageOf(error.cause) };
+  const details = messageOf(error);
+  if (isLostPart(error)) return { text: "Blood Studio was updated while this page was open.\nReload the page to see this item.", details };
+  const missing = missingFile(error, details);
+  if (missing) return { text: "A file this item needs is not on this computer.", details: missing };
+  return { text: "This item could not be shown.", details };
 }
+
+const isServed = (apiBase: string) =>
+  fetch(`${apiBase}/`, { method: "HEAD", cache: "no-store" }).then(
+    () => true,
+    () => false,
+  );
 
 export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions): Session {
   let slot: Slot = { at: "empty" };
@@ -135,16 +147,16 @@ export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions
     surfaces.poster(null);
   };
 
-  const fail = (uid: string, reason: string) => {
-    emit({ type: "error", uid, reason });
-    surfaces.notice(reason);
+  const fail = (uid: string, { text, details }: Reason) => {
+    emit({ type: "error", uid, reason: text });
+    surfaces.notice(text, details);
   };
 
   const run = async (view: View, uid: string, command: ViewCommand) => {
     try {
       await view.command(command);
     } catch (error) {
-      if ((error as Error)?.name !== "AbortError") emit({ type: "warning", uid, reason: reasonOf(error) });
+      if ((error as Error)?.name !== "AbortError") emit({ type: "warning", uid, reason: reasonOf(error).text });
     }
     if (slot.at === "shown" && slot.view === view) emitState();
   };
@@ -162,7 +174,7 @@ export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions
     try {
       const kind = kinds.find((k) => k.matches(record));
       if (!kind) {
-        if (!options.poster) throw new ViewerError(noViewerReason(record));
+        if (!options.poster) throw new ViewerError("There is nothing to look at here yet.", { cause: record.cli || record.import_path || undefined });
         if (options.large) surfaces.poster(options.large);
         slot = { at: "empty" };
         return;
@@ -200,7 +212,7 @@ export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions
           emit({ type: "time", uid, time, playing });
         },
         fail: (reason) => {
-          if (!signal.aborted) fail(uid, reason);
+          if (!signal.aborted) fail(uid, { text: reason });
         },
       });
       if (!signal.aborted) await surface.stage?.compile();
@@ -220,8 +232,10 @@ export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions
       if (queued.length === 0) emitState();
     } catch (error) {
       if (signal.aborted) return;
+      const gone = isLostPart(error) && !(await isServed(apiBase));
+      if (signal.aborted) return;
       slot = { at: "failed", uid };
-      fail(uid, reasonOf(error));
+      fail(uid, gone ? { text: NOT_RUNNING, details: messageOf(error) } : reasonOf(error));
     }
   };
 
@@ -261,7 +275,7 @@ export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions
           try {
             emit({ type: "captured", uid: slot.uid, ...slot.view.capture(), request: command.request });
           } catch (error) {
-            emit({ type: "warning", uid: slot.uid, reason: reasonOf(error) });
+            emit({ type: "warning", uid: slot.uid, reason: reasonOf(error).text });
           }
           return;
         }

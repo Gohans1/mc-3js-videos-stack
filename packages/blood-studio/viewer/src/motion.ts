@@ -24,12 +24,10 @@ export async function loadMotion(
 ): Promise<THREE.AnimationClip> {
   const loader = record.preview?.loader;
   if (!record.preview?.model)
-    throw new ViewerError(
-      `the record of "${record.title}" names no motion file; the catalog has to set preview.model to it`,
-    );
+    throw new ViewerError("The file of this motion is not known, so it cannot be played.", { cause: record.uid });
   const data = await download(context, "model", record.uid);
   const unreadable = (error: unknown) =>
-    new ViewerError(`the motion "${record.title}" cannot be read: ${(error as Error).message}`);
+    new ViewerError("This motion could not be read: the file may be damaged.", { cause: error });
 
   if (loader === "dance") {
     let clip: THREE.AnimationClip;

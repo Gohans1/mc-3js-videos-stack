@@ -56,7 +56,7 @@ function whole(value: unknown, title: string): THREE.Object3D {
   if (surroundings instanceof THREE.Texture && surroundings.isRenderTargetTexture)
     return onSample(new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.12, envMap: surroundings }));
   const roots = [...new Set(objectsIn(value))].filter((object) => object.parent === null);
-  if (roots.length === 0) throw new ViewerError(`"${title}" builds nothing that can be seen on its own`);
+  if (roots.length === 0) throw new ViewerError(`${title} makes nothing that can be seen on its own.`);
   if (roots.length === 1) return roots[0]!;
   return new THREE.Group().add(...roots);
 }
@@ -64,14 +64,14 @@ function whole(value: unknown, title: string): THREE.Object3D {
 async function build(record: ViewerRecord, renderer: THREE.WebGLRenderer): Promise<THREE.Object3D> {
   const [path = "", call = ""] = (record.import_path ?? "").split(" ");
   const load = MODULES[path] ?? MODULES[path.split("/").slice(0, 2).join("/")];
-  if (!load) throw new ViewerError(`the viewer does not know the package "${path}" of "${record.title}"`);
+  if (!load) throw new ViewerError("There is no 3D view of this yet.", { cause: path });
   const module = await load();
   if (record.preview?.loader === "world-part") {
     const id = record.uid.slice(record.uid.lastIndexOf(":") + 1);
     return (module.loadPart as LoadPart)(renderer, id);
   }
   const create = module[call] as ((...sample: unknown[]) => unknown) | undefined;
-  if (typeof create !== "function") throw new ViewerError(`${path} exports no ${call}`);
+  if (typeof create !== "function") throw new ViewerError("This is no longer in its package.", { cause: `${path} exports no ${call}` });
   const made = whole(await create(...((await PART_SAMPLES[call]?.(renderer)) ?? [])), record.title);
   if (FACES_DOWN.has(call)) made.rotation.x = -Math.PI / 2;
   return made;

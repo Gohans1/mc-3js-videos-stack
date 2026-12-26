@@ -1,5 +1,5 @@
 
-import { fetchBytes, type FilePart, fileUrl } from "../files";
+import { fetchBytes, type FilePart, fileUrl, refusal } from "../files";
 import type { Control, Fact } from "../messages";
 import { type OpenContext, type Opener, type View, type ViewCommand, ViewerError } from "../session";
 import { still, unknownControl } from "./common";
@@ -17,12 +17,11 @@ async function mediaReason(url: string): Promise<string> {
   try {
     const response = await fetch(url, { headers: { range: "bytes=0-0" } });
     void response.body?.cancel();
-    if (response.status === 404) return "the server has no file for this item";
-    if (!response.ok) return `the server answered ${response.status} for this file`;
+    if (!response.ok) return refusal(response.status);
   } catch {
-    return "cannot reach this file";
+    return "This file cannot be reached right now.";
   }
-  return "this browser cannot play the file (unsupported or damaged)";
+  return "This file cannot be played here: it may be damaged, or of a kind the browser does not know.";
 }
 
 async function openPicture(context: OpenContext): Promise<View> {
@@ -211,7 +210,7 @@ async function openPlayer(context: OpenContext, part: "audio" | "video"): Promis
     context.changed();
   };
   for (const type of ["play", "pause", "seeked", "ratechange"]) media.addEventListener(type, changed);
-  media.addEventListener("error", () => context.fail("playback stopped: the file could not be read further"));
+  media.addEventListener("error", () => context.fail("Playing stopped: the rest of the file could not be read."));
   media.addEventListener("click", () => void (media.paused ? play() : media.pause()));
   if (context.options.autoplay !== false) void play();
 

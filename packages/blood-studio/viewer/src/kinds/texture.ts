@@ -18,8 +18,8 @@ export const open: Opener = async (context) => {
   let image: ImageBitmap;
   try {
     image = await createImageBitmap(new Blob([data]), { imageOrientation: "flipY" });
-  } catch {
-    throw new ViewerError("this picture cannot be decoded");
+  } catch (error) {
+    throw new ViewerError("This picture could not be read: the file may be damaged.", { cause: error });
   }
   if (context.signal.aborted) {
     image.close();

@@ -13,7 +13,7 @@ import type { ViewerRecord } from "../../viewer/src/messages";
 import { PART_SAMPLES } from "../../viewer/src/kinds/part-samples";
 import { KINDS } from "../../viewer/src/registry";
 import { type Item, stampOf } from "./store";
-import { tilePicture } from "./tile";
+import { tileOf, tilePicture } from "./tile";
 
 export type Lane = "disk" | "network" | "stage";
 
@@ -31,7 +31,7 @@ type Peaks = Record<string, { peaks: number[] }>;
 const PICTURE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 const MAP_NAME = /[_-](nor|normal|nor_gl|normalgl|normaldx|rough|roughness|arm|orm|ao|disp|height|metal|metalness|opacity|alpha)([_.-]|$)/i;
 const STUDY_PREVIEWS = "https://raw.githubusercontent.com/gokayfem/glsl-studies/main/previews";
-const VERSION: Record<PictureRequest["recipe"], number> = { view: 1, minecraft: 1, mob: 1, "toon-face": 1, code: 1, preset: 3 };
+const VERSION: Record<PictureRequest["recipe"], number> = { view: 1, minecraft: 1, mob: 1, "toon-face": 1, code: 2, preset: 4 };
 
 const keyOf = (recipe: string, input: string) => createHash("sha1").update(`${recipe}\n${input}`).digest("hex").slice(0, 16);
 
@@ -77,9 +77,8 @@ export class Planner {
   }
 
   tile(item: Item): Job {
-    const { path, about, cli, import_path } = item;
-    const key = keyOf("tile-4", JSON.stringify([path, about, cli, import_path]));
-    return { item, key, lane: "disk", lossless: true, large: true, draw: () => tilePicture(item) };
+    const tile = tileOf(item);
+    return { item, key: keyOf("tile-5", `${tile.symbol} ${tile.words}`), lane: "disk", lossless: true, large: true, draw: () => tilePicture(tile) };
   }
 
   #picture(item: Item): Drawn | null {

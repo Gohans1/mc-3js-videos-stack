@@ -45,6 +45,17 @@ if (values.help) {
   process.exit(0);
 }
 
+function count(name: "limit" | "minutes"): number {
+  const given = values[name];
+  if (given === undefined) return Number.POSITIVE_INFINITY;
+  const n = Number(given);
+  if (given.trim() !== "" && n > 0) return n;
+  console.error(`--${name} needs a number above 0, not "${given}"`);
+  process.exit(2);
+}
+const limit = count("limit");
+const minutes = count("minutes");
+
 const own = resolve(picturesDir(), "../pictures-index");
 mkdirSync(own, { recursive: true });
 if (values.detach) {
@@ -75,7 +86,6 @@ const store = new PictureStore(picturesDir());
 const stage = new PictureStage(items);
 const planner = new Planner(items, resolve(import.meta.dir, "../../../.."), stage);
 const kinds = values.kind ? new Set(values.kind.split(",")) : null;
-const limit = values.limit ? Number(values.limit) : Number.POSITIVE_INFINITY;
 
 const lanes: Record<Lane, Job[]> = { disk: [], network: [], stage: [] };
 const seen = new Set<string>();
@@ -104,7 +114,7 @@ let drawn = 0;
 let failed = 0;
 let late = 0;
 const started = performance.now();
-const deadline = started + (values.minutes ? Number(values.minutes) * 60_000 : GPU_WAIT_MS);
+const deadline = started + Math.min(minutes * 60_000, GPU_WAIT_MS);
 
 async function keep(job: Job): Promise<void> {
   await store.put(job.item.uid, job.key, await job.draw(), job);

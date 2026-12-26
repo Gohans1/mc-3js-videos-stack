@@ -34,9 +34,15 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
   const host = document.createElement("div");
   host.style.cssText = "position:absolute;inset:0;overflow:hidden";
   const notice = document.createElement("div");
+  const words = document.createElement("div");
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.style.cssText =
+    "margin-top:12px;padding:6px 12px;border:1px solid currentColor;border-radius:8px;background:none;color:inherit;font:inherit;opacity:.8;cursor:pointer;pointer-events:auto";
   notice.setAttribute("role", "status");
   notice.style.cssText =
-    "position:absolute;inset:0;display:none;place-items:center;padding:24px;text-align:center;font:13px/1.6 system-ui,sans-serif;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none;overflow:auto";
+    "position:absolute;inset:0;display:none;place-content:center;justify-items:center;padding:24px;text-align:center;font:14px/1.6 system-ui,sans-serif;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none;overflow:auto";
+  notice.append(words, copy);
   const still = (css: string) => {
     const image = document.createElement("img");
     image.alt = "";
@@ -65,14 +71,14 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
     try {
       stage = new Stage(host, {
         lost: () => {
-          const reason = "the graphics context was lost (the GPU reset or ran out of memory); waiting for it";
+          const reason = "The graphics card stopped answering.\nWaiting for it to come back.";
           surfaces.notice(reason);
           onEvent({ type: "error", uid: "", reason });
         },
         restored: () => surfaces.notice(null),
       });
     } catch (error) {
-      throw new ViewerError(`this device cannot open WebGL: ${(error as Error).message}`);
+      throw new ViewerError("This computer could not start 3D graphics.\nClose other heavy programs and open the item again.", { cause: error });
     }
     stage.setTheme(theme);
     return stage;
@@ -106,8 +112,14 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
       visible = next;
       stage?.setActive(next && stage.renderer.domElement.style.display !== "none");
     },
-    notice(text) {
-      notice.textContent = text ?? "";
+    notice(text, details) {
+      words.textContent = text ?? "";
+      copy.textContent = "Copy details";
+      copy.style.display = details ? "block" : "none";
+      copy.onclick = async () => {
+        await navigator.clipboard.writeText(details ?? "");
+        copy.textContent = "Copied";
+      };
       notice.style.display = text ? "grid" : "none";
       host.style.visibility = text ? "hidden" : "visible";
     },
@@ -117,7 +129,7 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
         else image.removeAttribute("src");
         image.style.display = url ? "block" : "none";
       }
-      notice.style.placeItems = url ? "end center" : "center";
+      notice.style.alignContent = url ? "end" : "center";
       notice.style.textShadow = url ? "0 1px 3px #000,0 0 8px #000" : "none";
     },
     stats: () => (stage ? stage.stats() : { ...NO_STATS, contexts: own && host.childElementCount > 0 ? 1 : 0 }),

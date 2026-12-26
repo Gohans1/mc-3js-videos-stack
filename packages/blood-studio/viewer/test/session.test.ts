@@ -44,12 +44,14 @@ const surfaces: Surfaces = {
   dispose: () => {},
 };
 
-function start() {
+function start(apiBase = "") {
   const slow = slowKind();
   const events: ViewerEvent[] = [];
-  const session = createSession({ kinds: [slow.kind], surfaces, apiBase: "", emit: (e) => events.push(e) });
+  const notices: { text: string | null; details?: string }[] = [];
+  const seen: Surfaces = { ...surfaces, notice: (text, details) => void notices.push({ text, details }) };
+  const session = createSession({ kinds: [slow.kind], surfaces: seen, apiBase, emit: (e) => events.push(e) });
   const send = (c: ViewerCommand) => session.send(c);
-  return { ...slow, events, send };
+  return { ...slow, events, notices, send };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -94,27 +96,34 @@ describe("viewer session", () => {
     expect(events).toContainEqual({ type: "error", uid: "a", reason: "the server has no file for this item" });
   });
 
-  test("a missing file and a page older than its server are named, not quoted", async () => {
-    const { send, gates, events } = start();
+  test("a missing file, a page older than its server and a server that is gone are named, and what was thrown can be copied", async () => {
+    const server = Bun.serve({ port: 0, fetch: () => new Response("") });
+    const { send, gates, events, notices } = start(server.url.origin);
     const said = async (message: string) => {
       send({ type: "show", record: record("a") });
       await settle();
       gates.get("a")!.fail(new Error(message));
-      await settle();
+      while (events.at(-1)?.type !== "error") await settle();
       const last = events.at(-1);
       send({ type: "clear" });
       return last?.type === "error" ? last.reason : "";
     };
-    expect(await said('fetch for "http://127.0.0.1:1/worlds/a%20b.glb" responded with 404: Not Found')).toBe("A file this item needs is not on this computer.\nworlds/a b.glb");
-    expect(await said("Failed to fetch dynamically imported module: http://127.0.0.1:1/x.js")).toContain("Reload the page");
+    expect(await said('fetch for "http://127.0.0.1:1/worlds/a%20b.glb" responded with 404: Not Found')).toBe("A file this item needs is not on this computer.");
+    expect(notices.findLast((n) => n.details)?.details).toBe("worlds/a b.glb");
+    const lost = "Failed to fetch dynamically imported module: http://127.0.0.1:1/x.js";
+    expect(await said(lost)).toContain("Reload the page");
+    expect(notices.findLast((n) => n.details)?.details).toBe(lost);
+    await server.stop(true);
+    expect(await said(lost)).toContain("Blood Studio is not running.");
   });
 
-  test("an item no viewer can show is an error that names the command to see it", async () => {
-    const { send, events } = start();
+  test("an item no viewer can show says so in words and offers the command to copy", async () => {
+    const { send, events, notices } = start();
     send({ type: "show", record: { uid: "p:1", kind: "prop", title: "Part", cli: "bun run find --show p:1" } });
     await settle();
 
     const error = events.find((e) => e.type === "error");
-    expect(error?.type === "error" && error.reason).toContain("bun run find --show p:1");
+    expect(error?.type === "error" && error.reason).toBe("There is nothing to look at here yet.");
+    expect(notices.at(-1)?.details).toContain("bun run find --show p:1");
   });
 });

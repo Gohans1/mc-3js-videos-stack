@@ -76,14 +76,14 @@ function park(bench: Bench) {
 export const open: Opener = async (context) => {
   const id = context.record.uid.slice(context.record.uid.indexOf(":") + 1);
   const preset = PRESETS.find((p) => p.id === id);
-  if (!preset) throw new ViewerError(`Camera Lab has no preset called ${id}`);
+  if (!preset) throw new ViewerError("This camera move is no longer in Camera Lab.", { cause: id });
 
-  const onLost = () => context.fail("the graphics context was lost; show the item again");
+  const onLost = () => context.fail("The graphics card stopped answering.\nOpen the item again.");
   let bench: Bench;
   try {
     bench = takeBench(preset.id, context.options.autoplay !== false);
   } catch (error) {
-    throw new ViewerError(`this device cannot open WebGL: ${(error as Error).message}`);
+    throw new ViewerError("This computer could not start 3D graphics.\nClose other heavy programs and open the item again.", { cause: error });
   }
   const { canvas, engine } = bench;
   context.surface.host.append(canvas);

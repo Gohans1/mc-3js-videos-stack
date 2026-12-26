@@ -50,10 +50,7 @@ async function loadBody(context: OpenContext, actor: ViewerRecord | null): Promi
     return { root: mannequin.root, mannequin, dispose: () => mannequin.dispose() };
   }
   if (!actor.preview?.model) {
-    const how = actor.cli ? ` with "${actor.cli}"` : "";
-    throw new ViewerError(
-      `"${actor.title}" has no GLB to show (Rocketbox avatars are FBX + TGA, MakeHuman ones are recipes); build it${how} and set the record's preview.model to the GLB`,
-    );
+    throw new ViewerError(`${actor.title} has not been built yet, so there is nothing to show.`, { cause: actor.cli });
   }
   const data = await download(context, "model", actor.uid);
   context.progress("prepare", 0, 0);
@@ -62,7 +59,7 @@ async function loadBody(context: OpenContext, actor: ViewerRecord | null): Promi
   try {
     person = await loadPerson(url);
   } catch (error) {
-    throw new ViewerError(`"${actor.title}" cannot be read: ${(error as Error).message}`);
+    throw new ViewerError(`${actor.title} could not be read: the file may be damaged.`, { cause: error });
   } finally {
     URL.revokeObjectURL(url);
   }
