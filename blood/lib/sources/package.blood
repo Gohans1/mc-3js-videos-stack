@@ -1,0 +1,9 @@
+/// Licence books: the `SOURCES.json` beside downloaded files, which the credits are made from.
+Package {
+    name: "sources"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "web", source: .Path { path: "../web" }, allow_ffi: true },
+    ]
+}

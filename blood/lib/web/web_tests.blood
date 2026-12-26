@@ -1,0 +1,126 @@
+namespace web
+
+priv fn reply(url: str, status: u64, body: str) -> Reply { Reply { url: url.clone(), status, body: body.clone() } }
+
+const TIMEOUT: str = "The operation timed out."
+
+test "a source that hangs once is asked again and its answer is returned" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, Net.Recorded([reply("/v3/models/abc", 0, TIMEOUT), reply("/v3/models/abc", 200, "{\"name\":\"barrel\"}")]) } {
+        let got = get_json("https://api.sketchfab.com/v3/models/abc", [])?
+        assert js.json.str(got, "name") == Option.Some("barrel")
+        assert Asked.asked().len() == 2
+    }
+}
+
+test "a source that never answers is named, with the shelf as the way on" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, Net.Recorded([reply("q=barrel", 0, TIMEOUT)]) } {
+        let why = try { let _ = get_json("https://api.sketchfab.com/v3/search?q=barrel", [])?; "" } catch { Down { why } => why, Refused { .. } => "refused" }
+        assert why == "api.sketchfab.com did not answer in 2 tries (The operation timed out.). Try again in a minute; what is already downloaded needs no network: bun run real-asset shelf <words>"
+    }
+}
+
+test "an answered error is reported at once, without asking again" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, Net.Recorded([reply("/info/nope", 404, "{}")]) } {
+        let said = try { let _ = get_json("https://api.polyhaven.com/info/nope", [])?; "" } catch { Down { why } => why, r => r.text() }
+        assert said == "https://api.polyhaven.com/info/nope answered 404 Not Found"
+        assert Asked.asked().len() == 1
+    }
+}
+
+test "a busy server is asked again" {
+    for status in [504, 502, 503, 429] {
+        provide { std.sys.MemFs, std.sys.Clock.Test, Net.Recorded([reply("q=mailbox", status, "{}"), reply("q=mailbox", 200, "{\"ok\":true}")]) } {
+            let got = get_json("https://api.sketchfab.com/v3/search?q=mailbox", [("Authorization", "Token x")])?
+            assert js.json.get(got, "ok").as_bool() == Option.Some(true)
+            assert Asked.asked() == ["https://api.sketchfab.com/v3/search?q=mailbox Authorization: Token x", "https://api.sketchfab.com/v3/search?q=mailbox Authorization: Token x"]
+        }
+    }
+}
+
+test "a web page in place of JSON is asked for again and then named" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, Net.Recorded([reply("a.example", 200, "<html>")]) } {
+        let why = try { let _ = get_json("https://a.example/x", [])?; "" } catch { Down { why } => why, Refused { .. } => "refused" }
+        assert why.starts_with("a.example did not answer in 2 tries (JSON Parse error: Unrecognized token '<').")
+    }
+}
+
+/// What `download` says, or `""` when the file came.
+priv fn fetched(url: str, to: str, size: Option<u64>) -> str
+    needs { Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    try { download(url, to, Wanted.of([], size))?; "" } catch { Down { why } => why, _ => ? }
+}
+
+test "a file comes whole or not at all, and leaves no part behind" {
+    let replies = [
+        reply("/a.bin", 503, ""), reply("/a.bin", 200, "hello-world")
+        reply("/cut.bin", 200, "short"), reply("/cut.bin", 200, "hello-world")
+        reply("/short.bin", 200, "short")
+        reply("/404.bin", 404, "nope")
+        reply("/empty.bin", 200, "")
+    ]
+    provide { std.sys.Host, Net.Recorded(replies) } {
+        let dir = std.r#test.TempDir.with_prefix("web-")?
+        defer dir.close_quiet()
+        let at = "${dir.path()}/nested"
+        assert fetched("https://example.test/a.bin", "$at/a.bin", .Some(11))? == ""
+        assert std.sys.Fs.read_text("$at/a.bin")? == "hello-world"
+        assert fetched("https://example.test/cut.bin", "$at/cut.bin", .Some(11))? == ""
+        assert fetched("https://example.test/short.bin", "$at/short.bin", .Some(11))? == "https://example.test/short.bin: got 5 bytes, expected 11"
+        assert fetched("https://example.test/404.bin", "$at/404.bin", .None)? == "download failed (404): https://example.test/404.bin"
+        assert fetched("https://example.test/empty.bin", "$at/empty.bin", .None)? == ""
+        let names = [entry.name for entry in std.sys.Fs.list(at)?]
+        names.sort()
+        assert names == ["a.bin", "cut.bin", "empty.bin"]
+        assert Asked.asked().len() == 8
+    }
+}
+
+test "the token goes into curl's config, never beside it, and quotes cannot leave their line" {
+    let config = config_of(Ask { url: "https://a.example/?q=\"x\"&b=[1]", headers: [("Authorization", "Token s\\e\"c")], timeout_ms: 20000, to: .None })
+    assert config.contains("url = \"https://a.example/?q=\\\"x\\\"&b=[1]\"\n")
+    assert config.contains("header = \"Authorization: Token s\\\\e\\\"c\"\n")
+    assert config.contains("max-time = 20\n") && config.contains("globoff\n")
+}
+
+test "an answer after a redirect is the last one, with its words" {
+    let .Some(a) = read_answer("HTTP/1.1 302 Found\r\nLocation: /b\r\n\r\nHTTP/1.1 404 Not Found\r\nA: b\r\n\r\nHTTP/x") else { fail NotFound {} }
+    assert a.status == 404 && a.reason == "Not Found" && a.body == "HTTP/x"
+    let .Some(b) = read_answer("HTTP/1.1 200 \r\n\r\n{}") else { fail NotFound {} }
+    assert b.status == 200 && b.reason == "" && b.body == "{}"
+    assert read_answer("").is_none()
+}
+
+/// A server on this machine; prints its port, and answers with the request's own headers.
+const SERVER: str = """
+    const s = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch(q) {
+      const path = new URL(q.url).pathname;
+      if (path === "/moved") return Response.redirect("/echo");
+      if (path === "/gone") return new Response("no", { status: 404 });
+      return Response.json({ ...Object.fromEntries(q.headers), text: "é ✓" });
+    } });
+    console.log(s.port);
+    setTimeout(() => process.exit(0), 20000);
+    """
+
+test "curl asks as told: headers, redirects, a refused port, an unknown host" {
+    provide { std.sys.Host, Net.Curl } {
+        let child = std.sys.spawn_io(proc.inherit("bun", ["-e", SERVER]), std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Inherit, own_group: false, reset_sigpipe: false })?
+        defer child.abort()
+        let said = std.bytes.Bytes.new()
+        while (child.read_stdout_some(mut said) ?? 0) > 0 && !(std.bytes.to_str(said) ?? "").contains("\n") {}
+        let base = "http://127.0.0.1:${(std.bytes.to_str(said) ?? "").trim()}"
+        let got = get_json("$base/moved", [("User-Agent", "mc-films-real-asset"), ("X-Test", "a \"b\"")])?
+        assert js.json.str(got, "user-agent") == Option.Some("mc-films-real-asset")
+        assert js.json.str(got, "x-test") == Option.Some("a \"b\"")
+        assert js.json.str(got, "text") == Option.Some("é ✓")
+        let dir = std.r#test.TempDir.with_prefix("web é-")?
+        defer dir.close_quiet()
+        assert fetched("$base/echo", "${dir.path()}/ü.json", .None)? == ""
+        assert std.sys.Fs.read_text("${dir.path()}/ü.json")?.contains("é ✓")
+        assert fetched("$base/gone", "${dir.path()}/no.json", .None)? == "download failed (404): $base/gone"
+        let refused = try { Net.ask(Ask { url: "http://127.0.0.1:1/x", headers: [], timeout_ms: 5000, to: .None })?.reason } catch { Down { why } => why }
+        assert refused == "ECONNREFUSED: Unable to connect. Is the computer able to access the url?"
+        let unknown = try { Net.ask(Ask { url: "http://no-such-host.invalid/x", headers: [], timeout_ms: 5000, to: .None })?.reason } catch { Down { why } => why }
+        assert unknown == "getaddrinfo ENOTFOUND no-such-host.invalid"
+    }
+}

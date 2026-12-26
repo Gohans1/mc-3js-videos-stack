@@ -1,0 +1,97 @@
+/// One request. curl does the transfer: Blood's own TLS calls itself unaudited and not for production.
+namespace web
+
+pub struct Ask {
+    url: str
+    /// Sent through curl's stdin: a token in a command line can be read by every program.
+    headers: Vec<(str, str)>
+    timeout_ms: u64
+    /// The file the body goes to; without one it comes back as text.
+    to: Option<str>
+}
+
+pub struct Answer {
+    status: u64
+    /// The words after the status, `Not Found`.
+    reason: str
+    body: str
+}
+
+pub fn Answer.ok(a: Answer) -> bool { a.status >= 200 && a.status < 300 }
+
+/// No answer came: no network, a server that hangs, a cut connection.
+pub struct Down { why: str }
+
+/// The network. `Net.Curl` is the real one; a test gives a layer with recorded answers.
+pub shareable service Net {
+    fn ask(ask: Ask) -> Answer fails { Down };
+}
+
+pub layer Net.Curl: Net needs { std.sys.Process } {
+    fn ask(ask: Ask) -> Answer { curl(ask)? }
+}
+
+/// A value in curl's config file.
+priv fn quoted(text: str) -> str { "\"${text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", " ")}\"" }
+
+pub fn config_of(ask: Ask) -> str {
+    let lines: Vec<str> = [
+        "url = ${quoted(ask.url)}", "globoff", "location", "silent", "show-error", "compressed", "http1.1"
+        "proto = \"=https,http\"", "proto-redir = \"=https,http\"", "max-time = ${js.number(ask.timeout_ms.to_f64() / 1000.0)}"
+    ]
+    for (name, value) in ask.headers { lines.push("header = ${quoted("$name: $value")}") }
+    if ask.to is .Some(file) {
+        lines.push("output = ${quoted(js.path.posix(file))}")
+        lines.push("dump-header = \"-\"")
+    } else { lines.push("include") }
+    "${std.text.join(lines, "\n")}\n"
+}
+
+/// The heads curl printed, one for each redirect, and the body after the last.
+pub fn read_answer(text: str) -> Option<Answer> {
+    let rest = 0
+    let last: Option<(u64, str)> = .None
+    while text[rest..].starts_with("HTTP/") {
+        let head = text[rest..]
+        let end = head.find("\r\n\r\n") ?? head.len()
+        let line = head[..head.find("\r\n") ?? head.len()]
+        let parts = line.split(" ")
+        if parts.len() < 2 { return .None }
+        let status = std.num.parse_u64(parts[1]) ?? 0
+        let at = parts[0].len() + parts[1].len() + 2
+        last = .Some((status, if at < line.len() { line[at..].clone() } else { "" }))
+        rest = std.num.min(text.len(), rest + end + 4)
+        // A final answer may itself start with `HTTP/`; only these are followed by another head.
+        if !((status >= 100 && status < 200) || (status >= 300 && status < 400)) { break }
+    }
+    let .Some((status, reason)) = last else { return .None }
+    .Some(Answer { status, reason, body: text[rest..].clone() })
+}
+
+priv fn curl(ask: Ask) -> Answer needs { std.sys.Process } fails { Down } {
+    let cmd = std.sys.command("curl.exe")
+    cmd.args = ["-q", "--config", "-"]
+    let done = try { proc.feed(cmd, config_of(ask))? } catch { std.sys.IoError { kind, path } => fail Down { why: "${kind.message()}: $path" } }
+    if !(done.status is .Code { code: 0 }) { fail Down { why: why(done, host(ask.url)) } }
+    if read_answer(done.stdout) is .Some(answer) { answer } else { fail Down { why: "no HTTP answer from ${host(ask.url)}" } }
+}
+
+/// Bun's words for the failures people see, so a message reads as before.
+priv fn why(done: std.sys.Output, host: str) -> str {
+    let .Code(code) = done.status else { return "curl was stopped" }
+    match code {
+        6 => "getaddrinfo ENOTFOUND $host",
+        7 => "ECONNREFUSED: Unable to connect. Is the computer able to access the url?",
+        28 => "The operation timed out.",
+        18 | 52 | 56 => "ECONNRESET: The socket connection was closed unexpectedly.",
+        _ => done.stderr.trim(),
+    }
+}
+
+/// `new URL(url).host`, for the plain addresses this repository asks.
+pub fn host(url: str) -> str {
+    let start = if url.contains("://") { (url.find("://") ?? 0) + 3 } else { 0 }
+    let end = start
+    while end < url.len() && url.byte(end) != '/' && url.byte(end) != '?' && url.byte(end) != '#' { end += 1 }
+    std.text.lower(url[start..end])
+}

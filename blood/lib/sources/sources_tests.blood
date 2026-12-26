@@ -1,0 +1,107 @@
+namespace sources
+
+priv fn json(text: str) -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
+
+/// `scripts/real-asset/ledger.ts` still writes the same books for scripts not moved yet.
+priv fn js_side(code: str) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("bun")
+    cmd.args = ["-e", "const l = await import('./scripts/real-asset/ledger.ts'); $code"]
+    std.sys.Process.run_status(cmd)?
+}
+
+test "a model the source files under Animals is declared one, a character is not" {
+    assert kind_from(["Animals & Pets"]) == Option.Some("animal")
+    assert kind_from(["Props", "animals"]) == Option.Some("animal")
+    assert kind_from(["Characters & Creatures", "Furniture & Home", "Animalsy"]).is_none()
+}
+
+test "downloading a file again keeps what a person declared, byte for byte as JavaScript writes it" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("sources-")?
+        defer dir.close_quiet()
+        let url = "https://x.test/deer"
+        let steps = [
+            ("deer.glb", "{\"title\":\"Deer é\",\"url\":\"$url\",\"kind\":\"animal\",\"changes\":\"cut\",\"size\":1.50}")
+            ("deer.glb", "{\"title\":\"Deer\",\"url\":\"$url\",\"origin\":\"edited\"}")
+            ("10", "{\"url\":\"$url\"}")
+            ("deer.glb", "{\"kind\":\"prop\",\"title\":\"Deer\",\"url\":\"$url\",\"changes\":\"none\"}")
+        ]
+        let ours = "${dir.path()}/ours"
+        let theirs = js.path.posix("${dir.path()}/theirs")
+        let code = ""
+        for (file, entry) in steps {
+            write_entry(ours, file, json(entry))?
+            code.push("l.writeLedgerEntry('$theirs', '$file', $entry);")
+        }
+        assert js_side(code)?.status == .Code(0)
+        let text = std.sys.Fs.read_text("$ours/SOURCES.json")?
+        assert text == std.sys.Fs.read_text("$theirs/SOURCES.json")?
+        assert text == "{\n  \"10\": {\n    \"url\": \"$url\"\n  },\n  \"deer.glb\": {\n    \"kind\": \"animal\",\n    \"title\": \"Deer\",\n    \"url\": \"$url\",\n    \"changes\": \"cut\",\n    \"origin\": \"edited\"\n  }\n}\n"
+        assert std.sys.Fs.list(ours)?.len() == 1
+    }
+}
+
+test "a name that holds another source, or a file nobody wrote down, is refused" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("sources-")?
+        defer dir.close_quiet()
+        let at = "${dir.path()}/models"
+        check_slot(at, "a.glb", "models/a.glb", "https://x.test/a")?
+        assert !std.sys.Fs.exists(at)?
+        write_entry(at, "a.glb", json("{\"title\":\"A\",\"url\":\"https://x.test/a\"}"))?
+        check_slot(at, "a.glb", "models/a.glb", "https://x.test/a")?
+        let other = try { check_slot(at, "a.glb", "models/a.glb", "https://x.test/b")?; "" } catch { Taken { why } => why, _ => ? }
+        assert other == "models/a.glb already holds \"A\" (https://x.test/a); pass --as <another name>"
+        std.sys.write_text("$at/b.glb", "x")?
+        let by_hand = try { check_slot(at, "b.glb", "models/b.glb", "u")?; "" } catch { Taken { why } => why, _ => ? }
+        assert by_hand == "models/b.glb is already there but no SOURCES.json records it (placed by hand?); record it there, or pass --as <another name>"
+    }
+}
+
+test "only files that are there are credited, and a sound is found without its ending" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("sources-")?
+        defer dir.close_quiet()
+        let film = dir.path()
+        let models = "$film/assets/public/models"
+        write_entry(models, "real.glb", json("{\"title\":\"Real\",\"license\":\"CC BY 4.0\"}"))?
+        write_entry(models, "ghost.glb", json("{\"title\":\"Ghost\",\"license\":\"Fab Standard License\"}"))?
+        std.sys.write_text("$models/real.glb", "glb")?
+        write_entry("$film/sound/sfx", "real-sfx", json("{\"title\":\"Hit\"}"))?
+        write_entry("$film/sound/sfx", "ghost-sfx", json("{\"title\":\"None\"}"))?
+        std.sys.write_text("$film/sound/sfx/real-sfx.wav", "wav")?
+        assert live_licenses(film)? == ["CC BY 4.0"]
+        let sounds = live(film, "$film/sound", .Sound)?
+        assert sounds.len() == 1 && sounds[0].file == "sound/sfx/real-sfx" && js.json.str(sounds[0].entry, "title") == Option.Some("Hit")
+        assert live(film, "$film/none", .Assets)?.is_empty()
+    }
+}
+
+test "a book that is not JSON is named and never written over" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("sources-")?
+        defer dir.close_quiet()
+        std.sys.write_text("${dir.path()}/SOURCES.json", "{ broken")?
+        let why = try { write_entry(dir.path(), "a", json("{}"))?; "" } catch { Unreadable { path, why } => "$path: $why", _ => ? }
+        assert why.contains("SOURCES.json: ")
+        assert std.sys.Fs.read_text("${dir.path()}/SOURCES.json")? == "{ broken"
+    }
+}
+
+test "a stage goes on for the same address, starts over for another, and replaces the folder whole" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("sources-")?
+        defer dir.close_quiet()
+        let folder = "${dir.path()}/scan"
+        let part = stage(folder, "https://x.test/1")?
+        std.sys.write_text("$part/a.jpg", "one")?
+        assert std.sys.Fs.exists("${stage(folder, "https://x.test/1")?}/a.jpg")?
+        assert !std.sys.Fs.exists("${stage(folder, "https://x.test/2")?}/a.jpg")?
+        std.sys.write_text("$part/b.jpg", "two")?
+        std.sys.Fs.make_dir_all(folder)?
+        std.sys.write_text("$folder/old.jpg", "old")?
+        commit(part, folder)?
+        assert [entry.name for entry in std.sys.Fs.list(folder)?] == ["b.jpg"]
+        assert std.sys.Fs.list(dir.path())?.len() == 1
+    }
+}

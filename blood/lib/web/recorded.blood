@@ -1,0 +1,46 @@
+/// The network of a test: answers written down beforehand, and what was asked.
+namespace web
+
+pub struct Reply {
+    /// A part of the address it answers.
+    url: str
+    /// 0 is no answer at all, and `body` says why.
+    status: u64
+    body: str
+}
+
+pub shareable service Asked {
+    /// Each request as `url`, then ` name: value` for each header.
+    fn asked() -> Vec<str>;
+}
+
+/// Answers each request with the first reply for its address that is not used yet, and goes on
+/// giving the last one. An address without a reply gets a 404.
+pub layer Net.Recorded(replies: Vec<Reply>): Net, Asked needs { std.sys.Fs } {
+    let lines: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+    fn ask(ask: Ask) -> Answer fails { Down } {
+        let line = ask.url.clone()
+        for (name, value) in ask.headers { line.push(" $name: $value") }
+        let earlier = std.sync.Shared.with_mutex<Vec<str>, Vec<str>>(lines, |mut all: Vec<str>| -> Vec<str> {
+            let before = all.clone()
+            all.push(line.clone())
+            before
+        })
+        let .Some(reply) = pick(replies, ask.url, earlier) else { return Answer { status: 404, reason: "Not Found", body: "" } }
+        if reply.status == 0 { fail Down { why: reply.body.clone() } }
+        let reason = match reply.status { 200 => "OK", 401 => "Unauthorized", 404 => "Not Found", 503 => "Service Unavailable", _ => "" }
+        let .Some(file) = ask.to.clone() else { return Answer { status: reply.status, reason, body: reply.body.clone() } }
+        let bytes: Vec<u8> = std.bytes.of_str(reply.body)
+        std.sys.Fs.write(file, bytes) catch { std.sys.IoError { path, .. } => fail Down { why: "cannot write $path" } }
+        Answer { status: reply.status, reason, body: "" }
+    }
+    fn asked() -> Vec<str> { std.sync.Shared.with_mutex<Vec<str>, Vec<str>>(lines, |mut all: Vec<str>| -> Vec<str> { all.clone() }) }
+}
+
+priv fn pick(replies: Vec<Reply>, url: str, earlier: Vec<str>) -> Option<Reply> {
+    let fitting = [reply for reply in replies if url.contains(reply.url)]
+    if fitting.is_empty() { return .None }
+    let used = earlier.iter().filter({ line => line == url || line.starts_with("$url ") }).count()
+    let reply = fitting[std.num.min(used, fitting.len() - 1)]
+    .Some(Reply { url: reply.url.clone(), status: reply.status, body: reply.body.clone() })
+}

@@ -1,0 +1,137 @@
+/// The two parts of a GLB: its JSON document and one block of bytes.
+namespace glb
+
+pub struct Bad { why: str }
+
+const MAGIC: u64 = 0x46546c67
+const JSON_CHUNK: u64 = 0x4e4f534a
+const BIN_CHUNK: u64 = 0x004e4942
+
+pub struct Glb {
+    doc: std.json.Value
+    bin: Vec<u8>
+}
+
+pub fn le(bytes: [u8], at: u64, width: u64) -> u64 {
+    let out: u64 = 0
+    for i in 0..width { out |= bytes[at + i].to_u64() << (8 * i) }
+    out
+}
+
+/// The document of the GLB at `path`, without reading its bytes; `None` when it is no whole GLB.
+pub fn doc_of(path: str) -> Option<std.json.Value> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let size = std.sys.Fs.size(fd)?
+    if size < 20 { return .None }
+    let head = std.sys.Fs.read_exact_at(fd, 0, 20)?
+    let length = le(head, 12, 4)
+    if le(head, 0, 4) != MAGIC || 20 + length > size { return .None }
+    let text = std.sys.Fs.read_exact_at(fd, 20, length)?
+    try { .Some(std.json.Value.parse_bytes(text)?) } catch { _ => .None }
+}
+
+/// The whole GLB. Chunks of kinds it does not know are left out.
+pub fn parse(bytes: [u8]) -> Glb fails { Bad } {
+    if bytes.len() < 20 || le(bytes, 0, 4) != MAGIC { fail Bad { why: "not a GLB file" } }
+    let doc: Option<std.json.Value> = .None
+    let bin: Vec<u8> = []
+    let at: u64 = 12
+    while at + 8 <= bytes.len() {
+        let length = le(bytes, at, 4)
+        let kind = le(bytes, at + 4, 4)
+        at += 8
+        if length > bytes.len() - at { fail Bad { why: "the GLB file is cut short" } }
+        let chunk = bytes[at..at + length]
+        if kind == JSON_CHUNK && doc.is_none() {
+            doc = .Some(std.json.Value.parse_bytes(chunk) catch { bad => fail Bad { why: "the GLB's JSON: ${bad.format()}" } })
+        }
+        if kind == BIN_CHUNK && bin.is_empty() { bin = chunk.to_vec() }
+        at += length
+    }
+    let .Some(found) = move doc else { fail Bad { why: "the GLB file has no JSON" } }
+    Glb { doc: found, bin }
+}
+
+/// The file of a document, given as its text, and its bytes. Each part is filled up to a multiple of 4, as glTF asks.
+pub fn to_bytes(json: str, bin: [u8]) -> Vec<u8> {
+    let json_len = (json.len() + 3) / 4 * 4
+    let bin_len = (bin.len() + 3) / 4 * 4
+    let total = 20 + json_len + (if bin_len > 0 { 8 + bin_len } else { 0 })
+    let out: Vec<u8> = Vec.with_capacity(total)
+    for word in [MAGIC, 2, total, json_len, JSON_CHUNK] { out.push_u32_le(word.to_u32()) }
+    out.push_str(json)
+    while out.len() < 20 + json_len { out.push(' ') }
+    if bin_len > 0 {
+        for word in [bin_len, BIN_CHUNK] { out.push_u32_le(word.to_u32()) }
+        out.push_bytes(bin)
+        while out.len() < total { out.push(0) }
+    }
+    out
+}
+
+/// How many numbers an element of `kind` has, `VEC3` for example; 0 for a word glTF does not have.
+pub fn width_of(kind: str) -> u64 {
+    match kind { "SCALAR" => 1, "VEC2" => 2, "VEC3" => 3, "VEC4" | "MAT2" => 4, "MAT3" => 9, "MAT4" => 16, _ => 0 }
+}
+
+pub fn bytes_of(component: u64) -> u64 { match component { 5120 | 5121 => 1, 5122 | 5123 => 2, 5125 | 5126 => 4, _ => 0 } }
+
+/// A stored number as the shader sees it when the accessor says `normalized`.
+pub fn normalized(component: u64, v: f64) -> f64 {
+    match component {
+        5120 => std.num.max(-1.0, std.num.min(1.0, v / 127.0)),
+        5121 => std.num.max(0.0, std.num.min(1.0, v / 255.0)),
+        5122 => std.num.max(-1.0, std.num.min(1.0, v / 32767.0)),
+        5123 => std.num.max(0.0, std.num.min(1.0, v / 65535.0)),
+        _ => v,
+    }
+}
+
+priv fn number_at(bytes: [u8], at: u64, component: u64) -> f64 {
+    let raw = le(bytes, at, bytes_of(component))
+    match component {
+        5120 => if raw > 127 { raw.to_f64() - 256.0 } else { raw.to_f64() },
+        5122 => if raw > 32767 { raw.to_f64() - 65536.0 } else { raw.to_f64() },
+        5126 => std.f32.from_bits(raw.to_u32()).to_f64(),
+        _ => raw.to_f64(),
+    }
+}
+
+/// The numbers of accessor `index`, one element after another. Compressed and sparse ones are refused.
+pub fn Glb.numbers(g: Glb, index: u64) -> Vec<f64> fails { Bad } {
+    let .Some(accessor) = member(g.doc, "accessors", index) else { fail Bad { why: "no accessor $index" } }
+    let component = whole(accessor, "componentType")
+    let width = width_of(js.json.str(accessor, "type") ?? "")
+    let count = whole(accessor, "count")
+    let size = bytes_of(component)
+    if size == 0 || width == 0 { fail Bad { why: "accessor $index has a type glTF does not have" } }
+    if accessor.get_view("sparse").is_some() { fail Bad { why: "accessor $index is sparse" } }
+    let .Some(from) = accessor.get_view("bufferView").and_then({ v => v.as_u64() }) else { return [0.0 for _ in 0..count * width] }
+    let .Some(range) = member(g.doc, "bufferViews", from) else { fail Bad { why: "no bufferView $from" } }
+    if whole(range, "buffer") != 0 || range.get_view("extensions").is_some() { fail Bad { why: "accessor $index is compressed or in another file" } }
+    let start = whole(range, "byteOffset") + whole(accessor, "byteOffset")
+    let stride = std.num.max(whole(range, "byteStride"), size * width)
+    if count > 0 && start + stride * (count - 1) + size * width > g.bin.len() { fail Bad { why: "accessor $index points outside the file" } }
+    let is_normalized = accessor.get_view("normalized").and_then({ v => v.as_bool() }) ?? false
+    let out: Vec<f64> = Vec.with_capacity(count * width)
+    for i in 0..count {
+        for k in 0..width {
+            let v = number_at(g.bin, start + i * stride + k * size, component)
+            out.push(if is_normalized { normalized(component, v) } else { v })
+        }
+    }
+    out
+}
+
+/// `doc[list][index]`.
+pub fn member(doc: std.json.Value, list: str, index: u64) -> Option<view std.json.Value> from { doc } {
+    let .Some(items) = doc.get_view(list) else { return .None }
+    items.at_view(index)
+}
+
+/// A whole number of `v`, 0 when there is none.
+pub fn whole(v: std.json.Value, key: str) -> u64 {
+    let .Some(found) = v.get_view(key) else { return 0 }
+    found.as_u64() ?? 0
+}
