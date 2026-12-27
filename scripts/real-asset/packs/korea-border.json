@@ -1,0 +1,1107 @@
+{
+  "name": "korea-border",
+  "description": "The files of film-worlds/korea-border under assets/public/worlds/korea-border/: PBR textures, HDRI skies, Rocketbox cast, UAL motion, vehicles and props (CC0, CC BY 4.0, MIT, own work). Everything is copied from the shelf; nothing needs a login. Credit lines: bun run real-asset credits.",
+  "installUnder": "worlds/korea-border",
+  "local": [
+    {
+      "relPath": "cast/Business_Female_02.glb",
+      "sourceMeta": {
+        "title": "Business_Female_02: business female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Female_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Business_Female_03.glb",
+      "sourceMeta": {
+        "title": "Business_Female_03: business female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Female_03",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Business_Male_02.glb",
+      "sourceMeta": {
+        "title": "Business_Male_02: business male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Business_Male_03.glb",
+      "sourceMeta": {
+        "title": "Business_Male_03: business male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_03",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Construction_Male_02.glb",
+      "sourceMeta": {
+        "title": "Construction_Male_02: construction male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Construction_Male_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Construction_Male_07.glb",
+      "sourceMeta": {
+        "title": "Construction_Male_07: construction male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Construction_Male_07",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Construction_Male_08.glb",
+      "sourceMeta": {
+        "title": "Construction_Male_08: construction male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Construction_Male_08",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Delivery_Male_01.glb",
+      "sourceMeta": {
+        "title": "Delivery_Male_01: delivery male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Delivery_Male_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_05.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_05: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_05",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_08.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_08: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_08",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_09.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_09: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_09",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_11.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_11: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_11",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_13.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_13: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_13",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_14.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_14: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_14",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_15.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_15: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_15",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_17.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_17: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_17",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Child_01.glb",
+      "sourceMeta": {
+        "title": "Female_Child_01: female child",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Children/Female_Child_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/LICENSE-rocketbox.txt",
+      "sourceMeta": {
+        "title": "cast/LICENSE-rocketbox.txt",
+        "author": "this project",
+        "license": "own work"
+      },
+      "skipLedger": true
+    },
+    {
+      "relPath": "cast/Male_Adult_02.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_02: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_03.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_03: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_03",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_04.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_04: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_04",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_05.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_05: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_05",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_06.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_06: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_06",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_07.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_07: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_07",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_08.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_08: man, about 35, white, light blue shirt",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_09.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_09: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_09",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_11.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_11: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_11",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_12.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_12: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_12",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_13.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_13: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_13",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_14.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_14: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_14",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_16.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_16: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_16",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_17.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_17: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_17",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_18.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_18: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_18",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_20.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_20: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_20",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Child_01.glb",
+      "sourceMeta": {
+        "title": "Male_Child_01: male child",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Children/Male_Child_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Military_Female_01.glb",
+      "sourceMeta": {
+        "title": "Military_Female_01: military female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Military_Female_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Military_Female_02.glb",
+      "sourceMeta": {
+        "title": "Military_Female_02: military female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Military_Female_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Military_Male_01.glb",
+      "sourceMeta": {
+        "title": "Military_Male_01: military male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Military_Male_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Military_Male_02.glb",
+      "sourceMeta": {
+        "title": "Military_Male_02: military male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Military_Male_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Military_Male_03.glb",
+      "sourceMeta": {
+        "title": "Military_Male_03: military male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Military_Male_03",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Military_Male_04.glb",
+      "sourceMeta": {
+        "title": "Military_Male_04: military male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Military_Male_04",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Military_Male_05.glb",
+      "sourceMeta": {
+        "title": "Military_Male_05: military male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Military_Male_05",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Military_Male_06.glb",
+      "sourceMeta": {
+        "title": "Military_Male_06: military male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Military_Male_06",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Security_Female_01.glb",
+      "sourceMeta": {
+        "title": "Security_Female_01: security female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Security_Female_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Security_Male_01.glb",
+      "sourceMeta": {
+        "title": "Security_Male_01: security male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Security_Male_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "models/box-truck.glb",
+      "sourceMeta": {
+        "title": "models/box-truck.glb",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "models/bus.glb",
+      "sourceMeta": {
+        "title": "models/bus.glb",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "models/car-pickup.glb",
+      "sourceMeta": {
+        "title": "models/car-pickup.glb",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "models/car-sedan.glb",
+      "sourceMeta": {
+        "title": "models/car-sedan.glb",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "models/car-suv.glb",
+      "sourceMeta": {
+        "title": "models/car-suv.glb",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "motion/ual1.glb",
+      "sourceMeta": {
+        "title": "motion/ual1.glb",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "motion/ual2.glb",
+      "sourceMeta": {
+        "title": "motion/ual2.glb",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "sky/day.hdr",
+      "sourceMeta": {
+        "title": "Kloofendal 48d Partly Cloudy (Pure Sky), 4k",
+        "author": "Greg Zaal, Jarod Guest",
+        "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "changes": "turned so the sun stands at the set's compass angle; sun disc clipped"
+      }
+    },
+    {
+      "relPath": "sky/night.hdr",
+      "sourceMeta": {
+        "title": "Qwantani Night (Pure Sky), 4k",
+        "author": "Greg Zaal, Jarod Guest",
+        "url": "https://polyhaven.com/a/qwantani_night_puresky",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "changes": "turned so the sun stands at the set's compass angle; sun disc clipped"
+      }
+    },
+    {
+      "relPath": "sky/sunset.hdr",
+      "sourceMeta": {
+        "title": "Belfast Sunset (Pure Sky), 4k",
+        "author": "Greg Zaal, Dimitrios Savva, Jarod Guest",
+        "url": "https://polyhaven.com/a/belfast_sunset_puresky",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "changes": "turned so the sun stands at the set's compass angle; sun disc clipped"
+      }
+    },
+    {
+      "relPath": "textures/aerial_grass_rock/aerial_grass_rock_arm_2k.jpg",
+      "sourceMeta": {
+        "title": "Aerial Grass Rock, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/aerial_grass_rock",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "15.00 x 15.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/aerial_grass_rock/aerial_grass_rock_diff_2k.jpg",
+      "sourceMeta": {
+        "title": "Aerial Grass Rock, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/aerial_grass_rock",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "15.00 x 15.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/aerial_grass_rock/aerial_grass_rock_nor_gl_2k.jpg",
+      "sourceMeta": {
+        "title": "Aerial Grass Rock, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/aerial_grass_rock",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "15.00 x 15.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/asphalt_pit_lane/asphalt_pit_lane_diff_1k.jpg",
+      "sourceMeta": {
+        "title": "Asphalt Pit Lane, 1k",
+        "author": "Dimitrios Savva",
+        "url": "https://polyhaven.com/a/asphalt_pit_lane",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/asphalt_pit_lane/asphalt_pit_lane_nor_gl_1k.jpg",
+      "sourceMeta": {
+        "title": "Asphalt Pit Lane, 1k",
+        "author": "Dimitrios Savva",
+        "url": "https://polyhaven.com/a/asphalt_pit_lane",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/Carpet016/Carpet016_Color.jpg",
+      "sourceMeta": {
+        "title": "Carpet 016, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Carpet016",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.70 x 1.70 m"
+      }
+    },
+    {
+      "relPath": "textures/Carpet016/Carpet016_NormalGL.jpg",
+      "sourceMeta": {
+        "title": "Carpet 016, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Carpet016",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.70 x 1.70 m"
+      }
+    },
+    {
+      "relPath": "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+      "sourceMeta": {
+        "title": "Concrete Floor Worn 001, 2k",
+        "author": "Dimitrios Savva, Rico Cilliers",
+        "url": "https://polyhaven.com/a/concrete_floor_worn_001",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+      "sourceMeta": {
+        "title": "Concrete Floor Worn 001, 2k",
+        "author": "Dimitrios Savva, Rico Cilliers",
+        "url": "https://polyhaven.com/a/concrete_floor_worn_001",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+      "sourceMeta": {
+        "title": "Concrete Floor Worn 001, 2k",
+        "author": "Dimitrios Savva, Rico Cilliers",
+        "url": "https://polyhaven.com/a/concrete_floor_worn_001",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+      "sourceMeta": {
+        "title": "Concrete Wall 008, 2k",
+        "author": "Dario Barresi, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_008",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.71 x 2.71 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+      "sourceMeta": {
+        "title": "Concrete Wall 008, 2k",
+        "author": "Dario Barresi, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_008",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.71 x 2.71 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+      "sourceMeta": {
+        "title": "Concrete Wall 008, 2k",
+        "author": "Dario Barresi, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_008",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.71 x 2.71 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/corrugated_iron_02/corrugated_iron_02_diff_2k.jpg",
+      "sourceMeta": {
+        "title": "Corrugated Iron 02, 2k",
+        "author": "Jenelle van Heerden, Sergej Majboroda",
+        "url": "https://polyhaven.com/a/corrugated_iron_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.70 x 2.70 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg",
+      "sourceMeta": {
+        "title": "Corrugated Iron 02, 2k",
+        "author": "Jenelle van Heerden, Sergej Majboroda",
+        "url": "https://polyhaven.com/a/corrugated_iron_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.70 x 2.70 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
+      "sourceMeta": {
+        "title": "Diamond Plate 008 C, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/DiamondPlate008C",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
+      "sourceMeta": {
+        "title": "Diamond Plate 008 C, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/DiamondPlate008C",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Fabric026/Fabric026_Color.jpg",
+      "sourceMeta": {
+        "title": "Fabric 026, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Fabric026",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Fabric026/Fabric026_NormalGL.jpg",
+      "sourceMeta": {
+        "title": "Fabric 026, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Fabric026",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+      "sourceMeta": {
+        "title": "Fingerprints 008, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Fingerprints008",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.75 x 0.75 m"
+      }
+    },
+    {
+      "relPath": "textures/Grass004/Grass004_Color.jpg",
+      "sourceMeta": {
+        "title": "Grass 004, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Grass004",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.40 x 1.40 m"
+      }
+    },
+    {
+      "relPath": "textures/Grass004/Grass004_NormalGL.jpg",
+      "sourceMeta": {
+        "title": "Grass 004, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Grass004",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.40 x 1.40 m"
+      }
+    },
+    {
+      "relPath": "textures/gravel_ground_01/gravel_ground_01_arm_2k.jpg",
+      "sourceMeta": {
+        "title": "Gravel Ground 01, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/gravel_ground_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/gravel_ground_01/gravel_ground_01_diff_2k.jpg",
+      "sourceMeta": {
+        "title": "Gravel Ground 01, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/gravel_ground_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/gravel_ground_01/gravel_ground_01_nor_gl_2k.jpg",
+      "sourceMeta": {
+        "title": "Gravel Ground 01, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/gravel_ground_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/grey_roof_01/grey_roof_01_arm_2k.jpg",
+      "sourceMeta": {
+        "title": "Grey Roof 01, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/grey_roof_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "8.00 x 8.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/grey_roof_01/grey_roof_01_diff_2k.jpg",
+      "sourceMeta": {
+        "title": "Grey Roof 01, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/grey_roof_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "8.00 x 8.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/grey_roof_01/grey_roof_01_nor_gl_2k.jpg",
+      "sourceMeta": {
+        "title": "Grey Roof 01, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/grey_roof_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "8.00 x 8.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/hangar_concrete_floor/hangar_concrete_floor_arm_2k.jpg",
+      "sourceMeta": {
+        "title": "Hangar Concrete Floor, 2k",
+        "author": "Dimitrios Savva",
+        "url": "https://polyhaven.com/a/hangar_concrete_floor",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/hangar_concrete_floor/hangar_concrete_floor_diff_2k.jpg",
+      "sourceMeta": {
+        "title": "Hangar Concrete Floor, 2k",
+        "author": "Dimitrios Savva",
+        "url": "https://polyhaven.com/a/hangar_concrete_floor",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/hangar_concrete_floor/hangar_concrete_floor_nor_gl_2k.jpg",
+      "sourceMeta": {
+        "title": "Hangar Concrete Floor, 2k",
+        "author": "Dimitrios Savva",
+        "url": "https://polyhaven.com/a/hangar_concrete_floor",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/leather_white/leather_white_arm_2k.jpg",
+      "sourceMeta": {
+        "title": "Leather White, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/leather_white",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.30 x 0.30 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/leather_white/leather_white_nor_gl_2k.jpg",
+      "sourceMeta": {
+        "title": "Leather White, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/leather_white",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.30 x 0.30 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/Metal009/Metal009_NormalGL.jpg",
+      "sourceMeta": {
+        "title": "Metal 009, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Metal009",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Metal009/Metal009_Roughness.jpg",
+      "sourceMeta": {
+        "title": "Metal 009, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Metal009",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Metal012/Metal012_Roughness.jpg",
+      "sourceMeta": {
+        "title": "Metal 012, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Metal012",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+      "sourceMeta": {
+        "title": "Oak Veneer 01, 2k",
+        "author": "Jenelle van Heerden",
+        "url": "https://polyhaven.com/a/oak_veneer_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.83 x 1.83 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg",
+      "sourceMeta": {
+        "title": "Oak Veneer 01, 2k",
+        "author": "Jenelle van Heerden",
+        "url": "https://polyhaven.com/a/oak_veneer_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.83 x 1.83 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+      "sourceMeta": {
+        "title": "Plastic 013 A",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Plastic013A",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/plywood/plywood_diff_1k.jpg",
+      "sourceMeta": {
+        "title": "Plywood, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/plywood",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.50 x 0.50 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/plywood/plywood_nor_gl_1k.jpg",
+      "sourceMeta": {
+        "title": "Plywood, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/plywood",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.50 x 0.50 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/red_brick_03/red_brick_03_arm_2k.jpg",
+      "sourceMeta": {
+        "title": "Red Brick 03, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/red_brick_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/red_brick_03/red_brick_03_diff_2k.jpg",
+      "sourceMeta": {
+        "title": "Red Brick 03, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/red_brick_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/red_brick_03/red_brick_03_nor_gl_2k.jpg",
+      "sourceMeta": {
+        "title": "Red Brick 03, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/red_brick_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/Rubber004/Rubber004_NormalGL.jpg",
+      "sourceMeta": {
+        "title": "Rubber 004, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Rubber004",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.75 x 0.75 m"
+      }
+    },
+    {
+      "relPath": "textures/Rubber004/Rubber004_Roughness.jpg",
+      "sourceMeta": {
+        "title": "Rubber 004, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Rubber004",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.75 x 0.75 m"
+      }
+    },
+    {
+      "relPath": "textures/Terrazzo013/Terrazzo013_Color.jpg",
+      "sourceMeta": {
+        "title": "Terrazzo 013, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Terrazzo013",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Terrazzo013/Terrazzo013_Roughness.jpg",
+      "sourceMeta": {
+        "title": "Terrazzo 013, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Terrazzo013",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    }
+  ]
+}

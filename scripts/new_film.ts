@@ -27,8 +27,8 @@ const HELP = `A new film from a template, from the repo root: copies templates/<
   --template film       Minecraft film (legacy): mc-actor, mc-assets, block models, the Minecraft vault
   --world <place>       real-film that opens inside a finished place of packages/film-worlds, with its light, look and
                         files (${WORLDS.join(", ")}); then change src/world.ts, cameras and acting
-  --area <names>        with --world airport: only these areas, comma-separated; brings only their files and opens with
-                        one shot in each
+  --area <names>        with --world airport|korea-border: only these areas, comma-separated; brings only their files
+                        and opens with one shot in each
 Example: bun run new-film river-crossing | bun run new-film cave-escape 47920 --template film
   bun run new-film lunch-rush --world grand-buffet
   bun run new-film the-theft --world airport --area house,baggage

@@ -2526,7 +2526,7 @@ function details(x: Entry): string[] {
         out.push(
           `new film: bun run new-film <name> --world ${d.world} --area ${d.areaName}`,
           `files: bun run real-asset pack install ${d.world} --area ${d.areaName} --film films/<name>`,
-          `use: import { buildAirport } from "film-worlds/${d.world}"; const place = await buildAirport(renderer, { areas: ["${d.areaName}"], people: true });`,
+          `use: import { ${d.world === "korea-border" ? "buildKoreaBorder" : "buildAirport"} } from "film-worlds/${d.world}"; const place = await ${d.world === "korea-border" ? "buildKoreaBorder" : "buildAirport"}(renderer, { areas: ["${d.areaName}"], people: true });`,
         );
       } else if (scopeName === "film-worlds") {
         out.push(
