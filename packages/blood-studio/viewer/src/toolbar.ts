@@ -7,13 +7,13 @@ const STYLE = `
 .bv-tools{position:absolute;inset:8px 8px auto;display:none;gap:6px;align-items:flex-start;pointer-events:none;color-scheme:dark;color:${LOOK.ink};font:12px/1 system-ui,sans-serif}
 .bv-tools>*{pointer-events:auto}
 .bv-tools button{all:unset;box-sizing:border-box;height:28px;padding:0 10px;display:grid;place-items:center;border-radius:7px;cursor:pointer;color:${LOOK.ink};transition:background .12s,color .12s}
-.bv-tools button:hover{background:#ffffff1c;color:${LOOK.bright}}
+@media (hover:hover){.bv-tools button:hover{background:#ffffff1c;color:${LOOK.bright}}}
 .bv-tools button[aria-pressed=true],.bv-tools button[aria-expanded=true]{background:${LOOK.accent};color:${LOOK.bright}}
 .bv-tools :focus-visible{outline:2px solid ${LOOK.focus};outline-offset:1px}
 .bv-group{display:flex;gap:2px;border-radius:7px;background:${LOOK.shade}cc}
 .bv-right{margin-left:auto}
 @media (max-width:480px){.bv-tools{gap:4px}.bv-tools .bv-group button{padding:0 5px}}
-.bv-sheet{position:absolute;top:36px;right:0;width:min(280px,100%);max-height:var(--bv-room);overflow:auto;box-sizing:border-box;padding:12px 14px;border-radius:10px;background:${LOOK.sheet}f2;box-shadow:0 8px 28px #0008}
+.bv-sheet{position:absolute;top:36px;right:0;width:min(280px,100%);max-height:var(--bv-room);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:12px 14px;border-radius:10px;background:${LOOK.sheet}f2;box-shadow:0 8px 28px #0008}
 .bv-sheet{transform-origin:top right;transition:opacity .2s ease-out,scale .2s ease-out,display .2s allow-discrete}
 .bv-sheet[hidden]{display:none;opacity:0;scale:.97;pointer-events:none;transition-duration:.15s}
 @starting-style{.bv-sheet:not([hidden]){opacity:0;scale:.97}}
@@ -60,6 +60,8 @@ function rowFor(control: Control, set: (value: number | string | boolean) => voi
   }
   const output = document.createElement("output");
   input.type = "range";
+  // The label itself names `output`, which comes first in it.
+  input.setAttribute("aria-label", control.label);
   input.min = String(control.min);
   input.max = String(control.max);
   input.step = String(control.step);
