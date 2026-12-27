@@ -135,7 +135,7 @@ if job.get("sun"):
     shine(lamp, s["to"])
 for s in job.get("spots", []):
     lamp = bpy.data.lights.new("spot", "SPOT")
-    lamp.energy, lamp.color, lamp.spot_size, lamp.spot_blend, lamp.shadow_soft_size = 4 * np.pi * s["candela"], s["colour"], 2 * s["angle"], 0.6, 0.2 if s.get("shadow", True) else 0.015
+    lamp.energy, lamp.color, lamp.spot_size, lamp.spot_blend, lamp.shadow_soft_size = 4 * np.pi * s["candela"], s["colour"], 2 * s["angle"], 0.6, s.get("soft", 0.2 if s.get("shadow", True) else 0.015)
     shine(lamp, [a - b for a, b in zip(s["at"], s["to"])], s["at"])
 
 size = job["size"]

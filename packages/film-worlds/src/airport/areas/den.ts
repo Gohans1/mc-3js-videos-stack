@@ -26,8 +26,9 @@ const outside = Object.fromEntries(
   }),
 ) as Record<Daylight, SkyLight>;
 
-const STREET_SPOT = { at: [8, 3.4, -9] as [number, number, number], to: [2.1, 1.4, 0] as [number, number, number], candela: 18, colour: [1, 0.78, 0.5] as [number, number, number], angle: 0.26 };
+const STREET_SPOT = { at: [7, 3.4, -9] as [number, number, number], to: [1.6, 0.6, 2.4] as [number, number, number], candela: 18, colour: [1, 0.78, 0.5] as [number, number, number], angle: 0.26, soft: 0.005 };
 const DESK_SPOT = { at: [0.12, 1.14, 2.6] as [number, number, number], to: [0.12, 0.74, 2.6] as [number, number, number], candela: 3.5, colour: [1, 0.82, 0.6] as [number, number, number], angle: 0.75 };
+const FILL_SPOT = { at: [0.6, 1.3, 2.4] as [number, number, number], to: [1.16, 1.2, 1.95] as [number, number, number], candela: 0.5, colour: [1, 0.85, 0.7] as [number, number, number], angle: 0.5, soft: 0.02 };
 
 export const DEN_SPEC: AreaSpec = {
   name: "den",
@@ -38,7 +39,7 @@ export const DEN_SPEC: AreaSpec = {
   dark: 10,
   live: { centre: [2, 0, -14], radius: 26 },
   outside: { ...outside, night: { ...outside.night, sky: { ...OUTSIDE.night.sky!, strength: 0.05 }, spots: [STREET_SPOT, DESK_SPOT] } },
-  darkSpots: [STREET_SPOT],
+  darkSpots: [FILL_SPOT],
 };
 
 const { width: W, depth: D, height: H } = DEN;

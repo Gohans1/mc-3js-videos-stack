@@ -73,11 +73,11 @@ interface Clock {
   night: number;
 }
 
-function landAndWater(material: THREE.MeshStandardMaterial, patch: THREE.Vector4, clock: Clock) {
+function landAndWater(material: THREE.MeshStandardMaterial, patch: THREE.Vector4, clock: Clock, water: THREE.Color) {
   addMaterialHook(material, {
     id: "airport-aerial",
     key: "airport-aerial",
-    uniforms: { uPatch: { value: patch }, uNight: { value: clock.night }, uSeaTime: clock.time },
+    uniforms: { uPatch: { value: patch }, uNight: { value: clock.night }, uSeaTime: clock.time, uWater: { value: water } },
     onBeforeCompile(shader) {
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nattribute float aHouse; uniform vec4 uPatch; varying vec3 vLand; varying float vHouse;")
@@ -90,7 +90,7 @@ vEmissiveMapUv = vec2(vLand.x, -vLand.z) / uPatch.w + 0.5;
 #endif`);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>
-uniform float uNight; uniform float uSeaTime; varying vec3 vLand; varying float vHouse;
+uniform float uNight; uniform float uSeaTime; uniform vec3 uWater; varying vec3 vLand; varying float vHouse;
 float landHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float landBox(float x, float a, float b, float w) { return smoothstep(a - w, a + w, x) * (1.0 - smoothstep(b - w, b + w, x)); }
 float seaHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
@@ -134,6 +134,8 @@ if (wall > 0.0) {
     g += seaNoise(vLand.xz * k + dir * uSeaTime * (0.25 + 0.2 * float(o))).yz * 0.05 * (1.0 - smoothstep(0.25, 0.9, pix * k)); }
   vec3 wave = normalize((viewMatrix * vec4(normalize(vec3(-g.x, 1.0, -g.y)), 0.0)).xyz);
   normal = normalize(mix(wave, solid, land)); }`)
+        .replace("#include <tonemapping_fragment>", `gl_FragColor.rgb = mix(uWater, gl_FragColor.rgb, land);
+#include <tonemapping_fragment>`)
         .replace("#include <emissivemap_fragment>", `#ifdef USE_EMISSIVEMAP
 totalEmissiveRadiance *= texture2D(emissiveMap, vEmissiveMapUv).rgb * (diffuseColor.rgb * 1.4 + 0.05) * (1.0 - wall);
 #endif
@@ -282,6 +284,7 @@ function traffic(routes: readonly Route[], night: number) {
 export async function aerial(night = 0, sunset = false) {
   await MeshoptDecoder.ready;
   const clock: Clock = { time: { value: 0 }, night };
+  const water = night ? new THREE.Color(0.003, 0.006, 0.008) : sunset ? new THREE.Color(0.075, 0.12, 0.13) : new THREE.Color(0.058, 0.137, 0.155);
   const group = new THREE.Group();
   group.name = "ground from the air";
   group.rotation.y = TURN;
@@ -302,7 +305,7 @@ export async function aerial(night = 0, sunset = false) {
           m.emissiveMap = light;
           m.emissive.setScalar(night * 0.12);
         }
-        landAndWater(m, new THREE.Vector4((i % halves) * size - land.metres / 2, Math.floor(i / halves) * size - land.metres / 2, size, land.metres), clock);
+        landAndWater(m, new THREE.Vector4((i % halves) * size - land.metres / 2, Math.floor(i / halves) * size - land.metres / 2, size, land.metres), clock, water);
         return m;
       });
       for (const { x, z, g } of land.tiles) {

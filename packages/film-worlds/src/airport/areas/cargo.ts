@@ -16,6 +16,19 @@ import { text } from "../signs";
 
 export const CARGO = { width: 40, depth: 30, height: 8, yard: -1.15, docks: [10, 14.5, 19, 23.5], truckAt: 19 } as const;
 
+const NIGHT_SPOTS: NonNullable<AreaSpec["outside"]["night"]>["spots"] = [
+  ...[6.5, 16.5].flatMap((x) => [
+    { at: [x, 5.2, -3.5] as [number, number, number], to: [x, 0, 3] as [number, number, number], candela: 550, colour: [1, 0.92, 0.8] as [number, number, number], angle: 0.8 },
+    { at: [x, 5.2, -3.5] as [number, number, number], to: [x, 0, -8] as [number, number, number], candela: 450, colour: [1, 0.92, 0.8] as [number, number, number], angle: 0.9 },
+  ]),
+  ...[-2, 9, 20, 31].map((x) => ({ at: [x, 5.8, 58.5] as [number, number, number], to: [x + 1, 0, 32] as [number, number, number], candela: 400, colour: [1, 0.93, 0.8] as [number, number, number], angle: 0.8 })),
+];
+const DARK_SPOTS: NonNullable<AreaSpec["outside"]["night"]>["spots"] = [
+  ...[6.5, 16.5].map((x) => ({ at: [x, 5.2, -3.5] as [number, number, number], to: [x, 0, 3] as [number, number, number], candela: 300, colour: [1, 0.92, 0.8] as [number, number, number], angle: 0.8 })),
+  ...[9, 20].map((x) => ({ at: [x, 5.8, 58.5] as [number, number, number], to: [x + 1, 0, 32] as [number, number, number], candela: 250, colour: [1, 0.93, 0.8] as [number, number, number], angle: 0.8 })),
+  ...[[12, 12], [28, 24]].map(([x, z]) => ({ at: [x!, 7.2, z!] as [number, number, number], to: [x!, 0, z!] as [number, number, number], candela: 220, colour: [1, 0.9, 0.75] as [number, number, number], angle: 1.1 })),
+];
+
 export const CARGO_SPEC: AreaSpec = {
   name: "cargo",
   room: { min: [0, 0, 0], max: [CARGO.width, CARGO.height, CARGO.depth] },
@@ -26,17 +39,12 @@ export const CARGO_SPEC: AreaSpec = {
   exposure: { day: 1, sunset: 1.1, night: 1.25 },
   dark: 2.2,
   live: { centre: [20, 2, 28], radius: 34 },
+  darkSpots: DARK_SPOTS,
   outside: {
     ...OUTSIDE,
     night: {
       ...OUTSIDE.night,
-      spots: [
-        ...[6.5, 16.5].flatMap((x) => [
-          { at: [x, 5.2, -1.5] as [number, number, number], to: [x, 0, 5] as [number, number, number], candela: 1800, colour: [1, 0.92, 0.8] as [number, number, number], angle: 0.85 },
-          { at: [x, 5.2, -1.5] as [number, number, number], to: [x, 0, -7] as [number, number, number], candela: 1500, colour: [1, 0.92, 0.8] as [number, number, number], angle: 0.9 },
-        ]),
-        ...[-2, 9, 20, 31].map((x) => ({ at: [x, 5.8, 58.5] as [number, number, number], to: [x + 1, 0, 32] as [number, number, number], candela: 2400, colour: [1, 0.93, 0.8] as [number, number, number], angle: 0.8 })),
-      ],
+      spots: NIGHT_SPOTS,
       haze: { colour: "#07090d", density: 0.0014 },
     },
   },
