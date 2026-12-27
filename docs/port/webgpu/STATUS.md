@@ -2,11 +2,18 @@
 
 Split off from the Blood port on 2026-12-26, see `CHARTER.md` beside this file. Full effort, no hurry (owner, 2026-12-26): heavy jobs fill each gap in which no Blood job is ready.
 
-**2026-12-27 14:47, solo mode (owner's order):** one orchestrator alone does everything here too: no subagents, no reviewers. Every place below that asks for workers, seats or reviewers now means the self-check in `docs/port/CHARTER.md` (whole diff read as a stranger, check, lint, tests, comparison with the original, the real program tried).
+**2026-12-27 14:47, solo mode (owner's order):** one orchestrator alone does everything here too: no reviewers, and one subagent only for Blood and Bloodshot issue drafts. Every place below that asks for workers, seats or reviewers now means the self-check in `docs/port/CHARTER.md` (whole diff read as a stranger, check, lint, tests, comparison with the original, the real program tried).
 
 **2026-12-27, the owner on Live Studio:** it stays as it is (JavaScript, WebGL stage) and nobody ports it. If rendering films with WebGPU cannot work without a change in Live Studio, the change is not made: this board gets the place, the reason and the smallest fix, and the owner is told in the thread. Formulas are written in WGSL; light, shadow, material and post in TSL; no GLSL stays on this branch.
 
 **Next steps:** 1 golden: find why 265 scenes fail before another capture; 2 gpu-core: run its 28 steps, then the self-check; 3 `light-truth` (charter) before any other picture category; 4 shader-skill: run, then the self-check; 5 the rest below.
+
+**Still missing (owner's list, 2026-12-27):**
+
+- `webgpu-port` is still on three.js 0.187.0; 0.188.0 is only on the unmerged gpu-core branch.
+- `light-truth`, the comparison of old and new light, has not run: do it as soon as gpu-core is merged and send the pictures to the owner. Without them nobody says WebGPU passes.
+- About 124 files on `webgpu-port` still hold old GLSL.
+- The reference repositories are surveyed, but most of the items found are not done (they wait for gpu-core). The owner's list ended in "Load more" and may be incomplete: ask this in the final report.
 
 ## Wave 0, started 2026-12-25
 
