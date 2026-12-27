@@ -104,6 +104,7 @@ priv fn shell_word(path: str) -> str {
 priv fn search_all(typed: Vec<str>, count: Option<u64>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks, web.Net } fails { args.Halt, Fault } {
     let s = search_of(typed)?
     let f = freesound()?
+    let previews = preview_folder()
     let first: Option<u64> = .None
     let ranks: Vec<str> = []
     let sample = ""
@@ -121,12 +122,14 @@ priv fn search_all(typed: Vec<str>, count: Option<u64>) needs { std.sys.Clock, s
         while i < found.len() {
             // Three previews at a time, each line printed as soon as those are there.
             let links: Vec<Option<str>> = [if k < found.len() { found[k].mp3.clone() } else { Option<str>.None } for k in i..i + 3]
-            let (a, b, c) = all { f.saved(links[0]), f.saved(links[1]), f.saved(links[2]) }
+            let (l0, l1, l2) = (links.get_cloned(0) ?? Option<str>.None, links.get_cloned(1) ?? Option<str>.None, links.get_cloned(2) ?? Option<str>.None)
+            let (a, b, c) = all { f.saved_in(l0.clone(), previews.clone()), f.saved_in(l1.clone(), previews.clone()), f.saved_in(l2.clone(), previews.clone()) }
             let got: Vec<Option<str>> = [a, b, c]
             for k in 0..std.num.min(3, found.len() - i) {
                 let h = found[i + k].clone()
-                say("${h.id} | ${h.title} | ${py.number(h.seconds)} | ${h.downloads} | ${got[k] ?? "no preview"}")
-                if got[k] is .Some(path) { paths.push(shell_word(path)) }
+                let preview = got.get_cloned(k) ?? Option<str>.None
+                say("${h.id} | ${h.title} | ${py.number(h.seconds)} | ${h.downloads} | ${preview ?? "no preview"}")
+                if preview is .Some(path) { paths.push(shell_word(path)) }
             }
             i += 3
         }

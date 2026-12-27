@@ -45,7 +45,7 @@ pub fn Playing.during(mut p: Playing, from: f64, to: f64) -> Vec<str> needs { st
 }
 
 /// `bun run at` still runs on Bun: it reads the film's own code.
-priv fn rows_at(film: str, second: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+priv fn rows_at(film: str, second: str) -> Vec<str> needs { std.sys.Fs, std.sys.Process } {
     if second.is_empty() { return [] }
     let .Ok(root) = (try repo.root()) else { return [] }
     let cmd = std.sys.command("bun")

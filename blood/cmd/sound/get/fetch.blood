@@ -31,11 +31,18 @@ priv fn Freesound.preview(f: Freesound, listed: str) -> str fails { Fault } {
     fail Fault { why: "unexpected preview audio URL: $mp3" }
 }
 
+/// Where previews are kept between runs, outside the film.
+pub fn preview_folder() -> str needs { std.sys.Env } { js.path.resolve(std.sys.temp_dir(), "sfx-previews") }
+
 /// Where a preview is kept between runs, outside the film.
 priv fn preview_file(mp3: str) -> str needs { std.sys.Env } fails { Fault } {
+    preview_file_in(mp3, preview_folder())?
+}
+
+priv fn preview_file_in(mp3: str, folder: str) -> str fails { Fault } {
     let name = js.path.name(mp3)
     if !is_pin_name(name) { fail Fault { why: "unexpected preview audio name: $mp3" } }
-    js.path.resolve(js.path.resolve(std.sys.temp_dir(), "sfx-previews"), name)
+    js.path.resolve(folder, name)
 }
 
 priv fn has_bytes(path: str) -> bool needs { std.sys.Fs } { try { stamp_of(path)?.size > 0 } catch { std.sys.IoError { .. } => false } }
@@ -53,10 +60,15 @@ priv fn bring(url: str, to: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.
 
 /// The saved preview of a hit, or `None` when it cannot be had.
 pub fn Freesound.saved(f: Freesound, listed: Option<str>) -> Option<str> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, web.Net } {
+    f.saved_in(listed, preview_folder())
+}
+
+/// The saved preview of a hit in `folder`, or `None` when it cannot be had; no `Env`, so workers may call it.
+pub fn Freesound.saved_in(f: Freesound, listed: Option<str>, folder: str) -> Option<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, web.Net } {
     let .Some(link) = listed else { return .None }
     try {
         let mp3 = f.preview(link)?
-        let to = preview_file(mp3)?
+        let to = preview_file_in(mp3, folder)?
         if has_bytes(to) || bring(mp3, to)? { .Some(js.path.posix(to)) } else { .None }
     } catch { Fault { .. } => .None }
 }
