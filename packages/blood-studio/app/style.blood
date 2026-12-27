@@ -112,6 +112,8 @@ pub struct Palette {
     /// A text field inside a box; without a colour of its own the theme gives it one.
     pub field: ui.StyleId
     pub toast: ui.StyleId
+    /// One with something to press on it.
+    pub toast_solid: ui.StyleId
     /// The box of a note nobody can write in now: outlined, not coloured alone.
     pub locked: ui.StyleId
     pub banner: ui.StyleId
@@ -125,6 +127,8 @@ pub struct Palette {
     pub body: ui.StyleId
     pub soft: ui.StyleId
     pub small: ui.StyleId
+    pub small_ink: ui.StyleId
+    pub small_soft: ui.StyleId
     pub small_right: ui.StyleId
     /// Small text on what is chosen.
     pub small_on: ui.StyleId
@@ -195,6 +199,7 @@ pub fn palette(s: app.Model, mut v: ui.View<app.Msg>) -> app.Palette {
         box: v.style(ui.Style { bg: .Some(rgb(c.raised)), radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.edge)), ..letters(app.BODY, c.ink) })
         field: v.style(ui.Style { bg: .Some(rgb(c.raised)), radius: RADIUS, ..letters(app.BODY, c.ink) })
         toast: v.style(ui.Style { bg: .Some(rgb(c.held)), radius: RADIUS, overlay: true, blocks_input: false, fade_enter: true, fade_exit: true, shadow_blur: 24.0, shadow_dy: 6.0, shadow_alpha: 0.5, transition: swift })
+        toast_solid: v.style(ui.Style { bg: .Some(rgb(c.held)), radius: RADIUS, overlay: true, blocks_input: true, fade_enter: true, fade_exit: true, shadow_blur: 24.0, shadow_dy: 6.0, shadow_alpha: 0.5, transition: swift })
         locked: v.style(ui.Style { bg: .Some(rgb(c.ground)), radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.warning)), ..letters(app.BODY, c.ink) })
         banner: v.style(ui.Style { bg: .Some(rgb(c.warning_ground)) })
         closed: v.style(ui.Style { radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.edge)) })
@@ -206,6 +211,8 @@ pub fn palette(s: app.Model, mut v: ui.View<app.Msg>) -> app.Palette {
         body: v.style(letters(app.BODY, c.ink))
         soft: v.style(letters(app.BODY, c.soft))
         small: v.style(letters(app.SMALL, c.faint))
+        small_ink: v.style(letters(app.SMALL, c.ink))
+        small_soft: v.style(letters(app.SMALL, c.soft))
         small_on: v.style(letters(app.SMALL, c.soft))
         small_right_on: v.style(ui.Style { text_align: .Some(.Right), ..letters(app.SMALL, c.soft) })
         small_link: v.style(ui.Style { hover_color: .Some(rgb(c.ink)), inherit_hover: true, ..letters(app.SMALL, c.faint) })

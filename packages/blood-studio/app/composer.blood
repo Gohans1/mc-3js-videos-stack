@@ -1,0 +1,225 @@
+/// The note being written: beside its pin where there is room, else from the lower edge.
+namespace app
+
+const COMPOSER_W: f32 = 384.0
+const COMPOSER_IN: f32 = 12.0
+const PART_GAP: f32 = 10.0
+/// Topics that show before somebody asks for all of them.
+const FIRST_TOPICS: u64 = 5
+
+priv enum Part {
+    Head
+    Words
+    Tools
+    Marks { line: str }
+    Pictures
+    Topics { list: Vec<app.Choice> }
+    Rating
+    More { list: Vec<app.Choice> }
+    Templates { list: Vec<app.Choice> }
+    Ends
+}
+
+/// The note with one choice changed.
+priv fn felt(s: app.Model, change: |mut notes.Feedback|) -> room.Act {
+    let next = s.room.writer.feedback.clone()
+    change(mut next)
+    .Feel { feedback: next }
+}
+
+priv fn topic_choices(s: app.Model) -> Vec<app.Choice> {
+    let f: view notes.Feedback = s.room.writer.feedback
+    let open = s.room.open.contains("topics")
+    let out: Vec<app.Choice> = []
+    let left: u64 = 0
+    let all = notes.topics()
+    for i in 0..all.len() {
+        let key = all[i].key.clone()
+        let on = f.topics.contains(key)
+        if i >= FIRST_TOPICS && !on && !open { left += 1; continue }
+        out.push(app.Choice { label: all[i].label.clone(), on, letter: std.text.upper(all[i].letter), act: felt(s, |mut f| { f.toggle_topic(key) }) })
+    }
+    if left > 0 || open { out.push(app.Choice { label: if open { "Fewer topics" } else { "More topics ($left)" }, act: .Toggle { part: "topics" } }) }
+    out
+}
+
+priv fn about_choices(s: app.Model) -> Vec<app.Choice> {
+    let f: view notes.Feedback = s.room.writer.feedback
+    let category = s.room.sides().category.clone()
+    let reference = f.is_reference(category)
+    let out: Vec<app.Choice> = [app.Choice { label: "Reference focus", on: reference, letter: "G", act: felt(s, |mut f| { f.toggle_reference(category) }) }]
+    if !reference {
+        for pair in notes.directions() {
+            let on = f.direction == pair.0
+            out.push(app.Choice { label: pair.1.clone(), on, act: felt(s, |mut f| { f.direction = if on { "" } else { pair.0.clone() } }) })
+        }
+    }
+    out.push(app.Choice { label: "Key action", on: f.key_action, act: felt(s, |mut f| { f.key_action = !f.key_action }) })
+    out
+}
+
+priv fn template_choices(s: app.Model) -> Vec<app.Choice> {
+    let out: Vec<app.Choice> = []
+    for pair in notes.reference_templates() {
+        let on = s.room.writer.feedback.template == pair.0
+        out.push(app.Choice { label: pair.1.clone(), on, act: felt(s, |mut f| { f.template = if on { "" } else { pair.0.clone() } }) })
+    }
+    out
+}
+
+priv fn composer_parts(s: app.Model, frame: app.FilmFrame) -> Vec<Part> {
+    let r: view room.Writer = s.room.writer
+    if r.mode == .Edit { return [.Head, .Words, .Ends] }
+    // On a small screen the picture has to be seen while somebody draws on it.
+    if !frame.wide && r.tool.is_some() { return [.Tools, .Ends] }
+    let out: Vec<Part> = [.Head, .Words, .Tools]
+    let marks = ink.summary(r.marks)
+    if !marks.is_empty() { out.push(.Marks { line: marks }) }
+    if !r.refs.is_empty() { out.push(.Pictures) }
+    out.push(.Topics { list: topic_choices(s) })
+    out.push(.Rating)
+    out.push(.More { list: about_choices(s) })
+    if r.feedback.is_reference(s.room.sides().category) { out.push(.Templates { list: template_choices(s) }) }
+    out.push(.Ends)
+    out
+}
+
+priv fn part_h(s: app.Model, part: Part, w: f32) -> f32 {
+    match part {
+        .Head => 24.0
+        .Words => 84.0
+        .Tools | .Ends => icon_size(s)
+        .Marks { .. } => 16.0
+        .Pictures => 60.0
+        .Topics { list } | .More { list } | .Templates { list } => choices_h(s, list, w)
+        .Rating => 18.0 + button_h(s)
+    }
+}
+
+/// Where a note of `w` by `h` stands beside the pin at `x` and `y`, inside `stage`.
+pub fn beside_pin(stage: ui.Rect, x: f32, y: f32, w: f32, h: f32) -> ui.Rect {
+    let (pad, gap): (f32, f32) = (8.0, 16.0)
+    let (left, right) = (stage.x + pad, stage.x + stage.w - pad)
+    let top = stage.y + pad
+    let bottom = std.num.max(stage.y + stage.h - pad - h, top)
+    let (fits_right, fits_left) = (x + gap + w <= right, x - gap - w >= left)
+    if fits_right && (x <= stage.x + stage.w * 0.58 || !fits_left) { return rect(x + gap, std.num.clamp(y - 28.0, top, bottom), w, h) }
+    if fits_left { return rect(x - gap - w, std.num.clamp(y - 28.0, top, bottom), w, h) }
+    let across = std.num.clamp(x - w / 2.0, left, std.num.max(right - w, left))
+    let (under, over) = (y + 44.0, y - 44.0 - h)
+    rect(across, if under <= bottom { under } else if over >= top { over } else { bottom }, w, h)
+}
+
+pub fn composer(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, frame: app.FilmFrame, width: f32, height: f32) {
+    let r: view room.Writer = s.room.writer
+    if r.mode == .Closed { return }
+    let outer = if frame.wide { std.num.min(COMPOSER_W, frame.stage.w - 16.0) } else { width }
+    let w = outer - COMPOSER_IN * 2.0
+    let parts = composer_parts(s, frame)
+    let tall = COMPOSER_IN * 2.0 - PART_GAP
+    for part in parts { tall += part_h(s, part, w) + PART_GAP }
+    let h = std.num.min(tall, if frame.wide { frame.stage.h - 16.0 } else { std.f32.round(height * 0.75) })
+    let place = if !frame.wide { rect(0.0, height - h, width, h) } else if r.pin is .Some(pin) {
+        beside_pin(frame.stage, frame.picture.x + pin.at.x.to_f32() * frame.picture.w, frame.picture.y + pin.at.y.to_f32() * frame.picture.h, outer, h)
+    } else { rect(frame.stage.x + frame.stage.w - outer - 8.0, frame.stage.y + 8.0, outer, h) }
+    let ends_h = icon_size(s)
+    put_at(mut v, "composer", place, own.sheet, |mut v| {
+        v.col("whole", ui.Box { h: .Fill }, |mut v| {
+            v.scroll("body", ui.Box { h: .Fixed(h - ends_h - COMPOSER_IN - PART_GAP), gap: PART_GAP, pad: insets(COMPOSER_IN, COMPOSER_IN, COMPOSER_IN, 0.0) }, |mut v| {
+                for i in 0..parts.len() {
+                    if parts[i] is .Ends { continue }
+                    v.row_ix(i, ui.Box { h: .Fixed(part_h(s, parts[i], w)) }, |mut v| { part_view(s, mut v, look, own, parts[i], w) })
+                }
+            })
+            // What sends it stays in sight.
+            v.row("ends", ui.Box { h: .Fill, pad: insets(COMPOSER_IN, PART_GAP, COMPOSER_IN, COMPOSER_IN) }, |mut v| { composer_ends(s, mut v, look) })
+        })
+    })
+}
+
+priv fn composer_title(s: app.Model) -> str {
+    let r: view room.Writer = s.room.writer
+    let shot = ""
+    if s.room.sides().category != "reference" { for i in 0..s.room.film.shots.len() { if s.room.film.shots[i].t <= r.t + 0.001 { shot = "Shot ${i + 1}" } } }
+    joined([if r.mode == .Edit { "Editing note" } else { "New note" }, ink.clock(r.t), shot])
+}
+
+priv fn composer_ends(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette) {
+    let r: view room.Writer = s.room.writer
+    let label = if r.mode == .Saving { "Saving…" } else if r.mode == .Edit { "Save" } else { "Add note" }
+    let save_w = s.fonts.width("Add note", app.STRONG) + 36.0
+    v.row("buttons", ui.Box { h: .Fill, gap: 8.0, align: .Center }, |mut v| {
+        if s.room.can_write && r.mode != .Saving { v.button_box("save", label, .Fixed(save_w), .Fill, look.accent, .Film(.Save)) } else {
+            v.row("save", ui.Box { w: .Fixed(save_w), h: .Fill, align: .Center, style: look.closed }, |mut v| { v.text_box("label", label, .Fill, .Fixed(18.0), look.closed_text) })
+        }
+        v.button_box("cancel", "Cancel", .Fixed(74.0), .Fill, look.quiet, .CloseNote)
+        v.spacer("rest", .Fill, .Fill)
+        let hint = if r.mode == .Edit { "Replaces the old text" } else if s.room.phone { "" } else { "Enter saves" }
+        if !hint.is_empty() { v.text_box("hint", hint, .Fixed(s.fonts.width(hint, app.SMALL) + 2.0), .Fixed(16.0), look.small) }
+    })
+}
+
+priv fn composer_tools(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook) {
+    let r: view room.Writer = s.room.writer
+    let size = icon_size(s)
+    let tools: Vec<(ink.Kind, app.Sign, str)> = [(.Pen, .Pen, "Draw freely"), (.Arrow, .Arrow, "Draw an arrow"), (.Box, .Box, "Draw a box"), (.Path, .Path, "Mark a path over time")]
+    v.row("tools", ui.Box { h: .Fill, gap: 4.0 }, |mut v| {
+        for tool in tools {
+            let on = r.tool == .Some(tool.0)
+            let next: Option<ink.Kind> = if on { .None } else { .Some(tool.0) }
+            sign_button(mut v, tool.2, tool.1, tool.2, size, if on { look.accent } else { look.button }, if on { own.on_accent } else { own.ink }, .Film(.Tool { kind: next }))
+        }
+        if !r.marks.is_empty() {
+            sign_button(mut v, "undo", .Undo, "Take back the last stroke", size, look.quiet, own.ink, .Film(.UndoMark))
+            sign_button(mut v, "clear", .Trash, "Remove every stroke", size, look.quiet, own.ink, .Film(.ClearMarks))
+        }
+        v.spacer("rest", .Fill, .Fill)
+        if r.refs.len() < room.MOST_PICTURES { word_button(mut v, "picture", .Picture, "Picture", s.fonts.width("Picture", app.BODY) + 40.0, size, look.quiet, look.body, own.ink, .Film(.Choose)) }
+    })
+}
+
+priv fn composer_pictures(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32) {
+    let refs: view Vec<str> = s.room.writer.refs
+    let each = std.num.min((w - 5.0 * 6.0) / 6.0, 60.0)
+    v.row("pictures", ui.Box { h: .Fill, gap: 6.0 }, |mut v| {
+        for i in 0..refs.len() {
+            v.stack_ix(i, ui.Box { w: .Fixed(each), h: .Fill, style: look.picture }, |mut v| {
+                v.on_click(.Film(.DropPicture { at: i }))
+                v.describe(0u8, "Remove picture ${i + 1}")
+                if s.room.slot(refs[i]) is .Some(slot) { v.surface_styled("picture", slot, .Fill, .Fixed(42.0), look.picture) }
+                v.col("off place", ui.Box { h: .Fill, justify: .End }, |mut v| { v.text_box("off", "Remove", .Fill, .Fixed(16.0), look.on_picture) })
+            })
+        }
+    })
+}
+
+priv fn part_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, part: Part, w: f32) {
+    let r: view room.Writer = s.room.writer
+    match part {
+        .Head => {
+            v.row("head", ui.Box { h: .Fill, align: .Center }, |mut v| {
+                v.text_box("title", composer_title(s), .Fill, .Fixed(18.0), look.strong)
+                sign_button(mut v, "close", .Close, "Close the note", 24.0, look.quiet, own.soft, .CloseNote)
+            })
+        }
+        .Words => {
+            let hint = if r.mode == .Edit { "What should change?" } else if r.feedback.is_empty() { "Write a note or select a field" } else { "Add details (optional)" }
+            words_field(s, mut v, look, own, "note", hint, r.words, w, 84.0, .Write)
+        }
+        .Tools => composer_tools(s, mut v, look, own)
+        .Marks { line } => v.text_box("marks", s.fonts.fitted(line, w, app.SMALL), .Fill, .Fixed(16.0), look.small)
+        .Pictures => composer_pictures(s, mut v, look, w)
+        .Topics { list } => choices(s, mut v, look, "topics", list, w)
+        .More { list } => choices(s, mut v, look, "about", list, w)
+        .Templates { list } => choices(s, mut v, look, "templates", list, w)
+        .Rating => {
+            let acts: Vec<room.Act> = []
+            for n in 1u64..11 { acts.push(felt(s, |mut f| { f.toggle_rating(n) })) }
+            v.col("rating", ui.Box {}, |mut v| {
+                v.row("title", ui.Box { h: .Fixed(18.0) }, |mut v| { v.text_box("text", if r.feedback.is_reference(s.room.sides().category) { "Priority" } else { "Score of this moment" }, .Fill, .Fixed(16.0), look.small) })
+                rates(mut v, look, own, "numbers", r.feedback.rating, acts, w, button_h(s))
+            })
+        }
+        .Ends => composer_ends(s, mut v, look)
+    }
+}

@@ -10,8 +10,6 @@ const ARROW_W: f32 = 28.0
 const INDENT: f32 = 14.0
 const COUNT_W: f32 = 44.0
 
-priv fn insets(left: f32, top: f32, right: f32, bottom: f32) -> ui.Insets { ui.Insets { left, top, right, bottom, specified: true } }
-
 priv fn count_text(mut v: ui.View<app.Msg>, look: app.Palette, on: bool, count: u64) {
     v.text_box("count", if count == 0 { "" } else { app.counted(count) }, .Fixed(COUNT_W), .Fixed(16.0), if on { look.small_right_on } else { look.small_right })
 }
@@ -84,6 +82,9 @@ pub fn sidebar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, touch: 
             v.text_box("name", "Blood Studio", .Fill, .Fixed(20.0), look.name)
         })
         v.scroll("folders", ui.Box { h: .Fill, gap: 1.0, pad: insets(SIDE_PAD, 0.0, SIDE_PAD, 20.0) }, |mut v| {
+            let waiting: u64 = 0
+            for film in s.films.list { waiting += film.check + film.asking }
+            list_row(s, mut v, look, h, "films", "▶", "Films", waiting, .Films)
             let all: u64 = 0
             for i in 0..s.folders.len() { if s.folders[i].depth == 0 { all += s.folders[i].count } }
             list_row(s, mut v, look, h, "all", "▦", "Everything", all, .All)

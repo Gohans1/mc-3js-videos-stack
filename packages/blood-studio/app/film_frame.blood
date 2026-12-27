@@ -1,0 +1,54 @@
+/// How the window is shared out while a film is open, as a pure function of the model and its size.
+namespace app
+
+/// From here on the notes stand beside the video; below, under it.
+const WIDE_W: f32 = 896.0
+const NOTES_MIN_W: f32 = 300.0
+const NOTES_MAX_W: f32 = 700.0
+const SPLIT_W: f32 = 7.0
+/// Around the picture, where there is room to spare.
+const STAGE_PAD: f32 = 8.0
+
+pub struct FilmFrame {
+    pub wide: bool
+    /// Empty while the notes are not shown.
+    pub notes: ui.Rect
+    pub bar: ui.Rect
+    /// Where the video may go, and where it is.
+    pub stage: ui.Rect
+    pub picture: ui.Rect
+    pub scrub: ui.Rect
+}
+
+/// The largest place of the shape `w` by `h` in the middle of `r`.
+priv fn fitted_in(r: ui.Rect, w: f64, h: f64) -> ui.Rect {
+    let k = std.num.min(r.w.to_f64() / w, r.h.to_f64() / h)
+    let (pw, ph) = (std.f32.round((w * k).to_f32()), std.f32.round((h * k).to_f32()))
+    rect(r.x + std.f32.round((r.w - pw) / 2.0), r.y + std.f32.round((r.h - ph) / 2.0), pw, ph)
+}
+
+pub fn film_frame(s: app.Model, width: f32, height: f32) -> app.FilmFrame {
+    let top = app.banner_h(s, width)
+    let wide = width >= WIDE_W
+    let bar_h: f32 = if s.room.phone { 52.0 } else { 46.0 }
+    let scrub_h: f32 = if s.room.phone { 48.0 } else { 42.0 }
+    let (w, h) = s.room.shape()
+    if wide {
+        let notes_w = std.f32.round(std.num.clamp(s.room.settings.notes_w.to_f32(), NOTES_MIN_W, std.num.max(std.num.min(NOTES_MAX_W, width * 0.44), NOTES_MIN_W)))
+        let x = notes_w + SPLIT_W
+        let stage = rect(x, top + bar_h, width - x, height - top - bar_h - scrub_h)
+        return app.FilmFrame {
+            wide, notes: rect(0.0, top, notes_w, height - top), bar: rect(x, top, width - x, bar_h), stage
+            picture: fitted_in(rect(stage.x + STAGE_PAD, stage.y + STAGE_PAD, stage.w - STAGE_PAD * 2.0, stage.h - STAGE_PAD * 2.0), w, h), scrub: rect(x, height - scrub_h, width - x, scrub_h)
+        }
+    }
+    let shows = s.room.open.contains("notes")
+    let all = height - top - bar_h - scrub_h
+    let stage_h = if shows { std.f32.round(std.num.max(all * 0.42, 120.0)) } else { all }
+    let stage = rect(0.0, top + bar_h, width, stage_h)
+    let below = stage.y + stage.h + scrub_h
+    app.FilmFrame {
+        wide, notes: if shows { rect(0.0, below, width, height - below) } else { rect(0.0, height, 0.0, 0.0) }, bar: rect(0.0, top, width, bar_h), stage
+        picture: fitted_in(stage, w, h), scrub: rect(0.0, stage.y + stage.h, width, scrub_h)
+    }
+}

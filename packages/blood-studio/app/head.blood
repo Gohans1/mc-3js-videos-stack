@@ -34,6 +34,7 @@ pub fn scope_title(scope: app.Scope) -> str {
         .All => "Everything"
         .Favorites => "Favourites"
         .Noted => "With my notes"
+        .Films => "Films"
         .Folder { path } => {
             let from: u64 = 0
             for i in 0..path.len() { if path.byte(i) == '/' { from = i + 1 } }
@@ -87,6 +88,7 @@ priv fn about_scope(s: app.Model) -> str {
         .All => "One picture from every folder comes first. Choose a folder on the left, or search for a word."
         .Favorites => "What you starred, for quick use."
         .Noted => "What you wrote a note on. An AI reads the notes too."
+        .Films => ""
         .Folder { path } => app.about_folder(s.folders, path)
     }
 }
@@ -126,6 +128,7 @@ pub fn head(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, frame: app
                 .All => "Search everything"
                 .Favorites => "Search favourites"
                 .Noted => "Search my notes"
+                .Films => "Search films"
                 .Folder { .. } => "Search in ${app.scope_title(s.scope)}"
             }
             app.input(s, mut v, look, look.box, "search", .Fixed(search_w), "⌕", hint, s.query, search_w, |move text| .Query(move text))
