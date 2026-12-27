@@ -9,28 +9,28 @@
 
 ## CLI workflow
 
-Run `bun run shader` from the repo root or any `films/<name>/` folder (never `cd` into the skill folder):
+Run `mc shader` from the repo root or any `films/<name>/` folder:
 
 ```sh
-bun run shader modules [--json]                 # list all 25 GLSL modules + function counts
-bun run shader search <words...>                # search by name, summary, or @use tags
-bun run shader examples <exactName>             # locate template/multipass call sites
-bun run shader snippet <fn1> [fn2...] [--json]  # extract transitive GLSL helpers for Three.js
-bun run shader bundle <file.glsl> [-o out.glsl] # inline dependencies into standalone GLSL
-bun run shader check [file.glsl...] [--standalone] [--variants] [--defs] [--require-compiler]
-bun run shader studies list [category] [--json] # browse 547 MIT GLSL studies in vault/glsl-studies/
-bun run shader studies search <words...> [--json]
-bun run shader studies show <id> [--json]
-bun run shader studies source <id> [--live] [--json]
+mc shader modules [--json]                 # list all 25 GLSL modules + function counts
+mc shader search <words...>                # search by name, summary, or @use tags
+mc shader examples <exactName>             # locate template/multipass call sites
+mc shader snippet <fn1> [fn2...] [--json]  # extract transitive GLSL helpers for Three.js
+mc shader bundle <file.glsl> [-o out.glsl] # inline dependencies into standalone GLSL
+mc shader check [file.glsl...] [--standalone] [--variants] [--defs] [--require-compiler]
+mc shader studies list [category] [--json] # browse 547 MIT GLSL studies in vault/glsl-studies/
+mc shader studies search <words...> [--json]
+mc shader studies show <id> [--json]
+mc shader studies source <id> [--live] [--json]
 ```
 
-`bun run shader snippet` resolves transitive dependencies in declaration order, strips the Shadertoy wrapper, and warns if any display/tonemap function (`tonemapAgX`, `linearToSrgb`, `ditherTPDF`, etc.) is requested. `bun run shader check --require-compiler` runs `glslangValidator` / `glslang` (auto-resolving Scoop `glslang.exe` on Windows) and enforces the `shader_unbounded_cosine_pow` lint rule (`pow(max(dot(N, L), 0.0), exp)` so negative dot products never emit `NaN`).
+`mc shader snippet` resolves transitive dependencies in declaration order, strips the Shadertoy wrapper, and warns if any display/tonemap function (`tonemapAgX`, `linearToSrgb`, `ditherTPDF`, etc.) is requested. `mc shader check --require-compiler` runs `glslangValidator` / `glslang` (auto-resolving Scoop `glslang.exe` on Windows) and enforces the `shader_unbounded_cosine_pow` lint rule (`pow(max(dot(N, L), 0.0), exp)` so negative dot products never emit `NaN`).
 
 ## Built-in film-stage APIs vs custom GLSL
 
 Prefer built-in `film-stage`, `real-actor`, and `live-studio` builders before authoring raw GLSL (full hardware-tiered inventory in [sota-webgl2-ecosystem-catalog.md](sota-webgl2-ecosystem-catalog.md)):
 
-| Need | Use built-in API | When to write custom GLSL (`bun run shader snippet` + `createShaderMaterial`) |
+| Need | Use built-in API | When to write custom GLSL (`mc shader snippet` + `createShaderMaterial`) |
 |---|---|---|
 | Sky dome, sun, moon & day-night | `film-stage/sky` (`createPhysicalSkyDome`, `PHYSICAL_SKY_PRESETS`, `createCelestialDisc`), `film-stage/day-night` (`createDayNightCycle`, `createSkyProbeCache`, `createStormLightning`) | Non-Earth/stylized sky or custom astronomical phenomena |
 | Volumetric clouds & OpenVDB | `film-stage/sky` (`createVolumetricCloudDome`), `film-stage/vdb` (`createVdbVolume` via `three-vdb-loader`) | Custom localized fog/smoke/aurora raymarching |
@@ -49,7 +49,7 @@ Prefer built-in `film-stage`, `real-actor`, and `live-studio` builders before au
 | Digital humans (skin, eyes, hair, weave) | `real-actor/skin` (`applyRealisticSkin`), `real-actor/eyes` (`applyRealisticEyes`), `real-actor/hair` (`applyRealisticHair`, `configureHairTransparency`), `real-actor/actor-fx` (`applyFabricWeave`, `applyWetSkinAndRain`, `createColdBreath`) | Custom creature shading |
 | Cinema post optics, bokeh, LUTs & cuts | `film-stage/post` + `film-stage/post-optics` (`NanScrubEffect`, `ContactShadowEffect`, `PhysicalHalationEffect`, `AgxCdlToneMappingEffect`, `SharpenEffect`, `OpticalFinishEffect`, `LensFlareEffect`, `AnamorphicStreakEffect`, `HeatHazeEffect`, `RainGlassEffect`, `SkinSSSPass`, `VolumetricFogPass`), `film-stage/dof` (`CinemaBokehEffect`), `film-stage/grade` (`LensEffect`), `film-stage/looks` (`SPECTRAL_FILM_LOOK_IDS`), `film-stage/lut` (`ShaperLutEffect`), `film-stage/transition-extension` (`CINEMA_TRANSITION_IDS`), `live-studio/shutter` (`subPixelJitter`, `cinemaApertureSamples`) | Custom postprocessing `Effect` after tone mapping |
 | Whole-scene realism pass | `film-stage/shaders` (`applyRealismDefaults`) | Per-material custom lookdev beyond defaults |
-| Reusable GLSL chunks / custom shader | `film-stage/shaders` (`GLSL_CHUNKS`, `ALL_GLSL_CHUNK_IDS`, `createShaderMaterial`) | Compose all 15 `ALL_GLSL_CHUNK_IDS` (`common`, `pcgHash`, `noise`, `water`, `sdf`, `atmosphere`, `color`, `shading`, `pattern`, `debug`, `psrdnoise`, `periodicNoise`, `wangHashWind`, `mikkelsenBump`, `astraNormalTransform`) or paste `bun run shader snippet <fn...>` output |
+| Reusable GLSL chunks / custom shader | `film-stage/shaders` (`GLSL_CHUNKS`, `ALL_GLSL_CHUNK_IDS`, `createShaderMaterial`) | Compose all 15 `ALL_GLSL_CHUNK_IDS` (`common`, `pcgHash`, `noise`, `water`, `sdf`, `atmosphere`, `color`, `shading`, `pattern`, `debug`, `psrdnoise`, `periodicNoise`, `wangHashWind`, `mikkelsenBump`, `astraNormalTransform`) or paste `mc shader snippet <fn...>` output |
 
 ```ts
 import { createShaderMaterial, GLSL_CHUNKS, ALL_GLSL_CHUNK_IDS } from "film-stage/shaders";
@@ -68,7 +68,7 @@ import { createShaderMaterial, GLSL_CHUNKS, ALL_GLSL_CHUNK_IDS } from "film-stag
 ## Hard mc-films rules
 
 1. **NEVER double-tonemap.** `film-stage/post` owns `AgxCdlToneMappingEffect`, `HueSaturationEffect`, and `DitherEffect` (TPDF). Output scene-linear HDR from every Three.js material and **omit** `#include <tonemapping_fragment>`, `#include <colorspace_fragment>`, `tonemapAgX`, `tonemapACES`, `tonemapNeutral`, `linearToSrgb`, and `ditherTPDF` inside scene materials.
-2. **NEVER use `sin()` hashes.** `fract(sin(...))` varies across GPUs and breaks at large world coordinates. Use integer PCG hashes (`fsPcg2d`/`fsHash12`/`fsHash22`/`fsHash33` via `GLSL_CHUNKS.pcgHash` or `bun run shader snippet hash12 hash22`).
+2. **NEVER use `sin()` hashes.** `fract(sin(...))` varies across GPUs and breaks at large world coordinates. Use integer PCG hashes (`fsPcg2d`/`fsHash12`/`fsHash22`/`fsHash33` via `GLSL_CHUNKS.pcgHash` or `mc shader snippet hash12 hash22`).
 3. **NEVER exceed the WebGL2 16-sampler budget.** Prefer zero-sampler procedural GLSL helpers (`applySurfaceWeathering`, `applyHeightFog`, `applyProceduralRelief`, `createAnalyticWater`, `createPhysicalSkyDome`, `createVolumetricCloudDome`).
 4. **ALWAYS guard `pow(x, y)` bases.** Keep `pow(max(x, 0.0), y)` (`shader_unbounded_cosine_pow` lint rule) so negative dot products never produce `NaN`.
 5. **ALWAYS drive time from film `t`.** Every shader uniform update (`update(t)` / `uTime.value = t`) must be 100% pure and seek-independent inside `draw(t)` — never accumulate `+= dt` across frames.
