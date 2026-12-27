@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import {
   atomicWriteJsonSync,
@@ -11,6 +12,7 @@ import {
   checkSchemaVersion,
   createRecoverySnapshot,
   FileLockTimeoutError,
+  isLockOrTempFile,
   listRecoverySnapshots,
   lockPathFor,
   pruneRecoverySnapshots,
@@ -177,6 +179,36 @@ describe("withFileLockSync & withFileLock", () => {
     }
     expect(timeoutErr).toBeInstanceOf(FileLockTimeoutError);
     rmSync(lockPath, { force: true });
+  });
+
+  test("a stale lock is removed by one waiter at a time", async () => {
+    const dir = makeDir();
+    const target = join(dir, "cam.json");
+    const lockPath = lockPathFor(target);
+    const owner = (pid) => JSON.stringify({ pid, startedAt: new Date().toISOString(), host: hostname(), token: "x" });
+    const take = () => withFileLockSync(target, () => "acquired", { timeoutMs: 60, quiet: true });
+
+    const dead = owner(99999999);
+    const id = createHash("sha256").update(dead).digest("hex").slice(0, 12);
+    const guards = [0, 1].map((n) => `${lockPath}.reap.${id}.${n}`);
+    expect(guards.every(isLockOrTempFile)).toBe(true);
+    writeFileSync(lockPath, dead);
+    writeFileSync(guards[0], owner(process.pid));
+    expect(take).toThrow(FileLockTimeoutError);
+    writeFileSync(guards[0], dead);
+    writeFileSync(guards[1], owner(process.pid));
+    expect(take).toThrow(FileLockTimeoutError);
+    expect(readdirSync(dir)).toHaveLength(3);
+
+    const older = [0, 1].map((n) => `${lockPath}.reap.${"0".repeat(12)}.${n}`);
+    const takeAsync = () => withFileLock(target, async () => "acquired", { timeoutMs: 60, quiet: true });
+    for (const again of [take, takeAsync]) {
+      writeFileSync(lockPath, dead);
+      for (const guard of [...guards, older[0]]) writeFileSync(guard, dead);
+      writeFileSync(older[1], owner(process.pid));
+      expect(await again()).toBe("acquired");
+      expect(readdirSync(dir)).toEqual([basename(older[1])]);
+    }
   });
 
   test("async withFileLock serializes concurrent callers cleanly", async () => {

@@ -1,0 +1,32 @@
+path	was	replaced by	note
+packages/blood-studio/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio`
+packages/blood-studio/desktop/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio --desktop`
+packages/blood-studio/package.lock	data	package.lock	one lock for the whole repository
+packages/blood-studio/workspace.blood	blood	workspace.blood	Blood Studio is a member of the one workspace
+packages/live-studio/skills.mjs	blood	blood/cmd/skills/main.blood	`mc skills`
+packages/live-studio/test/skills.test.mjs	blood	blood/cmd/skills/skills_tests.blood	
+packages/script-desk/.gitignore	data		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/cli.ts	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/editor-dom.test.mjs	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/highlights.ts	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/index.html	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/model.ts	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/origin.test.ts	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/origin.ts	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/package.json	data		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/server.ts	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/src/BeatText.tsx	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/src/agent.ts	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/src/api.ts	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/src/forms.tsx	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/src/inspector.tsx	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/src/library.tsx	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/src/main.tsx	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/src/styles.css	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/start-hidden.vbs	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/store.test.ts	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/store.ts	blood		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/tsconfig.json	data		the owner dropped Script Desk on 2026-12-26
+packages/script-desk/validation.ts	blood		the owner dropped Script Desk on 2026-12-26
+scripts/ci.mjs	blood	blood/cmd/ci/main.blood	`mc ci`
+scripts/test/ci.test.mjs	blood	blood/cmd/ci/ci_tests.blood	

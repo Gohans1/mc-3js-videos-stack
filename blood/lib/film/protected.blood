@@ -1,0 +1,139 @@
+/// The edits a person made in Studio that an agent's later write did not get to change. Studio keeps
+/// them in `.studio/collaboration`; `edit-protection.mjs` writes those files and says the same.
+namespace film
+
+/// How many rows without an id are named before "and N more".
+const NAMED_ROWS: u64 = 3
+/// The hex digits in the name of a protection file, the SHA-256 of the file it protects.
+const NAME_LEN: u64 = 64
+
+priv fn items(v: std.json.Value) -> Vec<std.json.Value> {
+    match v { .List(items) => [items.get(i).clone() for i in 0..items.len()], _ => [] }
+}
+
+/// `String(v)`, and nothing for null.
+priv fn shown(v: std.json.Value) -> str {
+    match v { .Str(text) => text.clone(), .Null => "", _ => js.stringify(v, 0) ?? "" }
+}
+
+priv fn thousandths(x: f64) -> str { js.number(js.rounded(x, 3)) }
+
+priv fn has_id(row: std.json.Value, id: str) -> bool { js.json.str(row, "id") == Option.Some(id.clone()) }
+
+/// The lists that `path` leads to, one from each of `docs` that has it.
+priv fn lists_at(docs: Vec<std.json.Value>, path: Vec<str>) -> Vec<Vec<std.json.Value>> {
+    let out: Vec<Vec<std.json.Value>> = []
+    for doc in docs {
+        let at = doc.clone()
+        for part in path {
+            let next = js.json.get(at, part)
+            if at.is_array() && part.starts_with("@") {
+                for row in items(at) { if has_id(row, part[1..]) { next = row.clone(); break } }
+            }
+            at = next
+        }
+        if at.is_array() { out.push(items(at)) }
+    }
+    out
+}
+
+priv fn title(row: std.json.Value) -> str {
+    let found: Option<str> = .None
+    for key in ["name", "cue", "id"] {
+        let named = js.json.get(row, key)
+        if !named.is_null() { found = .Some(shown(named)); break }
+    }
+    let .Some(label) = found else { return shown(row) }
+    for key in ["at", "t", "from"] { if js.json.number(row, key) is .Some(second) { return "$label at ${thousandths(second)} s" } }
+    label
+}
+
+/// The rows of one `track` that have no id, by their titles; `None` when there are none.
+priv fn titles(lists: Vec<Vec<std.json.Value>>, track: str) -> Option<str> {
+    for list in lists {
+        let rows: Vec<str> = [title(row) for row in list if row.is_object() && js.json.str(row, "id").is_none() && "#${shown(js.json.get(row, "track"))}" == track]
+        if rows.is_empty() { continue }
+        let more = if rows.len() > NAMED_ROWS { " and ${rows.len() - NAMED_ROWS} more" } else { "" }
+        rows.truncate(NAMED_ROWS)
+        return .Some("(${std.text.join(rows, ", ")}$more)")
+    }
+    .None
+}
+
+/// A JSON pointer as people read it: long ids cut short, and the second of the row it is in.
+priv fn label(pointer: str, docs: Vec<std.json.Value>) -> str {
+    if !pointer.starts_with("/") || pointer == "/" { return pointer.clone() }
+    let body = pointer[1..].clone()
+    let raw = body.split("/")
+    let path: Vec<str> = [part.replace("~1", "/").replace("~0", "~") for part in raw]
+    let second = ""
+    let out = ""
+    for i in 0..path.len() {
+        out.push("/")
+        let part = path[i].clone()
+        let lists = lists_at(docs, [path[k].clone() for k in 0..i])
+        if part.starts_with("#") { out.push(titles(lists, part) ?? raw[i].clone()); continue }
+        if !part.starts_with("@") { out.push(raw[i]); continue }
+        let id = part[1..].clone()
+        let row = std.json.Value.Null
+        for list in lists { if row.is_null() { for one in list { if has_id(one, id) { row = one.clone(); break } } } }
+        if js.json.number(row, "t") is .Some(t) { second = " (t=${thousandths(t)}s)" }
+        out.push(if js.text.length(id) > 16 { "@${js.text.take(id, 8).replace("~", "~0").replace("/", "~1")}" } else { raw[i].clone() })
+    }
+    "$out$second"
+}
+
+/// The protected file as it is on disk; null when it is not a readable JSON file inside `project`.
+priv fn on_disk(project: str, file: str) -> std.json.Value needs { std.sys.Fs } {
+    let path = js.path.resolve(project, file)
+    let inside = js.path.relative(project, path)
+    if file.is_empty() || inside.is_empty() || inside.contains(":") || inside.starts_with("\\") || inside.split("\\")[0] == ".." { return .Null }
+    let text = std.sys.Fs.read_text(path) ?? ""
+    let body = if text.starts_with("\u{feff}") { text["\u{feff}".len()..].clone() } else { text }
+    std.json.Value.parse(body) ?? std.json.Value.Null
+}
+
+/// The warning for one protection file, unless its last notice was seen.
+priv fn warning(project: str, state: std.json.Value) -> Option<str> needs { std.sys.Fs } {
+    let notices = items(js.json.get(state, "notices"))
+    if notices.is_empty() || items(js.json.get(state, "guards")).is_empty() { return .None }
+    let notice = notices[notices.len() - 1].clone()
+    if notice.is_null() { return .None }
+    let key = js.json.get(notice, "id")
+    if key.is_null() { key = js.json.get(notice, "at") }
+    if key.is_null() { key = std.json.Value.Str { value: "__legacy__" } }
+    if key == js.json.get(state, "acknowledgedNoticeId") { return .None }
+    let file = shown(js.json.get(notice, "file"))
+    let docs: Vec<std.json.Value> = [on_disk(project, file), js.json.get(js.json.get(state, "latest"), "data"), js.json.get(notice, "incoming")]
+    let versions = items(js.json.get(state, "versions"))
+    versions.reverse()
+    for version in versions { docs.push(js.json.get(version, "data")) }
+    let labels = std.text.join([label(shown(pointer), docs) for pointer in items(js.json.get(notice, "retained"))], ", ")
+    .Some("Studio retained human edits in $file: $labels. Continue edits to other files. Use collab read/write if you need to revise these fields.")
+}
+
+priv fn is_protection(name: str) -> bool {
+    if name.len() != NAME_LEN + ".json".len() || !name.ends_with(".json") { return false }
+    for i in 0..NAME_LEN { let c = name.byte(i); if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { return false } }
+    true
+}
+
+/// Prints one line on stderr for each file of the film `dir` whose protected edits nobody has
+/// answered yet, as it finds them: a broken file does not hide those before it.
+pub fn warn(dir: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stop } {
+    let project = try { js.path.absolute(dir)? } catch { std.sys.IoError { kind, .. } => fail Stop { code: 1, message: "cannot find $dir: $kind" } }
+    let folder = js.path.resolve(project, ".studio/collaboration")
+    let names: Vec<str> = try { [entry.name.clone() for entry in std.sys.Fs.list(folder)? if is_protection(entry.name)] } catch {
+        std.sys.IoError { kind: .NotFound, .. } => return,
+        std.sys.IoError { kind, .. } => fail Stop { code: 1, message: "cannot read $folder: $kind" },
+    }
+    names.sort()
+    for name in names {
+        let path = js.path.resolve(folder, name)
+        let state = try { std.json.Value.parse(std.sys.Fs.read_text(path)?)? } catch {
+            std.sys.IoError { kind, .. } => fail Stop { code: 1, message: "cannot read $path: $kind" },
+            _ => fail Stop { code: 1, message: "$path is not valid JSON" },
+        }
+        if warning(project, state) is .Some(line) { std.sys.Stdio.eprintln(line) }
+    }
+}

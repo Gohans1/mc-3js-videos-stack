@@ -1,0 +1,16 @@
+/// `Date.prototype.toISOString`: always three digits of milliseconds.
+namespace js
+
+pub fn iso(t: std.time.Timestamp) -> str {
+    let second: i64 = 1000000000
+    let nanos = (t.ns % second + second) % second
+    let whole = std.time.format_rfc3339(std.time.Timestamp { ns: t.ns - nanos })
+    let ms = "${nanos / 1000000}"
+    "${whole.strip_suffix("Z") ?? whole}.${"0".repeat(3 - ms.len())}${ms}Z"
+}
+
+test "milliseconds are there even when zero" {
+    assert iso(std.time.Timestamp { ns: 0 }) == "1970-01-01T00:00:00.000Z"
+    assert iso(std.time.Timestamp { ns: 1767225599007999999 }) == "2025-12-31T23:59:59.007Z"
+    assert iso(std.time.Timestamp { ns: -1000000 }) == "1969-12-31T23:59:59.999Z"
+}

@@ -1,0 +1,55 @@
+/// Starting programs: the exit code to pass on, and an environment with a few names changed.
+namespace proc
+
+/// The code a caller returns for a finished child. A child that died from a signal reads 128 + it,
+/// as a shell reports it.
+pub fn exit_code(status: std.sys.Exit) -> u8 {
+    match status {
+        .Code(code) => code,
+        .Signal(number) => if number < 128 { 128 + number } else { 255 },
+        .Unknown => 1,
+    }
+}
+
+/// A command that shares this program's console: what the child prints is what the user sees.
+pub fn inherit(program: str, args: Vec<str>) -> std.sys.Command {
+    std.sys.Command {
+        program: program.clone()
+        args: args.clone()
+        cwd: ""
+        stdout: .Inherit
+        stderr: .Inherit
+        timeout_ns: 0
+    }
+}
+
+/// This program's environment with `changes` applied, in the shape `Command.env` takes.
+pub fn env_with(changes: std.sys.EnvPatch) -> Vec<str> needs { std.sys.Env } fails { std.Malformed } {
+    let own = std.sys.EnvMap.from_entries_in(std.sys.EnvCase.host(), std.sys.Env.vars_bytes())?
+    let entries = own.apply(changes).entries_bytes()
+    let out: Vec<str> = Vec.with_capacity(entries.len())
+    for entry in entries { out.push("${entry.key.to_str()?}=${entry.value.to_str()?}") }
+    out
+}
+
+test "a signal reads as 128 plus its number" {
+    assert exit_code(.Code(0)) == 0
+    assert exit_code(.Code(7)) == 7
+    assert exit_code(.Signal(9)) == 137
+    assert exit_code(.Unknown) == 1
+}
+
+test "a changed name replaces the inherited one whatever its case" {
+    provide { std.sys.SystemEnv } {
+        let env = env_with(std.sys.EnvPatch.new().set("path", "only this")?.set("MC_NEW", "1")?)?
+        let paths: u64 = 0
+        for line in env {
+            if std.text.lower(line).starts_with("path=") {
+                paths += 1
+                assert line.ends_with("=only this")
+            }
+        }
+        assert paths == 1
+        assert env.contains("MC_NEW=1")
+    }
+}

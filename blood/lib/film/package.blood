@@ -1,0 +1,8 @@
+/// Which film a command works on.
+Package {
+    name: "film"
+    deps: [
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "repo", source: .Path { path: "../repo" } },
+    ]
+}

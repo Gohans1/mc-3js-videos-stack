@@ -1,0 +1,9 @@
+/// Files other programs read while we write them: whole-file replacement, and the lock files
+/// the JavaScript tools (`safe-fs.mjs`) take too.
+Package {
+    name: "files"
+    deps: [
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "proc", source: .Path { path: "../proc" }, allow_ffi: true },
+    ]
+}

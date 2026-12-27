@@ -1,0 +1,37 @@
+path	disposition	state	note
+docs/port/ledger/live-lite.tsv	data	done	
+packages/live-studio/app/lite/ComposeDock.tsx	blood	todo	
+packages/live-studio/app/lite/FrameDrawTools.tsx	blood	todo	
+packages/live-studio/app/lite/LiteApp.tsx	blood	todo	
+packages/live-studio/app/lite/NoteCardParts.tsx	blood	todo	
+packages/live-studio/app/lite/NoteList.tsx	blood	todo	
+packages/live-studio/app/lite/ScrubBar.tsx	blood	todo	
+packages/live-studio/app/lite/VideoBar.tsx	blood	todo	
+packages/live-studio/app/lite/VideoStage.tsx	blood	todo	
+packages/live-studio/app/lite/capture.ts	blood	todo	
+packages/live-studio/app/lite/device.ts	blood	todo	
+packages/live-studio/app/lite/hotkeys.ts	blood	todo	
+packages/live-studio/app/lite/index.html	blood	todo	
+packages/live-studio/app/lite/ink.ts	blood	todo	
+packages/live-studio/app/lite/lite.css	blood	todo	
+packages/live-studio/app/lite/main.tsx	blood	todo	
+packages/live-studio/app/lite/model.ts	blood	todo	
+packages/live-studio/app/lite/note-outbox.ts	blood	todo	
+packages/live-studio/app/lite/playback.ts	blood	todo	
+packages/live-studio/app/lite/stage-pointer.ts	blood	todo	
+packages/live-studio/app/lite/store.ts	blood	todo	
+packages/live-studio/app/lite/types.ts	blood	todo	
+packages/live-studio/src/lite-api.mjs	blood	todo	
+packages/live-studio/src/lite-page.mjs	blood	todo	
+packages/live-studio/src/lite-preview.mjs	blood	todo	
+packages/live-studio/src/lite.mjs	blood	todo	films may import live-studio/src/lite.mjs: a line in removed-names.md before it goes
+packages/live-studio/test/lite-api.test.ts	blood	todo	
+packages/live-studio/test/lite-cli.test.ts	blood	todo	
+packages/live-studio/test/lite-page.test.ts	blood	todo	
+packages/live-studio/test/lite-preview.test.mjs	blood	todo	
+packages/live-studio/test/lite-range-unlock.test.mjs	blood	todo	
+packages/live-studio/test/lite-ui-dom.test.mjs	blood	todo	
+packages/live-studio/test/lite-ui-model.test.ts	blood	todo	
+packages/live-studio/test/lite-ui-store.test.ts	blood	todo	
+packages/live-studio/test/note-thumb.test.ts	blood	todo	
+packages/live-studio/test/render-pipeline-wave18.test.ts	blood	todo	

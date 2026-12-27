@@ -1,0 +1,110 @@
+path	disposition	state	note
+docs/port/ledger/scripts-assets.tsv	data	done	
+scripts/baku.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
+scripts/download.mjs	blood	todo	
+scripts/real-asset.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
+scripts/real-asset/ambientcg.ts	blood	todo	
+scripts/real-asset/browser.ts	blood	todo	
+scripts/real-asset/check.ts	blood	todo	
+scripts/real-asset/colour-maps.ts	blood	todo	
+scripts/real-asset/compress.ts	blood	todo	
+scripts/real-asset/fab.ts	blood	todo	
+scripts/real-asset/get-json.ts	blood	todo	
+scripts/real-asset/glb.ts	blood	todo	
+scripts/real-asset/ledger.ts	blood	todo	
+scripts/real-asset/lists.ts	blood	todo	
+scripts/real-asset/look.ts	blood	todo	
+scripts/real-asset/meaning.ts	blood	todo	
+scripts/real-asset/mixamo.ts	blood	todo	
+scripts/real-asset/pack.ts	blood	todo	
+scripts/real-asset/packs/crocodile-actors.json	data	done	
+scripts/real-asset/packs/forest-clearing.json	data	done	
+scripts/real-asset/packs/grand-buffet.json	data	done	
+scripts/real-asset/packs/homesick-crocodile.json	data	done	
+scripts/real-asset/packs/lion-stare.json	data	done	
+scripts/real-asset/packs/living-room-home.json	data	done	
+scripts/real-asset/packs/mangrove-river.json	data	done	
+scripts/real-asset/packs/mangrove-trees.json	data	done	
+scripts/real-asset/packs/office-tower.json	data	done	
+scripts/real-asset/packs/savanna-enclosure.json	data	done	
+scripts/real-asset/packs/savanna-highway.json	data	done	
+scripts/real-asset/packs/savanna-plains.json	data	done	
+scripts/real-asset/packs/science-lab.json	data	done	
+scripts/real-asset/packs/tropical-beach.json	data	done	
+scripts/real-asset/packs/wildlife-actors.json	data	done	
+scripts/real-asset/parts.ts	blood	todo	
+scripts/real-asset/polyhaven.ts	blood	todo	
+scripts/real-asset/shelf.ts	blood	todo	
+scripts/real-asset/stock/fab.json	data	done	
+scripts/real-asset/stock/files.json	data	done	
+scripts/real-asset/stock/mixamo.json	data	done	
+scripts/real-asset/stock/optics.json	data	done	
+scripts/real-asset/stock/shelf.json	data	done	
+scripts/real-asset/stream.ts	blood	todo	
+scripts/real-asset/surface.ts	blood	todo	
+scripts/real-asset/unity.ts	blood	todo	
+scripts/real-asset/unzip.ts	blood	todo	
+scripts/real-asset/usage-error.ts	blood	todo	
+scripts/real-asset/usage.ts	blood	todo	
+scripts/real-cast.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
+scripts/real-cast/browse.ts	blood	todo	
+scripts/real-cast/build.py	keep	todo	joins a MakeHuman body, hair and clothes with bpy and bmesh, only inside Blender; Blood starts Blender
+scripts/real-cast/cast.json	data	done	
+scripts/real-cast/license.ts	blood	todo	
+scripts/real-cast/packs.json	data	done	
+scripts/real-cast/rocketbox.py	keep	todo	renames bones and repairs materials of Rocketbox actors with bpy, only inside Blender; Blood starts Blender
+scripts/real-cast/rocketbox.ts	blood	todo	
+scripts/real-cast/setup.ts	blood	todo	
+scripts/real-cast/tailor.py	keep	todo	cuts a garment onto a body with the Blender dependency graph (bpy); imported by a script that runs inside Blender
+scripts/test/baku-asset-qa.test.ts	blood	todo	
+scripts/test/baku-cli.test.ts	blood	todo	
+scripts/test/direct-tools.test.mjs	blood	todo	
+scripts/test/fixtures/offline-shelf.ts	blood	todo	
+scripts/test/fixtures/parts-fbx.ts	blood	todo	
+scripts/test/ktx2-pipeline.test.ts	blood	todo	
+scripts/test/pinhole.mjs	blood	todo	
+scripts/test/real-asset-ambientcg.test.ts	blood	todo	
+scripts/test/real-asset-animal.test.ts	blood	todo	
+scripts/test/real-asset-cast-fixes.test.ts	blood	todo	leave out the block pick case
+scripts/test/real-asset-check-fbx.test.ts	blood	todo	
+scripts/test/real-asset-check.test.ts	blood	todo	
+scripts/test/real-asset-cli.test.ts	blood	todo	
+scripts/test/real-asset-colour-maps.test.ts	blood	todo	
+scripts/test/real-asset-credits.test.ts	blood	todo	
+scripts/test/real-asset-exit-codes.test.ts	blood	todo	
+scripts/test/real-asset-fab.test.ts	blood	todo	
+scripts/test/real-asset-get-json.test.ts	blood	todo	
+scripts/test/real-asset-glb.test.ts	blood	todo	
+scripts/test/real-asset-lists.test.ts	blood	todo	
+scripts/test/real-asset-look-hint.test.ts	blood	todo	
+scripts/test/real-asset-mixamo.test.ts	blood	todo	
+scripts/test/real-asset-offline.test.ts	blood	todo	
+scripts/test/real-asset-pack-manifests.test.ts	blood	todo	
+scripts/test/real-asset-pack.test.ts	blood	todo	
+scripts/test/real-asset-parts.test.ts	blood	todo	
+scripts/test/real-asset-polyhaven.test.ts	blood	todo	
+scripts/test/real-asset-share-alike.test.ts	blood	todo	
+scripts/test/real-asset-shelf-rank.test.ts	blood	todo	
+scripts/test/real-asset-slim.test.ts	blood	todo	
+scripts/test/real-asset-surface.test.ts	blood	todo	
+scripts/test/real-asset-unity.test.ts	blood	todo	
+scripts/test/real-asset-unzip.test.ts	blood	todo	
+scripts/test/real-asset-usage.test.ts	blood	todo	
+scripts/test/real-cast-browse.test.ts	blood	todo	
+scripts/test/real-cast-license.test.ts	blood	todo	
+scripts/test/real-cast-rocketbox.test.ts	blood	todo	
+scripts/test/stream5-cast-and-tools.test.ts	blood	todo	
+scripts/test/stream5-real-asset.test.ts	blood	todo	
+scripts/test/tools.test.mjs	blood	todo	
+scripts/tools/audit-glb-motion.py	blood	todo	
+scripts/tools/bake-map.py	blood	todo	films run it by path: a line in removed-names.md before it goes
+scripts/tools/bake-physics.ts	blood	todo	only the calls into film-physics (Rapier, a WebAssembly module Blood cannot load) stay TypeScript, in the module the command starts; films run it by path: a line in removed-names.md before it goes
+scripts/tools/bake-spruce.py	blood	todo	
+scripts/tools/bake-trees.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
+scripts/tools/extract-ink-alpha.py	blood	todo	
+scripts/tools/pose-hand.py	keep	todo	bends finger bones and exports a GLB with bpy, only inside Blender; the pose table and arguments go to Blood
+scripts/tools/rig-canine.py	keep	todo	skins any four-legged mesh and bakes its walk with bpy, only inside Blender; Blood takes the arguments and starts Blender
+scripts/tools/timeline-kit.py	blood	todo	
+scripts/torrent.mjs	blood	todo	
+scripts/zip-close.d.mts	delete	todo	types of a module that moves to Blood
+scripts/zip-close.mjs	blood	todo	

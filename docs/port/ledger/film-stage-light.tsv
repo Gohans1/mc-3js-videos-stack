@@ -1,0 +1,41 @@
+path	disposition	state	note
+docs/port/ledger/film-stage-light.tsv	data	done	
+packages/film-stage/src/bake-digest.ts	picture	done	
+packages/film-stage/src/bounce.ts	picture	done	
+packages/film-stage/src/day-night.ts	picture	done	
+packages/film-stage/src/flicker.ts	picture	done	
+packages/film-stage/src/flight.ts	picture	done	SPRINT, createFlight, CREATIVE_FLIGHT and 3 more: called in the page by camera-lab/src/engine/stageFlight.ts, live-studio/app/picture/freecam.ts; Blood half for camera-lab/src/ui/testEngine.ts
+packages/film-stage/src/gobo.ts	picture	done	
+packages/film-stage/src/hdri-sun.ts	picture	done	splitSun, hdriSun, unclippedHdr and 3 more build three.js Vector3, Color, HDRLoader; scripts/real-asset.ts goes to Blood and needs hdrSun, keyEdit
+packages/film-stage/src/lighting-craft.ts	picture	done	KELVIN_PAIRS, stopsToExposure, exposureToStops and 6 more: called in the page by blood-studio/tools/pictures/stage/preset.ts, lights-meta.ts, on its window; Blood half for live-studio/checks/lighting.ts, live-studio/app/lighting/LightPanel.tsx and 2 more
+packages/film-stage/src/lights-meta.ts	picture	done	GOBO_PRESET_IDS, KELVIN_CHIPS, kelvinToHex and 8 more: called in the page by blood-studio/tools/pictures/stage/preset.ts, gobo.ts and 3 more, on its window; Blood half for live-studio/src/film-engine/r2-curves-camera.mjs, live-studio/app/lighting/ColorKelvinField.tsx and 6 more
+packages/film-stage/src/lights.ts	picture	done	
+packages/film-stage/src/shadows.ts	picture	done	
+packages/film-stage/src/sky.ts	picture	done	
+packages/film-stage/src/vdb.ts	picture	done	
+packages/film-stage/src/volumetric-fx.ts	picture	done	
+packages/film-stage/test/astra-sota-pbr-gi.test.ts	picture	done	
+packages/film-stage/test/baku-lightmap.test.ts	picture	done	
+packages/film-stage/test/bounce.test.ts	picture	done	
+packages/film-stage/test/creative-flight.test.ts	picture	done	
+packages/film-stage/test/flight.test.mjs	picture	done	
+packages/film-stage/test/gpu/baku-lightmap-page.ts	picture	done	
+packages/film-stage/test/gpu/sky-page.ts	picture	done	
+packages/film-stage/test/gpu/sota-optics-lighting-page.ts	picture	done	
+packages/film-stage/test/lighting-craft.test.ts	picture	done	
+packages/film-stage/test/lights-bg.test.ts	picture	done	
+packages/film-stage/test/lights-photoreal.test.ts	picture	done	
+packages/film-stage/test/lights.test.ts	picture	done	
+packages/film-stage/test/shadow-follow.test.ts	picture	done	
+packages/film-stage/test/sky-light-gpu.test.ts	picture	done	
+packages/film-stage/test/sky-water-sota.test.ts	picture	done	
+packages/film-stage/test/sky.test.ts	picture	done	
+packages/film-stage/test/sota-optics-lighting-gpu.test.ts	picture	done	
+packages/film-stage/test/sun-soft.test.ts	picture	done	
+packages/film-stage/test/vram-assets-lights.test.ts	picture	done	
+packages/film-stage/test/vram-wave10-post-lights.test.ts	picture	done	
+packages/film-stage/test/vram-wave3-post-lights.test.ts	picture	done	
+packages/film-stage/test/vram-wave4-post-lights.test.ts	picture	done	
+packages/film-stage/test/vram-wave7-post-lights.test.ts	picture	done	
+packages/film-stage/test/vram-wave8-post-lights.test.ts	picture	done	
+packages/film-stage/test/ws1-lights-post-camera.test.ts	picture	done	

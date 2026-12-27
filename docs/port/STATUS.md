@@ -1,124 +1,79 @@
-# Port status
+# Blood port status
 
-The orchestrator updates this after every change. Child threads branch from `webgpu-blood` and are merged after review.
+The orchestrator updates this after every change. Child threads branch from `blood-port` and are merged into it after review. The WebGPU board is `docs/port/webgpu/STATUS.md` on the `webgpu-port` branch.
 
-Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit: it fell to 1 GB on 2026-12-25 with 15 agents and the airport bake. Read free RAM in one step and start agents in the next, only above 4 GB. Workers run tests one package at a time.
+**2026-12-26, split in two:** the owner is sure about Blood and unsure about WebGPU, so each has its own branch and pull request; Blood comes first. See "Two separate scopes" and "The finished video does not change" in the charter. The survey notes, realism guides and picture work that were on the shared branch moved to `webgpu-port`.
 
-Review: two separate reviewers per category, three for blood-studio. Each seat loops, with a fresh reviewer every round, until a round reports two blockers or fewer.
+Limits: 15 agents at once, all opencode DeepSeek V4.1 Flash 1214 (orchestrator max, workers low), at most four in the quiet hours. RAM is the real limit: read free RAM in one step and start agents in the next, only above 4 GB.
 
-**Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40; all were resumed by 09:57. It can happen again after about five hours of full load: resume the same threads after the reset.
+**Heavy work:** one job at a time on the whole computer, through the queue in `E:/mc-webgpu/scratch/owner/`; the rules are in the charter. Since 2026-12-26 it is first come, first served; before, a step could wait 79 minutes while others passed it. Start run scripts detached: a background command of an agent ends after two hours. Blood jobs go before WebGPU jobs. `C:/Users/PC/AppData/Local/ultimate-work/alone.txt` is kept by the owner to yield the computer to Jeff and updates itself; never edit or delete it. Heavy work always goes through the shared queue, which does the yielding; nobody runs heavy work outside the queue.
 
-**Heavy work, 2026-12-25 14:05:** stopped again. The owner said at 13:45 to go on in spite of lag; ten workers at once made the computer unusable within 15 minutes (memory below 3 GB, a queue of 20 requests on disk E:, Chrome drawing in software above normal priority). Tightened at the owner's request after Jeff, whose computer this is, complained too: one heavy job at a time, only after 20 minutes without mouse or keyboard, with CPU and GPU below 35 % for three minutes and 6 GB of memory free. It stops when somebody comes back.
+**Bloodshot trial stopped (2026-12-27):** the owner dropped the comparison renders; no Bloodshot trial runs. Everyone works normally.
 
-**Order of heavy jobs:** one after the other: 1 blood-core (compile and test round 2 fixes), then gpu-core (test its fixes); 2 shader-skill `go3.sh` (speed of 18 scenes, full redraw); 3 blood-studio; 4 minecraft-removal tests; 5 golden captures; 6 blind table test (runs table-972e28 and table-077ede started, one render used by the first); 7 live-studio-spec recordings. Reviews by reading go on at any time.
+**Order of heavy jobs:** 1 Blood 0.0.23; 2 film-physics, scripts-find as they finish; 3 blood-studio; 4 live-studio-spec (5 to 9 hours, resumable); 5 the later categories; WebGPU jobs fill every gap in which no Blood job is ready.
 
-## Wave 0, started 2026-12-25
+## Categories
 
 | Category | Worker | Review | Merged |
 | --- | --- | --- | --- |
-| golden | cf12a5e8: all round 1 findings written, nothing compiled or run since dacc7684; the 201 old records are out of date, manifest empty; limits of `lines`, `spot`, `motion` provisional; port side needs gpu-core | round 1: seat A 3 (local blur and lost lines pass, no way to accept an improvement, verdict not tied to baseline or code), seat B 5 (breaks when gpu-core merges, stale pictures, silent errors, 954 scenes lack files, two empty scenes); fixes written; compile, tests, `golden check`, one 3-minute capture turn and 20 scenes captured twice wait for a free computer; then two fresh reviewers | - |
-| gpu-core | 060fb51d: findings of both seats and the new warm-up (public three.js interface only) written, nothing run, not even types; heavy frames 23 % slower than WebGL | round 1: seat A 3 (halation oval, AO at frame edges, god-ray presets), seat B 4 (warm-up loses one-time work, broken shader gives a black frame, hooks share uniforms, guide gaps); worker writing fixes, runs wait; then two fresh reviewers | - |
-| blood-core | 15f1bb52: round 2 findings fixed, not compiled; before that 165 of 165 tests and 96 of 97 skills cases passed at f65352b0 | round 1: 7 and 12; round 2: seat A 2 (finished), seat B 4; then a fresh seat B | - |
-| blood-studio | 9d77f3cc: 65 lint findings edited, not compiled; 85 of 85 tests before that; left: compile, test, lint desktop, 337 pictures, speed, report | needs 3 seats, one an ordinary user | - |
-| live-studio-spec | bb86b96d: specification and player written, compared against the original with the Minecraft removal patch; recordings, replays, proof and timings wait for a free computer | - | - |
-| issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
-| shader-skill | 4d4e7602: every pair explained; the three below 98 % match when the original is drawn through OpenGL, so the port is right; left (GPU, go3.sh): speed of 18 scenes with a fair method, full redraw of 238 pairs | - | - |
-| films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
-| minecraft-removal | plan on t3/plan-minecraft-removal (ece5a91c): 253 delete, 181 edit, 3 move; all Minecraft sounds stay. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review round 1: seat A 2 (finished), seat B 6; fixed in 986e1616; round 2 seat B: 2, both seats finished; all fixed in 6e584dd6; then the owner decided that all Minecraft sounds stay: plan and patch changed (nothing run on that version), review of that change: 2 (new machine gets no sounds from bare `setup`, mod-pack names missing in the command panel), seat finished, worker writing the fixes; open tests wait for heavy work, then merge the plan. Sounds the owner picked by hand (Favourites, Core Kit, film files) stay visible. Before stage 2 the owner answers the question about removed names in the other 26 films | - |
+| blood-core | done: all 22 steps passed at 06683eb2, 179 of 179 Blood tests, 96 of 97 skills cases (one differs on purpose). `mc ci` cannot pass yet: the original has the same two faults (`render-pipeline-wave4.test.ts:101`, `scripts/real-cast.ts:162`) | passed: round 1: 7 and 12; round 2: seat A 2, seat B 4; round 3: seat B 1 | yes (d1857fae) |
+| Blood 0.0.23 and the `picture` ledger rows | merged at ca21b6d9 on 2026-12-26 15:43 with only the small tests run (`ledger` and `mc` 15 of 15 each, lint clean, ledger check ok). All 29 steps passed on the merged state on 2026-12-26 20:11, with a first start on an empty package cache in 116 s (573a34eb). Cold builds take twice as long as on 0.0.22, builds after an edit the same. Every worker, once: merge blood-port, delete `dist/bin/mc.exe` and `.blood`, `.\mc.cmd blood build` through the queue, always `mc blood`, `webgpu` rows to `picture`; inside `job.ps1` set `BLOOD_CACHE_DIR` back to `E:\mc-webgpu\toolchain\cache` | round 1: 3, round 2: 3, round 3: 1; all fixed | yes (ca21b6d9) |
+| film-physics, film-kit | no code changes in this branch: films call all of it from their own page or bake script, so it stays TypeScript with a written reason for each file. The Blood cue command worked (400 random tracks as the original) but would have been a second copy of `audio.ts`, which films import; it is on `keep/physics-cues`. The faster helpers and a fix that shows the real error when Rapier traps are on `keep/film-kit-reuse`, for `webgpu-port` | round 1: seat A 3, seat B 4; nothing of the reviewed code is left, so no round 2; the orchestrator checked that the two packages equal the original | yes, ledger only |
+| scripts-find | 273537b7: `find`, `assets:semantic`, `eval:find`, `fetch:openfilm` in Blood; `find` 330 of 330 answers equal, 1,265 to 452 ms with 10,334 sounds. 39 rows wait for other categories. After 18:00: `E:/mc-webgpu/scratch/scripts-find/run/evening1.sh`, the full OpenFilm import (sound conversion was slower than the original), `cli-catalog.test.mjs`. Reviewers look closely at: old kit stars no longer taken over, a film's own `.env` no longer read | seat A 2, finished (keys in the root `.env.local` do not reach Jev, a film's own licence note is ignored; old stars are safe, 6,512 converted sounds the same size and the 1,883 hashed ones identical); both fixed at 29894cb1 with tests on 0.0.22, 0.0.23 merged in; the test for the locked index has not passed yet. Evening: clean build, ledger check, tests, 330 comparisons, the checks of the Script Desk removal (`cli-catalog` likely fails for five `earshot` commands, not ours), OpenFilm timing. Then seat B. 2026-12-27: merged blood-port fffae6f3, clean build 0.0.23 done, ledger row fixed be22efc8; check+lint+13 package tests running; parity + OpenFilm import + seat B still to do | - |
+| script-desk | **deleted for good by the owner on 2026-12-26** (he uses Notion). Nothing of the app is kept. Its general libraries (`sqlite`, `dom`, `browser`, `js/text`, page build) are on `keep/blood-web-libs`, not built in that combination; copy what a category needs. Still on the disk until after 18:00: `E:/mc-webgpu/scratch/script-desk` and the worktree `t3-d0e8dc03-147fc7b1e61e9207`; delete both with `cmd /c rd /s /q` (they hold links, which `rd` does not follow), then `git worktree prune` | - | removed |
+| blood-studio | done at 2484b80f: 87 Blood and 45 TypeScript tests, lint 0, desktop builds; pictures in `E:/mc-webgpu/scratch/blood-studio/after`. Still owed: speed old against new (`run/run-all.ps1`, needs a calm evening), rows of `blood.ts` and `toolbar.ts`, a folder opened by address can lie outside the visible part of the sidebar, real Minecraft sounds never tried. After the merge its packages get a `studio_` prefix | round 1: seat A 3 (a star or note drops the Content ID warning, "Saved" shown for a note that was lost, wrong card after a search); seat B (looks) 3 (code shown in place of pictures, sounds named by number, the same thing in several folders); both fixed (7e4b1adc and later); Flexoki dark, the "dead app" libraries (`blood/lib/alive`, `alive_server`), loading on demand, guards and budgets (`perf/limits.ts`) are written at 1a76f3bb, finished at 41d120fe with all small tests passed on 0.0.22; `better-*` list comes with the final report. The native window gets sound of its own instead of an embedded browser. Decided: a room is a page of its own inside the app. Evening: `E:/mc-webgpu/scratch/blood-studio/run/run-all.ps1` (0.0.23, clean build, pictures, screens, dead-server trial, speed, size of a room). Check that `tailscale status` at the start holds up nothing on this PC. Then two fresh reviewers, who use `better-interface`. Seat C, an ordinary user, needs the running app: after 18:00. 2026-12-27: run-all.ps1 running (tools passed 03:16, check waiting); uncommitted work being committed; two fresh reviewers + seat C still to do | - |
+| live-studio-spec | 1f48a4da: the proof that a finished video does not change is recorded from the original: draft, 1440p and 1080p final, stills, sound mix and poster repeat exactly (frames to the encoder, sound samples, FFmpeg arguments), both deliberate faults caught; joined spans to record again. Still 5 to 9 hours: the behaviour recordings, their replay, the version without Minecraft, inventory, timings. First place tonight: `E:/mc-webgpu/scratch/live-studio-spec/run/run-all.ps1`. 2026-12-27: run-all.ps1 running; uncommitted work being committed | two reviewers after the run | - |
+| issue-writer | 741dda7c: 22 drafts; the first nine are true on 0.0.23; then the second group, six new drafts, and faults of Bloodshot (`E:/mc-webgpu/bloodshot-trial/FAULTS.md`). By order of the owner (2026-12-27) all issues stay LOCAL in `blood-issues/` and wait for the owner's approval; nothing is posted to GitHub | the first 19 passed in round 3 (seat A 1, seat B 0); the six new ones and all Bloodshot drafts need one fresh reader | - |
+| scripts-assets | started 2026-12-26 20:20 on `t3/scripts-assets`, on top of `t3/scripts-find`; common brief `E:/mc-webgpu/scratch/owner/briefs/scripts-common.md`. 2026-12-27: build3.sh finished, `mc blood check` failed (1), worker fixing | two seats | - |
+| scripts-sound | started 2026-12-26 20:20 on `t3/scripts-sound`, on top of `t3/scripts-find`; common brief `E:/mc-webgpu/scratch/owner/briefs/scripts-common.md`; takes the point tracker and the camera pose fit, see `bloodshot-parts.md`. 2026-12-27: `mc blood check` passed (`ok all`), package tests running (full1/full2), then build + prove.sh | two seats | - |
+| scripts-ops | started 2026-12-26 20:20 on `t3/scripts-ops`, on top of `t3/scripts-find`; common brief `E:/mc-webgpu/scratch/owner/briefs/scripts-common.md`. 2026-12-27: `mc blood check` passed; 7 package tests pass, others fail partly (need node_modules + real bugs), commit 94a5d7f9; build.sh stopped to yield to Jeff SCP | two seats | - |
+| clip-catalog | must still measure new clips after the Minecraft removal, on a realistic body from `real-actor` | - | - |
+| shader-tool | the shader skill's commands in Blood, its GLSL untouched. Started 2026-12-27 on `t3/port-shader-skill-commands`; the WGSL version (19b31674) belongs to `webgpu-port` | two seats | - |
+| camera-lab interface, server and tools | what is not picture. Started 2026-12-27 on `t3/port-camera-lab-interface` | two seats | - |
+| studio-films (Live Studio Lite inside Blood Studio) | a category of its own, first of the Live Studio ones, once blood-studio is merged and the `lite-*` and `ui-lite-*` recordings exist (phone included): 35 files, see the charter. Steps: 1 every function of Lite in Blood Studio with one film, web and phone; 2 every film of a folder; 3 the native window; 4 Tailscale and several devices | two seats, one of them on a phone-sized screen and over Tailscale | - |
+| studio-rooms (the full Live Studio inside Blood Studio) | after studio-films. Order: 1 editor without stage, 2 the 3D stage in a page of its own, 3 sound, camera and text tools, one room or panel at a time; each step meets the budgets before the next begins. `packages/live-studio/perf/NOTES.md` says where the time goes today | two seats, one of them only for speed and memory | - |
+| Live Studio: render pipeline, server and CLI, checks | need live-studio-spec | - | - |
+| skills and docs | last | - | - |
+| third-party notices | last | - | - |
 
-## Reference repositories, asked for on 2026-12-25
+## Merges into `blood-port` (2026-12-27)
 
-The owner listed 25 entries to study. Each gets a file in `reference-repos/`; machine-wide tools go to `install-later/`. Four surveys run first. Their categories then get a worker and two reviewers each, like the rest of the port.
+Nothing has been merged into `blood-port` since 2026-12-26 20:12. No branch has passed review since then. What each branch still needs:
 
-| Survey | Repositories | State |
-| --- | --- | --- |
-| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | **passed and merged** (987185bd; seat A 5, 3, 4, 1 blockers, seat B 5, 0). Categories in the table below. Nothing in it has been drawn yet: heights, swell and cloud rules are calculated |
-| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | **passed and merged** (57319891; seat A 2 blockers, seat B 3, 2). Categories in the table below. Data measured from Pexels clips stays out; the ten tables are recorded for the owner to decide later |
-| refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | **passed and merged** (97e73473; seat A 5, 2 blockers, seat B 2). Categories in the table below. Path tracing is for reference stills only |
-| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, effects-lessons; studio-motion belongs to blood-studio |
+- `t3/scripts-find` (32 ahead): seat A passed (2 blockers fixed); needs clean build 0.0.23 check/lint/tests, parity (330 find cases + semantic/assets/index/eval/fetch/cached), OpenFilm import comparison, then seat B review.
+- `t3/scripts-sound` (88 ahead): `mc blood check` passed; needs full package tests (full1/full2), build, prove.sh, then two reviewer seats.
+- `t3/scripts-ops` (77 ahead): `mc blood check` passed; needs remaining package tests (node_modules + real bugs), build.sh, parity, then two reviewer seats.
+- `t3/scripts-assets` (52 ahead): needs `mc blood check` pass, tests, parity, then two reviewer seats.
+- `t3/blood-studio-visual-overhaul` (54 ahead): needs `run-all.ps1` (speed, pictures, screens, dead-server, size), two fresh reviewers (`better-interface`), seat C (ordinary user).
+- `t3/live-studio-spec-tests` (25 ahead): needs `run-all.ps1` (behaviour recordings, replay, no-Minecraft, inventory, timings), then two reviewers.
+- `t3/plan-minecraft-removal` (12 ahead): plan reviews passed; needs tests `all.sh` through the queue; owner answers about the 19 Minecraft films and removed names in the other 26 films.
+- `t3/port-camera-lab-interface` (1 ahead): just started; needs commits, tests, two reviewers.
+- `t3/port-shader-skill-commands` (0 ahead): just started; needs commits, tests, two reviewers.
+- `t3/blood-windows-port-prep` (6 ahead): local `blood-issues/` drafts only; stays local, waits for the owner's approval.
 
-jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom of the screenshots shows "Load more", so there may be a few more.
+## Before the pull request
 
-### Categories from passed surveys
+1. Take in `origin/master`.
+2. `git diff master` on the picture layer is empty; three.js is still 0.187.0.
+3. One film made from `templates/real-film`, rendered by the old and the new programs: same frames, same sound.
+4. The ledger has no row left to do; `mc ci` passes, or fails only where the original does.
+5. The script that rewrites old command lines in the films' `package.json` works on copies of films from before the port, and those films then open and render as before.
+6. Remove `docs/port`, after moving what later agents need (the Blood guide) into the lasting docs.
+7. Show the owner the pull request text. Push only after the owner says so. Push and open it as Gohans1, through `C:/Users/PC/AppData/Local/ultimate-work/as-gohans.sh` (read its head); plain `git` and `gh` on this computer are somebody else's account.
 
-| Category | From | Waits for | Worker | Review | Merged |
-| --- | --- | --- | --- | --- | --- |
-| craft-notes | refs-tools 1 | its four shader files wait for shader-skill | done (cb1bdaf9) | passed: seat A 4, 2; seat B 5, 2. Blind table test still to run when heavy work is allowed: E:/mc-webgpu/scratch/craft-notes/COORDINATOR.md, 6 builders one at a time, then 3 judges; do not read the briefs. A harmful result reopens the category | yes |
-| studies-refresh | refs-tools 2 | shader-skill | - | - | - |
-| skin | refs-tools 3 | real-actor port; step 0, the bare-skin mask, can start with it | - | - | - |
-| hair-light | refs-tools 4 | real-actor port | - | - | - |
-| small-camera | refs-tools 5 | gpu-core post chain, Live Studio render pipeline | - | - | - |
-| baku-ready | refs-tools 6 | scripts port (setup) | - | - | - |
-| baku-sims | refs-tools 7 | film-stage volumetrics; whoever ports `vdb.ts` must also fix its fire colour, which depends on earlier frames | - | - | - |
-| effects-lessons | refs-tools 8 | film-stage surfaces and volumetrics | - | - | - |
-| studio-motion | refs-tools, transitions.dev | part of blood-studio, already sent to its worker | - | - | - |
-| wind | refs-water-sky 1 | gpu-core; must be ready before grass, trees and rain | - | - | - |
-| sea | refs-water-sky 2 | gpu-core, wind; a photographed sky until sky-air is done | - | - | - |
-| sky-air | refs-water-sky 3 | gpu-core, film-stage lights and shadows, an agreed brightness scale | - | - | - |
-| sky-clouds | refs-water-sky 4 | sky-air, wind, a film renderer that gives colour and depth for each of its pictures | - | - | - |
-| underwater | refs-water-sky 5 and 6 | sea, shadows, a post chain with two depths; at the shore also shore | - | - | - |
-| shore | refs-water-sky 6 | sea, shadows, a store for saved states agreed with film-physics | - | - | - |
-| storm | refs-water-sky 7 | sky-clouds; the bolt and its timing can start earlier | - | - | - |
-| float | refs-water-sky 8 | sea, blood-core, film-physics | - | - | - |
-| river | refs-water-sky 9 | film-stage water (`createRiverWater`) | - | - | - |
-| cloud-light-cache | refs-water-sky 10 | film-stage volumetrics, and only if found slow | - | - | - |
-| path-trace | refs-engines 1 | film materials moved to standard, physical or node materials; reference stills only | - | - | - |
-| baked-cloth | refs-engines 2 | film-physics, `cloth.ts` | - | - | - |
-| forest-light | refs-engines 3 | film-stage nature and shadows; built together with tree-distance | - | - | - |
-| break-solids | refs-engines 4 | film-physics | - | - | - |
-| waterfall | refs-engines 5 | one picture of the upstream fall (GPU), river | - | - | - |
-| three-parts | refs-engines 6 | comes with the port of `bounce.ts` and `post.ts` (for example `GTAONode` for `n8ao`) | - | - | - |
-| fire | refs-nature-vfx 1 | gpu-core, wind, scene depth and bloom | - | - | - |
-| tree-tool | refs-nature-vfx 2a | scripts port; one oak first | - | - | - |
-| tree-look | refs-nature-vfx 2b | tree-tool, gpu-core, wind, `createFoliageMaterial`, shadows; the bark and leaf light of ProcThreeTree exist only for WebGL and are written again in TSL | - | - | - |
-| tree-distance | refs-nature-vfx 2c | tree-look; built together with forest-light | - | - | - |
-| rock | refs-nature-vfx 3 | gpu-core, the asset script | - | - | - |
-| ground-plants | refs-nature-vfx 4 | gpu-core; all but moss also wind and the ported grass | - | - | - |
-| food | refs-nature-vfx 5 | gpu-core with 3D noise, film-props | - | - | - |
-| blast-surroundings | refs-nature-vfx 6 | film-stage volumetrics and particles; dust agreed with break-solids | - | - | - |
-| water-column | refs-nature-vfx 7 | sea, particles | - | - | - |
-| bridges-walls | refs-nature-vfx 8 | film-props materials; film-physics for falling walls | - | - | - |
-| gaits | refs-nature-vfx 9 | film-props; real-actor for steps | - | - | - |
+The Minecraft removal is a pull request of its own, on top of Blood: plan on t3/plan-minecraft-removal (e4197641: 253 delete, 182 edit, 3 move, all sounds stay), both plan reviews finished, tests `all.sh` still to run through the queue. 19 Minecraft films in the owner's `films/` break `bun install` after it: ask before moving or deleting them. Before stage 2 the owner answers the question about removed names in the other 26 films. Technique demos in `templates/film/lab` are first written again for `templates/real-film/lab`.
 
-**Tree pictures, decided 2026-12-25:** the port keeps one kind, the octahedral one (`impostor-octahedral.ts`). It takes the new trees as they are and already has a shadow caster. `buildImpostorForest` (turntable) and `createTreeImpostorAtlas` (`grass.ts`) are removed once the octahedral kind has several tree kinds in one forest, 260 m pieces and a fade for each tree. Until those three work and the pictures are at least as good, nothing is removed.
+## 3D work written in Blood, found 2026-12-25
 
-## Waiting on wave 0
+Read only from their README files, nothing run; all created after 21 December 2026.
 
-- gpu-core decision: our own SMAA (`060fb51d`) stays, because three.js `SMAANode` does not say when its lookup tables are loaded and the first frame could miss its smoothing. Condition: a test shows it equals `SMAANode` once those tables are loaded; without that proof the commit is reverted.
-- For the film-stage and film-worlds workers, still reaching into three.js or shared globals: `nature.ts` (`_listeners`, `__gohansKtx2Loader`), `grass.ts` (`_renderer`), `bc3.ts` (backend), `assets.ts`, `bounce.ts`, `lookdev.ts` (`__gohansKtx2Loader`), and the checks for replaced methods in `shadows.ts`, `assets.ts`, `set-kit.ts`. Replace them with public interfaces; ADR 0016 lists what gpu-core keeps and why.
-- Needs gpu-core and golden: film-stage (materials, nature, water / lights, shadows, sky, volumetrics / transitions, titles, grade), film-props, film-worlds, real-actor, camera-lab, templates/real-film, blood-studio viewer.
-- Needs blood-core: scripts (find, search, semantic, evals / real-asset, real-cast / sound, voice, media / review / setup, vault, ci, lint), film-physics + film-kit, clip-catalog, script-desk, blood-studio tools and perf.
-- Needs live-studio-spec and blood-core: Live Studio render pipeline, server and CLI, full UI, lite UI, checks.
-- Last: skills and docs, third-party, sync with origin/master, minecraft-removal, `AGENTS.md` proposals.
-
-## Scope change 2026-12-25: no Minecraft
-
-The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries import a Minecraft package, so films-survey was stopped. No film project is ported, `airport-world` included: the port covers what this repository tracks and nothing else. Package work from other branches arrives only through `origin/master`. The owner also dropped Jeff's film project: nothing from `jeff/main` or its films is ported or merged. Its branch and files stay untouched.
-
-## Faults in our own picture code, for the category that ports it
-
-Reported by the surveys from reading or measuring; confirm before fixing. A fix changes the picture on purpose, so show it beside the original.
-
-- `createFftOcean`: waves about four times too high (4.6 m at 8 m/s; the published formula gives about 1.0 m).
-- `sampleHeight`: follows a smaller sea than the one drawn, so boats do not sit in the visible water.
-- Rain streaks have a fixed length and ignore the shutter. Rain and snow jump when the wind changes.
-- `createUnderwaterGodRays` disappears behind any object in front of its back wall.
-- `vdb.ts`: with 16-bit textures the fire colour depends on which frames were shown before.
-- `createTreeImpostorAtlas` (`grass.ts:832`, used by `createForest`) has a fixed lamp baked in, so its distant trees ignore the sun and shadows of the scene.
-- `forest.ts:422` lets light through leaves that are in shadow; line 474 stops distant trees receiving shadows.
-
-## Decisions after blood-core
-
-- Technique demos in `templates/film/lab` (hidden change behind a pillar, live readout on a monitor, cut caps, X-ray rim, caustics, HTML overlay and captions) are written again for `templates/real-film/lab` before the Minecraft removal. Owner: the templates/real-film category.
-- Clip catalogue: scripts that measure clips on the Minecraft player go with Minecraft. The `clip-catalog` category must still be able to measure new clips, on a realistic body from `real-actor`.
-- Minecraft sounds stay, searchable and usable as before (owner, 2026-12-25; replaces the earlier choice to hide them). Tell live-studio-spec (its recordings must include the Minecraft tab, edition filter and "Include Minecraft"; use the new removal patch) and blood-studio (its sound list shows them) when they are woken; ledger lines of those sound files change from `minecraft` to their real disposition.
-- World files for golden: 212 of 921 world parts draw without files. The missing Poly Haven and ambientCG files (both CC0) are fetched, slowly and one at a time, as a queued job of its own after golden's first capture, into `E:/mc-webgpu/scratch/golden/`, never into another checkout's vault; list the total size first and tell the coordinator if it passes 20 GB. Sketchfab, Fab, Mixamo and film-made files are not fetched: they need a login or belong to films. Those parts use stand-in shapes where that still tests the code; the rest stays listed as a gap with its reason.
-- Blood Studio's packages (`app`, `server`, `cli`, `desktop`, `catalog`, `protocol`) get a `studio_` prefix once the polish is merged, because names are unique across the workspace.
-- `mc blood verify` stays red until Blood Studio's 76 lint findings are fixed by its own category.
+- `anomalyco/bloodshot` (MIT, 0.1.x, by the makers of Blood, public since 2026-12-25): a whole film studio in code with a path tracer. The owner asked for a trial on 2026-12-26: one scene against three.js, in `E:/mc-webgpu/bloodshot-trial`, nothing of it in this repository. On Windows it does not use RTX hardware yet (its issue 62). If it wins, the size of `webgpu-port` is put to the owner again. Apart from the picture, its sound, checking and editing parts are judged in `docs/port/bloodshot-parts.md` (reviewed, 3 blockers, corrected): the point tracker and the camera pose fit go to scripts-sound, the flash scanner later to the checks as a report only.
+- `tuancookiez-hub/bloodyframes` (MIT, Windows first): videos from code with simple 3D scenes; its 3D drawing is C. Worth reading for the Live Studio render pipeline and sound.
+- `juanpimg/blood.3d`, `spacemandev-git/bones-games-engine`, `Joseluk/bgpu`: drawing libraries; notes on the `webgpu-port` branch.
 
 ## Open points
 
+- FFmpeg misses a peak in the last samples of a file, so a film that ends on a hard loud cut can pass the -1.5 dBTP limit and still be above it. Kept as it is for the port, because the numbers must stay; decide afterwards.
 - About 60 local films in the owner's `donkey-film` checkout are untracked and built on an older package layout.
 - The running review links and Live Studio on 4377 are not ours: leave them.
-- Backup made 2026-12-25 in `E:\mc-webgpu\films-legacy`: `source` is a local-only git repository with the text source of all 63 film folders, airport-world, and the uncommitted packages, scripts and templates of the film checkout. `unpushed-branches.bundle` holds donkey-film and airport-world. Assets, renders and media are not in it. No more copies: the owner said to leave unrelated projects alone.
-- `films-legacy/lion_edit` also holds the scripts and text of lion_edit's projects, scripts and pipelines (that folder is not in git). Voice takes, sound and video are not copied; files named like secrets were left out.
+- `E:\mc-webgpu\films-legacy` is a backup of text sources made 2026-12-25. No more copies: the owner said to leave unrelated projects alone.

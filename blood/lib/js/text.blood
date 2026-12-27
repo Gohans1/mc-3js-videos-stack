@@ -1,0 +1,43 @@
+/// Lengths and columns as JavaScript counts them: in UTF-16 units, so an emoji is 2 wide.
+namespace js.text
+
+/// `s.length`.
+pub fn length(s: str) -> u64 {
+    let n: u64 = 0
+    for c in s.chars() { n += if c > 65535 { 2 } else { 1 } }
+    n
+}
+
+/// `s.slice(0, count)`; a pair that would be split in half is left out.
+pub fn take(s: str, count: u64) -> str {
+    let units: u64 = 0
+    let out = ""
+    for c in s.chars() {
+        units += if c > 65535 { 2 } else { 1 }
+        if units > count { break }
+        out.push_char(std.text.Char(c))
+    }
+    out
+}
+
+/// `s.padEnd(width)`.
+pub fn pad_end(s: str, width: u64) -> str {
+    let n = length(s)
+    if n >= width { s.clone() } else { "$s${" ".repeat(width - n)}" }
+}
+
+/// `s.padStart(width)`.
+pub fn pad_start(s: str, width: u64) -> str {
+    let n = length(s)
+    if n >= width { s.clone() } else { "${" ".repeat(width - n)}$s" }
+}
+
+test "text is counted in UTF-16 units" {
+    assert length("phân tích") == 9
+    assert length("a🩸") == 3
+    assert take("phân tích", 4) == "phân"
+    assert take("a🩸b", 2) == "a"
+    assert pad_end("é", 3) == "é  "
+    assert pad_start("12", 4) == "  12"
+    assert pad_end("long", 2) == "long"
+}

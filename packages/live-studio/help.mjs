@@ -25,8 +25,6 @@ const GROUPS = [
         "lightweight desktop & mobile video review & notes (MP4 playback, zero watchers, zero 3D; bun run studio:lite [port] [--detach|--status|--stop|--lan])",
       "camera-lab":
         "launch the Camera Lab framing, lighting & dance preview workbench (repo root; bun run camera-lab)",
-      "script-desk":
-        "build and serve the Script Desk web app for authoring scripts and voice lines (repo root; CLI via packages/script-desk/cli.ts)",
       beats:
         "lock rows to script words: a row with cue + dt follows its word before a voice exists and re-snaps when it lands (init, estimate, voice, retime [--from-dt], show; script prints the narration to paste into a voice generator)",
       film: "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, domain shortcuts; narration: voice cut/removePauses, captions: text fromVoice (--help)",
@@ -46,7 +44,7 @@ const GROUPS = [
         "photoreal assets: search/info/get (--kind aliases --type) Poly Haven models, HDRIs, textures, ambientCG materials/decals (pack-surface normalizes ambientCG maps), CC Sketchfab GLBs, free Fab Megascans (fab:<uid>) and Mixamo motions (mixamo:<id>, --in-place; logged-in Chrome on CDP 9334 via login fab|mixamo) into assets/public with SOURCES.json; compress <in.glb> shrinks textures+meshopt/ktx2; stock fills the shared shelf on the externalRoot drive (E:/mc_vault/real, or vault/external when E: is absent), shelf searches it offline (HDRIs with their sun, Mixamo clips with their measured length, direction, pace, loop, posture and turn; facts measures new ones), get copies from it (HDRIs 4k, --slim lightens a heavy model); --look on search or shelf lays the pictures on numbered contact sheets, motions as 4-pose stick figures; parts <file.glb|.gltf|.fbx> lists a local model's part names as three.js gives them, sizes in metres, materials, bones and clips; sun <file.hdr|id> gives an HDRI's sun as the lights.json key (azimuth, elevation, intensity, colour); credits prints attributions",
       "real-cast":
         "realistic people: build MakeHuman (CC0) men and women of any age, or any of 115 ready Microsoft Rocketbox people (MIT: police, medics, firefighters, soldiers, pilots, children...) with rocketbox:<Name>, as rigged GLBs with ARKit face shapes and visemes into assets/public/cast via Blender; --list, --assets/--wardrobe (clothes|hair|skins|eyebrows|teeth|all), --look, --all, --texture, --setup",
-      baku: "optional headless Blender 5.3 (ba) bridge: setup, status/doctor, RTX 2060 6GB init-config, clean-room Psychoscript recipes (hero-prop, lightmap-bake, delight-pbr, lint-glb), and daemon shutdown",
+      baku: "optional headless Blender 5.3 (ba) bridge, for modelling detailed objects the shelves lack: setup, status/doctor, RTX 2060 6GB init-config, clean-room Psychoscript recipes (hero-prop, lightmap-bake, delight-pbr, lint-glb), and daemon shutdown",
       "tools:trees":
         "bake foliage/tree LODs, ground-roots locking, WebP textures & voxel AO into a GLB (scripts/tools/bake-trees.ts)",
       "tools:map":
@@ -348,6 +346,14 @@ for (const [title, cmds] of GROUPS) {
   if (title === "Sound")
     lines.push(
       `  ${"earshot".padEnd(18)}ears, its own CLI (earshot <command> -h): which sound fits, what plays when, hits on the cuts${Bun.which("earshot") ? "" : " (not on PATH: INSTALL.md)"}; which call for what: bun run skills get core --ref sound`,
+    );
+  if (title === "Code" && !film)
+    lines.push(
+      ...Object.entries({
+        "mc blood": "build, check, lint and test the Blood programs (dist\\bin\\mc.exe blood --help)",
+        "mc ledger": "what the WebGPU and Blood port does with every file (dist\\bin\\mc.exe ledger --help)",
+        "mc parity": "a command that moved to Blood beside the one it replaced (dist\\bin\\mc.exe parity --help)",
+      }).map(([k, about]) => `  ${k.padEnd(18)}${about}`),
     );
   if (lines.length) out.push(`${out.length ? "\n" : ""}${title}`, ...lines);
 }

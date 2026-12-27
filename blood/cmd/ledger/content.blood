@@ -1,0 +1,71 @@
+/// Documents called finished while their own text says otherwise.
+namespace ledger
+
+/// How the names of files without code end. Every other one counts as code, a new kind too.
+const PLAIN: [str; 36] = [
+    ".bin", ".bmp", ".csv", ".exr", ".flac", ".gitattributes", ".gitignore", ".gitkeep", ".glb", ".gltf", ".hdr", ".jpeg", ".jpg"
+    ".json", ".jsonl", ".ktx2", ".lock", ".md", ".mp3", ".mp4", ".nbt", ".ogg", ".png", ".svg", ".tldraw", ".toml", ".tsv", ".ttf"
+    ".txt", ".wav", ".webmanifest", ".webp", ".woff2", ".yaml", ".yml", "LICENSE"
+]
+
+/// Records of the port itself, which name what is gone on purpose.
+const HISTORY: [str; 3] = ["docs/port/", "blood-issues/", "install-later/"]
+
+pub fn is_code(path: str) -> bool {
+    !PLAIN.any({ ending => path.ends_with(ending) })
+}
+
+/// The repository paths a text names, `../` before them left out.
+priv fn paths_in(text: str) -> Set<str> {
+    let out: Set<str> = Set.new()
+    let start: u64 = 0
+    for i in 0..text.len() + 1 {
+        let c: u8 = if i < text.len() { text.byte(i) } else { ' ' }
+        let part = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/' || c == '.' || c == '-' || c == '_'
+        if part { continue }
+        if i > start + 3 {
+            let word = text[start..i].clone()
+            while word.starts_with("../") { word = word[3..].clone() }
+            while word.ends_with(".") { word = word[..word.len() - 1].clone() }
+            if word.contains("/") { out.insert(word) }
+        }
+        start = i + 1
+    }
+    out
+}
+
+/// Why a finished document is not finished, or `None`.
+priv fn unfinished(text: str, gone: Set<str>) -> Option<str> {
+    for path in paths_in(text).items_view() { if gone.contains(path) { return .Some("done, but still names $path, which is gone") } }
+    .None
+}
+
+/// Reads the finished documents, whose text can prove them unfinished.
+pub fn content_faults(root: str, rows: Vec<Row>, removed: Vec<Removed>) -> Vec<str> needs { std.sys.Fs } {
+    let gone: Set<str> = Set.new()
+    for row in removed { gone.insert(row.path.clone()) }
+    let out: Vec<str> = []
+    for row in rows {
+        if row.disposition != "docs" || row.state != "done" { continue }
+        if HISTORY.any({ folder => row.path.starts_with(folder) }) { continue }
+        let text = try { std.text.from_utf8_lossy(std.sys.Fs.read(js.path.resolve(root, row.path))?) } catch {
+            std.sys.IoError { kind: .NotFound, .. } => continue,
+            std.sys.IoError { kind, .. } => { out.push("${row.category}.tsv: ${row.path}: cannot be read: $kind"); continue },
+        }
+        if unfinished(text, gone) is .Some(why) { out.push("${row.category}.tsv: ${row.path}: $why") }
+    }
+    out
+}
+
+test "a done document that names a gone file is not done" {
+    let gone: Set<str> = Set.new()
+    gone.insert("scripts/skills.mjs")
+    assert unfinished("Run `bun ../../scripts/skills.mjs`.", gone).is_some()
+    assert unfinished("See scripts/skills.mjs.", gone).is_some()
+    assert unfinished("See scripts/skills.mjson", gone) is .None
+}
+
+test "every kind of file is code unless it is known not to be" {
+    for path in ["a.vert", "a.c", "a.vbs", "a.html", "a.css", "Makefile", "a.new"] { assert is_code(path) }
+    for path in ["a.json", "docs/a.md", "x/.gitignore", "LICENSE", "a.webp"] { assert !is_code(path) }
+}

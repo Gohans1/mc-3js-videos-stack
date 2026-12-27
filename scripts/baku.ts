@@ -115,6 +115,10 @@ export interface BakuShutdownResult {
 const HELP = `Clean-room wrapper for the optional Baku (ba) headless Blender 5.3 CLI.
 Works from the repo root or any films/<name>/ directory.
 
+Detailed objects the shelves lack (machinery, tools, furniture, vehicles, sets) are modelled here and
+exported as GLB, not written as Three.js geometry. When and how: bun run skills get core --ref film.
+Without ba, use stock Blender 4.2+: blender -b -P <script.py>.
+
 Usage:
   bun run baku setup [--skip-install] [--force] [--dry-run] [--json]
   bun run baku status [--json]

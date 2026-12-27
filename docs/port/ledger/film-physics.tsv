@@ -1,0 +1,75 @@
+path	disposition	state	note
+docs/port/friction/film-physics.md	docs	done	
+docs/port/ledger/film-physics.tsv	data	done	
+packages/film-kit/.gitignore	data	done	
+packages/film-kit/data/shakify.LICENSE.txt	data	done	
+packages/film-kit/data/shakify.json	picture	done	
+packages/film-kit/package.json	data	done	unchanged; its mcmotion export leaves with the Minecraft removal
+packages/film-kit/src/arc.ts	picture	done	arcInto, arc: called in the page by film-stage/src/camera-path.ts
+packages/film-kit/src/attention.ts	picture	done	CHAIN, attention: film-kit API that a film calls to pass attention from one actor to the next
+packages/film-kit/src/balance.ts	picture	done	WINTER, BALANCE, balance: film-kit API that a film calls to keep a body's weight over its feet
+packages/film-kit/src/blinks.ts	picture	done	BLINKS, lidShut, blinks: called in the page by film-worlds/src/grand-buffet/cast/index.ts, film-worlds/src/office-tower/actors.ts and 4 more
+packages/film-kit/src/cartoon.ts	picture	done	JOINTS, cartoon: film-kit API that a film calls to exaggerate a motion with anticipation and overshoot
+packages/film-kit/src/curve.ts	picture	done	curves the page samples each frame in film-stage/src/camera-pace.ts; live-studio/src/camera-bake.ts bakes with them too
+packages/film-kit/src/drowsy.ts	picture	done	DROWSY, drowsyBlink, drowsiness: film-kit API that a film calls to close the eyes of a sleepy actor
+packages/film-kit/src/effort.ts	picture	done	MOOD, effort, phrase: film-kit API that a film calls to give a motion its effort and phrasing
+packages/film-kit/src/explore.ts	picture	done	EXPLORE, explore: film-kit API that a film calls to make an actor look around more for a moment
+packages/film-kit/src/express.ts	picture	done	EXPRESS, PART, KIND and 2 more: called in the page by real-actor/src/natural-mood.ts, film-kit/src/posture.ts
+packages/film-kit/src/freeze.ts	picture	done	FREEZE, freeze: film-kit API that a film calls to hold an actor frozen
+packages/film-kit/src/gaze.ts	picture	done	PURSUIT, EYE, REST_PITCH and 7 more: called in the page by real-actor/src/natural-gaze.ts
+packages/film-kit/src/handeye.ts	picture	done	HANDEYE, OUT, isOut and 2 more: film-kit API that a film calls to lead a reach with the eyes
+packages/film-kit/src/handheld.ts	picture	done	camera shake the page adds each frame in film-stage/src/camera.ts
+packages/film-kit/src/hash.ts	picture	done	hash: called in the page by real-actor/src/natural-acting.ts, real-actor/src/natural-gaze.ts and 12 more
+packages/film-kit/src/hesitate.ts	picture	done	HESITATE, hesitation, stretch: film-kit API that a film calls to stretch time where an actor hesitates
+packages/film-kit/src/idle.ts	picture	done	BREATH, SWAY, GASP and 2 more: film-kit API that a film calls to make a standing actor breathe and sway
+packages/film-kit/src/lean.ts	picture	done	LEAN, lean: film-kit API that a film calls to lean a walking body into its turns
+packages/film-kit/src/lens.ts	picture	done	lens maths the page and the Studio panels call each frame
+packages/film-kit/src/micro.ts	picture	done	MICRO, noise1, micro: called in the page by real-actor/src/natural-mood.ts
+packages/film-kit/src/notice.ts	picture	done	NOTICE, PULL, notice: film-kit API that a film calls to pull a gaze to what happens
+packages/film-kit/src/overlap.ts	picture	done	LAG, overlap: film-kit API that a film calls to let chest, head and arms trail the hips
+packages/film-kit/src/pose.ts	picture	done	throughPose, addPose, scalePose and 3 more: called in the page by film-kit/src/attention.ts, film-kit/src/balance.ts and 9 more
+packages/film-kit/src/posture.ts	picture	done	POSTURE, posture: film-kit API that a film calls to set how upright a body stands
+packages/film-kit/src/reach.ts	picture	done	REACH, minJerk, fitts and 2 more: film-kit API that a film calls to move a hand to an object as people do
+packages/film-kit/src/safe.ts	picture	done	INSET, safe and inSafe: film-kit API that a film calls to keep a subject inside the frame
+packages/film-kit/src/shake.ts	picture	done	simplex shake the page adds in film-stage/src/animate.ts, from the npm package math
+packages/film-kit/src/sigh.ts	picture	done	SIGH, sighLungs, sighLength and 1 more: film-kit API that a film calls to make an actor sigh
+packages/film-kit/src/spring.ts	picture	done	springTrack, follow and followTarget: film-kit API that a film calls to move things with weight
+packages/film-kit/src/startle.ts	picture	done	STARTLE, JOLT, orientAt and 1 more: film-kit API that a film calls to make an actor jolt and turn
+packages/film-kit/src/steady.ts	picture	done	STEADY, steady: film-kit API that a film calls to hold a head still over a moving body
+packages/film-kit/src/steer.ts	picture	done	STEER, steer: film-kit API that a film calls to steer an actor around others
+packages/film-kit/src/steps.ts	picture	done	times footsteps in draw(t) and names their sounds; gameSteps, BLOCK_SOUND, LAYERED and SOUND_TYPE stay, because the Minecraft sounds stay
+packages/film-kit/src/touch.ts	picture	done	touches: film-kit API that a film calls in draw(t) to let an actor touch their own face
+packages/film-kit/src/transition.ts	picture	done	quintic and chain: film-kit API that a film calls to blend one motion into the next
+packages/film-kit/src/tremor.ts	picture	done	TREMOR, tremor: film-kit API that a film calls to make hands tremble
+packages/film-kit/src/yawn.ts	picture	done	YAWN, yawns, yawnPose and 1 more: film-kit API that a film calls to make an actor yawn
+packages/film-kit/test/alive.test.ts	ts-host	done	tests BLINKS of film-kit/src/blinks.ts; cartoon of film-kit/src/cartoon.ts; through of film-kit/src/curve.ts and 4 more modules, by import
+packages/film-kit/test/alive2.test.ts	ts-host	done	tests arc of film-kit/src/arc.ts; attention of film-kit/src/attention.ts; effort, MOOD, phrase of film-kit/src/effort.ts and 7 more modules, by import
+packages/film-kit/test/alive3.test.ts	ts-host	done	tests balance of film-kit/src/balance.ts; EYE, gaze of film-kit/src/gaze.ts; idle of film-kit/src/idle.ts and 2 more modules, by import
+packages/film-kit/test/alive4.test.ts	ts-host	done	tests BLINKS, blinks of film-kit/src/blinks.ts; FREEZE, freeze of film-kit/src/freeze.ts; fixations of film-kit/src/gaze.ts and 3 more modules, by import
+packages/film-kit/test/alive5.test.ts	ts-host	done	tests reaches of film-kit/src/handeye.ts; hesitation, stretch of film-kit/src/hesitate.ts; fitts, reachK, reachShape of film-kit/src/reach.ts and 1 more modules, by import
+packages/film-kit/test/alive6.test.ts	ts-host	done	tests BLINKS, blinks of film-kit/src/blinks.ts; drowsiness, DROWSY of film-kit/src/drowsy.ts; explore of film-kit/src/explore.ts and 2 more modules, by import
+packages/film-kit/test/alive7.test.ts	ts-host	done	tests idle, posture, sigh, steps, touch, yawn and mcmotion of film-kit, by import
+packages/film-kit/test/film.test.ts	ts-host	done	tests handheld.ts, lens.ts and safe.ts, by import
+packages/film-kit/test/kit.test.ts	ts-host	done	tests curve of film-kit/src/curve.ts; shake of film-kit/src/shake.ts; follow, followTarget, springTrack of film-kit/src/spring.ts and 1 more modules, by import
+packages/film-kit/test/ws2-safety.test.ts	ts-host	done	tests attention of film-kit/src/attention.ts; balance of film-kit/src/balance.ts; cartoon of film-kit/src/cartoon.ts and 7 more modules, by import
+packages/film-physics/package.json	data	done	
+packages/film-physics/src/analytical.test.ts	picture	done	tests bakeDoorFall, sampleBallisticArc, sampleImpactShake of analytical.ts, by import
+packages/film-physics/src/analytical.ts	picture	done	bakeDoorFall, sampleImpactShake, sampleBallisticArc and 3 more: called in the page by film-props/src/sets/police-station.ts, film-props/src/sets/executive-office.ts and 1 more
+packages/film-physics/src/audio.ts	picture	done	templates/real-film/lab/bake-physics.ts, which every new film copies, imports film-physics/audio, so a film's own script may too
+packages/film-physics/src/bake.test.ts	picture	done	tests bakeSim, createSim, readTrack and writeTrack, which step the Rapier module in Bun
+packages/film-physics/src/bake.ts	picture	done	film scripts pass callbacks (at, onStep, onBreak, ctx.world) into its loop, up to 240 calls a second, and only their own JavaScript can run them. The faster SIMD build, @dimforge/rapier3d-simd-compat 0.21.0, takes 22 to 27 % less time on 170 bakes but moves baked scenes, exactly as native Rapier 0.36 does, so it is not taken
+packages/film-physics/src/crocodile-drop.test.ts	picture	done	tests bakeCrocodileDrop on a synthetic GLB that gltf-transform writes, through three.js and Rapier
+packages/film-physics/src/crocodile-drop.ts	picture	done	poses the crocodile's three.js skeleton while Rapier steps it through bake.ts, with muscles set in an onStep callback
+packages/film-physics/src/direct.ts	picture	done	shiftTrack, landOn, scoreRestTarget and 1 more: called in the page by bake.ts
+packages/film-physics/src/materials.ts	picture	done	MATERIALS and toQuat feed the Rapier baker, mulberry32 and roundNum run in the page through analytical.ts
+packages/film-physics/src/play.test.ts	ts-host	todo	tests the page's player and its three.js bindings, direct.ts, materials.ts and audio.ts, by import; also SoundTimeline of live-studio/src/contract.ts, which goes to Blood
+packages/film-physics/src/play.ts	picture	done	poses three.js objects and InstancedMesh matrices from a baked track on every frame of the page
+packages/film-physics/src/recipes.test.ts	picture	done	tests the seven recipes by baking each with Rapier and playing it back
+packages/film-physics/src/recipes.ts	picture	done	the import path film-physics/recipes: joins the door, prop, scatter and vehicle recipes, whose results are Rapier bakes
+packages/film-physics/src/recipes/door.ts	picture	done	bakeDoorKick builds the door, its latch and clutter for bakeSim, kicks in an at callback and works on it in onStep
+packages/film-physics/src/recipes/props.ts	picture	done	bakeDrop, bakeTopple, bakePendulum and bakeBuoyancy; buoyancy pushes in an onStep callback, with a water height the film may pass as a function
+packages/film-physics/src/recipes/scatter.ts	picture	done	bakeScatter draws size, place and speed of every piece from the sim's seeded range and bakes the pile with Rapier
+packages/film-physics/src/recipes/vehicle.ts	picture	done	bakeVehicle hands bakeSim engineForce, steering and terrain heights that a film passes as functions
+packages/film-physics/src/types.ts	picture	done	types that the Rapier baker and the film page share; no code runs
+packages/film-physics/test/analytical-extras.test.ts	ts-host	done	tests bakePaperBurst, samplePaperFlutter, sampleSurfaceJolt of film-physics/src/analytical.ts, by import
+packages/film-physics/test/ws2-fixes.test.ts	ts-host	done	tests repairs in analytical.ts, bake.ts, direct.ts, play.ts and recipes.ts, by import

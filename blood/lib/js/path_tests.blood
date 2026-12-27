@@ -1,0 +1,30 @@
+namespace js.path
+
+test "every path in the table reads as Node reads it" {
+    provide { std.sys.Host } {
+        let rows = std.json.decode<Vec<Vec<str>>>(std.sys.Fs.read_text("blood/lib/js/path_cases.json")?)?
+        assert rows.len() > 3000
+        let wrong: Vec<str> = []
+        for row in rows {
+            let ours = match row[0] {
+                "resolve" => resolve(row[1], row[2]),
+                "relative" => relative(row[1], row[2]),
+                "join" => join(row[1], row[2]),
+                "parent" => parent(row[1]),
+                "name" => name(row[1]),
+                _ => "?",
+            }
+            if ours != row[3] { wrong.push("${row[0]}(${row[1]}, ${row[2]}) is $ours, Node says ${row[3]}") }
+        }
+        assert std.text.join(wrong, "\n") == ""
+    }
+}
+
+test "absolute starts from the folder the program runs in" {
+    provide { std.sys.Host } {
+        assert absolute("a/../b")? == "${std.sys.Fs.resolve(".")?}\\b"
+        assert absolute("D:\\x\\")? == "D:\\x"
+    }
+}
+
+test "posix turns every backslash" { assert posix("a\\b/c\\") == "a/b/c/" }

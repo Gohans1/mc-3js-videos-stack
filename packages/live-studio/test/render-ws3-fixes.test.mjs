@@ -27,7 +27,7 @@ const CHECK = fileURLToPath(new URL("../check.mjs", import.meta.url));
 const CLI = pathToFileURL(fileURLToPath(new URL("../src/cli.mjs", import.meta.url))).href;
 const TIMING_AUDIO_CLI = fileURLToPath(new URL("../src/timing-audio-cli.mjs", import.meta.url));
 const WRONG_PLACE = fileURLToPath(new URL("../wrong-place.mjs", import.meta.url));
-const SKILLS = fileURLToPath(new URL("../skills.mjs", import.meta.url));
+const MC = fileURLToPath(new URL("../../../dist/bin/mc.exe", import.meta.url));
 
 const makeTempFilm = (t, prefix, pkg = {}) => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -489,7 +489,7 @@ test("FIX-45: check --quiet, own-tools filter, lookdev-guard, frames pan/shimmer
 
   assert.equal(await runFilmCli(["help"]), 0);
 
-  const sk = spawnSync("bun", [SKILLS, "get", "core", "--ref", "audio", "--json"], {
+  const sk = spawnSync(MC, ["skills", "get", "core", "--ref", "audio", "--json"], {
     encoding: "utf8",
   });
   assert.equal(sk.status, 0, sk.stderr);

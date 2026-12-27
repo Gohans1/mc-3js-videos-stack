@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../..");
 const SHADER_CLI = join(REPO_ROOT, "scripts/shader.ts");
-const SKILLS_CLI = join(REPO_ROOT, "packages/live-studio/skills.mjs");
+const MC = join(REPO_ROOT, "dist/bin/mc.exe");
 const REAL_FILM_TEMPLATE = join(REPO_ROOT, "templates/real-film");
 
 const runShader = (args: string[], cwd = REPO_ROOT) =>
@@ -108,7 +108,7 @@ test("shader works from template/film subdirs and bundles/checks GLSL files", ()
 });
 
 test("skills list --json parses folded YAML description for shader-art-coding", () => {
-  const res = spawnSync("bun", [SKILLS_CLI, "list", "--json"], {
+  const res = spawnSync(MC, ["skills", "list", "--json"], {
     cwd: REPO_ROOT,
     encoding: "utf8",
     timeout: 15_000,
