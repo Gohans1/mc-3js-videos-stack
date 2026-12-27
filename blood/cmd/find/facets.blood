@@ -1,0 +1,171 @@
+/// The filters: what each keeps, how many entries each value holds, and what a filter named alone
+/// answers.
+namespace find
+
+/// `--dur` and `--energy`: from, to.
+@derive(Copy)
+pub struct Span { from: f64, to: f64 }
+
+pub fn Span.holds(s: Span, x: Option<f64>) -> bool { if x is .Some(v) { v >= s.from && v <= s.to } else { false } }
+
+/// Whether `--origin`, `--edition` or `--license` sorts the entry at all.
+pub fn is_sorted_by(option: str, x: entries.Entry) -> bool {
+    match option { "--origin" => x.kind == "sfx" || x.kind == "bgm", "--edition" => x.kind == "mc", _ => entries.is_sound(x.kind) }
+}
+
+pub fn value_under(option: str, x: entries.Entry) -> str {
+    match option { "--origin" => x.origin(), "--edition" => x.edition(), _ => x.licence() }
+}
+
+@derive(Copy)
+pub enum Style { All, Held, Terse }
+
+/// `real 12 (Real / Studio: recordings), synth 3 (..)`. `Held` leaves out empty values, `Terse` the
+/// meanings too.
+pub fn buckets(option: str, xs: Vec<entries.Entry>, style: Style) -> str {
+    let families: Map<str, Set<str>> = Map.new()
+    for x in xs {
+        if !is_sorted_by(option, x) { continue }
+        let at = families.ensure_default(value_under(option, x))
+        families.with_value_mut(at) { keys => { let _ = keys.insert(x.sound_key() ?? "") } }
+    }
+    let out: Vec<str> = []
+    for row in values_of(option) {
+        let count: u64 = if families.lookup(row.0) is .Some(keys) { keys.len() } else { 0 }
+        if count == 0 && !(style is .All) { continue }
+        out.push(if style is .Terse { "${row.0} $count" } else { "${row.0} $count (${row.1})" })
+    }
+    std.text.join(out, ", ")
+}
+
+/// The licences by their own names, with counts.
+pub fn licence_names(xs: Vec<entries.Entry>) -> str {
+    entries.tally_by([x.clone() for x in xs if entries.is_sound(x.kind) && !x.text("license").is_empty()]) { x => x.text("license") }
+}
+
+pub fn dur_of(secs: f64) -> str {
+    if secs < 1.0 { "0-1" } else if secs < 5.0 { "1-5" } else if secs < 30.0 { "5-30" } else { "30-${js.number(secs.ceil().max(3600.0))}" }
+}
+
+/// `0-1 40, 1-5 12`: how many entries of each length, a sound family once per range.
+pub fn durs(xs: Vec<entries.Entry>) -> str {
+    let longest: f64 = 3600.0
+    for x in xs { longest = longest.max(x.secs ?? 0.0) }
+    let ranges: Vec<Span> = [Span { from: 0.0, to: 1.0 }, Span { from: 1.0, to: 5.0 }, Span { from: 5.0, to: 30.0 }, Span { from: 30.0, to: longest.ceil() }]
+    let keys: Vec<str> = []
+    for range in ranges {
+        for _ in entries.fold([x.clone() for x in xs if range.holds(x.secs)]) { keys.push("${js.number(range.from)}-${js.number(range.to)}") }
+    }
+    entries.tally(keys)
+}
+
+/// The tags people gave the clips they checked: `mood`, `prop` or `style`.
+pub fn tagged(field: str, clips: Vec<entries.Entry>) -> str {
+    let all: Vec<str> = []
+    for x in clips { all.append_move(entries.list(x.data, field)) }
+    entries.tally(all)
+}
+
+pub fn postures(clips: Vec<entries.Entry>) -> Vec<str> {
+    let all: Vec<str> = []
+    for x in clips { all.append_move(entries.list(x.data, "seq")) }
+    let out = entries.unique(all)
+    out.sort()
+    out
+}
+
+pub fn clips_of(pool: Vec<entries.Entry>) -> Vec<entries.Entry> { [x.clone() for x in pool if x.kind == "mocap"] }
+
+priv fn is_preset(x: entries.Entry) -> bool { x.src.starts_with("film-stage/") || x.src.starts_with("film-kit/") }
+
+/// One line per kind with the sources it comes from.
+priv fn source_list(d: Desk, pool: Vec<entries.Entry>) -> str {
+    let by: Map<str, Vec<entries.Entry>> = Map.new()
+    for x in pool {
+        if x.src.is_empty() || (x.kind == "mocap" && entries.is_fight(x.id, d.fights)) { continue }
+        by.push_entry(if is_preset(x) { "presets" } else { entries.top(x.kind) }, x.clone())
+    }
+    let rows = by.entries()
+    rows.sort_by { (a: (str, Vec<entries.Entry>), b: (str, Vec<entries.Entry>)) -> std.Ordering => source_place(a.0).cmp(source_place(b.0)) }
+    let out: Vec<str> = []
+    for row in rows {
+        out.push(if row.0 == "presets" {
+            "presets: film-stage or film-kit (every preset), or one file: ${std.text.join(entries.unique([x.src.clone() for x in row.1]), ", ")}"
+        } else { "${row.0}: ${entries.tally_by(row.1) { x => x.src.clone() }}" })
+    }
+    std.text.join(out, "\n  ")
+}
+
+priv fn source_place(kind: str) -> u64 { match kind { "sfx" => 1, "bgm" => 2, "mc" => 3, "mocap" => 4, "presets" => 99, _ => 50 } }
+
+const NO_CLIPS: str = "no mocap clips are indexed (vault/motion/catalog is empty or missing)"
+
+/// What an option takes, with how much of `pool` each value holds.
+pub fn values_said(d: Desk, option: str, pool: Vec<entries.Entry>) -> str {
+    let clips = clips_of(pool)
+    let has_props = pool.any { x => x.kind == "prop" }
+    match option {
+        "--kind" => {
+            let calm = [x.clone() for x in pool if x.kind != "mocap" || !entries.is_fight(x.id, d.fights)]
+            let kinds = entries.counts(calm)
+            let fights = pool.len() - calm.len()
+            if fights > 0 {
+                let parts = [if part.starts_with("mocap ") { "$part (and $fights weapon or fight clip${if fights > 1 { "s" } else { "" }}, left out unless --fights)" } else { part.clone() } for part in kinds.split(", ")]
+                kinds = std.text.join(parts, ", ")
+            }
+            "Kinds: $kinds, or sound for sfx+bgm+mc. Each takes /<category> (bun run find --kind <kind> lists them); plain names work too: music is bgm, titles is text, camera is anim${if has_props { "" } else { "; 3D props (opt-in): prop" }}"
+        }
+        "--source" => "Sources (a comma list for several):\n  ${source_list(d, pool)}${if has_props { "" } else { "\n  3D props (opt-in via --kind prop): film-props, film-worlds, global, this-film" }}"
+        "--group" => "Groups: ${entries.tally_by(pool) { x => x.group() }}"
+        "--origin" | "--edition" => "$option: ${buckets(option, pool, .All)}"
+        "--license" => {
+            let names = licence_names(pool)
+            "--license: ${buckets(option, pool, .All)}${if names.is_empty() { "" } else { ". Or a licence by name (--license mit): $names" }}"
+        }
+        "--dur" => "--dur takes $DUR_SAYS. Here: ${durs(pool)}"
+        "--energy" => "--energy takes $ENERGY_SAYS"
+        "--look" => "--look takes $LOOK_SAYS"
+        "--air" => "--air is $AIR_SAYS"
+        "--from" | "--to" | "--has" => if clips.is_empty() { NO_CLIPS.clone() } else { "postures: ${std.text.join(postures(clips), " ")}" }
+        "--mood" | "--prop" | "--style" => if clips.is_empty() { NO_CLIPS.clone() } else { "$option (only clips checked by eye carry it): ${tagged(option[2..], clips)}" }
+        "--show" | "--star" | "--unstar" => "an id: the second column of bun run find <words>"
+        _ => ""
+    }
+}
+
+/// The filters worth naming over `xs`, with what each would keep. `terse` is for a list the reader
+/// already has.
+pub fn filters_for(asked: Asked, xs: Vec<entries.Entry>, shown: u64, terse: bool) -> Vec<str> {
+    let out: Vec<str> = []
+    for option in ["--origin", "--edition", "--license"] {
+        let ys = [x.clone() for x in xs if is_sorted_by(option, x)]
+        if asked.has(option) || ys.is_empty() { continue }
+        if terse && ys.all({ x => value_under(option, x) == value_under(option, ys[0]) }) { continue }
+        out.push("$option ${buckets(option, ys, if terse { .Terse } else { .Held })}")
+    }
+    let few: u64 = if terse { 1 } else { 0 }
+    if !asked.has("--source") {
+        let from = entries.tally_by([x.clone() for x in xs if (entries.is_sound(x.kind) || x.kind == "mocap" || x.kind == "prop") && !x.src.is_empty()]) { x => x.src.clone() }
+        let sources = first_parts(from, 100000)
+        if sources.len() > few {
+            out.push(if terse && sources.len() > 8 { "--source ${std.text.join(first_parts(from, 8), ", ")} and ${sources.len() - 8} more (bun run find --source lists all)" } else { "--source $from" })
+        }
+    }
+    if !asked.has("--dur") {
+        let lengths = durs(xs)
+        if first_parts(lengths, 100000).len() > few { out.push("--dur $lengths") }
+    }
+    let starred = entries.fold([x.clone() for x in xs if x.fav]).len()
+    if !asked.has("--fav") && starred > 0 && (!terse || starred < shown) { out.push("--fav $starred starred (the creator's favourites)") }
+    out
+}
+
+test "values are counted by sound family" {
+    let one = entries.Entry { kind: "sfx", id: "a-1", family: "a", secs: .Some(0.5), data: std.json.Value.parse("{\"license\":\"MIT\",\"origin\":\"synth\"}")? }
+    let two = entries.Entry { kind: "sfx", id: "a-2", family: "a", secs: .Some(2.0), data: std.json.Value.parse("{\"license\":\"MIT\",\"origin\":\"synth\"}")? }
+    let xs: Vec<entries.Entry> = [one, two, entries.Entry { kind: "sfx", id: "b", secs: .Some(4000.5) }]
+    assert buckets("--origin", xs, .Terse) == "real 1, synth 1"
+    assert buckets("--license", xs, .Held).starts_with("free 1 (nothing to do") && licence_names(xs) == "MIT 1"
+    assert durs(xs) == "0-1 1, 1-5 1, 30-4001 1"
+    assert dur_of(0.99) == "0-1" && dur_of(31.0) == "30-3600"
+}
