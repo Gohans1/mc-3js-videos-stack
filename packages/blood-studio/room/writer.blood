@@ -3,7 +3,7 @@ namespace room
 
 pub const MOST_PICTURES: u64 = 6
 
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, std.Show)
 pub enum Mode {
     Closed
     New

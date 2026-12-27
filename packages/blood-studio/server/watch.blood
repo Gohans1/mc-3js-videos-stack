@@ -8,6 +8,8 @@ const WAIT_MS: u64 = 1000
 const COALESCE_MS: u64 = 300
 /// The most changed paths one `catalog` event names.
 const PATHS_PER_EVENT: u64 = 100
+/// How often films are looked for.
+const LOOK_NS: i64 = 15_000_000_000
 
 @derive(std.Eq, std.Show)
 pub enum Changed {
@@ -29,14 +31,9 @@ priv struct NotesEvent {
 
 priv fn slashes(path: str) -> str { path.replace("\\", "/") }
 
-pub fn changed_kind(path: str, repo: str) -> server.Changed {
+pub fn changed_kind(path: str, repo: str, places: Vec<films.Place>) -> server.Changed {
     let file = slashes(path)
-    let films = "$repo/films/"
-    if file.starts_with(films) {
-        let inside = file[films.len()..file.len()].clone()
-        let parts = inside.split("/")
-        if parts.len() > 2 && parts[1] == "notes" { return .Notes { film: parts[0].clone() } }
-    }
+    for place in places { if file.starts_with("${place.dir}/notes/") { return .Notes { film: place.id.clone() } } }
     if file.starts_with("$repo/favorites/") { return .Favorites }
     .Source
 }
@@ -83,21 +80,13 @@ pub fn stopped(stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> bool {
     std.sync.Shared.with(stopping, { flag => flag.load(.Relaxed) }) != 0
 }
 
-priv fn roots_of(config: catalog.Config, library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } {
+priv fn roots_of(config: catalog.Config, library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>, places: Vec<films.Place>) -> Vec<str> needs { std.sys.Fs } {
     let wanted: Vec<str> = []
     let watches = std.sync.Shared.with_mutex(library, { mut c => c.watches() })
     for i in 0..watches.len() { wanted.push(watches[i].path.clone()) }
     wanted.push("${config.repo}/favorites")
     wanted.push("${config.pictures}-index")
-    try {
-        let films = if std.sys.Fs.exists("${config.repo}/films")? { std.sys.Fs.list("${config.repo}/films")? } else { [] }
-        for i in 0..films.len() {
-            let notes = "${config.repo}/films/${films[i].name}/notes"
-            if std.sys.Fs.exists(notes)? { wanted.push(move notes) }
-        }
-    } catch {
-        std.sys.IoError { .. } => std.sys.Stdio.eprintln("blood-studio: a film's folder did not open, so its notes are not watched")
-    }
+    for place in places { if files.is_folder("${place.dir}/notes") { wanted.push("${place.dir}/notes") } }
     outer_roots(wanted)
 }
 
@@ -110,7 +99,9 @@ priv fn watch_once(
 ) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.os.Libc, std.sys.Stdio, http.SseHub }
     fails { std.sys.IoError }
 {
-    let roots = roots_of(config, library)
+    let places = films.places(config.repo)
+    let looked = std.sys.Clock.now().to_i64()
+    let roots = roots_of(config, library, places)
     let settings = watch.Config.new()
     settings.coalesce_ms = COALESCE_MS
     settings.ignore = ["node_modules", ".git", "*.tmp"]
@@ -125,6 +116,12 @@ priv fn watch_once(
     let lost: Vec<watch.Overflow> = []
     while !stopped(stopping) {
         batch.clear()
+        if std.sys.Clock.now().to_i64() - looked > LOOK_NS {
+            looked = std.sys.Clock.now().to_i64()
+            let now = films.places(config.repo)
+            if now != places { server.announce(handle, "films", "{}") }
+            if roots_of(config, library, now) != roots || now != places { return }
+        }
         let _ = watch.Watch.next_batch(mut watcher, mut batch, WAIT_MS)?
         lost.clear()
         if watch.Watch.take_overflow(mut watcher, mut lost) > 0 {
@@ -136,8 +133,8 @@ priv fn watch_once(
             let _ = reload(config, library, below, handle)
         }
         if batch.is_empty() { continue }
-        take_in(config, library, batch, handle)
-        if roots_of(config, library) != roots { return }
+        take_in(config, library, places, batch, handle)
+        if roots_of(config, library, places) != roots { return }
     }
 }
 
@@ -167,6 +164,7 @@ priv fn looked_at(library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>, pat
 priv fn take_in(
     config: catalog.Config,
     library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
+    places: Vec<films.Place>,
     batch: Vec<watch.Event>,
     handle: http.ServerHandle,
 ) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio, http.SseHub } {
@@ -174,7 +172,7 @@ priv fn take_in(
     let paths: Vec<str> = []
     for i in 0..batch.len() {
         let path = slashes(batch[i].path)
-        if changed_kind(path, config.repo) is .Notes { film } {
+        if changed_kind(path, config.repo, places) is .Notes { film } {
             if noted.insert(film.clone()) {
                 server.announce(handle, "notes", std.json.encode(NotesEvent { film: film.clone() }))
             }

@@ -2,7 +2,7 @@
 namespace room
 
 /// A picture of the video at a moment, with things painted on it.
-@derive(std.Json, Eq, Show)
+@derive(std.Json, Eq, std.Show)
 pub struct Still {
     /// The moment of the film, and of the video.
     pub t: f64
@@ -11,7 +11,7 @@ pub struct Still {
 }
 
 /// Work only the host can do. Times are seconds of the video.
-@derive(std.Json, Eq, Show)
+@derive(std.Json, Eq, std.Show)
 pub enum Order {
     /// Read the film, its videos and its notes, and answer with `Film`, `Notes` or `Missing`. Tell
     /// `NotesChanged` for as long as the film is open.
@@ -77,14 +77,14 @@ pub enum News {
     Settings { settings: room.Settings }
 }
 
-@derive(std.Json, Eq, Show)
+@derive(std.Json, Eq, std.Show)
 pub struct Taken {
     pub t: f64
     pub img: str
 }
 
 /// What a person chose once for every film.
-@derive(std.Json, Eq, Show)
+@derive(std.Json, Eq, std.Show)
 pub struct Settings {
     pub show_notes: bool = true
     pub show_reviews: bool = false

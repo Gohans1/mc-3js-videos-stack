@@ -64,7 +64,7 @@ pub struct Post {
     priv made: u64 = 0
 }
 
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, std.Show)
 pub enum Sending { Nothing, Saving, Again }
 
 pub fn Post.state(p: room.Post) -> room.Sending {

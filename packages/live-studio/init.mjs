@@ -117,13 +117,14 @@ const spec = pkg.dependencies?.["live-studio"]?.startsWith("workspace:")
   : "link:live-studio";
 pkg.dependencies = { ...pkg.dependencies, "live-studio": spec };
 const MC = relative(PROJECT, join(HERE, "../../dist/bin/mc.exe")).replaceAll("\\", "/");
+const MC_CALL = /\s/.test(MC) ? JSON.stringify(MC) : MC;
 const SCRIPTS = {
   film: "bun node_modules/live-studio/film.mjs",
   history: "bun node_modules/live-studio/history.mjs",
   collab: "bun node_modules/live-studio/collab.mjs",
-  skills: `${/\s/.test(MC) ? JSON.stringify(MC) : MC} skills`,
+  skills: `${MC_CALL} skills`,
   studio: "bun node_modules/live-studio/src/live.mjs",
-  "studio:lite": "bun node_modules/live-studio/src/lite.mjs",
+  "studio:lite": `${MC_CALL} studio:lite`,
   notes: "bun node_modules/live-studio/notes.mjs",
   note: "bun node_modules/live-studio/note.mjs",
   render: "bun node_modules/live-studio/render.mjs",

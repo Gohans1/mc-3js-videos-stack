@@ -15,7 +15,7 @@ pub fn ask_tailnet_name(stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> Opti
         std.sys.arg(mut command, "--json")
         std.sys.timeout(mut command, ASK_NS)
         try {
-            if tailnet_name(std.sys.Process.run_status(command)?.stdout) is .Some(name) { return .Some(name.clone()) }
+            if tailnet.name_in(std.sys.Process.run_status(command)?.stdout) is .Some(name) { return .Some(name.clone()) }
         } catch {
             std.sys.IoError { kind, .. } => {
                 if kind == .NotFound { return .None }
@@ -36,7 +36,7 @@ pub fn tailnet_task(
     stopping: std.sync.Shared<std.sync.Atomic<u64>>,
 ) needs { std.sys.Process, std.sys.Clock, std.sys.Stdio } {
     if ask_tailnet_name(stopping) is .Some(name) {
-        std.sys.Stdio.eprintln("for the phone: tailscale serve --bg --https=<free port> http://127.0.0.1:$port  ($name)")
+        std.sys.Stdio.eprintln("this computer is $name in Tailscale: `bun run studio:lite` opens the address for the phone")
         std.sync.Shared.with_mutex(app_state, { mut app => app.gate.tailnet_name = name.clone() })
     }
 }

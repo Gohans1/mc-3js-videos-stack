@@ -1,5 +1,5 @@
 /// The route table and the request loop. Every handler runs on the reactor thread and only reads
-/// memory, apart from the file it serves, a mark it saves and the loopback probe before a proxy.
+/// memory, apart from the file it serves and a mark it saves; what takes longer is in `film_routes`.
 namespace server
 
 const STATIC: u32 = 0
@@ -9,12 +9,9 @@ const ITEM: u32 = 3
 const MARK: u32 = 4
 const THUMB: u32 = 5
 const FILE: u32 = 6
-const STUDIOS: u32 = 7
-const STUDIO_START: u32 = 8
-const STUDIO_STOP: u32 = 9
+const SERVER: u32 = 7
+const FOLDERS: u32 = 8
 const EVENTS: u32 = 10
-const FILM_READ: u32 = 11
-const FILM_WRITE: u32 = 12
 const PICTURE: u32 = 13
 const ALIVE: u32 = 14
 const FILM_ROOM: u32 = 15
@@ -42,7 +39,7 @@ const SECURITY_HEADERS: [(str, str); 4] = [
     ("content-security-policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"),
 ]
 
-/// The server's own state, apart from the catalog and the studios board.
+/// The server's own state, apart from the catalog.
 pub struct App {
     pub gate: server.Gate
     pub repo: str
@@ -84,7 +81,6 @@ priv fn refusal_response(refusal: server.Refusal) -> http.Response {
 }
 
 pub fn add_routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
-    let upload = http.BodyPlan.Buffer { max_bytes: .Some(MAX_UPLOAD) }
     let json = http.BodyPlan.Buffer { max_bytes: .Some(MAX_JSON) }
     b.add(.Get, "/*path", STATIC)?
     b.add(.Get, "/api/index", INDEX)?
@@ -93,12 +89,8 @@ pub fn add_routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
     b.add_with_plan(.Post, "/api/mark", MARK, json)?
     b.add(.Get, "/api/thumb", THUMB)?
     b.add(.Get, "/api/file", FILE)?
-    b.add(.Get, "/api/studios", STUDIOS)?
-    b.add_with_plan(.Post, "/api/studios/start", STUDIO_START, json)?
-    b.add_with_plan(.Post, "/api/studios/stop", STUDIO_STOP, json)?
+    b.add(.Get, "/api/server", SERVER)?
     b.add(.Get, "/api/events", EVENTS)?
-    b.add(.Get, "/film/{film}/*path", FILM_READ)?
-    b.add_with_plan(.Post, "/film/{film}/*path", FILM_WRITE, upload)?
     b.add(.Get, "/pic/{name}", PICTURE)?
     b.add(.Get, "/api/alive", ALIVE)?
     add_film_routes(mut b)?
@@ -107,10 +99,8 @@ pub fn add_routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
 pub layer Dashboard(
     app_state: std.sync.Shared<std.sync.Mutex<server.App>>,
     library_state: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
-    board_state: std.sync.Shared<std.sync.Mutex<server.Board>>,
-    asks: std.sync.Sink<server.StudioAsk>,
 ): http.Exchange
-    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, http.SseHub, http.Client }
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, http.SseHub }
 {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { add_routes(mut b)? }
 
@@ -155,14 +145,7 @@ pub layer Dashboard(
                     let found = std.sync.Shared.with_mutex(library_state, { mut library => record_file(library, req, "") })
                     answer_file(mut app.sending, meta, req, found, "private, no-cache")
                 }
-                STUDIOS => std.sync.Shared.with_mutex(board_state, { mut board => reply(studios_response(mut board, asks, req)) })
-                STUDIO_START => std.sync.Shared.with_mutex(board_state, { mut board =>
-                    reply(studio_action_response(mut board, asks, req, true))
-                })
-                STUDIO_STOP => std.sync.Shared.with_mutex(board_state, { mut board =>
-                    reply(studio_action_response(mut board, asks, req, false))
-                })
-                FILM_READ | FILM_WRITE => std.sync.Shared.with_mutex(board_state, { mut board => proxy_film(mut board, app.repo, asks, req) })
+                SERVER => reply(http.Response.json(200, protocol.Server { repo: app.repo.clone(), pid: std.sys.Process.pid().to_u64(), lan: app.gate.lan }))
                 PICTURE => {
                     let found = picture_file(app.pictures, req.param(0) ?? "")
                     answer_file(mut app.sending, meta, req, found, "private, max-age=31536000, immutable")

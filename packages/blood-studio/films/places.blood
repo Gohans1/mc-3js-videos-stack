@@ -1,0 +1,106 @@
+/// Where films lie: below `films/` of the repository, and below the folders the owner added.
+///
+/// An id says where under one of these a film is, so it can name nothing else on the disk: `two` is
+/// `films/two`, `group~1two` is `films/group/two`, and `<mark>~2two` lies in the added folder with that mark.
+namespace films
+
+const SKIPPED: [str; 3] = ["node_modules", "renders", "vault"]
+/// Folders between an added folder and a film below it. Somebody may add a whole drive.
+const DEEPEST: u64 = 3
+const MARK_LEN: u64 = 8
+
+@derive(Eq)
+pub struct Place {
+    pub id: str
+    pub dir: str
+}
+
+priv fn list_of(repo: str) -> str { "$repo/.studio/film-folders.json" }
+
+/// The folders the owner added, films themselves among them.
+pub fn folders(repo: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    for item in js.json.list(json_at(list_of(repo))) { if item is .Str(path) { out.push(path.clone()) } }
+    out
+}
+
+pub fn is_film(dir: str) -> bool needs { std.sys.Fs } { files.is_file("$dir/package.json") && files.is_file("$dir/src/scene.ts") }
+
+priv fn mark(root: str) -> str { files.sha256(std.bytes.of_str(std.text.lower(root)))[..MARK_LEN].clone() }
+
+priv fn escaped(path: str) -> str { path.replace("~", "~0").replace("/", "~1") }
+
+priv fn is_hidden(name: str) -> bool { name.is_empty() || name.starts_with(".") || SKIPPED.any({ skipped => skipped == name }) }
+
+/// The film folder `id` names.
+pub fn folder(repo: str, id: str) -> Option<str> needs { std.sys.Fs } {
+    for c in id.chars() { if c < 32 || c == '/' || c == '\\' || c == ':' { return .None } }
+    let root = "$repo/films"
+    let rest = id.clone()
+    if (id.find("~2") ?? id.len()) == MARK_LEN {
+        let added = folders(repo)
+        root = added[added.find_index({ path => mark(path) == id[..MARK_LEN] }) ?? return .None].clone()
+        rest = id[MARK_LEN + 2..].clone()
+        if rest.is_empty() { return if is_film(root) { .Some(root) } else { .None } }
+    }
+    let path = rest.replace("~1", "/").replace("~0", "~")
+    for name in path.split("/") { if is_hidden(name) { return .None } }
+    if is_film("$root/$path") { .Some("$root/$path") } else { .None }
+}
+
+priv fn walk(root: str, path: str, before: str, depth: u64, mut out: Vec<films.Place>) needs { std.sys.Fs } {
+    let dir = if path.is_empty() { root } else { "$root/$path" }
+    // `films/` itself is no film, whatever lies in it.
+    if (!path.is_empty() || !before.is_empty()) && is_film(dir) { out.push(Place { id: "$before${escaped(path)}", dir: dir.clone() }); return }
+    if depth > DEEPEST { return }
+    for entry in (try std.sys.Fs.list(dir)).ok() ?? [] {
+        if entry.kind is .File || is_hidden(entry.name) { continue }
+        walk(root, if path.is_empty() { entry.name.clone() } else { "$path/${entry.name}" }, before, depth + 1, mut out)
+    }
+}
+
+/// Every film there is now. One that two folders lead to counts once.
+pub fn places(repo: str) -> Vec<films.Place> needs { std.sys.Fs } {
+    let all: Vec<films.Place> = []
+    walk("$repo/films", "", "", 0, mut all)
+    for root in folders(repo) { walk(root, "", "${mark(root)}~2", 0, mut all) }
+    let seen: Set<str> = Set.new()
+    [place.clone() for place in all if seen.insert(std.text.lower(place.dir))]
+}
+
+priv fn keep_folders(repo: str, paths: Vec<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$repo/.studio")?
+    files.write(list_of(repo), "${std.json.encode_pretty(paths)}\n")?
+}
+
+/// Adds a folder to look for films in, or a film. Nothing changes when its films are found already.
+pub fn add_folder(repo: str, path: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { films.Trouble, std.sys.IoError } {
+    let named = path.trim()
+    if !std.path.OsPath.from_str(named).is_absolute() { fail .Refused { why: "Give the whole path of a folder, from its drive on" } }
+    if !files.is_folder(named) { fail .Refused { why: "There is no folder $named" } }
+    let dir = js.path.posix(files.real_of(named))
+    if is_there(repo, dir) { return }
+    let kept = folders(repo)
+    kept.push(dir)
+    keep_folders(repo, kept)?
+}
+
+/// Two spellings of one path are the same text here.
+priv fn same_text(path: str) -> str { std.text.lower(js.path.posix(path)) }
+
+priv fn is_there(repo: str, dir: str) -> bool needs { std.sys.Fs } {
+    let own = same_text(dir)
+    same_text(files.real_of("$repo/films")) == own || folders(repo).any({ path => same_text(path) == own }) || film_at(repo, dir).is_some()
+}
+
+/// Films of a removed folder stay as they are; they are only no longer listed.
+pub fn remove_folder(repo: str, path: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    keep_folders(repo, [kept.clone() for kept in folders(repo) if kept != path])?
+}
+
+/// The id of the film in the folder `dir`, when it is in the list.
+pub fn film_at(repo: str, dir: str) -> Option<str> needs { std.sys.Fs } {
+    let own = same_text(files.real_of(dir))
+    for place in places(repo) { if same_text(files.real_of(place.dir)) == own { return .Some(place.id.clone()) } }
+    .None
+}

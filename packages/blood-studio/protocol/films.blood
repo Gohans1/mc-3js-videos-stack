@@ -75,6 +75,8 @@ pub struct Light {
 pub struct FilmRow {
     pub id: str
     pub name: str
+    /// Its folder, for a person.
+    pub place: str = ""
     /// When a note, a render or a reference last came or went; 0 when there never was one.
     pub changed_ms: u64 = 0
     pub check: u64 = 0
@@ -87,4 +89,30 @@ pub struct FilmRow {
 @derive(std.Json, Eq)
 pub struct Films {
     pub films: Vec<protocol.FilmRow> = []
+    /// Where else than in `films/` they are looked for.
+    pub folders: Vec<protocol.Folder> = []
+    /// Whether who asks may change the folders.
+    pub at_home: bool = false
+}
+
+@derive(std.Json, Eq)
+pub struct Folder {
+    pub path: str
+    /// Whether it is there now: its disk may be away.
+    pub found: bool = true
+}
+
+/// `POST /api/folders`.
+@derive(std.Json, Eq)
+pub struct FolderChange {
+    pub path: str
+    pub remove: bool = false
+}
+
+/// `GET /api/server`: which Blood Studio answers here.
+@derive(std.Json, Eq)
+pub struct Server {
+    pub repo: str
+    pub pid: u64
+    pub lan: bool = false
 }

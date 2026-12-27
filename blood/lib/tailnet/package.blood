@@ -1,0 +1,5 @@
+/// This computer in Tailscale: its name, and the HTTPS address under which `tailscale serve` shows a local port to the owner's phone.
+Package {
+    name: "tailnet"
+    deps: [Dep { name: "js", source: .Path { path: "../js" } }]
+}

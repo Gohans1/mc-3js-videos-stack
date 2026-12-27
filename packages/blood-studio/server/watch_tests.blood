@@ -2,10 +2,12 @@ namespace server
 
 test "a changed path says whether it is a film's notes, the favourites or a source file" {
     let repo = "C:/repo"
-    assert changed_kind("C:\\repo\\films\\farm-stay\\notes\\notes.jsonl", repo) == .Notes { film: "farm-stay" }
-    assert changed_kind("C:/repo/favorites/default.json", repo) == .Favorites
-    assert changed_kind("C:/repo/films/farm-stay/src/scene.ts", repo) == .Source
-    assert changed_kind("C:/repo/vault/notes/a.json", repo) == .Source
+    let places: Vec<films.Place> = [films.Place { id: "farm-stay", dir: "C:/repo/films/farm-stay" }, films.Place { id: "0123abcd~2one", dir: "D:/more/one" }]
+    assert changed_kind("C:\\repo\\films\\farm-stay\\notes\\notes.jsonl", repo, places) == .Notes { film: "farm-stay" }
+    assert changed_kind("D:/more/one/notes/img/a.png", repo, places) == .Notes { film: "0123abcd~2one" }
+    assert changed_kind("C:/repo/favorites/default.json", repo, places) == .Favorites
+    assert changed_kind("C:/repo/films/farm-stay/src/scene.ts", repo, places) == .Source
+    assert changed_kind("C:/repo/vault/notes/a.json", repo, places) == .Source
 }
 
 test "watch roots inside another root are not watched twice" {

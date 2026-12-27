@@ -4,6 +4,7 @@ namespace films
 priv fn film_with(dir: str, paths: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
     for folder in ["src", "renders/reference", "renders/live", "renders/chunks", "renders/review_abc", "references"] { std.sys.Fs.make_dir_all("$dir/$folder")? }
     std.sys.write_text("$dir/package.json", "{\"name\":\"portrait\",\"live-studio\":{\"ratio\":\"9:16\",\"shotsTimeline\":\"src/shots.json\"}}")?
+    std.sys.write_text("$dir/src/scene.ts", "")?
     std.sys.write_text("$dir/src/edit.json", "{\"end\":12.5,\"voice\":{\"warp\":[[0,0],[10,11]]}}")?
     std.sys.write_text("$dir/src/shots.json", "[{\"t\":0,\"name\":\"Opening\"},{\"t\":5},{\"name\":\"no time\"}]")?
     for i in 0..paths.len() { put(dir, paths[i], "video", 1000 + i.to_i64())? }
@@ -20,10 +21,9 @@ test "a film says its name, length and shots, in the time people hear" {
         let home = std.r#test.TempDir.with_prefix("films-")?
         defer home.close_quiet()
         film_with(home.path(), [])?
-        let film = read(home.path())
+        let film = read("two", home.path())
         assert film.name == "portrait" && film.ratio == "9:16" && film.duration == 13.5
         assert film.shots == [protocol.Shot { t: 0.0, name: "Opening" }, protocol.Shot { t: 5.5, name: "" }]
-        assert folder(home.path(), "../x") is .None && folder(home.path(), "C:x") is .None && folder(home.path(), "") is .None
     }
 }
 
@@ -38,7 +38,7 @@ test "the newest comparison comes first, folders of the renderer's own stay clos
         ])?
         let memory = std.sync.Shared.new_mutex<films.Memory>(films.Memory {})
         defer std.sync.Shared.release_mutex(move memory)
-        let room = films.room(dir, memory, studio.environment() ?? [])
+        let room = films.room("two", dir, memory, studio.environment() ?? [])
         let paths = [v.path.clone() for v in room.videos]
         assert paths == ["renders/reference/v2_sbs.mp4", "renders/reference/v1_sbs.mp4", "renders/draft.mp4", "renders/reference/ref_timecode.mp4", "references/cat_vs_dog.mp4", "references/ref.mp4"]
         assert room.first == "renders/reference/v2_sbs.mp4" && room.videos[0].layout == "hstack" && room.videos[2].layout == "single"
@@ -56,7 +56,7 @@ test "a comparison says when what it shows was replaced" {
         put(dir, "renders/draft.mp4", "newer video", 5000)?
         let memory = std.sync.Shared.new_mutex<films.Memory>(films.Memory {})
         defer std.sync.Shared.release_mutex(move memory)
-        let room = films.room(dir, memory, studio.environment() ?? [])
+        let room = films.room("two", dir, memory, studio.environment() ?? [])
         assert room.first == "renders/draft.mp4"
         assert room.videos[0].start == 0.0 && room.videos[0].stale == "A newer version of renders/draft.mp4 is available."
         let saved: view protocol.Video = room.videos[1]
@@ -132,9 +132,9 @@ test "the list of films starts with what changed last and counts the notes that 
             let time = std.sys.FileTime.At { value: std.time.Timestamp { ns: 1000000000 } }
             std.sys.Fs.set_times("$repo/films/$part", time, time)?
         }
-        let found = list(repo).films
+        let found = list(repo, true).films
         assert [f.id.clone() for f in found] == ["new", "old"]
-        assert found[0].name == "portrait" && found[0].open == 1 && found[0].check == 1 && found[0].asking == 0
+        assert found[0].name == "portrait" && found[0].open == 1 && found[0].check == 1 && found[0].asking == 0 && found[0].place == "new"
         assert found[1].changed_ms == 1000 && found[1].open == 0
     }
 }

@@ -1,4 +1,4 @@
-/// `/api/films`, the films there are, and `/api/films/{film}/…`: a film's room, its videos and its notes. What waits for a disk, another
+/// `/api/films`, the films there are, `/api/folders`, where they are looked for, and `/api/films/{film}/…`: a film's room, its videos and its notes. What waits for a disk, another
 /// program or a lock runs on worker tasks, so the request loop goes on.
 namespace server
 
@@ -8,6 +8,7 @@ const LARGEST: u64 = 1024
 
 pub fn add_film_routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
     let wait = http.BodyPlan.Worker {}
+    b.add_with_plan(.Post, "/api/folders", FOLDERS, wait)?
     let upload = http.BodyPlan.Worker { max_bytes: .Some(MAX_UPLOAD) }
     b.add_with_plan(.Get, "/api/films", FILM_LIST, wait)?
     b.add_with_plan(.Get, "/api/films/{film}", FILM_ROOM, wait)?
@@ -84,16 +85,34 @@ priv fn small_picture(dir: str, req: http.Request) -> http.Response needs { std.
 /// The picture of a fix may be made again under its name; the others never change.
 priv fn picture_cache(name: str) -> str { if name.contains("_fix") { "private, no-cache" } else { "private, max-age=31536000, immutable" } }
 
+priv fn at_home(gate: server.Gate, req: http.Request) -> bool { gate.at_home(req.header("host") ?? "", req.header("x-forwarded-for").is_some()) }
+
+/// `POST /api/folders`, from this computer only: a device elsewhere must not open more of the disk.
+priv fn folder_answer(repo: str, gate: server.Gate, req: http.Request) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, http.SseHub } {
+    if !at_home(gate, req) { return error_response(403, "Folders are added and removed on the computer Blood Studio runs on") }
+    let text = (try std.bytes.to_str(req.body_bytes())).ok() ?? return error_response(400, "Malformed JSON")
+    let asked = (try std.json.decode<protocol.FolderChange>(text)).ok() ?? return error_response(422, "Malformed JSON")
+    try {
+        if asked.remove { films.remove_folder(repo, asked.path)? } else { films.add_folder(repo, asked.path)? }
+    } catch {
+        std.sys.IoError { kind, .. } => return error_response(500, "the list of folders was not written: $kind"),
+        t => return trouble(t),
+    }
+    let _ = http.SseHub.publish(TOPIC, http.SseFrame { event: "films", data: "{}" })
+    http.Response.status(204)
+}
+
 /// `env` was read before the workers started, for they may not read it.
-pub layer FilmRoom(repo: str, memory: std.sync.Shared<std.sync.Mutex<films.Memory>>, making: std.sync.Shared<std.sync.Mutex<films.Making>>, env: Vec<str>): http.WorkerHandler
+pub layer FilmRoom(repo: str, gate: server.Gate, memory: std.sync.Shared<std.sync.Mutex<films.Memory>>, making: std.sync.Shared<std.sync.Mutex<films.Making>>, env: Vec<str>): http.WorkerHandler
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, http.SseHub }
 {
     fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
-        if meta.route_id == FILM_LIST { return reply(fresh(json_response(req, std.json.encode(films.list(repo))))) }
+        if meta.route_id == FILM_LIST { return reply(fresh(json_response(req, std.json.encode(films.list(repo, at_home(gate, req)))))) }
+        if meta.route_id == FOLDERS { return reply(folder_answer(repo, gate, req)) }
         let film = req.param(0) ?? ""
         let .Some(dir) = films.folder(repo, film) else { return reply(error_response(404, "no such film")) }
         reply(match meta.route_id {
-            FILM_ROOM => fresh(json_response(req, std.json.encode(films.room(dir, memory, env))))
+            FILM_ROOM => fresh(json_response(req, std.json.encode(films.room(film, dir, memory, env))))
             FILM_FACTS => match films.facts(dir, asked(req, "path")) {
                 .Some(facts) => fresh(http.Response.json(200, facts))
                 .None => error_response(404, "no such video, or no picture in it")

@@ -23,7 +23,7 @@
     "tools:map": "python ../../scripts/tools/bake-map.py",
     "tools:physics": "bun ../../scripts/tools/bake-physics.ts",
     "studio": "bun node_modules/live-studio/src/live.mjs __PORT__",
-    "studio:lite": "bun node_modules/live-studio/src/lite.mjs",
+    "studio:lite": "../../dist/bin/mc.exe studio:lite",
     "notes": "bun node_modules/live-studio/notes.mjs",
     "at": "bun ../../scripts/at.ts",
     "note": "bun node_modules/live-studio/note.mjs",

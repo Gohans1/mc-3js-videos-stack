@@ -1,7 +1,7 @@
 /// What a person can do in the room.
 namespace room
 
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, std.Show)
 pub enum Hand { Down, Move, Up, Cancel }
 
 pub enum Act {
@@ -91,7 +91,7 @@ pub enum Look {
 }
 
 /// The tabs over the notes.
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, std.Show)
 pub enum Tab { All, Check, Asking, Fixing, Open, Done }
 
 @derive(Eq)

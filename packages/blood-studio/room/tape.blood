@@ -1,7 +1,7 @@
 /// The video that is shown, and where it stands.
 namespace room
 
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, std.Show)
 pub enum Show {
     /// No video is chosen.
     Nothing

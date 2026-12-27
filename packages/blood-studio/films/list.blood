@@ -7,9 +7,13 @@ priv fn changed(path: str) -> u64 needs { std.sys.Fs } {
     modified_ms(st.modified.ns)
 }
 
-priv fn film_row(dir: str, id: str) -> protocol.FilmRow needs { std.sys.Fs } {
+/// Where a person finds the film: below `films/`, else its whole path.
+priv fn shown(repo: str, dir: str) -> str { if dir.starts_with("$repo/films/") { dir["$repo/films/".len()..].clone() } else { dir.clone() } }
+
+priv fn film_row(repo: str, place: films.Place) -> protocol.FilmRow needs { std.sys.Fs } {
+    let dir = place.dir.clone()
     let name = (js.json.str(json_at("$dir/package.json"), "name") ?? "").trim().clone()
-    let out = protocol.FilmRow { id: id.clone(), name: if name.is_empty() { id.clone() } else { name } }
+    let out = protocol.FilmRow { id: place.id.clone(), name: if name.is_empty() { js.path.name(dir) } else { name }, place: shown(repo, dir) }
     for part in ["notes/notes.jsonl", "renders", "renders/reference", "references"] { out.changed_ms = std.num.max(out.changed_ms, changed("$dir/$part")) }
     for row in rows(dir) {
         if !notes.is_note(row) || js.json.text(row, "purpose") == "reference" { continue }
@@ -23,13 +27,9 @@ priv fn film_row(dir: str, id: str) -> protocol.FilmRow needs { std.sys.Fs } {
     out
 }
 
-/// The films of the repository, the newest change first.
-pub fn list(repo: str) -> protocol.Films needs { std.sys.Fs } {
-    let out: Vec<protocol.FilmRow> = []
-    for entry in (try std.sys.Fs.list("$repo/films")).ok() ?? [] {
-        let dir = folder(repo, entry.name) ?? continue
-        if files.is_file("$dir/package.json") { out.push(film_row(dir, entry.name)) }
-    }
+/// The films, the newest change first.
+pub fn list(repo: str, at_home: bool) -> protocol.Films needs { std.sys.Fs } {
+    let out = [film_row(repo, place) for place in places(repo)]
     out.sort_by { (a: protocol.FilmRow, b: protocol.FilmRow) -> std.Ordering => if a.changed_ms == b.changed_ms { a.id.cmp(b.id) } else { b.changed_ms.cmp(a.changed_ms) } }
-    protocol.Films { films: out }
+    protocol.Films { films: out, folders: [protocol.Folder { path: path.clone(), found: files.is_folder(path) } for path in folders(repo)], at_home }
 }

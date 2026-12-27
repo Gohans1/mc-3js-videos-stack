@@ -65,7 +65,7 @@ priv struct Visit { note: str, path: str, t: f64, to_path: str, to: f64 }
 @derive(Eq)
 priv struct Told { id: str = "", hint: str = "", text: str = "", open: bool = false }
 
-@derive(Copy, Eq, Show)
+@derive(Copy, Eq, std.Show)
 pub enum Tone { Plain, Warning, Bad }
 
 pub struct Notice {

@@ -217,6 +217,18 @@ async function loadFilms() {
   }
 }
 
+async function setFolder(change) {
+  let why = ''
+  try {
+    const response = await fetch('api/folders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change), signal: AbortSignal.timeout(SAVE_WITHIN_MS) })
+    if (!response.ok) why = await reasonIn(response)
+  } catch {
+    server.wake()
+    why = 'The studio does not answer.'
+  }
+  push({ FolderSet: { why } })
+}
+
 /** What this browser knows of every room, before the first one opens. */
 function enterRooms() {
   let settings = null
@@ -246,6 +258,7 @@ const PERFORM = {
   },
   Film: ({ order }) => inRoom(order),
   LoadFilms: loadFilms,
+  SetFolder: setFolder,
   Download: ({ address, name }) => Object.assign(document.createElement('a'), { href: address, download: name }).click(),
   Copy: ({ text }) => navigator.clipboard.writeText(text).then(() => push('Copied'), () => report(Error(NO_CLIPBOARD))),
   Visit: ({ url }) => { window.open(url, '_blank', 'noopener') },
@@ -334,6 +347,7 @@ function listen() {
   const events = new EventSource('api/events')
   events.addEventListener('mark', marked)
   events.addEventListener('notes', event => tellRoom({ NotesChanged: JSON.parse(event.data) }))
+  events.addEventListener('films', () => push('FilmsMoved'))
   events.addEventListener('hello', event => catalogChanged(JSON.parse(event.data).version).catch(report))
   events.addEventListener('catalog', event => catalogChanged(JSON.parse(event.data).version).catch(report))
   events.onopen = () => server.wake()

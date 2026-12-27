@@ -209,8 +209,8 @@ priv fn first_of(videos: Vec<protocol.Video>) -> str {
 
 /// The film in `dir` and its videos: comparisons, renders, references, the newest of each first. `env` is
 /// `studio.environment`.
-pub fn room(dir: str, memory: std.sync.Shared<std.sync.Mutex<films.Memory>>, env: Vec<str>) -> protocol.Room needs { std.sys.Fs, std.sys.Process } {
-    let film = films.read(dir)
+pub fn room(id: str, dir: str, memory: std.sync.Shared<std.sync.Mutex<films.Memory>>, env: Vec<str>) -> protocol.Room needs { std.sys.Fs, std.sys.Process } {
+    let film = films.read(id, dir)
     let all: Vec<Found> = []
     scan(dir, "renders", true, mut all)
     scan(dir, "references", false, mut all)

@@ -10,6 +10,12 @@ pub struct FilmsView {
     pub known: bool = false
     pub trouble: str = ""
     pub query: str = ""
+    pub folders: Vec<protocol.Folder> = []
+    /// This is the computer Blood Studio runs on, where folders may be added.
+    pub at_home: bool = false
+    /// The path being written for a new folder, and why it was refused.
+    pub folder: str = ""
+    pub refused: str = ""
     /// The notes beside the video: rows as they were put together for this width.
     pub rows: Vec<app.NoteRow> = []
     pub rows_w: f32 = 0.0

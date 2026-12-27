@@ -147,6 +147,10 @@ pub enum Msg {
     OpenFilm(str)
     CloseFilm
     FindFilm(str)
+    WriteFolder(str)
+    /// Looks for films in the folder that was written.
+    AddFolder
+    RemoveFolder(str)
     /// Something done in the room of the open film.
     Film(room.Act)
     CloseNote
@@ -209,6 +213,10 @@ pub enum Inbound {
     Film { news: room.News }
     Films { films: protocol.Films }
     FilmsFailed { why: str }
+    /// A film or a folder of films came or went.
+    FilmsMoved
+    /// The answer to `SetFolder`; `why` is empty when it is done.
+    FolderSet { why: str }
 }
 
 /// Work only the host can do: the app itself does no I/O.
@@ -245,6 +253,8 @@ pub enum Effect {
     Film { order: room.Order }
     /// Read `GET /api/films` and answer with `Films` or `FilmsFailed`.
     LoadFilms
+    /// `POST /api/folders`: look for films there too, or no longer. Answer with `FolderSet`.
+    SetFolder { path: str, remove: bool }
     /// Store the file at this address of the server where the person keeps downloads.
     Download { address: str, name: str }
 }
@@ -542,6 +552,9 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
             model.outbox.push(.Address { path: "films" })
         }
         .FindFilm(query) => { model.films.query = move query }
+        .WriteFolder(path) => { model.films.folder = move path; model.films.refused = "" }
+        .AddFolder => if !model.films.folder.trim().is_empty() { model.outbox.push(.SetFolder { path: model.films.folder.trim().clone(), remove: false }) }
+        .RemoveFolder(path) => { model.films.folder = path.clone(); model.outbox.push(.SetFolder { path, remove: true }) }
         .Film(act) => acts_on_film(mut model, act)
         .CloseNote => close_note(mut model)
         .OrderNotes(order) => {
@@ -731,10 +744,17 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
         .Film { news } => { let _ = hear_film(mut model, news) }
         .Films { films } => {
             model.films.list = films.films.clone()
+            model.films.folders = films.folders.clone()
+            model.films.at_home = films.at_home
             model.films.known = true
             model.films.trouble = ""
         }
         .FilmsFailed { why } => { model.films.trouble = why }
+        .FilmsMoved => if model.scope == .Films && !model.room.is_open() { model.outbox.push(.LoadFilms) }
+        .FolderSet { why } => {
+            model.films.refused = why.clone()
+            if why.is_empty() { model.films.folder = ""; model.outbox.push(.LoadFilms) }
+        }
         .Look { light } => { model.light = light }
         .Fonts { regular, semibold } => {
             if regular.len() == 95 { model.room.letters = regular.clone() }
