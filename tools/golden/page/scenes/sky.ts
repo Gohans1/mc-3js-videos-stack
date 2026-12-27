@@ -184,7 +184,7 @@ export const scenes: Scene[] = [
     scene.background = new THREE.Color(0x0a0f18);
     const storm = createStormLightning(scene, { seed: 11, avgInterval: 2, strikeChance: 1, center: [0, 0, -60], radius: 30, cloudHeight: 45 });
     const ground = floor(plain(0x4a5148, 0.6), 400);
-    scene.add(ground, new THREE.HemisphereLight(0x6f86ad, 0x222222, 1.6));
+    scene.add(ground, new THREE.HemisphereLight(0x6f86ad, 0x222222, 12));
     if (!storm.group.parent) scene.add(storm.group);
     look(camera, [0, 6, 40], [0, 20, -60], 50);
     const strike = storm.strikesInRange(0, 60)[0]!.startTime;

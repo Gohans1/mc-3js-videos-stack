@@ -240,7 +240,7 @@ export const scenes: Scene[] = [
   home("createFramedPhoto", { from: [0.3, 0.2, 1] }),
   home("createWindowBookcase"),
   home("createFloatingHearts", { act: (hearts, t) => hearts.update(t, [0, 1, 0]), times: [1, 1.8], from: [0.1, 0.1, 1], ground: false }),
-  home("createHouseExterior", { room: 0.4, also: ["exteriorLawnHeight"] }),
+  home("createHouseExterior", { box: new THREE.Box3(v(-7, -0.4, -7), v(6, 6, 8)), from: [-1, 0.3, 0.45], room: 1, also: ["exteriorLawnHeight"] }),
   area("film-props", "home")("applyTealVelvet", ["applyTealVelvet"], onBall(async () => {
     const { applyTealVelvet } = await import("film-props/home");
     const [velvet] = applyTealVelvet(new THREE.Group().add(block([1, 1, 1], 0x3a6a70, 0)));
