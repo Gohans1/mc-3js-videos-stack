@@ -26,4 +26,4 @@ Blood has no shared pointer, so `[x.clone() for x in xs if ..]` copies every str
 
 ## 6. A new .Blood dep leaves mc.cmd stuck before pkg lock
 
-After adding sqlite (a .Blood dep) to the packages, mc.cmd runs lood pkg fetch before anything else and fails on the old package.lock (sqlite exceeds its package.blood edge: the dep has no locked entry), so mc blood pkg lock cannot run either. Work around: run lood pkg lock from the toolchain directly once; it adds sqlite, egex and zip.
+After adding `bsqlite` (a `.Blood` dep) to the packages, `mc.cmd` runs `blood pkg fetch` before anything else and fails on the old `package.lock` (`bsqlite exceeds its package.blood edge: the dep has no locked entry`), so `mc blood pkg lock` cannot run either. Work around: run `blood pkg lock` from the toolchain directly once; it adds `bsqlite`, `regex` and `zip`.
