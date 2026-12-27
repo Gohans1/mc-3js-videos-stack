@@ -180,6 +180,7 @@ export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions
         if (options.large) surfaces.poster(options.large);
         surfaces.rest();
         slot = { at: "empty" };
+        emit({ type: "still", uid });
         return;
       }
       surfaces.notice("Loading…");

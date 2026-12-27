@@ -6,7 +6,7 @@ import { type Opener, type ViewCommand, ViewerError } from "../session";
 import { angleDirection } from "../stage";
 import { FACES_DOWN, PART_SAMPLES } from "./part-samples";
 import { angleChoices, applyAngle, castShadows, meshFacts, preciseBox, requireStage, sizeFact } from "./common";
-import { range, still, unknownControl } from "./plain";
+import { still, unknownControl } from "./plain";
 
 type Module = Record<string, unknown>;
 type LoadPart = (renderer: THREE.WebGLRenderer, id: string) => Promise<THREE.Object3D>;
@@ -101,17 +101,14 @@ export const open: Opener = async (context) => {
       ...still,
       angle,
       angles: angleChoices(),
-      controls: [range("exposure", "Exposure", stage.renderer.toneMappingExposure, 0.3, 2.5, 0.05)],
+      controls: [],
       facts,
     }),
     command(command: ViewCommand) {
       const applied = applyAngle(command, stage, placed);
       if (applied) angle = applied;
       else if (command.type === "reset") stage.frameBox(placed, angleDirection(angle));
-      else if (command.type === "set") {
-        if (command.id !== "exposure") unknownControl(command.id);
-        stage.renderer.toneMappingExposure = Number(command.value);
-      }
+      else if (command.type === "set") unknownControl(command.id);
       stage.invalidate();
     },
     setTheme: () => {},

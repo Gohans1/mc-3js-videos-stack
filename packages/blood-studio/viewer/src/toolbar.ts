@@ -1,7 +1,8 @@
 import { LOOK } from "./look";
-import type { Control, ViewerCommand, ViewerEvent, ViewerState } from "./messages";
+import type { Control, CopyText, ViewerCommand, ViewerEvent, ViewerState } from "./messages";
 
 const EXPAND = "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5";
+const COPIED_FOR_MS = 1500;
 const STYLE = `
 .bv-tools{position:absolute;inset:8px 8px auto;display:none;gap:6px;align-items:flex-start;pointer-events:none;color-scheme:dark;color:${LOOK.ink};font:12px/1 system-ui,sans-serif}
 .bv-tools>*{pointer-events:auto}
@@ -11,14 +12,16 @@ const STYLE = `
 .bv-tools :focus-visible{outline:2px solid ${LOOK.focus};outline-offset:1px}
 .bv-group{display:flex;gap:2px;border-radius:7px;background:${LOOK.shade}cc}
 .bv-right{margin-left:auto}
+@media (max-width:480px){.bv-tools{gap:4px}.bv-tools .bv-group button{padding:0 5px}}
 .bv-sheet{position:absolute;top:36px;right:0;width:min(280px,100%);max-height:var(--bv-room);overflow:auto;box-sizing:border-box;padding:12px 14px;border-radius:10px;background:${LOOK.sheet}f2;box-shadow:0 8px 28px #0008}
 .bv-sheet{transform-origin:top right;transition:opacity .2s ease-out,scale .2s ease-out,display .2s allow-discrete}
 .bv-sheet[hidden]{display:none;opacity:0;scale:.97;pointer-events:none;transition-duration:.15s}
 @starting-style{.bv-sheet:not([hidden]){opacity:0;scale:.97}}
 @media (prefers-reduced-motion:reduce){.bv-sheet{scale:1!important}}
 .bv-sheet label{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;min-height:28px;margin:4px 0;color:${LOOK.ink}}
+.bv-sheet .bv-wide{width:100%;height:36px;place-items:center start}
 .bv-sheet output{color:${LOOK.soft};font-variant-numeric:tabular-nums}
-.bv-sheet input[type=range]{grid-column:1/-1;width:100%;height:20px;margin:0;accent-color:${LOOK.accentLine};cursor:pointer}
+.bv-sheet input[type=range]{grid-column:1/-1;width:100%;height:20px;margin:0;accent-color:${LOOK.focus};cursor:pointer}
 .bv-sheet input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:${LOOK.accentLine};cursor:pointer}
 .bv-sheet select{max-width:160px;height:28px;padding:0 6px;border:0;border-radius:7px;background:${LOOK.field};color:${LOOK.ink};font:inherit;cursor:pointer}`;
 
@@ -75,6 +78,24 @@ function rowFor(control: Control, set: (value: number | string | boolean) => voi
   };
 }
 
+const RATES = [0.25, 0.5, 1, 1.5, 2];
+
+/** What the sheet offers: the item's own settings, then how its time runs. */
+function settingsOf(state: ViewerState): Control[] {
+  if (state.duration <= 0) return state.controls;
+  return [
+    ...state.controls,
+    { type: "choice", id: "playback-rate", label: "Speed", value: String(state.rate), options: RATES.map((rate) => ({ id: String(rate), label: `${rate}×` })) },
+    { type: "toggle", id: "playback-loop", label: "Loop", value: state.loop },
+  ];
+}
+
+function commandFor(id: string, value: number | string | boolean): ViewerCommand {
+  if (id === "playback-rate") return { type: "rate", rate: Number(value) };
+  if (id === "playback-loop") return { type: "loop", loop: Boolean(value) };
+  return { type: "set", id, value };
+}
+
 /** Everything an item can be looked at with besides its time: where from, its settings, how large. */
 export function createToolbar(root: HTMLElement, send: (command: ViewerCommand) => void, canFill: boolean): Toolbar {
   const bar = document.createElement("div");
@@ -92,7 +113,12 @@ export function createToolbar(root: HTMLElement, send: (command: ViewerCommand) 
   adjust.textContent = "Adjust";
   const sheet = document.createElement("div");
   sheet.className = "bv-sheet";
-  right.append(adjust);
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "Copy";
+  const texts = document.createElement("div");
+  texts.className = "bv-sheet";
+  right.append(copy, adjust);
   if (canFill) {
     const fill = document.createElement("button");
     fill.type = "button";
@@ -102,21 +128,49 @@ export function createToolbar(root: HTMLElement, send: (command: ViewerCommand) 
     fill.addEventListener("click", () => void (document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen()));
     right.append(fill);
   }
-  bar.append(style, angles, right, sheet);
+  bar.append(style, angles, right, sheet, texts);
   root.append(bar);
 
   let shape = "";
   let rows = new Map<string, Row>();
 
-  const open = (shown: boolean) => {
-    sheet.hidden = !shown;
-    adjust.setAttribute("aria-expanded", String(shown));
-    sheet.style.setProperty("--bv-room", `${root.clientHeight - 100}px`);
-  };
-  adjust.addEventListener("click", () => open(sheet.hidden));
-  open(false);
+  let latest: CopyText[] = [];
 
-  const build = (state: ViewerState) => {
+  const open = (wanted: HTMLElement | null) => {
+    for (const [button, part] of [[adjust, sheet], [copy, texts]] as const) {
+      part.hidden = part !== wanted;
+      button.setAttribute("aria-expanded", String(part === wanted));
+      part.style.setProperty("--bv-room", `${root.clientHeight - 100}px`);
+    }
+  };
+  adjust.addEventListener("click", () => open(sheet.hidden ? sheet : null));
+  copy.addEventListener("click", () => open(texts.hidden ? texts : null));
+  open(null);
+
+  const reset = document.createElement("button");
+  reset.type = "button";
+  reset.className = "bv-wide";
+  reset.textContent = "Reset";
+  reset.addEventListener("click", () => send({ type: "reset" }));
+
+  const copyButton = ({ id, label }: CopyText) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "bv-wide";
+    button.textContent = label;
+    button.addEventListener("click", async () => {
+      const text = latest.find((one) => one.id === id)?.text;
+      if (text === undefined) return;
+      const copied = await navigator.clipboard.writeText(text).then(() => true, () => false);
+      button.textContent = copied ? "✓ Copied" : "Not copied: allow the clipboard";
+      window.setTimeout(() => {
+        button.textContent = label;
+      }, COPIED_FOR_MS);
+    });
+    return button;
+  };
+
+  const build = (state: ViewerState, controls: Control[]) => {
     angles.replaceChildren(
       ...state.angles.map(({ id, label }) => {
         const button = document.createElement("button");
@@ -127,25 +181,30 @@ export function createToolbar(root: HTMLElement, send: (command: ViewerCommand) 
         return button;
       }),
     );
-    rows = new Map(state.controls.map((control) => [control.id, rowFor(control, (value) => send({ type: "set", id: control.id, value }))]));
-    sheet.replaceChildren(...[...rows.values()].map((row) => row.element));
+    rows = new Map(controls.map((control) => [control.id, rowFor(control, (value) => send(commandFor(control.id, value)))]));
+    sheet.replaceChildren(...[...rows.values()].map((row) => row.element), reset);
     angles.style.display = state.angles.length ? "flex" : "none";
-    adjust.style.display = state.controls.length ? "grid" : "none";
-    if (!state.controls.length) open(false);
+    adjust.style.display = controls.length ? "grid" : "none";
+    texts.replaceChildren(...latest.map(copyButton));
+    copy.style.display = latest.length ? "grid" : "none";
+    if (!controls.length || (!latest.length && !texts.hidden)) open(null);
   };
 
   const show = (state: ViewerState) => {
+    latest = state.copies ?? [];
+    const controls = settingsOf(state);
     const next = JSON.stringify([
+      latest.map((c) => c.id),
       state.uid,
       state.angles,
-      state.controls.map((c) => [c.id, c.type, c.type === "choice" ? c.options : 0]),
+      controls.map((c) => [c.id, c.type, c.type === "choice" ? c.options : 0]),
     ]);
     if (next !== shape) {
       shape = next;
-      build(state);
+      build(state, controls);
     }
     for (const button of angles.children) button.setAttribute("aria-pressed", String((button as HTMLElement).dataset.id === state.angle));
-    for (const control of state.controls) {
+    for (const control of controls) {
       const row = rows.get(control.id);
       if (row && !(control.type === "range" && row.element.contains(document.activeElement) && row.element.matches(":active"))) row.update(control);
     }
@@ -155,7 +214,7 @@ export function createToolbar(root: HTMLElement, send: (command: ViewerCommand) 
   const hide = () => {
     bar.style.display = "none";
     shape = "";
-    open(false);
+    open(null);
   };
 
   return {

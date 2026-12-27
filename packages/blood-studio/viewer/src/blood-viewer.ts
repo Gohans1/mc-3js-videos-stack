@@ -130,8 +130,10 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
       copy.textContent = "Copy details";
       copy.style.display = details ? "block" : "none";
       copy.onclick = async () => {
-        await navigator.clipboard.writeText(details ?? "");
-        copy.textContent = "Copied";
+        copy.textContent = await navigator.clipboard.writeText(details ?? "").then(
+          () => "Copied",
+          () => "Not copied: allow the clipboard",
+        );
       };
       notice.style.display = text ? "grid" : "none";
       host.style.visibility = text ? "hidden" : "visible";

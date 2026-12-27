@@ -1,11 +1,12 @@
 
 import { createCameraLabEngine } from "../../../../camera-lab/src/engine/CameraLabEngine";
 import { SKY_PRESET_LIST } from "../../../../camera-lab/src/engine/skyRig";
-import { PARAM_DEFS, PRESETS } from "../../../../camera-lab/src/presets";
+import { PARAM_DEFS, PRESETS, sampleVelocityCurve } from "../../../../camera-lab/src/presets";
 import type { ParamKey, PresetId, SkyPresetId, ViewMode } from "../../../../camera-lab/src/types";
 
 import type { Control } from "../messages";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
+import { createFinder } from "./finder";
 import { range, unknownControl } from "./plain";
 
 const VIEWS: readonly { id: ViewMode; label: string }[] = [
@@ -13,6 +14,7 @@ const VIEWS: readonly { id: ViewMode; label: string }[] = [
   { id: "split", label: "Split" },
   { id: "director", label: "Director" },
 ];
+const CURVE_POINTS = 48;
 
 type Engine = ReturnType<typeof createCameraLabEngine>;
 
@@ -50,6 +52,7 @@ function takeBench(presetId: PresetId, playing: boolean): Bench {
   }
   const { engine, fresh } = bench;
   engine.setCompare(false, null);
+  engine.setGuides(fresh.guides);
   engine.resetSky();
   engine.setViewMode(fresh.viewMode);
   engine.setLoop(fresh.loop);
@@ -91,6 +94,10 @@ export const open: Opener = async (context) => {
   engine.setTheme(context.theme);
   await engine.warmUp();
 
+  const partners = PRESETS.filter((p) => p !== preset).sort((a, b) => Number(b.id === preset.compareWith) - Number(a.id === preset.compareWith));
+  const hasCurve = preset.showSpeedCurve || preset.category === "motion";
+  const finder = createFinder(context.surface.host, canvas, engine, context.changed);
+
   let duration = preset.durationSec;
   let wasPlaying = engine.getState().playing;
   let active = true;
@@ -114,7 +121,7 @@ export const open: Opener = async (context) => {
           id: "compare",
           label: "Compare with",
           value: state.compareEnabled ? (state.compareId ?? "off") : "off",
-          options: [{ id: "off", label: "Off" }, ...PRESETS.map((p) => ({ id: p.id, label: p.label }))],
+          options: [{ id: "off", label: "Off" }, ...partners.map((p) => ({ id: p.id, label: p.label }))],
         },
         ...Object.values(PARAM_DEFS).map((p) =>
           range(p.key, p.unit ? `${p.label} (${p.unit})` : p.label, state.params[p.key], p.min, p.max, p.step),
@@ -129,6 +136,7 @@ export const open: Opener = async (context) => {
         range("sunAzimuth", "Sun azimuth (deg)", state.sunAzimuth, 0, 360, 1),
         range("sunElevation", "Sun elevation (deg)", state.sunElevation, -10, 88, 1),
         range("exposure", "Exposure", state.exposure, 0.5, 2, 0.05),
+        ...finder.controls,
       ];
       return {
         duration,
@@ -143,6 +151,11 @@ export const open: Opener = async (context) => {
           { key: "lens", value: `${telemetry.mm} mm, f/${telemetry.fstop}` },
           { key: "focus", value: `${telemetry.focusDist} m` },
           { key: "director prompt", value: telemetry.directorPrompt },
+        ],
+        curve: hasCurve ? sampleVelocityCurve(preset, state.params, CURVE_POINTS).map((point) => point.speedNorm) : undefined,
+        copies: [
+          { id: "prompt", label: "Shot in words", text: telemetry.directorPrompt },
+          { id: "shot", label: "Shot as JSON", text: JSON.stringify(engine.getStructuredSpec(), null, 2) },
         ],
       };
     },
@@ -169,8 +182,9 @@ export const open: Opener = async (context) => {
         else if (command.id === "sunElevation") engine.setSunElevation(Number(value));
         else if (command.id === "exposure") engine.setExposure(Number(value));
         else if (Object.hasOwn(PARAM_DEFS, command.id)) engine.setParam(command.id as ParamKey, Number(value));
-        else unknownControl(command.id);
+        else if (!finder.set(command.id, Boolean(command.value))) unknownControl(command.id);
       } else throw new ViewerError("camera presets have no view angles; use the View setting");
+      finder.show();
       duration = preset.durationSec;
       playing = engine.getState().playing;
     },
@@ -189,6 +203,7 @@ export const open: Opener = async (context) => {
       return { dataUrl, width, height };
     },
     dispose() {
+      finder.dispose();
       unsubscribeFrame();
       unsubscribeState();
       canvas.removeEventListener("webglcontextlost", onLost);
