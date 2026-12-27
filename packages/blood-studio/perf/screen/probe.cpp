@@ -5,6 +5,8 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi1_2.h>
+#include <endpointvolume.h>
+#include <mmdeviceapi.h>
 #include <mmsystem.h>
 #include <pdh.h>
 #include <pdhmsg.h>
@@ -139,6 +141,25 @@ static bool pump(DWORD timeoutMs) {
   resource->Release();
   duplication->ReleaseFrame();
   return fresh;
+}
+
+static IAudioMeterInformation* meter;
+
+static float loudness() {
+  float peak = 0;
+  CHECK(meter->GetPeakValue(&peak));
+  return peak;
+}
+
+static void listen() {
+  CHECK(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+  IMMDeviceEnumerator* devices;
+  IMMDevice* speaker;
+  CHECK(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&devices));
+  if (FAILED(devices->GetDefaultAudioEndpoint(eRender, eMultimedia, &speaker))) fail("no loudspeaker");
+  CHECK(speaker->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr, (void**)&meter));
+  for (int i = 0; i < 50; i++, Sleep(10))
+    if (loudness() > 0) fail("someone else plays a sound");
 }
 
 static std::vector<DWORD> processes() {
@@ -494,6 +515,20 @@ int main(int argc, char** argv) {
         if (ms(inputAt, now()) > timeout) fail("nothing changed: " + name);
       }
       emit(name, ms(inputAt, latestPresent));
+    } else if (cmd == "listen") {
+      // Before a click: opens the meter of the loudspeaker, which must be silent.
+      listen();
+    } else if (cmd == "heard") {
+      // heard <metric> <timeoutMs> : time from the last input until the loudspeaker plays anything
+      std::string name;
+      DWORD timeout;
+      in >> name >> timeout;
+      if (!meter) fail("heard needs listen before the click");
+      while (loudness() <= 0) {
+        if (ms(inputAt, now()) > timeout) fail("nothing was heard: " + name);
+        Sleep(1);
+      }
+      emit(name, ms(inputAt, now()));
     } else if (cmd == "type") {
       std::string text;
       std::getline(in >> std::ws, text);

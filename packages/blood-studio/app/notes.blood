@@ -1,0 +1,68 @@
+/// The note of an item, between the field and the server's disk. `alive` decides; this passes on.
+namespace app
+
+/// The note as it stands: what somebody wrote here, or what the server has.
+pub fn note_of(s: app.Model, row: protocol.Row) -> str { s.desk.text(row.uid) ?? row.note.clone() }
+
+/// The device keeps what is not saved, and forgets what is.
+priv fn keep(mut model: app.Model, uid: str) {
+    model.outbox.push(.Keep { id: uid.clone(), draft: model.desk.stored(uid) ?? "" })
+}
+
+priv fn write_note(mut model: app.Model, move text: str) {
+    let .Some(open) = model.selected else { return }
+    let uid = open.row.uid.clone()
+    model.desk.write(uid, open.row.note, move text)
+    keep(mut model, uid)
+}
+
+priv fn send(mut model: app.Model, move save: alive.Save) {
+    model.outbox.push(.SetNote { uid: save.id.clone(), base: save.base.clone(), note: save.text.clone() })
+}
+
+/// Sends the note of the open item without waiting for its turn.
+priv fn send_note(mut model: app.Model) {
+    let .Some(open) = model.selected else { return }
+    let uid = open.row.uid.clone()
+    if model.desk.send(uid) is .Some(save) { send(mut model, save.clone()) }
+}
+
+priv fn send_due(mut model: app.Model) {
+    let due = model.desk.due()
+    for save in move due { send(mut model, save) }
+}
+
+/// The server's note of `uid` as it is on the disk.
+priv fn note_seen(mut model: app.Model, uid: str, note: str) {
+    if model.desk.stage(uid) == .Untouched { return }
+    model.desk.seen(uid, note)
+    keep(mut model, uid)
+}
+
+/// How far the note got, in a word beside it.
+pub fn progress(s: app.Model, uid: str) -> str {
+    match s.desk.stage(uid) {
+        .Untouched => ""
+        .Writing => "Saving…"
+        .Saved => "Saved"
+        .Failed => "Not saved"
+        .Changed | .Orphaned => ""
+    }
+}
+
+/// What the box says in place of the field while nobody can write there.
+pub struct Locked {
+    pub title: str
+    pub detail: str
+    /// Two versions to choose from.
+    pub choice: bool = false
+}
+
+pub fn locked(s: app.Model, uid: str) -> Option<app.Locked> {
+    if s.desk.notice() is .Some(notice) { return .Some(app.Locked { title: notice.title.clone(), detail: notice.detail.clone() }) }
+    match s.desk.stage(uid) {
+        .Changed => .Some(app.Locked { title: "This note was changed somewhere else too", detail: "Both versions are kept. Choose which one stays.", choice: true })
+        .Orphaned => .Some(app.Locked { title: "This item is no longer in the catalogue", detail: "Your note is kept here. Copy it, then let it go." })
+        _ => .None
+    }
+}

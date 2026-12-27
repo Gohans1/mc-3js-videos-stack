@@ -75,7 +75,7 @@ pub fn scaled(i: image.Image, width: u64, height: u64, filter: image.Filter = .L
 }
 
 /// The picture with `labels` on it.
-pub fn with_words(i: image.Image, labels: Vec<Label>) -> image.Image needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Unusable } {
+pub fn with_words(i: image.Image, labels: Vec<Label>) -> image.Image needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Unusable } {
     let face = font()
     let filters = [l.filter(face) for l in labels if !l.text.is_empty()]
     if filters.is_empty() { return i.clone() }

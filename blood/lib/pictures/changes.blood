@@ -5,7 +5,7 @@ namespace pictures
 const CHANGE: f64 = 0.2
 
 /// The file cannot be cut by its packets: a second is found by decoding from the start.
-pub fn Bounds.is_sequential(b: Bounds) -> bool { contains(DECODE_BEFORE_TRIM, b.format) }
+pub fn Bounds.is_sequential(b: Bounds) -> bool { DECODE_BEFORE_TRIM.any({ name => name == b.format }) }
 
 /// The seconds from `from` to `to` at which the picture likely cuts. `times` are the seconds of all pictures.
 pub fn changes(video: str, b: Bounds, times: Vec<f64>, from: f64, to: f64, limit: Limit = Limit {}) -> Vec<f64> needs { std.sys.Clock, std.sys.Process } fails { Trouble } {

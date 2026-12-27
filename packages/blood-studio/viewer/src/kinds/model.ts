@@ -8,18 +8,8 @@ import { parseGltf } from "../gltf";
 import type { Control } from "../messages";
 import type { Opener, ViewCommand } from "../session";
 import { angleDirection } from "../stage";
-import {
-  angleChoices,
-  applyAngle,
-  castShadows,
-  download,
-  meshFacts,
-  preciseBox,
-  range,
-  requireStage,
-  sizeFact,
-  unknownControl,
-} from "./common";
+import { angleChoices, applyAngle, castShadows, meshFacts, preciseBox, requireStage, sizeFact } from "./common";
+import { download, unknownControl } from "./plain";
 
 const BOUND_SAMPLES = 8;
 const BOUND_VERTICES = 800_000;
@@ -119,7 +109,6 @@ export const open: Opener = async (context) => {
   return {
     snapshot() {
       const controls: Control[] = [
-        range("exposure", "Exposure", stage.renderer.toneMappingExposure, 0.3, 2.5, 0.05),
         { type: "toggle", id: "wireframe", label: "Wireframe", value: wireframe },
       ];
       if (animations.length > 1)
@@ -143,8 +132,7 @@ export const open: Opener = async (context) => {
         follower.framedAtStart();
       } else if (command.type === "reset") frame();
       else if (command.type === "set") {
-        if (command.id === "exposure") stage.renderer.toneMappingExposure = Number(command.value);
-        else if (command.id === "wireframe") setWireframe(Boolean(command.value));
+        if (command.id === "wireframe") setWireframe(Boolean(command.value));
         else if (command.id === "clip" && animations[Number(command.value)]) useClip(Number(command.value));
         else unknownControl(command.id);
         stage.invalidateShadow();

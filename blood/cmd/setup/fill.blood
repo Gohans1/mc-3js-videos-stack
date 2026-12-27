@@ -29,20 +29,16 @@ priv fn need(done: Ended, name: str) fails { args.Halt } {
 
 priv fn strings(v: std.json.Value) -> Vec<str> { let out: Vec<str> = []; for item in items_of(v) { if item is .Str(text) { out.push(text.clone()) } }; out }
 
-/// Downloads the raw packs that need no login; answers what waits for the user. `fetch_sound_raw.mjs` hands its result
-/// over only inside JavaScript.
+/// Downloads the raw packs that need no login; answers what waits for the user.
 priv fn raw_packs(root: str) -> Vec<str> needs { std.sys.Process } fails { args.Halt } {
-    let cmd = std.sys.command("bun")
-    cmd.args = ["-e", "const { fetchSoundRaw } = await import('./scripts/fetch_sound_raw.mjs'); const r = await fetchSoundRaw({ torrents: false, log: console.error }); console.log(JSON.stringify(r))"]
+    let cmd = std.sys.command(js.path.join(root, "dist/bin/mc.exe"))
+    cmd.args = ["fetch:sound-raw", "--no-torrents", "--json"]
     cmd.cwd = root.clone()
     cmd.stderr = .Inherit
     cmd.timeout_ns = 4 * 3_600_000_000_000
-    let done = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, .. } => fail stop("cannot run bun: ${kind.message()}") }
+    let done = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, .. } => fail stop("cannot run fetch:sound-raw: ${kind.message()}") }
     if !(done.status is .Code { code: 0 }) { fail stop("Raw sound packs failed: see above. Run bun run setup:vault again.") }
-    let result = std.json.Value.parse(done.stdout.trim()) ?? std.json.Value.Null
-    let failed = strings(js.json.get(result, "failed"))
-    if !failed.is_empty() { fail stop("Raw sound packs failed: ${std.text.join(failed, ", ")}. Run bun run setup:vault again.") }
-    strings(js.json.get(result, "waiting"))
+    strings(js.json.get(std.json.Value.parse(done.stdout.trim()) ?? std.json.Value.Null, "waiting"))
 }
 
 /// The game's jar: `setup:mc-sound` reads the English subtitles from it. Answers its version.

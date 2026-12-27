@@ -43,7 +43,7 @@ priv fn free_port(root: str, films: Vec<str>, ask: Ask) -> u64 needs { std.sys.F
     let others: Vec<str> = [js.path.resolve(packages, "$name/package.json") for name in names_in(packages)]
     others.push(js.path.resolve(root, "package.json"))
     for file in others {
-        if is_there(file) { if js.json.str(package_of(root, file)?, "name") == Option.Some(ask.name.clone()) { taken = true } }
+        if is_there(file) && js.json.str(package_of(root, file)?, "name") == Option.Some(ask.name.clone()) { taken = true }
     }
     if taken { fail stop(2, "workspace package \"${ask.name}\" exists already; choose another film name.\nnext: bun run new-film <different-name> [port]") }
     let port = FIRST_PORT
@@ -60,7 +60,7 @@ priv fn free_port(root: str, films: Vec<str>, ask: Ask) -> u64 needs { std.sys.F
 priv fn copy_tree(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(to)?
     for entry in std.sys.Fs.list(from)? {
-        if LEFT_OUT.any({ w => w == entry.name }) { continue }
+        if LEFT_OUT.any({ name => name == entry.name }) { continue }
         let source = js.path.resolve(from, entry.name)
         let target = js.path.resolve(to, entry.name)
         if entry.kind is .Dir { copy_tree(source, target)? } else { let _ = std.sys.Fs.copy_file(source, target)? }

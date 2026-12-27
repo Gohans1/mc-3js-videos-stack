@@ -1,0 +1,127 @@
+/// `tools:pose-hand` and `tools:rig-canine`: Blender does the work in `scripts/tools/*.py`; the words and the poses are here.
+namespace tools
+
+const HAND_HELP: str = """
+    bun run tools:pose-hand --input <rig.glb|gltf|fbx> --out <posed.glb> [options]   bends the fingers of a rigged person, in Blender
+
+      --pose <name>        fist, grip, hold_barrel, open, pinch, point, relaxed (without --pose), salute
+      --pose-json <file>   {"index": [0.9, 1.1, 0.8, 0.04], "thumb": 0.5}: curls of the three joints and the splay in radians, or one curl for all
+      --side <word>        left, right (without --side) or both
+      --frame <n>          the frame of the key (1)
+      --list-poses         the angles of every pose as JSON, without Blender
+    """
+
+const CANINE_HELP: str = """
+    bun run tools:rig-canine --out <animal.glb> [options]   gives a four-legged model a skeleton and a gait, in Blender
+
+      --input <file>       .glb, .gltf, .fbx or .obj, standing on z=0 along y; a box without it
+      --action <name>      gallop, idle, sit, trot, walk (without --action)
+      --fps <n>            frames a second (30)
+      --duration <s>       how long the action is (2)
+      --dump-layout        the joints of the box as JSON, without Blender
+    """
+
+const FINGERS: str = "thumb|index|middle|ring|pinky"
+const POSES: str = "fist|grip|hold_barrel|open|pinch|point|relaxed|salute"
+
+/// Curls of the three joints and the splay, in radians, for each finger in the order of FINGERS.
+priv fn preset(name: str) -> Vec<[f64; 4]> {
+    match name {
+        "fist" => [[0.65, 0.72, 0.55, 0.15], [1.35, 1.55, 1.15, 0.0], [1.40, 1.60, 1.20, 0.0], [1.42, 1.60, 1.20, 0.0], [1.45, 1.60, 1.18, 0.0]],
+        "grip" => [[0.55, 0.65, 0.48, 0.20], [0.95, 1.15, 0.85, 0.04], [1.02, 1.22, 0.90, 0.0], [1.05, 1.25, 0.92, -0.02], [1.08, 1.25, 0.92, -0.05]],
+        "hold_barrel" => [[0.42, 0.48, 0.36, 0.22], [0.72, 0.92, 0.68, 0.05], [0.76, 0.96, 0.72, 0.01], [0.80, 0.98, 0.74, -0.02], [0.82, 0.98, 0.74, -0.06]],
+        "open" => [[0.10, 0.08, 0.06, -0.15], [0.04, 0.05, 0.04, 0.08], [0.04, 0.05, 0.04, 0.02], [0.05, 0.06, 0.05, -0.04], [0.06, 0.07, 0.05, -0.10]],
+        "pinch" => [[0.68, 0.70, 0.52, 0.24], [0.78, 0.95, 0.70, -0.06], [0.35, 0.42, 0.30, 0.02], [0.45, 0.52, 0.38, -0.02], [0.52, 0.58, 0.42, -0.05]],
+        "point" => [[0.50, 0.55, 0.40, 0.12], [0.05, 0.06, 0.04, 0.0], [1.30, 1.50, 1.10, 0.0], [1.35, 1.52, 1.12, 0.0], [1.38, 1.52, 1.12, 0.0]],
+        "relaxed" => [[0.28, 0.25, 0.22, -0.10], [0.32, 0.45, 0.35, 0.03], [0.40, 0.55, 0.42, 0.00], [0.48, 0.62, 0.48, -0.02], [0.55, 0.68, 0.52, -0.05]],
+        _ => [[0.35, 0.25, 0.15, 0.08], [0.03, 0.03, 0.02, 0.0], [0.03, 0.03, 0.02, 0.0], [0.04, 0.04, 0.03, 0.0], [0.05, 0.05, 0.03, 0.0]],
+    }
+}
+
+/// The angles of a pose, with what `custom` says of a finger instead.
+priv fn angles_of(name: str, custom: std.json.Value) -> std.json.Value fails { args.Halt } {
+    let o = std.json.object()
+    let base = preset(name)
+    let fingers = FINGERS.split("|")
+    for i in 0..fingers.len() {
+        o.push(fingers[i], hand_row(base[i], js.json.get(custom, fingers[i]))?)
+    }
+    o.finish()
+}
+
+priv fn hand_row(base: [f64; 4], custom: std.json.Value) -> std.json.Value fails { args.Halt } {
+    let own: Vec<f64> = [base[0], base[1], base[2], base[3]]
+    if custom is .List { .. } {
+        let given: Vec<f64> = []
+        for n in js.json.list(custom) {
+            let .Some(x) = n.as_f64() else { fail broken("--pose-json takes numbers, got ${js.stringify(n, 0) ?? ""}") }
+            given.push(x)
+        }
+        if given.len() >= 3 { for i in 0..std.num.min(4, given.len()) { own[i] = given[i] } }
+    } else if custom.as_f64() is .Some(c) { own = [c * 0.9, c * 1.1, c * 0.8, base[3]] }
+    reals(own)
+}
+
+/// Runs one of the scripts inside Blender with `ask` as its only word.
+priv fn in_blender(script: str, ask: std.json.Value) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let home = root()?
+    let v = vault.open(home) catch { vault.Broken { why } => fail broken(why) }
+    let program = blender.program(v.setting("BLENDER"))
+    let done = blender.run(program, js.path.join(home, "scripts/tools/$script"), [js.stringify(ask, 0) ?? "null"], 3600) catch {
+        e => fail broken("Blender did not run: $program (${e.kind.message()}); set BLENDER to its path")
+    }
+    if proc.exit_code(done.status) != 0 { fail broken("Blender could not do it:\n${blender.log(done).trim()}") }
+}
+
+priv fn pose_hand(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let pose = choice(g, "--pose", "relaxed", POSES)?
+    let side = choice(g, "--side", "right", "left|right|both")?
+    let frame = number(g, "--frame", 1.0, args.Range { whole: true })?
+    if g.has("--list-poses") {
+        let all = std.json.object()
+        for name in POSES.split("|") { all.push(name, angles_of(name, .Null)?) }
+        return python(all.finish())
+    }
+    if last(g, "--input").is_none() || last(g, "--out").is_none() { fail wrong("--input and --out are required unless --list-poses is passed") }
+    let custom: std.json.Value = .Null
+    if last(g, "--pose-json") is .Some(path) {
+        let text = try { files.read(path)? } catch { std.Malformed { .. } => fail broken("$path is not UTF-8 text"), _ => ? }
+        custom = std.json.Value.parse(text) catch { bad => fail broken("$path: ${bad.format()}") }
+    }
+    let ask = std.json.object()
+    ask.push("input", .Str(js.path.absolute(need(g, "--input")?)?))
+    ask.push("out", .Str(js.path.absolute(need(g, "--out")?)?))
+    ask.push("angles", angles_of(pose, custom)?)
+    let sides: Vec<str> = if side == "both" { ["left", "right"] } else { [side.clone()] }
+    ask.push("sides", js.json.of(sides))
+    ask.push("frame", js.json.of(frame))
+    in_blender("pose-hand.py", ask.finish())?
+    ""
+}
+
+priv fn rig_canine(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let out = need(g, "--out")?
+    let action = choice(g, "--action", "walk", "gallop|idle|sit|trot|walk")?
+    let ask = std.json.object()
+    ask.push("action", .Str(action))
+    if g.has("--dump-layout") {
+        let script = js.path.join(root()?, "scripts/tools/rig-canine.py")
+        let cmd = std.sys.Command { program: "python", args: [script, js.stringify(ask.finish(), 0) ?? "null"], cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: 60000000000 }
+        let done = std.sys.Process.run_status(cmd)?
+        if proc.exit_code(done.status) != 0 { fail broken(done.stderr.trim()) }
+        return done.stdout.replace("\r\n", "\n")
+    }
+    ask.push("out", .Str(js.path.absolute(out)?))
+    if last(g, "--input") is .Some(input) { ask.push("input", .Str(js.path.absolute(input)?)) }
+    ask.push("fps", js.json.of(number(g, "--fps", 30.0, args.Range { min: 1.0, whole: true })?))
+    ask.push("duration", js.json.of(number(g, "--duration", 2.0)?))
+    in_blender("rig-canine.py", ask.finish())?
+    ""
+}
+
+test "a pose bends five fingers, and a file changes only those it names" {
+    for name in POSES.split("|") { assert js.json.entries(angles_of(name, .Null)?).len() == 5 }
+    let custom = std.json.Value.parse("{\"index\":[1,2,3],\"ring\":[1,2,3,4],\"thumb\":1,\"pinky\":[1,2]}")?
+    let made = py.dumps(angles_of("relaxed", custom)?)?
+    assert made == "{\"thumb\": [0.9, 1.1, 0.8, -0.1], \"index\": [1.0, 2.0, 3.0, 0.03], \"middle\": [0.4, 0.55, 0.42, 0.0], \"ring\": [1.0, 2.0, 3.0, 4.0], \"pinky\": [0.55, 0.68, 0.52, -0.05]}"
+}

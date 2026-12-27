@@ -1,22 +1,19 @@
 path	disposition	state	note
 docs/port/ledger/scripts-assets.tsv	data	done	
-scripts/baku.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
-scripts/download.mjs	blood	todo	
-scripts/real-asset.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
-scripts/real-asset/ambientcg.ts	blood	todo	
-scripts/real-asset/browser.ts	blood	todo	
-scripts/real-asset/check.ts	blood	todo	
-scripts/real-asset/colour-maps.ts	blood	todo	
-scripts/real-asset/compress.ts	blood	todo	
-scripts/real-asset/fab.ts	blood	todo	
-scripts/real-asset/get-json.ts	blood	todo	
-scripts/real-asset/glb.ts	blood	todo	
-scripts/real-asset/ledger.ts	blood	todo	
-scripts/real-asset/lists.ts	blood	todo	
-scripts/real-asset/look.ts	blood	todo	
-scripts/real-asset/meaning.ts	blood	todo	
-scripts/real-asset/mixamo.ts	blood	todo	
-scripts/real-asset/pack.ts	blood	todo	
+scripts/download.mjs	blood	todo	ported: blood/lib/web. Goes with its importers build_sound_vault, fetch_mixkit, fetch_sound_raw (scripts-sound) and setup_vault (scripts-ops)
+scripts/real-asset/atomic.ts	ts-host	done	writes a file whole, for the TypeScript modules here and for setup_chrome.ts and setup_optics.ts
+scripts/real-asset/browser.ts	ts-host	done	drives the owner's signed-in Chrome over CDP, one socket for a whole run; the port may not sign in, so a rewrite could not be compared
+scripts/real-asset/check.ts	ts-host	done	opens each model with glTF-Transform and meshoptimizer's decoder, and imports film-stage's page check
+scripts/real-asset/colour-maps.ts	ts-host	done	measures colours of a model's maps through glTF-Transform and sharp
+scripts/real-asset/compress-model.ts	ts-host	done	rewrites a model with glTF-Transform and meshoptimizer; other bytes would be another film
+scripts/real-asset/compress.ts	ts-host	done	resizes and encodes maps with sharp (libvips) and ktx2-encoder (Basis as WebAssembly); other bytes would be another film
+scripts/real-asset/fab.ts	ts-host	done	runs inside browser.ts's tab: claims a Fab listing and asks its link in the signed-in page
+scripts/real-asset/film-code.ts	ts-host	done	resolves a film's imports for host.ts with the paths TypeScript uses
+scripts/real-asset/glb.ts	ts-host	done	simplifies and requantizes with glTF-Transform and MeshoptSimplifier; other bytes would be another film
+scripts/real-asset/gltf-pieces.ts	ts-host	done	judges piece layout inside check.ts, on nodes glTF-Transform has read
+scripts/real-asset/host.ts	ts-host	done	the one process mc real-asset starts for models: loads glTF-Transform, meshoptimizer, sharp, onnx and film code
+scripts/real-asset/meaning.ts	ts-host	done	runs the text model through @huggingface/transformers (ONNX)
+scripts/real-asset/mixamo.ts	ts-host	done	runs inside browser.ts's tab: searches and exports Mixamo clips in the signed-in page
 scripts/real-asset/packs/crocodile-actors.json	data	done	
 scripts/real-asset/packs/forest-clearing.json	data	done	
 scripts/real-asset/packs/grand-buffet.json	data	done	
@@ -32,39 +29,28 @@ scripts/real-asset/packs/savanna-plains.json	data	done
 scripts/real-asset/packs/science-lab.json	data	done	
 scripts/real-asset/packs/tropical-beach.json	data	done	
 scripts/real-asset/packs/wildlife-actors.json	data	done	
-scripts/real-asset/parts.ts	blood	todo	
-scripts/real-asset/polyhaven.ts	blood	todo	
-scripts/real-asset/shelf.ts	blood	todo	
+scripts/real-asset/parts.ts	ts-host	done	lists parts, joints and clips through glTF-Transform and real-actor's clip facts, code films use
+scripts/real-asset/signed-in.ts	ts-host	done	the one process mc real-asset starts for signed-in pages, around browser.ts
 scripts/real-asset/stock/fab.json	data	done	
 scripts/real-asset/stock/files.json	data	done	
 scripts/real-asset/stock/mixamo.json	data	done	
 scripts/real-asset/stock/optics.json	data	done	
 scripts/real-asset/stock/shelf.json	data	done	
-scripts/real-asset/stream.ts	blood	todo	
-scripts/real-asset/surface.ts	blood	todo	
-scripts/real-asset/unity.ts	blood	todo	
-scripts/real-asset/unzip.ts	blood	todo	
-scripts/real-asset/usage-error.ts	blood	todo	
-scripts/real-asset/usage.ts	blood	todo	
-scripts/real-cast.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
-scripts/real-cast/browse.ts	blood	todo	
-scripts/real-cast/build.py	keep	todo	joins a MakeHuman body, hair and clothes with bpy and bmesh, only inside Blender; Blood starts Blender
+scripts/real-asset/unity.ts	ts-host	done	decodes TGA with three.js TGALoader and writes WebP with sharp
+scripts/real-asset/usage-error.ts	ts-host	done	the error host.ts, compress.ts and compress-model.ts turn into exit code 2
+scripts/real-cast/build.py	keep	done	joins a MakeHuman body, hair and clothes with bpy and bmesh, only inside Blender; Blood starts Blender
 scripts/real-cast/cast.json	data	done	
-scripts/real-cast/license.ts	blood	todo	
 scripts/real-cast/packs.json	data	done	
-scripts/real-cast/rocketbox.py	keep	todo	renames bones and repairs materials of Rocketbox actors with bpy, only inside Blender; Blood starts Blender
-scripts/real-cast/rocketbox.ts	blood	todo	
-scripts/real-cast/setup.ts	blood	todo	
-scripts/real-cast/tailor.py	keep	todo	cuts a garment onto a body with the Blender dependency graph (bpy); imported by a script that runs inside Blender
+scripts/real-cast/person.ts	ts-host	done	splits morph targets and packs a person with glTF-Transform, meshoptimizer and sharp; other bytes would be another film
+scripts/real-cast/rocketbox.py	keep	done	renames bones and repairs materials of Rocketbox actors with bpy, only inside Blender; Blood starts Blender
+scripts/real-cast/tailor.py	keep	done	cuts a garment onto a body with the Blender dependency graph (bpy); imported by a script that runs inside Blender
 scripts/test/baku-asset-qa.test.ts	blood	todo	
 scripts/test/baku-cli.test.ts	blood	todo	
-scripts/test/direct-tools.test.mjs	blood	todo	
+scripts/test/direct-tools.test.mjs	blood	todo	runs packages/clip-catalog/test_tools.py: goes with the clip-catalog category
 scripts/test/fixtures/offline-shelf.ts	blood	todo	
 scripts/test/fixtures/parts-fbx.ts	blood	todo	
 scripts/test/ktx2-pipeline.test.ts	blood	todo	
-scripts/test/pinhole.mjs	blood	todo	
-scripts/test/real-asset-ambientcg.test.ts	blood	todo	
-scripts/test/real-asset-animal.test.ts	blood	todo	
+scripts/test/pinhole.mjs	blood	todo	helper of media-camera.test.mjs (scripts-sound)
 scripts/test/real-asset-cast-fixes.test.ts	blood	todo	leave out the block pick case
 scripts/test/real-asset-check-fbx.test.ts	blood	todo	
 scripts/test/real-asset-check.test.ts	blood	todo	
@@ -72,39 +58,30 @@ scripts/test/real-asset-cli.test.ts	blood	todo
 scripts/test/real-asset-colour-maps.test.ts	blood	todo	
 scripts/test/real-asset-credits.test.ts	blood	todo	
 scripts/test/real-asset-exit-codes.test.ts	blood	todo	
-scripts/test/real-asset-fab.test.ts	blood	todo	
-scripts/test/real-asset-get-json.test.ts	blood	todo	
 scripts/test/real-asset-glb.test.ts	blood	todo	
+scripts/test/real-asset-gltf-pieces.test.ts	blood	todo	
 scripts/test/real-asset-lists.test.ts	blood	todo	
 scripts/test/real-asset-look-hint.test.ts	blood	todo	
 scripts/test/real-asset-mixamo.test.ts	blood	todo	
 scripts/test/real-asset-offline.test.ts	blood	todo	
 scripts/test/real-asset-pack-manifests.test.ts	blood	todo	
-scripts/test/real-asset-pack.test.ts	blood	todo	
 scripts/test/real-asset-parts.test.ts	blood	todo	
 scripts/test/real-asset-polyhaven.test.ts	blood	todo	
 scripts/test/real-asset-share-alike.test.ts	blood	todo	
-scripts/test/real-asset-shelf-rank.test.ts	blood	todo	
 scripts/test/real-asset-slim.test.ts	blood	todo	
-scripts/test/real-asset-surface.test.ts	blood	todo	
 scripts/test/real-asset-unity.test.ts	blood	todo	
-scripts/test/real-asset-unzip.test.ts	blood	todo	
 scripts/test/real-asset-usage.test.ts	blood	todo	
 scripts/test/real-cast-browse.test.ts	blood	todo	
 scripts/test/real-cast-license.test.ts	blood	todo	
 scripts/test/real-cast-rocketbox.test.ts	blood	todo	
 scripts/test/stream5-cast-and-tools.test.ts	blood	todo	
 scripts/test/stream5-real-asset.test.ts	blood	todo	
-scripts/test/tools.test.mjs	blood	todo	
-scripts/tools/audit-glb-motion.py	blood	todo	
-scripts/tools/bake-map.py	blood	todo	films run it by path: a line in removed-names.md before it goes
-scripts/tools/bake-physics.ts	blood	todo	only the calls into film-physics (Rapier, a WebAssembly module Blood cannot load) stay TypeScript, in the module the command starts; films run it by path: a line in removed-names.md before it goes
-scripts/tools/bake-spruce.py	blood	todo	
-scripts/tools/bake-trees.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
-scripts/tools/extract-ink-alpha.py	blood	todo	
-scripts/tools/pose-hand.py	keep	todo	bends finger bones and exports a GLB with bpy, only inside Blender; the pose table and arguments go to Blood
-scripts/tools/rig-canine.py	keep	todo	skins any four-legged mesh and bakes its walk with bpy, only inside Blender; Blood takes the arguments and starts Blender
-scripts/tools/timeline-kit.py	blood	todo	
-scripts/torrent.mjs	blood	todo	
-scripts/zip-close.d.mts	delete	todo	types of a module that moves to Blood
-scripts/zip-close.mjs	blood	todo	
+scripts/test/tools.test.mjs	blood	todo	tests scripts/tools.mjs (scripts-ops)
+scripts/tools/host.ts	ts-host	done	the one process mc tools starts for trees, physics and pixels: Rapier, meshoptimizer, sharp
+scripts/tools/physics.ts	ts-host	done	calls film-physics (Rapier, a WebAssembly module Blood cannot load), the code films bake with
+scripts/tools/pose-hand.py	keep	done	bends finger bones and exports a GLB with bpy, only inside Blender; the pose table and arguments go to Blood
+scripts/tools/rig-canine.py	keep	done	skins any four-legged mesh and bakes its walk with bpy, only inside Blender; Blood takes the arguments and starts Blender
+scripts/tools/trees.ts	ts-host	done	simplifies trees with MeshoptSimplifier and glTF-Transform; other bytes would be another film
+scripts/torrent.mjs	blood	todo	ported by scripts-sound: blood/cmd/sound_vault/torrent.blood. Goes with fetch_sound_raw.mjs
+scripts/zip-close.d.mts	delete	todo	goes with zip-close.mjs
+scripts/zip-close.mjs	blood	todo	ported: blood/lib/unpack. Goes with sound_zip.mjs (scripts-sound) and setup_chrome.ts (scripts-ops)

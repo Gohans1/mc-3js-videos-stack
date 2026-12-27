@@ -132,23 +132,46 @@ pub fn outside(v: vault.Vault, query: str, pool: Vec<entries.Entry>, offline: bo
     while base.ends_with("/") { base = base[..base.len() - 1].clone() }
     let endpoint = "$base/v1/library/search"
     let keys = ["[${std.json.encode(endpoint)},${std.json.encode(query)},${std.json.encode(cat)},50]" for cat in out.categories]
-    try { search_all(mut out, file, endpoint, query, keys, pool, offline)? } catch {
+    // `eval:find --live` bounds the requests of a whole run: it hands each case what is left of its
+    // budget and reads back how many categories this call fetched.
+    let budget: Option<(u64, u64)> = .None
+    if std.sys.Env.var("MC_FIND_EVAL_LEFT") is .Some(left) {
+        if std.sys.Env.var("MC_FIND_EVAL_DEADLINE") is .Some(deadline) {
+            budget = .Some((std.num.parse_u64(left.trim()) ?? 0, std.num.parse_u64(deadline.trim()) ?? 0))
+        }
+    }
+    let used_file = std.sys.Env.var("MC_FIND_EVAL_USED")
+    try { search_all(mut out, file, endpoint, query, keys, pool, offline, budget, used_file)? } catch {
         store.Broken { why } => out.notes.push("OpenFilm unavailable: $why; keyword results retained"),
     }
     out
 }
 
-priv fn search_all(mut out: Outside, file: str, endpoint: str, query: str, keys: Vec<str>, pool: Vec<entries.Entry>, offline: bool)
+priv fn search_all(mut out: Outside, file: str, endpoint: str, query: str, keys: Vec<str>, pool: Vec<entries.Entry>, offline: bool, budget: Option<(u64, u64)>, used_file: Option<str>)
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { store.Broken } {
     let kept = saved(file, keys)?
     let categories = out.categories.clone()
+    // Only a category that is not saved fresh asks the service; the budget counts those asks.
+    let left: u64 = if budget is .Some(b) { b.0 } else { 0 }
+    let deadline: u64 = if budget is .Some(b) { b.1 } else { 0 }
+    let now = (std.sys.Clock.wall().ns / 1000000).to_u64()
+    let blocked: Vec<bool> = []
+    let used: u64 = 0
+    for i in 0..keys.len() {
+        let cached = if kept[i] is .Some(text) { decode(text).is_some() } else { false }
+        if cached || offline || budget.is_none() { blocked.push(false); continue }
+        if left > 0 && now < deadline { left -= 1; used += 1; blocked.push(false) } else { blocked.push(true) }
+    }
     let answers = std.tasks.for_n_bounded<Got>(keys.len(), 2) { i =>
         if kept[i] is .Some(text) {
             if decode(text) is .Some(found) { Got.Kept { found } } else { Got.Failed { why: "invalid search response" } }
-        } else if offline { Got.Failed { why: "offline cache miss" } } else {
+        } else if offline { Got.Failed { why: "offline cache miss" } }
+        else if blocked[i] { Got.Failed { why: "evaluation request/time limit reached" } }
+        else {
             match try ask(endpoint, query, categories[i]) { .Ok(found) => Got.Fresh { found }, .Err(store.Broken { why }) => Got.Failed { why } }
         }
     }
+    if used_file is .Some(path) { std.sys.write_text(path, "$used\n") catch { std.sys.IoError { .. } => fail store.Broken { why: "cannot write $path" } } }
     let fresh: Vec<(str, str)> = []
     for i in 0..answers.len() {
         match answers[i] {

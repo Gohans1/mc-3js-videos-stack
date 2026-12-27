@@ -20,7 +20,7 @@ const STUDIO_LINE: str = "bun node_modules/live-studio/src/live.mjs"
 priv fn repository(root: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let own = js.path.resolve(repo.root() ?? "", ".")
     let init = "packages/live-studio/init.mjs"
-    put(root, "package.json", "{\"name\":\"fixture-root\",\"private\":true,\"workspaces\":[\"packages/*\",\"films/*\"]}")?
+    put(root, "package.json", "{\"name\":\"fixture-root\",\"private\":true,\"workspaces\":[\"packages/*\",\"films/*\"],\"scripts\":{\"real-asset\":\"bun real-asset.ts\"}}")?
     put(root, "packages/live-studio/package.json", "{\"name\":\"live-studio\",\"type\":\"module\"}")?
     let _ = std.sys.Fs.copy_file(js.path.resolve(own, init), js.path.resolve(root, init))?
     copy_tree(js.path.resolve(own, "packages/live-studio/demo"), js.path.resolve(root, "packages/live-studio/demo"))?
@@ -75,8 +75,8 @@ test "wrong words and taken ports or names end before a file is made" {
             assert run(root, c.0) == (2u8, c.1.clone())
             assert names_in(js.path.resolve(root, "films")) == ["old"]
         }
-        let none = answer(root, []) catch { args.Halt { err, .. } => err, _ => "another failure" }
-        assert none.starts_with("which name?: bun run new-film <name>")
+        let said = try { let _ = answer(root, [])?; "" } catch { args.Halt { err, .. } => err, _ => ? }
+        assert said.starts_with("which name?: bun run new-film <name>")
     }
 }
 
@@ -117,13 +117,13 @@ test "a place is laid over the template and its files are asked for, and a faile
         let root = js.path.resolve(box.path(), "")
         repository(root)?
         put(root, "$STARTERS/plaza/src/edit.json", "{\"place\":\"plaza\"}")?
-        put(root, "scripts/real-asset.ts", "await Bun.write(\"installed.json\", JSON.stringify(process.argv.slice(2)));")?
+        put(root, "real-asset.ts", "await Bun.write(\"installed.json\", JSON.stringify(process.argv.slice(2)));")?
         let (code, said) = run(root, "plaza-vid 47931 --world plaza")
         assert code == 0 && said.contains("created from templates/real-film inside film-worlds/plaza, dependencies installed (studio port 47931).")
         assert files.read(js.path.resolve(root, "films/plaza-vid/src/edit.json"))? == "{\"place\":\"plaza\"}"
         let asked: Vec<str> = ["pack", "install", "plaza", "--film", js.path.resolve(root, "films/plaza-vid")]
         assert files.read(js.path.resolve(root, "installed.json"))? == js.stringify(asked, 0)?
-        put(root, "scripts/real-asset.ts", "process.exit(3);")?
+        put(root, "real-asset.ts", "process.exit(3);")?
         let (failed, why) = run(root, "sad-vid 47932 --world plaza")
         assert failed == 1 && why.contains(" failed in $root. Film kept; fix the error.\nnext: bun packages/live-studio/init.mjs films/sad-vid\n")
         assert is_there(js.path.resolve(root, "films/sad-vid/package.json"))

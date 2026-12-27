@@ -1,0 +1,117 @@
+/// The filters a row turns into. The studio's live mix (`packages/live-studio/app/sound`: `duck.ts`, `mixer.ts`) does the same with Web
+/// Audio: change both together.
+namespace sound
+
+/// A bed goes down in this many seconds before a voice, and comes back in `RELEASE` after it.
+const ATTACK: f64 = 0.3
+const RELEASE: f64 = 0.8
+
+/// The voice's stretches, joined where a bed would not have time to come back between them.
+pub fn duck_windows(speech: Vec<Span>) -> Vec<Span> {
+    let sorted = speech.clone()
+    sorted.sort_by { (a: Span, b: Span) -> std.Ordering => if a.from < b.from { .Less } else if a.from > b.from { .Greater } else if a.to < b.to { .Less } else if a.to > b.to { .Greater } else { .Equal } }
+    let out: Vec<Span> = []
+    for x in sorted {
+        let n = out.len()
+        if n > 0 && x.from - out[n - 1].to < ATTACK + RELEASE { out[n - 1].to = std.num.max(out[n - 1].to, x.to) } else { out.push(x) }
+    }
+    out
+}
+
+/// `db` down under every window, on the clock of a bed from `from` to `to`. The windows never overlap, so their ramps add up.
+pub fn duck_filter(windows: Vec<Span>, from: f64, to: f64, db: f64) -> Option<str> {
+    let parts: Vec<str> = []
+    for w in windows {
+        if w.to + RELEASE > from && w.from - ATTACK < to { parts.push("clip(min((t+${py.fixed(from - w.from + ATTACK, 4)})/0.3,(${py.fixed(w.to + RELEASE - from, 4)}-t)/0.8),0,1)") }
+    }
+    if parts.is_empty() { return .None }
+    let kept = std.f64.pow(10.0, -db / 20.0)
+    .Some("volume='1-${py.fixed(1.0 - kept, 6)}*(${std.text.join(parts, "+")})':eval=frame")
+}
+
+/// `pan` from -1 (left) to 1 (right), as Web Audio's StereoPannerNode moves a stereo sound: with equal power.
+pub fn pan_filter(p: f64) -> str {
+    if p <= 0.0 {
+        let x = (p + 1.0) * std.f64.PI / 2.0
+        return "pan=stereo|c0=c0+${py.fixed(x.cos(), 6)}*c1|c1=${py.fixed(x.sin(), 6)}*c1"
+    }
+    let x = p * std.f64.PI / 2.0
+    "pan=stereo|c0=${py.fixed(x.cos(), 6)}*c0|c1=c1+${py.fixed(x.sin(), 6)}*c0"
+}
+
+priv fn exact(x: f64) -> str { py.general(x, 12) }
+
+/// Ramps in dB between a row's `gainKeys`, on the clip's own clock and exact to the sample.
+pub fn gain_filter(keys: Vec<std.json.Value>, base: f64) -> Option<str> {
+    if keys.is_empty() { return .None }
+    let ordered: Vec<(f64, f64)> = [(num_at(k, "t") ?? 0.0, num_at(k, "gain") ?? 0.0) for k in keys]
+    ordered.sort_by { (a: (f64, f64), b: (f64, f64)) -> std.Ordering => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
+    let terms: Vec<str> = ["(${exact(ordered[0].1 - base)})"]
+    for i in 1..ordered.len() {
+        let (a, b) = (ordered[i - 1], ordered[i])
+        let (time, change) = (b.0 - a.0, b.1 - a.1)
+        if change == 0.0 { continue }
+        terms.push(if time <= 0.0 { "(${exact(change)})*gte(t,${exact(a.0)})" } else { "(${exact(change)})*clip((t-(${exact(a.0)}))/(${exact(time)}),0,1)" })
+    }
+    .Some("aeval='val(ch)*pow(10,(${sum_of(terms, 0, terms.len())})/20)':c=same")
+}
+
+/// The terms added up in pairs of pairs: FFmpeg reads only so many nested additions.
+priv fn sum_of(terms: Vec<str>, from: u64, to: u64) -> str {
+    if to - from == 1 { return terms[from].clone() }
+    let mid = (from + to) / 2
+    "(${sum_of(terms, from, mid)}+${sum_of(terms, mid, to)})"
+}
+
+/// The filters and level of the row's track. Both are linear, so a clip takes them alone as it would in the sum.
+pub fn Score.track_filters(s: Score, row: std.json.Value) -> Vec<str> fails { Fault } {
+    let .Some(id) = get(row, "track").as_str() else { return [] }
+    let .Some(track) = s.tracks.lookup(id) else { return [] }
+    let out = filters_of(get(track, "filters"))?
+    let db = num_at(track, "gain") ?? 0.0
+    if db != 0.0 { out.push("volume=${py.general(db, 4)}dB") }
+    out
+}
+
+/// Every file opened once and split among the chains that use it: Windows starts no program with more than 32,767 letters, and a film
+/// has hundreds of cues of a few sounds. Answers the files and the chains, each with its own source label in front.
+pub fn share_inputs(files: Vec<str>, chains: Vec<str>) -> (Vec<str>, Vec<str>) {
+    let order: Vec<str> = []
+    let uses: Map<str, Vec<u64>> = Map.new()
+    for i in 0..files.len() {
+        let users = uses.lookup(files[i]) ?? []
+        if users.is_empty() { order.push(files[i].clone()) }
+        users.push(i)
+        uses.insert(files[i].clone(), users)
+    }
+    let out: Vec<str> = []
+    let sources: Vec<str> = Vec.filled(files.len(), "")
+    for n in 0..order.len() {
+        let users = uses.lookup(order[n]) ?? []
+        if users.len() == 1 { sources[users[0]] = "[$n:a]"; continue }
+        out.push("[$n:a]asplit=${users.len()}${std.text.join(["[s$i]" for i in users], "")}")
+        for i in users { sources[i] = "[s$i]" }
+    }
+    for i in 0..chains.len() { out.push("${sources[i]}${chains[i]}") }
+    (order, out)
+}
+
+test "a bed goes down once for lines that lie close" {
+    let windows = duck_windows([Span { from: 5.0, to: 6.0 }, Span { from: 1.0, to: 2.0 }, Span { from: 2.5, to: 3.0 }])
+    assert windows.len() == 2 && windows[0].from == 1.0 && windows[0].to == 3.0
+    assert duck_filter(windows, 0.0, 4.0, 6.0) == Option.Some("volume='1-0.498813*(clip(min((t+-0.7000)/0.3,(3.8000-t)/0.8),0,1))':eval=frame")
+    assert duck_filter(windows, 10.0, 12.0, 6.0) is .None
+}
+
+test "level and side read as FFmpeg takes them" {
+    assert pan_filter(0.0) == "pan=stereo|c0=c0+0.000000*c1|c1=1.000000*c1" && pan_filter(1.0) == "pan=stereo|c0=0.000000*c0|c1=c1+1.000000*c0"
+    let keys = list(std.json.Value.parse("[{\"t\":2,\"gain\":-6},{\"t\":0,\"gain\":-12},{\"t\":3,\"gain\":-6}]")?)
+    assert gain_filter(keys, -12.0) == Option.Some("aeval='val(ch)*pow(10,(((0)+(6)*clip((t-(0))/(2),0,1)))/20)':c=same")
+    assert gain_filter([], 0.0) is .None
+}
+
+test "a file used twice is opened once" {
+    let (files, chains) = share_inputs(["a", "b", "a"], ["x[a0]", "y[a1]", "z[a2]"])
+    assert files == ["a", "b"]
+    assert chains == ["[0:a]asplit=2[s0][s2]", "[s0]x[a0]", "[1:a]y[a1]", "[s2]z[a2]"]
+}

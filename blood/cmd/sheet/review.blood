@@ -164,7 +164,7 @@ pub fn Index.save(x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, 
 priv fn number(n: u64, x: u64, y: u64) -> canvas.Label { canvas.Label { text: "$n", x, y, size: 12, color: MARK, edge: true } }
 
 /// Cuts `file` to the box and rules a line every `step` pixels, each with its own pixel's number.
-priv fn Grid.rule(g: Grid, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { canvas.Unusable } {
+priv fn Grid.rule(g: Grid, file: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { canvas.Unusable } {
     let b = g.box
     let i = canvas.crop(canvas.open(file)?, b)
     let labels: Vec<canvas.Label> = []
@@ -186,7 +186,7 @@ priv fn Grid.rule(g: Grid, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys
 }
 
 /// Reference and ours at the size of ours. The reference stands at the top, so a draft's strip stays under ours.
-priv fn pair_up(ours: str, reference: Option<str>, to: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { canvas.Unusable } {
+priv fn pair_up(ours: str, reference: Option<str>, to: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { canvas.Unusable } {
     let right = canvas.open(ours)?
     let (w, h) = (canvas.wide(right), canvas.high(right))
     let out = canvas.blank(w * 2, h, canvas.Color { r: 0, g: 0, b: 0 })
@@ -220,7 +220,7 @@ priv fn reference_of(file: str, times: Vec<f64>) -> Reference needs { std.sys.Cl
 }
 
 /// Writes every picture and fills the index in on the way.
-pub fn Index.fill(mut x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { pictures.Trouble, canvas.Unusable, std.sys.IoError } {
+pub fn Index.fill(mut x: Index) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { pictures.Trouble, canvas.Unusable, std.sys.IoError } {
     let ours = x.job.ours
     let picks: Vec<u64> = []
     for i in 0..x.entries.len() {
@@ -258,7 +258,7 @@ pub fn Index.fill(mut x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Proce
 }
 
 /// Puts the reference beside entry `i`.
-priv fn Index.compare(x: Index, i: u64, r: Reference) -> Option<Beside> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { pictures.Trouble, canvas.Unusable } {
+priv fn Index.compare(x: Index, i: u64, r: Reference) -> Option<Beside> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { pictures.Trouble, canvas.Unusable } {
     let e = x.entries[i]
     let file = js.path.join(x.folder, "reference_${three(i)}.jpg")
     let out: Option<Beside> = .None

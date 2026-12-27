@@ -1,0 +1,18 @@
+/// `media.exe look`: what `reference compare` asks of two videos, half second by half second.
+namespace media
+
+const LOOK_HELP: str = """
+    media look <reference> <remake> --out look.json
+    The look of each video every half second: camera, subject, light and focus.
+    """
+
+priv fn look(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault, std.sys.IoError } {
+    let g = args.read(args.Rules { help: LOOK_HELP, options: ["--out FILE"], words: .Some(99) }, argv)?
+    let out = g.value("--out") ?? fail args.wrong("look needs --out FILE")
+    if g.words.is_empty() { fail args.wrong("which videos?") }
+    for source in g.words { if !files.is_file(source) { fail args.wrong("$source is not a local video file") } }
+    let seen = std.tasks.for_n_bounded<std.Result<std.json.Value, looks.Unseen>>(g.words.len(), 2) { i => try looks.look(js.path.absolute(g.words[i]) ?? g.words[i].clone()) }
+    let videos: Vec<std.json.Value> = []
+    for s in seen { match s { .Ok(v) => videos.push(v.clone()), .Err(e) => fail Fault { why: e.why } } }
+    files.write(js.path.absolute(out)?, "${py.dumps(object([("videos", row(videos))])) ?? "{}"}\n")?
+}

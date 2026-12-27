@@ -10,11 +10,12 @@ pub fn halt(code: u8, why: str) -> args.Halt { args.Halt { code, err: "$why\n" }
 pub struct Said { out: str = "", err: str = "", ok: bool = false, trouble: str = "" }
 
 /// Runs this checkout's own `find`, as `bun run find` does.
-pub fn find(root: str, words: Vec<str>, seconds: u64) -> Said needs { std.sys.Process } {
+pub fn find(root: str, words: Vec<str>, seconds: u64, env: Option<Vec<str>>) -> Said needs { std.sys.Process } {
     let cmd = std.sys.command(js.path.resolve(root, "dist/bin/mc.exe"))
     cmd.args = ["find"]
     cmd.args.append_move(words.clone())
     cmd.cwd = root.clone()
+    cmd.env = env.clone()
     cmd.timeout_ns = seconds * SECOND
     match try std.sys.Process.run_status(cmd) {
         .Ok(done) => Said { out: done.stdout.clone(), err: done.stderr.clone(), ok: done.status is .Code { code: 0 } }
@@ -38,11 +39,11 @@ priv fn word_hits(text: str) -> Option<Vec<Hit>> {
 priv fn seconds_since(start: u64) -> f64 needs { std.sys.Clock } { ((std.sys.Clock.now() - start + 500000) / 1000000).to_f64() / 1000.0 }
 
 /// Runs one case.
-pub fn once(root: str, c: Case, mode: str) -> Row needs { std.sys.Clock, std.sys.Process } {
+pub fn once(root: str, c: Case, mode: str, env: Option<Vec<str>>) -> Row needs { std.sys.Clock, std.sys.Process } {
     let start = std.sys.Clock.now()
     let words: Vec<str> = if mode == "jev" { ["--jev"] } else { ["--json", "--offline"] }
     words.append_move(["--kind", c.kind.clone(), c.query.clone(), "-n", "5"])
-    let said = find(root, words, CASE_SECONDS)
+    let said = find(root, words, CASE_SECONDS, env)
     let hits: Vec<Hit> = []
     let trouble = ""
     if mode == "jev" { hits = read_hits("${said.out}\n${said.err}") } else if word_hits(said.out) is .Some(found) { hits = found } else { trouble = "Cannot read keyword JSON" }
@@ -113,7 +114,7 @@ priv fn git(root: str, words: Vec<str>) -> str needs { std.sys.Process } {
 }
 
 /// What a set is run with.
-priv struct Plan { root: str, home: str, kind: str, fresh: bool, finish: bool, note: Option<str>, jobs: u64 }
+priv struct Plan { root: str, home: str, kind: str, fresh: bool, finish: bool, note: Option<str>, jobs: u64, env: Option<Vec<str>> }
 
 priv fn append(path: str, line: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open(path, .Append)?
@@ -157,7 +158,7 @@ priv fn run_set(p: Plan, set: str, all: Vec<Case>, mode: str)
     let at: u64 = 0
     while at < todo.len() {
         let count = std.num.min(p.jobs, todo.len() - at)
-        let rows = std.tasks.for_n_bounded<Row>(count, count) { i => once(p.root, todo[at + i], mode) }
+        let rows = std.tasks.for_n_bounded<Row>(count, count) { i => once(p.root, todo[at + i], mode, p.env.clone()) }
         for r in rows {
             append(part, std.json.encode(r))?
             if !r.ok || r.err.is_some() { std.sys.Stdio.write_out(missed(r))? }
@@ -205,9 +206,13 @@ priv fn work(argv: Vec<str>) -> u8
     if !"jev words both".split(" ").contains(mode) { fail halt(2, "--mode takes jev, words, both or dual") }
     let home = js.path.resolve(root, "scripts/evals/find")
     let sets: Vec<str> = if g.value("--set") is .Some(one) { [one] } else { ["dev", "holdout-a", "holdout-b"] }
+    let here = std.sys.Fs.resolve(".") ?? root.clone()
+    let v = vault.open_in(root, here) catch { vault.Broken { why } => fail halt(2, why) }
+    let env = try { proc.env_with(v.inherited()?)? } catch { std.Malformed { .. } => fail halt(2, "this environment or the .env files hold a value that cannot be passed on") }
     let p = Plan {
         root: root.clone(), home: home.clone(), kind: g.value("--kind") ?? "", fresh: g.has("--fresh"), finish: g.has("--finish"), note: g.value("--note")
         jobs: if g.value("-j") is .Some(text) { args.number("-j", text, args.Range { min: 1.0, max: 64.0, whole: true })?.to_u64() } else { 3 }
+        env: .Some(env)
     }
     std.sys.Fs.make_dir_all(js.path.resolve(home, "runs"))?
     for set in sets {

@@ -75,7 +75,7 @@ priv fn first_of(doc: std.json.Value, list: str) -> Option<std.json.Value> {
 }
 
 /// A number ffprobe writes as text; `None` for `N/A`.
-priv fn stated(v: std.json.Value, key: str) -> Option<f64> { .Some(std.num.parse_f64(js.json.str(v, key) ?? return .None) ?? return .None) }
+priv fn stated(v: std.json.Value, key: str) -> Option<f64> { try std.num.parse_f64(js.json.str(v, key) ?? return .None) }
 
 priv fn column(row: Vec<str>, i: u64) -> str { let text = row.get_cloned(i) ?? ""; if text == "N/A" { "" } else { text } }
 
@@ -108,14 +108,15 @@ priv fn number_after(line: str, key: str) -> Option<i64> {
     let rest = line[at + key.len()..].trim_start()
     let end: u64 = if rest.starts_with("-") { 1 } else { 0 }
     while end < rest.len() && std.text.is_ascii_digit(rest.byte(end)) { end += 1 }
-    .Some(std.num.parse_i64(rest[..end]) ?? return .None)
+    try std.num.parse_i64(rest[..end])
 }
 
 /// The time base `showinfo` names.
 priv fn base_in(line: str) -> Option<Ratio> {
     let key = "config in time_base: "
     let at = line.find(key) ?? return .None
-    ratio(line[at + key.len()..].split_whitespace().get_cloned(0) ?? "")
+    let token = line[at + key.len()..].split_whitespace().get_cloned(0) ?? ""
+    ratio(if token.ends_with(",") { token[..token.len() - 1].clone() } else { token })
 }
 
 /// The time of a picture `showinfo` lists: `n:   3 pts:   1500 .. duration: 512`.
@@ -147,8 +148,8 @@ pub fn shown(video: str, origin: f64, stream: str = "V:0") -> Shown needs { std.
     let base = ratio(js.json.str(info, "time_base") ?? "") ?? fail Trouble { why: "no time base for stream $stream" }
     let stamps: Vec<Stamp> = []
     if packets(video, stream)? is .Some(all) { stamps = all } else if js.json.str(info, "codec_type") == Option.Some("video") {
-        let (its_base, all) = decoded(video, stream)?
-        base = its_base
+        let (tick, all) = decoded(video, stream)?
+        base = tick
         stamps = all
     } else {
         stamps = sound_frames(video, stream)?
@@ -173,7 +174,9 @@ pub fn turned(stream: std.json.Value) -> bool {
     false
 }
 
-priv fn contains(all: [str], one: str) -> bool { all.any({ x => x == one }) }
+
+/// Whether the picture length a file of this format states is not to be trusted.
+pub fn is_observed(format: str) -> bool { USE_PRESENTATION_BOUNDS.any({ name => name == format }) }
 
 /// The picture's bounds and size; with `with_sound` also the end of its sound tracks.
 pub fn bounds(video: str, with_sound: bool = false) -> Bounds needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
@@ -184,14 +187,16 @@ pub fn bounds(video: str, with_sound: bool = false) -> Bounds needs { std.sys.Cl
     if format.starts_with("image2") || format.ends_with("_pipe") { fail Trouble { why: "expected a video" } }
     let origin = stated(container, "start_time") ?? 0.0
     let seen = shown(video, origin)?
-    let (first, stop) = picture_bounds(seen, stated(stream, "start_time"), stated(stream, "duration"), contains(USE_PRESENTATION_BOUNDS, format), origin)?
+    let (first, stop) = picture_bounds(seen, stated(stream, "start_time"), stated(stream, "duration"), is_observed(format), origin)?
     let (w, h) = (js.json.whole(stream, "width") ?? 0, js.json.whole(stream, "height") ?? 0)
     if turned(stream) { std.mem.swap(mut w, mut h) }
     let all = if with_sound { std.num.max(stop, sound_end(video, origin, format)?) } else { stop }
     Bounds { first, stop, origin, width: w, height: h, format, rate: js.json.str(stream, "r_frame_rate") ?? "", source_duration: std.num.max(all, py.round(all, 9)) }
 }
 
-priv fn picture_bounds(seen: Shown, start: Option<f64>, duration: Option<f64>, observed: bool, origin: f64) -> (f64, f64) fails { Trouble } {
+/// Where the picture of one stream begins and ends, from what the file states and what was `shown`. `observed` trusts only
+/// what was shown.
+pub fn picture_bounds(seen: Shown, start: Option<f64>, duration: Option<f64>, observed: bool, origin: f64) -> (f64, f64) fails { Trouble } {
     let first = std.num.max(0.0, seen.times[0])
     let stop = seen.end
     if duration is .Some(length) {
@@ -219,7 +224,7 @@ pub fn sound_end(video: str, origin: f64, format: str) -> f64 needs { std.sys.Cl
 
 /// Where one sound track, as `ffprobe` lists it, begins and ends.
 pub fn sound_bounds(video: str, origin: f64, track: std.json.Value, format: str) -> (f64, f64) needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
-    let decode = contains(DECODE_BEFORE_TRIM, format)
+    let decode = DECODE_BEFORE_TRIM.any({ f => f == format })
     let (start, duration) = (stated(track, "start_time"), stated(track, "duration"))
     if !decode && format != MATROSKA { if start is .Some(at) { if duration is .Some(length) { return (at - origin, at - origin + length) } } }
     let seen = shown(video, origin, "${(js.json.number(track, "index") ?? 0.0).to_u64()}")?

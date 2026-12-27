@@ -94,8 +94,8 @@ priv fn probe(video: str, file: str) -> std.json.Value needs { std.sys.Clock, st
 priv fn review_mix(project: str) needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out("Film audio review before mastering (advisory, up to five minutes):\n")?
     let ended = try {
-        let cmd = proc.inherit("python", ["-u", js.path.resolve(repo.root()?, "scripts/sound/listen.py"), "--final"])
-        cmd.env = .Some(proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?.set("PYTHONIOENCODING", "utf-8")?)?)
+        let cmd = proc.inherit(js.path.resolve(repo.root()?, "dist/bin/mc.exe"), ["listen", "--final"])
+        cmd.env = .Some(proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?)?)
         cmd.cwd = project.clone()
         cmd.timeout_ns = REVIEW_NS
         let done = std.sys.Process.run_status(cmd)?

@@ -60,7 +60,7 @@ const duration = async (path) => {
 export const renderRegion = async (
   source,
   { from, to, rate = 1, pitch = 0, gainDb = 0, pause = 0, blendMs = 6, fitToSelection = false },
-  { python = "python", replacement } = {},
+  { replacement } = {},
 ) => {
   const total = await duration(source);
   if (!(from >= 0 && to > from && to <= total + 0.001))
@@ -83,7 +83,6 @@ export const renderRegion = async (
         rate: effectiveRate,
         pitch,
       },
-      python,
     );
     await writeFile(patch, section);
     const sectionDuration = await duration(patch);

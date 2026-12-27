@@ -38,7 +38,7 @@ test "a failure says what ran and why it ended" {
     provide { std.sys.Host } {
         let f = match (try run("ffmpeg", ["-v", "error", "-i", "no-such-file.wav", "-f", "null", "-"], 60)) { .Err(f) => f, .Ok(_) => { assert false; return } }
         assert f.text().starts_with("Command '['ffmpeg', '-v', 'error', '-i', 'no-such-file.wav'")
-        assert f.last_line("").contains("no-such-file.wav")
+        assert f.said.contains("no-such-file.wav") && f.last_line("").contains("No such file or directory")
         assert (try run("no-such-tool", [], 5)) is .Err(_)
         let why = match (try loudness("no-such-file.wav")) { .Err(e) => e.why, .Ok(_) => "" }
         assert why.starts_with("ffmpeg ebur128 failed on no-such-file.wav: ")

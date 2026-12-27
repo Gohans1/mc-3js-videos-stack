@@ -1,0 +1,416 @@
+/// Packs: lists in `scripts/real-asset/packs` of what a place or a cast is made of. Files a source
+/// forbids to share never enter one.
+namespace real_asset
+
+const NOT_SHARED: str = "(?i)fab\\s*standard|personal\\s*tier|mixamo|adobe|non[- ]?commercial|\\bNC\\b|no[- ]?deriv|\\bND\\b|editorial|proprietary|restricted"
+const NOT_SHARED_SITE: str = "(?i)(?:^|//|\\.)(?:fab\\.com/|mixamo\\.com)"
+
+/// One list, checked.
+pub struct Pack {
+    name: str
+    description: str
+    includes: Vec<str>
+    assets: Vec<std.json.Value>
+    cast: Vec<std.json.Value>
+    local: Vec<std.json.Value>
+    clips: Vec<std.json.Value>
+    /// The folder of the public folder its local files go into.
+    under: str
+}
+
+/// Where the files of packs lie: the shelf, or the vault while the shelf's drive is not there.
+pub struct Storage { root: str, fallback: str, using_fallback: bool }
+
+priv fn storage(d: Desk) -> Storage needs { std.sys.Fs } {
+    let fallback = js.path.join(d.v.local, "real-packs")
+    if is_there(d.v.external) { return Storage { root: js.path.join(d.shelf, "packs"), fallback, using_fallback: false } }
+    Storage { root: fallback.clone(), fallback, using_fallback: true }
+}
+
+pub fn Storage.holds(s: Storage, packs: Vec<str>, file: str) -> bool needs { std.sys.Fs } {
+    for root in [s.root.clone(), s.fallback.clone()] {
+        for pack in packs { if is_there(js.path.join(js.path.join(root, pack), file)) { return true } }
+    }
+    false
+}
+
+priv fn packs_dir(d: Desk) -> str { js.path.join(d.v.root, "scripts/real-asset/packs") }
+
+priv fn finds(text: str, find: str) -> bool fails { args.Halt } {
+    let m = pattern(find) catch { bad => fail broken("bad pattern: ${bad.why}") }
+    m.is_match_bytes_at(text, 0)
+}
+
+priv fn check_name(name: str) fails { args.Halt } {
+    let good = !name.is_empty() && std.text.is_ascii_alnum(name.byte(0))
+    for i in 0..name.len() { if !is_in(name.byte(i), "._-") { good = false } }
+    if !good { fail wrong("invalid pack name \"$name\": use letters, digits, dot, dash or underscore") }
+}
+
+/// A path that cannot leave the folder it is put in.
+priv fn check_path(path: str, pack: str) fails { args.Halt } {
+    let good = !path.starts_with(".") && !path.contains("..")
+    for part in path.split("/") {
+        if part.is_empty() { good = false }
+        for i in 0..part.len() { if !is_in(part.byte(i), "_.-") { good = false } }
+    }
+    if !good { fail broken("pack \"$pack\" has unsafe relPath \"$path\"") }
+}
+
+/// Why a file may not enter a pack; `""` when it may.
+priv fn why_kept_out(meta: std.json.Value, file: str) -> str fails { args.Halt } {
+    if std.text.lower(file).starts_with("motion/mixamo/") { return "Mixamo clip \"$file\" cannot be placed in a shared pack" }
+    if !js.json.truthy(meta) { return "missing license metadata" }
+    let license = licence_of(meta).trim()
+    let site = js.json.get(meta, "url")
+    let url = if site is .Null { "" } else { js.json.shown(site).trim() }
+    if license.is_empty() { return "missing license field" }
+    if finds(license, NOT_SHARED)? { return "restricted license \"$license\" cannot be exported or shared in packs" }
+    if finds(url, NOT_SHARED_SITE)? { return "restricted source URL \"$url\" cannot be exported or shared in packs" }
+    ""
+}
+
+/// The list `key` of a pack; one that is not there is empty.
+priv fn entries_of(m: std.json.Value, key: str, pack: str) -> Vec<std.json.Value> fails { args.Halt } {
+    let .Ok(value) = (try m.get(key)) else { return [] }
+    if !(value is .List { .. }) { fail broken("pack \"$pack\" has invalid \"$key\" array") }
+    js.json.list(value)
+}
+
+priv fn read_pack(m: std.json.Value, file_name: str) -> Pack fails { args.Halt } {
+    if !(m is .Object { .. }) { fail broken("pack manifest must be a JSON object") }
+    let name = (js.json.str(m, "name") ?? "").trim()
+    if name.is_empty() { fail broken("pack manifest is missing \"name\"") }
+    check_name(name)?
+    if name != file_name { fail broken("pack manifest name \"$name\" does not match filename \"$file_name.json\"") }
+    let listed = entries_of(m, "includes", name)?
+    let includes = js.json.strs(js.json.get(m, "includes"))
+    if includes.len() != listed.len() { fail broken("pack \"$name\" has invalid \"includes\" array") }
+    let assets = entries_of(m, "assets", name)?
+    for one in assets {
+        let .Some(id) = js.json.str(one, "id") else { fail broken("pack \"$name\" has asset entry missing \"id\"") }
+        if id.starts_with("mixamo:") { fail broken("pack \"$name\" lists Mixamo clip $id under \"assets\": put it under \"clips\"") }
+    }
+    let cast = entries_of(m, "cast", name)?
+    for one in cast { if js.json.str(one, "name").is_none() { fail broken("pack \"$name\" has cast entry missing \"name\"") } }
+    let local = entries_of(m, "local", name)?
+    for one in local {
+        if !(one is .Object { .. }) { fail broken("pack \"$name\" has invalid local entry") }
+        let path = js.json.str(one, "relPath") ?? ""
+        if path.trim().is_empty() { fail broken("pack \"$name\" has local entry missing \"relPath\"") }
+        check_path(path, name)?
+        let why = why_kept_out(js.json.get(one, "sourceMeta"), path)?
+        if !why.is_empty() { fail wrong("pack \"$name\" local \"$path\": $why") }
+    }
+    let clips = entries_of(m, "clips", name)?
+    for one in clips {
+        let file = js.json.str(one, "file") ?? ""
+        if !(js.json.str(one, "id") ?? "").starts_with("mixamo:") || !file.ends_with(".fbx") {
+            fail broken("pack \"$name\" has a clip without a mixamo: \"id\" and an .fbx \"file\"")
+        }
+        check_path(file, name)?
+    }
+    if (try m.get("installUnder")) is .Ok(under) {
+        if under is .Str(path) { check_path(path, name)? } else { fail broken("pack \"$name\" has invalid \"installUnder\"") }
+    }
+    Pack { description: js.json.str(m, "description") ?? "", name, includes, assets, cast, local, clips, under: js.json.str(m, "installUnder") ?? "" }
+}
+
+/// Adds the packs `name` includes, then itself, each once.
+priv fn add_layers(dir: str, name: str, mut open: Vec<str>, mut out: Vec<Pack>) needs { std.sys.Fs } fails { args.Halt } {
+    if open.contains(name) { fail broken("circular pack include involving \"$name\"") }
+    if out.any({ pack => pack.name == name }) { return }
+    check_name(name)?
+    let path = js.path.join(dir, "$name.json")
+    if !is_there(path) { fail wrong("unknown pack \"$name\" (no scripts/real-asset/packs/$name.json)") }
+    let pack = read_pack(read_json(path)?, name)?
+    open.push(name.clone())
+    for sub in pack.includes { add_layers(dir, sub, mut open, mut out)? }
+    open.truncate(open.len() - 1)
+    out.push(pack)
+}
+
+priv fn layers_of(dir: str, name: str) -> Vec<Pack> needs { std.sys.Fs } fails { args.Halt } {
+    let open: Vec<str> = []
+    let out: Vec<Pack> = []
+    add_layers(dir, name, mut open, mut out)?
+    out
+}
+
+@derive(std.Json)
+pub struct Counts { assets: u64, cast: u64, local: u64 }
+
+@derive(std.Json)
+pub struct Ready {
+    @std.Json(rename: "assetsReady") assets: u64 = 0
+    @std.Json(rename: "assetsTotal") assets_total: u64 = 0
+    @std.Json(rename: "localReady") local: u64 = 0
+    @std.Json(rename: "localTotal") local_total: u64 = 0
+    @std.Json(rename: "castReady") cast: u64 = 0
+    @std.Json(rename: "castTotal") cast_total: u64 = 0
+    ready: bool = false
+}
+
+@derive(std.Json)
+pub struct Listed {
+    name: str
+    description: str
+    includes: Vec<str>
+    counts: Counts
+    @std.Json(rename: "shelfReady") shelf: Ready
+}
+
+@derive(std.Json)
+pub struct Listing {
+    @std.Json(rename: "packsDir") dir: str
+    @std.Json(rename: "packsRoot") root: str
+    @std.Json(rename: "usingFallback") using_fallback: bool
+    packs: Vec<Listed>
+}
+
+priv fn needed(one: std.json.Value) -> bool { !js.json.truthy(js.json.get(one, "optional")) }
+
+/// Whether the shelf holds every file of an asset, in the size the pack asks for.
+priv fn on_shelf(d: Desk, catalog: std.json.Value, one: std.json.Value) -> bool needs { std.sys.Fs } {
+    let entry = js.json.get(catalog, js.json.str(one, "id") ?? "")
+    let names = js.json.strs(js.json.get(entry, "files"))
+    let asked = js.json.str(one, "res") ?? ""
+    let held = js.json.str(entry, "res") ?? ""
+    if names.is_empty() || (!asked.is_empty() && !held.is_empty() && asked != held) { return false }
+    for name in names { if !is_there(js.path.join(d.shelf, name)) { return false } }
+    true
+}
+
+priv fn listed(d: Desk, at: Storage, catalog: std.json.Value, name: str) -> Listed needs { std.sys.Fs } fails { args.Halt } {
+    let layers = layers_of(packs_dir(d), name)?
+    let own = layers[layers.len() - 1].clone()
+    let seen: Set<str> = Set.new()
+    let counts = Counts { assets: 0, cast: 0, local: 0 }
+    let shelf = Ready {}
+    for layer in layers {
+        let from: Vec<str> = [layer.name.clone(), name.clone()]
+        for one in layer.assets {
+            if !seen.insert("asset ${js.json.text(one, "id")}|${js.json.text(one, "rename")}|${js.json.text(one, "dir")}") { continue }
+            counts.assets += 1
+            if !needed(one) { continue }
+            shelf.assets_total += 1
+            if on_shelf(d, catalog, one) { shelf.assets += 1 }
+        }
+        for one in layer.cast {
+            let person = js.json.str(one, "name") ?? ""
+            if !seen.insert("cast $person") { continue }
+            counts.cast += 1
+            if !needed(one) { continue }
+            shelf.cast_total += 1
+            if at.holds(from, "cast/$person.glb") { shelf.cast += 1 }
+        }
+        for one in layer.local {
+            let path = js.json.str(one, "relPath") ?? ""
+            if !seen.insert("local $path") { continue }
+            counts.local += 1
+            if !needed(one) { continue }
+            shelf.local_total += 1
+            if at.holds(from, path) { shelf.local += 1 }
+        }
+    }
+    shelf.ready = shelf.assets == shelf.assets_total && shelf.cast == shelf.cast_total && shelf.local == shelf.local_total
+    Listed { name: own.name.clone(), description: own.description.clone(), includes: own.includes.clone(), counts, shelf }
+}
+
+pub fn Listed.line(p: Listed) -> str {
+    let s = p.shelf
+    let state = if s.ready { "ready" } else { "assets ${s.assets}/${s.assets_total}, cast ${s.cast}/${s.cast_total}, local ${s.local}/${s.local_total}" }
+    let with = if p.includes.is_empty() { "" } else { " includes=[${std.text.join(p.includes, ", ")}]" }
+    let total = p.counts.assets + p.counts.cast + p.counts.local
+    "  ${js.text.pad_end(p.name, 20)} ${js.text.pad_start("$total", 2)} items (${p.counts.assets} api, ${p.counts.cast} cast, ${p.counts.local} local) | $state$with"
+}
+
+priv fn list_packs(d: Desk) -> Listing needs { std.sys.Fs } fails { args.Halt } {
+    let at = storage(d)
+    let dir = packs_dir(d)
+    let catalog = sources.read_file(js.path.join(d.shelf, "catalog.json")) catch { _ => std.json.Value.Null }
+    let names: Vec<str> = []
+    if is_there(dir) {
+        let entries = files.list(dir) catch { e => fail unread(e) }
+        for entry in entries { if entry.name.ends_with(".json") { names.push(entry.name.clone()) } }
+    }
+    names.sort_by { (a: str, b: str) -> std.Ordering => js.text.compare(a, b) }
+    let packs: Vec<Listed> = []
+    for name in names { packs.push(listed(d, at, catalog, name[..name.len() - 5].clone())?) }
+    Listing { dir, root: at.root.clone(), using_fallback: at.using_fallback, packs }
+}
+
+/// A file to copy into a pack, and what its licence book says.
+pub struct Copying {
+    pack: str
+    file: str
+    from: str
+    /// The folder of the book, the name in it and the entry.
+    book: Option<(str, str, std.json.Value)>
+}
+
+@derive(std.Json)
+pub struct Exported { pack: str, @std.Json(rename: "relPath") file: str, bytes: u64, sha256: str }
+
+@derive(std.Json)
+pub struct Skipped { pack: str, @std.Json(rename: "relPath") file: str, reason: str }
+
+@derive(std.Json)
+pub struct ExportReport {
+    pack: str
+    from: str
+    @std.Json(rename: "packsRoot") root: str
+    @std.Json(rename: "usingFallback") using_fallback: bool
+    exported: Vec<Exported>
+    @std.Json(rename: "skippedOptional") skipped: Vec<Skipped>
+}
+
+@derive(std.Json)
+pub struct PackedFile { @std.Json(rename: "relPath") file: str, bytes: u64, sha256: str }
+
+/// `pack-ledger.json`: what a pack's folder holds, and the licence of each file.
+@derive(std.Json)
+pub struct PackBook {
+    pack: str
+    includes: Vec<str>
+    @std.Json(rename: "exportedAt") at: str
+    @std.Json(rename: "fromFilm") film: str
+    @std.Json(rename: "files") held: Vec<PackedFile>
+    @std.Json(rename: "sources") books: std.json.Value
+}
+
+priv fn book_of(dir: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    sources.read(dir) catch {
+        sources.Unreadable { path, why } => fail broken("$path: $why"),
+        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+    }
+}
+
+/// The film whose files go into a pack: a folder, or a name under `films/`.
+priv fn source_film(d: Desk, from: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    for film in [js.path.resolve(d.here, from), js.path.join(js.path.join(d.v.root, "films"), from)] {
+        if is_there(js.path.join(film, "assets/public")) { return film.clone() }
+    }
+    fail wrong("source film \"$from\" does not exist or has no assets/public directory")
+}
+
+/// What to copy. Everything is checked before the first byte moves.
+priv fn plan_export(layers: Vec<Pack>, public: str, mut skipped: Vec<Skipped>) -> Vec<Copying> needs { std.sys.Fs } fails { args.Halt } {
+    let out: Vec<Copying> = []
+    let licences: Set<str> = Set.new()
+    for layer in layers {
+        let pack = layer.name.clone()
+        for one in layer.local {
+            let file = js.json.str(one, "relPath") ?? ""
+            let meta = js.json.get(one, "sourceMeta")
+            let why = why_kept_out(meta, file)?
+            if !why.is_empty() { fail wrong("refusing to export \"$file\" from pack \"$pack\": $why") }
+            let dir = js.json.str(one, "sourceDir") ?? js.path.posix(js.path.parent(file))
+            if dir == "." { dir = "" }
+            let key = js.json.str(one, "sourceKey") ?? js.path.name(file)
+            let held = js.json.get(book_of(js.path.join(public, dir))?, key)
+            if js.json.truthy(held) {
+                let held_why = why_kept_out(held, file)?
+                if !held_why.is_empty() { fail wrong("refusing to export \"$file\" ($key in SOURCES.json): $held_why") }
+            }
+            let from = js.path.join(public, file)
+            if !is_there(from) {
+                if needed(one) { fail wrong("missing required local asset \"$file\" in $public") }
+                skipped.push(Skipped { pack: pack.clone(), file, reason: "not present in source film" })
+                continue
+            }
+            let entry = meta.clone()
+            for field in ["changes", "size"] {
+                let said = js.json.get(held, field)
+                if js.json.truthy(said) && !js.json.truthy(js.json.get(meta, field)) { entry = js.json.set(entry, field, said) }
+            }
+            let book: Option<(str, str, std.json.Value)> = .None
+            if !js.json.truthy(js.json.get(one, "skipLedger")) { book = .Some((dir, key, sources.declare(entry, [held, meta]))) }
+            out.push(Copying { pack: pack.clone(), file, from, book })
+        }
+        for one in layer.cast {
+            let glb = "${js.json.str(one, "name") ?? ""}.glb"
+            let file = "cast/$glb"
+            let said = js.json.get(one, "sourceMeta")
+            let meta = if said is .Null { js.json.get(book_of(js.path.join(public, "cast"))?, glb) } else { said }
+            let why = why_kept_out(meta, file)?
+            if !why.is_empty() { fail wrong("refusing to export cast \"$file\": $why") }
+            let from = js.path.join(public, file)
+            if !is_there(from) {
+                if needed(one) { fail wrong("missing required cast GLB \"$file\" in $public") }
+                skipped.push(Skipped { pack: pack.clone(), file, reason: "not present in source film" })
+                continue
+            }
+            out.push(Copying { pack: pack.clone(), file, from, book: .Some(("cast", glb, meta)) })
+            let licence = js.json.str(one, "licenseFile") ?? ""
+            if licence.is_empty() || !licences.insert("$pack|$licence") { continue }
+            check_path(licence, pack)?
+            let text = js.path.join(public, licence)
+            if is_there(text) { out.push(Copying { pack: pack.clone(), file: licence, from: text, book: .None }) } else if needed(one) {
+                fail wrong("missing cast license file \"$licence\" in $public")
+            }
+        }
+    }
+    out
+}
+
+/// Copies one file unless the pack holds the same bytes.
+priv fn copy_into(from: str, to: str) -> (u64, str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let bytes = std.sys.Fs.read(from)?
+    let sum = files.sha256(bytes)
+    let same = std.sys.Fs.exists(to)? && std.sys.Fs.stat(to)?.len == bytes.len() && files.sha256(std.sys.Fs.read(to)?) == sum
+    if !same { files.copy(from, to)? }
+    (bytes.len(), sum)
+}
+
+priv fn export_pack(d: Desk, name: str, from: str) -> ExportReport needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let film = source_film(d, from)?
+    let at = storage(d)
+    let layers = layers_of(packs_dir(d), name)?
+    let skipped: Vec<Skipped> = []
+    let plans = plan_export(layers, js.path.join(film, "assets/public"), mut skipped)?
+    let exported: Vec<Exported> = []
+    for plan in plans {
+        let (bytes, sha256) = copy_into(plan.from, js.path.join(js.path.join(at.root, plan.pack), plan.file)) catch { e => fail unread(e) }
+        exported.push(Exported { pack: plan.pack.clone(), file: plan.file.clone(), bytes, sha256 })
+    }
+    let shown = js.path.posix(js.path.relative(d.v.root, film))
+    for layer in layers {
+        let books = std.json.object().finish()
+        for plan in plans {
+            if plan.pack != layer.name { continue }
+            if plan.book is .Some((dir, key, entry)) { books = js.json.set(books, dir, js.json.set(js.json.get(books, dir), key, entry)) }
+        }
+        let book = PackBook {
+            pack: layer.name.clone(), includes: layer.includes.clone(), at: js.iso(std.sys.Clock.wall()), film: shown.clone()
+            held: [PackedFile { file: one.file.clone(), bytes: one.bytes, sha256: one.sha256.clone() } for one in exported if one.pack == layer.name]
+            books
+        }
+        files.write(js.path.join(js.path.join(at.root, layer.name), "pack-ledger.json"), json(book)) catch { e => fail unread(e) }
+    }
+    ExportReport { pack: name.clone(), from: if shown.is_empty() { film } else { shown }, root: at.root.clone(), using_fallback: at.using_fallback, exported, skipped }
+}
+
+priv fn pack_command(a: Asked, d: Desk) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    match a.rest.get_cloned(0) ?? "" {
+        "list" => {
+            if a.rest.len() > 1 { fail wrong("pack list takes no extra arguments, got ${std.text.join([a.rest[i].clone() for i in 1..a.rest.len()], " ")}") }
+            let all = list_packs(d)?
+            if a.json { return json(all) }
+            let lines: Vec<str> = ["packs (${all.root}${if all.using_fallback { " [fallback]" } else { "" }}):"]
+            for one in all.packs { lines.push(one.line()) }
+            "${std.text.join(lines, "\n")}\n"
+        },
+        "export" => {
+            let name = a.rest.get_cloned(1) ?? ""
+            if name.is_empty() || a.rest.len() > 2 { fail wrong("pack export takes <pack> --from <filmDir>") }
+            let from = a.value("--from") ?? ""
+            if from.is_empty() { fail wrong("pack export requires --from <filmDir>") }
+            let done = export_pack(d, name, from)?
+            if a.json { return json(done) }
+            let left = if done.skipped.is_empty() { "" } else { ", ${done.skipped.len()} optional skipped" }
+            "exported ${done.pack} from ${done.from} -> ${done.root} (${done.exported.len()} files$left)\n"
+        },
+        _ => fail wrong("pack takes list, export <pack> --from <filmDir>, or install <pack> [--part <id>] [--film <dir>] [--skip-fab]"),
+    }
+}

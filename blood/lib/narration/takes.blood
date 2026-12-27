@@ -1,0 +1,186 @@
+/// The takes of a film and the files made for each: `voice/takes/<id>.{mp3,wav}` and, beside it, `.words.json`.
+namespace narration
+
+/// What is wrong with a film's narration, in words for the user.
+pub struct Fault { why: str }
+
+pub struct Take {
+    id: str
+    audio: str
+    /// When the audio changed, in nanoseconds.
+    changed: i64
+    /// Its word timings are there, readable and not older than it.
+    is_aligned: bool
+}
+
+/// 1 to 80 letters, digits, `_` and `-`.
+pub fn is_take_id(id: str) -> bool {
+    id.len() > 0 && id.len() <= 80 && std.bytes.of_str(id).all { c => std.text.is_ascii_alnum(c) || c == '_' || c == '-' }
+}
+
+/// `Math.round(x * 1000) / 1000`.
+pub fn r3(x: f64) -> f64 { (x * 1000.0 + 0.5).floor() / 1000.0 }
+
+/// `target` in `film`, or why it may not be used; `label` names it in the refusal.
+pub fn inside(film: str, target: str, label: str) -> str needs { std.sys.Fs } fails { Fault } {
+    try { files.inside(js.path.absolute(film) ?? film, target)? } catch {
+        files.Outside { is_link } => fail Fault { why: "$label ${if is_link { "cannot traverse symlink or junction" } else { "escapes film directory" }}: \"$target\"" },
+    }
+}
+
+/// A JSON file, or `None` when it is missing or damaged.
+pub fn json_of(path: str) -> Option<std.json.Value> needs { std.sys.Fs } {
+    try { .Some(std.json.Value.parse(files.read(path)?)?) } catch { _ => .None }
+}
+
+/// A film's JSON file; a damaged one is a fault that names it.
+pub fn json_file(film: str, path: str) -> std.json.Value needs { std.sys.Fs } fails { Fault } {
+    let shown = js.path.posix(js.path.relative(film, path))
+    try { std.json.Value.parse(files.read(path)?)? } catch {
+        std.sys.IoError { kind, .. } => fail Fault { why: "$shown: ${kind.message()}" },
+        std.Malformed { .. } => fail Fault { why: "$shown is not UTF-8" },
+        bad => fail Fault { why: "$shown is not valid JSON (${bad.format()}): fix it, bun run check says where" },
+    }
+}
+
+/// The entries of `takes` in `src/edit.json`; none when the file is missing or damaged.
+pub fn entries(film: str) -> Vec<std.json.Value> needs { std.sys.Fs } {
+    let path = (try inside(film, "src/edit.json", "src/edit.json")).ok() ?? return []
+    let edit = json_of(path) ?? return []
+    js.json.list(js.json.get(edit, "takes"))
+}
+
+/// The file of `ids`' take that counts: of an mp3 and a wav the newer one. Links do not count.
+priv fn audio_of(folder: str, id: str) -> Option<(str, i64)> needs { std.sys.Fs } {
+    let best: Option<(str, i64)> = .None
+    for ending in ["mp3", "wav"] {
+        let path = js.path.resolve(folder, "$id.$ending")
+        if files.is_link(path) { continue }
+        let .Ok(s) = (try files.followed(path)) else { continue }
+        if s.kind != .File { continue }
+        let changed = s.modified.ns
+        if best is .Some(b) { if changed <= b.1 { continue } }
+        best = .Some((files.real_of(path), changed))
+    }
+    best
+}
+
+@derive(Copy)
+pub struct Heard { from: f64, to: f64 }
+
+/// The seconds of an aligned word, or `None` when it has none that make sense.
+pub fn heard(word: std.json.Value) -> Option<Heard> {
+    if js.json.str(word, "w") is .None { return .None }
+    let (.Some(from), .Some(to)) = (js.json.number(word, "s"), js.json.number(word, "e")) else { return .None }
+    if from >= 0.0 && to >= from { .Some(Heard { from, to }) } else { .None }
+}
+
+/// The aligned words of a timing file that is an object.
+priv fn words_of(info: std.json.Value) -> Vec<std.json.Value> {
+    if !(info is .Object { .. }) { return [] }
+    [w.clone() for w in js.json.list(js.json.get(info, "words")) if heard(w).is_some()]
+}
+
+/// When usable word timings at `path` were written, in nanoseconds.
+pub fn words_changed(path: str) -> Option<i64> needs { std.sys.Fs } {
+    if files.is_link(path) { return .None }
+    let s = (try files.followed(path)).ok() ?? return .None
+    if s.kind != .File || words_of(json_of(path) ?? std.json.Value.Null).is_empty() { return .None }
+    .Some(s.modified.ns)
+}
+
+/// Every take with audio, in the order of `src/edit.json`.
+pub fn takes(film: str) -> Vec<Take> needs { std.sys.Fs } {
+    let folder = (try inside(film, "voice/takes", "Voice takes directory")).ok() ?? return []
+    if !files.is_folder(folder) { return [] }
+    let real = files.real_of(folder)
+    let out: Vec<Take> = []
+    for entry in entries(film) {
+        let id = js.json.str(entry, "id") ?? continue
+        if !is_take_id(id) { continue }
+        let found = audio_of(real, id) ?? continue
+        let (audio, changed) = found
+        let timed = words_changed("$audio.words.json")
+        out.push(Take { id, is_aligned: if timed is .Some(at) { at >= changed } else { false }, audio, changed })
+    }
+    out
+}
+
+/// Without audio tags such as `[whispers]`, and with single spaces.
+pub fn without_tags(text: str) -> str {
+    let out = ""
+    let at: u64 = 0
+    while at < text.len() {
+        let rest = text[at..]
+        if rest.starts_with("[") {
+            let close = rest.find("]") ?? 0
+            let inner: u64 = 0
+            let is_tag = close > 1
+            if is_tag {
+                inner = js.text.length(rest[1..close].clone())
+                is_tag = inner <= 400 && !rest[1..close].contains("\n") && !rest[1..close].contains("\r")
+            }
+            if is_tag { out.push(" "); at += close + 1; continue }
+            out.push("[")
+            at += 1
+            continue
+        }
+        let next = rest.find("[") ?? rest.len()
+        out.push(rest[..next])
+        at += next
+    }
+    std.text.join([word.clone() for word in out.split_whitespace()], " ")
+}
+
+/// Whether text without its tags holds a letter only Vietnamese writes.
+pub fn is_vietnamese(text: str) -> bool {
+    let marked = "ăâđêôơưĂÂĐÊÔƠƯáàãíìĩóòõúùũýỳỹÁÀÃÍÌĨÓÒÕÚÙŨÝỲỸ"
+    for c in without_tags(text).chars() {
+        if c < 128 { continue }
+        if (c >= 0x1ea0 && c <= 0x1ef9) || c == 0x306 || c == 0x309 || c == 0x31b || c == 0x323 { return true }
+        for m in marked.chars() { if m == c { return true } }
+    }
+    false
+}
+
+/// The language a take is spoken in: its own `language`, else what its text looks like, else `en`.
+pub fn language(entry: std.json.Value) -> str {
+    let named = std.text.lower((js.json.str(entry, "language") ?? "").trim())
+    let base = named[..std.num.min(named.find("-") ?? named.len(), named.find("_") ?? named.len())].clone()
+    if (base.len() == 2 || base.len() == 3) && std.bytes.of_str(base).all({ c => std.text.is_ascii_lower(c) }) { return base }
+    if is_vietnamese(js.json.str(entry, "text") ?? "") { "vi" } else { "en" }
+}
+
+priv fn language_in(raw: str) -> str { language(std.json.Value.parse(raw) ?? std.json.Value.Null) }
+
+test "a take's language is its own, or that of its text" {
+    assert language_in("{\"language\":\"PT-br\"}") == "pt" && language_in("{\"language\":\"english\",\"text\":\"Xin chào\"}") == "vi"
+    assert language_in("{\"text\":\"[thở dài] Hello\"}") == "en" && language_in("{}") == "en"
+}
+
+test "tags go, other brackets stay" {
+    assert without_tags("[tense] Watch out [pause]  behind you!") == "Watch out behind you!"
+    assert without_tags("a [] b [x\ny] c [open") == "a [] b [x y] c [open"
+}
+
+/// A film with these takes: `edit` is the file, `audio` the names in `voice/takes`.
+pub fn test_film(folder: str, edit: str, audio: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$folder/src/timeline")?
+    std.sys.Fs.make_dir_all("$folder/voice/takes")?
+    std.sys.write_text("$folder/src/scene.ts", "export {};\n")?
+    std.sys.write_text("$folder/src/edit.json", edit)?
+    for name in audio { std.sys.write_text("$folder/voice/takes/$name", "audio")? }
+}
+
+test "takes with audio are found in order, with the state of their timings" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("narration-")?
+        defer dir.close_quiet()
+        let film = dir.path()
+        test_film(film, "{\"takes\":[{\"id\":\"b\"},{\"id\":\"../x\"},{\"id\":\"a\"},{\"id\":\"none\"}]}", ["a.mp3", "b.wav", "b.mp3"])?
+        std.sys.write_text("$film/voice/takes/a.mp3.words.json", "{\"words\":[{\"w\":\"hi\",\"s\":0,\"e\":0.4}]}")?
+        let found = takes(film)
+        assert found.len() == 2 && found[0].id == "b" && found[1].id == "a"
+        assert !found[0].is_aligned && found[1].is_aligned
+    }
+}

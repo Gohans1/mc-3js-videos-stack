@@ -1,0 +1,57 @@
+/// Which state of the film a note was written about.
+namespace films
+
+/// The most files, bytes of one file and bytes of all files that are read; the rest counts by size and time.
+const MOST_FILES: u64 = 1000
+const MOST_OF_ONE: u64 = 2097152
+const MOST_OF_ALL: u64 = 16777216
+
+priv fn git(dir: str, args: Vec<str>) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command("git")
+    cmd.args = args.clone()
+    cmd.cwd = dir.clone()
+    cmd.timeout_ns = 15000000000
+    let done = (try std.sys.Process.run_status(cmd)).ok() ?? return ""
+    if done.status is .Code { code: 0 } { done.stdout.trim().clone() } else { "" }
+}
+
+priv fn gather(dir: str, folder: str, mut out: Vec<str>) needs { std.sys.Fs } {
+    for entry in (try std.sys.Fs.list("$dir/$folder")).ok() ?? [] {
+        if out.len() > MOST_FILES { return }
+        if entry.name == "node_modules" || entry.name == ".git" { continue }
+        if entry.kind == .Dir { gather(dir, "$folder/${entry.name}", mut out) }
+        if entry.kind == .File { out.push("$folder/${entry.name}") }
+    }
+}
+
+/// `local-1a2b3c4d`: the first digits of a hash over `package.json` and `src`.
+priv fn fingerprint(dir: str) -> str needs { std.sys.Fs } {
+    let paths: Vec<str> = []
+    if files.is_file("$dir/package.json") { paths.push("package.json") }
+    gather(dir, "src", mut paths)
+    let is_cut = paths.len() > MOST_FILES
+    paths.truncate(MOST_FILES)
+    paths.sort()
+    let all = std.bytes.Bytes.new()
+    let read: u64 = 0
+    for path in paths {
+        let .Some(f) = stat_of(dir, path) else { continue }
+        if f.size > MOST_OF_ONE || read + f.size > MOST_OF_ALL {
+            all.push_str("M\u{0}$path\u{0}${f.size}:${f.made / MS}\u{0}")
+            continue
+        }
+        let bytes = (try std.sys.Fs.read("$dir/$path")).ok() ?? continue
+        read += bytes.len()
+        all.push_str("F\u{0}$path\u{0}${bytes.len()}\u{0}")
+        all.push_bytes(bytes)
+        all.push_str("\u{0}")
+    }
+    if is_cut { all.push_str("T\u{0}") }
+    "local-${files.sha256(all.view_of())[..8]}"
+}
+
+/// What git calls the film, or a fingerprint of it when git does not keep it.
+pub fn made_from(dir: str) -> str needs { std.sys.Fs, std.sys.Process } {
+    let named = if git(dir, ["ls-files", "--", "."]).is_empty() { "" } else { git(dir, ["describe", "--tags", "--always", "--dirty"]) }
+    if named.is_empty() { fingerprint(dir) } else { named }
+}

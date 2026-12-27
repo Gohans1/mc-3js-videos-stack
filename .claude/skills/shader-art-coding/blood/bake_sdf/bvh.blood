@@ -1,0 +1,758 @@
+namespace bake_sdf
+
+fn clamp(x: f64, lo: f64, hi: f64) -> f64 { if x < lo { lo } else if x > hi { hi } else { x } }
+fn fmax32(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+fn fmin32(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+fn fmax64(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+fn fmin64(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+
+fn compute_pseudonormals(verts: Vec<f64>, faces: Vec<i32>) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
+    let n_faces = faces.len() / 3
+    let n_verts = verts.len() / 3
+    let face_n: Vec<f64> = []
+    for _ in 0..(n_faces * 3) { face_n.push(0.0) }
+    let e01: Vec<f64> = []
+    let e12: Vec<f64> = []
+    let e20: Vec<f64> = []
+    for fi in 0..n_faces {
+        let i0 = faces[fi * 3].to_u64() * 3
+        let i1 = faces[fi * 3 + 1].to_u64() * 3
+        let i2 = faces[fi * 3 + 2].to_u64() * 3
+        let v0x = verts[i0]; let v0y = verts[i0 + 1]; let v0z = verts[i0 + 2]
+        let v1x = verts[i1]; let v1y = verts[i1 + 1]; let v1z = verts[i1 + 2]
+        let v2x = verts[i2]; let v2y = verts[i2 + 1]; let v2z = verts[i2 + 2]
+        let ax = v1x - v0x; let ay = v1y - v0y; let az = v1z - v0z
+        let bx = v2x - v1x; let by = v2y - v1y; let bz = v2z - v1z
+        let cx = v0x - v2x; let cy = v0y - v2y; let cz = v0z - v2z
+        e01.push(ax); e01.push(ay); e01.push(az)
+        e12.push(bx); e12.push(by); e12.push(bz)
+        e20.push(cx); e20.push(cy); e20.push(cz)
+        let dx = v2x - v0x; let dy = v2y - v0y; let dz = v2z - v0z
+        let nx = ay * dz - az * dy
+        let ny = az * dx - ax * dz
+        let nz = ax * dy - ay * dx
+        let nl = (nx * nx + ny * ny + nz * nz).sqrt()
+        let d = fmax64(nl, 1e-15)
+        face_n[fi * 3] = nx / d
+        face_n[fi * 3 + 1] = ny / d
+        face_n[fi * 3 + 2] = nz / d
+    }
+    let ang0: Vec<f64> = []
+    let ang1: Vec<f64> = []
+    let ang2: Vec<f64> = []
+    for fi in 0..n_faces {
+        let o = fi * 3
+        // ang0 = angle(e01, -e20)
+        let a0x = e01[o]; let a0y = e01[o + 1]; let a0z = e01[o + 2]
+        let b0x = -e20[o]; let b0y = -e20[o + 1]; let b0z = -e20[o + 2]
+        let la0 = fmax64((a0x * a0x + a0y * a0y + a0z * a0z).sqrt(), 1e-15)
+        let lb0 = fmax64((b0x * b0x + b0y * b0y + b0z * b0z).sqrt(), 1e-15)
+        ang0.push(std.f64.acos(clamp((a0x * b0x + a0y * b0y + a0z * b0z) / (la0 * lb0), -1.0, 1.0)))
+        let a1x = e12[o]; let a1y = e12[o + 1]; let a1z = e12[o + 2]
+        let b1x = -e01[o]; let b1y = -e01[o + 1]; let b1z = -e01[o + 2]
+        let la1 = fmax64((a1x * a1x + a1y * a1y + a1z * a1z).sqrt(), 1e-15)
+        let lb1 = fmax64((b1x * b1x + b1y * b1y + b1z * b1z).sqrt(), 1e-15)
+        ang1.push(std.f64.acos(clamp((a1x * b1x + a1y * b1y + a1z * b1z) / (la1 * lb1), -1.0, 1.0)))
+        let a2x = e20[o]; let a2y = e20[o + 1]; let a2z = e20[o + 2]
+        let b2x = -e12[o]; let b2y = -e12[o + 1]; let b2z = -e12[o + 2]
+        let la2 = fmax64((a2x * a2x + a2y * a2y + a2z * a2z).sqrt(), 1e-15)
+        let lb2 = fmax64((b2x * b2x + b2y * b2y + b2z * b2z).sqrt(), 1e-15)
+        ang2.push(std.f64.acos(clamp((a2x * b2x + a2y * b2y + a2z * b2z) / (la2 * lb2), -1.0, 1.0)))
+    }
+    let vert_n: Vec<f64> = []
+    for _ in 0..(n_verts * 3) { vert_n.push(0.0) }
+    for fi in 0..n_faces {
+        for corner in 0..3 {
+            let vi = faces[fi * 3 + corner].to_u64()
+            let ang = if corner == 0 { ang0[fi] } else if corner == 1 { ang1[fi] } else { ang2[fi] }
+            vert_n[vi * 3] += face_n[fi * 3] * ang
+            vert_n[vi * 3 + 1] += face_n[fi * 3 + 1] * ang
+            vert_n[vi * 3 + 2] += face_n[fi * 3 + 2] * ang
+        }
+    }
+    for vi in 0..n_verts {
+        let o = vi * 3
+        let l = fmax64((vert_n[o] * vert_n[o] + vert_n[o + 1] * vert_n[o + 1] + vert_n[o + 2] * vert_n[o + 2]).sqrt(), 1e-15)
+        vert_n[o] /= l; vert_n[o + 1] /= l; vert_n[o + 2] /= l
+    }
+    let edge_map: Map<i64, i64> = Map.new()
+    let pairs = [(0u64, 1u64), (1u64, 2u64), (2u64, 0u64)]
+    for pair in pairs {
+        for fi in 0..n_faces {
+            let key = faces[fi * 3 + pair.0].to_i64() * n_verts.to_i64() + faces[fi * 3 + pair.1].to_i64()
+            edge_map.insert(key, fi.to_i64())
+        }
+    }
+    let edge_n: Vec<f64> = []
+    for _ in 0..(n_faces * 9) { edge_n.push(0.0) }
+    for e_idx in 0..3u64 {
+        let ia = pairs[e_idx].0
+        let ib = pairs[e_idx].1
+        for fi in 0..n_faces {
+            let rev_key = faces[fi * 3 + ib].to_i64() * n_verts.to_i64() + faces[fi * 3 + ia].to_i64()
+            let opp = edge_map.lookup(rev_key) ?? -1
+            let nx = face_n[fi * 3]
+            let ny = face_n[fi * 3 + 1]
+            let nz = face_n[fi * 3 + 2]
+            if opp >= 0 {
+                let oi = opp.to_u64()
+                nx += face_n[oi * 3]
+                ny += face_n[oi * 3 + 1]
+                nz += face_n[oi * 3 + 2]
+            }
+            let l = fmax64((nx * nx + ny * ny + nz * nz).sqrt(), 1e-15)
+            let o = (fi * 3 + e_idx) * 3
+            edge_n[o] = nx / l
+            edge_n[o + 1] = ny / l
+            edge_n[o + 2] = nz / l
+        }
+    }
+    let face_n32: Vec<f32> = []
+    for v in face_n { face_n32.push(v.to_f32()) }
+    let vert_n32: Vec<f32> = []
+    for v in vert_n { vert_n32.push(v.to_f32()) }
+    let edge_n32: Vec<f32> = []
+    for v in edge_n { edge_n32.push(v.to_f32()) }
+    (face_n32, vert_n32, edge_n32)
+}
+
+pub struct Bvh {
+    pub leaf_size: i32
+    pub face_n: Vec<f32>
+    pub vert_n: Vec<f32>
+    pub edge_n: Vec<f32>
+    pub order: Vec<i32>
+    pub node_min: Vec<f32>
+    pub node_max: Vec<f32>
+    pub node_rep: Vec<f32>
+    pub node_left: Vec<i32>
+    pub node_right: Vec<i32>
+    pub node_start: Vec<i32>
+    pub node_count: Vec<i32>
+    pub a: Vec<f32>
+    pub b: Vec<f32>
+    pub c: Vec<f32>
+    pub tri_cen_f64: Vec<f64>
+    pub tri_cen_norm2: Vec<f64>
+    pub tri_rad: Vec<f64>
+    pub tri_min_ord: Vec<f32>
+    pub tri_max_ord: Vec<f32>
+    pub ord_faces: Vec<i32>
+    pub ord_face_n: Vec<f32>
+    pub ord_edge_n: Vec<f32>
+}
+
+fn build_node(mut bvh: Bvh, start: i32, end: i32, tri_min: Vec<f32>, tri_max: Vec<f32>, tri_cen: Vec<f64>) -> i32 {
+    let idx = (bvh.node_min.len() / 3).to_i32()
+    let count = end - start
+    let mut_bmin_x = 1e30f32; let mut_bmin_y = 1e30f32; let mut_bmin_z = 1e30f32
+    let mut_bmax_x = -1e30f32; let mut_bmax_y = -1e30f32; let mut_bmax_z = -1e30f32
+    for k in start..end {
+        let fi = bvh.order[k.to_u64()].to_u64()
+        let o = fi * 3
+        if tri_min[o] < mut_bmin_x { mut_bmin_x = tri_min[o] }
+        if tri_min[o + 1] < mut_bmin_y { mut_bmin_y = tri_min[o + 1] }
+        if tri_min[o + 2] < mut_bmin_z { mut_bmin_z = tri_min[o + 2] }
+        if tri_max[o] > mut_bmax_x { mut_bmax_x = tri_max[o] }
+        if tri_max[o + 1] > mut_bmax_y { mut_bmax_y = tri_max[o + 1] }
+        if tri_max[o + 2] > mut_bmax_z { mut_bmax_z = tri_max[o + 2] }
+    }
+    let first_fi = bvh.order[start.to_u64()].to_u64()
+    bvh.node_min.push(mut_bmin_x); bvh.node_min.push(mut_bmin_y); bvh.node_min.push(mut_bmin_z)
+    bvh.node_max.push(mut_bmax_x); bvh.node_max.push(mut_bmax_y); bvh.node_max.push(mut_bmax_z)
+    bvh.node_rep.push(tri_cen[first_fi * 3].to_f32())
+    bvh.node_rep.push(tri_cen[first_fi * 3 + 1].to_f32())
+    bvh.node_rep.push(tri_cen[first_fi * 3 + 2].to_f32())
+    bvh.node_left.push(-1)
+    bvh.node_right.push(-1)
+    bvh.node_start.push(start)
+    bvh.node_count.push(count)
+    if count <= bvh.leaf_size { return idx }
+    let mut_cmin_x = 1e30; let mut_cmin_y = 1e30; let mut_cmin_z = 1e30
+    let mut_cmax_x = -1e30; let mut_cmax_y = -1e30; let mut_cmax_z = -1e30
+    for k in start..end {
+        let fi = bvh.order[k.to_u64()].to_u64()
+        let cx = tri_cen[fi * 3]; let cy = tri_cen[fi * 3 + 1]; let cz = tri_cen[fi * 3 + 2]
+        if cx < mut_cmin_x { mut_cmin_x = cx }
+        if cy < mut_cmin_y { mut_cmin_y = cy }
+        if cz < mut_cmin_z { mut_cmin_z = cz }
+        if cx > mut_cmax_x { mut_cmax_x = cx }
+        if cy > mut_cmax_y { mut_cmax_y = cy }
+        if cz > mut_cmax_z { mut_cmax_z = cz }
+    }
+    let ex = mut_cmax_x - mut_cmin_x
+    let ey = mut_cmax_y - mut_cmin_y
+    let ez = mut_cmax_z - mut_cmin_z
+    let axis: i32 = if ex >= ey && ex >= ez { 0 } else if ey >= ez { 1 } else { 2 }
+    let ext = if axis == 0 { ex } else if axis == 1 { ey } else { ez }
+    if ext < 1e-12 { return idx }
+    let mid = count / 2
+    let sub: Vec<i32> = []
+    for k in start..end { sub.push(bvh.order[k.to_u64()]) }
+    sub.sort_by { a, b => if tri_cen[a.to_u64() * 3 + axis.to_u64()] < tri_cen[b.to_u64() * 3 + axis.to_u64()] { .Less } else if tri_cen[a.to_u64() * 3 + axis.to_u64()] > tri_cen[b.to_u64() * 3 + axis.to_u64()] { .Greater } else { .Equal } }
+    for k in 0..count { bvh.order[(start + k).to_u64()] = sub[k.to_u64()] }
+    let left = build_node(mut bvh, start, start + mid, tri_min, tri_max, tri_cen)
+    let right = build_node(mut bvh, start + mid, end, tri_min, tri_max, tri_cen)
+    bvh.node_left[idx.to_u64()] = left
+    bvh.node_right[idx.to_u64()] = right
+    bvh.node_count[idx.to_u64()] = 0
+    idx
+}
+
+pub fn bvh_new(verts: Vec<f64>, faces: Vec<i32>, leaf_size: i32) -> Bvh {
+    let n_faces = faces.len() / 3
+    let (face_n, vert_n, edge_n) = compute_pseudonormals(verts, faces)
+    let tri_min: Vec<f32> = []
+    let tri_max: Vec<f32> = []
+    let tri_cen: Vec<f64> = []
+    for fi in 0..n_faces {
+        let i0 = faces[fi * 3].to_u64() * 3
+        let i1 = faces[fi * 3 + 1].to_u64() * 3
+        let i2 = faces[fi * 3 + 2].to_u64() * 3
+        for c in 0..3u64 {
+            let a = verts[i0 + c]; let b = verts[i1 + c]; let d = verts[i2 + c]
+            tri_min.push(fmin64(fmin64(a, b), d).to_f32())
+            tri_max.push(fmax64(fmax64(a, b), d).to_f32())
+            tri_cen.push((a + b + d) / 3.0)
+        }
+    }
+    let order: Vec<i32> = []
+    for fi in 0..n_faces { order.push(fi.to_i32()) }
+    let bvh = Bvh {
+        leaf_size: if leaf_size < 1 { 1 } else { leaf_size }
+        face_n: face_n.clone(), vert_n, edge_n: edge_n.clone(), order
+        node_min: [], node_max: [], node_rep: [], node_left: [], node_right: [], node_start: [], node_count: []
+        a: [], b: [], c: [], tri_cen_f64: [], tri_cen_norm2: [], tri_rad: [], tri_min_ord: [], tri_max_ord: []
+        ord_faces: [], ord_face_n: [], ord_edge_n: []
+    }
+    let _ = build_node(mut bvh, 0, n_faces.to_i32(), tri_min, tri_max, tri_cen)
+    let a: Vec<f32> = []
+    let b: Vec<f32> = []
+    let c: Vec<f32> = []
+    let tri_cen_f64: Vec<f64> = []
+    let tri_cen_norm2: Vec<f64> = []
+    let tri_rad: Vec<f64> = []
+    let tri_min_ord: Vec<f32> = []
+    let tri_max_ord: Vec<f32> = []
+    let ord_faces: Vec<i32> = []
+    let ord_face_n: Vec<f32> = []
+    let ord_edge_n: Vec<f32> = []
+    for k in 0..n_faces {
+        let fi = bvh.order[k].to_u64()
+        let i0 = faces[fi * 3].to_u64() * 3
+        let i1 = faces[fi * 3 + 1].to_u64() * 3
+        let i2 = faces[fi * 3 + 2].to_u64() * 3
+        for ch in 0..3u64 {
+            a.push(verts[i0 + ch].to_f32())
+            b.push(verts[i1 + ch].to_f32())
+            c.push(verts[i2 + ch].to_f32())
+        }
+        let cx = (verts[i0] + verts[i1] + verts[i2]) / 3.0
+        let cy = (verts[i0 + 1] + verts[i1 + 1] + verts[i2 + 1]) / 3.0
+        let cz = (verts[i0 + 2] + verts[i1 + 2] + verts[i2 + 2]) / 3.0
+        tri_cen_f64.push(cx); tri_cen_f64.push(cy); tri_cen_f64.push(cz)
+        tri_cen_norm2.push(cx * cx + cy * cy + cz * cz)
+        let r0 = ((verts[i0] - cx) * (verts[i0] - cx) + (verts[i0 + 1] - cy) * (verts[i0 + 1] - cy) + (verts[i0 + 2] - cz) * (verts[i0 + 2] - cz)).sqrt()
+        let r1 = ((verts[i1] - cx) * (verts[i1] - cx) + (verts[i1 + 1] - cy) * (verts[i1 + 1] - cy) + (verts[i1 + 2] - cz) * (verts[i1 + 2] - cz)).sqrt()
+        let r2 = ((verts[i2] - cx) * (verts[i2] - cx) + (verts[i2 + 1] - cy) * (verts[i2 + 1] - cy) + (verts[i2 + 2] - cz) * (verts[i2 + 2] - cz)).sqrt()
+        tri_rad.push(fmax64(fmax64(r0, r1), r2))
+        for ch in 0..3u64 {
+            tri_min_ord.push(fmin32(fmin32(a[k * 3 + ch], b[k * 3 + ch]), c[k * 3 + ch]))
+            tri_max_ord.push(fmax32(fmax32(a[k * 3 + ch], b[k * 3 + ch]), c[k * 3 + ch]))
+        }
+        ord_faces.push(faces[fi * 3]); ord_faces.push(faces[fi * 3 + 1]); ord_faces.push(faces[fi * 3 + 2])
+        ord_face_n.push(face_n[fi * 3]); ord_face_n.push(face_n[fi * 3 + 1]); ord_face_n.push(face_n[fi * 3 + 2])
+        for e in 0..3u64 {
+            for ch in 0..3u64 { ord_edge_n.push(edge_n[(fi * 3 + e) * 3 + ch]) }
+        }
+    }
+    bvh.a = a; bvh.b = b; bvh.c = c
+    bvh.tri_cen_f64 = tri_cen_f64; bvh.tri_cen_norm2 = tri_cen_norm2; bvh.tri_rad = tri_rad
+    bvh.tri_min_ord = tri_min_ord; bvh.tri_max_ord = tri_max_ord
+    bvh.ord_faces = ord_faces; bvh.ord_face_n = ord_face_n; bvh.ord_edge_n = ord_edge_n
+    bvh
+}
+
+struct Closest { d2: f32, qx: f32, qy: f32, qz: f32, feature: i32 }
+
+fn closest_point_pair(px: f32, py: f32, pz: f32, ax: f32, ay: f32, az: f32, bx: f32, by: f32, bz: f32, cx: f32, cy: f32, cz: f32) -> Closest {
+    let abx = bx - ax; let aby = by - ay; let abz = bz - az
+    let acx = cx - ax; let acy = cy - ay; let acz = cz - az
+    let bcx = cx - bx; let bcy = cy - by; let bcz = cz - bz
+    let apx = px - ax; let apy = py - ay; let apz = pz - az
+    let bpx = px - bx; let bpy = py - by; let bpz = pz - bz
+    let cpx = px - cx; let cpy = py - cy; let cpz = pz - cz
+    let d1 = abx * apx + aby * apy + abz * apz
+    let d2 = acx * apx + acy * apy + acz * apz
+    let d3 = abx * bpx + aby * bpy + abz * bpz
+    let d4 = acx * bpx + acy * bpy + acz * bpz
+    let d5 = abx * cpx + aby * cpy + abz * cpz
+    let d6 = acx * cpx + acy * cpy + acz * cpz
+    let vc = d1 * d4 - d3 * d2
+    let vb = d5 * d2 - d1 * d6
+    let va = d3 * d6 - d5 * d4
+    let denom = fmax32(va + vb + vc, 1e-12f32)
+    let v_face = vb / denom
+    let w_face = vc / denom
+    let mut_qx = ax + abx * v_face + acx * w_face
+    let mut_qy = ay + aby * v_face + acy * w_face
+    let mut_qz = az + abz * v_face + acz * w_face
+    let mut_feature: i32 = 6
+    if va <= 0.0f32 && (d4 - d3) >= 0.0f32 && (d5 - d6) >= 0.0f32 {
+        let t = (d4 - d3) / fmax32((d4 - d3) + (d5 - d6), 1e-12f32)
+        mut_qx = bx + bcx * t; mut_qy = by + bcy * t; mut_qz = bz + bcz * t
+        mut_feature = 4
+    }
+    if vb <= 0.0f32 && d2 >= 0.0f32 && d6 <= 0.0f32 {
+        let t = d2 / fmax32(d2 - d6, 1e-12f32)
+        mut_qx = ax + acx * t; mut_qy = ay + acy * t; mut_qz = az + acz * t
+        mut_feature = 5
+    }
+    if vc <= 0.0f32 && d1 >= 0.0f32 && d3 <= 0.0f32 {
+        let t = d1 / fmax32(d1 - d3, 1e-12f32)
+        mut_qx = ax + abx * t; mut_qy = ay + aby * t; mut_qz = az + abz * t
+        mut_feature = 3
+    }
+    if d6 >= 0.0f32 && d5 <= d6 { mut_qx = cx; mut_qy = cy; mut_qz = cz; mut_feature = 2 }
+    if d3 >= 0.0f32 && d4 <= d3 { mut_qx = bx; mut_qy = by; mut_qz = bz; mut_feature = 1 }
+    if d1 <= 0.0f32 && d2 <= 0.0f32 { mut_qx = ax; mut_qy = ay; mut_qz = az; mut_feature = 0 }
+    let dx = px - mut_qx; let dy = py - mut_qy; let dz = pz - mut_qz
+    Closest { d2: dx * dx + dy * dy + dz * dz, qx: mut_qx, qy: mut_qy, qz: mut_qz, feature: mut_feature }
+}
+
+fn prune_and_expand(bvh: Bvh, bmin: (f32, f32, f32), bmax: (f32, f32, f32), nodes: Vec<i32>, expand_all: bool) -> (Vec<i32>, f64) {
+    let dx = bmax.0 - bmin.0; let dy = bmax.1 - bmin.1; let dz = bmax.2 - bmin.2
+    let box_diag2 = (dx * dx + dy * dy + dz * dz).to_f64()
+    let cur = nodes.clone()
+    let upper2 = 1e300
+    for _ in 0..32 {
+        let rep_upper2 = 1e300
+        for node in cur {
+            let o = node.to_u64() * 3
+            let fx = fmax32((bvh.node_rep[o] - bmin.0).abs(), (bmax.0 - bvh.node_rep[o]).abs())
+            let fy = fmax32((bvh.node_rep[o + 1] - bmin.1).abs(), (bmax.1 - bvh.node_rep[o + 1]).abs())
+            let fz = fmax32((bvh.node_rep[o + 2] - bmin.2).abs(), (bmax.2 - bvh.node_rep[o + 2]).abs())
+            let r2 = (fx * fx + fy * fy + fz * fz).to_f64()
+            if r2 < rep_upper2 { rep_upper2 = r2 }
+        }
+        if rep_upper2 < upper2 { upper2 = rep_upper2 }
+        let kept: Vec<i32> = []
+        for node in cur {
+            let o = node.to_u64() * 3
+            let gx = fmax32(fmax32(bvh.node_min[o] - bmax.0, bmin.0 - bvh.node_max[o]), 0.0f32)
+            let gy = fmax32(fmax32(bvh.node_min[o + 1] - bmax.1, bmin.1 - bvh.node_max[o + 1]), 0.0f32)
+            let gz = fmax32(fmax32(bvh.node_min[o + 2] - bmax.2, bmin.2 - bvh.node_max[o + 2]), 0.0f32)
+            let min_d2 = (gx * gx + gy * gy + gz * gz).to_f64()
+            if min_d2 <= upper2 * 1.0001 + 1e-7 { kept.push(node) }
+        }
+        cur.clear()
+        for node in kept { cur.push(node) }
+        if cur.is_empty() { return (cur, upper2) }
+        let any_internal = false
+        for node in cur { if bvh.node_count[node.to_u64()] == 0 { any_internal = true } }
+        if !any_internal { break }
+        let to_expand: Vec<bool> = []
+        let any_expand = false
+        for node in cur {
+            let internal = bvh.node_count[node.to_u64()] == 0
+            let mut_exp = internal
+            if internal && !expand_all {
+                let o = node.to_u64() * 3
+                let ex = bvh.node_max[o] - bvh.node_min[o]
+                let ey = bvh.node_max[o + 1] - bvh.node_min[o + 1]
+                let ez = bvh.node_max[o + 2] - bvh.node_min[o + 2]
+                let n_ext2 = (ex * ex + ey * ey + ez * ez).to_f64()
+                mut_exp = n_ext2 > box_diag2 * 0.5 || cur.len() <= 16
+            }
+            to_expand.push(mut_exp)
+            if mut_exp { any_expand = true }
+        }
+        if !any_expand { break }
+        let next: Vec<i32> = []
+        for i in 0..cur.len() {
+            if !to_expand[i] { next.push(cur[i]) }
+        }
+        for i in 0..cur.len() {
+            if to_expand[i] {
+                let node = cur[i].to_u64()
+                next.push(bvh.node_left[node])
+                next.push(bvh.node_right[node])
+            }
+        }
+        cur.clear()
+        for node in next { cur.push(node) }
+    }
+    (cur, upper2)
+}
+
+fn eval_box(bvh: Bvh, xs32: Vec<f32>, ys32: Vec<f32>, zs32: Vec<f32>, nx: i32, ny: i32, nz: i32, x0: i32, x1: i32, y0: i32, y1: i32, z0: i32, z1: i32, parent_nodes: Vec<i32>, leaf_brick: i32, mut unsigned: Vec<f32>, mut sign_pseudo: Vec<f32>) {
+    let bmin = (xs32[x0.to_u64()], ys32[y0.to_u64()], zs32[z0.to_u64()])
+    let bmax = (xs32[(x1 - 1).to_u64()], ys32[(y1 - 1).to_u64()], zs32[(z1 - 1).to_u64()])
+    let dx = x1 - x0; let dy = y1 - y0; let dz = z1 - z0
+    let maxd = if dx >= dy && dx >= dz { dx } else if dy >= dz { dy } else { dz }
+    let is_leaf_box = maxd <= leaf_brick
+    let (nodes, upper2) = prune_and_expand(bvh, bmin, bmax, parent_nodes, is_leaf_box)
+    if !is_leaf_box {
+        if dx >= dy && dx >= dz {
+            let xm = (x0 + x1) / 2
+            eval_box(bvh, xs32, ys32, zs32, nx, ny, nz, x0, xm, y0, y1, z0, z1, nodes, leaf_brick, mut unsigned, mut sign_pseudo)
+            eval_box(bvh, xs32, ys32, zs32, nx, ny, nz, xm, x1, y0, y1, z0, z1, nodes, leaf_brick, mut unsigned, mut sign_pseudo)
+        } else if dy >= dz {
+            let ym = (y0 + y1) / 2
+            eval_box(bvh, xs32, ys32, zs32, nx, ny, nz, x0, x1, y0, ym, z0, z1, nodes, leaf_brick, mut unsigned, mut sign_pseudo)
+            eval_box(bvh, xs32, ys32, zs32, nx, ny, nz, x0, x1, ym, y1, z0, z1, nodes, leaf_brick, mut unsigned, mut sign_pseudo)
+        } else {
+            let zm = (z0 + z1) / 2
+            eval_box(bvh, xs32, ys32, zs32, nx, ny, nz, x0, x1, y0, y1, z0, zm, nodes, leaf_brick, mut unsigned, mut sign_pseudo)
+            eval_box(bvh, xs32, ys32, zs32, nx, ny, nz, x0, x1, y0, y1, zm, z1, nodes, leaf_brick, mut unsigned, mut sign_pseudo)
+        }
+        return
+    }
+    let n_faces = bvh.order.len()
+    let cand: Vec<i32> = []
+    for node in nodes {
+        let s = bvh.node_start[node.to_u64()]
+        let c = bvh.node_count[node.to_u64()]
+        if c > 0 {
+            for k in s..(s + c) { cand.push(k) }
+        }
+    }
+    let cand2: Vec<i32> = []
+    for k in cand {
+        let o = k.to_u64() * 3
+        let gx = fmax32(fmax32(bvh.tri_min_ord[o] - bmax.0, bmin.0 - bvh.tri_max_ord[o]), 0.0f32)
+        let gy = fmax32(fmax32(bvh.tri_min_ord[o + 1] - bmax.1, bmin.1 - bvh.tri_max_ord[o + 1]), 0.0f32)
+        let gz = fmax32(fmax32(bvh.tri_min_ord[o + 2] - bmax.2, bmin.2 - bvh.tri_max_ord[o + 2]), 0.0f32)
+        let g2 = (gx * gx + gy * gy + gz * gz).to_f64()
+        if g2 <= upper2 * 1.0002 + 1e-6 { cand2.push(k) }
+    }
+    let cands = if cand2.is_empty() {
+        let all: Vec<i32> = []
+        for k in 0..n_faces { all.push(k.to_i32()) }
+        all
+    } else { cand2 }
+    for ix in x0..x1 {
+        for iy in y0..y1 {
+            for iz in z0..z1 {
+                let px = xs32[ix.to_u64()]
+                let py = ys32[iy.to_u64()]
+                let pz = zs32[iz.to_u64()]
+                let px64 = px.to_f64(); let py64 = py.to_f64(); let pz64 = pz.to_f64()
+                let p_norm2 = px64 * px64 + py64 * py64 + pz64 * pz64
+                let d_ub = 1e300
+                for k in cands {
+                    let o = k.to_u64() * 3
+                    let dot = px64 * bvh.tri_cen_f64[o] + py64 * bvh.tri_cen_f64[o + 1] + pz64 * bvh.tri_cen_f64[o + 2]
+                    let cdist2 = fmax64(p_norm2 + bvh.tri_cen_norm2[k.to_u64()] - 2.0 * dot, 0.0)
+                    let cdist = cdist2.sqrt()
+                    if cdist < d_ub { d_ub = cdist }
+                }
+                let best_d2: f32 = 1e30f32
+                let best_qx: f32 = 0.0f32; let best_qy: f32 = 0.0f32; let best_qz: f32 = 0.0f32
+                let best_feat: i32 = 6
+                let best_tri: i32 = -1
+                for k in cands {
+                    let o = k.to_u64() * 3
+                    let dot = px64 * bvh.tri_cen_f64[o] + py64 * bvh.tri_cen_f64[o + 1] + pz64 * bvh.tri_cen_f64[o + 2]
+                    let cdist2 = fmax64(p_norm2 + bvh.tri_cen_norm2[k.to_u64()] - 2.0 * dot, 0.0)
+                    let cdist = cdist2.sqrt()
+                    if cdist <= d_ub + bvh.tri_rad[k.to_u64()] + 1e-5 {
+                        let cl = closest_point_pair(px, py, pz, bvh.a[o], bvh.a[o + 1], bvh.a[o + 2], bvh.b[o], bvh.b[o + 1], bvh.b[o + 2], bvh.c[o], bvh.c[o + 1], bvh.c[o + 2])
+                        if cl.d2 < best_d2 {
+                            best_d2 = cl.d2
+                            best_qx = cl.qx; best_qy = cl.qy; best_qz = cl.qz
+                            best_feat = cl.feature
+                            best_tri = k
+                        }
+                    }
+                }
+                let bt = best_tri.to_u64()
+                let mut_nx = bvh.ord_face_n[bt * 3]
+                let mut_ny = bvh.ord_face_n[bt * 3 + 1]
+                let mut_nz = bvh.ord_face_n[bt * 3 + 2]
+                if best_feat >= 0 && best_feat <= 2 {
+                    let vi = bvh.ord_faces[bt * 3 + best_feat.to_u64()].to_u64() * 3
+                    mut_nx = bvh.vert_n[vi]; mut_ny = bvh.vert_n[vi + 1]; mut_nz = bvh.vert_n[vi + 2]
+                } else if best_feat >= 3 && best_feat <= 5 {
+                    let eo = bt * 9 + (best_feat - 3).to_u64() * 3
+                    mut_nx = bvh.ord_edge_n[eo]; mut_ny = bvh.ord_edge_n[eo + 1]; mut_nz = bvh.ord_edge_n[eo + 2]
+                }
+                let dots = (px - best_qx) * mut_nx + (py - best_qy) * mut_ny + (pz - best_qz) * mut_nz
+                let sign = if dots >= 0.0f32 { 1.0f32 } else { -1.0f32 }
+                let idx = ((ix.to_u64() * ny.to_u64() + iy.to_u64()) * nz.to_u64() + iz.to_u64())
+                unsigned[idx] = fmax32(best_d2, 0.0f32).sqrt()
+                sign_pseudo[idx] = sign
+            }
+        }
+    }
+}
+
+pub fn eval_grid(bvh: Bvh, xs: Vec<f64>, ys: Vec<f64>, zs: Vec<f64>, leaf_brick: i32) -> (Vec<f32>, Vec<f32>) {
+    let nx = xs.len().to_i32(); let ny = ys.len().to_i32(); let nz = zs.len().to_i32()
+    let xs32: Vec<f32> = []
+    let ys32: Vec<f32> = []
+    let zs32: Vec<f32> = []
+    for v in xs { xs32.push(v.to_f32()) }
+    for v in ys { ys32.push(v.to_f32()) }
+    for v in zs { zs32.push(v.to_f32()) }
+    let n = (nx * ny * nz).to_u64()
+    let unsigned: Vec<f32> = []
+    let sign_pseudo: Vec<f32> = []
+    for _ in 0..n { unsigned.push(0.0f32); sign_pseudo.push(0.0f32) }
+    let root: Vec<i32> = [0]
+    eval_box(bvh, xs32, ys32, zs32, nx, ny, nz, 0, nx, 0, ny, 0, nz, root, leaf_brick, mut unsigned, mut sign_pseudo)
+    (unsigned, sign_pseudo)
+}
+
+fn searchsorted_left(arr: Vec<f64>, v: f64) -> u64 {
+    let lo: u64 = 0
+    let hi = arr.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if arr[mid] < v { lo = mid + 1 } else { hi = mid }
+    }
+    lo
+}
+fn searchsorted_right(arr: Vec<f64>, v: f64) -> u64 {
+    let lo: u64 = 0
+    let hi = arr.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if arr[mid] <= v { lo = mid + 1 } else { hi = mid }
+    }
+    lo
+}
+
+fn axis_parity(verts: Vec<f64>, faces: Vec<i32>, ax_u: u64, ax_v: u64, ax_w: u64, us: Vec<f64>, vs: Vec<f64>, ws: Vec<f64>) -> Vec<u8> {
+    let nu = us.len(); let nv = vs.len(); let nw = ws.len()
+    let du = 1.37291e-7 * fmax64(us[nu - 1] - us[0], 1.0)
+    let dv = 2.71828e-7 * fmax64(vs[nv - 1] - vs[0], 1.0)
+    let u_grid: Vec<f64> = []
+    let v_grid: Vec<f64> = []
+    for u in us { u_grid.push(u + du) }
+    for v in vs { v_grid.push(v + dv) }
+    let parity_diff: Vec<u8> = []
+    for _ in 0..(nu * nv * (nw + 1)) { parity_diff.push(0u8) }
+    let n_faces = faces.len() / 3
+    for fi in 0..n_faces {
+        let i0 = faces[fi * 3].to_u64() * 3
+        let i1 = faces[fi * 3 + 1].to_u64() * 3
+        let i2 = faces[fi * 3 + 2].to_u64() * 3
+        let u0 = verts[i0 + ax_u]; let v0c = verts[i0 + ax_v]; let w0 = verts[i0 + ax_w]
+        let u1 = verts[i1 + ax_u]; let v1c = verts[i1 + ax_v]; let w1 = verts[i1 + ax_w]
+        let u2 = verts[i2 + ax_u]; let v2c = verts[i2 + ax_v]; let w2 = verts[i2 + ax_w]
+        let umin = fmin64(fmin64(u0, u1), u2); let umax = fmax64(fmax64(u0, u1), u2)
+        let vmin = fmin64(fmin64(v0c, v1c), v2c); let vmax = fmax64(fmax64(v0c, v1c), v2c)
+        let i0s = searchsorted_left(u_grid, umin)
+        let i1s = searchsorted_right(u_grid, umax)
+        let j0s = searchsorted_left(v_grid, vmin)
+        let j1s = searchsorted_right(v_grid, vmax)
+        let e1u = u1 - u0; let e1v = v1c - v0c
+        let e2u = u2 - u0; let e2v = v2c - v0c
+        let det = e1u * e2v - e1v * e2u
+        if !(det.abs() > 1e-15 && i0s < i1s && j0s < j1s) { continue }
+        let inv_d = 1.0 / det
+        for ii in i0s..i1s {
+            let pu = u_grid[ii] - u0
+            for jj in j0s..j1s {
+                let pv = v_grid[jj] - v0c
+                let b1 = (pu * e2v - pv * e2u) * inv_d
+                let b2 = (e1u * pv - e1v * pu) * inv_d
+                if b1 >= 0.0 && b2 >= 0.0 && (b1 + b2) <= 1.0 {
+                    let w_hit = w0 + b1 * (w1 - w0) + b2 * (w2 - w0)
+                    let k_idx = searchsorted_left(ws, w_hit)
+                    if k_idx > 0 {
+                        let o = (ii * nv + jj) * (nw + 1) + (k_idx - 1)
+                        parity_diff[o] = parity_diff[o] ^ 1u8
+                    }
+                }
+            }
+        }
+    }
+    let odd: Vec<u8> = []
+    for _ in 0..(nu * nv * nw) { odd.push(0u8) }
+    for ii in 0..nu {
+        for jj in 0..nv {
+            let acc: u8 = 0
+            let kk = nw
+            while kk > 0 {
+                kk -= 1
+                let o = (ii * nv + jj) * (nw + 1) + kk
+                acc = acc ^ parity_diff[o]
+                odd[(ii * nv + jj) * nw + kk] = acc
+            }
+        }
+    }
+    odd
+}
+
+pub fn ray_parity_grid_3axis(verts: Vec<f64>, faces: Vec<i32>, xs: Vec<f64>, ys: Vec<f64>, zs: Vec<f64>) -> Vec<f32> {
+    let nx = xs.len(); let ny = ys.len(); let nz = zs.len()
+    let odd_z = axis_parity(verts, faces, 0, 1, 2, xs, ys, zs)
+    let odd_x = axis_parity(verts, faces, 1, 2, 0, ys, zs, xs)
+    let odd_y = axis_parity(verts, faces, 2, 0, 1, zs, xs, ys)
+    let out: Vec<f32> = []
+    for i in 0..nx {
+        for j in 0..ny {
+            for k in 0..nz {
+                let oz = odd_z[(i * ny + j) * nz + k]
+                let ox = odd_x[(j * nz + k) * nx + i]
+                let oy = odd_y[(k * nx + i) * ny + j]
+                let votes = ox.to_u32() + oy.to_u32() + oz.to_u32()
+                out.push(if votes >= 2 { -1.0f32 } else { 1.0f32 })
+            }
+        }
+    }
+    out
+}
+
+pub fn generalized_winding_number(pts: Vec<f64>, verts: Vec<f64>, faces: Vec<i32>) -> Vec<f64> {
+    let n_faces = faces.len() / 3
+    let out: Vec<f64> = []
+    for pi in 0..(pts.len() / 3) {
+        let px = pts[pi * 3]; let py = pts[pi * 3 + 1]; let pz = pts[pi * 3 + 2]
+        let acc = 0.0
+        let ts: u64 = 0
+        while ts < n_faces {
+            let te = if ts + 1024 < n_faces { ts + 1024 } else { n_faces }
+            let chunk_sum = 0.0
+            for fi in ts..te {
+                let i0 = faces[fi * 3].to_u64() * 3
+                let i1 = faces[fi * 3 + 1].to_u64() * 3
+                let i2 = faces[fi * 3 + 2].to_u64() * 3
+                let ax = verts[i0] - px; let ay = verts[i0 + 1] - py; let az = verts[i0 + 2] - pz
+                let bx = verts[i1] - px; let by = verts[i1 + 1] - py; let bz = verts[i1 + 2] - pz
+                let cx = verts[i2] - px; let cy = verts[i2 + 1] - py; let cz = verts[i2 + 2] - pz
+                let la = (ax * ax + ay * ay + az * az).sqrt()
+                let lb = (bx * bx + by * by + bz * bz).sqrt()
+                let lc = (cx * cx + cy * cy + cz * cz).sqrt()
+                let bcx = by * cz - bz * cy
+                let bcy = bz * cx - bx * cz
+                let bcz = bx * cy - by * cx
+                let num = ax * bcx + ay * bcy + az * bcz
+                let den = la * lb * lc + (ax * bx + ay * by + az * bz) * lc + (bx * cx + by * cy + bz * cz) * la + (cx * ax + cy * ay + cz * az) * lb
+                chunk_sum += 2.0 * std.f64.atan2(num, den)
+            }
+            acc += chunk_sum
+            ts = te
+        }
+        out.push(acc / (4.0 * PI))
+    }
+    out
+}
+
+pub struct Baked {
+    pub values: Vec<f32>
+    pub bmin: (f64, f64, f64)
+    pub bmax: (f64, f64, f64)
+    pub spacing: (f64, f64, f64)
+    pub bake_ms: f64
+    pub tri_count: u64
+    pub bvh_nodes: u64
+    pub pseudo_parity_disagreements: u64
+    pub gwn_audit_count: u64
+    pub gwn_audit_disagreements: u64
+    pub mesh_check: MeshCheck
+}
+
+pub fn linspace(a: f64, b: f64, n: i32) -> Vec<f64> {
+    let out: Vec<f64> = []
+    if n <= 1 { out.push(a); return out }
+    let step = (b - a) / (n - 1).to_f64()
+    for i in 0..n { out.push(a + i.to_f64() * step) }
+    out[(n - 1).to_u64()] = b
+    out
+}
+
+pub fn bake_mesh_sdf(verts: Vec<f64>, faces: Vec<i32>, nx: i32, ny: i32, nz: i32, padding: f64, leaf_brick: i32, gwn_audit_samples: i32) -> Baked needs { std.sys.Clock } fails { args.Halt } {
+    let t0 = std.sys.Clock.now()
+    let mesh_check = verify_closed_oriented_mesh(verts, faces)
+    if !mesh_check.watertight || !mesh_check.outward_oriented {
+        fail args.Halt { code: 1, err: "Mesh is not closed & outward-oriented\n" }
+    }
+    let n_verts = verts.len() / 3
+    let mut_lo_x = 1e300; let mut_lo_y = 1e300; let mut_lo_z = 1e300
+    let mut_hi_x = -1e300; let mut_hi_y = -1e300; let mut_hi_z = -1e300
+    for i in 0..n_verts {
+        let x = verts[i * 3]; let y = verts[i * 3 + 1]; let z = verts[i * 3 + 2]
+        if x < mut_lo_x { mut_lo_x = x }
+        if y < mut_lo_y { mut_lo_y = y }
+        if z < mut_lo_z { mut_lo_z = z }
+        if x > mut_hi_x { mut_hi_x = x }
+        if y > mut_hi_y { mut_hi_y = y }
+        if z > mut_hi_z { mut_hi_z = z }
+    }
+    let span = fmax64(fmax64(mut_hi_x - mut_lo_x, mut_hi_y - mut_lo_y), mut_hi_z - mut_lo_z)
+    let cx = 0.5 * (mut_lo_x + mut_hi_x)
+    let cy = 0.5 * (mut_lo_y + mut_hi_y)
+    let cz = 0.5 * (mut_lo_z + mut_hi_z)
+    let half = 0.5 * span + padding
+    let bmin = (cx - half, cy - half, cz - half)
+    let bmax = (cx + half, cy + half, cz + half)
+    let sx = (bmax.0 - bmin.0) / (if nx - 1 > 1 { nx - 1 } else { 1 }).to_f64()
+    let sy = (bmax.1 - bmin.1) / (if ny - 1 > 1 { ny - 1 } else { 1 }).to_f64()
+    let sz = (bmax.2 - bmin.2) / (if nz - 1 > 1 { nz - 1 } else { 1 }).to_f64()
+    let spacing = (sx, sy, sz)
+    let xs = linspace(bmin.0, bmax.0, nx)
+    let ys = linspace(bmin.1, bmax.1, ny)
+    let zs = linspace(bmin.2, bmax.2, nz)
+    let bvh = bvh_new(verts, faces, leaf_brick)
+    let (unsigned, sign_pseudo) = eval_grid(bvh, xs, ys, zs, leaf_brick)
+    let sign_parity = ray_parity_grid_3axis(verts, faces, xs, ys, zs)
+    let n = unsigned.len()
+    let final_sign = sign_pseudo.clone()
+    let disagree: Vec<u64> = []
+    for i in 0..n { if sign_pseudo[i] != sign_parity[i] { disagree.push(i) } }
+    let pseudo_parity_disagreements = disagree.len()
+    if !disagree.is_empty() {
+        let dpts: Vec<f64> = []
+        for idx in disagree {
+            let ix = idx / (ny.to_u64() * nz.to_u64())
+            let rem = idx % (ny.to_u64() * nz.to_u64())
+            let iy = rem / nz.to_u64()
+            let iz = rem % nz.to_u64()
+            dpts.push(xs[ix]); dpts.push(ys[iy]); dpts.push(zs[iz])
+        }
+        let gwn = generalized_winding_number(dpts, verts, faces)
+        for i in 0..disagree.len() {
+            final_sign[disagree[i]] = if gwn[i] >= 0.5 { -1.0f32 } else { 1.0f32 }
+        }
+    }
+    let min_h = fmin64(fmin64(sx, sy), sz)
+    let away: Vec<u64> = []
+    for i in 0..n { if unsigned[i] > (0.25 * min_h).to_f32() { away.push(i) } }
+    let audit_count = if gwn_audit_samples.to_u64() < away.len() { gwn_audit_samples.to_u64() } else { away.len() }
+    let gwn_audit_disagreements: u64 = 0
+    if audit_count > 0 {
+        let sel: Vec<u64> = []
+        let state: u64 = 42u64
+        for _ in 0..audit_count {
+            state = std.u64.wrapping_add(std.u64.wrapping_mul(state, 6364136223846793005u64), 1442695040888963407u64)
+            sel.push((state >> 33u64) % away.len())
+        }
+        let apts: Vec<f64> = []
+        for s in sel {
+            let idx = away[s]
+            let ix = idx / (ny.to_u64() * nz.to_u64())
+            let rem = idx % (ny.to_u64() * nz.to_u64())
+            let iy = rem / nz.to_u64()
+            let iz = rem % nz.to_u64()
+            apts.push(xs[ix]); apts.push(ys[iy]); apts.push(zs[iz])
+        }
+        let gwn_s = generalized_winding_number(apts, verts, faces)
+        for i in 0..sel.len() {
+            let idx = away[sel[i]]
+            let gs = if gwn_s[i] >= 0.5 { -1.0f32 } else { 1.0f32 }
+            if gs != final_sign[idx] { gwn_audit_disagreements += 1 }
+        }
+    }
+    let values: Vec<f32> = []
+    for i in 0..n { values.push(unsigned[i] * final_sign[i]) }
+    let bake_ms = (std.sys.Clock.now() - t0).to_f64() / 1000000.0
+    Baked {
+        values, bmin, bmax, spacing, bake_ms
+        tri_count: faces.len() / 3
+        bvh_nodes: bvh.node_min.len() / 3
+        pseudo_parity_disagreements, gwn_audit_count: audit_count, gwn_audit_disagreements, mesh_check
+    }
+}

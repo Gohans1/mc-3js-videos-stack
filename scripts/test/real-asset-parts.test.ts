@@ -5,10 +5,10 @@ import { join } from "node:path";
 
 import { Document, NodeIO } from "@gltf-transform/core";
 
-import { modelParts, partsText } from "../real-asset/parts";
+import { modelParts } from "../real-asset/parts";
 import { HERO_FBX, SKELETON_MIXAMO_FBX } from "./fixtures/parts-fbx";
+import { MC } from "./mc";
 
-const CLI = join(import.meta.dir, "../real-asset.ts");
 const tempDirs: string[] = [];
 const makeTempDir = () => {
   const dir = mkdtempSync(join(tmpdir(), "parts-"));
@@ -18,6 +18,12 @@ const makeTempDir = () => {
 afterEach(() => {
   while (tempDirs.length) rmSync(tempDirs.pop()!, { recursive: true, force: true });
 });
+
+const partsText = (model: string) => {
+  const run = Bun.spawnSync([MC, "real-asset", "parts", model]);
+  expect(run.exitCode, run.stderr.toString()).toBe(0);
+  return run.stdout.toString();
+};
 
 async function street() {
   const doc = new Document();
@@ -116,7 +122,7 @@ async function zUpRig() {
 }
 
 test("a rigged GLB's clips say how far they travel and rise, measured in the world", async () => {
-  const text = partsText(await modelParts(await zUpRig()));
+  const text = partsText(await zUpRig());
 
   expect(text).toContain("Walk  1 s  (1 s, forward 1 m/s, loops, stand)");
   expect(text).toContain("ClimbUp  1 s  (1 s, in place, once, stand, rises 1 m)");
@@ -130,7 +136,7 @@ test("materials list their texture slots and clips their length", async () => {
 });
 
 test("the printed list warns about a name several parts share", async () => {
-  const text = partsText(await modelParts(await street()));
+  const text = partsText(await street());
 
   expect(text).toContain("(names as three.js gives them: pass to pickPart / getObjectByName):");
   expect(text).toContain("metal_street_props_low_poly006  2 x 1 x 0.5 m");
@@ -160,7 +166,7 @@ test("real-asset parts --all lists all parts beyond the 80-part limit", async ()
     const glb = join(dir, "many.glb");
     await new NodeIO().write(glb, doc);
 
-    const run = Bun.spawnSync(["bun", CLI, "parts", glb, "--all"]);
+    const run = Bun.spawnSync([MC, "real-asset", "parts", glb, "--all"]);
     const out = run.stdout.toString();
     expect(run.exitCode, run.stderr.toString()).toBe(0);
     expect(out).toContain("Part_85  1 x 1 x 0 m");
@@ -251,7 +257,7 @@ test("skinned GLBs omit raw quantized bounds as rigged and deduplicate repeated 
   expect(maleModel.size).toBeNull();
   expect(maleModel.parts.every((p) => p.size === null)).toBe(true);
   expect(maleModel.shapes).toBe(67);
-  const maleText = partsText(maleModel);
+  const maleText = partsText(male);
   expect(maleText).toContain("whole model rigged");
   expect(maleText).toContain("shapes: 67");
   expect(maleText).not.toContain("0.004");
@@ -259,7 +265,7 @@ test("skinned GLBs omit raw quantized bounds as rigged and deduplicate repeated 
 
   const womanModel = await modelParts(woman);
   expect(womanModel.size).toBeNull();
-  const womanText = partsText(womanModel);
+  const womanText = partsText(woman);
   const skinLines = womanText.split("\n").filter((l) => l.startsWith("skin: "));
   expect(skinLines).toEqual(["skin: 52 bones, root mixamorigHips"]);
 });
@@ -280,9 +286,10 @@ test("fbxParts reads real clips, meshes, materials and skins from FBX without as
 });
 
 test("reports unique morph target count across meshes and omits shapes line on static 0-morph models", async () => {
-  const staticModel = await modelParts(await street());
+  const plain = await street();
+  const staticModel = await modelParts(plain);
   expect(staticModel.shapes).toBe(0);
-  expect(partsText(staticModel)).not.toContain("shapes:");
+  expect(partsText(plain)).not.toContain("shapes:");
 
   const doc = new Document();
   const buffer = doc.createBuffer();
@@ -315,7 +322,7 @@ test("reports unique morph target count across meshes and omits shapes line on s
 
   const model = await modelParts(path);
   expect(model.shapes).toBe(3);
-  expect(partsText(model)).toContain("shapes: 3");
+  expect(partsText(path)).toContain("shapes: 3");
 });
 
 test("prints shapes: 0 on a skinned GLB with no morph targets so callers see setFace cannot run", async () => {
@@ -367,13 +374,13 @@ test("prints shapes: 0 on a skinned GLB with no morph targets so callers see set
   const model = await modelParts(path);
   expect(model.skins).toEqual([{ joints: 1, root: "Hips" }]);
   expect(model.shapes).toBe(0);
-  const text = partsText(model);
+  const text = partsText(path);
   expect(text).toContain("shapes: 0");
   expect(text).toContain("(names as three.js gives them: getObjectByName):");
   expect(text).not.toContain("pickPart");
 });
 
-test("modelParts retains rounded min/max bounds on root and parts and formats them in partsText", async () => {
+test("modelParts retains rounded min/max bounds on root and parts and formats them in the printed list", async () => {
   const doc = new Document();
   const buffer = doc.createBuffer();
   const mesh = doc.createMesh().addPrimitive(
@@ -399,7 +406,7 @@ test("modelParts retains rounded min/max bounds on root and parts and formats th
     max: [3, 3, 0],
     size: [2, 1, 0.5],
   });
-  const text = partsText(model);
+  const text = partsText(glb);
   expect(text).toContain("whole model 2 x 1 x 0.5 m at [1, 2, -0.5]..[3, 3, 0]");
   expect(text).toContain("Sign  2 x 1 x 0.5 m at [1, 2, -0.5]..[3, 3, 0]");
 });
@@ -410,6 +417,6 @@ test("fbxParts reports skeleton bones and Mixamo clipFacts for skeleton-only mot
   const model = await modelParts(path);
   expect(model.skins).toEqual([{ joints: 2, root: "mixamorigHips" }]);
   expect(model.clips[0]?.facts).toMatchObject({ moves: "forward", speed: 1, from: "stand" });
-  expect(partsText(model)).toContain("skin: 2 bones, root mixamorigHips");
-  expect(partsText(model)).toContain("forward 1 m/s");
+  expect(partsText(path)).toContain("skin: 2 bones, root mixamorigHips");
+  expect(partsText(path)).toContain("forward 1 m/s");
 });

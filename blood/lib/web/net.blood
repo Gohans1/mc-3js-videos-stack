@@ -83,8 +83,7 @@ pub fn config_of(ask: Ask) -> str {
             lines.push("form = ${quoted("${file.0}=@\"${js.path.posix(file.1)}\";type=application/octet-stream")}")
         },
     }
-    if ask.to is .Some(file) {
-        lines.push("output = ${quoted(js.path.posix(file))}")
+    if ask.to is .Some(_) {
         lines.push("dump-header = \"-\"")
     } else { lines.push("include") }
     "${std.text.join(lines, "\n")}\n"
@@ -97,8 +96,8 @@ pub fn read_answer(text: str) -> Option<Answer> {
     while text[rest..].starts_with("HTTP/") {
         let head = text[rest..]
         let end = head.find("\r\n\r\n") ?? head.len()
-        let line = head[..head.find("\r\n") ?? head.len()]
-        let parts: Vec<str> = line.clone().split(" ")
+        let line = head[..head.find("\r\n") ?? head.len()].clone()
+        let parts: Vec<str> = [part.clone() for part in line.split(" ")]
         if parts.len() < 2 { return .None }
         let status = std.num.parse_u64(parts[1]) ?? 0
         let at = parts[0].len() + parts[1].len() + 2
@@ -114,6 +113,8 @@ pub fn read_answer(text: str) -> Option<Answer> {
 priv fn curl(ask: Ask) -> Answer needs { std.sys.Process } fails { Down } {
     let cmd = std.sys.command("curl.exe")
     cmd.args = ["-q", "--config", "-"]
+    // A path on the command line is Unicode; curl reads a config file in the system code page.
+    if ask.to is .Some(file) { cmd.args.append_move(["--output", file.clone()]) }
     let done = try { proc.feed(cmd, config_of(ask))? } catch { std.sys.IoError { kind, path } => fail Down { why: "${kind.message()}: $path" } }
     if !(done.status is .Code { code: 0 }) { fail Down { why: why(done, host(ask.url)) } }
     if read_answer(done.stdout) is .Some(answer) { answer } else { fail Down { why: "no HTTP answer from ${host(ask.url)}" } }

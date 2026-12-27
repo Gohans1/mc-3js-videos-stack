@@ -209,6 +209,7 @@ priv fn answer(argv: Vec<str>) -> u8
     match bounds {
         .Err(t) => { r.stage = .Some("source-probe"); stopped = .Some(from_trouble(t)) },
         .Ok(b) => try {
+            r.stage = .Some("source-probe")
             let times = pictures.shown(ask.video, b.origin)?.times
             study(mut r, b, times, run)?
         } catch {

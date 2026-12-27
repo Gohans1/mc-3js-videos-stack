@@ -3,6 +3,7 @@
 /// is live state, not catalog data.
 namespace catalog
 
+@derive(Copy)
 pub struct Films {}
 
 impl catalog.Source for catalog.Films {
@@ -127,6 +128,7 @@ priv fn film_record(name: str, config: str, note_rows: str, videos: Vec<str>, po
     })
 }
 
+@derive(Copy)
 priv struct NoteCounts {
     open: u64 = 0
     fixing: u64 = 0

@@ -4,12 +4,12 @@ import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from "node:fs
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
+import { bloodProgram } from "../src/blood-program.mjs";
 import { compileLayerTiming } from "../src/layer-timing.mjs";
 import { compileTiming } from "../src/timing.mjs";
 
-const PROCESS = fileURLToPath(new URL("../../../scripts/sound/process.py", import.meta.url));
+const SOUND = bloodProgram("sound");
 
 test("linked gaps keep the WAV duration and silence exactly the removed timeline ranges", () => {
   const dir = mkdtempSync(join(tmpdir(), "studio-gap-audio-"));
@@ -38,8 +38,8 @@ test("linked gaps keep the WAV duration and silence exactly the removed timeline
     ]) {
       const clock = compileTiming({ gaps }, 4);
       run(
-        "python",
-        [PROCESS, "source.wav", "out.wav"],
+        SOUND,
+        ["process", "source.wav", "out.wav"],
         JSON.stringify({ duration: 4, timeline: clock.segments }),
       );
       run("ffmpeg", [
@@ -119,8 +119,8 @@ test("a composed linkage curve renders real audio without one FFmpeg filter per 
       source,
     ]);
     run(
-      "python",
-      [PROCESS, source, out],
+      SOUND,
+      ["process", source, out],
       JSON.stringify({ start: 0, duration: 12, timeline: clock.segments }),
     );
     run("ffmpeg", ["-v", "error", "-i", out, "-ac", "1", "-f", "f32le", "samples.raw"]);
@@ -166,7 +166,7 @@ test("film retiming inserts silence for a freeze and keeps a later sound aligned
       { kind: "freeze", sourceFrom: 1, sourceTo: 1, from: 1, to: 2 },
       { kind: "play", sourceFrom: 1, sourceTo: 3, from: 2, to: 3, rate0: 2, rate1: 2 },
     ];
-    run("python", [PROCESS, source, out], JSON.stringify({ start: 0, duration: 3, timeline }));
+    run(SOUND, ["process", source, out], JSON.stringify({ start: 0, duration: 3, timeline }));
     run("ffmpeg", ["-v", "error", "-i", out, "-ac", "1", "-f", "f32le", "samples.raw"]);
     const data = readFileSync(join(dir, "samples.raw"));
     assert.equal(data.length / 4, 3 * 48000);
@@ -205,8 +205,8 @@ test("a trimmed narration clip retains the previous dialogue processing and its 
       source,
     ]);
     run(
-      "python",
-      [PROCESS, source, out],
+      SOUND,
+      ["process", source, out],
       JSON.stringify({ start: 0.2, duration: 0.5, dialogue: true }),
     );
     run("ffmpeg", [
@@ -254,8 +254,8 @@ test("offline audio processing changes duration and pitch independently and reve
     ]);
     const process = (settings) => {
       run(
-        "python",
-        [PROCESS, source, out],
+        SOUND,
+        ["process", source, out],
         JSON.stringify({ start: 0, duration: 1, loop: false, ...settings }),
       );
       run("ffmpeg", [
@@ -321,8 +321,8 @@ test("offline stretching preserves onset placement and the exact output duration
     ]);
     for (const rate of [0.5, 2]) {
       run(
-        "python",
-        [PROCESS, source, out],
+        SOUND,
+        ["process", source, out],
         JSON.stringify({ start: 0, duration: 3 / rate, loop: false, rate }),
       );
       run("ffmpeg", ["-v", "error", "-y", "-i", out, "-ac", "1", "-f", "f32le", "samples.raw"]);
@@ -364,8 +364,8 @@ test("a phone gets a processed sound as Opus in WebM, a small part of the float 
     ]);
     assert.equal(r.status, 0, String(r.stderr));
     const settings = { start: 0, duration: 10, loop: false, rate: 1 };
-    const wav = await renderAudio(source, settings, "python");
-    const small = await renderAudio(source, settings, "python", { small: true });
+    const wav = await renderAudio(source, settings);
+    const small = await renderAudio(source, settings, { small: true });
     assert.equal(small.subarray(0, 4).toString("hex"), "1a45dfa3");
     assert.ok(small.length < wav.length / 20, `${small.length} of ${wav.length} bytes`);
   } finally {
@@ -399,27 +399,27 @@ const KEPT = { start: 0, duration: 2, loop: false, rate: 1 };
 
 test("a processed sound is kept on disk: the same source and settings come back without processing again", () =>
   keptCase(async ({ renderAudio, source, kept }) => {
-    const first = await renderAudio(source, KEPT, "python", { small: true, kept });
+    const first = await renderAudio(source, KEPT, { small: true, kept });
     assert.deepEqual(
-      await renderAudio(source, KEPT, "no-such-python", { small: true, kept }),
+      await renderAudio(source, KEPT, { command: ["no-such-program"], small: true, kept }),
       first,
     );
-    const wav = await renderAudio(source, KEPT, "python", { kept });
+    const wav = await renderAudio(source, KEPT, { kept });
     assert.equal(wav.subarray(0, 4).toString(), "RIFF");
-    assert.deepEqual(await renderAudio(source, KEPT, "no-such-python", { kept }), wav);
+    assert.deepEqual(await renderAudio(source, KEPT, { command: ["no-such-program"], kept }), wav);
   }));
 
-test("a kept sound is processed again when its settings or process.py change", () =>
+test("a kept sound is processed again when its settings or the sound program change", () =>
   keptCase(async ({ renderAudio, source, kept }) => {
-    await renderAudio(source, KEPT, "python", { small: true, kept });
+    await renderAudio(source, KEPT, { small: true, kept });
     await assert.rejects(
-      renderAudio(source, { ...KEPT, duration: 1 }, "no-such-python", { small: true, kept }),
+      renderAudio(source, { ...KEPT, duration: 1 }, { command: ["no-such-program"], small: true, kept }),
     );
-    const was = statSync(PROCESS);
+    const was = statSync(SOUND);
     try {
-      utimesSync(PROCESS, was.atime, new Date(was.mtimeMs + 60_000));
-      await assert.rejects(renderAudio(source, KEPT, "no-such-python", { small: true, kept }));
+      utimesSync(SOUND, was.atime, new Date(was.mtimeMs + 60_000));
+      await assert.rejects(renderAudio(source, KEPT, { command: ["no-such-program"], small: true, kept }));
     } finally {
-      utimesSync(PROCESS, was.atime, was.mtime);
+      utimesSync(SOUND, was.atime, was.mtime);
     }
   }));

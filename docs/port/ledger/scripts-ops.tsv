@@ -108,15 +108,6 @@ blood/lib/oxlint/extract.blood	blood	done
 blood/lib/oxlint/package.blood	blood	done	
 blood/lib/oxlint/scope.blood	blood	done	
 blood/lib/pictures/changes.blood	blood	done	
-blood/lib/pictures/extract.blood	blood	done	
-blood/lib/pictures/package.blood	blood	done	
-blood/lib/pictures/rational.blood	blood	done	
-blood/lib/pictures/times.blood	blood	done	
-blood/lib/studio/cues.blood	blood	done	
-blood/lib/studio/package.blood	blood	done	
-blood/lib/studio/port.blood	blood	done	
-blood/lib/studio/render.blood	blood	done	
-blood/lib/studio/tell.blood	blood	done	
 blood/lib/studio/video.blood	blood	done	
 bun.lock	data	done	
 bunfig.toml	data	done	
@@ -170,7 +161,6 @@ scripts/test/fresh-machine-installers.test.ts	blood	todo
 scripts/test/fresh-machine-setup.test.ts	blood	todo	keep the real-film profile only
 scripts/test/gemini-video-input.test.ts	blood	todo	
 scripts/test/mengto-scripts-upgrades.test.mjs	blood	todo	
-scripts/test/new-film-ratio.test.mjs	blood	todo	leave out --template film and mc-assets
 scripts/test/pace.test.ts	blood	todo	
 scripts/test/qc-lighting.test.ts	blood	todo	
 scripts/test/qc.test.mjs	blood	todo	

@@ -1,0 +1,214 @@
+/// A note on its way to the disk: how the app makes one, and what the server takes.
+namespace notes
+
+@derive(Eq)
+pub struct Shot {
+    pub t: f64
+    pub name: str
+}
+
+/// Where in the film something is.
+@derive(Eq)
+pub struct Place {
+    pub shot: u64
+    pub name: str
+    pub from: f64
+    pub to: f64
+    /// Seconds since `from`.
+    pub into: f64
+}
+
+pub fn place_at(shots: Vec<notes.Shot>, duration: f64, t: f64) -> notes.Place {
+    let now = std.num.max(t, 0.0)
+    let end = if duration > 0.0 { duration } else { now }
+    let i: u64 = 0
+    for k in 0..shots.len() { if shots[k].t <= now + 0.0001 { i = k } else { break } }
+    let from = if shots.is_empty() { 0.0 } else { shots[i].t }
+    let to = if i + 1 < shots.len() { shots[i + 1].t } else { std.num.max(end, from) }
+    Place { shot: i, name: if shots.is_empty() { "" } else { shots[i].name.clone() }, from: js.rounded(from, 3), to: js.rounded(to, 3), into: js.rounded(std.num.max(now - from, 0.0), 3) }
+}
+
+/// What a new note is made of.
+pub struct Draft {
+    pub id: str
+    /// Now, as `js.iso` writes it.
+    pub at: str
+    pub t: f64
+    pub text: str
+    pub feedback: notes.Feedback
+    pub pin: Option<notes.Pin>
+    pub source: Option<notes.Source>
+    pub marks: Vec<ink.Mark>
+    pub playing: bool
+    pub rate: f64
+    pub muted: bool
+    pub volume: f64
+    /// The size of the picture shown and of the screen, in pixels.
+    pub canvas: (f64, f64)
+    pub screen: (f64, f64)
+    pub phone: bool
+}
+
+priv fn two(pair: (f64, f64)) -> std.json.Value { js.json.array([js.json.of(pair.0), js.json.of(pair.1)]) }
+
+/// The shot of a note at `t`; a reference has a time of its own, and so has what a render shows
+/// after the film ends.
+pub fn shot_of(source: Option<notes.Source>, shots: Vec<notes.Shot>, duration: f64, t: f64) -> Option<notes.Place> {
+    if source is .Some(s) && (s.sides.category == "reference" || t > duration) { return .None }
+    .Some(place_at(shots, duration, t))
+}
+
+/// The note as the file keeps it.
+pub fn Draft.json(d: notes.Draft, shots: Vec<notes.Shot>, duration: f64) -> std.json.Value {
+    let t = js.rounded(std.num.max(d.t, 0.0), 3)
+    let place = shot_of(d.source, shots, duration, d.t)
+    let out = std.json.object()
+    out.push("id", .Str(d.id.clone()))
+    out.push("at", .Str(d.at.clone()))
+    out.push("t", js.json.of(t))
+    out.push("time", .Str(ink.stamp(t)))
+    out.push("frame", js.json.of(js.round(t * ink.FPS)))
+    let context = std.json.object()
+    context.push("playing", .Bool(d.playing))
+    context.push("rate", js.json.of(d.rate))
+    if d.muted { context.push("muted", .Bool(true)) }
+    if d.volume != 1.0 { context.push("volume", js.json.of(d.volume)) }
+    if place is .Some(p) {
+        out.push("shot", js.json.of(p.shot))
+        out.push("shotName", .Str(p.name.clone()))
+        let shot = std.json.object()
+        shot.push("from", js.json.of(p.from))
+        shot.push("to", js.json.of(p.to))
+        shot.push("into", js.json.of(p.into))
+        context.push("shot", shot.finish())
+    } else { out.push("shot", .Null) }
+    if d.pin is .Some(p) {
+        let pin = std.json.object()
+        pin.push("x", js.json.of(p.at.x))
+        pin.push("y", js.json.of(p.at.y))
+        pin.push("what", .Str(p.what.clone()))
+        out.push("pin", pin.finish())
+    } else { out.push("pin", .Null) }
+    if d.source is .Some(s) {
+        let video = std.json.object()
+        video.push("path", .Str(s.path.clone()))
+        video.push("category", .Str(s.sides.category.clone()))
+        video.push("layout", .Str(s.sides.layout.clone()))
+        video.push("startSec", js.json.of(s.start))
+        if s.duration > 0.0 { video.push("duration", js.json.of(s.duration)) }
+        out.push("compareVideo", video.finish())
+    }
+    let view_of = std.json.object()
+    view_of.push("phone", .Bool(d.phone))
+    if d.canvas.0 > 0.0 { view_of.push("canvas", two(d.canvas)) }
+    view_of.push("screen", two(d.screen))
+    context.push("voice", std.json.object().finish())
+    context.push("beats", js.json.array([]))
+    context.push("view", view_of.finish())
+    out.push("context", context.finish())
+    out.push("text", .Str(d.text.trim()))
+    for member in d.feedback.members(if d.source is .Some(s) { s.sides.category.clone() } else { "" }) { out.push(member.0, member.1.clone()) }
+    out.push("done", .Bool(false))
+    if !d.marks.is_empty() { out.push("marks", js.json.array([m.json() for m in d.marks])) }
+    if ink.span(d.marks) is .Some(r) && r.1 - r.0 > 1.0 / ink.FPS { out.push("range", two((js.rounded(r.0, 3), js.rounded(r.1, 3)))) }
+    out.finish()
+}
+
+/// A picture as a page sends it.
+const JPEG: str = "data:image/jpeg;base64,/9j/"
+
+/// A new note with its pictures, checked.
+pub struct Arrived {
+    pub note: std.json.Value
+    pub frame: str = ""
+    pub crop: str = ""
+    pub strip: str = ""
+    /// Frames of a longer note, with their times.
+    pub frames: Vec<(f64, str)> = []
+    /// Pictures the creator added.
+    pub refs: Vec<str> = []
+}
+
+pub fn is_id(id: str) -> bool {
+    for i in 0..id.len() { let c = id.byte(i); if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) { return false } }
+    !id.is_empty()
+}
+
+priv fn picture(from: std.json.Value, key: str) -> str fails { notes.Refused } {
+    let value = js.json.get(from, key)
+    if value is .Null { return "" }
+    if value is .Str(url) && url.starts_with(JPEG) { return url.clone() }
+    fail Refused { why: "$key must be a JPEG picture" }
+}
+
+priv fn is_one(word: str, words: Vec<str>) -> bool { words.contains(word) }
+
+/// Members a note may have only in one form; the others are kept as they come.
+priv fn check_note(note: std.json.Value) fails { notes.Refused } {
+    if !is_id(js.json.str(note, "id") ?? "") { fail Refused { why: "a note needs an id of small letters and digits" } }
+    if js.json.number(note, "t").is_none() { fail Refused { why: "a note needs its time" } }
+    if js.json.has(note, "text") && js.json.str(note, "text").is_none() { fail Refused { why: "the words of a note are text" } }
+    let feedback = Feedback.read(note)
+    let known: Vec<(str, bool)> = [
+        ("purpose", js.json.text(note, "purpose") == "reference")
+        ("refTemplate", !feedback.template.is_empty() && feedback.purpose == "reference")
+        ("type", js.json.text(note, "type") == "normal" || !topics_of(js.json.without(note, ["types"])).is_empty())
+        ("types", js.json.get(note, "types") is .List { items } && items.len() == feedback.topics.len())
+        ("rating", feedback.rating > 0)
+        ("refDirection", !feedback.direction.is_empty() && feedback.purpose != "reference")
+        ("keyAction", js.json.get(note, "keyAction") is .Bool(_))
+        ("staleBuild", js.json.get(note, "staleBuild") is .Bool(_))
+    ]
+    for pair in known { if js.json.has(note, pair.0) && !pair.1 { fail Refused { why: "${pair.0} is not what a note takes" } } }
+    if js.json.has(note, "compareVideo") {
+        let .Some(s) = Source.read(js.json.get(note, "compareVideo")) else { fail Refused { why: "compareVideo needs a path" } }
+        let fine = is_video(s.path) && is_one(s.sides.category, ["compare", "render", "reference"]) && is_one(s.sides.layout, ["hstack", "vstack", "single"]) && s.start >= 0.0 && s.duration >= 0.0
+        if !fine { fail Refused { why: "compareVideo is not a video of the film" } }
+    }
+}
+
+/// `POST /notes`: a note without words gets those of its choices.
+pub fn Arrived.read(body: std.json.Value) -> notes.Arrived fails { notes.Refused } {
+    let note = js.json.get(body, "note")
+    check_note(note)?
+    let text = js.json.text(note, "text").trim()
+    if text.is_empty() {
+        let feedback = Feedback.read(note)
+        if feedback.is_empty() { fail Refused { why: "Write a note or select a field" } }
+        text = feedback.summary()
+    }
+    let frames: Vec<(f64, str)> = []
+    for item in js.json.list(js.json.get(body, "frames")) {
+        let .Some(t) = js.json.number(item, "t") else { fail Refused { why: "a frame needs its time" } }
+        frames.push((t, picture(item, "img")?))
+    }
+    let refs: Vec<str> = []
+    for item in js.json.list(js.json.get(body, "refs")) {
+        let one = std.json.object()
+        one.push("refs", item.clone())
+        refs.push(picture(one.finish(), "refs")?)
+    }
+    if frames.len() > 8 || refs.len() > 6 { fail Refused { why: "a note takes 8 frames and 6 pictures" } }
+    Arrived { note: js.json.set(note, "text", .Str(text)), frame: picture(body, "img")?, crop: picture(body, "crop")?, strip: picture(body, "strip")?, frames, refs }
+}
+
+/// The folders of `renders` that hold no video to look at.
+priv fn is_inner(folder: str) -> bool {
+    let name = std.text.ascii_lower_str(folder)
+    for whole in ["live", "chunks", "final_chunks", "notes_backup", "refsheet", "scenes", "listen_stems", "mix_cache"] { if name == whole { return true } }
+    for start in [".", "framecheck_", "review_", "mixed_", "run-"] { if name.starts_with(start) { return true } }
+    false
+}
+
+/// Whether `path` names a video of the film a person may see: `renders/x.mp4`,
+/// `renders/<folder>/x.mp4` or `references/x.mp4`.
+pub fn is_video(path: str) -> bool {
+    let parts = path.split("/")
+    if path != path.trim() || path.contains("\\") || path.contains(":") || parts.len() < 2 { return false }
+    for c in path.chars() { if c < 32 || c == 127 { return false } }
+    for part in parts { if part.is_empty() || part.starts_with(".") { return false } }
+    let top = std.text.ascii_lower_str(parts[0])
+    let fits = if top == "renders" { parts.len() == 2 || parts.len() == 3 && !is_inner(parts[1]) } else { top == "references" && parts.len() == 2 }
+    let name = std.text.ascii_lower_str(path)
+    fits && (name.ends_with(".mp4") || name.ends_with(".webm") || name.ends_with(".mov"))
+}

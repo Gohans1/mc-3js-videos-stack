@@ -93,7 +93,7 @@ test("help exposes the shared catalog without executing commands, including dire
   );
   const direct = spawnSync("bun", [HELP, "timeline:fmt"], { encoding: "utf8", timeout: 10000 });
   expect(direct.status, direct.stderr).toBe(0);
-  expect(direct.stdout).toContain("scripts/timeline_fmt.ts");
+  expect(direct.stdout).toContain("dist/bin/mc.exe timeline:fmt");
   expect(direct.stdout).toContain("--help");
 });
 

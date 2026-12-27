@@ -21,6 +21,7 @@ priv fn built_people(paths: Vec<str>) -> Map<str, str> {
 /// How to get a person no film has built yet.
 priv fn build_command(person: str) -> str { "bun run real-cast $person --film films/<film>" }
 
+@derive(Copy)
 pub struct Rocketbox {}
 
 impl catalog.Source for catalog.Rocketbox {
@@ -65,6 +66,7 @@ impl catalog.Source for catalog.Rocketbox {
     }
 }
 
+@derive(Copy)
 pub struct MakeHuman {}
 
 impl catalog.Source for catalog.MakeHuman {
@@ -99,6 +101,7 @@ impl catalog.Source for catalog.MakeHuman {
 }
 
 /// Cast files films carry that are neither a Rocketbox avatar nor a recipe.
+@derive(Copy)
 pub struct CustomCast {}
 
 impl catalog.Source for catalog.CustomCast {

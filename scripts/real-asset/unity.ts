@@ -1,42 +1,6 @@
-
 import { unzipSync } from "fflate";
 import sharp from "sharp";
 import { TGALoader } from "three/examples/jsm/loaders/TGALoader.js";
-
-import type { ShelfEntry } from "./shelf";
-import files from "./stock/files.json";
-
-const ZIPS = new Map(
-  files.flatMap((f) => {
-    const name = /^unity-vfx\/(.+)-flipbooks\.zip$/.exec(f.to)?.[1];
-    return name ? [[name.toLowerCase(), { ...f, name }] as const] : [];
-  }),
-);
-
-export const UNITY_EFFECTS = [...ZIPS.values()].map((z) => z.name);
-export const unityZip = (effect: string) => ZIPS.get(effect.toLowerCase());
-
-const LOOKS: [RegExp, string[]][] = [
-  [/explosion/i, ["explosion", "blast", "fire"]],
-  [/fireball/i, ["fireball", "fire", "explosion"]],
-  [/flame/i, ["flame", "fire"]],
-  [/smoke/i, ["smoke"]],
-  [/cloud/i, ["cloud"]],
-];
-
-export const unityEntries = (): ShelfEntry[] =>
-  [...ZIPS.values()].map((zip) => ({
-    id: `unity:${zip.name}`,
-    name: `${zip.name} flipbook`,
-    type: "texture",
-    categories: ["vfx flipbook"],
-    tags: LOOKS.find(([name]) => name.test(zip.name))?.[1] ?? [],
-    license: zip.license,
-    author: "Unity Labs",
-    url: zip.url,
-    files: [zip.to],
-    MB: +(zip.size! / 1e6).toFixed(1),
-  }));
 
 const alphaFromBrightness = (rgba: Uint8Array) => {
   for (let i = 0; i < rgba.length; i += 4) {

@@ -1,0 +1,147 @@
+/// `facts`: measures what each clip does, where each sky has its sun and what size each scan covers,
+/// for the things that were stocked before these were kept.
+namespace real_asset
+
+/// Clips the host measures in one start.
+const AT_ONCE: u64 = 100
+
+/// What one clip does, or why it could not be measured.
+pub struct Measured { file: str, facts: std.json.Value, why: str }
+
+/// Measures clips of the vault, in one start of the host.
+priv fn measured(d: Desk, names: Vec<str>) -> Vec<Measured> needs { std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let ask = std.json.object()
+    ask.push("paths", texts([js.path.join(d.motion, name) for name in names]))
+    let answers = js.json.list(ask_host(d.v.root, "measure-clips", ask.finish())?)
+    if answers.len() != names.len() { fail broken("scripts/real-asset/host.ts measured ${answers.len()} of ${names.len()} clips") }
+    [Measured { file: names[i].clone(), facts: js.json.get(answers[i], "facts"), why: js.json.str(answers[i], "error") ?? "" } for i in 0..names.len()]
+}
+
+priv fn facts_path(d: Desk) -> str { js.path.join(d.motion, "_tools/facts.json") }
+
+/// Writes what is new into the book of facts; how many clips it holds then.
+priv fn save_facts(d: Desk, new: Vec<Measured>) -> u64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let by_file: Map<str, std.json.Value> = Map.new()
+    for one in new { if one.why.is_empty() { by_file.insert(one.file.clone(), one.facts.clone()) } }
+    let path = facts_path(d)
+    let known: Set<str> = Set.new()
+    let o = std.json.object()
+    for (file, old) in js.json.entries(read_book(path)?) {
+        known.insert(file.clone())
+        o.push(file, if by_file.lookup(file) is .Some(facts) { facts.clone() } else { old.clone() })
+    }
+    let count = known.len()
+    for one in new { if one.why.is_empty() && !known.contains(one.file) { o.push(one.file, one.facts.clone()); count += 1 } }
+    let text = js.stringify(o.finish(), 1) catch { _ => fail broken("$path: nested too deep") }
+    files.write(path, "$text\n") catch { e => fail unread(e) }
+    count
+}
+
+/// The entry of a scan with its size and its kind, when one of them was missing.
+priv fn filled_scan(d: Desk, entry: std.json.Value, again: bool) -> Option<std.json.Value> needs { std.sys.Fs } fails { args.Halt } {
+    let uid = (js.json.str(entry, "id") ?? "")["fab:".len()..].clone()
+    let names = fab_names(uid, entry)
+    let folder = js.path.join(d.shelf, "fab/$uid")
+    let meta = std.json.Value.Null
+    for name in names {
+        if name.contains("/") || !name.ends_with(".json") { continue }
+        let path = js.path.join(folder, name)
+        if is_there(path) { meta = read_json(path)? }
+        break
+    }
+    let is_decal = !with_role(names, "B-O")?.is_empty() || js.json.str(js.json.get(meta, "semanticTags"), "asset_type") == Option.Some("decal")
+    let next = entry.clone()
+    let changed = false
+    if megascan_tile(meta) is .Some(tile) {
+        let size = "${tile.text(" x ")} m"
+        if again || js.json.str(entry, "size") != Option.Some(size.clone()) { next = js.json.set(next, "size", .Str(size)); changed = true }
+    }
+    let kinds = js.json.strs(js.json.get(entry, "categories"))
+    let low = [std.text.lower(kind) for kind in kinds]
+    if !low.contains("decal") && (is_decal || (!low.contains("material") && !low.contains("atlas"))) {
+        kinds.push(if is_decal { "decal" } else { "material" })
+        next = js.json.set(next, "categories", texts(kinds))
+        changed = true
+    }
+    if changed { .Some(next) } else { .None }
+}
+
+@derive(std.Json)
+pub struct FactsReport { measured: u64, failed: Vec<str> }
+
+priv fn save_shelf(d: Desk, shelf: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    files.write(js.path.join(d.shelf, "catalog.json"), json(shelf)) catch { e => fail unread(e) }
+}
+
+priv fn progress(a: Asked, line: str) needs { std.sys.Stdio } fails { args.Halt } {
+    if !a.json { std.sys.Stdio.write_out("$line\n") catch { e => fail unread(e) } }
+}
+
+priv fn facts_command(a: Asked, d: Desk) -> str
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    if !a.rest.is_empty() { fail wrong("facts takes no words, got ${std.text.join(a.rest, " ")}") }
+    let again = a.has("--again")
+    let known = read_book(facts_path(d))?
+    let todo: Vec<str> = []
+    for (file, _) in js.json.entries(book_of(d.motion)?) { if again || js.json.get(js.json.get(known, file), "rise") is .Null { todo.push(file.clone()) } }
+    let failed: Vec<str> = []
+    let done: u64 = 0
+    let total: u64 = 0
+    let from: u64 = 0
+    while from < todo.len() {
+        let to = std.num.min(from + AT_ONCE, todo.len())
+        let some = measured(d, [todo[i].clone() for i in from..to])?
+        for one in some { if one.why.is_empty() { done += 1 } else { failed.push("${one.file}: ${one.why}") } }
+        total = save_facts(d, some)?
+        if to - from == AT_ONCE { progress(a, "[$to/${todo.len()}] measured")? }
+        from = to
+    }
+    if todo.is_empty() { total = save_facts(d, [])? }
+    let shelf = if is_there(d.v.external) { catalog_of(d)? } else { std.json.object().finish() }
+    let entries = js.json.entries(shelf)
+    let skies = [entry.clone() for entry in entries if js.json.str(entry.1, "type") == Option.Some("hdri") && (again || !js.json.truthy(js.json.get(entry.1, "sun")))]
+    for i in 0..skies.len() {
+        let (id, entry) = skies[i].clone()
+        let photo = js.path.join(d.shelf, js.json.strs(js.json.get(entry, "files")).get_cloned(0) ?? "")
+        match try sun_in(photo) {
+            .Ok(sun) => { shelf = js.json.set(shelf, id, js.json.set(entry, "sun", js.json.of(sun))); done += 1 },
+            .Err(h) => failed.push("$id: ${h.err.trim()}"),
+        }
+        if (i + 1) % 20 == 0 || i + 1 == skies.len() {
+            save_shelf(d, shelf)?
+            progress(a, "[${i + 1}/${skies.len()}] skies measured")?
+        }
+    }
+    let scans: u64 = 0
+    for (id, entry) in entries {
+        if !id.starts_with("fab:") || js.json.str(entry, "type") != Option.Some("texture") { continue }
+        match try filled_scan(d, entry, again) {
+            .Ok(found) => if found is .Some(next) { shelf = js.json.set(shelf, id, next.clone()); scans += 1 },
+            .Err(h) => failed.push("$id: ${h.err.trim()}"),
+        }
+    }
+    if scans > 0 { save_shelf(d, shelf)? }
+    let said = if a.json { json(FactsReport { measured: done + scans, failed: failed.clone() }) } else {
+        for line in failed { std.sys.Stdio.eprintln("not measured: $line") }
+        let clips = if todo.is_empty() { ", nothing new" } else { ", ${todo.len()} this run" }
+        let suns = if skies.is_empty() { "every shelf HDRI already measured" } else { "${skies.len()} shelf HDRIs measured" }
+        "$total clips measured in ${js.path.posix(js.path.relative(d.v.root, facts_path(d)))}$clips; $suns${if scans > 0 { "; $scans Fab textures updated" } else { "" }}\n"
+    }
+    if !failed.is_empty() { fail args.Halt { code: 1, out: said, err: "" } }
+    said
+}
+
+test "a scan stocked without its size and kind gets both" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        let d = desk_with([])?
+        let dir = js.path.join(d.shelf, "fab/u1")
+        std.sys.Fs.make_dir_all(dir)?
+        std.sys.write_text(js.path.join(dir, "a.json"), "{\"maps\":[{\"physicalSize\":\"2x1\"}]}")?
+        let entry = doc("{\"id\":\"fab:u1\",\"type\":\"texture\",\"categories\":[\"Ground\"],\"files\":[\"fab/u1/a.json\",\"fab/u1/a_2K_B.jpg\"]}")
+        let next = filled_scan(d, entry, false)? ?? std.json.Value.Null
+        assert js.json.str(next, "size") == Option.Some("2 x 1 m") && js.json.strs(js.json.get(next, "categories")) == ["Ground", "material"]
+        assert filled_scan(d, next, false)?.is_none() && filled_scan(d, next, true)?.is_some()
+        let cut = filled_scan(d, js.json.set(next, "files", texts(["fab/u1/a_2K_B-O.png"])), false)? ?? std.json.Value.Null
+        assert js.json.strs(js.json.get(cut, "categories")) == ["Ground", "material", "decal"]
+    }
+}

@@ -50,16 +50,54 @@ priv fn stored(p: Place, list: str) -> Stars needs { std.sys.Env, std.sys.Fs } f
     Stars { sounds, effects, kit_done: js.json.get(v, "kitStarsImported") is .Bool(true) }
 }
 
+/// The ids of the Core Sound Kit's tier-1 sounds, which older favourites files brought over.
+priv fn kit_stars(p: Place) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } {
+    let out: Vec<str> = []
+    for pair in sound_kit(p).entries() {
+        if js.json.number(pair.1, "tier") == Option.Some(1.0) { out.push(openfilm.text(pair.1, "id")) }
+    }
+    out
+}
+
+/// Adds the kit's tier-1 stars to `default` once; answers whether it did.
+priv fn with_kit(p: Place, list: str, all: Stars) -> (Stars, bool) needs { std.sys.Fs, std.sys.Stdio } {
+    if list != "default" || all.kit_done { return (all.clone(), false) }
+    let ids = kit_stars(p)
+    if ids.is_empty() { return (all.clone(), false) }
+    let sounds = all.sounds.clone()
+    for id in ids { if !sounds.contains(id) { sounds.push(id.clone()) } }
+    (Stars { sounds, effects: all.effects.clone(), kit_done: true }, true)
+}
+
 /// The starred ids of `list`. A file that cannot be read shows no stars and says why.
-pub fn stars(p: Place, list: str) -> Stars needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
-    stored(p, list) catch { Broken { why } => {
+pub fn stars(p: Place, list: str) -> Stars needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    let all = stored(p, list) catch { Broken { why } => {
         std.sys.Stdio.eprintln("favorites: ${star_file(p, list)} doesn't parse ($why); no stars shown until it's fixed")
-        Stars {}
+        return Stars {}
     } }
+    let (merged, imported) = with_kit(p, list, all)
+    if imported {
+        // The original saved the kit's stars when it read the file; a failure only warns.
+        let file = star_file(p, list)
+        let lock = "$file.lock"
+        try {
+            std.sys.Fs.make_dir_all(js.path.parent(file))?
+            take_lock(lock)?
+            defer files.remove_quiet(lock)
+            let again = stored(p, list)?
+            let fresh = with_kit(p, list, again)
+            write_stars(file, fresh.0)?
+        } catch {
+            Broken { why } => std.sys.Stdio.eprintln("favorites: could not save imported Kit stars ($why)"),
+            std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("favorites: could not save imported Kit stars ($kind)"),
+            std.json.Bad { .. } => std.sys.Stdio.eprintln("favorites: could not save imported Kit stars (nested too deep)"),
+        }
+    }
+    merged
 }
 
 /// `default` first, then every named list, with how many each holds.
-pub fn star_lists(p: Place) -> Vec<StarList> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+pub fn star_lists(p: Place) -> Vec<StarList> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
     let names: Vec<str> = ["default"]
     for entry in listed(js.path.resolve(p.root, "favorites")) {
         if !entry.name.ends_with(".json") { continue }
@@ -101,29 +139,35 @@ pub fn mark_starred(mut xs: Vec<Entry>, s: Stars) {
 
 /// Stars or unstars; answers which of `wanted` were starred before.
 pub fn set_stars(p: Place, list: str, wanted: Vec<Star>, on: bool) -> Vec<bool>
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Broken } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Broken } {
     let file = star_file(p, list)
     let lock = "$file.lock"
     try {
         std.sys.Fs.make_dir_all(js.path.parent(file))?
         take_lock(lock)?
         defer files.remove_quiet(lock)
-        let all = stored(p, list)?
+        let base = stored(p, list)?
+        let all = with_kit(p, list, base).0
         let had: Vec<bool> = [all.has(star) for star in wanted]
         for star in wanted {
             if star.is_sound { put_star(mut all.sounds, star.id, on) } else { put_star(mut all.effects, star.id, on) }
         }
-        let o = std.json.object()
-        o.push("sounds", strings(all.sounds))
-        o.push("effects", strings(all.effects))
-        if all.kit_done { o.push("kitStarsImported", std.json.Value.Bool { value: true }) }
-        files.write(file, "${js.stringify(o.finish(), 1)?}\n")?
+        write_stars(file, all)?
         had
     } catch {
         Broken { why } => fail Broken { why: why.clone() },
         std.sys.IoError { kind, path } => fail Broken { why: "$kind: $path" },
         std.json.Bad { .. } => fail Broken { why: "the favourites are nested too deep" },
     }
+}
+
+/// Writes a favourites file as Studio does: one-space indent, a last newline.
+priv fn write_stars(file: str, all: Stars) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError, std.json.Bad } {
+    let o = std.json.object()
+    o.push("sounds", strings(all.sounds))
+    o.push("effects", strings(all.effects))
+    if all.kit_done { o.push("kitStarsImported", std.json.Value.Bool { value: true }) }
+    files.write(file, "${js.stringify(o.finish(), 1)?}\n")?
 }
 
 /// Studio's own lock for these files (`withFileLock` in `sound-kit.mjs`): an empty
@@ -210,6 +254,23 @@ test "a star is kept once, and a take stars its family" {
         let last = Star { is_sound: true, id: "boom" }
         let _ = set_stars(p, "horror", [last], true)?
         assert js.json.get(std.json.Value.parse(files.read(star_file(p, "horror"))?)?, "kitStarsImported") is .Bool(true)
+    }
+}
+
+test "older favourites bring over the kit's tier-1 stars once" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Env.Test, std.sys.Stdio.Null } {
+        std.sys.Fs.make_dir_all("C:\\r\\sound-kit")?
+        std.sys.Fs.make_dir_all("C:\\r\\favorites")?
+        let p = Place { root: "C:\\r", local: "C:\\r\\vault", film: "C:\\r" }
+        std.sys.write_text("C:\\r\\sound-kit\\core.json", "{\"items\":{\"boom\":{\"id\":\"boom\",\"status\":\"core\",\"category\":\"impact\",\"tier\":1},\"thud\":{\"id\":\"thud\",\"status\":\"core\",\"category\":\"impact\"}}}")?
+        std.sys.write_text("C:\\r\\favorites\\default.json", "{\"sounds\":[\"old\"],\"effects\":[]}")?
+        let s = stars(p, "default")
+        assert s.sounds == ["old", "boom"] && s.kit_done
+        let saved = std.json.Value.parse(files.read(star_file(p, "default"))?)?
+        assert js.json.get(saved, "kitStarsImported") is .Bool(true)
+        assert stars(p, "default").sounds == ["old", "boom"]
+        let _ = set_stars(p, "default", [Star { is_sound: true, id: "new" }], true)?
+        assert stars(p, "default").sounds == ["old", "boom", "new"]
     }
 }
 

@@ -29,7 +29,8 @@ priv fn work(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std
     let given = args.read(args.Rules { help: HELP, options: ["--verify", "--minutes N"], words: .Some(0) }, argv)?
     let minutes = if given.value("--minutes") is .Some(text) { args.number("--minutes", text, args.Range { min: 1.0, max: 180.0 })? } else { 60.0 }
     let root = repo.root() catch { m => fail stop(m.text()) }
-    let v = vault.open(root) catch { e => fail stop(e.why) }
+    let here = std.sys.Fs.resolve(".") ?? root.clone()
+    let v = vault.open_in(root, here) catch { e => fail stop(e.why) }
     let home = js.path.resolve(v.local, "openfilm")
     let sounds = js.path.resolve(v.local, "sound")
     try {

@@ -12,7 +12,6 @@ import sharp from "sharp";
 import {
   type ClipFacts,
   clipFacts,
-  factsLine,
   type RigNode,
   rigClipFacts,
   type RigTrack,
@@ -401,52 +400,3 @@ async function fbxParts(path: string): Promise<ModelParts> {
 
 export const modelParts = (path: string): Promise<ModelParts> =>
   /\.fbx$/i.test(path) ? fbxParts(path) : gltfParts(path);
-
-const metres = (size: Size | null, rigged: boolean) =>
-  size ? `${size.join(" x ")} m` : rigged ? "rigged" : "no geometry";
-
-const boundsNote = (min: Size | null, max: Size | null) =>
-  min && max ? ` at [${min.join(", ")}]..[${max.join(", ")}]` : "";
-
-export function partsText(model: ModelParts, limit = 80): string {
-  const rigged = model.skins.length > 0;
-  const shared = new Map<string, number>();
-  for (const part of model.parts) shared.set(part.name, (shared.get(part.name) ?? 0) + 1);
-  const shown = model.parts.slice(0, limit);
-  const namesHint = rigged
-    ? "(names as three.js gives them: getObjectByName):"
-    : "(names as three.js gives them: pass to pickPart / getObjectByName):";
-  return [
-    model.parts.length
-      ? `${model.parts.length} named parts, whole model ${metres(model.size, rigged)}${boundsNote(model.min, model.max)} ${namesHint}`
-      : "",
-    ...shown.map((part) => {
-      const twins = shared.get(part.name)!;
-      return `  ${part.name}  ${metres(part.size, rigged)}${boundsNote(part.min, part.max)}${part.meshes > 1 ? `, ${part.meshes} meshes` : ""}${twins > 1 ? ` (${twins} parts share this name: three.js adds _1, _2 in load order, so pick one by its position)` : ""}`;
-    }),
-    model.parts.length > limit
-      ? `  and ${model.parts.length - limit} more: --all lists every part`
-      : "",
-    model.materials.length ? `${model.materials.length} materials:` : "",
-    ...model.materials.map(
-      (material) =>
-        `  ${material.name || "(unnamed)"}  ${material.maps.length ? material.maps.join(", ") : "flat colour, no textures"}`,
-    ),
-    ...new Set(
-      model.skins.map((skin) => `skin: ${skin.joints} bones, root ${skin.root || "(unnamed)"}`),
-    ),
-    model.shapes > 0 || (rigged && model.parts.length > 0) ? `shapes: ${model.shapes}` : "",
-    model.clips.length ? `${model.clips.length} clips:` : "no clips",
-    ...model.clips.map(
-      (clip) =>
-        `  ${clip.name}  ${clip.seconds} s${clip.facts ? `  (${factsLine(clip.facts)})` : ""}`,
-    ),
-    ...(model.tris !== undefined
-      ? [
-          `mesh: ${model.tris} tris${model.uvs?.length ? `, UVs ${model.uvs.join(", ")}` : ""}${model.quantized?.length ? `, quantized ${model.quantized.join(", ")}` : ""}${model.textureMB !== undefined ? `, decoded textures ~${model.textureMB.toFixed(1)} MB` : ""}`,
-        ]
-      : []),
-  ]
-    .filter(Boolean)
-    .join("\n");
-}

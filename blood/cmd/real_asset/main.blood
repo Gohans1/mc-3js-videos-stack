@@ -1,0 +1,159 @@
+/// `mc real-asset`: reads the words and starts the command they name.
+namespace real_asset
+
+const OPTIONS: str = "--source SOURCE|--type TYPE|--kind TYPE|-n COUNT|--limit COUNT|--res RES|--as NAME|--dir DIR|--film PATH|--from PATH|--skip-fab|--part ID|--json|--allow-share-alike|--in-place|--slim|--skip-existing|--dry-run|--dry|--force|--used|--look|--again|--all|--out PATH|--no-render|--max-size PX|--max-data-size PX|--triangles N|--ktx2|--keep-raw-manifest|--keep-raw PATTERNS"
+/// What a run works with.
+pub struct Desk {
+    v: vault.Vault
+    /// The downloads every film shares.
+    shelf: str
+    /// The Mixamo clips.
+    motion: str
+    /// The folder of the caller.
+    here: str
+}
+
+/// The words, checked.
+pub struct Asked {
+    /// As typed, for the hint that hands the command back.
+    argv: Vec<str>
+    given: args.Given
+    command: str
+    rest: Vec<str>
+    json: bool
+}
+
+/// The last value given to `flag`: a flag typed twice counts as typed last.
+pub fn Asked.value(a: Asked, flag: str) -> Option<str> {
+    let all = a.given.values(flag)
+    if all.is_empty() { .None } else { .Some(all[all.len() - 1].clone()) }
+}
+
+pub fn Asked.has(a: Asked, flag: str) -> bool { a.given.has(flag) }
+
+/// `--type`, or its other name `--kind`.
+pub fn Asked.kind(a: Asked) -> Option<str> { if a.value("--type") is .Some(kind) { .Some(kind) } else { a.value("--kind") } }
+
+/// A wrong word or a missing condition.
+priv fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
+
+priv fn broken(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
+
+/// A file that could not be read or written.
+priv fn unread(e: std.sys.IoError) -> args.Halt { broken("${e.path}: ${e.kind.message()}") }
+
+/// Whether `word` is one of `all`, which are written with a space between them.
+priv fn one_of(word: str, all: str) -> bool { all.split(" ").contains(word) }
+
+priv fn json<T: std.Json>(x: T) -> str { "${js.stringify(x, 2) ?? "null"}\n" }
+
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+priv fn is_folder(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.stat(path)?.kind == .Dir } catch { std.sys.IoError { .. } => false } }
+
+priv fn read(argv: Vec<str>) -> Asked needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let options = [option.clone() for option in OPTIONS.split("|")]
+    let words: Option<u64> = if argv.contains("get") { .None } else { .Some(16) }
+    let given = args.read(args.Rules { help: HELP, options, words }, argv)?
+    let rest = given.words.clone()
+    let command = if rest.is_empty() { "" } else { rest.remove(0) ?? "" }
+    let a = Asked { argv: argv.clone(), command, rest, json: given.has("--json"), given }
+    if a.value("--type").is_some() && a.value("--kind").is_some() { fail wrong("pass --type or --kind, not both") }
+    let got = std.text.join(a.rest, " ")
+    match a.command {
+        "credits" | "unused" | "prune" => if !a.rest.is_empty() { fail wrong("${a.command} takes no words, got $got") },
+        "stock" => if a.rest.len() > 1 { fail wrong("stock takes one list file, got $got") },
+        "info" => if a.rest.len() > 1 { fail wrong("info takes one id, got $got") },
+        "get" => if a.rest.len() > 1 && a.value("--as").is_some() { fail wrong("--as names one asset: get those ids one at a time") },
+        _ => {}
+    }
+    a
+}
+
+priv fn desk() -> Desk needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let root = repo.root() catch { m => fail wrong(m.text()) }
+    let v = vault.open(root) catch { vault.Broken { why } => fail broken(why) }
+    let here = std.sys.Fs.resolve(".") catch { e => fail unread(e) }
+    Desk { shelf: js.path.join(v.external, "real"), motion: js.path.join(v.local, "motion\\mixamo"), here, v }
+}
+
+/// The folder of `--film`, or the one the caller is in.
+priv fn film_dir(a: Asked, d: Desk) -> str needs { std.sys.Env, std.sys.Fs } fails { args.Halt } {
+    film.need_quiet(.Some(js.path.resolve(d.here, a.value("--film") ?? "."))) catch { film.Stop { code, message } => fail args.Halt { code, err: "$message\n" } }
+}
+
+/// The file a word names: from here, or in the film's public folder.
+priv fn asset_file(a: Asked, d: Desk, file: str) -> str needs { std.sys.Fs } {
+    let base = js.path.resolve(d.here, a.value("--film") ?? ".")
+    let first = js.path.resolve(base, file)
+    if is_there(first) { return first }
+    let public = js.path.resolve(js.path.resolve(base, "assets/public"), file)
+    if is_there(public) { public } else { first }
+}
+
+priv fn run(a: Asked, d: Desk) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    match a.command {
+        "credits" => credits_command(a, d)?
+        "unused" | "prune" => unused_command(a, d)?
+        "shelf" => shelf_command(a, d)?
+        "sun" => sun_command(a, d)?
+        "search" => search_command(a, d)?
+        "info" => info_command(a, d)?
+        "pack" => if (a.rest.get_cloned(0) ?? "") == "install" { install_command(a, d)? } else { pack_command(a, d)? }
+        "facts" => facts_command(a, d)?
+        "parts" => parts_command(a, d)?
+        "check" => check_command(a, d)?
+        "pack-surface" => pack_surface_command(a, d)?
+        "compress" => compress_command(a, d)?
+        "metalrough" => metal_rough_command(a, d)?
+        "login" => login_command(a, d)?
+        "get" => get_command(a, d)?
+        "stock" => stock_command(a, d)?
+        "" => fail args.Halt { code: 2, err: "${HELP.trim()}\n" }
+        other => fail wrong("no $other: login, search, info, get, stock, shelf, facts, parts, check, pack, pack-surface, compress, metalrough, unused, prune, credits or sun (--help for everything)")
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    let argv = std.os.args()
+    try {
+        let said = if (argv.get_cloned(0) ?? "") == "eval:shelf" { score_command([argv[i].clone() for i in 1..argv.len()], desk()?)? } else { provide { web.Net.Curl, std.tasks.PoolTasks } { run(read(argv)?, desk()?)? } }
+        std.sys.Stdio.write_out(said)?
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}
+
+/// What the tests write as JSON.
+priv fn doc(text: str) -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
+
+/// A repository, a shelf and films in memory.
+priv fn desk_with(rows: Vec<(str, str)>) -> Desk needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, vault.Broken } {
+    for dir in ["C:\\ext", "C:\\r"] { std.sys.Fs.make_dir_all(dir)? }
+    std.sys.write_text("C:\\r\\vault.json", "{\"root\":\"./vault\",\"externalRoot\":\"C:/ext\",\"requiredFiles\":[]}")?
+    for (path, text) in rows {
+        std.sys.Fs.make_dir_all(js.path.parent(path))?
+        std.sys.write_text(path, text)?
+    }
+    Desk { shelf: "C:\\ext\\real", motion: "C:\\r\\vault\\motion\\mixamo", here: "C:\\r", v: vault.open("C:/r")? }
+}
+
+priv fn why_not(argv: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } {
+    match try read(argv) { .Ok(_) => "", .Err(args.Halt { code, err, .. }) => "$code ${err.trim()}" }
+}
+
+test "words that do not go together say so" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        assert why_not(["shelf", "--type", "model", "--kind", "hdri"]) == "2 pass --type or --kind, not both"
+        assert why_not(["credits", "a", "b"]) == "2 credits takes no words, got a b"
+        assert why_not(["stock", "a", "b"]) == "2 stock takes one list file, got a b"
+        assert why_not(["get", "a", "b", "--as", "c"]) == "2 --as names one asset: get those ids one at a time"
+        assert why_not(["shelf ${"x ".repeat(16)}".split(" ")[i % 2].clone() for i in 0..18]).starts_with("2 one word too many: ")
+        assert why_not([if i == 0 { "get" } else { "x" } for i in 0..40]) == ""
+        let twice = read(["shelf", "-n", "3", "-n", "4", "--kind", "hdri"])?
+        assert twice.value("-n") == Option.Some("4") && twice.kind() == Option.Some("hdri")
+    }
+}

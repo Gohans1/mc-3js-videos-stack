@@ -21,12 +21,19 @@ priv fn nothing(why: str) -> Render { Render { render: .Null, stale: .Null, cuts
 /// The render, clock and known freshness of `video` in the film `project`. Still asks `stale.mjs`, which goes to Blood
 /// with the renderer.
 pub fn render_context(project: str, video: str) -> Render needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    let root = repo.root() ?? return nothing("this repository was not found")
-    let env = try { proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?)? } catch { _ => return nothing("the environment is not UTF-8") }
+    match environment() { .Some(env) => render_context_in(env, project, video), .None => nothing("the environment is not UTF-8") }
+}
+
+/// The environment `render_context_in` starts the program with: it takes the film from its folder.
+pub fn environment() -> Option<Vec<str>> needs { std.sys.Env } { (try proc.env_with(std.sys.EnvPatch.new().unset("LIVE_PROJECT"))).ok() }
+
+/// `render_context` for a task that may not read the environment.
+pub fn render_context_in(env: Vec<str>, project: str, video: str) -> Render needs { std.sys.Fs, std.sys.Process } {
+    let root = (try repo.root()).ok() ?? return nothing("this repository was not found")
     let cmd = std.sys.command("bun")
     cmd.args = [js.path.resolve(root, "packages/live-studio/src/stale.mjs"), js.path.resolve(project, video), "--json"]
     cmd.cwd = project.clone()
-    cmd.env = .Some(env)
+    cmd.env = .Some(env.clone())
     cmd.timeout_ns = TIMELINE_NS
     let done = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => return nothing(kind.message()) }
     if !(done.status is .Code { code: 0 }) { return nothing(if done.timed_out { "stale.mjs took more than 30 seconds" } else { done.stderr.trim().clone() }) }

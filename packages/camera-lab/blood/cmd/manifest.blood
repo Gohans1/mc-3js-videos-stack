@@ -1,0 +1,87 @@
+/// The manifests `public/assets.json` and `public/dances.json`.
+namespace camera_lab
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct AssetCategory {
+    pub id: str
+    pub label: str
+    pub short_label: str
+    pub order: u64
+    pub scale: str
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct AssetMeta {
+    pub id: str
+    pub label: str
+    pub scale: str
+    pub category: str
+    pub subpath: str
+    pub factory: str
+    pub args_literal: str = ""
+    pub has_animation: bool = false
+    @std.Json(omit_empty: true)
+    pub supports_cutaway: Option<bool> = .None
+    @std.Json(omit_empty: true)
+    pub included_item_ids: Vec<str> = []
+    pub tags: Vec<str> = []
+    pub import_snippet: str = ""
+    @std.Json(omit_empty: true)
+    pub hide_studio_floor: Option<bool> = .None
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct AssetsManifest {
+    pub version: u64
+    pub count: u64
+    pub sets_count: u64
+    pub props_count: u64
+    pub categories: Vec<AssetCategory>
+    pub assets: Vec<AssetMeta>
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct DanceCredit {
+    pub title: str
+    pub source: str
+    pub author: str
+    pub url: str
+    pub license: str
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct DanceMeta {
+    pub id: str
+    pub kind: str = "fortnite"
+    pub title: str
+    pub name: str = ""
+    pub aliases: Vec<str> = []
+    pub tier: str = ""
+    pub mood: str = ""
+    pub tags: Vec<str> = []
+    pub signature_moves: str = ""
+    pub duration_sec: f64
+    pub fps: u64
+    pub frames: u64
+    @std.Json(rename: "loop")
+    pub looping: bool
+    @std.Json(omit_empty: true)
+    pub bpm: Option<f64> = .None
+    pub hash: str = ""
+    pub bin_bytes: u64 = 0
+    pub credit: DanceCredit
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct DancesManifest {
+    pub version: u64
+    pub count: u64
+    pub bone_count: u64
+    pub dances: Vec<DanceMeta>
+}

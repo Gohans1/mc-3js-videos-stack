@@ -1,0 +1,160 @@
+/// `/api/films`, the films there are, `/api/folders`, where they are looked for, and `/api/films/{film}/…`: a film's room, its videos and its notes. What waits for a disk, another
+/// program or a lock runs on worker tasks, so the request loop goes on.
+namespace server
+
+const OPERATION: str = "idempotency-key"
+const SMALLEST: u64 = 64
+const LARGEST: u64 = 1024
+
+pub fn add_film_routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+    let wait = http.BodyPlan.Worker {}
+    b.add_with_plan(.Post, "/api/folders", FOLDERS, wait)?
+    let upload = http.BodyPlan.Worker { max_bytes: .Some(MAX_UPLOAD) }
+    b.add_with_plan(.Get, "/api/films", FILM_LIST, wait)?
+    b.add_with_plan(.Get, "/api/films/{film}", FILM_ROOM, wait)?
+    b.add_with_plan(.Get, "/api/films/{film}/facts", FILM_FACTS, wait)?
+    b.add_with_plan(.Get, "/api/films/{film}/preview", FILM_PREVIEW, wait)?
+    b.add_with_plan(.Get, "/api/films/{film}/notes", FILM_NOTES, wait)?
+    b.add_with_plan(.Post, "/api/films/{film}/notes", FILM_NOTE_ADD, upload)?
+    b.add_with_plan(.Post, "/api/films/{film}/notes/{id}", FILM_NOTE_CHANGE, upload)?
+    b.add_with_plan(.Get, "/api/films/{film}/small/{name}", FILM_SMALL, wait)?
+    b.add(.Get, "/api/films/{film}/picture/{name}", FILM_PICTURE)?
+    b.add(.Get, "/api/films/{film}/video", FILM_VIDEO)?
+}
+
+priv fn asked(req: http.Request, key: str) -> str { param_of(query_pairs_of(req) ?? [], key) }
+
+priv fn fresh(move response: http.Response) -> http.Response { response.with_header("cache-control", "no-store") }
+
+/// `"0123…"`, 32 hex digits in quotes; empty without the header, `.None` when it is something else.
+priv fn operation_of(req: http.Request) -> Option<str> {
+    let raw = req.header(OPERATION) ?? return .Some("")
+    if raw.len() != 34 || !raw.starts_with("\"") || !raw.ends_with("\"") { return .None }
+    let id = std.text.lower(raw[1..33])
+    for i in 0..id.len() { let c = id.byte(i); if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') { return .None } }
+    .Some(id)
+}
+
+priv fn trouble(t: films.Trouble) -> http.Response {
+    match t {
+        .Busy => error_response(503, "notes are busy. Retry shortly")
+        .Refused { why } => error_response(409, why)
+        .Disk { why } => error_response(500, why)
+    }
+}
+
+/// Runs a change of the notes in `film`; open pages hear of it.
+priv fn note_answer(film: str, move done: std.Result<(), films.Trouble>) -> http.Response needs { http.SseHub } {
+    if done is .Err(t) { return trouble(t) }
+    let _ = http.SseHub.publish(TOPIC, http.SseFrame { event: "notes", data: std.json.encode(NotesEvent { film: film.clone() }) })
+    http.Response.status(204)
+}
+
+priv fn body_json(req: http.Request) -> Option<std.json.Value> {
+    let text = (try std.bytes.to_str(req.body_bytes())).ok() ?? return .None
+    (try std.json.Value.parse(text)).ok()
+}
+
+priv fn add_note(dir: str, req: http.Request) -> std.Result<(), films.Trouble> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } {
+    let .Some(body) = body_json(req) else { return .Err(.Refused { why: "Malformed JSON" }) }
+    try { films.add(dir, notes.Arrived.read(body)?)?; .Ok(()) } catch {
+        notes.Refused { why } => .Err(.Refused { why: why.clone() }),
+        std.sys.IoError { kind, .. } => .Err(.Disk { why: "the note was not written: $kind" }),
+        t => .Err(t.clone()),
+    }
+}
+
+priv fn change_note(dir: str, id: str, req: http.Request) -> std.Result<(), films.Trouble> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } {
+    let .Some(body) = body_json(req) else { return .Err(.Refused { why: "Malformed JSON" }) }
+    let .Some(operation) = operation_of(req) else { return .Err(.Refused { why: "Invalid note operation ID" }) }
+    try { films.change(dir, id, body, operation)?; .Ok(()) } catch {
+        std.sys.IoError { kind, .. } => .Err(.Disk { why: "the note was not written: $kind" }),
+        t => .Err(t.clone()),
+    }
+}
+
+priv fn small_picture(dir: str, req: http.Request) -> http.Response needs { std.sys.Fs } {
+    let name = req.param(1) ?? ""
+    if !films.is_picture(name) { return error_response(404, "no such picture") }
+    let width = std.num.min(std.num.max(std.num.parse_u64(asked(req, "w")) ?? LARGEST, SMALLEST), LARGEST)
+    match films.small_picture(dir, name, width.to_u32()) {
+        .Some(bytes) => http.Response.bytes(200, bytes).with_content_type("image/jpeg").with_header("cache-control", picture_cache(name))
+        .None => http.Response.empty(303).with_header("location", "../picture/$name")
+    }
+}
+
+/// The picture of a fix may be made again under its name; the others never change.
+priv fn picture_cache(name: str) -> str { if name.contains("_fix") { "private, no-cache" } else { "private, max-age=31536000, immutable" } }
+
+priv fn at_home(gate: server.Gate, req: http.Request) -> bool { gate.at_home(req.header("host") ?? "", req.header("x-forwarded-for").is_some()) }
+
+/// `POST /api/folders`, from this computer only: a device elsewhere must not open more of the disk.
+priv fn folder_answer(repo: str, gate: server.Gate, req: http.Request) -> http.Response needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, http.SseHub } {
+    if !at_home(gate, req) { return error_response(403, "Folders are added and removed on the computer Blood Studio runs on") }
+    let text = (try std.bytes.to_str(req.body_bytes())).ok() ?? return error_response(400, "Malformed JSON")
+    let asked = (try std.json.decode<protocol.FolderChange>(text)).ok() ?? return error_response(422, "Malformed JSON")
+    try {
+        if asked.remove { films.remove_folder(repo, asked.path)? } else { films.add_folder(repo, asked.path)? }
+    } catch {
+        std.sys.IoError { kind, .. } => return error_response(500, "the list of folders was not written: $kind"),
+        t => return trouble(t),
+    }
+    let _ = http.SseHub.publish(TOPIC, http.SseFrame { event: "films", data: "{}" })
+    http.Response.status(204)
+}
+
+/// `env` was read before the workers started, for they may not read it.
+pub layer FilmRoom(repo: str, gate: server.Gate, memory: std.sync.Shared<std.sync.Mutex<films.Memory>>, making: std.sync.Shared<std.sync.Mutex<films.Making>>, env: Vec<str>): http.WorkerHandler
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, http.SseHub }
+{
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        if meta.route_id == FILM_LIST { return reply(fresh(json_response(req, std.json.encode(films.list(repo, at_home(gate, req)))))) }
+        if meta.route_id == FOLDERS { return reply(folder_answer(repo, gate, req)) }
+        let film = req.param(0) ?? ""
+        let .Some(dir) = films.folder(repo, film) else { return reply(error_response(404, "no such film")) }
+        reply(match meta.route_id {
+            FILM_ROOM => fresh(json_response(req, std.json.encode(films.room(film, dir, memory, env))))
+            FILM_FACTS => match films.facts(dir, asked(req, "path")) {
+                .Some(facts) => fresh(http.Response.json(200, facts))
+                .None => error_response(404, "no such video, or no picture in it")
+            }
+            FILM_PREVIEW => {
+                let path = asked(req, "path")
+                match films.version(dir, path) {
+                    .None => error_response(404, "no such video")
+                    .Some(now) => if now == asked(req, "v") {
+                        fresh(http.Response.json(200, protocol.Light { ready: films.light(dir, path, now, making) }))
+                    } else { video_changed() }
+                }
+            }
+            FILM_NOTES => try { fresh(json_response(req, films.notes_json(dir)?)) } catch {
+                std.sys.IoError { kind, .. } => error_response(503, "the notes cannot be read now: $kind")
+            }
+            FILM_NOTE_ADD => note_answer(film, add_note(dir, req))
+            FILM_NOTE_CHANGE => note_answer(film, change_note(dir, req.param(1) ?? "", req))
+            FILM_SMALL => small_picture(dir, req)
+            _ => http.Response.status(404)
+        })
+    }
+}
+
+priv fn video_changed() -> http.Response { error_response(409, "the video changed; load the film again") }
+
+/// `GET /api/films/{film}/video?path=&v=[&light=1]`: the file to play. With its version in the
+/// address a page may keep it for good.
+priv fn video_answer(mut app: server.App, meta: http.RequestMeta, req: http.Request) -> http.Outcome needs { std.sys.Fs } {
+    let path = asked(req, "path")
+    let .Some(dir) = films.folder(app.repo, req.param(0) ?? "") else { return reply(error_response(404, "no such film")) }
+    let .Some(now) = films.version(dir, path) else { return reply(error_response(404, "no such video")) }
+    let wanted = asked(req, "v")
+    if !wanted.is_empty() && wanted != now { return reply(video_changed()) }
+    let file = if asked(req, "light") == "1" { films.light_file(dir, path, now) } else { "$dir/$path" }
+    answer_file(mut app.sending, meta, req, .Ok(file), if wanted.is_empty() { "private, no-cache" } else { "private, max-age=31536000, immutable" })
+}
+
+priv fn picture_answer(mut app: server.App, meta: http.RequestMeta, req: http.Request) -> http.Outcome needs { std.sys.Fs } {
+    let name = req.param(1) ?? ""
+    let .Some(dir) = films.folder(app.repo, req.param(0) ?? "") else { return reply(error_response(404, "no such film")) }
+    if !films.is_picture(name) { return reply(error_response(404, "no such picture")) }
+    answer_file(mut app.sending, meta, req, .Ok("$dir/notes/img/$name"), picture_cache(name))
+}

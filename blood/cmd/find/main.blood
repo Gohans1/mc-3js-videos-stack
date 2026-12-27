@@ -14,7 +14,7 @@ priv struct Stock {
 }
 
 /// Reads everything but props, which takes a walk through the vault's folders.
-priv fn stock(v: vault.Vault, p: entries.Place, list: str) -> Stock needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { entries.Broken } {
+priv fn stock(v: vault.Vault, p: entries.Place, list: str) -> Stock needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { entries.Broken } {
     let made = entries.presets(p)?
     let d = Desk {
         p: entries.Place { root: p.root.clone(), local: p.local.clone(), film: p.film.clone() }, python: python(v)?, lanes: lanes(p)?, fights: entries.fight_words(p)?
@@ -54,8 +54,8 @@ priv fn Stock.take_pool(mut s: Stock, wants: Wants, banned_too: bool) -> Vec<ent
 
 priv fn place() -> (vault.Vault, entries.Place) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let root = try { repo.root()? } catch { repo.Missing { tried } => fail wrong(repo.Missing { tried: tried.clone() }.text()) }
-    let v = vault.open(root) catch { vault.Broken { why } => fail args.Halt { code: 1, err: "$why\n" } }
     let here = std.sys.Fs.resolve(".") catch { std.sys.IoError { path, .. } => fail args.Halt { code: 1, err: "cannot read the folder $path\n" } }
+    let v = vault.open_in(root, here) catch { vault.Broken { why } => fail args.Halt { code: 1, err: "$why\n" } }
     let p = entries.Place { root: js.path.resolve(root, ""), local: v.local.clone(), film: here }
     (v, p)
 }
@@ -135,7 +135,7 @@ priv fn shown(mut s: Stock, a: Asked, ids: Vec<str>, asked: Vec<str>, sources: V
 }
 
 priv fn starred(s: Stock, a: Asked, option: str, asked: Vec<str>, wants: Wants, list: str) -> str
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
     let extra = others(a, [option.clone(), "--kind", "--fav"])
     if !extra.is_empty() { fail wrong("$option takes ids, --kind and --fav <list> only (a comma list for several: $option boom,dissolve); drop $extra") }
     let typed = a.value(option) ?? ""

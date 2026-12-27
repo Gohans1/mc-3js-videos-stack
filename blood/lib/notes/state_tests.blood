@@ -1,0 +1,129 @@
+namespace notes
+
+priv fn json(text: str) -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
+
+priv fn door() -> std.json.Value { json("{\"id\":\"a\",\"text\":\"the door slam is late\"}") }
+
+/// The note after a change that must work.
+priv fn after(row: std.json.Value, step: str, at: str) -> std.json.Value {
+    match try change(row, json(step), at) {
+        .Ok(out) => out
+        .Err(e) => { assert e.why == ""; row.clone() }
+    }
+}
+
+/// Why a change is refused.
+priv fn why(row: std.json.Value, step: str, at: str) -> str {
+    match try change(row, json(step), at) { .Ok(_) => "", .Err(e) => e.why }
+}
+
+const CLAIMED: str = "2026-11-29T01:00:00.000Z"
+
+priv fn fixed(row: std.json.Value, fix: str, at: str) -> std.json.Value { after(after(row, "{\"claim\":true}", CLAIMED), fix, at) }
+
+priv fn member(row: std.json.Value, key: str) -> str { js.stringify(js.json.get(row, key), 0) ?? "" }
+
+test "claim starts one clock, and a fix keeps only that attempt's time" {
+    let (start, end) = ("2026-11-29T01:00:01.250Z", "2026-11-29T01:00:08.500Z")
+    assert why(door(), "{\"fix\":{\"rating\":9}}", end).contains("claim this note first")
+    let n = after(door(), "{\"claim\":true}", start)
+    assert state_of(n) == .Fixing && member(n, "done") == "false"
+    assert why(n, "{\"claim\":true}", end).contains("already being fixed")
+    n = after(n, "{\"fix\":{\"rating\":9}}", end)
+    assert state_of(n) == .Check && !js.json.has(n, "claimedAt")
+    assert member(n, "fixes") == "[{\"what\":\"\",\"at\":\"$end\",\"rating\":9,\"work\":{\"startedAt\":\"$start\",\"elapsedMs\":7250}}]"
+    n = after(n, "{\"review\":{\"fixAt\":\"$end\",\"rating\":5}}", "2026-11-29T01:01:00.000Z")
+    assert state_of(n) == .Open && member(n, "fixes").contains("\"elapsedMs\":7250")
+}
+
+test "release, a question and new words each end a claim" {
+    let n = door()
+    for step in ["{\"release\":true}", "{\"text\":\"move the whole effect\"}", "{\"done\":false}"] {
+        n = after(after(n, "{\"claim\":true}", CLAIMED), step, "2026-11-29T01:00:30.000Z")
+        assert state_of(n) == .Open && !js.json.has(n, "claimedAt")
+    }
+    assert why(n, "{\"release\":true}", "t").contains("no active claim")
+    n = after(after(n, "{\"claim\":true}", CLAIMED), "{\"fix\":{\"ask\":true,\"what\":\"Which part?\"}}", "t")
+    assert state_of(n) == .Asking && member(n, "state") == "\"check\"" && !js.json.has(n, "claimedAt")
+}
+
+test "a fix made under an earlier claim cannot end a new attempt" {
+    let n = after(after(door(), "{\"claim\":true}", CLAIMED), "{\"release\":true}", "t")
+    n = after(n, "{\"claim\":true}", "2026-11-29T01:01:00.000Z")
+    assert why(n, "{\"fix\":{\"rating\":9,\"claimedAt\":\"$CLAIMED\"}}", "t").contains("claim changed")
+    n = after(n, "{\"fix\":{\"rating\":9,\"claimedAt\":\"2026-11-29T01:01:00.000Z\"}}", "2026-11-29T01:01:05.000Z")
+    assert member(n, "fixes").contains("\"elapsedMs\":5000") && !member(n, "fixes").contains("claimedAt")
+}
+
+test "only the creator's check closes a note" {
+    assert why(door(), "{\"approve\":true}", "t1").contains("nothing to approve")
+    let n = fixed(door(), "{\"fix\":{\"rating\":7}}", "t1")
+    assert state_of(n) == .Check && member(n, "done") == "true"
+    n = after(n, "{\"approve\":true}", "t2")
+    assert state_of(n) == .Done && member(n, "approved") == "\"t2\""
+    assert why(n, "{\"fix\":{\"rating\":8}}", "t3").contains("done")
+    // An old script that marks it again changes nothing.
+    assert after(n, "{\"done\":true}", "t3") == n
+}
+
+test "a reference cue is never repaired" {
+    let n = json("{\"id\":\"a\",\"text\":\"x\",\"purpose\":\"reference\"}")
+    for step in ["{\"claim\":true}", "{\"fix\":{\"rating\":9}}", "{\"done\":true}"] { assert why(n, step, "t1").contains("reference cue") }
+}
+
+test "eight sends a fix back with the creator's words, nine closes it" {
+    let n = fixed(door(), "{\"fix\":{\"rating\":7}}", "t1")
+    n = after(n, "{\"review\":{\"fixAt\":\"t1\",\"rating\":8,\"template\":\"transition-timing\",\"text\":\"  Cut one frame later. \"}}", "t2")
+    assert state_of(n) == .Open
+    assert member(n, "asks") == "[{\"text\":\"Review: 8/10. Fix the transition timing. Cut one frame later.\",\"at\":\"t2\"}]"
+    assert member(n, "fixes").contains("\"review\":{\"rating\":8,\"at\":\"t2\",\"template\":\"transition-timing\",\"text\":\"Cut one frame later.\"}")
+    n = after(fixed(n, "{\"fix\":{\"rating\":9}}", "t3"), "{\"review\":{\"fixAt\":\"t3\",\"rating\":9}}", "t4")
+    assert state_of(n) == .Done && member(n, "approved") == "\"t4\""
+}
+
+test "a score counts only for the fix it was given to, and never for a question" {
+    let n = fixed(door(), "{\"fix\":{\"rating\":7}}", "t1")
+    n = fixed(after(n, "{\"again\":\"try a different cut\"}", "t2"), "{\"fix\":{\"rating\":9}}", "t3")
+    assert why(n, "{\"review\":{\"fixAt\":\"t1\",\"rating\":10}}", "t3").contains("changed")
+    n = after(after(n, "{\"again\":\"the sound\"}", "t4"), "{\"fix\":{\"what\":\"the iron door?\",\"ask\":true}}", "t5")
+    assert why(n, "{\"review\":{\"fixAt\":\"t5\",\"rating\":10}}", "t6").contains("question")
+    assert why(n, "{\"approve\":true}", "t6").contains("question")
+    assert why(n, "{\"fix\":{\"rating\":9}}", "t6").contains("your question")
+    assert state_of(after(n, "{\"again\":\"the iron one\"}", "t7")) == .Open
+    for bad in ["{\"review\":{\"rating\":9}}", "{\"review\":{\"fixAt\":\"t5\",\"rating\":0}}", "{\"review\":{\"fixAt\":\"t5\",\"rating\":9,\"template\":\"x\"}}"] { assert !why(n, bad, "t6").is_empty() }
+}
+
+test "a better try replaces the fix that waits and keeps what it does not say" {
+    let n = fixed(door(), "{\"fix\":{\"what\":\"first\",\"rating\":6,\"after\":\"notes/img/a_fix0.jpg\"}}", "2026-11-29T01:00:08.000Z")
+    n = after(n, "{\"fix\":{\"amend\":true,\"what\":\"as it is now\"}}", "t2")
+    let fixes = js.json.list(js.json.get(n, "fixes"))
+    assert fixes.len() == 2 && !js.json.has(fixes[0], "work")
+    assert js.stringify(fixes[1], 0)? == "{\"what\":\"as it is now\",\"at\":\"t2\",\"rating\":6,\"after\":\"notes/img/a_fix0.jpg\",\"work\":{\"startedAt\":\"$CLAIMED\",\"elapsedMs\":8000}}"
+    assert why(door(), "{\"fix\":{\"amend\":true}}", "t").contains("only a fix waiting")
+}
+
+test "notes from before there were states keep their meaning" {
+    assert state_of(json("{\"done\":true}")) == .Done && state_of(json("{\"done\":false}")) == .Open && state_of(json("{\"state\":\"odd\"}")) == .Open
+}
+
+test "what is remembered and learned, and words that changed" {
+    assert why(door(), "{\"learned\":{\"what\":\"x\"}}", "t0").contains("never asked")
+    let n = after(door(), "{\"remember\":\"all\"}", "t1")
+    n = after(n, "{\"learned\":{\"what\":\"slams land on the frame\"}}", "t2")
+    assert member(n, "learned") == "{\"what\":\"slams land on the frame\",\"scope\":\"all\",\"at\":\"t2\"}"
+    assert !js.json.has(after(n, "{\"remember\":null}", "t3"), "remember")
+    n = after(json("{\"text\":\"late\",\"state\":\"done\",\"done\":true}"), "{\"text\":\"later\"}", "t1")
+    assert js.stringify(n, 0)? == "{\"text\":\"later\",\"state\":\"open\",\"done\":false,\"edits\":[{\"at\":\"t1\",\"was\":\"late\"}]}"
+}
+
+test "an unknown change and two at once are refused" {
+    assert why(door(), "{\"frobnicate\":1}", "t").ends_with("got frobnicate")
+    assert why(door(), "{\"done\":true,\"approve\":true}", "t").ends_with("got done, approve")
+}
+
+test "a camera that makes no sense is left out of a fix" {
+    let n = fixed(door(), "{\"fix\":{\"rating\":8,\"cam\":{\"p\":[0,1,2],\"l\":[0,1,0],\"fov\":8.6,\"roll\":1.5}}}", "t1")
+    assert member(n, "fixes").contains("\"cam\":{\"p\":[0,1,2],\"l\":[0,1,0],\"fov\":8.6,\"roll\":1.5}")
+    n = fixed(door(), "{\"fix\":{\"rating\":8,\"cam\":{\"p\":[0,1,2],\"l\":[0,1,0],\"fov\":0.05,\"roll\":3.5}}}", "t1")
+    assert member(n, "fixes").contains("\"cam\":{\"p\":[0,1,2],\"l\":[0,1,0]}")
+}

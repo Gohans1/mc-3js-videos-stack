@@ -93,5 +93,5 @@ Before finalizing:
 - Lighting happens in linear color; picked colors are decoded with `srgbToLinear`.
 - The final color is exposed, tonemapped (per AA sample), then encoded once with `linearToSrgb` and dithered.
 - No sine hashes, no `?:` on structs, no `#version`, no custom uniforms.
-- The bundled shader passes `python3 scripts/glsl_tools.py check` (it compiles with glslangValidator when installed).
+- The bundled shader passes `bun run shader check` (it compiles with glslangValidator when installed).
 - The response explains the knobs a user can tune.

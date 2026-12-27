@@ -9,7 +9,7 @@
 
 ## CLI workflow
 
-Run `bun run shader` from the repo root or any `films/<name>/` folder (never `cd` into the skill folder):
+Run `bun run shader` from the repo root or any `films/<name>/` folder:
 
 ```sh
 bun run shader modules [--json]                 # list all 25 GLSL modules + function counts

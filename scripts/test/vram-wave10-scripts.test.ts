@@ -13,7 +13,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-import { runMediaJob } from "../media/job.mjs";
 import { facePreview } from "../search/face-preview.ts";
 import {
   createWebViewProfile,
@@ -87,11 +86,11 @@ describe("wave10 scripts fixes", () => {
     expect(existsSync(parsed.dir)).toBe(false);
   });
 
-  test("tighten.py and words.py pass -nostdin and bounded timeout to ffmpeg", () => {
+  test("words.py passes -nostdin and a bounded timeout to ffmpeg", () => {
     const py = `
 import json, subprocess, sys
 sys.path.insert(0, ${JSON.stringify(VOICE_DIR)})
-import tighten, words
+import words
 
 calls = []
 def fake_run(cmd, **kwargs):
@@ -102,56 +101,33 @@ def fake_run(cmd, **kwargs):
 
 subprocess.run = fake_run
 import numpy as np
-tighten.os.environ["VOICE_FFMPEG_TIMEOUT_S"] = "inf"
 words.os.environ["VOICE_FFMPEG_TIMEOUT_S"] = "nan"
-inf_defaults = (tighten._ffmpeg_timeout(), words._ffmpeg_timeout())
-tighten.os.environ["VOICE_FFMPEG_TIMEOUT_S"] = "15"
+default = words._ffmpeg_timeout()
 words.os.environ["VOICE_FFMPEG_TIMEOUT_S"] = "15"
-arr1 = tighten.load("fake.wav")
-arr2 = words._load_audio(np, "fake.wav")
+length = len(words._load_audio(np, "fake.wav"))
 
-words_timed_out = False
+timed_out = False
 words.os.environ["VOICE_FFMPEG_TIMEOUT_S"] = "0.25"
 try:
     words._load_audio(np, "slow.wav")
 except subprocess.TimeoutExpired:
-    words_timed_out = True
+    timed_out = True
 
-tighten_exit = None
-tighten.os.environ["VOICE_FFMPEG_TIMEOUT_S"] = "0.25"
-try:
-    tighten.load("slow.wav")
-except SystemExit as exc:
-    tighten_exit = exc.code
-
-print(json.dumps({
-    "calls": calls,
-    "len1": len(arr1),
-    "len2": len(arr2),
-    "words_timed_out": words_timed_out,
-    "tighten_exit": tighten_exit,
-    "inf_defaults": list(inf_defaults),
-}))
+print(json.dumps({"calls": calls, "length": length, "timed_out": timed_out, "default": default}))
 `;
     const run = spawnSync(PYTHON, ["-B", "-c", py], { encoding: "utf8", timeout: 10_000 });
     expect(run.status, run.stderr).toBe(0);
     const parsed = JSON.parse(run.stdout) as {
       calls: [string[], number][];
-      len1: number;
-      len2: number;
-      words_timed_out: boolean;
-      tighten_exit: number;
-      inf_defaults: number[];
+      length: number;
+      timed_out: boolean;
+      default: number;
     };
-    expect(parsed.inf_defaults).toEqual([120, 120]);
+    expect(parsed.default).toBe(120);
     expect(parsed.calls[0]![0]).toContain("-nostdin");
     expect(parsed.calls[0]![1]).toBe(15);
-    expect(parsed.calls[1]![0]).toContain("-nostdin");
-    expect(parsed.calls[1]![1]).toBe(15);
-    expect(parsed.len1).toBe(1);
-    expect(parsed.len2).toBe(1);
-    expect(parsed.words_timed_out).toBe(true);
-    expect(parsed.tighten_exit).toBe(2);
+    expect(parsed.length).toBe(1);
+    expect(parsed.timed_out).toBe(true);
   });
 
   test("facePreview kills Chrome process tree and deletes gohans-face-* folder on failures, keeping faces.png on success", async () => {
@@ -252,7 +228,7 @@ print(json.dumps({
     expect(existsSync(join(folder, "preview.html"))).toBe(false);
   });
 
-  test("tracking.py _load_tapir_frames streams resize without retaining full-res frames and matches reference", () => {
+  test("tracking.py pictures streams resize without retaining full-res frames and matches reference", () => {
     const dir = makeTemp("w10-track-");
     const py = `
 import json, sys, types
@@ -277,14 +253,16 @@ def fake_resize(img, size):
     return img[np.ix_(np.linspace(0, img.shape[0] - 1, h).astype(int), np.linspace(0, img.shape[1] - 1, w).astype(int))]
 
 fake_cv2 = types.SimpleNamespace(COLOR_BGR2RGB=4, imread=fake_imread, cvtColor=fake_cvt_color, resize=fake_resize)
+sys.modules["cv2"] = fake_cv2
+sys.modules["torch"] = types.ModuleType("torch")
 import tracking
 meta = [{"frame": i, "sourceSecond": i * 0.2, "file": f"frame-{i:06d}.png"} for i in range(3)]
-resized, h, w = tracking._load_tapir_frames(fake_cv2, np, frames_dir, meta, 0, [[320.0, 240.0]])
+resized, h, w = tracking.pictures(frames_dir, meta, [[320.0, 240.0]])
 expected_images = [fake_cvt_color(fake_imread(str(frames_dir / row["file"])), 4) for row in meta]
 expected_stack = np.stack([fake_resize(f, (256, 256)) for f in expected_images])
 bad_bounds = False
 try:
-    tracking._load_tapir_frames(fake_cv2, np, frames_dir, meta, 0, [[640.0, 10.0]])
+    tracking.pictures(frames_dir, meta, [[640.0, 10.0]])
 except ValueError:
     bad_bounds = True
 print(json.dumps({"hw": [h, w], "shape": list(resized.shape), "dtype": str(resized.dtype), "exact": bool(np.array_equal(resized, expected_stack)), "bad_bounds": bad_bounds}))
@@ -303,122 +281,5 @@ print(json.dumps({"hw": [h, w], "shape": list(resized.shape), "dtype": str(resiz
     expect(parsed.dtype).toBe("uint8");
     expect(parsed.exact).toBe(true);
     expect(parsed.bad_bounds).toBe(true);
-  });
-
-  test("library.py unlinks .pending PANNs file on replace failure and enforces timeout on foley CLI", () => {
-    const dir = makeTemp("w10-lib-");
-    const libDir = join(dir, "lib");
-    const storageDir = join(dir, "storage");
-    const toolHome = join(dir, "home");
-    const fakePkg = join(dir, "py");
-    mkdirSync(libDir, { recursive: true });
-    mkdirSync(join(toolHome, "models/panns"), { recursive: true });
-    mkdirSync(join(fakePkg, "foley"), { recursive: true });
-    writeFileSync(join(fakePkg, "foley/__init__.py"), "");
-    writeFileSync(
-      join(fakePkg, "foley/cli.py"),
-      "import sys, time\nif 'index' in sys.argv:\n    time.sleep(5)\nprint('{}')\n",
-    );
-
-    const cfgPath = join(dir, "foley.toml");
-    writeFileSync(
-      cfgPath,
-      `[library]\nroot = ${JSON.stringify(libDir)}\n[storage]\ndata_dir = ${JSON.stringify(storageDir)}\n[models]\nenabled = true\n`,
-    );
-
-    const pannsPayload = Buffer.from("panns-weights");
-    const toolsRaw = JSON.parse(readFileSync(join(MEDIA_DIR, "tools.json"), "utf8")) as {
-      foley: { assets: Array<{ path: string; sha256: string }> };
-    };
-
-    const pannsAssets = toolsRaw.foley.assets.filter((a) => a.path.startsWith("models/panns/"));
-    for (const a of pannsAssets) {
-      const p = join(toolHome, a.path);
-      writeFileSync(p, pannsPayload);
-    }
-
-    const outFailPending = join(dir, "out-pending");
-    const pyPending = `
-import json, sys
-from pathlib import Path
-sys.path.insert(0, ${JSON.stringify(MEDIA_DIR)})
-import library
-
-orig_replace = Path.replace
-def fail_replace(self, target):
-    if self.suffix == ".pending":
-        raise OSError("replace failed")
-    return orig_replace(self, target)
-Path.replace = fail_replace
-
-panns_hashes = {
-    ${pannsAssets
-      .map((a) => `${JSON.stringify(a.path)}: ${JSON.stringify(createHash("sha256").update(pannsPayload).digest("hex"))}`)
-      .join(", ")}
-}
-orig_read = Path.read_text
-def patched_read(self, *args, **kwargs):
-    txt = orig_read(self, *args, **kwargs)
-    if self.name == "tools.json":
-        data = json.loads(txt)
-        for asset in data["foley"]["assets"]:
-            if asset["path"] in panns_hashes:
-                asset["sha256"] = panns_hashes[asset["path"]]
-        return json.dumps(data)
-    return txt
-Path.read_text = patched_read
-
-sys.argv = ["library.py", "index", "--config", ${JSON.stringify(cfgPath)}, "--out", ${JSON.stringify(outFailPending)}]
-rc = library.main()
-pending_left = [p.name for p in Path(${JSON.stringify(storageDir)}).rglob("*.pending")]
-print(json.dumps({"rc": rc, "pending_left": pending_left}))
-`;
-    const runPending = spawnSync(PYTHON, ["-B", "-c", pyPending], {
-      cwd: dir,
-      env: { ...process.env, MC_MEDIA_TOOL_HOME: toolHome },
-      encoding: "utf8",
-      timeout: 10_000,
-    });
-    expect(runPending.status, runPending.stderr).toBe(0);
-    const parsedPending = JSON.parse(runPending.stdout.trim().split("\n").pop()!) as {
-      rc: number;
-      pending_left: string[];
-    };
-    expect(parsedPending.rc).toBe(1);
-    expect(parsedPending.pending_left).toEqual([]);
-
-    const cfgNoModels = join(dir, "foley-nomodels.toml");
-    writeFileSync(
-      cfgNoModels,
-      `[library]\nroot = ${JSON.stringify(libDir)}\n[storage]\ndata_dir = ${JSON.stringify(storageDir)}\n[models]\nenabled = false\n`,
-    );
-    const runTimeout = spawnSync(
-      PYTHON,
-      ["-B", join(MEDIA_DIR, "library.py"), "index", "--config", cfgNoModels, "--out", join(dir, "out-timeout")],
-      {
-        cwd: dir,
-        env: { ...process.env, PYTHONPATH: fakePkg, MC_MEDIA_TOOL_HOME: toolHome, MC_MEDIA_TIMEOUT_SECONDS: "0.2" },
-        encoding: "utf8",
-        timeout: 10_000,
-      },
-    );
-    expect(runTimeout.status).toBe(1);
-    expect(runTimeout.stderr).toContain("timed out");
-  }, 15_000);
-
-  test("job.mjs save() unlinks job.json.tmp when renameSync fails", async () => {
-    const out = makeTemp("w10-job-tmp-");
-    const script =
-      'const fs=require("node:fs"),p=require("node:path").join(process.env.MC_MEDIA_RUN_DIR,"job.json");fs.rmSync(p,{force:true});fs.mkdirSync(p);';
-    let threw = false;
-    try {
-      await runMediaJob({ tool: "fixture", out, minutes: 1, command: [process.execPath, "-e", script] });
-    } catch {
-      threw = true;
-    }
-    expect(threw).toBe(true);
-    const runs = readdirSync(out);
-    expect(runs).toHaveLength(1);
-    expect(readdirSync(join(out, runs[0]!)).filter((f) => f.endsWith(".tmp"))).toEqual([]);
   });
 });

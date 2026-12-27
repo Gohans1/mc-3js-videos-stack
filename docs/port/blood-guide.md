@@ -194,7 +194,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
 - a file without a row, and a row without a file;
 - a file of the original that is gone without a word in `docs/port/ledger-removed.tsv`, or whose replacement does not exist;
 - a `blood`, `ts-host` or `keep` file whose replacement is neither Blood nor a file with the same disposition, when no note says how it does the work;
-- `ts-host` or `keep` without a reason, or with the same reason as another file: write what is true of that one file (`createDesk builds three.js Mesh; ..`), not "three.js code" or "hard";
+- `ts-host` or `keep` without a reason, or with the same reason as another file: write what is true of that one file (`createDesk builds three.js Mesh; ..`), not "three.js code" or "hard". Only the owner's decision on Live Studio is shared by many files;
 - `minecraft`, and code marked `data`, `docs` or `delete`, without a reason. An ending the ledger does not know counts as code;
 - `done` while the note says "leave out" or a document names a removed file;
 - a `picture` file whose content differs from the original commit, line endings aside, that is new, or that is gone. Put it back;

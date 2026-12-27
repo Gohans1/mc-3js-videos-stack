@@ -1,5 +1,6 @@
 # `f32(n)`, `i32(x)`, `u64(x)` and `str(n)` as conversions
 
+- **Posted:** https://github.com/anomalyco/blood/issues/2414#issuecomment-8096678430, 26 December 2026 22:33
 - **Comment:** `comment-on: #2414`
 - **Template:** none (a comment)
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026

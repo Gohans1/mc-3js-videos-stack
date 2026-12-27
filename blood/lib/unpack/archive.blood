@@ -144,6 +144,7 @@ pub fn Zip.bytes(z: Zip, entry: Entry) -> Vec<u8> fails { Bad } {
     let map = z.map
     let size = map.len()
     let broken = "${z.label}: truncated zip archive"
+    let corrupt = "${z.label}: corrupt zip entry ${entry.name}"
     if size < 30 || entry.at > size - 30 || map.read_le(entry.at, 4) != LOCAL { fail Bad { why: broken } }
     let start = entry.at + 30 + map.read_le(entry.at + 26, 2) + map.read_le(entry.at + 28, 2)
     if start > size || entry.packed > size - start { fail Bad { why: broken } }
@@ -153,8 +154,9 @@ pub fn Zip.bytes(z: Zip, entry: Entry) -> Vec<u8> fails { Bad } {
         // Deflate makes at most 1032 bytes of one, so a false size cannot ask for all memory.
         if entry.size / 1032 > entry.packed { fail Bad { why: broken } }
         let options = std.compress.deflate.Options { max_out: entry.size, max_blocks: std.u64.MAX, size_hint: entry.size }
-        out = std.compress.deflate.inflate(packed, options) catch { _ => fail Bad { why: broken } }
+        out = std.compress.deflate.inflate(packed, options) catch { _ => fail Bad { why: corrupt } }
     } else { fail Bad { why: "${z.label}: unknown compression type ${entry.method} in ${entry.name}" } }
-    if out.len() != entry.size || std.hash.crc32(out) != entry.crc { fail Bad { why: broken } }
+    if out.len() != entry.size { fail Bad { why: broken } }
+    if std.hash.crc32(out) != entry.crc { fail Bad { why: corrupt } }
     out
 }

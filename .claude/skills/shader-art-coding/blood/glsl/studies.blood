@@ -1,0 +1,236 @@
+namespace glsl
+
+@derive(std.Json)
+pub struct StudyEntry {
+    id: str
+    category: str
+    number: str
+    name: str
+    path: str
+    live: str
+    standalone: bool
+    lines: u64
+    liveLines: u64
+    summary: str
+    tags: Vec<str>
+}
+
+@derive(std.Json)
+pub struct StudiesIndex {
+    source: str
+    license: str
+    count: u64
+    categories: Vec<str>
+    studies: Vec<StudyEntry>
+}
+
+fn skip_study_dir(name: str) -> bool {
+    name == ".git" || name == ".github" || name == "common" || name == "tools" || name == "previews" || name == "node_modules"
+}
+
+fn study_file_ok(name: str) -> bool {
+    if name.len() < 8 || !name.ends_with(".glsl") { return false }
+    let b0 = name.byte(0)
+    let b1 = name.byte(1)
+    if !std.text.is_ascii_digit(b0) || !std.text.is_ascii_digit(b1) { return false }
+    if name.byte(2) != '_' { return false }
+    let stem = name[3..name.len() - 5]
+    if stem.is_empty() { return false }
+    for i in 0..stem.len() {
+        let c = stem.byte(i)
+        if !(std.text.is_ascii_lower(c) || std.text.is_ascii_digit(c) || c == '_') { return false }
+    }
+    true
+}
+
+fn dirs_in(path: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let entries = try { std.sys.Fs.list(path)? } catch { std.sys.IoError { .. } => return out }
+    for e in entries { if e.kind is .Dir { out.push(e.name.clone()) } }
+    out
+}
+
+fn files_in(path: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let entries = try { std.sys.Fs.list(path)? } catch { std.sys.IoError { .. } => return out }
+    for e in entries {
+        if e.kind is .Dir { continue }
+        out.push(e.name.clone())
+    }
+    out
+}
+
+pub fn has_study_glsl_files(studies_dir: str) -> bool needs { std.sys.Fs } {
+    if !files.exists(studies_dir) { return false }
+    for name in dirs_in(studies_dir) {
+        if skip_study_dir(name) { continue }
+        let lib_dir = js.path.join(studies_dir, "$name/lib")
+        if !files.exists(lib_dir) { continue }
+        for f in files_in(lib_dir) {
+            if study_file_ok(f) && !f.starts_with("00_") { return true }
+        }
+    }
+    false
+}
+
+fn count_lines(text: str) -> u64 {
+    if text.is_empty() { return 0 }
+    let end = text.len()
+    if end > 0 && text.byte(end - 1) == '\n' { end -= 1 }
+    if end > 0 && text.byte(end - 1) == '\r' { end -= 1 }
+    let n: u64 = 1
+    for i in 0..end { if text.byte(i) == '\n' { n += 1 } }
+    n
+}
+
+fn humanize_stem(slug: str) -> str {
+    let words: Vec<str> = []
+    for w in slug.split("_") { if !w.is_empty() { words.push(w.clone()) } }
+    if words.is_empty() { return slug.clone() }
+    let first = words[0].clone()
+    let cap = if first.is_empty() { first.clone() } else { "${std.text.upper(first[..1])}${first[1..]}" }
+    let out: Vec<str> = [cap]
+    for i in 1..words.len() { out.push(words[i].clone()) }
+    std.text.join(out, " ")
+}
+
+fn extract_titles(studies_dir: str, category: str) -> Map<str, str> needs { std.sys.Fs } fails { args.Halt } {
+    let map: Map<str, str> = Map.new()
+    let cat_dir = js.path.join(studies_dir, category)
+    if files.exists(cat_dir) {
+        let md_files: Vec<str> = []
+        for f in files_in(cat_dir) {
+            if f == "README.md" { md_files.push(f.clone()); continue }
+            if f.starts_with("gallery-") && f.ends_with(".md") {
+                let mid = f[8..f.len() - 3]
+                let ok = !mid.is_empty()
+                for i in 0..mid.len() { if !std.text.is_ascii_digit(mid.byte(i)) { ok = false } }
+                if ok { md_files.push(f.clone()) }
+            }
+        }
+        md_files.sort()
+        let link_re = matcher("\\[([^\\[\\]\\n]+)\\]\\((?:lib|animated)/(\\d{2}_[a-z0-9_]+)\\.glsl\\)")
+        for md in md_files {
+            let content = read_or_fail(js.path.join(cat_dir, md))?
+            for cap in link_re.captures_all(content) {
+                let title = (cap.text(content, 1) ?? "").trim().clone()
+                let stem = cap.text(content, 2) ?? ""
+                if !title.is_empty() && !stem.is_empty() && !title.starts_with("![") { map.insert(stem, title) }
+            }
+        }
+    }
+    let root_readme = js.path.join(studies_dir, "README.md")
+    if files.exists(root_readme) {
+        let content = read_or_fail(root_readme)?
+        let root_re = matcher("\\[!\\[([^\\]]+)\\]\\([^)]+\\)\\]\\(${category}/(?:lib|animated)/(\\d{2}_[a-z0-9_]+)\\.glsl\\)")
+        for cap in root_re.captures_all(content) {
+            let title = (cap.text(content, 1) ?? "").trim().clone()
+            let stem = cap.text(content, 2) ?? ""
+            if !title.is_empty() && !stem.is_empty() && !map.contains(stem) { map.insert(stem, title) }
+        }
+    }
+    map
+}
+
+fn extract_summary(source: str, fallback: str) -> str {
+    let lines = source.replace("\r\n", "\n").split("\n")
+    let limit = std.num.min(24, lines.len())
+    for i in 0..limit {
+        let line = lines[i].trim()
+        if line.is_empty() || line.starts_with("#version") || line.starts_with("precision ") { continue }
+        if !line.starts_with("//") { break }
+        let slash: u64 = 0
+        while slash < line.len() && line.byte(slash) == '/' { slash += 1 }
+        let text = line[slash..].trim().clone()
+        if text.is_empty() { continue }
+        let lower = std.text.lower(text)
+        if lower.starts_with("credit:") || lower.starts_with("credits:") { continue }
+        let decorative = true
+        for c in text.chars() {
+            if !(c == '=' || c == '-' || c == '*' || c == '#' || c == '_' || c == '~' || c == 0xB7 || c == ' ' || c == '\t') { decorative = false; break }
+        }
+        if decorative { continue }
+        return js.text.take(text, 180)
+    }
+    fallback.clone()
+}
+
+fn extract_tags(category: str, name: str, summary: str) -> Vec<str> {
+    let raw = std.text.lower("$category $name $summary")
+    let url_re = matcher("https?://\\S+")
+    let stripped = ""
+    let at: u64 = 0
+    let url_spans = regex.find_all(url_re, raw)
+    for sp in url_spans.view_of() {
+        stripped.push(raw[at..sp.lo])
+        stripped.push(" ")
+        at = sp.hi
+    }
+    stripped.push(raw[at..])
+    let word_re = matcher("[a-z0-9]+")
+    let set: Vec<str> = []
+    let word_spans = regex.find_all(word_re, stripped)
+    for sp in word_spans.view_of() {
+        let tok = stripped[sp.lo..sp.hi].clone()
+        if tok.len() >= 3 && !set.contains(tok) { set.push(tok) }
+    }
+    set.sort()
+    set
+}
+
+pub fn build_studies_index(studies_dir: str) -> StudiesIndex needs { std.sys.Fs } fails { args.Halt } {
+    let categories: Vec<str> = []
+    let studies: Vec<StudyEntry> = []
+    if files.exists(studies_dir) {
+        let dirs: Vec<str> = []
+        for name in dirs_in(studies_dir) { if !skip_study_dir(name) { dirs.push(name.clone()) } }
+        dirs.sort()
+        for category in dirs {
+            let lib_dir = js.path.join(studies_dir, "$category/lib")
+            if !files.exists(lib_dir) { continue }
+            let glsl_files: Vec<str> = []
+            for f in files_in(lib_dir) { if study_file_ok(f) && !f.starts_with("00_") { glsl_files.push(f.clone()) } }
+            glsl_files.sort()
+            if glsl_files.is_empty() { continue }
+            categories.push(category.clone())
+            let titles = extract_titles(studies_dir, category)?
+            for file in glsl_files {
+                let number = file[..2].clone()
+                let slug = file[3..file.len() - 5].clone()
+                let stem = "${number}_$slug"
+                let rel_path = "$category/lib/$file"
+                let source = read_or_fail(js.path.join(studies_dir, rel_path))?
+                let lines = count_lines(source)
+                let animated_rel = "$category/animated/$file"
+                let standalone = source.trim_start().starts_with("#version") || !files.exists(js.path.join(studies_dir, animated_rel))
+                let live = if standalone { rel_path.clone() } else { animated_rel.clone() }
+                let live_lines = if live == rel_path { lines } else {
+                    let animated = read_or_fail(js.path.join(studies_dir, animated_rel))?
+                    count_lines(animated)
+                }
+                let name = titles.lookup(stem) ?? humanize_stem(slug)
+                let summary = extract_summary(source, name)
+                let tags = extract_tags(category, name, summary)
+                studies.push(StudyEntry {
+                    id: "$category/$number", category: category.clone(), number, name, path: rel_path, live, standalone, lines
+                    liveLines: live_lines, summary, tags
+                })
+            }
+        }
+    }
+    StudiesIndex {
+        source: "https://github.com/gokayfem/glsl-studies"
+        license: "MIT"
+        count: studies.len()
+        categories
+        studies
+    }
+}
+
+pub fn write_studies_index(studies_dir: str) -> StudiesIndex needs { std.sys.Fs } fails { args.Halt, std.sys.IoError, std.json.Bad } {
+    let index = build_studies_index(studies_dir)?
+    let text = "${js.stringify(index, 2)?}\n"
+    std.sys.Fs.make_dir_all(studies_dir)?
+    std.sys.Fs.write(js.path.join(studies_dir, "index.json"), std.bytes.of_str(text))?
+    index
+}

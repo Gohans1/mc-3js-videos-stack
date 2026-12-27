@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ROOT } from "../../../scripts/vault.mjs";
@@ -103,9 +104,14 @@ async function characters(out: Out) {
 }
 
 async function wardrobe(out: Out) {
-  const { findMpfbDataDir, scanMpfbAssets, MPFB_KINDS } = await import("../../../scripts/real-cast/browse.ts");
-  const dir = findMpfbDataDir();
-  if (!dir) {
+  const ask = (...args: string[]) => {
+    const run = spawnSync(join(ROOT, "dist/bin/mc.exe"), ["real-cast", "--assets", ...args, "--json"], { encoding: "utf8", maxBuffer: 64e6 });
+    if (run.error) throw run.error;
+    return run.status === 0 ? JSON.parse(run.stdout) : undefined;
+  };
+  type Garment = { kind: string; name: string; tags: string[]; author: string; license?: string; thumb?: string };
+  const all: { dataDir: string; kinds: { kind: string }[] } | undefined = ask();
+  if (!all) {
     out.problems.push({
       source: "export-wardrobe",
       severity: "warning",
@@ -114,8 +120,8 @@ async function wardrobe(out: Out) {
     });
     return;
   }
-  out.inputs.push(slashed(dir), ...MPFB_KINDS.map((kind) => slashed(join(dir, kind))));
-  for (const asset of scanMpfbAssets(dir).filter((a) => a.ok)) {
+  out.inputs.push(slashed(all.dataDir), ...all.kinds.map(({ kind }) => slashed(join(all.dataDir, kind))));
+  for (const asset of ask("all").items as Garment[]) {
     out.records.push({
       uid: `wardrobe:${asset.kind}/${asset.name}`,
       kind: "wardrobe",
@@ -200,7 +206,7 @@ async function filmProps(out: Out) {
       kind: "prop",
       path: `Assets/Props/Film props/${words(entry.cat)}`,
       title: entry.title,
-      about: entry.about,
+      about: entry.about.match(/^[\w-]+ \(([^)]+)\) via /)?.[1] ?? "",
       origin: "home-made",
       license: "MIT",
       cli: `bun run find --show ${entry.id}`,
@@ -241,33 +247,6 @@ async function takes(out: Out) {
       file: audio,
       facts: facts({ voice: take.voiceName, model: take.modelId, provider: take.provider, seconds: take.durationSeconds }),
       preview: audio && existsSync(audio) ? { audio } : {},
-    });
-  }
-}
-
-async function scripts(out: Out) {
-  const file = repoPath("packages/script-desk/.data/scripts.sqlite");
-  out.inputs.push(file, `${file}-wal`);
-  if (!existsSync(file)) return;
-  const db = new Database(file, { readonly: true });
-  const rows = db.query("select id, title, updatedAt, content from scripts order by updatedAt desc").all() as {
-    id: string;
-    title: string;
-    updatedAt: string;
-    content: string;
-  }[];
-  db.close();
-  for (const row of rows) {
-    const beats = (JSON.parse(row.content) as { beats?: { text?: string }[] }).beats ?? [];
-    out.records.push({
-      uid: `script:${row.id}`,
-      kind: "script",
-      path: "Scripts",
-      title: row.title || row.id,
-      about: beats.map((beat) => beat.text ?? "").join(" ").slice(0, 300),
-      cli: `bun packages/script-desk/cli.ts read ${row.id}`,
-      facts: facts({ beats: beats.length, updated: row.updatedAt }),
-      preview: { loader: "script" },
     });
   }
 }
@@ -382,7 +361,6 @@ const REGISTRIES: Record<string, (out: Out) => Promise<void>> = {
   animals,
   "film-props": filmProps,
   takes,
-  scripts,
   looks,
   "film-stage": filmStage,
   minecraft,

@@ -72,12 +72,13 @@ test "another site may link to the dashboard but not load from it" {
     assert judge(link) == .None
 }
 
-test "a proxied path cannot climb or smuggle a second request" {
-    assert server.safe_proxy_path("")
-    assert server.safe_proxy_path("api/notes/abc%20d")
-    assert !server.safe_proxy_path("api/../x")
-    assert !server.safe_proxy_path("api/%2e%2E/x")
-    assert !server.safe_proxy_path("a b")
-    assert !server.safe_proxy_path("a\r\nhost: x")
-    assert !server.safe_proxy_path("a\\b")
+test "with --lan an address of this computer is a name too, and nobody counts as at home" {
+    let gate = server.Gate { port: 8787, tailnet_name: "pc.tail1.ts.net", lan: true }
+    assert gate.judge(visit(.Get, "192.168.1.20:8787", "", "", "")) == .None
+    assert gate.judge(visit(.Get, "192.168.1.20:80", "", "", "")) == .Some(.UnknownHost)
+    assert gate.judge(visit(.Get, "evil.example:8787", "", "", "")) == .Some(.UnknownHost)
+    assert judge(visit(.Get, "192.168.1.20:8787", "", "", "")) == .Some(.UnknownHost)
+    let own = server.Gate { port: 8787, tailnet_name: "pc.tail1.ts.net" }
+    assert own.at_home("127.0.0.1:8787", false) && own.at_home("LOCALHOST:8787", false)
+    assert !own.at_home("127.0.0.1:8787", true) && !own.at_home("pc.tail1.ts.net:8495", false) && !gate.at_home("127.0.0.1:8787", false)
 }

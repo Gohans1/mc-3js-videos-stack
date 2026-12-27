@@ -117,8 +117,8 @@ priv fn paced(a: Asked) -> Limits fails { args.Halt } {
 
 priv fn desk(a: Asked) -> Desk needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let root = repo.root() catch { m => fail args.Halt { code: 2, err: "${m.text()}\n" } }
-    let v = vault.open(root) catch { vault.Broken { why } => fail args.Halt { code: 1, err: "$why\n" } }
     let here = std.sys.Fs.resolve(".") ?? root.clone()
+    let v = vault.open_in(root, here) catch { vault.Broken { why } => fail args.Halt { code: 1, err: "$why\n" } }
     let own = semantic.settings(v) catch { semantic.Broken { why } => fail usage(why) }
     let file = if a.given.value("--db") is .Some(path) { js.path.resolve(here, path) } else { own.db.clone() }
     if file == own.quota_db { fail usage("Vector database and quota ledger must use separate files") }

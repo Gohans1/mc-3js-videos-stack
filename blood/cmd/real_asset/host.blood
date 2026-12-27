@@ -1,0 +1,12 @@
+/// The parts that stay in JavaScript, each in `scripts/real-asset/host.ts` with its reason. They
+/// take a document on stdin and answer one.
+namespace real_asset
+
+/// Asks the host for `work`. What it prints on stderr is shown.
+priv fn ask_host(root: str, work: str, ask: std.json.Value) -> std.json.Value needs { std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let cmd = std.sys.Command { program: "bun", args: [js.path.join(root, "scripts/real-asset/host.ts"), work.clone()], cwd: "", stdout: .Capture, stderr: .Inherit, timeout_ns: 0 }
+    let done = proc.feed(cmd, js.stringify(ask, 0) ?? "null") catch { e => fail broken("bun did not run (${e.kind})") }
+    let answer = std.json.Value.parse(done.stdout) catch { _ => fail broken("scripts/real-asset/host.ts $work ended with ${proc.exit_code(done.status)} and no answer") }
+    if js.json.str(answer, "error") is .Some(why) { if js.json.truthy(js.json.get(answer, "usage")) { fail wrong(why) } else { fail broken(why) } }
+    js.json.get(answer, "answer")
+}

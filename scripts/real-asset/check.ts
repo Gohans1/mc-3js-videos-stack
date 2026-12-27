@@ -25,7 +25,7 @@ import {
   tileEdge,
   writeColourMapSheet,
 } from "./colour-maps";
-import { gltfPieceLayout } from "./fab";
+import { gltfPieceLayout } from "./gltf-pieces";
 import { SPEC_GLOSS, UNLIT } from "./glb";
 import { modelParts } from "./parts";
 import { CHROME_HYGIENE_ARGV, createWebViewProfile, removeProfileDir } from "../webview-profile.ts";
@@ -2233,34 +2233,4 @@ export async function checkModel(
   }
   report.next = nextAction(report);
   return report;
-}
-
-export function checkText(report: ModelCheckReport): string {
-  const dims = report.size
-    ? `${report.size.join(" x ")} m`
-    : report.skins
-      ? "rigged"
-      : "no geometry";
-  const bounds =
-    report.min && report.max ? ` at [${report.min.join(", ")}]..[${report.max.join(", ")}]` : "";
-  const status = !report.ok
-    ? "FAIL"
-    : report.warnings.length
-      ? `WARN (${report.warnings.length})`
-      : "OK";
-  const instNote =
-    report.drawnTriangles !== undefined && report.drawnTriangles !== report.triangles
-      ? `, ${report.drawnTriangles.toLocaleString("en-US")} drawn tris (${report.drawnPrimitives ?? 0} prims)`
-      : "";
-  const lines = [
-    `${status}  ${basename(report.file)}  (${report.fileMB} MB)`,
-    `size: ${dims}${bounds}`,
-    `mesh: ${report.triangles.toLocaleString("en-US")} tris${instNote}, ${report.meshes} mesh(es), ${report.parts} part(s), layout ${report.layout}${report.skins ? `, ${report.skins} skin(s), ${report.shapes} shape(s)` : ""}${report.clips ? `, ${report.clips} clip(s)` : ""}`,
-    `materials: ${report.materials} (${report.texturedMaterials} textured)${report.maxTexPx ? `, max texture ${report.maxTexPx}px (~${report.vramMB} MB VRAM)` : ""}`,
-    ...report.warnings.map((w) => `  [${w.severity.toUpperCase()} ${w.code}] ${w.message}`),
-    ...(report.sheet ? [`sheet: ${report.sheet}`] : []),
-    ...(report.mapSheet ? [`colour maps: ${report.mapSheet}`] : []),
-    `next: ${report.next}`,
-  ];
-  return lines.join("\n");
 }

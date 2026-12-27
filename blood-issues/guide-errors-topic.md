@@ -1,5 +1,6 @@
 # [compiler] Let `blood guide` answer "what does this diagnostic code mean?"
 
+- **Posted:** https://github.com/anomalyco/blood/issues/7813, 26 December 2026 23:00
 - **Labels:** enhancement
 - **Template:** feature_request.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026

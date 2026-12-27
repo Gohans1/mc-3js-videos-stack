@@ -1,0 +1,327 @@
+namespace viewer
+
+fn member(manifest: std.json.Value, key: str, fallback: std.json.Value) -> std.json.Value {
+    if js.json.has(manifest, key) { js.json.get(manifest, key) } else { fallback }
+}
+
+fn scene_obj(scene: Map<str, std.json.Value>) -> std.json.Value {
+    let pairs: Vec<(str, std.json.Value)> = []
+    for k in scene.keys() { pairs.push((k.clone(), scene.lookup(k) ?? .Null)) }
+    py.object(pairs)
+}
+
+fn scene_str(scene: Map<str, std.json.Value>, key: str) -> str {
+    match scene.lookup(key) ?? .Null { .Str(text) => text.clone(), _ => "" }
+}
+
+fn grid_value() -> std.json.Value {
+    py.object([
+        ("width", py.int(256)), ("height", py.int(144)), ("format", py.string("RGBA32F")), ("filter", py.string("NEAREST")), ("pingPong", py.truth(true))
+    ])
+}
+
+fn pipeline_stage(shaders: Vec<(str, str)>, stage_name: str, reads: Vec<(str, str)>, write: str) -> std.json.Value {
+    let source = ""
+    for s in shaders { if s.0 == stage_name { source = s.1.clone() } }
+    py.object([
+        ("name", py.string(stage_name))
+        ("source", py.string(source))
+        ("reads", py.object([(r.0.clone(), py.string(r.1)) for r in reads]))
+        ("write", py.string(write))
+        ("preserveAlpha", py.truth(true))
+    ])
+}
+
+fn pipeline_scene(name: str, shaders: Vec<(str, str)>) -> Map<str, std.json.Value> fails { args.Halt } {
+    if name != "tidal-inlet" { fail args.Halt { code: 1, err: "Unknown pipeline scene: $name\n" } }
+    let image = ""
+    for s in shaders { if s.0 == "image" { image = s.1.clone() } }
+    let scene: Map<str, std.json.Value> = Map.new()
+    scene.insert("kind", py.string("pipeline"))
+    scene.insert("image", py.string(image))
+    scene.insert("displayReads", py.object([("iChannel0", py.string("state.curr")), ("iChannel1", py.string("diag.curr"))]))
+    scene.insert("targets", py.object([("state", grid_value()), ("flux", grid_value()), ("diag", grid_value())]))
+    scene.insert("passes", py.array([
+        pipeline_stage(shaders, "flux", [("iChannel0", "state.prev"), ("iChannel1", "flux.prev"), ("iChannel2", "diag.prev")], "flux.curr")
+        pipeline_stage(shaders, "state", [("iChannel0", "state.prev"), ("iChannel1", "flux.curr"), ("iChannel2", "diag.prev")], "state.curr")
+        pipeline_stage(shaders, "diag", [("iChannel0", "state.prev"), ("iChannel1", "state.curr"), ("iChannel2", "flux.curr"), ("iChannel3", "diag.prev")], "diag.curr")
+    ]))
+    scene.insert("clock", py.object([("fixedDt", py.real(0.008)), ("substepsPerFrame", py.int(4)), ("maxFrameDt", py.real(0.05))]))
+    scene.insert("hint", py.string("256 × 144 RGBA32F shallow-water tidal inlet & liftable sluice gate. Adjust knobs and press Reset for initial modes."))
+    scene
+}
+
+fn preset_labels(source: str, key: str, levels: Vec<i64>) -> Vec<(str, std.json.Value)> {
+    let legend_re = glsl.matcher("(?m)^[ \\t]*#define\\s+$key\\s+\\d+[^\\n]*?//([^\\n]+)")
+    let entry_re = glsl.matcher("^\\s*(\\d+)\\s+(.+)$")
+    let out: Vec<(str, std.json.Value)> = []
+    let legend = legend_re.captures(source)
+    if legend is .Some(cap) {
+        let text = cap.text(source, 1) ?? ""
+        if text.contains("|") {
+            for part in text.split("|") {
+                if entry_re.captures(part) is .Some(e) {
+                    let num = std.num.parse_i64(e.text(part, 1) ?? "0") ?? 0
+                    if levels.contains(num) {
+                        let label = (e.text(part, 2) ?? "").trim().clone()
+                        if !label.is_empty() {
+                            let first = js.text.take(label, 1)
+                            out.push(("$num", py.string("${std.text.upper(first)}${label[first.len()..]}")))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+fn display_options(mut scene: Map<str, std.json.Value>) {
+    if !scene.contains("image") || scene.contains("modes") { return }
+    let src = scene_str(scene, "image")
+    let mode_re = glsl.matcher("#(?:el)?if\\s+DEBUG_MODE\\s*==\\s*(\\d+)")
+    let modes: Vec<i64> = []
+    for cap in mode_re.captures_all(src) {
+        let n = std.num.parse_i64(cap.text(src, 1) ?? "0") ?? 0
+        if !modes.contains(n) { modes.push(n) }
+    }
+    let sorted_modes: Vec<i64> = []
+    for m in modes { sorted_modes.push(m) }
+    if !sorted_modes.contains(0) { sorted_modes.push(0) }
+    sorted_modes.sort()
+    scene.insert("modes", py.array([py.int(m) for m in sorted_modes]))
+    scene.insert("labels", py.object(preset_labels(src, "DEBUG_MODE", modes)))
+    let default_re = glsl.matcher("(?m)^[ \\t]*#define\\s+QUALITY\\s+(\\d+)\\b")
+    if default_re.captures(src) is .Some(def) {
+        let quality = std.num.parse_i64(def.text(src, 1) ?? "0") ?? 0
+        let variant_re = glsl.matcher("//\\s*@variant\\s+QUALITY=(\\d+)\\b")
+        let levels: Vec<i64> = []
+        for cap in variant_re.captures_all(src) {
+            let n = std.num.parse_i64(cap.text(src, 1) ?? "0") ?? 0
+            if !levels.contains(n) { levels.push(n) }
+        }
+        if !levels.is_empty() {
+            if !levels.contains(quality) { levels.push(quality) }
+            levels.sort()
+            scene.insert("quality", py.int(quality))
+            scene.insert("levels", py.array([py.int(n) for n in levels]))
+            if scene.contains("title") {
+                scene.insert("qualityLabels", py.object(preset_labels(src, "QUALITY", levels)))
+            }
+        }
+    }
+}
+
+fn sorted_files(dir: str, ext: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => return out }
+    for e in entries {
+        if e.kind is .Dir { continue }
+        if e.name.ends_with(ext) { out.push(e.name.clone()) }
+    }
+    out.sort()
+    out
+}
+
+fn sorted_dirs(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => return out }
+    for e in entries { if e.kind is .Dir { out.push(e.name.clone()) } }
+    out.sort()
+    out
+}
+
+fn custom_renderers(skill_dir: str) -> (Vec<(str, Map<str, std.json.Value>)>, str) needs { std.sys.Fs } fails { args.Halt } {
+    let scenes: Vec<(str, Map<str, std.json.Value>)> = []
+    let scripts: Vec<str> = []
+    let mp_root = js.path.join(skill_dir, "multipass")
+    for folder_name in sorted_dirs(mp_root) {
+        let folder = js.path.join(mp_root, folder_name)
+        if !files.exists(js.path.join(folder, "renderer.js")) { continue }
+        let manifest: std.json.Value = if files.exists(js.path.join(folder, "manifest.json")) {
+            let text = glsl.read_or_fail(js.path.join(folder, "manifest.json"))?
+            try { std.json.Value.parse(text)? } catch { std.json.Bad { .. } => fail args.Halt { code: 1, err: "manifest.json is not JSON\n" } }
+        } else { py.object([]) }
+        let shaders: Vec<(str, std.json.Value)> = []
+        for ext in [".glsl", ".vert", ".frag"] {
+            for name in sorted_files(folder, ext) {
+                shaders.push((name.clone(), py.string(glsl.read_or_fail(js.path.join(folder, name))?)))
+            }
+        }
+        let js_files: Vec<str> = []
+        for name in sorted_files(folder, ".js") { if name != "renderer.js" { js_files.push(name.clone()) } }
+        js_files.push("renderer.js")
+        for name in js_files {
+            let code = glsl.read_or_fail(js.path.join(folder, name))?
+            scripts.push("(function(){\n$code\n})();")
+        }
+        let scene: Map<str, std.json.Value> = Map.new()
+        scene.insert("kind", py.string("custom"))
+        scene.insert("renderer", member(manifest, "renderer", py.string(folder_name)))
+        scene.insert("time", member(manifest, "time", py.int(0)))
+        scene.insert("modes", member(manifest, "modes", py.array([py.int(0)])))
+        scene.insert("modeNames", member(manifest, "modeNames", py.object([])))
+        scene.insert("paths", member(manifest, "paths", py.array([py.string("still"), py.string("strafe"), py.string("wind-only"), py.string("disocclusion"), py.string("cut")])))
+        scene.insert("defaultPath", member(manifest, "defaultPath", py.string("still")))
+        scene.insert("cameraRig", member(manifest, "cameraRig", py.object([])))
+        scene.insert("seed", member(manifest, "seed", py.int(1337)))
+        scene.insert("knobs", member(manifest, "knobs", py.array([])))
+        scene.insert("hint", member(manifest, "hint", py.string("")))
+        scene.insert("manifest", manifest)
+        scene.insert("shaders", py.object(shaders))
+        scenes.push((folder_name.clone(), scene))
+    }
+    (scenes, std.text.join(scripts, "\n"))
+}
+
+fn render_time(source: str) -> Option<std.json.Value> {
+    let .Some(cap) = glsl.matcher("@render time=([\\d.]+)").captures(source) else { return .None }
+    .Some(py.real(std.num.parse_f64(cap.text(source, 1) ?? "0") ?? 0.0))
+}
+
+fn gallery_scenes(lib: glsl.Library, skill_dir: str) -> (Vec<(str, Map<str, std.json.Value>)>, str) needs { std.sys.Fs } fails { args.Halt } {
+    let scenes: Vec<(str, Map<str, std.json.Value>)> = []
+    let tpl_dir = js.path.join(skill_dir, "templates")
+    for name in sorted_files(tpl_dir, ".glsl") {
+        let source = glsl.read_or_fail(js.path.join(tpl_dir, name))?
+        let stem = name[..name.len() - 5].clone()
+        let scene: Map<str, std.json.Value> = Map.new()
+        scene.insert("image", py.string(glsl.bundle_source(lib, source, false)))
+        scene.insert("time", render_time(source) ?? py.int(0))
+        scenes.push((stem, scene))
+    }
+    for i in 0..scenes.len() {
+        if scenes[i].0 == "lensed-disk" {
+            let image = scene_str(scenes[i].1, "image")
+            scenes[i].1.insert("kind", py.string("transfer"))
+            scenes[i].1.insert("buffer", py.string(image.replace("#define DISK_PASS 0", "#define DISK_PASS 1")))
+            scenes[i].1.insert("cachedImage", py.string(image.replace("#define DISK_PASS 0", "#define DISK_PASS 2")))
+        }
+        if scenes[i].0 == "salt-marsh" { scenes[i].1.insert("kind", py.string("salt-marsh")) }
+    }
+    for scene in glsl.multipass_sources(lib, skill_dir)? {
+        if scene.kind == "pipeline" {
+            scenes.push((scene.name.clone(), pipeline_scene(scene.name, scene.stages)?))
+        } else if scene.kind == "temporal" {
+            let s: Map<str, std.json.Value> = Map.new()
+            s.insert("kind", py.string(scene.kind))
+            for stage in scene.stages {
+                if stage.0 == "image" { s.insert("image", py.string(stage.1)) }
+                if stage.0 == "buffer-a" { s.insert("bufferA", py.string(stage.1)) }
+                if stage.0 == "buffer-b" { s.insert("bufferB", py.string(stage.1)) }
+                if stage.0 == "buffer-c" { s.insert("bufferC", py.string(stage.1)) }
+            }
+            s.insert("paths", py.array([py.string("still"), py.string("strafe"), py.string("wind-only"), py.string("disocclusion"), py.string("cut")]))
+            s.insert("defaultPath", py.string("still"))
+            s.insert("cameraRig", py.object([
+                ("heroRo", py.array([py.real(0.0), py.real(0.72), py.real(3.4)]))
+                ("heroTa", py.array([py.real(0.0), py.real(0.24), py.real(-0.4)]))
+                ("fov", py.real(44.0))
+                ("roll", py.real(0.0))
+                ("strafeAmp", py.array([py.real(0.75), py.real(0.04), py.real(0.12)]))
+                ("strafeFreq", py.real(1.2))
+                ("disoccludeStart", py.array([py.real(-0.48), py.real(0.68), py.real(3.3)]))
+                ("disoccludeEnd", py.array([py.real(0.48), py.real(0.68), py.real(3.12)]))
+                ("disoccludePeriod", py.real(3.2))
+                ("cutB", py.object([
+                    ("ro", py.array([py.real(1.55), py.real(1.05), py.real(2.1)]))
+                    ("ta", py.array([py.real(-0.15), py.real(0.25), py.real(-0.3)]))
+                    ("fov", py.real(48.0))
+                    ("roll", py.real(0.0))
+                ]))
+                ("cutPeriod", py.real(0.5))
+                ("near", py.real(0.05))
+                ("far", py.real(200.0))
+            ]))
+            scenes.push((scene.name.clone(), s))
+        } else {
+            let s: Map<str, std.json.Value> = Map.new()
+            s.insert("kind", py.string(scene.kind))
+            let mut_image = ""
+            let mut_buffer = ""
+            let passes: Vec<(str, std.json.Value)> = []
+            for stage in scene.stages {
+                if stage.0 == "image" { mut_image = stage.1.clone() }
+                else if stage.0 == "buffer-a" { mut_buffer = stage.1.clone() }
+                else { passes.push((stage.0.clone(), py.string(stage.1))) }
+            }
+            s.insert("image", py.string(mut_image))
+            s.insert("buffer", py.string(mut_buffer))
+            if render_time(mut_image) is .Some(t) { s.insert("time", t) }
+            if scene.kind == "fluid" { s.insert("passes", py.object(passes)) }
+            scenes.push((scene.name.clone(), s))
+        }
+    }
+    let (custom, custom_js) = custom_renderers(skill_dir)?
+    for pair in custom { scenes.push(pair.clone()) }
+    let terrain_dir = js.path.join(skill_dir, "multipass/terrain-lod")
+    if files.exists(terrain_dir) {
+        let s: Map<str, std.json.Value> = Map.new()
+        s.insert("kind", py.string("mesh-terrain"))
+        s.insert("time", py.real(0.0))
+        s.insert("modes", py.array([py.int(0), py.int(1), py.int(2), py.int(3), py.int(4)]))
+        s.insert("image", py.string(glsl.read_or_fail(js.path.join(terrain_dir, "terrain.frag.glsl"))?))
+        s.insert("vert", py.string(glsl.read_or_fail(js.path.join(terrain_dir, "terrain.vert.glsl"))?))
+        s.insert("skyFrag", py.string(glsl.read_or_fail(js.path.join(terrain_dir, "sky.frag.glsl"))?))
+        s.insert("skyVert", py.string(glsl.read_or_fail(js.path.join(terrain_dir, "sky.vert.glsl"))?))
+        scenes.push(("terrain-lod", s))
+    }
+    (scenes, custom_js)
+}
+
+pub fn build(lib: glsl.Library, skill_dir: str, output: str, check: bool, shader: Option<str>, solver_js: str)
+    needs { std.sys.Fs, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let scenes: Vec<(str, Map<str, std.json.Value>)> = []
+    let custom_js = ""
+    if shader is .None {
+        let (found, js_text) = gallery_scenes(lib, skill_dir)?
+        scenes = found
+        custom_js = js_text
+    } else {
+        let shader_path = shader ?? ""
+        let shader_abs = try { js.path.absolute(shader_path)? } catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "$shader_path: $kind\n" } }
+        let output_abs = try { js.path.absolute(output)? } catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "$output: $kind\n" } }
+        if std.text.lower(shader_abs) == std.text.lower(output_abs) {
+            fail args.Halt { code: 1, err: "Choose a separate HTML output path to preserve the shader source\n" }
+        }
+        let source = glsl.read_or_fail(shader_path)?
+        let findings = glsl.lint_shader(source, shader_path, true)
+        let out = ""
+        let has_error = false
+        for f in findings {
+            out.push("${glsl.finding_text(f)}\n")
+            if f.level == "error" { has_error = true }
+        }
+        if !out.is_empty() { glsl.py_stdout(out)? }
+        if has_error { fail args.Halt { code: 1, err: "Fix shader errors before building a preview\n" } }
+        let s: Map<str, std.json.Value> = Map.new()
+        s.insert("image", py.string(glsl.bundle_source(lib, source, false)))
+        s.insert("title", py.string(js.path.name(shader_path)))
+        s.insert("time", render_time(source) ?? py.int(0))
+        scenes.push(("preview", s))
+    }
+    for scene in mut scenes { display_options(mut scene.1) }
+    let assets = js.path.join(skill_dir, "viewer")
+    let data = py.object([
+        ("prelude", py.string(glsl.viewer_prelude()))
+        ("main", py.string(glsl.MAIN_COMPLETE))
+        ("scenes", py.object([(s.0.clone(), scene_obj(s.1)) for s in scenes]))
+    ])
+    let terrain_js = if shader is .None && files.exists(js.path.join(assets, "terrain-lod.js")) {
+        glsl.read_or_fail(js.path.join(assets, "terrain-lod.js"))?
+    } else { "" }
+    let viewer_js = glsl.read_or_fail(js.path.join(assets, "viewer.js"))?
+    let html0 = glsl.read_or_fail(js.path.join(assets, "viewer.html"))?
+    let html1 = html0.replace("/*TERRAIN_JS*/", terrain_js)
+    let html2 = html1.replace("/*VIEWER_JS*/", "$solver_js\n$viewer_js")
+    let html3 = html2.replace("/*CUSTOM_RENDERERS*/", custom_js)
+    let json_text = try { py.dumps(data, py.Json { tight: true })? } catch { std.json.Bad { .. } => fail args.Halt { code: 1, err: "scene data is too deep\n" } }
+    let html = html3.replace("/*SCENE_DATA*/null", json_text.replace("</", "<\\/"))
+    if check {
+        if glsl.current(output) != .Some(html) { fail args.Halt { code: 1, err: "Regenerate $output\n" } }
+    } else {
+        let parent = try { js.path.parent(js.path.absolute(output)?) } catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "$output: $kind\n" } }
+        try { std.sys.Fs.make_dir_all(parent)?; glsl.py_write(output, html)? } catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "$output: $kind\n" } }
+    }
+}

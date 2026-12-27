@@ -158,8 +158,8 @@ test "a mixed final has its sound reviewed with the film's cuts" {
         evidence.args = ["-e", "import { writeRenderEvidence } from ${std.json.encode("file:///$module")}; writeRenderEvidence(${std.json.encode(picture)}, { cuts: [1.5] });"]
         evidence.cwd = here.clone()
         assert std.sys.Process.run_status(evidence)?.status is .Code { code: 0 }
-        let mix = std.sys.command("python")
-        mix.args = [js.path.resolve(repo.root()?, "scripts/sound/mix.py"), picture.clone()]
+        let mix = std.sys.command(js.path.resolve(repo.root()?, "dist/bin/mc.exe"))
+        mix.args = ["mix", picture.clone()]
         mix.cwd = here.clone()
         assert std.sys.Process.run_status(mix)?.status is .Code { code: 0 }
         let r = run(here, [])?

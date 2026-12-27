@@ -1,0 +1,65 @@
+/// Measured checks by the vendored qc-skill, which stays Python: this runs its own command line on the caller's request.
+namespace media
+
+const QC_HELP: str = """
+    Optional deterministic QC: caller-defined measurements, never creative approval.
+
+    bun run media qc request.json --minutes 5 --out renders/qc
+    bun run media qc --contract
+    Use absolute input/reference/transcript paths in requests. Rules and native schema
+    are available in --contract; a measured FAIL/UNKNOWN is distinct from execution failure.
+    No models, installation or uploads. Sources and the original request stay intact.
+    This adapter runs fresh measurements without the upstream cache. Use cache_policy
+    use or bypass; only requires a cache and produces a cache-miss failure here.
+      --dry-run    check the request and print the plan only
+    """
+
+const QC_CHECK: str = "import json,sys; from qc_skill.schemas import parse_request; parse_request(json.loads(open(sys.argv[1],'rb').read()))"
+
+priv fn qc_env(root: str) -> Vec<str> needs { std.sys.Env } fails { Fault } {
+    try { proc.env_with(std.sys.EnvPatch.new().set("PYTHONPATH", js.path.resolve(root, "third-party/qc-skill/src"))?.set("PYTHONIOENCODING", "utf-8")?.set("PYTHONDONTWRITEBYTECODE", "1")?)? } catch { _ => fail Fault { why: "the environment is not UTF-8" } }
+}
+
+priv fn qc_plan(root: str, argv: Vec<str>) -> Plan needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, Fault, std.sys.IoError } {
+    let g = args.read(args.Rules { help: QC_HELP, options: ["--contract", "--dry-run"], words: .Some(1) }, argv)?
+    let cmd = std.sys.command("python")
+    cmd.env = .Some(qc_env(root)?)
+    cmd.timeout_ns = 30000000000
+    if g.has("--contract") {
+        if !g.words.is_empty() { fail args.wrong("--contract takes no request") }
+        cmd.args = ["-m", "qc_skill.cli", "contract", "--json"]
+        let done = std.sys.Process.run_status(cmd)?
+        fail args.Halt { code: proc.exit_code(done.status), out: done.stdout, err: done.stderr }
+    }
+    if g.words.is_empty() { fail args.wrong("provide request.json or --contract") }
+    let request = js.path.absolute(g.words[0])?
+    cmd.args = ["-c", QC_CHECK, request.clone()]
+    let done = std.sys.Process.run_status(cmd)?
+    if !(done.status is .Code { code: 0 }) {
+        let lines = [l.clone() for l in done.stderr.trim().lines()]
+        fail args.wrong(if lines.is_empty() { "the request is not one qc-skill takes" } else { lines[lines.len() - 1].clone() })
+    }
+    Plan { about: Doc.of([("tool", .Str("qc")), ("request", .Str(request)), ("requiredFiles", row([])), ("clock", .Str("input-file seconds"))]) }
+}
+
+priv fn qc(root: str, argv: Vec<str>, mut k: Keep)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, std.sys.IoError }
+{
+    let raw = std.sys.Fs.read(argv.find({ w => !w.starts_with("-") }) ?? "")?
+    std.sys.Fs.write(k.at("request.json"), raw)?
+    k.report.set("backend", object([("name", .Str("qc-skill")), ("version", .Str("1.4.0")), ("codeLicense", .Str("MIT"))]))
+    k.report.set("requestSha256", .Str(files.sha256(raw)))
+    k.report.set("clock", .Str("input-file seconds"))
+    // The skill does not take the byte order mark some editors put first.
+    let plain = k.at("request.plain.json")
+    std.sys.write_text(plain, files.read(k.at("request.json")) catch { _ => fail Fault { why: "the request is not UTF-8" } })?
+    defer files.remove_quiet(plain)
+    let env = qc_env(root)?
+    let folder = k.folder.clone()
+    let ended = try { k.run(["python", "-m", "qc_skill.cli", "run", plain.clone(), "--json", "--workspace", folder, "--no-cache"], "native.json", 86400, .Some(env))?; Option<str>.None } catch {
+        Fault { why } => Option<str>.Some(why),
+        _ => ?
+    }
+    if (try read_json(k.at("native.json"))) is .Ok(said) { k.report.set("native", said) }
+    if ended is .Some(why) { fail Fault { why } }
+}

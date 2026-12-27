@@ -1,0 +1,5 @@
+/// The salt-marsh connected-topology WFC solver, drainage pass, failure diagnostics and texture encoder.
+Package {
+    name: "marsh"
+    caps: []
+}

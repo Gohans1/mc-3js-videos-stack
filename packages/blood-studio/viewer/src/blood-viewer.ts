@@ -1,8 +1,10 @@
 
+import { LOOK } from "./look";
 import { parseCommand, type ViewerCommand, type Theme, type ViewerEvent, type ViewerStats } from "./messages";
 import { KINDS } from "./registry";
 import { createSession, type Surfaces, ViewerError } from "./session";
 import type { Stage } from "./stage";
+import { createToolbar } from "./toolbar";
 import { createTransport } from "./transport";
 
 export type * from "./messages";
@@ -10,6 +12,7 @@ export type * from "./messages";
 export interface ViewerOptions {
   apiBase?: string;
   transport?: boolean;
+  canFill?: boolean;
   onEvent(event: ViewerEvent): void;
 }
 
@@ -17,6 +20,8 @@ export interface Viewer {
   send(command: ViewerCommand): void;
   dispose(): void;
 }
+
+const RETURN_WITHIN_MS = 10_000;
 
 const NO_STATS: ViewerStats = {
   geometries: 0,
@@ -31,20 +36,33 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
   const host = document.createElement("div");
   host.style.cssText = "position:absolute;inset:0;overflow:hidden";
   const notice = document.createElement("div");
+  const words = document.createElement("div");
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.style.cssText =
+    "margin-top:12px;padding:6px 12px;border:1px solid currentColor;border-radius:8px;background:none;color:inherit;font:inherit;opacity:.8;cursor:pointer;pointer-events:auto";
   notice.setAttribute("role", "status");
   notice.style.cssText =
-    "position:absolute;inset:0;display:none;place-items:center;padding:24px;text-align:center;font:14px/1.5 system-ui,sans-serif;pointer-events:none;overflow:auto";
-  const poster = document.createElement("img");
-  poster.alt = "";
-  poster.decoding = "async";
-  poster.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none;pointer-events:none";
-  root.append(host, poster, notice);
+    "position:absolute;inset:0;display:none;place-content:center;justify-items:center;padding:24px;text-align:center;font:14px/1.6 system-ui,sans-serif;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none;overflow:auto";
+  notice.append(words, copy);
+  const still = (css: string) => {
+    const image = document.createElement("img");
+    image.alt = "";
+    image.decoding = "async";
+    image.style.cssText = `position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none;${css}`;
+    return image;
+  };
+  const surround = still("object-fit:cover;filter:blur(28px);transform:scale(1.2)");
+  const poster = still("object-fit:contain");
+  root.append(host, surround, poster, notice);
   let stage: Stage | null = null;
   let own = false;
   let visible = true;
   let theme: Theme = "dark";
 
+  let leaving = 0;
   const releaseStage = () => {
+    window.clearTimeout(leaving);
     stage?.release();
     stage = null;
   };
@@ -56,63 +74,81 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
     try {
       stage = new Stage(host, {
         lost: () => {
-          const reason = "the graphics context was lost (the GPU reset or ran out of memory); waiting for it";
+          const reason = "The graphics card stopped answering.\nWaiting for it to come back.";
           surfaces.notice(reason);
           onEvent({ type: "error", uid: "", reason });
         },
         restored: () => surfaces.notice(null),
       });
     } catch (error) {
-      throw new ViewerError(`this device cannot open WebGL: ${(error as Error).message}`);
+      throw new ViewerError("This computer could not start 3D graphics.\nClose other heavy programs and open the item again.", { cause: error });
     }
     stage.setTheme(theme);
     return stage;
   };
 
+  const rest = () => {
+    if (!stage) return;
+    stage.reset();
+    stage.setActive(false);
+    stage.renderer.domElement.style.display = "none";
+    window.clearTimeout(leaving);
+    leaving = window.setTimeout(releaseStage, RETURN_WITHIN_MS);
+  };
+
   const surfaces: Surfaces = {
+    rest,
     async prepare(name, signal) {
       own = name === "own";
       if (name === "stage") {
         const current = await ensureStage(signal);
+        window.clearTimeout(leaving);
         current.renderer.domElement.style.display = "block";
         current.reset();
         current.setActive(visible);
         return { host, stage: current };
       }
       if (name === "own") releaseStage();
-      else if (stage) {
-        stage.reset();
-        stage.setActive(false);
-        stage.renderer.domElement.style.display = "none";
-      }
+      else rest();
       return { host, stage: null };
     },
     setTheme(next) {
       theme = next;
-      root.style.background = theme === "dark" ? "#1d1e22" : "#e6e7ea";
-      notice.style.color = theme === "dark" ? "#d8d9de" : "#2b2d33";
+      root.style.background = (theme === "dark" ? LOOK : LOOK.light).backdrop;
+      notice.style.color = (theme === "dark" ? LOOK : LOOK.light).ink;
       stage?.setTheme(theme);
     },
     setVisible(next) {
       visible = next;
       stage?.setActive(next && stage.renderer.domElement.style.display !== "none");
     },
-    notice(text) {
-      notice.textContent = text ?? "";
+    notice(text, details) {
+      words.textContent = text ?? "";
+      copy.textContent = "Copy details";
+      copy.style.display = details ? "block" : "none";
+      copy.onclick = async () => {
+        copy.textContent = await navigator.clipboard.writeText(details ?? "").then(
+          () => "Copied",
+          () => "Not copied: allow the clipboard",
+        );
+      };
       notice.style.display = text ? "grid" : "none";
       host.style.visibility = text ? "hidden" : "visible";
     },
     poster(url) {
-      if (url) poster.src = url;
-      else poster.removeAttribute("src");
-      poster.style.display = url ? "block" : "none";
-      notice.style.placeItems = url ? "end center" : "center";
+      for (const image of [surround, poster]) {
+        if (url) image.src = url;
+        else image.removeAttribute("src");
+        image.style.display = url ? "block" : "none";
+      }
+      notice.style.alignContent = url ? "end" : "center";
       notice.style.textShadow = url ? "0 1px 3px #000,0 0 8px #000" : "none";
     },
     stats: () => (stage ? stage.stats() : { ...NO_STATS, contexts: own && host.childElementCount > 0 ? 1 : 0 }),
     dispose() {
       releaseStage();
       host.remove();
+      surround.remove();
       poster.remove();
       notice.remove();
     },
@@ -126,10 +162,13 @@ export function createViewer(element: HTMLElement, options: ViewerOptions): View
   element.style.overflow = "hidden";
   const emit = (event: ViewerEvent) => {
     transport?.hear(event);
+    toolbar?.hear(event);
     options.onEvent(event);
   };
   const session = createSession({ kinds: KINDS, surfaces: surfacesIn(element, emit), apiBase: options.apiBase ?? "", emit });
   const transport = options.transport === false ? null : createTransport(element, (command) => session.send(command));
+
+  const toolbar = options.transport === false ? null : createToolbar(element, (command) => session.send(command), options.canFill ?? true);
 
   const keep = (event: Event) => event.stopPropagation();
   const owned = ["pointerdown", "wheel"];
@@ -160,7 +199,10 @@ export function createViewer(element: HTMLElement, options: ViewerOptions): View
         update();
         return;
       }
-      if (command.type === "show") transport?.hide();
+      if (command.type === "show") {
+        transport?.hide();
+        toolbar?.hide();
+      }
       session.send(command);
     },
     dispose() {
@@ -168,6 +210,7 @@ export function createViewer(element: HTMLElement, options: ViewerOptions): View
       document.removeEventListener("visibilitychange", update);
       for (const type of owned) element.removeEventListener(type, keep);
       transport?.dispose();
+      toolbar?.dispose();
       session.dispose();
     },
   };
@@ -182,7 +225,7 @@ export function connectWebView(element: HTMLElement, apiBase = ""): Viewer {
   const bridge = (window as unknown as { chrome?: { webview?: WebViewBridge } }).chrome?.webview;
   if (!bridge) throw new Error("this page is not inside a WebView2");
   const post = (event: ViewerEvent) => bridge.postMessage(JSON.stringify(event));
-  const viewer = createViewer(element, { apiBase, onEvent: post });
+  const viewer = createViewer(element, { apiBase, canFill: false, onEvent: post });
   bridge.addEventListener("message", ({ data }) => {
     let command: ViewerCommand;
     try {

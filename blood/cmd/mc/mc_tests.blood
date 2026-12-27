@@ -1,7 +1,7 @@
 namespace mc
 
 /// What `dispatch` answers, or the message and code it stops with.
-priv fn said(root: str, here: str, name: str) -> (u8, str) needs { proc.Kernel, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } {
+priv fn said(root: str, here: str, name: str) -> (u8, str) needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } {
     try { (dispatch(root, here, name, [])?, "") } catch { Stop { message, code } => (code, message.clone()) }
 }
 

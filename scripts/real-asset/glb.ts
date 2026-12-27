@@ -19,11 +19,9 @@ import {
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import sharp from "sharp";
 
-import { parseJsonSafe, partPath, renameWithRetrySync } from "./ledger";
+import { parseJsonSafe, partPath, renameWithRetrySync } from "./atomic";
 
 export const SPEC_GLOSS = "KHR_materials_pbrSpecularGlossiness";
-export const METAL_ROUGH_CHANGE =
-  "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough)";
 export const SLIM_ERROR = 0.001;
 export const SLIM_TEXTURE = 2048;
 
@@ -87,11 +85,7 @@ export const SLIMMED = "slimmed with glTF-Transform";
 export const slimChange = (faces: number) =>
   `${SLIMMED} (weld, simplify to ${SLIM_ERROR * 100}% error, textures WebP at most ${SLIM_TEXTURE} px, PNG normal maps near-lossless and JPEG ones kept, meshopt): ${faces} triangles`;
 
-export const extensionsUsed = async (path: string): Promise<string[]> =>
-  (await (await io()).readAsJSON(path)).json.extensionsUsed ?? [];
 export const UNLIT = "KHR_materials_unlit";
-export const UNLIT_NOTE =
-  "baked lighting (KHR_materials_unlit): three.js draws it with MeshBasicMaterial, so the HDRI, the key light and shadows never touch it; keep it for a far backdrop or pick another model";
 
 const imageFiles = (gltf: string, uris: (string | undefined)[]) =>
   uris
@@ -445,123 +439,4 @@ export async function slimModel(
     bytesBefore,
     bytesAfter: statSync(path).size,
   };
-}
-
-type Mat4 = number[];
-
-const isFiniteNums = (v: unknown, len: number): v is number[] =>
-  Array.isArray(v) &&
-  v.length === len &&
-  v.every((n) => typeof n === "number" && Number.isFinite(n));
-
-const multiply = (a: Mat4, b: Mat4): Mat4 =>
-  Array.from({ length: 16 }, (_, i) => {
-    const row = i % 4,
-      col = Math.floor(i / 4);
-    return (
-      a[row]! * b[col * 4]! +
-      a[4 + row]! * b[col * 4 + 1]! +
-      a[8 + row]! * b[col * 4 + 2]! +
-      a[12 + row]! * b[col * 4 + 3]!
-    );
-  });
-
-const compose = (t?: unknown, r?: unknown, s?: unknown): Mat4 => {
-  const tr = isFiniteNums(t, 3) ? t : [0, 0, 0];
-  const [x, y, z, w] = isFiniteNums(r, 4) ? r : [0, 0, 0, 1];
-  const sc = isFiniteNums(s, 3) ? s : [1, 1, 1];
-  return [
-    (1 - 2 * (y! * y! + z! * z!)) * sc[0]!,
-    2 * (x! * y! + z! * w!) * sc[0]!,
-    2 * (x! * z! - y! * w!) * sc[0]!,
-    0,
-    2 * (x! * y! - z! * w!) * sc[1]!,
-    (1 - 2 * (x! * x! + z! * z!)) * sc[1]!,
-    2 * (y! * z! + x! * w!) * sc[1]!,
-    0,
-    2 * (x! * z! + y! * w!) * sc[2]!,
-    2 * (y! * z! - x! * w!) * sc[2]!,
-    (1 - 2 * (x! * x! + y! * y!)) * sc[2]!,
-    0,
-    tr[0]!,
-    tr[1]!,
-    tr[2]!,
-    1,
-  ];
-};
-
-export type GlbBounds = {
-  min: number[];
-  size: number[];
-  rigged: boolean;
-  clips: string[];
-};
-
-const NORMALIZED_COMPONENT: Record<number, { divisor: number; signed: boolean }> = {
-  5120: { divisor: 127, signed: true },
-  5121: { divisor: 255, signed: false },
-  5122: { divisor: 32767, signed: true },
-  5123: { divisor: 65535, signed: false },
-};
-
-const normalizeAccessorBound = (acc: { normalized?: boolean; componentType?: number }, v: number) => {
-  if (!acc?.normalized || typeof acc.componentType !== "number") return v;
-  const spec = NORMALIZED_COMPONENT[acc.componentType];
-  if (!spec) return v;
-  const scaled = v / spec.divisor;
-  return spec.signed ? Math.max(-1, Math.min(1, scaled)) : Math.max(0, Math.min(1, scaled));
-};
-
-export function glbBounds(path: string): GlbBounds | null {
-  const buf = readFileSync(path);
-  if (buf.length < 20 || buf.readUInt32LE(0) !== 0x46546c67) return null;
-  const chunkLen = buf.readUInt32LE(12);
-  if (20 + chunkLen > buf.length) return null;
-  let doc: any;
-  try {
-    doc = JSON.parse(buf.subarray(20, 20 + chunkLen).toString("utf8"));
-  } catch {
-    return null;
-  }
-  const roots = doc?.scenes?.[doc.scene ?? 0]?.nodes;
-  if (!Array.isArray(roots) || !Array.isArray(doc.nodes)) return null;
-  const lo = [Infinity, Infinity, Infinity];
-  const hi = [-Infinity, -Infinity, -Infinity];
-  const visited = new Set<number>();
-  const visit = (index: unknown, parent: Mat4) => {
-    if (typeof index !== "number" || visited.has(index)) return;
-    const node = doc.nodes[index];
-    if (!node || typeof node !== "object") return;
-    visited.add(index);
-    const local = isFiniteNums(node.matrix, 16)
-      ? node.matrix
-      : compose(node.translation, node.rotation, node.scale);
-    const world = multiply(parent, local);
-    const primitives =
-      typeof node.mesh === "number" ? doc.meshes?.[node.mesh]?.primitives : undefined;
-    for (const prim of Array.isArray(primitives) ? primitives : []) {
-      const posIdx = prim?.attributes?.POSITION;
-      const acc = typeof posIdx === "number" ? doc.accessors?.[posIdx] : undefined;
-      if (!isFiniteNums(acc?.min, 3) || !isFiniteNums(acc?.max, 3)) continue;
-      const min = acc.min.map((v: number) => normalizeAccessorBound(acc, v));
-      const max = acc.max.map((v: number) => normalizeAccessorBound(acc, v));
-      for (let c = 0; c < 8; c++) {
-        const p = [c & 1 ? max[0]! : min[0]!, c & 2 ? max[1]! : min[1]!, c & 4 ? max[2]! : min[2]!];
-        for (let k = 0; k < 3; k++) {
-          const v =
-            world[k]! * p[0]! + world[4 + k]! * p[1]! + world[8 + k]! * p[2]! + world[12 + k]!;
-          if (!Number.isFinite(v)) continue;
-          lo[k] = Math.min(lo[k]!, v);
-          hi[k] = Math.max(hi[k]!, v);
-        }
-      }
-    }
-    for (const child of Array.isArray(node.children) ? node.children : []) visit(child, world);
-  };
-  for (const root of roots) visit(root, compose());
-  if (!lo.every(Number.isFinite) || !hi.every(Number.isFinite)) return null;
-  const clips: string[] = (Array.isArray(doc.animations) ? doc.animations : []).map(
-    (clip: { name?: string }, i: number) => clip?.name ?? `clip ${i}`,
-  );
-  return { min: lo, size: hi.map((h, k) => h - lo[k]!), rigged: Boolean(doc.skins?.length), clips };
 }

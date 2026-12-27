@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { disposeTexture, disposeTree } from "../dispose";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
 import { angleDirection } from "../stage";
-import { angleChoices, applyAngle, download, range, requireStage, still, unknownControl } from "./common";
+import { angleChoices, applyAngle, requireStage } from "./common";
+import { download, range, still, unknownControl } from "./plain";
 
 const SHAPES: Record<string, { label: string; build(): THREE.BufferGeometry }> = {
   sphere: { label: "Sphere", build: () => new THREE.SphereGeometry(0.5, 96, 64) },
@@ -18,8 +19,8 @@ export const open: Opener = async (context) => {
   let image: ImageBitmap;
   try {
     image = await createImageBitmap(new Blob([data]), { imageOrientation: "flipY" });
-  } catch {
-    throw new ViewerError("this picture cannot be decoded");
+  } catch (error) {
+    throw new ViewerError("This picture could not be read: the file may be damaged.", { cause: error });
   }
   if (context.signal.aborted) {
     image.close();

@@ -9,10 +9,6 @@ import { isWavFile } from "../src/film-engine/audio-dsp.mjs";
 import { openFilmHistory } from "../src/history.mjs";
 import { openLessonFiles } from "../src/lesson-files.mjs";
 import {
-  createTailscalePortTracker as createLitePortTracker,
-  tailscaleLink as liteTailscaleLink,
-} from "../src/lite.mjs";
-import {
   createTailscalePortTracker as createLivePortTracker,
   tailscaleLink as liveTailscaleLink,
 } from "../src/live.mjs";
@@ -194,62 +190,6 @@ describe("Wave-17 Fix 1: Tailscale route leak & startup race", () => {
       expect(res).toEqual({ links: [], openedPorts: [] });
       expect(tracker.ports).toEqual([]);
       expect(closedPorts).toEqual([8444]);
-      expect(allowed).toEqual([]);
-    },
-    20_000,
-  );
-
-  test(
-    "lite.mjs aborts pre-stop and immediately closes routes opened across SIGINT/SIGTERM race",
-    async () => {
-      const allowed: string[] = [];
-      const hosts = { allow: (h: string) => allowed.push(h) };
-      let openCalls = 0;
-
-      const aborted = await liteTailscaleLink(hosts, 5321, { Web: {} }, {
-        isStopped: () => true,
-        openRouteFn: async () => {
-          openCalls += 1;
-          return serveStatusForPort(5321, 8445);
-        },
-      });
-      expect(openCalls).toBe(0);
-      expect(aborted).toEqual({ links: [], openedPorts: [] });
-
-      let stopped = false;
-      const closedPorts: number[] = [];
-      const tracker = createLitePortTracker({
-        isStopped: () => stopped,
-        closeRouteFn: async (p: number) => {
-          closedPorts.push(p);
-          return true;
-        },
-      });
-      const gate = deferred();
-
-      const pending = liteTailscaleLink(hosts, 5321, { Web: {} }, {
-        isStopped: () => stopped,
-        onOpen: (p: number) => tracker.onOpen(p),
-        onOpenStart: () => tracker.beginOpen(),
-        closeRouteFn: (p: number, t: number) => tracker.closePort(p, t),
-        openRouteFn: async (_port: number, _status: unknown, { onOpen }: { onOpen?: (p: number) => void }) => {
-          await gate.promise;
-          onOpen?.(8445);
-          onOpen?.(8445);
-          return serveStatusForPort(5321, 8445);
-        },
-      });
-
-      stopped = true;
-      const shutdownClose = tracker.closeAll([], 1500);
-      gate.resolve();
-      const res = await pending;
-      await shutdownClose;
-      await tracker.closeAll([8445], 1500);
-
-      expect(res).toEqual({ links: [], openedPorts: [] });
-      expect(tracker.ports).toEqual([]);
-      expect(closedPorts).toEqual([8445]);
       expect(allowed).toEqual([]);
     },
     20_000,

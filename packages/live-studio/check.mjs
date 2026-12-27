@@ -235,7 +235,7 @@ if (
 )
   found.push({
     where: conf.timingTimeline,
-    issue: `✖ missing: package.json "live-studio" names timingTimeline here (Vite and mix.py open it). Deleted or moved? Restore via bun run film recover list / bun run history, write {}, or remove timingTimeline from package.json`,
+    issue: `✖ missing: package.json "live-studio" names timingTimeline here (Vite and bun run mix open it). Deleted or moved? Restore via bun run film recover list / bun run history, write {}, or remove timingTimeline from package.json`,
   });
 if (
   conf.soundTimeline &&
@@ -244,7 +244,7 @@ if (
 )
   found.push({
     where: "src/edit.json",
-    issue: `✖ missing: package.json "live-studio" names soundTimeline, and mix.py reads src/edit.json. Deleted or moved? Restore via bun run film recover list / bun run history, or write it anew`,
+    issue: `✖ missing: package.json "live-studio" names soundTimeline, and bun run mix reads src/edit.json. Deleted or moved? Restore via bun run film recover list / bun run history, or write it anew`,
   });
 
 for (const p of found) {

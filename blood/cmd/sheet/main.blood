@@ -319,7 +319,7 @@ priv fn show_video(a: Ask, s: Source, mode: Mode, here: str)
 }
 
 /// Lays the stills out and says what to open.
-priv fn finish(s: Stills, after: str, here: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+priv fn finish(s: Stills, after: str, here: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
     let count = s.write(here)?
     let sheets = (count + A_SHEET - 1) / A_SHEET
     let zoom = if s.crop.is_none() && s.prefix == "still_" { ZOOM } else { "" }

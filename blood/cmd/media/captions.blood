@@ -1,0 +1,316 @@
+/// Captions out of the words read in frames: which line is the caption, which reads are one caption, when it changes.
+namespace media
+
+/// A stretch of text in a frame, in pixels of the whole picture.
+@derive(Eq)
+priv struct Word { text: str, score: f64, left: f64, right: f64, height: f64, middle: f64 }
+
+/// The words of a frame at `at` seconds.
+priv struct Read { at: f64, words: Vec<Word> }
+
+@derive(Eq)
+priv struct Caption { from: f64, to: f64, text: str, score: f64 }
+
+/// Where the caption line sits over the whole span.
+priv struct Line { height: f64, middle: f64 }
+
+/// Reads of the same text, one after another.
+priv struct Run { first: f64, last: f64, text: str, score: f64 }
+
+const SURE: f64 = 0.8
+const ALIKE: f64 = 0.9
+
+priv fn word_of(v: std.json.Value) -> Word {
+    let points: Vec<(f64, f64)> = []
+    for p in js.json.list(js.json.get(v, "box")) {
+        let xy = js.json.list(p)
+        if xy.len() == 2 { points.push((xy[0].as_f64() ?? 0.0, xy[1].as_f64() ?? 0.0)) }
+    }
+    let (left, right, top, bottom) = (std.f64.INFINITY, -std.f64.INFINITY, std.f64.INFINITY, -std.f64.INFINITY)
+    for (x, y) in points {
+        left = std.num.min(left, x)
+        right = std.num.max(right, x)
+        top = std.num.min(top, y)
+        bottom = std.num.max(bottom, y)
+    }
+    Word { text: text(v, "text"), score: js.json.number(v, "score") ?? 0.0, left, right, height: bottom - top, middle: py.sum([p.1 for p in points]) / 4.0 }
+}
+
+priv fn read_of(frame: std.json.Value) -> Read { Read { at: js.json.number(frame, "sourceSecond") ?? 0.0, words: [word_of(w) for w in js.json.list(js.json.get(frame, "text"))] } }
+
+priv fn order(a: f64, b: f64) -> std.Ordering { if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+
+priv fn sorted(numbers: Vec<f64>) -> Vec<f64> {
+    let out = numbers.clone()
+    out.sort_by { (a: f64, b: f64) -> std.Ordering => order(a, b) }
+    out
+}
+
+/// The words as lines from the top, each from the left. Words are on one line when their middles are within half the
+/// lower one's height.
+priv fn lines_of(words: Vec<Word>) -> Vec<Vec<Word>> {
+    let from_top = words.clone()
+    from_top.sort_by { (a: Word, b: Word) -> std.Ordering => order(a.middle, b.middle) }
+    let lines: Vec<Vec<Word>> = []
+    for w in from_top {
+        let last = lines.len()
+        let is_same = last > 0 && (w.middle - lines[last - 1][0].middle).abs() < std.num.min(w.height, lines[last - 1][0].height) / 2.0
+        if is_same { lines[last - 1].push(w.clone()) } else { lines.push([w.clone()]) }
+    }
+    for line in mut lines { line.sort_by { (a: Word, b: Word) -> std.Ordering => order(a.left, b.left) } }
+    lines
+}
+
+/// The caption's line. A label on a prop or a watermark is lower or off that line, and a text in more than half of the
+/// reads (a handle, a title) does not change as captions do, so it does not count.
+priv fn caption_line(reads: Vec<Read>) -> Option<Line> {
+    let times: Map<str, u64> = Map.new()
+    let seen: u64 = 0
+    for r in reads {
+        if !r.words.is_empty() { seen += 1 }
+        let own: Vec<str> = []
+        for w in r.words { if !own.contains(w.text) { own.push(w.text.clone()) } }
+        for t in own { times.insert(t.clone(), (times.get(t) ?? 0) + 1) }
+    }
+    let words: Vec<Word> = []
+    for r in reads { for w in r.words { if (times.get(w.text) ?? 0) * 2 <= seen { words.push(w.clone()) } } }
+    if words.is_empty() { for r in reads { words.append_cloned(r.words) } }
+    if words.is_empty() { return .None }
+    let heights = sorted([w.height for w in words])
+    let height = heights[heights.len() / 2]
+    let middles = sorted([w.middle for w in words if w.height >= 0.6 * height])
+    .Some(Line { height, middle: middles[middles.len() / 2] })
+}
+
+priv fn middle_of(line: Vec<Word>) -> f64 { py.sum([w.middle for w in line]) / line.len().to_f64() }
+priv fn left_of(line: Vec<Word>) -> f64 { sorted([w.left for w in line])[0] }
+priv fn centre_of(line: Vec<Word>) -> f64 { (left_of(line) + sorted([w.right for w in line])[line.len() - 1]) / 2.0 }
+
+/// The caption's own words in one frame: the tall line nearest `row`, and the lines stacked on it a line apart, centred
+/// or left-aligned with it.
+priv fn caption_words(words: Vec<Word>, row: Option<Line>) -> Vec<Word> {
+    let .Some(Line { height, middle }) = row else { return [] }
+    let lines = lines_of([w.clone() for w in words if w.height >= 0.6 * height])
+    let tall: Vec<bool> = [line.any({ w => w.height >= 0.8 * height }) for line in lines]
+    let nearest: Option<u64> = .None
+    for i in 0..lines.len() {
+        let off = (middle_of(lines[i]) - middle).abs()
+        if !tall[i] || off > 0.75 * height { continue }
+        if nearest is .Some(n) { if off >= (middle_of(lines[n]) - middle).abs() { continue } }
+        nearest = .Some(i)
+    }
+    let .Some(first) = nearest else { return [] }
+    let block: Vec<u64> = [first]
+    for i in 0..lines.len() {
+        if !tall[i] || block.contains(i) { continue }
+        let gap = std.f64.INFINITY
+        let is_aligned = false
+        for k in block {
+            gap = std.num.min(gap, (middle_of(lines[i]) - middle_of(lines[k])).abs())
+            if (centre_of(lines[i]) - centre_of(lines[k])).abs() <= height || (left_of(lines[i]) - left_of(lines[k])).abs() <= height { is_aligned = true }
+        }
+        if is_aligned && gap >= 0.8 * height && gap <= 1.6 * height { block.push(i) }
+    }
+    let kept: Vec<Word> = []
+    for i in block { kept.append_cloned(lines[i]) }
+    let out: Vec<Word> = []
+    for line in lines_of(kept) { out.append_cloned(line) }
+    out
+}
+
+/// The caption of a frame, and how sure the least sure word of it is.
+priv fn caption_in(words: Vec<Word>, row: Option<Line>) -> (str, f64) {
+    let least: f64 = 1.0
+    let kept = caption_words(words, row)
+    for i in 0..kept.len() { least = if i == 0 { kept[0].score } else { std.num.min(least, kept[i].score) } }
+    (std.text.join(std.text.join([w.text.clone() for w in kept], " ").split_whitespace(), " "), py.round(least, 3))
+}
+
+/// How alike two reads are, 0 to 1. The reader glues stray letters on ("that t made"), so words of one letter are left out.
+priv fn likeness(a: str, b: str) -> f64 {
+    let (x, y) = (without_letters(a), without_letters(b))
+    if x == y { 1.0 } else { ratio(scalars(x), scalars(y)) }
+}
+
+priv fn scalars(s: str) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for c: u32 in s.chars() { out.push(c) }
+    out
+}
+
+priv fn without_letters(s: str) -> str {
+    let low = std.text.lower(s)
+    let kept = std.text.join([w.clone() for w in low.split_whitespace() if std.text.char_count(w) > 1], " ")
+    if kept.is_empty() { low } else { kept }
+}
+
+/// `difflib.SequenceMatcher(None, a, b).ratio()`, whose threshold the captions are tuned to.
+priv fn ratio(a: Vec<u32>, b: Vec<u32>) -> f64 {
+    if a.len() + b.len() == 0 { return 1.0 }
+    let places: Map<u32, Vec<u64>> = Map.new()
+    for j in 0..b.len() { let own = places.get(b[j]) ?? []; own.push(j); places.insert(b[j], own) }
+    // difflib does not start a match on a letter that fills more than a hundredth of a long text.
+    if b.len() >= 200 { for (c, own) in places.entries() { if own.len() > b.len() / 100 + 1 { let _ = places.remove(c) } } }
+    let same: u64 = 0
+    let open: Vec<(u64, u64, u64, u64)> = [(0, a.len(), 0, b.len())]
+    while open.try_pop() is .Some((a0, a1, b0, b1)) {
+        let (i, j, size) = longest(a, b, places, a0, a1, b0, b1)
+        if size == 0 { continue }
+        same += size
+        if a0 < i && b0 < j { open.push((a0, i, b0, j)) }
+        if i + size < a1 && j + size < b1 { open.push((i + size, a1, j + size, b1)) }
+    }
+    2.0 * same.to_f64() / (a.len() + b.len()).to_f64()
+}
+
+/// The longest stretch both share in these bounds, the earliest of equals: where in `a`, where in `b`, how long.
+priv fn longest(a: Vec<u32>, b: Vec<u32>, places: Map<u32, Vec<u64>>, a0: u64, a1: u64, b0: u64, b1: u64) -> (u64, u64, u64) {
+    let (i, j, size) = (a0, b0, 0u64)
+    // `before[k + 1]`: how long the match is that ends at the last letter of `a` and at `b[k]`.
+    let before: Vec<u64> = Vec.filled(b.len() + 1, 0)
+    for x in a0..a1 {
+        let now: Vec<u64> = Vec.filled(b.len() + 1, 0)
+        for y in places.get(a[x]) ?? [] {
+            if y < b0 || y >= b1 { continue }
+            let k = before[y] + 1
+            now[y + 1] = k
+            if k > size { i = x + 1 - k; j = y + 1 - k; size = k }
+        }
+        before = now
+    }
+    while i > a0 && j > b0 && a[i - 1] == b[j - 1] { i -= 1; j -= 1; size += 1 }
+    while i + size < a1 && j + size < b1 && a[i + size] == b[j + size] { size += 1 }
+    (i, j, size)
+}
+
+/// Letters glued on as words of their own ("One was s spicier"); `a` and `i` are words.
+priv fn strays(s: str) -> u64 {
+    let count: u64 = 0
+    for w in s.split_whitespace() {
+        let letters: Vec<u32> = [c for c: u32 in w.chars()]
+        if letters.len() == 1 && std.text.is_alphabetic(std.text.Char(letters[0])) && !["a", "i"].any({ s => s == std.text.lower(w) }) { count += 1 }
+    }
+    count
+}
+
+/// Neighbours that read alike joined, each with its text of fewest stray letters, then of the best score. A read that is
+/// unsure and like neither neighbour is dropped.
+priv fn runs_of(reads: Vec<Read>, row: Option<Line>) -> Vec<Run> {
+    let said: Vec<(str, f64)> = [caption_in(r.words, row) for r in reads]
+    let runs: Vec<Run> = []
+    for i in 0..reads.len() {
+        let (text, score) = said[i].clone()
+        let is_backed = (i > 0 && likeness(text, said[i - 1].0) >= ALIKE) || (i + 1 < reads.len() && likeness(text, said[i + 1].0) >= ALIKE)
+        if score < SURE && !is_backed { continue }
+        let last = runs.len()
+        if last == 0 || likeness(runs[last - 1].text, text) < ALIKE { runs.push(Run { first: reads[i].at, last: reads[i].at, text, score }); continue }
+        runs[last - 1].last = reads[i].at
+        let (was, now) = (strays(runs[last - 1].text), strays(text))
+        if now < was || (now == was && score > runs[last - 1].score) { runs[last - 1].text = text; runs[last - 1].score = score }
+    }
+    runs
+}
+
+priv fn is_before(words: Vec<Word>, row: Option<Line>, a: Run, b: Run) -> bool {
+    let shown = caption_in(words, row).0
+    likeness(shown, a.text) > likeness(shown, b.text)
+}
+
+/// When the text changes from `a` to `b`: the frame where the band changes most, if it shows `b` and the frame before it
+/// still `a`; else the gap is halved. `seen` reads a frame, or answers nothing while there is no time for that.
+priv fn change_of(a: Run, b: Run, changes: Vec<(f64, f64)>, row: Option<Line>, seen: |f64| -> Option<Vec<Word>> from { seen } fails E) -> f64 fails { E } {
+    let between: Vec<(f64, f64)> = [c for c in changes if a.last < c.0 && c.0 < b.first]
+    if between.is_empty() { return py.round((a.last + b.first) / 2.0, 3) }
+    let top: u64 = 0
+    for i in 1..between.len() { if between[i].1 > between[top].1 { top = i } }
+    let .Some(at_top) = seen(between[top].0)? else { return between[top].0 }
+    if !is_before(at_top, row, a, b) {
+        if top == 0 { return between[0].0 }
+        if is_before(seen(between[top - 1].0)? ?? [], row, a, b) { return between[top].0 }
+    }
+    let (low, high) = (0u64, between.len())
+    while low < high {
+        let middle = (low + high - 1) / 2
+        if is_before(seen(between[middle].0)? ?? [], row, a, b) { low = middle + 1 } else { high = middle }
+    }
+    if high < between.len() { between[high].0 } else { b.first }
+}
+
+/// The captions of `reads`, which are in order of time.
+priv fn captions_of(reads: Vec<Read>, changes: Vec<(f64, f64)>, start: f64, end: f64, seen: |f64| -> Option<Vec<Word>> from { seen } fails E) -> Vec<Caption> fails { E } {
+    let row = caption_line(reads)
+    let runs = runs_of(reads, row)
+    let edges: Vec<f64> = [start]
+    for i in 1..runs.len() { edges.push(change_of(runs[i - 1], runs[i], changes, row, { at => seen(at)? })?) }
+    edges.push(end)
+    [Caption { from: edges[i], to: edges[i + 1], text: runs[i].text.clone(), score: runs[i].score } for i in 0..runs.len() if !runs[i].text.is_empty()]
+}
+
+/// Edges on the film's own frames; what then lasts no frame goes.
+priv fn snapped(captions: Vec<Caption>, fps: f64) -> Vec<Caption> {
+    let out: Vec<Caption> = []
+    for c in captions {
+        let from = py.round((c.from * fps).round_ties_even() / fps, 4)
+        let to = py.round((c.to * fps).round_ties_even() / fps, 4)
+        if to > from { out.push(Caption { from, to, text: c.text.clone(), score: c.score }) }
+    }
+    out
+}
+
+/// A blank of at most `most` seconds between two captions closed.
+priv fn without_gaps(captions: Vec<Caption>, most: f64) -> Vec<Caption> {
+    let out = captions.clone()
+    for i in 1..out.len() {
+        let gap = out[i].from - out[i - 1].to
+        if gap > 0.0 && gap <= most { out[i - 1].to = out[i].from }
+    }
+    out
+}
+
+const DROPPED: str = ";!?\"“”«»()[]{}¡¿、。，；：！？「」『』【】"
+
+/// A letter, a digit or a mark on one.
+priv fn is_word_char(c: u32) -> bool {
+    if c == 0 { return false }
+    let one = std.text.Char(c)
+    let is_format = c < 0xa0 || c == 0x61c || (c >= 0x200b && c <= 0x200f) || (c >= 0x202a && c <= 0x202e) || (c >= 0x2060 && c <= 0x206f) || c == 0xfeff || c >= 0xe0001 && c <= 0xe007f
+    std.text.is_alphanumeric(one) || (!is_format && std.text.char_width(one) == 0)
+}
+
+priv fn is_digit(c: u32) -> bool { c >= '0' && c <= '9' }
+
+/// Subtitle text without punctuation, as `stripSubtitlePunctuation` of film-stage shows it: marks inside a number or a
+/// word stay.
+priv fn without_marks(s: str) -> str {
+    let all = scalars(s)
+    let dropped = scalars(DROPPED)
+    let out: Vec<u32> = []
+    let is_start = true
+    for i in 0..all.len() {
+        let c = all[i]
+        let before = if i > 0 { all[i - 1] } else { 0 }
+        let after = if i + 1 < all.len() { all[i + 1] } else { 0 }
+        let in_number = is_digit(before) && is_digit(after)
+        if c == '\r' { continue }
+        if c == '\n' {
+            while !out.is_empty() && out[out.len() - 1] == ' ' { out.truncate(out.len() - 1) }
+            if !is_start { out.push(c) }
+            is_start = true
+            continue
+        }
+        // Em dash, en dash, ellipsis.
+        let is_space = c == ' ' || c == '\t' || c == 0x2014 || c == 0x2013 || c == 0x2026 || ((c == '.' || c == '-') && (before == c || after == c))
+        if is_space {
+            if !is_start && !out.is_empty() && out[out.len() - 1] != ' ' && out[out.len() - 1] != '\n' { out.push(32) }
+            continue
+        }
+        let is_kept = if c == '.' || c == ',' || c == ':' { in_number } else if c == '-' {
+            (is_word_char(before) && is_word_char(after)) || (!is_word_char(before) && is_digit(after))
+        } else if c == '\'' || c == 0x2018 || c == 0x2019 { is_word_char(before) && is_word_char(after) } else { !dropped.contains(c) }
+        if is_kept { out.push(c); is_start = false }
+    }
+    while !out.is_empty() && (out[out.len() - 1] == ' ' || out[out.len() - 1] == '\n') { out.truncate(out.len() - 1) }
+    let text = ""
+    for c in out { text.push_char(std.text.Char(c)) }
+    text
+}

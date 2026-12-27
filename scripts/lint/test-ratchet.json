@@ -77,15 +77,6 @@
       "realTimeWait": 2,
       "skipOnlyTodo": 2
     },
-    "packages/live-studio/test/lite-api.test.ts": {
-      "loc": 574
-    },
-    "packages/live-studio/test/lite-ui-model.test.ts": {
-      "loc": 636
-    },
-    "packages/live-studio/test/lite-ui-store.test.ts": {
-      "loc": 732
-    },
     "packages/live-studio/test/live-gpu-draft.test.mjs": {
       "loc": 508,
       "realTimeWait": 1

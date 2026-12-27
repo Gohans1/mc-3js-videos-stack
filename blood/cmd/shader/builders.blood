@@ -1,0 +1,163 @@
+/// The commands that write files: the viewer, the split passes, the bakers; and the salt-marsh solver.
+namespace shader
+
+const SOLVER: str = "dist/bin/marsh_wasm.wasm"
+
+/// The solver as the page runs it: the module inside its JavaScript glue.
+fn solver_js(skill_dir: str, root: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let module = try { std.sys.Fs.read(js.path.join(root, SOLVER))? } catch {
+        std.sys.IoError { kind, .. } => fail fail1("$SOLVER: $kind\nThe viewer needs the salt-marsh solver. Run .\\mc.cmd blood build marsh_wasm in the repo root.")
+    }
+    glsl.read_or_fail(js.path.join(skill_dir, "viewer/salt-marsh.js"))?.replace("/*MARSH_WASM*/", std.enc.base64_str(module, std.enc.Base64.Standard))
+}
+
+fn run_viewer(words: Vec<str>, skill_dir: str, root: str) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio }
+    fails { args.Halt, std.sys.IoError }
+{
+    let given = args.read(args.Rules { help: HELP, options: ["--shader FILE", "--check"], words: .Some(1) }, words)?
+    if given.words.is_empty() { fail fail2("viewer requires an HTML file to write: bun run shader viewer preview.html") }
+    let lib = glsl.library_new(js.path.join(skill_dir, "glsl"))?
+    let shader = given.value("--shader")
+    let solver = if shader is .None { solver_js(skill_dir, root)? } else { "" }
+    viewer.build(lib, skill_dir, given.words[0], given.has("--check"), shader, solver)?
+    0
+}
+
+/// `alpine-cache` and `sparse-volume`: a single-pass scene as two paste-ready Shadertoy passes.
+fn run_passes(sub: str, words: Vec<str>, skill_dir: str) -> u8
+    needs { std.sys.Fs, std.sys.Process }
+    fails { args.Halt, std.sys.IoError }
+{
+    let given = args.read(args.Rules { help: HELP, options: ["--check"], words: .Some(1) }, words)?
+    if given.words.is_empty() { fail fail2("$sub requires a folder to write to: bun run shader $sub passes") }
+    let lib = glsl.library_new(js.path.join(skill_dir, "glsl"))?
+    let passes = if sub == "alpine-cache" { glsl.alpine_passes(lib, skill_dir)? } else { glsl.sparse_volume_passes(lib, skill_dir)? }
+    let folder = js.path.absolute(given.words[0])?
+    if !given.has("--check") { std.sys.Fs.make_dir_all(folder)? }
+    for pass in passes {
+        let path = js.path.join(folder, "${pass.0}.glsl")
+        if !given.has("--check") { glsl.py_write(path, pass.1)? }
+        else if glsl.current(path) != .Some(pass.1) { fail fail1("Stale $sub pass: $path") }
+    }
+    0
+}
+
+fn ints(xs: Vec<i32>) -> std.json.Value { py.array([py.int(x.to_i64()) for x in xs]) }
+
+@overflow(wrap)
+fn fnv_f32(h0: u64, v: f32) -> u64 {
+    let bits = v.to_bits()
+    let h = h0
+    for shift in [0u32, 8u32, 16u32, 24u32] {
+        h = (h ^ ((bits >> shift) & 0xFFu32).to_u64()) * 0x100000001b3u64
+    }
+    h
+}
+
+fn fnv_hex(h: u64) -> str {
+    let digits = "0123456789abcdef"
+    let out = ""
+    for shift in [60u32, 56u32, 52u32, 48u32, 44u32, 40u32, 36u32, 32u32, 28u32, 24u32, 20u32, 16u32, 12u32, 8u32, 4u32, 0u32] {
+        let d = (h >> shift) & 15
+        out.push(digits[d..d + 1])
+    }
+    out
+}
+
+fn run_salt_marsh(words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let given = args.read(args.Rules { help: HELP, options: ["--seed N", "--json"], words: .Some(0) }, words)?
+    let text = given.value("--seed") ?? "40"
+    let seed = try { std.num.parse_i64(text)? } catch { _ => fail args.wrong("--seed needs a whole number: $text") }
+    if seed < 0 || seed > 0x7fffffff { fail args.wrong("--seed goes from 0 to 2147483647: $text") }
+    let as_json = given.has("--json")
+    let sv = marsh.solver_new()
+    let res = marsh.solve_salt_marsh(sv, seed.to_i32(), 96, true, 4)
+    if !as_json {
+        if res.ok {
+            let v = res.verification ?? marsh.Verification { ok: false, checked_edges: 0, socket_errors: 0, channel_cells: 0, sink_cells: 0, levee_cells: 0, reachable_channel_cells: 0, unreachable_channels: [], isolated_open_water: [], designated_reachable: false, drainage_dist: [] }
+            let crest = if res.textures is .Some(t) {
+                if t.min_levee_crest is .Some(c) { js.number(c) } else { "none" }
+            } else { "none" }
+            std.sys.Stdio.write_out("seed ${seed}: ok=true backtracks=${res.backtracks} steps=${res.steps} channelCells=${v.channel_cells} leveeCells=${v.levee_cells} minLeveeCrest=${crest}\n")?
+        } else {
+            let f = res.failure ?? marsh.Failure { seed: seed.to_i32(), col: 0, row: 0, index: 0, constraint: "", reason: "", conflicting_neighbors: [] }
+            std.sys.Stdio.write_out("seed ${seed}: FAILED [${f.constraint}] at (${f.col},${f.row}): ${f.reason}\n")?
+        }
+        return 0
+    }
+    let verification_val: std.json.Value = .Null
+    if res.verification is .Some(v) {
+        verification_val = py.object([
+            ("ok", py.truth(v.ok))
+            ("checkedEdges", py.int(v.checked_edges.to_i64()))
+            ("socketErrors", py.int(v.socket_errors.to_i64()))
+            ("channelCells", py.int(v.channel_cells.to_i64()))
+            ("sinkCells", py.int(v.sink_cells.to_i64()))
+            ("leveeCells", py.int(v.levee_cells.to_i64()))
+            ("reachableChannelCells", py.int(v.reachable_channel_cells.to_i64()))
+            ("unreachableChannels", ints(v.unreachable_channels))
+            ("isolatedOpenWater", ints(v.isolated_open_water))
+            ("designatedReachable", py.truth(v.designated_reachable))
+            ("drainageDist", ints(v.drainage_dist))
+        ])
+    }
+    let failure_val: std.json.Value = .Null
+    if res.failure is .Some(f) {
+        let neighbors: Vec<std.json.Value> = []
+        for cn in f.conflicting_neighbors {
+            neighbors.push(py.object([
+                ("col", py.int(cn.col.to_i64()))
+                ("row", py.int(cn.row.to_i64()))
+                ("index", py.int(cn.index.to_i64()))
+                ("dirFromFail", py.int(cn.dir_from_fail.to_i64()))
+                ("dirFromNeighbor", py.int(cn.dir_from_neighbor.to_i64()))
+                ("neighborEdgeKey", py.string(cn.neighbor_edge_key))
+                ("requiredEdgeKey", py.string(cn.required_edge_key))
+                ("neighborKind", py.string(cn.neighbor_kind))
+                ("neighborLevel", py.int(cn.neighbor_level.to_i64()))
+                ("stateName", py.string(cn.state_name))
+            ]))
+        }
+        failure_val = py.object([
+            ("seed", py.int(f.seed.to_i64()))
+            ("failingCell", py.object([("col", py.int(f.col.to_i64())), ("row", py.int(f.row.to_i64())), ("index", py.int(f.index.to_i64()))]))
+            ("constraint", py.string(f.constraint))
+            ("reason", py.string(f.reason))
+            ("conflictingNeighbors", py.array(neighbors))
+        ])
+    }
+    let textures_val: std.json.Value = .Null
+    if res.textures is .Some(t) {
+        let fh: u64 = 0xcbf29ce484222325u64
+        for v in t.field_tex { fh = fnv_f32(fh, v) }
+        let ch: u64 = 0xcbf29ce484222325u64
+        for v in t.cell_tex { ch = fnv_f32(ch, v) }
+        let crest: std.json.Value = if t.min_levee_crest is .Some(c) { py.real(c) } else { .Null }
+        textures_val = py.object([
+            ("fieldWidth", py.int(t.field_width.to_i64()))
+            ("fieldHeight", py.int(t.field_height.to_i64()))
+            ("cellWidth", py.int(t.cell_width.to_i64()))
+            ("cellHeight", py.int(t.cell_height.to_i64()))
+            ("minLeveeCrest", crest)
+            ("fieldChecksum", py.string(fnv_hex(fh)))
+            ("cellChecksum", py.string(fnv_hex(ch)))
+        ])
+    }
+    let doc = py.object([
+        ("ok", py.truth(res.ok))
+        ("seed", py.int(res.seed.to_i64()))
+        ("cols", py.int(res.cols.to_i64()))
+        ("rows", py.int(res.rows.to_i64()))
+        ("backtracks", py.int(res.backtracks.to_i64()))
+        ("steps", py.int(res.steps.to_i64()))
+        ("designatedHeadwaters", ints(res.designated_headwaters))
+        ("cellStates", ints(res.cell_states))
+        ("verification", verification_val)
+        ("failure", failure_val)
+        ("textures", textures_val)
+    ])
+    let text = try { py.dumps(doc, py.Json { indent: 2 })? } catch { std.json.Bad { .. } => fail fail1("result is too deep") }
+    std.sys.Stdio.write_out("$text\n")?
+    0
+}

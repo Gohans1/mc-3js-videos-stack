@@ -3,7 +3,6 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { cliArgs } from "../packages/live-studio/src/cli.mjs";
-import { findMpfbDataDir } from "./real-cast/browse.ts";
 import {
   type AccountCheckItem,
   CHECK_PROFILES,
@@ -18,6 +17,7 @@ import {
   defaultProbeTool,
   extractNonEmptyEnvKeys,
   findBaku,
+  findMpfbDataDir,
   findBlender,
   findSystemChrome,
   gmnConfigHasKeys,

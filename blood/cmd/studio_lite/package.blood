@@ -1,0 +1,17 @@
+/// `mc studio:lite`: opens Blood Studio on a film, for the person at this computer and on their phone.
+Package {
+    name: "studio_lite"
+    entry: "studio_lite.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "film", source: .Path { path: "../../lib/film" } },
+        Dep { name: "films", source: .Path { path: "../../../packages/blood-studio/films" }, allow_ffi: true },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "proc", source: .Path { path: "../../lib/proc" }, allow_ffi: true },
+        Dep { name: "protocol", source: .Path { path: "../../../packages/blood-studio/protocol" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "tailnet", source: .Path { path: "../../lib/tailnet" } },
+        Dep { name: "web", source: .Path { path: "../../lib/web" }, allow_ffi: true },
+    ]
+}

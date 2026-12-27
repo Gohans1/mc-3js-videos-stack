@@ -11,6 +11,7 @@ import sharp from "sharp";
 
 import { auditSurfaceSkinWeights, inspectModel } from "../real-asset/check.ts";
 import { computeRigSignature, simplifyWithAttributes, slimModel } from "../real-asset/glb.ts";
+import { MC } from "./mc.ts";
 
 const REPO = resolve(import.meta.dir, "../..");
 const pyPath = (rel) => join(REPO, rel);
@@ -18,6 +19,7 @@ const tempDirs = [];
 const makeTemp = (prefix) => { const dir = mkdtempSync(join(tmpdir(), prefix)); tempDirs.push(dir); return dir; };
 afterEach(() => { while (tempDirs.length) rmSync(tempDirs.pop(), { recursive: true, force: true, maxRetries: 4, retryDelay: 50 }); });
 
+const runMc = (args) => spawnSync(MC, args, { encoding: "utf8", timeout: 60_000 });
 function runPy(args, cwd = REPO) {
   return spawnSync("python", ["-X", "utf8", ...args], {
     cwd,
@@ -171,76 +173,6 @@ function buildTestGlb({ jumpDeg = 15, jumpDeg2 = null, restShiftMm = 0, morphSca
 }
 
 describe("MengTo scripts upgrades", () => {
-  test("mix.py applies 4x oversampled 192kHz limiter and exposes trim_acoustic_onset", () => {
-    const dir = makeTemp("mengto-mix-");
-    mkdirSync(join(dir, "src/timeline"), { recursive: true });
-    mkdirSync(join(dir, "sound/sfx"), { recursive: true });
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { soundTimeline: "src/timeline/audio.json" } }));
-    writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 1.0, voice: { lines: [], warp: [] } }));
-    writeFileSync(
-      join(dir, "src/timeline/audio.json"),
-      JSON.stringify({ voice: false, drive: 6, lufs: -14, beds: [], sfx: [{ name: "hit", at: 0.1, gain: 6 }] }),
-    );
-    writeStereoWav(join(dir, "sound/sfx/hit.wav"), 48000, 0.3, (t) => 0.99 * Math.sin(2 * Math.PI * 12000 * t));
-
-    const mixRun = runPy([pyPath("scripts/sound/mix.py")], dir);
-    expect(mixRun.status, mixRun.stderr).toBe(0);
-    expect(existsSync(join(dir, "sound/mix_raw.wav"))).toBe(true);
-
-    const pyCode = `
-import json, sys, wave
-import numpy as np
-sys.path.insert(0, sys.argv[1])
-import mix, listen
-
-_, _, mix_tp = listen.loudness("sound/mix_raw.wav")
-with wave.open("sound/mix_raw.wav", "rb") as w:
-    mix_sr = w.getframerate()
-sr = 48000
-buf = np.concatenate([np.full(4800, 0.01, dtype=np.float32), np.array([1.0, 0.5, 0.25], dtype=np.float32)])
-trimmed, onset_s = mix.trim_acoustic_onset(buf, sr, ratio=0.08)
-i16_trim, i16_on = mix.trim_acoustic_onset(np.array([0, 0, -32768, -16000], dtype=np.int16), sr, ratio=0.08)
-print(json.dumps({
-    "mixTp": mix_tp, "mixSr": mix_sr, "trimmedLen": int(len(trimmed)), "onsetSec": onset_s,
-    "i16Ok": i16_trim.dtype == np.int16 and int(i16_trim[0]) == -32768 and round(i16_on * sr) == 2,
-}))
-`;
-    const helperRun = runPy(["-c", pyCode, join(REPO, "scripts/sound")], dir);
-    expect(helperRun.status, helperRun.stderr).toBe(0);
-    const parsed = JSON.parse(helperRun.stdout);
-    expect(parsed.mixSr).toBe(48000);
-    expect(parsed.mixTp).toBeLessThanOrEqual(-6.5);
-    expect(parsed.trimmedLen).toBe(3);
-    expect(parsed.onsetSec).toBeCloseTo(0.1, 4);
-    expect(parsed.i16Ok).toBe(true);
-  }, 30_000);
-
-  test("listen.py levels to the target under the true-peak ceiling", () => {
-    const dir = makeTemp("mengto-listen-");
-    const quietTone = join(dir, "quiet.wav");
-    const leveledTone = join(dir, "leveled.wav");
-    writeStereoWav(quietTone, 48000, 1.0, (t) => 0.05 * Math.sin(2 * Math.PI * 440 * t));
-
-    const pyCode = `
-import json, sys
-sys.path.insert(0, sys.argv[1])
-import listen
-
-listen.level(sys.argv[2], sys.argv[3], -14.0)
-integrated, _, tp = listen.loudness(sys.argv[3])
-
-print(json.dumps({
-    "integrated": integrated, "tp": tp,
-}))
-`;
-    const res = runPy(["-c", pyCode, join(REPO, "scripts/sound"), quietTone, leveledTone]);
-    expect(res.status, res.stderr).toBe(0);
-    const out = JSON.parse(res.stdout);
-    expect(out.integrated).toBeCloseTo(-14.0, 0);
-    expect(out.tp).toBeLessThanOrEqual(-1.4);
-    expect(runPy([pyPath("scripts/sound/listen.py"), "--help"]).status).toBe(0);
-  }, 60_000);
-
   test("glb.ts computeRigSignature + simplifyWithAttributes fallback and check.ts auditSurfaceSkinWeights", async () => {
     const dir = makeTemp("mengto-glb-");
     const { doc, head } = buildGridDoc({ hairRoughness: 0.2, hairMetal: 0.4, zeroWeight: true, unnormalized: true });
@@ -302,7 +234,7 @@ print(json.dumps({
     }
   });
 
-  test("extract-ink-alpha.py produces un-premultiplied transparent ink PNG without white halos", async () => {
+  test("tools:extract-ink-alpha produces un-premultiplied transparent ink PNG without white halos", async () => {
     const dir = makeTemp("mengto-ink-");
     const inPng = join(dir, "plate.png");
     const outPng = join(dir, "ink.png");
@@ -321,8 +253,8 @@ print(json.dumps({
     }
     await sharp(raw, { raw: { width: w, height: h, channels: 3 } }).png().toFile(inPng);
 
-    expect(runPy([pyPath("scripts/tools/extract-ink-alpha.py"), "--help"]).status).toBe(0);
-    const run = runPy([pyPath("scripts/tools/extract-ink-alpha.py"), inPng, outPng, "--top-color", "#ff0000", "--bottom-color", "#0000ff", "--pad", "4", "--json"]);
+    expect(runMc(["tools:extract-ink-alpha", "--help"]).status).toBe(0);
+    const run = runMc(["tools:extract-ink-alpha", inPng, outPng, "--top-color", "#ff0000", "--bottom-color", "#0000ff", "--pad", "4", "--json"]);
     expect(run.status, run.stderr).toBe(0);
     const meta = JSON.parse(run.stdout);
     expect(meta.mode).toBe("dark-on-light");
@@ -342,18 +274,18 @@ print(json.dumps({
     expect(data[center + 1]).toBe(0);
   }, 30_000);
 
-  test("audit-glb-motion.py validates rest cuts, >90 deg quaternion jumps, and morph edge strain", () => {
+  test("tools:audit-glb-motion validates rest cuts, >90 deg quaternion jumps, and morph edge strain", () => {
     const dir = makeTemp("mengto-glb-audit-");
     const goodGlb = join(dir, "good.glb"), i8Glb = join(dir, "i8.glb"), badGlb = join(dir, "bad.glb");
     writeFileSync(goodGlb, buildTestGlb({ jumpDeg: 20, restShiftMm: 0.01, morphScale: 0.02 }));
     writeFileSync(i8Glb, buildTestGlb({ jumpDeg: 22.5, restShiftMm: 0.01, morphScale: 0.02, rotComp: 5120 }));
     writeFileSync(badGlb, buildTestGlb({ jumpDeg: 120, jumpDeg2: 110, restShiftMm: 5.0, morphScale: 1.5 }));
 
-    expect(runPy([pyPath("scripts/tools/audit-glb-motion.py"), "--help"]).status).toBe(0);
-    const i8Run = runPy([pyPath("scripts/tools/audit-glb-motion.py"), i8Glb, "--strict"]);
+    expect(runMc(["tools:audit-glb-motion", "--help"]).status).toBe(0);
+    const i8Run = runMc(["tools:audit-glb-motion", i8Glb, "--strict"]);
     expect(i8Run.status, i8Run.stdout + i8Run.stderr).toBe(0);
     expect(JSON.parse(i8Run.stdout).ok).toBe(true);
-    const goodRun = runPy([pyPath("scripts/tools/audit-glb-motion.py"), goodGlb, "--rest-cut", "enter:hold", "--strict"]);
+    const goodRun = runMc(["tools:audit-glb-motion", goodGlb, "--rest-cut", "enter:hold", "--strict"]);
     expect(goodRun.status, goodRun.stdout + goodRun.stderr).toBe(0);
     const goodRep = JSON.parse(goodRun.stdout);
     expect(goodRep.ok).toBe(true);
@@ -362,7 +294,7 @@ print(json.dumps({
     expect(goodRep.restCuts[0].ok).toBe(true);
     expect(goodRep.morphStrain[0].warn).toBe(false);
 
-    const badRun = runPy([pyPath("scripts/tools/audit-glb-motion.py"), badGlb, "--rest-cut", "enter:hold", "--strict"]);
+    const badRun = runMc(["tools:audit-glb-motion", badGlb, "--rest-cut", "enter:hold", "--strict"]);
     expect(badRun.status).toBe(1);
     const badRep = JSON.parse(badRun.stdout);
     expect(badRep.ok).toBe(false);

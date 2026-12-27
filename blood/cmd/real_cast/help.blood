@@ -1,0 +1,71 @@
+/// `--help`.
+namespace real_cast
+
+const HELP: str = """
+    Usage: bun run real-cast [name ...] [options]
+
+    Build realistic people as rigged GLBs into the film's assets/public/cast/, with a SOURCES.json ledger.
+    Two kinds, both on the Mixamo skeleton and meshopt-compressed, every face carrying the 52 ARKit shapes plus 15 Oculus visemes:
+      recipe people   MakeHuman humans (CC0, or CC BY with CC-BY clothes, hair or skin) made by the MPFB add-on in Blender from
+                      scripts/real-cast/cast.json, 3 to 5 MB, with teeth and tongue. Pick body, age, skin, hair and clothes.
+      rocketbox:<Name> one of Microsoft Rocketbox's 115 ready people (MIT): 38 adults, 2 party outfits, 4 children and 71 in work clothes
+                      (police, medical, fire, military, pilot, chef, construction, business...), 2 to 5 MB. The raw files
+                      download once to <externalRoot>/real/rocketbox and the MIT notice is copied next to the GLB.
+    Run inside a film, or pass --film. Each person takes 10 to 30 s; a film from templates/real-film starts with rocketbox:Male_Adult_08 only.
+
+      bun run real-cast --list
+      bun run real-cast --list construction --look
+      bun run real-cast --assets clothes jacket --look
+      bun run real-cast --assets hair
+      bun run real-cast                       every person in the recipe book
+      bun run real-cast woman_young man_old
+      bun run real-cast rocketbox:Police_Female_01 rocketbox:Medical_Male_02
+      bun run real-cast --recipe cast/extras.json
+
+    --setup           Install MPFB 2.0.18 (pinned, checksum checked) and its 35 asset packs (scripts/real-cast/packs.json)
+                      into Blender, then stop.
+                      Packs go to MPFB's user data folder; zips are kept in vault/tools/mpfb; a rerun skips what is
+                      already installed or unpacked.
+    --list [words...] Names in the recipe book and the Rocketbox people, and who each one is. Optional words filter by
+                      name, group or description; add --look to tile Rocketbox preview PNGs onto a contact sheet.
+    --assets <kind> [words...]
+                      Browse installed MPFB assets without launching Blender (alias --wardrobe). Kinds: clothes, hair,
+                      skins, eyebrows, teeth, or all; omit <kind> to list counts per kind. Pre-checked against build
+                      license rules (CC0 / CC BY); blocked assets are hidden unless --all is passed.
+    --wardrobe        Alias for --assets.
+    --look            With --list or --assets, lay matching preview PNGs or MPFB .thumb images out on contact sheets.
+    --all             With --assets, also show license-blocked assets (tagged [blocked: ...]).
+    --recipe <file>   Your own recipe book, same shape as scripts/real-cast/cast.json: name -> who, macro (gender 0-1,
+                      age 0-1 where 0.5 is 25 and 0.875 is 70, muscle, weight, height, race), skin, assets [[folder, name]].
+                      targets {"stomach-pregnant-incr": 0.8, "neck-double-incr": 1} sculpts past the macro sliders (a very
+                      fat or lopsided body): file names under MPFB's data/targets; clothes are fitted to the result.
+                      Skins, hair, clothes and shoes on offer: folder names under MPFB's user data folder
+                      (<Blender user folder>/extensions/.user/user_default/mpfb/data).
+    --texture <px>    Shrink every texture to at most <px> square (WebP), for crowds and background extras: Rocketbox
+                      ships 2048 px maps, about 150 MB of GPU memory per person, so a dozen extras can fill a 6 GB card.
+    --film <path>     Film folder (default the current folder).
+    --json            Machine-readable output.
+
+    In code (real-actor package):
+      castPerson("cast/<name>.glb", { mannequin, mannequinColor, hair, dye, realism })
+                                                    real-actor/perform: load once, a clone per person; shadows, hair cut-outs;
+                                                    mannequin = matte clay (mannequinColor tints it); hair/dye tint hair or clothes
+                                                    Rocketbox people need { realism: { groomHair: true } } or their hair streaks grey:
+                                                    castPerson("cast/Male_Adult_08.glb", { realism: { groomHair: true } })
+      motionLibrary(url)                             a UAL glTF or Mixamo FBX library (cached), rig detected from its hips bone
+      perform(person, acts, cues, opts?).at(seconds) real-actor/perform: acts { motion, clip?, once?, from?, to?, rate?, speed? },
+                                                    cues { t, at: [x, z], act, yaw?, hide?, fade?, blend? },
+                                                    opts { fade?, blend?: "dead" | "inertial" | "crossfade" }; walks travelling or
+                                                    speed-set loops along the path; warnings flag foot slide, >45° spins, and posture seams
+      hold(person, prop, bone?, pos?, rot?)          real-actor/perform: attach a prop to a bone (default mixamorigRightHand)
+      setFace(person, { mouthSmileLeft: 1, ... })    real-actor/face: the whole face for this frame (ARKit or viseme_* names,
+                                                    0-1, names left out rest at 0); mouthFromCues for voice:lips cues
+    Look at the result: bun run render stills --at <seconds>.
+
+    Setup once (the command says when it is missing):
+      Blender 4.2 or newer; set BLENDER to its executable when it is not in @BLENDER@.
+      bun run real-cast --setup (about 2 GB of zips the first time; bun run setup:real runs it too).
+      Packs come from @PACKS@. CC0 and CC-BY packs both work: a person wearing anything CC-BY
+      carries those CC BY versions in SOURCES.json with its makers credited (bun run real-asset credits); any other
+      license in an asset's .mhclo/.mhmat header stops the build.
+    """

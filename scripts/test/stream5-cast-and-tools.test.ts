@@ -4,9 +4,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { defaultBlender } from "../real-cast.ts";
-import { bakePhysicsConfig, trimSettledPoses } from "../tools/bake-physics.ts";
-import { computeVoxelAo, groundRoots, simplifySoup, type TreeSoup } from "../tools/bake-trees.ts";
+import { defaultBlender } from "../setup_check_probes.ts";
+import { bakePhysicsConfig, trimSettledPoses } from "../tools/physics.ts";
+import { MC } from "./mc";
+import { computeVoxelAo, groundRoots, simplifySoup, type TreeSoup } from "../tools/trees.ts";
 
 const tempDirs: string[] = [];
 
@@ -146,12 +147,12 @@ describe("Stream 5A real-cast & 5B shared tools", () => {
     }
   });
 
-  test("timeline-kit.py computes camera framing and emits/checks valid timeline JSON", () => {
+  test("tools:timeline-kit computes camera framing and emits/checks valid timeline JSON", () => {
     const dir = makeTempDir("s5-tl-");
     const tlDir = join(dir, "timeline");
     const frameRun = spawnSync(
-      "python",
-      ["scripts/tools/timeline-kit.py", "frame", "--box", "-1,0,-1", "1,2,1", "--dir", "0,0.25,1"],
+      MC,
+      ["tools:timeline-kit", "frame", "--box", "-1,0,-1", "1,2,1", "--dir", "0,0.25,1"],
       { encoding: "utf8" },
     );
     expect(frameRun.status).toBe(0);
@@ -160,8 +161,8 @@ describe("Stream 5A real-cast & 5B shared tools", () => {
     expect(framed.distance).toBeGreaterThan(2);
 
     const emitRun = spawnSync(
-      "python",
-      ["scripts/tools/timeline-kit.py", "emit", "--out", tlDir, "--duration", "6", "--subject", "0,1,0"],
+      MC,
+      ["tools:timeline-kit", "emit", "--out", tlDir, "--duration", "6", "--subject", "0,1,0"],
       { encoding: "utf8" },
     );
     expect(emitRun.status).toBe(0);
@@ -170,8 +171,8 @@ describe("Stream 5A real-cast & 5B shared tools", () => {
     expect(existsSync(join(tlDir, "text.json"))).toBe(true);
 
     const checkRun = spawnSync(
-      "python",
-      ["scripts/tools/timeline-kit.py", "check", join(tlDir, "cam.json"), "--subject", "0,1,0"],
+      MC,
+      ["tools:timeline-kit", "check", join(tlDir, "cam.json"), "--subject", "0,1,0"],
       { encoding: "utf8" },
     );
     expect(checkRun.status).toBe(0);
@@ -183,7 +184,7 @@ describe("Stream 5A real-cast & 5B shared tools", () => {
     expect(checked.subject.every((s) => s.in_frame)).toBe(true);
   });
 
-  test("bake-map.py bakes offline Terrarium PNG tile into GLB, heightmap PNG, and metadata", async () => {
+  test("tools:map bakes offline Terrarium PNG tile into GLB, heightmap PNG, and metadata", async () => {
     const dir = makeTempDir("s5-map-");
     const tileDir = join(dir, "tiles");
     const zoom = 12;
@@ -225,9 +226,9 @@ describe("Stream 5A real-cast & 5B shared tools", () => {
     const outPng = join(dir, "height.png");
     const outMeta = join(dir, "meta.json");
     const run = spawnSync(
-      "python",
+      MC,
       [
-        "scripts/tools/bake-map.py",
+        "tools:map",
         "--bbox",
         `${minLon},${minLat},${maxLon},${maxLat}`,
         "--zoom",
@@ -261,7 +262,7 @@ describe("Stream 5A real-cast & 5B shared tools", () => {
     expect(meta.maxElevationM).toBeLessThanOrEqual(2500);
   });
 
-  test("bake-trees.ts grounds roots, computes voxel AO, simplifies geometry, and serves --help", async () => {
+  test("tools:trees grounds roots, computes voxel AO, simplifies geometry, and serves --help", async () => {
     const soup = makeCylinderSoup(10, 12);
     const grounded = groundRoots(soup);
     let minGroundedY = Infinity;
@@ -280,7 +281,7 @@ describe("Stream 5A real-cast & 5B shared tools", () => {
     const lod = await simplifySoup(ao, 0.35);
     expect(lod.index.length).toBeLessThan(ao.index.length);
 
-    const helpRun = spawnSync("bun", ["run", "scripts/tools/bake-trees.ts", "--help"], { encoding: "utf8" });
+    const helpRun = spawnSync(MC, ["tools:trees", "--help"], { encoding: "utf8" });
     expect(helpRun.status).toBe(0);
     expect(helpRun.stdout).toContain("--ground-roots");
   });
@@ -332,7 +333,7 @@ describe("Stream 5A real-cast & 5B shared tools", () => {
     expect(rigify.index).toEqual(["proximal_index_R", "intermediate_index_R", "distal_index_R"]);
   });
 
-  test("bake-physics.ts produces deterministic Rapier tracks and trims settled poses", async () => {
+  test("tools:physics produces deterministic Rapier tracks and trims settled poses", async () => {
     const cfg = {
       duration: 0.4,
       hz: 30,
@@ -365,7 +366,7 @@ describe("Stream 5A real-cast & 5B shared tools", () => {
     const trimmed = trimSettledPoses(fakeRest);
     expect(trimmed.bodies.box_a!.poses.length).toBe(14);
 
-    const helpRun = spawnSync("bun", ["run", "scripts/tools/bake-physics.ts", "--help"], { encoding: "utf8" });
+    const helpRun = spawnSync(MC, ["tools:physics", "--help"], { encoding: "utf8" });
     expect(helpRun.status).toBe(0);
     expect(helpRun.stdout).toContain("--trim-rest");
   });
