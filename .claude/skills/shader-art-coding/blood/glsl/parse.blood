@@ -1,0 +1,264 @@
+/// The shader skill's GLSL library: parse, bundle, lint and index it.
+namespace glsl
+
+pub const MODULE_ORDER: str = "common hash noise pattern sdf3d sdf2d operators domain architecture raymarch intersect relativity camera splat shading transfer water foliage color tonemap volume atmosphere post temporal debug"
+
+pub fn module_order() -> Vec<str> { MODULE_ORDER.split(" ") }
+
+pub const SHADERTOY_PRELUDE: str = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision mediump sampler3D;\nuniform vec3 iResolution;\nuniform float iTime;\nuniform float iTimeDelta;\nuniform float iFrameRate;\nuniform int iFrame;\nuniform vec4 iMouse;\nuniform vec4 iDate;\nuniform float iChannelTime[4];\nuniform vec3 iChannelResolution[4];\nuniform sampler2D iChannel0;\nuniform sampler2D iChannel1;\nuniform sampler2D iChannel2;\nuniform sampler2D iChannel3;\nout vec4 st_FragColor;\n"
+pub const MAIN_COMPLETE: str = "\nvoid main() { mainImage(st_FragColor, gl_FragCoord.xy); st_FragColor.a = 1.0; }\n"
+pub const MAIN_BUFFER: str = "\nvoid main() { mainImage(st_FragColor, gl_FragCoord.xy); }\n"
+pub const MAIN_DEFS: str = "\nvoid main() { st_FragColor = vec4(0.0); }\n"
+
+pub fn viewer_prelude() -> str { SHADERTOY_PRELUDE.replace("uniform sampler2D", "uniform highp sampler2D") }
+
+/// A compiled pattern. Every pattern in this package is fixed text, so a refusal is a bug in the pattern.
+pub fn matcher(pattern: str) -> regex.Matcher {
+    let first: Option<regex.Matcher> = try { .Some(regex.Matcher.compile(pattern, regex.CompileOptions {})?) } catch { regex.Refused { .. } => .None }
+    if first is .Some(found) { return found }
+    let second: Option<regex.Matcher> = try { .Some(regex.Matcher.compile(pattern, regex.CompileOptions { budget: .Runtime })?) } catch { regex.Refused { .. } => .None }
+    if second is .Some(found) { return found }
+    assert false
+    matcher("a")
+}
+
+pub struct Patterns {
+    fn_re: regex.Matcher
+    struct_re: regex.Matcher
+    const_re: regex.Matcher
+    define_re: regex.Matcher
+    ident_re: regex.Matcher
+    comment_re: regex.Matcher
+    ws_re: regex.Matcher
+}
+
+pub fn patterns() -> Patterns {
+    Patterns {
+        fn_re: matcher("^\\s*((?:(?:highp|mediump|lowp)\\s+)?\\w+)\\s+(\\w+)\\s*\\(([^)]*)\\)\\s*(\\{|;)")
+        struct_re: matcher("^\\s*struct\\s+(\\w+)")
+        const_re: matcher("^\\s*const\\s+(?:(?:highp|mediump|lowp)\\s+)?\\w+\\s+(\\w+)\\s*=")
+        define_re: matcher("^#\\s*define\\s+(\\w+)")
+        ident_re: matcher("\\b[A-Za-z_]\\w*\\b")
+        comment_re: matcher("(?s)/\\*.*?\\*/|//[^\\n]*")
+        ws_re: matcher("\\s+")
+    }
+}
+
+pub struct Item {
+    pub kind: str
+    pub name: str
+    pub text: str
+    pub doc: Vec<str>
+    pub signature: str
+    pub key: str
+    pub module: str
+    pub deps: Vec<str>
+}
+
+/// The @tag values of a doc comment: `@use foo` is `use -> foo`.
+pub fn tags(it: Item) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    for line in it.doc {
+        if !line.starts_with("@") { continue }
+        let rest = line[1..].clone()
+        let at = rest.find(" ") ?? rest.len()
+        let tag = rest[..at].clone()
+        let value = if at < rest.len() { rest[at + 1..].trim().clone() } else { "" }
+        out.insert(tag, value)
+    }
+    out
+}
+
+pub fn summary(it: Item) -> str {
+    let parts: Vec<str> = []
+    for line in it.doc { if !line.starts_with("@") { parts.push(line.clone()) } }
+    std.text.join(parts, " ").trim().clone()
+}
+
+pub fn is_space(c: u8) -> bool { c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == 11 || c == 12 }
+
+pub fn is_qualifier(t: str) -> bool {
+    t == "in" || t == "out" || t == "inout" || t == "const" || t == "highp" || t == "mediump" || t == "lowp" || t == "flat" || t == "smooth"
+}
+
+pub fn is_keyword(t: str) -> bool {
+    t == "float" || t == "int" || t == "uint" || t == "bool" || t == "void" || t == "vec2" || t == "vec3" || t == "vec4"
+        || t == "ivec2" || t == "ivec3" || t == "ivec4" || t == "uvec2" || t == "uvec3" || t == "uvec4"
+        || t == "bvec2" || t == "bvec3" || t == "bvec4" || t == "mat2" || t == "mat3" || t == "mat4"
+        || t == "if" || t == "else" || t == "for" || t == "while" || t == "return" || t == "break" || t == "continue"
+        || t == "struct" || t == "const" || t == "in" || t == "out" || t == "inout" || t == "true" || t == "false"
+}
+
+/// GLSL source without comments; a block comment becomes a space and the newlines it held.
+pub fn strip_comments_with(p: Patterns, code: str) -> str {
+    let out = ""
+    let at: u64 = 0
+    let spans = regex.find_all(p.comment_re, code)
+    for sp in spans.view_of() {
+        if sp.lo > at { out.push(code[at..sp.lo]) }
+        let matched = code[sp.lo..sp.hi]
+        out.push(" ")
+        for i in 0..matched.len() { if matched.byte(i) == '\n' { out.push("\n") } }
+        at = sp.hi
+    }
+    if at < code.len() { out.push(code[at..]) }
+    out
+}
+
+pub fn strip_comments(code: str) -> str { strip_comments_with(patterns(), code) }
+
+pub fn normalize_with(p: Patterns, code: str) -> str {
+    let stripped = strip_comments_with(p, code)
+    let out = ""
+    let at: u64 = 0
+    let spans = regex.find_all(p.ws_re, stripped)
+    for sp in spans.view_of() {
+        if sp.lo > at { out.push(stripped[at..sp.lo]) }
+        at = sp.hi
+    }
+    if at < stripped.len() { out.push(stripped[at..]) }
+    out
+}
+
+pub fn normalize(code: str) -> str { normalize_with(patterns(), code) }
+
+pub fn param_types(params: str) -> Vec<str> {
+    let types: Vec<str> = []
+    for raw in params.split(",") {
+        let toks: Vec<str> = []
+        for t in raw.trim().split_whitespace() {
+            if !is_qualifier(t) { toks.push(t.clone()) }
+        }
+        if toks.is_empty() { continue }
+        if toks.len() == 1 && toks[0] == "void" { continue }
+        if toks.len() == 1 { types.push(toks[0].clone()) } else { types.push(toks[toks.len() - 2].clone()) }
+    }
+    types
+}
+
+fn other_item(text: str, doc: Vec<str>, module: str) -> Item {
+    Item { kind: "other", name: "", text, doc, signature: "", key: "", module, deps: [] }
+}
+
+/// Split GLSL source into top-level items, attaching /// doc lines to the item that follows.
+pub fn parse_with(p: Patterns, src: str, module: str) -> Vec<Item> {
+    let items: Vec<Item> = []
+    let doc: Vec<str> = []
+    let i: u64 = 0
+    let n = src.len()
+    while i < n {
+        let c = src.byte(i)
+        if is_space(c) { i += 1; continue }
+        if c == '/' && i + 1 < n && src.byte(i + 1) == '/' {
+            let end = src.find_from("\n", i) ?? n
+            if i + 2 < n && src.byte(i + 2) == '/' { doc.push(src[i + 3..end].trim().clone()) }
+            i = end
+            continue
+        }
+        if c == '/' && i + 1 < n && src.byte(i + 1) == '*' {
+            let end = src.find_from("*/", i) ?? n
+            i = if end >= n { n } else { end + 2 }
+            continue
+        }
+        if c == '#' {
+            let end = i
+            loop {
+                let nl = src.find_from("\n", end) ?? n
+                if nl < n && nl > 0 && src.byte(nl - 1) == '\\' { end = nl + 1; continue }
+                end = nl
+                break
+            }
+            let text = src[i..end].clone()
+            let m = p.define_re.captures(text)
+            if m is .Some(cap) {
+                items.push(Item { kind: "define", name: cap.text(text, 1) ?? "", text: text.clone(), doc: doc.clone(), signature: "", key: "", module: module.clone(), deps: [] })
+            } else {
+                items.push(Item { kind: "directive", name: "", text: text.clone(), doc: doc.clone(), signature: "", key: "", module: module.clone(), deps: [] })
+            }
+            doc.clear()
+            i = end
+            continue
+        }
+        let start = i
+        let depth: i64 = 0
+        let j = i
+        while j < n {
+            let ch = src.byte(j)
+            if ch == '/' && j + 1 < n && src.byte(j + 1) == '/' {
+                j = src.find_from("\n", j) ?? n
+                continue
+            }
+            if ch == '/' && j + 1 < n && src.byte(j + 1) == '*' {
+                let e = src.find_from("*/", j) ?? n
+                j = if e >= n { n } else { e + 2 }
+                continue
+            }
+            if ch == '(' || ch == '{' || ch == '[' {
+                depth += 1
+            } else if ch == ')' || ch == '}' || ch == ']' {
+                depth -= 1
+                if ch == '}' && depth == 0 {
+                    let k = j + 1
+                    while k < n && (src.byte(k) == ' ' || src.byte(k) == '\t') { k += 1 }
+                    if k < n && src.byte(k) == ';' { j = k }
+                    break
+                }
+            } else if ch == ';' && depth == 0 {
+                break
+            }
+            j += 1
+        }
+        let stop = if j < n { j + 1 } else { n }
+        let text = src[start..stop].clone()
+        i = stop
+        let m_fn = p.fn_re.captures(text)
+        let m_st = p.struct_re.captures(text)
+        let m_co = p.const_re.captures(text)
+        if m_st is .Some(cap) {
+            let name = cap.text(text, 1) ?? ""
+            items.push(Item { kind: "struct", name: name.clone(), text: text.clone(), doc: doc.clone(), signature: "", key: name, module: module.clone(), deps: [] })
+        } else if m_co is .Some(cap) {
+            let name = cap.text(text, 1) ?? ""
+            items.push(Item { kind: "const", name: name.clone(), text: text.clone(), doc: doc.clone(), signature: "", key: name, module: module.clone(), deps: [] })
+        } else if m_fn is .Some(cap) {
+            let ret = cap.text(text, 1) ?? ""
+            let name = cap.text(text, 2) ?? ""
+            let params = cap.text(text, 3) ?? ""
+            let brace = cap.text(text, 4) ?? ""
+            if ret == "return" || ret == "else" {
+                items.push(other_item(text, doc.clone(), module.clone()))
+            } else {
+                let sig = "$ret $name(${std.text.join(params.split_whitespace(), " ")})"
+                let kind = if brace == "{" { "fn" } else { "proto" }
+                let key = "$name(${std.text.join(param_types(params), ",")})"
+                items.push(Item { kind, name, text, doc: doc.clone(), signature: sig, key, module: module.clone(), deps: [] })
+            }
+        } else {
+            items.push(other_item(text, doc.clone(), module.clone()))
+        }
+        doc.clear()
+    }
+    items
+}
+
+pub fn parse(src: str, module: str) -> Vec<Item> { parse_with(patterns(), src, module) }
+
+/// Give scene-provided prototypes a trivial body so a snippet or module compiles on its own.
+pub fn stub_prototypes_with(p: Patterns, code: str) -> str {
+    let items = parse_with(p, code, "")
+    let defined: Vec<str> = []
+    for it in items { if it.kind == "fn" && !defined.contains(it.key) { defined.push(it.key.clone()) } }
+    let stubs: Vec<str> = []
+    for it in items {
+        if it.kind != "proto" || defined.contains(it.key) { continue }
+        let ret = it.signature.split(" ")[0].clone()
+        let value = if ret == "float" { "0.0" } else if ret == "int" { "0" } else if it.name == "map" && ret == "vec2" { "vec2(length(p) - 1.0, 0.0)" } else { "$ret(0.0)" }
+        let open = it.signature.find("(") ?? 0
+        let params = it.signature[open + 1..it.signature.len() - 1].clone()
+        stubs.push("$ret ${it.name}($params) { return $value; }")
+        defined.push(it.key.clone())
+    }
+    if stubs.is_empty() { code.clone() } else { "$code\n// stubs for scene-provided functions\n${std.text.join(stubs, "\n")}\n" }
+}
+
+pub fn stub_prototypes(code: str) -> str { stub_prototypes_with(patterns(), code) }

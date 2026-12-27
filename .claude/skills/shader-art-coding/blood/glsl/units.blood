@@ -1,0 +1,327 @@
+namespace glsl
+
+pub struct Snippet {
+    pub where: str
+    pub code: str
+    pub kind: str
+}
+
+pub struct PresetError {
+    pub message: str
+}
+
+fn under_root(root: str, path: str) -> bool {
+    let a = js.path.posix(js.path.relative(root, path))
+    !a.starts_with("..") && !a.contains(":")
+}
+
+pub fn reference_snippets(paths: Vec<str>, root: str) -> Vec<Snippet> fails { args.Halt } {
+    let fence = matcher("(?s)```glsl[^\\n]*\\n(.*?)\\n```")
+    let main_re = matcher("\\bvoid\\s+mainImage\\b")
+    let p = patterns()
+    let out: Vec<Snippet> = []
+    for path in paths {
+        let text = read_or_fail(path)?
+        for cap in fence.captures_all(text) {
+            let code = cap.text(text, 1) ?? ""
+            let sp0 = cap.get(0) ?? regex.Span { lo: 0, hi: 0 }
+            let lo = sp0.lo
+            let line = count_newlines(text[..lo]) + 2
+            let head = if under_root(root, path) { js.path.relative(root, path) } else { js.path.name(path) }
+            let where = "$head:$line"
+            let items = parse_with(p, code, "")
+            let kind = if regex.is_match(main_re, code) {
+                "complete"
+            } else {
+                let defs = !items.is_empty()
+                if defs {
+                    for it in items {
+                        if !(it.kind == "fn" || it.kind == "struct" || it.kind == "const" || it.kind == "define" || it.kind == "proto") { defs = false }
+                    }
+                }
+                if defs { "defs" } else { "fragment" }
+            }
+            out.push(Snippet { where, code, kind })
+        }
+    }
+    out
+}
+
+pub fn snippet_drift(lib: Library, snip: Snippet) -> Vec<Finding> {
+    let out: Vec<Finding> = []
+    let lib_by_key: Map<str, u64> = Map.new()
+    for i in 0..lib.items.len() { if lib.items[i].kind == "fn" { lib_by_key.insert(lib.items[i].key.clone(), i) } }
+    for it in parse_with(lib.p, snip.code, "") {
+        if it.kind != "fn" { continue }
+        if lib_by_key.lookup(it.key) is .Some(idx) {
+            let other = lib.items[idx]
+            if normalize_with(lib.p, it.text) != normalize_with(lib.p, other.text) {
+                out.push(Finding { level: "error", where: snip.where.clone(), message: "${it.key} differs from glsl/${other.module}.glsl; use the library version or rename the variant" })
+            }
+        }
+    }
+    out
+}
+
+pub fn snippet_unit(lib: Library, snip: Snippet, extra_defs: str) -> str {
+    let body = "$extra_defs\n${snip.code}"
+    let code = stub_prototypes_with(lib.p, bundle_source(lib, body, false))
+    let main = if snip.kind == "complete" { MAIN_COMPLETE } else { MAIN_DEFS }
+    "${SHADERTOY_PRELUDE}$code$main"
+}
+
+pub fn shader_unit(lib: Library, src: str, complete: bool) -> str {
+    let code = bundle_source(lib, src, false)
+    if !complete { code = stub_prototypes_with(lib.p, code) }
+    let main = if complete { MAIN_COMPLETE } else { MAIN_DEFS }
+    "${SHADERTOY_PRELUDE}$code$main"
+}
+
+pub fn library_units(lib: Library) -> Map<str, str> {
+    let units: Map<str, str> = Map.new()
+    for mod in lib.modules.keys() {
+        let names: Vec<str> = []
+        for it in lib.items { if it.module == mod && !it.name.is_empty() && !names.contains(it.name) { names.push(it.name.clone()) } }
+        let deps = closure(lib, names, [])
+        let texts: Vec<str> = []
+        for idx in deps { texts.push(lib.items[idx].text.trim().clone()) }
+        let code = stub_prototypes_with(lib.p, std.text.join(texts, "\n\n"))
+        units.insert("glsl/$mod.glsl", "${SHADERTOY_PRELUDE}$code$MAIN_DEFS")
+    }
+    units
+}
+
+pub fn annotated_presets(src: str) -> Vec<(str, Vec<str>)> fails { PresetError } {
+    let variant_re = matcher("//\\s*@variant\\s+(\\w+)=(\\d+)\\b")
+    let p = patterns()
+    let presets: Vec<(str, Vec<str>)> = []
+    for cap in variant_re.captures_all(src) {
+        let key = cap.text(src, 1) ?? ""
+        let value = cap.text(src, 2) ?? ""
+        let mut_found: Option<u64> = .None
+        for i in 0..presets.len() { if presets[i].0 == key { mut_found = .Some(i) } }
+        if mut_found is .None {
+            let defaults_re = matcher("(?m)^[ \\t]*#define[ \\t]+$key[ \\t]+(\\d+)\\b")
+            let stripped = strip_comments_with(p, src)
+            let defaults: Vec<str> = []
+            for d in defaults_re.captures_all(stripped) { defaults.push(d.text(stripped, 1) ?? "") }
+            if defaults.len() != 1 {
+                fail PresetError { message: "@variant $key=$value needs exactly one matching #define" }
+            }
+            presets.push((key.clone(), defaults))
+            mut_found = .Some(presets.len() - 1)
+        }
+        let at = mut_found ?? 0
+        if !presets[at].1.contains(value) { presets[at].1.push(value.clone()) }
+    }
+    presets
+}
+
+pub fn replace_preset(src: str, key: str, value: str) -> str {
+    let re = matcher("(?m)^([ \\t]*#define[ \\t]+$key[ \\t]+)\\d+\\b")
+    let out = ""
+    let at: u64 = 0
+    for cap in re.captures_all(src) {
+        let sp = cap.get(0) ?? regex.Span { lo: 0, hi: 0 }
+        let head = cap.text(src, 1) ?? ""
+        out.push(src[at..sp.lo])
+        out.push("$head$value")
+        at = sp.hi
+    }
+    out.push(src[at..])
+    out
+}
+
+pub fn template_variants(src: str) -> Vec<(str, str)> fails { PresetError } {
+    let out: Vec<(str, str)> = []
+    for pair in annotated_presets(src)? {
+        for i in 1..pair.1.len() {
+            let value = pair.1[i].clone()
+            out.push(("${std.text.lower(pair.0)}-$value", replace_preset(src, pair.0, value)))
+        }
+    }
+    out
+}
+
+pub fn preset_combinations(src: str) -> Vec<(str, str)> fails { PresetError } {
+    let presets = annotated_presets(src)?
+    let out: Vec<(str, str)> = []
+    if presets.is_empty() { return out }
+    let counts: Vec<u64> = [p.1.len() for p in presets]
+    let total: u64 = 1
+    for c in counts { total *= c }
+    for combo in 0..total {
+        let digits: Vec<u64> = [0 for _ in 0..presets.len()]
+        let rem = combo
+        for k in 0..presets.len() {
+            let idx = presets.len() - 1 - k
+            digits[idx] = rem % counts[idx]
+            rem = rem / counts[idx]
+        }
+        let is_default = true
+        for i in 0..presets.len() { if digits[i] != 0 { is_default = false } }
+        if is_default { continue }
+        let variant = src.clone()
+        let labels: Vec<str> = []
+        for i in 0..presets.len() {
+            let value = presets[i].1[digits[i]].clone()
+            variant = replace_preset(variant, presets[i].0, value)
+            labels.push("${presets[i].0}=$value")
+        }
+        out.push((std.text.join(labels, ", "), variant))
+    }
+    out
+}
+
+pub fn all_units(lib: Library, skill_dir: str, root: str) -> (Map<str, str>, Vec<Finding>) fails { args.Halt } {
+    let findings: Vec<Finding> = []
+    let units = library_units(lib)
+    let ref_dir = js.path.join(skill_dir, "references")
+    let refs: Vec<str> = []
+    let entries = try { std.sys.Fs.list(ref_dir)? } catch { std.sys.IoError { .. } => [] }
+    for e in entries {
+        if e.kind is .Dir { continue }
+        if e.name.ends_with(".md") { refs.push(e.name.clone()) }
+    }
+    refs.sort()
+    let paths: Vec<str> = []
+    for name in refs { paths.push(js.path.join(ref_dir, name)) }
+    paths.push(js.path.join(skill_dir, "SKILL.md"))
+    let by_file: Map<str, str> = Map.new()
+    let rules = lint_rules()
+    for snip in reference_snippets(paths, root)? {
+        for f in snippet_drift(lib, snip) { findings.push(f) }
+        let colon = snip.where.find(":") ?? snip.where.len()
+        let file_key = snip.where[..colon].clone()
+        if snip.kind == "fragment" { continue }
+        for f in lint_shader_with(rules, snip.code, snip.where, snip.kind == "complete") { findings.push(f) }
+        let prior = by_file.lookup(file_key) ?? ""
+        let own: Vec<str> = []
+        for it in parse_with(lib.p, snip.code, "") {
+            let k = if !it.key.is_empty() { it.key.clone() } else { it.name.clone() }
+            if !own.contains(k) { own.push(k) }
+        }
+        let kept: Vec<str> = []
+        for it in parse_with(lib.p, prior, "") {
+            let k = if !it.key.is_empty() { it.key.clone() } else { it.name.clone() }
+            if !own.contains(k) { kept.push(it.text.clone()) }
+        }
+        let prior_kept = std.text.join(kept, "\n")
+        units.insert(snip.where.clone(), snippet_unit(lib, snip, prior_kept))
+        if snip.kind == "defs" { by_file.insert(file_key, "$prior\n${snip.code}") }
+    }
+    let tpl_dir = js.path.join(skill_dir, "templates")
+    let tpl_names: Vec<str> = []
+    let tpl_entries = try { std.sys.Fs.list(tpl_dir)? } catch { std.sys.IoError { .. } => [] }
+    for e in tpl_entries {
+        if e.kind is .Dir { continue }
+        if e.name.ends_with(".glsl") { tpl_names.push(e.name.clone()) }
+    }
+    tpl_names.sort()
+    for name in tpl_names {
+        let src = read_or_fail(js.path.join(tpl_dir, name))?
+        let where = "templates/$name"
+        for f in lint_shader_with(rules, src, where, true) { findings.push(f) }
+        units.insert(where, shader_unit(lib, src, true))
+        let stem = name[..name.len() - 5].clone()
+        let variants = try { template_variants(src) } catch { PresetError { message } => fail args.Halt { code: 1, err: "$where: $message\n" } }
+        for pair in variants {
+            units.insert("templates/$stem--${pair.0}", shader_unit(lib, pair.1, true))
+        }
+    }
+    for scene in multipass_sources(lib, skill_dir)? {
+        for stage in scene.stages {
+            let where = "multipass/${scene.name}/${stage.0}.glsl"
+            for f in lint_shader_with(rules, stage.1, where, true) { findings.push(f) }
+            let main = if stage.0 == "image" { MAIN_COMPLETE } else { MAIN_BUFFER }
+            units.insert(where, "${viewer_prelude()}${stage.1}$main")
+            if scene.kind == "temporal" {
+                units.insert("$where--viewer", "${viewer_prelude()}#define VIEWER_HOST 1\n${stage.1}$main")
+            }
+        }
+    }
+    (units, findings)
+}
+
+fn which_in(dir: str, name: str) -> Option<str> needs { std.sys.Fs } {
+    for candidate in ["$name.exe", name] {
+        let path = js.path.join(dir, candidate)
+        if exists(path) { return .Some(path) }
+    }
+    .None
+}
+
+/// glslangValidator or glslang, in the scoop folders first (as `bun run shader` puts them), then PATH.
+pub fn find_glslang() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let home = std.sys.home_dir() ?? "."
+    let dirs: Vec<str> = []
+    if std.sys.Env.var("PATH") is .Some(path) {
+        for part in path.split(";") { if !part.is_empty() { dirs.push(part.clone()) } }
+    }
+    dirs.push(js.path.join(home, "scoop/shims"))
+    dirs.push(js.path.join(home, "scoop/apps/glslang/current/bin"))
+    for dir in dirs {
+        for name in ["glslangValidator", "glslang"] {
+            if which_in(dir, name) is .Some(found) { return .Some(found) }
+        }
+    }
+    .None
+}
+
+pub fn glslang_compile(units: Map<str, str>) -> Option<Vec<Finding>> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let .Some(exe) = find_glslang() else { return .None }
+    let scratch = std.fs_ops.TempFile.create("mc-shader-")?
+    let tmp = scratch.path()
+    std.fs_ops.TempFile.close(move scratch)?
+    std.sys.Fs.remove(tmp)?
+    std.sys.Fs.make_dir_all(tmp)?
+    let out: Vec<Finding> = []
+    let names: Vec<str> = []
+    let wheres: Vec<str> = []
+    let keys = units.keys()
+    for i in 0..keys.len() {
+        let name = "unit$i.frag"
+        py_write(js.path.join(tmp, name), units[keys[i]])?
+        names.push(name)
+        wheres.push(keys[i].clone())
+    }
+    let start: u64 = 0
+    while start < names.len() {
+        let end = std.num.min(start + 64, names.len())
+        let batch: Vec<str> = []
+        for k in start..end { batch.push(names[k].clone()) }
+        validate_batch(exe, tmp, batch, names, wheres, out)?
+        start = end
+    }
+    for name in names { std.sys.Fs.remove(js.path.join(tmp, name))? }
+    std.sys.Fs.remove_tree(tmp)?
+    .Some(out)
+}
+
+fn validate_batch(exe: str, tmp: str, batch: Vec<str>, names: Vec<str>, wheres: Vec<str>, mut out: Vec<Finding>) fails { std.sys.IoError } {
+    let cmd = proc.inherit(exe, batch)
+    cmd.cwd = tmp.clone()
+    cmd.stdout = .Capture
+    cmd.stderr = .Capture
+    let done = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => fail std.sys.io(kind, exe) }
+    if proc.exit_code(done.status) == 0 { return }
+    if batch.len() > 1 {
+        let mid = batch.len() / 2
+        let left: Vec<str> = []
+        for k in 0..mid { left.push(batch[k].clone()) }
+        let right: Vec<str> = []
+        for k in mid..batch.len() { right.push(batch[k].clone()) }
+        validate_batch(exe, tmp, left, names, wheres, mut out)?
+        validate_batch(exe, tmp, right, names, wheres, mut out)?
+        return
+    }
+    let log = "${done.stdout}${done.stderr}".trim().clone()
+    let errors: Vec<str> = []
+    for line in log.lines() { if line.contains("ERROR") { errors.push(line.clone()) } }
+    let msg = if errors.is_empty() { log.clone() } else { std.text.join(errors, "\n") }
+    let shown = if js.text.length(msg) > 2000 { js.text.take(msg, 2000) } else { msg }
+    let first = batch[0].clone()
+    let mut_where = ""
+    for i in 0..names.len() { if names[i] == first { mut_where = wheres[i].clone() } }
+    out.push(Finding { level: "error", where: mut_where, message: "glslang: $shown" })
+}

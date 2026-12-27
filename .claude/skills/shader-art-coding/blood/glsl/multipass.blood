@@ -1,0 +1,189 @@
+namespace glsl
+
+pub struct Scene {
+    pub name: str
+    pub kind: str
+    pub stages: Vec<(str, str)>
+}
+
+fn split_leading_defines(source: str) -> (str, str) {
+    let lead: Vec<str> = []
+    let rest: Vec<str> = []
+    let in_lead = true
+    for line in source.lines() {
+        let trimmed = line.trim_start()
+        if in_lead && (line.trim().is_empty() || trimmed.starts_with("//") || trimmed.starts_with("#define")) {
+            lead.push(line.clone())
+        } else {
+            in_lead = false
+            rest.push(line.clone())
+        }
+    }
+    ("${std.text.join(lead, "\n")}\n", "${std.text.join(rest, "\n")}\n")
+}
+
+fn fn_text(items: Vec<Item>, name: str) -> str {
+    let out = ""
+    for it in items { if it.kind == "fn" && it.name == name { out = it.text.clone() } }
+    out
+}
+
+pub fn alpine_passes(lib: Library, skill_dir: str) -> Vec<(str, str)> fails { args.Halt } {
+    let folder = js.path.join(skill_dir, "multipass/alpine-cache")
+    let scene = read_or_fail(js.path.join(skill_dir, "templates/alpine-valley.glsl"))?
+    let items = parse_with(lib.p, scene, "")
+    let height = fn_text(items, "alpineHeight")
+    let domain = read_or_fail(js.path.join(folder, "domain.glsl"))?
+    let bake = std.text.join([domain, fn_text(items, "alpineValleyMask"), height, read_or_fail(js.path.join(folder, "buffer-a.glsl"))?], "\n")
+    let lookup = read_or_fail(js.path.join(folder, "lookup.glsl"))?
+    let exact = replace_first(height, "alpineHeight(", "alpineHeightExact(")
+    let image = scene.replace(height, "$exact\n$domain$lookup")
+    if image == scene { fail args.Halt { code: 1, err: "Could not replace the alpine height function\n" } }
+    let marked = "#define ALPINE_CACHE 1\n$image"
+    [("buffer-a", bundle_source(lib, bake, true)), ("image", bundle_source(lib, marked, true))]
+}
+
+pub fn sparse_volume_passes(lib: Library, skill_dir: str) -> Vec<(str, str)> fails { args.Halt } {
+    let folder = js.path.join(skill_dir, "multipass/sparse-volume-grid")
+    let scene = read_or_fail(js.path.join(skill_dir, "templates/sparse-fog-transport.glsl"))?
+    let items = parse_with(lib.p, scene, "")
+    let shared: Vec<str> = []
+    for it in items {
+        if it.kind == "const" && (it.name == "VOL_MIN" || it.name == "VOL_MAX" || it.name == "BRICK_DIMS" || it.name == "SIGMA_T_MAX") {
+            shared.push(it.text.clone())
+        }
+    }
+    let domain = read_or_fail(js.path.join(folder, "domain.glsl"))?
+    let bake = std.text.join([
+        std.text.join(shared, "\n"),
+        fn_text(items, "strandCenter1"),
+        fn_text(items, "strandCenter2"),
+        fn_text(items, "sparseFogDensityExact"),
+        domain,
+        read_or_fail(js.path.join(folder, "buffer-a.glsl"))?,
+    ], "\n")
+    let lookup = read_or_fail(js.path.join(folder, "lookup.glsl"))?
+    let image = scene
+    for fn_name in ["sparseFogDensity", "sparseBrickMajorant", "sparseBrickDensity"] {
+        let text = fn_text(items, fn_name)
+        if text.is_empty() || !image.contains(text) {
+            fail args.Halt { code: 1, err: "Could not replace $fn_name in sparse-fog-transport.glsl\n" }
+        }
+        image = replace_first(image, text, "")
+    }
+    let marker = "float sunShaftProfile(vec3 p)"
+    if !image.contains(marker) {
+        fail args.Halt { code: 1, err: "Could not find sunShaftProfile anchor in sparse-fog-transport.glsl\n" }
+    }
+    image = replace_first(image, marker, "$domain\n$lookup\n$marker")
+    [("buffer-a", bundle_source(lib, bake, true)), ("image", bundle_source(lib, image, true))]
+}
+
+fn read_skill(skill_dir: str, rel: str) -> str fails { args.Halt } {
+    read_or_fail(js.path.join(skill_dir, rel))?
+}
+
+pub fn multipass_sources(lib: Library, skill_dir: str) -> Vec<Scene> fails { args.Halt } {
+    let out: Vec<Scene> = []
+
+    let reaction_dir = "multipass/reaction-diffusion"
+    let reaction: Vec<(str, str)> = [
+        ("image", bundle_source(lib, read_skill(skill_dir, "$reaction_dir/image.glsl")?, false))
+        ("buffer-a", bundle_source(lib, read_skill(skill_dir, "$reaction_dir/buffer-a.glsl")?, false))
+    ]
+
+    let room_dir = "multipass/room-radiosity"
+    let chamber = read_skill(skill_dir, "templates/pigment-chamber.glsl")?
+    let cut = chamber.find("void mainImage(") ?? chamber.len()
+    let geometry = chamber[..cut].clone()
+    let image_part = chamber[cut + "void mainImage(".len()..].clone()
+    let common = "$geometry${read_skill(skill_dir, "$room_dir/transport.glsl")?}"
+    let room: Vec<(str, str)> = [
+        ("image", bundle_source(lib, "#define ROOM_RADIOSITY 1\n$common" + "void mainImage(" + image_part, true))
+        ("buffer-a", bundle_source(lib, "$common${read_skill(skill_dir, "$room_dir/buffer-a.glsl")?}", true))
+    ]
+
+    let tidal_dir = "multipass/tidal-inlet"
+    let tidal_common = read_skill(skill_dir, "$tidal_dir/common.glsl")?
+    let tidal: Vec<(str, str)> = []
+    for name in ["flux", "state", "diag", "image"] {
+        let pass_src = read_skill(skill_dir, "$tidal_dir/$name.glsl")?
+        let lines = pass_src.lines()
+        let head: u64 = 0
+        while head < lines.len() && (lines[head].trim_start().starts_with("#") || lines[head].trim_start().starts_with("//") || lines[head].trim().is_empty()) {
+            head += 1
+        }
+        let before: Vec<str> = []
+        for k in 0..head { before.push(lines[k].clone()) }
+        let after: Vec<str> = []
+        for k in head..lines.len() { after.push(lines[k].clone()) }
+        let combined = "${std.text.join(before, "\n")}\n\n$tidal_common\n${std.text.join(after, "\n")}"
+        tidal.push((name.clone(), bundle_source(lib, combined, false)))
+    }
+
+    let temporal_dir = "multipass/temporal-slate-reed"
+    let temporal_common = read_skill(skill_dir, "$temporal_dir/common.glsl")?
+    let temporal: Vec<(str, str)> = []
+    for name in ["buffer-a", "buffer-b", "buffer-c", "image"] {
+        temporal.push((name.clone(), bundle_source(lib, "$temporal_common\n${read_skill(skill_dir, "$temporal_dir/$name.glsl")?}", false)))
+    }
+
+    let leaf_dir = "multipass/curled-leaf"
+    let leaf_tpl = read_skill(skill_dir, "templates/curled-leaf.glsl")?
+    let leaf_cut = leaf_tpl.find("void mainImage(") ?? leaf_tpl.len()
+    let leaf_geom = leaf_tpl[..leaf_cut].clone()
+    let leaf_img = leaf_tpl[leaf_cut + "void mainImage(".len()..].clone()
+    let leaf_common = "$leaf_geom${read_skill(skill_dir, "$leaf_dir/transport.glsl")?}"
+    let leaf: Vec<(str, str)> = [
+        ("image", bundle_source(lib, "#define LEAF_TRANSFER_ATLAS 1\n$leaf_common" + "void mainImage(" + leaf_img, true))
+        ("buffer-a", bundle_source(lib, "$leaf_geom${read_skill(skill_dir, "$leaf_dir/buffer-a.glsl")?}", true))
+    ]
+
+    let grass_dir = "multipass/grass-contact"
+    let grass_common = read_skill(skill_dir, "$grass_dir/common.glsl")?
+    let grass: Vec<(str, str)> = [
+        ("image", bundle_source(lib, "$grass_common\n${read_skill(skill_dir, "$grass_dir/image.glsl")?}", false))
+        ("buffer-a", bundle_source(lib, "$grass_common\n${read_skill(skill_dir, "$grass_dir/buffer-a.glsl")?}", false))
+    ]
+
+    let sdf_dir = "multipass/mesh-sdf-baker"
+    let sdf_common = read_skill(skill_dir, "$sdf_dir/common.glsl")?
+    let (sdf_lead, sdf_body) = split_leading_defines(read_skill(skill_dir, "$sdf_dir/image.glsl")?)
+    let sdf_vol: Vec<(str, str)> = [
+        ("buffer-a", bundle_source(lib, "$sdf_common\n${read_skill(skill_dir, "$sdf_dir/buffer-a.glsl")?}", false))
+        ("image", bundle_source(lib, "$sdf_lead$sdf_common\n$sdf_body", false))
+    ]
+
+    let jfa_dir = "multipass/jfa-2d-slice"
+    let jfa_common = read_skill(skill_dir, "$jfa_dir/common.glsl")?
+    let (jfa_lead, jfa_body) = split_leading_defines(read_skill(skill_dir, "$jfa_dir/image.glsl")?)
+    let jfa: Vec<(str, str)> = [
+        ("buffer-a", bundle_source(lib, "$jfa_common\n${read_skill(skill_dir, "$jfa_dir/buffer-a.glsl")?}", false))
+        ("image", bundle_source(lib, "$jfa_lead$jfa_common\n$jfa_body", false))
+    ]
+
+    let duct_dir = "multipass/duct-smoke"
+    let duct_common = read_skill(skill_dir, "$duct_dir/common.glsl")?
+    let duct_map: Vec<(str, str)> = [
+        ("image", "image.glsl"), ("buffer-a", "advect-vel.glsl"), ("mask", "mask.glsl"), ("mg-coarsen", "mg-coarsen.glsl")
+        ("advect-dye", "advect-dye.glsl"), ("divergence", "divergence.glsl"), ("smooth", "smooth.glsl"), ("residual", "residual.glsl")
+        ("restrict", "restrict.glsl"), ("prolongate", "prolongate.glsl"), ("project", "project.glsl")
+    ]
+    let duct: Vec<(str, str)> = []
+    for pair in duct_map {
+        duct.push((pair.0.clone(), bundle_source(lib, "$duct_common\n${read_skill(skill_dir, "$duct_dir/${pair.1}")?}", false)))
+    }
+
+    out.push(Scene { name: "room-radiosity", kind: "radiosity", stages: room })
+    out.push(Scene { name: "alpine-cache", kind: "cache", stages: alpine_passes(lib, skill_dir)? })
+    out.push(Scene { name: "reaction-diffusion", kind: "simulation", stages: reaction })
+    out.push(Scene { name: "tidal-inlet", kind: "pipeline", stages: tidal })
+    out.push(Scene { name: "temporal-slate-reed", kind: "temporal", stages: temporal })
+    out.push(Scene { name: "curled-leaf-transfer", kind: "leaf-transfer", stages: leaf })
+    out.push(Scene { name: "grass-contact", kind: "contact", stages: grass })
+    out.push(Scene { name: "sparse-volume-grid", kind: "volume-grid", stages: sparse_volume_passes(lib, skill_dir)? })
+    out.push(Scene { name: "mesh-sdf-volume", kind: "sdf-volume", stages: sdf_vol })
+    out.push(Scene { name: "jfa-2d-slice", kind: "jfa", stages: jfa })
+    out.push(Scene { name: "duct-smoke", kind: "fluid", stages: duct })
+    out
+}
