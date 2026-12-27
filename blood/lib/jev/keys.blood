@@ -20,7 +20,7 @@ priv fn keys_in(text: str) -> Vec<str> {
     for raw in text.lines() {
         let line = raw.trim()
         if line.is_empty() || line.starts_with("#") { continue }
-        let key = line[if line.find("=") is .Some(at) { at + 1 } else { 0 }..].trim().clone()
+        let key = line[if line.contains("=") { (line.find("=") ?? 0) + 1 } else { 0 }..].trim().clone()
         if !key.is_empty() && !out.contains(key) { out.push(key) }
     }
     out

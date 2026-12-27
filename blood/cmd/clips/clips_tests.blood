@@ -48,7 +48,13 @@ priv fn batch(d: Desk, kind: str, names: Vec<str>, code: str, seconds: f64) -> B
 
 /// What stopped a run, or `""`.
 priv fn stopped(b: Batch) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals } {
-    match try b.run() { .Ok(_) => "", .Err(args.Halt { err, .. }) => err.clone(), .Err(std.sys.IoError { path, .. }) => "cannot run $path" }
+    try {
+        run_batch(b)?
+        ""
+    } catch {
+        args.Halt { err, .. } => err.clone(),
+        std.sys.IoError { path, .. } => "cannot run $path",
+    }
 }
 
 test "a run that fails keeps what it finished, and names stay whole" {

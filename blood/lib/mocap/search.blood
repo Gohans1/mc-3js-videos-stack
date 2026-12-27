@@ -55,13 +55,12 @@ priv fn is_letter(c: u8) -> bool { std.text.is_ascii_alnum(c) || c == '_' || c >
 /// Whether a word of `text` starts with `said`.
 priv fn starts_a_word(text: str, said: str) -> bool {
     let from: u64 = 0
-    while text[from..].find(said) is .Some(at) {
-        let i = from + at
+    loop {
+        let i = from + (text[from..].find(said) ?? return false)
         if i == 0 || is_letter(text.byte(i - 1)) != is_letter(text.byte(i)) { return true }
         from = i + 1
         while from < text.len() && (text.byte(from) & 0xc0) == 0x80 { from += 1 }
     }
-    false
 }
 
 /// `Walk_ForwardFast` as `walk forward fast`.
@@ -83,7 +82,7 @@ priv fn keywords(motion: str) -> Map<str, Vec<str>> needs { std.sys.Fs } {
             let id = js.text.take(parts[0], 8)
             for i in 1..3 {
                 let word = std.text.lower(parts.get_cloned(i) ?? "")
-                if !(out.lookup(id) ?? []).contains(word) { out.push_entry(id, word) }
+                if !(out.lookup(id) ?? []).contains(word) { out.push_entry(id.clone(), word) }
             }
         }
     }
@@ -196,11 +195,15 @@ pub fn search(v: vault.Vault, p: entries.Place, argv: Vec<str>, seconds: u64 = 1
     if g.value("--jev") is .Some(scene) {
         if !hits.is_empty() {
             let j = jev.open(v, jev.Options { seconds })
-            let ranking = try ranked(j, scene, hits, g.has("--timeline"), most, mut notes)
+            defer j.close()
+            let ranking = (try ranked(j, scene, hits, g.has("--timeline"), most, mut notes))
             let told = j.notes()
             told.append_move(notes)
             notes = told
-            hits = ranking catch { jev.Stopped { code, why } => { notes.push(why); fail args.Halt { code, err: "${std.text.join(notes, "\n")}\n" } } }
+            match ranking {
+                .Ok(best) => { hits = best.clone() },
+                .Err(jev.Stopped { code, why }) => { notes.push(why.clone()); fail args.Halt { code, err: "${std.text.join(notes, "\n")}\n" } },
+            }
         }
     }
     let out = ""
@@ -213,7 +216,7 @@ pub fn search(v: vault.Vault, p: entries.Place, argv: Vec<str>, seconds: u64 = 1
 test "words match from their start, in any form, and count more in the name" {
     let row = std.json.Value.parse("{\"desc\":\"kneels, sweeps the floor\",\"mood\":[\"curious\"],\"prop\":[\"none\"]}")?
     let c = Clip { id: "mixamo/Searching_FloorLow_0a1b2c3d", row, seq: [] }
-    let word = |said: str| -> Vec<Word> { [Word { said: said.clone(), stem: bm25.stem(said) }] }
+    let word: fn(str) -> Vec<Word> = { said => [Word { said: said.clone(), stem: bm25.stem(said) }] }
     assert plain_name(c.name()) == "searching floor low 0a1b2c3d"
     assert score(c, word("kneeling"), []) == Option.Some(2) && score(c, word("sear"), []) == Option.Some(2) && score(c, word("oor"), []).is_none()
     assert score(c, word("curious"), []) == Option.Some(1) && score(c, word("none"), []).is_none() && score(c, word("look"), ["looking around"]) == Option.Some(1)

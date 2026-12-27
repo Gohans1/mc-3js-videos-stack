@@ -25,7 +25,7 @@ pub fn Desk.catalog(d: Desk) -> str { js.path.resolve(d.p.local, "motion/catalog
 
 priv fn desk(film: Option<str>) -> Desk needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let root = try { repo.root()? } catch { repo.Missing { tried } => fail mocap.stop(repo.Missing { tried: tried.clone() }.text()) }
-    let here = film ?? (std.sys.Fs.resolve(".") catch { std.sys.IoError { path, .. } => fail mocap.stop("cannot read the folder $path") })
+    let here = film.clone() ?? (std.sys.Fs.resolve(".") catch { std.sys.IoError { path, .. } => fail mocap.stop("cannot read the folder $path") })
     let v = vault.open(root) catch { vault.Broken { why } => fail mocap.stop(why) }
     let p = entries.Place { root: js.path.resolve(root, ""), local: v.local.clone(), film: here }
     Desk { v, p }
@@ -70,13 +70,13 @@ priv fn run(argv: Vec<str>) -> u8
 
 /// Reads the options of a command and finds the place it works in.
 pub fn begin(help: str, options: Vec<str>, words: Option<u64>, argv: Vec<str>) -> (args.Given, Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
-    let g = args.read(args.Rules { help, options, words }, argv)?
+    let g = args.read(args.Rules { help: help.clone(), options: options.clone(), words }, argv)?
     let d = desk(g.film)?
     (g, d)
 }
 
-pub fn main() -> u8 needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } {
-    try { provide { std.tasks.PoolTasks, web.Net.Curl } { run(std.os.args())? } } catch {
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } {
+    try { provide { proc.Kernel, std.tasks.PoolTasks, web.Net.Curl } { run(std.os.args())? } } catch {
         args.Halt { code, out, err } => args.halted(code, out, err),
         std.sys.IoError { kind, path } => args.io_failed(kind, path),
     }

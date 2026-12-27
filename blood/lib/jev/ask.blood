@@ -38,6 +38,7 @@ priv struct State {
 
 pub struct Jev { priv state: std.sync.Shared<std.sync.Mutex<State>>, priv memory: str, priv hint: str, priv until: u64, priv cap: f64 }
 
+/// Whoever opens a Jev closes it.
 pub fn open(v: vault.Vault, o: Options) -> Jev needs { std.sys.Clock, std.sys.Env, std.sys.Fs } {
     open_with(v, o, providers(), std.sys.home_dir() ?? ".")
 }
@@ -65,6 +66,11 @@ pub fn open_with(v: vault.Vault, o: Options, all: Vec<Provider>, home: str) -> J
         state: std.sync.Shared.new_mutex<State>(State { routes: ready }), memory, hint: std.text.join(hints, " or ")
         until: std.sys.Clock.now() + o.seconds * 1000000000, cap: o.spend_cap
     }
+}
+
+pub fn Jev.close(move j: Jev) {
+    let Jev { state, .. } = move j
+    std.sync.Shared.release_mutex(move state)
 }
 
 /// The provider that answered last.
@@ -134,7 +140,7 @@ priv fn Jev.ask_route(j: Jev, r: Route, state: str, questions: str) -> Option<st
         let now = std.sys.Clock.now()
         if now >= j.until { fail Stopped { why: TOO_LATE } }
         // Cloudflare in front of Zen refuses the default name of a library (error 1010).
-        let headers = [("Authorization", "Bearer ${r.key}"), ("User-Agent", "mc-films-jev/1")]
+        let headers: Vec<(str, str)> = [("Authorization", "Bearer ${r.key}"), ("User-Agent", "mc-films-jev/1")]
         let ask = web.Ask { url: r.url.clone(), headers, timeout_ms: std.num.max(1, std.num.min(REQUEST_MS, (j.until - now) / 1000000)), to: .None, body: .Json { text: request.clone() } }
         let pause = wait
         if (try web.Net.ask(ask)) is .Ok(a) {
@@ -182,5 +188,5 @@ priv fn Jev.took(j: Jev, r: Route, request: str, answers: std.json.Value, usage:
     if spent > cap {
         fail Stopped { code: CHARGED, why: "Jev stopped after a reported charge of $$${py.fixed(spent, 4)} exceeded the $$${py.general(cap)} threshold. Review the provider and charge threshold in Provider & billing before running again." }
     }
-    answers
+    answers.clone()
 }

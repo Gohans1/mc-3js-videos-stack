@@ -32,7 +32,7 @@ priv fn faults(row: std.json.Value, check: str) -> Vec<Fault> {
     for (part, pair) in js.json.entries(js.json.get(row, "s")) {
         if !part.starts_with(check) { continue }
         let two = js.json.list(pair)
-        if two.len() == 2 { out.push(Fault { part, value: two[0].as_f64() ?? 0.0, at: two[1].as_f64() ?? 0.0 }) }
+        if two.len() == 2 { out.push(Fault { part: part.clone(), value: two[0].as_f64() ?? 0.0, at: two[1].as_f64() ?? 0.0 }) }
     }
     out
 }
@@ -81,7 +81,7 @@ priv fn ranked(rows: Vec<std.json.Value>, top: u64) -> str {
 priv fn report(argv: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
     let (g, d) = begin(REPORT_HELP, ["--top N", "--only CLIPS", "--fights", "--diff OLD"], .Some(1), argv)?
     let lib = g.words.get_cloned(0) ?? "mixamo"
-    if !LIBRARIES.contains(lib) { fail mocap.stop("libraries are mixamo, ual1 and ual2; got $lib") }
+    if !LIBRARIES.any({ l => l == lib }) { fail mocap.stop("libraries are mixamo, ual1 and ual2; got $lib") }
     let top = args.number("--top", g.value("--top") ?? "12", args.Range { min: 1.0, whole: true })?.to_u64()
     let rows = mocap.read_rows(js.path.join(d.catalog(), "sweep_$lib.jsonl"))?.values()
     if rows.is_empty() { fail mocap.stop("no sweep of $lib: in a film, run bun run clips measure sweep $lib first") }
@@ -106,8 +106,8 @@ priv fn report(argv: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pr
 }
 
 test "faults are ranked by check, and a second sweep is compared" {
-    let read = |text: str| -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
-    let rows = [read("{\"clip\":\"A\",\"s\":{\"spin l_arm\":[30.25,1.5],\"spin head\":[22,3]}}"), read("{\"clip\":\"B\",\"s\":{\"spin l_arm\":[90,0.5],\"sink\":[4,1]}}")]
+    let read: fn(str) -> std.json.Value = { text => std.json.Value.parse(text) ?? std.json.Value.Null }
+    let rows: Vec<std.json.Value> = [read("{\"clip\":\"A\",\"s\":{\"spin l_arm\":[30.25,1.5],\"spin head\":[22,3]}}"), read("{\"clip\":\"B\",\"s\":{\"spin l_arm\":[90,0.5],\"sink\":[4,1]}}")]
     let out = ranked(rows, 2)
     assert out.contains("\nspin > 20: 2 clips\n       90.0 at  0.50s  B  (spin l_arm)\n       30.2 at  1.50s  A  (spin l_arm)\n\njump > 4: 0 clips\n")
     assert out.contains("\nsink > 4: 0 clips\n") && out.ends_with("\n2 of 2 clips past some limit\n")

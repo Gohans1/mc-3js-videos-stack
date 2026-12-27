@@ -388,7 +388,7 @@ priv fn answer(argv: Vec<str>) -> str
 
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
     try {
-        let said = provide { std.tasks.Tasks = std.tasks.PoolTasks } { answer(std.os.args())? }
+        let said = provide { std.tasks.PoolTasks, web.Net.Curl } { answer(std.os.args())? }
         std.sys.Stdio.write_out("$said\n")?
         0
     } catch {
