@@ -586,6 +586,46 @@
       }
     },
     {
+      "relPath": "stills/area-checkpoint.webp",
+      "sourceMeta": {
+        "title": "stills/area-checkpoint.webp",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "stills/area-dmz.webp",
+      "sourceMeta": {
+        "title": "stills/area-dmz.webp",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "stills/area-jsa.webp",
+      "sourceMeta": {
+        "title": "stills/area-jsa.webp",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "stills/area-tumen.webp",
+      "sourceMeta": {
+        "title": "stills/area-tumen.webp",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "stills/area-yalu.webp",
+      "sourceMeta": {
+        "title": "stills/area-yalu.webp",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
       "relPath": "textures/aerial_grass_rock/aerial_grass_rock_arm_2k.jpg",
       "sourceMeta": {
         "title": "Aerial Grass Rock, 2k",

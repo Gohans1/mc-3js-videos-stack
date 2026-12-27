@@ -38,15 +38,9 @@ const CAR_HEIGHT: Record<CarKind, number> = { compact: 1.32, coupe: 1.28, hatchb
 export async function car(kind: CarKind, colour: string): Promise<THREE.Object3D> {
   const out = await model(`car-${kind}`, CAR_HEIGHT[kind]);
   out.traverse((o) => {
-    if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial) || !o.material.name.startsWith("Body")) return;
-    o.material = o.material.clone();
-    o.material.color.set(colour);
-    // The shelf car GLBs pack an ORM map as metallicRoughness (metalness 1, roughness 0), which renders as chrome; use painted-car values.
-    o.material.metalnessMap = null;
-    o.material.roughnessMap = null;
-    o.material.metalness = 0.25;
-    o.material.roughness = 0.38;
-    o.material.needsUpdate = true;
+    if (!(o instanceof THREE.Mesh) || Array.isArray(o.material) || !o.material.name.startsWith("Body")) return;
+    // The shelf car GLBs pack an ORM map as metallicRoughness (metalness 1, roughness 0) and a grey atlas as baseColor, which renders as chrome; use a clean painted-car material.
+    o.material = new THREE.MeshPhysicalMaterial({ color: colour, metalness: 0.2, roughness: 0.35, clearcoat: 0.7, clearcoatRoughness: 0.12 });
   });
   return out;
 }
