@@ -11,7 +11,6 @@ const PLUMP = (v: THREE.Vector3, w: number, d: number, by: number) => {
   if (v.y > 0) v.y += by * Math.cos((v.x / w) * Math.PI) * Math.cos((v.z / d) * Math.PI);
 };
 
-/** A sofa (or, with one seat, an armchair) facing +z. `worn` 0..1 sinks the seats. */
 export function sofa(k: Kit, seats: number, cloth: Mat, opts: { legs?: Mat; worn?: number; arm?: number; back?: number; seed?: number } = {}) {
   const { legs = "steel#3b3e41", worn = 0.4, arm = 0.16, back = 0.44, seed = 1 } = opts;
   const each = 0.62;
@@ -37,7 +36,6 @@ export function sofa(k: Kit, seats: number, cloth: Mat, opts: { legs?: Mat; worn
 
 const SNACKS = ["#c0392b", "#e2b13c", "#3f7d43", "#27608f", "#d36b24", "#e9e4d8", "#5a2c1c", "#7b3f8c"] as const;
 
-/** A lit snack or drinks machine, 0.92 m wide, front at +z, back at z 0. */
 export function vendingMachine(k: Kit, kind: "snacks" | "drinks", seed = 1) {
   const random = mulberry32(seed);
   const [w, h, d] = [0.92, 1.83, 0.8];
@@ -78,7 +76,6 @@ export function vendingMachine(k: Kit, kind: "snacks" | "drinks", seed = 1) {
   k.print(drawnKey(`vend_${kind}`, { w: 0.86, h: 0.1, lit: 1.3, pxPerM: 900, draw: (c, pw, ph) => { c.fillStyle = kind === "snacks" ? "#b3331f" : "#1d4b7c"; c.fillRect(0, 0, pw, ph); text(c, kind === "snacks" ? "snack corner" : "cold drinks", pw / 2, ph * 0.52, ph * 0.66, { align: "center", weight: 700, font: "Georgia, serif" }); } }), 0.86, 0.1, 0, h - 0.035, d + 0.0025);
 }
 
-/** Cork board thick with paper, centre at the origin of the wall plane. */
 export function pinBoard(k: Kit, w: number, h: number, seed: number) {
   const random = mulberry32(seed);
   const key = drawnKey(`pinboard_${seed}`, { w, h, pxPerM: 1100, roughness: 0.8, draw: (c, pw, ph) => {
@@ -122,7 +119,6 @@ export function pinBoard(k: Kit, w: number, h: number, seed: number) {
   k.print(key, w, h, 0, 0, 0.0195);
 }
 
-/** Bottled water cooler, back at z 0. */
 export function waterCooler(k: Kit) {
   k.box("plastic#e4e5e2", 0.31, 0.95, 0.32, 0, 0, 0.17, { bevel: 0.02 });
   k.box("plastic#3a3f44", 0.24, 0.2, 0.012, 0, 0.62, 0.332, { bevel: 0.004 });

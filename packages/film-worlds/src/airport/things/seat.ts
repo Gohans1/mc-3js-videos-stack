@@ -157,7 +157,6 @@ function seatState(random: () => number): SeatState {
 
 export const benchWidth = (n: number) => n * (SEAT_ROW.seat + SEAT_ROW.arm) + SEAT_ROW.arm;
 
-/** A row of `n` economy seats joined on one frame; the seat `bare` has no screen of its own, for a loose one. */
 export function bench(k: Kit, seed: number, n = 3, bare?: number) {
   const random = mulberry32(seed * 131 + 7);
   const step = SEAT_ROW.seat + SEAT_ROW.arm;

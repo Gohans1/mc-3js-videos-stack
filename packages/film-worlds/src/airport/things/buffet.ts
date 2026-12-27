@@ -37,7 +37,6 @@ export function fruitBowl(k: Kit, seed = 1) {
   }
 }
 
-/** Steel chafing dish with its lid rolled back or shut. */
 export function chafingDish(k: Kit, food: "eggs" | "potatoes" | "beans" | "rice" | "shut", seed = 1) {
   k.box("steel", 0.5, 0.03, 0.36, 0, 0.13, 0, { bevel: 0.006 });
   k.box("steel", 0.46, 0.09, 0.32, 0, 0.05, 0, { bevel: 0.03 });
@@ -69,7 +68,6 @@ export function glassRow(k: Kit, columns: number, rows: number, kind: "wine" | "
   }
 }
 
-/** Glass drinks dispenser with a tap. */
 export function juiceJar(k: Kit, colour: string, words: string) {
   k.cyl("steel", 0.09, 0.14, 0, 0, 0, { sides: 36 });
   k.lathe("glass#eef4f5", [[0.085, 0], [0.105, 0.02], [0.105, 0.24], [0.07, 0.28], [0.066, 0.29]], 0, 0.14, 0, { sides: 40 });
@@ -99,7 +97,6 @@ export function soupKettle(k: Kit) {
   k.lathe("plastic#1d1f21", [[0.012, 0.3], [0.022, 0.325], [0, 0.33]], 0, 0, 0, { sides: 20 });
 }
 
-/** Bean-to-cup coffee machine, back at z 0. */
 export function coffeeMachine(k: Kit) {
   k.box("plastic#1c1e20", 0.42, 0.62, 0.46, 0, 0.02, 0.24, { bevel: 0.015 });
   k.box("alu", 0.38, 0.035, 0.2, 0, 0.02, 0.5, { bevel: 0.006 });
@@ -127,7 +124,6 @@ export function coffeeMachine(k: Kit) {
 }
 
 const LABELS = ["#7c2a22", "#c9a24a", "#22344c", "#e6e0cf", "#2c4a3c", "#1c1d1f"] as const;
-/** A row of spirits, `n` bottles about 85 mm apart. */
 export function spirits(k: Kit, n: number, seed = 1) {
   const random = mulberry32(seed);
   for (let i = 0; i < n; i++) {

@@ -16,7 +16,6 @@ const groove = (d: number, w: number) => Math.exp(-((d / w) ** 2));
 
 const [SHELL, INNER, TRIM, CLOTH, HIDE, TOP] = ["laminate#d9d6ce", "leather#5a6576", "steel#a98f6d", "fabric#46566e", "leather#b9a48a", "wood#6d5342"];
 
-/** A wall standing on its plan line; `bend` points are smoothed into a curve. */
 function fence(k: Kit, mat: Mat, plan: readonly (readonly [number, number])[], y: number, h: number, thick: number, n = 28, bevel = 0.006) {
   const line = n ? smoothLine(plan, n) : plan;
   const [left, right]: [[number, number][], [number, number][]] = [[], []];
@@ -33,7 +32,6 @@ function fence(k: Kit, mat: Mat, plan: readonly (readonly [number, number])[], y
 const slab = (k: Kit, mat: Mat, plan: readonly (readonly [number, number])[], y: number, h: number, bevel = 0.008) =>
   k.extrude(mat, polygon(plan.map(([x, z]) => [x, -z] as const)), h, { bevel, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, y + h / 2, 0) });
 
-/** Prints stay readable inside a mirrored seat. */
 const printed = (k: Kit, key: string, w: number, h: number, matrix: THREE.Matrix4, mirrored: boolean) => {
   const g = new THREE.PlaneGeometry(w, h);
   if (mirrored) {
@@ -58,13 +56,11 @@ interface Chair {
   seed: number;
   cloth?: Mat;
   hide?: Mat;
-  /** Metres from the top of the sleeper's head to the end of the bed. */
   bed: number;
   footWidth?: number;
   quilt?: Mat;
 }
 
-/** The seat itself, facing -z, its hinge line at z 0 and the cushion top at 0.46. */
 function chair(k: Kit, { w, mode, seed, cloth = CLOTH, hide = HIDE, bed, footWidth = w, quilt: cover = "fabric#dcd8cd" }: Chair) {
   const flat = mode === "bed" || mode === "slept";
   const soft = (v: THREE.Vector3, deep = 0.0016) => creased(v, seed, deep);
@@ -114,7 +110,6 @@ function chair(k: Kit, { w, mode, seed, cloth = CLOTH, hide = HIDE, bed, footWid
   k.box("steel#d5d8d9", 0.064, 0.016, 0.052, 0, y - 0.016, -0.245, { bevel: 0.004, ry: 0.08 });
 }
 
-/** What the airline leaves on a turned-down seat before departure. */
 function gifts(k: Kit, seed: number, first: boolean) {
   k.with(new THREE.Matrix4().makeRotationX(1.25).setPosition(0.01, 0.52, -0.07), () => pillow(k, first ? "fabric#e9e2d3" : "fabric#d7d3c8", 0.44, 0.32, 0.11, seed));
   k.at(0, 0.485, -0.38, 0.05, () => foldedQuilt(k, "fabric#c9c2b2", 0.36, 0.24, 0.09, seed));
@@ -134,7 +129,6 @@ export const glassOf = (k: Kit, x: number, y: number, z: number, wine?: string) 
 export const plate = (k: Kit, x: number, z: number, r: number) =>
   k.lathe("gloss#f1efe9", [[0, 0.004], [r * 0.6, 0.004], [r * 0.7, 0.009], [r, 0.016], [r, 0.0185], [r * 0.68, 0.012], [r * 0.58, 0.007], [0, 0.007]], x, 0, z, { sides: 48 });
 
-/** Table laid for the main course as served in the front cabins; y 0 is the table top, 0.5 x 0.36 m. */
 export function laidTable(k: Kit, seed = 1, w = 0.5, d = 0.36) {
   const random = mulberry32(seed);
   k.geo("fabric#f2f0ea", cushion(w - 0.02, 0.004, d - 0.02, 0.0018, [20, 2, 16], (v) => {
@@ -202,11 +196,9 @@ function belongings(k: Kit, seed: number, x: number, y: number, z: number) {
 export interface SuiteState {
   mode: SeatMode;
   seed: number;
-  /** Drawn as a mirror image, so that prints must be turned back. */
   mirrored?: boolean;
   screen?: Show;
   meal?: boolean;
-  /** Bedding and wash bag waiting on the seat. */
   gifts?: boolean;
   door?: number;
   place?: string;
@@ -215,11 +207,8 @@ export interface SuiteState {
 export const POD = { pitch: 1.12, window: 1.27, middle: 1.1, wall: 1.14 } as const;
 const angleOf = (w: number) => (w > 1.2 ? 0.436 : 0.33);
 const HINGE = [0.4, 0.34] as const;
-/** Where the seat's hinge line stands and how it is turned in a pod `w` wide. */
 export const podSeat = (w: number) => ({ x: HINGE[0], z: HINGE[1], turn: angleOf(w) });
 
-/** Business suite, reverse herringbone: the aisle is along x 0, the seat looks away from it, x runs to the cabin wall or the middle line.
- *  The feet go under the console of the suite ahead, so rows stand `POD.pitch` apart. */
 export function pod(k: Kit, w: number, { mode, seed, mirrored = false, screen = "welcome", meal = false, gifts: given = false, door = 0, place }: SuiteState) {
   const t = angleOf(w);
   const [d, r] = [[Math.sin(t), -Math.cos(t)], [Math.cos(t), Math.sin(t)]] as const;
@@ -290,7 +279,6 @@ export function pod(k: Kit, w: number, { mode, seed, mirrored = false, screen = 
   if (place) printed(k, berth(place), 0.09, 0.05, new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(-0.0055, H - 0.1, 0.34), mirrored);
 }
 
-/** Closes the footwells of the first row: what the suite ahead does for every other row, with a ledge on top. */
 export function podFront(k: Kit, w: number) {
   const [z0, z1, H] = [-1.36, -0.46, POD.wall];
   const [mid, deep] = [(z0 + z1) / 2, z1 - z0];
@@ -306,7 +294,6 @@ export function podFront(k: Kit, w: number) {
 
 export const SUITE = { pitch: 2.12, window: 1.24, middle: 1.12, wall: 1.42, seat: [0.47, 1.62] } as const;
 
-/** First-class suite with a sliding door, the aisle along x 0 and its front wall at z 0; the seat looks along -z at a 32-inch screen. */
 export function suite(k: Kit, w: number, { mode, seed, mirrored = false, screen = "welcome", meal = false, gifts: given = false, door = 0, place }: SuiteState) {
   const { pitch: L, wall: H, seat: [sx, sz] } = SUITE;
   const veneer = "wood#75563f";

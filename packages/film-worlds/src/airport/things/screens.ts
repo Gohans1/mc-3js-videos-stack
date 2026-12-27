@@ -4,7 +4,6 @@ import * as THREE from "three";
 import { drawnKey, idPhoto, type Print } from "../prints";
 import { text } from "../signs";
 
-/** Stills on the seat screens: scenes of this world, so nobody else's film is shown. */
 export const FILMS = ["dish", "house", "desk", "harbour"] as const;
 export type Show = (typeof FILMS)[number] | "map" | "menu" | "welcome" | "off";
 
@@ -27,7 +26,6 @@ function land(seed: number) {
   return (x: number, y: number) => [1, 2, 4, 8, 16, 32].reduce((sum, f) => sum + at(x * f + f * 3.1, y * f + f * 7.7) / f, 0) / 1.97;
 }
 
-/** Moving map: relief of two coasts with an ocean between them, the route and the aircraft on it. */
 const map: Print["draw"] = (c, w, h) => {
   const height = land(11);
   const picture = c.createImageData(w, h);
@@ -109,7 +107,6 @@ const menu: Print["draw"] = (c, w, h) => {
   text(c, "Touch a picture to begin", w * 0.06, h * 0.88, h * 0.08, { weight: 400 });
 };
 
-/** Picture of a seat screen, 16 to 9. */
 export function screenKey(show: Exclude<Show, "off">) {
   const size = { w: 0.6, h: 0.3375, lit: 0.62, pxPerM: 1700 };
   if (show === "map") return drawnKey("screen_map", { ...size, draw: map });

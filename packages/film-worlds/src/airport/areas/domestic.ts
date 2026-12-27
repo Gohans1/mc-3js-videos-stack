@@ -43,7 +43,6 @@ export const DOMESTIC_SPEC: AreaSpec = {
   },
 };
 
-/** The front of a 737 as flown at home: four rows of first class two and two, a divider with a curtain, then economy. */
 export async function domestic(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const hour = opts.daylight ?? "day";
   const stage = new Stage();

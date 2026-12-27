@@ -339,7 +339,6 @@ function desks(stage: Stage, night: boolean, feeds: readonly Feed[]) {
   for (const [a, turn] of [[RUNWAY_SIDE - 0.3, 0.4], [RUNWAY_SIDE + 0.95, -0.7]] as const) toward(k, a, () => k.at(0, CAB.sill, 5.03, turn, () => binoculars(k)));
 }
 
-/** The controllers' second screen: what is due to land and leave. */
 const SEQUENCE = (c: CanvasRenderingContext2D, w: number, h: number, t: number) => {
   c.fillStyle = "#0b1016";
   c.fillRect(0, 0, w, h);

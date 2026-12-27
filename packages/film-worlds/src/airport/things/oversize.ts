@@ -7,7 +7,6 @@ import { bagTag, shellGeometry } from "./luggage";
 import { cushion } from "./seat";
 import { rollerBed } from "./security";
 
-/** Folding pushchair facing +z, origin on the floor under its seat; with `baby` one sleeps in it under a blanket. */
 export function stroller(k: Kit, opts: { cloth?: string; baby?: boolean } = {}) {
   const { cloth = "#3b4450", baby = true } = opts;
   const FRAME = "alu#6f7477";
@@ -35,7 +34,6 @@ export function stroller(k: Kit, opts: { cloth?: string; baby?: boolean } = {}) 
   k.geo(`fabric${cloth}`, cushion(0.38, 0.05, 0.3, 0.02, [14, 4, 12], () => {}), new THREE.Matrix4().makeRotationX(-0.16).setPosition(0, 0.47, 0.1));
   k.geo(`fabric${cloth}`, cushion(0.38, 0.6, 0.05, 0.02, [14, 20, 4], (v) => void (v.z += 0.9 * v.x * v.x)), new THREE.Matrix4().makeRotationX(-lean).setPosition(0, 0.7, -0.2));
   k.geo(`fabric${cloth}`, cushion(0.36, 0.18, 0.03, 0.012, [10, 6, 4], () => {}), new THREE.Matrix4().makeRotationX(-0.5).setPosition(0, 0.37, 0.3));
-  /** Canopy: three folds pulled over the head end. */
   const hood = new THREE.SphereGeometry(0.31, 36, 14, 0, Math.PI, 0, 1.75);
   const p = hood.getAttribute("position");
   for (let i = 0; i < p.count; i++) {
@@ -53,7 +51,6 @@ export function stroller(k: Kit, opts: { cloth?: string; baby?: boolean } = {}) 
   k.at(0.02, 0.18, -0.02, 0.2, () => k.geo("fabric#c9b48e", shellGeometry(0.28, 0.12, 0.3, 0.05, () => 0, [12, 6, 12]), new THREE.Matrix4().setPosition(0, 0.06, 0)));
 }
 
-/** A baby asleep on its back, wrapped to the chin; `at` puts its shoulders at the origin, feet along +z, face to +y. */
 export function infant(k: Kit, at: THREE.Matrix4 = new THREE.Matrix4()) {
   k.with(at, () => {
     const head = new THREE.SphereGeometry(0.062, 40, 28);
@@ -85,7 +82,6 @@ export function infant(k: Kit, at: THREE.Matrix4 = new THREE.Matrix4()) {
   });
 }
 
-/** The cot airlines hook on the wall ahead of a front row; the wall is at z 0, the cot hangs towards +z. */
 export function bassinet(k: Kit, baby = true) {
   const [w, h, d] = [0.76, 0.2, 0.36];
   for (const x of [-0.24, 0.24]) k.box("alu#a5a8aa", 0.05, 0.12, 0.022, x, 0.1, 0.011, { bevel: 0.004 });
@@ -160,7 +156,6 @@ export function guitarCase(k: Kit) {
   for (const [x, y] of [[0.2, 0.12], [0.13, 0.52], [-0.2, 0.12], [-0.13, 0.52]] as const) k.box("chrome", 0.03, 0.04, 0.05, x, y, 0.045, { bevel: 0.005 });
 }
 
-/** Counter for skis, prams and bicycles: a wide roller table through a shutter in the wall behind, front to +z, 4 m wide. */
 export function oversizeCounter(k: Kit) {
   k.box("rubber#0e0f10", 1.9, 2, 0.02, -0.75, 0.1, 0.012, { bevel: 0 });
   for (let i = 0; i < 5; i++) k.box("alu#b9bdbe", 1.9, 0.1, 0.03, -0.75, 1.72 + i * 0.102, 0.05, { bevel: 0.006 });

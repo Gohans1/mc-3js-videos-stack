@@ -71,13 +71,11 @@ export const tows = (x: Extra, spec: BagSpec): Extra => ({
   },
 });
 
-/** The same person on a floor `y` above (or below) the area's own. */
 export const onLevel = (y: number, x: Extra): Extra => {
   const lift = (at: NonNullable<Extra["at"]>): NonNullable<Extra["at"]> => (at.length === 3 ? [at[0], at[1] + y, at[2]] : [at[0], y, at[1]]);
   return { ...x, at: x.at && lift(x.at), cues: x.cues?.map((c) => ({ ...c, at: lift(c.at) })) };
 };
 
-/** Standing, reading a phone held in front of the chest. */
 export const texts = (x: Extra): Extra => ({
   ...x,
   act: "stand",
@@ -100,7 +98,6 @@ export const texts = (x: Extra): Extra => ({
   },
 });
 
-/** A bag set down at somebody's side; `side` -1 is their right hand. */
 export const beside = (x: Extra, spec: BagSpec, side = -1): Extra => ({
   ...x,
   async bring(person, parent) {
@@ -118,7 +115,6 @@ export const beside = (x: Extra, spec: BagSpec, side = -1): Extra => ({
   },
 });
 
-/** People who know each other, in a loose ring facing its middle: one talks, the others listen, wait or read their phones. */
 export const gathers = (x: number, z: number, roles: readonly RoleName[], n = 0, r = 0.42 + roles.length * 0.09): Extra[] =>
   roles.map((role, i) => {
     const a = (i / roles.length) * Math.PI * 2 + n * 1.3 + 0.25 * Math.sin(i * 5 + n);

@@ -11,7 +11,6 @@ import { binders, deskPhone, keyboard, MONITOR, monitor, mug, papers, workDesk }
 import { radarPicture, SECTORS, stripBay, voicePanel } from "../things/radar";
 import { taskChair } from "../things/security";
 
-/** Approach radar room: five consoles along the back wall, the supervisor on a step behind them, lamps kept low. */
 export const RADAR = { width: 12, depth: 8.6, height: 3.2, pitch: 1.9, line: 0.62, step: 0.18, chair: 1.62 } as const;
 const { width: W, depth: D, height: H } = RADAR;
 export const consoleX = (i: number) => (i - (SECTORS.length - 1) / 2) * RADAR.pitch;
@@ -54,7 +53,6 @@ function shell(k: Kit) {
     for (let z = 0.65; z < D - 0.4; z += 1.21) if (s > 0 || z < 5.2 || z > 6.8) for (const [y, h] of [[0.14, 1.18], [1.34, 1.18]] as const) k.box(z % 2.42 < 1.2 ? "fabric#56636c" : "fabric#4a565f", 0.05, h, 1.19, s * (W / 2 - 0.025), y, z, { bevel: 0.008 });
   }
   for (let x = -W / 2 + 0.6; x < W / 2; x += 1.2) for (const z of [2.6, 5.4, 7.6]) k.box("fabric#7a8184", 1.14, 0.05, 1.9, x, H, z, { bevel: 0.01 });
-  /** Lamps throw their light up on the baffles and down on the step only. */
   for (const z of [2.5, 6.9]) for (const x of [-3.6, 0, 3.6]) linearLamp(k, 2, x, H - 0.24, z, "x", 9, 0.05);
   for (const x of [-3, 0, 3]) k.cyl("glow260#ffe0b4", 0.03, 0.006, x, H - 0.012, 5.2, { sides: 20, bevel: 0 });
   for (const x of [-4, 0, 4]) sprinkler(k, x, H, 3.4);

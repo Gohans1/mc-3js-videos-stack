@@ -262,7 +262,6 @@ function desks(stage: Stage) {
   k.box("paint#16304f", 6.06, 1.26, 0.08, W / 2, 4.87, 0.045, { bevel: 0.01 });
 }
 
-/** The two desks at the left end are for first and business: a carpet, brass posts and a sign over its foot. */
 export const PRIORITY = { desks: 2, x0: 4.7, x1: 7.6, z0: 5.2, z1: 11.4 } as const;
 
 function priorityLane(k: Kit) {
@@ -285,7 +284,6 @@ function priorityLane(k: Kit) {
   } }), 2.5, 0.36, x, 2.62, z1 + s * 0.052, { ry: s > 0 ? 0 : Math.PI });
 }
 
-/** Oversize baggage at the left wall, with the things people bring to it. */
 export const OVERSIZE = { x: 0.03, z: 21.7 } as const;
 
 function oversize(stage: Stage) {

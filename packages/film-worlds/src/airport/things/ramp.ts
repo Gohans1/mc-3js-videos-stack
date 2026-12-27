@@ -159,7 +159,6 @@ export function containerLoader(k: Kit, { bridge = 2.1, platform = 0.95 } = {}) 
   };
   deck(-4.3, 1.5, platform);
   deck(1.7, 4.3, bridge);
-  /** Bridge scissor: the arms open with the height, always from the chassis top to the bridge's underside. */
   const lift = bridge - 1.05;
   const arm = Math.max(2.35, Math.hypot(lift, 1.5));
   for (const s of [-1, 1]) for (const d of [-1, 1]) k.box(DARK, 0.08, arm, 0.12, s * 1.02, 0.8 + lift / 2 - arm / 2, 3, { rx: d * Math.acos(Math.min(1, lift / arm)), bevel: 0.01 });

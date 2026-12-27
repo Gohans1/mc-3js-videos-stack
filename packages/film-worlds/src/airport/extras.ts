@@ -164,7 +164,6 @@ export const TASK = 0.53;
 
 type Crowd = readonly Extra[] | ((hour: Daylight) => readonly Extra[]);
 
-/** Who belongs in an area; aboard an airliner that depends on the hour. */
 export const peopleOf = (area: AreaName, hour: Daylight = "day"): readonly Extra[] | undefined => {
   const crowd: Crowd | undefined = CROWDS[area];
   return typeof crowd === "function" ? crowd(hour) : crowd;

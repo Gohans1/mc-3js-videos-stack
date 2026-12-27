@@ -391,7 +391,6 @@ const blackCloth = (m: THREE.Material) =>
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = 0.026 + 0.974 * diffuseColor.rgb;");
   } });
 
-/** Rocketbox heads frown at rest; everybody wears this unless a pose sets another face. */
 export const CALM = { browInnerUp: 0.22, browDownLeft: -0.35, browDownRight: -0.35, mouthSmileLeft: 0.16, mouthSmileRight: 0.16 } as const;
 
 export interface Extra {
@@ -408,7 +407,6 @@ export interface Extra {
   pose?: (body: Puppet, t: number, person: Performer) => void;
   bring?: (person: Performer, parent: THREE.Object3D) => Promise<(body: Puppet, t: number) => void>;
   busy?: HandSide;
-  /** On their back in bed: where the top of the head rests on the mattress, and the way the feet point (a yaw). Pose and `bring` still see them standing at 0, 0. */
   lying?: { at: V3; feet: number };
 }
 
@@ -455,7 +453,6 @@ export const newHandset = async () =>
     k.print(drawnKey("handset_chat", { w: 0.068, h: 0.146, lit: 0.7, pxPerM: 3400, roughness: 0.12, draw: chat }), 0.068, 0.146, 0, -0.076, 0.0044);
   }))).clone();
 
-/** The idle clip holds the arms well away from the body, like somebody ready to run; people who wait let them hang. */
 function hangs(body: Puppet, side: HandSide, s: number) {
   const { at } = body.hands[side].basis();
   const wrist = body.at(s * 0.245, 0, 0.03).setY(at.y - 0.02);

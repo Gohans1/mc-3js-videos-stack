@@ -112,7 +112,6 @@ function gallery(k: Kit) {
       k.box("tread#7f8487", 1.05, 0.035, 2.95, 0, -0.035, -1.475, { bevel: 0.004 });
       for (const s of [-1, 1]) {
         k.box("paint#e0b010", 0.05, 0.08, 2.95, s * 0.52, -0.03, -1.475, { bevel: 0.004 });
-        // The rails of the raised gangway lie folded against it.
         const [near, high] = i ? [0, 1] : [0.35, 0.09];
         for (const h of [0.5, 1]) k.pipe("paint#e9ebea", [[s * 0.52, h * high, -0.05], [s * 0.52, h * high, -2.9 + near]], 0.02, { sides: 10 });
         for (const z of [-0.05, -1.47, -2.9 + near]) k.cyl("paint#e9ebea", 0.02, high, s * 0.52, 0, z, { sides: 10 });

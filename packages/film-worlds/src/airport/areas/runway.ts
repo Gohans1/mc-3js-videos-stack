@@ -229,7 +229,6 @@ function grass(stage: Stage, daylight: SkyHour) {
     },
     seed: 21 + i,
   }, true);
-  // What the mower leaves standing: seed heads and tussocks in patches, thicker away from the pavement.
   for (const [i, center] of ([[36, -126], [46, -66], [57, -378]] as const).entries()) lawn(stage, {
     center,
     nearCount: 9000,

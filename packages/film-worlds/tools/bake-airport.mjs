@@ -28,7 +28,7 @@ const run = (command, limit, env = {}) => {
 
 const work = join(film, "renders", "bake");
 mkdirSync(work, { recursive: true });
-const newest = Math.max(...[...globSync(join(here, "../src/airport/**/*.*")), ...globSync(join(film, "assets/public/worlds/airport/!(light|faces)/**/*.*"))].map((f) => statSync(f).mtimeMs));
+const newest = Math.max(...[...globSync(join(here, "../src/airport/**/*.ts")), ...globSync(join(film, "assets/public/worlds/airport/!(light|faces)/**/*.*"))].map((f) => statSync(f).mtimeMs));
 const stale = positionals.filter((area) => {
   const [pack, setup] = ["bin.gz", "json"].map((end) => statSync(join(film, "renders", `bake_${area}.${end}`), { throwIfNoEntry: false })?.mtimeMs ?? 0);
   return pack < newest || setup < pack;

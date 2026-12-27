@@ -10,7 +10,6 @@ import { polish } from "./shine";
 
 export type ClearHour = "day" | "sunset" | "night";
 export type SkyHour = ClearHour | "overcast";
-/** Aircraft cabins also have "dawn" (wake-up light, breakfast) and "boarding" (parked at the gate, as "overcast" is too); other areas fall back to the nearest sky. */
 export type Daylight = SkyHour | "dawn" | "boarding";
 
 export const skyHour = (d: Daylight = "day"): SkyHour => (d === "dawn" ? "sunset" : d === "boarding" ? "day" : d);
@@ -26,7 +25,6 @@ export interface SkyLight {
   sun?: { irradiance: number; colour: [number, number, number]; to: [number, number, number] };
   ambient?: [number, number, number];
   spots?: { at: [number, number, number]; to: [number, number, number]; candela: number; colour: [number, number, number]; angle: number; shadow?: false; soft?: number }[];
-  /** `up`: degrees above the horizon to which it veils the sky, 9 unless given. */
   haze?: { colour: string; density: number; up?: number };
   mood?: [number, number, number];
   wash?: [number, number, number];
@@ -51,7 +49,6 @@ export interface AreaSpec {
   spacing?: number;
   exposure: number | (Record<ClearHour, number> & Partial<Record<Daylight, number>>);
   dark?: number;
-  /** Haze in the room itself, per metre: 0.003 in a public hall. The sky's own haze is `outside.*.haze`. */
   air?: number;
   live?: { centre: [number, number, number]; radius: number };
   outside: Partial<Record<Daylight, SkyLight>>;

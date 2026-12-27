@@ -110,7 +110,6 @@ function roads(k: Kit) {
 
 type Plot = { x0: number; z0: number; x1: number; z1: number; kind: "crop" | "pasture" | "wood" | "yard"; tint: string };
 
-/** Farmland beyond the fence, cut into plots of uneven size; the ground and the trees are both read from this list. */
 const PLOTS = (() => {
   const random = mulberry32(44);
   const plots: Plot[] = [];
@@ -227,7 +226,6 @@ export function landsideTrees(): Spot[] {
       for (let i = ((p.x1 - p.x0) * (p.z1 - p.z0)) / every; i > 0; i--) tree(p.x0 + random() * (p.x1 - p.x0), p.z0 + random() * (p.z1 - p.z0), 9 + random() * (near ? 11 : 16));
       continue;
     }
-    // A hedge along two sides of every plot: broken, with now and then a grown tree.
     const step = near ? 7 : 24;
     for (const [from, to, along] of [[p.x0, p.x1, true], [p.z0, p.z1, false]] as const) {
       const full = random();

@@ -12,7 +12,6 @@ export const creased = (v: THREE.Vector3, seed: number, deep: number) => {
   return deep * (1 - 2 * Math.abs(Math.sin(a + 1.6 * Math.sin(b * 0.8)) * Math.sin(b + 1.3 * Math.sin(a * 0.7))));
 };
 
-/** Height of somebody lying on their back under the quilt, `z` metres below the top of the head. */
 function underneath(x: number, z: number) {
   const legs = smooth(z, 0.85, 1.1);
   const wide = THREE.MathUtils.lerp(0.25, 0.2, legs);
@@ -23,16 +22,13 @@ function underneath(x: number, z: number) {
 
 interface Quilt {
   w: number;
-  /** From and to, metres below the top of the sleeper's head. */
   from: number;
   to: number;
   body?: boolean;
   seed?: number;
-  /** Folds of the turned-down top edge, in this cloth. */
   sheet?: Mat;
 }
 
-/** A quilt on a bed whose top is y 0; the sleeper's head is at z 0 and the feet towards -z. */
 export function quilt(k: Kit, mat: Mat, { w, from, to, body = false, seed = 1, sheet = "fabric#ece9e1" }: Quilt) {
   const random = mulberry32(seed * 31 + 5);
   const waves = Array.from({ length: 9 }, () => [random() * Math.PI, 6 + random() * 15, random() * 6.28] as const);

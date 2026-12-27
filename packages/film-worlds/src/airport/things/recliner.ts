@@ -11,13 +11,11 @@ const smooth = THREE.MathUtils.smoothstep;
 const groove = (d: number, w: number) => Math.exp(-((d / w) ** 2));
 
 export interface ReclinerStyle {
-  /** Seat width between the consoles, and width of a console. */
   seat: number;
   arm: number;
   cloth: Mat;
   head: Mat;
   trim: Mat;
-  /** Thread that quilts the cushions into channels this far apart. */
   channel: number;
   screen: boolean;
 }
@@ -30,9 +28,7 @@ export const reclinersWidth = (s: ReclinerStyle, n: number) => n * reclinerStep(
 
 export interface ReclinerState {
   show: Show;
-  /** Leg rest and foot bar up, back further down. */
   back?: boolean;
-  /** Pillow and folded blanket on the seat. */
   ready?: boolean;
 }
 
@@ -119,14 +115,12 @@ function console_(k: Kit, { arm: a, trim }: ReclinerStyle, end: number, seed: nu
   if (!end && seed % 2) k.lathe("glass#e6eff2", [[0, 0.002], [0.026, 0.003], [0.032, 0.08], [0.03, 0.08], [0.024, 0.008]], x, 0.625, -0.39, { sides: 26 });
 }
 
-/** The table out of the armrest, in front of a sitter whose backrest is hinged at z 0. */
 export function armTable(k: Kit, lay: () => void) {
   k.box("plastic#4a4e52", 0.42, 0.018, 0.27, 0, 0.665, -0.5, { bevel: 0.007 });
   k.box("steel#8d9193", 0.03, 0.03, 0.26, 0.2, 0.638, -0.42, { bevel: 0.006 });
   k.at(0, 0.683, -0.5, 0, lay);
 }
 
-/** Tray meal of the back cabins: hot dish in foil, salad, roll, cake, water, cutlery roll. 0.34 x 0.23 m. */
 export function trayMeal(k: Kit, seed: number) {
   const random = mulberry32(seed + 40);
   k.box("plastic#8b9095", 0.345, 0.008, 0.235, 0, 0, 0, { bevel: 0.004 });
@@ -154,7 +148,6 @@ export function trayMeal(k: Kit, seed: number) {
   k.box("paint#dfe3e6", 0.045, 0.012, 0.16, -0.135, 0.009, -0.03, { bevel: 0.004, ry: 0.05 });
 }
 
-/** The folding table of an economy seat let down in front of the sitter behind it; the seat ahead is hinged at z 0. */
 export function trayTable(k: Kit, lay?: () => void) {
   k.box("plastic#c6c8c8", 0.4, 0.018, 0.25, 0, 0.695, 0.29, { bevel: 0.007 });
   for (const s of [-1, 1]) k.box("plastic#8f9395", 0.016, 0.022, 0.24, s * 0.206, 0.69, 0.2, { bevel: 0.005 });

@@ -23,7 +23,6 @@ interface Surface {
   turned?: boolean;
   mown?: number;
   tiled?: number;
-  /** Size in metres of the ceramic tiles drawn on it; walls are laid half over. */
   ceramic?: number[];
   grey?: number;
   contrast?: number;
@@ -134,7 +133,6 @@ export type MaterialSet = {
   dispose: () => void;
 };
 
-/** Opacity is only the film of dust on the pane; the mirror image keeps its full strength and hides what is behind by as much as the glass reflects. */
 function clearGlass() {
   const m = new THREE.MeshPhysicalMaterial({ name: "glass", vertexColors: true, transparent: true, opacity: 0.025, roughness: 0.04, ior: 1.5, depthWrite: false });
   addMaterialHook(m, {
@@ -480,7 +478,6 @@ function applyCarpetTiles(material: THREE.MeshStandardMaterial, strength: number
   });
 }
 
-/** Joints are drawn, not modelled: a light map is too coarse for a 3 mm gap and smears it into a black band. */
 function applyCeramic(material: THREE.MeshStandardMaterial, [w, h]: number[]) {
   addMaterialHook(material, {
     id: "airport-ceramic",

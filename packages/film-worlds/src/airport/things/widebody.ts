@@ -8,7 +8,6 @@ import { crewStation, galleyWall } from "./galley";
 import { type Hull, loft, onSide, PANEL, smoothLine, windowBay } from "./shell";
 
 const [ROUND, AXIS] = [2.945, 0.95] as const;
-/** The cabin of a Boeing 777-300ER: 5.84 m wide inside, floor at y 0, nose to -z. */
 export const WIDE: Hull = { x: (y) => Math.sqrt(ROUND ** 2 - (y - AXIS) ** 2), window: { pitch: 0.533, y: 1.02, low: 0.42, high: 1.62, half: [0.128, 0.19] } };
 export const WIDE_DOOR = [1.07, 1.88] as const;
 
@@ -21,16 +20,13 @@ const MID_BIN = smoothLine([[0.5, 1.695], [0.68, 1.71], [0.83, 1.77], [0.915, 1.
 interface WideOptions {
   z0: number;
   z1: number;
-  /** Closed bins over the middle seats, as in economy; without them the ceiling runs up to a high vault. */
   middle?: boolean;
   carpet?: Mat;
   seed?: number;
-  /** Share of window blinds pulled down. */
   shut?: number;
   wall?: Mat;
 }
 
-/** `line` runs with the closed face on its left: up for the wall bins, down for the middle ones. */
 function binRun(k: Kit, line: readonly (readonly [number, number])[], side: number, z0: number, z1: number, length: number) {
   const n = Math.round((z1 - z0) / length);
   const l = (z1 - z0) / n;
@@ -120,7 +116,6 @@ export function wideExit(k: Kit, x: number, z: number, y = 2.2) {
   for (const s of [-1, 1]) k.print(cabinExit(), 0.3, 0.1, x, y, z + s * 0.0256, { ry: s > 0 ? 0 : Math.PI });
 }
 
-/** Reading lamps, air, call button and belt sign over `seats` seats, looking down from y; x is their middle. */
 export function serviceStrip(k: Kit, x: number, y: number, z: number, seats: number, lit: readonly number[] = []) {
   k.at(x, y, z, 0, () => {
     const w = 0.1 + seats * 0.065;
@@ -140,7 +135,6 @@ export function serviceStrip(k: Kit, x: number, y: number, z: number, seats: num
 export const VENEER = "wood#7a5a42";
 export const BRONZE = "steel#a98f6d";
 
-/** A cross wall over the full cabin with an opening for each aisle at ±aisle, `gap` wide, curtains tied back or drawn in it. */
 export function crossWall(k: Kit, z: number, aisle: number, gap: number, opts: { mat?: Mat; drawn?: readonly boolean[]; top?: number; thick?: number } = {}) {
   const { mat = "laminate#cfcdc6", top = 2.36, thick = 0.05 } = opts;
   const [a, b] = [aisle - gap / 2, aisle + gap / 2];
@@ -156,14 +150,12 @@ export function crossWall(k: Kit, z: number, aisle: number, gap: number, opts: {
   }
 }
 
-/** The end of a cabin whose neighbour is not built: curtains drawn over both aisles, dark behind them. */
 export function cabinEnd(k: Kit, z: number, aisle: number, gap: number, outward: 1 | -1 = 1) {
   crossWall(k, z, aisle, gap, { drawn: [true, true] });
   k.box("rubber#15171a", 5.6, 0.02, 0.5, 0, -0.02, z + outward * 0.24, { bevel: 0 });
   k.box("rubber#15171a", 5.6, 2.6, 0.02, 0, -0.05, z + outward * 0.4, { bevel: 0 });
 }
 
-/** Row number and letters on the lower edge of the bins, readable from the aisle. */
 export function wideRowPlates(k: Kit, n: number, z: number, left: string, middle: string, right: string) {
   const plate = (line: readonly (readonly [number, number])[], side: number, i: number, letters: string) => {
     const [p, q] = [line[i - 1]!, line[i + 1]!];
@@ -184,7 +176,6 @@ const lavatoryFront = (k: Kit, taken: boolean) => {
   k.print(plateKey(taken ? "OCCUPIED" : "VACANT", 0.05, 0.014, taken ? "#b3221c" : "#2f7a4f", "#ffffff"), 0.05, 0.014, 0.24, 1.1, 0.0085);
 };
 
-/** The service zone at a pair of doors: hard floor, both doors, a galley or bar in the middle, lavatories, crew seats. Its length is 2.9 m. */
 export const SERVICE = 2.9;
 export function wideService(k: Kit, z0: number, opts: { middle?: () => void; blind?: "front" | "aft" } = {}) {
   const [z1, door] = [z0 + SERVICE, z0 + 0.95];

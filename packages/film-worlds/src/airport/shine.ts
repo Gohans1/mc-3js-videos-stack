@@ -2,10 +2,8 @@ import { addMaterialHook } from "film-stage/material-hooks";
 import * as THREE from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 
-/** Off while light probes are taken: a reflection is right for one camera only. */
 export const SHINE = { value: 1 };
 
-/** Floors that lie at height `y` mirror what stands on them, blurred by their own roughness. */
 export function polish(floors: readonly THREE.Mesh[], y = 0): () => void {
   if (!floors.length) return () => {};
   const glass = new Reflector(new THREE.PlaneGeometry(1, 1), { textureWidth: 1536, textureHeight: 864, multisample: 0, clipBias: 0.004 });

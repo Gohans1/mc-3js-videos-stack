@@ -68,7 +68,6 @@ export interface PCSSOptions {
   renderer?: THREE.WebGLRenderer;
   autoSwitchShadowMapType?: boolean;
   lightSize?: number;
-  /** Radius of the blocker search as a share of the light's size: small for a sun, whose shadows never need a wide search. */
   searchScale?: number;
   blockerSamples?: number;
   pcfSamples?: number;

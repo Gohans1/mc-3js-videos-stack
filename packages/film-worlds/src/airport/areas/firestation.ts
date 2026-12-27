@@ -17,10 +17,8 @@ import { ambulance, crashTender } from "../things/vehicles";
 import { plant, type Spot, treeLine } from "../things/woods";
 import { vice } from "../things/workshop";
 
-/** Airport fire station: three open bays facing −z onto the airfield, kit wall at the back, watch room at +x. */
 export const FIRE = { half: 10.8, depth: 18, height: 6.6, door: { w: 5, h: 5.1 }, bays: [-7, 0, 7], watch: { x0: 11, x1: 17, z0: 0, z1: 6, h: 3.1, floor: 0.6 }, pegs: 8 } as const;
 const { half: W, depth: D, height: H, bays: BAYS, watch: R } = FIRE;
-/** Pegs of the kit wall; the firefighter who fits coat n stands at [pegX(n), 0, D − 0.9]. */
 export const pegX = (n: number) => -7.7 + n * 0.86;
 
 const YARD_TREES: Spot[] = [[-24, 7, 6.5], [-29, 11, 8.5], [-34, 5, 5], [-43, 9, 9], [-52, 12, 7], [44, 12, 7.5], [49, 6, 5.5], [56, 15, 9], [64, 9, 6.5], [-21.5, 12.5, 2.4], [-26.5, 3.5, 2.1], [-37, 12.8, 2.6], [43, 4, 2.2], [52, 20, 2.8]].map(([x, z, h]) => [x!, 0.07 - 0.02 * h!, z!, h!] as const);
@@ -69,7 +67,6 @@ export async function firestation(renderer: THREE.WebGLRenderer, opts: BuildOpti
   return stage.finish(renderer, FIRE_SPEC, opts);
 }
 
-/** Verges, kerbs and the crews' own cars round the building; the forecourt itself carries the marks of the engines. */
 function grounds(k: Kit) {
   for (const [x0, x1, z0, z1] of [[-88, -19, -21, -0.6], [-88, -14.5, 0.4, 15], [27, 88, -21, -0.6], [40, 88, 0.4, 26]] as const) {
     k.floor("grass#5c6142", x0, z0, x1, z1, 0.07);
@@ -118,7 +115,6 @@ function shell(k: Kit) {
     k.box("paint#8b1d17", W * 2, 0.4, 0.012, 0, H + 0.13, z, { bevel: 0 });
     k.box("paint#8b1d17", W * 2, 0.014, 0.2, 0, H + 0.12, z, { bevel: 0.002 });
   }
-  /** Exhaust pipe on a rail over each bay, with its yellow hose down to the tail pipe. */
   for (const x of BAYS) {
     k.box("alu", 0.14, 0.12, D - 2, x + 1.9, H - 0.6, D / 2, { bevel: 0.006 });
     const inUse = x === BAYS[0];
@@ -206,7 +202,6 @@ function kitWall(k: Kit) {
   k.at(4.4, 0, D - 0.12, Math.PI, () => fireExtinguisher(k));
 }
 
-/** Crash map of the airfield: the grid the crews are sent by. */
 function gridMap(c: CanvasRenderingContext2D, w: number, h: number) {
   c.fillStyle = "#dbe4cf";
   c.fillRect(0, 0, w, h);
@@ -288,7 +283,6 @@ function sides(k: Kit) {
   k.at(-W + 0.01, 2.5, 14, Math.PI / 2, () => k.print(plateKey("CHECK IT. CLEAN IT. PUT IT BACK.", 2.2, 0.16, "#a3201a", "#f4f1ea"), 2.2, 0.16, 0, 0, 0));
   k.at(W - 0.35, 0, 15.6, 0, () => wasteBin(k));
   for (const [x, z] of [[9.9, 9.4], [9.9, 9.95], [9.4, 9.7]] as const) k.at(x, 0.004, z, 0, () => cone(k));
-  /** A branch line left out to dry after the morning drill. */
   k.strap("fabric#c9c4b2", Array.from({ length: 60 }, (_, i) => [3.5 + 0.55 * Math.sin(i * 0.52) * (1 - i / 90), 0.012, 4 + i * 0.115] as const), 0.07, [0, 1, 0], 0.012);
   k.pipe("alu", [[3.5, 0.05, 4.02], [3.46, 0.05, 3.62]], 0.03, { sides: 16 });
   k.cyl("gloss#b3161a", 0.045, 0.14, 3.45, 0.05, 3.52, { axis: "z", sides: 20 });

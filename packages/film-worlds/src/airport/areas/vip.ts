@@ -19,7 +19,6 @@ import { glassOf, laidTable } from "../things/suites";
 import { AGENT_SCREEN, curtainWall, planter, slidingDoors } from "../things/terminal";
 import { airside, APRON_SPEC, LOUNGE, terminalFront } from "./apron";
 
-/** Business and first lounge, on the same upper floor and behind the same glass as the gate lounge; z 0 of the apron is the terminal's back, the aircraft stands at -z. */
 export const VIP = { x0: -8, x1: 20, z0: LOUNGE.z0, z1: 3, floor: LOUNGE.floor, ceiling: 3.7 } as const;
 const { x0: A, x1: B, z0: Z, z1: E, floor: Y, ceiling: H } = VIP;
 
@@ -38,7 +37,6 @@ export const VIP_SPEC: AreaSpec = {
 
 type Seat = readonly [x: number, z: number, ry: number];
 const [EAST, WEST, SOUTH] = [Math.PI / 2, -Math.PI / 2, Math.PI];
-/** Armchairs in facing pairs along the glass. */
 export const LOOP_CHAIRS: readonly Seat[] = [-6.4, -2.6, 1.2].flatMap((x): Seat[] => [[x - 0.85, -10.2, EAST], [x + 0.85, -10.2, WEST], [x - 0.85, -8.5, EAST], [x + 0.85, -8.5, WEST]]);
 export const TUB_CHAIRS: readonly Seat[] = [[5.6, -7.9, EAST + 0.3], [7.5, -8.05, WEST - 0.25], [5.7, -4.3, EAST - 0.25], [10.4, -4.4, WEST + 0.3], [15.6, -10.3, EAST + 0.2], [17.4, -10.35, WEST - 0.2], [15.55, -7.1, EAST - 0.2], [17.4, -7.05, WEST + 0.25]];
 export const SOFAS: readonly Seat[] = [[8.05, -5.75, 0], [8.05, -2.85, SOUTH], [-4.6, -6.25, 0], [18.9, -8.7, WEST]];
@@ -110,7 +108,6 @@ function shell(k: Kit) {
 function ceiling(k: Kit) {
   const cx = (A + B) / 2;
   k.floor("paint#edeae2", A, Z, B, E + 0.2, H, true);
-  /** Oak rafts hang under the bar, the buffet and the first class corner, lit along their edges. */
   for (const [x0, x1, z0, z1] of [[3.9, 9.8, -1.5, E - 0.3], [A + 0.3, 1.6, -0.8, E - 0.3], [14.2, B - 0.4, -11.2, -5.9]] as const) {
     const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2];
     k.box("paint#2c2823", x1 - x0, 0.05, z1 - z0, x, H - 0.42, z, { bevel: 0.004 });

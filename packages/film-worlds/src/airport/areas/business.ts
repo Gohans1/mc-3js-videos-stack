@@ -8,7 +8,6 @@ import { CRUISE } from "./cabin";
 
 export const BUSINESS = { rows: 6, row1: 1.42, aisle: 1.345, back: 8, number: 4 } as const;
 
-/** Lamps by the hour in a wide cabin: `mood` over the windows, `wash` along the ceiling. */
 export const wideLight = (spots: (hour: Daylight) => SkyLight["spots"]): Record<Daylight, SkyLight> => ({
   day: { ...CRUISE.day, mood: [1, 0.95, 0.88], wash: [0.85, 0.88, 0.95], spots: spots("day") },
   boarding: { ...OUTSIDE.day, mood: [1, 0.96, 0.9], wash: [1, 0.97, 0.93], spots: spots("boarding") },

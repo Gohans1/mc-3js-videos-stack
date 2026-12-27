@@ -14,12 +14,10 @@ import { bag } from "../things/luggage";
 import { taskChair } from "../things/security";
 import { plant } from "../things/woods";
 
-/** Crew briefing room, first floor: one long table, the route screen on the −x wall, windows over the apron at −z, a glass front to the corridor at +z. */
 export const BRIEFING = { x0: -4.6, x1: 4.6, z0: -3.2, z1: 3.2, height: 2.75, table: { w: 4.2, d: 1.35, x: -0.3, h: 0.74 } } as const;
 const { x0: X0, x1: X1, z0: Z0, z1: Z1, height: H, table: T } = BRIEFING;
 const GROUND = -4.6;
 
-/** Chairs round the table: [x, z, yaw of the sitter]. The captain has the first one, nearest the screen. */
 export const BRIEFING_SEATS: readonly (readonly [number, number, number])[] = [Math.PI, 0].flatMap((yaw) =>
   [-1.5, -0.5, 0.5, 1.5].map((x) => [T.x + x, (yaw ? 1 : -1) * (T.d / 2 + 0.36), yaw] as const),
 );
@@ -112,7 +110,6 @@ function roster(c: CanvasRenderingContext2D, w: number, h: number) {
   }
 }
 
-/** The flight on the wall: route, weather and the numbers the captain reads out. */
 function route(stage: Stage) {
   const k = stage.kit;
   k.at(X0, 0, 0, Math.PI / 2, () => {

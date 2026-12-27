@@ -11,7 +11,6 @@ const TOP = 70;
 const FLOOR = -30;
 const PAVED = /^(slab|asphalt|concrete)$/;
 
-/** Heights of whatever is highest at every point round the area, seen from above: below it no rain falls. */
 function roofMap(renderer: THREE.WebGLRenderer, area: Area) {
   const { live, room, group } = area;
   const x = live ? live.centre[0] : (room.min[0] + room.max[0]) / 2;
@@ -37,7 +36,7 @@ function roofMap(renderer: THREE.WebGLRenderer, area: Area) {
   return { uniforms: { uRoof: { value: target.depthTexture }, uRoofAt: { value: new THREE.Vector3(x, z, half) } }, dispose: () => target.dispose() };
 }
 
-const ROOF = /* glsl */ `
+const ROOF = `
 uniform sampler2D uRoof;
 uniform vec3 uRoofAt;
 float roofOver(vec2 at) {
@@ -52,7 +51,7 @@ float skyNoise(vec2 p) {
   return mix(mix(skyHash(i), skyHash(i + vec2(1, 0)), f.x), mix(skyHash(i + vec2(0, 1)), skyHash(i + vec2(1, 1)), f.x), f.y);
 }`;
 
-const WET = /* glsl */ `
+const WET = `
 {
   float soak = smoothstep(0.35, 0.7, roughnessFactor) * (1.0 - metalnessFactor);
   float wet = skyOpen * smoothstep(-0.15, 0.5, skyUp);
@@ -77,7 +76,7 @@ const WET = /* glsl */ `
   normal = normalize(mix(normal, still, max(pool, 0.35 * wet * smoothstep(0.97, 0.99, skyUp))));
 }`;
 
-const SNOWY = /* glsl */ `
+const SNOWY = `
 {
   float drift = skyNoise(vSkyAt.xz * 0.35) * 0.55 + skyNoise(vSkyAt.xz * 1.9 + 3.0) * 0.3 + skyNoise(vSkyAt.xz * 9.0) * 0.15;
   float cover = skyOpen * smoothstep(0.3, 0.7, skyUp + (drift - 0.5) * 0.7);
@@ -90,7 +89,7 @@ const SNOWY = /* glsl */ `
   normal = normalize(mix(normal, normalize((viewMatrix * vec4(lump.x * 1.6, 1.0, lump.y * 1.6, 0.0)).xyz), cover * 0.6));
 }`;
 
-const DROPS = /* glsl */ `
+const DROPS = `
 {
   vec3 out1 = inverseTransformDirection(normalize(vNormal), viewMatrix);
   float dry = min(roofOver(vSkyAt.xz + out1.xz * 0.5), roofOver(vSkyAt.xz - out1.xz * 0.5));
@@ -142,7 +141,6 @@ ${kind === "rain" ? WET : kind === "snow" ? SNOWY : ""}`;
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\nvarying vec3 vSkyAt;\nuniform float uSkyTime;\nuniform float uSwept;${ROOF}`)
         .replace("#include <clearcoat_normal_fragment_maps>", `#include <clearcoat_normal_fragment_maps>\n${surface}`)
-        /** Indoors the haze outside must not hang between the camera and the far wall. */
         .replace("#include <fog_fragment>", `#ifdef USE_FOG
 if (roofOver(vSkyAt.xz) < vSkyAt.y + 0.3 || roofOver(cameraPosition.xz) < cameraPosition.y + 0.3) {
 #include <fog_fragment>
@@ -218,7 +216,6 @@ function falling(kind: "rain" | "snow", roof: Record<string, THREE.IUniform>, ti
   return [fall, splash];
 }
 
-/** Height at which most of the paving lies. */
 function groundOf(paved: readonly THREE.Mesh[]) {
   const spread = new Map<number, number>();
   const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -238,7 +235,6 @@ function groundOf(paved: readonly THREE.Mesh[]) {
 
 const HAZE = { rain: { day: "#8b8f92", density: 0.0042 }, snow: { day: "#a9adb1", density: 0.0065 }, fog: { day: "#a3a7aa", density: 0.016 } } as const;
 
-/** Lets it rain, snow or be foggy outside an area. Call it right after the area is built, before its sky is loaded and its light set up. */
 export function letItWeather(renderer: THREE.WebGLRenderer, area: Area, kind: Weather) {
   const out = area.outside[area.daylight];
   if (!out?.sky) return;

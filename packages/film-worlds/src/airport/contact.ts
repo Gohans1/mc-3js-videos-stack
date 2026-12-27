@@ -16,7 +16,6 @@ export interface ContactShade {
 }
 
 export function makeContactShade(renderer: THREE.WebGLRenderer, things: () => THREE.Object3D[]): ContactShade {
-  // Heights go to a filtered colour map: read from the depth buffer, which cannot be filtered, the shade came out in square blocks.
   renderer.getContext().getExtension("OES_texture_float_linear");
   const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { format: THREE.RedFormat, type: THREE.FloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const outline = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, blending: THREE.NoBlending });

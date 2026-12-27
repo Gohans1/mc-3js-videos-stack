@@ -145,7 +145,6 @@ export const cabinExit = () =>
 
 export interface CabinRow {
   n: number;
-  /** Where the backrests of the row are hinged. */
   z: number;
   seats: 2 | 3;
 }
@@ -309,7 +308,6 @@ export function vestibule(k: Kit, z0: number, z1: number, doors: readonly number
 export function curtain(k: Kit, x: number, z: number, width: number, drawn = false) {
   const folds = drawn ? 15 : 7;
   const columns = folds * 8;
-  // Front and back lie 6 mm apart along the cloth, not along z: a shift along z closes up on the steep sides of the folds and the baked light leaks through there.
   const side = (off: number) => Array.from({ length: 11 }, (_, j) => {
     const pinch = 1 - (drawn ? 0 : 0.35) * Math.exp(-((((j / 10) * 1.72 - 0.73) / 0.16) ** 2));
     const at = (i: number) => [x + (i / columns - 0.5) * width * pinch, z + Math.sin((i / columns) * folds * Math.PI * 2) * (0.02 + 0.008 * Math.sin((i / columns) * 23 + j * 0.35))] as const;

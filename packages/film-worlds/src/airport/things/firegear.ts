@@ -21,7 +21,6 @@ const cloth = (k: Kit, mat: string, w: number, h: number, d: number, x: number, 
   k.geo(mat, g, new THREE.Matrix4().setPosition(x, y, z));
 };
 
-/** Fire coat on a peg: origin at the peg, on a wall facing +z. */
 export function turnoutCoat(k: Kit, name: string, seed = 1) {
   cloth(k, TAN, 0.54, 0.82, 0.17, 0, -0.5, 0.12, seed, 0.12);
   cloth(k, "fabric#24262a", 0.3, 0.13, 0.15, 0, -0.1, 0.1, seed + 4);
@@ -50,7 +49,6 @@ export function fireHelmet(k: Kit, colour = "#c9c33a") {
   k.box("paint#8f1210", 0.07, 0.06, 0.01, 0, 0.1, 0.139, { bevel: 0.004, rx: -0.3 });
 }
 
-/** Boots standing ready with the trousers rolled down over them, toes to +z. */
 export function readyBoots(k: Kit, seed = 1) {
   for (const s of [-1, 1]) k.at(s * 0.11, 0, 0, s * 0.08, () => {
     k.box("rubber#1d1e20", 0.11, 0.03, 0.31, 0, 0, 0.04, { bevel: 0.012 });
@@ -71,7 +69,6 @@ export function hoseRoll(k: Kit, colour = "#c9c4b2") {
   k.cyl("alu#9da0a2", 0.05, 0.02, 0.2, 0.36, 0.035, { axis: "z", sides: 6, bevel: 0.004 });
 }
 
-/** Breathing set hung on its bracket, wall facing +z, origin at the bracket. */
 export function breathingSet(k: Kit) {
   k.box("plastic#1a1b1d", 0.28, 0.6, 0.03, 0, -0.62, 0.05, { bevel: 0.02 });
   k.cyl("gloss#d9c92c", 0.082, 0.46, 0, -0.52, 0.15, { sides: 30, bevel: 0.05 });

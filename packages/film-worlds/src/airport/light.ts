@@ -70,7 +70,6 @@ function liveLights(area: Area): (THREE.DirectionalLight | THREE.SpotLight)[] {
     Object.assign(light.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius, near: away / 8, far: away * 2 });
     const size = radius > 35 ? 8192 : 4096;
     setShadow(light, size, Math.max(0.004, (3.6 * radius) / size));
-    /** The sun is 0.53 degrees wide: its shadows blur by 9 mm for every metre to what throws them. */
     light.shadow.radius = (0.467 * away * 1.875 * 0.0093) / (2 * radius) / PCSS_LIGHT;
     out.push(light);
   }

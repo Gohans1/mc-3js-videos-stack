@@ -2,7 +2,6 @@ import type { Daylight, SkyLight } from "../area";
 import { FILMS, type Show } from "./screens";
 import type { SeatMode, SuiteState } from "./suites";
 
-/** What somebody in a front cabin is doing; the seat, its table and its bedding follow from it. */
 export type Guest = "absent" | "boarded" | "screen" | "lounge" | "meal" | "asleep" | "left the bed";
 
 const HOURS: Record<Daylight, readonly (readonly [Guest, number])[]> = {
@@ -30,18 +29,15 @@ export function seatFor(guest: Guest, hour: Daylight, n: number): Pick<SuiteStat
 }
 
 export interface FrontSeat {
-  /** Seat number as printed on it. */
   name: string;
   n: number;
   guest: Guest;
   x: number;
   z: number;
-  /** Hinge of the backrest and the way the seat faces. */
   hinge: [number, number];
   yaw: number;
 }
 
-/** Reading lamps over whoever eats or reads in a dimmed cabin. */
 export const readingSpots = (seats: readonly FrontSeat[], hour: Daylight, y: number): SkyLight["spots"] =>
   hour === "day" || hour === "boarding" || hour === "overcast" ? [] : seats.filter(({ guest }) => guest === "meal" || guest === "lounge").slice(0, 10).map(({ hinge: [x, z], yaw }) => {
     const [ax, az] = [Math.sin(yaw), Math.cos(yaw)];

@@ -18,7 +18,6 @@ export type Hour = Daylight | "dark";
 export interface AirportOptions {
   areas: readonly AreaName[];
   daylight?: Hour | Partial<Record<AreaName, Hour>>;
-  /** What falls outside; without an hour of its own the area is then under an overcast sky. */
   weather?: Weather | Partial<Record<AreaName, Weather>>;
   people?: boolean | readonly AreaName[];
   words?: Readonly<Record<string, string>>;

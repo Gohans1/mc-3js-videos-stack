@@ -23,16 +23,12 @@ import { grid } from "./things/shell";
 type Mood = "ahead" | "phone" | "window" | "asleep" | "chat" | "screen" | "meal";
 const MOODS: readonly Mood[] = ["screen", "phone", "ahead", "window", "asleep", "chat", "phone", "screen", "ahead"];
 
-/** The backrest somebody leans on: its hinge on the floor plan, how far it is tilted, and how far its front stands out. */
 interface Backrest {
   at: readonly [x: number, z: number];
   tilt: number;
   front: number;
-  /** Which way the nearest window is, in the sitter's own left (1) or right (-1). */
   window?: number;
-  /** Feet on a raised leg rest instead of the floor: ankles this far ahead of the hinge and this high. */
   feet?: readonly [ahead: number, y: number];
-  /** Covered with the airline's blanket from the lap down. */
   blanket?: boolean;
 }
 
@@ -139,7 +135,6 @@ function eats(b: Puppet, tools: readonly THREE.Object3D[], move: number) {
   }
 }
 
-/** Asleep on their back in a bed under a quilt. `at` is the hinge the bed was unfolded from, `yaw` the way the seat faces. */
 export const sleeps = (role: RoleName, at: readonly [x: number, z: number], yaw: number, n: number, opts: { head?: number; y?: number } = {}): Extra => {
   const { head = 0.05, y = 0.5 } = opts;
   return {
@@ -166,7 +161,6 @@ const TRAVELLERS: readonly RoleName[] = ["passenger30", "passenger10", "passenge
 const CROWD: readonly RoleName[] = Array.from({ length: 50 }, (_, i) => `passenger${i + 1}` as RoleName);
 
 interface Couch {
-  /** Seat height of the sitter. */
   seat: number;
   front: number;
   feet: readonly [ahead: number, y: number];

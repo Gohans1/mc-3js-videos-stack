@@ -15,6 +15,13 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **areas.json** `label`, `about`, `faces` and `view` are written by hand; `size`, `files` and `mb` come from `lab/areas.ts` and `tools/parts.py` of the film `films/airport-world`, which also write the README's table. `view` is a camera of `views.json`: the still is taken there and `new-film --area` opens there.
 - **parts.json** Objects and corners, recorded by `lab/parts.ts`. Corners have `area` "corners", `about` and `still`.
 
+## `air.ts`
+
+- **air** Light haze indoors: `air` in an area's spec is its density per metre (0.002 clean lounge, 0.004 dusty shed). Every surface is veiled by what lies between it and the camera inside the room's box, and the sun's own shadow map cuts that veil into shafts. Outdoors the haze is the fog of `outside.<hour>.haze`.
+- **0.3** The even part of the veil is held back: at full strength white rooms wash out, while the shafts stay readable.
+- **uniforms** The dusty air of a hall: it veils what is far away and shows the sun as shafts where the shadow map lets it through.
+- **fillAir** `density`: share of the sun one metre of air scatters; the veil of the room's own light is thinner, or everything black near the camera goes grey. Returns how to clear the air again.
+
 ## `area.ts`
 
 - **haze** Haze over distance: colour and density per metre.
@@ -47,6 +54,9 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **lampsAtFullPower** Lamps are drawn dimmed; probes must see them at full strength. Returns the undo.
 - **lightByProbes** Loose things take diffuse light from the probe grid, so the reflection picture must not add its own. Where the grid says it is darker than the area's mean, reflections are dimmed too: the reflection picture is taken from one point, so a seat back in a row would otherwise mirror lamps it cannot see. The grid is baked before the reflection picture, so that loose things are lit in it.
 - **reachPastTheGrid** three.js r187 gives no probe light at all to a point whose half-cell offset along its normal leaves the grid: undersides near the floor, sides facing a wall and everything beyond the room turn black. Here they take the nearest probe.
+- **Daylight** Aircraft cabins also have "dawn" (wake-up light, breakfast) and "boarding" (parked at the gate, as "overcast" is too); other areas fall back to the nearest sky.
+- **haze** `up`: degrees above the horizon to which it veils the sky, 9 unless given.
+- **air** Haze in the room itself, per metre: 0.003 in a public hall. The sky's own haze is `outside.*.haze`.
 
 ## `areas/apron.ts`
 
@@ -193,6 +203,8 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Trolleys nested by the doors, some left about; bins, light boxes, cameras, a cleaner's cone.
 - Beside the passengers in the queue and at the desks.
 - A yellow line to wait behind at each open desk.
+- **PRIORITY** The two desks at the left end are for first and business: a carpet, brass posts and a sign over its foot.
+- **OVERSIZE** Oversize baggage at the left wall, with the things people bring to it.
 
 ## `areas/coast.ts`
 
@@ -419,6 +431,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Layers of ground a few millimetres apart flicker into each other from the tower, 600 m away. Each layer has its own step towards the lens instead: see `^` under materials.ts. The step has no slope factor: with one, the ground would climb over wheels and sign posts.
 - Perimeter fence with its patrol track and a road outside.
 - **grass** Mown grass between the runway and the holding point, where a camera at eye height sees single blades.
+- **for** What the mower leaves standing: seed heads and tussocks in patches, thicker away from the pavement.
 
 ## `areas/security.ts`
 
@@ -460,6 +473,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Under the gallery: computer room wall with a long window and server lights; above it, a door to the briefing rooms.
 - **floorThings** Floor marks, barrier, workbench, trolley, spare parts.
 - Workbench by the wall at -x with a vice, tool chest, drawings; a trolley with gas bottles.
+- The rails of the raised gangway lie folded against it.
 
 ## `areas/staffroom.ts`
 
@@ -501,6 +515,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Stairs down, railed on three sides.
 - Low cupboards round the back, with a kettle, cups and a printer.
 - **gallery** Narrow walkway and rail outside the glass, and the edge of the roof.
+- **SEQUENCE** The controllers' second screen: what is due to land and leave.
 
 ## `bake-export.ts`
 
@@ -520,6 +535,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **makeContactShade** Dark ground under people and loose things, which are not in the light map. A camera under the floor looks straight up and keeps how high the lowest loose thing stands over every point, 4096 x 4096, there only while the area is shown. The map goes with the film camera: wide lenses get a small sharp square, long lenses a larger one further out, so a texel stays about as small as a pixel. It moves in whole texels, otherwise the shade would crawl.
 - **follow** Draws the map; `afterCamera` calls it, after the camera is set and before the picture. Repeated furniture is left out: its shade is in the light map.
 - **contactShade** Part of the baked light that still reaches a point of a floor, a belt or a deck: 16 directions, 6 steps from 1 to 60 cm in each. A thing is taken to be half a metre tall. The start of each direction differs, so that the steps do not show as rings. Only the baked light is dimmed; the sun has its own shadow.
+- Heights go to a filtered colour map: read from the depth buffer, which cannot be filtered, the shade came out in square blocks.
 
 ## `extras.ts`
 
@@ -537,6 +553,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **buckled** A passenger in a cabin seat, leaning back with the belt on: looking ahead, at the seatback screen or the phone, out of the window, asleep, or talking to the neighbour. The clips lean forward as on a bench, so the trunk is turned back to the seat first.
 - **seatBack** The front of a row's backrest at a height. The passenger is moved until the root of the spine is 0.125 m in front of it (half a trunk), so that the back touches the seat and never comes out behind it.
 - **EXTRAS** The people who belong in each area. A film may leave them out with `people: false` and cast its own with `makePeople`.
+- **peopleOf** Who belongs in an area; aboard an airliner that depends on the hour.
 
 ## `flights.ts`
 
@@ -582,14 +599,18 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **lightArea** Takes the light of a baked room for everything that is not in its light map: reflections and a grid of light probes.
 - **first** Two rounds: metal is black in the first picture because it has nothing to reflect yet.
 - **mistTheHorizon** Where an area has haze, the sky's own picture is lifted to the haze's colour from 9 degrees above the horizon down, and is that colour below it. Distant ground and sky then meet in one tone in every direction. Brighter parts of the sky, such as a sunset, keep their light.
+- The sun is 0.53 degrees wide: its shadows blur by 9 mm for every metre to what throws them.
 
 ## `lookdev.ts`
 
+- **PCSS_LIGHT** The sun is 0.53 degrees wide, so a shadow is sharp at a foot and soft from a roof. `light.ts` sets each light's `shadow.radius` so that this one number means the true angle of the sun or the size of the lamp.
 - **AIRPORT_CDL** AgX alone leaves sunlit white paint at mid grey. This lifts it to paper white with a camera's contrast; every area's exposure is set under it. The small offset is a lens's flare: measured over all areas, real photographs keep their darkest hundredth at 0.04 of white, not at black (`tools/tones.py` in films/airport-world compares stills with the reference photographs).
 - **setupLookdev** The red film halo round lamps is off: these halls have dozens of bare lamps, digital cameras show no such halo, and a white lamp blooms white. `post.physicalHalation` brings it back.
+- **PCSS_LIGHT** Size of a shadow's light at shadow.radius 1; light.ts sets each radius from the true size of its lamp or of the sun.
 
 ## `materials.ts`
 
+- **ceramic** Tile joints drawn in the shader. Never model them: a light map is too coarse for a 3 mm gap and smears it into a black band.
 - **turned** The picture's grain runs across; it is turned a quarter so that every grain runs along v, which is what the kit lays along a plank.
 - **colour** Folder under textures/ and the files used from it.
 - **rough** Green channel is roughness.
@@ -613,6 +634,9 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **lightLamp** Sets what a lamp gives off; it is drawn capped at LAMP_DRAWN.
 - **layer** A key with `^n` before its colour, as in `paint^5#d9d9d3`, is the same surface drawn n steps nearer to the lens, for flat things that lie on each other out of doors.
 - **applySkinDirt**, the streaks: they fade out where one is thinner than a pixel. Left in, they turned white aircraft grey and mottled from 30 m on.
+- **ceramic** Size in metres of the ceramic tiles drawn on it; walls are laid half over.
+- **clearGlass** Opacity is only the film of dust on the pane; the mirror image keeps its full strength and hides what is behind by as much as the glass reflects.
+- **applyCeramic** Joints are drawn, not modelled: a light map is too coarse for a 3 mm gap and smears it into a black band.
 
 ## `models.ts`
 
@@ -663,6 +687,9 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **pilotTie** Black tie painted on the open-collar white shirt of the first officer, knot under the collar and blade down the chest.
 - **wearPlate** Two words on the chest: BORDER CONTROL, CUSTOMS. It is laid on the cloth with the arm hanging, because the chest moves with the shoulder and would swallow the outer half.
 - **captainFlying**, **copilotFlying** The same two pilots in shirt sleeves with headsets, for the flight deck; `captain` and `copilot` wear their jackets.
+- **CALM** Rocketbox heads frown at rest; everybody wears this unless a pose sets another face.
+- **lying** On their back in bed: where the top of the head rests on the mattress, and the way the feet point (a yaw). Pose and `bring` still see them standing at 0, 0.
+- **hangs** The idle clip holds the arms well away from the body, like somebody ready to run; people who wait let them hang.
 
 ## `prints.ts`
 
@@ -818,6 +845,8 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **vestibule** Vestibule walls, ceiling and hard floor between two stations, with a door each side at every centre in `doors`.
 - **loft** The skin outside, which shuts out the sky wherever two panels only touch.
 - **curtain** Curtain gathered to one side of an opening.
+- **z** Where the backrests of the row are hinged.
+- **side** Front and back lie 6 mm apart along the cloth, not along z: a shift along z closes up on the steep sides of the folds and the baked light leaks through there.
 
 ## `things/cargo-office.ts`
 
@@ -1113,6 +1142,8 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **terminalBuilding** The depth of the terminal behind the two fronts that face the apron.
 - **farCar**, **farHouse**, **block**, **shed** Simple shapes, repeated.
 - **landsideLamps** Street and car park lamps, lit at sunset and night.
+- **PLOTS** Farmland beyond the fence, cut into plots of uneven size; the ground and the trees are both read from this list.
+- **step** A hedge along two sides of every plot: broken, with now and then a grown tree.
 
 ## `things/props.ts`
 
@@ -1172,6 +1203,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **controlTower** Control tower, 38 m: tapering shaft, flared cab with outward leaning glass.
 - **barrier** Water-filled red and white barrier, 1.5 m.
 - **marshallingWands** Two lit orange wands as the marshaller holds them, side by side, 45 cm long, tips to -z.
+- **lift** Bridge scissor: the arms open with the height, always from the chassis top to the bridge's underside.
 
 ## `things/seat.ts`
 
@@ -1200,6 +1232,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **screenPose** Where the screen of a seat sits, in the triple's frame: position of its face and lean about x.
 - **screenBay** What the screen hides: a tray in the shell with its loom, in the frame of `screenPose`.
 - **screenBezel** The screen of one seat as its own thing, face to +z, with the four screws of its bezel out when `open`.
+- **bench** A row of `n` economy seats joined on one frame; the seat `bare` has no screen of its own, for a loose one.
 
 ## `things/security.ts`
 
@@ -1336,6 +1369,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **light** Exposure and sky of the area on screen, on top of the film's light timeline.
 - **buildAirport** The airport as a set of rooms standing at the same origin, one visible at a time.
 - One after another: loading them together would hold every unpacked picture in memory at once.
+- **weather** What falls outside; without an hour of its own the area is then under an overcast sky.
 
 ## `starters/airport/src/world.ts`
 
@@ -1395,6 +1429,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **shareOf** Places outside the room are seen from afar: their share of the map falls with distance. Bent charts (window reveals, columns) get up to twice the texels per metre, because light changes fast across them.
 - **pack** Shelves of falling height; short charts are stacked in columns within a shelf.
 - **place** Where a point of a chart lies along one side of its cells, in texels: [for the bake, for reading]. Chart edges fall between texels, so that no sample is taken in the very corner where two surfaces touch.
+- **strip** A pleat of cloth is a long strip a few texels wide: at the common density its light comes out as specks.
 
 ## `areas/concourse.ts` and `things/walkways.ts`
 
@@ -1402,3 +1437,171 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **track** Path of the steps by distance travelled: level landing, 1.5 m bend, 30 degrees, bend, landing. People standing on an escalator follow the same path in `extras.ts` (`carried`), started so that they stand on the middle of a step.
 - **movingSteps** The steps pass under the comb plates at both ends, so the loop is never seen to jump.
 - The glass round the escalator well carries a steel handrail; without it the well read as an open drop.
+
+## `film-stage/src/shadows.ts`
+
+- **searchScale** Radius of the blocker search as a share of the light's size: small for a sun, whose shadows never need a wide search.
+
+## `aboard.ts`
+
+- **Backrest** The backrest somebody leans on: its hinge on the floor plan, how far it is tilted, and how far its front stands out.
+- **window** Which way the nearest window is, in the sitter's own left (1) or right (-1).
+- **feet** Feet on a raised leg rest instead of the floor: ankles this far ahead of the hinge and this high.
+- **blanket** Covered with the airline's blanket from the lap down.
+- **sleeps** Asleep on their back in a bed under a quilt. `at` is the hinge the bed was unfolded from, `yaw` the way the seat faces.
+- **seat** Seat height of the sitter.
+
+## `areas/briefing.ts`
+
+- **BRIEFING** Crew briefing room, first floor: one long table, the route screen on the −x wall, windows over the apron at −z, a glass front to the corridor at +z.
+- **BRIEFING_SEATS** Chairs round the table: [x, z, yaw of the sitter]. The captain has the first one, nearest the screen.
+- **route** The flight on the wall: route, weather and the numbers the captain reads out.
+
+## `areas/business.ts`
+
+- **wideLight** Lamps by the hour in a wide cabin: `mood` over the windows, `wash` along the ceiling.
+
+## `areas/domestic.ts`
+
+- **domestic** The front of a 737 as flown at home: four rows of first class two and two, a divider with a curtain, then economy.
+
+## `areas/firestation.ts`
+
+- **FIRE** Airport fire station: three open bays facing −z onto the airfield, kit wall at the back, watch room at +x.
+- **pegX** Pegs of the kit wall; the firefighter who fits coat n stands at [pegX(n), 0, D − 0.9].
+- **grounds** Verges, kerbs and the crews' own cars round the building; the forecourt itself carries the marks of the engines.
+- **x** Exhaust pipe on a rail over each bay, with its yellow hose down to the tail pipe.
+- **gridMap** Crash map of the airfield: the grid the crews are sent by.
+- A branch line left out to dry after the morning drill.
+
+## `areas/radar.ts`
+
+- **RADAR** Approach radar room: five consoles along the back wall, the supervisor on a step behind them, lamps kept low.
+- **z** Lamps throw their light up on the baffles and down on the step only.
+
+## `areas/vip.ts`
+
+- **VIP** Business and first lounge, on the same upper floor and behind the same glass as the gate lounge; z 0 of the apron is the terminal's back, the aircraft stands at -z.
+- **LOOP_CHAIRS** Armchairs in facing pairs along the glass.
+- **for** Oak rafts hang under the bar, the buffet and the first class corner, lit along their edges.
+
+## `casting.ts`
+
+- **onLevel** The same person on a floor `y` above (or below) the area's own.
+- **texts** Standing, reading a phone held in front of the chest.
+- **beside** A bag set down at somebody's side; `side` -1 is their right hand.
+- **gathers** People who know each other, in a loose ring facing its middle: one talks, the others listen, wait or read their phones.
+
+## `shine.ts`
+
+- **SHINE** Off while light probes are taken: a reflection is right for one camera only.
+- **polish** Floors that lie at height `y` mirror what stands on them, blurred by their own roughness.
+
+## `things/bedding.ts`
+
+- **underneath** Height of somebody lying on their back under the quilt, `z` metres below the top of the head.
+- **from** From and to, metres below the top of the sleeper's head.
+- **sheet** Folds of the turned-down top edge, in this cloth.
+- **quilt** A quilt on a bed whose top is y 0; the sleeper's head is at z 0 and the feet towards -z.
+
+## `things/breakroom.ts`
+
+- **sofa** A sofa (or, with one seat, an armchair) facing +z. `worn` 0..1 sinks the seats.
+- **vendingMachine** A lit snack or drinks machine, 0.92 m wide, front at +z, back at z 0.
+- **pinBoard** Cork board thick with paper, centre at the origin of the wall plane.
+- **waterCooler** Bottled water cooler, back at z 0.
+
+## `things/buffet.ts`
+
+- **chafingDish** Steel chafing dish with its lid rolled back or shut.
+- **juiceJar** Glass drinks dispenser with a tap.
+- **coffeeMachine** Bean-to-cup coffee machine, back at z 0.
+- **spirits** A row of spirits, `n` bottles about 85 mm apart.
+
+## `things/firegear.ts`
+
+- **turnoutCoat** Fire coat on a peg: origin at the peg, on a wall facing +z.
+- **readyBoots** Boots standing ready with the trousers rolled down over them, toes to +z.
+- **breathingSet** Breathing set hung on its bracket, wall facing +z, origin at the bracket.
+
+## `things/guests.ts`
+
+- **Guest** What somebody in a front cabin is doing; the seat, its table and its bedding follow from it.
+- **name** Seat number as printed on it.
+- **hinge** Hinge of the backrest and the way the seat faces.
+- **readingSpots** Reading lamps over whoever eats or reads in a dimmed cabin.
+
+## `things/lounge-seats.ts`
+
+- **diamonds** Quilts the faces of a cushion in diamonds of about `size` metres.
+- **loopChair** Lounge armchair with a quilted seat between two oak loops, facing +z, seat at 0.43 m.
+- **tubChair** Tub chair on a swivel plate, facing +z, seat at 0.43 m.
+- **barStool** Counter stool, seat at `h`, facing +z.
+- **diningChair** Upholstered dining chair, facing +z, seat at 0.46 m.
+- **shadeLamp** Lamp with a cloth shade; `h` 0.42 stands on a table, 1.5 on the floor.
+- **drapes** Full-height curtain hanging in folds between two x, facing z.
+
+## `things/oversize.ts`
+
+- **stroller** Folding pushchair facing +z, origin on the floor under its seat; with `baby` one sleeps in it under a blanket.
+- **hood** Canopy: three folds pulled over the head end.
+- **infant** A baby asleep on its back, wrapped to the chin; `at` puts its shoulders at the origin, feet along +z, face to +y.
+- **bassinet** The cot airlines hook on the wall ahead of a front row; the wall is at z 0, the cot hangs towards +z.
+- **oversizeCounter** Counter for skis, prams and bicycles: a wide roller table through a shutter in the wall behind, front to +z, 4 m wide.
+
+## `things/radar.ts`
+
+- **at** Centre of the picture and miles across, in nautical miles from the airport.
+- **radarPicture** An approach controller's radar picture, renewed every four seconds as the antenna turns.
+- **stripBay** Flight strips in their plastic holders, drawn as one bay.
+- **voicePanel** Touch panel of the radio and telephone system.
+
+## `things/recliner.ts`
+
+- **seat** Seat width between the consoles, and width of a console.
+- **channel** Thread that quilts the cushions into channels this far apart.
+- **back** Leg rest and foot bar up, back further down.
+- **ready** Pillow and folded blanket on the seat.
+- **armTable** The table out of the armrest, in front of a sitter whose backrest is hinged at z 0.
+- **trayMeal** Tray meal of the back cabins: hot dish in foil, salad, roll, cake, water, cutlery roll. 0.34 x 0.23 m.
+- **trayTable** The folding table of an economy seat let down in front of the sitter behind it; the seat ahead is hinged at z 0.
+
+## `things/screens.ts`
+
+- **FILMS** Stills on the seat screens: scenes of this world, so nobody else's film is shown.
+- **map** Moving map: relief of two coasts with an ocean between them, the route and the aircraft on it.
+- **screenKey** Picture of a seat screen, 16 to 9.
+
+## `things/suites.ts`
+
+- **fence** A wall standing on its plan line; `bend` points are smoothed into a curve.
+- **printed** Prints stay readable inside a mirrored seat.
+- **bed** Metres from the top of the sleeper's head to the end of the bed.
+- **chair** The seat itself, facing -z, its hinge line at z 0 and the cushion top at 0.46.
+- **gifts** What the airline leaves on a turned-down seat before departure.
+- **laidTable** Table laid for the main course as served in the front cabins; y 0 is the table top, 0.5 x 0.36 m.
+- **mirrored** Drawn as a mirror image, so that prints must be turned back.
+- **gifts** Bedding and wash bag waiting on the seat.
+- **podSeat** Where the seat's hinge line stands and how it is turned in a pod `w` wide.
+- **pod** Business suite, reverse herringbone: the aisle is along x 0, the seat looks away from it, x runs to the cabin wall or the middle line. The feet go under the console of the suite ahead, so rows stand `POD.pitch` apart.
+- **podFront** Closes the footwells of the first row: what the suite ahead does for every other row, with a ledge on top.
+- **suite** First-class suite with a sliding door, the aisle along x 0 and its front wall at z 0; the seat looks along -z at a 32-inch screen.
+
+## `things/widebody.ts`
+
+- **WIDE** The cabin of a Boeing 777-300ER: 5.84 m wide inside, floor at y 0, nose to -z.
+- **middle** Closed bins over the middle seats, as in economy; without them the ceiling runs up to a high vault.
+- **shut** Share of window blinds pulled down.
+- **binRun** `line` runs with the closed face on its left: up for the wall bins, down for the middle ones.
+- **serviceStrip** Reading lamps, air, call button and belt sign over `seats` seats, looking down from y; x is their middle.
+- **crossWall** A cross wall over the full cabin with an opening for each aisle at ±aisle, `gap` wide, curtains tied back or drawn in it.
+- **cabinEnd** The end of a cabin whose neighbour is not built: curtains drawn over both aisles, dark behind them.
+- **wideRowPlates** Row number and letters on the lower edge of the bins, readable from the aisle.
+- **SERVICE** The service zone at a pair of doors: hard floor, both doors, a galley or bar in the middle, lavatories, crew seats. Its length is 2.9 m.
+
+## `weather.ts`
+
+- **roofMap** Heights of whatever is highest at every point round the area, seen from above: below it no rain falls.
+- Indoors the haze outside must not hang between the camera and the far wall.
+- **groundOf** Height at which most of the paving lies.
+- **letItWeather** Lets it rain, snow or be foggy outside an area. Call it right after the area is built, before its sky is loaded and its light set up.

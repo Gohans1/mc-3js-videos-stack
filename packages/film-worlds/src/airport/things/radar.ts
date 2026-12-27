@@ -5,7 +5,6 @@ import { type Draw, text } from "../signs";
 type Pen = Parameters<Draw>[0];
 export interface Sector {
   name: string;
-  /** Centre of the picture and miles across, in nautical miles from the airport. */
   at: readonly [number, number];
   miles: number;
   seed: number;
@@ -41,7 +40,6 @@ const fleet = (() => {
   };
 })();
 
-/** An approach controller's radar picture, renewed every four seconds as the antenna turns. */
 export function radarPicture(c: Pen, w: number, h: number, t: number, sector: Sector) {
   const scale = h / sector.miles;
   const at = (x: number, y: number) => [w / 2 + (x - sector.at[0]) * scale, h / 2 - (y - sector.at[1]) * scale] as const;
@@ -156,7 +154,6 @@ export function radarPicture(c: Pen, w: number, h: number, t: number, sector: Se
   }
 }
 
-/** Flight strips in their plastic holders, drawn as one bay. */
 export function stripBay(c: Pen, w: number, h: number, seed: number) {
   const random = mulberry32(seed);
   c.fillStyle = "#121416";
@@ -189,7 +186,6 @@ export function stripBay(c: Pen, w: number, h: number, seed: number) {
   }
 }
 
-/** Touch panel of the radio and telephone system. */
 export function voicePanel(c: Pen, w: number, h: number, seed: number) {
   const random = mulberry32(seed);
   c.fillStyle = "#0b0e11";

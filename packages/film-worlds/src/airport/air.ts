@@ -1,7 +1,6 @@
 import { addMaterialHook } from "film-stage/material-hooks";
 import * as THREE from "three";
 
-/** The dusty air of a hall: it veils what is far away and shows the sun as shafts where the shadow map lets it through. */
 const uniforms = {
   uAir: { value: 0 },
   uAirVeil: { value: 0 },
@@ -70,7 +69,6 @@ uniform mat4 uAirPlace;`)
   });
 }
 
-/** `density`: share of the sun one metre of air scatters; the veil of the room's own light is thinner, or everything black near the camera goes grey. Returns how to clear the air again. */
 export function fillAir(density: number, box: THREE.Box3, mean: number, sun?: THREE.DirectionalLight): () => void {
   uniforms.uAir.value = density;
   uniforms.uAirVeil.value = mean;

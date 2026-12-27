@@ -4,7 +4,6 @@ export * from "film-stage/lookdev";
 
 export const AIRPORT_CDL = { slope: [1.17, 1.17, 1.17], offset: [0.04, 0.04, 0.04], power: [1.36, 1.36, 1.36], saturation: 1.1 } as const;
 
-/** Size of a shadow's light at shadow.radius 1; light.ts sets each radius from the true size of its lamp or of the sun. */
 export const PCSS_LIGHT = 0.02;
 
 export function setupLookdev(opts: SetupLookdevOptions): LookdevHandle {
