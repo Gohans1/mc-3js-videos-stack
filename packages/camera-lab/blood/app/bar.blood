@@ -1,0 +1,167 @@
+/// The bar above the stage and what opens from it.
+namespace lab
+
+priv fn sky_sign(id: str) -> str {
+    match id {
+        "dawn" => signs.SUNRISE
+        "sunset" | "golden" => signs.SUNSET
+        "twilight" | "night" => signs.MOON
+        "studio" => signs.SPARKLES
+        _ => signs.SUN
+    }
+}
+
+priv fn sky_button(s: Model, mut v: ui.View<Msg>, look: Palette) {
+    let meta = require_sky(s.state.sky_preset)
+    v.row("sky", ui.Box { w: .Hug, h: .Fixed(32.0), align: .Center, gap: 8.0, pad: ui.Insets.xy(10.0, 0.0), style: if s.sky_open { look.button_accent } else { look.button } }, |mut v| {
+        v.on_click(.ToggleSky)
+        v.describe(ui.SELECTABLE | if s.sky_open { ui.SELECTED } else { 0u8 }, "Sky and Lighting")
+        let swatch = swatch_style(mut v, meta.swatch_top, meta.swatch_bottom, 7.0, true)
+        v.rect("swatch", ui.Box { w: .Fixed(14.0), h: .Fixed(14.0), style: swatch })
+        line(mut v, look, "label", meta.label, look.label)
+        signs.sign(mut v, "way", signs.CHEVRON_DOWN, 12.0, rgb(INK_MUTED, 1.0))
+    })
+}
+
+priv fn copy_button(s: Model, mut v: ui.View<Msg>, look: Palette, aria: str) {
+    press(mut v, look, "copy_prompt", aria, Press { box: look.button_accent, sign: if s.copied_prompt { signs.CHECK } else { signs.COPY }, sign_ink: INK_ACCENT, label: "Copy", words: look.strong }, .CopyPrompt)
+}
+
+priv fn reset_button(mut v: ui.View<Msg>, look: Palette) {
+    press(mut v, look, "reset_view", "Reset Stage View", Press { box: look.button, sign: signs.ROTATE_CCW, sign_ink: INK_SOFT, label: "Reset", words: look.label_soft }, .ResetStageView)
+}
+
+fn top_bar(s: Model, mut v: ui.View<Msg>, look: Palette) {
+    v.row("topbar", ui.Box { h: .Fixed(47.0), align: .Center, gap: 6.0, pad: ui.Insets.xy(14.0, 0.0), style: look.chrome }, |mut v| {
+        if s.sidebar_collapsed {
+            press(mut v, look, "expand", "Expand Sidebar", Press { box: look.button, sign: signs.PANEL_LEFT_OPEN, sign_ink: INK_ACCENT, label: "Library", words: look.strong }, .ToggleSidebar)
+        }
+        line(mut v, look, "title", fitted(active_item_label(s), 260.0), look.heading)
+        let badge = active_item_badge(s)
+        if !badge.is_empty() { plate(mut v, look, "badge", badge, 21.0, 8.0, 120.0, look.plain_badge) }
+        v.spacer("grow", .Fill, .Fixed(1.0))
+        sky_button(s, mut v, look)
+        v.rect("sep", ui.Box { w: .Fixed(1.0), h: .Fixed(16.0), style: look.divider })
+        if s.state.domain == "camera" {
+            let views: Vec<Choice> = [Choice { id: "cam", label: "Cam" }, Choice { id: "split", label: "Split" }, Choice { id: "director", label: "3D" }]
+            segments(mut v, look, "view_modes", views, s.state.view_mode, 34.0, 9.0, |id| .SetViewMode(id.clone()))
+            let comparing = s.state.compare_enabled
+            press(mut v, look, "compare", "Compare A/B", Press { box: if comparing { look.button_compare } else { look.button }, sign: signs.COLUMNS_2, sign_ink: if comparing { INK_COMPARE } else { INK_SOFT }, label: "Compare", words: if comparing { look.label_b } else { look.label_soft }, selected: .Some(comparing) }, .ToggleCompare)
+            if comparing {
+                let name = "Pick B"
+                if s.state.compare_id is .Some(id) { name = if preset_by_id(s.presets, id) is .Some(p) { p.label.clone() } else { id.clone() } }
+                press(mut v, look, "compare_target", "Choose Compare B", Press { box: look.button_compare, label: fitted("B: $name", 122.0), words: look.label }, .ToggleCompareMenu)
+            }
+            copy_button(s, mut v, look, "Copy Prompt")
+        } else if s.state.domain == "dances" {
+            reset_button(mut v, look)
+            copy_button(s, mut v, look, "Copy Dance Prompt")
+        } else {
+            if asset_supports_cutaway(s) {
+                let on = s.state.asset_cutaway
+                press(mut v, look, "cutaway", "Cutaway Roof", Press { box: if on { look.button_accent } else { look.button }, sign: signs.EYE, sign_ink: if on { INK_TEXT } else { INK_SOFT }, label: "Cutaway", words: if on { look.label } else { look.label_soft }, selected: .Some(on) }, .ToggleCutaway)
+            }
+            reset_button(mut v, look)
+            copy_button(s, mut v, look, "Copy Asset Snippet")
+        }
+        press(mut v, look, "more", "More Options", Press { box: if s.more_open { look.button_accent } else { look.button }, sign: signs.ELLIPSIS, sign_size: 16.0, selected: .Some(s.more_open) }, .ToggleMore)
+    })
+    divider(mut v, look, "topbar_end")
+}
+
+/// A panel of `w` points under the right end of the bar.
+priv fn popover(mut v: ui.View<Msg>, look: Palette, key: str, w: f32, body: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { w: .Fill, h: .Fill, justify: .End, align: .Start, pad: ui.Insets { left: 0.0, top: 56.0, right: 14.0, bottom: 0.0, specified: true } }, |mut v| {
+        v.col("panel", ui.Box { w: .Fixed(w), gap: 6.0, pad: ui.Insets.all(13.0), style: look.popover }, body)
+    })
+}
+
+/// A line between two parts of a panel.
+priv fn part(mut v: ui.View<Msg>, look: Palette) {
+    v.col("part", ui.Box { w: .Fill, h: .Fixed(9.0), justify: .Center }, |mut v| { divider(mut v, look, "line") })
+}
+
+fn sky_popover(s: Model, mut v: ui.View<Msg>, look: Palette) {
+    popover(mut v, look, "sky_panel", 316.0, |mut v| {
+        v.row("head", ui.Box { h: .Fixed(28.0), align: .Center }, |mut v| {
+            v.text_box("title", "Sky & Atmosphere", .Fill, .Fixed(18.0), look.title)
+            press(mut v, look, "reset_sky", "Reset Sky", Press { box: look.button, sign: signs.ROTATE_CCW, sign_ink: INK_SOFT, sign_size: 12.0, label: "Reset", words: look.label_soft, h: 28.0, pad: 8.0 }, .ResetSky)
+        })
+        let presets = sky_presets()
+        for row in 0..(presets.len() + 3) / 4 {
+            v.row_ix(row, ui.Box { h: .Fixed(56.0), gap: 6.0 }, |mut v| {
+                for at in row * 4..std.num.min(presets.len(), row * 4 + 4) { sky_choice(s, mut v, look, presets[at]) }
+            })
+        }
+        part(mut v, look)
+        let width: f32 = 290.0
+        slider(mut v, look, "az", "Sun Direction", "${js.number(js.round(s.state.sun_azimuth))}°", s.state.sun_azimuth, ui.kit.SliderSpec { min: SUN_AZIMUTH_MIN.to_f32(), max: SUN_AZIMUTH_MAX.to_f32(), step: SUN_AZIMUTH_STEP.to_f32(), width }, |to| .SetSunAzimuth(to.to_f64()))
+        slider(mut v, look, "el", "Sun Height", "${js.number(js.round(s.state.sun_elevation))}°", s.state.sun_elevation, ui.kit.SliderSpec { min: SUN_ELEVATION_MIN.to_f32(), max: SUN_ELEVATION_MAX.to_f32(), step: SUN_ELEVATION_STEP.to_f32(), width }, |to| .SetSunElevation(to.to_f64()))
+        slider(mut v, look, "exp", "Exposure", fixed(s.state.exposure, 2), s.state.exposure, ui.kit.SliderSpec { min: EXPOSURE_MIN.to_f32(), max: EXPOSURE_MAX.to_f32(), step: EXPOSURE_STEP.to_f32(), width }, |to| .SetExposure(to.to_f64()))
+    })
+}
+
+priv fn sky_choice(s: Model, mut v: ui.View<Msg>, look: Palette, p: SkyPreset) {
+    let on = p.id == s.state.sky_preset
+    v.col("preset_${p.id}", ui.Box { w: .Fixed(68.0), h: .Fixed(56.0), style: if on { look.card_active } else { look.card } }, |mut v| {
+        v.on_click(.SetSkyPreset(p.id.clone()))
+        v.describe(ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 }, "Sky Preset ${p.label}")
+        let swatch = swatch_style(mut v, p.swatch_top, p.swatch_bottom, 0.0, false)
+        v.row("swatch", ui.Box { w: .Fill, h: .Fixed(32.0), justify: .End, align: .End, pad: ui.Insets.all(4.0), style: swatch }, |mut v| { signs.sign(mut v, "sign", sky_sign(p.id), 12.0, rgb(0xFFFFFF, 0.9)) })
+        v.row("name", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }, |mut v| { line(mut v, look, "short", p.short_label, if on { look.tab_on } else { look.small }) })
+    })
+}
+
+/// A line of the menu that is on or off.
+priv fn switch_line(mut v: ui.View<Msg>, look: Palette, key: str, label: str, sign: str, on: bool, move msg: Msg) {
+    v.row(key, ui.Box { h: .Fixed(32.0), align: .Center, gap: 8.0, pad: ui.Insets.xy(10.0, 0.0), style: if on { look.button_accent } else { look.button } }, |mut v| {
+        v.on_click(move msg)
+        v.describe(ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 }, label)
+        if !sign.is_empty() { signs.sign(mut v, "sign", sign, 14.0, rgb(if on { INK_TEXT } else { INK_SOFT }, 1.0)) }
+        v.text_box("label", label, .Fill, .Fixed(18.0), if on { look.label } else { look.label_soft })
+        v.text_box("state", if on { "ON" } else { "OFF" }, .Fixed(32.0), .Fixed(16.0), look.tag)
+    })
+}
+
+priv fn menu_line(mut v: ui.View<Msg>, look: Palette, key: str, label: str, aria: str, sign: str, move msg: Msg) {
+    press(mut v, look, key, aria, Press { box: look.button, sign: sign.clone(), sign_ink: INK_MUTED, label: label.clone(), words: look.label, w: .Fill }, move msg)
+}
+
+fn more_popover(s: Model, mut v: ui.View<Msg>, look: Palette) {
+    popover(mut v, look, "more_panel", 240.0, |mut v| {
+        if s.state.domain == "camera" {
+            v.text_box("guides_title", "Framing Guides", .Fill, .Fixed(20.0), look.title)
+            for (id, label) in guide_options() { switch_line(mut v, look, "guide_$id", label, "", has(s.state.guides, id), .ToggleGuide(id.clone())) }
+        } else {
+            slider(mut v, look, "fly", "Fly Speed", "${fixed(s.state.fly_speed, 1)} m/s", s.state.fly_speed, ui.kit.SliderSpec { min: 2.0, max: 30.0, step: 0.5, width: 214.0 }, |to| .SetFlySpeed(to.to_f64()))
+            v.text_box("hint1", "Free-fly through objects.", .Fill, .Fixed(15.0), look.muted)
+            v.text_box("hint2", "Double-tap W to sprint 2×.", .Fill, .Fixed(15.0), look.muted)
+        }
+        part(mut v, look)
+        if s.state.domain != "camera" { menu_line(mut v, look, "reset_view", "Reset View", "Reset Camera View", signs.ROTATE_CCW, .ResetStageView) }
+        if s.state.domain != "assets" { switch_line(mut v, look, "loop", "Loop Playback", signs.REPEAT, s.state.looping, .ToggleLoop) }
+        if s.state.domain == "dances" {
+            menu_line(mut v, look, "copy_id", "Copy Dance ID", "Copy Dance ID", signs.HASH, .CopyActiveId)
+            menu_line(mut v, look, "copy_snippet", "Copy Code Snippet", "Copy Dance Snippet", signs.CODE_XML, .CopySnippet { snippet: .None, label: .None })
+        }
+        if s.state.domain == "assets" { menu_line(mut v, look, "copy_id", "Copy Asset ID", "Copy Asset ID", signs.HASH, .CopyActiveId) }
+        menu_line(mut v, look, "copy_json", "Copy JSON Spec", "Copy JSON", signs.BRACES, .CopyJson)
+    })
+}
+
+fn compare_popover(s: Model, mut v: ui.View<Msg>, look: Palette) {
+    popover(mut v, look, "compare_panel", 224.0, |mut v| {
+        v.text_box("title", "Compare Target (B)", .Fill, .Fixed(20.0), look.title)
+        v.scroll("compare_list", ui.Box { w: .Fill, h: .Fixed(256.0), gap: 4.0 }, |mut v| {
+            for p in s.presets.presets {
+                let on = s.state.compare_id == .Some(p.id.clone())
+                v.row("cmp_${p.id}", ui.Box { h: .Fixed(28.0), align: .Center, gap: 6.0, pad: ui.Insets.xy(8.0, 0.0), style: if on { look.row_b } else { look.bare } }, |mut v| {
+                    v.on_click(.SetCompareTarget(p.id.clone()))
+                    v.describe(ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 }, "Set Compare B to ${p.label}")
+                    v.text_box("label", fitted(p.label, 130.0), .Fill, .Fixed(18.0), if on { look.label_b } else { look.label })
+                    if p.badge is .Some(b) { v.text_box("badge", b, .Fixed(50.0), .Fixed(16.0), look.tag) }
+                })
+            }
+        })
+    })
+}

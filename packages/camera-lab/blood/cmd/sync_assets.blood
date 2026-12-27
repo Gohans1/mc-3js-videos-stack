@@ -28,7 +28,7 @@ priv fn relative_path(text: str) -> Option<str> {
     let rest = text.trim_start()
     for quote in ["\"", "'"] {
         if !rest.starts_with("$quote.") { continue }
-        let close = rest[1..].find(quote) catch { _ => return .None }
+        let close = rest[1..].find(quote) catch { std.NotFound { .. } => return .None }
         return .Some(rest[1..close + 1].clone())
     }
     .None
@@ -56,7 +56,7 @@ priv fn read_export(text: str) -> Export {
         return Export { everything_of: if after.starts_with("from") { relative_path(after[4..]) } else { .None } }
     }
     if rest.starts_with("{") {
-        let close = rest.find("}") catch { _ => return Export {} }
+        let close = rest.find("}") catch { std.NotFound { .. } => return Export {} }
         let after = rest[close + 1..].trim_start()
         // Without a file it only names what this one declares, which is found where it is declared.
         if !after.starts_with("from") || relative_path(after[4..]) is .None { return Export {} }
@@ -212,7 +212,8 @@ pub fn run_sync_assets(argv: Vec<str>) -> () needs {
 
     if check_only {
         let current = std.sys.Fs.read_text(output_path) ?? ""
-        if current != raw {
+        // A Windows checkout may hold the file with CRLF line ends.
+        if current.replace("\r\n", "\n") != raw {
             fail args.Halt { code: 1, err: "public/assets.json is out of sync with src/assets/catalog.ts. Run bun run sync:assets.\n" }
         }
     } else {

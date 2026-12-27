@@ -151,7 +151,7 @@ pub struct DancesList {
 
 pub const DEFAULT_DANCE_ID: str = "default"
 pub const DEFAULT_ASSET_ID: str = "set-executive-office"
-pub const DEFAULT_PRESET_ID: str = "eye-level"
+pub const DEFAULT_PRESET_ID: str = "dolly-zoom"
 pub const DEFAULT_VIEW_MODE: str = "split"
 pub const DEFAULT_DANCE_ANGLE: str = "three-quarter"
 pub const DEFAULT_ASSET_ANGLE: str = "three-quarter"
@@ -307,19 +307,19 @@ pub fn serialize_sky_manifest() -> SkyManifest {
 pub fn normalize_sun_azimuth(deg: f64) -> f64 {
     if !deg.is_finite() { return 42.0 }
     let wrapped = ((deg % 360.0) + 360.0) % 360.0
-    std.f64.round(wrapped * 10.0) / 10.0
+    js.round(wrapped * 10.0) / 10.0
 }
 
 pub fn clamp_sun_elevation(deg: f64) -> f64 {
     if !deg.is_finite() { return 38.0 }
     let clamped = std.num.clamp(deg, SUN_ELEVATION_MIN, SUN_ELEVATION_MAX)
-    std.f64.round(clamped * 10.0) / 10.0
+    js.round(clamped * 10.0) / 10.0
 }
 
 pub fn clamp_exposure(ev: f64) -> f64 {
     if !ev.is_finite() { return 1.08 }
     let clamped = std.num.clamp(ev, EXPOSURE_MIN, EXPOSURE_MAX)
-    std.f64.round(clamped * 100.0) / 100.0
+    js.round(clamped * 100.0) / 100.0
 }
 
 /// `JSON.stringify(x, null, 2)`, empty when the value is too deep to encode.

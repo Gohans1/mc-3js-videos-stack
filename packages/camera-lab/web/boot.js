@@ -35,6 +35,7 @@ let stateTimer = null
 let lastState = null
 let speedsKey = ''
 let agentSeq = 0
+let early = []
 let controlFocused = false
 const pendingAgents = new Map()
 const pressed = new Set()
@@ -207,7 +208,10 @@ function setStageRect({ x, y, w, h }) {
 }
 
 async function applyCalls(calls) {
-  if (!engine) return
+  if (!engine) {
+    early.push(...calls)
+    return
+  }
   for (const call of calls) {
     if (typeof call === 'string') {
       applyUnit(call)
@@ -531,6 +535,22 @@ function readSidebarCollapsed() {
   }
 }
 
+const LETTERS_KNOWN = Array.from({ length: 95 }, (_, i) => String.fromCharCode(32 + i)).join('') + '·…×°●–—’→−'
+
+/** The width of each letter at size 1 in the four faces of render.js, in the order Letters names them. */
+function measureLetters() {
+  const ink = document.createElement('canvas').getContext('2d')
+  const sans = 'Inter,"Segoe UI",system-ui,sans-serif'
+  const fonts = [`400 100px ${sans}`, `500 100px ${sans}`, `600 100px ${sans}`, '400 100px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace']
+  return {
+    known: LETTERS_KNOWN,
+    faces: fonts.map(font => {
+      ink.font = font
+      return Array.from(LETTERS_KNOWN, letter => ink.measureText(letter).width / 100)
+    }),
+  }
+}
+
 async function readJson(path) {
   const response = await fetch(path)
   if (!response.ok) throw Error(`${path} answered ${response.status}`)
@@ -543,11 +563,33 @@ async function main() {
   root.style.colorScheme = 'dark'
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) meta.setAttribute('content', '#100F0F')
+  const manifests = Promise.all(['/presets.json', '/dances.json', '/assets.json'].map(readJson))
+  app = await start({
+    onFrame(frame) {
+      portals.sync(frame)
+      queueMicrotask(() => { drain().catch(report) })
+    },
+  })
+  push({ Fonts: { letters: measureLetters() } })
+  ;[presets, dances, assets] = await manifests
+  push({
+    Boot: {
+      presets,
+      dances,
+      assets,
+      hash: location.hash,
+      stored_sky: readStoredSky(),
+      sidebar_width: readSidebarWidth(),
+      sidebar_collapsed: readSidebarCollapsed(),
+    },
+  })
+  // The library is on the screen before the stage takes the graphics card for its first picture.
+  await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)))
+
   engine = createCameraLabEngine(stage, {})
   bindStage()
   bindKeys()
   window.__cameraLab = createBridge(engine, { callAgent })
-
   engine.subscribeState(state => {
     if (!lastState || !sameExceptT(lastState, state)) {
       if (stateTimer) { clearTimeout(stateTimer); stateTimer = null }
@@ -563,34 +605,7 @@ async function main() {
     }
   })
   engine.subscribeFrame(() => scheduleTelemetry())
-
-  app = await start({
-    onFrame(frame) {
-      portals.sync(frame)
-      queueMicrotask(() => { drain().catch(report) })
-    },
-  })
-
-  const [presetsManifest, dancesManifest, assetsManifest] = await Promise.all([
-    readJson('/presets.json'),
-    readJson('/dances.json'),
-    readJson('/assets.json'),
-  ])
-  presets = presetsManifest
-  dances = dancesManifest
-  assets = assetsManifest
-
-  push({
-    Boot: {
-      presets: presetsManifest,
-      dances: dancesManifest,
-      assets: assetsManifest,
-      hash: location.hash,
-      stored_sky: readStoredSky(),
-      sidebar_width: readSidebarWidth(),
-      sidebar_collapsed: readSidebarCollapsed(),
-    },
-  })
+  await applyCalls(early.splice(0))
   pushState(engine.getState())
 
   addEventListener('hashchange', () => {

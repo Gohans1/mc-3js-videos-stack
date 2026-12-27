@@ -46,6 +46,8 @@ pub fn build_page(t: Toolchain, home: str, out: str)
 
     let host = std.path.join(dependency_dir(t, "ui.web")?, "js")
     for name in HOST_FILES { copy(std.path.join(host, name), std.path.join(dir, name))? }
+    // Without its shader the host draws with Canvas 2D.
+    copy(std.path.join(dependency_dir(t, "ui")?, "linux/shaders.wgsl.inc"), std.path.join(dir, "ui.wgsl"))?
     let web = std.path.join(t.root, "$home/web")
     // Without a ceiling git finds the repository above `dir` and skips the files it ignores.
     let env = try { proc.env_with(std.sys.EnvPatch.new().set("GIT_CEILING_DIRECTORIES", std.path.parent(dir) ?? dir)?)? } catch {

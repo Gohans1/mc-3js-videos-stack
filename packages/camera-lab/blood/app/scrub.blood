@@ -6,8 +6,8 @@ const TRACK_Y: f32 = 32.0
 const THUMB: f32 = 14.0
 const CURVE_TOP: f32 = 4.0
 const CURVE_H: f32 = 18.0
-/// Everything in the bar but the way to a moment.
-const SCRUB_REST: f32 = 32.0 + 100.0 + 56.0 + 3.0 * 10.0 + 24.0
+/// Everything in the bar but the way to a moment and the words of the rate.
+const SCRUB_REST: f32 = 32.0 + 96.0 + 20.0 + 3.0 * 12.0 + 28.0
 
 priv fn curve_y(speed: f64) -> f32 {
     CURVE_TOP + (20.0 - std.num.clamp(speed, 0.0, 1.0) * 16.0).to_f32() / 22.0 * CURVE_H
@@ -53,39 +53,33 @@ priv fn scrubber(s: Model, mut v: ui.View<Msg>, w: f32, t: f64) {
 }
 
 priv fn play_button(s: Model, mut v: ui.View<Msg>, look: Palette) {
-    let playing = s.state.playing
-    v.stack("play", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), style: look.button }, |mut v| {
-        v.on_click(.TogglePlay)
-        v.describe(ui.SELECTABLE, "Play or Pause")
-        v.canvas_static("sign", ui.Size { w: 32.0, h: 32.0 }, |mut c| {
-            let ink = rgb(0xF2F0EA, 1.0)
-            if playing {
-                for x in [13.0f32, 19.0] { c.line(ui.canvas.Pt.new(x, 11.0), ui.canvas.Pt.new(x, 21.0), ui.canvas.StrokeStyle { width: 2.6, ink }) }
-            } else {
-                c.tri_solid(ui.canvas.Pt.new(12.5, 10.0), ui.canvas.Pt.new(22.0, 16.0), ui.canvas.Pt.new(12.5, 22.0), ink, 0u32)
-            }
-        })
-    })
+    press(mut v, look, "play", "Play or Pause", Press { box: look.button, sign: if s.state.playing { signs.PAUSE } else { signs.PLAY } }, .TogglePlay)
+}
+
+priv fn rate_button(s: Model, mut v: ui.View<Msg>, look: Palette) {
+    press(mut v, look, "rate", "Playback Rate", Press { box: look.button, label: "${js.number(s.state.playback_rate)}×", words: look.mono_text }, .CycleRate)
 }
 
 pub fn scrub_bar(s: Model, mut v: ui.View<Msg>, look: Palette) {
-    let rate = "${js.number(s.state.playback_rate)}×"
     if s.state.domain == "assets" {
         if !asset_has_animation(s) { return }
-        v.row("scrub", ui.Box { h: .Fixed(44.0), align: .Center, gap: 10.0, pad: ui.Insets.xy(12.0, 0.0), style: look.chrome }, |mut v| {
+        divider(mut v, look, "scrub_start")
+        v.row("scrub", ui.Box { h: .Fixed(43.0), align: .Center, gap: 8.0, pad: ui.Insets.xy(14.0, 0.0), style: look.chrome }, |mut v| {
             play_button(s, mut v, look)
-            v.text_box("live", "● Live loop", .Fixed(96.0), .Fixed(20.0), if s.state.playing { look.accent } else { look.small })
+            plate(mut v, look, "live", "● Live loop", 25.0, 10.0, 120.0, if s.state.playing { look.live } else { look.plain_badge })
             v.spacer("grow", .Fill, .Fixed(1.0))
-            icon_button(mut v, look, "rate", rate, "Playback Rate", .Fixed(56.0), 32.0, look.button, .CycleRate)
+            rate_button(s, mut v, look)
         })
         return
     }
     let dur = std.num.max(0.1, scrub_duration(s))
     let t = if s.telemetry.domain == s.state.domain { s.telemetry.t } else { s.state.t }
-    v.row("scrub", ui.Box { h: .Fixed(48.0), align: .Center, gap: 10.0, pad: ui.Insets.xy(12.0, 0.0), style: look.chrome }, |mut v| {
+    divider(mut v, look, "scrub_start")
+    v.row("scrub", ui.Box { h: .Fixed(47.0), align: .Center, gap: 12.0, pad: ui.Insets.xy(14.0, 0.0), style: look.chrome }, |mut v| {
         play_button(s, mut v, look)
-        scrubber(s, mut v, std.num.max(80.0, s.stage_w - SCRUB_REST), t)
-        v.text_box("time", "${fixed(t * dur, 2)}s / ${fixed(dur, 1)}s", .Fixed(100.0), .Fixed(18.0), look.mono)
-        icon_button(mut v, look, "rate", rate, "Playback Rate", .Fixed(56.0), 32.0, look.button, .CycleRate)
+        let rate_w = line_width(mut v, look, "${js.number(s.state.playback_rate)}×", look.mono_text)
+        scrubber(s, mut v, std.num.max(80.0, s.stage_w - SCRUB_REST - rate_w), t)
+        v.text_box("time", "${fixed(t * dur, 2)}s / ${fixed(dur, 1)}s", .Fixed(96.0), .Fixed(18.0), look.mono_right)
+        rate_button(s, mut v, look)
     })
 }

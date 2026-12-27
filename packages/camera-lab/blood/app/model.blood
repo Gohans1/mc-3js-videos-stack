@@ -125,6 +125,8 @@ pub enum Inbound {
         sidebar_width: f64
         sidebar_collapsed: bool
     }
+    /// How wide the page's fonts are; sent before anything is drawn.
+    Fonts { letters: Letters }
     State { state: LabState }
     Telemetry { telemetry: Telemetry }
     Hash { raw: str }
@@ -207,6 +209,7 @@ pub struct PendingAgent {
 
 pub struct Model {
     pub loaded: bool = false
+    pub letters: Letters = Letters {}
     pub presets: PresetsManifest = PresetsManifest { version: 1, count: 0, categories: [], params: Map.new(), stage_zones: std.json.Value.Null, presets: [] }
     pub dances: DancesManifest = DancesManifest { version: 1, count: 0, bone_count: 0, dances: [] }
     pub assets: AssetsManifest = AssetsManifest { version: 1, count: 0, sets_count: 0, props_count: 0, categories: [], assets: [] }
@@ -284,7 +287,7 @@ pub fn active_item_label(model: Model) -> str {
 pub fn active_item_badge(model: Model) -> str {
     if model.state.domain == "dances" {
         if model.telemetry.dance_telemetry is .Some(d) && d.bpm is .Some(b) {
-            return "${std.f64.round(b).to_u64()} BPM"
+            return "${js.round(b).to_u64()} BPM"
         }
         return "Dance"
     }
@@ -418,9 +421,9 @@ pub fn mm_of(fov_deg: f64) -> f64 {
 
 pub fn optics_text(model: Model) -> str {
     if model.state.domain == "camera" && model.telemetry.mm > 0.0 {
-        return "${std.f64.round(model.telemetry.mm).to_u64()}mm · f/${fixed(model.telemetry.fstop, 1)}"
+        return "${js.round(model.telemetry.mm).to_u64()}mm · f/${fixed(model.telemetry.fstop, 1)}"
     }
-    "${std.f64.round(mm_of(model.state.params.fov)).to_u64()}mm · f/${fixed(model.state.params.aperture, 1)}"
+    "${js.round(mm_of(model.state.params.fov)).to_u64()}mm · f/${fixed(model.state.params.aperture, 1)}"
 }
 
 pub fn copy_text(mut model: Model, text: str, title: str, description: str) {
@@ -481,7 +484,7 @@ pub fn json_description(model: Model) -> str {
         return model.state.asset_id.clone()
     }
     let preset = active_preset(model)
-    "${preset.id} · ${std.f64.round(model.telemetry.mm).to_u64()}mm"
+    "${preset.id} · ${js.round(model.telemetry.mm).to_u64()}mm"
 }
 
 /// The calls that put a fresh engine into `state`, as the page's `initialState` did.
@@ -803,6 +806,7 @@ pub fn receive(mut model: Model, move inbound: Inbound) {
             model.outbox.push(.Tools { defs: tool_defs() })
             model.outbox.push(.Engine { calls: initial_calls(model.state) })
         }
+        .Fonts { letters } => { model.letters = letters }
         .State { state } => {
             let changed = state != model.state
             model.state = state

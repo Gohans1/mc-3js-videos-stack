@@ -1,8 +1,27 @@
 diff --git a/host.js b/host.js
-index fb2cd6e..10b401a 100644
 --- a/host.js
 +++ b/host.js
-@@ -917,6 +917,7 @@ export async function start(opts = {}) {
+@@ -605,7 +605,9 @@
+         if (input) {
+           if (b.readOnly !== readOnly) b.readOnly = readOnly
+         }
+-        if (b.ariaLabel !== c.name) b.ariaLabel = c.name
++        const name = c.name || (input ? '' : c.value)
++        if (b.ariaLabel !== name) b.ariaLabel = name
++        if (input && b.placeholder !== name) b.placeholder = name
+         if (input) b.syncEditor(c, frame)
+         const isPlainButton = !input && c.role !== ROLE.switch
+         if (isPlainButton && (c.flags & A11Y_FLAG.selectable)) b.ariaPressed = String(!!(c.flags & A11Y_FLAG.selected))
+@@ -627,7 +629,7 @@
+           b.removeAttribute('role')
+           b.removeAttribute('aria-checked')
+         }
+-        const desc = !input && c.value && c.value !== c.name && !isMixedSwitch ? c.value : ''
++        const desc = !input && c.value && c.value !== name && !isMixedSwitch ? c.value : ''
+         if (desc) b.setAttribute('aria-description', desc)
+         else b.removeAttribute('aria-description')
+         const ref = host.children[idx] ?? null
+@@ -917,6 +919,7 @@
  
    function paint(frame) {
      lastInterleaved = !!draw(frame, width, height, scale, { baseInk: ink, overlayInk, showShapes, showLabels })
@@ -10,7 +29,7 @@ index fb2cd6e..10b401a 100644
    }
  
    function releasePointer() {
-@@ -1248,6 +1249,8 @@ export async function start(opts = {}) {
+@@ -1248,6 +1251,8 @@
        accessOverlay.classList.toggle('inspect', e.target.checked)
      })
      teardown.announce = announcer.announce
@@ -19,7 +38,7 @@ index fb2cd6e..10b401a 100644
      if (!showShapes) applyShapesVis()
      if (!showLabels) applyLabelsVis()
      resize()
-@@ -1267,6 +1270,6 @@ function fail(err) {
+@@ -1267,6 +1272,6 @@
    }
  }
  
@@ -28,10 +47,9 @@ index fb2cd6e..10b401a 100644
    start().catch(fail)
  }
 diff --git a/window.js b/window.js
-index 3ae1e00..0f561f6 100644
 --- a/window.js
 +++ b/window.js
-@@ -192,6 +192,8 @@ export async function openWindow(bytes, width, height, reduced) {
+@@ -192,6 +192,8 @@
    }
  
    return {
@@ -40,3 +58,27 @@ index 3ae1e00..0f561f6 100644
      get dead() { return dead },
      edit(now, id, command, anchor, caret, data = '', basis = undefined) {
        const payload = encoder.encode(data)
+diff --git a/render.js b/render.js
+--- a/render.js
++++ b/render.js
+@@ -6,13 +6,13 @@
+ const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+ 
+ const FACES = {
+-  [FACE.regular]: '400 {s}px system-ui,sans-serif',
+-  [FACE.medium]: '500 {s}px system-ui,sans-serif',
+-  [FACE.semibold]: '600 {s}px system-ui,sans-serif',
+-  [FACE.bold]: '700 {s}px system-ui,sans-serif',
+-  [FACE.mono]: '400 {s}px ui-monospace,SFMono-Regular,Menlo,monospace',
+-  [FACE.light]: '300 {s}px system-ui,sans-serif',
+-  [FACE.tabularMono]: '400 {s}px ui-monospace,SFMono-Regular,Menlo,monospace',
++  [FACE.regular]: '400 {s}px Inter,"Segoe UI",system-ui,sans-serif',
++  [FACE.medium]: '500 {s}px Inter,"Segoe UI",system-ui,sans-serif',
++  [FACE.semibold]: '600 {s}px Inter,"Segoe UI",system-ui,sans-serif',
++  [FACE.bold]: '700 {s}px Inter,"Segoe UI",system-ui,sans-serif',
++  [FACE.mono]: '400 {s}px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',
++  [FACE.light]: '300 {s}px Inter,"Segoe UI",system-ui,sans-serif',
++  [FACE.tabularMono]: '400 {s}px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',
+ }
+ 
+ export const load = async path => {

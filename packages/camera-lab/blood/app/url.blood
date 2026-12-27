@@ -259,10 +259,10 @@ priv fn append_sky_params(mut sp: Vec<(str, str)>, state: LabState) {
     let preset = require_sky(preset_id)
     if preset_id != DEFAULT_SKY_PRESET { sp.push(("sky", preset_id.clone())) }
     if std.f64.abs(state.sun_azimuth - preset.sun_azimuth) > 0.1 {
-        sp.push(("az", js.number(std.f64.round(state.sun_azimuth))))
+        sp.push(("az", js.number(js.round(state.sun_azimuth))))
     }
     if std.f64.abs(state.sun_elevation - preset.sun_elevation) > 0.1 {
-        sp.push(("el", js.number(std.f64.round(state.sun_elevation))))
+        sp.push(("el", js.number(js.round(state.sun_elevation))))
     }
     if std.f64.abs(state.exposure - preset.exposure) > 0.005 {
         sp.push(("exp", fixed(state.exposure, 2)))

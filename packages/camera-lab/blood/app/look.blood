@@ -1,0 +1,189 @@
+/// The colours, letters and boxes of the interface, as `src/index.css` had them.
+namespace lab
+
+const INK_TEXT: u32 = 0xF2F0EAu32
+const INK_SOFT: u32 = 0xB8B5ADu32
+const INK_MUTED: u32 = 0x908D86u32
+const INK_ACCENT: u32 = 0x45B8ADu32
+const INK_COMPARE: u32 = 0xE88642u32
+const INK_BLACK: u32 = 0x0B0B0Cu32
+const CHROME: u32 = 0x121214u32
+const SURFACE: u32 = 0x1A1A1Du32
+const HOVER: u32 = 0x26262Bu32
+const PAPER: u32 = 0xFFFCF5u32
+
+priv struct Palette {
+    letters: Letters
+    ink: ui.StyleId
+    chrome: ui.StyleId
+    divider: ui.StyleId
+    // Boxes.
+    surface: ui.StyleId
+    button: ui.StyleId
+    button_accent: ui.StyleId
+    button_compare: ui.StyleId
+    bare: ui.StyleId
+    segments: ui.StyleId
+    tab: ui.StyleId
+    tab_active: ui.StyleId
+    row_b: ui.StyleId
+    popover: ui.StyleId
+    card: ui.StyleId
+    card_active: ui.StyleId
+    card_b: ui.StyleId
+    card_words: ui.StyleId
+    card_words_active: ui.StyleId
+    card_words_b: ui.StyleId
+    thumb: ui.StyleId
+    fade: ui.StyleId
+    loading_scrim: ui.StyleId
+    // Words.
+    heading: ui.StyleId
+    title: ui.StyleId
+    strong: ui.StyleId
+    label: ui.StyleId
+    label_soft: ui.StyleId
+    label_b: ui.StyleId
+    tab_on: ui.StyleId
+    tab_off: ui.StyleId
+    small: ui.StyleId
+    muted: ui.StyleId
+    muted_right: ui.StyleId
+    tag: ui.StyleId
+    mono: ui.StyleId
+    mono_right: ui.StyleId
+    mono_text: ui.StyleId
+    value: ui.StyleId
+    input: ui.StyleId
+    // Plates: a box with its words.
+    badge: ui.StyleId
+    badge_active: ui.StyleId
+    badge_b: ui.StyleId
+    badge_on: ui.StyleId
+    badge_soft: ui.StyleId
+    plain_badge: ui.StyleId
+    mono_badge: ui.StyleId
+    live: ui.StyleId
+    loading_badge: ui.StyleId
+    hud: ui.StyleId
+    hud_mono: ui.StyleId
+    hud_a: ui.StyleId
+    hud_b: ui.StyleId
+    hud_accent: ui.StyleId
+    hud_error: ui.StyleId
+    hud_soft: ui.StyleId
+    horizon: ui.StyleId
+    horizon_off: ui.StyleId
+}
+
+fn rgb(value: u32, alpha: f32) -> ui.Color { ui.Color.from_rgb(value, alpha) }
+
+/// `top` at `alpha` over `ground`, mixed as CSS mixes: the browser's renderer mixes in linear light,
+/// where a thin white line comes out far too bright.
+priv fn over(ground: u32, top: u32, alpha: f32) -> ui.Color {
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let below = ((ground >> shift) & 255).to_f32()
+        let above = ((top >> shift) & 255).to_f32()
+        out = out | (std.f32.round(below + (above - below) * alpha).to_u32() << shift)
+    }
+    rgb(out, 1.0)
+}
+
+priv fn hex_color(hex: str) -> ui.Color {
+    let raw = if hex.starts_with("#") { hex[1..].clone() } else { hex.clone() }
+    let bytes = std.text.from_hex(raw) ?? []
+    if bytes.len() >= 3u64 { ui.Color.srgb(bytes[0], bytes[1], bytes[2], 1.0) } else { ui.Color.clear() }
+}
+
+fn swatch_style(mut v: ui.View<Msg>, top: str, bottom: str, radius: f32, border: bool) -> ui.StyleId {
+    let bw = if border { 1.0 } else { 0.0 }
+    v.style(ui.Style { gradient: .Some(ui.Gradient { from: hex_color(top), to: hex_color(bottom), vertical: true }), radius, border_w: bw, border: .Some(rgb(0xFFFFFF, 0.12)) })
+}
+
+priv fn words(color: u32, size: f32, face: u8) -> ui.Style {
+    ui.Style { color: .Some(rgb(color, 1.0)), font: ui.Font.sized(size, face) }
+}
+
+/// A plate of dark glass over a picture.
+priv fn glass(color: u32, size: f32, face: u8, edge: ui.Color) -> ui.Style {
+    ui.Style { bg: .Some(rgb(INK_BLACK, 0.82)), radius: 6.0, border_w: 1.0, border: .Some(edge), text_align: .Some(.Center), ..words(color, size, face) }
+}
+
+fn palette(mut v: ui.View<Msg>, letters: Letters) -> Palette {
+    let accent = rgb(INK_ACCENT, 1.0)
+    let accent_edge = rgb(0x2D8E85, 1.0)
+    let accent_surface = over(CHROME, INK_ACCENT, 0.14)
+    let compare = rgb(INK_COMPARE, 1.0)
+    let compare_surface = over(CHROME, INK_COMPARE, 0.15)
+    let border = over(CHROME, PAPER, 0.08)
+    let border_strong = over(CHROME, PAPER, 0.16)
+    let hover = rgb(HOVER, 1.0)
+    let pressed = rgb(0x2C2C32, 1.0)
+    let button = ui.Style { bg: .Some(rgb(SURFACE, 1.0)), hover_bg: .Some(hover), pressed_bg: .Some(pressed), radius: 9.0, border_w: 1.0, border: .Some(border) }
+    let right = Option.Some(ui.TextAlign.Right)
+    let middle = Option.Some(ui.TextAlign.Center)
+    let badge = ui.Style { bg: .Some(rgb(INK_BLACK, 0.72)), radius: 6.0, text_align: middle, ..words(INK_TEXT, 9.5, ui.FACE_SEMIBOLD) }
+    // The pictures lie under the drawing, so a card has no ground of its own above its words.
+    let card = ui.Style { hover_bg: .Some(rgb(0x4F4F4D, 0.05)), pressed_bg: .Some(rgb(0x575653, 0.09)), radius: 9.0, border_w: 1.0, border: .Some(border), hover_border: .Some(border_strong), clip_children: true }
+    Palette {
+        letters: letters.clone()
+        ink: v.style(ui.Style { color: .Some(rgb(INK_TEXT, 1.0)) })
+        chrome: v.style(ui.Style { bg: .Some(rgb(CHROME, 1.0)) })
+        divider: v.style(ui.Style { bg: .Some(border) })
+        surface: v.style(ui.Style { bg: .Some(rgb(SURFACE, 1.0)), radius: 9.0, border_w: 1.0, border: .Some(border) })
+        button: v.style(button)
+        button_accent: v.style(ui.Style { bg: .Some(accent_surface), hover_bg: .Some(over(CHROME, INK_ACCENT, 0.22)), pressed_bg: .Some(over(CHROME, INK_ACCENT, 0.28)), border: .Some(accent_edge), ..button })
+        button_compare: v.style(ui.Style { bg: .Some(compare_surface), hover_bg: .Some(over(CHROME, INK_COMPARE, 0.22)), pressed_bg: .Some(over(CHROME, INK_COMPARE, 0.28)), border: .Some(compare), ..button })
+        bare: v.style(ui.Style { hover_bg: .Some(hover), pressed_bg: .Some(pressed), radius: 6.0 })
+        segments: v.style(ui.Style { bg: .Some(rgb(SURFACE, 1.0)), radius: 9.0, border_w: 1.0, border: .Some(border) })
+        tab: v.style(ui.Style { hover_bg: .Some(over(SURFACE, PAPER, 0.05)), pressed_bg: .Some(over(SURFACE, PAPER, 0.09)), radius: 6.0 })
+        tab_active: v.style(ui.Style { bg: .Some(accent_surface), radius: 6.0, border_w: 1.0, border: .Some(accent_edge) })
+        row_b: v.style(ui.Style { bg: .Some(compare_surface), radius: 6.0 })
+        popover: v.style(ui.Style { bg: .Some(rgb(CHROME, 1.0)), radius: 12.0, border_w: 1.0, border: .Some(border_strong), shadow_blur: 42.0, shadow_dy: 18.0, shadow_alpha: 0.62 })
+        card: v.style(card)
+        card_active: v.style(ui.Style { border_w: 2.0, border: .Some(accent_edge), hover_border: .Some(accent), ..card })
+        card_b: v.style(ui.Style { border_w: 2.0, border: .Some(compare), hover_border: .Some(compare), ..card })
+        card_words: v.style(ui.Style { bg: .Some(rgb(SURFACE, 1.0)) })
+        card_words_active: v.style(ui.Style { bg: .Some(accent_surface) })
+        card_words_b: v.style(ui.Style { bg: .Some(compare_surface) })
+        thumb: v.style(ui.Style {})
+        fade: v.style(ui.Style { gradient: .Some(ui.Gradient { from: rgb(0x000000, 0.0), to: rgb(0x000000, 0.45), vertical: true }) })
+        loading_scrim: v.style(ui.Style { bg: .Some(rgb(INK_BLACK, 0.72)) })
+        heading: v.style(words(INK_TEXT, 13.5, ui.FACE_SEMIBOLD))
+        title: v.style(words(INK_TEXT, 12.0, ui.FACE_SEMIBOLD))
+        strong: v.style(words(INK_TEXT, 11.5, ui.FACE_SEMIBOLD))
+        label: v.style(words(INK_TEXT, 11.5, ui.FACE_MEDIUM))
+        label_soft: v.style(words(INK_SOFT, 11.5, ui.FACE_MEDIUM))
+        label_b: v.style(words(INK_COMPARE, 11.5, ui.FACE_MEDIUM))
+        tab_on: v.style(words(INK_TEXT, 11.0, ui.FACE_MEDIUM))
+        tab_off: v.style(words(INK_MUTED, 11.0, ui.FACE_MEDIUM))
+        small: v.style(words(INK_SOFT, 11.0, ui.FACE_REGULAR))
+        muted: v.style(words(INK_MUTED, 10.5, ui.FACE_REGULAR))
+        muted_right: v.style(ui.Style { text_align: right, ..words(INK_MUTED, 11.0, ui.FACE_MEDIUM) })
+        tag: v.style(ui.Style { text_align: right, ..words(INK_MUTED, 10.0, ui.FACE_MEDIUM) })
+        mono: v.style(words(INK_MUTED, 10.5, ui.FACE_MONO))
+        mono_right: v.style(ui.Style { text_align: right, ..words(INK_MUTED, 11.0, ui.FACE_MONO) })
+        mono_text: v.style(words(INK_TEXT, 11.0, ui.FACE_MONO))
+        value: v.style(ui.Style { text_align: right, ..words(INK_ACCENT, 11.0, ui.FACE_MONO) })
+        input: v.style(ui.Style { bg: .Some(rgb(SURFACE, 1.0)), radius: 8.0, ..words(INK_TEXT, 12.0, ui.FACE_REGULAR) })
+        badge: v.style(badge)
+        badge_active: v.style(ui.Style { bg: .Some(accent), color: .Some(rgb(INK_BLACK, 1.0)), ..badge })
+        badge_b: v.style(ui.Style { bg: .Some(compare), color: .Some(rgb(INK_BLACK, 1.0)), ..badge })
+        badge_on: v.style(ui.Style { color: .Some(accent), ..badge })
+        badge_soft: v.style(ui.Style { color: .Some(rgb(INK_SOFT, 1.0)), ..badge })
+        plain_badge: v.style(ui.Style { bg: .Some(rgb(SURFACE, 1.0)), radius: 6.0, border_w: 1.0, border: .Some(border), text_align: middle, ..words(INK_MUTED, 10.5, ui.FACE_MEDIUM) })
+        live: v.style(ui.Style { bg: .Some(rgb(SURFACE, 1.0)), radius: 6.0, border_w: 1.0, border: .Some(border), text_align: middle, ..words(INK_ACCENT, 11.0, ui.FACE_MEDIUM) })
+        mono_badge: v.style(ui.Style { bg: .Some(rgb(SURFACE, 1.0)), radius: 6.0, border_w: 1.0, border: .Some(border), text_align: middle, ..words(INK_MUTED, 10.0, ui.FACE_MONO) })
+        loading_badge: v.style(ui.Style { bg: .Some(rgb(CHROME, 0.92)), radius: 10.0, border_w: 1.0, border: .Some(border_strong), text_align: middle, shadow_blur: 32.0, shadow_dy: 12.0, shadow_alpha: 0.55, ..words(INK_TEXT, 12.0, ui.FACE_SEMIBOLD) })
+        hud: v.style(glass(INK_TEXT, 11.0, ui.FACE_SEMIBOLD, border))
+        hud_mono: v.style(glass(INK_TEXT, 11.0, ui.FACE_MONO, border))
+        hud_a: v.style(glass(0x5FCFC4, 11.0, ui.FACE_SEMIBOLD, accent_edge))
+        hud_b: v.style(glass(0xF7AD72, 11.0, ui.FACE_SEMIBOLD, compare))
+        hud_accent: v.style(glass(INK_ACCENT, 11.0, ui.FACE_SEMIBOLD, border))
+        hud_error: v.style(glass(0xE05A4F, 11.0, ui.FACE_SEMIBOLD, border))
+        hud_soft: v.style(glass(INK_MUTED, 10.5, ui.FACE_REGULAR, border))
+        horizon: v.style(ui.Style { bg: .Some(rgb(INK_BLACK, 0.85)), radius: 4.0, text_align: middle, ..words(INK_ACCENT, 10.0, ui.FACE_SEMIBOLD) })
+        horizon_off: v.style(ui.Style { bg: .Some(rgb(INK_BLACK, 0.85)), radius: 4.0, text_align: middle, ..words(0xE5BC44, 10.0, ui.FACE_SEMIBOLD) })
+    }
+}

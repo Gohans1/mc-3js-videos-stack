@@ -1,0 +1,136 @@
+/// What the interface is put together from: buttons with a sign, choices side by side, plates.
+namespace lab
+
+/// A button. Every part may be left out; without words it is as wide as it is high.
+struct Press {
+    box: ui.StyleId
+    sign: str = ""
+    sign_ink: u32 = INK_TEXT
+    sign_size: f32 = 14.0
+    label: str = ""
+    words: ui.StyleId = ui.StyleId.none()
+    /// The sign behind the words.
+    after: str = ""
+    w: ui.Sizing = .Hug
+    h: f32 = 32.0
+    pad: f32 = 10.0
+    /// Whether it is on, for a button that stays on.
+    selected: Option<bool> = .None
+}
+
+/// `text` as wide as it is in `style`.
+fn line(mut v: ui.View<Msg>, look: Palette, key: str, text: str, style: ui.StyleId) {
+    v.text_box(key, text, .Fixed(line_width(mut v, look, text, style)), .Fixed(18.0), style)
+}
+
+fn line_width(mut v: ui.View<Msg>, look: Palette, text: str, style: ui.StyleId) -> f32 {
+    std.f32.ceil(look.letters.width(text, v.lookup_style(style).font)) + 1.0
+}
+
+fn press(mut v: ui.View<Msg>, look: Palette, key: str, aria: str, p: Press, move msg: Msg) {
+    let bare = p.label.is_empty()
+    let w = if bare && p.w is .Hug { ui.Sizing.Fixed(p.h) } else { p.w }
+    let pad = if bare { 0.0 } else { p.pad }
+    let wide = p.w is .Fill && !bare
+    v.row(key, ui.Box { w, h: .Fixed(p.h), align: .Center, justify: if bare || (wide && p.sign.is_empty() && p.after.is_empty()) { .Center } else { .Start }, gap: 6.0, pad: ui.Insets.xy(pad, 0.0), style: p.box }, |mut v| {
+        v.on_click(move msg)
+        v.describe(if p.selected is .Some(on) { ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 } } else { 0u8 }, aria)
+        if !p.sign.is_empty() { signs.sign(mut v, "sign", p.sign, p.sign_size, rgb(p.sign_ink, 1.0)) }
+        if !bare { line(mut v, look, "words", p.label, p.words) }
+        if !p.after.is_empty() {
+            if wide { v.spacer("grow", .Fill, .Fixed(1.0)) }
+            signs.sign(mut v, "after", p.after, 12.0, rgb(INK_MUTED, 1.0))
+        }
+    })
+}
+
+/// One of a few choices, side by side in one box.
+struct Choice { id: str, label: str, sign: str = "" }
+
+fn segments(mut v: ui.View<Msg>, look: Palette, key: str, items: Vec<Choice>, active: str, h: f32, pad: f32, send: |str| -> Msg) {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed(h), align: .Center, pad: ui.Insets.all(4.0), style: look.segments }, |mut v| {
+        for item in items {
+            let on = item.id == active
+            press(mut v, look, "seg_${item.id}", item.label, Press {
+                box: if on { look.tab_active } else { look.tab }
+                sign: item.sign.clone()
+                sign_ink: if on { INK_ACCENT } else { INK_MUTED }
+                label: item.label.clone()
+                words: if on { look.tab_on } else { look.tab_off }
+                h: h - 8.0
+                pad
+                selected: .Some(on)
+            }, send(item.id.clone()))
+        }
+    })
+}
+
+/// Choices as wide as their words, on as many lines as `w` points need.
+fn chips(mut v: ui.View<Msg>, look: Palette, key: str, items: Vec<Choice>, active: str, w: f32, send: |str| -> Msg) {
+    let ends: Vec<u64> = []
+    let used: f32 = 0.0
+    for i in 0..items.len() {
+        let wide = line_width(mut v, look, items[i].label, look.tab_on) + 16.0 + if items[i].sign.is_empty() { 0.0 } else { 18.0 }
+        if used > 0.0 && used + wide > w {
+            ends.push(i)
+            used = 0.0
+        }
+        used += wide + 4.0
+    }
+    ends.push(items.len())
+    v.col(key, ui.Box { w: .Fill, gap: 4.0 }, |mut v| {
+        let from: u64 = 0
+        for end in ends {
+            v.row_ix(from, ui.Box { h: .Fixed(28.0), gap: 4.0 }, |mut v| {
+                for i in from..end {
+                    let item = items[i].clone()
+                    let on = item.id == active
+                    press(mut v, look, "chip_${item.id}", item.label, Press {
+                        box: if on { look.tab_active } else { look.tab }
+                        sign: item.sign.clone()
+                        sign_ink: if on { INK_TEXT } else { INK_MUTED }
+                        sign_size: 12.0
+                        label: item.label.clone()
+                        words: if on { look.tab_on } else { look.tab_off }
+                        h: 28.0
+                        pad: 8.0
+                        selected: .Some(on)
+                    }, send(item.id.clone()))
+                }
+            })
+            from = end
+        }
+    })
+}
+
+/// Words on a plate as wide as they are, at most `limit`.
+fn plate(mut v: ui.View<Msg>, look: Palette, key: str, text: str, h: f32, pad: f32, limit: f32, style: ui.StyleId) {
+    let wide = line_width(mut v, look, text, style) + 2.0 * pad
+    v.row(key, ui.Box { w: .Fixed(std.num.min(wide, limit)), h: .Fixed(h), align: .Center, style }, |mut v| {
+        v.text_box("words", if wide > limit { fitted(text, limit - 2.0 * pad) } else { text.clone() }, .Fill, .Fixed(std.num.min(h, 18.0)), style)
+    })
+}
+
+/// A field with a glass before it and, when it holds something, a way to empty it.
+fn search_field(mut v: ui.View<Msg>, look: Palette, w: f32, label: str, clear_label: str, value: str, send: |move str| -> Msg) {
+    v.row("search_box", ui.Box { w: .Fixed(w), h: .Fixed(32.0), align: .Center, pad: ui.Insets.xy(1.0, 0.0), style: look.surface }, |mut v| {
+        v.row("glass", ui.Box { w: .Fixed(30.0), h: .Fill, align: .Center, pad: ui.Insets.xy(9.0, 0.0) }, |mut v| { signs.sign(mut v, "sign", signs.SEARCH, 14.0, rgb(INK_MUTED, 1.0)) })
+        v.field("search", label, value, ui.FieldSpec { w: .Fill, h: .Fixed(30.0), style: look.input }, |move text| send(move text))
+        if !value.is_empty() { press(mut v, look, "clear_search", clear_label, Press { box: look.bare, sign: signs.X, sign_ink: INK_MUTED, h: 24.0 }, send("")) }
+    })
+}
+
+/// A named value and the slider that sets it.
+fn slider(mut v: ui.View<Msg>, look: Palette, key: str, label: str, shown: str, value: f64, spec: ui.kit.SliderSpec, send: |f32| -> Msg) {
+    v.col(key, ui.Box { w: .Fixed(spec.width), gap: 0.0 }, |mut v| {
+        v.row("head", ui.Box { h: .Fixed(18.0), align: .Center }, |mut v| {
+            v.text_box("label", label, .Fill, .Fixed(18.0), look.label_soft)
+            v.text_box("value", shown, .Fixed(80.0), .Fixed(18.0), look.value)
+        })
+        ui.kit.slider(mut v, "slider", label, value.to_f32(), spec, ui.tokens.Theme.Dark, |to| send(to))
+    })
+}
+
+fn divider(mut v: ui.View<Msg>, look: Palette, key: str) {
+    v.rect(key, ui.Box { w: .Fill, h: .Fixed(1.0), style: look.divider })
+}

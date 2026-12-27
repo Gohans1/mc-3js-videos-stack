@@ -19,7 +19,7 @@ priv fn pane(mut v: ui.View<Msg>, key: str, at: ui.Rect, body: |mut ui.View<Msg>
     })
 }
 
-priv fn has(guides: Vec<str>, id: str) -> bool {
+fn has(guides: Vec<str>, id: str) -> bool {
     for g in guides { if g == id { return true } }
     false
 }
@@ -31,7 +31,9 @@ priv fn frame(mut c: ui.canvas.Ctx, x: f32, y: f32, w: f32, h: f32, st: ui.canva
 
 priv fn guide_lines(s: Model, mut v: ui.View<Msg>, w: f32, h: f32) {
     let guides = s.state.guides.clone()
-    let line = ui.canvas.StrokeStyle { width: 1.0, ink: rgb(0xFFFCF0, 0.34) }
+    // Light at an alpha over the empty canvas: the browser's renderer keeps `ink * alpha` in linear
+    // light and the page adds it as sRGB, so paper white is written as the grey that arrives as it.
+    let line = ui.canvas.StrokeStyle { width: 1.0, ink: rgb(0x908E88, 0.34) }
     let strong = ui.canvas.StrokeStyle { width: 1.4, ink: rgb(0x45B8AD, 1.0) }
     let roll = (-s.telemetry.roll_deg * 3.141592653589793 / 180.0).to_f32()
     let level = std.f64.abs(s.telemetry.roll_deg) < 0.5
@@ -47,7 +49,7 @@ priv fn guide_lines(s: Model, mut v: ui.View<Msg>, w: f32, h: f32) {
         if has(guides, "safe") {
             let (ow, oh) = (w * 0.86, h * 0.86)
             frame(mut c, w * 0.07, h * 0.07, ow, oh, ui.canvas.StrokeStyle { dash_period: 6.0, dash_duty: 0.5, ..line })
-            frame(mut c, w * 0.07 + ow * 0.06, h * 0.07 + oh * 0.06, ow * 0.88, oh * 0.88, ui.canvas.StrokeStyle { width: 1.0, ink: rgb(0xFFFCF0, 0.24) })
+            frame(mut c, w * 0.07 + ow * 0.06, h * 0.07 + oh * 0.06, ow * 0.88, oh * 0.88, ui.canvas.StrokeStyle { width: 1.0, ink: rgb(0x7A7974, 0.24) })
         }
         let middle = ui.canvas.Pt.new(w / 2.0, h / 2.0)
         if has(guides, "center") {
@@ -72,24 +74,20 @@ priv fn horizon_words(s: Model, mut v: ui.View<Msg>, look: Palette) {
     let roll = s.telemetry.roll_deg
     let turned = v.style(ui.Style { rotation: (-roll).to_f32(), anchor_x: 0.5, anchor_y: 0.5 })
     v.col("horizon", ui.Box { w: .Fill, h: .Fill, justify: .Center, align: .Center }, |mut v| {
-        v.row("turned", ui.Box { w: .Fixed(44.0), h: .Fixed(16.0), style: turned }, |mut v| {
-            v.text_box("deg", "${if roll >= 0.0 { "+" } else { "" }}${fixed(roll, 1)}°", .Fill, .Fill, if std.f64.abs(roll) < 0.5 { look.horizon_text } else { look.horizon_text_off })
+        v.row("turned", ui.Box { w: .Hug, h: .Fixed(16.0), style: turned }, |mut v| {
+            plate(mut v, look, "deg", "${if roll >= 0.0 { "+" } else { "" }}${fixed(roll, 1)}°", 16.0, 5.0, 60.0, if std.f64.abs(roll) < 0.5 { look.horizon } else { look.horizon_off })
         })
     })
 }
 
-/// One line of words on a dark plate, as wide as the words are.
-priv fn plate(mut v: ui.View<Msg>, key: str, words: str, limit: f32, style: ui.StyleId) {
-    let wide = v.measure_text(words, v.lookup_style(style).font) + 18.0
-    v.text_box(key, if wide > limit { fitted(words, limit - 18.0) } else { words.clone() }, .Fixed(std.num.min(wide, limit)), .Fixed(22.0), style)
-}
+priv fn hud_plate(mut v: ui.View<Msg>, look: Palette, key: str, text: str, limit: f32, style: ui.StyleId) { plate(mut v, look, key, text, 23.0, 9.0, limit, style) }
 
 /// The name of a camera above and its lens below, in its own rectangle.
 priv fn camera_words(mut v: ui.View<Msg>, look: Palette, w: f32, name: str, name_style: ui.StyleId, optics: str) {
     v.col("words", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(HUD_PAD) }, |mut v| {
-        plate(mut v, "name", name, w - 2.0 * HUD_PAD, name_style)
+        hud_plate(mut v, look, "name", name, w - 2.0 * HUD_PAD, name_style)
         v.spacer("grow", .Fixed(1.0), .Fill)
-        if !optics.is_empty() { plate(mut v, "optics", optics, w - 2.0 * HUD_PAD, look.hud_badge) }
+        if !optics.is_empty() { hud_plate(mut v, look, "optics", optics, w - 2.0 * HUD_PAD, look.hud_mono) }
     })
 }
 
@@ -105,19 +103,19 @@ priv fn camera_hud(s: Model, mut v: ui.View<Msg>, look: Palette) {
                 if has(s.state.guides, "horizon") { horizon_words(s, mut v, look) }
             }
             let name = if compare { "A · ${active_preset(s).label}" } else { "Camera" }
-            camera_words(mut v, look, at.w, name, if compare { look.hud_badge_a } else { look.hud_badge }, optics_text(s))
+            camera_words(mut v, look, at.w, name, if compare { look.hud_a } else { look.hud }, optics_text(s))
         })
     }
     if compare && layout.camera_b is .Some(rect) {
         let at = pane_rect(layout, rect, s.stage_w, s.stage_h)
         let name = "Compare"
         if s.state.compare_id is .Some(id) && preset_by_id(s.presets, id) is .Some(p) { name = p.label.clone() }
-        let optics = if s.telemetry.compare_telemetry is .Some(b) { "${std.f64.round(b.mm).to_u64()}mm · f/${fixed(b.fstop, 1)}" } else { "" }
-        pane(mut v, "camera_b", at, |mut v| { camera_words(mut v, look, at.w, "B · $name", look.hud_badge_b, optics) })
+        let optics = if s.telemetry.compare_telemetry is .Some(b) { "${js.round(b.mm).to_u64()}mm · f/${fixed(b.fstop, 1)}" } else { "" }
+        pane(mut v, "camera_b", at, |mut v| { camera_words(mut v, look, at.w, "B · $name", look.hud_b, optics) })
     }
     if !compare && layout.director is .Some(rect) {
         let at = pane_rect(layout, rect, s.stage_w, s.stage_h)
-        pane(mut v, "director", at, |mut v| { camera_words(mut v, look, at.w, "3D DIRECTOR", look.hud_badge_muted, if director_only { optics_text(s) } else { "" }) })
+        pane(mut v, "director", at, |mut v| { camera_words(mut v, look, at.w, "3D DIRECTOR", look.hud, if director_only { optics_text(s) } else { "" }) })
     }
 }
 
@@ -127,7 +125,7 @@ priv fn flown_hud(mut v: ui.View<Msg>, look: Palette, w: f32, parts: |mut ui.Vie
         v.row("line", ui.Box { w: .Fill, h: .Fixed(22.0), gap: 6.0 }, |mut v| {
             parts(mut v)
             v.spacer("grow", .Fill, .Fixed(1.0))
-            if w >= 760.0 { plate(mut v, "hint", FLY_HINT, 520.0, look.hud_hint) }
+            if w >= 760.0 { hud_plate(mut v, look, "hint", FLY_HINT, 520.0, look.hud_soft) }
         })
     })
 }
@@ -138,14 +136,14 @@ priv fn dance_hud(s: Model, mut v: ui.View<Msg>, look: Palette) {
     let error = ""
     if s.telemetry.dance_telemetry is .Some(d) {
         if !d.title.is_empty() { title = d.title.clone() }
-        if d.bpm is .Some(b) { title = "$title · ${std.f64.round(b).to_u64()} BPM" }
+        if d.bpm is .Some(b) { title = "$title · ${js.round(b).to_u64()} BPM" }
         loading = d.loading
         error = d.error.clone() ?? ""
     }
     flown_hud(mut v, look, s.stage_w, |mut v| {
-        plate(mut v, "title", title, 260.0, look.hud_badge)
-        if loading { plate(mut v, "loading", "Loading…", 100.0, look.hud_badge_accent) }
-        if !error.is_empty() { plate(mut v, "error", error, 320.0, look.hud_badge_error) }
+        hud_plate(mut v, look, "title", title, 260.0, look.hud)
+        if loading { hud_plate(mut v, look, "loading", "Loading…", 100.0, look.hud_accent) }
+        if !error.is_empty() { hud_plate(mut v, look, "error", error, 320.0, look.hud_error) }
     })
 }
 
@@ -157,18 +155,18 @@ priv fn asset_hud(s: Model, mut v: ui.View<Msg>, look: Palette) {
             v.surface_styled("blurred", slot, .Fill, .Fill, look.thumb)
             v.rect("scrim", ui.Box { w: .Fill, h: .Fill, style: look.loading_scrim })
             v.col("middle", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }, |mut v| {
-                v.text_box("words", "Loading ${asset.label}…", .Fixed(260.0), .Fixed(36.0), look.loading_badge)
+                plate(mut v, look, "words", "Loading ${asset.label}…", 36.0, 16.0, 320.0, look.loading_badge)
             })
         })
     }
     flown_hud(mut v, look, s.stage_w, |mut v| {
-        plate(mut v, "label", asset.label, 260.0, look.hud_badge)
-        if asset.bounds_meters.len() >= 3 && !asset.loading { plate(mut v, "bounds", "${format_asset_bounds(asset.bounds_meters.clone())} m", 220.0, look.hud_badge_accent) }
+        hud_plate(mut v, look, "label", asset.label, 260.0, look.hud)
+        if asset.bounds_meters.len() >= 3 && !asset.loading { hud_plate(mut v, look, "bounds", "${format_asset_bounds(asset.bounds_meters.clone())} m", 220.0, look.hud_accent) }
         if asset.streaming && !asset.loading {
             let what = asset.stream_stage.clone() ?? ""
-            plate(mut v, "streaming", if what.is_empty() { "Streaming detail…" } else { "Streaming $what…" }, 220.0, look.hud_badge_accent)
+            hud_plate(mut v, look, "streaming", if what.is_empty() { "Streaming detail…" } else { "Streaming $what…" }, 220.0, look.hud_accent)
         }
-        if asset.error is .Some(error) { plate(mut v, "error", error, 320.0, look.hud_badge_error) }
+        if asset.error is .Some(error) { hud_plate(mut v, look, "error", error, 320.0, look.hud_error) }
     })
 }
 

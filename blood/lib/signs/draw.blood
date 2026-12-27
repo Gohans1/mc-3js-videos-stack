@@ -1,0 +1,52 @@
+namespace signs
+
+/// How many numbers stand after `M` and `L`, and after `C`.
+priv const POINT: u64 = 2
+priv const CURVE: u64 = 6
+
+/// Draws `shape` in a box of `size` points whose upper left corner is at `x`, `y`.
+pub fn draw(mut c: ui.canvas.Ctx, shape: str, x: f32, y: f32, size: f32, ink: ui.Color) {
+    let k = size / 24.0
+    let st = ui.canvas.StrokeStyle { width: 2.0 * k, ink, caps: ui.CAP_ROUND }
+    let at = ui.canvas.Pt.new(x, y)
+    let letter: u8 = 'M'
+    let numbers: [f32; 6] = [0.0; 6]
+    let n: u64 = 0
+    for word in shape.split(" ") {
+        let first = word.byte(0)
+        if first == 'M' || first == 'L' || first == 'C' {
+            letter = first
+            continue
+        }
+        numbers[n] = (std.num.parse_f64(word) ?? 0.0).to_f32() * k
+        n += 1
+        if n < (if letter == 'C' { CURVE } else { POINT }) { continue }
+        let to = ui.canvas.Pt.new(x + numbers[n - 2], y + numbers[n - 1])
+        if letter == 'L' { c.line(at, to, st) }
+        if letter == 'C' { c.cubic_bezier(at, ui.canvas.Pt.new(x + numbers[0], y + numbers[1]), ui.canvas.Pt.new(x + numbers[2], y + numbers[3]), to, st) }
+        at = to
+        n = 0
+    }
+}
+
+/// A box of `size` points that shows `shape`.
+pub fn sign<Msg>(mut v: ui.View<Msg>, key: str, shape: str, size: f32, ink: ui.Color) {
+    v.canvas_static(key, ui.Size { w: size, h: size }, |mut c| { draw(mut c, shape, 0.0, 0.0, size, ink) })
+    v.decorative()
+}
+
+test "a shape becomes one stroke per line and at least one per curve, inside its box" {
+    let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, 24.0, 24.0), 0)
+    draw(mut c, X, 0.0, 0.0, 24.0, ui.Color.from_rgb(0xFFFFFF, 1.0))
+    assert c.len() == 2
+    draw(mut c, CAMERA, 0.0, 0.0, 24.0, ui.Color.from_rgb(0xFFFFFF, 1.0))
+    assert c.len() > 20 && c.dropped() == 0
+}
+
+test "no shape needs more strokes than one canvas takes" {
+    for shape in [BOXES, SPARKLES, EYE, APERTURE, LAYOUT_GRID, SUN, SUNRISE] {
+        let c = ui.canvas.Ctx.new(ui.Rect.new(0.0, 0.0, 24.0, 24.0), 0)
+        draw(mut c, shape, 0.0, 0.0, 24.0, ui.Color.from_rgb(0xFFFFFF, 1.0))
+        assert c.len() > 0 && c.dropped() == 0
+    }
+}

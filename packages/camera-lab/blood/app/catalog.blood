@@ -125,6 +125,6 @@ pub fn format_dance_ai_copy(id: str, kind: str, title: str, duration_sec: f64, b
     if kind == "dance-outro" {
         return "Use the $title (${dur}s happy ending: relief shake-off, then dance) from `real-actor/dance-outro` (`packages/real-actor/src/dance-outro.ts`):\nimport { danceOutroActs, danceOutroCamera, danceOutroCues, danceOutroFace } from \"real-actor/dance-outro\";\nconst outro = { at: [x, y, z], yaw, relief: tRelief, end: tEnd };\nacts: { ...(await danceOutroActs()) }, cues: [...danceOutroCues(outro)], face: danceOutroFace(outro, t), camera: danceOutroCamera(outro)"
     }
-    let bpm_part = if bpm is .Some(b) { ", ${std.f64.round(b).to_u64()} BPM" } else { "" }
+    let bpm_part = if bpm is .Some(b) { ", ${js.round(b).to_u64()} BPM" } else { "" }
     "Use Fortnite dance `$id` ($title, ${dur}s$bpm_part) from `real-actor/fortnite-dances` (`packages/real-actor/src/fortnite-dances/`):\nimport { buildFortniteDanceClip, getFortniteDance } from \"real-actor/fortnite-dances\";\nconst clip = buildFortniteDanceClip(rig, getFortniteDance(\"$id\"));"
 }

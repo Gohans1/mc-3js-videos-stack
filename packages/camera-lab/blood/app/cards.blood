@@ -24,38 +24,35 @@ pub fn card_columns(w: f32) -> u64 {
     std.num.max(1, std.f32.floor((w + CARD_GAP) / (CARD_MIN + CARD_GAP)).to_u64())
 }
 
-priv fn badge(mut v: ui.View<Msg>, key: str, words: str, style: ui.StyleId) {
-    v.text_box(key, words, .Fixed(v.measure_text(words, v.lookup_style(style).font) + 12.0), .Fixed(17.0), style)
-}
-
 priv fn card(mut v: ui.View<Msg>, look: Palette, at: u64, w: f32, c: Card, move msg: Msg) {
     let style = if c.active { look.card_active } else if c.compare_b { look.card_b } else { look.card }
+    let badge = if c.active { look.badge_active } else if c.compare_b { look.badge_b } else { look.badge }
+    let words = if c.active { look.card_words_active } else if c.compare_b { look.card_words_b } else { look.card_words }
     let picture_h = std.f32.round(w * 10.0 / 16.0)
     v.col_ix(at, ui.Box { w: .Fixed(w), h: .Fixed(picture_h + CARD_WORDS), style }, |mut v| {
         v.on_click(move msg)
         v.describe(ui.SELECTABLE | if c.active { ui.SELECTED } else { 0u8 }, c.title.clone())
         v.stack("picture", ui.Box { w: .Fill, h: .Fixed(picture_h) }, |mut v| {
             v.surface_styled("thumb", c.slot, .Fill, .Fill, look.thumb)
+            v.col("dusk", ui.Box { w: .Fill, h: .Fill, justify: .End }, |mut v| { v.rect("fade", ui.Box { w: .Fill, h: .Fixed(32.0), style: look.fade }) })
             v.col("signs", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(6.0) }, |mut v| {
-                v.row("top", ui.Box { w: .Fill, h: .Fixed(17.0), gap: 4.0 }, |mut v| {
-                    if c.compare_b { badge(mut v, "b", "B", look.badge_b) }
+                v.row("top", ui.Box { w: .Fill, h: .Fixed(16.0), gap: 4.0 }, |mut v| {
+                    if c.compare_b { plate(mut v, look, "b", "B", 16.0, 6.0, 40.0, look.badge_b) }
                     v.spacer("grow", .Fill, .Fixed(1.0))
-                    if c.active && c.loading { badge(mut v, "loading", "Loading…", look.badge) }
-                    for i in 0..c.badges.len() {
-                        badge(mut v, "badge$i", c.badges[i], if c.active { look.badge_active } else if c.compare_b { look.badge_b } else { look.badge })
-                    }
+                    if c.active && c.loading { plate(mut v, look, "loading", "Loading…", 16.0, 6.0, 80.0, look.badge_on) }
+                    for i in 0..c.badges.len() { plate(mut v, look, "badge$i", c.badges[i], 16.0, 6.0, 80.0, badge) }
                 })
                 v.spacer("middle", .Fixed(1.0), .Fill)
-                if c.active { badge(mut v, "active", "● ACTIVE", look.badge_on) }
+                if c.active { plate(mut v, look, "active", "● ACTIVE", 16.0, 6.0, 80.0, look.badge_on) }
             })
         })
-        v.col("words", ui.Box { w: .Fill, h: .Fill, gap: 1.0, justify: .Center, pad: ui.Insets.xy(10.0, 0.0) }, |mut v| {
+        v.col("words", ui.Box { w: .Fill, h: .Fill, gap: 1.0, justify: .Center, pad: ui.Insets.xy(10.0, 0.0), style: words }, |mut v| {
             v.text_box("title", fitted(c.title, w - 20.0), .Fill, .Fixed(17.0), look.title)
             v.text_box("sub", fitted(c.subtitle, w - 20.0), .Fill, .Fixed(15.0), look.muted)
         })
     })
     v.on_input(|move ev| {
-        if ev.kind is .Move && c.prefetch is .Some(msg) { return .Send(msg.clone()) }
+        if ev.kind is .Move && c.prefetch is .Some(fetch) { return .Send(fetch.clone()) }
         .Pass
     })
 }

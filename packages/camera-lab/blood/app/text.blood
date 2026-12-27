@@ -2,6 +2,37 @@
 /// so lines are cut here. Widths are of the 13 pt interface font, rounded up.
 namespace lab
 
+/// How wide each letter of the page's fonts is at size 1. The page measures them, because a wasm
+/// interface cannot: `View.measure_text` counts bytes there.
+@derive(std.Json)
+pub struct Letters {
+    /// The 95 of ASCII from the space on, then the others.
+    pub known: str = ""
+    /// Regular, medium, semibold and mono, each in the order of `known`.
+    pub faces: Vec<Vec<f64>> = []
+}
+
+pub fn Letters.width(l: Letters, text: str, font: ui.Font) -> f32 {
+    let size = font.effective_pt()
+    let face: u64 = if font.face == ui.FACE_MONO { 3 } else if font.face >= ui.FACE_SEMIBOLD { 2 } else { font.face.to_u64() }
+    if l.faces.len() <= face { return text.len().to_f32() * size * 0.6 }
+    let used: f64 = 0.0
+    for c in text.chars() {
+        let wide: f64 = 0.7
+        if c >= 32 && c < 127 {
+            wide = l.faces[face][(c - 32).to_u64()]
+        } else {
+            let at: u64 = 0
+            for known in l.known.chars() {
+                if known == c { wide = l.faces[face][at] }
+                at += 1
+            }
+        }
+        used += wide
+    }
+    used.to_f32() * size
+}
+
 priv fn advance(b: u8) -> f32 {
     if b >= 0x80 && b < 0xC0 { return 0.0 }
     if b >= 0xC0 { return 9.5 }

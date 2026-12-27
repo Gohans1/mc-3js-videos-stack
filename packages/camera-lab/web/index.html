@@ -11,15 +11,19 @@
     <title>3D Showcase</title>
     <style>
       * { box-sizing:border-box }
-      html,body { margin:0; height:100%; overflow:hidden; background:#0B0B0C; color:#F2F0EA; color-scheme:dark; font:14px system-ui,sans-serif }
+      html,body { margin:0; height:100%; overflow:hidden; background:#0B0B0C; color:#F2F0EA; color-scheme:dark; font:14px Inter,"Segoe UI",system-ui,sans-serif }
       #stage { position:absolute; left:0; top:0; width:100%; height:100%; display:block; touch-action:none; background:#0B0B0C; z-index:0 }
       #surface { position:absolute; inset:0; width:100%; height:100%; overflow:hidden; user-select:none; touch-action:none; outline:none; pointer-events:none; z-index:1 }
       #surface > canvas,#access,#access-overlay,:is(#access,#access-overlay) button,#portals { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
       :is(#access,#access-overlay) input { position:absolute; top:0; left:0; pointer-events:auto; user-select:text; touch-action:auto;
-        background:transparent; border:0; padding:0 10px; font:13px system-ui; color:#efeff1; caret-color:#b9d5ff; border-radius:6px; min-width:0 }
+        background:transparent; border:0; padding:0; font:12px Inter,"Segoe UI",system-ui,sans-serif; color:#F2F0EA; caret-color:#45B8AD; min-width:0 }
+      /* The frame goes around the whole box, whose sign stands in the 30 px before the field. */
+      #surface :is(#access,#access-overlay) input { margin-left:-30px; padding-left:30px; box-sizing:content-box }
+      #surface :is(#access,#access-overlay) input:focus { outline:2px solid #45B8AD; outline-offset:0; border-radius:8px }
       :is(#access,#access-overlay) button { background:none; padding:0; border:none; border-radius:6px; color:white }
       #shield { position:absolute; inset:0; pointer-events:none }
-      #shield > div { position:absolute; pointer-events:auto; background:transparent }
+      #shield > div { position:absolute; pointer-events:auto }
+      #shield-left { background:#121214 }
       #portals { overflow:hidden }
       #portals > * { position:absolute; top:0; left:0; margin:0; display:block; will-change:transform }
       #portals img { object-fit:cover; transition:opacity .16s ease }
@@ -29,6 +33,7 @@
       #reticle.show { display:block; animation:reticle 900ms ease-out forwards }
       @keyframes reticle { from { transform:scale(1.4); opacity:1 } to { transform:scale(1); opacity:0 } }
       #context-lost { position:absolute; inset:0; z-index:3; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.8); padding:16px; text-align:center; font-size:13px; color:#F2F0EA }
+      #context-lost[hidden] { display:none }
       #toast { position:fixed; right:16px; bottom:16px; z-index:4; display:none; align-items:center; gap:8px; max-width:360px; padding:10px 12px; border-radius:10px; border:1px solid #2a2b30; background:#17181b; color:#F2F0EA; box-shadow:0 12px 32px rgba(0,0,0,.55) }
       #toast strong { font-size:12px; font-weight:600 }
       #toast span { font-size:11px; color:#9a9ba1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
@@ -40,15 +45,16 @@
     <canvas id="stage" aria-label="3D stage"></canvas>
     <div id="reticle" aria-hidden="true"></div>
     <div id="surface" data-manual="true" data-capture-scroll="true" role="group" aria-label="Camera Lab">
-      <canvas id="back" aria-hidden="true"></canvas>
-      <canvas id="labels" aria-hidden="true"></canvas>
-      <div id="portals"></div>
+      <!-- Under the drawing: the badges and edges of a card lie over its picture. -->
       <div id="shield" aria-hidden="true">
         <div id="shield-left"></div>
         <div id="shield-top"></div>
         <div id="shield-bottom"></div>
         <div id="shield-right"></div>
       </div>
+      <div id="portals"></div>
+      <canvas id="back" aria-hidden="true"></canvas>
+      <canvas id="labels" aria-hidden="true"></canvas>
       <div id="access"></div>
     </div>
     <div id="context-lost" role="alert" hidden>WebGL context lost. Waiting for GPU recovery or reload the page.</div>
