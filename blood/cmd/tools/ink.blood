@@ -146,8 +146,8 @@ test "ink keeps its soft edge and takes the new colour" {
     let made = lift(Raw { width: 64, height: 64, channels: 3, data }, asked)?
     let p = made.picture
     assert made.mode == "dark-on-light" && p.width == 32 && p.height == 32 && p.data[3] == 0 && p.data[0] > 200
-    let edge = (16 * 32 + 4) * 4
-    let center = (16 * 32 + 16) * 4
+    let edge: u64 = (16 * 32 + 4) * 4
+    let center: u64 = (16 * 32 + 16) * 4
     assert p.data[edge + 3] > 0u8 && p.data[edge + 3] < 255u8 && p.data[edge + 1] == 0u8 && p.data[center + 3] == 255u8 && p.data[center] > 80u8 && p.data[center + 1] == 0u8
     assert (try color("#12345")) is .Err(e) && e.why == "Invalid hex color: #12345"
     let blank: Vec<u8> = [250 for _ in 0..300]

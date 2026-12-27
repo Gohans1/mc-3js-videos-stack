@@ -79,7 +79,6 @@ priv fn plan_packing(dir: str, names: Vec<str>, o: Options) -> Packing fails { a
         fail wrong("no surface texture maps found in $dir (expected *_Color/*_diff, *_NormalGL/*_nor_gl, *_AmbientOcclusion/*_ao, *_Roughness/*_rough, *_Metalness, *_Displacement/*_disp, or *_arm)")
     }
     let stem = stem_of(lead)? ?? js.path.name(dir)
-    let at: fn(str, str) -> str = { (dir: str, name: str) -> str => js.path.join(dir, name) }
     let p = Packing {}
     let numbered = pattern("(?i)_(col_?\\d+)(?:_\\d+k)?\\.") catch { bad => fail broken("bad pattern: ${bad.why}") }
     for name in colours {
@@ -87,11 +86,11 @@ priv fn plan_packing(dir: str, names: Vec<str>, o: Options) -> Packing fails { a
         if is_ktx2(name) { p.keep(name); continue }
         let hits = numbered.captures_all(name)
         let role = if hits.is_empty() { "diff" } else { hits[0].text(name, 1) ?? "diff" }
-        p.code(name, o, Coding { name: "${stem}_$role", from: .Some(at(dir, name)), srgb: true, most: o.most })
+        p.code(name, o, Coding { name: "${stem}_$role", from: .Some(js.path.join(dir, name)), srgb: true, most: o.most })
     }
     if normal is .Some(name) {
         p.read.push(name.clone())
-        if is_ktx2(name) { p.keep(name) } else { p.code(name, o, Coding { name: "${stem}_nor_gl", from: .Some(at(dir, name)), most: o.most_data }) }
+        if is_ktx2(name) { p.keep(name) } else { p.code(name, o, Coding { name: "${stem}_nor_gl", from: .Some(js.path.join(dir, name)), most: o.most_data }) }
     }
     if ao.is_some() || rough.is_some() || metal.is_some() {
         let coding = Coding { name: "${stem}_arm", most: o.most_data }
@@ -101,22 +100,22 @@ priv fn plan_packing(dir: str, names: Vec<str>, o: Options) -> Packing fails { a
         p.code("", o, coding)
     } else if arm is .Some(name) {
         p.read.push(name.clone())
-        if is_ktx2(name) || (!o.ktx2 && !o.light) { p.keep(name) } else { p.code(name, o, Coding { name: "${stem}_arm", from: .Some(at(dir, name)), most: o.most_data }) }
+        if is_ktx2(name) || (!o.ktx2 && !o.light) { p.keep(name) } else { p.code(name, o, Coding { name: "${stem}_arm", from: .Some(js.path.join(dir, name)), most: o.most_data }) }
     }
     if height is .Some(name) {
         // Nothing in a film reads a height map, so none is coded for the graphics card.
         if o.ktx2 { p.old.push(name.clone()) } else {
             p.read.push(name.clone())
-            p.code(name, o, Coding { name: "${stem}_disp", from: .Some(at(dir, name)), most: o.most_data })
+            p.code(name, o, Coding { name: "${stem}_disp", from: .Some(js.path.join(dir, name)), most: o.most_data })
         }
     }
     if alpha is .Some(name) {
         p.read.push(name.clone())
-        if o.ktx2 && !is_ktx2(name) { p.code(name, o, Coding { name: "${stem}_Opacity", from: .Some(at(dir, name)), most: o.most }) } else { p.keep(name) }
+        if o.ktx2 && !is_ktx2(name) { p.code(name, o, Coding { name: "${stem}_Opacity", from: .Some(js.path.join(dir, name)), most: o.most }) } else { p.keep(name) }
     }
     if glow is .Some(name) {
         p.read.push(name.clone())
-        if o.ktx2 && !is_ktx2(name) { p.code(name, o, Coding { name: "${stem}_emit", from: .Some(at(dir, name)), srgb: true, most: o.most }) } else { p.keep(name) }
+        if o.ktx2 && !is_ktx2(name) { p.code(name, o, Coding { name: "${stem}_emit", from: .Some(js.path.join(dir, name)), srgb: true, most: o.most }) } else { p.keep(name) }
     }
     p
 }
@@ -163,7 +162,7 @@ priv fn pack_surface(a: Asked, d: Desk, source: str) -> str
     let before: u64 = 0
     for name in p.read { before += size_of_file(js.path.join(from, name))? }
     let parts: Vec<str> = []
-    defer { for part in parts { files.remove_quiet(part) } }
+    defer { for part in parts.clone() { files.remove_quiet(part) } }
     for i in 0..p.codings.len() {
         let part = web.beside(js.path.join(into, p.codings[i].name), ".part") catch { e => fail unread(e) }
         p.codings[i].to = part.clone()

@@ -1,7 +1,5 @@
 namespace real_asset
 
-priv fn doc(text: str) -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
-
 priv fn kept_out(meta: str, file: str) -> str { why_kept_out(doc(meta), file) catch { h => h.err } }
 
 test "what a source forbids to share stays out of packs" {
@@ -39,17 +37,6 @@ test "a list with a mistake says which" {
     assert more("\"clips\":[{\"id\":\"mixamo:x\",\"file\":\"x.glb\"}]") == "1 pack \"p\" has a clip without a mixamo: \"id\" and an .fbx \"file\""
     assert more("\"installUnder\":3") == "1 pack \"p\" has invalid \"installUnder\""
     assert more("\"installUnder\":\"worlds/p\",\"local\":[{\"relPath\":\"a/b.glb\",\"sourceMeta\":{\"license\":\"MIT\"}}]") == ""
-}
-
-/// A repository, a shelf and films in memory.
-priv fn desk_with(rows: Vec<(str, str)>) -> Desk needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, vault.Broken } {
-    for dir in ["C:\\ext", "C:\\r"] { std.sys.Fs.make_dir_all(dir)? }
-    std.sys.write_text("C:\\r\\vault.json", "{\"root\":\"./vault\",\"externalRoot\":\"C:/ext\",\"requiredFiles\":[]}")?
-    for (path, text) in rows {
-        std.sys.Fs.make_dir_all(js.path.parent(path))?
-        std.sys.write_text(path, text)?
-    }
-    Desk { shelf: "C:\\ext\\real", motion: "C:\\r\\vault\\motion\\mixamo", here: "C:\\r", v: vault.open("C:/r")? }
 }
 
 const PACKS: str = "C:\\r\\scripts\\real-asset\\packs"

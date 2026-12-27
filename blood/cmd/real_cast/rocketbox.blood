@@ -18,8 +18,8 @@ priv fn who_of(name: str) -> str {
     let digits = if at < name.len() { name[at + 1..] } else { "" }
     let is_number = !digits.is_empty()
     for i in 0..digits.len() { if !std.text.is_ascii_digit(digits.byte(i)) { is_number = false } }
-    let words = name[..if is_number { at } else { name.len() }].replace("_", " ")
-    std.text.lower(words).clone()
+    let end = if is_number { at } else { name.len() }
+    std.text.lower(name[..end].clone().replace("_", " "))
 }
 
 priv fn is_texture(file: str) -> bool {
@@ -34,7 +34,7 @@ priv fn avatars_of(tree: std.json.Value) -> Vec<Avatar> {
     for one in js.json.list(tree) {
         let path = js.json.str(one, "path") ?? ""
         if js.json.str(one, "type") != Option.Some("blob") || !path.starts_with(AVATARS) { continue }
-        let parts = path[AVATARS.len()..].split("/")
+        let parts = path[AVATARS.len()..].clone().split("/")
         if parts.len() != 3 && parts.len() != 4 { continue }
         let (group, name, file) = (parts[0].clone(), parts[1].clone(), parts[parts.len() - 1].clone())
         let is_preview = parts.len() == 3 && file == "$name.png"

@@ -83,11 +83,12 @@ priv fn draw_clips(d: Desk, names: Vec<str>) -> Map<str, Photo> needs { std.sys.
     out
 }
 
+priv fn first_file(e: Shelved) -> str { js.json.strs(js.json.get(e.data, "files")).get_cloned(0) ?? "" }
+
 /// The pictures of rows of the shelf, kept beside it.
 priv fn shelf_pictures(d: Desk, rows: Vec<Shelved>) -> Vec<Photo>
     needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
-    let first: fn(Shelved) -> str = { (e: Shelved) -> str => js.json.strs(js.json.get(e.data, "files")).get_cloned(0) ?? "" }
-    let drawn = draw_clips(d, [first(e) for e in rows if e.kind == "motion"])?
+    let drawn = draw_clips(d, [first_file(e) for e in rows if e.kind == "motion"])?
     let dir = js.path.join(d.shelf, "_pictures")
     let haven_base = haven(d)
     let door: Option<Door> = if has_token(d) { .Some(sketchfab_door(d)?) } else { .None }
@@ -95,7 +96,7 @@ priv fn shelf_pictures(d: Desk, rows: Vec<Shelved>) -> Vec<Photo>
     let sites = std.tasks.for_n_bounded<Photo>(rows.len(), AT_A_TIME) { i =>
         if rows[i].kind == "motion" { Photo {} } else if kept_picture(dir, rows[i].id) is .Some(path) { Photo { path } } else { photo_of(try fetch_picture(haven_base, door, no_door, dir, rows[i].id)) }
     }
-    [if rows[i].kind == "motion" { drawn.lookup(first(rows[i])).clone() ?? Photo {} } else { sites[i].clone() } for i in 0..rows.len()]
+    [if rows[i].kind == "motion" { drawn.get_cloned(first_file(rows[i])) ?? Photo {} } else { sites[i].clone() } for i in 0..rows.len()]
 }
 
 priv fn fetch_picture(haven_base: str, door: Option<Door>, no_door: str, dir: str, id: str) -> str

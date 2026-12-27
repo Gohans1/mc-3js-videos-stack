@@ -77,7 +77,7 @@ priv fn land_of(area: Area, zoom: u64, cols: u64, rows: u64, here: Option<str>, 
         }
     }
     let tiles = pictures(paths, temp)?
-    let land = Land { cols, rows, zoom, area, low: std.f64.INFINITY, high: -std.f64.INFINITY, span: (0.0, 0.0), heights: [] }
+    let land = Land { cols, rows, zoom, area: area.clone(), low: std.f64.INFINITY, high: -std.f64.INFINITY, span: (0.0, 0.0), heights: [] }
     for s in spots {
         let tile = tiles[places.get_cloned("${s.tile.0}/${s.tile.1}") ?? 0]
         if s.at >= tile.width * tile.height || tile.width != 256 { fail broken("a tile is not 256 by 256 pixels") }

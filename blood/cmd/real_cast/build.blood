@@ -214,8 +214,9 @@ test "a person carries the makers and licences of everything worn" {
     assert why == "ann: clothes/hat, skins/pale name no CC0 or CC-BY license in their .mhclo/.mhmat header; check the pack page ($PACKS) and pick another asset\n"
 }
 
+priv fn of(call: str) -> Built { Built { name: "a", file: "f", mb: 1.0, call: call.clone() } }
+
 test "the next step names a call for each kind of person" {
-    let of: fn(str) -> Built = { (call: str) -> Built => Built { name: "a", file: "f", mb: 1.0, call: call.clone() } }
     assert next_line([of("A"), of("B"), of("")]).starts_with("next: A (the same look for each Rocketbox person) and castPerson(\"cast/<name>.glb\"), then perform")
     assert next_line([of("")]).starts_with("next: castPerson(\"cast/<name>.glb\"), then") && next_line([of("A")]).starts_with("next: A, then")
     let hair = groomed("Test_Person_01.glb")
