@@ -340,7 +340,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .Choose => if r.writer.mode == .New && r.can_write { r.orders.push(.Choose) }
         .DropPicture { at } => if r.writer.mode == .New && at < r.writer.refs.len() {
             let url = r.writer.refs[at].clone()
-            let _ = try r.writer.refs.remove(at)
+            let _ = r.writer.refs.remove(at) ?? ""
             r.offer("Reference picture removed", .Picture { at, url })
         }
         .Save => r.save()
@@ -376,9 +376,9 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
         .Hold { id, on } => { if on { r.held.hold(id, r.tape.t) } else { r.held.release(id, r.tape.t) } }
 
         .List { list } => { r.list = list.clone() }
-        .ShowNotes { on } => { r.settings.show_notes = on; r.orders.push(.Settings { settings: r.settings.clone() }) }
-        .ShowReviews { on } => { r.settings.show_reviews = on; r.orders.push(.Settings { settings: r.settings.clone() }) }
-        .NotesWidth { width } => { r.settings.notes_w = width; r.orders.push(.Settings { settings: r.settings.clone() }) }
+        .ShowNotes { on } => { r.settings.show_notes = on; r.orders.push(.Settings { settings: r.settings }) }
+        .ShowReviews { on } => { r.settings.show_reviews = on; r.orders.push(.Settings { settings: r.settings }) }
+        .NotesWidth { width } => { r.settings.notes_w = width; r.orders.push(.Settings { settings: r.settings }) }
         .Toggle { part } => if !r.open.remove(part) { let _ = r.open.insert(part.clone()) }
         .Look { look } => { r.look = if r.look == look { .Nothing } else { look.clone() }; r.name_pictures() }
 
@@ -390,7 +390,7 @@ pub fn Room.act(mut r: room.Room, act: room.Act) {
 
 priv fn Room.sound_changed(mut r: room.Room) {
     r.orders.push(.Volume { volume: r.loudness() })
-    r.orders.push(.Settings { settings: r.settings.clone() })
+    r.orders.push(.Settings { settings: r.settings })
 }
 
 priv fn Room.draw(mut r: room.Room, kind: ink.Kind) {
@@ -438,7 +438,7 @@ priv fn Room.take_back(mut r: room.Room, notice: u64) {
 pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
     match news {
         .Entered { zone_ms, seed, phone } => { r.now -= zone_ms - r.zone_ms; r.zone_ms = zone_ms; r.post.seed = seed.clone(); r.phone = phone }
-        .Settings { settings } => { r.settings = settings.clone() }
+        .Settings { settings } => { r.settings = settings }
         .Restored { id, draft } => {
             r.kept.insert(id.clone(), draft.clone())
             if id.starts_with("post/") { if r.post.restore(draft) { r.renew() } } else { r.drafts.insert(id.clone(), draft.clone()) }

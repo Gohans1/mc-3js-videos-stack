@@ -138,7 +138,7 @@ priv fn show_command(detail: protocol.Detail) -> str {
 }
 
 pub fn work(base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
-    needs { http.Client, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, desktop.Waker, studio_sound.Reader }
+    needs { http.Client, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, desktop.Waker, studio_sound.Reader }
 {
     loop {
         let job = try { jobs.recv()? } catch { std.sync.ChannelClosed {} => break }

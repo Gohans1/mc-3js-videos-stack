@@ -44,7 +44,7 @@ priv fn sweep(dir: str, path: str, keep: str) needs { std.sys.Clock, std.sys.Fs 
     }
 }
 
-priv fn make(dir: str, path: str, version: str, target: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } {
+priv fn make(dir: str, path: str, version: str, target: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
     let .Some(about) = facts(dir, path) else { return false }
     let size = if stat_of(dir, path) is .Some(f) { f.size } else { return false }
     if about.duration <= 0.0 || about.duration > LONGEST { return false }

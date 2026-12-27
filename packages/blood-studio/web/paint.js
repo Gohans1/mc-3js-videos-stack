@@ -1,4 +1,3 @@
-/** Paints what `blood/lib/ink/draw.blood` lists. */
 export function paint(g, items) {
   for (const entry of items) {
     const [[kind, item]] = Object.entries(entry)

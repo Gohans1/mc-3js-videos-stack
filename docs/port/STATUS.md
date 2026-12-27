@@ -20,7 +20,7 @@ Limits: one orchestrator (Opus 5.6 medium) and the one issue subagent. RAM is th
 
 Blood:
 - Blood Studio: merged. Owed: the speed numbers, pictures to the owner, its helper programs in Blood.
-- Lite inside Blood Studio: open every film in a folder; native window, web and phone; Tailscale; live sync. Running; what is left stands in its row.
+- Lite inside Blood Studio: merged. Owed: a faster first start of the native video.
 - Then in this order: self-review of scripts-sound, shader-tool, scripts-assets, scripts-ops, the rest of scripts-find, clip-catalog, the helper programs of Blood Studio.
 - Blood and Bloodshot issues of the friction pages: checked and posted by the one subagent, by the rules in the charter.
 - Skills and docs, third-party notices, then the Minecraft removal (sounds stay), then the pull request: last. Push and pull request wait for the owner.
@@ -45,7 +45,7 @@ WebGPU (details on its board): three.js still 0.187.0 on the branch, `light-trut
 | clip-catalog | must still measure new clips after the Minecraft removal, on a realistic body from `real-actor` | - | - |
 | shader-tool | the shader skill's commands in Blood, its GLSL untouched. Started 2026-12-27 on `t3/port-shader-skill-commands`; the WGSL version (19b31674) belongs to `webgpu-port` | self-check | - |
 | camera-lab interface, server and tools | **no app of its own** (owner, 2026-12-27). Its functions are in the viewer of Blood Studio (framing guides, the shot as JSON, props inside a set, free flight, tools for agents); `sync-assets` and `bake-dances` are Blood; the React page, its server and its start script are removed. The earlier Blood version of the page is kept on `keep/camera-lab-app` | self-check | yes, with blood-studio |
-| studio-films, live-lite (Live Studio Lite inside Blood Studio) | **running** since 2026-12-27 17:30 on `t3/studio-films`; plan in `studio-films.md`: every function of Lite, on the phone too; nothing of the full Live Studio may break | self-check | - |
+| studio-films, live-lite (Live Studio Lite inside Blood Studio) | **merged** 2026-12-28 (`t3/studio-films`); plan and record in `studio-films.md`. Lite is gone; `bun run studio:lite` opens Blood Studio on the film. Checked: 1,056 answers of the server and notes files the same as Lite, 0 different; tests of room, app, films, server, desktop, studio_lite, notes, ink, films_commands, ledger and mc pass; phone, light colours and the native window looked at; a note survives a film whose disk is away, a dead server, a locked file, a full browser store and two writers. The full Live Studio was started on a new film and shows it; its audio tests pass, and its failing tests are those that fail in the original. Speed, medians of 7 (Lite, Blood Studio): first frame in a browser just started 812 and 1,098 ms, again 117 and 162 ms, note on the disk 116 and 153 ms, main thread while playing 6 and 14 %, page memory 5.8 and 1.7 MB. **Slower than Lite** in a browser just started, because it first starts the graphics card. In the native window the video shows after 4 to 9 s with a new profile. Not tried by hand in the native window: choosing files, download, answer fields, adding folders, 125 to 150 % scale (all tried on the web) | self-check of the whole diff, 2026-12-27 and 28 | yes |
 | studio-rooms (the full Live Studio inside Blood Studio) | **out of scope** (owner, 2026-12-27) | - | - |
 | Live Studio: render pipeline, server and CLI, pages, checks | **out of scope** (owner, 2026-12-27: left as it is). Ledger `keep` | - | - |
 | skills and docs | last | - | - |

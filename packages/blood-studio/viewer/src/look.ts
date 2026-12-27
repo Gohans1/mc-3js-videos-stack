@@ -1,4 +1,3 @@
-/** Steps of app/flexoki.blood by their job here. The viewer is dark also inside light pages, like the pictures it stands for. */
 export const LOOK = {
   backdrop: "#1d1e22",
   sheet: "#1c1b1a",

@@ -4,7 +4,6 @@ const STAGE_SLOT = 0x50000000
 const FIELD_SLOT = 0x50000001
 const PICTURES = 0x20000000
 const PICTURES_END = 0x40000000
-/** The control of `app/film_stage.blood` that takes the pointer of the picture. */
 const PICTURE_NAME = 'Picture of the video'
 const PREPARED_WITHIN_MS = 60_000
 const SENT_WITHIN_MS = 60_000
@@ -13,7 +12,6 @@ const QUALITY = 0.88
 
 const roomOf = film => `api/films/${encodeURIComponent(film)}`
 
-/** A picture from this device, small enough to send. */
 async function shrink(file) {
   const picture = await createImageBitmap(file)
   const scale = Math.min(1, LONG_SIDE / Math.max(picture.width, picture.height))
@@ -26,10 +24,6 @@ async function shrink(file) {
   return toAddress(canvas, QUALITY)
 }
 
-/**
- * The browser's share of a film's room: what `room/order.blood` asks for, except keeping drafts. `tell`
- * takes a `room.News`; `under` and `over` hold what shows below and above Blood's overlays.
- */
 export function createRoom({ under, over, place, tell, wake, reasonIn }) {
   const stage = createVideoStage(tell)
   const pictures = new Map()
@@ -45,7 +39,6 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
   under.append(stage.element)
   over.append(words)
 
-  /** Answers of a question that was asked again since are dropped. */
   async function read(what, address, use) {
     const mine = ++reading[what]
     try {
@@ -70,7 +63,6 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
       })
       const { status } = response
       if (response.ok) return tell({ Sent: { id } })
-      // 404: the disk with the film may be away.
       if (status >= 500 || status === 404 || status === 408 || status === 429) return tell({ Unsent: { id } })
       tell({ Refused: { id, status, why: await reasonIn(response) } })
     } catch {
@@ -148,11 +140,9 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
       if (!field) return
       words.placeholder = next.hint
       words.setAttribute('aria-label', next.label)
-      // Not disabled: what is written there can still be read and copied.
       words.readOnly = !next.open
       if (next.fresh && words.value !== next.text) words.value = next.text
       if (next.focus) field.focus = true
-      // Its place may be on the screen already, and no other frame comes.
       takeKeyboard()
     },
     Pictures({ first, files: addresses }) {
@@ -175,7 +165,6 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
   }
 
   return {
-    /** Whether a pointer there draws on the video. */
     isStage(x, y) {
       const { rect, covers } = drawn
       const inside = ([left, top, w, h]) => x >= left && x < left + w && y >= top && y < top + h

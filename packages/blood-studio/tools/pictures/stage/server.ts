@@ -11,7 +11,6 @@ const RESOURCE_PACKS = ["better-leaves.zip", "actually-3d-blocks-and-items.zip"]
 
 export type StageServer = { url: string; close(): void };
 
-// One folder for every run, emptied first: only the holder of draw.lock draws, and a killed run leaves at most this one.
 async function bundle(): Promise<string> {
   const out = resolve(picturesDir(), "../pictures-page");
   rmSync(out, { recursive: true, force: true });

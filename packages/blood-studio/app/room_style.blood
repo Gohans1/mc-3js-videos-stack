@@ -5,6 +5,7 @@ namespace app
 @derive(Copy, Eq)
 pub enum Tone { Plain, Check, Ask, Open, Fixing, Done, Bad }
 
+@derive(Copy)
 priv struct Tint { ink: u32, ground: u32 }
 
 priv fn tint(light: bool, tone: app.Tone) -> Tint {

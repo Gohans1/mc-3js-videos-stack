@@ -1,12 +1,7 @@
 const SPARE_IMAGES = 160
-/**
- * A browser opens six connections to a server without HTTPS. The event stream has one and two stay
- * free, so that a search or a sound never waits behind pictures, however slow they are.
- */
 export const LOADS_AT_ONCE = 3
 const FADE_MS = 160
 
-/** The pictures of the cards, a few loading at a time, the newest first. */
 export function createPictures(layer) {
   const bySlot = new Map()
   const spare = new Map()
@@ -75,7 +70,6 @@ export function createPictures(layer) {
       loading -= 1
       image.removeAttribute('src')
     }
-    // Also one still waiting: nobody looks at it any more, so it is not loaded.
     if (image.state !== 'shown') image.state = 'idle'
     const { name } = image.dataset
     if (image.state === 'shown' && !spare.has(name)) spare.set(name, image)

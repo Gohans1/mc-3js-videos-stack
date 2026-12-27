@@ -101,14 +101,14 @@ test "a note is added once with its pictures, worked on, deleted and brought bac
         let operation = "0123456789abcdef0123456789abcdef"
         for _ in 0..2 { change(dir, "a", json("{\"again\":\"more\"}"), operation)? }
         assert js.json.list(js.json.get(rows(dir)?[0], "asks")).len() == 1
-        let refused = try { change(dir, "a", json("{\"approve\":true}"), "")?; false } catch { _ => true }
+        let refused = try { change(dir, "a", json("{\"approve\":true}"), "")?; false } catch { Trouble.Refused { .. } => true, _ => ? }
         assert refused
 
         change(dir, "a", json("{\"remove\":true}"), "")?
         assert rows(dir)?.len() == 1 && notes_json(dir)?.contains("\"numbers\":{\"bb\":2}")
         change(dir, "a", json("{\"restore\":true,\"text\":\"darker\"}"), "")?
         assert rows(dir)?.len() == 2 && js.json.text(rows(dir)?[1], "text") == "darker" && std.sys.Fs.read("$dir/notes/deleted.jsonl")?.is_empty()
-        let is_unknown = try { change(dir, "zz", json("{\"claim\":true}"), "")?; false } catch { _ => true }
+        let is_unknown = try { change(dir, "zz", json("{\"claim\":true}"), "")?; false } catch { Trouble.Refused { .. } => true, _ => ? }
         assert is_unknown
     }
 }
@@ -121,7 +121,7 @@ test "notes that cannot be read now are not written over, and a broken line stay
         film_with(dir, [])?
         std.sys.Fs.make_dir_all("$dir/notes/notes.jsonl")?
         assert (try rows(dir)).is_err()
-        assert try { add(dir, arrived("a")?)?; false } catch { _ => true }
+        assert try { add(dir, arrived("a")?)?; false } catch { std.sys.IoError { .. } => true, _ => ? }
         std.sys.Fs.remove_tree("$dir/notes/notes.jsonl")?
         add(dir, arrived("a")?)?
         std.sys.write_text("$dir/notes/notes.jsonl", "{\"id\":\"b\",\"t\":1,\"text\":\"half a li")?
@@ -131,7 +131,7 @@ test "notes that cannot be read now are not written over, and a broken line stay
         assert kept.any({ text => text.contains("half a li") })
         // The same for the folders the owner added.
         std.sys.Fs.make_dir_all("$dir/.studio/film-folders.json")?
-        assert try { add_folder(dir, "$dir/src")?; false } catch { _ => true }
+        assert try { add_folder(dir, "$dir/src")?; false } catch { std.sys.IoError { .. } => true, _ => ? }
     }
 }
 

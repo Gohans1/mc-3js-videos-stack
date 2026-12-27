@@ -101,7 +101,8 @@ pub fn Post.restore(mut p: room.Post, kept: str) -> bool {
 /// Sends the next one when it may go: `open` while the server takes anything.
 pub fn Post.push_on(mut p: room.Post, now: i64, open: bool, mut out: Vec<room.Order>) {
     if !open || p.going || p.waiting.is_empty() { return }
-    if p.failed is .Some(at) && now - at < AGAIN_MS && now >= at { return }
+    let is_early = if p.failed is .Some(at) { now >= at && now - at < AGAIN_MS } else { false }
+    if is_early { return }
     p.going = true
     let next: view room.Parcel = p.waiting[0]
     out.push(.Send { id: next.id.clone(), film: next.film.clone(), note: next.note.clone(), body: next.body() })
@@ -118,7 +119,7 @@ priv fn Post.took(mut p: room.Post, id: str) -> Option<room.Parcel> {
 pub fn Post.sent(mut p: room.Post, id: str, mut out: Vec<room.Order>) -> Option<room.Parcel> {
     let done = p.took(id) ?? return .None
     p.failed = .None
-    let _ = try p.waiting.remove(0)
+    let _ = p.waiting.remove(0) ?? done
     out.push(.Keep { id: draft_id(id), draft: "" })
     .Some(done)
 }

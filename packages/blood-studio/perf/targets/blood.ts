@@ -8,7 +8,6 @@ const images = `$visibleImagesDone('#portals > img')`;
 const field = `$q('#access input')`;
 const go = (path: string, ready: string) => ({ eval: `location.hash = '#/${path}'`, done: { ready } });
 
-/** Counts the WebGL contexts that are alive: a room that was left has to give its own back. */
 export const CONTEXTS = `(() => {
   const made = [];
   for (const { prototype } of [HTMLCanvasElement, OffscreenCanvas]) {

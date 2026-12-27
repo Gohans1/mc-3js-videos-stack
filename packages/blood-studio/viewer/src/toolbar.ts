@@ -60,7 +60,6 @@ function rowFor(control: Control, set: (value: number | string | boolean) => voi
   }
   const output = document.createElement("output");
   input.type = "range";
-  // The label itself names `output`, which comes first in it.
   input.setAttribute("aria-label", control.label);
   input.min = String(control.min);
   input.max = String(control.max);
@@ -82,7 +81,6 @@ function rowFor(control: Control, set: (value: number | string | boolean) => voi
 
 const RATES = [0.25, 0.5, 1, 1.5, 2];
 
-/** What the sheet offers: the item's own settings, then how its time runs. */
 function settingsOf(state: ViewerState): Control[] {
   if (state.duration <= 0) return state.controls;
   return [
@@ -98,7 +96,6 @@ function commandFor(id: string, value: number | string | boolean): ViewerCommand
   return { type: "set", id, value };
 }
 
-/** Everything an item can be looked at with besides its time: where from, its settings, how large. */
 export function createToolbar(root: HTMLElement, send: (command: ViewerCommand) => void, canFill: boolean): Toolbar {
   const bar = document.createElement("div");
   bar.className = "bv-tools";

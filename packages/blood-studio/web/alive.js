@@ -1,17 +1,10 @@
-/** The browser's share of `blood/lib/alive`: its clock, its questions to the server and the drafts it keeps. */
 const TICK_MS = 1000
 const ANSWER_WITHIN_MS = 2000
 const PREFIX = 'blood-studio/draft/'
-/** Without locks between tabs, a draft untouched for this long belongs to a tab that is gone. */
 const LEFT_BEHIND_MS = 60_000
 
-/** Milliseconds of the clock on the person's wall. */
 const now = () => Date.now() - new Date().getTimezoneOffset() * 60_000
 
-/**
- * `begin` starts the clock and puts the first question, `ask` is for the effect of that name, and `wake`
- * for any sign that the server came or went.
- */
 export function watchServer(push) {
   let timer = 0
   let last = 0
@@ -31,7 +24,6 @@ export function watchServer(push) {
   document.addEventListener('visibilitychange', seen)
   document.addEventListener('resume', seen)
   for (const sign of ['pageshow', 'focus', 'online', 'offline']) addEventListener(sign, seen)
-  // A phone may freeze the timers without a word; then the first touch or key asks.
   const late = () => { if (Date.now() - last > 3 * TICK_MS) seen() }
   addEventListener('pointerdown', late, { capture: true })
   addEventListener('keydown', late, { capture: true })
@@ -44,14 +36,12 @@ export function watchServer(push) {
       const response = await fetch('api/alive', { cache: 'no-store', signal: AbortSignal.timeout(ANSWER_WITHIN_MS) })
       if (response.ok) beat = await response.json()
     } catch {}
-    // A later question knows better.
     if (mine === question) push(beat ? { Heard: { now: now(), beat } } : { Missed: { now: now() } })
   }
   return { begin: seen, ask, wake }
 }
 
 const BOX = 'blood-studio'
-/** More letters than this go to the database. */
 const LARGE = 200_000
 
 let box = null
@@ -77,7 +67,6 @@ async function inBox(mode, use) {
 
 const lockOf = tab => `blood-studio tab ${tab}`
 
-/** Holds a name for as long as this tab lives; false when another tab has it. */
 const hold = tab => new Promise(done => {
   navigator.locks.request(lockOf(tab), { ifAvailable: true }, lock => {
     done(!!lock)
@@ -85,7 +74,6 @@ const hold = tab => new Promise(done => {
   }).catch(() => done(true))
 })
 
-/** A name that a reload keeps. A duplicated tab copies it, and takes another. */
 async function ownName() {
   const kept = sessionStorage.getItem('tab')
   if (kept && (!navigator.locks || await hold(kept))) return kept
@@ -95,16 +83,9 @@ async function ownName() {
   return fresh
 }
 
-/**
- * Drafts by tab, so that two tabs do not write over each other. `restore` gives back this tab's own
- * and those of tabs that are gone. A browser that stores nothing still holds them on the page. Those with
- * pictures in them are too large for `localStorage` and lie in a database; `notKept` hears of one that
- * found no room there either.
- */
 export async function openDrafts(notKept = () => {}) {
   let tab = ''
   try { tab = await ownName() } catch {}
-  /** Keys known to lie in the database. */
   const boxed = new Set()
   const keyOf = id => `${PREFIX}${tab}/${id}`
 
@@ -116,7 +97,6 @@ export async function openDrafts(notKept = () => {}) {
       if (draft && !large) localStorage.setItem(key, JSON.stringify(kept))
       else localStorage.removeItem(key)
     } catch {
-      // Its small store is full or closed.
       large = !!draft
     }
     if (large) inBox('readwrite', box => box.put(kept, key)).catch(() => notKept(id))
@@ -125,7 +105,6 @@ export async function openDrafts(notKept = () => {}) {
     else boxed.delete(key)
   }
 
-  /** Every draft there is, by its key. */
   async function all() {
     const out = Object.keys(localStorage).filter(key => key.startsWith(PREFIX)).map(key => [key, JSON.parse(localStorage.getItem(key))])
     if (!(await indexedDB.databases()).some(({ name }) => name === BOX)) return out
@@ -153,7 +132,6 @@ export async function openDrafts(notKept = () => {}) {
         const id = rest.join('/')
         if (owner !== tab) {
           if (!await abandoned(owner, at)) continue
-          // Two drafts of one note: this tab's own stays, the other waits for the next start.
           if (own.has(keyOf(id))) continue
           keep({ id, draft })
           localStorage.removeItem(key)

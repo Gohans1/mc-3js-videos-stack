@@ -91,7 +91,7 @@ pub fn Room.prepared(mut r: room.Room, path: str, version: str, ready: bool) {
 /// The whole video in place of its light copy, or the other way round. The choice stays.
 pub fn Room.use_light(mut r: room.Room, light: bool) {
     r.settings.light = light
-    r.orders.push(.Settings { settings: r.settings.clone() })
+    r.orders.push(.Settings { settings: r.settings })
     if r.tape.path.is_empty() || r.tape.show == .Broken { return }
     if light && !r.tape.has_light { return }
     r.tape.failed_at = .None
@@ -122,7 +122,8 @@ pub fn Room.video_failed(mut r: room.Room) {
         r.load(false)
         return
     }
-    if r.tape.failed_at is .Some(at) && (at - r.tape.t).abs() < PROGRESS {
+    let is_stuck = if r.tape.failed_at is .Some(at) { (at - r.tape.t).abs() < PROGRESS } else { false }
+    if is_stuck {
         r.tape.show = .Broken
         r.tape.resume = false
         return

@@ -6,8 +6,8 @@ priv fn film_in(dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.write_text("$dir/src/scene.ts", "")?
 }
 
-priv fn refused(repo: str, path: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } {
-    try { add_folder(repo, path)?; false } catch { _ => true }
+priv fn refused(repo: str, path: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { films.Trouble, std.sys.IoError } {
+    try { add_folder(repo, path)?; false } catch { Trouble.Refused { .. } => true, _ => ? }
 }
 
 test "films are found below films/ and below added folders, and an id leads back to its folder" {
@@ -30,7 +30,7 @@ test "films are found below films/ and below added folders, and an id leads back
         add_folder(repo, "$top/more/sub/three")?
         add_folder(repo, "$repo/films/one")?
         assert folders(repo) == ["$top/more", "$top/alone"]
-        assert refused(repo, "more") && refused(repo, "$top/nowhere") && refused(repo, "")
+        assert refused(repo, "more")? && refused(repo, "$top/nowhere")? && refused(repo, "")?
         let all = places(repo)
         assert all.len() == 6
         for place in all { assert folder(repo, place.id) == .Some(place.dir) }

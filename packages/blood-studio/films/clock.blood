@@ -9,6 +9,7 @@ priv struct Speed {
     points: Vec<(f64, f64)>
 }
 
+@derive(Copy)
 priv struct Freeze {
     at: f64
     before: f64

@@ -158,7 +158,7 @@ pub fn read_notes(base: str, film: str) -> room.News needs { http.Client } {
     } catch { e => .Missing { film: film.clone(), why: why_not(e) } }
 }
 
-@derive(std.Json)
+@derive(std.Json, Copy)
 priv struct Prepared {
     ready: bool = false
 }

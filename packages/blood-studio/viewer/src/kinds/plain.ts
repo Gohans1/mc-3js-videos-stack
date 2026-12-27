@@ -2,7 +2,6 @@ import { fetchBytes, type FilePart, fileUrl } from "../files";
 import type { Control, ViewSnapshot } from "../messages";
 import { type OpenContext, ViewerError } from "../session";
 
-// Nothing here may import three: a sound opens with this file.
 
 export async function download(context: OpenContext, part: FilePart, uid = context.record.uid) {
   const bytes = await fetchBytes(fileUrl(context.apiBase, uid, part), context.signal, (loaded, total) =>

@@ -5,6 +5,7 @@ blood/lib/alive/line.blood	blood	done
 blood/lib/alive/package.blood	blood	done	
 blood/lib/alive_server/package.blood	blood	done	
 blood/lib/alive_server/pulse.blood	blood	done	
+docs/adr/0016-blood-studio-browser-side.md	docs	done	
 docs/port/friction/blood-studio.md	docs	done	
 docs/port/ledger/blood-studio.tsv	data	done	
 packages/blood-studio/.gitignore	data	done	

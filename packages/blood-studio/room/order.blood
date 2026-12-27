@@ -84,7 +84,7 @@ pub struct Taken {
 }
 
 /// What a person chose once for every film.
-@derive(std.Json, Eq, std.Show)
+@derive(std.Json, Copy, Eq, std.Show)
 pub struct Settings {
     pub show_notes: bool = true
     pub show_reviews: bool = false

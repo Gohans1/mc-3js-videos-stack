@@ -4,7 +4,6 @@ const SLOP_PX = 8
 const FRICTION_MS = 325
 const STOP_PX_PER_MS = 0.02
 
-/** A finger scrolls, except where `isDrawnOn` says that it draws. */
 export function bindTouchScroll(surface, send, isDrawnOn) {
   let touch = null
   let momentum = 0
@@ -55,7 +54,6 @@ export function bindTouchScroll(surface, send, isDrawnOn) {
     if (!touch || event.pointerId !== touch.id) return
     const { scrolling, samples, x, y } = touch
     touch = null
-    // A finger that is gone points at nothing: without this the last thing it touched stays lit.
     setTimeout(send, 0, EV.move, 0, -16, -16)
     if (!scrolling) return
     const [t0, y0] = samples[0]
@@ -73,10 +71,6 @@ const MOD_SHIFT = 2
 
 const isSearch = field => field.getAttribute('aria-label')?.startsWith('Search') ?? false
 
-/**
- * The surface must hold the focus for the host to pass it on to the card Blood chooses. While `takesLetters`,
- * a button that was only clicked does not keep the letters and the space bar from Blood.
- */
 export function bindShortcuts(surface, send, takesLetters) {
   addEventListener('keydown', event => {
     if (event.isComposing) return

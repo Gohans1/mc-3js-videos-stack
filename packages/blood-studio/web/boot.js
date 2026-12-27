@@ -4,18 +4,15 @@ import { openDrafts, watchServer } from './alive.js'
 import { bindTouchScroll, bindShortcuts } from './input.js'
 
 const RETRY_MS = 2000
-/** What `push_inbox` answers; anything else was taken and changes nothing on the screen. */
 const REJECTED = 0
 const CHANGED = 2
 const COUNT_AGAIN_MS = 300
-/** Longer than the server waits for a file that another program holds. */
 const SAVE_WITHIN_MS = 8000
 const NO_CLIPBOARD = 'Nothing was copied. Allow this page to use the clipboard, then copy again.'
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 const surface = document.getElementById('surface')
 let app = null
-// What is at each place of the results; a place out of date is one no card shows.
 const pictures = []
 const uids = []
 let asked = { generation: -1, answered: false, abort: new AbortController() }
@@ -54,14 +51,12 @@ function push(inbound) {
 }
 
 let troubled = false
-/** Stays until somebody closes it or something loads again. */
 function tell(text) {
   troubled = text !== ''
   push({ Trouble: { text } })
 }
 
 function report(error) {
-  // `fetch` throws this when nothing answers at all.
   if (error instanceof TypeError) return server.wake()
   tell(error.message)
 }
@@ -96,7 +91,6 @@ async function readJson(path, signal) {
   return response.json()
 }
 
-/** The server's own words when it has some. */
 async function reasonIn(response) {
   const said = await response.json().catch(() => null)
   return said?.message ?? `the server answers ${response.status}`
@@ -178,14 +172,12 @@ async function open({ uid }) {
 
 const hashOf = path => `#/${encodeURIComponent(path).replaceAll('%2F', '/').replaceAll('%3A', ':')}`
 
-/** Marks a draft of a film's room; the others are notes on items. */
 const ROOM = 'room:'
 const ROOM_SETTINGS = 'blood-studio/room'
 let room = null
 let opened = null
 const tellRoom = news => push({ Film: { news } })
 
-/** Carries out what the room of a film asks for, in its order. The first order brings the part that plays videos. */
 function inRoom(order) {
   if (order.Keep) return drafts.keep({ ...order.Keep, id: ROOM + order.Keep.id })
   if (order.Settings) {
@@ -231,7 +223,6 @@ async function setFolder(change) {
   push({ FolderSet: { why } })
 }
 
-/** What this browser knows of every room, before the first one opens. */
 function enterRooms() {
   let settings = null
   try { settings = JSON.parse(localStorage.getItem(ROOM_SETTINGS)) } catch {}
@@ -285,7 +276,6 @@ server.begin()
 enterRooms()
 await drafts.restore((draft, id) => id.startsWith(ROOM) ? tellRoom({ Restored: { id: id.slice(ROOM.length), draft } }) : push({ Restored: { draft } }))
 
-// The browser keeps showing where the keyboard is after a click that follows typing.
 const usesPointer = yes => {
   byPointer = yes
   surface.toggleAttribute('data-pointer', yes)
@@ -295,7 +285,6 @@ addEventListener('keydown', () => usesPointer(false), { capture: true })
 if (document.activeElement === document.body) surface.focus({ preventScroll: true })
 bindTouchScroll(surface, app.send, (x, y) => room?.isStage(x, y) ?? false)
 bindShortcuts(surface, app.send, () => byPointer && location.hash.startsWith('#/film/'))
-/** An address nobody can read opens the start, like one that names nothing. */
 function route() {
   let path = ''
   try {
@@ -314,8 +303,6 @@ async function readFolders() {
 push({ Look: { light: document.documentElement.dataset.look === 'light' } })
 measureFonts()
 if (location.hash) route()
-// Nothing here waits for the folders. Without an answer, the first event names a version that is not
-// this one, and they are read then.
 let version
 const firstFolders = readFolders().then(read => { version = read }).catch(report)
 
@@ -334,7 +321,6 @@ function marked(event) {
 }
 
 let agent
-/** The page for scripts and agents, read by the first who asks: `(await bloodStudio()).find_items(…)`. */
 globalThis.bloodStudio = () => agent ??= import('./agent.js').then(({ connectAgent }) => connectAgent({
   viewer: portals.viewer,
   readJson,
@@ -358,7 +344,6 @@ function listen() {
   events.onopen = () => server.wake()
   events.onerror = () => {
     server.wake()
-    // The browser tries again by itself, but not after an answer that was no event stream.
     if (events.readyState === EventSource.CLOSED) setTimeout(listen, RETRY_MS)
   }
 }

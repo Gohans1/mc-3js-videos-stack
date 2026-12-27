@@ -49,10 +49,8 @@ function painting(): THREE.Texture {
   return map;
 }
 
-/** Parts whose only finished side looks down: they are stood up to face the viewer. */
 export const FACES_DOWN: ReadonlySet<string> = new Set(["createTiledCeiling"]);
 
-/** Arguments for the factories that cannot build without any. */
 export const PART_SAMPLES: Record<string, (renderer: THREE.WebGLRenderer) => unknown[] | Promise<unknown[]>> = {
   createFlagCloth: () => [1.5, 1, { color: "#a8322c" }],
   createConformalTape: () => [0.6, 0.05],

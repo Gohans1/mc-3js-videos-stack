@@ -10,7 +10,6 @@ test('the first question waits until the page holds the watcher', async () => {
   const seen = []
   let heard
   const answered = new Promise(done => { heard = done })
-  // As boot.js does it: what the app wants is done inside `push`.
   const server = watchServer(inbound => {
     const [kind] = Object.keys(inbound)
     seen.push(kind)

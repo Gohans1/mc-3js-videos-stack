@@ -243,6 +243,7 @@ priv fn filter_part(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w:
     })
 }
 
+@derive(Copy)
 priv enum Score { First, Own, Review }
 
 priv fn score_part(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, title: str, held: Option<u64>, all: Vec<u64>, which: Score) {
@@ -252,11 +253,11 @@ priv fn score_part(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: 
     }) for x in all])
 }
 
-priv fn time_fields(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, first: str, first_hint: str, second: str, second_hint: str) {
+priv fn time_fields(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, first: (str, str), second: (str, str)) {
     let each = (w - 6.0) / 2.0
-    v.row(first, ui.Box { h: .Fixed(app.INPUT_H), gap: 6.0 }, |mut v| {
-        app.input(s, mut v, look, look.box, first, .Fixed(each), "", first_hint, s.films.typed.lookup(first) ?? "", each, .None, |move text| .TypeFilter { name: first.clone(), text })
-        app.input(s, mut v, look, look.box, second, .Fixed(each), "", second_hint, s.films.typed.lookup(second) ?? "", each, .None, |move text| .TypeFilter { name: second.clone(), text })
+    v.row(first.0, ui.Box { h: .Fixed(app.INPUT_H), gap: 6.0 }, |mut v| {
+        app.input(s, mut v, look, look.box, first.0, .Fixed(each), "", first.1, s.films.typed.lookup(first.0) ?? "", each, .None, |move text| .TypeFilter { name: first.0.clone(), text })
+        app.input(s, mut v, look, look.box, second.0, .Fixed(each), "", second.1, s.films.typed.lookup(second.0) ?? "", each, .None, |move text| .TypeFilter { name: second.0.clone(), text })
     })
 }
 
@@ -303,9 +304,9 @@ priv fn filter_panel(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w
         filter_part(s, mut v, look, w, "Video", [filter_choice(s, if path.is_empty() { "Live (no recorded source)" } else { js.path.name(path) }, f.video == .Some(path.clone()), |mut f| { f.video = if f.video == .Some(path.clone()) { .None } else { .Some(path.clone()) } }) for path in videos])
         v.col("times", ui.Box { gap: 6.0, pad: insets(0.0, 6.0, 0.0, 6.0) }, |mut v| {
             v.row("title", ui.Box { h: .Fixed(16.0) }, |mut v| { v.text_box("text", "Time in the film and day written", .Fill, .Fixed(16.0), look.label) })
-            time_fields(s, mut v, look, w, "from", "From 0:00", "to", "To 0:00")
-            time_fields(s, mut v, look, w, "near", "Near 0:00", "within", "Within 2 s")
-            time_fields(s, mut v, look, w, "since", "Since 2026-12-01", "until", "Until 2026-12-31")
+            time_fields(s, mut v, look, w, ("from", "From 0:00"), ("to", "To 0:00"))
+            time_fields(s, mut v, look, w, ("near", "Near 0:00"), ("within", "Within 2 s"))
+            time_fields(s, mut v, look, w, ("since", "Since 2026-12-01"), ("until", "Until 2026-12-31"))
         })
     })
 }

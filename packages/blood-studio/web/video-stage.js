@@ -2,7 +2,6 @@ import { paint } from './paint.js'
 
 const JPEG = 'image/jpeg'
 const QUALITY = 0.85
-/** A frame this near to the moment wanted is that moment. */
 const NEAR_S = 0.12
 const SEEK_WITHIN_MS = 1500
 const OPEN_WITHIN_MS = 8000
@@ -13,7 +12,6 @@ const CROP_PART = 0.34
 const videoOf = (film, path, version, light) =>
   `api/films/${encodeURIComponent(film)}/video?${new URLSearchParams({ path, v: version, ...(light ? { light: '1' } : {}) })}`
 
-/** Resolves once `video` has a frame of `at`; false when it takes too long. */
 function standAt(video, at, within) {
   return new Promise(resolve => {
     const events = ['seeked', 'loadeddata', 'canplay', 'error']
@@ -64,15 +62,10 @@ function partOf(video, [x, y]) {
   return toAddress(canvas, QUALITY)
 }
 
-/** At once: `toBlob` and `convertToBlob` wait for an idle moment, up to a second. */
 export const toAddress = (canvas, quality) => canvas.toDataURL(JPEG, quality)
 
 export const canvasOf = (width, height) => Object.assign(document.createElement('canvas'), { width, height })
 
-/**
- * The one thing of a film's room that Blood does not do itself: a video, and pictures of it. The room
- * decides everything; this carries out its orders and tells what the video does.
- */
 export function createVideoStage(tell) {
   const video = createVideo()
   let turn = 0
@@ -93,7 +86,6 @@ export function createVideoStage(tell) {
     clock = requestAnimationFrame(step)
   }
 
-  /** A slider asks for more places than a video can go to: only the newest one counts. */
   function go() {
     if (wanted === null || video.readyState < 1 || video.seeking) return
     const to = wanted
@@ -110,7 +102,6 @@ export function createVideoStage(tell) {
 
   const on = {
     loadedmetadata() {
-      // A file with sound alone has nothing to look at.
       if (!video.videoWidth) return tell({ Failed: { turn } })
       go()
       show()
@@ -142,7 +133,6 @@ export function createVideoStage(tell) {
     const out = { id, frame: '', crop: '', more: [] }
     const live = shown && loaded?.path === path && loaded.version === version ? video : null
     let own = null
-    /** The video at `at`: the one on the screen when it stands there, else one of its own. */
     const at = async moment => {
       if (live && !live.seeking && Math.abs(live.currentTime - moment) <= NEAR_S) return live
       if (own === false) return null
@@ -162,7 +152,6 @@ export function createVideoStage(tell) {
     try {
       const source = await at(still.at)
       if (source) {
-        // Both at once, before the video on the screen moves on.
         out.frame = frameOf(source, width, height, still.items)
         if (middle.length) out.crop = partOf(source, middle)
       }

@@ -27,7 +27,6 @@ export const SCREEN_HELP = `screen commands (PC: any window, page or native; the
 const HERE = import.meta.dir;
 const BIN = join(tmpdir(), "blood-bench-screen");
 const SESSION_SECONDS = 180;
-// What Blood itself builds with, see blood/cmd/mc/toolchain.blood.
 const CLANG = join(homedir(), "scoop/apps/llvm/current/bin/clang-cl.exe");
 const WINDOWS = join(process.env.LOCALAPPDATA ?? "", "xwin/winsysroot");
 

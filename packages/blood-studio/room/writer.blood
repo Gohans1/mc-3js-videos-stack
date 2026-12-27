@@ -124,8 +124,8 @@ pub fn Room.put_aside(mut r: room.Room, title: str) {
     let old = std.mem.replace(mut r.writer, Writer {})
     r.pen = ink.Pen.new()
     if old.is_dirty() {
-        let title = if old.mode == .Edit { "Edit at ${ink.stamp(old.t)} discarded" } else { title.clone() }
-        r.offer(title, .Draft { writer: old })
+        let said = if old.mode == .Edit { "Edit at ${ink.stamp(old.t)} discarded" } else { title.clone() }
+        r.offer(said, .Draft { writer: old })
     }
 }
 

@@ -193,7 +193,6 @@ const water: Draw = (shot, id) => {
   }
 };
 
-/** Stones standing in a liquid that glows evenly, so that it reads as a surface. */
 function rocks(): THREE.Group {
   const stone = createPhysicalMaterial("asphalt", { color: 0x2b2826, flatShading: true });
   const places = [[-2.6, 1.6, 0.9], [2.4, 0.4, 0.7], [-0.7, -2.5, 0.6], [4.6, -5, 1.6], [-5.5, -7, 2.1], [0.9, 2.9, 0.35]] as const;
@@ -267,7 +266,6 @@ function chequered(): THREE.Mesh {
   return wall;
 }
 
-/** See-through ones stand before a pattern, glowing ones light a wall, pale ones get less light, and `through` lights from behind. */
 const onBall: (material: (id: string) => THREE.Material, through?: boolean) => Draw = (material, through = false) => async ({ scene, camera, renderer }, id) => {
   const { sky: light } = await demoAssets();
   scene.environment = light;
@@ -319,7 +317,6 @@ function frameOn(camera: THREE.PerspectiveCamera, object: THREE.Object3D, room =
   look(camera, [at.x, at.y, at.z + away], [at.x, at.y, at.z]);
 }
 
-/** How near one stands to a field whose grains are too fine to see from across a room. */
 const CLOSE: Record<string, number> = { rain: 0.55, "dust-motes": 0.35, embers: 0.6, bubbles: 0.6, "marine-snow": 0.35, "sand-ash": 0.35 };
 
 const particles: Draw = async ({ scene, camera }, id) => {
@@ -376,7 +373,6 @@ const lightPreset: Draw = async ({ scene, camera }, id) => {
   const { state } = LIGHT_PRESETS[id as keyof typeof LIGHT_PRESETS];
   applyLightingRig(rig, state);
   if (![state.key, state.fill, state.rim].some((light) => light.enabled) && !state.practicals.length) {
-    // Made to be lit by a lamp of the film's own: shown with one.
     const lamp = new THREE.SpotLight(0xffb070, 40, 0, 0.7, 0.8);
     lamp.position.set(-2.6, 2.4, 1.6);
     lamp.target.position.set(0.1, 1.1, 0);
@@ -501,11 +497,9 @@ const graded: (grade: Grading) => Draw = (grade) => async (shot, id) => {
   };
 };
 
-/** The amount each adjustment is shown at: enough to see on a card, short of ruining the picture. */
 const AMOUNTS: Record<string, number> = { exposure: 18, highlight: 60, whites: 30, shadow: 100, brilliance: 70, sharpen: 100, soften: 100, clarity: 100, fringe: 100, fisheye: 100, halation: 100, dither: 100, particles: 100, fade: 90, vignette: 80 };
 const AT_THE_EDGE = new Set(["fringe", "fisheye", "vignette"]);
 
-/** The same half of the frame twice: as it was, and with one adjustment. */
 const adjusted: Draw = async (shot, id) => {
   const pipeline = await gradedRoom(shot);
   const { renderer, camera } = shot;
@@ -606,7 +600,6 @@ const transition: Draw = async (shot, id) => {
     player(time);
     return glance(renderer.domElement);
   };
-  // Both ends inside the transition: outside it a shot is drawn without the player's colour passes.
   const [before, after] = [await frameAt(1.501), await frameAt(2.499)];
   let best = { time: MOMENTS[0]!, told: -1 };
   for (const time of MOMENTS) {
@@ -622,7 +615,6 @@ const transition: Draw = async (shot, id) => {
   };
 };
 
-/** When a transition is drawn: the first moment that shows neither one shot alone nor a flat colour. */
 const MOMENTS = [1.95, 1.8, 1.65, 2.15, 2.3, 1.72, 1.88, 2.05, 2.22];
 const TELLS = 14;
 
@@ -634,7 +626,6 @@ function spread(frame: Uint8ClampedArray): number {
   return Math.sqrt(greens.reduce((sum, value) => sum + (value - mean) ** 2, 0) / greens.length);
 }
 
-/** How much of a frame, beyond a quarter, resembles neither shot: a full screen of coloured blocks tells nothing. */
 function strange(frame: Uint8ClampedArray, before: Uint8ClampedArray, after: Uint8ClampedArray): number {
   let lost = 0;
   for (let i = 0; i < frame.length; i += 4) {
@@ -690,7 +681,6 @@ const animation: (slot: "in" | "out" | "combo") => Draw = (slot) => async (shot,
   return () => {
     const [start, end] = [drawAt(0.03), drawAt(0.97)];
     const [first, final] = [glance(start), glance(end)];
-    // Most moves are nearly over by their middle: the moment that looks least like either end tells more.
     const between = HALFWAY.map((part) => {
       const frame = drawAt(part);
       const seen = glance(frame);
@@ -861,14 +851,12 @@ const RECIPES: Record<string, Draw> = {
   sky: labSky,
 };
 
-/** The least mean brightness (0-255) of kinds that hold night scenes: a picture darker than this is exposed up to it. */
 const READABLE: Record<string, number> = { sky: 46, "physical-sky": 46, "sky-preset": 46, cloud: 46, "light-preset": 48, "world-lighting": 48, gobo: 44, "animated-gobo": 44 };
 
 let shared: THREE.WebGLRenderer | null = null;
 let taken: THREE.WebGLRenderTarget | null = null;
 let output: OutputPass | null = null;
 
-/** Skies, water and flames give light, not display colours: the picture is taken in light and then toned, as a film does. */
 function expose({ renderer, scene, camera }: Shot, least: number) {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
   taken ??= new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });

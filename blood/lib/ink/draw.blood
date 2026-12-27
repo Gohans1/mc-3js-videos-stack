@@ -27,6 +27,7 @@ pub struct Colors {
 }
 
 /// Where words were put, so that the next ones go beside them.
+@derive(Copy)
 priv struct Taken { left: f64, top: f64, right: f64, bottom: f64 }
 
 /// What is painted so far, and all that painting needs.

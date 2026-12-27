@@ -44,7 +44,7 @@ priv fn read_asked(argv: Vec<str>, here: str) -> Asked needs { std.sys.Env, std.
     let lan = given.has("--lan")
     if lan && (mode == .Status || mode == .Stop) { fail args.wrong("--lan only applies when starting studio:lite") }
     let port = PORT
-    if given.words.get_cloned(0) is .Some(word) {
+    if given.words.get_view(0) is .Some(word) {
         port = std.num.parse_u64(word) ?? 0
         if port < 1024 || port > 65535 { fail args.wrong("port must be a number from 1024 to 65535, got $word") }
     }
