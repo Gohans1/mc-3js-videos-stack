@@ -496,6 +496,11 @@ async function readJson(path) {
 }
 
 async function main() {
+  const root = document.documentElement
+  root.dataset.theme = 'dark'
+  root.style.colorScheme = 'dark'
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (meta) meta.setAttribute('content', '#100F0F')
   engine = createCameraLabEngine(stage, {})
   bindStage()
   bindKeys()

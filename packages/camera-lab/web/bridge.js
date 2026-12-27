@@ -34,7 +34,13 @@ export function createBridge(engine, { callAgent }) {
     setCompare: (enabled, presetBId) => engine.setCompare(enabled, presetBId),
     setGuides: guides => engine.setGuides(guides),
     setTheme: _theme => {
-      document.documentElement.dataset.theme = 'dark'
+      const root = document.documentElement
+      root.dataset.themeSwitching = 'true'
+      root.dataset.theme = 'dark'
+      root.style.colorScheme = 'dark'
+      const meta = document.querySelector('meta[name="theme-color"]')
+      if (meta) meta.setAttribute('content', '#100F0F')
+      requestAnimationFrame(() => requestAnimationFrame(() => { delete root.dataset.themeSwitching }))
       engine.setTheme('dark')
     },
     setSkyState: partial => engine.setSkyState(partial),

@@ -118,8 +118,12 @@ pub fn run_bake_dances(argv: Vec<str>) -> () needs {
             bin_bytes
             credit: dance.credit.clone()
         })
-        let kb = js.number(std.f64.round(bin_bytes.to_f64() / 102.4) / 10.0)
-        std.sys.Stdio.write_out("baked ${js.text.pad_end(dance.id, 16)} | tier=${dance.tier} | ${dance.frames}f @ ${dance.fps}fps | $kb KB | hash=$short_hash\n")?
+        let kb = lab.fixed(bin_bytes.to_f64() / 1024.0, 1u64)
+        if dance.id == "dance-outro" {
+            std.sys.Stdio.write_out("baked dance-outro      | ${dance.frames}f @ ${dance.fps}fps | $kb KB | hash=$short_hash\n")?
+        } else {
+            std.sys.Stdio.write_out("baked ${js.text.pad_end(dance.id, 16)} | tier=${dance.tier} | ${dance.frames}f @ ${dance.fps}fps | $kb KB | pops=0 | hash=$short_hash\n")?
+        }
     }
     let manifest = lab.DancesManifest { version: 1u64, count: catalog.len(), bone_count: sample.bone_count, dances: catalog.clone() }
     let manifest_path = js.path.join(pkg, "public/dances.json")

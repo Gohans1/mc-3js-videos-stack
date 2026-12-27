@@ -397,15 +397,15 @@ priv fn run_cdp(mut cdp: Cdp, base_url: str, queue: Vec<RenderItem>) -> Result<(
         total_bytes += saved.0
         if saved.1 < 3.0 {
             flat_warnings += 1u64
-            std.sys.Stdio.write_out("[warn] flat image ${item.domain}/${item.id}: stdev=${saved.1} lum=${saved.2}\n") ?? ()
+            std.sys.Stdio.eprintln("[warn] flat image ${item.domain}/${item.id}: stdev=${lab.fixed(saved.1, 2u64)} lum=${lab.fixed(saved.2, 1u64)}")
         }
         if rendered % 20u64 == 0u64 || rendered == queue.len() {
-            let elapsed = (std.sys.Clock.now() / 1_000_000u64 - start_ms) / 1000u64
-            std.sys.Stdio.write_out("[render-thumbs] $rendered/${queue.len()} (${item.domain}/${item.id}, ${saved.0 / 1024u64} KB, ${elapsed}s)\n") ?? ()
+            let elapsed = lab.fixed((std.sys.Clock.now() / 1_000_000u64 - start_ms).to_f64() / 1000.0, 1u64)
+            std.sys.Stdio.write_out("[render-thumbs] $rendered/${queue.len()} (${item.domain}/${item.id}, ${lab.fixed(saved.0.to_f64() / 1024.0, 1u64)} KB, ${elapsed}s)\n") ?? ()
         }
     }
     let total_ms = std.sys.Clock.now() / 1_000_000u64 - start_ms
-    std.sys.Stdio.write_out("[render-thumbs] done: rendered=$rendered totalMB=${total_bytes / 1048576u64} elapsed=${total_ms / 1000u64}s flatWarnings=$flat_warnings\n") ?? ()
+    std.sys.Stdio.write_out("[render-thumbs] done: rendered=$rendered totalMB=${lab.fixed(total_bytes.to_f64() / 1048576.0, 2u64)} elapsed=${lab.fixed(total_ms.to_f64() / 1000.0, 2u64)}s flatWarnings=$flat_warnings\n") ?? ()
     .Ok(())
 }
 
@@ -429,7 +429,6 @@ pub fn run_render_thumbs(argv: Vec<str>) -> () needs {
     let pkg = package_dir()?
     let dist = js.path.join(pkg, "dist")
     let index_html = js.path.join(dist, "index.html")
-    if !thumb_path_exists(index_html) { fail args.Halt { code: 1, err: "Missing $index_html. Run \"mc camera-lab:build\" first.\n" } }
     let thumbs_dir = js.path.join(pkg, "public/thumbs")
     let presets = lab.load_presets() catch { _ => fail args.Halt { code: 1, err: "cannot read presets\n" } }
     let dances = lab.load_dances() catch { _ => fail args.Halt { code: 1, err: "cannot read dances\n" } }
@@ -457,6 +456,7 @@ pub fn run_render_thumbs(argv: Vec<str>) -> () needs {
     let skipped = all_items.len() - pending.len()
     std.sys.Stdio.write_out("[render-thumbs] total=${all_items.len()} skipped=$skipped queued=${queue.len()}\n") ?? ()
     if queue.len() == 0u64 { return }
+    if !thumb_path_exists(index_html) { fail args.Halt { code: 1, err: "Missing $index_html. Run \"mc camera-lab:build\" first.\n" } }
 
     let repo_root = root()?
     let .Some(chrome_path) = resolve_chrome(repo_root) else {

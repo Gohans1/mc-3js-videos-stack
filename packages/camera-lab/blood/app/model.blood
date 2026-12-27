@@ -137,6 +137,11 @@ pub enum Msg {
     SetDomain(str)
     ToggleSidebar
     SetSidebarWidth(f32)
+    SidebarResizeStart
+    SidebarResizeMove(f32)
+    SidebarResizeEnd
+    NudgeSidebarWidth(f32)
+    ResetSidebarWidth
     SetTier(str)
     SetCategory(str)
     SetSubtopic(str)
@@ -200,6 +205,7 @@ pub struct Model {
     pub state: LabState = LabState {}
     pub telemetry: Telemetry = Telemetry {}
     pub sidebar_width: f32 = 480.0
+    pub sidebar_resize_start: f32 = 480.0
     pub sidebar_collapsed: bool = false
     pub tier: str = "all"
     pub category: str = "all"
@@ -550,6 +556,19 @@ pub fn update(mut model: Model, move msg: Msg) {
             model.sidebar_width = clamp_sidebar_width(px)
             model.outbox.push(.SaveSidebar { width: model.sidebar_width.to_f64(), collapsed: model.sidebar_collapsed })
         }
+        .SidebarResizeStart => { model.sidebar_resize_start = model.sidebar_width }
+        .SidebarResizeMove(dx) => { model.sidebar_width = clamp_sidebar_width(model.sidebar_resize_start + dx) }
+        .SidebarResizeEnd => {
+            model.outbox.push(.SaveSidebar { width: model.sidebar_width.to_f64(), collapsed: model.sidebar_collapsed })
+        }
+        .NudgeSidebarWidth(delta) => {
+            model.sidebar_width = clamp_sidebar_width(model.sidebar_width + delta)
+            model.outbox.push(.SaveSidebar { width: model.sidebar_width.to_f64(), collapsed: model.sidebar_collapsed })
+        }
+        .ResetSidebarWidth => {
+            model.sidebar_width = SIDEBAR_DEFAULT_WIDTH
+            model.outbox.push(.SaveSidebar { width: model.sidebar_width.to_f64(), collapsed: model.sidebar_collapsed })
+        }
         .SetTier(tier) => {
             model.tier = tier.clone()
             if tier != "all" && model.category != "all" && category_tier(model.category.clone()) != tier {
@@ -740,6 +759,7 @@ pub fn receive(mut model: Model, move inbound: Inbound) {
             model.sidebar_width = clamp_sidebar_width(sidebar_width.to_f32())
             model.sidebar_collapsed = sidebar_collapsed
             model.loaded = true
+            model.outbox.push(.Address { hash: serialize_url_hash(model.state.clone(), model.presets) })
             model.outbox.push(.Tools { defs: tool_defs() })
             model.outbox.push(.Engine { calls: initial_calls(model.state) })
         }

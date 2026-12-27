@@ -71,9 +71,10 @@ test "a tool call runs through Boot, AgentCall, AgentFinish and AgentApplied" {
             hash: "#shot=eye-level", stored_sky: .None, sidebar_width: 480.0, sidebar_collapsed: false,
         })
         assert model.loaded
-        assert model.outbox.len() == 2u64
-        assert model.outbox[0] is .Tools { defs } && defs.len() == 11u64
-        assert model.outbox[1] is .Engine { calls } && calls.len() > 10u64
+        assert model.outbox.len() == 3u64
+        assert model.outbox[0] is .Address { hash } && hash.contains("shot=eye-level")
+        assert model.outbox[1] is .Tools { defs } && defs.len() == 11u64
+        assert model.outbox[2] is .Engine { calls } && calls.len() > 10u64
         model.outbox.clear()
 
         receive(mut model, .AgentCall { id: 7u64, name: "set_sky", input: input("{\"skyPreset\":\"golden\",\"sunAzimuth\":210,\"sunElevation\":15,\"exposure\":1.2}") })

@@ -846,6 +846,24 @@ pub fn draw(s: Model, mut v: ui.View<Msg>) {
                 scrub_bar(s, mut v, look)
             })
         })
+        if !s.sidebar_collapsed {
+            v.row("resize_overlay", ui.Box { w: .Fixed(s.sidebar_width), h: .Fill, justify: .End }, |mut v| {
+                v.col("sidebar_resize", ui.Box { w: .Fixed(6.0), h: .Fill, style: look.divider }, |mut v| {
+                    v.describe(ui.SELECTABLE, "Resize Sidebar")
+                    v.on_drag(|ev| match ev.kind {
+                        .Start => .Some(.SidebarResizeStart)
+                        .Move => .Some(.SidebarResizeMove(ev.dx))
+                        .End => .Some(.SidebarResizeEnd)
+                        .Cancel => .Some(.SidebarResizeEnd)
+                    })
+                    v.key(.Left, ui.Mods {}, .NudgeSidebarWidth(-16.0))
+                    v.key(.Left, ui.Mods { shift: true }, .NudgeSidebarWidth(-40.0))
+                    v.key(.Right, ui.Mods {}, .NudgeSidebarWidth(16.0))
+                    v.key(.Right, ui.Mods { shift: true }, .NudgeSidebarWidth(40.0))
+                    v.key(.Home, ui.Mods {}, .ResetSidebarWidth)
+                })
+            })
+        }
         if s.sky_open { sky_popover(s, mut v, look) }
         if s.more_open { more_popover(s, mut v, look) }
         if s.compare_open { compare_popover(s, mut v, look) }

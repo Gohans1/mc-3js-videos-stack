@@ -31,6 +31,7 @@ test "renders Camera, Dances, and Assets views with the expected labels" {
         assert cam.contains("Eye Level")
         assert cam.contains("Compare A/B")
         assert cam.contains("Adjust Shot Parameters")
+        assert cam.contains("Resize Sidebar")
         assert !cam.contains("Expand Sidebar")
 
         let dance_model = booted(presets, dances, assets, "#domain=dances&dance=default", true)
@@ -75,4 +76,24 @@ test "every camera preset has a selectable card and the llms.txt bridge keys exi
             assert bridge_js.contains("${key}(") || bridge_js.contains("${key}:")
         }
     }
+}
+
+test "sidebar resize drag, nudge and reset clamp the width and save on release" {
+    let model = Model {}
+    update(mut model, .SidebarResizeStart)
+    update(mut model, .SidebarResizeMove(100.0))
+    assert model.sidebar_width == 580.0
+    update(mut model, .SidebarResizeMove(1000.0))
+    assert model.sidebar_width == 780.0
+    update(mut model, .SidebarResizeEnd)
+    assert model.outbox.len() == 1u64
+    assert model.outbox[0] is .SaveSidebar { width, collapsed } && width == 780.0 && !collapsed
+    model.outbox.clear()
+    update(mut model, .NudgeSidebarWidth(-16.0))
+    assert model.sidebar_width == 764.0
+    assert model.outbox[0] is .SaveSidebar { width, .. } && width == 764.0
+    model.outbox.clear()
+    update(mut model, .ResetSidebarWidth)
+    assert model.sidebar_width == 480.0
+    assert model.outbox[0] is .SaveSidebar { width, .. } && width == 480.0
 }

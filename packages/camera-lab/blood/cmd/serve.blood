@@ -8,7 +8,7 @@ const SERVE_HELP: str = """
     PORT sets another port.
     """
 
-const MIME_TYPES: [(str, str); 17] = [
+const MIME_TYPES: [(str, str); 15] = [
     (".html", "text/html; charset=utf-8"),
     (".js", "application/javascript; charset=utf-8"),
     (".mjs", "application/javascript; charset=utf-8"),
@@ -24,8 +24,6 @@ const MIME_TYPES: [(str, str); 17] = [
     (".wasm", "application/wasm"),
     (".txt", "text/plain; charset=utf-8"),
     (".webmanifest", "application/manifest+json; charset=utf-8"),
-    (".map", "application/json; charset=utf-8"),
-    (".ico", "image/x-icon"),
 ]
 
 pub fn mime_type(path: str) -> str {
@@ -151,7 +149,7 @@ pub fn run_serve(argv: Vec<str>) -> () needs {
             fail args.Halt { code: 1, err: "cannot watch for Ctrl+C: $kind\n" }
         },
     }
-    std.sys.Stdio.eprintln("[camera-lab] serving $dist at http://127.0.0.1:$port")
+    std.sys.Stdio.write_out("[camera-lab] serving $dist at http://127.0.0.1:$port\n") ?? ()
     let outcome: Result<(), str> = try {
         provide { CameraLabServer(dist), http.Ticker.None, http.SseHub.None, http.WorkerLane.None, http.PipeLane.None } {
             listener.run_on_signals(signals)?
