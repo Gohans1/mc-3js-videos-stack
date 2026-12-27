@@ -1,5 +1,6 @@
 # The same gap for a macOS target, on a Windows host
 
+- **Posted:** https://github.com/anomalyco/blood/issues/2296#issuecomment-8096409817, 26 December 2026 22:20
 - **Comment:** `comment-on: #2296`
 - **Template:** none (a comment)
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026

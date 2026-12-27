@@ -1,0 +1,129 @@
+/// What a person can do in the room.
+namespace room
+
+@derive(Copy, Eq, std.Show)
+pub enum Hand { Down, Move, Up, Cancel }
+
+pub enum Act {
+    Pick { path: str }
+    TogglePlay
+    /// Seconds from here; a step also stops the video.
+    Step { by: f64 }
+    SeekBy { by: f64 }
+    /// A moment of the film.
+    SeekTo { t: f64 }
+    /// A pointer drags along the time line; the film goes on when it lets go.
+    Scrub { hand: room.Hand, t: f64 }
+    ToStart
+    ToEnd
+    Mute
+    Volume { volume: f64 }
+    Rate { rate: f64 }
+    Light { light: bool }
+    Refresh
+
+    Point { hand: room.Hand, touch: ink.Touch, width: f64, height: f64 }
+    NewNote
+    /// Puts the place for words back to the note being written.
+    Write
+    Draw
+    Tool { kind: Option<ink.Kind> }
+    UndoMark
+    ClearMarks
+    Feel { feedback: notes.Feedback }
+    /// A key of `notes.Feedback.press`.
+    Key { key: str }
+    Choose
+    DropPicture { at: u64 }
+    Save
+    Close
+    /// Ctrl+Z: the newest stroke, else back from the note that was visited.
+    Back
+
+    Edit { id: str }
+    Delete { id: str }
+    Done { id: str }
+    Reopen { id: str }
+    Release { id: str }
+    /// `film`, `all`, or empty.
+    Remember { id: str, scope: str }
+    /// Puts the place for words where the answer or the details of a review go.
+    Answer { id: str }
+    SendAnswer { id: str }
+    Details { id: str }
+    Judge { id: str, judging: room.Judging }
+    SendReview { id: str }
+
+    /// Shows the moment `t` of a note on its own video.
+    Visit { id: str, t: f64 }
+    /// The note before or after this moment.
+    Next { forward: bool }
+    Hold { id: str, on: bool }
+
+    List { list: room.List }
+    ShowNotes { on: bool }
+    ShowReviews { on: bool }
+    NotesWidth { width: f64 }
+    /// Opens or shuts a part named by the view.
+    Toggle { part: str }
+    Look { look: room.Look }
+
+    TakeBack { notice: u64 }
+    CloseNotice { notice: u64 }
+}
+
+/// The score somebody gives a fix, before it is sent.
+@derive(Eq)
+pub struct Judging {
+    pub rating: u64 = 0
+    pub template: str = ""
+}
+
+/// What is laid over the room.
+@derive(Eq)
+pub enum Look {
+    Nothing
+    /// The pictures of a note, from the one named by `at`.
+    Pictures { id: str, at: u64 }
+    Review { id: str }
+    /// `videos`, `filter`, `order` or `volume`.
+    Menu { name: str }
+}
+
+/// The tabs over the notes.
+@derive(Copy, Eq, std.Show)
+pub enum Tab { All, Check, Asking, Fixing, Open, Done }
+
+@derive(Eq)
+pub struct List {
+    pub tab: room.Tab = .All
+    pub filter: notes.Filter = notes.Filter {}
+    pub order: notes.Order = .Usual
+}
+
+pub fn Tab.state(t: room.Tab) -> Option<notes.State> {
+    match t { .All => .None, .Check => .Some(.Check), .Asking => .Some(.Asking), .Fixing => .Some(.Fixing), .Open => .Some(.Open), .Done => .Some(.Done) }
+}
+
+/// The notes of one group of the list; those on a reference are a group of their own, for nobody
+/// fixes them.
+pub fn Room.group(r: room.Room, state: notes.State, reference: bool) -> Vec<u64> {
+    [i for i in notes.listed(r.book.notes, state, r.list.filter, r.list.order) if r.book.notes[i].is_reference() == reference]
+}
+
+/// How many of a state there are, whatever the filter.
+pub fn Room.count(r: room.Room, state: notes.State) -> u64 {
+    let n: u64 = 0
+    for note in r.book.notes { if note.state == state && !note.is_reference() { n += 1 } }
+    n
+}
+
+pub fn Room.is_held(r: room.Room, id: str) -> bool { r.held.holds(id) }
+
+/// The notes on the picture now.
+pub fn Room.on_stage(mut r: room.Room) -> Vec<notes.Shown> {
+    if !r.settings.show_notes { return [] }
+    let state = r.list.tab.state()
+    let (path, filter) = (r.tape.path.clone(), r.list.filter.clone())
+    notes.on_stage(r.book.notes, { n => (state.is_none() || state == .Some(n.state)) && n.is_on(path) && filter.takes(n) }, r.sides(), r.tape.t, r.settings.show_reviews, mut r.held)
+}

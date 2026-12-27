@@ -70,7 +70,9 @@ pub fn build_program(t: Toolchain, entry: str, target: str, dev: bool)
     try { std.sys.Fs.make_dir_all(std.path.join(t.root, HALF_BUILT))? } catch {
         std.sys.IoError { kind, .. } => fail stop("cannot make $HALF_BUILT: $kind"),
     }
-    t.run(["build", entry.clone(), if dev { "--dev" } else { "--release" }, "-o", built.clone()])?
+    let words: Vec<str> = ["build", entry.clone(), if dev { "--dev" } else { "--release" }, "-o", built.clone()]
+    if target.ends_with(".wasm") { for word in ["--emit", "cdylib", "--target", "wasm32-unknown-unknown"] { words.push(word.clone()) } }
+    t.run(words)?
     let out = std.path.join(t.root, target)
     publish(t.root, std.path.join(t.root, built), out)?
     let size = try { std.sys.Fs.stat(out)?.len } catch { std.sys.IoError { .. } => 0 }
@@ -97,9 +99,10 @@ priv fn build(t: Toolchain, names: Vec<str>, dev: bool)
 {
     sweep(t.root)
     for p in chosen(t.root, names)? {
-        if p.is_program() {
+        let target = p.target()
+        if !target.is_empty() {
             let stamp = take_stamp(t.root, p.dir)
-            build_program(t, p.entry, "dist/bin/${p.name}.exe", dev)?
+            build_program(t, p.entry, target, dev)?
             write_stamp(t.root, p.name, stamp)?
         } else if !names.is_empty() {
             let why = if p.dir.starts_with(STUDIO) { "part of Blood Studio; run: mc blood studio" } else { "a library; it is built into the programs that use it" }
@@ -114,6 +117,20 @@ priv fn with_folders(verb: str, found: Vec<Package>) -> Vec<str> {
     let args: Vec<str> = [verb.clone()]
     for p in found { args.push(p.dir.clone()) }
     args
+}
+
+/// Blood Studio's desktop program compiles only beside the WebView2 SDK: without it the package is
+/// left out, and refused when it was asked for by name.
+priv fn testable(root: str, names: Vec<str>) -> Vec<Package> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stop } {
+    let found = chosen(root, names)?
+    let sdk = parts(root)[3]
+    let desktop = "$STUDIO/desktop"
+    if !sdk.found && found.any({ p => p.dir == desktop }) {
+        if !names.is_empty() { fail stop("${sdk.name} missing: ${sdk.path}\n  install: ${sdk.install}") }
+        std.sys.Stdio.eprintln("not tested: $desktop (${sdk.name} missing; run: ${sdk.install})")
+        return [p.clone() for p in found if p.dir != desktop]
+    }
+    found
 }
 
 /// The package a finding is in: `packages/x/a.blood:1:2: warning lint[..]` by its folder, and
@@ -157,7 +174,7 @@ priv fn verify(t: Toolchain)
     let failed: Vec<str> = []
     note(try t.run(["check"]), mut failed)
     note(try lint(t, all), mut failed)
-    note(try t.run(with_folders("test", all)), mut failed)
+    note(try t.run(with_folders("test", testable(t.root, [])?)), mut failed)
     note(try build(t, [], false), mut failed)
     note(try build_studio(t), mut failed)
     if parts(t.root)[3].found { note(try build_desktop(t, false), mut failed) } else {
@@ -187,7 +204,7 @@ priv fn setup(root: str, webview2: bool)
 priv fn list(root: str, json: bool) needs { std.sys.Fs, std.sys.Stdio } fails { Stop } {
     let rows: Vec<PackageRow> = [PackageRow {
         name: p.name.clone(), dir: p.dir.clone(), entry: p.entry.clone()
-        program: if p.is_program() { "dist/bin/${p.name}.exe" } else { "" }
+        program: p.target()
     } for p in packages(root)]
     let text = if json { "${std.json.encode_pretty(rows)}\n" } else {
         std.text.join(["${row.name}  ${row.dir}  ${row.entry}\n" for row in rows], "")
@@ -211,7 +228,7 @@ pub fn tool(root: str, args: Vec<str>) -> u8 needs {
         .Check => t.run(["check"])?,
         .Lint(names) => lint(t, chosen(root, names)?)?,
         .Test { names, filter } => {
-            let line = with_folders("test", chosen(root, names)?)
+            let line = with_folders("test", testable(root, names)?)
             if !filter.is_empty() { line.push("-k"); line.push(filter.clone()) }
             t.run(line)?
         },

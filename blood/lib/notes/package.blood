@@ -1,0 +1,10 @@
+/// The notes on a film: what one says, whose turn it is, and what may happen to it next. Pure, so
+/// that the server which keeps them and the app which shows them follow the same rules. A note on
+/// the disk stays a JSON document here: what other programs wrote into it is kept as it was.
+Package {
+    name: "notes"
+    deps: [
+        Dep { name: "ink", source: .Path { path: "../ink" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+    ]
+}

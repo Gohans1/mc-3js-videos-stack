@@ -15,10 +15,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
 
-import { createLiteController } from "../app/lite/store.ts";
 import { noteFreeView, noteSecond, resolveNoteMedia } from "../app/notes/note-card-meta.ts";
 import { createApi } from "../src/api.mjs";
-import { createLiteApi } from "../src/lite-api.mjs";
 import { createNotes, watchNotesFile } from "../src/notes.mjs";
 import { compileTiming } from "../src/timing.mjs";
 
@@ -487,91 +485,13 @@ test("an AI question without text rejects afterData without writing an orphaned 
   }
 });
 
-test("Lite idempotency/offline/delete races, malformed UTF-8 archive restore, SQLite lock, parallel claim, and review/feedback invariants", async (t) => {
-  const mem = () => {
-    const m = new Map();
-    return {
-      get: (k) => m.get(k) ?? null,
-      keys: () => [...m.keys()],
-      set: (k, v) => (m.set(k, v), true),
-      remove: (k) => m.delete(k),
-    };
-  };
+test("malformed UTF-8 archive restore, SQLite lock, parallel claim, and review/feedback invariants", async (t) => {
   const d1 = mkdtempSync(join(tmpdir(), "notes-replay-"));
   t.after(() => rmSync(d1, { recursive: true, force: true }));
   const n1 = createNotes(d1);
   n1.add({ note: { id: "cut1", t: 2, text: "Cut later" }, img: pic("Orig") });
   n1.add({ note: { id: "cut1", t: 2, text: "Replay" }, img: pic("Replay") });
   assert.equal(n1.picture("cut1").toString(), "Orig");
-  const lApi = createLiteApi({ projectDir: d1, notes: n1, page: { dir: d1, html: () => "" } });
-  const keys = [];
-  const client = createLiteController({
-    retryDelayMs: 2,
-    fetchFn: async (u, o) => {
-      const res = await lApi.request(u, o);
-      if (u === "/api/notes/cut1" && o?.method === "POST") {
-        keys.push(new Headers(o.headers).get("idempotency-key"));
-        if (keys.length === 1) throw Error("lost");
-      }
-      return res;
-    },
-  });
-  const [row] = await client.loadNotes();
-  client.answerNote(row, "Yes");
-  await client.whenFlushed();
-  client.answerNote(n1.read()[0], "Yes");
-  await client.whenFlushed();
-  client.dispose();
-  assert.deepEqual(
-    n1.read()[0].asks.map((a) => a.text),
-    ["Yes", "Yes"],
-  );
-  assert.equal(keys[0], keys[1]);
-  assert.notEqual(keys[0], keys[2]);
-
-  const storage = mem();
-  storage.set(
-    "liteUnsentNotes",
-    JSON.stringify([
-      {
-        note: {
-          id: "pend",
-          text: "Draft",
-          t: 1,
-          time: "00:01.000",
-          frame: 30,
-          shot: 0,
-          at: "2026-11-30T00:00:00Z",
-        },
-        crop: "data:image/jpeg;base64,/9j/crop",
-      },
-    ]),
-  );
-  const entered = Promise.withResolvers(),
-    release = Promise.withResolvers();
-  let firstReqs = 0;
-  const cA = createLiteController({
-    storage,
-    fetchFn: async (u, o) => {
-      if (u === "/api/notes" && o?.method === "POST" && ++firstReqs === 1) {
-        entered.resolve();
-        await release.promise;
-        return new Response(null, { status: 413 });
-      }
-      return lApi.request(u, o);
-    },
-  });
-  const cB = createLiteController({ storage, fetchFn: (u, o) => lApi.request(u, o) });
-  const fl = cA.flushNotes();
-  await entered.promise;
-  cB.removeNote((await cB.loadNotes()).find((x) => x.id === "pend"));
-  await cB.whenFlushed();
-  release.resolve();
-  await fl;
-  cA.dispose();
-  cB.dispose();
-  assert.equal(n1.change("pend", { restore: true }).ok, true);
-
   const archive = join(d1, "notes/deleted.jsonl");
   const badRow = { id: "utf1", text: "Orig", t: 1, time: "00:01.000", shot: 0 };
   const dmg = Buffer.from(
@@ -593,11 +513,15 @@ test("Lite idempotency/offline/delete races, malformed UTF-8 archive restore, SQ
   );
   assert.equal(claims.filter((c) => c.ok).length, 1);
 
+  const api2 = createApi(
+    { notes: n1, dir: d1, PUBLIC: d1, stamp: async () => ({ version: "v1" }) },
+    { page: () => "", events: [], send: () => {} },
+  );
   const lock = new Database(join(d1, ".studio/notes-write.sqlite"));
   lock.run("BEGIN IMMEDIATE");
   let busy;
   try {
-    busy = await lApi.request("/api/notes/cut1", {
+    busy = await api2.request("/api/notes/cut1", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ again: "Reply" }),
@@ -608,10 +532,6 @@ test("Lite idempotency/offline/delete races, malformed UTF-8 archive restore, SQ
   }
   assert.equal(busy.status, 503);
 
-  const api2 = createApi(
-    { notes: n1, dir: d1, PUBLIC: d1, stamp: async () => ({ version: "v1" }) },
-    { page: () => "", events: [], send: () => {} },
-  );
   const post2 = (p, b) =>
     api2.request(p, {
       method: "POST",

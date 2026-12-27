@@ -1,0 +1,19 @@
+/// The narration as the film lays it now.
+namespace studio
+
+/// Why the narration is not known, in a few words.
+pub struct NoCues { why: str }
+
+/// What `bun run voice:cues --json` prints for the film `project`.
+pub fn cues(project: str, seconds: u64 = 60) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { NoCues } {
+    let root = (try repo.root()).ok() ?? fail NoCues { why: "this repository was not found" }
+    let cmd = std.sys.command("bun")
+    cmd.args = [js.path.resolve(root, "scripts/voice/cues.ts"), "--json"]
+    cmd.cwd = project.clone()
+    cmd.env = try { .Some(proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?)?) } catch { std.Malformed { .. } => fail NoCues { why: "the environment is not UTF-8" } }
+    cmd.timeout_ns = seconds * 1_000_000_000
+    let done = (try std.sys.Process.run_status(cmd)).ok() ?? fail NoCues { why: "bun could not run" }
+    if done.timed_out { fail NoCues { why: "it took more than $seconds seconds" } }
+    if !(done.status is .Code { code: 0 }) { fail NoCues { why: [line.clone() for line in done.stderr.lines()].get_cloned(0) ?? "it failed" } }
+    std.json.Value.parse(done.stdout) ?? fail NoCues { why: "it wrote no JSON" }
+}

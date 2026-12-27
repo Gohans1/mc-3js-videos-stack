@@ -17,7 +17,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const ALIGN_TS = join(ROOT, "scripts/voice/align.ts");
+const VOICE = join(ROOT, "dist/bin/voice.exe");
 const WORDS_PY = join(ROOT, "scripts/voice/words.py");
 const PYTHON = Bun.which("python") ?? Bun.which("python3") ?? "python";
 
@@ -141,7 +141,7 @@ const makeFilm = (takes = [], opts = {}) => {
 };
 
 const runAlignCli = (cwd, args = [], extraEnv = {}) =>
-  spawnSync(process.execPath, [ALIGN_TS, ...args], {
+  spawnSync(VOICE, ["align", ...args], {
     cwd,
     env: { ...process.env, LIVE_PROJECT: cwd, ...extraEnv },
     encoding: "utf8",
@@ -250,7 +250,7 @@ describe("voice:align preflight, confinement, and caching", () => {
       rmSync(`${a1}.words.json`, { force: true });
       events.length = 0;
       const failRes = await new Promise((done) => {
-        const c = spawn(process.execPath, [ALIGN_TS], {
+        const c = spawn(VOICE, ["align"], {
           cwd: film,
           env: { ...process.env, LIVE_PROJECT: film, ...makeFakePythonEnv("exit0_noop").env },
         });

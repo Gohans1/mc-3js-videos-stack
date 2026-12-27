@@ -1,11 +1,12 @@
 const QUIET_MS = 1000;
 
-function installBench(usable: () => boolean, appReady: () => boolean, quietMs: number) {
+function installBench(screen: () => boolean, usable: () => boolean, appReady: () => boolean, quietMs: number) {
   if (window.top !== window || location.protocol === "about:") return;
   const longTasks: { start: number; duration: number }[] = [];
   const events: { start: number; duration: number; id: number }[] = [];
-  const marks: { fcp: number | null; usable: number | null; appReady: number | null } = {
+  const marks: { fcp: number | null; screen: number | null; usable: number | null; appReady: number | null } = {
     fcp: null,
+    screen: null,
     usable: null,
     appReady: null,
   };
@@ -30,20 +31,20 @@ function installBench(usable: () => boolean, appReady: () => boolean, quietMs: n
       if (e.interactionId) events.push({ start: e.startTime, duration: e.duration, id: e.interactionId });
   }).observe({ type: "event", durationThreshold: 16, buffered: true } as PerformanceObserverInit);
 
-  const seen = { usable: false, appReady: false };
+  const seen = { screen: false, usable: false, appReady: false };
   const poll = () => {
-    for (const [key, pred] of [["usable", usable], ["appReady", appReady]] as const) {
+    for (const [key, pred] of [["screen", screen], ["usable", usable], ["appReady", appReady]] as const) {
       if (seen[key] || !holds(pred)) continue;
       seen[key] = true;
       afterPaint((now) => (marks[key] = now));
     }
-    if (!seen.usable || !seen.appReady) requestAnimationFrame(poll);
+    if (!seen.screen || !seen.usable || !seen.appReady) requestAnimationFrame(poll);
   };
   requestAnimationFrame(poll);
 
   const load = () => {
-    const { fcp, usable, appReady } = marks;
-    if (fcp === null || usable === null || appReady === null) return { marks, done: false as const };
+    const { fcp, screen, usable, appReady } = marks;
+    if (fcp === null || screen === null || usable === null || appReady === null) return { marks, done: false as const };
     let interactive = Math.max(usable, appReady);
     for (const task of longTasks) {
       if (task.start < interactive + quietMs) interactive = Math.max(interactive, task.start + task.duration);
@@ -55,7 +56,7 @@ function installBench(usable: () => boolean, appReady: () => boolean, quietMs: n
       const to = Math.min(task.start + task.duration, interactive);
       tbt += Math.max(0, to - from - 50);
     }
-    return { marks, done: true as const, interactive, tbt, longTasks: longTasks.length };
+    return { marks, done: true as const, interactive, tbt, longTasks: longTasks.length, longestTask: Math.max(0, ...longTasks.map((task) => task.duration)) };
   };
 
   const resetEvents = () => (events.length = 0);
@@ -83,6 +84,7 @@ function installBench(usable: () => boolean, appReady: () => boolean, quietMs: n
             at,
             timedOut: timedOut ? [...pending] : null,
             eventTimingMs: durations.length ? Math.max(...durations) : null,
+            longestTaskMs: Math.max(0, ...longTasks.slice(longBefore).map((t) => t.duration)),
             blockingMs: longTasks.slice(longBefore).reduce((s, t) => s + Math.max(0, t.duration - 50), 0),
           });
         }, 150);
@@ -147,8 +149,8 @@ function installBench(usable: () => boolean, appReady: () => boolean, quietMs: n
   };
 }
 
-export const benchInitScript = (usable: string, appReady: string) =>
-  `(${installBench})(() => (${usable}), () => (${appReady}), ${QUIET_MS});`;
+export const benchInitScript = (screen: string, usable: string, appReady: string) =>
+  `(${installBench})(() => (${screen}), () => (${usable}), () => (${appReady}), ${QUIET_MS});`;
 
 export const PAGE_HELPERS = `
 window.$q = (sel) => document.querySelector(sel);

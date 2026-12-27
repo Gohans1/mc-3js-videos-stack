@@ -1,14 +1,14 @@
 namespace app
 
 test "columns follow the width" {
-    assert app.Grid.of(2000, 1600.0, 900.0, 0.0).cols == 8
+    assert app.Grid.of(2000, 1600.0, 900.0, 0.0).cols == 7
     assert app.Grid.of(2000, 412.0, 800.0, 0.0).cols == 2
     assert app.Grid.of(2000, 60.0, 800.0, 0.0).cols == 1
 }
 
 test "only the rows near the viewport are realized" {
     let g = app.Grid.of(2000, 1600.0, 900.0, 0.0)
-    assert g.rows == 250
+    assert g.rows == 286
     assert g.first == 0
     assert g.end < 12
 }

@@ -1,0 +1,12 @@
+/// A film's narration on disk: the takes of `src/edit.json`, their audio and word timings, where the voice places them, and
+/// the mouth shapes of those a character speaks.
+Package {
+    name: "narration"
+    deps: [
+        Dep { name: "ffmpeg", source: .Path { path: "../ffmpeg" } },
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "repo", source: .Path { path: "../repo" } },
+        Dep { name: "wav", source: .Path { path: "../wav" } },
+    ]
+}

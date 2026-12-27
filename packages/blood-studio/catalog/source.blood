@@ -195,6 +195,7 @@ pub fn redistribute(license: str) -> str {
     if l.contains("cc by") || l.contains("cc-by") || l.contains("creative commons attribution") || l.contains("cc attribution") {
         return "credit"
     }
+    if l.starts_with("minecraft") { return "minecraft" }
     if l.contains("mod") || l.contains("all rights") { return "mod" }
     "unknown"
 }

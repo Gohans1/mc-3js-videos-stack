@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { attachChrome, findChrome, launchChrome, type Browser } from "./cdp";
+import { checkLimits } from "./limits";
 import { METRIC_DEFS, metricDef } from "./metrics";
 import {
   acquireGpuRenderLock,
@@ -32,10 +33,11 @@ const HELP = `Browser benchmark over the DevTools protocol, and a screen-based o
 
   bun packages/blood-studio/perf/bench.ts run [options]
   bun packages/blood-studio/perf/bench.ts compare <baseline.json> <candidate.json> [--min-effect 5] [--min-sessions 5] [--all]
+  bun packages/blood-studio/perf/bench.ts limits <results.json>...   every budget of the app against its median; 1 when one is missed or was not measured
   bun packages/blood-studio/perf/bench.ts calibrate [--target-index 1000] [--attach <endpoint>] [--wait-quiet 300]
 
 run options
-  --target a,b         targets/<name>.ts (default react). Several targets alternate inside each round (A/B).
+  --target a,b         targets/<name>.ts (default blood). Several targets alternate inside each round (A/B).
   --profile pc,pixel6  default both
   --runs 11            measured sessions per target and profile
   --warmup 1           sessions thrown away first
@@ -205,7 +207,7 @@ async function run(values: Record<string, any>) {
   mkdirSync(outDir, { recursive: true });
 
   const targets: Target[] = [];
-  for (const name of String(values.target ?? "react").split(",")) {
+  for (const name of String(values.target ?? "blood").split(",")) {
     const target: Target = (await import(`./targets/${name}.ts`)).default;
     targets.push(values.url ? { ...target, url: values.url, distDir: undefined } : target);
   }
@@ -464,7 +466,9 @@ const [command, ...rest] = positionals;
 if (options.help || !command) console.log(`${HELP}\n\nMetrics\n${METRIC_DEFS.map((d) => `  ${d.match.source} [${d.unit}]: ${d.text}`).join("\n")}`);
 else if (command === "run") await run(options);
 else if (command === "compare") compare(rest, Number(options["min-effect"] ?? 5), Number(options["min-sessions"] ?? 5), Boolean(options.all));
-else if (command === "calibrate") {
+else if (command === "limits") {
+  if (!checkLimits(rest.map((path) => JSON.parse(readFileSync(path, "utf8"))))) process.exitCode = 1;
+} else if (command === "calibrate") {
   await calibrate({
     targetIndex: Number(options["target-index"] ?? 1000),
     attach: options.attach,

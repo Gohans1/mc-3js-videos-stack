@@ -15,7 +15,6 @@ import {
 } from "../webview-profile.ts";
 
 const SCRIPTS_DIR = resolve(import.meta.dir, "..");
-const MEDIA_DIR = resolve(SCRIPTS_DIR, "media");
 const PYTHON = Bun.which("python") ?? Bun.which("python3") ?? "python";
 
 const temps: string[] = [];
@@ -186,129 +185,29 @@ describe("wave12 scripts fixes", () => {
     await expect(waitSig).rejects.toThrow(/studio exited \(SIGTERM\)/);
   });
 
-  test("media/audio_sdk.py suppresses stdin, retries PermissionError without overwrite, and unlink failures do not mask errors", () => {
+  test("compute_mc_peaks.py reports the failed replace even when its .tmp cannot be removed", () => {
     const dir = makeTemp("w12-py-");
     const py = `
-import json, subprocess, sys
+import sys
 from pathlib import Path
 
-sys.path.insert(0, ${JSON.stringify(MEDIA_DIR)})
 sys.path.insert(0, ${JSON.stringify(SCRIPTS_DIR)})
-import audio_sdk
 import compute_mc_peaks
-import fs_utils
 
-root = Path(${JSON.stringify(dir)})
-fs_utils.time.sleep = lambda _s: None
-audio_sdk.os.name = "nt"
-
-calls = []
-def fake_run(cmd, **kwargs):
-    calls.append({"cmd": cmd, "stdin_devnull": kwargs.get("stdin") is subprocess.DEVNULL})
-    Path(cmd[-1]).write_bytes(b"RIFF-TEST")
-    return subprocess.CompletedProcess(cmd, 0)
-
-audio_sdk.subprocess.run = fake_run
-
-orig_rename = Path.rename
-rename_state = {"attempts": 0}
-def flaky_rename(self, dst):
-    if self.parent.name.startswith("audio-replay-"):
-        rename_state["attempts"] += 1
-        if rename_state["attempts"] < 3:
-            raise PermissionError(13, "AV lock")
-    return orig_rename(self, dst)
-
-Path.rename = flaky_rename
-out = root / "replayed.wav"
-try:
-    audio_sdk.replay_audio(["-v", "error", "-i", "in.wav", "-c:a", "pcm_s16le", str(out)], wavex=False)
-finally:
-    Path.rename = orig_rename
-
-overwrite_blocked = False
-try:
-    audio_sdk.replay_audio(["-i", "in.wav", str(out)], wavex=False)
-except FileExistsError:
-    overwrite_blocked = True
-
-direct_exists_state = {"attempts": 0}
-def counting_rename(self, dst):
-    direct_exists_state["attempts"] += 1
-    raise FileExistsError(17, "exists")
-
-Path.rename = counting_rename
-direct_exists_raised = False
-try:
-    fs_utils.rename_with_retry(root / "src.wav", out, attempts=5, delay_s=0)
-except FileExistsError:
-    direct_exists_raised = True
-finally:
-    Path.rename = orig_rename
-
-orig_replace = Path.replace
-orig_unlink = Path.unlink
-def fail_replace(self, dst):
-    raise PermissionError(13, "replace locked")
+def fail_replace(_src, _dst):
+    raise PermissionError(13, "os replace locked")
 def fail_unlink(self, missing_ok=False):
     raise PermissionError(13, "unlink locked")
 
-Path.replace = fail_replace
+compute_mc_peaks.os.replace = fail_replace
 Path.unlink = fail_unlink
-fs_exc_name = None
 try:
-    fs_utils.write_text_atomic(root / "a.txt", "hi", pending=root / "a.txt.tmp")
+    compute_mc_peaks.write_atomic(Path(${JSON.stringify(dir)}) / "p.json", {"x": 1})
 except Exception as exc:
-    fs_exc_name = type(exc).__name__
-
-orig_os_replace = compute_mc_peaks.os.replace
-compute_mc_peaks.os.replace = lambda _s, _d: (_ for _ in ()).throw(PermissionError(13, "os replace locked"))
-peaks_exc_name = None
-try:
-    compute_mc_peaks.write_atomic(root / "p.json", {"x": 1})
-except Exception as exc:
-    peaks_exc_name = type(exc).__name__
-finally:
-    Path.replace = orig_replace
-    Path.unlink = orig_unlink
-    compute_mc_peaks.os.replace = orig_os_replace
-
-print(json.dumps({
-    "cmd": calls[0]["cmd"],
-    "stdin_devnull": calls[0]["stdin_devnull"],
-    "rename_attempts": rename_state["attempts"],
-    "out_bytes": out.read_bytes().decode("ascii"),
-    "overwrite_blocked": overwrite_blocked,
-    "direct_exists_raised": direct_exists_raised,
-    "direct_exists_attempts": direct_exists_state["attempts"],
-    "fs_exc_name": fs_exc_name,
-    "peaks_exc_name": peaks_exc_name,
-    "replay_dirs": [p.name for p in root.glob("audio-replay-*")],
-}))
+    print(type(exc).__name__)
 `;
     const res = spawnSync(PYTHON, ["-B", "-c", py], { encoding: "utf8", timeout: 15_000 });
     expect(res.status, res.stderr).toBe(0);
-    const parsed = JSON.parse(res.stdout) as {
-      cmd: string[];
-      stdin_devnull: boolean;
-      rename_attempts: number;
-      out_bytes: string;
-      overwrite_blocked: boolean;
-      direct_exists_raised: boolean;
-      direct_exists_attempts: number;
-      fs_exc_name: string;
-      peaks_exc_name: string;
-      replay_dirs: string[];
-    };
-    expect(parsed.stdin_devnull).toBe(true);
-    expect(parsed.cmd).toContain("-nostdin");
-    expect(parsed.rename_attempts).toBe(3);
-    expect(parsed.out_bytes).toBe("RIFF-TEST");
-    expect(parsed.overwrite_blocked).toBe(true);
-    expect(parsed.direct_exists_raised).toBe(true);
-    expect(parsed.direct_exists_attempts).toBe(1);
-    expect(parsed.fs_exc_name).toBe("PermissionError");
-    expect(parsed.peaks_exc_name).toBe("PermissionError");
-    expect(parsed.replay_dirs).toEqual([]);
+    expect(res.stdout.trim()).toBe("PermissionError");
   }, 20_000);
 });

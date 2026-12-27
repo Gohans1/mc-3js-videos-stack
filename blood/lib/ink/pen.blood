@@ -1,0 +1,183 @@
+/// What a pointer on the picture means: a tap points at a place, a drag draws. With a tool chosen it
+/// draws that tool; without one the shape is told from the stroke.
+namespace ink
+
+/// A pointer as a host reports it, in pixels from the corner of the picture.
+@derive(Copy)
+pub struct Touch {
+    pub id: i64
+    pub x: f64
+    pub y: f64
+    /// 0 is the left button, a finger or a pen.
+    pub button: i64 = 0
+    /// Which buttons are still down, as bits.
+    pub buttons: i64 = 0
+}
+
+/// What the picture is while a pointer is on it.
+pub struct Paper {
+    pub width: f64
+    pub height: f64
+    /// The time of the film shown.
+    pub t: f64
+    pub sides: ink.Sides
+    pub tool: Option<ink.Kind> = .None
+}
+
+@derive(Copy, Eq)
+priv enum Hold {
+    Nothing
+    /// Down, and not moved far enough to be a stroke.
+    Tap { id: i64, x: f64, y: f64 }
+    /// A stroke without a tool.
+    Sketch { id: i64 }
+    Tool { id: i64 }
+    /// A point of a path, placed when it is let go.
+    Step { id: i64 }
+}
+
+pub struct Pen {
+    priv hold: Hold = .Nothing
+    /// The stroke being drawn.
+    pub live: Option<ink.Mark> = .None
+}
+
+pub fn Pen.new() -> ink.Pen { Pen {} }
+
+/// What the app does after a pointer moved.
+@derive(Eq, Show)
+pub enum Did {
+    Nothing
+    /// A stroke begins: the film stops, and a note opens to hold it.
+    Began
+    /// The live stroke changed or went away.
+    Drew
+    /// The marks of the note are now these.
+    Marked { marks: Vec<ink.Mark> }
+    /// Somebody points at a place.
+    Pinned { at: ink.Point, what: str }
+}
+
+/// How far a pointer goes before it draws, and how long a stroke is at least, in pixels.
+const FAR: f64 = 8.0
+/// How far apart the points of a stroke are.
+const STEP: f64 = 2.0
+
+priv fn place(paper: ink.Paper, x: f64, y: f64) -> ink.Point {
+    if paper.width <= 0.0 || paper.height <= 0.0 { return Point { x: 0.5, y: 0.5 } }
+    Point { x: part(x / paper.width), y: part(y / paper.height) }
+}
+
+/// From 0 to 1, with 4 digits.
+priv fn part(v: f64) -> f64 { js.round(std.num.clamp(v, 0.0, 1.0) * 10000.0) / 10000.0 }
+
+priv fn apart(paper: ink.Paper, a: ink.Point, b: ink.Point) -> f64 {
+    ((a.x - b.x) * paper.width).hypot((a.y - b.y) * paper.height)
+}
+
+priv fn Pen.begin(mut p: ink.Pen, paper: ink.Paper, kind: ink.Kind, at: ink.Point) {
+    p.live = .Some(Mark { kind, t: js.rounded(paper.t, 3), pts: if kind == .Pen { [at] } else { [at, at] } })
+}
+
+/// Whether a stroke or a tap is under way, so that its end belongs to the picture.
+pub fn Pen.holds(p: ink.Pen) -> bool { p.hold != .Nothing }
+
+pub fn Pen.down(mut p: ink.Pen, paper: ink.Paper, touch: ink.Touch) -> ink.Did {
+    if p.hold != .Nothing || touch.button != 0 { return .Nothing }
+    let .Some(tool) = paper.tool else {
+        p.hold = .Tap { id: touch.id, x: touch.x, y: touch.y }
+        return .Nothing
+    }
+    if tool == .Path { p.hold = .Step { id: touch.id }; return .Began }
+    p.hold = .Tool { id: touch.id }
+    p.begin(paper, tool, place(paper, touch.x, touch.y))
+    .Began
+}
+
+priv fn Pen.extend(mut p: ink.Pen, paper: ink.Paper, to: ink.Point) -> ink.Did {
+    let .Some(live) = p.live else { return .Nothing }
+    let mark = live.clone()
+    if mark.kind != .Pen { mark.pts = [mark.pts[0], to] } else {
+        if apart(paper, mark.pts[mark.pts.len() - 1], to) < STEP { return .Nothing }
+        mark.pts.push(to)
+    }
+    p.live = .Some(move mark)
+    .Drew
+}
+
+pub fn Pen.move_to(mut p: ink.Pen, paper: ink.Paper, touch: ink.Touch) -> ink.Did {
+    match p.hold {
+        .Tap { id, x, y } if id == touch.id => {
+            if (touch.x - x).hypot(touch.y - y) <= FAR { return .Nothing }
+            p.hold = .Sketch { id }
+            p.begin(paper, .Pen, place(paper, x, y))
+            let _ = p.extend(paper, place(paper, touch.x, touch.y))
+            .Began
+        }
+        .Sketch { id } | .Tool { id } if id == touch.id => p.extend(paper, place(paper, touch.x, touch.y))
+        _ => .Nothing
+    }
+}
+
+/// The pointer was let go; `marks` are those the note has.
+pub fn Pen.up(mut p: ink.Pen, paper: ink.Paper, touch: ink.Touch, marks: Vec<ink.Mark>) -> ink.Did {
+    match p.hold {
+        .Tap { id, .. } if id == touch.id => {
+            p.hold = .Nothing
+            let at = place(paper, touch.x, touch.y)
+            .Pinned { at, what: paper.sides.at(at) }
+        }
+        .Sketch { id } if id == touch.id => p.finish(paper, marks, true)
+        .Tool { id } if id == touch.id && touch.buttons & 1 == 0 => p.finish(paper, marks, false)
+        .Step { id } if id == touch.id && touch.buttons & 1 == 0 => {
+            p.hold = .Nothing
+            if paper.tool != .Some(ink.Kind.Path) { return .Nothing }
+            .Marked { marks: with_step(marks, js.rounded(paper.t, 3), place(paper, touch.x, touch.y), paper.sides) }
+        }
+        _ => .Nothing
+    }
+}
+
+priv fn Pen.finish(mut p: ink.Pen, paper: ink.Paper, marks: Vec<ink.Mark>, told: bool) -> ink.Did {
+    p.hold = .Nothing
+    let .Some(live) = std.mem.replace(mut p.live, .None) else { return .Nothing }
+    let mark = live.clone()
+    let (first, last) = (mark.pts[0], mark.pts[mark.pts.len() - 1])
+    if apart(paper, first, last) < FAR && !(mark.kind == .Pen && mark.pts.len() > 3) { return .Drew }
+    if told {
+        mark.kind = ink.shape_of([Point { x: at.x * paper.width, y: at.y * paper.height } for at in mark.pts])
+        if mark.kind == .Arrow { mark.pts = [first, last] }
+        if mark.kind == .Box {
+            let (left, right, top, bottom) = bounds(mark.pts)
+            mark.pts = [Point { x: left, y: top }, Point { x: right, y: bottom }]
+        }
+    }
+    let all = marks.clone()
+    all.push(mark.on(paper.sides))
+    .Marked { marks: all }
+}
+
+/// The path of the note with a point at `t`, in place of one that is there already.
+priv fn with_step(marks: Vec<ink.Mark>, t: f64, at: ink.Point, sides: ink.Sides) -> Vec<ink.Mark> {
+    let out = marks.clone()
+    let which = out.find_index { m => m.kind == .Path } ?? out.len()
+    if which == out.len() { out.push(Mark { kind: .Path, t, pts: [] }) }
+    let path = out[which].clone()
+    let k: u64 = 0
+    while k < path.ts.len() && path.ts[k] < t - SAME { k += 1 }
+    if k < path.ts.len() && (path.ts[k] - t).abs() <= SAME { path.pts[k] = at } else {
+        let _ = try path.pts.insert(k, at)
+        let _ = try path.ts.insert(k, t)
+    }
+    path.t = path.ts[0]
+    out[which] = path.on(sides)
+    out
+}
+
+/// The pointer was taken away, or the window lost it. Nothing of the stroke stays.
+pub fn Pen.cancel(mut p: ink.Pen) -> ink.Did {
+    p.hold = .Nothing
+    if p.live.is_none() { return .Nothing }
+    p.live = .None
+    .Drew
+}

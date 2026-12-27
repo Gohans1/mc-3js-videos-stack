@@ -1,0 +1,135 @@
+/// `mc camera-lab:bake-dances`: samples the TypeScript dances through `scripts/sample-dances.ts`,
+/// then writes the DNC1 files, public/dances.json and src/dances/catalog.generated.ts.
+namespace camera_lab
+
+const BAKE_HELP: str = """
+    Bake the dance clips of packages/camera-
+      mc camera-lab:bake-dances
+    """
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SampleDance {
+    id: str
+    kind: str
+    title: str
+    name: str
+    aliases: Vec<str>
+    tier: str
+    mood: str
+    tags: Vec<str>
+    signature_moves: str
+    duration_sec: f64
+    fps: u64
+    frames: u64
+    @std.Json(rename: "loop") looping: bool
+    bpm: Option<f64> = .None
+    pops: str
+    pops_found: Vec<str>
+    hips: Vec<f64>
+    quats: Vec<f64>
+    credit: DanceCredit
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct Sample {
+    bone_count: u64
+    dances: Vec<SampleDance>
+}
+
+pub const DNC1_MAGIC: u32 = 0x31434e44u32
+pub const DNC1_VERSION: u16 = 1u16
+pub const DNC1_HEADER_BYTES: u64 = 24u64
+
+pub fn encode_dnc1(dance: SampleDance, bone_count: u64) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(DNC1_HEADER_BYTES + dance.frames * 3u64 * 4u64 + bone_count * dance.frames * 4u64 * 2u64)
+    out.push_u32_le(DNC1_MAGIC)
+    out.push_u16_le(DNC1_VERSION)
+    out.push_u16_le(bone_count.to_u16())
+    out.push_u32_le(dance.frames.to_u32())
+    out.push_u32_le(dance.fps.to_f32().to_bits())
+    out.push_u32_le(dance.duration_sec.to_f32().to_bits())
+    out.push_u32_le(0u32)
+    for v in dance.hips { out.push_u32_le(v.to_f32().to_bits()) }
+    for v in dance.quats {
+        let clamped = std.f64.clamp(v, -1.0, 1.0)
+        let q = std.f64.round(clamped * 32767.0).to_i16()
+        out.push_u16_le(q.to_u16())
+    }
+    out.into_vec()
+}
+
+priv fn sample_dances(pkg: str) -> str needs {
+    std.sys.Process, proc.Kernel
+} fails { args.Halt } {
+    let cmd = proc.inherit("bun", ["scripts/sample-dances.ts"])
+    cmd.cwd = pkg.clone()
+    cmd.stdout = .Capture
+    let out = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot run sample-dances.ts: $kind\n" } }
+    if proc.exit_code(out.status) != 0 {
+        fail args.Halt { code: proc.exit_code(out.status), err: "sample-dances.ts failed\n" }
+    }
+    out.stdout
+}
+
+fn bake_dances(argv: Vec<str>) -> () needs {
+    proc.Kernel, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio
+} fails { args.Halt, std.sys.IoError } {
+    let _ = args.read(args.Rules { help: BAKE_HELP, options: [], words: .Some(0) }, argv)?
+    let pkg = package_dir()?
+    let raw = sample_dances(pkg)?
+    let sample = try { std.json.decode<Sample>(raw)? } catch {
+        std.json.Bad { .. } => fail args.Halt { code: 1, err: "sample-dances.ts printed invalid JSON\n" },
+    }
+    let dances_dir = js.path.join(pkg, "public/dances")
+    std.sys.Fs.make_dir_all(dances_dir) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot make $dances_dir: $kind\n" } }
+    let catalog: Vec<DanceMeta> = []
+    for dance in sample.dances {
+        if !dance.pops_found.is_empty() {
+            let list = std.text.join(dance.pops_found, ", ")
+            if dance.pops == "fatal" {
+                fail args.Halt { code: 1, err: "Rotational pops detected in \"${dance.id}\": $list\n" }
+            }
+            std.sys.Stdio.eprintln("${dance.id}: source mocap spikes kept as the film plays them: $list")
+        }
+        let bytes = encode_dnc1(dance, sample.bone_count)
+        let hash = files.sha256(bytes)
+        let short_hash = hash[..10].clone()
+        let bin_bytes = bytes.len()
+        let bin_path = js.path.join(dances_dir, "${dance.id}.bin")
+        std.sys.Fs.write_atomic(bin_path, bytes) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot write $bin_path: $kind\n" } }
+        catalog.push(DanceMeta {
+            id: dance.id.clone()
+            kind: dance.kind.clone()
+            title: dance.title.clone()
+            name: dance.name.clone()
+            aliases: dance.aliases.clone()
+            tier: dance.tier.clone()
+            mood: dance.mood.clone()
+            tags: dance.tags.clone()
+            signature_moves: dance.signature_moves.clone()
+            duration_sec: dance.duration_sec
+            fps: dance.fps
+            frames: dance.frames
+            looping: dance.looping
+            bpm: dance.bpm
+            hash: short_hash.clone()
+            bin_bytes
+            credit: dance.credit.clone()
+        })
+        let kb = std.text.fmt_f64_fixed(js.rounded(bin_bytes.to_f64() / 1024.0, 1), 1)
+        if dance.id == "dance-outro" {
+            std.sys.Stdio.write_out("baked dance-outro      | ${dance.frames}f @ ${dance.fps}fps | $kb KB | hash=$short_hash\n")?
+        } else {
+            std.sys.Stdio.write_out("baked ${js.text.pad_end(dance.id, 16)} | tier=${dance.tier} | ${dance.frames}f @ ${dance.fps}fps | $kb KB | pops=0 | hash=$short_hash\n")?
+        }
+    }
+    let manifest = DancesManifest { version: 1u64, count: catalog.len(), bone_count: sample.bone_count, dances: catalog.clone() }
+    let manifest_path = js.path.join(pkg, "public/dances.json")
+    files.write(manifest_path, "${js.stringify(manifest, 2) ?? ""}\n") catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot write $manifest_path: $kind\n" } }
+    let ts_path = js.path.join(pkg, "src/dances/catalog.generated.ts")
+    let ts = "import type { DanceMeta } from \"../domains/types\";\n\nexport const DEFAULT_DANCE_ID = \"default\";\n\nexport const DANCE_CATALOG: readonly DanceMeta[] = ${js.stringify(catalog.clone(), 2) ?? ""};\n\nexport const DANCE_BY_ID: Readonly<Record<string, DanceMeta>> = Object.fromEntries(\n  DANCE_CATALOG.map((d) => [d.id, d]),\n);\n"
+    files.write(ts_path, ts) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot write $ts_path: $kind\n" } }
+    std.sys.Stdio.write_out("wrote ${catalog.len()} dances -> $dances_dir, $manifest_path, $ts_path\n")?
+}

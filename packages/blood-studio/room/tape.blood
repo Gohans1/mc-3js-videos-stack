@@ -1,0 +1,205 @@
+/// The video that is shown, and where it stands.
+namespace room
+
+@derive(Copy, Eq, std.Show)
+pub enum Show {
+    /// No video is chosen.
+    Nothing
+    /// The server may be making a light copy, which can take a while.
+    Preparing
+    Loading
+    Ready
+    Broken
+}
+
+pub struct Tape {
+    pub show: room.Show = .Nothing
+    /// The path of the video; empty when there is none.
+    pub path: str = ""
+    priv version: str = ""
+    /// Where it starts in the film.
+    pub start: f64 = 0.0
+    /// A light copy exists, and it is the one that plays.
+    pub has_light: bool = false
+    pub light: bool = false
+    /// The moment of the film.
+    pub t: f64 = 0.0
+    /// Its own length and size; 0 until it shows.
+    pub duration: f64 = 0.0
+    pub width: f64 = 0.0
+    pub height: f64 = 0.0
+    pub playing: bool = false
+    pub waiting: bool = false
+    pub rate: f64 = 1.0
+    priv turn: u64 = 0
+    /// It goes on playing once it shows.
+    priv resume: bool = false
+    /// Where it failed last, and that the film is being read again because of it.
+    priv failed_at: Option<f64> = .None
+    pub reading_again: bool = false
+}
+
+/// How far a video that failed must come before a new failure is worth another try.
+const PROGRESS: f64 = 1.0
+/// The end of a video, from where it plays from its start again.
+const TAIL: f64 = 0.02
+
+pub fn rates() -> Vec<f64> { [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0] }
+
+/// The second of a video that starts at `start` of the film, and whether it has that moment at all.
+pub fn in_video(t: f64, start: f64, duration: f64) -> (f64, bool) {
+    let raw = t - start
+    if raw < -0.0001 { return (0.0, false) }
+    if duration > 0.0 && raw > duration + 0.0001 { return (std.num.max(0.0, duration - 0.01), false) }
+    let kept = if duration > 0.0 { std.num.clamp(raw, 0.0, duration) } else { std.num.max(raw, 0.0) }
+    (js.round(kept * 1000000.0) / 1000000.0, true)
+}
+
+/// Its end in the film; 0 when nobody knows.
+pub fn Tape.end(p: room.Tape) -> f64 { if p.duration > 0.0 { p.start + p.duration } else { 0.0 } }
+
+priv fn Room.load(mut r: room.Room, light: bool) {
+    r.tape.turn += 1
+    r.tape.show = .Loading
+    r.tape.light = light
+    r.tape.playing = false
+    r.tape.waiting = false
+    let (at, _) = room.in_video(r.tape.t, r.tape.start, r.tape.duration)
+    r.orders.push(.Load {
+        turn: r.tape.turn, film: r.id.clone(), path: r.tape.path.clone(), version: r.tape.version.clone(), light, at, rate: r.tape.rate, volume: r.loudness()
+    })
+}
+
+pub fn Room.loudness(r: room.Room) -> f64 { if r.settings.muted { 0.0 } else { r.settings.volume } }
+
+/// Takes a video of the film, at a moment of it, or at its start.
+pub fn Room.take_video(mut r: room.Room, i: u64, t: Option<f64>) {
+    let v = r.videos[i].clone()
+    r.tape = Tape { path: v.path.clone(), version: v.version(), start: v.start, t: t ?? v.start, turn: r.tape.turn, rate: r.tape.rate, failed_at: r.tape.failed_at, resume: r.tape.resume }
+    r.tape.show = .Preparing
+    r.orders.push(.Prepare { film: r.id.clone(), path: v.path.clone(), version: r.tape.version.clone() })
+    if !r.settings.light { r.load(false) }
+}
+
+/// The answer to `Prepare`.
+pub fn Room.prepared(mut r: room.Room, path: str, version: str, ready: bool) {
+    if path != r.tape.path || version != r.tape.version { return }
+    r.tape.has_light = ready
+    if r.tape.show == .Preparing { r.load(ready) }
+}
+
+/// The whole video in place of its light copy, or the other way round. The choice stays.
+pub fn Room.use_light(mut r: room.Room, light: bool) {
+    r.settings.light = light
+    r.orders.push(.Settings { settings: r.settings })
+    if r.tape.path.is_empty() || r.tape.show == .Broken { return }
+    if light && !r.tape.has_light { return }
+    r.tape.failed_at = .None
+    r.load(light)
+}
+
+pub fn Room.shows(mut r: room.Room, width: f64, height: f64, duration: f64) {
+    r.tape.width = width
+    r.tape.height = height
+    r.tape.duration = duration
+    r.tape.show = .Ready
+    r.tape.waiting = false
+    let (at, _) = room.in_video(r.tape.t, r.tape.start, duration)
+    r.tape.t = r.tape.start + at
+    if r.tape.resume && at < duration - TAIL { r.orders.push(.Play) }
+    r.tape.resume = false
+}
+
+/// The file could not be played: the light copy gives way to the whole one, and the whole one is
+/// taken once more after the film was read again, for it may have been made anew.
+pub fn Room.video_failed(mut r: room.Room) {
+    let (was_playing, light) = (r.tape.playing || r.tape.resume, r.tape.light)
+    r.tape.playing = false
+    r.tape.waiting = false
+    if light {
+        r.tape.has_light = false
+        r.tape.resume = was_playing
+        r.load(false)
+        return
+    }
+    let is_stuck = if r.tape.failed_at is .Some(at) { (at - r.tape.t).abs() < PROGRESS } else { false }
+    if is_stuck {
+        r.tape.show = .Broken
+        r.tape.resume = false
+        return
+    }
+    r.tape.failed_at = .Some(r.tape.t)
+    r.tape.resume = was_playing
+    r.tape.show = .Loading
+    r.tape.reading_again = true
+    r.read()
+}
+
+/// The videos of the film were read: keeps the one that shows, unless its file is another now.
+pub fn Room.renew_video(mut r: room.Room, first: str) {
+    let again = std.mem.replace(mut r.tape.reading_again, false)
+    let kept = r.videos.find_index { v => v.path == r.tape.path }
+    if kept is .Some(i) && !r.tape.path.is_empty() {
+        let same = r.videos[i].version() == r.tape.version
+        if same && !again && r.tape.show != .Broken { return }
+        r.take_video(i, .Some(r.tape.t))
+        return
+    }
+    let next = r.videos.find_index { v => v.path == first }
+    if next is .Some(i) { r.tape.resume = false; r.tape.failed_at = .None; r.take_video(i, .None) } else if !r.tape.path.is_empty() {
+        r.orders.push(.Unload)
+        r.tape = Tape { turn: r.tape.turn + 1, rate: r.tape.rate }
+    }
+    // The video it was written on is gone: a new note goes on with the one that shows.
+    if r.writer.is_new() { r.writer.path = r.tape.path.clone() }
+}
+
+pub fn Room.seek(mut r: room.Room, t: f64) {
+    if r.tape.path.is_empty() { return }
+    let (at, _) = room.in_video(t, r.tape.start, r.tape.duration)
+    r.tape.t = r.tape.start + at
+    if r.tape.show == .Ready || r.tape.show == .Loading { r.orders.push(.Seek { to: at }) }
+}
+
+pub fn Room.play(mut r: room.Room) {
+    if r.tape.show != .Ready { return }
+    if r.tape.duration > 0.0 && r.tape.t - r.tape.start >= r.tape.duration - TAIL { r.seek(r.tape.start) }
+    r.tape.playing = true
+    r.orders.push(.Play)
+}
+
+pub fn Room.pause(mut r: room.Room) {
+    r.tape.resume = false
+    if !r.tape.playing { return }
+    r.tape.playing = false
+    r.orders.push(.Pause)
+}
+
+/// What the video shows; for a comparison that does not say how it was made, told from its size.
+pub fn Room.sides(r: room.Room) -> ink.Sides {
+    let .Some(i) = r.videos.find_index { v => v.path == r.tape.path } else { return ink.Sides { category: "render", layout: "single" } }
+    let v: view protocol.Video = r.videos[i]
+    let known = v.layout_exact || r.tape.width <= 0.0 || r.tape.height <= 0.0
+    ink.Sides { category: v.category.clone(), layout: if known { v.layout.clone() } else { ink.layout_of(v.category, r.film.ratio, r.tape.width, r.tape.height) } }
+}
+
+/// Width and height of the picture; as the film would have it until the video says so.
+pub fn Room.shape(r: room.Room) -> (f64, f64) {
+    if r.tape.width > 0.0 && r.tape.height > 0.0 { return (r.tape.width, r.tape.height) }
+    let (w, h) = ink.sides_of(r.film.ratio)
+    match r.sides().layout { "hstack" => (w * 2.0, h * 1.06), "vstack" => (w, h * 2.12), _ => (w, h) }
+}
+
+const HEX: str = "0123456789ABCDEF"
+
+/// Where the server has the video that shows.
+pub fn Room.video_address(r: room.Room) -> str {
+    let path = ""
+    for i in 0..r.tape.path.len() {
+        let b = r.tape.path.byte(i)
+        let plain = b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '.' || b == '-' || b == '_' || b == '/'
+        let (high, low) = ((b / 16).to_u64(), (b % 16).to_u64())
+        if plain { path.push(r.tape.path[i..i + 1]) } else { path.push("%${HEX[high..high + 1]}${HEX[low..low + 1]}") }
+    }
+    "api/films/${r.id}/video?path=$path"
+}

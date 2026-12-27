@@ -21,8 +21,7 @@ const DUAL_HELP: str = """
     Reports each branch at 10, combined exposure across two blocks (up to 24 slots), keyword order retention,
     filter leakage, missing targets/cache, latency and kind/language groups. Metadata labels are not listening judgments.
     --out preserves completed reports; incomplete reports resume using their .jsonl checkpoint and the same catalog/cases;
-    failed or uncached rows retry. Each run stops within --max-seconds (1–3600); --max-requests is 1–5000 and counts
-    every OpenFilm category a live case may ask, saved answers too.
+    failed or uncached rows retry. Each run stops within --max-seconds (1–3600); --max-requests is 1–5000.
     Cache: MC_FIND_CACHE or .studio/openfilm-search.sqlite. Catalog: MC_VAULT_ROOT/MC_VAULT_EXTERNAL.
     --plan prints corpus/case counts without queries or writes. Reports and cache remain local; no asset uploads.
     """

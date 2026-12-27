@@ -171,13 +171,13 @@ describe("setup_optics, optics.json & shader studies", () => {
     const written = writeGlslStudiesIndex(studiesDir);
     expect(JSON.parse(readFileSync(join(studiesDir, "index.json"), "utf8"))).toEqual(written);
 
-    const shaderScript = join(REPO_ROOT, "scripts", "shader.ts");
-    const helpRes = spawnSync(process.execPath, [shaderScript, "--help"], { cwd: REPO_ROOT, encoding: "utf8", timeout: 20_000 });
+    const mc = join(REPO_ROOT, "dist", "bin", "mc.exe");
+    const helpRes = spawnSync(mc, ["shader", "--help"], { cwd: REPO_ROOT, encoding: "utf8", timeout: 20_000 });
     expect(helpRes.status).toBe(0);
     expect(helpRes.stdout).toContain("studies");
 
     const emptyVault = mkTemp("shader-missing-vault-");
-    const missRes = spawnSync(process.execPath, [shaderScript, "studies", "list"], {
+    const missRes = spawnSync(mc, ["shader", "studies", "list"], {
       cwd: REPO_ROOT,
       env: { ...process.env, MC_VAULT_ROOT: emptyVault },
       encoding: "utf8",

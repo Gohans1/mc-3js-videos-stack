@@ -1,0 +1,113 @@
+/// The programs that films name in their `package.json` and that are gone, and the command that
+/// does their work. Removing such a program adds its row here and its line in
+/// `docs/port/removed-names.md`.
+namespace films_commands
+
+priv struct Moved {
+    /// The file it was, from the repository's root.
+    old: str
+    /// The command of `mc`.
+    name: str
+}
+
+/// Sorted by `old`.
+priv fn moved() -> Vec<Moved> {
+    [
+        Moved { old: "packages/live-studio/skills.mjs", name: "skills" },
+        Moved { old: "packages/live-studio/src/lite.mjs", name: "studio:lite" },
+        Moved { old: "scripts/asset-search.ts", name: "assets:semantic" },
+        Moved { old: "scripts/baku.ts", name: "baku" },
+        Moved { old: "scripts/gap.ts", name: "gap" },
+        Moved { old: "scripts/media.mjs", name: "media" },
+        Moved { old: "scripts/real-asset.ts", name: "real-asset" },
+        Moved { old: "scripts/real-cast.ts", name: "real-cast" },
+        Moved { old: "scripts/shader.ts", name: "shader" },
+        Moved { old: "scripts/sound/get_sfx.py", name: "sfx:get" },
+        Moved { old: "scripts/timeline_fmt.ts", name: "timeline:fmt" },
+        Moved { old: "scripts/tools/bake-map.py", name: "tools:map" },
+        Moved { old: "scripts/tools/bake-physics.ts", name: "tools:physics" },
+        Moved { old: "scripts/tools/bake-trees.ts", name: "tools:trees" },
+        Moved { old: "scripts/voice/align.ts", name: "voice:align" },
+        Moved { old: "scripts/voice/gen.ts", name: "voice:gen" },
+        Moved { old: "scripts/voice/lips.ts", name: "voice:lips" },
+        Moved { old: "scripts/voice/tighten.py", name: "voice:tighten" },
+    ]
+}
+
+/// How a film reaches a file of the repository: `../../` from `films/<name>`, or the package's link.
+priv fn spellings(old: str) -> Vec<str> {
+    let studio = "packages/live-studio/"
+    let all = ["../../$old"]
+    if old.starts_with(studio) { all.push("node_modules/live-studio/${old[studio.len()..]}") }
+    all
+}
+
+const RUNNERS: [str; 4] = ["bun", "python", "python3", "node"]
+
+/// `line` with each call of a program that is gone replaced by its command, all else as typed.
+priv fn moved_line(line: str, table: Vec<Moved>) -> str {
+    let words = line.split(" ")
+    let out: Vec<str> = []
+    for word in words {
+        let name: Option<str> = .None
+        let bare = word.replace("\"", "").replace("\\", "/")
+        for row in table { if spellings(row.old).contains(bare) { name = .Some(row.name.clone()) } }
+        if name is .Some(command) {
+            let at = runner_of(out)
+            if at is .Some(i) {
+                out.truncate(i)
+                out.push("../../dist/bin/mc.exe")
+                out.push(command)
+                continue
+            }
+        }
+        out.push(word.clone())
+    }
+    std.text.join(out, " ")
+}
+
+/// Where the runner before the next word stands, its own flags between: `python -u FILE`.
+priv fn runner_of(before: Vec<str>) -> Option<u64> {
+    let i = before.len()
+    while i > 0 {
+        i -= 1
+        if RUNNERS.any({ name => name == before[i] }) { return .Some(i) }
+        if !before[i].starts_with("-") { return .None }
+    }
+    .None
+}
+
+/// The gone programs `line` still names.
+priv fn left_in(line: str, table: Vec<Moved>) -> Vec<str> {
+    let shown = line.replace("\\", "/")
+    [row.old.clone() for row in table if spellings(row.old).any { path => shown.contains(path) }]
+}
+
+test "a call becomes the command and keeps its words" {
+    let t = moved()
+    let cases: Vec<(str, str)> = [
+        ("bun ../../packages/live-studio/skills.mjs", "../../dist/bin/mc.exe skills")
+        ("bun node_modules/live-studio/skills.mjs get core --ref film", "../../dist/bin/mc.exe skills get core --ref film")
+        ("python -u ../../scripts/asset-search.ts \"a  b\" && bun x.ts", "../../dist/bin/mc.exe assets:semantic \"a  b\" && bun x.ts")
+        ("bun x.ts && bun \"../../scripts/asset-search.ts\"", "bun x.ts && ../../dist/bin/mc.exe assets:semantic")
+        ("bun node_modules/live-studio/wrong-place.mjs setup", "bun node_modules/live-studio/wrong-place.mjs setup")
+        ("bun ./skills.mjs", "bun ./skills.mjs")
+        ("cat ../../scripts/asset-search.ts", "cat ../../scripts/asset-search.ts")
+    ]
+    for c in cases { assert moved_line(c.0, t) == c.1 }
+    assert left_in("cat ../../scripts/asset-search.ts", t) == ["scripts/asset-search.ts"]
+    assert left_in("bun ./skills.mjs", t).is_empty()
+}
+
+test "every row is gone from the repository and written down for film makers" {
+    provide { std.sys.Host } {
+        let root = repo.root()?
+        let book = files.read(js.path.resolve(root, "docs/port/removed-names.md"))?
+        let rows = moved()
+        for i in 0..rows.len() {
+            assert i == 0 || rows[i - 1].old < rows[i].old
+            assert !(std.sys.Fs.exists(js.path.resolve(root, rows[i].old)) ?? true)
+            assert book.contains("| `${rows[i].old}` | `dist/bin/mc.exe ${rows[i].name}` |")
+        }
+    }
+}

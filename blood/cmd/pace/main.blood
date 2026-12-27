@@ -1,0 +1,160 @@
+/// `mc pace [video] [--hold S]`.
+namespace pace
+
+const HELP: str = """
+    How the film moves: how long each shot runs, and every stretch where the picture holds still, with what the
+    planned narration says over it. Use a current whole-film render. Use reference study for other files.
+      bun run pace                         renders/draft_video.mp4, with renders/cuts.json
+      bun run pace renders/final_video.mp4 the whole final
+      bun run pace --hold 12               call a hold from 12 s with no new picture (default 8: twice the 4 s average shot
+                                           of popular films since 2000; in a Short 5, twice their 2.5 s)
+    A Short (package.json "live-studio".ratio "9:16") is read against Shorts: their shot lengths and its first 3 s.
+    A new picture is a cut, or a third of the frame looking different from the last new picture (a slow pan adds up).
+    Measures only: exit 0 once measured, whatever it finds (a long hold can be the point); 1 on a decode error; 2 when the full render or current cut context is unavailable.
+    Why these numbers: bun run skills get core --ref review.
+    """
+
+const FPS: u64 = 10
+/// The width pictures are compared at.
+const WIDTH: u64 = 64
+
+/// What the command reads before it measures.
+priv struct Ask {
+    project: str
+    /// As typed.
+    shown: str
+    file: str
+    hold: f64
+    short: bool
+    cuts: Vec<f64>
+}
+
+priv fn stop(code: u8, why: str) -> args.Halt { args.Halt { code, err: "$why\n" } }
+
+priv fn is_file(path: str) -> bool needs { std.sys.Fs } {
+    let there = std.sys.Fs.exists(path) ?? false
+    there && (try std.sys.Fs.list(path)) is .Err(_)
+}
+
+priv fn is_short(project: str) -> bool needs { std.sys.Fs } fails { args.Halt } {
+    let doc = try { std.json.Value.parse(files.read(js.path.resolve(project, "package.json"))?)? } catch {
+        std.sys.IoError { kind, .. } => fail stop(1, "cannot read package.json: ${kind.message()}"),
+        std.Malformed { .. } => fail stop(1, "package.json is not UTF-8"),
+        bad => fail stop(1, "package.json is not valid JSON (${bad.format()}): fix it, bun run check says where"),
+    }
+    js.json.str(js.json.get(doc, "live-studio"), "ratio") == Option.Some("9:16")
+}
+
+/// Whether ffprobe finds a moving picture in the file.
+priv fn is_video(file: str) -> bool needs { std.sys.Clock, std.sys.Process } {
+    let read: Option<std.json.Value> = try ffmpeg.probe(file, ["-select_streams", "V:0", "-show_entries", "stream=r_frame_rate,avg_frame_rate:format=format_name"], 30)
+    let facts = read ?? return false
+    let .List { items } = js.json.get(facts, "streams") else { return false }
+    let form = js.json.str(js.json.get(facts, "format"), "format_name") ?? ""
+    items.len() > 0 && !form.starts_with("image2") && !form.ends_with("_pipe")
+}
+
+priv fn read_ask(given: args.Given) -> Ask
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt }
+{
+    let project = film.need(given.film) catch { film.Stop { code, message } => fail stop(code, message) }
+    let short = is_short(project)?
+    let hold = if given.value("--hold") is .Some(text) { args.number("--hold", text, args.Range { min: 1.0 })? } else if short { 5.0 } else { 8.0 }
+    let shown = given.words.get_cloned(0) ?? "renders/draft_video.mp4"
+    let file = js.path.resolve(project, shown)
+    if !is_file(file) { fail stop(2, "no video $shown: bun run render clip makes renders/draft_video.mp4") }
+    let made = studio.render_context(project, file)
+    if made.trouble is .Some(why) { fail stop(1, why) }
+    if made.kind() is .Some(part) {
+        fail stop(2, "$shown is a $part of the film; pace measures the whole film: bun run pace renders/draft_video.mp4 (framecheck and sheet read a $part)")
+    }
+    if js.path.name(file) == "youtube_preview.mp4" {
+        fail stop(2, "$shown is deliver's re-encode of a stretch, from its own second 0; pace measures the whole film: bun run pace renders/draft_video.mp4")
+    }
+    if !is_video(file) { fail stop(2, "$shown is no video: give it a render's mp4, as renders/draft_video.mp4") }
+    if !made.is_render() { fail stop(2, "$shown has no film timeline context: bun run reference study \"$shown\" measures the file itself") }
+    if made.why_stale() is .Some(why) { fail stop(2, "STALE: $why\nTo inspect this file as it is: bun run sheet \"$shown\" overview") }
+    let cuts = made.cut_times() ?? fail stop(if js.json.str(made.cuts, "status") == Option.Some("invalid") { 1 } else { 2 }, js.json.str(made.cuts, "reason") ?? "")
+    Ask { project, shown, file, hold, short, cuts }
+}
+
+/// The film's pictures in grey, `WIDTH` wide, `FPS` a second, and the size of one. The bars below a render that is
+/// taller than its film are cut away.
+priv fn pictures(ask: Ask) -> (Vec<u8>, u64) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    let (tall, height): (str, u64) = if ask.short { ("16/9", 114) } else { ("9/16", 36) }
+    let filter = "fps=$FPS,crop=iw:min(ih\\,trunc(iw*$tall/2)*2):0:0,scale=$WIDTH:$height:flags=area,format=gray"
+    let done = ffmpeg.run("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-i", ask.file.clone(), "-map", "0:V:0", "-vf", filter, "-f", "rawvideo", "-"], 600)?
+    let size = WIDTH * height
+    let all = done.out
+    all.truncate(all.len() / size * size)
+    (all, size)
+}
+
+/// The words the narration plans to say, or a line on why they are not known. 
+priv fn words_of(project: str) -> (Vec<Word>, Option<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let doc = studio.cues(project) catch { studio.NoCues { why } => return ([], .Some("narration not read ($why): the holds are said without it; bun run voice:cues says why")) }
+    for no in ["voiceOff", "voiceMuted", "audioFault"] {
+        let v = js.json.get(doc, no)
+        if !(v is .Null || v is .Bool(false)) { return ([], .None) }
+    }
+    let out: Vec<Word> = []
+    let .List { items: lines } = js.json.get(doc, "lines") else { return ([], .None) }
+    for i in 0..lines.len() {
+        let .List { items } = js.json.get(lines.get(i), "words") else { continue }
+        for k in 0..items.len() {
+            let w = items.get(k)
+            out.push(Word { w: js.json.str(w, "w") ?? "", s: js.json.number(w, "s") ?? 0.0, e: js.json.number(w, "e") ?? 0.0 })
+        }
+    }
+    (out, .None)
+}
+
+/// Ends the job in the Studio and answers the halt that says why.
+priv fn ended(job: studio.Job, shown: str, why: str) -> args.Halt needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process } {
+    let _ = job.end("Could not measure pace of $shown", studio.About { level: .Some(.Fail) })
+    stop(1, why)
+}
+
+/// Measures the film and answers what to print.
+priv fn answer(argv: Vec<str>) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { args.Halt }
+{
+    let given = args.read(args.Rules { help: HELP, options: ["--hold S"], words: .Some(1) }, argv)?
+    let ask = read_ask(given)?
+    let job = studio.start(ask.project, "pace", "Measuring the pace of ${ask.shown}")
+    let (frames, size) = pictures(ask) catch { f => {
+        let said = f.said.trim()
+        fail ended(job, ask.shown, "ffmpeg could not read ${ask.shown}: ${if said.is_empty() { f.text() } else { said.clone() }}")
+    } }
+    if frames.is_empty() { fail ended(job, ask.shown, "${ask.shown} has no frames to measure: bun run render clip makes it again") }
+    let (words, why) = words_of(ask.project)
+    let out = ""
+    if !words.is_empty() { out.push("Words are planned narration from voice:cues. Check the encoded audio separately.\n") }
+    if why is .Some(line) { out.push("$line\n") }
+    let length = (frames.len() / size).to_f64() / FPS.to_f64()
+    out.push("pace of ${ask.shown}, ${s2(length)} s heard\n")
+    let news = new_pictures(frames, size, FPS.to_f64(), ask.cuts)
+    let every = s2(length / news.len().to_f64())
+    let holds = [g for g in stills(news, length) if g.len() >= ask.hold]
+    for line in report(Measured { length, cuts: ask.cuts.clone(), news, words, hold: ask.hold, short: ask.short }) { out.push("$line\n") }
+    let hold = js.number(ask.hold)
+    let _ = if holds.is_empty() {
+        job.end("Pace of ${ask.shown}: a new picture every $every s, no hold of $hold s", studio.About { level: .Some(.Ok) })
+    } else {
+        job.end("Pace of ${ask.shown}: ${holds.len()} hold${if holds.len() > 1 { "s" } else { "" }} of $hold s or more with no new picture", studio.About {
+            level: .Some(.Warn)
+            marks: [studio.Mark { at: g.a, to: .Some(g.b), say: "HOLD ${js.fixed(g.len(), 1)} s" } for g in holds]
+        })
+    }
+    out
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(answer(std.os.args())?)?
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

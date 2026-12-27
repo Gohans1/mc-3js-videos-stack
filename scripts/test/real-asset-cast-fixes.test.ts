@@ -275,7 +275,7 @@ describe("real-cast, find, asset, vault, setup_check & new_film fixes", () => {
     expect(ranked.matches[1]?.id).toBe("synth_boom");
   });
 
-  it("supports asset --dry-run, new_film real-film default, loadRootEnv, and single-interpreter python qc check", () => {
+  it("supports asset --dry-run, loadRootEnv, and single-interpreter python qc check", () => {
     const tmp = makeTempDir("ra-tools-");
     const film = join(tmp, "film");
     mkdirSync(join(film, "src"), { recursive: true });
@@ -290,15 +290,6 @@ describe("real-cast, find, asset, vault, setup_check & new_film fixes", () => {
     expect(dry.status, dry.stderr).toBe(0);
     expect(JSON.parse(dry.stdout).dryRun).toBe(true);
     expect(existsSync(join(film, "pack/picks.json"))).toBe(false);
-
-    const nfHelp = spawnSync("bun", ["scripts/new_film.ts", "--help"], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      windowsHide: true,
-    });
-    expect(nfHelp.status).toBe(0);
-    expect(nfHelp.stdout).toContain("studio:lite --detach");
-    expect(nfHelp.stdout).toContain("real-film");
 
     const vaultUrl = new URL("../vault.mjs", import.meta.url).href;
     const nodeVault = spawnSync(

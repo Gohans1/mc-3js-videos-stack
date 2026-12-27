@@ -1,0 +1,358 @@
+/// `mc shader`: the shader skill's GLSL library tools, viewer builder, bakers and solver.
+namespace shader
+
+@derive(std.Json)
+priv struct ModInfo {
+    name: str
+    functionCount: u64
+    summary: str
+}
+
+@derive(std.Json)
+priv struct ModsOut {
+    modules: Vec<ModInfo>
+    totalFunctions: u64
+}
+
+@derive(std.Json)
+priv struct SnippetOut {
+    requested: Vec<str>
+    warnings: Vec<str>
+    glsl: str
+}
+
+@derive(std.Json)
+priv struct StudiesListOut {
+    count: u64
+    categories: Vec<str>
+    studies: Vec<glsl.StudyEntry>
+}
+
+@derive(std.Json)
+priv struct StudiesSearchOut {
+    query: Vec<str>
+    count: u64
+    results: Vec<glsl.StudyEntry>
+}
+
+@derive(std.Json)
+priv struct StudiesSourceOut {
+    id: str
+    file: str
+    source: str
+}
+
+fn display_tonemap_fns() -> Vec<str> {
+    ["tonemapAgX", "tonemapAgXPunchy", "tonemapNeutral", "tonemapACES", "tonemapReinhard", "linearToSrgb", "ditherTPDF"]
+}
+
+fn fail2(message: str) -> args.Halt { args.Halt { code: 2, err: "$message\n" } }
+
+fn fail1(message: str) -> args.Halt { args.Halt { code: 1, err: "$message\n" } }
+
+fn cmd_modules(lib: glsl.Library, args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let as_json = false
+    for arg in args {
+        if arg == "--json" { as_json = true }
+        else { fail fail2("Unknown argument for modules: $arg (--help for usage)") }
+    }
+    let rows: Vec<ModInfo> = []
+    let total: u64 = 0
+    for mod in lib.modules.keys() {
+        let fns: u64 = 0
+        for it in lib.items { if it.module == mod && it.kind == "fn" { fns += 1 } }
+        let header = lib.modules.lookup(mod) ?? ""
+        let first = header.split(". ")[0]
+        let colon = first.find(": ") ?? first.len()
+        let summary = if colon < first.len() { first[colon + 2..].clone() } else { first.clone() }
+        rows.push(ModInfo { name: mod.clone(), functionCount: fns, summary })
+        total += fns
+    }
+    if as_json {
+        let out = ModsOut { modules: rows, totalFunctions: total }
+        let text = try { js.stringify(out, 2)? } catch { std.json.Bad { .. } => fail fail1("modules are too deep") }
+        std.sys.Stdio.write_out("$text\n")?
+        return 0
+    }
+    let width: u64 = 14
+    for r in rows { let w = js.text.length(r.name) + 2; if w > width { width = w } }
+    let lines: Vec<str> = []
+    for r in rows {
+        lines.push("${js.text.pad_end(r.name, width)}${js.text.pad_start("${r.functionCount}", 2)} fns  ${r.summary}")
+    }
+    lines.push("")
+    lines.push("${rows.len()} modules, ${total} functions")
+    std.sys.Stdio.write_out("${std.text.join(lines, "\n")}\n")?
+    0
+}
+
+fn strip_stub_wrapper(bundled: str) -> str {
+    let without = ""
+    for line in bundled.lines() {
+        if line.starts_with("#version") { continue }
+        without.push(line)
+        without.push("\n")
+    }
+    let cut = without.find("\n// ---- shader ----") ?? without.len()
+    let body = without[..cut].clone()
+    let start: u64 = 0
+    while start < body.len() && glsl.is_space(body.byte(start)) { start += 1 }
+    body[start..].trim_end().clone()
+}
+
+fn cmd_snippet(lib: glsl.Library, args: Vec<str>) -> u8 needs { std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let as_json = false
+    let no_docs = false
+    let symbols: Vec<str> = []
+    for arg in args {
+        if arg == "--json" { as_json = true }
+        else if arg == "--no-docs" { no_docs = true }
+        else if arg.starts_with("-") { fail fail2("Unknown option for snippet: $arg (--help for usage)") }
+        else { symbols.push(arg.clone()) }
+    }
+    if symbols.is_empty() {
+        fail fail2("snippet requires at least one function name (e.g. bun run shader snippet waterWaveD)")
+    }
+    let missing: Vec<str> = []
+    for s in symbols { if !lib.by_name.contains(s) { missing.push(s.clone()) } }
+    if !missing.is_empty() {
+        fail fail2("Unknown GLSL symbol(s): ${std.text.join(missing, ", ")}. Run \"bun run shader search <words>\" to find functions.")
+    }
+    let calls: Vec<str> = ["  $sym;" for sym in symbols]
+    let stub = "void mainImage(out vec4 fragColor, in vec2 fragCoord) {\n${std.text.join(calls, "\n")}\n  fragColor = vec4(0.0);\n}\n"
+    let bundled = glsl.bundle_source(lib, stub, !no_docs)
+    let glsl_lf = strip_stub_wrapper(bundled)
+    let glsl_crlf = glsl_lf.replace("\n", "\r\n")
+    let flagged: Vec<str> = []
+    for fn_name in display_tonemap_fns() {
+        let hit = symbols.contains(fn_name) || regex.is_match(glsl.matcher("\\b${fn_name}\\b"), glsl_lf)
+        if hit { flagged.push(fn_name.clone()) }
+    }
+    let warnings: Vec<str> = []
+    if !flagged.is_empty() {
+        warnings.push("WARNING: ${std.text.join(flagged, ", ")} performs display tonemapping/sRGB/dithering. In mc-films, film-stage/post already owns AgX + HueSaturation + TPDF dither — omit these inside scene-linear Three.js materials to avoid double-tonemapping.")
+    }
+    for w in warnings { std.sys.Stdio.write_err_bytes("$w\n")? }
+    if as_json {
+        let out = SnippetOut { requested: symbols, warnings, glsl: glsl_crlf }
+        let text = try { js.stringify(out, 2)? } catch { std.json.Bad { .. } => fail fail1("snippet is too deep") }
+        std.sys.Stdio.write_out("$text\n")?
+        return 0
+    }
+    std.sys.Stdio.write_out("${glsl_crlf}\n")?
+    0
+}
+
+fn load_studies_index(studies_dir: str) -> glsl.StudiesIndex needs { std.sys.Fs } fails { args.Halt } {
+    let index_path = js.path.join(studies_dir, "index.json")
+    if !files.exists(index_path) {
+        if glsl.has_study_glsl_files(studies_dir) {
+            let made = try { glsl.write_studies_index(studies_dir)? } catch {
+                args.Halt { code, err, .. } => fail args.Halt { code, err }
+                std.sys.IoError { kind, .. } => fail fail1("$index_path: $kind")
+                std.json.Bad { .. } => fail fail1("index is too deep")
+            }
+            return made
+        }
+        fail fail1("Missing glsl-studies index at ${index_path}. Run \"bun run setup:optics --only glsl-studies\" from the repo root to clone and index vault/glsl-studies.")
+    }
+    let text = glsl.read_or_fail(index_path)?
+    try { std.json.decode<glsl.StudiesIndex>(text)? } catch { std.json.Bad { .. } => fail fail1("index.json is not valid JSON") }
+}
+
+fn find_study(index: glsl.StudiesIndex, query: str) -> glsl.StudyEntry fails { args.Halt } {
+    let norm = if query.ends_with(".glsl") { query[..query.len() - 5].clone() } else { query.clone() }
+    for s in index.studies {
+        let base = js.path.name(s.path)
+        let base_norm = if base.ends_with(".glsl") { base[..base.len() - 5].clone() } else { base.clone() }
+        if s.id == norm || s.path == query || s.live == query || "${s.category}/$base_norm" == norm { return s.clone() }
+    }
+    fail fail2("Unknown study \"${query}\". Run \"bun run shader studies search <words>\" to find studies.")
+}
+
+fn cmd_studies(index: glsl.StudiesIndex, args: Vec<str>, studies_dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let as_json = false
+    let clean: Vec<str> = []
+    for a in args {
+        if a == "--json" { as_json = true } else { clean.push(a.clone()) }
+    }
+    if clean.is_empty() { fail fail2("studies requires list, search, show, or source (--help for usage)") }
+    let action = clean[0].clone()
+    let rest: Vec<str> = []
+    for i in 1..clean.len() { rest.push(clean[i].clone()) }
+    if action == "list" {
+        let category: Option<str> = if !rest.is_empty() { .Some(rest[0].clone()) } else { .None }
+        let bad = rest.len() > 1
+        if category is .Some(c) { if c.starts_with("-") { bad = true } }
+        if bad { fail fail2("Usage: bun run shader studies list [category] [--json]") }
+        let studies: Vec<glsl.StudyEntry> = []
+        for s in index.studies {
+            if category is .Some(c) { if s.category == c { studies.push(s.clone()) } } else { studies.push(s.clone()) }
+        }
+        if studies.is_empty() {
+            if category is .Some(c) {
+                fail fail2("Unknown category \"${c}\". Available: ${std.text.join(index.categories, ", ")}")
+            }
+        }
+        if as_json {
+            let out = StudiesListOut { count: studies.len(), categories: index.categories.clone(), studies }
+            let text = try { js.stringify(out, 2)? } catch { std.json.Bad { .. } => fail fail1("studies are too deep") }
+            std.sys.Stdio.write_out("$text\n")?
+            return 0
+        }
+        let lines: Vec<str> = []
+        if category is .None {
+            let counts: Map<str, u64> = Map.new()
+            for s in studies { counts.insert(s.category.clone(), (counts.lookup(s.category) ?? 0) + 1) }
+            for cat in index.categories {
+                let n = counts.lookup(cat) ?? 0
+                lines.push("${js.text.pad_end(cat, 16)} ${js.text.pad_start("$n", 3)} studies")
+            }
+            lines.push("")
+            lines.push("${studies.len()} studies across ${index.categories.len()} categories")
+        } else {
+            for s in studies {
+                lines.push("${js.text.pad_end(s.id, 18)} ${js.text.pad_start("${s.lines}", 4)}L  ${s.name} — ${s.summary}")
+            }
+            lines.push("")
+            lines.push("${studies.len()} studies in ${category ?? ""}")
+        }
+        std.sys.Stdio.write_out("${std.text.join(lines, "\n")}\n")?
+        return 0
+    }
+    if action == "search" {
+        let terms: Vec<str> = []
+        let has_flag = false
+        for a in rest {
+            if a.starts_with("-") { has_flag = true; continue }
+            for w in std.text.lower(a).split_whitespace() { if !w.is_empty() { terms.push(w.clone()) } }
+        }
+        if terms.is_empty() || has_flag { fail fail2("Usage: bun run shader studies search <words...> [--json]") }
+        let scored: Vec<(i64, str, glsl.StudyEntry)> = []
+        for s in index.studies {
+            let name = std.text.lower(s.name)
+            let cat = std.text.lower(s.category)
+            let summary = std.text.lower(s.summary)
+            let id = std.text.lower(s.id)
+            let score: i64 = 0
+            for t in terms {
+                if id == t || cat == t { score += 8 }
+                if name.contains(t) { score += 5 }
+                if s.tags.contains(t) { score += 3 }
+                if summary.contains(t) { score += 2 }
+            }
+            if score > 0 { scored.push((score, s.id.clone(), s.clone())) }
+        }
+        scored.sort_by { a, b => if a.0 != b.0 { b.0.cmp(a.0) } else { a.1.cmp(b.1) } }
+        let results: Vec<glsl.StudyEntry> = []
+        let limit = std.num.min(25, scored.len())
+        for k in 0..limit { results.push(scored[k].2.clone()) }
+        if as_json {
+            let out = StudiesSearchOut { query: terms, count: results.len(), results }
+            let text = try { js.stringify(out, 2)? } catch { std.json.Bad { .. } => fail fail1("studies are too deep") }
+            std.sys.Stdio.write_out("$text\n")?
+            return 0
+        }
+        if results.is_empty() {
+            std.sys.Stdio.write_out("no matches\n")?
+            return 0
+        }
+        let lines: Vec<str> = []
+        for s in results {
+            lines.push("${js.text.pad_end(s.id, 20)} ${js.text.pad_start("${s.lines}", 4)}L  ${s.name}")
+            lines.push("  ${s.summary} (${s.path})")
+        }
+        std.sys.Stdio.write_out("${std.text.join(lines, "\n")}\n")?
+        return 0
+    }
+    if action == "show" {
+        if rest.len() != 1 || rest[0].starts_with("-") { fail fail2("Usage: bun run shader studies show <id> [--json]") }
+        let study = find_study(index, rest[0])?
+        if as_json {
+            let text = try { js.stringify(study, 2)? } catch { std.json.Bad { .. } => fail fail1("study is too deep") }
+            std.sys.Stdio.write_out("$text\n")?
+            return 0
+        }
+        let lines: Vec<str> = [
+            "${study.id} — ${study.name}"
+            "category:   ${study.category}"
+            "path:       vault/glsl-studies/${study.path} (${study.lines} lines)"
+            "live:       vault/glsl-studies/${study.live} (${study.liveLines} lines)"
+            "standalone: ${if study.standalone { "true" } else { "false" }}"
+            "summary:    ${study.summary}"
+            "tags:       ${std.text.join(study.tags, ", ")}"
+        ]
+        std.sys.Stdio.write_out("${std.text.join(lines, "\n")}\n")?
+        return 0
+    }
+    if action == "source" {
+        let live = rest.contains("--live")
+        let targets: Vec<str> = []
+        for a in rest { if a != "--live" { targets.push(a.clone()) } }
+        if targets.len() != 1 || targets[0].starts_with("-") {
+            fail fail2("Usage: bun run shader studies source <id> [--live] [--json]")
+        }
+        let study = find_study(index, targets[0])?
+        let rel = if live { study.live.clone() } else { study.path.clone() }
+        let abs = js.path.join(studies_dir, rel)
+        if !files.exists(abs) {
+            fail fail1("Missing study file ${abs} (run \"bun run setup:optics --only glsl-studies\" to repair)")
+        }
+        let code = glsl.read_or_fail(abs)?
+        if as_json {
+            let out = StudiesSourceOut { id: study.id.clone(), file: rel, source: code }
+            let text = try { js.stringify(out, 2)? } catch { std.json.Bad { .. } => fail fail1("study is too deep") }
+            std.sys.Stdio.write_out("$text\n")?
+            return 0
+        }
+        if code.ends_with("\n") { std.sys.Stdio.write_out(code)? } else { std.sys.Stdio.write_out("$code\n")? }
+        return 0
+    }
+    fail fail2("Unknown studies action \"${action}\". Expected list, search, show, or source.")
+}
+
+pub fn run(argv: Vec<str>) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio }
+    fails { args.Halt, std.sys.IoError }
+{
+    if argv.is_empty() || argv.contains("--help") || argv.contains("-h") || argv[0] == "help" {
+        std.sys.Stdio.write_out("${HELP}\n")?
+        return 0
+    }
+    let sub = argv[0].clone()
+    let rest: Vec<str> = []
+    for i in 1..argv.len() { rest.push(argv[i].clone()) }
+    let root = try { repo.root()? } catch { repo.Missing { .. } => fail fail1("no workspace.blood above this folder") }
+    let skill_dir = js.path.join(root, ".claude/skills/shader-art-coding")
+    if sub == "modules" {
+        let lib = glsl.library_new(js.path.join(skill_dir, "glsl"))?
+        return cmd_modules(lib, rest)?
+    }
+    if sub == "snippet" {
+        let lib = glsl.library_new(js.path.join(skill_dir, "glsl"))?
+        return cmd_snippet(lib, rest)?
+    }
+    if sub == "studies" {
+        let v = try { vault.open(root)? } catch { vault.Broken { why } => fail fail1(why) }
+        let dir = js.path.join(v.local, "glsl-studies")
+        let index = load_studies_index(dir)?
+        return cmd_studies(index, rest, dir)?
+    }
+    let on_library: Vec<str> = ["search", "examples", "bundle", "check", "index"]
+    if on_library.contains(sub) { return run_glsl(sub, rest, skill_dir, root)? }
+    if sub == "viewer" { return run_viewer(rest, skill_dir, root)? }
+    if sub == "alpine-cache" || sub == "sparse-volume" { return run_passes(sub, rest, skill_dir)? }
+    if sub == "bake-leaf" { return bake_leaf.run_cli(rest)? }
+    if sub == "bake-sdf" { return bake_sdf.run_cli(rest)? }
+    if sub == "salt-marsh" { return run_salt_marsh(rest)? }
+    fail fail2("Unknown subcommand \"${sub}\". Expected modules, search, examples, snippet, bundle, check, studies, index, viewer, alpine-cache, sparse-volume, bake-leaf, bake-sdf, or salt-marsh (--help for usage).")
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        run(std.os.args())?
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

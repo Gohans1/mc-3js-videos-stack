@@ -1,0 +1,11 @@
+/// Curled-leaf light transport baker and directional basis evaluator.
+Package {
+    name: "bake_leaf"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../../../../blood/lib/args" } },
+        Dep { name: "py", source: .Path { path: "../../../../../blood/lib/py" } },
+        Dep { name: "js", source: .Path { path: "../../../../../blood/lib/js" } },
+    ]
+    caps: []
+    test_caps: []
+}

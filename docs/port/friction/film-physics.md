@@ -15,6 +15,8 @@ Blood 0.0.22, Windows 11, `BLOOD_JOBS=4`. Newest last.
 - Expected: it walks a `buf` too, or the hint names the loop to write.
 - Did instead: `for i in 0..items.len() { items.get(i) }`.
 
+Issue (27 December 2026): anomalyco/blood#8693, `blood-issues/for-over-buf-hint.md`. `for item in items.view_of()` works.
+
 ## 3. An array of two texts has no JSON form
 
 - Code: `js.stringify([a, b], 0)` with `a` and `b` of type `str`.

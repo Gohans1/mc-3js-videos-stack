@@ -107,15 +107,13 @@ test "a log index left behind is named, and nothing is lost without it" {
         cmd.cwd = dir.path().clone()
         let _ = std.sys.Process.run_status(cmd)?
         assert std.sys.Fs.exists("$file-shm")? && std.sys.Fs.exists("$file-wal")?
-        for writes in [false, true] {
-            let why = try { open(file, writes, 0)?.close(); "" } catch { Broken { why } => why }
-            std.sys.Stdio.eprintln("writes $writes: [$why] shm ${std.sys.Fs.exists("$file-shm")?}")
-            assert why.starts_with("database is locked") && why.contains("a.sqlite-shm")
-        }
-        std.sys.Fs.remove("$file-shm")?
-        let again = open(file, false, 0)?
-        defer again.close()
-        let rows = again.query("SELECT n FROM t")?
-        assert number(rows, 0, 0) == 7
+        let why = try { open(file, false, 0)?.close(); "" } catch { Broken { why } => why }
+        assert why.starts_with("database is locked") && why.contains("a.sqlite-shm")
+        // A writer takes the log over and recovers it, so the row is there and the index is gone.
+        let again = open(file, true, 0)?
+        let rows = try again.query("SELECT n FROM t")
+        again.close()
+        assert number(rows?, 0, 0) == 7
+        assert !std.sys.Fs.exists("$file-shm")?
     }
 }

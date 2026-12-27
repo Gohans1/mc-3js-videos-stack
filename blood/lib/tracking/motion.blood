@@ -1,0 +1,164 @@
+/// How the picture moves from one frame to the next: a shift, a zoom and a turn that most followed corners agree on.
+namespace tracking
+
+/// A corner that, followed back, misses its start by more is dropped.
+const ROUND_TRIP: f64 = 0.5
+/// A corner agrees with a motion that brings it this near, in pixels.
+const NEAR: f64 = 2.0
+/// Fewer corners do not say how the picture moves: three of eight agreed on a motion 85 pixels off.
+const FEWEST: u64 = 8
+const MOST_DRAWS: u64 = 500
+
+@derive(Copy)
+pub struct Pair { from: Point, to: Point }
+
+/// `x' = a x - c y + tx`, `y' = c x + a y + ty`.
+@derive(Copy)
+pub struct Motion { a: f64 = 1.0, c: f64 = 0.0, tx: f64 = 0.0, ty: f64 = 0.0 }
+
+pub fn Motion.of(m: Motion, p: Point) -> Point { Point { x: m.a * p.x - m.c * p.y + m.tx, y: m.c * p.x + m.a * p.y + m.ty } }
+
+pub fn Motion.zoom(m: Motion) -> f64 { std.f64.hypot(m.a, m.c) }
+
+/// Degrees.
+pub fn Motion.turn(m: Motion) -> f64 { std.f64.atan2(m.c, m.a) * 180.0 / std.f64.PI }
+
+/// How far the middle of the picture moves, in shares of its width and height.
+pub fn Motion.shift(m: Motion, width: u64, height: u64) -> Point {
+    let middle = Point { x: width.to_f64() / 2.0, y: height.to_f64() / 2.0 }
+    let to = m.of(middle)
+    Point { x: (to.x - middle.x) / width.to_f64(), y: (to.y - middle.y) / height.to_f64() }
+}
+
+pub struct Fit { motion: Motion, pairs: Vec<Pair>, agrees: Vec<bool> }
+
+/// The share of the followed corners that agree.
+pub fn Fit.share(f: Fit) -> f64 { f.agrees.count({ yes => yes }).to_f64() / f.agrees.len().to_f64() }
+
+/// The corners of `a` found again in `b`; `None` for too few.
+pub fn follow_corners(a: Frame, b: Frame, m: Mask, grid: u64 = 1) -> Option<Vec<Pair>> {
+    let out: Vec<Pair> = []
+    for p in corners(a, .Some(m.clone()), grid) {
+        let to = follow(a, b, p) ?? continue
+        let back = follow(b, a, to) ?? continue
+        if far(p, back) <= ROUND_TRIP { out.push(Pair { from: p, to }) }
+    }
+    if out.len() < FEWEST { .None } else { .Some(out) }
+}
+
+/// The least squares motion of the pairs marked in `used`.
+priv fn best(pairs: [Pair], used: [bool]) -> Option<Motion> {
+    let n: f64 = 0.0
+    let (x, y, u, v): (f64, f64, f64, f64) = (0.0, 0.0, 0.0, 0.0)
+    for i in 0..pairs.len { if used[i] { n += 1.0; x += pairs[i].from.x; y += pairs[i].from.y; u += pairs[i].to.x; v += pairs[i].to.y } }
+    if n < 2.0 { return .None }
+    let (from, to) = (Point { x: x / n, y: y / n }, Point { x: u / n, y: v / n })
+    let (spread, along, across): (f64, f64, f64) = (0.0, 0.0, 0.0)
+    for i in 0..pairs.len {
+        if !used[i] { continue }
+        let (px, py, qx, qy) = (pairs[i].from.x - from.x, pairs[i].from.y - from.y, pairs[i].to.x - to.x, pairs[i].to.y - to.y)
+        spread += px * px + py * py
+        along += px * qx + py * qy
+        across += px * qy - py * qx
+    }
+    if spread < 1e-12 { return .None }
+    let (a, c) = (along / spread, across / spread)
+    if a * a + c * c < 1e-12 { return .None }
+    .Some(Motion { a, c, tx: to.x - a * from.x + c * from.y, ty: to.y - c * from.x - a * from.y })
+}
+
+/// Which pairs a motion brings near, how many, and the sum of their squared misses.
+priv fn judged(pairs: [Pair], m: Motion) -> (Vec<bool>, u64, f64) {
+    let (agrees, count, sum): (Vec<bool>, u64, f64) = ([], 0, 0.0)
+    for p in pairs {
+        let miss = far(m.of(p.from), p.to)
+        agrees.push(miss <= NEAR)
+        if miss <= NEAR { count += 1; sum += miss * miss }
+    }
+    (agrees, count, sum)
+}
+
+/// The motion most pairs agree on, found from random twos (RANSAC) and refined over all that agree. The same pairs always give
+/// the same answer. `None` when fewer than eight agree.
+pub fn fit(pairs: Vec<Pair>) -> Option<Fit> {
+    if pairs.len() < FEWEST { return .None }
+    let rng = std.rand.seeded(1)
+    let (agrees, count, sum): (Vec<bool>, u64, f64) = ([], 0, 0.0)
+    let draws = MOST_DRAWS
+    let n: u64 = 0
+    while n < draws {
+        n += 1
+        let i = rng.below(pairs.len())
+        let j = (i + 1 + rng.below(pairs.len() - 1)) % pairs.len()
+        let two: [Pair; 2] = [pairs[i], pairs[j]]
+        let m = best(two, [true, true]) ?? continue
+        let (near, many, miss) = judged(pairs, m)
+        if many < count || (many == count && miss >= sum) { continue }
+        agrees = near
+        count = many
+        sum = miss
+        // Enough draws to have met two true pairs with a chance of 999 in 1000.
+        let share = count.to_f64() / pairs.len().to_f64()
+        if share == 1.0 { break }
+        let needed = (std.f64.ln(0.001) / std.f64.ln(1.0 - share * share)).ceil()
+        if needed < draws.to_f64() { draws = needed.to_u64() }
+    }
+    if count < FEWEST { return .None }
+    let motion = Motion {}
+    for _ in 0..2 {
+        motion = best(pairs, agrees) ?? return .None
+        let (near, many, _) = judged(pairs, motion)
+        if many < FEWEST { return .None }
+        agrees = near
+    }
+    .Some(Fit { motion, pairs: pairs.clone(), agrees })
+}
+
+/// What changes over the last pictures: a pixel whose values spread by three greys or more. Captions and logos do not.
+pub struct Window { pixels: u64, count: u32, sums: Vec<u32>, squares: Vec<u32> }
+
+pub fn Window.of(pixels: u64) -> Window { Window { pixels, count: 0, sums: Vec.filled(pixels, 0), squares: Vec.filled(pixels, 0) } }
+
+pub fn Window.add(mut w: Window, grey: [u8]) requires grey.len == w.pixels {
+    for i in 0..w.pixels { let v = grey[i].to_u32(); w.sums[i] += v; w.squares[i] += v * v }
+    w.count += 1
+}
+
+/// Takes out a picture that was added before.
+pub fn Window.drop(mut w: Window, grey: [u8]) requires grey.len == w.pixels && w.count > 0 {
+    for i in 0..w.pixels { let v = grey[i].to_u32(); w.sums[i] -= v; w.squares[i] -= v * v }
+    w.count -= 1
+}
+
+pub fn Window.moving(w: Window) -> Vec<bool> {
+    let n = w.count
+    [n * w.squares[i] - w.sums[i] * w.sums[i] >= 9 * n * n for i in 0..w.pixels]
+}
+
+/// The share of `true`.
+pub fn share_of(marks: [bool]) -> f64 {
+    let n: u64 = 0
+    for m in marks { if m { n += 1 } }
+    n.to_f64() / marks.len.to_f64()
+}
+
+test "eight pairs of ten decide, and what moves its own way does not" {
+    let m = Motion { a: 1.02, c: 0.03, tx: 5.0, ty: -3.0 }
+    let pairs: Vec<Pair> = []
+    for i in 0..10 {
+        let from = Point { x: (i * 37 % 100).to_f64(), y: (i * 61 % 90).to_f64() }
+        let to = m.of(from)
+        pairs.push(Pair { from, to: if i < 8 { to } else { Point { x: to.x + 30.0, y: to.y } } })
+    }
+    assert fit(pairs) is .Some(f) && f.share() == 0.8 && (f.motion.tx - 5.0).abs() < 1e-9 && (f.motion.zoom() - std.f64.hypot(1.02, 0.03)).abs() < 1e-12
+    assert fit(pairs[1..].to_vec()) is .None
+}
+
+test "a pixel moves when its values spread by three greys" {
+    let w = Window.of(3)
+    w.add([9, 100, 0])
+    w.add([10, 100, 0])
+    w.add([10, 106, 6])
+    w.drop([9, 100, 0])
+    assert w.moving() == [false, true, true]
+}

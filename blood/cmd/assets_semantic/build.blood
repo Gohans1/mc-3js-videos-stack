@@ -53,7 +53,7 @@ priv struct Work {
 
 /// Works through `assets`. `embed` gets the parts and the milliseconds left.
 pub fn build(assets: Vec<semantic.Asset>, file: str, dimensions: u64, limits: Limits, embed: |Vec<semantic.Part>, u64| -> Result<semantic.Embedding, semantic.Refused>) -> Built
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { semantic.Broken } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { semantic.Broken } {
     let w = Work { file: file.clone(), dimensions, limits: Limits { requests: limits.requests, deadline: limits.deadline, retries: limits.retries, rpm: limits.rpm, tpm: limits.tpm } }
     semantic.open_index(file, dimensions, true)?.close()
     let end = Stop { stopped: "complete" }
@@ -96,7 +96,7 @@ priv fn staged(w: Work, a: semantic.Asset) -> Vec<Job> needs { std.sys.Clock, st
 
 /// Does what is left of one asset; `None` when all of it is done.
 priv fn one_asset(mut w: Work, a: semantic.Asset, embed: |Vec<semantic.Part>, u64| -> Result<semantic.Embedding, semantic.Refused>) -> Option<Stop>
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { semantic.Broken } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { semantic.Broken } {
     for job in staged(w, a)? {
         let input: Vec<semantic.Part> = []
         let attempt: u64 = 0

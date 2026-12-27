@@ -1,0 +1,259 @@
+/// The video and everything that lies on it: marks, pins, words, and the hand that draws.
+namespace app
+
+/// A name the host knows: there a finger draws and does not scroll.
+const PICTURE_NAME: str = "Picture of the video"
+const PIN_LABEL_W: f32 = 240.0
+const PIN_LABEL_H: f32 = 18.0
+/// A canvas holds 256 strokes.
+const STROKES: u64 = 250
+
+/// A colour as `ink` names it: `#rrggbb`, or the shade behind words.
+priv fn css_color(name: str, alpha: f64) -> ui.Color {
+    if name.starts_with("#") { color_named(name).with_alpha(alpha.to_f32()) } else { ui.Color.from_rgb(BLACK, 0.82 * alpha.to_f32()) }
+}
+
+@derive(Copy)
+priv struct Bit { x0: f32, y0: f32, x1: f32, y1: f32, width: f32, ink: ui.Color }
+
+/// The part of the line from `a` to `b` between two lengths along it.
+priv fn bit_of(a: ink.Point, b: ink.Point, long: f64, from: f64, to: f64, width: f64, color: ui.Color) -> Bit {
+    let (dx, dy) = ((b.x - a.x) / long, (b.y - a.y) / long)
+    Bit { x0: (a.x + dx * from).to_f32(), y0: (a.y + dy * from).to_f32(), x1: (a.x + dx * to).to_f32(), y1: (a.y + dy * to).to_f32(), width: width.to_f32(), ink: color }
+}
+
+/// The lines through `at`, cut into dashes where it has some.
+priv fn bits_of(at: Vec<f64>, closed: bool, dash: Vec<f64>, width: f64, color: ui.Color, mut out: Vec<Bit>) {
+    let pts: Vec<ink.Point> = []
+    let i: u64 = 0
+    while i + 1 < at.len() { pts.push(ink.Point { x: at[i], y: at[i + 1] }); i += 2 }
+    if closed && pts.len() > 2 { pts.push(pts[0]) }
+    let (on, off): (f64, f64) = if dash.len() == 2 { (dash[0], dash[1]) } else { (0.0, 0.0) }
+    let gone: f64 = 0.0
+    for k in 1..std.num.max(pts.len(), 1) {
+        let (a, b) = (pts[k - 1], pts[k])
+        let long = (b.x - a.x).hypot(b.y - a.y)
+        if long < 0.001 { continue }
+        if on <= 0.0 { out.push(bit_of(a, b, long, 0.0, long, width, color)); continue }
+        let done: f64 = 0.0
+        while done < long {
+            let phase = (gone + done) % (on + off)
+            let left = if phase < on { on - phase } else { on + off - phase }
+            let step = std.num.max(std.num.min(left, long - done), 0.01)
+            if phase < on { out.push(bit_of(a, b, long, done, done + step, width, color)) }
+            done += step
+        }
+        gone += long
+    }
+}
+
+/// What `ink` wants painted on a picture of `w` by `h` points.
+priv fn painted(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, items: Vec<ink.Item>, w: f32, h: f32) {
+    if items.is_empty() { return }
+    let bits: Vec<Bit> = []
+    for item in items {
+        if item is .Line { at, closed, dash, width, stroke, alpha, .. } { if !stroke.is_empty() { bits_of(at, closed, dash, width, css_color(stroke, alpha), mut bits) } }
+    }
+    let k: u64 = 0
+    while k * STROKES < bits.len() {
+        let from = k * STROKES
+        v.canvas_static("lines $k", ui.Size { w, h }, |mut c| {
+            for i in from..std.num.min(from + STROKES, bits.len()) {
+                c.line(ui.canvas.Pt.new(bits[i].x0, bits[i].y0), ui.canvas.Pt.new(bits[i].x1, bits[i].y1), ui.canvas.StrokeStyle { width: bits[i].width, ink: bits[i].ink, caps: 1u32 })
+            }
+        })
+        k += 1
+    }
+    v.canvas_static("dots", ui.Size { w, h }, |mut c| {
+        for item in items {
+            match item {
+                .Line { at, fill, alpha, .. } => if !fill.is_empty() && at.len() == 6 { triangle(mut c, 1.0, [x.to_f32() for x in at], css_color(fill, alpha)) }
+                .Dot { x, y, r, width, stroke, fill, alpha } => {
+                    if !fill.is_empty() { dot(mut c, x.to_f32(), y.to_f32(), r.to_f32(), css_color(fill, alpha)) }
+                    if !stroke.is_empty() { circle(mut c, x.to_f32(), y.to_f32(), r.to_f32(), ui.canvas.StrokeStyle { width: width.to_f32(), ink: css_color(stroke, alpha) }) }
+                }
+                _ => {}
+            }
+        }
+    })
+    for i in 0..items.len() {
+        match items[i] {
+            .Block { x, y, w: wide, h: high, fill, alpha } => {
+                let ground = v.style(ui.Style { bg: .Some(css_color(fill, alpha)), radius: 3.0 })
+                put_at(mut v, "item $i", rect(x.to_f32(), y.to_f32(), wide.to_f32(), high.to_f32()), ground, |mut v| { v.decorative() })
+            }
+            .Words { x, y, size, text, fill, alpha } => {
+                let words = v.style(ui.Style { color: .Some(css_color(fill, alpha)), font: ui.Font.sized(size.to_f32(), ui.FACE_REGULAR) })
+                let high = size.to_f32() * 1.4
+                put_at(mut v, "item $i", rect(x.to_f32(), y.to_f32() - high / 2.0, std.f32.ceil(s.room.width_of(text, size).to_f32() + 4.0), high), own.clear, |mut v| { v.text_box("text", text, .Fill, .Fill, words) })
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The marks on the picture now: those of the notes, those of the note being written, and the stroke
+/// under the pointer.
+priv fn marks_now(s: app.Model, w: f32, h: f32) -> Vec<ink.Item> {
+    let r: view room.Room = s.room
+    let sheet = ink.Sheet.new(w.to_f64(), h.to_f64(), r.tape.t, r.colors)
+    let size = sheet.letters()
+    let sides = r.sides()
+    if r.settings.show_notes && r.writer.mode != .New {
+        for n in r.book.notes {
+            if n.marks.is_empty() || n.state != .Open || !n.is_on(r.tape.path) || !n.fits(sides) || !r.list.filter.takes(n) { continue }
+            let .Some(span) = ink.span(n.marks) else { continue }
+            let fade = ink.fade_between(span.0, span.1, r.tape.t)
+            if fade <= 0.0 { continue }
+            for m in n.marks { sheet.mark(m, r.colors.saved, fade, { text => r.width_of(text, size) }) }
+            if n.pin.is_none() && !n.text.trim().is_empty() { sheet.words(n.text, n.marks[0].pts[0], fade, { text => r.width_of(text, size) }) }
+        }
+    }
+    if r.writer.is_new() { for m in r.writer.marks { sheet.mark(m, r.colors.draft, 1.0, { text => r.width_of(text, size) }) } }
+    if r.pen.live is .Some(m) { sheet.mark(m, r.colors.draft, 1.0, { text => r.width_of(text, size) }) }
+    sheet.items.clone()
+}
+
+priv fn one_line(text: str) -> str { std.text.join(std.text.split_whitespace(text), " ") }
+
+/// The dots of the notes on the picture with their words, and the dot of the note being written.
+priv fn pins(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, w: f32, h: f32) {
+    let list: Vec<ink.Pin> = []
+    let who: Vec<u64> = []
+    let texts: Vec<str> = []
+    for i in 0..s.films.shown.len() {
+        let one: view notes.Shown = s.films.shown[i]
+        let .Some(at) = one.pin else { continue }
+        let text = s.fonts.fitted(one_line(one.text), PIN_LABEL_W, app.SMALL)
+        list.push(ink.Pin { at, r: 8.0, w: if text.is_empty() { 0.0 } else { s.fonts.width(text, app.SMALL).to_f64() + 10.0 }, h: PIN_LABEL_H.to_f64() })
+        who.push(i)
+        texts.push(text)
+    }
+    if s.room.writer.is_new() && s.room.writer.pin is .Some(pin) { list.push(ink.Pin { at: pin.at, r: 11.0 }) }
+    if list.is_empty() { return }
+    let placed = ink.place_pins(list, w.to_f64(), h.to_f64())
+    let draft = css_color(s.room.colors.draft, 1.0)
+    v.canvas_static("pins", ui.Size { w, h }, |mut c| {
+        for i in 0..placed.len() {
+            let (x, y) = (placed[i].x.to_f32(), placed[i].y.to_f32())
+            if i >= who.len() {
+                circle(mut c, x, y, 9.0, ui.canvas.StrokeStyle { width: 5.0, ink: rgb(BLACK) })
+                circle(mut c, x, y, 9.0, ui.canvas.StrokeStyle { width: 2.5, ink: draft })
+                dot(mut c, x, y, 2.0, draft)
+                continue
+            }
+            let one: view notes.Shown = s.films.shown[who[i]]
+            let fade = one.fade.to_f32()
+            dot(mut c, x, y, 6.0, rgb(PAPER).with_alpha(fade))
+            dot(mut c, x, y, 4.5, rgb(if one.review { YELLOW_300 } else { BLUE_400 }).with_alpha(fade))
+        }
+    })
+    for i in 0..who.len() {
+        let one: view notes.Shown = s.films.shown[who[i]]
+        let (x, y) = (placed[i].x.to_f32(), placed[i].y.to_f32())
+        note_spot(s, mut v, own, "dot ${one.id}", one, "", rect(x - 11.0, y - 11.0, 22.0, 22.0))
+        if !texts[i].is_empty() { note_spot(s, mut v, own, "label ${one.id}", one, texts[i], rect(placed[i].left.to_f32(), placed[i].top.to_f32(), list[i].w.to_f32(), PIN_LABEL_H)) }
+    }
+}
+
+/// A place that leads to a note and keeps it from fading while the pointer is there.
+priv fn note_spot(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, key: str, one: notes.Shown, text: str, r: ui.Rect) {
+    let fade = v.style(ui.Style { opacity: one.fade.to_f32() })
+    v.col(key, ui.Box { w: .Fill, h: .Fill, pad: insets(r.x, r.y, 0.0, 0.0) }, |mut v| {
+        v.stack("box", ui.Box { w: .Fixed(r.w), h: .Fixed(r.h), style: own.clear }, |mut v| {
+            v.on_click(.ShowNote(one.id.clone()))
+            v.describe(0u8, if one.text.is_empty() { "Show the note" } else { one.text.clone() })
+            if text.is_empty() { return }
+            v.stack("fade", ui.Box { w: .Fill, h: .Fill, style: fade }, |mut v| {
+                v.rect("ground", ui.Box { w: .Fill, h: .Fill, style: own.video_ground })
+                v.row("words", ui.Box { h: .Fill, align: .Center, pad: insets(5.0, 0.0, 0.0, 0.0) }, |mut v| { v.text_box("text", text, .Fill, .Fixed(16.0), own.on_video) })
+            })
+        })
+        let held = s.room.is_held(one.id)
+        let id = one.id.clone()
+        v.on_input(|move ev| match ev.kind {
+            .Move if !held => .Send(.Film(.Hold { id: id.clone(), on: true }))
+            .Leave if held => .Send(.Film(.Hold { id: id.clone(), on: false }))
+            _ => .Pass
+        })
+    })
+}
+
+/// Notes on this moment that have no place on the picture, one under the other in its corner.
+priv fn corner(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, w: f32) {
+    let y: f32 = 10.0
+    for one in s.films.shown {
+        if one.pin.is_some() || y > 170.0 { continue }
+        let text = s.fonts.fitted(one_line(one.text), std.num.min(PIN_LABEL_W, w - 30.0), app.SMALL)
+        note_spot(s, mut v, own, "corner ${one.id}", one, text, rect(10.0, y, s.fonts.width(text, app.SMALL) + 12.0, PIN_LABEL_H))
+        y += PIN_LABEL_H + 4.0
+    }
+}
+
+priv struct Wait { says: str, act: Option<app.Msg> = .None, label: str = "" }
+
+priv fn wait_of(r: room.Room) -> Option<Wait> {
+    if !r.missing.is_empty() { return .Some(Wait { says: r.missing.clone(), act: .Some(.Film(.Refresh)), label: "Try again" }) }
+    match r.tape.show {
+        .Ready => if r.tape.waiting { .Some(Wait { says: "Buffering…" }) } else { .None }
+        .Loading => .Some(Wait { says: "Loading video…" })
+        .Preparing => .Some(Wait { says: "Preparing a light copy…", act: .Some(.Film(.Light { light: false })), label: "Load the original" })
+        .Broken => .Some(Wait { says: "Could not load video", act: .Some(.Film(.Refresh)), label: "Try again" })
+        .Nothing => .Some(if r.known { Wait { says: "No rendered videos yet", act: .Some(.Film(.Refresh)), label: "Look again" } } else { Wait { says: "Loading videos…" } })
+    }
+}
+
+/// What the video waits for, in the middle of its place.
+priv fn status(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, stage: ui.Rect) {
+    let .Some(wait) = wait_of(s.room) else { return }
+    let button: f32 = if wait.act.is_some() { s.fonts.width(wait.label, app.BODY) + 24.0 } else { 0.0 }
+    let words = s.fonts.fitted(wait.says, stage.w - 60.0 - button, app.BODY)
+    let w = s.fonts.width(words, app.BODY) + 28.0 + (if button > 0.0 { button + 4.0 } else { 0.0 })
+    put_at(mut v, "status", rect(stage.x + (stage.w - w) / 2.0, stage.y + stage.h / 2.0 - 20.0, w, 40.0), own.sheet, |mut v| {
+        v.row("inside", ui.Box { h: .Fill, align: .Center, gap: 12.0, pad: insets(14.0, 0.0, if button > 0.0 { 6.0 } else { 14.0 }, 0.0) }, |mut v| {
+            v.text_box("says", words, .Fill, .Fixed(18.0), look.body)
+            if wait.act is .Some(does) { v.button_box("act", wait.label, .Fixed(button), .Fixed(28.0), look.button, does.clone()) }
+        })
+    })
+}
+
+/// The place of the video itself, under everything of Blood's.
+pub fn stage(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, frame: app.FilmFrame) {
+    put_at(mut v, "stage", frame.stage, own.stage, |mut v| {
+        let p = frame.picture
+        put_at(mut v, "picture", rect(p.x - frame.stage.x, p.y - frame.stage.y, p.w, p.h), own.clear, |mut v| {
+            if s.live.contains(app.STAGE_SLOT) { v.rect("hole", ui.Box { w: .Fill, h: .Fill, style: own.hole }) }
+            v.surface_styled("video", app.STAGE_SLOT, .Fill, .Fill, own.clear)
+        })
+    })
+}
+
+priv fn pointed(hand: room.Hand, ev: ui.InputEvent, down: bool) -> ui.Reply<app.Msg> {
+    let touch = ink.Touch { id: 1, x: ev.x.to_f64(), y: ev.y.to_f64(), button: 0, buttons: if down { 1 } else { 0 } }
+    .Send(.Film(.Point { hand, touch, width: ev.rect.w.to_f64(), height: ev.rect.h.to_f64() }))
+}
+
+/// What lies on the video.
+pub fn on_stage(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, frame: app.FilmFrame) {
+    let p = frame.picture
+    if s.room.tape.show == .Ready || s.room.tape.show == .Loading {
+        put_at(mut v, "on picture", p, own.over_clip, |mut v| {
+            v.rect("hand", ui.Box { w: .Fill, h: .Fill, style: own.clear })
+            let holds = s.room.pen.holds()
+            v.on_input(|move ev| match ev.kind {
+                .Down { button, .. } if button == .Left => pointed(.Down, ev, true)
+                .Move if holds => pointed(.Move, ev, true)
+                .Up { .. } => pointed(.Up, ev, false)
+                .Cancel => pointed(.Cancel, ev, false)
+                _ => .Pass
+            })
+            v.describe(0u8, PICTURE_NAME)
+            // Before the video is there nobody sees what a mark is about.
+            if s.room.tape.show != .Ready { return }
+            painted(s, mut v, own, marks_now(s, p.w, p.h), p.w, p.h)
+            pins(s, mut v, own, p.w, p.h)
+            corner(s, mut v, own, p.w)
+        })
+    }
+    status(s, mut v, look, own, frame.stage)
+}

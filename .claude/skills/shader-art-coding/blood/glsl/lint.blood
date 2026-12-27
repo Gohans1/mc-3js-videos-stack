@@ -1,0 +1,261 @@
+namespace glsl
+
+pub struct Finding {
+    pub level: str
+    pub where: str
+    pub message: str
+}
+
+pub fn finding_text(f: Finding) -> str {
+    let tag = if f.level == "error" { "ERROR  " } else { "WARNING" }
+    "$tag ${f.where}: ${f.message}"
+}
+
+pub struct Rule {
+    re: regex.Matcher
+    level: str
+    message: str
+}
+
+pub struct LintRules {
+    p: Patterns
+    rules: Vec<Rule>
+    pow_re: regex.Matcher
+    cosine_re: regex.Matcher
+    smoothstep_re: regex.Matcher
+    main_re: regex.Matcher
+    for_re: regex.Matcher
+    bound_re: regex.Matcher
+    sd_re: regex.Matcher
+}
+
+pub fn lint_rules() -> LintRules {
+    let rules: Vec<Rule> = [
+        Rule { re: matcher("(?m)\\bgl_FragColor\\b"), level: "error", message: "gl_FragColor is WebGL1; Shadertoy uses mainImage(out vec4 fragColor, ...)" }
+        Rule { re: matcher("(?m)\\btexture2D\\s*\\("), level: "error", message: "texture2D is WebGL1; use texture()" }
+        Rule { re: matcher("(?m)\\biGlobalTime\\b"), level: "error", message: "iGlobalTime was removed from Shadertoy; use iTime" }
+        Rule { re: matcher("(?m)\\biDebugMode\\b"), level: "error", message: "iDebugMode is not a Shadertoy uniform; use '#define DEBUG_MODE 0'" }
+        Rule { re: matcher("(?m)^\\s*#version\\b"), level: "error", message: "do not add #version; Shadertoy (and the bundler's prelude) provide it" }
+        Rule { re: matcher("(?m)\\bfract\\s*\\(\\s*[-+]?\\s*(?:[\\d.]+(?:[eE][-+]?\\d+)?\\s*\\*\\s*)?sin\\s*\\(|43758\\.5453"), level: "error", message: "sine hash: its pattern differs across GPUs and degrades at large inputs; use hash12/hash22/hash33 from glsl/hash.glsl, also when porting (value noise keeps its look)" }
+        Rule { re: matcher("(?m)\\bround\\s*\\("), level: "warning", message: "round() is implementation-defined at .5 and may return -0.0; prefer floor(x + 0.5)" }
+    ]
+    let one_lit = "(?:1(?:\\.0*)?(?:[fF])?)"
+    let zero_lit = "(?:0(?:\\.0*)?(?:[fF])?)"
+    let unbounded_dot = "(?:dot\\s*\\(|max\\s*\\(\\s*(?:${zero_lit}\\s*,\\s*dot\\s*\\(|dot\\s*\\([^;]*,\\s*${zero_lit}\\s*\\)))"
+    let literal = "([+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?)[fF]?"
+    LintRules {
+        p: patterns()
+        rules
+        pow_re: matcher("\\bpow\\s*\\(")
+        cosine_re: matcher("^${one_lit}\\s*-\\s*${unbounded_dot}")
+        smoothstep_re: matcher("\\bsmoothstep\\s*\\(\\s*${literal}\\s*,\\s*${literal}\\s*,")
+        main_re: matcher("\\bvoid\\s+mainImage\\s*\\(\\s*out\\s+vec4\\s+\\w+\\s*,\\s*in\\s+vec2\\s+\\w+\\s*\\)")
+        for_re: matcher("\\bfor\\s*\\(([^;]*);([^;]*);")
+        bound_re: matcher("<|>")
+        sd_re: matcher("^sd[A-Z]")
+    }
+}
+
+fn balanced_first_arg(code: str, open_paren_idx: u64) -> Option<str> {
+    let depth: i64 = 0
+    let start = open_paren_idx + 1
+    let i = open_paren_idx
+    while i < code.len() {
+        let ch = code.byte(i)
+        if ch == '(' {
+            depth += 1
+        } else if ch == ')' {
+            depth -= 1
+            if depth == 0 { return .None }
+        } else if ch == ',' && depth == 1 {
+            return .Some(code[start..i].trim().clone())
+        }
+        i += 1
+    }
+    .None
+}
+
+fn has_unbounded_cosine_pow(rules: LintRules, code: str) -> bool {
+    let spans = regex.find_all(rules.pow_re, code)
+    for sp in spans.view_of() {
+        let open_idx = code.find_from("(", sp.lo) ?? code.len()
+        if open_idx >= code.len() { continue }
+        if balanced_first_arg(code, open_idx) is .Some(arg0) {
+            if regex.is_match(rules.cosine_re, arg0) { return true }
+        }
+    }
+    false
+}
+
+pub fn lint_shader_with(rules: LintRules, src: str, where: str, complete: bool) -> Vec<Finding> {
+    let out: Vec<Finding> = []
+    let code = strip_comments_with(rules.p, src)
+    for rule in rules.rules {
+        if regex.is_match(rule.re, code) { out.push(Finding { level: rule.level.clone(), where: where.clone(), message: rule.message.clone() }) }
+    }
+    if has_unbounded_cosine_pow(rules, code) {
+        out.push(Finding { level: "warning", where: where.clone(), message: "shader_unbounded_cosine_pow: use pow(1.0 - clamp(dot(...), 0.0, 1.0), exp) to guard against cosine > 1" })
+    }
+    for cap in rules.smoothstep_re.captures_all(code) {
+        let a = cap.text(code, 1) ?? ""
+        let b = cap.text(code, 2) ?? ""
+        let fa = std.num.parse_f64(a) ?? 0.0
+        let fb = std.num.parse_f64(b) ?? 0.0
+        if fa >= fb { out.push(Finding { level: "error", where: where.clone(), message: "smoothstep edges $a, $b must increase" }) }
+    }
+    if complete && !regex.is_match(rules.main_re, code) {
+        out.push(Finding { level: "error", where: where.clone(), message: "missing 'void mainImage(out vec4 fragColor, in vec2 fragCoord)'" })
+    }
+    for cap in rules.for_re.captures_all(code) {
+        let cond = cap.text(code, 2) ?? ""
+        if !regex.is_match(rules.bound_re, cond) {
+            out.push(Finding { level: "warning", where: where.clone(), message: "loop condition '${cond.trim()}' has no bound" })
+        }
+    }
+    out
+}
+
+pub fn lint_shader(src: str, where: str, complete: bool) -> Vec<Finding> {
+    lint_shader_with(lint_rules(), src, where, complete)
+}
+
+fn module_index(name: str) -> i64 {
+    let order = module_order()
+    for i in 0..order.len() { if order[i] == name { return i.to_i64() } }
+    -1
+}
+
+pub fn lint_library(lib: Library) -> Vec<Finding> {
+    let rules = lint_rules()
+    let out: Vec<Finding> = []
+    let seen: Map<str, bool> = Map.new()
+    for it in lib.items {
+        let where = "glsl/${it.module}.glsl:${if !it.name.is_empty() { it.name.clone() } else { it.kind.clone() }}"
+        if it.kind == "fn" {
+            if seen.contains(it.key) {
+                out.push(Finding { level: "error", where: where.clone(), message: "duplicate definition of ${it.key}" })
+            }
+            seen.insert(it.key.clone(), true)
+            let documented = !it.doc.is_empty()
+            if !documented {
+                if lib.by_name.lookup(it.name) is .Some(group) {
+                    for idx in group { if !lib.items[idx].doc.is_empty() { documented = true } }
+                }
+            }
+            if !documented {
+                out.push(Finding { level: "error", where: where.clone(), message: "missing /// doc comment" })
+            }
+            let has_use = false
+            if lib.by_name.lookup(it.name) is .Some(group) {
+                for idx in group { if tags(lib.items[idx]).contains("use") { has_use = true } }
+            }
+            if !it.doc.is_empty() && !has_use && !it.name.starts_with("uintToUnit") && !it.name.starts_with("quintic") && !it.name.starts_with("latticeG") {
+                out.push(Finding { level: "warning", where: where.clone(), message: "doc comment has no @use line" })
+            }
+            if regex.is_match(rules.sd_re, it.name) {
+                let tiered = false
+                if lib.by_name.lookup(it.name) is .Some(group) {
+                    for idx in group {
+                        let t = tags(lib.items[idx])
+                        if t.contains("exact") || t.contains("bound") || t.contains("approx") { tiered = true }
+                    }
+                }
+                if !tiered { out.push(Finding { level: "error", where: where.clone(), message: "SDF needs an @exact, @bound or @approx tag" }) }
+            }
+        }
+        for f in lint_shader_with(rules, it.text, where, false) { out.push(f.clone()) }
+        let bad: Vec<str> = []
+        for d in it.deps {
+            if lib.by_name.lookup(d) is .Some(group) {
+                for idx in group {
+                    if module_index(lib.items[idx].module) > module_index(it.module) { if !bad.contains(d) { bad.push(d.clone()) } }
+                }
+            }
+        }
+        if !bad.is_empty() {
+            bad.sort()
+            let shown: Vec<str> = ["'$name'" for name in bad]
+            out.push(Finding { level: "error", where: where.clone(), message: "depends on later module(s): [${std.text.join(shown, ", ")}]" })
+        }
+    }
+    out
+}
+
+fn count_newlines(s: str) -> u64 {
+    let n: u64 = 0
+    for i in 0..s.len() { if s.byte(i) == '\n' { n += 1 } }
+    n
+}
+
+fn dir_names(path: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let entries = try { std.sys.Fs.list(path)? } catch { std.sys.IoError { .. } => return out }
+    for e in entries { out.push(e.name.clone()) }
+    out
+}
+
+pub fn lint_skill(skill_dir: str) -> Vec<Finding> needs { std.sys.Fs } fails { args.Halt } {
+    let out: Vec<Finding> = []
+    let text = read_or_fail(js.path.join(skill_dir, "SKILL.md"))?
+    let front_re = matcher("(?s)^---\\n(.*?)\\n---\\n(.*)$")
+    let m = front_re.captures(text)
+    let front = ""
+    let body = ""
+    if m is .Some(cap) {
+        front = cap.text(text, 1) ?? ""
+        body = cap.text(text, 2) ?? ""
+    } else {
+        return [Finding { level: "error", where: "SKILL.md", message: "missing YAML frontmatter" }]
+    }
+    let folder = js.path.name(skill_dir)
+    let name_re = matcher("(?m)^name:\\s*(\\S+)")
+    let name = name_re.captures(front)
+    let name_ok = false
+    if name is .Some(cap) { name_ok = (cap.text(front, 1) ?? "") == folder }
+    if !name_ok {
+        out.push(Finding { level: "error", where: "SKILL.md", message: "frontmatter name must equal the folder name '$folder'" })
+    }
+    let desc_re = matcher("(?m)^description:\\s*(?:>-?|\\|-?)?\\s*\\n((?:[ \\t]+.*\\n?)+)|^description:\\s*(.+)$")
+    let desc_text = ""
+    if desc_re.captures(front) is .Some(cap) {
+        let raw = cap.text(front, 1) ?? ""
+        if raw.is_empty() { raw = cap.text(front, 2) ?? "" }
+        desc_text = std.text.join(raw.split_whitespace(), " ")
+    }
+    if desc_text.is_empty() {
+        out.push(Finding { level: "error", where: "SKILL.md", message: "missing description" })
+    } else if js.text.length(desc_text) > 1024 {
+        out.push(Finding { level: "error", where: "SKILL.md", message: "description is ${js.text.length(desc_text)} chars (max 1024)" })
+    }
+    if regex.is_match(matcher("\\[[^\\]\\n]*,[^\\]\\n]*\\]"), front) {
+        out.push(Finding { level: "error", where: "SKILL.md", message: "use block-style YAML lists in frontmatter (strict validators reject [a, b])" })
+    }
+    if count_newlines(body) > 500 {
+        out.push(Finding { level: "error", where: "SKILL.md", message: "body exceeds 500 lines; move detail into references/" })
+    }
+    let ref_dir = js.path.join(skill_dir, "references")
+    let refs: Vec<str> = []
+    for name in dir_names(ref_dir) { if name.ends_with(".md") { refs.push(name.clone()) } }
+    refs.sort()
+    for name in refs {
+        let rel = "references/$name"
+        if !body.contains(rel) {
+            out.push(Finding { level: "error", where: "SKILL.md", message: "$rel is not linked from SKILL.md" })
+        }
+        let ref_text = read_or_fail(js.path.join(ref_dir, name))?
+        if count_newlines(ref_text) > 100 && !ref_text.contains("## Contents") {
+            out.push(Finding { level: "error", where: rel.clone(), message: "over 100 lines without a '## Contents' section" })
+        }
+    }
+    let link_re = matcher("`((?:references|templates|scripts|glsl)/[\\w./-]+)`")
+    let links: Vec<str> = []
+    for cap in link_re.captures_all(body) {
+        let rel = cap.text(body, 1) ?? ""
+        if !links.contains(rel) { links.push(rel) }
+    }
+    links.sort()
+    for rel in links {
+        if !files.exists(js.path.join(skill_dir, rel)) { out.push(Finding { level: "error", where: "SKILL.md", message: "links missing file $rel" }) }
+    }
+    out
+}

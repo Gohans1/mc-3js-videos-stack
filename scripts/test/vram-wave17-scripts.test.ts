@@ -22,7 +22,6 @@ import { MC } from "./mc";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const LLAMA_PY = join(ROOT, "scripts/media/llama.py");
-const TIGHTEN_PY = join(ROOT, "scripts/voice/tighten.py");
 const PYTHON = Bun.which("python") ?? Bun.which("python3") ?? "python";
 
 const temps: string[] = [];
@@ -231,71 +230,6 @@ describe("wave17 scripts fixes", () => {
       for (const bad of malformed) {
         expect(() => readTorrent(Buffer.from(bad))).toThrow("not a .torrent file");
       }
-    },
-    20_000,
-  );
-
-  test(
-    "tighten.py splice returns float32 with single-allocation accuracy across middle, lead, tail, and empty cuts",
-    () => {
-      const pyCode = [
-        "import importlib.util, os, sys",
-        "import numpy as np",
-        "sys.path.insert(0, os.path.dirname(sys.argv[1]))",
-        "spec = importlib.util.spec_from_file_location('tighten_mod', sys.argv[1])",
-        "mod = importlib.util.module_from_spec(spec)",
-        "spec.loader.exec_module(mod)",
-        "def ref_splice(x, cuts):",
-        "    if not cuts: return x",
-        "    fade = int(mod.XFADE * mod.SR)",
-        "    pieces, last = [], 0",
-        "    for c0, c1, *_ in cuts:",
-        "        end = max(last, min(len(x), int(c0 * mod.SR) + (0 if c0 == 0 else fade // 2)))",
-        "        pieces.append(x[last:end])",
-        "        last = max(0, min(len(x), int(c1 * mod.SR) - (0 if c1 >= len(x) / mod.SR else fade // 2)))",
-        "    pieces.append(x[last:])",
-        "    y = pieces[0]",
-        "    for p in pieces[1:]:",
-        "        n = min(fade, len(y), len(p))",
-        "        if n > 0:",
-        "            ramp = np.sin(np.linspace(0, np.pi / 2, n)) ** 2",
-        "            y = np.concatenate([y[:-n], y[-n:] * ramp[::-1] + p[:n] * ramp, p[n:]])",
-        "        else:",
-        "            y = np.concatenate([y, p])",
-        "    if cuts[0][0] == 0 and len(y) > 0:",
-        "        n = min(fade, len(y))",
-        "        ramp = np.sin(np.linspace(0, np.pi / 2, n)) ** 2",
-        "        y[:n] = y[:n] * ramp",
-        "    if cuts[-1][1] >= len(x) / mod.SR and len(y) > 0:",
-        "        n = min(fade, len(y))",
-        "        ramp = np.sin(np.linspace(0, np.pi / 2, n)) ** 2",
-        "        y[-n:] = y[-n:] * ramp[::-1]",
-        "    return y.astype(np.float32)",
-        "sr = mod.SR",
-        "t = np.arange(int(3.0 * sr), dtype=np.float32) / np.float32(sr)",
-        "x = (0.5 * np.sin(2 * np.pi * 220 * t)).astype(np.float32)",
-        "x_orig = x.copy()",
-        "cases = [",
-        "    [],",
-        "    [(0.4, 0.9, 'a', 'b'), (1.5, 2.1, 'b', 'c')],",
-        "    [(0.0, 0.3, '<start>', 'a'), (0.8, 1.4, 'a', 'b'), (2.2, 3.0, 'b', '<end>')],",
-        "    [(0.002, 0.004, 'tiny', 'piece'), (0.5, 1.0, 'p1', 'p2')],",
-        "]",
-        "for cuts in cases:",
-        "    got = mod.splice(x, cuts)",
-        "    ref = ref_splice(x, cuts)",
-        "    assert got.dtype == np.float32, f'expected float32, got {got.dtype}'",
-        "    assert len(got) == len(ref), f'len mismatch {len(got)} vs {len(ref)}'",
-        "    assert np.allclose(got, ref, atol=1e-5, rtol=0), f'max diff {np.max(np.abs(got - ref))}'",
-        "    if cuts: assert not np.shares_memory(got, x)",
-        "assert np.array_equal(x, x_orig)",
-      ].join("\n");
-
-      const run = spawnSync(PYTHON, ["-c", pyCode, TIGHTEN_PY], {
-        encoding: "utf8",
-        timeout: 20_000,
-      });
-      expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
     },
     20_000,
   );

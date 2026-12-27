@@ -4,7 +4,7 @@ priv struct Made { name: str, plain: str, deflated: bool }
 
 priv fn made(name: str, plain: str) -> Made { Made { name: name.clone(), plain: plain.clone(), deflated: true } }
 
-priv fn le(mut out: Vec<u8>, value: u64, width: u64) { for i in 0..width { out.push(((value >> (8 * i)) & 255).to_u8()) } }
+priv fn le(mut out: Vec<u8>, value: u64, width: u64) { for i in 0..width { out.push(if i < 8 { ((value >> (8 * i)) & 255).to_u8() } else { 0 }) } }
 
 /// An archive of `files`; `wide` writes its numbers the 64-bit way.
 priv fn zipped(files: Vec<Made>, wide: bool) -> Vec<u8> {

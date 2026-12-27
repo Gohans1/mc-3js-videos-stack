@@ -16,16 +16,18 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { runGen } from "../voice/gen.ts";
-import {
-  alignmentToWords,
-  MAX_AUDIO_BYTES,
-  resolveVoiceProvider,
-  sts,
-  tts,
-} from "../voice/genvoice.ts";
+const VOICE = fileURLToPath(new URL("../../dist/bin/voice.exe", import.meta.url));
+const MAX_AUDIO_BYTES = 64 * 1024 * 1024;
 
-const GEN_SCRIPT = fileURLToPath(new URL("../voice/gen.ts", import.meta.url));
+const runGen = ({ cwd, args, env }) =>
+  new Promise((done, reject) => {
+    const child = spawn(VOICE, ["gen", ...args], { cwd, env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, TEMP: process.env.TEMP, TMP: process.env.TMP, RHUBARB: join(cwd, "none.exe"), ASR_PYTHON: join(cwd, "none.exe"), ...env } });
+    let stdout = "", stderr = "";
+    child.stdout.on("data", (d) => (stdout += d));
+    child.stderr.on("data", (d) => (stderr += d));
+    child.on("error", reject);
+    child.on("close", (status) => (status ? reject(new Error(stderr)) : done(stdout)));
+  });
 
 const makeFilm = (t, edit = { takes: [] }, extra = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "cli-voice-gen-"));
@@ -47,7 +49,7 @@ const makeFilm = (t, edit = { takes: [] }, extra = {}) => {
 
 const runCli = (args, { cwd, env = {} }) =>
   new Promise((resolveRun, rejectRun) => {
-    const child = spawn("bun", [GEN_SCRIPT, ...args], {
+    const child = spawn(VOICE, ["gen", ...args], {
       cwd,
       env: {
         ...process.env,
@@ -332,89 +334,6 @@ test("voice:gen --yes aborts before spend on incompatible GenVoice+guide or coll
   assert.doesNotMatch(rLeak.stderr, /el_super_secret_key/);
   assert.match(rLeak.stderr, /\[REDACTED\]/);
   assert.doesNotMatch(activities.at(-1)?.say ?? "", /el_super_secret_key/);
-});
-
-test("genvoice alignmentToWords clamps invalid times, validates URLs/size, and fails fast on cancelled/empty responses", async (t) => {
-  const clamped = alignmentToWords({
-    characters: ["a", "b", " ", "c"],
-    character_start_times_seconds: [-0.2, 0.1, 0.2, NaN],
-    character_end_times_seconds: [-0.5, -0.1, 0.2, -1],
-  });
-  assert.deepEqual(clamped.words, [
-    { w: "ab", s: 0, e: 0 },
-    { w: "c", s: 0, e: 0 },
-  ]);
-
-  assert.throws(
-    () => resolveVoiceProvider({}, { ELEVENLABS_API_KEY: "el", ELEVENLABS_API_BASE: "ftp://bad" }),
-    /Invalid ELEVENLABS_API_BASE protocol/,
-  );
-  assert.equal(
-    resolveVoiceProvider({}, { ELEVENLABS_API_KEY: "  ", GENVOICE_API_KEY: "  gv  " }).provider,
-    "genvoice",
-  );
-
-  let polls = 0;
-  const base = await startServer(t, (req, res) => {
-    if (req.url?.includes("/text-to-speech/el_bad"))
-      return res.writeHead(200).end(JSON.stringify({ audio_base64: "!!!" }));
-    if (req.url?.includes("/speech-to-speech/"))
-      return res.writeHead(200, { "x-request-id": "req_sts" }).end(Buffer.from("ID3sts"));
-    if (req.method === "POST") return res.writeHead(200).end(JSON.stringify({ id: "gv_err" }));
-    if (req.url?.includes("/history/"))
-      return (
-        polls++,
-        res.writeHead(200).end(JSON.stringify({ status: "cancelled", error: "aborted" }))
-      );
-    res.writeHead(404).end();
-  });
-
-  const dir = mkdtempSync(join(tmpdir(), "cli-voice-gen-gv-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  await assert.rejects(
-    () =>
-      tts({
-        voiceId: "el_bad",
-        text: "Hi",
-        out: join(dir, "bad.mp3"),
-        provider: "elevenlabs",
-        apiKey: "k",
-        apiBase: base,
-      }),
-    /empty audio/,
-  );
-  assert.equal(existsSync(join(dir, "bad.mp3")), false);
-  await assert.rejects(
-    () =>
-      tts({
-        voiceId: "gv",
-        text: "Hi",
-        out: join(dir, "err.mp3"),
-        provider: "genvoice",
-        apiKey: "k",
-        apiBase: base,
-        pollIntervalMs: 1,
-        maxPollMs: 5000,
-      }),
-    /cancelled: aborted/,
-  );
-  assert.equal(polls, 1);
-
-  const guide = join(dir, "guide.wav");
-  writeFileSync(guide, "RIFF");
-  assert.equal(
-    (
-      await sts({
-        voiceId: "el",
-        audioPath: guide,
-        out: join(dir, "sts.mp3"),
-        provider: "elevenlabs",
-        apiKey: "k",
-        apiBase: base,
-      })
-    ).requestId,
-    "req_sts",
-  );
 });
 
 test("voice:gen preview checks GenVoice credit balance upfront and warns when balance < chars", async (t) => {

@@ -17,7 +17,7 @@ priv struct Filters {
 priv enum Verb {
     @cli.Command(help: "print the items under a sidebar node")
     List {
-        @cli.Command(positional: true, default: "", help: "a node from `tree`, e.g. Sound/SFX") path: str,
+        @cli.Command(positional: true, default: "", help: "a node from `tree`, e.g. Sound/Effects") path: str,
         filters: cli.Filters,
     },
     @cli.Command(help: "print the items matching every word")
@@ -99,6 +99,7 @@ priv fn row_line(row: protocol.Row) -> str {
     let mark = if row.favorite { "*" } else { "-" }
     let line = "$mark ${row.uid}  [${row.kind}]  ${flat(row.title)}  (${row.path})"
     if !row.license.is_empty() { line.push("  license: ${flat(row.license)}") }
+    if row.content_id { line.push("  YouTube Content ID: claimed if uploaded") }
     if !row.role.is_empty() { line.push("  role: ${row.role}") }
     if !row.note.is_empty() { line.push("  note: ${flat(row.note)}") }
     line
@@ -165,10 +166,13 @@ priv fn print_detail(detail: protocol.Detail, json: bool) needs { std.sys.Stdio 
     field(mut out, "url", r.url)
     field(mut out, "license", r.license)
     field(mut out, "redistribute", r.redistribute)
+    if r.content_id { field(mut out, "youtube", "Content ID: claimed if uploaded") }
     field(mut out, "cli", r.cli)
     field(mut out, "import", r.import_path)
     field(mut out, "file", r.file)
     field(mut out, "used in films", std.text.join(r.films, ", "))
+    field(mut out, "made of", catalog.titles(detail.inside))
+    field(mut out, "part of", catalog.titles(detail.part_of))
     for i in 0..r.facts.len() { field(mut out, r.facts[i].key, r.facts[i].value) }
     field(mut out, "favourite in", std.text.join(detail.mine.lists, ", "))
     field(mut out, "role", detail.mine.role)
@@ -182,6 +186,7 @@ priv fn print_mark(mut found: catalog.Catalog, change: protocol.MarkChange, done
 {
     let detail = try { found.mark(change)? } catch {
         catalog.Failed { message } => fail Stop { message },
+        catalog.Changed { theirs } => fail Stop { message: "somebody else changed the note to “$theirs”" },
     }
     if json {
         write("${std.json.encode(detail)}\n")?

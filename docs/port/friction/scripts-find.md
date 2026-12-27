@@ -8,6 +8,8 @@ Read in `pkg/bsqlite/README.md`, not tried yet: a WAL writer holds an exclusive 
 
 The original's index, quota ledger and catalog all use `PRAGMA journal_mode=WAL`, so that `find` can read while an index run writes, and `backup` is `VACUUM INTO`.
 
+Issue (27 December 2026): anomalyco/blood#1423, open.
+
 ## 2. Blood's TLS says it is not for production
 
 `pkg/http/tls/README.md`: "early pre-alpha and unaudited. Do not use it in production". `fetch:openfilm` therefore keeps the original's `curl.exe`, with the same limits and retries.
@@ -20,6 +22,12 @@ The original's index, quota ledger and catalog all use `PRAGMA journal_mode=WAL`
 
 With `C:` full, `blood build` ended with `rejected emit: cc exit 1: unable to open output file`. The reason, `no space on device`, is the last words of a 300 character line. A store that is a junction to another drive is refused (`pass the target store path with --db DIR`), and `mc blood` has no way to pass `--db`.
 
+Issue (27 December 2026): none. #1866 fixed the same for `blood check`; the message of the C compiler was not reproduced.
+
 ## 5. Large lists of records are costly to filter
 
 Blood has no shared pointer, so `[x.clone() for x in xs if ..]` copies every string and the whole JSON tree of an entry. Nine thousand entries took 20 ms a pass and `find` made nine passes: it was slower than the original with a full vault. Work around: `retain` in place, move with `std.mem.take`, and work out what only a message needs when it is written. Search time fell from 450 to 200 ms.
+
+## 6. A new .Blood dep leaves mc.cmd stuck before pkg lock
+
+After adding `bsqlite` (a `.Blood` dep) to the packages, `mc.cmd` runs `blood pkg fetch` before anything else and fails on the old `package.lock` (`bsqlite exceeds its package.blood edge: the dep has no locked entry`), so `mc blood pkg lock` cannot run either. Work around: run `blood pkg lock` from the toolchain directly once; it adds `bsqlite`, `regex` and `zip`.

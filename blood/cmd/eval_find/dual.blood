@@ -17,7 +17,7 @@ pub struct DualRow {
     query: str
     language: str
     relevant: Vec<str>
-    kind: Option<str>
+    @std.Json(omit_empty: true) kind: Option<str>
     group: str
     milliseconds: f64
     notes: Vec<str>
@@ -227,7 +227,8 @@ pub fn dual(root: str, argv: Vec<str>) -> u8
     let g = args.read(args.Rules { help: DUAL_HELP, options: ["--mode NAME", "--live", "--out PATH", "--max-seconds N", "--max-requests N", "--plan"], words: .Some(0) }, argv)?
     let max_seconds = args.number("--max-seconds", g.value("--max-seconds") ?? "600", args.Range { min: 1.0, max: 3600.0 })?
     let max_requests = args.number("--max-requests", g.value("--max-requests") ?? "1000", args.Range { min: 1.0, max: 5000.0, whole: true })?.to_u64()
-    let v = vault.open(root) catch { vault.Broken { why } => fail halt(2, why) }
+    let here = std.sys.Fs.resolve(".") ?? root.clone()
+    let v = vault.open_in(root, here) catch { vault.Broken { why } => fail halt(2, why) }
     let p = entries.Place { root: v.root.clone(), local: v.local.clone(), film: v.root.clone() }
     let sets: Vec<semantic.Cases> = []
     let fights: Vec<str> = []
@@ -262,21 +263,42 @@ pub fn dual(root: str, argv: Vec<str>) -> u8
     let searched = [x.clone() for x in s.all if x.kind != "mocap" || !entries.is_fight(x.id, fights)]
     let start = std.sys.Clock.now()
     let until = start + (max_seconds * SECOND.to_f64()).to_u64()
+    let wall_deadline = std.sys.Clock.wall().ns / 1000000 + (max_seconds * 1000.0).to_i64()
     let live = g.has("--live")
     let requests: u64 = 0
+    let used_file = "$kept_in.used"
     for item in cases {
         if done.lookup(item.id) is .Some(before) { if !is_late(before) { continue } }
-        if std.sys.Clock.now() >= until || requests >= max_requests { break }
+        if std.sys.Clock.now() >= until { break }
         let eligible = if item.kind is .Some(kind) { entries.kinds([kind.clone()], searched).keep(searched) } else { searched.clone() }
         let ask: Vec<str> = [item.query.clone(), "--json", "-n", "$SLOTS"]
         if item.kind is .Some(kind) { ask.append_move(["--kind", kind.clone()]) }
         if !live { ask.push("--offline") }
+        // The original counted only real OpenFilm fetches: a saved answer costs nothing, and when the
+        // budget is spent the remaining categories get a note while the run goes on to the next case.
+        let env: Option<Vec<str>> = if live {
+            let left = if requests >= max_requests { 0 } else { max_requests - requests }
+            let built = try {
+                let p0 = v.inherited()?
+                let p1 = p0.set("MC_FIND_EVAL_LEFT", "$left")?
+                let p2 = p1.set("MC_FIND_EVAL_DEADLINE", "$wall_deadline")?
+                let p3 = p2.set("MC_FIND_EVAL_USED", used_file.clone())?
+                proc.env_with(p3)?
+            } catch { std.Malformed { .. } => fail halt(2, "this environment or the .env files hold a value that cannot be passed on") }
+            .Some(built)
+        } else {
+            let built = try { proc.env_with(v.inherited()?)? } catch { std.Malformed { .. } => fail halt(2, "this environment or the .env files hold a value that cannot be passed on") }
+            .Some(built)
+        }
         let began = std.sys.Clock.now()
-        let said = find(root, ask, 60)
+        let said = find(root, ask, 60, env)
         let ms = (std.sys.Clock.now() - began).to_f64() / 1000000.0
         if !said.ok { fail halt(2, "find failed on ${item.id}: ${if said.trouble.is_empty() { said.err.trim().clone() } else { said.trouble.clone() }}") }
         let answer = std.json.Value.parse(said.out) catch { std.json.Bad { .. } => fail halt(2, "find gave no JSON for ${item.id}") }
-        if live { requests += entries.list(js.json.get(answer, "semantic"), "categories").len() }
+        if live {
+            requests += std.num.parse_u64((files.read(used_file) ?? "0").trim()) ?? 0
+            files.remove_quiet(used_file)
+        }
         let row = judged(s, item, eligible, answer, ms)
         append(kept_in, std.json.encode(row))?
         done.insert(item.id.clone(), row)

@@ -86,7 +86,7 @@ pub fn write_entry(dir: str, file: str, entry: std.json.Value)
     let held = js.json.get(book, file)
     let changes = js.json.get(held, "changes")
     let next = if js.json.truthy(changes) { js.json.set(entry, "changes", changes) } else { entry.clone() }
-    write(dir, js.json.set(book, file, declare(next, [held.clone(), entry.clone()])))?
+    write(dir, js.json.set(book, file, declare(next, [held, entry.clone()])))?
 }
 
 /// Writes the whole book of `dir`.

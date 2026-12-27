@@ -1,0 +1,49 @@
+/// The command on copies of the real template, as films made before the move have it.
+namespace films_commands
+
+test "films made from the template before the move get the new lines and nothing else" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("films-commands-")?
+        defer box.close_quiet()
+        let home = js.path.resolve(box.path(), "")
+        let now = files.read(js.path.resolve(repo.root()?, "templates/real-film/package.json"))?
+        let old = now.replace("\"../../dist/bin/mc.exe skills\"", "\"bun ../../packages/live-studio/skills.mjs\"")
+            .replace("\"../../dist/bin/mc.exe assets:semantic\"", "\"bun ../../scripts/asset-search.ts\"")
+        assert old != now
+        for name in ["first", "second", "today", "broken", "odd"] { std.sys.Fs.make_dir_all(js.path.resolve(home, name))? }
+        let first = js.path.resolve(home, "first/package.json")
+        std.sys.write_text(first, old)?
+        std.sys.write_text(js.path.resolve(home, "second/package.json"), old.replace("\n", "\r\n"))?
+        std.sys.write_text(js.path.resolve(home, "today/package.json"), now)?
+
+        let (shown, told) = answer(home, ["."])?
+        assert shown == 0
+        assert told.contains("first\n  assets:semantic\n    - bun ../../scripts/asset-search.ts\n    + ../../dist/bin/mc.exe assets:semantic\n")
+        assert told.contains("3 films read, 4 lines would change; --write changes them\n")
+        assert files.read(first)? == old
+
+        let (code, said) = answer(home, [".", "--write"])?
+        assert code == 0 && said.contains("3 films read, 4 lines changed; the old text is in package.before-mc.json beside each\n")
+        assert files.read(first)? == now
+        assert files.read(js.path.resolve(home, "second/package.json"))? == now.replace("\n", "\r\n")
+        assert files.read(js.path.resolve(home, "first/package.before-mc.json"))? == old
+        assert !(std.sys.Fs.exists(js.path.resolve(home, "today/package.before-mc.json"))?)
+
+        std.sys.write_text(first, "{\n  \"scripts\": { \"skills\": \"bun node_modules/live-studio/skills.mjs\" }\n}\n")?
+        std.sys.write_text(js.path.resolve(home, "broken/package.json"), "{ not json")?
+        std.sys.write_text(js.path.resolve(home, "odd/package.json"), "{\"scripts\":{\"s\":\"cat ../../scripts/asset-search.ts\"}}")?
+        let (again, why) = answer(home, [".", "--write"])?
+        assert again == 1
+        assert why.contains("broken: package.json cannot be read as JSON; nothing changed\n")
+        assert why.contains("odd: s names scripts/asset-search.ts, which is gone, in a way to change by hand: cat ../../scripts/asset-search.ts\n")
+        assert files.read(first)? == "{\n  \"scripts\": { \"skills\": \"../../dist/bin/mc.exe skills\" }\n}\n"
+        assert files.read(js.path.resolve(home, "first/package.before-mc.json"))? == old
+    }
+}
+
+test "a folder that is not there is said" {
+    provide { std.sys.Host } {
+        let (code, said) = try { let _ = answer("C:\\", ["no-such-films-folder"])?; (0u8, "") } catch { args.Halt { code, err, .. } => (code, err), _ => ? }
+        assert code == 1 && said.contains("no-such-films-folder")
+    }
+}

@@ -1,0 +1,160 @@
+/// Notes and changes on their way to the server, one at a time and in their order. The device keeps
+/// them, so that a reload, a crash or a server that is away loses nothing.
+namespace room
+
+/// After no answer, this long until the next try.
+const AGAIN_MS: i64 = 3000
+
+/// One request. A new note carries its pictures.
+@derive(std.Json, Eq)
+pub struct Parcel {
+    /// 32 hex digits, so that the server takes a request that arrives twice once.
+    pub id: str
+    pub film: str
+    /// The note it changes; empty for a new one, whose id is in `what`.
+    pub note: str = ""
+    /// The change or the new note, as JSON.
+    pub what: str
+    pub at: str
+    pub frame: str = ""
+    pub crop: str = ""
+    pub frames: Vec<room.Taken> = []
+    pub refs: Vec<str> = []
+}
+
+pub fn Parcel.value(p: room.Parcel) -> std.json.Value { std.json.Value.parse(p.what) ?? .Null }
+
+/// The note it is about.
+pub fn Parcel.about(p: room.Parcel) -> str { if p.note.is_empty() { js.json.text(p.value(), "id") } else { p.note.clone() } }
+
+/// With fewer pictures: first without those a note can do without.
+priv fn Parcel.lighter(p: room.Parcel) -> Option<room.Parcel> {
+    let out = p.clone()
+    if !p.crop.is_empty() { out.crop = "" } else if !p.frames.is_empty() { out.frames = [] } else if !p.frame.is_empty() { out.frame = "" } else if !p.refs.is_empty() { out.refs = [] } else { return .None }
+    .Some(out)
+}
+
+/// The words somebody wrote in it.
+pub fn Parcel.words(p: room.Parcel) -> str {
+    let value = p.value()
+    let again = js.json.text(value, "again")
+    let review = js.json.text(js.json.get(value, "review"), "text")
+    if !again.is_empty() { again } else if !review.is_empty() { review } else { js.json.text(value, "text") }
+}
+
+priv fn Parcel.body(p: room.Parcel) -> str {
+    if !p.note.is_empty() { return p.what.clone() }
+    let out = std.json.object()
+    out.push("note", p.value())
+    if !p.frame.is_empty() { out.push("img", .Str(p.frame.clone())) }
+    if !p.crop.is_empty() { out.push("crop", .Str(p.crop.clone())) }
+    if !p.frames.is_empty() { out.push("frames", js.json.of(p.frames)) }
+    if !p.refs.is_empty() { out.push("refs", js.json.of(p.refs)) }
+    std.json.encode(out.finish())
+}
+
+pub struct Post {
+    pub waiting: Vec<room.Parcel> = []
+    /// The first one is on its way.
+    priv going: bool = false
+    /// It came back without an answer at this time.
+    priv failed: Option<i64> = .None
+    /// From where ids are made: random digits of the host, and how many were made.
+    pub seed: str = ""
+    priv made: u64 = 0
+}
+
+@derive(Copy, Eq, std.Show)
+pub enum Sending { Nothing, Saving, Again }
+
+pub fn Post.state(p: room.Post) -> room.Sending {
+    if p.waiting.is_empty() { .Nothing } else if p.failed.is_some() { .Again } else { .Saving }
+}
+
+/// A name nobody else gives: 32 hex digits.
+pub fn Post.name(mut p: room.Post) -> str {
+    p.made += 1
+    let count = ""
+    let n = p.made
+    while n > 0 { count = "${"0123456789abcdef"[n % 16..n % 16 + 1]}$count"; n /= 16 }
+    let seed = "${p.seed}${"0".repeat(32)}"
+    "${seed[0..32 - count.len()]}$count"
+}
+
+priv fn draft_id(id: str) -> str { "post/$id" }
+
+/// Takes a parcel and gives the device a copy.
+pub fn Post.put(mut p: room.Post, parcel: room.Parcel, mut out: Vec<room.Order>) {
+    out.push(.Keep { id: draft_id(parcel.id), draft: std.json.encode(parcel) })
+    p.waiting.push(parcel.clone())
+}
+
+/// One that the device kept from before; the others are younger.
+pub fn Post.restore(mut p: room.Post, kept: str) -> bool {
+    let parcel = std.json.decode<room.Parcel>(kept) catch { std.json.Bad { .. } => return false }
+    for held in p.waiting { if held.id == parcel.id { return true } }
+    let _ = p.waiting.push(parcel)
+    p.waiting.sort_by { (a: room.Parcel, b: room.Parcel) -> std.Ordering => a.at.cmp(b.at) }
+    true
+}
+
+/// Sends the next one when it may go: `open` while the server takes anything.
+pub fn Post.push_on(mut p: room.Post, now: i64, open: bool, mut out: Vec<room.Order>) {
+    if !open || p.going || p.waiting.is_empty() { return }
+    let is_early = if p.failed is .Some(at) { now >= at && now - at < AGAIN_MS } else { false }
+    if is_early { return }
+    p.going = true
+    let next: view room.Parcel = p.waiting[0]
+    out.push(.Send { id: next.id.clone(), film: next.film.clone(), note: next.note.clone(), body: next.body() })
+}
+
+/// The answer to the one that went: `.None` when it was another.
+priv fn Post.took(mut p: room.Post, id: str) -> Option<room.Parcel> {
+    let first = p.waiting.get_cloned(0) ?? return .None
+    if first.id != id { return .None }
+    p.going = false
+    .Some(first)
+}
+
+pub fn Post.sent(mut p: room.Post, id: str, mut out: Vec<room.Order>) -> Option<room.Parcel> {
+    let done = p.took(id) ?? return .None
+    p.failed = .None
+    let _ = p.waiting.remove(0) ?? done
+    out.push(.Keep { id: draft_id(id), draft: "" })
+    .Some(done)
+}
+
+/// It goes again after a while. The other films go first then: one whose disk is away holds up nobody.
+pub fn Post.unsent(mut p: room.Post, id: str, now: i64) {
+    let film = (p.took(id) ?? return).film
+    p.failed = .Some(now)
+    if !p.waiting.any({ w => w.film != film }) { return }
+    let own = [w.clone() for w in p.waiting if w.film == film]
+    p.waiting.retain { w => w.film != film }
+    p.waiting.append_move(own)
+}
+
+/// The server will not have it. One that was too large goes again with fewer pictures; any other is
+/// given up and handed back.
+pub fn Post.refused(mut p: room.Post, id: str, status: u64, mut out: Vec<room.Order>) -> Option<room.Parcel> {
+    let parcel = p.took(id) ?? return .None
+    if status == 413 && parcel.lighter() is .Some(light) {
+        p.waiting[0] = light
+        return .None
+    }
+    p.sent(id, mut out)
+}
+
+/// The device had no room for its copy.
+pub fn Post.not_kept(mut p: room.Post, id: str, mut out: Vec<room.Order>) {
+    for i in 0..p.waiting.len() {
+        if draft_id(p.waiting[i].id) != id { continue }
+        // What is sent keeps all its pictures; only the copy does without.
+        let light = p.waiting[i].clone()
+        light.frames = []
+        light.crop = ""
+        light.frame = ""
+        light.refs = []
+        if light != p.waiting[i] { out.push(.Keep { id: id.clone(), draft: std.json.encode(light) }) }
+    }
+}

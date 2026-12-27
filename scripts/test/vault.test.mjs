@@ -204,27 +204,6 @@ test("slimJar strips .class/META-INF, writes stored zip + .br, and detects corru
   assert.throws(() => slimJar({ mcDir: dir, force: true }));
 });
 
-test("timeline_fmt.ts and timeline_fmt.py match at 140-column formatting", (t) => {
-  const dirA = mkTemp(t, "vault-fmt-a-");
-  const dirB = mkTemp(t, "vault-fmt-b-");
-  mkdirSync(join(dirA, "src/timeline"), { recursive: true });
-  mkdirSync(join(dirB, "src/timeline"), { recursive: true });
-  const data = { a: Array.from({ length: 25 }, (_, i) => i), b: { nested: [1, 2, 3] } };
-  writeFileSync(join(dirA, "src/timeline/cam.json"), JSON.stringify(data));
-  writeFileSync(join(dirB, "src/timeline/cam.json"), JSON.stringify(data));
-  const tsRes = spawnSync(process.execPath, [join(SCRIPTS, "timeline_fmt.ts"), "src/timeline/cam.json"], {
-    cwd: dirA,
-    encoding: "utf8",
-  });
-  const pyRes = spawnSync("python", [join(SCRIPTS, "timeline_fmt.py")], {
-    cwd: dirB,
-    encoding: "utf8",
-  });
-  assert.equal(tsRes.status, 0, tsRes.stderr);
-  assert.equal(pyRes.status, 0, pyRes.stderr);
-  assert.equal(readFileSync(join(dirA, "src/timeline/cam.json"), "utf8"), readFileSync(join(dirB, "src/timeline/cam.json"), "utf8"));
-});
-
 test("buildSoundVault builds Earshot bank, catalogue sounds, rejects excluded, and syncSoundVaultPeaks detects same-size mtime change", async (t) => {
   const dir = mkTemp(t, "vault-sound-");
   const local = join(dir, "vault");
