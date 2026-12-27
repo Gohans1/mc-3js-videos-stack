@@ -205,7 +205,7 @@ priv fn get_asset(d: Desk, mut browser: Browser, target: str, wish: Wish) -> Got
             g.notes.push(slim_down(d, main, row)?)
             if main.ends_with(".gltf") {
                 let folder = if row is .Some(at) { js.path.join(at.dir, at.key) } else { js.path.parent(main) }
-                let count = (files.walk(folder) catch { e => fail unread(e) }).len()
+                let count = (files.walk(folder) catch { e => fail unread(e) }).count({ name => files.is_file(js.path.join(folder, name)) })
                 g.files = [recount(line, count) for line in g.files]
             }
         }

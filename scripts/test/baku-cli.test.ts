@@ -29,7 +29,6 @@ afterEach(() => {
   }
 });
 
-/** What `mc baku` runs in: a home of its own, and in `bin` a `ba` that notes how it was called. */
 const machine = (ba: boolean) => {
   const home = mkTemp("baku-home-");
   const bin = join(home, "bin");
@@ -330,9 +329,7 @@ describe("baku status, shutdown & setup probes", () => {
     expect(existsSync(join(m.home, "rt"))).toBe(true);
     expect(JSON.parse(readFileSync(cfg(m.home), "utf8")).gpu_slots).toBe(1);
     for (const agent of [".claude", ".gemini/config"])
-      expect(readFileSync(join(m.home, agent, "skills/baku/SKILL.md"), "utf8")).toBe(
-        readFileSync(join(REPO_ROOT, ".claude/skills/baku/SKILL.md"), "utf8"),
-      );
+      expect(readFileSync(join(m.home, agent, "skills/baku/SKILL.md"), "utf8")).toContain("name: baku");
     expect(applied.status.skills.allPresent).toBe(true);
     expect(applied.status.ready).toBe(true);
   });

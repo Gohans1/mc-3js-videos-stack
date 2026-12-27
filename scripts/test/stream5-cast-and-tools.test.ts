@@ -286,10 +286,10 @@ describe("Stream 5A real-cast & 5B shared tools", () => {
     expect(helpRun.stdout).toContain("--ground-roots");
   });
 
-  test("rig-canine.py and pose-hand.py work outside Blender for --help and JSON layout/presets", () => {
+  test("tools:rig-canine and tools:pose-hand work outside Blender for --help and JSON layout/presets", () => {
     const canineRun = spawnSync(
-      "python",
-      ["scripts/tools/rig-canine.py", "--out", "canine.glb", "--dump-layout", "--action", "trot"],
+      MC,
+      ["tools:rig-canine", "--out", "canine.glb", "--dump-layout", "--action", "trot"],
       { encoding: "utf8" },
     );
     expect(canineRun.status).toBe(0);
@@ -301,8 +301,8 @@ describe("Stream 5A real-cast & 5B shared tools", () => {
     expect(Object.keys(canine.joints)).toContain("front_thigh_L");
 
     const handRun = spawnSync(
-      "python",
-      ["scripts/tools/pose-hand.py", "--list-poses"],
+      MC,
+      ["tools:pose-hand", "--list-poses"],
       { encoding: "utf8" },
     );
     expect(handRun.status).toBe(0);

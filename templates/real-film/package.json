@@ -33,6 +33,7 @@
     "sweep": "bun node_modules/live-studio/sweep.mjs",
     "voice:gen": "../../dist/bin/mc.exe voice:gen",
     "voice:playground": "bun ../../scripts/voice/playground.mjs",
+    "voice:genvoice": "../../dist/bin/mc.exe voice:genvoice",
     "voice:align": "../../dist/bin/mc.exe voice:align",
     "voice:lips": "../../dist/bin/mc.exe voice:lips",
     "voice:tighten": "../../dist/bin/mc.exe voice:tighten",

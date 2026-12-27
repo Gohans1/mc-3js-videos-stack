@@ -39,7 +39,7 @@ function sliceGltfAccessor(doc: Document, src: Accessor, vertList: Uint32Array):
   const srcArr = src.getArray();
   if (!srcArr) return src;
   const elemSize = src.getElementSize();
-  const Ctor = srcArr.constructor as new (length: number) => typeof srcArr;
+  const Ctor = srcArr.constructor as new (length: number) => NonNullable<typeof srcArr>;
   const dstArr = new Ctor(vertList.length * elemSize);
   for (let i = 0; i < vertList.length; i++) {
     const sOff = vertList[i]! * elemSize;
