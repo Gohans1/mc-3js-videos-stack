@@ -80,22 +80,22 @@ test "the picture hides notes that wait for a score, and shows both scores when 
     let waiting = "$ON_SPLIT,\"rating\":5,\"state\":\"check\",\"fixes\":[{\"rating\":9}]"
     let all: Vec<notes.Note> = [note(waiting), note(ON_SPLIT), note(",\"text\":\"no pin\""), note("$ON_SPLIT,\"state\":\"done\"")]
     let held = Held {}
-    assert [s.text.clone() for s in on_stage(all, split(), 2.0, false, mut held)] == ["late", "no pin"]
-    let shown = on_stage(all, split(), 2.0, true, mut held)
+    assert [s.text.clone() for s in on_stage(all, { _ => true }, split(), 2.0, false, mut held)] == ["late", "no pin"]
+    let shown = on_stage(all, { _ => true }, split(), 2.0, true, mut held)
     assert shown.len() == 3 && shown[0].text == "You 5/10 · AI 9/10" && shown[0].fade == 1.0 && shown[0].pin.is_some()
     assert shown[1].fade < 1.0 && shown[2].pin.is_none()
-    assert on_stage(all, ink.Sides { category: "render", layout: "single" }, 2.0, false, mut held)[0].pin.is_none()
+    assert on_stage(all, { _ => true }, ink.Sides { category: "render", layout: "single" }, 2.0, false, mut held)[0].pin.is_none()
 }
 
 test "a note under the pointer keeps the time it has left" {
     let n = note(",\"rating\":5,\"state\":\"check\",\"fixes\":[{\"rating\":9}]")
     let held = Held {}
-    let before = on_stage([n.clone()], split(), 2.85, true, mut held)[0].fade
+    let before = on_stage([n.clone()], { _ => true }, split(), 2.85, true, mut held)[0].fade
     held.hold("n", 2.85)
-    assert on_stage([n.clone()], split(), 6.0, true, mut held)[0].fade == before
+    assert on_stage([n.clone()], { _ => true }, split(), 6.0, true, mut held)[0].fade == before
     held.release("n", 6.0)
-    assert on_stage([n.clone()], split(), 6.08, true, mut held)[0].fade < before
-    assert on_stage([n.clone()], split(), 6.16, true, mut held).is_empty()
+    assert on_stage([n.clone()], { _ => true }, split(), 6.08, true, mut held)[0].fade < before
+    assert on_stage([n.clone()], { _ => true }, split(), 6.16, true, mut held).is_empty()
 }
 
 priv fn draft(source: Option<Source>, t: f64) -> notes.Draft {

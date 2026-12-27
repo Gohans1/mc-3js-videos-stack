@@ -26,6 +26,10 @@ pub struct Held {
 @derive(Copy)
 priv struct Span { over: f64, since: Option<f64> }
 
+pub fn Held.new() -> notes.Held { Held {} }
+
+pub fn Held.holds(h: notes.Held, id: str) -> bool { if h.spans.lookup(id) is .Some(span) { span.since.is_some() } else { false } }
+
 /// The pointer is on the note `id`, at the time `now` of the film.
 pub fn Held.hold(mut h: notes.Held, id: str, now: f64) {
     let span = h.spans.lookup(id) ?? Span { over: 0.0, since: .None }
@@ -63,16 +67,17 @@ pub fn Note.fits(n: notes.Note, sides: ink.Sides) -> bool {
     if n.source is .Some(s) { !n.free_camera && s.sides == sides } else { false }
 }
 
-/// The notes to show at `now`, in the order of the film: those still open, and with `reviews` those
+/// Of the notes that `takes` lets through, those to show at `now`, in the order of the film: those
+/// still open, and with `reviews` those
 /// that wait for a score.
-pub fn on_stage(all: Vec<notes.Note>, sides: ink.Sides, now: f64, reviews: bool, mut held: notes.Held) -> Vec<notes.Shown> {
+pub fn on_stage(all: Vec<notes.Note>, takes: |notes.Note| -> bool, sides: ink.Sides, now: f64, reviews: bool, mut held: notes.Held) -> Vec<notes.Shown> {
     if now < held.last - 0.05 || !reviews { held.spans = Map.new() }
     held.last = now
     let out: Vec<(f64, notes.Shown)> = []
     for n in all {
         let review = n.state == .Check && !n.fixes.is_empty()
         if n.state != .Open && !(review && reviews) { continue }
-        if n.free_camera && !review { continue }
+        if n.free_camera && !review || !takes(n) { continue }
         let fade = if review {
             let since = held.time(n.id, now) - n.t
             if since < -0.05 { 0.0 } else { std.num.clamp((REVIEW_STAYS - since) / REVIEW_GOES, 0.0, 1.0) }
