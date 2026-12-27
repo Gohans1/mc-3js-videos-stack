@@ -30,7 +30,7 @@ const staged = (id: string, area: string, label: string, set: (stage: Stage) => 
       printed = true;
       const stage = new Stage();
       await set(stage);
-      const { group, update } = await stage.finish(renderer, { name: id, room: { min: [0, 0, 0], max: [1, 1, 1] }, eye: [0, 0, 0], exposure: 1, outside: {} });
+      const { group, update } = await stage.finish(renderer, { name: id, room: { min: [0, 0, 0], max: [1, 1, 1] }, eye: [0, 0, 0], probes: { min: [0, 0, 0], max: [1, 1, 1], spacing: [1, 1, 1] }, exposure: 1, outside: {} }, { light: "live" });
       update(0);
       group.userData.update = update;
       return group;

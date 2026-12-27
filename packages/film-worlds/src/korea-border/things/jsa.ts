@@ -5,7 +5,7 @@ import type { Kit } from "../kit";
 import { clods, ridges } from "../land";
 import { drawnKey } from "../prints";
 import { text } from "../signs";
-import { chair, flatRoof, INDOORS, room } from "./build";
+import { chair, flatRoof, room } from "./build";
 import { facade } from "./facade";
 import { hipRoof } from "./posts";
 
@@ -167,9 +167,11 @@ function glazing(k: Kit, w: number, h: number, bay: number, depth: number, seed:
   const random = mulberry32(seed);
   const n = Math.round(w / bay);
   k.sheet("glass#b4c8c8", w, h, 0, h / 2, 0);
-  for (let i = 0; i <= n; i++) k.box(frame, 0.07, h, 0.12, -w / 2 + (i * w) / n, 0, 0, { bevel: 0.008 });
-  for (const y of [0, h * 0.3, h - 0.07]) k.box(frame, w, 0.07, 0.11, 0, y, 0, { bevel: 0.008 });
-  k.shaded(INDOORS, () => {
+  k.baked(() => {
+    for (let i = 0; i <= n; i++) k.box(frame, 0.07, h, 0.12, -w / 2 + (i * w) / n, 0, 0, { bevel: 0.008 });
+    for (const y of [0, h * 0.3, h - 0.07]) k.box(frame, w, 0.07, 0.11, 0, y, 0, { bevel: 0.008 });
+  });
+  k.indoors(() => {
     k.box("concrete#8d877a", w, 0.08, depth, 0, -0.08, -depth / 2, { bevel: 0 });
     k.box("plaster#b9b6aa", w, 0.08, depth, 0, h, -depth / 2, { bevel: 0 });
     k.box("plaster#b5ab95", w, h, 0.1, 0, 0, -depth, { bevel: 0 });
@@ -183,8 +185,8 @@ function glazing(k: Kit, w: number, h: number, bay: number, depth: number, seed:
       } else if (kind < 0.6) k.box("timber#6b5238", 1.1, 1.9, 0.4, x, 0, -depth + 0.25, { bevel: 0.01 });
       else if (kind < 0.8) k.box("fabric#7d3a34", 1.7, 0.75, 0.7, x, 0, -depth + 0.6, { bevel: 0.08 });
     }
+    for (let x = -w / 2 + 1.6; x < w / 2; x += 3.2) k.box("glow5#ffe3bd", 1.3, 0.04, 0.24, x, h - 0.05, -depth * 0.45, { bevel: 0 });
   });
-  for (let x = -w / 2 + 1.6; x < w / 2; x += 3.2) k.box("glow5#ffe3bd", 1.3, 0.04, 0.24, x, h - 0.05, -depth * 0.45, { bevel: 0 });
 }
 
 const sail = (x: number) => 3.1 * (Math.abs(x) / 21) ** 2.1;

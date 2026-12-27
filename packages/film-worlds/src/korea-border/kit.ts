@@ -13,7 +13,18 @@ interface Bucket {
   color: number[];
   foot: number[];
   index: number[];
+  unbaked: { from: number; to: number; light: V3 }[];
 }
+
+export interface RoomMark {
+  hero?: string;
+  tag?: string;
+  box: THREE.Box3;
+}
+
+export const INDOORS: V3 = [1.42, 1.38, 1.34];
+
+const BAKED = /^(?!glass|stain|mesh|wrap|mood)/;
 
 export interface BoxOptions {
   bevel?: number;
@@ -81,6 +92,12 @@ export class Kit {
   private readonly random = mulberry32(7);
   private level = 0;
   private light: V3 = [1, 1, 1];
+  private bake = "";
+  private inside?: V3;
+  private hero?: string;
+  readonly rooms: RoomMark[] = [];
+
+  constructor(private still = true) {}
 
   private get top() {
     return this.stack[this.stack.length - 1]!;
@@ -111,6 +128,79 @@ export class Kit {
     return this;
   }
 
+  baked(draw: () => void) {
+    return this.tagged("in", draw);
+  }
+
+  farOff(draw: () => void) {
+    const { still } = this;
+    this.still = false;
+    try {
+      draw();
+    } finally {
+      this.still = still;
+    }
+    return this;
+  }
+
+  indoors(draw: () => void, light: V3 = INDOORS) {
+    if (!this.still) return this.shaded(light, draw);
+    const before = this.inside;
+    this.inside = light;
+    try {
+      this.drawInside(draw);
+    } finally {
+      this.inside = before;
+    }
+    return this;
+  }
+
+  private drawInside(draw: () => void) {
+    return this.tagged(this.rooms.at(-1)?.hero === this.hero ? (this.rooms.at(-1)?.tag ?? "in") : "in", draw);
+  }
+
+  private tagged(tag: string, draw: () => void) {
+    const before = this.bake;
+    this.bake = this.still ? tag : "";
+    try {
+      draw();
+    } finally {
+      this.bake = before;
+    }
+    return this;
+  }
+
+  heroRoom(name: string, draw: () => void) {
+    this.hero = name;
+    try {
+      draw();
+    } finally {
+      this.hero = undefined;
+    }
+    return this;
+  }
+
+  markRoom(w: number, h: number, d: number) {
+    if (!this.still) return;
+    const box = new THREE.Box3(new THREE.Vector3(-w / 2, 0, -d / 2), new THREE.Vector3(w / 2, h, d / 2)).applyMatrix4(this.top);
+    this.rooms.push({ hero: this.hero, tag: this.hero && `${this.hero} ${this.rooms.length}`, box });
+  }
+
+  lightUnbaked() {
+    for (const { color, unbaked } of this.buckets.values()) for (const { from, to, light } of unbaked) for (let i = from * 3; i < to * 3; i++) color[i]! *= light[i % 3]!;
+  }
+
+  takeBaked() {
+    const out = new Kit();
+    for (const [key, b] of this.buckets)
+      if (key.includes("@")) {
+        out.buckets.set(key, b);
+        this.buckets.delete(key);
+      }
+    out.rooms.push(...this.rooms);
+    return out;
+  }
+
   with(matrix: THREE.Matrix4, draw: () => void) {
     this.stack.push(this.top.clone().multiply(matrix));
     try {
@@ -128,6 +218,7 @@ export class Kit {
     for (const [key, from] of other.buckets) {
       const b = this.bucket(key);
       const base = b.position.length / 3;
+      for (const r of from.unbaked) b.unbaked.push({ ...r, from: r.from + base, to: r.to + base });
       for (let i = 0; i < from.position.length; i += 3) {
         v.fromArray(from.position, i).applyMatrix4(m);
         b.position.push(v.x, v.y, v.z);
@@ -140,13 +231,14 @@ export class Kit {
       const flip = m.determinant() < 0;
       for (let i = 0; i < from.index.length; i += 3) b.index.push(base + from.index[i]!, base + from.index[i + (flip ? 2 : 1)]!, base + from.index[i + (flip ? 1 : 2)]!);
     }
+    for (const r of other.rooms) this.rooms.push({ ...r, box: r.box.clone().applyMatrix4(m) });
     return this;
   }
 
   private bucket(key: string) {
     let b = this.buckets.get(key);
     if (!b) {
-      b = { position: [], normal: [], uv: [], color: [], foot: [], index: [] };
+      b = { position: [], normal: [], uv: [], color: [], foot: [], index: [], unbaked: [] };
       this.buckets.set(key, b);
     }
     return b;
@@ -187,7 +279,7 @@ export class Kit {
 
   geo(mat: Mat, geometry: THREE.BufferGeometry, matrix?: THREE.Matrix4, ownUv = false) {
     const { key, rgb } = tintOf(mat);
-    const b = this.bucket(key);
+    const b = this.bucket(this.bake && BAKED.test(key) ? `${key}@${this.bake}` : key);
     const dim = /^(glow|room|mood)/.test(key) ? ([1, 1, 1] as const) : this.light;
     const m = matrix ? this.top.clone().multiply(matrix) : this.top;
     const nm = new THREE.Matrix3().getNormalMatrix(m);
@@ -209,6 +301,7 @@ export class Kit {
       b.uv.push((uv ? uv.getX(i) : 0) + ou, (uv ? uv.getY(i) : 0) + ov);
       b.color.push(rgb[0] * dim[0], rgb[1] * dim[1], rgb[2] * dim[2]);
     }
+    if (this.inside && this.bake && !/^(glow|room|mood)/.test(key)) b.unbaked.push({ from: base, to: base + p.count, light: this.inside });
     const count = geometry.index ? geometry.index.count : p.count;
     for (let i = 0; i + 2 < count; i += 3) {
       const a = geometry.index ? geometry.index.getX(i) : i;

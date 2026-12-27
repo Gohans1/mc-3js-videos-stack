@@ -24,6 +24,7 @@ export const JSA_SPEC: AreaSpec = {
   far: 9000,
   exposure: ATMOSPHERE.jsa.exposure,
   live: { centre: [0, 0, 0], radius: 72 },
+  probes: { min: [-32, 0, -34], max: [32, 10, 34], spacing: [5, 2.5, 5] },
   outside: ATMOSPHERE.jsa.outside,
 };
 
@@ -91,7 +92,7 @@ function ground(stage: Stage) {
 
 function buildings(stage: Stage) {
   const k = stage.kit;
-  for (const [i, x] of JSA.huts.entries()) k.at(x, 0, 0, Math.PI / 2, () => conferenceHut(k, { open: i === 1 }));
+  for (const [i, x] of JSA.huts.entries()) k.at(x, 0, 0, Math.PI / 2, () => (i === 1 ? k.heroRoom("MAC hut", () => conferenceHut(k, { open: true })) : conferenceHut(k)));
   for (const x of JSA.greys) k.at(x, 0, 0, Math.PI / 2, () => greyHut(k));
   k.at(0, 0, 36, Math.PI, () => freedomHouse(k));
   k.at(0, 0, -42, 0, () => panmungak(k));

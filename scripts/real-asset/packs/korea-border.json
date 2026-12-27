@@ -520,6 +520,116 @@
       }
     },
     {
+      "relPath": "light/checkpoint-day.exr",
+      "sourceDir": "light",
+      "sourceKey": "checkpoint-day.exr",
+      "sourceMeta": {
+        "title": "Baked light of the checkpoint-day buildings",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "light/checkpoint-day.probes",
+      "sourceDir": "light",
+      "sourceKey": "checkpoint-day.probes",
+      "sourceMeta": {
+        "title": "Baked light of the checkpoint-day buildings",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "light/checkpoint.bin",
+      "sourceDir": "light",
+      "sourceKey": "checkpoint.bin",
+      "sourceMeta": {
+        "title": "Baked light of the checkpoint buildings",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "light/jsa-day.exr",
+      "sourceDir": "light",
+      "sourceKey": "jsa-day.exr",
+      "sourceMeta": {
+        "title": "Baked light of the jsa-day buildings",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "light/jsa-day.probes",
+      "sourceDir": "light",
+      "sourceKey": "jsa-day.probes",
+      "sourceMeta": {
+        "title": "Baked light of the jsa-day buildings",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "light/jsa-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "jsa-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the jsa-night buildings",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "light/jsa-night.probes",
+      "sourceDir": "light",
+      "sourceKey": "jsa-night.probes",
+      "sourceMeta": {
+        "title": "Baked light of the jsa-night buildings",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "light/jsa.bin",
+      "sourceDir": "light",
+      "sourceKey": "jsa.bin",
+      "sourceMeta": {
+        "title": "Baked light of the jsa buildings",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "light/tumen-day.exr",
+      "sourceDir": "light",
+      "sourceKey": "tumen-day.exr",
+      "sourceMeta": {
+        "title": "Baked light of the tumen-day buildings",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "light/tumen-day.probes",
+      "sourceDir": "light",
+      "sourceKey": "tumen-day.probes",
+      "sourceMeta": {
+        "title": "Baked light of the tumen-day buildings",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
+      "relPath": "light/tumen.bin",
+      "sourceDir": "light",
+      "sourceKey": "tumen.bin",
+      "sourceMeta": {
+        "title": "Baked light of the tumen buildings",
+        "author": "this project",
+        "license": "own work"
+      }
+    },
+    {
       "relPath": "models/bus.glb",
       "sourceDir": "models",
       "sourceKey": "bus.glb",

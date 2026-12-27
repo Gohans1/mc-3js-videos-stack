@@ -190,6 +190,11 @@
    "cast/Military_Male_02.glb",
    "cast/Military_Male_03.glb",
    "cast/Military_Male_05.glb",
+   "light/jsa-day.exr",
+   "light/jsa-day.probes",
+   "light/jsa-night.exr",
+   "light/jsa-night.probes",
+   "light/jsa.bin",
    "models/bus.glb",
    "models/fern_02/fern_02.bin",
    "models/fern_02/fern_02_1k.gltf",
@@ -310,7 +315,7 @@
    "trees/pine_tree_01.glb",
    "trees/tree_small_02.glb"
   ],
-  "mb": 245.0
+  "mb": 272.0
  },
  "yalu": {
   "label": "Yalu River at Dandong",
@@ -513,6 +518,9 @@
    "cast/Military_Male_02.glb",
    "cast/Military_Male_03.glb",
    "cast/Military_Male_06.glb",
+   "light/tumen-day.exr",
+   "light/tumen-day.probes",
+   "light/tumen.bin",
    "models/dead_tree_trunk_02/dead_tree_trunk_02.bin",
    "models/dead_tree_trunk_02/dead_tree_trunk_02_1k.gltf",
    "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_arm_1k.jpg",
@@ -657,7 +665,7 @@
    "trees/pine_tree_01.glb",
    "trees/tree_small_02.glb"
   ],
-  "mb": 228.1
+  "mb": 255.8
  },
  "checkpoint": {
   "label": "Chinese border checkpoint",
@@ -688,6 +696,9 @@
    "cast/Military_Male_05.glb",
    "cast/Military_Male_06.glb",
    "cast/Security_Male_01.glb",
+   "light/checkpoint-day.exr",
+   "light/checkpoint-day.probes",
+   "light/checkpoint.bin",
    "models/bus.glb",
    "models/dead_tree_trunk_02/dead_tree_trunk_02.bin",
    "models/dead_tree_trunk_02/dead_tree_trunk_02_1k.gltf",
@@ -842,6 +853,6 @@
    "trees/pine_tree_01.glb",
    "trees/tree_small_02.glb"
   ],
-  "mb": 269.5
+  "mb": 282.3
  }
 }

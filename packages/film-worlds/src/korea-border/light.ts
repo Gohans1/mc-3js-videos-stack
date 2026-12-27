@@ -1,9 +1,12 @@
 import { bakeSceneProbe } from "film-stage/lights";
+import { applyBoxProjectedIBL } from "film-stage/shaders";
 import * as THREE from "three";
+import type { LightProbeGridWebGL } from "three/addons/lighting/LightProbeGridWebGL.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 
 import { type Area, lampsAtFullPower } from "./area";
-import { SKY_YAW } from "./lighting";
+import { AIR, breatheAir } from "./atmosphere";
+import { DISC, SKY_YAW } from "./lighting";
 import { worldUrl } from "./url";
 
 export interface AreaLight {
@@ -25,7 +28,7 @@ function decodeSky(file: string) {
 }
 
 export async function loadOutside(area: Area): Promise<THREE.DataTexture | null> {
-  const { sky, haze } = area.outside[area.daylight] ?? {};
+  const { sky, haze, sun } = area.outside[area.daylight] ?? {};
   if (!sky) return null;
   const raw = await decodeSky(sky.file);
   const { data, width, height } = raw.image as unknown as { data: Uint16Array; width: number; height: number };
@@ -39,8 +42,23 @@ export async function loadOutside(area: Area): Promise<THREE.DataTexture | null>
     mapping: THREE.EquirectangularReflectionMapping,
   });
   if (haze) mistTheHorizon(texture, new THREE.Color(haze.colour).multiplyScalar(1 / sky.strength));
+  if (area.baked && sun && area.daylight !== "night") moveSkySun(texture, DISC[area.daylight].el, THREE.MathUtils.radToDeg(Math.asin(sun.to[1])));
   texture.needsUpdate = true;
   return texture;
+}
+
+function moveSkySun(texture: THREE.DataTexture, from: number, to: number) {
+  if (Math.abs(from - to) < 0.5) return;
+  const { data, width, height } = texture.image as unknown as { data: Uint16Array; width: number; height: number };
+  const seen = data.slice();
+  const { fromHalfFloat, toHalfFloat } = THREE.DataUtils;
+  const bend = Math.log(from / 90) / Math.log(to / 90);
+  for (let j = 0; j < height / 2; j++) {
+    const up = 90 - ((j + 0.5) / height) * 180;
+    const row = Math.max(0, ((90 - 90 * (up / 90) ** bend) / 180) * height - 0.5);
+    const [low, part] = [Math.floor(row), row % 1];
+    for (let i = 0; i < width * 4; i++) data[j * width * 4 + i] = toHalfFloat(fromHalfFloat(seen[low * width * 4 + i]!) * (1 - part) + fromHalfFloat(seen[(low + 1) * width * 4 + i]!) * part);
+  }
 }
 
 function mistTheHorizon(texture: THREE.DataTexture, haze: THREE.Color) {
@@ -97,14 +115,31 @@ function liveLights(area: Area): (THREE.DirectionalLight | THREE.SpotLight)[] {
       Object.assign(light.shadow.camera, { near: 1, far: 140 });
       const size = s.angle < 0.4 ? 4096 : 2048;
       const reach = light.position.distanceTo(light.target.position);
-      setShadow(light, size, Math.min(0.03, (3.6 * Math.tan(s.angle) * reach) / size));
+      setShadow(light, size, Math.min(area.baked ? 0.06 : 0.03, (3.6 * Math.tan(s.angle) * reach) / size));
     }
     out.push(light);
   }
   return out;
 }
 
-export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, area: Area, outside: THREE.Texture | null, hide: readonly THREE.Object3D[] = []): AreaLight {
+const SUN_IN_HAZE = 0.012;
+
+function mirrorRooms(renderer: THREE.WebGLRenderer, scene: THREE.Scene, area: Area) {
+  return area.rooms.filter((r) => r.hero).map(({ tag, box }) => {
+    const eye = box.getCenter(new THREE.Vector3());
+    eye.y = Math.min(box.min.y + 1.5, box.max.y - 0.3);
+    const seen = bakeSceneProbe(renderer, scene, { position: eye, near: 0.05, far: 400, size: 256, sigma: 0 });
+    for (const { name, material } of area.fixed)
+      if (name.endsWith(`@${tag}`) && material instanceof THREE.MeshStandardMaterial) {
+        material.envMap = seen.texture;
+        applyBoxProjectedIBL(material, { boxMin: box.min, boxMax: box.max, probePos: eye });
+        material.needsUpdate = true;
+      }
+    return seen;
+  });
+}
+
+export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, area: Area, outside: THREE.Texture | null, grids: readonly LightProbeGridWebGL[], hide: readonly THREE.Object3D[] = []): AreaLight {
   const eye = new THREE.Vector3(...area.eye).add(area.group.position);
   area.group.traverse((o) => {
     if (o instanceof THREE.Mesh) for (const m of [o.material].flat()) if (m instanceof THREE.MeshStandardMaterial) m.shadowSide = THREE.DoubleSide;
@@ -112,11 +147,11 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   area.loose.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = !o.userData.noShadow && ![o.material].flat().some((m: THREE.Material) => m.transparent);
   });
-  const night = area.daylight === "night";
+  if (area.baked) breatheAir(area.group);
   const restore = lampsAtFullPower(area.group);
-  const hidden = [...hide, ...(night ? [area.group] : [])].filter((o) => o.visible);
+  const hidden = hide.filter((o) => o.visible);
   for (const o of hidden) o.visible = false;
-  const { sky, haze } = area.outside[area.daylight] ?? {};
+  const { sky, haze, sun } = area.outside[area.daylight] ?? {};
   const yaw = SKY_YAW[area.name]?.[area.daylight] ?? 0;
   const suns = liveLights(area);
   const lights = suns.flatMap((l) => [l, l.target]);
@@ -127,7 +162,16 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
       shadow.map = null;
     }
   };
+  const shadowBox = suns.find((l) => l instanceof THREE.DirectionalLight)?.shadow.camera as THREE.OrthographicCamera | undefined;
   const showSky = (target: THREE.Scene, seen = 1) => {
+    AIR.uAirMist.value = area.baked ? (haze?.mist ?? 0) : 0;
+    AIR.uAirGridMin.value.set(...area.probes.min);
+    AIR.uAirGridMax.value.set(...area.probes.max);
+    if (sun) {
+      AIR.uAirSun.value.set(...sun.to).normalize();
+      AIR.uAirSunGlow.value.setRGB(...sun.colour).multiplyScalar(area.baked ? sun.irradiance * SUN_IN_HAZE : 0);
+    }
+    if (shadowBox) AIR.uAirShadow.value.y = 1 / (shadowBox.far - shadowBox.near);
     target.background = outside;
     target.backgroundIntensity = (sky?.strength ?? 1) * seen;
     target.backgroundRotation.set(0, yaw, 0);
@@ -138,7 +182,14 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   scene.environment = null;
   scene.updateMatrixWorld(true);
   try {
+    const night = area.daylight === "night";
+    area.group.visible = !night;
     const env = bakeSceneProbe(renderer, scene, { position: eye, near: 0.05, far: Math.max(400, area.far ?? 0), size: 512, sigma: 0 });
+    area.group.visible = true;
+    scene.environment = env.texture;
+    scene.environmentIntensity = 1;
+    if (grids.length) scene.add(...grids);
+    const mirrors = area.baked ? mirrorRooms(renderer, scene, area) : [];
     const dress = (target: THREE.Scene) => {
       showSky(target, sky?.seen);
       target.environment = env.texture;
@@ -149,19 +200,22 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
       dress,
       activate(target) {
         dress(target);
-        target.add(...lights);
+        target.add(...grids, ...lights);
       },
       deactivate(target) {
-        target.remove(...lights);
+        target.remove(...grids, ...lights);
         dropShadows();
         target.fog = null;
       },
       dispose() {
         dropShadows();
         env.dispose();
+        for (const g of grids) g.texture?.dispose();
+        for (const m of mirrors) m.dispose();
       },
     };
   } finally {
+    area.group.visible = true;
     restore();
     for (const o of hidden) o.visible = true;
     scene.environment = null;

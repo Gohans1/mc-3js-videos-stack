@@ -1,11 +1,11 @@
 import { fbm, mulberry32, noise2 } from "film-stage/random";
 import * as THREE from "three";
 
-import type { Kit, V3 } from "../kit";
+import { INDOORS, type Kit, type V3 } from "../kit";
 import { clods, ridges } from "../land";
 import { drawnKey } from "../prints";
 import { text } from "../signs";
-import { chair, INDOORS } from "./build";
+import { chair } from "./build";
 import { facade } from "./facade";
 import { hipRoof } from "./posts";
 

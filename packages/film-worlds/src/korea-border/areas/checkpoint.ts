@@ -26,6 +26,7 @@ export const CHECKPOINT_SPEC: AreaSpec = {
   far: 9000,
   exposure: ATMOSPHERE.checkpoint.exposure,
   live: { centre: [0, 0, -12], radius: 118 },
+  probes: { min: [-30, 0, -50], max: [30, 10, 40], spacing: [5, 2.5, 5] },
   outside: ATMOSPHERE.checkpoint.outside,
 };
 
@@ -99,7 +100,7 @@ function port(stage: Stage) {
   k.at(-20.6, 0, 6, Math.PI / 2, () => customsHall(k));
   k.at(22, 0, -13, -Math.PI / 2, () => barracks(k));
   k.at(0, 0, PORT.booth, 0, () => laneRoof(k, 15.4, 9.4));
-  k.at(0, 0, PORT.booth, 0, () => guardBooth(k, { stop: true }));
+  k.at(0, 0, PORT.booth, 0, () => k.heroRoom("Guard booth", () => guardBooth(k, { stop: true })));
   for (const s of [-1, 1]) k.at(s * 6.3, 0, PORT.booth + 0.4, 0, () => guardBooth(k));
   k.at(1.4, 0.1, PORT.booth - 3.4, 0, () => boomGate(k, 3.2, { stop: true }));
   k.at(-1.4, 0.1, PORT.booth + 3.4, Math.PI, () => boomGate(k, 3.2, { raised: 0.05, stop: true }));
@@ -133,7 +134,7 @@ function port(stage: Stage) {
   const poles = [44, 76, 108, 140, 172];
   for (const [i, z] of poles.entries()) k.at(8.2, checkpointHeight(8.2, z), z, 0, () => utilityPole(k, 9, 71 + i));
   for (let i = 0; i + 1 < poles.length; i++) for (const s of [-0.84, 0.84]) wire(k, [8.2 + s, 8.7, poles[i]!], [8.2 + s, 8.7, poles[i + 1]!], 0.8);
-  chinaTown(k);
+  k.farOff(() => chinaTown(k));
 }
 
 const FIRST = PORT.south + 2 - BAY / 2;
@@ -159,7 +160,7 @@ const bankAt = (x: number) => -131.5 + 1.2 * Math.sin(x * 0.05) - (7 * Math.max(
 
 function farBank(stage: Stage) {
   const k = stage.kit;
-  namyang(k);
+  k.farOff(() => namyang(k));
   const on = (x: number, z: number, ry: number, draw: () => void, sink = 0) => k.stand(x, checkpointHeight(x, z) - sink, z, ry, draw);
   on(-9.5, -136, 0.06, () => kpaPost(k, { floors: 1, seed: 31 }));
   on(9, -134, -0.1, () => bunker(k, { seed: 33, wall: "aged#b9b19c" }), 0.2);

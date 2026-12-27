@@ -21,6 +21,7 @@ export const TUMEN_SPEC: AreaSpec = {
   far: 9000,
   exposure: ATMOSPHERE.tumen.exposure,
   live: { centre: [0, 0, -35], radius: 135 },
+  probes: { min: [-50, -4, -112], max: [50, 14, 40], spacing: [6, 3, 6] },
   outside: ATMOSPHERE.tumen.outside,
 };
 
@@ -144,7 +145,7 @@ function northBank(stage: Stage) {
   fence(stage, "Northern fence", "kpa", line(northFenceAt, -TUMEN.half, 2.5), tumenHeight, 7);
   fence(stage, "Northern fence east", "kpa", line(northFenceAt, 7, TUMEN.half), tumenHeight, 8);
   for (const x of [-52, 38, 104, -138]) on(x, northFenceAt(x) - 3.2, 0.1 * Math.sin(x), () => (x === 38 || x === -138 ? woodenTower(k, 6.2, Math.abs(x)) : bunker(k, { seed: Math.abs(x), wall: "aged#b9b19c" })), 0.25);
-  on(-22, northFenceAt(-22) - 14.5, 0.05, () => kpaPost(k, { floors: 1, seed: 12 }));
+  on(-22, northFenceAt(-22) - 14.5, 0.05, () => k.heroRoom("KPA post", () => kpaPost(k, { floors: 1, seed: 12 })));
   const poles = stations(line((x) => northRoadAt(x) - 4, -200, 200, 34), 34, tumenHeight);
   for (const [i, p] of poles.entries()) on(p.x, p.z, p.ry + Math.PI / 2, () => utilityPole(k, 7.6, i + 21));
   for (let i = 0; i + 1 < poles.length; i++) for (const s of [-0.84, 0.84]) wire(k, [poles[i]!.x, poles[i]!.y + 7.4, poles[i]!.z + s], [poles[i + 1]!.x, poles[i + 1]!.y + 7.4, poles[i + 1]!.z + s], 0.9);

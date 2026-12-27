@@ -177,7 +177,7 @@ export async function loadMaterials(keys: Iterable<string>, mood: readonly [numb
   const made = new Map<string, THREE.Material>();
   await Promise.all(
     [...new Set(keys)].map(async (key) => {
-      made.set(key, await makeMaterial(key, mood));
+      made.set(key, await makeMaterial(key.split("@")[0]!, mood));
     }),
   );
   return {

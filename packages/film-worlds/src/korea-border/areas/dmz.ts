@@ -22,6 +22,7 @@ export const DMZ_SPEC: AreaSpec = {
   far: 9000,
   exposure: ATMOSPHERE.dmz.exposure,
   live: { centre: [0, 0, -30], radius: 130 },
+  probes: { min: [-60, -4, -90], max: [60, 14, 40], spacing: [6, 3, 6] },
   outside: ATMOSPHERE.dmz.outside,
 };
 
@@ -100,9 +101,9 @@ function fences(stage: Stage) {
 function build(stage: Stage) {
   const k = stage.kit;
   const on = (x: number, z: number, ry: number, draw: () => void, sink = 0) => k.stand(x, dmzHeight(x, z) - sink, z, ry, draw);
-  on(PADS.gop.x, PADS.gop.z, Math.PI - 0.12, () => gopPost(k, 1));
+  on(PADS.gop.x, PADS.gop.z, Math.PI - 0.12, () => k.heroRoom("GOP post", () => gopPost(k, 1)));
   on(PADS.gopFar.x, PADS.gopFar.z, Math.PI + 0.15, () => gopPost(k, 5));
-  on(PADS.kpa.x, PADS.kpa.z, -0.12, () => kpaPost(k, { seed: 2 }));
+  on(PADS.kpa.x, PADS.kpa.z, -0.12, () => k.heroRoom("KPA post", () => kpaPost(k, { seed: 2 })));
   on(PADS.kpaFar.x, PADS.kpaFar.z, 0.2, () => kpaPost(k, { seed: 3, flag: false, floors: 1 }));
   on(-24, 8, Math.PI - 0.1, () => bunker(k, { seed: 4 }), 0.55);
   on(29, 7.4, Math.PI + 0.12, () => bunker(k, { seed: 6 }), 0.55);

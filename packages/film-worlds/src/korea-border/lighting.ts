@@ -7,7 +7,7 @@ export interface Atmosphere {
   outside: Record<SkyHour, SkyLight>;
 }
 
-const DISC = {
+export const DISC = {
   day: { az: -139.3, el: 48.6 },
   sunset: { az: -88.5, el: 9.4 },
   night: { az: 0, el: 38 },
@@ -57,6 +57,11 @@ const LAMPS = {
   ],
 } satisfies Record<string, readonly Lamp[]>;
 
+export const BAKED_HOURS: Record<string, readonly SkyHour[]> = { jsa: ["day", "night"], tumen: ["day"], checkpoint: ["day"] };
+
+const MIST = { day: 0.00025, sunset: 0.0014, night: 0.002 };
+const ROOMS = { day: { lamps: 1.5, exposure: 3.1 }, sunset: { lamps: 3, exposure: 2.2 }, night: { lamps: 4.5, exposure: 1 } };
+
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
 const LOOKS = {
@@ -88,7 +93,7 @@ const LOOKS = {
 } satisfies Record<string, Record<SkyHour, Look>>;
 
 function skyOf(look: Look): SkyLight {
-  const light: SkyLight = { sky: { file: `sky/${look.sky}.hdr`, strength: look.strength }, haze: look.haze };
+  const light: SkyLight = { sky: { file: `sky/${look.sky}.hdr`, strength: look.strength }, haze: { ...look.haze, mist: MIST[look.sky] }, rooms: ROOMS[look.sky] };
   if (look.sun) {
     const az = rad(look.sun.az);
     const el = rad(look.sun.el ?? DISC[look.sky].el);

@@ -25,6 +25,7 @@ export const YALU_SPEC: AreaSpec = {
   far: 9000,
   exposure: ATMOSPHERE.yalu.exposure,
   live: { centre: [0, 0, -20], radius: 105 },
+  probes: { min: [-60, -3, -30], max: [60, 9, 34], spacing: [6, 3, 6] },
   outside: ATMOSPHERE.yalu.outside,
 };
 
@@ -174,7 +175,7 @@ function sinuiju(stage: Stage) {
   const k = stage.kit;
   const on = (x: number, back: number, ry: number, draw: () => void, sink = 0) => {
     const z = northBankAt(x) - back;
-    k.stand(x, yaluHeight(x, z) - sink, z, ry, draw);
+    k.stand(x, yaluHeight(x, z) - sink, z, ry, () => k.farOff(draw));
   };
   on(-150, 46, 0.03, () => millShed(k, 52, 22, 701, "aged#b1aa93", "sheeting#6f8a92"), 0.2);
   on(-92, 60, 0, () => millShed(k, 40, 20, 702, "render#5fa095", "sheeting#8a8f8c"), 0.2);

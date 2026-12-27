@@ -3,7 +3,6 @@ import * as THREE from "three";
 
 import type { Kit, V3 } from "../kit";
 
-export const INDOORS: V3 = [1.42, 1.38, 1.34];
 
 export type Side = "s" | "e" | "n" | "w";
 export const FACE: Record<Side, number> = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 };
@@ -41,30 +40,33 @@ export interface RoomOptions {
 export function room(k: Kit, o: RoomOptions) {
   const thick = o.thick ?? 0.22;
   const trim = o.trim ?? "timber#6b5a45";
+  k.markRoom(o.w - 2 * thick, o.h, o.d - 2 * thick);
   for (const side of ["s", "e", "n", "w"] as const) {
     const along = side === "s" || side === "n" ? o.w : o.d;
     const deep = side === "s" || side === "n" ? o.d : o.w;
     const own = o.openings.filter((q) => q.side === side);
     const holes = own.map((q) => ({ u0: along / 2 + q.x - q.w / 2, u1: along / 2 + q.x + q.w / 2, v0: q.sill ?? 0, v1: (q.sill ?? 0) + q.h }));
     k.with(new THREE.Matrix4().makeRotationY(FACE[side]).multiply(new THREE.Matrix4().makeTranslation(0, 0, deep / 2 - thick / 2)), () => {
-      k.wall(o.wall, -along / 2, 0, along / 2, 0, 0, o.h, thick, holes);
-      if (o.dado) k.wall(o.dado, -along / 2 - 0.004, thick / 2, along / 2 + 0.004, thick / 2, 0, 0.62, 0.012, holes.filter((q) => q.v0 < 0.62).map((q) => ({ ...q, v1: 0.62 })));
-      k.shaded(INDOORS, () => void k.wall(o.lining ?? "plaster#b9b19c", -along / 2 + thick, -thick / 2 - 0.012, along / 2 - thick, -thick / 2 - 0.012, 0, o.h, 0.022, holes.map((q) => ({ ...q, u0: q.u0 - thick, u1: q.u1 - thick }))));
-      for (const q of own) k.at(q.x, q.sill ?? 0, 0, 0, () => opening(k, q, thick, trim, o.door ?? "paint#4d5b4c"));
+      k.baked(() => {
+        k.wall(o.wall, -along / 2, 0, along / 2, 0, 0, o.h, thick, holes);
+        if (o.dado) k.wall(o.dado, -along / 2 - 0.004, thick / 2, along / 2 + 0.004, thick / 2, 0, 0.62, 0.012, holes.filter((q) => q.v0 < 0.62).map((q) => ({ ...q, v1: 0.62 })));
+        for (const q of own) k.at(q.x, q.sill ?? 0, 0, 0, () => opening(k, q, thick, trim, o.door ?? "paint#4d5b4c"));
+      });
+      k.indoors(() => void k.wall(o.lining ?? "plaster#b9b19c", -along / 2 + thick, -thick / 2 - 0.012, along / 2 - thick, -thick / 2 - 0.012, 0, o.h, 0.022, holes.map((q) => ({ ...q, u0: q.u0 - thick, u1: q.u1 - thick }))));
     });
   }
-  k.shaded(INDOORS, () => {
+  k.indoors(() => {
     k.floor(o.floor ?? "concrete#7d786c", -o.w / 2 + 0.05, -o.d / 2 + 0.05, o.w / 2 - 0.05, o.d / 2 - 0.05, 0.02);
     k.floor(o.ceiling ?? "plaster#a9a594", -o.w / 2 + 0.05, -o.d / 2 + 0.05, o.w / 2 - 0.05, o.d / 2 - 0.05, o.h - 0.01, true);
+    if (o.lamp) bulb(k, 0, o.h - 0.02, 0, o.lamp);
   });
-  if (o.lamp) bulb(k, 0, o.h - 0.02, 0, o.lamp);
-  if (o.furnish) k.shaded([0.95, 0.9, 0.82], () => o.furnish!(k));
+  if (o.furnish) k.indoors(() => o.furnish!(k), [0.95, 0.9, 0.82]);
 }
 
 export function bulb(k: Kit, x: number, top: number, z: number, power = 9) {
   k.cyl("plastic#22201d", 0.006, 0.42, x, top - 0.42, z, { sides: 5 });
   k.lathe("paint#7f8378", [[0.02, 0.1], [0.05, 0.09], [0.17, 0.0], [0.165, -0.005]], x, top - 0.46, z, { sides: 18 });
-  k.geo(`glow${power}#ffc98a`, new THREE.SphereGeometry(0.036, 12, 8), new THREE.Matrix4().makeTranslation(x, top - 0.47, z));
+  k.geo(`room${power}#ffc98a`, new THREE.SphereGeometry(0.036, 12, 8), new THREE.Matrix4().makeTranslation(x, top - 0.47, z));
 }
 
 export function opening(k: Kit, q: Opening, thick: number, trim: string, door: string) {

@@ -2,7 +2,7 @@ import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
 import type { Kit } from "../kit";
-import { FACE, INDOORS, type Side } from "./build";
+import { FACE, type Side } from "./build";
 
 export interface FacadeOptions {
   w: number;
@@ -34,38 +34,40 @@ export function facade(k: Kit, o: FacadeOptions): number {
   const glass = o.window ?? { w: 1.4, h: 1.5, sill: 0.9 };
   const depth = Math.min(o.depth ?? 3.2, o.w * 0.4, o.d * 0.4);
   const trim = o.trim ?? "paint#c8c6bb";
-  for (let f = 0; f < o.floors; f++) {
-    k.at(0, f * storey, 0, 0, () => {
-      for (const side of ["s", "e", "n", "w"] as const) {
-        const [along, deep] = side === "s" || side === "n" ? [o.w, o.d] : [o.d, o.w];
-        const doors = f ? [] : (o.doors ?? []).filter((q) => q.side === side);
-        const n = o.blind?.includes(side) ? 0 : Math.max(1, Math.floor((along - 0.7) / bay));
-        const xs = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * bay);
-        const windows = xs.filter((x) => !doors.some((q) => Math.abs(q.x - x) < (q.w + glass.w) / 2 + 0.15));
-        const holes = [
-          ...windows.map((x) => ({ u0: along / 2 + x - glass.w / 2, u1: along / 2 + x + glass.w / 2, v0: glass.sill, v1: glass.sill + glass.h })),
-          ...doors.map((q) => ({ u0: along / 2 + q.x - q.w / 2, u1: along / 2 + q.x + q.w / 2, v0: 0, v1: q.h })),
-        ];
-        k.with(new THREE.Matrix4().makeRotationY(FACE[side]).multiply(new THREE.Matrix4().makeTranslation(0, 0, deep / 2)), () => {
-          k.wall(f ? o.wall : (o.ground ?? o.wall), -along / 2, -thick / 2, along / 2, -thick / 2, 0, storey, thick, holes);
-          if (o.band) k.box(o.band, along + 0.12, 0.14, 0.08, 0, storey - 0.14, 0.03, { bevel: 0.012 });
-          for (const x of windows) k.at(x, glass.sill, 0, 0, () => pane(k, glass, trim, thick, o, random));
-          for (const q of doors) k.at(q.x, 0, 0, 0, () => entry(k, q.w, q.h, trim, thick, q.glazed ?? false));
-          if (f && o.balconies) for (const x of windows) if (random() < o.balconies) k.at(x, 0, 0, 0, () => balcony(k, Math.min(bay * 0.86, glass.w + 0.9), o.wall));
-          k.shaded(INDOORS, () => {
-            for (const x of xs.length ? [...xs.map((v) => v - bay / 2), xs[n - 1]! + bay / 2] : []) if (random() < 0.7) k.box(INSIDE[1], 0.12, storey - 0.18, depth, x, 0.09, -thick - depth / 2, { bevel: 0 });
-            for (const x of windows) if (random() < 0.75) furnish(k, x, -thick - depth, random);
+  k.baked(() => {
+    for (let f = 0; f < o.floors; f++) {
+      k.at(0, f * storey, 0, 0, () => {
+        for (const side of ["s", "e", "n", "w"] as const) {
+          const [along, deep] = side === "s" || side === "n" ? [o.w, o.d] : [o.d, o.w];
+          const doors = f ? [] : (o.doors ?? []).filter((q) => q.side === side);
+          const n = o.blind?.includes(side) ? 0 : Math.max(1, Math.floor((along - 0.7) / bay));
+          const xs = Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * bay);
+          const windows = xs.filter((x) => !doors.some((q) => Math.abs(q.x - x) < (q.w + glass.w) / 2 + 0.15));
+          const holes = [
+            ...windows.map((x) => ({ u0: along / 2 + x - glass.w / 2, u1: along / 2 + x + glass.w / 2, v0: glass.sill, v1: glass.sill + glass.h })),
+            ...doors.map((q) => ({ u0: along / 2 + q.x - q.w / 2, u1: along / 2 + q.x + q.w / 2, v0: 0, v1: q.h })),
+          ];
+          k.with(new THREE.Matrix4().makeRotationY(FACE[side]).multiply(new THREE.Matrix4().makeTranslation(0, 0, deep / 2)), () => {
+            k.wall(f ? o.wall : (o.ground ?? o.wall), -along / 2, -thick / 2, along / 2, -thick / 2, 0, storey, thick, holes);
+            if (o.band) k.box(o.band, along + 0.12, 0.14, 0.08, 0, storey - 0.14, 0.03, { bevel: 0.012 });
+            for (const x of windows) k.at(x, glass.sill, 0, 0, () => pane(k, glass, trim, thick, o, random));
+            for (const q of doors) k.at(q.x, 0, 0, 0, () => entry(k, q.w, q.h, trim, thick, q.glazed ?? false));
+            if (f && o.balconies) for (const x of windows) if (random() < o.balconies) k.at(x, 0, 0, 0, () => balcony(k, Math.min(bay * 0.86, glass.w + 0.9), o.wall));
+            k.indoors(() => {
+              for (const x of xs.length ? [...xs.map((v) => v - bay / 2), xs[n - 1]! + bay / 2] : []) if (random() < 0.7) k.box(INSIDE[1], 0.12, storey - 0.18, depth, x, 0.09, -thick - depth / 2, { bevel: 0 });
+              for (const x of windows) if (random() < 0.75) furnish(k, x, -thick - depth, random);
+            });
+            for (const x of windows) if (random() < (o.lit ?? 0.12)) k.box("glow5#ffd9a3", 0.9, 0.05, 0.14, x, storey - 0.24, -thick - depth * 0.5, { bevel: 0 });
           });
-          for (const x of windows) if (random() < (o.lit ?? 0.12)) k.box("glow5#ffd9a3", 0.9, 0.05, 0.14, x, storey - 0.24, -thick - depth * 0.5, { bevel: 0 });
+        }
+        k.indoors(() => {
+          k.box(INSIDE[Math.floor(random() * INSIDE.length)]!, o.w - 2 * (depth + thick), storey - 0.1, o.d - 2 * (depth + thick), 0, 0.05, 0, { bevel: 0 });
+          k.box("plaster#a7a496", o.w - thick, 0.09, o.d - thick, 0, storey - 0.09, 0, { bevel: 0 });
+          k.box("concrete#77736a", o.w - thick, 0.09, o.d - thick, 0, 0, 0, { bevel: 0 });
         });
-      }
-      k.shaded(INDOORS, () => {
-        k.box(INSIDE[Math.floor(random() * INSIDE.length)]!, o.w - 2 * (depth + thick), storey - 0.1, o.d - 2 * (depth + thick), 0, 0.05, 0, { bevel: 0 });
-        k.box("plaster#a7a496", o.w - thick, 0.09, o.d - thick, 0, storey - 0.09, 0, { bevel: 0 });
-        k.box("concrete#77736a", o.w - thick, 0.09, o.d - thick, 0, 0, 0, { bevel: 0 });
       });
-    });
-  }
+    }
+  });
   return o.floors * storey;
 }
 

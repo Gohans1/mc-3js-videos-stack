@@ -1,13 +1,16 @@
 import * as THREE from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 
-import { Kit } from "./kit";
+import { attachBakedLight } from "./baked-light";
+import { Kit, type RoomMark } from "./kit";
+import { BAKED_HOURS } from "./lighting";
 import { loadMaterials, type MaterialSet } from "./materials";
 
 export type Daylight = "day" | "sunset" | "night";
 
 export interface BuildOptions {
   daylight?: Daylight;
+  light?: "baked" | "live" | "none";
 }
 
 export interface SkyLight {
@@ -15,7 +18,8 @@ export interface SkyLight {
   sun?: { irradiance: number; colour: [number, number, number]; to: [number, number, number] };
   ambient?: [number, number, number];
   spots?: { at: [number, number, number]; to: [number, number, number]; candela: number; colour: [number, number, number]; angle: number; shadow?: false | undefined }[];
-  haze?: { colour: string; density: number };
+  haze?: { colour: string; density: number; mist: number };
+  rooms?: { lamps: number; exposure: number };
   mood?: [number, number, number];
   screens?: number;
 }
@@ -29,6 +33,7 @@ export interface AreaSpec {
   far?: number;
   exposure: number | Record<Daylight, number>;
   live?: { centre: [number, number, number]; radius: number };
+  probes: { min: [number, number, number]; max: [number, number, number]; spacing: [number, number, number] };
   outside: Partial<Record<Daylight, SkyLight>>;
 }
 
@@ -36,6 +41,9 @@ export interface Area extends Omit<AreaSpec, "exposure"> {
   exposure: number;
   daylight: Daylight;
   group: THREE.Group;
+  baked: boolean;
+  fixed: THREE.Mesh[];
+  rooms: RoomMark[];
   loose: THREE.Group;
   cast: THREE.Group;
   objects: [THREE.Object3D, string][];
@@ -63,7 +71,7 @@ export class Stage {
   }
 
   piece(name: string, draw: (kit: Kit) => void, at: readonly [number, number, number] = [0, 0, 0], ry = 0) {
-    const kit = new Kit();
+    const kit = new Kit(false);
     draw(kit);
     const group = new THREE.Group();
     group.name = name;
@@ -95,9 +103,16 @@ export class Stage {
   async finish(renderer: THREE.WebGLRenderer, spec: AreaSpec, opts: BuildOptions = {}): Promise<Area> {
     const group = new THREE.Group();
     group.name = spec.name;
+    for (const { kit, places } of this.repeated) {
+      const baked = kit.takeBaked();
+      for (const m of places) this.kit.with(m, () => void this.kit.stamp(baked));
+    }
     const looseKeys = new Set([...this.movable, ...this.repeated].flatMap((m) => m.kit.keys));
     const daylight = opts.daylight && spec.outside[opts.daylight] ? opts.daylight : "day";
     const mood = spec.outside[daylight]?.mood;
+    const light = opts.light ?? (BAKED_HOURS[spec.name]?.includes(daylight) ? "baked" : "live");
+    const baked = light === "baked";
+    if (light === "live") this.kit.lightUnbaked();
     const [fixedSet, looseSet] = await Promise.all([loadMaterials(this.kit.keys, mood), loadMaterials(looseKeys, mood)]);
     const fixed = this.kit.build(fixedSet.get);
     for (const { kit, group: g } of this.movable) for (const mesh of kit.build(looseSet.get)) g.add(mesh);
@@ -123,6 +138,7 @@ export class Stage {
     }
     for (const mesh of fixed) if (mesh.name.startsWith("glass")) mesh.renderOrder = 5;
     const { exposure, screens } = levelsOf(spec, daylight);
+    const lightmap = baked ? await attachBakedLight(renderer, spec.name, fixed, daylight) : undefined;
     group.traverse((o) => {
       const { color, userData } = ((o as THREE.Mesh).material ?? {}) as THREE.MeshBasicMaterial;
       if (userData?.lit) color.setScalar(userData.lit * screens);
@@ -132,13 +148,19 @@ export class Stage {
       exposure,
       daylight,
       group,
+      baked,
+      fixed,
+      rooms: this.kit.rooms,
       loose: this.loose,
       cast,
       objects: this.objects,
       update: (t) => {
         for (const tick of this.ticks) tick(t);
       },
-      dispose: () => disposeArea(group, [fixedSet, looseSet]),
+      dispose: () => {
+        lightmap?.dispose();
+        disposeArea(group, [fixedSet, looseSet]);
+      },
     };
   }
 }
