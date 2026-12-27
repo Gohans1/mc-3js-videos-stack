@@ -266,11 +266,11 @@ pub fn active_item_badge(model: Model) -> str {
         if model.telemetry.dance_telemetry is .Some(d) && d.bpm is .Some(b) {
             return "${std.f64.round(b).to_u64()} BPM"
         }
-        return "Dance".clone()
+        return "Dance"
     }
     if model.state.domain == "assets" {
-        if model.telemetry.asset_telemetry is .Some(a) && a.scale == "set" { return "Set".clone() }
-        return "Prop".clone()
+        if model.telemetry.asset_telemetry is .Some(a) && a.scale == "set" { return "Set" }
+        return "Prop"
     }
     let preset = active_preset(model)
     preset.badge.clone() ?? preset.category.clone()
@@ -295,13 +295,13 @@ pub fn asset_has_animation(model: Model) -> bool {
 }
 
 pub fn filtered_presets(model: Model) -> Vec<ShotPreset> {
-    let base = filter_presets(model.presets, model.tier.clone(), model.category.clone(), model.subtopic.clone())
+    let base = filter_presets(model.presets, model.tier, model.category, model.subtopic)
     let q = std.text.lower(model.query.trim())
     if q.is_empty() { return base }
     let out: Vec<ShotPreset> = []
     for p in base {
-        let badge = std.text.lower(p.badge.clone() ?? "")
-        if std.text.lower(p.label.clone()).contains(q) || std.text.lower(p.id.clone()).contains(q) || std.text.lower(p.category.clone()).contains(q) || badge.contains(q) {
+        let badge = std.text.lower(p.badge ?? "")
+        if std.text.lower(p.label).contains(q) || std.text.lower(p.id).contains(q) || std.text.lower(p.category).contains(q) || badge.contains(q) {
             out.push(p.clone())
         }
     }
@@ -314,8 +314,8 @@ pub fn filtered_dances(model: Model) -> Vec<DanceMeta> {
     for d in model.dances.dances {
         if model.dance_tier != "all" && d.tier != model.dance_tier { continue }
         if !q.is_empty() {
-            let hit = std.text.lower(d.title.clone()).contains(q) || std.text.lower(d.id.clone()).contains(q) || std.text.lower(d.mood.clone()).contains(q)
-            for a in d.aliases { if std.text.lower(a.clone()).contains(q) { hit = true } }
+            let hit = std.text.lower(d.title).contains(q) || std.text.lower(d.id).contains(q) || std.text.lower(d.mood).contains(q)
+            for a in d.aliases { if std.text.lower(a).contains(q) { hit = true } }
             if !hit { continue }
         }
         out.push(d.clone())
@@ -340,9 +340,9 @@ pub fn visible_asset_categories(model: Model) -> Vec<AssetCategory> {
 }
 
 pub fn effective_asset_category(model: Model) -> str {
-    if model.asset_category == "all" { return "all".clone() }
+    if model.asset_category == "all" { return "all" }
     for c in visible_asset_categories(model) { if c.id == model.asset_category { return model.asset_category.clone() } }
-    "all".clone()
+    "all"
 }
 
 pub fn filtered_assets(model: Model) -> Vec<AssetMeta> {
@@ -353,7 +353,7 @@ pub fn filtered_assets(model: Model) -> Vec<AssetMeta> {
         if model.asset_scale != "all" && a.scale != model.asset_scale { continue }
         if cat != "all" && a.category != cat { continue }
         if !q.is_empty() {
-            if !(std.text.lower(a.label.clone()).contains(q) || std.text.lower(a.id.clone()).contains(q) || std.text.lower(a.subpath.clone()).contains(q) || std.text.lower(a.category.clone()).contains(q)) { continue }
+            if !(std.text.lower(a.label).contains(q) || std.text.lower(a.id).contains(q) || std.text.lower(a.subpath).contains(q) || std.text.lower(a.category).contains(q)) { continue }
         }
         out.push(a.clone())
     }
@@ -378,7 +378,7 @@ pub fn prop_count(model: Model) -> u64 {
     n
 }
 
-pub fn param_value(model: Model, key: str) -> f64 { param_get(model.state.params, key.clone()) }
+pub fn param_value(model: Model, key: str) -> f64 { param_get(model.state.params, key) }
 
 pub fn format_param_value(presets: PresetsManifest, key: str, value: f64) -> str {
     if presets.params.lookup(key.clone()) is .Some(def) {
@@ -419,18 +419,18 @@ pub fn prompt_text(model: Model) -> str {
     }
     if model.state.domain == "dances" {
         let d = active_dance(model)
-        return format_dance_ai_copy(d.id.clone(), d.kind.clone(), d.title.clone(), d.duration_sec, d.bpm)
+        return format_dance_ai_copy(d.id, d.kind, d.title, d.duration_sec, d.bpm)
     }
     let a = active_asset(model)
     let bounds: Option<Vec<f64>> = .None
     if model.telemetry.asset_telemetry is .Some(t) && t.asset_id == a.id && !t.loading { bounds = .Some(t.bounds_meters.clone()) }
-    format_asset_ai_copy(a.factory.clone(), a.subpath.clone(), a.import_snippet.clone(), bounds)
+    format_asset_ai_copy(a.factory, a.subpath, a.import_snippet, bounds)
 }
 
 pub fn prompt_title(model: Model) -> str {
-    if model.state.domain == "camera" { "Director prompt copied".clone() }
-    else if model.state.domain == "dances" { "Dance snippet copied".clone() }
-    else { "Asset snippet copied".clone() }
+    if model.state.domain == "camera" { "Director prompt copied" }
+    else if model.state.domain == "dances" { "Dance snippet copied" }
+    else { "Asset snippet copied" }
 }
 
 pub fn prompt_description(model: Model) -> str {
@@ -467,7 +467,7 @@ pub fn json_description(model: Model) -> str {
 /// The calls that put a fresh engine into `state`, as the page's `initialState` did.
 pub fn initial_calls(state: LabState) -> Vec<EngineCall> {
     let calls: Vec<EngineCall> = []
-    calls.push(.SetTheme { theme: "dark".clone() })
+    calls.push(.SetTheme { theme: "dark" })
     calls.push(.SetSkyState { patch: SkyPatch {
         sky_preset: .Some(state.sky_preset.clone())
         sun_azimuth: .Some(state.sun_azimuth)
@@ -500,7 +500,7 @@ pub fn initial_calls(state: LabState) -> Vec<EngineCall> {
     })
     calls.push(.SetGuides { guides: state.guides.clone() })
     for key in param_keys() {
-        calls.push(.SetParam { key: key.clone(), value: param_get(state.params, key.clone()) })
+        calls.push(.SetParam { key: key.clone(), value: param_get(state.params, key) })
     }
     calls.push(.SetPlaying { playing: state.playing })
     calls.push(.SetLoop { looping: state.looping })
@@ -553,15 +553,15 @@ pub fn update(mut model: Model, move msg: Msg) {
         .SetTier(tier) => {
             model.tier = tier.clone()
             if tier != "all" && model.category != "all" && category_tier(model.category.clone()) != tier {
-                model.category = "all".clone()
-                model.subtopic = "all".clone()
+                model.category = "all"
+                model.subtopic = "all"
             }
         }
         .SetCategory(cat) => {
             model.category = cat.clone()
-            model.subtopic = "all".clone()
+            model.subtopic = "all"
             if cat != "all" && model.tier != "all" && category_tier(cat) != model.tier {
-                model.tier = "all".clone()
+                model.tier = "all"
             }
         }
         .SetSubtopic(sub) => { model.subtopic = sub }
@@ -575,7 +575,7 @@ pub fn update(mut model: Model, move msg: Msg) {
         .PrefetchDance(id) => { model.outbox.push(.Engine { calls: [.PrefetchDance { id }] }) }
         .SetAssetScale(s) => {
             model.asset_scale = s
-            model.asset_category = "all".clone()
+            model.asset_category = "all"
         }
         .SetAssetCategory(c) => { model.asset_category = c }
         .SetAssetQuery(q) => { model.asset_query = q }
@@ -652,11 +652,11 @@ pub fn update(mut model: Model, move msg: Msg) {
         }
         .CopyActiveId => {
             let id = if model.state.domain == "dances" { model.state.dance_id.clone() } else { model.state.asset_id.clone() }
-            copy_text(mut model, id.clone(), "ID copied".clone(), id)
+            copy_text(mut model, id.clone(), "ID copied", id)
         }
         .CopySnippet { snippet, label } => {
             if snippet is .Some(text) {
-                copy_text(mut model, text.clone(), "Asset snippet copied".clone(), label.clone() ?? text)
+                copy_text(mut model, text.clone(), "Asset snippet copied", label.clone() ?? text)
             } else if model.state.domain == "dances" {
                 let text = prompt_text(model)
                 let title = prompt_title(model)
@@ -671,9 +671,9 @@ pub fn update(mut model: Model, move msg: Msg) {
         }
         .CopyJson => {
             if json_text(model) is .Some(text) {
-                let title = if model.state.domain == "dances" { "Dance JSON copied".clone() }
-                    else if model.state.domain == "assets" { "Asset JSON copied".clone() }
-                    else { "Structured JSON copied".clone() }
+                let title = if model.state.domain == "dances" { "Dance JSON copied" }
+                    else if model.state.domain == "assets" { "Asset JSON copied" }
+                    else { "Structured JSON copied" }
                 copy_text(mut model, text, title, json_description(model))
             }
         }
@@ -690,24 +690,24 @@ pub fn update(mut model: Model, move msg: Msg) {
         .CopiedShown(seq) => {
             if seq == model.copied_seq {
                 model.copied_prompt = false
-                model.toast_title = "".clone()
-                model.toast_description = "".clone()
+                model.toast_title = ""
+                model.toast_description = ""
             }
         }
         .ResetShotFilters => {
-            model.query = "".clone()
-            model.tier = "all".clone()
-            model.category = "all".clone()
-            model.subtopic = "all".clone()
+            model.query = ""
+            model.tier = "all"
+            model.category = "all"
+            model.subtopic = "all"
         }
         .ResetDanceFilters => {
-            model.dance_query = "".clone()
-            model.dance_tier = "all".clone()
+            model.dance_query = ""
+            model.dance_tier = "all"
         }
         .ResetAssetFilters => {
-            model.asset_query = "".clone()
-            model.asset_scale = "all".clone()
-            model.asset_category = "all".clone()
+            model.asset_query = ""
+            model.asset_scale = "all"
+            model.asset_category = "all"
         }
         .Key(ev) => {
             let visible = filtered_presets(model)
@@ -735,7 +735,7 @@ pub fn receive(mut model: Model, move inbound: Inbound) {
             model.presets = presets
             model.dances = dances
             model.assets = assets
-            let parsed = parse_url_hash(hash.clone(), model.presets.clone())
+            let parsed = parse_url_hash(hash, model.presets)
             model.state = default_state(model.presets.clone(), parsed, stored_sky)
             model.sidebar_width = clamp_sidebar_width(sidebar_width.to_f32())
             model.sidebar_collapsed = sidebar_collapsed
@@ -752,11 +752,11 @@ pub fn receive(mut model: Model, move inbound: Inbound) {
         }
         .Telemetry { telemetry } => { model.telemetry = telemetry }
         .Hash { raw } => {
-            let calls = apply_parsed_hash(model.state.clone(), raw, model.presets.clone())
+            let calls = apply_parsed_hash(model.state.clone(), raw, model.presets)
             model.outbox.push(.Engine { calls })
         }
         .AgentCall { id, name, input } => {
-            let plan = plan_call(name.clone(), input, model.state.clone(), model.presets.clone(), model.dances.clone(), model.assets.clone())
+            let plan = plan_call(name, input, model.state.clone(), model.presets.clone(), model.dances.clone(), model.assets.clone())
             if plan.reply is .Some(result) {
                 model.outbox.push(.AgentReply { id, result: result.clone() })
                 return
@@ -772,8 +772,8 @@ pub fn receive(mut model: Model, move inbound: Inbound) {
         .AgentApplied { id, state, telemetry, prompt, spec } => {
             model.state = state.clone()
             if model.pending_agent is .Some(p) && p.id == id {
-                let hash = serialize_url_hash(state.clone(), model.presets.clone())
-                let result = applied_result(p.name.clone(), state, telemetry, prompt, spec, hash, model.presets.clone())
+                let hash = serialize_url_hash(state, model.presets)
+                let result = applied_result(p.name.clone(), state, telemetry, prompt, spec, hash, model.presets)
                 model.outbox.push(.AgentReply { id, result })
                 model.pending_agent = .None
             }

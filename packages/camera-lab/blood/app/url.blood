@@ -62,7 +62,7 @@ pub fn decode_component(raw: str) -> str {
             i += 1
         }
     }
-    try { std.bytes.to_str(bytes)? } catch { _ => "" }
+    std.bytes.to_str(bytes) ?? ""
 }
 
 /// `URLSearchParams.prototype.toString` encoding: space is `+`, `*` `-` `.` `_` stay.
@@ -73,13 +73,13 @@ pub fn encode_component(raw: str) -> str {
         let c = raw.byte(i)
         let plain = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '*' || c == '-' || c == '.' || c == '_'
         if plain {
-            out.push_byte(c)
+            out.push_byte(c & 127)
         } else if c == ' ' {
             out.push("+")
         } else {
             out.push("%")
-            out.push_byte(hex.byte((c >> 4).to_u64()))
-            out.push_byte(hex.byte((c & 15).to_u64()))
+            out.push_byte(hex.byte((c >> 4).to_u64()) & 127)
+            out.push_byte(hex.byte((c & 15).to_u64()) & 127)
         }
     }
     out
@@ -120,7 +120,7 @@ priv fn valid_asset_angle(value: str) -> bool {
 }
 
 priv fn normalize_angle_alias(raw: str) -> str {
-    if raw == "3q" || raw == "3/4" { "three-quarter".clone() } else { raw.clone() }
+    if raw == "3q" || raw == "3/4" { "three-quarter" } else { raw.clone() }
 }
 
 pub fn parse_url_hash(raw_hash: str, presets: PresetsManifest) -> HashState {
@@ -143,7 +143,7 @@ pub fn parse_url_hash(raw_hash: str, presets: PresetsManifest) -> HashState {
     }
     if resolved_domain is .Some(d) { out.domain = .Some(d.clone()) }
 
-    if query_get(sp, "shot") is .Some(shot) && is_preset_id(presets.clone(), shot) {
+    if query_get(sp, "shot") is .Some(shot) && is_preset_id(presets, shot) {
         out.preset_id = .Some(shot.clone())
     }
     if dance_raw is .Some(d) && is_slug(d) { out.dance_id = .Some(d.clone()) }
@@ -180,7 +180,7 @@ pub fn parse_url_hash(raw_hash: str, presets: PresetsManifest) -> HashState {
         out.view_mode = .Some(view.clone())
     }
 
-    if query_get(sp, "ab") is .Some(ab) && is_preset_id(presets.clone(), ab) {
+    if query_get(sp, "ab") is .Some(ab) && is_preset_id(presets, ab) {
         out.compare_enabled = .Some(true)
         out.compare_id = .Some(ab.clone())
     }
@@ -256,16 +256,16 @@ priv fn param_hash_name(key: str) -> str {
 
 priv fn append_sky_params(mut sp: Vec<(str, str)>, state: LabState) {
     let preset_id = if is_sky_preset_id(state.sky_preset) { state.sky_preset.clone() } else { DEFAULT_SKY_PRESET.clone() }
-    let preset = require_sky(preset_id.clone())
-    if preset_id != DEFAULT_SKY_PRESET { sp.push(("sky".clone(), preset_id.clone())) }
+    let preset = require_sky(preset_id)
+    if preset_id != DEFAULT_SKY_PRESET { sp.push(("sky", preset_id.clone())) }
     if std.f64.abs(state.sun_azimuth - preset.sun_azimuth) > 0.1 {
-        sp.push(("az".clone(), js.number(std.f64.round(state.sun_azimuth))))
+        sp.push(("az", js.number(std.f64.round(state.sun_azimuth))))
     }
     if std.f64.abs(state.sun_elevation - preset.sun_elevation) > 0.1 {
-        sp.push(("el".clone(), js.number(std.f64.round(state.sun_elevation))))
+        sp.push(("el", js.number(std.f64.round(state.sun_elevation))))
     }
     if std.f64.abs(state.exposure - preset.exposure) > 0.005 {
-        sp.push(("exp".clone(), fixed(state.exposure, 2)))
+        sp.push(("exp", fixed(state.exposure, 2)))
     }
 }
 
@@ -279,43 +279,43 @@ priv fn render_query(sp: Vec<(str, str)>) -> str {
 pub fn serialize_url_hash(state: LabState, presets: PresetsManifest) -> str {
     let sp: Vec<(str, str)> = []
     if state.domain == "dances" {
-        sp.push(("domain".clone(), "dances".clone()))
-        sp.push(("dance".clone(), if state.dance_id.is_empty() { "default".clone() } else { state.dance_id.clone() }))
-        sp.push(("t".clone(), fixed(state.t, 2)))
-        if state.dance_angle != DEFAULT_DANCE_ANGLE { sp.push(("angle".clone(), state.dance_angle.clone())) }
-        if std.f64.abs(state.playback_rate - 1.0) > 0.001 { sp.push(("rate".clone(), js.number(state.playback_rate))) }
-        if !state.looping { sp.push(("loop".clone(), "0".clone())) }
+        sp.push(("domain", "dances"))
+        sp.push(("dance", if state.dance_id.is_empty() { "default" } else { state.dance_id.clone() }))
+        sp.push(("t", fixed(state.t, 2)))
+        if state.dance_angle != DEFAULT_DANCE_ANGLE { sp.push(("angle", state.dance_angle.clone())) }
+        if std.f64.abs(state.playback_rate - 1.0) > 0.001 { sp.push(("rate", js.number(state.playback_rate))) }
+        if !state.looping { sp.push(("loop", "0")) }
         append_sky_params(mut sp, state)
         return render_query(sp)
     }
     if state.domain == "assets" {
-        sp.push(("domain".clone(), "assets".clone()))
-        sp.push(("asset".clone(), if state.asset_id.is_empty() { DEFAULT_ASSET_ID.clone() } else { state.asset_id.clone() }))
-        if state.asset_angle != DEFAULT_ASSET_ANGLE { sp.push(("angle".clone(), state.asset_angle.clone())) }
-        if !state.asset_cutaway { sp.push(("cutaway".clone(), "0".clone())) }
+        sp.push(("domain", "assets"))
+        sp.push(("asset", if state.asset_id.is_empty() { DEFAULT_ASSET_ID.clone() } else { state.asset_id.clone() }))
+        if state.asset_angle != DEFAULT_ASSET_ANGLE { sp.push(("angle", state.asset_angle.clone())) }
+        if !state.asset_cutaway { sp.push(("cutaway", "0")) }
         append_sky_params(mut sp, state)
         return render_query(sp)
     }
-    sp.push(("shot".clone(), state.preset_id.clone()))
-    sp.push(("t".clone(), fixed(state.t, 2)))
-    if state.view_mode != DEFAULT_VIEW_MODE { sp.push(("view".clone(), state.view_mode.clone())) }
+    sp.push(("shot", state.preset_id.clone()))
+    sp.push(("t", fixed(state.t, 2)))
+    if state.view_mode != DEFAULT_VIEW_MODE { sp.push(("view", state.view_mode.clone())) }
     if state.compare_enabled {
-        if state.compare_id is .Some(id) { sp.push(("ab".clone(), id.clone())) }
+        if state.compare_id is .Some(id) { sp.push(("ab", id.clone())) }
     }
-    if !state.looping { sp.push(("loop".clone(), "0".clone())) }
-    if preset_by_id(presets.clone(), state.preset_id) is .Some(preset) {
+    if !state.looping { sp.push(("loop", "0")) }
+    if preset_by_id(presets, state.preset_id) is .Some(preset) {
         for key in preset.controls {
             if presets.params.lookup(key.clone()) is .Some(def) {
                 let base = preset.defaults.lookup(key.clone()) ?? def.default_value
-                let current = param_get(state.params, key.clone())
+                let current = param_get(state.params, key)
                 if std.f64.abs(current - base) > 0.0001 {
-                    sp.push((param_hash_name(key.clone()), fixed(current, def.precision)))
+                    sp.push((param_hash_name(key), fixed(current, def.precision)))
                 }
             }
         }
-        let preset_guides = std.text.join(preset.guides.clone(), ",")
-        let current_guides = std.text.join(state.guides.clone(), ",")
-        if current_guides != preset_guides { sp.push(("guides".clone(), current_guides)) }
+        let preset_guides = std.text.join(preset.guides, ",")
+        let current_guides = std.text.join(state.guides, ",")
+        if current_guides != preset_guides { sp.push(("guides", current_guides)) }
     }
     append_sky_params(mut sp, state)
     render_query(sp)
@@ -325,7 +325,7 @@ pub fn serialize_url_hash(state: LabState, presets: PresetsManifest) -> str {
 pub fn apply_parsed_hash(state: LabState, raw_hash: str, presets: PresetsManifest) -> Vec<EngineCall> {
     let next = parse_url_hash(raw_hash, presets)
     let calls: Vec<EngineCall> = []
-    calls.push(.SetTheme { theme: "dark".clone() })
+    calls.push(.SetTheme { theme: "dark" })
     calls.push(.SetSkyState { patch: SkyPatch {
         sky_preset: .Some(next.sky_preset.clone() ?? DEFAULT_SKY_PRESET.clone())
         sun_azimuth: next.sun_azimuth
@@ -333,9 +333,9 @@ pub fn apply_parsed_hash(state: LabState, raw_hash: str, presets: PresetsManifes
         exposure: next.exposure
     } })
 
-    let target_domain = next.domain.clone() ?? "camera".clone()
+    let target_domain = next.domain.clone() ?? "camera"
     if target_domain == "dances" {
-        let target_dance = next.dance_id.clone() ?? "default".clone()
+        let target_dance = next.dance_id.clone() ?? "default"
         if state.domain != "dances" || target_dance != state.dance_id {
             calls.push(.SelectDance { id: target_dance })
         }
@@ -349,7 +349,7 @@ pub fn apply_parsed_hash(state: LabState, raw_hash: str, presets: PresetsManifes
         calls.push(.SetAssetAngle { angle: next.asset_angle.clone() ?? DEFAULT_ASSET_ANGLE.clone() })
         calls.push(.SetAssetCutaway { cutaway: next.asset_cutaway ?? true })
     } else {
-        if state.domain != "camera" { calls.push(.SetDomain { domain: "camera".clone() }) }
+        if state.domain != "camera" { calls.push(.SetDomain { domain: "camera" }) }
         calls.push(.SelectPreset { id: next.preset_id.clone() ?? DEFAULT_PRESET_ID.clone() })
         calls.push(.SetViewMode { mode: next.view_mode.clone() ?? DEFAULT_VIEW_MODE.clone() })
         calls.push(.SetCompare {

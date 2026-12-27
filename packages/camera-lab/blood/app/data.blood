@@ -250,7 +250,7 @@ pub struct SkyRange {
     pub step: f64
 }
 
-@derive(std.Json, Eq, Copy)
+@derive(std.Json, Eq)
 @std.Json(rename_all: "camelCase")
 pub struct SkyRanges {
     pub sun_azimuth: SkyRange
@@ -324,31 +324,31 @@ pub fn clamp_exposure(ev: f64) -> f64 {
 
 /// `JSON.stringify(x, null, 2)`, empty when the value is too deep to encode.
 pub fn json_pretty<T: std.Json>(x: T) -> str {
-    try { js.stringify(x, 2)? } catch { _ => "" }
+    js.stringify(x, 2) ?? ""
 }
 
 /// `JSON.stringify(x)`, empty when the value is too deep to encode.
 pub fn json_compact<T: std.Json>(x: T) -> str {
-    try { js.stringify(x, 0)? } catch { _ => "" }
+    js.stringify(x, 0) ?? ""
 }
 
 /// The preset with `id`, else the default preset, else a minimal eye-level shot.
 pub fn require_preset(presets: PresetsManifest, id: str) -> ShotPreset {
-    if preset_by_id(presets.clone(), id.clone()) is .Some(p) { return p }
+    if preset_by_id(presets, id) is .Some(p) { return p }
     if preset_by_id(presets, DEFAULT_PRESET_ID) is .Some(p) { return p }
     ShotPreset { id: "eye-level", category: "angle", label: "Eye Level", duration_sec: 4.0 }
 }
 
 /// The asset with `id`, else the default asset, else a minimal office set.
 pub fn require_asset(assets: AssetsManifest, id: str) -> AssetMeta {
-    if asset_by_id(assets.clone(), id.clone()) is .Some(a) { return a }
+    if asset_by_id(assets, id) is .Some(a) { return a }
     if asset_by_id(assets, DEFAULT_ASSET_ID) is .Some(a) { return a }
     AssetMeta { id: "set-executive-office", label: "Executive Office", scale: "set", category: "sets", subpath: "sets/executive-office", factory: "createExecutiveOfficeSet" }
 }
 
 /// The dance with `id`, else the default dance, else a minimal default dance.
 pub fn require_dance(dances: DancesManifest, id: str) -> DanceMeta {
-    if dance_by_id(dances.clone(), id.clone()) is .Some(d) { return d }
+    if dance_by_id(dances, id) is .Some(d) { return d }
     if dance_by_id(dances, DEFAULT_DANCE_ID) is .Some(d) { return d }
     DanceMeta { id: "default", title: "Default Dance", duration_sec: 6.8, fps: 30, frames: 206, looping: true, credit: DanceCredit { title: "", source: "", author: "", url: "", license: "" } }
 }

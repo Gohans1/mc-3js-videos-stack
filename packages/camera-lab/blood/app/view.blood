@@ -5,7 +5,6 @@ const SLOT_CAMERA: u32 = 0x10000u32
 const SLOT_DANCES: u32 = 0x20000u32
 const SLOT_ASSETS: u32 = 0x30000u32
 
-@derive(Copy)
 priv struct Palette {
     ink: ui.StyleId
     chrome: ui.StyleId
@@ -97,15 +96,15 @@ priv fn palette(mut v: ui.View<Msg>) -> Palette {
 }
 
 pub fn active_domains() -> Vec<(str, str)> {
-    [("camera".clone(), "Camera".clone()), ("dances".clone(), "Dances".clone()), ("assets".clone(), "Assets".clone())]
+    [("camera", "Camera"), ("dances", "Dances"), ("assets", "Assets")]
 }
 
 pub fn tier_items() -> Vec<(str, str)> {
-    [("all".clone(), "All".clone()), ("basic".clone(), "Basic".clone()), ("advanced".clone(), "Adv".clone())]
+    [("all", "All"), ("basic", "Basic"), ("advanced", "Adv")]
 }
 
 pub fn guide_options() -> Vec<(str, str)> {
-    [("thirds".clone(), "Rule of Thirds".clone()), ("center".clone(), "Center Crosshair".clone()), ("horizon".clone(), "Horizon Level".clone()), ("safe".clone(), "Safe Frame".clone())]
+    [("thirds", "Rule of Thirds"), ("center", "Center Crosshair"), ("horizon", "Horizon Level"), ("safe", "Safe Frame")]
 }
 
 priv fn key_ev(key: str, code: str, shift: bool) -> KeyEvent {
@@ -122,7 +121,7 @@ priv fn bind_hotkeys(mut v: ui.View<Msg>) {
     v.key(.Down, ui.Mods {}, .Key(key_ev("ArrowDown", "ArrowDown", false)))
     let digits: Vec<(u32, str)> = [(49u32, "1"), (50, "2"), (51, "3"), (52, "4"), (53, "5"), (54, "6"), (48, "0")]
     for (ch, name) in digits {
-        v.key(.Char { ch }, ui.Mods {}, .Key(key_ev(name.clone(), "Digit$name", false)))
+        v.key(.Char { ch }, ui.Mods {}, .Key(key_ev(name, "Digit$name", false)))
     }
     let letters: Vec<(u32, u32, str, str)> = [
         (118u32, 86u32, "v", "KeyV"), (99, 67, "c", "KeyC"), (103, 71, "g", "KeyG"), (114, 82, "r", "KeyR"), (121, 89, "y", "KeyY"),
@@ -218,13 +217,13 @@ priv fn catalog_panel(s: Model, mut v: ui.View<Msg>, look: Palette) {
         v.row("search_row", ui.Box { h: .Fixed(32.0), gap: 8.0, align: .Center }, |mut v| {
             search_field(mut v, look, "search", "Search Camera Shots", s.query.clone(), |move text| .SetQuery(move text))
             if !s.query.is_empty() {
-                v.button_box("clear_search", "✕", .Fixed(28.0), .Fixed(28.0), look.button, .SetQuery("".clone()))
+                v.button_box("clear_search", "✕", .Fixed(28.0), .Fixed(28.0), look.button, .SetQuery(""))
             }
         })
         segmented_row(mut v, look, "tiers", tier_items(), s.tier.clone(), 52.0, |id| .SetTier(id.clone()))
         v.row("cats", ui.Box { h: .Fixed(28.0), gap: 4.0 }, |mut v| {
             let all_on = s.category == "all"
-            v.button_box("cat_all", "All", .Fixed(44.0), .Fixed(28.0), if all_on { look.tab_active } else { look.tab }, .SetCategory("all".clone()))
+            v.button_box("cat_all", "All", .Fixed(44.0), .Fixed(28.0), if all_on { look.tab_active } else { look.tab }, .SetCategory("all"))
             for cat in s.presets.categories {
                 let on = s.category == cat.id
                 v.button_box("cat_${cat.id}", cat.short_label.clone(), .Fixed(56.0), .Fixed(28.0), if on { look.tab_active } else { look.tab }, .SetCategory(cat.id.clone()))
@@ -321,8 +320,8 @@ priv fn shot_card(s: Model, mut v: ui.View<Msg>, look: Palette, key: str, preset
     let compare_b = s.state.compare_enabled && s.state.compare_id == .Some(preset.id.clone())
     let subtitle = "${fixed(preset.duration_sec, 1)}s · ${preset.category}"
     let badge = preset.badge.clone() ?? ""
-    let slot = SLOT_CAMERA + preset_index(s, preset.id.clone())
-    card(mut v, look, key, slot, preset.label.clone(), subtitle, badge, active, compare_b, card_w, .SelectPreset(preset.id.clone()))
+    let slot = SLOT_CAMERA + preset_index(s, preset.id)
+    card(mut v, look, key, slot, preset.label, subtitle, badge, active, compare_b, card_w, .SelectPreset(preset.id.clone()))
 }
 
 priv fn preset_index(s: Model, id: str) -> u32 {
@@ -349,11 +348,11 @@ priv fn dances_panel(s: Model, mut v: ui.View<Msg>, look: Palette) {
         v.row("search_row", ui.Box { h: .Fixed(32.0), gap: 8.0, align: .Center }, |mut v| {
             search_field(mut v, look, "search", "Search Dances", s.dance_query.clone(), |move text| .SetDanceQuery(move text))
             if !s.dance_query.is_empty() {
-                v.button_box("clear_search", "✕", .Fixed(28.0), .Fixed(28.0), look.button, .SetDanceQuery("".clone()))
+                v.button_box("clear_search", "✕", .Fixed(28.0), .Fixed(28.0), look.button, .SetDanceQuery(""))
             }
         })
         v.row("tier_row", ui.Box { h: .Fixed(28.0), gap: 8.0, align: .Center }, |mut v| {
-            let items: Vec<(str, str)> = [("all".clone(), "All ${s.dances.dances.len()}".clone()), ("S".clone(), "S".clone()), ("A".clone(), "A".clone()), ("B".clone(), "B".clone())]
+            let items: Vec<(str, str)> = [("all", "All ${s.dances.dances.len()}".clone()), ("S", "S"), ("A", "A"), ("B", "B")]
             segmented_row(mut v, look, "tiers", items, s.dance_tier.clone(), 56.0, |id| .SetDanceTier(id.clone()))
             v.spacer("grow", .Fill, .Fixed(1.0))
             v.text_box("count", "${list.len()} clips", .Fixed(64.0), .Fixed(18.0), look.muted)
@@ -395,8 +394,8 @@ priv fn dance_card(s: Model, mut v: ui.View<Msg>, look: Palette, key: str, dance
     let active = dance.id == active_dance(s).id
     let bpm = if dance.bpm is .Some(b) { " · ${std.f64.round(b).to_u64()} BPM" } else { "" }
     let subtitle = "${fixed(dance.duration_sec, 1)}s$bpm"
-    let slot = SLOT_DANCES + dance_index(s, dance.id.clone())
-    card(mut v, look, key, slot, dance.title.clone(), subtitle, dance.tier.clone(), active, false, card_w, .SelectDance(dance.id.clone()))
+    let slot = SLOT_DANCES + dance_index(s, dance.id)
+    card(mut v, look, key, slot, dance.title, subtitle, dance.tier, active, false, card_w, .SelectDance(dance.id.clone()))
 }
 
 priv fn assets_panel(s: Model, mut v: ui.View<Msg>, look: Palette) {
@@ -409,21 +408,21 @@ priv fn assets_panel(s: Model, mut v: ui.View<Msg>, look: Palette) {
         v.row("search_row", ui.Box { h: .Fixed(32.0), gap: 8.0, align: .Center }, |mut v| {
             search_field(mut v, look, "search", "Search Assets", s.asset_query.clone(), |move text| .SetAssetQuery(move text))
             if !s.asset_query.is_empty() {
-                v.button_box("clear_search", "✕", .Fixed(28.0), .Fixed(28.0), look.button, .SetAssetQuery("".clone()))
+                v.button_box("clear_search", "✕", .Fixed(28.0), .Fixed(28.0), look.button, .SetAssetQuery(""))
             }
         })
         v.row("scale_row", ui.Box { h: .Fixed(28.0), gap: 8.0, align: .Center }, |mut v| {
             let items: Vec<(str, str)> = [
-                ("all".clone(), "All ${s.assets.assets.len()}".clone()),
-                ("set".clone(), "Sets ${set_count(s)}".clone()),
-                ("prop".clone(), "Props ${prop_count(s)}".clone()),
+                ("all", "All ${s.assets.assets.len()}".clone()),
+                ("set", "Sets ${set_count(s)}".clone()),
+                ("prop", "Props ${prop_count(s)}".clone()),
             ]
             segmented_row(mut v, look, "scales", items, s.asset_scale.clone(), 84.0, |id| .SetAssetScale(id.clone()))
             v.spacer("grow", .Fill, .Fixed(1.0))
             v.text_box("count", "${list.len()}", .Fixed(40.0), .Fixed(18.0), look.muted)
         })
         v.row("cats", ui.Box { h: .Fixed(28.0), gap: 4.0 }, |mut v| {
-            v.button_box("cat_all", "All", .Fixed(40.0), .Fixed(28.0), if cat == "all" { look.tab_active } else { look.tab }, .SetAssetCategory("all".clone()))
+            v.button_box("cat_all", "All", .Fixed(40.0), .Fixed(28.0), if cat == "all" { look.tab_active } else { look.tab }, .SetAssetCategory("all"))
             for c in visible_asset_categories(s) {
                 let on = cat == c.id
                 v.button_box("cat_${c.id}", c.short_label.clone(), .Fixed(58.0), .Fixed(28.0), if on { look.tab_active } else { look.tab }, .SetAssetCategory(c.id.clone()))
@@ -481,27 +480,27 @@ priv fn asset_card(s: Model, mut v: ui.View<Msg>, look: Palette, key: str, asset
     let active = asset.id == active_asset(s).id
     let subtitle = if asset.scale == "set" { "${asset.included_item_ids.len()} props" } else { asset.subpath.clone() }
     let badge = if asset.has_animation { "Anim" } else if asset.scale == "set" { "Set" } else { "Prop" }
-    let slot = SLOT_ASSETS + asset_index(s, asset.id.clone())
-    card(mut v, look, key, slot, asset.label.clone(), subtitle, badge.clone(), active, false, card_w, .SelectAsset(asset.id.clone()))
+    let slot = SLOT_ASSETS + asset_index(s, asset.id)
+    card(mut v, look, key, slot, asset.label, subtitle, badge, active, false, card_w, .SelectAsset(asset.id.clone()))
 }
 
 priv fn asset_detail_strip(s: Model, mut v: ui.View<Msg>, look: Palette, asset: AssetMeta) {
     let w = s.sidebar_width
     let bounds: Option<Vec<f64>> = .None
     if s.telemetry.asset_telemetry is .Some(t) && t.asset_id == asset.id && !t.loading { bounds = .Some(t.bounds_meters.clone()) }
-    let snippet = format_asset_ai_copy(asset.factory.clone(), asset.subpath.clone(), asset.import_snippet.clone(), bounds.clone())
+    let snippet = format_asset_ai_copy(asset.factory, asset.subpath, asset.import_snippet, bounds)
     let from_set: Option<AssetMeta> = .None
-    if s.from_set_id is .Some(id) && asset.scale == "prop" { from_set = asset_by_id(s.assets, id.clone()) }
+    if s.from_set_id is .Some(id) && asset.scale == "prop" { from_set = asset_by_id(s.assets, id) }
     v.col("detail", ui.Box { w: .Fill, gap: 4.0, pad: ui.Insets { left: 0.0, top: 8.0, right: 0.0, bottom: 0.0, specified: true } }, |mut v| {
         if from_set is .Some(set_meta) {
             v.button_box("back_set", "← Back to ${set_meta.label}", .Fixed(180.0), .Fixed(26.0), look.accent_button, .BackToSet(set_meta.id.clone()))
         }
         v.row("title_row", ui.Box { h: .Fixed(28.0), align: .Center, gap: 8.0 }, |mut v| {
-            v.text_box("name", fitted(asset.label.clone(), w - 190.0), .Fill, .Fixed(18.0), look.title)
+            v.text_box("name", fitted(asset.label, w - 190.0), .Fill, .Fixed(18.0), look.title)
             v.text_box("scale", if asset.scale == "set" { "SET" } else { "PROP" }, .Fixed(44.0), .Fixed(18.0), look.badge)
             v.button_box("copy_import", if s.copied_prompt { "✓ Copy Import" } else { "Copy Import" }, .Fixed(112.0), .Fixed(28.0), look.accent_button, .CopySnippet { snippet: .Some(snippet.clone()), label: .Some(asset.label.clone()) })
         })
-        let dims = if bounds is .Some(b) { " · ${format_asset_bounds(b.clone())} m" } else { "" }
+        let dims = if bounds is .Some(b) { " · ${format_asset_bounds(b)} m" } else { "" }
         v.text_box("meta", fitted("film-props/${asset.subpath} · ${asset.factory}()$dims", w - 28.0), .Fill, .Fixed(16.0), look.mono)
         if asset.included_item_ids.len() > 0 {
             v.text_box("inside", "Inside this set (${asset.included_item_ids.len()})", .Fill, .Fixed(16.0), look.muted)
@@ -509,8 +508,8 @@ priv fn asset_detail_strip(s: Model, mut v: ui.View<Msg>, look: Palette, asset: 
                 let shown: u64 = 0
                 for child_id in asset.included_item_ids {
                     if shown >= 4 { break }
-                    if asset_by_id(s.assets, child_id.clone()) is .Some(child) {
-                        v.button_box("item_${child.id}", fitted(child.label.clone(), 96.0), .Fixed(104.0), .Fixed(24.0), look.button, .JumpToProp { id: child.id.clone(), set_id: asset.id.clone() })
+                    if asset_by_id(s.assets, child_id) is .Some(child) {
+                        v.button_box("item_${child.id}", fitted(child.label, 96.0), .Fixed(104.0), .Fixed(24.0), look.button, .JumpToProp { id: child.id.clone(), set_id: asset.id.clone() })
                         shown += 1
                     }
                 }
@@ -529,7 +528,6 @@ priv fn sky_button(s: Model, mut v: ui.View<Msg>, look: Palette) {
 }
 
 priv fn top_bar(s: Model, mut v: ui.View<Msg>, look: Palette) {
-    let w = s.width
     v.row("topbar", ui.Box { h: .Fixed(48.0), align: .Center, gap: 8.0, pad: ui.Insets.xy(12.0, 0.0), style: look.chrome }, |mut v| {
         if s.sidebar_collapsed {
             v.row("expand", ui.Box { w: .Fixed(72.0), h: .Fixed(32.0), align: .Center, justify: .Center, style: look.button }, |mut v| {
@@ -547,18 +545,18 @@ priv fn top_bar(s: Model, mut v: ui.View<Msg>, look: Palette) {
         sky_button(s, mut v, look)
         v.rect("sep", ui.Box { w: .Fixed(1.0), h: .Fixed(18.0), style: look.divider })
         if s.state.domain == "camera" {
-            let views: Vec<(str, str)> = [("cam".clone(), "Cam".clone()), ("split".clone(), "Split".clone()), ("director".clone(), "3D".clone())]
-            segmented_row(mut v, look, "view_modes", views, s.state.view_mode.clone(), 48.0, |id| .SetViewMode(id.clone()))
+            let views: Vec<(str, str)> = [("cam", "Cam"), ("split", "Split"), ("director", "3D")]
+            segmented_row(mut v, look, "view_modes", views, s.state.view_mode, 48.0, |id| .SetViewMode(id.clone()))
             v.row("compare", ui.Box { h: .Fixed(32.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: if s.state.compare_enabled { look.button_active } else { look.button } }, |mut v| {
                 v.on_click(.ToggleCompare)
                 v.describe(ui.SELECTABLE | if s.state.compare_enabled { ui.SELECTED } else { 0u8 }, "Compare A/B")
                 v.text_box("label", "Compare", .Fixed(64.0), .Fixed(18.0), look.title)
             })
             if s.state.compare_enabled {
-                let target = s.state.compare_id.clone() ?? "".clone()
+                let target = s.state.compare_id.clone() ?? ""
                 let target_label = target.clone()
-                if preset_by_id(s.presets, target.clone()) is .Some(p) { target_label = p.label.clone() }
-                let label = if target.is_empty() { "B: Pick B".clone() } else { "B: $target_label" }
+                if preset_by_id(s.presets, target) is .Some(p) { target_label = p.label.clone() }
+                let label = if target.is_empty() { "B: Pick B" } else { "B: $target_label" }
                 v.row("compare_target", ui.Box { h: .Fixed(32.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: look.button }, |mut v| {
                     v.on_click(.ToggleCompareMenu)
                     v.describe(ui.SELECTABLE, "Choose Compare B")
@@ -637,7 +635,7 @@ priv fn stage(s: Model, mut v: ui.View<Msg>, look: Palette) {
                 }
             }
             v.row("cam_label", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Start, pad: ui.Insets.xy(12.0, 8.0) }, |mut v| {
-                let label = if s.state.compare_enabled { "A · ${active_preset(s).label}" } else { "Camera".clone() }
+                let label = if s.state.compare_enabled { "A · ${active_preset(s).label}" } else { "Camera" }
                 v.text_box("label", label, .Fixed(220.0), .Fixed(20.0), look.title)
             })
             v.col("cam_foot", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets.xy(12.0, 10.0) }, |mut v| {
@@ -653,10 +651,10 @@ priv fn stage(s: Model, mut v: ui.View<Msg>, look: Palette) {
         } else if s.state.domain == "dances" {
             v.col("dance_hud", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets.all(12.0) }, |mut v| {
                 v.row("row", ui.Box { h: .Fixed(24.0), align: .Center, gap: 12.0 }, |mut v| {
-                    let label = "Dance".clone()
-                    let bpm = "".clone()
+                    let label = "Dance"
+                    let bpm = ""
                     let loading = false
-                    let error = "".clone()
+                    let error = ""
                     if s.telemetry.dance_telemetry is .Some(d) {
                         if !d.title.is_empty() { label = d.title.clone() }
                         if d.bpm is .Some(b) { bpm = " · ${std.f64.round(b).to_u64()} BPM" }
@@ -670,12 +668,12 @@ priv fn stage(s: Model, mut v: ui.View<Msg>, look: Palette) {
                 v.text_box("hint", "Drag: look · WASD: fly · Space: up · Shift: down · W×2: sprint · R: reset", .Fill, .Fixed(16.0), look.muted)
             })
         } else {
-            let label = "Asset".clone()
-            let bounds = "".clone()
+            let label = "Asset"
+            let bounds = ""
             let loading = false
             let streaming = false
-            let stream_stage = "".clone()
-            let error = "".clone()
+            let stream_stage = ""
+            let error = ""
             if s.telemetry.asset_telemetry is .Some(a) {
                 if !a.label.is_empty() { label = a.label.clone() }
                 if a.bounds_meters.len() >= 3 { bounds = "${format_asset_bounds(a.bounds_meters.clone())} m" }
@@ -694,7 +692,7 @@ priv fn stage(s: Model, mut v: ui.View<Msg>, look: Palette) {
                     v.text_box("label", label, .Fixed(200.0), .Fixed(18.0), look.title)
                     if !bounds.is_empty() && !loading { v.text_box("bounds", bounds, .Fixed(160.0), .Fixed(18.0), look.accent) }
                     if streaming {
-                        let text = if stream_stage.is_empty() { "Streaming detail…".clone() } else { "Streaming $stream_stage…".clone() }
+                        let text = if stream_stage.is_empty() { "Streaming detail…" } else { "Streaming $stream_stage…".clone() }
                         v.text_box("streaming", text, .Fixed(160.0), .Fixed(18.0), look.accent)
                     }
                     if !error.is_empty() { v.text_box("error", error, .Fixed(200.0), .Fixed(18.0), look.accent) }

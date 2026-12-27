@@ -7,17 +7,17 @@ test "maps all 50 presets to valid sub-topics, formats AI snippets, and matches 
         assert presets.count == 50u64 && presets.presets.len() == 50u64
         assert presets.categories.len() == 6u64
         for preset in presets.presets {
-            let subtopic = preset_subtopic(preset.id.clone())
+            let subtopic = preset_subtopic(preset.id)
             assert !subtopic.is_empty()
             let found = false
-            for s in category_subtopics(preset.category.clone()) { if s.id == subtopic { found = true } }
+            for s in category_subtopics(preset.category) { if s.id == subtopic { found = true } }
             assert found
         }
 
-        assert filter_presets(presets, "all".clone(), "all".clone(), "all".clone()).len() == 50u64
-        assert filter_presets(presets, "basic".clone(), "all".clone(), "all".clone()).len() == 24u64
-        assert filter_presets(presets, "advanced".clone(), "all".clone(), "all".clone()).len() == 26u64
-        let groups = group_presets_by_category(presets, presets.presets.clone())
+        assert filter_presets(presets, "all", "all", "all").len() == 50u64
+        assert filter_presets(presets, "basic", "all", "all").len() == 24u64
+        assert filter_presets(presets, "advanced", "all", "all").len() == 26u64
+        let groups = group_presets_by_category(presets, presets.presets)
         assert [g.order for g in groups] == [1u64, 2u64, 3u64, 4u64, 5u64, 6u64]
 
         let assets = load_assets()?
@@ -25,16 +25,16 @@ test "maps all 50 presets to valid sub-topics, formats AI snippets, and matches 
             id: "set-executive-office", label: "Executive Office", scale: "set", category: "sets",
             subpath: "sets/executive-office", factory: "createExecutiveOfficeSet",
         }
-        let snippet = format_asset_ai_copy(set_meta.factory.clone(), set_meta.subpath.clone(), set_meta.import_snippet.clone(), .Some([8.6, 2.8, 6.6]))
+        let snippet = format_asset_ai_copy(set_meta.factory, set_meta.subpath, set_meta.import_snippet, .Some([8.6, 2.8, 6.6]))
         assert snippet.contains("Use `createExecutiveOfficeSet` from `film-props/sets/executive-office`")
         assert snippet.contains("`packages/film-props/src/sets/executive-office.ts`, 8.60x2.80x6.60 m")
 
-        let dance_snippet = format_dance_ai_copy("floss".clone(), "fortnite".clone(), "The Floss".clone(), 1.6, .Some(150.0))
+        let dance_snippet = format_dance_ai_copy("floss", "fortnite", "The Floss", 1.6, .Some(150.0))
         assert dance_snippet.contains("Use Fortnite dance `floss` (The Floss, 1.6s, 150 BPM)")
         assert dance_snippet.contains("import { buildFortniteDanceClip, getFortniteDance } from \"real-actor/fortnite-dances\";")
         assert dance_snippet.contains("const clip = buildFortniteDanceClip(rig, getFortniteDance(\"floss\"));")
 
-        let outro_snippet = format_dance_ai_copy("dance-outro".clone(), "dance-outro".clone(), "Dance Outro".clone(), 8.5, .None)
+        let outro_snippet = format_dance_ai_copy("dance-outro", "dance-outro", "Dance Outro", 8.5, .None)
         assert outro_snippet.contains("from `real-actor/dance-outro`")
         assert outro_snippet.contains("danceOutroCues(outro)")
         assert !outro_snippet.contains("fortnite")
@@ -59,14 +59,14 @@ test "maps all 50 presets to valid sub-topics, formats AI snippets, and matches 
 
 test "exposes active camera, dances, and assets domains plus planned lighting and characters" {
     let active = active_domains()
-    assert [d.0.clone() for d in active] == ["camera".clone(), "dances".clone(), "assets".clone()]
+    assert [d.0.clone() for d in active] == ["camera", "dances", "assets"]
     assert is_active_domain("camera") && is_active_domain("dances") && is_active_domain("assets")
     assert !is_active_domain("lighting") && !is_active_domain("characters")
     assert active_domains().len() == 3u64
 }
 
 test "same_visible_state reacts to flySpeed and moveMode updates while ignoring t ticks" {
-    let base = LabState { domain: "assets".clone(), fly_speed: 8.0, move_mode: "creative".clone() }
+    let base = LabState { domain: "assets", fly_speed: 8.0, move_mode: "creative" }
     let ticked = base.clone()
     ticked.t = 0.5
     assert same_visible_state(base, ticked)
@@ -74,7 +74,7 @@ test "same_visible_state reacts to flySpeed and moveMode updates while ignoring 
     faster.fly_speed = 16.0
     assert !same_visible_state(base, faster)
     let spectator = base.clone()
-    spectator.move_mode = "spectator".clone()
+    spectator.move_mode = "spectator"
     assert !same_visible_state(base, spectator)
 }
 

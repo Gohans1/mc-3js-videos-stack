@@ -9,7 +9,7 @@ pub struct AgentPlan {
 }
 
 priv fn schema(text: str) -> std.json.Value {
-    try { std.json.Value.parse(text)? } catch { _ => std.json.Value.Null }
+    try { std.json.Value.parse(text)? } catch { std.json.Bad { .. } => std.json.Value.Null }
 }
 
 priv fn read_only() -> ToolAnnotations { ToolAnnotations { read_only_hint: true, untrusted_content_hint: false } }
@@ -108,7 +108,7 @@ priv fn has_field(input: std.json.Value, key: str) -> bool {
 }
 
 priv fn json_value<T: std.Json>(x: T) -> std.json.Value {
-    try { std.json.Value.parse(std.json.encode(x))? } catch { _ => std.json.Value.Null }
+    try { std.json.Value.parse(std.json.encode(x))? } catch { std.json.Bad { .. } => std.json.Value.Null }
 }
 
 /// Plans one tool call: engine calls to make, a capture to take, or a direct reply.
@@ -138,7 +138,7 @@ pub fn plan_call(name: str, input: std.json.Value, state: LabState, presets: Pre
         return plan
     }
     if name == "set_camera_shot" {
-        if state.domain != "camera" { plan.calls.push(.SetDomain { domain: "camera".clone() }) }
+        if state.domain != "camera" { plan.calls.push(.SetDomain { domain: "camera" }) }
         if str_field(input, "presetId") is .Some(id) { plan.calls.push(.SelectPreset { id }) }
         if bool_field(input, "loop") is .Some(l) { plan.calls.push(.SetLoop { looping: l }) }
         if bool_field(input, "playing") is .Some(p) { plan.calls.push(.SetPlaying { playing: p }) }
@@ -155,7 +155,7 @@ pub fn plan_call(name: str, input: std.json.Value, state: LabState, presets: Pre
         }
         if input.get_view("params") is .Some(params) {
             for key in param_keys() {
-                if num_field(params, key.clone()) is .Some(v) { plan.calls.push(.SetParam { key: key.clone(), value: v }) }
+                if num_field(params, key) is .Some(v) { plan.calls.push(.SetParam { key: key.clone(), value: v }) }
             }
         }
         plan.finish = true
@@ -165,7 +165,7 @@ pub fn plan_call(name: str, input: std.json.Value, state: LabState, presets: Pre
         if str_field(input, "danceId") is .Some(id) {
             plan.calls.push(.SelectDance { id })
         } else if state.domain != "dances" {
-            plan.calls.push(.SetDomain { domain: "dances".clone() })
+            plan.calls.push(.SetDomain { domain: "dances" })
         }
         if str_field(input, "angle") is .Some(angle) { plan.calls.push(.SetDanceAngle { angle }) }
         if bool_field(input, "loop") is .Some(l) { plan.calls.push(.SetLoop { looping: l }) }
@@ -178,7 +178,7 @@ pub fn plan_call(name: str, input: std.json.Value, state: LabState, presets: Pre
         if str_field(input, "assetId") is .Some(id) {
             plan.calls.push(.SelectAsset { id })
         } else if state.domain != "assets" {
-            plan.calls.push(.SetDomain { domain: "assets".clone() })
+            plan.calls.push(.SetDomain { domain: "assets" })
         }
         if str_field(input, "angle") is .Some(angle) { plan.calls.push(.SetAssetAngle { angle }) }
         if bool_field(input, "cutaway") is .Some(c) { plan.calls.push(.SetAssetCutaway { cutaway: c }) }
@@ -212,7 +212,7 @@ pub fn plan_call(name: str, input: std.json.Value, state: LabState, presets: Pre
     if name == "capture_camera_frame" {
         if num_field(input, "t") is .Some(t) { plan.calls.push(.Seek { t }) }
         plan.capture = .Some(CaptureOpts {
-            mime: str_field(input, "mime") ?? "image/png".clone()
+            mime: str_field(input, "mime") ?? "image/png"
             quality: 0.92
             width: num_field(input, "width")
             height: num_field(input, "height")

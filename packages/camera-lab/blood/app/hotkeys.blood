@@ -32,7 +32,7 @@ pub fn asset_angles() -> Vec<str> { ["three-quarter", "front", "side", "top"] }
 pub fn resolve_compare_target(preset: ShotPreset, current_compare_id: Option<str>) -> str {
     if preset.compare_with is .Some(w) && w != preset.id { return w.clone() }
     if current_compare_id is .Some(c) && c != preset.id { return c.clone() }
-    if preset.id == "eye-level" { "low-angle".clone() } else { "eye-level".clone() }
+    if preset.id == "eye-level" { "low-angle" } else { "eye-level" }
 }
 
 priv fn none() -> KeyResult { KeyResult { handled: false, calls: [] } }
@@ -53,7 +53,6 @@ pub fn handle_key_down(
     if ev.in_interactive && (ev.code == "Space" || arrow) { return none() }
 
     let cur = state
-    let calls: Vec<EngineCall> = []
     let result = KeyResult { handled: true, calls: [] }
 
     if cur.domain != "camera" {
@@ -129,15 +128,15 @@ pub fn handle_key_down(
         if index < presets.categories.len() {
             let cat = presets.categories[index].id.clone()
             result.set_category = .Some(cat.clone())
-            result.set_subtopic = .Some("all".clone())
-            if tier != "all" && category_tier(cat) != tier { result.set_tier = .Some("all".clone()) }
+            result.set_subtopic = .Some("all")
+            if tier != "all" && category_tier(cat) != tier { result.set_tier = .Some("all") }
             return result
         }
         return none()
     }
     if ev.key == "0" && cur.domain == "camera" {
-        result.set_category = .Some("all".clone())
-        result.set_subtopic = .Some("all".clone())
+        result.set_category = .Some("all")
+        result.set_subtopic = .Some("all")
         return result
     }
     if (ev.key == "v" || ev.key == "V") && cur.domain == "camera" {

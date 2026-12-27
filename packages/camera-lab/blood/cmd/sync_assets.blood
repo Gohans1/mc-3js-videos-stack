@@ -42,14 +42,14 @@ priv fn resolve_import(base_dir: str, rel: str) -> str {
 }
 
 priv fn path_exists(path: str) -> bool needs { std.sys.Fs } {
-    try { std.sys.Fs.exists(path)? } catch { _ => false }
+    std.sys.Fs.exists(path) ?? false
 }
 
 priv fn collect_exports(src: str, file_path: str, mut visited: Map<str, bool>, mut out: Map<str, bool>) needs { std.sys.Fs } {
     let abs = js.path.resolve(file_path, ".")
     if visited.lookup(abs.clone()) is .Some(_) { return }
     visited.insert(abs.clone(), true)
-    let text = std.sys.Fs.read_text(abs.clone()) catch { _ => return }
+    let text = std.sys.Fs.read_text(abs) catch { std.sys.IoError { .. } => return, std.Malformed { .. } => return }
     let base_dir = js.path.parent(abs)
     for raw in text.lines() {
         let line = raw.trim()
@@ -57,8 +57,8 @@ priv fn collect_exports(src: str, file_path: str, mut visited: Map<str, bool>, m
         let rest = line[7..].clone()
         if rest.starts_with("* from ") {
             if from_target(line) is .Some(rel) {
-                let target = resolve_import(base_dir.clone(), rel)
-                if path_exists(target.clone()) { collect_exports("", target, mut visited, mut out) }
+                let target = resolve_import(base_dir, rel)
+                if path_exists(target) { collect_exports("", target, mut visited, mut out) }
             }
             continue
         }
@@ -89,7 +89,7 @@ priv fn collect_exports(src: str, file_path: str, mut visited: Map<str, bool>, m
 
 priv fn list_sets(src: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
     let out: Vec<str> = []
-    for entry in std.sys.Fs.list(js.path.join(src.clone(), "sets"))? {
+    for entry in std.sys.Fs.list(js.path.join(src, "sets"))? {
         if entry.kind is .File && entry.name.ends_with(".ts") && entry.name != "index.ts" && entry.name != "types.ts" {
             out.push("sets/${entry.name[..entry.name.len() - 3]}".clone())
         }
@@ -106,31 +106,31 @@ pub fn subpaths(src: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoErr
 
 priv fn entry_for(src: str, subpath: str) -> Option<str> needs { std.sys.Fs } {
     let direct = js.path.resolve(src, "${subpath}.ts")
-    if path_exists(direct.clone()) { return .Some(direct) }
+    if path_exists(direct) { return .Some(direct) }
     let index = js.path.resolve(src, "${subpath}/index.ts")
-    if path_exists(index.clone()) { return .Some(index) }
+    if path_exists(index) { return .Some(index) }
     .None
 }
 
 pub fn run_sync_assets(argv: Vec<str>) -> () needs {
-    std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio
+    std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio
 } fails { args.Halt, std.sys.IoError } {
     let given = args.read(args.Rules { help: SYNC_HELP, options: ["--check"], words: .Some(0) }, argv)?
     let check_only = given.has("--check")
     let pkg = package_dir()?
-    let src = js.path.resolve(pkg.clone(), "../film-props/src")
-    let output_path = js.path.join(pkg.clone(), "public/assets.json")
-    let manifest = try { lab.parse_assets(std.sys.Fs.read_text(output_path.clone())?)? } catch {
+    let src = js.path.resolve(pkg, "../film-props/src")
+    let output_path = js.path.join(pkg, "public/assets.json")
+    let manifest = try { lab.parse_assets(std.sys.Fs.read_text(output_path)?)? } catch {
         std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot read $output_path: $kind\n" },
         std.Malformed { .. } => fail args.Halt { code: 1, err: "$output_path is not UTF-8\n" },
         std.json.Bad { .. } => fail args.Halt { code: 1, err: "$output_path is not valid JSON\n" },
     }
-    let paths = try { subpaths(src.clone())? } catch {
+    let paths = try { subpaths(src)? } catch {
         std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot read film-props: $kind\n" },
     }
     let exports_by_subpath: Map<str, Map<str, bool>> = Map.new()
     for subpath in paths {
-        let .Some(entry) = entry_for(src.clone(), subpath.clone()) else {
+        let .Some(entry) = entry_for(src, subpath) else {
             fail args.Halt { code: 1, err: "Missing film-props source for subpath \"${subpath}\"\n" }
         }
         let found: Map<str, bool> = Map.new()
@@ -189,7 +189,7 @@ pub fn run_sync_assets(argv: Vec<str>) -> () needs {
 
     let next_json = "${lab.json_pretty(manifest.clone())}\n"
     if check_only {
-        let current = std.sys.Fs.read_text(output_path.clone()) catch { _ => "" }
+        let current = std.sys.Fs.read_text(output_path) ?? ""
         let same = if current.is_empty() { false } else {
             let parsed = lab.parse_assets(current) catch { _ => return fail args.Halt { code: 1, err: "public/assets.json is out of sync with src/assets/catalog.ts. Run bun run sync:assets.\n" } }
             lab.json_pretty(parsed) == lab.json_pretty(manifest.clone())
@@ -198,12 +198,12 @@ pub fn run_sync_assets(argv: Vec<str>) -> () needs {
             fail args.Halt { code: 1, err: "public/assets.json is out of sync with src/assets/catalog.ts. Run bun run sync:assets.\n" }
         }
     } else {
-        let current = std.sys.Fs.read_text(output_path.clone()) catch { _ => "" }
+        let current = std.sys.Fs.read_text(output_path) ?? ""
         let same = if current.is_empty() { false } else {
-            let parsed = lab.parse_assets(current) catch { _ => manifest.clone() }
+            let parsed = lab.parse_assets(current) catch { std.json.Bad { .. } => manifest.clone() }
             lab.json_pretty(parsed) == lab.json_pretty(manifest.clone())
         }
-        if !same { files.write(output_path.clone(), next_json.clone())? }
+        if !same { files.write(output_path, next_json)? }
     }
 
     std.sys.Stdio.write_out("[sync-assets] verified ${manifest.count} assets (${manifest.sets_count} sets, ${manifest.props_count} props) across ${paths.len()} film-props subpaths.\n")?

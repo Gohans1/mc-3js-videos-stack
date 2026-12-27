@@ -51,16 +51,16 @@ test "the sky presets match serializeSkyManifest of skyRig.ts" {
 }
 
 test "sky state resolves presets, clamps ranges and prefers the URL over storage" {
-    let sunset = resolve_sky_state(.Some("sunset".clone()), .None, .None, .None)
+    let sunset = resolve_sky_state(.Some("sunset"), .None, .None, .None)
     assert sunset.sky_preset == "sunset" && sunset.sun_azimuth == 252.0 && sunset.sun_elevation == 4.0 && sunset.exposure == 1.16
-    let custom = resolve_sky_state(.Some("sunset".clone()), .Some(400.0), .Some(99.0), .Some(9.0))
+    let custom = resolve_sky_state(.Some("sunset"), .Some(400.0), .Some(99.0), .Some(9.0))
     assert custom.sun_azimuth == 40.0 && custom.sun_elevation == 88.0 && custom.exposure == 2.0
-    let unknown = resolve_sky_state(.Some("nope".clone()), .None, .None, .None)
+    let unknown = resolve_sky_state(.Some("nope"), .None, .None, .None)
     assert unknown.sky_preset == "morning"
-    let stored = SkyState { sky_preset: "night".clone(), sun_azimuth: 200.0, sun_elevation: -5.0, exposure: 1.3 }
+    let stored = SkyState { sky_preset: "night", sun_azimuth: 200.0, sun_elevation: -5.0, exposure: 1.3 }
     let from_stored = resolve_initial_sky_state(.None, .None, .None, .None, .Some(stored.clone()))
     assert from_stored.sky_preset == "night" && from_stored.sun_azimuth == 200.0
-    let url_wins = resolve_initial_sky_state(.Some("dawn".clone()), .None, .None, .None, .Some(stored))
+    let url_wins = resolve_initial_sky_state(.Some("dawn"), .None, .None, .None, .Some(stored))
     assert url_wins.sky_preset == "dawn" && url_wins.sun_azimuth == 72.0
     assert normalize_sun_azimuth(-10.0) == 350.0
     assert clamp_sun_elevation(-99.0) == -10.0
@@ -71,15 +71,15 @@ test "resolveParams applies preset defaults, clamps overrides and formats values
     provide { std.sys.Host } {
         let presets = load_presets()?
         let preset = preset_by_id(presets, "eye-level") ?? ShotPreset { id: "eye-level", category: "angle", label: "Eye Level", duration_sec: 4.0 }
-        let defaults = resolve_params(presets, preset.clone(), Map.new())
+        let defaults = resolve_params(presets, preset, Map.new())
         assert defaults.fov == 32.0 && defaults.distance == 2.8 && defaults.aperture == 2.8
         let overrides: Map<str, f64> = Map.new()
-        overrides.insert("fov".clone(), 999.0)
-        overrides.insert("distance".clone(), 4.5)
+        overrides.insert("fov", 999.0)
+        overrides.insert("distance", 4.5)
         let tuned = resolve_params(presets, preset, overrides)
         assert tuned.fov == 90.0 && tuned.distance == 4.5
-        assert format_param_value(presets, "fov".clone(), 32.0) == "32.0deg"
-        assert format_param_value(presets, "aperture".clone(), 5.6) == "f/5.6"
+        assert format_param_value(presets, "fov", 32.0) == "32.0deg"
+        assert format_param_value(presets, "aperture", 5.6) == "f/5.6"
         assert format_asset_bounds([8.6, 2.8, 6.6]) == "8.60x2.80x6.60"
         assert format_asset_bounds([12.0, 3.1, 10.5]) == "12.0x3.10x10.5"
         assert mm_of(32.0) > 60.0 && mm_of(32.0) < 64.0

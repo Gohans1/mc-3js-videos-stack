@@ -16,7 +16,7 @@ priv fn names_of(model: Model) -> str {
     let buf: [u8; 65536] = [0u8; 65536]
     let len = surface.copy_names(mut buf).to_u64()
     assert len > 0u64 && len <= 65536u64
-    try { std.bytes.to_str(buf[0..len])? } catch { _ => "" }
+    std.bytes.to_str(buf[0..len]) ?? ""
 }
 
 test "renders Camera, Dances, and Assets views with the expected labels" {
@@ -25,7 +25,7 @@ test "renders Camera, Dances, and Assets views with the expected labels" {
         let dances = load_dances()?
         let assets = load_assets()?
 
-        let cam = names_of(booted(presets.clone(), dances.clone(), assets.clone(), "#shot=eye-level&ab=dolly-in".clone(), false))
+        let cam = names_of(booted(presets, dances, assets, "#shot=eye-level&ab=dolly-in", false))
         assert cam.contains("Sky and Lighting")
         assert cam.contains("Search Camera Shots")
         assert cam.contains("Eye Level")
@@ -33,17 +33,17 @@ test "renders Camera, Dances, and Assets views with the expected labels" {
         assert cam.contains("Adjust Shot Parameters")
         assert !cam.contains("Expand Sidebar")
 
-        let dance_model = booted(presets.clone(), dances.clone(), assets.clone(), "#domain=dances&dance=default".clone(), true)
-        dance_model.telemetry.dance_telemetry = .Some(DanceTelemetry { dance_id: "default".clone(), title: "Default Dance".clone() })
+        let dance_model = booted(presets, dances, assets, "#domain=dances&dance=default", true)
+        dance_model.telemetry.dance_telemetry = .Some(DanceTelemetry { dance_id: "default", title: "Default Dance" })
         let dance = names_of(dance_model)
         assert dance.contains("Default Dance")
         assert dance.contains("Sky and Lighting")
         assert dance.contains("Expand Sidebar")
         assert !dance.contains("Dance Angle")
 
-        let asset_model = booted(presets.clone(), dances.clone(), assets.clone(), "#domain=assets&asset=set-executive-office".clone(), false)
+        let asset_model = booted(presets, dances, assets, "#domain=assets&asset=set-executive-office", false)
         asset_model.telemetry.asset_telemetry = .Some(AssetTelemetry {
-            asset_id: "set-executive-office".clone(), label: "Executive Office".clone(), scale: "set".clone(),
+            asset_id: "set-executive-office", label: "Executive Office", scale: "set",
             supports_cutaway: true, has_animation: true, bounds_meters: [8.6, 2.8, 6.6],
         })
         let asset = names_of(asset_model)
@@ -60,8 +60,8 @@ test "every camera preset has a selectable card and the llms.txt bridge keys exi
         let presets = load_presets()?
         let dances = load_dances()?
         let assets = load_assets()?
-        let cam = names_of(booted(presets.clone(), dances.clone(), assets.clone(), "#shot=eye-level".clone(), false))
-        for p in presets.presets { assert cam.contains(p.label.clone()) }
+        let cam = names_of(booted(presets, dances, assets, "#shot=eye-level", false))
+        for p in presets.presets { assert cam.contains(p.label) }
         let llms = read_public("llms.txt")?
         let marker = "window.__cameraLab`: `{"
         let start = llms.find(marker) ?? 0

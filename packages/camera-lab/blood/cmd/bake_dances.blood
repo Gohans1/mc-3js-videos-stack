@@ -61,9 +61,9 @@ pub fn encode_dnc1(dance: SampleDance, bone_count: u64) -> Vec<u8> {
 }
 
 priv fn sample_dances(pkg: str) -> str needs {
-    std.sys.Process, std.sys.Signals, std.sys.Stdio, proc.Kernel
+    std.sys.Process, proc.Kernel
 } fails { args.Halt } {
-    let cmd = proc.inherit("bun".clone(), ["scripts/sample-dances.ts"])
+    let cmd = proc.inherit("bun", ["scripts/sample-dances.ts"])
     cmd.cwd = pkg.clone()
     cmd.stdout = .Capture
     let out = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot run sample-dances.ts: $kind\n" } }
@@ -74,31 +74,31 @@ priv fn sample_dances(pkg: str) -> str needs {
 }
 
 pub fn run_bake_dances(argv: Vec<str>) -> () needs {
-    proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio
+    proc.Kernel, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio
 } fails { args.Halt, std.sys.IoError } {
     let _ = args.read(args.Rules { help: BAKE_HELP, options: [], words: .Some(0) }, argv)?
     let pkg = package_dir()?
-    let raw = sample_dances(pkg.clone())?
+    let raw = sample_dances(pkg)?
     let sample = try { std.json.decode<Sample>(raw)? } catch {
         std.json.Bad { .. } => fail args.Halt { code: 1, err: "sample-dances.ts printed invalid JSON\n" },
     }
-    let dances_dir = js.path.join(pkg.clone(), "public/dances")
-    std.sys.Fs.make_dir_all(dances_dir.clone()) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot make $dances_dir: $kind\n" } }
+    let dances_dir = js.path.join(pkg, "public/dances")
+    std.sys.Fs.make_dir_all(dances_dir) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot make $dances_dir: $kind\n" } }
     let catalog: Vec<lab.DanceMeta> = []
     for dance in sample.dances {
         if !dance.pops_found.is_empty() {
-            let list = std.text.join(dance.pops_found.clone(), ", ")
+            let list = std.text.join(dance.pops_found, ", ")
             if dance.pops == "fatal" {
                 fail args.Halt { code: 1, err: "Rotational pops detected in \"${dance.id}\": $list\n" }
             }
             std.sys.Stdio.eprintln("${dance.id}: source mocap spikes kept as the film plays them: $list")
         }
-        let bytes = encode_dnc1(dance.clone(), sample.bone_count)
+        let bytes = encode_dnc1(dance, sample.bone_count)
         let hash = files.sha256(bytes)
         let short_hash = hash[..10].clone()
         let bin_bytes = bytes.len()
-        let bin_path = js.path.join(dances_dir.clone(), "${dance.id}.bin")
-        std.sys.Fs.write_atomic(bin_path.clone(), bytes) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot write $bin_path: $kind\n" } }
+        let bin_path = js.path.join(dances_dir, "${dance.id}.bin")
+        std.sys.Fs.write_atomic(bin_path, bytes) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot write $bin_path: $kind\n" } }
         catalog.push(lab.DanceMeta {
             id: dance.id.clone()
             kind: dance.kind.clone()
@@ -119,13 +119,13 @@ pub fn run_bake_dances(argv: Vec<str>) -> () needs {
             credit: dance.credit.clone()
         })
         let kb = js.number(std.f64.round(bin_bytes.to_f64() / 102.4) / 10.0)
-        std.sys.Stdio.write_out("baked ${js.text.pad_end(dance.id.clone(), 16)} | tier=${dance.tier} | ${dance.frames}f @ ${dance.fps}fps | $kb KB | hash=$short_hash\n")?
+        std.sys.Stdio.write_out("baked ${js.text.pad_end(dance.id, 16)} | tier=${dance.tier} | ${dance.frames}f @ ${dance.fps}fps | $kb KB | hash=$short_hash\n")?
     }
     let manifest = lab.DancesManifest { version: 1u64, count: catalog.len(), bone_count: sample.bone_count, dances: catalog.clone() }
-    let manifest_path = js.path.join(pkg.clone(), "public/dances.json")
-    files.write(manifest_path.clone(), "${lab.json_pretty(manifest)}\n") catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot write $manifest_path: $kind\n" } }
-    let ts_path = js.path.join(pkg.clone(), "src/dances/catalog.generated.ts")
+    let manifest_path = js.path.join(pkg, "public/dances.json")
+    files.write(manifest_path, "${lab.json_pretty(manifest)}\n") catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot write $manifest_path: $kind\n" } }
+    let ts_path = js.path.join(pkg, "src/dances/catalog.generated.ts")
     let ts = "import type { DanceMeta } from \"../domains/types\";\n\nexport const DEFAULT_DANCE_ID = \"default\";\n\nexport const DANCE_CATALOG: readonly DanceMeta[] = ${lab.json_pretty(catalog.clone())};\n\nexport const DANCE_BY_ID: Readonly<Record<string, DanceMeta>> = Object.fromEntries(\n  DANCE_CATALOG.map((d) => [d.id, d]),\n);\n"
-    files.write(ts_path.clone(), ts) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot write $ts_path: $kind\n" } }
+    files.write(ts_path, ts) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot write $ts_path: $kind\n" } }
     std.sys.Stdio.write_out("wrote ${catalog.len()} dances -> $dances_dir, $manifest_path, $ts_path\n")?
 }

@@ -31,21 +31,21 @@ test "has valid WebP thumbnails for all 50 camera presets, 17 dances and 111 ass
 
         let camera_ids: Vec<str> = []
         for p in presets.presets {
-            assert_valid_webp(get_camera_thumb_url(p.id.clone()))?
+            assert_valid_webp(get_camera_thumb_url(p.id))?
             camera_ids.push(p.id.clone())
         }
         assert_no_orphans("camera", camera_ids)?
 
         let dance_ids: Vec<str> = []
         for d in dances.dances {
-            assert_valid_webp(get_dance_thumb_url(d.id.clone()))?
+            assert_valid_webp(get_dance_thumb_url(d.id))?
             dance_ids.push(d.id.clone())
         }
         assert_no_orphans("dances", dance_ids)?
 
         let asset_ids: Vec<str> = []
         for a in assets.assets {
-            assert_valid_webp(get_asset_thumb_url(a.id.clone()))?
+            assert_valid_webp(get_asset_thumb_url(a.id))?
             asset_ids.push(a.id.clone())
         }
         assert_no_orphans("assets", asset_ids)?

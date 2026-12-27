@@ -82,7 +82,7 @@ pub fn group_presets_by_category(presets: PresetsManifest, list: Vec<ShotPreset>
             category: meta.id.clone()
             order: meta.order + 1
             label: meta.label.clone()
-            tier: category_tier(meta.id.clone())
+            tier: category_tier(meta.id)
             presets: items
         })
     }
@@ -114,7 +114,7 @@ pub fn format_asset_ai_copy(factory: str, subpath: str, snippet: str, bounds: Op
     if bounds is .Some(b) {
         let has_bounds = false
         for v in b { if v > 0.0 { has_bounds = true } }
-        if has_bounds { dims = ", ${format_asset_bounds(b.clone())} m" }
+        if has_bounds { dims = ", ${format_asset_bounds(b)} m" }
     }
     "Use `$factory` from `film-props/$subpath` (`packages/film-props/src/$subpath.ts`$dims):\n$snippet"
 }
