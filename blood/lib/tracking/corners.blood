@@ -17,7 +17,6 @@ priv fn scores(f: Frame) -> Vec<f32> {
     let src = f.levels[0].pixels.view_of()
     let out: Vec<f32> = Vec.filled(w * f.height, 0.0)
     if w <= 2 * INSET || f.height <= 2 * INSET { return out }
-    // The three gradient products of each pixel of three rows.
     for y in INSET..f.height - INSET {
         let row = (y + MARGIN) * full + MARGIN
         for x in INSET..w - INSET {

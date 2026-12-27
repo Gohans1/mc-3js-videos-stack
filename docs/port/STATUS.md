@@ -21,7 +21,7 @@ Limits: one orchestrator (Opus 5.6 medium) and the one issue subagent. RAM is th
 Blood:
 - Blood Studio: merged. Owed: the speed numbers, pictures to the owner, its helper programs in Blood.
 - Lite inside Blood Studio: merged. Owed: a faster first start of the native video.
-- Then in this order: self-review of scripts-sound, shader-tool, scripts-assets, scripts-ops, the rest of scripts-find, clip-catalog, the helper programs of Blood Studio.
+- Then in this order: shader-tool (under review), scripts-assets, scripts-ops, the rest of scripts-find, clip-catalog, the helper programs of Blood Studio.
 - Blood and Bloodshot issues of the friction pages: checked and posted by the one subagent, by the rules in the charter.
 - Skills and docs, third-party notices, then the Minecraft removal (sounds stay), then the pull request: last. Push and pull request wait for the owner.
 
@@ -53,7 +53,7 @@ WebGPU (details on its board): three.js still 0.187.0 on the branch, `light-trut
 
 ## Merges into `blood-port` (solo mode, 2026-12-27)
 
-Merged: `t3/scripts-find` (d0a01646), `t3/scripts-sound` (b2bbc80e; self-check after merge owed, with 33 lint findings of `sound`), `t3/blood-studio-visual-overhaul` (2026-12-27).
+Merged: `t3/scripts-find` (d0a01646), `t3/scripts-sound` (b2bbc80e; self-check done 2026-12-28: all of it read again, 21 package tests and 21 old test files pass, 56 outputs of the paired run have the same bytes, the 61 differences are program names in messages and how ffmpeg is called; 33 lint notes on style stay), `t3/blood-studio-visual-overhaul` (2026-12-27).
 
 Solo order, one branch finished before the next:
 - `t3/port-shader-skill-commands` (8 ahead): WIP, check4 queued.
