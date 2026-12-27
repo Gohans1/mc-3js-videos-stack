@@ -12,14 +12,15 @@ pub fn search_field() -> ui.Id {
 }
 
 /// A text field with a sign before it and a hint inside until something is typed. A native field
-/// draws its own hint.
-pub fn input(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, box: ui.StyleId, key: str, w: ui.Sizing, sign: str, hint: str, value: str, room: f32, send: |move str| -> app.Msg) {
+/// draws its own hint. `enter` is what that key does there.
+pub fn input(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, box: ui.StyleId, key: str, w: ui.Sizing, sign: str, hint: str, value: str, room: f32, enter: Option<app.Msg>, send: |move str| -> app.Msg) {
     let lead: f32 = 34.0
     v.stack(key, ui.Box { w, h: .Fixed(INPUT_H), style: box }, |mut v| {
         v.row("inner", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 10.0, top: 0.0, right: 10.0, bottom: 0.0, specified: true } }, |mut v| {
             // The field's own text starts 10 points in.
             v.text_box("sign", sign, .Fixed(lead - 20.0), .Fixed(24.0), look.sign)
             v.field("field", hint, value, ui.FieldSpec { w: .Fill, h: .Fixed(INPUT_H - 2.0), style: look.field }, send)
+            if enter is .Some(does) { v.on_key(.Enter, ui.Mods {}, does.clone()) }
         })
         if value.is_empty() && !s.native {
             v.row("hint", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: lead, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }, |mut v| {
@@ -131,7 +132,7 @@ pub fn head(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, frame: app
                 .Films => "Search films"
                 .Folder { .. } => "Search in ${app.scope_title(s.scope)}"
             }
-            app.input(s, mut v, look, look.box, "search", .Fixed(search_w), "⌕", hint, s.query, search_w, |move text| .Query(move text))
+            app.input(s, mut v, look, look.box, "search", .Fixed(search_w), "⌕", hint, s.query, search_w, .None, |move text| .Query(move text))
         })
         for r in 0..frame.chips.rows.len() {
             let row: view Vec<app.Chip> = frame.chips.rows[r]

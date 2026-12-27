@@ -66,8 +66,7 @@ priv fn film_folders(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w
         if !s.films.at_home { return }
         let add_w = s.fonts.width("Add", app.STRONG) + 28.0
         v.row("add", ui.Box { h: .Fixed(app.INPUT_H), align: .Center, gap: 8.0 }, |mut v| {
-            v.on_key(.Enter, ui.Mods {}, .AddFolder)
-            app.input(s, mut v, look, look.box, "folder", .Fill, "+", "The path of a folder with films, or of a film", s.films.folder, room - add_w - 8.0, |move text| .WriteFolder(move text))
+            app.input(s, mut v, look, look.box, "folder", .Fill, "+", "The path of a folder with films, or of a film", s.films.folder, room - add_w - 8.0, .Some(.AddFolder), |move text| .WriteFolder(move text))
             v.button_box("add folder", "Add", .Fixed(add_w), .Fixed(app.INPUT_H), look.button, .AddFolder)
         })
         if !s.films.refused.is_empty() { folder_line(s, mut v, "refused", s.films.refused, room, look.warning) }
@@ -88,7 +87,7 @@ pub fn film_list(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, frame
             })
         }
         let search_w = if small { frame.main_w - app.EDGE * 2.0 - (if folders_w > 0.0 { folders_w + 8.0 } else { 0.0 }) } else { std.num.clamp(frame.main_w * 0.3, 200.0, 320.0) }
-        app.input(s, mut v, look, look.box, "search", .Fixed(search_w), "⌕", "Search films", s.films.query, search_w, |move text| .FindFilm(move text))
+        app.input(s, mut v, look, look.box, "search", .Fixed(search_w), "⌕", "Search films", s.films.query, search_w, .None, |move text| .FindFilm(move text))
     })
     v.scroll("films", ui.Box { h: .Fill, pad: insets(app.EDGE - 14.0, 4.0, app.EDGE - 14.0, 24.0) }, |mut v| {
         if found.is_empty() {

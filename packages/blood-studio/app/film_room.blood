@@ -62,7 +62,7 @@ priv fn pictures_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, 
             let second: f32 = if k > 0 { 1.0 } else { 0.0 }
             let part = if shown.len() < 2 { area } else if across { rect(area.x + second * (half_w + 12.0), area.y, half_w, area.h) } else { rect(area.x, area.y + second * (half_h + 12.0), area.w, half_h) }
             let place = if name == "Detail" { fitted_in(part, 1.0, 1.0) } else if name.starts_with("Picture") { part } else { fitted_in(part, ratio.to_f64(), 1.0) }
-            if s.room.slot(shown[k]) is .Some(slot) { put_at(mut v, "large $at $k", place, own.clear, |mut v| { v.surface_styled("picture", slot, .Fill, .Fill, own.clear) }) }
+            if s.room.slot(shown[k]) is .Some(slot) { put_at(mut v, "large $at $k", place, own.clear, |mut v| { app.shot(s, mut v, own.clear, slot, .Fill) }) }
         }
         put_at(mut v, "choose", rect(16.0, 10.0, width - 100.0, bar_h - 10.0), own.clear, |mut v| {
             v.describe_dialog()
@@ -152,7 +152,7 @@ pub fn film_room(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width
     let frame = app.film_frame(s, width, height)
     film_keys(s, mut v)
     v.stack("film", ui.Box.fill(), |mut v| {
-        app.stage(mut v, own, frame)
+        app.stage(s, mut v, own, frame)
         put_at(mut v, "bar", frame.bar, own.clear, |mut v| { app.film_bar(s, mut v, look, own, frame) })
         put_at(mut v, "scrub", frame.scrub, own.clear, |mut v| { app.scrub_bar(s, mut v, look, own, frame) })
         if frame.notes.w > 0.0 { put_at(mut v, "notes", frame.notes, own.clear, |mut v| { app.note_list(s, mut v, look, own, frame) }) }

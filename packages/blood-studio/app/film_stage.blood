@@ -218,10 +218,13 @@ priv fn status(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: ap
 }
 
 /// The place of the video itself, under everything of Blood's.
-pub fn stage(mut v: ui.View<app.Msg>, own: app.RoomLook, frame: app.FilmFrame) {
+pub fn stage(s: app.Model, mut v: ui.View<app.Msg>, own: app.RoomLook, frame: app.FilmFrame) {
     put_at(mut v, "stage", frame.stage, own.stage, |mut v| {
         let p = frame.picture
-        put_at(mut v, "picture", rect(p.x - frame.stage.x, p.y - frame.stage.y, p.w, p.h), own.clear, |mut v| { v.surface_styled("video", app.STAGE_SLOT, .Fill, .Fill, own.clear) })
+        put_at(mut v, "picture", rect(p.x - frame.stage.x, p.y - frame.stage.y, p.w, p.h), own.clear, |mut v| {
+            if s.live.contains(app.STAGE_SLOT) { v.rect("hole", ui.Box { w: .Fill, h: .Fill, style: own.hole }) }
+            v.surface_styled("video", app.STAGE_SLOT, .Fill, .Fill, own.clear)
+        })
     })
 }
 
@@ -245,6 +248,8 @@ pub fn on_stage(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: a
                 _ => .Pass
             })
             v.describe(0u8, PICTURE_NAME)
+            // Before the video is there nobody sees what a mark is about.
+            if s.room.tape.show != .Ready { return }
             painted(s, mut v, own, marks_now(s, p.w, p.h), p.w, p.h)
             pins(s, mut v, own, p.w, p.h)
             corner(s, mut v, own, p.w)

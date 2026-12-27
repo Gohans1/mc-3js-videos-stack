@@ -67,6 +67,8 @@ pub struct RoomLook {
     pub on_accent_words: ui.StyleId
     pub link_small: ui.StyleId
     pub struck: ui.StyleId
+    /// Cuts what lies below out of the window, down to what a native host shows there.
+    pub hole: ui.StyleId
 }
 
 pub fn room_look(s: app.Model, mut v: ui.View<app.Msg>) -> app.RoomLook {
@@ -100,7 +102,14 @@ pub fn room_look(s: app.Model, mut v: ui.View<app.Msg>) -> app.RoomLook {
         rated: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.STRONG, c.on_accent) })
         link_small: v.style(letters(app.SMALL, c.accent_ink))
         struck: v.style(letters(app.BODY, c.faint))
+        hole: v.style(ui.Style { vibrancy: true })
     }
+}
+
+/// The letters and the ground of a place for words, 0xRRGGBB, for a host that draws it.
+pub fn field_colors(s: app.Model) -> (u32, u32) {
+    let c = if s.light { LIGHT } else { DARK }
+    (c.ink, c.raised)
 }
 
 /// The ground of a short word, and the word on it.

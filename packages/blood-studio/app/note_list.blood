@@ -48,7 +48,14 @@ priv fn style_of(look: app.Palette, own: app.RoomLook, words: app.Words) -> ui.S
 pub fn words_field(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, place: str, hint: str, text: str, w: f32, h: f32, act: room.Act) {
     let covered = s.room.look is .Pictures { .. }
     v.stack("field", ui.Box { w: .Fixed(w), h: .Fixed(h), style: if s.room.can_write { look.box } else { look.locked } }, |mut v| {
-        if s.room.focus == place && !covered { v.surface_styled("words", app.FIELD_SLOT, .Fill, .Fill, own.clear); return }
+        if s.room.focus == place && !covered {
+            if s.native {
+                v.col("cut", ui.Box { w: .Fill, h: .Fill, pad: insets(10.0, 8.0, 10.0, 4.0) }, |mut v| { v.rect("hole", ui.Box { w: .Fill, h: .Fill, style: own.hole }) })
+                if text.is_empty() { v.col("hint", ui.Box { pad: insets(12.0, 8.0, 10.0, 0.0) }, |mut v| { v.text_box("text", hint, .Fill, .Fixed(18.0), look.small_soft) }) }
+            }
+            v.surface_styled("words", app.FIELD_SLOT, .Fill, .Fill, own.clear)
+            return
+        }
         v.on_click(.Film(act.clone()))
         v.describe(0u8, hint)
         let words = if text.is_empty() { hint } else { text }
@@ -146,11 +153,18 @@ priv fn rates(mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, key
     })
 }
 
+/// The picture of a slot, for hosts that lay one over its place and for the one that draws it with the rest.
+pub fn shot(s: app.Model, mut v: ui.View<app.Msg>, style: ui.StyleId, slot: u32, h: ui.Sizing) {
+    v.surface_styled("picture", slot, .Fill, h, style)
+    let .Some(shot) = s.shots.lookup(slot) else { return }
+    v.col("shot", ui.Box { w: .Fill, h, align: .Center, justify: .Center }, |mut v| { v.image("image", ui.Size { w: shot.w, h: shot.h }, shot.image) })
+}
+
 /// A picture of a note where it is known already; the host draws it over its place.
 pub fn note_picture(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, address: str, small: bool) {
     let slot = s.room.slot(if small { room.small(address) } else { address.clone() })
     v.rect("back", ui.Box { w: .Fill, h: .Fill, style: look.picture })
-    if slot is .Some(at) { v.surface_styled("picture", at, .Fill, .Fill, look.picture) }
+    if slot is .Some(at) { app.shot(s, mut v, look.picture, at, .Fill) }
 }
 
 /// The steps of a card, from its upper edge.
@@ -241,8 +255,8 @@ priv fn score_part(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: 
 priv fn time_fields(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, first: str, first_hint: str, second: str, second_hint: str) {
     let each = (w - 6.0) / 2.0
     v.row(first, ui.Box { h: .Fixed(app.INPUT_H), gap: 6.0 }, |mut v| {
-        app.input(s, mut v, look, look.box, first, .Fixed(each), "", first_hint, s.films.typed.lookup(first) ?? "", each, |move text| .TypeFilter { name: first.clone(), text })
-        app.input(s, mut v, look, look.box, second, .Fixed(each), "", second_hint, s.films.typed.lookup(second) ?? "", each, |move text| .TypeFilter { name: second.clone(), text })
+        app.input(s, mut v, look, look.box, first, .Fixed(each), "", first_hint, s.films.typed.lookup(first) ?? "", each, .None, |move text| .TypeFilter { name: first.clone(), text })
+        app.input(s, mut v, look, look.box, second, .Fixed(each), "", second_hint, s.films.typed.lookup(second) ?? "", each, .None, |move text| .TypeFilter { name: second.clone(), text })
     })
 }
 

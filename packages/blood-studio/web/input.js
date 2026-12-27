@@ -67,6 +67,7 @@ export function bindTouchScroll(surface, send, isDrawnOn) {
 }
 
 const KEY_CODES = { ArrowLeft: 63234, ArrowRight: 63235, ArrowUp: 63232, ArrowDown: 63233, PageUp: 63276, PageDown: 63277, Home: 63273, End: 63275 }
+const ENTER = 13
 const MOD_CMD = 1
 const MOD_SHIFT = 2
 
@@ -84,8 +85,9 @@ export function bindShortcuts(surface, send, takesLetters) {
     if (typing && !command && event.target.closest('#access, #access-overlay') && (event.key === 'Enter' || event.key === 'ArrowDown')) {
       if (event.key === 'ArrowDown' && !isSearch(event.target)) return
       event.preventDefault()
+      if (!isSearch(event.target)) return send(EV.key, 0, ENTER)
       surface.focus({ preventScroll: true })
-      if (isSearch(event.target)) send(EV.key, 0, KEY_CODES.ArrowDown)
+      send(EV.key, 0, KEY_CODES.ArrowDown)
       return
     }
     const searching = command ? event.key.toLowerCase() === 'k' : event.key === '/' && !typing

@@ -73,6 +73,8 @@ pub struct Model {
     /// Uploaded picture per file name. The native host fills it; the web build leaves it empty and
     /// draws a DOM image over the card's surface.
     pub images: Map<str, ui.ImageId> = Map.new()
+    /// The pictures of notes by their slot, likewise.
+    pub shots: Map<u32, app.Shot> = Map.new()
     /// Web slots whose content the host already shows beneath the surface, so they need no placeholder.
     pub live: Set<u32> = Set.new()
     pub native: bool = false
@@ -92,6 +94,14 @@ pub struct Model {
     pub changing_look: bool = false
     priv edits: u64 = 0
     priv copies: u64 = 0
+}
+
+/// An uploaded picture of a note, and how large it is in points: it fits into its place and lies in the middle.
+@derive(Copy)
+pub struct Shot {
+    pub image: ui.ImageId
+    pub w: f32
+    pub h: f32
 }
 
 /// The model of a native window.

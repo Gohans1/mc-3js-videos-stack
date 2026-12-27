@@ -186,7 +186,7 @@ priv fn composer_pictures(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palet
             v.stack_ix(i, ui.Box { w: .Fixed(each), h: .Fill, style: look.picture }, |mut v| {
                 v.on_click(.Film(.DropPicture { at: i }))
                 v.describe(0u8, "Remove picture ${i + 1}")
-                if s.room.slot(refs[i]) is .Some(slot) { v.surface_styled("picture", slot, .Fill, .Fixed(42.0), look.picture) }
+                if s.room.slot(refs[i]) is .Some(slot) { app.shot(s, mut v, look.picture, slot, .Fixed(42.0)) }
                 v.col("off place", ui.Box { h: .Fill, justify: .End }, |mut v| { v.text_box("off", "Remove", .Fill, .Fixed(16.0), look.on_picture) })
             })
         }
