@@ -1,47 +1,47 @@
 [
  {
   "t": 0,
-  "name": "DMZ fence line",
+  "name": "DMZ southern fence line",
   "area": "dmz",
   "size": "wide (WS)",
-  "what": "razor-wire fence, no-man's land, guard posts and mist",
+  "what": "two South Korean soldiers patrol the double fence, tank traps and minefield signs behind the wire",
   "clock": 4,
-  "id": "11111111-1111-4111-8111-111111111111"
+  "id": "d6f90ace-9be2-4e0a-8da6-45c158c37f73"
  },
  {
   "t": 4,
-  "name": "JSA conference row",
+  "name": "JSA blue huts",
   "area": "jsa",
   "size": "wide (WS)",
-  "what": "blue huts on the MDL, Freedom House and Panmungak",
+  "what": "visitors and guards in front of the MAC conference room",
   "clock": 4,
-  "id": "22222222-2222-4222-8222-222222222222"
+  "id": "1135055a-c6bb-42e7-b571-b5d2487bfadf"
  },
  {
   "t": 8,
-  "name": "Yalu River at sunset",
+  "name": "Friendship Bridge",
   "area": "yalu",
   "size": "wide (WS)",
-  "what": "Dandong promenade, Friendship Bridge and Sinuiju",
+  "what": "lorries queue on the steel bridge to North Korea",
   "clock": 4,
-  "id": "33333333-3333-4333-8333-333333333333"
+  "id": "c6feb556-9365-4cf6-bb15-5a6c3fad4a4a"
  },
  {
   "t": 12,
-  "name": "Tumen crossing",
+  "name": "Tumen river valley",
   "area": "tumen",
   "size": "wide (WS)",
-  "what": "narrow river, barbed wire on both banks, corn fields and village",
+  "what": "brown river, corn, a North Korean village and stripped hills",
   "clock": 4,
-  "id": "44444444-4444-4444-8444-444444444444"
+  "id": "f004a061-7f41-44ca-91e4-70ca92d84b39"
  },
  {
   "t": 16,
   "name": "Chinese border checkpoint",
   "area": "checkpoint",
-  "size": "wide (WS)",
-  "what": "road gate, booth, PLA guard and warning signs",
+  "size": "medium (MS)",
+  "what": "an officer checks a driver under the lane roof",
   "clock": 4,
-  "id": "55555555-5555-4555-8555-555555555555"
+  "id": "05a5fda5-870e-4f33-8622-43d72bbe98c7"
  }
 ]

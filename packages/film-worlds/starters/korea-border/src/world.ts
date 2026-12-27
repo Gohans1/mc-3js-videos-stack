@@ -5,7 +5,7 @@ import { EDIT } from "./edit";
 
 export const SET_TARGET: [number, number, number] = [0, 0, 0];
 
-const DAYLIGHT: Partial<Record<AreaName, Daylight>> = { dmz: "day", jsa: "day", yalu: "sunset", tumen: "day", checkpoint: "day" };
+const DAYLIGHT: Partial<Record<AreaName, Daylight>> = { dmz: "day", jsa: "day", yalu: "day", tumen: "day", checkpoint: "day" };
 
 const SHOTS = EDIT.shots as unknown as { t: number; area: AreaName; clock?: number }[];
 

@@ -1,10 +1,12 @@
 {
   "name": "korea-border",
-  "description": "The files of film-worlds/korea-border under assets/public/worlds/korea-border/: PBR textures, HDRI skies, Rocketbox cast, UAL motion, vehicles and props (CC0, CC BY 4.0, MIT, own work). Everything is copied from the shelf; nothing needs a login. Credit lines: bun run real-asset credits.",
+  "description": "The files of film-worlds/korea-border under assets/public/worlds/korea-border/: textures, skies, trees and plants, props, vehicles, Rocketbox people and motion (CC0, MIT, own work). Everything is copied from the shelf; nothing needs a login or a credit line.",
   "installUnder": "worlds/korea-border",
   "local": [
     {
       "relPath": "cast/Business_Female_02.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Business_Female_02.glb",
       "sourceMeta": {
         "title": "Business_Female_02: business female",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -16,6 +18,8 @@
     },
     {
       "relPath": "cast/Business_Female_03.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Business_Female_03.glb",
       "sourceMeta": {
         "title": "Business_Female_03: business female",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -27,6 +31,8 @@
     },
     {
       "relPath": "cast/Business_Male_02.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Business_Male_02.glb",
       "sourceMeta": {
         "title": "Business_Male_02: business male",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -37,18 +43,9 @@
       }
     },
     {
-      "relPath": "cast/Business_Male_03.glb",
-      "sourceMeta": {
-        "title": "Business_Male_03: business male",
-        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
-        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_03",
-        "license": "MIT",
-        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
-        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
-      }
-    },
-    {
       "relPath": "cast/Construction_Male_02.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Construction_Male_02.glb",
       "sourceMeta": {
         "title": "Construction_Male_02: construction male",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -60,6 +57,8 @@
     },
     {
       "relPath": "cast/Construction_Male_07.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Construction_Male_07.glb",
       "sourceMeta": {
         "title": "Construction_Male_07: construction male",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -71,6 +70,8 @@
     },
     {
       "relPath": "cast/Construction_Male_08.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Construction_Male_08.glb",
       "sourceMeta": {
         "title": "Construction_Male_08: construction male",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -82,6 +83,8 @@
     },
     {
       "relPath": "cast/Delivery_Male_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Delivery_Male_01.glb",
       "sourceMeta": {
         "title": "Delivery_Male_01: delivery male",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -92,11 +95,13 @@
       }
     },
     {
-      "relPath": "cast/Female_Adult_05.glb",
+      "relPath": "cast/Female_Adult_03.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_03.glb",
       "sourceMeta": {
-        "title": "Female_Adult_05: female adult",
+        "title": "Female_Adult_03: female adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
-        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_05",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_03",
         "license": "MIT",
         "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
         "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
@@ -104,6 +109,8 @@
     },
     {
       "relPath": "cast/Female_Adult_08.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_08.glb",
       "sourceMeta": {
         "title": "Female_Adult_08: female adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -115,6 +122,8 @@
     },
     {
       "relPath": "cast/Female_Adult_09.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_09.glb",
       "sourceMeta": {
         "title": "Female_Adult_09: female adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -126,6 +135,8 @@
     },
     {
       "relPath": "cast/Female_Adult_11.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_11.glb",
       "sourceMeta": {
         "title": "Female_Adult_11: female adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -137,6 +148,8 @@
     },
     {
       "relPath": "cast/Female_Adult_13.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_13.glb",
       "sourceMeta": {
         "title": "Female_Adult_13: female adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -148,6 +161,8 @@
     },
     {
       "relPath": "cast/Female_Adult_14.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_14.glb",
       "sourceMeta": {
         "title": "Female_Adult_14: female adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -159,6 +174,8 @@
     },
     {
       "relPath": "cast/Female_Adult_15.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_15.glb",
       "sourceMeta": {
         "title": "Female_Adult_15: female adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -170,6 +187,8 @@
     },
     {
       "relPath": "cast/Female_Adult_17.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_17.glb",
       "sourceMeta": {
         "title": "Female_Adult_17: female adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -181,6 +200,8 @@
     },
     {
       "relPath": "cast/Female_Child_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Child_01.glb",
       "sourceMeta": {
         "title": "Female_Child_01: female child",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -192,48 +213,17 @@
     },
     {
       "relPath": "cast/LICENSE-rocketbox.txt",
+      "skipLedger": true,
       "sourceMeta": {
-        "title": "cast/LICENSE-rocketbox.txt",
-        "author": "this project",
-        "license": "own work"
-      },
-      "skipLedger": true
-    },
-    {
-      "relPath": "cast/Male_Adult_02.glb",
-      "sourceMeta": {
-        "title": "Male_Adult_02: male adult",
-        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
-        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_02",
-        "license": "MIT",
-        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
-        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
-      }
-    },
-    {
-      "relPath": "cast/Male_Adult_03.glb",
-      "sourceMeta": {
-        "title": "Male_Adult_03: male adult",
-        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
-        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_03",
-        "license": "MIT",
-        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
-        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
-      }
-    },
-    {
-      "relPath": "cast/Male_Adult_04.glb",
-      "sourceMeta": {
-        "title": "Male_Adult_04: male adult",
-        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
-        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_04",
-        "license": "MIT",
-        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
-        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+        "title": "Microsoft Rocketbox licence",
+        "author": "Microsoft",
+        "license": "MIT"
       }
     },
     {
       "relPath": "cast/Male_Adult_05.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_05.glb",
       "sourceMeta": {
         "title": "Male_Adult_05: male adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -245,6 +235,8 @@
     },
     {
       "relPath": "cast/Male_Adult_06.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_06.glb",
       "sourceMeta": {
         "title": "Male_Adult_06: male adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -256,6 +248,8 @@
     },
     {
       "relPath": "cast/Male_Adult_07.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_07.glb",
       "sourceMeta": {
         "title": "Male_Adult_07: male adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -267,8 +261,10 @@
     },
     {
       "relPath": "cast/Male_Adult_08.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_08.glb",
       "sourceMeta": {
-        "title": "Male_Adult_08: man, about 35, white, light blue shirt",
+        "title": "Male_Adult_08: male adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
         "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08",
         "license": "MIT",
@@ -278,6 +274,8 @@
     },
     {
       "relPath": "cast/Male_Adult_09.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_09.glb",
       "sourceMeta": {
         "title": "Male_Adult_09: male adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -288,7 +286,22 @@
       }
     },
     {
+      "relPath": "cast/Male_Adult_10.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_10.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_10: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_10",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
       "relPath": "cast/Male_Adult_11.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_11.glb",
       "sourceMeta": {
         "title": "Male_Adult_11: male adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -299,18 +312,9 @@
       }
     },
     {
-      "relPath": "cast/Male_Adult_12.glb",
-      "sourceMeta": {
-        "title": "Male_Adult_12: male adult",
-        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
-        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_12",
-        "license": "MIT",
-        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
-        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
-      }
-    },
-    {
       "relPath": "cast/Male_Adult_13.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_13.glb",
       "sourceMeta": {
         "title": "Male_Adult_13: male adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -322,6 +326,8 @@
     },
     {
       "relPath": "cast/Male_Adult_14.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_14.glb",
       "sourceMeta": {
         "title": "Male_Adult_14: male adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -333,6 +339,8 @@
     },
     {
       "relPath": "cast/Male_Adult_16.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_16.glb",
       "sourceMeta": {
         "title": "Male_Adult_16: male adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -343,18 +351,9 @@
       }
     },
     {
-      "relPath": "cast/Male_Adult_17.glb",
-      "sourceMeta": {
-        "title": "Male_Adult_17: male adult",
-        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
-        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_17",
-        "license": "MIT",
-        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
-        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
-      }
-    },
-    {
       "relPath": "cast/Male_Adult_18.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_18.glb",
       "sourceMeta": {
         "title": "Male_Adult_18: male adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -366,6 +365,8 @@
     },
     {
       "relPath": "cast/Male_Adult_20.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_20.glb",
       "sourceMeta": {
         "title": "Male_Adult_20: male adult",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -377,6 +378,8 @@
     },
     {
       "relPath": "cast/Male_Child_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Child_01.glb",
       "sourceMeta": {
         "title": "Male_Child_01: male child",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -388,6 +391,8 @@
     },
     {
       "relPath": "cast/Military_Female_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Military_Female_01.glb",
       "sourceMeta": {
         "title": "Military_Female_01: military female",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -399,6 +404,8 @@
     },
     {
       "relPath": "cast/Military_Female_02.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Military_Female_02.glb",
       "sourceMeta": {
         "title": "Military_Female_02: military female",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -410,6 +417,8 @@
     },
     {
       "relPath": "cast/Military_Male_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Military_Male_01.glb",
       "sourceMeta": {
         "title": "Military_Male_01: military male",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -421,6 +430,8 @@
     },
     {
       "relPath": "cast/Military_Male_02.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Military_Male_02.glb",
       "sourceMeta": {
         "title": "Military_Male_02: military male",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -432,6 +443,8 @@
     },
     {
       "relPath": "cast/Military_Male_03.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Military_Male_03.glb",
       "sourceMeta": {
         "title": "Military_Male_03: military male",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -443,6 +456,8 @@
     },
     {
       "relPath": "cast/Military_Male_04.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Military_Male_04.glb",
       "sourceMeta": {
         "title": "Military_Male_04: military male",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -454,6 +469,8 @@
     },
     {
       "relPath": "cast/Military_Male_05.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Military_Male_05.glb",
       "sourceMeta": {
         "title": "Military_Male_05: military male",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -465,6 +482,8 @@
     },
     {
       "relPath": "cast/Military_Male_06.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Military_Male_06.glb",
       "sourceMeta": {
         "title": "Military_Male_06: military male",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -476,6 +495,8 @@
     },
     {
       "relPath": "cast/Security_Female_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Security_Female_01.glb",
       "sourceMeta": {
         "title": "Security_Female_01: security female",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -487,6 +508,8 @@
     },
     {
       "relPath": "cast/Security_Male_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Security_Male_01.glb",
       "sourceMeta": {
         "title": "Security_Male_01: security male",
         "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
@@ -497,63 +520,913 @@
       }
     },
     {
-      "relPath": "models/box-truck.glb",
-      "sourceMeta": {
-        "title": "models/box-truck.glb",
-        "author": "this project",
-        "license": "own work"
-      }
-    },
-    {
       "relPath": "models/bus.glb",
+      "sourceDir": "models",
+      "sourceKey": "bus.glb",
       "sourceMeta": {
-        "title": "models/bus.glb",
-        "author": "this project",
-        "license": "own work"
+        "title": "Low-Floor City Bus, lod0, v1",
+        "author": "tevy",
+        "url": "https://tevy.dev/models/city-bus",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
       }
     },
     {
-      "relPath": "models/car-pickup.glb",
+      "relPath": "models/dead_tree_trunk_02/dead_tree_trunk_02.bin",
+      "sourceDir": "models",
+      "sourceKey": "dead_tree_trunk_02",
       "sourceMeta": {
-        "title": "models/car-pickup.glb",
-        "author": "this project",
-        "license": "own work"
+        "title": "Dead Tree Trunk 02, 1k",
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "url": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.05 x 1.06 x 1.06 m (width x depth x height)"
       }
     },
     {
-      "relPath": "models/car-sedan.glb",
+      "relPath": "models/dead_tree_trunk_02/dead_tree_trunk_02_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "dead_tree_trunk_02",
       "sourceMeta": {
-        "title": "models/car-sedan.glb",
-        "author": "this project",
-        "license": "own work"
+        "title": "Dead Tree Trunk 02, 1k",
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "url": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.05 x 1.06 x 1.06 m (width x depth x height)"
       }
     },
     {
-      "relPath": "models/car-suv.glb",
+      "relPath": "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "dead_tree_trunk_02",
       "sourceMeta": {
-        "title": "models/car-suv.glb",
-        "author": "this project",
-        "license": "own work"
+        "title": "Dead Tree Trunk 02, 1k",
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "url": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.05 x 1.06 x 1.06 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_diff_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "dead_tree_trunk_02",
+      "sourceMeta": {
+        "title": "Dead Tree Trunk 02, 1k",
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "url": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.05 x 1.06 x 1.06 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "dead_tree_trunk_02",
+      "sourceMeta": {
+        "title": "Dead Tree Trunk 02, 1k",
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "url": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.05 x 1.06 x 1.06 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/dry_branches_medium_01/dry_branches_medium_01.bin",
+      "sourceDir": "models",
+      "sourceKey": "dry_branches_medium_01",
+      "sourceMeta": {
+        "title": "Dry Branches Medium 01, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/dry_branches_medium_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.06 x 1.30 x 0.34 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/dry_branches_medium_01/dry_branches_medium_01_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "dry_branches_medium_01",
+      "sourceMeta": {
+        "title": "Dry Branches Medium 01, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/dry_branches_medium_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.06 x 1.30 x 0.34 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/dry_branches_medium_01/textures/dry_branches_medium_01_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "dry_branches_medium_01",
+      "sourceMeta": {
+        "title": "Dry Branches Medium 01, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/dry_branches_medium_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.06 x 1.30 x 0.34 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/dry_branches_medium_01/textures/dry_branches_medium_01_diff_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "dry_branches_medium_01",
+      "sourceMeta": {
+        "title": "Dry Branches Medium 01, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/dry_branches_medium_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.06 x 1.30 x 0.34 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/dry_branches_medium_01/textures/dry_branches_medium_01_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "dry_branches_medium_01",
+      "sourceMeta": {
+        "title": "Dry Branches Medium 01, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/dry_branches_medium_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.06 x 1.30 x 0.34 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/fern_02/fern_02.bin",
+      "sourceDir": "models",
+      "sourceKey": "fern_02",
+      "sourceMeta": {
+        "title": "Fern 02, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/fern_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.97 x 1.72 x 0.43 m (width x depth x height)",
+        "changes": "wired alpha cutout (fern_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/fern_02/fern_02_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "fern_02",
+      "sourceMeta": {
+        "title": "Fern 02, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/fern_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.97 x 1.72 x 0.43 m (width x depth x height)",
+        "changes": "wired alpha cutout (fern_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/fern_02/textures/fern_02_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "fern_02",
+      "sourceMeta": {
+        "title": "Fern 02, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/fern_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.97 x 1.72 x 0.43 m (width x depth x height)",
+        "changes": "wired alpha cutout (fern_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/fern_02/textures/fern_02_diff_1k.png",
+      "sourceDir": "models",
+      "sourceKey": "fern_02",
+      "sourceMeta": {
+        "title": "Fern 02, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/fern_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.97 x 1.72 x 0.43 m (width x depth x height)",
+        "changes": "wired alpha cutout (fern_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/fern_02/textures/fern_02_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "fern_02",
+      "sourceMeta": {
+        "title": "Fern 02, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/fern_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.97 x 1.72 x 0.43 m (width x depth x height)",
+        "changes": "wired alpha cutout (fern_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/grass_medium_01/grass_medium_01.bin",
+      "sourceDir": "models",
+      "sourceKey": "grass_medium_01",
+      "sourceMeta": {
+        "title": "Grass Medium 01, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/grass_medium_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "7.27 x 1.26 x 1.18 m (width x depth x height)",
+        "changes": "wired alpha cutout (grass_medium_01_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/grass_medium_01/grass_medium_01_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "grass_medium_01",
+      "sourceMeta": {
+        "title": "Grass Medium 01, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/grass_medium_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "7.27 x 1.26 x 1.18 m (width x depth x height)",
+        "changes": "wired alpha cutout (grass_medium_01_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/grass_medium_01/textures/grass_medium_01_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "grass_medium_01",
+      "sourceMeta": {
+        "title": "Grass Medium 01, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/grass_medium_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "7.27 x 1.26 x 1.18 m (width x depth x height)",
+        "changes": "wired alpha cutout (grass_medium_01_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/grass_medium_01/textures/grass_medium_01_diff_1k.png",
+      "sourceDir": "models",
+      "sourceKey": "grass_medium_01",
+      "sourceMeta": {
+        "title": "Grass Medium 01, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/grass_medium_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "7.27 x 1.26 x 1.18 m (width x depth x height)",
+        "changes": "wired alpha cutout (grass_medium_01_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/grass_medium_01/textures/grass_medium_01_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "grass_medium_01",
+      "sourceMeta": {
+        "title": "Grass Medium 01, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/grass_medium_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "7.27 x 1.26 x 1.18 m (width x depth x height)",
+        "changes": "wired alpha cutout (grass_medium_01_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/grass_medium_02/grass_medium_02.bin",
+      "sourceDir": "models",
+      "sourceKey": "grass_medium_02",
+      "sourceMeta": {
+        "title": "Grass Medium 02, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/grass_medium_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.58 x 1.41 x 1.45 m (width x depth x height)",
+        "changes": "wired alpha cutout (grass_medium_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/grass_medium_02/grass_medium_02_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "grass_medium_02",
+      "sourceMeta": {
+        "title": "Grass Medium 02, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/grass_medium_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.58 x 1.41 x 1.45 m (width x depth x height)",
+        "changes": "wired alpha cutout (grass_medium_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/grass_medium_02/textures/grass_medium_02_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "grass_medium_02",
+      "sourceMeta": {
+        "title": "Grass Medium 02, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/grass_medium_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.58 x 1.41 x 1.45 m (width x depth x height)",
+        "changes": "wired alpha cutout (grass_medium_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/grass_medium_02/textures/grass_medium_02_diff_1k.png",
+      "sourceDir": "models",
+      "sourceKey": "grass_medium_02",
+      "sourceMeta": {
+        "title": "Grass Medium 02, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/grass_medium_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.58 x 1.41 x 1.45 m (width x depth x height)",
+        "changes": "wired alpha cutout (grass_medium_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/grass_medium_02/textures/grass_medium_02_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "grass_medium_02",
+      "sourceMeta": {
+        "title": "Grass Medium 02, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/grass_medium_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.58 x 1.41 x 1.45 m (width x depth x height)",
+        "changes": "wired alpha cutout (grass_medium_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/minivan.glb",
+      "sourceDir": "models",
+      "sourceKey": "minivan.glb",
+      "sourceMeta": {
+        "title": "Family Minivan, lod1, v1",
+        "author": "tevy",
+        "url": "https://tevy.dev/models/family-minivan",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/nettle_plant/nettle_plant.bin",
+      "sourceDir": "models",
+      "sourceKey": "nettle_plant",
+      "sourceMeta": {
+        "title": "Nettle Plant, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/nettle_plant",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.08 x 0.09 x 0.22 m (width x depth x height)",
+        "changes": "wired alpha cutout (nettle_plant_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/nettle_plant/nettle_plant_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "nettle_plant",
+      "sourceMeta": {
+        "title": "Nettle Plant, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/nettle_plant",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.08 x 0.09 x 0.22 m (width x depth x height)",
+        "changes": "wired alpha cutout (nettle_plant_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/nettle_plant/textures/nettle_plant_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "nettle_plant",
+      "sourceMeta": {
+        "title": "Nettle Plant, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/nettle_plant",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.08 x 0.09 x 0.22 m (width x depth x height)",
+        "changes": "wired alpha cutout (nettle_plant_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/nettle_plant/textures/nettle_plant_diff_1k.png",
+      "sourceDir": "models",
+      "sourceKey": "nettle_plant",
+      "sourceMeta": {
+        "title": "Nettle Plant, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/nettle_plant",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.08 x 0.09 x 0.22 m (width x depth x height)",
+        "changes": "wired alpha cutout (nettle_plant_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/nettle_plant/textures/nettle_plant_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "nettle_plant",
+      "sourceMeta": {
+        "title": "Nettle Plant, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/nettle_plant",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.08 x 0.09 x 0.22 m (width x depth x height)",
+        "changes": "wired alpha cutout (nettle_plant_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/pickup.glb",
+      "sourceDir": "models",
+      "sourceKey": "pickup.glb",
+      "sourceMeta": {
+        "title": "Crew-Cab Pickup, lod0, v1",
+        "author": "tevy",
+        "url": "https://tevy.dev/models/pickup-truck",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/rock_moss_set_01/rock_moss_set_01.bin",
+      "sourceDir": "models",
+      "sourceKey": "rock_moss_set_01",
+      "sourceMeta": {
+        "title": "Rock Moss Set 01, 1k",
+        "author": "Kless Gyzen",
+        "url": "https://polyhaven.com/a/rock_moss_set_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "8.00 x 6.95 x 1.77 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/rock_moss_set_01/rock_moss_set_01_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "rock_moss_set_01",
+      "sourceMeta": {
+        "title": "Rock Moss Set 01, 1k",
+        "author": "Kless Gyzen",
+        "url": "https://polyhaven.com/a/rock_moss_set_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "8.00 x 6.95 x 1.77 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/rock_moss_set_01/textures/rock_moss_set_01_diff_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "rock_moss_set_01",
+      "sourceMeta": {
+        "title": "Rock Moss Set 01, 1k",
+        "author": "Kless Gyzen",
+        "url": "https://polyhaven.com/a/rock_moss_set_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "8.00 x 6.95 x 1.77 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/rock_moss_set_01/textures/rock_moss_set_01_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "rock_moss_set_01",
+      "sourceMeta": {
+        "title": "Rock Moss Set 01, 1k",
+        "author": "Kless Gyzen",
+        "url": "https://polyhaven.com/a/rock_moss_set_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "8.00 x 6.95 x 1.77 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/rock_moss_set_01/textures/rock_moss_set_01_rough_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "rock_moss_set_01",
+      "sourceMeta": {
+        "title": "Rock Moss Set 01, 1k",
+        "author": "Kless Gyzen",
+        "url": "https://polyhaven.com/a/rock_moss_set_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "8.00 x 6.95 x 1.77 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/sedan.glb",
+      "sourceDir": "models",
+      "sourceKey": "sedan.glb",
+      "sourceMeta": {
+        "title": "Family Sedan, lod1, v1",
+        "author": "tevy",
+        "url": "https://tevy.dev/models/family-sedan",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/shrub_02/shrub_02.bin",
+      "sourceDir": "models",
+      "sourceKey": "shrub_02",
+      "sourceMeta": {
+        "title": "Shrub 02, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "5.34 x 2.06 x 2.07 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_02/shrub_02_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "shrub_02",
+      "sourceMeta": {
+        "title": "Shrub 02, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "5.34 x 2.06 x 2.07 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_02/textures/shrub_02_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "shrub_02",
+      "sourceMeta": {
+        "title": "Shrub 02, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "5.34 x 2.06 x 2.07 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_02/textures/shrub_02_diff_1k.png",
+      "sourceDir": "models",
+      "sourceKey": "shrub_02",
+      "sourceMeta": {
+        "title": "Shrub 02, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "5.34 x 2.06 x 2.07 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_02/textures/shrub_02_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "shrub_02",
+      "sourceMeta": {
+        "title": "Shrub 02, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "5.34 x 2.06 x 2.07 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_03/shrub_03.bin",
+      "sourceDir": "models",
+      "sourceKey": "shrub_03",
+      "sourceMeta": {
+        "title": "Shrub 03, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.37 x 0.15 x 0.40 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_03_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_03/shrub_03_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "shrub_03",
+      "sourceMeta": {
+        "title": "Shrub 03, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.37 x 0.15 x 0.40 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_03_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_03/textures/shrub_03_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "shrub_03",
+      "sourceMeta": {
+        "title": "Shrub 03, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.37 x 0.15 x 0.40 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_03_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_03/textures/shrub_03_diff_1k.png",
+      "sourceDir": "models",
+      "sourceKey": "shrub_03",
+      "sourceMeta": {
+        "title": "Shrub 03, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.37 x 0.15 x 0.40 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_03_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_03/textures/shrub_03_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "shrub_03",
+      "sourceMeta": {
+        "title": "Shrub 03, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.37 x 0.15 x 0.40 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_03_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_04/shrub_04.bin",
+      "sourceDir": "models",
+      "sourceKey": "shrub_04",
+      "sourceMeta": {
+        "title": "Shrub 04, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.75 x 0.19 x 0.28 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_04_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_04/shrub_04_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "shrub_04",
+      "sourceMeta": {
+        "title": "Shrub 04, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.75 x 0.19 x 0.28 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_04_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_04/textures/shrub_04_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "shrub_04",
+      "sourceMeta": {
+        "title": "Shrub 04, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.75 x 0.19 x 0.28 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_04_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_04/textures/shrub_04_diff_1k.png",
+      "sourceDir": "models",
+      "sourceKey": "shrub_04",
+      "sourceMeta": {
+        "title": "Shrub 04, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.75 x 0.19 x 0.28 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_04_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/shrub_04/textures/shrub_04_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "shrub_04",
+      "sourceMeta": {
+        "title": "Shrub 04, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/shrub_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.75 x 0.19 x 0.28 m (width x depth x height)",
+        "changes": "wired alpha cutout (shrub_04_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/suv.glb",
+      "sourceDir": "models",
+      "sourceKey": "suv.glb",
+      "sourceMeta": {
+        "title": "Mid-Size SUV, lod0, v1",
+        "author": "tevy",
+        "url": "https://tevy.dev/models/suv",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/tree_stump_01/textures/tree_stump_01_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "tree_stump_01",
+      "sourceMeta": {
+        "title": "Tree Stump 01, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/tree_stump_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.43 x 1.59 x 0.57 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/tree_stump_01/textures/tree_stump_01_diff_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "tree_stump_01",
+      "sourceMeta": {
+        "title": "Tree Stump 01, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/tree_stump_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.43 x 1.59 x 0.57 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/tree_stump_01/textures/tree_stump_01_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "tree_stump_01",
+      "sourceMeta": {
+        "title": "Tree Stump 01, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/tree_stump_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.43 x 1.59 x 0.57 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/tree_stump_01/tree_stump_01.bin",
+      "sourceDir": "models",
+      "sourceKey": "tree_stump_01",
+      "sourceMeta": {
+        "title": "Tree Stump 01, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/tree_stump_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.43 x 1.59 x 0.57 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/tree_stump_01/tree_stump_01_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "tree_stump_01",
+      "sourceMeta": {
+        "title": "Tree Stump 01, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/tree_stump_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.43 x 1.59 x 0.57 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/weed_plant_02/textures/weed_plant_02_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "weed_plant_02",
+      "sourceMeta": {
+        "title": "Weed Plant 02, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/weed_plant_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.13 x 0.29 x 0.08 m (width x depth x height)",
+        "changes": "wired alpha cutout (weed_plant_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/weed_plant_02/textures/weed_plant_02_diff_1k.png",
+      "sourceDir": "models",
+      "sourceKey": "weed_plant_02",
+      "sourceMeta": {
+        "title": "Weed Plant 02, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/weed_plant_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.13 x 0.29 x 0.08 m (width x depth x height)",
+        "changes": "wired alpha cutout (weed_plant_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/weed_plant_02/textures/weed_plant_02_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "weed_plant_02",
+      "sourceMeta": {
+        "title": "Weed Plant 02, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/weed_plant_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.13 x 0.29 x 0.08 m (width x depth x height)",
+        "changes": "wired alpha cutout (weed_plant_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/weed_plant_02/weed_plant_02.bin",
+      "sourceDir": "models",
+      "sourceKey": "weed_plant_02",
+      "sourceMeta": {
+        "title": "Weed Plant 02, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/weed_plant_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.13 x 0.29 x 0.08 m (width x depth x height)",
+        "changes": "wired alpha cutout (weed_plant_02_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/weed_plant_02/weed_plant_02_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "weed_plant_02",
+      "sourceMeta": {
+        "title": "Weed Plant 02, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/weed_plant_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.13 x 0.29 x 0.08 m (width x depth x height)",
+        "changes": "wired alpha cutout (weed_plant_02_alpha_1k.png)"
       }
     },
     {
       "relPath": "motion/ual1.glb",
+      "sourceDir": "motion",
+      "sourceKey": "ual1.glb",
       "sourceMeta": {
-        "title": "motion/ual1.glb",
-        "author": "this project",
-        "license": "own work"
+        "title": "Universal Animation Library",
+        "author": "Quaternius",
+        "url": "https://quaternius.com/packs/universalanimationlibrary.html",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
       }
     },
     {
       "relPath": "motion/ual2.glb",
+      "sourceDir": "motion",
+      "sourceKey": "ual2.glb",
       "sourceMeta": {
-        "title": "motion/ual2.glb",
-        "author": "this project",
-        "license": "own work"
+        "title": "Universal Animation Library 2",
+        "author": "Quaternius",
+        "url": "https://quaternius.com/packs/universalanimationlibrary2.html",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
       }
     },
     {
       "relPath": "sky/day.hdr",
+      "sourceDir": "sky",
+      "sourceKey": "day.hdr",
       "sourceMeta": {
         "title": "Kloofendal 48d Partly Cloudy (Pure Sky), 4k",
         "author": "Greg Zaal, Jarod Guest",
@@ -565,6 +1438,8 @@
     },
     {
       "relPath": "sky/night.hdr",
+      "sourceDir": "sky",
+      "sourceKey": "night.hdr",
       "sourceMeta": {
         "title": "Qwantani Night (Pure Sky), 4k",
         "author": "Greg Zaal, Jarod Guest",
@@ -576,6 +1451,8 @@
     },
     {
       "relPath": "sky/sunset.hdr",
+      "sourceDir": "sky",
+      "sourceKey": "sunset.hdr",
       "sourceMeta": {
         "title": "Belfast Sunset (Pure Sky), 4k",
         "author": "Greg Zaal, Dimitrios Savva, Jarod Guest",
@@ -626,192 +1503,9 @@
       }
     },
     {
-      "relPath": "textures/aerial_grass_rock/aerial_grass_rock_arm_2k.jpg",
-      "sourceMeta": {
-        "title": "Aerial Grass Rock, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/aerial_grass_rock",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "15.00 x 15.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/aerial_grass_rock/aerial_grass_rock_diff_2k.jpg",
-      "sourceMeta": {
-        "title": "Aerial Grass Rock, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/aerial_grass_rock",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "15.00 x 15.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/aerial_grass_rock/aerial_grass_rock_nor_gl_2k.jpg",
-      "sourceMeta": {
-        "title": "Aerial Grass Rock, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/aerial_grass_rock",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "15.00 x 15.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/asphalt_pit_lane/asphalt_pit_lane_diff_1k.jpg",
-      "sourceMeta": {
-        "title": "Asphalt Pit Lane, 1k",
-        "author": "Dimitrios Savva",
-        "url": "https://polyhaven.com/a/asphalt_pit_lane",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "2.00 x 2.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/asphalt_pit_lane/asphalt_pit_lane_nor_gl_1k.jpg",
-      "sourceMeta": {
-        "title": "Asphalt Pit Lane, 1k",
-        "author": "Dimitrios Savva",
-        "url": "https://polyhaven.com/a/asphalt_pit_lane",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "2.00 x 2.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/Carpet016/Carpet016_Color.jpg",
-      "sourceMeta": {
-        "title": "Carpet 016, 1k",
-        "author": "ambientCG",
-        "url": "https://ambientcg.com/a/Carpet016",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "1.70 x 1.70 m"
-      }
-    },
-    {
-      "relPath": "textures/Carpet016/Carpet016_NormalGL.jpg",
-      "sourceMeta": {
-        "title": "Carpet 016, 1k",
-        "author": "ambientCG",
-        "url": "https://ambientcg.com/a/Carpet016",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "1.70 x 1.70 m"
-      }
-    },
-    {
-      "relPath": "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
-      "sourceMeta": {
-        "title": "Concrete Floor Worn 001, 2k",
-        "author": "Dimitrios Savva, Rico Cilliers",
-        "url": "https://polyhaven.com/a/concrete_floor_worn_001",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "3.00 x 3.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
-      "sourceMeta": {
-        "title": "Concrete Floor Worn 001, 2k",
-        "author": "Dimitrios Savva, Rico Cilliers",
-        "url": "https://polyhaven.com/a/concrete_floor_worn_001",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "3.00 x 3.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
-      "sourceMeta": {
-        "title": "Concrete Floor Worn 001, 2k",
-        "author": "Dimitrios Savva, Rico Cilliers",
-        "url": "https://polyhaven.com/a/concrete_floor_worn_001",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "3.00 x 3.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
-      "sourceMeta": {
-        "title": "Concrete Wall 008, 2k",
-        "author": "Dario Barresi, Charlotte Baglioni",
-        "url": "https://polyhaven.com/a/concrete_wall_008",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "2.71 x 2.71 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
-      "sourceMeta": {
-        "title": "Concrete Wall 008, 2k",
-        "author": "Dario Barresi, Charlotte Baglioni",
-        "url": "https://polyhaven.com/a/concrete_wall_008",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "2.71 x 2.71 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
-      "sourceMeta": {
-        "title": "Concrete Wall 008, 2k",
-        "author": "Dario Barresi, Charlotte Baglioni",
-        "url": "https://polyhaven.com/a/concrete_wall_008",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "2.71 x 2.71 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/corrugated_iron_02/corrugated_iron_02_diff_2k.jpg",
-      "sourceMeta": {
-        "title": "Corrugated Iron 02, 2k",
-        "author": "Jenelle van Heerden, Sergej Majboroda",
-        "url": "https://polyhaven.com/a/corrugated_iron_02",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "2.70 x 2.70 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg",
-      "sourceMeta": {
-        "title": "Corrugated Iron 02, 2k",
-        "author": "Jenelle van Heerden, Sergej Majboroda",
-        "url": "https://polyhaven.com/a/corrugated_iron_02",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "2.70 x 2.70 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/DiamondPlate008C/DiamondPlate008C_NormalGL.jpg",
-      "sourceMeta": {
-        "title": "Diamond Plate 008 C, 1k",
-        "author": "ambientCG",
-        "url": "https://ambientcg.com/a/DiamondPlate008C",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
-    },
-    {
-      "relPath": "textures/DiamondPlate008C/DiamondPlate008C_Roughness.jpg",
-      "sourceMeta": {
-        "title": "Diamond Plate 008 C, 1k",
-        "author": "ambientCG",
-        "url": "https://ambientcg.com/a/DiamondPlate008C",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
-    },
-    {
       "relPath": "textures/Fabric026/Fabric026_Color.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Fabric026",
       "sourceMeta": {
         "title": "Fabric 026, 1k",
         "author": "ambientCG",
@@ -822,6 +1516,8 @@
     },
     {
       "relPath": "textures/Fabric026/Fabric026_NormalGL.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Fabric026",
       "sourceMeta": {
         "title": "Fabric 026, 1k",
         "author": "ambientCG",
@@ -832,6 +1528,8 @@
     },
     {
       "relPath": "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Fingerprints008",
       "sourceMeta": {
         "title": "Fingerprints 008, 1k",
         "author": "ambientCG",
@@ -843,6 +1541,8 @@
     },
     {
       "relPath": "textures/Grass004/Grass004_Color.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Grass004",
       "sourceMeta": {
         "title": "Grass 004, 1k",
         "author": "ambientCG",
@@ -850,142 +1550,12 @@
         "license": "CC0 1.0",
         "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
         "size": "1.40 x 1.40 m"
-      }
-    },
-    {
-      "relPath": "textures/Grass004/Grass004_NormalGL.jpg",
-      "sourceMeta": {
-        "title": "Grass 004, 1k",
-        "author": "ambientCG",
-        "url": "https://ambientcg.com/a/Grass004",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "1.40 x 1.40 m"
-      }
-    },
-    {
-      "relPath": "textures/gravel_ground_01/gravel_ground_01_arm_2k.jpg",
-      "sourceMeta": {
-        "title": "Gravel Ground 01, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/gravel_ground_01",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "3.00 x 3.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/gravel_ground_01/gravel_ground_01_diff_2k.jpg",
-      "sourceMeta": {
-        "title": "Gravel Ground 01, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/gravel_ground_01",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "3.00 x 3.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/gravel_ground_01/gravel_ground_01_nor_gl_2k.jpg",
-      "sourceMeta": {
-        "title": "Gravel Ground 01, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/gravel_ground_01",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "3.00 x 3.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/grey_roof_01/grey_roof_01_arm_2k.jpg",
-      "sourceMeta": {
-        "title": "Grey Roof 01, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/grey_roof_01",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "8.00 x 8.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/grey_roof_01/grey_roof_01_diff_2k.jpg",
-      "sourceMeta": {
-        "title": "Grey Roof 01, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/grey_roof_01",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "8.00 x 8.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/grey_roof_01/grey_roof_01_nor_gl_2k.jpg",
-      "sourceMeta": {
-        "title": "Grey Roof 01, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/grey_roof_01",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "8.00 x 8.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/hangar_concrete_floor/hangar_concrete_floor_arm_2k.jpg",
-      "sourceMeta": {
-        "title": "Hangar Concrete Floor, 2k",
-        "author": "Dimitrios Savva",
-        "url": "https://polyhaven.com/a/hangar_concrete_floor",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "2.00 x 2.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/hangar_concrete_floor/hangar_concrete_floor_diff_2k.jpg",
-      "sourceMeta": {
-        "title": "Hangar Concrete Floor, 2k",
-        "author": "Dimitrios Savva",
-        "url": "https://polyhaven.com/a/hangar_concrete_floor",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "2.00 x 2.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/hangar_concrete_floor/hangar_concrete_floor_nor_gl_2k.jpg",
-      "sourceMeta": {
-        "title": "Hangar Concrete Floor, 2k",
-        "author": "Dimitrios Savva",
-        "url": "https://polyhaven.com/a/hangar_concrete_floor",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "2.00 x 2.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/leather_white/leather_white_arm_2k.jpg",
-      "sourceMeta": {
-        "title": "Leather White, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/leather_white",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "0.30 x 0.30 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/leather_white/leather_white_nor_gl_2k.jpg",
-      "sourceMeta": {
-        "title": "Leather White, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/leather_white",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "0.30 x 0.30 m (width x height)"
       }
     },
     {
       "relPath": "textures/Metal009/Metal009_NormalGL.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Metal009",
       "sourceMeta": {
         "title": "Metal 009, 1k",
         "author": "ambientCG",
@@ -996,6 +1566,8 @@
     },
     {
       "relPath": "textures/Metal009/Metal009_Roughness.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Metal009",
       "sourceMeta": {
         "title": "Metal 009, 1k",
         "author": "ambientCG",
@@ -1006,6 +1578,8 @@
     },
     {
       "relPath": "textures/Metal012/Metal012_Roughness.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Metal012",
       "sourceMeta": {
         "title": "Metal 012, 1k",
         "author": "ambientCG",
@@ -1015,29 +1589,9 @@
       }
     },
     {
-      "relPath": "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
-      "sourceMeta": {
-        "title": "Oak Veneer 01, 2k",
-        "author": "Jenelle van Heerden",
-        "url": "https://polyhaven.com/a/oak_veneer_01",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "1.83 x 1.83 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg",
-      "sourceMeta": {
-        "title": "Oak Veneer 01, 2k",
-        "author": "Jenelle van Heerden",
-        "url": "https://polyhaven.com/a/oak_veneer_01",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "1.83 x 1.83 m (width x height)"
-      }
-    },
-    {
       "relPath": "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Plastic013A",
       "sourceMeta": {
         "title": "Plastic 013 A",
         "author": "ambientCG",
@@ -1047,62 +1601,9 @@
       }
     },
     {
-      "relPath": "textures/plywood/plywood_diff_1k.jpg",
-      "sourceMeta": {
-        "title": "Plywood, 1k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/plywood",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "0.50 x 0.50 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/plywood/plywood_nor_gl_1k.jpg",
-      "sourceMeta": {
-        "title": "Plywood, 1k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/plywood",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "0.50 x 0.50 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/red_brick_03/red_brick_03_arm_2k.jpg",
-      "sourceMeta": {
-        "title": "Red Brick 03, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/red_brick_03",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "1.00 x 1.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/red_brick_03/red_brick_03_diff_2k.jpg",
-      "sourceMeta": {
-        "title": "Red Brick 03, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/red_brick_03",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "1.00 x 1.00 m (width x height)"
-      }
-    },
-    {
-      "relPath": "textures/red_brick_03/red_brick_03_nor_gl_2k.jpg",
-      "sourceMeta": {
-        "title": "Red Brick 03, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/red_brick_03",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "size": "1.00 x 1.00 m (width x height)"
-      }
-    },
-    {
       "relPath": "textures/Rubber004/Rubber004_NormalGL.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Rubber004",
       "sourceMeta": {
         "title": "Rubber 004, 1k",
         "author": "ambientCG",
@@ -1114,6 +1615,8 @@
     },
     {
       "relPath": "textures/Rubber004/Rubber004_Roughness.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Rubber004",
       "sourceMeta": {
         "title": "Rubber 004, 1k",
         "author": "ambientCG",
@@ -1124,23 +1627,1156 @@
       }
     },
     {
-      "relPath": "textures/Terrazzo013/Terrazzo013_Color.jpg",
+      "relPath": "textures/bark_brown_02/bark_brown_02_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "bark_brown_02",
       "sourceMeta": {
-        "title": "Terrazzo 013, 1k",
-        "author": "ambientCG",
-        "url": "https://ambientcg.com/a/Terrazzo013",
+        "title": "Bark Brown 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/bark_brown_02",
         "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
       }
     },
     {
-      "relPath": "textures/Terrazzo013/Terrazzo013_Roughness.jpg",
+      "relPath": "textures/bark_brown_02/bark_brown_02_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "bark_brown_02",
       "sourceMeta": {
-        "title": "Terrazzo 013, 1k",
-        "author": "ambientCG",
-        "url": "https://ambientcg.com/a/Terrazzo013",
+        "title": "Bark Brown 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/bark_brown_02",
         "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/bark_brown_02/bark_brown_02_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "bark_brown_02",
+      "sourceMeta": {
+        "title": "Bark Brown 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/bark_brown_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/brown_mud_03/brown_mud_03_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "brown_mud_03",
+      "sourceMeta": {
+        "title": "Brown Mud 03, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/brown_mud_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.30 x 1.30 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/brown_mud_03/brown_mud_03_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "brown_mud_03",
+      "sourceMeta": {
+        "title": "Brown Mud 03, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/brown_mud_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.30 x 1.30 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/brown_mud_03/brown_mud_03_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "brown_mud_03",
+      "sourceMeta": {
+        "title": "Brown Mud 03, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/brown_mud_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.30 x 1.30 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_floor_worn_001",
+      "sourceMeta": {
+        "title": "Concrete Floor Worn 001, 2k",
+        "author": "Dimitrios Savva, Rico Cilliers",
+        "url": "https://polyhaven.com/a/concrete_floor_worn_001",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_floor_worn_001",
+      "sourceMeta": {
+        "title": "Concrete Floor Worn 001, 2k",
+        "author": "Dimitrios Savva, Rico Cilliers",
+        "url": "https://polyhaven.com/a/concrete_floor_worn_001",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_floor_worn_001",
+      "sourceMeta": {
+        "title": "Concrete Floor Worn 001, 2k",
+        "author": "Dimitrios Savva, Rico Cilliers",
+        "url": "https://polyhaven.com/a/concrete_floor_worn_001",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_003/concrete_wall_003_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_003",
+      "sourceMeta": {
+        "title": "Concrete Wall 003, 1k",
+        "author": "Dimitrios Savva, Rico Cilliers",
+        "url": "https://polyhaven.com/a/concrete_wall_003",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_003/concrete_wall_003_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_003",
+      "sourceMeta": {
+        "title": "Concrete Wall 003, 1k",
+        "author": "Dimitrios Savva, Rico Cilliers",
+        "url": "https://polyhaven.com/a/concrete_wall_003",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_003/concrete_wall_003_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_003",
+      "sourceMeta": {
+        "title": "Concrete Wall 003, 1k",
+        "author": "Dimitrios Savva, Rico Cilliers",
+        "url": "https://polyhaven.com/a/concrete_wall_003",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_008",
+      "sourceMeta": {
+        "title": "Concrete Wall 008, 2k",
+        "author": "Dario Barresi, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_008",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.71 x 2.71 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_008",
+      "sourceMeta": {
+        "title": "Concrete Wall 008, 2k",
+        "author": "Dario Barresi, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_008",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.71 x 2.71 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_008",
+      "sourceMeta": {
+        "title": "Concrete Wall 008, 2k",
+        "author": "Dario Barresi, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_008",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.71 x 2.71 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/corrugated_iron_02/corrugated_iron_02_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "corrugated_iron_02",
+      "sourceMeta": {
+        "title": "Corrugated Iron 02, 2k",
+        "author": "Jenelle van Heerden, Sergej Majboroda",
+        "url": "https://polyhaven.com/a/corrugated_iron_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.70 x 2.70 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "corrugated_iron_02",
+      "sourceMeta": {
+        "title": "Corrugated Iron 02, 2k",
+        "author": "Jenelle van Heerden, Sergej Majboroda",
+        "url": "https://polyhaven.com/a/corrugated_iron_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.70 x 2.70 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/cracked_concrete/cracked_concrete_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "cracked_concrete",
+      "sourceMeta": {
+        "title": "Cracked Concrete, 1k",
+        "author": "Dimitrios Savva",
+        "url": "https://polyhaven.com/a/cracked_concrete",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/cracked_concrete/cracked_concrete_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "cracked_concrete",
+      "sourceMeta": {
+        "title": "Cracked Concrete, 1k",
+        "author": "Dimitrios Savva",
+        "url": "https://polyhaven.com/a/cracked_concrete",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/cracked_concrete/cracked_concrete_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "cracked_concrete",
+      "sourceMeta": {
+        "title": "Cracked Concrete, 1k",
+        "author": "Dimitrios Savva",
+        "url": "https://polyhaven.com/a/cracked_concrete",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/dirt_aerial_02/dirt_aerial_02_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "dirt_aerial_02",
+      "sourceMeta": {
+        "title": "Dirt Aerial 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/dirt_aerial_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "20.00 x 20.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/dirt_aerial_02/dirt_aerial_02_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "dirt_aerial_02",
+      "sourceMeta": {
+        "title": "Dirt Aerial 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/dirt_aerial_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "20.00 x 20.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/dirt_aerial_02/dirt_aerial_02_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "dirt_aerial_02",
+      "sourceMeta": {
+        "title": "Dirt Aerial 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/dirt_aerial_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "20.00 x 20.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/dry_decay_leaves/dry_decay_leaves_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "dry_decay_leaves",
+      "sourceMeta": {
+        "title": "Dry Decay Leaves, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/dry_decay_leaves",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/dry_decay_leaves/dry_decay_leaves_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "dry_decay_leaves",
+      "sourceMeta": {
+        "title": "Dry Decay Leaves, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/dry_decay_leaves",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/dry_decay_leaves/dry_decay_leaves_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "dry_decay_leaves",
+      "sourceMeta": {
+        "title": "Dry Decay Leaves, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/dry_decay_leaves",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/forest_ground_04/forest_ground_04_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "forest_ground_04",
+      "sourceMeta": {
+        "title": "Forest Ground 04, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/forest_ground_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.15 x 3.15 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/forest_ground_04/forest_ground_04_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "forest_ground_04",
+      "sourceMeta": {
+        "title": "Forest Ground 04, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/forest_ground_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.15 x 3.15 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/forest_ground_04/forest_ground_04_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "forest_ground_04",
+      "sourceMeta": {
+        "title": "Forest Ground 04, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/forest_ground_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.15 x 3.15 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/ganges_river_pebbles/ganges_river_pebbles_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "ganges_river_pebbles",
+      "sourceMeta": {
+        "title": "Ganges River Pebbles, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/ganges_river_pebbles",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.16 x 2.16 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/ganges_river_pebbles/ganges_river_pebbles_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "ganges_river_pebbles",
+      "sourceMeta": {
+        "title": "Ganges River Pebbles, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/ganges_river_pebbles",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.16 x 2.16 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/ganges_river_pebbles/ganges_river_pebbles_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "ganges_river_pebbles",
+      "sourceMeta": {
+        "title": "Ganges River Pebbles, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/ganges_river_pebbles",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.16 x 2.16 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/gravel_ground_01/gravel_ground_01_arm_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "gravel_ground_01",
+      "sourceMeta": {
+        "title": "Gravel Ground 01, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/gravel_ground_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/gravel_ground_01/gravel_ground_01_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "gravel_ground_01",
+      "sourceMeta": {
+        "title": "Gravel Ground 01, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/gravel_ground_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/gravel_ground_01/gravel_ground_01_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "gravel_ground_01",
+      "sourceMeta": {
+        "title": "Gravel Ground 01, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/gravel_ground_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/gravel_road/gravel_road_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "gravel_road",
+      "sourceMeta": {
+        "title": "Gravel Road, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/gravel_road",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/gravel_road/gravel_road_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "gravel_road",
+      "sourceMeta": {
+        "title": "Gravel Road, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/gravel_road",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/gravel_road/gravel_road_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "gravel_road",
+      "sourceMeta": {
+        "title": "Gravel Road, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/gravel_road",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/grey_roof_tiles_02/grey_roof_tiles_02_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "grey_roof_tiles_02",
+      "sourceMeta": {
+        "title": "Grey Roof Tiles 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/grey_roof_tiles_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.50 x 1.50 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/grey_roof_tiles_02/grey_roof_tiles_02_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "grey_roof_tiles_02",
+      "sourceMeta": {
+        "title": "Grey Roof Tiles 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/grey_roof_tiles_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.50 x 1.50 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/grey_roof_tiles_02/grey_roof_tiles_02_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "grey_roof_tiles_02",
+      "sourceMeta": {
+        "title": "Grey Roof Tiles 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/grey_roof_tiles_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.50 x 1.50 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/hessian_230/hessian_230_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "hessian_230",
+      "sourceMeta": {
+        "title": "Hessian 230, 1k",
+        "author": "colormass, Rico Cilliers",
+        "url": "https://polyhaven.com/a/hessian_230",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.27 x 0.27 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/hessian_230/hessian_230_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "hessian_230",
+      "sourceMeta": {
+        "title": "Hessian 230, 1k",
+        "author": "colormass, Rico Cilliers",
+        "url": "https://polyhaven.com/a/hessian_230",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.27 x 0.27 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/hessian_230/hessian_230_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "hessian_230",
+      "sourceMeta": {
+        "title": "Hessian 230, 1k",
+        "author": "colormass, Rico Cilliers",
+        "url": "https://polyhaven.com/a/hessian_230",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.27 x 0.27 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/leafy_grass/leafy_grass_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "leafy_grass",
+      "sourceMeta": {
+        "title": "Leafy Grass, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/leafy_grass",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/leafy_grass/leafy_grass_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "leafy_grass",
+      "sourceMeta": {
+        "title": "Leafy Grass, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/leafy_grass",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/leafy_grass/leafy_grass_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "leafy_grass",
+      "sourceMeta": {
+        "title": "Leafy Grass, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/leafy_grass",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/oak_veneer_01/oak_veneer_01_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "oak_veneer_01",
+      "sourceMeta": {
+        "title": "Oak Veneer 01, 2k",
+        "author": "Jenelle van Heerden",
+        "url": "https://polyhaven.com/a/oak_veneer_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.83 x 1.83 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "oak_veneer_01",
+      "sourceMeta": {
+        "title": "Oak Veneer 01, 2k",
+        "author": "Jenelle van Heerden",
+        "url": "https://polyhaven.com/a/oak_veneer_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.83 x 1.83 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/painted_plaster_wall/painted_plaster_wall_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "painted_plaster_wall",
+      "sourceMeta": {
+        "title": "Painted Plaster Wall, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/painted_plaster_wall",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/painted_plaster_wall/painted_plaster_wall_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "painted_plaster_wall",
+      "sourceMeta": {
+        "title": "Painted Plaster Wall, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/painted_plaster_wall",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/painted_plaster_wall/painted_plaster_wall_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "painted_plaster_wall",
+      "sourceMeta": {
+        "title": "Painted Plaster Wall, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/painted_plaster_wall",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/plywood/plywood_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "plywood",
+      "sourceMeta": {
+        "title": "Plywood, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/plywood",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.50 x 0.50 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/plywood/plywood_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "plywood",
+      "sourceMeta": {
+        "title": "Plywood, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/plywood",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.50 x 0.50 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/rectangular_facade_tiles/rectangular_facade_tiles_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "rectangular_facade_tiles",
+      "sourceMeta": {
+        "title": "Rectangular Facade Tiles, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/rectangular_facade_tiles",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/rectangular_facade_tiles/rectangular_facade_tiles_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "rectangular_facade_tiles",
+      "sourceMeta": {
+        "title": "Rectangular Facade Tiles, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/rectangular_facade_tiles",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/rectangular_facade_tiles/rectangular_facade_tiles_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "rectangular_facade_tiles",
+      "sourceMeta": {
+        "title": "Rectangular Facade Tiles, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/rectangular_facade_tiles",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/red_brick_03/red_brick_03_arm_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "red_brick_03",
+      "sourceMeta": {
+        "title": "Red Brick 03, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/red_brick_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/red_brick_03/red_brick_03_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "red_brick_03",
+      "sourceMeta": {
+        "title": "Red Brick 03, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/red_brick_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/red_brick_03/red_brick_03_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "red_brick_03",
+      "sourceMeta": {
+        "title": "Red Brick 03, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/red_brick_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/red_plaster_weathered/red_plaster_weathered_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "red_plaster_weathered",
+      "sourceMeta": {
+        "title": "Red Plaster Weathered, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/red_plaster_weathered",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/red_plaster_weathered/red_plaster_weathered_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "red_plaster_weathered",
+      "sourceMeta": {
+        "title": "Red Plaster Weathered, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/red_plaster_weathered",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/red_plaster_weathered/red_plaster_weathered_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "red_plaster_weathered",
+      "sourceMeta": {
+        "title": "Red Plaster Weathered, 1k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/red_plaster_weathered",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/road_damaged/road_damaged_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "road_damaged",
+      "sourceMeta": {
+        "title": "Road Damaged, 1k",
+        "author": "Dimitrios Savva",
+        "url": "https://polyhaven.com/a/road_damaged",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.20 x 2.20 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/road_damaged/road_damaged_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "road_damaged",
+      "sourceMeta": {
+        "title": "Road Damaged, 1k",
+        "author": "Dimitrios Savva",
+        "url": "https://polyhaven.com/a/road_damaged",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.20 x 2.20 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/road_damaged/road_damaged_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "road_damaged",
+      "sourceMeta": {
+        "title": "Road Damaged, 1k",
+        "author": "Dimitrios Savva",
+        "url": "https://polyhaven.com/a/road_damaged",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.20 x 2.20 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/rock_face_03/rock_face_03_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "rock_face_03",
+      "sourceMeta": {
+        "title": "Rock Face 03, 1k",
+        "author": "Dario Barresi, Rico Cilliers",
+        "url": "https://polyhaven.com/a/rock_face_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.70 x 2.70 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/rock_face_03/rock_face_03_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "rock_face_03",
+      "sourceMeta": {
+        "title": "Rock Face 03, 1k",
+        "author": "Dario Barresi, Rico Cilliers",
+        "url": "https://polyhaven.com/a/rock_face_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.70 x 2.70 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/rock_face_03/rock_face_03_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "rock_face_03",
+      "sourceMeta": {
+        "title": "Rock Face 03, 1k",
+        "author": "Dario Barresi, Rico Cilliers",
+        "url": "https://polyhaven.com/a/rock_face_03",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.70 x 2.70 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/rusty_corrugated_iron/rusty_corrugated_iron_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "rusty_corrugated_iron",
+      "sourceMeta": {
+        "title": "Rusty Corrugated Iron, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/rusty_corrugated_iron",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/rusty_corrugated_iron/rusty_corrugated_iron_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "rusty_corrugated_iron",
+      "sourceMeta": {
+        "title": "Rusty Corrugated Iron, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/rusty_corrugated_iron",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/rusty_corrugated_iron/rusty_corrugated_iron_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "rusty_corrugated_iron",
+      "sourceMeta": {
+        "title": "Rusty Corrugated Iron, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/rusty_corrugated_iron",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/rusty_metal_02/rusty_metal_02_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "rusty_metal_02",
+      "sourceMeta": {
+        "title": "Rusty Metal 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/rusty_metal_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/rusty_metal_02/rusty_metal_02_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "rusty_metal_02",
+      "sourceMeta": {
+        "title": "Rusty Metal 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/rusty_metal_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/rusty_metal_02/rusty_metal_02_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "rusty_metal_02",
+      "sourceMeta": {
+        "title": "Rusty Metal 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/rusty_metal_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/white_rough_plaster/white_rough_plaster_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "white_rough_plaster",
+      "sourceMeta": {
+        "title": "White Rough Plaster, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/white_rough_plaster",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/white_rough_plaster/white_rough_plaster_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "white_rough_plaster",
+      "sourceMeta": {
+        "title": "White Rough Plaster, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/white_rough_plaster",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/white_rough_plaster/white_rough_plaster_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "white_rough_plaster",
+      "sourceMeta": {
+        "title": "White Rough Plaster, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/white_rough_plaster",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/withered_grass/withered_grass_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "withered_grass",
+      "sourceMeta": {
+        "title": "Withered Grass, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/withered_grass",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/withered_grass/withered_grass_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "withered_grass",
+      "sourceMeta": {
+        "title": "Withered Grass, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/withered_grass",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/withered_grass/withered_grass_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "withered_grass",
+      "sourceMeta": {
+        "title": "Withered Grass, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/withered_grass",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "trees/atlas.json",
+      "sourceDir": "trees",
+      "sourceKey": "atlas.json",
+      "sourceMeta": {
+        "title": "Leaf atlas of the trees",
+        "author": "Poly Haven, atlas by this project",
+        "license": "CC0 1.0"
+      }
+    },
+    {
+      "relPath": "trees/colour.webp",
+      "sourceDir": "trees",
+      "sourceKey": "colour.webp",
+      "sourceMeta": {
+        "title": "Leaf atlas of the trees",
+        "author": "Poly Haven, atlas by this project",
+        "license": "CC0 1.0"
+      }
+    },
+    {
+      "relPath": "trees/fir_tree_01.glb",
+      "sourceDir": "trees",
+      "sourceKey": "fir_tree_01.glb",
+      "sourceMeta": {
+        "title": "Fir Tree 01, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/fir_tree_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "26.73 x 6.54 x 19.27 m (width x depth x height)",
+        "changes": "every leaf turned into one card, wood simplified, crown shade baked, WebP textures (scripts/tools/tree-cards.ts)"
+      }
+    },
+    {
+      "relPath": "trees/island_tree_01.glb",
+      "sourceDir": "trees",
+      "sourceKey": "island_tree_01.glb",
+      "sourceMeta": {
+        "title": "Island Tree 01, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/island_tree_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "12.46 x 4.82 x 5.03 m (width x depth x height)",
+        "changes": "every leaf turned into one card, wood simplified, crown shade baked, WebP textures (scripts/tools/tree-cards.ts)"
+      }
+    },
+    {
+      "relPath": "trees/jacaranda_tree.glb",
+      "sourceDir": "trees",
+      "sourceKey": "jacaranda_tree.glb",
+      "sourceMeta": {
+        "title": "Jacaranda Tree, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/jacaranda_tree",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "24.17 x 18.03 x 19.83 m (width x depth x height)",
+        "changes": "every leaf turned into one card, wood simplified, crown shade baked, WebP textures (scripts/tools/tree-cards.ts)"
+      }
+    },
+    {
+      "relPath": "trees/normal.webp",
+      "sourceDir": "trees",
+      "sourceKey": "normal.webp",
+      "sourceMeta": {
+        "title": "Leaf atlas of the trees",
+        "author": "Poly Haven, atlas by this project",
+        "license": "CC0 1.0"
+      }
+    },
+    {
+      "relPath": "trees/pine_tree_01.glb",
+      "sourceDir": "trees",
+      "sourceKey": "pine_tree_01.glb",
+      "sourceMeta": {
+        "title": "Pine Tree 01, 1k",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/pine_tree_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "26.72 x 1.30 x 17.58 m (width x depth x height)",
+        "changes": "every leaf turned into one card, wood simplified, crown shade baked, WebP textures (scripts/tools/tree-cards.ts)"
+      }
+    },
+    {
+      "relPath": "trees/tree_small_02.glb",
+      "sourceDir": "trees",
+      "sourceKey": "tree_small_02.glb",
+      "sourceMeta": {
+        "title": "Tree Small 02, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/tree_small_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.92 x 4.29 x 4.65 m (width x depth x height)",
+        "changes": "every leaf turned into one card, wood simplified, crown shade baked, WebP textures (scripts/tools/tree-cards.ts)"
       }
     }
   ]
