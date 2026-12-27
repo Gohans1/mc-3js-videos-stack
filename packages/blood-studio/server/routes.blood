@@ -45,7 +45,6 @@ pub struct App {
     pub repo: str
     pub assets: Map<str, server.Asset>
     pub pictures: str
-    pub pulse: alive_server.Pulse
     /// The compressed `/api/index` of catalog version `index_version`.
     pub index: Option<server.Asset> = .None
     pub index_version: u64 = 0
@@ -99,6 +98,7 @@ pub fn add_routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
 pub layer Dashboard(
     app_state: std.sync.Shared<std.sync.Mutex<server.App>>,
     library_state: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
+    pulse: std.sync.Shared<std.sync.Mutex<alive_server.Pulse>>,
 ): http.Exchange
     needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, http.SseHub }
 {
@@ -121,6 +121,11 @@ pub layer Dashboard(
             let _ = http.SseHub.push_to(meta.conn_id, http.SseFrame { event: "hello", data: std.json.encode(Hello { version }) })
             return http.Outcome.Sse { head: http.ResponseHead.sse(), config: http.SseConfig { heartbeat_ms: HEARTBEAT_MS } }
         }
+        if meta.route_id == ALIVE {
+            let now = std.sys.Clock.now().to_i64()
+            let beat = std.sync.Shared.with_mutex(pulse, { mut p => p.ask(now) })
+            return reply(http.Response.json(200, beat).with_header("cache-control", "no-store"))
+        }
         std.sync.Shared.with_mutex(app_state, { mut app =>
             match meta.route_id {
                 STATIC => {
@@ -132,7 +137,6 @@ pub layer Dashboard(
                     let .Some(file) = world_file(app.repo, own) else { return reply(http.Response.status(404)) }
                     answer_file(mut app.sending, meta, req, .Ok(file), "private, no-cache")
                 }
-                ALIVE => reply(http.Response.json(200, app.pulse.beat()).with_header("cache-control", "no-store"))
                 INDEX => std.sync.Shared.with_mutex(library_state, { mut library => reply(index_response(mut app, library, req)) })
                 ITEMS => std.sync.Shared.with_mutex(library_state, { mut library => reply(items_response(library, req)) })
                 ITEM => std.sync.Shared.with_mutex(library_state, { mut library => reply(item_response(library, app.pictures, req)) })

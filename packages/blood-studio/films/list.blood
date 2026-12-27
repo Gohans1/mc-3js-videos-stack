@@ -1,6 +1,12 @@
 /// Every film, for the list a person opens one from.
 namespace films
 
+/// Another text once the notes in `dir` were written.
+pub fn notes_stamp(dir: str) -> str needs { std.sys.Fs } {
+    let at = (try std.sys.Fs.stat("$dir/notes/notes.jsonl")).ok() ?? return ""
+    "${at.len} ${at.modified.ns}"
+}
+
 /// When something at `path` last changed, in milliseconds; 0 when nothing is there.
 priv fn changed(path: str) -> u64 needs { std.sys.Fs } {
     let st = (try std.sys.Fs.stat(path)).ok() ?? return 0

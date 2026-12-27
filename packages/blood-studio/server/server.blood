@@ -23,7 +23,6 @@ priv fn open_app(args: Args, config: catalog.Config) -> server.App needs { std.s
             repo: config.repo.clone()
             assets: server.load_assets(args.dir)?
             pictures: config.pictures.clone()
-            pulse: alive_server.Pulse.of("${config.repo}/favorites", ["${config.repo}/favorites/notes.jsonl", "${config.repo}/favorites/default.json"])
         }
     } catch {
         std.sys.IoError { kind, path, .. } => fail Stop { message: "cannot read $path: $kind (build the app first)" },
@@ -81,6 +80,7 @@ priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.
     std.sys.Stdio.eprintln("blood-studio on http://127.0.0.1:$port/")
     let repo = app.repo.clone()
     let gate = app.gate.clone()
+    let kept = alive_server.Place.of("$repo/favorites", ["$repo/favorites/notes.jsonl", "$repo/favorites/default.json"])
     let app_state = std.sync.Shared.new_mutex<server.App>(move app)
     defer std.sync.Shared.release_mutex(move app_state)
     let library_state = std.sync.Shared.new_mutex<catalog.Catalog>(move library)
@@ -91,13 +91,16 @@ priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.
     defer std.sync.Shared.release_mutex(move memory)
     let making = std.sync.Shared.new_mutex<films.Making>(films.Making {})
     defer std.sync.Shared.release_mutex(move making)
+    let pulse = std.sync.Shared.new_mutex<alive_server.Pulse>(alive_server.Pulse {})
+    defer std.sync.Shared.release_mutex(move pulse)
     let ran: std.Result<(), str> = scope {
         // A forked task may not read the live environment, which is not thread-safe.
         let watcher = fork { provide { std.sys.Env.Snapshot } { server.watch_task(config, library_state, stopping, handle) } }
         let tailnet = fork { provide { std.sys.Env.Snapshot } { server.tailnet_task(port, app_state, stopping) } }
         let rooms = fork { provide { server.FilmRoom(repo, gate, memory, making, env) } { workers.run() } }
+        let disk = fork { alive_server.keep_trying(kept, pulse, stopping) }
         let outcome: std.Result<(), str> = try {
-            provide { http.WorkerLane.FromPool(workers), server.Dashboard(app_state, library_state) } {
+            provide { http.WorkerLane.FromPool(workers), server.Dashboard(app_state, library_state, pulse) } {
                 listener.run_on_signals(signals)?
             }
             .Ok(())
@@ -113,6 +116,7 @@ priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.
         rooms.join_ok()
         watcher.join_ok()
         tailnet.join_ok()
+        disk.join_ok()
         outcome
     }
     if ran is .Err(message) { fail Stop { message: message.clone() } }
