@@ -130,53 +130,11 @@ async function faceAndHands(out: Out) {
   }
 }
 
-async function beats(out: Out) {
-  const { listActingBeats } = await import("../../real-actor/src/beats/index.ts");
-  for (const beat of listActingBeats()) {
-    out.records.push({
-      uid: `beat/${beat.id}`,
-      star: `beat:beat/${beat.id}`,
-      kind: "beat",
-      path: "Motion/Acting beats",
-      title: beat.title,
-      about: beat.description,
-      tags: [...beat.tags],
-      aliases: [...beat.aliases],
-      origin: "home-made",
-      cli: `bun run find --show beat/${beat.id}`,
-      import_path: "real-actor/beats",
-      facts: facts({ category: beat.category, mood: beat.mood, cast: beat.defaultCast }),
-      preview: { loader: "beat" },
-    });
-  }
-}
-
 async function animals(out: Out) {
   const found = await collectAnimals(ROOT);
   out.records.push(...found.records);
   out.problems.push(...found.problems);
   out.inputs.push(...found.inputs);
-}
-
-async function filmProps(out: Out) {
-  const { filmPropsEntries } = await import("../../../scripts/find.ts");
-  const { ASSET_BY_ID } = await import("../../camera-lab/src/assets/catalog.ts");
-  for (const dir of folders(repoPath("packages/film-props/src"))) out.inputs.push(dir, ...filesIn(dir, /\.ts$/));
-  for (const entry of filmPropsEntries()) {
-    const data = entry.data as { subpath: string; factory: string };
-    out.records.push({
-      uid: entry.id,
-      kind: "prop",
-      path: `Assets/Props/Film props/${words(entry.cat)}`,
-      title: entry.title,
-      about: entry.about.match(/^[\w-]+ \(([^)]+)\) via /)?.[1] ?? "",
-      origin: "home-made",
-      license: "MIT",
-      cli: `bun run find --show ${entry.id}`,
-      import_path: `film-props/${data.subpath} ${data.factory}`,
-      preview: { loader: ASSET_BY_ID[entry.id.slice("film-props:".length)] ? "film-prop" : "prop" },
-    });
-  }
 }
 
 async function takes(out: Out) {
@@ -214,48 +172,13 @@ async function takes(out: Out) {
   }
 }
 
-const LOOK_GROUPS: [prefix: string, group: string][] = [
-  ["transition", "Transitions"],
-  ["anim", "Animations"],
-  ["text", "Text"],
-  ["shape", "Shapes"],
-  ["font", "Fonts"],
-  ["adjust", "Adjustments"],
-  ["look", "Looks"],
-  ["lens", "Lenses"],
-  ["shake", "Camera shake"],
-  ["velocity", "Velocity"],
-  ["ease", "Eases"],
-];
-
-async function looks(out: Out) {
-  const { presetEntries, starOf } = await import("../../../scripts/find.ts");
-  for (const entry of presetEntries()) {
-    const uid = starOf(entry).id;
-    const group = LOOK_GROUPS.find(([prefix]) => entry.kind.startsWith(prefix))?.[1] ?? words(entry.kind);
-    const isFace = entry.kind === "face";
-    out.records.push({
-      uid,
-      kind: entry.kind,
-      path: isFace ? "Minecraft legacy/Toon faces" : `Look & FX/${group}`,
-      title: entry.title || words(entry.id),
-      about: entry.about,
-      tags: entry.cat ? [entry.cat] : [],
-      origin: "home-made",
-      cli: `bun run find --show ${entry.id} --kind ${entry.kind}`,
-      import_path: entry.src,
-      preview: { loader: isFace ? "toon-face" : "preset" },
-    });
-  }
-}
-
 async function filmStage(out: Out) {
-  const found = readFileSync(repoPath("scripts/find.ts"), "utf8").matchAll(
+  const found = readFileSync(repoPath("scripts/find-presets.ts"), "utf8").matchAll(
     /import \{([^}]*)\} from "\.\.\/packages\/film-stage\//g,
   );
   const skip = new Set([...found].flatMap((match) => match[1]!.split(",").map((name) => name.trim())));
   const { rows, inputs } = await presetTables(repoPath("packages/film-stage/src"), skip);
-  out.inputs.push(repoPath("scripts/find.ts"), ...inputs);
+  out.inputs.push(repoPath("scripts/find-presets.ts"), ...inputs);
   for (const row of rows) {
     const [module, table] = row.from.split(" ");
     out.records.push({
@@ -312,11 +235,8 @@ const REGISTRIES: Record<string, (out: Out) => Promise<void>> = {
   sky,
   characters,
   "face-and-hands": faceAndHands,
-  beats,
   animals,
-  "film-props": filmProps,
   takes,
-  looks,
   "film-stage": filmStage,
   minecraft,
 };

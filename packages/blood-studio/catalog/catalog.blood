@@ -282,12 +282,13 @@ pub fn export(mut c: catalog.Catalog, mut pass: catalog.Pass, registry: str)
     catalog.keep(mut c, mut pass, catalog.run_export(c.config, registry))?
 }
 
-/// What people can wear, asked of `mc real-cast`.
-pub fn wardrobe(mut c: catalog.Catalog, mut pass: catalog.Pass)
+/// One of the sources that other programs of the repository know: what people can wear, or what `mc find` lists.
+pub fn shared(mut c: catalog.Catalog, mut pass: catalog.Pass, name: str)
     needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed }
 {
-    if catalog.settled(mut c, mut pass, WARDROBE) { return }
-    catalog.keep(mut c, mut pass, catalog.read_wardrobe(c.config.repo))?
+    if catalog.settled(mut c, mut pass, name) { return }
+    let set = if name == WARDROBE { catalog.read_wardrobe(c.config.repo) } else { catalog.read_entries(c.roots, name) }
+    catalog.keep(mut c, mut pass, move set)?
 }
 
 /// Caches a set just read and puts it among the others.

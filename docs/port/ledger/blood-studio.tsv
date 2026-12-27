@@ -46,6 +46,7 @@ packages/blood-studio/catalog/sources/assets.blood	blood	done	its Minecraft sour
 packages/blood-studio/catalog/sources/camera_lab.blood	blood	done	
 packages/blood-studio/catalog/sources/films.blood	blood	done	its Minecraft sources go with minecraft-removal
 packages/blood-studio/catalog/sources/library.blood	blood	done	
+packages/blood-studio/catalog/sources/library_entries.blood	blood	done	
 packages/blood-studio/catalog/sources/motion.blood	blood	done	
 packages/blood-studio/catalog/sources/people.blood	blood	done	
 packages/blood-studio/catalog/sources/sound.blood	blood	done	its Minecraft sources go with minecraft-removal
@@ -127,7 +128,7 @@ packages/blood-studio/sound/sound.blood	blood	done
 packages/blood-studio/tools/animals.test.ts	ts-host	done	tests animals.ts on small TypeScript modules
 packages/blood-studio/tools/animals.ts	ts-host	done	imports the TypeScript modules of films and packages to read the animals they declare
 packages/blood-studio/tools/export.test.ts	ts-host	done	tests what export.ts lists; leave out the Minecraft cases
-packages/blood-studio/tools/export.ts	ts-host	done	reads tables that exist only as TypeScript (sky, people, faces, beats, props, looks), and the voice takes from the WAL database Live Studio keeps open; leave out the minecraft() items and the toon-face group
+packages/blood-studio/tools/export.ts	ts-host	done	reads tables that exist only as TypeScript (sky, people, faces, film-stage), and the voice takes from the WAL database Live Studio keeps open; leave out the minecraft() items and the toon-face group
 packages/blood-studio/tools/pictures/plan.ts	ts-host	done	asks the viewer's own KINDS which items it can show, by import; leave out the minecraft, mob and toon-face recipes
 packages/blood-studio/tools/pictures/run.ts	ts-host	done	draws the plan of plan.ts with sharp and the three.js page; Blood Studio starts it
 packages/blood-studio/tools/pictures/sound.ts	ts-host	done	sound waves as SVG for sharp, in the process of run.ts

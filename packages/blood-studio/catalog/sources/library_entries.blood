@@ -1,0 +1,124 @@
+/// What `mc find` lists too: acting beats, props made in code, and looks. Both read `blood/lib/entries`.
+namespace catalog
+
+const BEATS: str = "beats"
+const FILM_PROPS: str = "film-props"
+const LOOKS: str = "looks"
+
+const LOOK_GROUPS: [(str, str); 11] = [
+    ("transition", "Transitions"), ("anim", "Animations"), ("text", "Text"), ("shape", "Shapes"), ("font", "Fonts"), ("adjust", "Adjustments"),
+    ("look", "Looks"), ("lens", "Lenses"), ("shake", "Camera shake"), ("velocity", "Velocity"), ("ease", "Eases"),
+]
+
+/// Reads one of the three.
+priv fn read_entries(roots: catalog.Roots, name: str) -> catalog.Snapshot needs { std.sys.Fs } {
+    let set = catalog.new_set(name)
+    let place = entries.Place { root: roots.repo.clone(), local: roots.local.clone(), film: roots.repo.clone() }
+    set.stamps.push(catalog.stamp_of("${roots.repo}/blood/lib/entries/presets.json"))
+    try {
+        let made = entries.presets(place)?
+        if name == BEATS {
+            set.records = [catalog.beat_record(x) for x in made.entries if x.kind == "beat"]
+        } else if name == LOOKS {
+            set.records = [catalog.look_record(x) for x in made.entries if x.kind != "beat"]
+        } else {
+            let scanned = catalog.Scanned {}
+            scanned.expand("${roots.repo}/packages/film-props/src/**/*.ts", true)
+            set.stamps.append(mut scanned.stamps)
+            set.records = [catalog.prop_record(x, "film-prop") for x in made.props]
+            for x in entries.prop_makers(place, made.props)? { set.records.push(catalog.prop_record(x, "prop")) }
+        }
+    } catch {
+        entries.Broken { why } => set.problems.push(protocol.Problem { source: name.clone(), severity: "error", message: why.clone(), path: "" }),
+    }
+    set
+}
+
+/// The pairs that have a value.
+priv fn known_facts(pairs: Vec<(str, str)>) -> Vec<protocol.Fact> { [catalog.fact(key, value) for (key, value) in pairs if !value.is_empty()] }
+
+priv fn beat_record(x: entries.Entry) -> protocol.Record {
+    protocol.Record {
+        uid: x.id.clone()
+        star: "beat:${x.id}"
+        kind: "beat"
+        path: "Motion/Acting beats"
+        title: x.title.clone()
+        about: x.text("description")
+        tags: catalog.strings(x.data, "tags")
+        aliases: catalog.strings(x.data, "aliases")
+        origin: "home-made"
+        cli: "bun run find --show ${x.id}"
+        import_path: "real-actor/beats"
+        facts: catalog.known_facts([("category", x.text("category")), ("mood", x.text("mood")), ("cast", x.text("defaultCast"))])
+        preview: protocol.Preview { loader: "beat" }
+    }
+}
+
+/// `set (interior, office) via createOffice from ...` -> `interior, office`; empty for a prop without words.
+priv fn said_of_prop(about: str) -> str {
+    let open = about.find(" (") ?? return ""
+    let close = about.find(") via ") ?? return ""
+    if close < open + 2 || about[..open].contains(" ") { "" } else { about[open + 2..close].clone() }
+}
+
+priv fn prop_record(x: entries.Entry, loader: str) -> protocol.Record {
+    protocol.Record {
+        uid: x.id.clone()
+        kind: "prop"
+        path: "Assets/Props/Film props/${catalog.sentence(x.cat)}"
+        title: x.title.clone()
+        about: catalog.said_of_prop(x.about)
+        origin: "home-made"
+        license: "MIT"
+        cli: "bun run find --show ${x.id}"
+        import_path: "film-props/${x.text("subpath")} ${x.text("factory")}"
+        preview: protocol.Preview { loader }
+    }
+}
+
+priv fn look_record(x: entries.Entry) -> protocol.Record {
+    let group = catalog.sentence(x.kind)
+    for (start, named) in LOOK_GROUPS { if x.kind.starts_with(start) { group = named.clone(); break } }
+    protocol.Record {
+        uid: x.star().id
+        kind: x.kind.clone()
+        path: "Look & FX/$group"
+        title: if x.title.is_empty() { catalog.sentence(x.id) } else { x.title.clone() }
+        about: x.about.clone()
+        tags: if x.cat.is_empty() { [] } else { [x.cat.clone()] }
+        origin: "home-made"
+        cli: "bun run find --show ${x.id} --kind ${x.kind}"
+        import_path: x.src.clone()
+        preview: protocol.Preview { loader: "preset" }
+    }
+}
+
+test "a prop says what it is only when its catalog has words for it" {
+    assert said_of_prop("set (interior, office) via createOffice from film-props/sets/office") == "interior, office"
+    assert said_of_prop("1:1 via createLamp from film-props/lamp") == "" && said_of_prop("real-film procedural prop via createX") == ""
+}
+
+test "a look, a beat and a prop come from the same file find reads" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("repo/blood/lib/entries")?
+        std.sys.Fs.make_dir_all("repo/packages/film-props/src/desk")?
+        std.sys.write_text("repo/packages/film-props/src/desk/lamp.ts", "export function createDeskLamp(a) {}\n")?
+        std.sys.write_text("repo/blood/lib/entries/presets.json", """
+            {"entries":[{"kind":"anim-in","id":"zoom","cat":"Basic","title":"Zoom","about":"grows","src":"film-stage/animate-meta.ts"},
+            {"kind":"beat","id":"beat/wave","cat":"greet","title":"Wave","data":{"description":"Waves","mood":"","category":"greet","tags":["hand"]}}],
+            "props":[{"kind":"prop","id":"film-props:set-office","cat":"sets","title":"Office","about":"set (office) via createOffice from x","data":{"subpath":"sets/office","factory":"createOffice"}}]}
+            """)?
+        let roots = catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        let looks = read_entries(roots, LOOKS)
+        assert looks.records.len() == 1 && looks.records[0].uid == "in:zoom" && looks.records[0].path == "Look & FX/Animations"
+        let beats = read_entries(roots, BEATS)
+        assert beats.records.len() == 1 && beats.records[0].uid == "beat/wave" && beats.records[0].facts.len() == 1
+        let props = read_entries(roots, FILM_PROPS)
+        assert props.records.len() == 2 && props.records[0].about == "office" && props.records[0].preview.loader == "film-prop"
+        assert props.records[1].uid == "film-props:desk/lamp:desk-lamp" && props.records[1].preview.loader == "prop"
+        for path in ["repo/packages/film-props/src", "repo/packages/film-props/src/desk", "repo/packages/film-props/src/desk/lamp.ts"] {
+            assert props.stamps.any({ s => s.path == path && s.found })
+        }
+    }
+}
