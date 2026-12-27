@@ -266,7 +266,6 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
         scriptRunFiles.add(cmd.target);
       }
     }
-    expect(CLI_COMMANDS.some((c) => c.runner === "python-file" && c.target === "scripts/render_earshot_bank.py")).toBe(true);
     expect(findCliCommand("studio:init")?.args?.[0]?.choiceSource).toBe(
       "filmDirs",
     );
@@ -281,10 +280,9 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       ),
       "packages/mc-assets/vendor.mjs",
       "packages/clip-catalog/jev.py",
-      ...pList("scripts/", "studio_tell seconds spawn"),
       ...pList(
         "scripts/",
-        "evals/load/compare evals/load/frame review/reference_video",
+        "evals/load/compare evals/load/frame",
         ".mjs",
       ),
       "packages/live-studio/perf/render-bench/job.py",
@@ -296,19 +294,15 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       "scripts/voice/words.py",
       ...pList("scripts/tools/", "pose-hand rig-canine"),
       ...pList("packages/real-actor/scripts/", "lion-skin rig-canine"),
-      ...pList(
-        "scripts/review/",
-        "frame_metrics sheet_view reference_inspect reference_source reference_transcript stale",
-      ),
+      "scripts/review/frame_metrics.py",
+      "scripts/review/solve-keys.mjs",
+      "scripts/lint/python_comments.py",
       ...pList(
         "scripts/media/",
-        "ocr audio_sdk timeline tracking camera camera_solve shot_look",
+        "ocr audio_sdk timeline tracking",
       ),
-      ...pList("scripts/sound/", "beats ears ir listen match_ref mix mix_cache process spatial"),
+      ...pList("scripts/sound/", "beats ears"),
       "scripts/earshot_bank.py",
-      "scripts/build_sound_vault.mjs",
-      "scripts/fetch_mixkit.mjs",
-      "scripts/fetch_sound_raw.mjs",
       "scripts/voice/fs_utils.py",
       ...pList("scripts/real-cast/", "build rocketbox tailor"),
       ...pList("scripts/", "real-asset/host real-cast/person tools/host", ".ts"),

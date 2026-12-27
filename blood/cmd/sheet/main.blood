@@ -1,0 +1,436 @@
+/// `mc sheet`. Reads what was asked, finds the pictures and hands them to a sheet.
+namespace sheet
+
+const HELP: str = """
+    Contact sheets for self-review, 6 pictures each (3 x 2, 640 wide), in time order.
+      bun run sheet                                  every renders/still_*.jpg (make them: bun run render stills --at 1,4),
+                                                     to renders/sheet_<n>.jpg; a draft still carries its time and shot under it
+      bun run sheet vs [--pairs]                     every renders/vs_still_*.jpg (from render stills --ref), to renders/sheet_vs_<n>.jpg
+                                                     (--pairs / --no-diff crops off DIFF x3 for wider 2-panel REF | OURS tiles)
+      bun run sheet blind renders/before [--crop x,y,w,h]
+                                                     is it really better? before the edit, copy renders/still_*.jpg into an empty renders/before/;
+                                                     after it, render the same --at seconds. Each pair that differs goes A | B with sides
+                                                     shuffled, strip cut off, to renders/sheet_blind.jpg; the rest are listed by name.
+                                                     Prints which side is new: give a fresh reviewer only the sheet
+      bun run sheet [renders/still_*.jpg ...] --ref references/ref.mp4 [--out renders/sheet_vs.jpg] [--per-sheet 6]
+                                                     pair existing stills (default renders/still_*.jpg) beside matching frames of a
+                                                     reference video into 2-panel REF | OURS sheets without re-rendering
+      bun run sheet [renders/view_a_4s.jpg renders/view_b_4s.jpg] [--crop x0,y0,x1,y1] [--out renders/grid.jpg] [--per-sheet 6] [--width 640]
+                                                     explicit images, globs (.jpg, .jpeg, .png, .webp), or default renders/still_*.jpg
+                                                     into captioned grid(s) (default renders/sheet_custom.jpg; --crop crops each image before tiling; --per-sheet paginates into <stem>_0.<ext>, ...; --width is the tile width in pixels, about 360 for ten 9:16 tiles a sheet; --out stays inside the film folder, auto-appends .jpg if omitted)
+      bun run sheet renders/draft_video.mp4 10,20,30  only those seconds of a video, to renders/sheet_<video>_<n>.jpg
+      bun run sheet renders/draft_video.mp4 10,20,30 --compare references/ref.mp4 [--crop 0.1,0.2,0.5,0.5] [--out renders/cmp.jpg]
+                                                     side-by-side REF | OURS tiled montage at those timestamps (normalized 0..1 x,y,w,h or pixel x0,y0,x1,y1 --crop)
+      bun run sheet renders/chunks/c02.mp4 62,70     film seconds, as framecheck prints them: a chunk or a span starts at its
+                                                     film second by itself (c02: 60 s, span_40-44: 40 s), --start 60 for any other
+      bun run sheet renders/draft_video.mp4 shots    the whole film at a glance: one frame from the middle of every shot
+      bun run sheet renders/draft_video.mp4 overview bounded compact overview, or overview 10-20/16 for a closer look
+      bun run sheet renders/draft_video.mp4 frames 10,20-21/8  persistent native frames; no render, download or model
+      bun run sheet renders/draft_video.mp4 frames 37-38/12 --vs references/ref.mp4 [--exact-frames]
+                                                     each frame beside the reference's at the same heard second (its file
+                                                     second, its exact frame), reference | ours, to vs_*.jpg; overview takes it too;
+                                                     --exact-frames decodes via ffmpeg select=eq(n\\,N) by displayed frame index (slower, bit-exact on GOP/H.264)
+      bun run sheet references/ref.mp4 frames 7.2 [--grid 50] [--crop 100,500,1000,1600]
+                                                     crop each frame to x0,y0,x1,y1 px at full size (--grid 50 rules and labels
+                                                     every 50 px in the video's pixels): read where a landmark sits for bun run reference solve's uv
+      bun run sheet renders/draft_video.mp4 cut 4    a transition up close: 6 frames from 0.25 s before cut 4 to 0.35 s after,
+                                                     (cuts from renders/cuts.json, the render clip that made the video: the shots'
+                                                     starts where the lens jumps, and camera keys with cut: true); when the cuts are the shots' starts alone it
+                                                     names the shots either side (cut 4: shot 4 into 5, from 0) and the transition
+                                                     between them (shotsTimeline row 5 .transition); shots shows each stretch between cuts
+    Use film seconds for film renders, file seconds for other videos, or --start for a manual offset. TIMES accepts 65, 1:05
+    or 01:05.250. The shots and cut modes require a current film render at its original offset. Worth a look: a note's (bun run notes), a line's (bun run voice:cues),
+    a fault's (bun run framecheck), either side of a cut (renders/cuts.json).
+    Prints each sheet with the seconds on it; open them to look. Run inside the film.
+
+    overview: 16-96 evenly spaced samples (16 per sheet, one sheet per 160 s rounded, at most 6).
+      Optional A-B[/N] scans one heard-time range: 16 samples by default, N from 1 to 96.
+    frames TIMES: comma-separated heard seconds and A-B[/N] ranges (4 per range by default, N from 1 to 40).
+      At most 96 samples per run; range endpoints must be inside the source (B may equal its end).
+      For span_*.mp4 (whose filename/log rounds 30 fps bounds to 2 decimals), run overview omitting A-B first,
+      then use each entry's commands.frames (single cell) or exact source.pictureFrom/source.pictureTo from
+      index.json (or inset both endpoints by >= 0.02 s) when calling frames A-B/N.
+    New modes keep their outputs in a fresh renders/review_<name>_<id>/ with index.json: source, requestedTime,
+      decoded frame time/sourceTime, sheet/cell (1-16, left to right then down) or native JPEG, and timeline context.
+    Follow-up commands are argv, --start included: run them as given, even in a new shell.
+    Open every sheet, then use commands.frames from the index for details; never read small text from a tile.
+      Speech and shots come from the current timeline. Stale, external and manually re-aligned files omit those links.
+    Local only, no credits or model. Up to 96 seeks; extraction and timeline-context subprocesses time out after 30 s.
+      Interrupted/failed new runs keep images and complete=false in their index; reruns create a new directory.
+    """
+const USE: str = "bun run sheet [vs] [--ref <video>], bun run sheet blind <before-folder>, bun run sheet [<img1> [<img2> ...]] [--ref <video>] [--out <path>] [--per-sheet <N>] [--width <px>] [--crop x,y,w,h], or bun run sheet <video> 10,20.5,30 | shots | cut <n> | overview [A-B[/N]] | frames TIMES [--compare <video>] (--help for more)"
+
+priv struct Ask {
+    /// The plain words, in order.
+    words: Vec<str>
+    out: Option<str>
+    per_sheet: Option<u64>
+    width: Option<u64>
+    vs: Option<str>
+    reference: Option<str>
+    compare: Option<str>
+    grid: Option<u64>
+    crop: Option<Crop>
+    start: Option<str>
+    is_pairs: bool
+    is_exact: bool
+}
+
+/// What the words ask for.
+priv enum Mode {
+    Stills
+    /// `sheet vs`
+    Pairs
+    Seconds { list: str }
+    Shots
+    Cut { number: str }
+    Overview { range: Option<str> }
+    Frames { times: str }
+}
+
+priv fn once(given: args.Given, flag: str) -> Option<str> fails { args.Halt } {
+    let all = given.values(flag)
+    if all.len() > 1 { fail stop("$flag may only be passed once") }
+    all.get_cloned(0)
+}
+
+priv fn read_ask(argv: Vec<str>) -> Ask needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let options: Vec<str> = ["--out FILE", "--per-sheet N", "--width PX", "--vs VIDEO", "--ref VIDEO", "--compare VIDEO", "--grid PX", "--crop BOX", "--start S", "--pairs", "--no-diff", "--exact-frames"]
+    let given = args.read(args.Rules { help: HELP, options }, argv)?
+    let per_sheet: Option<u64> = .None
+    if once(given, "--per-sheet")? is .Some(typed) {
+        let n = count_of(typed) ?? 0
+        if n < 1 || n > 36 { fail stop("--per-sheet must be an integer from 1 to 36, got ${py.quoted(typed)}") }
+        per_sheet = .Some(n)
+    }
+    let width: Option<u64> = .None
+    if once(given, "--width")? is .Some(typed) {
+        let n = count_of(typed) ?? 0
+        if n < 120 || n > 1920 { fail stop("--width is a tile width from 120 to 1920 pixels, got ${py.quoted(typed)}") }
+        width = .Some(n)
+    }
+    let grid: Option<u64> = .None
+    if once(given, "--grid")? is .Some(typed) { grid = .Some(count_of(typed) ?? fail stop("--grid takes a pixel step, as --grid 50; got $typed")) }
+    let crop: Option<Crop> = .None
+    if once(given, "--crop")? is .Some(typed) { crop = .Some(crop_of(typed)?) }
+    Ask {
+        words: given.words, out: once(given, "--out")?, per_sheet, width, vs: once(given, "--vs")?, reference: once(given, "--ref")?
+        compare: once(given, "--compare")?, grid, crop, start: once(given, "--start")?
+        is_pairs: given.has("--pairs") || given.has("--no-diff"), is_exact: given.has("--exact-frames")
+    }
+}
+
+priv fn is_images(a: Ask) -> bool { a.words.any { w => is_image(w) } }
+
+/// Which options go together. `mode` is what the words ask for.
+priv fn check_video(a: Ask, mode: Mode, here: str) needs { std.sys.Fs } fails { args.Halt } {
+    let is_review = mode is .Overview(_) || mode is .Frames(_)
+    let is_frames = mode is .Frames(_)
+    let has_video = !(mode is .Stills || mode is .Pairs)
+    if a.is_pairs && !(mode is .Pairs) { fail stop("--pairs goes with bun run sheet vs: bun run sheet vs --pairs") }
+    if a.start.is_some() && !has_video { fail stop("--start goes with a video: bun run sheet renders/clip.mp4 frames 62 --start 60") }
+    if a.compare.is_some() && !has_video { fail stop("--compare goes with a video: bun run sheet renders/draft_video.mp4 1,4,8 --compare references/ref.mp4") }
+    if a.compare.is_some() && a.vs.is_some() { fail stop("pass --compare or --vs, not both") }
+    if a.width.is_some() { fail stop("--width is only for image lists: bun run sheet 'renders/still_*.jpg' --width 360") }
+    if a.per_sheet.is_some() && (a.compare is .None || is_review) { fail stop("--per-sheet is only for image lists or --compare: bun run sheet 'renders/frame_*.jpg' --per-sheet 6") }
+    if a.vs is .Some(file) {
+        if !is_review { fail stop("--vs goes with frames or overview: bun run sheet renders/draft_video.mp4 frames 37-38/12 --vs references/ref.mp4") }
+        if !is_file(js.path.resolve(here, file)) { fail stop("no $file: --vs takes the reference video in the film, as references/ref.mp4") }
+    }
+    if a.compare is .Some(file) { if !is_file(js.path.resolve(here, file)) { fail stop("no $file: --compare takes a video file, as references/ref.mp4") } }
+    let has_two = a.vs.is_some() || a.compare.is_some()
+    if a.grid.is_some() && (!is_frames || has_two) { fail stop("--grid goes with frames, one video at a time (no --vs): bun run sheet references/ref.mp4 frames 7.2 --grid 50 ...") }
+    if a.crop.is_some() {
+        if mode is .Overview(_) || mode is .Pairs { fail stop("--crop does not go with overview or vs: use frames, timestamps, --compare, or image lists") }
+        if is_frames && has_two { fail stop("--crop with frames goes with one video at a time (no --vs): bun run sheet references/ref.mp4 frames 7.2 --crop ...") }
+    }
+}
+
+priv fn mode_of(words: Vec<str>, here: str) -> Mode needs { std.sys.Fs } fails { args.Halt } {
+    if words.is_empty() { return .Stills }
+    let video = words[0]
+    if words.len() == 1 {
+        if video == "vs" { return .Pairs }
+        let is_times = [video.byte(i) for i in 0..video.len()].all { b => std.text.is_ascii_digit(b) || b == '.' || b == ',' || b == ':' }
+        if !is_times && !(std.sys.Fs.exists(js.path.resolve(here, video)) ?? false) { fail stop("no $video: bun run sheet <video> 10,20.5,30, a video from renders/ (bun run render clip makes one)") }
+        fail stop("the video needs its seconds too: $USE")
+    }
+    let many = "one video at a time, got ${words.len()} words"
+    match words[1] {
+        "overview" => {
+            if words.len() > 3 { fail stop("$many: bun run sheet <video> overview [A-B[/N]]") }
+            .Overview { range: words.get_cloned(2) }
+        },
+        "frames" => {
+            let times: Vec<str> = []
+            for i in 2..words.len() { for part in words[i].split(",") { if !part.is_empty() { times.push(part.clone()) } } }
+            if times.is_empty() { fail stop("$many: bun run sheet <video> frames TIMES") }
+            .Frames { times: std.text.join(times, ",") }
+        },
+        "cut" => if words.len() == 3 { .Cut { number: words[2].clone() } } else { fail stop("cut takes a number: bun run sheet <video> cut 4: $USE") },
+        "shots" => if words.len() == 2 { .Shots } else { fail stop("$many: $USE") },
+        _ => if words.len() == 2 { .Seconds { list: words[1].clone() } } else { fail stop("$many: $USE") },
+    }
+}
+
+/// The video, its render and the clock its seconds are counted on.
+priv struct Source { ours: Reel, render: studio.Render, start: f64, clock: Clock, span: Span, videos: str }
+
+priv fn videos_in(folder: str, inside: str, mut into: Vec<str>) needs { std.sys.Fs } {
+    for e in std.sys.Fs.list(folder) ?? [] {
+        if e.kind is .Dir { videos_in("$folder/${e.name}", "$inside/${e.name}", mut into) } else if e.name.ends_with(".mp4") { into.push("$inside/${e.name}") }
+    }
+}
+
+priv fn source_of(a: Ask, here: str) -> Source needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let typed = a.words[0]
+    let path = js.path.resolve(here, typed)
+    if is_folder(path) { fail stop("$typed is a folder, not a video: give it a render's mp4, as renders/draft_video.mp4") }
+    let all: Vec<str> = []
+    videos_in("$here/renders", "renders", mut all)
+    all.sort()
+    all.truncate(8)
+    let videos = if all.is_empty() { "none yet" } else { std.text.join(all, ", ") }
+    if !is_file(path) { fail stop("no $typed (the videos here: $videos); a new one: bun run render clip") }
+    let r = studio.render_context(here, typed)
+    let native = if r.is_render() { r.start() } else { 0.0 }
+    let start = native
+    if a.start is .Some(text) {
+        start = second_of(text) ?? -1.0
+        if start < 0.0 || start >= 1e6 { fail stop("--start takes the film second the video starts at (65, 1:05 or 01:05.250), got ${py.quoted(text)}") }
+    } else if native >= 1e6 {
+        fail stop("$typed starts at film second ${js.number(native)} by its name, past any film: --start <s> says where it starts")
+    }
+    let is_manual = (start - native).abs() > 0.000001
+    if !is_manual { start = native }
+    let clock: Clock = if is_manual { .Manual } else if r.is_render() { .Film } else { .File }
+    let ours = reel(path, here) catch { _ => fail stop("$typed is no video ffprobe can read (the videos here: $videos)") }
+    let end = start + ours.b.stop
+    let span = Span { from: py.round(start + ours.b.first, 9), to: std.num.max(end, py.round(end, 9)), clock }
+    Source { ours, render: r, start, clock, span, videos }
+}
+
+/// What to print over a sheet, and what to look at next.
+priv struct Picked { seconds: Vec<f64>, header: str = "", after: str = "", what: str, tag: str }
+
+/// The cuts of a current film render, or a halt that says why there are none.
+priv fn cuts_of(s: Source, typed: str) -> Vec<f64> fails { args.Halt } {
+    let r = s.render
+    if !r.is_render() || r.why_stale().is_some() || s.clock == .Manual {
+        let why = r.trouble.clone() ?? (r.why_stale() ?? "no current cut context for this source and offset")
+        fail stop("$why; use bun run sheet \"$typed\" overview or frames TIMES")
+    }
+    r.cut_times() ?? fail stop(js.json.str(r.cuts, "reason") ?? "cut metadata unavailable", if js.json.str(r.cuts, "status") == Option.Some("invalid") { 1 } else { 2 })
+}
+
+priv fn pick_shots(s: Source, typed: str) -> Picked fails { args.Halt } {
+    let edges: Vec<f64> = [s.span.from]
+    for c in cuts_of(s, typed)? { if s.span.from < c && c < s.span.to { edges.push(c) } }
+    edges.push(s.span.to)
+    let middles: Vec<f64> = []
+    for i in 1..edges.len() { if edges[i] - edges[i - 1] > 0.05 { middles.push(std.num.min((edges[i] + edges[i - 1]) / 2.0, before(s.span.to))) } }
+    if middles.is_empty() { middles.push((s.span.from + s.span.to) / 2.0) }
+    let short = edges.len() - 1 - std.num.min(edges.len() - 1, middles.len())
+    let left = if short > 0 { " ($short under 0.05 s left out)" } else { "" }
+    Picked { seconds: middles, header: "${middles.len()} shots between the render's cuts: a frame from the middle of each, in order$left", what: "every shot", tag: "shots_" }
+}
+
+/// The shots either side of cut `n` and the transition between them, when the cuts are the shots' starts alone.
+priv fn meeting(here: str, n: u64, cuts: u64) -> str needs { std.sys.Fs } {
+    let file = js.json.str(settings_of(here), "shotsTimeline") ?? return ""
+    let .Some(.List { items }) = json_file(js.path.resolve(here, file)) else { return "" }
+    if items.len() != cuts + 1 { return "" }
+    let (a, b) = (items.get(n).clone(), items.get(n + 1).clone())
+    if !(a is .Object && b is .Object) { return "" }
+    let row = "$file [${n + 1}].transition"
+    let change = js.json.get(b, "transition")
+    let fx = if js.json.str(change, "fx") is .Some(name) { "$name ${py.general(js.json.number(change, "len") ?? 0.0)} s ($row)" } else { "a hard cut (a transition goes in $row)" }
+    ": from shot $n \"${js.json.str(a, "name") ?? ""}\" into shot ${n + 1} \"${js.json.str(b, "name") ?? ""}\", $fx"
+}
+
+priv fn pick_cut(s: Source, typed: str, number: str, here: str) -> Picked needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let cuts = cuts_of(s, typed)?
+    if cuts.is_empty() { fail stop("the render has no cuts: the film is one shot (bun run sheet $typed shots shows it)") }
+    let n = if is_digits(number) { std.num.parse_u64(number) ?? cuts.len() } else { cuts.len() }
+    if n >= cuts.len() { fail stop("cut takes a number 0-${cuts.len() - 1} (${cuts.len()} in the render), got $number") }
+    let c = cuts[n]
+    if c < s.span.from || c >= s.span.to { fail stop("cut $n is at ${py.fixed(c, 2)} s, outside $typed (film seconds ${py.general(s.start)}-${pictures.second_text(s.span.to)})") }
+    let at = pictures.second_text(c)
+    Picked {
+        seconds: [std.num.min(std.num.max(c + d, s.span.from), before(s.span.to)) for d in [-0.25f64, -0.15, -0.05, 0.05, 0.15, 0.35]]
+        header: "cut $n at ${py.fixed(c, 2)} s${meeting(here, n, cuts.len())}; frames from 0.25 s before to 0.35 s after"
+        after: if c < film_length(here) { "; bun run at $at names every row that places it" } else { "; bun run render stills --at $at --list shows the live scene there" }
+        what: "cut $number", tag: "cut${number}_"
+    }
+}
+
+priv fn pick_seconds(s: Source, typed: str, list: str) -> Picked fails { args.Halt } {
+    let all: Vec<f64> = []
+    for word in list.split(",") {
+        let t = second_of(word) ?? {
+            let meant = match (try args.second("", word, "", 0.0, 1e12)) { .Err(h) => h.err, .Ok(_) => "" }
+            let hint = if (try meant.find(": a minute")) is .Ok(at) { meant[at..].trim().clone() } else { "" }
+            fail stop("takes heard seconds (65, 1:05 or 01:05.250), with commas; got $list$hint")
+        }
+        all.push(t)
+    }
+    let outside = rising([t for t in all if t < s.span.from || t > s.span.to])
+    if !outside.is_empty() {
+        let hint = s.span.hint([Option.Some(t) for t in outside])
+        fail stop("$typed holds ${s.clock.word()} seconds ${s.span.text()}; outside it: ${std.text.join([py.general(t) for t in outside], ", ")}$hint")
+    }
+    let shown = rising([py.round(std.num.min(t, before(s.span.to)), 9) for t in all])
+    let first = [py.general(shown[i]) for i in 0..std.num.min(8, shown.len())]
+    Picked { seconds: all, what: "${std.text.join(first, ", ")} s", tag: "" }
+}
+
+/// Everything about a video that is not `overview` or `frames`.
+priv fn show_video(a: Ask, s: Source, mode: Mode, here: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let typed = a.words[0]
+    let out: Option<str> = if a.out is .Some(name) { .Some(out_file(name, here)?) } else { .None }
+    let p = match mode { .Shots => pick_shots(s, typed)?, .Cut(number) => pick_cut(s, typed, number, here)?, .Seconds(list) => pick_seconds(s, typed, list)?, _ => return }
+    let seconds = rising([py.round(std.num.min(t, before(s.span.to)), 9) for t in p.seconds])
+    if a.compare is .Some(file) {
+        let other = reel(file, here) catch { t => fail stop("$file is no video ffprobe can read: ${t.why}") }
+        write_compare(s.ours, s.start, other, seconds, a.crop, out ?? js.path.resolve(here, "renders/sheet_compare_${stem(typed)}.jpg"), a.per_sheet, a.is_exact, here)?
+        return
+    }
+    if s.start != 0.0 {
+        let why = if a.start.is_some() { "--start" } else { "the ${s.render.kind() ?? "None"}'s start" }
+        std.sys.Stdio.write_out("${s.clock.word()} seconds from ${py.general(s.start)} s on ($why)\n")?
+    } else if s.clock != .Film { std.sys.Stdio.write_out("${s.clock.word()} seconds from 0\n")? }
+    if !p.header.is_empty() { std.sys.Stdio.write_out("${p.header}\n")? }
+    if s.render.why_stale() is .Some(why) { std.sys.Stdio.write_out("STALE: $why\n")? } else if s.render.trouble is .Some(why) { std.sys.Stdio.write_err_bytes("$why\n")? }
+    let is_linked = s.clock == .Film && s.render.why_stale() is .None
+    let last = seconds[seconds.len() - 1]
+    let _ = studio.tell(here, "Looking at frames of ${js.path.posix(typed)}: ${p.what}", studio.About {
+        at: if is_linked && (mode is .Cut(_) || seconds.len() == 1) { .Some(seconds[0]) } else { .None }
+        to: if is_linked && mode is .Cut(_) { .Some(last) } else { .None }
+    })
+    let tmp = files.fresh_folder(std.sys.temp_dir(), "sheet-")?
+    defer { std.sys.Fs.remove_tree(tmp) ?? () }
+    try {
+        let picks = [pictures.index_at(s.ours.times, t - s.start)? for t in seconds]
+        s.ours.extract(picks, ["$tmp/still_${pictures.second_text(t)}s.jpg" for t in seconds], a.is_exact)?
+    } catch { t => fail stop("ffmpeg could not read frames from $typed: ${t.why}", 1) }
+    finish(Stills { folder: tmp.clone(), prefix: "still_", name: "sheet_${stem(typed)}_${p.tag}", out, crop: a.crop.clone() }, p.after, here)?
+}
+
+/// Lays the stills out and says what to open.
+priv fn finish(s: Stills, after: str, here: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let count = s.write(here)?
+    let sheets = (count + A_SHEET - 1) / A_SHEET
+    let zoom = if s.crop.is_none() && s.prefix == "still_" { ZOOM } else { "" }
+    std.sys.Stdio.write_out("$count pictures -> $sheets ${if sheets == 1 { "sheet" } else { "sheets" }}\nnext: open ${if sheets == 1 { "it" } else { "them" }} to look$after$zoom\n")?
+}
+
+/// Where `overview` and `frames` write: a folder, or a picture they are copied to.
+priv enum Place { Fresh, Folder { path: str }, Picture { path: str } }
+
+priv fn place_of(a: Ask, mode: str, here: str) -> Place needs { std.sys.Fs } fails { args.Halt } {
+    let typed = a.out.clone() ?? return .Fresh
+    let path = writable(typed, here)?
+    if is_image(path) {
+        if is_folder(path) { fail stop("--out must name a file, got ${py.quoted(typed)}") }
+        return .Picture { path }
+    }
+    if !ending(path).is_empty() { fail stop("--out for $mode must be a folder or end in .jpg, .jpeg, .png, or .webp, got ${py.quoted(typed)}") }
+    if is_file(path) { fail stop("--out directory path is an existing file: ${py.quoted(typed)}") }
+    .Folder { path }
+}
+
+priv fn review_video(a: Ask, s: Source, mode: Mode, here: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let is_overview = mode is .Overview(_)
+    let place = place_of(a, if is_overview { "overview" } else { "frames" }, here)?
+    let times = try { match mode { .Overview(range) => s.span.overview(range)?, .Frames(times) => s.span.frames(times)?, _ => return } } catch { Refused { why } => fail stop("$why; bun run sheet --help") }
+    let b = s.ours.b
+    let grid: Option<Grid> = .None
+    if a.grid.is_some() || a.crop.is_some() {
+        let box = canvas.Box { x0: 0, y0: 0, x1: b.width, y1: b.height }
+        if a.crop is .Some(c) {
+            if c is .Pixels { box: asked } {
+                if asked.x1 > b.width || asked.y1 > b.height { fail stop("--crop ${box_text(asked)} must lie inside the ${b.width}x${b.height} picture, x0 < x1 and y0 < y1") }
+            }
+            box = c.box(b.width, b.height, a.words[0])?
+        }
+        grid = .Some(Grid { step: a.grid, box })
+    }
+    let reference: Option<str> = .None
+    if a.vs is .Some(file) { reference = .Some(js.path.resolve(here, file)) } else if a.compare is .Some(file) { reference = .Some(js.path.resolve(here, file)) }
+    let job = Job { ours: s.ours.clone(), start: s.start, clock: s.clock, is_overview, times, reference, grid, is_exact: a.is_exact }
+    let looks = job.run(context_of(here, s.render, s.clock), if place is .Folder(path) { .Some(path.clone()) } else { .None }, here)?
+    if place is .Picture(path) {
+        for i in 0..looks.len() {
+            let n = i + 1
+            let to = if looks.len() == 1 { path.clone() } else { numbered(path, if n < 10 { "0$n" } else { "$n" }) }
+            try {
+                if ending(to) == ".jpg" || ending(to) == ".jpeg" {
+                    std.sys.Fs.make_dir_all(js.path.parent(to))?
+                    std.sys.Fs.write_atomic(to, std.sys.Fs.read(looks[i])?.view_of())?
+                } else { canvas.save(canvas.open(looks[i])?, to)? }
+            } catch {
+                canvas.Unusable { why } => fail stop("could not write ${shown_path(to, here)}: $why", 1),
+                std.sys.IoError { kind, path } => fail std.sys.io(kind, path),
+            }
+            std.sys.Stdio.write_out("out: ${shown_path(to, here)}\n")?
+        }
+    }
+}
+
+/// `here` is the folder the command runs in.
+priv fn answer(argv: Vec<str>, here: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    if argv.len() > 0 && argv[0] == "blind" && !argv.contains("--help") && !argv.contains("-h") { forget_blind(here) }
+    let a = read_ask(argv)?
+    if a.words.len() > 0 && a.words[0] == "blind" {
+        if a.words.len() != 2 || a.is_exact || a.reference.is_some() || a.vs.is_some() || a.compare.is_some() || a.grid.is_some() || a.start.is_some() || a.out.is_some() {
+            fail stop("sheet blind takes the folder of before stills, --crop and --per-sheet: bun run sheet blind renders/before")
+        }
+        write_blind(a.words[1], a.per_sheet, a.crop, here)?
+        return
+    }
+    let is_list = is_images(a)
+    if a.reference is .Some(file) {
+        if !a.words.is_empty() && !is_list { fail stop("--ref pairs stills (or explicit timestamped images) with a reference video: bun run sheet --ref references/ref.mp4") }
+        if a.vs.is_some() || a.compare.is_some() || a.grid.is_some() || a.crop.is_some() || a.start.is_some() || a.width.is_some() { fail stop("--ref cannot be combined with --vs, --compare, --grid, --crop, --start, or --width") }
+        write_ref(a.words, file, out_file(a.out.clone() ?? "renders/sheet_vs.jpg", here)?, a.per_sheet, a.is_exact, here)?
+        return
+    }
+    if is_list || (a.words.is_empty() && !a.is_pairs && (a.out.is_some() || a.per_sheet.is_some() || a.width.is_some() || a.crop.is_some())) {
+        if a.start.is_some() { fail stop("--start goes with a video: bun run sheet renders/clip.mp4 frames 62 --start 60") }
+        if a.compare.is_some() || a.vs.is_some() { fail stop("--compare and --vs go with a video: bun run sheet renders/draft_video.mp4 1,4,8 --compare references/ref.mp4") }
+        if a.is_pairs { fail stop("--pairs goes with bun run sheet vs: bun run sheet vs --pairs") }
+        if a.grid.is_some() { fail stop("--grid is only for video frames: bun run sheet <video> frames <times> --grid 50") }
+        let paths = if is_list { images_of(a.words, here)? } else { stills_in("$here/renders", "still_") }
+        if paths.is_empty() { fail stop("no renders/still_*.jpg to lay out: bun run render stills --at 1,4,8 first, or pass explicit image paths") }
+        let page = Page {
+            tiles: [Tile.Whole { path: p.clone(), crop: a.crop.clone() } for p in paths], captions: captions(paths), names: paths
+            out: out_file(a.out.clone() ?? "renders/sheet_custom.jpg", here)?, per_sheet: a.per_sheet, tile_width: a.width ?? 640, is_cropped: a.crop.is_some()
+        }
+        page.write(here)?
+        return
+    }
+    let mode = mode_of(a.words, here)?
+    check_video(a, mode, here)?
+    if mode is .Stills || mode is .Pairs {
+        let is_vs = mode is .Pairs
+        let _ = studio.tell(here, if is_vs { "Looking at the rendered ref-vs-ours stills" } else { "Looking at the rendered stills" })
+        let out: Option<str> = if a.out is .Some(name) { .Some(out_file(name, here)?) } else { .None }
+        finish(Stills { folder: "$here/renders", prefix: if is_vs { "vs_still_" } else { "still_" }, name: if is_vs { "sheet_vs_" } else { "sheet_" }, out, is_pairs: a.is_pairs }, "", here)?
+        return
+    }
+    let s = source_of(a, here)?
+    if mode is .Overview(_) || mode is .Frames(_) { review_video(a, s, mode, here)? } else { show_video(a, s, mode, here)? }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try { answer(std.os.args(), std.sys.Fs.resolve(".")?)?; 0 } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

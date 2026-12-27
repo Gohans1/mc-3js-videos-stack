@@ -19,10 +19,9 @@ import {
   describeMissingPythonDeps,
 } from "../review/qc.ts";
 import { mediaFixture } from "./media-fixture.mjs";
+import { MC } from "./mc.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const SHEET = join(REPO, "scripts/review/sheet.py");
-const DELIVER = join(REPO, "scripts/review/deliver.py");
 const SOUND = join(REPO, "dist/bin/sound.exe");
 const REAL_SOUND_SCRIPTS = join(REPO, ".claude/skills/real-sound/scripts");
 const media = mediaFixture();
@@ -75,14 +74,14 @@ test("sheet.py fixes display_size normalized crop and overview --grid rejection"
     const vid = join(dir, "renders/draft_video.mp4");
     media(vid, ["-f", "lavfi", "-i", "testsrc2=s=160x180:r=15:d=2", "-pix_fmt", "yuv420p"]);
 
-    const normGrid = spawnSync("python", [SHEET, vid, "frames", "0.5", "--grid", "40", "--crop", "0.1,0.1,0.8,0.8"], { cwd: dir, encoding: "utf8", timeout: 30_000 });
+    const normGrid = spawnSync(MC, ["sheet", vid, "frames", "0.5", "--grid", "40", "--crop", "0.1,0.1,0.8,0.8"], { cwd: dir, encoding: "utf8", timeout: 30_000 });
     expect(normGrid.status).toBe(0);
     expect(normGrid.stderr).not.toContain("NameError");
     const idxPath = /^index: (.+)$/m.exec(normGrid.stdout)?.[1]?.trim();
     expect(idxPath).toBeTruthy();
     expect(JSON.parse(readFileSync(idxPath!, "utf8")).entries[0].grid.crop).toEqual([16, 18, 144, 162]);
 
-    const ovGrid = spawnSync("python", [SHEET, vid, "overview", "--grid", "40", "--crop", "0.1,0.1,0.8,0.8"], { cwd: dir, encoding: "utf8", timeout: 20_000 });
+    const ovGrid = spawnSync(MC, ["sheet", vid, "overview", "--grid", "40", "--crop", "0.1,0.1,0.8,0.8"], { cwd: dir, encoding: "utf8", timeout: 20_000 });
     expect(ovGrid.status).toBe(2);
     expect(ovGrid.stderr).not.toContain("NameError");
   }), 60_000);
@@ -93,26 +92,26 @@ test("sheet.py supports video --out, space-separated frames, inclusive end, and 
     const vid = join(dir, "renders/draft_video.mp4");
     media(vid, ["-f", "lavfi", "-i", "testsrc2=s=160x180:r=15:d=2", "-pix_fmt", "yuv420p"]);
 
-    const spaceFrames = spawnSync("python", [SHEET, vid, "frames", "0.5", "1.5", "--out", "renders/out_frames"], { cwd: dir, encoding: "utf8", timeout: 30_000 });
+    const spaceFrames = spawnSync(MC, ["sheet", vid, "frames", "0.5", "1.5", "--out", "renders/out_frames"], { cwd: dir, encoding: "utf8", timeout: 30_000 });
     expect(spaceFrames.status).toBe(0);
     expect(JSON.parse(readFileSync(join(dir, "renders/out_frames/index.json"), "utf8")).entries.map((e: { requestedTime: number }) => e.requestedTime)).toEqual([0.5, 1.5]);
 
-    const videoOut = spawnSync("python", [SHEET, vid, "0.5,2", "--out", "renders/custom/video_sheet.jpg"], { cwd: dir, encoding: "utf8", timeout: 30_000 });
+    const videoOut = spawnSync(MC, ["sheet", vid, "0.5,2", "--out", "renders/custom/video_sheet.jpg"], { cwd: dir, encoding: "utf8", timeout: 30_000 });
     expect(videoOut.status).toBe(0);
     expect(existsSync(join(dir, "renders/custom/video_sheet.jpg"))).toBe(true);
 
-    const ovImgOut = spawnSync("python", [SHEET, vid, "overview", "0-2/2", "--out", "renders/ov_out.png"], { cwd: dir, encoding: "utf8", timeout: 30_000 });
+    const ovImgOut = spawnSync(MC, ["sheet", vid, "overview", "0-2/2", "--out", "renders/ov_out.png"], { cwd: dir, encoding: "utf8", timeout: 30_000 });
     expect(ovImgOut.status).toBe(0);
     expect(existsSync(join(dir, "renders/ov_out.png"))).toBe(true);
 
     const spanVid = join(dir, "renders/span_10-12.mp4");
     media(spanVid, ["-f", "lavfi", "-i", "color=c=blue:s=160x90:r=15:d=2", "-pix_fmt", "yuv420p"]);
-    const hintRes = spawnSync("python", [SHEET, spanVid, "frames", "0.5"], { cwd: dir, encoding: "utf8", timeout: 20_000 });
+    const hintRes = spawnSync(MC, ["sheet", spanVid, "frames", "0.5"], { cwd: dir, encoding: "utf8", timeout: 20_000 });
     expect(hintRes.status).toBe(2);
     expect(hintRes.stderr).toContain("clip-relative seconds");
     expect(hintRes.stderr).toContain("+10");
 
-    const tsHintRes = spawnSync("python", [SHEET, spanVid, "0.5"], { cwd: dir, encoding: "utf8", timeout: 20_000 });
+    const tsHintRes = spawnSync(MC, ["sheet", spanVid, "0.5"], { cwd: dir, encoding: "utf8", timeout: 20_000 });
     expect(tsHintRes.status).toBe(2);
     expect(tsHintRes.stderr).toContain("clip-relative seconds");
   }), 60_000);
@@ -311,7 +310,7 @@ test("deliver.py prints credits reminder and real-sound master.py/mux.mjs harden
       "-use_editlist",
       "0",
     ]);
-    const delRes = spawnSync("python", [DELIVER, vid], {
+    const delRes = spawnSync(MC, ["deliver", vid], {
       cwd: dir,
       encoding: "utf8",
       timeout: 60_000,

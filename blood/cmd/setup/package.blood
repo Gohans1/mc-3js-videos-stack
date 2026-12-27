@@ -1,0 +1,16 @@
+/// `mc setup` and its steps, the check of a machine, and the vault's archives.
+Package {
+    name: "setup"
+    entry: "setup.main"
+    deps: [
+        Dep { name: "archives", source: .Path { path: "../../lib/archives" } },
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "blender", source: .Path { path: "../../lib/blender" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "unpack", source: .Path { path: "../../lib/unpack" } },
+        Dep { name: "vault", source: .Path { path: "../../lib/vault" } },
+        Dep { name: "web", source: .Path { path: "../../lib/web" } },
+    ]
+}

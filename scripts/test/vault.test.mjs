@@ -9,15 +9,13 @@ import {
   rmSync,
   rmdirSync,
   symlinkSync,
-  utimesSync,
-  writeFileSync,
+    writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { zipSync, unzipSync } from "fflate";
-import { buildSoundVault, syncSoundVaultPeaks } from "../build_sound_vault.mjs";
 import { slimJar } from "../mc/slim_jar.mjs";
 import { parseDotEnv } from "../vault.mjs";
 import { openSound } from "../../packages/live-studio/src/sound.mjs";
@@ -42,7 +40,7 @@ const linkFixture = (t) => {
       rmdirSync(join(root, "packages"));
     } catch {}
   });
-  for (const f of ["link.ts", "vault.mjs", "fetch_mixkit.mjs", "download.mjs"]) {
+  for (const f of ["link.ts", "vault.mjs"]) {
     if (existsSync(join(SCRIPTS, f))) copyFileSync(join(SCRIPTS, f), join(root, "scripts", f));
   }
   writeFileSync(
@@ -120,7 +118,7 @@ test("link leaves real-film films without Minecraft vault copies", (t) => {
   assert.equal(existsSync(join(root, "films/photoreal/assets/public/mc")), false);
 });
 
-test("fetch_mixkit fails cleanly on 404 and overwrites invalid HTML responses with valid WAV", async (t) => {
+test("fetch:sfx fails cleanly on 404 and overwrites invalid HTML responses with valid WAV", async (t) => {
   const f = linkFixture(t);
   let mode = "404";
   const wav = Buffer.alloc(48);
@@ -158,9 +156,13 @@ test("fetch_mixkit fails cleanly on 404 and overwrites invalid HTML responses wi
     join(f.root, "scripts/sfx-catalogue.json"),
     JSON.stringify({ sounds: [{ id: "test", file_url: `http://127.0.0.1:${addr.port}/sound.wav` }] }),
   );
+  writeFileSync(join(f.root, "workspace.blood"), "");
+  mkdirSync(join(f.root, "dist/bin"), { recursive: true });
+  const program = join(f.root, "dist/bin/sound_vault.exe");
+  copyFileSync(join(REPO_ROOT, "dist/bin/sound_vault.exe"), program);
   const runFetch = () =>
     new Promise((done, reject) => {
-      const child = spawn(process.execPath, [join(f.root, "scripts/fetch_mixkit.mjs")], {
+      const child = spawn(program, ["mixkit"], {
         cwd: f.root,
         env: { ...process.env, MC_VAULT_ROOT: join(f.root, "vault") },
       });
@@ -202,64 +204,6 @@ test("slimJar strips .class/META-INF, writes stored zip + .br, and detects corru
 
   writeFileSync(jarPath, Buffer.from("not-a-zip"));
   assert.throws(() => slimJar({ mcDir: dir, force: true }));
-});
-
-test("buildSoundVault builds Earshot bank, catalogue sounds, rejects excluded, and syncSoundVaultPeaks detects same-size mtime change", async (t) => {
-  const dir = mkTemp(t, "vault-sound-");
-  const local = join(dir, "vault");
-  const bank = join(local, "tools/earshot/earshot/forge");
-  mkdirSync(join(dir, "scripts"), { recursive: true });
-  mkdirSync(bank, { recursive: true });
-  writeFileSync(join(bank, "bank.py"), "local bank fixture");
-  writeFileSync(join(dir, "scripts/sfx-catalogue.json"), JSON.stringify({ sounds: [] }));
-  writeFileSync(
-    join(dir, "scripts/render_earshot_bank.py"),
-    [
-      "import json, sys",
-      "from pathlib import Path",
-      "assert (Path(sys.argv[1]) / 'earshot/forge/bank.py').read_text() == 'local bank fixture'",
-      "print(json.dumps({'sources': {'local-bank': {'title': 'Local bank', 'license': 'CC0 1.0'}}, 'rendered': 1, 'reused': 0}))",
-    ].join("\n"),
-  );
-  await buildSoundVault({
-    root: dir,
-    local,
-    external: join(dir, "external"),
-    skipBgm: true,
-    skipFreesound: true,
-    log: () => {},
-  });
-  const sources = JSON.parse(readFileSync(join(local, "sound/SOURCES.json"), "utf8"));
-  assert.equal(sources["local-bank"]?.title, "Local bank");
-
-  const wavPath = join(local, "sound/sfx/hit.wav");
-  mkdirSync(join(local, "sound/sfx"), { recursive: true });
-  const writeTone = (amp, mtimeSec) => {
-    const n = 800;
-    const buf = Buffer.alloc(44 + n * 2);
-    buf.write("RIFF", 0);
-    buf.writeUInt32LE(36 + n * 2, 4);
-    buf.write("WAVEfmt ", 8);
-    buf.writeUInt32LE(16, 16);
-    buf.writeUInt16LE(1, 20);
-    buf.writeUInt16LE(1, 22);
-    buf.writeUInt32LE(8000, 24);
-    buf.writeUInt32LE(16000, 28);
-    buf.writeUInt16LE(2, 32);
-    buf.writeUInt16LE(16, 34);
-    buf.write("data", 36);
-    buf.writeUInt32LE(n * 2, 40);
-    for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(amp * 32000), 44 + i * 2);
-    writeFileSync(wavPath, buf);
-    utimesSync(wavPath, new Date(mtimeSec * 1000), new Date(mtimeSec * 1000));
-  };
-  writeTone(0.2, 1_700_000_000);
-  syncSoundVaultPeaks(join(local, "sound"));
-  const p1 = JSON.parse(readFileSync(join(local, "sound/PEAKS.json"), "utf8"));
-  writeTone(0.8, 1_700_000_010);
-  syncSoundVaultPeaks(join(local, "sound"));
-  const p2 = JSON.parse(readFileSync(join(local, "sound/PEAKS.json"), "utf8"));
-  assert.notDeepEqual(p1, p2);
 });
 
 test("openSound resolves vault SOURCES metadata and parseDotEnv preserves pre-set overrides & quotes", (t) => {

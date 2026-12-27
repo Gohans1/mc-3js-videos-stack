@@ -1,0 +1,107 @@
+/// Finds the prose comments: oxlint reads JavaScript and TypeScript, Python reads Python, `css.blood` reads CSS.
+namespace comments
+
+const JS_TAILS: Vec<str> = [".js", ".mjs", ".cjs", ".jsx", ".ts", ".mts", ".cts", ".tsx"]
+const PY_TAILS: Vec<str> = [".py"]
+const CSS_TAILS: Vec<str> = [".css"]
+
+/// Comments that stand together: one block comment, or line comments below each other.
+priv struct Block {
+    file: str
+    line: u64
+    end: u64
+    tokens: u64
+    /// Lines the file loses with it.
+    shed: u64
+    /// Whether code stands on the same line.
+    trailing: bool
+    kind: str
+    text: str
+    /// Bytes in the text without its byte order mark; not known for Python.
+    start: u64 = 0
+    stop: u64 = 0
+    /// As the reader told it, for what takes it out.
+    raw: std.json.Value = .Null
+}
+
+pub struct Source {
+    file: str
+    /// `py` or `css`; empty for what oxlint reads.
+    lang: str
+    loc: u64
+    /// Prose comments and those that speak to a tool.
+    tokens: u64
+    directives: u64
+    blocks: Vec<Block>
+    /// The code without its comments, as oxlint reads it.
+    hash: str = ""
+}
+
+pub fn Source.shed(s: Source) -> u64 { let n: u64 = 0; for b in s.blocks { n += b.shed }; n }
+
+priv fn count(v: std.json.Value, key: str) -> u64 { js.json.whole(v, key) ?? 0 }
+priv fn text(v: std.json.Value, key: str) -> str { js.json.str(v, key) ?? "" }
+
+priv fn block_of(file: str, v: std.json.Value) -> Block {
+    Block {
+        file: file.clone(), line: count(v, "line"), end: count(v, "end"), tokens: count(v, "tokens"), shed: count(v, "shedLines")
+        trailing: js.json.get(v, "trailing") is .Bool(true), kind: text(v, "kind"), text: text(v, "text"), start: count(v, "start"), stop: count(v, "stop"), raw: v.clone()
+    }
+}
+
+priv fn blocks_of(file: str, v: std.json.Value) -> Vec<Block> {
+    if js.json.get(v, "blocks") is .List { items } { [block_of(file, items.get(i)) for i in 0..items.len()] } else { [] }
+}
+
+/// What oxlint tells about `targets`; offsets are still JavaScript's.
+priv fn read_js(w: Work, root: str, targets: Vec<str>, mode: str, passes_over: bool) -> oxlint.Ran
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.Malformed, std.sys.IoError }
+{
+    let looks = oxlint.Scope { root: root.clone(), tails: [] }
+    let wanted: Vec<str> = []
+    for t in targets {
+        let rel = oxlint.told(root, js.path.resolve(root, t))
+        if passes_over && looks.is_ignored(rel) { continue }
+        wanted.push(if rel.is_empty() { "." } else { rel })
+    }
+    oxlint.run(oxlint.Job {
+        repo: w.repo.clone(), root: root.clone(), plugin: "oxlint-comments-extract.mjs", rule: "mc-comments-extract/extract", ignores: if passes_over { oxlint.IGNORES.clone() } else { [] }
+        targets: wanted, per_call: 200, out: "MC_COMMENTS_EXTRACT_OUT", env: [("MC_COMMENTS_EXTRACT_MODE", mode.clone()), ("MC_COMMENTS_ROOT", root.clone())]
+    })?
+}
+
+priv fn js_sources(w: Work, targets: Vec<str>, mode: str, passes_over: bool) -> Vec<Source>
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, std.Malformed, std.sys.IoError }
+{
+    let ran = read_js(w, w.root, targets, mode, passes_over)?
+    if ran.code != 0 { fail stop(if ran.said.is_empty() { "oxlint extract failed" } else { ran.said }) }
+    [Source {
+        file: text(r, "file"), lang: "", loc: count(r, "totalLines"), tokens: count(r, "proseTokens"), directives: count(r, "directiveCount"), blocks: blocks_of(text(r, "file"), r), hash: text(r, "verifyHash")
+    } for r in ran.records]
+}
+
+priv fn css_sources(w: Work, paths: Vec<str>) -> Vec<Source> needs { std.sys.Fs } fails { args.Halt, std.Malformed, std.sys.IoError } {
+    let out: Vec<Source> = []
+    for path in paths {
+        let file = oxlint.told(w.root, path)
+        let css = read_css(bare(files.read(path)?), file) catch { BadCss { why } => fail stop("css comment scan failed: $file: $why"), _ => ? }
+        out.push(css.source)
+    }
+    out
+}
+
+/// Every source under `targets`: first what oxlint reads, then Python, then CSS.
+priv fn sources(w: Work, targets: Vec<str>) -> Vec<Source>
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, std.Malformed, std.sys.IoError }
+{
+    let out: Vec<Source> = []
+    if !(oxlint.Scope { root: w.root.clone(), tails: JS_TAILS.clone() }).files(targets).is_empty() { out.append_move(js_sources(w, targets, "comments", true)?) }
+    out.append_move(py_sources(w, (oxlint.Scope { root: w.root.clone(), tails: PY_TAILS.clone() }).files(targets))?)
+    out.append_move(css_sources(w, (oxlint.Scope { root: w.root.clone(), tails: CSS_TAILS.clone() }).files(targets))?)
+    out
+}
+
+const MARK: str = "\u{feff}"
+
+/// A text without its byte order mark.
+priv fn bare(text: str) -> str { if text.starts_with(MARK) { text[MARK.len()..].clone() } else { text.clone() } }

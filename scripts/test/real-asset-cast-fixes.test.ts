@@ -22,7 +22,6 @@ import { encodeKtx2Fallback } from "../real-asset/compress.ts";
 import { slimModel } from "../real-asset/glb.ts";
 import { parseJsonSafe, partPath } from "../real-asset/atomic.ts";
 import { modelParts } from "../real-asset/parts.ts";
-import { runMachineCheck } from "../setup_check.ts";
 import { findUnusedFilmAssets, usedCredits } from "./fixtures/film-assets";
 import { MC } from "./mc";
 
@@ -237,7 +236,7 @@ describe("real-asset CLI credits, unused/prune, format fallback & exit codes", (
   });
 });
 
-describe("real-cast, find, asset, vault, setup_check & new_film fixes", () => {
+describe("real-cast, find, asset, vault & new_film fixes", () => {
   it("exits 2 on real-cast usage error", () => {
     const usage = spawnSync(MC, ["real-cast", "--bogus-flag-xyz"], {
       cwd: REPO_ROOT,
@@ -298,26 +297,5 @@ describe("real-cast, find, asset, vault, setup_check & new_film fixes", () => {
       { cwd: REPO_ROOT, encoding: "utf8", windowsHide: true },
     );
     if (!nodeVault.error) expect(nodeVault.status).toBe(0);
-
-    const fakeRepo = makeTempDir("ra-chk-");
-    mkdirSync(join(fakeRepo, ".venv", "Scripts"), { recursive: true });
-    writeFileSync(join(fakeRepo, ".venv", "Scripts", "python.exe"), "");
-    const report = runMachineCheck({
-      profile: "real-film",
-      repoRoot: fakeRepo,
-      vaultRoot: join(fakeRepo, "vault"),
-      externalRoot: join(fakeRepo, "ext"),
-      homeDir: fakeRepo,
-      probeTool: (name) =>
-        name === "python"
-          ? { path: "C:/Python/python.exe", version: "3.14.0", exitCode: 0 }
-          : { path: `/bin/${name}`, version: "1.0", exitCode: 0 },
-      probePythonModules: (py) =>
-        py.includes(".venv")
-          ? { cv2: true, numpy: true, scipy: false, scenedetect: true, PIL: false, librosa: false, soundfile: false }
-          : { cv2: false, numpy: true, scipy: true, librosa: true, soundfile: true, PIL: true, scenedetect: false },
-    });
-    const qcCheck = report.sections.core.find((c) => c.id === "python-qc-modules");
-    expect(qcCheck?.status).toBe("fail");
   });
 });

@@ -1,0 +1,9 @@
+namespace ffmpeg
+
+/// `loudness` of one sound track, by its stream index in the file.
+pub fn track_loudness(path: str, index: u64) -> Loudness needs { std.sys.Clock, std.sys.Process } fails { NoLevel } {
+    let words: Vec<str> = [w.clone() for w in QUIET]
+    words.append_move(["-nostats", "-i", path.clone(), "-map", "0:$index", "-af", "ebur128=peak=true", "-f", "null", "-"])
+    let done = try { run("ffmpeg", words, 600)? } catch { f => fail no_level("ebur128", path, f) }
+    summary(done.said, path)?
+}

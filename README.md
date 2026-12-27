@@ -8,8 +8,8 @@ Follow [INSTALL.md](INSTALL.md) (or run `bun run skills get core --ref setup` fo
 
 ```bash
 uv pip install --system -r scripts/requirements.txt
-bun run setup --profile real-film
-bun run setup:check --profile real-film --json
+bun run setup
+bun run setup:check --json
 bun run new-film <name>
 ```
 

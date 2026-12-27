@@ -1,0 +1,99 @@
+/// Which files a check of the source looks at.
+namespace oxlint
+
+/// Files that are not ours to judge, as oxlint reads it. `is_ignored` says the same.
+const IGNORES: Vec<str> = ["**/node_modules/**", "vault/**", "**/renders/**", "**/chunks/**", "**/demo/**", "**/test/fixtures/**", "films/**", "**/.venv/**"]
+const SKIPPED: Vec<str> = ["node_modules", "renders", "chunks", "demo", ".venv", ".git"]
+
+/// Where a check looks.
+pub struct Scope {
+    /// The folder paths are told from.
+    root: str
+    /// The ends of the names it wants, in small letters.
+    tails: Vec<str>
+    /// More folders to pass over, wherever they are.
+    skipped: Vec<str> = []
+}
+
+/// Whether `rel`, told from the root, is not ours to judge.
+pub fn Scope.is_ignored(s: Scope, rel: str) -> bool {
+    let parts = js.path.posix(rel).split("/")
+    if parts[0] == "vault" || parts[0] == "films" { return true }
+    for i in 0..parts.len() {
+        if SKIPPED.any({ w => w == parts[i] }) || s.skipped.contains(parts[i]) { return true }
+        if i > 0 && parts[i] == "fixtures" && parts[i - 1] == "test" { return true }
+    }
+    false
+}
+
+/// `path` as told from the root, with forward slashes; empty for the root.
+pub fn told(root: str, path: str) -> str { js.path.posix(js.path.relative(root, path)) }
+
+/// Whether `path` is `root` or lies in it.
+pub fn is_inside(root: str, path: str) -> bool {
+    let (a, b) = (std.text.lower(js.path.posix(root)), std.text.lower(js.path.posix(path)))
+    a == b || b.starts_with(if a.ends_with("/") { a } else { "$a/" })
+}
+
+/// The files `targets` name or hold, sorted. A link that leads out of the root is not followed, and a file is seen once.
+pub fn Scope.files(s: Scope, targets: Vec<str>) -> Vec<str> needs { std.sys.Fs } {
+    let real = std.sys.Fs.resolve(s.root) ?? return []
+    let (found, seen): (Vec<str>, Set<str>) = ([], Set.new())
+    let open: Vec<str> = [js.path.resolve(s.root, t) for t in targets]
+    while !open.is_empty() {
+        let path = open.pop() ?? break
+        if s.is_ignored(told(s.root, path)) { continue }
+        let own = std.sys.Fs.resolve(path) ?? continue
+        if !is_inside(real, own) || seen.contains(own) { continue }
+        let stat = (try std.sys.Fs.stat(own)).ok() ?? continue
+        seen.insert(own)
+        if stat.kind is .Dir {
+            let inside = std.sys.Fs.list(path) ?? []
+            for e in inside { if !(e.kind is .File) || s.wants(e.name) { open.push(js.path.join(path, e.name)) } }
+        } else if stat.kind is .File && s.wants(path) { found.push(path) }
+    }
+    found.sort()
+    found
+}
+
+priv fn Scope.wants(s: Scope, name: str) -> bool { let low = std.text.lower(name); s.tails.any { t => low.ends_with(t) } }
+
+/// Whether `rel` is one of `targets` or lies in one.
+pub fn is_under(root: str, targets: Vec<str>, rel: str) -> bool {
+    for t in targets {
+        let at = told(root, js.path.resolve(root, t))
+        if at.is_empty() || at == "." || rel == at || rel.starts_with("$at/") { return true }
+    }
+    false
+}
+
+/// The part of the repository a report puts `rel` under: a package, a folder of `.claude`, or the first folder.
+pub fn area(rel: str) -> str {
+    let parts = rel.split("/")
+    if (parts[0] == "packages" || parts[0] == ".claude") && parts.len() > 1 && !parts[1].is_empty() { return "${parts[0]}/${parts[1]}" }
+    if parts[0].is_empty() { "." } else { parts[0].clone() }
+}
+
+test "films, vault, renders and fixtures are not looked at" {
+    let s = Scope { root: "C:/r", tails: [".ts"], skipped: ["__fixtures__"] }
+    for rel in ["vault/a.ts", "films/x/a.ts", "packages/a/node_modules/b.ts", "packages/a/test/fixtures/b.ts", "a\\renders\\b.ts", "a/__fixtures__/b.ts"] { assert s.is_ignored(rel) }
+    for rel in ["packages/a/b.ts", "scripts/vault/a.ts", "packages/a/fixtures/b.ts", "scripts/films.ts", ""] { assert !s.is_ignored(rel) }
+}
+
+test "files are found once, sorted, whatever names them" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-oxlint-")?
+        defer box.close_quiet()
+        let root = js.path.join(box.path(), "repo")
+        for folder in ["packages/a/node_modules", "packages/b"] { std.sys.Fs.make_dir_all(js.path.join(root, folder))? }
+        for file in ["packages/b/z.TS", "packages/a/x.ts", "packages/a/x.css", "packages/a/node_modules/y.ts"] { std.sys.write_text(js.path.join(root, file), "")? }
+        let s = Scope { root: root.clone(), tails: [".ts"] }
+        let found = [told(root, f) for f in s.files(["packages", "packages/a", "packages/a/x.ts", "gone"])]
+        assert found == ["packages/a/x.ts", "packages/b/z.TS"]
+    }
+}
+
+test "a report puts a file under its package" {
+    assert area("packages/film-kit/src/a.ts") == "packages/film-kit" && area(".claude/hooks/a.ts") == ".claude/hooks" && area("scripts/a.ts") == "scripts"
+    assert is_under("C:/r", ["packages/a"], "packages/a/b.ts") && !is_under("C:/r", ["packages/a"], "packages/ab.ts") && is_under("C:/r", ["."], "x.ts")
+}

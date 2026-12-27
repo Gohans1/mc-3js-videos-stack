@@ -29,7 +29,7 @@ pub fn ending_of(head: [u8]) -> str {
 pub fn lay(root: str, pictures: Vec<Picture>, out: str) -> Vec<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Failed, std.sys.IoError } {
     if pictures.is_empty() { return [] }
     std.sys.Fs.make_dir_all(out)?
-    let words: Vec<str> = [js.path.join(root, "scripts/review/sheet.py")]
+    let words: Vec<str> = []
     for one in pictures {
         let name = js.path.name(one.path)
         let ending = std.text.lower(name[name.rfind(".") ?? name.len()..])
@@ -43,9 +43,9 @@ pub fn lay(root: str, pictures: Vec<Picture>, out: str) -> Vec<str> needs { std.
         words.push(copy)
     }
     for word in ["--out", "sheet.jpg", "--per-sheet", "12"] { words.push(word.clone()) }
-    let cmd = std.sys.Command { program: "python", args: words, cwd: out.clone(), stdout: .Capture, stderr: .Capture, timeout_ns: 120000000000 }
+    let cmd = std.sys.Command { program: js.path.join(root, "dist/bin/sheet.exe"), args: words, cwd: out.clone(), stdout: .Capture, stderr: .Capture, timeout_ns: 120000000000 }
     let done = std.sys.Process.run_status(cmd)?
-    if !(done.status is .Code { code: 0 }) { fail Failed { why: "sheet.py: ${done.stderr}" } }
+    if !(done.status is .Code { code: 0 }) { fail Failed { why: "sheet: ${done.stderr}" } }
     [js.path.join(out, entry.name) for entry in files.list(out)? if is_sheet(entry.name)]
 }
 

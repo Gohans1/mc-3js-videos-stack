@@ -168,7 +168,7 @@ const GROUPS = [
       doctor:
         "React Doctor source diagnostics (advisory, 120s budget); --json for structured results",
       verify: "lint and typecheck together",
-      lint: "oxlint, comments.mjs ratchet --check, and test-guard.mjs ratchet --check",
+      lint: "oxlint, comments ratchet --check, and test:guard ratchet --check",
       "test:guard":
         "audit and ratchet test file quality and <= 500 LOC ceiling (repo root)",
       comments:

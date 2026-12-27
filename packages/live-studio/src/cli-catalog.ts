@@ -5205,46 +5205,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     ],
   },
   {
-    id: "sound:render-earshot-bank",
-    label: "sound:render-earshot-bank",
-    category: "sound",
-    summary:
-      "Render Earshot's 252 DSP sound-bank recipes into vault/sound/sfx/<category>/*.wav (48 kHz PCM16).",
-    runner: "python-file",
-    target: "scripts/render_earshot_bank.py",
-    cwdModes: ["root"],
-    args: [
-      {
-        key: "earshotDir",
-        label: "Earshot Repo Dir",
-        type: "string",
-        required: true,
-        placeholder: "../earshot",
-      },
-      {
-        key: "vaultSoundDir",
-        label: "Vault Sound Dir",
-        type: "string",
-        required: true,
-        placeholder: "vault/sound",
-      },
-    ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
-      confirm: {
-        mode: "always",
-        message:
-          "Renders Earshot's 252 DSP bank WAVs into <vaultSoundDir>/sfx/<category>/.",
-      },
-      outputsHint:
-        "Prints JSON render counts + sources map and writes vault/sound/sfx/*.wav",
-    },
-  },
-  {
     id: "sound:mc-peaks",
     label: "sound:mc-peaks",
     category: "sound",
@@ -5607,7 +5567,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       cancellable: true,
       helpMode: "flag",
       outputsHint:
-        "add copies the video into references/ (an H.264 copy beside the untouched source when needed). timecode writes an H.264 review copy with a bottom timecode strip. sidebyside writes a synced REF/OURS MP4 with a shared timecode. frames uses the same alignment to write JPEGs (15 fps by default) and upload lists. From the CLI, reference frames --relist <list.txt> splits a saved list without decoding video. --range cuts sidebyside or frames to one film-time window. solve writes solve.json and sheet.jpg to renders/reference/solve/<shot>/run-*; --write replaces the shot's span in the camera timeline. In a fresh run-* folder, inspect writes index.json, raw captions and frames, and study/compare write JSON and Markdown reports. After bun run media setup camera, compare adds Look per shot (camera and subject motion, brightness, warmth and focus). URL inspection uses yt-dlp. No speech models or paid AI.",
+        "add copies the video into references/ (an H.264 copy beside the untouched source when needed). timecode writes an H.264 review copy with a bottom timecode strip. sidebyside writes a synced REF/OURS MP4 with a shared timecode. frames uses the same alignment to write JPEGs (15 fps by default) and upload lists. From the CLI, reference frames --relist <list.txt> splits a saved list without decoding video. --range cuts sidebyside or frames to one film-time window. solve writes solve.json and sheet.jpg to renders/reference/solve/<shot>/run-*; --write replaces the shot's span in the camera timeline. In a fresh run-* folder, inspect writes index.json, raw captions and frames, and study/compare write JSON and Markdown reports. compare adds Look per shot (camera and subject motion, brightness, warmth and focus). URL inspection uses yt-dlp. No speech models or paid AI.",
     },
   },
   {
@@ -7159,20 +7119,11 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "setup",
     category: "setup",
     summary:
-      "Machine bootstrap: --profile real-film installs deps, chrome-headless-shell, optics, real-film shelf, and verifies with setup:check; default/minecraft runs bun install, setup:vault, and link.",
+      "Machine bootstrap: installs deps, chrome-headless-shell, optics, the real-film shelf and the sound vault, and verifies with setup:check.",
     runner: "bun-script",
     target: "setup",
     cwdModes: ["root"],
     flags: [
-      {
-        key: "--profile",
-        flag: "--profile",
-        label: "Setup Profile",
-        type: "enum",
-        options: ["real-film", "minecraft", "full"],
-        tier: "common",
-        hint: "Choose real-film, minecraft, or full; omit for legacy setup:vault + link flow.",
-      },
       {
         key: "--vault-zip",
         flag: "--vault-zip",
@@ -7193,7 +7144,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         multiStyle: "repeat",
         tier: "common",
         placeholder: "D:/mc-films-vault-real.zip",
-        hint: "Restore externalRoot/real + vault/tools/mpfb from bun run pack:vault --part real (use with --profile real-film or full).",
+        hint: "Restore externalRoot/real + vault/tools/mpfb from bun run pack:vault --part real.",
       },
       {
         key: "--sound-zip",
@@ -7222,20 +7173,11 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "setup:check",
     category: "setup",
     summary:
-      "Verify machine binaries, Python packages, Chrome, vault directories, and API keys for a setup profile.",
+      "Verify machine binaries, Python packages, Chrome, vault directories, and API keys.",
     runner: "bun-script",
     target: "setup:check",
     cwdModes: ["root"],
     flags: [
-      {
-        key: "--profile",
-        flag: "--profile",
-        label: "Profile",
-        type: "enum",
-        options: ["real-film", "minecraft", "full"],
-        tier: "common",
-        hint: "Profile to verify (default: real-film).",
-      },
       {
         key: "--json",
         flag: "--json",

@@ -1,0 +1,380 @@
+/// `overview` and `frames`: pictures in a folder of their own, with an index of what each one is.
+namespace sheet
+
+/// A tile of the overview fits into this square.
+const TILE: pictures.Size = pictures.Size { width: 320, height: 320 }
+const LINE: canvas.Color = canvas.Color { r: 255, g: 255, b: 255 }
+const MARK: canvas.Color = canvas.Color { r: 255, g: 255, b: 0 }
+
+/// `--grid` and `--crop` on frames.
+priv struct Grid { step: Option<u64>, box: canvas.Box }
+
+pub struct Job {
+    ours: Reel
+    /// Where the clock stands at the file's second 0.
+    start: f64
+    clock: Clock
+    is_overview: bool
+    times: Vec<f64>
+    /// `--vs`: the reference beside each picture, at the same second of its own file.
+    reference: Option<str>
+    grid: Option<Grid>
+    is_exact: bool
+}
+
+/// The reference's part of an entry.
+priv struct Beside { frame: Option<str>, pick: u64, second: f64 }
+
+/// One picture asked for, filled in as the work goes on.
+priv struct Entry {
+    asked: f64
+    file: str
+    /// The sheet and the cell on it, for the overview.
+    sheet: str = ""
+    cell: u64 = 0
+    beside_file: str = ""
+    pick: Option<u64> = .None
+    seek: Option<f64> = .None
+    aspect: Option<pictures.Ratio> = .None
+    /// The file second of the picture that was decoded.
+    decoded: Option<f64> = .None
+    reference: Option<Beside> = .None
+    shot: Option<u64> = .None
+    line: Option<Line> = .None
+}
+
+pub struct Index { job: Job, context: Context, entries: Vec<Entry>, folder: str, film_end: f64, is_complete: bool = false }
+
+priv fn text(s: str) -> std.json.Value { .Str(s.clone()) }
+priv fn raw(shown: str) -> std.json.Value { std.json.Value.parse(shown) ?? std.json.Value.Null }
+priv fn float(x: f64) -> std.json.Value { raw(py.number(x)) }
+priv fn texts(all: Vec<str>) -> std.json.Value { raw(std.json.encode(all)) }
+priv fn box_json(b: canvas.Box) -> std.json.Value { raw("[${box_text(b)}]") }
+
+priv fn Grid.json(g: Grid) -> std.json.Value {
+    let out = std.json.object()
+    out.push("step", if g.step is .Some(n) { raw("$n") } else { .Null })
+    out.push("crop", box_json(g.box))
+    out.finish()
+}
+
+/// The command that shows this picture alone.
+priv fn Job.again(j: Job, second: f64) -> Vec<str> {
+    let out: Vec<str> = ["bun", "run", "sheet", j.ours.video.clone(), "frames", pictures.second_text(second), "--start", pictures.second_text(j.start)]
+    if j.reference is .Some(file) { out.append_move(["--vs", file.clone()]) }
+    if j.grid is .Some(g) {
+        if g.step is .Some(n) { out.append_move(["--grid", "$n"]) }
+        out.append_move(["--crop", box_text(g.box)])
+    }
+    if j.is_exact { out.push("--exact-frames") }
+    out
+}
+
+priv fn argv_json(words: Vec<str>) -> std.json.Value { let out = std.json.object(); out.push("argv", texts(words)); out.finish() }
+
+priv fn Index.entry(x: Index, e: Entry) -> str {
+    let out = std.json.object()
+    out.push("requestedTime", float(e.asked))
+    let commands = std.json.object()
+    commands.push("frames", argv_json(x.job.again(e.asked)))
+    if e.asked < x.film_end { commands.push("at", argv_json(["bun", "run", "at", pictures.second_text(e.asked)])) }
+    out.push("commands", commands.finish())
+    if x.job.is_overview {
+        out.push("sheet", text(e.sheet))
+        out.push("cell", raw("${e.cell}"))
+    } else {
+        out.push("frame", text(e.file))
+        if x.job.grid is .Some(g) { if g.step.is_some() { out.push("grid", g.json()) } else { out.push("crop", box_json(g.box)) } }
+        if x.job.reference.is_some() { out.push("vs", text(e.beside_file)) }
+    }
+    if e.seek is .Some(t) { out.push("seekTime", float(t)) }
+    if x.job.is_exact { if e.pick is .Some(n) { out.push("exactFrame", raw("$n")) } }
+    if e.decoded is .Some(t) {
+        out.push("sampleAspectRatio", if e.aspect is .Some(shape) { text(shape.text()) } else { .Null })
+        out.push("sourceTime", float(t))
+        if x.job.reference.is_some() { out.push("reference", x.beside(e.reference)) }
+        out.push("time", float(x.job.start + t))
+        if e.shot is .Some(n) { out.push("shot", raw("$n")) }
+        if e.line is .Some(l) {
+            let words = std.json.object()
+            words.push("text", text(l.text))
+            words.push("s", l.from.clone())
+            words.push("e", l.to.clone())
+            out.push("narration", words.finish())
+        }
+    }
+    std.json.encode(out.finish())
+}
+
+priv fn Index.beside(x: Index, b: Option<Beside>) -> std.json.Value {
+    let .Some(r) = b else { return std.json.Value.Null }
+    let out = std.json.object()
+    if r.frame is .Some(file) {
+        out.push("frame", text(file))
+        if x.job.is_exact { out.push("exactFrame", raw("${r.pick}")) }
+    }
+    out.push("sourceTime", float(r.second))
+    out.finish()
+}
+
+priv fn Context.json(c: Context) -> std.json.Value {
+    let out = std.json.object()
+    out.push("status", text(c.status))
+    out.push("reason", text(c.reason))
+    out.push("basis", text("current timeline at requestedTime, not verified encoded audio"))
+    out.push("shots", text(c.shots.clone() ?? "unavailable"))
+    if c.is_fresh {
+        out.push("timeline", text("fresh"))
+        if c.shots.is_some() { out.push("cutStatus", text(c.cut_status)) } else { out.push("shotReason", text(c.shot_reason)) }
+    }
+    out.finish()
+}
+
+pub fn Index.path(x: Index) -> str { js.path.join(x.folder, "index.json") }
+
+pub fn Index.save(x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let j = x.job
+    let b = j.ours.b
+    let source = std.json.object()
+    source.push("path", text(j.ours.video))
+    source.push("start", raw(js.number(j.start)))
+    source.push("clock", text(j.clock.word()))
+    source.push("pictureFrom", float(py.round(j.start + b.first, 9)))
+    source.push("pictureTo", float(j.start + b.stop))
+    source.push("duration", float(b.stop - b.first))
+    source.push("width", raw("${b.width}"))
+    source.push("height", raw("${b.height}"))
+    let out = std.json.object()
+    out.push("complete", .Bool(x.is_complete))
+    out.push("mode", text(if j.is_overview { "overview" } else { "frames" }))
+    out.push("exactFrames", .Bool(j.is_exact))
+    out.push("source", source.finish())
+    out.push("context", x.context.json())
+    if j.reference is .Some(file) {
+        let r = std.json.object()
+        r.push("path", text(file))
+        r.push("clock", text("file"))
+        out.push("reference", r.finish())
+    } else { out.push("reference", .Null) }
+    out.push("entries", raw("[${std.text.join([x.entry(e) for e in x.entries], ",")}]"))
+    let shown = py.dumps(out.finish(), py.Json { indent: 2, ascii: false }) ?? "{}"
+    files.write(x.path(), "$shown\n")?
+}
+
+priv fn number(n: u64, x: u64, y: u64) -> canvas.Label { canvas.Label { text: "$n", x, y, size: 12, color: MARK, edge: true } }
+
+/// Cuts `file` to the box and rules a line every `step` pixels, each with its own pixel's number.
+priv fn Grid.rule(g: Grid, file: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { canvas.Unusable } {
+    let b = g.box
+    let i = canvas.crop(canvas.open(file)?, b)
+    let labels: Vec<canvas.Label> = []
+    if g.step is .Some(step) {
+        let (w, h) = (b.width(), b.height())
+        let (x, y) = ((b.x0 + step - 1) / step * step, (b.y0 + step - 1) / step * step)
+        while x < b.x1 {
+            canvas.tint(mut i, canvas.Box { x0: x - b.x0, y0: 0, x1: x - b.x0 + 1, y1: h }, LINE, 170)
+            labels.push(number(x, x - b.x0 + 2, 1))
+            x += step
+        }
+        while y < b.y1 {
+            canvas.tint(mut i, canvas.Box { x0: 0, y0: y - b.y0, x1: w, y1: y - b.y0 + 1 }, LINE, 170)
+            if y - b.y0 >= 14 { labels.push(number(y, 2, y - b.y0 + 1)) }
+            y += step
+        }
+    }
+    canvas.save(canvas.with_words(i, labels)?, file)?
+}
+
+/// Reference and ours at the size of ours. The reference stands at the top, so a draft's strip stays under ours.
+priv fn pair_up(ours: str, reference: Option<str>, to: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { canvas.Unusable } {
+    let right = canvas.open(ours)?
+    let (w, h) = (canvas.wide(right), canvas.high(right))
+    let out = canvas.blank(w * 2, h, canvas.Color { r: 0, g: 0, b: 0 })
+    if reference is .Some(file) {
+        let left = canvas.open(file)?
+        let (lw, lh) = fitted(left, w, h)
+        canvas.paste(mut out, canvas.scaled(left, lw, lh, .Bicubic)?, (w - lw) / 2, 0)
+    }
+    canvas.paste(mut out, right, w, 0)
+    let ours_label = canvas.Label { text: "OURS", x: w + 8, y: 8, size: std.num.max(12, h / 40), color: LINE, plate: .Some(5) }
+    let left_label = canvas.Label { text: if reference.is_some() { "REFERENCE" } else { "REFERENCE (none at this second)" }, x: 8, ..ours_label }
+    canvas.save(canvas.with_words(out, [left_label, ours_label])?, to)?
+}
+
+/// Which picture of the reference goes with each second; `None` where it has none.
+priv struct Reference { reel: Reel, picks: Vec<Option<u64>>, shapes: Option<pictures.Aspects> }
+
+priv fn reference_of(file: str, times: Vec<f64>) -> Reference needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
+    let r = reel(file, "")?
+    let picks: Vec<Option<u64>> = []
+    let used: Vec<u64> = []
+    for t in times {
+        if t >= r.b.first && t < r.b.stop {
+            let n = pictures.index_at(r.times, t)?
+            picks.push(.Some(n))
+            used.push(n)
+        } else { picks.push(.None) }
+    }
+    let shapes: Option<pictures.Aspects> = if used.is_empty() { .None } else { .Some(r.shapes(used)?) }
+    Reference { reel: r, picks, shapes }
+}
+
+/// Writes every picture and fills the index in on the way.
+pub fn Index.fill(mut x: Index) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { pictures.Trouble, canvas.Unusable, std.sys.IoError } {
+    let ours = x.job.ours
+    let picks: Vec<u64> = []
+    for i in 0..x.entries.len() {
+        let n = pictures.index_at(ours.times, x.entries[i].asked - x.job.start)?
+        picks.push(n)
+        x.entries[i].pick = .Some(n)
+        x.entries[i].seek = .Some(ours.times[n])
+    }
+    let shapes = ours.shapes(picks)?
+    let other: Option<Reference> = if x.job.reference is .Some(file) { .Some(reference_of(file, x.job.times)?) } else { .None }
+    let cell: Option<pictures.Size> = .None
+    for i in 0..x.entries.len() {
+        let at = ours.times[picks[i]]
+        let aspect = shapes.at(at)
+        let exact = if x.job.is_exact { Option.Some(picks[i]) } else { Option<u64>.None }
+        // The first tile gives the others their size.
+        let decoded = pictures.extract(ours.file, x.entries[i].file, at, pictures.How { origin: ours.b.origin, compact: x.job.is_overview, canvas: cell, aspect, exact })?
+        if x.job.is_overview && cell is .None { cell = .Some(pictures.image_size(x.entries[i].file)?) }
+        if x.job.grid is .Some(g) { g.rule(x.entries[i].file)? }
+        x.entries[i].aspect = aspect
+        x.entries[i].decoded = .Some(decoded)
+        if other is .Some(r) { x.entries[i].reference = x.compare(i, r)? }
+        if x.context.shots.is_some() {
+            let shot: u64 = 0
+            for c in x.context.cuts { if c <= x.entries[i].asked { shot += 1 } }
+            x.entries[i].shot = .Some(shot)
+        }
+        x.entries[i].line = x.context.line_at(x.entries[i].asked)
+        if !x.job.is_overview {
+            let e = x.entries[i]
+            std.sys.Stdio.write_out("${py.general(x.job.start + decoded)}s\t${if other.is_some() { e.beside_file } else { e.file }}\n")?
+        }
+    }
+    if x.job.is_overview { x.tile()? }
+}
+
+/// Puts the reference beside entry `i`.
+priv fn Index.compare(x: Index, i: u64, r: Reference) -> Option<Beside> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { pictures.Trouble, canvas.Unusable } {
+    let e = x.entries[i]
+    let file = js.path.join(x.folder, "reference_${three(i)}.jpg")
+    let out: Option<Beside> = .None
+    if r.picks[i] is .Some(n) {
+        let at = r.reel.times[n]
+        let aspect: Option<pictures.Ratio> = if r.shapes is .Some(all) { all.at(at) } else { .None }
+        let exact: Option<u64> = if x.job.is_exact { .Some(n) } else { .None }
+        let second = pictures.extract(r.reel.file, file, at, pictures.How { origin: r.reel.b.origin, aspect, exact })?
+        let frame: Option<str> = if x.job.is_overview { .None } else { .Some(file.clone()) }
+        out = .Some(Beside { frame, pick: n, second })
+    }
+    pair_up(e.file, if out.is_some() { .Some(file.clone()) } else { .None }, e.beside_file)?
+    if x.job.is_overview {
+        files.remove_quiet(e.file)
+        files.remove_quiet(file)
+    }
+    out
+}
+
+/// Joins the tiles of the overview, sixteen a sheet.
+priv fn Index.tile(x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { pictures.Trouble, std.sys.IoError } {
+    let tiles = js.path.join(x.folder, "tile_%03d.jpg").replace("\\", "/")
+    let sheets = js.path.join(x.folder, "overview_%02d.jpg").replace("\\", "/")
+    let _ = ffmpeg.run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-framerate", "1", "-i", tiles, "-vf", "tile=4x4", "-q:v", "2", sheets], 30) catch { f => fail pictures.trouble(f) }
+    let last = ""
+    for e in x.entries { if e.sheet != last { std.sys.Stdio.write_out("${e.sheet}\n")?; last = e.sheet.clone() } }
+}
+
+priv fn three(n: u64) -> str { js.text.pad_start("$n", 3).replace(" ", "0") }
+
+/// Runs `overview` or `frames`; answers the pictures to look at, in order.
+pub fn Job.run(j: Job, context: Context, folder: Option<str>, here: str) -> Vec<str>
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    if context.status != "ready" { std.sys.Stdio.write_err_bytes("context ${context.status}: ${context.reason}\n")? }
+    let mode = if j.is_overview { "overview" } else { "frames" }
+    let name = safe(stem(j.ours.video))
+    let to = if folder is .Some(path) { std.sys.Fs.make_dir_all(path)?; path.clone() } else { js.path.resolve(files.fresh_folder("$here/renders", "review_${name}_")?, "") }
+    let film_end = if context.is_fresh { film_length(here) } else { 0.0 }
+    let x = Index { job: j.clone(), context: context.clone(), entries: [], folder: to.clone(), film_end }
+    for i in 0..j.times.len() {
+        let beside = if j.is_overview { "tile" } else { "vs" }
+        let own = if !j.is_overview { "frame" } else if j.reference.is_some() { "ours" } else { "tile" }
+        let page = i / A_PAGE + 1
+        x.entries.push(Entry {
+            asked: j.times[i], file: js.path.join(to, "${own}_${three(i)}.jpg"), beside_file: js.path.join(to, "${beside}_${three(i)}.jpg")
+            sheet: js.path.join(to, "overview_0$page.jpg"), cell: i % A_PAGE + 1
+        })
+    }
+    x.save()?
+    std.sys.Stdio.write_out("index: ${x.path()}\n${j.clock.word()} seconds from ${py.general(j.start)}\n")?
+    if j.reference is .Some(file) { std.sys.Stdio.write_out("pairs: reference | ours, ${js.path.name(file)} at the same heard second (its file second, its exact frame)\n")? }
+    let count = j.times.len()
+    let told = studio.start(here, "sheet", "Extracting $count $mode samples from ${js.path.name(j.ours.video)}")
+    let broken: Option<str> = .None
+    try { x.fill()? } catch {
+        canvas.Unusable { why } => { broken = .Some(why.clone()) },
+        std.sys.IoError { kind, path } => { broken = .Some("$path: ${kind.message()}") },
+        t => { broken = .Some(t.why.clone()) },
+    }
+    x.is_complete = broken is .None
+    x.save()?
+    if broken is .Some(why) {
+        let _ = told.end("Frame extraction failed", studio.About { level: .Some(.Fail) })
+        fail stop("frame extraction failed: $why; partial output kept at ${x.path()}; inspect the source and retry with bun run sheet --help", 1)
+    }
+    let _ = told.end("Extracted $count $mode samples")
+    let rows = if j.times.any({ t => t < film_end }) { "use commands.at to locate timeline rows" } else { "timeline rows are unavailable at these times" }
+    std.sys.Stdio.write_out(if j.is_overview {
+        "$count samples; cells read left to right, top to bottom\nnext: open every sheet and ${x.path()}; use each entry commands.frames for detail; $rows\n"
+    } else { "$count native frames\nnext: open every frame and ${x.path()}; $rows\n" })?
+    let out: Vec<str> = []
+    for e in x.entries {
+        let look = if j.is_overview { e.sheet.clone() } else if j.reference.is_some() { e.beside_file.clone() } else { e.file.clone() }
+        if !out.contains(look) { out.push(look) }
+    }
+    out
+}
+
+/// A name with only plain letters, and not a long one.
+priv fn safe(name: str) -> str {
+    let out = ""
+    let line: u32 = '_'
+    for c in name.chars() {
+        let plain = c < 128 && (std.text.is_ascii_alnum(c.to_u8()) || c == line || c == '-')
+        out.push_char(std.text.Char(if plain { c } else { line }))
+    }
+    if out.len() > 60 { out[..60].clone() } else { out }
+}
+
+test "a ruled crop keeps the frame's own pixel numbers" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-")?
+        defer box.close_quiet()
+        let file = "${box.path()}/a.png"
+        canvas.save(canvas.blank(320, 180, canvas.Color { r: 0, g: 0, b: 254 }), file)?
+        let grid = Grid { step: .Some(50), box: canvas.Box { x0: 100, y0: 40, x1: 300, y1: 180 } }
+        grid.rule(file)?
+        let i = canvas.open(file)?
+        assert i.w == 200 && i.h == 140
+        assert canvas.at(i, 50, 80).g > 160 && canvas.at(i, 72, 80).g == 0 && canvas.at(i, 72, 60).g > 160
+    }
+}
+
+test "a reference beside ours fits its height, or leaves its side dark" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-")?
+        defer box.close_quiet()
+        let (ours, other, to) = ("${box.path()}/o.png", "${box.path()}/r.png", "${box.path()}/v.png")
+        canvas.save(canvas.blank(320, 180, canvas.Color { r: 0, g: 0, b: 254 }), ours)?
+        canvas.save(canvas.blank(160, 90, canvas.Color { r: 0, g: 250, b: 0 }), other)?
+        pair_up(ours, .Some(other), to)?
+        let both = canvas.open(to)?
+        assert both.w == 640 && both.h == 180 && canvas.at(both, 300, 170).g > 240 && canvas.at(both, 330, 170).b > 240
+        pair_up(ours, .None, to)?
+        assert canvas.at(canvas.open(to)?, 300, 170) == canvas.Color { r: 0, g: 0, b: 0 }
+        assert safe("my film (é).v2") == "my_film_____v2" && three(7) == "007"
+    }
+}

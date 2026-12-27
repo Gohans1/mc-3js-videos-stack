@@ -1,0 +1,199 @@
+/// The boxes of an MP4: where the index sits, and whether a track is shifted by an edit list.
+namespace deliver
+
+/// Speed 1 as an edit list writes it.
+const NORMAL_SPEED: u64 = 0x10000
+/// The longest start of AAC that is only the encoder's priming, in samples.
+const PRIMING: i64 = 4096
+
+priv struct Boxes {
+    /// The kinds at the top of the file, in order.
+    order: Vec<str>
+    /// A track has an edit list that does something, or one that cannot be read.
+    edits: bool
+}
+
+priv struct Broken { why: str }
+
+priv struct Child { kind: str, from: u64, to: u64 }
+
+/// Children in order; `whole` is false when the last ones do not fit.
+priv struct Children { all: Vec<Child>, whole: bool }
+
+@derive(Copy)
+priv struct Edit { time: i64, rate: u64 }
+
+priv fn big(b: [u8], at: u64, count: u64) -> u64 {
+    let out: u64 = 0
+    for i in 0..count { out = out * 256 + b[at + i].to_u64() }
+    out
+}
+
+/// The top half of a number that long stands below zero.
+priv fn signed(value: u64, bits: u64) -> i64 {
+    let half: u64 = 1 << (bits - 1)
+    if value < half { value.to_i64() } else { (value - half).to_i64() - (half - 1).to_i64() - 1 }
+}
+
+priv fn kind_at(b: [u8], at: u64) -> str {
+    let out = ""
+    for i in 0..4 { out.push_char(std.text.Char(b[at + i].to_u32())) }
+    out
+}
+
+priv fn children(b: [u8], from: u64, to: u64) -> Children {
+    let all: Vec<Child> = []
+    let at = from
+    while at + 8 <= to {
+        let (size, head): (u64, u64) = (big(b, at, 4), 8)
+        if size == 1 {
+            if at + 16 > to { return Children { all, whole: false } }
+            size = big(b, at + 8, 8)
+            head = 16
+        } else if size == 0 {
+            size = to - at
+        }
+        if size < head || size > to - at { return Children { all, whole: false } }
+        all.push(Child { kind: kind_at(b, at + 4), from: at + head, to: at + size })
+        at += size
+    }
+    Children { all, whole: at == to }
+}
+
+/// The entries of an `elst` box; `None` when it is cut short.
+priv fn edits_of(b: [u8], from: u64, to: u64) -> Option<Vec<Edit>> {
+    if to - from < 8 || b[from] > 1 { return .None }
+    let wide = b[from] == 1
+    let count = big(b, from + 4, 4)
+    let step: u64 = if wide { 20 } else { 12 }
+    if to - from < 8 + count * step { return .None }
+    .Some([edit_at(b, from + 8 + i * step, wide) for i in 0..count])
+}
+
+priv fn edit_at(b: [u8], at: u64, wide: bool) -> Edit {
+    if wide { Edit { time: signed(big(b, at + 8, 8), 64), rate: big(b, at + 16, 4) } } else { Edit { time: signed(big(b, at + 4, 4), 32), rate: big(b, at + 8, 4) } }
+}
+
+priv fn does_nothing(all: Vec<Edit>, is_sound: bool) -> bool {
+    if all.is_empty() { return true }
+    if all.len() > 1 || all[0].rate != NORMAL_SPEED { return false }
+    all[0].time == 0 || (is_sound && all[0].time > 0 && all[0].time <= PRIMING)
+}
+
+/// Whether one `trak` is shifted. What cannot be read counts as shifted.
+priv fn track_shifted(b: [u8], from: u64, to: u64) -> bool {
+    let track = children(b, from, to)
+    let is_sound = false
+    let shifted = !track.whole
+    let lists: Vec<Vec<Edit>> = []
+    for t in track.all {
+        if t.kind == "edts" {
+            let inside = children(b, t.from, t.to)
+            if !inside.whole { shifted = true }
+            for e in inside.all {
+                if e.kind == "elst" {
+                    if edits_of(b, e.from, e.to) is .Some(list) { lists.push(list) } else { shifted = true }
+                }
+            }
+        } else if t.kind == "mdia" {
+            for m in children(b, t.from, t.to).all {
+                if m.kind == "hdlr" && m.to - m.from >= 12 { is_sound = kind_at(b, m.from + 8) == "soun" }
+            }
+        }
+    }
+    shifted || lists.any { list => !does_nothing(list, is_sound) }
+}
+
+priv fn index_shifted(b: [u8]) -> bool {
+    let inside = children(b, 0, b.len())
+    !inside.whole || inside.all.any { c => c.kind == "trak" && track_shifted(b, c.from, c.to) }
+}
+
+priv fn bytes_at(fd: std.os.Fd, at: u64, len: u64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out = std.bytes.Bytes.new()
+    while out.len() < len {
+        let got = std.sys.Fs.read_at(fd, at + out.len(), len - out.len(), mut out)?
+        if got == 0 { break }
+    }
+    out.into_vec()
+}
+
+priv fn boxes(video: str) -> Boxes needs { std.sys.Fs } fails { std.sys.IoError, Broken } {
+    let fd = std.sys.Fs.open(video, .Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let end = std.sys.Fs.size(fd)?
+    let out = Boxes { order: [], edits: false }
+    let at: u64 = 0
+    while at < end {
+        let head = bytes_at(fd, at, 16)?
+        if head.len() < 8 { fail Broken { why: "truncated MP4 box header" } }
+        let (size, kind) = (big(head, 0, 4), kind_at(head, 4))
+        let from: u64 = 8
+        if size == 1 {
+            if head.len() < 16 { fail Broken { why: "truncated MP4 $kind box header" } }
+            size = big(head, 8, 8)
+            from = 16
+        } else if size == 0 {
+            size = end - at
+        }
+        if size < from || size > end - at { fail Broken { why: "truncated or invalid MP4 $kind box" } }
+        if kind == "moov" { out.edits = index_shifted(bytes_at(fd, at + from, size - from)?) || out.edits }
+        out.order.push(kind)
+        at += size
+    }
+    out
+}
+
+/// `value` in `count` bytes, the highest first.
+priv fn number(value: u64, count: u64) -> Vec<u8> { [((value >> ((count - 1 - i) * 8)) & 255).to_u8() for i in 0..count] }
+
+priv fn join(parts: Vec<Vec<u8>>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for p in parts { out.append_cloned(p) }
+    out
+}
+
+priv fn letters(text: str) -> Vec<u8> { [text.byte(i) for i in 0..text.len()] }
+priv fn box(kind: str, body: Vec<u8>) -> Vec<u8> { join([number(body.len() + 8, 4), letters(kind), body.clone()]) }
+/// A box whose size field says that it runs to the end.
+priv fn to_end(kind: str, body: Vec<u8>) -> Vec<u8> { join([number(0, 4), letters(kind), body.clone()]) }
+/// A box with a 64-bit size.
+priv fn wide(kind: str, body: Vec<u8>) -> Vec<u8> { join([number(1, 4), letters(kind), number(body.len() + 16, 8), body.clone()]) }
+priv fn media(kind: str) -> Vec<u8> { box("mdia", box("hdlr", join([number(0, 8), letters(kind), number(0, 8), number(0, 4)]))) }
+priv fn old(time: u64, rate: u64) -> Vec<u8> { box("elst", join([number(0, 4), number(1, 4), number(1000, 4), number(time, 4), number(rate, 4)])) }
+priv fn new(time: u64) -> Vec<u8> { box("elst", join([number(1 << 24, 4), number(1, 4), number(1000, 8), number(time, 8), number(65536, 4)])) }
+
+test "an edit list that shifts a track is found, however its box is written" {
+    let nothing = number(0, 8)
+    let shifts = box("trak", join([media("vide"), box("edts", old(500, 65536))]))
+    let cases: Vec<(str, Vec<u8>, bool)> = [
+        ("the last list runs to the end", box("trak", join([media("vide"), to_end("edts", old(500, 65536))])), true)
+        ("the last track runs to the end", to_end("trak", join([media("vide"), box("edts", old(500, 65536))])), true)
+        ("plain", shifts.clone(), true)
+        ("a 64-bit size", box("trak", join([media("vide"), wide("edts", old(500, 65536))])), true)
+        ("nothing, and AAC priming", join([box("trak", join([media("vide"), box("edts", new(0))])), box("trak", join([media("soun"), box("edts", new(1024))]))]), false)
+        ("a shifted picture", box("trak", join([media("vide"), box("edts", new(512))])), true)
+        ("double speed", box("trak", join([media("soun"), box("edts", old(1024, 131072))])), true)
+        ("more than priming", box("trak", join([media("soun"), box("edts", old(4097, 65536))])), true)
+        ("a cut list", box("trak", join([media("vide"), box("edts", join([number(32, 4), letters("elst"), [0]]))])), true)
+        ("a cut track", box("trak", join([media("vide"), number(32, 4), letters("edts"), [0]])), true)
+        ("a cut index", join([number(32, 4), letters("trak"), [0]]), true)
+    ]
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-deliver-")?
+        defer dir.close_quiet()
+        let file = "${dir.path()}/a.mp4"
+        for (_, index, shifted) in cases {
+            assert index_shifted(index) == shifted
+            std.sys.Fs.write(file, join([box("ftyp", letters("isom0000isom")), box("moov", index), box("mdat", nothing)]))?
+            let b = boxes(file)?
+            assert b.edits == shifted && b.order == ["ftyp", "moov", "mdat"]
+        }
+        std.sys.Fs.write(file, join([box("ftyp", nothing), to_end("moov", shifts)]))?
+        assert boxes(file)?.edits
+        std.sys.Fs.write(file, join([box("ftyp", nothing), number(99, 4), letters("mdat"), nothing]))?
+        let why = try { let _ = boxes(file)?; "" } catch { Broken { why } => why.clone(), std.sys.IoError { .. } => "io" }
+        assert why == "truncated or invalid MP4 mdat box"
+    }
+    assert signed(0xffffffff, 32) == -1 && signed(0xffffffffffffffff, 64) == -1 && signed(4096, 32) == 4096
+}

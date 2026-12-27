@@ -1,0 +1,195 @@
+/// The programs a machine has: where each is, its version, and whether it runs.
+namespace setup
+
+/// A program that was looked for and tried.
+pub struct Tool { path: str, version: Option<str> = .None, code: u32 = 0 }
+
+pub fn Tool.is_ok(t: Tool) -> bool { t.code == 0 }
+pub fn Tool.shown(t: Tool) -> str { t.version.clone() ?? "installed" }
+
+/// Windows has a `python` that only opens the Store.
+priv fn is_store_stub(path: str) -> bool { std.text.lower(path.replace("/", "\\")).contains("\\microsoft\\windowsapps\\") }
+
+/// Runs `program` quietly for a few seconds. Blood starts no batch file itself, so those go through `cmd.exe`.
+priv fn ask(program: str, words: Vec<str>, seconds: u64) -> Option<(u32, str)> needs { std.sys.Process } {
+    let is_batch = std.text.lower(program).ends_with(".cmd") || std.text.lower(program).ends_with(".bat")
+    let cmd = std.sys.command(if is_batch { "cmd.exe" } else { program })
+    cmd.args = if is_batch { ["/d", "/c", program.clone()] } else { [] }
+    cmd.args.append_cloned(words)
+    cmd.stdout = .Capture
+    cmd.stderr = .Capture
+    cmd.timeout_ns = seconds * 1_000_000_000
+    let done = std.sys.Process.run_status(cmd) catch { _ => return .None }
+    let code: u32 = match done.status { .Code(c) => if done.timed_out { 1 } else { c.to_u32() }, .Signal(_) => 1, .Unknown => 1 }
+    .Some((code, "${done.stdout} ${done.stderr}".trim()))
+}
+
+/// Digits, and more after each dot, from `at` on.
+priv fn number_at(text: str, at: u64) -> str {
+    let to = at
+    while to < text.len() && std.text.is_ascii_digit(text.byte(to)) {
+        while to < text.len() && std.text.is_ascii_digit(text.byte(to)) { to += 1 }
+        if to + 1 < text.len() && text.byte(to) == '.' && std.text.is_ascii_digit(text.byte(to + 1)) { to += 1 } else { break }
+    }
+    text[at..to].clone()
+}
+
+/// The first version in what a program says: two numbers or more, or what follows `version` for FFmpeg.
+priv fn version_in(text: str, is_ffmpeg: bool) -> Option<str> {
+    if is_ffmpeg {
+        let from: u64 = 0
+        let small = std.text.lower(text)
+        while (small.find_from("version", from) ?? small.len()) < small.len() {
+            let at = (small.find_from("version", from) ?? 0) + 7
+            let start = at
+            while start < small.len() && std.text.is_ascii_space(small.byte(start)) { start += 1 }
+            let found = number_at(text, start)
+            if start > at && !found.is_empty() { return .Some(found) }
+            from = at
+        }
+        return .None
+    }
+    let at: u64 = 0
+    while at < text.len() {
+        let found = number_at(text, at)
+        if found.contains(".") { return .Some(found) }
+        at += std.num.max(1, found.len())
+    }
+    .None
+}
+
+/// Looks for `name` on PATH and asks its version.
+priv fn probe(name: str) -> Option<Tool> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let path = std.sys.which(name, .AllowScripts) ?? return .None
+    if name == "python" && is_store_stub(path) { return .Some(Tool { path, code: 9009 }) }
+    let is_ffmpeg = name == "ffmpeg" || name == "ffprobe"
+    let (code, text) = ask(path, [if is_ffmpeg { "-version" } else { "--version" }], 8) ?? return .Some(Tool { path, code: 1 })
+    if name == "python" && code != 0 && (text.contains("Microsoft Store") || text.contains("WindowsApps")) { return .Some(Tool { path, code }) }
+    .Some(Tool { path, version: version_in(text, is_ffmpeg), code })
+}
+
+/// The version of the program at `path`, when it runs.
+priv fn version_of(path: str) -> Option<str> needs { std.sys.Process } {
+    let (code, text) = ask(path, ["--version"], 8) ?? return .None
+    if code == 0 { version_in(text, false) } else { .None }
+}
+
+/// Major and minor number.
+priv fn major_minor(version: Option<str>) -> Option<(u64, u64)> {
+    let parts = number_at((version ?? "").trim(), 0).split(".")
+    let major = std.num.parse_u64(parts[0]) ?? return .None
+    .Some((major, if parts.len() > 1 { std.num.parse_u64(parts[1]) ?? 0 } else { 0 }))
+}
+
+/// Newest first, by the numbers in the names.
+priv fn newest_first(names: Vec<str>) -> Vec<str> {
+    let out = names.clone()
+    out.sort_by { (a: str, b: str) -> std.Ordering => newer(a, b) }
+    out
+}
+
+priv fn newer(a: str, b: str) -> std.Ordering {
+    let (x, y) = (numbers(a), numbers(b))
+    for i in 0..std.num.max(x.len(), y.len()) {
+        let (p, q) = (x.get(i) ?? -1, y.get(i) ?? -1)
+        if p != q { return if p > q { .Less } else { .Greater } }
+    }
+    js.text.compare(b, a)
+}
+
+/// Every whole number in `text`.
+priv fn numbers(text: str) -> Vec<i64> {
+    let out: Vec<i64> = []
+    let at: u64 = 0
+    while at < text.len() {
+        let to = at
+        while to < text.len() && std.text.is_ascii_digit(text.byte(to)) { to += 1 }
+        if to > at { out.push((std.num.parse_u64(text[at..to]) ?? 0).to_i64()); at = to } else { at += 1 }
+    }
+    out
+}
+
+/// Rubber Band unpacked in a tools folder, with or without its version in the folder's name.
+priv fn rubberband_in(folder: str) -> Option<str> needs { std.sys.Fs } {
+    let plain = js.path.join(folder, "rubberband/rubberband.exe")
+    if there(plain) { return .Some(plain) }
+    let named: Vec<str> = []
+    for name in names_in(folder) { if std.text.lower(name).starts_with("rubberband-") { named.push(name.clone()) } }
+    for name in newest_first(named) {
+        for sub in ["rubberband.exe", "bin/rubberband.exe"] { let exe = js.path.join(folder, "$name/$sub"); if there(exe) { return .Some(exe) } }
+    }
+    .None
+}
+
+/// A program an environment variable names, when it is there.
+priv fn named_by(v: vault.Vault, variable: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let path = v.setting(variable) ?? return .None
+    if there(path) { .Some(path) } else { .None }
+}
+
+priv fn home() -> str needs { std.sys.Env } { std.sys.Env.var("USERPROFILE") ?? "C:\\" }
+
+priv fn rubberband(v: vault.Vault) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if named_by(v, "RUBBERBAND") is .Some(path) { return .Some(path) }
+    if rubberband_in(js.path.join(v.local, "tools")) is .Some(path) { return .Some(path) }
+    rubberband_in(js.path.join(home(), ".local/share/live-studio/tools"))
+}
+
+/// What `setup:vault` waits for: `stop` it cannot do without, `later` other commands need.
+priv struct Missing { stop: Vec<str>, later: Vec<str> }
+
+priv fn missing_tools(v: vault.Vault) -> Missing needs { std.sys.Env, std.sys.Fs } {
+    let rows: Vec<(str, str, bool, str)> = [
+        ("curl", "downloads", true, "scoop install curl")
+        ("ffmpeg", "sound conversion and takes", true, "scoop install ffmpeg")
+        ("ffprobe", "sound lengths", true, "scoop install ffmpeg")
+        ("aria2c", "Sonniss torrent packs, bun run fetch:sound-raw", false, "scoop install aria2")
+        ("python", "Jev ranking in bun run find, beat detection", false, "scoop install python")
+        ("uv", "the earshot and ASR (voice:align) venvs", false, "scoop install uv")
+        ("earshot", "listening for the AI", false, "see INSTALL.md")
+        ("rubberband", "speed and pitch changes", false, "scoop install rubberband")
+    ]
+    let out = Missing { stop: [], later: [] }
+    for (name, why, is_needed, how) in rows {
+        if std.sys.which(name, .AllowScripts).is_some() || (name == "rubberband" && rubberband(v).is_some()) { continue }
+        if is_needed { out.stop.push("$name ($why): $how") } else { out.later.push("$name ($why): $how") }
+    }
+    if std.sys.which("scoop", .AllowScripts).is_none() {
+        let line = "scoop (installs the rest): see https://scoop.sh"
+        if !out.stop.is_empty() { out.stop.insert(0, line) ?? () } else if !out.later.is_empty() { out.later.insert(0, line) ?? () }
+    }
+    out
+}
+
+test "versions are read as programs print them" {
+    assert version_in("ffmpeg version 7.1.1-full_build-www.gyan.dev Copyright", true) == Option.Some("7.1.1")
+    assert version_in("ffmpeg version N-119-g", true) == Option<str>.None
+    assert version_in("Python 3.12.4", false) == Option.Some("3.12.4")
+    assert version_in("git version 2.54.0.windows.1", false) == Option.Some("2.54.0")
+    assert version_in("tool v8, build 1.2", false) == Option.Some("1.2")
+    assert version_in("no number 8", false) == Option<str>.None
+    assert major_minor(.Some("4")) == Option.Some((4, 0)) && major_minor(.Some("3.11.2")) == Option.Some((3, 11))
+    assert major_minor(.None) == Option<(u64, u64)>.None && major_minor(.Some("x")) == Option<(u64, u64)>.None
+    assert newest_first(["rubberband-4.0", "rubberband-10.1", "rubberband-4.0.1"]) == ["rubberband-10.1", "rubberband-4.0.1", "rubberband-4.0"]
+    assert is_store_stub("C:/Users/x/AppData/Local/Microsoft/WindowsApps/python.exe") && !is_store_stub("C:/Python312/python.exe")
+}
+
+test "needed tools stop the setup, others are named for later, scoop first" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Fs.make_dir_all("C:\\bin")?
+        std.sys.Fs.make_dir_all("C:\\repo")?
+        std.sys.write_text("C:\\repo\\vault.json", "{\"root\":\"./vault\"}")?
+        std.sys.Env.Test.set("PATH", "C:\\bin")
+        std.sys.Env.Test.set("PATHEXT", ".EXE;.CMD")
+        for name in ["curl", "ffprobe", "python", "uv", "earshot", "rubberband", "scoop"] { std.sys.write_text("C:\\bin\\$name.exe", "x")? }
+        let v = vault.open("C:/repo")?
+        let first = missing_tools(v)
+        assert first.stop == ["ffmpeg (sound conversion and takes): scoop install ffmpeg"]
+        assert first.later == ["aria2c (Sonniss torrent packs, bun run fetch:sound-raw): scoop install aria2"]
+        std.sys.Fs.remove("C:\\bin\\scoop.exe")?
+        std.sys.write_text("C:\\bin\\ffmpeg.exe", "x")?
+        let second = missing_tools(v)
+        assert second.stop.is_empty()
+        assert second.later == ["scoop (installs the rest): see https://scoop.sh", "aria2c (Sonniss torrent packs, bun run fetch:sound-raw): scoop install aria2"]
+    }
+}

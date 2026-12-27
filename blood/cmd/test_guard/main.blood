@@ -1,0 +1,118 @@
+/// `mc test-guard stats|ratchet`.
+namespace test_guard
+
+const DEFAULTS: Vec<str> = ["packages", "scripts", ".claude/skills"]
+
+/// Lines a test file may have before it needs a ceiling of its own.
+const MOST_LINES: u64 = 500
+
+/// What the rule counts in a file, in the order it is told, and the short names of the report.
+const METRICS: Vec<str> = ["sourceGrep", "realTimeWait", "tautological", "skipOnlyTodo", "mockChoreography", "testInLoop"]
+const SHORT: Vec<str> = ["grep", "wait", "taut", "skip", "mock", "loop"]
+
+const HELP: str = """
+    Inspect and ratchet test quality and bloat across the repository.
+
+    Usage:
+      bun run test:guard stats [paths...] [--json]
+      bun run test:guard ratchet [--check|--init|--strict] [paths...]
+
+    Defaults to: packages scripts .claude/skills
+    """
+
+priv struct Work {
+    repo: str
+    /// The folder paths are told from; `MC_TEST_ROOT` moves it.
+    root: str
+    /// The file of ceilings; `MC_TEST_RATCHET` moves it.
+    ratchet: str
+}
+
+/// One test file, as the rule counted it.
+priv struct Tests { file: str, loc: u64, tests: u64, counts: Vec<u64> }
+
+priv fn stop(why: str, code: u8 = 1) -> args.Halt { args.Halt { code, err: "$why\n" } }
+priv fn say(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("$text\n")? }
+priv fn there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+priv fn work() -> Work needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let repo = repo.root() catch { m => fail stop(m.text()) }
+    let root = if std.sys.Env.var("MC_TEST_ROOT") is .Some(set) && !set.is_empty() { js.path.absolute(set)? } else { repo.clone() }
+    let ratchet = if std.sys.Env.var("MC_TEST_RATCHET") is .Some(set) && !set.is_empty() { js.path.absolute(set)? } else { js.path.join(repo, "scripts/lint/test-ratchet.json") }
+    Work { repo, root, ratchet }
+}
+
+priv fn targets(w: Work, paths: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    if paths.is_empty() { return [t.clone() for t in DEFAULTS if there(js.path.resolve(w.root, t))] }
+    for t in paths { if !there(js.path.resolve(w.root, t)) { fail stop("target path not found: $t", 2) } }
+    paths.clone()
+}
+
+/// `.test.ts`, `.spec.mjs` and all their kin.
+priv fn tails() -> Vec<str> {
+    let out: Vec<str> = []
+    for kind in [".test.", ".spec."] { for module in ["", "c", "m"] { for lang in ["js", "ts"] { for more in ["", "x"] { out.push("$kind$module$lang$more") } } } }
+    out
+}
+
+priv fn our_scope(w: Work) -> oxlint.Scope { oxlint.Scope { root: w.root.clone(), tails: tails(), skipped: ["__fixtures__"] } }
+
+/// Every test file under `targets`, sorted. A file oxlint cannot read is left out.
+priv fn read(w: Work, targets: Vec<str>) -> Vec<Tests>
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { std.Malformed, std.sys.IoError }
+{
+    let ignores = oxlint.IGNORES.clone()
+    ignores.push("**/__fixtures__/**")
+    let ran = oxlint.run(oxlint.Job {
+        repo: w.repo.clone(), root: w.root.clone(), plugin: "oxlint-test-guard.mjs", rule: "mc-test/extract", ignores, targets: [oxlint.told(w.root, f) for f in our_scope(w).files(targets)]
+        per_call: 150, out: "MC_TEST_EXTRACT_OUT", env: [("MC_TEST_ROOT", w.root.clone())], goes_on: true
+    })?
+    if !ran.said.is_empty() { std.sys.Stdio.eprintln(ran.said) }
+    let by_file: Map<str, Tests> = Map.new()
+    for r in ran.records {
+        let file = js.json.str(r, "file") ?? ""
+        let counts = js.json.get(r, "counts")
+        by_file.insert(file.clone(), Tests { file: file.clone(), loc: js.json.whole(r, "loc") ?? 0, tests: js.json.whole(r, "tests") ?? 0, counts: [js.json.whole(counts, m) ?? 0 for m in METRICS] })
+    }
+    let out = by_file.values()
+    out.sort_by { (a: Tests, b: Tests) -> std.Ordering => a.file.cmp(b.file) }
+    out
+}
+
+priv fn answer(argv: Vec<str>)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio }
+    fails { args.Halt, oxlint.BadCeilings, std.Malformed, std.json.Bad, std.sys.IoError }
+{
+    let part = argv.get_cloned(0) ?? ""
+    if part.is_empty() || part == "help" || argv.any({ a => a == "-h" || a == "--help" }) { say(HELP.trim())?; return }
+    let rest: Vec<str> = [argv[i].clone() for i in 1..argv.len()]
+    let w = work()?
+    match part {
+        "stats" => {
+            let given = args.read(args.Rules { help: HELP, options: ["--json"], help_word: false }, rest)?
+            stats(read(w, targets(w, given.words)?)?, given.has("--json"))?
+        },
+        "ratchet" => {
+            let given = args.read(args.Rules { help: HELP, options: ["--check", "--init", "--strict"], help_word: false }, rest)?
+            if given.has("--check") && given.has("--init") { fail stop("cannot combine --check and --init", 2) }
+            let all = targets(w, given.words)?
+            if given.has("--init") { init(w, read(w, all)?)? } else { ratchet(w, all, read(w, all)?, !given.words.is_empty(), given.has("--check"), given.has("--strict"))? }
+        },
+        other => fail stop("unknown subcommand $other: expected stats or ratchet (--help for usage)", 2),
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try { answer(std.os.args())?; 0 } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        oxlint.BadCeilings { why } => args.halted(1, "", "$why\n"),
+        std.Malformed { .. } => args.halted(1, "", "a file or the environment is not UTF-8\n"),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+        bad => args.halted(1, "", "${bad.format()}\n"),
+    }
+}
+
+test "the endings of test files" {
+    let all = tails()
+    assert all.len() == 24 && all.contains(".test.ts") && all.contains(".spec.mjsx") && all.contains(".test.ctsx") && !all.contains(".test.py")
+}
