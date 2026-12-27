@@ -171,17 +171,17 @@ export function cornGeometry(h: number, seed: number) {
       const a = base + r * (sides + 1) + s;
       idx.push(a, a + sides + 1, a + 1, a + 1, a + sides + 1, a + sides + 2);
     }
-  for (let i = 0; i < 4; i++) {
-    const y0 = h * (0.3 + 0.15 * i + rnd() * 0.04);
+  for (let i = 0; i < 6; i++) {
+    const y0 = h * (0.24 + 0.125 * i + rnd() * 0.03);
     const ang = i * 2.35 + rnd() * 0.6 + seed * 0.7;
     const dx = Math.cos(ang);
     const dz = Math.sin(ang);
     const sx = -dz;
     const sz = dx;
-    const len = 0.55 + rnd() * 0.3;
-    const droop = 0.16 + rnd() * 0.16;
-    const bw = 0.042;
-    const tw = 0.012;
+    const len = 0.62 + rnd() * 0.32;
+    const droop = 0.2 + rnd() * 0.18;
+    const bw = 0.055;
+    const tw = 0.016;
     const b0: V3 = [dx * 0.02, y0, dz * 0.02];
     const b1: V3 = [dx * len, y0 + 0.1 - droop, dz * len];
     const n: V3 = [dx * 0.25, 0.95, dz * 0.25];
@@ -211,7 +211,7 @@ export function cornGeometry(h: number, seed: number) {
 }
 
 export function cornPlant(k: Kit, h: number, seed: number) {
-  k.geo("field#7c8a45", cornGeometry(h, seed));
+  k.geo("field#6f8a3f", cornGeometry(h, seed));
   k.cyl("reed#9a9155", 0.014, 0.2, 0, h - 0.02, 0, { r2: 0.004, sides: 4 });
 }
 
@@ -485,10 +485,10 @@ float wNoise(vec2 p) {
 float wHeight(vec2 p) {
   float t = uTime;
   float h = 0.0;
-  h += 0.55 * wNoise(p * vec2(0.55, 1.1) + vec2(-t * 0.85, 0.0));
-  h += 0.28 * wNoise(p * vec2(1.4, 2.3) + vec2(-t * 1.9, 0.37));
-  h += 0.13 * wNoise(p * vec2(3.2, 4.6) + vec2(-t * 3.6, 1.7));
-  h += 0.06 * wNoise(p * vec2(7.0, 9.0) + vec2(-t * 5.6, 4.1));
+  h += 0.55 * wNoise(p * vec2(0.7, 0.95) + vec2(-t * 0.85, 0.0));
+  h += 0.28 * wNoise(p * vec2(1.6, 2.1) + vec2(-t * 1.9, 0.37));
+  h += 0.13 * wNoise(p * vec2(3.4, 4.3) + vec2(-t * 3.6, 1.7));
+  h += 0.06 * wNoise(p * vec2(7.5, 8.8) + vec2(-t * 5.6, 4.1));
   return h;
 }
 void main() {
@@ -496,14 +496,14 @@ void main() {
   float e = 0.09;
   float hx = wHeight(p + vec2(e, 0.0)) - wHeight(p - vec2(e, 0.0));
   float hz = wHeight(p + vec2(0.0, e)) - wHeight(p - vec2(0.0, e));
-  vec3 N = normalize(vec3(-hx * 2.6, 1.0, -hz * 2.6));
+  vec3 N = normalize(vec3(-hx * 1.7, 1.0, -hz * 1.7));
   vec3 V = normalize(cameraPosition - vWorld);
   float ndv = max(dot(N, V), 0.0);
   float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
   vec3 R = reflect(-V, N);
   vec3 sky = mix(uSkyHorizon, uSkyZenith, clamp(R.y * 1.6, 0.0, 1.0));
   float sunDot = max(dot(R, uSunDir), 0.0);
-  float spec = pow(sunDot, 260.0) * 7.0 + pow(sunDot, 28.0) * 0.35;
+  float spec = pow(sunDot, 260.0) * 6.0 + pow(sunDot, 24.0) * 0.25;
   float depth = smoothstep(11.4, 5.0, abs(p.y));
   vec3 body = mix(uShallow, uDeep, depth);
   float streak = wNoise(vec2(p.x * 0.9 - uTime * 1.6, p.y * 3.2)) * wNoise(vec2(p.x * 2.3 - uTime * 2.6, p.y * 5.5 + 3.0));
@@ -512,7 +512,7 @@ void main() {
   foam += smoothstep(0.55, 0.9, wNoise(vec2(p.x * 0.35 - uTime * 0.9, p.y * 0.8))) * 0.12;
   vec3 col = mix(body, sky, F) + uSunColor * spec;
   col = mix(col, uFoam, clamp(foam, 0.0, 0.75));
-  float alpha = clamp(mix(0.5, 0.95, F) + foam * 0.45, 0.0, 0.98);
+  float alpha = clamp(mix(0.62, 0.95, F) + foam * 0.45, 0.0, 0.98);
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

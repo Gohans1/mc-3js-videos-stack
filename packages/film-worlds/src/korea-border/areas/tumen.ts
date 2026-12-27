@@ -48,7 +48,7 @@ export const TUMEN_SPEC: AreaSpec = {
 const CORN_H = [2.05, 2.3, 2.55] as const;
 
 const WATER_LOOK: Record<"day" | "sunset" | "night", WaterLook & { mist: string }> = {
-  day: { sunDir: [0, 1, 0], sunColour: [2.2, 1.75, 1.3], horizon: "#b9a892", zenith: "#6f8399", shallow: "#5e5a42", deep: "#28332f", foam: "#e9e4d6", mist: "#f2e6d8" },
+  day: { sunDir: [0, 1, 0], sunColour: [2.2, 1.75, 1.3], horizon: "#b9a892", zenith: "#6f8399", shallow: "#6f6a52", deep: "#3a4640", foam: "#e9e4d6", mist: "#f2e6d8" },
   sunset: { sunDir: [0, 1, 0], sunColour: [2.6, 1.5, 0.8], horizon: "#d99a6a", zenith: "#6a6f8e", shallow: "#4e4636", deep: "#222a2c", foam: "#e6d2bc", mist: "#f0c8a8" },
   night: { sunDir: [0, 1, 0], sunColour: [0, 0, 0], horizon: "#1a2230", zenith: "#0a0f18", shallow: "#10161a", deep: "#070b0e", foam: "#2a3238", mist: "#1a2028" },
 };
@@ -111,7 +111,8 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
     [62, 10.6, 16, 2.4, 50, 3],
     [-70, 10.7, 18, 2.2, 55, 4],
     [-8, 11.0, 8, 1.6, 22, 5],
-    [6.5, -11.6, 9, 2.6, 60, 6],
+    [3.0, -11.8, 4.6, 2.4, 34, 6],
+    [9.6, -11.8, 4.6, 2.4, 34, 61],
     [-14, -11.4, 14, 2.4, 60, 7],
     [26, -11.5, 16, 2.4, 60, 8],
     [-44, -11.2, 18, 2.2, 55, 9],
@@ -170,16 +171,17 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   stage.put(pickup, [19.5, 0.02, 25.5], Math.PI / 2 + 0.02);
 
   // ---------- corn fields (Chinese side) ----------
-  k.floor("mud#4a3f30", -56, 16.3, -7.5, 20.7, 0.012);
+  k.floor("mud#4a3f30", -56, 16.3, -13.5, 20.7, 0.012);
   k.floor("mud#4a3f30", 7.5, 16.3, 56, 20.7, 0.012);
   k.floor("mud#4a3f30", -52, 28.6, -13.5, 35.4, 0.012);
   k.floor("mud#4a3f30", 7.5, 28.6, 52, 35.4, 0.012);
-  cornField(stage, -56, -7.5, 16.3, 20.7, 0.72, 0.42, 51);
+  cornField(stage, -56, -13.5, 16.3, 20.7, 0.72, 0.42, 51);
   cornField(stage, 7.5, 56, 16.3, 20.7, 0.72, 0.42, 52);
   cornField(stage, -52, -13.5, 28.6, 35.4, 0.78, 0.45, 53);
   cornField(stage, 7.5, 52, 28.6, 35.4, 0.78, 0.45, 54);
   // farm track between the corn plots, kept clear for the village view from the road
   k.floor("mud#6b5b47", -12.8, 28.2, -8.2, 36.2, 0.014);
+  k.floor("mud#6b5b47", -12.8, 15.9, -8.2, 20.9, 0.014);
 
   // ---------- North Korean side: paths, village, guard posts, propaganda ----------
   pathRibbon(k, "mud#6b5b47", [[5.8, -11.0], [6.0, -13.5], [6.1, -15.5], [5.6, -19], [4.2, -24], [2.6, -30], [1.2, -36], [0.6, -41]], 1.7, northY, 0.035);
@@ -291,8 +293,8 @@ export const TUMEN_EXTRAS: readonly Extra[] = [
   { role: "northVillager", at: [-8.6, villageY(-8.6, -40.4), -40.4], yaw: 0.5, act: "stand" },
   { role: "northVillagerTwo", at: [-7.1, villageY(-7.1, -41.1), -41.1], yaw: -0.45, act: "talk" },
   // defectors crouching in the reeds on the north bank
-  { role: "defector", at: [5.4, riverY(5.4, -12.3), -12.3], yaw: 0.25, act: "kneel" },
-  { role: "defectorTwo", at: [6.5, riverY(6.5, -12.9), -12.9], yaw: -0.2, act: "kneel" },
+  { role: "defector", at: [5.3, riverY(5.3, -12.0), -12.0], yaw: 0.25, act: "kneel" },
+  { role: "defectorTwo", at: [6.4, riverY(6.4, -12.4), -12.4], yaw: -0.2, act: "kneel" },
   // farmer at the edge of the corn field
   { role: "chineseFarmer", at: [7.7, 0.012, 18.2], yaw: 1.5, act: "stand" },
 ];
