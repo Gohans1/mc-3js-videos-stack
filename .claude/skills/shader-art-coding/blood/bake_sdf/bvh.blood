@@ -191,7 +191,7 @@ fn build_node(mut bvh: Bvh, start: i32, end: i32, tri_min: Vec<f32>, tri_max: Ve
     for k in start..end { sub.push(bvh.order[k.to_u64()]) }
     sub.sort_by { a, b => if tri_cen[a.to_u64() * 3 + axis.to_u64()] < tri_cen[b.to_u64() * 3 + axis.to_u64()] { .Less } else if tri_cen[a.to_u64() * 3 + axis.to_u64()] > tri_cen[b.to_u64() * 3 + axis.to_u64()] { .Greater } else { .Equal } }
     for k in 0..count { bvh.order[(start + k).to_u64()] = sub[k.to_u64()] }
-    let left = build_node(mut bvh, start, start + mid, tri_min.clone(), tri_max.clone(), tri_cen.clone())
+    let left = build_node(mut bvh, start, start + mid, tri_min, tri_max, tri_cen)
     let right = build_node(mut bvh, start + mid, end, tri_min, tri_max, tri_cen)
     bvh.node_left[idx.to_u64()] = left
     bvh.node_right[idx.to_u64()] = right
@@ -201,7 +201,7 @@ fn build_node(mut bvh: Bvh, start: i32, end: i32, tri_min: Vec<f32>, tri_max: Ve
 
 pub fn bvh_new(verts: Vec<f64>, faces: Vec<i32>, leaf_size: i32) -> Bvh {
     let n_faces = faces.len() / 3
-    let (face_n, vert_n, edge_n) = compute_pseudonormals(verts.clone(), faces.clone())
+    let (face_n, vert_n, edge_n) = compute_pseudonormals(verts, faces)
     let tri_min: Vec<f32> = []
     let tri_max: Vec<f32> = []
     let tri_cen: Vec<f64> = []
@@ -395,15 +395,15 @@ fn eval_box(bvh: Bvh, xs32: Vec<f32>, ys32: Vec<f32>, zs32: Vec<f32>, nx: i32, n
     if !is_leaf_box {
         if dx >= dy && dx >= dz {
             let xm = (x0 + x1) / 2
-            eval_box(bvh, xs32.clone(), ys32.clone(), zs32.clone(), nx, ny, nz, x0, xm, y0, y1, z0, z1, nodes.clone(), leaf_brick, mut unsigned, mut sign_pseudo)
+            eval_box(bvh, xs32, ys32, zs32, nx, ny, nz, x0, xm, y0, y1, z0, z1, nodes, leaf_brick, mut unsigned, mut sign_pseudo)
             eval_box(bvh, xs32, ys32, zs32, nx, ny, nz, xm, x1, y0, y1, z0, z1, nodes, leaf_brick, mut unsigned, mut sign_pseudo)
         } else if dy >= dz {
             let ym = (y0 + y1) / 2
-            eval_box(bvh, xs32.clone(), ys32.clone(), zs32.clone(), nx, ny, nz, x0, x1, y0, ym, z0, z1, nodes.clone(), leaf_brick, mut unsigned, mut sign_pseudo)
+            eval_box(bvh, xs32, ys32, zs32, nx, ny, nz, x0, x1, y0, ym, z0, z1, nodes, leaf_brick, mut unsigned, mut sign_pseudo)
             eval_box(bvh, xs32, ys32, zs32, nx, ny, nz, x0, x1, ym, y1, z0, z1, nodes, leaf_brick, mut unsigned, mut sign_pseudo)
         } else {
             let zm = (z0 + z1) / 2
-            eval_box(bvh, xs32.clone(), ys32.clone(), zs32.clone(), nx, ny, nz, x0, x1, y0, y1, z0, zm, nodes.clone(), leaf_brick, mut unsigned, mut sign_pseudo)
+            eval_box(bvh, xs32, ys32, zs32, nx, ny, nz, x0, x1, y0, y1, z0, zm, nodes, leaf_brick, mut unsigned, mut sign_pseudo)
             eval_box(bvh, xs32, ys32, zs32, nx, ny, nz, x0, x1, y0, y1, zm, z1, nodes, leaf_brick, mut unsigned, mut sign_pseudo)
         }
         return
@@ -414,7 +414,7 @@ fn eval_box(bvh: Bvh, xs32: Vec<f32>, ys32: Vec<f32>, zs32: Vec<f32>, nx: i32, n
         let s = bvh.node_start[node.to_u64()]
         let c = bvh.node_count[node.to_u64()]
         if c > 0 {
-            for k in s..(s + c) { cand.push(k.clone()) }
+            for k in s..(s + c) { cand.push(k) }
         }
     }
     let cand2: Vec<i32> = []
@@ -588,16 +588,16 @@ fn axis_parity(verts: Vec<f64>, faces: Vec<i32>, ax_u: u64, ax_v: u64, ax_w: u64
 
 pub fn ray_parity_grid_3axis(verts: Vec<f64>, faces: Vec<i32>, xs: Vec<f64>, ys: Vec<f64>, zs: Vec<f64>) -> Vec<f32> {
     let nx = xs.len(); let ny = ys.len(); let nz = zs.len()
-    let odd_z = axis_parity(verts.clone(), faces.clone(), 0, 1, 2, xs.clone(), ys.clone(), zs.clone())
-    let odd_x = axis_parity(verts.clone(), faces.clone(), 1, 2, 0, ys.clone(), zs.clone(), xs.clone())
+    let odd_z = axis_parity(verts, faces, 0, 1, 2, xs, ys, zs)
+    let odd_x = axis_parity(verts, faces, 1, 2, 0, ys, zs, xs)
     let odd_y = axis_parity(verts, faces, 2, 0, 1, zs, xs, ys)
     let out: Vec<f32> = []
     for i in 0..nx {
         for j in 0..ny {
             for k in 0..nz {
                 let oz = odd_z[(i * ny + j) * nz + k]
-                let ox = odd_x[(k * nz + i) * nx + j]
-                let oy = odd_y[(j * nx + k) * ny + i]
+                let ox = odd_x[(j * nz + k) * nx + i]
+                let oy = odd_y[(k * nx + i) * ny + j]
                 let votes = ox.to_u32() + oy.to_u32() + oz.to_u32()
                 out.push(if votes >= 2 { -1.0f32 } else { 1.0f32 })
             }
@@ -666,7 +666,7 @@ pub fn linspace(a: f64, b: f64, n: i32) -> Vec<f64> {
 
 pub fn bake_mesh_sdf(verts: Vec<f64>, faces: Vec<i32>, nx: i32, ny: i32, nz: i32, padding: f64, leaf_brick: i32, gwn_audit_samples: i32) -> Baked needs { std.sys.Clock } fails { args.Halt } {
     let t0 = std.sys.Clock.now()
-    let mesh_check = verify_closed_oriented_mesh(verts.clone(), faces.clone())
+    let mesh_check = verify_closed_oriented_mesh(verts, faces)
     if !mesh_check.watertight || !mesh_check.outward_oriented {
         fail args.Halt { code: 1, err: "Mesh is not closed & outward-oriented\n" }
     }
@@ -696,9 +696,9 @@ pub fn bake_mesh_sdf(verts: Vec<f64>, faces: Vec<i32>, nx: i32, ny: i32, nz: i32
     let xs = linspace(bmin.0, bmax.0, nx)
     let ys = linspace(bmin.1, bmax.1, ny)
     let zs = linspace(bmin.2, bmax.2, nz)
-    let bvh = bvh_new(verts.clone(), faces.clone(), leaf_brick)
-    let (unsigned, sign_pseudo) = eval_grid(bvh.clone(), xs.clone(), ys.clone(), zs.clone(), leaf_brick)
-    let sign_parity = ray_parity_grid_3axis(verts.clone(), faces.clone(), xs.clone(), ys.clone(), zs.clone())
+    let bvh = bvh_new(verts, faces, leaf_brick)
+    let (unsigned, sign_pseudo) = eval_grid(bvh, xs, ys, zs, leaf_brick)
+    let sign_parity = ray_parity_grid_3axis(verts, faces, xs, ys, zs)
     let n = unsigned.len()
     let final_sign = sign_pseudo.clone()
     let disagree: Vec<u64> = []
@@ -713,7 +713,7 @@ pub fn bake_mesh_sdf(verts: Vec<f64>, faces: Vec<i32>, nx: i32, ny: i32, nz: i32
             let iz = rem % nz.to_u64()
             dpts.push(xs[ix]); dpts.push(ys[iy]); dpts.push(zs[iz])
         }
-        let gwn = generalized_winding_number(dpts, verts.clone(), faces.clone())
+        let gwn = generalized_winding_number(dpts, verts, faces)
         for i in 0..disagree.len() {
             final_sign[disagree[i]] = if gwn[i] >= 0.5 { -1.0f32 } else { 1.0f32 }
         }
@@ -739,7 +739,7 @@ pub fn bake_mesh_sdf(verts: Vec<f64>, faces: Vec<i32>, nx: i32, ny: i32, nz: i32
             let iz = rem % nz.to_u64()
             apts.push(xs[ix]); apts.push(ys[iy]); apts.push(zs[iz])
         }
-        let gwn_s = generalized_winding_number(apts, verts.clone(), faces.clone())
+        let gwn_s = generalized_winding_number(apts, verts, faces)
         for i in 0..sel.len() {
             let idx = away[sel[i]]
             let gs = if gwn_s[i] >= 0.5 { -1.0f32 } else { 1.0f32 }

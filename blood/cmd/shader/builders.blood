@@ -13,7 +13,7 @@ fn solver_js(skill_dir: str, root: str) -> str needs { std.sys.Fs } fails { args
 
 fn run_viewer(words: Vec<str>, skill_dir: str, root: str) -> u8
     needs { std.sys.Fs, std.sys.Process, std.sys.Stdio }
-    fails { args.Halt }
+    fails { args.Halt, std.sys.IoError }
 {
     let given = args.read(args.Rules { help: HELP, options: ["--shader FILE", "--check"], words: .Some(1) }, words)?
     if given.words.is_empty() { fail fail2("viewer requires an HTML file to write: bun run shader viewer preview.html") }

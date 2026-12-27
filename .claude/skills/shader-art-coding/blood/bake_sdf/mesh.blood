@@ -84,7 +84,6 @@ pub fn generate_torus_mesh(major_r: f64, minor_r: f64, n_major: i32, n_minor: i3
             let v00 = i * n_minor + j
             let v01 = i * n_minor + j1
             let v11 = i1 * n_minor + j1
-            let v10 = i1 * n_minor + j
             faces.push(v00); faces.push(v01); faces.push(v11)
         }
     }
@@ -93,7 +92,6 @@ pub fn generate_torus_mesh(major_r: f64, minor_r: f64, n_major: i32, n_minor: i3
         for j in 0..n_minor {
             let j1 = (j + 1) % n_minor
             let v00 = i * n_minor + j
-            let v01 = i * n_minor + j1
             let v11 = i1 * n_minor + j1
             let v10 = i1 * n_minor + j
             faces.push(v00); faces.push(v11); faces.push(v10)

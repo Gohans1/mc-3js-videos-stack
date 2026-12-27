@@ -56,7 +56,7 @@ test "shader modules --json lists all 25 GLSL modules with counts and summaries"
     }
 }
 
-test "shader search and examples forward cleanly to glsl_tools" {
+test "shader search and examples find functions, templates and scenes" {
     provide { std.sys.Host } {
         let root = repo.root() ?? ""
         let (code, out, _) = run_shader(["search", "water", "fresnel"], root)?
@@ -140,5 +140,32 @@ test "shader check reports the skill clean and index up to date" {
         let (index_code, index_out, _) = run_shader(["index", "--check"], root)?
         assert index_code == 0
         assert index_out.contains("library index is up to date")
+    }
+}
+
+test "salt-marsh solves seed 40, and says which cell seed 664 cannot fill" {
+    provide { std.sys.Host } {
+        let root = repo.root() ?? ""
+        let (code, out, _) = run_shader(["salt-marsh", "--json"], root)?
+        assert code == 0
+        assert out.contains("\"fieldChecksum\": \"cbb7736c97acf154\"")
+        assert out.contains("\"cellChecksum\": \"0222cb4681497615\"")
+        let (_, failed, _) = run_shader(["salt-marsh", "--seed", "664"], root)?
+        assert failed.contains("FAILED [water_elevation_and_socket_conflict] at (4,2)")
+    }
+}
+
+test "the bakes agree with their own checks" {
+    provide { std.sys.Host } {
+        let root = repo.root() ?? ""
+        let (code, out, _) = run_shader(["bake-sdf"], root)?
+        assert code == 0
+        assert out.contains("max_err=0.001577, rms=0.000682, pseudo_parity_diff=0, gwn_diff=0/512")
+        let (leaf_code, leaf, _) = run_shader(["bake-leaf", "--nu", "16", "--nv", "16", "--train-lights", "40", "--test-lights", "10", "--ref-samples", "24", "--hi-samples", "48"], root)?
+        assert leaf_code == 0
+        assert leaf.contains("\"achrom6_heldout_rmse\": 0.038972")
+        let (refused, _, why) = run_shader(["bake-leaf", "--nu", "12"], root)?
+        assert refused == 2
+        assert why.contains("--nu needs a multiple of 8: 12")
     }
 }

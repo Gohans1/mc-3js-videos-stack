@@ -13,7 +13,7 @@ pub fn array(items: Vec<std.json.Value>) -> std.json.Value {
 
 pub fn object(pairs: Vec<(str, std.json.Value)>) -> std.json.Value {
     let out = std.json.object()
-    for pair in pairs { out.push(pair.0, pair.1.clone()) }
+    for pair in pairs { out.push(pair.0, pair.1) }
     out.finish()
 }
 

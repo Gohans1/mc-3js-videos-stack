@@ -10,10 +10,11 @@ pub struct Textures {
     pub min_levee_crest: Option<f64>
 }
 
-fn dir_vec(d: i32) -> (f64, f64) {
-    let a = d.to_f64() * 3.141592653589793 / 3.0
-    (std.f64.cos(a), std.f64.sin(a))
-}
+const DIR_X: [f64; 6] = [1.0, 0.5000000000000001, -0.4999999999999998, -1.0, -0.5000000000000004, 0.5000000000000001]
+const DIR_Z: [f64; 6] = [0.0, 0.8660254037844386, 0.8660254037844387, 1.2246467991473532e-16, -0.8660254037844385, -0.8660254037844386]
+
+/// Where edge `d` faces, 60 degrees apart.
+fn dir_vec(d: i32) -> (f64, f64) { (DIR_X[d.to_u64()], DIR_Z[d.to_u64()]) }
 
 fn quintic_step(a: f64, b: f64, x: f64) -> f64 {
     let span = if b - a > 1e-6 { b - a } else { 1e-6 }
@@ -316,8 +317,8 @@ pub fn encode_textures(sv: Solver, ok: bool, cell_states: Vec<i32>, verification
         }
     }
     let inf = 1e6
-    let dist_tex: Vec<f64> = []
-    for _ in 0..(FIELD_W * FIELD_H).to_u64() { dist_tex.push(inf) }
+    let dist_tex: Vec<f32> = []
+    for _ in 0..(FIELD_W * FIELD_H).to_u64() { dist_tex.push(inf.to_f32()) }
     for y in 0..FIELD_H {
         let row_off = y * FIELD_W
         for x in 0..FIELD_W {
@@ -340,7 +341,7 @@ pub fn encode_textures(sv: Solver, ok: bool, cell_states: Vec<i32>, verification
                     if frac < min_frac { min_frac = frac }
                 }
             }
-            if min_frac < inf { dist_tex[iu] = min_frac }
+            if min_frac < inf { dist_tex[iu] = min_frac.to_f32() }
         }
     }
     let diag = 1.41421356
@@ -349,12 +350,12 @@ pub fn encode_textures(sv: Solver, ok: bool, cell_states: Vec<i32>, verification
         for x in 0..FIELD_W {
             let i = row_off + x
             let iu = i.to_u64()
-            let d = dist_tex[iu]
-            if x > 0 && dist_tex[iu - 1] + 1.0 < d { d = dist_tex[iu - 1] + 1.0 }
-            if y > 0 && dist_tex[iu - FIELD_W.to_u64()] + 1.0 < d { d = dist_tex[iu - FIELD_W.to_u64()] + 1.0 }
-            if x > 0 && y > 0 && dist_tex[iu - FIELD_W.to_u64() - 1] + diag < d { d = dist_tex[iu - FIELD_W.to_u64() - 1] + diag }
-            if x + 1 < FIELD_W && y > 0 && dist_tex[iu - FIELD_W.to_u64() + 1] + diag < d { d = dist_tex[iu - FIELD_W.to_u64() + 1] + diag }
-            dist_tex[iu] = d
+            let d = dist_tex[iu].to_f64()
+            if x > 0 && dist_tex[iu - 1].to_f64() + 1.0 < d { d = dist_tex[iu - 1].to_f64() + 1.0 }
+            if y > 0 && dist_tex[iu - FIELD_W.to_u64()].to_f64() + 1.0 < d { d = dist_tex[iu - FIELD_W.to_u64()].to_f64() + 1.0 }
+            if x > 0 && y > 0 && dist_tex[iu - FIELD_W.to_u64() - 1].to_f64() + diag < d { d = dist_tex[iu - FIELD_W.to_u64() - 1].to_f64() + diag }
+            if x + 1 < FIELD_W && y > 0 && dist_tex[iu - FIELD_W.to_u64() + 1].to_f64() + diag < d { d = dist_tex[iu - FIELD_W.to_u64() + 1].to_f64() + diag }
+            dist_tex[iu] = d.to_f32()
         }
     }
     let y = FIELD_H - 1
@@ -364,23 +365,23 @@ pub fn encode_textures(sv: Solver, ok: bool, cell_states: Vec<i32>, verification
         while x >= 0 {
             let i = row_off + x
             let iu = i.to_u64()
-            let d = dist_tex[iu]
-            if x + 1 < FIELD_W && dist_tex[iu + 1] + 1.0 < d { d = dist_tex[iu + 1] + 1.0 }
-            if y + 1 < FIELD_H && dist_tex[iu + FIELD_W.to_u64()] + 1.0 < d { d = dist_tex[iu + FIELD_W.to_u64()] + 1.0 }
-            if x + 1 < FIELD_W && y + 1 < FIELD_H && dist_tex[iu + FIELD_W.to_u64() + 1] + diag < d { d = dist_tex[iu + FIELD_W.to_u64() + 1] + diag }
-            if x > 0 && y + 1 < FIELD_H && dist_tex[iu + FIELD_W.to_u64() - 1] + diag < d { d = dist_tex[iu + FIELD_W.to_u64() - 1] + diag }
-            dist_tex[iu] = d
+            let d = dist_tex[iu].to_f64()
+            if x + 1 < FIELD_W && dist_tex[iu + 1].to_f64() + 1.0 < d { d = dist_tex[iu + 1].to_f64() + 1.0 }
+            if y + 1 < FIELD_H && dist_tex[iu + FIELD_W.to_u64()].to_f64() + 1.0 < d { d = dist_tex[iu + FIELD_W.to_u64()].to_f64() + 1.0 }
+            if x + 1 < FIELD_W && y + 1 < FIELD_H && dist_tex[iu + FIELD_W.to_u64() + 1].to_f64() + diag < d { d = dist_tex[iu + FIELD_W.to_u64() + 1].to_f64() + diag }
+            if x > 0 && y + 1 < FIELD_H && dist_tex[iu + FIELD_W.to_u64() - 1].to_f64() + diag < d { d = dist_tex[iu + FIELD_W.to_u64() - 1].to_f64() + diag }
+            dist_tex[iu] = d.to_f32()
             x -= 1
         }
         y -= 1
     }
     let metres_per_texel = (WORLD_MAX_X - WORLD_MIN_X) / FIELD_W.to_f64()
-    let signed_raw: Vec<f64> = []
-    for _ in 0..(FIELD_W * FIELD_H).to_u64() { signed_raw.push(0.0) }
+    let signed_raw: Vec<f32> = []
+    for _ in 0..(FIELD_W * FIELD_H).to_u64() { signed_raw.push(0.0f32) }
     for i in 0..(FIELD_W * FIELD_H).to_u64() {
-        let dist_m = dist_tex[i] * metres_per_texel
+        let dist_m = dist_tex[i].to_f64() * metres_per_texel
         let signed_m = if is_dry[i] { -dist_m } else { dist_m }
-        signed_raw[i] = if signed_m < -12.0 { -12.0 } else if signed_m > 12.0 { 12.0 } else { signed_m }
+        signed_raw[i] = (if signed_m < -12.0 { -12.0 } else if signed_m > 12.0 { 12.0 } else { signed_m }).to_f32()
     }
     for y in 0..FIELD_H {
         let ym = ((if y - 1 > 0 { y - 1 } else { 0 }) * FIELD_W).to_u64()
@@ -390,9 +391,9 @@ pub fn encode_textures(sv: Solver, ok: bool, cell_states: Vec<i32>, verification
             let xm = (if x - 1 > 0 { x - 1 } else { 0 }).to_u64()
             let xp = (if x + 1 < FIELD_W - 1 { x + 1 } else { FIELD_W - 1 }).to_u64()
             let xu = x.to_u64()
-            let s = signed_raw[ym + xm] + 2.0 * signed_raw[ym + xu] + signed_raw[ym + xp]
-                + 2.0 * signed_raw[y0 + xm] + 4.0 * signed_raw[y0 + xu] + 2.0 * signed_raw[y0 + xp]
-                + signed_raw[yp + xm] + 2.0 * signed_raw[yp + xu] + signed_raw[yp + xp]
+            let s = signed_raw[ym + xm].to_f64() + 2.0 * signed_raw[ym + xu].to_f64() + signed_raw[ym + xp].to_f64()
+                + 2.0 * signed_raw[y0 + xm].to_f64() + 4.0 * signed_raw[y0 + xu].to_f64() + 2.0 * signed_raw[y0 + xp].to_f64()
+                + signed_raw[yp + xm].to_f64() + 2.0 * signed_raw[yp + xu].to_f64() + signed_raw[yp + xp].to_f64()
             field_tex[(y0 + xu) * 4 + 2] = (s * 0.0625).to_f32()
         }
     }

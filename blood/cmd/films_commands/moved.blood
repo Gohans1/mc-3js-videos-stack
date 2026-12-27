@@ -18,6 +18,7 @@ priv fn moved() -> Vec<Moved> {
         Moved { old: "scripts/asset-search.ts", name: "assets:semantic" },
         Moved { old: "scripts/gap.ts", name: "gap" },
         Moved { old: "scripts/media.mjs", name: "media" },
+        Moved { old: "scripts/shader.ts", name: "shader" },
         Moved { old: "scripts/sound/get_sfx.py", name: "sfx:get" },
         Moved { old: "scripts/timeline_fmt.ts", name: "timeline:fmt" },
         Moved { old: "scripts/voice/align.ts", name: "voice:align" },

@@ -163,7 +163,7 @@ pub fn lint_library(lib: Library) -> Vec<Finding> {
                 if !tiered { out.push(Finding { level: "error", where: where.clone(), message: "SDF needs an @exact, @bound or @approx tag" }) }
             }
         }
-        for f in lint_shader_with(rules, it.text, where.clone(), false) { out.push(f.clone()) }
+        for f in lint_shader_with(rules, it.text, where, false) { out.push(f.clone()) }
         let bad: Vec<str> = []
         for d in it.deps {
             if lib.by_name.lookup(d) is .Some(group) {

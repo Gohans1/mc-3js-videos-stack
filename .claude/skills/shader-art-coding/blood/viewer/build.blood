@@ -32,7 +32,7 @@ fn pipeline_stage(shaders: Vec<(str, str)>, stage_name: str, reads: Vec<(str, st
     ])
 }
 
-fn pipeline_scene(name: str, shaders: Vec<(str, str)>) -> Map<str, std.json.Value> needs { std.sys.Fs } fails { args.Halt } {
+fn pipeline_scene(name: str, shaders: Vec<(str, str)>) -> Map<str, std.json.Value> fails { args.Halt } {
     if name != "tidal-inlet" { fail args.Halt { code: 1, err: "Unknown pipeline scene: $name\n" } }
     let image = ""
     for s in shaders { if s.0 == "image" { image = s.1.clone() } }
@@ -150,7 +150,7 @@ fn custom_renderers(skill_dir: str) -> (Vec<(str, Map<str, std.json.Value>)>, st
         }
         let js_files: Vec<str> = []
         for name in sorted_files(folder, ".js") { if name != "renderer.js" { js_files.push(name.clone()) } }
-        js_files.push("renderer.js".clone())
+        js_files.push("renderer.js")
         for name in js_files {
             let code = glsl.read_or_fail(js.path.join(folder, name))?
             scripts.push("(function(){\n$code\n})();")
@@ -245,7 +245,7 @@ fn gallery_scenes(lib: glsl.Library, skill_dir: str) -> (Vec<(str, Map<str, std.
                 else if stage.0 == "buffer-a" { mut_buffer = stage.1.clone() }
                 else { passes.push((stage.0.clone(), py.string(stage.1))) }
             }
-            s.insert("image", py.string(mut_image.clone()))
+            s.insert("image", py.string(mut_image))
             s.insert("buffer", py.string(mut_buffer))
             if render_time(mut_image) is .Some(t) { s.insert("time", t) }
             if scene.kind == "fluid" { s.insert("passes", py.object(passes)) }
@@ -264,13 +264,13 @@ fn gallery_scenes(lib: glsl.Library, skill_dir: str) -> (Vec<(str, Map<str, std.
         s.insert("vert", py.string(glsl.read_or_fail(js.path.join(terrain_dir, "terrain.vert.glsl"))?))
         s.insert("skyFrag", py.string(glsl.read_or_fail(js.path.join(terrain_dir, "sky.frag.glsl"))?))
         s.insert("skyVert", py.string(glsl.read_or_fail(js.path.join(terrain_dir, "sky.vert.glsl"))?))
-        scenes.push(("terrain-lod".clone(), s))
+        scenes.push(("terrain-lod", s))
     }
     (scenes, custom_js)
 }
 
 pub fn build(lib: glsl.Library, skill_dir: str, output: str, check: bool, shader: Option<str>, solver_js: str)
-    needs { std.sys.Fs, std.sys.Stdio } fails { args.Halt }
+    needs { std.sys.Fs, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
 {
     let scenes: Vec<(str, Map<str, std.json.Value>)> = []
     let custom_js = ""
@@ -293,20 +293,20 @@ pub fn build(lib: glsl.Library, skill_dir: str, output: str, check: bool, shader
             out.push("${glsl.finding_text(f)}\n")
             if f.level == "error" { has_error = true }
         }
-        if !out.is_empty() { try { glsl.py_stdout(out)? } catch { std.sys.IoError { .. } => () } }
+        if !out.is_empty() { glsl.py_stdout(out)? }
         if has_error { fail args.Halt { code: 1, err: "Fix shader errors before building a preview\n" } }
         let s: Map<str, std.json.Value> = Map.new()
         s.insert("image", py.string(glsl.bundle_source(lib, source, false)))
         s.insert("title", py.string(js.path.name(shader_path)))
         s.insert("time", render_time(source) ?? py.int(0))
-        scenes.push(("preview".clone(), s))
+        scenes.push(("preview", s))
     }
-    for i in 0..scenes.len() { display_options(mut scenes[i].1) }
+    for scene in mut scenes { display_options(mut scene.1) }
     let assets = js.path.join(skill_dir, "viewer")
     let data = py.object([
         ("prelude", py.string(glsl.viewer_prelude()))
         ("main", py.string(glsl.MAIN_COMPLETE))
-        ("scenes", py.object([(s.0.clone(), scene_obj(s.1.clone())) for s in scenes]))
+        ("scenes", py.object([(s.0.clone(), scene_obj(s.1)) for s in scenes]))
     ])
     let terrain_js = if shader is .None && files.exists(js.path.join(assets, "terrain-lod.js")) {
         glsl.read_or_fail(js.path.join(assets, "terrain-lod.js"))?

@@ -226,7 +226,7 @@ pub fn parse_with(p: Patterns, src: str, module: str) -> Vec<Item> {
             let params = cap.text(text, 3) ?? ""
             let brace = cap.text(text, 4) ?? ""
             if ret == "return" || ret == "else" {
-                items.push(other_item(text, doc.clone(), module.clone()))
+                items.push(other_item(text, doc, module))
             } else {
                 let sig = "$ret $name(${std.text.join(params.split_whitespace(), " ")})"
                 let kind = if brace == "{" { "fn" } else { "proto" }
@@ -234,7 +234,7 @@ pub fn parse_with(p: Patterns, src: str, module: str) -> Vec<Item> {
                 items.push(Item { kind, name, text, doc: doc.clone(), signature: sig, key, module: module.clone(), deps: [] })
             }
         } else {
-            items.push(other_item(text, doc.clone(), module.clone()))
+            items.push(other_item(text, doc, module))
         }
         doc.clear()
     }

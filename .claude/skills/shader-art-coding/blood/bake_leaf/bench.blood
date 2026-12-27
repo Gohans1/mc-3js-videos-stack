@@ -192,7 +192,7 @@ fn png_chunk(kind: str, data: Vec<u8>) -> Vec<u8> {
     out.push(((len >> 8u32) & 255u32).to_u8())
     out.push((len & 255u32).to_u8())
     let body: Vec<u8> = []
-    for b in std.bytes.of_str(kind) { body.push(b.clone()) }
+    for b in std.bytes.of_str(kind) { body.push(b) }
     for b in data { body.push(b) }
     for b in body { out.push(b) }
     let c = std.hash.crc32(body)
@@ -220,9 +220,9 @@ fn write_png(path: str, rgb: Vec<u8>, w: u64, h: u64) needs { std.sys.Fs } fails
     ihdr.push(((hb >> 24u32) & 255u32).to_u8()); ihdr.push(((hb >> 16u32) & 255u32).to_u8()); ihdr.push(((hb >> 8u32) & 255u32).to_u8()); ihdr.push((hb & 255u32).to_u8())
     ihdr.push(8u8); ihdr.push(2u8); ihdr.push(0u8); ihdr.push(0u8); ihdr.push(0u8)
     let out: Vec<u8> = [137u8, 80u8, 78u8, 71u8, 13u8, 10u8, 26u8, 10u8]
-    for b in png_chunk("IHDR", ihdr) { out.push(b.clone()) }
-    for b in png_chunk("IDAT", z) { out.push(b.clone()) }
-    for b in png_chunk("IEND", []) { out.push(b.clone()) }
+    for b in png_chunk("IHDR", ihdr) { out.push(b) }
+    for b in png_chunk("IDAT", z) { out.push(b) }
+    for b in png_chunk("IEND", []) { out.push(b) }
     std.sys.Fs.write_atomic(path, out)?
 }
 
@@ -404,7 +404,7 @@ pub fn run_benchmark(nu: i32, nv: i32, n_train_in: i32, n_test_in: i32, n_ref_sa
     ]
     let models: Vec<ModelMetrics> = []
     for cand in candidates {
-        models.push(eval_candidate(cand.0, cand.1, cand.2, grid, te_hi.total.clone(), grazing_idx, grazing_gain, caches.clone(), hi_cam_imgs.clone(), eval_lights.clone()))
+        models.push(eval_candidate(cand.0, cand.1, cand.2, grid, te_hi.total, grazing_idx, grazing_gain, caches, hi_cam_imgs, eval_lights))
     }
     let base_rmse = models[1].heldout_surface_rmse
     let base_cam_rmse = models[1].heldout_camera_hdr_rmse
@@ -551,10 +551,17 @@ fn count(given: args.Given, flag: str, usual: i32) -> i32 fails { args.Halt } {
     n.to_i32()
 }
 
+/// The coarse model averages the grid into 8 × 8 patches.
+fn cells(given: args.Given, flag: str) -> i32 fails { args.Halt } {
+    let n = count(given, flag, 32)?
+    if n % 8 != 0 { fail args.wrong("$flag needs a multiple of 8: $n") }
+    n
+}
+
 pub fn run_cli(words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
     let given = args.read(args.Rules { help: "", options: OPTIONS.to_vec(), words: .Some(0), help_word: false }, words)?
     let report = run_benchmark(
-        count(given, "--nu", 32)?, count(given, "--nv", 32)?, count(given, "--train-lights", 72)?, count(given, "--test-lights", 24)?,
+        cells(given, "--nu")?, cells(given, "--nv")?, count(given, "--train-lights", 72)?, count(given, "--test-lights", 24)?,
         count(given, "--ref-samples", 128)?, count(given, "--hi-samples", 512)?, given.value("--out-dir"))?
     std.sys.Stdio.write_out("${report_text(report)?}\r\n")?
     0

@@ -124,11 +124,11 @@ priv fn with_folders(verb: str, found: Vec<Package>) -> Vec<str> {
 priv fn testable(root: str, names: Vec<str>) -> Vec<Package> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stop } {
     let found = chosen(root, names)?
     let sdk = parts(root)[3]
-    let at = if sdk.found { Option<u64>.None } else { found.find_index { p => p.dir == "$STUDIO/desktop" } }
-    if at is .Some(i) {
+    let desktop = "$STUDIO/desktop"
+    if !sdk.found && found.any({ p => p.dir == desktop }) {
         if !names.is_empty() { fail stop("${sdk.name} missing: ${sdk.path}\n  install: ${sdk.install}") }
-        std.sys.Stdio.eprintln("not tested: $STUDIO/desktop (${sdk.name} missing; run: ${sdk.install})")
-        let _ = found.remove(i) ?? found[i].clone()
+        std.sys.Stdio.eprintln("not tested: $desktop (${sdk.name} missing; run: ${sdk.install})")
+        return [p.clone() for p in found if p.dir != desktop]
     }
     found
 }

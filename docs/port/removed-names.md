@@ -14,6 +14,7 @@ Files outside the page that a film's `package.json` or a script could name befor
 | `scripts/new_film.ts` | `dist/bin/mc.exe new-film` | only the root `package.json`; without `--template`, a new film is always the photoreal one |
 | `scripts/gap.ts` | `dist/bin/mc.exe gap` | the `gap` script of films made before the port |
 | `scripts/media.mjs` | `dist/bin/mc.exe media` | the `media` script of films made before the port |
+| `scripts/shader.ts` | `dist/bin/mc.exe shader` | the `shader` script of films made before the port |
 | `scripts/sound/get_sfx.py` | `dist/bin/mc.exe sfx:get` | the `sfx:get` script of films made before the port |
 | `scripts/timeline_fmt.ts` | `dist/bin/mc.exe timeline:fmt` | the `timeline:fmt` script of films made before the port |
 | `scripts/voice/align.ts` | `dist/bin/mc.exe voice:align` | the `voice:align` script of films made before the port |

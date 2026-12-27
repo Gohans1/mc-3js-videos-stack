@@ -201,7 +201,6 @@ fn intersect_leaf_ray(rox: f64, roy: f64, roz: f64, rdx: f64, rdy: f64, rdz: f64
             }
             let tm = 0.5 * (a_t + b_t)
             let pmx = rox + rdx * tm
-            let pmy = roy + rdy * tm
             let pmz = roz + rdz * tm
             let (_, um, vm, ins) = leaf_surface_height_xz(pmx, pmz)
             if ins {

@@ -65,8 +65,6 @@ fn jacobi_eigen(g: Vec<f64>, n: u64) -> (Vec<f64>, Vec<f64>) {
                 let t = if tau >= 0.0 { 1.0 / (tau + (tau * tau + 1.0).sqrt()) } else { -1.0 / (-tau + (tau * tau + 1.0).sqrt()) }
                 let c = 1.0 / (t * t + 1.0).sqrt()
                 let s = t * c
-                let cc = c * c - s * s
-                let ss = 2.0 * c * s
                 a[p * n + p] = c * c * app - 2.0 * c * s * apq + s * s * aqq
                 a[q * n + q] = s * s * app + 2.0 * c * s * apq + c * c * aqq
                 a[p * n + q] = 0.0
@@ -75,8 +73,8 @@ fn jacobi_eigen(g: Vec<f64>, n: u64) -> (Vec<f64>, Vec<f64>) {
                     if r != p && r != q {
                         let arp = a[r * n + p]
                         let arq = a[r * n + q]
-                        let np = cc * arp - ss * arq
-                        let nq = ss * arp + cc * arq
+                        let np = c * arp - s * arq
+                        let nq = s * arp + c * arq
                         a[r * n + p] = np
                         a[p * n + r] = np
                         a[r * n + q] = nq
@@ -313,7 +311,6 @@ fn fit_factorized_residual(train_dirs: Vec<f64>, residual_train: Vec<f64>, grid:
                 for pi in 0..p {
                     let s = 0.0
                     for c in 0..3u64 {
-                        let o = pi * 3 + c
                         let cs = color_scale[(side * p + pi) * 3 + c]
                         let res = residual_train[(((mi * 2 + side) * p + pi) * 3) + c]
                         s += (res / cs) * lum_w[c]
@@ -330,14 +327,11 @@ fn fit_factorized_residual(train_dirs: Vec<f64>, residual_train: Vec<f64>, grid:
     }
     let (u_k, z_train) = svd_top(mat, d, m, rank)
     let k = if rank < m { rank } else { m }
-    let dots: Vec<f64> = []
-    for _ in 0..(m * m) { dots.push(0.0) }
     let kmat: Vec<f64> = []
     for _ in 0..(m * m) { kmat.push(0.0) }
     for i in 0..m {
         for j in 0..m {
             let dot = clamp(train_dirs[i * 3] * train_dirs[j * 3] + train_dirs[i * 3 + 1] * train_dirs[j * 3 + 1] + train_dirs[i * 3 + 2] * train_dirs[j * 3 + 2], -1.0, 1.0)
-            dots[i * m + j] = dot
             kmat[i * m + j] = std.f64.exp(kappa * (dot - 1.0)) + if i == j { ridge } else { 0.0 }
         }
     }

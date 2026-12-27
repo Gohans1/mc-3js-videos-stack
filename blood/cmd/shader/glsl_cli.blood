@@ -188,7 +188,7 @@ fn cmd_check(lib: glsl.Library, skill_dir: str, root: str, given: args.Given) ->
                     let main = if defs { glsl.MAIN_DEFS } else { glsl.MAIN_COMPLETE }
                     units.insert(pair.0.clone(), "${glsl.SHADERTOY_PRELUDE}${pair.1}$main")
                 } else {
-                    units.insert(pair.0.clone(), glsl.shader_unit(lib, pair.1.clone(), !defs))
+                    units.insert(pair.0.clone(), glsl.shader_unit(lib, pair.1, !defs))
                 }
             }
         }

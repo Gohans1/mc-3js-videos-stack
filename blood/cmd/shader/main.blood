@@ -148,6 +148,7 @@ fn load_studies_index(studies_dir: str) -> glsl.StudiesIndex needs { std.sys.Fs 
     if !files.exists(index_path) {
         if glsl.has_study_glsl_files(studies_dir) {
             let made = try { glsl.write_studies_index(studies_dir)? } catch {
+                args.Halt { code, err, .. } => fail args.Halt { code, err }
                 std.sys.IoError { kind, .. } => fail fail1("$index_path: $kind")
                 std.json.Bad { .. } => fail fail1("index is too deep")
             }
