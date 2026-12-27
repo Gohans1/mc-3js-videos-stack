@@ -72,6 +72,8 @@ export type Showing<F> = {
   from?: V3;
   room?: number;
   ground?: boolean;
+  /** Where it is, for a thing that only its shader moves out of its geometry. */
+  box?: THREE.Box3;
   /** Other exports the same picture proves. */
   also?: string[];
 };

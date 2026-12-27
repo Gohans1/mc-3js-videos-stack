@@ -117,6 +117,12 @@ function refuseErrors() {
   if (first) throw new Error(`the console says ${first}`);
 }
 
+/** A picture that does not load rejects with the event of its <img>, which says nothing by itself. */
+function told(cause: unknown): string {
+  if (cause instanceof Event && cause.target instanceof HTMLImageElement) return `Error: the picture ${cause.target.src} did not load`;
+  return cause instanceof Error ? (cause.stack ?? cause.message) : String(cause);
+}
+
 const { id, ...rest } = (await (await fetch("/next")).json()) as Job;
 if (id) {
   let outcome: Record<string, unknown>;
@@ -128,7 +134,7 @@ if (id) {
     outcome = { error: "", ...(await Promise.race([run(id, (rest as { group: string }).group), failed])) };
     refuseErrors();
   } catch (cause) {
-    outcome = { error: cause instanceof Error ? (cause.stack ?? cause.message) : String(cause), ready_ms: 0, first_ms: 0, steady_ms: 0 };
+    outcome = { error: told(cause), ready_ms: 0, first_ms: 0, steady_ms: 0 };
   }
   await fetch("/done", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, ...outcome, problems: problems.slice(0, 20) }) });
   location.reload();

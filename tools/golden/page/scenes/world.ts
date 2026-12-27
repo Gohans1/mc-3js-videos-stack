@@ -14,13 +14,13 @@ const office = area("film-worlds", "office-tower");
 const savanna = area("film-worlds", "savanna-highway");
 
 type View = readonly [from: V3, at: V3, fov: number];
-type Moves = { times: number[]; view?: View };
+type Moves = { times?: number[]; view?: View };
 type World = {
   scene: typeof buffet;
   parts: Record<string, { area: string }>;
   load: () => Promise<{ loadPart: (renderer: never, id: string) => Promise<THREE.Object3D> }>;
   /** The parts that move by themselves, at times when each has left its start. Sparks and rain get a fixed eye: they have no size at rest. */
-  moving: [parts: RegExp, moves: Moves][];
+  moving: [parts: RegExp, moves: Moves & { times: number[] }][];
 };
 
 const WIND = [0, 1.3];
@@ -74,7 +74,7 @@ type Moving = (t: number, camera: THREE.Camera) => void;
 const SURROUNDS = /^sky$|^sky-(?!coated)|^light-(?!switch)|^underpass-led-lights$/;
 
 /** Skies and lights surround the camera; everything else is looked at from outside. */
-async function shown(stage: Stage, id: string, object: THREE.Object3D, { times, view }: Partial<Moves>) {
+async function shown(stage: Stage, id: string, object: THREE.Object3D, { times, view }: Moves) {
   const { scene, camera } = stage;
   const update = object.userData.update as Moving | undefined;
   if (times && !update) throw new Error(`${id} has times but no userData.update`);
@@ -116,7 +116,7 @@ async function shown(stage: Stage, id: string, object: THREE.Object3D, { times, 
 }
 
 const alone = ({ scene: world, load, moving }: World, id: string): Scene => {
-  const moves: Moves = moving.find(([parts]) => parts.test(id))?.[1] ?? { times: [] };
+  const moves: Moves = moving.find(([parts]) => parts.test(id))?.[1] ?? {};
   return world(`part/${id}`, ["loadPart", "PARTS"], async (stage) => shown(stage, id, await (await load()).loadPart(stage.renderer as never, id), moves), moves.times);
 };
 

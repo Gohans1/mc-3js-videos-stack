@@ -240,7 +240,7 @@ export const scenes: Scene[] = [
   home("createFramedPhoto", { from: [0.3, 0.2, 1] }),
   home("createWindowBookcase"),
   home("createFloatingHearts", { act: (hearts, t) => hearts.update(t, [0, 1, 0]), times: [1, 1.8], from: [0.1, 0.1, 1], ground: false }),
-  home("createHouseExterior", { also: ["exteriorLawnHeight"] }),
+  home("createHouseExterior", { room: 0.4, also: ["exteriorLawnHeight"] }),
   area("film-props", "home")("applyTealVelvet", ["applyTealVelvet"], onBall(async () => {
     const { applyTealVelvet } = await import("film-props/home");
     const [velvet] = applyTealVelvet(new THREE.Group().add(block([1, 1, 1], 0x3a6a70, 0)));
@@ -282,7 +282,7 @@ export const scenes: Scene[] = [
   outdoor("createFlickeringCandles", { act: (candles, t) => candles.update(t), times: [0.4, 1.7] }),
   outdoor("createCampTent"),
   outdoor("createWoodenPier"),
-  outdoor("createWaterJet", { act: (jet, t) => jet.update(t), times: [0.6, 1.4], ground: false }),
+  outdoor("createWaterJet", { act: (jet, t) => jet.update(t), times: [0.6, 1.4], from: [1, 0.35, 0.25], box: new THREE.Box3(v(-0.4, 0, 0), v(0.4, 1.8, 6)), ground: false }),
   outdoor("createGardenHose", { act: (hose, t) => hose.set([[0, 0.02, 0], [0.6, 0.02, 0.4 - t], [1.2, 0.02, t - 0.2], [1.8, 0.5, 0], [2, 1, 0]], [3, 1.2, t]), times: [0, 0.6] }),
   outdoor("createHideHut"),
   outdoor("createWebbingMaterial"),
@@ -296,7 +296,7 @@ export const scenes: Scene[] = [
   outdoor("createKickedDust", { args: () => [{ kicks: [{ at: [-0.3, 0, 0], born: 0, way: [1, 0.4, 0] }, { at: [0.3, 0, 0.2], born: 0.1, way: [-0.6, 0.5, 0.3] }], life: 1.4, seed: 2 }], act: (dust, t) => dust.update(t), times: [0.35, 0.8] }),
   outdoor("createRawSteak"),
   outdoor("createEnclosureBin"),
-  outdoor("createFlyingSaucer", { act: (saucer, t) => saucer.fly(t, [0, 3, 0], [2, 5, -3], t * 2), times: [0, 0.5], from: [0.5, 0.1, 0.9], ground: false }),
+  outdoor("createFlyingSaucer", { act: (saucer, t) => saucer.fly(t, [0, 3, 0], [2, 5, -3], t * 2), times: [0.3, 0.5], from: [0.5, 0.1, 0.9], room: 2.4, ground: false }),
   area("film-props", "outdoor-kit")("computeDoorFall", ["computeDoorFall"], async (stage) => {
     const { computeDoorFall } = await import("film-props/outdoor-kit");
     const { box, ball } = yard(stage);

@@ -36,6 +36,10 @@ function lampsOf(set: SetHandle, night: boolean): THREE.Object3D[] {
   });
 }
 
+/** Rooms whose bounds reach past their walls: a closet, a window sill, the rooms along a corridor. */
+const APARTMENT: Eye = { from: [1.35, 1.5, 1.3], at: [-0.5, 0.9, -0.6], fov: 76 };
+const CORRIDOR: Eye = { from: [0.2, 1.5, 9.4], at: [-0.05, 1.2, 0], fov: 60 };
+
 /** Indoors the default eye stands in a corner; outdoors it stands on the near edge. */
 function eyeOf({ bounds }: SetHandle, kind: Kind): Eye {
   const size = bounds.getSize(new THREE.Vector3());
@@ -97,8 +101,8 @@ const whole = <K extends Maker>(name: K, kind: Kind, { as, options, eye, times, 
   );
 
 export const scenes: Scene[] = [
-  ...(["tatami", "modern"] as const).map((style) => whole("createApartmentRoomSet", "indoors", { as: style, options: { style }, times: [0, 1.4] })),
-  whole("createApartmentRoomSet", "indoors", { as: "paper-burst", options: { paperBurst: true }, times: [0.4, 0.9] }),
+  ...(["tatami", "modern"] as const).map((style) => whole("createApartmentRoomSet", "indoors", { as: style, options: { style }, eye: APARTMENT, times: [0, 1.4] })),
+  whole("createApartmentRoomSet", "indoors", { as: "paper-burst", options: { paperBurst: true }, eye: APARTMENT, times: [0.4, 0.9] }),
   whole("createConstructionSiteSet", "outdoors", { times: [0, 3] }),
   whole("createExecutiveOfficeSet", "indoors", { times: [0, 20] }),
   whole("createExecutiveOfficeSet", "indoors", { as: "jolt", times: [0.1, 0.5], act: (set, t) => set.jolt!(t) }),
@@ -112,8 +116,10 @@ export const scenes: Scene[] = [
   whole("createSavannaEnclosureSet", "outdoors", { times: [0.5, 2], also: ["enclosureGroundHeight", "enclosureGrassAt"] }),
   whole("createSavannaPlainsSet", "outdoors", { times: [0.5, 2], also: ["savannaGroundHeight"] }),
   whole("createScienceLabSet", "indoors", { times: [0, 1.5] }),
-  whole("createTenementCorridorSet", "indoors", { times: [0, 1.2] }),
-  ...(["createApartmentRoomSet", "createExecutiveOfficeSet", "createPoliceStationSet", "createTenementCorridorSet"] as const).map((name) => whole(name, "indoors", { as: "night", night: true, times: [0] })),
+  whole("createTenementCorridorSet", "indoors", { eye: CORRIDOR, times: [0, 1.2] }),
+  whole("createApartmentRoomSet", "indoors", { as: "night", eye: APARTMENT, night: true, times: [0] }),
+  whole("createTenementCorridorSet", "indoors", { as: "night", eye: CORRIDOR, night: true, times: [0] }),
+  ...(["createExecutiveOfficeSet", "createPoliceStationSet"] as const).map((name) => whole(name, "indoors", { as: "night", night: true, times: [0] })),
   whole("createTropicalBeachSet", "outdoors", { times: [0.5, 2], also: ["tropicalBeachShoreZ", "tropicalBeachInland", "tropicalBeachHeight"] }),
   place("fixLeafCutout", ["fixLeafCutout"], onBall(async () => {
     const { fixLeafCutout } = await import("film-props/sets");

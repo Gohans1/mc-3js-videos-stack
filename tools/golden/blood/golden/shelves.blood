@@ -22,6 +22,7 @@ pub fn shelves_of(places: Places, side: str) -> Vec<(str, str)> {
         ("worlds/savanna-highway/motion/ual1/", "$root/templates/real-film/assets/public/motion/ual1"),
         ("cast/", "$root/packages/real-actor/test/fixtures/cast"),
         ("dances/", "$root/packages/camera-lab/public/dances"),
+        ("vault/luts/", "E:/mc-webgpu/scratch/golden/luts"),
         ("vault/", "E:/mc_vault"),
         ("vault-real/", "E:/mc_vault_gohans/real"),
         ("golden/", "${places.golden()}/assets"),
