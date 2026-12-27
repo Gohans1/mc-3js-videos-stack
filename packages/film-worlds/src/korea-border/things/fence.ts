@@ -37,7 +37,7 @@ export function bays(path: Path, length: number, heightAt: Height) {
   });
 }
 
-export function coil(k: Kit, length: number, y: number, z: number, radius: number, o: { seed?: number; mat?: string; loops?: number; squash?: number } = {}) {
+export function coil(k: Kit, length: number, y: number, z: number, radius: number, o: { seed?: number; mat?: string; loops?: number; squash?: number; wire?: number } = {}) {
   const random = mulberry32(o.seed ?? 1);
   const loops = o.loops ?? Math.round(length * 5);
   const mat = o.mat ?? "steel#8b7f70";
@@ -62,7 +62,7 @@ export function coil(k: Kit, length: number, y: number, z: number, radius: numbe
       return at(t);
     }
   }
-  k.geo(mat, new THREE.TubeGeometry(new Helix(), loops * 18, 0.0042, 3, false));
+  k.geo(mat, new THREE.TubeGeometry(new Helix(), loops * 18, o.wire ?? 0.0042, 3, false));
   const blade = new THREE.BufferGeometry();
   blade.setAttribute("position", new THREE.Float32BufferAttribute([-0.024, 0, 0, 0, 0.006, 0, 0.024, 0, 0, 0, -0.006, 0, -0.024, 0, 0, 0, 0, 0.006, 0.024, 0, 0, 0, 0, -0.006], 3));
   blade.setIndex([0, 1, 2, 0, 2, 1, 0, 2, 3, 0, 3, 2, 4, 5, 6, 4, 6, 5, 4, 6, 7, 4, 7, 6]);

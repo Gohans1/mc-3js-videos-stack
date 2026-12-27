@@ -3,7 +3,7 @@ import * as THREE from "three";
 
 import type { Kit, V3 } from "../kit";
 
-export const INDOORS: V3 = [0.68, 0.64, 0.58];
+export const INDOORS: V3 = [1.42, 1.38, 1.34];
 
 export type Side = "s" | "e" | "n" | "w";
 export const FACE: Record<Side, number> = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 };
@@ -58,7 +58,7 @@ export function room(k: Kit, o: RoomOptions) {
     k.floor(o.ceiling ?? "plaster#a9a594", -o.w / 2 + 0.05, -o.d / 2 + 0.05, o.w / 2 - 0.05, o.d / 2 - 0.05, o.h - 0.01, true);
   });
   if (o.lamp) bulb(k, 0, o.h - 0.02, 0, o.lamp);
-  if (o.furnish) k.shaded([0.62, 0.55, 0.45], () => o.furnish!(k));
+  if (o.furnish) k.shaded([0.95, 0.9, 0.82], () => o.furnish!(k));
 }
 
 export function bulb(k: Kit, x: number, top: number, z: number, power = 9) {

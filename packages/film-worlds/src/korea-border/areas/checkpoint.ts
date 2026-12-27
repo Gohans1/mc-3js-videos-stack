@@ -147,7 +147,10 @@ function crossing(stage: Stage) {
   for (const z of [FIRST + BAY / 2 - 0.6, FIRST - (SPANS - 0.5) * BAY + 0.6]) k.box("concrete#8a8372", 9, 9, 2.4, 0, -9.35, z, { bevel: 0.08 });
   k.at(0, 0.004, MIDDLE + 3.2, 0, () => k.print("print_drawn_ck_line", 6.4, 1.1, 0, 0, 0, { rx: -Math.PI / 2 }));
   k.at(0, 0, MIDDLE, 0, () => borderGate(k));
-  k.at(-3.7, 0, MIDDLE, 0, () => coil(k, 7.4, 3.05, 0, 0.36, { seed: 12, mat: "steel#8d887c" }));
+  k.at(-3.7, 0, MIDDLE, 0, () => {
+    coil(k, 7.4, 3.2, 0, 0.42, { seed: 12, mat: "paint#2b2a27", wire: 0.009 });
+    coil(k, 7.4, 2.95, 0.3, 0.36, { seed: 13, mat: "paint#3a3833", wire: 0.009 });
+  });
   stage.repeat("Bridge lamp", bridgeLamp, [-33.4, MIDDLE + 0.3, -127].flatMap((z) => [[-3.9, 0, z, 0], [3.9, 0, z, 0]] as [number, number, number, number][]));
   stage.repeat("New bridge span", newBridgeBay, [0, 1, 2, 3, 4, 5, 6].map((i) => [PORT.newBridge, 0.9, 8 - i * 24, 0]));
 }
@@ -230,6 +233,9 @@ export const CHECKPOINT_EXTRAS: readonly Extra[] = [
   stood("chineseDriver", 5.1, 11.4, 2.2, "talk"),
   stood("plaOfficer", -9.8, 14.4, 0.8),
   stood("plaFemaleSoldier", -11, 15.4, 1.9, "talk"),
+  stood("chineseTouristThree", 0.5, -79.2, Math.PI, "phone"),
+  stood("chineseTouristFour", 1.5, -78.7, 2.9),
+  stood("chineseTouristSix", 2.6, -77.6, -2.6, "phone"),
   stood("kpaSoldier", -3.2, -130.5, 0.1),
   stood("kpaSoldierTwo", 3.4, -130.2, -0.1),
   stood("kpaOfficer", 5.4, -137, 0.3, "arms"),

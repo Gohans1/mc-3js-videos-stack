@@ -624,8 +624,8 @@ export const ROLES = {
   },
 
   rokSoldier: { label: "ROK JSA guard", body: "Military_Male_01", head: "Male_Adult_09", hair: false, without: ["knife"], wear: rokWear(11) },
-  rokSoldierTwo: { label: "ROK JSA guard", body: "Military_Male_03", head: "Business_Male_02", hair: false, wear: rokWear(12) },
-  rokSoldierThree: { label: "ROK JSA guard", body: "Military_Male_04", head: "Male_Adult_10", hair: false, wear: rokWear(13) },
+  rokSoldierTwo: { label: "ROK JSA guard", body: "Military_Male_01", head: "Business_Male_02", hair: false, without: ["knife"], wear: rokWear(12) },
+  rokSoldierThree: { label: "ROK JSA guard", body: "Military_Male_01", head: "Male_Adult_10", hair: false, without: ["knife"], wear: rokWear(13) },
   rokFieldSoldier: { label: "ROK army guard", body: "Military_Male_01", head: "Male_Adult_09", hair: false, wear: rokFieldWear(17) },
   rokFieldSoldierTwo: { label: "ROK army guard", body: "Military_Male_03", head: "Business_Male_02", hair: false, wear: rokFieldWear(18) },
   rokFieldSoldierThree: { label: "ROK army guard", body: "Military_Male_04", head: "Male_Adult_10", hair: false, wear: rokFieldWear(19) },

@@ -201,7 +201,17 @@ export async function woods(stage: Stage, renderer: THREE.WebGLRenderer, o: Wood
     onBeforeCompile(shader) {
       shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float aSun;\nvarying float vSun;").replace("#include <project_vertex>", "vSun = aSun;\n#include <project_vertex>");
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vSun;")
+        .replace("#include <common>", `#include <common>
+varying float vSun;
+float leafHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float leafNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(leafHash(i), leafHash(i + vec2(1.0, 0.0)), f.x), mix(leafHash(i + vec2(0.0, 1.0)), leafHash(i + 1.0), f.x), f.y); }`)
+        .replace("gShot += vec4(c.rgb, 1.0) * c.a * w;", "gShot += c * w;")
+        .replace("gFacing += textureLod(tFacing, uv, lod) * c.a * w;", "gFacing += (textureLod(tFacing, uv, lod) - vec4(0.2158, 0.2158, 1.0, 1.0) * (1.0 - c.a)) * w;")
+        .replace("+ 0.1, 0.0, 5.0);", "- 0.7, 0.0, 5.0);\n  vec2 sprig = vCard * 11.0 + vTurn * 37.0 + vTone * 91.0;\n  float clumps = leafNoise(sprig) * 0.6 + leafNoise(sprig * 2.7) * 0.4;")
+        .replace("gShot.a * (1.0 + lod * 0.22) * crossfade < 0.4", "gShot.a * (1.0 + lod * 0.12) * (0.55 + 0.9 * clumps) < 0.4")
+        .replace("diffuseColor.rgb = c *", "diffuseColor.rgb = c * (0.44 + 0.76 * clumps) *")
+        .replace("crown, 0.6)", "crown, 0.22)")
         .replace("#include <roughnessmap_fragment>", `diffuseColor.rgb *= vec3(${tint.map((v) => v.toFixed(3)).join(", ")});\n#include <roughnessmap_fragment>`)
         .replace("#include <opaque_fragment>", "outgoingLight -= (reflectedLight.directDiffuse + reflectedLight.directSpecular) * (1.0 - vSun);\n#include <opaque_fragment>");
     },

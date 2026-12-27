@@ -23,7 +23,7 @@ export function jsaHeight(x: number, z: number): number {
   const paved = Math.max(yardAt(x, z), roadAt(x, z), plazaAt(x, z));
   const beside = smooth(Math.abs(z), 20.6, 30) * smooth(Math.abs(x), 9.5, 13);
   const lawn = 0.12 + 0.7 * beside * smooth(fbm(x * 0.05, z * 0.05, 3, 201), 0.25, 0.75) + clods(x, z, 202) * 0.07;
-  const hills = ridges(x + 60, z, 420, 204) * 80 * smooth(out, 60, 460) + ridges(x, z, 1500, 205) * 250 * smooth(out, 500, 2400) + 6 * smooth(out, 4, 60) * fbm(x * 0.012, z * 0.012, 3, 206);
+  const hills = ridges(x + 60, z, 420, 204) * 26 * smooth(out, 60, 460) + ridges(x, z, 1500, 205) * 130 * smooth(out, 500, 2400) + 6 * smooth(out, 4, 60) * fbm(x * 0.012, z * 0.012, 3, 206);
   return lawn * (1 - paved) - 0.06 * paved + hills;
 }
 
@@ -246,7 +246,7 @@ export function freedomHouse(k: Kit) {
 }
 
 export function bluePost(k: Kit) {
-  const o = { wall: "enamel#5b90c4", trim: "paint#c9cbc4", window: { w: 1.5, h: 1.15, sill: 1.0, panes: [2, 1] as const }, curtains: ["fabric#9aa5a8"], drawn: 0.4, lit: 0.4 };
+  const o = { wall: "enamel#7ba4c2", trim: "paint#c9cbc4", window: { w: 1.5, h: 1.15, sill: 1.0, panes: [2, 1] as const }, curtains: ["fabric#9aa5a8"], drawn: 0.4, lit: 0.4 };
   const top = facade(k, { ...o, w: 13, d: 8, floors: 2, storey: 2.9, bay: 2.4, coolers: 0.3, seed: 311, doors: [{ side: "s", x: 0, w: 1.2, h: 2.2 }] });
   hipRoof(k, 14.4, 9.4, top, 1.8, "roofTile#6f665c");
   k.at(-3, 0, -2.4, 0, () => {
