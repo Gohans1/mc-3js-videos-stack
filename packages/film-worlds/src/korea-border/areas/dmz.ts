@@ -45,6 +45,7 @@ export const DMZ_SPEC: AreaSpec = {
 
 // Grass translucency and highlight follow the same sun disc and colour the area light uses for the hour the area is built for.
 function sunFor(hour: "day" | "sunset" | "night") {
+  if (hour === "night") return { dir: [0.3, 0.8, -0.5] as [number, number, number], colour: new THREE.Color().setRGB(0.35, 0.42, 0.55) };
   const sun = ATMOSPHERE.dmz.outside[hour]?.sun;
   const [x, y, z] = sun?.to ?? [0.62, 0.24, -0.74];
   const l = Math.hypot(x, y, z) || 1;
@@ -124,6 +125,7 @@ function grass(stage: Stage, hour: "day" | "sunset" | "night") {
       if (z <= 22.3) return 0;
       if (Math.abs(x + 24) < 1.7 && Math.abs(z - 23.8) < 1.5) return 0;
       for (const px of [-92, -34, 30, 70]) if (Math.abs(x - px) < 2.2 && Math.abs(z - 25.4) < 2.2) return 0;
+      for (const px of [-105, -75, -45, -15, 15, 45, 75, 105]) if (Math.abs(x - px) < 0.6 && Math.abs(z - 23.6) < 0.6) return 0;
       return 0.95;
     },
   });
@@ -232,7 +234,7 @@ function obstacles(k: Stage["kit"]) {
 }
 
 function poles(k: Stage["kit"]) {
-  const southX = [-105, -75, -45, -15, 15, 38, 75, 105];
+  const southX = [-105, -75, -45, -15, 15, 45, 75, 105];
   const southZ = 23.6;
   const southH = 9.2;
   for (const x of southX) woodenPole(k, x, southZ, southH, 0.01, 0);

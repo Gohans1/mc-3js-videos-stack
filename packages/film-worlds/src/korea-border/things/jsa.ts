@@ -560,7 +560,7 @@ export function panmungak(k: Kit) {
       windowUnit(k, x, y, Z0 + 0.03, 0, 2.1, 2.15, { frame, glass, curtain: (x < 0 && f === 1) || (x > 0 && f === 2) });
     }
   }
-  // wing windows, back and sides
+  // wing windows, back
   for (let f = 0; f < 3; f++) {
     const y = P + f * F + 2.25;
     for (const x of [-10.65, -6.6, 6.6, 10.65]) windowUnit(k, x, y, Z1 - 0.03, Math.PI, 1.9, 2.05, { frame, glass });
