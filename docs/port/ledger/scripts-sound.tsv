@@ -123,7 +123,6 @@ blood/lib/tracking/package.blood	blood	done
 blood/lib/tracking/point.blood	blood	done	
 blood/lib/tracking/pose.blood	blood	done	
 blood/lib/tracking/tracking_tests.blood	blood	done	
-docs/port/bloodshot-parts.md	docs	done	
 docs/port/friction/scripts-sound.md	docs	done	
 docs/port/ledger/scripts-sound.tsv	data	done	
 packages/live-studio/src/blood-program.mjs	keep	done	live-studio JS helper that names dist/bin/<program>.exe; imported by audio-process.mjs, film.mjs, stale.mjs and tests while live-studio is JS

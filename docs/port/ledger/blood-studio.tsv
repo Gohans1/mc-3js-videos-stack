@@ -167,6 +167,7 @@ packages/blood-studio/viewer/src/gltf.ts	ts-host	done	Blood Studio's own preview
 packages/blood-studio/viewer/src/kinds/camera.ts	ts-host	done	Blood Studio's own preview scene, changed on purpose for its look: runs camera-lab's CameraLabEngine, three.js, in the page
 packages/blood-studio/viewer/src/kinds/character.ts	ts-host	todo	relaxArms, open build three.js Vector3, Quaternion, AnimationMixer and 1 more
 packages/blood-studio/viewer/src/kinds/common.ts	ts-host	todo	requireStage, download, angleChoices and 8 more build three.js Box3, Vector3
+packages/blood-studio/viewer/src/kinds/finder.ts	ts-host	todo	guides and tap focus drawn over the three.js camera view
 packages/blood-studio/viewer/src/kinds/hdri.ts	ts-host	todo	open builds three.js HDRLoader, DataTexture, Group and 5 more
 packages/blood-studio/viewer/src/kinds/media.ts	ts-host	todo	open: called in the page by blood-studio/viewer/src/registry.ts, on its document; Blood half for blood-studio/viewer/src/registry.ts
 packages/blood-studio/viewer/src/kinds/model.ts	ts-host	todo	open builds three.js Vector3, AnimationMixer
@@ -182,6 +183,7 @@ packages/blood-studio/viewer/src/motion.ts	ts-host	todo	loadMotion works on live
 packages/blood-studio/viewer/src/registry.ts	ts-host	todo	KINDS: called in the page by blood-viewer.ts; Blood half for blood-studio/tools/pictures/plan.ts
 packages/blood-studio/viewer/src/session.ts	ts-host	todo	ViewerError, createSession: called in the page by blood-studio/viewer/src/kinds/texture.ts, blood-viewer.ts and 11 more; Blood half for files.ts and 1 more
 packages/blood-studio/viewer/src/stage.ts	ts-host	done	Blood Studio's own preview scene, changed on purpose for its look: the three.js renderer, light and OrbitControls of the viewer
+packages/blood-studio/viewer/src/surroundings.ts	ts-host	todo	sky, sun and flight set on the three.js scene of an item
 packages/blood-studio/viewer/src/toolbar.ts	ts-host	todo	createToolbar: called in the page by blood-viewer.ts, on its document
 packages/blood-studio/viewer/src/transport.ts	ts-host	todo	createTransport: called in the page by blood-viewer.ts, on its document
 packages/blood-studio/viewer/test/follower.test.ts	ts-host	todo	tests Follower of blood-studio/viewer/src/follower.ts, by import
@@ -193,6 +195,8 @@ packages/blood-studio/viewer/tsconfig.check.json	data	done
 packages/blood-studio/viewer/tsconfig.json	data	done	
 packages/blood-studio/viewer/viewer.html	ts-host	todo	the page that loads blood-viewer.js, the three.js viewer, on its own
 packages/blood-studio/web/THIRD_PARTY_NOTICES.txt	docs	done	
+packages/blood-studio/web/agent.js	keep	todo	tools of the page for agents: awaits fetch and hands them to document.modelContext, which WebAssembly cannot reach itself
+packages/blood-studio/web/agent.test.js	ts-host	todo	tests web/agent.js; bun runs it
 packages/blood-studio/web/alive.js	keep	done	timers, fetch and localStorage of the page for blood/lib/alive; WebAssembly cannot reach the page itself
 packages/blood-studio/web/alive.test.js	ts-host	done	tests the order in which web/alive.js starts; bun runs it
 packages/blood-studio/web/app.webmanifest	data	todo	

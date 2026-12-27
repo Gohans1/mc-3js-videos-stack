@@ -42,6 +42,7 @@ packages/live-studio/test/contact.test.mjs	keep	done	owner, 2026-12-27: Live Stu
 packages/live-studio/test/framecheck.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
 packages/live-studio/test/frames.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
 packages/live-studio/test/gain-keys-cue.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/init.test.mjs	keep	todo	Live Studio stays as it is
 packages/live-studio/test/lens.test.ts	picture	done	
 packages/live-studio/test/lighting-budget.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
 packages/live-studio/test/lighting-check-dp.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
