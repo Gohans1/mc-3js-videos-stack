@@ -1,0 +1,44 @@
+/// What a film says of itself.
+namespace films
+
+/// A JSON file; null when it is missing or broken, as the film's other readers take it.
+pub fn json_at(path: str) -> std.json.Value needs { std.sys.Fs } {
+    let text = (try files.read(path)).ok() ?? return .Null
+    std.json.Value.parse(text) ?? .Null
+}
+
+priv fn settings(dir: str) -> std.json.Value needs { std.sys.Fs } { js.json.get(json_at("$dir/package.json"), "live-studio") }
+
+/// Width to height, as `9:16`.
+pub fn ratio(dir: str) -> str needs { std.sys.Fs } { js.json.str(settings(dir), "ratio") ?? "16:9" }
+
+/// The timeline `key` names in `package.json`.
+priv fn timeline(dir: str, conf: std.json.Value, key: str) -> std.json.Value needs { std.sys.Fs } {
+    let rel = js.json.text(conf, key)
+    if rel.is_empty() { .Null } else { json_at("$dir/$rel") }
+}
+
+pub fn read(id: str, dir: str) -> protocol.Film needs { std.sys.Fs } {
+    let package = json_at("$dir/package.json")
+    let conf = js.json.get(package, "live-studio")
+    let edit = json_at("$dir/src/edit.json")
+    let points: Vec<(f64, f64)> = []
+    for item in js.json.list(js.json.get(js.json.get(edit, "voice"), "warp")) { if pair(item) is .Some(p) { points.push(p) } }
+    let end = js.json.number(edit, "end") ?? 0.0
+    let clock: Option<Clock> = if end > 0.0 { .Some(Clock.of(timeline(dir, conf, "timingTimeline"), warped(points, end))) } else { .None }
+    let shots: Vec<protocol.Shot> = []
+    for row in js.json.list(timeline(dir, conf, "shotsTimeline")) {
+        let .Some(t) = js.json.number(row, "t") else { continue }
+        let scene = warped(points, t)
+        shots.push(protocol.Shot { t: js.rounded(if clock is .Some(c) { c.seen(scene, false) } else { scene }, 3), name: js.json.str(row, "name") ?? "" })
+    }
+    if shots.is_empty() { shots.push(protocol.Shot { t: 0.0, name: "" }) }
+    let name = js.json.str(package, "name") ?? ""
+    protocol.Film {
+        name: if name.trim().is_empty() { js.path.name(dir) } else { name }
+        id: id.clone()
+        ratio: js.json.str(conf, "ratio") ?? "16:9"
+        duration: if clock is .Some(c) { js.rounded(std.num.max(c.duration, 0.0), 3) } else { 0.0 }
+        shots
+    }
+}

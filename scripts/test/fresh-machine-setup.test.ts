@@ -1,13 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -379,7 +377,7 @@ describe("fresh-machine onboarding & setup_check", () => {
   });
 });
 
-describe("portable paths & new_film template filtering", () => {
+describe("portable paths", () => {
   test("resolveExternalRoot honors MC_VAULT_EXTERNAL and falls back when drive is missing", () => {
     const localVault = join(REPO_ROOT, "vault");
     expect(resolveExternalRoot({ externalRoot: "Z:/mc_vault" }, { MC_VAULT_EXTERNAL: "D:/custom_ext" }, localVault, () => false)).toBe(resolve(REPO_ROOT, "D:/custom_ext"));
@@ -405,63 +403,4 @@ describe("portable paths & new_film template filtering", () => {
       "C:/Program Files/Blender Foundation/Blender 4.2/blender.exe",
     );
   });
-
-  test("new_film skips .studio directory when copying real-film template", () => {
-    const root = mkTemp("new-film-studio-skip-");
-    for (const rel of [
-      "scripts/new_film.ts",
-      "scripts/link.ts",
-      "scripts/vault.mjs",
-      "packages/live-studio/init.mjs",
-      "packages/live-studio/render/target.ts",
-      "packages/mc-assets/src/catalog.ts",
-      "packages/mc-assets/src/picks-manifest.ts",
-    ]) {
-      mkdirSync(dirname(join(root, rel)), { recursive: true });
-      cpSync(join(REPO_ROOT, rel), join(root, rel));
-    }
-    cpSync(join(REPO_ROOT, "packages/live-studio/src"), join(root, "packages/live-studio/src"), { recursive: true });
-    cpSync(join(REPO_ROOT, "packages/live-studio/demo"), join(root, "packages/live-studio/demo"), { recursive: true });
-    symlinkSync(
-      join(REPO_ROOT, "packages/live-studio/node_modules"),
-      join(root, "packages/live-studio/node_modules"),
-      process.platform === "win32" ? "junction" : "dir",
-    );
-    put(join(root, "package.json"), JSON.stringify({ name: "fixture-root", private: true, workspaces: ["packages/*", "films/*"] }));
-    put(join(root, "packages/live-studio/package.json"), JSON.stringify({ name: "live-studio", type: "module" }));
-    put(join(root, "vault.json"), JSON.stringify({ root: "./vault", requiredDirectories: [], film_links: {} }));
-    mkdirSync(join(root, "films"), { recursive: true });
-
-    put(
-      join(root, "templates/real-film/package.json"),
-      JSON.stringify({
-        name: "__NAME__",
-        type: "module",
-        dependencies: { "live-studio": "workspace:*" },
-        scripts: { studio: "bun node_modules/live-studio/src/live.mjs __PORT__" },
-      }),
-    );
-    for (const rel of ["src/scene.ts", "src/edit.ts", "src/world.ts", "sound.py", ".gitignore"]) {
-      put(join(root, "templates/real-film", rel), "");
-    }
-    put(join(root, "templates/real-film/src/edit.json"), "{}");
-    put(join(root, "templates/real-film/.studio/history.sqlite"), "sqlite-stale");
-
-    const res = spawnSync(
-      process.execPath,
-      [join(root, "scripts/new_film.ts"), "fresh-real", "47988", "--template", "real-film"],
-      { cwd: root, encoding: "utf8", timeout: 25_000 },
-    );
-    expect(res.status, res.stderr).toBe(0);
-    expect(existsSync(join(root, "films/fresh-real/src/world.ts"))).toBe(true);
-    expect(existsSync(join(root, "films/fresh-real/.studio"))).toBe(false);
-
-    const generatedPkg = JSON.parse(
-      readFileSync(join(root, "films/fresh-real/package.json"), "utf8"),
-    ) as { scripts: Record<string, string> };
-    expect(generatedPkg.scripts["setup"]).toContain("wrong-place.mjs");
-    for (const dualCwd of ["shader", "find", "real-asset", "real-cast"]) {
-      expect(generatedPkg.scripts[dualCwd]).toBeUndefined();
-    }
-  }, 30_000);
 });

@@ -5,8 +5,6 @@
     "summary": "Opt-in loop seams, subtitle/word timing, alpha/key-fill and cross-artifact delivery measurements.",
     "packages": [],
     "runtime": ["python", "ffmpeg", "ffprobe"],
-    "worker": "scripts/media/qc.py",
-    "discoveryFlags": ["--contract"],
     "codeLicense": "MIT",
     "source": "https://github.com/kajisho5/qc-skill/tree/v1.4.0"
   },
@@ -15,7 +13,6 @@
     "summary": "Read text boxes from images or timestamped video frames on CPU.",
     "python": "3.12",
     "packages": ["rapidocr==3.10.0", "onnxruntime==1.32.0"],
-    "worker": "scripts/media/ocr.py",
     "codeLicense": "Apache-2.0",
     "modelLicense": "Apache-2.0 for models in upstream registry; resources have separate terms",
     "source": "https://github.com/RapidAI/RapidOCR/tree/v3.10.0"
@@ -25,8 +22,6 @@
     "version": "0.5.6",
     "summary": "Enhance noisy speech locally at 48 kHz, preserving the source.",
     "packages": [],
-    "worker": "scripts/media/native.py",
-    "arguments": ["denoise"],
     "codeLicense": "MIT OR Apache-2.0",
     "modelLicense": "MIT OR Apache-2.0",
     "assets": [
@@ -57,8 +52,6 @@
     "version": "0.2.0",
     "summary": "Classify audio with a tiny CPU model; independent AudioSet scores, not onset localization.",
     "packages": [],
-    "worker": "scripts/media/native.py",
-    "arguments": ["ced"],
     "codeLicense": "MIT",
     "modelLicense": "Apache-2.0; AudioSet labels CC-BY-4.0",
     "assets": [
@@ -85,8 +78,6 @@
     "version": "2.6.2",
     "summary": "Render editable MIDI into offline instrument audio.",
     "packages": [],
-    "worker": "scripts/media/native.py",
-    "arguments": ["midi"],
     "codeLicense": "LGPL-2.1-or-later",
     "modelLicense": "FluidR3 GM MIT; original notices retained",
     "assets": [
@@ -125,8 +116,6 @@
     "version": "1.6.2",
     "summary": "Generate local audio fingerprints for near-duplicate comparison, without network lookup.",
     "packages": [],
-    "worker": "scripts/media/native.py",
-    "arguments": ["fingerprint"],
     "codeLicense": "LGPL-2.1; build dependencies have separate notices",
     "modelLicense": "No model",
     "assets": [
@@ -146,8 +135,6 @@
     "version": "0.9.5",
     "summary": "Generate local English/other supported voice drafts on CPU; no Vietnamese preset.",
     "packages": [],
-    "worker": "scripts/media/native.py",
-    "arguments": ["tts"],
     "codeLicense": "Apache-2.0; eSpeak-ng GPL-3.0-or-later, loader MIT",
     "modelLicense": "Kokoro Apache-2.0",
     "assets": [
@@ -192,8 +179,6 @@
     "version": "255ab173",
     "summary": "Describe audio locally using a small CPU language model.",
     "packages": [],
-    "worker": "scripts/media/native.py",
-    "arguments": ["caption"],
     "codeLicense": "MIT runtime; Xiaomi Apache-2.0 model code",
     "modelLicense": "Apache-2.0",
     "assets": [
@@ -225,8 +210,6 @@
     "version": "b12470",
     "summary": "Describe an image or selected video frame using a small CPU vision model.",
     "packages": [],
-    "worker": "scripts/media/native.py",
-    "arguments": ["vision"],
     "codeLicense": "MIT",
     "modelLicense": "Apache-2.0",
     "assets": [
@@ -263,7 +246,6 @@
     "codeLicense": "MIT",
     "modelLicense": "MIT",
     "python": "3.12",
-    "worker": "scripts/media/sdk.py",
     "cpuPackages": ["torch==2.8.0+cpu", "torchaudio==2.8.0+cpu"],
     "defaultModel": "models/small0.ckpt",
     "assets": [
@@ -273,8 +255,7 @@
         "size": 8451101,
         "sha256": "6074be2c4d490c5f6101fcc374a1ec72ae93456e23bb6019783b849f5dc7d47b"
       }
-    ],
-    "arguments": ["beat"]
+    ]
   },
   "effects": {
     "name": "Pedalboard",
@@ -283,9 +264,7 @@
     "source": "https://github.com/spotify/pedalboard/tree/v0.9.26",
     "codeLicense": "GPL-3.0",
     "modelLicense": null,
-    "python": "3.12",
-    "worker": "scripts/media/sdk.py",
-    "arguments": ["effects"]
+    "python": "3.12"
   },
   "vad": {
     "name": "sherpa-onnx / Silero VAD",
@@ -295,7 +274,6 @@
     "codeLicense": "Apache-2.0",
     "modelLicense": "Silero MIT",
     "python": "3.12",
-    "worker": "scripts/media/sdk.py",
     "defaultModel": "models/silero_vad.onnx",
     "assets": [
       {
@@ -304,8 +282,7 @@
         "size": 643854,
         "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
       }
-    ],
-    "arguments": ["vad"]
+    ]
   },
   "melody": {
     "name": "Basic Pitch",
@@ -319,9 +296,7 @@
     "source": "https://github.com/spotify/basic-pitch/tree/v0.4.0",
     "codeLicense": "Apache-2.0",
     "modelLicense": "Apache-2.0 bundled ICASSP 2022 model",
-    "python": "3.10",
-    "worker": "scripts/media/sdk.py",
-    "arguments": ["melody"]
+    "python": "3.10"
   },
   "separate": {
     "name": "Audio Separator / Kim Vocal 2",
@@ -331,7 +306,6 @@
     "codeLicense": "MIT",
     "modelLicense": "Kimberley Jensen permits commercial use: https://github.com/KimberleyJensen/kmdx-net_music-source-separation/issues/3 ; not inferred from wrapper MIT",
     "python": "3.12",
-    "worker": "scripts/media/sdk.py",
     "cpuPackages": ["torch==2.8.0+cpu", "torchaudio==2.8.0+cpu"],
     "defaultModel": "models/Kim_Vocal_2.onnx",
     "assets": [
@@ -359,8 +333,7 @@
         "size": 4380,
         "sha256": "6a2021b9aa355c10f845b68c73944d47bd9e1fdf37b8a584b14ce8f88b09bb2f"
       }
-    ],
-    "arguments": ["separate"]
+    ]
   },
   "locate": {
     "name": "PE-A-Frame Small / Transformers",
@@ -370,7 +343,6 @@
     "codeLicense": "Apache-2.0 (Transformers runtime)",
     "modelLicense": "Apache-2.0",
     "python": "3.12",
-    "worker": "scripts/media/sdk.py",
     "cpuPackages": ["torch==2.8.0+cpu", "torchaudio==2.8.0+cpu"],
     "defaultModel": "models/pe-a-frame-small",
     "assets": [
@@ -416,8 +388,7 @@
         "size": 429,
         "sha256": "c16e13355ed389742590152634aa4923a6bc6cd180958d73ed43283fa1f0e8a2"
       }
-    ],
-    "arguments": ["locate"]
+    ]
   },
   "timeline": {
     "name": "OpenTimelineIO",
@@ -426,9 +397,7 @@
     "source": "https://github.com/AcademySoftwareFoundation/OpenTimelineIO",
     "codeLicense": "Apache-2.0",
     "modelLicense": null,
-    "python": "3.12",
-    "worker": "scripts/media/sdk.py",
-    "arguments": ["timeline"]
+    "python": "3.12"
   },
   "tapir": {
     "name": "DeepMind TAPIR",
@@ -439,8 +408,6 @@
       "opencv-python==5.0.0.93"
     ],
     "cpuPackages": ["torch==2.8.0+cpu", "torchvision==0.23.0+cpu"],
-    "worker": "scripts/media/tracking.py",
-    "arguments": ["tapir"],
     "source": "https://github.com/google-deepmind/tapnet/tree/ceedd60bb9f6c9f7c74796e4445aff6c6ddf7c9b",
     "codeLicense": "Apache-2.0",
     "modelLicense": "Apache-2.0; dataset terms separate",
@@ -466,8 +433,6 @@
     "python": "3.12",
     "packages": ["rfdetr==1.12.1", "trackers==2.7.0"],
     "cpuPackages": ["torch==2.8.0+cpu", "torchvision==0.23.0+cpu"],
-    "worker": "scripts/media/tracking.py",
-    "arguments": ["track"],
     "source": "https://github.com/roboflow/trackers/tree/2.7.0",
     "codeLicense": "Apache-2.0",
     "modelLicense": "Apache-2.0; dataset terms separate",
@@ -488,21 +453,18 @@
     ]
   },
   "camera": {
-    "name": "OpenCV camera motion and solve",
+    "name": "Camera motion and solve",
     "summary": "motion: the camera's move, zoom and turn each frame and its whip pans; solve: one shot's camera from surveyed points (matchmove), with reprojection error. CPU.",
-    "python": "3.12",
-    "packages": ["opencv-python-headless==5.0.0.93", "numpy==2.5.5", "scipy==1.18.1"],
-    "worker": "scripts/media/camera.py",
-    "source": "https://github.com/opencv/opencv-python/tree/93",
-    "codeLicense": "Apache-2.0 (OpenCV); BSD-3-Clause (NumPy, SciPy)"
+    "packages": [],
+    "runtime": ["ffmpeg", "ffprobe"],
+    "source": "blood/lib/tracking, from https://github.com/anomalyco/bloodshot",
+    "codeLicense": "MIT"
   },
   "metadata": {
     "name": "BWF MetaEdit",
     "version": "26.08.1",
     "summary": "Read/export Broadcast WAV metadata without editing the source.",
     "packages": [],
-    "worker": "scripts/media/native.py",
-    "arguments": ["metadata"],
     "source": "https://mediaarea.net/BWFMetaEdit",
     "codeLicense": "Public-domain core; bundled dependency notices retained",
     "modelLicense": null,
@@ -527,7 +489,6 @@
       "transformers==5.23.0"
     ],
     "cpuPackages": ["torch==2.8.0+cpu"],
-    "worker": "scripts/media/library.py",
     "source": "https://github.com/Soverance/Foley/tree/d0cde57534f5ffa5f955985154e8fc2af6faa1bb",
     "codeLicense": "MIT",
     "modelLicense": "CLAP Apache-2.0; PANNs CC-BY-4.0; AudioSet ontology CC-BY-SA-4.0",

@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { alignmentToWords } from "../../../scripts/voice/genvoice.ts";
+import { alignmentToWords } from "./voice-alignment.ts";
 import {
   isSafeRemoteId,
   maskApiKey,

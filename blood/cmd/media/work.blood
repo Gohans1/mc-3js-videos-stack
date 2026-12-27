@@ -1,0 +1,109 @@
+/// What every tool run shares: its plan, the folder it fills and the report it keeps up to date.
+namespace media
+
+/// What a run is going to do, checked before anything is written.
+priv struct Plan {
+    /// What `--dry-run` prints and `result.json` repeats.
+    about: Doc
+    /// Files that must be there: binaries and models.
+    needed: Vec<str> = []
+}
+
+/// The folder a run fills, and its `result.json`.
+pub struct Keep { folder: str, report: Doc }
+
+pub fn Keep.at(k: Keep, name: str) -> str { js.path.resolve(k.folder, name) }
+
+pub fn Keep.save(k: Keep) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } { write_doc(k.at("result.json"), k.report.v)? }
+
+/// A document of the workers, whose decimals keep their point: `1.0`.
+priv fn write_doc(path: str, v: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    files.write(path, "${py.dumps(v, py.Json { indent: 2, ascii: false }) ?? "{}"}\n")?
+}
+
+priv fn some_real(x: Option<f64>) -> std.json.Value { if x is .Some(n) { py.real(n) } else { .Null } }
+
+priv fn whole(n: u64) -> std.json.Value { py.int(n.to_i64()) }
+
+/// Runs a program in the run's folder; what it prints goes to the file `out`, its complaints to the log.
+pub fn Keep.run(mut k: Keep, words: Vec<str>, out: str, seconds: u64, env: Option<Vec<str>> = .None)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, std.sys.IoError }
+{
+    k.report.set("command", strings(words))
+    k.save()?
+    let cmd = std.sys.command(words[0])
+    cmd.args = words[1..].to_vec()
+    cmd.cwd = k.folder.clone()
+    cmd.env = env.clone()
+    cmd.stdout = .File { path: k.at(out) }
+    cmd.stderr = .Inherit
+    cmd.timeout_ns = seconds * 1000000000
+    let done = std.sys.Process.run_status(cmd)?
+    if !(done.status is .Code { code: 0 }) { fail Fault { why: "Command '${py.list(words)}' returned non-zero exit status ${proc.exit_code(done.status)}." } }
+}
+
+/// The source a tool reads, by its whole path.
+priv fn source_of(given: args.Given) -> str needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    let .Some(word) = given.words.get_cloned(0) else { fail args.wrong("which file? the tool needs its source") }
+    let path = js.path.absolute(word)?
+    if !files.is_file(path) { fail args.wrong("not a local file: $path") }
+    path
+}
+
+/// `--from` and `--to`.
+priv fn span_of(given: args.Given) -> (f64, Option<f64>) fails { args.Halt } {
+    let start = if given.value("--from") is .Some(raw) { second("--from", raw)? } else { 0.0 }
+    let end: Option<f64> = if given.value("--to") is .Some(raw) { .Some(second("--to", raw)?) } else { .None }
+    if end is .Some(e) { if e <= start { fail args.wrong("--to must be after --from") } }
+    (start, end)
+}
+
+priv fn suffix(path: str) -> str { let name = std.text.lower(js.path.name(path)); if (try name.rfind(".")) is .Ok(at) { name[at..].clone() } else { "" } }
+
+/// Whether the tool runs here as `work`, or says why not. `is_plan` stops before anything is written.
+priv fn planned(root: str, t: Tool, argv: Vec<str>) -> Plan needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, Fault, std.sys.IoError } {
+    match t.id {
+        "camera" => camera_plan(argv)?,
+        "foley" => foley_plan(argv)?,
+        "ocr" => ocr_plan(argv)?,
+        "qc" => qc_plan(root, argv)?,
+        "tapir" | "track" => track_plan(t, argv)?,
+        "beat" | "effects" | "vad" | "melody" | "separate" | "locate" | "timeline" => listen_plan(t, argv)?,
+        _ => native_plan(t, argv)?,
+    }
+}
+
+/// The tool itself, in the child that a run watches; its exit code.
+priv fn work(root: str, t: Tool, argv: Vec<str>)  -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault, std.sys.IoError }
+{
+    let plan = planned(root, t, argv)?
+    let folder = std.sys.Env.var("MC_MEDIA_RUN_DIR") ?? fail Fault { why: "run via bun run media" }
+    if files.exists(folder) {
+        let entries = try { std.sys.Fs.list(folder)? } catch { std.sys.IoError { .. } => [] }
+        if entries.any({ e => e.name != "job.json" && e.name != "process.log" }) { fail args.Halt { code: 2, err: "--out must be empty; existing source/artifacts are kept intact\n" } }
+    }
+    let k = Keep { folder, report: Doc.of([("schemaVersion", whole(1)), ("status", .Str("partial")), ("plan", plan.about.v.clone())]) }
+    let failed: Option<str> = try {
+        match t.id {
+            "camera" => camera(argv, mut k)?,
+            "foley" => foley(root, t, argv, mut k)?,
+            "ocr" => ocr(root, t, argv, mut k)?,
+            "qc" => qc(root, argv, mut k)?,
+            "tapir" | "track" => track(root, t, argv, mut k)?,
+            "beat" | "effects" | "vad" | "melody" | "separate" | "locate" | "timeline" => listen_to(root, t, argv, mut k)?,
+            _ => native(t, argv, mut k)?,
+        }
+        .None
+    } catch {
+        Fault { why } => .Some(why),
+        std.sys.IoError { kind, path } => .Some("$path: ${kind.message()}"),
+        args.Halt { code, out, err } => fail args.Halt { code, out, err },
+        f => { std.sys.Stdio.eprintln(f.said.trim()); .Some(f.text()) },
+    }
+    k.report.set("status", .Str(if failed.is_none() { "completed" } else { "failed" }))
+    if failed is .Some(why) { k.report.set("error", .Str(why.clone())); std.sys.Stdio.eprintln(why) }
+    k.save()?
+    say(k.at("result.json"))
+    if failed.is_none() { 0 } else { 1 }
+}

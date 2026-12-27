@@ -1,0 +1,97 @@
+/// The notes of the film: what the server has, with everything that is on its way there.
+namespace room
+
+pub struct Book {
+    /// As the server last told them.
+    priv rows: Vec<std.json.Value> = []
+    /// The same with what was not sent yet.
+    priv now: Vec<std.json.Value> = []
+    pub notes: Vec<notes.Note> = []
+    /// Notes taken away here, which may come back.
+    priv gone: Map<str, std.json.Value> = Map.new()
+    /// The number people call a note by.
+    pub numbers: Map<str, u64> = Map.new()
+    pub loaded: bool = false
+}
+
+priv fn id_of(row: std.json.Value) -> str { js.json.text(row, "id") }
+
+priv fn place_of(rows: Vec<std.json.Value>, id: str) -> Option<u64> { rows.find_index { row => id_of(row) == id } }
+
+/// Whether the server had the change already when it told the row.
+priv fn has_taken(row: std.json.Value, id: str) -> bool { js.json.strs(js.json.get(row, "_appliedOperations")).contains(id) }
+
+/// `rows` after one parcel. A change that no longer fits changes nothing: the server says why.
+priv fn Book.after(mut b: room.Book, mut rows: Vec<std.json.Value>, parcel: room.Parcel) {
+    let what = parcel.value()
+    let id = parcel.about()
+    let at = place_of(rows, id)
+    if parcel.note.is_empty() {
+        if at.is_some() { return }
+        let row = what.clone()
+        if !parcel.frame.is_empty() { row = js.json.set(row, "img", .Str("notes/img/$id.jpg")) }
+        if !parcel.crop.is_empty() { row = js.json.set(row, "crop", .Str("notes/img/${id}_crop.jpg")) }
+        if !parcel.refs.is_empty() { row = js.json.set(row, "refs", js.json.array([std.json.Value.Str("notes/img/${id}_r$i.jpg") for i in 0..parcel.refs.len()])) }
+        rows.push(row)
+        return
+    }
+    if js.json.truthy(js.json.get(what, "remove")) {
+        let .Some(i) = at else { return }
+        if has_taken(rows[i], parcel.id) { return }
+        b.gone.insert(id, rows[i].clone())
+        let _ = try rows.remove(i)
+        return
+    }
+    if js.json.truthy(js.json.get(what, "restore")) {
+        if at.is_none() && b.gone.lookup(id) is .Some(row) {
+            let text = js.json.text(what, "text")
+            rows.push(if text.is_empty() { row } else { js.json.set(row, "text", .Str(text)) })
+        }
+        return
+    }
+    let .Some(i) = at else { return }
+    if has_taken(rows[i], parcel.id) { return }
+    if (try notes.change(rows[i], what, parcel.at)) is .Ok(next) { rows[i] = next }
+}
+
+/// Puts the notes together again after anything changed.
+pub fn Book.renew(mut b: room.Book, film: str, post: room.Post) {
+    let rows = b.rows.clone()
+    for parcel in post.waiting { if parcel.film == film { b.after(mut rows, parcel) } }
+    b.notes = []
+    b.now = []
+    let top: u64 = 0
+    for n in b.numbers.values_view() { top = std.num.max(top, n) }
+    for row in rows {
+        let .Some(n) = notes.Note.read(row) else { continue }
+        if !b.numbers.contains(n.id) { top += 1; b.numbers.insert(n.id.clone(), top) }
+        b.notes.push(n)
+        b.now.push(row.clone())
+    }
+}
+
+/// The body of `GET /notes`; false when it is none.
+pub fn Book.read(mut b: room.Book, body: str) -> bool {
+    let value = std.json.Value.parse(body) ?? return false
+    if !js.json.has(value, "notes") { return false }
+    b.rows = js.json.list(js.json.get(value, "notes"))
+    b.numbers = Map.new()
+    for pair in js.json.entries(js.json.get(value, "numbers")) { if js.json.whole(js.json.get(value, "numbers"), pair.0) is .Some(n) { b.numbers.insert(pair.0.clone(), n) } }
+    b.loaded = true
+    true
+}
+
+/// The server took a parcel, which its next answer will show.
+pub fn Book.settle(mut b: room.Book, parcel: room.Parcel) {
+    let rows = b.rows.clone()
+    b.after(mut rows, parcel)
+    b.rows = move rows
+}
+
+pub fn Book.find(b: room.Book, id: str) -> Option<u64> { b.notes.find_index { n => n.id == id } }
+
+/// Why a change cannot be made to a note now; empty when it can.
+pub fn Book.refusal(b: room.Book, id: str, what: std.json.Value, at: str) -> str {
+    let i = b.find(id) ?? return "This note is gone"
+    match try notes.change(b.now[i], what, at) { .Ok(_) => "", .Err(notes.Refused { why }) => why.clone() }
+}

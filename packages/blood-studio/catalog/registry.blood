@@ -35,7 +35,6 @@ pub fn load_sources(mut c: catalog.Catalog, mut pass: catalog.Pass)
     catalog.step<catalog.OpenFilm>(mut c, mut pass)?
     catalog.step<catalog.Shaders>(mut c, mut pass)?
     catalog.step<catalog.Films>(mut c, mut pass)?
-    catalog.export(mut c, mut pass, "scripts")?
     catalog.step<catalog.ToolLinks>(mut c, mut pass)?
     catalog.step<catalog.Commands>(mut c, mut pass)?
     catalog.step<catalog.EnvKeys>(mut c, mut pass)?

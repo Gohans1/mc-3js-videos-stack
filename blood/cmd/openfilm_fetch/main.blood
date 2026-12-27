@@ -1,0 +1,52 @@
+/// `mc fetch:openfilm`.
+namespace openfilm_fetch
+
+const HELP: str = """
+    Usage: bun run fetch:openfilm [--verify] [--minutes N]
+
+    Imports the complete pinned OpenFilm library. Existing sources and duplicate functionality are kept.
+    Audio: vault/sound/{bgm,sfx}/<category>/of-*.wav, stereo PCM16 48 kHz, -1 dBFS peaks.
+    Credits/categories/provenance: SOURCES.json; waveforms: PEAKS.json. Published audio has unverified
+    recording provenance; the 20 generated sounds are Code-gen. OpenFilm assets are CC0; Fluent Emoji
+    is MIT, with Microsoft's notice retained in vault/openfilm/library/LICENSE.md.
+    Editable HTML/CSS/JSON, images, fonts and template previews: vault/openfilm/library/.
+    Find: bun run find --source openfilm; bun run find --kind transition --source openfilm.
+    Inspect controls/source: bun run find --show <id>; place and edit: bun run asset --help.
+
+    --verify       Check catalog coverage, WAV format, categories, waveforms and downloaded checksums; no download.
+    --minutes N    Stop scheduling work after N minutes (default 60, 1-180). Each request/conversion also has a timeout.
+    Completed downloads and conversions are kept; rerun the same command to resume.
+    """
+
+const MINUTE: f64 = 60000000000.0
+
+priv fn stop(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
+
+/// One line of progress. A closed pipe does not stop the import.
+priv fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$line\n") ?? () }
+
+priv fn work(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let given = args.read(args.Rules { help: HELP, options: ["--verify", "--minutes N"], words: .Some(0) }, argv)?
+    let minutes = if given.value("--minutes") is .Some(text) { args.number("--minutes", text, args.Range { min: 1.0, max: 180.0 })? } else { 60.0 }
+    let root = repo.root() catch { m => fail stop(m.text()) }
+    let here = std.sys.Fs.resolve(".") ?? root.clone()
+    let v = vault.open_in(root, here) catch { e => fail stop(e.why) }
+    let home = js.path.resolve(v.local, "openfilm")
+    let sounds = js.path.resolve(v.local, "sound")
+    try {
+        if !given.has("--verify") {
+            let deadline = std.sys.Clock.now() + (minutes * MINUTE).to_u64()
+            let items = import(home, deadline)?
+            let _ = openfilm.write_assets(items, js.path.resolve(home, "library"))?
+            convert(js.path.resolve(home, "library"), items, sounds, deadline)?
+        }
+        verify(home, sounds)?
+    } catch { openfilm.Broken { why } => fail stop(why) }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        provide { std.tasks.PoolTasks } { work(std.os.args())? }
+        0
+    } catch { args.Halt { code, out, err } => args.halted(code, out, err) }
+}

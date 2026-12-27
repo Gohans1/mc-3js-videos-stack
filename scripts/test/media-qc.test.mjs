@@ -9,9 +9,9 @@ import { fileURLToPath } from "node:url";
 import { mediaFixture } from "./media-fixture.mjs";
 
 const fixture = mediaFixture();
-const CLI = fileURLToPath(new URL("../media.mjs", import.meta.url));
+const MEDIA = fileURLToPath(new URL("../../dist/bin/media.exe", import.meta.url));
 const run = (args) =>
-  spawnSync(process.execPath, [CLI, "qc", ...args], { encoding: "utf8", timeout: 30000 });
+  spawnSync(MEDIA, ["qc", ...args], { encoding: "utf8", timeout: 30000 });
 
 test("QC accepts UTF-8 BOM requests, rejects filter injection, and detects PCM loop-seam clicks", (t) => {
   const folder = mkdtempSync(join(tmpdir(), "media-qc-"));

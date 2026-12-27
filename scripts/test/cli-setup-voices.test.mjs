@@ -13,7 +13,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const SYNC_TS = join(ROOT, "scripts/voice/sync.ts");
+const VOICE = join(ROOT, "dist/bin/voice.exe");
 
 const temps = [];
 const makeTemp = (prefix = "setup-voices-") => {
@@ -34,7 +34,7 @@ const runSync = async (args, cwd, envExtra = {}) => {
     if (v === undefined) delete env[k];
     else env[k] = v;
   }
-  const proc = Bun.spawn([process.execPath, SYNC_TS, ...args], {
+  const proc = Bun.spawn([VOICE, "setup", ...args], {
     cwd,
     env,
     stdout: "pipe",
@@ -57,7 +57,7 @@ const rawVoice = (id, name, language = "en", v4 = true) => ({
   verified_languages: v4 ? [{ language, model_id: "eleven_v4" }] : [],
 });
 
-describe("setup:voices CLI (scripts/voice/sync.ts)", () => {
+describe("setup:voices", () => {
   test("rejects film cwd, missing keys, invalid base URL, and malformed vault.json before network calls", async () => {
     const filmDir = makeTemp();
     mkdirSync(join(filmDir, "src"), { recursive: true });

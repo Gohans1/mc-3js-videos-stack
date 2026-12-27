@@ -6,13 +6,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { bloodProgram } from "../src/blood-program.mjs";
 import { Edit } from "../src/contract.ts";
 import { heardLength, STUDIO } from "../src/film.mjs";
 import { readFaults, sizeFaults } from "../src/readable.mjs";
 import { openTimelineFile } from "../src/timeline_file.mjs";
 
-const CHECK = fileURLToPath(new URL("../check.mjs", import.meta.url));
-const MIX = fileURLToPath(new URL("../../../scripts/sound/mix.py", import.meta.url));
+const CHECK = fileURLToPath(new URL("../check.mjs", import.meta.url)); const SOUND = bloodProgram("sound");
 
 test("a Windows UTF-8 BOM does not hide the film clock or invalidate timeline JSON", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "studio-check-bom-"));
@@ -96,7 +96,7 @@ function makeFilm(t, prefix, pkg, { end, files = {}, sub = "" } = {}) {
   for (const [rel, body] of Object.entries(files)) writeJson(rel, body);
   const runCheck = (...args) =>
     spawnSync("bun", [CHECK, ...args], { cwd: dir, encoding: "utf8", timeout: 60000 });
-  const runMix = () => spawnSync("python", [MIX], { cwd: dir, encoding: "utf8", timeout: 60000 });
+  const runMix = () => spawnSync(SOUND, ["mix"], { cwd: dir, encoding: "utf8", timeout: 60000 });
   return { root, dir, writeJson, runCheck, runMix };
 }
 
@@ -429,7 +429,7 @@ test("LIVE_PROJECT spelt one letter off stops check, never checking the folder i
   );
 });
 
-test("check handles tail cuts and custom timelines in mix.py, per-clip sfx clocks, bad/empty wavs, and shots/adjust bounds", (t) => {
+test("check handles tail cuts and custom timelines in the mix, per-clip sfx clocks, bad/empty wavs, and shots/adjust bounds", (t) => {
   const T = (f) => `src/timeline/${f}.json`;
   const { dir, writeJson, runCheck, runMix } = makeFilm(
     t,
@@ -526,7 +526,7 @@ test("check handles tail cuts and custom timelines in mix.py, per-clip sfx clock
   assert.match(missingTiming.stderr, /timing\.json/);
 });
 
-test("check catches sfx start >= file length, missing full_voice.wav, missing edit.json, and mix.py creates missing sound/ safely", (t) => {
+test("check catches sfx start >= file length, missing full_voice.wav, missing edit.json, and the mix creates missing sound/ safely", (t) => {
   const { dir, writeJson, runCheck, runMix } = makeFilm(
     t,
     "studio-check-r21-",

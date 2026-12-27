@@ -1,0 +1,29 @@
+/// Sound out of any file ffmpeg reads.
+namespace ffmpeg
+
+/// `path` as floats at `rate` with `channels` channels, or all of the file's own when a value is `None`.
+/// `ffmpeg -nostdin -v error -i <path> [-ac n] [-ar n] -f f32le -`, the arguments every caller here uses.
+pub fn decode(path: str, channels: Option<u64>, rate: Option<u32>, seconds: u64 = 600) -> Vec<f32> needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    let words: Vec<str> = ["-nostdin", "-v", "error", "-i", path.clone()]
+    if channels is .Some(n) { words.append_move(["-ac", "$n"]) }
+    if rate is .Some(hz) { words.append_move(["-ar", "$hz"]) }
+    words.append_move(["-f", "f32le", "-"])
+    samples.from_bytes(run("ffmpeg", words, seconds)?.out)
+}
+
+pub struct NoFacts { why: str }
+
+/// `ffprobe -v error <asked> -of json <path>` as JSON.
+pub fn probe(path: str, asked: Vec<str>, seconds: u64 = 60) -> std.json.Value needs { std.sys.Clock, std.sys.Process } fails { Failed, NoFacts } {
+    let words: Vec<str> = ["-v", "error"]
+    words.append_cloned(asked)
+    words.append_move(["-of", "json", path.clone()])
+    let done = run("ffprobe", words, seconds)?
+    try { std.json.Value.parse(std.text.from_utf8_lossy(done.out))? } catch { std.json.Bad { .. } => fail NoFacts { why: "ffprobe wrote no JSON for $path" } }
+}
+
+/// The length `ffprobe` states for a file, in seconds; `None` when it states none.
+pub fn length(path: str, seconds: u64 = 30) -> Option<f64> needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    let done = run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.clone()], seconds)?
+    py.float(std.text.from_utf8_lossy(done.out).trim())
+}

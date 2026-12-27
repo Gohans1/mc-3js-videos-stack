@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { fileURLToPath } from "node:url";
 
+import { bloodProgram } from "../src/blood-program.mjs";
 import { SoundTimeline } from "../src/contract.ts";
 import {
   BUILTIN_AUDIO_PRESETS,
@@ -12,8 +13,6 @@ import {
 } from "../src/film-engine/r2-audio-extras.mjs";
 import { CommandRegistry, createEngineContext } from "../src/film-engine/registry.mjs";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = resolve(HERE, "../../..");
 const tmpDir = mkdtempSync(join(tmpdir(), "studio-r2-audio-extras-"));
 after(() => rmSync(tmpDir, { recursive: true, force: true }));
 
@@ -82,11 +81,17 @@ const makeRegistry = () => {
   return reg;
 };
 
-test("every built-in audio.essential filter matches mix.py ALLOWED_AUDIO_FILTER and SoundTimeline", () => {
-  const mixPy = readFileSync(join(REPO_ROOT, "scripts/sound/mix.py"), "utf8");
-  const match = /ALLOWED_AUDIO_FILTER\s*=\s*re\.compile\(\s*r"([^"]+)"\s*\)/.exec(mixPy);
-  assert.ok(match, "ALLOWED_AUDIO_FILTER must be present in scripts/sound/mix.py");
-  const mixPyRegex = new RegExp(match[1]);
+test("every built-in audio.essential filter plays in the mix and matches SoundTimeline", () => {
+  const dir = setupProject("presets", { beds: [], sfx: [] });
+  writeWavFile(join(dir, "sound/sfx/tone.wav"), [synthSine(1, 1000, 0.25)]);
+  const measure = (filters) =>
+    spawnSync(bloodProgram("sound"), ["mix", "--measure", "sfx", "0"], {
+      cwd: dir,
+      encoding: "utf8",
+      input: JSON.stringify({ beds: [], sfx: [{ at: 0, name: "tone", gain: 0, filters }] }),
+      timeout: 30000,
+    });
+  assert.equal(measure(["amovie=other.wav"]).status, 1, "a filter that opens a file is refused");
 
   const expectedPresets = [
     "dialogue.podcast",
@@ -101,9 +106,8 @@ test("every built-in audio.essential filter matches mix.py ALLOWED_AUDIO_FILTER 
     const preset = BUILTIN_AUDIO_PRESETS[name];
     assert.ok(preset, `Built-in preset "${name}" must exist`);
     assert.ok(preset.filters.length > 0, `Preset "${name}" must have filters`);
-    for (const f of preset.filters) {
-      assert.match(f, mixPyRegex, `Filter "${f}" in "${name}" must match mix.py ALLOWED_AUDIO_FILTER`);
-    }
+    const measured = measure(preset.filters);
+    assert.equal(measured.status, 0, `Preset "${name}" in the mix: ${measured.stderr}`);
     const parsed = SoundTimeline.safeParse({
       beds: [],
       sfx: [{ at: 0, name: "tone", gain: 0, filters: preset.filters }],

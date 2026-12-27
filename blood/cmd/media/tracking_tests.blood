@@ -1,0 +1,13 @@
+namespace media
+
+test "frames keep their own times where the rate changes" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("tracking-")?
+        defer dir.close_quiet()
+        let source = js.path.resolve(dir.path(), "vfr.mkv")
+        made(source, ["-f", "lavfi", "-i", "testsrc2=size=64x48:rate=10:duration=1", "-vf", "setpts=if(lt(N\\,5)\\,N\\,N+5)/10/TB", "-fps_mode", "vfr", "-c:v", "ffv1"])?
+        let folder = js.path.resolve(dir.path(), "frames")
+        let rows = timed_frames(source, folder, 0.3, .Some(1.5), 5.0, 10)?
+        assert [js.json.number(r, "sourceSecond") ?? -1.0 for r in rows] == [0.3, 1.0, 1.2, 1.4] && rows.all({ r => files.is_file(js.path.resolve(folder, text(r, "file"))) })
+    }
+}

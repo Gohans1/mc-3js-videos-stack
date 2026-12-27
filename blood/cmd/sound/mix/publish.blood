@@ -1,0 +1,264 @@
+/// The end of `mix`: level it, put it on the picture, and move everything into place at once.
+namespace sound
+
+/// `size` and `mtimeMs`, as the review tools compare them.
+priv fn stamped(s: Stamp) -> Vec<(str, std.json.Value)> { [("size", py.int(s.size.to_i64())), ("mtimeMs", py.int(s.ms()))] }
+
+/// `renders/a.mp4` and `renders/a.mov` both have `renders/a.mp4.review.json` beside them.
+pub fn review_of(video: str) -> str {
+    let name = js.path.name(video)
+    let stem = if (try name.rfind(".")) is .Ok(at) { if at > 0 { name[..at].clone() } else { name.clone() } } else { name.clone() }
+    js.path.resolve(js.path.parent(video), "$stem.mp4.review.json")
+}
+
+/// A file made in the work folder and the place it goes to.
+pub struct Output { from: str, to: str }
+
+/// Moves every output into place, or none: when one cannot be moved, those already moved go back.
+pub fn publish(outputs: Vec<Output>, folder: str) needs { std.sys.Clock, std.sys.Fs } fails { Fault } {
+    let backups: Vec<Option<str>> = []
+    for i in 0..outputs.len() {
+        let to = outputs[i].to.clone()
+        if !files.exists(to) { backups.push(.None); continue }
+        let backup = js.path.resolve(folder, "backup-$i")
+        // A second name costs nothing; a disk without them gets a copy.
+        try { std.sys.Fs.link_os(std.path.OsPath.from_str(to), std.path.OsPath.from_str(backup))? } catch {
+            std.sys.IoError { .. } => { try { let _ = std.sys.Fs.copy_file(to, backup)? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) } },
+        }
+        backups.push(.Some(backup))
+    }
+    for i in 0..outputs.len() {
+        if (try replace(outputs[i].from, outputs[i].to)) is .Err(f) {
+            for k in 0..i { if backups[k] is .Some(backup) { replace(backup, outputs[k].to) ?? () } else { files.remove_quiet(outputs[k].to) } }
+            fail f
+        }
+    }
+}
+
+/// What a mix onto a video comes to.
+priv struct Onto {
+    video: Video
+    start: f64
+    /// The film's own render from its first second, not a piece or a preview.
+    is_whole: bool
+    is_final: bool
+    render: studio.Render
+    /// Where the finished video goes.
+    to: str
+    /// The folder made for a preview; removed again when nothing came of it.
+    run: Option<str>
+}
+
+priv fn Score.onto(s: Score, video: Video, asked: Option<f64>) -> Onto needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let render = studio.render_context(s.home.root, video.path)
+    if render.trouble is .Some(why) { if asked.is_none() { fail stop("$why; pass --start explicitly to create a separate preview") } }
+    let start = asked ?? render.start()
+    let is_whole = render.is_render() && (render.kind() ?? "").is_empty() && !is_true(render.render, "mixed") && start == 0.0
+    if start >= s.end { fail bad_use("mix starts at ${py.general(start)} s, past the soundtrack (${py.general(s.end)} s)") }
+    if render.why_stale() is .Some(why) { std.sys.Stdio.eprintln("STALE: $why") }
+    let is_final = is_whole && is_true(render.render, "final")
+    Onto { video: video.clone(), start, is_whole, is_final, render, to: "", run: .None }
+}
+
+/// A sound meant only as a guide must not go out.
+priv fn Score.check_guides(mut s: Score) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let guides: Vec<str> = []
+    for kind in ["beds", "sfx"] {
+        for row in s.heard_rows(kind)? {
+            let name = std.json.encode(get(row, "name").as_str() ?? "")
+            if truthy(get(row, "guide")) && !guides.contains(name) { guides.push(name) }
+        }
+    }
+    if guides.is_empty() { return }
+    fail stop("${s.sound_rel}: guide sound ${std.text.join(guides, ", ")} is not for release: replace it with the film's own sound (or remove it) before mixing the final; drafts still play it")
+}
+
+/// Builds the mix and publishes it, telling the studio how it goes.
+pub fn Score.finish(mut s: Score, video: Option<Video>, start: Option<f64>)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let onto: Option<Onto> = if video is .Some(v) { .Some(s.onto(v, start)?) } else { .None }
+    if onto is .Some(o) { if o.is_final { s.check_guides()? } }
+    let words = if onto is .Some(o) { " onto ${js.path.posix(o.video.named)}" } else { "" }
+    let job = studio.start(s.home.root, "mix", "Mixing the sound$words")
+    let failed: Option<args.Halt> = .None
+    try {
+        let end = s.work(mut onto)?
+        let _ = job.end("Mixed the sound$words: ${end.status}", studio.About { level: .Some(if end.is_warning { .Warn } else { .Ok }) })
+        say(end.after)
+    } catch {
+        Fault { why } => {
+            let _ = job.end("Mix failed: $why", studio.About { level: .Some(.Fail) })
+            failed = .Some(stop("mix failed: $why"))
+        },
+        h => {
+            let _ = job.end("Mix stopped: ${if h.err.trim().is_empty() { "mix stopped" } else { h.err.trim().clone() }}", studio.About { level: .Some(.Fail) })
+            failed = .Some(h)
+        },
+    }
+    if failed is .Some(h) {
+        if onto is .Some(o) { if o.run is .Some(run) { remove_folder(run) } }
+        fail h
+    }
+}
+
+priv struct Done { status: str, is_warning: bool, after: str }
+
+pub fn Score.work(mut s: Score, mut onto: Option<Onto>) -> Done
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
+    if onto is .Some(found) {
+        let o = found.clone()
+        let folder = s.home.inside("renders", "Mux output directory")?
+        if o.is_whole { o.to = s.home.inside(if o.is_final { "renders/final.mp4" } else { "renders/draft.mp4" }, "Muxed mp4 output")? } else {
+            let run = new_folder("mixed_", .Some(folder))?
+            o.to = js.path.resolve(run, "preview.mp4")
+            o.run = .Some(run)
+        }
+        onto = .Some(o)
+    }
+    let folder = new_folder("mix-", .Some(s.home.root.clone()))?
+    defer remove_folder(folder)
+    let raw = js.path.resolve(folder, "raw.wav")
+    let out = js.path.resolve(folder, "mix.wav")
+    let used = Used.none()
+    let (beds, sfx) = (s.heard_rows("beds")?, s.heard_rows("sfx")?)
+    let is_silent = get(s.audio, "voice").as_bool() == Option.Some(false) && beds.is_empty() && sfx.is_empty()
+    let target = num_at(s.audio, "lufs") ?? -14.0
+    let drive = num_at(s.audio, "drive") ?? 0.0
+    let outputs: Vec<Output> = []
+    let report: Vec<str> = []
+    if onto is .Some(o) {
+        let input = stamp_at(o.video.path)?
+        let shown = s.home.stored(o.to)
+        let cache = Cache.at(s.cache.folder.clone())
+        cache.fresh = s.cache.fresh
+        let is_reused = s.build(raw, beds, sfx, How {}, .None, mut used)?
+        let before = checked_picture(o.video.path, shown, mut cache)?
+        say_reused(is_reused)
+        let staged = js.path.resolve(folder, "mux.mp4")
+        let fit = fit_encoded(raw, out, target, { wav => mux(o, wav, before.end, staged)?; staged.clone() })?
+        if fit.encoded.peak > ffmpeg.LIMIT { fail Fault { why: "encoded peak is still ${py.signed(fit.encoded.peak, 1)} dBTP; previous output kept" } }
+        check_copied(before, picture_of(staged, false)?)?
+        if stamp_at(o.video.path)? != input { fail Fault { why: "picture changed during mux; previous output kept" } }
+        let evidence = s.evidence(o, used, stamp_at(staged)?, input)
+        let sidecar = js.path.resolve(folder, "review.json")
+        try { std.sys.Fs.write_atomic(sidecar, py.dumps(evidence)?)? } catch { std.sys.IoError { kind, path } => fail disk(kind, path), std.json.Bad { .. } => fail Fault { why: "the evidence cannot be written down" } }
+        outputs.push(Output { from: staged, to: o.to.clone() })
+        outputs.push(Output { from: sidecar, to: review_of(o.to) })
+        let level = shown_level(fit.encoded, is_silent)
+        if o.is_whole {
+            report = s.master(raw, out, target, fit.held, drive, is_silent, mut outputs)?
+        } else { report = ["preview audio $level"] }
+        publish(outputs, folder)?
+        say(std.text.join(report, "\n"))
+        return s.onto_words(o, fit, before.end, target, is_silent, level)
+    }
+    say_reused(s.build(raw, beds, sfx, How {}, .None, mut used)?)
+    let held = leveled(raw, out, target)?
+    report = s.master(raw, out, target, held, drive, is_silent, mut outputs)?
+    publish(outputs, folder)?
+    say(std.text.join(report, "\n"))
+    Done { status: report[0]["sound/mix.wav: ".len()..].clone(), is_warning: false, after: "$NEXT_LISTEN; bun run mix renders/draft_video.mp4 puts it on the draft" }
+}
+
+const NEXT_LISTEN: str = "next: bun run listen for masking, cut levels and mono (first run renders the stems)"
+
+priv fn say_reused(is_reused: bool) needs { std.sys.Stdio } {
+    if is_reused { say("sound unchanged since it was last built: reused those samples (bun run mix --fresh builds them again)") }
+}
+
+priv fn stamp_at(path: str) -> Stamp needs { std.sys.Fs } fails { Fault } { try { stamp_of(path)? } catch { std.sys.IoError { kind, .. } => fail disk(kind, path) } }
+
+/// `sound/mix.wav` and what is said about it.
+priv fn Score.master(s: Score, raw: str, out: str, target: f64, held: f64, drive: f64, is_silent: bool, mut outputs: Vec<Output>) -> Vec<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault } {
+    outputs.push(Output { from: raw.clone(), to: s.home.inside("sound/mix_raw.wav", "Mix raw output")? })
+    outputs.push(Output { from: out.clone(), to: s.home.inside("sound/mix.wav", "Mix output")? })
+    try { std.sys.Fs.make_dir_all(s.home.at("sound"))? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+    let report = level_report(heard(out)?, target, held, drive, false, is_silent)
+    report[0] = "sound/mix.wav: ${report[0]}"
+    report
+}
+
+/// Puts `wav` on the video's pictures.
+priv fn mux(o: Onto, wav: str, end: f64, to: str) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    // FFmpeg's noise substitution (PNS) lifts peaks far over the mix.
+    let words: Vec<str> = ["-nostdin", "-xerror", "-v", "error", "-y", "-i", o.video.path.clone(), "-ss", py.fixed(o.start, 9), "-i", wav.clone(), "-map", "0:v", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac"]
+    words.append_move(["-profile:a", "aac_low", "-ar", "48000", "-ac", "2", "-aac_pns", "disable", "-b:a", if o.is_final { "384k" } else { "192k" }, "-af", "apad,atrim=duration=${py.fixed(end, 9)}", "-movflags", "+faststart", to.clone()])
+    try { ffmpeg.run_shown("ffmpeg", words, 300)? } catch {
+        f => fail stop(match f.how {
+            .Exit(code) => "ffmpeg mux failed (exit $code)",
+            .Late(_) => "ffmpeg mux timed out",
+            .NotStarted(_) => f.text(),
+        }),
+    }
+}
+
+/// An input as it was when it was read.
+priv fn bound(path: str, stamp: Option<Stamp>) -> std.json.Value {
+    let row: Vec<(str, std.json.Value)> = [("path", text(path))]
+    if stamp is .Some(known) { row.append_move(stamped(known)) } else { row.push(("missing", boolean(true))) }
+    object(row)
+}
+
+/// What the video was made of, for the tools that review it later.
+priv fn Score.evidence(s: Score, o: Onto, used: Used, staged: Stamp, input: Stamp) -> std.json.Value needs { std.sys.Fs } {
+    let inputs: Vec<std.json.Value> = []
+    for (path, stamp) in used.files.entries() { inputs.push(bound(path, if s.documents.lookup(path) is .Some(read) { read } else { Option.Some(stamp) })) }
+    for (path, stamp) in s.documents.entries() { if used.files.lookup(path).is_none() { inputs.push(bound(path, stamp)) } }
+    let sources: Vec<(str, std.json.Value)> = [(name.clone(), text(path)) for (name, path) in used.names.entries()]
+    let out = stamped(staged)
+    out.push(("audioInputs", listed(inputs)))
+    out.push(("audioSources", object(sources)))
+    let choices: Vec<(str, std.json.Value)> = [("file", text(s.choices_name))]
+    if s.choices_stamp is .Some(known) { choices.append_move(stamped(known)) }
+    out.push(("audioChoices", if s.choices_stamp.is_some() { object(choices) } else { std.json.Value.Null }))
+    out.push(("pictureInput", object(stamped(input))))
+    let review = std.json.Value.parse(files.read(review_of(o.video.path)) ?? "") ?? std.json.Value.Null
+    if num_at(review, "size") == Option.Some(input.size.to_f64()) && num_at(review, "mtimeMs") == Option.Some(input.ms().to_f64()) {
+        if (js.json.whole(review, "samples") ?? 0) >= 1 { out.push(("samples", get(review, "samples"))) }
+        if (num_at(review, "start") ?? -1.0) >= 0.0 { out.push(("start", get(review, "start"))) }
+    }
+    if o.is_whole {
+        out.push(("cuts", get(o.render.cuts, "times")))
+        if truthy(get(o.render.cuts, "runsOn")) { out.push(("runsOn", get(o.render.cuts, "runsOn"))) }
+    }
+    object(out)
+}
+
+/// What the user reads about the finished video.
+priv fn Score.onto_words(s: Score, o: Onto, fit: Fit, picture_end: f64, target: f64, is_silent: bool, level: str) -> Done {
+    let shown = s.home.stored(o.to)
+    let said: Vec<str> = []
+    let is_warning = false
+    if !o.video.others.is_empty() { said.push("  source tracks kept only in the source file: ${std.text.join(o.video.others, ", ")}") }
+    if o.is_whole {
+        said.push("  encoded audio: $level")
+        if fit.encoded.peak == -std.f64.INFINITY {
+            said.push(if is_silent && !o.is_final { "  silent draft track (no voice/beds/sfx configured)" } else { "  encoded audio is silent" })
+            is_warning = o.is_final
+        } else if fit.encoded.integrated is .Some(i) { if i < target - 1.0 { said.push("  encoded audio is ${py.fixed(target - i, 1)} LU below the mix target") } }
+        if picture_end + 0.001 < s.end { said.push("  picture ends at ${py.general(picture_end)} s; soundtrack from there to ${py.general(s.end)} s stays in sound/mix.wav") }
+    }
+    if fit.taken != 0.0 { said.push("  the AAC encode lifted its true peak over -1 dBTP: the mix went ${py.fixed(fit.taken, 1)} dB lower") }
+    said.push("muxed $shown${if o.is_final { " (technical upload check: bun run deliver)" } else { "" }}")
+    if !o.is_whole { said.push("  file second 0 uses film audio from ${py.general(o.start)} s; inspect this exact file with sheet or earshot") }
+    said.push(if o.is_whole { NEXT_LISTEN.clone() } else { "next: bun run sheet \"$shown\" overview for the picture; earshot timeline \"$shown\" for encoded audio events" })
+    Done { status: if o.is_whole { "encoded audio: $level" } else { "preview audio $level" }, is_warning, after: std.text.join(said, "\n") }
+}
+
+test "all outputs move, or none does" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-publish-")?
+        defer box.close_quiet()
+        let here = box.path()
+        std.sys.Fs.make_dir_all(js.path.resolve(here, "work"))?
+        for f in [("work/a", "new a"), ("work/b", "new b"), ("a", "old a")] { std.sys.write_text(js.path.resolve(here, f.0), f.1)? }
+        publish([Output { from: js.path.resolve(here, "work/a"), to: js.path.resolve(here, "a") }, Output { from: js.path.resolve(here, "work/b"), to: js.path.resolve(here, "b") }], js.path.resolve(here, "work"))?
+        assert std.sys.Fs.read_text(js.path.resolve(here, "a"))? == "new a" && std.sys.Fs.read_text(js.path.resolve(here, "b"))? == "new b"
+        remove_folder(js.path.resolve(here, "work"))
+        std.sys.Fs.make_dir_all(js.path.resolve(here, "work"))?
+        std.sys.write_text(js.path.resolve(here, "work/a"), "newer a")?
+        assert (try publish([Output { from: js.path.resolve(here, "work/a"), to: js.path.resolve(here, "a") }, Output { from: js.path.resolve(here, "work/none"), to: js.path.resolve(here, "b") }], js.path.resolve(here, "work"))) is .Err(_)
+        assert std.sys.Fs.read_text(js.path.resolve(here, "a"))? == "new a" && std.sys.Fs.read_text(js.path.resolve(here, "b"))? == "new b"
+    }
+    assert review_of("C:\\f\\renders\\draft_video.mp4") == "C:\\f\\renders\\draft_video.mp4.review.json" && review_of("C:\\f\\a.mov") == "C:\\f\\a.mp4.review.json"
+}

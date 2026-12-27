@@ -340,7 +340,6 @@ async function runServerSuite(fixture, opts) {
 
   const liveBootFreshSamples = [];
   const liveBootCachedSamples = [];
-  const liteBootSamples = [];
   for (let i = 0; i < opts.runs; i++) {
     rmSync(pageDir, { recursive: true, force: true });
     const p1 = await getFreePort();
@@ -352,11 +351,6 @@ async function runServerSuite(fixture, opts) {
     const s2 = await startServer("src/live.mjs", p2, fixture);
     liveBootCachedSamples.push(s2.bootMs);
     await s2.stop();
-
-    const p3 = await getFreePort();
-    const s3 = await startServer("src/lite.mjs", p3, fixture);
-    liteBootSamples.push(s3.bootMs);
-    await s3.stop();
   }
 
   const liveEndpoints = [
@@ -376,16 +370,12 @@ async function runServerSuite(fixture, opts) {
     "/api/openfilm",
     "/api/favorites",
   ];
-  const liteEndpoints = ["/api/film.json", "/api/notes", "/api/compare-videos"];
 
-  const apiResults = { live: {}, lite: {} };
+  const apiResults = { live: {} };
   let liveSrv = null;
-  let liteSrv = null;
   try {
     const livePort = await getFreePort();
     liveSrv = await startServer("src/live.mjs", livePort, fixture);
-    const litePort = await getFreePort();
-    liteSrv = await startServer("src/lite.mjs", litePort, fixture);
     for (let w = 0; w < 20; w++) {
       const meta = await httpGetRaw(`${liveSrv.url}/api/voice/library?meta=1`);
       if (meta.status === 200 && meta.body.toString("utf8").includes('"ready"')) break;
@@ -449,34 +439,10 @@ async function runServerSuite(fixture, opts) {
       }
     } catch {}
 
-    for (const ep of liteEndpoints) {
-      const cold = await httpGetRaw(`${liteSrv.url}${ep}`);
-      const warmTimes = [];
-      let notModifiedCount = 0;
-      for (let i = 0; i < opts.apiRuns; i++) {
-        const hdrs = cold.etag ? { "If-None-Match": cold.etag } : {};
-        const r = await httpGetRaw(`${liteSrv.url}${ep}`, hdrs);
-        warmTimes.push(r.ms);
-        if (r.status === 304) notModifiedCount++;
-      }
-      apiResults.lite[ep] = {
-        status: cold.status,
-        encoding: cold.encoding,
-        wireKB: +(cold.wireBytes / 1024).toFixed(2),
-        coldMs: +cold.ms.toFixed(3),
-        warmMs: summarize(warmTimes),
-        etag304Rate: +(notModifiedCount / opts.apiRuns).toFixed(2),
-      };
-    }
-
     const liveWireSamples = [];
     const liveAppAndApiWireSamples = [];
     const liveReqSamples = [];
-    const liteWireSamples = [];
-    const liteAppAndApiWireSamples = [];
-    const liteReqSamples = [];
     let lastLiveNet = null;
-    let lastLiteNet = null;
 
     for (let i = 0; i < opts.runs; i++) {
       const br = await launchBrowser(fixture.chromePath);
@@ -490,15 +456,6 @@ async function runServerSuite(fixture, opts) {
         liveWireSamples.push(lastLiveNet.wireKB);
         liveAppAndApiWireSamples.push(lastLiveNet.appAndApiWireKB);
         liveReqSamples.push(lastLiveNet.requestCount);
-
-        br.resetNetwork();
-        await br.send("Page.navigate", { url: `${liteSrv.url}/` });
-        await waitForCondition(br, "Boolean(document.querySelector('button[aria-label=\"Play\"]'))", 30_000);
-        await sleep(300);
-        lastLiteNet = br.summarizeNetwork();
-        liteWireSamples.push(lastLiteNet.wireKB);
-        liteAppAndApiWireSamples.push(lastLiteNet.appAndApiWireKB);
-        liteReqSamples.push(lastLiteNet.requestCount);
       } finally {
         await br.close();
       }
@@ -508,7 +465,6 @@ async function runServerSuite(fixture, opts) {
       boot: {
         liveFreshMs: summarize(liveBootFreshSamples),
         liveCachedMs: summarize(liveBootCachedSamples),
-        liteMs: summarize(liteBootSamples),
       },
       build: {
         viteColdMs: summarize(viteColdSamples),
@@ -522,18 +478,11 @@ async function runServerSuite(fixture, opts) {
           requests: summarize(liveReqSamples),
           breakdown: lastLiveNet,
         },
-        lite: {
-          wireKB: summarize(liteWireSamples),
-          appAndApiWireKB: summarize(liteAppAndApiWireSamples),
-          requests: summarize(liteReqSamples),
-          breakdown: lastLiteNet,
-        },
       },
       api: apiResults,
     };
   } finally {
     await liveSrv?.stop();
-    await liteSrv?.stop();
   }
 }
 
@@ -586,7 +535,6 @@ async function clickTabByText(br, containerSelector, label) {
 
 async function runUiAndStageAndAudioSuites(fixture, opts, wantScopes) {
   let liveSrv = null;
-  let liteSrv = null;
 
   const coldTtiSamples = [];
   const coldTbtSamples = [];
@@ -630,14 +578,6 @@ async function runUiAndStageAndAudioSuites(fixture, opts, wantScopes) {
   const meterIdleScriptMsSamples = [];
   const meterPlayScriptMsSamples = [];
 
-  const liteColdTtiSamples = [];
-  const liteColdTbtSamples = [];
-  const liteDomSamples = [];
-  const liteFilterTabSamples = [];
-  const liteFilterTabTaskSamples = [];
-  const liteAllDomSamples = [];
-  const liteScrubStepSamples = [];
-  const liteScrubTaskMsPerStepSamples = [];
 
   let webglRenderer = null;
   let consoleErrorCount = 0;
@@ -645,10 +585,6 @@ async function runUiAndStageAndAudioSuites(fixture, opts, wantScopes) {
   try {
     const livePort = await getFreePort();
     liveSrv = await startServer("src/live.mjs", livePort, fixture);
-    if (wantScopes.ui) {
-      const litePort = await getFreePort();
-      liteSrv = await startServer("src/lite.mjs", litePort, fixture);
-    }
     for (let run = 0; run < opts.runs; run++) {
       const br = await launchBrowser(fixture.chromePath);
       try {
@@ -910,63 +846,12 @@ async function runUiAndStageAndAudioSuites(fixture, opts, wantScopes) {
         const heapAfterMB = +((metricsAfter.JSHeapUsedSize ?? 0) / (1024 * 1024)).toFixed(2);
         heapAfterSamples.push(heapAfterMB);
         heapDeltaSamples.push(+(heapAfterMB - heapBeforeMB).toFixed(2));
-
-        if (wantScopes.ui && liteSrv) {
-          await br.evaluate("window.__PERF_OBS__.reset()");
-          const tLite = performance.now();
-          await br.send("Page.navigate", { url: `${liteSrv.url}/` });
-          await waitForCondition(
-            br,
-            "Boolean(document.querySelector('button[aria-label=\"Play\"]') && document.querySelector('[role=\"tablist\"][aria-label=\"Filter notes by status\"]'))",
-            30_000,
-          );
-          await br.evaluate("new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))");
-          liteColdTtiSamples.push(performance.now() - tLite);
-          const liteObs = await br.evaluate("window.__PERF_OBS__.snapshot()");
-          liteColdTbtSamples.push(liteObs.tbtMs);
-          const liteMetrics = await br.getMetrics();
-          liteDomSamples.push(liteMetrics.Nodes ?? 0);
-
-          for (const statusId of ["done", "all", "open"]) {
-            const tabBox = await getElementBox(br, `[data-status-filter="${statusId}"]`);
-            if (tabBox) {
-              const m0 = await br.getMetrics();
-              const tTab = performance.now();
-              await br.clickAt(tabBox.cx, tabBox.cy);
-              await br.evaluate("new Promise(r => requestAnimationFrame(() => r()))");
-              liteFilterTabSamples.push(performance.now() - tTab);
-              const m1 = await br.getMetrics();
-              liteFilterTabTaskSamples.push(
-                Math.max(0, +(((m1.TaskDuration ?? 0) - (m0.TaskDuration ?? 0)) * 1000).toFixed(3)),
-              );
-              if (statusId === "all") {
-                liteAllDomSamples.push(m1.Nodes ?? 0);
-              }
-            }
-          }
-
-          const scrubBox = await getElementBox(br, '[aria-label="Playhead"]');
-          if (scrubBox) {
-            const m0 = await br.getMetrics();
-            const st = await br.dragHorizontal(
-              scrubBox.x + scrubBox.width * 0.1,
-              scrubBox.x + scrubBox.width * 0.85,
-              scrubBox.cy,
-              30,
-            );
-            const m1 = await br.getMetrics();
-            const delta = Math.max(0, ((m1.TaskDuration ?? 0) - (m0.TaskDuration ?? 0)) * 1000);
-            liteScrubStepSamples.push(...st);
-            liteScrubTaskMsPerStepSamples.push(+(delta / 30).toFixed(3));
-          }
-        }
       } finally {
         await br.close();
       }
     }
   } finally {
     await liveSrv?.stop();
-    await liteSrv?.stop();
   }
 
   let offlineRender = null;
@@ -1040,16 +925,6 @@ async function runUiAndStageAndAudioSuites(fixture, opts, wantScopes) {
         heapAfterMB: summarize(heapAfterSamples),
         heapDeltaMB: summarize(heapDeltaSamples),
         consoleErrorCount,
-      },
-      lite: {
-        coldTtiMs: summarize(liteColdTtiSamples),
-        coldTbtMs: summarize(liteColdTbtSamples),
-        domNodes: summarize(liteDomSamples),
-        allNotesDomNodes: summarize(liteAllDomSamples),
-        filterTabSwitchMs: summarize(liteFilterTabSamples),
-        filterTabSwitchTaskMs: summarize(liteFilterTabTaskSamples),
-        scrubStepMs: summarize(liteScrubStepSamples),
-        scrubTaskMsPerStep: summarize(liteScrubTaskMsPerStepSamples),
       },
     };
   }

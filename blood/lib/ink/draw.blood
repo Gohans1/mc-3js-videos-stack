@@ -1,0 +1,179 @@
+/// Marks and words as things to paint. A host paints them in this order and decides nothing.
+namespace ink
+
+/// In pixels of the picture; colours as CSS writes them, an empty one paints nothing. `alpha` goes
+/// from 0 to 1.
+@derive(std.Json, Eq, Show)
+pub enum Item {
+    /// `at` holds x and y of each point in turn. Round ends and corners.
+    Line { at: Vec<f64>, closed: bool, dash: Vec<f64>, width: f64, stroke: str, fill: str, alpha: f64 }
+    Dot { x: f64, y: f64, r: f64, width: f64, stroke: str, fill: str, alpha: f64 }
+    Block { x: f64, y: f64, w: f64, h: f64, fill: str, alpha: f64 }
+    /// `x` is its left end and `y` its middle.
+    Words { x: f64, y: f64, size: f64, text: str, fill: str, alpha: f64 }
+}
+
+pub struct Colors {
+    /// Marks of the note being written, and of those that are saved.
+    pub draft: str
+    pub saved: str
+    /// Behind words and around lines.
+    pub shade: str
+    pub words: str
+    /// What stands exactly at the moment shown.
+    pub here: str
+    /// Inside the points of a path.
+    pub hollow: str
+}
+
+/// Where words were put, so that the next ones go beside them.
+@derive(Copy)
+priv struct Taken { left: f64, top: f64, right: f64, bottom: f64 }
+
+/// What is painted so far, and all that painting needs.
+pub struct Sheet {
+    pub items: Vec<ink.Item> = []
+    pub width: f64
+    pub height: f64
+    /// The time of the film shown.
+    pub now: f64
+    pub colors: ink.Colors
+    priv taken: Vec<Taken> = []
+}
+
+/// An empty one.
+pub fn Sheet.new(width: f64, height: f64, now: f64, colors: ink.Colors) -> ink.Sheet { Sheet { width, height, now, colors: colors.clone() } }
+
+/// How long a mark that is over stays to be seen, in seconds of the film.
+pub const FADE: f64 = 3.0
+
+/// How clearly something at `at` shows at `now`: fully, then less and less.
+pub fn fade(at: f64, now: f64) -> f64 {
+    let since = now - at
+    if since < -0.05 || since > FADE { 0.0 } else { std.num.min(1.0, 1.0 - since / FADE) }
+}
+
+/// The same for what lasts from `from` to `to`.
+pub fn fade_between(from: f64, to: f64, now: f64) -> f64 {
+    if now >= from && now <= to { 1.0 } else { std.num.max(fade(from, now), fade(to, now)) }
+}
+
+/// Lines and letters grow with the picture, within reason.
+priv fn Sheet.scale(s: ink.Sheet) -> f64 { std.num.clamp(std.num.max(s.width, s.height) / 960.0, 0.75, 1.4) }
+
+/// The size of words on the picture.
+pub fn Sheet.letters(s: ink.Sheet) -> f64 { js.round(11.0 * s.scale()) }
+
+priv fn Sheet.label(mut s: ink.Sheet, text: str, x: f64, y: f64, w: f64, color: str, alpha: f64) {
+    let k = s.scale()
+    s.items.push(.Block { x, y: y - 7.5 * k, w: w + 6.0 * k, h: 15.0 * k, fill: s.colors.shade.clone(), alpha })
+    s.items.push(.Words { x: x + 3.0 * k, y: y + 0.5, size: s.letters(), text: text.clone(), fill: color.clone(), alpha })
+}
+
+/// A line on a dark one that is a little wider, so that it shows on any picture.
+priv fn Sheet.line(mut s: ink.Sheet, at: Vec<f64>, closed: bool, dashed: bool, color: str, alpha: f64) {
+    let k = s.scale()
+    let dash: Vec<f64> = if dashed { [6.0 * k, 5.0 * k] } else { [] }
+    s.items.push(.Line { at: at.clone(), closed, dash: dash.clone(), width: 5.5 * k, stroke: s.colors.shade.clone(), fill: "", alpha })
+    s.items.push(.Line { at: at.clone(), closed, dash, width: 3.0 * k, stroke: color.clone(), fill: "", alpha })
+}
+
+/// Paints one mark. Away from its moment it is dashed and pale, and says when it was. `width_of`
+/// measures words at `Sheet.letters`.
+pub fn Sheet.mark(mut s: ink.Sheet, m: ink.Mark, color: str, strength: f64, width_of: |str| -> f64) {
+    if m.pts.is_empty() { return }
+    let k = s.scale()
+    let here = m.kind != .Path && (m.t - s.now).abs() <= SAME
+    let alpha = strength * (if here || m.kind == .Path { 1.0 } else { 0.4 })
+    let pts: Vec<ink.Point> = [Point { x: p.x * s.width, y: p.y * s.height } for p in m.pts]
+    let flat: Vec<f64> = []
+    for p in pts { flat.push(p.x); flat.push(p.y) }
+    match m.kind {
+        .Pen => s.line(flat, false, !here, color, alpha)
+        .Box => if pts.len() > 1 {
+            let (a, b) = (pts[0], pts[1])
+            s.line([a.x, a.y, b.x, a.y, b.x, b.y, a.x, b.y], true, !here, color, alpha)
+        }
+        .Arrow => if pts.len() > 1 {
+            s.line(flat, false, !here, color, alpha)
+            let (a, b) = (pts[0], pts[1])
+            let way = (b.y - a.y).atan2(b.x - a.x)
+            let head = 14.0 * k
+            let at: Vec<f64> = [b.x, b.y, b.x - head * (way - 0.45).cos(), b.y - head * (way - 0.45).sin(), b.x - head * (way + 0.45).cos(), b.y - head * (way + 0.45).sin()]
+            s.items.push(.Line { at, closed: true, dash: [], width: 3.0 * k, stroke: color.clone(), fill: color.clone(), alpha })
+        }
+        .Path => s.path(m, pts, flat, color, alpha, { text => width_of(text) })
+    }
+    if !here && m.kind != .Path {
+        let when = ink.stamp(m.t)[3..].clone()
+        s.label(when, pts[0].x + 6.0 * k, pts[0].y - 12.0 * k, width_of(when), color, alpha)
+    }
+}
+
+/// The points of a path with their times, and a ring where it is now.
+priv fn Sheet.path(mut s: ink.Sheet, m: ink.Mark, pts: Vec<ink.Point>, flat: Vec<f64>, color: str, alpha: f64, width_of: |str| -> f64) {
+    let k = s.scale()
+    if pts.len() > 1 { s.line(flat, false, true, color, alpha) }
+    for i in 0..pts.len() {
+        let t = m.ts.get_cloned(i) ?? m.t
+        let on = (t - s.now).abs() <= SAME
+        let fill = if on { color.clone() } else { s.colors.hollow.clone() }
+        s.items.push(.Dot { x: pts[i].x, y: pts[i].y, r: (if on { 6.0 } else { 4.5 }) * k, width: 2.0 * k, stroke: color.clone(), fill, alpha })
+        let text = "${i + 1} · ${ink.stamp(t)[3..]}"
+        let tone = if on { s.colors.here.clone() } else { color.clone() }
+        s.label(text, pts[i].x + 9.0 * k, pts[i].y - 10.0 * k, width_of(text), tone, alpha)
+    }
+    for i in 1..std.num.max(std.num.min(m.ts.len(), pts.len()), 1) {
+        if s.now <= m.ts[i - 1] + SAME || s.now >= m.ts[i] - SAME { continue }
+        let u = (s.now - m.ts[i - 1]) / (m.ts[i] - m.ts[i - 1])
+        let (x, y) = (pts[i - 1].x + (pts[i].x - pts[i - 1].x) * u, pts[i - 1].y + (pts[i].y - pts[i - 1].y) * u)
+        s.items.push(.Dot { x, y, r: 9.0 * k, width: 2.5 * k, stroke: s.colors.here.clone(), fill: "", alpha })
+        return
+    }
+}
+
+/// `text` on one line and at most `most` wide, with `…` for what is left out.
+pub fn cut(text: str, most: f64, width_of: |str| -> f64) -> str {
+    let words = std.text.join(std.text.split_whitespace(text), " ")
+    if width_of(words) <= most { return words }
+    let kept = [c for c in words.chars()]
+    while !kept.is_empty() {
+        kept.truncate(kept.len() - 1)
+        let shown = ""
+        for c in kept { shown.push_char(std.text.Char(c)) }
+        let out = "${shown.trim()}…"
+        if width_of(out) <= most { return out }
+    }
+    "…"
+}
+
+/// Puts words near `at`, beside those already there.
+pub fn Sheet.words(mut s: ink.Sheet, text: str, at: ink.Point, alpha: f64, width_of: |str| -> f64) {
+    let k = s.scale()
+    let shown = cut(text, std.num.min(240.0 * k, std.num.max(40.0, s.width - 8.0 - 6.0 * k)), { part => width_of(part) })
+    if shown.is_empty() { return }
+    let w = width_of(shown)
+    let (wide, high) = (w + 6.0 * k, 15.0 * k)
+    let top = high / 2.0 + 4.0
+    let bottom = std.num.max(top, s.height - high / 2.0 - 4.0)
+    let left = std.num.max(4.0, std.num.min(s.width - wide - 4.0, at.x * s.width - wide / 2.0))
+    let first = std.num.clamp(at.y * s.height + (if at.y > 0.88 { -18.0 } else { 18.0 }) * k, top, bottom)
+    let step = high + 2.0 * k
+    let best = first
+    let least = std.f64.INFINITY
+    for i in 0..std.num.max(9, ((bottom - top) / step).ceil().to_u64() * 2 + 1) {
+        let away = ((i + 1) / 2).to_f64() * step * (if i % 2 == 1 { 1.0 } else { -1.0 })
+        let y = js.round(std.num.clamp(first + away, top, bottom))
+        let over = 0.0
+        for t in s.taken {
+            let across = std.num.min(left + wide, t.right) - std.num.max(left, t.left)
+            let down = std.num.min(y + high / 2.0, t.bottom) - std.num.max(y - high / 2.0, t.top)
+            if across > 0.0 && down > 0.0 { over += across * down }
+        }
+        if over < least { least = over; best = y }
+        if over == 0.0 { break }
+    }
+    s.taken.push(Taken { left, top: best - high / 2.0, right: left + wide, bottom: best + high / 2.0 })
+    let color = s.colors.words.clone()
+    s.label(shown, left, best, w, color, alpha)
+}

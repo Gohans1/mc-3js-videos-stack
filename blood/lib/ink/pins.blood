@@ -1,0 +1,99 @@
+/// Where the dots of notes and their words go, so that none covers another.
+namespace ink
+
+/// A dot to place, with the size of its words; a word box of 0 has none.
+@derive(Copy)
+pub struct Pin {
+    pub at: ink.Point
+    pub r: f64
+    pub w: f64 = 0.0
+    pub h: f64 = 0.0
+}
+
+/// The middle of the dot, and the left upper corner of its words.
+@derive(Copy, Eq, Show)
+pub struct Placed {
+    pub x: f64
+    pub y: f64
+    pub left: f64
+    pub top: f64
+}
+
+/// Two dots nearer than this hide each other.
+const DOTS_APART: f64 = 13.0
+const EDGE: f64 = 4.0
+
+/// Tried in turn around the place a dot belongs to.
+priv fn nearby() -> Vec<(f64, f64)> {
+    let out: Vec<(f64, f64)> = [
+        (0.0, 0.0), (14.0, 0.0), (-14.0, 0.0), (0.0, 14.0), (0.0, -14.0), (14.0, 14.0), (-14.0, 14.0), (14.0, -14.0), (-14.0, -14.0),
+        (28.0, 0.0), (-28.0, 0.0), (0.0, 28.0), (0.0, -28.0)
+    ]
+    for ring in 0..5 {
+        let r = 28.0 + ring.to_f64() * 14.0
+        for turn in 0..8 {
+            let angle = turn.to_f64() * std.f64.PI / 4.0
+            out.push((js.round(angle.cos() * r), js.round(angle.sin() * r)))
+        }
+    }
+    out
+}
+
+priv fn overlap(ax: f64, ay: f64, aw: f64, ah: f64, bx: f64, by: f64, bw: f64, bh: f64) -> f64 {
+    let across = std.num.min(ax + aw, bx + bw) - std.num.max(ax, bx)
+    let down = std.num.min(ay + ah, by + bh) - std.num.max(ay, by)
+    if across > 0.0 && down > 0.0 { across * down } else { 0.0 }
+}
+
+/// Places them on a picture of `width` by `height` pixels, in their order.
+pub fn place_pins(pins: Vec<ink.Pin>, width: f64, height: f64) -> Vec<ink.Placed> {
+    let out: Vec<ink.Placed> = []
+    for p in pins {
+        let (x, y) = (std.num.clamp(p.at.x, 0.02, 0.98) * width, std.num.clamp(p.at.y, 0.03, 0.97) * height)
+        let (near_x, near_y) = (std.num.min(p.r, width / 2.0), std.num.min(p.r, height / 2.0))
+        let found = Placed { x: std.num.clamp(x, near_x, std.num.max(near_x, width - p.r)), y: std.num.clamp(y, near_y, std.num.max(near_y, height - p.r)), left: 0.0, top: 0.0 }
+        for way in nearby() {
+            let (cx, cy) = (std.num.clamp(x + way.0, near_x, std.num.max(near_x, width - p.r)), std.num.clamp(y + way.1, near_y, std.num.max(near_y, height - p.r)))
+            let free = true
+            for other in out { if (cx - other.x).hypot(cy - other.y) < DOTS_APART { free = false } }
+            if free { found = Placed { x: cx, y: cy, left: 0.0, top: 0.0 }; break }
+        }
+        out.push(found)
+    }
+    for i in 0..pins.len() { if pins[i].w > 0.0 && pins[i].h > 0.0 { label(pins, mut out, i, width, height) } }
+    out
+}
+
+/// Under its dot, or above it near the lower edge; then the nearest place where it covers least.
+priv fn label(pins: Vec<ink.Pin>, mut out: Vec<ink.Placed>, i: u64, width: f64, height: f64) {
+    let (p, dot) = (pins[i], out[i])
+    let left = std.num.clamp(dot.x - p.w / 2.0, EDGE, std.num.max(EDGE, width - EDGE - p.w))
+    let lowest = std.num.max(EDGE, height - EDGE - p.h)
+    let (below, above) = (dot.y + p.r + 6.0, dot.y - p.r - 6.0 - p.h)
+    let up = p.at.y > 0.88 || (below > lowest && above >= EDGE)
+    let first = std.num.clamp(if up { above } else { below }, EDGE, lowest)
+    let other = if up { below } else { above }
+    let tries: Vec<f64> = [first]
+    if other >= EDGE && other <= lowest { tries.push(other) }
+    let step = p.h + 4.0
+    for k in 1..std.num.max(8, ((lowest - EDGE) / step).ceil().to_u64()) + 1 {
+        let away = k.to_f64() * step * (if up { -1.0 } else { 1.0 })
+        tries.push(std.num.clamp(first + away, EDGE, lowest))
+        tries.push(std.num.clamp(first - away, EDGE, lowest))
+    }
+    let best = first
+    let least = std.f64.INFINITY
+    for top in tries {
+        let over = 0.0
+        for j in 0..pins.len() {
+            if j == i { continue }
+            let (q, there) = (pins[j], out[j])
+            if q.r > 0.0 { over += overlap(left, top, p.w, p.h, there.x - q.r - 2.0, there.y - q.r - 2.0, q.r * 2.0 + 4.0, q.r * 2.0 + 4.0) }
+            if j < i && q.w > 0.0 { over += overlap(left, top, p.w, p.h, there.left, there.top, q.w, q.h) }
+        }
+        if over < least { least = over; best = top }
+        if over == 0.0 { break }
+    }
+    out[i].left = left
+    out[i].top = best
+}

@@ -1,39 +1,132 @@
-/// Text that fits: the browser's renderer draws one line per text and squeezes what is too wide,
-/// so lines are cut here. Widths are of the 13 pt interface font, rounded up.
+/// Text that fits: a host draws one line per text, so lines are cut here, by the widths of the font
+/// the host draws with.
 namespace app
 
-priv fn advance(b: u8) -> f32 {
-    if b >= 0x80 && b < 0xC0 { return 0.0 }
-    if b >= 0xC0 { return 9.5 }
-    match b {
-        'i' | 'l' | 'j' | '.' | ',' | ':' | ';' | '\'' | '|' | '!' | 'I' => 3.6
-        'f' | 't' | 'r' | ' ' | '/' | '(' | ')' | '-' => 4.9
-        'm' | 'w' | 'M' | 'W' | '@' | '%' => 11.6
-        _ => if b >= 'A' && b <= 'Z' { 8.6 } else { 7.4 }
-    }
+/// One weight of the interface font: how far a letter moves the pen at a size of one point.
+pub struct Face {
+    /// From the space to the tilde.
+    pub ascii: Vec<f32>
+    /// Any other letter: an accented Latin one.
+    pub letter: f32
+}
+
+pub struct Fonts {
+    pub regular: app.Face
+    pub semibold: app.Face
+}
+
+/// A place in the type scale. Nothing is set in a size that is not here.
+@derive(Copy)
+pub struct Type {
+    pub size: f32
+    pub strong: bool = false
+}
+
+pub const HEAD: app.Type = app.Type { size: 18.0, strong: true }
+pub const SIGN: app.Type = app.Type { size: 17.0 }
+/// The folders above the one the head names.
+pub const CRUMB: app.Type = app.Type { size: 18.0 }
+pub const NAME: app.Type = app.Type { size: 15.0, strong: true }
+pub const STRONG: app.Type = app.Type { size: 13.0, strong: true }
+pub const BODY: app.Type = app.Type { size: 13.0 }
+pub const SMALL: app.Type = app.Type { size: 12.0 }
+pub const LABEL: app.Type = app.Type { size: 12.0, strong: true }
+
+/// Segoe UI, the font of Windows: what a host that measures nothing draws with.
+const REGULAR: [f32; 95] = [
+    0.274, 0.284, 0.392, 0.591, 0.539, 0.818, 0.800, 0.230, 0.302, 0.302, 0.417, 0.684, 0.217, 0.400,
+    0.217, 0.390, 0.539, 0.539, 0.539, 0.539, 0.539, 0.539, 0.539, 0.539, 0.539, 0.539, 0.217, 0.217,
+    0.684, 0.684, 0.684, 0.448, 0.955, 0.645, 0.573, 0.619, 0.701, 0.506, 0.488, 0.686, 0.710, 0.266,
+    0.357, 0.580, 0.471, 0.898, 0.748, 0.754, 0.560, 0.754, 0.598, 0.531, 0.524, 0.687, 0.621, 0.934,
+    0.590, 0.553, 0.570, 0.302, 0.379, 0.302, 0.684, 0.415, 0.268, 0.509, 0.588, 0.462, 0.589, 0.523,
+    0.313, 0.589, 0.566, 0.242, 0.242, 0.497, 0.242, 0.861, 0.566, 0.586, 0.588, 0.589, 0.348, 0.424,
+    0.339, 0.566, 0.479, 0.723, 0.459, 0.484, 0.452, 0.302, 0.239, 0.302, 0.684,
+]
+const SEMIBOLD: [f32; 95] = [
+    0.275, 0.304, 0.438, 0.591, 0.555, 0.840, 0.715, 0.258, 0.332, 0.332, 0.434, 0.694, 0.241, 0.402,
+    0.241, 0.414, 0.555, 0.402, 0.555, 0.555, 0.576, 0.555, 0.558, 0.536, 0.555, 0.558, 0.241, 0.241,
+    0.694, 0.694, 0.694, 0.444, 0.955, 0.671, 0.604, 0.621, 0.717, 0.518, 0.502, 0.697, 0.735, 0.292,
+    0.396, 0.611, 0.489, 0.924, 0.767, 0.756, 0.584, 0.756, 0.623, 0.544, 0.552, 0.703, 0.642, 0.966,
+    0.619, 0.577, 0.587, 0.332, 0.405, 0.332, 0.694, 0.415, 0.289, 0.522, 0.603, 0.470, 0.603, 0.531,
+    0.345, 0.603, 0.582, 0.261, 0.261, 0.525, 0.261, 0.886, 0.583, 0.597, 0.603, 0.603, 0.370, 0.431,
+    0.361, 0.583, 0.507, 0.756, 0.501, 0.508, 0.464, 0.332, 0.278, 0.332, 0.694,
+]
+
+priv fn face_of(advances: [f32]) -> app.Face {
+    let ascii: Vec<f32> = []
+    for advance in advances { ascii.push(advance) }
+    app.Face { ascii, letter: 0.57 }
+}
+
+pub fn Fonts.segoe() -> app.Fonts { app.Fonts { regular: face_of(REGULAR), semibold: face_of(SEMIBOLD) } }
+
+/// What the letter that starts at byte `i` takes; a byte inside a letter takes nothing.
+priv fn Face.advance(face: app.Face, text: str, i: u64) -> f32 {
+    let b = text.byte(i)
+    if b < ' ' { return 0.0 }
+    if b < 0x7F { return face.ascii[(b - ' ').to_u64()] }
+    if b < 0xC0 { return 0.0 }
+    // Below E2 are the accented letters.
+    if b < 0xE2 { return face.letter }
+    // E2 80 is punctuation: quotes and small arrows, narrow but for the dash and the ellipsis.
+    if b == 0xE2 && i + 2 < text.len() && text.byte(i + 1) == 0x80 && text.byte(i + 2) > 0x94 && text.byte(i + 2) != 0xA6 { return 0.4 }
+    // Arrows, stars and the rest are nearly square.
+    0.86
+}
+
+priv fn Fonts.face(fonts: app.Fonts, type_: app.Type) -> view app.Face from { fonts } {
+    if type_.strong { fonts.semibold } else { fonts.regular }
+}
+
+/// The width of `text` on one line, rounded up so that a box this wide holds it.
+pub fn Fonts.width(fonts: app.Fonts, text: str, type_: app.Type) -> f32 {
+    let face = fonts.face(type_)
+    let ems: f32 = 0.0
+    for i in 0..text.len() { ems += face.advance(text, i) }
+    std.f32.ceil(ems * type_.size + 0.5)
 }
 
 /// `text` on one line of `width` points, ending in an ellipsis when it was longer.
-pub fn fitted(text: str, width: f32) -> str {
+pub fn Fonts.fitted(fonts: app.Fonts, text: str, width: f32, type_: app.Type) -> str {
+    let face = fonts.face(type_)
     let used: f32 = 0.0
     let cut: u64 = 0
+    let room = width - 0.86 * type_.size
     for i in 0..text.len() {
         let b = text.byte(i)
-        if used <= width - 10.0 && (b < 0x80 || b >= 0xC0) { cut = i }
-        used += app.advance(b)
+        if used <= room && (b < 0x80 || b >= 0xC0) { cut = i }
+        used += face.advance(text, i) * type_.size
         if used > width { return "${text[0..cut].trim()}…" }
     }
     text.clone()
 }
 
-/// `text` as lines of at most `width` points, broken at a space or a slash where there is one.
-pub fn wrapped(text: str, width: f32) -> Vec<str> {
+/// The end of a path on one line of `width` points, cut before a folder name.
+pub fn Fonts.path_end(fonts: app.Fonts, path: str, width: f32, type_: app.Type) -> str {
+    if fonts.width(path, type_) <= width { return path.clone() }
+    let from: u64 = 0
+    for i in 0..path.len() {
+        if path.byte(i) != '/' { continue }
+        from = i
+        if fonts.width(path[i..], type_) + 0.86 * type_.size <= width { break }
+    }
+    fonts.fitted("…${path[from..]}", width, type_)
+}
+
+/// `text` as lines of at most `width` points, broken at a space, a slash or a hyphen where there is
+/// one. Past `most` lines the last one ends in an ellipsis.
+pub fn Fonts.wrapped(fonts: app.Fonts, text: str, width: f32, type_: app.Type, most: u64) -> Vec<str> {
+    let face = fonts.face(type_)
     let out: Vec<str> = []
     let start: u64 = 0
     let used: f32 = 0.0
     let good: u64 = 0
     for i in 0..text.len() {
         let b = text.byte(i)
+        if out.len() + 1 == most {
+            out.push(fonts.fitted(text[start..].trim(), width, type_))
+            return out
+        }
         if b == '\n' {
             out.push(text[start..i].trim().clone())
             start = i + 1
@@ -41,17 +134,17 @@ pub fn wrapped(text: str, width: f32) -> Vec<str> {
             used = 0.0
             continue
         }
-        used += app.advance(b)
-        if used > width && i > start {
+        used += face.advance(text, i) * type_.size
+        if used > width && i > start && b != ' ' {
             let end = if good > start { good } else { text.floor_char_boundary(i) }
             out.push(text[start..end].trim().clone())
             start = end
             good = end
             used = 0.0
-            for k in start..i + 1 { used += app.advance(text.byte(k)) }
+            for k in start..i + 1 { used += face.advance(text, k) * type_.size }
         }
         if b == ' ' || b == '/' || b == '-' { good = i + 1 }
     }
-    if start < text.len() { out.push(text[start..].trim().clone()) }
+    if start < text.len() { out.push(fonts.fitted(text[start..].trim(), width, type_)) }
     out
 }

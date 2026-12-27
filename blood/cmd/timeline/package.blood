@@ -1,0 +1,10 @@
+/// `mc timeline:fmt`: the compact layout of a film's timeline files.
+Package {
+    name: "timeline"
+    entry: "timeline.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+    ]
+}

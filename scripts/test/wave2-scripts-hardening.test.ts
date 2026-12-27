@@ -14,11 +14,11 @@ import { checkModel, startCheckServer } from "../real-asset/check.ts";
 import { encodeKtx2Fallback } from "../real-asset/compress.ts";
 import { auditLightingTarget } from "../review/lighting.ts";
 import { extractReferenceFrames } from "../review/qc.ts";
-import { runAsrWords } from "../voice/words-runner.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
 const WORDS_PY = join(ROOT, "scripts/voice/words.py");
-const MIX_PY = join(ROOT, "scripts/sound/mix.py");
+const SOUND = join(ROOT, "dist/bin/sound.exe");
+const VOICE = join(ROOT, "dist/bin/voice.exe");
 const PYTHON = Bun.which("python") ?? Bun.which("python3") ?? "python";
 
 const temps: string[] = [];
@@ -244,70 +244,37 @@ describe("wave2 scripts hardening", () => {
     expect(cpuLoadIdx).toBeGreaterThan(emptyIdx);
   }, 30_000);
 
-  test("runAsrWords acquires GPU lock unless ASR_DEVICE=cpu and releases on exit or SIGTERM", async () => {
+  test("voice:align holds the GPU lock while it listens, unless ASR_DEVICE=cpu", () => {
     const dir = makeTemp("asr-lock-");
     const lockPath = join(dir, "gpu.lock");
-
-    const rCpu = await runAsrWords({
-      python: process.execPath,
-      args: ["-e", `process.exit(require("node:fs").existsSync(${JSON.stringify(lockPath)}) ? 2 : 0)`],
-      film: dir,
-      env: { ...process.env, ASR_DEVICE: "cpu", LIVE_GPU_LOCK: lockPath },
-      timeoutMs: 10_000,
-    });
-    expect(rCpu.status).toBe(0);
-
-    const rGpu = await runAsrWords({
-      python: process.execPath,
-      args: ["-e", `process.exit(require("node:fs").existsSync(${JSON.stringify(lockPath)}) ? 0 : 3)`],
-      film: dir,
-      env: { ...process.env, ASR_DEVICE: "", LIVE_GPU_LOCK: lockPath },
-      timeoutMs: 10_000,
-      minFreeVramMb: 0,
-    });
-    expect(rGpu.status).toBe(0);
-    expect(existsSync(lockPath)).toBe(false);
-
-    const runnerScript = join(dir, "run.ts");
-    const childHolder = join(dir, "holder.ts");
-    const readyFile = join(dir, "ready.txt");
+    const seen = join(dir, "seen.txt");
+    mkdirSync(join(dir, "py"));
     writeFileSync(
-      childHolder,
-      `import { existsSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-createServer().listen(0, "127.0.0.1", () => {
-  writeFileSync(${JSON.stringify(readyFile)}, existsSync(${JSON.stringify(lockPath)}) ? "LOCK_PRESENT" : "LOCK_MISSING");
-});`,
+      join(dir, "py/sitecustomize.py"),
+      `import os\nopen(${JSON.stringify(seen)}, "w").write(str(os.path.exists(${JSON.stringify(lockPath)})))\nos._exit(0)\n`,
     );
-    writeFileSync(
-      runnerScript,
-      `import { readFileSync, watch } from "node:fs";
-import { runAsrWords } from ${JSON.stringify(join(ROOT, "scripts/voice/words-runner.ts"))};
-const w = watch(${JSON.stringify(dir)}, (_, name) => {
-  if (name === "ready.txt") {
-    w.close();
-    console.log(readFileSync(${JSON.stringify(readyFile)}, "utf8"));
-    process.emit("SIGTERM");
-  }
-});
-await runAsrWords({ python: process.execPath, args: [${JSON.stringify(childHolder)}], film: ${JSON.stringify(dir)}, timeoutMs: 20000, minFreeVramMb: 0 });`,
-    );
-    const proc = spawn(process.execPath, [runnerScript], {
-      env: { ...process.env, ASR_DEVICE: "", LIVE_GPU_LOCK: lockPath },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let stdout = "";
-    proc.stdout.setEncoding("utf8");
-    proc.stdout.on("data", (d: string) => {
-      stdout += d;
-    });
-    const code = await new Promise<number | null>((res) => proc.on("close", (c) => res(c)));
-    expect(code).toBe(143);
-    expect(stdout).toContain("LOCK_PRESENT");
-    expect(existsSync(lockPath)).toBe(false);
-  }, 20_000);
+    const wav = join(dir, "line.wav");
+    writeFileSync(wav, makeWav(0.3, 48000, 2));
+    for (const [device, locked] of [["cpu", "False"], ["", "True"]] as const) {
+      spawnSync(VOICE, ["align", wav], {
+        cwd: dir,
+        env: {
+          ...process.env,
+          PYTHONPATH: join(dir, "py"),
+          ASR_PYTHON: Bun.which("python") ?? "python",
+          ASR_DEVICE: device,
+          LIVE_GPU_LOCK: lockPath,
+        },
+        encoding: "utf8",
+        timeout: 20_000,
+      });
+      expect(readFileSync(seen, "utf8")).toBe(locked);
+      expect(existsSync(lockPath)).toBe(false);
+      rmSync(seen);
+    }
+  }, 30_000);
 
-  test("mix.py _render_scene_samples sets LIVE_CHROME_SWIFTSHADER=1 in child environment", () => {
+  test("mix sets LIVE_CHROME_SWIFTSHADER=1 in child environment", () => {
     const dir = makeTemp("mix-swiftshader-");
     mkdirSync(join(dir, "src/timeline"), { recursive: true });
     mkdirSync(join(dir, "sound/sfx"), { recursive: true });
@@ -359,14 +326,14 @@ if (args.includes("spatial-samples")) {
 
     const env = { ...process.env, PATH: `${binDir}${process.platform === "win32" ? ";" : ":"}${process.env.PATH ?? ""}` };
     delete env.LIVE_CHROME_SWIFTSHADER;
-    const pyRun = spawnSync(PYTHON, [MIX_PY, "--raw", join(dir, "out.wav")], {
+    const pyRun = spawnSync(SOUND, ["mix", "--raw", join(dir, "out.wav")], {
       cwd: dir,
       env,
       encoding: "utf8",
       timeout: 30_000,
     });
     if (pyRun.status !== 0) {
-      throw new Error(`mix.py exited ${pyRun.status}: ${pyRun.stderr || pyRun.stdout}`);
+      throw new Error(`mix exited ${pyRun.status}: ${pyRun.stderr || pyRun.stdout}`);
     }
     expect(pyRun.status).toBe(0);
     expect(JSON.parse(readFileSync(capturePath, "utf8"))).toEqual({ swift: "1" });

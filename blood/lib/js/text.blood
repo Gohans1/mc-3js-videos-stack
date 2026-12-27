@@ -41,3 +41,36 @@ test "text is counted in UTF-16 units" {
     assert pad_start("12", 4) == "  12"
     assert pad_end("long", 2) == "long"
 }
+
+/// Where a character stands for `localeCompare`; both cases of a letter are equal.
+priv fn weight(c: u32) -> u32 {
+    if c >= 'a' && c <= 'z' { return c }
+    if c >= 'A' && c <= 'Z' { return c + 32 }
+    if (c >= '0' && c <= '9') || c > 127 { return c }
+    let marks = " _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$$"
+    for i in 0..marks.len() { if marks.byte(i).to_u32() == c { return i.to_u32() + 1 } }
+    0
+}
+
+/// `a.localeCompare(b)` for ASCII text: marks, then digits, then letters whatever their case; a
+/// small letter goes first when nothing else differs. Other letters follow by code point.
+pub fn js.text.compare(a: str, b: str) -> std.Ordering {
+    let left = [c for c in a.chars()]
+    let right = [c for c in b.chars()]
+    let count = std.num.min(left.len(), right.len())
+    for i in 0..count {
+        let (x, y) = (weight(left[i]), weight(right[i]))
+        if x != y { return x.cmp(y) }
+    }
+    if left.len() != right.len() { return left.len().cmp(right.len()) }
+    for i in 0..count {
+        if left[i] != right[i] { return if left[i] > right[i] { .Less } else { .Greater } }
+    }
+    .Equal
+}
+
+test "names sort as localeCompare sorts them" {
+    let names: Vec<str> = ["AB", "ab1", "Ab", "a.b", "aB", "a1", "ab", "a-b", "aa", "a_b", "a b"]
+    names.sort_by { (a: str, b: str) -> std.Ordering => js.text.compare(a, b) }
+    assert names == ["a b", "a_b", "a-b", "a.b", "a1", "aa", "ab", "aB", "Ab", "AB", "ab1"]
+}

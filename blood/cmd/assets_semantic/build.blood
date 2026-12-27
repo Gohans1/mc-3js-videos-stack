@@ -1,0 +1,219 @@
+/// `build`: each asset is read, cut, sent and kept, until everything is done or a limit is reached.
+/// The index is open only between requests, so `find` can read it meanwhile.
+namespace assets_semantic
+
+/// The scope of a refusal by our own daily budget; no request was made.
+pub const OUR_BUDGET: str = "local"
+
+@derive(Copy)
+pub struct Limits {
+    requests: u64
+    /// `std.sys.Clock.now()` when it ends.
+    deadline: u64
+    /// Tries again after a busy provider.
+    retries: u64 = 0
+    /// Requests and estimated tokens a minute; 0 for no limit.
+    rpm: f64 = 0.0
+    tpm: f64 = 0.0
+}
+
+@derive(std.Json)
+pub struct ProviderError {
+    status: u64
+    @std.Json(rename: "quotaScope") scope: str
+    @std.Json(rename: "retryAfterMs") retry_ms: Option<f64>
+}
+
+/// Today's use of the shared budget.
+@derive(std.Json)
+pub struct Money { file: str, day: str, timezone: str, limit: u64, used: u64, remaining: u64 }
+
+@derive(std.Json)
+pub struct Built {
+    requests: u64
+    /// `complete`, `time-limit`, `request-limit`, `daily-limit` or `error`.
+    stopped: str
+    @std.Json(omit_empty: true) error: Option<str> = .None
+    @std.Json(rename: "providerError", omit_empty: true) refused: Option<ProviderError> = .None
+    @std.Json(flatten: true) status: Status
+    @std.Json(omit_empty: true) budget: Option<Money> = .None
+}
+
+/// Why the work ends before the last asset.
+priv struct Stop { stopped: str, error: Option<str> = .None, refused: Option<ProviderError> = .None }
+
+priv struct Work {
+    file: str
+    dimensions: u64
+    limits: Limits
+    requests: u64 = 0
+    /// When the pace allows the next request.
+    next_at: u64 = 0
+}
+
+/// Works through `assets`. `embed` gets the parts and the milliseconds left.
+pub fn build(assets: Vec<semantic.Asset>, file: str, dimensions: u64, limits: Limits, embed: |Vec<semantic.Part>, u64| -> Result<semantic.Embedding, semantic.Refused>) -> Built
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { semantic.Broken } {
+    let w = Work { file: file.clone(), dimensions, limits: Limits { requests: limits.requests, deadline: limits.deadline, retries: limits.retries, rpm: limits.rpm, tpm: limits.tpm } }
+    semantic.open_index(file, dimensions, true)?.close()
+    let end = Stop { stopped: "complete" }
+    for a in assets {
+        if std.sys.Clock.now() >= limits.deadline { end = Stop { stopped: "time-limit" }; break }
+        match try one_asset(mut w, a, embed) {
+            .Ok(.None) => {}
+            .Ok(.Some(stop)) => { end = stop.clone(); break }
+            .Err(semantic.Broken { why }) => {
+                let db = semantic.open_index(file, dimensions, true)?
+                let noted = try asset_failed(mut db, a.key, why)
+                db.close()
+                noted?
+                end = Stop { stopped: if std.sys.Clock.now() >= limits.deadline { "time-limit" } else { "error" }, error: .Some(why.clone()) }
+                break
+            }
+        }
+    }
+    let db = semantic.open_index(file, dimensions, false)?
+    let now = try status(mut db, dimensions)
+    db.close()
+    Built { requests: w.requests, stopped: end.stopped, error: end.error, refused: end.refused, status: now? }
+}
+
+/// Writes the asset down and answers the parts left to do.
+priv fn staged(w: Work, a: semantic.Asset) -> Vec<Job> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { semantic.Broken } {
+    let source = source_hash(a, w.limits.deadline)?
+    let reader = semantic.open_index(w.file, w.dimensions, false)?
+    let before = try semantic.indexed(mut reader, a.key)
+    reader.close()
+    let same = if before? is .Some(row) { row.0 == semantic.input_hash(a, source) } else { false }
+    let parts: Vec<semantic.Segment> = if same { [] } else { parts_of(a, w.limits.deadline)? }
+    let db = semantic.open_index(w.file, w.dimensions, true)?
+    let written = try stage(mut db, a, source, parts, w.dimensions)
+    let left = try pending(mut db, a.key)
+    db.close()
+    written?
+    left?
+}
+
+/// Does what is left of one asset; `None` when all of it is done.
+priv fn one_asset(mut w: Work, a: semantic.Asset, embed: |Vec<semantic.Part>, u64| -> Result<semantic.Embedding, semantic.Refused>) -> Option<Stop>
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { semantic.Broken } {
+    for job in staged(w, a)? {
+        let input: Vec<semantic.Part> = []
+        let attempt: u64 = 0
+        while true {
+            if w.requests >= w.limits.requests { return .Some(Stop { stopped: "request-limit" }) }
+            if std.sys.Clock.now() >= w.limits.deadline { return .Some(Stop { stopped: "time-limit" }) }
+            match try one_try(mut w, a, job, mut input, embed) {
+                .Ok(true) => break
+                .Ok(false) => return .Some(Stop { stopped: "time-limit" })
+                .Err(e) => { if after(mut w, job, e, attempt)? is .Some(stop) { return .Some(stop) } }
+            }
+            attempt += 1
+        }
+    }
+    .None
+}
+
+/// Waits when a refusal is worth another try and answers `None`; else says why the work ends.
+priv fn after(mut w: Work, job: Job, e: semantic.Refused, attempt: u64) -> Option<Stop> needs { std.sys.Clock, std.sys.Fs } fails { semantic.Broken } {
+    if e.scope == OUR_BUDGET {
+        w.requests -= 1
+        return .Some(Stop { stopped: "daily-limit", error: .Some(e.why.clone()) })
+    }
+    let refused: Option<ProviderError> = if e.status == 0 { .None } else { .Some(ProviderError { status: e.status, scope: e.scope.clone(), retry_ms: e.retry_ms }) }
+    let stop = Stop { stopped: "error", error: .Some(e.why.clone()), refused }
+    if attempt < w.limits.retries && (e.status == 503 || (e.status == 429 && e.scope != "day")) {
+        if w.requests >= w.limits.requests { stop.stopped = "request-limit"; return .Some(stop) }
+        let wait = ns(e.retry_ms ?? 2000.0 * (1u64 << attempt).to_f64())
+        if std.sys.Clock.now() + wait >= w.limits.deadline { stop.stopped = "time-limit"; return .Some(stop) }
+        sleep_ns(wait)
+        return .None
+    }
+    let db = semantic.open_index(w.file, w.dimensions, true)?
+    let noted = try failed(mut db, job, e.why)
+    db.close()
+    noted?
+    .Some(stop)
+}
+
+priv fn ns(ms: f64) -> u64 { (ms.max(0.0) * 1000000.0).to_u64() }
+
+priv fn sleep_ns(wait: u64) needs { std.sys.Clock } { if wait > 0 { std.sys.Clock.sleep(std.time.millis(((wait + MS - 1) / MS).to_i64())) } }
+
+priv fn in_part(e: semantic.Broken) -> semantic.Refused { semantic.Refused { why: e.why.clone() } }
+
+/// Sends one part and keeps its vector; `false` when no time is left to send it.
+priv fn one_try(mut w: Work, a: semantic.Asset, job: Job, mut input: Vec<semantic.Part>, embed: |Vec<semantic.Part>, u64| -> Result<semantic.Embedding, semantic.Refused>) -> bool
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { semantic.Refused } {
+    if input.is_empty() { input = input_of(a, job.spec, w.limits.deadline) catch { e => fail in_part(e) } }
+    if w.limits.rpm > 0.0 {
+        let now = std.sys.Clock.now()
+        let wait = if w.next_at > now { w.next_at - now } else { 0 }
+        if now + wait >= w.limits.deadline { return false }
+        sleep_ns(wait)
+        w.next_at = std.sys.Clock.now() + ns((60000.0 / w.limits.rpm).max(tokens(a, job.spec) * 60000.0 / w.limits.tpm))
+    }
+    let now = std.sys.Clock.now()
+    if now + MS > w.limits.deadline { return false }
+    w.requests += 1
+    let got = embed(input, (w.limits.deadline - now) / MS)?
+    let db = semantic.open_index(w.file, w.dimensions, true) catch { e => fail in_part(e) }
+    let kept = try complete(mut db, job, got, w.dimensions)
+    db.close()
+    if kept is .Err(e) { fail in_part(e) }
+    std.sys.Stdio.eprintln("{\"key\":${std.json.encode(a.key)},\"part\":${job.part},\"requests\":${w.requests}}")
+    true
+}
+
+/// A high guess of what a request costs.
+priv fn tokens(a: semantic.Asset, s: semantic.Segment) -> f64 {
+    let text = "[{\"type\":\"text\",\"text\":${std.json.encode(semantic.document_text(a.title, a.text, a.media.is_some()))}}]"
+    let length = s.to - s.from
+    let media: f64 = if a.media is .Some(m) {
+        match m.kind { "audio" => length * 25.0, "video" => length.ceil() * 66.0, _ => 258.0 }
+    } else { 0.0 }
+    100.0 + (text.len().to_f64() / 2.0).ceil() + media
+}
+
+priv fn along(axis: u64) -> semantic.Embedding { semantic.Embedding { vector: [if i == axis { 2.0 } else { 0.0 } for i in 0..768], usage: "{}" } }
+
+priv fn is_about(parts: Vec<semantic.Part>, word: str) -> bool { parts.any { part => match part { .Text { text } => text.contains(word), _ => false } } }
+
+test "a build goes on where a failed one stopped" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null } {
+        std.sys.Fs.make_dir_all("C:\\q")?
+        let file = "C:\\q\\v.sqlite"
+        let assets: Vec<semantic.Asset> = [semantic.Asset { key: "a", title: "Rain", text: "rain" }, semantic.Asset { key: "b", title: "Door", text: "door" }]
+        let limits = Limits { requests: 10, deadline: std.sys.Clock.now() + 5000 * MS }
+        let first = build(assets, file, 768, limits, { parts, _ => if is_about(parts, "Door") { .Err(semantic.Refused { why: "offline failure" }) } else { .Ok(along(0)) } })?
+        assert first.stopped == "error" && first.requests == 2 && first.error == Option.Some("offline failure")
+        assert first.status.failures[0].asset == "b"
+        let second = build(assets, file, 768, limits, { parts, _ => .Ok(along(if is_about(parts, "Door") { 1 } else { 0 })) })?
+        assert second.stopped == "complete" && second.requests == 1
+
+        let changed: Vec<semantic.Asset> = [semantic.Asset { key: "a", title: "New", text: "door" }]
+        let one = build(changed, file, 768, Limits { requests: 1, deadline: limits.deadline }, { _, _ => .Err(semantic.Refused { why: "used up", scope: OUR_BUDGET }) })?
+        assert one.stopped == "daily-limit" && one.requests == 0 && one.refused.is_none()
+
+        let absent: Vec<semantic.Asset> = [semantic.Asset { key: "a", title: "New", text: "door", media: .Some(semantic.Media { kind: "audio", file: "C:\\q\\absent.ogg" }) }]
+        let bad = build(absent, file, 768, limits, { _, _ => .Ok(along(0)) })?
+        assert bad.stopped == "error" && bad.status.asset_errors.len() == 1
+        let db = semantic.open_index(file, 768, false)?
+        defer db.close()
+        assert semantic.ready(mut db)? == ["b"]
+    }
+}
+
+test "a busy provider is asked again, one that refuses for the day is not" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null } {
+        std.sys.Fs.make_dir_all("C:\\q")?
+        let assets: Vec<semantic.Asset> = [semantic.Asset { key: "a", title: "Rain", text: "rain" }]
+        let limits = Limits { requests: 10, deadline: std.sys.Clock.now() + 60000 * MS, retries: 2 }
+        let busy = build(assets, "C:\\q\\v.sqlite", 768, limits, { _, _ => .Err(semantic.Refused { why: "busy", status: 503, scope: "unknown" }) })?
+        assert busy.requests == 3 && busy.stopped == "error"
+        let day = build(assets, "C:\\q\\w.sqlite", 768, limits, { _, _ => .Err(semantic.Refused { why: "day", status: 429, scope: "day" }) })?
+        assert day.requests == 1
+        let long = build(assets, "C:\\q\\x.sqlite", 768, limits, { _, _ => .Err(semantic.Refused { why: "minute", status: 429, scope: "minute", retry_ms: .Some(90000.0) }) })?
+        assert long.stopped == "time-limit" && long.refused.is_some()
+    }
+}

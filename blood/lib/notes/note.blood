@@ -1,0 +1,266 @@
+namespace notes
+
+/// A place on the picture somebody pointed at.
+@derive(Eq)
+pub struct Pin {
+    pub at: ink.Point
+    pub what: str
+}
+
+/// The video a note was written on.
+@derive(Eq)
+pub struct Source {
+    /// Inside the film's folder.
+    pub path: str
+    pub sides: ink.Sides
+    /// Where the video starts in the film.
+    pub start: f64 = 0.0
+    pub duration: f64 = 0.0
+}
+
+/// What the creator thought of a fix.
+@derive(Eq)
+pub struct Review {
+    pub rating: u64
+    /// The label of the words chosen, if any.
+    pub label: str = ""
+    pub text: str = ""
+}
+
+/// An answer of the AI: a fix, or a question.
+@derive(Eq)
+pub struct Fix {
+    pub what: str
+    pub at: str
+    pub ask: bool = false
+    /// The AI's own score from 0 to 10; a question has none.
+    pub rating: Option<u64> = .None
+    /// How long it took, in milliseconds.
+    pub worked: Option<i64> = .None
+    pub checkpoint: str = ""
+    /// A picture of it, inside the film's folder, or why there is none.
+    pub after: str = ""
+    pub no_after: str = ""
+    /// The time of the film the picture shows.
+    pub t: Option<f64> = .None
+    pub has_camera: bool = false
+    pub review: Option<notes.Review> = .None
+}
+
+@derive(Eq)
+pub struct Said {
+    pub text: str
+    pub at: str
+}
+
+/// A note as the app shows it. What is missing is empty.
+pub struct Note {
+    pub id: str
+    pub at: str
+    pub t: f64
+    pub text: str
+    pub state: notes.State
+    pub feedback: notes.Feedback
+    /// Its shot in the film; `.None` for a note on a reference.
+    pub shot: Option<u64> = .None
+    pub shot_name: str = ""
+    pub pin: Option<notes.Pin> = .None
+    pub source: Option<notes.Source> = .None
+    /// The camera was moved by hand, so nothing lies where it was seen.
+    pub free_camera: bool = false
+    pub stale_build: bool = false
+    pub marks: Vec<ink.Mark> = []
+    pub range: Option<(f64, f64)> = .None
+    /// Pictures: whether the frame was kept, the part around the pin, and those added by hand.
+    pub has_frame: bool = false
+    pub has_crop: bool = false
+    pub refs: Vec<str> = []
+    pub fixes: Vec<notes.Fix> = []
+    pub asks: Vec<notes.Said> = []
+    /// Earlier words of the note.
+    pub edits: Vec<notes.Said> = []
+    pub claimed: str = ""
+    pub approved: str = ""
+    /// `film`, `all`, or empty: for what the creator asked to remember it.
+    pub remember: str = ""
+    /// What was learned from it, and where it is kept.
+    pub learned: str = ""
+    /// Width and height of the picture it was written on.
+    pub canvas: Option<(f64, f64)> = .None
+}
+
+/// Whether `row` is a note at all.
+pub fn is_note(row: std.json.Value) -> bool {
+    for key in ["id", "t", "text", "shot", "time"] { if !js.json.has(row, key) { return false } }
+    true
+}
+
+priv fn members(row: std.json.Value, key: str) -> Vec<std.json.Value> { js.json.list(js.json.get(row, key)) }
+
+priv fn spoken(row: std.json.Value, key: str, words: str) -> Vec<notes.Said> {
+    [Said { text: js.json.text(item, words), at: js.json.text(item, "at") } for item in members(row, key)]
+}
+
+priv fn score(row: std.json.Value) -> Option<u64> {
+    let .Some(x) = js.json.number(row, "rating") else { return .None }
+    if x >= 0.0 && x <= 10.0 && x.floor() == x { .Some(x.to_u64()) } else { .None }
+}
+
+priv fn Fix.read(row: std.json.Value) -> notes.Fix {
+    let review = js.json.get(row, "review")
+    Fix {
+        what: js.json.text(row, "what")
+        at: js.json.text(row, "at")
+        ask: js.json.truthy(js.json.get(row, "ask"))
+        rating: score(row)
+        worked: if js.json.number(js.json.get(row, "work"), "elapsedMs") is .Some(ms) { .Some(ms.to_i64()) } else { .None }
+        checkpoint: js.json.text(row, "checkpoint")
+        after: js.json.text(row, "after")
+        no_after: js.json.text(row, "noAfterReason").trim()
+        t: js.json.number(row, "t")
+        has_camera: js.json.truthy(js.json.get(row, "cam"))
+        review: if score(review) is .Some(rating) {
+            .Some(Review { rating, label: label_of(review_templates(), js.json.text(review, "template")), text: js.json.text(review, "text") })
+        } else { .None }
+    }
+}
+
+/// `.None` when it names no file.
+pub fn Source.read(row: std.json.Value) -> Option<notes.Source> {
+    let path = js.json.text(row, "path")
+    if path.is_empty() { return .None }
+    .Some(Source {
+        path
+        sides: ink.Sides { category: js.json.text(row, "category"), layout: js.json.text(row, "layout") }
+        start: js.json.number(row, "startSec") ?? 0.0
+        duration: js.json.number(row, "duration") ?? 0.0
+    })
+}
+
+/// `[a, b]` as two numbers.
+priv fn pair(v: std.json.Value) -> Option<(f64, f64)> {
+    let .List { items } = v else { return .None }
+    if items.len() != 2 { return .None }
+    let (.Number(a), .Number(b)) = (items.get(0).clone(), items.get(1).clone()) else { return .None }
+    .Some((std.num.parse_f64(a.text) ?? 0.0, std.num.parse_f64(b.text) ?? 0.0))
+}
+
+/// A note of the file; `.None` for a line that is none.
+pub fn Note.read(row: std.json.Value) -> Option<notes.Note> {
+    if !is_note(row) { return .None }
+    let pin = js.json.get(row, "pin")
+    let range = pair(js.json.get(row, "range"))
+    let marks: Vec<ink.Mark> = []
+    for item in members(row, "marks") { if ink.Mark.read(item) is .Some(m) && !m.pts.is_empty() { marks.push(m.clone()) } }
+    .Some(Note {
+        id: js.json.text(row, "id")
+        at: js.json.text(row, "at")
+        t: js.json.number(row, "t") ?? 0.0
+        text: js.json.text(row, "text")
+        state: state_of(row)
+        feedback: Feedback.read(row)
+        shot: if js.json.number(row, "shot") is .Some(n) && n >= 0.0 { .Some(n.to_u64()) } else { .None }
+        shot_name: js.json.text(row, "shotName").trim()
+        pin: if js.json.number(pin, "x") is .Some(x) && js.json.number(pin, "y") is .Some(y) { .Some(Pin { at: ink.Point { x, y }, what: js.json.text(pin, "what") }) } else { .None }
+        source: Source.read(js.json.get(row, "compareVideo"))
+        free_camera: js.json.truthy(js.json.get(row, "freeCam"))
+        stale_build: js.json.truthy(js.json.get(row, "staleBuild"))
+        marks
+        range: if range is .Some(r) && r.1 > r.0 { range } else { .None }
+        has_frame: js.json.truthy(js.json.get(row, "img"))
+        has_crop: js.json.truthy(js.json.get(row, "crop"))
+        refs: js.json.strs(js.json.get(row, "refs"))
+        fixes: [Fix.read(item) for item in members(row, "fixes")]
+        asks: spoken(row, "asks", "text")
+        edits: spoken(row, "edits", "was")
+        claimed: js.json.text(row, "claimedAt")
+        approved: js.json.text(row, "approved")
+        remember: js.json.text(js.json.get(row, "remember"), "scope")
+        learned: js.json.text(js.json.get(row, "learned"), "what")
+        canvas: pair(js.json.get(js.json.get(js.json.get(row, "context"), "view"), "canvas"))
+    })
+}
+
+/// The AI's score of its newest fix.
+pub fn Note.self_score(n: notes.Note) -> Option<u64> {
+    let out: Option<u64> = .None
+    for fix in n.fixes { if !fix.ask && fix.rating.is_some() { out = fix.rating } }
+    out
+}
+
+/// The creator's score of the newest fix that has one.
+pub fn Note.review_score(n: notes.Note) -> Option<u64> {
+    let out: Option<u64> = .None
+    for fix in n.fixes { if fix.review is .Some(review) { out = .Some(review.rating) } }
+    out
+}
+
+/// The fix whose picture, place or reason to have none is newest, else the newest fix.
+pub fn Note.proof(n: notes.Note) -> Option<notes.Fix> {
+    let i = n.fixes.len()
+    while i > 0 {
+        i -= 1
+        let fix = n.fixes[i].clone()
+        if !fix.after.is_empty() || !fix.no_after.is_empty() || fix.has_camera || fix.t.is_some() || !fix.ask { return .Some(fix) }
+    }
+    n.fixes.get_cloned(n.fixes.len() - std.num.min(n.fixes.len(), 1))
+}
+
+/// Something said about a note before what counts now.
+@derive(Eq)
+pub struct Entry {
+    pub by_ai: bool
+    pub text: str
+    pub at: str
+    pub ask: bool = false
+    pub rating: Option<u64> = .None
+    pub worked: Option<i64> = .None
+    pub checkpoint: str = ""
+    /// These were the words of the note until somebody changed them.
+    pub reworded: bool = false
+}
+
+pub struct Thread {
+    /// What the creator said last, while the AI has to act on it.
+    pub ask: Option<notes.Said>
+    /// Else the newest answer of the AI.
+    pub fix: Option<notes.Fix>
+    /// The rest, oldest first.
+    pub prior: Vec<notes.Entry>
+}
+
+pub fn Note.thread(n: notes.Note) -> notes.Thread {
+    let (fixes, asks) = (n.fixes.len(), n.asks.len())
+    let to_ai = n.state == .Open || n.state == .Fixing
+    let asked = to_ai && asks > 0 && (fixes == 0 || n.asks[asks - 1].at >= n.fixes[fixes - 1].at)
+    let prior: Vec<notes.Entry> = []
+    for i in 0..fixes {
+        let f: view notes.Fix = n.fixes[i]
+        if !asked && i + 1 == fixes { continue }
+        prior.push(Entry { by_ai: true, text: f.what.clone(), at: f.at.clone(), ask: f.ask, rating: f.rating, worked: f.worked, checkpoint: f.checkpoint.clone() })
+    }
+    for i in 0..asks { if !asked || i + 1 < asks { prior.push(Entry { by_ai: false, text: n.asks[i].text.clone(), at: n.asks[i].at.clone() }) } }
+    for e in n.edits { prior.push(Entry { by_ai: false, text: e.text.clone(), at: e.at.clone(), reworded: true }) }
+    prior.sort_by { (a: notes.Entry, b: notes.Entry) -> std.Ordering => a.at.cmp(b.at) }
+    Thread {
+        ask: if asked { n.asks.get_cloned(asks - 1) } else { .None }
+        fix: if asked || fixes == 0 { .None } else { n.fixes.get_cloned(fixes - 1) }
+        prior
+    }
+}
+
+/// `1:02:03` or `2:03`: how long somebody worked.
+pub fn lasting(ms: i64) -> str {
+    let s = std.num.max(ms, 0) / 1000
+    let two = "${if s % 60 < 10 { "0" } else { "" }}${s % 60}"
+    let m = s / 60 % 60
+    if s < 3600 { "$m:$two" } else { "${s / 3600}:${if m < 10 { "0" } else { "" }}$m:$two" }
+}
+
+/// A row as people read it: a note on a reference has no place in the film, whatever it was written with.
+pub fn shown(row: std.json.Value) -> std.json.Value {
+    if js.json.text(js.json.get(row, "compareVideo"), "category") != "reference" { return row.clone() }
+    let out = js.json.set(js.json.without(row, ["shotName", "scene", "srcT", "spoken"]), "shot", .Null)
+    let context = js.json.get(row, "context")
+    if context is .Object { .. } { js.json.set(out, "context", js.json.without(context, ["shot", "voice", "beats"])) } else { js.json.without(out, ["context"]) }
+}

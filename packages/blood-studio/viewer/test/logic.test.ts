@@ -1,10 +1,12 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
+import type { ViewportLayout } from "../../../camera-lab/src/types";
 import { Clock } from "../src/clock";
 import { fetchBytes, fileUrl } from "../src/files";
 import { fitDistance } from "../src/framing";
 import { parseCommand, type ViewerRecord } from "../src/messages";
+import { inPicture } from "../src/kinds/finder";
 import { KINDS } from "../src/registry";
 
 const kindOf = (kind: string, loader: string, extra: Partial<ViewerRecord["preview"]> = {}, file = "") =>
@@ -144,10 +146,25 @@ describe("files by uid", () => {
 
   test("a missing file is explained, not just numbered", async () => {
     const missing = fetchBytes(fileUrl(base, "nothing", "model"), new AbortController().signal, () => {});
-    expect(missing).rejects.toThrow("the server has no file for this item");
+    expect(missing).rejects.toThrow("The file of this item is not on this computer.");
   });
 
   test("a sibling of a glTF is asked for by its relative path", () => {
     expect(fileUrl("", "a:b", "model", "textures/x y.jpg")).toBe("/api/file?uid=a%3Ab&part=model&rel=textures%2Fx+y.jpg");
+  });
+});
+
+describe("the finder of a camera", () => {
+  const layout = { width: 200, height: 100, cameraA: { x: 0, y: 20, w: 100, h: 60 } } as ViewportLayout;
+
+  test.each([
+    ["its middle", 100, 100, [0, 0]],
+    ["its upper left corner", 0, 40, [-1, 1]],
+    ["the bar above it", 100, 20, null],
+    ["the other picture", 300, 100, null],
+  ])("%s", (_, x, y, expected) => {
+    const at = inPicture(x, y, 400, 200, layout);
+    if (expected) expected.forEach((value, i) => expect(at![i]).toBeCloseTo(value));
+    else expect(at).toBeNull();
   });
 });

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Blood Studio film</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body, video { display:block; margin:0; width:100%; height:100%; overflow:hidden; background:#000 }
+  video { object-fit:fill }
+</style>
+<script type="module">
+  // The video of a film in the native window: orders of `room/order.blood` come in, news goes out.
+  import { createVideoStage } from './video-stage.js'
+  const stage = createVideoStage(news => chrome.webview.postMessage(JSON.stringify(news)))
+  document.body.append(stage.element)
+  chrome.webview.addEventListener('message', ({ data }) => {
+    const order = JSON.parse(data)
+    if (typeof order === 'string') return stage.perform[order]()
+    for (const [kind, value] of Object.entries(order)) stage.perform[kind](value)
+  })
+  chrome.webview.postMessage('"ready"')
+</script>
+</html>

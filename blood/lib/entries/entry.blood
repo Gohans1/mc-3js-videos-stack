@@ -1,0 +1,111 @@
+/// One thing a film can name.
+namespace entries
+
+pub struct Entry {
+    kind: str
+    /// What a film writes, and the second column of a list.
+    id: str
+    cat: str = ""
+    title: str = ""
+    about: str = ""
+    /// Where it comes from; empty when nobody recorded it.
+    src: str = ""
+    secs: Option<f64> = .None
+    note: str = ""
+    /// A sound's takes are one family; a list shows one line for all of them.
+    family: str = ""
+    variant: u64 = 0
+    takes: Vec<str> = []
+    fav: bool = false
+    kit: Kit = Kit {}
+    /// The rest of its row, as its source wrote it.
+    data: std.json.Value = std.json.Value.Null
+    /// Set by `rank`.
+    score: Option<Score> = .None
+}
+
+/// What the creator said of a sound in the Core Sound Kit.
+pub struct Kit {
+    category: str = ""
+    rating: u64 = 0
+    name: str = ""
+    tags: Vec<str> = []
+    note: str = ""
+    banned: bool = false
+}
+
+@derive(Copy)
+pub struct Score {
+    value: f64
+    /// How many of the words asked for it answers, of how many.
+    matched: u64
+    of: u64
+}
+
+pub fn is_sound(kind: str) -> bool { kind == "sfx" || kind == "bgm" || kind == "mc" }
+
+/// `anim` for `anim-in`: the kind a list groups by.
+pub fn top(kind: str) -> str { kind[..kind.find("-") ?? kind.len()].clone() }
+
+pub fn Entry.text(x: Entry, key: str) -> str { js.json.str(x.data, key) ?? "" }
+
+pub fn Entry.group(x: Entry) -> str {
+    match js.json.get(x.data, "group") { .Str(group) => group.clone(), .Number(n) => n.text.clone(), _ => x.cat.clone() }
+}
+
+/// A sound family counts as one; anything else is itself.
+pub fn Entry.sound_key(x: Entry) -> Option<str> {
+    if !is_sound(x.kind) { .None } else if x.family.is_empty() { .Some("name:${x.id}") } else { .Some("family:${x.family}") }
+}
+
+/// `["sfx","mixkit","door-slam"]`: names it across searches and in the vector index.
+pub fn Entry.key(x: Entry) -> str { std.json.encode<Vec<str>>([x.kind.clone(), x.src.clone(), x.id.clone()]) }
+
+/// Its file as a whole path; empty when it has none. A film's own are relative to `film`.
+pub fn Entry.file(x: Entry, root: str, film: str) -> str {
+    let raw = x.text("file")
+    if raw.is_empty() { "" } else { js.path.resolve(if x.src == "this-film" { film } else { root }, raw) }
+}
+
+/// `from` is the part before the slash of `film-stage/titles.ts`; `builtin` is all of `film-stage`.
+pub fn Entry.is_from(x: Entry, source: str) -> bool {
+    if x.src.is_empty() { return false }
+    let src = lower(x.src)
+    let clean = if source.ends_with(".jar") || source.ends_with(".zip") { source[..source.len() - 4].clone() } else { source.clone() }
+    src == source || src == clean || src.starts_with("$source/") || (source == "builtin" && src.starts_with("film-stage/"))
+}
+
+pub fn lower(text: str) -> str { std.text.lower(text) }
+
+/// `transitions-light` for `Transitions: light`.
+pub fn slug(text: str) -> str { std.text.join(bm25.plain(text), "-") }
+
+pub fn is_member(v: std.json.Value, key: str) -> bool { v.get_view(key).is_some() }
+
+pub fn list(v: std.json.Value, key: str) -> Vec<str> { openfilm.texts(v, key) }
+
+pub fn unique(xs: Vec<str>) -> Vec<str> {
+    let seen: Set<str> = Set.new()
+    for x in xs { seen.insert(x.clone()) }
+    seen.items()
+}
+
+/// The same parts of a description said once, as the lists print it.
+pub fn shown_about(about: str) -> str {
+    let seen: Set<str> = Set.new()
+    let parts: Vec<str> = []
+    for raw in about.split(";") {
+        let part = raw.trim()
+        if !part.is_empty() && seen.insert(lower(part)) { parts.push(part) }
+    }
+    std.text.join(parts, "; ")
+}
+
+test "a source is named by its start, builtin or a jar" {
+    let x = Entry { kind: "transition", id: "fade", src: "film-stage/transitions-meta.ts" }
+    assert x.is_from("film-stage") && x.is_from("builtin") && !x.is_from("film")
+    let mod = Entry { kind: "mc", id: "a", src: "alexs-caves" }
+    assert mod.is_from("alexs-caves.jar") && mod.key() == "[\"mc\",\"alexs-caves\",\"a\"]"
+}
+
+test "a description says each part once" { assert shown_about("Warm; warm ;; soft") == "Warm; soft" }

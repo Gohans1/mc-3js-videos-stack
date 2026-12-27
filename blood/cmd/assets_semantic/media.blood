@@ -1,0 +1,175 @@
+/// Making what the model takes: a sound or video in pieces of 30 s, a picture within 768 pixels.
+namespace assets_semantic
+
+const PIECE: f64 = 30.0
+const MOST_INPUT: u64 = 8388608
+const BLOCK: u64 = 1048576
+/// Nanoseconds.
+const MS: u64 = 1000000
+
+/// The pieces of `seconds`. A tail shorter than a frame joins the piece before it: the model
+/// refuses it.
+pub fn pieces(seconds: f64) -> Vec<semantic.Segment> fails { semantic.Broken } {
+    if !(seconds > 0.0 && seconds <= 86400.0) { fail stop("Media duration must be between 0 and 86400 seconds") }
+    let out: Vec<semantic.Segment> = []
+    let from: f64 = 0.0
+    while from < seconds {
+        out.push(semantic.Segment { from, to: seconds.min(from + PIECE) })
+        from = from + PIECE
+    }
+    let last = out.len() - 1
+    if last > 0 && out[last].to - out[last].from < 0.05 {
+        out[last - 1] = semantic.Segment { from: out[last - 1].from, to: seconds }
+        out.truncate(last)
+    }
+    out
+}
+
+/// Runs a tool until `limit_ms` or the deadline, and answers what it printed.
+priv fn tool(name: str, words: Vec<str>, deadline: u64, limit_ms: u64) -> str needs { std.sys.Clock, std.sys.Process } fails { semantic.Broken } {
+    let now = std.sys.Clock.now()
+    if now + MS > deadline { fail stop("Index time limit reached; completed vectors are saved") }
+    let cmd = std.sys.command(name)
+    cmd.args = words.clone()
+    cmd.timeout_ns = std.num.min(limit_ms * MS, deadline - now)
+    let done = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, .. } => fail stop("$name: ${if kind is .TimedOut { "spawnSync $name ETIMEDOUT" } else { "$kind" }}") }
+    if !(done.status is .Code { code: 0 }) {
+        let said = done.stderr.clone()
+        let from = std.bytes.utf8_safe_prefix_len(said, said.len() - std.num.min(said.len(), 1000))
+        fail stop("$name: ${said[from..]}")
+    }
+    done.stdout.clone()
+}
+
+/// The path of an asset's file, which has to be there.
+priv fn local_file(m: semantic.Media) -> str needs { std.sys.Fs } fails { semantic.Broken } {
+    let st = std.sys.Fs.stat(m.file) catch { e => fail no_file(e, "stat") }
+    if !(st.kind is .File) { fail stop("Media is not a file: ${m.file}") }
+    m.file.clone()
+}
+
+/// The hash of an asset's file; `text` when it has none.
+pub fn source_hash(a: semantic.Asset, deadline: u64) -> str needs { std.sys.Clock, std.sys.Fs } fails { semantic.Broken } {
+    let .Some(m) = a.media else { return "text" }
+    let path = local_file(m)?
+    let fd = std.sys.Fs.open(path, .Read) catch { e => fail no_file(e, "open") }
+    let got = try hash_all(fd, deadline)
+    std.sys.Fs.close_quiet(move fd)
+    got?
+}
+
+priv fn hash_all(fd: std.os.Fd, deadline: u64) -> str needs { std.sys.Clock, std.sys.Fs } fails { semantic.Broken } {
+    let h = std.crypto.Sha256.new()
+    let part = std.bytes.Bytes.with_capacity(BLOCK)
+    let at: u64 = 0
+    while true {
+        if std.sys.Clock.now() >= deadline { fail stop("Index time limit reached while hashing; resume later") }
+        part.clear()
+        let n = std.sys.Fs.read_at(fd, at, BLOCK, mut part) catch { e => fail no_file(e, "read") }
+        if n == 0 { break }
+        h.update(part.view_of())
+        at += n
+    }
+    std.enc.hex_32(h.finish())
+}
+
+/// The parts an asset is cut into.
+pub fn parts_of(a: semantic.Asset, deadline: u64) -> Vec<semantic.Segment> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { semantic.Broken } {
+    let whole: Vec<semantic.Segment> = [semantic.Segment { from: 0.0, to: 0.0 }]
+    let .Some(m) = a.media else { return whole }
+    if m.kind == "image" { return whole }
+    let said = tool("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "json", local_file(m)?], deadline, 10000)?
+    let v = std.json.Value.parse(said) ?? std.json.Value.Null
+    pieces(js.parse_number(openfilm.text(js.json.get(v, "format"), "duration")))?
+}
+
+/// The type of the file ffmpeg makes for the model, and the words that make it.
+priv struct Recipe { ending: str, mime: str, words: Vec<str> }
+
+priv fn recipe(kind: str, s: semantic.Segment) -> Recipe {
+    let length = js.number(s.to - s.from)
+    match kind {
+        "audio" => Recipe { ending: "mp3", mime: "audio/mp3", words: ["-t", length, "-vn", "-ac", "2", "-ar", "48000", "-c:a", "libmp3lame", "-b:a", "128k"] }
+        "video" => Recipe { ending: "mp4", mime: "video/mp4", words: [
+            "-t", length, "-an", "-vf", "fps=1:round=up,scale=512:512:force_original_aspect_ratio=decrease:force_divisible_by=2"
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "28"
+        ] }
+        _ => Recipe { ending: "png", mime: "image/png", words: ["-frames:v", "1", "-vf", "scale=768:768:force_original_aspect_ratio=decrease"] }
+    }
+}
+
+/// What the model is given for one part: the words, then the sound or picture.
+pub fn input_of(a: semantic.Asset, s: semantic.Segment, deadline: u64) -> Vec<semantic.Part>
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { semantic.Broken } {
+    let out: Vec<semantic.Part> = [.Text { text: semantic.document_text(a.title, a.text, a.media.is_some()) }]
+    let .Some(m) = a.media else { return out }
+    let source = local_file(m)?
+    let how = recipe(m.kind, s)
+    let folder = js.path.resolve(std.sys.Env.var("TEMP") ?? ".", "film-embedding-media-${std.sys.Process.pid()}")
+    std.sys.Fs.make_dir_all(folder) catch { e => fail no_file(e, "mkdir") }
+    let file = js.path.join(folder, "input.${how.ending}")
+    let words: Vec<str> = ["-nostdin", "-v", "error", "-y"]
+    if m.kind != "image" { words.append_move(["-ss", js.number(s.from)]) }
+    words.append_move(["-i", source])
+    words.append_move(how.words.clone())
+    words.append_move(["-map_metadata", "-1", file.clone()])
+    let made = try made_by_ffmpeg(words, file, deadline)
+    std.sys.Fs.remove_tree(folder) ?? ()
+    let bytes = made?
+    out.push(.Media { kind: m.kind.clone(), mime: how.mime.clone(), base64: std.enc.base64_str(bytes.view_of(), .Standard) })
+    out
+}
+
+priv fn made_by_ffmpeg(words: Vec<str>, file: str, deadline: u64) -> Vec<u8> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { semantic.Broken } {
+    let _ = tool("ffmpeg", words, deadline, 45000)?
+    let bytes = std.sys.Fs.read(file) catch { e => fail no_file(e, "open") }
+    if bytes.len() > MOST_INPUT { fail stop("Prepared media exceeds the local 8 MB request cap") }
+    bytes
+}
+
+test "a long sound is cut every 30 s" {
+    assert ["${js.number(s.from)}-${js.number(s.to)}" for s in pieces(61.0)?] == ["0-30", "30-60", "60-61"]
+    let tail = pieces(60.03)?
+    assert tail.len() == 2 && tail[1].to == 60.03
+    assert (try pieces(0.0)) is .Err(_) && (try pieces(std.f64.NAN)) is .Err(_)
+}
+
+test "another file with the same length has another hash" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("C:\\q")?
+        let a = semantic.Asset { key: "x", title: "x", text: "", media: .Some(semantic.Media { kind: "audio", file: "C:\\q\\input.wav" }) }
+        std.sys.write_text("C:\\q\\input.wav", "abc")?
+        let later = std.sys.Clock.now() + 5000 * MS
+        assert source_hash(a, later)? == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        std.sys.write_text("C:\\q\\input.wav", "abd")?
+        assert source_hash(a, later)? != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        std.sys.Fs.remove("C:\\q\\input.wav")?
+        assert (try source_hash(a, later)) is .Err(_)
+    }
+}
+
+test "a sound, a picture and a video become inputs of the model" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-films-semantic-")?
+        defer dir.close_quiet()
+        let later = std.sys.Clock.now() + 25000 * MS
+        let made: Vec<(str, str, Vec<str>)> = [
+            ("audio", "audio.ogg", ["-f", "lavfi", "-i", "sine=duration=180.2"])
+            ("image", "image.png", ["-f", "lavfi", "-i", "color=c=red:s=64x64:d=1", "-frames:v", "1"])
+            ("video", "video.mp4", ["-f", "lavfi", "-i", "color=c=blue:s=64x64:d=0.2", "-c:v", "libx264"])
+        ]
+        for row in made {
+            let file = js.path.join(dir.path(), row.1)
+            let words: Vec<str> = ["-v", "error", "-y"]
+            words.append_move(row.2.clone())
+            words.push(file.clone())
+            let _ = tool("ffmpeg", words, later, 10000)?
+            let a = semantic.Asset { key: row.1.clone(), title: "Test", text: "Local", media: .Some(semantic.Media { kind: row.0.clone(), file }) }
+            let parts = parts_of(a, later)?
+            assert parts.len() == (if row.0 == "audio" { 7 } else { 1 })
+            let input = input_of(a, parts[0], later)?
+            assert input.len() == 2
+            assert input[1] is .Media { .. }
+        }
+    }
+}

@@ -2,5 +2,6 @@ Package {
     name: "catalog"
     deps: [
         Dep { name: "protocol", source: .Path { path: "../protocol" } },
+        Dep { name: "alive_server", source: .Path { path: "../../../blood/lib/alive_server" } },
     ]
 }

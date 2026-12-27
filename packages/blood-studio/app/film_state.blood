@@ -1,0 +1,177 @@
+/// Films in the model: the list of them, and the room of the open one with what only its view needs.
+namespace app
+
+/// `View.surface` slots of the room: the video, and the place where the host takes words.
+pub const STAGE_SLOT: u32 = 0x5000_0000
+pub const FIELD_SLOT: u32 = 0x5000_0001
+
+pub struct FilmsView {
+    pub list: Vec<protocol.FilmRow> = []
+    pub known: bool = false
+    pub trouble: str = ""
+    pub query: str = ""
+    pub folders: Vec<protocol.Folder> = []
+    /// This is the computer Blood Studio runs on, where folders may be added.
+    pub at_home: bool = false
+    /// The path being written for a new folder, and why it was refused.
+    pub folder: str = ""
+    pub refused: str = ""
+    /// The notes beside the video: rows as they were put together for this width.
+    pub rows: Vec<app.NoteRow> = []
+    pub rows_w: f32 = 0.0
+    pub stale: bool = true
+    pub scroll: f32 = 0.0
+    /// The note somebody looked for.
+    pub near: str = ""
+    /// The notes on the picture now.
+    pub shown: Vec<notes.Shown> = []
+    /// What was typed into the filter, by the names of its fields; not all of it can be read yet.
+    pub typed: Map<str, str> = Map.new()
+}
+
+pub fn FilmsView.new() -> app.FilmsView { FilmsView {} }
+
+/// Rows of the notes that a view of `h` points shows: from, to, and the top of the first against the view.
+pub fn FilmsView.window(f: app.FilmsView, h: f32) -> (u64, u64, f32) {
+    let (first, y) = (0u64, 0.0f32)
+    while first < f.rows.len() && y + f.rows[first].h <= f.scroll { y += f.rows[first].h; first += 1 }
+    let (end, bottom) = (first, y)
+    while end < f.rows.len() && bottom < f.scroll + h { bottom += f.rows[end].h; end += 1 }
+    (first, end, y - f.scroll)
+}
+
+pub fn FilmsView.height(f: app.FilmsView) -> f32 {
+    let sum: f32 = 0.0
+    for row in f.rows { sum += row.h }
+    sum
+}
+
+priv fn enter_film(mut model: app.Model, film: str) {
+    if model.room.id == film { return }
+    close(mut model)
+    model.scope = .Films
+    model.drawer = false
+    model.films.rows = []
+    model.films.stale = true
+    model.films.scroll = 0.0
+    model.films.near = ""
+    model.films.typed = Map.new()
+    model.room.enter(film)
+}
+
+priv fn leave_film(mut model: app.Model) {
+    if !model.room.is_open() { return }
+    model.room.leave()
+    model.outbox.push(.LoadFilms)
+}
+
+/// Shows the card of a note: in the list, else over the video.
+priv fn show_note(mut model: app.Model, id: str) {
+    let frame = app.film_frame(model, model.width, model.height)
+    if frame.notes.w <= 0.0 { model.room.act(.Look { look: .Review { id: id.clone() } }); return }
+    model.films.near = id.clone()
+    let i = model.room.book.find(id) ?? return
+    let state = model.room.book.notes[i].state
+    if model.room.list.tab.state() is .Some(only) && only != state || model.room.list.filter.count() > 0 { model.room.act(.List { list: room.List { order: model.room.list.order } }) }
+    if state == .Done && !model.room.open.contains("Done") { model.room.act(.Toggle { part: "Done" }) }
+    renew_rows(mut model, frame.notes.w)
+    let y: f32 = 0.0
+    for row in model.films.rows {
+        if row.id == id { model.films.scroll = std.num.max(y - 40.0, 0.0); return }
+        y += row.h
+    }
+}
+
+/// Everything the room needs of the window, and what it asks of the host.
+priv fn plan_film(mut model: app.Model, width: f32, height: f32) {
+    model.room.screen_w = width.to_f64()
+    model.room.screen_h = height.to_f64()
+    if model.room.is_open() {
+        let frame = app.film_frame(model, width, height)
+        let notes_w = frame.notes.w
+        if notes_w > 0.0 {
+            if model.films.stale || model.films.rows_w != notes_w { renew_rows(mut model, notes_w) }
+            let view_h = frame.notes.h - notes_head_h(model, notes_w)
+            model.films.scroll = std.num.clamp(model.films.scroll, 0.0, std.num.max(model.films.height() + 24.0 - view_h, 0.0))
+        }
+        model.films.shown = model.room.on_stage()
+    }
+    pass_orders(mut model)
+}
+
+/// To the host, also when no frame follows: a note that waits goes again though nothing on the screen moves.
+priv fn pass_orders(mut model: app.Model) {
+    for order in std.mem.replace(mut model.room.orders, []) { model.outbox.push(.Film { order: order.clone() }) }
+}
+
+priv fn renew_rows(mut model: app.Model, width: f32) {
+    model.films.rows = app.note_rows(model, width)
+    model.films.rows_w = width
+    model.films.stale = false
+}
+
+/// Whether an act changes what a card of the list shows.
+priv fn moves_cards(act: room.Act) -> bool {
+    match act { .Scrub { .. } | .Point { .. } | .SeekTo { .. } | .SeekBy { .. } | .Step { .. } | .Volume { .. } | .Hold { .. } => false, _ => true }
+}
+
+priv fn acts_on_film(mut model: app.Model, act: room.Act) {
+    if moves_cards(act) { model.films.stale = true }
+    if act is .List { .. } { model.films.scroll = 0.0 }
+    model.room.act(act)
+}
+
+/// Whether the screen has to change.
+priv fn hear_film(mut model: app.Model, news: room.News) -> bool {
+    if !(news is .Time { .. } || news is .Waiting { .. } || news is .NotesChanged { .. }) { model.films.stale = true }
+    if news is .NotesChanged { .. } && model.scope == .Films && !model.room.is_open() { model.outbox.push(.LoadFilms) }
+    if !(news is .Time { .. }) { return model.room.hear(news) }
+    let (t, playing) = (model.room.tape.t, model.room.tape.playing)
+    // The clock shows tenths. Only what lies on the picture moves with every frame.
+    model.room.hear(news) && (playing != model.room.tape.playing || !playing || !model.films.shown.is_empty() || !model.room.writer.marks.is_empty() || (t * 10.0).to_i64() != (model.room.tape.t * 10.0).to_i64())
+}
+
+/// Every second, and whenever the server was heard or lost.
+priv fn tick_film(mut model: app.Model, now: i64) -> bool {
+    let changed = model.room.tick(now, model.desk.can_write())
+    if changed { model.films.stale = true }
+    changed && model.room.is_open()
+}
+
+/// The filter that the typed words mean; what cannot be read yet filters nothing.
+priv fn type_filter(mut model: app.Model, name: str, text: str) {
+    model.films.typed.insert(name.clone(), text.clone())
+    let list = model.room.list.clone()
+    let words = text.trim()
+    let number = seconds_of(words)
+    let day = if words.len() == 10 && words.byte(4) == '-' && words.byte(7) == '-' { words.clone() } else { "" }
+    match name {
+        "from" => { list.filter.from = number }
+        "to" => { list.filter.to = number }
+        "near" => { list.filter.near = number }
+        "within" => { list.filter.within = number }
+        "since" => { list.filter.since = day }
+        _ => { list.filter.until = day }
+    }
+    acts_on_film(mut model, .List { list })
+}
+
+/// `75`, `75.5` or `1:15.5`
+priv fn seconds_of(text: str) -> Option<f64> {
+    if text.is_empty() { return .None }
+    let sum: f64 = 0.0
+    for part in text.split(":") {
+        let n = std.num.parse_f64(part) ?? return .None
+        if n < 0.0 { return .None }
+        sum = sum * 60.0 + n
+    }
+    .Some(sum)
+}
+
+/// Closes the note being written, whatever else is open; its drawing tool goes with it.
+priv fn close_note(mut model: app.Model) {
+    model.room.look = .Nothing
+    if model.room.writer.tool.is_some() { model.room.act(.Tool { kind: .None }) }
+    if model.room.focus != "note" { model.room.act(.Write) }
+    acts_on_film(mut model, .Close)
+}

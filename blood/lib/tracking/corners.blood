@@ -1,0 +1,90 @@
+/// Corners a tracker can hold (Shi and Tomasi): the smaller eigenvalue of the gradients in a 3x3 field.
+namespace tracking
+
+/// How far a corner's window reaches: the 21x21 patch, its gradients and the pixel it is sampled into.
+const REACH: u64 = 11
+/// The mirrored margin makes false corners in the outermost pixels.
+const INSET: u64 = 2
+/// Corners weaker than this share of the best one are left out.
+const WEAKEST: f32 = 0.01
+const SPACING: f64 = 6.0
+
+priv struct Peak { x: u64, y: u64, score: f32 }
+
+/// The score of every pixel of the picture; 0 in the inset.
+priv fn scores(f: Frame) -> Vec<f32> {
+    let (w, full) = (f.width, f.levels[0].width)
+    let src = f.levels[0].pixels.view_of()
+    let out: Vec<f32> = Vec.filled(w * f.height, 0.0)
+    if w <= 2 * INSET || f.height <= 2 * INSET { return out }
+    // The three gradient products of each pixel of three rows.
+    for y in INSET..f.height - INSET {
+        let row = (y + MARGIN) * full + MARGIN
+        for x in INSET..w - INSET {
+            let (xx, xy, yy): (f32, f32, f32) = (0.0, 0.0, 0.0)
+            for j in 0..3 {
+                for i in 0..3 {
+                    let at = row + x + i + j * full - full - 1
+                    let gx = src[at + 1].to_f32() - src[at - 1].to_f32()
+                    let gy = src[at + full].to_f32() - src[at - full].to_f32()
+                    xx += gx * gx
+                    xy += gx * gy
+                    yy += gy * gy
+                }
+            }
+            let diff = xx - yy
+            out[y * w + x] = 0.5 * (xx + yy - std.f32.sqrt(diff * diff + 4.0 * xy * xy))
+        }
+    }
+    out
+}
+
+/// Whether a pixel is stronger than its eight neighbours; of equal ones the first counts.
+priv fn is_peak(s: [f32], w: u64, at: u64) -> bool {
+    let v = s[at]
+    v > 0.0 && v > s[at - w - 1] && v > s[at - w] && v > s[at - w + 1] && v > s[at - 1]
+        && v >= s[at + 1] && v >= s[at + w - 1] && v >= s[at + w] && v >= s[at + w + 1]
+}
+
+/// Up to 400 corners, strongest first. A grid of 4 takes them from 4x4 fields alike, so one busy place does not take all.
+pub fn corners(f: Frame, m: Option<Mask>, grid: u64 = 1) -> Vec<Point> {
+    let (w, h) = (f.width, f.height)
+    let s = scores(f)
+    let out: Vec<Point> = []
+    for row in 0..grid {
+        for column in 0..grid {
+            let peaks: Vec<Peak> = []
+            for y in std.num.max(INSET, h * row / grid)..std.num.min(h - std.num.min(h, INSET), h * (row + 1) / grid) {
+                for x in std.num.max(INSET, w * column / grid)..std.num.min(w - std.num.min(w, INSET), w * (column + 1) / grid) {
+                    if !is_peak(s, w, y * w + x) { continue }
+                    if m is .Some(limits) { if !limits.is_open(x, y, REACH) { continue } }
+                    peaks.push(Peak { x, y, score: s[y * w + x] })
+                }
+            }
+            peaks.sort_by({ (a: Peak, b: Peak) -> std.Ordering => b.score.cmp(a.score) })
+            let kept: Vec<Point> = []
+            for p in peaks {
+                if kept.len() == 400 / (grid * grid) || p.score < peaks[0].score * WEAKEST { break }
+                let at = Point { x: p.x.to_f64(), y: p.y.to_f64() }
+                if kept.all({ k => far(k, at) >= SPACING }) { kept.push(at) }
+            }
+            out.append_move(kept)
+        }
+    }
+    out
+}
+
+pub fn far(a: Point, b: Point) -> f64 { std.f64.hypot(a.x - b.x, a.y - b.y) }
+
+test "corners are the corners of a square, strongest first, apart from each other and free of closed pixels" {
+    let pixels: Vec<u8> = Vec.filled(48 * 48, 0)
+    for y in 15..32 { for x in 15..32 { pixels[48 * y + x] = 255 } }
+    let f = frame(pixels, 48, 48)
+    let found = corners(f, .None)
+    assert found.len() == 4 && found.any { p => p.x == 15.0 && p.y == 15.0 } && found.any { p => p.x == 31.0 && p.y == 31.0 }
+    let open: Vec<bool> = Vec.filled(48 * 48, true)
+    open[12 * 48 + 10] = false
+    assert corners(f, .Some(mask(open, 48, 48))).len() == 3
+    let edge: Vec<u8> = [if i < 800 { 0 } else { 92 } for i in 0..1600]
+    assert corners(frame(edge, 40, 40), .None).is_empty()
+}

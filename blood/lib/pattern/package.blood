@@ -1,0 +1,4 @@
+/// Regular expressions, the part of JavaScript's that this repository's data files use.
+Package {
+    name: "pattern"
+}

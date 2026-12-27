@@ -1,0 +1,46 @@
+namespace films
+
+priv fn film_in(dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$dir/src")?
+    std.sys.write_text("$dir/package.json", "{}")?
+    std.sys.write_text("$dir/src/scene.ts", "")?
+}
+
+priv fn refused(repo: str, path: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { films.Trouble, std.sys.IoError } {
+    try { add_folder(repo, path)?; false } catch { Trouble.Refused { .. } => true, _ => ? }
+}
+
+test "films are found below films/ and below added folders, and an id leads back to its folder" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("places-")?
+        defer home.close_quiet()
+        let top = js.path.posix(files.real_of(home.path()))
+        let repo = "$top/repo"
+        for film in ["one", "group/two", "odd~1name", ".hidden/x", "one/renders/copy", "a/b/c/d/deep"] { film_in("$repo/films/$film")? }
+        for film in ["one", "sub/three", "node_modules/x"] { film_in("$top/more/$film")? }
+        film_in("$top/alone")?
+        let ids = [p.id.clone() for p in places(repo)]
+        ids.sort()
+        assert ids == ["group~1two", "odd~01name", "one"]
+
+        add_folder(repo, "$top/more")?
+        add_folder(repo, "$top/alone")?
+        // Found already: the list stays as it is.
+        add_folder(repo, "$top/more/")?
+        add_folder(repo, "$top/more/sub/three")?
+        add_folder(repo, "$repo/films/one")?
+        assert folders(repo) == ["$top/more", "$top/alone"]
+        assert refused(repo, "more")? && refused(repo, "$top/nowhere")? && refused(repo, "")?
+        let all = places(repo)
+        assert all.len() == 6
+        for place in all { assert folder(repo, place.id) == .Some(place.dir) }
+        assert film_at(repo, "$top/more/one") != film_at(repo, "$repo/films/one")
+        let three = film_at(repo, "$top/more/sub/three") ?? ""
+        assert three.ends_with("~2sub~1three")
+        for id in ["../x", "C:x", "", "..", "~1one", "group", "00000000~2one", "${three[..10]}..~1alone", "${three[..10]}node_modules~1x", "${three[..10]}"] { assert folder(repo, id) is .None }
+
+        remove_folder(repo, "$top/more")?
+        assert folder(repo, three) is .None && places(repo).len() == 4
+        assert files.is_folder("$top/more/one")
+    }
+}

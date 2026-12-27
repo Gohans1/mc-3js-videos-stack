@@ -1,0 +1,322 @@
+/// `mc assets:semantic`: reads the words, then plans, builds, asks, measures or repairs the index.
+/// Every answer is JSON.
+namespace assets_semantic
+
+const OPTIONS: str = "--db PATH|--manifest JSON|--kind KIND|--key KEY|--dimensions N|--provider NAME|--rpm N|--tpm N|--max-requests N|--max-seconds N|--retries N|--part N|--yes|--purge|--out PATH"
+const MOST_CASES: u64 = 8388608
+const WAIT_MS: u64 = 5000
+
+/// What an answer prints, and the exit code.
+priv struct Answer { json: str, code: u8 = 0 }
+
+/// The words, checked.
+priv struct Asked {
+    action: str
+    value: str
+    given: args.Given
+    dimensions: u64
+    limits: Limits
+    seconds: f64
+    part: Option<u64>
+}
+
+/// What a run works with.
+priv struct Desk { v: vault.Vault, own: semantic.Settings, file: str, here: str }
+
+@derive(std.Json)
+priv struct Plan {
+    @std.Json(flatten: true) ready: Readiness
+    db: str
+    /// The first 10.
+    sample: Vec<std.json.Value>
+    next: str = "Review the plan, then build --yes with explicit request/time limits."
+}
+
+@derive(std.Json)
+priv struct NoIndex { exists: bool = false, db: str, catalog: Readiness, budget: Money }
+
+@derive(std.Json)
+priv struct State { @std.Json(flatten: true) status: Status, coverage: Coverage, budget: Money }
+
+@derive(std.Json)
+priv struct Backup { backup: str, @std.Json(rename: "budgetBackup", omit_empty: true) budget: Option<str> = .None }
+
+@derive(std.Json)
+priv struct Near {
+    key: str
+    score: f64
+    part: u64
+    @std.Json(omit_empty: true) segment: Option<std.json.Value> = .None
+    @std.Json(omit_empty: true) asset: Option<std.json.Value> = .None
+}
+
+priv fn usage(why: str) -> args.Halt { args.Halt { code: 2, err: "assets:semantic: $why\nnext: bun run assets:semantic --help\n" } }
+
+priv fn json<T: std.Json>(x: T) -> str { js.stringify(x, 2) ?? "null" }
+
+/// The actions that take `flag`; empty for all of them.
+priv fn actions_of(flag: str) -> str {
+    match flag {
+        "--key" => "plan build"
+        "--manifest" => "plan build status"
+        "--kind" => "plan build status eval"
+        "--max-requests" | "--max-seconds" | "--rpm" | "--tpm" | "--retries" => "build"
+        "--part" => "redo"
+        "--out" => "eval"
+        "--purge" => "remove"
+        "--yes" => "build query"
+        _ => ""
+    }
+}
+
+/// The value of a whole-number option, or what it is without one.
+priv fn whole(g: args.Given, flag: str, normal: f64, min: f64, max: f64) -> f64 fails { args.Halt } {
+    let .Some(text) = g.value(flag) else { return normal }
+    args.number(flag, text, args.Range { min, max, whole: true })?
+}
+
+priv fn read(argv: Vec<str>) -> Asked needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let options = [option.clone() for option in OPTIONS.split("|")]
+    let g = args.read(args.Rules { help: HELP, options, words: .Some(2) }, argv)?
+    for i in 0..g.options.len() {
+        let flag = g.options[i].flag.clone()
+        for k in 0..i { if g.options[k].flag == flag { fail usage("Duplicate option $flag") } }
+        if g.options[i].value is .Some(value) { if value.trim().is_empty() { fail usage("$flag needs a value") } }
+    }
+    let action = g.words.get_cloned(0) ?? ""
+    if g.value("--kind") is .Some(kind) { if kind != "prop" { fail usage("--kind takes prop") } }
+    if !"plan build status query remove redo backup eval".split(" ").contains(action) {
+        fail usage("Choose plan, build, status, query, remove, redo, backup or eval")
+    }
+    let count: u64 = if (action == "plan" || action == "build" || action == "status") { 1 } else { 2 }
+    if g.words.len() != count { fail usage("Wrong number of arguments") }
+    for option in g.options {
+        let takes = actions_of(option.flag)
+        if !takes.is_empty() && !takes.split(" ").contains(action) { fail usage("${option.flag} does not apply to $action") }
+    }
+    let far = 1.7976931348623157e308
+    let dimensions = whole(g, "--dimensions", 768.0, -far, far)?
+    if dimensions != 768.0 && dimensions != 1536.0 && dimensions != 3072.0 { fail usage("Dimensions must be 768, 1536 or 3072") }
+    let requests = whole(g, "--max-requests", 10.0, 1.0, 100000.0)?
+    let seconds = if g.value("--max-seconds") is .Some(text) { args.number("--max-seconds", text, args.Range { min: 1.0, max: 3600.0 })? } else { 60.0 }
+    let part: Option<u64> = if g.has("--part") { .Some(whole(g, "--part", 0.0, 0.0, far)?.to_u64()) } else { .None }
+    Asked {
+        action, value: g.words.get_cloned(1) ?? "", dimensions: dimensions.to_u64(), seconds, part
+        limits: Limits { requests: requests.to_u64(), deadline: 0, retries: 0 }
+        given: g
+    }
+}
+
+/// The limits of a build are read after the settings, as their mistakes always were reported.
+priv fn paced(a: Asked) -> Limits fails { args.Halt } {
+    let rpm = whole(a.given, "--rpm", 60.0, 1.0, 10000.0)?
+    let tpm = whole(a.given, "--tpm", 24000.0, 100.0, 10000000.0)?
+    let retries = whole(a.given, "--retries", 2.0, 0.0, 5.0)?
+    Limits { requests: a.limits.requests, deadline: 0, retries: retries.to_u64(), rpm, tpm }
+}
+
+priv fn desk(a: Asked) -> Desk needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let root = repo.root() catch { m => fail args.Halt { code: 2, err: "${m.text()}\n" } }
+    let here = std.sys.Fs.resolve(".") ?? root.clone()
+    let v = vault.open_in(root, here) catch { vault.Broken { why } => fail args.Halt { code: 1, err: "$why\n" } }
+    let own = semantic.settings(v) catch { semantic.Broken { why } => fail usage(why) }
+    let file = if a.given.value("--db") is .Some(path) { js.path.resolve(here, path) } else { own.db.clone() }
+    if file == own.quota_db { fail usage("Vector database and quota ledger must use separate files") }
+    if !"auto gemini openrouter".split(" ").contains(a.given.value("--provider") ?? "auto") { fail usage("Choose provider auto, gemini or openrouter") }
+    Desk { v, own, file, here }
+}
+
+priv fn money(d: Desk) -> Money needs { std.sys.Clock, std.sys.Fs } fails { semantic.Broken } {
+    let b = semantic.budget(d.own.quota_db, d.own.daily_limit) catch { e => fail semantic.broken(e) }
+    Money { file: d.own.quota_db.clone(), day: b.day.clone(), timezone: semantic.ZONE.clone(), limit: b.limit, used: b.used, remaining: b.left() }
+}
+
+/// The catalogue as `find` reads it outside a film, or its props alone.
+priv fn catalogue(d: Desk, only_props: bool) -> Vec<entries.Entry> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { semantic.Broken } {
+    let film = if only_props { d.here.clone() } else { d.v.root.clone() }
+    let p = entries.Place { root: d.v.root.clone(), local: d.v.local.clone(), film }
+    try {
+        let made = entries.presets(p)?
+        if only_props { return entries.props(p, made.props)? }
+        entries.everything(p, made)?
+    } catch { entries.Broken { why } => fail semantic.Broken { why } }
+}
+
+priv fn assets_of(d: Desk, xs: Vec<entries.Entry>) -> Vec<semantic.Asset> needs { std.sys.Fs } { [asset_from(x, d.v.root, d.here) for x in xs] }
+
+/// The assets the caller chose: a manifest, the props or the whole catalogue.
+priv fn chosen(a: Asked, d: Desk) -> Vec<semantic.Asset> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { args.Halt, semantic.Broken } {
+    let manifest: Option<str> = if a.given.value("--manifest") is .Some(path) { .Some(js.path.resolve(d.here, path)) } else { d.own.manifest.clone() }
+    let kind = a.given.has("--kind")
+    if kind && manifest.is_some() { fail usage("Choose --kind or a manifest") }
+    if manifest is .Some(file) { return read_manifest(file)? }
+    assets_of(d, catalogue(d, kind)?)
+}
+
+priv fn planned(a: Asked, d: Desk, given: Vec<semantic.Asset>) -> Answer
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, semantic.Broken } {
+    let key = a.given.value("--key")
+    let assets = [x.clone() for x in given if (key ?? x.key) == x.key]
+    if key.is_some() && assets.is_empty() { fail usage("No asset has that exact key") }
+    if a.action == "plan" || !a.given.has("--yes") {
+        let sample = [std.json.Value.parse(assets[i].json()) ?? std.json.Value.Null for i in 0..std.num.min(assets.len(), 10)]
+        return Answer { json: json(Plan { ready: readiness(assets), db: d.file.clone(), sample }) }
+    }
+    let p = semantic.provider(d.v, a.given.value("--provider") ?? "auto")?
+    if p.key.is_empty() { fail usage("Set ${p.key_name()} before build --yes") }
+    if assets.is_empty() { fail usage("No catalog assets are available; restore the vault or supply a manifest") }
+    let limits = paced(a)?
+    limits.deadline = std.sys.Clock.now() + (a.seconds * 1000000000.0).to_u64()
+    let quota = d.own.quota_db.clone()
+    let daily = d.own.daily_limit
+    let built = build(assets, d.file, a.dimensions, limits, { parts, ms => try paid_for(p, quota, daily, a.dimensions, parts, ms) })?
+    built.budget = .Some(money(d)?)
+    let code: u8 = if built.stopped == "error" { 1 } else { 0 }
+    Answer { json: json(built), code }
+}
+
+/// One request, counted against the day's budget before it leaves.
+priv fn paid_for(p: semantic.Provider, quota: str, daily: u64, dimensions: u64, parts: Vec<semantic.Part>, ms: u64) -> semantic.Embedding
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { semantic.Refused } {
+    semantic.reserve(quota, daily) catch {
+        store.Broken { why } => fail semantic.Refused { why },
+        semantic.Spent { why } => fail semantic.Refused { why, scope: OUR_BUDGET },
+    }
+    semantic.embed(p, dimensions, parts, ms)?
+}
+
+priv fn measured(a: Asked, d: Desk) -> Answer needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { semantic.Broken } {
+    let path = js.path.resolve(d.here, a.value)
+    let st = std.sys.Fs.stat(path) catch { e => fail no_file(e, "stat") }
+    if st.len > MOST_CASES { fail stop("Evaluation cases exceed 8 MB") }
+    let set = semantic.read_cases(openfilm.read_json(path) catch { openfilm.Broken { why } => fail stop(why) })?
+    let all = catalogue(d, a.given.has("--kind"))?
+    let p = entries.Place { root: d.v.root.clone(), local: d.v.local.clone(), film: d.here.clone() }
+    let fights = entries.fight_words(p) catch { entries.Broken { why } => fail stop(why) }
+    let db = semantic.open_index(d.file, a.dimensions, false)?
+    let got = try evaluate(mut db, all, assets_of(d, all), fights, set, a.dimensions)
+    db.close()
+    let report = got?
+    let text = json(report)
+    if a.given.value("--out") is .Some(out) {
+        let to = js.path.resolve(d.here, out)
+        files.create(to, text) catch { std.sys.IoError { kind, path } => fail stop(if kind is .Exists { "EEXIST: file already exists, open '$to'" } else { "$kind: $path" }) }
+    }
+    Answer { json: text, code: if report.complete { 0 } else { 1 } }
+}
+
+priv fn asked_near(a: Asked, d: Desk) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { semantic.Broken } {
+    let reader = semantic.open_index(d.file, a.dimensions, false)?
+    let keys = try semantic.ready(mut reader)
+    reader.close()
+    let eligible: Set<str> = Set.new()
+    for key in keys? { eligible.insert(key.clone()) }
+    let ask = semantic.Ask { query: a.value.clone(), db: d.file.clone(), dimensions: a.dimensions, may_send: a.given.has("--yes"), provider: a.given.value("--provider") ?? "auto" }
+    let hits = semantic.search(d.v, ask, eligible)?
+    hits.truncate(12)
+    let db = semantic.open_index(d.file, a.dimensions, false)?
+    let rows = try with_assets(mut db, hits)
+    db.close()
+    Answer { json: json(rows?) }
+}
+
+priv fn with_assets(mut db: bsqlite.Database, hits: Vec<semantic.Hit>) -> Vec<Near> needs { std.sys.Fs } fails { semantic.Broken } {
+    let out: Vec<Near> = []
+    for hit in hits {
+        let row = Near { key: hit.key.clone(), score: hit.score, part: hit.part }
+        if hit.segment.to > hit.segment.from { row.segment = (try std.json.Value.parse(hit.segment.json())).ok() }
+        if semantic.indexed(mut db, hit.key)? is .Some(known) { row.asset = (try std.json.Value.parse(known.1.json())).ok() }
+        out.push(move row)
+    }
+    out
+}
+
+priv fn saved_copy(a: Asked, d: Desk) -> Answer needs { std.sys.Clock, std.sys.Fs } fails { semantic.Broken } {
+    let to = js.path.resolve(d.here, a.value)
+    let money_to = "$to.requests.sqlite"
+    if openfilm.is_there(money_to) { fail stop("Budget backup destination already exists; choose a new file") }
+    if openfilm.is_there(to) { fail stop("Backup destination already exists; choose a new file") }
+    semantic.open_index(d.file, a.dimensions, false)?.close()
+    std.sys.Fs.make_dir_all(js.path.parent(to)) catch { e => fail no_file(e, "mkdir") }
+    store.copy(d.file, to, WAIT_MS) catch { e => fail semantic.broken(e) }
+    let out = Backup { backup: to }
+    if openfilm.is_there(d.own.quota_db) {
+        store.copy(d.own.quota_db, money_to, WAIT_MS) catch { e => fail semantic.broken(e) }
+        out.budget = .Some(money_to)
+    }
+    Answer { json: json(out) }
+}
+
+/// `remove` and `redo`: changes one asset and shows what the index holds then.
+priv fn changed(a: Asked, d: Desk) -> Answer needs { std.sys.Clock, std.sys.Fs } fails { args.Halt, semantic.Broken } {
+    let db = semantic.open_index(d.file, a.dimensions, true)?
+    let known = try semantic.indexed(mut db, a.value)
+    if a.action == "redo" { if known is .Ok(.None) { db.close(); fail usage("Unknown asset key") } }
+    let done = if a.action == "redo" { try redo(mut db, a.value, a.part) } else { try remove(mut db, a.value, a.given.has("--purge")) }
+    let now = try status(mut db, a.dimensions)
+    db.close()
+    done?
+    Answer { json: json(now?) }
+}
+
+priv fn run(a: Asked, d: Desk) -> Answer
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, semantic.Broken } {
+    if a.action == "plan" || a.action == "build" { return planned(a, d, chosen(a, d)?)? }
+    let assets = if a.action == "status" { chosen(a, d)? } else { [] }
+    if !openfilm.is_there(d.file) {
+        if a.action != "status" { fail stop("No index exists; plan first") }
+        return Answer { json: json(NoIndex { db: d.file.clone(), catalog: readiness(assets), budget: money(d)? }) }
+    }
+    match a.action {
+        "eval" => measured(a, d)?
+        "query" => asked_near(a, d)?
+        "backup" => saved_copy(a, d)?
+        "status" => {
+            let db = semantic.open_index(d.file, a.dimensions, false)?
+            let now = try status(mut db, a.dimensions)
+            let part = try coverage(mut db, assets)
+            db.close()
+            Answer { json: json(State { status: now?, coverage: part?, budget: money(d)? }) }
+        }
+        _ => changed(a, d)?
+    }
+}
+
+priv fn work(argv: Vec<str>) -> Answer
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let a = read(argv)?
+    let d = desk(a)?
+    let _ = paced(a)?
+    run(a, d) catch {
+        args.Halt { code, out, err } => fail args.Halt { code, out, err },
+        semantic.Broken { why } => fail args.Halt { code: 1, err: "assets:semantic: $why\nnext: inspect status, correct the input, then resume with the same database.\n" },
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        let got = provide { std.tasks.PoolTasks } { work(std.os.args())? }
+        std.sys.Stdio.write_out("${got.json}\n")?
+        got.code
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}
+
+priv fn why_not(argv: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } {
+    match try read(argv) { .Ok(_) => "", .Err(args.Halt { err, .. }) => err.split("\n")[0].clone() }
+}
+
+test "words that do not go together say so" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        assert why_not([]) == "assets:semantic: Choose plan, build, status, query, remove, redo, backup or eval"
+        assert why_not(["plan", "x"]) == "assets:semantic: Wrong number of arguments"
+        assert why_not(["plan", "--yes"]) == "assets:semantic: --yes does not apply to plan"
+        assert why_not(["build", "--yes", "--yes"]) == "assets:semantic: Duplicate option --yes"
+        assert why_not(["plan", "--kind", "sfx"]) == "assets:semantic: --kind takes prop"
+        assert why_not(["plan", "--dimensions", "5"]) == "assets:semantic: Dimensions must be 768, 1536 or 3072"
+        assert why_not(["build", "--max-requests", "0"]) == "--max-requests takes a whole number from 1 to 100000, got \"0\""
+        assert why_not(["redo", "k", "--part", "2"]) == ""
+    }
+}

@@ -1,0 +1,8 @@
+/// Drawing on a picture that moves: strokes of a pen, arrows, boxes and paths, each at a time of the
+/// film. Pure: a host says where the pointer is and paints the `Item`s that `draw` answers with.
+Package {
+    name: "ink"
+    deps: [
+        Dep { name: "js", source: .Path { path: "../js" } },
+    ]
+}

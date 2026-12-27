@@ -13,7 +13,7 @@ const pythonFor = (id) =>
   join(mediaHome, id, "env", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
 const effectsPython = pythonFor("effects");
 const separatorPython = pythonFor("separate");
-const cli = join(ROOT, "scripts/media.mjs");
+const MEDIA = join(ROOT, "dist/bin/media.exe");
 test(
   "native OTIO preserves frame ranges, names and metadata through a handoff",
   { timeout: 60000 },
@@ -51,8 +51,8 @@ test(
       }),
     );
     const result = spawnSync(
-      process.execPath,
-      [cli, "timeline", source, "--out", join(folder, "jobs"), "--minutes", "1"],
+      MEDIA,
+      ["timeline", source, "--out", join(folder, "jobs"), "--minutes", "1"],
       { cwd: ROOT, encoding: "utf8", timeout: 30000 },
     );
     assert.equal(result.status, 0, result.stderr);
@@ -105,9 +105,8 @@ function invoke(tool, source, folder, config, extra = []) {
   const path = join(folder, "config.json");
   writeFileSync(path, JSON.stringify(config));
   const result = spawnSync(
-    process.execPath,
+    MEDIA,
     [
-      cli,
       tool,
       source,
       "--config",

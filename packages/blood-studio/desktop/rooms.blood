@@ -1,0 +1,247 @@
+/// The window's share of a film's room: what `room.Order` asks for, besides the video itself.
+namespace desktop
+
+const SENT_WITHIN_MS: u64 = 60_000
+const PREPARED_WITHIN_MS: u64 = 60_000
+/// A film with hundreds of notes and their history.
+const ROOM_BYTES: u64 = 268_435_456
+const PICTURE_BYTES: u64 = 67_108_864
+/// Between the edge of the place for words and the words.
+const WORDS_X: f32 = 10.0
+const WORDS_Y: f32 = 8.0
+
+/// The place for words, as the room last asked for it.
+pub struct Words {
+    id: str = ""
+    keys: str = ""
+    open: bool = true
+    /// What it has to show instead of what is in it.
+    text: Option<str> = .None
+    wants_keyboard: bool = false
+}
+
+pub struct Rooms {
+    dir: str
+    /// Orders the page of the video was not sent yet.
+    orders: Vec<str> = []
+    words: desktop.Words = desktop.Words {}
+    /// The newest questions: an answer to an older one is dropped.
+    asked_room: u64 = 0
+    asked_notes: u64 = 0
+}
+
+/// A draft in its file.
+@derive(std.Json)
+priv struct Kept {
+    id: str
+    draft: str
+}
+
+priv fn Rooms.drafts(r: desktop.Rooms) -> desktop.Drafts { desktop.Drafts { dir: std.path.join(r.dir, "rooms") } }
+
+priv fn Rooms.settings_file(r: desktop.Rooms) -> str { std.path.join(r.dir, "room.json") }
+
+/// What this computer knows of every room, before the first one opens.
+pub fn Rooms.enter(r: desktop.Rooms, mut model: app.Model, zone: i64) needs { std.sys.Clock, std.sys.Fs, std.sys.Random, std.sys.Stdio } {
+    try {
+        if std.sys.Fs.exists(r.settings_file())? {
+            app.receive(mut model, .Film { news: .Settings { settings: std.json.decode<room.Settings>(std.sys.Fs.read_text(r.settings_file())?)? } })
+        }
+    } catch { _ => std.sys.Stdio.eprintln("cannot read ${r.settings_file()}: the rooms start with their usual settings") }
+    let seed = try { std.Uuid.v4()?.text().replace("-", "") } catch { std.os.Errno { .. } => "${std.sys.Clock.wall().ns}0000000000000000"[0..32].clone() }
+    app.receive(mut model, .Film { news: .Entered { zone_ms: zone, seed, phone: false } })
+    for text in r.drafts().all() {
+        let .Ok(kept) = try std.json.decode<Kept>(text) else { continue }
+        app.receive(mut model, .Film { news: .Restored { id: kept.id.clone(), draft: kept.draft.clone() } })
+    }
+}
+
+/// Carries out an order, or hands it to whom it belongs. An answer that is known at once comes back.
+pub fn Rooms.perform(mut r: desktop.Rooms, order: room.Order, mut shots: desktop.Shots, jobs: std.sync.Channel<desktop.Job>, slow: std.sync.Channel<desktop.Job>) -> Option<app.Inbound>
+    needs { std.sys.Fs, std.sys.Stdio, ui.desktop.Host }
+{
+    match order {
+        .Read { film, videos } => {
+            if videos {
+                r.asked_room += 1
+                let _ = jobs.try_send(.ReadRoom { film: film.clone(), turn: r.asked_room })
+            }
+            r.asked_notes += 1
+            let _ = jobs.try_send(.ReadNotes { film: film.clone(), turn: r.asked_notes })
+        }
+        .Prepare { film, path, version } => { let _ = slow.try_send(.Prepare { film: film.clone(), path: path.clone(), version: version.clone() }) }
+        .Send { id, film, note, body } => { let _ = jobs.try_send(.Send { id: id.clone(), film: film.clone(), note: note.clone(), body: body.clone() }) }
+        .Choose => {
+            let paths = chosen()
+            if !paths.is_empty() { let _ = slow.try_send(.TakeFiles { paths }) }
+        }
+        .Field { id, text, fresh, focus, keys, open, .. } => {
+            r.words.wants_keyboard = !id.is_empty() && (focus || (r.words.wants_keyboard && id == r.words.id))
+            r.words.id = id.clone()
+            r.words.keys = keys.clone()
+            r.words.open = open
+            if fresh { r.words.text = .Some(text.clone()) }
+        }
+        .Pictures { first, files } => shots.name(first, files)
+        .Keep { id, draft } => {
+            let text = if draft.is_empty() { "" } else { std.json.encode(Kept { id: id.clone(), draft: draft.clone() }) }
+            if !r.drafts().keep(id, text) { return .Some(.Film { news: .NotKept { id: id.clone() } }) }
+        }
+        .Settings { settings } => {
+            try {
+                std.sys.Fs.make_dir_all(r.dir)?
+                std.sys.Fs.write_atomic(r.settings_file(), std.bytes.of_str(std.json.encode(settings)))?
+            } catch { std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("the settings of the rooms are not kept in ${r.dir}: $kind") }
+        }
+        .Load { .. } | .Unload | .Play | .Pause | .Seek { .. } | .Rate { .. } | .Volume { .. } | .Capture { .. } => r.orders.push(std.json.encode(order))
+    }
+    .None
+}
+
+/// Lays Windows' field on the place for words, or hides it.
+pub fn Rooms.sync_words(mut r: desktop.Rooms, model: app.Model, surfaces: [ui.engine.SurfacePlacement]) needs { desktop.Glue } {
+    let (ink, ground) = app.field_colors(model)
+    for p in surfaces {
+        if p.slot_id != app.FIELD_SLOT || !p.visible || r.words.id.is_empty() { continue }
+        let flags = desktop.FIELD_VISIBLE | (if model.room.look == .Nothing { desktop.FIELD_PRESSED } else { 0u32 }) | (if r.words.open { 0u32 } else { desktop.FIELD_LOCKED })
+        desktop.Glue.field_sync(p.rect.x + WORDS_X, p.rect.y + WORDS_Y, p.rect.w - WORDS_X * 2.0, p.rect.h - WORDS_Y * 1.5, app.BODY.size, ink, ground, flags)
+        let keys = std.bytes.of_str(r.words.keys)
+        desktop.Glue.field_keys(keys.view_of())
+        if r.words.text is .Some(text) {
+            let bytes = std.bytes.of_str(text)
+            desktop.Glue.field_write(bytes.view_of())
+            r.words.text = .None
+        }
+        if r.words.wants_keyboard {
+            r.words.wants_keyboard = false
+            desktop.Glue.field_focus()
+        }
+        return
+    }
+    desktop.Glue.field_sync(0.0, 0.0, 0.0, 0.0, app.BODY.size, ink, ground, 0u32)
+}
+
+priv fn film_url(base: str, film: str) -> str {
+    let url = "$base/api/films/"
+    std.enc.push_percent(mut url, film, .Component)
+    url
+}
+
+/// The words of the server for what it did not do.
+priv fn reason(status: u16, body: str) -> str {
+    let said = std.json.decode<Refusal>(body) catch { std.json.Bad { .. } => Refusal {} }
+    if said.message.is_empty() { "the server answers $status" } else { said.message.clone() }
+}
+
+const NO_ANSWER: str = "The studio does not answer."
+
+/// Why something did not arrive, for the person.
+priv fn why_not(error: http.ClientError) -> str {
+    match error {
+        .Response { status, body, .. } => reason(status, std.text.from_utf8_lossy(body.view_of()))
+        .Request { .. } => NO_ANSWER.clone()
+    }
+}
+
+/// `GET /api/films/<film>`
+pub fn read_room(base: str, film: str) -> room.News needs { http.Client } {
+    try {
+        let response = http.Client.execute(http.ClientRequest.get(film_url(base, film)).with_max_response_bytes(ROOM_BYTES))?.filter_status_ok()?
+        .Film { film: film.clone(), room: response.json<protocol.Room>()? }
+    } catch { e => .Missing { film: film.clone(), why: why_not(e) } }
+}
+
+pub fn read_notes(base: str, film: str) -> room.News needs { http.Client } {
+    try {
+        let response = http.Client.execute(http.ClientRequest.get("${film_url(base, film)}/notes").with_max_response_bytes(ROOM_BYTES))?.filter_status_ok()?
+        .Notes { film: film.clone(), body: response.text()? }
+    } catch { e => .Missing { film: film.clone(), why: why_not(e) } }
+}
+
+@derive(std.Json, Copy)
+priv struct Prepared {
+    ready: bool = false
+}
+
+pub fn prepare(base: str, film: str, path: str, version: str) -> room.News needs { http.Client } {
+    let url = "${film_url(base, film)}/preview?path="
+    std.enc.push_percent(mut url, path, .Component)
+    url.push("&v=")
+    std.enc.push_percent(mut url, version, .Component)
+    let timeout = http.ClientTimeout { headers_ms: PREPARED_WITHIN_MS, total_ms: PREPARED_WITHIN_MS, idle_ms: PREPARED_WITHIN_MS, ..http.ClientTimeout.default() }
+    let ready = try {
+        http.Client.execute(http.ClientRequest.get(url).with_timeout(timeout))?.filter_status_ok()?.json<Prepared>()?.ready
+    } catch { http.ClientError.Request { .. } | http.ClientError.Response { .. } => false }
+    .Prepared { path: path.clone(), version: version.clone(), ready }
+}
+
+pub fn send_note(base: str, id: str, film: str, note: str, body: str) -> room.News needs { http.Client } {
+    let url = "${film_url(base, film)}/notes"
+    if !note.is_empty() {
+        url.push("/")
+        std.enc.push_percent(mut url, note, .Component)
+    }
+    let timeout = http.ClientTimeout { headers_ms: SENT_WITHIN_MS, total_ms: SENT_WITHIN_MS, idle_ms: SENT_WITHIN_MS, ..http.ClientTimeout.default() }
+    try {
+        let request = http.ClientRequest.post(url).with_json_body(body).with_timeout(timeout).with_header("idempotency-key", "\"$id\"")?
+        let _ = http.Client.execute(request)?.filter_status_ok()?
+        .Sent { id: id.clone() }
+    } catch {
+        http.ClientError.Response { status, body: said, .. } => {
+            // 404: the disk with the film may be away.
+            if status >= 500 || status == 404 || status == 408 || status == 429 { return .Unsent { id: id.clone() } }
+            .Refused { id: id.clone(), status: status.to_u64(), why: reason(status, std.text.from_utf8_lossy(said.view_of())) }
+        }
+        _ => .Unsent { id: id.clone() }
+    }
+}
+
+pub fn read_films(base: str) -> app.Inbound needs { http.Client } {
+    try {
+        .Films { films: http.Client.execute(http.ClientRequest.get("$base/api/films"))?.filter_status_ok()?.json<protocol.Films>()? }
+    } catch { e => .FilmsFailed { why: why_not(e) } }
+}
+
+pub fn set_folder(base: str, path: str, remove: bool) -> app.Inbound needs { http.Client } {
+    let request = http.ClientRequest.post("$base/api/folders").with_json(protocol.FolderChange { path: path.clone(), remove })
+    try {
+        let _ = http.Client.execute(request)?.filter_status_ok()?
+        .FolderSet { why: "" }
+    } catch { e => .FolderSet { why: why_not(e) } }
+}
+
+/// A name in the folder of downloads that nothing has yet.
+priv fn free_name(dir: str, name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let dot = name.rfind(".") ?? name.len()
+    let to = std.path.join(dir, name)
+    let k: u64 = 2
+    while std.sys.Fs.exists(to)? {
+        to = std.path.join(dir, "${name[0..dot]} ($k)${name[dot..name.len()]}")
+        k += 1
+    }
+    to
+}
+
+pub struct NotStored { why: str }
+
+/// Stores a file of the server in `dir` and names it there.
+pub fn download(base: str, address: str, name: str, dir: str) -> str
+    needs { std.sys.Fs, std.sys.Process } fails { NotStored }
+{
+    try {
+        let to = free_name(dir, name)?
+        let part = "$to.part"
+        let curl = std.sys.command("curl.exe")
+        curl.args = ["--fail", "--silent", "--show-error", "--output", part.clone(), "$base/$address"]
+        let done = std.sys.Process.run_status(curl)?
+        if !(done.status is .Code { code: 0 }) {
+            if std.sys.Fs.exists(part)? { std.sys.Fs.remove(part)? }
+            fail NotStored { why: "The video was not stored: ${done.stderr.trim()}" }
+        }
+        std.sys.Fs.rename(part, to)?
+        to.replace("/", "\\")
+    } catch {
+        std.sys.IoError { kind, .. } => fail NotStored { why: "The video was not stored in $dir: $kind" }
+        _ => ?
+    }
+}

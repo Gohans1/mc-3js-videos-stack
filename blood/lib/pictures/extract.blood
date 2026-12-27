@@ -1,0 +1,119 @@
+/// The exact picture of a second, as a file.
+namespace pictures
+
+/// How far the decoded picture may lie from the asked one.
+const SAME: f64 = 0.000001
+
+@derive(Copy)
+pub struct Size { width: u64, height: u64 }
+
+pub struct How {
+    origin: f64 = 0.0
+    /// Fit into 320x320, or into `canvas` with bars.
+    compact: bool = false
+    canvas: Option<Size> = .None
+    /// The pixel shape, when the file's header does not say it.
+    aspect: Option<Ratio> = .None
+    limit: Limit = Limit {}
+    /// Pick the picture by its number, which decodes from the start: slower, exact in any file.
+    exact: Option<u64> = .None
+}
+
+/// Where decoding starts.
+priv enum From { Seek, Before { second: f64 }, Start }
+
+/// The FFmpeg filter that fits a picture into a box and squares its pixels.
+pub fn compact_filter(box: Size, pad: bool) -> str {
+    let (w, h) = (box.width, box.height)
+    let fit = "scale=w='max(2,round(min($w,$h*dar)/2)*2)':h='max(2,round(min($h,$w/dar)/2)*2)':reset_sar=1"
+    if pad { "$fit,pad=$w:$h:(ow-iw)/2:(oh-ih)/2" } else { fit }
+}
+
+/// Writes the picture at `seek` to `to` and answers the second of the picture that was decoded.
+priv fn one(video: str, to: str, seek: f64, how: How, from: From) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Trouble } {
+    let filters = if how.compact { "${compact_filter(how.canvas ?? Size { width: 320, height: 320 }, how.canvas.is_some())}," } else { "" }
+    if how.aspect is .Some(shape) { filters = "setsar=${shape.text()}:max=1000000,$filters" }
+    let start: Vec<str> = []
+    let most: u64 = 60
+    if how.exact is .Some(n) {
+        filters = "select=eq(n\\,$n),$filters"
+        most = 120
+    } else {
+        match from {
+            .Seek => start = ["-ss", py.fixed(std.num.max(0.0, seek - 0.000002), 9)],
+            .Before(second) => { start = ["-ss", py.fixed(second, 9)]; most = 90 },
+            .Start => most = 120,
+        }
+        if !(from is .Seek) {
+            let at = seek + how.origin
+            filters = "select=between(t\\,${py.fixed(at - 0.000005, 9)}\\,${py.fixed(at + 0.000005, 9)}),$filters"
+        }
+    }
+    let words: Vec<str> = ["-nostdin", "-xerror", "-v", "info", "-y"]
+    words.append_move(start)
+    words.append_move(["-copyts", "-i", video.clone(), "-map", "0:V:0", "-frames:v", "1", "-q:v", "2", "-vf", "${filters}showinfo=checksum=0", "-noautoscale", "-fps_mode", "passthrough", "-update", "1", to.clone()])
+    let limit = how.limit.seconds(most, "FFmpeg frame extraction")?
+    let done = ffmpeg.run("ffmpeg", words, limit) catch { f => fail trouble(f) }
+    if !(std.sys.Fs.exists(to) ?? false) { fail Trouble { why: "no picture at ${py.general(seek)} source seconds" } }
+    let base: Option<Ratio> = .None
+    let first: Option<Stamp> = .None
+    for line in done.said.lines() {
+        if base is .None { base = base_in(line) }
+        if first is .None { first = shown_picture(line) }
+    }
+    if base is .Some(tick) { if first is .Some(stamp) { return tick.times(stamp.pts) - how.origin } }
+    fail Trouble { why: "FFmpeg did not report the decoded frame timestamp" }
+}
+
+/// Writes the picture that begins at `seek` to `to` and answers its second. Some files seek to the group of pictures
+/// after the asked one: then it decodes from five seconds before, and at last from the start.
+pub fn extract(video: str, to: str, seek: f64, how: How) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Trouble } {
+    if how.exact is .Some(n) {
+        let at = one(video, to, seek, how, .Start)?
+        if (at - seek).abs() <= SAME { return at }
+        std.sys.Fs.remove(to) ?? ()
+        fail Trouble { why: "could not decode exact frame $n at ${py.general(seek)} source seconds" }
+    }
+    let tries: Vec<From> = [.Seek]
+    if seek > 6.0 { tries.push(.Before { second: seek - 5.0 }) }
+    for from in tries {
+        let got = try one(video, to, seek, how, from)
+        if got is .Ok(at) { if (at - seek).abs() <= SAME { return at } }
+        std.sys.Fs.remove(to) ?? ()
+    }
+    let at = one(video, to, seek, how, .Start)?
+    if (at - seek).abs() <= SAME { return at }
+    std.sys.Fs.remove(to) ?? ()
+    fail Trouble { why: "could not decode the expected frame at ${py.general(seek)} source seconds" }
+}
+
+/// The size of an image.
+pub fn image_size(image: str) -> Size needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
+    let found = rows(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", image.clone()], 30)?
+    if found.is_empty() || found[0].len() < 2 { fail Trouble { why: "ffprobe states no size for $image" } }
+    Size { width: std.num.parse_u64(found[0][0]) ?? 0, height: std.num.parse_u64(found[0][1]) ?? 0 }
+}
+
+test "each picture of a clip is found, whatever its keyframes" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-pictures-")?
+        defer box.close_quiet()
+        let clip = "${box.path()}/clip.mp4"
+        let _ = ffmpeg.run("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=64x36:r=10:d=8", "-g", "80", "-bf", "2", "-pix_fmt", "yuv420p", clip.clone()], 60)?
+        let b = bounds(clip)?
+        assert b.first == 0.0 && b.stop == 8.0 && b.width == 64 && b.height == 36 && b.rate == "10/1"
+        let all = shown(clip, b.origin)?
+        assert all.times.len() == 80
+        let shapes = aspects(clip, b.origin, 7.0)?
+        for second in [0.0f64, 1.23, 7.04] {
+            let i = index_at(all.times, second)?
+            let to = "${box.path()}/a.jpg"
+            assert (extract(clip, to, all.times[i], How { origin: b.origin, aspect: shapes.at(all.times[i]) })? - all.times[i]).abs() < 1e-6
+            assert (extract(clip, to, all.times[i], How { origin: b.origin, exact: .Some(i), compact: true, canvas: .Some(Size { width: 100, height: 100 }) })? - all.times[i]).abs() < 1e-6
+            let size = image_size(to)?
+            assert size.width == 100 && size.height == 100
+        }
+        assert (try bounds("${box.path()}/a.jpg")) is .Err(_)
+        assert (try bounds("${box.path()}/none.mp4")) is .Err(_)
+    }
+}

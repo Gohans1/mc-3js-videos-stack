@@ -1,0 +1,71 @@
+/// What to do next: how to make a thing the vault lacks, and how to ask for a clip.
+namespace find
+
+/// Where the sources of an entry keep files to copy the shape of.
+priv fn folder_of(d: Desk, src: str) -> str needs { std.sys.Fs } {
+    let named = match src {
+        "film-props" => "packages/film-props/src/", "film-worlds" => "packages/film-worlds/src/", "global" => "vault/props/", "this-film" => "src/props/"
+        _ => ""
+    }
+    if !named.is_empty() || src.is_empty() { return named }
+    let cut = src.find("/") ?? src.len()
+    let path = if cut < src.len() { "packages/${src[..cut]}/src/${src[cut + 1..]}" } else { "packages/$src" }
+    if openfilm.is_there(js.path.resolve(d.p.root, path)) { path } else { "" }
+}
+
+/// How to make one of `kinds` oneself; without kinds, the three things people miss most.
+pub fn make(d: Desk, kinds: Option<Vec<str>>, pool: Vec<entries.Entry>) -> Vec<str> needs { std.sys.Fs } {
+    let .Some(asked) = kinds else {
+        return ["an effect, overlay or look: the film's own, in $HOOKS", MAKE_SOUND.clone(), entries.MAKE_MOVE.clone()]
+    }
+    let out: Vec<str> = []
+    for kind in asked {
+        if kind == "look" { out.push(MAKE_LOOK.clone()); continue }
+        if kind == "lens" || kind == "shake" { out.push(use_for(kind) ?? ""); continue }
+        if own_of(kind) is .Some(own) {
+            out.push(if kind == "text" { TITLE.clone() } else { own })
+            continue
+        }
+        let src = if pool.find({ x => entries.kind_matches(x.kind, kind) }) is .Some(x) { x.src.clone() } else { "" }
+        let like = folder_of(d, src)
+        out.push("${a_kind(kind)}: the film's own, in $HOOKS${if like.is_empty() { "" } else { ", shaped like those in $like" }}")
+    }
+    entries.unique(out)
+}
+
+/// The offers of `--still|--moves` that are not used yet.
+priv fn left(used: Asked, options: Vec<str>, after: str) -> Option<str> {
+    let some = [option.clone() for option in options if !used.has(option)]
+    if some.is_empty() { .None } else { .Some("${std.text.join(some, "|")}$after") }
+}
+
+/// How to filter clips by the body, without the filters already used. `with_show` first tells how
+/// to see one clip in full.
+pub fn clip_filters(clips: Vec<entries.Entry>, with_show: bool, used: Asked) -> str {
+    let known = std.text.join(postures(clips), " ")
+    let offers: Vec<Option<str>> = [
+        left(used, ["--from", "--to", "--has"], " <posture>${if known.is_empty() { "" } else { " ($known)" }}")
+        left(used, ["--still", "--moves"], ""), left(used, ["--loop"], ""), left(used, ["--dur"], " 1-6"), left(used, ["--energy"], " 10-40")
+        if left(used, ["--head", "--up", "--ground"], "") is .Some(hands) { .Some("a hand $hands") } else { .None }
+        left(used, ["--bend"], ""), left(used, ["--air"], " yes|no"), left(used, ["--look"], " 45"), left(used, ["--mood"], " <m>"), left(used, ["--prop"], " <p>")
+        left(used, ["--style"], " <s> (clips checked by eye; --mood, --prop or --style alone lists them)")
+        left(used, ["--fights"], " (weapons, left out by default)")
+    ]
+    let some: Vec<str> = []
+    for offer in offers { if offer is .Some(text) { some.push(text.clone()) } }
+    "mocap: ${if with_show { "one clip in full (its timeline, where it leaves him): bun run find --show <id>. By body" } else { "clips by body" }}, any mix: ${std.text.join(some, ", ")}"
+}
+
+pub fn more_clips(query: str) -> str {
+    "real-film Mixamo mocap (1,632 clips): bun run real-asset shelf ${if query.trim().is_empty() { "<words> " } else { "${quoted(query.trim())} " }}--type motion [--look]"
+}
+
+const TITLE: str = "a plain title or caption needs no preset: text.json items[] {\"kind\": \"text\", \"text\": \"…\", \"from\": 0, \"to\": 3} (+ \"in\"/\"out\" voices: bun run find --kind text)"
+
+test "used filters are not offered again" {
+    let used = Asked {}
+    for option in ["--from", "--loop", "--mood"] { used.set.insert(option.clone(), "") }
+    let said = clip_filters([], false, used)
+    assert said.starts_with("mocap: clips by body, any mix: --to|--has <posture>, --still|--moves, --dur 1-6, --energy 10-40, a hand --head|--up|--ground, --bend,")
+    assert !said.contains("--mood <m>")
+}

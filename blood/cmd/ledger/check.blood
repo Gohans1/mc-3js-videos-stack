@@ -1,6 +1,9 @@
 /// What is wrong with the ledger, and how much of the port is left.
 namespace ledger
 
+/// The owner's decision about the full Live Studio: the one reason many files share.
+const LEFT_AS_IS: str = "owner, 2026-12-27: Live Studio stays as it is"
+
 /// Code that is not ported, which the charter allows only for a blocker of its own.
 priv fn stays_foreign(row: Row) -> bool { row.disposition == "keep" || row.disposition == "ts-host" }
 
@@ -24,7 +27,7 @@ pub fn faults(rows: Vec<Row>, tracked: Set<str>) -> Vec<str> {
         if !dispositions().contains(row.disposition) { out.push("$at: unknown disposition ${row.disposition}") }
         if !states().contains(row.state) { out.push("$at: unknown state ${row.state}") }
         if row.note.is_empty() && needs_reason(row) { out.push("$at: ${row.disposition} needs a reason in its note") }
-        if stays_foreign(row) && !row.note.is_empty() {
+        if stays_foreign(row) && !row.note.is_empty() && row.note != LEFT_AS_IS {
             if reasons.get_view(row.note) is .Some(other) { out.push("$at: the same reason as $other; say what is true of this file") }
             reasons.insert(row.note.clone(), row.path.clone())
         }

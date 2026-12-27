@@ -81,7 +81,7 @@ Unless explicitly requested by the user's brief or brand:
 
 ## The workflow (3D + Live Studio)
 
-1. **Scaffold or open the film.** Create a new photoreal film from `templates/real-film` (`bun run new-film <name>`, default) or legacy Minecraft (`--template film`), or open an
+1. **Scaffold or open the film.** Create a new photoreal film from `templates/real-film` (`bun run new-film <name>`), or open an
    existing film in `packages/live-studio`. Draw fresh devices with:
    ```bash
    python .claude/skills/cinetic/scripts/pick.py --format launch --seconds 25

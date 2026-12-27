@@ -1,0 +1,7 @@
+/// GLB files: the container, the numbers its accessors hold, and how big a model stands.
+Package {
+    name: "glb"
+    deps: [
+        Dep { name: "js", source: .Path { path: "../js" } },
+    ]
+}

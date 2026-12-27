@@ -1,5 +1,6 @@
 # [compiler] No hint for `===`, `!==`, `**`, `): T {`, `async fn` and `typeof`
 
+- **Posted:** https://github.com/anomalyco/blood/issues/5817#issuecomment-8096951795, 26 December 2026 22:46
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026

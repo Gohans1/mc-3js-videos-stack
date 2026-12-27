@@ -1,0 +1,166 @@
+/// One request. curl does the transfer: Blood's own TLS calls itself unaudited and not for production.
+namespace web
+
+/// What is sent with a request; `Nothing` makes it a GET.
+pub enum Body {
+    Nothing
+    Json { text: str }
+    /// `multipart/form-data`: plain fields and one file, as (field, path).
+    Form { fields: Vec<(str, str)>, file: (str, str) }
+}
+
+/// `Down.why` when an answer is longer than `Ask.most_bytes`.
+pub const TOO_BIG: str = "the answer is longer than allowed"
+
+pub struct Ask {
+    url: str
+    /// Sent through curl's stdin: a token in a command line can be read by every program.
+    headers: Vec<(str, str)>
+    timeout_ms: u64
+    /// The file the body goes to; without one it comes back as text.
+    to: Option<str>
+    body: Body = .Nothing
+    /// The only address its host may stand for, once somebody checked it. Such a request follows no redirect.
+    pin: Option<str> = .None
+    most_bytes: Option<u64> = .None
+}
+
+pub struct Answer {
+    status: u64
+    /// The words after the status, `Not Found`.
+    reason: str
+    body: str
+    /// The header lines of the last answer.
+    head: str = ""
+}
+
+/// The value of a header; its name counts in any case.
+pub fn Answer.header(a: Answer, name: str) -> Option<str> {
+    for line in a.head.lines() {
+        let at = line.find(":") ?? continue
+        if std.text.lower(line[..at].trim()) == std.text.lower(name) { return .Some(line[at + 1..].trim().clone()) }
+    }
+    .None
+}
+
+pub fn Answer.ok(a: Answer) -> bool { a.status >= 200 && a.status < 300 }
+
+/// No answer came: no network, a server that hangs, a cut connection.
+pub struct Down { why: str }
+
+/// The network. `Net.Curl` is the real one; a test gives a layer with recorded answers.
+pub shareable service Net {
+    fn ask(ask: Ask) -> Answer fails { Down };
+}
+
+pub layer Net.Curl: Net needs { std.sys.Process } {
+    fn ask(ask: Ask) -> Answer fails { Down } { curl(ask)? }
+}
+
+/// A value in curl's config file.
+priv fn quoted(text: str) -> str { "\"${text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", " ")}\"" }
+
+pub fn config_of(ask: Ask) -> str {
+    let lines: Vec<str> = [
+        "url = ${quoted(ask.url)}", "globoff", "silent", "show-error", "compressed", "http1.1"
+        "proto = \"=https,http\"", "proto-redir = \"=https,http\"", "max-time = ${js.number(ask.timeout_ms.to_f64() / 1000.0)}"
+    ]
+    for (name, value) in ask.headers { lines.push("header = ${quoted("$name: $value")}") }
+    if ask.pin is .Some(address) {
+        let own = host(ask.url)
+        let shown = if address.contains(":") { "[$address]" } else { address.clone() }
+        lines.push("resolve = ${quoted("${if own.contains(":") { own } else { "$own:${if ask.url.starts_with("http:") { "80" } else { "443" }}" }}:$shown")}")
+    } else { lines.push("location") }
+    if ask.most_bytes is .Some(most) { lines.push("max-filesize = $most") }
+    match ask.body {
+        .Nothing => {},
+        .Json(text) => {
+            lines.push("header = \"Content-Type: application/json\"")
+            lines.push("data-raw = ${quoted(text)}")
+        },
+        .Form { fields, file } => {
+            for (name, value) in fields { lines.push("form-string = ${quoted("$name=$value")}") }
+            lines.push("form = ${quoted("${file.0}=@\"${js.path.posix(file.1)}\";type=application/octet-stream")}")
+        },
+    }
+    if ask.to is .Some(_) {
+        lines.push("dump-header = \"-\"")
+    } else { lines.push("include") }
+    "${std.text.join(lines, "\n")}\n"
+}
+
+/// The heads curl printed, one for each redirect, and the body after the last.
+pub fn read_answer(text: str) -> Option<Answer> {
+    let rest = 0
+    let last: Option<(u64, str, str)> = .None
+    while text[rest..].starts_with("HTTP/") {
+        let head = text[rest..]
+        let end = head.find("\r\n\r\n") ?? head.len()
+        let line = head[..head.find("\r\n") ?? head.len()].clone()
+        let parts: Vec<str> = [part.clone() for part in line.split(" ")]
+        if parts.len() < 2 { return .None }
+        let status = std.num.parse_u64(parts[1]) ?? 0
+        let at = parts[0].len() + parts[1].len() + 2
+        last = .Some((status, if at < line.len() { line[at..].clone() } else { "" }, head[std.num.min(line.len(), end)..end].clone()))
+        rest = std.num.min(text.len(), rest + end + 4)
+        // A final answer may itself start with `HTTP/`; only these are followed by another head.
+        if !((status >= 100 && status < 200) || (status >= 300 && status < 400)) { break }
+    }
+    let .Some((status, reason, lines)) = last else { return .None }
+    .Some(Answer { status, reason, body: text[rest..].clone(), head: lines })
+}
+
+priv fn curl(ask: Ask) -> Answer needs { std.sys.Process } fails { Down } {
+    let cmd = std.sys.command("curl.exe")
+    cmd.args = ["-q", "--config", "-"]
+    // A path on the command line is Unicode; curl reads a config file in the system code page.
+    if ask.to is .Some(file) { cmd.args.append_move(["--output", file.clone()]) }
+    let done = try { proc.feed(cmd, config_of(ask))? } catch { std.sys.IoError { kind, path } => fail Down { why: "${kind.message()}: $path" } }
+    if !(done.status is .Code { code: 0 }) { fail Down { why: why(done, host(ask.url)) } }
+    if read_answer(done.stdout) is .Some(answer) { answer } else { fail Down { why: "no HTTP answer from ${host(ask.url)}" } }
+}
+
+/// Bun's words for the failures people see, so a message reads as before.
+priv fn why(done: std.sys.Output, host: str) -> str {
+    let .Code(code) = done.status else { return "curl was stopped" }
+    match code {
+        6 => "getaddrinfo ENOTFOUND $host",
+        7 => "ECONNREFUSED: Unable to connect. Is the computer able to access the url?",
+        28 => "The operation timed out.",
+        63 => TOO_BIG,
+        18 | 52 | 56 => "ECONNRESET: The socket connection was closed unexpectedly.",
+        _ => done.stderr.trim(),
+    }
+}
+
+/// Whether an address belongs to the public internet: not to this computer, a private network, a cloud's own services or a
+/// range kept for examples. A server's answer may name an address, and one of those must not be asked for it.
+pub fn is_public(address: str) -> bool {
+    let bare = address.split("%")[0].clone()
+    if (try std.sys.Ipv4Addr.parse(bare)) is .Ok(ip) { let o = ip.octets(); return is_public_v4(o[0], o[1], o[2]) }
+    let .Ok(ip) = (try std.sys.Ipv6Addr.parse(bare)) else { return false }
+    let o = ip.octets()
+    let zeros: u64 = 0
+    while zeros < 16 && o[zeros] == 0 { zeros += 1 }
+    if zeros >= 15 && o[15] <= 1 { return false }
+    if zeros >= 10 && ((o[10] == 255 && o[11] == 255) || (o[10] == 0 && o[11] == 0)) { return is_public_v4(o[12], o[13], o[14]) }
+    if o[0] == 0 && o[1] == 0x64 && o[2] == 0xff && o[3] == 0x9b { return is_public_v4(o[12], o[13], o[14]) }
+    if o[0] == 0x20 && o[1] == 0x02 { return is_public_v4(o[2], o[3], o[4]) }
+    let is_kept = (o[0] & 0xfe) == 0xfc || (o[0] == 0xfe && (o[1] & 0xc0) == 0x80) || o[0] == 0xff || (o[0] == 0x20 && o[1] == 0x01 && o[2] == 0x0d && o[3] == 0xb8)
+    !is_kept
+}
+
+priv fn is_public_v4(a: u8, b: u8, c: u8) -> bool {
+    let is_kept = a == 0 || a == 10 || a == 127 || (a == 100 && b >= 64 && b <= 127) || (a == 169 && b == 254) || (a == 172 && b >= 16 && b <= 31)
+        || (a == 192 && b == 0 && (c == 0 || c == 2)) || (a == 192 && b == 168) || (a == 198 && (b == 18 || b == 19)) || (a == 198 && b == 51 && c == 100)
+        || (a == 203 && b == 0 && c == 113) || a >= 224
+    !is_kept
+}
+
+/// `new URL(url).host`, for the plain addresses this repository asks.
+pub fn host(url: str) -> str {
+    let start = if url.contains("://") { (url.find("://") ?? 0) + 3 } else { 0 }
+    let end = start
+    while end < url.len() && url.byte(end) != '/' && url.byte(end) != '?' && url.byte(end) != '#' { end += 1 }
+    std.text.lower(url[start..end])
+}

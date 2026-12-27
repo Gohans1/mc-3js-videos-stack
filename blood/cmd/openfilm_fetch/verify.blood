@@ -1,0 +1,182 @@
+/// `--verify`: whether the vault holds the whole library, undamaged.
+namespace openfilm_fetch
+
+const SHOWN: u64 = 20
+
+@derive(std.Json)
+pub struct Report {
+    commit: str
+    entries: u64
+    @std.Json(rename: "nativeAudio") native_audio: u64
+    @std.Json(rename: "editableAssets") editable_assets: u64
+    @std.Json(rename: "downloadedFiles") downloaded: u64
+    @std.Json(rename: "sourceFiles") source_files: u64
+    categories: Map<str, u64>
+}
+
+/// The problems found so far, in the order they were met.
+priv struct Problems { list: Vec<str> }
+
+/// Whether `file` is there with something in it; one that is not is a problem.
+priv fn Problems.need(mut p: Problems, file: str) -> bool needs { std.sys.Fs } {
+    let size = try { std.sys.Fs.stat(file)?.len } catch { std.sys.IoError { .. } => 0 }
+    if size == 0 { p.list.push(file.clone()) }
+    size > 0
+}
+
+priv fn count(mut into: Map<str, u64>, cat: str) { into.insert(cat.clone(), (into.lookup_str(cat) ?? 0) + 1) }
+
+/// Size and hash of every file, read by several workers; `None` for one that cannot be read.
+priv fn hashes(paths: Vec<str>) -> Vec<Option<(u64, str)>> needs { std.sys.Fs, std.tasks.Tasks } {
+    std.tasks.for_n_bounded<Option<(u64, str)>>(paths.len(), 8) { i => sha_of(paths[i]) }
+}
+
+priv fn check_sources(library: str, listed: std.json.Value, mut p: Problems) -> u64 needs { std.sys.Fs, std.tasks.Tasks } fails { openfilm.Broken } {
+    let names: Vec<str> = []
+    let wanted: Vec<str> = []
+    if listed is .Object { keys, values } {
+        for i in 0..keys.len() {
+            names.push(keys.get(i).clone())
+            wanted.push(if values.get(i) is .Str(sum) { sum.clone() } else { "" })
+        }
+    }
+    let paths: Vec<str> = []
+    for name in names { paths.push(openfilm.safe_path(library, name)?) }
+    let found = hashes(paths)
+    for i in 0..names.len() {
+        if !p.need(paths[i]) { continue }
+        let same = if found[i] is .Some(pair) { pair.1 == wanted[i] } else { false }
+        if !same { p.list.push("Changed upstream source: ${names[i]}") }
+    }
+    names.len()
+}
+
+/// Whether the vault has a WAV for `item`; what is wrong with it is a problem.
+priv fn check_sound(item: std.json.Value, sounds: str, sources: std.json.Value, waves: std.json.Value, mut p: Problems) -> bool needs { std.sys.Fs } fails { openfilm.Broken } {
+    let sound = openfilm.sound_of(item)?
+    let file = js.path.resolve(sounds, sound.path())
+    if !p.need(file) { return false }
+    let st = std.sys.Fs.stat(file) catch { e => fail openfilm.io(e) }
+    let info = header(file)
+    let good = if info is .Some(i) { is_vault_wav(i) } else { false }
+    if !good { p.list.push("Invalid PCM WAV: $file") }
+    if info is .Some(i) {
+        if st.len.to_f64() < i.seconds * i.rate.to_f64() * i.channels.to_f64() * 2.0 { p.list.push("Truncated WAV: $file") }
+    }
+    let row = js.json.get(sources, sound.name)
+    let differs = false
+    for key in ["kind", "category", "source", "origin", "license", "upstreamId", "upstreamCommit"] {
+        if js.json.str(row, key) != js.json.str(sound.row, key) { differs = true }
+    }
+    if differs { p.list.push("Wrong source/category/provenance: ${sound.name}") }
+    let wave = js.json.get(waves, sound.name)
+    if (openfilm.list_of(js.json.get(wave, "peaks")) ?? []).is_empty() || !is_fresh(wave, st) { p.list.push("Missing/stale waveform: ${sound.name}") }
+    if too_loud(wave) { p.list.push("WAV peak exceeds -1 dBFS: ${sound.name}") }
+    true
+}
+
+/// Hashes every file the checkpoint lists; answers their paths.
+priv fn check_downloads(library: str, checkpoint: str, mut p: Problems) -> Set<str> needs { std.sys.Fs, std.tasks.Tasks } fails { openfilm.Broken } {
+    let checked: Set<str> = Set.new()
+    if !openfilm.is_there(checkpoint) { return checked }
+    let rows: Vec<Kept> = []
+    for line in checkpoint_text(checkpoint)?.trim().split("\n") {
+        if line.is_empty() { continue }
+        rows.push(std.json.decode<Kept>(line) catch { std.json.Bad { .. } => fail openfilm.Broken { why: "Invalid checkpoint $checkpoint" } })
+    }
+    let paths: Vec<str> = []
+    for row in rows { paths.push(openfilm.safe_path(library, row.path)?) }
+    let found = hashes(paths)
+    for i in 0..rows.len() {
+        if p.need(paths[i]) {
+            let same = if found[i] is .Some(pair) { pair.0 == rows[i].bytes && pair.1 == rows[i].sha256 } else { false }
+            if !same { p.list.push("Damaged downloaded asset: ${rows[i].path}") }
+        }
+        checked.insert(rows[i].path.clone())
+    }
+    checked
+}
+
+/// Checks the library in `home` and the sounds made from it. Writes `verified.json` when all is
+/// well, else fails with the first problems.
+pub fn check(home: str, sounds: str) -> Report
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { openfilm.Broken } {
+    let library = js.path.resolve(home, "library")
+    let items = openfilm.read_catalog(library)?
+    let assets = openfilm.read_assets(home)?
+    let p = Problems { list: [] }
+    let categories: Map<str, u64> = Map.new()
+    let expected: Set<str> = Set.new()
+    let visual: Vec<std.json.Value> = [item.clone() for item in items if !openfilm.is_audio(item)]
+    let upstream = openfilm.read_json_or_empty(js.path.resolve(home, "source.json"))?
+    let listed = js.json.get(upstream, "sourceHashes")
+    let has_sources = if listed is .Object { keys, .. } { keys.len() > 0 } else { false }
+    if openfilm.text(upstream, "commit") != openfilm.PIN || !has_sources { p.list.push("Missing pinned source inventory: run bun run fetch:openfilm") }
+    let source_files = check_sources(library, listed, mut p)?
+    if items.is_empty() { p.list.push("No upstream catalog: run bun run fetch:openfilm") }
+
+    let by_id: Map<str, str> = Map.new()
+    for entry in assets {
+        let data = js.json.get(entry, "data")
+        by_id.insert(openfilm.text(data, "upstreamId"), openfilm.text(data, "file"))
+    }
+    if assets.len() != visual.len() || by_id.len() != visual.len() { p.list.push("Visual catalog coverage: ${assets.len()}/${visual.len()}") }
+    for item in visual {
+        let id = openfilm.text(item, "id")
+        if by_id.lookup_str(id) is .Some(file) { let _ = p.need(file) } else { p.list.push("Visual entry: $id") }
+        count(mut categories, openfilm.text(item, "cat"))
+    }
+
+    let sources = openfilm.read_json_or_empty(js.path.resolve(sounds, "SOURCES.json"))?
+    let waves = openfilm.read_json_or_empty(js.path.resolve(sounds, "PEAKS.json"))?
+    for item in items {
+        if !openfilm.is_audio(item) { continue }
+        let id = openfilm.text(item, "id")
+        if id.starts_with("audio/") { expected.insert(id.clone()) }
+        let _ = p.need(openfilm.safe_path(library, id)?)
+        if check_sound(item, sounds, sources, waves, mut p)? { count(mut categories, openfilm.text(item, "cat")) }
+    }
+
+    let checked = check_downloads(library, js.path.resolve(home, "fetch.jsonl"), mut p)?
+    for item in items {
+        if !openfilm.is_emoji(item) { continue }
+        let list = "${openfilm.text(item, "id")}/files.json"
+        expected.insert(list.clone())
+        if !p.need(openfilm.safe_path(library, list)?) { continue }
+        for part in emoji_parts([item.clone()], library)? { expected.insert(part.clone()); let _ = p.need(openfilm.safe_path(library, part)?) }
+    }
+    for item in items {
+        let named = [openfilm.text(item, "cover"), openfilm.text(item, "music"), if openfilm.text(item, "kind") == "group" { "examples/${openfilm.text(item, "id")}.mp4" } else { "" }]
+        for path in named {
+            if path.is_empty() { continue }
+            expected.insert(path.clone())
+            let _ = p.need(openfilm.safe_path(library, path)?)
+        }
+    }
+    let unchecked: Vec<str> = [path.clone() for path in expected.items_view() if !checked.contains(path)]
+    if !unchecked.is_empty() {
+        p.list.push("Incomplete download checksum coverage: ${expected.len() - unchecked.len()}/${expected.len()}; missing ${std.text.join(unchecked.slice(0, std.num.min(5, unchecked.len())), ", ")}")
+    }
+    let said = js.json.number(upstream, "downloadedFiles")
+    if said != Option.Some(expected.len().to_f64()) {
+        let shown = if said is .Some(n) { js.number(n) } else { "undefined" }
+        p.list.push("Download checksum inventory disagrees with catalog: $shown/${expected.len()}")
+    }
+    if !p.list.is_empty() {
+        let first = std.text.join(p.list.slice(0, std.num.min(SHOWN, p.list.len())), "\n")
+        fail openfilm.Broken { why: "${p.list.len()} OpenFilm verification problems:\n$first\nRun bun run fetch:openfilm to resume or repair." }
+    }
+    let report = Report {
+        commit: openfilm.PIN, entries: items.len(), native_audio: items.len() - visual.len(), editable_assets: assets.len()
+        downloaded: checked.len(), source_files, categories
+    }
+    let text = js.stringify(report, 2) catch { std.json.Bad { .. } => fail openfilm.Broken { why: "cannot write verified.json" } }
+    files.write(js.path.resolve(home, "verified.json"), "$text\n") catch { e => fail openfilm.io(e) }
+    report
+}
+
+pub fn verify(home: str, sounds: str)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { openfilm.Broken } {
+    let r = check(home, sounds)?
+    say("OpenFilm verified: ${r.entries} entries; ${r.native_audio} native WAVs; ${r.editable_assets} editable assets; ${r.downloaded} downloaded files checked")
+}

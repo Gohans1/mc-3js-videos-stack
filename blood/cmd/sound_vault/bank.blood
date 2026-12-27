@@ -1,0 +1,211 @@
+/// Earshot's sound bank, the Freesound recordings it was fitted to, and the music of the cinetic skill.
+namespace sound_vault
+
+priv fn bank_category(name: str) -> str {
+    match name {
+        "whoosh_fast" | "whoosh_big" | "pro_whoosh_big" | "swish" | "swipe" | "riser" | "pro_riser" | "reverse_swell" | "downlifter" | "pro_zip" => "transitions",
+        "impact" | "pro_impact" | "cut_hit" | "sub_drop" | "pro_sub_drop" | "logo_sting" | "pro_logo_sting" => "impacts",
+        "click" | "pro_click" | "hover_tick" | "pro_hover_tick" | "tap" | "pro_tap" | "toggle" | "pop" | "pro_pop" | "pro_pop_in" | "ui_pop" | "knock" => "clicks",
+        "typing_key" | "pro_typing_key" | "pro_typing_run" => "typing",
+        "notify" | "pro_notify" => "notifications",
+        "shimmer" | "pro_shimmer" | "mallet" | "pluck" | "drip" => "musical",
+        "shutter" => "shutter",
+        "glitch" | "pro_glitch" => "glitch",
+        _ => "other",
+    }
+}
+
+/// The category of a sound fitted to a recording, by the role in its id `fit/<role>/...`.
+priv fn fit_category(id: str) -> str {
+    let role = id.split("/").get_cloned(1) ?? ""
+    if role.starts_with("whoosh") { "transitions" } else if role == "hit" { "impacts" } else if role.starts_with("key") { "typing" } else if role == "bell" { "musical" } else { "clicks" }
+}
+
+priv fn capital(word: str) -> str { if word.is_empty() { "" } else { let first = js.text.take(word, 1); "${std.text.upper(first)}${word[first.len()..]}" } }
+
+/// What a bank note says before it names its source.
+priv fn note_of(row: std.json.Value) -> str { text(row, "notes").split(", fitted from")[0].trim().clone() }
+
+/// `row` with the text at `key`, or `other` when it is missing.
+priv fn text_or(row: std.json.Value, key: str, other: str) -> str { let own = text(row, key); if own.is_empty() { other.clone() } else { own } }
+
+/// Earshot's synth is Python: `scripts/earshot_bank.py` lists its sounds and renders the ones asked for.
+priv fn bank(python: str, at: Places, folder: str, words: Vec<str>, input: str) -> std.json.Value needs { std.sys.Process } fails { Fault, std.sys.IoError } {
+    let cmd = std.sys.command(python)
+    cmd.args = ["${at.root}/scripts/earshot_bank.py", folder.clone()]
+    cmd.args.append_cloned(words)
+    cmd.cwd = at.root.clone()
+    cmd.timeout_ns = 180000000000
+    let done = proc.feed(cmd, input)?
+    if !(done.status is .Code { code: 0 }) { fail Fault { why: "earshot_bank.py failed: ${done.stderr}" } }
+    std.json.Value.parse(done.stdout) ?? fail Fault { why: "earshot_bank.py did not answer with JSON" }
+}
+
+priv fn add_earshot(at: Places, mut book: Book) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, std.sys.IoError } {
+    let folder = js.path.resolve(at.local, "tools/earshot")
+    if !files.exists("$folder/earshot/forge/bank.py") {
+        return say("Waiting for you: earshot's sound bank and its Freesound originals: clone https://github.com/Leonxlnx/earshot into $folder (INSTALL.md), then bun run setup:sound")
+    }
+    let own = js.path.resolve(home(), ".local/share/earshot-venv/Scripts/python.exe")
+    let asked = (std.sys.Env.var("EARSHOT_PYTHON") ?? "").trim().clone()
+    let python = if !asked.is_empty() { asked } else if files.exists(own) { own } else { "python" }
+    let rows = js.json.list(bank(python, at, folder, ["list"], "")?)
+    let missing = std.json.object()
+    let count: u64 = 0
+    for row in rows {
+        let id = text(row, "id")
+        let category = if text(row, "category") == "fit" { fit_category(id) } else { bank_category(text(row, "category")) }
+        let name = "ear-${id.replace("/", "-")}"
+        let target = book.claim("sfx", category, name)?
+        if !is_wav(target) {
+            std.sys.Fs.make_dir_all(js.path.parent(target))?
+            missing.push(id, .Str(target))
+            count += 1
+        }
+        let from = js.json.get(row, "source")
+        let is_fit = !js.json.entries(from).is_empty()
+        let role = match id { "downlifter/air_fall" | "downlifter/flange_air" => "downlifter", "riser/air" => "riser", "whoosh_fast/crisp" => "whoosh", "cut_hit/kick" => "impact", _ => "" }
+        book.rows.insert(name, object([
+            ("title", .Str(if text(from, "title").is_empty() { capital(id.replace("_", " ").replace("/", " · ")) } else { "${text(from, "title")} (fit)" }))
+            ("license", .Str(if is_fit { "${text_or(from, "license", "CC0 1.0")} (Earshot fit)" } else { "Earshot Forge (Synthesized / CC0)" }))
+            ("for", .Str(if note_of(row).is_empty() { text(row, "category") } else { note_of(row) }))
+            ("source", .Str("earshot")), ("kind", .Str("sfx")), ("origin", .Str("synth")), ("url", filled(text(from, "url"))), ("role", filled(role))
+        ]))
+    }
+    if count > 0 { let _ = bank(python, at, folder, ["render"], js.compact(missing.finish()) ?? "{}")? }
+    book.save()?
+    say("Earshot SFX: ${rows.len()} recipes ($count rendered, ${rows.len() - count} reused)")
+}
+
+/// Null for an empty text.
+priv fn filled(t: str) -> std.json.Value { if t.is_empty() { .Null } else { .Str(t.clone()) } }
+
+/// Recordings whose entry in the bank names no preview to download.
+priv fn freesound_preview(id: str) -> str {
+    let path = match id {
+        "fs-452379" => "452/452379_1844073", "fs-167829" => "167/167829_71257", "fs-386888" => "386/386888_3094998", "fs-789630" => "789/789630_5287430",
+        "fs-665075" => "665/665075_2686637", "fs-378084" => "378/378084_6260145", "fs-789628" => "789/789628_5287430", "fs-704862" => "704/704862_2628405",
+        "fs-452621" => "452/452621_612689", "fs-760337" => "760/760337_9616576", "fs-202230" => "202/202230_3725006", "fs-181907" => "181/181907_850742",
+        "fs-278205" => "278/278205_4965320", "fs-329098" => "329/329098_3035766", "fs-427979" => "427/427979_2247456", _ => return "",
+    }
+    "https://cdn.freesound.org/previews/$path-hq.ogg"
+}
+
+priv fn add_freesound(at: Places, mut book: Book)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, ffmpeg.Failed, std.sys.IoError, web.Down }
+{
+    let fits = js.path.resolve(at.local, "tools/earshot/earshot/forge/bank/fit.json")
+    if !files.exists(fits) { return }
+    let (converted, reused): (u64, u64) = (0, 0)
+    for (fit, row) in js.json.entries(js.json.get(document(fits)?, "entries")) {
+        let from = js.json.get(row, "source")
+        let id = text(from, "id")
+        let url = text_or(from, "preview_url", freesound_preview(id))
+        if id.is_empty() || url.is_empty() { continue }
+        let category = if ["fs-452621", "fs-760337", "fs-329098"].any({ s => s == id }) { "foley" } else { fit_category(fit) }
+        let target = book.claim("sfx", category, id)?
+        if is_wav(target) { reused += 1 } else {
+            let raw = js.path.resolve(at.local, "sfx/freesound-cache/$id.ogg")
+            let _ = web.bring(url, raw, .None, { p => is_audio(p) })?
+            to_wav(raw, target, Shape {})?
+            converted += 1
+        }
+        let title = text(from, "title")
+        let low = std.text.lower(title)
+        for ending in [".wav", ".flac", ".ogg", ".mp3", ".m4a"] { if low.ends_with(ending) { title = title[..title.len() - ending.len()].clone(); break } }
+        book.rows.insert(id, object([
+            ("title", .Str(capital(title.replace("_", " ").trim().clone()))), ("license", .Str(text_or(from, "license", "CC0 1.0"))), ("url", js.json.get(from, "url"))
+            ("for", .Str(if note_of(row).is_empty() { category.clone() } else { capital(note_of(row)) })), ("source", .Str("freesound")), ("kind", .Str("sfx")), ("origin", .Str("real"))
+        ]))
+    }
+    book.save()?
+    say("Earshot Freesound CC0 Originals: ${converted + reused} recordings ($converted converted, $reused reused)")
+}
+
+/// `limit-70`'s site and three more have a direct file; the other tracks name theirs in the list.
+priv fn music_url(id: str) -> str {
+    match id {
+        "limit-70" => "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Limit%2070.mp3",
+        "convergence" => "https://www.scottbuckley.com.au/library/wp-content/uploads/2026/04/Convergence.mp3",
+        "night-owl" => "https://upload.wikimedia.org/wikipedia/commons/6/68/Broke_For_Free_-_01_-_Night_Owl.ogg",
+        "code-switch" => "https://www.free-stock-music.com/music/punch-deck/mp3/punch-deck-code-switch.mp3",
+        _ => "",
+    }
+}
+
+priv fn music_category(id: str, profile: str) -> str {
+    match id {
+        "deep-urban" | "tech-house-vibes" | "minimal-techno-01" | "close-up" | "brain-dance" => "electronic",
+        "hazy-after-hours" | "digital-clouds" | "beauty-flow" | "limit-70" | "night-owl" => "chill",
+        "convergence" | "amalgam" | "code-switch" => "cinematic",
+        _ => if profile == "calm" { "chill" } else { "electronic" },
+    }
+}
+
+/// A Pixabay track the user downloaded, named by its id or ending in the number of its page.
+priv fn dropped(folder: str, id: str, page: str) -> Option<str> needs { std.sys.Fs } {
+    let bare = if page.ends_with("/") { page[..page.len() - 1].clone() } else { page.clone() }
+    let number = bare[(if (try bare.rfind("-")) is .Ok(i) { i + 1 } else { bare.len() })..].clone()
+    let has_number = !number.is_empty() && std.bytes.of_str(number).all { c => c >= '0' && c <= '9' }
+    for e in std.sys.Fs.list(folder) ?? [] {
+        let name = std.text.lower(e.name)
+        if !name.ends_with(".mp3") && !name.ends_with(".wav") { continue }
+        let own = name[..name.len() - 4].clone()
+        if own == id || (has_number && own.ends_with("-$number")) { return .Some(js.path.resolve(folder, e.name)) }
+    }
+    .None
+}
+
+priv fn add_music(at: Places, mut book: Book)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, ffmpeg.Failed, std.sys.IoError, web.Down }
+{
+    let list = document("${at.root}/.claude/skills/cinetic/assets/music/shortlist.json")?
+    if list is .Null { return }
+    let tracks = js.json.list(js.json.get(list, "tracks"))
+    tracks.append_move(js.json.list(js.json.get(list, "bench")))
+    let (converted, reused): (u64, u64) = (0, 0)
+    for t in tracks {
+        let id = text(t, "id")
+        // roa-music.com/how-to-use says copyrighted, against the CC BY 3.0 that Chosic names.
+        if id == "journey-roa" { continue }
+        let name = "bgm-$id"
+        let target = book.claim("bgm", music_category(id, text(t, "profile")), name)?
+        let title = "${text(t, "title").replace("_", " ").trim()} — ${text(t, "artist")}"
+        if is_wav(target) { reused += 1 } else {
+            let cache = js.path.resolve(at.local, "sfx/bgm-cache")
+            let raw = "$cache/$id.mp3"
+            if text(t, "source") == "Pixabay" {
+                if !files.exists(raw) {
+                    // Pixabay stops scripts: its tracks are downloaded by hand.
+                    let .Some(own) = dropped(at.downloads, id, text(t, "page")) else {
+                        say("Waiting for you: $title: open ${text(t, "page")}, press Download, leave the mp3 in Downloads, then bun run setup:sound")
+                        continue
+                    }
+                    std.sys.Fs.make_dir_all(cache)?
+                    let _ = std.sys.Fs.copy_file(own, raw)?
+                }
+            } else {
+                let url = text_or(t, "file_url", music_url(id))
+                if url.is_empty() { continue }
+                let bare = std.text.lower(url.split("?")[0])
+                for ending in ["ogg", "flac", "wav", "m4a"] { if bare.ends_with(".$ending") { raw = "$cache/$id.$ending" } }
+                let referer = if id == "code-switch" { Option<str>.Some("https://www.free-stock-music.com/punch-deck-code-switch.html") } else { Option<str>.None }
+                let _ = web.bring(url, raw, referer, { p => is_audio(p) })?
+            }
+            to_wav(raw, target, Shape { rate: 44100, channels: .Some(2) })?
+            converted += 1
+        }
+        let licence = text(js.json.get(js.json.get(list, "licences"), text(t, "licence_id")), "name")
+        let is_own_page = id == "code-switch"
+        let words: Vec<str> = [w.clone() for w in std.text.lower(text(t, "source")).split_whitespace()]
+        book.rows.insert(name, object([
+            ("title", .Str(title)), ("license", if licence.is_empty() { js.json.get(t, "licence_id") } else { .Str(licence) })
+            ("url", if is_own_page { .Str("https://soundcloud.com/punch-deck/code-switch") } else { js.json.get(t, "page") }), ("for", js.json.get(t, "mood"))
+            ("source", .Str(if is_own_page { "punch-deck" } else { std.text.join(words, "-") })), ("kind", .Str("bgm")), ("origin", .Str("real"))
+            // Registered with YouTube's Content ID: an upload gets a claim, disputed with the Pixabay certificate.
+            ("contentId", if text(t, "content_id") == "registered" { .Bool(true) } else { std.json.Value.Null })
+        ]))
+    }
+    book.save()?
+    say("Cinetic BGM: ${converted + reused} tracks ($converted converted, $reused reused)")
+}
