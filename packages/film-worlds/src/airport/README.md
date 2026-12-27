@@ -55,11 +55,11 @@ Each shot in `src/timeline/shots.json` has an `area`; `src/world.ts` loads the a
 
 ## Hours that have light now
 
-State of 27 December 2026. Every area opens by day, except `business` and `domestic`: their curtains and galley were corrected after the bake, so they refuse to load until they are baked again. A film that asks for an hour without light stops with an error; bake that hour first (see [Changing an area](#changing-an-area)).
+State of 27 December 2026. Every area opens by day. A film that asks for an hour without light stops with an error; bake that hour first (see [Changing an area](#changing-an-area)).
 
 - All four hours: `kerb`, `coast` and `runway` (the last two need no bake).
 - Day, sunset, night: `cockpit`, `house`, `hilltop`; with `dark` too: `den`, `office`.
-- Day, boarding, sunset, night, dawn: `first`, `premium`.
+- Day, boarding, sunset, night, dawn: `first`, `premium`. With `overcast` too: `business`, `domestic`.
 - One light at every hour, no window: `radar`, `control`, `interview`, `lavatory`, `passport`, `reclaim`, `restroom`, `security`, `staffroom`.
 - Day only so far: all others.
 
@@ -96,10 +96,10 @@ Sitting aboard, by class: `first` (suites with doors), `business` (lie-flat, 1-2
 | hangar | **Maintenance hangar**: a 737 between docks, stairs, engine on its stand, workbenches | 48 x 17 x 56 | doors at z 0 | 155 MB |
 | cabin | **Aircraft cabin**: inside the plane: 737 cabin with passengers, front and rear galley, row 6 to 32, seatback screens | 3.6 x 2.24 x 27.78 | nose at -z | 181 MB |
 | first | **First class cabin**: inside a wide-body: suites with sliding doors, bed made up, dinner on the table, wardrobe, desk lamp | 5.88 x 2.49 x 7.52 | nose at -z | 135 MB |
-| business | **Business class cabin**: inside a wide-body: lie-flat suites 1-2-1, aisle access for all, galley, meals, sleepers by night | 5.9 x 2.35 x 11 | nose at -z | not recorded yet |
+| business | **Business class cabin**: inside a wide-body: lie-flat suites 1-2-1, aisle access for all, galley, meals, sleepers by night | 5.88 x 2.49 x 10.9 | nose at -z | 212 MB |
 | premium | **Premium economy cabin**: inside a wide-body: wide recliners 2-4-2, leg rests, bigger screens | 5.88 x 2.35 x 8.65 | nose at -z | 213 MB |
 | longhaul | **Long-haul economy cabin**: inside a wide-body: 3-4-3 seats on two aisles, front row with a baby's cot, galley and lavatories at the back | 5.88 x 2.35 x 12 | nose at -z | 168 MB |
-| domestic | **Domestic front cabin**: inside a 737: first class 2-2, divider and curtain, economy behind | 3.6 x 2.24 x 10 | nose at -z | not recorded yet |
+| domestic | **Domestic front cabin**: inside a 737: first class 2-2, divider and curtain, economy behind | 3.6 x 2.24 x 13.31 | nose at -z | 243 MB |
 | lavatory | **Aircraft lavatory**: inside the plane: basin, mirror and toilet | 0.88 x 1.95 x 0.98 | door at z 0 | 38 MB |
 | cockpit | **Flight deck**: inside the plane: two pilots in cruise, live displays, yokes, overhead panel | 3 x 2.1 x 1.8 | seats face -z | 95 MB |
 | bunk | **Crew rest**: hidden bunks for the crew of a long-range aircraft, not a 737 | 3.9 x 1.32 x 6.3 | way in at z 0 | 32 MB |

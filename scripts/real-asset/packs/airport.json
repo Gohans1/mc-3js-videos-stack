@@ -1921,6 +1921,17 @@
       }
     },
     {
+      "relPath": "light/business-overcast.exr",
+      "sourceDir": "light",
+      "sourceKey": "business-overcast.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: business-overcast",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
       "relPath": "light/business-sunset.exr",
       "sourceDir": "light",
       "sourceKey": "business-sunset.exr",
@@ -2190,6 +2201,17 @@
       "sourceKey": "domestic-night.exr",
       "sourceMeta": {
         "title": "Baked light of the airport areas: domestic-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/domestic-overcast.exr",
+      "sourceDir": "light",
+      "sourceKey": "domestic-overcast.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: domestic-overcast",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
