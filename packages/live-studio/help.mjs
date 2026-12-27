@@ -23,8 +23,8 @@ const GROUPS = [
         "the live studio: preview, timeline, notes, Compare mode (press V; auto-loads renders/reference/*_vs_*.mp4) (bun run studio --detach; --status, --stop, --lan)",
       "studio:lite":
         "lightweight desktop & mobile video review & notes (MP4 playback, zero watchers, zero 3D; bun run studio:lite [port] [--detach|--status|--stop|--lan])",
-      "camera-lab":
-        "launch the Camera Lab framing, lighting & dance preview workbench (repo root; bun run camera-lab)",
+      "blood-studio":
+        "Blood Studio: every asset, person, motion, camera move, sound, look and film of the repo in one window, each to look at, adjust and copy (repo root; bun run blood-studio)",
       beats:
         "lock rows to script words: a row with cue + dt follows its word before a voice exists and re-snaps when it lands (init, estimate, voice, retime [--from-dt], show; script prints the narration to paste into a voice generator)",
       film: "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, domain shortcuts; narration: voice cut/removePauses, captions: text fromVoice (--help)",
@@ -167,8 +167,6 @@ const GROUPS = [
       ci: "lint, typecheck and the full parallel test suite together; includes Studio build tests",
       doctor:
         "React Doctor source diagnostics (advisory, 120s budget); --json for structured results",
-      "camera-lab:build":
-        "build the Camera Lab web app into packages/camera-lab/dist (repo root)",
       verify: "lint and typecheck together",
       lint: "oxlint, comments.mjs ratchet --check, and test-guard.mjs ratchet --check",
       "test:guard":

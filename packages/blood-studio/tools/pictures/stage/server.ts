@@ -7,7 +7,7 @@ import { copyDecoders } from "../../../viewer/decoders";
 import type { Item } from "../store";
 
 const PAGE = `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><style>html,body{margin:0;background:#1d1e22}#stage{position:relative;width:720px;height:450px;overflow:hidden}</style><div id="stage"></div><script type="module" src="page.js"></script>`;
-const SHARED = ["grand-buffet-demo", "office-tower-demo", "savanna-highway-demo", "homesick-crocodile"].map((film) => join(ROOT, "films", film, "assets/public"));
+const SHARED = ["templates/real-film", "films/grand-buffet-demo", "films/office-tower-demo", "films/savanna-highway-demo", "films/homesick-crocodile"].map((film) => join(ROOT, film, "assets/public"));
 const RESOURCE_PACKS = ["better-leaves.zip", "actually-3d-blocks-and-items.zip"];
 
 export type StageServer = { url: string; close(): void };
@@ -53,7 +53,7 @@ function minecraftArchives(): Map<string, string> {
   const mods = readdirSync(packs).filter((name) => /\.(jar|zip)$/.test(name) && !RESOURCE_PACKS.includes(name));
   return new Map([
     ["vanilla", join(LOCAL, "jar/client_assets.zip")],
-    ...[...mods, ...RESOURCE_PACKS].map((name) => [name, join(packs, name)] as [string, string]),
+    ...[...mods, ...RESOURCE_PACKS.filter((name) => existsSync(join(packs, name)))].map((name) => [name, join(packs, name)] as [string, string]),
   ]);
 }
 

@@ -182,20 +182,18 @@ pub fn studios_task(
     handle: http.ServerHandle,
 ) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.tasks.Tasks, http.Client, http.SseHub } {
     let published = Published {}
-    look(root, published, shared, handle)
-    learn(root, mut published, shared, handle)
     while (try asks.recv()).ok() is .Some(ask) {
         match ask {
             .Scan => look(root, published, shared, handle),
             .Start { film } => {
-                let result = lite_command(root, logs, film, "--detach")
+                let result = lite_command(root, logs, film, .Start)
                 look(root, published, shared, handle)
                 settle(shared, film, move result, handle)
             },
             .Stop { film } => {
                 look(root, published, shared, handle)
                 let running = std.sync.Shared.with_mutex(shared, { mut board => server.Board.lite_port(board, film).is_some() })
-                let result: std.Result<(), str> = if running { lite_command(root, logs, film, "--stop") } else { .Ok(()) }
+                let result: std.Result<(), str> = if running { lite_command(root, logs, film, .Stop) } else { .Ok(()) }
                 look(root, published, shared, handle)
                 settle(shared, film, move result, handle)
             },
@@ -272,7 +270,8 @@ priv fn scan(root: str, published: Published) -> server.Scan
     let bodies = std.tasks.par_map(ports.view_of(), { port => fetch("http://127.0.0.1:$port/api/film.json") })
     for i in 0..ports.len() {
         let port = ports[i]
-        let .Some(answer) = answering(bodies[i], port, films_dir) else { continue }
+        let .Some(body) = bodies[i].clone() else { continue }
+        let .Some(answer) = answering(body, port, films_dir) else { continue }
         let remote = urls.lookup(port) ?? ""
         let remote_answers = !remote.is_empty() && answers("${remote}api/film.json")
         seen.found.push(server.Found {
@@ -295,13 +294,14 @@ priv fn renders(mut warnings: Vec<str>) -> Vec<server.Job> needs { std.sys.Fs, s
         if std.sys.Fs.exists(queue)? {
             let entries = std.sys.Fs.list(queue)?
             for i in 0..entries.len() {
-                if entries[i].name.ends_with(".ticket") { tickets.push(read("$queue/${entries[i].name}")) }
+                if !entries[i].name.ends_with(".ticket") { continue }
+                if read("$queue/${entries[i].name}") is .Some(ticket) { tickets.push(ticket.clone()) }
             }
         }
     } catch {
         std.sys.IoError { kind, .. } => warnings.push("cannot read the render queue: $kind"),
     }
-    let holder = read(lock)
+    let holder = read(lock) ?? ""
     let alive: Set<u64> = Set.new()
     if owner_pid(holder) is .Some(pid) && running(pid) { let _ = alive.insert(pid) }
     for i in 0..tickets.len() {
@@ -320,11 +320,11 @@ priv fn running(pid: u64) -> bool needs { std.sys.Process } {
     }
 }
 
-/// Empty when the file is gone: a lock and its tickets come and go while we look.
-priv fn read(path: str) -> str needs { std.sys.Fs } {
-    try { std.sys.Fs.read_text(path)? } catch {
-        std.sys.IoError { .. } => "",
-        std.Malformed { .. } => "",
+/// `None` when the file is gone: a lock and its tickets come and go while we look.
+priv fn read(path: str) -> Option<str> needs { std.sys.Fs } {
+    try { .Some(std.sys.Fs.read_text(path)?) } catch {
+        std.sys.IoError { .. } => .None,
+        std.Malformed { .. } => .None,
     }
 }
 
@@ -344,7 +344,8 @@ priv fn output(program: str, args: [str], mut warnings: Vec<str>) -> str needs {
     }
 }
 
-pub fn fetch(url: str) -> str needs { http.Client } {
+/// The text `url` answers with, when it answers `200`.
+pub fn fetch(url: str) -> Option<str> needs { http.Client } {
     let request = http.ClientRequest.get(url).with_timeout(http.ClientTimeout {
         connect_ms: 1_000
         headers_ms: 2_000
@@ -353,9 +354,10 @@ pub fn fetch(url: str) -> str needs { http.Client } {
     })
     try {
         let response = http.Client.execute(request)?
-        if response.status == 200 { http.ClientResponse.text(response)? } else { "" }
+        if response.status == 200 { .Some(http.ClientResponse.text(response)?) } else { .None }
     } catch {
-        _ => "",
+        http.ClientError.Request { .. } => .None,
+        http.ClientError.Response { .. } => .None,
     }
 }
 
@@ -370,10 +372,14 @@ priv fn answers(url: str) -> bool needs { std.sys.Process } {
     }
 }
 
+@derive(Copy)
+priv enum LiteTask { Start, Stop }
+
 /// Runs `lite.mjs` for one film. It starts detached so the studio it leaves running is not part of
 /// this server's job and outlives it; its output goes to a file because a pipe would stay open.
-priv fn lite_command(root: str, logs: str, film: str, flag: str) -> std.Result<(), str> needs { std.sys.Fs, std.sys.Process } {
+priv fn lite_command(root: str, logs: str, film: str, task: LiteTask) -> std.Result<(), str> needs { std.sys.Fs, std.sys.Process } {
     let log = "$logs/studio-$film.log"
+    let flag = match task { .Start => "--detach", .Stop => "--stop" }
     let command = std.sys.command("bun")
     std.sys.arg(mut command, "$root/packages/live-studio/src/lite.mjs")
     std.sys.arg(mut command, flag)
@@ -390,7 +396,7 @@ priv fn lite_command(root: str, logs: str, film: str, flag: str) -> std.Result<(
         })?
         let exit = child.wait()?
         if succeeded(exit) { return .Ok(()) }
-        let text = read(log)
+        let text = read(log) ?? ""
         let lines = text.trim().split("\n")
         .Err(if lines.is_empty() { "lite.mjs $flag ended with $exit" } else { lines[lines.len() - 1].clone() })
     } catch {

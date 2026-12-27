@@ -1,8 +1,13 @@
 
 import type { ViewerRecord } from "./messages";
-import type { Kind } from "./session";
+import type { Kind, Opener } from "./session";
 
 const loader = (r: ViewerRecord) => r.preview?.loader ?? "";
+const surrounded = async (kind: Promise<{ open: Opener }>, options: { sky: boolean }) => {
+  const [{ open }, { inSurroundings }] = await Promise.all([kind, import("./surroundings")]);
+  return inSurroundings(open, options);
+};
+
 const PICTURE = /\.(png|jpe?g|webp|gif)$/i;
 
 export const KINDS: readonly Kind[] = [
@@ -10,7 +15,7 @@ export const KINDS: readonly Kind[] = [
     id: "character",
     surface: "stage",
     matches: (r) => (r.kind === "avatar" && Boolean(r.preview?.model)) || ["fbx-clip", "ual-clip", "dance", "character"].includes(loader(r)),
-    load: async () => (await import("./kinds/character")).open,
+    load: () => surrounded(import("./kinds/character"), { sky: true }),
   },
   {
     id: "camera",
@@ -22,25 +27,25 @@ export const KINDS: readonly Kind[] = [
     id: "prop",
     surface: "stage",
     matches: (r) => loader(r) === "film-prop",
-    load: async () => (await import("./kinds/prop")).open,
+    load: () => surrounded(import("./kinds/prop"), { sky: true }),
   },
   {
     id: "hdri",
     surface: "stage",
     matches: (r) => loader(r) === "hdri",
-    load: async () => (await import("./kinds/hdri")).open,
+    load: () => surrounded(import("./kinds/hdri"), { sky: false }),
   },
   {
     id: "model",
     surface: "stage",
     matches: (r) => loader(r) === "gltf",
-    load: async () => (await import("./kinds/model")).open,
+    load: () => surrounded(import("./kinds/model"), { sky: true }),
   },
   {
     id: "part",
     surface: "stage",
     matches: (r) => ["prop", "world-part"].includes(loader(r)),
-    load: async () => (await import("./kinds/part")).open,
+    load: () => surrounded(import("./kinds/part"), { sky: true }),
   },
   {
     id: "shader",
@@ -52,7 +57,7 @@ export const KINDS: readonly Kind[] = [
     id: "texture",
     surface: "stage",
     matches: (r) => r.kind === "texture" && PICTURE.test(r.file ?? ""),
-    load: async () => (await import("./kinds/texture")).open,
+    load: () => surrounded(import("./kinds/texture"), { sky: true }),
   },
   {
     id: "media",

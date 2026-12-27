@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { cpus, tmpdir, totalmem } from "node:os";
+import { cpus, homedir, tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 
@@ -27,6 +27,9 @@ export const SCREEN_HELP = `screen commands (PC: any window, page or native; the
 const HERE = import.meta.dir;
 const BIN = join(tmpdir(), "blood-bench-screen");
 const SESSION_SECONDS = 180;
+// What Blood itself builds with, see blood/cmd/mc/toolchain.blood.
+const CLANG = join(homedir(), "scoop/apps/llvm/current/bin/clang-cl.exe");
+const WINDOWS = join(process.env.LOCALAPPDATA ?? "", "xwin/winsysroot");
 
 export function build(name: "probe" | "fixture"): string {
   const source = join(HERE, `${name}.cpp`);
@@ -34,12 +37,10 @@ export function build(name: "probe" | "fixture"): string {
   const exe = join(BIN, `${name}-${hash}.exe`);
   if (existsSync(exe)) return exe;
   mkdirSync(BIN, { recursive: true });
-  const libs = ["d3d11", "dxgi", "pdh", "psapi", "winmm", "user32", "gdi32"].map((lib) => `-l${lib}`);
-  const built = spawnSync("g++", ["-std=c++17", "-O2", "-static", "-o", exe, source, ...libs], {
-    encoding: "utf8",
-    timeout: 180_000,
-  });
-  if (built.status !== 0) throw new Error(`g++ failed for ${name}.cpp:\n${built.stderr ?? built.error}`);
+  const libs = ["d3d11", "dxgi", "pdh", "psapi", "ole32", "winmm", "user32", "gdi32"].map((lib) => `${lib}.lib`);
+  const flags = ["/nologo", "/std:c++17", "/O2", "/EHsc", "/MT", "-fuse-ld=lld", "/winsysroot", WINDOWS, `/Fo${exe}.obj`, `/Fe${exe}`];
+  const built = spawnSync(CLANG, [...flags, source, "/link", ...libs], { encoding: "utf8", timeout: 180_000 });
+  if (built.status !== 0) throw new Error(`clang-cl failed for ${name}.cpp:\n${built.stderr ?? built.error}`);
   return exe;
 }
 
@@ -116,7 +117,7 @@ async function refs(target: ScreenTarget, waitMs: number, minIdle: number) {
       return [`snapshot ${box} ${waitMs} ${refPath(target, name)}`, whole];
     }
     if (line.startsWith("click ")) return [line.split(" ").slice(0, 3).join(" "), "sleep 500"];
-    return /^(scroll|idle|mem) /.test(line) ? [] : [line];
+    return /^(scroll|idle|mem|listen|heard)\b/.test(line) ? [] : [line];
   });
   const result = await probe(plan, minIdle, 0);
   removeProfile(profileDir);

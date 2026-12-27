@@ -19,6 +19,7 @@ priv fn open_app(args: Args, config: catalog.Config) -> server.App needs { std.s
             repo: config.repo.clone()
             assets: server.load_assets(args.dir)?
             pictures: config.pictures.clone()
+            pulse: alive_server.Pulse.of("${config.repo}/favorites", ["${config.repo}/favorites/notes.jsonl", "${config.repo}/favorites/default.json"])
         }
     } catch {
         std.sys.IoError { kind, path, .. } => fail Stop { message: "cannot read $path: $kind (build the app first)" },
@@ -33,8 +34,8 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, http.HostLookup, st
         std.sys.IoError { kind, .. } => fail Stop { message: "cannot create $logs: $kind" },
     }
     let app = open_app(args, config)?
-    // The cache as it is, so the server answers at once; the watcher reads what changed since.
-    let library = catalog.open_with(config.clone(), .Cached) catch {
+    // What is cached, so that the server answers at once; the watcher reads the rest.
+    let library = catalog.open_with(config.clone(), .Held) catch {
         catalog.Failed { message } => fail Stop { message: message.clone() }
     }
     let pipe = http.PipeConfig {
@@ -54,7 +55,7 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, http.HostLookup, st
 
 /// Serves until Ctrl+C, with its background tasks beside the request loop.
 priv fn run(port: u16, move config: catalog.Config, move app: server.App, move library: catalog.Catalog)
-    needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, http.HostLookup, http.SseHub, http.Ticker, http.WorkerLane, http.PipeLane, http.Client }
+    needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, http.SseHub, http.Ticker, http.WorkerLane, http.PipeLane, http.Client }
     fails { Stop }
 {
     let (listener, handle) = try {

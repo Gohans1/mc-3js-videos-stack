@@ -6,6 +6,7 @@ Package {
     deps: [
         Dep { name: "protocol", source: .Path { path: "../protocol" } },
         Dep { name: "catalog", source: .Path { path: "../catalog" } },
+        Dep { name: "alive_server", source: .Path { path: "../../../blood/lib/alive_server" } },
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
         Dep { name: "watch", source: .Blood, caps: [.Clock, .Env, .Fs], allow_ffi: true },
     ]

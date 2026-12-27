@@ -15,16 +15,21 @@ pub struct Selected {
     /// Its place in the results; `.None` when it came from an address.
     pub at: Option<u64> = .None
     pub detail: Option<protocol.Detail> = .None
-    /// The note as typed; saved a moment after the last key.
-    pub draft: str = ""
-    pub dirty: bool = false
 }
 
-/// What someone attached to the item, here or elsewhere. A note being typed is not overwritten.
+/// Which way an arrow key goes in the grid.
+@derive(Copy, Eq)
+pub enum Way {
+    Left
+    Right
+    Up
+    Down
+}
+
+/// What someone attached to the item, here or elsewhere.
 priv fn Selected.mark(mut s: app.Selected, mine: protocol.Mine) {
     s.row.favorite = !mine.lists.is_empty()
     s.row.note = mine.note.clone()
-    if !s.dirty { s.draft = mine.note.clone() }
 }
 
 pub struct Model {
@@ -35,10 +40,24 @@ pub struct Model {
     pub rows: app.Rows = app.Rows {}
     pub scroll: f32 = 0.0
     pub selected: Option<app.Selected> = .None
+    pub favorites: u64 = 0
+    pub noted: u64 = 0
+    /// The server still reads some kinds of items for the first time; the others work.
+    pub reading: bool = false
+    /// Every folder chip is shown, not only the first rows of them.
+    pub more_chips: bool = false
     pub drawer: bool = false
-    pub status: str = "offline"
-    /// The clipboard took the text a moment ago.
+    /// What went wrong, while it is; empty when all is well.
+    pub trouble: str = ""
+    /// Whether the server can write, and the notes it does not have yet.
+    pub desk: alive.Desk = alive.Desk.new()
+    /// The clipboard took the text named by `copy_of` a moment ago.
     pub copied: bool = false
+    pub copy_of: str = ""
+    /// The card the arrow keys left from last.
+    pub cursor: u64 = 0
+    /// How wide the host's letters are.
+    pub fonts: app.Fonts = app.Fonts.segoe()
     /// Scopes visited: a new one is a new list, which fades in.
     pub visits: u64 = 0
     /// The window, as `plan` last saw it.
@@ -52,6 +71,20 @@ pub struct Model {
     /// Web slots whose content the host already shows beneath the surface, so they need no placeholder.
     pub live: Set<u32> = Set.new()
     pub native: bool = false
+    /// The sound of the open item, where the host plays it itself.
+    pub sound: Option<app.Sound> = .None
+    /// From 0 to 1, for every sound from now on.
+    pub volume: f32 = 1.0
+    /// Dark until the person chooses light; the host keeps the choice on this device.
+    pub light: bool = false
+    /// The note a person copies to let go of it.
+    pub rescuing: str = ""
+    /// What `tell_changes` told last.
+    priv told_title: str = ""
+    priv told_alarm: str = ""
+    priv told_news: str = ""
+    /// The colours changed in this very moment: nothing glides from the old ones to the new.
+    pub changing_look: bool = false
     priv edits: u64 = 0
     priv copies: u64 = 0
 }
@@ -66,21 +99,45 @@ pub enum Msg {
     /// Viewport heights to move by.
     Pages(f32)
     Pick(app.Scope)
+    /// Shows or hides what is inside a folder of the sidebar.
+    Fold(str)
+    MoreChips
     Query(str)
+    /// The same words, in every folder.
+    SearchEverywhere
     Open(u64)
     CloseDetail
-    Neighbor(bool)
-    /// One row of cards down or up: the open item moves, or else the grid.
-    Row(bool)
+    /// The next card that way: the open item changes, or the keyboard moves on from the card given.
+    Go { way: app.Way, from: Option<u64> = .None }
     FocusSearch
+    /// Puts the keyboard on the card at the cursor.
+    FocusCard
     ToggleFavorite
     Note(str)
     /// Sent a moment after a `Note`; only the newest one saves.
     SaveNote(u64)
-    Copy(str)
+    /// Which of two versions of the open item's note stays.
+    ChooseNote(alive.Choice)
+    /// Copies a note whose item is gone, and lets go of it once the clipboard has it.
+    Rescue(str)
+    CloseTrouble
+    /// Opens the item of that id.
+    Show(str)
+    /// Puts `text` on the clipboard; `of` names the button that says so.
+    Copy { of: str, text: str }
+    Visit(str)
     /// Sent a moment after a `Copy`; only the newest one puts the button back.
     CopyShown(u64)
+    TogglePlay
+    /// A place in the open sound, from 0 to 1.
+    SeekTo(f32)
+    /// Forwards, or backwards below 0, by a part of the open sound.
+    SeekBy(f32)
+    Volume(f32)
     ToggleDrawer
+    ToggleLight
+    /// Sent a moment after a `ToggleLight`.
+    LookShown
     Dismiss
 }
 
@@ -89,7 +146,8 @@ pub enum Msg {
 /// Variants have named fields: a positional payload would be `{"Route":{"0":..}}` in JSON.
 @derive(std.Json)
 pub enum Inbound {
-    Folders { tree: Vec<protocol.Node> }
+    /// `reading` while the server still reads some of them for the first time.
+    Folders { tree: Vec<protocol.Node>, favorites: u64, noted: u64, reading: bool }
     Rows { generation: u64, offset: u64, total: u64, items: Vec<protocol.Row> }
     RowsFailed { generation: u64, offset: u64 }
     Item { detail: protocol.Detail }
@@ -97,8 +155,35 @@ pub enum Inbound {
     /// The catalog on the server is newer than what is shown.
     Changed
     Route { path: str }
-    Status { text: str }
+    /// What went wrong, or an empty text once it is over.
+    Trouble { text: str }
+    /// For `alive`; `now` is the time on the person's wall, in milliseconds. `Tick` comes every
+    /// `alive.TICK_MS`, `Woke` when the page is seen again, `Heard` or `Missed` answers an `Ask`.
+    Tick { now: i64 }
+    Woke { now: i64 }
+    Heard { now: i64, beat: alive.Beat }
+    Missed { now: i64 }
+    /// What an earlier `Keep` stored and nobody saved.
+    Restored { draft: str }
+    /// A `SetNote` with no answer, refused with a reason, written on another version, or for an item
+    /// that is gone. One that worked is an `Item`.
+    NoteLost { uid: str }
+    NoteRefused { uid: str, why: str }
+    NoteChanged { uid: str, theirs: str }
+    NoteGone { uid: str }
+    /// `why` is empty when nothing answered.
+    FavoriteFailed { uid: str, favorite: bool, why: str }
+    /// The state of the sound that an earlier `PlaySound` began; times in seconds.
+    Sound { playing: bool, time: f32, duration: f32 }
+    SoundFailed { why: str }
+    /// How loud each of `app.WAVE` equal parts of it is, from 0 to 1.
+    Wave { uid: str, peaks: Vec<f32> }
     Copied
+    /// What an earlier `KeepLook` stored.
+    Look { light: bool }
+    /// The advances of the host's interface font at one point, from the space to the tilde, in its
+    /// regular and its semibold weight.
+    Fonts { regular: Vec<f32>, semibold: Vec<f32> }
 }
 
 /// Work only the host can do: the app itself does no I/O.
@@ -110,9 +195,27 @@ pub enum Effect {
     Open { uid: str }
     Closed
     SetFavorite { uid: str, favorite: bool }
-    SetNote { uid: str, note: str }
+    SetNote { uid: str, base: str, note: str }
+    /// Read `GET /api/alive` within `alive.ANSWER_WITHIN_MS`.
+    Ask
+    /// Store `draft` on this device under `id`, or remove it when it is empty.
+    Keep { id: str, draft: str }
+    /// Store on this device which colours the person chose, and use them outside the app's surface too.
+    KeepLook { light: bool }
+    /// Only for a native host: play `file`, a path or a web address, from its start, round and round,
+    /// in place of the sound before. Answer with `Sound` or `SoundFailed`, and with `Wave`.
+    PlaySound { uid: str, file: str, volume: f32 }
+    /// `seek` in seconds from the start; without it, it stays where it is.
+    SetSound { playing: bool, seek: Option<f32>, volume: f32 }
+    StopSound
     Copy { text: str }
+    /// Open a web page outside the app.
+    Visit { url: str }
     Address { path: str }
+    /// What the window or the tab is called.
+    Title { text: str }
+    /// For whoever hears the screen instead of seeing it. `urgent` interrupts.
+    Announce { text: str, urgent: bool }
 }
 
 pub fn address(scope: app.Scope) -> str {
@@ -124,10 +227,34 @@ pub fn address(scope: app.Scope) -> str {
     }
 }
 
+/// Names the window after what is open, and says aloud what changed without anybody's doing.
+priv fn tell_changes(mut model: app.Model) {
+    let title = app.scope_title(model.scope)
+    if model.selected is .Some(open) && !open.row.title.is_empty() { title = open.row.title.clone() }
+    if title != model.told_title {
+        model.outbox.push(.Title { text: "$title – Blood Studio" })
+        model.told_title = move title
+    }
+    let alarm = ""
+    if model.desk.notice() is .Some(notice) { alarm = notice.title.clone() }
+    if alarm != model.told_alarm {
+        let text = if alarm.is_empty() { "Connected. Writing is open again." } else { alarm.clone() }
+        model.outbox.push(.Announce { text, urgent: !alarm.is_empty() })
+        model.told_alarm = move alarm
+    }
+    let news = if !model.trouble.is_empty() { model.trouble.clone() } else if model.copied { "Copied" } else if !model.query.is_empty() && model.rows.known { "${app.counted(model.rows.total)} found" } else { "" }
+    if news.is_empty() && model.selected is .Some(open) { if model.desk.stage(open.row.uid) == .Saved { news = "Note saved" } }
+    if news != model.told_news {
+        if !news.is_empty() { model.outbox.push(.Announce { text: news.clone(), urgent: false }) }
+        model.told_news = move news
+    }
+}
+
 /// Asks for the rows a window of this size shows and does not have. Hosts call it after every turn.
 pub fn plan(mut model: app.Model, width: f32, height: f32) {
     model.width = width
     model.height = height
+    tell_changes(mut model)
     let grid = app.grid_in(model, width, height)
     if model.rows.known { model.scroll = grid.scroll }
     let (path, fav, noted) = match model.scope {
@@ -169,9 +296,8 @@ priv fn hold(mut model: app.Model, at: u64, before: app.Grid) {
 priv fn reveal(mut model: app.Model, at: u64) {
     let grid = grid_now(model)
     let top = (at / grid.cols).to_f32() * grid.row_h
-    let view_h = model.height - app.HEADER_H
     if top < model.scroll { model.scroll = top }
-    if top + grid.row_h > model.scroll + view_h { model.scroll = top + grid.row_h - view_h }
+    if top + grid.row_h > model.scroll + grid.view_h { model.scroll = top + grid.row_h - grid.view_h }
 }
 
 /// Edits the open item, if there is one.
@@ -183,15 +309,28 @@ priv fn change(mut model: app.Model, edit: |mut app.Selected|) {
     }
 }
 
-priv fn save_note(mut model: app.Model) {
-    if !(model.selected is .Some(open) && open.dirty) { return }
-    change(mut model, |mut selected| {
-        selected.dirty = false
-        selected.row.note = selected.draft.clone()
-    })
+priv fn show(mut model: app.Model, move row: protocol.Row, at: Option<u64>) { model.selected = .Some(app.Selected { row, at }) }
+
+/// New rows may hold the open item at another place, or not at all.
+priv fn place_open(mut model: app.Model, renewed: bool) {
     let .Some(open) = model.selected else { return }
-    model.rows.mark(open.row.uid, open.row.favorite, open.row.note)
-    model.outbox.push(.SetNote { uid: open.row.uid.clone(), note: open.row.note.clone() })
+    let at = model.rows.find(open.row.uid)
+    // On a page that is not loaded nothing contradicts where it was.
+    if at.is_none() && !renewed {
+        if open.at is .Some(was) {
+            if was < model.rows.total && model.rows.at(was).is_none() { return }
+        }
+    }
+    change(mut model, |mut selected| { selected.at = at })
+    if at is .Some(place) { model.cursor = place }
+}
+
+/// Before another item opens, or none.
+priv fn leave(mut model: app.Model) {
+    send_note(mut model)
+    if model.sound.is_none() { return }
+    model.sound = .None
+    model.outbox.push(.StopSound)
 }
 
 priv fn select(mut model: app.Model, at: u64) {
@@ -199,18 +338,18 @@ priv fn select(mut model: app.Model, at: u64) {
         .Some(row) => row.to_owned()
         .None => return
     }
-    save_note(mut model)
+    leave(mut model)
     let before = grid_now(model)
     model.outbox.push(.Open { uid: row.uid.clone() })
     model.outbox.push(.Address { path: "item/${row.uid}" })
-    let draft = row.note.clone()
-    model.selected = .Some(app.Selected { row, at: .Some(at), draft })
+    model.cursor = at
+    show(mut model, row, .Some(at))
     hold(mut model, at, before)
 }
 
 priv fn close(mut model: app.Model) {
     if model.selected.is_none() { return }
-    save_note(mut model)
+    leave(mut model)
     let before = grid_now(model)
     let at = if model.selected is .Some(selected) { selected.at } else { Option<u64>.None }
     model.selected = .None
@@ -218,15 +357,37 @@ priv fn close(mut model: app.Model) {
     model.outbox.push(.Closed)
 }
 
-priv fn select_neighbor(mut model: app.Model, forward: bool, by: u64) {
-    let .Some(selected) = model.selected else { return }
-    let next = match selected.at {
-        .Some(at) => if forward { at + by } else if at >= by { at - by } else { at }
-        .None => 0
+/// The card one step `way` from `at`, when there is one.
+priv fn beside(model: app.Model, at: u64, way: app.Way) -> Option<u64> {
+    let cols = grid_now(model).cols
+    let next = match way {
+        .Right => at + 1
+        .Down => at + cols
+        .Left => if at >= 1 { at - 1 } else { return .None }
+        .Up => if at >= cols { at - cols } else { return .None }
     }
-    if next >= model.rows.total || selected.at == .Some(next) { return }
-    select(mut model, next)
-    reveal(mut model, next)
+    if next < model.rows.total { .Some(next) } else { .None }
+}
+
+/// The first card whose top is in view.
+priv fn first_seen(model: app.Model) -> u64 {
+    let grid = grid_now(model)
+    let row = if grid.top < 0.0 { grid.anchor + 1 } else { grid.anchor }
+    std.num.min(row * grid.cols, std.num.max(model.rows.total, 1) - 1)
+}
+
+priv fn go(mut model: app.Model, way: app.Way, from: Option<u64>) {
+    if model.rows.total == 0 { return }
+    if model.selected is .Some(selected) {
+        let next = if selected.at is .Some(at) { app.beside(model, at, way) } else { Option<u64>.Some(0) }
+        if next is .Some(at) {
+            select(mut model, at)
+            reveal(mut model, at)
+        }
+        return
+    }
+    model.cursor = if from is .Some(at) { app.beside(model, at, way) ?? at } else { app.first_seen(model) }
+    reveal(mut model, model.cursor)
 }
 
 priv fn pick(mut model: app.Model, move scope: app.Scope) {
@@ -240,6 +401,8 @@ priv fn pick(mut model: app.Model, move scope: app.Scope) {
     model.query = ""
     model.visits += 1
     model.drawer = false
+    model.more_chips = false
+    model.cursor = 0
     restart(mut model)
 }
 
@@ -251,7 +414,7 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
         }
         .ScrollTo(ratio) => { model.scroll = grid_now(model).max_scroll * std.num.clamp(ratio, 0.0, 1.0) }
         .Pages(count) => {
-            model.scroll += count * (model.height - app.HEADER_H) * 0.9
+            model.scroll += count * grid_now(model).view_h * 0.9
             model.scroll = grid_now(model).scroll
         }
         .Pick(scope) => {
@@ -261,44 +424,78 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
         }
         .Query(query) => {
             model.query = move query
-            restart(mut model)
+            model.scroll = 0.0
+            model.cursor = 0
+            model.rows.replace()
         }
+        .SearchEverywhere => {
+            let words = model.query.clone()
+            app.update(mut model, .Pick(.All))
+            app.update(mut model, .Query(words))
+        }
+        .Fold(path) => if !model.open.remove(path) { let _ = model.open.insert(path) }
+        .MoreChips => { model.more_chips = true }
         .Open(at) => select(mut model, at)
         .CloseDetail => {
             close(mut model)
             model.outbox.push(.Address { path: app.address(model.scope) })
         }
-        .Neighbor(forward) => select_neighbor(mut model, forward, 1)
-        .Row(forward) => {
-            let grid = grid_now(model)
-            if model.selected.is_some() {
-                select_neighbor(mut model, forward, grid.cols)
-            } else {
-                model.scroll += if forward { grid.row_h } else { -grid.row_h }
-                model.scroll = grid_now(model).scroll
-            }
-        }
-        .FocusSearch => {}
+        .Go { way, from } => app.go(mut model, way, from)
+        .FocusSearch | .FocusCard => {}
         .ToggleFavorite => {
+            if !model.desk.can_write() { return }
             change(mut model, |mut selected| { selected.row.favorite = !selected.row.favorite })
             let .Some(open) = model.selected else { return }
-            model.rows.mark(open.row.uid, open.row.favorite, open.row.note)
+            model.rows.star(open.row.uid, open.row.favorite)
             model.outbox.push(.SetFavorite { uid: open.row.uid.clone(), favorite: open.row.favorite })
         }
         .Note(text) => {
-            change(mut model, |mut selected| {
-                selected.draft = text.clone()
-                selected.dirty = true
-            })
+            write_note(mut model, text)
             model.edits += 1
         }
-        .SaveNote(edit) => if edit == model.edits { save_note(mut model) }
-        .Copy(text) => {
+        .ChooseNote(choice) => {
+            let .Some(open) = model.selected else { return }
+            let uid = open.row.uid.clone()
+            model.desk.choose(uid, choice, " / ")
+            keep(mut model, uid)
+            send_note(mut model)
+        }
+        .Rescue(uid) => {
+            let text = model.desk.text(uid) ?? ""
+            model.rescuing = uid.clone()
+            app.update(mut model, .Copy { of: "rescued", text })
+        }
+        .CloseTrouble => { model.trouble = "" }
+        .Show(uid) => {
+            open_address(mut model, "item/$uid")
+            model.outbox.push(.Address { path: "item/$uid" })
+        }
+        .SaveNote(edit) => if edit == model.edits { send_note(mut model) }
+        .Copy { of, text } => {
             model.copies += 1
+            model.copied = false
+            model.copy_of = move of
             model.outbox.push(.Copy { text })
         }
+        .Visit(url) => { if url.starts_with("http") { model.outbox.push(.Visit { url }) } }
         .CopyShown(copy) => if copy == model.copies { model.copied = false }
+        .TogglePlay => steer(mut model, |mut sound| {
+            sound.playing = !sound.playing
+            Option<f32>.None
+        })
+        .SeekTo(ratio) => steer(mut model, |mut sound| Option<f32>.Some(ratio * sound.duration))
+        .SeekBy(part) => steer(mut model, |mut sound| Option<f32>.Some(sound.time + part * sound.duration))
+        .Volume(volume) => {
+            model.volume = std.num.clamp(volume, 0.0, 1.0)
+            steer(mut model, |mut _sound| Option<f32>.None)
+        }
         .ToggleDrawer => { model.drawer = !model.drawer }
+        .ToggleLight => {
+            model.light = !model.light
+            model.changing_look = true
+            model.outbox.push(.KeepLook { light: model.light })
+        }
+        .LookShown => { model.changing_look = false }
         .Dismiss => {
             if model.drawer {
                 model.drawer = false
@@ -313,15 +510,26 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
 
 const SAVE_AFTER_MS: i64 = 600
 const COPIED_FOR_MS: i64 = 1600
+/// A few frames.
+const LOOK_SHOWN_AFTER_MS: i64 = 60
 
 /// `update` with the timers it needs: what a host passes to its window.
 pub fn step(mut model: app.Model, move msg: app.Msg, mut cmds: ui.Cmds<app.Msg>) {
     let typing = msg is .Note(_)
-    let copying = msg is .Copy(_)
+    let copying = msg is .Copy { .. }
     let searching = msg is .FocusSearch
+    let dressing = msg is .ToggleLight
+    let landing = msg is .FocusCard
+    let going = msg is .Go { from: .Some(_), .. } || msg is .Go { .. } && model.selected.is_none()
+    let was_open = model.selected.is_some()
     app.update(mut model, move msg)
     if typing { cmds.after(std.time.millis(SAVE_AFTER_MS), .SaveNote(model.edits)) }
+    if dressing { cmds.after(std.time.millis(LOOK_SHOWN_AFTER_MS), .LookShown) }
     if searching { cmds.focus(app.search_field()) }
+    if landing { cmds.focus(app.card_id(model, model.cursor)) }
+    // The keyboard goes to the card it moved to, and stays on a card that the panel moves to another
+    // row by coming or going. That card has to be drawn first.
+    if model.rows.total > 0 && (going || was_open != model.selected.is_some()) { cmds.after(std.time.millis(1), .FocusCard) }
     if copying { cmds.after(std.time.millis(COPIED_FOR_MS), .CopyShown(model.copies)) }
 }
 
@@ -329,9 +537,14 @@ priv fn open_address(mut model: app.Model, path: str) {
     if path.starts_with("item/") {
         let uid = path[5..].clone()
         if model.selected is .Some(selected) && selected.row.uid == uid { return }
-        save_note(mut model)
+        if model.rows.find(uid) is .Some(at) {
+            select(mut model, at)
+            reveal(mut model, at)
+            return
+        }
+        leave(mut model)
         model.outbox.push(.Open { uid: uid.clone() })
-        model.selected = .Some(app.Selected { row: protocol.Row { uid, kind: "", path: "", title: "" } })
+        show(mut model, protocol.Row { uid, kind: "", path: "", title: "" }, .None)
         return
     }
     close(mut model)
@@ -347,27 +560,105 @@ priv fn open_address(mut model: app.Model, path: str) {
     if model.scope != scope { pick(mut model, scope) }
 }
 
+/// `receive` for a host. False when the screen stays as it is: a sign of life every second must not
+/// draw anything.
+pub fn hear(mut model: app.Model, move inbound: app.Inbound) -> bool {
+    let quiet = inbound is .Tick { .. } || inbound is .Woke { .. } || inbound is .Heard { .. } || inbound is .Missed { .. }
+    let before: Option<alive.Notice> = if quiet { model.desk.notice() } else { .None }
+    let before_sound = model.sound.clone()
+    if inbound is .Sound { .. } {
+        app.receive(mut model, move inbound)
+        return model.sound != before_sound
+    }
+    app.receive(mut model, move inbound)
+    !quiet || model.desk.notice() != before
+}
+
 pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
     match move inbound {
-        .Folders { tree } => { model.folders = app.folders_of(tree) }
-        .Rows { generation, offset, total, items } => { let _ = model.rows.take(generation, offset, total, items) }
+        .Folders { tree, favorites, noted, reading } => {
+            model.reading = reading
+            model.folders = app.folders_of(tree)
+            model.favorites = favorites
+            model.noted = noted
+        }
+        .Rows { generation, offset, total, items } => {
+            let renewed = model.rows.is_outdated()
+            if model.rows.take(generation, offset, total, items) { place_open(mut model, renewed) }
+        }
         .RowsFailed { generation, offset } => model.rows.failed(generation, offset)
-        .Item { detail } => change(mut model, |mut selected| {
-            if selected.row.uid != detail.record.uid { return }
-            selected.row.kind = detail.record.kind.clone()
-            selected.row.path = detail.record.path.clone()
-            selected.row.title = detail.record.title.clone()
-            selected.row.picture = detail.picture.clone()
-            selected.mark(detail.mine)
-            selected.detail = .Some(detail.clone())
-        })
+        .Item { detail } => {
+            model.rows.mark(detail.record.uid, !detail.mine.lists.is_empty(), detail.mine.note)
+            note_seen(mut model, detail.record.uid, detail.mine.note)
+            change(mut model, |mut selected| {
+                if selected.row.uid != detail.record.uid { return }
+                selected.row.kind = detail.record.kind.clone()
+                selected.row.path = detail.record.path.clone()
+                selected.row.title = detail.record.title.clone()
+                selected.row.picture = detail.picture.clone()
+                selected.row.audio = !detail.record.preview.audio.is_empty()
+                selected.row.video = !detail.record.preview.video.is_empty()
+                selected.mark(detail.mine)
+                selected.detail = .Some(detail.clone())
+            })
+            play_open(mut model)
+        }
         .Marked { uid, mine } => {
             change(mut model, |mut selected| { if selected.row.uid == uid { selected.mark(mine) } })
             model.rows.mark(uid, !mine.lists.is_empty(), mine.note)
+            note_seen(mut model, uid, mine.note)
         }
         .Changed => model.rows.expire()
         .Route { path } => open_address(mut model, path)
-        .Status { text } => { model.status = move text }
-        .Copied => { model.copied = true }
+        .Trouble { text } => { model.trouble = move text }
+        .Tick { now } => {
+            if model.desk.line.tick(now) { model.outbox.push(.Ask) }
+            send_due(mut model)
+        }
+        .Woke { now } => if model.desk.line.wake(now) { model.outbox.push(.Ask) }
+        .Heard { now, beat } => {
+            // What was asked for while nothing answered.
+            if model.desk.line.state == .Lost {
+                if model.selected is .Some(open) { if open.detail.is_none() { model.outbox.push(.Open { uid: open.row.uid.clone() }) } }
+            }
+            model.desk.line.heard(now, beat)
+            send_due(mut model)
+        }
+        .Missed { now } => if model.desk.line.missed(now) { model.outbox.push(.Ask) }
+        .Restored { draft } => model.desk.restore(draft)
+        .NoteLost { uid } => model.desk.lost(uid)
+        .NoteRefused { uid, why } => model.desk.refused(uid, why)
+        .NoteChanged { uid, theirs } => {
+            model.desk.changed(uid, theirs)
+            change(mut model, |mut selected| { if selected.row.uid == uid { selected.row.note = theirs.clone() } })
+        }
+        .NoteGone { uid } => model.desk.orphaned(uid)
+        .FavoriteFailed { uid, favorite, why } => {
+            let known = Option<bool>.None
+            if model.selected is .Some(open) && open.row.uid == uid && open.detail is .Some(detail) { known = .Some(!detail.mine.lists.is_empty()) }
+            let was = known ?? !favorite
+            change(mut model, |mut selected| { if selected.row.uid == uid { selected.row.favorite = was } })
+            model.rows.star(uid, was)
+            if !why.is_empty() { model.desk.line.refuse(why) }
+        }
+        .Sound { playing, time, duration } => sound_now(mut model, playing, time, duration)
+        .SoundFailed { why } => {
+            if model.sound is .Some(sound) { model.sound = .Some(app.Sound { playing: false, trouble: why, ..sound }) }
+        }
+        .Wave { uid, peaks } => {
+            if model.sound is .Some(sound) && sound.uid == uid { model.sound = .Some(app.Sound { peaks, ..sound }) }
+        }
+        .Copied => {
+            model.copied = true
+            if model.copy_of != "rescued" || model.rescuing.is_empty() { return }
+            let uid = std.mem.take(mut model.rescuing)
+            model.desk.forget(uid)
+            keep(mut model, uid)
+        }
+        .Look { light } => { model.light = light }
+        .Fonts { regular, semibold } => {
+            if regular.len() == 95 { model.fonts.regular.ascii = move regular }
+            if semibold.len() == 95 { model.fonts.semibold.ascii = move semibold }
+        }
     }
 }

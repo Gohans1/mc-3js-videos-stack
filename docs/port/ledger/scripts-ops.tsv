@@ -4,6 +4,18 @@ path	disposition	state	note
 .gitattributes	data	done	
 .gitignore	data	done	
 .oxlintrc.json	data	done	
+blood/cmd/films_commands/films_commands_tests.blood	blood	done	
+blood/cmd/films_commands/main.blood	blood	done	
+blood/cmd/films_commands/moved.blood	blood	done	
+blood/cmd/films_commands/package.blood	blood	done	
+blood/cmd/new_film/main.blood	blood	done	
+blood/cmd/new_film/make.blood	blood	done	
+blood/cmd/new_film/new_film_tests.blood	blood	done	
+blood/cmd/new_film/package.blood	blood	done	
+blood/cmd/pace/main.blood	blood	done	
+blood/cmd/pace/pace_tests.blood	blood	done	
+blood/cmd/pace/package.blood	blood	done	
+blood/cmd/pace/report.blood	blood	done	
 bun.lock	data	done	
 bunfig.toml	data	done	
 codegraph.json	data	done	
@@ -20,7 +32,6 @@ scripts/lint/oxlint-comments-extract.mjs	ts-host	done	the rule that hands commen
 scripts/lint/oxlint-no-comments.mjs	ts-host	done	the comment ratchet rule: oxlint imports it as a JavaScript module and calls create() for each file
 scripts/lint/oxlint-test-guard.mjs	ts-host	done	the mc-test rules: oxlint imports it as a JavaScript module and calls create() for each file
 scripts/lint/test-ratchet.json	data	done	
-scripts/new_film.ts	blood	todo	leave out --template film
 scripts/pack_vault.mjs	blood	todo	leave out the Minecraft archives
 scripts/review/deliver.py	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/review/frame_metrics.py	blood	todo	
@@ -59,7 +70,6 @@ scripts/test/fresh-machine-installers.test.ts	blood	todo
 scripts/test/fresh-machine-setup.test.ts	blood	todo	keep the real-film profile only
 scripts/test/gemini-video-input.test.ts	blood	todo	
 scripts/test/mengto-scripts-upgrades.test.mjs	blood	todo	
-scripts/test/new-film-ratio.test.mjs	blood	todo	leave out --template film and mc-assets
 scripts/test/pace.test.ts	blood	todo	
 scripts/test/qc-lighting.test.ts	blood	todo	
 scripts/test/qc.test.mjs	blood	todo	

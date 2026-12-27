@@ -1,8 +1,56 @@
 path	was	replaced by	note
+blood-issues/test-hides-error-value.md	docs		a draft that a posted issue covers
+blood-issues/wav-missing-pad-byte.md	docs		a draft that a posted issue covers
+blood-issues/wav-streamed-size.md	docs		a draft that a posted issue covers
 packages/blood-studio/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio`
 packages/blood-studio/desktop/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio --desktop`
 packages/blood-studio/package.lock	data	package.lock	one lock for the whole repository
+packages/blood-studio/perf/screen/targets/react-chrome.ts	blood		measured the React page, which is gone; its numbers stay in perf/baseline/run1
+packages/blood-studio/perf/targets/react-slowed.ts	blood		measured the React page, which is gone; its numbers stay in perf/baseline/run1
+packages/blood-studio/perf/targets/react.ts	blood		measured the React page, which is gone; its numbers stay in perf/baseline/run1
 packages/blood-studio/workspace.blood	blood	workspace.blood	Blood Studio is a member of the one workspace
+packages/camera-lab/.gitignore	data		the page is no longer built
+packages/camera-lab/cloudflare.config.ts	ts-host		the page is no longer built
+packages/camera-lab/index.html	blood	packages/blood-studio/app	
+packages/camera-lab/public/_headers	data		the page is no longer built
+packages/camera-lab/public/icon.svg	data		the page is no longer built
+packages/camera-lab/public/llms.txt	data	CAPABILITIES.md	its Blood Studio row
+packages/camera-lab/public/manifest.webmanifest	data		the page is no longer built
+packages/camera-lab/scripts/bake-dances.ts	blood	packages/camera-lab/blood/cmd/bake_dances.blood	
+packages/camera-lab/scripts/render-thumbs.ts	blood	packages/blood-studio/tools/pictures/run.ts	it draws every item that has no picture
+packages/camera-lab/scripts/serve-dist.ts	blood	packages/blood-studio/server	
+packages/camera-lab/scripts/sync-assets.ts	blood	packages/camera-lab/blood/cmd/sync_assets.blood	
+packages/camera-lab/src/App.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/agent.ts	blood	packages/blood-studio/web/agent.js	the page for agents: find_items, show_item, set_view, capture_view
+packages/camera-lab/src/catalogMeta.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/domains/registry.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/index.css	blood	packages/blood-studio/app	
+packages/camera-lab/src/main.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/thumbs.test.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/thumbs.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/AssetDetailStrip.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/AssetsPanel.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/CatalogPanel.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/DancesPanel.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/MobileParamDrawer.tsx	blood	packages/blood-studio/viewer/src/toolbar.ts	the sheets of the one viewer of Blood Studio, which is TypeScript because three.js is
+packages/camera-lab/src/ui/ParamControls.tsx	blood	packages/blood-studio/viewer/src/toolbar.ts	the sheets of the one viewer of Blood Studio, which is TypeScript because three.js is
+packages/camera-lab/src/ui/ScrubBar.tsx	blood	packages/blood-studio/viewer/src/transport.ts	the timeline of the one viewer, which is TypeScript because three.js is
+packages/camera-lab/src/ui/ShotCard.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/ShotGlyph.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/ShowcaseCard.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/SkyControls.tsx	blood	packages/blood-studio/viewer/src/surroundings.ts	sky and light of the one viewer, set on three.js objects
+packages/camera-lab/src/ui/StageViewport.tsx	blood	packages/blood-studio/viewer/src/surroundings.ts	flying
+packages/camera-lab/src/ui/TopBar.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/TopBarMoreMenu.tsx	blood	packages/blood-studio/viewer/src/toolbar.ts	the sheets of the one viewer of Blood Studio, which is TypeScript because three.js is
+packages/camera-lab/src/ui/ViewfinderHud.tsx	blood	packages/blood-studio/viewer/src/kinds/finder.ts	guides and focus of the one viewer, drawn over its three.js picture
+packages/camera-lab/src/ui/agent.test.ts	blood	packages/blood-studio/web/agent.test.js	tests of the page for agents
+packages/camera-lab/src/ui/aiCopy.ts	blood	packages/blood-studio/viewer/src/toolbar.ts	the sheets of the one viewer of Blood Studio, which is TypeScript because three.js is
+packages/camera-lab/src/ui/showcaseNav.test.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/testEngine.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/useLabHotkeys.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/urlState.ts	blood	packages/blood-studio/app	
+packages/camera-lab/start-hidden.vbs	blood		Blood Studio is the one app; the Studio Hub shortcut in the Windows Startup folder of the owner starts nothing any more
+packages/camera-lab/vite.config.ts	ts-host		the page is no longer built
 packages/live-studio/skills.mjs	blood	blood/cmd/skills/main.blood	`mc skills`
 packages/live-studio/test/skills.test.mjs	blood	blood/cmd/skills/skills_tests.blood	
 packages/script-desk/.gitignore	data		the owner dropped Script Desk on 2026-12-26
@@ -43,6 +91,7 @@ scripts/media/llama.py	blood	blood/cmd/media
 scripts/media/native.py	blood	blood/cmd/media	
 scripts/media/qc.py	blood	blood/cmd/media	
 scripts/media/sdk.py	blood	blood/cmd/media	
+scripts/new_film.ts	blood	blood/cmd/new_film	
 scripts/openfilm.mjs	blood	blood/cmd/openfilm_fetch/main.blood	
 scripts/openfilm/audio.mjs	blood	blood/cmd/openfilm_fetch/convert.blood	
 scripts/openfilm/fetch.mjs	blood	blood/cmd/openfilm_fetch/download.blood	
@@ -60,6 +109,7 @@ scripts/test/media-job.test.mjs	blood	blood/cmd/media/job.blood
 scripts/test/media-llama.test.mjs	blood	blood/cmd/media	
 scripts/test/media-ocr.test.mjs	blood	blood/cmd/media/ocr_tests.blood	
 scripts/test/media-tracking.test.mjs	blood	blood/cmd/media/tracking_tests.blood	
+scripts/test/new-film-ratio.test.mjs	blood	blood/cmd/new_film	
 scripts/test/openfilm-verify.test.mjs	blood	blood/cmd/openfilm_fetch/openfilm_fetch_tests.blood	
 scripts/test/semantic-eval.test.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
 scripts/timeline_fmt.py	blood	blood/cmd/timeline	

@@ -64,8 +64,9 @@ pub fn watch_task(
     stopping: std.sync.Shared<std.sync.Atomic<u64>>,
     handle: http.ServerHandle,
 ) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.os.Libc, std.sys.Stdio, http.SseHub } {
-    reload(config, library, [], handle)
-    draw_pictures(config)
+    let read = fill(config, library, stopping, handle)
+    // A program starts only when there is something to draw.
+    if reload(config, library, [], handle) || read { draw_pictures(config) }
     while !stopped(stopping) {
         try {
             watch_once(config, library, stopping, handle)?
@@ -82,20 +83,20 @@ pub fn stopped(stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> bool {
     std.sync.Shared.with(stopping, { flag => flag.load(.Relaxed) }) != 0
 }
 
-priv fn roots_of(config: catalog.Config, library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>) -> Vec<str> needs { std.sys.Fs } {
+priv fn roots_of(config: catalog.Config, library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } {
     let wanted: Vec<str> = []
     let watches = std.sync.Shared.with_mutex(library, { mut c => c.watches() })
     for i in 0..watches.len() { wanted.push(watches[i].path.clone()) }
     wanted.push("${config.repo}/favorites")
     wanted.push("${config.pictures}-index")
     try {
-        let films = std.sys.Fs.list("${config.repo}/films")?
+        let films = if std.sys.Fs.exists("${config.repo}/films")? { std.sys.Fs.list("${config.repo}/films")? } else { [] }
         for i in 0..films.len() {
             let notes = "${config.repo}/films/${films[i].name}/notes"
             if std.sys.Fs.exists(notes)? { wanted.push(move notes) }
         }
     } catch {
-        std.sys.IoError { .. } => {},
+        std.sys.IoError { .. } => std.sys.Stdio.eprintln("blood-studio: a film's folder did not open, so its notes are not watched")
     }
     outer_roots(wanted)
 }
@@ -132,7 +133,7 @@ priv fn watch_once(
             for i in 0..lost.len() {
                 if attached.lookup(lost[i].root_id) is .Some(root) { below.push(root.clone()) }
             }
-            reload(config, library, below, handle)
+            let _ = reload(config, library, below, handle)
         }
         if batch.is_empty() { continue }
         take_in(config, library, batch, handle)
@@ -182,26 +183,65 @@ priv fn take_in(
     }
     let sources = looked_at(library, paths)
     if !sources && !paths.contains(config.picture_index()) { return }
-    reload(config, library, paths.slice(0, std.num.min(paths.len(), PATHS_PER_EVENT)), handle)
+    let _ = reload(config, library, paths.slice(0, std.num.min(paths.len(), PATHS_PER_EVENT)), handle)
     if sources { draw_pictures(config) }
 }
 
+/// Reads the sources no cache has, one by one, and shows each as soon as it is there. One that
+/// fails is told and left out; the others go on.
+priv fn fill(
+    config: catalog.Config,
+    library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
+    stopping: std.sync.Shared<std.sync.Atomic<u64>>,
+    handle: http.ServerHandle,
+) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio, http.SseHub } {
+    let reader = catalog.open_with(config.clone(), .Held) catch {
+        catalog.Failed { message } => {
+            std.sys.Stdio.eprintln("blood-studio: $message")
+            return false
+        }
+    }
+    let wanted = reader.wanted()
+    for name in wanted {
+        if stopped(stopping) { return false }
+        let set = reader.read_source(name) catch {
+            catalog.Failed { message } => {
+                std.sys.Stdio.eprintln("blood-studio: $name: $message")
+                continue
+            }
+        }
+        let version: u64 = std.sync.Shared.with_mutex(library, { mut current =>
+            current.take(set.clone())
+            current.version()
+        })
+        server.announce(handle, "catalog", std.json.encode(CatalogEvent { version, paths: [] }))
+    }
+    !wanted.is_empty()
+}
+
 /// Builds the catalog again beside the one being served, reading only the sources that changed,
-/// then swaps it in: a slow source never holds up a request.
+/// then swaps it in: a slow source never holds up a request. Answers whether pictures are wanting.
 priv fn reload(
     config: catalog.Config,
     library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
     paths: [str],
     handle: http.ServerHandle,
-) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio, http.SseHub } {
+) -> bool needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio, http.SseHub } {
     try {
         let fresh = catalog.open_with(config.clone(), .Fresh)?
         let version = fresh.version()
+        let undrawn = fresh.undrawn() || !fresh.reread.is_empty()
+        // At the start the pages already show just this: nothing to tell them.
+        if paths.is_empty() && fresh.reread.is_empty() { return undrawn }
         std.sync.Shared.with_mutex(library, { mut current => std.mem.swap(mut current, mut fresh) })
         let named: Vec<str> = []
         for i in 0..paths.len() { named.push(paths[i].clone()) }
         server.announce(handle, "catalog", std.json.encode(CatalogEvent { version, paths: move named }))
+        undrawn
     } catch {
-        catalog.Failed { message } => std.sys.Stdio.eprintln("blood-studio: $message"),
+        catalog.Failed { message } => {
+            std.sys.Stdio.eprintln("blood-studio: $message")
+            false
+        }
     }
 }

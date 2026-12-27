@@ -65,20 +65,21 @@ pub fn tailnet_urls(serve_status: str) -> Map<u16, str> {
             }
         }
     } catch {
-        std.json.Bad { .. } => {},
+        std.json.Bad { .. } => return urls,
     }
     urls
 }
 
-/// This machine's name from `tailscale status --json`, or empty.
-pub fn tailnet_name(status: str) -> str {
+/// This machine's name from `tailscale status --json`.
+pub fn tailnet_name(status: str) -> Option<str> {
     let bytes = std.bytes.of_str(status)
     try {
-        let .Some(own) = std.json.Cursor.new(bytes).opt_field("Self")? else { return "" }
+        let .Some(own) = std.json.Cursor.new(bytes).opt_field("Self")? else { return .None }
         let name = std.text.lower(own.str_or("DNSName", "")?)
-        if name.ends_with(".") { name[0..name.len() - 1].clone() } else { name }
+        if name.is_empty() { return .None }
+        .Some(if name.ends_with(".") { name[0..name.len() - 1].clone() } else { name })
     } catch {
-        std.json.Bad { .. } => "",
+        std.json.Bad { .. } => .None,
     }
 }
 
@@ -134,7 +135,7 @@ priv fn words(line: str) -> Vec<str> { line.split(" ").filter { w => !w.is_empty
 priv fn port_of(address: str) -> Option<u16> {
     let parts = address.split(":")
     if parts.len() < 2 { return .None }
-    let port = std.num.parse_u16(parts[parts.len() - 1]) catch { _ => return .None }
+    let port = std.num.parse_u16(parts[parts.len() - 1]) catch { std.Malformed { .. } => return .None, std.Overflow { .. } => return .None }
     .Some(port)
 }
 

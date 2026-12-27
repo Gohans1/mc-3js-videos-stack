@@ -25,6 +25,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
 import { SKY_PRESETS as LAB_SKIES, sunDirectionFromAngles } from "../../../../camera-lab/src/engine/skyRig";
 import { relaxArms } from "../../../viewer/src/kinds/character";
@@ -32,7 +33,6 @@ import type { PictureRequest } from "./request";
 import { settled } from "./settle";
 
 const FOV = 34;
-const OVERCAST_GAIN = 2.6;
 const SUN: [number, number, number] = [-0.5, 0.45, -0.74];
 
 type Shot = {
@@ -58,7 +58,7 @@ function demoAssets() {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const [barrel, person, sky] = await Promise.all([
       loader.loadAsync("demo/barrel.glb"),
-      loader.loadAsync("cast/Female_Adult_08.glb"),
+      loader.loadAsync("cast/Male_Adult_08.glb"),
       new HDRLoader().loadAsync("demo/sky.hdr"),
     ]);
     sky.mapping = THREE.EquirectangularReflectionMapping;
@@ -67,11 +67,11 @@ function demoAssets() {
     keg.position.set(-0.68, 0, -0.15);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 64, 48), createPhysicalMaterial("polished-steel"));
     ball.position.set(-0.68, 1.12, -0.15);
-    const lady = new THREE.Group().add(person.scene);
-    lady.position.set(0.22, 0, 0.1);
-    lady.rotation.y = -0.18;
-    for (const part of [ball, lady]) part.traverse((child) => void (child.castShadow = child.receiveShadow = true));
-    return { barrel: keg, person: lady, ball, sky };
+    const actor = new THREE.Group().add(person.scene);
+    actor.position.set(0.22, 0, 0.1);
+    actor.rotation.y = -0.18;
+    for (const part of [ball, actor]) part.traverse((child) => void (child.castShadow = child.receiveShadow = true));
+    return { barrel: keg, person: actor, ball, sky };
   })();
   return demo;
 }
@@ -123,7 +123,6 @@ const sky: Draw = ({ scene, camera }, id) => {
 const physicalSky: Draw = ({ scene, camera, renderer }, id) => {
   renderer.toneMapping = THREE.AgXToneMapping;
   const dome = createPhysicalSkyDome({ preset: id as never, radius: 400 });
-  if (id === "overcast") dome.uniforms.uExposure.value *= OVERCAST_GAIN;
   scene.add(dome.mesh);
   camera.fov = 60;
   const sun = dome.uniforms.uSunDir.value as THREE.Vector3;
@@ -138,17 +137,16 @@ const labSky: Draw = (shot, id) => {
   renderer.toneMapping = THREE.AgXToneMapping;
   const sunDir = sunDirectionFromAngles(sunAzimuth, sunElevation, new THREE.Vector3());
   const { domeExposure, ...air } = spec;
-  const dome = createPhysicalSkyDome({ ...air, exposure: id === "night" ? domeExposure * 14 : domeExposure, sunDir: sunDir.toArray(), radius: 400 });
+  const dome = createPhysicalSkyDome({ ...air, exposure: domeExposure, sunDir: sunDir.toArray(), radius: 400 });
   scene.add(dome.mesh);
   camera.fov = 64;
-  look(camera, [0, 2, 0], [sunDir.x, 2 + Math.min(0.45, Math.max(0.2, sunDir.y)), sunDir.z]);
+  look(camera, [0, 2, 0], [sunDir.x, 2 + Math.min(0.45, Math.max(0.38, sunDir.y)), sunDir.z]);
 };
 
 const clouds: Draw = ({ scene, camera, renderer }, id) => {
   renderer.toneMapping = THREE.AgXToneMapping;
   const grey = /storm|deck/.test(id);
   const back = createPhysicalSkyDome({ preset: /golden|sunset/.test(id) ? "golden-hour" : grey ? "overcast" : "daylight", radius: 500 });
-  if (grey) back.uniforms.uExposure.value *= OVERCAST_GAIN;
   const dome = createVolumetricCloudDome({ preset: id as never, radius: 400, quality: 3, ...(grey && { ambientColor: "#8c9aab", shadowColor: "#4a5563" }) });
   scene.add(back.mesh, dome.mesh);
   dome.update(4);
@@ -157,15 +155,21 @@ const clouds: Draw = ({ scene, camera, renderer }, id) => {
 };
 
 const backdrop: Draw = async ({ scene, camera, width, height }, id) => {
+  const { person, sky: light } = await demoAssets();
   const wall = createStudioBackdrop({ preset: id as never });
   wall.setAspect(width / height);
-  wall.mesh.position.z = -3;
-  const tall = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * 9;
+  const [away, eye, behind] = [3.1, 1.15, 2];
+  const tall = 2 * Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * (away + behind);
+  wall.mesh.position.set(0, eye, -behind);
   wall.mesh.scale.set(tall * camera.aspect, tall, 1);
-  scene.environment = (await demoAssets()).sky;
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.8, 64, 48), createPhysicalMaterial("ceramic"));
-  scene.add(wall.mesh, ball);
-  look(camera, [0, 0, 6], [0, 0, 0]);
+  scene.environment = light;
+  scene.environmentIntensity = 0.5;
+  const key = new THREE.DirectionalLight(0xfff4e6, 2.2);
+  key.position.set(-2, 3, 4);
+  const middle = new THREE.Group().add(person);
+  middle.position.x = -person.position.x;
+  scene.add(wall.mesh, middle, key);
+  look(camera, [0, eye, away], [0, eye, 0]);
 };
 
 function sea({ scene, camera }: Shot, dark: boolean) {
@@ -183,7 +187,26 @@ const water: Draw = (shot, id) => {
   const sun = new THREE.DirectionalLight(0xfff2de, 2.4);
   sun.position.set(...SUN).multiplyScalar(20);
   shot.scene.add(surface.mesh, sun);
+  if (/lava|toxic/.test(id)) {
+    shot.renderer.toneMappingExposure = 0.45;
+    shot.scene.add(rocks());
+  }
 };
+
+/** Stones standing in a liquid that glows evenly, so that it reads as a surface. */
+function rocks(): THREE.Group {
+  const stone = createPhysicalMaterial("asphalt", { color: 0x2b2826, flatShading: true });
+  const places = [[-2.6, 1.6, 0.9], [2.4, 0.4, 0.7], [-0.7, -2.5, 0.6], [4.6, -5, 1.6], [-5.5, -7, 2.1], [0.9, 2.9, 0.35]] as const;
+  return new THREE.Group().add(
+    ...places.map(([x, z, size], i) => {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(size, 1), stone);
+      rock.position.set(x, 0, z);
+      rock.rotation.set(i, i * 2, i * 3);
+      rock.scale.y = 0.55;
+      return rock;
+    }),
+  );
+}
 
 const analyticWater: Draw = (shot, id) => {
   sea(shot, id === "dark-sea");
@@ -201,30 +224,81 @@ const jerlov: Draw = (shot, id) => {
   shot.scene.add(surface.mesh);
 };
 
-const tropicalWater: Draw = (shot, id) => {
+const SHORES = { beach: { water: "sea", ground: "beachSand" }, mangroveRiver: { water: "river", ground: "mangroveMud" } } as const;
+
+const tropicalWater: Draw = async (shot, id) => {
   sea(shot, false);
-  const { sea: deep, chop } = TROPICAL_WATER_PRESETS[id as keyof typeof TROPICAL_WATER_PRESETS];
-  const surface = createAnalyticWater({ preset: "coastal", size: 160, segments: 320, sunDir: SUN, scatterColor: deep.scatter, extinction: [...deep.absorb], chop: chop[0] * 6 });
+  const { scene, camera } = shot;
+  const { water: part, ground: bank } = SHORES[id as keyof typeof SHORES];
+  const { [part]: liquid, chop, bedColor } = TROPICAL_WATER_PRESETS[id as keyof typeof TROPICAL_WATER_PRESETS];
+  const surface = createAnalyticWater({
+    preset: "coastal",
+    size: 160,
+    segments: 320,
+    sunDir: SUN,
+    scatterColor: liquid.scatter,
+    extinction: [...liquid.absorb],
+    seabedColor: new THREE.Color(...bedColor),
+    chop: chop[0] * 6,
+  });
   surface.update(3);
-  shot.scene.add(surface.mesh);
+  scene.add(surface.mesh, await land(bank, (x, z) => 0.16 * (z - 3.4) + 0.05 * Math.sin(x * 0.8 + z), 0));
+  scene.environment = (await demoAssets()).sky;
+  const sun = new THREE.DirectionalLight(0xfff0d8, 3);
+  sun.position.set(-5, 5, 3);
+  scene.add(sun);
+  look(camera, [0, 2.3, 8.6], [0, 0.2, 0]);
 };
 
-const onBall: (material: (id: string) => THREE.Material) => Draw = (material) => async ({ scene, camera }, id) => {
+async function land(id: keyof typeof TROPICAL_GROUND_PRESETS, heightAt: (x: number, z: number) => number, waterLevel: number) {
+  const steps = Array.from({ length: 81 }, (_, i) => (i - 40) * 0.25);
+  const terrain = await createLayeredTerrain({ ...TROPICAL_GROUND_PRESETS[id], xs: steps, zs: steps, heightAt, waterLevel });
+  return terrain.mesh;
+}
+
+function chequered(): THREE.Mesh {
+  const tones = new THREE.DataTexture(new Uint8Array([70, 74, 82, 255, 150, 154, 160, 255, 150, 154, 160, 255, 70, 74, 82, 255]), 2, 2);
+  tones.colorSpace = THREE.SRGBColorSpace;
+  tones.wrapS = tones.wrapT = THREE.RepeatWrapping;
+  tones.repeat.set(12, 7);
+  tones.needsUpdate = true;
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(12, 7), new THREE.MeshStandardMaterial({ map: tones, roughness: 0.9 }));
+  wall.position.z = -1.6;
+  return wall;
+}
+
+/** See-through ones stand before a pattern, glowing ones light a wall, pale ones get less light, and `through` lights from behind. */
+const onBall: (material: (id: string) => THREE.Material, through?: boolean) => Draw = (material, through = false) => async ({ scene, camera, renderer }, id) => {
   const { sky: light } = await demoAssets();
   scene.environment = light;
   scene.background = light;
   scene.backgroundBlurriness = 0.55;
-  scene.backgroundIntensity = 0.6;
-  const made = material(id);
+  scene.backgroundIntensity = through ? 0.2 : 0.6;
+  const made = material(id) as THREE.MeshPhysicalMaterial;
   const ball = new THREE.Mesh(new THREE.SphereGeometry(0.92, 128, 96), made);
   ball.position.x = -0.95;
   const knot = new THREE.Mesh(new THREE.TorusKnotGeometry(0.56, 0.21, 256, 48), made);
   knot.position.x = 1.2;
-  const sun = new THREE.DirectionalLight(0xfff4e2, 2.2);
-  sun.position.set(-3, 4, 4);
+  const sun = new THREE.DirectionalLight(0xfff4e2, through ? 5 : 2.2);
+  sun.position.set(-3, through ? 2.5 : 4, through ? -4 : 4);
   scene.add(ball, knot, sun);
+  if (through) scene.environmentIntensity = 0.45;
+  const glows = made.emissive && made.emissiveIntensity > 1 && made.emissive.getHex() !== 0;
+  if (glows) {
+    sun.intensity = 0.3;
+    scene.environmentIntensity = 0.3;
+    renderer.toneMappingExposure = 0.5;
+    const glow = new THREE.PointLight(made.emissive, 14);
+    glow.position.set(0.1, 0, -0.4);
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(12, 7), createPhysicalMaterial("matte-plaster", { color: 0x8a8d94 }));
+    wall.position.z = -1.6;
+    scene.add(glow, wall);
+  } else if (made.transparent || made.transmission > 0) scene.add(chequered());
+  else if (made.color && made.metalness < 0.5 && Math.min(made.color.r, made.color.g, made.color.b) > 0.6) renderer.toneMappingExposure = 0.6;
   look(camera, [0, 0.35, 5.4], [0.1, 0, 0]);
 };
+
+const SKIN_DEEP: Record<string, number> = { skin: 0xd8a184, foliage: 0x5d9a3a, wax: 0xefe0b8, fabric: 0x7f93cc };
 
 const flame: Draw = ({ scene, camera, renderer }, id) => {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -245,15 +319,19 @@ function frameOn(camera: THREE.PerspectiveCamera, object: THREE.Object3D, room =
   look(camera, [at.x, at.y, at.z + away], [at.x, at.y, at.z]);
 }
 
+/** How near one stands to a field whose grains are too fine to see from across a room. */
+const CLOSE: Record<string, number> = { rain: 0.55, "dust-motes": 0.35, embers: 0.6, bubbles: 0.6, "marine-snow": 0.35, "sand-ash": 0.35 };
+
 const particles: Draw = async ({ scene, camera }, id) => {
   const { sky: light } = await demoAssets();
   scene.background = light;
   scene.environment = light;
   scene.backgroundBlurriness = 0.35;
   scene.backgroundIntensity = 0.16;
-  const field = createParticleField({ preset: id as never, bounds: [7, 5, 7], origin: [0, 1.6, 0] });
+  const near = CLOSE[id] ?? 1;
+  const field = createParticleField({ preset: id as never, bounds: [7 * near, 5 * near, 7 * near], nearHideRadius: 0.3 * near, origin: [0, 1.6, 0] });
   scene.add(field.mesh);
-  look(camera, [0, 1.6, 6], [0, 1.6, 0]);
+  look(camera, [0, 1.6, 6 * near], [0, 1.6, 0]);
   field.update(2.5, camera);
 };
 
@@ -278,7 +356,7 @@ const gunfire: Draw = async ({ scene, camera }, id) => {
     flash.set(at(-0.4, 0.8, 0), at(1, 0.1, 0), 1, 3, 1.5);
     scene.add(flash.sprite, flash.light);
   } else if (id === "tracers") {
-    const shots = [0, 1, 2, 3].map((i) => ({ at: i * 0.008, from: at(-6, 0.4 + i * 0.25, -i * 0.5), to: at(6, 0.6 + i * 0.3, -i * 0.5) }));
+    const shots = [0, 1, 2, 3].map((i) => ({ at: i * 0.008, from: at(-6, 0.4 + i * 0.25, -i * 0.5), to: at(6, 0.6 + i * 0.3, -i * 0.5), width: 0.022 }));
     const tracers = createTracers(shots);
     tracers.set(0.07);
     scene.add(tracers.mesh);
@@ -295,7 +373,16 @@ const gunfire: Draw = async ({ scene, camera }, id) => {
 const lightPreset: Draw = async ({ scene, camera }, id) => {
   await room(scene);
   const rig = createLightingRig(scene, { target: [0, 1.1, 0], shadowExtent: 4 });
-  applyLightingRig(rig, LIGHT_PRESETS[id as keyof typeof LIGHT_PRESETS].state);
+  const { state } = LIGHT_PRESETS[id as keyof typeof LIGHT_PRESETS];
+  applyLightingRig(rig, state);
+  if (![state.key, state.fill, state.rim].some((light) => light.enabled) && !state.practicals.length) {
+    // Made to be lit by a lamp of the film's own: shown with one.
+    const lamp = new THREE.SpotLight(0xffb070, 40, 0, 0.7, 0.8);
+    lamp.position.set(-2.6, 2.4, 1.6);
+    lamp.target.position.set(0.1, 1.1, 0);
+    lamp.castShadow = true;
+    scene.add(lamp, lamp.target);
+  }
   roomView(camera);
 };
 
@@ -396,17 +483,71 @@ const post: (options: (id: string) => Parameters<typeof createPostPipeline>[3]) 
   };
 };
 
-const graded: (grade: (id: string) => Parameters<ReturnType<typeof createPostPipeline>["adjust"]>[1]) => Draw = (grade) => async (shot, id) => {
+type Grading = (id: string) => Parameters<ReturnType<typeof createPostPipeline>["adjust"]>[1];
+
+async function gradedRoom(shot: Shot) {
   await daylightRoom(shot);
   const { renderer, scene, camera, width, height } = shot;
   renderer.toneMapping = THREE.NoToneMapping;
-  const pipeline = createPostPipeline(renderer, scene, camera, { width, height, profile: "photoreal" });
+  return createPostPipeline(renderer, scene, camera, { width, height, profile: "photoreal" });
+}
+
+const graded: (grade: Grading) => Draw = (grade) => async (shot, id) => {
+  const pipeline = await gradedRoom(shot);
   pipeline.adjust(0, grade(id), 1);
   return () => {
-    pipeline.render(camera);
+    pipeline.render(shot.camera);
     pipeline.dispose();
   };
 };
+
+/** The amount each adjustment is shown at: enough to see on a card, short of ruining the picture. */
+const AMOUNTS: Record<string, number> = { exposure: 18, highlight: 60, whites: 30, shadow: 100, brilliance: 70, sharpen: 100, soften: 100, clarity: 100, fringe: 100, fisheye: 100, halation: 100, dither: 100, particles: 100, fade: 90, vignette: 80 };
+const AT_THE_EDGE = new Set(["fringe", "fisheye", "vignette"]);
+
+/** The same half of the frame twice: as it was, and with one adjustment. */
+const adjusted: Draw = async (shot, id) => {
+  const pipeline = await gradedRoom(shot);
+  const { renderer, camera } = shot;
+  return () => {
+    const { sheet, pen, width, height } = sheetFor(renderer);
+    const half = width / 2;
+    const from = AT_THE_EDGE.has(id) ? half : half * 0.42;
+    [{}, { basic: { [id]: AMOUNTS[id] ?? 40 } }].forEach((grade, side) => {
+      pipeline.adjust(0, grade, 1);
+      pipeline.render(camera);
+      pen.drawImage(renderer.domElement, from, 0, half, height, side * half, 0, half, height);
+    });
+    pipeline.dispose();
+    pen.fillStyle = "#fff";
+    pen.fillRect(half - 1, 0, 2, height);
+    caption(pen, "Before", half / 2, height);
+    caption(pen, "After", half * 1.5, height);
+    return sheet;
+  };
+};
+
+function sheetFor(renderer: THREE.WebGLRenderer) {
+  const sheet = document.createElement("canvas");
+  const { width, height } = renderer.domElement;
+  sheet.width = width;
+  sheet.height = height;
+  return { sheet, pen: sheet.getContext("2d")!, width, height };
+}
+
+function caption(pen: CanvasRenderingContext2D, words: string, middle: number, height: number) {
+  const size = Math.round(height * 0.07);
+  pen.font = `600 ${size}px "Segoe UI", sans-serif`;
+  pen.textAlign = "center";
+  pen.textBaseline = "middle";
+  const wide = pen.measureText(words).width + size;
+  pen.fillStyle = "rgba(16, 17, 21, 0.78)";
+  pen.beginPath();
+  pen.roundRect(middle - wide / 2, height - size * 2, wide, size * 1.5, size * 0.4);
+  pen.fill();
+  pen.fillStyle = "#fff";
+  pen.fillText(words, middle, height - size * 1.22);
+}
 
 const tree: Draw = async ({ scene, camera }, id) => {
   const grown = await createProceduralTree({ preset: id as never, seed: 4 });
@@ -421,19 +562,12 @@ const tree: Draw = async ({ scene, camera }, id) => {
 
 const ground: Draw = async ({ scene, camera, renderer }, id) => {
   renderer.toneMapping = THREE.AgXToneMapping;
-  const steps = Array.from({ length: 81 }, (_, i) => (i - 40) * 0.25);
-  const terrain = await createLayeredTerrain({
-    ...TROPICAL_GROUND_PRESETS[id as keyof typeof TROPICAL_GROUND_PRESETS],
-    xs: steps,
-    zs: steps,
-    heightAt: (x, z) => 0.12 * Math.sin(x * 0.9) * Math.cos(z * 0.7) + 0.05 * z * -0.3,
-    waterLevel: -0.25,
-  });
+  const mesh = await land(id as keyof typeof TROPICAL_GROUND_PRESETS, (x, z) => 0.12 * Math.sin(x * 0.9) * Math.cos(z * 0.7) + 0.05 * z * -0.3, -0.25);
   scene.environment = (await demoAssets()).sky;
   scene.background = new THREE.Color(0xa9c4d6);
   const sun = new THREE.DirectionalLight(0xfff0d8, 3);
   sun.position.set(-5, 5, 3);
-  scene.add(terrain.mesh, sun);
+  scene.add(mesh, sun);
   look(camera, [0, 1.5, 4.6], [0, 0, 0]);
 };
 
@@ -467,19 +601,65 @@ const transition: Draw = async (shot, id) => {
     () => 4,
     { on: false },
   );
-  await player.prepareFrame(AT);
+  const frameAt = async (time: number) => {
+    await player.prepareFrame(time);
+    player(time);
+    return glance(renderer.domElement);
+  };
+  // Both ends inside the transition: outside it a shot is drawn without the player's colour passes.
+  const [before, after] = [await frameAt(1.501), await frameAt(2.499)];
+  let best = { time: MOMENTS[0]!, told: -1 };
+  for (const time of MOMENTS) {
+    const frame = await frameAt(time);
+    const told = Math.min(apart(frame, before), apart(frame, after), spread(frame)) - strange(frame, before, after);
+    if (told > best.told) best = { time, told };
+    if (told >= TELLS) break;
+  }
+  await player.prepareFrame(best.time);
   return () => {
-    player(AT);
+    player(best.time);
     player.disposeTransitions();
   };
 };
 
-const TILES = 3;
-const AT = 1.95;
+/** When a transition is drawn: the first moment that shows neither one shot alone nor a flat colour. */
+const MOMENTS = [1.95, 1.8, 1.65, 2.15, 2.3, 1.72, 1.88, 2.05, 2.22];
+const TELLS = 14;
+
+const apart = (a: Uint8ClampedArray, b: Uint8ClampedArray) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]!), 0) / (a.length * 0.75);
+
+function spread(frame: Uint8ClampedArray): number {
+  const greens = frame.filter((_, i) => i % 4 === 1);
+  const mean = greens.reduce((sum, value) => sum + value, 0) / greens.length;
+  return Math.sqrt(greens.reduce((sum, value) => sum + (value - mean) ** 2, 0) / greens.length);
+}
+
+/** How much of a frame, beyond a quarter, resembles neither shot: a full screen of coloured blocks tells nothing. */
+function strange(frame: Uint8ClampedArray, before: Uint8ClampedArray, after: Uint8ClampedArray): number {
+  let lost = 0;
+  for (let i = 0; i < frame.length; i += 4) {
+    const off = (other: Uint8ClampedArray) => Math.abs(frame[i]! - other[i]!) + Math.abs(frame[i + 1]! - other[i + 1]!) + Math.abs(frame[i + 2]! - other[i + 2]!);
+    if (Math.min(off(before), off(after)) > 150) lost++;
+  }
+  return Math.max(0, (lost * 4) / frame.length - 0.25) * 100;
+}
+
+const small = document.createElement("canvas");
+small.width = 48;
+small.height = 27;
+const smallPen = small.getContext("2d", { willReadFrequently: true })!;
+
+function glance(source: HTMLCanvasElement): Uint8ClampedArray {
+  smallPen.drawImage(source, 0, 0, small.width, small.height);
+  return smallPen.getImageData(0, 0, small.width, small.height).data;
+}
+
+const PARTS = ["Start", "Middle", "End"];
+const HALFWAY = [0.45, 0.3, 0.2, 0.12, 0.6, 0.75];
 
 const animation: (slot: "in" | "out" | "combo") => Draw = (slot) => async (shot, id) => {
   await daylightRoom(shot);
-  const { renderer, scene, camera, width, height } = shot;
+  const { renderer, scene, camera } = shot;
   const name = last(id);
   const made = ANIMS[slot].find((entry) => entry.id === name) as { len?: number } | undefined;
   if (!made) throw new Error(`no animation ${slot}:${name}`);
@@ -487,34 +667,45 @@ const animation: (slot: "in" | "out" | "combo") => Draw = (slot) => async (shot,
   const length = slot === "combo" ? span : Math.min(span, made.len ?? 0.6);
   const shots = [{ t: 0, anim: { [slot]: { fx: name, len: length } } }];
   const optics = makeVelocity(renderer);
-  const strip = document.createElement("canvas");
-  strip.width = width;
-  strip.height = height;
-  const pen = strip.getContext("2d")!;
-  pen.fillStyle = "#000";
-  const wide = width / TILES;
-  return () => {
-    for (let i = 0; i < TILES; i++) {
-      const at = [0.06, 0.45, 0.96][i]! * length;
-      const lens = { p: new THREE.Vector3(0.3, 1.32, 3.1), l: new THREE.Vector3(0.12, 1.12, 0), fov: FOV, roll: 0, optics: undefined };
-      const black = animate(lens as never, slot === "out" ? span - length + at : at, shots, span, undefined) as unknown;
-      camera.position.copy(lens.p);
-      camera.fov = lens.fov;
-      camera.lookAt(lens.l);
-      camera.rotateZ(lens.roll);
-      camera.updateProjectionMatrix();
-      renderer.clear();
-      renderer.render(scene, camera);
-      optics(null, lens.optics);
-      pen.drawImage(renderer.domElement, (width - wide) / 2, 0, wide - 4, height, i * wide + 2, 0, wide - 4, height);
-      if (typeof black === "number" && black > 0) {
-        pen.globalAlpha = Math.min(1, black);
-        pen.fillRect(i * wide + 2, 0, wide - 4, height);
-        pen.globalAlpha = 1;
-      }
+  const drawAt = (part: number) => {
+    const lens = { p: new THREE.Vector3(0.1, 1.3, 4.5), l: new THREE.Vector3(-0.17, 1.02, 0), fov: FOV, roll: 0, optics: undefined };
+    const at = part * length;
+    const black = animate(lens as never, slot === "out" ? span - length + at : at, shots, span, undefined) as unknown;
+    camera.position.copy(lens.p);
+    camera.fov = lens.fov;
+    camera.lookAt(lens.l);
+    camera.rotateZ(lens.roll);
+    camera.updateProjectionMatrix();
+    renderer.clear();
+    renderer.render(scene, camera);
+    optics(null, lens.optics);
+    const { sheet, pen, width, height } = sheetFor(renderer);
+    pen.drawImage(renderer.domElement, 0, 0);
+    if (typeof black === "number" && black > 0) {
+      pen.fillStyle = `rgba(0, 0, 0, ${Math.min(1, black)})`;
+      pen.fillRect(0, 0, width, height);
     }
+    return sheet;
+  };
+  return () => {
+    const [start, end] = [drawAt(0.03), drawAt(0.97)];
+    const [first, final] = [glance(start), glance(end)];
+    // Most moves are nearly over by their middle: the moment that looks least like either end tells more.
+    const between = HALFWAY.map((part) => {
+      const frame = drawAt(part);
+      const seen = glance(frame);
+      return { frame, told: Math.min(apart(seen, first), apart(seen, final)) };
+    }).reduce((best, next) => (next.told > best.told * 1.1 ? next : best));
     optics.disposeVelocity();
-    return strip;
+    const { sheet, pen, width, height } = sheetFor(renderer);
+    const wide = width / PARTS.length;
+    pen.fillStyle = "#101115";
+    pen.fillRect(0, 0, width, height);
+    [start, between.frame, end].forEach((frame, i) => {
+      pen.drawImage(frame, (width - wide) / 2, 0, wide - 4, height, i * wide + 2, 0, wide - 4, height);
+      caption(pen, PARTS[i]!, (i + 0.5) * wide, height);
+    });
+    return sheet;
   };
 };
 
@@ -630,7 +821,7 @@ const RECIPES: Record<string, Draw> = {
   jerlov,
   material: onBall((id) => createPhysicalMaterial(id as never)),
   xray: onBall((id) => createXRayMaterial({ preset: id as never })),
-  sss: onBall((id) => applySubsurfaceTranslucency(new THREE.MeshPhysicalMaterial({ color: 0xd8a184, roughness: 0.5 }), { preset: id as never }) as unknown as THREE.Material),
+  sss: onBall((id) => applySubsurfaceTranslucency(new THREE.MeshPhysicalMaterial({ color: SKIN_DEEP[id] ?? 0xffffff, roughness: 0.5 }), { preset: id as never }) as unknown as THREE.Material, true),
   flame,
   particle: particles,
   emitter,
@@ -646,7 +837,7 @@ const RECIPES: Record<string, Draw> = {
   "agx-look": post((id) => ({ toneMapping: "agx" as never, agxLook: id as never })),
   "screen-effect": post((id) => ({ afterToneMap: [createScreenEffect(id as never).effect] })),
   look: graded((id) => ({ look: id })),
-  adjust: graded((id) => ({ basic: { [id]: 40 } })),
+  adjust: adjusted,
   "forest-tree": tree,
   "tropical-ground": ground,
   lens,
@@ -670,7 +861,31 @@ const RECIPES: Record<string, Draw> = {
   sky: labSky,
 };
 
+/** The least mean brightness (0-255) of kinds that hold night scenes: a picture darker than this is exposed up to it. */
+const READABLE: Record<string, number> = { sky: 46, "physical-sky": 46, "sky-preset": 46, cloud: 46, "light-preset": 48, "world-lighting": 48, gobo: 44, "animated-gobo": 44 };
+
 let shared: THREE.WebGLRenderer | null = null;
+let taken: THREE.WebGLRenderTarget | null = null;
+let output: OutputPass | null = null;
+
+/** Skies, water and flames give light, not display colours: the picture is taken in light and then toned, as a film does. */
+function expose({ renderer, scene, camera }: Shot, least: number) {
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  taken ??= new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+  taken.setSize(size.x, size.y);
+  output ??= new OutputPass();
+  output.renderToScreen = true;
+  renderer.setRenderTarget(taken);
+  renderer.clear();
+  renderer.render(scene, camera);
+  for (let tries = 0; tries < 8; tries++) {
+    output.render(renderer, taken, taken, 0, false);
+    const seen = glance(renderer.domElement);
+    const mean = seen.reduce((sum, value, i) => (i % 4 === 3 ? sum : sum + value), 0) / (seen.length * 0.75);
+    if (mean >= least) return;
+    renderer.toneMappingExposure *= 1.4;
+  }
+}
 
 export async function drawPreset(host: HTMLElement, { kind, id }: Extract<PictureRequest, { recipe: "preset" }>): Promise<string> {
   const recipe = RECIPES[kind];
@@ -690,6 +905,6 @@ export async function drawPreset(host: HTMLElement, { kind, id }: Extract<Pictur
   camera.updateMatrixWorld();
   await settled();
   renderer.clear();
-  const sheet = render ? render() : renderer.render(shot.scene, camera);
+  const sheet = render ? render() : expose(shot, READABLE[kind] ?? 0);
   return (sheet ?? renderer.domElement).toDataURL("image/png");
 }

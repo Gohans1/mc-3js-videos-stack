@@ -19,3 +19,12 @@ A line for "SYSTEM RULES for AI Agent đang BUILD project":
 A line for "Skills for AI making vids":
 
 - Worktree hoặc checkout mới: chạy `.\mc.cmd blood setup` rồi `.\mc.cmd blood build` trước; chưa build thì `bun run skills`, `bun run ci` và các lệnh Blood khác báo thiếu `dist\bin\mc.exe`.
+
+## From blood-studio
+
+The row of `packages/camera-lab` in "Bản đồ" becomes two rows:
+
+| Đường dẫn | Nội dung |
+| --- | --- |
+| packages/blood-studio | Blood Studio, app duy nhất để xem, chỉnh và copy mọi thứ dùng lại được của repo: người, vật, bối cảnh, camera, ánh sáng, âm thanh, phim (`bun run blood-studio`; dòng lệnh `dist/blood-studio.exe`). |
+| packages/camera-lab | Phần vẽ và dữ liệu của 50 preset camera, 17 điệu nhảy và kho `film-props` mà Blood Studio hiển thị. |

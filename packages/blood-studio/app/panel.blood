@@ -1,0 +1,288 @@
+/// One item: seen, taken, noted, and everything known about it.
+namespace app
+
+const PAD: f32 = 20.0
+const LINE_H: f32 = 19.0
+const LABEL_W: f32 = 92.0
+const HINT_W: f32 = 50.0
+/// About 75 letters: a longer line is hard to follow back.
+const MEASURE: f32 = 490.0
+/// Around a line of facts, so that its hover shows.
+const FACT_PAD: f32 = 8.0
+
+/// Where the item shows: a rectangle the host fills with web content, or the player of a sound. The native window composes it beneath Blood's own
+/// layer, so nothing may paint behind it: the panel's background is drawn around it, not under it.
+priv fn show_place(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, row: protocol.Row, w: f32, height: f32) {
+    v.row("viewer", ui.Box { w: .Fill, h: .Fixed(height) }, |mut v| {
+        v.rect("left", ui.Box { w: .Fixed(PAD), h: .Fill, style: look.side })
+        v.stack("middle", ui.Box.fill(), |mut v| {
+            if is_played_here(s, row) {
+                player(s, mut v, look, row, w, height)
+                return
+            }
+            // A rect of its own: the native renderer does not paint a surface's style.
+            if !s.live.contains(app.VIEWER_SLOT) { v.rect("placeholder", ui.Box { w: .Fill, h: .Fill, style: look.picture }) }
+            // An item that came from an address says later what it is, and a sound needs no web view.
+            if s.native && row.kind.is_empty() { return }
+            v.surface_styled("web", app.VIEWER_SLOT, .Fill, .Fill, look.picture)
+        })
+        v.rect("right", ui.Box { w: .Fixed(PAD), h: .Fill, style: look.side })
+    })
+}
+
+priv struct Fact {
+    label: str
+    lines: Vec<str>
+    /// What a click puts on the clipboard; empty for what nobody copies.
+    copy: str = ""
+    url: str = ""
+    /// The item a click opens.
+    uid: str = ""
+    warns: bool = false
+}
+
+priv fn fact_row(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, fact: Fact) {
+    let link = !fact.url.is_empty() || !fact.uid.is_empty()
+    let does = link || !fact.copy.is_empty()
+    let h = fact.lines.len().to_f32() * LINE_H + 8.0
+    v.row(if fact.uid.is_empty() { fact.label.clone() } else { fact.uid.clone() }, ui.Box { h: .Fixed(h), pad: ui.Insets.xy(FACT_PAD, 4.0), style: if does { look.row } else { look.ink } }, |mut v| {
+        if link {
+            v.on_click(if fact.uid.is_empty() { app.Msg.Visit(fact.url.clone()) } else { app.Msg.Show(fact.uid.clone()) })
+            v.describe(0u8, "Open ${fact.label}")
+        } else if does {
+            v.on_click(.Copy { of: fact.label.clone(), text: fact.copy.clone() })
+            v.describe(0u8, "Copy ${fact.label}")
+        }
+        if fact.uid.is_empty() { v.text_box("label", fact.label, .Fixed(LABEL_W), .Fixed(LINE_H), look.small) }
+        v.col("lines", ui.Box.fill(), |mut v| {
+            for i in 0..fact.lines.len() {
+                v.row_ix(i, ui.Box { h: .Fixed(LINE_H) }, |mut v| {
+                    v.text_box("line", fact.lines[i], .Fill, .Fixed(LINE_H), if link { look.link } else if fact.warns { look.warning_body } else { look.body })
+                })
+            }
+        })
+        if does {
+            let done = s.copied && s.copy_of == fact.label
+            v.text_box("hint", if link { "Open" } else if done { "Copied" } else { "Copy" }, .Fixed(HINT_W), .Fixed(LINE_H), if done { look.small_right } else { look.hint })
+        }
+    })
+}
+
+priv fn paragraph(mut v: ui.View<app.Msg>, key: str, lines: Vec<str>, style: ui.StyleId) {
+    v.col(key, ui.Box { pad: ui.Insets.xy(FACT_PAD, 0.0) }, |mut v| {
+        for i in 0..lines.len() {
+            v.row_ix(i, ui.Box { h: .Fixed(LINE_H) }, |mut v| { v.text_box("line", lines[i], .Fill, .Fixed(LINE_H), style) })
+        }
+    })
+}
+
+priv fn allowed(redistribute: str) -> str {
+    match redistribute {
+        "free" => "Free to use"
+        "credit" => "Free with credit"
+        "no-raw" => "Fine in a film, never as a file"
+        "personal" => "Personal use only"
+        "mod" => "Belongs to the author of its mod"
+        "minecraft" => "Fine in a Minecraft video, not in others"
+        _ => ""
+    }
+}
+
+priv fn group(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, title: str, facts: Vec<Fact>) {
+    if facts.is_empty() { return }
+    v.col(title, ui.Box {}, |mut v| {
+        v.row("title", ui.Box { h: .Fixed(24.0), pad: ui.Insets.xy(FACT_PAD, 2.0) }, |mut v| { v.text_box("text", title, .Fill, .Fixed(16.0), look.label) })
+        for i in 0..facts.len() { fact_row(s, mut v, look, facts[i]) }
+    })
+}
+
+priv fn copied(s: app.Model, w: f32, label: str, value: str) -> Fact {
+    Fact { label: label.clone(), lines: s.fonts.wrapped(value, w, app.BODY, 4), copy: value.clone() }
+}
+
+priv fn told(s: app.Model, w: f32, label: str, value: str) -> Fact {
+    Fact { label: label.clone(), lines: s.fonts.wrapped(value, w, app.BODY, 6) }
+}
+
+priv fn links(s: app.Model, w: f32, to: Vec<protocol.Link>) -> Vec<Fact> {
+    let out: Vec<Fact> = []
+    for i in 0..to.len() { out.push(Fact { label: to[i].title.clone(), lines: [s.fonts.fitted(to[i].title, w, app.BODY)], uid: to[i].uid.clone() }) }
+    out
+}
+
+priv fn facts(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, detail: protocol.Detail) {
+    let r: view protocol.Record = detail.record
+    let copied_w = w - LABEL_W - HINT_W - FACT_PAD * 2.0
+    let told_w = copied_w + HINT_W
+
+    if !r.about.is_empty() { paragraph(mut v, "about", s.fonts.wrapped(r.about, std.num.min(w - FACT_PAD * 2.0, MEASURE), app.BODY, 0), look.soft) }
+
+    let uses: Vec<Fact> = []
+    if !r.cli.is_empty() { uses.push(copied(s, copied_w, "Command", r.cli)) }
+    if !r.import_path.is_empty() { uses.push(copied(s, copied_w, "Import", r.import_path)) }
+    if !r.file.is_empty() { uses.push(Fact { label: "File", lines: [s.fonts.path_end(r.file, copied_w, app.BODY)], copy: r.file.clone() }) }
+    uses.push(copied(s, copied_w, "Id", r.uid))
+    group(s, mut v, look, "Use it", uses)
+
+    let rights: Vec<Fact> = []
+    let may = allowed(r.redistribute)
+    if !may.is_empty() { rights.push(told(s, told_w, "Allowed", may)) }
+    if !r.license.is_empty() { rights.push(told(s, told_w, "Licence", r.license)) }
+    if r.content_id { rights.push(Fact { warns: true, ..told(s, told_w, "YouTube", "Content ID claims the video when it is uploaded") }) }
+    if !r.author.is_empty() { rights.push(copied(s, copied_w, "Author", r.author)) }
+    if !r.url.is_empty() {
+        let short = if r.url.starts_with("https://") { r.url[8..].clone() } else { r.url.clone() }
+        rights.push(Fact { label: "Source", lines: [s.fonts.fitted(short, copied_w, app.BODY)], url: r.url.clone() })
+    }
+    group(s, mut v, look, "Rights", rights)
+
+    group(s, mut v, look, "Inside", links(s, w - HINT_W - FACT_PAD * 2.0, detail.inside))
+    group(s, mut v, look, "Part of", links(s, w - HINT_W - FACT_PAD * 2.0, detail.part_of))
+
+    let more: Vec<Fact> = [told(s, told_w, "Kind", app.kind_name(r.kind))]
+    if !r.origin.is_empty() { more.push(told(s, told_w, "Made", app.kind_name(r.origin))) }
+    if !r.films.is_empty() { more.push(told(s, told_w, "Used in", std.text.join(r.films, ", "))) }
+    if !r.tags.is_empty() { more.push(told(s, told_w, "Tags", std.text.join(r.tags, ", "))) }
+    for i in 0..r.facts.len() { more.push(told(s, told_w, r.facts[i].key, r.facts[i].value)) }
+    group(s, mut v, look, "Details", more)
+}
+
+priv fn title_bar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, selected: app.Selected, inner: f32) {
+    let row: view protocol.Row = selected.row
+    // Under a finger they are larger.
+    let side: f32 = if s.width < 720.0 { 40.0 } else { 30.0 }
+    let button = ui.Sizing.Fixed(side)
+    let listed = selected.at.is_some() && s.rows.known
+    let place = if selected.at is .Some(at) && s.rows.known { "${app.counted(at + 1)} of ${app.counted(s.rows.total)}" } else { "" }
+    let place_w: f32 = if listed { s.fonts.width(place, app.SMALL) + 8.0 } else { 0.0 }
+    let room = inner - place_w - if listed { side * 3.0 + 14.0 } else { side + 10.0 }
+    let names: Vec<str> = if row.title.is_empty() { ["Opening…"] } else { s.fonts.wrapped(row.title, room, app.NAME, 3) }
+    let more = (names.len() - 1).to_f32() * 20.0
+    v.row("head", ui.Box { w: .Fill, h: .Fixed(app.BAR_H + more), gap: 4.0, align: .Center, style: look.side, pad: ui.Insets { left: PAD, top: 0.0, right: PAD - 8.0, bottom: 0.0, specified: true } }, |mut v| {
+        v.col("words", ui.Box { w: .Fill }, |mut v| {
+            for i in 0..names.len() {
+                v.row_ix(i, ui.Box { h: .Fixed(20.0) }, |mut v| { v.text_box("name", names[i], .Fill, .Fixed(20.0), look.name) })
+            }
+            v.row("where", ui.Box { h: .Fixed(24.0), align: .Center }, |mut v| {
+                if !row.path.is_empty() {
+                    v.on_click(.Pick(.Folder { path: row.path.clone() }))
+                    v.describe(0u8, "Go to this folder")
+                }
+                v.text_box("path", s.fonts.fitted(row.path.replace("/", " › "), room, app.SMALL), .Fill, .Fixed(16.0), look.small_link)
+            })
+        })
+        if listed {
+            v.text_box("place", place, .Fixed(place_w), .Fixed(16.0), look.small_center)
+            v.button_box("previous", "‹", button, button, look.quiet, .Go { way: .Left })
+            v.describe(0u8, "Previous item")
+            v.button_box("next", "›", button, button, look.quiet, .Go { way: .Right })
+            v.describe(0u8, "Next item")
+        }
+        v.button_box("close", "✕", button, button, look.quiet, .CloseDetail)
+        v.describe(0u8, "Close")
+    })
+}
+
+/// The note, in one box that grows with it: the line one types in, and under it the whole of a note
+/// too long for that line, since the web host has no field of several lines. While nobody can write
+/// there, the box holds no field: it says why, since when, and keeps the words in sight.
+priv fn note(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, row: protocol.Row, inner: f32) {
+    if app.locked(s, row.uid) is .Some(why) {
+        locked_note(s, mut v, look, row, why, inner)
+        return
+    }
+    let text = app.note_of(s, row)
+    let state = app.progress(s, row.uid)
+    let state_w: f32 = if state.is_empty() { 0.0 } else { 64.0 }
+    let whole = s.fonts.wrapped(text, inner - 24.0, app.BODY, note_lines(s))
+    v.col("note box", ui.Box { style: look.box }, |mut v| {
+        v.row("note row", ui.Box { h: .Fixed(app.INPUT_H), align: .Center, gap: 4.0 }, |mut v| {
+            app.input(s, mut v, look, look.ink, "note", .Fill, "✎", "Write a note for the AI", text, inner - state_w, |move text| .Note(move text))
+            if state_w > 0.0 { v.text_box("state", state, .Fixed(state_w), .Fixed(16.0), look.small_right) }
+            v.spacer("end", .Fixed(6.0), .Fill)
+        })
+        if whole.len() > 1 {
+            v.col("whole", ui.Box { pad: ui.Insets { left: 12.0, top: 2.0, right: 12.0, bottom: 10.0, specified: true } }, |mut v| {
+                for i in 0..whole.len() {
+                    v.row_ix(i, ui.Box { h: .Fixed(LINE_H) }, |mut v| { v.text_box("line", whole[i], .Fill, .Fixed(LINE_H), look.soft) })
+                }
+            })
+        }
+    })
+}
+
+/// A long note gets a quarter of the window, and no more.
+priv fn note_lines(s: app.Model) -> u64 { std.num.max((s.height * 0.25 / LINE_H).to_u64(), 3) }
+
+/// One version of a note under a name of its own, with what can be done with it.
+priv fn version(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, name: str, text: str, w: f32) {
+    let lines = s.fonts.wrapped(if text.is_empty() { "(empty)" } else { text.clone() }, w - 82.0, app.BODY, note_lines(s))
+    let done = s.copied && s.copy_of == name
+    v.row(name, ui.Box { gap: 8.0 }, |mut v| {
+        v.col("words", ui.Box { gap: 2.0 }, |mut v| {
+            v.row("name", ui.Box { h: .Fixed(16.0) }, |mut v| { v.text_box("text", name, .Fill, .Fixed(16.0), look.label) })
+            for i in 0..lines.len() {
+                v.row_ix(i, ui.Box { h: .Fixed(LINE_H) }, |mut v| { v.text_box("line", lines[i], .Fill, .Fixed(LINE_H), look.body) })
+            }
+        })
+        v.button_box("copy", if done { "✓ Copied" } else { "Copy" }, .Fixed(74.0), .Fixed(30.0), look.button, .Copy { of: name.clone(), text: text.clone() })
+        v.describe(0u8, "Copy: $name")
+    })
+}
+
+priv fn locked_note(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, row: protocol.Row, why: app.Locked, inner: f32) {
+    let w = inner - 24.0
+    let text = app.note_of(s, row)
+    let titles = s.fonts.wrapped(why.title, w, app.STRONG, 3)
+    let details = s.fonts.wrapped(why.detail, w, app.BODY, 4)
+    v.col("note box", ui.Box { style: look.locked, gap: 8.0, pad: ui.Insets.all(12.0) }, |mut v| {
+        v.col("why", ui.Box { gap: 2.0 }, |mut v| {
+            for i in 0..titles.len() { v.row_ix(i, ui.Box { h: .Fixed(LINE_H) }, |mut v| { v.text_box("line", titles[i], .Fill, .Fixed(LINE_H), look.strong) }) }
+            for i in 0..details.len() { v.row_ix(titles.len() + i, ui.Box { h: .Fixed(LINE_H) }, |mut v| { v.text_box("line", details[i], .Fill, .Fixed(LINE_H), look.soft) }) }
+        })
+        if !text.is_empty() || why.choice { version(s, mut v, look, "Your note", text, w) }
+        if why.choice {
+            version(s, mut v, look, "The other version", s.desk.theirs(row.uid), w)
+            v.row("choices", ui.Box { h: .Fixed(34.0), gap: 8.0 }, |mut v| {
+                v.button_box("mine", "Keep mine", .Fill, .Fill, look.button, .ChooseNote(.Mine))
+                v.button_box("theirs", "Keep the other", .Fill, .Fill, look.button, .ChooseNote(.Theirs))
+                v.button_box("both", "Keep both", .Fill, .Fill, look.accent, .ChooseNote(.Both))
+            })
+        }
+    })
+}
+
+pub fn panel(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, selected: app.Selected, w: f32) {
+    let row: view protocol.Row = selected.row
+    let inner = w - PAD * 2.0
+    v.col("detail", ui.Box { w: .Fixed(w), h: .Fill, style: look.panel }, |mut v| {
+        title_bar(s, mut v, look, selected, inner)
+        show_place(s, mut v, look, row, inner, std.f32.round(std.num.min(inner * 0.8, s.height * 0.48)))
+        v.col("under", ui.Box { w: .Fill, h: .Fill, gap: 10.0, style: look.side, pad: ui.Insets { left: PAD, top: 14.0, right: PAD, bottom: 0.0, specified: true } }, |mut v| {
+            v.row("actions", ui.Box { h: .Fixed(36.0), gap: 8.0 }, |mut v| {
+                if selected.detail is .Some(known) {
+                    let done = s.copied && s.copy_of == "all"
+                    v.button_box("copy", if done { "✓ Copied" } else { "Copy for AI" }, .Fill, .Fill, look.accent, .Copy { of: "all", text: known.copy.clone() })
+                } else {
+                    v.rect("copy soon", ui.Box { w: .Fill, h: .Fill, style: look.picture })
+                }
+                if !s.desk.can_write() {
+                    v.row("favorite closed", ui.Box { w: .Fixed(132.0), h: .Fill, align: .Center, style: look.closed }, |mut v| {
+                        v.text_box("text", if row.favorite { "★ Favourite" } else { "☆ Favourite" }, .Fill, .Fixed(18.0), look.closed_text)
+                    })
+                    return
+                }
+                v.button_box("favorite", if row.favorite { "★ Favourite" } else { "☆ Favourite" }, .Fixed(132.0), .Fill, if row.favorite { look.button_on } else { look.button }, .ToggleFavorite)
+                v.describe(ui.SELECTABLE | if row.favorite { ui.SELECTED } else { 0u8 }, "Favourite")
+            })
+            note(s, mut v, look, row, inner)
+            v.scroll("facts", ui.Box { h: .Fill, pad: ui.Insets { left: 0.0, top: 4.0, right: 0.0, bottom: 28.0, specified: true } }, |mut v| {
+                if selected.detail is .Some(known) {
+                    v.col("known", ui.Box { gap: 14.0, style: look.arriving }, |mut v| {
+                        facts(s, mut v, look, inner, known)
+                    })
+                }
+            })
+        })
+    })
+}

@@ -1,0 +1,5 @@
+/// The server's half of `alive`: the beat it answers with, after trying to write.
+Package {
+    name: "alive_server"
+    deps: [Dep { name: "alive", source: .Path { path: "../alive" } }]
+}

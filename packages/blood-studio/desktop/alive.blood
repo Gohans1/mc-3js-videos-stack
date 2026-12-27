@@ -1,0 +1,121 @@
+/// The window's share of `blood/lib/alive`: its clock, its questions to the server, the drafts it
+/// keeps, and the server itself, which it starts when none answers.
+namespace desktop
+
+/// A server that ends at once is not started again before this.
+const START_AGAIN_NS: i64 = 10_000_000_000
+
+/// Milliseconds of the clock on the person's wall; `zone_ms` is how far it is ahead of UTC.
+priv fn wall_ms(zone_ms: i64) -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1_000_000 + zone_ms }
+
+pub fn zone_ms() -> i64 needs { std.sys.Clock } {
+    try { std.sys.Clock.zone_offset(std.sys.Clock.wall())? * 1000 } catch { std.sys.IoError { .. } => 0 }
+}
+
+/// The second hand, until the scope is cancelled.
+pub fn tick(zone: i64, replies: std.sync.Channel<desktop.Reply>) needs { std.sys.Clock, desktop.Waker } {
+    while !std.tasks.scope_cancelled() {
+        tell(replies, .Tick { now: wall_ms(zone) })
+        std.sys.Clock.sleep(std.time.millis(alive.TICK_MS))
+    }
+}
+
+/// Answers each `Ask`. When nothing listens on the port, a server is `wanted`.
+pub fn ask(base: str, zone: i64, asks: std.sync.Channel<()>, wanted: std.sync.Channel<()>, replies: std.sync.Channel<desktop.Reply>)
+    needs { http.Client, std.sys.Clock, desktop.Waker }
+{
+    let within = alive.ANSWER_WITHIN_MS.to_u64()
+    let timeout = http.ClientTimeout { connect_ms: within, headers_ms: within, total_ms: within, idle_ms: within }
+    loop {
+        try { asks.recv()? } catch { std.sync.ChannelClosed {} => break }
+        try {
+            let response = http.Client.execute(http.ClientRequest.get("$base/api/alive").with_timeout(timeout))?.filter_status_ok()?
+            let beat = response.json<alive.Beat>()?
+            tell(replies, .Heard { now: wall_ms(zone), beat })
+        } catch {
+            http.ClientError.Request { kind, .. } => {
+                if kind is .Connect { .. } { let _ = wanted.try_send(()) }
+                tell(replies, .Missed { now: wall_ms(zone) })
+            }
+            http.ClientError.Response { .. } => tell(replies, .Missed { now: wall_ms(zone) })
+        }
+    }
+}
+
+/// Starts the server that lies beside this program, each time one is `wanted` and none of ours
+/// runs. It ends with the window: a cancelled scope ends the child it waits for.
+pub fn keep_server(port: u16, wanted: std.sync.Channel<()>) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } {
+    let started: Option<i64> = .None
+    loop {
+        try { wanted.recv()? } catch { std.sync.ChannelClosed {} => break }
+        if started is .Some(at) { if std.sys.Clock.now().to_i64() - at < START_AGAIN_NS { continue } }
+        started = .Some(std.sys.Clock.now().to_i64())
+        try {
+            let dist = std.path.parent(std.sys.Process.self_path()?)?
+            let command = std.sys.command(std.path.join(dist, "server.exe"))
+            std.sys.arg(mut command, "--port")
+            std.sys.arg(mut command, "$port")
+            std.sys.arg(mut command, "--dir")
+            std.sys.arg(mut command, dist)
+            let child = std.sys.spawn_io(command, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: true, reset_sigpipe: true })?
+            let _ = child.wait()?
+        } catch {
+            std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("the server did not start: $kind")
+            std.NotFound { .. } => std.sys.Stdio.eprintln("the server did not start: this program lies in no folder")
+        }
+        // What was asked for while it ran.
+        while wanted.try_recv().is_ok() {}
+    }
+}
+
+/// One file per draft: a crash in the middle of one loses no other.
+pub struct Drafts { pub dir: str }
+
+priv fn Drafts.file(d: desktop.Drafts, id: str) -> str {
+    let name = ""
+    let digest = std.hash.blake3(std.bytes.of_str(id))
+    for i in 0..16 {
+        name.push_byte(std.enc.hex_digit_lower((digest[i] >> 4).to_u64()) & 127)
+        name.push_byte(std.enc.hex_digit_lower((digest[i] & 15).to_u64()) & 127)
+    }
+    std.path.join(d.dir, "$name.json")
+}
+
+pub fn Drafts.keep(d: desktop.Drafts, id: str, draft: str) needs { std.sys.Fs, std.sys.Stdio } {
+    let file = d.file(id)
+    try {
+        if draft.is_empty() {
+            if std.sys.Fs.exists(file)? { std.sys.Fs.remove(file)? }
+            return
+        }
+        std.sys.Fs.make_dir_all(d.dir)?
+        std.sys.Fs.write_atomic(file, std.bytes.of_str(draft))?
+    } catch {
+        std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("cannot keep a draft in $file: $kind")
+    }
+}
+
+pub fn Drafts.restore(d: desktop.Drafts, mut model: app.Model) needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        if !std.sys.Fs.exists(d.dir)? { return }
+        for entry in std.sys.Fs.list(d.dir)? {
+            if entry.name.ends_with(".json") { app.receive(mut model, .Restored { draft: std.sys.Fs.read_text(std.path.join(d.dir, entry.name))? }) }
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("cannot read the drafts of before: $kind")
+        std.Malformed { .. } => std.sys.Stdio.eprintln("a draft of before is not text")
+    }
+}
+
+test "a draft is there after a restart, and gone once it is saved" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let drafts = Drafts { dir: "data/drafts" }
+        let model = app.Model.native()
+        drafts.restore(mut model)
+        drafts.keep("prop:a/b", "{\"id\":\"prop:a/b\",\"text\":\"words\",\"base\":\"\"}")
+        drafts.restore(mut model)
+        assert model.desk.text("prop:a/b") == .Some("words")
+        drafts.keep("prop:a/b", "")
+        assert std.sys.Fs.list("data/drafts")?.is_empty()
+    }
+}
