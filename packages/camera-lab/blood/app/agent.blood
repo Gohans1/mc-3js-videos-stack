@@ -1,0 +1,275 @@
+/// The 11 WebMCP tools: their definitions and the engine calls each one makes.
+namespace lab
+
+pub struct AgentPlan {
+    pub calls: Vec<EngineCall> = []
+    pub capture: Option<CaptureOpts> = .None
+    pub finish: bool = false
+    pub reply: Option<std.json.Value> = .None
+}
+
+priv fn schema(text: str) -> std.json.Value {
+    try { std.json.Value.parse(text)? } catch { _ => std.json.Value.Null }
+}
+
+priv fn read_only() -> ToolAnnotations { ToolAnnotations { read_only_hint: true, untrusted_content_hint: false } }
+priv fn writes() -> ToolAnnotations { ToolAnnotations { read_only_hint: false, untrusted_content_hint: false } }
+
+/// The tool definitions the page registers on `document.modelContext`.
+pub fn tool_defs() -> Vec<ToolDef> {
+    [
+        ToolDef {
+            name: "set_showcase_domain"
+            description: "Switch the active showcase domain between camera, dances, and assets."
+            input_schema: schema("{\"type\":\"object\",\"properties\":{\"domain\":{\"type\":\"string\",\"enum\":[\"camera\",\"dances\",\"assets\"]}},\"required\":[\"domain\"],\"additionalProperties\":false}")
+            annotations: writes()
+        }
+        ToolDef {
+            name: "list_camera_presets"
+            description: "List all 50 cinematography presets, 6 categories, parameter ranges, and 5-zone stage coordinates."
+            input_schema: schema("{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}")
+            annotations: read_only()
+        }
+        ToolDef {
+            name: "set_camera_shot"
+            description: "Select a camera preset, scrub time t (0..1), toggle loop, switch Cam/Split/3D view mode, toggle A/B compare, or adjust lens/framing parameters."
+            input_schema: schema("{\"type\":\"object\",\"properties\":{\"presetId\":{\"type\":\"string\"},\"t\":{\"type\":\"number\",\"minimum\":0,\"maximum\":1},\"playing\":{\"type\":\"boolean\"},\"loop\":{\"type\":\"boolean\"},\"viewMode\":{\"type\":\"string\",\"enum\":[\"cam\",\"split\",\"director\"]},\"compareEnabled\":{\"type\":\"boolean\"},\"compareId\":{\"type\":\"string\"},\"params\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"number\"}}},\"additionalProperties\":false}")
+            annotations: writes()
+        }
+        ToolDef {
+            name: "list_dances"
+            description: "List all 17 pre-baked dance animations (16 Fortnite emotes plus the real-actor dance outro) with tier, BPM, duration, and credits."
+            input_schema: schema("{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}")
+            annotations: read_only()
+        }
+        ToolDef {
+            name: "set_dance"
+            description: "Switch to the Dances domain, load a dance clip by ID (awaiting binary decode), set camera angle, scrub t, or toggle play/loop."
+            input_schema: schema("{\"type\":\"object\",\"properties\":{\"danceId\":{\"type\":\"string\"},\"angle\":{\"type\":\"string\",\"enum\":[\"front\",\"three-quarter\",\"side\",\"full\"]},\"t\":{\"type\":\"number\",\"minimum\":0,\"maximum\":1},\"playing\":{\"type\":\"boolean\"},\"loop\":{\"type\":\"boolean\"}},\"additionalProperties\":false}")
+            annotations: writes()
+        }
+        ToolDef {
+            name: "list_assets"
+            description: "List all sets (whole places) and individual props from film-props with categories and import snippets."
+            input_schema: schema("{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}")
+            annotations: read_only()
+        }
+        ToolDef {
+            name: "set_asset"
+            description: "Switch to the Assets domain, load a set (whole place) or prop (awaiting build), set camera angle, cutaway roof, or animation playback."
+            input_schema: schema("{\"type\":\"object\",\"properties\":{\"assetId\":{\"type\":\"string\"},\"angle\":{\"type\":\"string\",\"enum\":[\"three-quarter\",\"front\",\"side\",\"top\"]},\"cutaway\":{\"type\":\"boolean\"},\"playing\":{\"type\":\"boolean\"}},\"additionalProperties\":false}")
+            annotations: writes()
+        }
+        ToolDef {
+            name: "list_sky_presets"
+            description: "List all 8 sky & time-of-day lighting presets (morning, dawn, noon, golden, sunset, twilight, night, studio) with default sun angles and exposure ranges."
+            input_schema: schema("{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}")
+            annotations: read_only()
+        }
+        ToolDef {
+            name: "set_sky"
+            description: "Configure the physical sky & time-of-day lighting across Camera, Dances, and Assets (preset, sun azimuth 0..360, sun elevation -10..88, exposure 0.5..2.0, or reset)."
+            input_schema: schema("{\"type\":\"object\",\"properties\":{\"skyPreset\":{\"type\":\"string\",\"enum\":[\"morning\",\"dawn\",\"noon\",\"golden\",\"sunset\",\"twilight\",\"night\",\"studio\"]},\"sunAzimuth\":{\"type\":\"number\",\"minimum\":0,\"maximum\":360},\"sunElevation\":{\"type\":\"number\",\"minimum\":-10,\"maximum\":88},\"exposure\":{\"type\":\"number\",\"minimum\":0.5,\"maximum\":2.0},\"reset\":{\"type\":\"boolean\"}},\"additionalProperties\":false}")
+            annotations: writes()
+        }
+        ToolDef {
+            name: "get_camera_state"
+            description: "Read current Studio Hub state across camera/dances/assets, live telemetry, URL hash, director prompt, and structured shot spec."
+            input_schema: schema("{\"type\":\"object\",\"properties\":{},\"additionalProperties\":false}")
+            annotations: read_only()
+        }
+        ToolDef {
+            name: "capture_camera_frame"
+            description: "Capture the active WebGL stage frame as a PNG/WebP data URL along with its actual width, height, and domain telemetry."
+            input_schema: schema("{\"type\":\"object\",\"properties\":{\"t\":{\"type\":\"number\",\"minimum\":0,\"maximum\":1},\"width\":{\"type\":\"number\"},\"height\":{\"type\":\"number\"},\"mime\":{\"type\":\"string\"}},\"additionalProperties\":false}")
+            annotations: read_only()
+        }
+    ]
+}
+
+pub fn tool_names() -> Vec<str> {
+    ["set_showcase_domain", "list_camera_presets", "set_camera_shot", "list_dances", "set_dance", "list_assets", "set_asset", "list_sky_presets", "set_sky", "get_camera_state", "capture_camera_frame"]
+}
+
+priv fn str_field(input: std.json.Value, key: str) -> Option<str> {
+    if input.get_view(key) is .Some(v) && v.as_str() is .Some(s) { .Some(s.clone()) } else { .None }
+}
+
+priv fn num_field(input: std.json.Value, key: str) -> Option<f64> {
+    if input.get_view(key) is .Some(v) && v.as_f64() is .Some(n) { .Some(n) } else { .None }
+}
+
+priv fn bool_field(input: std.json.Value, key: str) -> Option<bool> {
+    if input.get_view(key) is .Some(v) && v.as_bool() is .Some(b) { .Some(b) } else { .None }
+}
+
+priv fn has_field(input: std.json.Value, key: str) -> bool {
+    input.get_view(key) is .Some(_)
+}
+
+priv fn json_value<T: std.Json>(x: T) -> std.json.Value {
+    try { std.json.Value.parse(std.json.encode(x))? } catch { _ => std.json.Value.Null }
+}
+
+/// Plans one tool call: engine calls to make, a capture to take, or a direct reply.
+pub fn plan_call(name: str, input: std.json.Value, state: LabState, presets: PresetsManifest, dances: DancesManifest, assets: AssetsManifest) -> AgentPlan {
+    let plan = AgentPlan {}
+    if name == "list_camera_presets" {
+        plan.reply = .Some(json_value(presets))
+        return plan
+    }
+    if name == "list_dances" {
+        plan.reply = .Some(json_value(dances_list(dances)))
+        return plan
+    }
+    if name == "list_assets" {
+        plan.reply = .Some(json_value(assets))
+        return plan
+    }
+    if name == "list_sky_presets" {
+        plan.reply = .Some(json_value(serialize_sky_manifest()))
+        return plan
+    }
+    if name == "set_showcase_domain" {
+        if str_field(input, "domain") is .Some(domain) {
+            plan.calls.push(.SetDomain { domain })
+        }
+        plan.finish = true
+        return plan
+    }
+    if name == "set_camera_shot" {
+        if state.domain != "camera" { plan.calls.push(.SetDomain { domain: "camera".clone() }) }
+        if str_field(input, "presetId") is .Some(id) { plan.calls.push(.SelectPreset { id }) }
+        if bool_field(input, "loop") is .Some(l) { plan.calls.push(.SetLoop { looping: l }) }
+        if bool_field(input, "playing") is .Some(p) { plan.calls.push(.SetPlaying { playing: p }) }
+        if num_field(input, "t") is .Some(t) { plan.calls.push(.Seek { t }) }
+        if str_field(input, "viewMode") is .Some(mode) { plan.calls.push(.SetViewMode { mode }) }
+        let compare_enabled = bool_field(input, "compareEnabled")
+        let has_compare_id = has_field(input, "compareId")
+        if compare_enabled is .Some(_) || has_compare_id {
+            let enabled = compare_enabled ?? state.compare_enabled
+            let id: CompareArg = if has_compare_id {
+                if str_field(input, "compareId") is .Some(cid) { .Set { id: cid } } else { .Clear }
+            } else if state.compare_id is .Some(cid) { .Set { id: cid.clone() } } else { .Clear }
+            plan.calls.push(.SetCompare { enabled, id })
+        }
+        if input.get_view("params") is .Some(params) {
+            for key in param_keys() {
+                if num_field(params, key.clone()) is .Some(v) { plan.calls.push(.SetParam { key: key.clone(), value: v }) }
+            }
+        }
+        plan.finish = true
+        return plan
+    }
+    if name == "set_dance" {
+        if str_field(input, "danceId") is .Some(id) {
+            plan.calls.push(.SelectDance { id })
+        } else if state.domain != "dances" {
+            plan.calls.push(.SetDomain { domain: "dances".clone() })
+        }
+        if str_field(input, "angle") is .Some(angle) { plan.calls.push(.SetDanceAngle { angle }) }
+        if bool_field(input, "loop") is .Some(l) { plan.calls.push(.SetLoop { looping: l }) }
+        if bool_field(input, "playing") is .Some(p) { plan.calls.push(.SetPlaying { playing: p }) }
+        if num_field(input, "t") is .Some(t) { plan.calls.push(.Seek { t }) }
+        plan.finish = true
+        return plan
+    }
+    if name == "set_asset" {
+        if str_field(input, "assetId") is .Some(id) {
+            plan.calls.push(.SelectAsset { id })
+        } else if state.domain != "assets" {
+            plan.calls.push(.SetDomain { domain: "assets".clone() })
+        }
+        if str_field(input, "angle") is .Some(angle) { plan.calls.push(.SetAssetAngle { angle }) }
+        if bool_field(input, "cutaway") is .Some(c) { plan.calls.push(.SetAssetCutaway { cutaway: c }) }
+        if bool_field(input, "playing") is .Some(p) { plan.calls.push(.SetPlaying { playing: p }) }
+        plan.finish = true
+        return plan
+    }
+    if name == "set_sky" {
+        let patch = SkyPatch {}
+        let any = false
+        if bool_field(input, "reset") is .Some(true) {
+            let base = default_sky_state_for_preset(DEFAULT_SKY_PRESET)
+            patch.sky_preset = .Some(base.sky_preset)
+            patch.sun_azimuth = .Some(base.sun_azimuth)
+            patch.sun_elevation = .Some(base.sun_elevation)
+            patch.exposure = .Some(base.exposure)
+            any = true
+        }
+        if str_field(input, "skyPreset") is .Some(p) { patch.sky_preset = .Some(p); any = true }
+        if num_field(input, "sunAzimuth") is .Some(v) { patch.sun_azimuth = .Some(v); any = true }
+        if num_field(input, "sunElevation") is .Some(v) { patch.sun_elevation = .Some(v); any = true }
+        if num_field(input, "exposure") is .Some(v) { patch.exposure = .Some(v); any = true }
+        if any { plan.calls.push(.SetSkyState { patch }) }
+        plan.finish = true
+        return plan
+    }
+    if name == "get_camera_state" {
+        plan.finish = true
+        return plan
+    }
+    if name == "capture_camera_frame" {
+        if num_field(input, "t") is .Some(t) { plan.calls.push(.Seek { t }) }
+        plan.capture = .Some(CaptureOpts {
+            mime: str_field(input, "mime") ?? "image/png".clone()
+            quality: 0.92
+            width: num_field(input, "width")
+            height: num_field(input, "height")
+        })
+        return plan
+    }
+    plan
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct DomainResult {
+    ok: bool
+    state: LabState
+    telemetry: std.json.Value
+    hash: str
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct ShotResult {
+    ok: bool
+    state: LabState
+    prompt: str
+    spec: std.json.Value
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct StateResult {
+    state: LabState
+    telemetry: std.json.Value
+    prompt: str
+    spec: std.json.Value
+    hash: str
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct FrameResult {
+    width: f64
+    height: f64
+    telemetry: std.json.Value
+    data_url: str
+}
+
+/// The tool result after the host applied the calls and pushed the new state back.
+pub fn applied_result(name: str, state: LabState, telemetry: std.json.Value, prompt: str, spec: std.json.Value, hash: str, presets: PresetsManifest) -> std.json.Value {
+    if name == "set_camera_shot" {
+        return json_value(ShotResult { ok: true, state: state.clone(), prompt: prompt.clone(), spec: spec.clone() })
+    }
+    if name == "get_camera_state" {
+        return json_value(StateResult { state: state.clone(), telemetry: telemetry.clone(), prompt: prompt.clone(), spec: spec.clone(), hash: hash.clone() })
+    }
+    json_value(DomainResult { ok: true, state: state.clone(), telemetry: telemetry.clone(), hash: hash.clone() })
+}
+
+pub fn capture_result(width: f64, height: f64, data_url: str, telemetry: std.json.Value) -> std.json.Value {
+    json_value(FrameResult { width, height, telemetry: telemetry.clone(), data_url: data_url.clone() })
+}

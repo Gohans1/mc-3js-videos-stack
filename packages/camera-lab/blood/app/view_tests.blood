@@ -1,0 +1,76 @@
+/// The rendered interface: the labels a screen reader sees in each domain.
+namespace lab
+
+priv fn booted(presets: PresetsManifest, dances: DancesManifest, assets: AssetsManifest, hash: str, collapsed: bool) -> Model {
+    let model = Model {}
+    receive(mut model, .Boot {
+        presets, dances, assets, hash, stored_sky: .None, sidebar_width: 480.0, sidebar_collapsed: collapsed,
+    })
+    model
+}
+
+priv fn names_of(model: Model) -> str {
+    let surface = ui.web.Surface.open<Msg>(1600.0, 900.0, true)
+    let app = model.clone()
+    let _ = surface.step_with(mut app, 1000u64, 0u32, 0u32, 0, 0, draw, on)
+    let buf: [u8; 65536] = [0u8; 65536]
+    let len = surface.copy_names(mut buf).to_u64()
+    assert len > 0u64 && len <= 65536u64
+    try { std.bytes.to_str(buf[0..len])? } catch { _ => "" }
+}
+
+test "renders Camera, Dances, and Assets views with the expected labels" {
+    provide { std.sys.Host } {
+        let presets = load_presets()?
+        let dances = load_dances()?
+        let assets = load_assets()?
+
+        let cam = names_of(booted(presets.clone(), dances.clone(), assets.clone(), "#shot=eye-level&ab=dolly-in".clone(), false))
+        assert cam.contains("Sky and Lighting")
+        assert cam.contains("Search Camera Shots")
+        assert cam.contains("Eye Level")
+        assert cam.contains("Compare A/B")
+        assert cam.contains("Adjust Shot Parameters")
+        assert !cam.contains("Expand Sidebar")
+
+        let dance = names_of(booted(presets.clone(), dances.clone(), assets.clone(), "#domain=dances&dance=default".clone(), true))
+        assert dance.contains("Default Dance")
+        assert dance.contains("Sky and Lighting")
+        assert dance.contains("Expand Sidebar")
+        assert !dance.contains("Dance Angle")
+
+        let asset_model = booted(presets.clone(), dances.clone(), assets.clone(), "#domain=assets&asset=set-executive-office".clone(), false)
+        asset_model.telemetry.asset_telemetry = .Some(AssetTelemetry {
+            asset_id: "set-executive-office".clone(), label: "Executive Office".clone(), scale: "set".clone(),
+            supports_cutaway: true, has_animation: true, bounds_meters: [8.6, 2.8, 6.6],
+        })
+        let asset = names_of(asset_model)
+        assert asset.contains("Executive Office")
+        assert asset.contains("Cutaway Roof")
+        assert asset.contains("Sky and Lighting")
+        assert asset.contains("Live loop")
+        assert !asset.contains("Asset Angle")
+    }
+}
+
+test "every camera preset has a selectable card and the llms.txt bridge keys exist in the host" {
+    provide { std.sys.Host } {
+        let presets = load_presets()?
+        let dances = load_dances()?
+        let assets = load_assets()?
+        let cam = names_of(booted(presets.clone(), dances.clone(), assets.clone(), "#shot=eye-level".clone(), false))
+        for p in presets.presets { assert cam.contains(p.label.clone()) }
+        let llms = read_public("llms.txt")?
+        let marker = "window.__cameraLab`: `{"
+        let start = llms.find(marker) ?? 0
+        assert start > 0u64
+        let rest = llms[start + marker.len()..].clone()
+        let end = rest.find("}") ?? 0
+        let bridge_js = std.sys.Fs.read_text("${PACKAGE_DIR}/web/bridge.js")?
+        for raw in rest[..end].clone().split(",") {
+            let key = raw.trim()
+            if key.is_empty() { continue }
+            assert bridge_js.contains("${key}(") || bridge_js.contains("${key}:")
+        }
+    }
+}

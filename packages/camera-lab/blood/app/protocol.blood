@@ -1,0 +1,102 @@
+/// What the Blood app asks the page host to do, and what the host pushes back in.
+namespace lab
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct SkyPatch {
+    @std.Json(omit_empty: true)
+    pub sky_preset: Option<str> = .None
+    @std.Json(omit_empty: true)
+    pub sun_azimuth: Option<f64> = .None
+    @std.Json(omit_empty: true)
+    pub sun_elevation: Option<f64> = .None
+    @std.Json(omit_empty: true)
+    pub exposure: Option<f64> = .None
+}
+
+/// The second argument of `setCompare`: keep the current target, clear it, or set one.
+@derive(std.Json, Eq, Show)
+pub enum CompareArg {
+    Keep
+    Clear
+    Set { id: str }
+}
+
+/// One call on the engine the page owns.
+@derive(std.Json, Eq, Show)
+pub enum EngineCall {
+    SetDomain { domain: str }
+    SelectPreset { id: str }
+    SelectDance { id: str }
+    SelectAsset { id: str }
+    SetDanceAngle { angle: str }
+    SetAssetAngle { angle: str }
+    SetAssetCutaway { cutaway: bool }
+    ResetStageView
+    SetParam { key: str, value: f64 }
+    ResetParams
+    Seek { t: f64 }
+    SetPlaying { playing: bool }
+    SetLoop { @std.Json(rename: "loop") looping: bool }
+    SetPlaybackRate { rate: f64 }
+    SetViewMode { mode: str }
+    SetCompare { enabled: bool, id: CompareArg }
+    SetGuides { guides: Vec<str> }
+    SetTheme { theme: str }
+    SetSkyState { patch: SkyPatch }
+    SetSkyPreset { preset: str }
+    SetSunAzimuth { deg: f64 }
+    SetSunElevation { deg: f64 }
+    SetExposure { ev: f64 }
+    ResetSky
+    SetFlySpeed { mps: f64 }
+    SetMoveMode { mode: str }
+    FlightPress { code: str, at: f64 }
+    FlightRelease { code: str }
+    FlightClear
+    PrefetchDance { id: str }
+    PrefetchAsset { id: str }
+    TapFocus { x: f64, y: f64 }
+}
+
+@derive(std.Json, Eq, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct ToolAnnotations {
+    pub read_only_hint: bool
+    pub untrusted_content_hint: bool
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct ToolDef {
+    pub name: str
+    pub description: str
+    pub input_schema: std.json.Value
+    pub annotations: ToolAnnotations
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct CaptureOpts {
+    pub mime: str = "image/png"
+    pub quality: f64 = 0.92
+    @std.Json(omit_empty: true)
+    pub width: Option<f64> = .None
+    @std.Json(omit_empty: true)
+    pub height: Option<f64> = .None
+}
+
+/// Work only the page host can do.
+@derive(std.Json)
+pub enum Effect {
+    Engine { calls: Vec<EngineCall> }
+    Copy { text: str }
+    Toast { title: str, description: str }
+    Address { hash: str }
+    SaveSidebar { width: f64, collapsed: bool }
+    StageRect { x: f32, y: f32, w: f32, h: f32 }
+    Tools { defs: Vec<ToolDef> }
+    AgentReply { id: u64, result: std.json.Value }
+    AgentCapture { id: u64, opts: CaptureOpts }
+    AgentFinish { id: u64 }
+}

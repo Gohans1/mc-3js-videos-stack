@@ -1,0 +1,162 @@
+/// URL hash deep links: parsing, serializing and applying.
+namespace lab
+
+priv fn eye_preset(presets: PresetsManifest) -> ShotPreset {
+    preset_by_id(presets, DEFAULT_PRESET_ID) ?? ShotPreset { id: "eye-level", category: "angle", label: "Eye Level", duration_sec: 4.0 }
+}
+
+test "round-trips 3-domain URL hash state with legacy camera and shortcut parsing" {
+    provide { std.sys.Host } {
+        let presets = load_presets()?
+        let preset = eye_preset(presets)
+        let params = resolve_params(presets, preset, Map.new())
+        param_set(mut params, "fov".clone(), 50.0)
+        param_set(mut params, "distance".clone(), 4.5)
+        let cam_state = LabState {
+            domain: "camera".clone()
+            preset_id: preset.id.clone()
+            compare_enabled: true
+            compare_id: .Some("dolly-in".clone())
+            playing: true
+            looping: false
+            playback_rate: 1.0
+            t: 0.45
+            view_mode: DEFAULT_VIEW_MODE.clone()
+            guides: ["center".clone()]
+            theme: "light".clone()
+            params
+            dance_id: "default".clone()
+            dance_angle: DEFAULT_DANCE_ANGLE.clone()
+            asset_id: DEFAULT_ASSET_ID.clone()
+            asset_angle: DEFAULT_ASSET_ANGLE.clone()
+            asset_cutaway: true
+            fly_speed: 10.89
+            move_mode: "creative".clone()
+            sky_preset: DEFAULT_SKY_PRESET.clone()
+            sun_azimuth: 42.0
+            sun_elevation: 38.0
+            exposure: 1.08
+        }
+
+        let cam_hash = serialize_url_hash(cam_state, presets)
+        assert !cam_hash.contains("domain=camera")
+        assert !cam_hash.contains("view=split")
+        assert !cam_hash.contains("sky=")
+        assert cam_hash.contains("loop=0")
+        let parsed_cam = parse_url_hash(cam_hash, presets)
+        assert parsed_cam.preset_id == .Some(DEFAULT_PRESET_ID.clone())
+        assert parsed_cam.compare_id == .Some("dolly-in".clone())
+        assert parsed_cam.looping == .Some(false)
+        assert parsed_cam.params is .Some(p) && (p.lookup("fov".clone()) ?? 0.0) == 50.0
+
+        let sky_cam = cam_state.clone()
+        sky_cam.sky_preset = "sunset".clone()
+        sky_cam.sun_azimuth = 185.0
+        sky_cam.sun_elevation = 8.0
+        sky_cam.exposure = 1.35
+        let sky_cam_hash = serialize_url_hash(sky_cam, presets)
+        assert sky_cam_hash.contains("sky=sunset")
+        assert sky_cam_hash.contains("az=185")
+        assert sky_cam_hash.contains("el=8")
+        assert sky_cam_hash.contains("exp=1.35")
+        let parsed_sky_cam = parse_url_hash(sky_cam_hash, presets)
+        assert parsed_sky_cam.sky_preset == .Some("sunset".clone())
+        assert parsed_sky_cam.sun_azimuth == .Some(185.0)
+        assert parsed_sky_cam.sun_elevation == .Some(8.0)
+        assert parsed_sky_cam.exposure == .Some(1.35)
+
+        let empty_numeric = parse_url_hash("#sky=sunset&az=&el=&exp=", presets)
+        assert empty_numeric.sky_preset == .Some("sunset".clone())
+        assert empty_numeric.sun_azimuth is .None
+        assert empty_numeric.sun_elevation is .None
+        assert empty_numeric.exposure is .None
+
+        let dance_state = cam_state.clone()
+        dance_state.domain = "dances".clone()
+        dance_state.dance_id = "floss".clone()
+        dance_state.dance_angle = "side".clone()
+        dance_state.playback_rate = 0.5
+        dance_state.t = 0.4
+        dance_state.sky_preset = "night".clone()
+        dance_state.sun_azimuth = 215.0
+        dance_state.sun_elevation = -10.0
+        dance_state.exposure = 1.25
+        let dance_hash = serialize_url_hash(dance_state, presets)
+        let parsed_dance = parse_url_hash(dance_hash, presets)
+        assert parsed_dance.domain == .Some("dances".clone())
+        assert parsed_dance.dance_id == .Some("floss".clone())
+        assert parsed_dance.dance_angle == .Some("side".clone())
+        assert parsed_dance.playback_rate == .Some(0.5)
+        assert parsed_dance.sky_preset == .Some("night".clone())
+        assert !dance_hash.contains("az=")
+        let shortcut = parse_url_hash("#dance=take-the-l&angle=3q", presets)
+        assert shortcut.domain == .Some("dances".clone())
+        assert shortcut.dance_angle == .Some("three-quarter".clone())
+
+        let asset_state = cam_state.clone()
+        asset_state.domain = "assets".clone()
+        asset_state.asset_id = "set-apartment-room".clone()
+        asset_state.asset_angle = "top".clone()
+        asset_state.asset_cutaway = false
+        asset_state.sky_preset = "golden".clone()
+        asset_state.sun_azimuth = 120.0
+        asset_state.sun_elevation = 13.0
+        asset_state.exposure = 1.1
+        let asset_hash = serialize_url_hash(asset_state, presets)
+        let parsed_asset = parse_url_hash(asset_hash, presets)
+        assert parsed_asset.domain == .Some("assets".clone())
+        assert parsed_asset.asset_id == .Some("set-apartment-room".clone())
+        assert parsed_asset.asset_angle == .Some("top".clone())
+        assert parsed_asset.asset_cutaway == .Some(false)
+        assert parsed_asset.sky_preset == .Some("golden".clone())
+        assert parsed_asset.sun_azimuth == .Some(120.0)
+        assert parse_url_hash("#asset=food-cup-noodle", presets).domain == .Some("assets".clone())
+    }
+}
+
+test "resets omitted optional hash flags losslessly during Back/Forward navigation" {
+    provide { std.sys.Host } {
+        let presets = load_presets()?
+        let first = default_state(presets, parse_url_hash("#shot=eye-level&ab=low-angle&view=cam&loop=0&rate=0.5&theme=light", presets), .None)
+        assert first.compare_enabled
+        assert first.view_mode == "cam"
+        assert !first.looping
+        assert first.playback_rate == 0.5
+        assert first.theme == "dark"
+
+        let reset_calls = apply_parsed_hash(first, "#shot=rack-focus", presets)
+        assert reset_calls[0] is .SetTheme { theme } && theme == "dark"
+        assert reset_calls[1] is .SetSkyState { .. }
+        let reset = default_state(presets, parse_url_hash("#shot=rack-focus", presets), .None)
+        assert reset.domain == "camera"
+        assert reset.preset_id == "rack-focus"
+        assert !reset.compare_enabled
+        assert reset.view_mode == DEFAULT_VIEW_MODE
+        assert reset.looping
+        assert reset.playback_rate == 1.0
+        assert reset.theme == "dark"
+
+        let asset_calls = apply_parsed_hash(first, "#domain=assets&asset=set-apartment-room&angle=top&cutaway=0&sky=sunset&az=145&el=6&exp=1.40", presets)
+        assert asset_calls[0] is .SetTheme { .. }
+        assert asset_calls[1] is .SetSkyState { patch } && patch.sky_preset == .Some("sunset".clone()) && patch.sun_azimuth == .Some(145.0) && patch.sun_elevation == .Some(6.0) && patch.exposure == .Some(1.4)
+        assert asset_calls[2] is .SelectAsset { id } && id == "set-apartment-room"
+        assert asset_calls[3] is .SetAssetAngle { angle } && angle == "top"
+        assert asset_calls[4] is .SetAssetCutaway { cutaway } && !cutaway
+        assert asset_calls[5] is .SetLoop { looping } && looping
+        assert asset_calls[6] is .SetPlaybackRate { rate } && rate == 1.0
+
+        let asset_state = default_state(presets, parse_url_hash("#domain=assets&asset=set-apartment-room&angle=top&cutaway=0&sky=sunset&az=145&el=6&exp=1.40", presets), .None)
+        assert !asset_state.asset_cutaway
+        assert asset_state.asset_angle == "top"
+        assert asset_state.sky_preset == "sunset"
+        assert asset_state.sun_azimuth == 145.0
+        assert asset_state.sun_elevation == 6.0
+        assert asset_state.exposure == 1.4
+
+        let back = default_state(presets, parse_url_hash("#domain=assets&asset=set-executive-office", presets), .None)
+        assert back.asset_cutaway
+        assert back.asset_angle == DEFAULT_ASSET_ANGLE
+        assert back.sky_preset == DEFAULT_SKY_PRESET
+        assert back.sun_azimuth == 42.0
+    }
+}

@@ -1,0 +1,787 @@
+/// The camera lab interface model: what the page shows, the messages it sends and the effects it
+/// asks the host to perform.
+namespace lab
+
+@derive(std.Json, Eq, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct CompareTelemetry {
+    pub mm: f64 = 35.0
+    pub fov: f64 = 32.0
+    pub fstop: f64 = 5.6
+    pub focus_dist: f64 = 3.6
+    pub distance_to_subject: f64 = 3.6
+    pub roll_deg: f64 = 0.0
+}
+
+@derive(std.Json, Eq, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct ViewportRect {
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub w: f64 = 0.0
+    pub h: f64 = 0.0
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct ViewportLayout {
+    pub width: f64 = 1280.0
+    pub height: f64 = 720.0
+    pub side_by_side: bool = true
+    pub camera_a: ViewportRect = ViewportRect {}
+    pub camera_b: Option<ViewportRect> = .None
+    pub director: Option<ViewportRect> = .None
+    pub divider: Option<ViewportRect> = .None
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct DanceTelemetry {
+    pub dance_id: str
+    pub title: str = ""
+    pub tier: str = ""
+    pub bpm: Option<f64> = .None
+    pub angle: str = ""
+    pub t: f64 = 0.0
+    pub duration_sec: f64 = 0.0
+    pub loading: bool = false
+    pub error: Option<str> = .None
+    pub frames: u64 = 0
+    pub fps: f64 = 0.0
+    pub bone_count: u64 = 0
+    pub cache_size: u64 = 0
+    pub draw_calls: u64 = 0
+    pub camera_yaw_deg: f64 = 0.0
+    pub camera_pitch_deg: f64 = 0.0
+    pub camera_distance: f64 = 0.0
+    pub camera_position: Vec<f64> = []
+    pub camera_target: Vec<f64> = []
+    pub flying: bool = false
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct AssetTelemetry {
+    pub asset_id: str
+    pub label: str = ""
+    pub scale: str = ""
+    pub category: str = ""
+    pub subpath: str = ""
+    pub angle: str = ""
+    pub cutaway: bool = false
+    pub supports_cutaway: bool = false
+    pub loading: bool = false
+    pub streaming: bool = false
+    pub stream_stage: Option<str> = .None
+    pub error: Option<str> = .None
+    pub bounds_meters: Vec<f64> = []
+    pub mesh_count: u64 = 0
+    pub has_animation: bool = false
+    pub import_snippet: str = ""
+    pub camera_position: Vec<f64> = []
+    pub camera_target: Vec<f64> = []
+    pub flying: bool = false
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Telemetry {
+    pub domain: str = "camera"
+    pub preset_id: str = ""
+    pub compare_id: Option<str> = .None
+    pub t: f64 = 0.0
+    pub duration_sec: f64 = 4.0
+    pub playing: bool = true
+    pub playback_rate: f64 = 1.0
+    pub view_mode: str = "split"
+    pub mm: f64 = 35.0
+    pub fov: f64 = 32.0
+    pub fstop: f64 = 5.6
+    pub focus_dist: f64 = 3.6
+    pub distance_to_subject: f64 = 3.6
+    pub roll_deg: f64 = 0.0
+    pub speed_ms: f64 = 0.0
+    pub speed_norm: f64 = 0.0
+    pub draw_calls: u64 = 0
+    pub dpr: f64 = 1.0
+    pub fps: f64 = 60.0
+    pub director_prompt: str = ""
+    pub structured_spec: std.json.Value = std.json.Value.Null
+    pub compare_telemetry: Option<CompareTelemetry> = .None
+    pub dance_telemetry: Option<DanceTelemetry> = .None
+    pub asset_telemetry: Option<AssetTelemetry> = .None
+    pub layout: ViewportLayout = ViewportLayout {}
+}
+
+/// Data the host pushes in.
+@derive(std.Json)
+pub enum Inbound {
+    Boot {
+        presets: PresetsManifest
+        dances: DancesManifest
+        assets: AssetsManifest
+        hash: str
+        stored_sky: Option<SkyState>
+        sidebar_width: f64
+        sidebar_collapsed: bool
+    }
+    State { state: LabState }
+    Telemetry { telemetry: Telemetry }
+    Hash { raw: str }
+    AgentCall { id: u64, name: str, input: std.json.Value }
+    AgentApplied { id: u64, state: LabState, telemetry: std.json.Value, prompt: str, spec: std.json.Value }
+    AgentCaptureResult { id: u64, width: f64, height: f64, data_url: str, telemetry: std.json.Value }
+}
+
+pub enum Msg {
+    SetDomain(str)
+    ToggleSidebar
+    SetSidebarWidth(f32)
+    SetTier(str)
+    SetCategory(str)
+    SetSubtopic(str)
+    SetQuery(str)
+    SelectPreset(str)
+    SetDanceTier(str)
+    SetDanceQuery(str)
+    SelectDance(str)
+    PrefetchDance(str)
+    SetAssetScale(str)
+    SetAssetCategory(str)
+    SetAssetQuery(str)
+    SelectAsset(str)
+    PrefetchAsset(str)
+    JumpToProp { id: str, set_id: str }
+    BackToSet(str)
+    ToggleAdjust
+    SetParam { key: str, value: f64 }
+    ResetParams
+    ToggleSky
+    SetSkyPreset(str)
+    SetSunAzimuth(f64)
+    SetSunElevation(f64)
+    SetExposure(f64)
+    ResetSky
+    SetViewMode(str)
+    ToggleCompare
+    ToggleCompareMenu
+    SetCompareTarget(str)
+    ToggleMore
+    ToggleGuide(str)
+    ToggleLoop
+    SetFlySpeed(f64)
+    ToggleCutaway
+    ResetStageView
+    CopyPrompt
+    CopyActiveId
+    CopySnippet { snippet: Option<str>, label: Option<str> }
+    CopyJson
+    TogglePlay
+    CycleRate
+    Seek(f64)
+    DismissPopovers
+    CopiedShown(u64)
+    ResetShotFilters
+    ResetDanceFilters
+    ResetAssetFilters
+    Key(KeyEvent)
+}
+
+pub struct PendingAgent {
+    pub id: u64
+    pub name: str
+}
+
+pub struct Model {
+    pub loaded: bool = false
+    pub presets: PresetsManifest = PresetsManifest { version: 1, count: 0, categories: [], params: Map.new(), stage_zones: std.json.Value.Null, presets: [] }
+    pub dances: DancesManifest = DancesManifest { version: 1, count: 0, bone_count: 0, dances: [] }
+    pub assets: AssetsManifest = AssetsManifest { version: 1, count: 0, sets_count: 0, props_count: 0, categories: [], assets: [] }
+    pub state: LabState = LabState {}
+    pub telemetry: Telemetry = Telemetry {}
+    pub sidebar_width: f32 = 480.0
+    pub sidebar_collapsed: bool = false
+    pub tier: str = "all"
+    pub category: str = "all"
+    pub subtopic: str = "all"
+    pub query: str = ""
+    pub dance_tier: str = "all"
+    pub dance_query: str = ""
+    pub asset_scale: str = "all"
+    pub asset_category: str = "all"
+    pub asset_query: str = ""
+    pub from_set_id: Option<str> = .None
+    pub copied_prompt: bool = false
+    pub copied_seq: u64 = 0
+    pub adjust_open: bool = false
+    pub sky_open: bool = false
+    pub more_open: bool = false
+    pub compare_open: bool = false
+    pub toast_title: str = ""
+    pub toast_description: str = ""
+    pub width: f32 = 0.0
+    pub height: f32 = 0.0
+    pub stage_x: f32 = -1.0
+    pub stage_y: f32 = -1.0
+    pub stage_w: f32 = -1.0
+    pub stage_h: f32 = -1.0
+    pub pending_agent: Option<PendingAgent> = .None
+    pub outbox: Vec<Effect> = []
+}
+
+pub const SIDEBAR_DEFAULT_WIDTH: f32 = 480.0
+pub const SIDEBAR_MIN_WIDTH: f32 = 340.0
+pub const SIDEBAR_MAX_WIDTH: f32 = 780.0
+
+pub fn clamp_sidebar_width(px: f32) -> f32 {
+    std.f32.round(std.num.min(SIDEBAR_MAX_WIDTH, std.num.max(SIDEBAR_MIN_WIDTH, px)))
+}
+
+pub fn active_preset(model: Model) -> ShotPreset {
+    require_preset(model.presets, model.state.preset_id)
+}
+
+pub fn active_asset(model: Model) -> AssetMeta {
+    require_asset(model.assets, model.state.asset_id)
+}
+
+pub fn active_dance(model: Model) -> DanceMeta {
+    require_dance(model.dances, model.state.dance_id)
+}
+
+pub fn active_item_label(model: Model) -> str {
+    if model.state.domain == "dances" {
+        if model.telemetry.dance_telemetry is .Some(d) && !d.title.is_empty() { return d.title.clone() }
+        return model.state.dance_id.clone()
+    }
+    if model.state.domain == "assets" {
+        if model.telemetry.asset_telemetry is .Some(a) && !a.label.is_empty() { return a.label.clone() }
+        return model.state.asset_id.clone()
+    }
+    active_preset(model).label.clone()
+}
+
+pub fn active_item_badge(model: Model) -> str {
+    if model.state.domain == "dances" {
+        if model.telemetry.dance_telemetry is .Some(d) && d.bpm is .Some(b) {
+            return "${std.f64.round(b).to_u64()} BPM"
+        }
+        return "Dance".clone()
+    }
+    if model.state.domain == "assets" {
+        if model.telemetry.asset_telemetry is .Some(a) && a.scale == "set" { return "Set".clone() }
+        return "Prop".clone()
+    }
+    let preset = active_preset(model)
+    preset.badge.clone() ?? preset.category.clone()
+}
+
+pub fn scrub_duration(model: Model) -> f64 {
+    if model.state.domain == "dances" {
+        if model.telemetry.dance_telemetry is .Some(d) { return d.duration_sec }
+        return 4.0
+    }
+    active_preset(model).duration_sec
+}
+
+pub fn asset_supports_cutaway(model: Model) -> bool {
+    if model.telemetry.asset_telemetry is .Some(a) { return a.supports_cutaway }
+    false
+}
+
+pub fn asset_has_animation(model: Model) -> bool {
+    if model.telemetry.asset_telemetry is .Some(a) { return a.has_animation }
+    false
+}
+
+pub fn filtered_presets(model: Model) -> Vec<ShotPreset> {
+    let base = filter_presets(model.presets, model.tier.clone(), model.category.clone(), model.subtopic.clone())
+    let q = std.text.lower(model.query.trim())
+    if q.is_empty() { return base }
+    let out: Vec<ShotPreset> = []
+    for p in base {
+        let badge = std.text.lower(p.badge.clone() ?? "")
+        if std.text.lower(p.label.clone()).contains(q) || std.text.lower(p.id.clone()).contains(q) || std.text.lower(p.category.clone()).contains(q) || badge.contains(q) {
+            out.push(p.clone())
+        }
+    }
+    out
+}
+
+pub fn filtered_dances(model: Model) -> Vec<DanceMeta> {
+    let q = std.text.lower(model.dance_query.trim())
+    let out: Vec<DanceMeta> = []
+    for d in model.dances.dances {
+        if model.dance_tier != "all" && d.tier != model.dance_tier { continue }
+        if !q.is_empty() {
+            let hit = std.text.lower(d.title.clone()).contains(q) || std.text.lower(d.id.clone()).contains(q) || std.text.lower(d.mood.clone()).contains(q)
+            for a in d.aliases { if std.text.lower(a.clone()).contains(q) { hit = true } }
+            if !hit { continue }
+        }
+        out.push(d.clone())
+    }
+    out
+}
+
+pub fn visible_dance_ids(model: Model) -> Vec<str> {
+    let ids: Vec<str> = []
+    for d in filtered_dances(model) { ids.push(d.id.clone()) }
+    ids
+}
+
+pub fn visible_asset_categories(model: Model) -> Vec<AssetCategory> {
+    let out: Vec<AssetCategory> = []
+    for c in model.assets.categories {
+        if model.asset_scale == "set" && c.scale != "set" { continue }
+        if model.asset_scale == "prop" && c.scale != "prop" { continue }
+        out.push(c.clone())
+    }
+    out
+}
+
+pub fn effective_asset_category(model: Model) -> str {
+    if model.asset_category == "all" { return "all".clone() }
+    for c in visible_asset_categories(model) { if c.id == model.asset_category { return model.asset_category.clone() } }
+    "all".clone()
+}
+
+pub fn filtered_assets(model: Model) -> Vec<AssetMeta> {
+    let cat = effective_asset_category(model)
+    let q = std.text.lower(model.asset_query.trim())
+    let out: Vec<AssetMeta> = []
+    for a in model.assets.assets {
+        if model.asset_scale != "all" && a.scale != model.asset_scale { continue }
+        if cat != "all" && a.category != cat { continue }
+        if !q.is_empty() {
+            if !(std.text.lower(a.label.clone()).contains(q) || std.text.lower(a.id.clone()).contains(q) || std.text.lower(a.subpath.clone()).contains(q) || std.text.lower(a.category.clone()).contains(q)) { continue }
+        }
+        out.push(a.clone())
+    }
+    out
+}
+
+pub fn visible_asset_ids(model: Model) -> Vec<str> {
+    let ids: Vec<str> = []
+    for a in filtered_assets(model) { ids.push(a.id.clone()) }
+    ids
+}
+
+pub fn set_count(model: Model) -> u64 {
+    let n: u64 = 0
+    for a in model.assets.assets { if a.scale == "set" { n += 1 } }
+    n
+}
+
+pub fn prop_count(model: Model) -> u64 {
+    let n: u64 = 0
+    for a in model.assets.assets { if a.scale == "prop" { n += 1 } }
+    n
+}
+
+pub fn param_value(model: Model, key: str) -> f64 { param_get(model.state.params, key.clone()) }
+
+pub fn format_param_value(presets: PresetsManifest, key: str, value: f64) -> str {
+    if presets.params.lookup(key.clone()) is .Some(def) {
+        let rounded = fixed(value, def.precision)
+        if def.unit == "f/" { return "f/$rounded" }
+        return "$rounded${def.unit}"
+    }
+    fixed(value, 1)
+}
+
+/// `Math.round(mmOf(fov))` of `film-kit/lens`: 36mm full-frame sensor.
+pub fn mm_of(fov_deg: f64) -> f64 {
+    let half = fov_deg * 3.141592653589793 / 360.0
+    if half <= 0.0 { return 0.0 }
+    18.0 / std.f64.tan(half)
+}
+
+pub fn optics_text(model: Model) -> str {
+    if model.state.domain == "camera" && model.telemetry.mm > 0.0 {
+        return "${std.f64.round(model.telemetry.mm).to_u64()}mm · f/${fixed(model.telemetry.fstop, 1)}"
+    }
+    "${std.f64.round(mm_of(model.state.params.fov)).to_u64()}mm · f/${fixed(model.state.params.aperture, 1)}"
+}
+
+pub fn copy_text(mut model: Model, text: str, title: str, description: str) {
+    model.outbox.push(.Copy { text: text.clone() })
+    model.outbox.push(.Toast { title: title.clone(), description: description.clone() })
+    model.toast_title = title.clone()
+    model.toast_description = description.clone()
+    model.copied_prompt = true
+    model.copied_seq += 1
+}
+
+pub fn prompt_text(model: Model) -> str {
+    if model.state.domain == "camera" {
+        if !model.telemetry.director_prompt.is_empty() { return model.telemetry.director_prompt.clone() }
+        return active_preset(model).director_prompt.clone()
+    }
+    if model.state.domain == "dances" {
+        let d = active_dance(model)
+        return format_dance_ai_copy(d.id.clone(), d.kind.clone(), d.title.clone(), d.duration_sec, d.bpm)
+    }
+    let a = active_asset(model)
+    let bounds: Option<Vec<f64>> = .None
+    if model.telemetry.asset_telemetry is .Some(t) && t.asset_id == a.id && !t.loading { bounds = .Some(t.bounds_meters.clone()) }
+    format_asset_ai_copy(a.factory.clone(), a.subpath.clone(), a.import_snippet.clone(), bounds)
+}
+
+pub fn prompt_title(model: Model) -> str {
+    if model.state.domain == "camera" { "Director prompt copied".clone() }
+    else if model.state.domain == "dances" { "Dance snippet copied".clone() }
+    else { "Asset snippet copied".clone() }
+}
+
+pub fn prompt_description(model: Model) -> str {
+    if model.state.domain == "dances" { return active_dance(model).title.clone() }
+    if model.state.domain == "assets" { return active_asset(model).label.clone() }
+    prompt_text(model)
+}
+
+pub fn json_text(model: Model) -> Option<str> {
+    if model.state.domain == "dances" {
+        if model.telemetry.dance_telemetry is .Some(t) { return .Some(json_pretty(t)) }
+        return .None
+    }
+    if model.state.domain == "assets" {
+        if model.telemetry.asset_telemetry is .Some(t) { return .Some(json_pretty(t)) }
+        return .None
+    }
+    .Some(json_pretty(model.telemetry.structured_spec))
+}
+
+pub fn json_description(model: Model) -> str {
+    if model.state.domain == "dances" {
+        if model.telemetry.dance_telemetry is .Some(t) { return t.dance_id.clone() }
+        return model.state.dance_id.clone()
+    }
+    if model.state.domain == "assets" {
+        if model.telemetry.asset_telemetry is .Some(t) { return t.asset_id.clone() }
+        return model.state.asset_id.clone()
+    }
+    let preset = active_preset(model)
+    "${preset.id} · ${std.f64.round(model.telemetry.mm).to_u64()}mm"
+}
+
+/// The calls that put a fresh engine into `state`, as the page's `initialState` did.
+pub fn initial_calls(state: LabState) -> Vec<EngineCall> {
+    let calls: Vec<EngineCall> = []
+    calls.push(.SetTheme { theme: "dark".clone() })
+    calls.push(.SetSkyState { patch: SkyPatch {
+        sky_preset: .Some(state.sky_preset.clone())
+        sun_azimuth: .Some(state.sun_azimuth)
+        sun_elevation: .Some(state.sun_elevation)
+        exposure: .Some(state.exposure)
+    } })
+    if state.domain == "dances" {
+        calls.push(.SelectDance { id: state.dance_id.clone() })
+        calls.push(.SetDanceAngle { angle: state.dance_angle.clone() })
+        calls.push(.SetPlaying { playing: state.playing })
+        calls.push(.SetLoop { looping: state.looping })
+        calls.push(.SetPlaybackRate { rate: state.playback_rate })
+        calls.push(.Seek { t: state.t })
+        return calls
+    }
+    if state.domain == "assets" {
+        calls.push(.SelectAsset { id: state.asset_id.clone() })
+        calls.push(.SetAssetAngle { angle: state.asset_angle.clone() })
+        calls.push(.SetAssetCutaway { cutaway: state.asset_cutaway })
+        calls.push(.SetPlaying { playing: state.playing })
+        calls.push(.SetLoop { looping: state.looping })
+        calls.push(.SetPlaybackRate { rate: state.playback_rate })
+        return calls
+    }
+    calls.push(.SelectPreset { id: state.preset_id.clone() })
+    calls.push(.SetViewMode { mode: state.view_mode.clone() })
+    calls.push(.SetCompare {
+        enabled: state.compare_enabled
+        id: if state.compare_id is .Some(id) { .Set { id: id.clone() } } else { .Clear }
+    })
+    calls.push(.SetGuides { guides: state.guides.clone() })
+    for key in param_keys() {
+        calls.push(.SetParam { key: key.clone(), value: param_get(state.params, key.clone()) })
+    }
+    calls.push(.SetPlaying { playing: state.playing })
+    calls.push(.SetLoop { looping: state.looping })
+    calls.push(.SetPlaybackRate { rate: state.playback_rate })
+    calls.push(.Seek { t: state.t })
+    calls
+}
+
+pub fn plan(mut model: Model, width: f32, height: f32) {
+    model.width = width
+    model.height = height
+    let sidebar = if model.sidebar_collapsed { 0.0 } else { model.sidebar_width }
+    let top = 48.0
+    let scrub = if model.state.domain == "assets" {
+        if asset_has_animation(model) { 44.0 } else { 0.0 }
+    } else { 48.0 }
+    let x = sidebar
+    let y = top
+    let w = std.num.max(0.0, width - sidebar)
+    let h = std.num.max(0.0, height - top - scrub)
+    if model.stage_x != x || model.stage_y != y || model.stage_w != w || model.stage_h != h {
+        model.stage_x = x
+        model.stage_y = y
+        model.stage_w = w
+        model.stage_h = h
+        model.outbox.push(.StageRect { x, y, w, h })
+    }
+}
+
+priv fn close_popovers(mut model: Model) {
+    model.sky_open = false
+    model.more_open = false
+    model.compare_open = false
+}
+
+pub fn update(mut model: Model, move msg: Msg) {
+    match move msg {
+        .SetDomain(domain) => {
+            close_popovers(mut model)
+            model.outbox.push(.Engine { calls: [.SetDomain { domain }] })
+        }
+        .ToggleSidebar => {
+            model.sidebar_collapsed = !model.sidebar_collapsed
+            model.outbox.push(.SaveSidebar { width: model.sidebar_width.to_f64(), collapsed: model.sidebar_collapsed })
+        }
+        .SetSidebarWidth(px) => {
+            model.sidebar_width = clamp_sidebar_width(px)
+            model.outbox.push(.SaveSidebar { width: model.sidebar_width.to_f64(), collapsed: model.sidebar_collapsed })
+        }
+        .SetTier(tier) => {
+            model.tier = tier.clone()
+            if tier != "all" && model.category != "all" && category_tier(model.category.clone()) != tier {
+                model.category = "all".clone()
+                model.subtopic = "all".clone()
+            }
+        }
+        .SetCategory(cat) => {
+            model.category = cat.clone()
+            model.subtopic = "all".clone()
+            if cat != "all" && model.tier != "all" && category_tier(cat) != model.tier {
+                model.tier = "all".clone()
+            }
+        }
+        .SetSubtopic(sub) => { model.subtopic = sub }
+        .SetQuery(q) => { model.query = q }
+        .SelectPreset(id) => {
+            model.outbox.push(.Engine { calls: [.SelectPreset { id }, .SetPlaying { playing: true }] })
+        }
+        .SetDanceTier(t) => { model.dance_tier = t }
+        .SetDanceQuery(q) => { model.dance_query = q }
+        .SelectDance(id) => { model.outbox.push(.Engine { calls: [.SelectDance { id }] }) }
+        .PrefetchDance(id) => { model.outbox.push(.Engine { calls: [.PrefetchDance { id }] }) }
+        .SetAssetScale(s) => {
+            model.asset_scale = s
+            model.asset_category = "all".clone()
+        }
+        .SetAssetCategory(c) => { model.asset_category = c }
+        .SetAssetQuery(q) => { model.asset_query = q }
+        .SelectAsset(id) => {
+            model.from_set_id = .None
+            model.outbox.push(.Engine { calls: [.SelectAsset { id }] })
+        }
+        .PrefetchAsset(id) => { model.outbox.push(.Engine { calls: [.PrefetchAsset { id }] }) }
+        .JumpToProp { id, set_id } => {
+            model.from_set_id = .Some(set_id)
+            model.outbox.push(.Engine { calls: [.SelectAsset { id }] })
+        }
+        .BackToSet(id) => {
+            model.from_set_id = .None
+            model.outbox.push(.Engine { calls: [.SelectAsset { id }] })
+        }
+        .ToggleAdjust => { model.adjust_open = !model.adjust_open }
+        .SetParam { key, value } => {
+            model.outbox.push(.Engine { calls: [.SetParam { key, value }] })
+        }
+        .ResetParams => { model.outbox.push(.Engine { calls: [.ResetParams] }) }
+        .ToggleSky => {
+            let open = !model.sky_open
+            close_popovers(mut model)
+            model.sky_open = open
+        }
+        .SetSkyPreset(preset) => { model.outbox.push(.Engine { calls: [.SetSkyPreset { preset }] }) }
+        .SetSunAzimuth(deg) => { model.outbox.push(.Engine { calls: [.SetSunAzimuth { deg }] }) }
+        .SetSunElevation(deg) => { model.outbox.push(.Engine { calls: [.SetSunElevation { deg }] }) }
+        .SetExposure(ev) => { model.outbox.push(.Engine { calls: [.SetExposure { ev }] }) }
+        .ResetSky => { model.outbox.push(.Engine { calls: [.ResetSky] }) }
+        .SetViewMode(mode) => {
+            let calls: Vec<EngineCall> = []
+            if model.state.compare_enabled { calls.push(.SetCompare { enabled: false, id: .Keep }) }
+            calls.push(.SetViewMode { mode })
+            model.outbox.push(.Engine { calls })
+        }
+        .ToggleCompare => {
+            let target = resolve_compare_target(active_preset(model), model.state.compare_id.clone())
+            model.outbox.push(.Engine { calls: [.SetCompare { enabled: !model.state.compare_enabled, id: .Set { id: target } }] })
+        }
+        .ToggleCompareMenu => {
+            let open = !model.compare_open
+            close_popovers(mut model)
+            model.compare_open = open
+        }
+        .SetCompareTarget(id) => {
+            model.compare_open = false
+            model.outbox.push(.Engine { calls: [.SetCompare { enabled: true, id: .Set { id } }] })
+        }
+        .ToggleMore => {
+            let open = !model.more_open
+            close_popovers(mut model)
+            model.more_open = open
+        }
+        .ToggleGuide(id) => {
+            let guides: Vec<str> = []
+            let had = false
+            for g in model.state.guides {
+                if g == id { had = true } else { guides.push(g.clone()) }
+            }
+            if !had { guides.push(id) }
+            model.outbox.push(.Engine { calls: [.SetGuides { guides }] })
+        }
+        .ToggleLoop => { model.outbox.push(.Engine { calls: [.SetLoop { looping: !model.state.looping }] }) }
+        .SetFlySpeed(mps) => { model.outbox.push(.Engine { calls: [.SetFlySpeed { mps }] }) }
+        .ToggleCutaway => { model.outbox.push(.Engine { calls: [.SetAssetCutaway { cutaway: !model.state.asset_cutaway }] }) }
+        .ResetStageView => { model.outbox.push(.Engine { calls: [.ResetStageView] }) }
+        .CopyPrompt => {
+            let text = prompt_text(model)
+            let title = prompt_title(model)
+            let description = prompt_description(model)
+            copy_text(mut model, text, title, description)
+        }
+        .CopyActiveId => {
+            let id = if model.state.domain == "dances" { model.state.dance_id.clone() } else { model.state.asset_id.clone() }
+            copy_text(mut model, id.clone(), "ID copied".clone(), id)
+        }
+        .CopySnippet { snippet, label } => {
+            if snippet is .Some(text) {
+                copy_text(mut model, text.clone(), "Asset snippet copied".clone(), label.clone() ?? text)
+            } else if model.state.domain == "dances" {
+                let text = prompt_text(model)
+                let title = prompt_title(model)
+                let description = prompt_description(model)
+                copy_text(mut model, text, title, description)
+            } else if model.state.domain == "assets" {
+                let text = prompt_text(model)
+                let title = prompt_title(model)
+                let description = prompt_description(model)
+                copy_text(mut model, text, title, description)
+            }
+        }
+        .CopyJson => {
+            if json_text(model) is .Some(text) {
+                let title = if model.state.domain == "dances" { "Dance JSON copied".clone() }
+                    else if model.state.domain == "assets" { "Asset JSON copied".clone() }
+                    else { "Structured JSON copied".clone() }
+                copy_text(mut model, text, title, json_description(model))
+            }
+        }
+        .TogglePlay => { model.outbox.push(.Engine { calls: [.SetPlaying { playing: !model.state.playing }] }) }
+        .CycleRate => {
+            let rates: Vec<f64> = [0.25, 0.5, 1.0, 2.0]
+            let idx: i64 = -1
+            for i in 0..rates.len() { if std.f64.abs(rates[i] - model.state.playback_rate) < 0.0001 { idx = i.to_i64() } }
+            let next = rates[((idx + 1) % 4).to_u64()]
+            model.outbox.push(.Engine { calls: [.SetPlaybackRate { rate: next }] })
+        }
+        .Seek(t) => { model.outbox.push(.Engine { calls: [.Seek { t }] }) }
+        .DismissPopovers => { close_popovers(mut model) }
+        .CopiedShown(seq) => {
+            if seq == model.copied_seq {
+                model.copied_prompt = false
+                model.toast_title = "".clone()
+                model.toast_description = "".clone()
+            }
+        }
+        .ResetShotFilters => {
+            model.query = "".clone()
+            model.tier = "all".clone()
+            model.category = "all".clone()
+            model.subtopic = "all".clone()
+        }
+        .ResetDanceFilters => {
+            model.dance_query = "".clone()
+            model.dance_tier = "all".clone()
+        }
+        .ResetAssetFilters => {
+            model.asset_query = "".clone()
+            model.asset_scale = "all".clone()
+            model.asset_category = "all".clone()
+        }
+        .Key(ev) => {
+            let visible = filtered_presets(model)
+            let res = handle_key_down(model.state.clone(), ev, active_preset(model), visible, visible_dance_ids(model), visible_asset_ids(model), model.tier.clone(), model.presets.clone())
+            if res.handled {
+                if res.set_category is .Some(c) { update(mut model, .SetCategory(c)) }
+                if res.set_subtopic is .Some(s) { update(mut model, .SetSubtopic(s)) }
+                if res.set_tier is .Some(t) { update(mut model, .SetTier(t)) }
+                if res.copy_prompt { update(mut model, .CopyPrompt) }
+                if !res.calls.is_empty() { model.outbox.push(.Engine { calls: res.calls }) }
+            }
+        }
+    }
+}
+
+pub fn step(mut model: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    let copying = msg is .CopyPrompt || msg is .CopyActiveId || msg is .CopySnippet { .. } || msg is .CopyJson
+    update(mut model, move msg)
+    if copying { cmds.after(std.time.millis(1600), .CopiedShown(model.copied_seq)) }
+}
+
+pub fn receive(mut model: Model, move inbound: Inbound) {
+    match move inbound {
+        .Boot { presets, dances, assets, hash, stored_sky, sidebar_width, sidebar_collapsed } => {
+            model.presets = presets
+            model.dances = dances
+            model.assets = assets
+            let parsed = parse_url_hash(hash.clone(), model.presets.clone())
+            model.state = default_state(model.presets.clone(), parsed, stored_sky)
+            model.sidebar_width = clamp_sidebar_width(sidebar_width.to_f32())
+            model.sidebar_collapsed = sidebar_collapsed
+            model.loaded = true
+            model.outbox.push(.Tools { defs: tool_defs() })
+            model.outbox.push(.Engine { calls: initial_calls(model.state) })
+        }
+        .State { state } => {
+            let changed = state != model.state
+            model.state = state
+            if changed && model.loaded {
+                model.outbox.push(.Address { hash: serialize_url_hash(model.state.clone(), model.presets.clone()) })
+            }
+        }
+        .Telemetry { telemetry } => { model.telemetry = telemetry }
+        .Hash { raw } => {
+            let calls = apply_parsed_hash(model.state.clone(), raw, model.presets.clone())
+            model.outbox.push(.Engine { calls })
+        }
+        .AgentCall { id, name, input } => {
+            let plan = plan_call(name.clone(), input, model.state.clone(), model.presets.clone(), model.dances.clone(), model.assets.clone())
+            if plan.reply is .Some(result) {
+                model.outbox.push(.AgentReply { id, result: result.clone() })
+                return
+            }
+            if !plan.calls.is_empty() { model.outbox.push(.Engine { calls: plan.calls }) }
+            model.pending_agent = .Some(PendingAgent { id, name: name.clone() })
+            if plan.capture is .Some(opts) {
+                model.outbox.push(.AgentCapture { id, opts })
+            } else if plan.finish {
+                model.outbox.push(.AgentFinish { id })
+            }
+        }
+        .AgentApplied { id, state, telemetry, prompt, spec } => {
+            model.state = state.clone()
+            if model.pending_agent is .Some(p) && p.id == id {
+                let hash = serialize_url_hash(state.clone(), model.presets.clone())
+                let result = applied_result(p.name.clone(), state, telemetry, prompt, spec, hash, model.presets.clone())
+                model.outbox.push(.AgentReply { id, result })
+                model.pending_agent = .None
+            }
+        }
+        .AgentCaptureResult { id, width, height, data_url, telemetry } => {
+            let result = capture_result(width, height, data_url, telemetry)
+            model.outbox.push(.AgentReply { id, result })
+            model.pending_agent = .None
+        }
+    }
+}

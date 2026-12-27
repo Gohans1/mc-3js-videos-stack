@@ -1,0 +1,173 @@
+/// `handleLabKeyDown` of `src/ui/useLabHotkeys.ts`, as a pure function over the state.
+namespace lab
+
+@derive(Eq, Show)
+pub struct KeyEvent {
+    pub key: str
+    pub code: str
+    pub time_stamp: f64
+    pub shift: bool
+    pub ctrl: bool
+    pub meta: bool
+    pub alt: bool
+    pub default_prevented: bool
+    pub is_text_input: bool
+    pub in_interactive: bool
+}
+
+@derive(Eq, Show)
+pub struct KeyResult {
+    pub handled: bool
+    pub calls: Vec<EngineCall>
+    pub set_category: Option<str> = .None
+    pub set_subtopic: Option<str> = .None
+    pub set_tier: Option<str> = .None
+    pub copy_prompt: bool = false
+}
+
+pub fn view_cycle() -> Vec<str> { ["cam", "split", "director"] }
+pub fn dance_angles() -> Vec<str> { ["front", "three-quarter", "side", "full"] }
+pub fn asset_angles() -> Vec<str> { ["three-quarter", "front", "side", "top"] }
+
+pub fn resolve_compare_target(preset: ShotPreset, current_compare_id: Option<str>) -> str {
+    if preset.compare_with is .Some(w) && w != preset.id { return w.clone() }
+    if current_compare_id is .Some(c) && c != preset.id { return c.clone() }
+    if preset.id == "eye-level" { "low-angle".clone() } else { "eye-level".clone() }
+}
+
+priv fn none() -> KeyResult { KeyResult { handled: false, calls: [] } }
+
+pub fn handle_key_down(
+    state: LabState,
+    ev: KeyEvent,
+    active_preset: ShotPreset,
+    visible_presets: Vec<ShotPreset>,
+    visible_dance_ids: Vec<str>,
+    visible_asset_ids: Vec<str>,
+    tier: str,
+    presets: PresetsManifest,
+) -> KeyResult {
+    if ev.default_prevented || ev.ctrl || ev.meta || ev.alt { return none() }
+    if ev.is_text_input { return none() }
+    let arrow = ev.key == "ArrowLeft" || ev.key == "ArrowRight" || ev.key == "ArrowUp" || ev.key == "ArrowDown"
+    if ev.in_interactive && (ev.code == "Space" || arrow) { return none() }
+
+    let cur = state
+    let calls: Vec<EngineCall> = []
+    let result = KeyResult { handled: true, calls: [] }
+
+    if cur.domain != "camera" {
+        let flight_codes = ["KeyW", "KeyS", "KeyA", "KeyD", "Space", "ShiftLeft", "ShiftRight"]
+        let is_flight = false
+        for c in flight_codes { if ev.code == c { is_flight = true } }
+        if is_flight {
+            result.calls.push(.FlightPress { code: ev.code.clone(), at: ev.time_stamp / 1000.0 })
+            return result
+        }
+    }
+
+    if ev.code == "Space" {
+        result.calls.push(.SetPlaying { playing: !cur.playing })
+        return result
+    }
+    if ev.key == "ArrowLeft" {
+        if cur.domain == "assets" { return none() }
+        let step = if ev.shift { 0.1 } else { 0.03 }
+        result.calls.push(.Seek { t: std.num.max(0.0, cur.t - step) })
+        return result
+    }
+    if ev.key == "ArrowRight" {
+        if cur.domain == "assets" { return none() }
+        let step = if ev.shift { 0.1 } else { 0.03 }
+        result.calls.push(.Seek { t: std.num.min(1.0, cur.t + step) })
+        return result
+    }
+    if ev.key == "ArrowUp" || ev.key == "ArrowDown" {
+        let delta: i64 = if ev.key == "ArrowDown" { 1 } else { -1 }
+        if cur.domain == "dances" {
+            if visible_dance_ids.is_empty() { return none() }
+            let idx: i64 = -1
+            for i in 0..visible_dance_ids.len() { if visible_dance_ids[i] == cur.dance_id { idx = i.to_i64() } }
+            let n = visible_dance_ids.len().to_i64()
+            let at = if idx < 0 { 0 } else { (idx + delta + n) % n }
+            result.calls.push(.SelectDance { id: visible_dance_ids[at.to_u64()].clone() })
+            return result
+        }
+        if cur.domain == "assets" {
+            if visible_asset_ids.is_empty() { return none() }
+            let idx: i64 = -1
+            for i in 0..visible_asset_ids.len() { if visible_asset_ids[i] == cur.asset_id { idx = i.to_i64() } }
+            let n = visible_asset_ids.len().to_i64()
+            let at = if idx < 0 { 0 } else { (idx + delta + n) % n }
+            result.calls.push(.SelectAsset { id: visible_asset_ids[at.to_u64()].clone() })
+            return result
+        }
+        let list = if visible_presets.is_empty() { presets.presets.clone() } else { visible_presets.clone() }
+        if list.is_empty() { return none() }
+        let idx: i64 = -1
+        for i in 0..list.len() { if list[i].id == cur.preset_id { idx = i.to_i64() } }
+        let n = list.len().to_i64()
+        let at = if idx < 0 { 0 } else { (idx + delta + n) % n }
+        result.calls.push(.SelectPreset { id: list[at.to_u64()].id.clone() })
+        result.calls.push(.SetPlaying { playing: true })
+        return result
+    }
+    if ev.key.len() == 1 && ev.key.byte(0) >= '1' && ev.key.byte(0) <= '6' {
+        let index = (ev.key.byte(0) - '1').to_u64()
+        if cur.domain == "dances" {
+            let angles = dance_angles()
+            if index >= angles.len() { return none() }
+            result.calls.push(.SetDanceAngle { angle: angles[index].clone() })
+            return result
+        }
+        if cur.domain == "assets" {
+            let angles = asset_angles()
+            if index >= angles.len() { return none() }
+            result.calls.push(.SetAssetAngle { angle: angles[index].clone() })
+            return result
+        }
+        if index < presets.categories.len() {
+            let cat = presets.categories[index].id.clone()
+            result.set_category = .Some(cat.clone())
+            result.set_subtopic = .Some("all".clone())
+            if tier != "all" && category_tier(cat) != tier { result.set_tier = .Some("all".clone()) }
+            return result
+        }
+        return none()
+    }
+    if ev.key == "0" && cur.domain == "camera" {
+        result.set_category = .Some("all".clone())
+        result.set_subtopic = .Some("all".clone())
+        return result
+    }
+    if (ev.key == "v" || ev.key == "V") && cur.domain == "camera" {
+        let cycle = view_cycle()
+        let idx: i64 = -1
+        for i in 0..cycle.len() { if cycle[i] == cur.view_mode { idx = i.to_i64() } }
+        let next = cycle[((idx + 1) % 3).to_u64()].clone()
+        if cur.compare_enabled { result.calls.push(.SetCompare { enabled: false, id: .Keep }) }
+        result.calls.push(.SetViewMode { mode: next })
+        return result
+    }
+    if (ev.key == "c" || ev.key == "C") && cur.domain == "camera" {
+        result.calls.push(.SetCompare {
+            enabled: !cur.compare_enabled
+            id: .Set { id: resolve_compare_target(active_preset, cur.compare_id) }
+        })
+        return result
+    }
+    if (ev.key == "g" || ev.key == "G") && cur.domain == "camera" {
+        let guides: Vec<str> = if cur.guides.len() > 0 { [] } else { active_preset.guides.clone() }
+        result.calls.push(.SetGuides { guides })
+        return result
+    }
+    if ev.key == "r" || ev.key == "R" {
+        if cur.domain == "camera" { result.calls.push(.ResetParams) } else { result.calls.push(.ResetStageView) }
+        return result
+    }
+    if ev.key == "y" || ev.key == "Y" {
+        result.copy_prompt = true
+        return result
+    }
+    none()
+}

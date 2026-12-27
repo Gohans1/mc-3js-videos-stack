@@ -1,0 +1,86 @@
+/// The manifests, the sky presets and the pure state helpers.
+namespace lab
+
+test "the three manifests parse with their counts and shapes" {
+    provide { std.sys.Host } {
+        let presets = load_presets()?
+        assert presets.version == 1u64 && presets.count == 50u64 && presets.presets.len() == 50u64
+        assert presets.categories.len() == 6u64
+        assert presets.params.len() == 9u64
+        assert presets.stage_zones.get_view("archway") is .Some(_)
+        let eye = preset_by_id(presets, "eye-level") ?? ShotPreset { id: "eye-level", category: "angle", label: "Eye Level", duration_sec: 4.0 }
+        assert eye.label == "Eye Level" && eye.category == "angle"
+        assert eye.controls.len() > 0u64
+
+        let dances = load_dances()?
+        assert dances.version == 1u64 && dances.count == 17u64 && dances.dances.len() == 17u64 && dances.bone_count == 52u64
+        let floss = dance_by_id(dances, "floss") ?? DanceMeta { id: "floss", title: "The Floss", duration_sec: 1.6, fps: 30, frames: 48, looping: true, credit: DanceCredit { title: "", source: "", author: "", url: "", license: "" } }
+        assert floss.title == "The Floss" && floss.bpm == .Some(150.0) && floss.looping
+        let outro = dance_by_id(dances, "dance-outro") ?? floss
+        assert outro.kind == "dance-outro" && !outro.looping
+
+        let assets = load_assets()?
+        assert assets.version == 1u64 && assets.count == 111u64 && assets.assets.len() == 111u64
+        assert assets.sets_count == 14u64 && assets.props_count == 97u64
+        assert assets.categories.len() == 11u64
+        let office = asset_by_id(assets, "set-executive-office") ?? AssetMeta { id: "set-executive-office", label: "Executive Office", scale: "set", category: "sets", subpath: "sets/executive-office", factory: "createExecutiveOfficeSet" }
+        assert office.scale == "set" && office.supports_cutaway == .Some(true) && office.included_item_ids.len() == 15u64
+        assert office.import_snippet.contains("createExecutiveOfficeSet")
+    }
+}
+
+test "the sky presets match serializeSkyManifest of skyRig.ts" {
+    provide { std.sys.Host } {
+        let cmd = std.sys.Command {
+            program: "bun"
+            args: ["-e", "import { serializeSkyManifest } from './packages/camera-lab/src/engine/skyRig.ts'; console.log(JSON.stringify(serializeSkyManifest()))"]
+            cwd: ""
+            stdout: .Capture
+            stderr: .Capture
+            timeout_ns: 0
+        }
+        let out = std.sys.Process.run_status(cmd)?
+        assert out.status == .Code(0)
+        assert json_compact(serialize_sky_manifest()) == out.stdout.trim()
+        assert sky_presets().len() == 8u64
+        assert sky_preset("morning") is .Some(m) && m.sun_azimuth == 42.0 && m.sun_elevation == 38.0 && m.exposure == 1.08
+        assert sky_preset("studio") is .Some(s) && s.is_studio
+        assert sky_preset("nope") is .None
+    }
+}
+
+test "sky state resolves presets, clamps ranges and prefers the URL over storage" {
+    let sunset = resolve_sky_state(.Some("sunset".clone()), .None, .None, .None)
+    assert sunset.sky_preset == "sunset" && sunset.sun_azimuth == 252.0 && sunset.sun_elevation == 4.0 && sunset.exposure == 1.16
+    let custom = resolve_sky_state(.Some("sunset".clone()), .Some(400.0), .Some(99.0), .Some(9.0))
+    assert custom.sun_azimuth == 40.0 && custom.sun_elevation == 88.0 && custom.exposure == 2.0
+    let unknown = resolve_sky_state(.Some("nope".clone()), .None, .None, .None)
+    assert unknown.sky_preset == "morning"
+    let stored = SkyState { sky_preset: "night".clone(), sun_azimuth: 200.0, sun_elevation: -5.0, exposure: 1.3 }
+    let from_stored = resolve_initial_sky_state(.None, .None, .None, .None, .Some(stored.clone()))
+    assert from_stored.sky_preset == "night" && from_stored.sun_azimuth == 200.0
+    let url_wins = resolve_initial_sky_state(.Some("dawn".clone()), .None, .None, .None, .Some(stored))
+    assert url_wins.sky_preset == "dawn" && url_wins.sun_azimuth == 72.0
+    assert normalize_sun_azimuth(-10.0) == 350.0
+    assert clamp_sun_elevation(-99.0) == -10.0
+    assert clamp_exposure(0.1) == 0.5
+}
+
+test "resolveParams applies preset defaults, clamps overrides and formats values" {
+    provide { std.sys.Host } {
+        let presets = load_presets()?
+        let preset = preset_by_id(presets, "eye-level") ?? ShotPreset { id: "eye-level", category: "angle", label: "Eye Level", duration_sec: 4.0 }
+        let defaults = resolve_params(presets, preset.clone(), Map.new())
+        assert defaults.fov == 32.0 && defaults.distance == 3.6 && defaults.aperture == 5.6
+        let overrides: Map<str, f64> = Map.new()
+        overrides.insert("fov".clone(), 999.0)
+        overrides.insert("distance".clone(), 4.5)
+        let tuned = resolve_params(presets, preset, overrides)
+        assert tuned.fov == 90.0 && tuned.distance == 4.5
+        assert format_param_value(presets, "fov".clone(), 32.0) == "32.0deg"
+        assert format_param_value(presets, "aperture".clone(), 5.6) == "f/5.6"
+        assert format_asset_bounds([8.6, 2.8, 6.6]) == "8.60x2.80x6.60"
+        assert format_asset_bounds([12.0, 3.1, 10.5]) == "12.0x3.1x10.5"
+        assert mm_of(32.0) > 60.0 && mm_of(32.0) < 64.0
+    }
+}

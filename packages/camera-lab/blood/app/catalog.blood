@@ -1,0 +1,130 @@
+/// Catalog filters, AI copy snippets and thumbnail URLs of the camera lab.
+namespace lab
+
+pub fn category_tier(category: str) -> str {
+    match category {
+        "angle" | "size" | "framing" => "basic"
+        "motion" | "speed" | "lens" => "advanced"
+        _ => "basic"
+    }
+}
+
+@derive(Eq, Show)
+pub struct SubtopicDef {
+    pub id: str
+    pub label: str
+}
+
+pub fn category_subtopics(category: str) -> Vec<SubtopicDef> {
+    match category {
+        "angle" => [SubtopicDef { id: "all", label: "All" }, SubtopicDef { id: "height", label: "Height" }, SubtopicDef { id: "special", label: "Special" }]
+        "size" => [SubtopicDef { id: "all", label: "All" }, SubtopicDef { id: "wide", label: "Wide" }, SubtopicDef { id: "mid", label: "Mid" }, SubtopicDef { id: "close", label: "Close" }]
+        "framing" => [SubtopicDef { id: "all", label: "All" }, SubtopicDef { id: "hold", label: "Hold" }, SubtopicDef { id: "aim", label: "Aim" }, SubtopicDef { id: "roll", label: "Roll" }]
+        "motion" => [SubtopicDef { id: "all", label: "All" }, SubtopicDef { id: "linear", label: "Linear" }, SubtopicDef { id: "arc", label: "Arc" }, SubtopicDef { id: "feel", label: "Feel" }]
+        "speed" => [SubtopicDef { id: "all", label: "All" }, SubtopicDef { id: "pace", label: "Pace" }, SubtopicDef { id: "cuts", label: "Cuts" }]
+        "lens" => [SubtopicDef { id: "all", label: "All" }, SubtopicDef { id: "fov", label: "FOV" }, SubtopicDef { id: "focus", label: "Focus" }]
+        _ => []
+    }
+}
+
+pub fn preset_subtopic(id: str) -> str {
+    match id {
+        "top-down" | "high-angle" | "eye-level" | "low-angle" | "ground-level" => "height"
+        "ots" | "pov" | "dutch" => "special"
+        "ews" | "ws" | "fs" => "wide"
+        "ms" | "two-shot" => "mid"
+        "mcu" | "cu" | "ecu" => "close"
+        "locked-off" | "centered" | "rule-of-thirds" => "hold"
+        "tilt" | "pan" | "lock-on" => "aim"
+        "horizon-lock" | "roll-bank" => "roll"
+        "dolly-in" | "truck" | "pedestal" => "linear"
+        "crane" | "follow" | "orbit" | "fly-through" | "one-take" => "arc"
+        "gimbal" | "handheld" => "feel"
+        "linear" | "slow-drift" | "ease-in-out" | "speed-ramp" | "match-speed" => "pace"
+        "hard-cut" | "whip-pan" | "match-cut" => "cuts"
+        "wide-fov" | "normal-fov" | "telephoto-fov" | "optical-zoom" | "dolly-zoom" => "fov"
+        "shallow-dof" | "deep-focus" | "rack-focus" => "focus"
+        _ => ""
+    }
+}
+
+/// `filterPresets({ tier, category, subtopic })`.
+pub fn filter_presets(presets: PresetsManifest, tier: str, category: str, subtopic: str) -> Vec<ShotPreset> {
+    let out: Vec<ShotPreset> = []
+    for preset in presets.presets {
+        if tier != "all" && category_tier(preset.category) != tier { continue }
+        if category != "all" && preset.category != category { continue }
+        if category != "all" && subtopic != "all" && preset_subtopic(preset.id) != subtopic { continue }
+        out.push(preset.clone())
+    }
+    out
+}
+
+@derive(Eq, Show)
+pub struct CategoryGroup {
+    pub category: str
+    pub order: u64
+    pub label: str
+    pub tier: str
+    pub presets: Vec<ShotPreset>
+}
+
+/// `groupPresetsByCategory(presets)`: one group per category, in `CATEGORIES` order.
+pub fn group_presets_by_category(presets: PresetsManifest, list: Vec<ShotPreset>) -> Vec<CategoryGroup> {
+    let out: Vec<CategoryGroup> = []
+    for meta in presets.categories {
+        let items: Vec<ShotPreset> = []
+        for preset in list {
+            if preset.category == meta.id { items.push(preset.clone()) }
+        }
+        if items.is_empty() { continue }
+        out.push(CategoryGroup {
+            category: meta.id.clone()
+            order: meta.order + 1
+            label: meta.label.clone()
+            tier: category_tier(meta.id.clone())
+            presets: items
+        })
+    }
+    out
+}
+
+pub fn get_asset_thumb_url(id: str) -> str { "/thumbs/assets/$id.webp" }
+pub fn get_dance_thumb_url(id: str) -> str { "/thumbs/dances/$id.webp" }
+pub fn get_camera_thumb_url(id: str) -> str { "/thumbs/camera/$id.webp" }
+
+/// `v.toFixed(decimals)` for a finite number.
+pub fn fixed(value: f64, decimals: u64) -> str {
+    let rounded = js.rounded(value, decimals)
+    std.text.fmt_f64_fixed(rounded, decimals)
+}
+
+/// `formatAssetBounds([x, y, z])`: each side to 1 decimal from 10 up, else 2.
+pub fn format_asset_bounds(bounds: Vec<f64>) -> str {
+    let parts: Vec<str> = []
+    for v in bounds {
+        parts.push(if v >= 10.0 { fixed(v, 1) } else { fixed(v, 2) })
+    }
+    std.text.join(parts, "x")
+}
+
+/// `formatAssetAiCopy(meta, snippet, boundsMeters)`.
+pub fn format_asset_ai_copy(factory: str, subpath: str, snippet: str, bounds: Option<Vec<f64>>) -> str {
+    let dims = ""
+    if bounds is .Some(b) {
+        let has_bounds = false
+        for v in b { if v > 0.0 { has_bounds = true } }
+        if has_bounds { dims = ", ${format_asset_bounds(b.clone())} m" }
+    }
+    "Use `$factory` from `film-props/$subpath` (`packages/film-props/src/$subpath.ts`$dims):\n$snippet"
+}
+
+/// `formatDanceAiCopy(dance)`.
+pub fn format_dance_ai_copy(id: str, kind: str, title: str, duration_sec: f64, bpm: Option<f64>) -> str {
+    let dur = fixed(duration_sec, 1)
+    if kind == "dance-outro" {
+        return "Use the $title (${dur}s happy ending: relief shake-off, then dance) from `real-actor/dance-outro` (`packages/real-actor/src/dance-outro.ts`):\nimport { danceOutroActs, danceOutroCamera, danceOutroCues, danceOutroFace } from \"real-actor/dance-outro\";\nconst outro = { at: [x, y, z], yaw, relief: tRelief, end: tEnd };\nacts: { ...(await danceOutroActs()) }, cues: [...danceOutroCues(outro)], face: danceOutroFace(outro, t), camera: danceOutroCamera(outro)"
+    }
+    let bpm_part = if bpm is .Some(b) { ", ${std.f64.round(b).to_u64()} BPM" } else { "" }
+    "Use Fortnite dance `$id` ($title, ${dur}s$bpm_part) from `real-actor/fortnite-dances` (`packages/real-actor/src/fortnite-dances/`):\nimport { buildFortniteDanceClip, getFortniteDance } from \"real-actor/fortnite-dances\";\nconst clip = buildFortniteDanceClip(rig, getFortniteDance(\"$id\"));"
+}

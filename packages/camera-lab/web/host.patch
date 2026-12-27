@@ -1,0 +1,42 @@
+diff --git a/host.js b/host.js
+index fb2cd6e..10b401a 100644
+--- a/host.js
++++ b/host.js
+@@ -917,6 +917,7 @@ export async function start(opts = {}) {
+ 
+   function paint(frame) {
+     lastInterleaved = !!draw(frame, width, height, scale, { baseInk: ink, overlayInk, showShapes, showLabels })
++    opts.onFrame?.(frame, { width, height, scale })
+   }
+ 
+   function releasePointer() {
+@@ -1248,6 +1249,8 @@ export async function start(opts = {}) {
+       accessOverlay.classList.toggle('inspect', e.target.checked)
+     })
+     teardown.announce = announcer.announce
++    teardown.send = send
++    teardown.ui = ui
+     if (!showShapes) applyShapesVis()
+     if (!showLabels) applyLabelsVis()
+     resize()
+@@ -1267,6 +1270,6 @@ function fail(err) {
+   }
+ }
+ 
+-if (typeof document !== 'undefined' && document.getElementById('surface')) {
++if (typeof document !== 'undefined' && document.getElementById('surface') && !document.getElementById('surface').dataset.manual) {
+   start().catch(fail)
+ }
+diff --git a/window.js b/window.js
+index 3ae1e00..0f561f6 100644
+--- a/window.js
++++ b/window.js
+@@ -192,6 +192,8 @@ export async function openWindow(bytes, width, height, reduced) {
+   }
+ 
+   return {
++    exports: e,
++    handle,
+     get dead() { return dead },
+     edit(now, id, command, anchor, caret, data = '', basis = undefined) {
+       const payload = encoder.encode(data)

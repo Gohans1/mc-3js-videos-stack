@@ -1,0 +1,112 @@
+/// The 11 WebMCP tools: definitions, plans, results and the Boot/AgentCall/AgentApplied flow.
+namespace lab
+
+priv fn input(text: str) -> std.json.Value {
+    try { std.json.Value.parse(text)? } catch { _ => std.json.Value.Null }
+}
+
+test "registers WebMCP showcase domain, dances, assets, and capture tools" {
+    provide { std.sys.Host } {
+        let presets = load_presets()?
+        let dances = load_dances()?
+        let assets = load_assets()?
+        let defs = tool_defs()
+        assert defs.len() == 11u64
+        assert [d.name.clone() for d in defs] == tool_names()
+        for name in [
+            "set_showcase_domain", "list_camera_presets", "set_camera_shot", "list_dances", "set_dance",
+            "list_assets", "set_asset", "list_sky_presets", "set_sky", "get_camera_state", "capture_camera_frame",
+        ] { assert tool_names().contains(name.clone()) }
+
+        let state = LabState {}
+
+        let sky_plan = plan_call("list_sky_presets".clone(), input("{}"), state.clone(), presets.clone(), dances.clone(), assets.clone())
+        let .Some(sky_list) = sky_plan.reply.clone() else { assert false; return }
+        assert sky_list.get_view("defaultPreset") is .Some(v) && v.as_str() == .Some("morning")
+        assert sky_list.get_view("presets") is .Some(v) && v.len() == 8u64
+
+        let set_sky_plan = plan_call("set_sky".clone(), input("{\"skyPreset\":\"golden\",\"sunAzimuth\":210,\"sunElevation\":15,\"exposure\":1.2}"), state.clone(), presets.clone(), dances.clone(), assets.clone())
+        assert set_sky_plan.calls.len() == 1u64
+        assert set_sky_plan.calls[0] is .SetSkyState { patch } && patch.sky_preset == .Some("golden".clone()) && patch.sun_azimuth == .Some(210.0) && patch.sun_elevation == .Some(15.0) && patch.exposure == .Some(1.2)
+        assert set_sky_plan.finish
+
+        let dances_plan = plan_call("list_dances".clone(), input("{}"), state.clone(), presets.clone(), dances.clone(), assets.clone())
+        let .Some(dance_list) = dances_plan.reply.clone() else { assert false; return }
+        assert dance_list.get_view("count") is .Some(v) && v.as_f64() == .Some(17.0)
+        assert dance_list.get_view("defaultDanceId") is .Some(v) && v.as_str() == .Some("default")
+
+        let assets_plan = plan_call("list_assets".clone(), input("{}"), state.clone(), presets.clone(), dances.clone(), assets.clone())
+        let .Some(asset_list) = assets_plan.reply.clone() else { assert false; return }
+        assert asset_list.get_view("count") is .Some(v) && v.as_f64() == .Some(111.0)
+
+        let dance_plan = plan_call("set_dance".clone(), input("{\"danceId\":\"floss\",\"angle\":\"front\",\"t\":0.5}"), state.clone(), presets.clone(), dances.clone(), assets.clone())
+        assert dance_plan.calls[0] is .SelectDance { id } && id == "floss"
+        assert dance_plan.calls[1] is .SetDanceAngle { angle } && angle == "front"
+        assert dance_plan.calls[2] is .Seek { t } && t == 0.5
+        assert dance_plan.finish
+
+        let asset_plan = plan_call("set_asset".clone(), input("{\"assetId\":\"set-park\",\"angle\":\"top\",\"cutaway\":false}"), state.clone(), presets.clone(), dances.clone(), assets.clone())
+        assert asset_plan.calls[0] is .SelectAsset { id } && id == "set-park"
+        assert asset_plan.calls[1] is .SetAssetAngle { angle } && angle == "top"
+        assert asset_plan.calls[2] is .SetAssetCutaway { cutaway } && !cutaway
+        assert asset_plan.finish
+
+        let capture_plan = plan_call("capture_camera_frame".clone(), input("{\"width\":640,\"height\":360}"), state.clone(), presets.clone(), dances.clone(), assets.clone())
+        assert capture_plan.capture is .Some(opts) && opts.width == .Some(640.0) && opts.height == .Some(360.0) && opts.mime == "image/png" && opts.quality == 0.92
+
+        let frame = capture_result(640.0, 360.0, "data:image/png;base64,AAAA".clone(), input("{}"))
+        assert frame.get_view("width") is .Some(v) && v.as_f64() == .Some(640.0)
+        assert frame.get_view("dataUrl") is .Some(v) && v.as_str() is .Some(s) && s.starts_with("data:image/png")
+    }
+}
+
+test "a tool call runs through Boot, AgentCall, AgentFinish and AgentApplied" {
+    provide { std.sys.Host } {
+        let presets = load_presets()?
+        let dances = load_dances()?
+        let assets = load_assets()?
+        let model = Model {}
+        receive(mut model, .Boot {
+            presets: presets.clone(), dances: dances.clone(), assets: assets.clone(),
+            hash: "#shot=eye-level".clone(), stored_sky: .None, sidebar_width: 480.0, sidebar_collapsed: false,
+        })
+        assert model.loaded
+        assert model.outbox.len() == 2u64
+        assert model.outbox[0] is .Tools { defs } && defs.len() == 11u64
+        assert model.outbox[1] is .Engine { calls } && calls.len() > 10u64
+        model.outbox.clear()
+
+        receive(mut model, .AgentCall { id: 7u64, name: "set_sky".clone(), input: input("{\"skyPreset\":\"golden\",\"sunAzimuth\":210,\"sunElevation\":15,\"exposure\":1.2}") })
+        assert model.outbox.len() == 2u64
+        assert model.outbox[0] is .Engine { calls } && calls.len() == 1u64 && calls[0] is .SetSkyState { .. }
+        assert model.outbox[1] is .AgentFinish { id } && id == 7u64
+        assert model.pending_agent is .Some(p) && p.id == 7u64 && p.name == "set_sky"
+        model.outbox.clear()
+
+        let next = model.state.clone()
+        next.sky_preset = "golden".clone()
+        next.sun_azimuth = 210.0
+        next.sun_elevation = 15.0
+        next.exposure = 1.2
+        receive(mut model, .AgentApplied { id: 7u64, state: next, telemetry: input("{}"), prompt: "".clone(), spec: input("{}") })
+        assert model.outbox.len() == 1u64
+        let .AgentReply { id, result } = model.outbox[0].clone() else { assert false; return }
+        assert id == 7u64
+        assert result.get_view("ok") is .Some(v) && v.as_bool() == .Some(true)
+        assert result.get_view("state") is .Some(st) && st.get_view("skyPreset") is .Some(v) && v.as_str() == .Some("golden")
+        assert result.get_view("hash") is .Some(v) && v.as_str() is .Some(s) && s.contains("sky=golden")
+        assert model.pending_agent is .None
+        model.outbox.clear()
+
+        receive(mut model, .AgentCall { id: 8u64, name: "capture_camera_frame".clone(), input: input("{\"width\":640,\"height\":360}") })
+        assert model.outbox.len() == 1u64
+        assert model.outbox[0] is .AgentCapture { id, opts } && id == 8u64 && opts.width == .Some(640.0)
+        model.outbox.clear()
+        receive(mut model, .AgentCaptureResult { id: 8u64, width: 640.0, height: 360.0, data_url: "data:image/png;base64,AAAA".clone(), telemetry: input("{}") })
+        assert model.outbox.len() == 1u64
+        let .AgentReply { id, result } = model.outbox[0].clone() else { assert false; return }
+        assert id == 8u64
+        assert result.get_view("width") is .Some(v) && v.as_f64() == .Some(640.0)
+        assert result.get_view("dataUrl") is .Some(v) && v.as_str() is .Some(s) && s.starts_with("data:image/png")
+    }
+}

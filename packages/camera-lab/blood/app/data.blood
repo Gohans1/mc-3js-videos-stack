@@ -1,0 +1,361 @@
+/// The manifests the page fetches (`public/presets.json`, `dances.json`, `assets.json`) and the
+/// sky presets that live in `src/engine/skyRig.ts`.
+namespace lab
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct ParamDef {
+    pub key: str
+    pub label: str
+    pub unit: str
+    pub min: f64
+    pub max: f64
+    pub step: f64
+    pub default_value: f64
+    pub precision: u64
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct PresetCategory {
+    pub id: str
+    pub label: str
+    pub short_label: str
+    pub order: u64
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct ShotPreset {
+    pub id: str
+    pub category: str
+    pub label: str
+    @std.Json(omit_empty: true)
+    pub badge: Option<str> = .None
+    pub glyph: str = ""
+    @std.Json(omit_empty: true)
+    pub compare_with: Option<str> = .None
+    pub guides: Vec<str> = []
+    pub duration_sec: f64
+    pub show_speed_curve: bool = false
+    pub controls: Vec<str> = []
+    pub defaults: Map<str, f64> = Map.new()
+    pub director_prompt: str = ""
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct PresetsManifest {
+    pub version: u64
+    pub count: u64
+    pub categories: Vec<PresetCategory>
+    pub params: Map<str, ParamDef>
+    pub stage_zones: std.json.Value
+    pub presets: Vec<ShotPreset>
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct AssetCategory {
+    pub id: str
+    pub label: str
+    pub short_label: str
+    pub order: u64
+    pub scale: str
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct AssetMeta {
+    pub id: str
+    pub label: str
+    pub scale: str
+    pub category: str
+    pub subpath: str
+    pub factory: str
+    pub args_literal: str = ""
+    pub has_animation: bool = false
+    @std.Json(omit_empty: true)
+    pub supports_cutaway: Option<bool> = .None
+    @std.Json(omit_empty: true)
+    pub included_item_ids: Vec<str> = []
+    pub tags: Vec<str> = []
+    pub import_snippet: str = ""
+    @std.Json(omit_empty: true)
+    pub hide_studio_floor: Option<bool> = .None
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct AssetsManifest {
+    pub version: u64
+    pub count: u64
+    pub sets_count: u64
+    pub props_count: u64
+    pub categories: Vec<AssetCategory>
+    pub assets: Vec<AssetMeta>
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct DanceCredit {
+    pub title: str
+    pub source: str
+    pub author: str
+    pub url: str
+    pub license: str
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct DanceMeta {
+    pub id: str
+    pub kind: str = "fortnite"
+    pub title: str
+    pub name: str = ""
+    pub aliases: Vec<str> = []
+    pub tier: str = ""
+    pub mood: str = ""
+    pub tags: Vec<str> = []
+    pub signature_moves: str = ""
+    pub duration_sec: f64
+    pub fps: u64
+    pub frames: u64
+    @std.Json(rename: "loop")
+    pub looping: bool
+    @std.Json(omit_empty: true)
+    pub bpm: Option<f64> = .None
+    pub hash: str = ""
+    pub bin_bytes: u64 = 0
+    pub credit: DanceCredit
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct DancesManifest {
+    pub version: u64
+    pub count: u64
+    pub bone_count: u64
+    pub dances: Vec<DanceMeta>
+}
+
+/// `list_dances` answers with this shape, as the old agent did.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+pub struct DancesList {
+    pub version: u64
+    pub default_dance_id: str
+    pub count: u64
+    pub dances: Vec<DanceMeta>
+}
+
+pub const DEFAULT_DANCE_ID: str = "default"
+pub const DEFAULT_ASSET_ID: str = "set-executive-office"
+pub const DEFAULT_PRESET_ID: str = "eye-level"
+pub const DEFAULT_VIEW_MODE: str = "split"
+pub const DEFAULT_DANCE_ANGLE: str = "three-quarter"
+pub const DEFAULT_ASSET_ANGLE: str = "three-quarter"
+pub const DEFAULT_SKY_PRESET: str = "morning"
+
+pub fn parse_presets(text: str) -> PresetsManifest fails { std.json.Bad } {
+    std.json.decode<PresetsManifest>(text)?
+}
+
+pub fn parse_assets(text: str) -> AssetsManifest fails { std.json.Bad } {
+    std.json.decode<AssetsManifest>(text)?
+}
+
+pub fn parse_dances(text: str) -> DancesManifest fails { std.json.Bad } {
+    std.json.decode<DancesManifest>(text)?
+}
+
+pub fn dances_list(dances: DancesManifest) -> DancesList {
+    DancesList {
+        version: 1
+        default_dance_id: DEFAULT_DANCE_ID
+        count: dances.dances.len()
+        dances: dances.dances.clone()
+    }
+}
+
+pub fn preset_by_id(presets: PresetsManifest, id: str) -> Option<ShotPreset> {
+    for p in presets.presets { if p.id == id { return .Some(p.clone()) } }
+    .None
+}
+
+pub fn asset_by_id(assets: AssetsManifest, id: str) -> Option<AssetMeta> {
+    for a in assets.assets { if a.id == id { return .Some(a.clone()) } }
+    .None
+}
+
+pub fn dance_by_id(dances: DancesManifest, id: str) -> Option<DanceMeta> {
+    for d in dances.dances { if d.id == id { return .Some(d.clone()) } }
+    .None
+}
+
+pub fn param_def(presets: PresetsManifest, key: str) -> Option<ParamDef> {
+    presets.params.lookup(key)
+}
+
+/// The sky presets of `src/engine/skyRig.ts`, in `SKY_PRESET_IDS` order.
+@derive(Eq, Show)
+pub struct SkyPreset {
+    pub id: str
+    pub label: str
+    pub short_label: str
+    pub sun_azimuth: f64
+    pub sun_elevation: f64
+    pub exposure: f64
+    pub swatch_top: str
+    pub swatch_bottom: str
+    pub is_studio: bool
+}
+
+pub fn sky_presets() -> Vec<SkyPreset> {
+    [
+        SkyPreset { id: "morning", label: "Morning", short_label: "Morn", sun_azimuth: 42.0, sun_elevation: 38.0, exposure: 1.08, swatch_top: "#3272c4", swatch_bottom: "#cce2f4", is_studio: false }
+        SkyPreset { id: "dawn", label: "Dawn", short_label: "Dawn", sun_azimuth: 72.0, sun_elevation: 7.0, exposure: 1.12, swatch_top: "#31497d", swatch_bottom: "#f0b49c", is_studio: false }
+        SkyPreset { id: "noon", label: "High Noon", short_label: "Noon", sun_azimuth: 28.0, sun_elevation: 68.0, exposure: 1.02, swatch_top: "#1f5fb8", swatch_bottom: "#b8dcf5", is_studio: false }
+        SkyPreset { id: "golden", label: "Golden Hour", short_label: "Gold", sun_azimuth: 232.0, sun_elevation: 13.0, exposure: 1.1, swatch_top: "#3a5c91", swatch_bottom: "#f2b272", is_studio: false }
+        SkyPreset { id: "sunset", label: "Sunset", short_label: "Sunset", sun_azimuth: 252.0, sun_elevation: 4.0, exposure: 1.16, swatch_top: "#1f2a52", swatch_bottom: "#f2784b", is_studio: false }
+        SkyPreset { id: "twilight", label: "Blue Hour", short_label: "Dusk", sun_azimuth: 260.0, sun_elevation: -3.0, exposure: 1.22, swatch_top: "#0e1a3a", swatch_bottom: "#4e5a8c", is_studio: false }
+        SkyPreset { id: "night", label: "Night", short_label: "Night", sun_azimuth: 215.0, sun_elevation: -10.0, exposure: 1.25, swatch_top: "#040812", swatch_bottom: "#14223d", is_studio: false }
+        SkyPreset { id: "studio", label: "Studio", short_label: "Studio", sun_azimuth: 41.0, sun_elevation: 45.0, exposure: 1.05, swatch_top: "#242220", swatch_bottom: "#100f0f", is_studio: true }
+    ]
+}
+
+pub fn sky_preset(id: str) -> Option<SkyPreset> {
+    let list = sky_presets()
+    for p in list { if p.id == id { return .Some(p.clone()) } }
+    .None
+}
+
+pub fn is_sky_preset_id(id: str) -> bool { sky_preset(id) is .Some(_) }
+
+pub const SUN_AZIMUTH_MIN: f64 = 0.0
+pub const SUN_AZIMUTH_MAX: f64 = 360.0
+pub const SUN_AZIMUTH_STEP: f64 = 1.0
+pub const SUN_ELEVATION_MIN: f64 = -10.0
+pub const SUN_ELEVATION_MAX: f64 = 88.0
+pub const SUN_ELEVATION_STEP: f64 = 1.0
+pub const EXPOSURE_MIN: f64 = 0.5
+pub const EXPOSURE_MAX: f64 = 2.0
+pub const EXPOSURE_STEP: f64 = 0.02
+
+@derive(std.Json, Eq, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct SkyRange {
+    pub min: f64
+    pub max: f64
+    pub step: f64
+}
+
+@derive(std.Json, Eq, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct SkyRanges {
+    pub sun_azimuth: SkyRange
+    pub sun_elevation: SkyRange
+    pub exposure: SkyRange
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct SkyPresetRow {
+    pub id: str
+    pub label: str
+    pub short_label: str
+    pub sun_azimuth: f64
+    pub sun_elevation: f64
+    pub exposure: f64
+    pub swatch_top: str
+    pub swatch_bottom: str
+    pub is_studio: bool
+}
+
+@derive(std.Json, Eq)
+@std.Json(rename_all: "camelCase")
+pub struct SkyManifest {
+    pub version: u64
+    pub default_preset: str
+    pub ranges: SkyRanges
+    pub presets: Vec<SkyPresetRow>
+}
+
+/// `serializeSkyManifest()` of `src/engine/skyRig.ts`.
+pub fn serialize_sky_manifest() -> SkyManifest {
+    let rows: Vec<SkyPresetRow> = []
+    let list = sky_presets()
+    for p in list {
+        rows.push(SkyPresetRow {
+            id: p.id.clone(), label: p.label.clone(), short_label: p.short_label.clone(),
+            sun_azimuth: p.sun_azimuth, sun_elevation: p.sun_elevation, exposure: p.exposure,
+            swatch_top: p.swatch_top.clone(), swatch_bottom: p.swatch_bottom.clone(), is_studio: p.is_studio,
+        })
+    }
+    SkyManifest {
+        version: 1
+        default_preset: DEFAULT_SKY_PRESET
+        ranges: SkyRanges {
+            sun_azimuth: SkyRange { min: SUN_AZIMUTH_MIN, max: SUN_AZIMUTH_MAX, step: SUN_AZIMUTH_STEP }
+            sun_elevation: SkyRange { min: SUN_ELEVATION_MIN, max: SUN_ELEVATION_MAX, step: SUN_ELEVATION_STEP }
+            exposure: SkyRange { min: EXPOSURE_MIN, max: EXPOSURE_MAX, step: EXPOSURE_STEP }
+        }
+        presets: rows
+    }
+}
+
+pub fn normalize_sun_azimuth(deg: f64) -> f64 {
+    if !deg.is_finite() { return 42.0 }
+    let wrapped = ((deg % 360.0) + 360.0) % 360.0
+    std.f64.round(wrapped * 10.0) / 10.0
+}
+
+pub fn clamp_sun_elevation(deg: f64) -> f64 {
+    if !deg.is_finite() { return 38.0 }
+    let clamped = std.num.clamp(deg, SUN_ELEVATION_MIN, SUN_ELEVATION_MAX)
+    std.f64.round(clamped * 10.0) / 10.0
+}
+
+pub fn clamp_exposure(ev: f64) -> f64 {
+    if !ev.is_finite() { return 1.08 }
+    let clamped = std.num.clamp(ev, EXPOSURE_MIN, EXPOSURE_MAX)
+    std.f64.round(clamped * 100.0) / 100.0
+}
+
+/// `JSON.stringify(x, null, 2)`, empty when the value is too deep to encode.
+pub fn json_pretty<T: std.Json>(x: T) -> str {
+    try { js.stringify(x, 2)? } catch { _ => "" }
+}
+
+/// `JSON.stringify(x)`, empty when the value is too deep to encode.
+pub fn json_compact<T: std.Json>(x: T) -> str {
+    try { js.stringify(x, 0)? } catch { _ => "" }
+}
+
+/// The preset with `id`, else the default preset, else a minimal eye-level shot.
+pub fn require_preset(presets: PresetsManifest, id: str) -> ShotPreset {
+    if preset_by_id(presets.clone(), id.clone()) is .Some(p) { return p }
+    if preset_by_id(presets, DEFAULT_PRESET_ID) is .Some(p) { return p }
+    ShotPreset { id: "eye-level", category: "angle", label: "Eye Level", duration_sec: 4.0 }
+}
+
+/// The asset with `id`, else the default asset, else a minimal office set.
+pub fn require_asset(assets: AssetsManifest, id: str) -> AssetMeta {
+    if asset_by_id(assets.clone(), id.clone()) is .Some(a) { return a }
+    if asset_by_id(assets, DEFAULT_ASSET_ID) is .Some(a) { return a }
+    AssetMeta { id: "set-executive-office", label: "Executive Office", scale: "set", category: "sets", subpath: "sets/executive-office", factory: "createExecutiveOfficeSet" }
+}
+
+/// The dance with `id`, else the default dance, else a minimal default dance.
+pub fn require_dance(dances: DancesManifest, id: str) -> DanceMeta {
+    if dance_by_id(dances.clone(), id.clone()) is .Some(d) { return d }
+    if dance_by_id(dances, DEFAULT_DANCE_ID) is .Some(d) { return d }
+    DanceMeta { id: "default", title: "Default Dance", duration_sec: 6.8, fps: 30, frames: 206, looping: true, credit: DanceCredit { title: "", source: "", author: "", url: "", license: "" } }
+}
+
+/// The sky preset with `id`, else the default morning preset.
+pub fn require_sky(id: str) -> SkyPreset {
+    if sky_preset(id) is .Some(p) { return p }
+    if sky_preset(DEFAULT_SKY_PRESET) is .Some(p) { return p }
+    SkyPreset { id: "morning", label: "Morning", short_label: "Morn", sun_azimuth: 42.0, sun_elevation: 38.0, exposure: 1.08, swatch_top: "#3272c4", swatch_bottom: "#cce2f4", is_studio: false }
+}

@@ -1,0 +1,84 @@
+/// Lab hotkeys: guards, domain angles, resetStageView, compare pairing and navigation.
+namespace lab
+
+priv fn ev(key: str, code: str) -> KeyEvent {
+    KeyEvent { key, code, time_stamp: 0.0, shift: false, ctrl: false, meta: false, alt: false, default_prevented: false, is_text_input: false, in_interactive: false }
+}
+
+priv fn run(state: LabState, e: KeyEvent, preset: ShotPreset, presets: PresetsManifest, visible: Vec<ShotPreset>, dance_ids: Vec<str>, asset_ids: Vec<str>) -> KeyResult {
+    handle_key_down(state, e, preset, visible, dance_ids, asset_ids, "all".clone(), presets)
+}
+
+test "hotkeys handle guards, domain angles, resetStageView, and compare pairing" {
+    provide { std.sys.Host } {
+        let presets = load_presets()?
+        let preset = preset_by_id(presets, DEFAULT_PRESET_ID) ?? ShotPreset { id: "eye-level", category: "angle", label: "Eye Level", duration_sec: 4.0 }
+        let state = LabState { compare_enabled: true, compare_id: .Some("dolly-in".clone()) }
+        let visible = presets.presets.clone()
+        let dance_ids: Vec<str> = ["default".clone(), "floss".clone()]
+        let asset_ids: Vec<str> = ["set-executive-office".clone(), "food-cup-noodle".clone()]
+
+        let ctrl = ev("c".clone(), "KeyC".clone())
+        ctrl.ctrl = true
+        assert !run(state.clone(), ctrl, preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone()).handled
+
+        let interactive = ev(" ".clone(), "Space".clone())
+        interactive.in_interactive = true
+        assert !run(state.clone(), interactive, preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone()).handled
+
+        let v = run(state.clone(), ev("v".clone(), "KeyV".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert v.handled
+        assert v.calls[0] is .SetCompare { enabled, id } && !enabled && id is .Keep
+        assert v.calls[1] is .SetViewMode { mode } && mode == "director"
+
+        let w = run(state.clone(), ev("w".clone(), "KeyW".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert !w.handled && w.calls.is_empty()
+
+        state.domain = "dances".clone()
+        let space = run(state.clone(), ev(" ".clone(), "Space".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert space.handled && space.calls[0] is .FlightPress { code, .. } && code == "Space"
+        let d = run(state.clone(), ev("d".clone(), "KeyD".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert d.handled && d.calls[0] is .FlightPress { code, .. } && code == "KeyD"
+        let three = run(state.clone(), ev("3".clone(), "Digit3".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert three.handled && three.calls[0] is .SetDanceAngle { angle } && angle == "side"
+        let r = run(state.clone(), ev("r".clone(), "KeyR".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert r.handled && r.calls[0] is .ResetStageView
+        let down = run(state.clone(), ev("ArrowDown".clone(), "ArrowDown".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert down.handled && down.calls[0] is .SelectDance { id } && id == "floss"
+        let up = run(state.clone(), ev("ArrowUp".clone(), "ArrowUp".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert up.handled && up.calls[0] is .SelectDance { id } && id == "default"
+
+        state.domain = "assets".clone()
+        let four = run(state.clone(), ev("4".clone(), "Digit4".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert four.handled && four.calls[0] is .SetAssetAngle { angle } && angle == "top"
+        let left = run(state.clone(), ev("ArrowLeft".clone(), "ArrowLeft".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert !left.handled
+
+        state.domain = "camera".clone()
+        let one = run(state.clone(), ev("1".clone(), "Digit1".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert one.handled && one.set_category == .Some("angle".clone()) && one.set_subtopic == .Some("all".clone())
+        let zero = run(state.clone(), ev("0".clone(), "Digit0".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert zero.handled && zero.set_category == .Some("all".clone())
+        let g = run(state.clone(), ev("g".clone(), "KeyG".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert g.handled && g.calls[0] is .SetGuides { guides } && guides.is_empty()
+        let c = run(state.clone(), ev("c".clone(), "KeyC".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert c.handled && c.calls[0] is .SetCompare { enabled, id } && !enabled && id is .Set { id: cid } && cid == "low-angle"
+        let y = run(state.clone(), ev("y".clone(), "KeyY".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert y.handled && y.copy_prompt
+        let r_cam = run(state.clone(), ev("r".clone(), "KeyR".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert r_cam.handled && r_cam.calls[0] is .ResetParams
+        let right = run(state.clone(), ev("ArrowRight".clone(), "ArrowRight".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert right.handled && right.calls[0] is .Seek { t } && t == 0.03
+        let shift_right = ev("ArrowRight".clone(), "ArrowRight".clone())
+        shift_right.shift = true
+        let right_shift = run(state.clone(), shift_right, preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert right_shift.handled && right_shift.calls[0] is .Seek { t } && t == 0.1
+        let next = run(state.clone(), ev("ArrowDown".clone(), "ArrowDown".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
+        assert next.handled && next.calls[0] is .SelectPreset { id } && id == "high-angle"
+        assert next.calls[1] is .SetPlaying { playing } && playing
+
+        for p in presets.presets {
+            assert resolve_compare_target(p.clone(), .Some(p.id.clone())) != p.id
+        }
+    }
+}

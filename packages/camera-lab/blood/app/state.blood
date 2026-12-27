@@ -1,0 +1,215 @@
+/// The camera lab state the page mirrors from the engine, and the pure helpers over it.
+namespace lab
+
+@derive(std.Json, Eq, Show, Copy)
+@std.Json(rename_all: "camelCase")
+pub struct Params {
+    pub fov: f64 = 32.0
+    pub distance: f64 = 3.6
+    pub height: f64 = 1.58
+    pub roll: f64 = 0.0
+    pub speed: f64 = 1.0
+    pub focus_dist: f64 = 3.6
+    pub aperture: f64 = 5.6
+    pub shake: f64 = 1.0
+    pub intensity: f64 = 1.0
+}
+
+pub fn param_keys() -> Vec<str> {
+    ["fov", "distance", "height", "roll", "speed", "focusDist", "aperture", "shake", "intensity"]
+}
+
+pub fn param_get(p: Params, key: str) -> f64 {
+    match key {
+        "fov" => p.fov
+        "distance" => p.distance
+        "height" => p.height
+        "roll" => p.roll
+        "speed" => p.speed
+        "focusDist" => p.focus_dist
+        "aperture" => p.aperture
+        "shake" => p.shake
+        "intensity" => p.intensity
+        _ => 0.0
+    }
+}
+
+pub fn param_set(mut p: Params, key: str, value: f64) {
+    match key {
+        "fov" => p.fov = value
+        "distance" => p.distance = value
+        "height" => p.height = value
+        "roll" => p.roll = value
+        "speed" => p.speed = value
+        "focusDist" => p.focus_dist = value
+        "aperture" => p.aperture = value
+        "shake" => p.shake = value
+        "intensity" => p.intensity = value
+        _ => ()
+    }
+}
+
+/// `resolveParams(preset, overrides)` of `src/presets.ts`.
+pub fn resolve_params(presets: PresetsManifest, preset: ShotPreset, overrides: Map<str, f64>) -> Params {
+    let out = Params {}
+    for key in param_keys() {
+        if preset.defaults.lookup(key.clone()) is .Some(v) { param_set(mut out, key.clone(), v) }
+    }
+    for key in param_keys() {
+        if overrides.lookup(key.clone()) is .Some(raw) {
+            if raw.is_finite() {
+                if presets.params.lookup(key.clone()) is .Some(def) {
+                    param_set(mut out, key.clone(), std.num.clamp(raw, def.min, def.max))
+                }
+            }
+        }
+    }
+    out
+}
+
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct SkyState {
+    pub sky_preset: str = "morning"
+    pub sun_azimuth: f64 = 42.0
+    pub sun_elevation: f64 = 38.0
+    pub exposure: f64 = 1.08
+}
+
+pub fn default_sky_state_for_preset(preset: str) -> SkyState {
+    let meta = require_sky(preset)
+    SkyState { sky_preset: meta.id, sun_azimuth: meta.sun_azimuth, sun_elevation: meta.sun_elevation, exposure: meta.exposure }
+}
+
+/// `resolveSkyState(partial)`: a preset resets the angles, then finite overrides apply.
+pub fn resolve_sky_state(preset: Option<str>, az: Option<f64>, el: Option<f64>, exp: Option<f64>) -> SkyState {
+    let id = if preset is .Some(p) && is_sky_preset_id(p) { p.clone() } else { DEFAULT_SKY_PRESET.clone() }
+    let base = default_sky_state_for_preset(id.clone())
+    SkyState {
+        sky_preset: id
+        sun_azimuth: if az is .Some(v) && v.is_finite() { normalize_sun_azimuth(v) } else { base.sun_azimuth }
+        sun_elevation: if el is .Some(v) && v.is_finite() { clamp_sun_elevation(v) } else { base.sun_elevation }
+        exposure: if exp is .Some(v) && v.is_finite() { clamp_exposure(v) } else { base.exposure }
+    }
+}
+
+/// `resolveInitialSkyState(urlPartial, stored)`: a URL preset wins over the stored sky.
+pub fn resolve_initial_sky_state(preset: Option<str>, az: Option<f64>, el: Option<f64>, exp: Option<f64>, stored: Option<SkyState>) -> SkyState {
+    let has_preset = preset is .Some(p) && is_sky_preset_id(p)
+    let has_az = az is .Some(v) && v.is_finite()
+    let has_el = el is .Some(v) && v.is_finite()
+    let has_exp = exp is .Some(v) && v.is_finite()
+    if has_preset {
+        let base = default_sky_state_for_preset(preset ?? DEFAULT_SKY_PRESET)
+        return SkyState {
+            sky_preset: base.sky_preset
+            sun_azimuth: if has_az { normalize_sun_azimuth(az ?? base.sun_azimuth) } else { base.sun_azimuth }
+            sun_elevation: if has_el { clamp_sun_elevation(el ?? base.sun_elevation) } else { base.sun_elevation }
+            exposure: if has_exp { clamp_exposure(exp ?? base.exposure) } else { base.exposure }
+        }
+    }
+    let base = stored ?? default_sky_state_for_preset(DEFAULT_SKY_PRESET)
+    SkyState {
+        sky_preset: base.sky_preset
+        sun_azimuth: if has_az { normalize_sun_azimuth(az ?? base.sun_azimuth) } else { base.sun_azimuth }
+        sun_elevation: if has_el { clamp_sun_elevation(el ?? base.sun_elevation) } else { base.sun_elevation }
+        exposure: if has_exp { clamp_exposure(exp ?? base.exposure) } else { base.exposure }
+    }
+}
+
+@derive(std.Json, Eq, Show)
+@std.Json(rename_all: "camelCase")
+pub struct LabState {
+    pub domain: str = "camera"
+    pub preset_id: str = "eye-level"
+    pub compare_enabled: bool = false
+    pub compare_id: Option<str> = .None
+    pub playing: bool = true
+    @std.Json(rename: "loop")
+    pub looping: bool = true
+    pub playback_rate: f64 = 1.0
+    pub t: f64 = 0.0
+    pub view_mode: str = "split"
+    pub guides: Vec<str> = []
+    pub theme: str = "dark"
+    pub params: Params = Params {}
+    pub dance_id: str = "default"
+    pub dance_angle: str = "three-quarter"
+    pub dance_loading: bool = false
+    pub asset_id: str = "set-executive-office"
+    pub asset_angle: str = "three-quarter"
+    pub asset_cutaway: bool = true
+    pub asset_loading: bool = false
+    pub fly_speed: f64 = 10.89
+    pub move_mode: str = "creative"
+    pub sky_preset: str = "morning"
+    pub sun_azimuth: f64 = 42.0
+    pub sun_elevation: f64 = 38.0
+    pub exposure: f64 = 1.08
+}
+
+pub fn is_active_domain(value: str) -> bool {
+    value == "camera" || value == "dances" || value == "assets"
+}
+
+pub fn default_state(presets: PresetsManifest, hash: HashState, stored_sky: Option<SkyState>) -> LabState {
+    let start_id = hash.preset_id ?? DEFAULT_PRESET_ID
+    let start_preset = require_preset(presets.clone(), start_id)
+    let sky = resolve_initial_sky_state(hash.sky_preset, hash.sun_azimuth, hash.sun_elevation, hash.exposure, stored_sky)
+    let overrides: Map<str, f64> = if hash.params is .Some(m) { m.clone() } else { Map.new() }
+    LabState {
+        domain: (hash.domain ?? "camera").clone()
+        preset_id: start_preset.id.clone()
+        compare_enabled: hash.compare_enabled ?? false
+        compare_id: if hash.compare_id is .Some(id) { .Some(id.clone()) } else { start_preset.compare_with.clone() }
+        playing: hash.playing ?? true
+        looping: hash.looping ?? true
+        playback_rate: hash.playback_rate ?? 1.0
+        t: hash.t ?? 0.0
+        view_mode: (hash.view_mode ?? DEFAULT_VIEW_MODE).clone()
+        guides: if hash.guides is .Some(g) { g.clone() } else { start_preset.guides.clone() }
+        theme: "dark"
+        params: resolve_params(presets.clone(), start_preset.clone(), overrides)
+        dance_id: (hash.dance_id ?? "default").clone()
+        dance_angle: (hash.dance_angle ?? DEFAULT_DANCE_ANGLE).clone()
+        dance_loading: false
+        asset_id: (hash.asset_id ?? DEFAULT_ASSET_ID).clone()
+        asset_angle: (hash.asset_angle ?? DEFAULT_ASSET_ANGLE).clone()
+        asset_cutaway: hash.asset_cutaway ?? true
+        asset_loading: false
+        fly_speed: 10.89
+        move_mode: "creative"
+        sky_preset: sky.sky_preset
+        sun_azimuth: sky.sun_azimuth
+        sun_elevation: sky.sun_elevation
+        exposure: sky.exposure
+    }
+}
+
+/// Whether two states show the same interface: every field but the ticking `t`.
+pub fn same_visible_state(a: LabState, b: LabState) -> bool {
+    a.domain == b.domain
+        && a.preset_id == b.preset_id
+        && a.compare_enabled == b.compare_enabled
+        && a.compare_id == b.compare_id
+        && a.playing == b.playing
+        && a.looping == b.looping
+        && a.playback_rate == b.playback_rate
+        && a.view_mode == b.view_mode
+        && a.guides == b.guides
+        && a.theme == b.theme
+        && a.params == b.params
+        && a.dance_id == b.dance_id
+        && a.dance_angle == b.dance_angle
+        && a.dance_loading == b.dance_loading
+        && a.asset_id == b.asset_id
+        && a.asset_angle == b.asset_angle
+        && a.asset_cutaway == b.asset_cutaway
+        && a.asset_loading == b.asset_loading
+        && a.fly_speed == b.fly_speed
+        && a.move_mode == b.move_mode
+        && a.sky_preset == b.sky_preset
+        && a.sun_azimuth == b.sun_azimuth
+        && a.sun_elevation == b.sun_elevation
+        && a.exposure == b.exposure
+}

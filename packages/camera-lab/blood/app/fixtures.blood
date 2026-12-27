@@ -1,0 +1,20 @@
+/// The files of this checkout the tests read: the manifests the page fetches and `llms.txt`.
+namespace lab
+
+pub const PACKAGE_DIR: str = "packages/camera-lab"
+
+pub fn read_public(name: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Fs.read_text("${PACKAGE_DIR}/public/$name")?
+}
+
+pub fn load_presets() -> PresetsManifest needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    parse_presets(read_public("presets.json")?)?
+}
+
+pub fn load_dances() -> DancesManifest needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    parse_dances(read_public("dances.json")?)?
+}
+
+pub fn load_assets() -> AssetsManifest needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    parse_assets(read_public("assets.json")?)?
+}

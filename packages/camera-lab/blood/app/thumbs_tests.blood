@@ -1,0 +1,53 @@
+/// The WebP thumbnails of public/thumbs: every catalog item has one, none is an orphan.
+namespace lab
+
+priv fn assert_valid_webp(rel_url: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = "${PACKAGE_DIR}/public${rel_url}"
+    let bytes = std.sys.Fs.read(path)?
+    assert bytes.len() > 800u64
+    assert bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+    assert bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P'
+}
+
+priv fn assert_no_orphans(subdir: str, expected_ids: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let entries = std.sys.Fs.list("${PACKAGE_DIR}/public/thumbs/$subdir")?
+    let expected: Map<str, bool> = Map.new()
+    for id in expected_ids { expected.insert("${id}.webp", true) }
+    for entry in entries {
+        assert entry.name.ends_with(".webp")
+        assert expected.lookup(entry.name.clone()) is .Some(_)
+    }
+    assert entries.len() == expected.len()
+}
+
+test "has valid WebP thumbnails for all 50 camera presets, 17 dances and 111 assets and zero orphans" {
+    provide { std.sys.Host } {
+        let presets = load_presets()?
+        let dances = load_dances()?
+        let assets = load_assets()?
+        assert presets.presets.len() == 50u64
+        assert dances.dances.len() == 17u64
+        assert assets.assets.len() == 111u64
+
+        let camera_ids: Vec<str> = []
+        for p in presets.presets {
+            assert_valid_webp(get_camera_thumb_url(p.id.clone()))?
+            camera_ids.push(p.id.clone())
+        }
+        assert_no_orphans("camera", camera_ids)?
+
+        let dance_ids: Vec<str> = []
+        for d in dances.dances {
+            assert_valid_webp(get_dance_thumb_url(d.id.clone()))?
+            dance_ids.push(d.id.clone())
+        }
+        assert_no_orphans("dances", dance_ids)?
+
+        let asset_ids: Vec<str> = []
+        for a in assets.assets {
+            assert_valid_webp(get_asset_thumb_url(a.id.clone()))?
+            asset_ids.push(a.id.clone())
+        }
+        assert_no_orphans("assets", asset_ids)?
+    }
+}
