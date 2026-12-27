@@ -108,7 +108,8 @@ priv fn must_be_writable(file: str) needs { std.sys.Fs } fails { narration.Fault
 /// Reads every page into `library`; whether it stopped before the end.
 priv fn read_library(who: Speaker, mut library: Library) -> bool needs { std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks, web.Net } fails { PageGone } {
     let is_more = library.take_page(page_of(who, 0)?)
-    let told_at = std.sys.Clock.now()
+    let told_at: u64 = 0
+    if std.sys.Clock.now() - told_at >= 5000 * MS.to_u64() { told_at = std.sys.Clock.now(); say("  pages=${library.pages} scanned=${library.scanned} en=${library.voices.len()} v4=${library.v4}") }
     let next: u64 = 1
     while is_more && next < MOST_PAGES {
         let count = std.num.min(PAGES_AT_ONCE, MOST_PAGES - next)
