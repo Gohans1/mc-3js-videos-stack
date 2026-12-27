@@ -258,7 +258,7 @@ priv fn object(pairs: Vec<(str, str)>) -> std.json.Value {
 }
 
 /// The factories in `film-props` that its catalog does not list.
-priv fn prop_makers(p: Place, catalogued: Vec<Entry>) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
+pub fn prop_makers(p: Place, catalogued: Vec<Entry>) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
     let dir = js.path.resolve(p.root, "packages/film-props/src")
     let seen: Set<str> = Set.new()
     for x in catalogued { seen.insert("${x.text("subpath")}#${x.text("factory")}") }

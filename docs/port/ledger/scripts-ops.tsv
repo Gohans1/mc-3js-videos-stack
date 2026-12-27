@@ -13,6 +13,11 @@ blood/cmd/comments/report.blood	blood	done
 blood/cmd/comments/scan.blood	blood	done	
 blood/cmd/comments/script.blood	blood	done	
 blood/cmd/comments/strip.blood	blood	done	
+blood/cmd/dance/dance_tests.blood	blood	done	
+blood/cmd/dance/main.blood	blood	done	
+blood/cmd/dance/package.blood	blood	done	
+blood/cmd/dance/render.blood	blood	done	
+blood/cmd/dance/use.blood	blood	done	
 blood/cmd/deliver/bands.blood	blood	done	
 blood/cmd/deliver/boxes.blood	blood	done	
 blood/cmd/deliver/cadence.blood	blood	done	

@@ -507,7 +507,6 @@ test "a sound is found and played while nothing else is read, and after all else
         std.sys.Fs.make_dir_all("repo/vault/sound/doors")?
         std.sys.Fs.make_dir_all("cache")?
         std.sys.write_text("repo/vault/sound/doors/door-slam.wav", "")?
-        std.sys.write_text("cache/roots.json", "")?
         let c = first_start()?
         let reader = first_start()?
         assert c.len() == 0 && c.missing.len() == c.order.len()
