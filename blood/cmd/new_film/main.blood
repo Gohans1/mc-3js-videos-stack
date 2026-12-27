@@ -1,0 +1,141 @@
+/// `mc new-film <name> [port]`.
+namespace new_film
+
+const TEMPLATE: str = "templates/real-film"
+const STARTERS: str = "packages/film-worlds/starters"
+
+priv fn help(worlds: Vec<str>) -> str {
+    """
+    A new film, from the repo root: copies templates/real-film into films/<name>, connects it to the studio
+    (package.json link and scripts, bun install).
+      bun run new-film <name> [studio port] [--ratio 16:9|9:16] [--world <place>]
+      name: lowercase-with-dashes; port: studio's (default one above films' highest)
+      --world <place>       the film opens inside a finished place of packages/film-worlds, with its light, look and
+                            files (${std.text.join(worlds, ", ")}); then change src/world.ts, cameras and acting
+    Example: bun run new-film river-crossing | bun run new-film cave-escape 47920
+      bun run new-film lunch-rush --world grand-buffet
+    The template opens with a portrait demo. Use --ratio 16:9 for a wide film.
+    New machine: bun run setup first. Downloads dependencies; each child step has a 5-minute limit.
+    The film name must also be unused by any existing workspace package.
+    Rejects ports already assigned to another film; an unrelated running service can still occupy the port.
+    If a step fails, the film is kept and the error prints the recovery command. Rerunning new-film never overwrites it.
+    next: cd films/<name>, read src/world.ts, run bun run check, then bun run studio:lite --detach. Data rules: bun run skills get core --ref contract.
+    """
+}
+
+/// What was asked for, checked as far as the words alone can be.
+priv struct Ask {
+    name: str
+    port: Option<u64>
+    ratio: Option<str>
+    world: Option<str>
+}
+
+priv fn stop(code: u8, why: str) -> args.Halt { args.Halt { code, err: "$why\n" } }
+
+/// The names in `dir`; none when it is not there.
+priv fn names_in(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let names: Vec<str> = [entry.name.clone() for entry in (std.sys.Fs.list(dir) ?? [])]
+    names.sort()
+    names
+}
+
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+/// Lower case letters, digits and dashes, and no name Windows keeps for a device.
+priv fn is_film_name(name: str) -> bool {
+    if name.is_empty() || name.starts_with("-") { return false }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if !(c == '-' || std.text.is_ascii_digit(c) || std.text.is_ascii_lower(c)) { return false }
+    }
+    if name == "con" || name == "prn" || name == "aux" || name == "nul" { return false }
+    !(name.len() == 4 && (name.starts_with("com") || name.starts_with("lpt")) && std.text.is_ascii_digit(name.byte(3)))
+}
+
+priv fn read_ask(given: args.Given, worlds: Vec<str>) -> Ask fails { args.Halt } {
+    let name = given.words.get_cloned(0) ?? ""
+    if !is_film_name(name) {
+        let why = if name.is_empty() { "which name?" } else { "\"$name\" is no film name: lowercase letters, digits and dashes, no Windows device names, as cave-escape" }
+        fail stop(2, "$why: bun run new-film <name> [studio port] [--ratio 16:9|9:16]")
+    }
+    let port: Option<u64> = .None
+    if given.words.get_view(1) is .Some(text) {
+        let n = std.num.parse_u64(text) ?? 0
+        if n < 1024 || n > 65535 { fail stop(2, "the studio port is a number from 1024 to 65535, got $text") }
+        port = .Some(n)
+    }
+    let ratios = given.values("--ratio")
+    if ratios.len() > 1 { fail stop(2, "--ratio was passed more than once; pass it once: --ratio 16:9|9:16") }
+    let places = given.values("--world")
+    let world = places.get_cloned(std.num.max(places.len(), 1) - 1)
+    if world is .Some(place) {
+        if !worlds.contains(place) { fail stop(2, "--world takes ${std.text.join(worlds, " or ")}, got ${std.json.encode(place)}") }
+    }
+    for ratio in ratios {
+        if ratio != "16:9" && ratio != "9:16" { fail stop(2, "--ratio takes 16:9 or 9:16, got ${std.json.encode(ratio)}") }
+    }
+    Ask { name, port, ratio: ratios.get_cloned(0), world }
+}
+
+/// Makes the film in the repository `root` and answers what to print last.
+priv fn answer(root: str, argv: Vec<str>) -> str
+    needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio }
+    fails { args.Halt, std.sys.IoError }
+{
+    let worlds = names_in(js.path.resolve(root, STARTERS))
+    let given = args.read(args.Rules { help: help(worlds), options: ["--ratio RATIO", "--world PLACE"], words: .Some(2) }, argv)?
+    let ask = read_ask(given, worlds)?
+    let home = js.path.resolve(root, "films/${ask.name}")
+    let again = "next: bun packages/live-studio/init.mjs films/${ask.name}"
+    if is_there(home) {
+        fail stop(1, "films/${ask.name} exists already; it was not changed. Use another name. To finish an interrupted creation:\n$again, then cd films/${ask.name} and bun run studio:lite --detach")
+    }
+    let films = films_of(root)
+    let port = free_port(root, films, ask)?
+    copy_tree(js.path.resolve(root, TEMPLATE), home)?
+    if ask.world is .Some(place) { copy_tree(js.path.resolve(root, "$STARTERS/$place"), home)? }
+    std.sys.Fs.make_dir_all(js.path.resolve(home, "assets/public"))?
+    name_film(js.path.resolve(home, "package.json"), ask.name, port, ask.ratio)?
+    seed_hosts(films, home, { => tailnet_status() })?
+
+    step(root, ["packages/live-studio/init.mjs", home.clone()], again)?
+    if ask.world is .Some(place) { step(root, ["run", "real-asset", "pack", "install", place.clone(), "--film", home.clone()], again)? }
+    farewell(ask, port)
+}
+
+/// Runs one program with bun, which may take five minutes.
+priv fn step(root: str, words: Vec<str>, again: str)
+    needs { proc.Kernel, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { args.Halt }
+{
+    let cmd = proc.inherit("bun", words)
+    cmd.cwd = root.clone()
+    cmd.timeout_ns = 300_000_000_000
+    let why = try {
+        if proc.run(cmd)? == 0 { return }
+        ""
+    } catch { std.sys.IoError { kind, .. } => ": $kind" }
+    fail stop(1, "bun ${std.text.join(words, " ")} failed in $root$why. Film kept; fix the error.\n$again")
+}
+
+priv fn farewell(ask: Ask, port: u64) -> str {
+    let place = if ask.world is .Some(world) { " inside film-worlds/$world" } else { "" }
+    let shape = if ask.ratio is .Some(ratio) { ", ratio $ratio" } else { "" }
+    let guide = if ask.world is .Some(world) {
+        "read src/world.ts (what the place takes: areas to leave out, people, words), then bun run find <word> --kind prop for single objects (film-worlds:$world:<part>)"
+    } else {
+        "run bun run skills get core --ref film (what the repo already does for you: camera bake, acting, checks), read src/world.ts (HDRI + GLB loading), then bun run real-asset --help to fetch models, HDRIs and textures"
+    }
+    "\nfilms/${ask.name} created from $TEMPLATE$place, dependencies installed (studio port $port$shape).\nnext: cd films/${ask.name}, $guide, run bun run check, then bun run studio:lite --detach (check with --status, stop with --stop)\n"
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } {
+    try {
+        let root = try { repo.root()? } catch { repo.Missing { tried } => fail stop(1, repo.Missing { tried: tried.clone() }.text()) }
+        provide { proc.Kernel } { std.sys.Stdio.write_out(answer(js.path.resolve(root, ""), std.os.args())?)? }
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

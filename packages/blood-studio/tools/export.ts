@@ -30,7 +30,6 @@ type Out = {
   records: Item[];
   inputs: string[];
   problems: { source: string; severity: "error" | "warning"; message: string; path: string }[];
-  roots?: { repo: string; local: string; external: string };
 };
 
 const slashed = (path: string) => path.replaceAll("\\", "/");
@@ -102,36 +101,6 @@ async function characters(out: Out) {
   });
 }
 
-async function wardrobe(out: Out) {
-  const { findMpfbDataDir, scanMpfbAssets, MPFB_KINDS } = await import("../../../scripts/real-cast/browse.ts");
-  const dir = findMpfbDataDir();
-  if (!dir) {
-    out.problems.push({
-      source: "export-wardrobe",
-      severity: "warning",
-      message: "no MPFB data folder found; set MPFB_DATA or run bun run setup:real",
-      path: "",
-    });
-    return;
-  }
-  out.inputs.push(slashed(dir), ...MPFB_KINDS.map((kind) => slashed(join(dir, kind))));
-  for (const asset of scanMpfbAssets(dir).filter((a) => a.ok)) {
-    out.records.push({
-      uid: `wardrobe:${asset.kind}/${asset.name}`,
-      kind: "wardrobe",
-      path: `People/Wardrobe/${words(asset.kind)}`,
-      title: words(asset.name),
-      tags: asset.tags,
-      aliases: [asset.name],
-      origin: "downloaded",
-      author: asset.author,
-      license: asset.license!,
-      cli: `bun run real-cast assets ${asset.name}`,
-      preview: asset.thumb ? { thumb: slashed(asset.thumb) } : {},
-    });
-  }
-}
-
 async function faceAndHands(out: Out) {
   const { EXPRESSION_PRESET_IDS, ARKIT_EXPRESSIONS } = await import("../../real-actor/src/expressions.ts");
   const { HAND_POSES } = await import("../../real-actor/src/fortnite-dances/hands.ts");
@@ -161,53 +130,11 @@ async function faceAndHands(out: Out) {
   }
 }
 
-async function beats(out: Out) {
-  const { listActingBeats } = await import("../../real-actor/src/beats/index.ts");
-  for (const beat of listActingBeats()) {
-    out.records.push({
-      uid: `beat/${beat.id}`,
-      star: `beat:beat/${beat.id}`,
-      kind: "beat",
-      path: "Motion/Acting beats",
-      title: beat.title,
-      about: beat.description,
-      tags: [...beat.tags],
-      aliases: [...beat.aliases],
-      origin: "home-made",
-      cli: `bun run find --show beat/${beat.id}`,
-      import_path: "real-actor/beats",
-      facts: facts({ category: beat.category, mood: beat.mood, cast: beat.defaultCast }),
-      preview: { loader: "beat" },
-    });
-  }
-}
-
 async function animals(out: Out) {
   const found = await collectAnimals(ROOT);
   out.records.push(...found.records);
   out.problems.push(...found.problems);
   out.inputs.push(...found.inputs);
-}
-
-async function filmProps(out: Out) {
-  const { filmPropsEntries } = await import("../../../scripts/find.ts");
-  const { ASSET_BY_ID } = await import("../../camera-lab/src/assets/catalog.ts");
-  for (const dir of folders(repoPath("packages/film-props/src"))) out.inputs.push(dir, ...filesIn(dir, /\.ts$/));
-  for (const entry of filmPropsEntries()) {
-    const data = entry.data as { subpath: string; factory: string };
-    out.records.push({
-      uid: entry.id,
-      kind: "prop",
-      path: `Assets/Props/Film props/${words(entry.cat)}`,
-      title: entry.title,
-      about: entry.about,
-      origin: "home-made",
-      license: "MIT",
-      cli: `bun run find --show ${entry.id}`,
-      import_path: `film-props/${data.subpath} ${data.factory}`,
-      preview: { loader: ASSET_BY_ID[entry.id.slice("film-props:".length)] ? "film-prop" : "prop" },
-    });
-  }
 }
 
 async function takes(out: Out) {
@@ -245,75 +172,13 @@ async function takes(out: Out) {
   }
 }
 
-async function scripts(out: Out) {
-  const file = repoPath("packages/script-desk/.data/scripts.sqlite");
-  out.inputs.push(file, `${file}-wal`);
-  if (!existsSync(file)) return;
-  const db = new Database(file, { readonly: true });
-  const rows = db.query("select id, title, updatedAt, content from scripts order by updatedAt desc").all() as {
-    id: string;
-    title: string;
-    updatedAt: string;
-    content: string;
-  }[];
-  db.close();
-  for (const row of rows) {
-    const beats = (JSON.parse(row.content) as { beats?: { text?: string }[] }).beats ?? [];
-    out.records.push({
-      uid: `script:${row.id}`,
-      kind: "script",
-      path: "Scripts",
-      title: row.title || row.id,
-      about: beats.map((beat) => beat.text ?? "").join(" ").slice(0, 300),
-      cli: `bun packages/script-desk/cli.ts read ${row.id}`,
-      facts: facts({ beats: beats.length, updated: row.updatedAt }),
-      preview: { loader: "script" },
-    });
-  }
-}
-
-const LOOK_GROUPS: [prefix: string, group: string][] = [
-  ["transition", "Transitions"],
-  ["anim", "Animations"],
-  ["text", "Text"],
-  ["shape", "Shapes"],
-  ["font", "Fonts"],
-  ["adjust", "Adjustments"],
-  ["look", "Looks"],
-  ["lens", "Lenses"],
-  ["shake", "Camera shake"],
-  ["velocity", "Velocity"],
-  ["ease", "Eases"],
-];
-
-async function looks(out: Out) {
-  const { presetEntries, starOf } = await import("../../../scripts/find.ts");
-  for (const entry of presetEntries()) {
-    const uid = starOf(entry).id;
-    const group = LOOK_GROUPS.find(([prefix]) => entry.kind.startsWith(prefix))?.[1] ?? words(entry.kind);
-    const isFace = entry.kind === "face";
-    out.records.push({
-      uid,
-      kind: entry.kind,
-      path: isFace ? "Minecraft legacy/Toon faces" : `Look & FX/${group}`,
-      title: entry.title || words(entry.id),
-      about: entry.about,
-      tags: entry.cat ? [entry.cat] : [],
-      origin: "home-made",
-      cli: `bun run find --show ${entry.id} --kind ${entry.kind}`,
-      import_path: entry.src,
-      preview: { loader: isFace ? "toon-face" : "preset" },
-    });
-  }
-}
-
 async function filmStage(out: Out) {
-  const found = readFileSync(repoPath("scripts/find.ts"), "utf8").matchAll(
+  const found = readFileSync(repoPath("scripts/find-presets.ts"), "utf8").matchAll(
     /import \{([^}]*)\} from "\.\.\/packages\/film-stage\//g,
   );
   const skip = new Set([...found].flatMap((match) => match[1]!.split(",").map((name) => name.trim())));
   const { rows, inputs } = await presetTables(repoPath("packages/film-stage/src"), skip);
-  out.inputs.push(repoPath("scripts/find.ts"), ...inputs);
+  out.inputs.push(repoPath("scripts/find-presets.ts"), ...inputs);
   for (const row of rows) {
     const [module, table] = row.from.split(" ");
     out.records.push({
@@ -366,24 +231,12 @@ async function minecraft(out: Out) {
   }
 }
 
-async function paths(out: Out) {
-  const { LOCAL, EXTERNAL } = await import("../../../scripts/vault.mjs");
-  out.roots = { repo: slashed(ROOT), local: slashed(LOCAL), external: slashed(EXTERNAL) };
-  out.inputs.push(repoPath("vault.json"), repoPath(".env.local"), repoPath("scripts/vault.mjs"));
-}
-
 const REGISTRIES: Record<string, (out: Out) => Promise<void>> = {
-  paths,
   sky,
   characters,
-  wardrobe,
   "face-and-hands": faceAndHands,
-  beats,
   animals,
-  "film-props": filmProps,
   takes,
-  scripts,
-  looks,
   "film-stage": filmStage,
   minecraft,
 };

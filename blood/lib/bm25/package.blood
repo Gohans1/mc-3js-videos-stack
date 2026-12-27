@@ -1,0 +1,4 @@
+/// Keyword search: English words cut to their stems, and BM25 over any list of texts.
+Package {
+    name: "bm25"
+}

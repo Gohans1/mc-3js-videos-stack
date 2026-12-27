@@ -5,7 +5,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  renameSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -17,14 +16,10 @@ import { releaseSceneDraw } from "../app/picture/release-scene";
 import { createApi } from "../src/api.mjs";
 import { scanCliContext } from "../src/cli-runner.ts";
 import { killProcessTreeAsync, matchBunScriptCmdline } from "../src/kill-process.mjs";
-import { createLiteApi } from "../src/lite-api.mjs";
-import { buildLitePage, computeLiteSignature, LITE_BUILD_LOCK_OPTS } from "../src/lite-page.mjs";
-import { isLiteProcessCmdline } from "../src/lite.mjs";
 import { isStudioProcessCmdline } from "../src/live.mjs";
 import { applyChange, noteState } from "../src/note-state.mjs";
 import { pruneStaleStudioPageDirs } from "../src/page.mjs";
 import { parsePosixListeners, parseWindowsListeners, resolveStudioWorktree } from "../src/ports.mjs";
-import { withFileLock } from "../src/safe-fs.mjs";
 import { studioPort } from "../src/tell.mjs";
 
 const STUDIO = resolve(import.meta.dir, "..");
@@ -55,43 +50,6 @@ const makeFilmFixture = (prefix: string) => {
 };
 
 describe("WS-4 FIX-10 & FIX-47 server hygiene", () => {
-  test("lite-api streams >4MB full-file downloads via ephemeral slices without locking renders/draft.mp4 and returns 202 when preview is pending", async () => {
-    const dir = makeFilmFixture("ws4-lite-stream-");
-    const target = join(dir, "renders/draft.mp4");
-    const size = 5 * 1024 * 1024;
-    const payload = Buffer.alloc(size, 0x41);
-    writeFileSync(target, payload);
-
-    const api = createLiteApi({
-      projectDir: dir,
-      page: { dir, html: () => null, error: () => null },
-    });
-    const catalog = await (await api.request("/api/compare-videos")).json();
-    const item = catalog.videos[0];
-    const pendingRes = await api.request(
-      `/api/compare-videos/file?path=${item.path}&v=${item.size}-${item.mtimeMs}&preview=2`,
-    );
-    expect(pendingRes.status).toBe(202);
-    expect((await pendingRes.json()).pending).toBe(true);
-
-    const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: (req) => api.fetch(req) });
-    try {
-      const res = await fetch(`${server.url}api/compare-videos/file?path=renders/draft.mp4&download=1`);
-      expect(res.status).toBe(200);
-      const reader = res.body!.getReader();
-      const first = await reader.read();
-      expect(first.done).toBe(false);
-      await reader.cancel();
-
-      const replacement = join(dir, "renders/draft.new.mp4");
-      writeFileSync(replacement, Buffer.from("mix-replaced"));
-      renameSync(replacement, target);
-      expect(readFileSync(target, "utf8")).toBe("mix-replaced");
-    } finally {
-      server.stop(true);
-    }
-  });
-
   test("api.mjs boot injection preserves $& $' $` $$ patterns without corruption", async () => {
     const dir = makeFilmFixture("ws4-api-dollar-");
     const api = createApi(
@@ -145,64 +103,30 @@ describe("WS-4 FIX-10 & FIX-47 server hygiene", () => {
     const ctx = await scanCliContext(null, { repoRoot: fakeRepo });
     expect(ctx.choices.packages).toEqual(["packages/alpha-pkg", "packages/camera-lab"]);
   });
-
-  test("lite-page buildLitePage passes timeoutMs (not waitMs) to withFileLock and waits cleanly on lock contention", async () => {
-    expect(LITE_BUILD_LOCK_OPTS).toEqual({ timeoutMs: 60_000 });
-    expect("waitMs" in LITE_BUILD_LOCK_OPTS).toBe(false);
-
-    const rootDir = makeTempDir("ws4-lite-root-");
-    const outDir = join(makeTempDir("ws4-lite-out-"), "dist");
-    writeFileSync(join(rootDir, "index.html"), "<!doctype html><title>lite</title>");
-    const sig = computeLiteSignature({ studioDir: STUDIO, root: rootDir });
-
-    let onAcquired!: () => void;
-    let releaseLock!: () => void;
-    const acquired = new Promise<void>((r) => {
-      onAcquired = r;
-    });
-    const held = new Promise<void>((r) => {
-      releaseLock = r;
-    });
-    const lockHolder = withFileLock(`${outDir}.lock`, async () => {
-      onAcquired();
-      await held;
-      mkdirSync(outDir, { recursive: true });
-      writeFileSync(join(outDir, "index.html"), "<html>cached-under-lock</html>");
-      writeFileSync(join(outDir, ".build-sig.json"), JSON.stringify({ sig }));
-    });
-    await acquired;
-    const builtPromise = buildLitePage({ studioDir: STUDIO, root: rootDir, outDir });
-    releaseLock();
-    const [built] = await Promise.all([builtPromise, lockHolder]);
-    expect(built.cached).toBe(true);
-    expect(built.html()).toBe("<html>cached-under-lock</html>");
-  });
 });
 
 describe("WS-4 FIX-46 process matching & ports", () => {
   test("matchBunScriptCmdline allows bun flags before script and preserves strict script/flag checks", () => {
-    expect(isLiteProcessCmdline("bun --smol --cwd=/tmp packages/live-studio/src/lite.mjs 5330", 5330)).toBe(true);
-    expect(isLiteProcessCmdline(["bun", "--hot", "run", "src/lite.mjs", "5330", "--lan"], 5330)).toBe(true);
-    expect(isStudioProcessCmdline("bun --cwd /tmp packages/live-studio/src/live.mjs 4321", 4321)).toBe(true);
-    expect(matchBunScriptCmdline("bun --smol src/lite.mjs 5330 --detach", "lite.mjs", { expectedPort: 5330 })).toBe(false);
-    expect(matchBunScriptCmdline("node src/lite.mjs 5330", "lite.mjs", { expectedPort: 5330 })).toBe(false);
+    expect(isStudioProcessCmdline("bun --smol --cwd /tmp packages/live-studio/src/live.mjs 4321", 4321)).toBe(true);
+    expect(matchBunScriptCmdline("bun --smol src/live.mjs 5330 --detach", "live.mjs", { expectedPort: 5330 })).toBe(false);
+    expect(matchBunScriptCmdline("node src/live.mjs 5330", "live.mjs", { expectedPort: 5330 })).toBe(false);
   });
 
-  test("ports.mjs tracks lite.mjs listeners and resolves worktrees via studio-lite.json", () => {
+  test("ports.mjs tracks live.mjs listeners and resolves worktrees via studio.json", () => {
     const winRaw = JSON.stringify({
       conns: [{ LocalPort: 5325, OwningProcess: 9001 }],
-      procs: [{ ProcessId: 9001, CommandLine: "bun node_modules/live-studio/src/lite.mjs 5325" }],
+      procs: [{ ProcessId: 9001, CommandLine: "bun node_modules/live-studio/src/live.mjs 5325" }],
     });
     expect(parseWindowsListeners(winRaw)).toEqual([
-      { pid: 9001, port: 5325, cmdline: "bun node_modules/live-studio/src/lite.mjs 5325" },
+      { pid: 9001, port: 5325, cmdline: "bun node_modules/live-studio/src/live.mjs 5325" },
     ]);
     expect(
       parsePosixListeners(
         "p9001\nn127.0.0.1:5325",
-        "9001 bun node_modules/live-studio/src/lite.mjs 5325",
+        "9001 bun node_modules/live-studio/src/live.mjs 5325",
         "lsof",
       ),
-    ).toEqual([{ pid: 9001, port: 5325, cmdline: "bun node_modules/live-studio/src/lite.mjs 5325" }]);
+    ).toEqual([{ pid: 9001, port: 5325, cmdline: "bun node_modules/live-studio/src/live.mjs 5325" }]);
 
     const attr = resolveStudioWorktree({
       port: 5325,
@@ -213,7 +137,7 @@ describe("WS-4 FIX-46 process matching & ports", () => {
       readdir: (p) => (p === "C:/repo/films" ? ["demo-film"] : null),
       readText: (p) => {
         if (p === "C:/repo/films/demo-film/package.json") return JSON.stringify({ name: "demo-film" });
-        if (p === "C:/repo/films/demo-film/renders/live/studio-lite.json") {
+        if (p === "C:/repo/films/demo-film/renders/live/studio.json") {
           return JSON.stringify({ port: 5325 });
         }
         return null;
@@ -288,7 +212,7 @@ describe("WS-4 FIX-48 notes CLI, state machine & tell", () => {
     expect(latest.noAfterReason).toBe("Audio tweak");
   });
 
-  test("STEPS.done blocks duplicate unrated entries in check state while studioPort checks studio-lite.json and PID/project", () => {
+  test("STEPS.done blocks duplicate unrated entries in check state while studioPort checks PID/project", () => {
     const n: Record<string, unknown> = { id: "a", text: "check guard" };
     expect(applyChange(n, { claim: true }, "2026-11-01T00:00:00.000Z").ok).toBe(true);
     expect(applyChange(n, { fix: { rating: 8, what: "fixed" } }, "2026-11-01T00:01:00.000Z").ok).toBe(true);
@@ -299,7 +223,7 @@ describe("WS-4 FIX-48 notes CLI, state machine & tell", () => {
 
     const dir = makeFilmFixture("ws4-tell-");
     writeFileSync(
-      join(dir, "renders/live/studio-lite.json"),
+      join(dir, "renders/live/studio.json"),
       JSON.stringify({ port: 5432, pid: process.pid, project: dir }),
     );
     expect(studioPort(dir)).toBe(5432);
@@ -308,7 +232,7 @@ describe("WS-4 FIX-48 notes CLI, state machine & tell", () => {
       join(dir, "renders/live/studio.json"),
       JSON.stringify({ port: 4444, pid: process.pid, project: join(dir, "other") }),
     );
-    expect(studioPort(dir)).toBe(5432);
+    expect(studioPort(dir)).toBe(null);
   });
 });
 

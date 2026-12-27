@@ -1,0 +1,54 @@
+/// An audit as text: cards to read in a terminal, or a Markdown table.
+namespace rewrite
+
+/// A number as Python shows it, `None` for one that was not measured.
+priv fn shown(x: Option<f64>) -> str { if x is .Some(n) { py.number(n) } else { "None" } }
+
+priv fn mark(ok: bool) -> str { if ok { "PASS" } else { "FAIL" } }
+
+/// `text` as one cell of a table.
+priv fn cell(text: str) -> str { text.replace("|", "\\|").replace("\n", " ") }
+
+pub fn Audit.markdown(a: Audit) -> str {
+    let s = a.summary
+    let out: Vec<str> = [
+        "## Rewrite Audit: `${a.film}` — ${mark(a.ok)}"
+        "- Gate 0 Risk: `${a.content_risk}` | Beats: `${s.beats}` | Sentences: `${s.sentence_count}` (Burstiness CV: `${shown(s.burstiness_cv)}`)"
+        "- Words: `${s.before_words} -> ${s.after_words}` (`${py.signed(s.word_delta.to_f64(), 0)}`) | Syllables: `${s.before_syllables} -> ${s.after_syllables}` | Est Spoken: `${py.number(s.est_spoken_sec)}s` @ `${py.number(s.target_sps)} syl/s` | Projected WPM: `${shown(s.est_wpm)}`"
+        "- Anti-Copy: 4-grams=`${s.exact_4gram_overlaps.len()}` | 3-content-grams=`${s.content_3gram_overlaps.len()}` | Jaccard=`${py.number(s.full_jaccard)}` (`<=0.32`) | ROUGE-L F1=`${py.number(s.full_rouge_l_f1)}` (`<=0.35`)"
+        "", "| Beat | Time | Scene | Before | After | Syl / Fill | Jaccard | Status |", "|---|---|---|---|---|---|---|---|"
+    ]
+    for b in a.beats {
+        let status = if !b.fails.is_empty() { "FAIL: ${std.text.join(b.fails, "; ")}" } else if !b.warns.is_empty() { "WARN: ${std.text.join(b.warns, "; ")}" } else { "PASS" }
+        let fill = if b.fill_ratio is .Some(f) { " / ${py.number(f)}" } else { "" }
+        out.push("| `${b.id}` | `${b.time}` | ${cell(b.scene)} | ${cell(b.before)} | ${cell(b.after)} | `${b.after_syl}s$fill` | `${py.number(b.beat_jaccard)}` | ${cell(status)} |")
+    }
+    for (title, list) in [("Fails", a.fails.clone()), ("Warnings", a.warns.clone())] {
+        if list.is_empty() { continue }
+        out.push("\n### $title")
+        for x in list { out.push("- $x") }
+    }
+    std.text.join(out, "\n")
+}
+
+/// `\n<title>:` and a line for each; nothing for an empty list.
+priv fn listed(title: str, list: Vec<str>, indent: str) -> str {
+    if list.is_empty() { return "" }
+    "\n\n$indent$title:\n$indent  - ${std.text.join(list, "\n$indent  - ")}"
+}
+
+pub fn Audit.cards(a: Audit) -> str {
+    let s = a.summary
+    let out: Vec<str> = [
+        "REWRITE AUDIT: ${a.film} -> ${mark(a.ok)}"
+        "Risk=${a.content_risk} | Words=${s.before_words}->${s.after_words} | Syl=${s.before_syllables}->${s.after_syllables} | EstWPM=${shown(s.est_wpm)} | CV=${shown(s.burstiness_cv)}"
+        "Anti-Copy: 4g=${s.exact_4gram_overlaps.len()}, c3g=${s.content_3gram_overlaps.len()}, Jaccard=${py.number(s.full_jaccard)}, ROUGE-L=${py.number(s.full_rouge_l_f1)}"
+    ]
+    for b in a.beats {
+        let status = if b.fails.is_empty() { "PASS" } else { "FAIL (${std.text.join(b.fails, ", ")})" }
+        out.push("\n[${b.id}] ${b.time} | ${b.scene} -> $status")
+        out.push("  BEFORE (${b.before_words}w/${b.before_syl}syl): ${b.before}")
+        out.push("  AFTER  (${b.after_words}w/${b.after_syl}syl, fill=${shown(b.fill_ratio)}, sps=${shown(b.beat_sps)}): ${b.after}")
+    }
+    "${std.text.join(out, "\n")}${listed("FAILS", a.fails, "")}${listed("WARNS", a.warns, "")}"
+}

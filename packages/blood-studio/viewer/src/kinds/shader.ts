@@ -1,7 +1,7 @@
 import { Clock } from "../clock";
 import type { Control } from "../messages";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
-import { download, range, unknownControl } from "./common";
+import { download, range, unknownControl } from "./plain";
 
 const VERTEX = `#version 300 es
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }`;
@@ -62,7 +62,7 @@ async function link(gl: WebGL2RenderingContext, source: string, signal: AbortSig
   }
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
     const log = shaders.map((shader) => gl.getShaderInfoLog(shader)).find(Boolean) ?? gl.getProgramInfoLog(program);
-    throw new ViewerError(`this shader does not compile: ${log}`);
+    throw new ViewerError("This shader has a mistake in its code, so it cannot be drawn.", { cause: log });
   }
   gl.useProgram(program);
   const uniforms = new Map<string, Uniform>();
@@ -79,7 +79,7 @@ export const open: Opener = async (context) => {
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "display:block;width:100%;height:100%;object-fit:contain";
   const gl = canvas.getContext("webgl2", { antialias: false, preserveDrawingBuffer: true, powerPreference: "high-performance" });
-  if (!gl) throw new ViewerError("this device cannot open WebGL 2");
+  if (!gl) throw new ViewerError("This computer could not start 3D graphics.\nClose other heavy programs and open the item again.");
   const release = () => {
     gl.getExtension("WEBGL_lose_context")?.loseContext();
     canvas.remove();

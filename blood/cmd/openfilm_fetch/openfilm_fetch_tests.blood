@@ -1,0 +1,168 @@
+namespace openfilm_fetch
+
+/// A deadline no test reaches.
+const FAR: u64 = 9000000000000000000
+
+priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(js.path.parent(path))?
+    std.sys.write_text(path, text)?
+}
+
+/// Answers every request with one text and writes a line per request to `requests.txt`.
+const SERVER: str = """
+    import { appendFileSync, writeFileSync } from "node:fs";
+    import { createServer } from "node:http";
+    const server = createServer((_req, res) => { appendFileSync("requests.txt", "x"); res.end("original asset"); });
+    server.listen(0, "127.0.0.1", () => writeFileSync("port.txt", String(server.address().port)));
+    setTimeout(() => process.exit(), 25000);
+    """
+
+test "a run goes on after a cut checkpoint and fetches a damaged file again" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("openfilm-resume-")?
+        defer dir.close_quiet()
+        let root = dir.path().clone()
+        put("$root\\server.mjs", SERVER)?
+        let cmd = std.sys.command("bun")
+        cmd.args = ["server.mjs"]
+        cmd.cwd = root.clone()
+        let server = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Inherit, own_group: false, reset_sigpipe: false })?
+        defer std.sys.IoChild.abort(move server)
+        let until = std.sys.Clock.now() + 15 * SECOND
+        while (files.read("$root\\port.txt") ?? "").is_empty() && std.sys.Clock.now() < until { std.sys.Clock.sleep(std.time.millis(20)) }
+        let host = "http://127.0.0.1:${files.read("$root\\port.txt")?}"
+        let checkpoint = "$root\\fetch.jsonl"
+        fetch("$root\\library", host, ["audio/first.txt"], checkpoint, FAR)?
+        append(checkpoint, "{\"interrupted\":")?
+        fetch("$root\\library", host, ["audio/first.txt", "audio/second.txt"], checkpoint, FAR)?
+        assert files.read("$root\\requests.txt")? == "xx"
+        put("$root\\library\\audio\\first.txt", "damaged")?
+        fetch("$root\\library", host, ["audio/first.txt", "audio/second.txt"], checkpoint, FAR)?
+        assert files.read("$root\\requests.txt")? == "xxx"
+        assert files.read("$root\\library\\audio\\first.txt")? == "original asset"
+    }
+}
+
+test "a checkpoint that is not UTF-8 is refused and stays as it is" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("openfilm-checkpoint-")?
+        defer dir.close_quiet()
+        let home = dir.path().clone()
+        let checkpoint = "$home\\fetch.jsonl"
+        let damaged = std.bytes.Bytes.new()
+        damaged.push_str(std.json.encode(Kept { path: "a.txt", bytes: 1, sha256: "x" }))
+        damaged.push_str("\n")
+        damaged.push_byte(255)
+        let bytes = damaged.into_vec()
+        std.sys.Fs.write(checkpoint, bytes)?
+        let why = try { let _ = read_checkpoint(checkpoint)?; "" } catch { openfilm.Broken { why } => why }
+        assert why.starts_with("Invalid checkpoint") && complaint(home).contains("Invalid checkpoint")
+        assert std.bytes.eq(std.sys.Fs.read(checkpoint)?, bytes)
+    }
+}
+
+const SOUND: str = "{\"id\":\"audio/sfx/clean-whoosh-123abc.mp3\",\"cat\":\"sound\",\"group\":\"transition\",\"kind\":\"sound\",\"name\":{\"en\":\"Clean whoosh\"},\"tags\":[\"airy\",\"camera\"],\"durationMs\":700}"
+
+priv fn ffmpeg(words: Vec<str>) needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("ffmpeg")
+    cmd.args = ["-v", "error", "-y"]
+    cmd.args.append_cloned(words)
+    assert std.sys.Process.run_status(cmd)?.status is .Code { code: 0 }
+}
+
+test "a sound becomes 48 kHz PCM below -1 dBFS, and one made too loud is repaired" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("openfilm-audio-")?
+        defer dir.close_quiet()
+        let library = js.path.resolve(dir.path(), "library")
+        let sounds = js.path.resolve(dir.path(), "sound")
+        let item = std.json.Value.parse(SOUND)?
+        let input = openfilm.safe_path(library, openfilm.text(item, "id"))?
+        put("$sounds\\SOURCES.json", "{\"existing\":{\"title\":\"Keep me\"}}")?
+        std.sys.Fs.make_dir_all(js.path.parent(input))?
+        ffmpeg(["-f", "lavfi", "-i", "aevalsrc=sgn(sin(2*PI*1234*t)):s=22050:d=0.15", input.clone()])?
+        convert(library, [item.clone()], sounds, FAR)?
+        let file = "$sounds\\sfx\\transitions\\of-sfx-clean-whoosh-123abc.wav"
+        let .Some(info) = wav.info(file)? else { assert false; return }
+        assert is_vault_wav(info)
+        let listed = openfilm.read_json("$sounds\\SOURCES.json")?
+        assert openfilm.text(js.json.get(listed, "existing"), "title") == "Keep me"
+        assert openfilm.text(js.json.get(listed, "of-sfx-clean-whoosh-123abc"), "category") == "transitions"
+        ffmpeg(["-i", input.clone(), "-af", "volume=30dB", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", file.clone()])?
+        convert(library, [item], sounds, FAR)?
+        let wave = js.json.get(openfilm.read_json("$sounds\\PEAKS.json")?, "of-sfx-clean-whoosh-123abc")
+        assert !(openfilm.list_of(js.json.get(wave, "peaks")) ?? []).is_empty()
+        assert !too_loud(wave)
+    }
+}
+
+/// What `check` complains of, or "" when it is content.
+priv fn complaint(home: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } {
+    try { let _ = check(home, js.path.resolve(home, "sound"))?; "" } catch { openfilm.Broken { why } => why }
+}
+
+test "missing files and a missing upstream catalog are named" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("openfilm-verify-")?
+        defer dir.close_quiet()
+        let home = dir.path().clone()
+        put("$home\\library\\index.json", "{\"items\":[{\"id\":\"effects/missing\",\"cat\":\"effect\",\"kind\":\"page\",\"src\":\"missing.html\",\"name\":{\"en\":\"Missing\"}}]}")?
+        put("$home\\assets.json", "[{\"kind\":\"asset\",\"id\":\"of-effects-missing\",\"data\":{\"upstreamId\":\"effects/missing\",\"file\":\"missing.html\"}}]")?
+        assert complaint(home).contains("missing.html")
+        put("$home\\missing.html", "<html></html>")?
+        put("$home\\source.json", "{\"commit\":\"${openfilm.PIN}\",\"sourceHashes\":{\"audio.json\":\"expected-hash\"}}")?
+        assert complaint(home).contains("audio.json")
+    }
+}
+
+test "a sound file shorter than its length is found" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("openfilm-truncated-")?
+        defer dir.close_quiet()
+        let home = dir.path().clone()
+        put("$home\\library\\index.json", "{\"items\":[$SOUND]}")?
+        // 8-bit samples: half the bytes a sound of this length has in the vault.
+        let bytes = wav.sample(2, 48000, Vec.filled(200, 0))
+        bytes[34] = 8
+        std.sys.Fs.make_dir_all("$home\\sound\\sfx\\transitions")?
+        std.sys.Fs.write("$home\\sound\\sfx\\transitions\\of-sfx-clean-whoosh-123abc.wav", bytes)?
+        assert complaint(home).contains("Truncated WAV")
+    }
+}
+
+test "every downloaded file needs its own checksum, and a changed one is found" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("openfilm-checksums-")?
+        defer dir.close_quiet()
+        let home = dir.path().clone()
+        let library = "$home\\library"
+        let id = "stickers/emoji/alien"
+        let item = "{\"id\":\"$id\",\"kind\":\"page\",\"cat\":\"sticker\",\"group\":\"faces\",\"name\":{\"en\":\"Alien\"},\"src\":\"emoji.html\"}"
+        let page = openfilm.safe_path(library, "$id/files/emoji.html")?
+        put("$library\\index.json", "{\"items\":[$item]}")?
+        put(openfilm.safe_path(library, "$id/files.json")?, "[\"files/emoji.html\",\"saved.json\"]")?
+        put(page, "<html>ok</html>")?
+        put(openfilm.safe_path(library, "$id/saved.json")?, "{}")?
+        assert openfilm.write_assets([std.json.Value.parse(item)?], library)? == 1
+        let rows: Vec<str> = []
+        for path in ["$id/files.json", "$id/files/emoji.html", "$id/saved.json"] {
+            let .Some((bytes, sha256)) = sha_of(openfilm.safe_path(library, path)?) else { assert false; return }
+            rows.push(std.json.encode(Kept { path: path.clone(), bytes, sha256 }))
+        }
+        let checkpoint = "$home\\fetch.jsonl"
+        let all = std.text.join(rows, "\n")
+        let .Some((_, index)) = sha_of("$library\\index.json") else { assert false; return }
+        put("$home\\source.json", "{\"commit\":\"${openfilm.PIN}\",\"sourceHashes\":{\"index.json\":\"$index\"},\"downloadedFiles\":3}")?
+        put(checkpoint, "$all\n")?
+        assert check(home, "$home\\sound")?.downloaded == 3
+        put(page, "CORRUPT")?
+        assert complaint(home).contains("Damaged downloaded asset: $id/files/emoji.html")
+        for log in ["", rows[0].clone(), "${rows[0]}\n${rows[0]}\n${rows[0]}"] {
+            if log.is_empty() { std.sys.Fs.remove(checkpoint)? } else { put(checkpoint, "$log\n")? }
+            assert complaint(home).contains("checksum")
+        }
+        put(page, "<html>ok</html>")?
+        put(checkpoint, "$all\n")?
+        assert complaint(home) == ""
+    }
+}

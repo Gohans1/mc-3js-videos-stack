@@ -1,0 +1,123 @@
+/// `clips eval`: what Jev picks for plain-English scenes, scene by scene, for comparing two versions.
+namespace clips
+
+const EVAL_HELP: str = """
+    bun run clips eval <out.txt> [options]    bun run clips search --jev for each scene of a list, to compare before and after a
+                                              change to the notes or to what Jev reads; judge the changed picks by eye
+
+      -n N             picks for each scene (5)
+      --timeline       Jev reads the measured timeline too (about 5x the quota)
+      --scenes FILE    one scene a line, # comments (packages/clip-catalog/catalog_eval.txt)
+      --limit N        at most this many scenes now
+      --timeout S      seconds for each scene (180)
+      --resume         goes on with the same output: the scenes that are missing or failed
+
+    It sends the scenes and the clips' descriptions to Jev's providers and may cost up to $$0.05 a scene when the free quota is
+    spent. <out.txt>.jsonl keeps every scene as it is done. Take a new output after a change, so that two versions never mix.
+    """
+
+/// How a set was asked; a run goes on only with the same.
+@derive(std.Json, std.Eq)
+priv struct Setting { scenes: Vec<str>, n: u64, timeline: bool }
+
+/// The answer for one scene, or why there is none.
+@derive(std.Json)
+priv struct Picks { scene: str, output: str, error: str }
+
+priv fn scenes_in(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for raw in text.lines() {
+        let line = raw.trim().clone()
+        if !line.is_empty() && !line.starts_with("#") && !out.contains(line) { out.push(line) }
+    }
+    out
+}
+
+/// The readable file: a heading for each scene that is done, in the order of the list.
+priv fn picks_text(scenes: Vec<str>, done: Map<str, Picks>) -> str {
+    let out = ""
+    for scene in scenes {
+        if done.lookup(scene) is .Some(p) { out.push("## $scene\n${p.output}${if p.error.is_empty() { "" } else { "ERROR ${p.error}\n" }}") }
+    }
+    out
+}
+
+/// The scenes of an earlier run, the last answer of each.
+priv fn done_before(text: str, path: str, own: Setting) -> Map<str, Picks> fails { args.Halt } {
+    let out: Map<str, Picks> = Map.new()
+    let first = true
+    for line in text.lines() {
+        if line.trim().is_empty() { continue }
+        if first {
+            let was = std.json.decode<Setting>(line) catch { _ => fail mocap.stop("$path does not start with its settings; use a new output") }
+            if was != own { fail mocap.stop("$path was made with other scenes or options: use those, or a new output") }
+            first = false
+            continue
+        }
+        // The last line of a run that was killed may be cut off: its scene is asked again.
+        let p = std.json.decode<Picks>(line) catch { _ => { continue } }
+        out.insert(p.scene.clone(), p)
+    }
+    out
+}
+
+/// The scenes that are missing or failed.
+priv fn pending(scenes: Vec<str>, done: Map<str, Picks>) -> Vec<str> {
+    let out: Vec<str> = []
+    for scene in scenes {
+        if done.lookup(scene) is .Some(p) { if p.error.is_empty() { continue } }
+        out.push(scene.clone())
+    }
+    out
+}
+
+priv fn eval(argv: Vec<str>) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks, web.Net } fails { args.Halt, std.sys.IoError }
+{
+    let (g, d) = begin(EVAL_HELP, ["-n N", "--timeline", "--scenes FILE", "--limit N", "--timeout S", "--resume"], .Some(1), argv)?
+    let .Some(out) = g.words.get_cloned(0) else { fail mocap.stop("say where the picks go: bun run clips eval renders/picks-v1.txt") }
+    let whole = args.Range { min: 1.0, whole: true }
+    let n = args.number("-n", g.value("-n") ?? "5", whole)?.to_u64()
+    let seconds = args.number("--timeout", g.value("--timeout") ?? "180", whole)?.to_u64()
+    let limit = if g.value("--limit") is .Some(said) { args.number("--limit", said, whole)?.to_u64() } else { std.u64.MAX }
+    let list = g.value("--scenes") ?? js.path.resolve(d.p.root, "packages/clip-catalog/catalog_eval.txt")
+    let text = files.read(list) catch { _ => fail mocap.stop("$list cannot be read") }
+    let own = Setting { scenes: scenes_in(text), n, timeline: g.has("--timeline") }
+    if own.scenes.is_empty() { fail mocap.stop("no scenes in $list: write one plain-English scene a line") }
+    let progress = "$out.jsonl"
+    let done: Map<str, Picks> = Map.new()
+    if g.has("--resume") {
+        let before = files.read(progress) catch { _ => fail mocap.stop("no $progress: start with a new output, without --resume") }
+        done = done_before(before, progress, own)?
+    } else {
+        if std.sys.Fs.exists(out)? || std.sys.Fs.exists(progress)? { fail mocap.stop("$out or $progress exists: use a new output, or --resume for this same run") }
+        files.write(progress, "${std.json.encode(own)}\n")?
+    }
+    let todo = pending(own.scenes, done)
+    todo.truncate(std.num.min(todo.len(), limit))
+    for i in 0..todo.len() {
+        let words: Vec<str> = ["--jev=${todo[i]}", "-n", "$n"]
+        if own.timeline { words.push("--timeline") }
+        let p = match try mocap.search(d.v, d.p, words, seconds) {
+            .Ok(found) => Picks { scene: todo[i].clone(), output: found.out.clone(), error: "" },
+            .Err(args.Halt { err, .. }) => Picks { scene: todo[i].clone(), output: "", error: err.trim().clone() },
+        }
+        append(progress, "${std.json.encode(p)}\n")?
+        std.sys.Stdio.eprintln("${i + 1}/${todo.len()} saved: ${todo[i]}${if p.error.is_empty() { "" } else { " (failed)" }}")
+        done.insert(todo[i].clone(), p)
+        files.write(out, picks_text(own.scenes, done))?
+    }
+    say("${done.len()}/${own.scenes.len()} scenes in $out\nnext: compare it with another run; --resume asks for the scenes that are missing or failed")
+    if done.values().any({ p => !p.error.is_empty() }) { 1 } else { 0 }
+}
+
+test "a run goes on with the scenes that are missing or failed, and only as it was asked" {
+    let own = Setting { scenes: scenes_in("  # comment\nHe walks\nHe sits\nHe walks\n"), n: 5, timeline: false }
+    assert own.scenes == ["He walks", "He sits"]
+    let text = "${std.json.encode(own)}\n${std.json.encode(Picks { scene: "He walks", output: "mixamo/Walk\n", error: "" })}\n${std.json.encode(Picks { scene: "He sits", output: "", error: "offline" })}\n{\"scene\":\"He s"
+    let done = done_before(text, "p", own)?
+    assert pending(own.scenes, done) == ["He sits"]
+    assert picks_text(own.scenes, done) == "## He walks\nmixamo/Walk\n## He sits\nERROR offline\n"
+    let other = Setting { scenes: own.scenes.clone(), n: 6, timeline: false }
+    assert (try done_before(text, "p", other)) is .Err(_)
+}

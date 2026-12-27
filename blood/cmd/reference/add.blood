@@ -1,0 +1,70 @@
+/// `reference add`: a downloaded video in the film's `references/`, in a form every command here reads.
+namespace reference
+
+/// The longest side of the copy the commands read.
+const LONGEST: u64 = 1920
+
+/// `[a-z0-9][a-z0-9_-]*`
+priv fn is_plain_name(name: str) -> bool {
+    if name.is_empty() || !std.text.is_ascii_alnum(name.byte(0)) { return false }
+    [name.byte(i) for i in 0..name.len()].all { c => std.text.is_ascii_alnum(c) || c == '-' || c == '_' }
+}
+
+/// The ending a kept source takes: the one it has, when it is a dot and plain letters.
+priv fn kept_ending(path: str) -> str {
+    let e = std.text.lower(ending(path))
+    if e.len() > 1 && [e.byte(i) for i in 1..e.len()].all({ c => std.text.is_ascii_alnum(c) }) { e } else { "" }
+}
+
+/// The film a command works on.
+priv fn film_of(given: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { args.Halt } {
+    film.need(given.film) catch { film.Stop { code, message } => fail stop(message, code) }
+}
+
+priv fn add(argv: Vec<str>, here: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let given = args.read(args.Rules { help: ADD_HELP, options: ["--name base", "--minutes N"], words: .Some(1) }, argv)?
+    let name = given.value("--name") ?? "ref"
+    if !is_plain_name(name) { fail usage("--name takes letters, digits, - and _") }
+    let minutes = minutes_of(given, 10.0)?
+    if given.words.is_empty() { fail usage("Choose add <video>") }
+    let project = film_of(given)?
+    let video = source(given.words[0], here)?
+    let m = media(video) catch { args.Halt { code, err, .. } => fail args.Halt { code, err: "reference add: $err" } }
+    let (w, h) = (js.json.whole(m.video, "width") ?? 0, js.json.whole(m.video, "height") ?? 0)
+    let longest = std.num.max(w, h)
+    let is_ready = js.json.str(m.video, "codec_name") == Option.Some("h264") && std.text.lower(ending(video)) == ".mp4" && longest <= LONGEST
+    let folder = js.path.join(project, "references")
+    let picture = js.path.join(folder, "$name.mp4")
+    let kept = js.path.join(folder, "$name-source${kept_ending(video)}")
+    let made: Vec<str> = if is_ready { [picture.clone()] } else { [picture.clone(), kept.clone()] }
+    let taken: Vec<str> = [file.clone() for file in made if std.sys.Fs.exists(file) ?? false]
+    if !taken.is_empty() { fail usage("${std.text.join(taken, ", ")} already exists: pick another --name; nothing was copied") }
+    std.sys.Fs.make_dir_all(folder)?
+    let from = js.path.name(video)
+    if is_ready {
+        let _ = std.sys.Fs.copy_file(video, picture)?
+        std.sys.Stdio.write_out("copied $from to references/$name.mp4 (H.264, ${w}x$h)\n")?
+    } else {
+        let _ = std.sys.Fs.copy_file(video, kept)?
+        let width = even(w.to_f64() * std.num.min(1.0, LONGEST.to_f64() / longest.to_f64()) / 2.0)
+        let words: Vec<str> = ["-v", "error", "-nostdin", "-i", kept.clone(), "-map", "0:v:0", "-map", "0:a:0?", "-vf", "scale=$width:-2:flags=lanczos", "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
+        let is_aac = js.json.str(m.audio ?? std.json.Value.Null, "codec_name") == Option.Some("aac")
+        words.append_move(if is_aac { ["-c:a", "copy"] } else { ["-c:a", "aac", "-b:a", "256k"] })
+        words.push(picture.clone())
+        let _ = ffmpeg.run("ffmpeg", words, std.num.max(1.0, minutes * 60.0).to_u64()) catch { f => {
+            files.remove_quiet(kept)
+            files.remove_quiet(picture)
+            fail stop("reference add: the H.264 copy failed (${said(f.said, f.text())}); nothing was kept in references/")
+        } }
+        let sound = if is_aac { "copied" } else if m.audio.is_some() { "AAC 256k" } else { "none" }
+        std.sys.Stdio.write_out("kept $from as references/${js.path.name(kept)}; references/$name.mp4 is an H.264 copy (CRF 18, $width wide, audio $sound) for the repo's tools\n")?
+    }
+    std.sys.Stdio.write_out("next: bun run reference study references/$name.mp4\n")?
+}
+
+test "names and endings are plain" {
+    assert is_plain_name("ref-2_b") && !is_plain_name("-ref") && !is_plain_name("a b") && !is_plain_name("")
+    assert kept_ending("a/B.MKV") == ".mkv" && kept_ending("a.m~v") == "" && kept_ending("a") == ""
+}

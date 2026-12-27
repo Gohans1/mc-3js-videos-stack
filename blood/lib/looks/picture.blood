@@ -1,0 +1,254 @@
+/// Pictures as OpenCV makes them: smaller by area, grey, CIELAB, and how blurred their edges are.
+namespace looks
+
+/// Rows of `channels` bytes a pixel.
+pub struct Picture { width: u64, height: u64, channels: u64, data: Vec<u8> }
+
+/// Which old pixels one new pixel covers, with their shares.
+priv fn covered(from: u64, to: u64) -> Vec<Vec<(u64, f64)>> {
+    let scale = from.to_f64() / to.to_f64()
+    let out: Vec<Vec<(u64, f64)>> = []
+    for i in 0..to {
+        let (start, end) = (i.to_f64() * scale, std.num.min((i + 1).to_f64() * scale, from.to_f64()))
+        let parts: Vec<(u64, f64)> = []
+        let at = start.to_u64()
+        while at < from && at.to_f64() < end - 1e-3 {
+            let share = std.num.min(end, (at + 1).to_f64()) - std.num.max(start, at.to_f64())
+            if share > 1e-3 { parts.push((at, share / (end - start))) }
+            at += 1
+        }
+        out.push(parts)
+    }
+    out
+}
+
+/// The picture at another size, each new pixel the mean of what it covers.
+pub fn Picture.smaller(p: Picture, width: u64, height: u64) -> Picture {
+    if width == p.width && height == p.height { return Picture { width, height, channels: p.channels, data: p.data.clone() } }
+    let (columns, rows) = (covered(p.width, width), covered(p.height, height))
+    let line = width * p.channels
+    let across: Vec<f32> = Vec.with_capacity(line * p.height)
+    for y in 0..p.height {
+        let row = y * p.width * p.channels
+        for parts in columns {
+            for c in 0..p.channels {
+                let sum: f32 = 0.0
+                for (x, share) in parts { sum += p.data[row + x * p.channels + c].to_f32() * share.to_f32() }
+                across.push(sum)
+            }
+        }
+    }
+    let data: Vec<u8> = Vec.with_capacity(line * height)
+    for parts in rows {
+        for i in 0..line {
+            let sum: f32 = 0.0
+            for (y, share) in parts { sum += across[y * line + i] * share.to_f32() }
+            data.push(std.num.clamp(sum.to_f64().round_ties_even(), 0.0, 255.0).to_u8())
+        }
+    }
+    Picture { width, height, channels: p.channels, data }
+}
+
+/// `width` and `height` scaled so the longer side is `long`, as `round(side * scale)` does it.
+pub fn fitted(width: u64, height: u64, long: f64) -> (u64, u64) {
+    let scale = long / std.num.max(width, height).to_f64()
+    let side = std.num.max(1, py.whole(width.to_f64() * scale)).to_u64()
+    (side, std.num.max(1, py.whole(height.to_f64() * scale)).to_u64())
+}
+
+/// Of red, green and blue bytes.
+pub fn Picture.grey(p: Picture) -> Vec<u8> requires p.channels == 3 {
+    [((p.data[i * 3].to_u32() * 9798 + p.data[i * 3 + 1].to_u32() * 19235 + p.data[i * 3 + 2].to_u32() * 3735 + 16384) / 32768).to_u8() for i in 0..p.width * p.height]
+}
+
+@derive(Copy)
+pub struct Light { l: f64, a: f64, b: f64 }
+
+priv fn curve(t: f64) -> f64 { if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 } }
+
+/// The mean CIELAB colour of red, green and blue bytes (sRGB, D65).
+pub fn Picture.light(p: Picture) -> Light requires p.channels == 3 {
+    let linear: Vec<f64> = [if v <= 10 { v.to_f64() / 255.0 / 12.92 } else { ((v.to_f64() / 255.0 + 0.055) / 1.055).pow(2.4) } for v in 0..256]
+    let sum = Light { l: 0.0, a: 0.0, b: 0.0 }
+    let n = p.width * p.height
+    for i in 0..n {
+        let (r, g, b) = (linear[p.data[i * 3].to_u64()], linear[p.data[i * 3 + 1].to_u64()], linear[p.data[i * 3 + 2].to_u64()])
+        let y = 0.212671 * r + 0.715160 * g + 0.072169 * b
+        let fx = curve((0.412453 * r + 0.357580 * g + 0.180423 * b) / 0.950456)
+        let fy = curve(y)
+        let fz = curve((0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.088754)
+        sum.l += if y > 0.008856 { 116.0 * fy - 16.0 } else { 903.3 * y }
+        sum.a += 500.0 * (fx - fy)
+        sum.b += 200.0 * (fy - fz)
+    }
+    let count = n.to_f64()
+    Light { l: sum.l / count, a: sum.a / count, b: sum.b / count }
+}
+
+/// Whether two grey pictures show different scenes: their histograms of 32 steps correlate under 0.6.
+pub fn is_cut(a: [u8], b: [u8]) -> bool {
+    let (x, y): (Vec<f64>, Vec<f64>) = (Vec.filled(32, 0.0), Vec.filled(32, 0.0))
+    for v in a { x[v.to_u64() / 8] += 1.0 }
+    for v in b { y[v.to_u64() / 8] += 1.0 }
+    let (mx, my) = (a.len.to_f64() / 32.0, b.len.to_f64() / 32.0)
+    let (xy, xx, yy): (f64, f64, f64) = (0.0, 0.0, 0.0)
+    for i in 0..32 { let (p, q) = (x[i] - mx, y[i] - my); xy += p * q; xx += p * p; yy += q * q }
+    if xx * yy <= 1e-300 { return false }
+    xy / (xx * yy).sqrt() < 0.6
+}
+
+/// Mirrors a place just outside 0..size back inside, without repeating the edge.
+priv fn inside(at: i64, size: u64) -> u64 {
+    let last = size.to_i64() - 1
+    if last == 0 { return 0 }
+    let i = at.abs() % (2 * last)
+    (if i > last { 2 * last - i } else { i }).to_u64()
+}
+
+/// The slopes of a picture across and down (Sobel, 3x3); `is_mirrored` says what lies beyond the edge: the mirrored picture, or
+/// the edge pixel again.
+priv fn slopes(p: [f32], w: u64, h: u64, is_mirrored: bool) -> (Vec<f32>, Vec<f32>) {
+    let (across, down): (Vec<f32>, Vec<f32>) = (Vec.with_capacity(w * h), Vec.with_capacity(w * h))
+    let last = (h - 1, w - 1)
+    for y in 0..h {
+        let above = if y > 0 { y - 1 } else if is_mirrored { std.num.min(1, last.0) } else { 0 }
+        let below = if y < last.0 { y + 1 } else if is_mirrored { std.num.max(last.0, 1) - 1 } else { last.0 }
+        for x in 0..w {
+            let left = if x > 0 { x - 1 } else if is_mirrored { std.num.min(1, last.1) } else { 0 }
+            let right = if x < last.1 { x + 1 } else if is_mirrored { std.num.max(last.1, 1) - 1 } else { last.1 }
+            let (a, b, c) = (p[above * w + left], p[above * w + x], p[above * w + right])
+            let (d, e) = (p[y * w + left], p[y * w + right])
+            let (f, g, i) = (p[below * w + left], p[below * w + x], p[below * w + right])
+            across.push(c - a + 2.0 * (e - d) + i - f)
+            down.push(f - a + 2.0 * (g - b) + i - c)
+        }
+    }
+    (across, down)
+}
+
+/// Where the edges of a grey picture are (Canny), with OpenCV's whole-number angles.
+priv fn edges(p: [f32], w: u64, h: u64, low: i64, high: i64) -> Vec<bool> {
+    let (across, down) = slopes(p, w, h, false)
+    let out: Vec<bool> = Vec.filled(w * h, false)
+    let maybe: Vec<bool> = Vec.filled(w * h, false)
+    // One empty pixel around, so that every pixel has eight neighbours.
+    let full = w + 2
+    let size: Vec<i64> = Vec.filled(full * (h + 2), 0)
+    for y in 0..h { for x in 0..w { size[(y + 1) * full + x + 1] = (across[y * w + x].abs() + down[y * w + x].abs()).to_i64() } }
+    let open: Vec<u64> = []
+    for y in 0..h {
+        for x in 0..w {
+            let i = (y + 1) * full + x + 1
+            let m = size[i]
+            if m <= low { continue }
+            let (dx, dy) = (across[y * w + x].to_i64(), down[y * w + x].to_i64())
+            let (ax, ay) = (dx.abs(), dy.abs() << 15)
+            let flat = ax * 13573
+            let is_top = if ay < flat { m > size[i - 1] && m >= size[i + 1] } else if ay > flat + (ax << 16) { m > size[i - full] && m >= size[i + full] } else if (dx < 0) != (dy < 0) { m > size[i - full + 1] && m > size[i + full - 1] } else { m > size[i - full - 1] && m > size[i + full + 1] }
+            if !is_top { continue }
+            if m > high { out[y * w + x] = true; open.push(y * w + x) } else { maybe[y * w + x] = true }
+        }
+    }
+    while open.try_pop() is .Some(at) {
+        let (x, y) = (at % w, at / w)
+        for j in std.num.max(y, 1) - 1..std.num.min(y + 2, h) {
+            for i in std.num.max(x, 1) - 1..std.num.min(x + 2, w) {
+                let next = j * w + i
+                if maybe[next] && !out[next] { out[next] = true; open.push(next) }
+            }
+        }
+    }
+    out
+}
+
+/// Smoothed by a Gaussian of `sigma` pixels.
+priv fn soft(p: [f32], w: u64, h: u64, sigma: f64) -> Vec<f32> {
+    let reach = py.whole(sigma * 8.0 + 1.0) | 1
+    let half = reach / 2
+    let weights: Vec<f64> = [(-0.5 * ((i - half).to_f64() / sigma).pow(2.0)).exp() for i in 0..reach]
+    let total = py.sum(weights)
+    let kernel: Vec<f32> = [(k / total).to_f32() for k in weights]
+    let across: Vec<f32> = Vec.with_capacity(w * h)
+    let columns: Vec<u64> = [inside(x - half, w) for x in 0..w.to_i64() + 2 * half]
+    for y in 0..h { for x in 0..w {
+        let sum: f32 = 0.0
+        for k in 0..kernel.len() { sum += kernel[k] * p[y * w + columns[x + k]] }
+        across.push(sum)
+    } }
+    let rows: Vec<u64> = [inside(y - half, h) for y in 0..h.to_i64() + 2 * half]
+    let out: Vec<f32> = Vec.with_capacity(w * h)
+    for y in 0..h { for x in 0..w {
+        let sum: f32 = 0.0
+        for k in 0..kernel.len() { sum += kernel[k] * across[rows[y + k] * w + x] }
+        out.push(sum)
+    } }
+    out
+}
+
+/// Median blur of the edges, in pixels: of the middle ninth and of the top third.
+@derive(Copy)
+pub struct Focus { centre: f64, top: f64 }
+
+const REBLUR: f64 = 3.0
+const MOST_BLUR: f32 = 8.0
+const FEWEST_EDGES: u64 = 40
+
+/// An edge blurred once more loses the more of its slope, the sharper it was (Zhuo and Sim 2011). `None` when a part has too few
+/// edges.
+pub fn focus(grey: [u8], w: u64, h: u64) -> Option<Focus> {
+    let level: Vec<f32> = [v.to_f32() for v in grey]
+    let mark = edges(level, w, h, 10, 30)
+    let (sx, sy) = slopes(level, w, h, true)
+    let (bx, by) = slopes(soft(level, w, h, REBLUR), w, h, true)
+    let (centre, top): (Vec<f32>, Vec<f32>) = ([], [])
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * w + x
+            if !mark[i] { continue }
+            let ratio = std.f32.hypot(sx[i], sy[i]) / std.num.max(std.f32.hypot(bx[i], by[i]), 1e-6)
+            if ratio <= 1.001 { continue }
+            let sigma = std.num.min(MOST_BLUR, 3.0 / std.f32.sqrt(ratio * ratio - 1.0))
+            if y < h / 3 { top.push(sigma) }
+            if y >= h / 3 && y < 2 * h / 3 && x >= w / 3 && x < 2 * w / 3 { centre.push(sigma) }
+        }
+    }
+    if centre.len() < FEWEST_EDGES || top.len() < FEWEST_EDGES { return .None }
+    .Some(Focus { centre: median(centre), top: median(top) })
+}
+
+priv fn median(items: Vec<f32>) -> f64 {
+    let sorted = items.clone()
+    sorted.sort_by({ (a: f32, b: f32) -> std.Ordering => a.cmp(b) })
+    let n = sorted.len()
+    py.round((if n % 2 == 1 { sorted[n / 2] } else { (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0 }).to_f64(), 3)
+}
+
+test "a picture shrinks to the means of what each pixel covers" {
+    let p = Picture { width: 3, height: 2, channels: 1, data: [0, 90, 180, 30, 60, 90] }
+    assert p.smaller(3, 1).data == [15, 75, 135]
+    // 1.5 columns each: (0 + 45) / 1.5 = 30 and 150 above, 40 and 80 below.
+    assert p.smaller(2, 1).data == [35, 115]
+    let (w, h) = fitted(1080, 1920, 360.0)
+    assert w == 202 && h == 360
+}
+
+test "colours read as CIELAB" {
+    let white = Picture { width: 1, height: 1, channels: 3, data: [255, 255, 255] }.light()
+    assert (white.l - 100.0).abs() < 0.01 && white.a.abs() < 0.01 && white.b.abs() < 0.01
+    let red = Picture { width: 1, height: 1, channels: 3, data: [255, 0, 0] }.light()
+    assert (red.l - 53.24).abs() < 0.02 && (red.a - 80.09).abs() < 0.05 && (red.b - 67.2).abs() < 0.05
+}
+
+test "a blurred top reads blurrier than a sharp middle" {
+    let (w, h): (u64, u64) = (300, 300)
+    let grey: Vec<u8> = []
+    for y in 0..h { for x in 0..w {
+        // Vertical stripes; over the top third their edges are ramps 13 pixels wide.
+        let at = (x % 40).to_f64()
+        let edge = if y < 100 { std.num.clamp((at - 14.0) / 13.0, 0.0, 1.0) } else if at < 20.0 { 0.0 } else { 1.0 }
+        grey.push((40.0 + 160.0 * edge).to_u8())
+    } }
+    assert focus(grey, w, h) is .Some(f) && f.top > 2.0 * f.centre
+    let plain: Vec<u8> = Vec.filled(w * h, 90)
+    assert focus(plain, w, h) is .None
+}

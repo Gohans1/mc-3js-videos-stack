@@ -2,6 +2,7 @@
 /// name is the id, and `vault/sound/SOURCES.json` adds licence, origin and take family.
 namespace catalog
 
+@derive(Copy)
 pub struct Sounds {}
 
 impl catalog.Source for catalog.Sounds {
@@ -52,6 +53,7 @@ impl catalog.Source for catalog.Sounds {
             let url = ""
             let origin = ""
             let family = ""
+            let content_id = false
             if meta.get_view(name.clone()) is .Some(m) {
                 let declared = catalog.text(m, "kind")
                 if declared == "sfx" || declared == "bgm" || declared == "mc" { kind = move declared }
@@ -64,9 +66,10 @@ impl catalog.Source for catalog.Sounds {
                 url = catalog.text(m, "url")
                 origin = catalog.text(m, "origin")
                 family = catalog.text(m, "family")
+                content_id = catalog.flag(m, "contentId")
             }
             let top = if kind == "bgm" { "Sound/Music" } else if kind == "mc" { "Minecraft legacy/Sounds" } else { "Sound/SFX" }
-            if !group.is_empty() { top = "$top/$group" }
+            if !group.is_empty() { top = "$top/${catalog.words(group)}" }
             let facts: Vec<protocol.Fact> = []
             if !origin.is_empty() { facts.push(catalog.fact("recording", origin)) }
             out.add(protocol.Record {
@@ -78,6 +81,7 @@ impl catalog.Source for catalog.Sounds {
                 origin: "downloaded"
                 url: move url
                 license: move license
+                content_id
                 cli: "bun run find --show $name"
                 file: path.to_owned()
                 facts: move facts
@@ -89,7 +93,62 @@ impl catalog.Source for catalog.Sounds {
     }
 }
 
+priv fn kit_folder(category: str) -> str {
+    match category {
+        "bgm" => "Music"
+        "foley-core" => "Foley"
+        "pop-ui" => "Pops & clicks"
+        "comedy-glitch" => "Comedy & glitch"
+        "whoosh" => "Whooshes"
+        "impact" => "Impacts"
+        "riser" => "Risers"
+        _ => catalog.words(category)
+    }
+}
+
+/// One sound of a kit category.
+priv fn kit_noun(category: str) -> str {
+    match category {
+        "foley-core" => "Foley"
+        "pop-ui" => "Click"
+        _ => catalog.words(category)
+    }
+}
+
+/// What a tag adds to the category's own name.
+priv fn telling_tags(category: str, tags: Vec<str>) -> str {
+    let noun = std.text.lower(kit_noun(category))
+    let out: Vec<str> = []
+    for i in 0..tags.len() { if tags[i] != noun { out.push(tags[i].clone()) } }
+    std.text.join(out, ", ")
+}
+
+/// `mixkit-1473`, a medium whoosh, as `Whoosh, medium 1473`: the store gave it a number for a name.
+/// `of-bgm-accelerating-toms-alarm-e1adae` as `Accelerating toms alarm`: without its store, its
+/// shelf and the hash that keeps ids apart.
+pub fn kit_name(id: str, category: str, tags: Vec<str>) -> str {
+    if id.starts_with("mixkit-") {
+        let told = telling_tags(category, tags)
+        return if told.is_empty() { "${kit_noun(category)} ${id[7..]}" } else { "${kit_noun(category)}, $told ${id[7..]}" }
+    }
+    let from: u64 = 0
+    let end = id.len()
+    if id.starts_with("of-") && end > 10 && id.byte(end - 7) == '-' {
+        from = 3
+        end -= 7
+    }
+    if id[from..end].starts_with("bgm-") || id[from..end].starts_with("sfx-") { from += 4 }
+    catalog.words(id[from..end])
+}
+
+/// What a person wrote about a sound, or else its tags. Two notes only say how the sound got here.
+priv fn kit_about(note: str, tags: Vec<str>) -> str {
+    let lower = std.text.lower(note)
+    if note.is_empty() || lower == "earshot-verified candidate" || lower == "seeded for triage" { std.text.join(tags, ", ") } else { note.clone() }
+}
+
 /// The Core Sound Kit: a triaged view over the same sounds, so it stars the sound itself.
+@derive(Copy)
 pub struct SoundKit {}
 
 impl catalog.Source for catalog.SoundKit {
@@ -107,18 +166,21 @@ impl catalog.Source for catalog.SoundKit {
             if items is .Object { keys, values } {
                 for i in 0..keys.len() {
                     let id: view str = keys[i]
+                    let category = catalog.text(values[i], "category")
+                    let tags = catalog.strings(values[i], "tags")
                     let status = catalog.text(values[i], "status")
+                    let review = if status == "inbox" { "To review" } else if status == "pass" { "Passed" } else if status == "core" { "Core" } else { catalog.words(status) }
                     out.add(protocol.Record {
                         uid: "kit:$id"
                         kind: "kit"
-                        path: "Sound/Core Kit/${catalog.words(status)}"
-                        title: id.to_owned()
-                        about: catalog.text(values[i], "note")
-                        tags: catalog.strings(values[i], "tags")
+                        path: "Sound/Core Kit/${kit_folder(category)}"
+                        title: catalog.kit_name(id, category, tags)
+                        about: kit_about(catalog.text(values[i], "note"), tags)
+                        tags: move tags
                         aliases: [id.to_owned()]
                         cli: "bun run sound:kit show $id"
                         facts: [
-                            catalog.fact("category", catalog.text(values[i], "category")),
+                            catalog.fact("review", review),
                             catalog.fact("rating", "${catalog.number(values[i], "rating") ?? 0.0}"),
                         ]
                         preview: protocol.Preview { loader: "sound" }
@@ -131,6 +193,7 @@ impl catalog.Source for catalog.SoundKit {
     }
 }
 
+@derive(Copy)
 pub struct Voices {}
 
 impl catalog.Source for catalog.Voices {

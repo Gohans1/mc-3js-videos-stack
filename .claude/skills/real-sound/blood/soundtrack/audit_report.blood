@@ -1,0 +1,137 @@
+/// An audit as `audit.json`, as a Markdown table and as the lines of a terminal.
+namespace soundtrack
+
+priv fn texts(list: Vec<str>) -> std.json.Value { py.array([py.string(text) for text in list]) }
+
+pub fn Record.json(r: Record) -> std.json.Value {
+    let is_whole = !(js.json.get(r.file, "decodes_clean") is .Bool(false))
+    let pairs: Vec<(str, std.json.Value)> = [
+        ("id", r.id.clone()), ("manifest", if r.manifest is .Some(path) { py.string(path) } else { std.json.Value.Null }), ("need", r.need.clone()), ("rank", r.rank.clone())
+        ("in_scope", py.truth(r.in_scope)), ("severity", py.string(r.severity)), ("licence_in_manifest", r.licence_in_manifest.clone())
+        ("licence", py.string(r.licence.key)), ("licence_status", py.string(r.licence.status)), ("licence_seen", r.seen.clone()), ("licence_confirmed", py.truth(r.confirmed))
+        ("attribution_required", py.truth(r.licence.attribution)), ("attribution_ok", py.truth(r.attribution_ok)), ("attribution_in_manifest", r.attribution.clone())
+        ("file_ok", py.truth(is_set(js.json.get(r.file, "exists")) && is_whole)), ("file_check", r.file.clone())
+    ]
+    if r.earlier is .Some(checks) { pairs.push(("earlier_file_check", checks.clone())) }
+    pairs.append_move([("problems", texts(r.problems)), ("warnings", texts(r.warnings)), ("agent_notes", py.array(r.notes.clone())), ("audit_tool", py.string(TOOL))])
+    pairs.append_move(r.more.clone())
+    if r.twin is .Some(t) { pairs.push(("duplicate_of", t.0.clone())) }
+    py.object(pairs)
+}
+
+priv struct Counted { ok: u64, warning: u64, blocker: u64, scope: Vec<Record>, licences: Vec<(str, u64)> }
+
+priv fn severe(rows: Vec<Record>, severity: str) -> u64 {
+    let n: u64 = 0
+    for r in rows { if r.severity == severity { n += 1 } }
+    n
+}
+
+priv fn counted(a: Audit) -> Counted {
+    let scope = [r.clone() for r in a.records if r.in_scope]
+    let licences: Vec<(str, u64)> = []
+    for r in scope { count(mut licences, r.licence.key) }
+    Counted { ok: severe(scope, "ok"), warning: severe(scope, "warning"), blocker: severe(scope, "blocker"), scope, licences }
+}
+
+/// One more of `name`; a new name goes last.
+pub fn count(mut all: Vec<(str, u64)>, name: str) {
+    for i in 0..all.len() { if all[i].0 == name { all[i].1 += 1; return } }
+    all.push((name.clone(), 1))
+}
+
+priv fn matched(checks: std.json.Value) -> bool { is_set(js.json.get(checks, "bytes_match_download_url")) }
+
+pub fn Audit.summary(a: Audit) -> str {
+    let c = counted(a)
+    let scope = if a.is_used_known { "used in the film" } else { "in scope" }
+    let licences = c.licences.clone()
+    licences.sort_by { (x: (str, u64), y: (str, u64)) -> std.Ordering => x.0.cmp(y.0) }
+    let listed = std.text.join(["${l.0} ${l.1}" for l in licences], ", ")
+    let out = "${a.records.len()} manifest entries, ${c.scope.len()} $scope: ${c.ok} ok, ${c.warning} with warnings, ${c.blocker} blocked. Licences $scope: $listed."
+    let (noted, now, before): (u64, u64, u64) = (0, 0, 0)
+    for r in c.scope {
+        if !r.notes.is_empty() { noted += 1 }
+        if matched(r.file) { now += 1 } else if matched(r.earlier ?? std.json.Value.Null) { before += 1 }
+    }
+    if noted > 0 { out.push(" $noted of them carry auditor notes (credit forms, restrictions): read agent_notes.") }
+    if now > 0 {
+        let more = if before > 0 { ", $before more recorded by an earlier audit (earlier_file_check)" } else { "" }
+        out.push(" Bytes match download_url: $now checked in this run$more.")
+    } else if before > 0 { out.push(" Bytes match download_url for $before according to an earlier audit (not re-checked: --fetch).") }
+    if c.blocker > 0 { out.push(" Fix every blocker before publishing (see the table).") }
+    out
+}
+
+pub fn Audit.is_clean(a: Audit) -> bool { counted(a).blocker == 0 }
+
+priv fn whole(n: u64) -> std.json.Value { py.int(n.to_i64()) }
+
+pub fn Audit.json(a: Audit) -> std.json.Value {
+    let c = counted(a)
+    py.object([
+        ("summary", py.string(a.summary()))
+        ("counts", py.object([("ok", whole(c.ok)), ("warning", whole(c.warning)), ("blocker", whole(c.blocker)), ("entries", whole(a.records.len())), ("in_scope", whole(c.scope.len()))]))
+        ("licences_in_scope", py.object([(l.0.clone(), whole(l.1)) for l in c.licences])), ("notes", texts(a.notes)), ("entries", a.records_json())
+    ])
+}
+
+pub fn Audit.records_json(a: Audit) -> std.json.Value { py.array([r.json() for r in a.records]) }
+
+priv fn Record.name(r: Record) -> str { if r.id is .Str(id) { id.clone() } else { py.repr(r.id) } }
+
+/// In the film first, then the worse one.
+priv fn Record.place(r: Record) -> u64 {
+    let own: u64 = if r.severity == "blocker" { 0 } else if r.severity == "warning" { 1 } else if r.severity == "info" { 2 } else { 3 }
+    if r.in_scope { own } else { own + 10 }
+}
+
+pub fn Audit.table(a: Audit) -> str {
+    let rows = a.records.clone()
+    rows.sort_by { (x: Record, y: Record) -> std.Ordering =>
+        if x.place() < y.place() { .Less } else if x.place() > y.place() { .Greater } else { x.name().cmp(y.name()) }
+    }
+    let out = "| id | in film | severity | licence | verified | credit | file | issues |\n|---|---|---|---|---|---|---|---|\n"
+    for r in rows {
+        let rate = whole_in(r.file, "sample_rate") / 1000
+        let file = if is_set(js.json.get(r.file, "exists")) {
+            "${said(r.file, "codec")} ${if rate > 0 { "$rate" } else { "?" }}k ${said(r.file, "channels")}ch ${said(r.file, "duration_s")}s"
+        } else { "MISSING" }
+        let issues = r.problems.clone()
+        issues.append_cloned(r.warnings)
+        let credit = if !r.licence.attribution { "n/a" } else if r.attribution_ok { "ok" } else { "MISSING" }
+        let (used, read) = (if r.in_scope { "yes" } else { "no" }, if r.confirmed { "yes" } else { "NO" })
+        out.push("| ${r.name()} | $used | ${r.severity} | ${r.licence.key} | $read | $credit | $file | ${first(std.text.join(issues, "; "), 300).replace("|", "/")} |\n")
+    }
+    out
+}
+
+/// What is wrong, once, with the recordings that have it.
+priv struct Fault { is_blocker: bool, text: str, ids: Vec<str> }
+
+/// The summary, the manifests that could not be read, and the faults: blockers first, then the most frequent.
+pub fn Audit.lines(a: Audit) -> str {
+    let faults: Vec<Fault> = []
+    for r in a.records {
+        if !r.in_scope || r.severity == "ok" { continue }
+        for (is_blocker, list) in [(true, r.problems.clone()), (false, r.warnings.clone())] {
+            for text in list {
+                let known = false
+                for i in 0..faults.len() { if faults[i].is_blocker == is_blocker && faults[i].text == text { faults[i].ids.push(r.name()); known = true } }
+                if !known { faults.push(Fault { is_blocker, text: text.clone(), ids: [r.name()] }) }
+            }
+        }
+    }
+    faults.sort_by { (x: Fault, y: Fault) -> std.Ordering =>
+        if x.is_blocker != y.is_blocker { if x.is_blocker { .Less } else { .Greater } }
+        else if x.ids.len() > y.ids.len() { .Less } else if x.ids.len() < y.ids.len() { .Greater } else { .Equal }
+    }
+    let out = "${a.summary()}\n"
+    for note in a.notes { out.push("  note: $note\n") }
+    for f in faults {
+        let n = f.ids.len()
+        let ids = std.text.join(f.ids[..std.num.min(n, 8)].to_vec(), ", ")
+        out.push("  ${if f.is_blocker { "BLOCKER" } else { "warning" }} x$n: ${f.text}  [$ids${if n > 8 { " ..." } else { "" }}]\n")
+    }
+    out
+}

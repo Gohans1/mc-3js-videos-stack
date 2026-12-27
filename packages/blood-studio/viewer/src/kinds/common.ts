@@ -1,7 +1,6 @@
 import * as THREE from "three";
 
-import type { Control, Fact, ViewSnapshot } from "../messages";
-import { fetchBytes, type FilePart, fileUrl } from "../files";
+import type { Fact } from "../messages";
 import { type OpenContext, type ViewCommand, ViewerError } from "../session";
 import { angleDirection, ANGLES, type Stage } from "../stage";
 
@@ -9,14 +8,6 @@ export function requireStage(context: OpenContext): Stage {
   const { stage } = context.surface;
   if (!stage) throw new ViewerError("this kind needs the shared renderer");
   return stage;
-}
-
-export async function download(context: OpenContext, part: FilePart, uid = context.record.uid) {
-  const bytes = await fetchBytes(fileUrl(context.apiBase, uid, part), context.signal, (loaded, total) =>
-    context.progress("download", loaded, total),
-  );
-  context.signal.throwIfAborted();
-  return bytes;
 }
 
 export const angleChoices = () => ANGLES.map(({ id, label }) => ({ id, label }));
@@ -64,25 +55,3 @@ export function castShadows(root: THREE.Object3D) {
   });
 }
 
-export function unknownControl(id: string): never {
-  throw new ViewerError(`this item has no setting called ${id}`);
-}
-
-export const still: Pick<ViewSnapshot, "duration" | "time" | "playing" | "loop" | "rate"> = {
-  duration: 0,
-  time: 0,
-  playing: false,
-  loop: true,
-  rate: 1,
-};
-
-export function range(
-  id: string,
-  label: string,
-  value: number,
-  min: number,
-  max: number,
-  step: number,
-): Control {
-  return { type: "range", id, label, value, min, max, step };
-}

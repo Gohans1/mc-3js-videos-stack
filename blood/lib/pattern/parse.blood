@@ -1,0 +1,131 @@
+/// Reads an expression: letters, `.`, `[...]`, `\d \w \s`, groups, `|`, `? * +`, `^ $`, `(?i:...)` and looking ahead or behind.
+namespace pattern
+
+/// The expression uses something this library does not know, or is broken.
+pub struct Bad { why: str }
+
+/// Which bytes may stand here, 256 of them. A letter that is not ASCII is several bytes one after the other.
+priv struct Bytes { is_in: Vec<bool>, is_whole_letter: bool }
+
+priv enum Node {
+    One { of: Bytes }
+    Start
+    End
+    Group { ways: Vec<Vec<Piece>> }
+    Look { is_behind: bool, is_not: bool, ways: Vec<Vec<Piece>> }
+}
+
+priv struct Piece { node: Node, is_optional: bool, is_repeated: bool }
+
+priv struct Reader { text: Vec<u8>, at: u64, any_case: bool }
+
+priv fn none() -> Vec<bool> { Vec.filled(256, false) }
+
+priv fn add(mut set: Vec<bool>, c: u8, any_case: bool) {
+    set[c.to_u64()] = true
+    if any_case && std.text.is_ascii_alpha(c) { set[(c ^ 32).to_u64()] = true }
+}
+
+priv fn Reader.peek(r: Reader) -> u8 { if r.at < r.text.len() { r.text[r.at] } else { 0 } }
+
+priv fn Reader.takes(mut r: Reader, word: str) -> bool {
+    if r.at + word.len() > r.text.len() { return false }
+    for i in 0..word.len() { if r.text[r.at + i] != word.byte(i) { return false } }
+    r.at += word.len()
+    true
+}
+
+priv fn Reader.ways(mut r: Reader) -> Vec<Vec<Piece>> fails { Bad } {
+    let ways: Vec<Vec<Piece>> = [[]]
+    while r.at < r.text.len() && r.peek() != ')' {
+        if r.takes("|") { ways.push([]); continue }
+        let node = r.node()?
+        let piece = Piece { node, is_optional: false, is_repeated: false }
+        match r.peek() {
+            '?' => piece.is_optional = true,
+            '*' => { piece.is_optional = true; piece.is_repeated = true },
+            '+' => piece.is_repeated = true,
+            '{' => fail Bad { why: "{n} is not supported" },
+            _ => {},
+        }
+        if piece.is_optional || piece.is_repeated {
+            r.at += 1
+            if r.peek() == '?' || r.peek() == '+' { fail Bad { why: "lazy repeats are not supported" } }
+        }
+        let last = ways.len() - 1
+        ways[last].push(piece)
+    }
+    ways
+}
+
+priv fn Reader.node(mut r: Reader) -> Node fails { Bad } {
+    let c = r.peek()
+    r.at += 1
+    match c {
+        '^' => .Start,
+        '$' => .End,
+        '.' => {
+            let set: Vec<bool> = Vec.filled(256, true)
+            set[10] = false
+            set[13] = false
+            .One { of: Bytes { is_in: set, is_whole_letter: true } }
+        },
+        '[' => .One { of: r.class()? },
+        '(' => r.group()?,
+        '\\' => { let set = none(); r.escape(mut set)?; .One { of: Bytes { is_in: set, is_whole_letter: false } } },
+        '?' | '*' | '+' => fail Bad { why: "nothing to repeat" },
+        _ => { let set = none(); add(mut set, c, r.any_case); .One { of: Bytes { is_in: set, is_whole_letter: false } } },
+    }
+}
+
+priv fn Reader.group(mut r: Reader) -> Node fails { Bad } {
+    let before = r.any_case
+    let look: Option<(bool, bool)> = .None
+    if r.takes("?i:") { r.any_case = true } else if r.takes("?<!") { look = .Some((true, true)) } else if r.takes("?<=") { look = .Some((true, false)) }
+        else if r.takes("?!") { look = .Some((false, true)) } else if r.takes("?=") { look = .Some((false, false)) } else if r.takes("?:") {}
+        else if r.peek() == '?' { fail Bad { why: "this kind of group is not supported" } }
+    let ways = r.ways()?
+    if !r.takes(")") { fail Bad { why: "a group is not closed" } }
+    r.any_case = before
+    if look is .Some(l) { .Look { is_behind: l.0, is_not: l.1, ways } } else { .Group { ways } }
+}
+
+/// The byte or bytes after a backslash.
+priv fn Reader.escape(mut r: Reader, mut set: Vec<bool>) fails { Bad } {
+    let c = r.peek()
+    r.at += 1
+    match c {
+        'd' => for x in 48..58 { set[x] = true },
+        'w' => { for x in 0..128 { if std.text.is_ascii_alnum(x.to_u8()) || x == 95 { set[x] = true } } },
+        's' => { for x in 9..14 { set[x] = true }; set[32] = true },
+        _ => { if c < 33 || std.text.is_ascii_alnum(c) { fail Bad { why: "an escape is not supported" } }; add(mut set, c, false) },
+    }
+}
+
+priv fn Reader.class(mut r: Reader) -> Bytes fails { Bad } {
+    let set = none()
+    let is_not = r.takes("^")
+    while r.peek() != ']' {
+        if r.at >= r.text.len() { fail Bad { why: "a [ is not closed" } }
+        let c = r.peek()
+        r.at += 1
+        if c == '\\' { r.escape(mut set)?; continue }
+        if c >= 128 { fail Bad { why: "letters that are not ASCII are not supported in [...]" } }
+        if r.peek() == '-' && r.at + 1 < r.text.len() && r.text[r.at + 1] != ']' {
+            let last = r.text[r.at + 1]
+            r.at += 2
+            if last < c { fail Bad { why: "a range in [...] runs backwards" } }
+            for x in c.to_u64()..=last.to_u64() { add(mut set, x.to_u8(), r.any_case) }
+        } else { add(mut set, c, r.any_case) }
+    }
+    r.at += 1
+    if is_not { set = [!x for x in set] }
+    Bytes { is_in: set, is_whole_letter: is_not }
+}
+
+priv fn read(text: str) -> Vec<Vec<Piece>> fails { Bad } {
+    let r = Reader { text: std.bytes.of_str(text), at: 0, any_case: false }
+    let ways = r.ways()?
+    if r.at < r.text.len() { fail Bad { why: "a ) too many" } }
+    ways
+}

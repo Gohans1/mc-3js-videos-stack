@@ -1,0 +1,23 @@
+/// JSON values for `dumps`, beside `int` and `real`.
+namespace py
+
+pub fn string(s: str) -> std.json.Value { .Str(s.clone()) }
+
+pub fn truth(on: bool) -> std.json.Value { .Bool(on) }
+
+pub fn array(items: Vec<std.json.Value>) -> std.json.Value {
+    let out = std.buf.new<std.json.Value>()
+    for item in items { out.push(item.clone()) }
+    .List { items: out }
+}
+
+pub fn object(pairs: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let out = std.json.object()
+    for pair in pairs { out.push(pair.0, pair.1) }
+    out.finish()
+}
+
+test "an object keeps its order and its number kinds" {
+    let made = object([("b", int(1)), ("a", array([real(1.0), truth(false), string("x")]))])
+    assert dumps(made)? == "{\"b\": 1, \"a\": [1.0, false, \"x\"]}"
+}

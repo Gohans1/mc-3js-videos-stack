@@ -1,0 +1,19 @@
+/// `mc assets:semantic`: prepares the vectors `mc find --semantic` searches, and measures how well
+/// they find.
+Package {
+    name: "assets_semantic"
+    entry: "assets_semantic.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "bm25", source: .Path { path: "../../lib/bm25" } },
+        Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] },
+        Dep { name: "entries", source: .Path { path: "../../lib/entries" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "openfilm", source: .Path { path: "../../lib/openfilm" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "semantic", source: .Path { path: "../../lib/semantic" }, caps: [.Clock, .Fs, .Stdio] },
+        Dep { name: "store", source: .Path { path: "../../lib/store" }, caps: [.Clock, .Fs, .Stdio] },
+        Dep { name: "vault", source: .Path { path: "../../lib/vault" } },
+    ]
+}

@@ -1,0 +1,14 @@
+/// `mc soundtrack`: the licences and credits of a film's recordings, and its sound put on the finished picture.
+Package {
+    name: "soundtrack"
+    entry: "soundtrack.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../../../../blood/lib/args" } },
+        Dep { name: "ffmpeg", source: .Path { path: "../../../../../blood/lib/ffmpeg" } },
+        Dep { name: "files", source: .Path { path: "../../../../../blood/lib/files" } },
+        Dep { name: "js", source: .Path { path: "../../../../../blood/lib/js" } },
+        Dep { name: "py", source: .Path { path: "../../../../../blood/lib/py" } },
+        Dep { name: "re", source: .Path { path: "../../../../../blood/lib/re" } },
+        Dep { name: "web", source: .Path { path: "../../../../../blood/lib/web" } },
+    ]
+}

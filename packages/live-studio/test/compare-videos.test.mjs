@@ -18,7 +18,6 @@ import { createApi } from "../src/api.mjs";
 import {
   compareHitForPoint,
   inferCompareLayout,
-  pickDefaultLiteVideo,
 } from "../src/compare-video-meta.ts";
 import {
   classifyCompareVideo,
@@ -171,7 +170,6 @@ describe("compare video discovery, layout inference, and hit labeling", () => {
       assert.equal(resolveCompareVideoFile(dir, path).ok, true);
     }
     assert.equal(updated.defaultPath, ours);
-    assert.equal(pickDefaultLiteVideo(updated.videos), ours);
   });
 
   test("infers layout and describes compare pin hits with REF/OURS awareness", () => {

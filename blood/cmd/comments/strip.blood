@@ -1,0 +1,190 @@
+/// `comments strip`: takes the blocks a file names out of their sources. A source whose code would change stays as it is.
+namespace comments
+
+/// A block somebody chose, as `list` wrote it.
+priv struct Wanted { file: str, line: u64, text: Option<str> }
+
+/// The blocks to take out of one file.
+priv struct Pick { file: str, blocks: Vec<Block>, hash: str = "" }
+
+/// What became of the blocks.
+priv struct Tally { blocks: u64 = 0, files: u64 = 0, skipped: u64 = 0, rejected: u64 = 0 }
+
+/// `path` as told from the root; none when it leads out.
+priv fn own_file(root: str, path: str) -> Option<str> {
+    let is_drive = path.len() > 1 && path.byte(1) == ':'
+    if path.trim().is_empty() || path.starts_with("/") || path.starts_with("\\") || is_drive { return .None }
+    let rel = oxlint.told(root, js.path.resolve(root, path))
+    if rel.is_empty() || rel == "." || rel == ".." || rel.starts_with("../") || !oxlint.is_inside(root, js.path.resolve(root, path)) { .None } else { .Some(rel) }
+}
+
+priv fn read_wanted(w: Work, path: str) -> Vec<Wanted> needs { std.sys.Fs } fails { args.Halt, std.Malformed, std.sys.IoError } {
+    let abs = js.path.resolve(w.root, path)
+    if !there(abs) { fail stop("selection file not found: $path", 2) }
+    let out: Vec<Wanted> = []
+    let n: u64 = 0
+    for raw in files.read(abs)?.split("\n") {
+        if raw.trim().is_empty() { continue }
+        n += 1
+        let item = std.json.Value.parse(raw.trim()) catch { bad => fail stop("invalid JSON on selection line $n: ${bad.format()}", 2) }
+        let line = js.json.whole(item, "line") ?? 0
+        let named = js.json.get(item, "file")
+        if line == 0 || named is .Null || named == std.json.Value.Str("") { fail stop("invalid selection entry on line $n (needs file and positive integer line)", 2) }
+        let chosen = js.json.str(item, "text")
+        let has_text = item.get_view("text").is_some()
+        if has_text && (chosen ?? "").is_empty() { fail stop("invalid selection text on line $n: must be a non-empty string", 2) }
+        let given = js.json.str(item, "file") ?? ""
+        let .Some(file) = own_file(w.root, given) else { fail stop("refusing path outside workspace on line $n: ${if given.is_empty() { std.json.encode(named) } else { given }}", 2) }
+        out.push(Wanted { file, line, text: chosen })
+    }
+    out
+}
+
+/// The blocks of `source` that were chosen, and why some were not found.
+priv fn matching(source: Source, wanted: Vec<Wanted>) -> (Vec<Block>, Vec<str>) {
+    let (out, whys, used): (Vec<Block>, Vec<str>, Set<u64>) = ([], [], Set.new())
+    for want in wanted {
+        let (at, on_line): (Option<u64>, bool) = (.None, false)
+        for i in 0..source.blocks.len() {
+            let b = source.blocks[i]
+            if used.contains(i) || b.line != want.line { continue }
+            on_line = true
+            if at.is_none() && (want.text.is_none() || want.text == Option.Some(b.text.clone())) { at = .Some(i) }
+        }
+        if at is .Some(i) { used.insert(i); out.push(source.blocks[i].clone()) } else {
+            whys.push("skipped ${source.file}:${want.line}: ${if on_line { "comment text changed since inventory" } else { "no comment block starts on line ${want.line}" }}")
+        }
+    }
+    (out, whys)
+}
+
+/// Matches what was chosen in `names` against what stands in the files now.
+priv fn picks(names: Vec<str>, all: Vec<Source>, wanted: Vec<Wanted>, mut tally: Tally) -> Vec<Pick> needs { std.sys.Stdio } {
+    let out: Vec<Pick> = []
+    for file in names {
+        let mine = [want.clone() for want in wanted if want.file == file]
+        let at = all.find_index { s => s.file == file }
+        if at is .Some(i) {
+            let (blocks, whys) = matching(all[i], mine)
+            for why in whys { warn(why) }
+            tally.skipped += whys.len()
+            if !blocks.is_empty() { out.push(Pick { file: file.clone(), blocks, hash: all[i].hash.clone() }) }
+        } else {
+            for want in mine { warn("skipped $file:${want.line}: file failed to parse") }
+            tally.skipped += mine.len()
+        }
+    }
+    out
+}
+
+/// Writes the stripped file, or tells why it stays.
+priv fn settle(w: Work, pick: Pick, done: Result<str, str>, is_dry: bool, mut tally: Tally)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError }
+{
+    match done {
+        .Ok(text) => {
+            if !is_dry { files.write(js.path.resolve(w.root, pick.file), text)? }
+            tally.blocks += pick.blocks.len()
+            tally.files += 1
+        },
+        .Err(why) => {
+            warn("rejected ${pick.file}: $why (${pick.blocks.len()} blocks kept untouched)")
+            tally.rejected += pick.blocks.len()
+        },
+    }
+}
+
+/// `.d.ts` and the like stay whole: oxlint reads such a file by other rules.
+priv fn ending(file: str) -> str {
+    let name = js.path.name(file)
+    let low = std.text.lower(name)
+    for tail in [".d.ts", ".d.mts", ".d.cts"] { if low.ends_with(tail) { return name[name.len() - tail.len()..].clone() } }
+    name[(name.rfind(".") ?? name.len())..].clone()
+}
+
+/// The stripped texts of `all`, each proven by oxlint to hold the same tokens and the same tree.
+priv fn strip_scripts(w: Work, all: Vec<Pick>) -> Vec<Result<str, str>>
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.Malformed, std.sys.IoError }
+{
+    if all.is_empty() { return [] }
+    let box = files.fresh_folder(js.path.posix(std.sys.Env.var("TEMP") ?? "."), "mc-comments-verify-")?
+    defer std.sys.Fs.remove_tree(box) ?? ()
+    let (texts, names): (Vec<str>, Vec<str>) = ([], [])
+    for i in 0..all.len() {
+        let was = std.sys.Fs.read_text(js.path.resolve(w.root, all[i].file))?
+        let body = bare(was)
+        let left = strip_script(body, in_bytes(body, all[i].blocks))
+        texts.push(if was.len() > body.len() { "$MARK$left" } else { left })
+        names.push("f$i${ending(all[i].file)}")
+        std.sys.write_text("$box/${names[i]}", texts[i])?
+    }
+    let proven: Map<str, str> = Map.new()
+    for r in read_js(w, box, names, "verify", false)?.records { proven.insert(text(r, "file"), text(r, "verifyHash")) }
+    let out: Vec<Result<str, str>> = []
+    for i in 0..all.len() {
+        let is_same = !all[i].hash.is_empty() && proven.lookup_str(names[i]) == Option.Some(all[i].hash.clone())
+        out.push(if is_same { .Ok(texts[i].clone()) } else { .Err("code AST/tokens changed after stripping") })
+    }
+    out
+}
+
+priv fn has_tail(file: str, tails: Vec<str>) -> bool { let low = std.text.lower(file); tails.any { t => low.ends_with(t) } }
+
+priv fn strip(w: Work, path: str, is_dry: bool)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.Malformed, std.sys.IoError }
+{
+    let wanted = read_wanted(w, path)?
+    let names: Vec<str> = []
+    for want in wanted { if !names.contains(want.file) { names.push(want.file.clone()) } }
+    names.sort()
+    let tally = Tally {}
+    let (scripts, pythons, sheets): (Vec<str>, Vec<str>, Vec<str>) = ([], [], [])
+    let real = std.sys.Fs.resolve(w.root)?
+    for file in names {
+        let abs = js.path.resolve(w.root, file)
+        let count = wanted.count { want => want.file == file }
+        if !there(abs) { warn("skipped $file: file does not exist"); tally.skipped += count; continue }
+        if !oxlint.is_inside(real, std.sys.Fs.resolve(abs)?) { fail stop("refusing symlink resolving outside workspace: $file", 2) }
+        if has_tail(file, JS_TAILS) { scripts.push(file.clone()) } else if has_tail(file, PY_TAILS) { pythons.push(file.clone()) } else if has_tail(file, CSS_TAILS) { sheets.push(file.clone()) } else {
+            warn("skipped $file: unsupported extension")
+            tally.skipped += count
+        }
+    }
+    if !scripts.is_empty() {
+        let all = picks(scripts, js_sources(w, scripts, "strip-prep", false)?, wanted, mut tally)
+        let done = strip_scripts(w, all)?
+        for i in 0..all.len() { settle(w, all[i], done[i].clone(), is_dry, mut tally)? }
+    }
+    if !pythons.is_empty() {
+        let all = picks(pythons, py_sources(w, [js.path.resolve(w.root, f) for f in pythons])?, wanted, mut tally)
+        let done = strip_py(w, all)?
+        for i in 0..all.len() { settle(w, all[i], done[i].clone(), is_dry, mut tally)? }
+    }
+    if !sheets.is_empty() {
+        for pick in picks(sheets, css_sources(w, [js.path.resolve(w.root, f) for f in sheets])?, wanted, mut tally) {
+            settle(w, pick, strip_css(std.sys.Fs.read_text(js.path.resolve(w.root, pick.file))?, pick.blocks, pick.file), is_dry, mut tally)?
+        }
+    }
+    say("${if is_dry && scripts.len() + pythons.len() + sheets.len() > 0 { "[dry-run] " } else { "" }}stripped ${tally.blocks} blocks in ${tally.files} files, skipped ${tally.skipped}, rejected ${tally.rejected}")?
+    if !is_dry && tally.files > 0 { say("next: bun run comments ratchet && bun run lint")? }
+}
+
+test "a selection cannot name a file outside the root" {
+    for path in ["../outside/a.ts", "C:a.ts", "C:/a.ts", "/a.ts", "\\a.ts", "", ".", "a/../.."] { assert own_file("C:/r", path).is_none() }
+    assert own_file("C:/r", "a\\b.ts") == Option.Some("a/b.ts") && own_file("C:/r", "a/../b.ts") == Option.Some("b.ts")
+}
+
+priv fn pick(line: u64, text: Option<str>) -> Wanted { Wanted { file: "a.ts", line, text: text.clone() } }
+
+test "a chosen block must still say the same" {
+    let b = Block { file: "a.ts", line: 3, end: 3, tokens: 1, shed: 1, trailing: false, kind: "line", text: "// a" }
+    let source = Source { file: "a.ts", lang: "", loc: 9, tokens: 1, directives: 0, blocks: [b] }
+
+    assert matching(source, [pick(3, .Some("// a"))]).0.len() == 1 && matching(source, [pick(3, .None)]).0.len() == 1
+    assert matching(source, [pick(3, .Some("// b"))]).1 == ["skipped a.ts:3: comment text changed since inventory"]
+    assert matching(source, [pick(4, .None), pick(3, .None), pick(3, .None)]).1 == ["skipped a.ts:4: no comment block starts on line 4", "skipped a.ts:3: no comment block starts on line 3"]
+}
+
+test "the ending of a declaration file stays whole" {
+    assert ending("a/b.d.ts") == ".d.ts" && ending("a.b/c.tsx") == ".tsx"
+}

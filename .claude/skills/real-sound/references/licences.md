@@ -21,7 +21,7 @@ there is always another recording.
 | two sources disagree ("DISPUTED") | forbidden | the strictest reading wins: reject it | |
 | "royalty free" with no licence text, YouTube rips, anything behind a login or paywall you would bypass, AI-generated or code-synthesized audio | not used | unknown terms, or not a real recording | |
 
-`scripts/licences.py` encodes this table (`classify()`); audit.py and credits.py use it.
+`blood/soundtrack/licences.blood` encodes this table; `mc soundtrack audit` and `mc soundtrack credits` use it.
 
 ## Verify on the item's own page (never from a search result, an aggregator or memory)
 
@@ -31,7 +31,7 @@ there is always another recording.
 - Record: licence text as shown, page author, title, the date you read it (`licence_seen` in audit.json).
 - Originals need a login; the public high-quality preview is `https://cdn.freesound.org/previews/<id // 1000>/<id>_<user_id>-hq.ogg`
   (Ogg Vorbis, about 192 kbps; `-hq.mp3` also exists). `<user_id>` is the uploader's number: it must belong to the same
-  page. audit.py checks that the id in the entry, the page and the preview URL agree.
+  page. The audit checks that the id in the entry, the page and the preview URL agree.
 - Read the description: some authors ask for a specific credit form (e.g. "<title> by <name> (www.site) of
   Freesound.org"), or forbid putting raw files online. Copy the requested form into the manifest's `attribution` and
   any restriction into the audit's `agent_notes`.
@@ -64,7 +64,7 @@ it was modified. The manifest's `attribution` holds the line the author asked fo
 (https://freesound.org/people/InspectorJ/sounds/346642/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
 ```
 
-`credits.py` writes `CREDITS.md` (music + every sound, grouped by licence, with the sentence saying how the recordings
+`mc soundtrack credits` writes `CREDITS.md` (music + every sound, grouped by licence, with the sentence saying how the recordings
 were edited) and `out/CREDITS_description.txt` (paste it into the video description). It completes a requested line
 with the source link and the licence link when the author's form leaves them out. Credits never need to be on screen.
 
@@ -76,19 +76,19 @@ if a claim arrives, dispute it citing the licence and the credit (many composers
 a track whose composer explains this on their site, and tell the user before publishing. Mixkit and Pixabay forbid the
 reverse: never register a film that contains their items with Content ID.
 
-## The audit (scripts/audit.py, prompts/licence_audit.md)
+## The audit (mc soundtrack audit, prompts/licence_audit.md)
 
 1. The licence auditor opens every in-scope item's page, reads the licence and writes `licence_seen` (quote + URL +
    date + page author/title) and `licence_confirmed: true` into `audio/assets/manifests/audit.json` (format:
    `templates/audit_entry.json`). Never confirm a page you did not read in this session.
-2. `audit.py --report out/qa/mix_report.json` classifies every manifest entry, checks ids and URLs, checks every file
+2. `mc soundtrack audit --report out/qa/mix_report.json` classifies every manifest entry, checks ids and URLs, checks every file
    (exists, codec, rate, channels, duration vs the manifest, decodes without errors), merges the auditor's fields and
    writes audit.json + a Markdown table. In-scope = audible in the film. Exit 1 while any in-scope recording is blocked.
 3. `--fetch` compares the local bytes with `download_url` (sequential, 1.5 s apart, a clear User-Agent, in memory,
    nothing executed; never Pixabay). Re-encoded or edited files show up here.
-4. `credits.py --audit audio/assets/manifests/audit.json` refuses to call the credits clean while a used recording is
+4. `mc soundtrack credits --audit audio/assets/manifests/audit.json` refuses to call the credits clean while a used recording is
    unconfirmed.
 
 On the Clawd film this caught four used recordings (celesta notes added after the hand audit) with no audit record.
 Their manifest notes do say the licence was read on the Freesound page, so it was a bookkeeping gap, not an unverified
-licence: audit.py quotes such a note and asks the auditor to copy it into `licence_seen`.
+licence: the audit quotes such a note and asks the auditor to copy it into `licence_seen`.

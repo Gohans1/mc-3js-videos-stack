@@ -1,0 +1,110 @@
+/// Points and objects followed through sampled frames of a video; `scripts/media/tracking.py` runs the models.
+namespace media
+
+const TRACK_TAIL: str = """
+    Frames/JSONL retain actual input-file timestamps, images and unverified model predictions.
+    Defaults sample 16 frames at up to 5 fps; raise --frames for a longer span. Models come from media setup.
+      --from S     where to start in the file (0)
+      --to S       where to end (the frames run out)
+      --fps N      at most this many frames a second (5)
+      --frames N   how many frames (16)
+      --threads N  processor threads (2)
+      --model FILE other weights
+      --dry-run    check and print the plan only
+    """
+
+priv struct TrackAsk { source: str, start: f64, end: Option<f64>, fps: f64, frames: u64, threads: u64, model: str, points: Vec<Vec<f64>>, query: u64, threshold: f64, classes: Vec<u64>, shown: std.json.Value }
+
+priv fn track_rules(id: str) -> args.Rules {
+    let options: Vec<str> = ["--from S", "--to S", "--fps N", "--frames N", "--threads N", "--model FILE", "--dry-run"]
+    let head = if id == "tapir" {
+        options.append_move(["--point x,y", "--query-frame N"])
+        "bun run media tapir <video> --point x,y [--point x,y ...] [--query-frame N] [options]\nTrack one or more reference points across frames on CPU (--point x,y, repeatable).\n--query-frame indexes the sampled frames, not the source frame number; points use original pixels."
+    } else {
+        options.append_move(["--threshold N", "--class ID"])
+        "bun run media track <video> [--threshold 0.3] [--class ID ...] [options]\nDetect and track COCO object boxes across frames on CPU with RF-DETR Nano + ByteTrack.\nFilter with --threshold and repeatable --class <coco-id>."
+    }
+    args.Rules { help: "$head\n$TRACK_TAIL", options, words: .Some(1) }
+}
+
+priv fn point_of(raw: str) -> Vec<f64> fails { args.Halt } {
+    let v: Vec<f64> = [py.float(part) ?? -1.0 for part in raw.split(",")]
+    if v.len() != 2 || v.any({ x => !x.is_finite() || x < 0.0 }) { fail args.wrong("--point requires two finite nonnegative pixels: x,y") }
+    v
+}
+
+priv fn track_ask(t: Tool, argv: Vec<str>) -> TrackAsk needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let g = args.read(track_rules(t.id), argv)?
+    let source = source_of(g)?
+    let (start, end) = span_of(g)?
+    let fps = if g.value("--fps") is .Some(raw) { args.number("--fps", raw, args.Range { min: 5e-324 })? } else { 5.0 }
+    let (frames, threads) = (count(g, "--frames", 16)?, count(g, "--threads", 2)?)
+    let points = [point_of(raw)? for raw in g.values("--point")]
+    let query = if g.value("--query-frame") is .Some(raw) { args.number("--query-frame", raw, args.Range { min: 0.0, whole: true })?.to_u64() } else { 0 }
+    if t.id == "tapir" && points.is_empty() { fail args.wrong("tapir needs at least one --point x,y") }
+    if query >= frames { fail args.wrong("--query-frame must index the requested sampled frames") }
+    let threshold = if g.value("--threshold") is .Some(raw) { args.number("--threshold", raw, args.Range { min: 0.0, max: 1.0 })? } else { 0.3 }
+    let classes = [args.number("--class", raw, args.Range { min: 0.0, whole: true })?.to_u64() for raw in g.values("--class")]
+    let model = t.weights(g.value("--model"), "defaultModel")? ?? ""
+    let shown: Vec<(str, std.json.Value)> = [
+        ("source", .Str(g.words[0].clone())), ("start", py.real(start)), ("end", some_real(end)), ("fps", if g.has("--fps") { py.real(fps) } else { whole(5) }), ("frames", whole(frames)), ("threads", whole(threads)), ("model", some_str(g.value("--model")))
+    ]
+    shown.append_move(if t.id == "tapir" { [("point", row([reals(p) for p in points])), ("query_frame", whole(query))] } else { [("threshold", py.real(threshold)), ("classes", row([whole(c) for c in classes]))] })
+    shown.push(("tool", .Str(t.id.clone())))
+    TrackAsk { source, start, end, fps, frames, threads, model, points, query, threshold, classes, shown: object(shown) }
+}
+
+priv fn track_plan(t: Tool, argv: Vec<str>) -> Plan needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let a = track_ask(t, argv)?
+    Plan { about: Doc.of([("tool", .Str(t.id.clone())), ("source", .Str(a.source)), ("model", .Str(a.model.clone())), ("requiredFiles", strings([a.model.clone()])), ("parameters", a.shown)]), needed: [a.model] }
+}
+
+/// Cuts frames at most `fps` a second, each with its own time in the file, also where the rate changes. They are listed in
+/// `frames.jsonl`.
+priv fn timed_frames(source: str, folder: str, start: f64, end: Option<f64>, fps: f64, most: u64) -> Vec<std.json.Value>
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, ffmpeg.Failed, std.sys.IoError }
+{
+    std.sys.Fs.make_dir_all(folder)?
+    let last = if end is .Some(e) { "lte(t,${py.number(e)})" } else { "1" }
+    let select = "gte(t,${py.number(start)})*($last)*(isnan(prev_selected_t)+gte(t-prev_selected_t,${py.number(1.0 / fps - 1e-7)}))"
+    let words: Vec<str> = [
+        "-hide_banner", "-nostdin", "-i", source.clone(), "-an", "-vf", "select='$select',showinfo", "-frames:v", "$most", "-fps_mode", "vfr", "${folder.replace("%", "%%")}/frame-%06d.png"
+    ]
+    let ran = try ffmpeg.run("ffmpeg", words, 120)
+    let said = match ran { .Ok(done) => done.said.clone(), .Err(f) => f.said.clone() }
+    std.sys.write_text(js.path.resolve(folder, "decode.log"), said)?
+    let _ = ran?
+    let times: Vec<f64> = []
+    for line in said.lines() {
+        if !line.contains("] n:") { continue }
+        if between(line, " pts_time:", " ") is .Some(raw) { if (try std.num.parse_f64(raw)) is .Ok(t) { times.push(t) } }
+    }
+    let names: Vec<str> = [e.name.clone() for e in std.sys.Fs.list(folder)? if e.name.starts_with("frame-") && e.name.ends_with(".png")]
+    names.sort()
+    if names.is_empty() || times.len() < names.len() { fail Fault { why: "no timestamped frames decoded; inspect decode.log" } }
+    let rows = [object([("frame", whole(i)), ("sourceSecond", py.real(times[i])), ("file", .Str(names[i].clone()))]) for i in 0..names.len()]
+    std.sys.write_text(js.path.resolve(folder, "frames.jsonl"), std.text.join(["${py.dumps(r) ?? ""}\n" for r in rows], ""))?
+    rows
+}
+
+priv fn track(root: str, t: Tool, argv: Vec<str>, mut k: Keep)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError }
+{
+    let a = track_ask(t, argv)?
+    k.report.set("verification", .Str("unverified model predictions; inspect retained frames"))
+    k.report.set("sourceSha256", .Str(digest(a.source)?))
+    k.report.set("modelSha256", .Str(digest(a.model)?))
+    let packages = t.packages()
+    packages.append_move(js.json.strs(js.json.get(t.about, "cpuPackages")))
+    k.report.set("backend", object([("source", js.json.get(t.about, "source")), ("codeLicense", js.json.get(t.about, "codeLicense")), ("modelLicense", js.json.get(t.about, "modelLicense")), ("versions", package_versions(t, packages)?)]))
+    k.save()?
+    let frames = timed_frames(a.source, k.folder, a.start, a.end, a.fps, a.frames)?
+    k.report.set("frameCount", whole(frames.len()))
+    k.save()?
+    if a.query >= frames.len() { fail Fault { why: "query frame/point falls outside the decoded frames" } }
+    run_model(root, t, "scripts/media/tracking.py", [t.id.clone(), k.folder.clone()], object([
+        ("model", .Str(a.model)), ("threads", whole(a.threads)), ("frames", row(frames)), ("queryFrame", whole(a.query)), ("points", row([reals(p) for p in a.points])), ("fps", py.real(a.fps)), ("threshold", py.real(a.threshold)), ("classes", row([whole(c) for c in a.classes]))
+    ]))?
+    k.report.set("tracks", .Str("tracks.jsonl"))
+    k.report.set("frames", .Str("frames.jsonl"))
+}

@@ -1,12 +1,16 @@
 /// The one dashboard process: it serves the web app, the desktop app and, through
-/// `tailscale serve`, the phone. It listens on loopback only.
+/// `tailscale serve`, the phone. It listens on loopback only, unless it is told `--lan`.
 namespace server
 
 @derive(cli.Command)
 priv struct Args {
     @cli.Command(default: "8787", help: "port on 127.0.0.1") port: u16,
     @cli.Command(default: "dist", value_name: "DIR", help: "the built app") dir: str,
+    @cli.Command(help: "listen to the whole network; there is no password") lan: bool,
 }
+
+/// Two may each wait for a light copy of a video, which takes a while.
+const FILM_WORKERS: u64 = 6
 
 priv struct Stop {
     message: str
@@ -15,7 +19,7 @@ priv struct Stop {
 priv fn open_app(args: Args, config: catalog.Config) -> server.App needs { std.sys.Fs } fails { Stop } {
     try {
         server.App {
-            gate: server.Gate { port: args.port, tailnet_name: "" }
+            gate: server.Gate { port: args.port, tailnet_name: "", lan: args.lan }
             repo: config.repo.clone()
             assets: server.load_assets(args.dir)?
             pictures: config.pictures.clone()
@@ -33,18 +37,13 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, http.HostLookup, st
         std.sys.IoError { kind, .. } => fail Stop { message: "cannot create $logs: $kind" },
     }
     let app = open_app(args, config)?
-    // The cache as it is, so the server answers at once; the watcher reads what changed since.
-    let library = catalog.open_with(config.clone(), .Cached) catch {
+    // What is cached, so that the server answers at once; the watcher reads the rest.
+    let library = catalog.open_with(config.clone(), .Held) catch {
         catalog.Failed { message } => fail Stop { message: message.clone() }
     }
-    let pipe = http.PipeConfig {
-        client: http.ClientReactorConfig.default().with_allow_http(true).with_allow_private_ips(true)
-        max_in_flight: 32
-    }
-    let loopback = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
     try {
-        provide { http.SseHub.Memory(http.SseHubConfig {}), http.Ticker.None, http.WorkerLane.None, http.PipeLane.Live(pipe), http.ClientFetch(loopback) } {
-            run(args.port, move config, move app, move library)?
+        provide { http.SseHub.Memory(http.SseHubConfig {}), http.Ticker.None, http.PipeLane.None } {
+            run(args.port, args.lan, move config, move app, move library)?
         }
     } catch {
         std.sys.IoError { kind, .. } => fail Stop { message: "cannot start the server: $kind" },
@@ -53,17 +52,23 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, http.HostLookup, st
 }
 
 /// Serves until Ctrl+C, with its background tasks beside the request loop.
-priv fn run(port: u16, move config: catalog.Config, move app: server.App, move library: catalog.Catalog)
-    needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, http.HostLookup, http.SseHub, http.Ticker, http.WorkerLane, http.PipeLane, http.Client }
+priv fn run(port: u16, lan: bool, move config: catalog.Config, move app: server.App, move library: catalog.Catalog)
+    needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, http.SseHub, http.Ticker, http.PipeLane }
     fails { Stop }
 {
+    let env = studio.environment() ?? fail Stop { message: "the environment is not UTF-8" }
+    let workers = try { http.WorkerPool.new(http.WorkerConfig { workers: FILM_WORKERS })? } catch {
+        http.WorkerLimitExceeded { limit, .. } => fail Stop { message: "this computer runs $limit tasks at once; the server needs $FILM_WORKERS" },
+    }
+    defer http.WorkerPool.release(move workers)
     let (listener, handle) = try {
         http.BoundServer.bind(http.ServerConfig {
+            addr: if lan { 0 } else { http.LOOPBACK }
             port
             config: http.Config { max_body: MAX_UPLOAD, idle_ms: 180_000, read_progress_ms: 30_000 }
         })?
     } catch {
-        std.sys.IoError { kind, .. } => fail Stop { message: "cannot listen on 127.0.0.1:$port ($kind): is another server on it?" },
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot listen on port $port ($kind): is another server on it?" },
     }
     defer http.ServerHandle.release(move handle)
     let signals = try { std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term])? } catch {
@@ -74,26 +79,28 @@ priv fn run(port: u16, move config: catalog.Config, move app: server.App, move l
     }
     std.sys.Stdio.eprintln("blood-studio on http://127.0.0.1:$port/")
     let repo = app.repo.clone()
-    let logs = config.cache.clone()
+    let gate = app.gate.clone()
+    let kept = alive_server.Place.of("$repo/favorites", ["$repo/favorites/notes.jsonl", "$repo/favorites/default.json"])
     let app_state = std.sync.Shared.new_mutex<server.App>(move app)
     defer std.sync.Shared.release_mutex(move app_state)
     let library_state = std.sync.Shared.new_mutex<catalog.Catalog>(move library)
     defer std.sync.Shared.release_mutex(move library_state)
-    let board_state = std.sync.Shared.new_mutex<server.Board>(server.Board {})
-    defer std.sync.Shared.release_mutex(move board_state)
     let stopping = std.sync.Shared.new_atomic<u64>(0)
     defer std.sync.Shared.release_atomic(move stopping)
-    let asks = std.sync.Channel.new<server.StudioAsk>(0)
-    defer asks.close_drain({ move _ => {} })
-    let sink = asks.sink()
-    defer std.sync.Sink.release(move sink)
+    let memory = std.sync.Shared.new_mutex<films.Memory>(films.Memory {})
+    defer std.sync.Shared.release_mutex(move memory)
+    let making = std.sync.Shared.new_mutex<films.Making>(films.Making {})
+    defer std.sync.Shared.release_mutex(move making)
+    let pulse = std.sync.Shared.new_mutex<alive_server.Pulse>(alive_server.Pulse {})
+    defer std.sync.Shared.release_mutex(move pulse)
     let ran: std.Result<(), str> = scope {
         // A forked task may not read the live environment, which is not thread-safe.
-        let studios = fork { provide { std.sys.Env.Snapshot } { server.studios_task(repo, logs, asks, board_state, handle) } }
         let watcher = fork { provide { std.sys.Env.Snapshot } { server.watch_task(config, library_state, stopping, handle) } }
         let tailnet = fork { provide { std.sys.Env.Snapshot } { server.tailnet_task(port, app_state, stopping) } }
+        let rooms = fork { provide { server.FilmRoom(repo, gate, memory, making, env) } { workers.run() } }
+        let disk = fork { alive_server.keep_trying(kept, pulse, stopping) }
         let outcome: std.Result<(), str> = try {
-            provide { server.Dashboard(app_state, library_state, board_state, sink) } {
+            provide { http.WorkerLane.FromPool(workers), server.Dashboard(app_state, library_state, pulse) } {
                 listener.run_on_signals(signals)?
             }
             .Ok(())
@@ -105,10 +112,11 @@ priv fn run(port: u16, move config: catalog.Config, move app: server.App, move l
         std.sys.Signals.close(move signals) ?? ()
         std.sys.Stdio.eprintln("blood-studio: stopping")
         std.sync.Shared.with(stopping, { flag => flag.store(1, .Relaxed) })
-        sink.close()
-        studios.join_ok()
+        workers.close()
+        rooms.join_ok()
         watcher.join_ok()
         tailnet.join_ok()
+        disk.join_ok()
         outcome
     }
     if ran is .Err(message) { fail Stop { message: message.clone() } }

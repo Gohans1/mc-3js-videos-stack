@@ -1,0 +1,140 @@
+/// Captions as segments with a start, an end and a text. The file itself is kept beside them.
+namespace reference
+
+/// `doc` is what the segment said, with every member it had.
+priv struct Segment { start: f64, end: f64, text: str, doc: std.json.Value }
+
+priv struct Unreadable { why: str }
+
+priv fn decimal(x: f64) -> std.json.Value { std.json.Value.Number { value: std.json.Number { text: py.number(x) } } }
+
+priv fn is_digits(text: str) -> bool { !text.is_empty() && [text.byte(i) for i in 0..text.len()].all { b => std.text.is_ascii_digit(b) } }
+
+/// `1:02:03.5` or `02:03,5` in seconds.
+priv fn stamp(typed: str) -> f64 fails { Unreadable } {
+    let parts = typed.replace(",", ".").split(":")
+    let total = 0.0
+    for i in 0..parts.len() {
+        let pieces = parts[i].split(".")
+        let n = std.num.parse_f64(parts[i]) ?? -1.0
+        if pieces.len() > 2 || !pieces.all({ p => is_digits(p) }) || (i > 0 && n >= 60.0) { fail Unreadable { why: "invalid subtitle timestamp: $typed" } }
+        total = total * 60.0 + n
+    }
+    if parts.len() != 2 && parts.len() != 3 { fail Unreadable { why: "invalid subtitle timestamp: $typed" } }
+    total
+}
+
+/// The words of a cue: `<v Steve>` becomes `[Steve]`, other tags go.
+priv fn plain(body: str) -> str {
+    let out = ""
+    let at: u64 = 0
+    while at < body.len() {
+        let open = std.text.find_from(body, "<", at) ?? body.len()
+        out.push(body[at..open])
+        if open == body.len() { break }
+        let close = std.text.find_from(body, ">", open) ?? body.len()
+        if close == body.len() { out.push(body[open..]); break }
+        let tag = body[open + 1..close].clone()
+        let first = tag.split_whitespace().get_cloned(0) ?? ""
+        if (first == "v" || first.starts_with("v.")) && tag.trim().len() > first.len() { out.push("[${tag[first.len()..].trim_start()}] ") }
+        at = close + 1
+    }
+    html.decode_entities(out).trim().clone()
+}
+
+priv fn cues(text: str) -> Vec<Segment> fails { Unreadable } {
+    let out: Vec<Segment> = []
+    let block: Vec<str> = []
+    let lines = [line.clone() for line in text.trim().lines()]
+    lines.push("")
+    for line in lines {
+        if !line.trim().is_empty() { block.push(line.clone()); continue }
+        let own = block
+        block = []
+        if own.is_empty() || own[0] == "NOTE" || own[0].starts_with("NOTE ") || own[0].starts_with("NOTE\t") || own[0] == "STYLE" || own[0] == "REGION" { continue }
+        let at = own.find_index({ l => l.contains("-->") }) ?? continue
+        let words = own[at].split_whitespace()
+        if words.len() < 3 || words[1] != "-->" { fail Unreadable { why: "invalid subtitle cue: ${own[at]}" } }
+        let said = plain(std.text.join([own[i].clone() for i in at + 1..own.len()], " "))
+        if said.is_empty() { continue }
+        let (start, end) = (stamp(words[0])?, stamp(words[2])?)
+        let doc = std.json.object()
+        doc.push("start", decimal(start))
+        doc.push("end", decimal(end))
+        doc.push("text", .Str(said.clone()))
+        out.push(Segment { start, end, text: said, doc: doc.finish() })
+    }
+    out
+}
+
+/// The text of a file in UTF-8 or, by its first two bytes, UTF-16.
+priv fn decoded(bytes: Vec<u8>) -> Option<str> {
+    let is_little = bytes.len() >= 2 && bytes[0] == 0xff && bytes[1] == 0xfe
+    if is_little || (bytes.len() >= 2 && bytes[0] == 0xfe && bytes[1] == 0xff) {
+        let units: Vec<u16> = []
+        for i in 1..bytes.len() / 2 {
+            let (a, b) = (bytes[i * 2].to_u16(), bytes[i * 2 + 1].to_u16())
+            units.push(if is_little { b * 256 + a } else { a * 256 + b })
+        }
+        return (try std.sys.utf16_to_utf8(units)).ok()
+    }
+    let has_mark = bytes.len() >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf
+    let from: u64 = if has_mark { 3 } else { 0 }
+    (try std.text.from_utf8_slice(bytes[from..])).ok()
+}
+
+/// The segments of a `.vtt`, `.srt` or `.json` file, by their start.
+priv fn read_transcript(file: str) -> Vec<Segment> needs { std.sys.Fs } fails { Unreadable } {
+    let bytes = std.sys.Fs.read(file) catch { std.sys.IoError { kind, .. } => fail Unreadable { why: "$file: ${kind.message()}" } }
+    let text = decoded(bytes) ?? fail Unreadable { why: "$file is no text in UTF-8 or UTF-16" }
+    let out: Vec<Segment> = []
+    match std.text.lower(ending(file)) {
+        ".json" => {
+            let doc = std.json.Value.parse(text) ?? fail Unreadable { why: "$file is not valid JSON" }
+            let list = if doc is .Object { js.json.get(doc, "segments") } else { doc }
+            if !(list is .List) { fail Unreadable { why: "transcript JSON needs a segments array with start, end and text" } }
+            for i in 0..list.len() {
+                let one = list.at(i) ?? std.json.Value.Null
+                let said = js.json.str(one, "text") ?? ""
+                if said.trim().is_empty() { fail Unreadable { why: "each transcript segment needs text" } }
+                let start = js.json.number(one, "start") ?? fail Unreadable { why: "each transcript segment needs finite numeric start/end seconds" }
+                let end = js.json.number(one, "end") ?? fail Unreadable { why: "each transcript segment needs finite numeric start/end seconds" }
+                out.push(Segment { start, end, text: said, doc: one })
+            }
+        },
+        ".vtt" | ".srt" => {
+            out = cues(text)?
+            if out.is_empty() && text.contains("-->") { fail Unreadable { why: "no readable subtitle cues" } }
+            if out.is_empty() && !text.trim().is_empty() && !text.trim_start().starts_with("WEBVTT") { fail Unreadable { why: "no subtitle cues; provide VTT, SRT or segment JSON" } }
+        },
+        _ => fail Unreadable { why: "transcript must be VTT, SRT or segment JSON" },
+    }
+    for s in out { if !(s.start >= 0.0 && s.start < s.end && s.end.is_finite()) { fail Unreadable { why: "transcript segment times must satisfy 0 <= start < end" } } }
+    out.sort_by { (a: Segment, b: Segment) -> std.Ordering => if a.start < b.start { .Less } else if a.start > b.start { .Greater } else { .Equal } }
+    out
+}
+
+test "captions keep who speaks and lose their marks" {
+    let all = cues("WEBVTT\r\n\r\nNOTE not said\r\n\r\n00:00.125 --> 00:01.500 align:start\r\n<v Steve>Door &amp; <i>key</i>!\r\n\r\n2\r\n00:01:02,250 --> 00:01:03,000\r\nTwo\r\nlines\r\n")?
+    assert all.len() == 2 && all[0].start == 0.125 && all[0].end == 1.5 && all[0].text == "[Steve] Door & key!"
+    assert all[1].start == 62.25 && all[1].text == "Two lines"
+    assert (try cues("00:75 --> 00:80\nx")) is .Err(_) && (try cues("a -->\nx")) is .Err(_) && (try stamp("5")) is .Err(_)
+}
+
+test "a transcript is refused when its times are none" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-reference-")?
+        defer box.close_quiet()
+        let file = "${box.path()}/speech.json"
+        std.sys.write_text(file, "{\"segments\":[{\"start\":2,\"end\":3.5,\"text\":\"b\",\"who\":1},{\"start\":0.5,\"end\":1,\"text\":\"a\"}]}")?
+        let all = read_transcript(file)?
+        assert all[0].text == "a" && py.dumps(all[1].doc)? == "{\"start\": 2, \"end\": 3.5, \"text\": \"b\", \"who\": 1}"
+        for (text, why) in [("[{\"start\":1,\"end\":1,\"text\":\"a\"}]", "0 <= start < end"), ("[{\"start\":\"1\",\"end\":2,\"text\":\"a\"}]", "finite numeric"), ("[{\"start\":1,\"end\":2}]", "needs text"), ("{}", "segments array")] {
+            std.sys.write_text(file, text)?
+            let got = try { let _ = read_transcript(file)?; "" } catch { Unreadable { why } => why.clone() }
+            assert got.contains(why)
+        }
+        std.sys.Fs.write("${box.path()}/wide.srt", [0xff, 0xfe, 0x57, 0, 0x45, 0, 0x42, 0, 0x56, 0, 0x54, 0, 0x54, 0])?
+        assert read_transcript("${box.path()}/wide.srt")?.is_empty()
+    }
+}

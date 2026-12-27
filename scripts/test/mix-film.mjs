@@ -4,8 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-export const SOUND = join(resolve(import.meta.dirname, "../.."), "scripts/sound");
-export const MIX = join(SOUND, "mix.py");
+export const SOUND = resolve(import.meta.dirname, "../../dist/bin/sound.exe");
 
 export const makeWav = (path, { dur = 0.5, freq = 440 } = {}) => {
   mkdirSync(dirname(path), { recursive: true });
@@ -38,6 +37,7 @@ export const film = (t) => {
   const dir = mkdtempSync(join(tmpdir(), "mix-reuse-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "src/timeline"), { recursive: true });
+  writeFileSync(join(dir, "src/scene.ts"), "export {};\n");
   json(join(dir, "package.json"), {
     "live-studio": {
       sfx: "sound/sfx",
@@ -71,27 +71,8 @@ export const film = (t) => {
 };
 
 export const mix = (dir, ...args) => {
-  const run = spawnSync("python", [MIX, ...args], { cwd: dir, encoding: "utf8", timeout: 240_000 });
+  const run = spawnSync(SOUND, ["mix", ...args], { cwd: dir, encoding: "utf8", timeout: 240_000 });
   assert.equal(run.status, 0, run.stderr);
   return run.stdout;
 };
 export const reused = (out) => /reused/.test(out);
-
-export const python = (dir, code) => {
-  const head = `import json, os, sys\nsys.path.insert(0, sys.argv[1])\n`;
-  const run = spawnSync("python", ["-c", head + code, SOUND], {
-    cwd: dir,
-    encoding: "utf8",
-    timeout: 240_000,
-  });
-  assert.equal(run.status, 0, run.stderr);
-  return JSON.parse(run.stdout.trim().split("\n").at(-1));
-};
-
-export const BUILD = `import hashlib, mix, mix_cache, spawn, wave
-from pathlib import Path
-out, store = mix.ROOT / "out.wav", Path("renders/mix_cache")
-def build(sfx):
-    reused = mix.build(out, [], sfx)
-    return [reused, hashlib.sha256(out.read_bytes()).hexdigest()]
-`;

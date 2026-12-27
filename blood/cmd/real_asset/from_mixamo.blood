@@ -1,0 +1,146 @@
+/// Mixamo: motion clips. The vault keeps each one once; films get a copy.
+namespace real_asset
+
+const MIXAMO: str = "https://www.mixamo.com"
+const MIXAMO_LICENSE_URL: str = "https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html"
+
+/// The file that holds clip `id`, travelling or on the spot, by the book.
+priv fn clip_file(book: std.json.Value, id: str, on_spot: bool) -> Option<str> {
+    for (file, e) in js.json.entries(book) { if js.json.str(e, "id") == Option.Some(id.clone()) && stays(e) == on_spot { return .Some(file.clone()) } }
+    .None
+}
+
+priv fn held_clip(d: Desk, id: str, on_spot: bool) -> Option<str> needs { std.sys.Fs } fails { args.Halt } {
+    let .Some(file) = clip_file(book_of(d.motion)?, id, on_spot) else { return .None }
+    if is_there(js.path.join(d.motion, file)) { .Some(file.clone()) } else { .None }
+}
+
+/// The name of a clip, without an ending: its title and the start of its id.
+priv fn clip_name(title: str, id: str) -> str {
+    let plain = ""
+    for i in 0..title.len() { if std.text.is_ascii_alnum(title.byte(i)) { plain.push(title[i..i + 1]) } else if !plain.ends_with("_") { plain.push("_") } }
+    if plain.starts_with("_") { plain = plain[1..].clone() }
+    if plain.ends_with("_") { plain = plain[..plain.len() - 1].clone() }
+    "${plain}_${id[..8]}"
+}
+
+/// The file for a new clip; which version it is goes into the name when both are kept.
+priv fn new_clip_file(d: Desk, book: std.json.Value, title: str, id: str, on_spot: bool) -> str needs { std.sys.Fs } {
+    let base = clip_name(title, id)
+    let plain = "$base.fbx"
+    if !js.json.truthy(js.json.get(book, plain)) && !is_there(js.path.join(d.motion, plain)) { return plain }
+    "${base}_${if on_spot { "inplace" } else { "travel" }}.fbx"
+}
+
+/// Puts a clip into the vault with its licence and what it does; its file, and whether it was missing.
+priv fn stock_mixamo(d: Desk, mut browser: Browser, id: str, on_spot: bool) -> (str, bool)
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    if held_clip(d, id, on_spot)? is .Some(file) { return (file.clone(), false) }
+    let ask = std.json.object()
+    ask.push("id", .Str(id.clone()))
+    ask.push("inplace", .Bool(on_spot))
+    let other = held_clip(d, id, !on_spot)?.is_some()
+    let got = browser.ask("mixamo-export", ask.finish()) catch { h => {
+        if !other { fail h }
+        fail args.Halt { code: h.code, err: "${h.err.trim()}. The shelf already holds the ${if on_spot { "travelling" } else { "in-place" }} copy of mixamo:$id (offline, no login): ${if on_spot { "drop" } else { "add" }} --in-place\n" }
+    } }
+    let title = js.json.str(got, "name") ?? ""
+    let book = book_of(d.motion)?
+    let file = clip_file(book, id, on_spot) ?? new_clip_file(d, book, title, id, on_spot)
+    std.sys.Fs.make_dir_all(js.path.join(d.motion, "_tools")) catch { e => fail unread(e) }
+    fetch_signed(js.json.str(got, "url") ?? "", js.path.join(d.motion, file), .None, title, 300000)?
+    let o = std.json.object()
+    o.push("title", .Str(title.clone()))
+    o.push("author", .Str("Mixamo"))
+    o.push("url", .Str("$MIXAMO/#/?query=${encoded(title)}"))
+    o.push("license", .Str(MIXAMO_LICENSE.clone()))
+    o.push("licenseUrl", .Str(MIXAMO_LICENSE_URL.clone()))
+    o.push("id", .Str(id.clone()))
+    o.push("inplace", .Bool(on_spot))
+    write_book(d.motion, js.json.set(book_of(d.motion)?, file, o.finish()))?
+    note_clip(d, file)?
+    let item = list_item("mixamo:$id", .None, "")
+    remember(d, if on_spot { js.json.set(item, "inplace", .Bool(true)) } else { item })?
+    if (try measure(d, file)) is .Err(h) { std.sys.Stdio.eprintln("$file: not measured (${h.err.trim()}); bun run real-asset facts retries") }
+    (file, true)
+}
+
+/// Adds a clip to the list its tools read.
+priv fn note_clip(d: Desk, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let path = js.path.join(d.motion, "_tools/clips.json")
+    let clip = file[..file.len() - ".fbx".len()].clone()
+    let all = if is_there(path) { js.json.strs(read_json(path)?) } else { [] }
+    if all.contains(clip) { return }
+    all.push(clip)
+    all.sort()
+    files.write(path, json(all)) catch { e => fail unread(e) }
+}
+
+/// Measures what a clip does and keeps it.
+priv fn measure(d: Desk, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let found = measured(d, [file.clone()])?
+    if !found[0].why.is_empty() { fail broken(found[0].why) }
+    let _ = save_facts(d, found)?
+}
+
+/// What to know of a clip before it is placed.
+priv fn clip_notes(f: std.json.Value) -> Vec<str> {
+    if !js.json.truthy(f) { return [] }
+    let out: Vec<str> = ["clip: ${facts_line(f)}"]
+    if fact(f, "moves") == "in place" || is_pose(f) { return out }
+    if js.json.truthy(js.json.get(f, "loops")) {
+        out.push("a cue leg of D m takes about D / ${fact(f, "speed")} s (measured on Mixamo's own body; perform measures the pace on your person, and its warning names the exact time for a leg far off it)")
+    } else {
+        let far = (js.json.number(f, "speed") ?? 0.0) * (js.json.number(f, "seconds") ?? 0.0)
+        out.push("carries about ${js.fixed(far, 2)} m over ${fact(f, "seconds")} s (measured on Mixamo's own body; put the next cue where it lands — perform's warning prints the exact [x, z] on your person)")
+    }
+    out
+}
+
+priv fn get_mixamo(d: Desk, mut browser: Browser, id: str, wish: Wish) -> Got
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let folder = folder_name(wish.dir, "motion/mixamo")?
+    let dir = js.path.join(js.path.join(wish.film, "assets/public"), folder)
+    need_untracked(wish.film, dir, "Mixamo clips")?
+    let (file, new) = stock_mixamo(d, mut browser, id, wish.in_place)?
+    let held = js.json.get(book_of(d.motion)?, file)
+    let url = js.json.str(held, "url") ?? MIXAMO
+    let load_path = "$folder/$file"
+    check_slot(dir, file, load_path, url)?
+    let copied = copy_missing(js.path.join(d.motion, file), js.path.join(dir, file))?
+    let row = std.json.object()
+    row.push("title", .Str(js.json.str(held, "title") ?? file.clone()))
+    row.push("author", .Str("Mixamo"))
+    row.push("url", .Str(url))
+    row.push("license", .Str(MIXAMO_LICENSE.clone()))
+    row.push("licenseUrl", .Str(MIXAMO_LICENSE_URL.clone()))
+    row.push("inplace", .Bool(wish.in_place))
+    write_row(dir, file, row.finish())?
+    let facts = js.json.get(read_book(js.path.join(d.motion, "_tools/facts.json"))?, file)
+    let loops = js.json.truthy(js.json.get(facts, "loops"))
+    let once = if js.json.truthy(facts) && !loops && !is_pose(facts) { ", once: true" } else { "" }
+    let hint = if loops && fact(facts, "moves") == "in place" { "; moving along a path takes speed: <m/s> (or a travelling clip without --in-place)" } else { "" }
+    let notes: Vec<str> = ["films are kept out of git: the raw FBX must never be committed or shared"]
+    for note in clip_notes(facts) { notes.push(note.clone()) }
+    Got {
+        id: "mixamo:$id", kind: "motion", license: MIXAMO_LICENSE.clone(), files: ["assets/public/$load_path"], came: new || copied, notes
+        next: "in src/world.ts, perform(person, { act: { motion: await motionLibrary(\"$load_path\")$once } }, [{ t: 0, at: [x, z], act: \"act\" }, ...]).at(t) (real-actor/perform: a travelling clip walks the cue path at its own measured pace, no loop pop; a once clip plays one time and hands its turn and travel to the person$hint; the template prints its warnings as WARN lines on every render)", load_path
+    }
+}
+
+test "a clip is named by its title and its id" {
+    let id = "0123abcd-0000-0000-0000-000000000000"
+    assert clip_name("Old Man Walk!", id) == "Old_Man_Walk_0123abcd" && clip_name("(Walk)", id) == "Walk_0123abcd"
+}
+
+test "the book tells the two versions of a clip apart" {
+    let book = doc("{\"a.fbx\":{\"id\":\"x\"},\"b.fbx\":{\"id\":\"x\",\"inplace\":true}}")
+    assert clip_file(book, "x", false) == Option.Some("a.fbx") && clip_file(book, "x", true) == Option.Some("b.fbx") && clip_file(book, "y", false).is_none()
+}
+
+test "what a clip does decides the advice" {
+    let walk = doc("{\"seconds\":1.2,\"moves\":\"forward\",\"speed\":1.5,\"loops\":true,\"from\":\"standing\",\"to\":\"standing\"}")
+    assert clip_notes(walk)[1].starts_with("a cue leg of D m takes about D / 1.5 s ")
+    assert clip_notes(js.json.set(walk, "loops", .Bool(false)))[1].starts_with("carries about 1.80 m over 1.2 s ")
+    assert clip_notes(js.json.set(walk, "moves", .Str("in place"))).len() == 1 && clip_notes(.Null).is_empty()
+}

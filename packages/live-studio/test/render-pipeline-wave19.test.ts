@@ -12,7 +12,6 @@ import { streamSSE } from "hono/streaming";
 import { CameraLabEngine } from "../../camera-lab/src/engine/CameraLabEngine";
 import { createApi } from "../src/api.mjs";
 import { withSlot } from "../src/audio-process.mjs";
-import { closeStaleTailscaleRoutes as liteCloseStale } from "../src/lite.mjs";
 import { closeStaleTailscaleRoutes as liveCloseStale } from "../src/live.mjs";
 import { createFilmWorker } from "../src/page-film-worker.mjs";
 import { buildPage } from "../src/page.mjs";
@@ -91,9 +90,8 @@ const makeStubApi = (
   );
 
 describe("Wave-19 Fix 1: shared closeStaleTailscaleRoutes and live.mjs --stop stale-PID cleanup", () => {
-  test("tailscale-route exports closeStaleTailscaleRoutes shared by live.mjs and lite.mjs and filters by info.port", async () => {
+  test("tailscale-route exports closeStaleTailscaleRoutes to live.mjs and filters by info.port", async () => {
     expect(liveCloseStale).toBe(closeStaleTailscaleRoutes);
-    expect(liteCloseStale).toBe(closeStaleTailscaleRoutes);
     const closed: number[] = [];
     const status = {
       Web: {

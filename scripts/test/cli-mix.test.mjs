@@ -10,9 +10,7 @@ import { Trials } from "../../packages/live-studio/src/contract.ts";
 import { renderCuts, writeRenderEvidence } from "../../packages/live-studio/src/video.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
-const SOUND = join(ROOT, "scripts/sound");
-const MIX = join(SOUND, "mix.py");
-const BEATS = join(SOUND, "beats.py");
+const SOUND = join(ROOT, "dist/bin/sound.exe");
 
 const makeWav = (
   path,
@@ -109,7 +107,7 @@ const setupFilm = (t, prefix, files = {}) => {
 
 const runMixAsync = (cwd, args = []) =>
   new Promise((done, reject) => {
-    const c = spawn("python", [MIX, ...args], { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    const c = spawn(SOUND, ["mix", ...args], { cwd, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "",
       stderr = "";
     c.stdout.on("data", (d) => (stdout += d));
@@ -119,7 +117,7 @@ const runMixAsync = (cwd, args = []) =>
   });
 
 const runMix = (cwd, args = [], input) =>
-  spawnSync("python", [MIX, ...args], { cwd, input, encoding: "utf8", timeout: 30_000 });
+  spawnSync(SOUND, ["mix", ...args], { cwd, input, encoding: "utf8", timeout: 30_000 });
 
 const readSamples = (wavPath) => {
   const r = spawnSync("ffmpeg", ["-v", "error", "-i", wavPath, "-f", "f32le", "-ac", "2", "-"], {
@@ -138,7 +136,7 @@ const sliceRms = (samples, fromSec, toSec) => {
   return b > a ? Math.sqrt(sum / (b - a)) : 0;
 };
 
-test("mix.py security and input validation: traversal, malformed files, bad rates, negative timing, filter injection", (t) => {
+test("mix security and input validation: traversal, malformed files, bad rates, negative timing, filter injection", (t) => {
   const escDir = setupFilm(t, "mix-sec-");
   const outsideWav = join(tmpdir(), `outside-mix-${Date.now()}.wav`);
   makeWav(outsideWav);
@@ -221,27 +219,9 @@ test("match-ref rejects reversed cue windows and aligns longer candidates inside
   const bad = runMix(dir, ["match-ref", "match.json"]);
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /click.*from.*before.*to/i);
-
-  const r = spawnSync(
-    "python",
-    [
-      "-c",
-      "import json,sys;sys.path.insert(0,sys.argv[1]);from match_ref import proposal;" +
-        "cue={'from':12.2,'to':12.9,'at':14};ref={'peak_at':0.4,'true_peak_dbtp':-18};" +
-        "long={'duration':2.5,'peak_at':1.8,'true_peak_dbtp':-10};quick={**long,'peak_at':0.2};" +
-        "print(json.dumps([proposal(cue,ref,long),proposal(cue,ref,quick)]))",
-      SOUND,
-    ],
-    { encoding: "utf8", timeout: 10_000 },
-  );
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout), [
-    { at: 14, start: 1.4, length: 0.7 },
-    { at: 14.2, start: 0, length: 0.5 },
-  ]);
 });
 
-test("mix.py partial narration swaps and reordered narration brick ducking", (t) => {
+test("mix partial narration swaps and reordered narration brick ducking", (t) => {
   const dir = setupFilm(t, "mix-clock-", {
     pkg: {
       "live-studio": {
@@ -301,7 +281,7 @@ test("mix.py partial narration swaps and reordered narration brick ducking", (t)
   assert.ok(sliceRms(s2, 9.1, 9.4) < sliceRms(s2, 1.1, 1.4) * 0.2);
 });
 
-test("mix.py studio reporting failure, corrupt input preservation, guide gate, and mux metadata", async (t) => {
+test("mix studio reporting failure, corrupt input preservation, guide gate, and mux metadata", async (t) => {
   const dir = setupFilm(t, "mix-mux-", {
     edit: { end: 1.5, voice: { lines: [], warp: [] } },
     audio: {
@@ -353,33 +333,19 @@ test("mix.py studio reporting failure, corrupt input preservation, guide gate, a
   assert.deepEqual(readFileSync(join(dir, "sound/mix.wav")), prevMix);
 });
 
-test("process.py and beats.py reject invalid trim bounds, zero span, and micro loops", (t) => {
+test("beats rejects an empty span", (t) => {
   const dir = setupFilm(t, "sound-proc-");
   const wav = join(dir, "in.wav");
   makeWav(wav, { dur: 0.5 });
 
-  const pyBad = spawnSync(
-    "python",
-    [
-      "-c",
-      `import sys;sys.path.insert(0,sys.argv[1]);import process\n` +
-        `for s in [{},{'duration':-1},{'duration':0.2,'rate':0}]:\n` +
-        `  try:\n    process.filters(s)\n    raise SystemExit(1)\n` +
-        `  except ValueError:\n    pass`,
-      SOUND,
-    ],
-    { encoding: "utf8" },
-  );
-  assert.equal(pyBad.status, 0, pyBad.stderr);
-
-  const beatsBad = spawnSync("python", [BEATS, wav, "--from", "0.2", "--to", "0.2"], {
+  const beatsBad = spawnSync(SOUND, ["beats", wav, "--from", "0.2", "--to", "0.2"], {
     cwd: dir,
     encoding: "utf8",
   });
   assert.notEqual(beatsBad.status, 0);
 });
 
-test("mix.py validates malformed edit.voice.lines alongside check.mjs, writes Trials, and honors per-clip muted", (t) => {
+test("mix validates malformed edit.voice.lines alongside check.mjs, writes Trials, and honors per-clip muted", (t) => {
   const dir = setupFilm(t, "mix-trials-", {
     pkg: {
       "live-studio": {

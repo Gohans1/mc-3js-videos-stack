@@ -4,7 +4,8 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 
 import { disposeTree } from "../dispose";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
-import { download, range, requireStage, still, unknownControl } from "./common";
+import { requireStage } from "./common";
+import { download, range, still, unknownControl } from "./plain";
 
 const BALLS = [
   { color: 0xffffff, metalness: 1, roughness: 0.02 },
@@ -20,7 +21,7 @@ export const open: Opener = async (context) => {
   try {
     parsed = new HDRLoader().parse(data);
   } catch (error) {
-    throw new ViewerError(`this HDR cannot be read: ${(error as Error).message}`);
+    throw new ViewerError("This sky could not be read: the file may be damaged.", { cause: error });
   }
   const sky = new THREE.DataTexture(parsed.data, parsed.width, parsed.height, THREE.RGBAFormat, parsed.type);
   sky.mapping = THREE.EquirectangularReflectionMapping;

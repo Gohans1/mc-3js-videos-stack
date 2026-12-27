@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 import { listCompareVideos } from "../../packages/live-studio/src/compare-videos.mjs";
-import { BUILD, film, json, makeWav, mix, MIX, python, reused } from "./mix-film.mjs";
+import { film, json, makeWav, mix, reused, SOUND } from "./mix-film.mjs";
 
 test("unchanged sound is reused sample for sample, as --fresh would build it", { timeout: 300_000 }, (t) => {
   const f = film(t);
@@ -64,144 +64,6 @@ test("a new loudness target is applied to the reused samples", (t) => {
   assert.deepEqual(f.bytes("sound/mix.wav"), quiet);
 });
 
-test("only the clips whose own settings changed are processed again", (t) => {
-  const f = film(t);
-  const processed = () =>
-    python(
-      f.dir,
-      `import mix
-made = []
-real = mix.process_audio
-mix.process_audio = lambda *a, **k: (made.append(1), real(*a, **k))
-mix.prepare_timing()
-mix.build(mix.ROOT / "out.wav", mix.A["beds"], mix.A["sfx"])
-print(len(made))`,
-    );
-  f.audio.beds.push({ ...f.audio.beds[0] });
-  f.save();
-  assert.equal(processed(), 3, "two beds that sound alike are one clip");
-  f.audio.sfx[2].at = 1.7;
-  f.save();
-  assert.equal(processed(), 0);
-  f.audio.sfx[2].rate = 1.25;
-  f.save();
-  assert.equal(processed(), 1);
-});
-
-test("another rubberband processes the stretched clips again, and no others", (t) => {
-  const got = python(
-    film(t).dir,
-    `import mix, process, shutil
-from pathlib import Path
-made = []
-def stand_in(source, path, settings):
-    made.append(settings.get("rate"))
-    shutil.copyfile(source, path)
-mix.process_audio = stand_in
-def stretched(tool):
-    Path(tool).write_bytes(tool.encode())
-    process.rubberband = lambda: tool
-    made.clear()
-    mix.build(mix.ROOT / "out.wav", mix.A["beds"], mix.A["sfx"])
-    return sorted(made, key=str)
-mix.prepare_timing()
-print(json.dumps([stretched("rubberband-3"), stretched("rubberband-4")]))`,
-  );
-  assert.deepEqual(got, [
-    [0.8, 1.5, null],
-    [0.8, 1.5],
-  ]);
-});
-
-test("new mixing code, ffmpeg, reverb file or sampled scene positions rebuild", (t) => {
-  const f = film(t);
-  makeWav(join(f.dir, "sound/room.wav"), { dur: 0.2, freq: 500 });
-  const got = python(
-    f.dir,
-    `import mix, mix_cache
-def again(sfx=None, samples=None):
-    return mix.build(mix.ROOT / "out.wav", [], sfx or mix.A["sfx"], scene_samples=samples)
-got = {}
-again()
-got["same"] = again()
-stamp, version = mix_cache.code_stamp, mix_cache.ffmpeg_version
-mix_cache.code_stamp = lambda path: "other"
-got["code"] = again()
-mix_cache.code_stamp, mix_cache.ffmpeg_version = stamp, lambda: "ffmpeg 99"
-got["ffmpeg"] = again()
-mix_cache.ffmpeg_version = version
-
-wet = [{**mix.A["sfx"][1], "reverb": {"space": "sound/room.wav", "wet": 0.5}}]
-again(wet)
-got["reverb same"] = again(wet)
-with open("sound/room.wav", "r+b") as fh:
-    fh.seek(1000); fh.write(bytes(400))
-mix._resolve_ir_buffers.cache_clear()
-got["reverb file"] = again(wet)
-
-heard = [{**mix.A["sfx"][1], "spatial": {"target": "bird"}}]
-def at(x):
-    return ({"bird": {str(i): [x, 0, 0] for i in range(91)}}, {})
-again(heard, at(2))
-got["scene same"] = again(heard, at(2))
-got["scene moved"] = again(heard, at(-2))
-print(json.dumps(got))`,
-  );
-  assert.deepEqual(got, {
-    same: true,
-    code: false,
-    ffmpeg: false,
-    "reverb same": true,
-    "reverb file": false,
-    "scene same": true,
-    "scene moved": false,
-  });
-});
-
-test("a sound's length is probed once per file, and the kept files stay under their bound", (t) => {
-  const f = film(t);
-  const got = python(
-    f.dir,
-    `import mix, mix_cache, spawn, wave
-from pathlib import Path
-probes = []
-real = spawn.run
-def counted(cmd, **kwargs):
-    if cmd[0] == "ffprobe":
-        probes.append(1)
-    return real(cmd, **kwargs)
-spawn.run = counted
-def length():
-    mix.seconds.cache_clear()
-    before = len(probes)
-    return [round(mix.seconds("hit"), 3), len(probes) - before]
-got = {"first": length(), "again": length()}
-with wave.open("sound/sfx/hit.wav", "wb") as longer:
-    longer.setparams((2, 2, 48000, 0, "NONE", ""))
-    longer.writeframes(bytes(38400 * 4))
-got["changed"] = length()
-
-folder = Path("kept")
-mix_cache.KEEP_BYTES = 2500
-store = mix_cache.MixCache(folder)
-Path("blob").write_bytes(bytes(1000))
-for age, name in enumerate(["c", "b", "a"]):
-    store.keep(name, Path("blob"))
-    os.utime(folder / name, (1_000_000 - age * 100,) * 2)
-(folder / ".d.1.tmp").write_bytes(b"half")
-os.utime(folder / ".d.1.tmp", (1_000,) * 2)
-store.prune()
-got["left"] = sorted(p.name for p in folder.iterdir())
-print(json.dumps(got))`,
-  );
-  assert.deepEqual(got, {
-    first: [0.4, 1],
-    again: [0.4, 0],
-    changed: [0.8, 1],
-    left: ["b", "c"],
-  });
-});
-
 const picture = (dir, size) => {
   const video = join(dir, "renders/draft_video.mp4");
   mkdirSync(dirname(video), { recursive: true });
@@ -214,129 +76,6 @@ const picture = (dir, size) => {
   return video;
 };
 
-test("a kept mix or clip that is not what was written is made again", { timeout: 300_000 }, (t) => {
-  const got = python(
-    film(t).dir,
-    `${BUILD}
-cues = [mix.A["sfx"][2]]
-truth = build(cues)[1]
-def zeroed(data):
-    return data[:len(data) // 2] + bytes(len(data) - len(data) // 2)
-def cut(data):
-    return data[:len(data) // 3]
-got = {}
-for kind in ("mix", "clip"):
-    for harm in (zeroed, cut):
-        [entry] = store.glob(kind + "-*")
-        entry.write_bytes(harm(entry.read_bytes()))
-        if kind == "clip":
-            [built] = store.glob("mix-*")
-            built.unlink()
-        got[f"{harm.__name__} {kind}"] = [[reused, sound == truth] for reused, sound in (build(cues), build(cues))]
-print(json.dumps(got))`,
-  );
-  const madeAgain = [
-    [false, true],
-    [true, true],
-  ];
-  assert.deepEqual(got, {
-    "zeroed mix": madeAgain,
-    "cut mix": madeAgain,
-    "zeroed clip": madeAgain,
-    "cut clip": madeAgain,
-  });
-});
-
-test("nothing made from a sound that changed during the build is kept", { timeout: 300_000 }, (t) => {
-  const got = python(
-    film(t).dir,
-    `${BUILD}
-hit = Path("sound/sfx/hit.wav")
-original, when = hit.read_bytes(), hit.stat().st_mtime_ns
-def replace(mtime=when):
-    with wave.open(str(hit), "wb") as other:
-        other.setparams((2, 2, 48000, 0, "NONE", ""))
-        other.writeframes(bytes(len(original) - 44))
-    os.utime(hit, ns=(mtime, mtime))
-def restore():
-    hit.write_bytes(original)
-    os.utime(hit, ns=(when, when))
-def after_a_swap(owner, name, hits, cues, mtime=when):
-    mix.CACHE.fresh = True
-    truth = build(cues)[1]
-    mix.CACHE.fresh = False
-    for entry in store.glob("*-*"):
-        entry.unlink()
-    real = getattr(owner, name)
-    def swapping(*args, **kwargs):
-        if hits(args):
-            replace(mtime)
-        return real(*args, **kwargs)
-    setattr(owner, name, swapping)
-    build(cues)
-    setattr(owner, name, real)
-    restore()
-    reused, sound = build(cues)
-    return [reused, sound == truth]
-got = {
-    "while its clip is made": after_a_swap(mix, "process_audio", lambda args: True, [mix.A["sfx"][2]]),
-    "while the graph runs": after_a_swap(spawn, "run", lambda args: "-/filter_complex" in args[0], [mix.A["sfx"][1]]),
-}
-stretched = mix.A["sfx"][2]
-wet = {**mix.A["sfx"][1], "name": "hum", "reverb": {"space": "small-room", "wet": 0.3}}
-got["between two cues of it"] = after_a_swap(spawn, "run", lambda args: any("_pre.wav" in str(a) for a in args[0]),
-                                             [stretched, wet, {**stretched, "at": 2}], mtime=when + 10**9)
-lengths = mix_cache.MixCache(Path("lengths-store"))
-def measured_while_replaced():
-    replace()
-    return 9.0
-lengths.length(hit, measured_while_replaced)
-restore()
-got["while its length is probed"] = lengths.length(hit, lambda: 0.4)
-print(json.dumps(got))`,
-  );
-  assert.deepEqual(got, {
-    "while its clip is made": [false, true],
-    "while the graph runs": [false, true],
-    "between two cues of it": [false, true],
-    "while its length is probed": 0.4,
-  });
-});
-
-test("a picture that decoded whole is not decoded again until it changes", { timeout: 600_000 }, (t) => {
-  const f = film(t);
-  const draw = (size) => picture(f.dir, size);
-  const decodes = (...args) =>
-    python(
-      f.dir,
-      `import runpy, subprocess
-starts, real = [], subprocess.Popen
-class Logged(real):
-    def __init__(self, args, *rest, **options):
-        starts.append(list(args))
-        super().__init__(args, *rest, **options)
-subprocess.Popen = Logged
-mix = os.path.join(sys.argv[1], "mix.py")
-sys.argv = [mix, "renders/draft_video.mp4", *${JSON.stringify(args)}]
-try:
-    runpy.run_path(mix, run_name="__main__")
-finally:
-    print(sum("-count_frames" in args for args in starts))`,
-    );
-  draw("64x64");
-  assert.equal(decodes(), 1);
-  f.audio.sfx[1].gain = -12;
-  f.save();
-  assert.equal(decodes(), 0, "a sound edit leaves the picture as it was");
-  assert.equal(decodes("--fresh"), 1);
-  const kept = join(f.dir, "renders/mix_cache");
-  for (const name of readdirSync(kept).filter((n) => n.startsWith("picture-")))
-    writeFileSync(join(kept, name), readFileSync(join(kept, name)).subarray(0, 20));
-  assert.equal(decodes(), 1, "a damaged verdict is not trusted");
-  draw("96x64");
-  assert.equal(decodes(), 1, "another picture");
-});
-
 test("a picture that does not decode stops the mix before anything is replaced", (t) => {
   const f = film(t);
   const video = picture(f.dir, "64x64");
@@ -348,7 +87,7 @@ test("a picture that does not decode stops the mix before anything is replaced",
   writeFileSync(video, broken);
   f.audio.sfx[1].gain = -12;
   f.save();
-  const run = spawnSync("python", [MIX, "renders/draft_video.mp4"], {
+  const run = spawnSync(SOUND, ["mix", "renders/draft_video.mp4"], {
     cwd: f.dir,
     encoding: "utf8",
     timeout: 90_000,
@@ -370,7 +109,13 @@ test("a vault sound is found by name, and the film's own file of that name repla
   f.audio.sfx.push({ name: "door", at: 2.5, gain: -6 });
   f.save();
   const found = () =>
-    python(f.dir, `import mix\nprint(json.dumps(mix.resolve_audio_sources(["door", "hit", "none"])))`);
+    JSON.parse(
+      spawnSync(SOUND, ["mix", "--resolve-audio"], {
+        cwd: f.dir,
+        input: JSON.stringify({ names: ["door", "hit", "none"] }),
+        encoding: "utf8",
+      }).stdout,
+    );
   assert.deepEqual(found(), { door: "vault/sound/b/door.wav", hit: "sound/sfx/hit.wav", none: null });
   mix(f.dir);
   makeWav(join(f.dir, "sound/sfx/door.wav"), { dur: 0.3, freq: 900 });

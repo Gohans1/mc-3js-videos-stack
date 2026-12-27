@@ -4,6 +4,9 @@ namespace mc
 
 /// A program is made from these too.
 const SHARED: [str; 2] = ["workspace.blood", "package.lock"]
+/// The name of Blood Studio's stamp, and the folders beside its own packages that it is made from.
+const STUDIO_STAMP: str = "blood-studio"
+const STUDIO_PARTS: [str; 5] = ["app", "server", "cli", "web", "viewer"]
 
 priv struct Stamp {
     /// The program's package folder.
@@ -19,7 +22,7 @@ priv fn files_in(root: str, dir: str, mut out: Vec<str>) needs { std.sys.Fs } {
     let entries = try { std.sys.Fs.list(std.path.join(root, dir))? } catch { std.sys.IoError { .. } => return }
     for entry in entries {
         let path = "$dir/${entry.name}"
-        if entry.kind is .Dir { if entry.name != ".blood" { files_in(root, path, mut out) } } else if !entry.name.ends_with("_tests.blood") { out.push(path) }
+        if entry.kind is .Dir { if entry.name != ".blood" && entry.name != "node_modules" { files_in(root, path, mut out) } } else if !entry.name.ends_with("_tests.blood") { out.push(path) }
     }
 }
 
@@ -33,7 +36,7 @@ priv fn path_deps(manifest: str, dir: str) -> Vec<str> {
 
 /// The files `dir`'s program is built from, its libraries' included.
 priv fn sources(root: str, dir: str) -> Vec<str> needs { std.sys.Fs } {
-    let folders: Vec<str> = [dir.clone()]
+    let folders: Vec<str> = if dir == STUDIO { ["$STUDIO/$part" for part in STUDIO_PARTS] } else { [dir.clone()] }
     let i: u64 = 0
     while i < folders.len() {
         let here = folders[i].clone()

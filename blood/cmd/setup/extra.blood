@@ -1,0 +1,167 @@
+/// The part of the check about tools only some commands need.
+namespace setup
+
+priv fn extra(id: str, label: str, is_ok: bool, detail: str) -> Item {
+    Item { id: id.clone(), label: label.clone(), status: if is_ok { "ok" } else { "warn" }, detail: detail.clone(), is_extra: true }
+}
+
+/// A tool that is there or not: `<name> ready (<path>)`, or `without`.
+priv fn found_item(id: str, label: str, name: str, path: Option<str>, without: str) -> Item {
+    Item { path: .Some(or_null(path)), ..extra(id, label, path.is_some(), if path is .Some(at) { "$name ready ($at)" } else { without.clone() }) }
+}
+
+/// A tool whose version is told.
+priv fn tool_item(id: str, label: str, name: str, tool: Option<Tool>, without: str) -> Item {
+    let (path, version, detail) = if tool is .Some(t) { (Option.Some(t.path.clone()), t.version.clone(), "$name ${t.shown()}") } else { (Option<str>.None, Option<str>.None, without.clone()) }
+    Item { path: .Some(or_null(path)), version: .Some(or_null(version)), ..extra(id, label, tool.is_some(), detail) }
+}
+
+priv fn on_path(name: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } { std.sys.which(name, .AllowScripts) }
+
+priv fn first_there(paths: Vec<str>) -> Option<str> needs { std.sys.Fs } { for p in paths { if there(p) { return .Some(p.clone()) } }; .None }
+
+priv fn rhubarb(v: vault.Vault) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if named_by(v, "RHUBARB") is .Some(path) { return .Some(path) }
+    let tools = js.path.join(v.local, "tools")
+    for name in names_in(tools) {
+        if !std.text.lower(name).starts_with("rhubarb-lip-sync") { continue }
+        let exe = js.path.join(tools, "$name/rhubarb.exe")
+        if there(exe) { return .Some(exe) }
+    }
+    on_path("rhubarb")
+}
+
+/// The Python of the speech models, and whether it is the one of the old lab.
+priv fn asr_python(v: vault.Vault) -> (Option<str>, bool) needs { std.sys.Env, std.sys.Fs } {
+    if named_by(v, "ASR_PYTHON") is .Some(path) { return (.Some(path), false) }
+    let own = js.path.join(v.local, "tools/asr-venv/Scripts/python.exe")
+    if there(own) { return (.Some(own), false) }
+    let old = js.path.join(v.setting("THREEJS_LAB") ?? "E:/threejs_lab", "py/asr-venv/Scripts/python.exe")
+    if there(old) { (.Some(old), true) } else { (.None, false) }
+}
+
+/// Why Baku's settings are not safe on a card with 6 GB.
+priv fn baku_risks(path: str) -> Vec<str> needs { std.sys.Fs } {
+    if !there(path) { return ["missing host config"] }
+    let text = text_in(path).replace("\u{feff}", "")
+    let doc = std.json.Value.parse(text) catch { bad => return ["invalid JSON: ${bad.format()}"] }
+    let .Object { keys, .. } = doc else { return ["expected JSON object"] }
+    let out: Vec<str> = []
+    if doc.get_view("farm").is_some() { out.push("deprecated farm key present (omit farm from host config)") }
+    for name in ["gpu_slots", "max_gpu_sessions"] {
+        let n = js.json.number(doc, name)
+        if n == Option.Some(1.0) { continue }
+        let got = js.json.get(doc, name)
+        let shown = if n is .Some(x) { js.number(x) } else if got is .Null { "\"unset\"" } else { std.json.encode(got) }
+        out.push("$name=$shown (must be 1 for 6GB VRAM)")
+    }
+    let free = js.json.number(doc, "gpu_min_free_mib") ?? 0.0
+    if free < 768.0 { out.push("gpu_min_free_mib=${js.number(free)} (< 768 MiB headroom)") }
+    out
+}
+
+priv fn baku(v: vault.Vault) -> Option<Tool> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if named_by(v, "BAKU_BIN") is .Some(path) { return .Some(Tool { version: version_of(path), path }) }
+    let own = js.path.join(v.setting("LOCALAPPDATA") ?? js.path.join(home(), "AppData/Local"), "baku/current/bin/ba.exe")
+    let has_own = there(own)
+    if probe("ba") is .Some(tool) { return .Some(Tool { path: if has_own && std.text.lower(tool.path).ends_with(".cmd") { own } else { tool.path.clone() }, ..tool }) }
+    if has_own { .Some(Tool { version: version_of(own), path: own }) } else { .None }
+}
+
+priv fn baku_items(v: vault.Vault) -> Vec<Item> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let mend = "bun run setup:baku"
+    let tool = baku(v)
+    let (path, version, detail) = if tool is .Some(t) { (Option.Some(t.path.clone()), t.version.clone(), "ba ${t.shown()} (${t.path})") } else {
+        (Option<str>.None, Option<str>.None, "not installed (optional: run bun run setup:baku for Cycles UV2 lightmaps, sculpting, delighting)")
+    }
+    let config = if v.setting("BAKU_CONFIG") is .Some(set) { js.path.absolute(set) ?? set } else { js.path.join(v.setting("APPDATA") ?? js.path.join(home(), "AppData/Roaming"), "baku/config.json") }
+    let risks = baku_risks(config)
+    let runtime = v.setting("BAKU_RUNTIME_DIR") ?? js.path.join(home(), ".baku")
+    let is_long = runtime.len() > 80
+    let skill = "skills/baku/SKILL.md"
+    let gemini = js.path.join(home(), ".gemini/config/$skill")
+    let missing: Vec<str> = []
+    if !there(js.path.join(v.root, ".claude/$skill")) { missing.push("repo (.claude/skills/baku)") }
+    if !there(js.path.join(home(), ".claude/$skill")) { missing.push("Claude (~/.claude/skills/baku)") }
+    if !there(gemini) { missing.push("Antigravity (~/.gemini/config/skills/baku)") }
+    [
+        Item { path: .Some(or_null(path)), version: .Some(or_null(version)), fix: unless(tool.is_some(), mend), ..extra("baku", "Baku (ba CLI + headless Blender 5.3)", tool.is_some(), detail) }
+        Item {
+            path: .Some(.Str(config.clone())), fix: if tool.is_some() { unless(risks.is_empty(), "bun run baku init-config") } else { .None }
+            ..extra("baku-config", "Baku host config (RTX 2060 6GB safety)", risks.is_empty(), if risks.is_empty() { "safe ($config)" } else { "${std.text.join(risks, "; ")} ($config)" })
+        }
+        Item {
+            path: .Some(.Str(runtime.clone())), fix: unless(!is_long, mend)
+            ..extra("baku-runtime-path", "Baku runtime socket path (Winsock <= 80 bytes)", !is_long, if is_long {
+                "runtime dir $runtime is ${runtime.len()} UTF-8 bytes (> 80 risks Winsock 107-byte AF_UNIX truncation; run bun run setup:baku or set BAKU_RUNTIME_DIR=C:\\baku)"
+            } else { "$runtime (${runtime.len()} UTF-8 bytes)" })
+        }
+        Item {
+            path: .Some(.Str(gemini)), fix: unless(missing.is_empty(), mend)
+            ..extra("baku-skill", "Baku skills (repo + Claude + Antigravity)", missing.is_empty(), if missing.is_empty() { "skills synced (repo, ~/.claude/skills/baku, ~/.gemini/config/skills/baku)" } else {
+                "missing ${std.text.join(missing, ", ")} (run bun run setup:baku to sync)"
+            })
+        }
+    ]
+}
+
+/// `found`, or the usual place when the program is there.
+priv fn either(found: Option<str>, usual: str) -> Option<str> needs { std.sys.Fs } {
+    if found is .Some(path) { return .Some(path.clone()) }
+    if there(usual) { .Some(usual.clone()) } else { .None }
+}
+
+priv fn extra_items(v: vault.Vault) -> Vec<Item> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let me = home()
+    let listen = either(on_path("earshot"), js.path.join(me, ".local/bin/earshot.exe"))
+    let listen_home = either(named_by(v, "EARSHOT_HOME"), js.path.join(v.local, "tools/earshot-home-win"))
+    let listen_python = either(named_by(v, "EARSHOT_PYTHON"), js.path.join(me, ".local/share/earshot-venv/Scripts/python.exe"))
+    let (asr, is_old) = asr_python(v)
+    let asr_detail = if asr is .Some(path) { if is_old { "legacy E:/threejs_lab fallback active ($path); prefer vault/tools/asr-venv or ASR_PYTHON" } else { "asr-venv ready ($path)" } } else { "not installed (see INSTALL.md for Cohere Transcribe 2 Nano venv)" }
+    let agent = named_by(v, "AGENT_BROWSER_EXE")
+    if agent is .None { agent = either(on_path("agent-browser"), js.path.join(me, ".bun/bin/agent-browser.exe")) }
+    let glslang = either(on_path("glslangValidator"), js.path.join(me, "scoop/apps/glslang/current/bin/glslangValidator.exe"))
+    let stretch = named_by(v, "RUBBERBAND")
+    if stretch is .None { stretch = on_path("rubberband") }
+    if stretch is .None { stretch = rubberband(v) }
+    let (cmake, mingw) = (on_path("cmake").is_some(), on_path("mingw32-make").is_some() || on_path("gcc").is_some())
+    let (first, second) = program_folders()
+    let bash = first_there([js.path.join(first, "Git/bin/bash.exe"), js.path.join(second ?? first, "Git/bin/bash.exe")])
+    let is_utf8 = v.setting("PYTHONUTF8") == Option.Some("1")
+    let media = js.path.resolve(v.root, v.setting("MC_MEDIA_HOME") ?? js.path.join(v.local, "tools/media"))
+    let kits: Vec<str> = if read_json(js.path.join(v.root, "scripts/media/tools.json")) is .Object { keys, .. } { [keys.get(i).clone() for i in 0..keys.len()] } else { [] }
+    let have = kits.count { k => there(js.path.join(media, k)) }
+    let out: Vec<Item> = [
+        Item { path: .Some(or_null(listen)), ..extra("earshot", "earshot + EARSHOT_HOME + EARSHOT_PYTHON", listen.is_some() && listen_home.is_some(), "cli=${yes(listen.is_some())}, EARSHOT_HOME=${yes(listen_home.is_some())}, EARSHOT_PYTHON=${yes(listen_python.is_some())}") }
+        found_item("rhubarb", "Rhubarb Lip Sync (voice:lips)", "rhubarb", rhubarb(v), "not installed (download Rhubarb Lip Sync into vault/tools/ or set RHUBARB)")
+        found_item("rubberband", "Rubber Band (tempo/pitch stretch)", "rubberband", stretch, "not installed (optional for mix.py speed/pitch)")
+        Item { path: .Some(or_null(asr)), ..extra("asr-venv", "ASR venv (voice:align)", asr.is_some() && !is_old, asr_detail) }
+        tool_item("yt-dlp", "yt-dlp (reference / channel-dna)", "yt-dlp", probe("yt-dlp"), "not installed (scoop install yt-dlp)")
+        found_item("aria2c", "aria2c (Sonniss torrents)", "aria2c", on_path("aria2c"), "not installed (scoop install aria2)")
+        found_item("agent-browser", "agent-browser (aistudio web skill)", "agent-browser", agent, "not installed")
+        found_item("glslangValidator", "glslangValidator (shader check)", "glslangValidator", glslang, "not installed (optional: scoop install glslang)")
+        found_item("toktx", "toktx (KTX2 texture compression)", "toktx", on_path("toktx"), "not installed (optional: KTX-Software for real-asset compress --ktx2)")
+        extra("cmake-mingw", "cmake + MinGW (media caption build)", cmake && mingw, "cmake=${yes(cmake)}, mingw/gcc=${yes(mingw)}")
+        tool_item("node", "Node.js", "node", probe("node"), "not installed (optional: yt-dlp js runtime)")
+        found_item("git-bash", "Git Bash", "bash", bash, "Git Bash not found")
+        extra("PYTHONUTF8", "PYTHONUTF8=1 (Windows UTF-8 safety)", is_utf8, if is_utf8 { "PYTHONUTF8=1 set" } else { "unset (recommended: set PYTHONUTF8=1 on Windows for Vietnamese/UTF-8 Python logs)" })
+        Item { path: .Some(.Str(media)), ..extra("media-tools", "Optional media tools (vault/tools/media)", have > 0, "$have/${kits.len()} installed (install on demand via bun run media setup <tool>)") }
+    ]
+    out.append_move(baku_items(v))
+    out
+}
+
+test "Baku's settings are judged for a card with 6 GB" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("C:\\b")?
+        assert baku_risks("C:\\b\\config.json") == ["missing host config"]
+        std.sys.write_text("C:\\b\\config.json", "{\"gpu_slots\":1,\"max_gpu_sessions\":1,\"gpu_min_free_mib\":1024}")?
+        assert baku_risks("C:\\b\\config.json").is_empty()
+        std.sys.write_text("C:\\b\\config.json", "{\"farm\":{},\"gpu_slots\":2,\"gpu_min_free_mib\":512}")?
+        assert baku_risks("C:\\b\\config.json") == [
+            "deprecated farm key present (omit farm from host config)", "gpu_slots=2 (must be 1 for 6GB VRAM)", "max_gpu_sessions=\"unset\" (must be 1 for 6GB VRAM)", "gpu_min_free_mib=512 (< 768 MiB headroom)"
+        ]
+        std.sys.write_text("C:\\b\\config.json", "[]")?
+        assert baku_risks("C:\\b\\config.json") == ["expected JSON object"]
+    }
+}

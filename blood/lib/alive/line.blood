@@ -1,0 +1,175 @@
+/// Whether the server lives and can write. An open connection proves nothing: only a beat does.
+namespace alive
+
+/// How often a host calls `tick`.
+pub const TICK_MS: i64 = 1000
+/// A beat that took longer is given up.
+pub const ANSWER_WITHIN_MS: i64 = 2000
+/// Without a good beat for this long the server counts as gone.
+const LOST_AFTER_MS: i64 = 2500
+/// Ticks further apart than this mean that the page slept.
+const SLEPT_MS: i64 = 3000
+
+/// The server's answer to "are you there, and can you write?".
+@derive(std.Json, Eq)
+pub struct Beat {
+    pub ok: bool
+    /// Why it cannot write, in a person's words, as the end of a sentence: `the disk is full`.
+    pub why: str = ""
+}
+
+@derive(Copy, Eq, Show)
+pub enum State {
+    /// Asked and not answered yet: just opened, or just woken up.
+    Checking
+    Open
+    /// Nothing answers.
+    Lost
+    /// It answers, and cannot write.
+    Refusing
+}
+
+/// Times are milliseconds of the clock on the person's wall, so that `since` can be shown.
+pub struct Line {
+    pub state: alive.State = .Checking
+    pub now: i64 = 0
+    /// When the state began. For a lost server, when it was last heard.
+    pub since: i64 = 0
+    pub why: str = ""
+    priv heard: i64 = 0
+    priv asked: Option<i64> = .None
+    priv misses: u64 = 0
+}
+
+priv fn Line.enter(mut l: alive.Line, state: alive.State, since: i64) {
+    if l.state == state { return }
+    l.state = state
+    l.since = since
+}
+
+/// The second hand. True when a beat is to be asked for now.
+pub fn Line.tick(mut l: alive.Line, now: i64) -> bool {
+    if l.now == 0 || now < l.now || now - l.now > SLEPT_MS { return l.wake(now) }
+    l.now = now
+    if l.state == .Open && now - l.heard >= LOST_AFTER_MS { l.enter(.Lost, l.heard) }
+    if l.state == .Checking && now - l.since >= LOST_AFTER_MS { l.enter(.Lost, if l.heard == 0 { l.since } else { l.heard }) }
+    if l.asked is .Some(at) { if now - at < ANSWER_WITHIN_MS { return false } }
+    l.asked = .Some(now)
+    true
+}
+
+/// The page is seen again after it was hidden, frozen or asleep: what was known is out of date.
+pub fn Line.wake(mut l: alive.Line, now: i64) -> bool {
+    l.now = now
+    if l.state == .Open { l.enter(.Checking, now) }
+    if l.state == .Checking && l.since == 0 { l.since = now }
+    l.misses = 0
+    l.asked = .Some(now)
+    true
+}
+
+pub fn Line.heard(mut l: alive.Line, now: i64, beat: alive.Beat) {
+    l.now = now
+    l.heard = now
+    l.asked = .None
+    l.misses = 0
+    l.why = if beat.ok { "" } else { beat.why.clone() }
+    l.enter(if beat.ok { .Open } else { .Refusing }, now)
+}
+
+/// No answer. True when to ask once more at once: one lost packet is no dead server.
+pub fn Line.missed(mut l: alive.Line, now: i64) -> bool {
+    l.now = now
+    l.misses += 1
+    if l.misses == 1 && l.state != .Lost {
+        l.asked = .Some(now)
+        return true
+    }
+    l.asked = .None
+    l.enter(.Lost, if l.heard == 0 { now } else { l.heard })
+    false
+}
+
+/// A save came back with `why`: as good as a beat that says so.
+pub fn Line.refuse(mut l: alive.Line, why: str) {
+    l.why = why.clone()
+    l.enter(.Refusing, l.now)
+}
+
+priv fn two(n: i64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// `14:32` on the person's wall.
+pub fn clock(ms: i64) -> str {
+    let minutes = ms / 60_000 % 1440
+    "${two(minutes / 60)}:${two(minutes % 60)}"
+}
+
+/// `a few seconds`, `3 min`, `2 h 5 min`.
+pub fn lasting(ms: i64) -> str {
+    let minutes = ms / 60_000
+    if minutes < 1 { return "a few seconds" }
+    if minutes < 60 { return "$minutes min" }
+    if minutes % 60 == 0 { "${minutes / 60} h" } else { "${minutes / 60} h ${minutes % 60} min" }
+}
+
+test "an open server that stops answering is lost within three seconds, and since when is told" {
+    let l = Line {}
+    assert l.tick(100_000) && l.state == .Checking
+    l.heard(100_010, Beat { ok: true })
+    assert l.state == .Open
+    // Frozen: the connection stays open and nothing comes back.
+    assert l.tick(101_000)
+    assert !l.tick(102_000) && l.state == .Open
+    let _ = l.tick(103_000)
+    assert l.state == .Lost && l.since == 100_010
+}
+
+test "a server that is gone is lost at the second miss, and one lost packet is not" {
+    let l = Line {}
+    let _ = l.tick(100_000)
+    l.heard(100_010, Beat { ok: true })
+    assert l.tick(101_000)
+    assert l.missed(101_005) && l.state == .Open
+    l.heard(101_010, Beat { ok: true })
+    assert l.tick(102_000)
+    assert l.missed(102_005) && !l.missed(102_010)
+    assert l.state == .Lost
+    assert l.tick(103_000)
+    l.heard(103_010, Beat { ok: true })
+    assert l.state == .Open
+}
+
+test "a page that slept checks before anything is written" {
+    let l = Line {}
+    let _ = l.tick(100_000)
+    l.heard(100_010, Beat { ok: true })
+    // The timer stood still while the phone slept, and no event told so.
+    assert l.tick(900_000) && l.state == .Checking
+    l.heard(900_020, Beat { ok: true })
+    assert l.wake(950_000) && l.state == .Checking
+    assert !l.tick(951_000)
+    let _ = l.tick(952_000)
+    let _ = l.tick(953_000)
+    assert l.state == .Lost && l.since == 900_020
+}
+
+test "a clock set back asks again instead of trusting an old answer" {
+    let l = Line {}
+    let _ = l.tick(100_000)
+    l.heard(100_010, Beat { ok: true })
+    assert l.tick(50_000) && l.state == .Checking
+}
+
+test "a server that cannot write says why, from when it began" {
+    let l = Line {}
+    let _ = l.tick(100_000)
+    l.heard(100_010, Beat { ok: false, why: "the disk is full" })
+    l.heard(101_010, Beat { ok: false, why: "the disk is full" })
+    assert l.state == .Refusing && l.since == 100_010 && l.why == "the disk is full"
+}
+
+test "times read like a clock and a wait" {
+    assert clock(52_320_000) == "14:32" && clock(300_000) == "00:05"
+    assert lasting(20_000) == "a few seconds" && lasting(180_000) == "3 min"
+    assert lasting(7_500_000) == "2 h 5 min" && lasting(7_200_000) == "2 h"
+}

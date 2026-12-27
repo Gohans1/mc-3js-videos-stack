@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MC } from "./mc";
 
-const CLI = join(import.meta.dir, "../real-asset.ts");
 
 const dirs: string[] = [];
 const tempDir = (prefix: string) => {
@@ -20,7 +20,7 @@ const runCliAsync = async (args: string[], env: Record<string, string | undefine
   for (const [k, v] of Object.entries({ ...process.env, ...env })) {
     if (v !== undefined) merged[k] = v;
   }
-  const proc = Bun.spawn(["bun", CLI, ...args], { env: merged, stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn([MC, "real-asset", ...args], { env: merged, stdout: "pipe", stderr: "pipe" });
   const [stdout, stderr, exitCode] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),

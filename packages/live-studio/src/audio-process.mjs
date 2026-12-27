@@ -4,11 +4,11 @@ import { existsSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
+import { bloodProgram } from "./blood-program.mjs";
 import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
 
-const script = fileURLToPath(new URL("../../../scripts/sound/process.py", import.meta.url));
+const SOUND = bloodProgram("sound");
 const pending = new Map();
 const activeChildren = new Set();
 const activeTempDirs = new Set();
@@ -133,10 +133,7 @@ const sanitizeProcessError = (stderr, fallback) => {
 
 export const analyzeBeats = (source, settings, python) =>
   withSlot(async () => {
-    const beatScript = fileURLToPath(
-      new URL("../../../scripts/sound/beats.py", import.meta.url),
-    );
-    const { stdout } = await runTrackedExecFile(python, [beatScript, source], {
+    const { stdout } = await runTrackedExecFile(SOUND, ["beats", source, "--python", python], {
       input: JSON.stringify(settings),
       timeoutMs: 120_000,
       maxBuffer: 1024 * 1024,
@@ -146,8 +143,8 @@ export const analyzeBeats = (source, settings, python) =>
 
 const KEEP_BYTES = 1024 ** 3;
 const OPUS = ["-c:a", "libopus", "-b:a", "96k"];
-const keptPath = async (kept, source, settings, small, bits = 32, scriptPath = script) => {
-  const [src, dsp] = await Promise.all([stat(source), stat(scriptPath)]);
+const keptPath = async (kept, source, settings, small, bits = 32) => {
+  const [src, dsp] = await Promise.all([stat(source), stat(SOUND)]);
   const fmt = small ? OPUS : bits === 16 ? "s16" : "f32";
   const id = createHash("sha1")
     .update(JSON.stringify([source, src.size, src.mtimeMs, dsp.mtimeMs, settings, fmt]))
@@ -170,14 +167,13 @@ const prune = async (kept) => {
 export const renderAudio = (
   source,
   settings,
-  python,
-  { small = false, bits = 32, kept = null, scriptPath = script } = {},
+  { small = false, bits = 32, kept = null, command = [SOUND, "process"] } = {},
 ) => {
   const normBits = !small && bits === 16 ? 16 : 32;
-  const key = JSON.stringify([source, settings, small, normBits, scriptPath]);
+  const key = JSON.stringify([source, settings, small, normBits, command]);
   if (pending.has(key)) return pending.get(key);
   const job = (async () => {
-    const keep = kept ? await keptPath(kept, source, settings, small, normBits, scriptPath) : null;
+    const keep = kept ? await keptPath(kept, source, settings, small, normBits) : null;
     if (keep && existsSync(keep)) {
       try {
         return await readFile(keep);
@@ -194,9 +190,9 @@ export const renderAudio = (
       ensureExitHook();
       activeTempDirs.add(dir);
       try {
-        const args =
-          normBits === 16 ? [scriptPath, source, out, "--bits", "16"] : [scriptPath, source, out];
-        await runTrackedExecFile(python, args, {
+        const [program, ...lead] = command;
+        const args = [...lead, source, out, ...(normBits === 16 ? ["--bits", "16"] : [])];
+        await runTrackedExecFile(program, args, {
           input: JSON.stringify(settings),
           timeoutMs: 120_000,
           maxBuffer: 1024 * 1024,

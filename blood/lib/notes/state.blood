@@ -1,0 +1,301 @@
+/// Whose turn a note is, and the steps between.
+namespace notes
+
+@derive(Copy, Eq, Show)
+pub enum State {
+    /// The AI has to fix it.
+    Open
+    Fixing
+    /// Fixed; the creator looks whether it is right.
+    Check
+    /// The AI asked something and waits for the creator. On the disk it is a `check`.
+    Asking
+    Done
+}
+
+/// Why a change was not made. Nothing of it happened.
+@derive(Show)
+pub struct Refused { pub why: str }
+
+/// A fix with this score of the creator closes its note.
+pub const PASS: f64 = 9.0
+
+const REFERENCE: str = "this reference cue guides matching the source and cannot be marked fixed"
+
+/// Reviews with words of their own, as `(key, label)`.
+pub fn review_templates() -> Vec<(str, str)> {
+    [
+        ("closer-to-ref", "More like ref"), ("smoother-motion", "Smooth the movement"), ("match-framing", "Match the framing"),
+        ("adjust-focus", "Adjust focus / blur"), ("refine-expression", "Refine the expression"), ("transition-timing", "Fix the transition timing")
+    ]
+}
+
+/// The label of `key` in a list of pairs, or nothing.
+pub fn label_of(pairs: Vec<(str, str)>, key: str) -> str {
+    for pair in pairs { if pair.0 == key { return pair.1.clone() } }
+    ""
+}
+
+priv fn last_fix(row: std.json.Value) -> std.json.Value {
+    let fixes = js.json.list(js.json.get(row, "fixes"))
+    if fixes.is_empty() { .Null } else { fixes[fixes.len() - 1].clone() }
+}
+
+pub fn state_of(row: std.json.Value) -> notes.State {
+    match js.json.text(row, "state") {
+        "open" => .Open
+        "fixing" => .Fixing
+        "check" => if js.json.truthy(js.json.get(last_fix(row), "ask")) { .Asking } else { .Check }
+        "done" => .Done
+        _ => if js.json.truthy(js.json.get(row, "done")) { .Done } else { .Open }
+    }
+}
+
+/// `done` tells programs that know nothing else to leave the note alone.
+priv fn turned(row: std.json.Value, state: notes.State) -> std.json.Value {
+    let name = match state { .Open => "open", .Fixing => "fixing", .Check | .Asking => "check", .Done => "done" }
+    let out = js.json.set(js.json.set(row, "state", .Str(name.clone())), "done", .Bool(name == "check" || name == "done"))
+    if state == .Fixing { out } else { js.json.without(out, ["claimedAt"]) }
+}
+
+priv fn added(row: std.json.Value, key: str, item: std.json.Value) -> std.json.Value {
+    let all = js.json.list(js.json.get(row, key))
+    all.push(item.clone())
+    js.json.set(row, key, js.json.array(all))
+}
+
+/// `{ text, at }`
+priv fn said(text: str, at: str) -> std.json.Value {
+    let out = std.json.object()
+    out.push("text", .Str(text.clone()))
+    out.push("at", .Str(at.clone()))
+    out.finish()
+}
+
+/// Milliseconds since 1970 of a time as the notes write it.
+pub fn moment(at: str) -> Option<i64> {
+    match try std.time.parse_rfc3339(at) { .Ok(t) => .Some(t.ns / 1000000), .Err(_) => .None }
+}
+
+priv fn is_score(v: std.json.Value, least: f64) -> bool {
+    let .Number(n) = v else { return false }
+    let x = std.num.parse_f64(n.text) ?? -1.0
+    x.floor() == x && x >= least && x <= 10.0
+}
+
+/// Why `fix` cannot be handed in now; empty when it can.
+pub fn fix_issue(row: std.json.Value, fix: std.json.Value) -> str {
+    if js.json.text(row, "purpose") == "reference" { return REFERENCE }
+    let ask = js.json.truthy(js.json.get(fix, "ask"))
+    let rating = js.json.get(fix, "rating")
+    let rated = js.json.has(fix, "rating")
+    let state = state_of(row)
+    if js.json.truthy(js.json.get(fix, "amend")) {
+        if ask { return "cannot amend a fix as an AI question" }
+        if rated && !is_score(rating, 0.0) { return "the AI self-score must be a whole number from 0 to 10" }
+        if state != .Check && state != .Asking { return "only a fix waiting for the creator's check can be amended" }
+        if state == .Asking || last_fix(row) is .Null { return "no pending fix to amend" }
+        return ""
+    }
+    if ask {
+        if rated { return "an AI question takes no self-score" }
+        if (js.json.str(fix, "what") ?? "").trim().is_empty() { return "a question needs words" }
+    } else {
+        if !rated { return "a fix needs an AI self-score (use --rating 0–10)" }
+        if !is_score(rating, 0.0) { return "the AI self-score must be a whole number from 0 to 10" }
+    }
+    let claimed = js.json.str(row, "claimedAt")
+    if state == .Done { return "this note is done, closed by the creator: it is yours again only when they reopen it" }
+    if state == .Asking { return "this note waits for the creator's answer to your question: it is yours again when they answer" }
+    if state == .Check {
+        if ask { return "this note's fix waits for the creator's check: ask if they reopen it" }
+    } else if !ask && (state != .Fixing || moment(claimed.clone() ?? "").is_none()) { return "claim this note first (bun run note claim ID)" }
+    if js.json.str(fix, "claimedAt") is .Some(at) && claimed != .Some(at.clone()) { return "this note's claim changed; read it again" }
+    ""
+}
+
+/// Three numbers of a camera's place.
+priv fn place(v: std.json.Value) -> Option<std.json.Value> {
+    let all = js.json.list(v)
+    if all.len() < 3 { return .None }
+    for i in 0..3 { if !(all[i] is .Number(_)) { return .None } }
+    .Some(js.json.array(all.slice(0, 3)))
+}
+
+/// Where the camera stood for the proof; what makes no sense is left out.
+priv fn camera(cam: std.json.Value) -> std.json.Value {
+    let .Some(p) = place(js.json.get(cam, "p")) else { return .Null }
+    let .Some(l) = place(js.json.get(cam, "l")) else { return .Null }
+    let out = std.json.object()
+    out.push("p", p)
+    out.push("l", l)
+    if js.json.number(cam, "fov") is .Some(x) && x >= 0.1 && x <= 179.0 { out.push("fov", js.json.of(js.rounded(x, 2))) }
+    if js.json.number(cam, "roll") is .Some(x) && x.abs() <= std.f64.PI + 0.0001 { out.push("roll", js.json.of(js.round(x * 10000.0) / 10000.0)) }
+    if js.json.number(cam, "wave") is .Some(x) && x >= 0.0 { out.push("wave", js.json.of(js.rounded(x, 3))) }
+    out.finish()
+}
+
+priv fn with_fix(row: std.json.Value, fix: std.json.Value, at: str) -> std.json.Value {
+    let out = std.json.object()
+    let ask = js.json.truthy(js.json.get(fix, "ask"))
+    out.push("what", .Str(js.json.str(fix, "what") ?? ""))
+    out.push("at", .Str(at.clone()))
+    for key in ["rating", "checkpoint"] { if js.json.has(fix, key) { out.push(key, js.json.get(fix, key)) } }
+    if ask { out.push("ask", .Bool(true)) }
+    let claimed = js.json.str(row, "claimedAt") ?? ""
+    if !ask && state_of(row) == .Fixing && moment(claimed) is .Some(from) && moment(at) is .Some(to) {
+        let work = std.json.object()
+        work.push("startedAt", .Str(claimed.clone()))
+        work.push("elapsedMs", js.json.of(std.num.max(to - from, 0)))
+        out.push("work", work.finish())
+    }
+    for key in ["after", "noAfterReason"] {
+        let text = (js.json.str(fix, key) ?? "").trim()
+        if !text.is_empty() { out.push(key, .Str(text)) }
+    }
+    if js.json.number(fix, "t") is .Some(t) && t >= 0.0 { out.push("t", js.json.of(js.rounded(t, 3))) }
+    let cam = camera(js.json.get(fix, "cam"))
+    if !(cam is .Null) { out.push("cam", cam) }
+    turned(added(row, "fixes", out.finish()), .Check)
+}
+
+/// Another try at the fix that waits: what is not said again stays as it was, and the time worked
+/// on it goes along.
+priv fn with_better_fix(row: std.json.Value, fix: std.json.Value, at: str) -> std.json.Value {
+    let before = last_fix(row)
+    let whole = std.json.object()
+    let what = js.json.text(fix, "what")
+    whole.push("what", .Str(if what.is_empty() { js.json.text(before, "what") } else { what }))
+    for key in ["rating", "checkpoint"] {
+        let from = if js.json.has(fix, key) { fix.clone() } else { before.clone() }
+        if js.json.has(from, key) { whole.push(key, js.json.get(from, key)) }
+    }
+    let (after, reason) = ((js.json.str(fix, "after") ?? "").trim(), (js.json.str(fix, "noAfterReason") ?? "").trim())
+    let proof = if after.is_empty() && reason.is_empty() { (js.json.str(before, "after") ?? "", js.json.str(before, "noAfterReason") ?? "") } else { (after, reason) }
+    whole.push("after", .Str(proof.0.clone()))
+    whole.push("noAfterReason", .Str(proof.1.clone()))
+    let t = js.json.number(fix, "t") ?? -1.0
+    let from = if t >= 0.0 { fix.clone() } else { before.clone() }
+    if js.json.has(from, "t") { whole.push("t", js.json.get(from, "t")) }
+    let cam = js.json.get(fix, "cam")
+    whole.push("cam", if camera(cam) is .Null { js.json.get(before, "cam") } else { cam })
+    let out = with_fix(row, whole.finish(), at)
+    let work = js.json.get(before, "work")
+    if work is .Null { return out }
+    let fixes = js.json.list(js.json.get(out, "fixes"))
+    let last = fixes.len() - 1
+    fixes[last] = js.json.set(fixes[last], "work", work)
+    fixes[last - 1] = js.json.without(fixes[last - 1], ["work"])
+    js.json.set(out, "fixes", js.json.array(fixes))
+}
+
+priv fn reviewed(row: std.json.Value, review: std.json.Value, at: str) -> std.json.Value fails { notes.Refused } {
+    let of_fix = js.json.str(review, "fixAt") ?? ""
+    if of_fix.is_empty() { fail Refused { why: "review needs the timestamp of the fix being scored" } }
+    let score = js.json.get(review, "rating")
+    if !is_score(score, 1.0) { fail Refused { why: "review takes a whole score from 1 to 10" } }
+    let template = js.json.get(review, "template")
+    let label = notes.label_of(review_templates(), js.json.text(review, "template"))
+    if js.json.has(review, "template") && label.is_empty() { fail Refused { why: "review template is unknown" } }
+    let words = js.json.get(review, "text")
+    if js.json.has(review, "text") && !(words is .Str(_)) { fail Refused { why: "review feedback must be text" } }
+
+    let fixes = js.json.list(js.json.get(row, "fixes"))
+    if js.json.text(row, "state") != "check" || fixes.is_empty() { fail Refused { why: "no fix is waiting for a review" } }
+    let last = fixes.len() - 1
+    if js.json.text(fixes[last], "at") != of_fix { fail Refused { why: "this fix changed; review the latest version" } }
+    if state_of(row) == .Asking { fail Refused { why: "the AI asked a question here: answer it instead" } }
+
+    let text = js.json.text(review, "text").trim()
+    let kept = std.json.object()
+    kept.push("rating", score.clone())
+    kept.push("at", .Str(at.clone()))
+    if !label.is_empty() { kept.push("template", template) }
+    if !text.is_empty() { kept.push("text", .Str(text.clone())) }
+    fixes[last] = js.json.set(fixes[last], "review", kept.finish())
+    let out = js.json.set(row, "fixes", js.json.array(fixes))
+    if (js.json.number(review, "rating") ?? 0.0) >= PASS { return js.json.set(turned(out, .Done), "approved", .Str(at.clone())) }
+    let words = "Review: ${js.json.shown(score)}/10.${if label.is_empty() { "" } else { " $label." }}${if text.is_empty() { "" } else { " $text" }}"
+    turned(added(out, "asks", said(words, at)), .Open)
+}
+
+/// Every step, by its key in a change: the note as it is afterwards. `at` is now.
+pub fn change(row: std.json.Value, change: std.json.Value, at: str) -> std.json.Value fails { notes.Refused } {
+    let keys = [pair.0.clone() for pair in js.json.entries(change)]
+    let step = if keys.len() == 1 { keys[0].clone() } else { "" }
+    let value = js.json.get(change, step)
+    let state = state_of(row)
+    let reference = js.json.text(row, "purpose") == "reference"
+    let on = value is .Bool(true)
+    match step {
+        "claim" => {
+            if !on { fail Refused { why: "claim must be true" } }
+            if reference { fail Refused { why: "a reference cue cannot be claimed for repair" } }
+            if state == .Fixing { fail Refused { why: "this note is already being fixed" } }
+            if state != .Open { fail Refused { why: "only an open note can be claimed" } }
+            turned(js.json.set(row, "claimedAt", .Str(at.clone())), .Fixing)
+        }
+        "release" => {
+            if !on { fail Refused { why: "release must be true" } }
+            if state != .Fixing { fail Refused { why: "this note has no active claim" } }
+            turned(row, .Open)
+        }
+        "fix" => {
+            let why = fix_issue(row, value)
+            if !why.is_empty() { fail Refused { why } }
+            if js.json.truthy(js.json.get(value, "amend")) { with_better_fix(row, value, at) } else { with_fix(row, value, at) }
+        }
+        "done" => {
+            if !js.json.truthy(value) { return turned(row, .Open) }
+            if state == .Done { return row.clone() }
+            if reference { fail Refused { why: REFERENCE } }
+            if state == .Check || state == .Asking { fail Refused { why: "this note waits for the creator's check or answer" } }
+            let fix = std.json.object()
+            fix.push("what", .Str("marked done"))
+            with_fix(row, fix.finish(), at)
+        }
+        "approve" => {
+            if state == .Asking { fail Refused { why: "the AI asked a question here: answer it (again) instead" } }
+            if state != .Check { fail Refused { why: "nothing to approve: the AI has not answered this note" } }
+            turned(js.json.set(row, "approved", .Str(at.clone())), .Done)
+        }
+        "review" => reviewed(row, value, at)?
+        "again" => {
+            let words = if value is .Str(text) { text.clone() } else { "" }
+            if words.trim().is_empty() { fail Refused { why: "again takes the creator's words" } }
+            turned(added(row, "asks", said(words, at)), .Open)
+        }
+        "text" => {
+            let .Str(words) = value else { fail Refused { why: "text takes the note's new words" } }
+            let out = row.clone()
+            if js.json.str(row, "text") != .Some(words.clone()) {
+                let before = std.json.object()
+                before.push("at", .Str(at.clone()))
+                before.push("was", js.json.get(row, "text"))
+                out = added(row, "edits", before.finish())
+            }
+            turned(js.json.set(out, "text", .Str(words.clone())), .Open)
+        }
+        "remember" => {
+            if value is .Null { return js.json.without(row, ["remember"]) }
+            let scope = if value is .Str(text) { text.clone() } else { "" }
+            if scope != "film" && scope != "all" { fail Refused { why: "remember takes \"film\", \"all\" or null" } }
+            let kept = std.json.object()
+            kept.push("scope", .Str(scope))
+            kept.push("at", .Str(at.clone()))
+            js.json.set(row, "remember", kept.finish())
+        }
+        "learned" => {
+            let scope = js.json.get(js.json.get(row, "remember"), "scope")
+            if scope is .Null { fail Refused { why: "the creator never asked to remember this note" } }
+            let what = js.json.str(value, "what") ?? ""
+            if what.trim().is_empty() { fail Refused { why: "learned says what was kept and where" } }
+            let kept = std.json.object()
+            kept.push("what", .Str(what))
+            kept.push("scope", scope)
+            kept.push("at", .Str(at.clone()))
+            js.json.set(row, "learned", kept.finish())
+        }
+        _ => fail Refused { why: "one of claim, release, fix, done, approve, review, again, text, remember, learned, got ${std.text.join(keys, ", ")}" }
+    }
+}

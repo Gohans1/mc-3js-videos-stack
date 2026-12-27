@@ -1,0 +1,137 @@
+/// The Foley catalogue of a sound library, a Python package with its own models: this checks its configuration, gives it
+/// the verified model files and keeps what it answers.
+namespace media
+
+const FOLEY_HELP: str = """
+    bun run media foley index|search|status|describe [value] --config FILE [--limit 20] [--workers 1]
+    Foley optional alpha sound catalog: index, search, status, describe.
+    Use --config with native Foley TOML: explicit [library] root and [storage] data_dir.
+    Paths follow the invoking directory, as in the native CLI; absolute paths are clearer.
+    For this PC use [models] enabled=true, device="cpu", clap=["htsat-unfused"].
+    Index defaults to 20 analyses/one worker; its scan may cover the complete selected root.
+    SQLite progress and caches survive interruption; rerun index to resume.
+    First CLAP use downloads an upstream pinned model; media is never uploaded.
+    CLI --out is an evidence parent, --minutes bounds the job (default 5).
+    Search similarity is not confidence; catalog license fields do not grant media rights.
+      value        quoted search phrase, or asset ID/relative path
+      --dry-run    check and print the plan only
+    """
+
+const TOML: str = "import json,sys,tomllib; print(json.dumps(tomllib.loads(open(sys.argv[1],encoding='utf-8').read()),default=str))"
+
+priv struct FoleyAsk { action: str, value: Option<str>, config: str, settings: std.json.Value, library: str, storage: str, limit: u64, workers: u64 }
+
+priv fn path_in(settings: std.json.Value, table: str, key: str) -> str needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    if !js.json.get(settings, table).is_object() { fail args.wrong("--config has no [$table]") }
+    let path = text(js.json.get(settings, table), key).trim().clone()
+    if path.is_empty() { fail args.wrong("library.root and storage.data_dir must be explicit nonempty paths") }
+    js.path.absolute(path)?
+}
+
+priv fn foley_ask(argv: Vec<str>) -> FoleyAsk needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let g = args.read(args.Rules { help: FOLEY_HELP, options: ["--config FILE", "--limit N", "--workers N", "--dry-run"], words: .Some(2) }, argv)?
+    let action = g.words.get_cloned(0) ?? ""
+    if !["index", "search", "status", "describe"].any({ s => s == action }) { fail args.wrong("foley takes index, search, status or describe") }
+    let .Some(file) = g.value("--config") else { fail args.wrong("foley needs --config FILE") }
+    let config = js.path.absolute(file)?
+    let said = try { std.text.from_utf8_lossy(ffmpeg.run("python", ["-c", TOML, config.clone()], 15)?.out) } catch { f => fail args.wrong(f.last_line(f.text())) }
+    let settings = std.json.Value.parse(said) ?? std.json.Value.Null
+    let library = path_in(settings, "library", "root")?
+    let storage = path_in(settings, "storage", "data_dir")?
+    if !files.is_folder(library) || storage == library || files.is_under(library, storage) { fail args.wrong("library.root must exist; storage.data_dir must be outside it") }
+    let (limit, workers) = try { (count(g, "--limit", 20)?, count(g, "--workers", 1)?) } catch { _ => fail args.wrong("--limit and --workers must be positive") }
+    let value = g.words.get_cloned(1)
+    let takes_value = action == "search" || action == "describe"
+    if takes_value && (value ?? "").trim().is_empty() { fail args.wrong("search/describe requires a nonempty value") }
+    if !takes_value && value.is_some() { fail args.wrong("index/status takes no value") }
+    FoleyAsk { action, value, config, settings, library, storage, limit, workers }
+}
+
+priv fn foley_plan(argv: Vec<str>) -> Plan needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let a = foley_ask(argv)?
+    Plan { about: Doc.of([
+        ("action", .Str(a.action)), ("value", some_str(a.value)), ("config", .Str(a.config)), ("library", .Str(a.library)), ("storage", .Str(a.storage)), ("limit", whole(a.limit)), ("workers", whole(a.workers))
+    ]) }
+}
+
+/// Puts the pinned sound-class model where Foley looks for it, unless another one is there.
+priv fn give_models(t: Tool, storage: str) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, std.sys.IoError } {
+    let given: Vec<(str, std.json.Value)> = []
+    for asset in js.json.list(js.json.get(t.about, "assets")) {
+        let (path, sha) = (text(asset, "path"), text(asset, "sha256"))
+        if !path.starts_with("models/panns/") { continue }
+        let kept = t.at(path)
+        if !files.is_file(kept) || digest(kept)? != sha { fail Fault { why: "verified PANNs cache missing; run media setup foley" } }
+        let target = js.path.resolve(storage, path)
+        if files.exists(target) { if digest(target)? != sha { fail Fault { why: "existing PANNs cache differs; retained: $target" } } } else {
+            std.sys.Fs.make_dir_all(js.path.parent(target))?
+            let part = "$target.pending"
+            defer files.remove_quiet(part)
+            let _ = std.sys.Fs.copy_file(kept, part)?
+            files.rename(part, target)?
+        }
+        given.push((js.path.name(path), .Str(sha)))
+    }
+    object(given)
+}
+
+priv fn foley(root: str, t: Tool, argv: Vec<str>, mut k: Keep)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, std.sys.IoError }
+{
+    let a = foley_ask(argv)?
+    k.report.set("configSha256", .Str(digest(a.config)?))
+    k.save()?
+    let _ = std.sys.Fs.copy_file(a.config, k.at("configuration.toml"))?
+    let is_enabled = js.json.get(js.json.get(a.settings, "models"), "enabled")
+    if a.action == "index" && (is_enabled.is_null() || js.json.truthy(is_enabled)) { k.report.set("pannsCache", give_models(t, a.storage)?) }
+    let env = try {
+        proc.env_with(std.sys.EnvPatch.new().set("HF_HOME", t.at("models/hf"))?.set("OMP_NUM_THREADS", "2")?.set("MKL_NUM_THREADS", "2")?.set("TOKENIZERS_PARALLELISM", "false")?)?
+    } catch { _ => fail Fault { why: "the environment is not UTF-8" } }
+    let base: Vec<str> = [t.python(), "-m", "foley.cli", "--config", a.config.clone()]
+    let words = base.clone()
+    words.push(a.action.clone())
+    if a.value is .Some(value) { words.push(value.clone()) }
+    if a.action == "index" || a.action == "search" { words.append_move(["--limit", "${a.limit}"]) }
+    if a.action == "index" { words.append_move(["--workers", "${a.workers}"]) }
+    if a.action == "search" { words.push("--json") }
+    let seconds = std.num.max(1, (std.num.parse_f64(std.sys.Env.var("MC_MEDIA_TIMEOUT_SECONDS") ?? "") ?? 300.0).to_u64())
+    // Foley reads relative paths of its configuration from the folder it is started in, so it starts in the user's.
+    foley_run(words, k.at("native.stdout.txt"), env, seconds)?
+    k.report.set("command", strings(words))
+    if a.action != "index" { k.report.set("data", read_json(k.at("native.stdout.txt"))?); return }
+    base.push("status")
+    foley_run(base, k.at("catalog-status.json"), env, std.num.min(seconds, 60))?
+    k.report.set("catalog", read_json(k.at("catalog-status.json"))?)
+    k.report.set("completion", .Str("native index completed; inspect pending/error/model stage counts in catalog"))
+}
+
+priv fn foley_run(words: Vec<str>, out: str, env: Vec<str>, seconds: u64) needs { std.sys.Process } fails { Fault, std.sys.IoError } {
+    let cmd = std.sys.command(words[0])
+    cmd.args = words[1..].to_vec()
+    cmd.env = .Some(env.clone())
+    cmd.stdout = .File { path: out.clone() }
+    cmd.stderr = .Inherit
+    cmd.timeout_ns = seconds * 1000000000
+    let done = std.sys.Process.run_status(cmd)?
+    if !(done.status is .Code { code: 0 }) { fail Fault { why: "Command '${py.list(words)}' returned non-zero exit status ${proc.exit_code(done.status)}." } }
+}
+
+/// Whether `foley index` refuses this configuration for a reason that says `why`.
+priv fn is_refused(config: str, toml: str, why: str, limit: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    std.sys.write_text(config, toml) ?? ()
+    try { let _ = foley_plan(["index", "--config", config.clone(), "--limit", limit.clone()])?; false } catch { args.Halt { code, err, .. } => code == 2 && err.contains(why), _ => false }
+}
+
+test "a library needs its root and a store outside it, and limits above zero" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("media-foley-")?
+        defer dir.close_quiet()
+        let root = js.path.resolve(dir.path(), "")
+        let config = js.path.resolve(root, "foley.toml")
+        let own = "[library]\nroot=${std.json.encode(root)}\n[storage]\ndata_dir="
+        assert is_refused(config, "", "library", "20") && is_refused(config, "[library]\nroot=\".\"", "storage", "20") && is_refused(config, "$own\"\"", "nonempty paths", "20")
+        assert is_refused(config, "$own${std.json.encode("$root-cache")}", "positive", "0") && is_refused(config, "$own${std.json.encode("$root\\in")}", "outside", "20")
+        std.sys.write_text(config, "$own${std.json.encode("$root-cache")}\n")?
+        assert text(foley_plan(["status", "--config", config])?.about.v, "storage") == "$root-cache"
+    }
+}

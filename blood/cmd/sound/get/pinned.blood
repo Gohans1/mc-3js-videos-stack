@@ -1,0 +1,103 @@
+/// Sounds of Freesound picked beforehand: what a film without a list of its own gets, and the sweeteners.
+namespace sound
+
+/// A sound to fetch.
+pub struct Pinned {
+    name: str
+    /// Freesound's number of it.
+    id: u64
+    /// Only its first seconds.
+    keep: Option<f64>
+    /// It lies under the film, so it stays stereo and keeps its silence.
+    bed: bool
+    music: bool
+    purpose: str
+    role: Option<str>
+}
+
+priv fn pin(name: str, id: u64, keep: Option<f64>, purpose: str) -> Pinned {
+    let music = name.starts_with("bgm_")
+    let bed = music || name.starts_with("hum_") || ["room_hum", "cctv_hiss", "lamp_flicker", "heartbeat", "dig_papers"].any({ s => s == name })
+    Pinned { name: name.clone(), id, keep, bed, music, purpose: purpose.clone(), role: .None }
+}
+
+/// What a film without `sound/sfx_list.json` gets.
+pub fn film_pins() -> Vec<Pinned> {
+    [
+        pin("room_hum", 671455, .Some(30.0), "the cold lamp's electric hum under the whole cell (Bedroom Room Tone Electric Lamp Hum)")
+        pin("cctv_hiss", 443339, .Some(5.0), "the CCTV feed's faint recording hiss, cut dead at the cut to the clean lens (TAPE HISS)")
+        pin("cut_pop", 674713, .None, "the hiss cutting out at 00:03.5 (Turning Off Microphone)")
+        pin("rustle_hand", 320144, .None, "his right hand twitching on the mattress at 00:02.8 (Blanket Movement 6)")
+        pin("rustle_head", 556711, .Some(1.6), "his collar on the mattress as his head turns at 00:06.6 (Rustling fabric)")
+        pin("breath", 707832, .None, "the short breath in as his eyes open at 00:03.7 (IN-BREATHS; the mix keeps the first breath)")
+        pin("hum_lowfreq", 72091, .None, "room hum option: a plain low-frequency hum (Low Frequency Humming Noise)")
+        pin("hum_fluorescent", 784208, .None, "room hum option: old fluorescent tubes in a quiet room (1950s Flourescent Bathroom Lights)")
+        pin("hum_backrooms", 626096, .None, "room hum option: a buzzing fluorescent backrooms tone (Backrooms Ambience)")
+        pin("pop_flick", 448394, .None, "cut pop option: a fuse switch flicked off (Fuze Switch Flick)")
+        pin("pop_flashlight", 758910, .None, "cut pop option: a flashlight clicked off (Flashlight Off)")
+        pin("bed_creak", 444389, .None, "the bed frame as he pushes himself up (Bed creak)")
+        pin("steps", 366111, .None, "his bare feet on the stone floor (Indoor Footsteps)")
+        pin("steps_stone", 813622, .None, "footsteps option: harder steps on stone (Footsteps - Stone, Rock, Concrete, Cement)")
+        pin("door_touch", 337853, .None, "his hand along the steel door's seam (metal-touch)")
+        pin("button_click", 257357, .None, "the stone button by the door, pressed again and again (Button click)")
+        pin("button_push", 635915, .None, "button option: a heavier push (Button Push)")
+        pin("door_kick", 209772, .None, "his kick on the steel door (Metal Boom)")
+        pin("door_kick_wood", 411694, .None, "door kick option: a drier thud (DoorKick2)")
+        pin("chair_drag", 186437, .None, "the chair dragged on the stone (chair dragged)")
+        pin("chair_drag_concrete", 871017, .None, "chair drag option: on concrete in a bare room (dragging chair on concrete floor)")
+        pin("chair_creak", 175410, .None, "the chair taking his weight (Moaning Chair)")
+        pin("typing", 644842, .None, "his first try at the old keyboard (Old Keyboard Typing 8)")
+        pin("typing_fast", 677658, .None, "the second try, hammered in (Fast Typing)")
+        pin("typing_fast_short", 813214, .None, "fast typing option (Very_Fast_Typing_Short)")
+        pin("key_enter", 627647, .None, "Enter (Enter Key Press Mechanical Keyboard)")
+        pin("denied", 419023, .None, "the terminal's ACCESS DENIED (acess denied buzz)")
+        pin("denied_soft", 67454, .None, "ACCESS DENIED option: a softer low beep (negativebeep)")
+        pin("slam", 529396, .None, "both fists slammed on the keyboard (thump_thud_slam_fist_heavy)")
+        pin("slam_table", 787456, .None, "slam option: a hand slapped on a table (hand_on_table)")
+        pin("keys_rattle", 368025, .None, "the keyboard rattling as it is knocked askew (keyboard bang)")
+        pin("sigh", 215380, .None, "his breath out as he slumps (male sigh)")
+        pin("cabinet_rustle", 211246, .None, "something stirring among the papers inside the cabinet (PageRustle)")
+        pin("cabinet_rustle_crumple", 272015, .None, "cabinet rustle option: paper crumpled inside (Crumpling Paper)")
+        pin("drawer_creak", 752216, .None, "the drawer eased open (Sliding Squeaking Drawer Soft Opening)")
+        pin("drawer_yank", 185838, .None, "the metal drawer jerked open, things shifting inside (Metal drawer with objects inside)")
+        pin("drawer_shut", 50735, .None, "the drawer kneed shut (Kitchen Drawer Close 3)")
+        pin("drawer_out", 643502, .None, "the drawer pulled off its slides (Steel Drawer Open & Close)")
+        pin("set_down", 500283, .None, "the emptied drawer set down on the stone (Box Falling Down)")
+        pin("squeak", 288941, .None, "the silverfish's squeal as it leaps (rat-squeak)")
+        pin("squeak_rat", 536753, .None, "silverfish option: a rat's chitter (Rat.ogg)")
+        pin("paper_burst", 389437, .None, "pages blown out of the drawer (Papers Tossed into Air; falling 1)")
+        pin("gasp", 344407, .None, "his gasp at the burst (Male Gasp 1)")
+        pin("fall", 346695, .None, "he falls back onto the floor (Body fall_01)")
+        pin("panting", 543243, .None, "his panting on the floor (vocals panting)")
+        pin("paper_grab", 767489, .None, "a page picked up (Paper Grab)")
+        pin("paper_lay", 464302, .None, "the pages laid on the desk (PaperSlide)")
+        pin("page_turn", 136778, .None, "a page moved to the aside pile (Page Turn)")
+        pin("paper_sweep", 389441, .None, "the pages swept off the desk (Paper Throw Into Air; 3)")
+        pin("dig_papers", 389440, .None, "papers flung out while he digs (Papers Flapping; Intense)")
+        pin("zap", 582631, .None, "the lamp dropping out (Long Crackle 04)")
+        pin("arrival", 541029, .None, "a page out of nowhere: a very low thud (Very low frequency impact)")
+        pin("lamp_flicker", 484157, .None, "the dying tube's flicker under section 1.2 (fluorescent light flickering 1)")
+        pin("heartbeat", 249716, .None, "his heartbeat at the empty slot (SLOW HEARTBEAT)")
+        pin("bgm_thriller", 157133, .Some(115.0), "BGM: slow dark thriller ambience (Thriller Ambient)")
+        pin("bgm_museum", 726368, .Some(115.0), "BGM option: dark ambient (Street Museum (Dark Ambient BGM))")
+        pin("bgm_drone", 332246, .None, "BGM option: a plain drone (Drone - 15.12.2015)")
+        pin("bgm_suspense", 387223, .None, "BGM option: orchestral suspense (Orchestral Suspense Loop 1)")
+    ]
+}
+
+priv fn sweet(name: str, id: u64, role: str, purpose: str) -> Pinned {
+    Pinned { name: name.clone(), id, keep: .None, bed: false, music: false, purpose: purpose.clone(), role: .Some(role.clone()) }
+}
+
+/// The sounds that sweeten a cut, which every film shares.
+pub fn sweeteners() -> Vec<Pinned> {
+    [
+        sweet("sweet_riser", 685256, "riser", "a short riser that stops dead on the cut (Riser sound effect short)")
+        sweet("sweet_swell", 110218, "riser", "a reversed crash swelling into the cut (reverse crash)")
+        sweet("sweet_whoosh", 243400, "whoosh", "a whoosh across the cut, loudest on it (woosh)")
+        sweet("sweet_whoosh_short", 60013, "whoosh", "a quick whoosh for a fast cut (Whoosh)")
+        sweet("sweet_impact", 430977, "impact", "a big hit on the new shot's first frame, ringing out over 4 s (Big impact)")
+        sweet("sweet_impact_low", 430978, "impact", "a lower, softer hit (Low impact)")
+        sweet("sweet_downlifter", 482146, "downlifter", "a sweep falling away after the cut (downlifter 2)")
+    ]
+}

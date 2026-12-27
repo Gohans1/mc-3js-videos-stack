@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Document } from "@gltf-transform/core";
 import * as THREE from "three";
 
-import { optimizeCastDocument } from "../../../scripts/real-cast";
+import { optimizeCastDocument } from "../../../scripts/real-cast/person";
 import { dullScalp, groomHair } from "../src/hair";
 import { dressPerson, splitStaticMorphMesh } from "../src/person";
 import { swapHead } from "../src/wardrobe";

@@ -25,14 +25,6 @@
           "p95": 15424.431,
           "max": 15701.283,
           "mean": 12336.563
-        },
-        "liteMs": {
-          "n": 3,
-          "min": 673.536,
-          "p50": 1206.544,
-          "p95": 3532.081,
-          "max": 3790.474,
-          "mean": 1890.185
         }
       },
       "build": {
@@ -100,45 +92,6 @@
             "jsWireKB": 1307.52,
             "cssWireKB": 46.61,
             "apiWireKB": 434.43,
-            "mediaWireKB": 0,
-            "errorCount": 0
-          }
-        },
-        "lite": {
-          "wireKB": {
-            "n": 3,
-            "min": 529.29,
-            "p50": 577.04,
-            "p95": 661.091,
-            "max": 670.43,
-            "mean": 592.253
-          },
-          "appAndApiWireKB": {
-            "n": 3,
-            "min": 529.29,
-            "p50": 529.29,
-            "p95": 529.578,
-            "max": 529.61,
-            "mean": 529.397
-          },
-          "requests": {
-            "n": 3,
-            "min": 8,
-            "p50": 13,
-            "p95": 27.4,
-            "max": 29,
-            "mean": 16.667
-          },
-          "breakdown": {
-            "requestCount": 13,
-            "apiCount": 9,
-            "wireKB": 577.04,
-            "appAndApiWireKB": 529.61,
-            "mediaAndAssetsWireKB": 47.44,
-            "htmlWireKB": 3.86,
-            "jsWireKB": 195.23,
-            "cssWireKB": 19.58,
-            "apiWireKB": 310.94,
             "mediaWireKB": 0,
             "errorCount": 0
           }
@@ -368,53 +321,6 @@
               "p95": 9.153,
               "max": 13.452,
               "mean": 3.341
-            },
-            "etag304Rate": 0
-          }
-        },
-        "lite": {
-          "/api/film.json": {
-            "status": 200,
-            "encoding": "identity",
-            "wireKB": 1.12,
-            "coldMs": 6.784,
-            "warmMs": {
-              "n": 15,
-              "min": 0.472,
-              "p50": 0.559,
-              "p95": 4.416,
-              "max": 12.717,
-              "mean": 1.389
-            },
-            "etag304Rate": 0
-          },
-          "/api/notes": {
-            "status": 200,
-            "encoding": "identity",
-            "wireKB": 303.51,
-            "coldMs": 30.215,
-            "warmMs": {
-              "n": 15,
-              "min": 4.705,
-              "p50": 8.595,
-              "p95": 44.95,
-              "max": 55.946,
-              "mean": 16.644
-            },
-            "etag304Rate": 1
-          },
-          "/api/compare-videos": {
-            "status": 200,
-            "encoding": "identity",
-            "wireKB": 0.56,
-            "coldMs": 6.759,
-            "warmMs": {
-              "n": 15,
-              "min": 3.721,
-              "p50": 4.012,
-              "p95": 4.698,
-              "max": 4.745,
-              "mean": 4.111
             },
             "etag304Rate": 0
           }
@@ -666,72 +572,6 @@
           "mean": 38.027
         },
         "consoleErrorCount": 0
-      },
-      "lite": {
-        "coldTtiMs": {
-          "n": 3,
-          "min": 2216.072,
-          "p50": 2451.553,
-          "p95": 2907.117,
-          "max": 2957.735,
-          "mean": 2541.787
-        },
-        "coldTbtMs": {
-          "n": 3,
-          "min": 1531,
-          "p50": 1722,
-          "p95": 1745.4,
-          "max": 1748,
-          "mean": 1667
-        },
-        "domNodes": {
-          "n": 3,
-          "min": 46672,
-          "p50": 47455,
-          "p95": 48237.1,
-          "max": 48324,
-          "mean": 47483.667
-        },
-        "allNotesDomNodes": {
-          "n": 3,
-          "min": 91067,
-          "p50": 91258,
-          "p95": 91276,
-          "max": 91278,
-          "mean": 91201
-        },
-        "filterTabSwitchMs": {
-          "n": 9,
-          "min": 214.665,
-          "p50": 380.457,
-          "p95": 1957.679,
-          "max": 2119.804,
-          "mean": 802.343
-        },
-        "filterTabSwitchTaskMs": {
-          "n": 9,
-          "min": 195.134,
-          "p50": 341.434,
-          "p95": 1895.667,
-          "max": 2012.963,
-          "mean": 774.304
-        },
-        "scrubStepMs": {
-          "n": 90,
-          "min": 4.514,
-          "p50": 25.379,
-          "p95": 101.09,
-          "max": 161.113,
-          "mean": 35.596
-        },
-        "scrubTaskMsPerStep": {
-          "n": 3,
-          "min": 3.559,
-          "p50": 5.734,
-          "p95": 6.44,
-          "max": 6.518,
-          "mean": 5.27
-        }
       }
     },
     "stage": {

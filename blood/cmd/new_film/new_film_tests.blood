@@ -1,0 +1,148 @@
+/// The command in small repositories of its own.
+namespace new_film
+
+priv fn put(root: str, file: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = js.path.resolve(root, file)
+    std.sys.Fs.make_dir_all(js.path.parent(path))?
+    std.sys.write_text(path, text)?
+}
+
+priv fn link(from: str, to: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(js.path.parent(to))?
+    let cmd = std.sys.command("cmd")
+    cmd.args = ["/d", "/c", "mklink", "/J", to.clone(), from.clone()]
+    assert std.sys.Process.run_status(cmd)?.status is .Code { code: 0 }
+}
+
+const STUDIO_LINE: str = "bun node_modules/live-studio/src/live.mjs"
+
+/// A repository with this checkout's `init.mjs`, one template and no film.
+priv fn repository(root: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let own = js.path.resolve(repo.root() ?? "", ".")
+    let init = "packages/live-studio/init.mjs"
+    put(root, "package.json", "{\"name\":\"fixture-root\",\"private\":true,\"workspaces\":[\"packages/*\",\"films/*\"],\"scripts\":{\"real-asset\":\"bun real-asset.ts\"}}")?
+    put(root, "packages/live-studio/package.json", "{\"name\":\"live-studio\",\"type\":\"module\"}")?
+    let _ = std.sys.Fs.copy_file(js.path.resolve(own, init), js.path.resolve(root, init))?
+    copy_tree(js.path.resolve(own, "packages/live-studio/demo"), js.path.resolve(root, "packages/live-studio/demo"))?
+    link(js.path.resolve(own, "packages/live-studio/src"), js.path.resolve(root, "packages/live-studio/src"))?
+    std.sys.Fs.make_dir_all(js.path.resolve(root, "films"))?
+    put(root, "$TEMPLATE/package.json", "{\"name\":\"__NAME__\",\"type\":\"module\",\"dependencies\":{\"live-studio\":\"workspace:*\"},\"scripts\":{\"studio\":\"$STUDIO_LINE __PORT__\"},\"live-studio\":{\"template\":\"real-film\",\"camTimeline\":\"src/timeline/cam.json\",\"liveLanes\":true}}")?
+    for file in ["src/scene.ts", "src/edit.ts", "sound.py", ".gitignore"] { put(root, "$TEMPLATE/$file", "")? }
+    put(root, "$TEMPLATE/src/edit.json", "{}")?
+    put(root, "$TEMPLATE/CAPABILITIES.md", "# sentinel atlas\n")?
+    for left in ["node_modules/stale.txt", "renders/old.jpg", "src/__pycache__/nested.pyc", ".studio/state.json"] { put(root, "$TEMPLATE/$left", "skip")? }
+}
+
+/// The exit code and everything the command says.
+priv fn run(root: str, line: str) -> (u8, str)
+    needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio }
+{
+    try { (0u8, answer(root, line.split(" "))?) } catch {
+        args.Halt { code, out, err } => (code, "$out$err"),
+        std.sys.IoError { kind, path } => (99u8, "$path: $kind"),
+    }
+}
+
+priv fn doc(root: str, file: str) -> std.json.Value needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    std.json.Value.parse(files.read(js.path.resolve(root, file))?)?
+}
+
+test "wrong words and taken ports or names end before a file is made" {
+    provide { std.sys.Host, proc.Kernel } {
+        let box = std.r#test.TempDir.with_prefix("new-film-refused-")?
+        defer box.close_quiet()
+        let root = js.path.resolve(box.path(), "")
+        repository(root)?
+        put(root, "$STARTERS/plaza/src/edit.json", "{\"place\":\"plaza\"}")?
+        put(root, "films/old/package.json", "{\"name\":\"different-name\",\"scripts\":{\"studio\":\"$STUDIO_LINE 65535\"}}")?
+        let cases: Vec<(str, str)> = [
+            ("bad-ratio --ratio 4:3", "--ratio takes 16:9 or 9:16, got \"4:3\"\n")
+            ("dup --ratio 4:3 --ratio 9:16", "--ratio was passed more than once; pass it once: --ratio 16:9|9:16\n")
+            ("lost-vid --world nowhere", "--world takes plaza, got \"nowhere\"\n")
+            ("bad-tpl --template film", "unknown option --template: this command takes --ratio RATIO, --world PLACE (--help for everything)\n")
+            ("fresh 80", "the studio port is a number from 1024 to 65535, got 80\n")
+            ("fresh 47x", "the studio port is a number from 1024 to 65535, got 47x\n")
+            ("fresh 65535", "studio port 65535 is already assigned to a film: bun run new-film fresh <unused port from 1024 to 65535>\n")
+            ("fresh", "studio port 65536 exceeds 65535: bun run new-film fresh <unused port from 1024 to 65535>\n")
+        ]
+        for name in ["live-studio", "different-name", "fixture-root"] {
+            cases.push((name.clone(), "workspace package \"$name\" exists already; choose another film name.\nnext: bun run new-film <different-name> [port]\n"))
+        }
+        for name in ["Big", "con", "com1", "lpt9", "a_b", "á"] {
+            cases.push((name.clone(), "\"$name\" is no film name: lowercase letters, digits and dashes, no Windows device names, as cave-escape: bun run new-film <name> [studio port] [--ratio 16:9|9:16]\n"))
+        }
+        for c in cases {
+            assert run(root, c.0) == (2u8, c.1.clone())
+            assert names_in(js.path.resolve(root, "films")) == ["old"]
+        }
+        let said = try { let _ = answer(root, [])?; "" } catch { args.Halt { err, .. } => err, _ => ? }
+        assert said.starts_with("which name?: bun run new-film <name>")
+    }
+}
+
+test "a film is copied without leavings, numbered, installed, and never made twice" {
+    provide { std.sys.Host, proc.Kernel } {
+        let box = std.r#test.TempDir.with_prefix("new-film-made-")?
+        defer box.close_quiet()
+        let root = js.path.resolve(box.path(), "")
+        repository(root)?
+        let (code, said) = run(root, "short-vid 47925 --ratio 9:16")
+        assert code == 0
+        assert said.contains("films/short-vid created from templates/real-film, dependencies installed (studio port 47925, ratio 9:16).")
+        assert said.contains("bun run studio:lite --detach")
+        let made = doc(root, "films/short-vid/package.json")?
+        assert js.json.str(made, "name") == Option.Some("short-vid")
+        assert js.json.str(js.json.get(made, "scripts"), "studio") == Option.Some("$STUDIO_LINE 47925")
+        let studio = js.json.get(made, "live-studio")
+        assert js.stringify(studio, 0)? == "{\"template\":\"real-film\",\"camTimeline\":\"src/timeline/cam.json\",\"liveLanes\":true,\"ratio\":\"9:16\"}"
+        let film = js.path.resolve(root, "films/short-vid")
+        assert files.read("$film\\CAPABILITIES.md")? == "# sentinel atlas\n"
+        for left in ["node_modules/stale.txt", "renders/old.jpg", "src/__pycache__/nested.pyc", ".studio/state.json"] { assert !is_there(js.path.resolve(film, left)) }
+        assert is_there("$film\\assets\\public")
+        assert js.path.posix(std.sys.Fs.resolve("$film\\node_modules\\live-studio")?) == js.path.posix(std.sys.Fs.resolve(js.path.resolve(root, "packages/live-studio"))?)
+
+        let (twice, why) = run(root, "short-vid")
+        assert twice == 1 && why.starts_with("films/short-vid exists already; it was not changed.")
+        std.sys.write_text("$film\\.live_hosts", "custom.tail.ts.net\n")?
+        let (next, told) = run(root, "wide-vid --ratio 16:9")
+        assert next == 0 && told.contains("studio port 47926, ratio 16:9")
+        assert files.read(js.path.resolve(root, "films/wide-vid/.live_hosts"))? == "custom.tail.ts.net\n"
+    }
+}
+
+test "a place is laid over the template and its files are asked for, and a failed step keeps the film" {
+    provide { std.sys.Host, proc.Kernel } {
+        let box = std.r#test.TempDir.with_prefix("new-film-place-")?
+        defer box.close_quiet()
+        let root = js.path.resolve(box.path(), "")
+        repository(root)?
+        put(root, "$STARTERS/plaza/src/edit.json", "{\"place\":\"plaza\"}")?
+        put(root, "real-asset.ts", "await Bun.write(\"installed.json\", JSON.stringify(process.argv.slice(2)));")?
+        let (code, said) = run(root, "plaza-vid 47931 --world plaza")
+        assert code == 0 && said.contains("created from templates/real-film inside film-worlds/plaza, dependencies installed (studio port 47931).")
+        assert files.read(js.path.resolve(root, "films/plaza-vid/src/edit.json"))? == "{\"place\":\"plaza\"}"
+        let asked: Vec<str> = ["pack", "install", "plaza", "--film", js.path.resolve(root, "films/plaza-vid")]
+        assert files.read(js.path.resolve(root, "installed.json"))? == js.stringify(asked, 0)?
+        put(root, "real-asset.ts", "process.exit(3);")?
+        let (failed, why) = run(root, "sad-vid 47932 --world plaza")
+        assert failed == 1 && why.contains(" failed in $root. Film kept; fix the error.\nnext: bun packages/live-studio/init.mjs films/sad-vid\n")
+        assert is_there(js.path.resolve(root, "films/sad-vid/package.json"))
+    }
+}
+
+test "only a plain host name of Tailscale is written down" {
+    assert tailnet_name("{\"Self\":{\"DNSName\":\"Studio-PC.tail123.ts.net.\"}}") == Option.Some("studio-pc.tail123.ts.net")
+    for bad in ["   ", "foo/bar", "a;rm", ".leading.ts.net", "bad..host", "host\\nline2"] { assert tailnet_name("{\"Self\":{\"DNSName\":\"$bad\"}}") is .None }
+    for odd in ["{not json", "", "{\"Self\":{\"DNSName\":7}}", "[]"] { assert tailnet_name(odd) is .None }
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("new-film-hosts-")?
+        defer box.close_quiet()
+        seed_hosts([], box.path(), { => "{\"Self\":{\"DNSName\":\"Gohans-Box.tailabc.ts.net.\"}}" })?
+        assert files.read("${box.path()}/.live_hosts")? == "gohans-box.tailabc.ts.net\n"
+    }
+}
+
+test "the port is read from the studio line alone" {
+    assert port_in("$STUDIO_LINE 47920 --open") == Option.Some(47920)
+    assert port_in(STUDIO_LINE) is .None && port_in("../../dist/bin/mc.exe studio") is .None
+}

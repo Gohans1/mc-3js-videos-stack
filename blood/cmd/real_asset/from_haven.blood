@@ -1,0 +1,408 @@
+/// Models, surfaces and skies of Poly Haven.
+namespace real_asset
+
+/// What to know of an asset, from its site or from the shelf's catalogue.
+pub struct Plan {
+    kind: str
+    res: str
+    title: str
+    author: str
+    categories: Vec<str>
+    tags: Vec<str> = []
+    size: Option<str>
+    polygons: Option<f64>
+    tile: Option<Tile>
+    pieces: Vec<Piece>
+}
+
+/// The path of an address.
+priv fn path_of(url: str) -> str {
+    let at = (url.find("://") ?? 0) + 3
+    let rest = url[std.num.min(at, url.len())..]
+    let path = rest[rest.find("/") ?? rest.len()..]
+    let end = std.num.min(path.find("?") ?? path.len(), path.find("#") ?? path.len())
+    path[..end].clone()
+}
+
+priv fn last_part(path: str) -> str { let parts = path.split("/"); parts[parts.len() - 1].clone() }
+
+priv fn from_haven(file: std.json.Value, rel: str) -> Piece {
+    let url = js.json.str(file, "url") ?? ""
+    Piece { rel: rel.clone(), size: js.json.whole(file, "size"), key: "polyhaven${path_of(url)}", url }
+}
+
+/// A name and what stands for it.
+priv fn put_pair(mut pairs: Vec<(str, str)>, name: str, value: str) {
+    for i in 0..pairs.len() { if pairs[i].0 == name { pairs[i].1 = value.clone(); return } }
+    pairs.push((name.clone(), value.clone()))
+}
+
+/// The maps of a texture, as the film's names for them and the site's.
+priv fn texture_maps(offered: std.json.Value) -> Vec<(str, str)> fails { args.Halt } {
+    let keys = [pair.0.clone() for pair in js.json.entries(offered)]
+    let out: Vec<(str, str)> = []
+    let _ = colour_map(offered)?
+    if keys.contains("Diffuse") { out.push(("diff", "Diffuse")) } else {
+        for key in keys {
+            if !is_numbered_colour(key) { continue }
+            let i = key.len()
+            while i > 0 && std.text.is_ascii_digit(key.byte(i - 1)) { i -= 1 }
+            put_pair(mut out, "col_${key[i..]}", key)
+        }
+    }
+    for (name, key) in [("nor_gl", "nor_gl"), ("arm", "arm"), ("disp", "Displacement")] { if keys.contains(key) { out.push((name.clone(), key.clone())) } }
+    if !keys.contains("arm") { for (name, key) in [("rough", "Rough"), ("ao", "AO")] { if keys.contains(key) { out.push((name.clone(), key.clone())) } } }
+    out
+}
+
+/// `_alpha_2k.png` and the like at the end of a name.
+priv fn is_alpha(name: str) -> bool fails { args.Halt } { finds(name, "(?i)_(?:alpha|opacity)(?:_\\d+k)?\\.(?:png|jpg|jpeg)$$")? }
+
+/// Cut-outs Poly Haven offers beside a model that does not name them.
+priv fn alpha_pieces(offered: std.json.Value, want: str, held: Vec<Piece>) -> Vec<Piece> fails { args.Halt } {
+    let known: Set<str> = Set.new()
+    for p in held { known.insert(std.text.lower(last_part(p.rel))) }
+    let out: Vec<Piece> = []
+    for (key, sizes) in js.json.entries(offered) {
+        if !finds(key, "(?i)(?:^|_)(?:alpha|opacity)$$")? { continue }
+        let order: Vec<str> = []
+        let i = res_rank(want)
+        while i > 0 { i -= 1; order.push(RESOLUTIONS[i].clone()) }
+        for (res, _) in js.json.entries(sizes) { order.push(res.clone()) }
+        let found = std.json.Value.Null
+        for res in order {
+            for format in ["png", "jpg"] {
+                let one = js.json.get(js.json.get(sizes, res), format)
+                if found is .Null && js.json.str(one, "url").is_some() { found = one }
+            }
+        }
+        if found is .Null { continue }
+        let name = last_part(js.json.str(found, "url") ?? "")
+        if known.insert(std.text.lower(name)) { out.push(from_haven(found, "textures/$name")) }
+    }
+    out
+}
+
+/// The name in the film of a texture's file on the shelf.
+priv fn texture_file(kept: str, id: str, name: str) -> str fails { args.Halt } {
+    let file = last_part(kept)
+    if std.text.lower(file).starts_with("${std.text.lower(id)}_") {
+        let rest = file[id.len() + 1..].clone()
+        let m = pattern("(?i)^(.+)_(\\d+k)(\\.[a-z0-9]+)$$") catch { bad => fail broken("bad pattern: ${bad.why}") }
+        for hit in m.captures_all(rest) {
+            let raw = std.text.lower(hit.text(rest, 1) ?? "")
+            let map = match raw { "diffuse" | "albedo" | "col" => "diff", "displacement" | "height" => "disp", _ => raw.clone() }
+            if is_numbered_colour(raw) {
+                let i = raw.len()
+                while i > 0 && std.text.is_ascii_digit(raw.byte(i - 1)) { i -= 1 }
+                map = "col_${raw[i..]}"
+            }
+            return "${name}_${map}_${std.text.lower(hit.text(rest, 2) ?? "")}${std.text.lower(hit.text(rest, 3) ?? "")}"
+        }
+    }
+    replaced_once(file, id, name)
+}
+
+/// `text.replace(from, to)`: the first place only.
+priv fn replaced_once(text: str, from: str, to: str) -> str {
+    let at = text.find(from) ?? text.len()
+    if at == text.len() { text.clone() } else { "${text[..at]}$to${text[at + from.len()..]}" }
+}
+
+/// Asks Poly Haven what `id` is and which files it takes.
+priv fn plan_haven(d: Desk, id: str, want: str, want_sky: str) -> Plan needs { web.Net, std.sys.Clock, std.sys.Env, std.tasks.Tasks } fails { args.Halt } {
+    let (a, offered) = haven_both(d, id)?
+    let kind = haven_kind(a)
+    let sides = js.json.list(js.json.get(a, "dimensions"))
+    let plan = Plan {
+        kind: kind.clone(), res: "", title: js.json.str(a, "name") ?? "", author: authors(a), categories: js.json.strs(js.json.get(a, "categories")), tags: js.json.strs(js.json.get(a, "tags"))
+        size: metres(js.json.get(a, "dimensions")), polygons: js.json.number(a, "polycount"), pieces: []
+        tile: if sides.len() == 2 { .Some(Tile { wide: (sides[0].as_f64() ?? 0.0) / 1000.0, high: (sides[1].as_f64() ?? 0.0) / 1000.0 }) } else { .None }
+    }
+    match kind {
+        "hdri" => {
+            let sizes = js.json.get(offered, "hdri")
+            plan.res = pick_res(sizes, want_sky)?
+            plan.pieces.push(from_haven(js.json.get(js.json.get(sizes, plan.res), "hdr"), "${id}_${plan.res}.hdr"))
+        },
+        "model" => {
+            let sizes = js.json.get(offered, "gltf")
+            plan.res = pick_res(sizes, want)?
+            let main = js.json.get(js.json.get(sizes, plan.res), "gltf")
+            plan.pieces.push(from_haven(main, last_part(js.json.str(main, "url") ?? "")))
+            for (rel, file) in js.json.entries(js.json.get(main, "include")) { plan.pieces.push(from_haven(file, rel)) }
+            for p in alpha_pieces(offered, plan.res, [plan.pieces[i].clone() for i in 1..plan.pieces.len()])? { plan.pieces.push(p.clone()) }
+        },
+        _ => {
+            let maps = texture_maps(offered)?
+            plan.res = pick_res(js.json.get(offered, maps[0].1), want)?
+            for (name, key) in maps {
+                let sizes = js.json.get(js.json.get(offered, key), plan.res)
+                for format in ["jpg", "png"] {
+                    let file = js.json.get(sizes, format)
+                    if file is .Null { continue }
+                    plan.pieces.push(from_haven(file, "${id}_${name}_${plan.res}.$format"))
+                    break
+                }
+            }
+        },
+    }
+    plan
+}
+
+/// The files of a model on the shelf, at the places its `.gltf` names; `None` when one is not there.
+priv fn shelf_model(d: Desk, entry: std.json.Value) -> Option<Vec<Piece>> needs { std.sys.Fs } fails { args.Halt } {
+    let names = js.json.strs(js.json.get(entry, "files"))
+    let main = names[0].clone()
+    for name in names { if name.ends_with(".gltf") { main = name.clone(); break } }
+    let doc = read_json(js.path.join(d.shelf, main))?
+    let uris: Vec<str> = []
+    for list in ["buffers", "images"] {
+        for one in js.json.list(js.json.get(doc, list)) {
+            let uri = js.json.str(one, "uri") ?? ""
+            if !uri.is_empty() && !uri.starts_with("data:") && !uris.contains(uri) { uris.push(uri) }
+        }
+    }
+    let out: Vec<Piece> = [on_hand(d, main, last_part(main))?]
+    let known: Set<str> = Set.new()
+    for uri in uris {
+        let file = last_part(uri)
+        let found = ""
+        for name in names { if last_part(name) == file { found = name.clone() } }
+        if found.is_empty() { return .None }
+        known.insert(std.text.lower(file))
+        out.push(on_hand(d, found, uri)?)
+    }
+    for name in names { if is_alpha(name)? && !known.contains(std.text.lower(last_part(name))) { out.push(on_hand(d, name, "textures/${last_part(name)}")?) } }
+    .Some(out)
+}
+
+/// Whether a model on the shelf has a see-through material but no cut-out for it.
+priv fn lacks_cutout(d: Desk, entry: std.json.Value) -> bool needs { std.sys.Fs } fails { args.Halt } {
+    let main = ""
+    for name in js.json.strs(js.json.get(entry, "files")) {
+        if is_alpha(name)? { return false }
+        if main.is_empty() && name.ends_with(".gltf") { main = name.clone() }
+    }
+    if main.is_empty() { return false }
+    js.json.list(js.json.get(read_json(js.path.join(d.shelf, main))?, "materials")).any({ m => js.json.str(m, "alphaMode") == Option.Some("BLEND") })
+}
+
+/// The plan for what the shelf holds of `entry`; `None` when it does not hold it whole.
+priv fn plan_shelf(d: Desk, entry: std.json.Value, id: str, name: str, want: str) -> Option<Plan> needs { std.sys.Fs } fails { args.Halt } {
+    if !is_ready(d, entry, .Some(want.clone())) { return .None }
+    let kind = js.json.str(entry, "type") ?? ""
+    let names = js.json.strs(js.json.get(entry, "files"))
+    let pieces: Vec<Piece> = match kind {
+        "model" => { let .Some(found) = shelf_model(d, entry)? else { return .None }; found },
+        "hdri" => [on_hand(d, names[0], last_part(names[0]))?],
+        _ => [on_hand(d, file, texture_file(file, id, name)?)? for file in names],
+    }
+    let size = js.json.str(entry, "size")
+    .Some(Plan {
+        kind, res: js.json.str(entry, "res") ?? "", title: js.json.str(entry, "name") ?? "", author: js.json.str(entry, "author") ?? "", categories: js.json.strs(js.json.get(entry, "categories"))
+        tile: tile_in(size ?? ""), size, polygons: js.json.number(entry, "polycount"), pieces
+    })
+}
+
+/// The entry for the shelf's catalogue.
+priv fn haven_entry(d: Desk, id: str, p: Plan) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    let o = std.json.object()
+    o.push("id", .Str("polyhaven:$id"))
+    o.push("name", .Str(p.title.clone()))
+    o.push("type", .Str(p.kind.clone()))
+    o.push("res", .Str(p.res.clone()))
+    if p.kind == "hdri" { o.push("sun", js.json.of(sun_in(js.path.join(d.shelf, p.pieces[0].key))?)) }
+    o.push("categories", texts(p.categories))
+    o.push("tags", texts(p.tags))
+    if p.size is .Some(size) { o.push("size", .Str(size.clone())) }
+    if p.polygons is .Some(n) { o.push("polycount", number_value(n)) }
+    o.push("license", .Str("CC0 1.0"))
+    o.push("author", .Str(p.author.clone()))
+    o.push("url", .Str("https://polyhaven.com/a/$id"))
+    o.push("files", texts([piece.key.clone() for piece in p.pieces]))
+    let bytes: u64 = 0
+    for piece in p.pieces { bytes += piece.size ?? 0 }
+    o.push("MB", number_value(megabytes(bytes)))
+    o.finish()
+}
+
+priv fn stock_haven(d: Desk, id: str, res: Option<str>) -> std.json.Value
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { args.Halt } {
+    let target = "polyhaven:$id"
+    let p = plan_haven(d, id, usual_res(target, res, .None, false), usual_res(target, res, .None, true))?
+    for piece in p.pieces { let _ = shelve(d, piece.url, piece.key, piece.size)? }
+    haven_entry(d, id, p)?
+}
+
+/// The row of a licence book for a file of Poly Haven.
+priv fn haven_row(id: str, p: Plan) -> std.json.Value {
+    let o = std.json.object()
+    o.push("title", .Str("${p.title}, ${p.res}"))
+    o.push("author", .Str(p.author.clone()))
+    o.push("url", .Str("https://polyhaven.com/a/$id"))
+    o.push("license", .Str("CC0 1.0"))
+    o.push("licenseUrl", .Str(CC0_URL.clone()))
+    if p.kind != "hdri" { if p.size is .Some(size) { o.push("size", .Str(size.clone())) } }
+    o.finish()
+}
+
+priv fn get_haven(d: Desk, id: str, wish: Wish, held: std.json.Value, want: str, want_sky: str) -> Got
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let name = asset_name(wish.name, id)?
+    let kept = plan_shelf(d, held, id, name, if js.json.str(held, "type") == Option.Some("hdri") { want_sky } else { want })?
+    let from_shelf = kept.is_some()
+    let plan = if kept is .Some(p) {
+        // Older shelves lack the cut-outs of leaves: look once more, and make do without a network.
+        if p.kind == "model" && lacks_cutout(d, held)? { match try plan_haven(d, id, want, want_sky) { .Ok(fresh) => { from_shelf = false; fresh }, .Err(_) => p.clone() } } else { p.clone() }
+    } else { plan_haven(d, id, want, want_sky)? }
+    let keep = is_there(d.v.external) && !is_below_shelf(d, "polyhaven:$id", plan.res)?
+    let folder = folder_name(wish.dir, match plan.kind { "hdri" => "hdri", "model" => "models", _ => "textures" })?
+    let dir = js.path.join(js.path.join(wish.film, "assets/public"), folder)
+    let got = match plan.kind {
+        "hdri" => haven_sky(d, id, wish, plan, dir, folder, name, keep)?,
+        "model" => haven_model(d, id, plan, dir, folder, name, keep)?,
+        _ => haven_surface(d, id, plan, dir, folder, name, keep, from_shelf)?,
+    }
+    if !from_shelf && keep { got.entry = .Some(haven_entry(d, id, plan)?) }
+    got
+}
+
+priv fn haven_sky(d: Desk, id: str, wish: Wish, p: Plan, dir: str, folder: str, name: str, keep: bool) -> Got
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let file = "${name}_${p.res}.hdr"
+    let load_path = "$folder/$file"
+    let row = haven_row(id, p)
+    check_slot(dir, file, load_path, js.json.str(row, "url") ?? "")?
+    let to = js.path.join(dir, file)
+    let came = bring(d, p.pieces[0], to, keep)?
+    write_row(dir, file, row)?
+    let notes: Vec<str> = [sun_lines(sun_in(to)?, film_key(wish.film))]
+    let bare = pure_sky(id, p.categories)
+    if bare is .Some(advice) { notes.push(advice.clone()) } else if one_of(p.res, "1k 2k") && p.categories.contains("outdoor") {
+        notes.push("${p.res}: fine for light and a \"sphere\" sky, but a \"grounded\" backdrop smears below 4k: get it again with --res 4k for one")
+    }
+    let backdrop = if bare.is_some() { "backdrop \"sphere\" over your own ground, since this sky has none" } else { "backdrop \"grounded\" puts the set on the photo's ground, \"sphere\" for a far sky, \"none\" indoors where walls hide it" }
+    Got {
+        id: "polyhaven:$id", kind: "hdri", license: "CC0 1.0", res: p.res.clone(), files: ["assets/public/$load_path"], came, notes
+        next: "put \"$load_path\" in the loadSky call of src/world.ts (film-stage/assets: $backdrop), then set the lights.json key from the sun line", load_path
+    }
+}
+
+/// Gives a model the cut-outs that lie beside it; the names of those that found a place.
+priv fn wire_cutouts(d: Desk, main: str, folder: str, pieces: Vec<Piece>) -> Vec<str> needs { std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let alphas = [p.rel.clone() for p in pieces if is_alpha(p.rel)?]
+    if alphas.is_empty() || !main.ends_with(".gltf") { return [] }
+    let ask = std.json.object()
+    ask.push("path", .Str(js.path.join(folder, main)))
+    ask.push("folder", .Str(folder.clone()))
+    ask.push("alphas", texts(alphas))
+    js.json.strs(ask_host(d.v.root, "wire-alpha", ask.finish())?)
+}
+
+priv fn haven_model(d: Desk, id: str, p: Plan, dir: str, folder: str, name: str, keep: bool) -> Got
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let row = haven_row(id, p)
+    let url = js.json.str(row, "url") ?? ""
+    check_slot(dir, name, "$folder/$name", url)?
+    let at = js.path.join(dir, name)
+    let came = fill(d, at, url, p.pieces, keep)?
+    let main = p.pieces[0].rel.clone()
+    let wired = wire_cutouts(d, main, at, p.pieces)?
+    let is_gltf = main.ends_with(".gltf")
+    let changes: Vec<str> = if wired.is_empty() { [] } else { ["wired alpha cutout (${std.text.join(wired, ", ")})"] }
+    if main.ends_with(".glb") && to_metal_rough(d, js.path.join(at, main))? { changes.push(METAL_ROUGH.clone()) }
+    if !changes.is_empty() { row = js.json.set(row, "changes", .Str(std.text.join(changes, "; "))) }
+    write_row(dir, name, row)?
+    let load_path = "$folder/$name/$main"
+    let layout = if is_gltf { layout_of(gltf_doc(js.path.join(at, main))?)? } else { Layout { pieces: [] } }
+    let notes: Vec<str> = ["real size ${p.size.clone() ?? "unknown"}, ${if p.polygons is .Some(n) { js.number(n) } else { "?" }} polygons"]
+    if !wired.is_empty() { notes.push("wired alpha cutout: ${std.text.join(wired, ", ")}") }
+    let parts = layout_note(layout, load_path, "pick one with pickPart or scatter all of them with scatterModel")
+    if !parts.is_empty() { notes.push(parts) }
+    let next = if layout.versions {
+        "in src/world.ts, const pack = await loadModel(\"$load_path\", \"${p.title}\") (film-stage/assets; Poly Haven models are in real metres), then one piece with pickPart(pack, \"${layout.pieces[0]}\") or a field of them mixed with scatterModel(pack, { variants: true, count, radius })"
+    } else { "in src/world.ts, await loadModel(\"$load_path\", \"${p.title}\") (film-stage/assets; Poly Haven models are in real metres) and add it to the group" }
+    Got { id: "polyhaven:$id", kind: "model", license: "CC0 1.0", res: p.res.clone(), files: ["assets/public/$folder/$name/ (${p.pieces.len()} files)"], came, load_path, notes, next }
+}
+
+priv fn haven_surface(d: Desk, id: str, p: Plan, dir: str, folder: str, name: str, keep: bool, from_shelf: bool) -> Got
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let row = haven_row(id, p)
+    let url = js.json.str(row, "url") ?? ""
+    check_slot(dir, name, "$folder/$name", url)?
+    let at = js.path.join(dir, name)
+    let pieces: Vec<Piece> = []
+    for one in p.pieces { let piece = one.clone(); if !from_shelf { piece.rel = replaced_once(piece.rel, id, name) }; pieces.push(piece) }
+    let (came, surface) = fill_surface(d, at, url, pieces, p.tile, false, keep)?
+    write_row(dir, name, row)?
+    let load_path = "$folder/$name/"
+    let notes: Vec<str> = []
+    if p.size is .Some(size) { notes.push("one tile covers $size") }
+    if surface.colours > 1 { notes.push("${surface.colours} colour variants: pass { variant: 1..${surface.colours} } to loadSurface") }
+    let ask = std.json.object()
+    ask.push("folder", .Str(at.clone()))
+    if (try ask_host(d.v.root, "check-surface", ask.finish())) is .Ok(found) {
+        for one in js.json.list(js.json.get(found, "warnings")) { notes.push("warn (${js.json.str(one, "code") ?? ""}): ${js.json.str(one, "message") ?? ""}") }
+    }
+    let shown = ["assets/public/$load_path${piece.rel}" for piece in pieces]
+    Got { id: "polyhaven:$id", kind: "texture", license: "CC0 1.0", res: p.res.clone(), files: shown, came, next: surface_next(load_path), load_path, notes }
+}
+
+/// As `fill`, for a surface: its `surface.json` is part of the whole.
+priv fn fill_surface(d: Desk, folder: str, url: str, pieces: Vec<Piece>, tile: Option<Tile>, decal: bool, keep: bool) -> (bool, Surface)
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let names = [p.rel.clone() for p in pieces]
+    if is_whole(folder, pieces) && is_there(js.path.join(folder, "surface.json")) { return (false, write_surface(folder, names, tile, decal)?) }
+    let part = stage(folder, url)?
+    let came = false
+    for p in pieces { if bring(d, p, js.path.join(part, p.rel), keep)? { came = true } }
+    let surface = write_surface(part, names, tile, decal)?
+    commit(part, folder)?
+    (came, surface)
+}
+
+test "a texture's maps are taken in the film's names" {
+    assert texture_maps(doc("{\"Diffuse\":{},\"nor_gl\":{},\"Rough\":{},\"AO\":{},\"Displacement\":{}}"))? == [("diff", "Diffuse"), ("nor_gl", "nor_gl"), ("disp", "Displacement"), ("rough", "Rough"), ("ao", "AO")]
+    assert texture_maps(doc("{\"coll1\":{},\"col_2\":{},\"arm\":{},\"Rough\":{}}"))? == [("col_1", "coll1"), ("col_2", "col_2"), ("arm", "arm")]
+    assert texture_file("polyhaven/a/Bark_Albedo_2K.JPG", "bark", "tree")? == "tree_diff_2k.jpg"
+    assert texture_file("x/bark_coll2_1k.png", "bark", "bark")? == "bark_col_2_1k.png" && texture_file("x/other.png", "bark", "tree")? == "other.png"
+}
+
+test "the largest cut-out up to the size asked for comes along once" {
+    let offered = doc("{\"leaf_alpha\":{\"1k\":{\"png\":{\"url\":\"https://x/a/leaf_alpha_1k.png\",\"size\":3}},\"4k\":{\"png\":{\"url\":\"https://x/a/leaf_alpha_4k.png\"}}},\"Diffuse\":{},\"bark_Opacity\":{\"1k\":{\"jpg\":{\"url\":\"https://x/bark_opacity_1k.jpg\"}}}}")
+    let held: Vec<Piece> = [Piece { rel: "textures/Bark_Opacity_1k.jpg", size: .None }]
+    let found = alpha_pieces(offered, "2k", held)?
+    assert found.len() == 1 && found[0].rel == "textures/leaf_alpha_1k.png" && found[0].size == .Some(3) && found[0].key == "polyhaven/a/leaf_alpha_1k.png"
+}
+
+test "a map packed with others comes before the single ones, and a set without colour is refused" {
+    assert texture_maps(doc("{\"Diffuse\":{},\"nor_gl\":{},\"nor_dx\":{},\"arm\":{},\"Displacement\":{}}"))? == [("diff", "Diffuse"), ("nor_gl", "nor_gl"), ("arm", "arm"), ("disp", "Displacement")]
+    assert texture_maps(doc("{\"Diffuse\":{},\"nor_gl\":{},\"arm\":{},\"Rough\":{},\"AO\":{}}"))? == [("diff", "Diffuse"), ("nor_gl", "nor_gl"), ("arm", "arm")]
+    // `me_arm` holds other channels than `arm`.
+    assert texture_maps(doc("{\"Diffuse\":{},\"nor_gl\":{},\"me_arm\":{},\"AO\":{},\"Rough\":{},\"Displacement\":{}}"))? == [("diff", "Diffuse"), ("nor_gl", "nor_gl"), ("disp", "Displacement"), ("rough", "Rough"), ("ao", "AO")]
+    assert texture_maps(doc("{\"col_1\":{},\"col_2\":{},\"col_03\":{},\"nor_gl\":{},\"arm\":{}}"))? == [("col_1", "col_1"), ("col_2", "col_2"), ("col_03", "col_03"), ("nor_gl", "nor_gl"), ("arm", "arm")]
+    assert (match try texture_maps(doc("{\"nor_gl\":{}}")) { .Ok(_) => "", .Err(h) => h.err }) == "no colour map on offer; it has nor_gl\n"
+}
+
+test "a file of the shelf gets the name a surface is read by" {
+    let files: Vec<(str, str, str, str)> = [
+        ("forest_leaves_02_diffuse_2k.jpg", "forest_leaves_02", "leaves", "leaves_diff_2k.jpg")
+        ("brown_leather_albedo_2k.jpg", "brown_leather", "leather", "leather_diff_2k.jpg")
+        ("rocks_ground_02_col_2k.jpg", "rocks_ground_02", "rocks", "rocks_diff_2k.jpg")
+        ("rocks_ground_02_height_2k.jpg", "rocks_ground_02", "rocks", "rocks_disp_2k.jpg")
+        ("brick_wall_001_displacement_2k.jpg", "brick_wall_001", "brick", "brick_disp_2k.jpg")
+        ("leather_red_02_coll1_2k.jpg", "leather_red_02", "leather_red_02", "leather_red_02_col_1_2k.jpg")
+        ("book_pattern_col2_2k.jpg", "book_pattern", "book", "book_col_2_2k.jpg")
+        ("gravel_concrete_nor_gl_2k.jpg", "gravel_concrete", "gravel", "gravel_nor_gl_2k.jpg")
+        ("gravel_concrete_rough_2k.jpg", "gravel_concrete", "gravel", "gravel_rough_2k.jpg")
+        ("gravel_concrete_ao_2k.jpg", "gravel_concrete", "gravel", "gravel_ao_2k.jpg")
+    ]
+    for (kept, id, name, want) in files { assert texture_file("polyhaven/file/$kept", id, name)? == want }
+}
+
+test "each texture set of a model brings its own cut-out" {
+    let one: fn(str) -> str = { (name: str) -> str => "{\"1k\":{\"png\":{\"url\":\"https://example.test/$name\"}}}" }
+    let found = alpha_pieces(doc("{\"opacity\":${one("lamp_opacity_1k.png")},\"glass_opacity\":${one("lamp_glass_opacity_1k.png")}}"), "1k", [])?
+    assert [p.rel.clone() for p in found] == ["textures/lamp_opacity_1k.png", "textures/lamp_glass_opacity_1k.png"]
+}

@@ -12,18 +12,24 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 
+FONTS = (
+  "C:/Windows/Fonts/consola.ttf",
+  "C:/Windows/Fonts/segoeui.ttf",
+  "C:/Windows/Fonts/arial.ttf",
+  "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+  "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+  "/System/Library/Fonts/Menlo.ttc",
+)
+
+
 def _load_font(size: int = 16) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
-  review_dir = str(Path(__file__).resolve().parent)
-  if review_dir not in sys.path:
-    sys.path.insert(0, review_dir)
-  try:
-    from sheet_view import load_caption_font
-    return load_caption_font(ImageFont, size)
-  except Exception:
-    try:
-      return ImageFont.load_default(size=size)
-    except TypeError:
-      return ImageFont.load_default()
+  for font in FONTS:
+    if Path(font).is_file():
+      try:
+        return ImageFont.truetype(font, size)
+      except OSError:
+        pass
+  return ImageFont.load_default(size=size)
 
 
 def _parse_rect(raw: str) -> tuple[float, float, float, float]:

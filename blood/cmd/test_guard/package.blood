@@ -1,0 +1,11 @@
+/// `mc test-guard`: counts what makes a JavaScript test weak or bloated, and caps it.
+Package {
+    name: "test_guard"
+    entry: "test_guard.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "oxlint", source: .Path { path: "../../lib/oxlint" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+    ]
+}

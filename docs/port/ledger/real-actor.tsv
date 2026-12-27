@@ -1,12 +1,9 @@
 path	disposition	state	note
 docs/port/ledger/real-actor.tsv	data	done	
 packages/real-actor/package.json	data	done	
-packages/real-actor/scripts/lion-skin.py	blood	todo	
-packages/real-actor/scripts/pack-fortnite-dance.ts	blood	todo	only reading FBX and GLB clips with the three.js loaders and solving the dance stay TypeScript; arguments, packing and files are Blood
-packages/real-actor/scripts/render-preview-dance.ts	blood	todo	
-packages/real-actor/scripts/rig-canine.py	keep	todo	builds the corgi and wolf skeletons with bpy.ops, which exists only inside Blender; Blood starts Blender
-packages/real-actor/scripts/save-preview-catalog.ts	blood	todo	
-packages/real-actor/scripts/use-preview-dance.ts	blood	todo	only reading the fields of one TypeScript dance module needs JavaScript; arguments, checks and written files are Blood
+packages/real-actor/scripts/lion-skin.py	keep	done	the recipe of the lion textures in the packs, painted with Pillow; its blur and JPEG in another program would give other pixels
+packages/real-actor/scripts/pack-fortnite-dance.ts	ts-host	done	one program around the clip loaders, skeletons and quaternions of three.js
+packages/real-actor/scripts/rig-canine.py	keep	done	builds the corgi and wolf skeletons with bpy.ops, which exists only inside Blender; Blood starts Blender
 packages/real-actor/src/actor-fx.ts	picture	done	
 packages/real-actor/src/beats/feet-on-desk-phone-call.ts	picture	done	FEET_ON_DESK_PHONE_CALL_CLIPS, FEET_ON_DESK_PHONE_CALL_PRESETS, FEET_ON_DESK_PHONE_CALL_META and 6 more build three.js Vector3, Matrix4, Color and 1 more; registry.ts goes to Blood and needs FEET_ON_DESK_PHONE_CALL_META
 packages/real-actor/src/beats/index.ts	picture	done	
@@ -199,7 +196,7 @@ packages/real-actor/test/rocketbox-upgrades.test.ts	picture	done
 packages/real-actor/test/skin-hair-wardrobe-upgrades.test.ts	picture	done	
 packages/real-actor/test/swapped-eyes.test.ts	picture	done	
 packages/real-actor/test/travel.test.ts	picture	done	
-packages/real-actor/test/vram-export-shaders.test.ts	picture	done	
+packages/real-actor/test/vram-export-shaders.test.ts	ts-host	done	tests how person.ts of scripts/real-cast writes shaders into a GLB, by import
 packages/real-actor/test/vram-morphs-textures.test.ts	picture	done	
 packages/real-actor/test/vram-sharing-shaders.test.ts	picture	done	
 packages/real-actor/test/vram-wave10-actors.test.ts	picture	done	
@@ -212,12 +209,12 @@ packages/real-actor/test/vram-wave16-actors.test.ts	picture	done
 packages/real-actor/test/vram-wave17-actors.test.ts	picture	done	
 packages/real-actor/test/vram-wave18-actors.test.ts	picture	done	
 packages/real-actor/test/vram-wave19-actors.test.ts	picture	done	
-packages/real-actor/test/vram-wave2-actors.test.ts	picture	done	
-packages/real-actor/test/vram-wave2-split-parity.test.ts	ts-host	todo	tests dullScalp, groomHair of real-actor/src/hair.ts; dressPerson, splitStaticMorphMesh of real-actor/src/person.ts; swapHead of real-actor/src/wardrobe.ts, by import
+packages/real-actor/test/vram-wave2-actors.test.ts	ts-host	done	tests optimizeCastDocument of scripts/real-cast/person.ts on a loaded person, by import
+packages/real-actor/test/vram-wave2-split-parity.test.ts	ts-host	done	tests dullScalp, groomHair of real-actor/src/hair.ts; dressPerson, splitStaticMorphMesh of real-actor/src/person.ts; swapHead of real-actor/src/wardrobe.ts, by import
 packages/real-actor/test/vram-wave3-actors.test.ts	picture	done	
 packages/real-actor/test/vram-wave4-actors.test.ts	picture	done	
 packages/real-actor/test/vram-wave5-actors.test.ts	picture	done	
-packages/real-actor/test/vram-wave6-actors.test.ts	picture	done	
+packages/real-actor/test/vram-wave6-actors.test.ts	ts-host	done	tests freeing people that scripts/real-cast/person.ts packed, by import
 packages/real-actor/test/vram-wave7-actors.test.ts	picture	done	
 packages/real-actor/test/vram-wave8-actors.test.ts	picture	done	
 packages/real-actor/test/vram-wave8-helpers.ts	picture	done	

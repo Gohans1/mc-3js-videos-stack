@@ -1,0 +1,86 @@
+/// The command on small films made here.
+namespace scenes
+
+priv fn make(words: Vec<str>) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    let all: Vec<str> = ["-v", "error", "-y"]
+    all.append_cloned(words)
+    let _ = ffmpeg.run("ffmpeg", all, 60)?
+}
+
+/// The exit code and `result.json` of the run in `out`.
+priv fn run(words: Vec<str>, out: str) -> (u8, std.json.Value)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError, std.Malformed, std.json.Bad }
+{
+    let argv = words.clone()
+    argv.append_move(["--out", out.clone()])
+    let code = answer(argv)?
+    let made = std.sys.Fs.list(out)?
+    (code, std.json.Value.parse(files.read("$out/${made[0].name}/result.json")?)?)
+}
+
+test "a gallery of a film with uneven frames keeps each picture on its side of a cut" {
+    provide { std.sys.Host } {
+        let has = std.sys.command(python())
+        has.args = ["-c", "import scenedetect"]
+        // PySceneDetect is an optional install.
+        if !(std.sys.Process.run_status(has)?.status is .Code { code: 0 }) { return }
+        let box = std.r#test.TempDir.with_prefix("mc-scenes-")?
+        defer box.close_quiet()
+        let video = "${box.path()}/VFR gallery.mkv"
+        let words: Vec<str> = []
+        for color in ["yellow", "cyan", "white", "black"] { words.append_move(["-f", "lavfi", "-i", "color=$color:s=192x108:r=25:d=1"]) }
+        words.append_move(["-filter_complex", "[0:v][1:v][2:v][3:v]concat=n=4:v=1:a=0,select='not(between(t,1.6,2.63))'[v]", "-map", "[v]", "-c:v", "libx264", "-g", "100", "-bf", "3", "-fps_mode", "vfr", video.clone()])
+        make(words)?
+        let (code, r) = run([video, "--method", "content", "--threshold", "5", "--min-scene", "0.05", "--from", "1.1", "--to", "2.641"], "${box.path()}/tải lên 🎬")?
+        assert code == 0 && js.json.str(r, "status") == Option.Some("completed")
+        assert std.json.encode(js.json.get(r, "cutsSeconds")) == "[2.64]"
+        let .List { items } = js.json.get(r, "scenes") else { assert false; return }
+        assert items.len() == 2
+        assert js.json.whole(items.get(0), "endFrame") == Option.Some(41) && js.json.whole(items.get(1), "startFrame") == Option.Some(41)
+        assert js.json.str(items.get(0), "imageStatus") == Option.Some("ready")
+        assert std.json.encode(js.json.get(js.json.get(r, "detector"), "threshold")) == "5.0"
+    }
+}
+
+test "a file with broken packets or a missing end is refused with the reason" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-scenes-broken-")?
+        defer box.close_quiet()
+        let whole = "${box.path()}/source.mp4"
+        make(["-f", "lavfi", "-i", "testsrc2=s=320x240:r=25:d=4", "-c:v", "libx264", "-g", "25", whole.clone()])?
+        let broken = "${box.path()}/broken frame.mp4"
+        make(["-i", whole.clone(), "-c", "copy", "-bsf:v", "noise=amount='if(eq(n,40),1000,0)'", broken.clone()])?
+        let (code, r) = run([broken, "--no-images"], "${box.path()}/out-broken")?
+        assert code == 1 && js.json.str(r, "status") == Option.Some("failed") && js.json.str(r, "stage") == Option.Some("source-decode")
+        let bytes = std.sys.Fs.read(whole)?
+        let short = "${box.path()}/truncated.mp4"
+        std.sys.Fs.write(short, [bytes[i] for i in 0..bytes.len() * 6 / 10])?
+        let (again, why) = run([short, "--no-images"], "${box.path()}/out-short")?
+        assert again == 1 && (js.json.str(why, "error") ?? "").starts_with("source picture validation: ")
+    }
+}
+
+test "words that make no sense end before a folder is made" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-scenes-words-")?
+        defer box.close_quiet()
+        let file = "${box.path()}/a.mp4"
+        std.sys.write_text(file, "")?
+        let cases: Vec<(str, str)> = [
+            ("--method best", "--method takes adaptive, content or threshold")
+            ("--threshold -1", "--threshold takes a nonnegative finite number")
+            ("--threshold nan", "--threshold takes a nonnegative finite number")
+            ("--threshold 256 --method content", "--threshold must be at most 255 for content")
+            ("--from 2 --to 1", "--to must be after --from")
+            ("--minutes 61", "--minutes must be at most 60")
+            ("--min-scene 0", "--min-scene takes a positive finite number")
+        ]
+        for c in cases {
+            let words: Vec<str> = [file.clone(), "--out", "${box.path()}/out"]
+            words.append_move(c.0.split(" "))
+            let (code, said) = try { (answer(words)?, "no refusal") } catch { args.Halt { code, err, .. } => (code, err), _ => (0u8, "another failure") }
+            assert code == 2 && said.contains(c.1)
+        }
+        assert !(std.sys.Fs.exists("${box.path()}/out")?)
+    }
+}

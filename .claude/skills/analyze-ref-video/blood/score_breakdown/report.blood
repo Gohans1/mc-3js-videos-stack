@@ -1,0 +1,81 @@
+/// The report, as `--json` prints it.
+namespace score_breakdown
+
+@derive(std.Json)
+pub struct Counts {
+    @std.Json(rename: "Opening") opening: u64 = 0
+    @std.Json(rename: "Hard Cut") hard: u64 = 0
+    @std.Json(rename: "Hidden Cut") hidden: u64 = 0
+    @std.Json(rename: "Transition") transition: u64 = 0
+    @std.Json(rename: "Continuous") continuous: u64 = 0
+}
+
+@derive(std.Json)
+pub struct Told {
+    @std.Json(rename: "Hard Cut") hard: Option<u64>
+    @std.Json(rename: "Hidden Cut") hidden: Option<u64>
+    @std.Json(rename: "Transition") transition: Option<u64>
+    @std.Json(rename: "Continuous") continuous: Option<u64>
+}
+
+@derive(std.Json)
+pub struct Contract {
+    total: f64
+    @std.Json(rename: "structureComplete") structure: u64
+    @std.Json(rename: "zeroLeaks") leaks: f64
+    @std.Json(rename: "boundariesAndParity") boundaries: f64
+    @std.Json(rename: "taxonomyAndOrder") taxonomy: f64
+    @std.Json(rename: "signalDensity") density: u64
+}
+
+@derive(std.Json)
+pub struct Metrics {
+    @std.Json(rename: "sec2LensPct") lens: f64
+    @std.Json(rename: "sec2CurvePct") curve: f64
+    @std.Json(rename: "hasShadowHardness") shadows: bool
+    @std.Json(rename: "hasFinishingCalibration") finishing: bool
+    @std.Json(rename: "hasSecretSauce") sauce: bool
+    @std.Json(rename: "hasAudioCues") audio: bool
+    leaks: Vec<str>
+    @std.Json(rename: "fakeMmHits") fake_mm: Vec<str>
+    @std.Json(rename: "badBoundaries") bad_boundaries: Vec<str>
+    @std.Json(rename: "badCategories") bad_categories: Vec<str>
+    @std.Json(rename: "sec2OrderViolations") disorder2: u64
+    @std.Json(rename: "sec3OrderViolations") disorder3: u64
+    @std.Json(rename: "countMismatches") mismatches: Vec<str>
+    @std.Json(rename: "audioCatchAll") catch_all: bool
+    @std.Json(rename: "missingOtherBoldLabel") unlabelled: u64
+    @std.Json(rename: "transitionMissingSpan") spanless: u64
+}
+
+@derive(std.Json)
+pub struct CutMap {
+    available: bool = false
+    score: Option<f64> = .None
+    @std.Json(rename: "matchedScenes") matched: u64 = 0
+    @std.Json(rename: "totalScenes") total: u64 = 0
+    @std.Json(rename: "unmatchedScenes") unmatched: Vec<f64> = []
+}
+
+@derive(std.Json)
+pub struct Plan {
+    @std.Json(rename: "recallSlotsSec") recall: Vec<f64>
+    @std.Json(rename: "claimSampleFrames") claims: Vec<u64>
+}
+
+@derive(std.Json)
+pub struct Report {
+    file: str
+    chars: u64
+    lines: u64
+    sections: Vec<u64>
+    @std.Json(rename: "sec2Rows") rows2: u64
+    @std.Json(rename: "sec3Rows") rows3: u64
+    @std.Json(rename: "sec1Counts") told: Told
+    @std.Json(rename: "sec2Counts") counted: Counts
+    @std.Json(rename: "pillar1Max25") contract: Contract
+    metrics: Metrics
+    @std.Json(rename: "pillar2Max25") cut_map: CutMap
+    @std.Json(rename: "gtSamplingPlan") plan: Plan
+    issues: Vec<str>
+}

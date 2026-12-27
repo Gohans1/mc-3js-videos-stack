@@ -1,0 +1,65 @@
+/// The file of ceilings a check may only lower: `{ "version": 1, "files": { "<path>": … } }`.
+namespace oxlint
+
+/// Why the file cannot be used.
+pub struct BadCeilings { why: str }
+
+/// The document, whose `files` is a table.
+pub fn ceilings(path: str) -> std.json.Value needs { std.sys.Fs } fails { BadCeilings, std.sys.IoError } {
+    let text = std.sys.Fs.read_text(path) catch {
+        std.Malformed { .. } => fail BadCeilings { why: "the ratchet file is not UTF-8 ($path)" },
+        _ => ?,
+    }
+    let doc = std.json.Value.parse(text) catch { bad => fail BadCeilings { why: "invalid JSON in ratchet file ($path): ${bad.format()}" } }
+    if !(js.json.get(doc, "files") is .Object { .. }) { fail BadCeilings { why: "invalid ratchet schema in $path: expected \"files\" object" } }
+    doc
+}
+
+/// The entries of `files`, in the order they stand.
+pub fn entries(doc: std.json.Value) -> Vec<(str, std.json.Value)> {
+    if js.json.get(doc, "files") is .Object { keys, values } { [(keys.get(i).clone(), values.get(i).clone()) for i in 0..keys.len()] } else { [] }
+}
+
+/// Writes the ceilings sorted by path. `head` are the members before `files`.
+pub fn save(path: str, head: Vec<(str, u64)>, all: Map<str, std.json.Value>)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.json.Bad, std.sys.IoError }
+{
+    let names = all.keys()
+    names.sort()
+    let table = std.json.object()
+    for name in names { table.push(name, (all.lookup_str(name) ?? std.json.Value.Null)) }
+    let doc = std.json.object()
+    for (key, n) in head { doc.push(key, std.json.Value.from_u64(n)) }
+    doc.push("files", table.finish())
+    std.sys.Fs.make_dir_all(js.path.parent(path))?
+    files.write(path, "${js.stringify(doc.finish(), 2)?}\n")?
+}
+
+/// The first 30 lines, and how many more there are.
+pub fn first_lines(all: Vec<str>, indent: str) -> str {
+    let out = ""
+    for i in 0..std.num.min(all.len(), 30) { out.push("$indent${all[i]}\n") }
+    if all.len() > 30 { out.push("$indent...and ${all.len() - 30} more\n") }
+    out
+}
+
+test "ceilings are written sorted and read back in order" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-ceilings-")?
+        defer box.close_quiet()
+        let path = js.path.join(box.path(), "deep/r.json")
+        let all: Map<str, std.json.Value> = Map.new()
+        all.insert("b.ts", std.json.Value.from_u64(2))
+        all.insert("a.ts", std.json.Value.from_u64(1))
+        save(path, [("version", 1)], all)?
+        assert std.sys.Fs.read_text(path)? == "{\n  \"version\": 1,\n  \"files\": {\n    \"a.ts\": 1,\n    \"b.ts\": 2\n  }\n}\n"
+        assert [e.0.clone() for e in entries(ceilings(path)?)] == ["a.ts", "b.ts"]
+        std.sys.write_text(path, "{\"files\":[]}")?
+        let listed: Option<std.json.Value> = try ceilings(path)
+        assert listed is .None
+        std.sys.write_text(path, "{")?
+        let broken: Option<std.json.Value> = try ceilings(path)
+        assert broken is .None
+    }
+    assert first_lines(["x" for _ in 0..32], " ").ends_with(" ...and 2 more\n")
+}

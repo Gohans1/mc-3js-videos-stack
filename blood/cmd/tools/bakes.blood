@@ -1,0 +1,92 @@
+/// `tools:trees` and `tools:physics`: what is asked is read here, `scripts/tools/host.ts` does the work.
+namespace tools
+
+const TREES_HELP: str = """
+    bun run tools:trees --input <tree.glb> --out <path> [options]   LODs of a tree or plant, with grounded roots and shade between its leaves
+
+      --input <file>       the .glb or .gltf to start from
+      --out <path>         a .glb for one model, or a folder for <name>_lod0.glb, <name>_lod1.glb …
+      --levels <csv>       how much of the triangles each LOD keeps (1.0,0.45,0.16); a .glb takes the first
+      --ground-roots       set the foot of the trunk flat on y=0
+      --ao                 shade the vertices by how much stands around them (COLOR_0)
+      --ao-res <n>         cells along each side of that measure (24)
+      --webp-quality <n>   quality of the WebP textures (92); 0 leaves them as they are
+
+      bun run tools:trees --input tree.glb --out baked/tree.glb
+      bun run tools:trees --input tree.glb --out baked-lods/ --levels 1.0,0.45,0.16,0.04 --ao --ground-roots
+    """
+
+const PHYSICS_HELP: str = """
+    bun run tools:physics --config <sim.json> [--out <track.json>] [options]   a fall, a pile or a spill, computed once and played back from its poses
+
+      --config <file>      duration, hz, seed, gravity, floor, statics, bodies, spawns
+      --out <file>         where the PhysicsTrack JSON goes
+      --duration <s>, --hz <n>, --seed <n>   instead of what the config says (60 Hz without either)
+      --trim-rest          leave out the poses after a body has come to rest
+      --compact            JSON on one line
+
+      {
+        "duration": 4.0, "hz": 60, "seed": 42, "gravity": [0, -9.81, 0],
+        "floor": { "y": 0, "material": "concrete" },
+        "statics": [{ "name": "table", "shape": { "kind": "box", "size": [1, 0.1, 1] }, "pos": [0, 0.8, 0] }],
+        "bodies": [{ "name": "crate", "shape": { "kind": "box", "size": [0.2, 0.2, 0.2] }, "pos": [0, 2, 0] }],
+        "spawns": [{ "prefix": "shell", "count": 12, "shape": { "kind": "capsule", "height": 0.04, "radius": 0.01 }, "regionMin": [-0.2, 1.2, -0.2], "regionMax": [0.2, 1.8, 0.2], "spawnInterval": 0.04 }]
+      }
+    """
+
+/// The ratios of `--levels` that are above 0 and at most 1.
+priv fn levels_of(text: str) -> Vec<f64> {
+    [n for n in [js.parse_number(part.trim()) for part in text.split(",")] if n > 0.0 && n <= 1.0]
+}
+
+/// The name of a file without its ending.
+priv fn stem(path: str) -> str {
+    let name = js.path.name(path)
+    let at = name.rfind(".") ?? name.len()
+    if at == 0 { name.clone() } else { name[..at].clone() }
+}
+
+priv fn trees(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    if last(g, "--input").is_none() || last(g, "--out").is_none() { fail wrong("--input and --out are required (--help for everything)") }
+    let levels = levels_of(last(g, "--levels") ?? "1.0,0.45,0.16")
+    if levels.is_empty() { fail wrong("--levels must list ratios in (0, 1]") }
+    let input = js.path.absolute(need(g, "--input")?)?
+    if !std.sys.Fs.exists(input)? { fail broken("missing input file: $input") }
+    let out = js.path.absolute(need(g, "--out")?)?
+    let outputs: Vec<std.json.Value> = []
+    let is_one = std.text.lower(out).ends_with(".glb")
+    for i in 0..if is_one { 1 } else { levels.len() } {
+        let o = std.json.object()
+        o.push("path", .Str(if is_one { out.clone() } else { js.path.join(out, "${stem(input)}_lod$i.glb") }))
+        o.push("ratio", js.json.of(levels[i]))
+        outputs.push(o.finish())
+    }
+    let ask = std.json.object()
+    ask.push("input", .Str(input))
+    ask.push("outputs", js.json.array(outputs))
+    ask.push("groundRoots", .Bool(g.has("--ground-roots")))
+    ask.push("ao", .Bool(g.has("--ao")))
+    ask.push("aoRes", js.json.of(number(g, "--ao-res", 24.0)?))
+    ask.push("webpQuality", js.json.of(number(g, "--webp-quality", 92.0, args.Range { min: 0.0, max: 100.0 })?))
+    "${js.stringify(ask_host("trees", ask.finish())?, 2) ?? "null"}\n"
+}
+
+priv fn physics(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let path = js.path.absolute(need(g, "--config")?)?
+    let text = try { files.read(path)? } catch { std.Malformed { .. } => fail broken("$path is not UTF-8 text"), _ => ? }
+    let config = std.json.Value.parse(text) catch { bad => fail broken("$path: ${bad.format()}") }
+    let ask = std.json.object()
+    ask.push("config", config)
+    for name in ["duration", "hz", "seed"] {
+        if last(g, "--$name").is_some() { ask.push(name, js.json.of(number(g, "--$name", 0.0)?)) }
+    }
+    ask.push("trimRest", .Bool(g.has("--trim-rest")))
+    ask.push("compact", .Bool(g.has("--compact")))
+    if last(g, "--out") is .Some(out) { ask.push("out", .Str(js.path.absolute(out)?)) }
+    "${js.stringify(ask_host("physics", ask.finish())?, 0) ?? "null"}\n"
+}
+
+test "levels outside of 0 to 1 are left out" {
+    assert levels_of("1.0, 0.45,2,x,0,-1,") == [1.0, 0.45] && levels_of("").is_empty()
+    assert stem("C:\\a\\tree.v2.glb") == "tree.v2" && stem("C:/a/tree") == "tree"
+}

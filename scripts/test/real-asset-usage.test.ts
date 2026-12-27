@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 
-import { collectUsedCredits, findUnusedFilmAssets } from "../real-asset.ts";
+import { findUnusedFilmAssets, usedCredits } from "./fixtures/film-assets";
+import { MC } from "./mc";
 
-const REPO_ROOT = resolve(import.meta.dir, "../..");
 const temps: string[] = [];
 
 afterEach(() => {
@@ -82,7 +82,7 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
       ["models/android-phone.glb", "models/nobody.glb"],
     );
     expect(unusedIn(film)).toEqual(["models/nobody.glb"]);
-    expect(collectUsedCredits(film, { used: true }).rows.map((r) => r.file)).toEqual([
+    expect(usedCredits(film).rows.map((r) => r.file)).toEqual([
       "assets/public/models/android-phone.glb",
     ]);
   });
@@ -93,7 +93,7 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
       ["worlds/shop/textures/brick_diff_1k.jpg", "worlds/yard/fence.glb"],
     );
     expect(unusedIn(film)).toEqual(["worlds/yard/fence.glb"]);
-    expect(short(collectUsedCredits(film, { used: true }).rows)).toEqual([
+    expect(short(usedCredits(film).rows)).toEqual([
       "worlds/shop/textures/brick_diff_1k.jpg",
     ]);
   });
@@ -107,7 +107,7 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
       ["cast/runner_hoodie.glb", "cast/runner_tee.glb", "cast/nobody.glb", "textures/sand_diff_2k.jpg"],
     );
     expect(unusedIn(film)).toEqual(["cast/nobody.glb", "textures/sand_diff_2k.jpg"]);
-    expect(collectUsedCredits(film, { used: true }).rows.map((r) => r.file)).toEqual([
+    expect(usedCredits(film).rows.map((r) => r.file)).toEqual([
       "assets/public/cast/runner_hoodie.glb",
       "assets/public/cast/runner_tee.glb",
     ]);
@@ -122,7 +122,7 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
       },
       ["cast/bj_vendor.glb", "models/food/sushi-platter.glb"],
     );
-    expect(short(collectUsedCredits(film, { used: true }).rows)).toEqual([
+    expect(short(usedCredits(film).rows)).toEqual([
       "cast/bj_vendor.glb",
       "models/food/sushi-platter.glb",
     ]);
@@ -138,7 +138,7 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     );
     expect(unusedIn(film)).toEqual(["models/nobody.glb"]);
     expect(unsureIn(film).sort()).toEqual(["cast/someone.glb", "motion/mixamo/Walk.fbx"]);
-    const credits = collectUsedCredits(film, { used: true });
+    const credits = usedCredits(film);
     expect(credits.rows).toEqual([]);
     expect(short(credits.maybe).sort()).toEqual(["cast/someone.glb", "motion/mixamo/Walk.fbx"]);
   });
@@ -149,7 +149,7 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
       ["models/t62a.glb"],
     );
     writeFileSync(join(film, "assets/public/models/tank.glb"), "stub");
-    const warnings = collectUsedCredits(film, { used: true }).warnings.join("\n");
+    const warnings = usedCredits(film).warnings.join("\n");
     expect(warnings).toContain("models/tank.glb");
     expect(warnings).not.toContain("t62a");
   });
@@ -161,7 +161,7 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     expect(unsureIn(film)).toEqual(["models/t62a.glb"]);
 
     const [kept] = findUnusedFilmAssets(film).unsure;
-    const [asked] = collectUsedCredits(film, { used: true }).maybe;
+    const [asked] = usedCredits(film).maybe;
     expect(asked.file).toBe("assets/public/models/t62a.glb");
     expect(asked.why).toBe(kept!.why);
     expect(asked.why).toContain("models/tank.glb");
@@ -175,7 +175,7 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     mkdirSync(join(film, "assets/public/cast/wear"), { recursive: true });
     writeModel(film, "cast/wear/red.glb");
     expect(unusedIn(film)).toEqual([]);
-    expect(short(collectUsedCredits(film, { used: true }).maybe)).toEqual(["models/coat.glb"]);
+    expect(short(usedCredits(film).maybe)).toEqual(["models/coat.glb"]);
   });
 
   it("warns about an import it cannot follow, and only about those", () => {
@@ -212,7 +212,7 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     mkdirSync(join(film, "assets/public/models"), { recursive: true });
     writeModel(film, "models/named.glb");
     writeFileSync(join(film, "assets/public/motion/Walk.fbx"), "stub");
-    const { warnings } = collectUsedCredits(film, { used: true });
+    const { warnings } = usedCredits(film);
     const sure = warnings.find((w) => w.includes("models/named.glb"));
     const reached = warnings.find((w) => w.includes("motion/Walk.fbx"));
     expect(sure).toBeDefined();
@@ -233,7 +233,7 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
     mkdirSync(join(film, "assets/public/motion"), { recursive: true });
     writeFileSync(join(film, "assets/public/motion/Walk.fbx"), "Kaydara FBX Binary AnimationStack");
     expect(unusedIn(film)).toEqual(["models/dog.glb"]);
-    expect(collectUsedCredits(film, { used: true }).maybe).toEqual([]);
+    expect(usedCredits(film).maybe).toEqual([]);
   });
 
   it("names the film file whose syntax it cannot read", () => {
@@ -247,8 +247,7 @@ describe("real-asset unused/prune/credits keep what a film loads", () => {
       ["models/nobody.glb", "motion/mixamo/Walk.fbx"],
     );
     const prune = (...flags: string[]) =>
-      spawnSync("bun", ["scripts/real-asset.ts", "prune", "--film", film, ...flags], {
-        cwd: REPO_ROOT,
+      spawnSync(MC, ["real-asset", "prune", "--film", film, ...flags], {
         encoding: "utf8",
         windowsHide: true,
         timeout: 60_000,

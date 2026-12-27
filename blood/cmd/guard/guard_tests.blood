@@ -1,0 +1,105 @@
+/// What the hook refuses and what it lets through.
+namespace guard
+
+priv fn said(command: str, tool: str = "Bash") -> str {
+    provide { std.sys.MemFs, std.sys.Env.Test } { verdict(command, tool, "C:/none", "C:/none") ?? "" }
+}
+
+priv fn refuses(commands: Vec<str>, tool: str) { for c in commands { assert said(c, tool).starts_with("Nothing in this command ran") } }
+
+priv fn allows(commands: Vec<str>, tool: str) { for c in commands { assert said(c, tool) == "" } }
+
+test "cutting a film command is refused" {
+    refuses([
+        "bun run check | head -n 20", "bun run render > out.log", "bun run render 2> err.log", "OUT=$$(bun run at 1.5)", "`bun run check`"
+        "bun.exe --cwd films/demo run check | head", "bun --filter my-film run render > log.txt", "F=\"$${q#*|}\"; bun run check | head"
+        "mc check | head", "mc.exe find rock > found.txt", "./mc.cmd sfx:get find rain | grep wind", "OUT=$$(dist/bin/mc.exe at 1.5)"
+        "cd films/a && timeout 60 ../../dist/bin/mc render stills 2> err.log", "for s in 1 2; do mc at $$s; done | tail -3"
+        "bun ../../packages/live-studio/check.mjs | head", "bun run find door | head\r\n"
+        "python - <<'PY'\r\nprint(1)\r\nPY\r\nbun run render stills | tail"
+    ], "Bash")
+    refuses([
+        "bun run find tree | Select-Object -First 5", "bun run check --film \"C:\\films\\demo\\\" | head", ".\\mc.cmd check | Select-Object -First 5"
+        "& .\\dist\\bin\\mc.exe check | Select-Object -First 5", "$$x = mc find oak"
+    ], "PowerShell")
+}
+
+test "whole output, --json, help, texts and other commands go through" {
+    allows([
+        "bun run check", "bun run render | tee render.log", "bun run check --json", "(bun run check --json)", "bun run find oak --json>out.json"
+        "bun run check --json | head -n 5", "bun run find --help | head -n 10", "bun run check -h | tail -n 5", "bun run render help | head -n 10"
+        "F=\"$${q#*|}\"; bun run check", "F=\"$${q%|*}\" && bun run find rock", "bun.exe --cwd films/demo run check"
+        "mc check", "mc check --json | head", "mc render --help | head", "mc skills list | head", "mc blood check | tail -5"
+        "mc parity check --at 3 | head", "mc ledger list | grep check", "xmc check | head", "echo mc check | head"
+        "bun run new-film my-short | tee setup.log", "bun run new-film my-short > scaffold.log", "dist/bin/mc.exe new-film my-short | head"
+        "python - <<'PY'\r\nbun run find door | head\r\nPY", "python3 - <<\"EOF\"\r\nbun run render stills | tail\r\nEOF\r\n"
+    ], "Bash")
+    allows(["bun run check | Tee-Object check.log", "Write-Host \"C:\\dir\\\"; bun run check", "bun run check --notes `n"], "PowerShell")
+}
+
+test "a loop, block or subshell cut as a whole is refused" {
+    refuses([
+        "for n in 195 196; do bun run note claim $$n; done 2>&1 | grep -v \"^$$\" | head -30", "for s in 1 10; do bun run at $$s 2>&1 | grep -m1 heard; done"
+        "while read n; do bun run notes $$n; done < ids.txt > all.txt", "{ bun run check; echo; } | tail -3", "(bun run check; echo) | tail -3"
+        "if true; then bun run check; fi | tail -3", "case $$m in a) bun run check ;; esac | head", "x=$$(for n in 1; do bun run at $$n; done)"
+    ], "Bash")
+    assert said("& { bun run check; 'done' } | Select-Object -Last 3", "PowerShell").contains("Refused stage: `bun run check`")
+    refuses(["ForEach-Object -Process { bun run check } -End { ls } | Select-Object -Last 3"], "PowerShell")
+    allows([
+        "for n in 195 196; do bun run note claim $$n; done", "for n in 195 196; do bun run note claim $$n; done 2>&1 | tee claims.log"
+        "for f in *.ts; do wc -l $$f; done | sort; bun run check", "{ bun run check --json; } | head -5", "bun run check; { ls; echo; } | tail -3"
+        "bun run check # then (see notes) | head", "echo done | cat; bun run check", "case $$m in a) bun run check ;; esac"
+    ], "Bash")
+    allows([
+        "if ($$x) { bun run check } else { git log | Select-Object -First 3 }", "try { bun run check } catch { git log | Select-Object -First 3 }"
+        "try { bun run check } finally { ls > seen.txt }", "switch ($$x) { 1 { bun run check } 2 { ls | sort } }"
+        "switch ($$x) { 1 { bun run check }\n  2 { git log; ls | sort }\n}"
+    ], "PowerShell")
+}
+
+test "the refused part is named as it was typed" {
+    assert said("cd films/a && bun run find 'snow steps' -n 5 | head -3; ls").contains("Refused stage: `bun run find 'snow steps' -n 5 | head -3`.")
+    assert said("bun run find $$'snow' | head").contains("Refused stage: `bun run find $$'snow' | head`.")
+    assert said("python - <<'PY'\nprint(1)\nPY\nbun run check 2>/dev/null").contains("Refused stage: `bun run check 2>/dev/null`.")
+    assert said("for q in a b; do bun run find \"$$q\"; done | head").contains("Refused stage: `do bun run find \"$$q\"`, whose output goes through `done | head`.")
+    assert said("bun run find '${"phở ".repeat(60)}' | head").contains("...`.")
+}
+
+const MAIN: str = "C:/r/main checkout"
+const TREE: str = "C:/r/tree"
+
+priv fn stash_hits(command: str, cwd: str, tool: str = "Bash") -> bool fails { std.sys.IoError } {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        for own in [MAIN, "C:/r/scratch", "$MAIN/vault/glsl-studies"] { std.sys.Fs.make_dir_all("$own/.git")? }
+        std.sys.Fs.make_dir_all("$MAIN/films")?
+        std.sys.Fs.make_dir_all(TREE)?
+        std.sys.write_text("$TREE/.git", "gitdir: elsewhere\n")?
+        (verdict(command, tool, cwd, MAIN) ?? "").contains("shared checkout")
+    }
+}
+
+test "git stash is refused in the shared checkout only" {
+    for command in ["git stash", "git stash push scripts/a.ts && bun test x; git stash pop", "git --no-pager stash apply", "git -c core.autocrlf=false stash -u"] {
+        assert stash_hits(command, "$MAIN/films")?
+    }
+    assert stash_hits("git stash; bun run check", MAIN, "PowerShell")?
+    for command in ["cd \"$MAIN\" && git stash", "git -C \"$MAIN/films\" stash", "cd \"$$X\" && cd \"$MAIN\" && git stash", "cd \"/c/r/main checkout\" && git stash"] {
+        assert stash_hits(command, TREE)?
+    }
+    for command in [
+        "cd \"$TREE\" && git stash", "git -C \"$TREE\" stash pop", "git -C \"$$W\" stash", "cd $${WT} && git stash", "git stash list"
+        "git stash show -p stash@{0}", "git commit -m \"never git stash here\"", "git commit -F - <<'EOF'\ngit stash is refused\nEOF"
+        "echo git stash", "git log --grep=stash"
+    ] { assert !stash_hits(command, MAIN)? }
+    assert !stash_hits("git commit -m @'\ndon't run\ngit stash here\n'@", MAIN, "PowerShell")?
+    for cwd in ["C:/r/scratch", "$MAIN/vault/glsl-studies", TREE.clone()] { assert !stash_hits("git stash", cwd)? }
+}
+
+test "a worktree finds the checkout it belongs to" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("C:\\r\\tree")?
+        std.sys.Fs.make_dir_all("C:\\r\\main\\.git")?
+        std.sys.write_text("C:\\r\\tree\\.git", "gitdir: C:/r/main/.git/worktrees/tree\n")?
+        assert js.path.posix(shared_checkout("C:\\r\\tree")) == "C:/r/main" && shared_checkout("C:\\r\\main") == "C:\\r\\main"
+    }
+}

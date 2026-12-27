@@ -1,10 +1,135 @@
 path	was	replaced by	note
+.claude/skills/aistudio-tts/references/zack-d-films/comp-takes.py	blood	.claude/skills/aistudio-tts/blood/takes	
+.claude/skills/aistudio-tts/references/zack-d-films/post-process.py	blood	.claude/skills/aistudio-tts/blood/takes	
+.claude/skills/aistudio-tts/references/zack-d-films/test_comp_takes.py	blood	.claude/skills/aistudio-tts/blood/takes	
+.claude/skills/aistudio-tts/references/zack-d-films/test_post_process.py	blood	.claude/skills/aistudio-tts/blood/takes	
+.claude/skills/analyze-ref-video/scripts/score-breakdown.test.ts	blood	.claude/skills/analyze-ref-video/blood/score_breakdown	
+.claude/skills/analyze-ref-video/scripts/score-breakdown.ts	blood	.claude/skills/analyze-ref-video/blood/score_breakdown	
+.claude/skills/real-sound/scripts/audit.py	blood	.claude/skills/real-sound/blood/soundtrack	
+.claude/skills/real-sound/scripts/credits.py	blood	.claude/skills/real-sound/blood/soundtrack	
+.claude/skills/real-sound/scripts/licences.py	blood	.claude/skills/real-sound/blood/soundtrack	
+.claude/skills/real-sound/scripts/mux.mjs	blood	.claude/skills/real-sound/blood/soundtrack	
+.claude/skills/rewrite-script/scripts/alignment_core.py	blood	.claude/skills/rewrite-script/blood/rewrite	
+.claude/skills/rewrite-script/scripts/assemble_scene_locked.py	blood	.claude/skills/rewrite-script/blood/rewrite	
+.claude/skills/rewrite-script/scripts/audit_alignment.py	blood	.claude/skills/rewrite-script/blood/rewrite	
+.claude/skills/rewrite-script/scripts/audit_rewrite.py	blood	.claude/skills/rewrite-script/blood/rewrite	
+.claude/skills/rewrite-script/scripts/test_audit_rewrite.py	blood	.claude/skills/rewrite-script/blood/rewrite	
+.claude/skills/shader-art-coding/scripts/bake_curled_leaf.py	blood	.claude/skills/shader-art-coding/blood/bake_leaf	
+.claude/skills/shader-art-coding/scripts/bake_mesh_sdf.py	blood	.claude/skills/shader-art-coding/blood/bake_sdf	
+.claude/skills/shader-art-coding/scripts/build_alpine_cache.py	blood	.claude/skills/shader-art-coding/blood/glsl/multipass.blood	
+.claude/skills/shader-art-coding/scripts/build_sparse_volume.py	blood	.claude/skills/shader-art-coding/blood/glsl/multipass.blood	
+.claude/skills/shader-art-coding/scripts/build_viewer.py	blood	.claude/skills/shader-art-coding/blood/viewer	
+.claude/skills/shader-art-coding/scripts/glsl_tools.py	blood	.claude/skills/shader-art-coding/blood/glsl	
+.claude/skills/shader-art-coding/scripts/salt_marsh_solver.js	blood	.claude/skills/shader-art-coding/blood/marsh	the page loads the same solver as WebAssembly through viewer/salt-marsh.js
+.claude/skills/shader-art-coding/scripts/salt_marsh_solver.py	blood	.claude/skills/shader-art-coding/blood/marsh	
+blood-issues/test-hides-error-value.md	docs		a draft that a posted issue covers
+blood-issues/wav-missing-pad-byte.md	docs		a draft that a posted issue covers
+blood-issues/wav-streamed-size.md	docs		a draft that a posted issue covers
+blood/cmd/find/python.blood	blood	blood/lib/mocap/search.blood	The search ran a Python program; it is a package now.
 packages/blood-studio/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio`
 packages/blood-studio/desktop/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio --desktop`
 packages/blood-studio/package.lock	data	package.lock	one lock for the whole repository
+packages/blood-studio/perf/screen/targets/react-chrome.ts	blood		measured the React page, which is gone; its numbers stay in perf/baseline/run1
+packages/blood-studio/perf/targets/react-slowed.ts	blood		measured the React page, which is gone; its numbers stay in perf/baseline/run1
+packages/blood-studio/perf/targets/react.ts	blood		measured the React page, which is gone; its numbers stay in perf/baseline/run1
+packages/blood-studio/server/proxy.blood	blood	packages/blood-studio/server/film_routes.blood	one server has every film; no second program to start or pass on to
+packages/blood-studio/server/studio_service.blood	blood	packages/blood-studio/server/film_routes.blood	one server has every film; no second program to start or pass on to
+packages/blood-studio/server/studios.blood	blood	packages/blood-studio/server/film_routes.blood	one server has every film; no second program to start or pass on to
+packages/blood-studio/server/studios_tests.blood	blood	packages/blood-studio/server/film_routes.blood	one server has every film; no second program to start or pass on to
 packages/blood-studio/workspace.blood	blood	workspace.blood	Blood Studio is a member of the one workspace
+packages/camera-lab/.gitignore	data		the page is no longer built
+packages/camera-lab/cloudflare.config.ts	ts-host		the page is no longer built
+packages/camera-lab/index.html	blood	packages/blood-studio/app	
+packages/camera-lab/public/_headers	data		the page is no longer built
+packages/camera-lab/public/icon.svg	data		the page is no longer built
+packages/camera-lab/public/llms.txt	data	CAPABILITIES.md	its Blood Studio row
+packages/camera-lab/public/manifest.webmanifest	data		the page is no longer built
+packages/camera-lab/scripts/bake-dances.ts	blood	packages/camera-lab/blood/cmd/bake_dances.blood	
+packages/camera-lab/scripts/render-thumbs.ts	blood	packages/blood-studio/tools/pictures/run.ts	it draws every item that has no picture
+packages/camera-lab/scripts/serve-dist.ts	blood	packages/blood-studio/server	
+packages/camera-lab/scripts/sync-assets.ts	blood	packages/camera-lab/blood/cmd/sync_assets.blood	
+packages/camera-lab/src/App.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/agent.ts	blood	packages/blood-studio/web/agent.js	the page for agents: find_items, show_item, set_view, capture_view
+packages/camera-lab/src/catalogMeta.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/domains/registry.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/index.css	blood	packages/blood-studio/app	
+packages/camera-lab/src/main.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/thumbs.test.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/thumbs.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/AssetDetailStrip.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/AssetsPanel.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/CatalogPanel.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/DancesPanel.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/MobileParamDrawer.tsx	blood	packages/blood-studio/viewer/src/toolbar.ts	the sheets of the one viewer of Blood Studio, which is TypeScript because three.js is
+packages/camera-lab/src/ui/ParamControls.tsx	blood	packages/blood-studio/viewer/src/toolbar.ts	the sheets of the one viewer of Blood Studio, which is TypeScript because three.js is
+packages/camera-lab/src/ui/ScrubBar.tsx	blood	packages/blood-studio/viewer/src/transport.ts	the timeline of the one viewer, which is TypeScript because three.js is
+packages/camera-lab/src/ui/ShotCard.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/ShotGlyph.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/ShowcaseCard.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/SkyControls.tsx	blood	packages/blood-studio/viewer/src/surroundings.ts	sky and light of the one viewer, set on three.js objects
+packages/camera-lab/src/ui/StageViewport.tsx	blood	packages/blood-studio/viewer/src/surroundings.ts	flying
+packages/camera-lab/src/ui/TopBar.tsx	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/TopBarMoreMenu.tsx	blood	packages/blood-studio/viewer/src/toolbar.ts	the sheets of the one viewer of Blood Studio, which is TypeScript because three.js is
+packages/camera-lab/src/ui/ViewfinderHud.tsx	blood	packages/blood-studio/viewer/src/kinds/finder.ts	guides and focus of the one viewer, drawn over its three.js picture
+packages/camera-lab/src/ui/agent.test.ts	blood	packages/blood-studio/web/agent.test.js	tests of the page for agents
+packages/camera-lab/src/ui/aiCopy.ts	blood	packages/blood-studio/viewer/src/toolbar.ts	the sheets of the one viewer of Blood Studio, which is TypeScript because three.js is
+packages/camera-lab/src/ui/showcaseNav.test.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/testEngine.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/ui/useLabHotkeys.ts	blood	packages/blood-studio/app	
+packages/camera-lab/src/urlState.ts	blood	packages/blood-studio/app	
+packages/camera-lab/start-hidden.vbs	blood		Blood Studio is the one app; the Studio Hub shortcut in the Windows Startup folder of the owner starts nothing any more
+packages/camera-lab/vite.config.ts	ts-host		the page is no longer built
+packages/clip-catalog/batch.py	blood	blood/cmd/clips	
+packages/clip-catalog/catalog.py	blood	blood/lib/mocap	
+packages/clip-catalog/catalog.sh	blood	blood/cmd/clips	
+packages/clip-catalog/catalog_check.py	blood	blood/cmd/clips	
+packages/clip-catalog/catalog_eval.py	blood	blood/cmd/clips	
+packages/clip-catalog/catalog_review.py	blood	blood/cmd/clips	
+packages/clip-catalog/catalog_review.sh	blood	blood/cmd/clips	
+packages/clip-catalog/jev.py	blood	blood/lib/jev	
+packages/clip-catalog/sheet_clip.py	blood	blood/cmd/clips	
+packages/clip-catalog/sweep.sh	blood	blood/cmd/clips	
+packages/clip-catalog/sweep_report.py	blood	blood/cmd/clips	
+packages/clip-catalog/test_tools.py	blood	blood/cmd/clips	
+packages/live-studio/app/lite/ComposeDock.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/FrameDrawTools.tsx	blood	blood/lib/ink	gestures and shapes
+packages/live-studio/app/lite/LiteApp.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/NoteCardParts.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/NoteList.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/ScrubBar.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/VideoBar.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/VideoStage.tsx	blood	packages/blood-studio/web/video-stage.js	the browser plays the video and takes its pictures
+packages/live-studio/app/lite/capture.ts	blood	packages/blood-studio/web/video-stage.js	the browser plays the video and takes its pictures
+packages/live-studio/app/lite/device.ts	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/hotkeys.ts	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/index.html	blood	packages/blood-studio/web	one page for the whole app
+packages/live-studio/app/lite/ink.ts	blood	blood/lib/ink	gestures and shapes
+packages/live-studio/app/lite/lite.css	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/main.tsx	blood	packages/blood-studio/web	one page for the whole app
+packages/live-studio/app/lite/model.ts	blood	packages/blood-studio/room	the room of a film, without a screen
+packages/live-studio/app/lite/note-outbox.ts	blood	packages/blood-studio/room	the room of a film, without a screen
+packages/live-studio/app/lite/playback.ts	blood	packages/blood-studio/room	the room of a film, without a screen
+packages/live-studio/app/lite/stage-pointer.ts	blood	blood/lib/ink	gestures and shapes
+packages/live-studio/app/lite/store.ts	blood	packages/blood-studio/room	the room of a film, without a screen
+packages/live-studio/app/lite/types.ts	blood	packages/blood-studio/room	the room of a film, without a screen
 packages/live-studio/skills.mjs	blood	blood/cmd/skills/main.blood	`mc skills`
+packages/live-studio/src/lite-api.mjs	blood	packages/blood-studio/server	routes of the one server
+packages/live-studio/src/lite-page.mjs	blood	packages/blood-studio/server	routes of the one server
+packages/live-studio/src/lite-preview.mjs	blood	packages/blood-studio/films/light.blood	light copies of videos
+packages/live-studio/src/lite.mjs	blood	blood/cmd/studio_lite	the command bun run studio:lite
+packages/live-studio/test/lite-api.test.ts	blood	packages/blood-studio/films/films_tests.blood	tests beside films and server
+packages/live-studio/test/lite-cli.test.ts	blood	blood/cmd/studio_lite	tests beside the command
+packages/live-studio/test/lite-page.test.ts	blood	packages/blood-studio/films/films_tests.blood	tests beside films and server
+packages/live-studio/test/lite-preview.test.mjs	blood	packages/blood-studio/films/films_tests.blood	tests beside films and server
+packages/live-studio/test/lite-range-unlock.test.mjs	blood	packages/blood-studio/films/films_tests.blood	tests beside films and server
+packages/live-studio/test/lite-ui-dom.test.mjs	blood	packages/blood-studio/room/room_tests.blood	tests beside room, notes and ink
+packages/live-studio/test/lite-ui-model.test.ts	blood	packages/blood-studio/room/room_tests.blood	tests beside room, notes and ink
+packages/live-studio/test/lite-ui-store.test.ts	blood	packages/blood-studio/room/room_tests.blood	tests beside room, notes and ink
+packages/live-studio/test/note-thumb.test.ts	blood	packages/blood-studio/room/room_tests.blood	tests beside room, notes and ink
 packages/live-studio/test/skills.test.mjs	blood	blood/cmd/skills/skills_tests.blood	
+packages/real-actor/scripts/render-preview-dance.ts	blood	blood/cmd/dance/render.blood	
+packages/real-actor/scripts/save-preview-catalog.ts	blood	blood/cmd/dance/render.blood	
+packages/real-actor/scripts/use-preview-dance.ts	blood	blood/cmd/dance/use.blood	
 packages/script-desk/.gitignore	data		the owner dropped Script Desk on 2026-12-26
 packages/script-desk/cli.ts	blood		the owner dropped Script Desk on 2026-12-26
 packages/script-desk/editor-dom.test.mjs	blood		the owner dropped Script Desk on 2026-12-26
@@ -28,5 +153,144 @@ packages/script-desk/store.test.ts	blood		the owner dropped Script Desk on 2026-
 packages/script-desk/store.ts	blood		the owner dropped Script Desk on 2026-12-26
 packages/script-desk/tsconfig.json	data		the owner dropped Script Desk on 2026-12-26
 packages/script-desk/validation.ts	blood		the owner dropped Script Desk on 2026-12-26
+scripts/asset-search.ts	blood	blood/cmd/assets_semantic/main.blood	
+scripts/baku.ts	blood	blood/cmd/baku	mc baku
+scripts/build_sound_vault.mjs	blood	blood/cmd/sound_vault/build.blood	
 scripts/ci.mjs	blood	blood/cmd/ci/main.blood	`mc ci`
+scripts/comments.mjs	blood	blood/cmd/comments/main.blood	
+scripts/download.mjs	blood	blood/lib/web	
+scripts/evals/find/dual.ts	blood	blood/cmd/eval_find/dual.blood	
+scripts/evals/find/run.ts	blood	blood/cmd/eval_find/main.blood	
+scripts/evals/shelf/run.ts	blood	blood/cmd/real_asset/score.blood	mc eval:shelf
+scripts/fetch_mixkit.mjs	blood	blood/cmd/sound_vault/mixkit.blood	
+scripts/fetch_sound_raw.mjs	blood	blood/cmd/sound_vault/raw.blood	
+scripts/gap.ts	blood	blood/cmd/gap	
+scripts/lint/comment-nonjs.mjs	blood	blood/cmd/comments/main.blood	
+scripts/media.mjs	blood	blood/cmd/media	
+scripts/media/camera.py	blood	blood/cmd/media/camera.blood	
+scripts/media/camera_solve.py	blood	blood/cmd/media/solve.blood	
+scripts/media/ffmpeg.mjs	blood	blood/cmd/media	
+scripts/media/fs_utils.py	blood	blood/cmd/media	
+scripts/media/home.mjs	blood	blood/cmd/media/tools.blood	
+scripts/media/install.py	blood	blood/cmd/media	
+scripts/media/job.mjs	blood	blood/cmd/media	
+scripts/media/library.py	blood	blood/cmd/media	
+scripts/media/llama.py	blood	blood/cmd/media	
+scripts/media/native.py	blood	blood/cmd/media	
+scripts/media/qc.py	blood	blood/cmd/media	
+scripts/media/sdk.py	blood	blood/cmd/media	
+scripts/media/shot_look.py	blood	blood/lib/looks	
+scripts/new_film.ts	blood	blood/cmd/new_film	
+scripts/openfilm.mjs	blood	blood/cmd/openfilm_fetch/main.blood	
+scripts/openfilm/audio.mjs	blood	blood/cmd/openfilm_fetch/convert.blood	
+scripts/openfilm/fetch.mjs	blood	blood/cmd/openfilm_fetch/download.blood	
+scripts/openfilm/verify.mjs	blood	blood/cmd/openfilm_fetch/verify.blood	
+scripts/pack_sound.mjs	blood	blood/cmd/setup/pack.blood	
+scripts/pack_vault.mjs	blood	blood/lib/archives/vault.blood	
+scripts/real-asset.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/ambientcg.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/get-json.ts	blood	blood/lib/web	library web, over curl
+scripts/real-asset/ledger.ts	blood	blood/lib/sources	library sources
+scripts/real-asset/lists.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/look.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/pack.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/polyhaven.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/shelf.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/stream.ts	blood	blood/lib/web	library web, over curl
+scripts/real-asset/surface.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/unzip.ts	blood	blood/lib/unpack	library unpack
+scripts/real-asset/usage.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-cast.ts	blood	blood/cmd/real_cast	mc real-cast
+scripts/real-cast/browse.ts	blood	blood/cmd/real_cast	mc real-cast
+scripts/real-cast/license.ts	blood	blood/cmd/real_cast	mc real-cast
+scripts/real-cast/rocketbox.ts	blood	blood/cmd/real_cast	mc real-cast
+scripts/real-cast/setup.ts	blood	blood/cmd/real_cast	mc real-cast
+scripts/render_earshot_bank.py	blood	blood/cmd/sound_vault/bank.blood	
+scripts/review/deliver.py	blood	blood/cmd/deliver	
+scripts/review/look.mjs	blood	blood/cmd/reference/look.blood	
+scripts/review/pace.ts	blood	blood/cmd/pace	
+scripts/review/reference.mjs	blood	blood/cmd/reference	
+scripts/review/reference_inspect.py	blood	blood/cmd/reference/inspect.blood	
+scripts/review/reference_source.py	blood	blood/cmd/reference/download.blood	
+scripts/review/reference_transcript.py	blood	blood/cmd/reference/transcript.blood	
+scripts/review/reference_video.mjs	blood	blood/cmd/reference/media.blood	
+scripts/review/scenes.py	blood	blood/cmd/scenes	
+scripts/review/sheet.py	blood	blood/cmd/sheet	
+scripts/review/sheet_view.py	blood	blood/cmd/sheet/review.blood	
+scripts/review/stale.py	blood	blood/lib/studio/video.blood	
+scripts/seconds.py	blood	blood/lib/studio	
+scripts/semantic/engine.ts	blood	blood/cmd/assets_semantic/build.blood	
+scripts/semantic/evaluate.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
+scripts/semantic/media.ts	blood	blood/cmd/assets_semantic/media.blood	
+scripts/setup.mjs	blood	blood/cmd/setup/all.blood	
+scripts/setup_check.ts	blood	blood/cmd/setup/check.blood	
+scripts/setup_check_probes.ts	blood	blood/cmd/setup/core.blood	
+scripts/setup_chrome.ts	blood	blood/cmd/setup/chrome.blood	
+scripts/setup_optics.ts	blood	blood/cmd/setup/optics.blood	
+scripts/setup_real.ts	blood	blood/cmd/setup/real.blood	
+scripts/setup_vault.mjs	blood	blood/cmd/setup/fill.blood	
+scripts/shader.ts	blood	blood/cmd/shader	
+scripts/sound/get_sfx.py	blood	blood/cmd/sound	
+scripts/sound/ir.py	blood	blood/cmd/sound/dsp/room.blood	
+scripts/sound/listen.py	blood	blood/cmd/sound/listen	
+scripts/sound/match_ref.py	blood	blood/cmd/sound/match	
+scripts/sound/mix.py	blood	blood/cmd/sound/mix	
+scripts/sound/mix_cache.py	blood	blood/cmd/sound/mix/cache.blood	
+scripts/sound/process.py	blood	blood/cmd/sound/mix/process.blood	
+scripts/sound/spatial.py	blood	blood/cmd/sound/dsp/space.blood	
+scripts/sound_zip.mjs	blood	blood/lib/archives	
+scripts/spawn.py	blood	blood/lib/ffmpeg/run.blood	
+scripts/studio_tell.py	blood	blood/lib/studio	
+scripts/test-guard.mjs	blood	blood/cmd/test_guard/main.blood	
 scripts/test/ci.test.mjs	blood	blood/cmd/ci/ci_tests.blood	
+scripts/test/cli-mix-publish-retry.test.mjs	blood	blood/cmd/sound/mix/publish.blood	
+scripts/test/cli-sound-spawn.test.mjs	blood	blood/lib/ffmpeg/run.blood	
+scripts/test/direct-tools.test.mjs	blood	blood/cmd/clips	
+scripts/test/dual-eval.test.ts	blood	blood/cmd/eval_find/dual.blood	
+scripts/test/film-bootstrap.test.mjs	blood	blood/cmd/setup/setup_tests.blood	
+scripts/test/fresh-machine-installers.test.ts	blood	blood/cmd/setup/setup_tests.blood	
+scripts/test/fresh-machine-setup.test.ts	blood	blood/cmd/setup/setup_tests.blood	
+scripts/test/gap.test.ts	blood	blood/cmd/gap	
+scripts/test/jev-keys.test.ts	blood	blood/lib/jev	
+scripts/test/media-install.test.mjs	blood	blood/cmd/media/install.blood	
+scripts/test/media-job.test.mjs	blood	blood/cmd/media/job.blood	
+scripts/test/media-llama.test.mjs	blood	blood/cmd/media	
+scripts/test/media-ocr.test.mjs	blood	blood/cmd/media/ocr_tests.blood	
+scripts/test/media-tracking.test.mjs	blood	blood/cmd/media/tracking_tests.blood	
+scripts/test/new-film-ratio.test.mjs	blood	blood/cmd/new_film	
+scripts/test/openfilm-verify.test.mjs	blood	blood/cmd/openfilm_fetch/openfilm_fetch_tests.blood	
+scripts/test/real-asset-ambientcg.test.ts	blood	blood/cmd/real_asset	tests beside the code
+scripts/test/real-asset-animal.test.ts	blood	blood/cmd/real_asset	tests beside the code
+scripts/test/real-asset-fab.test.ts	blood	blood/cmd/real_asset/from_fab.blood	its cases about the pieces of a model are in scripts/test/real-asset-gltf-pieces.test.ts
+scripts/test/real-asset-get-json.test.ts	blood	blood/lib/web/web_tests.blood	same cases
+scripts/test/real-asset-pack.test.ts	blood	blood/cmd/real_asset	tests beside the code
+scripts/test/real-asset-shelf-rank.test.ts	blood	blood/cmd/real_asset	tests beside the code
+scripts/test/real-asset-surface.test.ts	blood	blood/cmd/real_asset	tests beside the code
+scripts/test/real-asset-unzip.test.ts	blood	blood/lib/unpack/unpack_tests.blood	same cases
+scripts/test/reference-look.test.mjs	blood	blood/cmd/reference/look.blood	
+scripts/test/semantic-eval.test.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
+scripts/test/shader-cli.test.ts	blood	blood/cmd/shader/shader_tests.blood	
+scripts/test/sound-raw.test.mjs	blood	blood/cmd/sound_vault/raw.blood	
+scripts/test/sound-zip.test.mjs	blood	blood/lib/archives/archives_tests.blood	
+scripts/test/studio-tell.test.mjs	blood	blood/lib/studio	
+scripts/test/tools.test.mjs	blood	blood/cmd/setup/setup_tests.blood	
+scripts/timeline_fmt.py	blood	blood/cmd/timeline	
+scripts/timeline_fmt.ts	blood	blood/cmd/timeline	
+scripts/tools.mjs	blood	blood/cmd/setup/tools.blood	
+scripts/tools/audit-glb-motion.py	blood	blood/cmd/tools	mc tools:*
+scripts/tools/bake-map.py	blood	blood/cmd/tools	mc tools:*
+scripts/tools/bake-physics.ts	blood	blood/cmd/tools	mc tools:*
+scripts/tools/bake-spruce.py	blood	blood/cmd/tools	mc tools:*
+scripts/tools/bake-trees.ts	blood	blood/cmd/tools	mc tools:*
+scripts/tools/extract-ink-alpha.py	blood	blood/cmd/tools	mc tools:*
+scripts/tools/timeline-kit.py	blood	blood/cmd/tools	mc tools:*
+scripts/torrent.mjs	blood	blood/cmd/sound_vault/torrent.blood	
+scripts/voice/align.ts	blood	blood/cmd/voice	
+scripts/voice/gen.ts	blood	blood/cmd/voice	
+scripts/voice/genvoice.ts	blood	blood/cmd/voice	
+scripts/voice/lips.ts	blood	blood/cmd/voice	
+scripts/voice/sync.ts	blood	blood/cmd/voice	
+scripts/voice/tighten.py	blood	blood/cmd/voice	
+scripts/voice/words-runner.ts	blood	blood/cmd/voice	
+scripts/zip-close.d.mts	blood	blood/lib/archives	
+scripts/zip-close.mjs	blood	blood/lib/archives	

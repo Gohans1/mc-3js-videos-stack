@@ -1,0 +1,9 @@
+/// Reading zip archives of any size where they lie. The `zip` package keeps a copy of everything
+/// in memory, which a scan library of 900 MB does not fit into beside other work.
+Package {
+    name: "unpack"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+    ]
+}

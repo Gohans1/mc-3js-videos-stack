@@ -1,8 +1,9 @@
 
-import { fetchBytes, type FilePart, fileUrl } from "../files";
+import { LOOK } from "../look";
+import { fetchBytes, type FilePart, fileUrl, refusal } from "../files";
 import type { Control, Fact } from "../messages";
 import { type OpenContext, type Opener, type View, type ViewCommand, ViewerError } from "../session";
-import { still, unknownControl } from "./common";
+import { still, unknownControl } from "./plain";
 
 const WAVEFORM_BYTES = 2 * 1024 * 1024;
 
@@ -17,12 +18,11 @@ async function mediaReason(url: string): Promise<string> {
   try {
     const response = await fetch(url, { headers: { range: "bytes=0-0" } });
     void response.body?.cancel();
-    if (response.status === 404) return "the server has no file for this item";
-    if (!response.ok) return `the server answered ${response.status} for this file`;
+    if (!response.ok) return refusal(response.status);
   } catch {
-    return "cannot reach this file";
+    return "This file cannot be reached right now.";
   }
-  return "this browser cannot play the file (unsupported or damaged)";
+  return "This file cannot be played here: it may be damaged, or of a kind the browser does not know.";
 }
 
 async function openPicture(context: OpenContext): Promise<View> {
@@ -65,7 +65,7 @@ function waveform(host: HTMLElement, poster: string | undefined, seek: (fraction
   let peaks: Float32Array | null = null;
   let picture: HTMLImageElement | null = null;
   let position = 0;
-  let color = "#b9bcc6";
+  let color: string = LOOK.soft;
   const draw = () => {
     const ratio = Math.min(window.devicePixelRatio, 2);
     const width = Math.max(1, Math.round(host.clientWidth * ratio));
@@ -81,7 +81,7 @@ function waveform(host: HTMLElement, poster: string | undefined, seek: (fraction
         let peak = 0;
         for (let k = from; k < to; k++) peak = Math.max(peak, peaks[k]!);
         const tall = Math.max(2, peak * height * 0.7);
-        g.fillStyle = i / bars < position ? "#5b9dff" : color;
+        g.fillStyle = i / bars < position ? LOOK.accentLine : color;
         g.fillRect(i * 3, (height - tall) / 2, 2, tall);
       }
     } else {
@@ -92,7 +92,7 @@ function waveform(host: HTMLElement, poster: string | undefined, seek: (fraction
         g.fillStyle = color;
         g.fillRect(0, height / 2 - 1, width, 2);
       }
-      g.fillStyle = "#5b9dff";
+      g.fillStyle = LOOK.accentLine;
       g.fillRect(width * position - ratio, 0, 2 * ratio, height);
     }
   };
@@ -118,7 +118,7 @@ function waveform(host: HTMLElement, poster: string | undefined, seek: (fraction
       draw();
     },
     theme(next: "light" | "dark") {
-      color = next === "dark" ? "#b9bcc6" : "#565a66";
+      color = next === "dark" ? LOOK.soft : LOOK.light.ink;
       draw();
     },
     fill(samples: Float32Array) {
@@ -211,7 +211,7 @@ async function openPlayer(context: OpenContext, part: "audio" | "video"): Promis
     context.changed();
   };
   for (const type of ["play", "pause", "seeked", "ratechange"]) media.addEventListener(type, changed);
-  media.addEventListener("error", () => context.fail("playback stopped: the file could not be read further"));
+  media.addEventListener("error", () => context.fail("Playing stopped: the rest of the file could not be read."));
   media.addEventListener("click", () => void (media.paused ? play() : media.pause()));
   if (context.options.autoplay !== false) void play();
 

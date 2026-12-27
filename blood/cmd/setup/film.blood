@@ -1,0 +1,121 @@
+/// The part of the check about realistic films: Blender, people, the shelf, sound, the preview from afar.
+namespace setup
+
+/// Something a film may need; its absence is a warning.
+priv fn wish(id: str, label: str, is_ok: bool, detail: str, path: Option<str>) -> Item {
+    Item { id: id.clone(), label: label.clone(), status: if is_ok { "ok" } else { "warn" }, detail: detail.clone(), path: .Some(or_null(path)) }
+}
+
+priv fn count_ending(folder: str, tail: str) -> u64 needs { std.sys.Fs } { names_in(folder).count { n => std.text.lower(n).ends_with(tail) } }
+
+/// `Blender 4.5` as its numbers.
+priv fn blender_number(folder: str) -> Option<(u64, u64)> {
+    if !std.text.lower(folder.trim()).starts_with("blender ") { return .None }
+    major_minor(.Some(folder.trim()[8..].clone()))
+}
+
+/// The Blender commands use: the one `BLENDER` names, the one on PATH, or the newest from 4.2 on in Program Files.
+priv fn blender_tool(v: vault.Vault) -> Option<Tool> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if named_by(v, "BLENDER") is .Some(path) { return .Some(Tool { version: version_of(path), path }) }
+    if probe("blender") is .Some(tool) { return .Some(tool) }
+    let base = js.path.join(program_folders().0, "Blender Foundation")
+    for name in newest_first(names_in(base)) {
+        let (major, minor) = blender_number(name) ?? continue
+        if major < 4 || (major == 4 && minor < 2) { continue }
+        let exe = js.path.join(base, "$name/blender.exe")
+        if there(exe) { return .Some(Tool { path: exe, version: .Some(number_at(name.trim(), 8)) }) }
+    }
+    .None
+}
+
+/// The small files of light and lens: which groups of the list are not all there.
+priv fn optics_item(v: vault.Vault) -> Item needs { std.sys.Fs } {
+    let wanted = optics_list(v.root)
+    let (have, total): (u64, u64) = (0, 0)
+    let missing: Vec<str> = []
+    for name in GROUPS {
+        if name == "glsl-studies" { continue }
+        let spec = js.json.get(js.json.get(wanted, "groups"), name)
+        let files_listed = items_of(js.json.get(spec, "assets"))
+        let folder = js.path.join(v.local, js.json.str(spec, "dir") ?? name)
+        let found = files_listed.count { a => there(js.path.join(folder, js.json.str(a, "file") ?? "")) }
+        have += found
+        total += files_listed.len()
+        if found < files_listed.len() { missing.push(name.clone()) }
+    }
+    if !there(js.path.join(v.local, "${js.json.str(js.json.get(wanted, "glslStudies"), "dir") ?? "glsl-studies"}/index.json")) { missing.push("glsl-studies") }
+    let detail = if missing.is_empty() { "$have/$total optics assets + glsl-studies indexed" } else { "missing groups: ${std.text.join(missing, ", ")} ($have/$total optics files)" }
+    Item { fix: unless(missing.is_empty(), "bun run setup:optics"), ..wish("optics-and-studies", "Optics, LUTs, IES, gobos & GLSL studies", missing.is_empty(), detail, .Some(v.local.clone())) }
+}
+
+priv fn shelf_item(v: vault.Vault) -> Item needs { std.sys.Fs } {
+    let folder = js.path.join(v.external, "real")
+    let has_list = there(js.path.join(folder, "catalog.json"))
+    let (have, missing) = (Vec<str>.new(), Vec<str>.new())
+    for sub in ["polyhaven", "ambientcg", "sketchfab", "rocketbox", "fab"] { if there(js.path.join(folder, sub)) { have.push(sub.clone()) } else { missing.push(sub.clone()) } }
+    let lacks = if missing.is_empty() { "" } else { ", missing=[${std.text.join(missing, ",")}]" }
+    let detail = "catalog=${yes(has_list)}, present=[${if have.is_empty() { "none" } else { std.text.join(have, ",") }}]$lacks"
+    Item {
+        fix: unless(has_list && have.contains("polyhaven") && have.contains("ambientcg"), "bun run setup:real --only files,shelf")
+        ..wish("real-shelf", "Shared real-asset shelf", has_list && have.len() >= 3, detail, .Some(folder))
+    }
+}
+
+priv fn yes(is_so: bool) -> str { if is_so { "yes" } else { "no" } }
+
+priv fn motion_item(v: vault.Vault) -> Item needs { std.sys.Fs } {
+    let folder = js.path.join(v.local, "motion")
+    let (one, two) = (there(js.path.join(folder, "ual1")), there(js.path.join(folder, "ual2")))
+    let clips = count_ending(js.path.join(folder, "mixamo"), ".fbx")
+    let is_ok = one && two && clips > 0
+    let login = "or run: bun run real-asset login mixamo; bun run real-asset stock scripts/real-asset/stock/mixamo.json"
+    let how = if one { "Copy vault/motion (or restore pack:vault --part core) for ual2 + 1,632 Mixamo clips, $login" } else {
+        "Copy vault/motion (or restore pack:vault --part core) for ual1, ual2, and 1,632 Mixamo clips (ual1/ual2 come from the Quaternius Universal Animation Library in vault/motion), $login"
+    }
+    Item { action: unless(is_ok, how), ..wish("motion-vault", "Motion vault (ual1, ual2, mixamo)", is_ok, "ual1=${yes(one)}, ual2=${yes(two)}, mixamo=$clips fbx", .Some(folder)) }
+}
+
+priv fn film_items(v: vault.Vault, chrome_exe: Option<str>) -> Vec<Item> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let tool = blender_tool(v)
+    let (blender_ok, blender_path, blender_version, blender_detail) = if tool is .Some(t) {
+        (is_at_least(t.version, 4, 2), Option.Some(t.path.clone()), t.version.clone(), "Blender ${t.shown()} (${t.path})")
+    } else { (false, Option<str>.None, Option<str>.None, "Blender not found (needed for real-cast MPFB/Rocketbox builds)") }
+    let data = blender.mpfb_data(v.setting("MPFB_DATA"))
+    let packs = js.path.join(v.local, "tools/mpfb")
+    let zips = count_ending(packs, ".zip")
+    let mpfb_ok = data.is_some() && zips >= 35
+    let has_sound = there(js.path.join(v.local, "sound/PEAKS.json"))
+    let has_game_sound = there(js.path.join(v.local, "mc-sound/SOURCES.json"))
+    let tail = named_by(v, "LIVE_TAILSCALE_BIN")
+    if tail.is_none() { tail = std.sys.which("tailscale", .AllowScripts) }
+    if tail.is_none() { let exe = js.path.join(program_folders().0, "Tailscale/tailscale.exe"); if there(exe) { tail = .Some(exe) } }
+    [
+        Item {
+            version: .Some(or_null(blender_version)), action: unless(blender_ok, "Install Blender 4.2+ from https://www.blender.org/download/ (or winget install BlenderFoundation.Blender)")
+            ..wish("blender", "Blender (>= 4.2)", blender_ok, blender_detail, blender_path)
+        }
+        Item {
+            fix: unless(mpfb_ok, "bun run setup:real --only mpfb")
+            ..wish("mpfb", "MPFB addon + 35 packs", mpfb_ok, "${if data.is_some() { "addon installed" } else { "addon missing" }}, $zips pack zip(s) in vault/tools/mpfb", .Some(data ?? packs))
+        }
+        Item {
+            action: unless(chrome_exe.is_some(), "Install Google Chrome: https://www.google.com/chrome/ (or winget install Google.Chrome)")
+            ..wish("google-chrome", "Google Chrome (login browser)", chrome_exe.is_some(), if chrome_exe is .Some(path) { "Chrome ready ($path)" } else { "Google Chrome not found (needed for Fab, Mixamo, and AI Studio browser logins)" }, chrome_exe)
+        }
+        optics_item(v)
+        shelf_item(v)
+        motion_item(v)
+        Item {
+            action: unless(has_sound, "Restore pack:vault --part heavy (fastest) or run bun run setup:sound (Sonniss torrents from https://sonniss.com/gameaudiogdc/ for full bank)")
+            ..wish("sound-vault", "Sound vault (PEAKS.json)", has_sound, "vault/sound/PEAKS.json ${if has_sound { "ready" } else { "missing" }}", .Some(js.path.join(v.local, "sound")))
+        }
+        Item {
+            action: unless(has_game_sound, "Restore pack:vault --part core (fastest) or run bun run setup:vault (it also fetches the game jar with the subtitle texts; setup:mc-sound alone does not)")
+            ..wish("mc-sound", "Minecraft sounds (vault/mc-sound)", has_game_sound, "vault/mc-sound/SOURCES.json ${if has_game_sound { "ready" } else { "missing" }}", .Some(js.path.join(v.local, "mc-sound")))
+        }
+        Item {
+            action: unless(tail.is_some(), "Install Tailscale (https://tailscale.com/download) and sign in for studio:lite tailnet URLs")
+            ..wish("tailscale", "Tailscale (studio:lite remote preview)", tail.is_some(), if tail is .Some(path) { "tailscale installed ($path)" } else { "tailscale not found" }, tail)
+        }
+    ]
+}

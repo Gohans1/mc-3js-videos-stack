@@ -1,0 +1,85 @@
+/// Cutting, filling and laying pictures on each other. A picture is an `image.Image`: four bytes a pixel, row by row
+/// from the top.
+namespace canvas
+
+@derive(Copy, Eq)
+pub struct Color { r: u8, g: u8, b: u8 }
+
+@derive(Copy, Eq)
+pub struct Box { x0: u64, y0: u64, x1: u64, y1: u64 }
+
+pub fn Box.width(b: Box) -> u64 { b.x1 - b.x0 }
+pub fn Box.height(b: Box) -> u64 { b.y1 - b.y0 }
+
+pub fn wide(i: image.Image) -> u64 { i.w.to_u64() }
+pub fn high(i: image.Image) -> u64 { i.h.to_u64() }
+
+pub fn blank(width: u64, height: u64, color: Color) -> image.Image {
+    let pixels: Vec<u8> = Vec.filled(width * height * 4, 255)
+    let i = image.Image { w: width.to_u32(), h: height.to_u32(), pixels }
+    fill(mut i, Box { x0: 0, y0: 0, x1: width, y1: height }, color)
+    i
+}
+
+pub fn at(i: image.Image, x: u64, y: u64) -> Color {
+    let p = (y * wide(i) + x) * 4
+    Color { r: i.pixels[p], g: i.pixels[p + 1], b: i.pixels[p + 2] }
+}
+
+/// The part inside `b`, which must lie in the picture.
+pub fn crop(i: image.Image, b: Box) -> image.Image {
+    let pixels: Vec<u8> = Vec.with_capacity(b.width() * b.height() * 4)
+    for y in b.y0..b.y1 { pixels.push_bytes(i.pixels[(y * wide(i) + b.x0) * 4..(y * wide(i) + b.x1) * 4]) }
+    image.Image { w: b.width().to_u32(), h: b.height().to_u32(), pixels }
+}
+
+priv fn mix(old: u8, new: u8, strength: u32) -> u8 { ((old.to_u32() * (255 - strength) + new.to_u32() * strength + 127) / 255).to_u8() }
+
+/// Mixes `color` into `b`; `strength` 255 covers it. What lies outside the picture is left out.
+pub fn tint(mut i: image.Image, b: Box, color: Color, strength: u32) {
+    let (width, height) = (wide(i), high(i))
+    for y in b.y0..std.num.min(b.y1, height) {
+        for x in b.x0..std.num.min(b.x1, width) {
+            let p = (y * width + x) * 4
+            i.pixels[p] = mix(i.pixels[p], color.r, strength)
+            i.pixels[p + 1] = mix(i.pixels[p + 1], color.g, strength)
+            i.pixels[p + 2] = mix(i.pixels[p + 2], color.b, strength)
+        }
+    }
+}
+
+pub fn fill(mut i: image.Image, b: Box, color: Color) { tint(mut i, b, color, 255) }
+
+/// The four sides of `b`, one pixel wide.
+pub fn outline(mut i: image.Image, b: Box, color: Color) {
+    fill(mut i, Box { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y0 + 1 }, color)
+    fill(mut i, Box { x0: b.x0, y0: b.y1 - 1, x1: b.x1, y1: b.y1 }, color)
+    fill(mut i, Box { x0: b.x0, y0: b.y0, x1: b.x0 + 1, y1: b.y1 }, color)
+    fill(mut i, Box { x0: b.x1 - 1, y0: b.y0, x1: b.x1, y1: b.y1 }, color)
+}
+
+/// Lays `top` with its corner at `x`, `y`; it must fit.
+pub fn paste(mut i: image.Image, top: image.Image, x: u64, y: u64) {
+    let (width, row) = (wide(i), wide(top) * 4)
+    for line in 0..high(top) {
+        let to = ((y + line) * width + x) * 4
+        for n in 0..row { i.pixels[to + n] = top.pixels[line * row + n] }
+    }
+}
+
+test "a picture is cut, filled and laid on another" {
+    let black = Color { r: 0, g: 0, b: 0 }
+    let red = Color { r: 200, g: 0, b: 0 }
+    let i = blank(4, 3, black)
+    fill(mut i, Box { x0: 1, y0: 1, x1: 9, y1: 2 }, red)
+    assert at(i, 0, 1) == black && at(i, 1, 1) == red && at(i, 3, 1) == red && at(i, 1, 2) == black
+    let part = crop(i, Box { x0: 1, y0: 1, x1: 3, y1: 3 })
+    assert part.w == 2 && part.h == 2 && at(part, 0, 0) == red && at(part, 0, 1) == black
+    paste(mut i, part, 2, 0)
+    assert at(i, 2, 0) == red && at(i, 2, 1) == black
+    tint(mut i, Box { x0: 0, y0: 0, x1: 1, y1: 1 }, red, 51)
+    assert at(i, 0, 0).r == 40
+    let framed = blank(3, 3, black)
+    outline(mut framed, Box { x0: 0, y0: 0, x1: 3, y1: 3 }, red)
+    assert at(framed, 1, 1) == black && at(framed, 2, 1) == red && at(framed, 1, 2) == red
+}

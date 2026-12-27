@@ -1,0 +1,169 @@
+/// The marks: 25 for the contract and tidiness of the text, 25 for the cuts a detector found.
+namespace score_breakdown
+
+const CATEGORIES: [str; 8] = [
+    "Transitions & Continuity", "Camera, Framing & Staging", "Motion, Acting & Prop State", "Optics: Blur, DOF & Temporal"
+    "Lighting, Color & Materials", "VFX, Cutaways & Graphics", "Audio-Visual Sync & Soundscape", "Other"
+]
+const LEAK: str = r"(?i)\bdraw\(t\)|\bTHREE\.|\bminecraft\b|\bvoxel\b|\bblocky\b|block head|bun run "
+const FAKE_MM: str = r"(?i)\b(14|16|18|20|24|28|35|40|50|65|70|85|100|135|200)\s*mm\b"
+const REAL_MM: str = r"(?i)on-set monitor|field monitor|telemetry|HUD|film\s+stock"
+const LENS: str = r"(?i)\b(ultra-wide|wide-angle|wide|normal|telephoto|macro|flat 2D|2D ortho|ortho|low-angle|high-angle|eye-level|bird'?s-eye|ground-level|close-up|medium|tight crop|overhead|locked)\b"
+const CURVE: str = r"(?i)\b(ease-in|ease-out|snap|snappy|overshoot|settle|bounce|linear|stepped|on-2s|on-3s|on-1s|slow-mo|timelapse|hit-stop|weight|damped|whip|drift)\b"
+/// A detector's cut matches a shot that starts this many frames from it.
+const NEAR: f64 = 5.0
+
+priv enum Kind { Opening, Hard, Hidden, Transition, Continuous }
+
+/// The kind of a boundary cell that is written as the contract asks.
+priv fn boundary(cell: str) -> Option<Kind> {
+    if re.of(r"(?i)^Opening\z").has(cell) { return .Some(.Opening) }
+    if re.of(r"(?i)^Hard Cut\z").has(cell) { return .Some(.Hard) }
+    if re.of(r"(?i)^Hidden Cut\s*\(.+\)\z").has(cell) { return .Some(.Hidden) }
+    if re.of(r"(?i)^Transition\s*\(.+\)\z").has(cell) { return .Some(.Transition) }
+    if re.of(r"(?i)^Continuous \[NO CUT\]\s*\(.+\)\z").has(cell) { return .Some(.Continuous) }
+    .None
+}
+
+priv fn plain(cell: str) -> str { cell.replace("`", "").trim().clone() }
+
+priv fn at_most(most: f64, x: f64) -> f64 { std.num.min(most, x) }
+
+priv fn marked(x: f64) -> f64 { js.rounded(std.num.max(0.0, x), 2) }
+
+priv fn share(count: u64, of_all: u64) -> f64 { if of_all == 0 { 0.0 } else { js.round(count.to_f64() / of_all.to_f64() * 1000.0) / 10.0 } }
+
+/// The start frames of a table's rows, and how many come before the one above them.
+priv fn starts(table: Vec<Vec<str>>, column: u64) -> (Vec<u64>, u64) {
+    let out: Vec<u64> = []
+    let wrong: u64 = 0
+    for row in table {
+        if first_frame(cell(row, column)) is .Some(f) {
+            if !out.is_empty() && f < out[out.len() - 1] { wrong += 1 }
+            out.push(f)
+        }
+    }
+    (out, wrong)
+}
+
+/// The frames where `mc scenes` or another detector found cuts, without the first frames.
+pub fn cuts(found: std.json.Value, fps: f64) -> Vec<f64> {
+    let listed = js.json.get(found, "scenes")
+    let (rows, frame, clocks, skip): (std.json.Value, str, Vec<str>, u64) = if listed is .List { .. } { (listed, "startFrame", ["startSeconds", "start"], 1) } else { (js.json.get(found, "cuts"), "frame", ["t", "time"], 0) }
+    let .List { items } = rows else { return [] }
+    let out: Vec<f64> = []
+    for i in skip..items.len() {
+        let seconds = js.json.number(items[i], clocks[0]) ?? js.json.number(items[i], clocks[1]) ?? 0.0
+        let at = js.json.number(items[i], frame) ?? js.round(seconds * fps)
+        if at > 3.0 { out.push(at) }
+    }
+    out
+}
+
+pub fn score(file: str, text: str, found: Option<Vec<f64>>, seconds: Option<f64>, fps: f64) -> Report {
+    let lines = text.split("\n")
+    let (numbers, parts) = sections(text)
+    let (shots, deltas) = (rows(parts[2]), rows(parts[3]))
+    let issues: Vec<str> = []
+
+    let structure: u64 = 0
+    for n in [1u64, 2, 3, 4] { if numbers.contains(n) { structure += 1 } else { issues.push("Missing Section $n") } }
+    if js.text.length(parts[4].trim()) < 40 {
+        if structure > 0 { structure -= 1 }
+        issues.push("Section 4 looks truncated or empty")
+    }
+
+    let (leak, fake, real) = (re.of(LEAK), re.of(FAKE_MM), re.of(REAL_MM))
+    let leaks: Vec<str> = []
+    let fake_mm: Vec<str> = []
+    for i in 0..lines.len() {
+        if leak.group(lines[i]) is .Some(hit) { leaks.push("L${i + 1}: $hit") }
+        if fake.group(lines[i]) is .Some(hit) { if !real.has(lines[i]) { fake_mm.push("L${i + 1}: $hit") } }
+    }
+    let clean = std.num.max(0.0, 5.0 - leaks.len().to_f64() * 2.5 - fake_mm.len().to_f64() * 1.5)
+    if !leaks.is_empty() { issues.push("Style/engine leaks: ${std.text.join(leaks, ", ")}") }
+    if !fake_mm.is_empty() { issues.push("Guessed numeric focal mm: ${std.text.join(fake_mm, ", ")}") }
+
+    let counted = Counts {}
+    let bad_boundaries: Vec<str> = []
+    let spanless: u64 = 0
+    let span = re.of(r"(?i)f\d+\s*(?:–|-|→)\s*f\d+")
+    for row in shots {
+        let said = plain(cell(row, 2))
+        match boundary(said) {
+            .Some(.Opening) => counted.opening += 1,
+            .Some(.Hard) => counted.hard += 1,
+            .Some(.Hidden) => counted.hidden += 1,
+            .Some(.Transition) => counted.transition += 1,
+            .Some(.Continuous) => counted.continuous += 1,
+            .None => bad_boundaries.push(said.clone()),
+        }
+        if re.of(r"(?i)^Transition\b").has(said) && !span.has(said) { spanless += 1 }
+    }
+    let (starts2, disorder2) = starts(shots, 1)
+    let summary = Told { hard: told(parts[1], "Hard Cut"), hidden: told(parts[1], "Hidden Cut"), transition: told(parts[1], "Transition"), continuous: told(parts[1], "Continuous") }
+    let mismatches: Vec<str> = []
+    for (name, said, own) in [("Hard Cut", summary.hard, counted.hard), ("Hidden Cut", summary.hidden, counted.hidden), ("Transition", summary.transition, counted.transition), ("Continuous", summary.continuous, counted.continuous)] {
+        if said is .Some(n) { if n != own { mismatches.push("$name: Sec1=$n vs Sec2=$own") } }
+    }
+    let boundaries = marked((if shots.is_empty() { 0.0 } else { 6.0 }) - at_most(3.0, bad_boundaries.len().to_f64() * 1.5) - at_most(2.0, mismatches.len().to_f64()) - at_most(1.0, (disorder2 + spanless).to_f64() * 0.5))
+    if !bad_boundaries.is_empty() { issues.push("Invalid Sec 2 boundaries: ${std.text.join(bad_boundaries, "; ")}") }
+    if !mismatches.is_empty() { issues.push("Sec 1/2 count mismatch: ${std.text.join(mismatches, "; ")}") }
+    if disorder2 > 0 { issues.push("Sec 2 ascending frame violations: $disorder2") }
+
+    let bad_categories: Vec<str> = []
+    let catch_all = false
+    let unlabelled: u64 = 0
+    for row in deltas {
+        let category = plain(cell(row, 2))
+        if !CATEGORIES.any({ c => c == category }) { bad_categories.push(category.clone()) }
+        if category == "Other" && !re.of(r"\*\*[^*]+:\*\*").has(cell(row, 3)) { unlabelled += 1 }
+        if category == "Audio-Visual Sync & Soundscape" && re.of(r"(?i)00:00\.000.*end").has(cell(row, 0)) { catch_all = true }
+    }
+    let (starts3, disorder3) = starts(deltas, 0)
+    let taxonomy = marked((if deltas.is_empty() { 0.0 } else { 6.0 }) - at_most(3.0, bad_categories.len().to_f64() * 1.5) - at_most(2.0, disorder3.to_f64() * 0.5) - (if catch_all { 1.0 } else { 0.0 }) - (if unlabelled > 0 { 0.5 } else { 0.0 }))
+    if !bad_categories.is_empty() { issues.push("Invalid Sec 3 categories: ${std.text.join(bad_categories, "; ")}") }
+    if disorder3 > 0 { issues.push("Sec 3 ascending frame violations: $disorder3") }
+    if catch_all { issues.push("Sec 3 has forbidden 00:00-END audio catch-all row") }
+
+    let (lens_words, curve_words) = (re.of(LENS), re.of(CURVE))
+    let lens_rows: u64 = 0
+    let curve_rows: u64 = 0
+    for row in shots {
+        if lens_words.has(cell(row, 3)) { lens_rows += 1 }
+        if curve_words.has(cell(row, 3)) || curve_words.has(cell(row, 4)) { curve_rows += 1 }
+    }
+    let (lens, curve) = (share(lens_rows, shots.len()), share(curve_rows, shots.len()))
+    let shadows = re.of(r"(?i)\b(hard|crisp|soft|diffuse|flat unlit)\b.*\bshadow|flat unlit").has("${parts[1]}${parts[3]}")
+    let finishing = re.of(r"(?i)\b(clean render|no optical grit|grain|halation|flare|vignette|bloom|chromatic)\b").has(parts[1])
+    let sauce = re.of("(?i)Secret-Sauce").has(parts[1])
+    let audio = re.of(r"(?i)\b(BGM|voiceover|VO|silence|J-cut|L-cut|silent|SFX)\b").has(parts[1])
+    let density: u64 = 0
+    if lens >= 30.0 { density += 1 } else { issues.push("Low Sec 2 lens/angle coverage (${js.number(lens)}%)") }
+    if curve >= 15.0 || curve_words.has(parts[3]) { density += 1 } else { issues.push("Low motion curve/weight coverage (${js.number(curve)}%)") }
+    if shadows && finishing { density += 1 } else { issues.push("Missing shadow hardness or optical finishing calibration in Sec 1") }
+    if sauce && audio { density += 1 } else { issues.push("Missing Secret-Sauce or Soundscape bullet in Sec 1") }
+
+    let cut_map = CutMap {}
+    if found is .Some(frames) {
+        let missed: Vec<f64> = []
+        for at in frames { if !starts2.any({ s => (s.to_f64() - at).abs() <= NEAR }) { missed.push(at) } }
+        let matched = frames.len() - missed.len()
+        let ratio = if frames.is_empty() { 1.0 } else { matched.to_f64() / frames.len().to_f64() }
+        cut_map = CutMap { available: true, score: .Some(js.rounded(ratio * 25.0, 2)), matched, total: frames.len(), unmatched: missed }
+    }
+
+    let pool: Vec<u64> = []
+    for list in [starts2, starts3] { for f in list { if !pool.contains(f) { pool.push(f) } } }
+    pool.sort()
+    let last = if pool.is_empty() { 0.0 } else { pool[pool.len() - 1].to_f64() }
+    let long = seconds ?? (if last > 0.0 { last / fps } else { 30.0 })
+    let claims: Vec<u64> = if pool.len() <= 8 { pool.clone() } else { [pool[js.round(i.to_f64() * (pool.len() - 1).to_f64() / 7.0).to_u64()] for i in 0u64..8] }
+
+    Report {
+        file: file.clone(), chars: js.text.length(text), lines: lines.len(), sections: numbers, rows2: shots.len(), rows3: deltas.len(), told: summary, counted
+        contract: Contract { total: js.rounded(structure.to_f64() + clean + boundaries + taxonomy + density.to_f64(), 2), structure, leaks: clean, boundaries, taxonomy, density }
+        metrics: Metrics { lens, curve, shadows, finishing, sauce, audio, leaks, fake_mm, bad_boundaries, bad_categories, disorder2, disorder3, mismatches, catch_all, unlabelled, spanless }
+        cut_map, plan: Plan { recall: [js.rounded(long * p, 2) for p in [0.05f64, 0.35, 0.68, 0.94]], claims }, issues
+    }
+}

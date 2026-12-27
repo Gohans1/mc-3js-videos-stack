@@ -10,9 +10,10 @@ import type { PictureRequest } from "./stage/request";
 import type { PictureStage } from "./stage/stage";
 import { collagePicture, remotePicture, stillPicture } from "./still";
 import type { ViewerRecord } from "../../viewer/src/messages";
+import { PART_SAMPLES } from "../../viewer/src/kinds/part-samples";
 import { KINDS } from "../../viewer/src/registry";
 import { type Item, stampOf } from "./store";
-import { tilePicture } from "./tile";
+import { tileOf, tilePicture } from "./tile";
 
 export type Lane = "disk" | "network" | "stage";
 
@@ -30,7 +31,7 @@ type Peaks = Record<string, { peaks: number[] }>;
 const PICTURE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 const MAP_NAME = /[_-](nor|normal|nor_gl|normalgl|normaldx|rough|roughness|arm|orm|ao|disp|height|metal|metalness|opacity|alpha)([_.-]|$)/i;
 const STUDY_PREVIEWS = "https://raw.githubusercontent.com/gokayfem/glsl-studies/main/previews";
-const VERSION: Record<PictureRequest["recipe"], number> = { view: 1, minecraft: 1, mob: 1, "toon-face": 1, code: 1, preset: 1 };
+const VERSION: Record<PictureRequest["recipe"], number> = { view: 1, minecraft: 1, mob: 1, "toon-face": 1, code: 2, preset: 4 };
 
 const keyOf = (recipe: string, input: string) => createHash("sha1").update(`${recipe}\n${input}`).digest("hex").slice(0, 16);
 
@@ -53,12 +54,14 @@ export class Planner {
   readonly #byFilm = new Map<string, Item[]>();
   readonly #peaks: Peaks;
   readonly #stage: PictureStage;
+  readonly #repo: string;
 
   constructor(items: readonly Item[], repo: string, stage: PictureStage) {
     this.#byUid = new Map(items.map((item) => [item.uid, item]));
     for (const item of items)
       for (const film of item.films ?? []) this.#byFilm.set(film, [...(this.#byFilm.get(film) ?? []), item]);
     this.#stage = stage;
+    this.#repo = repo;
     this.#peaks = Object.assign(
       {},
       ...["vault/sound/PEAKS.json", "vault/mc-sound/PEAKS.json"]
@@ -74,9 +77,8 @@ export class Planner {
   }
 
   tile(item: Item): Job {
-    const { title, kind, path, about, cli } = item;
-    const key = keyOf("tile-2", JSON.stringify([title, kind, path, about, cli]));
-    return { item, key, lane: "disk", lossless: true, large: true, draw: () => tilePicture(item) };
+    const tile = tileOf(item);
+    return { item, key: keyOf("tile-5", `${tile.symbol} ${tile.words}`), lane: "disk", lossless: true, large: true, draw: () => tilePicture(tile) };
   }
 
   #picture(item: Item): Drawn | null {
@@ -110,14 +112,18 @@ export class Planner {
 
   #study(item: Item, source: string): Drawn {
     const group = item.uid.slice("shader:".length).split("/")[0];
-    const url = `${STUDY_PREVIEWS}/${group}/${basename(source, ".glsl")}.jpg`;
+    const picture = `${group}/${basename(source, ".glsl")}.jpg`;
+    const kept = this.#still(item, join(this.#repo, "vault/glsl-studies/previews", picture));
+    if (kept) return kept;
+    const url = `${STUDY_PREVIEWS}/${picture}`;
     return { item, key: keyOf("still-1", url), lane: "network", lossless: false, draw: () => remotePicture(url) };
   }
 
   #staged(item: Item, request: PictureRequest): Drawn | null {
     const model = item.preview?.model;
     if (model && !existsSync(model)) return null;
-    const key = keyOf(`${request.recipe}-${VERSION[request.recipe]}`, model ? stampOf(model) : item.uid);
+    const sample = PART_SAMPLES[item.import_path?.split(" ")[1] ?? ""];
+    const key = keyOf(`${request.recipe}-${VERSION[request.recipe]}`, model ? stampOf(model) : sample ? `${item.uid} ${sample}` : item.uid);
     return { item, key, lane: "stage", lossless: false, draw: () => this.#stage.draw(request) };
   }
 

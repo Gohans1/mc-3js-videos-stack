@@ -15,12 +15,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { listCompareVideos, probeCompareVideo } from "../../packages/live-studio/src/compare-videos.mjs";
 import { readRenderEvidence, renderIdentity } from "../../packages/live-studio/src/video.mjs";
+import { MC } from "./mc.ts";
 
-const ROOT = resolve(import.meta.dirname, "../..");
-const REFERENCE = join(ROOT, "scripts/review/reference.mjs");
 
 const run = (cwd, args, env = process.env) =>
-  spawnSync(process.execPath, [REFERENCE, ...args], {
+  spawnSync(MC, ["reference", ...args], {
     cwd,
     env,
     encoding: "utf8",
@@ -246,7 +245,7 @@ test("reference sidebyside tiles portrait/landscape, preserves prior output on t
 
     const longClip = join(dir, "long.mp4");
     expect(
-      spawnSync("ffmpeg", ["-v", "error", "-stream_loop", "120", "-i", ref, "-c", "copy", longClip], {
+      spawnSync("ffmpeg", ["-v", "error", "-stream_loop", "2400", "-i", ref, "-c", "copy", longClip], {
         encoding: "utf8",
       }).status,
     ).toBe(0);

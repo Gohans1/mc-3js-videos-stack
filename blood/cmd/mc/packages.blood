@@ -8,11 +8,15 @@ pub struct Package {
     name: str
     /// Repository-relative, with `/`.
     dir: str
-    /// The function a program starts at; empty for a library.
+    /// The function a program starts at, or `<name>.root` for a WebAssembly module; empty for a library.
     entry: str
 }
 
-pub fn Package.is_program(p: Package) -> bool { !p.entry.is_empty() && !p.dir.starts_with(STUDIO) }
+/// What `mc blood build` makes of it; empty for a library and for the parts of Blood Studio.
+pub fn Package.target(p: Package) -> str {
+    if p.entry.is_empty() || p.dir.starts_with(STUDIO) { return "" }
+    "dist/bin/${p.name}${if p.entry.ends_with(".root") { ".wasm" } else { ".exe" }}"
+}
 
 /// The value of the first line that reads `field: "value"`.
 priv fn field(manifest: str, name: str) -> str {
@@ -71,20 +75,21 @@ pub fn packages(root: str) -> Vec<Package> needs { std.sys.Fs } {
     out
 }
 
-test "packages come from manifests, and only a program has an entry" {
+test "packages come from manifests, and only a program or a module has an entry" {
     provide { std.sys.MemFs } {
-        for dir in ["/r/blood/cmd/ledger", "/r/blood/lib/repo", "/r/packages/x/blood/node_modules/y", "/r/packages/blood-studio/cli"] {
+        for dir in ["/r/blood/cmd/ledger", "/r/blood/cmd/page", "/r/blood/lib/repo", "/r/packages/x/blood/node_modules/y", "/r/packages/blood-studio/cli"] {
             std.sys.Fs.make_dir_all(dir)?
         }
         std.sys.write_text("/r/workspace.blood", "Workspace {\n    members: [\"blood/**\", \"packages/blood-studio/*\"\n        \"packages/x/blood/**\"\n    ]\n    toolchain: \"1\"\n}\n")?
         std.sys.write_text("/r/blood/cmd/ledger/package.blood", "Package {\n    deps: [Dep { name: \"repo\" }]\n    name: \"ledger\"\n    entry: \"ledger.main\"\n}\n")?
         std.sys.write_text("/r/blood/lib/repo/package.blood", "Package {\n    name: \"repo\"\n}\n")?
         std.sys.write_text("/r/packages/x/blood/node_modules/y/package.blood", "Package {\n    name: \"y\"\n}\n")?
+        std.sys.write_text("/r/blood/cmd/page/package.blood", "Package {\n    name: \"page\"\n    entry: \"page.root\"\n}\n")?
         std.sys.write_text("/r/packages/blood-studio/cli/package.blood", "Package {\n    name: \"cli\"\n    entry: \"cli.main\"\n}\n")?
         let found = packages("/r")
-        assert [p.name.clone() for p in found] == ["cli", "ledger", "repo"]
+        assert [p.name.clone() for p in found] == ["cli", "ledger", "page", "repo"]
         assert found[1].dir == "blood/cmd/ledger"
         assert found[1].entry == "ledger.main"
-        assert [p.is_program() for p in found] == [false, true, false]
+        assert [p.target() for p in found] == ["", "dist/bin/ledger.exe", "dist/bin/page.wasm", ""]
     }
 }

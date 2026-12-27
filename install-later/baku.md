@@ -4,7 +4,7 @@
 
 **What it does:** the command `ba` runs Blender 5.3 without a window. **Who uses it:** the AI. You see the models, maps and pictures it makes.
 
-**Why it helps:** it cleans downloaded models, bakes bounced light into textures for sets that do not move, removes light from scanned textures, and simulates. `scripts/baku.ts` has four ready recipes. The one for light bakes a single object at a time.
+**Why it helps:** it cleans downloaded models, bakes bounced light into textures for sets that do not move, removes light from scanned textures, and simulates. `bun run baku recipe` has four ready recipes. The one for light bakes a single object at a time.
 
 **What it is not for:** a reference picture to compare our lighting with. That comes from a path tracer inside Chrome, which draws our own scene without an export.
 
@@ -21,11 +21,11 @@
 | Running cost | Free. Uses the graphics card and memory while it works, so it must not run beside a render |
 | Licence | GPL-3.0-or-later. Films made with it are yours |
 
-None of these steps were run on Jeff's computer. They were checked by reading Baku's installer and our `scripts/baku.ts`.
+None of these steps were run on Jeff's computer. They were checked by reading Baku's installer and our `bun run setup:baku`.
 
 ## Before you start
 
-**Install Baku yourself, before you run this repository's setup.** `bun run setup --profile real-film` (the command in `README.md` and `INSTALL.md`) and `bun run setup:baku` install the *newest* Baku if they find none. They also copy its skill into `~/.claude` and `~/.gemini`, set a user variable and write a settings file. If Baku is already there they do not install it again, but they still do the rest. Until the category `baku-ready` of the survey is done, there is no switch to stop that.
+**Install Baku yourself, before you run this repository's setup.** `bun run setup` (the command in `README.md` and `INSTALL.md`) and `bun run setup:baku` install the *newest* Baku if they find none. They also copy its skill into `~/.claude` and `~/.gemini`, set a user variable and write a settings file. If Baku is already there they do not install it again, but they still do the rest. Until the category `baku-ready` of the survey is done, there is no switch to stop that.
 
 You need Windows 10 (1809) or newer on a 64-bit computer, and Git for Windows, which holds the program that checks the download.
 

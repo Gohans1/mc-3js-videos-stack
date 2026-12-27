@@ -45,3 +45,13 @@ Section "Skills for AI making vids": in the first bullet, drop `mc-actor` and `m
 - Object: Poly Haven, Sketchfab, Fab, Megascans; .ts custom mà AI viết
 - 3D Model: người thật Rocketbox, MakeHuman
 ```
+
+
+## From blood-studio
+
+The row of `packages/camera-lab` in "Bản đồ" becomes two rows:
+
+| Đường dẫn | Nội dung |
+| --- | --- |
+| packages/blood-studio | Blood Studio, app duy nhất để xem, chỉnh và copy mọi thứ dùng lại được của repo: người, vật, bối cảnh, camera, ánh sáng, âm thanh, phim (`bun run blood-studio`; dòng lệnh `dist/blood-studio.exe`). |
+| packages/camera-lab | Phần vẽ và dữ liệu của 50 preset camera, 17 điệu nhảy và kho `film-props` mà Blood Studio hiển thị. |

@@ -1,0 +1,131 @@
+/// `unused` and `prune`: the files a licence book names and the film does not load.
+namespace real_asset
+
+pub struct Spare {
+    file: str
+    book: str
+    key: str
+    title: Option<str>
+    /// Why it may be needed all the same; such a file is never deleted.
+    why: str = ""
+}
+
+@derive(std.Json)
+pub struct Named { file: str, @std.Json(omit_empty: true) title: Option<str> = .None }
+
+@derive(std.Json)
+pub struct Doubted { file: str, @std.Json(omit_empty: true) title: Option<str> = .None, why: str }
+
+@derive(std.Json)
+pub struct UnusedReport {
+    @std.Json(rename: "dryRun") dry_run: bool
+    refused: bool
+    unused: Vec<Named>
+    unsure: Vec<Doubted>
+    removed: Vec<str>
+    warnings: Vec<str>
+}
+
+/// The spare files, sure ones and those in doubt together.
+priv fn spares(film: str, u: Use) -> Vec<Spare> needs { std.sys.Fs } fails { args.Halt } {
+    let out: Vec<Spare> = []
+    let playing = sounds_of(film)?
+    for folder in ["assets/public", "sound"] {
+        let books = sources.books_in(js.path.join(film, folder)) catch { e => fail unread(e) }
+        for book in books {
+            for (key, entry) in js.json.entries(read_json(book)?) {
+                let path = js.path.join(js.path.parent(book), key)
+                let file = js.path.posix(js.path.relative(film, path))
+                let why = ""
+                if folder == "sound" {
+                    if playing.contains(key) || playing.contains(sound_stem(key)) || mentions_path(u.code.all, file) { continue }
+                } else {
+                    if !is_there(path) { continue }
+                    let s = spot(path)
+                    if u.code.loads(s) { continue }
+                    why = u.doubt(s, asks_credit(licence_of(entry))) ?? ""
+                }
+                out.push(Spare { file, book: book.clone(), key: key.clone(), title: js.json.str(entry, "title"), why })
+            }
+        }
+    }
+    out
+}
+
+/// Deletes the files and takes them out of their books.
+priv fn delete_spares(film: str, unused: Vec<Spare>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let books: Vec<str> = []
+    for one in unused {
+        let path = js.path.join(film, one.file)
+        let gone = try { if is_folder(path) { std.sys.Fs.remove_tree(path)? } else { std.sys.Fs.remove(path)? } }
+        if gone is .Err(e) { if e.kind != .NotFound { fail unread(e) } }
+        if !books.contains(one.book) { books.push(one.book.clone()) }
+    }
+    for book in books {
+        let left = js.json.without(read_json(book)?, [one.key.clone() for one in unused if one.book == book])
+        sources.write(js.path.parent(book), left) catch { e => fail unread(e) }
+    }
+}
+
+priv fn unsure_text(unsure: Vec<Spare>) -> str {
+    let out = "cannot tell (${unsure.len()}; they may be needed, so prune never deletes them: check by hand, --json gives the titles):\n"
+    let reasons: Vec<str> = []
+    for one in unsure { if !reasons.contains(one.why) { reasons.push(one.why.clone()) } }
+    for why in reasons {
+        let names = [after_lead(one.file, ["assets/public/"]) for one in unsure if one.why == why]
+        out.push("  $why (${names.len()}): ${std.text.join(names, ", ")}\n")
+    }
+    out
+}
+
+priv fn unused_command(a: Asked, d: Desk) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let film = film_dir(a, d)?
+    let dry_run = a.command == "unused" || a.has("--dry-run") || a.has("--dry")
+    let u = use_of(film, d.v.root, sourced(film, book_rows(film, "assets/public", .Assets)?))?
+    let found = spares(film, u)?
+    let unused = [one.clone() for one in found if one.why.is_empty()]
+    let unsure = [one.clone() for one in found if !one.why.is_empty()]
+    warn(u.warnings)
+    let refused = !dry_run && !a.has("--force") && !u.warnings.is_empty() && !unused.is_empty()
+    let deletes = !dry_run && !refused
+    if deletes { delete_spares(film, unused)? }
+    let out = ""
+    if a.json {
+        out = json(UnusedReport {
+            dry_run, refused
+            unused: [Named { file: one.file.clone(), title: one.title.clone() } for one in unused]
+            unsure: [Doubted { file: one.file.clone(), title: one.title.clone(), why: one.why.clone() } for one in unsure]
+            removed: if deletes { [one.file.clone() for one in unused] } else { [] }
+            warnings: u.warnings.clone()
+        })
+    } else {
+        if !unsure.is_empty() { out.push(unsure_text(unsure)) }
+        if unused.is_empty() { out.push("no unused ledger assets found\n") } else if deletes {
+            out.push("pruned ${unused.len()} unused assets:\n")
+            for one in unused { out.push("  ${one.file}\n") }
+        } else {
+            let next = if refused { "all kept" } else { "check them against the code, then delete them with prune${if u.warnings.is_empty() { "" } else { " --force" }}" }
+            out.push("unused assets (${unused.len()}; $next):\n")
+            for one in unused { out.push("  ${one.file}${if (one.title ?? "").is_empty() { "" } else { " (${one.title ?? ""})" }}\n") }
+        }
+    }
+    if refused { fail args.Halt { code: 2, out, err: "nothing deleted: check the list against the code, then pass --force\n" } }
+    out
+}
+
+test "deleting takes the file, its folder and its row, and leaves the others" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess, std.sys.Random.Live } {
+        std.sys.Fs.make_dir_all("C:\\f\\assets\\public\\models\\old\\deep")?
+        for name in ["a.glb", "old\\deep\\b.bin"] { std.sys.write_text("C:\\f\\assets\\public\\models\\$name", "x")? }
+        let book = "C:\\f\\assets\\public\\models\\SOURCES.json"
+        std.sys.write_text(book, "{\"a.glb\":{\"title\":\"A\"},\"old\":{\"title\":\"B\"},\"gone.glb\":{\"title\":\"C\"}}")?
+        let own = "loadModel(\"models/a.glb\")"
+        let u = Use { film: "C:\\f", code: read_code(own, own)?, warnings: [], unrowed: [], reached: [], meshes: [] }
+        let found = spares("C:\\f", u)?
+        assert [one.file.clone() for one in found] == ["assets/public/models/old"]
+        delete_spares("C:\\f", found)?
+        assert !is_there("C:\\f\\assets\\public\\models\\old") && is_there("C:\\f\\assets\\public\\models\\a.glb")
+        assert files.read(book)? == "{\n  \"a.glb\": {\n    \"title\": \"A\"\n  },\n  \"gone.glb\": {\n    \"title\": \"C\"\n  }\n}\n"
+    }
+}

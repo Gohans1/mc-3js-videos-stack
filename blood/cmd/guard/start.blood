@@ -1,0 +1,19 @@
+/// Where a command can start.
+namespace guard
+
+/// Whether a command can start at `at`: at the start of `text`, or after one of `marks` or a word of `words`, with only
+/// spaces between.
+pub fn starts_here(text: str, at: u64, marks: str, words: Vec<str>) -> bool {
+    let end = at
+    while end > 0 && (text.byte(end - 1) == ' ' || text.byte(end - 1) == '\t') { end -= 1 }
+    if end == 0 { return true }
+    for i in 0..marks.len() { if marks.byte(i) == text.byte(end - 1) { return true } }
+    let before = text[..end].clone()
+    words.any({ word => before.ends_with(word) && (before.len() == word.len() || !is_word(before.byte(before.len() - word.len() - 1))) })
+}
+
+priv fn is_word(b: u8) -> bool { std.text.is_ascii_alnum(b) || b == '_' }
+
+test "a command starts after a mark or a word" {
+    assert starts_here("x; for", 3, ";", []) && starts_here("do  for", 4, ";", ["do"]) && !starts_here("undo for", 5, ";", ["do"]) && !starts_here("x for", 2, ";", [])
+}

@@ -4,9 +4,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-const BEATS = fileURLToPath(new URL("../../../scripts/sound/beats.py", import.meta.url));
+import { bloodProgram } from "../src/blood-program.mjs";
+
+const SOUND = bloodProgram("sound");
 
 test(
   "beat analysis locates a known 120 BPM rhythm and returns no beats for silence",
@@ -43,7 +44,7 @@ test(
       ]);
       const analyze = (file, duration) =>
         JSON.parse(
-          run("python", [BEATS, file], JSON.stringify({ start: 0, duration, loop: false })),
+          run(SOUND, ["beats", file], JSON.stringify({ start: 0, duration, loop: false })),
         );
       const result = analyze(source, 9);
       assert.ok(Math.abs(result.bpm - 120) < 3, `tempo ${result.bpm}`);

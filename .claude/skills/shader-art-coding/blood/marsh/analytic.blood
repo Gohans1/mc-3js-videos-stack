@@ -1,0 +1,421 @@
+namespace marsh
+
+pub struct Textures {
+    pub field_width: i32
+    pub field_height: i32
+    pub field_tex: Vec<f32>
+    pub cell_width: i32
+    pub cell_height: i32
+    pub cell_tex: Vec<f32>
+    pub min_levee_crest: Option<f64>
+}
+
+const DIR_X: [f64; 6] = [1.0, 0.5000000000000001, -0.4999999999999998, -1.0, -0.5000000000000004, 0.5000000000000001]
+const DIR_Z: [f64; 6] = [0.0, 0.8660254037844386, 0.8660254037844387, 1.2246467991473532e-16, -0.8660254037844385, -0.8660254037844386]
+
+/// Where edge `d` faces, 60 degrees apart.
+fn dir_vec(d: i32) -> (f64, f64) { (DIR_X[d.to_u64()], DIR_Z[d.to_u64()]) }
+
+fn quintic_step(a: f64, b: f64, x: f64) -> f64 {
+    let span = if b - a > 1e-6 { b - a } else { 1e-6 }
+    let raw = (x - a) / span
+    let t = if raw < 0.0 { 0.0 } else if raw > 1.0 { 1.0 } else { raw }
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+fn dist_quad_bezier(px: f64, pz: f64, ax: f64, az: f64, cx: f64, cz: f64, bx: f64, bz: f64) -> (f64, f64) {
+    let best_d2 = 1e18
+    let best_t = 0.0
+    let prev_x = ax
+    let prev_z = az
+    let n: i32 = 10
+    for i in 1..(n + 1) {
+        let t = i.to_f64() / n.to_f64()
+        let omt = 1.0 - t
+        let qx = omt * omt * ax + 2.0 * omt * t * cx + t * t * bx
+        let qz = omt * omt * az + 2.0 * omt * t * cz + t * t * bz
+        let dx = qx - prev_x
+        let dz = qz - prev_z
+        let len2 = dx * dx + dz * dz
+        let u = if len2 > 1e-12 { ((px - prev_x) * dx + (pz - prev_z) * dz) / len2 } else { 0.0 }
+        let uu = if u < 0.0 { 0.0 } else if u > 1.0 { 1.0 } else { u }
+        let ex = prev_x + uu * dx - px
+        let ez = prev_z + uu * dz - pz
+        let d2 = ex * ex + ez * ez
+        if d2 < best_d2 {
+            best_d2 = d2
+            best_t = (i.to_f64() - 1.0 + uu) / n.to_f64()
+        }
+        prev_x = qx
+        prev_z = qz
+    }
+    (best_d2.sqrt(), best_t)
+}
+
+fn dist_segment(px: f64, pz: f64, ax: f64, az: f64, bx: f64, bz: f64) -> (f64, f64) {
+    let dx = bx - ax
+    let dz = bz - az
+    let len2 = dx * dx + dz * dz
+    let u = if len2 > 1e-12 { ((px - ax) * dx + (pz - az) * dz) / len2 } else { 0.0 }
+    let uu = if u < 0.0 { 0.0 } else if u > 1.0 { 1.0 } else { u }
+    let ex = ax + uu * dx - px
+    let ez = az + uu * dz - pz
+    ((ex * ex + ez * ez).sqrt(), uu)
+}
+
+struct CurveBest { h: f64, mask: f64 }
+
+fn eval_curve(best: CurveBest, lx: f64, lz: f64, ax: f64, az: f64, cx: f64, cz: f64, bx: f64, bz: f64, lvl_a: i32, lvl_b: i32, end_override: Option<f64>) -> CurveBest {
+    let (dist, t) = dist_quad_bezier(lx, lz, ax, az, cx, cz, bx, bz)
+    let la = lvl_a.to_f64()
+    let lb = lvl_b.to_f64()
+    let lvl = la * (1.0 - t) + lb * t
+    let floor_w = CH_FLOOR_W_L0 * (1.0 - lvl) + CH_FLOOR_W_L1 * lvl
+    let half_w = CH_HALF_W_L0 * (1.0 - lvl) + CH_HALF_W_L1 * lvl
+    let start_bed = H_BED_L0 * (1.0 - la) + H_BED_L1 * la
+    let end_bed = if end_override is .Some(v) { v } else { H_BED_L0 * (1.0 - lb) + H_BED_L1 * lb }
+    let bed = start_bed * (1.0 - t) + end_bed * t
+    let s = quintic_step(floor_w, half_w, dist)
+    let ch_h = bed + (H_BANK - bed) * s
+    let ch_m = 1.0 - s
+    CurveBest { h: if ch_h < best.h { ch_h } else { best.h }, mask: if ch_m > best.mask { ch_m } else { best.mask } }
+}
+
+struct LeveeBest { h: f64, mask: f64 }
+
+fn eval_levee(best: LeveeBest, lx: f64, lz: f64, ax: f64, az: f64, cx: f64, cz: f64, bx: f64, bz: f64, end_taper: bool) -> LeveeBest {
+    let (dist, t) = dist_quad_bezier(lx, lz, ax, az, cx, cz, bx, bz)
+    let s = 1.0 - quintic_step(LV_CROWN_W, LV_HALF_W, dist)
+    let env = if end_taper { quintic_step(0.0, 0.45, 1.0 - t) } else { 1.0 }
+    let m = s * env
+    let lv_h = H_BANK + (H_LEVEE_CREST - H_BANK) * m
+    let nh = if m > 1e-6 && lv_h > best.h { lv_h } else { best.h }
+    LeveeBest { h: nh, mask: if m > best.mask { m } else { best.mask } }
+}
+
+pub fn eval_cell_analytic(sv: Solver, st: HexState, lx: f64, lz: f64) -> (f64, f64, f64, f64) {
+    if st.category == "mudbank" { return (H_BANK, 0.14, 0.0, 0.0) }
+    if st.category == "open-water" { return (H_OPEN, 0.0, 0.0, 1.0) }
+    let sum_w = 0.0
+    let water_w = 0.0
+    let w_off_num = 0.0
+    for d in 0..6i32 {
+        let dv = dir_vec(d)
+        let proj = lx * dv.0 + lz * dv.1
+        let ed_raw = HEX_APOTHEM - proj
+        let ed = if ed_raw > 0.0 { ed_raw } else { 0.0 }
+        let w = 1.0 / (ed * ed + 1e-8)
+        sum_w += w
+        let edge = st.edges[d.to_u64()]
+        let e_water_lvl = if edge_level(edge) == 0 { 0.0 } else { 0.14 }
+        w_off_num += w * e_water_lvl
+        if edge_kind(edge) == "open-water" { water_w += w }
+    }
+    let water_off = w_off_num / sum_w
+    let h = H_BANK
+    let levee_mask = 0.0
+    let channel_mask = 0.0
+    let open_water_mask = 0.0
+    if st.has_open_water {
+        let raw = water_w / sum_w
+        let basin = quintic_step(0.18, 0.82, raw)
+        let shoal = 4.0 * basin * (1.0 - basin)
+        h = H_BANK * (1.0 - basin) + H_OPEN * basin - 0.12 * shoal
+        open_water_mask = basin
+    }
+    if st.has_channel {
+        let best = CurveBest { h, mask: 0.0 }
+        if !st.in_dirs.is_empty() && st.out_dir != -1 {
+            let od = dir_vec(st.out_dir)
+            let obx = od.0 * HEX_APOTHEM
+            let obz = od.1 * HEX_APOTHEM
+            for in_d in st.in_dirs {
+                let idv = dir_vec(in_d)
+                let iax = idv.0 * HEX_APOTHEM
+                let iaz = idv.1 * HEX_APOTHEM
+                best = eval_curve(best, lx, lz, iax, iaz, 0.0, 0.0, obx, obz, edge_level(st.edges[in_d.to_u64()]), st.out_level, .None)
+            }
+        } else if !st.in_dirs.is_empty() && st.is_sink {
+            let wx = 0.0
+            let wz = 0.0
+            for d in st.water_dirs {
+                let dv = dir_vec(d)
+                wx += dv.0
+                wz += dv.1
+            }
+            let wl_raw = std.f64.hypot(wx, wz)
+            let wl = if wl_raw != 0.0 { wl_raw } else { 1.0 }
+            let bx = (wx / wl) * HEX_APOTHEM
+            let bz = (wz / wl) * HEX_APOTHEM
+            for in_d in st.in_dirs {
+                let idv = dir_vec(in_d)
+                let iax = idv.0 * HEX_APOTHEM
+                let iaz = idv.1 * HEX_APOTHEM
+                best = eval_curve(best, lx, lz, iax, iaz, 0.0, 0.0, bx, bz, edge_level(st.edges[in_d.to_u64()]), 0, .Some(H_OPEN))
+            }
+        } else if st.out_dir != -1 && st.in_dirs.is_empty() {
+            let od = dir_vec(st.out_dir)
+            let obx = od.0 * HEX_APOTHEM
+            let obz = od.1 * HEX_APOTHEM
+            let (dist, t) = dist_segment(lx, lz, 0.0, 0.0, obx, obz)
+            let lvl = st.out_level.to_f64()
+            let taper = 0.45 + 0.55 * quintic_step(0.0, 0.65, t)
+            let floor_w = (CH_FLOOR_W_L0 * (1.0 - lvl) + CH_FLOOR_W_L1 * lvl) * taper
+            let half_w = (CH_HALF_W_L0 * (1.0 - lvl) + CH_HALF_W_L1 * lvl) * taper
+            let bed = (H_BED_L0 * (1.0 - lvl) + H_BED_L1 * lvl) * (0.55 + 0.45 * taper)
+            let s = quintic_step(floor_w, half_w, dist)
+            let ch_h = bed + (H_BANK - bed) * s
+            if ch_h < best.h { best.h = ch_h }
+            let m = 1.0 - s
+            if m > best.mask { best.mask = m }
+        }
+        h = best.h
+        channel_mask = best.mask
+    }
+    if st.has_levee {
+        let best = LeveeBest { h, mask: 0.0 }
+        if st.levee_dirs.len() >= 2 {
+            let d0 = st.levee_dirs[0]
+            let d1 = st.levee_dirs[1]
+            let v0 = dir_vec(d0)
+            let v1 = dir_vec(d1)
+            best = eval_levee(best, lx, lz, v0.0 * HEX_APOTHEM, v0.1 * HEX_APOTHEM, 0.0, 0.0, v1.0 * HEX_APOTHEM, v1.1 * HEX_APOTHEM, false)
+        } else if st.levee_dirs.len() == 1 {
+            let d0 = st.levee_dirs[0]
+            let v0 = dir_vec(d0)
+            let ex = v0.0 * HEX_APOTHEM
+            let ez = v0.1 * HEX_APOTHEM
+            if st.has_channel {
+                best = eval_levee(best, lx, lz, ex, ez, ex * 0.62, ez * 0.62, ex * 0.35, ez * 0.35, true)
+            } else {
+                best = eval_levee(best, lx, lz, ex, ez, ex * 0.30, ez * 0.30, -ex * 0.25, -ez * 0.25, true)
+            }
+        }
+        if best.h > h { h = best.h }
+        levee_mask = best.mask
+    }
+    (h, water_off, levee_mask, if channel_mask > open_water_mask { channel_mask } else { open_water_mask })
+}
+
+fn js_round(x: f64) -> i32 { (x + 0.5).floor().to_i32() }
+
+pub fn world_to_hex_cell(x: f64, z: f64) -> (i32, f64, f64, f64) {
+    let row_approx = js_round((z + ORIGIN_Z) / (HEX_SPACING * (SQRT3 * 0.5)))
+    let best_idx: i32 = -1
+    let best_d2 = 1e18
+    let best_lx = 0.0
+    let best_lz = 0.0
+    let r0 = if row_approx - 1 > 0 { row_approx - 1 } else { 0 }
+    let r1 = if row_approx + 1 < ROWS - 1 { row_approx + 1 } else { ROWS - 1 }
+    let r = r0
+    while r <= r1 {
+        let col_approx = js_round((x + ORIGIN_X) / HEX_SPACING - 0.5 * (r & 1).to_f64())
+        let c0 = if col_approx - 1 > 0 { col_approx - 1 } else { 0 }
+        let c1 = if col_approx + 1 < COLS - 1 { col_approx + 1 } else { COLS - 1 }
+        let c = c0
+        while c <= c1 {
+            let (cx, cz) = hex_center(c, r)
+            let dx = x - cx
+            let dz = z - cz
+            let d2 = dx * dx + dz * dz
+            if d2 < best_d2 {
+                best_d2 = d2
+                best_idx = r * COLS + c
+                best_lx = dx
+                best_lz = dz
+            }
+            c += 1
+        }
+        r += 1
+    }
+    (best_idx, best_lx, best_lz, best_d2.sqrt())
+}
+
+pub fn encode_textures(sv: Solver, ok: bool, cell_states: Vec<i32>, verification: Option<Verification>, failure: Option<Failure>) -> Textures {
+    let field_tex: Vec<f32> = []
+    for _ in 0..(FIELD_W * FIELD_H * 4).to_u64() { field_tex.push(0.0f32) }
+    let cell_tex: Vec<f32> = []
+    for _ in 0..(NUM_CELLS * 4).to_u64() { cell_tex.push(0.0f32) }
+    let conflict_map: Map<i32, i32> = Map.new()
+    let fail_ref = failure.clone()
+    if !ok && fail_ref is .Some(fail) {
+        for cn in fail.conflicting_neighbors {
+            conflict_map.insert(cn.index, (conflict_map.get_cloned(cn.index) ?? 0) | (1 << cn.dir_from_neighbor))
+        }
+    }
+    for idx in 0..NUM_CELLS {
+        let sid = cell_states[idx.to_u64()]
+        let kind_bits: i32 = 0
+        let level_bits: i32 = 0
+        let status: f64 = -3.0
+        let meta: f64 = 0.0
+        if sid >= 0 {
+            let st = sv.states[sid.to_u64()]
+            kind_bits = st.edge_kind_bits
+            level_bits = st.edge_level_bits
+            status = if st.is_sink { 2.0 } else if st.has_channel { 1.0 } else if st.has_levee { 3.0 } else { 0.0 }
+            if verification is .Some(v) {
+                let dd = v.drainage_dist[idx.to_u64()]
+                meta = if dd > 0 { dd.to_f64() } else { 0.0 }
+            }
+        }
+        if !ok && fail_ref is .Some(fail) {
+            if idx == fail.index {
+                status = -1.0
+                let fail_dirs: i32 = 0
+                for cn in fail.conflicting_neighbors { fail_dirs |= 1 << cn.dir_from_fail }
+                meta = fail_dirs.to_f64()
+            } else if conflict_map.get_cloned(idx) is .Some(cm) {
+                status = -2.0
+                meta = cm.to_f64()
+            }
+        }
+        let o = (idx * 4).to_u64()
+        cell_tex[o] = kind_bits.to_f64().to_f32()
+        cell_tex[o + 1] = level_bits.to_f64().to_f32()
+        cell_tex[o + 2] = status.to_f32()
+        cell_tex[o + 3] = meta.to_f32()
+    }
+    let is_dry: Vec<bool> = []
+    for _ in 0..(FIELD_W * FIELD_H).to_u64() { is_dry.push(false) }
+    for py in 0..FIELD_H {
+        let v = (py.to_f64() + 0.5) / FIELD_H.to_f64()
+        let wz = WORLD_MIN_Z + v * (WORLD_MAX_Z - WORLD_MIN_Z)
+        for px in 0..FIELD_W {
+            let u = (px.to_f64() + 0.5) / FIELD_W.to_f64()
+            let wx = WORLD_MIN_X + u * (WORLD_MAX_X - WORLD_MIN_X)
+            let (idx, lx, lz, dist_c) = world_to_hex_cell(wx, wz)
+            let in_hex = dist_c <= HEX_RADIUS * 1.03
+            let h = 0.0
+            let w_off = 0.0
+            let lv_mask = 0.0
+            let wet_mask = 0.0
+            if idx >= 0 && in_hex && cell_states[idx.to_u64()] >= 0 {
+                let ev = eval_cell_analytic(sv, sv.states[cell_states[idx.to_u64()].to_u64()], lx, lz)
+                h = ev.0
+                w_off = ev.1
+                lv_mask = ev.2
+                wet_mask = ev.3
+            } else if wz < -ORIGIN_Z - HEX_APOTHEM * 0.4 {
+                h = H_OPEN
+                w_off = 0.0
+                lv_mask = 0.0
+                wet_mask = 1.0
+            } else {
+                h = H_BANK
+                w_off = 0.14
+                lv_mask = 0.0
+                wet_mask = 0.0
+            }
+            let p_idx = (py * FIELD_W + px).to_u64()
+            let o = p_idx * 4
+            field_tex[o] = h.to_f32()
+            field_tex[o + 1] = w_off.to_f32()
+            field_tex[o + 2] = 0.0f32
+            field_tex[o + 3] = (if lv_mask > 0.01 { lv_mask } else { -wet_mask }).to_f32()
+            is_dry[p_idx] = h > (TEST_TIDE + w_off)
+        }
+    }
+    let inf = 1e6
+    let dist_tex: Vec<f32> = []
+    for _ in 0..(FIELD_W * FIELD_H).to_u64() { dist_tex.push(inf.to_f32()) }
+    for y in 0..FIELD_H {
+        let row_off = y * FIELD_W
+        for x in 0..FIELD_W {
+            let i = row_off + x
+            let iu = i.to_u64()
+            let h0 = field_tex[iu * 4].to_f64() - (TEST_TIDE + field_tex[iu * 4 + 1].to_f64())
+            let d0 = is_dry[iu]
+            let min_frac = inf
+            let nis: Vec<i32> = []
+            if x > 0 { nis.push(i - 1) }
+            if x + 1 < FIELD_W { nis.push(i + 1) }
+            if y > 0 { nis.push(i - FIELD_W) }
+            if y + 1 < FIELD_H { nis.push(i + FIELD_W) }
+            for ni in nis {
+                let nu = ni.to_u64()
+                if is_dry[nu] != d0 {
+                    let h1 = field_tex[nu * 4].to_f64() - (TEST_TIDE + field_tex[nu * 4 + 1].to_f64())
+                    let denom = (h0 - h1).abs()
+                    let frac = if denom > 1e-5 { h0.abs() / denom } else { 0.5 }
+                    if frac < min_frac { min_frac = frac }
+                }
+            }
+            if min_frac < inf { dist_tex[iu] = min_frac.to_f32() }
+        }
+    }
+    let diag = 1.41421356
+    for y in 0..FIELD_H {
+        let row_off = y * FIELD_W
+        for x in 0..FIELD_W {
+            let i = row_off + x
+            let iu = i.to_u64()
+            let d = dist_tex[iu].to_f64()
+            if x > 0 && dist_tex[iu - 1].to_f64() + 1.0 < d { d = dist_tex[iu - 1].to_f64() + 1.0 }
+            if y > 0 && dist_tex[iu - FIELD_W.to_u64()].to_f64() + 1.0 < d { d = dist_tex[iu - FIELD_W.to_u64()].to_f64() + 1.0 }
+            if x > 0 && y > 0 && dist_tex[iu - FIELD_W.to_u64() - 1].to_f64() + diag < d { d = dist_tex[iu - FIELD_W.to_u64() - 1].to_f64() + diag }
+            if x + 1 < FIELD_W && y > 0 && dist_tex[iu - FIELD_W.to_u64() + 1].to_f64() + diag < d { d = dist_tex[iu - FIELD_W.to_u64() + 1].to_f64() + diag }
+            dist_tex[iu] = d.to_f32()
+        }
+    }
+    let y = FIELD_H - 1
+    while y >= 0 {
+        let row_off = y * FIELD_W
+        let x = FIELD_W - 1
+        while x >= 0 {
+            let i = row_off + x
+            let iu = i.to_u64()
+            let d = dist_tex[iu].to_f64()
+            if x + 1 < FIELD_W && dist_tex[iu + 1].to_f64() + 1.0 < d { d = dist_tex[iu + 1].to_f64() + 1.0 }
+            if y + 1 < FIELD_H && dist_tex[iu + FIELD_W.to_u64()].to_f64() + 1.0 < d { d = dist_tex[iu + FIELD_W.to_u64()].to_f64() + 1.0 }
+            if x + 1 < FIELD_W && y + 1 < FIELD_H && dist_tex[iu + FIELD_W.to_u64() + 1].to_f64() + diag < d { d = dist_tex[iu + FIELD_W.to_u64() + 1].to_f64() + diag }
+            if x > 0 && y + 1 < FIELD_H && dist_tex[iu + FIELD_W.to_u64() - 1].to_f64() + diag < d { d = dist_tex[iu + FIELD_W.to_u64() - 1].to_f64() + diag }
+            dist_tex[iu] = d.to_f32()
+            x -= 1
+        }
+        y -= 1
+    }
+    let metres_per_texel = (WORLD_MAX_X - WORLD_MIN_X) / FIELD_W.to_f64()
+    let signed_raw: Vec<f32> = []
+    for _ in 0..(FIELD_W * FIELD_H).to_u64() { signed_raw.push(0.0f32) }
+    for i in 0..(FIELD_W * FIELD_H).to_u64() {
+        let dist_m = dist_tex[i].to_f64() * metres_per_texel
+        let signed_m = if is_dry[i] { -dist_m } else { dist_m }
+        signed_raw[i] = (if signed_m < -12.0 { -12.0 } else if signed_m > 12.0 { 12.0 } else { signed_m }).to_f32()
+    }
+    for y in 0..FIELD_H {
+        let ym = ((if y - 1 > 0 { y - 1 } else { 0 }) * FIELD_W).to_u64()
+        let y0 = (y * FIELD_W).to_u64()
+        let yp = ((if y + 1 < FIELD_H - 1 { y + 1 } else { FIELD_H - 1 }) * FIELD_W).to_u64()
+        for x in 0..FIELD_W {
+            let xm = (if x - 1 > 0 { x - 1 } else { 0 }).to_u64()
+            let xp = (if x + 1 < FIELD_W - 1 { x + 1 } else { FIELD_W - 1 }).to_u64()
+            let xu = x.to_u64()
+            let s = signed_raw[ym + xm].to_f64() + 2.0 * signed_raw[ym + xu].to_f64() + signed_raw[ym + xp].to_f64()
+                + 2.0 * signed_raw[y0 + xm].to_f64() + 4.0 * signed_raw[y0 + xu].to_f64() + 2.0 * signed_raw[y0 + xp].to_f64()
+                + signed_raw[yp + xm].to_f64() + 2.0 * signed_raw[yp + xu].to_f64() + signed_raw[yp + xp].to_f64()
+            field_tex[(y0 + xu) * 4 + 2] = (s * 0.0625).to_f32()
+        }
+    }
+    let min_levee = 999.0
+    for idx in 0..NUM_CELLS {
+        let sid = cell_states[idx.to_u64()]
+        if sid < 0 { continue }
+        let st = sv.states[sid.to_u64()]
+        if !st.has_levee { continue }
+        for d in st.levee_dirs {
+            let dv = dir_vec(d)
+            let ev = eval_cell_analytic(sv, st, dv.0 * HEX_APOTHEM * 0.75, dv.1 * HEX_APOTHEM * 0.75)
+            if ev.0 < min_levee { min_levee = ev.0 }
+        }
+    }
+    Textures {
+        field_width: FIELD_W
+        field_height: FIELD_H
+        field_tex
+        cell_width: COLS
+        cell_height: ROWS
+        cell_tex
+        min_levee_crest: if min_levee < 900.0 { .Some(min_levee) } else { .None }
+    }
+}

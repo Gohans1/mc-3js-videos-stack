@@ -1,25 +1,6 @@
 import { BrowserBlocked, loginNeeded, type Tab } from "./browser";
 
 export const MIXAMO = "https://www.mixamo.com";
-export const MIXAMO_LICENSE =
-  "Mixamo (Adobe): royalty free in films and games, raw files never redistributed";
-export const MIXAMO_LICENSE_URL = "https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html";
-export const MIXAMO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-export type ClipLedger = Record<string, { id?: string; inplace?: boolean }>;
-
-export const heldMixamo = (ledger: ClipLedger, id: string, inplace: boolean) =>
-  Object.keys(ledger).find((f) => ledger[f]!.id === id && Boolean(ledger[f]!.inplace) === inplace);
-
-export function mixamoFile(
-  name: string,
-  id: string,
-  inplace: boolean,
-  taken: (file: string) => boolean,
-) {
-  const plain = `${name.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "")}_${id.slice(0, 8)}`;
-  return taken(`${plain}.fbx`) ? `${plain}_${inplace ? "inplace" : "travel"}.fbx` : `${plain}.fbx`;
-}
 
 const API = `const h = {
     Authorization: "Bearer " + localStorage.access_token,

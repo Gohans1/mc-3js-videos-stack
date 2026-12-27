@@ -36,8 +36,10 @@ pub struct Record {
     pub author: str = ""
     pub url: str = ""
     pub license: str = ""
-    /// What the licence allows: `free`, `credit`, `no-raw`, `personal`, `mod` or `unknown`.
+    /// What the licence allows: `free`, `credit`, `no-raw`, `personal`, `mod`, `minecraft` or `unknown`.
     pub redistribute: str = ""
+    /// YouTube's Content ID claims a video with this sound when it is uploaded.
+    pub content_id: bool = false
     /// The command that gets or shows the item.
     pub cli: str = ""
     pub import_path: str = ""
@@ -45,6 +47,8 @@ pub struct Record {
     /// Every file of a model that comes in several, wherever they sit.
     pub files: Vec<str> = []
     pub films: Vec<str> = []
+    /// The uids of the items a set or a pack is made of.
+    pub inside: Vec<str> = []
     pub facts: Vec<protocol.Fact> = []
     pub preview: protocol.Preview = protocol.Preview {}
     /// Takes of one sound family share this; starring any take stars the family, as `find` does.
@@ -67,6 +71,13 @@ pub struct Mine {
     pub at: str = ""
 }
 
+/// Another item, named so that a person can go there.
+@derive(std.Json, Eq)
+pub struct Link {
+    pub uid: str
+    pub title: str
+}
+
 /// The full item: `GET /api/item`.
 @derive(std.Json, Eq)
 pub struct Detail {
@@ -75,6 +86,9 @@ pub struct Detail {
     pub picture: str = ""
     /// The picture also exists at twice the size, as `/pic/<name>-2x.webp`.
     pub large: bool = false
+    /// What it is made of, and what it is a part of.
+    pub inside: Vec<protocol.Link> = []
+    pub part_of: Vec<protocol.Link> = []
     /// What a person pastes into a chat with an AI.
     pub copy: str = ""
 }
@@ -89,6 +103,7 @@ pub struct Row {
     pub about: str = ""
     pub origin: str = ""
     pub license: str = ""
+    pub content_id: bool = false
     /// Its picture is `/pic/<name>`; empty until one is drawn.
     pub picture: str = ""
     pub audio: bool = false
@@ -110,8 +125,12 @@ pub struct Page {
 pub struct Node {
     pub path: str
     pub title: str
+    /// What is in it, for whoever does not know the name.
+    pub about: str = ""
     pub count: u64 = 0
     pub children: Vec<protocol.Node> = []
+    /// The heading a top folder is listed under.
+    pub section: str = ""
 }
 
 /// Something a source could not read, or an item lacking what a card or copy needs.
@@ -128,6 +147,11 @@ pub struct Problem {
 @derive(std.Json)
 pub struct Index {
     pub version: u64
+    /// Items on the default favourites list, and items with a note.
+    pub favorites: u64 = 0
+    pub noted: u64 = 0
+    /// Some sources are still being read for the first time; what is here works already.
+    pub reading: bool = false
     pub tree: Vec<protocol.Node> = []
     pub problems: Vec<protocol.Problem> = []
 }
@@ -156,6 +180,8 @@ pub struct MarkChange {
     pub favorite: Option<bool> = .None
     pub list: str = "default"
     pub note: Option<str> = .None
+    /// The note this one was written on top of. A file that holds neither is left as it is.
+    pub base: Option<str> = .None
     pub role: Option<str> = .None
     pub tags: Option<Vec<str>> = .None
     pub by: str = "human"
