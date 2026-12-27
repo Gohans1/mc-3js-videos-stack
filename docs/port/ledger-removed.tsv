@@ -8,6 +8,10 @@ packages/blood-studio/package.lock	data	package.lock	one lock for the whole repo
 packages/blood-studio/perf/screen/targets/react-chrome.ts	blood		measured the React page, which is gone; its numbers stay in perf/baseline/run1
 packages/blood-studio/perf/targets/react-slowed.ts	blood		measured the React page, which is gone; its numbers stay in perf/baseline/run1
 packages/blood-studio/perf/targets/react.ts	blood		measured the React page, which is gone; its numbers stay in perf/baseline/run1
+packages/blood-studio/server/proxy.blood	blood	packages/blood-studio/server/film_routes.blood	one server has every film; no second program to start or pass on to
+packages/blood-studio/server/studio_service.blood	blood	packages/blood-studio/server/film_routes.blood	one server has every film; no second program to start or pass on to
+packages/blood-studio/server/studios.blood	blood	packages/blood-studio/server/film_routes.blood	one server has every film; no second program to start or pass on to
+packages/blood-studio/server/studios_tests.blood	blood	packages/blood-studio/server/film_routes.blood	one server has every film; no second program to start or pass on to
 packages/blood-studio/workspace.blood	blood	workspace.blood	Blood Studio is a member of the one workspace
 packages/camera-lab/.gitignore	data		the page is no longer built
 packages/camera-lab/cloudflare.config.ts	ts-host		the page is no longer built
@@ -51,7 +55,41 @@ packages/camera-lab/src/ui/useLabHotkeys.ts	blood	packages/blood-studio/app
 packages/camera-lab/src/urlState.ts	blood	packages/blood-studio/app	
 packages/camera-lab/start-hidden.vbs	blood		Blood Studio is the one app; the Studio Hub shortcut in the Windows Startup folder of the owner starts nothing any more
 packages/camera-lab/vite.config.ts	ts-host		the page is no longer built
+packages/live-studio/app/lite/ComposeDock.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/FrameDrawTools.tsx	blood	blood/lib/ink	gestures and shapes
+packages/live-studio/app/lite/LiteApp.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/NoteCardParts.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/NoteList.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/ScrubBar.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/VideoBar.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/VideoStage.tsx	blood	packages/blood-studio/web/video-stage.js	the browser plays the video and takes its pictures
+packages/live-studio/app/lite/capture.ts	blood	packages/blood-studio/web/video-stage.js	the browser plays the video and takes its pictures
+packages/live-studio/app/lite/device.ts	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/hotkeys.ts	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/index.html	blood	packages/blood-studio/web	one page for the whole app
+packages/live-studio/app/lite/ink.ts	blood	blood/lib/ink	gestures and shapes
+packages/live-studio/app/lite/lite.css	blood	packages/blood-studio/app	views of a film in Blood Studio
+packages/live-studio/app/lite/main.tsx	blood	packages/blood-studio/web	one page for the whole app
+packages/live-studio/app/lite/model.ts	blood	packages/blood-studio/room	the room of a film, without a screen
+packages/live-studio/app/lite/note-outbox.ts	blood	packages/blood-studio/room	the room of a film, without a screen
+packages/live-studio/app/lite/playback.ts	blood	packages/blood-studio/room	the room of a film, without a screen
+packages/live-studio/app/lite/stage-pointer.ts	blood	blood/lib/ink	gestures and shapes
+packages/live-studio/app/lite/store.ts	blood	packages/blood-studio/room	the room of a film, without a screen
+packages/live-studio/app/lite/types.ts	blood	packages/blood-studio/room	the room of a film, without a screen
 packages/live-studio/skills.mjs	blood	blood/cmd/skills/main.blood	`mc skills`
+packages/live-studio/src/lite-api.mjs	blood	packages/blood-studio/server	routes of the one server
+packages/live-studio/src/lite-page.mjs	blood	packages/blood-studio/server	routes of the one server
+packages/live-studio/src/lite-preview.mjs	blood	packages/blood-studio/films/light.blood	light copies of videos
+packages/live-studio/src/lite.mjs	blood	blood/cmd/studio_lite	the command bun run studio:lite
+packages/live-studio/test/lite-api.test.ts	blood	packages/blood-studio/films/films_tests.blood	tests beside films and server
+packages/live-studio/test/lite-cli.test.ts	blood	blood/cmd/studio_lite	tests beside the command
+packages/live-studio/test/lite-page.test.ts	blood	packages/blood-studio/films/films_tests.blood	tests beside films and server
+packages/live-studio/test/lite-preview.test.mjs	blood	packages/blood-studio/films/films_tests.blood	tests beside films and server
+packages/live-studio/test/lite-range-unlock.test.mjs	blood	packages/blood-studio/films/films_tests.blood	tests beside films and server
+packages/live-studio/test/lite-ui-dom.test.mjs	blood	packages/blood-studio/room/room_tests.blood	tests beside room, notes and ink
+packages/live-studio/test/lite-ui-model.test.ts	blood	packages/blood-studio/room/room_tests.blood	tests beside room, notes and ink
+packages/live-studio/test/lite-ui-store.test.ts	blood	packages/blood-studio/room/room_tests.blood	tests beside room, notes and ink
+packages/live-studio/test/note-thumb.test.ts	blood	packages/blood-studio/room/room_tests.blood	tests beside room, notes and ink
 packages/live-studio/test/skills.test.mjs	blood	blood/cmd/skills/skills_tests.blood	
 packages/script-desk/.gitignore	data		the owner dropped Script Desk on 2026-12-26
 packages/script-desk/cli.ts	blood		the owner dropped Script Desk on 2026-12-26
