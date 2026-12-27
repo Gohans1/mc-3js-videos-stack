@@ -99,7 +99,7 @@ pub fn note(argv: Vec<str>, file: str, film: Option<str>) -> str needs { std.sys
         row.push("cmd", .Str(cmd))
     }
     if film is .Some(name) { row.push("film", .Str(name.clone())) }
-    let line = "${if !text.is_empty() && !text.ends_with("\n") { "\n" } else { "" }}${js.compact(row.finish()) ?? ""}\n"
+    let line = "${if !text.is_empty() && !text.ends_with("\n") { "\n" } else { "" }}${js.stringify(row.finish(), 0) ?? ""}\n"
     try {
         let fd = std.sys.Fs.open(file, .Append)?
         defer std.sys.Fs.close_quiet(fd)

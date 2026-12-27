@@ -52,7 +52,7 @@ priv fn merged(ranges: Vec<(i64, i64)>) -> std.json.Value {
         let n = out.len()
         if n > 0 && r.0 <= out[n - 1].1 + 1 { out[n - 1] = (out[n - 1].0, std.num.max(out[n - 1].1, r.1)) } else { out.push(r) }
     }
-    listed([listed([real(r.0.to_f64()), real(r.1.to_f64())]) for r in out])
+    listed([listed([py.int(r.0), py.int(r.1)]) for r in out])
 }
 
 /// Draws the scene wherever one of these rows needs it. `whole_options` covers the longest option of a row.

@@ -9,7 +9,7 @@ priv fn told(url: str, status: u64, body: str) -> web.Reply { web.Reply { url: u
 test "letters become words, without tags and without times that are none" {
     let letters = std.json.Value.parse("{\"characters\":[\"a\",\"b\",\" \",\"c\"],\"character_start_times_seconds\":[-0.2,0.1,0.2,null],\"character_end_times_seconds\":[-0.5,-0.1,0.2,-1]}")?
     let sheet = words_of_letters(letters) ?? std.json.Value.Null
-    assert js.compact(sheet)? == "{\"text\":\"ab c\",\"dur\":0.2,\"words\":[{\"w\":\"ab\",\"s\":0,\"e\":0},{\"w\":\"c\",\"s\":0,\"e\":0}]}"
+    assert js.stringify(sheet, 0)? == "{\"text\":\"ab c\",\"dur\":0.2,\"words\":[{\"w\":\"ab\",\"s\":0,\"e\":0},{\"w\":\"c\",\"s\":0,\"e\":0}]}"
     let tagged = std.json.Value.parse("{\"characters\":[\"[\",\"x\",\"]\",\"H\",\"i\",\"[\",\"]\"],\"character_start_times_seconds\":[0,0,0,0.5,0.6,0.7,0.8],\"character_end_times_seconds\":[0,0,0.5,0.6,0.7,0.8,0.9]}")?
     assert js.json.str(words_of_letters(tagged) ?? std.json.Value.Null, "text") == Option.Some("Hi[]")
     assert words_of_letters(std.json.Value.Null).is_none()
@@ -69,7 +69,7 @@ test "a GenVoice job is waited for, a cancelled one ends at once, and the key st
         let done = "{\"status\":\"completed\",\"credits_deducted\":2,\"result\":{\"audio_url\":\"https://cdn.example/a.mp3\"}}"
         provide { web.Net.Recorded([told("/text-to-speech/v", 200, "{\"id\":\"t1\"}"), told("/history/t1", 200, "{\"status\":\"processing\"}"), told("/history/t1", 200, done), told("cdn.example", 200, "ID3gv")]) } {
             let made = speak(genvoice(), Wish { voice: "v", text: "Hi" }, out)?
-            assert js.compact(made.json())? == "{\"provider\":\"genvoice\",\"task\":\"t1\",\"credits\":2}"
+            assert js.stringify(made.json(), 0)? == "{\"provider\":\"genvoice\",\"task\":\"t1\",\"credits\":2}"
             let asked = web.Asked.asked()
             assert files.read(out)? == "ID3gv" && !files.exists("$out.words.json") && asked.len() == 4 && !asked[3].contains("gv_secret")
         }

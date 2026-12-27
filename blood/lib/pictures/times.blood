@@ -115,7 +115,8 @@ priv fn number_after(line: str, key: str) -> Option<i64> {
 priv fn base_in(line: str) -> Option<Ratio> {
     let key = "config in time_base: "
     let at = line.find(key) ?? return .None
-    ratio(line[at + key.len()..].split_whitespace().get_cloned(0) ?? "")
+    let token = line[at + key.len()..].split_whitespace().get_cloned(0) ?? ""
+    ratio(if token.ends_with(",") { token[..token.len() - 1].clone() } else { token })
 }
 
 /// The time of a picture `showinfo` lists: `n:   3 pts:   1500 .. duration: 512`.

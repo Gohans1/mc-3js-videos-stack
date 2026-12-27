@@ -95,7 +95,7 @@ priv fn keep_peaks(folder: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Proce
     let rows = std.tasks.for_n_bounded<Option<std.json.Value>>(paths.len(), AT_ONCE) { i => peaks_of(paths[i], old) }
     let out = std.json.object()
     for i in 0..paths.len() { if rows[i] is .Some(row) { out.push(stem(paths[i]), row.clone()) } }
-    files.write("$folder/PEAKS.json", "${js.compact(out.finish()) ?? "{}"}\n")?
+    files.write("$folder/PEAKS.json", "${js.stringify(out.finish(), 0) ?? "{}"}\n")?
 }
 
 priv fn peaks_of(path: str, old: Map<str, std.json.Value>) -> Option<std.json.Value> needs { std.sys.Fs } {

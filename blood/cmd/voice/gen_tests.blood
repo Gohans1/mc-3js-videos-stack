@@ -45,7 +45,7 @@ test "a preview names every file and its cost, and the command that sends it" {
         narration.test_film(film, "{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\"Hello.\"},{\"id\":\"02\",\"voice\":\"v\",\"text\":\"New.\"},{\"id\":\"03\",\"voice\":\"v\",\"text\":\"Same.\"}]}", ["02.mp3", "03.wav"])?
         std.sys.write_text("$film/$TEXTS", "{\"02\":\"Old.\",\"03\":\"Same.\"}")?
         let rows = preview(order_of(film, args.Given { words: [], options: [], film: .None })?)?
-        assert rows.len() == 2 && rows[0].1 == "voice/takes/01.mp3" && js.compact(rows[0].2)? == "{\"chars\":6,\"voice\":\"v\"}"
+        assert rows.len() == 2 && rows[0].1 == "voice/takes/01.mp3" && js.stringify(rows[0].2, 0)? == "{\"chars\":6,\"voice\":\"v\"}"
         assert rows[1].1 == "voice/takes/02.mp3, replacing its audio: its words changed since"
         std.sys.Fs.make_dir_all("$film/voice/try")?
         std.sys.write_text("$film/voice/try/01_1.mp3", "x")?

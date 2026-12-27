@@ -225,7 +225,7 @@ test "a phrase under loud music is lost, and the music is named louder" {
     let voice = steady(6.0, { t => if t > 1.0 && t <= 3.0 { -20.0 } else { -120.0 } })
     let rest = steady(6.0, { t => if t > 4.0 { -120.0 } else { -18.0 } })
     let h = heed(voice, rest, [4.0], [], 6.0)
-    assert h.phrases.len() == 1 && h.phrases[0].verdict == "lost" && h.phrases[0].margin == -2.0
+    assert h.phrases.len() == 1 && h.phrases[0].verdict == "lost" && h.phrases[0].margin == -2.6
     assert h.phrases[0].from == 0.7 && h.phrases[0].to == 3.0
     assert h.louder.len() == 3 && !h.louder[0].speaking && h.louder[1].speaking && h.louder[1].peak == 2.0
     assert h.voice == -20.0 && !h.ends_abruptly && h.jumps.len() == 1

@@ -273,19 +273,19 @@ priv fn keep_library(file: str, source: str, library: Library, is_cut: bool)
     doc.push("version", amount(1.0))
     for (name, value) in facts { doc.push(name, value.clone()) }
     doc.push("voices", js.json.array(library.voices))
-    files.write(file, js.compact(doc.finish()) ?? "{}")?
+    files.write(file, js.stringify(doc.finish(), 0) ?? "{}")?
     let stat = std.sys.Fs.stat(file)?
     let meta = std.json.object()
     meta.push("version", amount(1.0))
     meta.push("size", js.json.of(stat.len))
     meta.push("mtimeMs", amount(stat.modified.ns.to_f64() / 1000000.0))
     for (name, value) in facts { meta.push(name, value.clone()) }
-    files.write("$file.meta.json", js.compact(meta.finish()) ?? "{}") ?? ()
+    files.write("$file.meta.json", js.stringify(meta.finish(), 0) ?? "{}") ?? ()
 }
 
 test "a voice keeps its facets, and one of another language is left out" {
     let row = std.json.Value.parse("{\"voice_id\":\" v1 \",\"name\":\"Ann\",\"language\":\"en-US\",\"category\":\"Professional\",\"use_case\":\"Narrative  Story\",\"verified_languages\":[{\"language\":\"en\",\"model_id\":\"eleven_v4_turbo\",\"preview_url\":\"https://a.example/x.mp3\"},{\"language\":\"fr\",\"model_id\":\"eleven_v4_fast\"}],\"preview_url\":\"http://a.example/y.mp3\",\"rate\":0,\"cloned_by_count\":3.7}")?
-    assert js.compact(shared_voice(row) ?? std.json.Value.Null)? == "{\"id\":\"v1\",\"name\":\"Ann\",\"category\":\"professional\",\"useCase\":\"narrative_story\",\"gender\":\"\",\"age\":\"\",\"accent\":\"\",\"descriptive\":\"\",\"description\":\"\",\"previewUrl\":\"https://a.example/x.mp3\",\"v4\":true,\"v4Post\":false,\"v4Turbo\":true,\"v4Fast\":false,\"rate\":1,\"free\":false,\"usage1y\":0,\"usage7d\":0,\"clones\":3,\"likes\":0,\"featured\":false,\"addedAt\":0}"
+    assert js.stringify(shared_voice(row) ?? std.json.Value.Null, 0)? == "{\"id\":\"v1\",\"name\":\"Ann\",\"category\":\"professional\",\"useCase\":\"narrative_story\",\"gender\":\"\",\"age\":\"\",\"accent\":\"\",\"descriptive\":\"\",\"description\":\"\",\"previewUrl\":\"https://a.example/x.mp3\",\"v4\":true,\"v4Post\":false,\"v4Turbo\":true,\"v4Fast\":false,\"rate\":1,\"free\":false,\"usage1y\":0,\"usage7d\":0,\"clones\":3,\"likes\":0,\"featured\":false,\"addedAt\":0}"
     assert shared_voice(std.json.Value.parse("{\"voice_id\":\"v\",\"name\":\"n\",\"language\":\"fr\"}")?).is_none()
 }
 

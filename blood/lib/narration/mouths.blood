@@ -80,7 +80,7 @@ pub fn write_mouth_map(film: str) -> u64 needs { std.sys.Clock, std.sys.Fs, std.
 
 priv fn keep(path: str, doc: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault } {
     if files.is_link(path) { fail Fault { why: "Mouth file cannot traverse symlink or junction: \"$path\"" } }
-    try { files.write(path, "${js.compact(doc)?}\n")? } catch {
+    try { files.write(path, "${js.stringify(doc, 0)?}\n")? } catch {
         std.sys.IoError { kind, .. } => fail Fault { why: "$path: ${kind.message()}" },
         std.json.Bad { .. } => fail Fault { why: "$path would nest too deep" },
     }

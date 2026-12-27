@@ -205,7 +205,7 @@ priv fn wish_json(wish: Wish, with_lines: bool, with_ids: bool) -> str {
             if !wish.ids_after.is_empty() { doc.push("next_request_ids", js.json.of(wish.ids_after)) }
         }
     }
-    js.compact(doc.finish()) ?? "{}"
+    js.stringify(doc.finish(), 0) ?? "{}"
 }
 
 priv fn refused_by(who: Speaker, what: str, answer: web.Answer, more: str = "") -> narration.Fault {
@@ -403,7 +403,7 @@ priv fn change_voice(who: Speaker, wish: Wish, guide: str, out: str) -> Made
     how.push("stability", amount(wish.stability))
     how.push("similarity_boost", amount(0.75))
     let form = web.Body.Form {
-        fields: [("model_id", wish.model.clone()), ("voice_settings", js.compact(how.finish()) ?? "{}"), ("remove_background_noise", "false")]
+        fields: [("model_id", wish.model.clone()), ("voice_settings", js.stringify(how.finish(), 0) ?? "{}"), ("remove_background_noise", "false")]
         file: ("audio", js.path.absolute(guide) ?? guide)
     }
     let part = part_of(out)?

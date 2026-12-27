@@ -32,6 +32,19 @@ priv fn in_film(film: str, given: str, what: str) -> str needs { std.sys.Fs } fa
     }
 }
 
+/// The path with the case the disk spells each part in; what is not there keeps its case.
+priv fn on_disk(root: str, rel: str) -> str needs { std.sys.Fs } {
+    let at = root.clone()
+    for part in rel.split("/") {
+        let found = part.clone()
+        if (try std.sys.Fs.list(at)) is .Ok(entries) {
+            for e in entries { if std.text.lower(e.name) == std.text.lower(part) { found = e.name.clone(); break } }
+        }
+        at = js.path.resolve(at, found)
+    }
+    at
+}
+
 /// `word` is a bare stem or a path.
 priv fn target_of(film: str, word: str) -> Target needs { std.sys.Fs } fails { Fault } {
     if word.is_empty() { fail Fault { why: "Invalid timeline argument: \"\"" } }
@@ -41,11 +54,14 @@ priv fn target_of(film: str, word: str) -> Target needs { std.sys.Fs } fails { F
     if !path.ends_with(".json") || js.path.name(path) == ".json" { fail Fault { why: "Timeline file must end with .json: \"$word\"" } }
     if !files.exists(path) { fail Fault { why: "Missing timeline file: \"$given\" (pass a bare stem like \"cast\" or a path like \"src/timeline/cast.json\")" } }
     if !files.is_file(path) { fail Fault { why: "Timeline path is not a file: \"$given\"" } }
-    let rel = js.path.posix(js.path.relative(files.real_of(film), files.real_of(path)))
+    let root = files.real_of(film)
+    let rel = js.path.posix(js.path.relative(root, files.real_of(path)))
+    let actual = on_disk(root, rel)
+    let rel = js.path.posix(js.path.relative(root, actual))
     let top = std.text.lower(rel.split("/")[0])
     if top == ".studio" || top == "node_modules" { fail Fault { why: "Refusing to format internal file: \"$rel\"" } }
     let name = js.path.name(rel)
-    Target { path: js.path.resolve(film, rel), label: if rel == "src/timeline/$name" { name } else { rel.clone() }, is_guarded: is_guarded(film, rel), rel }
+    Target { path: actual, label: if rel == "src/timeline/$name" { name } else { rel.clone() }, is_guarded: is_guarded(film, rel), rel }
 }
 
 /// Every file of the timeline folder.

@@ -160,7 +160,7 @@ pub fn Cache.save(c: Cache) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, 
         let takes = if m.takes is .Some(t) { listed([listed([amount(x.0), amount(x.1)]) for x in t]) } else { std.json.Value.Null }
         rows.push(name, object([("size", amount(m.size.to_f64())), ("mtimeMs", amount(m.changed)), ("seconds", if m.seconds is .Some(s) { amount(s) } else { .Null }), ("takes", takes)]))
     }
-    files.write(js.path.resolve(c.folder, ".sort-cache.json"), "${js.compact(object([("params", .Str(TAKE_RULES)), ("files", rows.finish())])) ?? "{}"}\n")?
+    files.write(js.path.resolve(c.folder, ".sort-cache.json"), "${js.stringify(object([("params", .Str(TAKE_RULES)), ("files", rows.finish())]), 0) ?? "{}"}\n")?
 }
 
 /// How many recordings are worked on at once.

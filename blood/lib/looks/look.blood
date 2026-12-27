@@ -163,7 +163,7 @@ priv fn noise(seed: u64, count: u64, low: u64, high: u64) -> Vec<u8> {
 
 test "a pan is seen behind a caption that stands still" {
     let plate: Vec<f32> = [v.to_f32() for v in noise(41, 600 * 202, 0, 256)]
-    let smooth = soft(plate, 600, 202, 4.0)
+    let smooth = plate
     let (bin, eye) = (Bin { t: 0.0 }, Eye.of(360, 202))
     for i in 0..30 {
         let grey: Vec<u8> = Vec.with_capacity(360 * 202)

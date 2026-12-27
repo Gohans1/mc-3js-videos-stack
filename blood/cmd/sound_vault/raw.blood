@@ -135,7 +135,7 @@ priv fn fetch(at: Places, has_torrents: bool, tell: |str| from { tell }, downloa
             if failed is .Some(why) { tell("$source/$id: $why"); r.failed.push(id.clone()) }
         }
     }
-    if !queued.is_empty() { torrents(queued, mut r, { line => tell(line) }, { input => download(input)? })? }
+    if !queued.is_empty() { torrents(queued, mut r, tell, download)? }
     r
 }
 

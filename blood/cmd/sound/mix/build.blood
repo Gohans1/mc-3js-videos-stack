@@ -41,8 +41,10 @@ priv struct Clip {
     loops: bool
     filters: Vec<str>
     reverb: Option<Reverb>
-    /// The timing edits of the whole voice file.
+    /// The timing edits of the clip, or null when it plays straight.
     timeline: std.json.Value
+    /// How long the clip is before its timing edits.
+    timeline_duration: Option<f64>
 }
 
 /// A processed clip that is made only when something reads it: a mix taken from the cache reads none.
@@ -148,6 +150,7 @@ priv fn Score.clips(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.V
             at: 0.0, gain: num_at(s.audio, "voiceGain") ?? 0.0, start: 0.0, length: .Some(s.end), length_shown: s.end_shown.clone()
             loops: false, filters: [], reverb: .None
             timeline: if truthy(s.legacy_timeline) { s.legacy_timeline.clone() } else { std.json.Value.Null }
+            timeline_duration: if truthy(s.legacy_timeline) { .Some(s.source_end) } else { .None }
         })
     }
     let spaces = get(s.audio, "spaces")
@@ -169,7 +172,8 @@ priv fn Score.clips(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.V
             settings: b.clone(), at: from, gain: num_at(b, "gain") ?? 0.0, start: num_at(b, "start") ?? 0.0
             length: .Some(to - from), length_shown: py.number(to - from), loops: true, filters
             reverb: clip_reverb(get(b, "reverb"), s.picture_second(0.5 * (from + to)), spaces, film_room)
-            timeline: std.json.Value.Null
+            timeline: timing_of(b).0
+            timeline_duration: timing_of(b).1
         })
     }
     for e in sfx {
@@ -187,10 +191,17 @@ priv fn Score.clips(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.V
             path: s.present(name)?
             settings: e.clone(), at, gain: num_at(e, "gain") ?? 0.0, start, length, length_shown: py.number(length ?? 0.0), loops: false, filters
             reverb: clip_reverb(get(e, "reverb"), s.picture_second(at + 0.5 * heard), spaces, film_room)
-            timeline: std.json.Value.Null
+            timeline: timing_of(e).0
+            timeline_duration: timing_of(e).1
         })
     }
     out
+}
+
+/// The timing edits the studio wrote into a row, and how long the clip is before them.
+priv fn timing_of(row: std.json.Value) -> (std.json.Value, Option<f64>) {
+    let timing = get(row, "__timing")
+    if timing.is_object() { (get(timing, "timeline"), num_at(timing, "duration")) } else { (std.json.Value.Null, .None) }
 }
 
 priv fn pan_of(row: std.json.Value) -> Option<str> {
@@ -232,7 +243,7 @@ pub fn Score.add(mut s: Score, mut desk: Desk, c: Clip, end: f64, scene: Scene, 
             length_shown = py.number(left)
         }
         let settings = with(with(c.settings, "start", real(c.start)), "loop", boolean(c.loops))
-        settings = with(settings, "duration", real(if c.timeline.is_null() { length ?? 0.0 } else { s.source_end }))
+        settings = with(settings, "duration", real(if c.timeline.is_null() { length ?? 0.0 } else { c.timeline_duration ?? s.source_end }))
         if !c.timeline.is_null() { settings = with(settings, "timeline", c.timeline) }
         settings = shaping(settings)
         let entry = "clip-${key([hash.clone(), std.json.encode(settings), stretched_by(settings), s.maker()?])}.wav"

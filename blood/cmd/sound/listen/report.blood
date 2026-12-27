@@ -212,7 +212,7 @@ pub fn Row.said(r: Row) -> str {
 }
 
 test "a row of the close look" {
-    assert Row { from: 0.5, to: 1.0, voice: .Some(-20.0), rest: .Some(-35.0), was: .Some(-40.0) }.said() == "     0.5-1  voice  -20.0  rest  -35.0 (was -40.0)  +15.0 LU"
+    assert Row { from: 0.5, to: 1.0, voice: .Some(-20.0), rest: .Some(-35.0), was: .Some(-40.0) }.said() == "     0.5-1  voice  -20.0  rest  -35.0 (was -40.0)   +15.0 LU"
     assert Row { from: 0.0, to: 0.5, voice: .Some(-120.0), rest: .None, was: .None }.said() == "       0-0.5  voice silent  rest unmeasured"
     assert Row { from: 1.0, to: 1.5, voice: .Some(-20.0), rest: .Some(-120.0), was: .None }.said() == "       1-1.5  voice  -20.0  rest silent               voice alone"
 }
