@@ -1,0 +1,104 @@
+/// Which part of the work was asked for, and the film it happens in.
+namespace dance
+
+const FILM: str = "films/fortnite-dances-preview"
+const DANCES: str = "packages/real-actor/src/fortnite-dances/dances"
+
+const HELP: str = """
+    One Fortnite dance at a time in films/fortnite-dances-preview.
+      mc dance:use <slug> [rate] [yaw]    point the film at a dance of packages/real-actor and fit its length
+      mc dance:render <slug> [--rate N] [--yaw DEG] [--timeout-min N] [--allow-glide]
+                                          use it, render the clip, check pops and lighting, keep the results in
+                                          renders/catalog/<slug>/ with a sheet of 4 frames a second
+      mc dance:save [slug]                keep the newest render, its reports, stills and sheets in renders/catalog/<slug>/
+    --timeout-min  how long to wait for another dance:render of this film (default 30)
+    --allow-glide  go on when only gliding feet fail the checks: no pops, and lighting passes
+    """
+
+priv fn broken(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
+
+/// A failed read or write as the line that ends the program.
+priv fn unread(e: std.sys.IoError) -> args.Halt { broken("${e.path}: ${e.kind.message()}") }
+
+priv fn is_slug(word: str) -> bool {
+    !word.is_empty() && std.bytes.of_str(word).all({ c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' })
+}
+
+/// The dance named by `word`.
+priv fn slug_of(word: str) -> str fails { args.Halt } {
+    if !is_slug(word) { fail args.wrong("Invalid dance slug \"$word\"") }
+    word.clone()
+}
+
+priv struct Place { repo: str, film: str }
+
+priv fn place() -> Place needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let home = repo.root() catch { repo.Missing { .. } => fail broken("cannot find the repository: run this from inside it") }
+    let film = js.path.resolve(home, FILM)
+    if !files.is_file(js.path.resolve(film, "package.json")) { fail broken("no film at $film") }
+    Place { repo: home, film }
+}
+
+priv fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    try { std.json.Value.parse(files.read(path)?)? } catch {
+        std.sys.IoError { kind, .. } => fail broken("cannot read $path: ${kind.message()}"),
+        std.Malformed { .. } => fail broken("$path is not UTF-8"),
+        std.json.Bad { .. } => fail broken("$path is not valid JSON"),
+    }
+}
+
+priv fn write_json(path: str, v: std.json.Value, indent: u64) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    files.write(path, "${js.stringify(v, indent) ?? "null"}\n") catch { e => fail unread(e) }
+}
+
+/// One of the numbers after the slug.
+priv fn number_at(words: Vec<str>, at: u64, name: str, fallback: f64) -> f64 fails { args.Halt } {
+    let .Some(text) = words.get_cloned(at) else { return fallback }
+    args.number(name, text, args.Range {})?
+}
+
+/// Runs the part `argv` starts with; it answers what to print last.
+priv fn answer(argv: Vec<str>) -> str
+    needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { args.Halt }
+{
+    let part = argv.get_cloned(0) ?? ""
+    let rest: Vec<str> = if argv.is_empty() { [] } else { argv[1..].to_vec() }
+    if part == "use" {
+        // A turn to the left is a negative number, not an option.
+        if rest.is_empty() || rest.any({ w => w == "--help" || w == "-h" }) {
+            let names = std.text.join(dances(place()?.repo), ", ")
+            fail args.Halt { code: if rest.is_empty() { 2 } else { 0 }, out: "$HELP\nDances: $names\n" }
+        }
+        if rest.len() > 3 { fail args.wrong("unexpected \"${rest[3]}\"") }
+        return point_at(place()?, slug_of(rest[0])?, number_at(rest, 1, "rate", 1.0)?, number_at(rest, 2, "yaw", 0.0)?)?
+    }
+    if part == "save" {
+        let given = args.read(args.Rules { help: HELP, words: .Some(1) }, rest)?
+        let p = place()?
+        let slug = given.words.get_cloned(0) ?? js.json.text(read_json(js.path.resolve(p.film, "src/active-dance.json"))?, "id")
+        return keep(p, slug_of(slug)?)?
+    }
+    if part == "render" {
+        let given = args.read(args.Rules { help: HELP, options: ["--rate N", "--yaw DEG", "--timeout-min N", "--allow-glide"], words: .Some(1) }, rest)?
+        let .Some(word) = given.words.get_cloned(0) else { fail args.Halt { code: 2, out: HELP.clone() } }
+        let asked = Render {
+            slug: slug_of(word)?
+            rate: if given.value("--rate") is .Some(text) { args.number("--rate", text, args.Range {})? } else { 1.0 }
+            yaw: if given.value("--yaw") is .Some(text) { args.number("--yaw", text, args.Range {})? } else { 0.0 }
+            minutes: if given.value("--timeout-min") is .Some(text) { args.number("--timeout-min", text, args.Range { min: 1.0 })? } else { 30.0 }
+            may_glide: given.has("--allow-glide")
+        }
+        return render(place()?, asked)?
+    }
+    fail args.Halt { code: 2, err: HELP.clone() }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(provide { proc.Kernel } { answer(std.os.args())? })?
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

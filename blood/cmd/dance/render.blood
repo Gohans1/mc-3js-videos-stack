@@ -1,0 +1,99 @@
+/// Renders one dance, checks it and keeps what came out.
+namespace dance
+
+const RESULTS: [str; 7] = ["draft_video.mp4", "draft.mp4", "final_video.mp4", "final.mp4", "pops.json", "lighting.json", "review_sheet_4fps.jpg"]
+
+/// Whether a file of `renders/` belongs to the dance that was just rendered.
+priv fn is_result(name: str) -> bool {
+    let low = std.text.lower(name)
+    let is_picture = low.ends_with(".jpg") || low.ends_with(".png") || low.ends_with(".mp4")
+    RESULTS.any({ r => r == name })
+        || (is_picture && ["still_", "view_", "vs_", "sheet_"].any({ start => low.starts_with(start) }))
+        || (low.starts_with("span_") && low.ends_with(".mp4"))
+}
+
+/// Copies the newest results into the catalog of `slug`.
+priv fn keep(p: Place, slug: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let renders = js.path.resolve(p.film, "renders")
+    let home = js.path.resolve(renders, "catalog/$slug")
+    let copied: Vec<str> = []
+    try {
+        std.sys.Fs.make_dir_all(home)?
+        for entry in std.sys.Fs.list(renders)? {
+            if !is_result(entry.name) { continue }
+            files.copy(js.path.resolve(renders, entry.name), js.path.resolve(home, entry.name))?
+            copied.push(entry.name.clone())
+        }
+    } catch { e => fail unread(e) }
+    copied.sort()
+    let names = if copied.is_empty() { "(none yet)" } else { std.text.join(copied, ", ") }
+    "Archived ${copied.len()} render artifact(s) to renders/catalog/$slug/: $names\n"
+}
+
+priv struct Render { slug: str, rate: f64, yaw: f64, minutes: f64, may_glide: bool }
+
+/// Runs a command of the film on this console and answers its exit code.
+priv fn film_run(p: Place, words: Vec<str>) -> u8
+    needs { proc.Kernel, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { args.Halt }
+{
+    let all: Vec<str> = ["run", "render"]
+    all.append_cloned(words)
+    let cmd = proc.inherit("bun", all)
+    cmd.cwd = p.film.clone()
+    proc.run(cmd) catch { e => fail broken("bun: ${e.kind.message()}") }
+}
+
+/// Fails unless the reports of a failed check hold nothing worse than gliding feet.
+priv fn only_glides(p: Place, slug: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let pops = read_json(js.path.resolve(p.film, "renders/pops.json"))?
+    let light = js.json.str(read_json(js.path.resolve(p.film, "renders/lighting.json"))?, "status") ?? "missing"
+    let has_pops = !(js.json.get(pops, "pops") is .List { .. }) || !js.json.list(js.json.get(pops, "pops")).is_empty()
+    if has_pops || light != "pass" {
+        let count = if js.json.get(pops, "pops") is .List { .. } { "${js.json.list(js.json.get(pops, "pops")).len()}" } else { "missing" }
+        fail broken("render checks failed under --allow-glide: pops=$count, lighting=$light")
+    }
+    "[allow-glide] 0 pops, lighting=pass; permitting ${js.json.list(js.json.get(pops, "slides")).len()} glide slide(s) for \"$slug\"\n"
+}
+
+/// Four frames a second, six in a row.
+priv fn sheet(video: str, out: str) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let seconds = (ffmpeg.length(video) catch { _ => .None }) ?? 0.0
+    let frames = if seconds > 0.0 { std.num.max(4, (seconds * 4.0).ceil().to_u64()) } else { 28 }
+    let filter = "fps=4,crop=iw:iw*16/9:0:0,scale=270:-1,tile=6x${(frames + 5) / 6}"
+    ffmpeg.run_shown("ffmpeg", ["-y", "-i", video.clone(), "-frames:v", "1", "-vf", filter, "-q:v", "2", out.clone()], 600) catch { f => fail broken("the sheet of 4 frames a second failed: ${f.text()}") }
+}
+
+priv fn rendered(p: Place, a: Render) -> str
+    needs { proc.Kernel, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { args.Halt }
+{
+    std.sys.Stdio.print(point_at(p, a.slug, a.rate, a.yaw)?)
+    let clip = film_run(p, ["clip"])?
+    if clip != 0 { fail broken("render clip failed with exit $clip") }
+    let checks = film_run(p, ["stills", "--check", "pops", "--check", "lighting"])?
+    if checks != 0 {
+        if !a.may_glide { fail broken("render checks (pops + lighting) failed with exit $checks (bun run render stills --check pops --check lighting)") }
+        std.sys.Stdio.print(only_glides(p, a.slug)?)
+    }
+    let out = keep(p, a.slug)?
+    let home = js.path.resolve(p.film, "renders/catalog/${a.slug}")
+    let video = js.path.resolve(home, "draft_video.mp4")
+    if files.is_file(video) { sheet(video, js.path.resolve(home, "sheet_4fps.jpg"))? }
+    out.push("\nCatalog ready: $home\n")
+    for name in ["sheet_4fps.jpg", "pops.json", "lighting.json"] {
+        let path = js.path.resolve(home, name)
+        if files.is_file(path) { out.push("  $name: $path\n") }
+    }
+    out
+}
+
+/// The film has one timeline, so two dances wait for each other.
+priv fn render(p: Place, a: Render) -> str
+    needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { args.Halt }
+{
+    let patience = files.Patience { timeout_ms: (a.minutes * 60000.0).to_u64(), stale_ms: 90 * 60000 }
+    files.with_lock(js.path.resolve(p.film, "preview"), patience, { rendered(p, a)? }) catch {
+        files.Busy { lock, waited_ms, pid } => fail broken(files.Busy { lock, waited_ms, pid }.text()),
+        std.sys.IoError { kind, path } => fail broken("$path: ${kind.message()}"),
+        args.Halt { code, out, err } => fail args.Halt { code, out, err },
+    }
+}

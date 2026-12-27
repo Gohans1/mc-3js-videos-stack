@@ -1,0 +1,34 @@
+namespace dance
+
+test "the results of a render are kept, nothing else of the folder is" {
+    for name in ["draft_video.mp4", "pops.json", "still_3.5.jpg", "VS_a.PNG", "span_1-2.mp4"] { assert is_result(name) }
+    for name in ["cuts.json", "still_3.5.txt", "span_1-2.jpg", "catalog", "my_draft.mp4"] { assert !is_result(name) }
+    assert is_slug("take-the-l") && !is_slug("Take") && !is_slug("") && !is_slug("../x")
+}
+
+test "pointing the film at a dance fits its length and names its shot, and leaves the rest" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("dance-")?
+        defer dir.close_quiet()
+        let root = dir.path()
+        for folder in ["$FILM/src/timeline", "$FILM/renders", DANCES] { std.sys.Fs.make_dir_all(js.path.resolve(root, folder))? }
+        let film = js.path.resolve(root, FILM)
+        for (name, text) in [
+            ("$DANCES/hop.ts", "export default { id: \"hop\", name: \"The Hop\", data: { duration: 7.12345 } };\n"),
+            ("$FILM/src/edit.json", "{\"start\":0,\"end\":3,\"cuts\":[]}"),
+            ("$FILM/src/timeline/cam.json", "[{\"t\":0,\"x\":1.5},{\"t\":3,\"x\":2}]"),
+            ("$FILM/src/timeline/shots.json", "[{\"t\":0,\"name\":\"old\"},{\"t\":9}]"),
+            ("$FILM/renders/draft_video.mp4", "v"),
+            ("$FILM/renders/notes.txt", "n"),
+        ] { std.sys.write_text(js.path.resolve(root, name), text)? }
+        let p = Place { repo: root.clone(), film: film.clone() }
+        assert point_at(p, "hop", 2.0, -30.0)? == "Active preview dance set to \"hop\" (The Hop, 3.562s @ rate=2)\n"
+        let read = |name: str| -> str needs { std.sys.Fs } { files.read(js.path.resolve(film, name)) ?? "" }
+        assert read("src/active-dance.json") == "{\n  \"id\": \"hop\",\n  \"rate\": 2,\n  \"yaw\": -30\n}\n"
+        assert read("src/edit.json") == "{\n \"start\": 0,\n \"end\": 3.562,\n \"cuts\": []\n}\n"
+        assert read("src/timeline/cam.json").contains("\"t\": 3.562,\n  \"x\": 2\n")
+        assert read("src/timeline/shots.json").contains("\"name\": \"The Hop\",\n  \"what\": \"Male_Adult_06 performing Fortnite hop\"")
+        assert keep(p, "hop")? == "Archived 1 render artifact(s) to renders/catalog/hop/: draft_video.mp4\n"
+        assert files.is_file(js.path.resolve(film, "renders/catalog/hop/draft_video.mp4"))
+    }
+}

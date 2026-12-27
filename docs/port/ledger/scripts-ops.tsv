@@ -4,6 +4,11 @@ path	disposition	state	note
 .gitattributes	data	done	
 .gitignore	data	done	
 .oxlintrc.json	data	done	
+blood/cmd/dance/dance_tests.blood	blood	done	
+blood/cmd/dance/main.blood	blood	done	
+blood/cmd/dance/package.blood	blood	done	
+blood/cmd/dance/render.blood	blood	done	
+blood/cmd/dance/use.blood	blood	done	
 blood/cmd/films_commands/films_commands_tests.blood	blood	done	
 blood/cmd/films_commands/main.blood	blood	done	
 blood/cmd/films_commands/moved.blood	blood	done	

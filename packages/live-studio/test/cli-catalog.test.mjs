@@ -314,7 +314,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       ...pList("scripts/", "real-asset/host real-cast/person tools/host", ".ts"),
       ...pList(
         "packages/real-actor/scripts/",
-        "pack-fortnite-dance render-preview-dance save-preview-catalog use-preview-dance",
+        "pack-fortnite-dance",
         ".ts",
       ),
     ]);

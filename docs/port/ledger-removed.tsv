@@ -99,6 +99,9 @@ packages/live-studio/test/lite-ui-model.test.ts	blood	packages/blood-studio/room
 packages/live-studio/test/lite-ui-store.test.ts	blood	packages/blood-studio/room/room_tests.blood	tests beside room, notes and ink
 packages/live-studio/test/note-thumb.test.ts	blood	packages/blood-studio/room/room_tests.blood	tests beside room, notes and ink
 packages/live-studio/test/skills.test.mjs	blood	blood/cmd/skills/skills_tests.blood	
+packages/real-actor/scripts/render-preview-dance.ts	blood	blood/cmd/dance/render.blood	
+packages/real-actor/scripts/save-preview-catalog.ts	blood	blood/cmd/dance/render.blood	
+packages/real-actor/scripts/use-preview-dance.ts	blood	blood/cmd/dance/use.blood	
 packages/script-desk/.gitignore	data		the owner dropped Script Desk on 2026-12-26
 packages/script-desk/cli.ts	blood		the owner dropped Script Desk on 2026-12-26
 packages/script-desk/editor-dom.test.mjs	blood		the owner dropped Script Desk on 2026-12-26
