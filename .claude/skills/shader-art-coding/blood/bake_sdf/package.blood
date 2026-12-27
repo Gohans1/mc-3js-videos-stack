@@ -1,0 +1,10 @@
+/// Procedural closed triangle meshes, BVH-accelerated 3D SDF baking, and independent inside/outside checks.
+Package {
+    name: "bake_sdf"
+    deps: [
+        Dep { name: "py", source: .Path { path: "../../../../../blood/lib/py" } },
+        Dep { name: "js", source: .Path { path: "../../../../../blood/lib/js" } },
+    ]
+    caps: []
+    test_caps: []
+}
