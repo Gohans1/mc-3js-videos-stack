@@ -37,6 +37,7 @@ export const film = (t) => {
   const dir = mkdtempSync(join(tmpdir(), "mix-reuse-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, "src/timeline"), { recursive: true });
+  writeFileSync(join(dir, "src/scene.ts"), "export {};\n");
   json(join(dir, "package.json"), {
     "live-studio": {
       sfx: "sound/sfx",

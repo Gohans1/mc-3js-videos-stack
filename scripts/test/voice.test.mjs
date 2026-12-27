@@ -14,10 +14,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
+import { alignmentToWords } from "../../packages/live-studio/src/voice-alignment.ts";
+
 const VOICE = resolve(import.meta.dirname, "../../dist/bin/voice.exe");
 const MAX_AUDIO_BYTES = 64 * 1024 * 1024;
 
-/** One voice command with only these environment values; rejects with what it printed. */
 const voice = (words, cwd, env) =>
   new Promise((done, reject) => {
     const child = spawn(VOICE, words, {
@@ -74,6 +75,16 @@ const mkTemp = (t, prefix) => {
   return dir;
 };
 
+test("alignmentToWords drops audio tags and empty tokens", () => {
+  const raw = "[low, quiet] Wake [slow] up.";
+  const chars = raw.split("");
+  const starts = chars.map((_, i) => +(i * 0.05).toFixed(3));
+  const ends = chars.map((_, i) => +((i + 1) * 0.05).toFixed(3));
+  const words = alignmentToWords({ characters: chars, character_start_times_seconds: starts, character_end_times_seconds: ends }).words;
+  assert.deepEqual(words.map((w) => w.w), ["Wake", "up."]);
+  assert.equal(words[0].s, starts[raw.indexOf("Wake")]);
+});
+
 test("tts waits for GenVoice, names the language, and refuses private addresses and huge files", async (t) => {
   const dir = mkTemp(t, "voice-tts-");
   const audioBytes = makeTinyWavBuffer(0.2);
@@ -88,9 +99,11 @@ test("tts waits for GenVoice, names the language, and refuses private addresses 
     if (req.method === "POST" && req.url?.startsWith("/v1/text-to-speech/gv_")) {
       const task = req.url.endsWith("ssrf")
         ? "ssrf"
-        : req.url.endsWith("huge")
-          ? "huge"
-          : "job-1";
+        : req.url.endsWith("rebind")
+          ? "rebind"
+          : req.url.endsWith("huge")
+            ? "huge"
+            : "job-1";
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ id: task }));
       return;
@@ -119,6 +132,11 @@ test("tts waits for GenVoice, names the language, and refuses private addresses 
           result: { audio_url: "https://169.254.169.254/latest" },
         }),
       );
+      return;
+    }
+    if (req.method === "GET" && req.url === "/v1/history/rebind") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ status: "completed", result: { audio_url: "https://evil.example/audio.wav" } }));
       return;
     }
     if (req.method === "GET" && req.url === "/v1/history/huge") {
@@ -170,6 +188,7 @@ test("tts waits for GenVoice, names the language, and refuses private addresses 
   assert.deepEqual(seenLangs, ["en", "vi"]);
 
   await assert.rejects(speak("gv_ssrf", "hi", "ssrf.wav", genvoice), /Refusing private/);
+  await assert.rejects(speak("gv_rebind", "hi", "rebind.wav", genvoice), /Refusing|ENOTFOUND|private/i);
   await assert.rejects(speak("gv_huge", "hi", "huge.wav", genvoice), /exceeds maximum size limit/);
 });
 
@@ -211,16 +230,25 @@ test("sts uploads multipart form-data to ElevenLabs and rejects GenVoice", async
 test("runGen handles neighbor context, wav skipping, --try numbering, stale words purge, validation, and junction guard", async (t) => {
   const dir = mkTemp(t, "voice-gen-");
   mkdirSync(join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "src/scene.ts"), "export {};\n");
   mkdirSync(join(dir, "voice/takes"), { recursive: true });
   mkdirSync(join(dir, "voice/try"), { recursive: true });
   const audioBytes = makeTinyWavBuffer(0.2);
 
   const payloads = [];
+  let elRetries = 0;
   const baseUrl = await listenServer(t, async (req, res) => {
     const chunks = [];
     for await (const c of req) chunks.push(c);
     if (req.method === "POST" && req.url?.startsWith("/v1/text-to-speech/")) {
-      payloads.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      const payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      payloads.push(payload);
+      if ("previous_request_ids" in payload && elRetries === 0) {
+        elRetries++;
+        res.writeHead(422, { "content-type": "application/json" });
+        res.end(JSON.stringify({ detail: "unsupported fields" }));
+        return;
+      }
       res.writeHead(200, {
         "content-type": "application/json",
         "request-id": `req_${payloads.length}`,
@@ -273,6 +301,9 @@ test("runGen handles neighbor context, wav skipping, --try numbering, stale word
   assert.equal(payloads[0].previous_text, "First promoted.");
   assert.equal(payloads[0].next_text, "Third line.");
   assert.deepEqual(payloads[1].previous_request_ids, ["req_1"]);
+  assert.equal(elRetries, 1);
+  assert.equal("previous_request_ids" in payloads[2], false);
+  assert.equal(payloads[2].previous_text, "Second line.");
 
   await runGen({
     cwd: dir,
@@ -301,6 +332,7 @@ test("runGen handles neighbor context, wav skipping, --try numbering, stale word
   const symDir = mkTemp(t, "voice-gen-sym-");
   const realOutside = mkTemp(t, "voice-outside-");
   mkdirSync(join(symDir, "src"), { recursive: true });
+  writeFileSync(join(symDir, "src/scene.ts"), "export {};\n");
   mkdirSync(join(symDir, "voice"), { recursive: true });
   writeFileSync(
     join(symDir, "src/edit.json"),
@@ -320,6 +352,7 @@ test("runGen handles neighbor context, wav skipping, --try numbering, stale word
 test("voice:gen names drifted transcripts when .texts.json has no kept text", async (t) => {
   const dir = mkTemp(t, "voice-unheard-");
   mkdirSync(join(dir, "src"), { recursive: true });
+  writeFileSync(join(dir, "src/scene.ts"), "export {};\n");
   mkdirSync(join(dir, "voice/takes"), { recursive: true });
   writeFileSync(
     join(dir, "src/edit.json"),

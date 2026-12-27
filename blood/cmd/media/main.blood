@@ -88,6 +88,10 @@ priv fn run_tool(root: str, t: Tool, argv: Vec<str>) -> u8
     if c.rest.contains("--dry-run") { say(py.dumps(plan.about.v, py.Json { ascii: false }) ?? "{}"); return 0 }
     for path in plan.needed { if !files.exists(path) { fail bad_use("missing $path: bun run media setup ${t.id}") } }
     if !t.packages().is_empty() && !files.exists(t.python()) { fail bad_use("tool ${t.id} is not installed: bun run media setup ${t.id}") }
+    if files.exists(c.out) {
+        let entries = try { std.sys.Fs.list(c.out)? } catch { std.sys.IoError { .. } => [] }
+        if entries.any({ e => e.name != "job.json" && e.name != "process.log" }) { fail bad_use("--out must be empty; existing source/artifacts are kept intact") }
+    }
     std.sys.Fs.make_dir_all(t.models())?
     std.sys.Stdio.eprintln("Running ${t.text("name")}; deadline ${js.number(c.minutes)} min; evidence parent: ${c.out}")
     let command: Vec<str> = [own_program(root), "work", t.id.clone()]

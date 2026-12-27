@@ -48,6 +48,8 @@ pub struct Score {
     camera_clock: std.json.Value
     /// The camera's keys, once something asked for them.
     keys: Option<Keys>
+    /// Placed objects, once something asked for them.
+    placed: Option<std.json.Value>
 }
 
 priv fn halt(f: Fault) -> args.Halt { stop(f.why) }
@@ -143,6 +145,7 @@ pub fn Score.read(home: Home, given: Option<std.json.Value>) -> Score needs { st
         legacy_timeline: std.json.Value.Null
         camera_clock: std.json.Value.Null
         keys: .None
+        placed: .None
     }
 }
 
