@@ -55,8 +55,8 @@ export async function checkpoint(renderer: THREE.WebGLRenderer, opts: BuildOptio
   clutter(k);
 
   // boom gates: outbound lane at the gate, inbound lane a few metres back, and the border road closed behind
-  boomGate(k, 4.75, CK.gateZ, Math.PI, 3.9);
-  boomGate(k, -4.75, CK.inboundZ, 0, 3.9);
+  boomGate(k, 4.75, CK.gateZ, Math.PI, 3.9, { catchAt: 4.03 });
+  boomGate(k, -4.75, CK.inboundZ, 0, 3.9, { catchAt: 4.03 });
 
   // tilled soil under the corn fields
   for (const f of [CK.cornL, CK.cornR]) k.floor("dirt#5a4a38", f.x0 - 0.5, f.z0 - 0.5, f.x1 + 0.5, f.z1 + 0.5, 0.014);

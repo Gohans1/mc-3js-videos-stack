@@ -140,7 +140,7 @@ export function road(k: Kit) {
   for (let i = 0; i < 8; i++) k.box("paint#e0b21c", 0.55, 0.054, 0.365, -3.6 + i * 1.03, 0.02, 7.0, { bevel: 0.02 });
 }
 
-export function boomGate(k: Kit, x: number, z: number, ry: number, len: number, opts: { stop?: boolean } = {}) {
+export function boomGate(k: Kit, x: number, z: number, ry: number, len: number, opts: { stop?: boolean; catchAt?: number } = {}) {
   const seg = 0.55;
   const n = Math.max(2, Math.round(len / seg));
   const L = n * seg;
@@ -173,7 +173,7 @@ export function boomGate(k: Kit, x: number, z: number, ry: number, len: number, 
       k.print("print_drawn_ck_stop", 0.56, 0.56, sx, armY - 0.43, 0.016);
       k.print("print_drawn_ck_stop", 0.56, 0.56, sx, armY - 0.43, -0.016, { ry: Math.PI });
     }
-    const rx = 0.42 + L + 0.06;
+    const rx = opts.catchAt ?? 0.42 + L + 0.06;
     k.box("concrete#8f8b82", 0.34, 0.1, 0.34, rx, 0, 0, { bevel: 0.02 });
     k.cyl("steel#7a8083", 0.045, 0.9, rx, 0.1, 0, { sides: 10 });
     k.box("steel#7a8083", 0.2, 0.05, 0.15, rx, 1.0, 0, { bevel: 0.01 });
@@ -436,12 +436,13 @@ function bigSign(k: Kit, x: number, z: number, ry: number, print: string, w: num
 }
 
 export function signs(k: Kit) {
-  bigSign(k, -8.4, 2.6, 0, "print_china_border", 2.2, 0.7, 2.75);
+  bigSign(k, -8.7, 2.6, 0, "print_china_border", 2.2, 0.7, 2.75);
   signPost(k, -8.0, 8.2, 0, "print_china_warning", 1.8, 0.9, { height: 2.15 });
-  signPost(k, -6.3, 13.0, 0, "print_road_sign", 1.6, 0.9, { height: 2.5 });
-  signPost(k, -5.0, 10.5, 0, "print_drawn_ck_speed", 0.62, 0.62, { height: 2.0 });
+  // guidance signs for inbound traffic on the right verge, clear of the SUV pad and the last barrier
+  signPost(k, 5.7, 16.0, 0, "print_road_sign", 1.6, 0.9, { height: 2.5 });
+  signPost(k, 5.7, 14.3, 0, "print_drawn_ck_speed", 0.62, 0.62, { height: 2.0 });
   // border zone board on the back fence, right of the gate
-  k.at(8.6, 0, CK.fenceBack + 0.08, 0, () => {
+  k.at(8.6, 0, CK.fenceBack + 0.12, 0, () => {
     for (const sx of [-1, 1]) k.cyl("steel#8a9093", 0.045, 2.5, sx * 0.75, 0, 0, { sides: 8 });
     k.box("steel#7d8487", 1.88, 0.98, 0.035, 0, 1.5, 0.02, { bevel: 0.008 });
     k.print("print_drawn_ck_gate", 1.8, 0.9, 0, 1.99, 0.042);
@@ -621,7 +622,7 @@ export function clutter(k: Kit) {
   // spare barrier stack on the pad corner
   k.at(12.6, 0.03, 3.6, 0.25, () => {
     jerseyBarrier(k, 0, 0, 0, "concrete#8f8c84");
-    jerseyBarrier(k, 0.1, 1.0, 0.06, "concrete#8f8c84");
+    jerseyBarrier(k, 0.1, 0.8, 0.06, "concrete#8f8c84");
   });
 }
 
@@ -633,11 +634,25 @@ export function patrolKit(k: Kit) {
   k.box("plastic#1c1e20", 0.08, 0.12, 0.24, 0, 1.74, 0.12, { bevel: 0.02 });
   k.cyl("steel#3a3d3f", 0.008, 0.5, -0.5, 1.73, 0.55, { sides: 5 });
   // plates: front at +z, rear at -z
-  k.print("print_plate_blue", 0.44, 0.14, 0, 0.62, 2.32);
-  k.print("print_plate_blue", 0.44, 0.14, 0, 0.5, -2.32, { ry: Math.PI });
+  k.print("print_drawn_ck_plate", 0.44, 0.14, 0, 0.62, 2.32);
+  k.print("print_drawn_ck_plate", 0.44, 0.14, 0, 0.5, -2.32, { ry: Math.PI });
 }
 
 export function registerPrints() {
+  drawnKey("ck_plate", {
+    w: 0.44,
+    h: 0.14,
+    pxPerM: 2400,
+    draw(c, w, h) {
+      c.fillStyle = "#f2f2ee";
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = "#17191b";
+      c.lineWidth = w * 0.025;
+      c.strokeRect(w * 0.02, h * 0.08, w * 0.96, h * 0.84);
+      text(c, "吉H·D7392", w * 0.44, h * 0.54, h * 0.56, { align: "center", colour: "#17191b", weight: 800 });
+      text(c, "警", w * 0.88, h * 0.54, h * 0.56, { align: "center", colour: "#c81e1e", weight: 800 });
+    },
+  });
   drawnKey("ck_booth", {
     w: 2.0,
     h: 0.42,
