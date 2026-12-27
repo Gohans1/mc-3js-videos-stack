@@ -102,18 +102,18 @@ scripts/evals/lessons/lessons/walk.md	docs	done
 scripts/evals/lessons/lessons/world.md	docs	done	
 scripts/evals/lessons/run.ts	keep	done	measures lessons.mjs of Live Studio; built on Live Studio's modules, which stay (owner, 2026-12-28)
 scripts/evals/lessons/runs/history.jsonl	data	done	
-scripts/evals/load/cdp-helpers.ts	keep	done	measures how Live Studio and its films load and draw in Chrome, and changes with them; built on Live Studio's modules, which stay (owner, 2026-12-28)
-scripts/evals/load/compare.mjs	keep	done	measures how Live Studio and its films load and draw in Chrome, and changes with them; built on Live Studio's modules, which stay (owner, 2026-12-28)
+scripts/evals/load/cdp-helpers.ts	keep	done	stops the Chrome and the Live Studio run.ts started, and reads what Chrome's debugging port says
+scripts/evals/load/compare.mjs	keep	done	compares two result files run.ts wrote about Live Studio
 scripts/evals/load/fixture/.gitignore	data	done	
 scripts/evals/load/fixture/package.json	data	done	
 scripts/evals/load/fixture/src/edit.json	data	done	
 scripts/evals/load/fixture/src/edit.ts	ts-host	done	the edit of the load-test film, imported by its scene.ts
 scripts/evals/load/fixture/src/scene.ts	picture	done	
 scripts/evals/load/frame-page.ts	keep	done	the page frame.mjs times: a film's own three.js scene on the GPU
-scripts/evals/load/frame.mjs	keep	done	measures how Live Studio and its films load and draw in Chrome, and changes with them; built on Live Studio's modules, which stay (owner, 2026-12-28)
-scripts/evals/load/grade.mjs	keep	done	measures how Live Studio and its films load and draw in Chrome, and changes with them; built on Live Studio's modules, which stay (owner, 2026-12-28)
-scripts/evals/load/profile.ts	keep	done	measures how Live Studio and its films load and draw in Chrome, and changes with them; built on Live Studio's modules, which stay (owner, 2026-12-28)
-scripts/evals/load/run.ts	keep	done	measures how Live Studio and its films load and draw in Chrome, and changes with them; built on Live Studio's modules, which stay (owner, 2026-12-28)
+scripts/evals/load/frame.mjs	keep	done	times single frames of a film's three.js scene in Chrome, on Live Studio's GPU lock
+scripts/evals/load/grade.mjs	keep	done	times the colour grade of film-stage in the GPU test page of that package
+scripts/evals/load/profile.ts	keep	done	makes and sweeps the Chrome profiles of run.ts, through webview-profile.ts, which stays
+scripts/evals/load/run.ts	keep	done	measures how fast Live Studio opens a film, in Chrome; Live Studio stays (owner, 2026-12-28)
 scripts/evals/semantic/known-item.json	data	done	read by the port; its Minecraft block and item cases go with the Minecraft removal
 scripts/evals/semantic/scenes-pilot.json	data	done	read by the port; its Minecraft block and item cases go with the Minecraft removal
 scripts/evals/shelf/cases/dev.tsv	data	done	
