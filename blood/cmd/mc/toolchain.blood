@@ -1,7 +1,7 @@
 /// The compiler, linker and Windows libraries, found where the setup step puts them.
 namespace mc
 
-/// The port keeps its compilers here, one folder per version, with their own build cache, so checkouts
+/// Compilers are kept here, one folder per version, with their own build cache, so checkouts
 /// on another version and other projects keep working.
 const TOOLS: str = "E:/mc-webgpu/toolchain"
 const HEAVY_FREE_MB: u64 = 3000

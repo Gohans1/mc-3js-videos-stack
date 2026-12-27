@@ -77,19 +77,19 @@ pub fn packages(root: str) -> Vec<Package> needs { std.sys.Fs } {
 
 test "packages come from manifests, and only a program or a module has an entry" {
     provide { std.sys.MemFs } {
-        for dir in ["/r/blood/cmd/ledger", "/r/blood/cmd/page", "/r/blood/lib/repo", "/r/packages/x/blood/node_modules/y", "/r/packages/blood-studio/cli"] {
+        for dir in ["/r/blood/cmd/gap", "/r/blood/cmd/page", "/r/blood/lib/repo", "/r/packages/x/blood/node_modules/y", "/r/packages/blood-studio/cli"] {
             std.sys.Fs.make_dir_all(dir)?
         }
         std.sys.write_text("/r/workspace.blood", "Workspace {\n    members: [\"blood/**\", \"packages/blood-studio/*\"\n        \"packages/x/blood/**\"\n    ]\n    toolchain: \"1\"\n}\n")?
-        std.sys.write_text("/r/blood/cmd/ledger/package.blood", "Package {\n    deps: [Dep { name: \"repo\" }]\n    name: \"ledger\"\n    entry: \"ledger.main\"\n}\n")?
+        std.sys.write_text("/r/blood/cmd/gap/package.blood", "Package {\n    deps: [Dep { name: \"repo\" }]\n    name: \"gap\"\n    entry: \"gap.main\"\n}\n")?
         std.sys.write_text("/r/blood/lib/repo/package.blood", "Package {\n    name: \"repo\"\n}\n")?
         std.sys.write_text("/r/packages/x/blood/node_modules/y/package.blood", "Package {\n    name: \"y\"\n}\n")?
         std.sys.write_text("/r/blood/cmd/page/package.blood", "Package {\n    name: \"page\"\n    entry: \"page.root\"\n}\n")?
         std.sys.write_text("/r/packages/blood-studio/cli/package.blood", "Package {\n    name: \"cli\"\n    entry: \"cli.main\"\n}\n")?
         let found = packages("/r")
-        assert [p.name.clone() for p in found] == ["cli", "ledger", "page", "repo"]
-        assert found[1].dir == "blood/cmd/ledger"
-        assert found[1].entry == "ledger.main"
-        assert [p.target() for p in found] == ["", "dist/bin/ledger.exe", "dist/bin/page.wasm", ""]
+        assert [p.name.clone() for p in found] == ["cli", "gap", "page", "repo"]
+        assert found[1].dir == "blood/cmd/gap"
+        assert found[1].entry == "gap.main"
+        assert [p.target() for p in found] == ["", "dist/bin/gap.exe", "dist/bin/page.wasm", ""]
     }
 }

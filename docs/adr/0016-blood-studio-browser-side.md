@@ -15,6 +15,7 @@ Blood Studio viết bằng Blood. Trình duyệt và WebView2 vẫn giữ nhữn
 | Bản nháp theo tab | Mỗi tab có tên riêng giữ bằng Web Locks, tab nhân đôi lấy tên khác. Nháp của tab đã đóng được tab sau nhận lại. Nếu cả hai có nháp cho cùng một ghi chú thì nháp của tab này ở lại, nháp kia đợi lần mở sau. Không có Web Locks thì nháp nằm yên 60 giây coi như bị bỏ lại. |
 | Nháp lớn | Nháp trên 200.000 ký tự, hoặc khi localStorage đầy, nằm trong IndexedDB. Không còn chỗ ở cả hai thì báo NotKept. |
 | Gửi ghi chú | 404 nghĩa là ổ chứa phim có thể đang vắng, nên gửi lại như lỗi 5xx, 408 và 429. Câu trả lời 4xx khác là từ chối. Lần lưu chờ 8 giây, dài hơn lúc server đợi file bị chương trình khác giữ. |
+| Ghi chú trên đĩa | Server viết file mới rồi đổi chỗ, dưới cùng khóa với Live Studio. File ghi chú không đọc được là lỗi, không bao giờ là không có ghi chú; dòng hỏng được giữ trong renders/notes_backup. Mỗi ghi chú có id riêng nên gửi lại không thành hai. |
 | Ô chữ khi mất kết nối | Ô chuyển sang readOnly chứ không disabled, để chữ đã viết vẫn đọc và chép được. |
 | Bàn phím | Ô chữ nhận bàn phím ngay khi có lệnh Field, vì chỗ của nó có thể đã trên màn hình và không có khung hình nào tới nữa. Mặt vẽ giữ focus để chuyển phím cho thẻ Blood chọn, và nút vừa được bấm bằng chuột không giữ mất phím cách. |
 | Ảnh của video | toDataURL chạy ngay. toBlob và convertToBlob đợi lúc trình duyệt rảnh, có khi tới một giây. Khung hình và ảnh cắt lấy cùng lúc, trước khi video trên màn hình chạy tiếp. Ảnh ở giây khác lấy từ một video riêng. |

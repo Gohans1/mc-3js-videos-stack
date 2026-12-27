@@ -63,7 +63,7 @@ test "every step runs after one failed, and the run fails" {
     }
 }
 
-test "ci covers the Blood code and the ledger, with the programs built first" {
+test "ci covers the Blood code, with the programs built first" {
     let names: Vec<str> = [step.name.clone() for step in steps("/r")]
-    assert names == ["mc blood build", "mc blood check", "mc blood test", "mc ledger check", "lint, typecheck, test:parallel"]
+    assert names == ["mc blood build", "mc blood check", "mc blood test", "lint, typecheck, test:parallel"]
 }

@@ -1,8 +1,6 @@
 # Which parts of Bloodshot we use
 
-Bloodshot 0.1.0 (MIT, commit 240b6f8), without its picture side. Read and measured on 2026-12-26 with Blood 0.0.23. The copies, tests and tables are in `E:/mc-webgpu/scratch/bloodshot-parts` (`run.sh`, `data/*.table`).
-
-Checked by a second agent, whose scripts and logs are in `E:/mc-webgpu/scratch/review-bloodshot-parts`.
+Bloodshot 0.1.0 (MIT, commit 240b6f8), without its picture side. Read and measured on 2026-12-26 with Blood 0.0.23, before the camera tools were written in Blood. What was taken since: the point tracker and the camera pose, in `blood/lib/tracking`, with the changes this page asks for. The flash scanner is not taken yet. "Ours" below is the Python code of that time.
 
 Three parts are worth taking. None touches the sound or picture of a finished film. All of Bloodshot's `src/` is one package linked with wgpu, FFmpeg and C files, so nothing can be added as a dependency: a part is copied file by file, with the MIT notice.
 

@@ -5,7 +5,7 @@ namespace mc
 priv enum Verb {
     @cli.Command(help: "build programs into dist/bin (all of them without a name)")
     Build {
-        @cli.Command(positional: true, help: "packages to build, e.g. ledger") names: Vec<str>,
+        @cli.Command(positional: true, help: "packages to build, e.g. find") names: Vec<str>,
         @cli.Command(help: "faster to build, slower to run") dev: bool,
     },
     @cli.Command(help: "check types and ownership of the whole workspace")
