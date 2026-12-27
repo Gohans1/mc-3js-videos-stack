@@ -80,12 +80,12 @@ function porch(k: Kit, wall: string, trim: string, roof: string, open: boolean) 
 
 export function conferenceHut(k: Kit, o: { wall?: string; trim?: string; roof?: string; open?: boolean } = {}) {
   const [w, d, h] = [JSA.long, JSA.wide, 2.9];
-  const [wall, trim, roof] = [o.wall ?? "enamel#4e9cc6", o.trim ?? "enamel#5fa9cf", o.roof ?? "enamel#8fbbe0"];
+  const [wall, trim, roof] = [o.wall ?? "enamel#6da3c4", o.trim ?? "enamel#82b1cb", o.roof ?? "enamel#a3c1da"];
   k.box("concrete#a39c8c", w + 0.3, 0.46, d + 0.3, 0, -0.3, 0, { bevel: 0.03 });
   k.at(0, 0.16, 0, 0, () => {
     const at = [-5.9, -4.1, -2.3, -0.5, 1.3, 3.1, 4.9];
     room(k, {
-      w, d, h, thick: 0.16, wall, lining: "plaster#c9d2d2", trim, floor: "mat#75614a", ceiling: "plaster#c9c6ba",
+      w, d, h, thick: 0.16, wall, lining: "enamel#d9ded8", trim, floor: "mat#75614a", ceiling: "enamel#e6eefa",
       openings: [
         ...at.flatMap((x) => (["s", "n"] as const).map((side) => ({ side, x: side === "s" ? x : -x, w: 1.3, h: 0.95, sill: 1.35, panes: [2, 1] as const }))),
         { side: "e", x: 0, w: 1, h: 2.05, kind: "gap" }, { side: "w", x: 0, w: 1, h: 2.05, kind: "gap" },

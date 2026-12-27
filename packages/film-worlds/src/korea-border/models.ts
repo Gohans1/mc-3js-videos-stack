@@ -8,24 +8,21 @@ import { worldUrl } from "./url";
 
 const loaded = new Map<string, Promise<THREE.Object3D>>();
 
-const TURN: Record<string, number> = { ...Object.fromEntries(["compact", "hatchback", "minivan", "offroad", "pickup", "sedan", "sport", "suv", "wagon"].map((kind) => [`car-${kind}`, Math.PI])) };
-
-export async function model(name: string, height: number): Promise<THREE.Object3D> {
+async function model(name: string, height: number): Promise<THREE.Object3D> {
   let source = loaded.get(name);
   if (!source) {
     source = loadRealModel(worldUrl(`models/${name}.glb`), name, { realism: { relief: false } });
     loaded.set(name, source);
   }
   const holder = standModel(clone(await source), height);
-  holder.rotation.y = TURN[name] ?? 0;
   const out = new THREE.Group();
   out.name = name;
   out.add(holder);
   return out;
 }
 
-export type CarKind = "compact" | "coupe" | "hatchback" | "minivan" | "offroad" | "pickup" | "sedan" | "sport" | "suv" | "wagon";
-const CAR_HEIGHT: Record<CarKind, number> = { compact: 1.32, coupe: 1.28, hatchback: 1.35, minivan: 1.76, offroad: 1.57, pickup: 1.7, sedan: 1.34, sport: 1.04, suv: 1.73, wagon: 1.38 };
+export type CarKind = "bus" | "minivan" | "pickup" | "sedan" | "suv";
+const CAR_HEIGHT: Record<CarKind, number> = { bus: 3.1, minivan: 1.76, pickup: 1.82, sedan: 1.45, suv: 1.7 };
 
 function dusty(material: THREE.Material, amount: number) {
   addMaterialHook(material, {
@@ -54,18 +51,20 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.2, 0.14) * (0.7 + 0.6 * ro
   });
 }
 
-export async function car(kind: CarKind, colour: string, dust = 0.75): Promise<THREE.Object3D> {
-  const out = await model(`car-${kind}`, CAR_HEIGHT[kind]);
-  return soil(out, dust, colour);
+function finish(source: THREE.MeshPhysicalMaterial, colour: string): THREE.Material {
+  if (source.name.startsWith("paint")) return new THREE.MeshPhysicalMaterial({ color: colour, metalness: 0.2, roughness: 0.4, clearcoat: 0.45, clearcoatRoughness: 0.25 });
+  if (source.transmission > 0) return new THREE.MeshStandardMaterial({ color: "#0d1210", metalness: 0, roughness: 0.06, transparent: true, opacity: 0.62, side: source.side });
+  return source.clone();
 }
 
-export function soil(out: THREE.Object3D, dust: number, colour?: string): THREE.Object3D {
+export async function car(kind: CarKind, colour: string, dust = 0.75): Promise<THREE.Object3D> {
+  const out = await model(kind, CAR_HEIGHT[kind]);
   const own = new Map<THREE.Material, THREE.Material>();
   out.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
     let m = own.get(o.material);
     if (!m) {
-      m = colour && o.material.name.startsWith("Body") ? new THREE.MeshPhysicalMaterial({ color: colour, metalness: 0.2, roughness: 0.4, clearcoat: 0.45, clearcoatRoughness: 0.25 }) : (o.material as THREE.Material).clone();
+      m = finish(o.material as THREE.MeshPhysicalMaterial, colour);
       if (!m.transparent && m instanceof THREE.MeshStandardMaterial) dusty(m, dust);
       own.set(o.material, m);
     }

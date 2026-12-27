@@ -35,8 +35,8 @@ const KPA: RgbColor = [0.46, 0.43, 0.27];
 const KPA_DARK: RgbColor = [0.37, 0.35, 0.22];
 const KPA_BAND: RgbColor = [0.5, 0.09, 0.07];
 const ROK: RgbColor = [0.075, 0.095, 0.145];
-const PLA: RgbColor = [0.29, 0.37, 0.25];
-const PLA_DARK: RgbColor = [0.22, 0.29, 0.2];
+const PLA: RgbColor = [0.21, 0.245, 0.155];
+const PLA_DARK: RgbColor = [0.16, 0.185, 0.12];
 const POLICE: RgbColor = [0.08, 0.12, 0.22];
 const POLICE_BAND: RgbColor = [0.05, 0.07, 0.13];
 
@@ -655,7 +655,7 @@ export const ROLES = {
 
   chineseTourist: { label: "Chinese tourist", body: "Business_Female_02", head: "Female_Adult_03", wear: (p) => civilian(p, { top: [0.42, 0.13, 0.13], bottom: [0.1, 0.1, 0.12], seed: 40 }) },
   chineseTouristTwo: { label: "Chinese tourist", body: "Male_Adult_06", head: "Male_Adult_09", wear: (p) => civilian(p, { top: [0.17, 0.2, 0.24], bottom: [0.12, 0.14, 0.2], seed: 41 }) },
-  chineseTouristThree: { label: "Chinese tourist", body: "Female_Adult_05", head: "Female_Adult_11", wear: (p) => civilian(p, { top: [0.66, 0.6, 0.47], bottom: [0.16, 0.2, 0.3], seed: 42 }) },
+  chineseTouristThree: { label: "Chinese tourist", body: "Female_Adult_14", head: "Female_Adult_11", wear: (p) => civilian(p, { top: [0.66, 0.6, 0.47], bottom: [0.16, 0.2, 0.3], seed: 42 }) },
   chineseTouristFour: { label: "Chinese tourist", body: "Male_Adult_16", head: "Business_Male_02", wear: (p) => civilian(p, { top: [0.2, 0.27, 0.38], bottom: [0.1, 0.11, 0.14], seed: 43 }) },
   chineseTouristFive: { label: "Chinese tourist", body: "Female_Adult_08", head: "Female_Adult_03", wear: (p) => civilian(p, { top: [0.5, 0.33, 0.37], bottom: [0.14, 0.16, 0.22], seed: 44 }) },
   chineseTouristSix: { label: "Chinese tourist", body: "Male_Adult_08", head: "Male_Adult_10", wear: (p) => civilian(p, { top: [0.86, 0.86, 0.82], bottom: [0.14, 0.16, 0.22], seed: 45 }) },

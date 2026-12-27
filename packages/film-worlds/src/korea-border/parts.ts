@@ -3,7 +3,7 @@ import type * as THREE from "three";
 import type { WorldPart } from "../types";
 import { Stage } from "./area";
 import type { Kit } from "./kit";
-import { car, model, soil } from "./models";
+import { car } from "./models";
 import { makePerson, ROLES, type RoleName } from "./people";
 import * as B from "./things/build";
 import * as C from "./things/checkpoint";
@@ -138,9 +138,10 @@ drawn("woodpile", "things", "Stacked firewood, 2 m", (k) => T.woodpile(k, 0, 0, 
 drawn("army-truck", "vehicles", "Canvas-topped army lorry, benches inside", (k) => V.armyTruck(k, { load: "benches" }));
 drawn("jeep", "vehicles", "Open-sided army jeep", (k) => V.jeep(k));
 drawn("container-lorry", "vehicles", "Container lorry of the Friendship Bridge queue", (k) => Y.lorry(k, "enamel#8f3029", "enamel#96362e"));
-loaded("bus", "Dusty country bus", async () => soil(await model("bus", 3.3), 0.4));
+loaded("bus", "Dusty country bus", () => car("bus", "#d8d6cc", 0.55));
 loaded("sedan", "Dusty sedan", () => car("sedan", "#c9cbcd"));
 loaded("suv", "Dusty SUV", () => car("suv", "#d9dad5"));
+loaded("minivan", "Dusty minivan", () => car("minivan", "#8f9396"));
 loaded("pickup", "Dusty pickup", () => car("pickup", "#2f4f7a"));
 
 for (const [role, { label }] of Object.entries(ROLES) as [RoleName, { label: string }][])

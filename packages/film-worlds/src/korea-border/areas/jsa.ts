@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { type Area, type AreaSpec, type BuildOptions, Stage } from "../area";
 import { land, lightOf } from "../land";
 import { ATMOSPHERE } from "../lighting";
-import { car, model, soil } from "../models";
+import { car } from "../models";
 import type { Extra } from "../people";
 import { registerDmzPrints } from "../things/dmz";
 import { clipped, lowWall, parkLamp, pavilion, plinth } from "../things/garden";
@@ -125,10 +125,10 @@ function dressing(stage: Stage) {
 
 async function traffic(stage: Stage) {
   stage.piece("Patrol jeep", (k) => jeep(k, { seed: 9 }), [-32, 0, 17.6], Math.PI / 2 + 0.05);
-  const [sedan, suv, bus] = await Promise.all([car("sedan", "#17191c", 0.35), car("suv", "#d9dad5", 0.3), model("bus", 3.3)]);
+  const [sedan, suv, bus] = await Promise.all([car("sedan", "#17191c", 0.35), car("suv", "#d9dad5", 0.3), car("bus", "#e4e2da", 0.4)]);
   stage.put(sedan, [31.5, 0, -17.8], -Math.PI / 2, "Northern staff car");
   stage.put(suv, [40, 0, 31], 0.03, "Commission car");
-  stage.put(soil(bus, 0.4), [-40.6, 0, 33], Math.PI, "Tour coach");
+  stage.put(bus, [-40.6, 0, 33], Math.PI, "Tour coach");
 }
 
 async function wilderness(stage: Stage, renderer: THREE.WebGLRenderer, opts: BuildOptions) {
@@ -136,7 +136,7 @@ async function wilderness(stage: Stage, renderer: THREE.WebGLRenderer, opts: Bui
   const live = JSA_SPEC.live!;
   const heightAt = jsaHeight;
   const shade = await land(stage, { heightAt, soilAt, canopyAt: treesAt, extent: [-2700, 2700, -2700, 2700], focus: { x: [[-50, 50]], z: [[-50, 50]] }, fine: 0.55, live, outside });
-  await woods(stage, renderer, { heightAt, shade, densityAt: treesAt, mixAt, extent: [-1500, 1500, -1500, 1500], focus: FOCUS, near: 46, most: 190, gap: 4.2, reach: 1600, live, outside, tint: [1.12, 1.06, 0.95], seed: 223 });
+  await woods(stage, renderer, { heightAt, shade, densityAt: treesAt, mixAt, extent: [-1500, 1500, -1500, 1500], focus: FOCUS, near: 46, most: 190, gap: 4.2, reach: 1600, live, outside, tint: [1, 1, 0.95], seed: 223 });
   const lawn = (x: number, z: number) => (pavedAt(x, z) > 0.02 || built(x, z) ? 0 : 1);
   const wild = (x: number, z: number) => lawn(x, z) * smooth(Math.max(Math.abs(x) - 45, Math.abs(z) - 50), 0, 8);
   const crevice = (x: number, z: number) => yardAt(x, z) * (Math.abs(Math.abs(z) - 10.2) < 0.25 || JSA.huts.some((h) => Math.abs(Math.abs(x - h) - 3.05) < 0.16 && Math.abs(z) < 7.6) ? 0.45 * smooth(noise2(x * 0.4, z * 0.4, 241), 0.4, 0.6) : 0);

@@ -157,7 +157,7 @@ export async function woods(stage: Stage, renderer: THREE.WebGLRenderer, o: Wood
   const [gap, near, reach] = [o.gap ?? 4.2, o.near ?? 42, o.reach ?? 1500];
   const from = (x: number, z: number) => Math.min(...o.focus.map(([fx, fz]) => Math.hypot(x - fx, z - fz)));
   const spots: { x: number; y: number; z: number; kind: Tree; tall: number; turn: number; tone: number; away: number }[] = [];
-  const rings = [[0, 190, 1], [190, 460, 1.55], [460, 950, 2.5], [950, reach, 3.9]] as const;
+  const rings = [[0, 190, 1], [190, 460, 1.3], [460, 950, 1.95], [950, reach, 3.2]] as const;
   for (const [a, b, spread] of rings) {
     const step = gap * spread;
     for (let gx = o.extent[0]; gx < o.extent[1]; gx += step)
@@ -165,7 +165,8 @@ export async function woods(stage: Stage, renderer: THREE.WebGLRenderer, o: Wood
         const [x, z] = [gx + random() * step, gz + random() * step];
         const [pick, size, turn, tone] = [random(), random(), random() * Math.PI * 2, random()];
         const away = from(x, z);
-        if (away < a || away >= b || random() > o.densityAt(x, z)) continue;
+        const density = o.densityAt(x, z);
+        if (away < a || away >= b || random() > density) continue;
         const mix = Object.entries(o.mixAt(x, z)) as [Tree, number][];
         let left = pick * mix.reduce((s, [, w]) => s + w, 0);
         let kind = (mix.find(([, w]) => (left -= w) <= 0) ?? mix[0])?.[0];
@@ -173,7 +174,7 @@ export async function woods(stage: Stage, renderer: THREE.WebGLRenderer, o: Wood
         if (away < near && !("file" in TREES[kind])) kind = (["alder", "oak", "alder", "pineBroad"] as const)[Math.floor(tone * 4)]!;
         const [lo, hi] = TREES[kind].tall;
         const stand = noise2(x / 38, z / 38, 7);
-        const tall = (lo + (hi - lo) * (0.55 * size + 0.45 * stand)) * (size < 0.18 ? 0.55 : 1) * (o.tallness ?? 1) * (1 + (spread - 1) * 0.16);
+        const tall = (lo + (hi - lo) * (0.55 * size + 0.45 * stand)) * (size < 0.18 ? 0.55 : 1) * (o.tallness ?? 1) * (1 + (spread - 1) * 0.16) * (0.6 + 0.4 * THREE.MathUtils.smoothstep(density, 0.35, 0.8));
         spots.push({ x, y: o.heightAt(x, z), z, kind, tall, turn, tone: THREE.MathUtils.clamp(0.5 * tone + 0.7 * noise2(x / 60 + 9, z / 60, 21) - 0.1, 0, 1), away });
       }
   }
@@ -190,7 +191,7 @@ export async function woods(stage: Stage, renderer: THREE.WebGLRenderer, o: Wood
   const { atlas, subjects } = await treePhotos();
   const forest = buildImpostorForest(renderer, subjects, far.map((s) => {
     const { row } = TREES[s.kind];
-    return { x: s.x, y: s.y - s.tall * 0.02, z: s.z, turn: s.turn, size: s.tall / subjects[row]!.height, kind: row, tone: s.tone };
+    return { x: s.x, y: s.y - s.tall * 0.02, z: s.z, turn: s.turn, size: s.tall / subjects[row]!.height, kind: row, tone: row === TREES.thicket.row ? s.tone * 0.6 - 0.35 : s.tone };
   }), { name: "Woods", fadeStart: 0, fadeEnd: 0.1, chunkSize: 500, atlas });
   const tint = o.tint ?? [1, 1, 1];
   addMaterialHook(forest.material, {

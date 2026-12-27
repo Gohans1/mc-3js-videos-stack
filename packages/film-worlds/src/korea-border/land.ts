@@ -10,12 +10,12 @@ export type Range = readonly [number, number];
 export type Height = (x: number, z: number) => number;
 
 const SOILS = {
-  forest: ["forest_ground_04", 3.15, [0.9, 0.9, 0.85]],
+  forest: ["forest_ground_04", 3.15, [0.7, 0.86, 0.62]],
   leaves: ["dry_decay_leaves", 2, [0.95, 0.88, 0.8]],
   leafy: ["leafy_grass", 2, [0.52, 0.62, 0.42]],
   withered: ["withered_grass", 2, [0.44, 0.4, 0.3]],
-  mud: ["brown_mud_03", 1.3, [0.74, 0.92, 1.02]],
-  dirt: ["dirt_aerial_02", 9, [0.8, 0.95, 1.02]],
+  mud: ["brown_mud_03", 1.3, [0.62, 0.88, 1.06]],
+  dirt: ["dirt_aerial_02", 9, [0.68, 0.9, 1.05]],
   rock: ["rock_face_03", 2.7, [0.85, 0.83, 0.8]],
   gravel: ["gravel_road", 2, [0.95, 0.92, 0.88]],
   pebbles: ["ganges_river_pebbles", 2.16, [1.25, 1.16, 1.0]],
@@ -70,7 +70,7 @@ export function ridges(x: number, z: number, wave: number, seed: number, octaves
   const wz = z + (noise2(x / wave + 5, z / wave + 9, seed + 72) - 0.5) * wave * 0.7;
   let [sum, amp, freq, hold] = [0, 0.5, 1 / wave, 1];
   for (let i = 0; i < octaves; i++) {
-    const n = 1 - Math.abs(noise2(wx * freq + i * 17.3, wz * freq - i * 9.1, seed + i * 131) * 2 - 1);
+    const n = 1.13 - Math.hypot(noise2(wx * freq + i * 17.3, wz * freq - i * 9.1, seed + i * 131) * 2 - 1, i ? 0.13 : 0.22);
     const v = n * n * hold;
     sum += v * amp;
     hold = Math.min(1, v * 1.7);
@@ -137,7 +137,7 @@ export async function land(stage: Stage, o: LandOptions): Promise<LandShade> {
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
     const slope = 1 - n.getY(i);
     const soils = { ...o.soilAt(x, z, y, slope) };
-    const bare = THREE.MathUtils.smoothstep(slope, 0.24, 0.42);
+    const bare = THREE.MathUtils.smoothstep(slope, 0.24, 0.42) * (1 - Math.min(1, 1.8 * (soils.gravel ?? 0)));
     let total = 0;
     for (const name of SOIL_NAMES) total += soils[name] = (soils[name] ?? 0) * (1 - bare) + (name === "rock" ? bare : 0);
     const share = (k: number) => (soils[SOIL_NAMES[k]!] ?? 0) / Math.max(total, 1e-4);
@@ -281,6 +281,15 @@ ${layerRows}
   float broad = landFbm(xz * 0.021), mid = landFbm(xz * 0.11 + 31.0);
   soil *= mix(0.62, 1.38, smoothstep(0.2, 0.8, broad)) * mix(0.78, 1.2, mid);
   soil = mix(soil, soil * vec3(1.05, 1.0, 0.88), smoothstep(0.45, 0.8, landFbm(xz * 0.047 + 90.0)));
+  float sward = clamp(vMixA.z + vMixA.w, 0.0, 1.0) * smoothstep(18.0, 60.0, away);
+  if (sward > 0.02) {
+    float blade = 1.0 - smoothstep(0.25, 0.9, length(gx) + length(gy));
+    float tufts = landNoise(xz * 0.55 + 5.0) * 0.5 + landNoise(xz * 1.5 + 71.0) * 0.32 + mix(0.5, landNoise(xz * 4.6), blade) * 0.18;
+    float straw = smoothstep(0.38, 0.62, landFbm(xz * 0.035 + 40.0) + 0.25 * (vMixA.w - vMixA.z));
+    vec3 grass = mix(vec3(0.075, 0.105, 0.034), vec3(0.215, 0.178, 0.082), straw) * mix(0.42, 1.55, smoothstep(0.22, 0.78, tufts));
+    soil = mix(soil, grass, sward * 0.8);
+    bump += sward * (vec2(landNoise(xz * 1.5 + 13.0), landNoise(xz * 1.5 + 97.0)) - 0.5) * 0.9;
+  }
   float wet = clamp(vMixC.w + (mid - 0.5) * vMixC.w, 0.0, 1.0);
   soil *= mix(1.0, 0.6, wet);
   rough = mix(rough, 0.32, wet * 0.8);

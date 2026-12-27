@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { type Area, type AreaSpec, type BuildOptions, Stage } from "../area";
 import { land, lightOf } from "../land";
 import { ATMOSPHERE } from "../lighting";
-import { car, model, soil } from "../models";
+import { car } from "../models";
 import type { Extra } from "../people";
 import { sandbags } from "../things/build";
 import { approachAt, barracks, BAY, boomGate, borderGate, bridgeLamp, bridgePier, checkpointHeight, chinaTown, cone, crowdBarrier, customsHall, guardBooth, laneRoof, namyang, newBridgeBay, north, oldBridgeBay, PORT, portGate, registerCheckpointPrints, shoreAt, SPANS, spikes, yardAt } from "../things/checkpoint";
@@ -12,6 +12,7 @@ import { coil, fence, type Path } from "../things/fence";
 import { bunker, drum, flagpole, hedgehog, jersey, kpaPost, lightPole, stakeSign, utilityPole, wire } from "../things/posts";
 import { cameraPole } from "../things/tumen";
 import { armyTruck, jeep } from "../things/vehicles";
+import { lorry } from "../things/yalu";
 import { river } from "../water";
 import { meadow, type Mix, thicket, woods } from "../woods";
 
@@ -176,11 +177,11 @@ async function traffic(stage: Stage) {
   stage.piece("Patrol jeep", (k) => jeep(k, { seed: 5 }), [-6.6, 0, -13.2], 0.5);
   stage.piece("Northern truck", (k) => armyTruck(k, { seed: 6, body: "paint#5a6a5c", load: "sacks", canvas: false }), [-2.4, 0, -147], 0);
   stage.piece("Northern jeep", (k) => jeep(k, { seed: 7, body: "paint#5d6148" }), [6.2, 0, -147.5], -0.6);
-  const [suv, sedan, box, bus] = await Promise.all([car("suv", "#c9c9c0"), car("sedan", "#22262b", 0.6), model("box-truck", 3.3), model("bus", 3.3)]);
+  const [suv, sedan, bus] = await Promise.all([car("suv", "#c9c9c0"), car("sedan", "#22262b", 0.6), car("bus", "#d8d6cc", 0.55)]);
   stage.put(suv, [-12.6, 0, 18.4], 0.35, "Police SUV");
   stage.put(sedan, [2.9, 0, 11.4], Math.PI, "Waiting car");
-  stage.put(soil(box, 0.7), [-3, 0, -23], 0.02, "Waiting lorry");
-  stage.put(soil(bus, 0.55), [15.8, 0, 21], Math.PI / 2 + 0.05, "Coach");
+  stage.piece("Waiting lorry", (k) => lorry(k, "enamel#46617a", "enamel#c4beb0"), [-3, 0, -23], 0.02);
+  stage.put(bus, [15.8, 0, 21], Math.PI / 2 + 0.05, "Coach");
 }
 
 const cycle = (v: number) => Math.abs((((v % 1) + 1) % 1) - 0.5);
@@ -189,9 +190,9 @@ async function wilderness(stage: Stage, renderer: THREE.WebGLRenderer, opts: Bui
   const outside = lightOf(ATMOSPHERE.checkpoint.outside, opts.daylight);
   const live = CHECKPOINT_SPEC.live!;
   const heightAt = checkpointHeight;
-  const shade = await land(stage, { heightAt, soilAt, canopyAt: (x, z) => Math.max(treesAt(x, z), brushAt(x, z)), wetAt: (x, z) => 1 - smooth(shoreAt(x, z), 0.3, 2.6), extent: [-2700, 2700, -3400, 2000], focus: { x: [[-50, 50]], z: [[-146, 40]] }, fine: 0.55, live, outside, canopy: ["#263819", "#64783a"] });
+  const shade = await land(stage, { heightAt, soilAt, canopyAt: (x, z) => Math.max(treesAt(x, z), brushAt(x, z)), wetAt: (x, z) => 1 - smooth(shoreAt(x, z), 0.3, 2.6), extent: [-2700, 2700, -3400, 2000], focus: { x: [[-50, 50]], z: [[-146, 40]] }, fine: 0.55, live, outside, canopy: ["#1f2e16", "#48602c"] });
   river(stage, { heightAt, level: PORT.water, extent: [-1500, 1500, -160, 0], focus: { x: [[-70, 70]], z: [[-120, -42]] }, flow: [1.5, 0.05], silt: "#6b6250", murk: 0.45 });
-  await woods(stage, renderer, { heightAt, shade, densityAt: treesAt, mixAt, extent: [-1500, 1500, -1700, 900], focus: FOCUS, near: 44, most: 170, gap: 4.3, reach: 1700, live, outside, tint: [1.2, 1.16, 1.02], seed: 123 });
+  await woods(stage, renderer, { heightAt, shade, densityAt: treesAt, mixAt, extent: [-1500, 1500, -1700, 900], focus: FOCUS, near: 44, most: 170, gap: 4.3, reach: 1700, live, outside, tint: [1, 1, 0.95], seed: 123 });
   const open = (x: number, z: number) => smooth(shoreAt(x, z), 3, 8) * (1 - smooth(yardAt(x, z), 0, 0.5)) * (1 - approachAt(x, z)) * (inCity(x, z) || inTown(x, z) ? 0.35 : 1);
   const joint = (x: number, z: number) => yardAt(x, z) * Math.max(smooth(cycle(x / SLAB_W), 0.482, 0.495), smooth(cycle((z + 31.5) / SLAB_D), 0.484, 0.495)) * smooth(noise2(x * 0.16, z * 0.16, 141), 0.36, 0.6) * smooth(Math.abs(x), 4, 9);
   const deck = (x: number, z: number) => (Math.abs(x) < 3.6 && z < -36 && z > -126 ? 0.7 * smooth(cycle((z + 32) / BAY), 0.488, 0.497) + (Math.abs(x) < 0.1 || Math.abs(x) > 3.35 ? 0.25 : 0) : 0);

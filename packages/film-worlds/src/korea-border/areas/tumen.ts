@@ -126,6 +126,15 @@ function corn(stage: Stage) {
       const [px, pz] = [x + (random() - 0.5) * 0.14, z + (random() - 0.5) * 0.12];
       lists[Math.floor(random() * 4)]!.push([px, tumenHeight(px, pz) - 0.05, pz, random() * 6.3]);
     }
+  const poor: [number, number, number, number][][] = [[], [], []];
+  for (let i = 0; i < 90000; i++) {
+    const [x, z] = [(random() - 0.5) * 150, -44 - random() * 62];
+    const [grown, turn] = cropsAt(x, z);
+    const row = (x * Math.cos(turn) + z * Math.sin(turn)) / 0.8;
+    if (grown < 0.6 || Math.abs(row - Math.floor(row) - 0.25) > 0.09) continue;
+    poor[i % 3]!.push([x, tumenHeight(x, z) - 0.05, z, random() * 6.3]);
+  }
+  for (const [v, list] of poor.entries()) stage.repeat(`Northern corn ${v + 1}`, (k) => k.geo(["leaf#7d8436", "leaf#8f8a45", "leaf#6d7a30"][v]!, cornGeometry([1.35, 1.1, 1.55][v]!, v + 9)), list);
   for (const [v, list] of lists.entries()) stage.repeat(`Corn ${v + 1}`, (k) => k.geo(["leaf#5f7a28", "leaf#6d8432", "leaf#567026", "leaf#80803c"][v]!, cornGeometry([2.2, 2.45, 1.95, 2.3][v]!, v + 3)), list);
 }
 
@@ -164,10 +173,10 @@ async function wilderness(stage: Stage, renderer: THREE.WebGLRenderer, opts: Bui
     fine: 0.42,
     live,
     outside,
-    canopy: ["#263819", "#64783a"],
+    canopy: ["#1f2e16", "#48602c"],
   });
   river(stage, { heightAt: tumenHeight, level: TUMEN.water, extent: [-1500, 1500, -80, 50], focus: { x: [[-60, 60]], z: [[-40, 14]] }, flow: [1.7, 0.1], silt: "#6d6552", murk: 0.45 });
-  await woods(stage, renderer, { heightAt: tumenHeight, shade, densityAt: treesAt, mixAt, extent: [-1500, 1500, -1700, 800], focus: FOCUS, near: 38, most: 200, gap: 4.1, reach: 1700, live, outside, tint: [1.2, 1.16, 1.02], seed: 23 });
+  await woods(stage, renderer, { heightAt: tumenHeight, shade, densityAt: treesAt, mixAt, extent: [-1500, 1500, -1700, 800], focus: FOCUS, near: 38, most: 200, gap: 4.1, reach: 1700, live, outside, tint: [1, 1, 0.95], seed: 23 });
   const open = (x: number, z: number) => smooth(shoreAt(x, z), 3, 8) * (1 - onRoad(x, z)) * (1 - cropsAt(x, z)[0]) * (home(x, z, 6) ? 0.15 : 1);
   const wire2 = (x: number, z: number) => (Math.abs(z - fenceAt(x) + 0.5) < 0.8 || Math.abs(z - northFenceAt(x) - 0.5) < 0.9 ? 1 : 0);
   await Promise.all([

@@ -38,19 +38,19 @@ const SMUDGE = { rough: "Fingerprints008/Fingerprints008_Roughness.jpg", meanRou
 const scan = (id: string) => ({ colour: `${id}/${id}_diff_1k.jpg`, normal: `${id}/${id}_nor_gl_1k.jpg`, rough: `${id}/${id}_arm_1k.jpg`, meanRough: 205 / 255 });
 
 const SURFACES: Record<string, Surface> = {
-  paint: { normal: PLASTIC, ...SMUDGE, tile: 0.55, roughness: 0.55, normalScale: 0.35, wear: 0.9, rust: 0.55, dust: 0.6 },
+  paint: { normal: PLASTIC, ...SMUDGE, tile: 0.55, roughness: 0.55, normalScale: 0.35, wear: 0.9, rust: 0.16, dust: 0.6 },
   army: { normal: PLASTIC, ...SMUDGE, tile: 0.55, roughness: 0.68, normalScale: 0.35, wear: 1, rust: 0.12, dust: 0.85 },
   enamel: { normal: PLASTIC, ...SMUDGE, tile: 0.55, roughness: 0.52, normalScale: 0.3, wear: 1, dust: 0.4 },
   gloss: { ...SMUDGE, tile: 0.9, roughness: 0.2, wear: 0.3 },
   plastic: { normal: PLASTIC, ...SMUDGE, tile: 0.3, roughness: 0.5, normalScale: 0.5, wear: 0.35 },
-  steel: { normal: "Metal009/Metal009_NormalGL.jpg", rough: "Metal009/Metal009_Roughness.jpg", meanRough: 120 / 255, tile: 0.6, roughness: 0.5, metalness: 0.75, normalScale: 0.7, wear: 0.9, rust: 0.8, dust: 0.4 },
+  steel: { normal: "Metal009/Metal009_NormalGL.jpg", rough: "Metal009/Metal009_Roughness.jpg", meanRough: 120 / 255, tile: 0.6, roughness: 0.5, metalness: 0.75, normalScale: 0.7, wear: 0.9, rust: 0.42, dust: 0.4 },
   alu: { rough: "Metal012/Metal012_Roughness.jpg", meanRough: 22 / 255, tile: 0.8, roughness: 0.36, metalness: 1, wear: 0.3, smudge: 0.25 },
   rubber: { normal: PLASTIC, ...SMUDGE, tile: 0.4, roughness: 0.72, normalScale: 0.6, wear: 0.7 },
   mat: { normal: "Rubber004/Rubber004_NormalGL.jpg", rough: "Rubber004/Rubber004_Roughness.jpg", meanRough: 151 / 255, tile: 0.75, roughness: 0.75, wear: 0.8 },
   wood: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.83, roughness: 0.42, normalScale: 0.5, wear: 0.25, grey: 0.45, contrast: 0.75 },
   timber: { colour: "plywood/plywood_diff_1k.jpg", normal: "plywood/plywood_nor_gl_1k.jpg", mean: 0.137, tile: 0.5, turned: true, roughness: 0.85, normalScale: 1.2, wear: 0.9, grey: 0.75, contrast: 0.85 },
   concrete: { colour: "concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg", normal: "concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg", rough: "concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg", mean: srgb(86 / 255), meanRough: 138 / 255, tile: 3, roughness: 0.55, wear: 1, hex: true, grey: 0.6 },
-  slab: { ...scan("cracked_concrete"), mean: 0.1509, tile: 2, roughness: 0.88, wear: 1, hex: true, grey: 0.3, dust: 0.5, normalScale: 1.2 },
+  slab: { ...scan("cracked_concrete"), mean: 0.1509, tile: 2, roughness: 0.88, wear: 1, hex: true, grey: 0.75, dust: 0.3, normalScale: 1.2 },
   block: { colour: "concrete_wall_008/concrete_wall_008_diff_2k.jpg", normal: "concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg", rough: "concrete_wall_008/concrete_wall_008_arm_2k.jpg", mean: srgb(131 / 255), meanRough: 188 / 255, tile: 2.71, roughness: 0.85, wear: 0.8, grey: 0.7 },
   asphalt: { ...scan("road_damaged"), mean: 0.0452, tile: 2.2, roughness: 0.9, wear: 0.9, hex: true, grey: 0.6, dust: 0.75, normalScale: 1.2 },
   grass: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 1.4, roughness: 0.95, wear: 1, hex: true, grey: 0.4, contrast: 0.7 },
@@ -60,7 +60,7 @@ const SURFACES: Record<string, Surface> = {
   roof: { colour: "grey_roof_01/grey_roof_01_diff_2k.jpg", normal: "grey_roof_01/grey_roof_01_nor_gl_2k.jpg", rough: "grey_roof_01/grey_roof_01_arm_2k.jpg", mean: 0.107, meanRough: 218 / 255, tile: 5.5, roughness: 0.88, wear: 0.8, normalScale: 1.3 },
   brick: { colour: "red_brick_03/red_brick_03_diff_2k.jpg", normal: "red_brick_03/red_brick_03_nor_gl_2k.jpg", rough: "red_brick_03/red_brick_03_arm_2k.jpg", mean: 0.112, meanRough: 136 / 255, tile: 1, roughness: 0.85, wear: 0.7, grey: 0.55 },
   fabric: { colour: "Fabric026/Fabric026_Color.jpg", normal: "Fabric026/Fabric026_NormalGL.jpg", mean: srgb(74 / 255), tile: 0.16, roughness: 0.9, wear: 0.3, grey: 1, contrast: 0.7 },
-  corrugated: { colour: "corrugated_iron_02/corrugated_iron_02_diff_2k.jpg", normal: "corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg", mean: srgb(88 / 255), tile: 2.7, roughness: 0.6, wear: 0.9, grey: 0.5, rust: 0.5, dust: 0.5 },
+  corrugated: { colour: "corrugated_iron_02/corrugated_iron_02_diff_2k.jpg", normal: "corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg", mean: srgb(88 / 255), tile: 2.7, roughness: 0.6, wear: 0.9, grey: 0.5, rust: 0.3, dust: 0.5 },
   sheeting: { colour: "corrugated_iron_02/corrugated_iron_02_diff_2k.jpg", normal: "corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg", mean: srgb(88 / 255), tile: 2.7, roughness: 0.6, wear: 1, grey: 0.85, contrast: 0.6, rust: 0.08, dust: 0.4 },
   dirt: { ...scan("dirt_aerial_02"), mean: 0.1255, tile: 9, roughness: 0.95, wear: 0.6, hex: true, normalScale: 1.4 },
   field: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 2.2, roughness: 0.95, wear: 1, hex: true, grey: 0.35, contrast: 0.9 },
@@ -135,8 +135,8 @@ diffuseColor.rgb *= 1.0 + uWear * (wornHere * 0.36 + broadWear * 0.4);
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.55, 0.46), uWear * upright * clamp(foot * 0.85 + runs * 0.32, 0.0, 1.0));
 float chipped = 0.0;
 if (uGrime.x > 0.0) {
-  float grainy = mix(wearNoise(vWearPos * 34.0), 0.5, smoothstep(0.01, 0.05, wearSize));
-  float eaten = wearNoise(vWearPos * 15.0) * 0.45 + grainy * 0.3 + wearNoise(vWearPos * 1.3 + 17.0) * 0.45;
+  float grainy = mix(wearNoise(vWearPos * 71.0), 0.5, smoothstep(0.01, 0.05, wearSize));
+  float eaten = wearNoise(vWearPos * 27.0) * 0.45 + grainy * 0.3 + wearNoise(vWearPos * 1.3 + 17.0) * 0.45;
   chipped = smoothstep(0.86 - uGrime.x * 0.24, 0.92 - uGrime.x * 0.24, eaten + foot * 0.12);
   vec3 oxide = mix(vec3(0.058, 0.021, 0.009), vec3(0.19, 0.075, 0.026), grainy) * clamp(dot(vColor.rgb, vec3(0.33)) * 2.5 + 0.35, 0.2, 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, oxide, chipped * 0.92);
@@ -208,7 +208,7 @@ async function makePrint(key: string): Promise<THREE.Material> {
   }
   const m = new THREE.MeshStandardMaterial({ name: key, map, vertexColors: true, roughness: p.roughness ?? 0.5, transparent: Boolean(p.alpha), alphaTest: p.alpha ? 0.5 : 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   m.userData.plainRoughness = p.roughness ?? 0.5;
-  if (!key.includes("flag")) applyWear(m, { tile: 1, roughness: 0.6, wear: 0.8, rust: 0.35, dust: 0.45 });
+  if (!key.includes("flag")) applyWear(m, { tile: 1, roughness: 0.6, wear: 0.8, dust: 0.45 });
   return m;
 }
 

@@ -31,7 +31,7 @@ function natural(x: number, z: number) {
   if (!north(x, z)) return bank + ridges(x, z, 560, 64) * 170 * smooth(z, 150, 560) + ridges(x + 300, z, 1500, 65) * 260 * smooth(z, 500, 2000) + 14 * smooth(Math.abs(x), 90, 300) * noise2(x / 90, z / 90, 66) * smooth(shore, 20, 90);
   const inland = shore - 17;
   const foot = 0.72 + 0.5 * noise2(x / 160, 4, 67);
-  return bank + ridges(x + 80, z, 430, 68) * 210 * smooth(inland, 95 * foot, 430) + ridges(x, z, 1500, 69) * 270 * smooth(inland, 420, 2200) + 9 * smooth(inland, 70, 190);
+  return bank + ridges(x + 80, z, 640, 68) * 165 * smooth(inland, 95 * foot, 520) + ridges(x, z, 1500, 69) * 270 * smooth(inland, 420, 2200) + 9 * smooth(inland, 70, 190);
 }
 
 export function checkpointHeight(x: number, z: number): number {
@@ -215,7 +215,10 @@ export function oldBridgeBay(k: Kit, variant: number) {
       for (let j = 1; j < 6; j++) if (random() > 0.03) k.box("concrete#8e8674", 0.16, 0.62, 0.17, x, 0.2, z + 0.21 + (j * len) / 24, { bevel: 0.02 });
     }
     k.box("aged#a99c80", 0.3, 0.2, len, x, 0.8, 0, { bevel: 0.03 });
-    for (let i = 0; i < 26; i++) k.box(["rust#c98a3a", "rust#b87a35", "rust#d0a050"][i % 3]!, 0.19 * (0.5 + random() * 0.6), 0.006, 0.12 + random() * 0.4, x + (random() - 0.5) * 0.09, 1, (random() - 0.5) * (len - 0.5), { bevel: 0.002, ry: random() * 0.5 });
+    for (let i = 0; i < 170; i++) {
+      const wide = 0.008 + 0.042 * random() ** 2;
+      k.cyl(["aged#b9853c", "aged#a8763a", "aged#bfa05a"][i % 3]!, wide, 0.004, x + (random() - 0.5) * (0.28 - wide), 1, (random() + (i % 5) - 2.5) * 0.2 * (len - 0.4), { sides: 7, bevel: 0 });
+    }
   }
   k.box("paint#c89a2e", 0.13, 0.006, len * 0.86, -1.1, 0, 0, { bevel: 0.001 });
 }

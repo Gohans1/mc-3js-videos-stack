@@ -112,8 +112,9 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   area.loose.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = !o.userData.noShadow && ![o.material].flat().some((m: THREE.Material) => m.transparent);
   });
+  const night = area.daylight === "night";
   const restore = lampsAtFullPower(area.group);
-  const hidden = hide.filter((o) => o.visible);
+  const hidden = [...hide, ...(night ? [area.group] : [])].filter((o) => o.visible);
   for (const o of hidden) o.visible = false;
   const { sky, haze } = area.outside[area.daylight] ?? {};
   const yaw = SKY_YAW[area.name]?.[area.daylight] ?? 0;

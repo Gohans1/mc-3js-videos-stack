@@ -3,7 +3,7 @@ import * as THREE from "three";
 
 import type { Kit, V3 } from "../kit";
 
-export const INDOORS: V3 = [0.42, 0.38, 0.33];
+export const INDOORS: V3 = [0.68, 0.64, 0.58];
 
 export type Side = "s" | "e" | "n" | "w";
 export const FACE: Record<Side, number> = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 };

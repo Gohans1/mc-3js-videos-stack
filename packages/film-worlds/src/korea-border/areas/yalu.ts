@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { type Area, type AreaSpec, type BuildOptions, Stage } from "../area";
 import { land, lightOf } from "../land";
 import { ATMOSPHERE } from "../lighting";
-import { car, type CarKind, model, soil } from "../models";
+import { car, type CarKind } from "../models";
 import type { Extra } from "../people";
 import { block, cone } from "../things/checkpoint";
 import { fence, type Path } from "../things/fence";
@@ -222,13 +222,13 @@ const PARKED: readonly (readonly [CarKind, string, number, number, number])[] = 
   ["suv", "#e6e4de", -11.5, 20.5, Math.PI / 2],
   ["sedan", "#23272b", 20, 20.5, Math.PI / 2],
   ["pickup", "#2f4f7a", 47, 20.5, Math.PI / 2],
-  ["sedan", "#8a2a24", -52, 31.6, -Math.PI / 2],
+  ["minivan", "#8a2a24", -52, 31.6, -Math.PI / 2],
   ["suv", "#3a3e42", 24, 31.6, -Math.PI / 2],
 ];
 
 async function traffic(stage: Stage) {
   for (const [kind, colour, x, z, ry] of PARKED) stage.put(await car(kind, colour, 0.4), [x, -0.05, z], ry);
-  stage.put(soil(await model("bus", 3.3), 0.35), [-32, -0.05, 24.3], Math.PI / 2, "City bus");
+  stage.put(await car("bus", "#3f7a58", 0.35), [-32, -0.05, 24.3], Math.PI / 2, "City bus");
   const afloat = (name: string, draw: Parameters<Stage["piece"]>[1], x: number, z: number, ry: number, seed: number, move?: (t: number, group: THREE.Group) => void) => {
     const group = stage.piece(name, draw, [x, YALU.water, z], ry);
     stage.tick((t) => {
@@ -251,7 +251,7 @@ async function wilderness(stage: Stage, renderer: THREE.WebGLRenderer, opts: Bui
   const heightAt = yaluHeight;
   const shade = await land(stage, { heightAt, soilAt, canopyAt: (x, z) => (inCity(x, z) || inSinuiju(x, z) ? 0 : treesAt(x, z)), wetAt: (x, z) => (north(z) ? 1 - smooth(shoreAt(x, z), 0.3, 3) : 0), extent: [-5200, 5200, -6200, 3000], focus: { x: [[-70, 70]], z: [[-932, -896], [0, 20]] }, fine: 0.62, growth: 0.034, live, outside, clouds: 0.35 });
   river(stage, { heightAt, level: YALU.water, extent: [-4200, 4200, -960, 0.6], focus: { x: [[-60, 60]], z: [[-912, -890], [-30, 0]] }, flow: [1.1, 0.06], silt: "#3d4a45", murk: 0.6, chop: 1.1, mirror: true });
-  await woods(stage, renderer, { heightAt, shade, densityAt: treesAt, mixAt, extent: [-1500, 1500, -2300, 1500], focus: FOCUS, near: 58, most: 150, gap: 4.6, reach: 1500, live, outside, tint: [1.12, 1.06, 0.95], seed: 323 });
+  await woods(stage, renderer, { heightAt, shade, densityAt: treesAt, mixAt, extent: [-1500, 1500, -2300, 1500], focus: FOCUS, near: 58, most: 150, gap: 4.6, reach: 1500, live, outside, tint: [1, 1, 0.95], seed: 323 });
   const bank = (x: number, z: number) => {
     const shore = shoreAt(x, z);
     return north(z) ? smooth(shore, 5, 9) * (1 - smooth(shore, 20.8, 22)) + smooth(shore, 29, 30) : 0;

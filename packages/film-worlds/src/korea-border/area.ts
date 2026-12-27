@@ -14,7 +14,7 @@ export interface SkyLight {
   sky?: { file: string; strength: number; seen?: number };
   sun?: { irradiance: number; colour: [number, number, number]; to: [number, number, number] };
   ambient?: [number, number, number];
-  spots?: { at: [number, number, number]; to: [number, number, number]; candela: number; colour: [number, number, number]; angle: number; shadow?: false }[];
+  spots?: { at: [number, number, number]; to: [number, number, number]; candela: number; colour: [number, number, number]; angle: number; shadow?: false | undefined }[];
   haze?: { colour: string; density: number };
   mood?: [number, number, number];
   screens?: number;
