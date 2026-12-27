@@ -1,0 +1,209 @@
+/// The camera of a video: how it moves from frame to frame, or where it stood in one shot (`solve.blood`).
+namespace media
+
+const CAMERA_HELP: str = """
+    bun run media camera motion|solve <video> [options]
+    The camera in a video on CPU: its motion frame by frame and its whip pans (motion), or one shot's camera solved from surveyed
+    points of our set (solve, a matchmove).
+
+      bun run media camera motion reference.mp4
+      bun run media camera motion reference.mp4 --from 2 --to 6
+      bun run media camera solve references/ref.mp4 --shot shots/pour.json
+
+    Each frame pair: corners on the earlier frame, followed into the next and back, then one similarity (move, zoom, turn) that
+    most of them agree on, so a subject moving on its own counts less than the frame around it.
+    Pixels that hold still for half a second (burned-in captions, a logo) are left out, with all that lies within 11 pixels.
+    motion.json, per frame from the one before: dx, dy in frame widths/heights (dx < 0: the picture slides left, the
+    camera turns right), zoom (above 1: the picture grows, the camera pushes in), turn (degrees), inliers (0..1, low on a
+    smeared or cut frame), or lost when under 8 corners agree. Whips: over 6% of the frame (or 6% zoom, or 3.4 degrees)
+    a frame for 2 frames or more, gaps of up to 3 frames merged; read beside a cut list, a whip around a cut is a whip
+    transition. Estimates, not a solved camera: no depth, a foreground filling the frame moves it.
+      --from S     motion: where to start in the file (0)
+      --to S       motion: where to end (the end)
+      --shot FILE  solve: the shot file
+      --dry-run    check and print the plan only
+
+    The shot file: {"name", "from", "to", "fov": 40 | null, "cut": true, "smooth": 2,
+    "points": [{"name", "xyz": [x, y, z], "uv": {"12.3": [x, y]}, "track": true, "hold": false}],
+    "offset": {second: [dx, dy, dz]}, "rollPrior": 400, "aim": {"axis": [0, 0, 1], "weight": 300},
+    "optics": {"fstop": 2, "focus": "jar0"}}
+      xyz    where the point stands in our set, in world metres
+      uv     where it shows in the video, in its pixels, at some seconds; between them it is followed from frame to frame,
+             with "track": false drawn in straight lines
+      fov    the lens in vertical degrees, or null to fit it
+      smooth, offset, rollPrior, aim    a smoothing over frames, a shift per second, and how strongly to hold the horizon and an axis
+    """
+
+const LONG_SIDE: f64 = 360.0
+/// Pictures before and after a frame in which a pixel must change to count.
+const STILL_FRAMES: u64 = 8
+const WHIP: f64 = 0.06
+const WHIP_FRAMES: u64 = 2
+const WHIP_GAP: u64 = 3
+
+priv struct CameraAsk { source: str, start: f64, end: Option<f64>, shot: Option<Shot>, about: Doc }
+
+priv fn camera_ask(argv: Vec<str>) -> CameraAsk needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let g = args.read(args.Rules { help: CAMERA_HELP, options: ["--from S", "--to S", "--shot FILE", "--dry-run"], words: .Some(2) }, argv)?
+    let action = g.words.get_cloned(0) ?? ""
+    if action != "motion" && action != "solve" { fail args.wrong("camera takes motion or solve") }
+    let source = js.path.absolute(g.words.get_cloned(1) ?? fail args.wrong("which video?"))?
+    if !files.is_file(source) { fail args.wrong("source must be a local video file") }
+    let about = Doc.of([("tool", .Str("camera")), ("action", .Str(action.clone())), ("source", .Str(source.clone())), ("requiredFiles", row([]))])
+    if action == "motion" {
+        let (start, end) = span_of(g)?
+        about.set("parameters", object([("from", py.real(start)), ("to", some_real(end))]))
+        return CameraAsk { source, start, end, shot: .None, about }
+    }
+    let file = js.path.absolute(g.value("--shot") ?? fail args.wrong("solve needs --shot <shot.json>"))?
+    if !files.is_file(file) { fail args.wrong("solve needs --shot <shot.json>") }
+    let shot = try { shot_of(read_json(file)?)? } catch { Fault { why } => fail args.wrong("$file: $why") }
+    about.set("parameters", object([("shot", .Str(file.clone())), ("name", .Str(shot.name.clone()))]))
+    CameraAsk { source, start: 0.0, end: .None, shot: .Some(shot), about }
+}
+
+priv fn camera_plan(argv: Vec<str>) -> Plan needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } { Plan { about: camera_ask(argv)?.about } }
+
+/// How the picture moved from the frame before; `lost` when that is not known.
+priv struct Step { frame: u64, t: f64, dx: f64 = 0.0, dy: f64 = 0.0, zoom: f64 = 1.0, turn: f64 = 0.0, share: f64 = 1.0, lost: bool = false }
+
+priv fn Step.row(s: Step) -> std.json.Value {
+    let out: Vec<(str, std.json.Value)> = [("frame", whole(s.frame)), ("t", py.real(s.t))]
+    if s.lost { out.push(("lost", .Bool(true))) } else {
+        out.append_move([("dx", py.real(s.dx)), ("dy", py.real(s.dy)), ("zoom", py.real(s.zoom)), ("turn", py.real(s.turn)), ("inliers", py.real(s.share))])
+    }
+    object(out)
+}
+
+/// Greys of a video as they are read: the ones around the current frame.
+pub struct Greys { size: u64, held: std.bytes.Bytes, first: u64, near: Vec<Vec<u8>>, window: tracking.Window, is_over: bool }
+
+/// Forgets what lies before `from` and reads on up to picture `until`.
+priv fn Greys.around(mut g: Greys, mut child: std.sys.IoChild, from: u64, until: u64) fails { std.sys.IoError } {
+    while g.first < from && !g.near.is_empty() {
+        if g.near.try_remove(0) is .Some(old) { g.window.drop(old) }
+        g.first += 1
+    }
+    while !g.is_over && g.first + g.near.len() < until {
+        if ffmpeg.picture(mut child, mut g.held, g.size)? is .Some(next) { g.window.add(next); g.near.push(next) } else { g.is_over = true }
+    }
+}
+
+pub fn Greys.at(g: Greys, i: u64) -> Vec<u8> { g.near[i - g.first].clone() }
+
+/// The picture's motion in each frame of the video, `w` by `h` as `child` plays it from frame `start` on.
+priv fn steps_of(mut child: std.sys.IoChild, w: u64, h: u64, start: u64, fps: f64) -> Vec<Step> fails { std.sys.IoError } {
+    let g = Greys { size: w * h, held: std.bytes.Bytes.new(), first: 0, near: [], window: tracking.Window.of(w * h), is_over: false }
+    let steps: Vec<Step> = [Step { frame: start, t: py.round(start.to_f64() / fps, 4) }]
+    let before: Option<tracking.Frame> = .None
+    let i: u64 = 0
+    loop {
+        i += 1
+        g.around(mut child, std.num.max(i, STILL_FRAMES) - STILL_FRAMES, i + STILL_FRAMES)?
+        if i >= g.first + g.near.len() { break }
+        let step = Step { frame: start + i, t: py.round((start + i).to_f64() / fps, 4) }
+        let moving = g.window.moving()
+        let now: Option<tracking.Frame> = .None
+        if tracking.share_of(moving) >= 0.02 {
+            let a = if before is .Some(known) { known.clone() } else { tracking.frame(g.at(i - 1), w, h) }
+            let b = tracking.frame(g.at(i), w, h)
+            let pairs = tracking.follow_corners(a, b, tracking.mask(moving, w, h)) ?? []
+            if tracking.fit(pairs) is .Some(fit) {
+                let shift = fit.motion.shift(w, h)
+                step.dx = py.round(shift.x, 5)
+                step.dy = py.round(shift.y, 5)
+                step.zoom = py.round(fit.motion.zoom(), 4)
+                step.turn = py.round(fit.motion.turn(), 3)
+                step.share = py.round(fit.share(), 3)
+            } else { step.lost = true }
+            now = .Some(b)
+        }
+        before = now
+        steps.push(step)
+    }
+    steps
+}
+
+priv fn measured(source: str, start: f64, end: Option<f64>) -> (f64, Vec<Step>) needs { std.sys.Clock, std.sys.Process } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
+    let reel = try { ffmpeg.reel(source)? } catch { ffmpeg.NoFacts { why } => fail Fault { why }, f => fail f }
+    let first = py.whole(start * reel.fps).to_u64()
+    let most: Option<u64> = if end is .Some(e) { .Some(std.num.max(py.whole(e * reel.fps) - first.to_i64() + 1, 1).to_u64()) } else { .None }
+    let (w, h) = looks.fitted(reel.width, reel.height, LONG_SIDE)
+    let child = ffmpeg.play(source, reel, first, most, ["-vf", "scale=$w:$h:flags=area,format=gray", "-pix_fmt", "gray"])?
+    let steps = try steps_of(mut child, w, h, first, reel.fps)
+    let done = child.close()?
+    let all = steps?
+    if all.len() < 2 {
+        let said = done.stderr.trim().clone()
+        fail Fault { why: if said.is_empty() { "fewer than 2 frames in the span" } else { said } }
+    }
+    (reel.fps, all)
+}
+
+priv fn speed(s: Step) -> f64 { std.num.max(std.num.max(s.dx.abs(), s.dy.abs()), std.num.max(s.zoom.ln().abs(), (s.turn * std.f64.PI / 180.0).abs())) }
+
+/// The stretches in which the camera whips.
+priv fn whips_of(steps: Vec<Step>, fps: f64) -> Vec<std.json.Value> {
+    let n = steps.len()
+    let quick: Vec<bool> = [!s.lost && speed(s) >= WHIP for s in steps]
+    // A lost frame belongs to the whip beside it.
+    let fast: Vec<bool> = [quick[k] || (steps[k].lost && ((k > 0 && quick[k - 1]) || (k + 1 < n && quick[k + 1]))) for k in 0..n]
+    let spans: Vec<(u64, u64)> = []
+    let i: u64 = 0
+    while i < n {
+        if !fast[i] { i += 1; continue }
+        let j = i
+        while j < n && fast[j] { j += 1 }
+        if j - i >= WHIP_FRAMES {
+            let last = spans.len()
+            if last > 0 && i - spans[last - 1].1 <= WHIP_GAP { spans[last - 1] = (spans[last - 1].0, j) } else { spans.push((i, j)) }
+        }
+        i = j
+    }
+    let out: Vec<std.json.Value> = []
+    for (from, to) in spans {
+        let dx: f64 = 0.0
+        let dy: f64 = 0.0
+        let zoom: f64 = 1.0
+        let turn: f64 = 0.0
+        let lost: u64 = 0
+        for s in steps[from..to] { if s.lost { lost += 1 } else { dx += s.dx; dy += s.dy; zoom *= s.zoom; turn += s.turn } }
+        let moves: Vec<(str, f64)> = [
+            (if dx < 0.0 { "pans right" } else { "pans left" }, dx.abs()), (if dy < 0.0 { "tilts down" } else { "tilts up" }, dy.abs())
+            (if zoom > 1.0 { "pushes in" } else { "pulls out" }, zoom.ln().abs()), ("rolls", (turn * std.f64.PI / 180.0).abs())
+        ]
+        let most: u64 = 0
+        for m in 1..moves.len() { if moves[m].1 > moves[most].1 { most = m } }
+        out.push(object([("from", py.real(py.round(steps[from].t, 3))), ("to", py.real(py.round(steps[to - 1].t + 1.0 / fps, 3))), ("camera", .Str(moves[most].0.clone())), ("lostFrames", whole(lost))]))
+    }
+    out
+}
+
+priv fn camera(argv: Vec<str>, mut k: Keep) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError } {
+    let a = camera_ask(argv)?
+    if a.shot is .Some(shot) {
+        let report = solve(a.source, shot, k)?
+        k.report.set("solve", .Str("solve.json"))
+        k.report.set("sheet", .Str("sheet.jpg"))
+        k.report.set("summary", js.json.get(report, "summary"))
+        k.report.set("verification", .Str("look at sheet.jpg: cyan crosses (solved) on the yellow rings (tracked); a frame with a large err is a lost track or a wrong xyz"))
+        return
+    }
+    let (fps, steps) = measured(a.source, a.start, a.end)?
+    let whips = whips_of(steps, fps)
+    let motion = object([
+        ("fps", py.real(fps)), ("units", .Str("dx, dy: frame widths/heights a frame, dx < 0 the camera turns right; zoom > 1 pushes in; turn: degrees"))
+        ("frames", row([s.row() for s in steps])), ("whips", row(whips))
+    ])
+    files.write(k.at("motion.json"), "${py.dumps(motion) ?? "{}"}\n")?
+    k.report.set("motion", .Str("motion.json"))
+    k.report.set("whips", whole(whips.len()))
+    k.report.set("verification", .Str("estimates from tracked corners; look at the frames of a whip before matching it"))
+}
+
+test "a whip with a lost frame inside is one whip, a slow frame is none" {
+    let quick: Vec<u64> = [2, 3, 5, 6]
+    let steps: Vec<Step> = [Step { frame: i, t: i.to_f64() / 10.0, dx: if quick.contains(i) { -0.1 } else { -0.01 }, lost: i == 4 } for i in 0..10]
+    assert (py.dumps(row(whips_of(steps, 10.0))) ?? "") == "[{\"from\": 0.2, \"to\": 0.7, \"camera\": \"pans right\", \"lostFrames\": 1}]"
+    assert whips_of(steps[..2].to_vec(), 10.0).is_empty()
+}

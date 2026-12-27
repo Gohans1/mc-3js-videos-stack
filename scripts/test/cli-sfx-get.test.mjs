@@ -7,15 +7,15 @@ import path from "node:path";
 import test from "node:test";
 
 const REPO = path.resolve(import.meta.dirname, "../..");
-const SCRIPT = path.join(REPO, "scripts/sound/get_sfx.py");
+const SOUND = path.join(REPO, "dist/bin/sound.exe");
 
 function runCli(args, { cwd = REPO, env = {} } = {}) {
-  return spawnSync("python", [SCRIPT, ...args], { cwd, env: { ...process.env, ...env }, encoding: "utf8" });
+  return spawnSync(SOUND, ["get", ...args], { cwd, env: { ...process.env, ...env }, encoding: "utf8" });
 }
 
 function runCliAsync(args, { cwd = REPO, env = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn("python", [SCRIPT, ...args], { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(SOUND, ["get", ...args], { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "", stderr = "";
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
@@ -215,8 +215,8 @@ test("sfx:get find saves each hit's preview, ranks them in next:, and pinning re
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "cli-sfx-pre-"));
   t.after(() => fs.rmSync(work, { recursive: true, force: true }));
   const tone = makeMp3Buffer(work, "tone.mp3", ["-f", "lavfi", "-i", "sine=frequency=440:duration=1"]);
-  const python = spawnSync("python", ["-c", "import sys;print(sys.executable)"], { encoding: "utf8" }).stdout.trim();
   const tools = path.dirname(spawnSync(process.platform === "win32" ? "where" : "which", ["ffmpeg"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]);
+  const curl = path.dirname(spawnSync(process.platform === "win32" ? "where" : "which", ["curl"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]);
   const ears = path.join(work, "ears");
   fs.mkdirSync(ears);
   fs.writeFileSync(path.join(ears, process.platform === "win32" ? "earshot.cmd" : "earshot"), "", { mode: 0o755 });
@@ -241,14 +241,14 @@ test("sfx:get find saves each hit's preview, ranks them in next:, and pinning re
   const sfx = (args, pathDirs) =>
     new Promise((resolve) => {
       const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== "PATH"));
-      const child = spawn(python, [SCRIPT, ...args], { cwd: dir, env: { ...env, PATH: pathDirs.join(path.delimiter), TMPDIR: cache, TEMP: cache, TMP: cache, FREESOUND_BASE: base } });
+      const child = spawn(SOUND, ["get", ...args], { cwd: dir, env: { ...env, PATH: pathDirs.join(path.delimiter), TMPDIR: cache, TEMP: cache, TMP: cache, FREESOUND_BASE: base } });
       let stdout = "", stderr = "";
       child.stdout.setEncoding("utf8").on("data", (c) => (stdout += c));
       child.stderr.setEncoding("utf8").on("data", (c) => (stderr += c));
       child.on("close", (status) => resolve({ status, stdout, stderr }));
     });
 
-  const found = await sfx(["find", "cat meow"], [ears, tools]);
+  const found = await sfx(["find", "cat meow"], [ears, tools, curl]);
   assert.equal(found.status, 0, found.stderr);
   const last = found.stdout.split(/\r?\n/).filter((l) => /^\d \| /.test(l)).map((l) => l.split(" | ").at(-1));
   assert.equal(last[1], "no preview");
@@ -256,7 +256,7 @@ test("sfx:get find saves each hit's preview, ranks them in next:, and pinning re
   assert.deepEqual(fs.readFileSync(last[2]), tone);
   assert.ok(found.stdout.includes(`earshot rank "cat meow" ${last[0]} ${last[2]} --top 3`), found.stdout);
 
-  const deaf = await sfx(["find", "cat meow"], [tools]);
+  const deaf = await sfx(["find", "cat meow"], [tools, curl]);
   assert.equal(deaf.status, 0, deaf.stderr);
   assert.doesNotMatch(deaf.stdout, /earshot rank/);
   assert.ok(deaf.stdout.includes(`ffplay -autoexit -nodisp ${last[0]}`), deaf.stdout);
@@ -265,18 +265,18 @@ test("sfx:get find saves each hit's preview, ranks them in next:, and pinning re
   fs.mkdirSync(path.join(dir, "sound"), { recursive: true });
   fs.writeFileSync(path.join(dir, "sound/sfx_list.json"), JSON.stringify({ meow: { id: 1, for: "cat" } }));
   fs.writeFileSync(last[0], "not an mp3");
-  const broken = await sfx([], [tools]);
+  const broken = await sfx([], [tools, curl]);
   assert.equal(broken.status, 1, broken.stdout);
   assert.equal(fs.existsSync(last[0]), false);
   assert.equal(fs.existsSync(path.join(dir, "sound/sfx/raw/1.mp3")), false);
   const noSamples = Buffer.from("RIFF$\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0D\xac\0\0\x88X\x01\0\x02\0\x10\0data\0\0\0\0", "latin1");
   fs.writeFileSync(last[0], noSamples);
-  const empty = await sfx([], [tools]);
+  const empty = await sfx([], [tools, curl]);
   assert.equal(empty.status, 1, empty.stdout);
   assert.match(empty.stderr, /decoded 0 audio frames/);
   assert.equal(fs.existsSync(last[0]), false);
   assert.equal(fs.existsSync(path.join(dir, "sound/sfx/raw/1.mp3")), false);
-  const pinned = await sfx([], [tools]);
+  const pinned = await sfx([], [tools, curl]);
   assert.equal(pinned.status, 0, pinned.stderr);
   assert.ok(readWavInfo(path.join(dir, "sound/sfx/meow.wav")).frames > 1000);
   assert.equal(served["/previews/1_7-hq.mp3"], 2);

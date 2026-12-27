@@ -1,0 +1,65 @@
+/// `voice:genvoice`: the voice sellers without a film, to look for a voice, see the credits or make one file.
+namespace voice
+
+const GENVOICE_USAGE: str = "usage: bun run voice:genvoice <voices|models|credits|tts|sts> ..."
+
+/// `voice:genvoice` with these words.
+priv fn genvoice_command(argv: Vec<str>)
+    needs { std.sys.Clock, std.sys.Dns, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, web.Net } fails { args.Halt }
+{
+    let verb = argv.get_cloned(0) ?? ""
+    let rest: Vec<str> = if argv.is_empty() { [] } else { argv[1..].to_vec() }
+    if (verb == "tts" || verb == "sts") && (rest.len() < 3 || rest[..3].any({ w => w.is_empty() })) {
+        fail refused(if verb == "tts" { "usage: bun run voice:genvoice tts <voiceId> <textFile> <out> [model] [speed] [stability]" } else { "usage: bun run voice:genvoice sts <voiceId> <audioPath> <out> [model]" })
+    }
+    if !["voices", "models", "credits", "tts", "sts"].any({ s => s == verb }) { fail refused(GENVOICE_USAGE) }
+    try {
+        let who = speaker_of(seller())?
+        match verb {
+            "voices" => {
+                let search = ""
+                std.enc.push_percent(mut search, rest.get_cloned(0) ?? "", std.enc.PercentSet.Form)
+                for v in js.json.list(js.json.get(look_up(who, "shared-voices", "?search=$search&page_size=20")?, "voices")) {
+                    say("${shown(v, "voice_id")} | ${shown(v, "name")} | ${shown(v, "accent")} ${shown(v, "age")} ${shown(v, "use_case")} | ${js.text.take(js.json.str(v, "description") ?? "", 80)}")
+                }
+            },
+            "models" => {
+                for m in js.json.list(look_up(who, "models", "")?) {
+                    say("${shown(m, "model_id")} | ${shown(m, "name")} ${if js.json.truthy(js.json.get(m, "can_do_voice_conversion")) { "(STS)" } else { "" }}")
+                }
+            },
+            "credits" => say(js.text.take(js.stringify(look_up(who, "user", "")?, 2) ?? "", 800)),
+            _ => {
+                let out = js.path.absolute(rest[2]) ?? rest[2].clone()
+                let wish = if verb == "sts" { Wish { voice: rest[0].clone(), guide: .Some(rest[1].clone()), model: word_or(rest, 3, "eleven_multilingual_sts_v2") } } else {
+                    let text = try { files.read(rest[1])? } catch { std.sys.IoError { kind, path } => fail cannot(kind, path), std.Malformed { .. } => fail narration.Fault { why: "${rest[1]} is not UTF-8" } }
+                    Wish { voice: rest[0].clone(), text: text.trim().clone(), model: word_or(rest, 3, "eleven_v4"), speed: js.parse_number(word_or(rest, 4, "1")), stability: js.parse_number(word_or(rest, 5, "0.5")) }
+                }
+                let made = speak(who, wish, out)?
+                say("{")
+                for (name, value) in made.fields { say("  $name: ${if value is .Null { "undefined" } else { std.json.encode(value) }},") }
+                say("}")
+            },
+        }
+    } catch { f => fail ended(f) }
+}
+
+priv fn word_or(words: Vec<str>, i: u64, other: str) -> str {
+    let word = words.get_cloned(i) ?? ""
+    if word.is_empty() { other.clone() } else { word }
+}
+
+priv fn look_up(who: Speaker, what: str, query: str) -> std.json.Value needs { web.Net } fails { narration.Fault } {
+    let answer = ask_speaker(who, "$what$query", .Nothing, 30)?
+    if !answer.ok() {
+        let start = (who.base.find("://") ?? 0) + 3
+        let folder = if (try who.base[start..].find("/")) is .Ok(at) { who.base[start + at..].clone() } else { "" }
+        fail narration.Fault { why: "GET $folder/$what failed (${answer.status})" }
+    }
+    answer_json(answer, what)?
+}
+
+/// A field as `console.log` shows it.
+priv fn shown(v: std.json.Value, name: str) -> str {
+    match js.json.get(v, name) { .Null => "undefined", .Str(text) => text.clone(), other => std.json.encode(other) }
+}

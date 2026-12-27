@@ -1,0 +1,313 @@
+/// `voice:tighten`: shorter pauses without touching speed or pitch.
+namespace voice
+
+const TIGHTEN_USAGE: str = """
+    usage: bun run voice:tighten [-h] [--keep KEEP] [--hold WORD=SEC]
+                                 [--lead LEAD] [--tail TAIL] [--quiet QUIET]
+                                 take [take ...] out
+    """
+
+const TIGHTEN_HELP: str = """
+    Shortens the pauses between the words of a narration take without touching its speed or pitch (no chipmunk voice).
+    In every gap between two aligned words, the quiet run is cut down to --keep seconds and spliced with a short crossfade;
+    words, loud breaths and the stops inside a word stay as they were. The creator's hand-cut Shorts keep pauses of 0.05 to
+    0.09 s, so 0.05 is the default. --hold <word>=<sec> keeps a longer beat after every <word> (case and punctuation ignored),
+    --hold <word>#<n>=<sec> only after its n-th time.
+      bun run voice:tighten <take> <out.wav> [--keep 0.05] [--hold crime=0.15] [--hold list#1=0.1] [--lead 0.08] [--tail 0.25]
+    e.g. bun run voice:tighten voice/raw/vo.mp3 voice/takes/vo.wav
+    To stitch the best parts of several takes, give ranges of word numbers from their words.json (first word is 0, both ends
+    included): each is cut at the quietest point of the pause beside it, joined to <out.stem>.joined.wav, then tightened.
+    e.g. bun run voice:tighten voice/raw/c.mp3:0-12 voice/raw/a.mp3:13-107 voice/takes/vo.wav
+    The take needs its word timings beside it (<take>.words.json: bun run voice:align writes them for voice/takes; for a
+    file elsewhere align it there first). Writes <out.wav> (48 kHz mono) and <out.wav>.words.json with every word moved by
+    the cuts before it, so the tightened take needs no second alignment. The input is never overwritten.
+    Leading/trailing silence longer than --lead / --tail is trimmed to those thresholds (pass 0 to disable).
+    next: put {"id": "<out.stem>"} in src/edit.json takes, then bun run voice:assemble: its next: line says how this film's
+    picture follows the new take.
+
+    positional arguments:
+      take             a take, or <take>:<first word>-<last word> ranges to stitch
+                       in order
+      out
+
+    options:
+      -h, --help       show this help message and exit
+      --keep KEEP      seconds of pause left in each gap (default 0.05)
+      --hold WORD=SEC  keep SEC seconds of pause after every WORD instead of
+                       --keep (repeatable)
+      --lead LEAD      seconds of silence kept before the first word; <= 0
+                       disables (default 0.08)
+      --tail TAIL      seconds of silence kept after the last word; <= 0 disables
+                       (default 0.25)
+      --quiet QUIET    dB under the take's loudest moment that counts as pause
+                       (default -32)
+    """
+
+priv fn refused(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
+
+priv fn tighten_usage(why: str) -> args.Halt { args.Halt { code: 2, err: "${TIGHTEN_USAGE.trim()}\nbun run voice:tighten: error: $why\n" } }
+
+/// A piece of a take: words `first` to `last`, both ends in, or all of it.
+priv struct Piece { typed: str, file: str, range: Option<(u64, u64)> }
+
+/// `take.wav:3-17`.
+priv fn piece_of(typed: str) -> Piece {
+    let whole = Piece { typed: typed.clone(), file: typed.clone(), range: .None }
+    let .Ok(at) = (try typed.rfind(":")) else { return whole }
+    let span = typed[at + 1..].clone()
+    let ends: Vec<str> = [part.clone() for part in span.split("-")]
+    if at == 0 || ends.len() != 2 { return whole }
+    for e in ends { if e.is_empty() || !std.bytes.of_str(e).all({ c => std.text.is_ascii_digit(c) }) { return whole } }
+    let first = std.num.parse_u64(ends[0]) ?? return whole
+    let last = std.num.parse_u64(ends[1]) ?? return whole
+    Piece { typed: typed.clone(), file: typed[..at].clone(), range: .Some((first, last)) }
+}
+
+priv struct Asked { pieces: Vec<Piece>, out: str, keep: Keep, holds: Vec<str> }
+
+priv fn asked_of(argv: Vec<str>) -> Asked fails { args.Halt } {
+    if argv.contains("-h") || argv.contains("--help") { fail args.Halt { code: 0, out: "${TIGHTEN_USAGE.trim()}\n\n${TIGHTEN_HELP.trim()}\n" } }
+    let keep = Keep {}
+    let holds: Vec<str> = []
+    let words: Vec<str> = []
+    let i: u64 = 0
+    while i < argv.len() {
+        let word = argv[i].clone()
+        i += 1
+        if word == "--" { while i < argv.len() { words.push(argv[i].clone()); i += 1 }; break }
+        if !word.starts_with("-") || word == "-" { words.push(word); continue }
+        let eq = word.find("=") ?? word.len()
+        let flag = word[..eq].clone()
+        if !["--keep", "--hold", "--lead", "--tail", "--quiet"].any({ s => s == flag }) { fail tighten_usage("unrecognized arguments: $word") }
+        let value = if eq < word.len() { word[eq + 1..].clone() } else {
+            let next = argv.get_cloned(i) ?? "-"
+            if next.starts_with("-") && py.float(next) is .None { fail tighten_usage("argument $flag: expected one argument") }
+            i += 1
+            next
+        }
+        if flag == "--hold" { holds.push(value); continue }
+        let .Some(x) = py.float(value) else { fail tighten_usage("argument $flag: invalid float value: ${py.quoted(value)}") }
+        match flag { "--keep" => { keep.pause = x }, "--lead" => { keep.lead = x }, "--tail" => { keep.tail = x }, _ => { keep.quiet = x } }
+    }
+    if words.is_empty() { fail tighten_usage("the following arguments are required: take, out") }
+    if words.len() == 1 { fail tighten_usage("the following arguments are required: out") }
+    if !(keep.pause > 0.0 && keep.pause <= 1.0) { fail refused("--keep is the pause left in each gap, in seconds: more than 0 and at most 1") }
+    Asked { pieces: [piece_of(w) for w in words[..words.len() - 1]], out: py.path(words[words.len() - 1]), keep, holds }
+}
+
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } {
+    if (try std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path))) is .Ok(s) { s.kind == .File } else { false }
+}
+
+/// Whether both name one file; Windows does not tell capitals apart.
+priv fn same_file(a: str, b: str) -> bool needs { std.sys.Fs } {
+    std.text.lower(js.path.absolute(a) ?? a) == std.text.lower(js.path.absolute(b) ?? b)
+}
+
+priv fn stem(path: str) -> str {
+    let name = js.path.name(path)
+    if (try name.rfind(".")) is .Ok(at) { if at > 0 { return name[..at].clone() } }
+    name
+}
+
+/// `VOICE_FFMPEG_TIMEOUT_S`, or two minutes.
+priv fn decode_limit() -> u64 needs { std.sys.Env } {
+    let asked = py.float(std.sys.Env.var("VOICE_FFMPEG_TIMEOUT_S") ?? "") ?? 0.0
+    if asked.is_finite() && asked > 0.0 { std.num.max(1, asked.ceil().to_u64()) } else { 120 }
+}
+
+priv fn load(path: str) -> Vec<f32> needs { std.sys.Clock, std.sys.Env, std.sys.Process } fails { args.Halt } {
+    try { ffmpeg.decode(path, .Some(1), .Some(48000), decode_limit())? } catch {
+        f => match f.how {
+            .Late(seconds) => fail refused("ffmpeg timed out reading $path after ${seconds}s"),
+            .Exit(_) => fail refused("ffmpeg could not read $path: ${f.said.trim()}"),
+            .NotStarted(_) => fail refused(f.text()),
+        },
+    }
+}
+
+priv fn timings_beside(take: str) -> Timings needs { std.sys.Fs } fails { args.Halt } {
+    let path = "$take.words.json"
+    if !is_there(path) { fail refused("no word timings $path: bun run voice:align ${js.path.posix(take)} writes them") }
+    read_timings(path)?
+}
+
+/// Writes a take and its timings, each whole or not at all.
+priv fn write_take(path: str, x: Vec<f32>, sheet: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let folder = js.path.parent(js.path.absolute(path) ?? path)
+    let staged = js.path.resolve(folder, ".${js.path.name(path)}.${std.sys.Process.pid()}.part")
+    try {
+        let text = py.dumps(sheet, py.Json { ascii: false })?
+        std.sys.Fs.make_dir_all(folder)?
+        std.sys.Fs.write_atomic(staged, samples.encode_wav16(samples.Sound { rate: 48000, channels: 1, data: x.clone() }))?
+        files.rename(staged, path)?
+        files.write("$path.words.json", text)?
+    } catch {
+        std.sys.IoError { kind, path: at } => { files.remove_quiet(staged); fail args.Halt { code: 1, err: "$at: ${kind.message()}\n" } },
+        std.json.Bad { .. } => fail refused("$path.words.json would nest too deep"),
+    }
+}
+
+/// The pieces end to end, written beside `out`; answers that file.
+priv fn join_pieces(pieces: Vec<Piece>, out: str) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let joined = py.path("${js.path.parent(js.path.posix(out))}/${stem(out)}.joined.wav")
+    let sound: Vec<f32> = []
+    let words: Vec<Word> = []
+    let from: f64 = 0.0
+    for index in 0..pieces.len() {
+        let p = pieces[index].clone()
+        let src = py.path(p.file)
+        if !is_there(src) { fail refused("no take $src") }
+        if same_file(src, out) || same_file(src, joined) { fail refused("$src is also written by this run: name another output so the original is kept") }
+        let take = timings_beside(src)?.words
+        let count = take.len()
+        let (i, j) = p.range ?? (0, std.num.max(count, 1) - 1)
+        if i > j || j >= count { fail refused("${p.typed}: ${js.path.name(src)}.words.json has words 0-${count.to_i64() - 1}, give <first>-<last> inside them") }
+        let x = load(src)?
+        let start = if i == 0 { 0.0 } else { trough(x, take[i - 1].to.at, take[i].from.at) }
+        let end = if j == count - 1 { x.len().to_f64() / RATE } else { trough(x, take[j].to.at, take[j + 1].from.at) }
+        let (a, b) = (std.num.min(x.len(), (start * RATE).to_u64()), std.num.min(x.len(), (end * RATE).to_u64()))
+        let piece = x[a..std.num.max(a, b)].to_vec()
+        if index > 0 { fade_in(mut piece) }
+        if index + 1 < pieces.len() { fade_out(mut piece) }
+        for k in i..=j {
+            let w = take[k].clone()
+            words.push(w.moved(thousandths(w.from.at - start + from), thousandths(w.to.at - start + from)))
+        }
+        from += piece.len().to_f64() / RATE
+        sound.append_move(piece)
+    }
+    let sheet = std.json.object()
+    sheet.push("text", std.json.Value.Str { value: std.text.join([w.said.clone() for w in words], " ") })
+    sheet.push("dur", py.real(py.round(sound.len().to_f64() / RATE, 2)))
+    sheet.push("words", rows_of(words))
+    write_take(joined, sound, sheet.finish())?
+    say("joined ${pieces.len()} pieces into $joined")
+    joined
+}
+
+/// A word without its capitals and punctuation, as `--hold` compares it.
+priv fn plain(word: str) -> str {
+    let out = ""
+    for c in std.text.lower(word).chars() {
+        let is_kept = c == '\'' || std.text.is_alphanumeric(std.text.Char(c))
+        if is_kept { out.push_char(std.text.Char(c)) }
+    }
+    out
+}
+
+/// The pause after each word that `--hold` names; the last word has none.
+priv fn holds_of(asked: Vec<str>, words: [Word], timings: str) -> Vec<Option<f64>> fails { args.Halt } {
+    let holds: Vec<Option<f64>> = Vec.filled(words.len(), .None)
+    for item in asked {
+        let eq = item.find("=") ?? item.len()
+        let name = item[..eq].clone()
+        let hash = name.find("#") ?? name.len()
+        let pause = py.float(if eq < item.len() { item[eq + 1..].clone() } else { "" })
+        let nth_text = if hash < name.len() { name[hash + 1..].trim().clone() } else { "" }
+        let nth: Option<i64> = if nth_text.is_empty() { Option<i64>.None } else { try std.num.parse_i64(nth_text) }
+        if pause is .None || (!nth_text.is_empty() && nth is .None) {
+            fail refused("--hold $item: write it as <word>=<seconds> or <word>#<n>=<seconds>, e.g. --hold crime=0.15")
+        }
+        let wanted = pause ?? 0.0
+        if !(wanted > 0.0 && wanted <= 1.0) { fail refused("--hold $item: the pause is in seconds, more than 0 and at most 1") }
+        let key = plain(name[..hash].clone())
+        let said: Vec<u64> = [i for i in 0..std.num.max(words.len(), 1) - 1 if plain(words[i].said) == key]
+        if nth is .Some(n) { said = [said[i] for i in 0..said.len() if i.to_i64() == n - 1] }
+        if said.is_empty() { fail refused("--hold $item: $timings has no such word with a pause after it") }
+        for i in said { holds[i] = .Some(wanted) }
+    }
+    holds
+}
+
+priv fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$line\n") ?? () }
+
+/// `voice:tighten` with these words.
+pub fn tighten(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let asked = asked_of(argv)?
+    let out = asked.out.clone()
+    let is_stitched = asked.pieces.len() > 1 || asked.pieces[0].range.is_some()
+    let src = if is_stitched { join_pieces(asked.pieces, out)? } else { py.path(asked.pieces[0].file) }
+    if !is_there(src) { fail refused("no take $src") }
+    if same_file(src, out) { fail refused("$out is the input: write the tightened take to another file so the original is kept") }
+    let take = timings_beside(src)?
+    let holds = holds_of(asked.holds, take.words, "${js.path.name(src)}.words.json")?
+    let x = load(src)?
+    let cuts = find_cuts(x, take.words, asked.keep, holds)
+    let y = splice(x, cuts)
+    let (before, after) = (x.len().to_f64() / RATE, y.len().to_f64() / RATE)
+    write_take(out, y, take.with(moved_words(take.words, cuts), after))?
+    let taken: Vec<f64> = [c.to - c.from for c in cuts]
+    say("wrote $out and $out.words.json: ${py.fixed(before, 2)} s -> ${py.fixed(after, 2)} s, ${cuts.len()} pauses cut to ${py.number(asked.keep.pause)} s (${py.fixed(py.sum(taken), 2)} s taken out), speed and pitch untouched")
+    for c in cuts { say("  ${c.before} | ${c.after}  -${py.fixed(c.to - c.from, 2)} s") }
+    say("next: put {\"id\": \"${stem(out)}\"} in src/edit.json takes, then bun run voice:assemble: its next: line says how the picture follows")
+}
+
+priv fn test_take(path: str, words: [(str, f64, f64)], seconds: f64) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let spans: Vec<(f64, f64)> = [(w.1, w.2) for w in words]
+    let rows: Vec<Word> = [test_word(w.0, w.1, w.2) for w in words]
+    let sheet = std.json.object()
+    sheet.push("words", rows_of(rows))
+    write_take(path, test_speech(spans, seconds), sheet.finish())?
+}
+
+priv fn why_refused(argv: Vec<str>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    if (try tighten(argv)) is .Err(h) { assert h.code == 2; h.err.clone() } else { "" }
+}
+
+test "what cannot be done is refused with the way out" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("tighten-")?
+        defer dir.close_quiet()
+        let (raw, out) = ("${dir.path()}/raw.wav", "${dir.path()}/tight.wav")
+        test_take(raw, [("one", 0.0, 0.5), ("two", 1.0, 1.5)], 1.5)?
+        assert why_refused([raw.clone(), out.clone(), "--hold", "crime=0.15"]).contains("crime")
+        assert why_refused([raw.clone(), raw.clone()]).contains("original")
+        assert why_refused(["$raw:0-5", out.clone()]).contains("words 0-1")
+        assert why_refused(["$raw:0-0", "$raw:1-1", raw.clone()]).contains("original")
+        assert why_refused([raw.clone()]).contains("the following arguments are required: out")
+        files.remove_quiet("$raw.words.json")
+        assert why_refused([raw.clone(), out.clone()]).contains("voice:align")
+    }
+}
+
+test "ranges of several takes are joined in order, each cut inside the pause beside it" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("tighten-")?
+        defer dir.close_quiet()
+        let (a, b, out) = ("${dir.path()}/a.wav", "${dir.path()}/b.wav", "${dir.path()}/new/out.wav")
+        test_take(a, [("first", 0.0, 0.5), ("wrong", 1.0, 2.2)], 2.2)?
+        test_take(b, [("bad", 0.0, 0.7), ("second", 1.2, 1.5)], 1.5)?
+        tighten(["$a:0-0", "--keep", "1", "$b:1-1", out.clone(), "--lead", "0"])?
+        let made = read_timings("$out.words.json")?
+        assert made.words.len() == 2 && made.words[0].said == "first" && made.words[1].said == "second"
+        let (end, start) = (made.words[0].to.at, made.words[1].from.at)
+        assert start - end > 0.0 && start - end < 1.0
+        assert near(made.words[1].to.at - start, 0.3, 0.002)
+        let x = load(out)?
+        assert near(x.len().to_f64() / RATE, made.words[1].to.at, 0.03)
+        assert samples.peak(x[((end + 0.02) * RATE).to_u64()..((start - 0.02) * RATE).to_u64()]) == 0.0
+        assert samples.peak(x[((start + 0.05) * RATE).to_u64()..]) > 0.3
+        assert js.json.get(made.sheet, "dur").as_f64() == Option.Some(py.round(x.len().to_f64() / RATE, 2))
+    }
+}
+
+test "a range used twice fades out where it is first used" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("tighten-")?
+        defer dir.close_quiet()
+        let raw = "${dir.path()}/raw.wav"
+        test_take(raw, [("again", 0.0, 1.0)], 1.001)?
+        tighten(["$raw:0-0", "$raw:0-0", "${dir.path()}/out.wav"])?
+        let x = load("${dir.path()}/out.joined.wav")?
+        assert x.len() == 2 * 48047 && x[48046].abs() < 0.03 && x[48047].abs() < 0.03
+    }
+}
+
+test "a held word may be named by its turn" {
+    let words: Vec<Word> = [test_word("list.", 0.0, 1.0), test_word("list,", 1.6, 2.6), test_word("end", 3.2, 4.2)]
+    let holds = holds_of(["list#2=0.2"], words, "x")?
+    assert holds[0] is .None && holds[1] == Option.Some(0.2) && holds[2] is .None
+    assert holds_of(["LIST=0.1"], words, "x")?[0] == Option.Some(0.1)
+    assert (try holds_of(["end=0.1"], words, "x")) is .Err(_) && (try holds_of(["list=x"], words, "x")) is .Err(_)
+}

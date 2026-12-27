@@ -1,0 +1,11 @@
+/// What a command says to, and learns from, the film's Studio: a line about its work, and which render a video is.
+Package {
+    name: "studio"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../args" } },
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "proc", source: .Path { path: "../proc" }, allow_ffi: true },
+        Dep { name: "repo", source: .Path { path: "../repo" } },
+    ]
+}

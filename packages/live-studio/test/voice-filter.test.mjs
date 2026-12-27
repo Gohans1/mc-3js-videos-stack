@@ -4,9 +4,9 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { bloodProgram } from "../src/blood-program.mjs";
 
-const PROCESS = fileURLToPath(new URL("../../../scripts/sound/process.py", import.meta.url));
+const SOUND = bloodProgram("sound");
 
 test("voice filters preserve timing, reject out-of-band sound and blend with the original", () => {
   const dir = mkdtempSync(join(tmpdir(), "studio-voice-"));
@@ -30,8 +30,8 @@ test("voice filters preserve timing, reject out-of-band sound and blend with the
     ]);
     const render = (voiceFilter, voiceStrength = 100) => {
       run(
-        "python",
-        [PROCESS, source, output],
+        SOUND,
+        ["process", source, output],
         JSON.stringify({ start: 0.25, duration: 1, voiceFilter, voiceStrength }),
       );
       run("ffmpeg", ["-v", "error", "-y", "-i", output, "-ac", "1", "-f", "f32le", "samples.raw"]);

@@ -31,12 +31,26 @@ pub fn rename(from: str, to: str) needs { std.sys.Clock, std.sys.Fs } fails { st
 /// which is why this is not `std.sys.Fs.write_durable`.
 pub fn write(path: str, text: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
     let target = js.path.absolute(path)?
-    let dir = js.path.parent(target)
-    std.sys.Fs.make_dir_all(dir)?
-    let salt = try { hex(4)? } catch { std.os.Errno { code } => fail std.sys.io_of(code, path) }
-    let staged = js.path.resolve(dir, ".${js.path.name(target)}.tmp.${std.sys.Process.pid()}.1.$salt")
+    let staged = stage(target)?
     errdefer remove_quiet(staged)
     create(staged, text)?
+    rename(staged, target)?
+}
+
+/// A new name beside `target`, whose folder is made.
+priv fn stage(target: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let dir = js.path.parent(target)
+    std.sys.Fs.make_dir_all(dir)?
+    let salt = try { hex(4)? } catch { std.os.Errno { code } => fail std.sys.io_of(code, target) }
+    js.path.resolve(dir, ".${js.path.name(target)}.tmp.${std.sys.Process.pid()}.1.$salt")
+}
+
+/// Copies a file into place whole, as `write` does.
+pub fn copy(from: str, to: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let target = js.path.absolute(to)?
+    let staged = stage(target)?
+    errdefer remove_quiet(staged)
+    let _ = std.sys.Fs.copy_file(from, staged)?
     rename(staged, target)?
 }
 

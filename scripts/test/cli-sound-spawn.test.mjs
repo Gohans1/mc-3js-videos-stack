@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -62,46 +62,6 @@ class FirstStartFails(real):
 
 subprocess.Popen = FirstStartFails
 `;
-
-const FLAKY = `${SHIM_FAILS_FIRST}mix = os.path.join(sys.argv[1], "mix.py")
-sys.argv = [mix, "renders/draft_video.mp4"]
-try:
-    runpy.run_path(mix, run_name="__main__")
-finally:
-    print("failed", sum("-show_packets" in args for args in failed), file=sys.stderr)
-`;
-
-test("a mix onto a video gets through every command's first start failing", { timeout: 300_000 }, (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "sound-spawn-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  mkdirSync(join(dir, "src/timeline"), { recursive: true });
-  mkdirSync(join(dir, "renders"));
-  mkdirSync(join(dir, "sound/sfx"), { recursive: true });
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { sfx: "sound/sfx" } }));
-  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 1 }));
-  writeFileSync(
-    join(dir, "src/timeline/audio.json"),
-    JSON.stringify({ beds: [], sfx: [{ name: "hit", at: 0.2, gain: -6 }] }),
-  );
-  for (const [source, out] of [
-    ["sine=frequency=880:duration=0.4", "sound/sfx/hit.wav"],
-    ["testsrc=s=64x64:r=24:d=1", "renders/draft_video.mp4"],
-  ]) {
-    const made = spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", source, join(dir, out)], {
-      encoding: "utf8",
-      timeout: 60_000,
-    });
-    assert.equal(made.status, 0, made.stderr);
-  }
-  const run = spawnSync("python", ["-c", FLAKY, SOUND], {
-    cwd: dir,
-    encoding: "utf8",
-    timeout: 240_000,
-  });
-  assert.equal(run.status, 0, run.stderr);
-  assert.ok(existsSync(join(dir, "renders/draft.mp4")), run.stderr);
-  assert.match(run.stderr, /^failed [1-9]/m, "the picture check's packet listing failed once too");
-});
 
 test("the timestamp decode is tried once more when the shim could not start it", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "sound-spawn-"));

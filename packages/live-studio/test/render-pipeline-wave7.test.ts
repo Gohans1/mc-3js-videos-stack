@@ -400,8 +400,7 @@ describe("Wave-7 server & child-process fixes (#232-4, #232-5)", () => {
       const pending = renderAudio(
         src,
         { tag: "wave7-kill-test" },
-        python,
-        { scriptPath: slowScript },
+        { command: [python, slowScript] },
       );
 
       await waitForPath(readyFile, true);

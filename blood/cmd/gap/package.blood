@@ -1,0 +1,12 @@
+/// `mc gap`: keeps what a command could not do, and what was done instead.
+Package {
+    name: "gap"
+    entry: "gap.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "film", source: .Path { path: "../../lib/film" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+    ]
+}

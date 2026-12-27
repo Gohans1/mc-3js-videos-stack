@@ -1127,7 +1127,7 @@ const play = (
   const offset = c.start + u0 - sliceStart;
   const useLoop = c.loop && sliceFull;
   if (!useLoop && (offset < -1e-4 || offset >= s.buf.duration)) return null;
-  // mix.py's aformat makes a mono file stereo the ffmpeg way, the center at -3 dB in each side; Web Audio copies it at full level
+  // the mix's aformat makes a mono file stereo the ffmpeg way, the center at -3 dB in each side; Web Audio copies it at full level
   const head = ctx.createGain(),
     gain = ctx.createGain(),
     lin = s.buf.numberOfChannels === 1 ? Math.SQRT1_2 : 1;

@@ -1,0 +1,157 @@
+/// The tools of `scripts/media/tools.json`: where each lives, what it needs and whether it is there.
+namespace media
+
+/// A tool's row, and its folder of binaries, models and Python packages.
+pub struct Tool { id: str, about: std.json.Value, home: str }
+
+pub fn Tool.text(t: Tool, key: str) -> str { text(t.about, key) }
+pub fn Tool.packages(t: Tool) -> Vec<str> { js.json.strs(js.json.get(t.about, "packages")) }
+pub fn Tool.at(t: Tool, path: str) -> str { js.path.resolve(t.home, path) }
+pub fn Tool.python(t: Tool) -> str { t.at("env/Scripts/python.exe") }
+pub fn Tool.models(t: Tool) -> str { t.at("models") }
+
+/// What the user named, else the tool's own; `None` when it has none.
+pub fn Tool.weights(t: Tool, given: Option<str>, key: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    if given is .Some(path) { return .Some(js.path.absolute(path)?) }
+    if js.json.str(t.about, key) is .Some(own) { .Some(t.at(own)) } else { .None }
+}
+
+const BUNDLED: str = "{\"id\":\"ffmpeg\",\"name\":\"ffmpeg-skill\",\"version\":\"3.10.1\",\"codeLicense\":\"MIT\",\"summary\":\"Bundled optional footage finishing/QC tools; media ffmpeg list and contract for native arguments.\",\"source\":\"https://github.com/kajisho5/ffmpeg-skill/tree/v3.10.1\"}"
+
+priv const GROUPS: [(str, str); 3] = [
+    ("Audio", "separate beat locate vad ced denoise effects melody midi tts fingerprint caption foley metadata"),
+    ("Visual", "ocr vision tapir track camera"),
+    ("Finish", "ffmpeg qc timeline"),
+]
+
+/// The folder of all tools: `MC_MEDIA_HOME`, or the vault's `tools/media`.
+priv fn media_home(root: str) -> str needs { std.sys.Env } {
+    let own = (std.sys.Env.var("MC_MEDIA_HOME") ?? "").trim().clone()
+    if !own.is_empty() { return js.path.resolve(root, own) }
+    let vault = (std.sys.Env.var("MC_VAULT_ROOT") ?? "").trim().clone()
+    js.path.resolve(js.path.resolve(root, if vault.is_empty() { "vault" } else { vault }), "tools/media")
+}
+
+priv fn root_folder() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } { try { repo.root()? } catch { m => fail Fault { why: m.text() } } }
+
+priv fn all_tools(root: str) -> Vec<Tool> needs { std.sys.Env, std.sys.Fs } fails { Fault } {
+    let home = media_home(root)
+    [Tool { id: id.clone(), about: about.clone(), home: js.path.resolve(home, id) } for (id, about) in js.json.entries(read_json(js.path.resolve(root, "scripts/media/tools.json"))?)]
+}
+
+priv fn Doc.is_ready(d: Doc) -> bool { js.json.truthy(js.json.get(d.v, "installed")) }
+
+priv fn add_group(mut lines: Vec<str>, label: str, names: Vec<str>) {
+    let shown: Vec<str> = [match id { "ffmpeg" => "ffmpeg (ffmpeg list / schema <tool>)", "qc" => "qc (--contract)", "timeline" => "timeline (OTIO)", _ => id.clone() } for id in names]
+    if !shown.is_empty() { lines.push("  ${js.text.pad_end("$label:", 9)}${std.text.join(shown, ", ")}") }
+}
+
+/// The lines of the help that name every tool.
+priv fn tool_lines(tools: Vec<Tool>) -> str {
+    let ids: Vec<str> = [t.id.clone() for t in tools]
+    ids.push("ffmpeg")
+    let lines: Vec<str> = []
+    let grouped: Vec<str> = []
+    for (label, names) in GROUPS {
+        add_group(mut lines, label, [id.clone() for id in names.split(" ") if ids.contains(id)])
+        grouped.append_move(names.split(" "))
+    }
+    add_group(mut lines, "Other", [id.clone() for id in ids if !grouped.contains(id)])
+    std.text.join(lines, "\n")
+}
+
+/// Whether each program starts, and the first line it says about itself.
+priv fn versions_of(programs: Vec<str>) -> (std.json.Value, bool) needs { std.sys.Clock, std.sys.Process } {
+    let is_all = true
+    let out: Vec<(str, std.json.Value)> = []
+    for program in programs {
+        let said = try { Option<str>.Some(std.text.from_utf8_lossy(ffmpeg.run(program, [if program == "python" { "--version" } else { "-version" }], 10)?.out)) } catch { _ => Option<str>.None }
+        if said.is_none() { is_all = false }
+        out.push((program.clone(), object([("available", .Bool(said.is_some())), ("version", some_str(if said is .Some(s) { [l.clone() for l in s.lines()].get_cloned(0) } else { .None }))])))
+    }
+    (object(out), is_all)
+}
+
+/// Whether setup put every pinned file of a program there, by its receipt and the files' sizes.
+priv fn is_whole(t: Tool) -> bool needs { std.sys.Fs } {
+    let receipt = read_json(t.at("installed.json")) ?? return false
+    if text(receipt, "status") != "completed" { return false }
+    let needed: Vec<str> = [t.text(key) for key in ["binary", "defaultModel", "defaultProjector", "defaultSoundfont"] if !t.text(key).is_empty()]
+    needed.append_move(js.json.strs(js.json.get(t.about, "requiredFiles")))
+    if !needed.all({ path => files.is_file(t.at(path)) }) { return false }
+    let kept = js.json.list(js.json.get(receipt, "assets"))
+    js.json.list(js.json.get(t.about, "assets")).all { asset =>
+        let size = (std.sys.Fs.stat(t.at(text(asset, "path"))) ?? return false).len
+        js.json.whole(asset, "size") == Option.Some(size) && kept.any { k => text(k, "path") == text(asset, "path") && text(k, "sha256") == text(asset, "sha256") && js.json.truthy(js.json.get(k, "verified")) }
+    }
+}
+
+/// `beat-this` of `beat-this==1.1.0`, `tapnet` of `tapnet[torch] @ git+...`.
+priv fn package_name(package: str) -> str {
+    for i in 0..package.len() {
+        let c = package.byte(i)
+        if !(std.text.is_ascii_alnum(c) || c == '_' || c == '.' || c == '-') { return package[..i].clone() }
+    }
+    package.clone()
+}
+
+const VERSIONS: str = "import importlib.metadata as m,sys,json; print(json.dumps({p:m.version(p) for p in sys.argv[1:]}))"
+
+/// The installed version of each package in the tool's own Python.
+priv fn package_versions(t: Tool, packages: Vec<str>) -> std.json.Value needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    let words: Vec<str> = ["-c", VERSIONS]
+    for p in packages { words.push(package_name(p)) }
+    std.json.Value.parse(std.text.from_utf8_lossy(ffmpeg.run(t.python(), words, 10)?.out)) ?? std.json.Value.Null
+}
+
+/// What `media list` and `media doctor` say about a tool.
+priv fn described(t: Tool, is_checked: bool) -> Doc needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    let d = Doc.of([("id", .Str(t.id.clone()))])
+    for (key, value) in js.json.entries(t.about) { d.set(key, value) }
+    let runtime = js.json.strs(js.json.get(t.about, "runtime"))
+    let has_binary = !t.text("binary").is_empty()
+    if runtime.is_empty() { if has_binary { d.set("binaryPath", .Str(t.at(t.text("binary")))) } else { d.set("pythonPath", .Str(t.python())) } }
+    if !is_checked { return d }
+    d.set("installed", .Bool(false))
+    if !runtime.is_empty() {
+        let (about, is_ready) = versions_of(runtime)
+        d.set("runtime", about)
+        d.set("installed", .Bool(is_ready))
+    } else if has_binary {
+        d.set("installed", .Bool(is_whole(t)))
+        d.set("version", js.json.get(t.about, "version"))
+    } else if files.exists(t.python()) {
+        try {
+            let found = package_versions(t, t.packages())?
+            d.set("installed", .Bool(true))
+            d.set("versions", found)
+        } catch { f => d.set("error", .Str(if f.said.trim().is_empty() { f.text() } else { f.said.trim().clone() })) }
+    }
+    d
+}
+
+/// `media list` and `media doctor`; whether every tool asked for is ready.
+priv fn catalogue(tools: Vec<Tool>, asked: Option<str>, is_checked: bool, is_json: bool) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let rows: Vec<Doc> = [described(t, is_checked) for t in tools if asked.is_none() || asked == Option.Some(t.id.clone())]
+    if asked.is_none() || asked == Option.Some("ffmpeg") {
+        let own = Doc { v: std.json.Value.parse(BUNDLED) ?? .Null }
+        if is_checked {
+            let (about, is_ready) = versions_of(["python", "ffmpeg", "ffprobe"])
+            own.set("runtime", about)
+            own.set("installed", .Bool(is_ready))
+        }
+        rows.push(own)
+    }
+    if is_json { say(js.stringify(row([d.v.clone() for d in rows]), 2) ?? "[]") } else {
+        for d in rows {
+            let state = if !is_checked { "" } else if !d.is_ready() { " (needs setup)" } else if text(d.v, "id") == "ffmpeg" { " (runtime ready; media ffmpeg doctor for capabilities)" } else if js.json.str(d.v, "binary").is_some() { " (setup complete; run tool to verify runtime)" } else { " (packages ready; model availability is separate)" }
+            say("${text(d.v, "id")}: ${text(d.v, "name")} \u{2014} ${text(d.v, "summary")}$state\n  ${text(d.v, "source")}")
+        }
+    }
+    !is_checked || rows.all { d => d.is_ready() }
+}
+
+test "names and the help's lines" {
+    assert package_name("tapnet[torch] @ git+https://x") == "tapnet" && package_name("rfdetr==1.12.1") == "rfdetr" && package_name("numpy") == "numpy"
+    assert tool_lines([Tool { id: id.clone(), about: .Null, home: "" } for id in ["ocr", "qc", "new"]]) == "  Visual:  ocr\n  Finish:  ffmpeg (ffmpeg list / schema <tool>), qc (--contract)\n  Other:   new"
+}

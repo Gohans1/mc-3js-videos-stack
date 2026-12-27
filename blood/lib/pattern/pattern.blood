@@ -1,0 +1,212 @@
+/// Finding an expression in a text, by trying its ways in order as JavaScript does.
+namespace pattern
+
+const NOWHERE: u64 = std.u64.MAX
+
+@derive(Copy)
+priv enum Op {
+    /// One byte of the set `tables[at]`; `is_letter` takes the rest of a letter that is not ASCII too.
+    One { at: u64, is_letter: bool }
+    /// Goes on at each of the ways that can start with the next byte; `at` is the first of 257 masks in `masks`.
+    Choose { at: u64, targets: u64 }
+    /// `first`, else `second`.
+    Either { first: u64, second: u64 }
+    Jump { to: u64 }
+    Start
+    End
+    Look { is_behind: bool, is_not: bool, then: u64 }
+    Done
+}
+
+pub struct Pattern {
+    priv ops: Vec<Op>
+    priv sets: Vec<Vec<bool>>
+    priv masks: Vec<u64>
+    priv targets: Vec<u64>
+    /// The bytes a match can start with; `[256]` is the end of the text.
+    priv starts: Vec<bool>
+    /// It can only match at the start of the text.
+    priv is_fixed: bool
+}
+
+/// What `ways` can start with, and at 256 whether they can be passed without taking anything.
+priv fn starts_of(way: Vec<Piece>) -> Vec<bool> {
+    let out: Vec<bool> = Vec.filled(257, false)
+    for piece in way {
+        let can_pass = piece.is_optional
+        match piece.node {
+            .One(of) => for i in 0..256 { if of.is_in[i] { out[i] = true } },
+            .Group(ways) => for w in ways {
+                let own = starts_of(w)
+                for i in 0..256 { if own[i] { out[i] = true } }
+                if own[256] { can_pass = true }
+            },
+            _ => can_pass = true,
+        }
+        if !can_pass { return out }
+    }
+    Vec.filled(257, true)
+}
+
+priv fn Pattern.ways(mut p: Pattern, ways: Vec<Vec<Piece>>) fails { Bad } {
+    if ways.len() == 1 { return p.way(ways[0])? }
+    if ways.len() > 64 { fail Bad { why: "more than 64 ways in one group" } }
+    let (first_mask, first_target) = (p.masks.len(), p.targets.len())
+    for _ in 0..257 { p.masks.push(0) }
+    for _ in 0..ways.len() { p.targets.push(0) }
+    p.ops.push(.Choose { at: first_mask, targets: first_target })
+    let ends: Vec<u64> = []
+    for i in 0..ways.len() {
+        let own = starts_of(ways[i])
+        for c in 0..257 { if own[c] { p.masks[first_mask + c] |= 1 << i } }
+        p.targets[first_target + i] = p.ops.len()
+        p.way(ways[i])?
+        ends.push(p.ops.len())
+        p.ops.push(.Done)
+    }
+    for at in ends { p.ops[at] = .Jump { to: p.ops.len() } }
+}
+
+priv fn Pattern.way(mut p: Pattern, way: Vec<Piece>) fails { Bad } {
+    for piece in way {
+        let from = p.ops.len()
+        if piece.is_optional { p.ops.push(.Done) }
+        let body = p.ops.len()
+        match piece.node {
+            .One(of) => {
+                p.ops.push(.One { at: p.sets.len(), is_letter: of.is_whole_letter })
+                p.sets.push(of.is_in.clone())
+            },
+            .Start => p.ops.push(.Start),
+            .End => p.ops.push(.End),
+            .Group(ways) => {
+                if piece.is_repeated && ways.any({ w => starts_of(w)[256] }) { fail Bad { why: "a repeated group can be empty" } }
+                p.ways(ways)?
+            },
+            .Look { is_behind, is_not, ways } => {
+                let at = p.ops.len()
+                p.ops.push(.Done)
+                p.ways(ways)?
+                p.ops.push(.Done)
+                p.ops[at] = .Look { is_behind, is_not, then: p.ops.len() }
+            },
+        }
+        if piece.is_repeated { p.ops.push(if piece.is_optional { .Jump { to: from } } else { .Either { first: body, second: p.ops.len() + 1 } }) }
+        if piece.is_optional { p.ops[from] = .Either { first: body, second: p.ops.len() } }
+    }
+}
+
+/// Reads an expression.
+pub fn of(text: str) -> Pattern fails { Bad } {
+    let ways = read(text)?
+    let starts: Vec<bool> = Vec.filled(257, false)
+    let is_fixed = true
+    for way in ways {
+        let own = starts_of(way)
+        for i in 0..257 { if own[i] { starts[i] = true } }
+        is_fixed = is_fixed && !way.is_empty() && way[0].node is .Start && !way[0].is_optional
+    }
+    let p = Pattern { ops: [], sets: [], masks: [], targets: [], starts, is_fixed }
+    p.ways(ways)?
+    p.ops.push(.Done)
+    p
+}
+
+/// Where a match that starts at `from` ends. `goal` asks for one that ends there.
+priv fn walk(p: Pattern, text: str, op: u64, from: u64, goal: u64) -> u64 {
+    let (pc, at) = (op, from)
+    loop {
+        match p.ops[pc] {
+            .One { at: set, is_letter } => {
+                if at >= text.len() || !p.sets[set][text.byte(at).to_u64()] { return NOWHERE }
+                let c = text.byte(at)
+                at += 1
+                if is_letter && c >= 0xc0 { while at < text.len() && (text.byte(at) & 0xc0) == 0x80 { at += 1 } }
+                pc += 1
+            },
+            .Choose { at: masks, targets } => {
+                let left = p.masks[masks + (if at < text.len() { text.byte(at).to_u64() } else { 256 })]
+                if left == 0 { return NOWHERE }
+                while (left & (left - 1)) != 0 {
+                    let end = walk(p, text, p.targets[targets + left.trailing_zeros()], at, goal)
+                    if end != NOWHERE { return end }
+                    left &= left - 1
+                }
+                pc = p.targets[targets + left.trailing_zeros()]
+            },
+            .Either { first, second } => {
+                let end = walk(p, text, first, at, goal)
+                if end != NOWHERE { return end }
+                pc = second
+            },
+            .Jump { to } => pc = to,
+            .Start => { if at != 0 { return NOWHERE }; pc += 1 },
+            .End => { if at != text.len() { return NOWHERE }; pc += 1 },
+            .Look { is_behind, is_not, then } => {
+                let is_there = false
+                if is_behind {
+                    let start = at
+                    loop {
+                        if walk(p, text, pc + 1, start, at) != NOWHERE { is_there = true; break }
+                        if start == 0 { break }
+                        start -= 1
+                    }
+                } else { is_there = walk(p, text, pc + 1, at, NOWHERE) != NOWHERE }
+                if is_there == is_not { return NOWHERE }
+                pc = then
+            },
+            .Done => return if goal != NOWHERE && at != goal { NOWHERE } else { at },
+        }
+    }
+}
+
+/// The first match at or after `from`, as its start and end.
+pub fn Pattern.find(p: Pattern, text: str, from: u64 = 0) -> Option<(u64, u64)> {
+    let last = if p.is_fixed { 0 } else { text.len() }
+    let at = from
+    while at <= last {
+        let next = if at < text.len() { text.byte(at) } else { 0 }
+        let can_start = p.starts[if at < text.len() { next.to_u64() } else { 256 }] && (next & 0xc0) != 0x80
+        if can_start {
+            let end = walk(p, text, 0, at, NOWHERE)
+            if end != NOWHERE { return .Some((at, end)) }
+        }
+        at += 1
+    }
+    .None
+}
+
+pub fn Pattern.is_in(p: Pattern, text: str) -> bool { p.find(text).is_some() }
+
+/// `text` with every match that is not empty replaced.
+pub fn Pattern.replace(p: Pattern, text: str, by: str) -> str {
+    let out = ""
+    let (kept, at): (u64, u64) = (0, 0)
+    while p.find(text, at) is .Some((start, end)) {
+        // A match of nothing changes nothing.
+        if end == start { at = start + 1; continue }
+        out.push(text[kept..start])
+        out.push(by)
+        kept = end
+        at = end
+    }
+    out.push(text[kept..])
+    out
+}
+
+test "ways, repeats, classes and places" {
+    for (raw, text, want) in [
+        ("(^|/)Preview[^/]*$$", "Audio/Preview (1).ogg", true), ("(^|/)Preview[^/]*$$", "Audio/Preview/a.ogg", false), ("(^|/)(two|three)?[tT]one", "x/threeTone1", true)
+        ("(^|/)di(c)?e-", "a/die-1", true), ("^Female/[0-9]+[.]ogg$$", "Female/12.ogg", true), ("^Female/[0-9]+[.]ogg$$", "Female/.ogg", false), (".", "", false)
+        ("^(AMB|VEH(?!Door)|TRN)[A-Z]", "VEHDoor", false), ("^(AMB|VEH(?!Door)|TRN)[A-Z]", "VEHCar", true), ("(?i:(vinyl|needle).*scratch)", "Old VINYL big Scratch", true)
+        ("(?i:(?<!one[ _-]?)(?<![a-z])shots?(?![a-z]))", "one-shot", false), ("(?i:(?<!one[ _-]?)(?<![a-z])shots?(?![a-z]))", "Gun_Shots", true)
+        ("(?i:(?<!space )(?<![a-z])horns?(?![a-z]))", "space horn", false), ("a\\.b", "a.b", true), ("a\\.b", "axb", false), ("x\\d+y", "x12y", true), ("caf.s", "cafés", true)
+    ] { assert of(raw)?.is_in(text) == want }
+    for bad in ["(a", "a)", "[a", "*a", "a{2}", "\\b"] { assert (try of(bad)) is .Err(_) }
+}
+
+test "replacing takes the first way that fits, from the left" {
+    let drop = of("(?i:the[ _]?library[ _]?by[ _]?(mtc)?|(?<![a-z])(efx|int|96k|(mkh|cs)[0-9]+)(?![a-z]))")?
+    assert drop.replace("EFX INT Rope_cs12 interior", "-") == "- - Rope_- interior"
+    assert drop.replace("The Library by MTC hit", "") == " hit" && of("a|ab")?.replace("abab", ".") == ".b.b"
+}

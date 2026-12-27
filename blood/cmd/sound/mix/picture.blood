@@ -1,0 +1,93 @@
+/// The picture a mix goes onto: it must come out of the mux as it went in.
+namespace sound
+
+/// One picture track.
+@derive(std.Json)
+pub struct Track {
+    packets: str
+    /// A cover image, not a film.
+    attached: bool
+    times: Vec<f64>
+    end: f64
+}
+
+@derive(std.Json)
+pub struct Picture { tracks: Vec<Track>, end: f64 }
+
+/// The picture tracks of `path`; `decode` reads every picture of them too, which finds damage that packets hide.
+pub fn picture_of(path: str, decode: bool) -> Picture needs { std.sys.Clock, std.sys.Process } fails { Fault } {
+    let words: Vec<str> = ["-v", "error", "-select_streams", "v", "-count_packets"]
+    if decode { words.push("-count_frames") }
+    words.append_move(["-show_entries", "stream=index,nb_read_packets,nb_read_frames,duration,start_time:stream_disposition=attached_pic:format=start_time,format_name", "-of", "json", path.clone()])
+    let done = try { ffmpeg.run("ffprobe", words, if decode { 600 } else { 120 })? } catch { f => fail damaged(path, f.said) }
+    if !done.said.trim().is_empty() { fail damaged(path, done.said) }
+    let doc = std.json.Value.parse(std.text.from_utf8_lossy(done.out)) ?? std.json.Value.Null
+    let container = get(doc, "format")
+    let format = get(container, "format_name").as_str() ?? ""
+    let origin = seconds_at(container, "start_time") ?? 0.0
+    let out = Picture { tracks: [], end: 0.0 }
+    for stream in list_at(doc, "streams") {
+        let track = Track { packets: get(stream, "nb_read_packets").as_str() ?? "", attached: truthy(get(get(stream, "disposition"), "attached_pic")), times: [], end: 0.0 }
+        if !track.attached {
+            if decode && (get(stream, "nb_read_frames").as_str() ?? "0") == "0" { fail Fault { why: "$path: no decoded frames in a picture track; previous output kept" } }
+            let index = "${(num_at(stream, "index") ?? 0.0).to_u64()}"
+            let (seen, stop) = try {
+                let seen = pictures.shown(path, origin, index)?
+                let (_, stop) = pictures.picture_bounds(seen, seconds_at(stream, "start_time"), seconds_at(stream, "duration"), pictures.is_observed(format), origin)?
+                (seen, stop)
+            } catch { t => fail Fault { why: t.why } }
+            track.end = seen.end
+            track.times = seen.times.clone()
+            out.end = std.num.max(out.end, stop)
+        }
+        out.tracks.push(track)
+    }
+    if out.end <= 0.0 { fail Fault { why: "$path: no timed picture track; previous output kept" } }
+    out
+}
+
+/// A number ffprobe writes as text.
+priv fn seconds_at(v: std.json.Value, key: str) -> Option<f64> { py.float(get(v, key).as_str() ?? "") }
+
+priv fn damaged(path: str, said: str) -> Fault {
+    let all = said.trim()
+    Fault { why: "$path: picture check failed; previous output kept. ${all[std.text.floor_char_boundary(all, all.len() - std.num.min(all.len(), 500))..]}" }
+}
+
+priv fn stamp_text(path: str) -> str needs { std.sys.Fs } { try { let s = stamp_of(path)?; "${s.size}|${s.ns}" } catch { std.sys.IoError { .. } => "" } }
+
+/// `picture_of` with every picture decoded, kept for as long as the file and this program stay the same.
+pub fn checked_picture(path: str, replacing: str, mut cache: Cache) -> Picture needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault } {
+    let was = stamp_text(path)
+    let maker = try { cache.maker()? } catch { f => fail Fault { why: f.text() } }
+    let entry = "picture-${key([path.clone(), was.clone(), maker])}"
+    if cache.get(entry) is .Some(kept) { if (try std.json.decode<Picture>(std.text.from_utf8_lossy(kept))) is .Ok(p) { return p } }
+    std.sys.Stdio.eprintln("Checking picture before replacing $replacing (full decode; it may take several minutes) ...")
+    let found = picture_of(path, true)?
+    if stamp_text(path) == was { cache.put(entry, std.json.encode(found)) }
+    found
+}
+
+priv fn changed(what: str) -> Fault { Fault { why: "mux changed $what; previous output kept" } }
+
+/// Whether the mux copied every picture at its time.
+pub fn check_copied(before: Picture, after: Picture) fails { Fault } {
+    if before.tracks.len() != after.tracks.len() { fail changed("the number of picture tracks") }
+    for i in 0..before.tracks.len() {
+        let (a, b) = (before.tracks[i].clone(), after.tracks[i].clone())
+        if a.packets.is_empty() || a.packets != b.packets { fail changed("a picture packet count") }
+        if a.attached != b.attached { fail changed("a picture attachment") }
+        if a.attached { continue }
+        let is_same = a.times.len() == b.times.len() && (a.end - b.end).abs() <= 0.001
+        for k in 0..std.num.min(a.times.len(), b.times.len()) { if (a.times[k] - b.times[k]).abs() > 0.001 { is_same = false } }
+        if !is_same { fail changed("a picture's presentation timing") }
+    }
+}
+
+priv fn one_track(times: Vec<f64>, packets: str) -> Picture { Picture { tracks: [Track { packets: packets.clone(), attached: false, times: times.clone(), end: 1.0 }], end: 1.0 } }
+
+test "a mux that moves a picture is refused" {
+    assert (try check_copied(one_track([0.0, 0.5], "2"), one_track([0.0, 0.5004], "2"))) is .Ok(_)
+    if (try check_copied(one_track([0.0, 0.5], "2"), one_track([0.0, 0.6], "2"))) is .Err(f) { assert f.why == "mux changed a picture's presentation timing; previous output kept" } else { assert false }
+    if (try check_copied(one_track([0.0], "1"), one_track([0.0], "2"))) is .Err(f) { assert f.why == "mux changed a picture packet count; previous output kept" } else { assert false }
+}

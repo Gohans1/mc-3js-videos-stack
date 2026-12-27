@@ -1,0 +1,214 @@
+/// A film's sound as its files say it: `package.json`, the sound timeline, `src/edit.json`, the chosen options and where the
+/// recordings are.
+namespace sound
+
+const VOICE_FILE: str = "assets/public/agent/full_voice.wav"
+const NAMELESS: str = "bun run check names every fault"
+
+/// A stretch of film seconds.
+@derive(Copy)
+pub struct Span { from: f64, to: f64 }
+
+pub struct Score {
+    home: Home
+    /// `live-studio` in `package.json`.
+    config: std.json.Value
+    /// The sound timeline's path as `package.json` writes it.
+    sound_rel: str
+    /// The sound timeline. Rows of muted tracks are taken out when it is read, and choosing options rewrites it.
+    audio: std.json.Value
+    /// `src/edit.json`, or null.
+    edit: std.json.Value
+    choices: std.json.Value
+    choices_name: str
+    choices_stamp: Option<Stamp>
+    muted: Vec<str>
+    tracks: Map<str, std.json.Value>
+    /// Every document read, for the evidence beside a finished video; `None` was not there.
+    documents: Map<str, Option<Stamp>>
+    /// Folder of the film's own effects.
+    sfx: str
+    vaults: Vec<str>
+    index: Option<Map<str, Vec<Recording>>>
+    cache: Cache
+    /// Seconds of each sound already measured in this run.
+    lengths: Map<str, f64>
+    /// Options were chosen: the rows are final.
+    chosen: bool
+    /// The narration plays live in the studio, so its missing row is no fault.
+    live_lanes: bool
+    /// How long the film is before and after its timing edits.
+    source_end: f64
+    end: f64
+    /// `end` as the film's files write it.
+    end_shown: str
+    /// From the timing edits: where the voice speaks, the old voice file's own timeline, and the camera's clock.
+    voice: Option<Vec<Span>>
+    legacy_timeline: std.json.Value
+    camera_clock: std.json.Value
+    /// The camera's keys, once something asked for them.
+    keys: Option<Keys>
+    /// Placed objects, once something asked for them.
+    placed: Option<std.json.Value>
+}
+
+priv fn halt(f: Fault) -> args.Halt { stop(f.why) }
+
+/// Reads a JSON document of the film and remembers which version it was.
+priv fn read_json(home: Home, path: str, label: str, mut documents: Map<str, Option<Stamp>>) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    let raw = try {
+        documents.insert(home.stored(path), .Some(stamp_of(path)?))
+        files.read(path)?
+    } catch {
+        std.sys.IoError { kind, .. } => fail stop("$label: could not read (${kind.message()})"),
+        std.Malformed { .. } => fail stop("$label: could not read (not UTF-8)"),
+    }
+    try { py.loads(raw)? } catch {
+        py.BadJson { line, column, .. } => fail stop("$label: invalid JSON (line $line, col $column): fix the syntax error"),
+    }
+}
+
+/// `read_json` of a document that must be an object.
+priv fn read_object(home: Home, path: str, label: str, mut documents: Map<str, Option<Stamp>>) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    let v = read_json(home, path, label, mut documents)?
+    if !v.is_object() { fail stop("$label: not a JSON object: $NAMELESS") }
+    v
+}
+
+priv fn inside(home: Home, target: str, label: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    try { home.inside(target, label)? } catch { f => fail halt(f) }
+}
+
+/// Reads the film in `home`. `given` is a sound timeline from elsewhere: the studio measures a clip it has
+/// not saved.
+pub fn Score.read(home: Home, given: Option<std.json.Value>) -> Score needs { std.sys.Fs } fails { args.Halt } {
+    let documents: Map<str, Option<Stamp>> = Map.new()
+    let package = home.at("package.json")
+    if !files.exists(package) { documents.insert("package.json", .None) }
+    let config = if files.exists(package) { get(read_object(home, inside(home, "package.json", "package.json")?, "package.json", mut documents)?, "live-studio") } else { std.json.Value.Null }
+    if !config.is_null() && !config.is_object() { fail stop("package.json: \"live-studio\" must be a JSON object") }
+    let sound = get(config, "soundTimeline")
+    if has_key(config, "soundTimeline") && (sound.as_str() ?? "").trim().is_empty() { fail stop("package.json: \"live-studio.soundTimeline\" must be a relative file path") }
+    let sound_rel = sound.as_str() ?? "src/timeline/audio.json"
+    let sound_path = inside(home, sound_rel, "Sound timeline")?
+    if given.is_none() && !files.is_file(sound_path) {
+        fail args.Halt { code: 2, err: "no $sound_rel here: run it inside a film (cd films/<name>)\n" }
+    }
+    let edit_path = home.at("src/edit.json")
+    if !files.exists(edit_path) { documents.insert("src/edit.json", .None) }
+    let edit = if files.is_file(edit_path) { read_json(home, inside(home, "src/edit.json", "src/edit.json")?, "src/edit.json", mut documents)? } else { std.json.Value.Null }
+    let audio = if given is .Some(v) { v.clone() } else { read_json(home, sound_path, sound_rel, mut documents)? }
+    let tracks: Map<str, std.json.Value> = Map.new()
+    let muted: Vec<str> = []
+    for t in list_at(audio, "tracks") {
+        let .Some(id) = get(t, "id").as_str() else { continue }
+        if truthy(get(t, "mute")) { muted.push(id.clone()) }
+        tracks.insert(id, t.clone())
+    }
+    if given.is_none() && audio.is_object() {
+        for kind in ["beds", "sfx"] {
+            if !get(audio, kind).is_array() { continue }
+            let kept = list_at(audio, kind).filter { row => !row.is_object() || !(is_true(row, "muted") || muted.contains(get(row, "track").as_str() ?? "\0")) }
+            audio = with(audio, kind, listed(kept))
+        }
+    }
+    let sfx = get(config, "sfx")
+    if has_key(config, "sfx") && (sfx.as_str() ?? "").trim().is_empty() { fail stop("package.json: \"live-studio.sfx\" must be a folder path") }
+    let sources = get(config, "soundSources")
+    let named = sources.is_object() && keys_of(sources).all { k => get(sources, k).is_str() }
+    if has_key(config, "soundSources") && !named { fail stop("package.json: \"live-studio.soundSources\" must map sound names to file paths") }
+    let choices_name = if files.exists(home.at("choices.json")) || !files.exists(home.at("sound_choices.json")) { "choices.json" } else { "sound_choices.json" }
+    let choices = std.json.Value.Null
+    let choices_stamp: Option<Stamp> = .None
+    if files.exists(home.at(choices_name)) {
+        let path = inside(home, choices_name, choices_name)?
+        choices_stamp = (try stamp_of(path)).ok()
+        choices = read_object(home, path, choices_name, mut documents)?
+        check_choices(choices, choices_name)?
+    }
+    let vaults = find_vaults(home, config, mut documents)?
+    let source_end = warped(edit, num_at(edit, "end") ?? 0.0)
+    let end_shown = shown_end(get(edit, "end"), source_end)
+    let cache = Cache.at((try home.inside("renders/mix_cache", "Mix cache")).ok())
+    Score {
+        home: home.clone(), sound_rel, audio, edit, choices, choices_name, choices_stamp, muted, tracks, documents, vaults, cache
+        config: if config.is_null() { object([]) } else { config }
+        sfx: home.at(sfx.as_str() ?? "sound/sfx")
+        index: .None
+        lengths: Map.new()
+        chosen: false
+        live_lanes: false
+        source_end
+        end: source_end
+        end_shown
+        voice: .None
+        legacy_timeline: std.json.Value.Null
+        camera_clock: std.json.Value.Null
+        keys: .None
+        placed: .None
+    }
+}
+
+/// Whether `key` is written, even as null.
+priv fn has_key(v: std.json.Value, key: str) -> bool { keys_of(v).contains(key) }
+
+priv fn check_choices(choices: std.json.Value, name: str) fails { args.Halt } {
+    for k in keys_of(choices) {
+        let c = get(choices, k)
+        if c.is_null() { continue }
+        let shown = "$name: ${py.quoted(k)}"
+        if !c.is_object() { fail stop("$shown must be a JSON object") }
+        if has(c, "set") && !get(c, "set").is_str() { fail stop("$shown.set must be a string") }
+        if has(c, "gain") && (num_at(c, "gain") ?? 0.0) <= 0.0 { fail stop("$shown.gain must be a positive number") }
+    }
+}
+
+/// The rows of one list: `beds` or `sfx`.
+pub fn Score.rows(s: Score, kind: str) -> Vec<std.json.Value> { list_at(s.audio, kind) }
+
+/// Whether the old single voice file plays: there is no narration row, and the timeline or the file itself says so.
+pub fn Score.has_voice_file(s: Score) -> bool needs { std.sys.Fs } {
+    if truthy(get(s.audio, "narration")) { return false }
+    is_true(s.audio, "voice") || (!has(s.audio, "voice") && files.is_file(s.home.at(VOICE_FILE)))
+}
+
+priv fn pair_at(pairs: Vec<std.json.Value>, i: u64, side: u64) -> f64 { list(pairs[i])[side].as_f64() ?? 0.0 }
+
+/// A second of the voice as it was read, moved by the voice edit's warp (`src/edit.ts` in live-studio).
+priv fn warped(edit: std.json.Value, x: f64) -> f64 {
+    let w = list_at(get(edit, "voice"), "warp")
+    if w.len() < 2 { return x }
+    let last = w.len() - 1
+    if x <= pair_at(w, 0, 0) { return x - pair_at(w, 0, 0) + pair_at(w, 0, 1) }
+    if x >= pair_at(w, last, 0) { return x - pair_at(w, last, 0) + pair_at(w, last, 1) }
+    let i: u64 = 0
+    for k in 0..last { if pair_at(w, k, 0) <= x { i = k } }
+    let dx = pair_at(w, i + 1, 0) - pair_at(w, i, 0)
+    if dx == 0.0 { pair_at(w, i, 1) } else { pair_at(w, i, 1) + (x - pair_at(w, i, 0)) / dx * (pair_at(w, i + 1, 1) - pair_at(w, i, 1)) }
+}
+
+/// A picture second for a film second, through the timing edits.
+pub fn Score.picture_second(s: Score, at: f64) -> f64 {
+    let parts = list(s.camera_clock)
+    if parts.is_empty() || at < 0.0 { return at }
+    let last = parts[parts.len() - 1]
+    let last_to = num_at(last, "to") ?? 0.0
+    if at >= last_to { return s.source_end + at - last_to }
+    let hit = last.clone()
+    for p in parts { if at < (num_at(p, "to") ?? 0.0) { hit = p.clone(); break } }
+    if num_at(hit, "frame") is .Some(held) { return held }
+    let from = num_at(hit, "sourceFrom") ?? 0.0
+    if get(hit, "kind").as_str() == Option.Some("freeze") { return from }
+    let to = num_at(hit, "sourceTo") ?? from
+    let first = num_at(hit, "rate0") ?? 1.0
+    let second = num_at(hit, "rate1") ?? first
+    let since = at - (num_at(hit, "from") ?? 0.0)
+    let k = if (to - from).abs() > 1e-12 { (second - first) / (to - from) } else { 0.0 }
+    from + if k.abs() < 1e-10 { since * first } else { first * std.f64.expm1(k * since) / k }
+}
+
+test "a warp moves the seconds between its points" {
+    let edit = std.json.Value.parse("{\"voice\":{\"warp\":[[0,1],[2,3],[4,7]]}}")?
+    assert warped(edit, -1.0) == 0.0 && warped(edit, 1.0) == 2.0 && warped(edit, 3.0) == 5.0 && warped(edit, 5.0) == 8.0
+    assert warped(std.json.Value.Null, 5.0) == 5.0
+}
