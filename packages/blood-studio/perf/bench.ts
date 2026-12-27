@@ -37,7 +37,7 @@ const HELP = `Browser benchmark over the DevTools protocol, and a screen-based o
   bun packages/blood-studio/perf/bench.ts calibrate [--target-index 1000] [--attach <endpoint>] [--wait-quiet 300]
 
 run options
-  --target a,b         targets/<name>.ts (default react). Several targets alternate inside each round (A/B).
+  --target a,b         targets/<name>.ts (default blood). Several targets alternate inside each round (A/B).
   --profile pc,pixel6  default both
   --runs 11            measured sessions per target and profile
   --warmup 1           sessions thrown away first
@@ -207,7 +207,7 @@ async function run(values: Record<string, any>) {
   mkdirSync(outDir, { recursive: true });
 
   const targets: Target[] = [];
-  for (const name of String(values.target ?? "react").split(",")) {
+  for (const name of String(values.target ?? "blood").split(",")) {
     const target: Target = (await import(`./targets/${name}.ts`)).default;
     targets.push(values.url ? { ...target, url: values.url, distDir: undefined } : target);
   }
