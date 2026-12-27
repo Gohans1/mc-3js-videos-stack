@@ -656,6 +656,12 @@ priv fn open_address(mut model: app.Model, path: str) {
 /// `receive` for a host. False when the screen stays as it is: a sign of life every second must not
 /// draw anything.
 pub fn hear(mut model: app.Model, move inbound: app.Inbound) -> bool {
+    let changed = takes(mut model, move inbound)
+    pass_orders(mut model)
+    changed
+}
+
+priv fn takes(mut model: app.Model, move inbound: app.Inbound) -> bool {
     let quiet = inbound is .Tick { .. } || inbound is .Woke { .. } || inbound is .Heard { .. } || inbound is .Missed { .. }
     let before: Option<alive.Notice> = if quiet { model.desk.notice() } else { .None }
     let before_sound = model.sound.clone()

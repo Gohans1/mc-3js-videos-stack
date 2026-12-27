@@ -96,6 +96,11 @@ priv fn plan_film(mut model: app.Model, width: f32, height: f32) {
         }
         model.films.shown = model.room.on_stage()
     }
+    pass_orders(mut model)
+}
+
+/// To the host, also when no frame follows: a note that waits goes again though nothing on the screen moves.
+priv fn pass_orders(mut model: app.Model) {
     for order in std.mem.replace(mut model.room.orders, []) { model.outbox.push(.Film { order: order.clone() }) }
 }
 
@@ -120,7 +125,10 @@ priv fn acts_on_film(mut model: app.Model, act: room.Act) {
 priv fn hear_film(mut model: app.Model, news: room.News) -> bool {
     if !(news is .Time { .. } || news is .Waiting { .. } || news is .NotesChanged { .. }) { model.films.stale = true }
     if news is .NotesChanged { .. } && model.scope == .Films && !model.room.is_open() { model.outbox.push(.LoadFilms) }
-    model.room.hear(news)
+    if !(news is .Time { .. }) { return model.room.hear(news) }
+    let (t, playing) = (model.room.tape.t, model.room.tape.playing)
+    // The clock shows tenths. Only what lies on the picture moves with every frame.
+    model.room.hear(news) && (playing != model.room.tape.playing || !playing || !model.films.shown.is_empty() || !model.room.writer.marks.is_empty() || (t * 10.0).to_i64() != (model.room.tape.t * 10.0).to_i64())
 }
 
 /// Every second, and whenever the server was heard or lost.

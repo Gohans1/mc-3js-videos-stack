@@ -1,4 +1,4 @@
-import { createVideoStage, toAddress } from './video-stage.js'
+import { canvasOf, createVideoStage, toAddress } from './video-stage.js'
 
 const STAGE_SLOT = 0x50000000
 const FIELD_SLOT = 0x50000001
@@ -17,7 +17,7 @@ const roomOf = film => `api/films/${encodeURIComponent(film)}`
 async function shrink(file) {
   const picture = await createImageBitmap(file)
   const scale = Math.min(1, LONG_SIDE / Math.max(picture.width, picture.height))
-  const canvas = new OffscreenCanvas(Math.max(1, Math.round(picture.width * scale)), Math.max(1, Math.round(picture.height * scale)))
+  const canvas = canvasOf(Math.max(1, Math.round(picture.width * scale)), Math.max(1, Math.round(picture.height * scale)))
   const g = canvas.getContext('2d')
   g.fillStyle = '#fff'
   g.fillRect(0, 0, canvas.width, canvas.height)
@@ -101,6 +101,13 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     tell({ Picked: out })
   }
 
+  function takeKeyboard() {
+    if (!field?.focus || words.style.display === 'none') return
+    field.focus = false
+    words.focus({ preventScroll: true })
+    words.setSelectionRange(words.value.length, words.value.length)
+  }
+
   words.addEventListener('input', () => field && tell({ Wrote: { id: field.id, text: words.value } }))
   words.addEventListener('keydown', event => {
     if (event.isComposing || !field) return
@@ -145,6 +152,8 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
       words.readOnly = !next.open
       if (next.fresh && words.value !== next.text) words.value = next.text
       if (next.focus) field.focus = true
+      // Its place may be on the screen already, and no other frame comes.
+      takeKeyboard()
     },
     Pictures({ first, files: addresses }) {
       addresses.forEach((address, i) => files.set(first + i, address))
@@ -203,11 +212,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
         drawn = { rect: null, covers: [] }
       }
       if (!writing) words.style.display = 'none'
-      if (writing && field?.focus) {
-        field.focus = false
-        words.focus({ preventScroll: true })
-        words.setSelectionRange(words.value.length, words.value.length)
-      }
+      else takeKeyboard()
       for (const [slot, image] of pictures) {
         if (seen.has(slot)) continue
         pictures.delete(slot)

@@ -582,3 +582,23 @@ test "a part of a set opens at an address of its own, so that going back works" 
     assert model.outbox.contains(.Open { uid: "film-props:desk" })
     assert model.outbox.contains(.Address { path: "item/film-props:desk" })
 }
+
+/// The note that goes to the server now.
+priv fn on_its_way(mut model: app.Model) -> str {
+    for effect in std.mem.take(mut model.outbox) { if effect is .Film { order } && order is .Send { id, .. } { return id.clone() } }
+    ""
+}
+
+test "a note that waits goes again while nothing on the screen moves" {
+    let model = in_a_film(WIDTH)
+    alive_at(mut model, 100_000)
+    let kept = std.json.encode(room.Parcel { id: "f0", film: "cruise", what: "{\"id\":\"n1\",\"text\":\"warmer\"}", at: "2026-12-27T00:00:02.000Z" })
+    let _ = app.hear(mut model, .Film { news: .Restored { id: "post/f0", draft: kept } })
+    let _ = app.hear(mut model, .Tick { now: 101_000 })
+    assert on_its_way(mut model) == "f0"
+    let _ = app.hear(mut model, .Film { news: .Unsent { id: "f0" } })
+    app.receive(mut model, .Heard { now: 104_000, beat: alive.Beat { ok: true } })
+    assert on_its_way(mut model).is_empty()
+    assert !app.hear(mut model, .Tick { now: 105_000 })
+    assert on_its_way(mut model) == "f0"
+}

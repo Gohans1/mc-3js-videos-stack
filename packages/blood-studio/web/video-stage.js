@@ -47,7 +47,7 @@ function forget(video) {
 }
 
 function frameOf(video, width, height, items) {
-  const canvas = new OffscreenCanvas(width, height)
+  const canvas = canvasOf(width, height)
   const g = canvas.getContext('2d')
   g.drawImage(video, 0, 0, width, height)
   paint(g, items)
@@ -59,20 +59,15 @@ function partOf(video, [x, y]) {
   const side = Math.max(32, Math.round(Math.min(w, h) * CROP_PART))
   const left = Math.max(0, Math.min(w - side, x * w - side / 2))
   const top = Math.max(0, Math.min(h - side, y * h - side / 2))
-  const canvas = new OffscreenCanvas(CROP_PX, CROP_PX)
+  const canvas = canvasOf(CROP_PX, CROP_PX)
   canvas.getContext('2d').drawImage(video, left, top, side, side, 0, 0, CROP_PX, CROP_PX)
   return toAddress(canvas, QUALITY)
 }
 
-export async function toAddress(canvas, quality) {
-  const blob = await canvas.convertToBlob({ type: JPEG, quality })
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result)
-    reader.onerror = () => reject(reader.error)
-    reader.readAsDataURL(blob)
-  })
-}
+/** At once: `toBlob` and `convertToBlob` wait for an idle moment, up to a second. */
+export const toAddress = (canvas, quality) => canvas.toDataURL(JPEG, quality)
+
+export const canvasOf = (width, height) => Object.assign(document.createElement('canvas'), { width, height })
 
 /**
  * The one thing of a film's room that Blood does not do itself: a video, and pictures of it. The room
@@ -168,12 +163,12 @@ export function createVideoStage(tell) {
       const source = await at(still.at)
       if (source) {
         // Both at once, before the video on the screen moves on.
-        const pictures = [frameOf(source, width, height, still.items), middle.length ? partOf(source, middle) : '']
-        ;[out.frame, out.crop] = await Promise.all(pictures)
+        out.frame = frameOf(source, width, height, still.items)
+        if (middle.length) out.crop = partOf(source, middle)
       }
       for (const { t, at: moment, items } of more) {
         const other = await at(moment)
-        if (other) out.more.push({ t, img: await frameOf(other, width, height, items) })
+        if (other) out.more.push({ t, img: frameOf(other, width, height, items) })
       }
     } catch (error) {
       console.warn(`A picture of the video is missing: ${error.message}`)

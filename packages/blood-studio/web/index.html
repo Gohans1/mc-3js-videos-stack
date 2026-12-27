@@ -19,6 +19,7 @@
 <link rel="modulepreload" href="render.js">
 <link rel="modulepreload" href="trap.js">
 <link rel="preload" href="surface.wasm" as="fetch" crossorigin>
+<link rel="preload" href="ui.wgsl" as="fetch" crossorigin>
 <link rel="preload" href="api/index" as="fetch" crossorigin>
 <style>
   /* The colours of app/style.blood that the page itself needs. */
@@ -63,6 +64,10 @@
     document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--ground').trim()
   }
   try { wear(localStorage.getItem('blood-studio/look') === 'light' ? 'light' : 'dark') } catch {}
+  // The browser needs longest for its first graphics adapter; meanwhile the rest arrives.
+  navigator.gpu?.requestAdapter()
+  // A link to a film needs its room as well, and only then.
+  if (location.hash.startsWith('#/film/')) for (const href of ['room.js', 'video-stage.js', 'paint.js']) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href }))
 </script>
 <div id="surface" data-manual="true" data-capture-scroll="true" role="group" aria-label="Blood Studio">
   <canvas id="back" aria-hidden="true"></canvas>
