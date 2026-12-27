@@ -4,28 +4,19 @@ For the agent who carries out stage 2. Every file is in [minecraft-removal.json]
 
 ## Before you start
 
-1. **The old Minecraft films must leave `films/` first. The owner does this, not you.** While one of them is there, `bun install` fails for the whole repository: `Workspace dependency "mc-actor" not found` and `block-model-renderer@catalog: not in catalog`, exit 1.
-   - `bun.lock` names these 19: airplane-emergency-door, bee-attack-mc, bomb-under-bed, cant-sleep-at-night, cave-home, doghouse-offset-door, elon-musk-short, empty-pot, erasto-cave, girl-joined-navy, gta6-13-years, hidden-ninja, jungle-below, jungle-slime-base, north-korea-border, panopticon, speed-cushions, swim-deep-water, trapped-underground-for-3-days. A newer film counts too if its `package.json` names `mc-actor`, `mc-assets` or `block-model-renderer`.
-   - Tell the owner: a film holds links into the vault (`assets/public/...`) and into the repository (`node_modules`). Move the folder on the same drive. Copying it and then deleting the original can copy gigabytes of vault, or delete the vault through a link.
+1. **The old Minecraft films are not on this machine. Nothing to move here.** The owner searched Desktop, the user folders, E: five levels deep and the worktrees: none of the 19 films `bun.lock` names is there (airplane-emergency-door, bee-attack-mc, bomb-under-bed, cant-sleep-at-night, cave-home, doghouse-offset-door, elon-musk-short, empty-pot, erasto-cave, girl-joined-navy, gta6-13-years, hidden-ninja, jungle-below, jungle-slime-base, north-korea-border, panopticon, speed-cushions, swim-deep-water, trapped-underground-for-3-days). `C:\Users\PC\Desktop\mc-3js-gohans\films` holds only airport-world, airtest, korea-border-world and partstest. The names remain only in `bun.lock`.
+   - **On another machine that still holds one of those films, `bun install` fails for the whole repository** after the removal: `Workspace dependency "mc-actor" not found` and `block-model-renderer@catalog: not in catalog`, exit 1. A newer film counts too if its `package.json` names `mc-actor`, `mc-assets` or `block-model-renderer`. Move that folder out on the same drive (a film holds links into the vault and into the repository; copying then deleting can copy gigabytes of vault or delete the vault through a link), or keep that machine on the tag of step 1.
    - Those films do not run after the removal. The tag of step 1 still runs them.
+   - `C:\Users\PC\Desktop\mc-3js-videos-stack\films` is Jeff's: do not edit, move or delete it.
 2. The techniques under "Write again first" exist in `templates/real-film/lab`.
-3. The owner has answered "The owner decides". Without an answer, keep.
-4. The owner has answered this question. No agent opens a film for it.
-   > 26 films in `bun.lock` stay, and Git does not track them, so no check here can see them. Which of them use something that is going? Please search the text of each film, read-only, `node_modules` and `assets` left out, for these names, and send back the file names:
-   >
-   > - packages: `mc-actor`, `mc-assets`, `film-kit-demo`, `block-model-renderer`, `minerender`
-   > - modules: `film-kit/mcmotion`, `clip-catalog/catalog`
-   > - from `film-kit/touch`: `SPOT`
-   > - in `package.json`: `"template": "film"`, `"placed"`
-   > - files and commands: `placed.json`, `picks.json`, `templates/film`, `scripts/mc/`, `scripts/link`, `bun run link`, `asset pick`
-
-   A film with a hit is changed by its owner, or stays with the tag of step 1.
+3. **The owner's instruction (2026-12-27):** delete the Minecraft code when the port is done and keep the sounds. The deletion is its own branch, after Blood, not earlier, and is never pushed. The rows under "The owner decides" are recommendations; without an answer, keep.
+4. **The other 26 films use nothing that is going.** The owner grepped `.ts`, `.json` and `.mjs` in `C:\Users\PC\Desktop\mc-3js-gohans\films` (`node_modules`, `assets` and `.studio` left out) for the removed names (`mc-actor`, `mc-assets`, `film-kit-demo`, `block-model-renderer`, `minerender`, `film-kit/mcmotion`, `clip-catalog/catalog`, `SPOT`, `"template": "film"`, `"placed"`, `placed.json`, `picks.json`, `templates/film`, `scripts/mc/`, `scripts/link`, `bun run link`, `asset pick`): 0 files hit. The 26 films are not in that folder either. No agent opens a film.
 
 ## Where to work
 
 In a new, clean worktree on a new branch, with nothing else in it. `films/` is ignored by Git, so this worktree has none, and it does not need them.
 
-Four checkouts hold `films/`: `C:\Users\PC\Desktop\mc-3js-videos-stack`, `C:\Users\PC\Desktop\mc-3js-gohans`, and the worktrees `t3-338cbe5f-…` and `t3-48e709fa-…`. Do not write in any of them. `vault/` and the vaults on E: stay untouched, whatever a step says.
+Four checkouts hold `films/`: `C:\Users\PC\Desktop\mc-3js-videos-stack` (Jeff's; do not edit, move or delete anything in its `films/`), `C:\Users\PC\Desktop\mc-3js-gohans` (only airport-world, airtest, korea-border-world, partstest), and the worktrees `t3-338cbe5f-…` and `t3-48e709fa-…`. Do not write in any of them. `vault/` and the vaults on E: stay untouched, whatever a step says.
 
 ## Order
 
@@ -56,11 +47,11 @@ One commit per step. A step succeeded when the command's exit code is 0 **and** 
    `links` compares with the tag, so it shows only what the removal broke. A reason in the script covers one phrase, never a file or folder, except the six files in `SOUND_ONLY`, which must be the same as at the tag. Fix the hit; add a reason only if the phrase is right as it stands.
 8. **Test** the hand checks under "Still to run". The automated checks and tests ran on 2026-12-27 (see Proof). Oxlint needs a run with only `no-undef` switched on, on the tag and on the branch: no typecheck covers the test files, so a cut import whose name is still used shows up nowhere else.
 9. **Clean up.** Delete this file, the JSON, the patch, its `.gitattributes` line and the check script. Way back: reset.
-10. **Ask the owner for one moment** for the merge, the wording and the lock. Name the checkout that has the films (the owner's is `C:\Users\PC\Desktop\mc-3js-videos-stack`). Until the lock is renewed, a frozen install fails.
+10. **Ask the owner for one moment** for the merge, the wording and the lock. Name the checkout the owner names for the lock; never write in `C:\Users\PC\Desktop\mc-3js-videos-stack\films` (Jeff's). Until the lock is renewed, a frozen install fails.
 11. **Merge, wording, `bun.lock`.**
     - Merge the branch.
     - The owner puts the section "From minecraft-removal" of [agents-md-proposals.md](agents-md-proposals.md) into `AGENTS.md` and `HUMAN.md`. No agent edits those two. Until then every agent still reads about `mc-actor` and `new-film --template film`, and `leftovers` excuses it.
-    - `bun.lock` lists the workspaces under `films/`, so it is renewed only where the films are: `bun install` in the checkout the owner named, then commit the lock.
+    - `bun.lock` lists the workspaces under `films/`, so it is renewed only in the checkout the owner names, then committed. Never in Jeff's `films/`.
     - Way back, in this order: `git revert -m 1 <merge>`, then `git checkout <merge>^1 -- bun.lock` and commit, then `bun install`. The lock alone would not fit the new `package.json` files.
 
 ## Write again first
@@ -95,6 +86,8 @@ Owner: the real-film template category, in `templates/real-film/lab`, before ste
 
 | Question | Answer in the plan |
 | --- | --- |
+| When and where the removal happens | **Decided on 2026-12-27: when the port is done, on its own branch, after Blood, not earlier, never pushed.** The Minecraft sounds stay |
+| The 19 Minecraft films / the other 26 films | **Answered on 2026-12-27:** the 19 are not on this machine (only in `bun.lock`); another machine that holds one breaks `bun install` until it moves it out. The 26 in `mc-3js-gohans/films` have 0 hits for the removed names. `mc-3js-videos-stack/films` is Jeff's: do not touch |
 | Minecraft game sounds and mod-pack sounds (`vault/mc-sound`) | **Decided on 2026-12-25: they stay, exactly as today**: the files, building and restoring them, Studio's Minecraft tab with its edition filter, "Include Minecraft", mod-pack music, search, the swap picker, suggestions, Jev search, `find` with `--edition` and `--license`, `sound-kit`, Blood Studio's list and the guides. Every licence line and label stays too. The files that hold nothing else have no row. In shared files only the blocks, items, mobs and placed objects are cut |
 | Repository `mc-3js-videos-stack`, skill `mc-films` | Rename the skill to `films`. Rename the repository last: worktrees, links and the git remote carry the name |
 | `MC_VAULT_ROOT`, `MC_VAULT_EXTERNAL`, `MC_MEDIA_HOME`, `MC_SEMANTIC_*`, `~/.cache/mc-films`, `mc-films-vault-*.zip` | Keep: they are in private env files, caches and archives. If renamed, all at once |

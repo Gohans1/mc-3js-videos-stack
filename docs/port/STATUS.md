@@ -46,7 +46,7 @@ Nothing has been merged into `blood-port` since 2026-12-26 20:12. No branch has 
 - `t3/scripts-assets` (52 ahead): needs `mc blood check` pass, tests, parity, then two reviewer seats.
 - `t3/blood-studio-visual-overhaul` (54 ahead): needs `run-all.ps1` (speed, pictures, screens, dead-server, size), two fresh reviewers (`better-interface`), seat C (ordinary user).
 - `t3/live-studio-spec-tests` (25 ahead): needs `run-all.ps1` (behaviour recordings, replay, no-Minecraft, inventory, timings), then two reviewers.
-- `t3/plan-minecraft-removal` (12 ahead): plan reviews passed; needs tests `all.sh` through the queue; owner answers about the 19 Minecraft films and removed names in the other 26 films.
+- `t3/plan-minecraft-removal` (14 ahead): plan reviews passed; tests `all.sh` ran (612 checks/files, 0 new failures), plan/patch updated (253 delete, 185 edit, 3 move, all sounds stay), `blood-port` merged (147c789c); owner answered: the 19 Minecraft films are not on this machine (only in `bun.lock`; another machine holding one breaks `bun install`), the 26 films in `mc-3js-gohans/films` have 0 hits, Jeff's `films/` untouched. Deletion waits for the port to finish, own branch, after Blood, no push.
 - `t3/port-camera-lab-interface` (1 ahead): just started; needs commits, tests, two reviewers.
 - `t3/port-shader-skill-commands` (0 ahead): just started; needs commits, tests, two reviewers.
 - `t3/blood-windows-port-prep` (6 ahead): local `blood-issues/` drafts only; stays local, waits for the owner's approval.
@@ -61,7 +61,7 @@ Nothing has been merged into `blood-port` since 2026-12-26 20:12. No branch has 
 6. Remove `docs/port`, after moving what later agents need (the Blood guide) into the lasting docs.
 7. Show the owner the pull request text. Push only after the owner says so. Push and open it as Gohans1, through `C:/Users/PC/AppData/Local/ultimate-work/as-gohans.sh` (read its head); plain `git` and `gh` on this computer are somebody else's account.
 
-The Minecraft removal is a pull request of its own, on top of Blood: plan on t3/plan-minecraft-removal (e4197641: 253 delete, 182 edit, 3 move, all sounds stay), both plan reviews finished, tests `all.sh` still to run through the queue. 19 Minecraft films in the owner's `films/` break `bun install` after it: ask before moving or deleting them. Before stage 2 the owner answers the question about removed names in the other 26 films. Technique demos in `templates/film/lab` are first written again for `templates/real-film/lab`.
+The Minecraft removal is a pull request of its own, on top of Blood: plan on t3/plan-minecraft-removal (147c789c: 253 delete, 185 edit, 3 move, all sounds stay), both plan reviews finished, tests `all.sh` ran on 2026-12-27 (612 checks/files before and after, 0 new failures), `blood-port` merged. Owner answered on 2026-12-27: the 19 Minecraft films are not on this machine (only in `bun.lock`); on another machine that still holds one, `bun install` fails for the whole repository until it is moved out. The 26 films in `mc-3js-gohans/films` have 0 hits for the removed names. `mc-3js-videos-stack/films` is Jeff's: do not edit, move or delete. The deletion happens when the port is done, on its own branch, after Blood, not earlier, never pushed. Technique demos in `templates/film/lab` are first written again for `templates/real-film/lab`.
 
 ## 3D work written in Blood, found 2026-12-25
 
