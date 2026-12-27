@@ -30,7 +30,7 @@ export function concertina(k: Kit, x0: number, z0: number, x1: number, z1: numbe
   const mat = opts.mat ?? "steel#9aa0a3";
   const random = mulberry32(opts.seed ?? 17);
   const rings = Math.max(2, Math.round(len / pitch));
-  const ring = new THREE.TorusGeometry(radius, wire, 4, 14);
+  const ring = new THREE.TorusGeometry(radius, wire, 3, 8);
   k.at(x0, y, z0, ry, () => {
     for (let i = 0; i < rings; i++) {
       const m = new THREE.Matrix4()
@@ -39,9 +39,9 @@ export function concertina(k: Kit, x0: number, z0: number, x1: number, z1: numbe
       k.geo(mat, ring, m);
     }
     for (const dy of [-radius * 0.55, 0, radius * 0.55]) {
-      const pts: V3[] = [];
-      for (let i = 0; i <= 12; i++) pts.push([(i / 12) * len, dy + Math.sin(i * 1.7) * 0.03, Math.cos(i * 1.3) * 0.04]);
-      k.pipe(mat, pts, wire * 0.9, { sides: 4 });
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 12; i++) pts.push(new THREE.Vector3((i / 12) * len, dy + Math.sin(i * 1.7) * 0.03, Math.cos(i * 1.3) * 0.04));
+      k.geo(mat, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, wire * 0.9, 4, false));
     }
   });
 }
@@ -131,7 +131,7 @@ export function guardTower(k: Kit, x: number, z: number, ry = 0, opts: { height?
     k.box("roofTile#4a4b4c", 3.0, 0.18, 2.8, 0, h + 2.47, -0.25, { bevel: 0.03 });
     k.box("roofTile#3f4042", 3.2, 0.12, 0.5, 0, h + 2.62, 1.0, { bevel: 0.02, rx: 0.25 });
     k.box("roofTile#3f4042", 3.2, 0.12, 0.5, 0, h + 2.62, -1.5, { bevel: 0.02, rx: -0.25 });
-    if (opts.star !== false) k.print("print_redstar", 0.62, 0.62, 0, h + 1.55, 0.9);
+    if (opts.star !== false) k.print("print_redstar", 0.62, 0.62, 0, h + 0.72, 0.9);
     if (opts.light !== false) {
       k.cyl("steel#5d6467", 0.09, 0.22, 1.1, h + 2.65, 0.6, { axis: "z", sides: 12 });
       k.cyl("glow4#fff1c9", 0.075, 0.03, 1.1, h + 2.65, 0.72, { axis: "z", sides: 12 });
@@ -145,7 +145,48 @@ export function guardTower(k: Kit, x: number, z: number, ry = 0, opts: { height?
 }
 
 export function woodenWatchtower(k: Kit, x: number, z: number, ry = 0, opts: { height?: number } = {}) {
-  guardTower(k, x, z, ry, { height: opts.height ?? 5.5, concrete: false, star: false, light: false });
+  const h = opts.height ?? 5.5;
+  k.at(x, 0, z, ry, () => {
+    const wood = "timber#5b4a3a";
+    const plank = "timber#7a6448";
+    // four round posts, slightly splayed, on concrete footings
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      k.box("concrete#8f8b82", 0.5, 0.3, 0.5, sx * 1.25, 0, sz * 1.25, { bevel: 0.02 });
+      k.cyl(wood, 0.13, h + 0.15, sx * 1.25, 0.3, sz * 1.25, { r2: 0.1, sides: 8 });
+    }
+    // cross braces on all four sides
+    for (const s of [-1, 1]) {
+      for (const y of [h * 0.32, h * 0.62]) {
+        k.box(wood, 2.6, 0.1, 0.1, 0, y, s * 1.25, { bevel: 0.01 });
+        k.box(wood, 0.1, 0.1, 2.6, s * 1.25, y, 0, { bevel: 0.01 });
+      }
+      k.box(wood, 3.1, 0.09, 0.09, 0, h * 0.32, s * 1.25, { bevel: 0.01, rz: 0.62 });
+      k.box(wood, 3.1, 0.09, 0.09, 0, h * 0.32, s * 1.25, { bevel: 0.01, rz: -0.62 });
+      k.box(wood, 0.09, 0.09, 3.1, s * 1.25, h * 0.32, 0, { bevel: 0.01, rx: 0.62 });
+      k.box(wood, 0.09, 0.09, 3.1, s * 1.25, h * 0.32, 0, { bevel: 0.01, rx: -0.62 });
+    }
+    // plank deck and joists
+    k.box(wood, 3.3, 0.14, 3.3, 0, h, 0, { bevel: 0.02 });
+    for (let i = -3; i <= 3; i++) k.box(plank, 0.42, 0.05, 3.2, i * 0.46, h + 0.14, 0, { bevel: 0.01 });
+    // plank railing on three sides, open towards the ladder (+z)
+    for (const s of [-1, 1]) {
+      k.box(plank, 0.06, 1.0, 3.2, s * 1.6, h + 0.19, 0, { bevel: 0.01 });
+      k.box(wood, 0.09, 0.09, 3.3, s * 1.6, h + 1.2, 0, { bevel: 0.01 });
+      k.box(wood, 0.09, 0.09, 3.3, s * 1.6, h + 0.72, 0, { bevel: 0.01 });
+    }
+    k.box(plank, 3.2, 1.0, 0.06, 0, h + 0.19, -1.6, { bevel: 0.01 });
+    k.box(wood, 3.3, 0.09, 0.09, 0, h + 1.2, -1.6, { bevel: 0.01 });
+    k.box(wood, 3.3, 0.09, 0.09, 0, h + 0.72, -1.6, { bevel: 0.01 });
+    // corner posts up to the roof
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(wood, 0.11, 2.3, 0.11, sx * 1.55, h + 0.19, sz * 1.55, { bevel: 0.01 });
+    // pitched corrugated tin roof
+    k.box("corrugated#8a8f92", 3.9, 0.06, 2.1, 0, h + 2.55, 0.95, { bevel: 0.01, rx: 0.42 });
+    k.box("corrugated#8a8f92", 3.9, 0.06, 2.1, 0, h + 2.55, -0.95, { bevel: 0.01, rx: -0.42 });
+    k.box(wood, 3.9, 0.1, 0.1, 0, h + 3.0, 0, { bevel: 0.01 });
+    // wooden ladder up the +z face
+    for (const s of [-1, 1]) k.box(wood, 0.07, h + 0.4, 0.07, s * 0.28, 0, 1.72, { bevel: 0.01, rx: -0.12 });
+    for (let y = 0.4; y < h; y += 0.36) k.box(plank, 0.62, 0.05, 0.06, 0, y, 1.72 - (y / h) * 0.42, { bevel: 0.008 });
+  });
 }
 
 export function sandbagWall(k: Kit, x: number, z: number, ry: number, length: number, rows = 4, opts: { mat?: string } = {}) {
