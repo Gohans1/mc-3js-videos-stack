@@ -1,0 +1,4 @@
+/// Numbers, text and JSON exactly as Python writes them, for files, FFmpeg arguments and output that must stay equal.
+Package {
+    name: "py"
+}

@@ -37,7 +37,7 @@ Read `ok`, `summary.blocking`, `autoFixCommands`, `humanActions`, and `sections.
 1. Ensure base prerequisites are installed on `PATH` (or via `winget` / `scoop`):
    - **Required (`real-film`)**: `bun >= 1.4`, `git >= 2.54`, `ffmpeg` + `ffprobe >= 7.0`, `python 3.11+` (real Python, not Windows Store stub; set `PYTHONUTF8=1`), `uv`, `Blender 4.2+`, desktop `Google Chrome`.
    - **Optional**: `tailscale` (`studio:lite` remote), `yt-dlp` (`reference` / `channel-dna`), `aria2c` (`fetch:sound-raw`), `rubberband`, `glslangValidator`, `toktx` (faster native `compress --ktx2` / `pack-surface --ktx2`, bundled WASM `ktx2-encoder` fallback works out of the box), `cmake` + MinGW (`media setup caption`).
-2. Copy `.env.example` to `.env.local` (add API keys from Step 3; `MC_VAULT_EXTERNAL` is optional since `vault.mjs` automatically falls back `EXTERNAL` to `vault/external` when `E:` does not exist).
+2. Copy `.env.example` to `.env.local` (add API keys from Step 3; `MC_VAULT_EXTERNAL` is optional since `vault.mjs` automatically falls back `EXTERNAL` to `vault/external` when `E:` does not exist). `find`, `assets:semantic`, `eval:find` and `fetch:openfilm` read this root `.env.local` from every folder and no longer read a film's own `.env`.
 3. Run the automated photoreal bootstrap (and install Python base dependencies explicitly if needed):
    ```bash
    uv pip install --system -r scripts/requirements.txt
@@ -75,4 +75,4 @@ Read `ok`, `summary.blocking`, `autoFixCommands`, `humanActions`, and `sections.
 
 1. Run everything automated FIRST (`bun run setup:check --profile real-film --json`, `uv pip install --system -r scripts/requirements.txt`, `bun run setup --profile real-film` — which also runs best-effort `bun run setup:baku` to install `ba`, write the 17-key config, set `BAKU_RUNTIME_DIR=C:\baku`, and sync skills to Claude + Antigravity). If Baku still shows warnings, run `bun run setup:baku` and `bun run baku doctor` (and enforce `gohans-gpu-render.lock` vs `ba gpu`: never run `ba` GPU bakes concurrently with `bun run render` — call `bun run baku shutdown` first).
 2. Never pause to ask one tool at a time: collect every remaining manual item (API keys in `.env.local`, Chrome logins on `9334`/`9333`, manual zips/torrents/clones) into **one** numbered "Human Actions Needed" list with the exact URL, command, or target path for each item.
-3. After the human finishes, re-run `bun run setup:check --profile real-film --json` and confirm `ok: true` before scaffolding `bun run new-film <name>` (`--template real-film` is default; pass `--template film` for legacy MC).
+3. After the human finishes, re-run `bun run setup:check --profile real-film --json` and confirm `ok: true` before scaffolding `bun run new-film <name>`.

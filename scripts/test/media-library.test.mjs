@@ -22,8 +22,8 @@ test("library requires explicit native storage/root and rejects invalid limits b
   ]) {
     writeFileSync(config, content);
     const r = spawnSync(
-      "python",
-      [resolve("scripts/media/library.py"), "index", "--config", config, "--limit", limit, "--out", out, "--dry-run"],
+      resolve("dist/bin/media.exe"),
+      ["foley", "index", "--config", config, "--limit", limit, "--out", out, "--dry-run"],
       { encoding: "utf8", timeout: 15000 },
     );
     assert.equal(r.status, 2, r.stderr);
@@ -32,8 +32,8 @@ test("library requires explicit native storage/root and rejects invalid limits b
   }
   writeFileSync(config, `[library]\nroot=${JSON.stringify(dir)}\n[storage]\ndata_dir=${JSON.stringify(dir + "-cache")}\n`);
   const valid = spawnSync(
-    "python",
-    [resolve("scripts/media/library.py"), "status", "--config", config, "--out", out, "--dry-run"],
+    resolve("dist/bin/media.exe"),
+    ["foley", "status", "--config", config, "--out", out, "--dry-run"],
     { encoding: "utf8", timeout: 15000 },
   );
   assert.equal(valid.status, 0, valid.stderr);

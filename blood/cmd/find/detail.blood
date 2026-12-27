@@ -1,0 +1,376 @@
+/// `--show`: an entry in full, with the line to paste and how to see or hear it.
+namespace find
+
+priv fn out_of_reach(e: openfilm.Broken) -> args.Halt { args.Halt { code: 1, err: "${e.why}\n" } }
+
+pub fn broken(e: entries.Broken) -> args.Halt { args.Halt { code: 1, err: "${e.why}\n" } }
+
+/// A JSON value as JavaScript puts it into a text.
+priv fn said(v: std.json.Value) -> str {
+    match v {
+        .Str(text) => text.clone()
+        .Number(n) => js.number(std.num.parse_f64(n.text) ?? 0.0)
+        .Bool(on) => if on { "true" } else { "false" }
+        .List(_) => std.text.join([said(item) for item in openfilm.list_of(v) ?? []], ",")
+        _ => "undefined"
+    }
+}
+
+priv fn field(x: entries.Entry, key: str) -> str { said(js.json.get(x.data, key)) }
+
+priv fn rows(x: entries.Entry, key: str) -> Vec<std.json.Value> { openfilm.list_of(js.json.get(x.data, key)) ?? [] }
+
+/// A length to two places, or `other` when there is none.
+priv fn length(x: Option<f64>, other: str) -> str { if x is .Some(v) { js.number(js.rounded(v, 2)) } else { other.clone() } }
+
+priv fn is_on(x: entries.Entry, key: str) -> bool {
+    match js.json.get(x.data, key) { .Bool(on) => on, .Null => false, .Str(text) => !text.is_empty(), .Number(n) => (std.num.parse_f64(n.text) ?? 0.0) != 0.0, _ => true }
+}
+
+const SEEN_IN_FILM: str = "  (in a film folder)"
+
+/// What the reader needs beyond the entry's own line. `takes` are all the takes of its sound.
+pub fn detail(d: Desk, x: entries.Entry, takes: Vec<str>) -> Vec<str>
+    needs { std.sys.Env, std.sys.Fs } fails { args.Halt } {
+    let out = body(d, x, takes)?
+    if own_of(x.kind) is .Some(own) { out.push("make your own: ${d.with_lanes(own)} (every hook: bun run skills get core --ref contract)") }
+    out
+}
+
+priv fn body(d: Desk, x: entries.Entry, takes: Vec<str>) -> Vec<str>
+    needs { std.sys.Env, std.sys.Fs } fails { args.Halt } {
+    if x.kind == "beat" { return beat(x) }
+    let info = entries.asset_info(d.p, x) catch { e => fail out_of_reach(e) }
+    let out: Vec<str> = []
+    if info is .Some(v) { out.push("asset recipe: ${js.stringify(v, 2) ?? ""}") }
+    if x.kind == "asset" && info.is_some() {
+        let group = if js.json.get(x.data, "group").is_null() { "other" } else { field(x, "group") }
+        return [
+            "format: ${field(x, "format")}; category: ${x.cat}; group: $group"
+            "source: ${field(x, "file")}"
+            "licence: ${field(x, "license")}  ${field(x, "url")}"
+            out[0].clone()
+            "use: bun run asset use ${x.asset_id() ?? ""} --film films/<name>"
+        ]
+    }
+    let url = x.text("url")
+    let terms = if x.text("licenseUrl").is_empty() { url.clone() } else { x.text("licenseUrl") }
+    if !x.text("license").is_empty() { out.push("licence: ${x.text("license")}${if terms.is_empty() { "" } else { "  $terms" }}") }
+    if !x.text("licenseUrl").is_empty() && !url.is_empty() && url != terms { out.push("source: $url") }
+    if entries.is_sound(x.kind) { out.append_move(sound(d, x, takes)?) } else if x.kind == "mocap" { out.append_move(clip(d, x)) } else if x.kind == "prop" {
+        out.append_move(prop(x))
+        return out
+    } else { out.append_move(lane(d, x)) }
+    if !entries.is_sound(x.kind) && !out.any({ row => row.starts_with("see it:") }) {
+        out.push("see it: ${stills("<a second it is on screen>")}$SEEN_IN_FILM, or the Studio at that second")
+    }
+    out
+}
+
+priv fn beat(x: entries.Entry) -> Vec<str> {
+    let cast = field(x, "defaultCast")
+    let paired = if x.text("pairedSet").is_empty() { "" } else { "; paired set: ${x.text("pairedSet")}" }
+    let clips: Vec<str> = []
+    let gets: Vec<str> = []
+    for c in rows(x, "clips") {
+        let stays = js.json.get(c, "inplace") is .Bool(true)
+        clips.push("${openfilm.text(c, "key")}: ${openfilm.text(c, "id")} (${openfilm.text(c, "url")}${if stays { ", inplace" } else { "" }})")
+        gets.push("  bun run real-asset get ${openfilm.text(c, "id")}${if stays { " --in-place" } else { "" }}")
+    }
+    let out: Vec<str> = [
+        "aliases: ${std.text.join(entries.list(x.data, "aliases"), ", ")}"
+        "mood: ${field(x, "mood")}; tags: ${std.text.join(entries.list(x.data, "tags"), ", ")}"
+        "default cast: $cast (Rocketbox: bun run real-cast rocketbox:$cast)$paired"
+        "mixamo clips: ${std.text.join(clips, "; ")}"
+        "fetch clips:\n${std.text.join(gets, "\n")}"
+    ]
+    let cameras = ["${openfilm.text(c, "name")} (fov ${said(js.json.get(c, "fov"))})" for c in rows(x, "cameraPresets")]
+    if !cameras.is_empty() { out.push("camera presets: ${std.text.join(cameras, ", ")}") }
+    let lights = ["${openfilm.text(l, "name")} (${openfilm.text(l, "mood")}${if js.json.get(l, "exposure").is_null() { "" } else { ", exposure ${said(js.json.get(l, "exposure"))}" }})" for l in rows(x, "lightingPresets")]
+    if !lights.is_empty() { out.push("lighting presets: ${std.text.join(lights, ", ")}") }
+    out.push("use: import from \"real-actor/beats\":\n${field(x, "snippet")}")
+    out.push("see it: ${stills("<beat time>")}$SEEN_IN_FILM")
+    out
+}
+
+/// Whether a program of that name is on PATH.
+priv fn is_installed(name: str) -> bool needs { std.sys.Env, std.sys.Fs } {
+    for dir in (std.sys.Env.var("PATH") ?? "").split(";") {
+        if dir.is_empty() { continue }
+        for ext in (std.sys.Env.var("PATHEXT") ?? ".EXE;.CMD;.BAT").split(";") {
+            if openfilm.is_there(js.path.join(dir, "$name${entries.lower(ext)}")) { return true }
+        }
+    }
+    false
+}
+
+priv fn sound(d: Desk, x: entries.Entry, takes: Vec<str>) -> Vec<str> needs { std.sys.Env, std.sys.Fs } fails { args.Halt } {
+    let out: Vec<str> = []
+    if !x.kit.name.is_empty() { out.push("display name: ${x.kit.name}") }
+    let marks: Vec<str> = []
+    if !x.kit.category.is_empty() { marks.push(x.kit.category.clone()) }
+    if x.kit.rating > 0 { marks.push("${x.kit.rating}/5★") }
+    if !marks.is_empty() { out.push("core kit: ${std.text.join(marks, " · ")}") }
+    if !x.kit.tags.is_empty() { out.push("creator tags: ${std.text.join(x.kit.tags, ", ")}") }
+    if !x.kit.note.is_empty() { out.push("creator note: ${x.kit.note}") }
+    if takes.len() > 1 { out.push("takes: ${std.text.join(takes, ", ")} (vary a repeated sound across them)") }
+    if x.text("origin") == "unknown" { out.push("provenance: unknown; Real / Studio is a grouping, not verified recording provenance") }
+    if (entries.loudness(d.p, x) catch { e => fail broken(e) }) is .Some(heard) { out.push("loudness: ${envelope(heard.1, heard.0)}") }
+    let bed = "beds[]: {\"name\": \"${x.id}\", \"from\": 0, \"to\": ${length(x.secs, "10")}, \"gain\": 0, \"fadeIn\": 1, \"fadeOut\": 1}  (gain in dB; + \"start\", \"duck\", \"pan\"; a bed shorter than its span loops)"
+    let hit = "sfx[]: {\"at\": <scene seconds, not heard: bun run at <heard s> gives the scene second>, \"name\": \"${x.id}\", \"gain\": 0}  (gain in dB; + \"rate\", \"pitch\", \"reverse\", \"fadeIn\", \"fadeOut\")"
+    out.push("use: ${d.lane("audio.json")} ${if x.kind == "bgm" { bed.clone() } else { hit }}")
+    if x.kind != "bgm" && (x.secs ?? 0.0) >= 10.0 { out.push("      or under a whole scene, looping: $bed") }
+    if !x.text("file").is_empty() {
+        let missing = if is_installed("earshot") { "" } else { "  (earshot is not on PATH here: INSTALL.md sets it up, earshot doctor checks it)" }
+        out.push("hear it: earshot describe ${quoted(d.sound_path(x.text("file")))}$missing")
+    }
+    out
+}
+
+const HANDS: [(str, str); 5] = [("head", "hand at head"), ("up", "hand up"), ("ground", "hand on floor"), ("bend", "bends over"), ("air", "off the floor")]
+const PARTS: [(str, str); 7] = [("body", "body"), ("moves", "travel"), ("turns", "turns"), ("gaze", "gaze"), ("handR", "right hand"), ("handL", "left hand"), ("tempo", "tempo")]
+
+priv fn clip(d: Desk, x: entries.Entry) -> Vec<str> {
+    let body = entries.list(x.data, "seq")
+    let first: Vec<str> = ["postures: ${std.text.join(body, " > ")}"]
+    let travel = rows(x, "travel")
+    if travel.len() > 1 { first.push("ends ${said(travel[0])} m to his left, ${said(travel[1])} m ahead") }
+    if !js.json.get(x.data, "turn").is_null() { first.push("turns ${field(x, "turn")} deg") }
+    let loop_gap = [v.as_f64() ?? 0.0 for v in rows(x, "loop")]
+    if loop_gap.len() > 1 && loop_gap[0] < 15.0 && loop_gap[1] < 5.0 { first.push("loops (last frame meets the first)") }
+    first.push("energy ${field(x, "energy")}")
+    let out: Vec<str> = [std.text.join(first, "; ")]
+    let hands = ["${row.1} ${field(x, row.0)} s" for row in HANDS if (js.json.number(x.data, row.0) ?? 0.0) > 0.0]
+    if !hands.is_empty() { out.push(std.text.join(hands, "; ")) }
+    let touches = [name.clone() for name in entries.list(x.data, "prop") if name != "none"]
+    let is_checked = js.json.get(x.data, "checked") is .Bool(true)
+    out.push(if !is_checked { "nobody has checked this clip by eye yet: see it before you trust the name" } else if touches.is_empty() { "checked by eye" } else { "checked by eye; touches: ${std.text.join(touches, ", ")}" })
+    let timeline = js.json.get(x.data, "tl")
+    for row in PARTS {
+        if row.0 == "body" && js.json.get(x.data, "reviewed") is .Bool(true) {
+            out.push("body (checked by eye): ${std.text.join(body, " > ")}")
+            continue
+        }
+        let spans: Vec<str> = []
+        for span in openfilm.list_of(js.json.get(timeline, row.0)) ?? [] {
+            let cells = openfilm.list_of(span) ?? []
+            if cells.len() > 2 { spans.push("${said(cells[0])}-${said(cells[1])} ${said(cells[2])}") }
+        }
+        if !spans.is_empty() { out.push("${row.1}: ${std.text.join(spans, " · ")}") }
+    }
+    let parts = x.id.split("/")
+    let name = parts.get_cloned(1) ?? ""
+    let file = "motion/mixamo/$name.fbx"
+    let which = ""
+    if parts[0] == "ual1" || parts[0] == "ual2" {
+        file = if parts[0] == "ual1" { "motion/ual1/AnimationLibrary_Godot_Standard.gltf" } else { "motion/ual2/UAL2_Standard.glb" }
+        which = ", clip: \"$name\""
+        if parts[0] == "ual2" { out.push("first: copy ${quoted(js.path.posix(js.path.resolve(d.p.local, "motion/ual2/UAL2_Standard.glb")))} into assets/public/motion/ual2/") }
+    } else {
+        out.push("first: bun run real-asset shelf ${quoted(x.title)} --type motion shows its mixamo:<id>; bun run real-asset get mixamo:<id> copies it into the film")
+    }
+    out.push("use: src/world.ts  perform(person, { act: { motion: await motionLibrary(\"$file\")$which } }, [{ t: 0, at: [x, z], act: \"act\", yaw: 0 }])  (real-actor/perform; t in film seconds)")
+    out
+}
+
+const HERE: str = "(already in this film's src/props/)"
+
+priv fn prop(x: entries.Entry) -> Vec<str> {
+    let out: Vec<str> = []
+    let scope = x.text("scope")
+    let from = x.text("sourceFile")
+    let parts: Vec<str> = []
+    if !from.is_empty() { parts.push("source: $from") }
+    let place = if scope.is_empty() { x.text("source") } else { scope.clone() }
+    if !place.is_empty() { parts.push("scope: $place") }
+    if !x.text("model").is_empty() { parts.push("model: ${x.text("model")}") }
+    if !x.text("image").is_empty() { parts.push("image: ${x.text("image")}") }
+    if !parts.is_empty() { out.push(std.text.join(parts, "; ")) }
+    if scope == "film-props" && !x.text("factory").is_empty() {
+        out.push("use: import { ${x.text("factory")} } from \"film-props/${x.text("subpath")}\";")
+    } else if scope == "film-worlds" {
+        out.push("files: bun run real-asset pack install ${x.text("world")} --part ${x.text("part")} --film films/<name>  (without --part: the whole place)")
+        out.push("use: import { loadPart } from \"film-worlds/${x.text("world")}\"; const thing = await loadPart(renderer, \"${x.text("part")}\");")
+    } else if scope == "global" {
+        out.push("use: bun run asset use ${x.id} --film films/<name>  (copies into src/props/; keeps relative imports safe)")
+    } else if !from.is_empty() { out.push("use: import from \"./props/${x.text("rawId")}\"  $HERE") } else if !x.text("model").is_empty() {
+        out.push("use: load \"./src/props/${x.text("model")}\" via GLTFLoader  $HERE")
+    } else if !x.text("image").is_empty() { out.push("use: use image/texture \"./src/props/${x.text("image")}\"  $HERE") }
+    out
+}
+
+/// What goes into one of the film's lanes, or is called from its code.
+priv fn lane(d: Desk, x: entries.Entry) -> Vec<str> needs { std.sys.Fs } {
+    let id = x.id.clone()
+    let out: Vec<str> = []
+    let side = x.kind.split("-").get_cloned(1) ?? "in"
+    let shots = d.lane("shots.json")
+    let texts = d.lane("text.json")
+    if x.kind == "transition" {
+        let glsl = x.text("glsl")
+        let knobs: Vec<str> = ["\"len\" seconds of the change", "\"ease\" one of ${std.text.join(d.eases, ", ")}${if is_on(x, "ease") { " (auto = its own curve)" } else { "" }}"]
+        if glsl.contains("uFeather") { knobs.push("\"feather\" 0..1 softness of its edge") }
+        if glsl.is_empty() || glsl.contains("uFlip") { knobs.push("\"flip\": true reverses its direction") }
+        out.push("settings: ${std.text.join(knobs, "; ")}")
+        out.push("use: $shots the shot after the cut: \"transition\": {\"fx\": \"$id\", \"len\": 0.5}")
+        out.push("see it: ${stills("<cut time>")}$SEEN_IN_FILM, or the Studio's Shot inspector")
+    } else if x.kind.starts_with("anim-") && x.kind != "anim-curve" {
+        let len = length(js.json.number(x.data, "len"), "1")
+        let whole = side == "combo"
+        out.push("settings: ${if whole { "" } else { "\"len\" seconds (default $len); " }}\"k\" strength (1 as designed); \"curve\" one of ${std.text.join(d.curves, ", ")}")
+        out.push("use: $shots shot: \"anim\": ${if whole { "{\"combo\": {\"fx\": \"$id\"}}" } else { "{\"$side\": {\"fx\": \"$id\", \"len\": $len}}" }}")
+        out.push("see it: ${stills("<shot time>")}$SEEN_IN_FILM")
+    } else if x.kind == "text-preset" {
+        out.push("use: $texts top-level: {\"preset\": \"$id\", \"items\": [...]}")
+        out.push("generate: bun run film text fromVoice  (or bun run beats; punctuation stripped automatically, active word highlight #ffe475)")
+    } else if x.kind.starts_with("text-") || x.kind.starts_with("shape-") {
+        let len = length(js.json.number(x.data, "len"), "0.5")
+        let knobs: Vec<str> = ["\"len\" seconds (default $len)"]
+        if is_on(x, "stagger") { knobs.push("\"stagger\" 0..1 how far apart the words or letters start (default ${js.number(js.json.number(x.data, "defaultStagger") ?? 0.4)})") }
+        if is_on(x, "tint") { knobs.push("\"tint\" a colour it passes through (default ${js.json.str(x.data, "defaultTint") ?? "#FF6B2C"})") }
+        knobs.push("\"hold\" 2 or 3 moves on twos or threes")
+        knobs.push("\"ease\" one of ${std.text.join(d.title_eases, ", ")}")
+        out.push("settings: ${std.text.join(knobs, "; ")}")
+        let item = if x.kind.starts_with("text-") { "{\"kind\": \"text\", \"text\": \"…\", \"from\": 0, \"to\": 3" } else { "{\"kind\": \"box\", \"x\": 0.5, \"y\": 0.5, \"w\": 320, \"h\": 190, \"from\": 0, \"to\": 3" }
+        out.push("use: $texts items[]: $item, \"$side\": {\"fx\": \"$id\", \"len\": $len}}")
+        out.push("see it: ${stills("<time>")}$SEEN_IN_FILM")
+    } else if x.kind == "font" {
+        out.push("face: ${field(x, "css")}")
+        out.push("use: $texts items[]: {..., \"font\": \"$id\"}")
+    } else if x.kind == "adjust" {
+        out.push("range: ${field(x, "min")}..${field(x, "max")}, 0 = untouched")
+        out.push("use: ${d.lane("adjust.json")} items[]: {\"id\": \"<new, unique>\", \"name\": \"$id\", \"from\": 0, \"to\": 4, \"track\": 0, \"grade\": {\"basic\": {\"$id\": 30}}}  (or a shot's \"adjust\": {\"basic\": {...}} in shots.json)")
+    } else if x.kind == "look" {
+        let grade = js.json.get(x.data, "grade")
+        let keys_said: Vec<str> = []
+        if js.json.get(grade, "basic") is .Object { keys, values } { for i in 0..keys.len() { keys_said.push("${keys.get(i)} ${said(values.get(i))}") } }
+        if grade is .Object { keys, .. } { for i in 0..keys.len() { if keys.get(i) != "basic" { keys_said.push(keys.get(i).clone()) } } }
+        if !keys_said.is_empty() { out.push("preset keys: ${std.text.join(keys_said, ", ")}") }
+        out.push("use: $shots shot.adjust: {\"look\": \"$id\"}")
+        out.push("or ${d.lane("adjust.json")} items[].grade: {\"look\": \"$id\"} (explicit sliders override via resolveGrade)")
+    } else if x.kind == "lens" && js.json.number(x.data, "mm").is_some() {
+        let mm = field(x, "mm")
+        out.push("use: ${d.lane("cam.json")} [{\"t\": 0, \"p\": [0, 1.6, 4], \"l\": [0, 1.3, 0], \"mm\": $mm, \"fstop\": ${js.number(js.json.number(x.data, "fstop") ?? 2.8)}, \"focus\": \"<object name>\"}]")
+        out.push("code: import { fovOf, shotSize } from 'film-kit/lens'; shotSize('MCU', { height: 1.8, mm: $mm })")
+    } else if x.kind == "lens" || x.kind == "vfx" {
+        let names = entries.list(x.data, "imports")
+        let file = if x.kind == "lens" { "src/scene.ts" } else { "src/world.ts" }
+        out.push("use: $file  import { ${if names.is_empty() { id } else { std.text.join(names, ", ") }} } from '${field(x, "pkg")}'; ${field(x, "code")}")
+    } else if x.kind == "shake" && x.cat == "Shakify" {
+        out.push("use: ${d.lane("cam.json")} keys[]: {..., \"handheld\": {\"preset\": \"$id\", \"amount\": 0.6, \"speed\": 1, \"move\": 0.5}}")
+        out.push("turn off on later cut: \"handheld\": \"off\" or false")
+    } else if x.kind == "shake" && id == "hits" {
+        out.push("use: $shots shot: {\"hits\": [{\"t\": 1.2, \"amount\": 0.85, \"decay\": 2.5, \"freq\": 18, \"max\": 6}]}")
+        out.push("note: hits add decaying rotational trauma without triggering motion POPS")
+    } else if x.kind == "shake" {
+        out.push("use: src/scene.ts  import { shake } from 'film-kit/shake'; const shk = shake([{ t: 1.2, amount: 0.6 }]); const [yaw, pitch, roll] = shk(t); // degrees, rotation only")
+    } else if x.kind == "velocity" {
+        out.push("use: ${d.lane("timing.json")} velocity[]: {\"effect\": \"$id\", \"from\": 0, \"to\": 4, \"music\": \"<a beds[] name in audio.json>\", \"beats\": [<its beat times in film seconds>], \"frequency\": 2, \"speed\": \"normal\", \"intensity\": 60}  (frequency 1|2 = every 4th beat or every beat; speed normal|fast|veryFast; intensity 0-100)")
+        out.push("beats: echo '{\"duration\": <seconds>}' | python ${d.p.shown(js.path.resolve(d.p.root, "scripts/sound/beats.py"))} <the bed's sound file> prints {\"bpm\", \"beats\"} in the track's own seconds; film second = the bed's \"from\" + beat - its \"start\" (at rate 1). The Studio's Auto mark beats, on a sound row, marks them too")
+    } else if x.kind == "ease" {
+        if !x.text("gone").is_empty() { out.push("curve: at 25%, 50%, 75% of the time it has gone ${x.text("gone")}") }
+        out.push("use: ${d.lane("cam.json")} a key: \"ease\": \"$id\"  (the move into that key)")
+    } else if x.kind == "shape" {
+        let size = match id { "arrow" => "\"size\": 160, \"rotate\": 0", "underline" => "\"size\": 220, \"rotate\": 0", _ => "\"w\": 260, \"h\": 170" }
+        out.push("use: $texts items[]: {\"kind\": \"$id\", \"x\": 0.5, \"y\": 0.5, $size, \"width\": 10, \"color\": \"#E5484D\", \"from\": 0, \"to\": 3, \"in\": {\"fx\": \"draw\", \"len\": 0.5}}  (size and width in px at 1080p; \"at\": [x, y, z] pins it to a world point; in/out voices: bun run find --kind shape)")
+    } else { out.append_move(other(d, x)) }
+    out
+}
+
+/// An entry with no rule of its own: its kind's lane, or its bare file.
+priv fn other(d: Desk, x: entries.Entry) -> Vec<str> needs { std.sys.Fs } {
+    let where = if x.kind == "asset" { "" } else { d.use_of(x.kind) }
+    if !where.is_empty() { return ["use: $where"] }
+    let file = x.file(d.p.root, d.p.film)
+    let out: Vec<str> = ["file: ${if file.is_empty() { "not recorded in the catalog" } else { file.clone() }}"]
+    if !x.text("format").is_empty() { out.push("format: ${x.text("format")}") }
+    if x.text("license").is_empty() { out.push("licence: not recorded; inspect the source before reuse") }
+    if !file.is_empty() && x.text("format") == "openfilm-page" {
+        let settings = js.path.resolve(js.path.parent(file), "../saved.json")
+        if openfilm.is_there(settings) { out.push("settings: $settings (clip.attrs data-props names controls; source defines defaults)") }
+    }
+    out.push("use: no native timeline lane for ${x.kind}; inspect/adapt the source in $HOOKS")
+    let preview = if x.text("preview").is_empty() { file } else { x.text("preview") }
+    out.push("see it: ${if preview.is_empty() { "no source or preview recorded" } else { preview }}")
+    out
+}
+
+/// The answer to `--show`. `pool` holds every entry the filters keep.
+pub fn show(d: Desk, ids: Vec<str>, pool: Vec<entries.Entry>) -> str needs { std.sys.Env, std.sys.Fs } fails { args.Halt } {
+    let source_only = ids.all { id => pool.any { x => x.kind == "asset" && x.is_named(id) } }
+    let own_seen: Map<str, str> = Map.new()
+    let blocks: Vec<str> = []
+    for id in ids {
+        let low = entries.lower(id)
+        let parts = low.split("/")
+        let name = parts[parts.len() - 1].clone()
+        let bare = [x.id.clone() for x in pool if entries.lower(x.id).ends_with("/$name") || (x.kind == "prop" && entries.lower(x.id).ends_with(":$low"))]
+        let read_as = ""
+        if bare.len() == 1 && !pool.any({ x => x.is_named(low) }) {
+            let cut = std.num.min((id.find("/") ?? id.len()), id.find(":") ?? id.len())
+            if cut < id.len() { read_as = "($id read as ${bare[0]}: no entry has that id under ${id[..cut]})\n" }
+            low = entries.lower(bare[0])
+        }
+        let hits = [x.clone() for x in pool if x.is_named(low)]
+        if hits.is_empty() {
+            if pool.any({ x => entries.kind_matches(x.kind, low) }) {
+                blocks.push("$id is a kind: bun run find --kind $low lists it, bun run find <words> --kind $low searches it")
+                continue
+            }
+            fail wrong(no_such_id(id, low, bare, pool))
+        }
+        let shown: Vec<str> = []
+        if hits.len() > 1 { shown.push(shared(hits)) }
+        for x in hits {
+            let own = line(alone(x))
+            let lines: Vec<str> = [own.clone()]
+            let about = entries.shown_about(x.about)
+            if !about.is_empty() && !own.contains(about) { lines.push("about: $about") }
+            let takes = if x.family.is_empty() { x.takes.clone() } else { [y.id.clone() for y in pool if y.family == x.family] }
+            takes.sort()
+            for row in detail(d, x, takes)? {
+                if !row.starts_with("make your own:") { lines.push(row.clone()); continue }
+                if own_seen.lookup(row) is .Some(first) { lines.push("make your own: as for $first above") } else {
+                    own_seen.insert(row.clone(), x.kind.clone())
+                    lines.push(row.clone())
+                }
+            }
+            shown.push(std.text.join(lines, "\n"))
+        }
+        blocks.push("$read_as${std.text.join(shown, "\n\n")}")
+    }
+    if !source_only { blocks.push("after pasting it in: bun run check (in the film) says whether the file still fits") }
+    std.text.join(blocks, "\n\n")
+}
+
+/// The entry as itself, without the other takes of its sound.
+priv fn alone(x: entries.Entry) -> entries.Entry {
+    let out = x.clone()
+    out.takes = [x.id.clone()]
+    out
+}
+
+priv fn shared(hits: Vec<entries.Entry>) -> str {
+    let id = hits[0].id.clone()
+    if hits.any({ x => x.kind != hits[0].kind }) {
+        return "${hits.len()} kinds share the id $id: each goes where its use line says (one of them: --show $id --kind ${hits[0].kind})"
+    }
+    "${hits.len()} sources share the id $id: add --source <name> to pick one (e.g. --show $id --source ${quoted(hits[0].src)})"
+}
+
+priv fn no_such_id(id: str, low: str, bare: Vec<str>, pool: Vec<entries.Entry>) -> str {
+    if bare.len() > 1 {
+        let kind = if pool.find({ x => x.id == bare[0] }) is .Some(x) { x.kind.clone() } else { "" }
+        let some = std.text.join([bare[i].clone() for i in 0..std.num.min(bare.len(), 6)], ", ")
+        return "\"$id\" matches ${bare.len()} entries: $some${if bare.len() > 6 { "…" } else { "" }}. Pass the full id or add --kind $kind"
+    }
+    let near: Set<str> = Set.new()
+    for x in pool {
+        if near.len() == 6 { break }
+        let own = entries.lower(x.id)
+        let gap = std.num.max(own.len(), low.len()) - std.num.min(own.len(), low.len())
+        if own.contains(low) || (gap <= 2 && distance(low, own) <= 2) { near.insert(x.id.clone()) }
+    }
+    let close = if near.is_empty() { "" } else { ". Close: ${std.text.join(near.items(), ", ")}" }
+    "no entry has the id \"$id\"$close. Ids are the second column of bun run find <words> (a film's own sounds show only from its folder)."
+}

@@ -1,62 +1,62 @@
 path	disposition	state	note
 docs/port/ledger/live-checks.tsv	data	done	
-packages/live-studio/check.mjs	blood	todo	leave out picks, blocks and mobs; films run it by path: a line in removed-names.md before it goes
-packages/live-studio/checks/appear.ts	ts-host	todo	switchWatch builds three.js Matrix4, Vector3, Float32BufferAttribute and 7 more
-packages/live-studio/checks/contact.d.mts	delete	todo	types of a .mjs module that moves to Blood
-packages/live-studio/checks/contact.mjs	ts-host	todo	REACH, surface, gap and 2 more build three.js MeshBVH, Vector3, Matrix3 and 4 more
-packages/live-studio/checks/drag-follow.mjs	blood	todo	
-packages/live-studio/checks/frames.mjs	blood	todo	
-packages/live-studio/checks/lens.ts	ts-host	todo	LENS_MARGIN, instanceBoxes, lensFaults build three.js Vector3, Plane, Box3 and 4 more
-packages/live-studio/checks/lighting-budget.ts	ts-host	todo	WEBGL2_DEFAULT_MAX_TEXTURE_UNITS, auditWebGLSamplerBudget work on live three.js Texture, Material, IUniform and 8 more
-packages/live-studio/checks/lighting-clearance.ts	ts-host	todo	POINT_CLEARANCE, auditPointLightClearance build three.js Vector3, Raycaster
-packages/live-studio/checks/lighting-qc.ts	ts-host	todo	LIGHTING_QC, measureLightingFrame, evaluateLightingStill and 1 more: called in the page by live-studio/render/lighting.ts; Blood half for scripts/review/lighting.ts
-packages/live-studio/checks/lighting.ts	blood	todo	
-packages/live-studio/checks/mesh-clearance.ts	ts-host	todo	auditMeshClearance builds three.js Matrix4, Matrix3, BufferGeometry and 5 more
-packages/live-studio/checks/motion.mjs	ts-host	todo	STILL, POP_STEP, POP_RATIO and 8 more: called in the page by live-studio/render/motion.ts; Blood half for live-studio/src/camera-motion.mjs
-packages/live-studio/checks/order.d.mts	delete	todo	types of a .mjs module that moves to Blood
-packages/live-studio/checks/order.mjs	ts-host	todo	orderTimes, checkOrder: called in the page by live-studio/render/order.ts
-packages/live-studio/checks/photometric-diff.ts	blood	todo	
-packages/live-studio/checks/pops.d.mts	delete	todo	types of a .mjs module that moves to Blood
-packages/live-studio/checks/pops.mjs	ts-host	todo	POP, SEEN_SHARE_OF_FRAME_HEIGHT, SLIDE and 14 more: called in the page by live-studio/render/pops-arms.ts, live-studio/render/pops.ts and 1 more, on its window; Blood half for live-studio/render.mjs
-packages/live-studio/checks/seen.mjs	ts-host	todo	HIDDEN, CUT, DARK and 5 more: called in the page by live-studio/render/seen.ts
-packages/live-studio/checks/template-contract.ts	ts-host	todo	calls buildScene and applyEdit of the film in its own page and reads the actor back; it moves from Steve to an actor of templates/real-film
-packages/live-studio/checks/text.mjs	ts-host	todo	SAFE_AREA, NEED, NEED_LARGE and 5 more: called in the page by live-studio/render/text.ts
-packages/live-studio/checks/threshold-seam.ts	ts-host	todo	THRESHOLD_SEAM_EPSILON_M, DEFAULT_THRESHOLD_SEAM_MAX_MEAN_LUMA_DELTA, DEFAULT_THRESHOLD_SEAM_MAX_P99_DELTA and 3 more: called in the page by live-studio/render/threshold-seam.ts
-packages/live-studio/checks/touch.mjs	ts-host	todo	SINK, TOUCH, HOVER and 4 more: called in the page by live-studio/render/touch.ts
-packages/live-studio/framecheck.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
-packages/live-studio/qc.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
-packages/live-studio/src/bisect.mjs	ts-host	todo	bisector, bisectRight: called in the page by timing.mjs, velocity.mjs and 3 more; Blood half for voice-playground-dubbing.mjs
-packages/live-studio/src/lookdev-guard.mjs	blood	todo	
-packages/live-studio/src/ref-coverage.mjs	blood	todo	
-packages/live-studio/src/ref-cuts.mjs	blood	todo	
-packages/live-studio/src/repeated-warnings.mjs	blood	todo	
-packages/live-studio/src/sweep.mjs	blood	todo	
-packages/live-studio/sweep.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
+packages/live-studio/check.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/appear.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/contact.d.mts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/contact.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/drag-follow.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/frames.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/lens.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/lighting-budget.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/lighting-clearance.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/lighting-qc.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/lighting.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/mesh-clearance.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/motion.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/order.d.mts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/order.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/photometric-diff.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/pops.d.mts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/pops.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/seen.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/template-contract.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/text.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/threshold-seam.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/checks/touch.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/framecheck.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/qc.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/bisect.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/lookdev-guard.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/ref-coverage.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/ref-cuts.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/repeated-warnings.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/sweep.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/sweep.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
 packages/live-studio/test/astra-studio-qc.test.ts	picture	done	
-packages/live-studio/test/baku-studio-qa.test.ts	blood	todo	
-packages/live-studio/test/check-gain.test.mjs	blood	todo	
-packages/live-studio/test/check-narration.test.mjs	blood	todo	
-packages/live-studio/test/check-nested-keys.test.mjs	blood	todo	leave out the placed object cases
-packages/live-studio/test/check-s4.test.mjs	blood	todo	
-packages/live-studio/test/contact.test.mjs	ts-host	todo	tests capsuleHits, gap, raycastSurface and 1 more of live-studio/checks/contact.mjs, by import
-packages/live-studio/test/framecheck.test.mjs	blood	todo	
-packages/live-studio/test/frames.test.mjs	blood	todo	
-packages/live-studio/test/gain-keys-cue.test.mjs	blood	todo	
+packages/live-studio/test/baku-studio-qa.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/check-gain.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/check-narration.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/check-nested-keys.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/check-s4.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/contact.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/framecheck.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/frames.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/gain-keys-cue.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
 packages/live-studio/test/lens.test.ts	picture	done	
-packages/live-studio/test/lighting-budget.test.ts	ts-host	todo	tests auditWebGLSamplerBudget of live-studio/checks/lighting-budget.ts, by import
-packages/live-studio/test/lighting-check-dp.test.ts	blood	todo	
-packages/live-studio/test/lighting-check.test.ts	blood	todo	
-packages/live-studio/test/lighting-clearance.test.ts	ts-host	todo	tests auditPointLightClearance, POINT_CLEARANCE of live-studio/checks/lighting-clearance.ts, by import
-packages/live-studio/test/lighting-qc.test.ts	ts-host	todo	tests evaluateLightingSequence, evaluateLightingStill, LIGHTING_QC and 2 more of live-studio/checks/lighting-qc.ts; the Blood half gets the same cases
-packages/live-studio/test/lookdev-guard.test.mjs	blood	todo	runs in templates/film: use templates/real-film, and leave out face tracks
-packages/live-studio/test/mengto-studio-upgrades.test.mjs	blood	todo	
-packages/live-studio/test/motion.test.mjs	ts-host	todo	tests measure, report, turnReport and 1 more of live-studio/checks/motion.mjs; compileTiming of live-studio/src/timing.mjs; the Blood half gets the same cases
-packages/live-studio/test/order.test.mjs	ts-host	todo	tests checkOrder, orderTimes of live-studio/checks/order.mjs, by import
-packages/live-studio/test/pops-filter.test.ts	ts-host	todo	tests isDistalBone, pickSupportHit of live-studio/checks/pops.mjs; live-studio/render/pops.ts, by import
-packages/live-studio/test/pops.test.mjs	ts-host	todo	tests findPops, findSlides, keepKnown and 2 more of live-studio/checks/pops.mjs; live-studio/render/pops.ts, by import
-packages/live-studio/test/ref-coverage.test.mjs	blood	todo	
-packages/live-studio/test/repeated-warnings.test.mjs	blood	todo	
-packages/live-studio/test/seen.test.mjs	ts-host	todo	tests BLUR, stretches, summarize of live-studio/checks/seen.mjs, by import
-packages/live-studio/test/sweep.test.mjs	blood	todo	
-packages/live-studio/test/text-check.test.mjs	blood	todo	
-packages/live-studio/test/touch.test.mjs	ts-host	todo	tests summarize of live-studio/checks/touch.mjs; live-studio/render/touch.ts, by import; leave out the makePlayer cases
+packages/live-studio/test/lighting-budget.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/lighting-check-dp.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/lighting-check.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/lighting-clearance.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/lighting-qc.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/lookdev-guard.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/mengto-studio-upgrades.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/motion.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/order.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/pops-filter.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/pops.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/ref-coverage.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/repeated-warnings.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/seen.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/sweep.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/text-check.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/touch.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is

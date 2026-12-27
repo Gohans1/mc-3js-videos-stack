@@ -1,0 +1,91 @@
+/// Any sound to 16-bit PCM, through ffmpeg.
+namespace wav
+
+const MAX_BOOST_DB: f64 = 30.0
+const SECOND: u64 = 1000000000
+
+pub struct Failed { why: str }
+
+@derive(Copy)
+pub struct Pcm {
+    rate: u32 = 44100
+    /// `None` keeps the file's own.
+    channels: Option<u16> = .None
+    /// Brings the loudest sample to -1 dBFS, up to 30 dB louder. Without it only a louder one is lowered.
+    normalize: bool = false
+    /// Only this part, in seconds, with its edges faded.
+    part: Option<(f64, f64)> = .None
+}
+
+/// Runs a tool and answers what it said on stderr.
+priv fn tool(name: str, words: Vec<str>, seconds: u64) -> str needs { std.sys.Process } fails { Failed } {
+    let cmd = std.sys.command(name)
+    cmd.args = words.clone()
+    cmd.timeout_ns = seconds * SECOND
+    let done = try { std.sys.Process.run_status(cmd)? } catch {
+        std.sys.IoError { kind, .. } => fail Failed { why: if kind is .TimedOut { "$name took more than $seconds s" } else { "cannot run $name: $kind" } },
+    }
+    if !(done.status is .Code { code: 0 }) { fail Failed { why: "Command failed: $name ${std.text.join(words, " ")}\n${done.stderr}" } }
+    done.stderr.clone()
+}
+
+/// The loudest "Peak level dB" ffmpeg reports, or -1 when it reports none.
+priv fn loudest(said: str) -> f64 {
+    let top: Option<f64> = .None
+    let mark = "Peak level dB:"
+    let at = said.find(mark) ?? said.len()
+    while at < said.len() {
+        at += mark.len()
+        let word = (said[at..].trim().split_whitespace().get_cloned(0) ?? "")
+        let level = js.parse_number(word)
+        // "-inf" is silence.
+        if !word.is_empty() && level > -std.f64.INFINITY && level < std.f64.INFINITY { top = .Some(std.num.max(top ?? level, level)) }
+        at = said.find_from(mark, at) ?? said.len()
+    }
+    top ?? -1.0
+}
+
+priv fn starts_as_wav(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        let fd = std.sys.Fs.open(path, .Read)?
+        defer std.sys.Fs.close_quiet(move fd)
+        let head = bytes_at(fd, 0, 12)?
+        std.sys.Fs.size(fd)? >= 44 && is_at(head, 0, "RIFF") && is_at(head, 8, "WAVE")
+    } catch { std.sys.IoError { .. } => false }
+}
+
+/// Writes `raw` as a WAV at `target`, whole or not at all.
+pub fn to_pcm(raw: str, target: str, how: Pcm) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Failed, std.sys.IoError } {
+    std.sys.Fs.make_dir_all(js.path.parent(target))?
+    let staged = "$target.${std.sys.Process.pid()}.part.wav"
+    defer files.remove_quiet(staged)
+    let seek: Vec<str> = []
+    let filters: Vec<str> = []
+    if how.part is .Some(p) { seek = ["-ss", std.text.fmt_f64_fixed(p.0, 3), "-to", std.text.fmt_f64_fixed(p.1, 3)] }
+    let measure: Vec<str> = ["-nostdin"]
+    measure.append_cloned(seek)
+    measure.append_move(["-i", raw.clone(), "-af", "astats=metadata=0:reset=0", "-f", "null", "-"])
+    let peak = loudest(tool("ffmpeg", measure, 120)?)
+    let gain = if how.normalize { std.num.min(-1.0 - peak, MAX_BOOST_DB) } else if peak > -1.0 { -1.0 - peak } else { 0.0 }
+    if gain != 0.0 { filters.push("volume=${std.text.fmt_f64_fixed(gain, 2)}dB") }
+    if how.part is .Some(p) {
+        filters.push("afade=t=in:d=0.003")
+        filters.push("afade=t=out:st=${std.text.fmt_f64_fixed(p.1 - p.0 - 0.01, 3)}:d=0.01")
+    }
+    let words: Vec<str> = ["-nostdin", "-v", "error", "-y"]
+    words.append_move(move seek)
+    words.append_move(["-i", raw.clone()])
+    if !filters.is_empty() { words.append_move(["-af", std.text.join(filters, ",")]) }
+    words.append_move(["-ar", "${how.rate}"])
+    if how.channels is .Some(n) { words.append_move(["-ac", "$n"]) }
+    words.append_move(["-c:a", "pcm_s16le", staged.clone()])
+    let _ = tool("ffmpeg", words, 90)?
+    if !starts_as_wav(staged) { fail Failed { why: "Invalid WAV converted from $raw" } }
+    files.rename(staged, target)?
+}
+
+test "the loudest channel counts and silence does not" {
+    assert loudest("x Peak level dB: -12.5\n Peak level dB: -3.25\n Peak level dB: -inf\n") == -3.25
+    assert loudest("Peak level dB: -inf\n") == -1.0
+    assert loudest("") == -1.0
+}

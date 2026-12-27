@@ -1,0 +1,64 @@
+/// One question to a local llama.cpp server that hears a WAV or sees a picture.
+namespace media
+
+priv fn free_port() -> u16 needs { std.sys.Net } fails { std.sys.IoError } {
+    let fd = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})?
+    let port = try std.sys.Net.local_port(fd)
+    std.sys.Net.close_quiet(move fd)
+    port?
+}
+
+/// The prompt, then the whole file.
+priv fn message(is_sound: bool, name: str, bytes: [u8], prompt: str) -> std.json.Value {
+    let kind = match suffix(name) { ".jpg" | ".jpeg" => "image/jpeg", ".webp" => "image/webp", ".bmp" => "image/bmp", _ => "image/png" }
+    let data = std.enc.base64_str(bytes, .Standard)
+    let media = if is_sound { object([("type", .Str("input_audio")), ("input_audio", object([("data", .Str(data)), ("format", .Str("wav"))]))]) } else { object([("type", .Str("image_url")), ("image_url", object([("url", .Str("data:$kind;base64,$data"))]))]) }
+    row([object([("type", .Str("text")), ("text", .Str(prompt.clone()))]), media])
+}
+
+/// The server's answer, and the command that started it. Its own words are in `server.log`.
+priv fn asked_of_model(program: str, a: NativeAsk, is_sound: bool, media: str, k: Keep) -> (std.json.Value, Vec<str>)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random } fails { Fault, ffmpeg.Failed, std.sys.IoError }
+{
+    let port = free_port()?
+    let words: Vec<str> = [
+        "--model", (a.model ?? "").clone(), "--mmproj", (a.projector ?? "").clone(), "--host", "127.0.0.1", "--port", "$port", "-c", "${a.context}", "-t", "${a.threads}", "--parallel", "1", "--log-disable"
+    ]
+    let seconds = std.num.max(1, (std.num.parse_f64(std.sys.Env.var("MC_MEDIA_TIMEOUT_SECONDS") ?? "") ?? 300.0).to_u64())
+    let question = object([
+        ("messages", row([object([("role", .Str("user")), ("content", message(is_sound, media, std.sys.Fs.read(media)?, a.prompt))])])), ("max_tokens", whole(a.tokens))
+        ("temperature", whole(0)), ("stream", .Bool(false)), ("seed", whole(0))
+    ])
+    let asked = k.at("request.json")
+    std.sys.write_text(asked, js.stringify(question, 0) ?? "{}")?
+    defer files.remove_quiet(asked)
+    let cmd = std.sys.command(program)
+    cmd.args = words.clone()
+    let log = std.sys.Stream.File { path: k.at("server.log") }
+    let server = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: log, stderr: .MergeStdout, own_group: true, reset_sigpipe: false })?
+    let address = "http://127.0.0.1:$port"
+    let until = std.sys.Clock.now() + std.num.min(90, seconds) * 1000000000
+    let failed: Option<str> = .None
+    loop {
+        if (server.wait_within(100000000) ?? .None) is .Some(exit) { failed = .Some("local model server exited ${proc.exit_code(exit)}; inspect server.log"); break }
+        if (try ffmpeg.run("curl.exe", ["--silent", "--fail", "--noproxy", "*", "--max-time", "2", "$address/health"], 5)) is .Ok(_) { break }
+        if std.sys.Clock.now() > until { failed = .Some("local model server did not become ready; inspect server.log"); break }
+    }
+    let answer = if failed.is_some() { std.Result<ffmpeg.Done, ffmpeg.Failed>.Ok(ffmpeg.Done { out: [], said: "" }) } else {
+        try ffmpeg.run("curl.exe", ["--silent", "--show-error", "--fail", "--noproxy", "*", "--max-time", "$seconds", "--header", "Content-Type: application/json", "--data-binary", "@$asked", "$address/v1/chat/completions"], seconds + 5)
+    }
+    server.abort()
+    if failed is .Some(why) { fail Fault { why } }
+    let said = std.json.Value.parse(std.text.from_utf8_lossy(answer?.out)) catch { _ => fail Fault { why: "the model server's answer is no JSON" } }
+    write_doc(k.at("response.json"), said)?
+    let command: Vec<str> = [program.clone()]
+    command.append_move(words)
+    (said, command)
+}
+
+test "a message holds the prompt and the file's own bytes" {
+    let bytes: Vec<u8> = [0, 1, 2, 3, 255]
+    let seen = js.stringify(message(false, "frame.png", bytes, "What is visible?"), 0)?
+    assert seen == "[{\"type\":\"text\",\"text\":\"What is visible?\"},{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AAECA/8=\"}}]"
+    assert js.stringify(message(true, "a.wav", bytes, "x"), 0)?.contains("{\"data\":\"AAECA/8=\",\"format\":\"wav\"}")
+}

@@ -1,0 +1,138 @@
+/// The film's sound as two stems, the narration alone and everything else, through the mix's own graph before its limiter.
+namespace sound
+
+/// A one-shot that is quiet until this long after its `at` is late.
+const HIT_LATE: f64 = 0.125
+/// Quiet: this far under the hit, in dB.
+const HIT_QUIET_DB: f64 = -18.0
+/// What is left in front of a hit when its lead-in is skipped.
+const HIT_LEAD: f64 = 0.06
+const LANDING_RATE: u32 = 48000
+
+pub struct Stems {
+    voice: str
+    rest: str
+    cues: Vec<Cue>
+    /// Both are the samples of an earlier run.
+    is_kept: bool
+}
+
+@derive(std.Json)
+priv struct Landings { key: str, hits: Vec<Cue> }
+
+/// Builds the stems, or takes them from the mix's cache, into `renders/listen_stems/`. What was there stays when a build fails.
+pub fn Score.stems(mut s: Score) -> Stems
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
+    let keep = s.home.inside("renders/listen_stems", "Listen stems")?
+    try { std.sys.Fs.make_dir_all(js.path.parent(keep))? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+    let folder = new_folder("listen-stems-", .Some(js.path.parent(keep)))?
+    defer remove_folder(folder)
+    let (spoken, others): (Vec<std.json.Value>, Vec<std.json.Value>) = ([], [])
+    for row in s.heard_rows("sfx")? { if s.is_voice(row) { spoken.push(row.clone()) } else { others.push(row.clone()) } }
+    let beds = s.heard_rows("beds")?
+    let used = Used.none()
+    let has_voice_file = s.has_voice_file()
+    let (voice, rest) = (js.path.resolve(folder, "voice.wav"), js.path.resolve(folder, "rest.wav"))
+    let is_voice_kept = s.build(voice, [], spoken, How { voice: has_voice_file, master: false, floats: true }, .None, mut used)?
+    let is_rest_kept = s.build(rest, beds, others, How { voice: false, master: false, floats: true }, .None, mut used)?
+    let stamp = js.path.resolve(keep, "stamp.json")
+    let landings = js.path.resolve(folder, "stamp.json")
+    let cues = s.cues(others, stamp, landings)?
+    let out = Stems { voice: js.path.resolve(keep, "voice.wav"), rest: js.path.resolve(keep, "rest.wav"), cues, is_kept: is_voice_kept && is_rest_kept }
+    try { std.sys.Fs.make_dir_all(keep)? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+    publish([Output { from: voice, to: out.voice.clone() }, Output { from: rest, to: out.rest.clone() }, Output { from: landings, to: stamp }], folder)?
+    out
+}
+
+/// Each effect with where it lands: from `stamp` when that is about the same rows and recordings. Writes `next`, the new stamp.
+priv fn Score.cues(mut s: Score, rows: Vec<std.json.Value>, stamp: str, next: str) -> Vec<Cue> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, Fault } {
+    let parts: Vec<str> = [s.maker()?, s.end_shown.clone()]
+    for row in rows {
+        let path = s.present(get(row, "name").as_str() ?? "")?
+        parts.push(std.json.encode(row))
+        parts.push(try { s.cache.content_of(path)? } catch { std.sys.IoError { kind, .. } => fail disk(kind, path) })
+    }
+    let made = Landings { key: key(parts), hits: [] }
+    if !s.cache.fresh {
+        if (try std.json.decode<Landings>(files.read(stamp) ?? "")) is .Ok(was) { if was.key == made.key { made.hits = was.hits.clone() } }
+    }
+    if made.hits.is_empty() {
+        let read: Map<str, Vec<f32>> = Map.new()
+        for row in rows { if s.cue(row, mut read)? is .Some(c) { made.hits.push(c) } }
+    }
+    try { std.sys.Fs.write_atomic(next, py.dumps(made)?)? } catch { std.sys.IoError { kind, path } => fail disk(kind, path), std.json.Bad { .. } => fail Fault { why: "the effects cannot be written down" } }
+    made.hits
+}
+
+/// An effect as the film plays it; `None` when none of it is heard.
+priv fn Score.cue(mut s: Score, row: std.json.Value, mut read: Map<str, Vec<f32>>) -> Option<Cue> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, Fault } {
+    let name = get(row, "name").as_str() ?? ""
+    let at = num_at(row, "at") ?? 0.0
+    let left = s.seconds(name)? - (num_at(row, "start") ?? 0.0)
+    if at < 0.0 || at >= s.end || left <= 0.0 { return .None }
+    let length = num_at(row, "length") ?? left / rate_of(row)
+    if length <= 0.0 { return .None }
+    let path = s.present(name)?
+    if !read.contains(path) {
+        let data = try { ffmpeg.decode(path, .Some(1), .Some(LANDING_RATE), 120)? } catch { f => fail Fault { why: f.last_line(f.text()) } }
+        read.insert(path.clone(), data)
+    }
+    .Some(Cue { at, length: std.num.min(length, s.end - at), name, landing: landing(read.lookup(path) ?? [], row) })
+}
+
+priv fn landing_sample(seconds: f64, count: u64) -> u64 { std.num.min(count, std.num.max(0, py.whole(seconds * LANDING_RATE.to_f64())).to_u64()) }
+
+/// Where a one-shot is heard to hit: the first sample at half the peak of the part that plays. `data` is the whole recording.
+priv fn landing(data: Vec<f32>, row: std.json.Value) -> Option<Landing> {
+    let hertz = LANDING_RATE.to_f64()
+    let rate = rate_of(row)
+    let start = num_at(row, "start") ?? 0.0
+    let edits = get(row, "__timing")
+    let length = if truthy(edits) { num_at(edits, "duration") } else { num_at(row, "length") }
+    let count = data.len()
+    let from = landing_sample(start, count)
+    let to = if length is .Some(n) { std.num.max(from, landing_sample(start + n * rate, count)) } else { count }
+    let part: Vec<f32> = data[from..to].to_vec()
+    let is_reversed = truthy(get(row, "reverse"))
+    if is_reversed { part.reverse() }
+    let top = samples.peak(part).to_f64()
+    if top <= 0.0 { return .None }
+    let into = py.round(samples.onset(part, 0.5).to_f64() / hertz, 9)
+    let lead = part[..std.num.max(0, py.whole((into - HIT_LEAD * rate) * hertz)).to_u64()]
+    let is_quiet = lead.len() > 0 && samples.peak(lead).to_f64() <= top * samples.gain(HIT_QUIET_DB)
+    let off = into / rate
+    if truthy(edits) {
+        let moved: Option<f64> = .None
+        for part in list_at(edits, "timeline") {
+            let (a, b) = (num_at(part, "sourceFrom") ?? 0.0, num_at(part, "sourceTo") ?? 0.0)
+            if moved.is_some() || get(part, "kind").as_str() != Option.Some("play") || b <= a || off < a || off > b { continue }
+            let first = num_at(part, "from") ?? 0.0
+            moved = .Some(first + ((num_at(part, "to") ?? 0.0) - first) * (off - a) / (b - a))
+        }
+        // The hit itself was cut out.
+        let .Some(there) = moved else { return .None }
+        off = there
+    }
+    .Some(Landing { off: py.round(off, 3), late: off > HIT_LATE && is_quiet, skip: if is_reversed { .None } else { .Some(py.round(into - HIT_LEAD * rate, 2)) } })
+}
+
+/// A sound that is faint for `quiet` seconds and loud for `loud`.
+priv fn two_parts(quiet: f64, faint: f32, loud: f64) -> Vec<f32> {
+    let a = (quiet * 48000.0).to_u64()
+    [if i < a { faint } else { 0.6 } for i in 0..a + (loud * 48000.0).to_u64()]
+}
+
+test "a hit lands where the sound reaches half its peak" {
+    let fall = two_parts(0.3, 0.02, 0.3)
+    let plain = landing(fall, json_of("{}")) ?? Landing { off: -1.0, late: false, skip: .None }
+    assert plain.off == 0.3 && plain.late && plain.skip == Option.Some(0.24)
+    let skipped = landing(fall, json_of("{\"start\":0.24}")) ?? Landing { off: -1.0, late: true, skip: .None }
+    assert skipped.off == 0.06 && !skipped.late
+    let fast = landing(fall, json_of("{\"rate\":2}")) ?? Landing { off: -1.0, late: false, skip: .None }
+    assert fast.off == 0.15 && fast.late
+    let loud_lead = landing(two_parts(0.3, 0.2, 0.3), json_of("{}")) ?? Landing { off: -1.0, late: true, skip: .None }
+    assert loud_lead.off == 0.3 && !loud_lead.late
+    assert landing(fall, json_of("{\"length\":0}")) is .None
+    let cut = "{\"__timing\":{\"duration\":0.6,\"timeline\":[{\"kind\":\"play\",\"sourceFrom\":0.2,\"sourceTo\":0.6,\"from\":0,\"to\":0.4}]}}"
+    assert (landing(fall, json_of(cut)) ?? plain).off == 0.1
+}

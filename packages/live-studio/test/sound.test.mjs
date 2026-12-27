@@ -599,14 +599,14 @@ test("wavSlice, batched /api/sfx/peaks, /api/note-img?w= thumbnails, and 16/32-b
     srcWav,
   );
   const settings = { start: 0, duration: 1, loop: false, rate: 1, dialogue: true };
-  const wav32 = await renderAudio(srcWav, settings, "python", { kept });
-  const wav16 = await renderAudio(srcWav, settings, "python", { bits: 16, kept });
+  const wav32 = await renderAudio(srcWav, settings, { kept });
+  const wav16 = await renderAudio(srcWav, settings, { bits: 16, kept });
   assert.ok(wav16.length < wav32.length * 0.55);
   assert.deepEqual(
-    await renderAudio(srcWav, settings, "no-such-python", { bits: 16, kept }),
+    await renderAudio(srcWav, settings, { command: ["no-such-program"], bits: 16, kept }),
     wav16,
   );
-  assert.deepEqual(await renderAudio(srcWav, settings, "no-such-python", { kept }), wav32);
+  assert.deepEqual(await renderAudio(srcWav, settings, { command: ["no-such-program"], kept }), wav32);
 });
 
 test("peaks-cache persistence, deep-vault usedLibrary parity/precedence, and vault sqlite corruption recovery work", async () => {

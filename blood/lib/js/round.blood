@@ -1,0 +1,10 @@
+/// `Math.round`.
+namespace js
+
+/// `Math.round(x)`: a half goes up, below zero too.
+pub fn round(x: f64) -> f64 { let low = x.floor(); if x - low >= 0.5 { low + 1.0 } else { low } }
+
+test "a half goes up" {
+    let cases: Vec<(f64, f64)> = [(2.5, 3.0), (-2.5, -2.0), (0.49999999999999994, 0.0), (1.4, 1.0), (-0.2, 0.0)]
+    for c in cases { assert round(c.0) == c.1 }
+}

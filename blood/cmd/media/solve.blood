@@ -1,0 +1,432 @@
+/// The camera of one reference shot from surveyed points (a matchmove).
+///
+/// A shot file names a span of reference seconds and points of our set: where each stands and where it shows in the reference at
+/// some seconds. Between those a point is followed from frame to frame, forward from one and back from the next, blended. Each
+/// frame's camera is then the one that shows the points there. Frames with two or three points keep the turn of the nearest full
+/// solve and find only the place.
+namespace media
+
+const FOV_FROM: u64 = 14
+const FOV_TO: u64 = 70
+/// How many frames try each lens.
+const FOV_FRAMES: u64 = 40
+
+priv struct Mark { name: str, place: [f64; 3], seen: Vec<(f64, tracking.Point)>, is_followed: bool, is_held: bool }
+
+priv struct Shot {
+    name: str
+    from: f64
+    to: f64
+    fov: Option<f64>
+    points: Vec<Mark>
+    smooth: f64
+    roll_prior: Option<f64>
+    aim: Option<tracking.Aim>
+    offset: Vec<(f64, [f64; 3])>
+    is_cut: bool
+    optics: Vec<(str, std.json.Value)>
+}
+
+priv fn numbers(v: std.json.Value) -> Vec<f64> { [n.as_f64() ?? std.f64.NAN for n in js.json.list(v)] }
+
+/// A number, also when it is written as text.
+priv fn number_of(v: std.json.Value) -> f64 { v.as_f64() ?? (py.float(v.as_str() ?? "") ?? std.f64.NAN) }
+
+priv fn mark_of(p: std.json.Value) -> Mark fails { Fault } {
+    let place = numbers(js.json.get(p, "xyz"))
+    let seen: Vec<(f64, tracking.Point)> = []
+    for (second, at) in js.json.entries(js.json.get(p, "uv")) {
+        let xy = numbers(at)
+        seen.push((py.float(second) ?? std.f64.NAN, tracking.Point { x: xy.get_cloned(0) ?? std.f64.NAN, y: xy.get_cloned(1) ?? std.f64.NAN }))
+    }
+    let is_whole = !text(p, "name").is_empty() && place.len() == 3 && place.all({ x => x.is_finite() }) && !seen.is_empty() && seen.all({ s => s.0.is_finite() && s.1.x.is_finite() && s.1.y.is_finite() })
+    if !is_whole { fail Fault { why: "point ${js.json.str(p, "name") ?? "?"} needs name, xyz [x, y, z] and uv {second: [x, y]}" } }
+    Mark {
+        name: text(p, "name"), place: [place[0], place[1], place[2]], seen
+        is_followed: !js.json.has(p, "track") || js.json.truthy(js.json.get(p, "track")), is_held: js.json.truthy(js.json.get(p, "hold"))
+    }
+}
+
+priv fn shot_of(v: std.json.Value) -> Shot fails { Fault } {
+    let lacks: Vec<str> = [key.clone() for key in ["name", "from", "to", "points"] if !js.json.has(v, key)]
+    if !lacks.is_empty() { fail Fault { why: "the shot file lacks ${std.text.join(lacks, ", ")}" } }
+    let name = text(v, "name")
+    let is_name = !name.is_empty() && std.text.is_ascii_alnum(name.byte(0)) && std.bytes.of_str(name).all({ c => std.text.is_ascii_alnum(c) || c == '_' || c == '-' })
+    if !is_name { fail Fault { why: "name takes letters, digits, - and _" } }
+    let (from, to) = (number_of(js.json.get(v, "from")), number_of(js.json.get(v, "to")))
+    if !(from >= 0.0 && from < to) { fail Fault { why: "from is a second from 0 and to comes after it" } }
+    let points = [mark_of(p)? for p in js.json.list(js.json.get(v, "points"))]
+    let offset: Vec<(f64, [f64; 3])> = []
+    for (second, by) in js.json.entries(js.json.get(v, "offset")) {
+        let d = numbers(by)
+        if d.len() != 3 { fail Fault { why: "offset takes {second: [dx, dy, dz]}" } }
+        offset.push((py.float(second) ?? 0.0, [d[0], d[1], d[2]]))
+    }
+    offset.sort_by({ (a: (f64, [f64; 3]), b: (f64, [f64; 3])) -> std.Ordering => a.0.cmp(b.0) })
+    let aim: Option<tracking.Aim> = .None
+    if js.json.truthy(js.json.get(v, "aim")) {
+        let axis = numbers(js.json.get(js.json.get(v, "aim"), "axis"))
+        if axis.len() != 3 { fail Fault { why: "aim takes {axis: [x, 0, z], weight: px a radian}" } }
+        aim = .Some(tracking.Aim { yaw: std.f64.atan2(axis[0], axis[2]), weight: js.json.number(js.json.get(v, "aim"), "weight") ?? 0.0 })
+    }
+    Shot {
+        name, from, to, fov: js.json.number(v, "fov"), points, smooth: js.json.number(v, "smooth") ?? 0.0, roll_prior: js.json.number(v, "rollPrior"), aim, offset
+        is_cut: js.json.truthy(js.json.get(v, "cut")), optics: js.json.entries(js.json.get(v, "optics"))
+    }
+}
+
+// ---- where the points show
+
+/// Where a point shows in each frame from `first` on.
+pub struct Series { first: i64, at: Vec<Option<tracking.Point>> }
+
+priv fn Series.over(first: i64, last: i64) -> Series { Series { first, at: [Option<tracking.Point>.None for _ in first..=last] } }
+
+pub fn Series.get(s: Series, i: i64) -> Option<tracking.Point> { if i < s.first || i >= s.first + s.at.len().to_i64() { .None } else { s.at[(i - s.first).to_u64()] } }
+
+priv fn Series.put(mut s: Series, i: i64, p: tracking.Point) { s.at[(i - s.first).to_u64()] = .Some(p) }
+
+/// A point on its way from the frame `from` to the frame `to`, forward or back; `now` is where it was seen last.
+pub struct Walk { point: u64, from: i64, to: i64, now: tracking.Point, seen: Series, is_lost: bool }
+
+pub fn Walk.of(point: u64, from: i64, to: i64, at: tracking.Point) -> Walk {
+    let seen = Series.over(std.num.min(from, to), std.num.max(from, to))
+    seen.put(from, at)
+    Walk { point, from, to, now: at, seen, is_lost: false }
+}
+
+/// The frames of a shot in grey; the first one has the number `first` in the video.
+pub struct Footage { reel: ffmpeg.Reel, first: i64, frames: Vec<Vec<u8>> }
+
+pub fn Footage.frame(f: Footage, i: i64) -> tracking.Frame { tracking.frame(f.frames[(i - f.first).to_u64()], f.reel.width, f.reel.height) }
+
+/// Lets the walks of one direction go together, `by` 1 or -1, so each frame is prepared once. One that starts outside the frames
+/// never sets off.
+priv fn Footage.walk(f: Footage, mut walks: Vec<Walk>, by: i64) {
+    let last = f.first + f.frames.len().to_i64() - 1
+    let held: Option<tracking.Frame> = .None
+    let i = if by > 0 { f.first } else { last }
+    while i + by >= f.first && i + by <= last {
+        let going: Vec<u64> = [n for n in 0..walks.len() if !walks[n].is_lost && (i - walks[n].from) * by >= 0 && (walks[n].to - i) * by > 0 && walks[n].seen.get(i).is_some()]
+        let next: Option<tracking.Frame> = .None
+        if !going.is_empty() {
+            let a = if held is .Some(known) { known.clone() } else { f.frame(i) }
+            let b = f.frame(i + by)
+            for n in going {
+                if tracking.follow(a, b, walks[n].now) is .Some(p) { walks[n].now = p; walks[n].seen.put(i + by, p) } else { walks[n].is_lost = true }
+            }
+            next = .Some(b)
+        }
+        held = next
+        i += by
+    }
+}
+
+/// The keyed frames of a point, in order.
+priv fn keys_of(m: Mark, fps: f64) -> Vec<(i64, tracking.Point)> fails { Fault } {
+    let keys: Vec<(i64, tracking.Point)> = [(py.whole(s.0 * fps), s.1) for s in m.seen]
+    keys.sort_by({ (a: (i64, tracking.Point), b: (i64, tracking.Point)) -> std.Ordering => a.0.cmp(b.0) })
+    for n in 1..keys.len() { if keys[n].0 == keys[n - 1].0 { fail Fault { why: "point ${m.name}: two uv seconds fall on frame ${keys[n].0}; keep one" } } }
+    keys
+}
+
+/// Where the walk of a point from one frame to another saw it in frame `i`.
+priv fn walked(walks: Vec<Walk>, point: u64, from: i64, to: i64, i: i64) -> Option<tracking.Point> {
+    for w in walks { if w.point == point && w.from == from && w.to == to { return w.seen.get(i) } }
+    .None
+}
+
+priv fn mixed(a: tracking.Point, b: tracking.Point, w: f64) -> tracking.Point { tracking.Point { x: a.x * (1.0 - w) + b.x * w, y: a.y * (1.0 - w) + b.y * w } }
+
+/// Where every point shows in every frame of `from..=to`.
+priv fn Footage.series(f: Footage, marks: Vec<Mark>, from: i64, to: i64) -> Vec<Series> fails { Fault } {
+    let keys = [keys_of(m, f.reel.fps)? for m in marks]
+    let forward: Vec<Walk> = []
+    let back: Vec<Walk> = []
+    for n in 0..marks.len() {
+        if !marks[n].is_followed { continue }
+        let last = keys[n].len() - 1
+        for i in 1..=last {
+            forward.push(Walk.of(n, keys[n][i - 1].0, keys[n][i].0, keys[n][i - 1].1))
+            back.push(Walk.of(n, keys[n][i].0, keys[n][i - 1].0, keys[n][i].1))
+        }
+        if from < keys[n][0].0 { back.push(Walk.of(n, keys[n][0].0, from, keys[n][0].1)) }
+        if to > keys[n][last].0 { forward.push(Walk.of(n, keys[n][last].0, to, keys[n][last].1)) }
+    }
+    f.walk(mut forward, 1)
+    f.walk(mut back, -1)
+    let out: Vec<Series> = []
+    for n in 0..marks.len() {
+        let (start, end) = (keys[n][0], keys[n][keys[n].len() - 1])
+        let s = Series.over(std.num.min(from, start.0), std.num.max(to, end.0))
+        s.put(start.0, start.1)
+        for k in 1..keys[n].len() {
+            let (a, b) = (keys[n][k - 1], keys[n][k])
+            for i in a.0..=b.0 {
+                let w = (i - a.0).to_f64() / (b.0 - a.0).to_f64()
+                if !marks[n].is_followed { s.put(i, mixed(a.1, b.1, w)); continue }
+                let (p, q) = (walked(forward, n, a.0, b.0, i), walked(back, n, b.0, a.0, i))
+                if p is .Some(x) { if q is .Some(y) { s.put(i, mixed(x, y, w)) } else { s.put(i, x) } } else if q is .Some(y) { s.put(i, y) }
+            }
+        }
+        for i in from..start.0 { if walked(back, n, start.0, from, i) is .Some(p) { s.put(i, p) } else if marks[n].is_held { s.put(i, start.1) } }
+        for i in end.0 + 1..to + 1 { if walked(forward, n, end.0, to, i) is .Some(p) { s.put(i, p) } else if marks[n].is_held { s.put(i, end.1) } }
+        out.push(s)
+    }
+    out
+}
+
+// ---- where the camera stood
+
+priv struct Solved { frame: i64, pose: tracking.Pose, error: f64, seen: Vec<tracking.Seen>, is_placed: bool }
+
+/// The camera of each frame that shows enough points; `is_free` leaves out what the shot says of roll and aim.
+priv fn poses_of(shot: Shot, series: Vec<Series>, frames: Vec<i64>, lens: tracking.Lens, is_free: bool) -> Vec<Solved> {
+    let out: Vec<Solved> = []
+    let few: Vec<(i64, Vec<tracking.Seen>)> = []
+    let guess: Option<tracking.Pose> = .None
+    for i in frames {
+        let seen: Vec<tracking.Seen> = []
+        for n in 0..shot.points.len() { if series[n].get(i) is .Some(at) { seen.push(tracking.Seen { place: shot.points[n].place, at }) } }
+        if seen.len() < 4 {
+            if seen.len() >= 2 { few.push((i, seen)) }
+            continue
+        }
+        let pose = tracking.pose(seen, lens, guess)
+        if !is_free && (shot.roll_prior.is_some() || shot.aim.is_some()) { pose = tracking.held(seen, lens, pose, shot.roll_prior ?? 0.0, shot.aim) }
+        guess = .Some(pose)
+        out.push(Solved { frame: i, pose, error: pose.error(lens, seen), seen, is_placed: false })
+    }
+    let full = out.len()
+    if full == 0 { return out }
+    for (i, seen) in few {
+        let near: u64 = 0
+        for n in 1..full { if (out[n].frame - i).abs() < (out[near].frame - i).abs() { near = n } }
+        let pose = tracking.placed(seen, lens, out[near].pose)
+        out.push(Solved { frame: i, pose, error: pose.error(lens, seen), seen: seen.clone(), is_placed: true })
+    }
+    out.sort_by({ (a: Solved, b: Solved) -> std.Ordering => a.frame.cmp(b.frame) })
+    out
+}
+
+priv fn mean_error(solved: Vec<Solved>) -> f64 { if solved.is_empty() { std.f64.INFINITY } else { py.sum([s.error for s in solved]) / solved.len().to_f64() } }
+
+priv fn Footage.trial(f: Footage, shot: Shot, series: Vec<Series>, frames: Vec<i64>, fov: f64) -> f64 {
+    mean_error(poses_of(shot, series, frames, tracking.lens(fov, f.reel.width, f.reel.height), true))
+}
+
+/// The lens that shows the points best over a sample of the frames.
+priv fn Footage.best_fov(f: Footage, shot: Shot, series: Vec<Series>, frames: Vec<i64>) -> f64 {
+    let every = std.num.max(1, frames.len() / FOV_FRAMES)
+    let sample: Vec<i64> = [frames[i] for i in 0..frames.len() if i % every == 0]
+    let best = FOV_FROM.to_f64()
+    let least = std.f64.INFINITY
+    for step in 0..=(FOV_TO - FOV_FROM) / 2 {
+        let fov = (FOV_FROM + 2 * step).to_f64()
+        let error = f.trial(shot, series, sample, fov)
+        if error < least { best = fov; least = error }
+    }
+    // Between its neighbours by the golden section.
+    let golden = (std.f64.sqrt(5.0) - 1.0) / 2.0
+    let low = best - 2.0
+    let high = best + 2.0
+    let a = high - golden * (high - low)
+    let b = low + golden * (high - low)
+    let at_a = f.trial(shot, series, sample, a)
+    let at_b = f.trial(shot, series, sample, b)
+    for _ in 0..16 {
+        if at_a < at_b {
+            high = b
+            b = a
+            at_b = at_a
+            a = high - golden * (high - low)
+            at_a = f.trial(shot, series, sample, a)
+        } else {
+            low = a
+            a = b
+            at_a = at_b
+            b = low + golden * (high - low)
+            at_b = f.trial(shot, series, sample, b)
+        }
+    }
+    (low + high) / 2.0
+}
+
+/// Rows smoothed by a Gaussian of `r` rows; the first and the last row go on beyond the ends.
+priv fn smoothed(rows: Vec<Vec<f64>>, r: f64) -> Vec<Vec<f64>> {
+    if r <= 0.0 || rows.len() < 3 { return rows.clone() }
+    let half = (3.0 * r).to_i64()
+    let weights: Vec<f64> = [(-0.5 * (k.to_f64() / r).pow(2.0)).exp() for k in -half..half + 1]
+    let total = py.sum(weights)
+    let last = rows.len().to_i64() - 1
+    let out: Vec<Vec<f64>> = []
+    for n in 0..rows.len() {
+        let mean: Vec<f64> = Vec.filled(rows[n].len(), 0.0)
+        for k in 0..weights.len() {
+            let from = std.num.clamp(n.to_i64() + k.to_i64() - half, 0, last).to_u64()
+            for j in 0..mean.len() { mean[j] += rows[from][j] * weights[k] / total }
+        }
+        out.push(mean)
+    }
+    out
+}
+
+/// The offset at a second, straight between the given ones.
+priv fn offset_at(offsets: Vec<(f64, [f64; 3])>, t: f64) -> [f64; 3] {
+    if offsets.is_empty() { return [0.0, 0.0, 0.0] }
+    let (a, b) = (offsets[0], offsets[offsets.len() - 1])
+    if t <= a.0 { return a.1 }
+    if t >= b.0 { return b.1 }
+    let i: u64 = 1
+    while offsets[i].0 < t { i += 1 }
+    let (from, to) = (offsets[i - 1], offsets[i])
+    tracking.plus(from.1, tracking.minus(to.1, from.1), (t - from.0) / (to.0 - from.0))
+}
+
+/// Position, look point and roll of each solved frame, smoothed.
+priv fn rows_of(shot: Shot, solved: Vec<Solved>) -> Vec<Vec<f64>> {
+    let centre: [f64; 3] = [0.0, 0.0, 0.0]
+    for p in shot.points { centre = tracking.plus(centre, p.place, 1.0 / shot.points.len().to_f64()) }
+    let rows: Vec<Vec<f64>> = []
+    for s in solved {
+        let eye = s.pose.eye
+        let look = tracking.plus(eye, s.pose.ahead(), tracking.size(tracking.minus(centre, eye)))
+        rows.push([eye[0], eye[1], eye[2], look[0], look[1], look[2], s.pose.roll()])
+    }
+    smoothed(rows, shot.smooth)
+}
+
+priv fn vector(x: f64, y: f64, z: f64) -> std.json.Value { reals([py.round(x, 4), py.round(y, 4), py.round(z, 4)]) }
+
+/// The keys a film's camera takes.
+priv fn keys_for(shot: Shot, solved: Vec<Solved>, fps: f64, fov: f64) -> Vec<std.json.Value> {
+    let rows = rows_of(shot, solved)
+    let out: Vec<std.json.Value> = []
+    for n in 0..solved.len() {
+        let t = solved[n].frame.to_f64() / fps
+        let by = offset_at(shot.offset, t)
+        let r = rows[n].clone()
+        let key = Doc.of([
+            ("t", py.real(py.round(t, 4))), ("p", vector(r[0] + by[0], r[1] + by[1], r[2] + by[2])), ("l", vector(r[3] + by[0], r[4] + by[1], r[5] + by[2])), ("fov", py.real(py.round(fov, 3)))
+        ])
+        if r[6].abs() > 1e-4 { key.set("roll", py.real(py.round(r[6], 5))) }
+        key.set("wave", whole(0))
+        key.set("bob", whole(0))
+        key.set("ease", .Str("linear"))
+        key.set("id", .Str("mm-${shot.name}-$n"))
+        if n == 0 && shot.is_cut { key.set("cut", .Bool(true)) }
+        if n == 0 { for (name, value) in shot.optics { key.set(name, value.clone()) } }
+        out.push(key.v.clone())
+    }
+    out
+}
+
+priv fn footage_of(source: str, shot: Shot) -> Footage needs { std.sys.Clock, std.sys.Process } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
+    let reel = try { ffmpeg.reel(source)? } catch { ffmpeg.NoFacts { why } => fail Fault { why }, f => fail f }
+    let (from, to) = (py.whole(shot.from * reel.fps), py.whole(shot.to * reel.fps))
+    let child = ffmpeg.play(source, reel, from.to_u64(), .Some((to - from + 1).to_u64()), ["-vf", "format=gray", "-pix_fmt", "gray"])?
+    let held = std.bytes.Bytes.new()
+    let frames: Vec<Vec<u8>> = []
+    while (ffmpeg.picture(mut child, mut held, reel.width * reel.height) ?? .None) is .Some(p) { frames.push(p) }
+    let _ = child.close()?
+    if frames.len() < 2 { fail Fault { why: "fewer than 2 frames between ${py.number(shot.from)} and ${py.number(shot.to)} s" } }
+    Footage { reel, first: from, frames }
+}
+
+/// Solves the shot into `solve.json` and `sheet.jpg` of the run and answers the report.
+priv fn solve(source: str, shot: Shot, k: Keep) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
+    let f = footage_of(source, shot)?
+    let (width, height, fps, count) = (f.reel.width, f.reel.height, f.reel.fps, f.frames.len())
+    say("read $count frames (${width}x$height, ${py.fixed(fps, 3)} fps); following ${shot.points.len()} points")
+    let series = f.series(shot.points, f.first, py.whole(shot.to * fps))?
+    let frames: Vec<i64> = [f.first + i.to_i64() for i in 0..count]
+    let fov = shot.fov ?? f.best_fov(shot, series, frames)
+    if shot.fov.is_none() { say("lens: ${py.fixed(fov, 2)} deg vertical fits best") }
+    let lens = tracking.lens(fov, width, height)
+    let solved = poses_of(shot, series, frames, lens, false)
+    if solved.is_empty() { fail Fault { why: "no frame shows 4 of the points: key more uv or add points" } }
+    let table: Vec<std.json.Value> = []
+    let worst: u64 = 0
+    let placed: u64 = 0
+    for n in 0..solved.len() {
+        let s = solved[n]
+        let about: Vec<(str, std.json.Value)> = [("t", py.real(py.round(s.frame.to_f64() / fps, 4))), ("frame", py.int(s.frame)), ("err", py.real(py.round(s.error, 2))), ("points", whole(s.seen.len()))]
+        if s.is_placed { about.push(("positionOnly", .Bool(true))); placed += 1 }
+        table.push(object(about))
+        if py.round(s.error, 2) > py.round(solved[worst].error, 2) { worst = n }
+    }
+    let (mean, most, worst_at) = (py.round(mean_error(solved), 2), py.round(solved[worst].error, 2), py.round(solved[worst].frame.to_f64() / fps, 4))
+    draw_sheet(source, f, solved, lens, k.at("sheet.jpg"))?
+    let report = object([
+        ("name", .Str(shot.name.clone())), ("fps", py.real(fps)), ("width", whole(width)), ("height", whole(height)), ("fov", py.real(py.round(fov, 3))), ("fovSearched", .Bool(shot.fov.is_none()))
+        ("units", .Str("keys: cam.json keys at reference seconds; err: rms reprojection px"))
+        ("summary", object([("solved", whole(solved.len())), ("of", whole(count)), ("rmsMean", py.real(mean)), ("rmsMax", py.real(most)), ("worstAt", py.real(worst_at)), ("positionOnly", whole(placed))]))
+        ("frames", row(table)), ("keys", row(keys_for(shot, solved, fps, fov)))
+    ])
+    files.write(k.at("solve.json"), "${py.dumps(report) ?? "{}"}\n")?
+    say("${shot.name}: lens ${py.fixed(fov, 2)} deg, ${solved.len()} of $count frames solved ($placed from 2-3 points), rms ${py.number(mean)} px mean, ${py.number(most)} px worst at ${py.number(worst_at)} s")
+    report
+}
+
+// ---- the sheet
+
+/// A picture to draw on, red, green and blue bytes.
+pub struct Canvas { width: u64, height: u64, rgb: Vec<u8> }
+
+pub fn Canvas.dot(mut c: Canvas, x: i64, y: i64, colour: [u8; 3]) {
+    if x < 0 || y < 0 || x >= c.width.to_i64() || y >= c.height.to_i64() { return }
+    let at = (y.to_u64() * c.width + x.to_u64()) * 3
+    for i in 0..3 { c.rgb[at + i] = colour[i] }
+}
+
+priv fn Canvas.ring(mut c: Canvas, at: tracking.Point, radius: i64, thick: i64) {
+    let reach = radius + thick
+    for dy in -reach..reach + 1 {
+        for dx in -reach..reach + 1 {
+            let off = std.f64.hypot(dx.to_f64(), dy.to_f64()) - radius.to_f64()
+            if off.abs() <= thick.to_f64() / 2.0 { c.dot(at.x.to_i64() + dx, at.y.to_i64() + dy, [255, 255, 0]) }
+        }
+    }
+}
+
+priv fn Canvas.cross(mut c: Canvas, at: tracking.Point, radius: i64, thick: i64) {
+    let (x, y) = (at.x.to_i64(), at.y.to_i64())
+    for along in -radius..radius + 1 {
+        for beside in -(thick / 2)..thick - thick / 2 {
+            c.dot(x + along, y + beside, [0, 255, 255])
+            c.dot(x + beside, y + along, [0, 255, 255])
+        }
+    }
+}
+
+/// Up to eight frames side by side: a yellow ring where each point was followed to, a cyan cross where the solved camera shows it.
+priv fn draw_sheet(source: str, f: Footage, solved: Vec<Solved>, lens: tracking.Lens, to: str) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError } {
+    let (w, h) = (f.reel.width, f.reel.height)
+    let picks: Vec<u64> = []
+    for j in 0..std.num.min(8, solved.len()) {
+        let n = py.whole((j * (solved.len() - 1)).to_f64() / 7.0).to_u64()
+        if !picks.contains(n) { picks.push(n) }
+    }
+    let chosen = std.text.join(["eq(n\\,${solved[n].frame - f.first})" for n in picks], "+")
+    let child = ffmpeg.play(source, f.reel, f.first.to_u64(), .Some(picks.len()), ["-vf", "select=$chosen,format=rgb24", "-pix_fmt", "rgb24"])?
+    let held = std.bytes.Bytes.new()
+    let all: Vec<u8> = []
+    let labels: Vec<str> = []
+    let mark = std.num.max(4, py.whole(0.008 * std.num.max(w, h).to_f64()))
+    let thick = std.num.max(1, mark / 4)
+    while (ffmpeg.picture(mut child, mut held, w * h * 3) ?? .None) is .Some(rgb) {
+        let shown = labels.len()
+        let c = Canvas { width: w, height: h, rgb }
+        let s = solved[picks[shown]]
+        for p in s.seen {
+            c.ring(p.at, mark, thick)
+            if s.pose.shows(lens, p.place) is .Some(at) { c.cross(at, mark, thick) }
+        }
+        all.append_cloned(c.rgb)
+        labels.push("drawtext=fontfile='C\\:/Windows/Fonts/arial.ttf':text='${py.fixed(s.frame.to_f64() / f.reel.fps, 3)}s ${py.fixed(s.error, 1)}px':fontcolor=white:fontsize=20:x=8:y=8:enable=eq(n\\,$shown)")
+    }
+    let _ = child.close()?
+    let (wide, high) = looks.fitted(w, h, 640.0)
+    let filters = "scale=$wide:$high:flags=area,${std.text.join(labels, ",")},tile=${labels.len()}x1"
+    let _ = ffmpeg.feed("ffmpeg", ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "${w}x$h", "-i", "-", "-vf", filters, "-frames:v", "1", "-update", "1", "-q:v", "2", to.clone()], all, 120)?
+}

@@ -1,0 +1,70 @@
+namespace timeline
+
+const CAST: str = "[\n  {\n    \"t\": 0,\n    \"at\": [ 1,   2, 3 ]\n  }\n]"
+const PROPS: str = "{\n  \"crate\":   [\n    { \"t\": 0,  \"at\": [0, 0, 0] }\n  ]\n}"
+const CAST_FORMATTED: str = "[{\"t\": 0, \"at\": [1, 2, 3]}]\n"
+
+/// Keeps `text` as Studio's record on `rel`.
+priv fn guard(film: str, rel: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$film/.studio/collaboration")?
+    std.sys.write_text("$film/.studio/collaboration/${files.sha256(std.bytes.of_str(rel))}.json", text)?
+}
+
+priv fn at(film: str, name: str) -> str { "$film\\src\\timeline\\$name.json" }
+
+test "only what is asked for changes, and what a person edited waits to be named" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("timeline-")?
+        defer dir.close_quiet()
+        let film = js.path.resolve(dir.path(), "")
+        std.sys.Fs.make_dir_all("$film/src/timeline")?
+        for (name, text) in [("Cam", CAST), ("shots", "[{ \"t\": 0 }]"), ("props", PROPS), ("cast", CAST)] { std.sys.write_text(at(film, name), text)? }
+        format(film, ["cast"])?
+        assert std.sys.Fs.read_text(at(film, "cast"))? == CAST_FORMATTED && std.sys.Fs.read_text(at(film, "props"))? == PROPS
+        guard(film, "src/timeline/cam.json", "{\"guards\":[{\"path\":[],\"value\":[]}]}")?
+        guard(film, "src/timeline/shots.json", "{corrupt json")?
+        format(film, [])?
+        assert std.sys.Fs.read_text(at(film, "Cam"))? == CAST && std.sys.Fs.read_text(at(film, "shots"))? == "[{ \"t\": 0 }]"
+        assert std.sys.Fs.read_text(at(film, "props"))? == "{\"crate\": [{\"t\": 0, \"at\": [0, 0, 0]}]}\n"
+        format(film, ["CAM"])?
+        assert std.sys.Fs.read_text(at(film, "Cam"))? == CAST_FORMATTED
+        assert std.sys.Fs.list("$film/src/timeline")?.any { e => e.name == "Cam.json" }
+    }
+}
+
+test "nothing outside the film, nothing internal, and nothing at all when one file is broken" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("timeline-")?
+        defer dir.close_quiet()
+        let film = js.path.resolve(dir.path(), "film")
+        for made in ["src/timeline/dir.json", ".studio"] { std.sys.Fs.make_dir_all("$film/$made")? }
+        std.sys.write_text("$film/src/timeline/cast.json", CAST)?
+        std.sys.write_text("$film/src/timeline/z.json", "{broken")?
+        std.sys.write_text("$film/.studio/meta.json", "{   }")?
+        std.sys.write_text("$film/../secret.json", "{   }")?
+        let refused: Vec<Vec<str>> = [["cast", "../secret.json"], ["cast", js.path.resolve(film, "../secret.json")], ["cast", ".studio/meta.json"], ["src/timeline/dir.json"], ["cast", "none"], ["cast", "z"], []]
+        for words in refused {
+            let written: Option<()> = try format(film, words)
+            assert written.is_none()
+            assert std.sys.Fs.read_text("$film/src/timeline/cast.json")? == CAST
+        }
+        assert std.sys.Fs.read_text("$film/.studio/meta.json")? == "{   }" && std.sys.Fs.read_text("$film/../secret.json")? == "{   }"
+    }
+}
+
+test "what fits in 140 columns stays on one line, and longer lists take a line for each entry" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("timeline-")?
+        defer dir.close_quiet()
+        let film = js.path.resolve(dir.path(), "")
+        std.sys.Fs.make_dir_all("$film/src/timeline")?
+        for count in [25u64, 60] {
+            let numbers: Vec<str> = ["$i" for i in 0..count]
+            std.sys.write_text(at(film, "cam"), "{\"a\":[${std.text.join(numbers, ",")}],\"b\":{\"nested\":[1,2,3]}}")?
+            format(film, ["cam"])?
+            let list = if count == 25 { "[${std.text.join(numbers, ", ")}], " } else { "[\n  ${std.text.join(numbers, ",\n  ")}\n ],\n " }
+            let (open, close) = if count == 25 { ("{", "}\n") } else { ("{\n ", "\n}\n") }
+            assert std.sys.Fs.read_text(at(film, "cam"))? == "$open\"a\": $list\"b\": {\"nested\": [1, 2, 3]}$close"
+        }
+    }
+}

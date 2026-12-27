@@ -1,5 +1,6 @@
 # [cli] Suggest the nearest command or flag after a typing mistake, and answer `install`, `remove`, `format` and `docs`
 
+- **Posted:** https://github.com/anomalyco/blood/issues/7767, 26 December 2026 22:40
 - **Labels:** enhancement
 - **Template:** feature_request.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026

@@ -1,0 +1,195 @@
+/// The first thing in a film's sound that the mix cannot work with, placed as `bun run check` places it.
+namespace sound
+
+/// Filters that only change the clip they stand on. The studio offers the same ones.
+const FILTERS: str = " lowpass highpass bandpass bandreject allpass equalizer lowshelf highshelf bass treble acompressor alimiter agate asoftclip aecho aphaser aflanger achorus vibrato tremolo stereowiden extrastereo volume dynaudnorm adeclick adeclip afftdn deesser "
+
+priv fn is_filter(text: str) -> bool {
+    let at = text.find("=") ?? text.len()
+    if at == 0 || text[..at].contains(" ") || !FILTERS.contains(" ${text[..at]} ") { return false }
+    if at == text.len() { return true }
+    let given = text[at + 1..]
+    if given.is_empty() { return false }
+    for i in 0..given.len() {
+        let c = given.byte(i)
+        let is_plain = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+        if !is_plain && !"_.:=|+ %-".contains(given[i..i + 1]) { return false }
+    }
+    true
+}
+
+/// A row's or a track's own FFmpeg filters.
+pub fn filters_of(v: std.json.Value) -> Vec<str> fails { Fault } {
+    if v.is_null() { return [] }
+    if !v.is_array() { fail Fault { why: "Unsafe or invalid ffmpeg audio filter list: ${py.repr(v)}" } }
+    let out: Vec<str> = []
+    for one in list(v) {
+        let filter = one.as_str() ?? ""
+        if !is_filter(filter) { fail Fault { why: "Unsafe or invalid ffmpeg audio filter: ${py.repr(one)}" } }
+        out.push(filter)
+    }
+    out
+}
+
+/// Whether `key` is left out or a number from `low` to `high`.
+priv fn is_within(v: std.json.Value, key: str, low: f64, high: f64) -> bool {
+    if !has(v, key) { return true }
+    let .Some(x) = num_at(v, key) else { return false }
+    x >= low && x <= high
+}
+
+priv fn is_above_zero(v: std.json.Value, key: str) -> bool { !has(v, key) || (num_at(v, key) ?? 0.0) > 0.0 }
+
+const ANY: f64 = std.f64.INFINITY
+
+priv fn bad_reverb(spec: std.json.Value, place: str) -> Option<str> {
+    if spec.is_null() { return .None }
+    if !spec.is_object() { return .Some("$place.reverb must be a JSON object") }
+    let space = get(spec, "space").as_str() ?? ""
+    if !is_safe_space(space) { return .Some("$place.reverb.space invalid or unsafe path") }
+    if !is_within(spec, "wet", 0.0, 1.0) { return .Some("$place.reverb.wet must be between 0 and 1") }
+    if !is_within(spec, "preDelayMs", 0.0, 500.0) { return .Some("$place.reverb.preDelayMs must be between 0 and 500") }
+    .None
+}
+
+priv fn bad_spatial(spec: std.json.Value, place: str) -> Option<str> {
+    if spec.is_null() { return .None }
+    if !spec.is_object() { return .Some("$place.spatial must be a JSON object") }
+    for key in ["at", "offset"] {
+        let v = get(spec, key)
+        if !v.is_null() && (list(v).len() != 3 || !list(v).all({ x => num(x).is_some() })) { return .Some("$place.spatial.$key must be [x, y, z]") }
+    }
+    if has(spec, "target") && (get(spec, "target").as_str() ?? "").is_empty() { return .Some("$place.spatial.target must be a non-empty string") }
+    if !is_above_zero(spec, "refDistance") { return .Some("$place.spatial.refDistance must be > 0") }
+    if !is_above_zero(spec, "maxDistance") { return .Some("$place.spatial.maxDistance must be > 0") }
+    if num_at(spec, "refDistance") is .Some(near) { if !is_within(spec, "maxDistance", near, ANY) { return .Some("$place.spatial.maxDistance must be >= refDistance") } }
+    if !is_within(spec, "rolloff", 0.0, 10.0) { return .Some("$place.spatial.rolloff must be between 0 and 10") }
+    if !is_within(spec, "occlusion", 0.0, 1.0) { return .Some("$place.spatial.occlusion must be between 0 and 1") }
+    if has(spec, "airAbsorption") && get(spec, "airAbsorption").as_bool().is_none() { return .Some("$place.spatial.airAbsorption must be boolean") }
+    .None
+}
+
+priv fn is_pair(line: std.json.Value) -> bool { list(line).len() == 2 && list(line).all { t => num(t).is_some() } }
+
+priv fn bad_edit(edit: std.json.Value) -> Option<str> {
+    if !edit.is_object() { return .Some("missing or not a JSON object: $NAMELESS") }
+    let end = get(edit, "end").as_f64() ?? 0.0
+    if end <= 0.0 { return .Some("no \"end\" (seconds after 0): bun run mix needs it for sound/mix.wav") }
+    let voice = get(edit, "voice")
+    if voice.is_object() && keys_of(voice).contains("lines") {
+        let lines = get(voice, "lines")
+        if !lines.is_array() || !list(lines).all({ line => is_pair(line) }) { return .Some("voice.lines must be a list of [start, end] seconds") }
+    }
+    .None
+}
+
+priv fn bad_track(t: std.json.Value) -> Option<str> {
+    if (get(t, "id").as_str() ?? "").is_empty() { return .Some("must have a string id") }
+    if !is_within(t, "gain", -ANY, ANY) { return .Some("gain must be a finite number") }
+    if (try filters_of(get(t, "filters"))) is .Err(f) { return .Some(f.why) }
+    .None
+}
+
+/// Whether `v` has `key` as a list of what `is_good` accepts, or leaves it out.
+priv fn is_list_of(v: std.json.Value, key: str, is_good: |std.json.Value| -> bool) -> bool {
+    if !has(v, key) { return true }
+    if !get(v, key).is_array() { return false }
+    for x in list_at(v, key) { if !is_good(x) { return false } }
+    true
+}
+
+/// A fault in a row, with what joins it to the row's name: `.at must ..`, ` has no ..`.
+priv fn bad_row(kind: str, row: std.json.Value) -> Option<str> {
+    let is_bed = kind == "beds"
+    let numbers: Vec<str> = if is_bed { ["from", "to", "gain"] } else { ["at", "gain"] }
+    if !has(row, "name") { return .Some(" has no name: $NAMELESS and where") }
+    for key in numbers { if !has(row, key) { return .Some(" has no $key: $NAMELESS and where") } }
+    if (get(row, "name").as_str() ?? "").is_empty() { return .Some(".name must be a non-empty string") }
+    for key in numbers { if num_at(row, key).is_none() { return .Some(".$key must be a finite number") } }
+    let first = numbers[0].clone()
+    if (num_at(row, first) ?? 0.0) < -0.0001 { return .Some(".$first must be >= 0 (got ${py.repr(get(row, first))})") }
+    if is_bed && !is_within(row, "duck", 0.0, ANY) { return .Some(".duck must be >= 0") }
+    if !is_bed && has(row, "length") && num_at(row, "length").is_none() { return .Some(".length must be a finite number") }
+    for key in ["fadeIn", "fadeOut"] { if !is_within(row, key, 0.0, ANY) { return .Some(".$key must be >= 0") } }
+    if has(row, "muted") && get(row, "muted").as_bool().is_none() { return .Some(".muted must be boolean") }
+    if !is_within(row, "start", 0.0, ANY) { return .Some(".start must be >= 0") }
+    if !is_above_zero(row, "rate") { return .Some(".rate must be > 0") }
+    if !is_within(row, "pan", -1.0, 1.0) { return .Some(".pan must be between -1 and 1") }
+    if !is_within(row, "voiceStrength", 0.0, 100.0) { return .Some(".voiceStrength must be between 0 and 100") }
+    if has(row, "voiceFilter") && !["none", "telephone", "walkieTalkie", "megaphone"].any({ s => s == (get(row, "voiceFilter").as_str() ?? "") }) {
+        return .Some(".voiceFilter unknown: ${py.repr(get(row, "voiceFilter"))}")
+    }
+    if !is_list_of(row, "try", { o => !(o.as_str() ?? "").is_empty() }) { return .Some(".try must be a list of sound names") }
+    if !is_list_of(row, "gainKeys", { k => num_at(k, "t").is_some() && num_at(k, "gain").is_some() }) { return .Some(".gainKeys entries must have finite time and gain") }
+    if (try filters_of(get(row, "filters"))) is .Err(f) { return .Some(" ${f.why}") }
+    .None
+}
+
+/// What stops the mix, or `None`: `bun run check` names every fault, this the first.
+pub fn Score.unfit(s: Score) -> Option<str> needs { std.sys.Fs } {
+    if bad_edit(s.edit) is .Some(why) { return .Some("src/edit.json: $why") }
+    if s.bad_sound() is .Some(why) { .Some("${s.sound_rel}: $why") } else { .None }
+}
+
+priv fn Score.bad_sound(s: Score) -> Option<str> needs { std.sys.Fs } {
+    let a = s.audio.clone()
+    if !a.is_object() { return .Some("not a JSON object: $NAMELESS") }
+    if is_true(a, "voice") && !truthy(get(a, "narration")) && !files.is_file(s.home.at(VOICE_FILE)) { return .Some("\"voice\" is true without \"narration\", and $VOICE_FILE does not exist") }
+    for key in ["lufs", "drive", "voiceGain", "voiceStrength"] { if has(a, key) && num_at(a, key).is_none() { return .Some("$key must be a finite number") } }
+    if !is_within(a, "voiceStrength", 0.0, 100.0) { return .Some("voiceStrength must be between 0 and 100") }
+    if has(a, "narration") && (get(a, "narration").as_str() ?? "").is_empty() { return .Some("narration must be a sound name") }
+    if bad_reverb(get(a, "reverb"), "audio") is .Some(why) { return .Some(why) }
+    if has(a, "spaces") && !get(a, "spaces").is_array() { return .Some("spaces must be a list") }
+    let spaces = list_at(a, "spaces")
+    for i in 0..spaces.len() {
+        let space = spaces[i].clone()
+        let .Some(from) = num_at(space, "from") else { return .Some("spaces[$i].from must be >= 0") }
+        if from < 0.0 { return .Some("spaces[$i].from must be >= 0") }
+        if has(space, "to") && (num_at(space, "to") ?? from) <= from { return .Some("spaces[$i].to must come after from") }
+        if bad_reverb(space, "spaces[$i]") is .Some(why) { return .Some(why) }
+    }
+    if has(a, "tracks") && !get(a, "tracks").is_array() { return .Some("tracks must be a list") }
+    let tracks = list_at(a, "tracks")
+    for i in 0..tracks.len() { if bad_track(tracks[i]) is .Some(why) { return .Some("tracks[$i] $why") } }
+    for kind in ["beds", "sfx"] {
+        if !get(a, kind).is_array() { return .Some("no $kind list: $NAMELESS") }
+        let rows = list_at(a, kind)
+        for i in 0..rows.len() {
+            let place = "$kind[$i]"
+            if bad_row(kind, rows[i]) is .Some(why) { return .Some("$place$why") }
+            if bad_reverb(get(rows[i], "reverb"), place) is .Some(why) { return .Some(why) }
+            if bad_spatial(get(rows[i], "spatial"), place) is .Some(why) { return .Some(why) }
+        }
+    }
+    s.missing_narration()
+}
+
+/// A narration is only heard through its row.
+priv fn Score.missing_narration(s: Score) -> Option<str> {
+    let name = get(s.audio, "narration").as_str() ?? ""
+    let is_voice_on = !keys_of(s.audio).contains("voice") || truthy(get(s.audio, "voice"))
+    if name.is_empty() || !is_voice_on || s.live_lanes { return .None }
+    let is_off = get(get(s.choices, name), "set").as_str() == Option.Some("off")
+    for row in s.rows("sfx") {
+        let is_silent = is_off || is_true(row, "_off") || is_true(row, "muted") || s.muted.contains(get(row, "track").as_str() ?? "\0")
+        if !is_silent && get(row, "name").as_str() == Option.Some(name.clone()) { return .None }
+    }
+    .Some("\"voice\" is enabled with narration \"$name\" but sfx has no active \"$name\" clip: the mix only plays \"$name\" via an sfx row named \"$name\" (run bun run voice:assemble, add a \"$name\" clip to sfx, or set \"voice\": false)")
+}
+
+test "only filters that stay on their clip are let through" {
+    assert is_filter("lowpass=f=300") && is_filter("asoftclip") && is_filter("equalizer=f=1500:t=q:w=1:g=6") && is_filter("aecho=0.8:0.9:40|60:0.3|0.2")
+    for bad in ["", "amovie=x.wav", "lowpass=", "lowpass;anullsrc", "lowpass=f=300,amovie=a", "lowpass=f='1'", "low", " lowpass", "volume highpass"] { assert !is_filter(bad) }
+}
+
+priv fn row_fault(doc: str) -> str { bad_row("sfx", json_of(doc)) ?? "" }
+
+test "the first fault of a row is named with its place" {
+    assert row_fault("{\"name\":\"a\",\"at\":0,\"gain\":0}") == ""
+    assert row_fault("{\"name\":\"a\",\"gain\":0}") == " has no at: bun run check names every fault and where"
+    assert row_fault("{\"name\":\"a\",\"at\":-1,\"gain\":0}") == ".at must be >= 0 (got -1)"
+    assert row_fault("{\"name\":\"a\",\"at\":1,\"gain\":0,\"pan\":2}") == ".pan must be between -1 and 1"
+    assert row_fault("{\"name\":\"a\",\"at\":1,\"gain\":0,\"voiceFilter\":\"robot\"}") == ".voiceFilter unknown: 'robot'"
+    assert row_fault("{\"name\":\"a\",\"at\":1,\"gain\":0,\"try\":[1]}") == ".try must be a list of sound names"
+    assert row_fault("{\"name\":\"a\",\"at\":1,\"gain\":0,\"filters\":[\"amovie=x\"]}") == " Unsafe or invalid ffmpeg audio filter: 'amovie=x'"
+}

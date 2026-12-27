@@ -1,5 +1,6 @@
 # [std] Windows: running `npm` fails with "No such file or directory" and `npm.cmd` with "Invalid argument"; neither mentions batch files
 
+- **Posted:** https://github.com/anomalyco/blood/issues/7571, 26 December 2026 20:21
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026

@@ -22,9 +22,11 @@ test "what is started after stepping back runs below normal, and normal comes ba
         cmd.stdout = .Capture
         let low = std.sys.Process.run_status(cmd)?.stdout
         set_priority(NORMAL)
+        // A job around this program, such as a queue that yields to a person, may hold it lower.
+        let allowed = Kernel.priority(Kernel.this_process())
         let normal = std.sys.Process.run_status(cmd)?.stdout
         set_priority(before)
         assert low.trim() == (if before == IDLE { "Idle" } else { "BelowNormal" })
-        assert normal.trim() == "Normal"
+        assert normal.trim() == (if allowed == IDLE { "Idle" } else if allowed == BELOW_NORMAL { "BelowNormal" } else { "Normal" })
     }
 }
