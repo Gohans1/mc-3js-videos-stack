@@ -107,6 +107,7 @@ if (!release) {
   process.exit(0);
 }
 process.on("exit", release);
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(1));
 
 store.publish();
 const publishing = setInterval(() => store.publish(), 60_000);

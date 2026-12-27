@@ -1,10 +1,9 @@
-import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
 
 import { LOCAL, ROOT } from "../../../../../scripts/vault.mjs";
 import { copyDecoders } from "../../../viewer/decoders";
-import type { Item } from "../store";
+import { type Item, picturesDir } from "../store";
 
 const PAGE = `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><style>html,body{margin:0;background:#1d1e22}#stage{position:relative;width:720px;height:450px;overflow:hidden}</style><div id="stage"></div><script type="module" src="page.js"></script>`;
 const SHARED = ["templates/real-film", "films/grand-buffet-demo", "films/office-tower-demo", "films/savanna-highway-demo", "films/homesick-crocodile"].map((film) => join(ROOT, film, "assets/public"));
@@ -12,8 +11,12 @@ const RESOURCE_PACKS = ["better-leaves.zip", "actually-3d-blocks-and-items.zip"]
 
 export type StageServer = { url: string; close(): void };
 
+// One folder for every run, emptied first: only the holder of draw.lock draws, and a killed run leaves at most this one.
 async function bundle(): Promise<string> {
-  const out = mkdtempSync(join(tmpdir(), "blood-pictures-"));
+  const out = resolve(picturesDir(), "../pictures-page");
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  process.once("exit", () => rmSync(out, { recursive: true, force: true }));
   const built = await Bun.build({
     entrypoints: [join(import.meta.dir, "page.ts")],
     outdir: out,
@@ -105,9 +108,6 @@ export async function serveStage(items: readonly Item[]): Promise<StageServer> {
   });
   return {
     url: `http://127.0.0.1:${server.port}${base}`,
-    close() {
-      server.stop(true);
-      rmSync(out, { recursive: true, force: true });
-    },
+    close: () => void server.stop(true),
   };
 }
