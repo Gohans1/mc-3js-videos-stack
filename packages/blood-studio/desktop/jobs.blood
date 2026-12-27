@@ -114,7 +114,7 @@ priv fn show_command(detail: protocol.Detail) -> str {
 }
 
 pub fn work(base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
-    needs { http.Client, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, desktop.Waker, sound.Reader }
+    needs { http.Client, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, desktop.Waker, studio_sound.Reader }
 {
     loop {
         let job = try { jobs.recv()? } catch { std.sync.ChannelClosed {} => break }
@@ -176,7 +176,7 @@ pub fn work(base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, replies: 
             }
             .Picture { name, w, h } => post(replies, picture(base, name, w, h))
             .Wave { uid, file } => {
-                let peaks = sound.peaks(file, app.WAVE)
+                let peaks = studio_sound.peaks(file, app.WAVE)
                 if !peaks.is_empty() { tell(replies, .Wave { uid, peaks }) }
             }
             .Convert { uid, file, dir, turn } => {

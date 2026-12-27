@@ -179,7 +179,7 @@ priv fn request_pictures(
 
 /// Hands the app's effects to the workers and the page; returns the text to put on the clipboard.
 priv fn perform(mut model: app.Model, mut viewer: Viewer, mut speaker: desktop.Speaker, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>, asks: std.sync.Channel<()>, drafts: desktop.Drafts, choice: desktop.Choice) -> Option<str>
-    needs { desktop.Glue, std.sys.Fs, std.sys.Stdio, sound.Player }
+    needs { desktop.Glue, std.sys.Fs, std.sys.Stdio, studio_sound.Player }
 {
     let copied: Option<str> = .None
     for effect in model.outbox {
@@ -220,7 +220,7 @@ priv fn perform(mut model: app.Model, mut viewer: Viewer, mut speaker: desktop.S
 }
 
 priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>, asks: std.sync.Channel<()>, replies: std.sync.Channel<desktop.Reply>) -> u8
-    needs { ui.WindowHost, desktop.Glue, sound.Player, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio }
+    needs { ui.WindowHost, desktop.Glue, studio_sound.Player, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio }
 {
     let r = ui.app.Runner.open<ui.app.Main, app.Msg>()
     defer r.close()
@@ -234,7 +234,7 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, wishes: std
     let framed_light = false
     let gallery = Gallery {}
     let speaker = desktop.Speaker { dir: std.path.join(home, "sounds") }
-    defer sound.Player.close()
+    defer studio_sound.Player.close()
     let bench = Bench { on: args.timing }
     let viewer = Viewer { line: std.bytes.Bytes.with_capacity(PAGE_LINE) }
     for _ in 0..PAGE_LINE { viewer.line.push_byte(0) }
@@ -329,7 +329,7 @@ pub fn main() -> u8 needs { std.sys.Host } {
     let args: Args = try { cli.try_parse_env_as<Args>("blood-studio-desktop", "")? } catch { u => return cli.report(u) }
     let base = "http://127.0.0.1:${args.port}"
     let config = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
-    provide { desktop.Glue, desktop.Waker, sound.Player, sound.Reader, ui.WindowHost, http.DnsLookup, std.tasks.PoolTasks } {
+    provide { desktop.Glue, desktop.Waker, studio_sound.Player, studio_sound.Reader, ui.WindowHost, http.DnsLookup, std.tasks.PoolTasks } {
         let title = std.bytes.of_str(TITLE)
         if desktop.Glue.single_instance(title.view_of()) == 0 { return 0 }
         provide { http.ClientFetch(config), http.TlsNone } {

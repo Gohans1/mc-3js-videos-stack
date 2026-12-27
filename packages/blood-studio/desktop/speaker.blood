@@ -1,4 +1,4 @@
-/// The sounds of the window: `sound.Player` plays them, and the app draws what it says.
+/// The sounds of the window: `studio_sound.Player` plays them, and the app draws what it says.
 namespace desktop
 
 const DAMAGED: str = "This file cannot be played here: it may be damaged, or of a kind this computer does not know."
@@ -12,7 +12,7 @@ pub struct Speaker {
     source: str = ""
     playing: bool = true
     volume: f32 = 1.0
-    status: sound.Status = .None
+    status: studio_sound.Status = .None
     /// What plays was made by `convert`: a second try would end the same.
     made: bool = false
     makes: u64 = 0
@@ -21,7 +21,7 @@ pub struct Speaker {
     pressed_us: Option<u64> = .None
 }
 
-pub fn Speaker.play(mut s: desktop.Speaker, uid: str, file: str, volume: f32, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>) needs { sound.Player, desktop.Glue } {
+pub fn Speaker.play(mut s: desktop.Speaker, uid: str, file: str, volume: f32, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>) needs { studio_sound.Player, desktop.Glue } {
     s.uid = uid.clone()
     s.source = file.clone()
     s.playing = true
@@ -33,11 +33,11 @@ pub fn Speaker.play(mut s: desktop.Speaker, uid: str, file: str, volume: f32, jo
     if file.ends_with(".ogg") { s.make(jobs) } else { s.start(file, wishes) }
 }
 
-priv fn Speaker.start(mut s: desktop.Speaker, file: str, wishes: std.sync.Channel<desktop.Job>) needs { sound.Player } {
+priv fn Speaker.start(mut s: desktop.Speaker, file: str, wishes: std.sync.Channel<desktop.Job>) needs { studio_sound.Player } {
     s.status = .Opening
     let path = std.bytes.of_str(file)
-    sound.Player.open(path.view_of(), s.volume)
-    if !s.playing { sound.set(false, .None, s.volume) }
+    studio_sound.Player.open(path.view_of(), s.volume)
+    if !s.playing { studio_sound.set(false, .None, s.volume) }
     let _ = wishes.try_send(.Wave { uid: s.uid.clone(), file: file.clone() })
 }
 
@@ -46,7 +46,7 @@ priv fn Speaker.make(mut s: desktop.Speaker, jobs: std.sync.Channel<desktop.Job>
     let _ = jobs.try_send(.Convert { uid: s.uid.clone(), file: s.source.clone(), dir: s.dir.clone(), turn: s.makes })
 }
 
-pub fn Speaker.set(mut s: desktop.Speaker, playing: bool, seek: Option<f32>, volume: f32, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>) needs { sound.Player, desktop.Glue } {
+pub fn Speaker.set(mut s: desktop.Speaker, playing: bool, seek: Option<f32>, volume: f32, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>) needs { studio_sound.Player, desktop.Glue } {
     s.volume = volume
     s.playing = playing
     if s.failed {
@@ -55,11 +55,11 @@ pub fn Speaker.set(mut s: desktop.Speaker, playing: bool, seek: Option<f32>, vol
     }
     // The player tries a loudspeaker that did not answer again, and says again how that went.
     if s.status == .NoOutput { s.status = .Opening }
-    sound.set(playing, seek, volume)
+    studio_sound.set(playing, seek, volume)
 }
 
-pub fn Speaker.stop(mut s: desktop.Speaker) needs { sound.Player } {
-    sound.Player.close()
+pub fn Speaker.stop(mut s: desktop.Speaker) needs { studio_sound.Player } {
+    studio_sound.Player.close()
     s.uid = ""
     s.status = .None
     s.pressed_us = .None
@@ -71,7 +71,7 @@ priv fn Speaker.give_up(mut s: desktop.Speaker) -> app.Inbound {
 }
 
 /// Plays the wav that was made of a file, unless something else is open by now.
-pub fn Speaker.made_of(mut s: desktop.Speaker, uid: str, wav: Option<str>, wishes: std.sync.Channel<desktop.Job>) -> Option<app.Inbound> needs { sound.Player } {
+pub fn Speaker.made_of(mut s: desktop.Speaker, uid: str, wav: Option<str>, wishes: std.sync.Channel<desktop.Job>) -> Option<app.Inbound> needs { studio_sound.Player } {
     if uid != s.uid { return .None }
     let .Some(file) = wav else { return .Some(s.give_up()) }
     s.made = true
@@ -80,9 +80,9 @@ pub fn Speaker.made_of(mut s: desktop.Speaker, uid: str, wav: Option<str>, wishe
 }
 
 /// What the app has to hear of the sound now, after each turn.
-pub fn Speaker.news(mut s: desktop.Speaker, jobs: std.sync.Channel<desktop.Job>, timing: bool) -> Option<app.Inbound> needs { sound.Player, desktop.Glue, std.sys.Stdio } {
+pub fn Speaker.news(mut s: desktop.Speaker, jobs: std.sync.Channel<desktop.Job>, timing: bool) -> Option<app.Inbound> needs { studio_sound.Player, desktop.Glue, std.sys.Stdio } {
     if s.uid.is_empty() { return .None }
-    let now = sound.state()
+    let now = studio_sound.state()
     let is_new = now.status != s.status
     s.status = now.status
     match now.status {
@@ -109,7 +109,7 @@ priv fn converted(file: str, dir: str, turn: u64) -> Option<str> needs { std.sys
         if turn == 1 && std.sys.Fs.exists(dir)? { std.sys.Fs.remove_tree(dir)? }
         std.sys.Fs.make_dir_all(dir)?
         let wav = std.path.join(dir, "$turn.wav")
-        sound.convert(file, wav)?
+        studio_sound.convert(file, wav)?
         .Some(wav)
     } catch {
         std.sys.IoError { kind, .. } => {

@@ -1,4 +1,4 @@
-namespace sound
+namespace studio_sound
 
 @derive(Copy, Eq, Show)
 pub enum Status {
@@ -17,7 +17,7 @@ pub enum Status {
 /// What the player does now, in seconds. `duration` is 0 until it is known.
 @derive(Copy, Eq, Show)
 pub struct State {
-    pub status: sound.Status = .None
+    pub status: studio_sound.Status = .None
     pub time: f32 = 0.0
     pub duration: f32 = 0.0
 }
@@ -38,7 +38,7 @@ pub shareable extern service Reader {
     priv fn read_peaks(path: [u8], from_us: i64, mut out: [f32]) -> u64 = "sound_peaks";
 }
 
-priv fn status_of(code: u64) -> sound.Status {
+priv fn status_of(code: u64) -> studio_sound.Status {
     match code {
         1 => .Opening
         2 => .Playing
@@ -49,24 +49,24 @@ priv fn status_of(code: u64) -> sound.Status {
     }
 }
 
-pub fn state() -> sound.State needs { sound.Player } {
+pub fn state() -> studio_sound.State needs { studio_sound.Player } {
     let now: Vec<u64> = [0, 0, 0]
-    sound.Player.read_state(mut now)
-    sound.State { status: status_of(now[0]), time: now[1].to_f32() / 1_000_000.0, duration: now[2].to_f32() / 1_000_000.0 }
+    studio_sound.Player.read_state(mut now)
+    studio_sound.State { status: status_of(now[0]), time: now[1].to_f32() / 1_000_000.0, duration: now[2].to_f32() / 1_000_000.0 }
 }
 
 /// `seek` in seconds from the start; `.None` stays where it is.
-pub fn set(playing: bool, seek: Option<f32>, volume: f32) needs { sound.Player } {
+pub fn set(playing: bool, seek: Option<f32>, volume: f32) needs { studio_sound.Player } {
     let to: i64 = if seek is .Some(seconds) { (std.num.max(seconds, 0.0) * 1_000_000.0).to_i64() } else { -1 }
-    sound.Player.set(if playing { 1u32 } else { 0u32 }, to, volume)
+    studio_sound.Player.set(if playing { 1u32 } else { 0u32 }, to, volume)
 }
 
 /// The loudest of each of `count` equal parts of the sound, from 0 to 1. Empty when Windows does not read it.
-pub fn peaks(file: str, count: u64) -> Vec<f32> needs { sound.Reader } {
+pub fn peaks(file: str, count: u64) -> Vec<f32> needs { studio_sound.Reader } {
     let out: Vec<f32> = []
     for _ in 0..count { out.push(0.0) }
     let path = std.bytes.of_str(file)
-    if sound.Reader.read_peaks(path.view_of(), 0, mut out) == 0 { return [] }
+    if studio_sound.Reader.read_peaks(path.view_of(), 0, mut out) == 0 { return [] }
     out
 }
 
@@ -75,17 +75,17 @@ pub fn convert(file: str, wav: str) needs { std.sys.Process } fails { std.sys.Io
     let _ = std.sys.Process.run(std.sys.argv_command(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", file.clone(), "-vn", "-c:a", "pcm_s16le", wav.clone()]))?
 }
 
-priv fn frames(file: str, from_us: i64) -> u64 needs { sound.Reader } {
+priv fn frames(file: str, from_us: i64) -> u64 needs { studio_sound.Reader } {
     let path = std.bytes.of_str(file)
     let out: Vec<f32> = [0.0]
-    sound.Reader.read_peaks(path.view_of(), from_us, mut out)
+    studio_sound.Reader.read_peaks(path.view_of(), from_us, mut out)
 }
 
 /// The same half second at 44,100 Hz in each kind. Tests run in the root of the repository.
 const SAMPLES: str = "packages/blood-studio/sound/samples"
 
 test "Windows reads wav, flac, mp3 and m4a, to the frame where the kind allows it" {
-    provide { sound.Reader } {
+    provide { studio_sound.Reader } {
         assert frames("$SAMPLES/tone.wav", 0) == 22_050
         assert frames("$SAMPLES/tone.flac", 0) == 22_050
         // What these two add in front and behind is part of their kind.
@@ -100,11 +100,11 @@ test "Windows reads wav, flac, mp3 and m4a, to the frame where the kind allows i
 
 test "what Windows may not read becomes a wav" {
     try {
-        provide { std.sys.Host, sound.Reader } {
+        provide { std.sys.Host, studio_sound.Reader } {
             let dir = std.r#test.TempDir.with_prefix("sound")?
             defer std.r#test.TempDir.close_quiet(move dir)
             let wav = dir.join("tone.wav")?
-            sound.convert("$SAMPLES/tone.ogg", wav)?
+            studio_sound.convert("$SAMPLES/tone.ogg", wav)?
             // ffmpeg starts an ogg 128 frames late, also when it is asked alone.
             assert frames(wav, 0) == 22_050 - 128
         }
@@ -115,25 +115,25 @@ test "what Windows may not read becomes a wav" {
 }
 
 test "a sound goes on from the very place that was asked for" {
-    provide { sound.Reader } {
+    provide { studio_sound.Reader } {
         assert frames("$SAMPLES/tone.wav", 250_000) == 11_025
         assert frames("$SAMPLES/tone.flac", 250_000) == 11_025
     }
 }
 
 test "the picture of a tone is as loud everywhere" {
-    provide { sound.Reader } {
-        let tone = sound.peaks("$SAMPLES/tone.wav", 40)
+    provide { studio_sound.Reader } {
+        let tone = studio_sound.peaks("$SAMPLES/tone.wav", 40)
         assert tone.len() == 40
         for peak in tone { assert peak > 0.12 && peak < 0.13 }
-        assert sound.peaks("$SAMPLES/none.wav", 40).is_empty()
+        assert studio_sound.peaks("$SAMPLES/none.wav", 40).is_empty()
     }
 }
 
 test "nothing plays before the first sound" {
-    provide { sound.Player } {
-        sound.set(true, .Some(3.0), 1.0)
-        sound.Player.close()
-        assert sound.state() == sound.State {}
+    provide { studio_sound.Player } {
+        studio_sound.set(true, .Some(3.0), 1.0)
+        studio_sound.Player.close()
+        assert studio_sound.state() == studio_sound.State {}
     }
 }
