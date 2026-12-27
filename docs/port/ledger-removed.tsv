@@ -5,6 +5,9 @@ blood-issues/wav-streamed-size.md	docs		a draft that a posted issue covers
 packages/blood-studio/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio`
 packages/blood-studio/desktop/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio --desktop`
 packages/blood-studio/package.lock	data	package.lock	one lock for the whole repository
+packages/blood-studio/perf/screen/targets/react-chrome.ts	blood		measured the React page, which is gone; its numbers stay in perf/baseline/run1
+packages/blood-studio/perf/targets/react-slowed.ts	blood		measured the React page, which is gone; its numbers stay in perf/baseline/run1
+packages/blood-studio/perf/targets/react.ts	blood		measured the React page, which is gone; its numbers stay in perf/baseline/run1
 packages/blood-studio/workspace.blood	blood	workspace.blood	Blood Studio is a member of the one workspace
 packages/camera-lab/.gitignore	data		the page is no longer built
 packages/camera-lab/cloudflare.config.ts	ts-host		the page is no longer built

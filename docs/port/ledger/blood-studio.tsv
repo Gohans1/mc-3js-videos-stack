@@ -83,13 +83,10 @@ packages/blood-studio/perf/screen/targets/fixture-slow.ts	blood	todo
 packages/blood-studio/perf/screen/targets/fixture.ts	blood	todo	
 packages/blood-studio/perf/screen/targets/native-sound.ts	blood	todo	
 packages/blood-studio/perf/screen/targets/native.ts	blood	todo	
-packages/blood-studio/perf/screen/targets/react-chrome.ts	blood	todo	
 packages/blood-studio/perf/screen/types.ts	blood	todo	
 packages/blood-studio/perf/session.ts	blood	todo	
 packages/blood-studio/perf/stats.ts	blood	todo	
 packages/blood-studio/perf/targets/blood.ts	blood	todo	
-packages/blood-studio/perf/targets/react-slowed.ts	blood	todo	
-packages/blood-studio/perf/targets/react.ts	blood	todo	
 packages/blood-studio/perf/targets/sound.ts	blood	todo	
 packages/blood-studio/perf/targets/types.ts	blood	todo	
 packages/blood-studio/protocol/package.blood	blood	done	
