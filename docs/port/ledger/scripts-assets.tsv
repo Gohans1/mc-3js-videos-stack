@@ -1,4 +1,77 @@
 path	disposition	state	note
+blood/cmd/baku/help.blood	blood	done	
+blood/cmd/baku/main.blood	blood	done	
+blood/cmd/baku/package.blood	blood	done	
+blood/cmd/baku/recipe.blood	blood	done	
+blood/cmd/baku/recipes.blood	blood	done	
+blood/cmd/baku/settings.blood	blood	done	
+blood/cmd/baku/setup.blood	blood	done	
+blood/cmd/baku/state.blood	blood	done	
+blood/cmd/real_asset/browser.blood	blood	done	
+blood/cmd/real_asset/code.blood	blood	done	
+blood/cmd/real_asset/compress.blood	blood	done	
+blood/cmd/real_asset/credits.blood	blood	done	
+blood/cmd/real_asset/facts.blood	blood	done	
+blood/cmd/real_asset/from_fab.blood	blood	done	
+blood/cmd/real_asset/from_haven.blood	blood	done	
+blood/cmd/real_asset/from_mixamo.blood	blood	done	
+blood/cmd/real_asset/from_sites.blood	blood	done	
+blood/cmd/real_asset/got.blood	blood	done	
+blood/cmd/real_asset/hdr.blood	blood	done	
+blood/cmd/real_asset/help.blood	blood	done	
+blood/cmd/real_asset/host.blood	blood	done	
+blood/cmd/real_asset/info.blood	blood	done	
+blood/cmd/real_asset/inspect.blood	blood	done	
+blood/cmd/real_asset/install.blood	blood	done	
+blood/cmd/real_asset/install_tests.blood	blood	done	
+blood/cmd/real_asset/layout.blood	blood	done	
+blood/cmd/real_asset/login.blood	blood	done	
+blood/cmd/real_asset/look.blood	blood	done	
+blood/cmd/real_asset/main.blood	blood	done	
+blood/cmd/real_asset/pack.blood	blood	done	
+blood/cmd/real_asset/pack_tests.blood	blood	done	
+blood/cmd/real_asset/package.blood	blood	done	
+blood/cmd/real_asset/place.blood	blood	done	
+blood/cmd/real_asset/rank.blood	blood	done	
+blood/cmd/real_asset/score.blood	blood	done	
+blood/cmd/real_asset/search.blood	blood	done	
+blood/cmd/real_asset/search_tests.blood	blood	done	
+blood/cmd/real_asset/shelf.blood	blood	done	
+blood/cmd/real_asset/sites.blood	blood	done	
+blood/cmd/real_asset/stock.blood	blood	done	
+blood/cmd/real_asset/sun.blood	blood	done	
+blood/cmd/real_asset/surface.blood	blood	done	
+blood/cmd/real_asset/surface_tests.blood	blood	done	
+blood/cmd/real_asset/unused.blood	blood	done	
+blood/cmd/real_asset/usage.blood	blood	done	
+blood/cmd/real_asset/words.blood	blood	done	
+blood/cmd/real_cast/browse.blood	blood	done	
+blood/cmd/real_cast/build.blood	blood	done	
+blood/cmd/real_cast/help.blood	blood	done	
+blood/cmd/real_cast/license.blood	blood	done	
+blood/cmd/real_cast/main.blood	blood	done	
+blood/cmd/real_cast/package.blood	blood	done	
+blood/cmd/real_cast/people.blood	blood	done	
+blood/cmd/real_cast/rocketbox.blood	blood	done	
+blood/cmd/real_cast/setup.blood	blood	done	
+blood/cmd/real_cast/wardrobe.blood	blood	done	
+blood/cmd/tools/audit.blood	blood	done	
+blood/cmd/tools/bakes.blood	blood	done	
+blood/cmd/tools/blend.blood	blood	done	
+blood/cmd/tools/ink.blood	blood	done	
+blood/cmd/tools/main.blood	blood	done	
+blood/cmd/tools/map.blood	blood	done	
+blood/cmd/tools/package.blood	blood	done	
+blood/cmd/tools/picture.blood	blood	done	
+blood/cmd/tools/spruce.blood	blood	done	
+blood/cmd/tools/timeline.blood	blood	done	
+blood/lib/ba/ba.blood	blood	done	
+blood/lib/ba/package.blood	blood	done	
+blood/lib/blender/blender.blood	blood	done	
+blood/lib/blender/package.blood	blood	done	
+blood/lib/sheets/package.blood	blood	done	
+blood/lib/sheets/sheets.blood	blood	done	
+docs/port/friction/scripts-assets.md	docs	done	
 docs/port/ledger/scripts-assets.tsv	data	done	
 scripts/download.mjs	blood	todo	ported: blood/lib/web. Goes with its importers build_sound_vault, fetch_mixkit, fetch_sound_raw (scripts-sound) and setup_vault (scripts-ops)
 scripts/real-asset/atomic.ts	ts-host	done	writes a file whole, for the TypeScript modules here and for setup_chrome.ts and setup_optics.ts
@@ -47,9 +120,11 @@ scripts/real-cast/tailor.py	keep	done	cuts a garment onto a body with the Blende
 scripts/test/baku-asset-qa.test.ts	blood	todo	
 scripts/test/baku-cli.test.ts	blood	todo	
 scripts/test/direct-tools.test.mjs	blood	todo	runs packages/clip-catalog/test_tools.py: goes with the clip-catalog category
+scripts/test/fixtures/film-assets.ts	ts-host	done	the small film those tests use
 scripts/test/fixtures/offline-shelf.ts	blood	todo	
 scripts/test/fixtures/parts-fbx.ts	blood	todo	
 scripts/test/ktx2-pipeline.test.ts	blood	todo	
+scripts/test/mc.ts	ts-host	done	lets bun tests ask a Blood command
 scripts/test/pinhole.mjs	blood	todo	helper of media-camera.test.mjs (scripts-sound)
 scripts/test/real-asset-cast-fixes.test.ts	blood	todo	leave out the block pick case
 scripts/test/real-asset-check-fbx.test.ts	blood	todo	
