@@ -103,6 +103,17 @@ priv fn thumb_path_exists(path: str) -> bool needs { std.sys.Fs } {
     std.sys.Fs.exists(path) ?? false
 }
 
+priv fn remove_profile_dir(path: str) needs { std.sys.Clock, std.sys.Fs } {
+    let delays: [u64; 9] = [80u64, 120u64, 160u64, 200u64, 240u64, 240u64, 240u64, 240u64, 240u64]
+    let i: u64 = 0u64
+    while i < 10u64 {
+        std.sys.Fs.remove_tree(path) ?? ()
+        if !thumb_path_exists(path) { return }
+        if i < 9u64 { std.sys.Clock.sleep(std.time.millis(delays[i].to_i64())) }
+        i += 1u64
+    }
+}
+
 priv fn main_checkout(repo_root: str) -> Option<str> needs { std.sys.Fs } {
     let git_file = js.path.join(repo_root, ".git")
     let text = std.sys.Fs.read_text(git_file) catch { std.sys.IoError { .. } => return .None, std.Malformed { .. } => return .None }
@@ -181,7 +192,7 @@ priv fn wait_devtools_port(mut child: std.sys.IoChild, profile_dir: str) -> Opti
         if thumb_path_exists(port_file) {
             let text = std.sys.Fs.read_text(port_file) ?? ""
             let lines = text.lines()
-            if lines.len() >= 1u64 {
+            if lines.len() >= 2u64 {
                 let first = lines[0].trim()
                 if !first.is_empty() { return .Some(first.clone()) }
             }
@@ -525,7 +536,8 @@ pub fn run_render_thumbs(argv: Vec<str>) -> () needs {
         std.tasks.Task.cancel(move server)
         result
     }
-    std.sys.Fs.remove_tree(profile_dir) ?? ()
+    std.sys.Clock.sleep(std.time.millis(250))
+    remove_profile_dir(profile_dir)
     match outcome {
         .Ok(_) => (),
         .Err(err) => fail args.Halt { code: 1, err: "${err.message}
