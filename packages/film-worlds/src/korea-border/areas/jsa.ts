@@ -129,8 +129,8 @@ export async function jsa(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}
   lowWall(k, -35, -24.4, -21.2, -24.4);
   lowWall(k, 21.2, -24.4, 35, -24.4);
 
-  planter(k, -8.8, 19.6);
-  planter(k, 8.8, 19.6);
+  planter(k, -8.8, 19.4);
+  planter(k, 8.8, 19.4);
   planter(k, -15.6, 13.6);
   planter(k, 15.6, 13.6);
 
@@ -160,8 +160,8 @@ export async function jsa(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}
   cctvPole(k, 20.6, 8.2, -2.35);
   cctvPole(k, -20.6, -8.2, 0.78);
   cctvPole(k, 20.6, -8.2, -0.78);
-  cctv(k, -16.4, 16.9, 24.27, Math.PI - 0.35, 0.3);
-  cctv(k, 16.4, 16.9, 24.27, Math.PI + 0.35, 0.3);
+  cctv(k, -16.15, 16.9, 24.05, Math.PI - 0.35, 0.3);
+  cctv(k, 16.15, 16.9, 24.05, Math.PI + 0.35, 0.3);
   cctv(k, -12.4, 12.5, -25.2, 0.3, 0.3);
   cctv(k, 12.4, 12.5, -25.2, -0.3, 0.3);
 

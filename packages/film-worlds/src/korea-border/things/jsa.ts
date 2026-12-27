@@ -116,7 +116,7 @@ drawnKey("jsa_clock", {
       c.stroke();
     };
     hand(((10 + 10 / 60) * Math.PI) / 6, r * 0.5, w * 0.04);
-    hand((10 * Math.PI) / 6, r * 0.74, w * 0.028);
+    hand((2 * Math.PI) / 6, r * 0.74, w * 0.028);
     c.fillStyle = "#16181a";
     c.beginPath();
     c.arc(cx, cy, w * 0.035, 0, 7);
@@ -177,6 +177,24 @@ drawnKey("jsa_rok_flag", {
     trigram(cx + w * 0.25, cy + h * 0.25, -Math.PI / 4, [true, true, true]);
   },
 });
+
+for (const name of ["T1", "T2", "T3"]) {
+  drawnKey(`jsa_hut_${name.toLowerCase()}`, {
+    w: 0.34,
+    h: 0.22,
+    pxPerM: 1400,
+    roughness: 0.45,
+    draw(c, w, h) {
+      c.fillStyle = "#eef0ee";
+      c.fillRect(0, 0, w, h);
+      c.strokeStyle = "#1c4f8c";
+      c.lineWidth = w * 0.05;
+      c.strokeRect(w * 0.05, h * 0.07, w * 0.9, h * 0.86);
+      text(c, name, w * 0.5, h * 0.38, h * 0.42, { align: "center", colour: "#1c4f8c", weight: 800 });
+      text(c, "회담장", w * 0.5, h * 0.76, h * 0.2, { align: "center", colour: "#1c4f8c", weight: 700 });
+    },
+  });
+}
 
 drawnKey("jsa_mdl", {
   w: 0.9,
@@ -330,15 +348,15 @@ export function blueHut(k: Kit, cx: number, index: number) {
       for (const [wx, ww] of [[-2.35, 1.35], [-3.8, 1.15], [2.35, 1.35], [3.8, 1.15]] as const) {
         windowUnit(k, wx, P + 1.78, zf + sz * 0.012, ry, ww, 1.42, { frame: "paint#e8eae8", glass: "glassDark#17262f", curtain: index === 1 && wx > 0 && sz > 0 });
       }
+      // hut number plate on the blank wall between the door and the right window
+      k.box("paint#e8eae8", 0.38, 0.26, 0.03, 1.3, P + 2.0, zf + sz * 0.03, { bevel: 0.01 });
+      k.print(`print_drawn_jsa_hut_t${index + 1}`, 0.34, 0.22, 1.3, P + 2.13, zf + sz * 0.05, { ry });
     }
     // east and west end walls
     for (const sx of [1, -1] as const) {
       const ry = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
       for (const wz of [-1.25, 1.25]) windowUnit(k, sx * (W / 2 + 0.012), P + 1.78, wz, ry, 1.3, 1.42, { frame: "paint#e8eae8", glass: "glassDark#17262f" });
     }
-    // small hut number plate on the blank wall between the door and the right window
-    k.box("paint#e8eae8", 0.34, 0.22, 0.03, 1.3, P + 2.0, D / 2 + 0.03, { bevel: 0.01 });
-    k.box("paint#1f5590", 0.26, 0.14, 0.02, 1.3, P + 2.04, D / 2 + 0.05, { bevel: 0.006 });
   });
 }
 
@@ -403,7 +421,7 @@ export function freedomHouse(k: Kit) {
   for (let f = 0; f < 4; f++) {
     const y = P + f * F + 2.32;
     for (const x of bays) {
-      if (f === 0 && (Math.abs(x) <= 3.7 || x === -7.2)) continue; // entrance portal and UN plaque
+      if (f === 0 && (Math.abs(x) <= 3.7 || x === -10.8)) continue; // entrance portal and UN plaque
       if (f === 1 && x === 0) continue; // sign panel
       windowUnit(k, x, y, Z0 - 0.03, Math.PI, 2.0, 2.5, { frame, glass, curtain: (Math.abs(x) === 7.2 && f % 2 === 1) || (x === -14.4 && f === 2) });
     }
@@ -442,8 +460,8 @@ export function freedomHouse(k: Kit) {
   k.box("paint#16222e", 5.3, 1.05, 0.12, 0, P + 4.42, Z0 - 0.45, { bevel: 0.03 });
   k.print("print_drawn_jsa_freedom", 5.0, 0.95, 0, P + 4.945, Z0 - 0.52, { ry: Math.PI });
   // UN command plaque beside the entrance
-  k.box("paint#163f70", 2.7, 0.72, 0.08, -7.2, P + 1.55, Z0 - 0.05, { bevel: 0.02 });
-  k.print("print_drawn_jsa_un_plaque", 2.6, 0.62, -7.2, P + 1.91, Z0 - 0.1, { ry: Math.PI });
+  k.box("paint#163f70", 2.7, 0.72, 0.08, -10.8, P + 1.55, Z0 - 0.05, { bevel: 0.02 });
+  k.print("print_drawn_jsa_un_plaque", 2.6, 0.62, -10.8, P + 1.91, Z0 - 0.1, { ry: Math.PI });
 
   // traditional blue-green hip roof
   const roofA = "roofTile#2f5457";
@@ -591,9 +609,9 @@ export function panmungak(k: Kit) {
   k.print("print_drawn_jsa_panmungak", 3.6, 0.9, 0, P + 4.74, TZ0 + 0.12);
 
   // tower windows: floors 2 and 3
-  for (const x of [-2.55, 0, 2.55]) {
-    windowUnit(k, x, P + F + 2.3, TZ0 + 0.03, 0, 1.35, 2.3, { frame, glass });
-    windowUnit(k, x, P + F * 2 + 2.3, TZ0 + 0.03, 0, 1.35, 2.3, { frame, glass, curtain: x === 0 });
+  for (const x of [-3.35, 0, 3.35]) {
+    windowUnit(k, x, P + F + 2.3, TZ0 + 0.03, 0, 1.2, 2.3, { frame, glass });
+    windowUnit(k, x, P + F * 2 + 2.3, TZ0 + 0.03, 0, 1.2, 2.3, { frame, glass, curtain: x === 0 });
   }
   // clock below the slogan
   k.cyl("paint#2a2d30", 1.0, 0.14, 0, 16.15, TZ0 + 0.03, { axis: "z", sides: 36 });
@@ -603,7 +621,7 @@ export function panmungak(k: Kit) {
   k.print("print_drawn_jsa_slogan", 7.6, 2.6, 0, 19.98, TZ0 + 0.12);
   // small vertical red banners either side of the slogan
   for (const s of [-1, 1]) {
-    k.box("paint#a81b18", 0.5, 3.4, 0.08, s * 4.05, 18.2, TZ0 + 0.1, { bevel: 0.02 });
+    k.box("paint#a81b18", 0.44, 3.4, 0.08, s * 3.78, 18.2, TZ0 + 0.1, { bevel: 0.02 });
   }
 
   // tower cornice and cap

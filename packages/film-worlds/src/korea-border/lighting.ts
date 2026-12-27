@@ -27,8 +27,8 @@ interface Look {
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
 // World axes: +x east, -x west, +z south (China at Yalu, Tumen and the checkpoint; the south fence at the DMZ and JSA), -z north.
-// The sun stays in the southern half of the sky: az -150 is a summer sunset in the north-west, az +150 a winter sunset in the south-west,
-// and the dawn suns at the DMZ and Tumen rise in the east-north-east (az -38 / -40).
+// Sunsets stay in the western half of the sky: az -150 is a summer sunset in the north-west, az +150 a winter sunset in the south-west;
+// day suns are morning/afternoon in the east or south-east, and the dawn suns at the DMZ and Tumen rise in the east-north-east (az -38 / -40).
 // "day" is the hero look each area renders by default; "sunset" is the deeper evening variant.
 const LOOKS = {
   // DMZ: golden dawn mist raking across no-man's land from the east, summer sunset in the north-west, moonlit night.
@@ -79,7 +79,9 @@ function yawOf(look: Look): number {
   return look.sun && look.sky !== "night" ? rad(DISC[look.sky].az - look.sun.az) : 0;
 }
 
-export const ATMOSPHERE: Record<string, Atmosphere> = Object.fromEntries(
+export type AreaKey = keyof typeof LOOKS;
+
+export const ATMOSPHERE: Record<AreaKey, Atmosphere> = Object.fromEntries(
   Object.entries(LOOKS).map(([name, hours]) => [
     name,
     {
@@ -87,7 +89,7 @@ export const ATMOSPHERE: Record<string, Atmosphere> = Object.fromEntries(
       outside: { day: skyOf(hours.day), sunset: skyOf(hours.sunset), night: skyOf(hours.night) },
     },
   ]),
-);
+) as Record<AreaKey, Atmosphere>;
 
 export const SKY_YAW: Record<string, Record<SkyHour, number>> = Object.fromEntries(
   Object.entries(LOOKS).map(([name, hours]) => [name, { day: yawOf(hours.day), sunset: yawOf(hours.sunset), night: yawOf(hours.night) }]),

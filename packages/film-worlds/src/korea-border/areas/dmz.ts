@@ -43,14 +43,16 @@ export const DMZ_SPEC: AreaSpec = {
   outside: ATMOSPHERE.dmz.outside,
 };
 
-// Grass translucency and highlight follow the same sun disc and colour the area light uses (ATMOSPHERE.dmz day sun).
-const DAY_SUN = ATMOSPHERE.dmz.outside.day?.sun;
-const SUN: [number, number, number] = (() => {
-  const [x, y, z] = DAY_SUN?.to ?? [0.62, 0.24, -0.74];
+// Grass translucency and highlight follow the same sun disc and colour the area light uses for the hour the area is built for.
+function sunFor(hour: "day" | "sunset" | "night") {
+  const sun = ATMOSPHERE.dmz.outside[hour]?.sun;
+  const [x, y, z] = sun?.to ?? [0.62, 0.24, -0.74];
   const l = Math.hypot(x, y, z) || 1;
-  return [x / l, y / l, z / l];
-})();
-const SUN_COLOUR = new THREE.Color().setRGB(...(DAY_SUN?.colour ?? ([1, 0.86, 0.68] as [number, number, number])));
+  return {
+    dir: [x / l, y / l, z / l] as [number, number, number],
+    colour: new THREE.Color().setRGB(...(sun?.colour ?? ([1, 0.86, 0.68] as [number, number, number]))),
+  };
+}
 
 function meadow(stage: Stage, options: NonNullable<Parameters<typeof createGrassField>[0]>) {
   const { center = [0, 0], farRadius = 36, maskAt = () => 1 } = options;
@@ -64,8 +66,9 @@ function meadow(stage: Stage, options: NonNullable<Parameters<typeof createGrass
   return field;
 }
 
-function grass(stage: Stage) {
-  const common = { heightAt: dmzHeight, sunDir: SUN, sunColor: SUN_COLOUR, windDirection: 0.35 } as const;
+function grass(stage: Stage, hour: "day" | "sunset" | "night") {
+  const sun = sunFor(hour);
+  const common = { heightAt: dmzHeight, sunDir: sun.dir, sunColor: sun.colour, windDirection: 0.35 } as const;
   // No-man's land and both fence bases: tall, wind-combed grass.
   meadow(stage, {
     ...common,
@@ -328,7 +331,7 @@ export async function dmz(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}
   poles(k);
   planting(k);
   clutter(k);
-  grass(stage);
+  grass(stage, opts.daylight && ATMOSPHERE.dmz.outside[opts.daylight] ? opts.daylight : "day");
   sky(stage);
   return stage.finish(renderer, DMZ_SPEC, { ...opts, baked: false });
 }
