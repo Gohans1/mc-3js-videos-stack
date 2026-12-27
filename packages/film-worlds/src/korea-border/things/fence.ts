@@ -52,6 +52,9 @@ export function coil(k: Kit, length: number, y: number, z: number, radius: numbe
     return new THREE.Vector3(t * length + Math.sin(angle) * 0.13, y + Math.cos(angle) * r * (o.squash ?? 1) + mix(1) * Math.sin(Math.PI * t), z + Math.sin(angle) * r + mix(2) * Math.sin(Math.PI * t));
   };
   class Helix extends THREE.Curve<THREE.Vector3> {
+    constructor() {
+      super();
+    }
     override getPoint(t: number) {
       return at(t);
     }

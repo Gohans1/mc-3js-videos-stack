@@ -403,47 +403,82 @@ function attachToHead(person: THREE.Object3D, thing: THREE.Object3D) {
   head.attach(thing);
 }
 
+function ringed(rings: readonly (readonly [r: number, y: number, lift: number])[], sides = 48): THREE.BufferGeometry {
+  const position: number[] = [];
+  const index: number[] = [];
+  for (const [r, y, lift] of rings)
+    for (let i = 0; i <= sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      const front = Math.cos(a);
+      position.push(Math.sin(a) * r, y + lift * (0.5 + 0.5 * front) ** 1.5, front * r * 1.13);
+    }
+  for (let j = 0; j + 1 < rings.length; j++)
+    for (let i = 0; i < sides; i++) {
+      const a = j * (sides + 1) + i;
+      index.push(a, a + sides + 1, a + 1, a + 1, a + sides + 1, a + sides + 2);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+function visorGeometry(r: number): THREE.BufferGeometry {
+  const position: number[] = [];
+  const index: number[] = [];
+  const [across, out] = [28, 6];
+  for (let j = 0; j <= out; j++)
+    for (let i = 0; i <= across; i++) {
+      const a = (i / across - 0.5) * 2.5;
+      const reach = 0.058 * Math.max(0, Math.cos(a * 1.22)) ** 0.6 * (j / out);
+      position.push(Math.sin(a) * (r + reach * 0.55), -reach * 0.5 - 0.35 * Math.sin(a) ** 2 * reach, Math.cos(a) * r * 1.13 + reach * 0.86);
+    }
+  for (let j = 0; j < out; j++)
+    for (let i = 0; i < across; i++) {
+      const a = j * (across + 1) + i;
+      index.push(a, a + across + 1, a + 1, a + 1, a + across + 1, a + across + 2);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 function peakedCap(person: THREE.Object3D, o: { crown: RgbColor; band: RgbColor; visor?: RgbColor; star?: RgbColor; badge?: RgbColor; female?: boolean }) {
   const head = person.getObjectByName("mixamorigHead");
   if (!head) return;
   person.updateMatrixWorld(true);
   const at = head.getWorldPosition(new THREE.Vector3());
-  const f = o.female ? 0.9 : 1;
+  const f = o.female ? 0.93 : 1;
   const g = new THREE.Group();
   g.name = "Peaked cap";
-  const bandMat = clothMat(o.band, 0.9);
-  const crownMat = clothMat(o.crown, 0.88);
-  const visorMat = clothMat(o.visor ?? BLACK, 0.32);
-  bandMat.side = THREE.DoubleSide;
-  crownMat.side = THREE.DoubleSide;
-  visorMat.side = THREE.DoubleSide;
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.097 * f, 0.094 * f, 0.044, 28, 1, true), bandMat);
-  band.position.set(0, at.y + 0.15, at.z + 0.004);
-  band.scale.z = 1.06;
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.124 * f, 0.098 * f, 0.068, 28, 1, true), crownMat);
-  crown.position.set(0, at.y + 0.204, at.z + 0.004);
-  crown.scale.z = 1.06;
-  const top = new THREE.Mesh(new THREE.CircleGeometry(0.124 * f, 28), crownMat);
-  top.rotation.x = -Math.PI / 2;
-  top.position.set(0, at.y + 0.238, at.z + 0.004);
-  top.scale.y = 1.06;
-  const visor = new THREE.Mesh(new THREE.CircleGeometry(0.088 * f, 20, 0, Math.PI), visorMat);
-  visor.rotation.x = Math.PI / 2 + 0.22;
-  visor.position.set(0, at.y + 0.132, at.z + 0.088 * f);
-  visor.scale.y = 1.25;
-  g.add(band, crown, top, visor);
-  const front = at.z + 0.004 + 0.097 * f * 1.06 + 0.004;
+  const [bandMat, crownMat, visorMat, cordMat] = [clothMat(o.band, 0.9), clothMat(o.crown, 0.88), clothMat(o.visor ?? BLACK, 0.18), clothMat(o.badge ?? GOLD, 0.4, 0.6)];
+  for (const m of [bandMat, crownMat, visorMat]) m.side = THREE.DoubleSide;
+  const band = new THREE.Mesh(ringed([[0.0935, 0.118, 0], [0.096, 0.121, 0], [0.0965, 0.152, 0.004]]), bandMat);
+  const crown = new THREE.Mesh(ringed([[0.0955, 0.15, 0.004], [0.099, 0.155, 0.006], [0.108, 0.168, 0.012], [0.12, 0.181, 0.02], [0.127, 0.189, 0.024], [0.1285, 0.193, 0.025], [0.1265, 0.197, 0.025], [0.115, 0.199, 0.024], [0.07, 0.201, 0.017], [0, 0.202, 0.01]]), crownMat);
+  const visor = new THREE.Mesh(visorGeometry(0.0955), visorMat);
+  visor.position.y = 0.13;
+  const cord = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => {
+    const a = (i / 12 - 0.5) * 2.7;
+    return new THREE.Vector3(Math.sin(a) * 0.098, 0.13 + 0.004 * Math.cos(a), Math.cos(a) * 0.0985 * 1.13);
+  })), 30, 0.0028, 6), cordMat);
+  g.add(band, crown, visor, cord);
+  const front = 0.0965 * 1.13 + 0.002;
   if (o.star) {
-    const star = new THREE.Mesh(starGeometry(0.02 * f, 0.0085 * f, 0.004), clothMat(o.star, 0.55));
-    star.position.set(0, at.y + 0.15, front);
+    const star = new THREE.Mesh(starGeometry(0.016, 0.0066, 0.004), clothMat(o.star, 0.5));
+    star.position.set(0, 0.149, front);
     g.add(star);
   }
   if (o.badge) {
-    const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.014 * f, 0.014 * f, 0.004, 16), clothMat(o.badge, 0.35, 0.7));
-    badge.rotation.x = Math.PI / 2;
-    badge.position.set(0, at.y + 0.15, front);
+    const badge = new THREE.Mesh(new THREE.SphereGeometry(0.015, 20, 12), clothMat(o.badge, 0.35, 0.7));
+    badge.scale.set(1, 1.2, 0.3);
+    badge.position.set(0, 0.155, front);
     g.add(badge);
   }
+  g.scale.setScalar(f * 0.97);
+  g.position.set(0, at.y + 0.006 + 0.12 * (1 - f), at.z + 0.006);
   attachToHead(person, g);
 }
 
@@ -468,27 +503,37 @@ function sunglasses(person: THREE.Object3D, female = false) {
   if (!head) return;
   person.updateMatrixWorld(true);
   const at = head.getWorldPosition(new THREE.Vector3());
-  const ey = at.y + 0.113;
+  const ey = at.y + 0.109;
   const zl = frontZ(person, /_head$/, 0.034, ey, 0.022, 0.022) ?? at.z + 0.1;
-  const zm = frontZ(person, /_head$/, 0, ey, 0.018, 0.022) ?? zl;
+  const zm = Math.max(zl, (frontZ(person, /_head$/, 0, ey + 0.004, 0.006, 0.008) ?? zl) - 0.004);
   const g = new THREE.Group();
   g.name = "Sunglasses";
-  const lens = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.12, metalness: 0.35 });
-  const frame = new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.45, metalness: 0.2 });
-  const w = female ? 0.058 : 0.062;
-  const h = female ? 0.042 : 0.044;
+  const lens = new THREE.MeshStandardMaterial({ color: 0x0b0d0c, roughness: 0.07, metalness: 0.25, side: THREE.DoubleSide });
+  const metal = new THREE.MeshStandardMaterial({ color: 0x8d8a80, roughness: 0.3, metalness: 1 });
+  const size = female ? 0.94 : 1;
+  const wrap = (x: number, y: number, s: number) => new THREE.Vector3(x, ey + y, zm + 0.005 - 7.5 * x * x - 2.2 * y * y - (s * x > 0.055 ? 0.002 : 0));
+  const outline = Array.from({ length: 28 }, (_, i) => {
+    const a = (i / 28) * Math.PI * 2;
+    const [c, n] = [Math.cos(a), Math.sin(a)];
+    return [(0.0355 + (0.0265 + (n < 0 ? 0.0015 * n : 0)) * Math.sign(c) * Math.abs(c) ** 0.86) * size, (n > 0 ? 0.0165 * n ** 0.75 : 0.0255 * n * (1 + 0.1 * c)) * size] as const;
+  });
   for (const s of [-1, 1]) {
-    const l = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.006), lens);
-    l.position.set(s * 0.034, ey, zl + 0.008);
-    const f = new THREE.Mesh(new THREE.BoxGeometry(w + 0.008, h + 0.008, 0.004), frame);
-    f.position.set(s * 0.034, ey, zl + 0.004);
-    const t = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.008, 0.11), frame);
-    t.position.set(s * (0.034 + w / 2 + 0.002), ey + 0.004, zl - 0.045);
-    g.add(l, f, t);
+    const middle = [0.0355 * size, -0.004] as const;
+    const rings = [0, 0.35, 0.7, 1].map((r) => outline.map(([x, y]) => wrap(s * (middle[0] + (x - middle[0]) * r), middle[1] + (y - middle[1]) * r, s)));
+    const surface = new THREE.BufferGeometry().setFromPoints(rings.flat());
+    const index: number[] = [];
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 28; i++) {
+      const [a, b] = [j * 28 + i, j * 28 + ((i + 1) % 28)];
+      index.push(a, b, a + 28, b, b + 28, a + 28);
+    }
+    surface.setIndex(index);
+    surface.computeVertexNormals();
+    const rim = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rings[3]!, true), 56, 0.0009, 5, true);
+    const hinge = wrap(s * 0.062 * size, 0.008, s);
+    const arm = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([hinge, new THREE.Vector3(s * 0.074 * size, ey + 0.009, hinge.z - 0.02), new THREE.Vector3(s * 0.079 * size, ey + 0.006, hinge.z - 0.09)]), 12, 0.0014, 5);
+    g.add(new THREE.Mesh(surface, lens), new THREE.Mesh(rim, metal), new THREE.Mesh(arm, metal));
   }
-  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.008, 0.006), frame);
-  bridge.position.set(0, ey + 0.008, zm + 0.008);
-  g.add(bridge);
+  for (const y of [0.012, 0.004]) g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([-1, 0, 1].map((s) => wrap(s * 0.0105, y + (s ? 0 : 0.002), 1))), 8, 0.0009, 5), metal));
   attachToHead(person, g);
 }
 
@@ -553,16 +598,16 @@ const policeWear = (seed: number, female = false) => (p: THREE.Object3D) => {
 
 export const ROLES = {
   kpaSoldier: { label: "KPA border guard", body: "Military_Male_01", head: "Male_Adult_09", hair: false, without: ["knife"], wear: kpaWear(1) },
-  kpaSoldierTwo: { label: "KPA border guard", body: "Military_Male_02", head: "Male_Adult_11", hair: false, wear: kpaCapWear(2) },
-  kpaSoldierThree: { label: "KPA border guard", body: "Military_Male_03", head: "Male_Adult_16", hair: false, wear: kpaWear(3) },
-  kpaSoldierFour: { label: "KPA border guard", body: "Military_Male_04", head: "Male_Adult_17", hair: false, wear: kpaWear(4, KPA_DARK) },
-  kpaOfficer: { label: "KPA officer", body: "Military_Male_05", head: "Male_Adult_17", hair: false, wear: kpaCapWear(5, KPA_DARK) },
-  kpaGuardPost: { label: "KPA guard", body: "Military_Male_06", head: "Male_Adult_09", hair: false, wear: kpaCapWear(6) },
+  kpaSoldierTwo: { label: "KPA border guard", body: "Military_Male_02", head: "Business_Male_02", hair: false, wear: kpaCapWear(2) },
+  kpaSoldierThree: { label: "KPA border guard", body: "Military_Male_03", head: "Male_Adult_10", hair: false, wear: kpaWear(3) },
+  kpaSoldierFour: { label: "KPA border guard", body: "Military_Male_04", head: "Male_Adult_09", hair: false, wear: kpaWear(4, KPA_DARK) },
+  kpaOfficer: { label: "KPA officer", body: "Military_Male_05", head: "Male_Adult_14", hair: false, wear: kpaCapWear(5, KPA_DARK) },
+  kpaGuardPost: { label: "KPA guard", body: "Military_Male_06", head: "Male_Adult_10", hair: false, wear: kpaCapWear(6) },
   kpaFemaleGuard: { label: "KPA female guard", body: "Military_Female_01", head: "Female_Adult_11", hair: false, wear: kpaWear(7) },
   kpaFemaleOfficer: {
     label: "KPA female officer",
     body: "Military_Female_02",
-    head: "Female_Adult_11",
+    head: "Female_Adult_03",
     hair: false,
     without: ["helmet", "equipment"],
     wear: (p) => {
@@ -572,74 +617,74 @@ export const ROLES = {
   },
 
   rokSoldier: { label: "ROK JSA guard", body: "Military_Male_01", head: "Male_Adult_09", hair: false, without: ["knife"], wear: rokWear(11) },
-  rokSoldierTwo: { label: "ROK JSA guard", body: "Military_Male_03", head: "Male_Adult_11", hair: false, wear: rokWear(12) },
-  rokSoldierThree: { label: "ROK JSA guard", body: "Military_Male_04", head: "Male_Adult_16", hair: false, wear: rokWear(13) },
+  rokSoldierTwo: { label: "ROK JSA guard", body: "Military_Male_03", head: "Business_Male_02", hair: false, wear: rokWear(12) },
+  rokSoldierThree: { label: "ROK JSA guard", body: "Military_Male_04", head: "Male_Adult_10", hair: false, wear: rokWear(13) },
   rokFieldSoldier: { label: "ROK army guard", body: "Military_Male_01", head: "Male_Adult_09", hair: false, wear: rokFieldWear(17) },
-  rokFieldSoldierTwo: { label: "ROK army guard", body: "Military_Male_03", head: "Male_Adult_11", hair: false, wear: rokFieldWear(18) },
-  rokFieldSoldierThree: { label: "ROK army guard", body: "Military_Male_04", head: "Male_Adult_16", hair: false, wear: rokFieldWear(19) },
-  rokOfficer: { label: "ROK officer", body: "Military_Male_02", head: "Male_Adult_17", hair: false, wear: rokCapWear(14) },
-  rokOfficerTwo: { label: "ROK officer", body: "Military_Male_05", head: "Male_Adult_09", hair: false, wear: rokCapWear(15) },
+  rokFieldSoldierTwo: { label: "ROK army guard", body: "Military_Male_03", head: "Business_Male_02", hair: false, wear: rokFieldWear(18) },
+  rokFieldSoldierThree: { label: "ROK army guard", body: "Military_Male_04", head: "Male_Adult_10", hair: false, wear: rokFieldWear(19) },
+  rokOfficer: { label: "ROK officer", body: "Military_Male_02", head: "Male_Adult_09", hair: false, wear: rokCapWear(14) },
+  rokOfficerTwo: { label: "ROK officer", body: "Military_Male_05", head: "Business_Male_02", hair: false, wear: rokCapWear(15) },
   rokFemaleGuard: { label: "ROK female guard", body: "Military_Female_01", head: "Female_Adult_11", hair: false, wear: rokWear(16, true) },
 
-  plaSoldier: { label: "PLA border guard", body: "Military_Male_02", head: "Male_Adult_11", hair: false, wear: plaCapWear(21) },
-  plaSoldierTwo: { label: "PLA border guard", body: "Military_Male_06", head: "Male_Adult_16", hair: false, wear: plaCapWear(22) },
-  plaSoldierThree: { label: "PLA border guard", body: "Military_Male_04", head: "Male_Adult_09", hair: false, wear: plaWear(23) },
-  plaOfficer: { label: "PLA officer", body: "Military_Male_05", head: "Business_Male_02", hair: false, wear: plaCapWear(24, true) },
-  plaFemaleSoldier: { label: "PLA female soldier", body: "Military_Female_02", head: "Female_Adult_11", hair: false, wear: plaWear(25, true) },
+  plaSoldier: { label: "PLA border guard", body: "Military_Male_02", head: "Male_Adult_10", hair: false, wear: plaCapWear(21) },
+  plaSoldierTwo: { label: "PLA border guard", body: "Military_Male_06", head: "Male_Adult_09", hair: false, wear: plaCapWear(22) },
+  plaSoldierThree: { label: "PLA border guard", body: "Military_Male_04", head: "Business_Male_02", hair: false, wear: plaWear(23) },
+  plaOfficer: { label: "PLA officer", body: "Military_Male_05", head: "Male_Adult_10", hair: false, wear: plaCapWear(24, true) },
+  plaFemaleSoldier: { label: "PLA female soldier", body: "Military_Female_02", head: "Female_Adult_03", hair: false, wear: plaWear(25, true) },
 
-  checkpointOfficer: { label: "Chinese checkpoint officer", body: "Security_Male_01", head: "Business_Male_02", hair: false, wear: policeWear(31) },
-  checkpointOfficerTwo: { label: "Chinese checkpoint officer", body: "Security_Male_01", head: "Male_Adult_16", hair: false, wear: policeWear(32) },
-  checkpointOfficerThree: { label: "Chinese checkpoint officer", body: "Security_Male_01", head: "Male_Adult_17", hair: false, wear: policeWear(33) },
+  checkpointOfficer: { label: "Chinese checkpoint officer", body: "Security_Male_01", head: "Male_Adult_09", hair: false, wear: policeWear(31) },
+  checkpointOfficerTwo: { label: "Chinese checkpoint officer", body: "Security_Male_01", head: "Business_Male_02", hair: false, wear: policeWear(32) },
+  checkpointOfficerThree: { label: "Chinese checkpoint officer", body: "Security_Male_01", head: "Male_Adult_10", hair: false, wear: policeWear(33) },
   checkpointOfficerFemale: {
     label: "Chinese checkpoint officer",
     body: "Security_Female_01",
-    head: "Business_Female_03",
+    head: "Female_Adult_11",
     without: ["pistol"],
     wear: (p) => {
       uniform(p, { cloth: POLICE, hat: POLICE, gear: [0.04, 0.045, 0.055], belt: BLACK, buckle: SILVER, buttons: SILVER, female: true, seed: 34 });
     },
   },
 
-  chineseTourist: { label: "Chinese tourist", body: "Business_Female_02", head: "Female_Adult_09", wear: (p) => civilian(p, { top: [0.62, 0.16, 0.14], bottom: [0.1, 0.1, 0.12], seed: 40 }) },
-  chineseTouristTwo: { label: "Chinese tourist", body: "Male_Adult_06", head: "Business_Male_02", wear: (p) => civilian(p, { top: [0.72, 0.2, 0.14], bottom: [0.12, 0.14, 0.2], seed: 41 }) },
-  chineseTouristThree: { label: "Chinese tourist", body: "Female_Adult_05", head: "Business_Female_03", wear: (p) => civilian(p, { top: [0.85, 0.72, 0.3], bottom: [0.16, 0.2, 0.3], seed: 42 }) },
-  chineseTouristFour: { label: "Chinese tourist", body: "Male_Adult_16", head: "Male_Adult_11", wear: (p) => civilian(p, { top: [0.16, 0.34, 0.62], bottom: [0.1, 0.11, 0.14], seed: 43 }) },
-  chineseTouristFive: { label: "Chinese tourist", body: "Female_Adult_08", head: "Female_Adult_09", wear: (p) => civilian(p, { top: [0.72, 0.2, 0.36], bottom: [0.14, 0.16, 0.22], seed: 44 }) },
-  chineseTouristSix: { label: "Chinese tourist", body: "Male_Adult_08", head: "Male_Adult_09", wear: (p) => civilian(p, { top: [0.86, 0.86, 0.82], bottom: [0.14, 0.16, 0.22], seed: 45 }) },
-  chineseTouristSeven: { label: "Chinese tourist", body: "Male_Adult_13", head: "Male_Adult_16", wear: (p) => civilian(p, { top: [0.2, 0.22, 0.28], bottom: [0.1, 0.1, 0.12], seed: 46 }) },
+  chineseTourist: { label: "Chinese tourist", body: "Business_Female_02", head: "Female_Adult_03", wear: (p) => civilian(p, { top: [0.62, 0.16, 0.14], bottom: [0.1, 0.1, 0.12], seed: 40 }) },
+  chineseTouristTwo: { label: "Chinese tourist", body: "Male_Adult_06", head: "Male_Adult_09", wear: (p) => civilian(p, { top: [0.72, 0.2, 0.14], bottom: [0.12, 0.14, 0.2], seed: 41 }) },
+  chineseTouristThree: { label: "Chinese tourist", body: "Female_Adult_05", head: "Female_Adult_11", wear: (p) => civilian(p, { top: [0.85, 0.72, 0.3], bottom: [0.16, 0.2, 0.3], seed: 42 }) },
+  chineseTouristFour: { label: "Chinese tourist", body: "Male_Adult_16", head: "Business_Male_02", wear: (p) => civilian(p, { top: [0.16, 0.34, 0.62], bottom: [0.1, 0.11, 0.14], seed: 43 }) },
+  chineseTouristFive: { label: "Chinese tourist", body: "Female_Adult_08", head: "Female_Adult_03", wear: (p) => civilian(p, { top: [0.72, 0.2, 0.36], bottom: [0.14, 0.16, 0.22], seed: 44 }) },
+  chineseTouristSix: { label: "Chinese tourist", body: "Male_Adult_08", head: "Male_Adult_10", wear: (p) => civilian(p, { top: [0.86, 0.86, 0.82], bottom: [0.14, 0.16, 0.22], seed: 45 }) },
+  chineseTouristSeven: { label: "Chinese tourist", body: "Male_Adult_13", head: "Male_Adult_09", wear: (p) => civilian(p, { top: [0.2, 0.22, 0.28], bottom: [0.1, 0.1, 0.12], seed: 46 }) },
   chineseTouristEight: { label: "Chinese tourist", body: "Female_Adult_15", head: "Female_Adult_11", wear: (p) => civilian(p, { top: [0.16, 0.36, 0.68], bottom: [0.1, 0.1, 0.12], seed: 47 }) },
-  chineseTouristNine: { label: "Chinese tourist", body: "Male_Adult_20", head: "Male_Adult_17", wear: (p) => civilian(p, { top: [0.14, 0.2, 0.34], bottom: [0.14, 0.13, 0.12], seed: 48 }) },
-  chineseTouristTen: { label: "Chinese tourist", body: "Female_Adult_17", head: "Female_Adult_09", wear: (p) => civilian(p, { top: [0.82, 0.78, 0.68], bottom: [0.14, 0.16, 0.22], seed: 49 }) },
+  chineseTouristNine: { label: "Chinese tourist", body: "Male_Adult_20", head: "Business_Male_02", wear: (p) => civilian(p, { top: [0.14, 0.2, 0.34], bottom: [0.14, 0.13, 0.12], seed: 48 }) },
+  chineseTouristTen: { label: "Chinese tourist", body: "Female_Adult_17", head: "Female_Adult_03", wear: (p) => civilian(p, { top: [0.82, 0.78, 0.68], bottom: [0.14, 0.16, 0.22], seed: 49 }) },
   touristChild: { label: "Chinese tourist's child", body: "Male_Child_01" },
 
-  chineseFarmer: { label: "Chinese farmer", body: "Construction_Male_02", head: "Male_Adult_16", wear: (p) => (civilian(p, { top: [0.2, 0.28, 0.4], bottom: [0.14, 0.16, 0.2], wear: 0.18, seed: 51 }), boots(p)) },
-  chineseFarmerTwo: { label: "Chinese farmer", body: "Construction_Male_07", head: "Male_Adult_11", wear: (p) => (civilian(p, { top: [0.3, 0.32, 0.3], bottom: [0.12, 0.13, 0.16], wear: 0.2, seed: 52 }), boots(p)) },
+  chineseFarmer: { label: "Chinese farmer", body: "Construction_Male_02", head: "Male_Adult_10", wear: (p) => (civilian(p, { top: [0.2, 0.28, 0.4], bottom: [0.14, 0.16, 0.2], wear: 0.18, seed: 51 }), boots(p)) },
+  chineseFarmerTwo: { label: "Chinese farmer", body: "Construction_Male_07", head: "Male_Adult_09", wear: (p) => (civilian(p, { top: [0.3, 0.32, 0.3], bottom: [0.12, 0.13, 0.16], wear: 0.2, seed: 52 }), boots(p)) },
   chineseFarmerWoman: { label: "Chinese farmer", body: "Female_Adult_14", head: "Female_Adult_11", wear: (p) => (civilian(p, { top: [0.28, 0.3, 0.36], bottom: [0.12, 0.12, 0.14], wear: 0.2, seed: 53 }), boots(p)) },
-  chineseFarmerOld: { label: "Chinese farmer", body: "Male_Adult_18", head: "Male_Adult_17", wear: (p) => (civilian(p, { top: [0.34, 0.32, 0.26], bottom: [0.1, 0.1, 0.11], wear: 0.22, seed: 54 }), boots(p)) },
-  chineseDriver: { label: "Chinese truck driver", body: "Delivery_Male_01", head: "Male_Adult_17", wear: (p) => (civilian(p, { top: [0.5, 0.16, 0.14], bottom: [0.12, 0.14, 0.2], wear: 0.12, seed: 55 }), boots(p)) },
-  chineseBoatman: { label: "Chinese boatman", body: "Construction_Male_07", head: "Male_Adult_11", wear: (p) => (civilian(p, { top: [0.22, 0.24, 0.22], bottom: [0.1, 0.1, 0.11], wear: 0.22, seed: 83 }), boots(p)) },
+  chineseFarmerOld: { label: "Chinese farmer", body: "Male_Adult_18", head: "Male_Adult_14", wear: (p) => (civilian(p, { top: [0.34, 0.32, 0.26], bottom: [0.1, 0.1, 0.11], wear: 0.22, seed: 54 }), boots(p)) },
+  chineseDriver: { label: "Chinese truck driver", body: "Delivery_Male_01", head: "Male_Adult_10", wear: (p) => (civilian(p, { top: [0.5, 0.16, 0.14], bottom: [0.12, 0.14, 0.2], wear: 0.12, seed: 55 }), boots(p)) },
+  chineseBoatman: { label: "Chinese boatman", body: "Construction_Male_07", head: "Male_Adult_09", wear: (p) => (civilian(p, { top: [0.22, 0.24, 0.22], bottom: [0.1, 0.1, 0.11], wear: 0.22, seed: 83 }), boots(p)) },
 
-  northVillager: { label: "North Korean villager", body: "Male_Adult_11", head: "Male_Adult_09", wear: (p) => civilian(p, { top: [0.26, 0.24, 0.19], bottom: [0.11, 0.11, 0.11], wear: 0.25, dirt: 0.5, seed: 61 }) },
-  northVillagerTwo: { label: "North Korean villager", body: "Female_Adult_09", wear: (p) => civilian(p, { top: [0.3, 0.27, 0.22], bottom: [0.1, 0.1, 0.1], wear: 0.25, dirt: 0.4, seed: 62 }) },
-  northVillagerThree: { label: "North Korean villager", body: "Male_Adult_07", head: "Male_Adult_11", wear: (p) => civilian(p, { top: [0.24, 0.23, 0.2], bottom: [0.1, 0.1, 0.1], wear: 0.25, dirt: 0.5, seed: 63 }) },
-  northVillagerFour: { label: "North Korean villager", body: "Female_Adult_13", head: "Business_Female_03", wear: (p) => civilian(p, { top: [0.2, 0.2, 0.2], bottom: [0.1, 0.1, 0.1], wear: 0.25, dirt: 0.4, seed: 64 }) },
-  northVillagerFive: { label: "North Korean villager", body: "Male_Adult_20", head: "Male_Adult_16", wear: (p) => civilian(p, { top: [0.22, 0.2, 0.17], bottom: [0.09, 0.09, 0.09], wear: 0.28, dirt: 0.5, seed: 65 }) },
-  northVillagerOld: { label: "North Korean villager", body: "Male_Adult_05", head: "Male_Adult_17", wear: (p) => civilian(p, { top: [0.5, 0.46, 0.38], bottom: [0.14, 0.13, 0.11], wear: 0.25, dirt: 0.5, seed: 66 }) },
-  northVillagerOldWoman: { label: "North Korean villager", body: "Female_Adult_11", head: "Female_Adult_09", wear: (p) => civilian(p, { top: [0.26, 0.25, 0.22], bottom: [0.1, 0.1, 0.1], wear: 0.28, dirt: 0.4, seed: 67 }) },
-  northVillagerWoman: { label: "North Korean villager", body: "Female_Adult_14", head: "Female_Adult_11", wear: (p) => civilian(p, { top: [0.24, 0.22, 0.2], bottom: [0.1, 0.1, 0.1], wear: 0.25, dirt: 0.4, seed: 68 }) },
-  northVillagerMan: { label: "North Korean villager", body: "Male_Adult_18", head: "Male_Adult_11", wear: (p) => civilian(p, { top: [0.26, 0.23, 0.18], bottom: [0.12, 0.11, 0.1], wear: 0.25, dirt: 0.5, seed: 69 }) },
+  northVillager: { label: "North Korean villager", body: "Male_Adult_11", head: "Business_Male_02", wear: (p) => civilian(p, { top: [0.26, 0.24, 0.19], bottom: [0.11, 0.11, 0.11], wear: 0.25, dirt: 0.5, seed: 61 }) },
+  northVillagerTwo: { label: "North Korean villager", body: "Female_Adult_09", head: "Female_Adult_03", wear: (p) => civilian(p, { top: [0.3, 0.27, 0.22], bottom: [0.1, 0.1, 0.1], wear: 0.25, dirt: 0.4, seed: 62 }) },
+  northVillagerThree: { label: "North Korean villager", body: "Male_Adult_07", head: "Male_Adult_10", wear: (p) => civilian(p, { top: [0.24, 0.23, 0.2], bottom: [0.1, 0.1, 0.1], wear: 0.25, dirt: 0.5, seed: 63 }) },
+  northVillagerFour: { label: "North Korean villager", body: "Female_Adult_13", head: "Female_Adult_03", wear: (p) => civilian(p, { top: [0.2, 0.2, 0.2], bottom: [0.1, 0.1, 0.1], wear: 0.25, dirt: 0.4, seed: 64 }) },
+  northVillagerFive: { label: "North Korean villager", body: "Male_Adult_20", head: "Male_Adult_09", wear: (p) => civilian(p, { top: [0.22, 0.2, 0.17], bottom: [0.09, 0.09, 0.09], wear: 0.28, dirt: 0.5, seed: 65 }) },
+  northVillagerOld: { label: "North Korean villager", body: "Male_Adult_05", head: "Male_Adult_14", wear: (p) => civilian(p, { top: [0.5, 0.46, 0.38], bottom: [0.14, 0.13, 0.11], wear: 0.25, dirt: 0.5, seed: 66 }) },
+  northVillagerOldWoman: { label: "North Korean villager", body: "Female_Adult_11", head: "Female_Adult_11", wear: (p) => civilian(p, { top: [0.26, 0.25, 0.22], bottom: [0.1, 0.1, 0.1], wear: 0.28, dirt: 0.4, seed: 67 }) },
+  northVillagerWoman: { label: "North Korean villager", body: "Female_Adult_14", head: "Female_Adult_03", wear: (p) => civilian(p, { top: [0.24, 0.22, 0.2], bottom: [0.1, 0.1, 0.1], wear: 0.25, dirt: 0.4, seed: 68 }) },
+  northVillagerMan: { label: "North Korean villager", body: "Male_Adult_18", head: "Male_Adult_10", wear: (p) => civilian(p, { top: [0.26, 0.23, 0.18], bottom: [0.12, 0.11, 0.1], wear: 0.25, dirt: 0.5, seed: 69 }) },
 
   defector: { label: "North Korean defector", body: "Male_Adult_20", head: "Male_Adult_09", wear: (p) => civilian(p, { top: [0.13, 0.13, 0.14], bottom: [0.08, 0.08, 0.085], wear: 0.3, dirt: 0.7, seed: 71 }) },
-  defectorTwo: { label: "North Korean defector", body: "Female_Adult_13", head: "Female_Adult_09", wear: (p) => civilian(p, { top: [0.14, 0.13, 0.12], bottom: [0.08, 0.08, 0.08], wear: 0.3, dirt: 0.6, seed: 72 }) },
-  defectorThree: { label: "North Korean defector", body: "Male_Adult_18", head: "Male_Adult_16", wear: (p) => civilian(p, { top: [0.12, 0.13, 0.15], bottom: [0.09, 0.09, 0.1], wear: 0.3, dirt: 0.7, seed: 73 }) },
-  defectorFour: { label: "North Korean defector", body: "Male_Adult_11", head: "Male_Adult_17", wear: (p) => civilian(p, { top: [0.15, 0.14, 0.12], bottom: [0.08, 0.08, 0.08], wear: 0.3, dirt: 0.7, seed: 74 }) },
-  defectorWoman: { label: "North Korean defector", body: "Female_Adult_15", head: "Female_Adult_11", wear: (p) => civilian(p, { top: [0.13, 0.12, 0.12], bottom: [0.08, 0.08, 0.08], wear: 0.3, dirt: 0.6, seed: 75 }) },
+  defectorTwo: { label: "North Korean defector", body: "Female_Adult_13", head: "Female_Adult_11", wear: (p) => civilian(p, { top: [0.14, 0.13, 0.12], bottom: [0.08, 0.08, 0.08], wear: 0.3, dirt: 0.6, seed: 72 }) },
+  defectorThree: { label: "North Korean defector", body: "Male_Adult_18", head: "Business_Male_02", wear: (p) => civilian(p, { top: [0.12, 0.13, 0.15], bottom: [0.09, 0.09, 0.1], wear: 0.3, dirt: 0.7, seed: 73 }) },
+  defectorFour: { label: "North Korean defector", body: "Male_Adult_11", head: "Male_Adult_10", wear: (p) => civilian(p, { top: [0.15, 0.14, 0.12], bottom: [0.08, 0.08, 0.08], wear: 0.3, dirt: 0.7, seed: 74 }) },
+  defectorWoman: { label: "North Korean defector", body: "Female_Adult_15", head: "Female_Adult_03", wear: (p) => civilian(p, { top: [0.13, 0.12, 0.12], bottom: [0.08, 0.08, 0.08], wear: 0.3, dirt: 0.6, seed: 75 }) },
   defectorChild: { label: "North Korean child", body: "Male_Child_01", wear: (p) => civilian(p, { top: [0.16, 0.15, 0.14], bottom: [0.09, 0.09, 0.1], wear: 0.3, dirt: 0.6, seed: 76 }) },
 
   child: { label: "Child", body: "Male_Child_01" },
   childTwo: { label: "Child", body: "Female_Child_01", wear: (p) => (darkHair(p), civilian(p, { top: [0.55, 0.25, 0.28], bottom: [0.14, 0.16, 0.22], seed: 77 })) },
-  touristGuide: { label: "Tour guide", body: "Business_Female_03", wear: (p) => civilian(p, { top: [0.12, 0.3, 0.3], bottom: [0.1, 0.1, 0.12], seed: 81 }) },
-  boatman: { label: "Boatman", body: "Construction_Male_08", head: "Male_Adult_16", wear: (p) => (civilian(p, { top: [0.16, 0.2, 0.26], bottom: [0.1, 0.11, 0.13], wear: 0.2, seed: 82 }), boots(p)) },
+  touristGuide: { label: "Tour guide", body: "Business_Female_03", head: "Female_Adult_11", wear: (p) => civilian(p, { top: [0.12, 0.3, 0.3], bottom: [0.1, 0.1, 0.12], seed: 81 }) },
+  boatman: { label: "Boatman", body: "Construction_Male_08", head: "Male_Adult_09", wear: (p) => (civilian(p, { top: [0.16, 0.2, 0.26], bottom: [0.1, 0.11, 0.13], wear: 0.2, seed: 82 }), boots(p)) },
 } as const satisfies Record<string, Role>;
 export type RoleName = keyof typeof ROLES;
 

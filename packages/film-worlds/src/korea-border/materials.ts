@@ -40,6 +40,7 @@ const scan = (id: string) => ({ colour: `${id}/${id}_diff_1k.jpg`, normal: `${id
 const SURFACES: Record<string, Surface> = {
   paint: { normal: PLASTIC, ...SMUDGE, tile: 0.55, roughness: 0.55, normalScale: 0.35, wear: 0.9, rust: 0.55, dust: 0.6 },
   army: { normal: PLASTIC, ...SMUDGE, tile: 0.55, roughness: 0.68, normalScale: 0.35, wear: 1, rust: 0.12, dust: 0.85 },
+  enamel: { normal: PLASTIC, ...SMUDGE, tile: 0.55, roughness: 0.52, normalScale: 0.3, wear: 1, dust: 0.4 },
   gloss: { ...SMUDGE, tile: 0.9, roughness: 0.2, wear: 0.3 },
   plastic: { normal: PLASTIC, ...SMUDGE, tile: 0.3, roughness: 0.5, normalScale: 0.5, wear: 0.35 },
   steel: { normal: "Metal009/Metal009_NormalGL.jpg", rough: "Metal009/Metal009_Roughness.jpg", meanRough: 120 / 255, tile: 0.6, roughness: 0.5, metalness: 0.75, normalScale: 0.7, wear: 0.9, rust: 0.8, dust: 0.4 },
@@ -60,6 +61,7 @@ const SURFACES: Record<string, Surface> = {
   brick: { colour: "red_brick_03/red_brick_03_diff_2k.jpg", normal: "red_brick_03/red_brick_03_nor_gl_2k.jpg", rough: "red_brick_03/red_brick_03_arm_2k.jpg", mean: 0.112, meanRough: 136 / 255, tile: 1, roughness: 0.85, wear: 0.7, grey: 0.55 },
   fabric: { colour: "Fabric026/Fabric026_Color.jpg", normal: "Fabric026/Fabric026_NormalGL.jpg", mean: srgb(74 / 255), tile: 0.16, roughness: 0.9, wear: 0.3, grey: 1, contrast: 0.7 },
   corrugated: { colour: "corrugated_iron_02/corrugated_iron_02_diff_2k.jpg", normal: "corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg", mean: srgb(88 / 255), tile: 2.7, roughness: 0.6, wear: 0.9, grey: 0.5, rust: 0.5, dust: 0.5 },
+  sheeting: { colour: "corrugated_iron_02/corrugated_iron_02_diff_2k.jpg", normal: "corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg", mean: srgb(88 / 255), tile: 2.7, roughness: 0.6, wear: 1, grey: 0.85, contrast: 0.6, rust: 0.08, dust: 0.4 },
   dirt: { ...scan("dirt_aerial_02"), mean: 0.1255, tile: 9, roughness: 0.95, wear: 0.6, hex: true, normalScale: 1.4 },
   field: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 2.2, roughness: 0.95, wear: 1, hex: true, grey: 0.35, contrast: 0.9 },
   leaf: { colour: "Grass004/Grass004_Color.jpg", mean: 0.1, tile: 1.2, roughness: 0.72, wear: 0.2, grey: 0.7, contrast: 0.5, side: THREE.DoubleSide },
@@ -134,7 +136,7 @@ diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.55, 0.46), uWear * upright * cla
 float chipped = 0.0;
 if (uGrime.x > 0.0) {
   float grainy = mix(wearNoise(vWearPos * 34.0), 0.5, smoothstep(0.01, 0.05, wearSize));
-  float eaten = wearNoise(vWearPos * 7.0) * 0.45 + grainy * 0.3 + wearNoise(vWearPos * 1.3 + 17.0) * 0.45;
+  float eaten = wearNoise(vWearPos * 15.0) * 0.45 + grainy * 0.3 + wearNoise(vWearPos * 1.3 + 17.0) * 0.45;
   chipped = smoothstep(0.86 - uGrime.x * 0.24, 0.92 - uGrime.x * 0.24, eaten + foot * 0.12);
   vec3 oxide = mix(vec3(0.058, 0.021, 0.009), vec3(0.19, 0.075, 0.026), grainy) * clamp(dot(vColor.rgb, vec3(0.33)) * 2.5 + 0.35, 0.2, 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, oxide, chipped * 0.92);
@@ -319,6 +321,29 @@ const STAINS: Record<string, { opacity: number; draw: (c: CanvasRenderingContext
         c.lineTo(x + (random() - 0.5) * s * 0.3, y + (random() - 0.5) * s * 0.06);
         c.stroke();
       }
+    },
+  },
+  stain_crack: {
+    opacity: 0.85,
+    draw(c, s, random) {
+      const crack = (x: number, y: number, a: number, long: number, wide: number) => {
+        for (let went = 0; went < long; ) {
+          const step = s * (0.006 + random() * 0.012);
+          a += (random() - 0.5) * 0.9;
+          const [nx, ny] = [x + Math.cos(a) * step, y + Math.sin(a) * step];
+          c.strokeStyle = `rgba(255,255,255,${0.5 + random() * 0.5})`;
+          c.lineWidth = wide * (0.5 + random());
+          c.beginPath();
+          c.moveTo(x, y);
+          c.lineTo(nx, ny);
+          c.stroke();
+          [x, y] = [nx, ny];
+          went += step;
+          if (wide > s * 0.0018 && random() < 0.05) crack(x, y, a + (random() < 0.5 ? 1 : -1) * (0.7 + random() * 0.8), s * (0.08 + random() * 0.22), wide * 0.6);
+          if (x < s * 0.04 || y < s * 0.04 || x > s * 0.96 || y > s * 0.96) return;
+        }
+      };
+      for (let i = 0; i < 6; i++) crack(s * (0.1 + random() * 0.8), s * (0.1 + random() * 0.8), random() * 6.283, s * (0.4 + random() * 0.6), s * 0.0024);
     },
   },
   stain_grime: {

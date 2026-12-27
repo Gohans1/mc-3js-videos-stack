@@ -33,7 +33,7 @@ const LOOKS = {
     night: { sky: "night", strength: 0.022, exposure: 2.4, haze: { colour: "#2a3238", density: 0.0016 } },
   },
   jsa: {
-    day: { sky: "day", strength: 1.05, exposure: 0.78, sun: { az: 38, irradiance: 3.2, colour: [1, 0.95, 0.86] }, haze: { colour: "#c3ccd2", density: 0.0008 } },
+    day: { sky: "morning", strength: 1.6, exposure: 1.6, sun: { az: 150, irradiance: 7, colour: [1, 0.88, 0.71] }, haze: { colour: "#a6b1ba", density: 0.0008 } },
     sunset: { sky: "sunset", strength: 0.46, exposure: 0.98, sun: { az: -150, irradiance: 3.2, colour: [1, 0.52, 0.28] }, haze: { colour: "#bd917a", density: 0.0012 } },
     night: { sky: "night", strength: 0.02, exposure: 2.3, haze: { colour: "#2a3238", density: 0.001 } },
   },
