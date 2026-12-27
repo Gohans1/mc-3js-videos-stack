@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { annotateLightingResult, collectIntentionalDeltaWindows } from "../review/qc.ts";
+import { MC } from "./mc.ts";
 
 const NO_FFMPEG =
   spawnSync("ffmpeg", ["-version"]).status === 0
@@ -27,7 +28,7 @@ afterEach(() => {
 });
 
 describe("Stream 5A sound & review upgrades", () => {
-  test.skipIf(!!NO_FFMPEG)("sheet.py --exact-frames records exactFrame indices and extracts exact frames", () => {
+  test.skipIf(!!NO_FFMPEG)("sheet --exact-frames records exactFrame indices and extracts exact frames", () => {
     const dir = makeTempDir("s5-sheet-exact-");
     const videoPath = join(dir, "sample.mp4");
     const mkVid = spawnSync(
@@ -48,12 +49,10 @@ describe("Stream 5A sound & review upgrades", () => {
     );
     expect(mkVid.status).toBe(0);
 
-    const sheetScript = join(process.cwd(), "scripts", "review", "sheet.py");
-    const run = spawnSync(
-      "python",
-      [sheetScript, videoPath, "frames", "0.1,0.3", "--exact-frames"],
-      { cwd: dir, encoding: "utf8" },
-    );
+    const run = spawnSync(MC, ["sheet", videoPath, "frames", "0.1,0.3", "--exact-frames"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
     expect(run.status).toBe(0);
 
     const indexLine = run.stdout

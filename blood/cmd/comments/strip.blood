@@ -111,7 +111,7 @@ priv fn strip_scripts(w: Work, all: Vec<Pick>) -> Vec<Result<str, str>>
     defer std.sys.Fs.remove_tree(box) ?? ()
     let (texts, names): (Vec<str>, Vec<str>) = ([], [])
     for i in 0..all.len() {
-        let was = files.read(js.path.resolve(w.root, all[i].file))?
+        let was = std.sys.Fs.read_text(js.path.resolve(w.root, all[i].file))?
         let body = bare(was)
         let left = strip_script(body, in_bytes(body, all[i].blocks))
         texts.push(if was.len() > body.len() { "$MARK$left" } else { left })
@@ -162,7 +162,7 @@ priv fn strip(w: Work, path: str, is_dry: bool)
     }
     if !sheets.is_empty() {
         for pick in picks(sheets, css_sources(w, [js.path.resolve(w.root, f) for f in sheets])?, wanted, mut tally) {
-            settle(w, pick, strip_css(files.read(js.path.resolve(w.root, pick.file))?, pick.blocks, pick.file), is_dry, mut tally)?
+            settle(w, pick, strip_css(std.sys.Fs.read_text(js.path.resolve(w.root, pick.file))?, pick.blocks, pick.file), is_dry, mut tally)?
         }
     }
     say("${if is_dry && scripts.len() + pythons.len() + sheets.len() > 0 { "[dry-run] " } else { "" }}stripped ${tally.blocks} blocks in ${tally.files} files, skipped ${tally.skipped}, rejected ${tally.rejected}")?

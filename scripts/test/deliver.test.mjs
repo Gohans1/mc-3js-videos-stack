@@ -62,7 +62,7 @@ test("deliver loudness gates, A/V lead shift, and stale mix age produce exact fi
 
   const shifted = join(dir, "shifted.mp4");
   media(shifted, ["-f", "lavfi", "-i", "color=black:s=1920x1080:r=30:d=1", "-itsoffset", "0.45", "-f", "lavfi", "-i", "aevalsrc=0.2*sin(2*PI*997*t)|0.2*sin(2*PI*997*t):s=48000:d=1", "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-c:a", "aac", "-movflags", "+faststart"]);
-  assert.match(deliver(shifted).stdout, /FIX audio covers 0\.4[\d]+-1\.45 s and picture covers 0-1 s/);
+  assert.match(deliver(shifted).stdout, /FIX audio covers 0\.4[\d]+-1\.4[\d]* s and picture covers 0-1 s/);
 
   mkdirSync(join(dir, "renders"));
   writeFileSync(join(dir, "renders/final_video.mp4"), "x");

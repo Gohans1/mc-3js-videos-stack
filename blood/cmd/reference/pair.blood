@@ -225,9 +225,9 @@ priv fn both(is_frames: bool, ask: Ask, first: str, second: str, here: str)
     let letters = font()
     let filters = graph(b, two, if ask.range.is_some() { .None } else { .Some(length + 0.5) }, letters, b.bar.tag(letters, tmp)?)
     let words: Vec<str> = ["-v", "error", "-nostdin", "-y"]
-    if start > 0.0 { words.append_move(["-ss", js.fixed(start, 6)]) }
+    if start > 0.0 { words.append_move(["-ss", py.fixed(start, 6)]) }
     words.append_move(["-i", two.theirs.clone()])
-    if two.seek > 0.0 { words.append_move(["-ss", js.fixed(two.seek, 6)]) }
+    if two.seek > 0.0 { words.append_move(["-ss", py.fixed(two.seek, 6)]) }
     words.append_move(["-i", two.ours.clone(), "-filter_complex"])
     if is_frames {
         let sampling = std.num.min(ask.fps ?? two.fps, two.fps)
@@ -240,8 +240,8 @@ priv fn both(is_frames: bool, ask: Ask, first: str, second: str, here: str)
     if sound == "none" { words.push("-an") } else {
         words.append_move(["-map", if sound == "ours" { "1:a:0" } else { "0:a:0" }])
         let coded: Vec<str> = ["-c:a", "aac", "-b:a", "256k"]
-        if ask.range.is_some() { words.append_move(["-af", "atrim=end=${js.fixed(their_length, 6)}"]); words.append_move(coded) }
-        else if is_window && sound == "ref" { words.append_move(["-t", js.fixed(length, 6)]); words.append_move(coded) }
+        if ask.range.is_some() { words.append_move(["-af", "atrim=end=${py.fixed(their_length, 6)}"]); words.append_move(coded) }
+        else if is_window && sound == "ref" { words.append_move(["-t", py.fixed(length, 6)]); words.append_move(coded) }
         else { words.append_move(sound_words(if sound == "ours" { our_sound } else { their_sound })) }
     }
     words.append_move(picture_words(ask.crf, .Some(two.fps)))

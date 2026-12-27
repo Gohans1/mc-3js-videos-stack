@@ -98,7 +98,7 @@ priv fn Bar.y(b: Bar) -> str { "h-${b.height}+(${b.height}-text_h)/2" }
 
 /// The time and the number of the picture. `shift` is added to the time, `first` to the number.
 pub fn Bar.clock(b: Bar, font: str, shift: Option<f64>, first: u64) -> str {
-    let time = if shift is .Some(s) { "%{pts\\:hms\\:${js.fixed(s, 6)}}" } else { "%{pts\\:hms}" }
+    let time = if shift is .Some(s) { "%{pts\\:hms\\:${py.fixed(s, 6)}}" } else { "%{pts\\:hms}" }
     let number = if first > 0 { "f%{eif\\:n+$first\\:d}" } else { "f%{n}" }
     "drawtext=$font:text='$time  $number':fontcolor=white:fontsize=${b.size}:x=${b.margin}:y=${b.y()}"
 }

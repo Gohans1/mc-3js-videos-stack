@@ -245,7 +245,7 @@ test("reference sidebyside tiles portrait/landscape, preserves prior output on t
 
     const longClip = join(dir, "long.mp4");
     expect(
-      spawnSync("ffmpeg", ["-v", "error", "-stream_loop", "120", "-i", ref, "-c", "copy", longClip], {
+      spawnSync("ffmpeg", ["-v", "error", "-stream_loop", "2400", "-i", ref, "-c", "copy", longClip], {
         encoding: "utf8",
       }).status,
     ).toBe(0);

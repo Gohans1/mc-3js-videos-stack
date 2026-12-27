@@ -17,7 +17,7 @@ priv fn solve(argv: Vec<str>, here: str)
     let root = repo.root() catch { m => fail stop(m.text()) }
 
     let base = js.path.join(project, "renders/reference/solve/$name")
-    let out = js.path.join(base, files.fresh_folder(base, "run-${std.sys.Clock.wall().ns / 1_000_000}-")?)
+    let out = js.path.resolve(files.fresh_folder(base, "run-${std.sys.Clock.wall().ns / 1_000_000}-")?, "")
     std.sys.Stdio.eprintln("Solving $name; stops after ${js.number(minutes)} minute(s). Evidence: $out")
     let job = studio.start(project, "reference solve $name", "Matchmoving $name")
     let w = worker(media_program(root), ["work", "camera", "solve", video, "--shot", shot], minutes, into_folder(out))

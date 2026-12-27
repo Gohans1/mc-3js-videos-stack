@@ -119,10 +119,10 @@ priv fn in_picture(span: (f64, f64), b: pictures.Bounds) -> (f64, f64) fails { a
     (from, std.num.min(to, b.stop))
 }
 
-priv fn print_findings(v: Verdict, r: studio.Render, is_whole: bool, project: str) -> u64
+priv fn print_findings(video: str, v: Verdict, r: studio.Render, is_whole: bool, project: str) -> u64
     needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError }
 {
-    let out: Vec<str> = ["${v.summary}"]
+    let out: Vec<str> = ["$video: ${v.summary}"]
     let all: Vec<Finding> = []
     if r.trouble is .Some(why) { all.push(Finding { fix: false, words: why.clone() }) }
     if r.why_stale() is .Some(why) { all.push(Finding { fix: true, words: why.clone() }) }
@@ -161,7 +161,7 @@ priv fn answer(argv: Vec<str>, project: str) -> u8
         let _ = job.end("Delivery check failed for $shown", studio.About { level: .Some(.Fail) })
         fail args.Halt { code: 1, err: "could not check $video: ${why.replace(file, video)}\n" }
     } }
-    let fixes = print_findings(v, r, is_whole, project)?
+    let fixes = print_findings(video, v, r, is_whole, project)?
     std.sys.Stdio.write_out(if t.sound.is_some() { "Use sheet for picture and earshot timeline \"$shown\" for sound choice and precise timing.\n" } else { "For picture content and timing, inspect the encoded file with sheet.\n" })?
     let bands: Vec<(f64, f64)> = []
     if ask.preview && v.bounds is .Some(b) {

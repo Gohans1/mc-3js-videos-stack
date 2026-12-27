@@ -196,7 +196,7 @@ test "a pair that fails or runs out of time leaves the earlier one" {
         assert run(here, ["sidebyside", video.clone(), video.clone(), "--out", kept.clone()])?.code == 1
         assert files.read(kept)? == "prior-bytes"
         std.sys.Fs.remove_tree("$kept.review.json")?
-        ff(["-stream_loop", "120", "-i", video, "-c", "copy", "$here/long.mp4"])?
+        ff(["-stream_loop", "1200", "-i", video, "-c", "copy", "$here/long.mp4"])?
         std.sys.Fs.make_dir_all("$here/tmp")?
         let patch = std.sys.EnvPatch.new().set("TEMP", "$here/tmp")?.set("TMP", "$here/tmp")?.set("TMPDIR", "$here/tmp")?
         provide { std.sys.Env.Overlay(patch) } {

@@ -123,12 +123,14 @@ scripts/lint/oxlint-comment-guard.mjs	ts-host	done	the comment-guard rule: oxlin
 scripts/lint/oxlint-comments-extract.mjs	ts-host	done	the rule that hands comments to `comments`: oxlint imports it as a JavaScript module and calls create() for each file
 scripts/lint/oxlint-no-comments.mjs	ts-host	done	the comment ratchet rule: oxlint imports it as a JavaScript module and calls create() for each file
 scripts/lint/oxlint-test-guard.mjs	ts-host	done	the mc-test rules: oxlint imports it as a JavaScript module and calls create() for each file
+scripts/lint/python_comments.py	keep	done	Python's own tokenizer and tree say where a comment ends and whether the code changed; blood/cmd/comments starts it
 scripts/lint/test-ratchet.json	data	done	
 scripts/review/frame_metrics.py	keep	done	NumPy and Pillow half of qc.ts, which stays with Live Studio
 scripts/review/gemini-video-input.ts	ts-host	done	imported by the skills aistudio and channel-dna, which run in Bun
 scripts/review/lighting.ts	keep	done	imports film-engine modules of Live Studio and is started by its render.mjs; owner, 2026-12-27: Live Studio stays as it is
 scripts/review/qc.ts	keep	done	imports the judges of Live Studio and is started by its qc.mjs; owner, 2026-12-27: Live Studio stays as it is
 scripts/review/requirements.txt	data	done	scenedetect for scenes, the others for qc.ts
+scripts/review/solve-keys.mjs	keep	done	writes camera keys through Live Studio's own timeline editor (tool-write.ts), so an open studio sees them; blood/cmd/reference starts it
 scripts/test/cli-guard-detached.test.ts	keep	done	tests .claude/hooks/detached-render.ts
 scripts/test/cli-guard.test.ts	keep	done	tests .claude/hooks/cli-guard.ts
 scripts/test/comments.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test comments
@@ -137,11 +139,12 @@ scripts/test/gemini-video-input.test.ts	keep	done	tests scripts/review/gemini-vi
 scripts/test/mengto-scripts-upgrades.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test mengto-scripts-upgrades
 scripts/test/pace.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test pace
 scripts/test/qc-lighting.test.ts	keep	done	tests scripts/review/qc.ts, which stays with Live Studio
-scripts/test/qc.test.mjs	keep	done	tests scripts/review/qc.ts, which stays with Live Studio
+scripts/test/qc.test.mjs	keep	done	tests the frame findings of scripts/review/qc.ts, which stays with Live Studio
 scripts/test/reference-inspect.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test reference-inspect
 scripts/test/reference.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test reference
 scripts/test/review-low-ram.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test review-low-ram
 scripts/test/scenes.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test scenes
+scripts/test/setup-cli.test.ts	keep	done	black-box test of mc setup:all and setup:check; starts dist/bin
 scripts/test/sheet-blind.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test sheet-blind
 scripts/test/sheet-images.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test sheet-images
 scripts/test/sheet-view.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test sheet-view

@@ -293,6 +293,8 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       ...pList("scripts/tools/", "pose-hand rig-canine"),
       ...pList("packages/real-actor/scripts/", "lion-skin rig-canine"),
       "scripts/review/frame_metrics.py",
+      "scripts/review/solve-keys.mjs",
+      "scripts/lint/python_comments.py",
       ...pList(
         "scripts/media/",
         "ocr audio_sdk timeline tracking",
