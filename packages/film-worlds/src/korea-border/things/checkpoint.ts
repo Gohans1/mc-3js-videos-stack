@@ -22,7 +22,7 @@ export const CK = {
   pad: { x0: 4.6, x1: 13.8, z0: -5.8, z1: 4.6, y: 0.03 },
   booth: { x: 6.9, z: 1.0 },
   canopy: { x: 11.1, z: -3.2 },
-  sandbag: { x: 6.9, z: -3.3 },
+  sandbag: { x: -5.6, z: -3.4 },
   suv: { x: 7.6, z: 9.8, ry: 0, pad: { x0: 5.4, x1: 10.6, z0: 6.6, z1: 13.4 } },
   pickup: { x: -8.8, z: -11.4, ry: Math.PI / 2 + 0.12 },
   flag: { x: -8.6, z: -2.5, h: 9.2 },
@@ -60,14 +60,14 @@ export function terrain(k: Kit) {
   for (let j = 0; j + 1 < n; j++)
     for (let i = 0; i + 1 < n; i++) {
       const p = j * n + i;
-      index.push(p, p + n + 1, p + 1, p + 1, p + n + 1, p + n + 2);
+      index.push(p, p + n, p + 1, p + 1, p + n, p + n + 1);
     }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
   g.computeVertexNormals();
-  k.geo("field#5d6648", g);
+  k.geo("field#4f5a3a", g);
 }
 
 function arrowMark(k: Kit, x: number, z: number, towardMinusZ: boolean) {
@@ -358,19 +358,19 @@ export function bush(k: Kit, x: number, y: number, z: number, r: number, seed: n
 export function poplar(k: Kit, x: number, z: number, h: number, seed: number) {
   const rand = mulberry32(seed);
   const y0 = groundAt(x, z);
-  k.cyl("bark#5a4a3a", 0.17 * (h / 10), h * 0.52, x, y0 - 0.15, z, { r2: 0.07 * (h / 10), sides: 7 });
-  const blobs = 7;
+  k.cyl("bark#5a4a3a", 0.16 * (h / 10), h * 0.55, x, y0 - 0.15, z, { r2: 0.06 * (h / 10), sides: 7 });
+  const blobs = 10;
   for (let i = 0; i < blobs; i++) {
     const t = i / (blobs - 1);
-    const y = y0 + h * (0.3 + 0.66 * t);
-    const rad = h * (0.085 + 0.055 * Math.sin(t * Math.PI)) * (0.85 + rand() * 0.3);
+    const y = y0 + h * (0.26 + 0.7 * t);
+    const rad = h * (0.055 + 0.045 * Math.sin(t * Math.PI)) * (0.85 + rand() * 0.3);
     const g = new THREE.IcosahedronGeometry(rad, 1);
     const m = new THREE.Matrix4().compose(
-      new THREE.Vector3(x + (rand() - 0.5) * rad * 0.7, y, z + (rand() - 0.5) * rad * 0.7),
+      new THREE.Vector3(x + (rand() - 0.5) * rad * 0.9, y, z + (rand() - 0.5) * rad * 0.9),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 0.5, rand() * 6.28, rand() * 0.5)),
-      new THREE.Vector3(1, 1.55 + rand() * 0.35, 1),
+      new THREE.Vector3(1, 1.9 + rand() * 0.4, 1),
     );
-    k.geo(i % 3 === 0 ? "grass#4a6334" : "grass#3a522b", g, m);
+    k.geo(i % 3 === 0 ? "grass#3f5730" : "grass#33492a", g, m);
   }
 }
 
@@ -606,7 +606,10 @@ export function clutter(k: Kit) {
     if (z > -1.2 && z < 3.4) continue;
     jerseyBarrier(k, 5.05, z, Math.PI / 2, "concrete#9a9790");
   }
-  for (let z = -14; z <= 16; z += 2.06) jerseyBarrier(k, -5.05, z, Math.PI / 2, "concrete#9a9790");
+  for (let z = -14; z <= 16; z += 2.06) {
+    if (z > -4.8 && z < -0.6) continue;
+    jerseyBarrier(k, -5.05, z, Math.PI / 2, "concrete#9a9790");
+  }
   // red/white reflective bands on a few barriers
   for (const [x, z] of [[5.05, -3.0], [5.05, 6.0], [-5.05, 1.0], [-5.05, 10.0]] as const) {
     k.print("print_redwhite", 1.7, 0.16, x - 0.11, 0.86, z, { ry: -Math.PI / 2 });
