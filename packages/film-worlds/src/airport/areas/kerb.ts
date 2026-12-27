@@ -48,7 +48,7 @@ export async function kerbside(renderer: THREE.WebGLRenderer, opts: BuildOptions
   signs(k);
   furniture(k);
   await luggage(stage);
-  await traffic(stage);
+  await traffic(stage, opts.daylight === "night" && !opts.lampsOff);
   beyond(k);
   await plant(stage, renderer, TREES);
   return stage.finish(renderer, KERB_SPEC, opts);
@@ -358,7 +358,46 @@ async function luggage(stage: Stage) {
 
 const WEST = -Math.PI / 2;
 
-async function traffic(stage: Stage) {
+let poolMap: THREE.Texture | null = null;
+function poolTexture() {
+  if (poolMap) return poolMap;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grad.addColorStop(0, "rgba(255,255,255,0.85)");
+  grad.addColorStop(0.45, "rgba(255,255,255,0.35)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  poolMap = new THREE.CanvasTexture(c);
+  return poolMap;
+}
+
+function carLights(o: THREE.Object3D, halfLen: number, halfWid: number, headY: number, tailY: number) {
+  const head = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.9, 2.2) });
+  const tail = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 0.16, 0.08) });
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  for (const s of [-1, 1]) {
+    const h = new THREE.Mesh(box, head);
+    h.scale.set(0.34, 0.13, 0.05);
+    h.position.set(s * (halfWid - 0.3), headY, halfLen + 0.01);
+    o.add(h);
+    const t = new THREE.Mesh(box, tail);
+    t.scale.set(0.3, 0.11, 0.05);
+    t.position.set(s * (halfWid - 0.28), tailY, -halfLen - 0.01);
+    o.add(t);
+  }
+  const pool = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 5.6),
+    new THREE.MeshBasicMaterial({ map: poolTexture(), color: new THREE.Color(0.5, 0.45, 0.34), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.set(0, 0.015, halfLen + 3.1);
+  o.add(pool);
+}
+
+async function traffic(stage: Stage, night: boolean) {
   const put = (o: THREE.Object3D, x: number, z: number, ry = WEST) => {
     o.position.set(x, Y, z);
     o.rotation.y = ry;
@@ -368,14 +407,27 @@ async function traffic(stage: Stage) {
     c.position.set(x, y, z);
     c.rotation.y = ry;
     stage.add(c, name);
+    return c;
   };
-  await parked("suv", "#23282d", 20.4, dropOff - 0.35, "Black car unloading");
-  await parked("sedan", "#b9bec0", 28.6, dropOff - 0.3, "Silver car");
-  await parked("minivan", "#23364d", 3.2, dropOff - 0.4, "Family van");
-  await parked("hatchback", "#8f1c1c", -5.4, dropOff - 0.3, "Red hatchback");
-  for (const [i, x] of [52, 58.2, 64.4].entries()) put(await taxi(stage, 214 + i * 37), x, dropOff - 0.3);
-  put(await policeCar(stage), -13, dropOff - 0.2);
-  put(await cityBus(stage), 24, I1 + 1.75);
+  const lit = async (kind: CarKind, colour: string, x: number, z: number, name: string, halfLen = 2.25, halfWid = 0.92, headY = 0.68, tailY = 0.82) => {
+    const c = await parked(kind, colour, x, z, name);
+    if (night) carLights(c, halfLen, halfWid, headY, tailY);
+  };
+  await lit("suv", "#23282d", 20.4, dropOff - 0.35, "Black car unloading", 2.35, 0.95, 0.82, 0.95);
+  await lit("sedan", "#b9bec0", 28.6, dropOff - 0.3, "Silver car");
+  await lit("minivan", "#23364d", 3.2, dropOff - 0.4, "Family van", 2.45, 0.98, 0.78, 0.95);
+  await lit("hatchback", "#8f1c1c", -5.4, dropOff - 0.3, "Red hatchback", 2.05, 0.88, 0.68, 0.82);
+  for (const [i, x] of [52, 58.2, 64.4].entries()) {
+    const t = await taxi(stage, 214 + i * 37);
+    put(t, x, dropOff - 0.3);
+    if (night) carLights(t, 2.25, 0.92, 0.68, 0.82);
+  }
+  const police = await policeCar(stage);
+  put(police, -13, dropOff - 0.2);
+  if (night) carLights(police, 2.35, 0.95, 0.82, 0.95);
+  const bus = await cityBus(stage);
+  put(bus, 24, I1 + 1.75);
+  if (night) carLights(bus, 5.8, 1.25, 0.75, 1.0);
   const colours = ["#c9ccce", "#2a2c30", "#5c6266", "#23364d", "#8f1c1c", "#e2e3e0", "#4b5a3c", "#a9b4ba"];
   const kinds: CarKind[] = ["sedan", "suv", "hatchback", "wagon", "compact", "minivan", "pickup", "coupe"];
   for (let i = 0; i < 22; i++) {
@@ -383,9 +435,13 @@ async function traffic(stage: Stage) {
     await parked(kinds[(i * 3) % 8]!, colours[(i * 5) % 8]!, X0 + 8 + (i % 11) * 7.8 + (i % 2) * 2.6, F + 10.2, "", i % 3 ? 0 : Math.PI, i < 11 ? -0.01 : 2.89);
   }
   const passing = [await car("sedan", "#3d4d5c"), await car("suv", "#8f9497"), await car("hatchback", "#22303c")];
-  for (const c of passing) stage.add(c, "Passing car");
+  for (const c of passing) {
+    stage.add(c, "Passing car");
+    if (night) carLights(c, 2.25, 0.92, 0.68, 0.82);
+  }
   const coach = await model("bus", 3.05);
   stage.add(coach, "Passing coach");
+  if (night) carLights(coach, 5.8, 1.25, 0.75, 1.0);
   stage.tick((t) => {
     for (const [i, c] of passing.entries()) put(c, 320 - ((t * 7.5 + 258 + i * 197) % 590), E + LANE * 1.5);
     put(coach, 320 - ((t * 6.5 + 324) % 590), E + LANE * 2.5);

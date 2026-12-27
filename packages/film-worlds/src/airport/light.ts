@@ -22,7 +22,7 @@ export async function loadOutside(area: Area): Promise<THREE.DataTexture | null>
   if (!sky) return null;
   const texture = await new HDRLoader().loadAsync(worldUrl(sky.file));
   texture.mapping = THREE.EquirectangularReflectionMapping;
-  if (haze) mistTheHorizon(texture, new THREE.Color(haze.colour).multiplyScalar(1 / sky.strength));
+  if (haze) mistTheHorizon(texture, new THREE.Color(haze.colour).multiplyScalar(1 / (sky.strength * (sky.strength < 0.2 ? Math.max(1, area.exposure) : 1))));
   return texture;
 }
 
@@ -100,10 +100,22 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   const boxMax = at(max);
   const eye = at(area.eye);
   const far = Math.max(400, area.far ?? 0);
+  const skyLit = (o: THREE.Object3D | null) => {
+    for (let p = o; p; p = p.parent) if (p.userData.skyLit) return true;
+    return false;
+  };
   area.group.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     for (const m of [o.material].flat()) {
       if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+      if (skyLit(o)) {
+        if (outside) {
+          m.envMap = outside;
+          m.envMapIntensity = 1;
+          m.needsUpdate = true;
+        }
+        continue;
+      }
       applyBoxProjectedIBL(m, { boxMin, boxMax, probePos: eye });
       m.shadowSide = THREE.DoubleSide;
     }
@@ -115,7 +127,9 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   const restore = lampsAtFullPower(area.group);
   const mirrors: THREE.Object3D[] = [];
   area.group.traverse((o) => void ((o instanceof Reflector || o.userData.gel) && mirrors.push(o)));
-  const hidden = [...hide, ...mirrors].filter((o) => o.visible);
+  const glows: THREE.Points[] = [];
+  area.group.traverse((o) => void (o instanceof THREE.Points && glows.push(o)));
+  const hidden = [...hide, ...mirrors, ...glows].filter((o) => o.visible);
   for (const o of hidden) o.visible = false;
   const { sky, haze } = area.outside[area.daylight] ?? {};
   const suns = liveLights(area);

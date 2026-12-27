@@ -16,14 +16,15 @@ export const COAST_SPEC: AreaSpec = {
   spacing: 3000,
   near: 2,
   far: 70000,
-  exposure: { day: 0.66, sunset: 1.1, night: 3.2 },
+  exposure: { day: 0.66, sunset: 1.1, night: 1.4 },
   live: { centre: [633, 0, -812], radius: 2200 },
   outside: Object.fromEntries(Object.entries(OUTSIDE).map(([d, sky]) => [d, { ...sky, haze: HAZE[d as Daylight] }])) as Record<Daylight, SkyLight>,
 };
 
 export async function coastline(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
-  const town = await aerial({ day: 0, sunset: 0.35, night: 1 }[opts.daylight ?? "day"]);
+  const town = await aerial(opts.daylight === "night" ? 1 : 0, opts.daylight === "sunset");
+  town.group.userData.skyLit = true;
   stage.add(town.group);
   stage.tick(town.update);
   return stage.finish(renderer, COAST_SPEC, { ...opts, baked: false });

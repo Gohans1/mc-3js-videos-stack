@@ -44,6 +44,7 @@ export interface AreaSpec {
   dark?: number;
   live?: { centre: [number, number, number]; radius: number };
   outside: Partial<Record<Daylight, SkyLight>>;
+  darkSpots?: SkyLight["spots"];
 }
 
 export interface Area extends Omit<AreaSpec, "exposure"> {
@@ -146,8 +147,10 @@ export class Stage {
       const { color, userData } = ((o as THREE.Mesh).material ?? {}) as THREE.MeshBasicMaterial;
       if (userData?.lit) color.setScalar(userData.lit * screens);
     });
+    const outside = lampsOff && spec.darkSpots ? { ...spec.outside, night: { ...spec.outside.night, spots: spec.darkSpots } } : spec.outside;
     return {
       ...spec,
+      outside,
       exposure,
       daylight,
       mean: light?.mean,
@@ -207,6 +210,7 @@ export function lampsAtFullPower(root: THREE.Object3D): () => void {
 export function lightByProbes(root: THREE.Object3D, mean = 0) {
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
+    for (let p = o.parent; p; p = p.parent) if (p.userData.skyLit) return;
     for (const m of [o.material].flat()) if (m instanceof THREE.MeshStandardMaterial && !m.lightMap) {
       applyIblDiffuseScale(m, 0).value = 0;
       if (!hasMaterialHook(m, REACH)) addMaterialHook(m, { id: REACH, key: REACH, uniforms: { uProbeMean: { value: mean * Math.PI } }, onBeforeCompile: reachPastTheGrid });

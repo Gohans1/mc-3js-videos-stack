@@ -13,7 +13,7 @@ import { airfield, RUNWAY_SPEC, RUNWAY_TREES, TOWER } from "./runway";
 
 export const CAB = { sides: 12, foot: 5.2, sill: 1, glass: 2.75, lean: 0.24, ceiling: 3.55, desk: 3.95, height: 31.6, seats: [0.62, 0, -0.62] } as const;
 
-const MOOD: Record<Daylight, [number, number, number]> = { day: [0.7, 0.7, 0.7], sunset: [0.5, 0.46, 0.4], night: [0.045, 0.04, 0.034] };
+const MOOD: Record<Daylight, [number, number, number]> = { day: [0.7, 0.7, 0.7], sunset: [0.5, 0.46, 0.4], night: [0.85, 0.78, 0.68] };
 
 export const TOWER_SPEC: AreaSpec = {
   name: "tower",
@@ -22,7 +22,7 @@ export const TOWER_SPEC: AreaSpec = {
   spacing: 1.6,
   near: 0.1,
   far: 12000,
-  exposure: { day: 1.9, sunset: 1.7, night: 3 },
+  exposure: { day: 1.9, sunset: 1.7, night: 2.4 },
   live: { centre: [-160, -20, 0], radius: 250 },
   outside: Object.fromEntries(Object.entries(RUNWAY_SPEC.outside).map(([d, sky]) => [d, { ...sky, mood: MOOD[d as Daylight] }])) as Record<Daylight, SkyLight>,
 };
@@ -33,14 +33,17 @@ const RUNWAY_SIDE = -Math.PI / 2;
 
 export async function towerCab(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
-  airfield(stage, opts.daylight, [-TOWER.x, -CAB.height, -TOWER.z]);
+  const field = airfield(stage, opts.daylight, [-TOWER.x, -CAB.height, -TOWER.z]);
+  field.userData.skyLit = true;
   await plant(stage, renderer, RUNWAY_TREES.map(([x, y, z, h]) => [x - TOWER.x, y - CAB.height, z - TOWER.z, h] as const));
   const k = stage.kit;
   shell(k);
   desks(stage, opts.daylight === "night");
   middle(k);
   gallery(k);
-  return stage.finish(renderer, TOWER_SPEC, opts);
+  const area = await stage.finish(renderer, TOWER_SPEC, opts);
+  if (opts.daylight === "night") for (const m of area.fixed) if (m.name.startsWith("glass")) for (const mat of [m.material].flat()) if (mat instanceof THREE.MeshStandardMaterial) mat.envMapIntensity = 0.15;
+  return area;
 }
 
 function shell(k: Kit) {

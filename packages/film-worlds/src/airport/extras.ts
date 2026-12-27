@@ -41,8 +41,13 @@ function walks(role: RoleName, from: readonly [number, number], to: readonly [nu
   const lasts = far / (opts.speed ?? PACE);
   const act = opts.act ?? "walk";
   const cues: Extra["cues"] = [];
-  for (let t = -(opts.delay ?? 0); t < 90; t += lasts) {
-    cues.push({ t, at: [...from], act, jump: true }, { t: t + lasts - 0.05, at: [...to], act });
+  let t = -(opts.delay ?? 0);
+  let at: readonly [number, number] = from;
+  cues.push({ t, at: [...from], act, jump: true });
+  while (t + lasts < 90) {
+    t += lasts;
+    at = at === from ? to : from;
+    cues.push({ t: t - 0.05, at: [...at], act });
   }
   return { role, cues };
 }
@@ -51,9 +56,13 @@ function downBridge(role: RoleName, x: number, delay = 0): Extra {
   const [top, foot] = [BRIDGE.a[0], BRIDGE.b[1]];
   const line = [[x, BRIDGE.gate, -1], [x, BRIDGE.gate, top], [x, 0, foot], [x, 0, -23.2]] as const;
   const cues: NonNullable<Extra["cues"]> = [];
-  for (let start = -delay; start < 90; start += 0.05) for (const [i, at] of line.entries()) {
-    if (i) start += (line[i - 1]![2] - at[2]) / PACE;
-    cues.push({ t: start, at: [...at], act: "walk", jump: !i });
+  const order = [0, 1, 2, 3, 2, 1];
+  let t = -delay;
+  for (let k = 0; t < 90; k++) {
+    const i = order[k % order.length]!;
+    const next = order[(k + 1) % order.length]!;
+    cues.push({ t, at: [...line[i]!], act: "walk", jump: k === 0 });
+    t += Math.abs(line[i]![2] - line[next]![2]) / PACE;
   }
   return { role, cues };
 }
@@ -74,11 +83,19 @@ function carried(role: RoleName, belt: "walk" | "back" | "down" | "up", step: nu
   const lasts = length / speed;
   const yaw = belt === "walk" || belt === "up" ? AWAY : 0;
   const cues: NonNullable<Extra["cues"]> = [];
-  for (let start = -((step * STEP.pitch) / STEP.speed); start < 90; start += Math.ceil((lasts * STEP.speed) / STEP.pitch) * (STEP.pitch / STEP.speed))
-    for (let i = 0; i <= (flat ? 1 : 24); i++) {
-      const u = i / (flat ? 1 : 24);
-      cues.push({ t: start + u * lasts, at: place((onward ? u : 1 - u) * length), yaw, act, jump: !i });
+  const n = flat ? 1 : 24;
+  let t = -((step * STEP.pitch) / STEP.speed);
+  let dir = 1;
+  let first = true;
+  while (t < 90) {
+    for (let i = dir > 0 ? 0 : 1; i <= n; i++) {
+      const u = dir > 0 ? i / n : 1 - i / n;
+      cues.push({ t: t + (i / n) * lasts, at: place((onward ? u : 1 - u) * length), yaw, act, jump: first });
+      first = false;
     }
+    t += lasts;
+    dir = -dir;
+  }
   return { role, cues };
 }
 

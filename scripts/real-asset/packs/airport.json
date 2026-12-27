@@ -1184,6 +1184,28 @@
       }
     },
     {
+      "relPath": "faces/checkinAgentThree.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "checkinAgentThree.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: checkinAgentThree",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/checkinAgentTwo.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "checkinAgentTwo.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: checkinAgentTwo",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
       "relPath": "faces/child1.jpg",
       "sourceDir": "faces",
       "sourceKey": "child1.jpg",
@@ -1679,17 +1701,6 @@
       }
     },
     {
-      "relPath": "light/apron.exr",
-      "sourceDir": "light",
-      "sourceKey": "apron.exr",
-      "sourceMeta": {
-        "title": "Baked light of the airport areas: apron",
-        "author": "this project",
-        "license": "own work",
-        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
-      }
-    },
-    {
       "relPath": "light/apron.bin",
       "sourceDir": "light",
       "sourceKey": "apron.bin",
@@ -1701,11 +1712,33 @@
       }
     },
     {
-      "relPath": "light/arrivals.exr",
+      "relPath": "light/apron.exr",
       "sourceDir": "light",
-      "sourceKey": "arrivals.exr",
+      "sourceKey": "apron.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: arrivals",
+        "title": "Baked light of the airport areas: apron",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/arrivals-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "arrivals-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: arrivals-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/arrivals-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "arrivals-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: arrivals-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -1723,11 +1756,33 @@
       }
     },
     {
-      "relPath": "light/baggage.exr",
+      "relPath": "light/arrivals.exr",
       "sourceDir": "light",
-      "sourceKey": "baggage.exr",
+      "sourceKey": "arrivals.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: baggage",
+        "title": "Baked light of the airport areas: arrivals",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/baggage-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "baggage-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: baggage-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/baggage-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "baggage-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: baggage-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -1745,11 +1800,33 @@
       }
     },
     {
-      "relPath": "light/bridge.exr",
+      "relPath": "light/baggage.exr",
       "sourceDir": "light",
-      "sourceKey": "bridge.exr",
+      "sourceKey": "baggage.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: bridge",
+        "title": "Baked light of the airport areas: baggage",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/bridge-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "bridge-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: bridge-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/bridge-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "bridge-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: bridge-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -1767,11 +1844,33 @@
       }
     },
     {
-      "relPath": "light/bunk.exr",
+      "relPath": "light/bridge.exr",
       "sourceDir": "light",
-      "sourceKey": "bunk.exr",
+      "sourceKey": "bridge.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: bunk",
+        "title": "Baked light of the airport areas: bridge",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/bunk-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "bunk-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: bunk-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/bunk-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "bunk-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: bunk-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -1789,11 +1888,33 @@
       }
     },
     {
-      "relPath": "light/cabin.exr",
+      "relPath": "light/bunk.exr",
       "sourceDir": "light",
-      "sourceKey": "cabin.exr",
+      "sourceKey": "bunk.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: cabin",
+        "title": "Baked light of the airport areas: bunk",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/cabin-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "cabin-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: cabin-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/cabin-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "cabin-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: cabin-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -1811,11 +1932,44 @@
       }
     },
     {
-      "relPath": "light/cargo.exr",
+      "relPath": "light/cabin.exr",
       "sourceDir": "light",
-      "sourceKey": "cargo.exr",
+      "sourceKey": "cabin.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: cargo",
+        "title": "Baked light of the airport areas: cabin",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/cargo-dark.exr",
+      "sourceDir": "light",
+      "sourceKey": "cargo-dark.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: cargo-dark",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/cargo-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "cargo-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: cargo-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/cargo-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "cargo-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: cargo-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -1833,11 +1987,33 @@
       }
     },
     {
-      "relPath": "light/checkin.exr",
+      "relPath": "light/cargo.exr",
       "sourceDir": "light",
-      "sourceKey": "checkin.exr",
+      "sourceKey": "cargo.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: checkin",
+        "title": "Baked light of the airport areas: cargo",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/checkin-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "checkin-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: checkin-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/checkin-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "checkin-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: checkin-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -1855,11 +2031,33 @@
       }
     },
     {
-      "relPath": "light/cockpit.exr",
+      "relPath": "light/checkin.exr",
       "sourceDir": "light",
-      "sourceKey": "cockpit.exr",
+      "sourceKey": "checkin.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: cockpit",
+        "title": "Baked light of the airport areas: checkin",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/cockpit-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "cockpit-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: cockpit-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/cockpit-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "cockpit-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: cockpit-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -1877,11 +2075,33 @@
       }
     },
     {
-      "relPath": "light/concourse.exr",
+      "relPath": "light/cockpit.exr",
       "sourceDir": "light",
-      "sourceKey": "concourse.exr",
+      "sourceKey": "cockpit.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: concourse",
+        "title": "Baked light of the airport areas: cockpit",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/concourse-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "concourse-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: concourse-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/concourse-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "concourse-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: concourse-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -1899,11 +2119,11 @@
       }
     },
     {
-      "relPath": "light/control.exr",
+      "relPath": "light/concourse.exr",
       "sourceDir": "light",
-      "sourceKey": "control.exr",
+      "sourceKey": "concourse.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: control",
+        "title": "Baked light of the airport areas: concourse",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -1921,11 +2141,44 @@
       }
     },
     {
-      "relPath": "light/den.exr",
+      "relPath": "light/control.exr",
       "sourceDir": "light",
-      "sourceKey": "den.exr",
+      "sourceKey": "control.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: den",
+        "title": "Baked light of the airport areas: control",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/den-dark.exr",
+      "sourceDir": "light",
+      "sourceKey": "den-dark.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: den-dark",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/den-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "den-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: den-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/den-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "den-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: den-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -1943,11 +2196,44 @@
       }
     },
     {
-      "relPath": "light/hangar.exr",
+      "relPath": "light/den.exr",
       "sourceDir": "light",
-      "sourceKey": "hangar.exr",
+      "sourceKey": "den.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: hangar",
+        "title": "Baked light of the airport areas: den",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/hangar-dark.exr",
+      "sourceDir": "light",
+      "sourceKey": "hangar-dark.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: hangar-dark",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/hangar-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "hangar-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: hangar-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/hangar-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "hangar-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: hangar-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -1965,11 +2251,88 @@
       }
     },
     {
-      "relPath": "light/hold.exr",
+      "relPath": "light/hangar.exr",
       "sourceDir": "light",
-      "sourceKey": "hold.exr",
+      "sourceKey": "hangar.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: hold",
+        "title": "Baked light of the airport areas: hangar",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/hilltop-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "hilltop-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: hilltop-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/hilltop-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "hilltop-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: hilltop-sunset",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/hilltop.bin",
+      "sourceDir": "light",
+      "sourceKey": "hilltop.bin",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: hilltop",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/hilltop.exr",
+      "sourceDir": "light",
+      "sourceKey": "hilltop.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: hilltop",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/hold-dark.exr",
+      "sourceDir": "light",
+      "sourceKey": "hold-dark.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: hold-dark",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/hold-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "hold-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: hold-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/hold-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "hold-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: hold-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -1987,11 +2350,33 @@
       }
     },
     {
-      "relPath": "light/house.exr",
+      "relPath": "light/hold.exr",
       "sourceDir": "light",
-      "sourceKey": "house.exr",
+      "sourceKey": "hold.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: house",
+        "title": "Baked light of the airport areas: hold",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/house-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "house-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: house-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/house-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "house-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: house-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -2009,11 +2394,11 @@
       }
     },
     {
-      "relPath": "light/interview.exr",
+      "relPath": "light/house.exr",
       "sourceDir": "light",
-      "sourceKey": "interview.exr",
+      "sourceKey": "house.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: interview",
+        "title": "Baked light of the airport areas: house",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -2031,11 +2416,33 @@
       }
     },
     {
-      "relPath": "light/kerb.exr",
+      "relPath": "light/interview.exr",
       "sourceDir": "light",
-      "sourceKey": "kerb.exr",
+      "sourceKey": "interview.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: kerb",
+        "title": "Baked light of the airport areas: interview",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/kerb-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "kerb-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: kerb-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/kerb-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "kerb-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: kerb-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -2053,11 +2460,11 @@
       }
     },
     {
-      "relPath": "light/lavatory.exr",
+      "relPath": "light/kerb.exr",
       "sourceDir": "light",
-      "sourceKey": "lavatory.exr",
+      "sourceKey": "kerb.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: lavatory",
+        "title": "Baked light of the airport areas: kerb",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -2075,11 +2482,33 @@
       }
     },
     {
-      "relPath": "light/lounge.exr",
+      "relPath": "light/lavatory.exr",
       "sourceDir": "light",
-      "sourceKey": "lounge.exr",
+      "sourceKey": "lavatory.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: lounge",
+        "title": "Baked light of the airport areas: lavatory",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/lounge-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "lounge-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: lounge-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/lounge-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "lounge-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: lounge-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -2097,11 +2526,44 @@
       }
     },
     {
-      "relPath": "light/office.exr",
+      "relPath": "light/lounge.exr",
       "sourceDir": "light",
-      "sourceKey": "office.exr",
+      "sourceKey": "lounge.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: office",
+        "title": "Baked light of the airport areas: lounge",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/office-dark.exr",
+      "sourceDir": "light",
+      "sourceKey": "office-dark.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: office-dark",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/office-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "office-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: office-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/office-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "office-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: office-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -2119,11 +2581,11 @@
       }
     },
     {
-      "relPath": "light/passport.exr",
+      "relPath": "light/office.exr",
       "sourceDir": "light",
-      "sourceKey": "passport.exr",
+      "sourceKey": "office.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: passport",
+        "title": "Baked light of the airport areas: office",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -2141,11 +2603,11 @@
       }
     },
     {
-      "relPath": "light/reclaim.exr",
+      "relPath": "light/passport.exr",
       "sourceDir": "light",
-      "sourceKey": "reclaim.exr",
+      "sourceKey": "passport.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: reclaim",
+        "title": "Baked light of the airport areas: passport",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -2163,11 +2625,11 @@
       }
     },
     {
-      "relPath": "light/restroom.exr",
+      "relPath": "light/reclaim.exr",
       "sourceDir": "light",
-      "sourceKey": "restroom.exr",
+      "sourceKey": "reclaim.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: restroom",
+        "title": "Baked light of the airport areas: reclaim",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -2185,11 +2647,11 @@
       }
     },
     {
-      "relPath": "light/security.exr",
+      "relPath": "light/restroom.exr",
       "sourceDir": "light",
-      "sourceKey": "security.exr",
+      "sourceKey": "restroom.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: security",
+        "title": "Baked light of the airport areas: restroom",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -2207,11 +2669,33 @@
       }
     },
     {
-      "relPath": "light/simulator.exr",
+      "relPath": "light/security.exr",
       "sourceDir": "light",
-      "sourceKey": "simulator.exr",
+      "sourceKey": "security.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: simulator",
+        "title": "Baked light of the airport areas: security",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/simulator-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "simulator-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: simulator-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/simulator-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "simulator-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: simulator-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -2229,11 +2713,55 @@
       }
     },
     {
-      "relPath": "light/tower.exr",
+      "relPath": "light/simulator.exr",
       "sourceDir": "light",
-      "sourceKey": "tower.exr",
+      "sourceKey": "simulator.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: tower",
+        "title": "Baked light of the airport areas: simulator",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/staffroom.bin",
+      "sourceDir": "light",
+      "sourceKey": "staffroom.bin",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: staffroom",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/staffroom.exr",
+      "sourceDir": "light",
+      "sourceKey": "staffroom.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: staffroom",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/tower-night.exr",
+      "sourceDir": "light",
+      "sourceKey": "tower-night.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: tower-night",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/tower-sunset.exr",
+      "sourceDir": "light",
+      "sourceKey": "tower-sunset.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: tower-sunset",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -2243,6 +2771,17 @@
       "relPath": "light/tower.bin",
       "sourceDir": "light",
       "sourceKey": "tower.bin",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: tower",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/tower.exr",
+      "sourceDir": "light",
+      "sourceKey": "tower.exr",
       "sourceMeta": {
         "title": "Baked light of the airport areas: tower",
         "author": "this project",
@@ -3209,6 +3748,17 @@
         "license": "CC0 1.0",
         "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
         "changes": "wired alpha cutout (shrub_04_alpha_1k.png)"
+      }
+    },
+    {
+      "relPath": "models/soft-goods.glb",
+      "sourceDir": "models",
+      "sourceKey": "soft-goods.glb",
+      "sourceMeta": {
+        "title": "Pillows, blankets and vests",
+        "author": "this project",
+        "license": "own work",
+        "changes": "cloth simulated with tools/soft-goods.py"
       }
     },
     {

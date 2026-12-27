@@ -100,6 +100,7 @@ vec3 seaNoise(vec2 x) { vec2 i = floor(x), f = fract(x); vec2 u = f*f*(3.0-2.0*f
         .replace("#include <color_fragment>", `#include <color_fragment>
 float land = smoothstep(0.62, 0.88, diffuseColor.a);
 diffuseColor.a = 1.0;
+diffuseColor.rgb = mix(vec3(0.035, 0.075, 0.065), diffuseColor.rgb, land);
 vec3 face = normalize(cross(dFdx(vLand), dFdy(vLand)));
 float wall = smoothstep(0.75, 0.5, abs(face.y)) * smoothstep(0.35, 0.65, vHouse) * land;
 float pane = 0.0; float lit = 0.0;
@@ -278,7 +279,7 @@ function traffic(routes: readonly Route[], night: number) {
   return { group, update };
 }
 
-export async function aerial(night = 0) {
+export async function aerial(night = 0, sunset = false) {
   await MeshoptDecoder.ready;
   const clock: Clock = { time: { value: 0 }, night };
   const group = new THREE.Group();
@@ -296,10 +297,10 @@ export async function aerial(night = 0) {
       ]);
       const size = land.metres / halves;
       const materials = photos.map((map, i) => {
-        const m = new THREE.MeshStandardMaterial({ map, color: "#cfcfcf", roughness: 0.92, flatShading: true });
+        const m = new THREE.MeshStandardMaterial({ map, color: sunset ? "#e8b48c" : "#cfcfcf", roughness: 0.92, flatShading: true });
         if (light) {
           m.emissiveMap = light;
-          m.emissive.setScalar(night * 1.5);
+          m.emissive.setScalar(night * 0.12);
         }
         landAndWater(m, new THREE.Vector4((i % halves) * size - land.metres / 2, Math.floor(i / halves) * size - land.metres / 2, size, land.metres), clock);
         return m;

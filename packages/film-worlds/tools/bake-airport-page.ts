@@ -16,7 +16,7 @@ for (const name of lab.area!.split(",") as AreaName[]) {
   const data = packForBake(area.fixed, [area.loose]);
   await post(`/still/bake_${name}.bin.gz`, await new Response(data.stream().pipeThrough(new CompressionStream("gzip"))).blob());
   const states: ({ suffix: string; lampsOff?: boolean } & SkyLight)[] = Object.entries(spec.outside).map(([time, light]) => ({ suffix: time === "day" ? "" : `-${time}`, ...light, screens: levelsOf(spec, time as Daylight).screens }));
-  if (spec.dark) states.push({ suffix: "-dark", ...spec.outside.night, screens: levelsOf(spec, "night", true).screens, lampsOff: true });
+  if (spec.dark) states.push({ suffix: "-dark", ...spec.outside.night, spots: spec.darkSpots ?? spec.outside.night?.spots, screens: levelsOf(spec, "night", true).screens, lampsOff: true });
   await post(`/still/bake_${name}.json`, new Blob([JSON.stringify({ states, room: spec.room })]));
   await log(`${name}: ${(data.size / 1e6).toFixed(1)} MB, ${area.fixed.reduce((n, m) => n + m.geometry.index!.count / 3, 0)} triangles`);
   area.dispose();

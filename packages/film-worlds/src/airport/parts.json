@@ -221,8 +221,8 @@
   "area": "luggage",
   "size": [
    0.674,
-   0.567,
-   0.736
+   0.565,
+   0.724
   ],
   "files": [
    "textures/Fabric026/Fabric026_Color.jpg",
@@ -541,8 +541,8 @@
   "area": "hand props",
   "size": [
    0.08,
-   0.131,
-   0.091
+   0.123,
+   0.083
   ],
   "files": [
    "textures/Metal009/Metal009_NormalGL.jpg",
@@ -939,9 +939,9 @@
   "label": "Two metres of roller table",
   "area": "security",
   "size": [
-   2.63,
-   1.971,
-   2.331
+   0.83,
+   0.762,
+   2
   ],
   "files": [
    "textures/Fingerprints008/Fingerprints008_Roughness.jpg",
@@ -1078,8 +1078,8 @@
   "label": "Hand-held metal detector",
   "area": "security",
   "size": [
-   0.475,
-   0.457,
+   0.439,
+   0.42,
    0.057
   ],
   "files": [
@@ -1968,9 +1968,9 @@
   "label": "Yellow cab with a lit roof sign",
   "area": "vehicles",
   "size": [
-   1.944,
+   1.938,
    1.482,
-   4.354
+   4.352
   ],
   "files": [
    "models/car-sedan.glb",
@@ -2037,9 +2037,9 @@
   "label": "Plain car: coupe; `car(kind, colour)` in models.ts gives any paint",
   "area": "vehicles",
   "size": [
-   3.667,
+   1.888,
    1.28,
-   4.773
+   4.247
   ],
   "files": [
    "models/car-coupe.glb"
@@ -2102,9 +2102,9 @@
   "label": "Plain car: sedan; `car(kind, colour)` in models.ts gives any paint",
   "area": "vehicles",
   "size": [
-   1.944,
+   1.938,
    1.34,
-   4.354
+   4.352
   ],
   "files": [
    "models/car-sedan.glb"
@@ -2115,9 +2115,9 @@
   "label": "Plain car: sport; `car(kind, colour)` in models.ts gives any paint",
   "area": "vehicles",
   "size": [
-   1.796,
+   1.769,
    1.04,
-   3.926
+   3.913
   ],
   "files": [
    "models/car-sport.glb"
@@ -2707,7 +2707,7 @@
   "area": "off-airport",
   "size": [
    5.499,
-   6.439,
+   6.4,
    6.175
   ],
   "files": [
@@ -3533,7 +3533,7 @@
   "size": [
    1.348,
    1.812,
-   0.349
+   0.348
   ],
   "files": [
    "cast/Male_Adult_17.glb"
@@ -3872,7 +3872,7 @@
   "area": "corners",
   "size": [
    8.879,
-   1.881,
+   1.864,
    4.84
   ],
   "files": [
@@ -3908,7 +3908,7 @@
   "area": "corners",
   "size": [
    19.7,
-   1.945,
+   1.933,
    8.058
   ],
   "files": [
@@ -4020,8 +4020,8 @@
   "area": "corners",
   "size": [
    6.81,
-   1.818,
-   7.006
+   1.804,
+   6.972
   ],
   "files": [
    "cast/Business_Female_02.glb",
@@ -4053,8 +4053,8 @@
   "area": "corners",
   "size": [
    3.487,
-   1.834,
-   4.93
+   1.82,
+   4.896
   ],
   "files": [
    "cast/Female_Adult_06.glb",
@@ -4078,7 +4078,7 @@
   "area": "corners",
   "size": [
    6.89,
-   2.922,
+   2.911,
    15.17
   ],
   "files": [
@@ -4177,7 +4177,7 @@
   "size": [
    16.58,
    4.112,
-   8.06
+   7.984
   ],
   "files": [
    "cast/Female_Adult_01.glb",
@@ -4247,7 +4247,7 @@
   "area": "corners",
   "size": [
    8.858,
-   1.819,
+   1.814,
    6.206
   ],
   "files": [
@@ -4372,12 +4372,12 @@
  },
  "aircraft-galley": {
   "label": "Aircraft entrance with galley",
-  "about": "inside the plane, front door, kitchen with ovens and trolleys, crew seat, lavatory door, locked flight deck door, cabin crew at work",
+  "about": "inside the plane, front door, kitchen with ovens and trolleys, crew seat, lavatory door, locked flight deck door, cabin crew at work; the curtain to the cabin is drawn, so every side is closed",
   "area": "corners",
   "size": [
    3.7,
    2.4,
-   2.806
+   2.867
   ],
   "files": [
    "cast/Business_Female_03.glb",
@@ -4503,7 +4503,7 @@
   "about": "police interview, two agents question the baggage handler, papers and coffee on the table",
   "area": "corners",
   "size": [
-   1.516,
+   1.506,
    1.416,
    2.622
   ],

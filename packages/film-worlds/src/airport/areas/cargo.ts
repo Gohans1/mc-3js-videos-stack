@@ -106,19 +106,8 @@ function shell(k: Kit) {
 }
 
 function roof(k: Kit) {
-  const lights = [6, 14, 22, 30].map((x) => [x + 1.4, x + 2.6] as const);
-  let x0 = 0;
-  for (const [a, b] of [...lights, [W, W] as const]) {
-    k.box("corrugated#b9bcba", a - x0, 0.1, D + 0.2, (x0 + a) / 2, H, D / 2, { bevel: 0 });
-    if (b > a) {
-      for (const [z0, z1] of [[0, 4], [12.5, 17.5], [26, 30]] as const) k.box("corrugated#b9bcba", b - a, 0.1, z1 - z0, (a + b) / 2, H, (z0 + z1) / 2, { bevel: 0 });
-      for (const [z0, z1] of [[4, 12.5], [17.5, 26]] as const) {
-        k.box("glass#dfe6e4", b - a, 0.02, z1 - z0, (a + b) / 2, H + 0.04, (z0 + z1) / 2, { bevel: 0 });
-        for (let z = z0; z <= z1 + 0.01; z += (z1 - z0) / 6) k.box("alu#9a9ea0", b - a, 0.05, 0.05, (a + b) / 2, H + 0.02, z, { bevel: 0.004 });
-      }
-    }
-    x0 = b;
-  }
+  k.box("corrugated#b9bcba", W, 0.1, D + 0.2, W / 2, H, D / 2, { bevel: 0 });
+  for (let x = 3; x < W; x += 6) k.box("alu#9a9ea0", 0.08, 0.06, D + 0.2, x, H + 0.06, D / 2, { bevel: 0.004 });
   for (let z = 1.5; z < D; z += 1.8) k.box("alu#a3a7a8", W, 0.12, 0.06, W / 2, H - 0.12, z, { bevel: 0.004 });
   k.pipe("paint#a32020", [[0.4, H - 0.85, 18.6], [W - 0.4, H - 0.85, 18.6]], 0.06);
   for (let x = 3; x < W; x += 3.2) sprinkler(k, x, H - 0.9, 18.6);
