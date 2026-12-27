@@ -1,0 +1,205 @@
+/// The checks a spoken take must pass: pauses, speed, and every action heard when the picture shows it.
+namespace rewrite
+
+@derive(std.Json)
+pub struct Heard {
+    id: str
+    slot_start: Option<f64>
+    slot_end: Option<f64>
+    actual_start: Option<f64>
+    actual_end: Option<f64>
+    sfx_beat_before: bool
+    matched: bool
+}
+
+@derive(std.Json)
+pub struct AnchorHeard {
+    beat_id: str
+    phrase: str
+    target_at: f64
+    actual_at: Option<f64> = .None
+    drift_sec: Option<f64> = .None
+    tolerance_sec: f64
+    status: str
+}
+
+@derive(std.Json)
+pub struct Gap { from: f64, to: f64, gap_sec: f64, sfx_beat: bool, next_word: str }
+
+@derive(std.Json)
+pub struct Metrics {
+    word_count: u64
+    total_dur_sec: f64
+    opening_attack_sec: f64
+    speech_end_sec: f64
+    closing_tail_sec: f64
+    max_untagged_gap_sec: f64
+    max_sfx_gap_sec: f64
+    sfx_beat_count: u64
+    overall_wpm: f64
+    spoken_wpm: f64
+    target_sps: f64
+    total_syllables: u64
+    actual_sps_span: f64
+    actual_sps_active: f64
+    sps_error_pct: f64
+    max_anchor_drift_sec: f64
+    anchors_checked: u64
+}
+
+@derive(std.Json)
+pub struct Alignment {
+    ok: bool
+    fails: Vec<str>
+    warns: Vec<str>
+    metrics: Metrics
+    beats: Vec<Heard>
+    anchors: Vec<AnchorHeard>
+    gaps: Vec<Gap>
+}
+
+/// The words that say each beat, one beat after another. Where a middle was read differently, its first and last three words count.
+priv fn places(s: Script, words: Vec<Word>) -> Vec<Option<(u64, u64)>> {
+    let out: Vec<Option<(u64, u64)>> = []
+    let from: u64 = 0
+    for b in s.beats {
+        let found = span(words, b.spoken, from)
+        let said = tokens(b.spoken)
+        let n = said.len()
+        if found.is_none() && n >= 2 {
+            let few = std.num.min(3, n)
+            if span(words, std.text.join(said[..few].to_vec(), " "), from) is .Some(head) {
+                if span(words, std.text.join(said[n - few..].to_vec(), " "), head.1, head.0 + n + 6) is .Some(tail) { found = .Some((head.0, tail.1)) }
+            }
+        }
+        if found is .Some(f) { from = f.1 + 1 }
+        out.push(found)
+    }
+    out
+}
+
+/// Where in the whole take `phrase` starts nearest to `at`.
+priv fn nearest(words: Vec<Word>, phrase: str, at: f64) -> Option<(u64, u64)> {
+    let best: Option<(u64, u64)> = .None
+    let far = std.f64.INFINITY
+    let from: u64 = 0
+    while span(words, phrase, from) is .Some(hit) {
+        let off = (words[hit.0].s - at).abs()
+        if off < far { far = off; best = .Some(hit) }
+        from = hit.0 + 1
+    }
+    best
+}
+
+priv fn drifted(id: str, a: Anchor, heard: f64, drift: f64, limit: f64) -> str {
+    "$id:'${a.phrase}' target=${py.fixed(a.at, 2)}s actual=${py.fixed(heard, 2)}s drift=${py.signed(drift, 3)}s (>${py.fixed(limit, 2)}s)"
+}
+
+pub fn align(l: Lexicon, s: Script, t: Take) -> Alignment fails { args.Halt } {
+    let words = t.words
+    if words.is_empty() { fail args.wrong("the take holds no words") }
+    let total = s.seconds ?? t.seconds
+    let (bad, odd): (Vec<str>, Vec<str>) = ([], [])
+    let opening = py.round(words[0].s, 3)
+    let ends = py.round(words[words.len() - 1].e, 3)
+    let tail = py.round(total - ends, 3)
+    if opening > 0.25 { bad.push("P2_opening_attack:${py.fixed(opening, 3)}s>0.25s") }
+    if tail < -0.02 { bad.push("P2_tail_overflow:${py.fixed(tail, 3)}s (speech exceeds video by ${py.fixed(-tail, 3)}s)") }
+    else if tail > 1.0 { bad.push("P2_closing_tail:${py.fixed(tail, 3)}s>1.00s") }
+    else if tail > 0.8 { odd.push("P2_closing_tail_long:${py.fixed(tail, 3)}s>0.80s") }
+
+    let found = places(s, words)
+    let beats: Vec<Heard> = []
+    let effects: u64 = 0
+    /// Words an effect may play before.
+    let after_effect: Vec<u64> = []
+    for i in 0..s.beats.len() {
+        let b = s.beats[i]
+        if b.after_effect { effects += 1 }
+        let (from, to): (Option<f64>, Option<f64>) = (.None, .None)
+        if found[i] is .Some(f) {
+            from = .Some(words[f.0].s)
+            to = .Some(words[f.1].e)
+            if b.after_effect { after_effect.push(f.0) }
+        } else { bad.push("beat_unmatched:${b.id}") }
+        beats.push(Heard { id: b.id.clone(), slot_start: b.from, slot_end: b.to, actual_start: from, actual_end: to, sfx_beat_before: b.after_effect, matched: found[i].is_some() })
+    }
+    if effects > 2 { odd.push("P2_too_many_sfx_beats:$effects>2") }
+
+    let gaps: Vec<Gap> = []
+    let (plain_gap, effect_gap) = (0.0, 0.0)
+    for i in 1..words.len() {
+        let gap = py.round(words[i].s - words[i - 1].e, 3)
+        if gap <= 0.0 { continue }
+        let is_effect = after_effect.contains(i)
+        let place = "(before '${words[i].w}' at ${py.fixed(words[i].s, 2)}s)"
+        if is_effect {
+            effect_gap = std.num.max(effect_gap, gap)
+            if gap > 0.75 { bad.push("P2_sfx_gap_exceeded:${py.fixed(gap, 3)}s>0.75s $place") }
+        } else {
+            plain_gap = std.num.max(plain_gap, gap)
+            if gap > 0.75 { bad.push("P2_hard_dead_air:${py.fixed(gap, 3)}s>0.75s $place") }
+            else if gap > 0.5 { bad.push("P2_untagged_dead_air:${py.fixed(gap, 3)}s>0.50s $place") }
+        }
+        if gap >= 0.12 { gaps.push(Gap { from: py.round(words[i - 1].e, 3), to: py.round(words[i].s, 3), gap_sec: gap, sfx_beat: is_effect, next_word: words[i].w.clone() }) }
+    }
+
+    let anchors: Vec<AnchorHeard> = []
+    let most = 0.0
+    for i in 0..s.beats.len() {
+        for a in s.beats[i].anchors {
+            let id = s.beats[i].id
+            let own = if found[i] is .Some(f) { span(words, a.phrase, f.0, f.1 + 1) } else { .None }
+            let r = AnchorHeard { beat_id: id.clone(), phrase: a.phrase.clone(), target_at: a.at, tolerance_sec: a.tolerance, status: "FAIL_NOT_FOUND" }
+            if (if own.is_some() { own } else { nearest(words, a.phrase, a.at) }) is .Some(hit) {
+                let heard = py.round(words[hit.0].s, 3)
+                let drift = py.round(heard - a.at, 3)
+                let limit = std.num.max(0.30, a.tolerance + 0.05)
+                most = std.num.max(most, drift.abs())
+                r.actual_at = .Some(heard)
+                r.drift_sec = .Some(drift)
+                r.status = "PASS"
+                if drift.abs() > limit { r.status = "FAIL"; bad.push("P3_anchor_drift:${drifted(id, a, heard, drift, limit)}") }
+                else if drift.abs() > a.tolerance { r.status = "WARN"; odd.push("P3_anchor_drift_warn:${drifted(id, a, heard, drift, a.tolerance)}") }
+            } else { bad.push("P3_anchor_not_found:$id:'${a.phrase}'") }
+            anchors.push(r)
+        }
+    }
+
+    let n = words.len().to_f64()
+    let long = std.num.max(0.1, ends - opening)
+    let active = py.sum([std.num.max(0.01, w.e - w.s) for w in words])
+    let overall = if total > 0.0 { py.round(n / std.num.max(0.1, total) * 60.0, 1) } else { 0.0 }
+    let spoken = py.round(n / long * 60.0, 1)
+    if spoken >= TOO_FAST { bad.push("P2_wpm_flop_cliff:spoken_wpm=${py.fixed(spoken, 1)}>=180") }
+    else if overall >= TOO_FAST { bad.push("P2_wpm_flop_cliff:overall_wpm=${py.fixed(overall, 1)}>=180") }
+    let syllables: u64 = 0
+    for w in words { syllables += l.syllables(w.w) }
+    let pace = py.round(syllables.to_f64() / long, 2)
+    let m = Metrics {
+        word_count: words.len(), total_dur_sec: py.round(total, 3), opening_attack_sec: opening, speech_end_sec: ends, closing_tail_sec: tail
+        max_untagged_gap_sec: plain_gap, max_sfx_gap_sec: effect_gap, sfx_beat_count: effects, overall_wpm: overall, spoken_wpm: spoken
+        target_sps: s.pace, total_syllables: syllables, actual_sps_span: pace
+        actual_sps_active: py.round(syllables.to_f64() / std.num.max(0.1, active), 2)
+        sps_error_pct: if pace > 0.0 { py.round((pace - s.pace).abs() / pace * 100.0, 1) } else { 0.0 }
+        max_anchor_drift_sec: most, anchors_checked: anchors.len()
+    }
+    Alignment { ok: bad.is_empty(), fails: bad, warns: odd, metrics: m, beats, anchors, gaps }
+}
+
+pub fn Alignment.text(a: Alignment) -> str {
+    let m = a.metrics
+    let out: Vec<str> = [
+        "ALIGNMENT AUDIT -> ${mark(a.ok)}"
+        "  Words=${m.word_count} | Dur=${py.number(m.total_dur_sec)}s | Opening=${py.number(m.opening_attack_sec)}s (<=0.25s) | Tail=${py.number(m.closing_tail_sec)}s (0.25-0.75s target, <=1.00s fail)"
+        "  MaxUntaggedGap=${py.number(m.max_untagged_gap_sec)}s (<=0.50s) | MaxSfxGap=${py.number(m.max_sfx_gap_sec)}s (<=0.75s, n=${m.sfx_beat_count})"
+        "  SpokenWPM=${py.number(m.spoken_wpm)} (<180) | OverallWPM=${py.number(m.overall_wpm)} | ActualSPS=${py.number(m.actual_sps_span)} vs TargetSPS=${py.number(m.target_sps)} (err=${py.number(m.sps_error_pct)}%)"
+        "  AnchorsChecked=${m.anchors_checked} | MaxAnchorDrift=${py.number(m.max_anchor_drift_sec)}s (<=0.25s target, <=0.30s fail)"
+    ]
+    if !a.anchors.is_empty() { out.push("\n  Anchors:") }
+    for x in a.anchors {
+        let drift = if x.drift_sec is .Some(d) { "${py.signed(d, 3)}s" } else { "MISSING" }
+        out.push("    [${x.status}] ${x.beat_id} '${x.phrase}' target=${py.fixed(x.target_at, 2)}s actual=${shown(x.actual_at)} drift=$drift")
+    }
+    "${std.text.join(out, "\n")}${listed("FAILS", a.fails, "  ")}${listed("WARNS", a.warns, "  ")}"
+}

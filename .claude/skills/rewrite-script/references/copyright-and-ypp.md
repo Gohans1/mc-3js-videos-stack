@@ -97,7 +97,7 @@ your brain to the source's clause order and produces "thesaurus spin."
 
 ## 4. Multi-Layer Anti-Copy Audit Thresholds
 
-Enforced deterministically by `scripts/audit_rewrite.py`:
+Enforced deterministically by `dist/bin/mc.exe rewrite audit`:
 
 - **Exact all-word 4-gram overlap:** `0` (`[Hard Stop]`).
 - **Lemmatized 3-content-word n-gram overlap** (stopwords removed, `allow_words`

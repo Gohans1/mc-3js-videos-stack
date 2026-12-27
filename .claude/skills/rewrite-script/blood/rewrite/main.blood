@@ -1,0 +1,85 @@
+namespace rewrite
+
+const HELP: str = """
+    dist/bin/mc.exe rewrite <audit|align|assemble> ...
+    Checks a rewritten script against its source and its picture, before and after it is spoken.
+
+      audit <beats.json>                      before the voice: plain words, no copied wording, and lines that fit their slots
+          --format cards|markdown|json        cards by default
+          --target-sps N                      syllables a second the voice speaks, instead of the file's target_sps
+          --strict-word-delta N               a line may differ from its source by N words at most
+      align --beats FILE --words FILE         after the voice: pauses, speed, and actions heard when the picture shows them
+          --json
+      assemble --wav FILE --words FILE --beats FILE --out-prefix PATH
+                                              cuts one take into its beats and lays them on the picture's times; writes
+                                              PATH_synced.wav, _assembled.words.json, _text.json and _report.json
+          --preview-video FILE                also PATH_preview.mp4, the video with this sound and these captions
+          --max-tempo 1.08  --min-gap 0.10    how much a beat may be sped up, and the seconds between two beats at least
+          --no-blur-old-captions  --blur-y-ratio 0.72  --blur-h-ratio 0.14
+                                              the band of the video's own captions, as shares of its height
+
+    --strict ends with exit code 1 when something fails. words.json comes from bun run voice:align or scripts/voice/words.py.
+    """
+const PRETTY: py.Json = py.Json { indent: 2, ascii: false }
+
+/// What to print, and whether the checks passed.
+priv struct Said { text: str, ok: bool }
+
+priv fn need(g: args.Given, flag: str) -> str fails { args.Halt } { g.value(flag) ?? fail args.wrong("$flag is missing") }
+
+priv fn number_of(g: args.Given, flag: str, usual: f64, range: args.Range) -> f64 fails { args.Halt } {
+    if g.value(flag) is .Some(typed) { args.number(flag, typed, range)? } else { usual }
+}
+
+priv fn run(argv: Vec<str>) -> Said
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, ffmpeg.Failed, std.json.Bad, std.sys.IoError }
+{
+    let kind = argv.get_cloned(0) ?? "help"
+    let options: Vec<str> = match kind.clone() {
+        "audit" => ["--strict", "--format NAME", "--target-sps N", "--strict-word-delta N"],
+        "align" => ["--strict", "--beats FILE", "--words FILE", "--json"],
+        "assemble" => [
+            "--strict", "--wav FILE", "--words FILE", "--beats FILE", "--out-prefix PATH", "--max-tempo N", "--min-gap N", "--preview-video FILE"
+            "--no-blur-old-captions", "--blur-y-ratio N", "--blur-h-ratio N"
+        ],
+        "help" | "--help" | "-h" => { fail args.Halt { code: 0, out: HELP } },
+        _ => { fail args.wrong("$kind is not one of audit, align and assemble") },
+    }
+    let g = args.read(args.Rules { help: HELP, options, words: .Some(if kind == "audit" { 1 } else { 0 }) }, argv[1..].to_vec())?
+    let (text, ok) = if kind == "audit" {
+        let .Some(file) = g.words.get_cloned(0) else { fail args.wrong("audit needs a beats.json") }
+        let format = g.value("--format") ?? "cards"
+        if !["cards", "markdown", "json"].contains(format) { fail args.wrong("--format is cards, markdown or json, not $format") }
+        let limit: Option<u64> = if g.value("--strict-word-delta") is .Some(typed) { .Some(args.number("--strict-word-delta", typed, args.Range { min: 0.0, whole: true })?.to_u64()) } else { .None }
+        let s = script(file)?
+        s.pace = number_of(g, "--target-sps", s.pace, args.Range { min: 0.001 })?
+        let r = audit(lexicon()?, s, limit)
+        (if format == "json" { py.dumps(r, PRETTY)? } else if format == "markdown" { r.markdown() } else { r.cards() }, r.ok)
+    } else if kind == "align" {
+        let r = align(lexicon()?, script(need(g, "--beats")?)?, take(need(g, "--words")?)?)?
+        (if g.has("--json") { py.dumps(r, PRETTY)? } else { r.text() }, r.ok)
+    } else {
+        let share = args.Range { min: 0.0, max: 1.0 }
+        let r = assemble(lexicon()?, Job {
+            wav: need(g, "--wav")?, words: need(g, "--words")?, beats: need(g, "--beats")?, out: js.path.posix(need(g, "--out-prefix")?)
+            most: number_of(g, "--max-tempo", 1.08, args.Range { min: 1.0, max: 2.0 })?, gap: number_of(g, "--min-gap", 0.10, args.Range { min: 0.0 })?
+            video: g.value("--preview-video"), blur: !g.has("--no-blur-old-captions")
+            blur_at: number_of(g, "--blur-y-ratio", 0.72, share)?, blur_high: number_of(g, "--blur-h-ratio", 0.14, share)?
+        })?
+        (r.text(), r.ok)
+    }
+    Said { text, ok: ok || !g.has("--strict") }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        let r = run(std.os.args())?
+        std.sys.Stdio.write_out("${r.text}\n")?
+        if r.ok { 0 } else { 1 }
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        ffmpeg.Failed { program, args: words, how, said } => args.halted(1, "", "${ffmpeg.Failed { program: program.clone(), args: words.clone(), how, said: said.clone() }.text()}\n${said.trim()}\n"),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+        std.json.Bad { .. } => 1,
+    }
+}
