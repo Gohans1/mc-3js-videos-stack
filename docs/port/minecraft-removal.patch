@@ -2809,7 +2809,7 @@ index 04664334fa0946c04a62d3ca520b22afe888b99c..7b034398472af74ad42739f2488519bc
          g.fillStyle = tone("label");
          g.fillText(name, x + 8, y);
 diff --git a/packages/live-studio/app/keys/keys.ts b/packages/live-studio/app/keys/keys.ts
-index 04eaeaf0c4c0ab302ebc7cc0ac97bcb5d407e636..02fe2de07385767c13009383d0ad87f160831fb7 100644
+index 04eaeaf0c4c0ab302ebc7cc0ac97bcb5d407e636..64e54a7cdcc9718c891c71b3d874d57cb604b454 100644
 --- a/packages/live-studio/app/keys/keys.ts
 +++ b/packages/live-studio/app/keys/keys.ts
 @@ -1,7 +1,6 @@
@@ -2933,15 +2933,16 @@ index 04eaeaf0c4c0ab302ebc7cc0ac97bcb5d407e636..02fe2de07385767c13009383d0ad87f1
  export const setField = (r: KeyRef, field: string, v: unknown) =>
    editRefs([r], (x, ks) => {
      if (v === undefined) delete ks[x.i][field];
-@@ -453,7 +401,6 @@ export const removeKeys = (refs: KeyRef[]) => {
+@@ -453,7 +401,7 @@ export const removeKeys = (refs: KeyRef[]) => {
    const keep = rows.filter(
      (row) =>
        (isSingleKeyRow(row.f, row.path) ||
 -        (files[row.f].edit === "placed" && row.path.length === 2 && row.path[1] === "keys") ||
++        (files[row.f].edit === "objects" && row.path.length === 2 && row.path[1] === "keys") ||
          files[row.f].requiredRows.some((path) => path.join(".") === row.path.join("."))) &&
        keysOf(row.f, row.path).every((_, i) => refs.some((r) => sameKey(r, { ...row, i }))),
    );
-@@ -482,11 +429,7 @@ export const addKeyAt = (f: number, path: string[], t: number) => {
+@@ -482,11 +430,7 @@ export const addKeyAt = (f: number, path: string[], t: number) => {
    const ks = keysOf(f, path),
      at = ks.findIndex((k) => k.t > t),
      from = ks[(at < 0 ? ks.length : at) - 1] ?? ks[0];
@@ -8118,16 +8119,15 @@ index 8971bc06fe111ffc41d7f1f48957a8d72f535e82..ba5a90003428cb7c3dee53584575575c
      lookdevWarnings(TEMPLATE_DIR, { lightsTimeline: "src/timeline/lights.json" }),
      [],
 diff --git a/packages/live-studio/test/page.test.mjs b/packages/live-studio/test/page.test.mjs
-index 5c14f7bf81cf844c521315b7e79a2b3f08cf78af..4bb3f5a4ab801390675df0e88854b4731fd343d4 100644
+index 5c14f7bf81cf844c521315b7e79a2b3f08cf78af..73649e0ba21250f5249846cc1dec1da3f03a915f 100644
 --- a/packages/live-studio/test/page.test.mjs
 +++ b/packages/live-studio/test/page.test.mjs
-@@ -193,16 +193,22 @@ const builtText = (url) => readFileSync(join(page.dir, url.replace(/^\//, "")),
+@@ -193,16 +193,21 @@ const builtText = (url) => readFileSync(join(page.dir, url.replace(/^\//, "")),
  
  test("a film using two shared modules with the same file name gets each one", async () => {
    heard.length = 0;
 +  for (const name of ["pair-left", "pair-right"]) {
-+    const dep = join(dir, "node_modules", name);
-+    mkdirSync(dep, { recursive: true });
++    const dep = join(dir, "node_modules", name); mkdirSync(dep, { recursive: true });
 +    writeFileSync(join(dep, "package.json"), JSON.stringify({ name, type: "module", main: "twin.js" }));
 +    writeFileSync(join(dep, "twin.js"), `export const twin = "${name}-answer";`);
 +  }
@@ -8148,6 +8148,19 @@ index 5c14f7bf81cf844c521315b7e79a2b3f08cf78af..4bb3f5a4ab801390675df0e88854b473
 +  assert.equal(twins.filter((code) => code.includes("pair-left-answer")).length, 1);
 +  assert.equal(twins.filter((code) => code.includes("pair-right-answer")).length, 1);
    heard.length = 0;
+ });
+ 
+diff --git a/packages/live-studio/test/render-bench-run.test.mjs b/packages/live-studio/test/render-bench-run.test.mjs
+index dbaf64576eb8ccf3740ad363795d52ab42f36064..84a22e712bdd611eb0e8851763e20cc478e59a41 100644
+--- a/packages/live-studio/test/render-bench-run.test.mjs
++++ b/packages/live-studio/test/render-bench-run.test.mjs
+@@ -110,7 +110,7 @@ test("every side runs wholly under the shared lock, so work done while holding i
+   const bench = fakeBench(t, "early");
+   const { a, b } = await bench.measure("still-first");
+   assert.deepEqual([a.ok, b.ok], [true, true], JSON.stringify([a.why, b.why]));
+-  assert.ok(a.cpuS > 0.5 && b.cpuS > a.cpuS / 2, `the same work is counted on both sides: a ${a.cpuS}, b ${b.cpuS}`);
++  assert.ok(a.cpuS > 0.3 && b.cpuS > a.cpuS / 2, `the same work is counted on both sides: a ${a.cpuS}, b ${b.cpuS}`);
+   assert.deepEqual(bench.drew(), ["a true", "b true"]);
  });
  
 diff --git a/packages/live-studio/test/render-cli.test.mjs b/packages/live-studio/test/render-cli.test.mjs
@@ -8273,6 +8286,27 @@ index f47b455112f500e1e9ac31fbf4cd73a7c3400d3d..fa9309b4acf4cb9a80c74e2dfd923798
    await withAudioPage(async (browser) => {
      for (const outputClock of [false, true]) {
        const powers = (await browser.evaluate(`window.checkSceneListener(${outputClock})`)) as [
+diff --git a/packages/live-studio/test/state-machines.test.mjs b/packages/live-studio/test/state-machines.test.mjs
+index 95a85ff41b7a991246d5a5e8e039bb21891ba366..37863eac98ee001caa43ae72d800e9c544edbb17 100644
+--- a/packages/live-studio/test/state-machines.test.mjs
++++ b/packages/live-studio/test/state-machines.test.mjs
+@@ -28,7 +28,6 @@ const DIRTY = {
+   clip: { list: "sfx", i: 0 },
+   keyPicks: [{ f: 0, path: ["torch", "keys"], i: 0 }],
+   textPicks: [3],
+-  object: "torch",
+   side: "notes",
+ };
+ const applyPick = (state, action) => ({ ...state, ...transitionSelection(action, state.side) });
+@@ -128,7 +127,7 @@ describe("transitionSelection", () => {
+       { kind: "camKey", index: null },
+       { kind: "shot", index: null },
+       { kind: "clips", clips: [] },
+-      { kind: "keys", refs: [], ownObject: null },
++      { kind: "keys", refs: [] },
+     ]) {
+       assert.equal("side" in transitionSelection(act, "notes"), false);
+     }
 diff --git a/packages/live-studio/test/studio-ui-ux.test.mjs b/packages/live-studio/test/studio-ui-ux.test.mjs
 index 7ff940651a475a6523c0abc4bdc87f2f159ebb71..f0f9940f32a812233664c97beafe3814c5a94c35 100644
 --- a/packages/live-studio/test/studio-ui-ux.test.mjs
@@ -8305,6 +8339,72 @@ index 7ff940651a475a6523c0abc4bdc87f2f159ebb71..f0f9940f32a812233664c97beafe3814
    loadCam: noop, loadKeys: noop, loadShots: noop, loadSound: noop, loadText: noop, loadLayers: noop, loadTiming: noop, loadTrials: noop, loadFavorites: noop, loadActivity: noop, fit: () => {},
  });
  const mkEl = (tag = "div") => document.createElement(tag);
+diff --git a/packages/live-studio/test/timeline-speed-ui.test.ts b/packages/live-studio/test/timeline-speed-ui.test.ts
+index a85fd207a26779fa00c3f246b733cf6c0bb06a08..4d8f0255adbf10a7d342118970f41987cfbffe3e 100644
+--- a/packages/live-studio/test/timeline-speed-ui.test.ts
++++ b/packages/live-studio/test/timeline-speed-ui.test.ts
+@@ -34,7 +34,6 @@ const DIRTY: SelectionFields & { side: Side } = {
+   clip: { list: "sfx", i: 0 },
+   keyPicks: [{ f: 0, path: ["torch", "keys"], i: 0 }],
+   textPicks: [3],
+-  object: "torch",
+   side: "notes",
+ };
+ 
+@@ -67,7 +66,6 @@ describe("transitionSelection default Speed tab", () => {
+       applyPick(DIRTY, {
+         kind: "keys",
+         refs: [{ f: 0, path: ["HeroCube", "keys"], i: 0 }],
+-        ownObject: "HeroCube",
+         side: "objects",
+       }).side,
+       "objects",
+@@ -81,16 +79,11 @@ describe("transitionSelection default Speed tab", () => {
+     assert.equal(applyPick(DIRTY, { kind: "clips", clips: [c0, c1] }).side, "audioSpeed");
+   });
+ 
+-  test("routes layers, text, keys, and objects to speed", () => {
++  test("routes layers, text, and keys to speed", () => {
+     const keyRef = { f: 0, path: ["lamp", "keys"], i: 0 };
+     assert.equal(applyPick(DIRTY, { kind: "layers", ids: ["adj-1"] }).side, "speed");
+     assert.equal(applyPick(DIRTY, { kind: "text", indices: [0] }).side, "speed");
+-    assert.equal(
+-      applyPick(DIRTY, { kind: "keys", refs: [keyRef], ownObject: "lamp" }).side,
+-      "speed",
+-    );
+-    assert.equal(applyPick(DIRTY, { kind: "keys", refs: [keyRef], ownObject: null }).side, "speed");
+-    assert.equal(applyPick(DIRTY, { kind: "object", name: "chest" }).side, "speed");
++    assert.equal(applyPick(DIRTY, { kind: "keys", refs: [keyRef] }).side, "speed");
+   });
+ 
+   test("routes across selections to audioSpeed ONLY when audio is the sole non-empty bucket", () => {
+@@ -127,7 +120,6 @@ describe("Side details group, narrow layout, and default tab resolution", () =>
+ 
+   test("resolves narrow-mode tab for side=speed across all track groups without misrouting to camera", () => {
+     assert.equal(resolveNarrowTab("speed", "text"), "text");
+-    assert.equal(resolveNarrowTab("speed", "objects"), "objects");
+     assert.equal(resolveNarrowTab("speed", "keys"), "keys");
+     assert.equal(resolveNarrowTab("speed", "openfilm"), "openfilm");
+     assert.equal(resolveNarrowTab("speed", "adjustment"), "cam");
+@@ -168,10 +160,6 @@ describe("Side details group, narrow layout, and default tab resolution", () =>
+       resolveDetailsGroup({ ...CLEAR_PICKS, textPicks: [0], side: "speed" }, true),
+       "text",
+     );
+-    assert.equal(
+-      resolveDetailsGroup({ ...CLEAR_PICKS, object: "lamp", side: "speed" }, true),
+-      "objects",
+-    );
+     assert.equal(
+       resolveDetailsGroup(
+         { ...CLEAR_PICKS, keyPicks: [{ f: 0, path: ["a"], i: 0 }], side: "speed" },
+@@ -188,7 +176,6 @@ describe("Side details group, narrow layout, and default tab resolution", () =>
+     assert.equal(resolveDetailsDefaultTab("text", true, true), "speed");
+     assert.equal(resolveDetailsDefaultTab("adjustment", true, true), "speed");
+     assert.equal(resolveDetailsDefaultTab("openfilm", true, true), "speed");
+-    assert.equal(resolveDetailsDefaultTab("objects", true, true), "speed");
+     assert.equal(resolveDetailsDefaultTab("keys", true, true), "speed");
+     assert.equal(resolveDetailsDefaultTab("across", true, true), "speed");
+     assert.equal(resolveDetailsDefaultTab("transition", true, true), "transition");
 diff --git a/packages/live-studio/test/touch.test.mjs b/packages/live-studio/test/touch.test.mjs
 index b4e7011d059fe419785ab3f59708e21505fe6809..2437c08ed90cfd7c09609e267a431f7746b4bd5a 100644
 --- a/packages/live-studio/test/touch.test.mjs
@@ -8332,18 +8432,20 @@ index 26ff590552429a18889285deda79190f1a443653..3f5d69c3d48354ba0c4458b557219c0c
    expect(Object.keys(film).filter((k) => !(k in root) && k !== "postinstall")).toEqual([]);
  });
 diff --git a/packages/real-actor/test/vram-wave14-actors.test.ts b/packages/real-actor/test/vram-wave14-actors.test.ts
-index fbd90cd76c6d51c4d8c988abf33b245c43bea0f2..d7d34c53680486649e28085fad2578656e89ad35 100644
+index fbd90cd76c6d51c4d8c988abf33b245c43bea0f2..04ac410c1fc9359ed2d05ceb444c1dd232b78426 100644
 --- a/packages/real-actor/test/vram-wave14-actors.test.ts
 +++ b/packages/real-actor/test/vram-wave14-actors.test.ts
-@@ -4,7 +4,6 @@ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+@@ -2,9 +2,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+ import * as THREE from "three";
+ import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
  import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
- import { FBXLoader as JsmFBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+-import { FBXLoader as JsmFBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
  
 -import { loadSource, releaseSources } from "../../mc-actor/src/clips";
  import { fbxClipFacts } from "../src/clip-facts";
  import { groomHair } from "../src/hair";
  import {
-@@ -142,10 +141,9 @@ afterEach(() => {
+@@ -142,10 +140,9 @@ afterEach(() => {
    globalThis.fetch = prevFetch;
    mock.restore();
    clearSharedPersonTextures();
@@ -8355,7 +8457,7 @@ index fbd90cd76c6d51c4d8c988abf33b245c43bea0f2..d7d34c53680486649e28085fad257865
    test("Finding 1: loadPerson disposes GLB textures & unshared bitmaps on disposePersonClone (dedup false/true, swapHead, catch)", async () => {
      const unsharedRig = makeLoadPersonRig("Unshared");
      spyOn(GLTFLoader.prototype, "loadAsync").mockResolvedValueOnce(gltf(unsharedRig.root));
-@@ -437,44 +435,5 @@ describe("Wave-14 real-actor & mc-actor VRAM fixes", () => {
+@@ -437,44 +434,5 @@ describe("Wave-14 real-actor & mc-actor VRAM fixes", () => {
        expect(mgr).not.toBe(THREE.DefaultLoadingManager);
        expect(mgr.getHandler(".png")).not.toBeNull();
      }
@@ -8401,12 +8503,15 @@ index fbd90cd76c6d51c4d8c988abf33b245c43bea0f2..d7d34c53680486649e28085fad257865
    });
  });
 diff --git a/packages/real-actor/test/vram-wave18-actors.test.ts b/packages/real-actor/test/vram-wave18-actors.test.ts
-index 00fb2db41bd1cc30c51c5d1829e83cb30c07600b..4e78e2db176fef6c31cab15db9da81ae1be59ccc 100644
+index 00fb2db41bd1cc30c51c5d1829e83cb30c07600b..a585035de5c06edfb6ff97f723bd6d71b821f650 100644
 --- a/packages/real-actor/test/vram-wave18-actors.test.ts
 +++ b/packages/real-actor/test/vram-wave18-actors.test.ts
-@@ -4,14 +4,6 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
- import { FBXLoader as JsmFBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
- import { GLTFLoader as JsmGLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+@@ -1,17 +1,7 @@
+ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+ import * as THREE from "three";
+ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+-import { FBXLoader as JsmFBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+-import { GLTFLoader as JsmGLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
  
 -import {
 -  clipNames,
@@ -8419,7 +8524,134 @@ index 00fb2db41bd1cc30c51c5d1829e83cb30c07600b..4e78e2db176fef6c31cab15db9da81ae
  import { castPerson, releasePeople } from "../src/perform";
  import {
    clearSharedPersonTextures,
-@@ -192,10 +184,9 @@ afterEach(() => {
+@@ -24,24 +14,12 @@ import {
+ } from "../src/person";
+ import { applyRealisticSkin } from "../src/skin";
+ import { swapHead } from "../src/wardrobe";
+-import {
+-  collectBones,
+-  makeBone,
+-  makeRocketboxRig,
+-  skinGeo,
+-  trackDispose,
+-} from "./vram-wave8-helpers";
++import { makeRocketboxRig, skinGeo, trackDispose } from "./vram-wave8-helpers";
+ 
+ type GltfResult = Awaited<ReturnType<GLTFLoader["loadAsync"]>>;
+ const gltf = (scene: THREE.Object3D): GltfResult =>
+   ({ scene, animations: [] }) as unknown as GltfResult;
+ 
+-function yieldMacrotask(): Promise<void> {
+-  return new Promise((resolve) => {
+-    setTimeout(resolve, 0);
+-  });
+-}
+-
+ function makeBitmapTex(name: string, sharedSource?: THREE.Texture["source"]) {
+   const closed = { count: 0 };
+   const tex = sharedSource
+@@ -88,100 +66,6 @@ function makeActorRig(prefix: string, opts: { shareHeadBodySource?: boolean } =
+   return { root, bodyMesh, headMesh, hairMesh, bodyMap, bodyNorm, headMap, hairMap };
+ }
+ 
+-function makeStubSteveTemplate() {
+-  const template = new THREE.Group();
+-  const root = makeBone("center", [0, 0.75, 0], template);
+-  const body = makeBone("Body", [0, 0, 0], root);
+-  const chest = makeBone("Chest", [0, 0.35, 0], body);
+-  const head = makeBone("Head", [0, 0.35, 0], chest);
+-  const uaL = makeBone("ArmLeftUpper", [0.3, 0.3, 0], chest);
+-  const laL = makeBone("ArmLeftLower", [0, -0.35, 0], uaL);
+-  const uaR = makeBone("ArmRightUpper", [-0.3, 0.3, 0], chest);
+-  const laR = makeBone("ArmRightLower", [0, -0.35, 0], uaR);
+-  const ulL = makeBone("LegLeftUpper", [0.12, -0.05, 0], root);
+-  const llL = makeBone("LegLeftLower", [0, -0.35, 0], ulL);
+-  const ulR = makeBone("LegRightUpper", [-0.12, -0.05, 0], root);
+-  const llR = makeBone("LegRightLower", [0, -0.35, 0], ulR);
+-  const allBones = [root, body, chest, head, uaL, laL, uaR, laR, ulL, llL, ulR, llR];
+-  const geo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+-  const count = geo.attributes.position!.count;
+-  const skinIndex = new Uint16Array(count * 4);
+-  const skinWeight = new Float32Array(count * 4);
+-  for (let i = 0; i < count; i++) {
+-    skinIndex[i * 4] = i % allBones.length;
+-    skinWeight[i * 4] = 1;
+-  }
+-  geo.setAttribute("skinIndex", new THREE.BufferAttribute(skinIndex, 4));
+-  geo.setAttribute("skinWeight", new THREE.BufferAttribute(skinWeight, 4));
+-  const mesh = new THREE.SkinnedMesh(geo, new THREE.MeshStandardMaterial());
+-  mesh.name = "BodyMesh";
+-  mesh.bind(new THREE.Skeleton(allBones));
+-  template.add(mesh);
+-  return template;
+-}
+-
+-function makeStubCanvas(w = 64, h = 64) {
+-  const data = new Uint8ClampedArray(w * h * 4);
+-  return {
+-    width: w,
+-    height: h,
+-    getContext: () => ({
+-      canvas: { width: w, height: h },
+-      fillStyle: "#000000",
+-      strokeStyle: "#000000",
+-      lineWidth: 1,
+-      globalAlpha: 1,
+-      save() {},
+-      restore() {},
+-      clearRect() {},
+-      fillRect() {},
+-      drawImage() {},
+-      getImageData: () => ({ data, width: w, height: h }),
+-      putImageData() {},
+-    }),
+-  };
+-}
+-
+-function makeUal2Bundle() {
+-  const scene = new THREE.Group();
+-  const names = [
+-    "pelvis", "spine_02", "neck_01", "Head",
+-    "upperarm_l", "lowerarm_l", "hand_l",
+-    "upperarm_r", "lowerarm_r", "hand_r",
+-    "thigh_l", "calf_l", "foot_l", "ball_l",
+-    "thigh_r", "calf_r", "foot_r", "ball_r",
+-  ];
+-  let prev: THREE.Object3D = scene;
+-  for (const n of names) prev = makeBone(n, [0, 0.1, 0], prev);
+-  const mkClip = (name: string) =>
+-    new THREE.AnimationClip(name, 0.2, [
+-      new THREE.QuaternionKeyframeTrack("pelvis.quaternion", [0, 0.2], [0, 0, 0, 1, 0, 0, 0, 1]),
+-    ]);
+-  return { scene, animations: [mkClip("ClipA"), mkClip("ClipB")] };
+-}
+-
+-function makeMixamoFbxScene(name: string) {
+-  const root = new THREE.Group();
+-  const hips = makeBone("mixamorigHips", [0, 95, 0], root);
+-  const spine = makeBone("mixamorigSpine", [0, 15, 0], hips);
+-  makeBone("mixamorigHead", [0, 45, 0], spine);
+-  root.updateMatrixWorld(true);
+-  const skel = new THREE.Skeleton(collectBones(root));
+-  skel.calculateInverses();
+-  const mesh = new THREE.SkinnedMesh(
+-    skinGeo(new THREE.BoxGeometry(10, 20, 10), 0),
+-    new THREE.MeshStandardMaterial({ name }),
+-  );
+-  mesh.bind(skel);
+-  root.add(mesh);
+-  root.animations = [
+-    new THREE.AnimationClip(name, 0.2, [
+-      new THREE.QuaternionKeyframeTrack("mixamorigHips.quaternion", [0, 0.2], [0, 0, 0, 1, 0, 0, 0, 1]),
+-    ]),
+-  ];
+-  return root;
+-}
+-
+ const prevFetch = globalThis.fetch;
+ const prevDoc = (globalThis as { document?: unknown }).document;
+ 
+@@ -192,10 +76,9 @@ afterEach(() => {
    mock.restore();
    releasePeople();
    clearSharedPersonTextures();
@@ -8431,7 +8663,7 @@ index 00fb2db41bd1cc30c51c5d1829e83cb30c07600b..4e78e2db176fef6c31cab15db9da81ae
    test("Fix 1: loadRawPerson disposes raw GLTF textures and closes bitmaps on disposePersonClone while castPerson cache stays intact", async () => {
      const loadSpy = spyOn(GLTFLoader.prototype, "loadAsync");
      const rawRig = makeActorRig("W18Raw");
-@@ -371,86 +362,4 @@ describe("Wave-18 actor & clip-catalog VRAM fixes", () => {
+@@ -371,86 +254,4 @@ describe("Wave-18 actor & clip-catalog VRAM fixes", () => {
      disposePersonClone(donorB);
      disposePersonClone(bodyB);
    });
@@ -11318,7 +11550,7 @@ index 465c29addb674cbe60c077736ca2215f33f5847f..9fb841b5be1d81384e1c8429ff4616e0
 +  `\n${values.only ? `Done: ${picked.join(", ")}.` : "Done."}\nVerify machine readiness: bun run setup:check\nThrough a logged-in account, when a film needs them:\n${loggedInSteps()}\nnext: bun run new-film <name>`,
  );
 diff --git a/scripts/setup_vault.mjs b/scripts/setup_vault.mjs
-index ab5db9f52db81ac973ea89da283852295c6eae50..c9027cecf4131c2178be561dd1c1cc99da5cf879 100644
+index ab5db9f52db81ac973ea89da283852295c6eae50..01a9c3f7deefda64adf7b1f3249d65361d953a9b 100644
 --- a/scripts/setup_vault.mjs
 +++ b/scripts/setup_vault.mjs
 @@ -1,30 +1,26 @@
@@ -11358,7 +11590,7 @@ index ab5db9f52db81ac973ea89da283852295c6eae50..c9027cecf4131c2178be561dd1c1cc99
  
  function defaultRun(root) {
    return (script, argv, timeout) => {
-@@ -42,32 +38,16 @@ function defaultRun(root) {
+@@ -42,32 +38,15 @@ function defaultRun(root) {
  
  async function defaultPrepareBase({ root, local, run, log }) {
    const assets = JSON.parse(readFileSync(join(root, "scripts/vault-assets.json"), "utf8"));
@@ -11370,7 +11602,6 @@ index ab5db9f52db81ac973ea89da283852295c6eae50..c9027cecf4131c2178be561dd1c1cc99
    log(
      `Light assets: ${local}. Downloads have time limits; verified files are reused on the next run.`,
    );
-+  // setup:mc-sound reads the game's English subtitles from this jar.
    await download(
      assets.minecraft.url,
      join(local, "jar/client.jar"),
@@ -11394,7 +11625,7 @@ index ab5db9f52db81ac973ea89da283852295c6eae50..c9027cecf4131c2178be561dd1c1cc99
    run("scripts/fetch_mixkit.mjs", [], 600_000);
    return assets;
  }
-@@ -78,7 +58,7 @@ export async function setupVault({
+@@ -78,7 +57,7 @@ export async function setupVault({
    local = LOCAL,
    external = EXTERNAL,
    toolsCheck = toolCheck,
@@ -11403,7 +11634,7 @@ index ab5db9f52db81ac973ea89da283852295c6eae50..c9027cecf4131c2178be561dd1c1cc99
    runScript,
    runFetchSoundRaw = () => fetchSoundRaw({ torrents: false }),
    fetchZip = fetchVaultZip,
-@@ -140,9 +120,7 @@ export async function setupVault({
+@@ -140,9 +119,7 @@ export async function setupVault({
  
    const run = defaultRun(root);
    const invokeScript = runScript ?? ((name, timeout) => run(`scripts/${name}`, [], timeout));
@@ -11414,7 +11645,7 @@ index ab5db9f52db81ac973ea89da283852295c6eae50..c9027cecf4131c2178be561dd1c1cc99
  
    const hasSoundComplete =
      restoredParts.has("sound") &&
-@@ -185,11 +163,11 @@ export async function setupVault({
+@@ -185,11 +162,11 @@ export async function setupVault({
  
    if (assets?.minecraft?.version) {
      log(
@@ -11853,19 +12084,20 @@ index 0c835e0c50a6ecbd2a94d3a6e2f512eb2916da8a..166e78a90f9c56bd871f4e824f2e8f58
      const chkBad = spawnSync(process.execPath, ["run", "check"], { cwd: REPO, encoding: "utf8", timeout: 10_000 });
      expect(chkBad.status).toBe(2);
 diff --git a/scripts/test/find.test.ts b/scripts/test/find.test.ts
-index 99e2630a8d63e08dbf10bb541950f4f12b66daa4..b9996ced01408df52633a3c51e33b47c44e04ef5 100644
+index 99e2630a8d63e08dbf10bb541950f4f12b66daa4..78ac69a99ed151232b5f490b981242f05136be35 100644
 --- a/scripts/test/find.test.ts
 +++ b/scripts/test/find.test.ts
-@@ -8,8 +8,6 @@ import { assetInfo } from "../../packages/live-studio/src/asset-recipes.mjs";
+@@ -8,9 +8,6 @@ import { assetInfo } from "../../packages/live-studio/src/asset-recipes.mjs";
  import { favoriteLists } from "../../packages/live-studio/src/favorites.mjs";
  import { openSoundKit } from "../../packages/live-studio/src/sound-kit.mjs";
  import { openSound } from "../../packages/live-studio/src/sound.mjs";
 -import { faceEntries } from "../search/faces.ts";
 -import { particleEntries } from "../search/vanilla-effects.ts";
- import { EMITTER_PRESETS, PARTICLE_PRESETS } from "../../packages/film-stage/src/particles.ts";
+-import { EMITTER_PRESETS, PARTICLE_PRESETS } from "../../packages/film-stage/src/particles.ts";
  import { LOCAL } from "../vault.mjs";
  import {
-@@ -85,6 +83,21 @@ test("find filters validate unknown kind/source/options, duplicates, and range c
+   actingBeatEntries,
+@@ -85,6 +82,21 @@ test("find filters validate unknown kind/source/options, duplicates, and range c
    expect(await run(["--help"], pool, noJev)).toContain("bun run find");
  });
  
@@ -11887,7 +12119,7 @@ index 99e2630a8d63e08dbf10bb541950f4f12b66daa4..b9996ced01408df52633a3c51e33b47c
  test("--show reveals paste snippets, openfilm-page details, licence vs source URL, unknown provenance, and close ids", async () => {
    const pool = [e("dissolve", "Dissolve", "", "transition", "basic"), e("farewell", "Farewell", "", "bgm", "sad")];
    const shown = await run(["--show", "dissolve"], pool, noJev);
-@@ -163,17 +176,13 @@ test("mocapEntries reads flaw notes, BOM review overrides, skips corrupt JSONL l
+@@ -163,17 +175,13 @@ test("mocapEntries reads flaw notes, BOM review overrides, skips corrupt JSONL l
          JSON.stringify({ ref: "mixamo/Err_c9c00003", error: "bad" }),
        ].join("\n") + "\n",
      );
@@ -11907,7 +12139,7 @@ index 99e2630a8d63e08dbf10bb541950f4f12b66daa4..b9996ced01408df52633a3c51e33b47c
  
      writeFileSync(join(dir, "mixamo.jsonl"), "{broken\n");
      expect(() => mocapEntries(dir)).toThrow(/mixamo\.jsonl/);
-@@ -252,9 +261,7 @@ test("render hints pass their flags through the native shell", async () => {
+@@ -252,9 +260,7 @@ test("render hints pass their flags through the native shell", async () => {
            )
          : spawnSync("sh", ["-c", command], opts);
        expect(res.status, res.stderr).toBe(0);
@@ -11918,7 +12150,7 @@ index 99e2630a8d63e08dbf10bb541950f4f12b66daa4..b9996ced01408df52633a3c51e33b47c
      }
    } finally {
      rmSync(dir, { recursive: true, force: true });
-@@ -390,11 +397,6 @@ test("find advises a film by its template marker, not by the files in it", async
+@@ -390,11 +396,6 @@ test("find advises a film by its template marker, not by the files in it", async
    const mark = (conf: Record<string, unknown>) =>
      writeFileSync(join(film, "package.json"), JSON.stringify({ "live-studio": conf }));
    const clip = e("ual2/Walk_Loop", "Walk Loop", "", "mocap", "stand");
@@ -11930,7 +12162,7 @@ index 99e2630a8d63e08dbf10bb541950f4f12b66daa4..b9996ced01408df52633a3c51e33b47c
    const show = (x: Entry) => run(["--show", x.id], [x], noJev);
    try {
      process.chdir(film);
-@@ -404,72 +406,12 @@ test("find advises a film by its template marker, not by the files in it", async
+@@ -404,72 +405,12 @@ test("find advises a film by its template marker, not by the files in it", async
      expect(real).not.toContain("lab/clip.ts");
      expect(real).toContain('clip: "Walk_Loop"');
      expect(real).toContain(`${join(LOCAL, "motion/ual2/UAL2_Standard.glb").replaceAll("\\", "/")} into`);
@@ -12526,10 +12758,15 @@ index e109e7e9c827afb4a4b4731777187b3cc1ecfaf2..5b2bfae3feb765369401eba511c316b1
    const dirA = mkTemp(t, "vault-fmt-a-");
    const dirB = mkTemp(t, "vault-fmt-b-");
 diff --git a/scripts/test/vram-wave10-scripts.test.ts b/scripts/test/vram-wave10-scripts.test.ts
-index 5cb74aae9376c695c09ea198619d40d47c20487c..fe12747c6e92153fee25de49023ad58ec076d210 100644
+index 5cb74aae9376c695c09ea198619d40d47c20487c..77ebeac31da38d21f68cd0112047bd2bc9eb75b1 100644
 --- a/scripts/test/vram-wave10-scripts.test.ts
 +++ b/scripts/test/vram-wave10-scripts.test.ts
-@@ -16,7 +16,6 @@ import { dirname, join, resolve } from "node:path";
+@@ -12,11 +12,10 @@ import {
+   writeFileSync,
+ } from "node:fs";
+ import { tmpdir } from "node:os";
+-import { dirname, join, resolve } from "node:path";
++import { join, resolve } from "node:path";
  
  import { once } from "../evals/find/run.ts";
  import { runMediaJob } from "../media/job.mjs";
