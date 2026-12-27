@@ -18,8 +18,8 @@ import {
   collectIntentionalDeltaWindows,
   describeMissingPythonDeps,
 } from "../review/qc.ts";
-import { MC } from "./mc";
 import { mediaFixture } from "./media-fixture.mjs";
+import { MC } from "./mc.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const SOUND = join(REPO, "dist/bin/sound.exe");
@@ -342,7 +342,6 @@ except RuntimeError as e:
 finally:
     builtins.__import__ = orig_import
 `;
-import { MC } from "./mc.ts";
     const mRes = spawnSync("python", ["-c", masterPy, REAL_SOUND_SCRIPTS], {
       encoding: "utf8",
       timeout: 15_000,

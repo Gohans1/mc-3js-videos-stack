@@ -171,7 +171,7 @@ priv fn sound_text(sound: std.json.Value, l: ffmpeg.Loudness) -> str {
 /// Decodes the picture and the sound and says what is wrong for an upload.
 priv fn check(video: str, t: Tracks, source: Source) -> Verdict needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Unreadable } {
     if t.pictures.is_empty() {
-        return Verdict { summary: "$video: no picture", found: [Finding { fix: true, words: "no video stream; supply a file with a picture track" }], bounds: .None, formats: [] }
+        return Verdict { summary: "no picture", found: [Finding { fix: true, words: "no video stream; supply a file with a picture track" }], bounds: .None, formats: [] }
     }
     try { checked(video, t, source)? } catch {
         Broken { why } => fail Unreadable { why: why.clone() },
@@ -207,6 +207,6 @@ priv fn checked(video: str, t: Tracks, source: Source) -> Verdict
     }
     let own = number_in(pic, "bit_rate")
     let mbps = (if own > 0.0 { own } else { number_in(t.format, "bit_rate") }) / 1e6
-    let summary = "$video: ${b.width}x${b.height} ${py.general(rate(field(pic, "avg_frame_rate")))} fps ${codec(pic)} ${field(pic, "profile")} ${py.fixed(mbps, 1)} Mbps$heard, ${py.fixed(long, 1)} s"
+    let summary = "${b.width}x${b.height} ${py.general(rate(field(pic, "avg_frame_rate")))} fps ${codec(pic)} ${field(pic, "profile")} ${py.fixed(mbps, 1)} Mbps$heard, ${py.fixed(long, 1)} s"
     Verdict { summary, found: out.all, bounds: .Some(b), formats: c.formats }
 }
