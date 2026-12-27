@@ -197,24 +197,14 @@
   "2 render clip --span 2,6 | renders/span_2-6.mp4 packets": "4cd063cc1e6e9f0c96b4bcfd2e8d4b63fc2da26764a2835c55a6d50ba5acdf5a",
   "2 render clip --span 2,6 | renders/span_2-6.mp4 decoded picture": "828cb1b37a782cc9897661f5b969671bea88ab39855a313353c88e79cd6f62d1",
   "3 render clip --join-spans | exit": "0",
+  "3 render clip --join-spans | call 001": "{\"program\":\"ffmpeg\",\"args\":[\"-v\",\"error\",\"-y\",\"-f\",\"concat\",\"-safe\",\"0\",\"-i\",\"<temp>/render-join-spans-<chance>/list.txt\",\"-c\",\"copy\",\"-use_editlist\",\"0\",\"-movflags\",\"+faststart\",\"<film>/renders/.draft_video.mp4.<process>.<moment>.tmp.mp4\"],\"read\":{},\"exit\":0,\"sounds\":{}}",
+  "3 render clip --join-spans | call 002": "{\"program\":\"ffmpeg\",\"args\":[\"-v\",\"error\",\"-y\",\"-fflags\",\"+genpts\",\"-i\",\"<film>/renders/span_0-2.mp4\",\"-c\",\"copy\",\"-video_track_timescale\",\"90000\",\"-use_editlist\",\"0\",\"<temp>/render-join-spans-<chance>/s000.mp4\"],\"read\":{},\"exit\":0,\"sounds\":{}}",
+  "3 render clip --join-spans | call 003": "{\"program\":\"ffmpeg\",\"args\":[\"-v\",\"error\",\"-y\",\"-fflags\",\"+genpts\",\"-i\",\"<film>/renders/span_2-6.mp4\",\"-c\",\"copy\",\"-video_track_timescale\",\"90000\",\"-use_editlist\",\"0\",\"<temp>/render-join-spans-<chance>/s001.mp4\"],\"read\":{},\"exit\":0,\"sounds\":{}}",
   "3 render clip --join-spans | call 004": "{\"program\":\"ffprobe\",\"args\":[\"-v\",\"error\",\"-select_streams\",\"V:0\",\"-show_entries\",\"stream=width,height,r_frame_rate,avg_frame_rate:stream_side_data=rotation:format=format_name,start_time,duration\",\"-of\",\"json\",\"<film>/renders/span_0-2.mp4\"],\"read\":{},\"exit\":0,\"sounds\":{}}",
   "3 render clip --join-spans | call 005": "{\"program\":\"ffprobe\",\"args\":[\"-v\",\"error\",\"-select_streams\",\"V:0\",\"-show_entries\",\"stream=width,height,r_frame_rate,avg_frame_rate:stream_side_data=rotation:format=format_name,start_time,duration\",\"-of\",\"json\",\"<film>/renders/span_2-6.mp4\"],\"read\":{},\"exit\":0,\"sounds\":{}}",
   "3 render clip --join-spans | renders/draft_video.mp4 streams": "{\"programs\":[],\"stream_groups\":[],\"streams\":[{\"codec_name\":\"h264\",\"profile\":\"High\",\"width\":720,\"height\":1352,\"pix_fmt\":\"yuvj420p\",\"level\":41,\"color_range\":\"pc\",\"color_space\":\"bt709\",\"color_transfer\":\"iec61966-2-1\",\"color_primaries\":\"bt709\",\"r_frame_rate\":\"30/1\",\"time_base\":\"1/90000\",\"start_time\":\"0.000000\",\"duration\":\"6.000000\",\"nb_frames\":\"180\"}],\"format\":{\"start_time\":\"0.000000\",\"duration\":\"6.000000\"}}",
   "3 render clip --join-spans | renders/draft_video.mp4 packets": "f59bd8ff77e0048b1931de69d1f961e7fd9ec9649327104536047050a2e59553",
   "3 render clip --join-spans | renders/draft_video.mp4 decoded picture": "ec6d8a06ca4b956f08691d9c2af4f9d917e4e0333f25e722086c0a823e04d505"
  },
- "varies": {
-  "3 render clip --join-spans | call 001": [
-   "{\"program\":\"ffmpeg\",\"args\":[\"-v\",\"error\",\"-y\",\"-f\",\"concat\",\"-safe\",\"0\",\"-i\",\"C:/Users/PC/AppData/Local/Temp/render-join-spans-k8vfgO/list.txt\",\"-c\",\"copy\",\"-use_editlist\",\"0\",\"-movflags\",\"+faststart\",\"<film>/renders/.draft_video.mp4.<process>.<moment>.tmp.mp4\"],\"read\":{},\"exit\":0,\"sounds\":{}}",
-   "{\"program\":\"ffmpeg\",\"args\":[\"-v\",\"error\",\"-y\",\"-f\",\"concat\",\"-safe\",\"0\",\"-i\",\"C:/Users/PC/AppData/Local/Temp/render-join-spans-quwy1b/list.txt\",\"-c\",\"copy\",\"-use_editlist\",\"0\",\"-movflags\",\"+faststart\",\"<film>/renders/.draft_video.mp4.<process>.<moment>.tmp.mp4\"],\"read\":{},\"exit\":0,\"sounds\":{}}"
-  ],
-  "3 render clip --join-spans | call 002": [
-   "{\"program\":\"ffmpeg\",\"args\":[\"-v\",\"error\",\"-y\",\"-fflags\",\"+genpts\",\"-i\",\"<film>/renders/span_0-2.mp4\",\"-c\",\"copy\",\"-video_track_timescale\",\"90000\",\"-use_editlist\",\"0\",\"C:/Users/PC/AppData/Local/Temp/render-join-spans-k8vfgO/s000.mp4\"],\"read\":{},\"exit\":0,\"sounds\":{}}",
-   "{\"program\":\"ffmpeg\",\"args\":[\"-v\",\"error\",\"-y\",\"-fflags\",\"+genpts\",\"-i\",\"<film>/renders/span_0-2.mp4\",\"-c\",\"copy\",\"-video_track_timescale\",\"90000\",\"-use_editlist\",\"0\",\"C:/Users/PC/AppData/Local/Temp/render-join-spans-quwy1b/s000.mp4\"],\"read\":{},\"exit\":0,\"sounds\":{}}"
-  ],
-  "3 render clip --join-spans | call 003": [
-   "{\"program\":\"ffmpeg\",\"args\":[\"-v\",\"error\",\"-y\",\"-fflags\",\"+genpts\",\"-i\",\"<film>/renders/span_2-6.mp4\",\"-c\",\"copy\",\"-video_track_timescale\",\"90000\",\"-use_editlist\",\"0\",\"C:/Users/PC/AppData/Local/Temp/render-join-spans-k8vfgO/s001.mp4\"],\"read\":{},\"exit\":0,\"sounds\":{}}",
-   "{\"program\":\"ffmpeg\",\"args\":[\"-v\",\"error\",\"-y\",\"-fflags\",\"+genpts\",\"-i\",\"<film>/renders/span_2-6.mp4\",\"-c\",\"copy\",\"-video_track_timescale\",\"90000\",\"-use_editlist\",\"0\",\"C:/Users/PC/AppData/Local/Temp/render-join-spans-quwy1b/s001.mp4\"],\"read\":{},\"exit\":0,\"sounds\":{}}"
-  ]
- }
+ "varies": {}
 }
