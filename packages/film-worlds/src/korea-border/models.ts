@@ -41,7 +41,12 @@ export async function car(kind: CarKind, colour: string): Promise<THREE.Object3D
     if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial) || !o.material.name.startsWith("Body")) return;
     o.material = o.material.clone();
     o.material.color.set(colour);
-    o.material.metalness *= 0.3;
+    // The shelf car GLBs pack an ORM map as metallicRoughness (metalness 1, roughness 0), which renders as chrome; use painted-car values.
+    o.material.metalnessMap = null;
+    o.material.roughnessMap = null;
+    o.material.metalness = 0.25;
+    o.material.roughness = 0.38;
+    o.material.needsUpdate = true;
   });
   return out;
 }

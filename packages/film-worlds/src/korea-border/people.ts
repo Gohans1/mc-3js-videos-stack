@@ -725,6 +725,8 @@ export async function makePerson(name: RoleName, size = 1024): Promise<Performer
       for (const w of drop) if (material.name.endsWith(`_${w}`)) o.removeFromParent();
     }
   }
+  // classify hands/forearms from the original body texture before any outfit paint (cached for civilian and matchHands)
+  armInfo(person);
   role.wear?.(person);
   if (role.head && !role.ownHands) matchHands(person);
   person.name = `${role.label} (${name})`;
