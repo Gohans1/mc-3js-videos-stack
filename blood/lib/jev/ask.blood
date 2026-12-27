@@ -1,0 +1,186 @@
+/// Asking Jev: the first provider with quota left, its first key that is accepted.
+namespace jev
+
+/// What the paid provider may have cost, in dollars, when a run stops.
+pub const SPEND_CAP: f64 = 0.05
+/// `Stopped.code` when no request was sent, and when the charge passed the cap.
+pub const NOT_STARTED: u8 = 78
+pub const CHARGED: u8 = 79
+
+const REQUEST_MS: u64 = 120000
+const WAITS: [f64; 7] = [5.0, 10.0, 20.0, 40.0, 80.0, 160.0, 0.0]
+/// A longer wait than this is a spent quota and not a burst.
+const BURST_SECONDS: f64 = 300.0
+const TOO_LATE: str = "Jev stopped after 180 seconds; try again."
+
+/// Jev gave no answer, and `why` says so to the person who asked.
+pub struct Stopped { code: u8 = 1, why: str }
+
+pub struct Options {
+    /// `auto`, `free` or `paid`.
+    route: str = "auto"
+    free_model: Option<str> = .None
+    paid_model: Option<str> = .None
+    spend_cap: f64 = 0.05
+    seconds: u64 = 180
+}
+
+/// What the requests of one run share; several may run at once.
+priv struct State {
+    routes: Vec<Route>
+    /// Why each provider that dropped out did.
+    lost: Vec<str> = []
+    spent: f64 = 0.0
+    used: str = ""
+    notes: Vec<str> = []
+    trace: Vec<str> = []
+}
+
+pub struct Jev { priv state: std.sync.Shared<std.sync.Mutex<State>>, priv memory: str, priv hint: str, priv until: u64, priv cap: f64 }
+
+pub fn open(v: vault.Vault, o: Options) -> Jev needs { std.sys.Clock, std.sys.Env, std.sys.Fs } {
+    open_with(v, o, providers(), std.sys.home_dir() ?? ".")
+}
+
+/// `open` with other providers and another home folder.
+pub fn open_with(v: vault.Vault, o: Options, all: Vec<Provider>, home: str) -> Jev needs { std.sys.Clock, std.sys.Env, std.sys.Fs } {
+    let memory = "$home/.cache/mc-films/jev-quota.json"
+    let (now, until) = (epoch(), spent_until(memory))
+    let ready: Vec<Route> = []
+    let resting: Vec<Route> = []
+    let hints: Vec<str> = []
+    for p in all {
+        if o.route != "auto" && (o.route == "free") != p.free { continue }
+        hints.push("${p.setting} for ${p.name}")
+        let keys = keys_of(v, p, home)
+        let rests = (js.json.number(until, p.name) ?? 0.0) > now
+        for i in 0..keys.len() {
+            let model = (if p.free { o.free_model.clone() } else { o.paid_model.clone() }) ?? p.model.clone()
+            let route = Route { name: p.name.clone(), url: p.url.clone(), model, key: keys[i].clone(), nth: i + 1, of: keys.len() }
+            if rests { resting.push(route) } else { ready.push(route) }
+        }
+    }
+    ready.append_move(resting)
+    Jev {
+        state: std.sync.Shared.new_mutex<State>(State { routes: ready }), memory, hint: std.text.join(hints, " or ")
+        until: std.sys.Clock.now() + o.seconds * 1000000000, cap: o.spend_cap
+    }
+}
+
+/// The provider that answered last.
+pub fn Jev.used(j: Jev) -> str { std.sync.Shared.with_mutex<State, str>(j.state, |mut s: State| -> str { s.used.clone() }) }
+
+/// What the paid provider said it cost.
+pub fn Jev.spent(j: Jev) -> f64 { std.sync.Shared.with_mutex<State, f64>(j.state, |mut s: State| -> f64 { s.spent }) }
+
+/// What happened on the way, a line each: a refused key, a spent quota. Taken once.
+pub fn Jev.notes(j: Jev) -> Vec<str> { std.sync.Shared.with_mutex<State, Vec<str>>(j.state, |mut s: State| -> Vec<str> { std.mem.take(mut s.notes) }) }
+
+/// Every request with its answer, as JSON objects.
+pub fn Jev.trace(j: Jev) -> Vec<str> { std.sync.Shared.with_mutex<State, Vec<str>>(j.state, |mut s: State| -> Vec<str> { s.trace.clone() }) }
+
+priv enum Next { Take { route: Route }, Gone { why: Stopped } }
+
+priv fn Jev.next(j: Jev) -> Next {
+    let hint = j.hint.clone()
+    std.sync.Shared.with_mutex<State, Next>(j.state, |mut s: State| -> Next {
+        if !s.routes.is_empty() { return .Take { route: s.routes[0].clone() } }
+        if !s.lost.is_empty() { return .Gone { why: Stopped { why: std.text.join(s.lost, " ") } } }
+        .Gone { why: Stopped { code: NOT_STARTED, why: "No API key is configured for this Jev run. Set $hint, then restart Studio or your terminal." } }
+    })
+}
+
+/// Drops one key, or every key of the provider, unless another request already did.
+priv fn Jev.drop(j: Jev, r: Route, whole: bool, note: str, why: str) -> bool {
+    let (name, key) = (r.name.clone(), r.key.clone())
+    std.sync.Shared.with_mutex<State, bool>(j.state, |mut s: State| -> bool {
+        let before = s.routes.len()
+        s.routes.retain { x => x.name != name || (!whole && x.key != key) }
+        if s.routes.len() == before { return false }
+        s.notes.push(note.clone())
+        if !s.lost.contains(why) { s.lost.push(why.clone()) }
+        true
+    })
+}
+
+priv fn Jev.remember(j: Jev, name: str, after: f64) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } {
+    files.write(j.memory, std.json.encode(js.json.set(spent_until(j.memory), name, js.json.of(epoch() + after)))) ?? ()
+}
+
+/// `answers` of a good reply.
+priv fn answers_in(body: str) -> Option<(std.json.Value, std.json.Value)> {
+    let v = std.json.Value.parse(body) ?? return .None
+    let answers = js.json.get(v, "answers")
+    if answers.is_null() { return .None }
+    .Some((answers, js.json.get(v, "usage")))
+}
+
+/// Asks `questions` about `state`, both JSON, and answers what Jev said by question.
+pub fn Jev.ask(j: Jev, state: str, questions: str) -> std.json.Value
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { Stopped }
+{
+    loop {
+        let r = match j.next() { .Take { route } => route, .Gone { why } => fail why }
+        if j.ask_route(r, state, questions)? is .Some(answers) { return answers }
+    }
+}
+
+/// Asks one key as often as it takes; `None` when it dropped out and the next one is to be asked.
+priv fn Jev.ask_route(j: Jev, r: Route, state: str, questions: str) -> Option<std.json.Value>
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { Stopped }
+{
+    let request = "{\"model\":${std.json.encode(r.model)},\"state\":$state,\"questions\":$questions}"
+    for wait in WAITS {
+        let now = std.sys.Clock.now()
+        if now >= j.until { fail Stopped { why: TOO_LATE } }
+        // Cloudflare in front of Zen refuses the default name of a library (error 1010).
+        let headers = [("Authorization", "Bearer ${r.key}"), ("User-Agent", "mc-films-jev/1")]
+        let ask = web.Ask { url: r.url.clone(), headers, timeout_ms: std.num.max(1, std.num.min(REQUEST_MS, (j.until - now) / 1000000)), to: .None, body: .Json { text: request.clone() } }
+        let pause = wait
+        if (try web.Net.ask(ask)) is .Ok(a) {
+            if a.ok() {
+                if answers_in(a.body) is .Some(said) { return .Some(j.took(r, request, said.0, said.1)?) }
+            } else {
+                pause = retry_after(a.header("Retry-After") ?? "", wait)
+                if a.status == 401 || a.status == 403 {
+                    let which = if r.of > 1 { " key ${r.nth} of ${r.of}" } else { "" }
+                    let _ = j.drop(r, false, "Jev: ${r.name}$which refused (${a.status}): a wrong or revoked key", "${r.name} rejected its API key. Update the key and restart Studio or your terminal.")
+                    return .None
+                }
+                if a.status != 429 && a.status < 500 { fail Stopped { why: "${r.name} rejected the request (HTTP ${a.status}). Check the model ID in your Jev settings." } }
+                if a.status == 429 && pause > BURST_SECONDS {
+                    let hours = js.fixed(pause / 3600.0, 1)
+                    if j.drop(r, true, "Jev: ${r.name} quota spent, back in $hours h", "${r.name} quota is exhausted. Try again in $hours hours.") { j.remember(r.name, pause) }
+                    return .None
+                }
+                if wait == 0.0 {
+                    fail Stopped { why: if a.status == 429 { "${r.name} is limiting requests. Wait a few minutes and try again." } else { "${r.name} did not complete the request. Try again in a few minutes." } }
+                }
+            }
+        }
+        if wait == 0.0 { fail unreachable(r.name) }
+        let pause_ns = (pause * 1e9).to_u64()
+        if std.sys.Clock.now() + pause_ns >= j.until { fail Stopped { why: TOO_LATE } }
+        std.sys.Clock.sleep(std.time.millis((pause * 1000.0).to_i64()))
+    }
+    fail unreachable(r.name)
+}
+
+priv fn unreachable(name: str) -> Stopped { Stopped { why: "Could not reach $name. Check your connection and try again." } }
+
+/// Adds the answer to the trace and its cost to the run.
+priv fn Jev.took(j: Jev, r: Route, request: str, answers: std.json.Value, usage: std.json.Value) -> std.json.Value fails { Stopped } {
+    let cost = js.json.number(usage, "cost") ?? 0.0
+    let row = "{\"phase\":\"response\",\"route\":${std.json.encode(r.name)},\"request\":$request,\"answers\":${std.json.encode(answers)},\"usage\":${if usage.is_null() { "{}" } else { std.json.encode(usage) }},\"cost\":${std.json.encode(js.json.get(usage, "cost"))}}"
+    let (name, cap) = (r.name.clone(), j.cap)
+    let spent = std.sync.Shared.with_mutex<State, f64>(j.state, |mut s: State| -> f64 {
+        s.spent += cost
+        s.trace.push(row.clone())
+        s.used = name.clone()
+        s.spent
+    })
+    if spent > cap {
+        fail Stopped { code: CHARGED, why: "Jev stopped after a reported charge of $$${py.fixed(spent, 4)} exceeded the $$${py.general(cap)} threshold. Review the provider and charge threshold in Provider & billing before running again." }
+    }
+    answers
+}

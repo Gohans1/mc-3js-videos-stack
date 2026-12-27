@@ -185,7 +185,7 @@ priv fn run_set(p: Plan, set: str, all: Vec<Case>, mode: str)
     let s = Summary {
         at: js.iso(std.sys.Clock.wall()), set: set.clone(), mode: mode.clone(), kind: if p.kind.is_empty() { "all" } else { p.kind.clone() }
         commit: git(p.root, ["rev-parse", "--short", "HEAD"])
-        dirty: !git(p.root, ["status", "--porcelain", "blood/cmd/find", "blood/lib/entries", "packages/clip-catalog", "packages/film-stage/src"]).is_empty()
+        dirty: !git(p.root, ["status", "--porcelain", "blood/cmd/find", "blood/lib/entries", "blood/lib/jev", "blood/lib/mocap", "packages/clip-catalog", "packages/film-stage/src"]).is_empty()
         note: p.note.clone(), n: rows.len(), failed: if errors > 0 { .Some(errors) } else { .None }
         accuracy: percent(ok, rows.len()), top3: percent([r.id.clone() for r in wants if r.rank >= 0 && r.rank < 3].len(), wants.len())
         none: tally(empty, { _ => "none" }).lookup("none")

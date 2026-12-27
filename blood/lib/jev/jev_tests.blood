@@ -1,0 +1,113 @@
+namespace jev
+
+const GOOD: str = "{\"answers\":{\"q\":{\"noul\":0.9}},\"usage\":{\"cost\":0}}"
+
+priv fn reply(url: str, status: u64, wait: str) -> web.Reply {
+    web.Reply { url: url.clone(), status, body: if status == 200 { GOOD.clone() } else { "" }, head: if wait.is_empty() { "" } else { "Retry-After: $wait" } }
+}
+
+priv fn both() -> Vec<Provider> {
+    [
+        Provider { name: "Zen", url: "http://zen", model: "jev", setting: "JEV_ZEN", file: "zen.env", free: true }
+        Provider { name: "Paid", url: "http://paid", model: "jev", setting: "JEV_PAID", file: "paid.env", free: false }
+    ]
+}
+
+/// A run with these keys in the home folder.
+priv fn run_with(zen: str, paid: str, o: Options) -> Jev needs { std.sys.Clock, std.sys.Env, std.sys.Fs } fails { std.sys.IoError, vault.Broken } {
+    std.sys.Fs.make_dir_all("C:\\home\\.secrets")?
+    std.sys.Fs.make_dir_all("C:\\r")?
+    std.sys.write_text("C:\\home\\.secrets\\zen.env", zen)?
+    std.sys.write_text("C:\\home\\.secrets\\paid.env", paid)?
+    std.sys.write_text("C:\\r\\vault.json", "{\"root\":\"./vault\"}")?
+    open_with(vault.open("C:\\r")?, o, both(), "C:\\home")
+}
+
+/// What stopped the asking, as `code why`, or `""` when Jev answered.
+priv fn asked(j: Jev) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } {
+    match try j.ask("\"state\"", "{}") {
+        .Ok(v) => if js.json.number(js.json.get(v, "q"), "noul") == Option.Some(0.9) { "" } else { "odd answer" },
+        .Err(Stopped { code, why }) => "$code $why",
+    }
+}
+
+/// The keys the servers saw, in order.
+priv fn keys_seen() -> Vec<str> needs { web.Asked } {
+    [line.split("Bearer ")[1].split(" ")[0].clone() for line in web.Asked.asked()]
+}
+
+bundle Pretended = { std.sys.MemFs, std.sys.Env.Test, std.sys.Clock.Test, std.sys.SystemProcess, std.sys.Random.Live }
+
+test "a spent quota goes on to the next provider, is remembered and tried last" {
+    provide { Pretended } {
+        provide { web.Net.Recorded([reply("zen", 429, "3600"), reply("paid", 200, "")]) } {
+            let j = run_with("OPENCODE_API_KEY=z1\nOPENCODE_API_KEY=z2\n", "p1\n", Options {})?
+            assert asked(j) == "" && keys_seen() == ["z1", "p1"] && j.used() == "Paid"
+            assert j.notes() == ["Jev: Zen quota spent, back in 1.0 h"] && j.notes().is_empty()
+        }
+        provide { web.Net.Recorded([reply("zen", 200, ""), reply("paid", 429, "3600")]) } {
+            let j = run_with("z1", "p1", Options {})?
+            assert asked(j) == "" && keys_seen() == ["p1", "z1"]
+        }
+    }
+}
+
+test "a refused key goes on to the provider's next one, and all of them spent is said" {
+    provide { Pretended } {
+        provide { web.Net.Recorded([reply("zen", 403, ""), reply("zen", 200, "")]) } {
+            let j = run_with("z1\nz2\n", "", Options {})?
+            assert asked(j) == "" && keys_seen() == ["z1", "z2"]
+            assert j.notes() == ["Jev: Zen key 1 of 2 refused (403): a wrong or revoked key"]
+        }
+        provide { web.Net.Recorded([reply("zen", 429, "3600"), reply("paid", 429, "7200")]) } {
+            let j = run_with("z1\nz2\n", "p1\np2\n", Options {})?
+            assert asked(j) == "1 Zen quota is exhausted. Try again in 1.0 hours. Paid quota is exhausted. Try again in 2.0 hours."
+            assert keys_seen() == ["z1", "p1"]
+        }
+    }
+}
+
+test "a server that stumbles is asked again with the same key" {
+    let stumbles: Vec<web.Reply> = [
+        reply("zen", 429, "Wed, 21 Oct 2015 07:28:00 GMT"), reply("zen", 503, ""), reply("zen", 0, "")
+        web.Reply { url: "zen", status: 200, body: "<html>bad gateway</html>" }
+    ]
+    for first in stumbles {
+        provide { Pretended, web.Net.Recorded([first.clone(), reply("zen", 200, "")]) } {
+            let j = run_with("z1", "", Options {})?
+            assert asked(j) == "" && keys_seen() == ["z1", "z1"]
+        }
+    }
+}
+
+test "no key, a wrong model, a deadline and a charge each say what to do" {
+    provide { Pretended } {
+        provide { web.Net.Recorded([reply("zen", 400, "")]) } {
+            assert asked(run_with("", "", Options { route: "free" })?) == "78 No API key is configured for this Jev run. Set JEV_ZEN for Zen, then restart Studio or your terminal."
+            assert asked(run_with("z1", "", Options {})?) == "1 Zen rejected the request (HTTP 400). Check the model ID in your Jev settings."
+        }
+        provide { web.Net.Recorded([reply("zen", 503, "")]) } {
+            assert asked(run_with("z1", "", Options {})?) == "1 $TOO_LATE"
+            assert asked(run_with("z1", "", Options { seconds: 1000 })?) == "1 Zen did not complete the request. Try again in a few minutes."
+        }
+        provide { web.Net.Recorded([web.Reply { url: "paid", status: 200, body: "{\"answers\":{},\"usage\":{\"cost\":0.0612}}" }]) } {
+            let j = run_with("z1", "p1", Options { route: "paid", paid_model: .Some("own") })?
+            assert asked(j).starts_with("79 Jev stopped after a reported charge of $$0.0612 exceeded the $$0.05 threshold.")
+            assert j.spent() == 0.0612 && j.trace()[0].contains("\"model\":\"own\"") && j.trace()[0].contains("\"cost\":0.0612")
+        }
+    }
+}
+
+test "the first few of a vote get a fit, and texts that read the same come back together" {
+    let vote = "{\"answers\":{\"pick\":{\"probabilities\":{\"c0\":0.1,\"c1\":0.9}}}}"
+    let yes = "{\"answers\":{\"fit_1\":{\"noul\":0.8},\"fit_2\":{\"noul\":0.2}}}"
+    let q = Question { vote: "Wanted: a door", pick: "Which?", wish: "a door", fits_ask: "Is `entry_#` it?", yes: "it is", no: "it is not" }
+    provide { Pretended, std.tasks.PoolTasks, web.Net.Recorded([web.Reply { url: "zen", status: 200, body: vote }, web.Reply { url: "zen", status: 200, body: yes }]) } {
+        let j = run_with("z1", "", Options {})?
+        let got = j.judge(q, ["creak", "slam", "creak"], 2)?
+        assert [row.at for row in got] == [1, 0, 2] && got[0].fit == Option.Some(0.8) && got[1].fit == Option.Some(0.2) && got[2].fit.is_none()
+        let sent = web.Asked.asked()
+        assert sent[0].contains("\"criteria\":{\"c0\":\"creak\",\"c1\":\"slam\"}") && sent[1].contains("\"state\":{\"wanted\":\"a door\",\"entry_1\":\"slam\",\"entry_2\":\"creak\"}")
+        assert sent[1].contains("\"instructions\":\"Is `entry_2` it?\"")
+    }
+}

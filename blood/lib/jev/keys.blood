@@ -1,0 +1,59 @@
+/// Who answers for Jev, with which keys, and until when a spent quota is remembered.
+namespace jev
+
+/// One provider. The environment variable or the root `.env` gives its keys, else `~/.secrets/<file>`.
+pub struct Provider { name: str, url: str, model: str, setting: str, file: str, free: bool }
+
+pub fn providers() -> Vec<Provider> {
+    [
+        Provider { name: "OpenCode Zen free", url: "https://opencode.ai/zen/v1/systemone", model: "jev-1.13-free", setting: "OPENCODE_API_KEY", file: "opencode_zen.env", free: true }
+        Provider { name: "OpenRouter (paid)", url: "https://openrouter.ai/api/v1/systemone", model: "typesafe/jev-1.14", setting: "OPENROUTER_API_KEY", file: "openrouter.env", free: false }
+    ]
+}
+
+/// A provider with one of its keys, the `nth` of `of`.
+priv struct Route { name: str, url: str, model: str, key: str, nth: u64, of: u64 }
+
+/// The keys of a file of secrets: a line is `NAME=key` or the key alone.
+priv fn keys_in(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.is_empty() || line.starts_with("#") { continue }
+        let key = line[if line.find("=") is .Some(at) { at + 1 } else { 0 }..].trim().clone()
+        if !key.is_empty() && !out.contains(key) { out.push(key) }
+    }
+    out
+}
+
+priv fn keys_of(v: vault.Vault, p: Provider, home: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
+    let .Some(said) = v.setting(p.setting) else { return keys_in(files.read("$home/.secrets/${p.file}") ?? "") }
+    let out: Vec<str> = []
+    for key in std.text.split_whitespace(said.replace(",", " ")) { if !out.contains(key) { out.push(key.clone()) } }
+    out
+}
+
+/// Seconds since 1970 until which each provider's quota was last seen spent.
+priv fn spent_until(memory: str) -> std.json.Value needs { std.sys.Fs } { std.json.Value.parse(std.sys.Fs.read_text(memory) ?? "") ?? std.json.Value.Null }
+
+priv fn epoch() -> f64 needs { std.sys.Clock } { std.sys.Clock.wall().ns.to_f64() / 1e9 }
+
+/// `Retry-After` in seconds: a number or a date (RFC 9110). One that cannot be read is `wait`.
+priv fn retry_after(said: str, wait: f64) -> f64 needs { std.sys.Clock } {
+    if (try std.num.parse_f64(said)) is .Ok(seconds) { return if seconds.is_finite() && seconds >= 0.0 { seconds } else { wait } }
+    let .Some(at) = js.http_date(said) else { return wait }
+    std.num.max(0.0, at.ns.to_f64() / 1e9 - epoch())
+}
+
+test "keys are read by name or bare, each once" {
+    assert keys_in("# mine\nOPENCODE_API_KEY=z1\r\nz2\n\nOPENCODE_API_KEY=z1\nX=\n") == ["z1", "z2"]
+}
+
+test "a server's wait is a number of seconds or a date" {
+    provide { std.sys.Clock.Test } {
+        assert retry_after("3600", 5.0) == 3600.0 && retry_after("", 5.0) == 5.0 && retry_after("-1", 5.0) == 5.0 && retry_after("inf", 5.0) == 5.0
+        assert retry_after("Thu, 01 Jan 1970 00:01:00 GMT", 5.0) == 60.0 && retry_after("soon", 5.0) == 5.0
+        std.sys.Clock.Test.advance(std.time.seconds(90))
+        assert retry_after("Thu, 01 Jan 1970 00:01:00 GMT", 5.0) == 0.0
+    }
+}

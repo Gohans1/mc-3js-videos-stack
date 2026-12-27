@@ -1,0 +1,21 @@
+/// `clips jev`: one question to Jev for a program that is not in Blood: Live Studio, through
+/// `packages/clip-catalog/jev.ts`. Reads `{state, questions, options}` and prints `{answers, trace}`.
+namespace clips
+
+priv fn ask_jev() -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, web.Net } fails { args.Halt, std.sys.IoError }
+{
+    let v = std.json.Value.parse(from_stdin()?) catch { std.json.Bad { .. } => fail mocap.stop("clips jev reads a question as JSON from stdin") }
+    let d = desk(.None)?
+    let o = js.json.get(v, "options")
+    let j = jev.open(d.v, jev.Options {
+        route: js.json.str(o, "route") ?? "auto", free_model: js.json.str(o, "freeModel"), paid_model: js.json.str(o, "paidModel"), spend_cap: js.json.number(o, "spendCap") ?? jev.SPEND_CAP
+    })
+    let answers = try j.ask(std.json.encode(js.json.get(v, "state")), std.json.encode(js.json.get(v, "questions")))
+    for note in j.notes() { std.sys.Stdio.eprintln(note) }
+    match answers {
+        .Ok(said) => std.sys.Stdio.write_out("{\"answers\":${std.json.encode(said)},\"trace\":[${std.text.join(j.trace(), ",")}]}\n")?,
+        .Err(jev.Stopped { code, why }) => fail args.Halt { code, err: "$why\n" },
+    }
+    0
+}

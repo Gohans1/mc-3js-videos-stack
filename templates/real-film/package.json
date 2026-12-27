@@ -76,6 +76,7 @@
     "test": "bun node_modules/live-studio/wrong-place.mjs test",
     "test:parallel": "bun node_modules/live-studio/wrong-place.mjs test:parallel",
     "ci": "bun node_modules/live-studio/wrong-place.mjs ci",
+    "clips": "../../dist/bin/mc.exe clips",
     "comments": "bun node_modules/live-studio/wrong-place.mjs comments",
     "test:guard": "bun node_modules/live-studio/wrong-place.mjs test:guard",
     "doctor": "bun node_modules/live-studio/wrong-place.mjs doctor",

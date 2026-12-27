@@ -1,0 +1,65 @@
+/// `clips sheet`: the stills of `lab/clip.ts` side by side.
+namespace clips
+
+const SHEET_HELP: str = """
+    bun run clips sheet    in a film, after bun run render stills --entry lab/clip.ts --lab clip=<lib/name>: lays
+                           renders/clip_<n>_front.jpg and renders/clip_<n>_left.jpg on renders/clip_sheet_front.jpg and
+                           renders/clip_sheet_left.jpg, 8 in a row
+    """
+
+const COLUMNS: u64 = 8
+
+/// The number in `clip_12_front.jpg`.
+priv fn frame_number(name: str, view: str) -> Option<u64> {
+    let digits = (name.strip_prefix("clip_") ?? "").strip_suffix("_$view.jpg") ?? ""
+    if entries.is_digits(digits) { (try std.num.parse_u64(digits)).ok() } else { .None }
+}
+
+/// The middle half of the picture, where he stands, fitted into 320 by 360.
+priv fn tile(path: str) -> image.Image needs { std.sys.Fs } fails { canvas.Unusable } {
+    let whole = canvas.open(path)?
+    let (w, h) = (canvas.wide(whole), canvas.high(whole))
+    let own = canvas.crop(whole, canvas.Box { x0: w / 4, y0: 0, x1: 3 * w / 4, y1: h })
+    let (wide, high) = (canvas.wide(own).to_f64(), h.to_f64())
+    let scale = std.num.min(1.0, std.num.min(320.0 / wide, 360.0 / high))
+    canvas.scaled(own, std.num.max(1.0, js.round(wide * scale)).to_u64(), std.num.max(1.0, js.round(high * scale)).to_u64())?
+}
+
+/// Lays the frames of one view out; how many there are.
+priv fn lay(dir: str, view: str) -> u64 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { canvas.Unusable } {
+    let frames: Vec<(u64, str)> = []
+    for entry in std.sys.Fs.list(dir) ?? [] { if frame_number(entry.name, view) is .Some(n) { frames.push((n, js.path.join(dir, entry.name))) } }
+    if frames.is_empty() { return 0 }
+    frames.sort_by { (a: (u64, str), b: (u64, str)) -> std.Ordering => a.0.cmp(b.0) }
+    let first = tile(frames[0].1)?
+    let (w, h) = (canvas.wide(first), canvas.high(first))
+    let out = canvas.blank(w * COLUMNS, h * ((frames.len() + COLUMNS - 1) / COLUMNS), BLACK)
+    let labels: Vec<canvas.Label> = []
+    for i in 0..frames.len() {
+        let (x, y) = (i % COLUMNS * w, i / COLUMNS * h)
+        let one = tile(frames[i].1)?
+        // A frame of another size, left by an older render, is brought to the first one's.
+        if canvas.wide(one) != w || canvas.high(one) != h { one = canvas.scaled(one, w, h)? }
+        canvas.paste(mut out, one, x, y)
+        labels.push(canvas.Label { text: "${frames[i].0}", x: x + 6, y: y + 4, size: 12, color: YELLOW, edge: true })
+    }
+    let name = "clip_sheet_$view.jpg"
+    canvas.save(canvas.with_words(out, labels)?, js.path.join(dir, name))?
+    say("renders/$name: ${frames.len()} frames")
+    frames.len()
+}
+
+priv fn sheet(argv: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let (_, d) = begin(SHEET_HELP, [], .Some(0), argv)?
+    let dir = js.path.join(d.p.film, "renders")
+    let count: u64 = 0
+    for view in ["front", "left"] { count += lay(dir, view) catch { canvas.Unusable { why } => fail mocap.stop(why) } }
+    if count == 0 { fail mocap.stop("no clip frames in $dir: in a film, run bun run render stills --entry lab/clip.ts --lab clip=<lib/name> first") }
+    say("next: open renders/clip_sheet_front.jpg and renders/clip_sheet_left.jpg; judge the motion in the rendered clip too")
+    0
+}
+
+test "frames are told by their number" {
+    assert frame_number("clip_12_front.jpg", "front") == Option.Some(12) && frame_number("clip_12_left.jpg", "front").is_none()
+    assert frame_number("clip_sheet_front.jpg", "front").is_none() && frame_number("clip_x_front.jpg", "front").is_none()
+}

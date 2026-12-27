@@ -1,0 +1,118 @@
+/// `clips report`: the numbers of a sweep, ranked.
+namespace clips
+
+const REPORT_HELP: str = """
+    bun run clips report [mixamo|ual1|ual2] [options]    the faults of bun run clips measure sweep, for each check how many clips
+                                                         pass its limit and the worst ones (value, second, clip)
+
+      --top N                how many of each check (12)
+      --only clip1,clip2     these clips
+      --fights               keep weapons and fights, left out as the search does
+      --diff OLD.jsonl       after a change to the retarget: move the old sweep aside, sweep again, then list every clip whose
+                             numbers changed at all (an untouched clip measures exactly the same), each check's worst old>new
+
+    A fault of the retarget shows as a cluster: open one with bun run render stills --entry ../../packages/clip-catalog/mocap.ts
+    --lab lib=mixamo --lab clip=<clip> --lab from=<s-0.5> --lab to=<s+0.5>. Spins and jumps also rise on falls and flips: judge
+    those by eye.
+    """
+
+/// Each check with the value from which a clip is listed.
+const LIMITS: [(str, f64); 19] = [
+    ("not a number", 0.0), ("spin", 20.0), ("jump", 4.0), ("inside hand", 6.0), ("inside elbow", 6.0), ("inside knee", 6.0), ("inside foot", 6.0)
+    ("inside head in legs", 4.0), ("sink", 4.0), ("arm below the floor", 4.0), ("head below the floor", 4.0), ("float", 6.0)
+    ("direction error upper arm", 35.0), ("direction error forearm", 35.0), ("direction error thigh", 35.0), ("direction error shin", 35.0)
+    ("direction error head facing", 25.0), ("direction error chest", 25.0), ("neck turn", 80.0)
+]
+
+/// One measured fault: which body part, how much and when.
+priv struct Fault { part: str, value: f64, at: f64 }
+
+priv fn faults(row: std.json.Value, check: str) -> Vec<Fault> {
+    let out: Vec<Fault> = []
+    for (part, pair) in js.json.entries(js.json.get(row, "s")) {
+        if !part.starts_with(check) { continue }
+        let two = js.json.list(pair)
+        if two.len() == 2 { out.push(Fault { part, value: two[0].as_f64() ?? 0.0, at: two[1].as_f64() ?? 0.0 }) }
+    }
+    out
+}
+
+priv fn worst(row: std.json.Value, check: str) -> f64 {
+    let out = 0.0
+    for f in faults(row, check) { out = std.num.max(out, f.value) }
+    out
+}
+
+/// What changed since the sweep `old`.
+priv fn compared(rows: Vec<std.json.Value>, old: Map<str, std.json.Value>) -> str {
+    let out = ""
+    let same: u64 = 0
+    let changed: u64 = 0
+    for row in rows {
+        let name = js.json.text(row, "clip")
+        let .Some(before) = old.lookup(name) else { continue }
+        if std.json.encode(js.json.get(before, "s")) == std.json.encode(js.json.get(row, "s")) { same += 1; continue }
+        changed += 1
+        let moves = ["$check ${py.fixed(worst(before, check), 0)}>${py.fixed(worst(row, check), 0)}" for (check, _) in LIMITS if (worst(before, check) - worst(row, check)).abs() >= 1.0]
+        out.push("$name: ${if moves.is_empty() { "changes under 1 unit" } else { std.text.join(moves, ", ") }}\n")
+    }
+    "$out\n$same clips identical, $changed changed, ${rows.len() - same - changed} not in the old sweep\n"
+}
+
+/// The clips past each limit, worst first.
+priv fn ranked(rows: Vec<std.json.Value>, top: u64) -> str {
+    let out = ""
+    let bad: Set<str> = Set.new()
+    for (check, limit) in LIMITS {
+        let hits: Vec<(Fault, str)> = []
+        for row in rows { for f in faults(row, check) { if f.value > limit { hits.push((f.clone(), js.json.text(row, "clip"))) } } }
+        hits.sort_by { (a: (Fault, str), b: (Fault, str)) -> std.Ordering => if a.0.value > b.0.value { .Less } else if a.0.value < b.0.value { .Greater } else if a.0.at > b.0.at { .Less } else if a.0.at < b.0.at { .Greater } else { b.1.cmp(a.1) } }
+        let names: Set<str> = Set.new()
+        for h in hits { names.insert(h.1.clone()); bad.insert(h.1.clone()) }
+        out.push("\n$check > ${js.number(limit)}: ${names.len()} clips\n")
+        for i in 0..std.num.min(top, hits.len()) {
+            let (f, clip) = hits[i]
+            out.push("    ${js.text.pad_start(py.fixed(f.value, 1), 7)} at ${js.text.pad_start(py.fixed(f.at, 2), 5)}s  $clip  (${f.part})\n")
+        }
+    }
+    "$out\n${bad.len()} of ${rows.len()} clips past some limit\n"
+}
+
+priv fn report(argv: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let (g, d) = begin(REPORT_HELP, ["--top N", "--only CLIPS", "--fights", "--diff OLD"], .Some(1), argv)?
+    let lib = g.words.get_cloned(0) ?? "mixamo"
+    if !LIBRARIES.contains(lib) { fail mocap.stop("libraries are mixamo, ual1 and ual2; got $lib") }
+    let top = args.number("--top", g.value("--top") ?? "12", args.Range { min: 1.0, whole: true })?.to_u64()
+    let rows = mocap.read_rows(js.path.join(d.catalog(), "sweep_$lib.jsonl"))?.values()
+    if rows.is_empty() { fail mocap.stop("no sweep of $lib: in a film, run bun run clips measure sweep $lib first") }
+    if g.value("--only") is .Some(said) {
+        let names = said.split(",")
+        rows.retain { row => names.contains(js.json.text(row, "clip")) }
+        if rows.is_empty() { fail mocap.stop("--only matched no clip; use names from sweep_$lib.jsonl") }
+    }
+    if g.value("--diff") is .Some(path) {
+        let old = mocap.read_rows(path)?
+        if old.is_empty() { fail mocap.stop("no rows in $path: pass a saved sweep") }
+        std.sys.Stdio.write_out("${compared(rows, old)}next: look at the changed clips with bun run render stills --entry ../../packages/clip-catalog/mocap.ts\n")?
+        return 0
+    }
+    let own = if g.has("--fights") { [] } else { fights(d)? }
+    let lost = [row.clone() for row in rows if mocap.failed(row)]
+    rows.retain { row => !mocap.failed(row) && !entries.is_fight(js.json.text(row, "clip"), own) }
+    let out = "${rows.len()} clips, ${lost.len()} failed\n"
+    for row in lost { out.push("    ${js.json.text(row, "clip")}: ${js.json.text(row, "error")}\n") }
+    std.sys.Stdio.write_out("$out${ranked(rows, top)}next: look at the listed seconds with mocap.ts; the limits are hints for a review and limit nothing\n")?
+    if lost.is_empty() { 0 } else { 1 }
+}
+
+test "faults are ranked by check, and a second sweep is compared" {
+    let read = |text: str| -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
+    let rows = [read("{\"clip\":\"A\",\"s\":{\"spin l_arm\":[30.25,1.5],\"spin head\":[22,3]}}"), read("{\"clip\":\"B\",\"s\":{\"spin l_arm\":[90,0.5],\"sink\":[4,1]}}")]
+    let out = ranked(rows, 2)
+    assert out.contains("\nspin > 20: 2 clips\n       90.0 at  0.50s  B  (spin l_arm)\n       30.2 at  1.50s  A  (spin l_arm)\n\njump > 4: 0 clips\n")
+    assert out.contains("\nsink > 4: 0 clips\n") && out.ends_with("\n2 of 2 clips past some limit\n")
+    let old: Map<str, std.json.Value> = Map.new()
+    old.insert("A", rows[0].clone())
+    old.insert("B", read("{\"clip\":\"B\",\"s\":{\"spin l_arm\":[50,0.5],\"sink\":[4,1]}}"))
+    assert compared(rows, old) == "B: spin 50>90\n\n1 clips identical, 1 changed, 0 not in the old sweep\n"
+}

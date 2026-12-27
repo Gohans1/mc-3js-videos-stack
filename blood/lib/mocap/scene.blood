@@ -1,0 +1,88 @@
+/// Which clips act a scene out best, by Jev.
+namespace mocap
+
+/// How many clips get a yes or no of their own.
+const CHECKED: u64 = 5
+
+const CHANNELS: [(str, str); 7] = [
+    ("body", "body"), ("moves", "travel"), ("turns", "body turns"), ("gaze", "gaze"), ("handR", "right hand"), ("handL", "left hand"), ("tempo", "tempo")
+]
+
+/// What Jev reads of a clip: the note of the person who looked at it, else its name. `whole` adds the measured facts and
+/// when each posture, step, turn, gaze and hand position happens, about five times the tokens, so a free quota is spent
+/// five times sooner; the note alone ranked well enough. Postures corrected by eye stand in for the measured ones.
+pub fn Clip.described(c: Clip, whole: bool) -> str {
+    let about = c.text("desc")
+    let flaw = if c.flaw.is_empty() { "" } else { "flaw: ${c.flaw}" }
+    let head = if about.is_empty() {
+        let name = c.name()
+        if name.len() > 9 && name.byte(name.len() - 9) == '_' && is_hex(name[name.len() - 8..]) { name = name[..name.len() - 9].clone() }
+        "${name.replace("_", " ")} (not checked by eye)${if flaw.is_empty() { "" } else { " [$flaw]" }}"
+    } else {
+        let style = std.text.join(c.texts("style"), ", ")
+        "$about [mood: ${std.text.join(c.texts("mood"), ", ")}; touches: ${std.text.join(c.texts("prop"), ", ")}${if style.is_empty() { "" } else { "; acted: $style" }}${if flaw.is_empty() { "" } else { "; $flaw" }}]"
+    }
+    if !whole { return head }
+    let turn = c.num("turn")
+    let out: Vec<str> = [
+        head
+        "${c.said("dur")} s; starts ${c.text("start")}, ends ${c.text("end")}; ends ${c.said("reach")} m from the start, facing ${js.number(turn.abs())} deg ${if turn > 0.0 { "left" } else { "right" }} of his first facing; ${if c.loops() { "loops seamlessly" } else { "does not loop" }}"
+    ]
+    let line = js.json.get(c.row, "tl")
+    for (key, name) in CHANNELS {
+        if key == "body" && c.corrected { out.push("body (checked by eye): ${std.text.join(c.seq, " > ")}"); continue }
+        let steps: Vec<str> = []
+        for step in js.json.list(js.json.get(line, key)) {
+            let parts = js.json.list(step)
+            if parts.len() == 3 { steps.push("${js.json.shown(parts[0])}-${js.json.shown(parts[1])} s ${js.json.shown(parts[2])}") }
+        }
+        if !steps.is_empty() { out.push("$name: ${std.text.join(steps, "; ")}") }
+    }
+    std.text.join(out, " | ")
+}
+
+priv fn is_hex(text: str) -> bool {
+    for i in 0..text.len() { if !"0123456789abcdef".contains(text[i..i + 1]) { return false } }
+    true
+}
+
+priv fn question(scene: str) -> jev.Question {
+    jev.Question {
+        vote: "A scene to act out: $scene", pick: "Which motion clip acts this scene out best?", wish: scene.clone(), wish_name: "scene", item: "clip"
+        fits_ask: "Does `clip_#` show a person doing what `scene` describes?", yes: "The clip's movement is the scene's action, as a viewer would read it"
+        no: "The clip shows a different action, or only part of it", keep: 20
+    }
+}
+
+/// The clips with votes, best first, and what to know about the answer.
+priv fn ranked(j: jev.Jev, scene: str, hits: Vec<Hit>, whole: bool, most: u64, mut notes: Vec<str>) -> Vec<Hit>
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks, web.Net } fails { jev.Stopped }
+{
+    let rows = j.judge(question(scene), [h.clip.described(whole) for h in hits], std.num.min(most, CHECKED))?
+    let out: Vec<Hit> = [Hit { clip: hits[row.at].clip.clone(), score: hits[row.at].score, share: .Some(row.share), fit: row.fit } for row in rows]
+    let best: Option<u64> = .None
+    for i in 0..out.len() { if out[i].fit is .Some(fit) { if fit > (if best is .Some(b) { out[b].fit ?? -1.0 } else { -1.0 }) { best = .Some(i) } } }
+    let .Some(at) = best else { return out }
+    let fit = out[at].fit ?? 0.0
+    let cost = if j.spent() > 0.0 { ", cost $$${py.fixed(j.spent(), 4)}" } else { "" }
+    notes.push("Jev via ${j.used()}$cost; rank = Choice probability, fits = its own yes/no")
+    if (out[0].fit ?? 0.0) < jev.FIT_YES && fit >= jev.FIT_YES {
+        let own = out.remove(at)
+        out.insert(0, own)
+    }
+    if fit < jev.FIT_NO {
+        notes.push("Jev: no shown clip fits (best ${py.fixed(fit, 2)}): the vault may have nothing for this scene")
+    } else if fit < jev.FIT_YES {
+        notes.push("Jev: unsure any shown clip fits (best ${py.fixed(fit, 2)}): see the top few before using one; if none acts it out, ${entries.MAKE_MOVE}")
+    }
+    out
+}
+
+test "Jev reads the note, or the name when nobody looked" {
+    let row = std.json.Value.parse("{\"dur\":2,\"start\":\"stand\",\"end\":\"kneel\",\"reach\":0.1,\"turn\":-20,\"loop\":[90,1],\"desc\":\"kneels down\",\"mood\":[\"sad\"],\"prop\":[\"floor\"],\"tl\":{\"body\":[[0,1,\"stand\"]],\"gaze\":[[0,2,\"down\"]]}}")?
+    let c = Clip { id: "mixamo/Kneel_Down_0a1b2c3d", row, seq: ["stand", "kneel"], corrected: true }
+    assert c.described(false) == "kneels down [mood: sad; touches: floor]"
+    assert c.described(true) == "kneels down [mood: sad; touches: floor] | 2 s; starts stand, ends kneel; ends 0.1 m from the start, facing 20 deg right of his first facing; does not loop | body (checked by eye): stand > kneel | gaze: 0-2 s down"
+    let plain = Clip { id: "mixamo/Kneel_Down_0a1b2c3d", row: std.json.Value.Null, seq: [], flaw: "slides" }
+    assert plain.described(false) == "Kneel Down (not checked by eye) [flaw: slides]"
+}

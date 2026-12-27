@@ -1,0 +1,231 @@
+/// `clips review`: pages of contact sheets for the eye, and the notes that come back.
+namespace clips
+
+const PER_PAGE: u64 = 8
+const TILE_W: u64 = 640
+const TILE_H: u64 = 360
+const WHITE: canvas.Color = canvas.Color { r: 255, g: 255, b: 255 }
+const YELLOW: canvas.Color = canvas.Color { r: 255, g: 255, b: 0 }
+const BLACK: canvas.Color = canvas.Color { r: 0, g: 0, b: 0 }
+
+const MOODS: str = "angry bored calm confused curious drunk excited happy nervous neutral pain playful proud relieved sad scared sick surprised thinking tired"
+const PROPS: str = "bed book box button chair door floor ladder ledge lever none object paper person phone screen table wall"
+const STYLES: str = "athletic cartoonish dance feminine game natural pose theatrical"
+
+const REVIEW_HELP: str = """
+    bun run clips review [options]    checking every tag by eye: each clip's sheet (bun run clips measure sheets) captioned with its
+                                      tags, 8 on a page, in vault/motion/catalog/review_pages, with pages.json: the clips of each page
+
+      (no option)                     makes the pages of the clips nobody has looked at
+      --missing desc|mood|prop|style|flaw
+                                      pages of reviewed clips without that field, captioned with their notes (for a field added later)
+      --page N --notes notes.json     takes the notes of page N, from 0: {"1": {"desc": ...}, ..., "8": {...}}, every slot of it;
+                                      without --notes they come from stdin
+      --fix mixamo/X '{"seq": ["stand"], "start": "stand"}'
+                                      merges corrections into one clip's notes
+
+    A note:
+      desc   what he does on screen, plain English, in order, with the words a scene would be searched by ("stands, kneels on his
+             right knee, sweeps both hands over the floor, stands back up")
+      mood   1-3, how it reads: $MOODS
+      prop   1-2, what the move implies he touches or faces: $PROPS
+      style  1-2, how it is acted, so a film can keep one tone: $STYLES
+      flaw   what looks wrong, if anything ("right hand passes through his head at the end")
+      any measured field that is wrong, with its right value ("seq": ["stand", "kneel"], "end": "kneel")
+    Descriptions are free; the fixed words help the search and never limit a film's acting. Eight sampled seconds can miss a move:
+    look at lab/clip.ts when in doubt. Do not make new pages in the middle of a review.
+    """
+
+priv fn review_file(d: Desk) -> str { js.path.join(d.catalog(), "review.json") }
+priv fn pages_dir(d: Desk) -> str { js.path.join(d.catalog(), "review_pages") }
+
+/// The object in a JSON file; empty when there is no file.
+priv fn object_in(path: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    if !(std.sys.Fs.exists(path) ?? false) { return std.json.object().finish() }
+    let text = files.read(path) catch { _ => fail mocap.stop("$path cannot be read") }
+    object_of(text, path)?
+}
+
+priv fn object_of(text: str, from: str) -> std.json.Value fails { args.Halt } {
+    let v = std.json.Value.parse(text.strip_prefix("\u{feff}") ?? text) catch { bad => fail mocap.stop("$from is not valid JSON: ${bad.format()}") }
+    if v.is_object() { v } else { fail mocap.stop("$from must hold a JSON object") }
+}
+
+/// The measured rows by clip.
+priv fn by_clip(d: Desk) -> Map<str, std.json.Value> needs { std.sys.Fs } fails { args.Halt } {
+    let out: Map<str, std.json.Value> = Map.new()
+    for row in measured(d)? { if !mocap.failed(row) { out.insert(js.json.text(row, "ref"), row.clone()) } }
+    out
+}
+
+priv fn kind_of(v: std.json.Value) -> str {
+    match v { .Null => "null", .Bool(_) => "true or false", .Number(_) => "a number", .Str(_) => "text", .List { .. } => "an array", .Object { .. } => "an object" }
+}
+
+priv fn posture_words() -> Vec<str> { [own.clone() for own in mocap.POSTURES] }
+
+/// What is wrong with `note` for the clip measured as `row`, or `""`.
+priv fn trouble(note: std.json.Value, row: std.json.Value) -> str {
+    if !note.is_object() { return "a note must be a JSON object" }
+    for (key, value) in js.json.entries(note) {
+        let words = match key { "mood" => MOODS, "prop" => PROPS, "style" => STYLES, _ => "" }
+        if !words.is_empty() {
+            let known: Vec<str> = [word.clone() for word in words.split(" ")]
+            let said = js.json.strs(value)
+            if !(value is .List { .. }) || said.len() != js.json.list(value).len() || !said.all({ word => known.contains(word) }) { return "$key must be an array from: $words" }
+            continue
+        }
+        if key == "desc" || key == "flaw" {
+            if !(value is .Str(_)) { return "$key must be text" }
+            continue
+        }
+        if key == "ref" || key == "error" || !js.json.has(row, key) { return "unknown or protected field $key" }
+        let own = kind_of(js.json.get(row, key))
+        if kind_of(value) != own { return "$key must be $own, as it was measured" }
+        if key == "start" || key == "end" || key == "seq" {
+            let said = if key == "seq" { js.json.strs(value) } else { [js.json.shown(value)] }
+            let count = if key == "seq" { js.json.list(value).len() } else { 1 }
+            let known = posture_words()
+            if said.len() != count || !said.all({ word => known.contains(word) }) { return "$key takes postures: ${std.text.join(known, " ")}" }
+        }
+    }
+    ""
+}
+
+/// A page's note must describe the clip whole.
+priv fn is_whole(note: std.json.Value) -> bool {
+    if js.json.text(note, "desc").is_empty() { return false }
+    for key in ["mood", "prop", "style"] { if js.json.strs(js.json.get(note, key)).is_empty() { return false } }
+    true
+}
+
+priv fn merged(old: std.json.Value, change: std.json.Value) -> std.json.Value {
+    let out = old.clone()
+    for (key, value) in js.json.entries(change) { out = js.json.set(out, key, value) }
+    out
+}
+
+/// The notes with `changes` merged in, or why one of them cannot be taken.
+priv fn noted(notes: std.json.Value, rows: Map<str, std.json.Value>, changes: Vec<(str, std.json.Value)>, whole: bool) -> std.json.Value fails { args.Halt } {
+    let out = notes.clone()
+    for (clip, change) in changes {
+        let .Some(row) = rows.lookup(clip) else { fail mocap.stop("unknown clip $clip; use one of the catalogue. Nothing was saved") }
+        let why = trouble(change, row)
+        let own = merged(js.json.get(out, clip), change)
+        if why.is_empty() && whole && !is_whole(own) { why = "it needs desc, mood, prop and style" }
+        if !why.is_empty() { fail mocap.stop("$clip: $why. Nothing was saved") }
+        out = js.json.set(out, clip, own)
+    }
+    out
+}
+
+priv fn save(d: Desk, notes: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    files.write(review_file(d), py.dumps(notes, py.Json { indent: 1, sort_keys: true }) ?? "{}")?
+}
+
+priv fn sheet_of(d: Desk, clip: str) -> str { js.path.join(d.catalog(), "sheets/${clip.replace("/", "__")}.jpg") }
+
+/// The lines above a clip on a page: its tags, or with `notes` what was written about it.
+priv fn caption(row: std.json.Value, notes: Option<str>) -> Vec<str> {
+    let first = "${js.json.text(row, "ref")}  ${s(row, "dur")}s"
+    if notes is .Some(text) {
+        let head = js.text.take(text, 84)
+        return [first, head.clone(), js.text.take(text[head.len()..], 84)]
+    }
+    let postures = std.text.join(js.json.strs(js.json.get(row, "seq")), " > ")
+    [first, "[$postures]  ${js.json.text(row, "start")} -> ${js.json.text(row, "end")}  reach ${s(row, "reach")} m  turn ${s(row, "turn")}  ${mocap.held(row)}"]
+}
+
+/// One page: two columns of sheets, each under its caption.
+priv fn page(d: Desk, clips: Vec<str>, rows: Map<str, std.json.Value>, notes: Option<std.json.Value>, to: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { canvas.Unusable }
+{
+    let head: u64 = if notes.is_some() { 58 } else { 40 }
+    let out = canvas.blank(2 * TILE_W, (clips.len() + 1) / 2 * (TILE_H + head), BLACK)
+    let labels: Vec<canvas.Label> = []
+    for k in 0..clips.len() {
+        let (x, y) = (k % 2 * TILE_W, k / 2 * (TILE_H + head))
+        canvas.paste(mut out, canvas.scaled(canvas.open(sheet_of(d, clips[k]))?, TILE_W, TILE_H)?, x, y + head)
+        let said: Option<str> = if notes is .Some(all) { .Some(js.json.text(js.json.get(all, clips[k]), "desc")) } else { .None }
+        let lines = caption(rows.lookup(clips[k]) ?? std.json.Value.Null, said)
+        for i in 0..lines.len() {
+            let text = if i == 0 { "${k + 1}. ${lines[0]}" } else { lines[i].clone() }
+            if !text.is_empty() { labels.push(canvas.Label { text: canvas.fitted(text, 13, TILE_W - 8), x: x + 4, y: y + 2 + 18 * i, size: 13, color: if i == 0 { WHITE } else { YELLOW } }) }
+        }
+    }
+    canvas.save(canvas.with_words(out, labels)?, to)?
+}
+
+/// Makes the pages: clips nobody has looked at, or with `missing` those whose notes lack that field.
+priv fn make_pages(d: Desk, missing: Option<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let rows = by_clip(d)?
+    let notes = object_in(review_file(d))?
+    let ready: Vec<str> = []
+    let absent: Vec<str> = []
+    for clip in rows.keys() {
+        let own = js.json.get(notes, clip)
+        let wanted = if missing is .Some(field) { !own.is_null() && !js.json.has(own, field) } else { own.is_null() }
+        if !wanted { continue }
+        if std.sys.Fs.exists(sheet_of(d, clip)) ?? false { ready.push(clip.clone()) } else { absent.push(clip.clone()) }
+    }
+    if !absent.is_empty() {
+        if ready.is_empty() { fail mocap.stop("${absent.len()} clips need sheets: in a film, run bun run clips measure sheets first (first: ${absent[0]})") }
+        say("${absent.len()} clips still lack sheets; these pages hold the others. Later: bun run clips measure sheets")
+    }
+    let dir = pages_dir(d)
+    std.sys.Fs.make_dir_all(dir)?
+    let book: Vec<(str, std.json.Value)> = []
+    let from: u64 = 0
+    while from < ready.len() {
+        let some = [ready[i].clone() for i in from..std.num.min(from + PER_PAGE, ready.len())]
+        let n = from / PER_PAGE
+        let file = js.path.join(dir, "page_${js.text.pad_start("$n", 3).replace(" ", "0")}.jpg")
+        let captions: Option<std.json.Value> = if missing.is_some() { .Some(notes.clone()) } else { .None }
+        page(d, some, rows, captions, file) catch { canvas.Unusable { why } => fail mocap.stop("page $n: $why") }
+        book.push(("$n", js.json.of(some)))
+        from += PER_PAGE
+    }
+    let count = book.len()
+    files.write(js.path.join(dir, "pages.json"), py.dumps(py.object(book), py.Json { indent: 1 }) ?? "{}")?
+    say("${ready.len()} clips to review on $count pages in $dir")
+    say("next: open the pages listed in pages.json; hand in a page with bun run clips review --page N --notes notes.json")
+}
+
+/// The notes of page `n` for its `clips`, one for every slot.
+priv fn slots(notes: std.json.Value, n: u64, clips: Vec<str>) -> Vec<(str, std.json.Value)> fails { args.Halt } {
+    let out: Vec<(str, std.json.Value)> = []
+    for i in 0..clips.len() { if js.json.has(notes, "${i + 1}") { out.push((clips[i].clone(), js.json.get(notes, "${i + 1}"))) } }
+    if out.len() != clips.len() || js.json.entries(notes).len() != clips.len() { fail mocap.stop("page $n: the notes must hold exactly the slots 1..${clips.len()}") }
+    out
+}
+
+priv fn review(argv: Vec<str>) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let (g, d) = begin(REVIEW_HELP, ["--page N", "--notes FILE", "--missing FIELD", "--fix CLIP"], .Some(1), argv)?
+    if [flag.clone() for flag in ["--page", "--missing", "--fix"] if g.has(flag)].len() > 1 { fail mocap.stop("--page, --missing and --fix do not go together") }
+    if g.has("--notes") && !g.has("--page") { fail mocap.stop("--notes needs --page N") }
+    if g.has("--fix") != (g.words.len() == 1) { fail mocap.stop("--fix takes a clip and its corrections: --fix mixamo/X '{\"end\": \"kneel\"}'") }
+    if g.value("--fix") is .Some(clip) {
+        let change = object_of(g.words[0], "the correction")?
+        save(d, noted(object_in(review_file(d))?, by_clip(d)?, [(clip.clone(), change)], false)?)?
+        say("$clip: corrections saved\nnext: look at it with bun run render stills --entry lab/clip.ts --lab clip=$clip")
+        return 0
+    }
+    let .Some(said) = g.value("--page") else {
+        if g.value("--missing") is .Some(field) { if !["desc", "mood", "prop", "style", "flaw"].any({ own => own == field }) { fail mocap.stop("--missing is desc, mood, prop, style or flaw; got $field") } }
+        make_pages(d, g.value("--missing"))?
+        return 0
+    }
+    let n = args.number("--page", said, args.Range { min: 0.0, whole: true })?.to_u64()
+    let clips = js.json.strs(js.json.get(object_in(js.path.join(pages_dir(d), "pages.json"))?, "$n"))
+    if clips.is_empty() { fail mocap.stop("there is no page $n in ${pages_dir(d)}\\pages.json: make the pages with bun run clips review") }
+    let notes = if g.value("--notes") is .Some(path) {
+        if !(std.sys.Fs.exists(path) ?? false) { fail mocap.stop("$path does not exist") }
+        object_in(path)?
+    } else { object_of(from_stdin()?, "stdin")? }
+    let all = noted(object_in(review_file(d))?, by_clip(d)?, slots(notes, n, clips)?, true)?
+    save(d, all)?
+    say("page $n: ${clips.len()} clips noted; ${js.json.entries(all).len()} reviewed\nnext: the next page of pages.json; make new pages only when this book is done")
+    0
+}

@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { bloodProgram } from "../live-studio/src/blood-program.mjs";
 
-const JEV = fileURLToPath(new URL("./jev.py", import.meta.url));
 const NO_REQUEST_EXIT = 78;
 const CHARGE_THRESHOLD_EXIT = 79;
 
@@ -53,32 +52,31 @@ const jevAsk = (state: unknown, questions: Record<string, unknown>, options: Jev
       fail(new Error("Jev run stopped after 180 seconds."));
       return;
     }
-    const pythonBin = process.env.MC_PYTHON || (process.platform === "win32" ? "python" : "python3");
-    const py = spawn(pythonBin, [JEV], { stdio: ["pipe", "pipe", "pipe"] });
+    const jev = spawn(bloodProgram("clips"), ["jev"], { stdio: ["pipe", "pipe", "pipe"] });
     const timer = setTimeout(() => {
-      py.kill();
+      jev.kill();
       fail(new Error("Jev stopped after 180 seconds; try again."));
     }, remaining);
     let out = "",
       err = "";
-    py.stdout.on("data", (d) => (out += d));
-    py.stderr.on("data", (d) => (err += d));
-    py.on("error", (e) => {
+    jev.stdout.on("data", (d) => (out += d));
+    jev.stderr.on("data", (d) => (err += d));
+    jev.on("error", (e) => {
       clearTimeout(timer);
       fail(
         (e as NodeJS.ErrnoException).code === "ENOENT"
           ? new JevRunError(
-              "Python was not found. Install Python or add it to PATH, then restart Studio or your terminal.",
+              "The clips program is not built. Run ./mc.cmd build in the repository, then try again.",
               "not-started",
             )
           : new JevRunError(
-              "Studio could not start Python. Check your Python installation and try again.",
+              "Studio could not start the clips program. Build it again with ./mc.cmd build.",
               "not-started",
               { cause: e },
             ),
       );
     });
-    py.on("close", (code) => {
+    jev.on("close", (code) => {
       clearTimeout(timer);
       const lines = err.split(/\r?\n/).filter((l) => l.trim());
       const said = lines.filter((l) => !jevNotes.has(l));
@@ -101,11 +99,11 @@ const jevAsk = (state: unknown, questions: Record<string, unknown>, options: Jev
         fail(new Error("Jev returned an unreadable response. Try again."));
       }
     });
-    py.stdin.on("error", (e) => {
+    jev.stdin.on("error", (e) => {
       clearTimeout(timer);
       fail(e);
     });
-    py.stdin.end(
+    jev.stdin.end(
       JSON.stringify({
         state,
         questions,

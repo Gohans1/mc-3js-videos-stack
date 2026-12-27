@@ -317,12 +317,12 @@ priv fn note_clips(mut h: Hunt, s: Scope) {
 
 /// The answer to a search by words, or by Jev.
 pub fn search_words(d: Desk, s: Scope, move found: entries.Found) -> str
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks, web.Net } {
     let h = Hunt { f: found }
     let all = h.f.matches.len()
     if s.offset > 0 && s.offset >= all { return s.told(past_the_end(s.offset, all)) }
-    let jev = s.asked.has("--jev")
-    if jev { ask_judge(mut h, d, s) }
+    let judged = s.asked.has("--jev")
+    if judged { ask_judge(mut h, d, s) }
     if !h.judged { take_words(mut h, d, s) }
     note_words(mut h, s)
     let shown = [row.1.clone() for row in h.shown]
@@ -335,7 +335,7 @@ pub fn search_words(d: Desk, s: Scope, move found: entries.Found) -> str
         h.next.push("one in full (settings, a line to paste, how to see it): bun run find --show <id>")
     }
     if shown.any({ x => x.takes.len() > 1 }) { h.next.push("(N takes): the id shown plays as is; --show <id> names every take, to vary a sound that repeats.") }
-    if !jev && all > 1 {
+    if !judged && all > 1 {
         let filters = filters_for(s.asked, h.f.hits, all, true)
         if !filters.is_empty() { h.next.push("narrow these $all: ${std.text.join(filters, " | ")}  (a filter named alone, e.g. --license, says what its values mean)") }
     }

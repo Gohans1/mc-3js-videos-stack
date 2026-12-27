@@ -17,7 +17,7 @@ priv struct Stock {
 priv fn stock(v: vault.Vault, p: entries.Place, list: str) -> Stock needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { entries.Broken } {
     let made = entries.presets(p)?
     let d = Desk {
-        p: entries.Place { root: p.root.clone(), local: p.local.clone(), film: p.film.clone() }, python: python(v)?, lanes: lanes(p)?, fights: entries.fight_words(p)?
+        p: entries.Place { root: p.root.clone(), local: p.local.clone(), film: p.film.clone() }, v: v.clone(), lanes: lanes(p)?, fights: entries.fight_words(p)?
         eases: [x.id.clone() for x in made.entries if x.kind == "transition-ease"]
         curves: [x.id.clone() for x in made.entries if x.kind == "anim-curve"]
         title_eases: made.title_eases.clone()
@@ -147,7 +147,7 @@ priv fn starred(s: Stock, a: Asked, option: str, asked: Vec<str>, wants: Wants, 
 
 /// Clips by the body, or by Jev within one `mocap/` category.
 priv fn clips_by_body(s: Stock, a: Asked, asked: Vec<str>, sources: Vec<str>, n: u64, list: str, dur: Option<Span>, k: Option<entries.Kinds>, in_category: Vec<str>) -> str
-    needs { std.sys.Process } fails { args.Halt } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks, web.Net } fails { args.Halt } {
     let body = a.body()
     let all = std.text.join(body, " ")
     let clips = s.marked(clips_of(s.base), false)
@@ -272,7 +272,7 @@ priv fn by_meaning(v: vault.Vault, d: Desk, s: Scope, words: Vec<entries.Entry>)
 
 /// The answer to a search that has words, once its filters are applied.
 priv fn searched(v: vault.Vault, d: Desk, mut s: Scope) -> str
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks, web.Net } fails { args.Halt } {
     let json = s.asked.has("--json")
     let is_semantic = s.asked.has("--semantic")
     if is_semantic {
@@ -312,7 +312,7 @@ priv fn searched(v: vault.Vault, d: Desk, mut s: Scope) -> str
 
 /// What the command prints.
 priv fn answer(argv: Vec<str>) -> str
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks, web.Net } fails { args.Halt } {
     if wants_help(argv) { return HELP.clone() }
     let (v, p) = place()?
     let lists = entries.star_lists(p)

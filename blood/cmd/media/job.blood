@@ -14,9 +14,6 @@ priv struct Job {
 
 pub struct Ran { folder: str, status: str, report: Doc }
 
-/// How often the end, the deadline and Ctrl-C are looked at.
-const LOOK_NS: u64 = 100000000
-
 priv fn Ran.names(r: Ran) -> Vec<str> { js.json.strs(js.json.get(r.report.v, "artifacts")) }
 
 /// The exit code of a command that is only this run.
@@ -43,7 +40,7 @@ priv fn run_job(job: Job) -> Ran needs { std.sys.Clock, std.sys.Env, std.sys.Fs,
     ])
     report.save(file)?
     let status = try {
-        let (code, stopped) = watched(job, folder)?
+        let proc.Watched { code, stopped } = watched(job, folder)?
         report.set("exitCode", if code is .Some(c) { num(c.to_f64()) } else { .Null })
         stopped ?? (if code == Option.Some(0) { "completed" } else { "failed" })
     } catch { std.sys.IoError { kind, path } => { report.set("error", .Str("$path: ${kind.message()}")); "failed" } }
@@ -56,28 +53,14 @@ priv fn run_job(job: Job) -> Ran needs { std.sys.Clock, std.sys.Env, std.sys.Fs,
     Ran { folder, status, report }
 }
 
-/// Its exit code, and why it was ended when it did not end itself.
-priv fn watched(job: Job, folder: str) -> (Option<u8>, Option<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Signals } fails { std.sys.IoError } {
+priv fn watched(job: Job, folder: str) -> proc.Watched needs { std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Signals } fails { std.sys.IoError } {
     let log = std.sys.Stream.File { path: js.path.resolve(folder, "process.log"), append: true }
     let cmd = std.sys.command(job.command[0])
     cmd.args = job.command[1..].to_vec()
     cmd.env = .Some(env_of(job, folder)?)
     cmd.stdout = if job.stdout_file is .Some(name) { .File { path: js.path.resolve(folder, name) } } else { log.clone() }
-    cmd.stderr = log.clone()
-    let interrupts = std.sys.Signals.open([std.sys.Signal.Int])?
-    defer { std.sys.Signals.close(move interrupts) ?? () }
-    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: cmd.stdout.clone(), stderr: log, own_group: true, reset_sigpipe: false })?
-    let until = std.sys.Clock.now() + (job.minutes * 60e9).to_u64()
-    let stopped: Option<str> = .None
-    loop {
-        let ended = child.wait_within(LOOK_NS) catch { std.sys.IoError { kind, path } => { child.abort(); fail std.sys.IoError { kind, path } } }
-        if ended is .Some(exit) {
-            let _ = child.close() ?? return (.None, stopped)
-            return (.Some(proc.exit_code(exit)), stopped)
-        }
-        if (std.sys.Signals.try_recv(interrupts) ?? .None) is .Some(_) { stopped = .Some("interrupted") } else if std.sys.Clock.now() > until { stopped = .Some("timed_out") }
-        if stopped.is_some() { child.abort(); return (.None, stopped) }
-    }
+    cmd.stderr = log
+    proc.watch(cmd, job.minutes * 60.0)?
 }
 
 priv fn env_of(job: Job, folder: str) -> Vec<str> needs { std.sys.Env } fails { std.sys.IoError } {

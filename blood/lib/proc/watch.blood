@@ -1,0 +1,30 @@
+/// A long job without a console: it ends by itself, at its deadline or at Ctrl-C.
+namespace proc
+
+/// How often the end, the deadline and Ctrl-C are looked at.
+const LOOK_NS: u64 = 100000000
+
+pub struct Watched {
+    /// `None` when it was stopped.
+    code: Option<u8>
+    /// `interrupted` or `timed_out`.
+    stopped: Option<str> = .None
+}
+
+/// Runs `cmd`, whose output goes where its `stdout` and `stderr` say, for `seconds` at most. What it started ends with it.
+pub fn watch(cmd: std.sys.Command, seconds: f64) -> Watched needs { std.sys.Clock, std.sys.Process, std.sys.Signals } fails { std.sys.IoError } {
+    let interrupts = std.sys.Signals.open([std.sys.Signal.Int])?
+    defer { std.sys.Signals.close(move interrupts) ?? () }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: cmd.stdout.clone(), stderr: cmd.stderr.clone(), own_group: true, reset_sigpipe: false })?
+    let until = std.sys.Clock.now() + (seconds * 1e9).to_u64()
+    loop {
+        let ended = child.wait_within(LOOK_NS) catch { std.sys.IoError { kind, path } => { child.abort(); fail std.sys.IoError { kind, path } } }
+        if ended is .Some(exit) {
+            let _ = child.close() ?? return Watched { code: .None }
+            return Watched { code: .Some(exit_code(exit)) }
+        }
+        let stopped: Option<str> = .None
+        if (std.sys.Signals.try_recv(interrupts) ?? .None) is .Some(_) { stopped = .Some("interrupted") } else if std.sys.Clock.now() > until { stopped = .Some("timed_out") }
+        if stopped.is_some() { child.abort(); return Watched { code: .None, stopped } }
+    }
+}
