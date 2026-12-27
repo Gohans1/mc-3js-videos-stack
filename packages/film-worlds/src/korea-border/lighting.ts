@@ -38,7 +38,7 @@ const LOOKS = {
     night: { sky: "night", strength: 0.02, exposure: 2.3, haze: { colour: "#2a3238", density: 0.001 } },
   },
   yalu: {
-    day: { sky: "sunset", strength: 0.52, exposure: 0.86, sun: { az: -155, irradiance: 3.8, colour: [1, 0.64, 0.38] }, haze: { colour: "#c6a68e", density: 0.0014 } },
+    day: { sky: "morning", strength: 1.6, exposure: 1.6, sun: { az: -32, irradiance: 7, colour: [1, 0.87, 0.7] }, haze: { colour: "#a6b2bd", density: 0.0006 } },
     sunset: { sky: "sunset", strength: 0.46, exposure: 1, sun: { az: -150, irradiance: 3.3, colour: [1, 0.46, 0.22] }, haze: { colour: "#b47f66", density: 0.0018 } },
     night: { sky: "night", strength: 0.022, exposure: 2.5, haze: { colour: "#2a3238", density: 0.0012 } },
   },

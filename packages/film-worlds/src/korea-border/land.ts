@@ -6,6 +6,7 @@ import * as THREE from "three";
 import type { Daylight, SkyLight, Stage } from "./area";
 import { worldUrl } from "./url";
 
+export type Range = readonly [number, number];
 export type Height = (x: number, z: number) => number;
 
 const SOILS = {
@@ -107,7 +108,7 @@ export interface LandOptions {
   cropAt?: (x: number, z: number) => readonly [amount: number, rows: number, tone: number];
   wetAt?: (x: number, z: number, y: number) => number;
   extent: readonly [x0: number, x1: number, z0: number, z1: number];
-  focus: { x: readonly [number, number]; z: readonly [number, number] };
+  focus: { x: readonly Range[]; z: readonly Range[] };
   fine?: number;
   growth?: number;
   live: { centre: readonly [number, number, number]; radius: number };
@@ -121,8 +122,8 @@ const HOOK = "korea-land";
 export async function land(stage: Stage, o: LandOptions): Promise<LandShade> {
   const [x0, x1, z0, z1] = o.extent;
   const [fine, growth] = [o.fine ?? 0.45, o.growth ?? 0.028];
-  const xs = axisSteps(x0, x1, [o.focus.x], fine, growth);
-  const zs = axisSteps(z0, z1, [o.focus.z], fine, growth);
+  const xs = axisSteps(x0, x1, o.focus.x, fine, growth);
+  const zs = axisSteps(z0, z1, o.focus.z, fine, growth);
   const geometry = tensorGrid(xs, zs, o.heightAt);
   geometry.computeVertexNormals();
   const [p, n] = [geometry.getAttribute("position"), geometry.getAttribute("normal")];

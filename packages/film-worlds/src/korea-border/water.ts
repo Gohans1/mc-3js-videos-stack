@@ -1,19 +1,21 @@
 import { addMaterialHook } from "film-stage/material-hooks";
 import { axisSteps, tensorGrid } from "film-stage/nature";
 import * as THREE from "three";
+import { Reflector } from "three/addons/objects/Reflector.js";
 
 import type { Stage } from "./area";
-import type { Height } from "./land";
+import type { Height, Range } from "./land";
 
 export interface RiverOptions {
   heightAt: Height;
   level: number;
   extent: readonly [x0: number, x1: number, z0: number, z1: number];
-  focus: { x: readonly [number, number]; z: readonly [number, number] };
+  focus: { x: readonly Range[]; z: readonly Range[] };
   flow: readonly [x: number, z: number];
   silt: string;
   murk?: number;
   chop?: number;
+  mirror?: boolean;
 }
 
 const PARS = `
@@ -46,24 +48,35 @@ vec2 riverSlope(vec2 p, float size) {
   return along * s.x + across * s.y;
 }`;
 
+const MIRROR = `
+{ vec2 waves = riverNormal.xz;
+  vec4 plane = uMirrorAt * vec4(vRiver.x, -vRiver.z, 0.0, 1.0);
+  vec2 at = plane.xy / plane.w + waves * vec2(0.05, 0.16);
+  float smear = 0.004 + 0.012 * smoothstep(0.0, 1.5, length(fwidth(vRiver.xz)));
+  vec3 seenIn = vec3(0.0);
+  for (int i = -3; i <= 3; i++) seenIn += min(texture2D(uMirror, clamp(at + vec2(0.0, float(i) * smear), 0.001, 0.999)).rgb, vec3(12.0));
+  float facing = clamp(dot(normalize(cameraPosition - vRiver), normalize(vec3(waves.x, 1.0, waves.y))), 0.0, 1.0);
+  reflectedLight.indirectSpecular = seenIn / 7.0 * (0.02 + 0.98 * pow(1.0 - facing, 5.0)) * (1.0 - riverFoam); }`;
+
 export function river(stage: Stage, o: RiverOptions) {
   const [x0, x1, z0, z1] = o.extent;
-  const geometry = tensorGrid(axisSteps(x0, x1, [o.focus.x], 0.8, 0.03), axisSteps(z0, z1, [o.focus.z], 0.6, 0.03), () => o.level);
+  const geometry = tensorGrid(axisSteps(x0, x1, o.focus.x, 0.8, 0.03), axisSteps(z0, z1, o.focus.z, 0.6, 0.03), () => o.level);
   const p = geometry.getAttribute("position");
   geometry.setAttribute("aDepth", new THREE.BufferAttribute(Float32Array.from({ length: p.count }, (_, i) => o.level - o.heightAt(p.getX(i), p.getZ(i))), 1));
   geometry.computeVertexNormals();
   const time = { value: 0 };
+  const glass = o.mirror ? new Reflector(new THREE.PlaneGeometry(1, 1), { textureWidth: 1600, textureHeight: 900, clipBias: 0.002 }) : undefined;
   const material = new THREE.MeshPhysicalMaterial({ name: "river", roughness: 0.05, metalness: 0, ior: 1.33, transparent: true, depthWrite: false });
   addMaterialHook(material, {
     id: "korea-river",
-    key: `korea-river-${o.murk ?? 0.5}-${o.chop ?? 1}`,
-    uniforms: { uRiverTime: time, uFlow: { value: new THREE.Vector2(...o.flow) }, uRiver: { value: new THREE.Color(o.silt) } },
+    key: `korea-river-${o.murk ?? 0.5}-${o.chop ?? 1}-${!!glass}`,
+    uniforms: { uRiverTime: time, uFlow: { value: new THREE.Vector2(...o.flow) }, uRiver: { value: new THREE.Color(o.silt) }, ...(glass && { uMirror: { value: glass.getRenderTarget().texture }, uMirrorAt: (glass.material as THREE.ShaderMaterial).uniforms.textureMatrix! }) },
     onBeforeCompile(shader) {
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nattribute float aDepth;\nvarying vec3 vRiver;\nvarying float vDepth;")
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRiver = (modelMatrix * vec4(position, 1.0)).xyz;\nvDepth = aDepth;");
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", `#include <common>\n${PARS}`)
+        .replace("#include <common>", `#include <common>\n${PARS}${glass ? "\nuniform sampler2D uMirror;\nuniform mat4 uMirrorAt;" : ""}`)
         .replace("#include <map_fragment>", `{
   if (vDepth < -0.02) discard;
   vec2 xz = vRiver.xz;
@@ -79,13 +92,25 @@ export function river(stage: Stage, o: RiverOptions) {
   diffuseColor.a = clamp(smoothstep(-0.02, ${(o.murk ?? 0.5).toFixed(2)}, vDepth) * 0.97 + pow(seen, 4.0) * 0.6 * smoothstep(-0.02, 0.06, vDepth) + riverFoam, 0.0, 1.0);
 }`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, 0.3, smoothstep(0.05, 1.6, length(fwidth(vRiver.xz)))) + riverFoam * 0.5;")
-        .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(riverNormal, 0.0)).xyz);");
+        .replace("#include <normal_fragment_maps>", "normal = normalize((viewMatrix * vec4(riverNormal, 0.0)).xyz);")
+        .replace("#include <aomap_fragment>", glass ? MIRROR : "");
     },
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "River";
   mesh.receiveShadow = true;
   mesh.renderOrder = 2;
+  if (glass) {
+    glass.rotation.x = -Math.PI / 2;
+    glass.position.y = o.level;
+    glass.updateMatrixWorld();
+    mesh.onBeforeRender = (renderer, scene, camera) => {
+      mesh.visible = false;
+      glass.onBeforeRender(renderer, scene, camera, mesh.geometry, material, null as never);
+      mesh.visible = true;
+    };
+    mesh.userData.mirror = glass;
+  }
   stage.add(mesh);
   stage.tick((t) => void (time.value = t));
 }

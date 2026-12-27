@@ -135,7 +135,7 @@ async function wilderness(stage: Stage, renderer: THREE.WebGLRenderer, opts: Bui
   const outside = lightOf(ATMOSPHERE.jsa.outside, opts.daylight);
   const live = JSA_SPEC.live!;
   const heightAt = jsaHeight;
-  const shade = await land(stage, { heightAt, soilAt, canopyAt: treesAt, extent: [-2700, 2700, -2700, 2700], focus: { x: [-50, 50], z: [-50, 50] }, fine: 0.55, live, outside });
+  const shade = await land(stage, { heightAt, soilAt, canopyAt: treesAt, extent: [-2700, 2700, -2700, 2700], focus: { x: [[-50, 50]], z: [[-50, 50]] }, fine: 0.55, live, outside });
   await woods(stage, renderer, { heightAt, shade, densityAt: treesAt, mixAt, extent: [-1500, 1500, -1500, 1500], focus: FOCUS, near: 46, most: 190, gap: 4.2, reach: 1600, live, outside, tint: [1.12, 1.06, 0.95], seed: 223 });
   const lawn = (x: number, z: number) => (pavedAt(x, z) > 0.02 || built(x, z) ? 0 : 1);
   const wild = (x: number, z: number) => lawn(x, z) * smooth(Math.max(Math.abs(x) - 45, Math.abs(z) - 50), 0, 8);

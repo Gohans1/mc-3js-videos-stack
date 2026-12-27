@@ -160,13 +160,13 @@ async function wilderness(stage: Stage, renderer: THREE.WebGLRenderer, opts: Bui
     cropAt: cropsAt,
     wetAt: (x, z) => 1 - smooth(shoreAt(x, z), 0.3, 2.4),
     extent: [-2700, 2700, -3300, 1700],
-    focus: { x: [-46, 46], z: [-66, 34] },
+    focus: { x: [[-46, 46]], z: [[-66, 34]] },
     fine: 0.42,
     live,
     outside,
     canopy: ["#263819", "#64783a"],
   });
-  river(stage, { heightAt: tumenHeight, level: TUMEN.water, extent: [-1500, 1500, -80, 50], focus: { x: [-60, 60], z: [-40, 14] }, flow: [1.7, 0.1], silt: "#6d6552", murk: 0.45 });
+  river(stage, { heightAt: tumenHeight, level: TUMEN.water, extent: [-1500, 1500, -80, 50], focus: { x: [[-60, 60]], z: [[-40, 14]] }, flow: [1.7, 0.1], silt: "#6d6552", murk: 0.45 });
   await woods(stage, renderer, { heightAt: tumenHeight, shade, densityAt: treesAt, mixAt, extent: [-1500, 1500, -1700, 800], focus: FOCUS, near: 38, most: 200, gap: 4.1, reach: 1700, live, outside, tint: [1.2, 1.16, 1.02], seed: 23 });
   const open = (x: number, z: number) => smooth(shoreAt(x, z), 3, 8) * (1 - onRoad(x, z)) * (1 - cropsAt(x, z)[0]) * (home(x, z, 6) ? 0.15 : 1);
   const wire2 = (x: number, z: number) => (Math.abs(z - fenceAt(x) + 0.5) < 0.8 || Math.abs(z - northFenceAt(x) - 0.5) < 0.9 ? 1 : 0);

@@ -1,7 +1,6 @@
 import { bakeSceneProbe } from "film-stage/lights";
 import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
-import { Reflector } from "three/addons/objects/Reflector.js";
 
 import { type Area, lampsAtFullPower } from "./area";
 import { SKY_YAW } from "./lighting";
@@ -114,9 +113,7 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
     if (o instanceof THREE.Mesh) o.castShadow = !o.userData.noShadow && ![o.material].flat().some((m: THREE.Material) => m.transparent);
   });
   const restore = lampsAtFullPower(area.group);
-  const mirrors: THREE.Object3D[] = [];
-  area.group.traverse((o) => void (o instanceof Reflector && mirrors.push(o)));
-  const hidden = [...hide, ...mirrors].filter((o) => o.visible);
+  const hidden = hide.filter((o) => o.visible);
   for (const o of hidden) o.visible = false;
   const { sky, haze } = area.outside[area.daylight] ?? {};
   const yaw = SKY_YAW[area.name]?.[area.daylight] ?? 0;

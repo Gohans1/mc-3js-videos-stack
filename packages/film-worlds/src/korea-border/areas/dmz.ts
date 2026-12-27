@@ -145,7 +145,7 @@ async function wilderness(stage: Stage, renderer: THREE.WebGLRenderer, opts: Bui
     canopyAt: (x, z) => treesAt(x, z),
     wetAt: (x, z) => Math.exp(-(((z - streamAt(x)) / 2.4) ** 2)) + 0.5 * Math.exp(-(((z - DMZ.trackSouth) / 1.3) ** 2)) * smooth(noise2(x * 0.23, z * 0.6, 5), 0.62, 0.72),
     extent: EXTENT,
-    focus: { x: [-38, 30], z: [-26, 32] },
+    focus: { x: [[-38, 30]], z: [[-26, 32]] },
     fine: 0.38,
     live,
     outside,

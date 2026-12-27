@@ -159,7 +159,7 @@ export function leaveGpu(root: THREE.Object3D) {
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     drop.call(o.geometry);
-    if (o instanceof Reflector) o.getRenderTarget().dispose();
+    if (o.userData.mirror instanceof Reflector) o.userData.mirror.getRenderTarget().dispose();
     for (const m of [o.material].flat()) for (const v of Object.values(m)) if (v instanceof THREE.Texture && !v.isRenderTargetTexture) pictures.add(v);
   });
   for (const p of pictures) unload.call(p);

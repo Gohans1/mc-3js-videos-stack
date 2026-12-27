@@ -189,8 +189,8 @@ async function wilderness(stage: Stage, renderer: THREE.WebGLRenderer, opts: Bui
   const outside = lightOf(ATMOSPHERE.checkpoint.outside, opts.daylight);
   const live = CHECKPOINT_SPEC.live!;
   const heightAt = checkpointHeight;
-  const shade = await land(stage, { heightAt, soilAt, canopyAt: (x, z) => Math.max(treesAt(x, z), brushAt(x, z)), wetAt: (x, z) => 1 - smooth(shoreAt(x, z), 0.3, 2.6), extent: [-2700, 2700, -3400, 2000], focus: { x: [-50, 50], z: [-146, 40] }, fine: 0.55, live, outside, canopy: ["#263819", "#64783a"] });
-  river(stage, { heightAt, level: PORT.water, extent: [-1500, 1500, -160, 0], focus: { x: [-70, 70], z: [-120, -42] }, flow: [1.5, 0.05], silt: "#6b6250", murk: 0.45 });
+  const shade = await land(stage, { heightAt, soilAt, canopyAt: (x, z) => Math.max(treesAt(x, z), brushAt(x, z)), wetAt: (x, z) => 1 - smooth(shoreAt(x, z), 0.3, 2.6), extent: [-2700, 2700, -3400, 2000], focus: { x: [[-50, 50]], z: [[-146, 40]] }, fine: 0.55, live, outside, canopy: ["#263819", "#64783a"] });
+  river(stage, { heightAt, level: PORT.water, extent: [-1500, 1500, -160, 0], focus: { x: [[-70, 70]], z: [[-120, -42]] }, flow: [1.5, 0.05], silt: "#6b6250", murk: 0.45 });
   await woods(stage, renderer, { heightAt, shade, densityAt: treesAt, mixAt, extent: [-1500, 1500, -1700, 900], focus: FOCUS, near: 44, most: 170, gap: 4.3, reach: 1700, live, outside, tint: [1.2, 1.16, 1.02], seed: 123 });
   const open = (x: number, z: number) => smooth(shoreAt(x, z), 3, 8) * (1 - smooth(yardAt(x, z), 0, 0.5)) * (1 - approachAt(x, z)) * (inCity(x, z) || inTown(x, z) ? 0.35 : 1);
   const joint = (x: number, z: number) => yardAt(x, z) * Math.max(smooth(cycle(x / SLAB_W), 0.482, 0.495), smooth(cycle((z + 31.5) / SLAB_D), 0.484, 0.495)) * smooth(noise2(x * 0.16, z * 0.16, 141), 0.36, 0.6) * smooth(Math.abs(x), 4, 9);
