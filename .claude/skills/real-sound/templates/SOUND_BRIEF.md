@@ -71,7 +71,7 @@ Details: `<skill>/references/licences.md`.
 - Manifests: `audio/assets/manifests/<category>.json`, a list of entries shaped like
   `<skill>/templates/manifest_entry.json` (id, category, file, title, author, source, page_url, download_url, license,
   license_url, attribution, need, rank, best_segment, notes, analysis).
-- Audit: `audio/assets/manifests/audit.json` (agent fields per `<skill>/templates/audit_entry.json`) + `audit.py`.
+- Audit: `audio/assets/manifests/audit.json` (agent fields per `<skill>/templates/audit_entry.json`) + `mc soundtrack audit`.
 - Design: `audio/sounddesign.json` (lead) + `audio/design/<category>.json` (one designer each).
 - Review output: `out/audio-review/<category or critic>/`. QA: `out/qa/`.
 - Analyse: `{{PY}} -I <skill>/scripts/analyze.py <files> [--music] [--png out/audio-review/<category>] [--out ....json]`;

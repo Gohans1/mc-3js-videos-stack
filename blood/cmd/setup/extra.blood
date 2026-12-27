@@ -142,7 +142,7 @@ priv fn extra_items(v: vault.Vault) -> Vec<Item> needs { std.sys.Env, std.sys.Fs
         found_item("glslangValidator", "glslangValidator (shader check)", "glslangValidator", glslang, "not installed (optional: scoop install glslang)")
         found_item("toktx", "toktx (KTX2 texture compression)", "toktx", on_path("toktx"), "not installed (optional: KTX-Software for real-asset compress --ktx2)")
         extra("cmake-mingw", "cmake + MinGW (media caption build)", cmake && mingw, "cmake=${yes(cmake)}, mingw/gcc=${yes(mingw)}")
-        tool_item("node", "Node.js", "node", probe("node"), "not installed (optional: yt-dlp js runtime, real-sound mux)")
+        tool_item("node", "Node.js", "node", probe("node"), "not installed (optional: yt-dlp js runtime)")
         found_item("git-bash", "Git Bash", "bash", bash, "Git Bash not found")
         extra("PYTHONUTF8", "PYTHONUTF8=1 (Windows UTF-8 safety)", is_utf8, if is_utf8 { "PYTHONUTF8=1 set" } else { "unset (recommended: set PYTHONUTF8=1 on Windows for Vietnamese/UTF-8 Python logs)" })
         Item { path: .Some(.Str(media)), ..extra("media-tools", "Optional media tools (vault/tools/media)", have > 0, "$have/${kits.len()} installed (install on demand via bun run media setup <tool>)") }

@@ -1,4 +1,19 @@
 path	was	replaced by	note
+.claude/skills/aistudio-tts/references/zack-d-films/comp-takes.py	blood	.claude/skills/aistudio-tts/blood/takes	
+.claude/skills/aistudio-tts/references/zack-d-films/post-process.py	blood	.claude/skills/aistudio-tts/blood/takes	
+.claude/skills/aistudio-tts/references/zack-d-films/test_comp_takes.py	blood	.claude/skills/aistudio-tts/blood/takes	
+.claude/skills/aistudio-tts/references/zack-d-films/test_post_process.py	blood	.claude/skills/aistudio-tts/blood/takes	
+.claude/skills/analyze-ref-video/scripts/score-breakdown.test.ts	blood	.claude/skills/analyze-ref-video/blood/score_breakdown	
+.claude/skills/analyze-ref-video/scripts/score-breakdown.ts	blood	.claude/skills/analyze-ref-video/blood/score_breakdown	
+.claude/skills/real-sound/scripts/audit.py	blood	.claude/skills/real-sound/blood/soundtrack	
+.claude/skills/real-sound/scripts/credits.py	blood	.claude/skills/real-sound/blood/soundtrack	
+.claude/skills/real-sound/scripts/licences.py	blood	.claude/skills/real-sound/blood/soundtrack	
+.claude/skills/real-sound/scripts/mux.mjs	blood	.claude/skills/real-sound/blood/soundtrack	
+.claude/skills/rewrite-script/scripts/alignment_core.py	blood	.claude/skills/rewrite-script/blood/rewrite	
+.claude/skills/rewrite-script/scripts/assemble_scene_locked.py	blood	.claude/skills/rewrite-script/blood/rewrite	
+.claude/skills/rewrite-script/scripts/audit_alignment.py	blood	.claude/skills/rewrite-script/blood/rewrite	
+.claude/skills/rewrite-script/scripts/audit_rewrite.py	blood	.claude/skills/rewrite-script/blood/rewrite	
+.claude/skills/rewrite-script/scripts/test_audit_rewrite.py	blood	.claude/skills/rewrite-script/blood/rewrite	
 .claude/skills/shader-art-coding/scripts/bake_curled_leaf.py	blood	.claude/skills/shader-art-coding/blood/bake_leaf	
 .claude/skills/shader-art-coding/scripts/bake_mesh_sdf.py	blood	.claude/skills/shader-art-coding/blood/bake_sdf	
 .claude/skills/shader-art-coding/scripts/build_alpine_cache.py	blood	.claude/skills/shader-art-coding/blood/glsl/multipass.blood	

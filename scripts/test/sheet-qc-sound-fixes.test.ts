@@ -271,7 +271,7 @@ test("listen names a silent draft, and process makes the folder of its output", 
     expect(existsSync(outWav)).toBe(true);
   }), 60_000);
 
-test("deliver.py prints credits reminder and real-sound master.py/mux.mjs harden errors and retries", () =>
+test("deliver.py prints credits reminder and real-sound master.py names what is missing", () =>
   withTempDir("ws6-deliver-rs-", (dir) => {
     const vid = join(dir, "ready.mp4");
     media(vid, [
@@ -317,12 +317,6 @@ test("deliver.py prints credits reminder and real-sound master.py/mux.mjs harden
     });
     expect(delRes.status).toBe(0);
     expect(delRes.stdout).toContain("real-asset credits --used");
-
-    const muxHelp = spawnSync("node", [join(REAL_SOUND_SCRIPTS, "mux.mjs"), "--help"], {
-      encoding: "utf8",
-      timeout: 15_000,
-    });
-    expect(muxHelp.status).toBe(0);
 
     const masterPy = `
 import builtins, sys

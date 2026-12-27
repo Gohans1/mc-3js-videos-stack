@@ -1,0 +1,77 @@
+/// Offsets are bytes. `\z` is the end of the text: `$` also matches before a last line break.
+namespace re
+
+pub struct Pattern { priv m: regex.PcreMatcher }
+
+/// A piece of a text and where it was.
+pub struct Piece { at: u64, text: str }
+
+/// For patterns written in the source: a wrong one is a fault of the program.
+pub fn of(text: str) -> Pattern {
+    match try regex.compile_pcre(text) {
+        .Ok(m) => Pattern { m },
+        .Err(_) => {
+            assert false
+            of("")
+        },
+    }
+}
+
+pub fn Pattern.has(p: Pattern, text: str) -> bool { p.m.is_match(std.bytes.of_str(text)) }
+
+/// The first match from byte `from` on; a look behind sees what is before it.
+pub fn Pattern.find(p: Pattern, text: str, from: u64 = 0) -> Option<regex.Span> { p.m.find_at(std.bytes.of_str(text), from) }
+
+/// The first match from `from` on, whole and then each group.
+pub fn Pattern.groups(p: Pattern, text: str, from: u64 = 0) -> Option<Vec<Option<regex.Span>>> { p.m.captures_at(std.bytes.of_str(text), from) }
+
+/// What group `n` of the first match holds; 0 is the whole match.
+pub fn Pattern.group(p: Pattern, text: str, n: u64 = 0) -> Option<str> {
+    let .Some(found) = p.groups(text) else { return .None }
+    if n < found.len() && found[n] is .Some(hit) { .Some(text[hit.lo..hit.hi].clone()) } else { .None }
+}
+
+/// Every match, one after another.
+pub fn Pattern.all(p: Pattern, text: str) -> Vec<regex.Span> {
+    let out: Vec<regex.Span> = []
+    let from: u64 = 0
+    while from <= text.len() {
+        let .Some(hit) = p.find(text, from) else { break }
+        from = if hit.hi > hit.lo { hit.hi } else { hit.hi + 1 }
+        out.push(hit)
+    }
+    out
+}
+
+/// `text` with every match written as `to` says.
+pub fn Pattern.rewrite(p: Pattern, text: str, to: fn(str) -> str) -> str {
+    let out = ""
+    let from: u64 = 0
+    for hit in p.all(text) {
+        out.push(text[from..hit.lo])
+        out.push(to(text[hit.lo..hit.hi].clone()))
+        from = hit.hi
+    }
+    out.push(text[from..])
+    out
+}
+
+/// The pieces between the matches, counted from `at`.
+pub fn Pattern.split(p: Pattern, text: str, at: u64 = 0) -> Vec<Piece> {
+    let out: Vec<Piece> = []
+    let from: u64 = 0
+    for hit in p.all(text) {
+        out.push(Piece { at: at + from, text: text[from..hit.lo].clone() })
+        from = hit.hi
+    }
+    out.push(Piece { at: at + from, text: text[from..].clone() })
+    out
+}
+
+test "matches, groups and pieces" {
+    let parts = of(r"\|\||;").split("a || b;c", 10)
+    assert [p.text.clone() for p in parts] == ["a ", " b", "c"] && parts[1].at == 14 && parts[2].at == 17
+    assert of("[0-9]+").rewrite("a12b3", { x => "<$x>" }) == "a<12>b<3>"
+    assert of(r"(?<=x)(\d)(z)?").group("1x2", 1) == Option.Some("2") && of(r"(?<=x)(\d)(z)?").group("1x2", 2).is_none()
+    assert of("(?i)KÉO").has("kéo") && !of(r"a\z").has("a\n")
+}

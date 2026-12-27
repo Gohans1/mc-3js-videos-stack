@@ -1,0 +1,292 @@
+/// Puts one take on the beats of a finished picture: each beat is cut out and laid where its picture starts.
+namespace rewrite
+
+pub struct Job {
+    wav: str
+    words: str
+    beats: str
+    /// What the names of all written files start with.
+    out: str
+    /// The most a beat may be sped up.
+    most: f64 = 1.08
+    /// Seconds between two beats at least.
+    gap: f64 = 0.10
+    video: Option<str> = .None
+    /// Blurs the captions the video already has.
+    blur: bool = true
+    blur_at: f64 = 0.72
+    blur_high: f64 = 0.14
+}
+
+@derive(std.Json)
+pub struct Outputs { wav: str, words: str, text_json: str, preview_mp4: Option<str> }
+
+@derive(std.Json)
+pub struct Video { width: f64, height: f64, duration: f64 }
+
+@derive(std.Json)
+pub struct Placing { beats_total: u64, pure_1x_beats: u64, pure_1x_pct: f64, max_tempo: f64, max_tempo_limit: f64 }
+
+@derive(std.Json)
+pub struct Placed {
+    id: str
+    target_at: f64
+    placed_at: f64
+    spoken_start: f64
+    spoken_end: f64
+    gap_before_sec: f64
+    tempo: f64
+    raw_dur_sec: f64
+    final_dur_sec: f64
+    drift_sec: f64
+}
+
+@derive(std.Json)
+pub struct Assembly {
+    ok: bool
+    film: str
+    outputs: Outputs
+    video_info: Option<Video>
+    assembly_metrics: Placing
+    alignment: Alignment
+    sub_beats: Vec<Placed>
+    fails: Vec<str>
+    warns: Vec<str>
+}
+
+@derive(std.Json)
+priv struct Spoken { w: str, s: f64, e: f64 }
+
+@derive(std.Json)
+priv struct SpokenTake { dur: f64, words: Vec<Spoken> }
+
+@derive(std.Json)
+priv struct Captions { items: Vec<Caption> }
+
+/// The gap before a beat: the least and the most.
+priv fn room_before(b: Beat, least: f64) -> (f64, f64) { if b.after_effect { (0.32, 0.65) } else { (least, 0.45) } }
+
+priv fn sample_at(seconds: f64, rate: f64) -> u64 { std.num.max(0, py.whole(seconds * rate)).to_u64() }
+
+/// Fades that start and end flat, 6 ms in and 10 ms out, so a cut makes no click.
+pub fn faded(sound: Vec<f64>, rate: f64) -> Vec<f64> {
+    let out = sound.clone()
+    let n = out.len()
+    let (rise, fall) = (std.num.min((rate * 0.006).to_u64(), n / 4), std.num.min((rate * 0.01).to_u64(), n / 4))
+    let curve: fn(u64, u64) -> f64 = { i, of => 0.5 * (1.0 - (std.f64.PI * i.to_f64() / (of - 1).to_f64()).cos()) }
+    if rise > 1 { for i in 0..rise { out[i] *= curve(i, rise) } }
+    if fall > 1 { for i in 0..fall { out[n - 1 - i] *= curve(i, fall) } }
+    out
+}
+
+/// A quiet warm hiss at -62 dBFS: a pause of pure zeros sounds like a broken film.
+pub fn room_tone(count: u64, rate: f64) -> Vec<f64> {
+    let dice = std.rand.seeded(42)
+    let noise = [dice.unit() - 0.5 for _ in 0..count]
+    // A running mean over this many samples keeps what is below about 220 Hz.
+    let wide = std.num.max(3, py.whole(1.0 + rate / (2.0 * std.f64.PI * 220.0)).to_u64())
+    let out: Vec<f64> = []
+    let sum = 0.0
+    for i in 0..count + wide / 2 {
+        if i < count { sum += noise[i] }
+        if i >= wide { sum -= noise[i - wide] }
+        if i >= wide / 2 { out.push(sum) }
+    }
+    let power = 0.0
+    for x in out { power += x * x }
+    if power == 0.0 { return out }
+    let gain = std.f64.pow(10.0, -62.0 / 20.0) / (power / count.to_f64()).sqrt()
+    [x * gain for x in out]
+}
+
+priv fn as_i16(sound: Vec<f64>) -> Vec<i16> { [py.whole(std.num.max(-0.99, std.num.min(0.99, x)) * 32767.0).to_i16() for x in sound] }
+
+/// `sound` at `tempo` times its speed, its pitch unchanged. `part` is a file it may use.
+priv fn stretched(sound: Vec<f64>, rate: u32, tempo: f64, part: str) -> Vec<f64>
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError }
+{
+    std.sys.Fs.write(part, wav.sample(1, rate, as_i16(sound)))?
+    defer std.sys.Fs.remove(part) ?? ()
+    let done = ffmpeg.run("ffmpeg", ["-nostdin", "-v", "error", "-i", part.clone(), "-filter:a", "atempo=${py.fixed(tempo, 6)}", "-ar", "$rate", "-ac", "1", "-f", "f32le", "-"], 120)?
+    [x.to_f64() for x in samples.from_bytes(done.out)]
+}
+
+priv fn video_info(path: str) -> Video needs { std.sys.Clock, std.sys.Process } fails { args.Halt, ffmpeg.Failed } {
+    let v = ffmpeg.probe(path, ["-select_streams", "v:0", "-show_entries", "stream=width,height", "-show_entries", "format=duration"]) catch {
+        ffmpeg.NoFacts { why } => fail args.wrong(why),
+        _ => ?,
+    }
+    let streams = js.json.list(js.json.get(v, "streams"))
+    if streams.is_empty() { fail args.wrong("$path has no picture") }
+    let long = number_in(js.json.get(v, "format"), "duration") ?? 0.0
+    Video { width: js.json.number(streams[0], "width") ?? 0.0, height: js.json.number(streams[0], "height") ?? 0.0, duration: long }
+}
+
+/// Times from the file where they are missing: a slot starts where the one before it ends.
+priv fn timed(beats: Vec<Beat>, total: f64) -> Vec<Beat> {
+    let out: Vec<Beat> = []
+    for i in 0..beats.len() {
+        let b = beats[i].clone()
+        let from = b.from ?? (if i == 0 { 0.05 } else { out[i - 1].to ?? total })
+        let next = if i + 1 < beats.len() { beats[i + 1].from ?? total } else { total }
+        b.from = .Some(from)
+        b.to = .Some(b.to ?? next)
+        out.push(b)
+    }
+    out
+}
+
+/// Writes the preview: the video with the new sound and captions.
+priv fn preview(j: Job, video: str, v: Video, sound: str, captions: Vec<Caption>, target: str)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { ffmpeg.Failed, std.sys.IoError }
+{
+    let file = "${j.out}_captions.ass"
+    std.sys.write_text(file, ass(captions, v.width, v.height))?
+    let words: Vec<str> = ["-y", "-v", "error", "-i", video.clone(), "-i", sound.clone()]
+    let shown = "ass=${ffmpeg.graph_text(js.path.posix(file))}"
+    if j.blur {
+        let (at, high) = (py.whole(v.height * j.blur_at), py.whole(v.height * j.blur_high))
+        words.append_move(["-filter_complex", "[0:v]split=2[bg][cap];[cap]crop=${py.whole(v.width)}:$high:0:$at,boxblur=16:2[bcap];[bg][bcap]overlay=0:$at,$shown[vout]", "-map", "[vout]"])
+    } else { words.append_move(["-vf", shown, "-map", "0:v"]) }
+    words.append_move(["-map", "1:a", "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", target.clone()])
+    ffmpeg.run_shown("ffmpeg", words, 1800)?
+}
+
+pub fn assemble(l: Lexicon, j: Job) -> Assembly
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, ffmpeg.Failed, std.json.Bad, std.sys.IoError }
+{
+    let s = script(j.beats)?
+    let t = take(j.words)?
+    let words = t.words
+    let rate32 = (wav.info(j.wav)? ?? fail args.wrong("${j.wav} is no WAV file")).rate
+    let rate = rate32.to_f64()
+    let sound = [x.to_f64() for x in ffmpeg.decode(j.wav, .Some(1), .None)?]
+    let long = sound.len().to_f64() / rate
+    let video: Option<Video> = if j.video is .Some(path) { .Some(video_info(path)?) } else { .None }
+    let total = s.seconds ?? (if video is .Some(v) { v.duration } else { std.num.max(t.seconds, long) })
+    s.seconds = .Some(total)
+    let beats = timed(s.beats, total)
+    std.sys.Fs.make_dir_all(js.path.parent(j.out))?
+
+    let count = sample_at(total, rate)
+    let track = room_tone(count, rate)
+    let (bad, odd): (Vec<str>, Vec<str>) = ([], [])
+    let said: Vec<Spoken> = []
+    let captions: Vec<Caption> = []
+    let placed: Vec<Placed> = []
+    let ended = 0.0
+    let from: u64 = 0
+    let untouched: u64 = 0
+    let fastest = 1.0
+
+    for i in 0..beats.len() {
+        let b = beats[i]
+        let own = span(words, b.spoken, from)
+        let .Some((first, last)) = (if own.is_some() { own } else { span(words, b.after, from) }) else { bad.push("slice_unmatched:${b.id}"); continue }
+        from = last + 1
+        let (starts, stops) = (words[first].s, words[last].e)
+        // A soft w, h or s starts before the time a recogniser gives it; the cut keeps that and not the word before.
+        let cut = std.num.max(0.0, starts - 0.12)
+        if first > 0 {
+            let before = words[first - 1].e
+            cut = std.num.max(before + 0.008, starts - std.num.min(0.080, std.num.max(0.045, std.num.max(0.0, starts - before) * 0.72)))
+            if cut > starts { cut = std.num.max(0.0, starts - 0.035) }
+        }
+        let after = if last + 1 < words.len() { words[last + 1].s - stops } else { 0.12 }
+        let end = std.num.min(long, stops + std.num.min(0.065, std.num.max(0.035, after * 0.55)))
+        let (a, z) = (std.num.min(sample_at(cut, rate), sound.len()), std.num.min(sample_at(end, rate), sound.len()))
+        let raw = sound[a..std.num.max(a, z)].to_vec()
+        let lead = starts - cut
+
+        let target = b.from ?? 0.0
+        let at = std.num.max(0.0, std.num.min(target, 0.12) - lead)
+        if i > 0 {
+            let (least, most) = room_before(b, j.gap)
+            at = std.num.max(ended + least - lead, std.num.min(target - lead, ended + most - lead))
+        }
+
+        let (next, reserve): (f64, f64) = if i + 1 < beats.len() { (beats[i + 1].from ?? total, room_before(beats[i + 1], j.gap).0) } else { (total - 0.35, 0.10) }
+        let spoken = std.num.max(0.05, stops - starts)
+        let room = std.num.max(0.35, next - (at + lead) - reserve)
+        let tempo = 1.0
+        if spoken > room && room > 0.35 {
+            let needed = spoken / room
+            tempo = std.num.min(j.most, needed)
+            if needed <= j.most { tempo = py.round(needed, 4) } else { odd.push("tempo_capped:${b.id} needed=${py.fixed(needed, 3)}x capped=${py.fixed(j.most, 2)}x") }
+        } else if room - spoken > 0.50 && room > 0.8 {
+            // A slot that would stay empty for long is filled a little slower, by 6% at most.
+            let needed = std.num.max(0.94, spoken / std.num.max(0.35, room - 0.25))
+            if needed < 0.992 { tempo = py.round(needed, 4) }
+        }
+        fastest = std.num.max(fastest, tempo)
+        let piece = raw.clone()
+        if (tempo - 1.0).abs() < 0.005 { untouched += 1 } else { piece = stretched(raw, rate32, tempo, "${j.out}_part.wav")? }
+        piece = faded(piece, rate)
+
+        let place = sample_at(at, rate)
+        if place + piece.len() > count { bad.push("tail_overflow:${b.id} exceeds total_dur by ${py.fixed(py.round((place + piece.len() - count).to_f64() / rate, 3), 3)}s") }
+        for k in 0..piece.len() { if place + k < count { track[place + k] += piece[k] } }
+
+        let own_words: Vec<Word> = []
+        for w in words[first..last + 1] {
+            own_words.push(Word { w: w.w.clone(), s: py.round(at + (w.s - cut) / tempo, 3), e: py.round(at + (w.e - cut) / tempo, 3) })
+        }
+        for w in own_words { said.push(Spoken { w: w.w.clone(), s: w.s, e: w.e }) }
+
+        let shown = pieces(b.after)
+        let seconds = piece.len().to_f64() / rate
+        let look: u64 = 0
+        for k in 0..shown.len() {
+            if span(own_words, shown[k], look) is .Some(hit) {
+                captions.push(caption(own_words[hit.0].s, own_words[hit.1].e, shown[k]))
+                look = hit.1 + 1
+            } else {
+                let (open, share) = (at + lead / tempo, (seconds - lead / tempo) / shown.len().to_f64())
+                captions.push(caption(py.round(open + share * k.to_f64(), 3), py.round(open + share * (k + 1).to_f64(), 3), shown[k]))
+            }
+        }
+
+        let (heard, done) = (own_words[0].s, own_words[own_words.len() - 1].e)
+        placed.push(Placed {
+            id: b.id.clone(), target_at: py.round(target, 3), placed_at: py.round(at, 3), spoken_start: heard, spoken_end: done
+            gap_before_sec: py.round(if i == 0 { heard } else { heard - ended }, 3), tempo, raw_dur_sec: py.round(raw.len().to_f64() / rate, 3)
+            final_dur_sec: py.round(seconds, 3), drift_sec: py.round(heard - target, 3)
+        })
+        ended = done
+    }
+
+    for i in 1..captions.len() {
+        let gap = captions[i].from - captions[i - 1].to
+        if gap > 0.0 && gap < 0.08 { captions[i - 1].to = py.round(captions[i].from - 0.02, 3) }
+    }
+
+    let files_of = Outputs { wav: "${j.out}_synced.wav", words: "${j.out}_assembled.words.json", text_json: "${j.out}_text.json", preview_mp4: .None }
+    std.sys.Fs.write_atomic(files_of.wav, wav.sample(1, rate32, as_i16(track)))?
+    let laid = Take { seconds: py.round(total, 3), words: [Word { w: w.w.clone(), s: w.s, e: w.e } for w in said] }
+    files.write(files_of.words, py.dumps(SpokenTake { dur: laid.seconds, words: said }, PRETTY)?)?
+    files.write(files_of.text_json, py.dumps(Captions { items: captions.clone() }, PRETTY)?)?
+    if laid.words.is_empty() { fail args.Halt { code: 1, err: "no beat was found in the take: ${std.text.join(bad, ", ")}\n" } }
+
+    let checked = align(l, s, laid)?
+    if j.video is .Some(path) { if video is .Some(v) {
+        let made = "${j.out}_preview.mp4"
+        preview(j, path, v, files_of.wav, captions, made)?
+        files_of.preview_mp4 = .Some(made)
+    } }
+    for f in checked.fails { bad.push(f.clone()) }
+    for w in checked.warns { odd.push(w.clone()) }
+    let r = Assembly {
+        ok: bad.is_empty(), film: s.film.clone(), outputs: files_of, video_info: video
+        assembly_metrics: Placing { beats_total: beats.len(), pure_1x_beats: untouched, pure_1x_pct: py.round(untouched.to_f64() / beats.len().to_f64() * 100.0, 1), max_tempo: py.round(fastest, 4), max_tempo_limit: j.most }
+        alignment: checked, sub_beats: placed, fails: bad, warns: odd
+    }
+    files.write("${j.out}_report.json", py.dumps(r, PRETTY)?)?
+    r
+}
+
+pub fn Assembly.text(a: Assembly) -> str {
+    let p = a.assembly_metrics.clone()
+    let m = a.alignment.metrics.clone()
+    let head = "ASSEMBLE [${a.film}] -> ${mark(a.ok)} | 1.00x=${py.number(p.pure_1x_pct)}% max_tempo=${py.number(p.max_tempo)}x | open=${py.number(m.opening_attack_sec)}s tail=${py.number(m.closing_tail_sec)}s max_gap=${py.number(m.max_untagged_gap_sec)}s wpm=${py.number(m.spoken_wpm)} max_drift=${py.number(m.max_anchor_drift_sec)}s"
+    "$head${listed("FAILS", a.fails, "")}${listed("WARNS", a.warns, "")}"
+}

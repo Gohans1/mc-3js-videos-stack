@@ -1,0 +1,91 @@
+namespace takes
+
+const HELP: str = """
+    dist/bin/mc.exe takes <inspect|comp|post> ...
+    Spoken takes from AI Studio: how high each speaks, one narration from several, and the finished sound. Needs FFmpeg.
+
+      inspect <take.wav> ...        pitch, its range, the pitch of each quarter, silences to cut in, and which takes are close
+                                    enough in pitch to be joined
+          --min-sil-ms 160  --thresh-db -42   the shortest silence shown, and how quiet it must be
+          --max-f0-st 0.9                     how far apart takes that fit may be, in semitones
+          --json
+      comp <spec.json> --out FILE   joins parts of takes: {"segments": [{"path": "take1.wav", "start_sec": 0, "end_sec": 14.2}]}.
+                                    Paths start at the spec's folder; without end_sec a part runs to the take's end
+          --gap-ms 140  --fade-ms 20          silence between two parts, and how fast each comes and goes
+          --max-f0-st 0.9  --allow-f0-mismatch
+          --post-preset NAME                  also does what post does; takes --trim-over-ms and --target-gap-ms
+      post <raw.wav> <out.wav>      shortens long breaths, then equalizer, compressor and -14 LUFS: 48 kHz, one channel.
+                                    <out.wav> may be <raw.wav>
+          --preset rasalgethi|zeno|koda       the voice (rasalgethi)
+          --trim-over-ms 260  --target-gap-ms 185   pauses longer than the first become as long as the second
+          --tail-ms 95                        what stays after a word, so a soft s is not cut
+          --no-gap-trim                       only the sound
+    Voices and recipes: .claude/skills/aistudio-tts/references/zack-d-films/README.md
+    """
+
+/// What `name` was given, or `usual`.
+priv fn real(g: args.Given, name: str, usual: f64, low: f64 = 0.0) -> f64 fails { args.Halt } {
+    let .Some(text) = g.value(name) else { return usual }
+    let x = py.float(text) ?? std.f64.NAN
+    if !(x >= low && x < std.f64.INFINITY) { fail args.wrong("$name must be a finite number${if low == 0.0 { " >= 0" } else { "" }}, got $text") }
+    x
+}
+
+priv fn preset(name: Option<str>) -> Option<str> fails { args.Halt } {
+    if name is .Some(n) { if !PRESETS.any({ p => p == n }) { fail args.wrong("$n is not one of ${std.text.join(PRESETS.to_vec(), ", ")}") } }
+    name.clone()
+}
+
+priv fn run(argv: Vec<str>) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, Fault, ffmpeg.Failed, std.json.Bad, std.sys.IoError } {
+    let kind = argv.get_cloned(0) ?? "help"
+    let options: Vec<str> = match kind.clone() {
+        "inspect" => ["--min-sil-ms N", "--thresh-db N", "--max-f0-st N", "--json"],
+        "comp" => ["--out FILE", "--gap-ms N", "--fade-ms N", "--max-f0-st N", "--allow-f0-mismatch", "--post-preset NAME", "--trim-over-ms N", "--target-gap-ms N"],
+        "post" => ["--preset NAME", "--trim-over-ms N", "--target-gap-ms N", "--tail-ms N", "--no-gap-trim"],
+        "help" | "--help" | "-h" => { fail args.Halt { code: 0, out: HELP } },
+        _ => { fail args.wrong("$kind is not one of inspect, comp and post") },
+    }
+    let g = args.read(args.Rules { help: HELP, options, words: if kind == "inspect" { .None } else if kind == "comp" { .Some(1) } else { .Some(2) } }, argv[1..].to_vec())?
+    let indented = py.Json { indent: 2, ascii: false }
+    let usual = Timing {}
+    let most = real(g, "--max-f0-st", 0.9)?
+    let timing = Timing { trim_over: real(g, "--trim-over-ms", usual.trim_over)?, target: real(g, "--target-gap-ms", usual.target)?, tail: real(g, "--tail-ms", usual.tail)? }
+    if kind == "inspect" {
+        if g.words.is_empty() { fail args.wrong("inspect needs at least one take") }
+        let r = inspect(g.words.clone(), real(g, "--min-sil-ms", 160.0)?, real(g, "--thresh-db", -42.0, -1000.0)?, most)?
+        return if g.has("--json") { py.dumps(r.json(), indented)? } else { r.text() }
+    }
+    if kind == "comp" {
+        let .Some(out) = g.value("--out") else { fail args.wrong("comp needs --out FILE") }
+        if g.words.is_empty() { fail args.wrong("comp needs a spec") }
+        let voice = preset(g.value("--post-preset"))?
+        if voice.is_none() && (g.has("--trim-over-ms") || g.has("--target-gap-ms")) { fail args.wrong("--trim-over-ms and --target-gap-ms require --post-preset") }
+        let made = splice(Splice {
+            spec: g.words[0].clone(), out, gap: real(g, "--gap-ms", 140.0)?, fade: real(g, "--fade-ms", 20.0)?, most, any_pitch: g.has("--allow-f0-mismatch"), preset: voice, timing
+        })?
+        return py.dumps(made, indented)?
+    }
+    if g.words.len() < 2 { fail args.wrong("post needs the raw take and the file to write") }
+    let (raw, out, voice) = (g.words[0].clone(), g.words[1].clone(), preset(g.value("--preset"))? ?? "rasalgethi")
+    timing.check()?
+    let take = load(raw)?
+    if g.has("--no-gap-trim") {
+        broadcast(raw, out, voice)?
+        return "BroadcastEQ($voice) -> $out"
+    }
+    let made = finish(take, out, voice, timing)?
+    "GapTrim(${made.trimmed} gaps, ${py.number(py.round(take.seconds(), 3))}s->${py.number(py.round(made.take.seconds(), 3))}s) + BroadcastEQ($voice) -> $out"
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out("${run(std.os.args())?}\n")?
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        Fault { why } => args.halted(1, "", "$why\n"),
+        ffmpeg.Failed { program, args: words, how, said } => args.halted(1, "", "${ffmpeg.Failed { program: program.clone(), args: words.clone(), how, said: said.clone() }.text()}\n${said.trim()}\n"),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+        std.json.Bad { .. } => 1,
+    }
+}
