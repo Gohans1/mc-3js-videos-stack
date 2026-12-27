@@ -75,6 +75,63 @@ Pull requests from outside are not taken. The refusals above apply to an issue t
 
 #1824✓ #1827 #1852 #1854 #2359 #2360 #2366 #2368 #2372 #2380 #2383 #2642 #2643✓ #2644 #2803✓ #2814 #2815 #2833 #2888 #2889 #3659
 
+## Posted since 26 December 2026
+
+From the owner's account, by this port and by the ultimate app; `filed.md` of the ultimate app is the shared list. Refreshed 27 December 2026.
+
+- bundle-line-ends: #7438, https://github.com/anomalyco/blood/issues/7438
+- provide-failure-hint: #7456, https://github.com/anomalyco/blood/issues/7456
+- windows-file-in-use: #7468, https://github.com/anomalyco/blood/issues/7468
+- workspace-missing-member: #7474, https://github.com/anomalyco/blood/issues/7474
+- check-folder-outside-members: #7482, https://github.com/anomalyco/blood/issues/7482
+- storable-fixes-3210: comment on #3210, https://github.com/anomalyco/blood/issues/3210#issuecomment-8092690637
+- generic-block-in-mutex: comment on #4489, https://github.com/anomalyco/blood/issues/4489#issuecomment-8092823849
+- lint-past-syntax-error: comment on #5673, https://github.com/anomalyco/blood/issues/5673#issuecomment-8092933021
+- requires-on-service-op: #7509, https://github.com/anomalyco/blood/issues/7509
+- str-truncate: #7518, https://github.com/anomalyco/blood/issues/7518
+- manifest-expected-a-constructor: #7524, https://github.com/anomalyco/blood/issues/7524
+- docs-ffi-pointer-field: #7529, https://github.com/anomalyco/blood/issues/7529
+- own-name-outside-namespace: comment on #4914, https://github.com/anomalyco/blood/issues/4914#issuecomment-8093557813
+- for-last-use: comment on #1112, https://github.com/anomalyco/blood/issues/1112#issuecomment-8093674563
+- view-escapes-stateful-layer: #7543, https://github.com/anomalyco/blood/issues/7543
+- windows-child-output-code-page: #7547, https://github.com/anomalyco/blood/issues/7547
+- windows-batch-program-message: #7571, https://github.com/anomalyco/blood/issues/7571
+- run-file-without-main: comment on #2412, https://github.com/anomalyco/blood/issues/2412#issuecomment-8094157244
+- windows-winget-hint: #7585, https://github.com/anomalyco/blood/issues/7585
+- windows-cpu-affinity: #7589, https://github.com/anomalyco/blood/issues/7589
+- build-package-name: #7600, https://github.com/anomalyco/blood/issues/7600
+- members-linked-folder: comment on #4052, https://github.com/anomalyco/blood/issues/4052#issuecomment-8094657986
+- test-target-without-tests: #7608, https://github.com/anomalyco/blood/issues/7608
+- path-docs-windows: #7615, https://github.com/anomalyco/blood/issues/7615
+- ffi-hint-libc: #7626, https://github.com/anomalyco/blood/issues/7626
+- float-literal-advice: #7632, https://github.com/anomalyco/blood/issues/7632
+- test-needs-message: #7657, https://github.com/anomalyco/blood/issues/7657
+- docs-wyhash: #7664, https://github.com/anomalyco/blood/issues/7664
+- export-reserved-name: #7671, https://github.com/anomalyco/blood/issues/7671
+- docs-ffi-indirect: #7691, https://github.com/anomalyco/blood/issues/7691
+- docs-for-n-bounded-64: #7702, https://github.com/anomalyco/blood/issues/7702
+- workspace-member-dependency: #7709, https://github.com/anomalyco/blood/issues/7709
+- quote-let-underscore: #7714, https://github.com/anomalyco/blood/issues/7714
+- arity-message: #7737, https://github.com/anomalyco/blood/issues/7737
+- cross-link-hint: comment on #2296, https://github.com/anomalyco/blood/issues/2296#issuecomment-8096409817
+- string-escape-hint: #7754, https://github.com/anomalyco/blood/issues/7754
+- conversion-call-hints: comment on #2414, https://github.com/anomalyco/blood/issues/2414#issuecomment-8096678430
+- cli-unknown-command-hints: #7767, https://github.com/anomalyco/blood/issues/7767
+- foreign-syntax-hints: comment on #5817, https://github.com/anomalyco/blood/issues/5817#issuecomment-8096951795
+- js-method-hints: #7804, https://github.com/anomalyco/blood/issues/7804
+- guide-errors-topic: #7813, https://github.com/anomalyco/blood/issues/7813
+- new-gitignore-outputs: #7818, https://github.com/anomalyco/blood/issues/7818
+- windows-large-lists: #7831, https://github.com/anomalyco/blood/issues/7831
+- ui-own-3d-child-window: comment on #4127, https://github.com/anomalyco/blood/issues/4127#issuecomment-8098897380
+- bloodshot-denoise-dark-colours: bloodshot #238, https://github.com/anomalyco/bloodshot/issues/238
+- ui-windows-line-height: #8684, https://github.com/anomalyco/blood/issues/8684
+- bloodshot-panorama-mirrored: bloodshot #239, https://github.com/anomalyco/bloodshot/issues/239
+- ui-windows-glyph-clip: #8689, https://github.com/anomalyco/blood/issues/8689
+- ui-press-lost-on-blur: #8692, https://github.com/anomalyco/blood/issues/8692
+- for-over-buf-hint: #8693, https://github.com/anomalyco/blood/issues/8693
+- ui-shadow-seam: #8699, https://github.com/anomalyco/blood/issues/8699
+- typed-error-binding: comment on #8313, https://github.com/anomalyco/blood/issues/8313#issuecomment-8116137658
+
 ## Open issues that an open pull request would close
 
 Written as issue→pull request, from GitHub's own links and from "Closes #…" in the pull request's text. Do not file these again.

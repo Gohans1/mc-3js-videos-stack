@@ -1,5 +1,6 @@
 # The same message when a single file has no `main`
 
+- **Posted:** https://github.com/anomalyco/blood/issues/2412#issuecomment-8094157244, 26 December 2026 20:27
 - **Comment:** `comment-on: #2412`
 - **Template:** none (a comment)
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026

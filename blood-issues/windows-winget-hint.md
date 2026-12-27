@@ -1,5 +1,6 @@
 # [compiler] Windows: the `winget` command in the link hint leaves out the C++ workload that the same sentence asks for
 
+- **Posted:** https://github.com/anomalyco/blood/issues/7585, 26 December 2026 20:33
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
