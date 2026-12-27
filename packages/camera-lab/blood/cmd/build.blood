@@ -1,161 +1,50 @@
-/// `mc camera-lab:build` and `dev`: the wasm surface, the ui.web host files with our patch, the
-/// page files, and the Vite build of the TypeScript picture host.
+/// `mc camera-lab:build` and `dev`: the interface drawn by Blood, and the Vite build of the
+/// TypeScript picture around it.
 namespace camera_lab
 
 const BUILD_HELP: str = """
-    Build packages/camera-lab/dist: surface.wasm, the ui.web host, the page files and Vite.
+    Build packages/camera-lab/dist: the interface (wasm) and the picture (Vite).
       mc camera-lab:build
     """
 
 const DEV_HELP: str = """
-    Build packages/camera-lab/dist and serve it with Vite preview on 127.0.0.1:4395.
+    Build packages/camera-lab/dist and serve it on 127.0.0.1:4395 (PORT overrides).
       mc camera-lab:dev
     """
 
-const HOST_FILES: [str; 6] = ["abi.js", "editor.js", "host.js", "render.js", "trap.js", "window.js"]
-const TOOLS: str = "E:/mc-webgpu/toolchain"
+const HOME: str = "packages/camera-lab"
+/// What Blood builds; Vite takes it into the page.
+const SURFACE: str = "packages/camera-lab/.surface"
 
-pub struct Toolchain {
-    root: str
-    blood: str
-    env: Vec<str>
-}
-
-priv fn local(name: str) -> str needs { std.sys.Env } { (std.sys.Env.var(name) ?? "").replace("\\", "/") }
-
-priv fn exists(path: str) -> bool needs { std.sys.Fs } {
-    std.sys.Fs.exists(path) ?? false
-}
-
-priv fn pinned(root: str) -> str needs { std.sys.Fs } {
-    let text = std.sys.Fs.read_text(js.path.join(root, "workspace.blood")) ?? ""
-    for line in text.lines() {
-        let t = line.trim()
-        if t.starts_with("toolchain:") {
-            let rest = t[10..].trim()
-            if rest.starts_with("\"") {
-                let inner = rest[1..].clone()
-                let close = inner.find("\"") ?? inner.len()
-                return inner[..close].clone()
-            }
-        }
-    }
-    ""
-}
-
-priv fn newest(dir: str) -> Option<str> needs { std.sys.Fs } {
-    let names: Vec<str> = []
-    for e in std.sys.Fs.list(dir) catch { std.sys.IoError { .. } => return .None } { names.push(e.name.clone()) }
-    names.sort()
-    names.get_cloned(if names.is_empty() { 0 } else { names.len() - 1 })
-}
-
-pub fn toolchain(root: str) -> Toolchain needs { std.sys.Env, std.sys.Fs } fails { args.Halt } {
-    let version = pinned(root)
-    let tools = if exists(TOOLS) { TOOLS.clone() } else { "${local("LOCALAPPDATA")}/Programs/blood-toolchain" }
-    let home = "${tools}/blood-${version}"
-    let blood = "${home}/bin/blood.exe"
-    if !exists(blood) {
-        fail args.Halt { code: 1, err: "blood $version missing: $blood\n  run: mc blood setup\n" }
-    }
-    let clang = "${local("USERPROFILE")}/scoop/apps/llvm/current/bin"
-    let sysroot = "${local("LOCALAPPDATA")}/xwin/winsysroot"
-    let msvc_dir = "${sysroot}/VC/Tools/MSVC"
-    let kits = "${sysroot}/Windows Kits/10"
-    let .Some(msvc_version) = newest(msvc_dir) else { fail args.Halt { code: 1, err: "no MSVC in $msvc_dir\n" } }
-    let .Some(sdk) = newest("${kits}/Lib") else { fail args.Halt { code: 1, err: "no Windows SDK in ${kits}/Lib\n" } }
-    let msvc = "${msvc_dir}/${msvc_version}"
-    let lib = "${kits}/Lib/${sdk}"
-    let include = "${kits}/Include/${sdk}"
-    let libs = "${msvc}/lib/x64;${lib}/ucrt/x64;${lib}/um/x64".replace("/", "\\")
-    let includes = "${msvc}/include;${include}/ucrt;${include}/shared;${include}/um;${include}/winrt".replace("/", "\\")
-    let bins = "${clang.replace("/", "\\")};${js.path.parent(blood).replace("/", "\\")}"
-    let changes = try {
-        std.sys.EnvPatch.new()
-            .set("PATH", "${bins};${std.sys.Env.var("PATH") ?? ""}")?
-            .set("LIB", libs)?
-            .set("INCLUDE", includes)?
-            .set("BLOOD_JOBS", std.sys.Env.var("BLOOD_JOBS") ?? "2")?
-            .set("BLOOD_CACHE_DIR", std.sys.Env.var("BLOOD_CACHE_DIR") ?? "${tools}/cache".replace("/", "\\"))?
-    } catch { std.Malformed { .. } => fail args.Halt { code: 1, err: "this environment holds a value that is not UTF-8\n" } }
-    let env = try { proc.env_with(changes)? } catch { std.Malformed { .. } => fail args.Halt { code: 1, err: "this environment holds a value that is not UTF-8\n" } }
-    Toolchain { root: root.clone(), blood, env }
-}
-
-priv fn step(program: str, args: Vec<str>, cwd: str, env: Option<Vec<str>>) needs {
+priv fn step(program: str, args: Vec<str>, cwd: str) needs {
     proc.Kernel, std.sys.Process, std.sys.Signals, std.sys.Stdio
 } fails { args.Halt } {
     let cmd = proc.inherit(program, args)
     cmd.cwd = cwd.clone()
-    cmd.env = env.clone()
     let line = "$program ${std.text.join(args, " ")}"
     let code = try { proc.run(cmd)? } catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot run $line: $kind\n" } }
-    if code != 0 { fail args.Halt { code: code, err: "$line failed ($code)\n" } }
+    if code != 0 { fail args.Halt { code, err: "$line failed ($code)\n" } }
 }
 
-priv fn copy(from: str, to: str) needs { std.sys.Fs } fails { args.Halt } {
-    let text = std.sys.Fs.read_text(from) catch {
-        std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot copy $from to $to: $kind\n" },
-        std.Malformed { .. } => fail args.Halt { code: 1, err: "$from is not UTF-8\n" },
-    }
-    std.sys.Fs.write_atomic(to, std.bytes.of_str(text)) catch {
-        std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot write $to: $kind\n" },
-    }
-}
-
-priv fn dependency_dir(t: Toolchain, name: str) -> str needs { std.sys.Process } fails { args.Halt } {
-    let cmd = proc.inherit(t.blood, ["--json", "pkg", "info", name.clone()])
-    cmd.cwd = t.root.clone()
-    cmd.env = .Some(t.env.clone())
-    cmd.stdout = .Capture
-    let out = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "blood pkg info $name: $kind\n" } }
-    let path = (std.json.Cursor.new(std.bytes.of_str(out.stdout)).opt_str("cache_path") ?? .None) ?? ""
-    if path.is_empty() { fail args.Halt { code: 1, err: "package $name is not fetched; run: mc blood pkg fetch\n" } }
-    js.path.posix(js.path.resolve(t.root, path))
-}
-
-/// Builds surface.wasm and puts the ui.web host, its patch and web/ into dist.
-pub fn build_surface(t: Toolchain) needs {
-    std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio, proc.Kernel
+priv fn build_all() needs {
+    proc.Kernel, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio
 } fails { args.Halt } {
-    let home = js.path.join(t.root, "packages/camera-lab")
-    let dist = js.path.join(home, "dist")
-    std.sys.Fs.make_dir_all(dist) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot make $dist: $kind\n" } }
-    step(t.blood, ["build", "packages/camera-lab/blood/app", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "-o", "packages/camera-lab/dist/surface.wasm"], t.root, .Some(t.env.clone()))?
-    let host = js.path.join(dependency_dir(t, "ui.web")?, "js")
-    for name in HOST_FILES { copy(js.path.join(host, name), js.path.join(dist, name))? }
-    let changes = try { std.sys.EnvPatch.new().set("GIT_CEILING_DIRECTORIES", home)? } catch { std.Malformed { .. } => fail args.Halt { code: 1, err: "this environment holds a value that is not UTF-8\n" } }
-    let env = try { proc.env_with(changes)? } catch { std.Malformed { .. } => fail args.Halt { code: 1, err: "this environment holds a value that is not UTF-8\n" } }
-    step("git", ["apply", "--ignore-whitespace", "../web/host.patch"], dist, .Some(env))?
-    let web = js.path.join(home, "web")
-    let entries = std.sys.Fs.list(web) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot read $web: $kind\n" } }
-    for entry in entries {
-        if entry.kind is .File && entry.name.ends_with(".js") {
-            copy(js.path.join(web, entry.name), js.path.join(dist, entry.name))?
-        }
-    }
-    copy(js.path.join(home, "index.html"), js.path.join(dist, "index.html"))?
+    let root = root()?
+    step(js.path.join(root, "dist/bin/mc.exe"), ["blood", "page", HOME, SURFACE], root)?
+    step("bun", ["x", "vite", "build"], js.path.join(root, HOME))?
 }
 
 pub fn run_build(argv: Vec<str>) -> () needs {
-    proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio
+    proc.Kernel, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio
 } fails { args.Halt } {
     let _ = args.read(args.Rules { help: BUILD_HELP, options: [], words: .Some(0) }, argv)?
-    let root = root()?
-    let t = toolchain(root)?
-    build_surface(t)?
-    let home = js.path.join(root, "packages/camera-lab")
-    step("bun", ["x", "vite", "build"], home, .None)?
+    build_all()?
 }
 
 pub fn run_dev(argv: Vec<str>) -> () needs {
-    proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio
+    proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.Signals, std.sys.Stdio
 } fails { args.Halt } {
     let _ = args.read(args.Rules { help: DEV_HELP, options: [], words: .Some(0) }, argv)?
-    let root = root()?
-    let t = toolchain(root)?
-    build_surface(t)?
-    let home = js.path.join(root, "packages/camera-lab")
-    step("bun", ["x", "vite", "build"], home, .None)?
-    step("bun", ["x", "vite", "preview", "--host", "127.0.0.1", "--port", "4395"], home, .None)?
+    build_all()?
+    run_serve([])?
 }

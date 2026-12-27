@@ -3,6 +3,7 @@ packages/blood-studio/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio
 packages/blood-studio/desktop/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio --desktop`
 packages/blood-studio/package.lock	data	package.lock	one lock for the whole repository
 packages/blood-studio/workspace.blood	blood	workspace.blood	Blood Studio is a member of the one workspace
+packages/camera-lab/index.html	blood	packages/camera-lab/web/index.html	
 packages/camera-lab/scripts/bake-dances.ts	blood	packages/camera-lab/blood/cmd/bake_dances.blood	
 packages/camera-lab/scripts/render-thumbs.ts	blood	packages/camera-lab/blood/cmd/render_thumbs.blood	
 packages/camera-lab/scripts/serve-dist.ts	blood	packages/camera-lab/blood/cmd/serve.blood	
@@ -21,22 +22,21 @@ packages/camera-lab/src/ui/CatalogPanel.tsx	blood	packages/camera-lab/blood/app/
 packages/camera-lab/src/ui/DancesPanel.tsx	blood	packages/camera-lab/blood/app/view.blood	
 packages/camera-lab/src/ui/MobileParamDrawer.tsx	blood	packages/camera-lab/blood/app/view.blood	
 packages/camera-lab/src/ui/ParamControls.tsx	blood	packages/camera-lab/blood/app/view.blood	
-packages/camera-lab/src/ui/ScrubBar.tsx	blood	packages/camera-lab/blood/app/view.blood	
-packages/camera-lab/src/ui/ShotCard.tsx	blood	packages/camera-lab/blood/app/view.blood	
-packages/camera-lab/src/ui/ShotGlyph.tsx	blood	packages/camera-lab/blood/app/view.blood	
-packages/camera-lab/src/ui/ShowcaseCard.tsx	blood	packages/camera-lab/blood/app/view.blood	
+packages/camera-lab/src/ui/ScrubBar.tsx	blood	packages/camera-lab/blood/app/scrub.blood	
+packages/camera-lab/src/ui/ShotCard.tsx	blood	packages/camera-lab/blood/app/cards.blood	
+packages/camera-lab/src/ui/ShotGlyph.tsx	blood	packages/camera-lab/blood/app/cards.blood	
+packages/camera-lab/src/ui/ShowcaseCard.tsx	blood	packages/camera-lab/blood/app/cards.blood	
 packages/camera-lab/src/ui/SkyControls.tsx	blood	packages/camera-lab/blood/app/view.blood	
-packages/camera-lab/src/ui/StageViewport.tsx	blood	packages/camera-lab/blood/app/view.blood	
+packages/camera-lab/src/ui/StageViewport.tsx	blood	packages/camera-lab/blood/app/hud.blood	
 packages/camera-lab/src/ui/TopBar.tsx	blood	packages/camera-lab/blood/app/view.blood	
 packages/camera-lab/src/ui/TopBarMoreMenu.tsx	blood	packages/camera-lab/blood/app/view.blood	
-packages/camera-lab/src/ui/ViewfinderHud.tsx	blood	packages/camera-lab/blood/app/view.blood	
+packages/camera-lab/src/ui/ViewfinderHud.tsx	blood	packages/camera-lab/blood/app/hud.blood	
 packages/camera-lab/src/ui/agent.test.ts	blood	packages/camera-lab/blood/app/agent_tests.blood	
 packages/camera-lab/src/ui/aiCopy.ts	blood	packages/camera-lab/blood/app/catalog.blood	
 packages/camera-lab/src/ui/showcaseNav.test.ts	blood	packages/camera-lab/blood/app/catalog_tests.blood	
 packages/camera-lab/src/ui/testEngine.ts	blood	packages/camera-lab/blood/app/view_tests.blood	the Blood view tests build their own model fixtures
 packages/camera-lab/src/ui/useLabHotkeys.ts	blood	packages/camera-lab/blood/app/hotkeys.blood	
 packages/camera-lab/src/urlState.ts	blood	packages/camera-lab/blood/app/url.blood	
-packages/camera-lab/start-hidden.vbs	blood	packages/camera-lab/blood/cmd/serve.blood	mc camera-lab:serve runs the static server in the console
 packages/live-studio/skills.mjs	blood	blood/cmd/skills/main.blood	`mc skills`
 packages/live-studio/test/skills.test.mjs	blood	blood/cmd/skills/skills_tests.blood	
 packages/script-desk/.gitignore	data		the owner dropped Script Desk on 2026-12-26

@@ -112,7 +112,7 @@ function place(element, { rect: [x, y, w, h], clip: [cx, cy, cw, ch], radii }) {
   }
 }
 
-export function createPortals(layer, { urlAt }) {
+export function createPortals(layer, { urlAt, blurred }) {
   const pictures = createPictures(layer)
   return {
     sync(frame) {
@@ -122,7 +122,9 @@ export function createPortals(layer, { urlAt }) {
         const url = urlAt(surface.slotId)
         if (!url) continue
         slots.add(surface.slotId)
-        place(pictures.at(surface.slotId, url), surface)
+        const image = pictures.at(surface.slotId, url)
+        image.classList.toggle('blurred', blurred(surface.slotId))
+        place(image, surface)
       }
       pictures.keepOnly(slots)
     },

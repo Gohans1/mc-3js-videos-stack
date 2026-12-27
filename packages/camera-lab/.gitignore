@@ -1,4 +1,5 @@
 /dist/
+/.surface/
 node_modules/
 .wrangler/
 .cloudflare/

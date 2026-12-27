@@ -27,7 +27,7 @@ test "renders Camera, Dances, and Assets views with the expected labels" {
 
         let cam = names_of(booted(presets, dances, assets, "#shot=eye-level&ab=dolly-in", false))
         assert cam.contains("Sky and Lighting")
-        assert cam.contains("Search Camera Shots")
+        assert cam.contains("Search 50 camera shots…")
         assert cam.contains("Eye Level")
         assert cam.contains("Compare A/B")
         assert cam.contains("Adjust Shot Parameters")
@@ -96,4 +96,30 @@ test "sidebar resize drag, nudge and reset clamp the width and save on release" 
     update(mut model, .ResetSidebarWidth)
     assert model.sidebar_width == 480.0
     assert model.outbox[0] is .SaveSidebar { width, .. } && width == 480.0
+}
+
+test "holding the timeline stops the shot, and letting go plays it on" {
+    let model = Model {}
+    model.state.playing = true
+    update(mut model, .Scrub { t: 0.4, first: true })
+    update(mut model, .Scrub { t: 0.5, first: false })
+    update(mut model, .ScrubEnd)
+    update(mut model, .ScrubEnd)
+    assert model.outbox.len() == 3
+    assert model.outbox[0] is .Engine { calls } && calls == [EngineCall.SetPlaying { playing: false }, EngineCall.Seek { t: 0.4 }]
+    assert model.outbox[2] is .Engine { calls } && calls == [EngineCall.SetPlaying { playing: true }]
+}
+
+test "a pointer that rests on a card fetches it once" {
+    let model = Model {}
+    for _ in 0..3 { update(mut model, .PrefetchDance("floss")) }
+    update(mut model, .PrefetchDance("hype"))
+    assert model.outbox.len() == 2
+}
+
+test "cards stand in as many columns as fit, and a rectangle of the engine is turned over" {
+    assert card_columns(456.0) == 2 && card_columns(300.0) == 1 && card_columns(756.0) == 4
+    let layout = ViewportLayout { width: 1000.0, height: 500.0 }
+    let at = pane_rect(layout, ViewportRect { x: 500.0, y: 0.0, w: 500.0, h: 100.0 }, 2000.0, 1000.0)
+    assert at.x == 1000.0 && at.y == 800.0 && at.w == 1000.0 && at.h == 200.0
 }

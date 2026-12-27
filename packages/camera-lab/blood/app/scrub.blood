@@ -1,0 +1,91 @@
+/// The bar under the stage: play, the way to a moment, the speed of a moving shot, and the rate.
+namespace lab
+
+const SCRUB_H: f32 = 44.0
+const TRACK_Y: f32 = 32.0
+const THUMB: f32 = 14.0
+const CURVE_TOP: f32 = 4.0
+const CURVE_H: f32 = 18.0
+/// Everything in the bar but the way to a moment.
+const SCRUB_REST: f32 = 32.0 + 100.0 + 56.0 + 3.0 * 10.0 + 24.0
+
+priv fn curve_y(speed: f64) -> f32 {
+    CURVE_TOP + (20.0 - std.num.clamp(speed, 0.0, 1.0) * 16.0).to_f32() / 22.0 * CURVE_H
+}
+
+/// The track with its thumb, and above it how fast the camera moves at each moment.
+priv fn scrubber(s: Model, mut v: ui.View<Msg>, w: f32, t: f64) {
+    let speeds = s.speeds.clone()
+    let track_y = if speeds.is_empty() { SCRUB_H / 2.0 } else { TRACK_Y }
+    let travel = w - THUMB
+    let at = std.num.clamp(t, 0.0, 1.0).to_f32()
+    v.stack("scrubber", ui.Box { w: .Fixed(w), h: .Fixed(SCRUB_H) }, |mut v| {
+        v.canvas_static("drawing", ui.Size { w, h: SCRUB_H }, |mut c| {
+            let left = THUMB / 2.0
+            let thumb = ui.canvas.Pt.new(left + travel * at, track_y)
+            c.line(ui.canvas.Pt.new(left, track_y), ui.canvas.Pt.new(left + travel, track_y), ui.canvas.StrokeStyle { width: 6.0, ink: rgb(0x2C2C32, 1.0), caps: 1u32 })
+            if at > 0.0 { c.line(ui.canvas.Pt.new(left, track_y), thumb, ui.canvas.StrokeStyle { width: 6.0, ink: rgb(0x45B8AD, 1.0), caps: 1u32 }) }
+            c.arc(thumb, THUMB / 4.0, 0.0, 6.2832, ui.canvas.StrokeStyle { width: THUMB / 2.0, ink: rgb(0xF2F0EA, 1.0) })
+            if speeds.len() < 2 { return }
+            let last = speeds.len() - 1
+            for i in 0..last {
+                let from = ui.canvas.Pt.new(left + travel * i.to_f32() / last.to_f32(), curve_y(speeds[i]))
+                let to = ui.canvas.Pt.new(left + travel * (i + 1).to_f32() / last.to_f32(), curve_y(speeds[i + 1]))
+                c.line(from, to, ui.canvas.StrokeStyle { width: 1.3, ink: rgb(0xE5BC44, 0.72) })
+            }
+            let now = std.f32.round(at * last.to_f32()).to_u64()
+            c.arc(ui.canvas.Pt.new(left + travel * at, curve_y(speeds[now])), 2.0, 0.0, 6.2832, ui.canvas.StrokeStyle { width: 4.0, ink: rgb(0xE5BC44, 1.0) })
+        })
+        v.on_click(.ScrubEnd)
+        v.on_drag(|ev| {
+            let to = std.num.clamp((ev.x - ev.rect.x - THUMB / 2.0) / std.num.max(1.0, ev.rect.w - THUMB), 0.0, 1.0).to_f64()
+            match ev.kind {
+                .Start => .Some(.Scrub { t: to, first: true })
+                .Move => .Some(.Scrub { t: to, first: false })
+                _ => .Some(.ScrubEnd)
+            }
+        })
+        for (key, by) in [(ui.KeyIn.Right, 0.001f64), (ui.KeyIn.Up, 0.001), (ui.KeyIn.Left, -0.001), (ui.KeyIn.Down, -0.001), (ui.KeyIn.PageUp, 0.05), (ui.KeyIn.PageDown, -0.05), (ui.KeyIn.Home, -1.0), (ui.KeyIn.End, 1.0)] {
+            v.on_key(key, ui.Mods {}, .Seek(std.num.clamp(t + by, 0.0, 1.0)))
+        }
+        v.describe(0u8, "Timeline Scrubber")
+    })
+}
+
+priv fn play_button(s: Model, mut v: ui.View<Msg>, look: Palette) {
+    let playing = s.state.playing
+    v.stack("play", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), style: look.button }, |mut v| {
+        v.on_click(.TogglePlay)
+        v.describe(ui.SELECTABLE, "Play or Pause")
+        v.canvas_static("sign", ui.Size { w: 32.0, h: 32.0 }, |mut c| {
+            let ink = rgb(0xF2F0EA, 1.0)
+            if playing {
+                for x in [13.0f32, 19.0] { c.line(ui.canvas.Pt.new(x, 11.0), ui.canvas.Pt.new(x, 21.0), ui.canvas.StrokeStyle { width: 2.6, ink }) }
+            } else {
+                c.tri_solid(ui.canvas.Pt.new(12.5, 10.0), ui.canvas.Pt.new(22.0, 16.0), ui.canvas.Pt.new(12.5, 22.0), ink, 0u32)
+            }
+        })
+    })
+}
+
+pub fn scrub_bar(s: Model, mut v: ui.View<Msg>, look: Palette) {
+    let rate = "${js.number(s.state.playback_rate)}×"
+    if s.state.domain == "assets" {
+        if !asset_has_animation(s) { return }
+        v.row("scrub", ui.Box { h: .Fixed(44.0), align: .Center, gap: 10.0, pad: ui.Insets.xy(12.0, 0.0), style: look.chrome }, |mut v| {
+            play_button(s, mut v, look)
+            v.text_box("live", "● Live loop", .Fixed(96.0), .Fixed(20.0), if s.state.playing { look.accent } else { look.small })
+            v.spacer("grow", .Fill, .Fixed(1.0))
+            icon_button(mut v, look, "rate", rate, "Playback Rate", .Fixed(56.0), 32.0, look.button, .CycleRate)
+        })
+        return
+    }
+    let dur = std.num.max(0.1, scrub_duration(s))
+    let t = if s.telemetry.domain == s.state.domain { s.telemetry.t } else { s.state.t }
+    v.row("scrub", ui.Box { h: .Fixed(48.0), align: .Center, gap: 10.0, pad: ui.Insets.xy(12.0, 0.0), style: look.chrome }, |mut v| {
+        play_button(s, mut v, look)
+        scrubber(s, mut v, std.num.max(80.0, s.stage_w - SCRUB_REST), t)
+        v.text_box("time", "${fixed(t * dur, 2)}s / ${fixed(dur, 1)}s", .Fixed(100.0), .Fixed(18.0), look.mono)
+        icon_button(mut v, look, "rate", rate, "Playback Rate", .Fixed(56.0), 32.0, look.button, .CycleRate)
+    })
+}

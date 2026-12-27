@@ -1,6 +1,6 @@
 import { start } from './host.js'
 import { EV } from './abi.js'
-import { createCameraLabEngine, serializeSkyManifest } from './engine.js'
+import { PRESET_BY_ID, createCameraLabEngine, sampleVelocityCurve, serializeSkyManifest } from './engine.js'
 import { createPortals } from './portals.js'
 import { createBridge } from './bridge.js'
 
@@ -33,8 +33,9 @@ let toastTimer = null
 let telemetryTimer = null
 let stateTimer = null
 let lastState = null
-let lastStateJson = ''
+let speedsKey = ''
 let agentSeq = 0
+let controlFocused = false
 const pendingAgents = new Map()
 const pressed = new Set()
 const toolController = new AbortController()
@@ -42,7 +43,7 @@ const toolController = new AbortController()
 const portals = createPortals(document.getElementById('portals'), {
   urlAt(slot) {
     if (slot >= 0x30000) {
-      const asset = assets?.assets[slot - 0x30000]
+      const asset = assets?.assets[slot % 0x10000]
       return asset ? `/thumbs/assets/${asset.id}.webp` : ''
     }
     if (slot >= 0x20000) {
@@ -55,6 +56,7 @@ const portals = createPortals(document.getElementById('portals'), {
     }
     return ''
   },
+  blurred: slot => slot >= 0x40000,
 })
 
 function report(error) {
@@ -127,6 +129,9 @@ async function performKind(kind, value) {
     case 'Copy':
       navigator.clipboard?.writeText(value.text)?.catch(() => {})
       break
+    case 'Open':
+      window.open(value.url, '_blank', 'noopener,noreferrer')
+      break
     case 'Toast':
       showToast(value.title, value.description)
       break
@@ -177,10 +182,15 @@ function scheduleAddress(hash) {
   if (hashTimer) clearTimeout(hashTimer)
   hashTimer = setTimeout(() => {
     hashTimer = null
-    const next = pendingHash
-    pendingHash = null
-    if (next && location.hash !== next) history.replaceState(null, '', next)
+    writeAddress()
   }, 120)
+}
+
+function writeAddress() {
+  if (hashTimer) { clearTimeout(hashTimer); hashTimer = null }
+  const next = pendingHash
+  pendingHash = null
+  if (next && location.hash !== next) history.replaceState(null, '', next)
 }
 
 function setStageRect({ x, y, w, h }) {
@@ -342,8 +352,17 @@ function sameExceptT(a, b) {
 
 function pushState(state) {
   lastState = state
-  lastStateJson = JSON.stringify(state)
   push({ State: { state } })
+  pushSpeeds(state)
+}
+
+function pushSpeeds(state) {
+  const preset = PRESET_BY_ID[state.presetId]
+  const shown = state.domain === 'camera' && preset && (preset.showSpeedCurve || preset.category === 'motion')
+  const key = shown ? JSON.stringify([state.presetId, state.params]) : ''
+  if (key === speedsKey) return
+  speedsKey = key
+  push({ Speeds: { points: shown ? sampleVelocityCurve(preset, state.params, 48).map(sample => sample.speedNorm) : [] } })
 }
 
 function scheduleTelemetry() {
@@ -411,7 +430,8 @@ function bindStage() {
   })
 }
 
-const KEY_CODES = { ArrowLeft: 63234, ArrowRight: 63235, ArrowUp: 63232, ArrowDown: 63233, Escape: 27, ' ': 32 }
+const NAMED_KEYS = { ArrowLeft: 63234, ArrowRight: 63235, ArrowUp: 63232, ArrowDown: 63233, Home: 63273, End: 63275, Escape: 27, ' ': 32 }
+const LETTERS = new Set('0123456vcgry['.split(''))
 const FLIGHT = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight'])
 
 function isTextTarget(node) {
@@ -428,17 +448,15 @@ function inAccess(node) {
 }
 
 function keyCodeOf(event) {
-  if (KEY_CODES[event.key] !== undefined) return KEY_CODES[event.key]
-  if (typeof event.key === 'string' && event.key.length === 1) return event.key.codePointAt(0)
-  return undefined
+  if (NAMED_KEYS[event.key] !== undefined) return NAMED_KEYS[event.key]
+  return LETTERS.has(event.key.toLowerCase()) ? event.key.codePointAt(0) : undefined
 }
 
 function bindKeys() {
   addEventListener('keydown', event => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
     if (isTextTarget(event.target)) return
-    const nav = event.code === 'Space' || event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown'
-    if (inAccess(event.target) && nav) return
+    if (inAccess(event.target) && event.code === 'Space') return
     if (!engine) return
     const state = engine.getState()
     if (state.domain !== 'camera' && FLIGHT.has(event.code)) {
@@ -449,7 +467,6 @@ function bindKeys() {
     const code = keyCodeOf(event)
     if (code === undefined) return
     event.preventDefault()
-    if (event.repeat) return
     pressed.add(event.code)
     app?.send(EV.key, event.shiftKey ? 2 : 0, code)
   }, { capture: true })
@@ -462,6 +479,14 @@ function bindKeys() {
     const code = keyCodeOf(event)
     if (code !== undefined) app?.send(EV_KEY_UP, event.shiftKey ? 2 : 0, code)
   }, { capture: true })
+  for (const kind of ['focusin', 'focusout']) {
+    addEventListener(kind, event => {
+      const inside = inAccess(kind === 'focusin' ? event.target : event.relatedTarget)
+      if (inside === controlFocused) return
+      controlFocused = inside
+      push({ ControlFocus: { inside } })
+    })
+  }
   addEventListener('blur', () => {
     engine?.flightClear()
     pressed.clear()
@@ -571,10 +596,10 @@ async function main() {
   addEventListener('hashchange', () => {
     push({ Hash: { raw: location.hash } })
   })
+  addEventListener('pointerup', writeAddress, { passive: true })
   addEventListener('pagehide', () => {
     toolController.abort()
-    if (hashTimer) { clearTimeout(hashTimer); hashTimer = null }
-    if (pendingHash && location.hash !== pendingHash) history.replaceState(null, '', pendingHash)
+    writeAddress()
   })
   document.documentElement.dataset.ready = 'true'
 }

@@ -1,0 +1,77 @@
+/// The cards of the library: a picture, a name, a line under it and what sets the item apart.
+namespace lab
+
+const CARD_MIN: f32 = 168.0
+const CARD_GAP: f32 = 10.0
+const CARD_WORDS: f32 = 46.0
+
+pub struct Card {
+    pub title: str
+    pub subtitle: str
+    /// Host picture of the card, one of the `SLOT_` ranges.
+    pub slot: u32
+    /// Left to right in the upper right corner.
+    pub badges: Vec<str> = []
+    pub active: bool = false
+    pub compare_b: bool = false
+    pub loading: bool = false
+    /// Sent when the pointer comes over the card.
+    pub prefetch: Option<Msg> = .None
+}
+
+/// How many cards stand side by side in `w` points.
+pub fn card_columns(w: f32) -> u64 {
+    std.num.max(1, std.f32.floor((w + CARD_GAP) / (CARD_MIN + CARD_GAP)).to_u64())
+}
+
+priv fn badge(mut v: ui.View<Msg>, key: str, words: str, style: ui.StyleId) {
+    v.text_box(key, words, .Fixed(v.measure_text(words, v.lookup_style(style).font) + 12.0), .Fixed(17.0), style)
+}
+
+priv fn card(mut v: ui.View<Msg>, look: Palette, at: u64, w: f32, c: Card, move msg: Msg) {
+    let style = if c.active { look.card_active } else if c.compare_b { look.card_b } else { look.card }
+    let picture_h = std.f32.round(w * 10.0 / 16.0)
+    v.col_ix(at, ui.Box { w: .Fixed(w), h: .Fixed(picture_h + CARD_WORDS), style }, |mut v| {
+        v.on_click(move msg)
+        v.describe(ui.SELECTABLE | if c.active { ui.SELECTED } else { 0u8 }, c.title.clone())
+        v.stack("picture", ui.Box { w: .Fill, h: .Fixed(picture_h) }, |mut v| {
+            v.surface_styled("thumb", c.slot, .Fill, .Fill, look.thumb)
+            v.col("signs", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(6.0) }, |mut v| {
+                v.row("top", ui.Box { w: .Fill, h: .Fixed(17.0), gap: 4.0 }, |mut v| {
+                    if c.compare_b { badge(mut v, "b", "B", look.badge_b) }
+                    v.spacer("grow", .Fill, .Fixed(1.0))
+                    if c.active && c.loading { badge(mut v, "loading", "Loading…", look.badge) }
+                    for i in 0..c.badges.len() {
+                        badge(mut v, "badge$i", c.badges[i], if c.active { look.badge_active } else if c.compare_b { look.badge_b } else { look.badge })
+                    }
+                })
+                v.spacer("middle", .Fixed(1.0), .Fill)
+                if c.active { badge(mut v, "active", "● ACTIVE", look.badge_on) }
+            })
+        })
+        v.col("words", ui.Box { w: .Fill, h: .Fill, gap: 1.0, justify: .Center, pad: ui.Insets.xy(10.0, 0.0) }, |mut v| {
+            v.text_box("title", fitted(c.title, w - 20.0), .Fill, .Fixed(17.0), look.title)
+            v.text_box("sub", fitted(c.subtitle, w - 20.0), .Fill, .Fixed(15.0), look.muted)
+        })
+    })
+    v.on_input(|move ev| {
+        if ev.kind is .Move && c.prefetch is .Some(msg) { return .Send(msg.clone()) }
+        .Pass
+    })
+}
+
+/// `count` cards in as many columns as fit into `w` points.
+pub fn card_grid(mut v: ui.View<Msg>, look: Palette, w: f32, count: u64, item: |u64| -> (Card, Msg)) {
+    let columns = card_columns(w)
+    let card_w = std.f32.floor((w - CARD_GAP * (columns - 1).to_f32()) / columns.to_f32())
+    v.col("cards", ui.Box { w: .Fill, gap: CARD_GAP }, |mut v| {
+        for row in 0..(count + columns - 1) / columns {
+            v.row_ix(row, ui.Box { w: .Fill, h: .Hug, gap: CARD_GAP }, |mut v| {
+                for at in row * columns..std.num.min(count, (row + 1) * columns) {
+                    let (c, msg) = item(at)
+                    card(mut v, look, at, card_w, c, move msg)
+                }
+            })
+        }
+    })
+}

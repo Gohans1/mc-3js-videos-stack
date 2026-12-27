@@ -91,6 +91,7 @@ pub struct CaptureOpts {
 pub enum Effect {
     Engine { calls: Vec<EngineCall> }
     Copy { text: str }
+    Open { url: str }
     Toast { title: str, description: str }
     Address { hash: str }
     SaveSidebar { width: f64, collapsed: bool }

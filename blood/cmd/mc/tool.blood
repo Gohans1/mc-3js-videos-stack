@@ -28,6 +28,11 @@ priv enum Verb {
         @cli.Command(help: "start the server after the build") serve: bool,
         @cli.Command(default: "8787", help: "the server's port") port: u64,
     },
+    @cli.Command(help: "build the browser half of an app drawn by Blood: wasm surface, ui.web host, web/")
+    Page {
+        @cli.Command(positional: true, help: "folder of the app's package, e.g. packages/camera-lab") home: str,
+        @cli.Command(positional: true, help: "folder to fill, below the repository") out: str,
+    },
     @cli.Command(help: "run the compiler's own `pkg`: fetch, lock, add, info ..")
     Pkg {
         @cli.Command(positional: true, trailing_var_arg: true, allow_hyphen_values: true, help: "its words, e.g. fetch") words: Vec<str>,
@@ -221,6 +226,7 @@ pub fn tool(root: str, args: Vec<str>) -> u8 needs {
             t.run(line)?
         },
         .Verify => verify(t)?,
+        .Page { home, out } => build_page(t, home, out)?,
         .Studio { desktop, dev, serve, port } => {
             if desktop { build_desktop(t, dev)? } else { build_studio(t)? }
             if serve {

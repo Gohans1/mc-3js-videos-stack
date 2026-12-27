@@ -21,6 +21,7 @@
     "three": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.3",
     "@types/three": "catalog:",
     "real-actor": "workspace:*",
     "vite": "catalog:"

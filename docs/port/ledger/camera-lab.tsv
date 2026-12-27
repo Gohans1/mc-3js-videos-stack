@@ -2,6 +2,7 @@ docs/port/ledger/camera-lab.tsv	data	done
 packages/camera-lab/.gitignore	data	done	
 packages/camera-lab/blood/app/agent.blood	blood	done	
 packages/camera-lab/blood/app/agent_tests.blood	blood	done	
+packages/camera-lab/blood/app/cards.blood	blood	done	
 packages/camera-lab/blood/app/catalog.blood	blood	done	
 packages/camera-lab/blood/app/catalog_tests.blood	blood	done	
 packages/camera-lab/blood/app/data.blood	blood	done	
@@ -10,9 +11,11 @@ packages/camera-lab/blood/app/fixtures.blood	blood	done
 packages/camera-lab/blood/app/host.blood	blood	done	
 packages/camera-lab/blood/app/hotkeys.blood	blood	done	
 packages/camera-lab/blood/app/hotkeys_tests.blood	blood	done	
+packages/camera-lab/blood/app/hud.blood	blood	done	
 packages/camera-lab/blood/app/model.blood	blood	done	
 packages/camera-lab/blood/app/package.blood	blood	done	
 packages/camera-lab/blood/app/protocol.blood	blood	done	
+packages/camera-lab/blood/app/scrub.blood	blood	done	
 packages/camera-lab/blood/app/state.blood	blood	done	
 packages/camera-lab/blood/app/text.blood	blood	done	
 packages/camera-lab/blood/app/thumbs_tests.blood	blood	done	
@@ -28,7 +31,6 @@ packages/camera-lab/blood/cmd/render_thumbs.blood	blood	done
 packages/camera-lab/blood/cmd/serve.blood	blood	done	
 packages/camera-lab/blood/cmd/sync_assets.blood	blood	done	
 packages/camera-lab/cloudflare.config.ts	ts-host	done	the Cloudflare tool imports its config as a TypeScript module and reads no other format
-packages/camera-lab/index.html	keep	done	page shell with the stage canvas and the Blood surface canvases; a browser starts from HTML, like packages/blood-studio/web/index.html
 packages/camera-lab/package.json	data	done	scripts point at mc camera-lab:*; React, ui-sdk and lucide dependencies removed
 packages/camera-lab/public/_headers	data	done	response headers for the static file host
 packages/camera-lab/public/assets.json	data	done	
@@ -260,13 +262,15 @@ packages/camera-lab/src/engine/skyRig.ts	picture	done
 packages/camera-lab/src/engine/soundstage.ts	picture	done	
 packages/camera-lab/src/engine/stageFlight.test.ts	ts-host	done	tests stageFlight.ts; the sameReactVisibleState test moved to Blood
 packages/camera-lab/src/engine/stageFlight.ts	picture	done	STAGE_FOV, FLY_SPEED, clampFlySpeed and 12 more build three.js Vector3, Spherical; camera-lab/src/ui/TopBarMoreMenu.tsx goes to Blood and needs FLY_SPEED, prefersTouchOrbit, loadFlySpeed and 1 more
+packages/camera-lab/src/page.ts	ts-host	done	what the page host takes from the picture code: the engine, the speed curve and the manifests
 packages/camera-lab/src/presets.test.ts	picture	done	
 packages/camera-lab/src/presets.ts	picture	done	STAGE_ZONES, CATEGORIES, PARAM_DEFS and 8 more: called in the page by camera-lab/src/engine/director.ts, camera-lab/src/engine/engineMath.ts and 3 more; Blood half for camera-lab/src/ui/TopBar.tsx, App.tsx and 9 more
 packages/camera-lab/src/types.ts	picture	done	DEFAULT_PRESET_ID, DEFAULT_VIEW_MODE, DEFAULT_DANCE_ANGLE and 9 more: called in the page by camera-lab/src/assets/catalog.ts, camera-lab/src/engine/engineMath.ts and 1 more; Blood half for App.tsx, camera-lab/src/ui/SkyControls.tsx and 3 more
+packages/camera-lab/start-hidden.vbs	keep	done	the Startup shortcut "Studio Hub.lnk" names this file; it starts mc camera-lab:serve without a window
 packages/camera-lab/tsconfig.json	data	done	
-packages/camera-lab/vite.config.ts	ts-host	done	Vite imports its config as TS; builds web/engine.ts into dist/engine.js
+packages/camera-lab/vite.config.ts	ts-host	done	Vite imports its config as TypeScript; builds the picture into engine.js and hashed chunks and takes in what Blood built
 packages/camera-lab/web/boot.js	ts-host	done	page host: creates the stage canvas and engine, loads surface.wasm, bridges effects and inbound, portals and WebMCP tools
 packages/camera-lab/web/bridge.js	ts-host	done	window.__cameraLab bridge and agent call helper for the page host
-packages/camera-lab/web/engine.ts	ts-host	done	Vite entry that re-exports the engine and manifest helpers for the page host
 packages/camera-lab/web/host.patch	data	done	patch applied to the ui.web host files by camera-lab:build
+packages/camera-lab/web/index.html	keep	done	page shell with the stage canvas and the Blood surface canvases; a browser starts from HTML
 packages/camera-lab/web/portals.js	ts-host	done	draws the sidebar thumbnail portals on the Blood surface

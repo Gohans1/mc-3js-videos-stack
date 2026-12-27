@@ -163,26 +163,21 @@ Blood 0.0.23 (#5451f8f8), Windows 11, `BLOOD_JOBS=1` in quiet hours. Newest last
 - Expected: the ticket check verifies the PID command line contains `heavy.ps1`.
 - Did instead: checked the command line and removed the stale ticket.
 
-## 24. `ui` has no absolute positioning, so the HUD cannot be placed inside each viewport rect
+## 24. `ui` has no absolute positioning (not a gap: corrected 2026-12-27)
 
-- Code: the old `ViewfinderHud` positioned guides and labels inside `layout.cameraA`, `cameraB` and `director` with CSS percentages.
-- Output: `ui.Box` only has row/col/stack/grid/scroll layout; no `position: absolute` or per-child offset.
-- Expected: a way to place a child at a rect or offset inside a stack.
-- Did instead: guides span the whole stage; A/B/Director labels and optics use two-cell rows (left half / right half) and the roll horizon rotates with `Style.rotation`.
+- Wanted: guides and names inside each camera's own rectangle.
+- What works: a full-size `stack` with `pad: Insets { left: x, top: y, specified: true }` around a box of fixed size, and lines on `v.canvas_static`. No issue needed.
 
-## 25. `ui` has no double-click event
+## 25. `ui` has no double-click event (not a gap: corrected 2026-12-27)
 
-- Code: the old sidebar resize handle reset its width on double-click.
-- Output: `View.on_click` / `on_drag` have no click count or double-click phase.
-- Expected: a double-click event or click count on `on_click`.
-- Did instead: drag, arrow keys (16 px, Shift 40 px) and Home to reset; double-click reset is not wired.
+- `v.on_input` gives `InputKind.Down { clicks }`, the presses within 400 ms. No issue needed.
 
 ## 26. `image.webp_encode` has no quality parameter
 
 - Code: `image.webp_encode(resized)` in `render_thumbs.blood`.
 - Output: lossless WebP only; the old `sharp` call used `quality: 82`.
 - Expected: a quality option for lossy WebP.
-- Did instead: kept lossless WebP; thumbnails are valid but larger than the old ones.
+- Did instead: the browser that draws the picture also shrinks and encodes it: `canvas.toDataURL('image/webp', 0.82)`.
 
 ## 27. No process-tree kill in `std.sys`
 
@@ -191,3 +186,9 @@ Blood 0.0.23 (#5451f8f8), Windows 11, `BLOOD_JOBS=1` in quiet hours. Newest last
 - Expected: a tree-kill helper or documented `abort` semantics.
 - Did instead: `child.abort()`; Chrome child processes exit with the browser process, and the temp profile is removed.
 
+## 28. The `ui.web` host never passes arrow keys, Home, End or Page keys to a focused control
+
+- Code: `v.on_key(.Left, ..)` on a draggable node, or any `ui.kit.slider`, which binds arrows, Page keys, Home and End itself.
+- Output: `keyCode` in `js/host.js` answers 13, 27 or the character, and 0 for every other named key, so `onKeyDown` returns before `send`. A slider in a web page cannot be moved with the keyboard, though the scene has the bindings and `HOST_KEY_*` codes for them.
+- Expected: focused controls get the keys they bind.
+- Did instead: `boot.js` listens first and sends the codes 63232 to 63235, 63273 and 63275 itself.

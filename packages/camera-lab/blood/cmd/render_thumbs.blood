@@ -15,6 +15,7 @@ const VIEWPORT_HEIGHT: u64 = 600u64
 const CAPTURE_WIDTH: u64 = 480u64
 const CAPTURE_HEIGHT: u64 = 300u64
 const THUMB_WIDTH: u32 = 360u32
+const WEBP_QUALITY: f64 = 0.82
 const THUMB_HEIGHT: u32 = 225u32
 const MIN_VALID_BYTES: u64 = 800u64
 const ITEM_TIMEOUT_MS: u64 = 30_000u64
@@ -263,6 +264,11 @@ priv fn domain_setup_expr(domain: str) -> str {
     "(async () => { const api = window.__cameraLab; await api.setDomain('assets'); api.setAssetAngle('three-quarter'); api.setAssetCutaway(true); api.setPlaying(false); api.setSkyPreset('morning'); return true; })()"
 }
 
+/// The frame as a PNG data URL, a space, then the thumbnail as a lossy WebP one: the browser holds the lossy encoder.
+priv fn item_shot_expr(item: RenderItem) -> str {
+    "(async () => { const shot = await ${item_capture_expr(item)}; const picture = new Image(); picture.src = shot.dataUrl; await picture.decode(); const canvas = document.createElement('canvas'); canvas.width = ${THUMB_WIDTH}; canvas.height = ${THUMB_HEIGHT}; const ctx = canvas.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(picture, 0, 0, ${THUMB_WIDTH}, ${THUMB_HEIGHT}); return shot.dataUrl + ' ' + canvas.toDataURL('image/webp', ${WEBP_QUALITY}); })()"
+}
+
 priv fn item_capture_expr(item: RenderItem) -> str {
     let id_json = std.json.encode(item.id.clone())
     let sky_json = std.json.encode(item.sky_preset.clone())
@@ -311,14 +317,19 @@ priv fn image_stats(img: image.Image) -> (f64, f64) {
     (max_stdev, mean_lum)
 }
 
-priv fn decode_and_save(item: RenderItem, data_url: str) -> (u64, f64, f64) needs { std.sys.Fs } fails { ThumbError } {
+priv fn data_url_bytes(data_url: str, item: RenderItem) -> Vec<u8> fails { ThumbError } {
     let comma = data_url.find(",") ?? data_url.len()
     if comma >= data_url.len() { fail thumb_fail("Invalid dataUrl for ${item.domain}/${item.id}") }
-    let b64 = data_url[comma + 1u64..].clone()
-    let png_bytes = std.enc.base64_decode_vec(std.bytes.of_str(b64), .Standard) catch { _ => fail thumb_fail("Invalid base64 for ${item.domain}/${item.id}") }
+    std.enc.base64_decode_vec(std.bytes.of_str(data_url[comma + 1u64..]), .Standard) catch { _ => fail thumb_fail("Invalid base64 for ${item.domain}/${item.id}") }
+}
+
+priv fn decode_and_save(item: RenderItem, shot: str) -> (u64, f64, f64) needs { std.sys.Fs } fails { ThumbError } {
+    let gap = shot.find(" ") ?? shot.len()
+    if !shot[gap..].starts_with(" data:image/webp") { fail thumb_fail("The browser made no WebP for ${item.domain}/${item.id}") }
+    let png_bytes = data_url_bytes(shot[..gap], item)?
+    let webp = data_url_bytes(shot[gap + 1u64..], item)?
     let decoded = image.decode(png_bytes, image.Caps.default()) catch { _ => fail thumb_fail("PNG decode failed for ${item.domain}/${item.id}") }
     let resized = image.resize(decoded, THUMB_WIDTH, THUMB_HEIGHT) catch { _ => fail thumb_fail("Resize failed for ${item.domain}/${item.id}") }
-    let webp = image.webp_encode(resized) catch { _ => fail thumb_fail("WebP encode failed for ${item.domain}/${item.id}") }
     if webp.len() <= MIN_VALID_BYTES { fail thumb_fail("Thumbnail too small (${webp.len()} B) for ${item.domain}/${item.id}") }
     let (max_stdev, mean_lum) = image_stats(resized)
     let parent = js.path.parent(item.out_path)
@@ -334,7 +345,7 @@ priv fn render_item(mut cdp: Cdp, item: RenderItem) -> (u64, f64, f64) needs { s
         if attempt > 0u64 {
             let _ = cdp_eval(mut cdp, domain_setup_expr(item.domain), ITEM_TIMEOUT_MS) catch { err => { last_err = err.message; attempt += 1u64; continue } }
         }
-        let shot = cdp_eval(mut cdp, item_capture_expr(item), ITEM_TIMEOUT_MS) catch { err => { last_err = err.message; attempt += 1u64; continue } }
+        let shot = cdp_eval(mut cdp, item_shot_expr(item), ITEM_TIMEOUT_MS) catch { err => { last_err = err.message; attempt += 1u64; continue } }
         let data_url = eval_value_str(shot) ?? ""
         if data_url.is_empty() { last_err = "captureFrame returned no dataUrl"; attempt += 1u64; continue }
         let saved = decode_and_save(item, data_url) catch { err => { last_err = err.message; attempt += 1u64; continue } }
