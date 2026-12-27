@@ -3,12 +3,18 @@ path	disposition	state	note
 .claude/hooks/detached-render.ts	blood	todo	blood/cmd/guard does its work; the file is still to be deleted, with its tests in scripts/test/cli-guard*.test.ts
 .claude/settings.json	data	done	starts dist/bin/guard.exe
 .claude/skills/aistudio-tts/SKILL.md	docs	todo	names script files that the port replaces
+.claude/skills/aistudio-tts/blood/takes/broadcast.blood	blood	done	
+.claude/skills/aistudio-tts/blood/takes/gaps.blood	blood	done	
+.claude/skills/aistudio-tts/blood/takes/main.blood	blood	done	
+.claude/skills/aistudio-tts/blood/takes/package.blood	blood	done	
+.claude/skills/aistudio-tts/blood/takes/pitch.blood	blood	done	
+.claude/skills/aistudio-tts/blood/takes/splice.blood	blood	done	
+.claude/skills/aistudio-tts/blood/takes/take.blood	blood	done	
+.claude/skills/aistudio-tts/blood/takes/takes_tests.blood	blood	done	
 .claude/skills/aistudio-tts/references/ui-changes.md	docs	done	
 .claude/skills/aistudio-tts/references/voice-casting-and-direction.md	docs	todo	names script files that the port replaces
 .claude/skills/aistudio-tts/references/zack-d-films/README.md	docs	todo	names script files that the port replaces
-.claude/skills/aistudio-tts/references/zack-d-films/comp-takes.py	blood	todo	
 .claude/skills/aistudio-tts/references/zack-d-films/eval-report.md	docs	todo	names script files that the port replaces
-.claude/skills/aistudio-tts/references/zack-d-films/post-process.py	blood	todo	
 .claude/skills/aistudio-tts/references/zack-d-films/templates/rasalgethi-balanced.json	data	done	
 .claude/skills/aistudio-tts/references/zack-d-films/templates/rasalgethi-batch-manifest.json	data	done	
 .claude/skills/aistudio-tts/references/zack-d-films/templates/rasalgethi-batch-multiblock.json	data	done	
@@ -16,8 +22,6 @@ path	disposition	state	note
 .claude/skills/aistudio-tts/references/zack-d-films/templates/voice-design-paid-optional.md	docs	done	
 .claude/skills/aistudio-tts/references/zack-d-films/templates/zeno-multiblock.json	data	done	
 .claude/skills/aistudio-tts/references/zack-d-films/templates/zeno-primary.json	data	done	
-.claude/skills/aistudio-tts/references/zack-d-films/test_comp_takes.py	blood	todo	
-.claude/skills/aistudio-tts/references/zack-d-films/test_post_process.py	blood	todo	
 .claude/skills/aistudio-tts/scripts/audio.test.ts	keep	done	tests audio.ts, which stays
 .claude/skills/aistudio-tts/scripts/audio.ts	keep	done	takes the finished speech out of the signed-in page and checks the WAV
 .claude/skills/aistudio-tts/scripts/cli.ts	keep	done	command line of the Generate Speech page; each command but the paid API ones needs the signed-in account
@@ -40,6 +44,12 @@ path	disposition	state	note
 .claude/skills/aistudio/scripts/studio.ts	keep	done	model, settings, history and tab commands over lib.ts; same signed-in page
 .claude/skills/aistudio/scripts/win32.ts	keep	done	moves the Chrome window that lib.ts opened off the screen, called from its process
 .claude/skills/analyze-ref-video/SKILL.md	docs	done	
+.claude/skills/analyze-ref-video/blood/score_breakdown/main.blood	blood	done	
+.claude/skills/analyze-ref-video/blood/score_breakdown/package.blood	blood	done	
+.claude/skills/analyze-ref-video/blood/score_breakdown/report.blood	blood	done	
+.claude/skills/analyze-ref-video/blood/score_breakdown/score.blood	blood	done	
+.claude/skills/analyze-ref-video/blood/score_breakdown/score_tests.blood	blood	done	
+.claude/skills/analyze-ref-video/blood/score_breakdown/tables.blood	blood	done	
 .claude/skills/analyze-ref-video/references/eval-baseline.json	data	done	
 .claude/skills/analyze-ref-video/references/eval-guide.md	docs	todo	names script files that the port replaces
 .claude/skills/analyze-ref-video/references/prompt-design.md	docs	todo	names script files that the port replaces
@@ -328,6 +338,15 @@ path	disposition	state	note
 .claude/skills/mc-films/SKILL.md	docs	done	
 .claude/skills/real-sound/LICENSE	data	done	
 .claude/skills/real-sound/SKILL.md	docs	todo	names script files that the port replaces
+.claude/skills/real-sound/blood/soundtrack/audit.blood	blood	done	
+.claude/skills/real-sound/blood/soundtrack/audit_report.blood	blood	done	
+.claude/skills/real-sound/blood/soundtrack/credits.blood	blood	done	
+.claude/skills/real-sound/blood/soundtrack/licences.blood	blood	done	
+.claude/skills/real-sound/blood/soundtrack/main.blood	blood	done	
+.claude/skills/real-sound/blood/soundtrack/mux.blood	blood	done	
+.claude/skills/real-sound/blood/soundtrack/package.blood	blood	done	
+.claude/skills/real-sound/blood/soundtrack/read.blood	blood	done	
+.claude/skills/real-sound/blood/soundtrack/soundtrack_tests.blood	blood	done	
 .claude/skills/real-sound/references/design-format.md	docs	todo	names script files that the port replaces
 .claude/skills/real-sound/references/licences.md	docs	todo	names script files that the port replaces
 .claude/skills/real-sound/references/process.md	docs	todo	names script files that the port replaces
@@ -335,12 +354,8 @@ path	disposition	state	note
 .claude/skills/real-sound/references/troubleshooting.md	docs	todo	names script files that the port replaces
 .claude/skills/real-sound/scripts/analyze.py	keep	done	tempo, onsets, key and sections come from librosa, which has no Blood counterpart
 .claude/skills/real-sound/scripts/arrange.py	keep	done	its beat grid is librosa's beat tracker, and its joins are numpy arrays that go straight into mix.py
-.claude/skills/real-sound/scripts/audit.py	blood	todo	
-.claude/skills/real-sound/scripts/credits.py	blood	todo	
-.claude/skills/real-sound/scripts/licences.py	blood	todo	
 .claude/skills/real-sound/scripts/master.py	keep	done	the chain that mix.py ends in, on the same numpy arrays in the same process
 .claude/skills/real-sound/scripts/mix.py	keep	done	cuts slices at the onsets librosa finds, in 32-bit spectra; a copy that moved one by a hop would change a film's sound
-.claude/skills/real-sound/scripts/mux.mjs	blood	todo	
 .claude/skills/real-sound/scripts/qa.py	keep	done	imports mix.py and master.py to measure the very signal path they use, so it lives where they live
 .claude/skills/real-sound/scripts/variant.py	keep	done	edits a design and starts mix.py and qa.py with its own Python interpreter
 .claude/skills/real-sound/templates/SOUND_BRIEF.md	docs	todo	names script files that the port replaces
@@ -361,16 +376,21 @@ path	disposition	state	note
 .claude/skills/real-sound/templates/prompts/sourcing.md	docs	todo	names script files that the port replaces
 .claude/skills/real-sound/templates/sounddesign.json	data	done	
 .claude/skills/rewrite-script/SKILL.md	docs	todo	names script files that the port replaces
+.claude/skills/rewrite-script/blood/rewrite/align.blood	blood	done	
+.claude/skills/rewrite-script/blood/rewrite/assemble.blood	blood	done	
+.claude/skills/rewrite-script/blood/rewrite/audit.blood	blood	done	
+.claude/skills/rewrite-script/blood/rewrite/beats.blood	blood	done	
+.claude/skills/rewrite-script/blood/rewrite/captions.blood	blood	done	
+.claude/skills/rewrite-script/blood/rewrite/lexicon.blood	blood	done	
+.claude/skills/rewrite-script/blood/rewrite/main.blood	blood	done	
+.claude/skills/rewrite-script/blood/rewrite/package.blood	blood	done	
+.claude/skills/rewrite-script/blood/rewrite/report.blood	blood	done	
+.claude/skills/rewrite-script/blood/rewrite/rewrite_tests.blood	blood	done	
 .claude/skills/rewrite-script/evals/evals.json	data	done	
 .claude/skills/rewrite-script/references/benchmark-results.md	docs	todo	names script files that the port replaces
 .claude/skills/rewrite-script/references/copyright-and-ypp.md	docs	todo	names script files that the port replaces
 .claude/skills/rewrite-script/references/lexicon/familiar_words_en.txt	data	done	
 .claude/skills/rewrite-script/references/spoken-craft-and-sync.md	docs	todo	names script files that the port replaces
-.claude/skills/rewrite-script/scripts/alignment_core.py	blood	todo	
-.claude/skills/rewrite-script/scripts/assemble_scene_locked.py	blood	todo	
-.claude/skills/rewrite-script/scripts/audit_alignment.py	blood	todo	
-.claude/skills/rewrite-script/scripts/audit_rewrite.py	blood	todo	
-.claude/skills/rewrite-script/scripts/test_audit_rewrite.py	blood	todo	
 .claude/skills/threejs-cinematic-scenes/LICENSE	data	done	
 .claude/skills/threejs-cinematic-scenes/SKILL.md	docs	done	
 .claude/skills/threejs-cinematic-scenes/references/ai-reference-loop.md	docs	done	
@@ -627,6 +647,15 @@ HUMAN.md	docs	done
 INSTALL.md	docs	todo	names script files that the port replaces
 README.md	docs	done	
 REFERENCE.md	docs	done	
+blood/cmd/guard/detached.blood	blood	done	
+blood/cmd/guard/guard_tests.blood	blood	done	
+blood/cmd/guard/main.blood	blood	done	
+blood/cmd/guard/package.blood	blood	done	
+blood/cmd/guard/start.blood	blood	done	
+blood/cmd/guard/stash.blood	blood	done	
+blood/cmd/guard/verdict.blood	blood	done	
+blood/lib/re/package.blood	blood	done	
+blood/lib/re/re.blood	blood	done	
 docs/adr/0001-comment-ban-ratchet.md	docs	done	
 docs/adr/0002-pure-time-draw-and-prebake.md	docs	done	
 docs/adr/0003-minecraft-assets-and-vault-boundary.md	docs	todo	names script files that the port replaces

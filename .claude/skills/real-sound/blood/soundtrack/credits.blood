@@ -108,7 +108,7 @@ priv fn short(key: str) -> str {
 
 priv fn by_text(x: str, y: str) -> std.Ordering {
     let (a, b) = (std.text.lower(x), std.text.lower(y))
-    if a == b { js.text.compare(x, y) } else { js.text.compare(a, b) }
+    if a == b { x.cmp(y) } else { a.cmp(b) }
 }
 
 /// Which files an audit confirms, by their names in lower case; `None` without an audit.
@@ -163,8 +163,8 @@ pub fn credits(w: CreditWish) -> Credits needs { std.sys.Fs } fails { args.Halt,
     effects.sort_by { (x: Used, y: Used) -> std.Ordering =>
         let (own, other) = (rank(x.licence.key), rank(y.licence.key))
         if own != other { if own < other { .Less } else { .Greater } }
-        else if std.text.lower(x.author) != std.text.lower(y.author) { js.text.compare(std.text.lower(x.author), std.text.lower(y.author)) }
-        else { js.text.compare(x.title, y.title) }
+        else if std.text.lower(x.author) != std.text.lower(y.author) { std.text.lower(x.author).cmp(std.text.lower(y.author)) }
+        else { x.title.cmp(y.title) }
     }
     let summary = "${rows.len()} recordings credited (${music.len()} music, ${effects.len()} sound effects / ambience; $by CC BY need the credit in the video description)"
     summary.push(if problems.is_empty() { "; no problems" } else { "; ${problems.len()} PROBLEM(S) to fix before publishing" })
@@ -232,7 +232,7 @@ priv fn description(music: Vec<Used>, effects: Vec<Used>, done: Work) -> str {
         if !kinds.contains(kind) { kinds.push(kind) }
     }
     authors.sort_by { (x: str, y: str) -> std.Ordering => by_text(x, y) }
-    kinds.sort_by { (x: str, y: str) -> std.Ordering => js.text.compare(x, y) }
+    kinds.sort_by { (x: str, y: str) -> std.Ordering => x.cmp(y) }
     if !authors.is_empty() { out.push("More sounds (${std.text.join(kinds, ", ")}) by: ${std.text.join(authors, ", ")}") }
     if !effects.is_empty() && by.is_empty() { out.push("All sound effects and ambiences were ${done.effects}.") }
     "${std.text.join(out, "\n")}\n"

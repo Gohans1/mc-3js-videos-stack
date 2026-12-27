@@ -46,7 +46,7 @@ pub fn Audit.summary(a: Audit) -> str {
     let c = counted(a)
     let scope = if a.is_used_known { "used in the film" } else { "in scope" }
     let licences = c.licences.clone()
-    licences.sort_by { (x: (str, u64), y: (str, u64)) -> std.Ordering => js.text.compare(x.0, y.0) }
+    licences.sort_by { (x: (str, u64), y: (str, u64)) -> std.Ordering => x.0.cmp(y.0) }
     let listed = std.text.join(["${l.0} ${l.1}" for l in licences], ", ")
     let out = "${a.records.len()} manifest entries, ${c.scope.len()} $scope: ${c.ok} ok, ${c.warning} with warnings, ${c.blocker} blocked. Licences $scope: $listed."
     let (noted, now, before): (u64, u64, u64) = (0, 0, 0)
@@ -89,7 +89,7 @@ priv fn Record.place(r: Record) -> u64 {
 pub fn Audit.table(a: Audit) -> str {
     let rows = a.records.clone()
     rows.sort_by { (x: Record, y: Record) -> std.Ordering =>
-        if x.place() < y.place() { .Less } else if x.place() > y.place() { .Greater } else { js.text.compare(x.name(), y.name()) }
+        if x.place() < y.place() { .Less } else if x.place() > y.place() { .Greater } else { x.name().cmp(y.name()) }
     }
     let out = "| id | in film | severity | licence | verified | credit | file | issues |\n|---|---|---|---|---|---|---|---|\n"
     for r in rows {
