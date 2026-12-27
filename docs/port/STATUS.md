@@ -14,7 +14,7 @@ Limits: one orchestrator (Opus 5.6 medium) and the one issue subagent. RAM is th
 
 **Bloodshot trial stopped (2026-12-27):** the owner dropped the comparison renders; no Bloodshot trial runs. Everyone works normally.
 
-**Order of heavy jobs:** Blood first, one branch at a time: scripts-sound self-review, shader-tool, scripts-assets, scripts-ops, blood-studio, Lite inside Blood Studio, the rest of scripts-find, clip-catalog, skills/docs, third-party. WebGPU after, or in gaps when Blood waits: golden, gpu-core, light-truth, shader-skill, then the rest.
+**Order of heavy jobs:** Blood first, one branch at a time: blood-studio, Lite inside Blood Studio (both first since the owner's words of 2026-12-27 on the one app), scripts-sound self-review, shader-tool, scripts-assets, scripts-ops, the rest of scripts-find, clip-catalog, skills/docs, third-party. WebGPU after, or in gaps when Blood waits: golden, gpu-core, light-truth, shader-skill, then the rest.
 
 ## Still missing (owner's list, 2026-12-27)
 
