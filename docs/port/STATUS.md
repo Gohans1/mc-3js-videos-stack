@@ -21,9 +21,8 @@ Limits: one orchestrator (Opus 5.6 medium) and the one issue subagent. RAM is th
 Blood:
 - Blood Studio: merged. Owed: the speed numbers, pictures to the owner, its helper programs in Blood.
 - Lite inside Blood Studio: merged. Owed: a faster first start of the native video.
-- Then in this order: skills, the helper programs of Blood Studio (both written, in their checks), the rest of scripts-find.
 - Blood and Bloodshot issues of the friction pages: checked and posted by the one subagent, by the rules in the charter.
-- Skills and docs, third-party notices, then the Minecraft removal (sounds stay), then the pull request: last. Push and pull request wait for the owner.
+- The Minecraft removal (sounds stay; started 2026-12-28 on `t3/minecraft-removal`, on top of Blood), then the pull request: last. Push and pull request wait for the owner.
 
 WebGPU (details on its board): three.js still 0.187.0 on the branch, `light-truth` not run, about 124 files with old GLSL, most items from the reference repositories not done.
 
@@ -50,7 +49,7 @@ WebGPU (details on its board): three.js still 0.187.0 on the branch, `light-trut
 | studio-rooms (the full Live Studio inside Blood Studio) | **out of scope** (owner, 2026-12-27) | - | - |
 | Live Studio: render pipeline, server and CLI, pages, checks | **out of scope** (owner, 2026-12-27: left as it is). Ledger `keep` | - | - |
 | skills and docs | **merged** 2026-12-28 (`t3/skills`): the guard hook, `score-breakdown`, rewrite-script's audit and assembly, the takes of aistudio-tts, and audit, credits, licences and mux of real-sound are Blood; `docs` rows read for names of gone files. Checked: whole diff read; type check clean; every program built; 94 of 94 tests; 36 old bun tests; paired runs with the old programs: guard 3,000 of 3,000 commands, score-breakdown 400 of 400, rewrite 774 of 775 (one now ends with a clear message instead of a stale report), takes 19 of 27 (three write slashes, two show the values used instead of null, three differ by a rounding of the quietest bits), soundtrack 183 of 184 (the place of a credit without an author). Pairing found one real fault, fixed: names were sorted as a browser sorts them, not by code point. On purpose: a second audit no longer drops the reader's own fields. The four files of the old hook (`.claude/hooks/*.ts`, `scripts/test/cli-guard*.test.ts`) are replaced but still there: the owner deletes them. What stays Python or JavaScript has its reason in the ledger | self-check | yes |
-| third-party notices | last | - | - |
+| third-party notices | done: Blood Studio's page ships `packages/blood-studio/web/THIRD_PARTY_NOTICES.txt`; the tracker taken from Bloodshot has its licence in `blood/lib/tracking/LICENSE`; the syllable list names the CMU dictionary; `packages/film-stage/THIRD_PARTY_NOTICES.txt` is unchanged. Blood packages are fetched at build time, not copied | self-check | yes |
 
 ## Merges into `blood-port` (solo mode, 2026-12-27)
 
@@ -70,11 +69,11 @@ A merged branch loses its worktree at once (the branch stays). Below 15 GB free 
 
 ## Before the pull request
 
-1. Take in `origin/master`.
-2. `git diff master` on the picture layer is empty; three.js is still 0.187.0.
-3. One film made from `templates/real-film`, rendered by the old and the new programs: same frames, same sound.
+1. Take in `origin/master`. **2026-12-28: nothing to take in**, it is still 656263ad.
+2. `git diff master` on the picture layer is empty; three.js is still 0.187.0. **Done 2026-12-28**: 0 files differ in film-stage, film-kit, film-worlds, `real-actor/src`, `film-props/src`, `film-physics/src` and `templates/real-film/src`.
+3. One film made from `templates/real-film`, rendered by the old and the new programs: same frames, same sound. **Done 2026-12-28**: a film of 10 s with sound, made and rendered by the original, by the port, and one made by the original and moved to the port (`films:commands`). `new-film` gives the same folder except command lines and `sound.py`; the page the browser runs is the same byte for byte. Draft: 300 of 300 frames and the sound identical in all three. Final (1440x2560, 8 samples a frame): sound identical; the picture came out in three variants that differ in 28 of 300 frames by at most what 61 dB PSNR is, invisible. That is the graphics card, not the port: rendered again 10 times (`render final --chunks 0`), the untouched original gave the usual picture twice, a second one once, and twice exactly the one the port had given once. Times equal: draft 11 and 8 s, final 41 and 41 s, mix 5 and 5 s.
 4. The ledger has no row left to do; `mc ci` passes, or fails only where the original does.
-5. The script that rewrites old command lines in the films' `package.json` works on copies of films from before the port, and those films then open and render as before.
+5. The script that rewrites old command lines in the films' `package.json` works on copies of films from before the port, and those films then open and render as before. **Done 2026-12-28** with the moved film above; no film on this computer was touched.
 6. Remove `docs/port`, after moving what later agents need (the Blood guide) into the lasting docs.
 7. Show the owner the pull request text. Push only after the owner says so. Push and open it as Gohans1, through `C:/Users/PC/AppData/Local/ultimate-work/as-gohans.sh` (read its head); plain `git` and `gh` on this computer are somebody else's account.
 
