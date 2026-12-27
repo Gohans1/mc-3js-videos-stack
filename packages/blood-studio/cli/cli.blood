@@ -171,6 +171,8 @@ priv fn print_detail(detail: protocol.Detail, json: bool) needs { std.sys.Stdio 
     field(mut out, "import", r.import_path)
     field(mut out, "file", r.file)
     field(mut out, "used in films", std.text.join(r.films, ", "))
+    field(mut out, "made of", catalog.titles(detail.inside))
+    field(mut out, "part of", catalog.titles(detail.part_of))
     for i in 0..r.facts.len() { field(mut out, r.facts[i].key, r.facts[i].value) }
     field(mut out, "favourite in", std.text.join(detail.mine.lists, ", "))
     field(mut out, "role", detail.mine.role)

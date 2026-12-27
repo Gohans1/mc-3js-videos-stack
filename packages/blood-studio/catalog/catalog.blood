@@ -505,6 +505,7 @@ priv fn merge(mut into: protocol.Record, from: protocol.Record) {
     if into.preview.video.is_empty() { into.preview.video = from.preview.video.clone() }
     if into.preview.model.is_empty() { into.preview.model = from.preview.model.clone() }
     if into.preview.loader.is_empty() { into.preview.loader = from.preview.loader.clone() }
+    if into.inside.is_empty() { into.inside = from.inside.clone() }
     for i in 0..from.tags.len() {
         if !into.tags.contains(from.tags[i]) { into.tags.push(from.tags[i].clone()) }
     }

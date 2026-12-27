@@ -190,9 +190,27 @@ priv fn detail_of(c: catalog.Catalog, move record: protocol.Record) -> protocol.
     record.content_id = catalog.is_claimed(c, record)
     let mine = catalog.mine_of(c, record)
     let picture = c.pictures.lookup(record.uid.clone()) ?? ""
-    let detail = protocol.Detail { record: move record, mine, picture }
+    let inside: Vec<protocol.Link> = []
+    for i in 0..record.inside.len() {
+        if c.by_uid.lookup(record.inside[i].clone()) is .Some(part) { inside.push(catalog.link_to(record_of(c, part))) }
+    }
+    let part_of: Vec<protocol.Link> = []
+    for k in 0..c.items.len() {
+        let other: view protocol.Record = record_of(c, k)
+        if other.inside.contains(record.uid) { part_of.push(catalog.link_to(other)) }
+    }
+    let detail = protocol.Detail { record: move record, mine, picture, inside, part_of }
     detail.copy = catalog.copy_text(detail)
     detail
+}
+
+priv fn link_to(r: protocol.Record) -> protocol.Link { protocol.Link { uid: r.uid.clone(), title: r.title.clone() } }
+
+/// `Title [uid], …`
+pub fn titles(links: Vec<protocol.Link>) -> str {
+    let named: Vec<str> = []
+    for i in 0..links.len() { named.push("${links[i].title} [${links[i].uid}]") }
+    std.text.join(named, ", ")
 }
 
 priv struct Branch {
@@ -302,6 +320,9 @@ pub fn copy_text(item: protocol.Detail) -> str {
     }
     if r.content_id { out.push_str("YouTube Content ID: claimed if uploaded\n") }
     if !r.url.is_empty() { out.push_str("source: ${r.url}\n") }
+    if !item.inside.is_empty() {
+        out.push_str("made of: ${catalog.titles(item.inside)}\n")
+    }
     if !r.films.is_empty() { out.push_str("used in: ${std.text.join(r.films, ", ")}\n") }
     out.to_str() catch { std.Malformed { .. } => r.uid.clone() }
 }

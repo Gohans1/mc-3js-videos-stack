@@ -36,22 +36,24 @@ priv struct Fact {
     /// What a click puts on the clipboard; empty for what nobody copies.
     copy: str = ""
     url: str = ""
+    /// The item a click opens.
+    uid: str = ""
     warns: bool = false
 }
 
 priv fn fact_row(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, fact: Fact) {
-    let link = !fact.url.is_empty()
+    let link = !fact.url.is_empty() || !fact.uid.is_empty()
     let does = link || !fact.copy.is_empty()
     let h = fact.lines.len().to_f32() * LINE_H + 8.0
-    v.row(fact.label, ui.Box { h: .Fixed(h), pad: ui.Insets.xy(FACT_PAD, 4.0), style: if does { look.row } else { look.ink } }, |mut v| {
+    v.row(if fact.uid.is_empty() { fact.label.clone() } else { fact.uid.clone() }, ui.Box { h: .Fixed(h), pad: ui.Insets.xy(FACT_PAD, 4.0), style: if does { look.row } else { look.ink } }, |mut v| {
         if link {
-            v.on_click(.Visit(fact.url.clone()))
+            v.on_click(if fact.uid.is_empty() { app.Msg.Visit(fact.url.clone()) } else { app.Msg.Show(fact.uid.clone()) })
             v.describe(0u8, "Open ${fact.label}")
         } else if does {
             v.on_click(.Copy { of: fact.label.clone(), text: fact.copy.clone() })
             v.describe(0u8, "Copy ${fact.label}")
         }
-        v.text_box("label", fact.label, .Fixed(LABEL_W), .Fixed(LINE_H), look.small)
+        if fact.uid.is_empty() { v.text_box("label", fact.label, .Fixed(LABEL_W), .Fixed(LINE_H), look.small) }
         v.col("lines", ui.Box.fill(), |mut v| {
             for i in 0..fact.lines.len() {
                 v.row_ix(i, ui.Box { h: .Fixed(LINE_H) }, |mut v| {
@@ -102,6 +104,12 @@ priv fn told(s: app.Model, w: f32, label: str, value: str) -> Fact {
     Fact { label: label.clone(), lines: s.fonts.wrapped(value, w, app.BODY, 6) }
 }
 
+priv fn links(s: app.Model, w: f32, to: Vec<protocol.Link>) -> Vec<Fact> {
+    let out: Vec<Fact> = []
+    for i in 0..to.len() { out.push(Fact { label: to[i].title.clone(), lines: [s.fonts.fitted(to[i].title, w, app.BODY)], uid: to[i].uid.clone() }) }
+    out
+}
+
 priv fn facts(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, detail: protocol.Detail) {
     let r: view protocol.Record = detail.record
     let copied_w = w - LABEL_W - HINT_W - FACT_PAD * 2.0
@@ -127,6 +135,9 @@ priv fn facts(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, 
         rights.push(Fact { label: "Source", lines: [s.fonts.fitted(short, copied_w, app.BODY)], url: r.url.clone() })
     }
     group(s, mut v, look, "Rights", rights)
+
+    group(s, mut v, look, "Inside", links(s, w - HINT_W - FACT_PAD * 2.0, detail.inside))
+    group(s, mut v, look, "Part of", links(s, w - HINT_W - FACT_PAD * 2.0, detail.part_of))
 
     let more: Vec<Fact> = [told(s, told_w, "Kind", app.kind_name(r.kind))]
     if !r.origin.is_empty() { more.push(told(s, told_w, "Made", app.kind_name(r.origin))) }

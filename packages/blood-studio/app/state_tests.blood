@@ -521,3 +521,12 @@ test "the time of a sound reads as the page writes it" {
     assert clock(0.44, true) == "0.4 s"
     assert clock(65.9, false) == "1:05"
 }
+
+test "a part of a set opens at an address of its own, so that going back works" {
+    let model = loaded(50)
+    app.update(mut model, .Open(3))
+    model.outbox.clear()
+    app.update(mut model, .Show("film-props:desk"))
+    assert model.outbox.contains(.Open { uid: "film-props:desk" })
+    assert model.outbox.contains(.Address { path: "item/film-props:desk" })
+}

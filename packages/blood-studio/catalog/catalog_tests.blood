@@ -532,3 +532,25 @@ test "a sound is found and played while nothing else is read, and after all else
         assert failed > 5
     }
 }
+
+test "a set names its props, and a prop the sets it stands in" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let named: Vec<protocol.Record> = [
+        protocol.Record { uid: "film-props:office", kind: "prop", path: "Sets", title: "Office" },
+        protocol.Record { uid: "film-props:desk", kind: "prop", path: "Props", title: "Desk" },
+    ]
+    let gallery: Vec<protocol.Record> = [
+        protocol.Record { uid: "film-props:office", kind: "prop", path: "Sets", title: "Office", inside: ["film-props:desk", "film-props:gone"] },
+    ]
+    c.sets.push(catalog.Snapshot { schema: 1, name: "film-props", records: move named })
+    c.sets.push(catalog.Snapshot { schema: 1, name: "lab-assets", records: move gallery })
+    reindex(mut c)
+    assert c.get("film-props:office") is .Some(set)
+        && set.inside == [protocol.Link { uid: "film-props:desk", title: "Desk" }] && set.part_of.is_empty()
+        && set.copy.contains("made of: Desk [film-props:desk]")
+    assert c.get("film-props:desk") is .Some(prop)
+        && prop.part_of == [protocol.Link { uid: "film-props:office", title: "Office" }] && prop.inside.is_empty()
+}

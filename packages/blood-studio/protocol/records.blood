@@ -47,6 +47,8 @@ pub struct Record {
     /// Every file of a model that comes in several, wherever they sit.
     pub files: Vec<str> = []
     pub films: Vec<str> = []
+    /// The uids of the items a set or a pack is made of.
+    pub inside: Vec<str> = []
     pub facts: Vec<protocol.Fact> = []
     pub preview: protocol.Preview = protocol.Preview {}
     /// Takes of one sound family share this; starring any take stars the family, as `find` does.
@@ -69,6 +71,13 @@ pub struct Mine {
     pub at: str = ""
 }
 
+/// Another item, named so that a person can go there.
+@derive(std.Json, Eq)
+pub struct Link {
+    pub uid: str
+    pub title: str
+}
+
 /// The full item: `GET /api/item`.
 @derive(std.Json, Eq)
 pub struct Detail {
@@ -77,6 +86,9 @@ pub struct Detail {
     pub picture: str = ""
     /// The picture also exists at twice the size, as `/pic/<name>-2x.webp`.
     pub large: bool = false
+    /// What it is made of, and what it is a part of.
+    pub inside: Vec<protocol.Link> = []
+    pub part_of: Vec<protocol.Link> = []
     /// What a person pastes into a chat with an AI.
     pub copy: str = ""
 }

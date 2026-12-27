@@ -1,4 +1,4 @@
-/// Camera Lab's generated JSON: camera presets, dances and the prop gallery with thumbnails.
+/// The JSON in packages/camera-lab/public: camera presets, dances and the prop gallery with thumbnails.
 namespace catalog
 
 const LAB: str = "{repo}/packages/camera-lab/public"
@@ -40,7 +40,7 @@ impl catalog.Source for catalog.Cameras {
                     title: catalog.text(p, "label")
                     about: catalog.text(p, "directorPrompt")
                     origin: "home-made"
-                    cli: "Camera Lab preset #$id (bun run camera-lab)"
+                    import_path: "camera-lab/src/presets PRESET_BY_ID[\"$id\"]"
                     file: doc.path.clone()
                     facts: [catalog.fact("badge", catalog.text(p, "badge"))]
                     preview: protocol.Preview { thumb: thumbs.lookup(id.clone()) ?? "", loader: "camera" }
@@ -140,6 +140,7 @@ impl catalog.Source for catalog.LabAssets {
                     path: "Assets/Props/Film props/${catalog.words(catalog.text(a, "category"))}"
                     title: catalog.text(a, "label")
                     tags: catalog.strings(a, "tags")
+                    inside: catalog.strings(a, "includedItemIds").map({ part => "film-props:$part" })
                     origin: "home-made"
                     preview: protocol.Preview { thumb: thumbs.lookup(id.clone()) ?? "", loader: "film-prop" }
                 })

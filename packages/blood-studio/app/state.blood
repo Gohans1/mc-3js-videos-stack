@@ -466,7 +466,10 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
             app.update(mut model, .Copy { of: "rescued", text })
         }
         .CloseTrouble => { model.trouble = "" }
-        .Show(uid) => open_address(mut model, "item/$uid")
+        .Show(uid) => {
+            open_address(mut model, "item/$uid")
+            model.outbox.push(.Address { path: "item/$uid" })
+        }
         .SaveNote(edit) => if edit == model.edits { send_note(mut model) }
         .Copy { of, text } => {
             model.copies += 1
