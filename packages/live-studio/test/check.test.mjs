@@ -7,14 +7,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { bloodProgram } from "../src/blood-program.mjs";
-
 import { Edit } from "../src/contract.ts";
 import { heardLength, STUDIO } from "../src/film.mjs";
 import { readFaults, sizeFaults } from "../src/readable.mjs";
 import { openTimelineFile } from "../src/timeline_file.mjs";
 
-const CHECK = fileURLToPath(new URL("../check.mjs", import.meta.url));
-const SOUND = bloodProgram("sound");
+const CHECK = fileURLToPath(new URL("../check.mjs", import.meta.url)); const SOUND = bloodProgram("sound");
 
 test("a Windows UTF-8 BOM does not hide the film clock or invalidate timeline JSON", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "studio-check-bom-"));

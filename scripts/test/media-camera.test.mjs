@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 import { cameraAt, FPS, markerFrames, markerVideo, tableShot, testVideo } from "./pinhole.mjs";
 
 const MEDIA = fileURLToPath(new URL("../../dist/bin/media.exe", import.meta.url));
-/** The folder of the run that `media camera` made for these words. */
 const solved = (video, shot, out) => {
   const run = spawnSync(MEDIA, ["camera", "solve", video, "--shot", shot, "--out", out], {
     encoding: "utf8",

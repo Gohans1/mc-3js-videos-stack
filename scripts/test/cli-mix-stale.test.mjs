@@ -6,7 +6,6 @@ import { test } from "node:test";
 
 import { film, json, makeWav, mix, reused, SOUND } from "./mix-film.mjs";
 
-/** Other samples under the same size and modification time. */
 const silence = (dir, path) => {
   const file = join(dir, path);
   const was = statSync(file);

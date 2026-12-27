@@ -1,7 +1,6 @@
 import tools from "../../../scripts/media/tools.json";
 import type { CliFlagDef, CliSubcommand } from "./cli-catalog.ts";
 
-/** The media tools that share one set of flags. */
 const SHARED = ["beat", "effects", "vad", "melody", "separate", "locate", "timeline"];
 
 export const sdkMediaSubcommands: CliSubcommand[] = Object.entries(tools).flatMap(([id, tool]) => {

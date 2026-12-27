@@ -12,7 +12,6 @@ export interface CharacterAlignment {
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
-/** The words of a voice provider's character timings, audio tags left out. `blood/cmd/voice` does the same for `voice:gen`. */
 export const alignmentToWords = (
   alignment: CharacterAlignment,
 ): { text: string; dur: number; words: WordTiming[] } => {

@@ -185,6 +185,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       ...CLI_COMMANDS.filter((c) => c.runner === "bun-script").map(
         (c) => c.target,
       ),
+      ...CLI_COMMANDS.filter((c) => c.runner === "mc").map((c) => c.target),
       ...CLI_COMMANDS.filter(
         (c) =>
           c.runner === "bun-file" && rootScripts[c.id] === `bun ${c.target}`,
@@ -265,6 +266,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
         scriptRunFiles.add(cmd.target);
       }
     }
+    expect(CLI_COMMANDS.some((c) => c.runner === "python-file" && c.target === "scripts/render_earshot_bank.py")).toBe(true);
     expect(findCliCommand("studio:init")?.args?.[0]?.choiceSource).toBe(
       "filmDirs",
     );
@@ -300,10 +302,14 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       ),
       ...pList(
         "scripts/media/",
-        "ocr audio_sdk timeline tracking",
+        "ocr audio_sdk timeline tracking camera camera_solve shot_look",
       ),
-      ...pList("scripts/sound/", "beats ears"),
+      ...pList("scripts/sound/", "beats ears ir listen match_ref mix mix_cache process spatial"),
       "scripts/earshot_bank.py",
+      "scripts/build_sound_vault.mjs",
+      "scripts/fetch_mixkit.mjs",
+      "scripts/fetch_sound_raw.mjs",
+      "scripts/voice/fs_utils.py",
       ...pList("scripts/real-cast/", "build rocketbox tailor"),
       ...pList(
         "packages/real-actor/scripts/",

@@ -19,7 +19,6 @@ import { fileURLToPath } from "node:url";
 const VOICE = fileURLToPath(new URL("../../dist/bin/voice.exe", import.meta.url));
 const MAX_AUDIO_BYTES = 64 * 1024 * 1024;
 
-/** `voice:gen` with only these environment values; rejects with what it printed. */
 const runGen = ({ cwd, args, env }) =>
   new Promise((done, reject) => {
     const child = spawn(VOICE, ["gen", ...args], { cwd, env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, TEMP: process.env.TEMP, TMP: process.env.TMP, RHUBARB: join(cwd, "none.exe"), ASR_PYTHON: join(cwd, "none.exe"), ...env } });

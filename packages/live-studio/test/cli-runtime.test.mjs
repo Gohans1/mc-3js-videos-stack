@@ -117,16 +117,12 @@ function makeFixtureRepo() {
   };
   for (const d of ["renders/live", "src"]) mkdirSync(join(filmDir, d), { recursive: true });
   for (const d of ["skills", "favorites"]) mkdirSync(join(root, d), { recursive: true });
-  const ansiStub = `bun ${JSON.stringify(join(root, "emit_ansi.mjs"))}`;
-  const wr = (rel, body) => wf(join(root, rel), body);
+  const ansiStub = `bun ${JSON.stringify(join(root, "emit_ansi.mjs"))}`; const wr = (rel, body) => wf(join(root, rel), body);
   wr(
     "packages/live-studio/init.mjs",
     'console.log("stub-init " + JSON.stringify(process.argv.slice(2)));\n',
   );
-  // Bun under the name of mc: `mc.exe timeline:fmt` runs the film's script of that name.
-  mkdirSync(join(root, "dist/bin"), { recursive: true });
-  copyFileSync(process.execPath, join(root, "dist/bin/mc.exe"));
-  wr("cwd.ts", 'console.log("timeline-cwd=" + process.cwd());\n');
+  mkdirSync(join(root, "dist/bin"), { recursive: true }); copyFileSync(process.execPath, join(root, "dist/bin/mc.exe")); wr("cwd.ts", 'console.log("timeline-cwd=" + process.cwd());\n');
   wr(
     "emit_render.mjs",
     'const a = process.argv.slice(2), f = (n) => (a.indexOf(n) < 0 ? "" : a[a.indexOf(n) + 1]);\nif (f("--lab") === "view=mb-overflow") process.stdout.write("a" + "😀".repeat(600000)); else { console.log("render-entry=" + f("--entry")); console.log("render-views=" + f("--views")); }\n',
@@ -152,11 +148,7 @@ function makeFixtureRepo() {
   });
   wf(join(filmDir, "package.json"), {
     name: "test-film",
-    scripts: {
-      at: ansiStub,
-      render: `bun ${JSON.stringify(join(root, "emit_render.mjs"))}`,
-      "timeline:fmt": `bun ${JSON.stringify(join(root, "cwd.ts"))}`,
-    },
+    scripts: { at: ansiStub, render: `bun ${JSON.stringify(join(root, "emit_render.mjs"))}`, "timeline:fmt": `bun ${JSON.stringify(join(root, "cwd.ts"))}` },
   });
   return { root, filmDir };
 }

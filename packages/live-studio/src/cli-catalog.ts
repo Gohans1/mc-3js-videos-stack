@@ -14,7 +14,6 @@ export type CliCost = "free" | "optional-paid" | "paid";
 export type CliSpeed = "instant" | "short" | "long";
 export type CliHelpMode = "flag" | "subcommand" | "none";
 export type CliCwdMode = "film" | "root";
-/** The program that answers the commands written in Blood, from the repository's root. */
 export const MC = "dist/bin/mc.exe";
 
 export type CliRunnerKind =
@@ -5204,6 +5203,46 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         },
       },
     ],
+  },
+  {
+    id: "sound:render-earshot-bank",
+    label: "sound:render-earshot-bank",
+    category: "sound",
+    summary:
+      "Render Earshot's 252 DSP sound-bank recipes into vault/sound/sfx/<category>/*.wav (48 kHz PCM16).",
+    runner: "python-file",
+    target: "scripts/render_earshot_bank.py",
+    cwdModes: ["root"],
+    args: [
+      {
+        key: "earshotDir",
+        label: "Earshot Repo Dir",
+        type: "string",
+        required: true,
+        placeholder: "../earshot",
+      },
+      {
+        key: "vaultSoundDir",
+        label: "Vault Sound Dir",
+        type: "string",
+        required: true,
+        placeholder: "vault/sound",
+      },
+    ],
+    meta: {
+      effect: "write",
+      cost: "free",
+      speed: "short",
+      cancellable: true,
+      helpMode: "flag",
+      confirm: {
+        mode: "always",
+        message:
+          "Renders Earshot's 252 DSP bank WAVs into <vaultSoundDir>/sfx/<category>/.",
+      },
+      outputsHint:
+        "Prints JSON render counts + sources map and writes vault/sound/sfx/*.wav",
+    },
   },
   {
     id: "sound:mc-peaks",
