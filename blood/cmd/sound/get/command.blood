@@ -138,7 +138,7 @@ priv fn search_all(typed: Vec<str>, count: Option<u64>) needs { std.sys.Clock, s
         ranks.push("earshot rank \"${q.replace("\"", "").replace("$$", "").replace("`", "")}\" ${std.text.join(paths, " ")} --top 3")
     }
     let pin = "to $LIST (\"name\": {\"id\": <id>, \"for\": \"what it is for\"}), then bun run sfx:get"
-    if !ranks.is_empty() && std.sys.which("earshot", .BinaryOnly).is_some() {
+    if !ranks.is_empty() && std.sys.which("earshot", .AllowScripts).is_some() {
         say("next: ${std.text.join(ranks, "\n      ")}")
         say("      then add the winner (its id starts its file name) $pin")
     } else if !ranks.is_empty() {
