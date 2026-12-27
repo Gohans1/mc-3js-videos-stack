@@ -12,6 +12,7 @@ path	was	replaced by	note
 blood-issues/test-hides-error-value.md	docs		a draft that a posted issue covers
 blood-issues/wav-missing-pad-byte.md	docs		a draft that a posted issue covers
 blood-issues/wav-streamed-size.md	docs		a draft that a posted issue covers
+blood/cmd/find/python.blood	blood	blood/lib/mocap/search.blood	The search ran a Python program; it is a package now.
 packages/blood-studio/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio`
 packages/blood-studio/desktop/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio --desktop`
 packages/blood-studio/package.lock	data	package.lock	one lock for the whole repository

@@ -67,8 +67,9 @@ priv fn ranked(j: jev.Jev, scene: str, hits: Vec<Hit>, whole: bool, most: u64, m
     let cost = if j.spent() > 0.0 { ", cost $$${py.fixed(j.spent(), 4)}" } else { "" }
     notes.push("Jev via ${j.used()}$cost; rank = Choice probability, fits = its own yes/no")
     if (out[0].fit ?? 0.0) < jev.FIT_YES && fit >= jev.FIT_YES {
-        let own = out.remove(at)
-        out.insert(0, own)
+        let own = out[at].clone()
+        let _ = try out.remove(at)
+        out.insert(0, own) ?? ()
     }
     if fit < jev.FIT_NO {
         notes.push("Jev: no shown clip fits (best ${py.fixed(fit, 2)}): the vault may have nothing for this scene")

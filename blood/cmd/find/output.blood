@@ -172,6 +172,7 @@ pub struct Near { x: entries.Entry, meaning: std.json.Value = std.json.Value.Nul
 
 test "a hit in both lists is told once in full" {
     let v = provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Fs.make_dir_all("C:\\r")?
         std.sys.write_text("C:\\r\\vault.json", "{\"root\":\"./vault\"}")?
         vault.open("C:\\r")?
     }

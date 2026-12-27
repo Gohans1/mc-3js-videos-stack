@@ -20,6 +20,7 @@ pub fn judge(d: Desk, scene: str, pool: Vec<entries.Entry>, most: u64) -> Vec<Vo
         yes: "The editor would use this entry as it is: it is the thing, sound, look or motion asked for", no: "It is a different thing, or only loosely related to what was asked"
     }
     let j = jev.open(d.v, jev.Options {})
+    defer j.close()
     let rows = try j.judge(q, [described(x) for x in pool], most)
     for note in j.notes() { std.sys.Stdio.eprintln(note) }
     [Vote { x: pool[row.at].clone(), share: row.share, fit: row.fit } for row in rows?]

@@ -30,7 +30,8 @@ pub fn read_rows(path: str) -> Map<str, std.json.Value> needs { std.sys.Fs } fai
         at += 1
         if line.trim().is_empty() { continue }
         let row = std.json.Value.parse(line) catch { std.json.Bad { .. } => fail stop("$path:$at: not valid JSON; repair this JSONL line before resuming") }
-        let .Some(key) = js.json.str(row, "ref") ?? js.json.str(row, "clip") else { fail stop("$path:$at: needs ref or clip; repair this JSONL line before resuming") }
+        let ref = js.json.str(row, "ref")
+        let .Some(key) = if ref.is_some() { ref } else { js.json.str(row, "clip") } else { fail stop("$path:$at: needs ref or clip; repair this JSONL line before resuming") }
         out.insert(key, row)
     }
     out
@@ -73,7 +74,7 @@ priv fn limits(root: str) -> Vec<Limit> needs { std.sys.Fs } {
     let out: Vec<Limit> = []
     for (check, pair) in js.json.entries(js.json.get(v, "broken")) {
         let parts = js.json.list(pair)
-        if parts.len() == 2 { out.push(Limit { check, over: parts[0].as_f64() ?? 0.0, what: js.json.shown(parts[1]) }) }
+        if parts.len() == 2 { out.push(Limit { check: check.clone(), over: parts[0].as_f64() ?? 0.0, what: js.json.shown(parts[1]) }) }
     }
     out
 }
@@ -107,7 +108,7 @@ pub fn clips(p: entries.Place, libs: Vec<str>) -> Vec<Clip> needs { std.sys.Fs }
     let out: Vec<Clip> = []
     for x in found {
         if !libs.contains(x.src) { continue }
-        let flaws = [text for text in [js.json.text(x.data, "flaw"), faults.lookup(x.id) ?? ""] if !text.is_empty()]
+        let flaws = [text.clone() for text in [js.json.text(x.data, "flaw"), faults.lookup(x.id) ?? ""] if !text.is_empty()]
         out.push(Clip {
             id: x.id.clone(), row: x.data.clone(), seq: js.json.strs(js.json.get(x.data, "seq")), seen: js.json.get(x.data, "checked").as_bool() ?? false
             corrected: js.json.get(x.data, "reviewed").as_bool() ?? false, flaw: std.text.join(flaws, "; ")
@@ -118,18 +119,19 @@ pub fn clips(p: entries.Place, libs: Vec<str>) -> Vec<Clip> needs { std.sys.Fs }
 
 test "a row written twice counts as its last, and a broken one is named" {
     provide { std.sys.MemFs } {
-        std.sys.write_text("C:\\a.jsonl", "{\"ref\":\"ual1/A\",\"error\":\"load\"}\n\n{\"clip\":\"B\"}\n{\"ref\":\"ual1/A\",\"dur\":2}\n")?
-        let rows = read_rows("C:\\a.jsonl")?
+        std.sys.Fs.make_dir_all("C:\\r")?
+        std.sys.write_text("C:\\r\\a.jsonl", "{\"ref\":\"ual1/A\",\"error\":\"load\"}\n\n{\"clip\":\"B\"}\n{\"ref\":\"ual1/A\",\"dur\":2}\n")?
+        let rows = read_rows("C:\\r\\a.jsonl")?
         assert rows.keys() == ["ual1/A", "B"] && number(rows.lookup_str("ual1/A") ?? std.json.Value.Null, "dur") == 2.0
-        std.sys.write_text("C:\\a.jsonl", "{\"ref\":\"ual1/A\"}\n{\"dur\":2}")?
-        assert (try read_rows("C:\\a.jsonl")) is .Err(args.Halt { err, .. }) && err == "C:\\a.jsonl:2: needs ref or clip; repair this JSONL line before resuming\n"
-        assert read_rows("C:\\none.jsonl")?.is_empty()
+        std.sys.write_text("C:\\r\\a.jsonl", "{\"ref\":\"ual1/A\"}\n{\"dur\":2}")?
+        assert (try read_rows("C:\\r\\a.jsonl")) is .Err(args.Halt { err, .. }) && err == "C:\\r\\a.jsonl:2: needs ref or clip; repair this JSONL line before resuming\n"
+        assert read_rows("C:\\r\\none.jsonl")?.is_empty()
     }
 }
 
 test "a fault is told once, in the order of the seconds" {
     let row = std.json.Value.parse("{\"clip\":\"X\",\"s\":{\"spin l_arm\":[90,2],\"spin r_arm\":[50,1],\"sink\":[11,0.5],\"float\":[3,0]}}")?
-    let own = [Limit { check: "spin", over: 45.0, what: "a limb flips round" }, Limit { check: "sink", over: 10.0, what: "sinks into the floor" }, Limit { check: "float", over: 20.0, what: "hangs" }]
+    let own: Vec<Limit> = [Limit { check: "spin", over: 45.0, what: "a limb flips round" }, Limit { check: "sink", over: 10.0, what: "sinks into the floor" }, Limit { check: "float", over: 20.0, what: "hangs" }]
     assert breaks(row, own) == "the retarget breaks: sinks into the floor at 0.5 s; a limb flips round at 2 s"
 }
 

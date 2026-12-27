@@ -55,7 +55,7 @@ priv fn clip_names(motion: str, lib: str) -> Vec<str> needs { std.sys.Fs } fails
 
 /// The clips of `rows` that worked, without their library.
 priv fn done_in(rows: Map<str, std.json.Value>) -> Vec<str> {
-    [key[if key.find("/") is .Some(at) { at + 1 } else { 0 }..].clone() for (key, row) in rows.entries() if !mocap.failed(row)]
+    [js.path.name(key) for (key, row) in rows.entries() if !mocap.failed(row)]
 }
 
 /// Some clips of one library, and where their results go.
@@ -84,17 +84,20 @@ priv fn Batch.take_sheets(b: Batch, lines: Vec<str>) -> Results needs { std.sys.
 priv fn Batch.take_rows(b: Batch, lines: Vec<str>, log: str) -> Results needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
     let r = Results {}
     let text = ""
+    let odd: Option<str> = .None
     for line in lines {
-        let .Some(own) = line.strip_prefix("ROW ") else { continue }
+        if !line.starts_with("ROW ") { continue }
+        let own = line[4..]
         // A page that is stopped may leave half a line.
         let row = std.json.Value.parse(own) catch { std.json.Bad { .. } => { continue } }
         let id = js.json.text(row, if b.kind.sweep { "clip" } else { "ref" })
         let name = id.strip_prefix("${b.lib}/") ?? id
-        if !b.names.contains(name) { fail mocap.stop("unexpected ROW in $log: $id") }
+        if !b.names.contains(name) { odd = .Some(id); break }
         text.push("${own.trim_end()}\n")
         if mocap.failed(row) { r.failed.push(name.clone()) } else { r.got.push(name.clone()) }
     }
     append(b.out, text)?
+    if odd is .Some(id) { fail mocap.stop("unexpected ROW in $log: $id") }
     r
 }
 
@@ -106,7 +109,7 @@ pub fn append(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError
 }
 
 /// One run of the page. What it finished is kept even when it fails.
-priv fn Batch.run(b: Batch) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals } fails { args.Halt, std.sys.IoError } {
+priv fn run_batch(b: Batch) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals } fails { args.Halt, std.sys.IoError } {
     let logs = js.path.join(b.catalog, "logs")
     std.sys.Fs.make_dir_all(logs)?
     let log = js.path.join(logs, "${b.kind.name}_${b.lib}_${std.sys.Clock.wall().ns}.log")
@@ -170,7 +173,7 @@ priv fn measure(argv: Vec<str>) -> u8
             let to = std.num.min(from + kind.size, b.names.len())
             let part = b.clone()
             part.names = [b.names[i].clone() for i in from..to]
-            part.run()?
+            run_batch(part)?
             say("${b.lib}: $to/${b.names.len()} saved")
             from = to
         }

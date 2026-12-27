@@ -31,6 +31,12 @@ priv fn asked(j: Jev) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process,
     }
 }
 
+/// `asked` for a run of one question.
+priv fn asked_once(move j: Jev) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } {
+    defer j.close()
+    asked(j)
+}
+
 /// The keys the servers saw, in order.
 priv fn keys_seen() -> Vec<str> needs { web.Asked } {
     [line.split("Bearer ")[1].split(" ")[0].clone() for line in web.Asked.asked()]
@@ -42,11 +48,13 @@ test "a spent quota goes on to the next provider, is remembered and tried last" 
     provide { Pretended } {
         provide { web.Net.Recorded([reply("zen", 429, "3600"), reply("paid", 200, "")]) } {
             let j = run_with("OPENCODE_API_KEY=z1\nOPENCODE_API_KEY=z2\n", "p1\n", Options {})?
+            defer j.close()
             assert asked(j) == "" && keys_seen() == ["z1", "p1"] && j.used() == "Paid"
             assert j.notes() == ["Jev: Zen quota spent, back in 1.0 h"] && j.notes().is_empty()
         }
         provide { web.Net.Recorded([reply("zen", 200, ""), reply("paid", 429, "3600")]) } {
             let j = run_with("z1", "p1", Options {})?
+            defer j.close()
             assert asked(j) == "" && keys_seen() == ["p1", "z1"]
         }
     }
@@ -56,11 +64,13 @@ test "a refused key goes on to the provider's next one, and all of them spent is
     provide { Pretended } {
         provide { web.Net.Recorded([reply("zen", 403, ""), reply("zen", 200, "")]) } {
             let j = run_with("z1\nz2\n", "", Options {})?
+            defer j.close()
             assert asked(j) == "" && keys_seen() == ["z1", "z2"]
             assert j.notes() == ["Jev: Zen key 1 of 2 refused (403): a wrong or revoked key"]
         }
         provide { web.Net.Recorded([reply("zen", 429, "3600"), reply("paid", 429, "7200")]) } {
             let j = run_with("z1\nz2\n", "p1\np2\n", Options {})?
+            defer j.close()
             assert asked(j) == "1 Zen quota is exhausted. Try again in 1.0 hours. Paid quota is exhausted. Try again in 2.0 hours."
             assert keys_seen() == ["z1", "p1"]
         }
@@ -69,12 +79,13 @@ test "a refused key goes on to the provider's next one, and all of them spent is
 
 test "a server that stumbles is asked again with the same key" {
     let stumbles: Vec<web.Reply> = [
-        reply("zen", 429, "Wed, 21 Oct 2015 07:28:00 GMT"), reply("zen", 503, ""), reply("zen", 0, "")
+        reply("zen", 429, "Thu, 01 Jan 1970 00:00:00 GMT"), reply("zen", 503, ""), reply("zen", 0, "")
         web.Reply { url: "zen", status: 200, body: "<html>bad gateway</html>" }
     ]
     for first in stumbles {
         provide { Pretended, web.Net.Recorded([first.clone(), reply("zen", 200, "")]) } {
             let j = run_with("z1", "", Options {})?
+            defer j.close()
             assert asked(j) == "" && keys_seen() == ["z1", "z1"]
         }
     }
@@ -83,15 +94,16 @@ test "a server that stumbles is asked again with the same key" {
 test "no key, a wrong model, a deadline and a charge each say what to do" {
     provide { Pretended } {
         provide { web.Net.Recorded([reply("zen", 400, "")]) } {
-            assert asked(run_with("", "", Options { route: "free" })?) == "78 No API key is configured for this Jev run. Set JEV_ZEN for Zen, then restart Studio or your terminal."
-            assert asked(run_with("z1", "", Options {})?) == "1 Zen rejected the request (HTTP 400). Check the model ID in your Jev settings."
+            assert asked_once(run_with("", "", Options { route: "free" })?) == "78 No API key is configured for this Jev run. Set JEV_ZEN for Zen, then restart Studio or your terminal."
+            assert asked_once(run_with("z1", "", Options {})?) == "1 Zen rejected the request (HTTP 400). Check the model ID in your Jev settings."
         }
         provide { web.Net.Recorded([reply("zen", 503, "")]) } {
-            assert asked(run_with("z1", "", Options {})?) == "1 $TOO_LATE"
-            assert asked(run_with("z1", "", Options { seconds: 1000 })?) == "1 Zen did not complete the request. Try again in a few minutes."
+            assert asked_once(run_with("z1", "", Options {})?) == "1 $TOO_LATE"
+            assert asked_once(run_with("z1", "", Options { seconds: 1000 })?) == "1 Zen did not complete the request. Try again in a few minutes."
         }
         provide { web.Net.Recorded([web.Reply { url: "paid", status: 200, body: "{\"answers\":{},\"usage\":{\"cost\":0.0612}}" }]) } {
             let j = run_with("z1", "p1", Options { route: "paid", paid_model: .Some("own") })?
+            defer j.close()
             assert asked(j).starts_with("79 Jev stopped after a reported charge of $$0.0612 exceeded the $$0.05 threshold.")
             assert j.spent() == 0.0612 && j.trace()[0].contains("\"model\":\"own\"") && j.trace()[0].contains("\"cost\":0.0612")
         }
@@ -104,6 +116,7 @@ test "the first few of a vote get a fit, and texts that read the same come back 
     let q = Question { vote: "Wanted: a door", pick: "Which?", wish: "a door", fits_ask: "Is `entry_#` it?", yes: "it is", no: "it is not" }
     provide { Pretended, std.tasks.PoolTasks, web.Net.Recorded([web.Reply { url: "zen", status: 200, body: vote }, web.Reply { url: "zen", status: 200, body: yes }]) } {
         let j = run_with("z1", "", Options {})?
+        defer j.close()
         let got = j.judge(q, ["creak", "slam", "creak"], 2)?
         assert [row.at for row in got] == [1, 0, 2] && got[0].fit == Option.Some(0.8) && got[1].fit == Option.Some(0.2) && got[2].fit.is_none()
         let sent = web.Asked.asked()

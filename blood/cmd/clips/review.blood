@@ -83,7 +83,7 @@ priv fn trouble(note: std.json.Value, row: std.json.Value) -> str {
         let own = kind_of(js.json.get(row, key))
         if kind_of(value) != own { return "$key must be $own, as it was measured" }
         if key == "start" || key == "end" || key == "seq" {
-            let said = if key == "seq" { js.json.strs(value) } else { [js.json.shown(value)] }
+            let said: Vec<str> = if key == "seq" { js.json.strs(value) } else { [js.json.shown(value)] }
             let count = if key == "seq" { js.json.list(value).len() } else { 1 }
             let known = posture_words()
             if said.len() != count || !said.all({ word => known.contains(word) }) { return "$key takes postures: ${std.text.join(known, " ")}" }

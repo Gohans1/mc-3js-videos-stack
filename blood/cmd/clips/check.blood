@@ -72,7 +72,7 @@ pub fn s(row: std.json.Value, key: str) -> str { js.number(mocap.number(row, key
 priv fn checked(rows: Vec<std.json.Value>, fights: Vec<str>) -> (str, u64) {
     let lost = [row.clone() for row in rows if mocap.failed(row)]
     let own = [row.clone() for row in rows if !mocap.failed(row) && !entries.is_fight(js.json.text(row, "ref"), fights)]
-    let names = [words_of(js.json.text(row, "ref").split("/").last() ?? "") for row in own]
+    let names = [words_of(js.path.name(js.json.text(row, "ref"))) for row in own]
     let out = ""
     let total: u64 = 0
     let wrong: u64 = 0
@@ -100,8 +100,8 @@ priv fn check(argv: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pro
 }
 
 test "a clip that does not do what its name says is told, and one that failed counts" {
-    let read = |text: str| -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
-    let rows = [
+    let read: fn(str) -> std.json.Value = { text => std.json.Value.parse(text) ?? std.json.Value.Null }
+    let rows: Vec<std.json.Value> = [
         read("{\"ref\":\"mixamo/Kneeling_Down\",\"dur\":2,\"seq\":[\"stand\"],\"start\":\"stand\",\"end\":\"kneel\"}")
         read("{\"ref\":\"mixamo/Sitting_Idle\",\"dur\":1.5,\"seq\":[\"stand\"],\"start\":\"stand\",\"end\":\"stand\",\"reach\":0,\"air\":0,\"hips\":[1,2]}")
         read("{\"ref\":\"ual1/Walk_Loop\",\"reach\":0}"), read("{\"ref\":\"mixamo/Walk\",\"reach\":0.1,\"seq\":[]}"), read("{\"ref\":\"mixamo/Punch_Jump\"}"), read("{\"ref\":\"ual2/X\",\"error\":\"load\"}")

@@ -5,12 +5,14 @@ namespace clips
 priv fn ask_jev() -> u8
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, web.Net } fails { args.Halt, std.sys.IoError }
 {
-    let v = std.json.Value.parse(from_stdin()?) catch { std.json.Bad { .. } => fail mocap.stop("clips jev reads a question as JSON from stdin") }
+    let asked = from_stdin()?
+    let v = std.json.Value.parse(asked) catch { std.json.Bad { .. } => fail mocap.stop("clips jev reads a question as JSON from stdin") }
     let d = desk(.None)?
     let o = js.json.get(v, "options")
     let j = jev.open(d.v, jev.Options {
         route: js.json.str(o, "route") ?? "auto", free_model: js.json.str(o, "freeModel"), paid_model: js.json.str(o, "paidModel"), spend_cap: js.json.number(o, "spendCap") ?? jev.SPEND_CAP
     })
+    defer j.close()
     let answers = try j.ask(std.json.encode(js.json.get(v, "state")), std.json.encode(js.json.get(v, "questions")))
     for note in j.notes() { std.sys.Stdio.eprintln(note) }
     match answers {
