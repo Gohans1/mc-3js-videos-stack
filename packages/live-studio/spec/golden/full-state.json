@@ -81,9 +81,21 @@
           "film": "spec-film",
           "ratio": "16:9",
           "project": "<film>",
-          "worktree": null,
-          "matchConfidence": "unknown",
-          "candidateWorktrees": [],
+          "worktree": {
+            "path": "<root>/films",
+            "name": "films",
+            "branch": "spec",
+            "isMain": true
+          },
+          "matchConfidence": "exact",
+          "candidateWorktrees": [
+            {
+              "path": "<root>/films",
+              "name": "films",
+              "branch": "spec",
+              "isMain": true
+            }
+          ],
           "localUrl": "http://localhost:<full port>",
           "tailscale": [],
           "notes": {
@@ -100,10 +112,15 @@
         "error": null,
         "unmatched": []
       },
-      "worktrees": [],
-      "warnings": [
-        "Git worktree scan failed: fatal: not a git repository (or any of the parent directories): .git"
-      ]
+      "worktrees": [
+        {
+          "path": "<root>/films",
+          "name": "films",
+          "branch": "spec",
+          "isMain": true
+        }
+      ],
+      "warnings": []
     }
   },
   "activity": {
@@ -385,14 +402,14 @@
     "status": 200,
     "headers": {
       "vary": "accept-encoding",
-      "etag": "\"4ff89cc61c255f27\"",
+      "etag": "\"2e2d3472cf744d37\"",
       "cache-control": "no-cache",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
       "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
       "x-content-type-options": "nosniff",
       "date": "<http-date>",
-      "content-length": "488"
+      "content-length": "1924"
     },
     "framing": "length",
     "body": {
@@ -429,8 +446,69 @@
       },
       "library": [
         {
+          "name": "bgm-alexs-caves-spec-boss",
+          "seconds": 6,
+          "title": "Spec Boss — Alex's Caves",
+          "license": "LGPL-3.0-only",
+          "url": "https://modrinth.com/mod/alexs-caves",
+          "for": "Boss soundtrack (alexscaves:music/spec_boss)",
+          "kind": "bgm",
+          "origin": "real",
+          "category": "boss",
+          "source": "alexs-caves"
+        },
+        {
           "name": "hum",
           "seconds": 1
+        },
+        {
+          "name": "mc-alexs-caves-spec-moth-idle",
+          "seconds": 0.12,
+          "title": "Spec Moth Idle",
+          "license": "LGPL-3.0-only",
+          "url": "https://modrinth.com/mod/alexs-caves",
+          "for": "Alex's Caves mobs — spec moth idle (alexscaves:entity/spec_moth/idle)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "mobs",
+          "source": "alexs-caves"
+        },
+        {
+          "name": "mc-ambient-cave-1",
+          "seconds": 1,
+          "title": "Ambient Cave 1",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 1
+        },
+        {
+          "name": "mc-ambient-cave-2",
+          "seconds": 0.613,
+          "title": "Ambient Cave 2",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave2)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 2
+        },
+        {
+          "name": "mc-block-chest-open",
+          "seconds": 0.2,
+          "title": "Block Chest Open",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft blocks — Chest opens; block chest open (minecraft:block/chest/open)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "blocks",
+          "source": "minecraft"
         },
         {
           "name": "narration",
@@ -576,21 +654,82 @@
     "status": 200,
     "headers": {
       "vary": "accept-encoding",
-      "etag": "\"8ab85948a523dbdf\"",
+      "etag": "\"c91afdd4fe9df4fa\"",
       "cache-control": "no-cache",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
       "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
       "x-content-type-options": "nosniff",
       "date": "<http-date>",
-      "content-length": "188"
+      "content-length": "1624"
     },
     "framing": "length",
     "body": {
       "library": [
         {
+          "name": "bgm-alexs-caves-spec-boss",
+          "seconds": 6,
+          "title": "Spec Boss — Alex's Caves",
+          "license": "LGPL-3.0-only",
+          "url": "https://modrinth.com/mod/alexs-caves",
+          "for": "Boss soundtrack (alexscaves:music/spec_boss)",
+          "kind": "bgm",
+          "origin": "real",
+          "category": "boss",
+          "source": "alexs-caves"
+        },
+        {
           "name": "hum",
           "seconds": 1
+        },
+        {
+          "name": "mc-alexs-caves-spec-moth-idle",
+          "seconds": 0.12,
+          "title": "Spec Moth Idle",
+          "license": "LGPL-3.0-only",
+          "url": "https://modrinth.com/mod/alexs-caves",
+          "for": "Alex's Caves mobs — spec moth idle (alexscaves:entity/spec_moth/idle)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "mobs",
+          "source": "alexs-caves"
+        },
+        {
+          "name": "mc-ambient-cave-1",
+          "seconds": 1,
+          "title": "Ambient Cave 1",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 1
+        },
+        {
+          "name": "mc-ambient-cave-2",
+          "seconds": 0.613,
+          "title": "Ambient Cave 2",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave2)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 2
+        },
+        {
+          "name": "mc-block-chest-open",
+          "seconds": 0.2,
+          "title": "Block Chest Open",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft blocks — Chest opens; block chest open (minecraft:block/chest/open)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "blocks",
+          "source": "minecraft"
         },
         {
           "name": "narration",
@@ -1548,7 +1687,7 @@
       "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
       "x-content-type-options": "nosniff",
       "date": "<http-date>",
-      "content-length": "239"
+      "content-length": "1245"
     },
     "framing": "length",
     "body": {
@@ -1563,7 +1702,69 @@
         "paidModel": "typesafe/jev-1.14",
         "spendCapUsd": 0.05
       },
-      "runs": []
+      "runs": [
+        {
+          "id": "jev_spec00000001",
+          "cacheKey": "8150e319d44234e2ce524c48b4a2b7b80c487582",
+          "query": "cave",
+          "scope": {
+            "mode": "library",
+            "group": "mc",
+            "edition": "vanilla",
+            "label": "All Minecraft · Vanilla 26.3"
+          },
+          "scanMode": "full",
+          "limit": 30,
+          "createdAt": "<now-iso>",
+          "createdAtMs": 4102444800000,
+          "expiresAtMs": null,
+          "pinned": true,
+          "pinnedAt": "<now-iso>",
+          "stats": {
+            "totalInScope": 3,
+            "uniqueCandidates": 2,
+            "candidatesScanned": 2,
+            "apiCalls": 2,
+            "routeUsed": "OpenCode Zen free",
+            "modelUsed": "jev-1.13-free",
+            "reportedCostUsd": 0,
+            "inputTokens": 420,
+            "outputTokens": 40,
+            "durationMs": 1200
+          },
+          "results": [
+            {
+              "rank": 1,
+              "id": "mc-ambient-cave-1",
+              "title": "Ambient Cave 1",
+              "kind": "mc",
+              "category": "horror",
+              "source": "minecraft",
+              "seconds": 0.5,
+              "variantCount": 2,
+              "fit": 0.92,
+              "vote": 0.92,
+              "score": 92,
+              "tier": "high",
+              "family": "mc-ambient-cave"
+            },
+            {
+              "rank": 2,
+              "id": "mc-block-chest-open",
+              "title": "Block Chest Open",
+              "kind": "mc",
+              "category": "blocks",
+              "source": "minecraft",
+              "seconds": 0.2,
+              "variantCount": 1,
+              "fit": 0.12,
+              "vote": 0.12,
+              "score": 12,
+              "tier": "low"
+            }
+          ]
+        }
+      ]
     }
   },
   "openfilm": {

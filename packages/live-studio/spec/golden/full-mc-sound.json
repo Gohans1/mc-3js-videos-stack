@@ -1,0 +1,2665 @@
+{
+  "library": {
+    "request": "GET /api/sound?library=1",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"c91afdd4fe9df4fa\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "1624"
+    },
+    "framing": "length",
+    "body": {
+      "library": [
+        {
+          "name": "bgm-alexs-caves-spec-boss",
+          "seconds": 6,
+          "title": "Spec Boss — Alex's Caves",
+          "license": "LGPL-3.0-only",
+          "url": "https://modrinth.com/mod/alexs-caves",
+          "for": "Boss soundtrack (alexscaves:music/spec_boss)",
+          "kind": "bgm",
+          "origin": "real",
+          "category": "boss",
+          "source": "alexs-caves"
+        },
+        {
+          "name": "hum",
+          "seconds": 1
+        },
+        {
+          "name": "mc-alexs-caves-spec-moth-idle",
+          "seconds": 0.12,
+          "title": "Spec Moth Idle",
+          "license": "LGPL-3.0-only",
+          "url": "https://modrinth.com/mod/alexs-caves",
+          "for": "Alex's Caves mobs — spec moth idle (alexscaves:entity/spec_moth/idle)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "mobs",
+          "source": "alexs-caves"
+        },
+        {
+          "name": "mc-ambient-cave-1",
+          "seconds": 1,
+          "title": "Ambient Cave 1",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 1
+        },
+        {
+          "name": "mc-ambient-cave-2",
+          "seconds": 0.613,
+          "title": "Ambient Cave 2",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave2)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 2
+        },
+        {
+          "name": "mc-block-chest-open",
+          "seconds": 0.2,
+          "title": "Block Chest Open",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft blocks — Chest opens; block chest open (minecraft:block/chest/open)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "blocks",
+          "source": "minecraft"
+        },
+        {
+          "name": "narration",
+          "seconds": 6
+        },
+        {
+          "name": "thud",
+          "seconds": 0.4
+        },
+        {
+          "name": "tick",
+          "seconds": 0.12
+        },
+        {
+          "name": "vault-tick",
+          "seconds": 0.12,
+          "source": "vault"
+        }
+      ]
+    }
+  },
+  "used": {
+    "request": "GET /api/sound?used=1",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"4b6804dc684af5a4\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "1448"
+    },
+    "framing": "length",
+    "body": {
+      "version": "FKlZvAbTWtNHNAhdd6S2qg",
+      "data": {
+        "narration": "narration",
+        "voice": true,
+        "voiceGain": 0,
+        "beds": [
+          {
+            "name": "hum",
+            "from": 0,
+            "to": 6,
+            "gain": -18,
+            "id": "bed-hum"
+          },
+          {
+            "name": "bgm-alexs-caves-spec-boss",
+            "from": 1,
+            "to": 3,
+            "gain": -20,
+            "id": "bed-boss"
+          }
+        ],
+        "sfx": [
+          {
+            "name": "tick",
+            "at": 1,
+            "gain": -6,
+            "id": "sfx-tick"
+          },
+          {
+            "name": "thud",
+            "at": 3,
+            "gain": -3,
+            "id": "sfx-thud"
+          },
+          {
+            "name": "mc-ambient-cave-1",
+            "at": 2,
+            "gain": -9,
+            "id": "sfx-cave"
+          }
+        ],
+        "lufs": -14,
+        "drive": 3
+      },
+      "library": [
+        {
+          "name": "bgm-alexs-caves-spec-boss",
+          "seconds": 6,
+          "title": "Spec Boss — Alex's Caves",
+          "license": "LGPL-3.0-only",
+          "url": "https://modrinth.com/mod/alexs-caves",
+          "for": "Boss soundtrack (alexscaves:music/spec_boss)",
+          "kind": "bgm",
+          "origin": "real",
+          "category": "boss",
+          "source": "alexs-caves"
+        },
+        {
+          "name": "hum",
+          "seconds": 1
+        },
+        {
+          "name": "mc-ambient-cave-1",
+          "seconds": 1,
+          "title": "Ambient Cave 1",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 1
+        },
+        {
+          "name": "mc-ambient-cave-2",
+          "seconds": 0.613,
+          "title": "Ambient Cave 2",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave2)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 2
+        },
+        {
+          "name": "narration",
+          "seconds": 6
+        },
+        {
+          "name": "thud",
+          "seconds": 0.4
+        },
+        {
+          "name": "tick",
+          "seconds": 0.12
+        }
+      ],
+      "live": true
+    }
+  },
+  "source-minecraft": {
+    "request": "GET /api/sound?library=1&source=minecraft",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "878"
+    },
+    "framing": "length",
+    "body": {
+      "library": [
+        {
+          "name": "mc-ambient-cave-1",
+          "seconds": 1,
+          "title": "Ambient Cave 1",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 1
+        },
+        {
+          "name": "mc-ambient-cave-2",
+          "seconds": 0.613,
+          "title": "Ambient Cave 2",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave2)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 2
+        },
+        {
+          "name": "mc-block-chest-open",
+          "seconds": 0.2,
+          "title": "Block Chest Open",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft blocks — Chest opens; block chest open (minecraft:block/chest/open)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "blocks",
+          "source": "minecraft"
+        }
+      ],
+      "total": 3
+    }
+  },
+  "source-pack": {
+    "request": "GET /api/sound?library=1&source=alexs-caves",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "604"
+    },
+    "framing": "length",
+    "body": {
+      "library": [
+        {
+          "name": "bgm-alexs-caves-spec-boss",
+          "seconds": 6,
+          "title": "Spec Boss — Alex's Caves",
+          "license": "LGPL-3.0-only",
+          "url": "https://modrinth.com/mod/alexs-caves",
+          "for": "Boss soundtrack (alexscaves:music/spec_boss)",
+          "kind": "bgm",
+          "origin": "real",
+          "category": "boss",
+          "source": "alexs-caves"
+        },
+        {
+          "name": "mc-alexs-caves-spec-moth-idle",
+          "seconds": 0.12,
+          "title": "Spec Moth Idle",
+          "license": "LGPL-3.0-only",
+          "url": "https://modrinth.com/mod/alexs-caves",
+          "for": "Alex's Caves mobs — spec moth idle (alexscaves:entity/spec_moth/idle)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "mobs",
+          "source": "alexs-caves"
+        }
+      ],
+      "total": 2
+    }
+  },
+  "play-vanilla": {
+    "request": "GET /api/sfx/mc-ambient-cave-1.ogg",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/ogg",
+      "accept-ranges": "bytes",
+      "etag": "\"5446-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 5446,
+      "sha256": "b63d71941ea8cfb603342439915536dc"
+    }
+  },
+  "play-take-2": {
+    "request": "GET /api/sfx/mc-ambient-cave-2.ogg",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/ogg",
+      "accept-ranges": "bytes",
+      "etag": "\"4466-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 4466,
+      "sha256": "3deb4cbfe181710b57bfc14f90facaf2"
+    }
+  },
+  "play-modded": {
+    "request": "GET /api/sfx/mc-alexs-caves-spec-moth-idle.ogg",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/ogg",
+      "accept-ranges": "bytes",
+      "etag": "\"3805-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 3805,
+      "sha256": "94e65f556f89714f6d262e1d8d4c3b7a"
+    }
+  },
+  "play-music": {
+    "request": "GET /api/sfx/bgm-alexs-caves-spec-boss.ogg",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/ogg",
+      "accept-ranges": "bytes",
+      "etag": "\"15084-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 15084,
+      "sha256": "e157685e0adc725fb11af4e6e3ae4983"
+    }
+  },
+  "play-as-wav": {
+    "request": "GET /api/sfx/mc-block-chest-open.wav",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/ogg",
+      "accept-ranges": "bytes",
+      "etag": "\"4249-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 4249,
+      "sha256": "9250aff8fa400270585726be123434f6"
+    }
+  },
+  "play-range": {
+    "request": "GET /api/sfx/mc-ambient-cave-1.ogg",
+    "status": 206,
+    "headers": {
+      "content-type": "audio/ogg",
+      "accept-ranges": "bytes",
+      "etag": "\"5446-1764547200000\"",
+      "cache-control": "no-cache",
+      "content-range": "bytes 0-63/5446",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "64"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 64,
+      "sha256": "20318230f96e77f23d9cc8eee01b75e4"
+    }
+  },
+  "peaks-stored": {
+    "request": "GET /api/sfx/mc-block-chest-open/peaks",
+    "status": 200,
+    "headers": {
+      "etag": "\"Wkm7b1e2H8Td_PrUtc4_mg\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "66"
+    },
+    "framing": "length",
+    "body": {
+      "step": 0.02,
+      "peaks": [
+        0.9,
+        0.7,
+        0.5,
+        0.4,
+        0.3,
+        0.2,
+        0.15,
+        0.1,
+        0.05,
+        0.02
+      ]
+    }
+  },
+  "peaks-made": {
+    "request": "GET /api/sfx/mc-alexs-caves-spec-moth-idle/peaks",
+    "status": 200,
+    "headers": {
+      "etag": "\"kSEdlWna9jZfEISKMDgTbg\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "59"
+    },
+    "framing": "length",
+    "body": {
+      "step": 0.02,
+      "peaks": [
+        0.122,
+        0.115,
+        0.115,
+        0.115,
+        0.115,
+        0.117
+      ]
+    }
+  },
+  "peaks-batch": {
+    "request": "POST /api/sfx/peaks",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "2384"
+    },
+    "framing": "length",
+    "body": {
+      "peaks": {
+        "mc-ambient-cave-1": {
+          "step": 0.02,
+          "peaks": [
+            0.102,
+            0.101,
+            0.102,
+            0.1,
+            0.101,
+            0.102,
+            0.102,
+            0.102,
+            0.101,
+            0.101,
+            0.102,
+            0.101,
+            0.101,
+            0.102,
+            0.102,
+            0.102,
+            0.102,
+            0.102,
+            0.102,
+            0.103,
+            0.102,
+            0.102,
+            0.103,
+            0.101,
+            0.101,
+            0.102,
+            0.102,
+            0.101,
+            0.101,
+            0.103,
+            0.102,
+            0.101,
+            0.102,
+            0.102,
+            0.102,
+            0.101,
+            0.101,
+            0.101,
+            0.102,
+            0.103,
+            0.102,
+            0.101,
+            0.102,
+            0.101,
+            0.102,
+            0.101,
+            0.102,
+            0.101,
+            0.106,
+            0.105
+          ]
+        },
+        "mc-ambient-cave-2": {
+          "step": 0.02,
+          "peaks": [
+            0.077,
+            0.076,
+            0.075,
+            0.075,
+            0.076,
+            0.076,
+            0.076,
+            0.077,
+            0.077,
+            0.076,
+            0.076,
+            0.076,
+            0.076,
+            0.076,
+            0.076,
+            0.076,
+            0.077,
+            0.075,
+            0.075,
+            0.077,
+            0.076,
+            0.075,
+            0.077,
+            0.076,
+            0.076,
+            0.076,
+            0.076,
+            0.076,
+            0.076,
+            0.076,
+            0.077
+          ]
+        },
+        "bgm-alexs-caves-spec-boss": {
+          "step": 0.02,
+          "peaks": [
+            0.09,
+            0.089,
+            0.089,
+            0.088,
+            0.09,
+            0.09,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.088,
+            0.088,
+            0.089,
+            0.088,
+            0.088,
+            0.088,
+            0.089,
+            0.089,
+            0.09,
+            0.089,
+            0.09,
+            0.09,
+            0.088,
+            0.089,
+            0.089,
+            0.09,
+            0.088,
+            0.089,
+            0.09,
+            0.09,
+            0.09,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.09,
+            0.09,
+            0.09,
+            0.089,
+            0.09,
+            0.088,
+            0.088,
+            0.09,
+            0.089,
+            0.088,
+            0.088,
+            0.088,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.09,
+            0.088,
+            0.088,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.09,
+            0.088,
+            0.09,
+            0.09,
+            0.089,
+            0.088,
+            0.09,
+            0.089,
+            0.089,
+            0.088,
+            0.09,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.09,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.088,
+            0.088,
+            0.088,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.09,
+            0.089,
+            0.089,
+            0.088,
+            0.09,
+            0.088,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.088,
+            0.089,
+            0.09,
+            0.088,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.09,
+            0.089,
+            0.089,
+            0.09,
+            0.089,
+            0.09,
+            0.089,
+            0.09,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.09,
+            0.088,
+            0.088,
+            0.089,
+            0.088,
+            0.089,
+            0.09,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.088,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.09,
+            0.09,
+            0.089,
+            0.089,
+            0.09,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.09,
+            0.088,
+            0.089,
+            0.089,
+            0.09,
+            0.09,
+            0.089,
+            0.088,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.09,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.088,
+            0.09,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.09,
+            0.088,
+            0.088,
+            0.09,
+            0.088,
+            0.089,
+            0.089,
+            0.088,
+            0.09,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.088,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.09,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.09,
+            0.09,
+            0.089,
+            0.088,
+            0.088,
+            0.089,
+            0.089,
+            0.09,
+            0.09,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.09,
+            0.09,
+            0.089,
+            0.088,
+            0.09,
+            0.088,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.089,
+            0.088,
+            0.088,
+            0.09
+          ]
+        }
+      }
+    },
+    "effects": []
+  },
+  "process": {
+    "request": "POST /api/sound/process",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "635"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"duration\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"boolean\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"loop\"\n    ],\n    \"message\": \"Invalid input: expected boolean, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "beats": {
+    "request": "POST /api/sound/beats",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "635"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"duration\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"boolean\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"loop\"\n    ],\n    \"message\": \"Invalid input: expected boolean, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "measure": {
+    "request": "POST /api/sound/measure",
+    "status": 422,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "172"
+    },
+    "framing": "length",
+    "body": {
+      "error": "no sound \"mc-ambient-cave-1\" in sound/sfx/ or the vault: bun run check names every missing one, a near name or another film that has it, and how to replace it"
+    },
+    "effects": []
+  },
+  "mix": {
+    "request": "GET /api/mix.wav",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/wav",
+      "accept-ranges": "bytes",
+      "cache-control": "no-store",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 192078,
+      "sha256": "7f3af8c92d8e50b458f441447702cc0c"
+    }
+  },
+  "kit-add": {
+    "request": "POST /api/sound-kit/item",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "329"
+    },
+    "framing": "length",
+    "body": {
+      "version": 1,
+      "items": {
+        "mc-block-chest-open": {
+          "id": "mc-block-chest-open",
+          "category": "impact",
+          "status": "core",
+          "rating": 4,
+          "displayName": "",
+          "tags": [
+            "wood"
+          ],
+          "note": "spec",
+          "addedBy": "human",
+          "elo": 1500,
+          "wins": 0,
+          "losses": 0,
+          "picks": 0,
+          "lastUsedAt": null,
+          "updatedAt": "<now-iso>"
+        }
+      },
+      "abSlots": [],
+      "decisions": [],
+      "customViews": []
+    },
+    "effects": [
+      {
+        "path": "root-sound-kit/core.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": {",
+          "    \"mc-block-chest-open\": {",
+          "      \"id\": \"mc-block-chest-open\",",
+          "      \"category\": \"impact\",",
+          "      \"status\": \"core\",",
+          "      \"rating\": 4,",
+          "      \"displayName\": \"\",",
+          "      \"tags\": [",
+          "        \"wood\"",
+          "      ],",
+          "      \"note\": \"spec\",",
+          "      \"addedBy\": \"human\",",
+          "      \"elo\": 1500,",
+          "      \"wins\": 0,",
+          "      \"losses\": 0,",
+          "      \"picks\": 0,",
+          "      \"lastUsedAt\": null,",
+          "      \"updatedAt\": \"<now-iso>\"",
+          "    }",
+          "  },",
+          "  \"abSlots\": [],",
+          "  \"decisions\": [],",
+          "  \"customViews\": []",
+          "}"
+        ]
+      }
+    ]
+  },
+  "kit": {
+    "request": "GET /api/sound-kit",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"c1d14804b1f2d567\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "2551"
+    },
+    "framing": "length",
+    "body": {
+      "categories": [
+        {
+          "id": "bgm",
+          "title": "BGM",
+          "hint": "Music beds (tense pulse, playful, lofi, cinematic, warm)",
+          "suggestedTags": [
+            "tense",
+            "playful",
+            "lofi",
+            "cinematic",
+            "upbeat",
+            "warm",
+            "loopable"
+          ]
+        },
+        {
+          "id": "whoosh",
+          "title": "Whoosh",
+          "hint": "Transitions, whip-pans, camera pass-bys, swipes",
+          "suggestedTags": [
+            "short",
+            "medium",
+            "long",
+            "whip",
+            "airy",
+            "spin",
+            "soft"
+          ]
+        },
+        {
+          "id": "pop-ui",
+          "title": "Pop & UI",
+          "hint": "Pops, clicks, chimes, sparkles, shutters, typing, alerts",
+          "suggestedTags": [
+            "pop",
+            "click",
+            "chime",
+            "sparkle",
+            "shutter",
+            "typing",
+            "notification"
+          ]
+        },
+        {
+          "id": "impact",
+          "title": "Impact",
+          "hint": "Thuds, sub booms, hits, slams, drops, crashes",
+          "suggestedTags": [
+            "thud",
+            "boom",
+            "hit",
+            "slam",
+            "sub",
+            "crash",
+            "soft-hit"
+          ]
+        },
+        {
+          "id": "riser",
+          "title": "Riser",
+          "hint": "Risers, reverse swells, tension builds, drones, downlifters",
+          "suggestedTags": [
+            "riser",
+            "swell",
+            "reverse",
+            "tension",
+            "drone",
+            "downlifter"
+          ]
+        },
+        {
+          "id": "ambience",
+          "title": "Ambience",
+          "hint": "Background beds: room tone, wind, rain, water, fire, city, forest",
+          "suggestedTags": [
+            "room-tone",
+            "wind",
+            "rain",
+            "water",
+            "fire",
+            "city",
+            "forest",
+            "crowd"
+          ]
+        },
+        {
+          "id": "foley-core",
+          "title": "Foley Core",
+          "hint": "Everyday physical hits: footsteps, bite, pour, paper, door, cloth, glass, metal",
+          "suggestedTags": [
+            "footsteps",
+            "bite",
+            "pour",
+            "paper",
+            "door",
+            "cloth",
+            "glass",
+            "metal"
+          ]
+        },
+        {
+          "id": "comedy-glitch",
+          "title": "Comedy & Glitch",
+          "hint": "Cartoon accents (boing, squeak, bonk, scratch) and digital glitches/zaps",
+          "suggestedTags": [
+            "boing",
+            "squeak",
+            "bonk",
+            "scratch",
+            "glitch",
+            "zap",
+            "stutter",
+            "fail"
+          ]
+        }
+      ],
+      "reasons": [
+        "clean",
+        "punchy",
+        "signature",
+        "fits-vibe",
+        "too-cheesy",
+        "harsh",
+        "wrong-material",
+        "too-long",
+        "repetitive",
+        "noisy"
+      ],
+      "allTags": [
+        "wood"
+      ],
+      "summary": {
+        "totals": {
+          "inbox": 0,
+          "core": 1,
+          "pass": 0,
+          "ban": 0,
+          "total": 1
+        },
+        "byCategory": {
+          "bgm": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "whoosh": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "pop-ui": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "impact": {
+            "inbox": 0,
+            "core": 1,
+            "pass": 0,
+            "ban": 0,
+            "total": 1
+          },
+          "riser": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "ambience": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "foley-core": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "comedy-glitch": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          }
+        },
+        "abCount": 0,
+        "decisionCount": 0
+      },
+      "state": {
+        "version": 1,
+        "items": {
+          "mc-block-chest-open": {
+            "id": "mc-block-chest-open",
+            "category": "impact",
+            "status": "core",
+            "rating": 4,
+            "displayName": "",
+            "tags": [
+              "wood"
+            ],
+            "note": "spec",
+            "addedBy": "human",
+            "elo": 1500,
+            "wins": 0,
+            "losses": 0,
+            "picks": 0,
+            "lastUsedAt": null,
+            "updatedAt": "<now-iso>"
+          }
+        },
+        "abSlots": [],
+        "decisions": [],
+        "customViews": []
+      }
+    }
+  },
+  "similar": {
+    "request": "GET /api/sound-kit/similar?name=mc-ambient-cave-1&limit=5",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "446"
+    },
+    "framing": "length",
+    "body": {
+      "target": "mc-ambient-cave-1",
+      "mode": "metadata",
+      "hits": [
+        {
+          "name": "hum",
+          "title": "hum",
+          "category": "",
+          "kitCategory": null,
+          "kind": "sfx",
+          "seconds": 1,
+          "source": "",
+          "score": 0.15
+        },
+        {
+          "name": "mc-block-chest-open",
+          "title": "Block Chest Open",
+          "category": "blocks",
+          "kitCategory": null,
+          "kind": "mc",
+          "seconds": 0.2,
+          "source": "minecraft",
+          "score": 0.08
+        },
+        {
+          "name": "thud",
+          "title": "thud",
+          "category": "",
+          "kitCategory": "impact",
+          "kind": "sfx",
+          "seconds": 0.4,
+          "source": "",
+          "score": 0.06
+        }
+      ]
+    }
+  },
+  "similar-to-film": {
+    "request": "GET /api/sound-kit/similar?name=hum&limit=10",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "314"
+    },
+    "framing": "length",
+    "body": {
+      "target": "hum",
+      "mode": "metadata",
+      "hits": [
+        {
+          "name": "mc-ambient-cave-1",
+          "title": "Ambient Cave 1",
+          "category": "horror",
+          "kitCategory": null,
+          "kind": "mc",
+          "seconds": 1,
+          "source": "minecraft",
+          "score": 0.15
+        },
+        {
+          "name": "thud",
+          "title": "thud",
+          "category": "",
+          "kitCategory": "impact",
+          "kind": "sfx",
+          "seconds": 0.4,
+          "source": "",
+          "score": 0.06
+        }
+      ]
+    }
+  },
+  "similar-no-core": {
+    "request": "GET /api/sound-kit/similar?name=thud&excludeCore=1",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "313"
+    },
+    "framing": "length",
+    "body": {
+      "target": "thud",
+      "mode": "metadata",
+      "hits": [
+        {
+          "name": "mc-ambient-cave-2",
+          "title": "Ambient Cave 2",
+          "category": "horror",
+          "kitCategory": null,
+          "kind": "mc",
+          "seconds": 0.613,
+          "source": "minecraft",
+          "score": 0.0979
+        },
+        {
+          "name": "hum",
+          "title": "hum",
+          "category": "",
+          "kitCategory": null,
+          "kind": "sfx",
+          "seconds": 1,
+          "source": "",
+          "score": 0.06
+        }
+      ]
+    }
+  },
+  "recommend": {
+    "request": "GET /api/sound-kit/recommend?category=impact&q=chest",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "351"
+    },
+    "framing": "length",
+    "body": {
+      "category": "impact",
+      "query": "chest",
+      "mode": "preference-mmr",
+      "totalCore": 1,
+      "picks": [
+        {
+          "id": "mc-block-chest-open",
+          "category": "impact",
+          "title": "Block Chest Open",
+          "seconds": 0.2,
+          "source": "minecraft",
+          "tags": [
+            "wood"
+          ],
+          "note": "spec",
+          "rating": 4,
+          "favorite": false,
+          "elo": 1500,
+          "wins": 0,
+          "losses": 0,
+          "picks": 0,
+          "score": 0.799,
+          "why": [
+            "text match (1/1)",
+            "rated 4/5★"
+          ]
+        }
+      ]
+    }
+  },
+  "recommend-music": {
+    "request": "GET /api/sound-kit/recommend?category=bgm&q=boss",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "73"
+    },
+    "framing": "length",
+    "body": {
+      "category": "bgm",
+      "query": "boss",
+      "mode": "empty",
+      "totalCore": 0,
+      "picks": []
+    }
+  },
+  "kit-ban": {
+    "request": "POST /api/sound-kit/item",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "599"
+    },
+    "framing": "length",
+    "body": {
+      "version": 1,
+      "items": {
+        "mc-block-chest-open": {
+          "id": "mc-block-chest-open",
+          "category": "impact",
+          "status": "core",
+          "rating": 4,
+          "displayName": "",
+          "tags": [
+            "wood"
+          ],
+          "note": "spec",
+          "addedBy": "human",
+          "elo": 1500,
+          "wins": 0,
+          "losses": 0,
+          "picks": 0,
+          "lastUsedAt": null,
+          "updatedAt": "<now-iso>"
+        },
+        "mc-alexs-caves-spec-moth-idle": {
+          "id": "mc-alexs-caves-spec-moth-idle",
+          "category": "impact",
+          "status": "ban",
+          "rating": 0,
+          "displayName": "",
+          "tags": [],
+          "note": "",
+          "addedBy": "human",
+          "elo": 1500,
+          "wins": 0,
+          "losses": 0,
+          "picks": 0,
+          "lastUsedAt": null,
+          "updatedAt": "<now-iso>"
+        }
+      },
+      "abSlots": [],
+      "decisions": [],
+      "customViews": []
+    },
+    "effects": [
+      {
+        "path": "root-sound-kit/core.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": {",
+          "    \"mc-block-chest-open\": {",
+          "      \"id\": \"mc-block-chest-open\",",
+          "      \"category\": \"impact\",",
+          "      \"status\": \"core\",",
+          "      \"rating\": 4,",
+          "      \"displayName\": \"\",",
+          "      \"tags\": [",
+          "        \"wood\"",
+          "      ],",
+          "      \"note\": \"spec\",",
+          "      \"addedBy\": \"human\",",
+          "      \"elo\": 1500,",
+          "      \"wins\": 0,",
+          "      \"losses\": 0,",
+          "      \"picks\": 0,",
+          "      \"lastUsedAt\": null,",
+          "      \"updatedAt\": \"<now-iso>\"",
+          "    },",
+          "    \"mc-alexs-caves-spec-moth-idle\": {",
+          "      \"id\": \"mc-alexs-caves-spec-moth-idle\",",
+          "      \"category\": \"impact\",",
+          "      \"status\": \"ban\",",
+          "      \"rating\": 0,",
+          "      \"displayName\": \"\",",
+          "      \"tags\": [],",
+          "      \"note\": \"\",",
+          "      \"addedBy\": \"human\",",
+          "      \"elo\": 1500,",
+          "      \"wins\": 0,",
+          "      \"losses\": 0,",
+          "      \"picks\": 0,",
+          "      \"lastUsedAt\": null,",
+          "      \"updatedAt\": \"<now-iso>\"",
+          "    }",
+          "  },",
+          "  \"abSlots\": [],",
+          "  \"decisions\": [],",
+          "  \"customViews\": []",
+          "}"
+        ]
+      }
+    ]
+  },
+  "similar-banned": {
+    "request": "GET /api/sound-kit/similar?name=tick&limit=10",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "339"
+    },
+    "framing": "length",
+    "body": {
+      "target": "tick",
+      "mode": "metadata",
+      "hits": [
+        {
+          "name": "vault-tick",
+          "title": "vault-tick",
+          "category": "",
+          "kitCategory": "pop-ui",
+          "kind": "sfx",
+          "seconds": 0.12,
+          "source": "vault",
+          "score": 0.75
+        },
+        {
+          "name": "mc-block-chest-open",
+          "title": "Block Chest Open",
+          "category": "blocks",
+          "kitCategory": null,
+          "kind": "mc",
+          "seconds": 0.2,
+          "source": "minecraft",
+          "score": 0.09
+        }
+      ]
+    }
+  },
+  "jev-history": {
+    "request": "GET /api/sound-jev/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "1245"
+    },
+    "framing": "length",
+    "body": {
+      "retentionDays": 30,
+      "provider": {
+        "freeKeyPresent": false,
+        "paidKeyPresent": false,
+        "freeCooldownUntil": null,
+        "paidCooldownUntil": null,
+        "activeRoute": "none",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCapUsd": 0.05
+      },
+      "runs": [
+        {
+          "id": "jev_spec00000001",
+          "cacheKey": "8150e319d44234e2ce524c48b4a2b7b80c487582",
+          "query": "cave",
+          "scope": {
+            "mode": "library",
+            "group": "mc",
+            "edition": "vanilla",
+            "label": "All Minecraft · Vanilla 26.3"
+          },
+          "scanMode": "full",
+          "limit": 30,
+          "createdAt": "<now-iso>",
+          "createdAtMs": 4102444800000,
+          "expiresAtMs": null,
+          "pinned": true,
+          "pinnedAt": "<now-iso>",
+          "stats": {
+            "totalInScope": 3,
+            "uniqueCandidates": 2,
+            "candidatesScanned": 2,
+            "apiCalls": 2,
+            "routeUsed": "OpenCode Zen free",
+            "modelUsed": "jev-1.13-free",
+            "reportedCostUsd": 0,
+            "inputTokens": 420,
+            "outputTokens": 40,
+            "durationMs": 1200
+          },
+          "results": [
+            {
+              "rank": 1,
+              "id": "mc-ambient-cave-1",
+              "title": "Ambient Cave 1",
+              "kind": "mc",
+              "category": "horror",
+              "source": "minecraft",
+              "seconds": 0.5,
+              "variantCount": 2,
+              "fit": 0.92,
+              "vote": 0.92,
+              "score": 92,
+              "tier": "high",
+              "family": "mc-ambient-cave"
+            },
+            {
+              "rank": 2,
+              "id": "mc-block-chest-open",
+              "title": "Block Chest Open",
+              "kind": "mc",
+              "category": "blocks",
+              "source": "minecraft",
+              "seconds": 0.2,
+              "variantCount": 1,
+              "fit": 0.12,
+              "vote": 0.12,
+              "score": 12,
+              "tier": "low"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "jev-all": {
+    "request": "POST /api/sound-jev/estimate",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "660"
+    },
+    "framing": "length",
+    "body": {
+      "query": "cave",
+      "scope": {
+        "mode": "library",
+        "group": "mc",
+        "label": "Spec"
+      },
+      "limit": 30,
+      "scanMode": "full",
+      "totalInScope": 4,
+      "uniqueCandidates": 3,
+      "candidatesToScan": 3,
+      "choiceCalls": 1,
+      "noulCalls": 1,
+      "totalApiCalls": 2,
+      "estInputTokens": 464,
+      "estOutputTokens": 48,
+      "estPaidCostUsdMin": 0.000061,
+      "estPaidCostUsdMax": 0.000365,
+      "provider": {
+        "freeKeyPresent": false,
+        "paidKeyPresent": false,
+        "freeCooldownUntil": null,
+        "paidCooldownUntil": null,
+        "activeRoute": "none",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCapUsd": 0.05
+      },
+      "cachedRun": null,
+      "shortlistOption": null,
+      "fullOption": {
+        "candidatesToScan": 3,
+        "totalApiCalls": 2,
+        "estInputTokens": 464,
+        "estPaidCostUsdMax": 0.000365
+      }
+    },
+    "effects": []
+  },
+  "jev-vanilla": {
+    "request": "POST /api/sound-jev/estimate",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "680"
+    },
+    "framing": "length",
+    "body": {
+      "query": "cave",
+      "scope": {
+        "mode": "library",
+        "group": "mc",
+        "edition": "vanilla",
+        "label": "Spec"
+      },
+      "limit": 30,
+      "scanMode": "full",
+      "totalInScope": 3,
+      "uniqueCandidates": 2,
+      "candidatesToScan": 2,
+      "choiceCalls": 1,
+      "noulCalls": 1,
+      "totalApiCalls": 2,
+      "estInputTokens": 335,
+      "estOutputTokens": 40,
+      "estPaidCostUsdMin": 0.000046,
+      "estPaidCostUsdMax": 0.000273,
+      "provider": {
+        "freeKeyPresent": false,
+        "paidKeyPresent": false,
+        "freeCooldownUntil": null,
+        "paidCooldownUntil": null,
+        "activeRoute": "none",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCapUsd": 0.05
+      },
+      "cachedRun": null,
+      "shortlistOption": null,
+      "fullOption": {
+        "candidatesToScan": 2,
+        "totalApiCalls": 2,
+        "estInputTokens": 335,
+        "estPaidCostUsdMax": 0.000273
+      }
+    },
+    "effects": []
+  },
+  "jev-modded": {
+    "request": "POST /api/sound-jev/estimate",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "679"
+    },
+    "framing": "length",
+    "body": {
+      "query": "cave",
+      "scope": {
+        "mode": "library",
+        "group": "mc",
+        "edition": "modded",
+        "label": "Spec"
+      },
+      "limit": 30,
+      "scanMode": "full",
+      "totalInScope": 1,
+      "uniqueCandidates": 1,
+      "candidatesToScan": 1,
+      "choiceCalls": 1,
+      "noulCalls": 1,
+      "totalApiCalls": 2,
+      "estInputTokens": 186,
+      "estOutputTokens": 32,
+      "estPaidCostUsdMin": 0.000028,
+      "estPaidCostUsdMax": 0.000169,
+      "provider": {
+        "freeKeyPresent": false,
+        "paidKeyPresent": false,
+        "freeCooldownUntil": null,
+        "paidCooldownUntil": null,
+        "activeRoute": "none",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCapUsd": 0.05
+      },
+      "cachedRun": null,
+      "shortlistOption": null,
+      "fullOption": {
+        "candidatesToScan": 1,
+        "totalApiCalls": 2,
+        "estInputTokens": 186,
+        "estPaidCostUsdMax": 0.000169
+      }
+    },
+    "effects": []
+  },
+  "jev-category": {
+    "request": "POST /api/sound-jev/estimate",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "676"
+    },
+    "framing": "length",
+    "body": {
+      "query": "cave",
+      "scope": {
+        "mode": "library",
+        "group": "mc",
+        "leaf": "horror",
+        "label": "Spec"
+      },
+      "limit": 30,
+      "scanMode": "full",
+      "totalInScope": 2,
+      "uniqueCandidates": 1,
+      "candidatesToScan": 1,
+      "choiceCalls": 1,
+      "noulCalls": 1,
+      "totalApiCalls": 2,
+      "estInputTokens": 189,
+      "estOutputTokens": 32,
+      "estPaidCostUsdMin": 0.000029,
+      "estPaidCostUsdMax": 0.000171,
+      "provider": {
+        "freeKeyPresent": false,
+        "paidKeyPresent": false,
+        "freeCooldownUntil": null,
+        "paidCooldownUntil": null,
+        "activeRoute": "none",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCapUsd": 0.05
+      },
+      "cachedRun": null,
+      "shortlistOption": null,
+      "fullOption": {
+        "candidatesToScan": 1,
+        "totalApiCalls": 2,
+        "estInputTokens": 189,
+        "estPaidCostUsdMax": 0.000171
+      }
+    },
+    "effects": []
+  },
+  "jev-pack": {
+    "request": "POST /api/sound-jev/estimate",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "683"
+    },
+    "framing": "length",
+    "body": {
+      "query": "cave",
+      "scope": {
+        "mode": "library",
+        "group": "mc",
+        "source": "alexs-caves",
+        "label": "Spec"
+      },
+      "limit": 30,
+      "scanMode": "full",
+      "totalInScope": 1,
+      "uniqueCandidates": 1,
+      "candidatesToScan": 1,
+      "choiceCalls": 1,
+      "noulCalls": 1,
+      "totalApiCalls": 2,
+      "estInputTokens": 186,
+      "estOutputTokens": 32,
+      "estPaidCostUsdMin": 0.000028,
+      "estPaidCostUsdMax": 0.000169,
+      "provider": {
+        "freeKeyPresent": false,
+        "paidKeyPresent": false,
+        "freeCooldownUntil": null,
+        "paidCooldownUntil": null,
+        "activeRoute": "none",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCapUsd": 0.05
+      },
+      "cachedRun": null,
+      "shortlistOption": null,
+      "fullOption": {
+        "candidatesToScan": 1,
+        "totalApiCalls": 2,
+        "estInputTokens": 186,
+        "estPaidCostUsdMax": 0.000169
+      }
+    },
+    "effects": []
+  },
+  "jev-music": {
+    "request": "POST /api/sound-jev/estimate",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "659"
+    },
+    "framing": "length",
+    "body": {
+      "query": "boss",
+      "scope": {
+        "mode": "library",
+        "group": "bgm",
+        "label": "Spec"
+      },
+      "limit": 30,
+      "scanMode": "full",
+      "totalInScope": 1,
+      "uniqueCandidates": 1,
+      "candidatesToScan": 1,
+      "choiceCalls": 1,
+      "noulCalls": 1,
+      "totalApiCalls": 2,
+      "estInputTokens": 171,
+      "estOutputTokens": 32,
+      "estPaidCostUsdMin": 0.000027,
+      "estPaidCostUsdMax": 0.00016,
+      "provider": {
+        "freeKeyPresent": false,
+        "paidKeyPresent": false,
+        "freeCooldownUntil": null,
+        "paidCooldownUntil": null,
+        "activeRoute": "none",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCapUsd": 0.05
+      },
+      "cachedRun": null,
+      "shortlistOption": null,
+      "fullOption": {
+        "candidatesToScan": 1,
+        "totalApiCalls": 2,
+        "estInputTokens": 171,
+        "estPaidCostUsdMax": 0.00016
+      }
+    },
+    "effects": []
+  },
+  "jev-kit": {
+    "request": "POST /api/sound-jev/estimate",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "657"
+    },
+    "framing": "length",
+    "body": {
+      "query": "wood",
+      "scope": {
+        "mode": "kit",
+        "kitTab": "core",
+        "label": "Kit"
+      },
+      "limit": 30,
+      "scanMode": "full",
+      "totalInScope": 1,
+      "uniqueCandidates": 1,
+      "candidatesToScan": 1,
+      "choiceCalls": 1,
+      "noulCalls": 1,
+      "totalApiCalls": 2,
+      "estInputTokens": 203,
+      "estOutputTokens": 32,
+      "estPaidCostUsdMin": 0.00003,
+      "estPaidCostUsdMax": 0.000179,
+      "provider": {
+        "freeKeyPresent": false,
+        "paidKeyPresent": false,
+        "freeCooldownUntil": null,
+        "paidCooldownUntil": null,
+        "activeRoute": "none",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCapUsd": 0.05
+      },
+      "cachedRun": null,
+      "shortlistOption": null,
+      "fullOption": {
+        "candidatesToScan": 1,
+        "totalApiCalls": 2,
+        "estInputTokens": 203,
+        "estPaidCostUsdMax": 0.000179
+      }
+    },
+    "effects": []
+  },
+  "jev-saved": {
+    "request": "POST /api/sound-jev/run",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "180"
+    },
+    "framing": "length",
+    "body": {
+      "error": "No API key is configured for this Jev run. Set OPENCODE_API_KEY for OpenCode Zen free or OPENROUTER_API_KEY for OpenRouter (paid), then restart Studio or your terminal."
+    },
+    "effects": []
+  },
+  "jev-no-key": {
+    "request": "POST /api/sound-jev/run",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "180"
+    },
+    "framing": "length",
+    "body": {
+      "error": "No API key is configured for this Jev run. Set OPENCODE_API_KEY for OpenCode Zen free or OPENROUTER_API_KEY for OpenRouter (paid), then restart Studio or your terminal."
+    },
+    "effects": []
+  },
+  "jev-unpin": {
+    "request": "PATCH /api/sound-jev/history/jev_spec00000001",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "2006"
+    },
+    "framing": "length",
+    "body": {
+      "run": {
+        "id": "jev_spec00000001",
+        "cacheKey": "8150e319d44234e2ce524c48b4a2b7b80c487582",
+        "query": "cave",
+        "scope": {
+          "mode": "library",
+          "group": "mc",
+          "edition": "vanilla",
+          "label": "All Minecraft · Vanilla 26.3"
+        },
+        "scanMode": "full",
+        "limit": 30,
+        "createdAt": "<now-iso>",
+        "createdAtMs": 4102444800000,
+        "expiresAtMs": 4105036800000,
+        "pinned": false,
+        "pinnedAt": null,
+        "stats": {
+          "totalInScope": 3,
+          "uniqueCandidates": 2,
+          "candidatesScanned": 2,
+          "apiCalls": 2,
+          "routeUsed": "OpenCode Zen free",
+          "modelUsed": "jev-1.13-free",
+          "reportedCostUsd": 0,
+          "inputTokens": 420,
+          "outputTokens": 40,
+          "durationMs": 1200
+        },
+        "results": [
+          {
+            "rank": 1,
+            "id": "mc-ambient-cave-1",
+            "title": "Ambient Cave 1",
+            "kind": "mc",
+            "category": "horror",
+            "source": "minecraft",
+            "seconds": 0.5,
+            "variantCount": 2,
+            "fit": 0.92,
+            "vote": 0.92,
+            "score": 92,
+            "tier": "high",
+            "family": "mc-ambient-cave"
+          },
+          {
+            "rank": 2,
+            "id": "mc-block-chest-open",
+            "title": "Block Chest Open",
+            "kind": "mc",
+            "category": "blocks",
+            "source": "minecraft",
+            "seconds": 0.2,
+            "variantCount": 1,
+            "fit": 0.12,
+            "vote": 0.12,
+            "score": 12,
+            "tier": "low"
+          }
+        ]
+      },
+      "runs": [
+        {
+          "id": "jev_spec00000001",
+          "cacheKey": "8150e319d44234e2ce524c48b4a2b7b80c487582",
+          "query": "cave",
+          "scope": {
+            "mode": "library",
+            "group": "mc",
+            "edition": "vanilla",
+            "label": "All Minecraft · Vanilla 26.3"
+          },
+          "scanMode": "full",
+          "limit": 30,
+          "createdAt": "<now-iso>",
+          "createdAtMs": 4102444800000,
+          "expiresAtMs": 4105036800000,
+          "pinned": false,
+          "pinnedAt": null,
+          "stats": {
+            "totalInScope": 3,
+            "uniqueCandidates": 2,
+            "candidatesScanned": 2,
+            "apiCalls": 2,
+            "routeUsed": "OpenCode Zen free",
+            "modelUsed": "jev-1.13-free",
+            "reportedCostUsd": 0,
+            "inputTokens": 420,
+            "outputTokens": 40,
+            "durationMs": 1200
+          },
+          "results": [
+            {
+              "rank": 1,
+              "id": "mc-ambient-cave-1",
+              "title": "Ambient Cave 1",
+              "kind": "mc",
+              "category": "horror",
+              "source": "minecraft",
+              "seconds": 0.5,
+              "variantCount": 2,
+              "fit": 0.92,
+              "vote": 0.92,
+              "score": 92,
+              "tier": "high",
+              "family": "mc-ambient-cave"
+            },
+            {
+              "rank": 2,
+              "id": "mc-block-chest-open",
+              "title": "Block Chest Open",
+              "kind": "mc",
+              "category": "blocks",
+              "source": "minecraft",
+              "seconds": 0.2,
+              "variantCount": 1,
+              "fit": 0.12,
+              "vote": 0.12,
+              "score": 12,
+              "tier": "low"
+            }
+          ]
+        }
+      ]
+    },
+    "effects": [
+      {
+        "path": "root-sound-kit/jev-search-history.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"runs\": [",
+          "    {",
+          "      \"id\": \"jev_spec00000001\",",
+          "      \"cacheKey\": \"8150e319d44234e2ce524c48b4a2b7b80c487582\",",
+          "      \"query\": \"cave\",",
+          "      \"scope\": {",
+          "        \"mode\": \"library\",",
+          "        \"group\": \"mc\",",
+          "        \"edition\": \"vanilla\",",
+          "        \"label\": \"All Minecraft · Vanilla 26.3\"",
+          "      },",
+          "      \"scanMode\": \"full\",",
+          "      \"limit\": 30,",
+          "      \"createdAt\": \"<now-iso>\",",
+          "      \"createdAtMs\": 4102444800000,",
+          "      \"expiresAtMs\": 4105036800000,",
+          "      \"pinned\": false,",
+          "      \"pinnedAt\": null,",
+          "      \"stats\": {",
+          "        \"totalInScope\": 3,",
+          "        \"uniqueCandidates\": 2,",
+          "        \"candidatesScanned\": 2,",
+          "        \"apiCalls\": 2,",
+          "        \"routeUsed\": \"OpenCode Zen free\",",
+          "        \"modelUsed\": \"jev-1.13-free\",",
+          "        \"reportedCostUsd\": 0,",
+          "        \"inputTokens\": 420,",
+          "        \"outputTokens\": 40,",
+          "        \"durationMs\": 1200",
+          "      },",
+          "      \"results\": [",
+          "        {",
+          "          \"rank\": 1,",
+          "          \"id\": \"mc-ambient-cave-1\",",
+          "          \"title\": \"Ambient Cave 1\",",
+          "          \"kind\": \"mc\",",
+          "          \"category\": \"horror\",",
+          "          \"source\": \"minecraft\",",
+          "          \"seconds\": 0.5,",
+          "          \"variantCount\": 2,",
+          "          \"fit\": 0.92,",
+          "          \"vote\": 0.92,",
+          "          \"score\": 92,",
+          "          \"tier\": \"high\",",
+          "          \"family\": \"mc-ambient-cave\"",
+          "        },",
+          "        {",
+          "          \"rank\": 2,",
+          "          \"id\": \"mc-block-chest-open\",",
+          "          \"title\": \"Block Chest Open\",",
+          "          \"kind\": \"mc\",",
+          "          \"category\": \"blocks\",",
+          "          \"source\": \"minecraft\",",
+          "          \"seconds\": 0.2,",
+          "          \"variantCount\": 1,",
+          "          \"fit\": 0.12,",
+          "          \"vote\": 0.12,",
+          "          \"score\": 12,",
+          "          \"tier\": \"low\"",
+          "        }",
+          "      ]",
+          "    }",
+          "  ]",
+          "}"
+        ]
+      }
+    ]
+  },
+  "jev-pin": {
+    "request": "PATCH /api/sound-jev/history/jev_spec00000001",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "2030"
+    },
+    "framing": "length",
+    "body": {
+      "run": {
+        "id": "jev_spec00000001",
+        "cacheKey": "8150e319d44234e2ce524c48b4a2b7b80c487582",
+        "query": "cave",
+        "scope": {
+          "mode": "library",
+          "group": "mc",
+          "edition": "vanilla",
+          "label": "All Minecraft · Vanilla 26.3"
+        },
+        "scanMode": "full",
+        "limit": 30,
+        "createdAt": "<now-iso>",
+        "createdAtMs": 4102444800000,
+        "expiresAtMs": null,
+        "pinned": true,
+        "pinnedAt": "<now-iso>",
+        "stats": {
+          "totalInScope": 3,
+          "uniqueCandidates": 2,
+          "candidatesScanned": 2,
+          "apiCalls": 2,
+          "routeUsed": "OpenCode Zen free",
+          "modelUsed": "jev-1.13-free",
+          "reportedCostUsd": 0,
+          "inputTokens": 420,
+          "outputTokens": 40,
+          "durationMs": 1200
+        },
+        "results": [
+          {
+            "rank": 1,
+            "id": "mc-ambient-cave-1",
+            "title": "Ambient Cave 1",
+            "kind": "mc",
+            "category": "horror",
+            "source": "minecraft",
+            "seconds": 0.5,
+            "variantCount": 2,
+            "fit": 0.92,
+            "vote": 0.92,
+            "score": 92,
+            "tier": "high",
+            "family": "mc-ambient-cave"
+          },
+          {
+            "rank": 2,
+            "id": "mc-block-chest-open",
+            "title": "Block Chest Open",
+            "kind": "mc",
+            "category": "blocks",
+            "source": "minecraft",
+            "seconds": 0.2,
+            "variantCount": 1,
+            "fit": 0.12,
+            "vote": 0.12,
+            "score": 12,
+            "tier": "low"
+          }
+        ]
+      },
+      "runs": [
+        {
+          "id": "jev_spec00000001",
+          "cacheKey": "8150e319d44234e2ce524c48b4a2b7b80c487582",
+          "query": "cave",
+          "scope": {
+            "mode": "library",
+            "group": "mc",
+            "edition": "vanilla",
+            "label": "All Minecraft · Vanilla 26.3"
+          },
+          "scanMode": "full",
+          "limit": 30,
+          "createdAt": "<now-iso>",
+          "createdAtMs": 4102444800000,
+          "expiresAtMs": null,
+          "pinned": true,
+          "pinnedAt": "<now-iso>",
+          "stats": {
+            "totalInScope": 3,
+            "uniqueCandidates": 2,
+            "candidatesScanned": 2,
+            "apiCalls": 2,
+            "routeUsed": "OpenCode Zen free",
+            "modelUsed": "jev-1.13-free",
+            "reportedCostUsd": 0,
+            "inputTokens": 420,
+            "outputTokens": 40,
+            "durationMs": 1200
+          },
+          "results": [
+            {
+              "rank": 1,
+              "id": "mc-ambient-cave-1",
+              "title": "Ambient Cave 1",
+              "kind": "mc",
+              "category": "horror",
+              "source": "minecraft",
+              "seconds": 0.5,
+              "variantCount": 2,
+              "fit": 0.92,
+              "vote": 0.92,
+              "score": 92,
+              "tier": "high",
+              "family": "mc-ambient-cave"
+            },
+            {
+              "rank": 2,
+              "id": "mc-block-chest-open",
+              "title": "Block Chest Open",
+              "kind": "mc",
+              "category": "blocks",
+              "source": "minecraft",
+              "seconds": 0.2,
+              "variantCount": 1,
+              "fit": 0.12,
+              "vote": 0.12,
+              "score": 12,
+              "tier": "low"
+            }
+          ]
+        }
+      ]
+    },
+    "effects": [
+      {
+        "path": "root-sound-kit/jev-search-history.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"runs\": [",
+          "    {",
+          "      \"id\": \"jev_spec00000001\",",
+          "      \"cacheKey\": \"8150e319d44234e2ce524c48b4a2b7b80c487582\",",
+          "      \"query\": \"cave\",",
+          "      \"scope\": {",
+          "        \"mode\": \"library\",",
+          "        \"group\": \"mc\",",
+          "        \"edition\": \"vanilla\",",
+          "        \"label\": \"All Minecraft · Vanilla 26.3\"",
+          "      },",
+          "      \"scanMode\": \"full\",",
+          "      \"limit\": 30,",
+          "      \"createdAt\": \"<now-iso>\",",
+          "      \"createdAtMs\": 4102444800000,",
+          "      \"expiresAtMs\": null,",
+          "      \"pinned\": true,",
+          "      \"pinnedAt\": \"<now-iso>\",",
+          "      \"stats\": {",
+          "        \"totalInScope\": 3,",
+          "        \"uniqueCandidates\": 2,",
+          "        \"candidatesScanned\": 2,",
+          "        \"apiCalls\": 2,",
+          "        \"routeUsed\": \"OpenCode Zen free\",",
+          "        \"modelUsed\": \"jev-1.13-free\",",
+          "        \"reportedCostUsd\": 0,",
+          "        \"inputTokens\": 420,",
+          "        \"outputTokens\": 40,",
+          "        \"durationMs\": 1200",
+          "      },",
+          "      \"results\": [",
+          "        {",
+          "          \"rank\": 1,",
+          "          \"id\": \"mc-ambient-cave-1\",",
+          "          \"title\": \"Ambient Cave 1\",",
+          "          \"kind\": \"mc\",",
+          "          \"category\": \"horror\",",
+          "          \"source\": \"minecraft\",",
+          "          \"seconds\": 0.5,",
+          "          \"variantCount\": 2,",
+          "          \"fit\": 0.92,",
+          "          \"vote\": 0.92,",
+          "          \"score\": 92,",
+          "          \"tier\": \"high\",",
+          "          \"family\": \"mc-ambient-cave\"",
+          "        },",
+          "        {",
+          "          \"rank\": 2,",
+          "          \"id\": \"mc-block-chest-open\",",
+          "          \"title\": \"Block Chest Open\",",
+          "          \"kind\": \"mc\",",
+          "          \"category\": \"blocks\",",
+          "          \"source\": \"minecraft\",",
+          "          \"seconds\": 0.2,",
+          "          \"variantCount\": 1,",
+          "          \"fit\": 0.12,",
+          "          \"vote\": 0.12,",
+          "          \"score\": 12,",
+          "          \"tier\": \"low\"",
+          "        }",
+          "      ]",
+          "    }",
+          "  ]",
+          "}"
+        ]
+      }
+    ]
+  },
+  "jev-delete": {
+    "request": "DELETE /api/sound-jev/history/jev_spec00000001",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "26"
+    },
+    "framing": "length",
+    "body": {
+      "deleted": true,
+      "runs": []
+    },
+    "effects": [
+      {
+        "path": "root-sound-kit/jev-search-history.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"runs\": []",
+          "}"
+        ]
+      }
+    ]
+  },
+  "jev-pin-gone": {
+    "request": "PATCH /api/sound-jev/history/jev_spec00000001",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "JEV search run not found"
+    },
+    "effects": []
+  },
+  "favorite": {
+    "request": "POST /api/favorites",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "52"
+    },
+    "framing": "length",
+    "body": {
+      "sounds": [
+        "tick",
+        "mc-ambient-cave-1"
+      ],
+      "effects": []
+    },
+    "effects": [
+      {
+        "path": "root-favorites/default.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"sounds\": [",
+          "  \"tick\",",
+          "  \"mc-ambient-cave-1\"",
+          " ],",
+          " \"effects\": [],",
+          " \"kitStarsImported\": true",
+          "}"
+        ]
+      }
+    ]
+  },
+  "(stop)": 0
+}

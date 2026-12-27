@@ -11,8 +11,8 @@
       "    region \"Notes\" @ 0,253 390x548",
       "      group \"Note controls\" @ 0,253 390x26",
       "        heading \"Notes (3)\" @ 9,257 62x19",
-      "        status \"\" live=polite @ 300,259 81x15",
-      "          text \"Loaded in 5.6 s\" @ 300,259 81x14",
+      "        status \"\" live=polite @ 342,257 38x18",
+      "          text \"Saved\" @ 342,257 38x16",
       "      heading \"To check 1\" @ 9,284 371x21",
       "      article \"\" @ 9,310 371x291",
       "        text \"#\" @ 18,327 7x13",
@@ -77,7 +77,8 @@
       "volume": "1"
     },
     "sent": [
-      "POST http://127.0.0.1:<full port>/api/weight {\"files\":[{\"path\":\"/\",\"bytes\":16378},{\"path\":\"/_studio/shared-timing-state-Czqgh_9u.js\",\"bytes\":250},{\"path\":\"/_studio/shared-render-DrlLRqTb.js\",\"bytes\":134},{\"path\":\"/_studio/shared-edit-T8kdFyQs.js\",\"bytes\":251},{\"path\":\"/_studio/shared-transitions-BZJEgvs4.js\",\"bytes\":368},{\"path\":\"/_studio/shared-grade-DsTcmrZe.js\",\"bytes\":7197},{\"path\":\"/_studio/shared-titles-BrNbHKy6.js\",\"bytes\":11087},{\"path\":\"/_studio/shared-three_module-DajJGK3U.js\",\"bytes\":2993},{\"path\":\"/_studio/film-scene-Db6kl0em.js\",\"bytes\":1518},{\"path\":\"/_studio/film-edit-DG09bhRr.js\",\"bytes\":321},{\"path\":\"/_studio/film-edit-C6XB4ya5.js\",\"bytes\":841},{\"path\":\"/_studio/index-DxesziR-.js\",\"bytes\":1804},{\"path\":\"/_studio/rolldown-runtime-C_36Fl_j.js\",\"bytes\":980},{\"path\":\"/_studio/vendor-react-BOsrJBIE.js\",\"bytes\":63549},{\"path\":\"/_studio/vite-helpers-DGPA861Y.js\",\"bytes\":810},{\"path\":\"/_studio/studio-core-BRurKbmv.js\",\"bytes\":32793},{\"path\":\"/_studio/vendor-ui-BcnYEZW2.js\",\"bytes\":124068},{\"path\":\"/_studio/studio-shared-B9Ob2sWh.css\",\"bytes\":41957},{\"path\":\"/_studio/shared-titles-CX9lR4w0.css\",\"bytes\":5921},{\"path\":\"/api/shots.json\",\"bytes\":34},{\"path\":\"/api/notes\",\"bytes\":309},{\"path\":\"/api/favorites\",\"bytes\":32},{\"path\":\"/api/timing\",\"bytes\":46},{\"path\":\"/api/activity\",\"bytes\":66},{\"path\":\"/api/shots\",\"bytes\":188},{\"path\":\"/api/voice\",\"bytes\":164},{\"path\":\"/api/cam\",\"bytes\":103},{\"path\":\"/api/lights\",\"bytes\":335},{\"path\":\"/api/keys\",\"bytes\":63},{\"path\":\"/api/text\",\"bytes\":175},{\"path\":\"/api/adjustment\",\"bytes\":56},{\"path\":\"/api/sound\",\"bytes\":217},{\"path\":\"/_studio/PhoneApp-BbixVwg3.js\",\"bytes\":3166},{\"path\":\"/_studio/studio-shared-DE4OMcWa.js\",\"bytes\":243962},{\"path\":\"/_studio/studio-stage-DxUXZOhP.js\",\"bytes\":75894},{\"path\":\"/_studio/vendor-three-BeiV2ZE_.js\",\"bytes\":252333},{\"path\":\"/_studio/doc-BEbdRKDv.js\",\"bytes\":502},{\"path\":\"/_studio/inter-latin-wght-normal-Dx4kXJAl.woff2\",\"bytes\":48256},{\"path\":\"/_studio/start-v0XPi_Vz.js\",\"bytes\":6214},{\"path\":\"/_studio/studio-desktop-B8hrMvdU.js\",\"bytes\":93918},{\"path\":\"/_studio/studio-start-B8-qUKlw.js\",\"bytes\":10994},{\"path\":\"/_studio/looks-BqpIwk5u.js\",\"bytes\":3428},{\"path\":\"/_studio/transitions-Bpqe6uo9.js\",\"bytes\":2026},{\"path\":\"/api/ease-templates\",\"bytes\":2},{\"path\":\"/api/openfilm\",\"bytes\":159},{\"path\":\"/api/keys/0\",\"bytes\":103},{\"path\":\"/_openfilm/catalog\",\"bytes\":2},{\"path\":\"/api/note-img/n1abc.jpg\",\"bytes\":6773},{\"path\":\"/api/sfx/hum.webm\",\"bytes\":14064},{\"path\":\"/_studio/ibm-plex-mono-latin-400-normal-DMJ8VG8y.woff2\",\"bytes\":14708},{\"path\":\"/_studio/ibm-plex-mono-latin-600-normal-BgSNZQsw.woff2\",\"bytes\":15620},{\"path\":\"/_studio/source-serif-4-latin-wght-normal-DMe4EKeb.woff2\",\"bytes\":50936},{\"path\":\"/_studio/instrument-sans-latin-wght-normal-BbzFLZTg.woff2\",\"bytes\":30092},{\"path\":\"/_studio/schibsted-grotesk-latin-wght-normal-Bb8VGrTG.woff2\",\"bytes\":46752},{\"path\":\"/_studio/host-grotesk-latin-wght-normal-CBa0fl4q.woff2\",\"bytes\":20296},{\"path\":\"/_studio/funnel-display-latin-wght-normal-h7i3A3FI.woff2\",\"bytes\":17740},{\"path\":\"/_studio/mona-sans-latin-wght-normal-Pz49MTQZ.woff2\",\"bytes\":39788},{\"path\":\"/_studio/funnel-sans-latin-wght-normal-zzU05adE.woff2\",\"bytes\":17440},{\"path\":\"/_studio/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2\",\"bytes\":34704},{\"path\":\"/_studio/geist-latin-wght-normal-BgDaEnEv.woff2\",\"bytes\":29400},{\"path\":\"/_studio/dm-sans-latin-wght-normal-Xz1IZZA0.woff2\",\"bytes\":36932},{\"path\":\"/_studio/manrope-latin-wght-normal-DHIcAJRg.woff2\",\"bytes\":24836},{\"path\":\"/_studio/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2\",\"bytes\":41344},{\"path\":\"/_studio/geist-mono-latin-wght-normal-XN7g48iV.woff2\",\"bytes\":23128},{\"path\":\"/api/mix_small.webm\",\"bytes\":42209},{\"path\":\"/custom-title.html\",\"bytes\":547}]}"
+      "POST http://127.0.0.1:<full port>/api/weight {\"files\":[{\"path\":\"/\",\"bytes\":16378},{\"path\":\"/_studio/shared-timing-state-Czqgh_9u.js\",\"bytes\":250},{\"path\":\"/_studio/shared-render-DrlLRqTb.js\",\"bytes\":134},{\"path\":\"/_studio/shared-transitions-BZJEgvs4.js\",\"bytes\":368},{\"path\":\"/_studio/shared-edit-T8kdFyQs.js\",\"bytes\":251},{\"path\":\"/_studio/shared-grade-DsTcmrZe.js\",\"bytes\":7197},{\"path\":\"/_studio/shared-titles-BrNbHKy6.js\",\"bytes\":11087},{\"path\":\"/_studio/shared-three_module-DajJGK3U.js\",\"bytes\":2993},{\"path\":\"/_studio/film-edit-DG09bhRr.js\",\"bytes\":321},{\"path\":\"/_studio/film-scene-Db6kl0em.js\",\"bytes\":1518},{\"path\":\"/_studio/film-edit-C6XB4ya5.js\",\"bytes\":841},{\"path\":\"/_studio/rolldown-runtime-C_36Fl_j.js\",\"bytes\":980},{\"path\":\"/_studio/index-DxesziR-.js\",\"bytes\":1804},{\"path\":\"/_studio/studio-shared-B9Ob2sWh.css\",\"bytes\":41957},{\"path\":\"/_studio/vite-helpers-DGPA861Y.js\",\"bytes\":810},{\"path\":\"/_studio/studio-core-BRurKbmv.js\",\"bytes\":32793},{\"path\":\"/_studio/vendor-react-BOsrJBIE.js\",\"bytes\":63549},{\"path\":\"/_studio/vendor-ui-BcnYEZW2.js\",\"bytes\":124068},{\"path\":\"/_studio/shared-titles-CX9lR4w0.css\",\"bytes\":5921},{\"path\":\"/api/shots.json\",\"bytes\":34},{\"path\":\"/api/favorites\",\"bytes\":32},{\"path\":\"/api/notes\",\"bytes\":309},{\"path\":\"/api/timing\",\"bytes\":46},{\"path\":\"/api/activity\",\"bytes\":66},{\"path\":\"/api/shots\",\"bytes\":188},{\"path\":\"/api/voice\",\"bytes\":164},{\"path\":\"/api/cam\",\"bytes\":103},{\"path\":\"/api/lights\",\"bytes\":335},{\"path\":\"/api/keys\",\"bytes\":63},{\"path\":\"/api/text\",\"bytes\":175},{\"path\":\"/api/adjustment\",\"bytes\":56},{\"path\":\"/api/sound\",\"bytes\":217},{\"path\":\"/_studio/PhoneApp-BbixVwg3.js\",\"bytes\":3166},{\"path\":\"/_studio/studio-shared-DE4OMcWa.js\",\"bytes\":243962},{\"path\":\"/_studio/studio-stage-DxUXZOhP.js\",\"bytes\":75894},{\"path\":\"/_studio/vendor-three-BeiV2ZE_.js\",\"bytes\":252333},{\"path\":\"/_studio/doc-BEbdRKDv.js\",\"bytes\":502},{\"path\":\"/_studio/inter-latin-wght-normal-Dx4kXJAl.woff2\",\"bytes\":48256},{\"path\":\"/_studio/start-v0XPi_Vz.js\",\"bytes\":6214},{\"path\":\"/_studio/studio-desktop-B8hrMvdU.js\",\"bytes\":93918},{\"path\":\"/_studio/studio-start-B8-qUKlw.js\",\"bytes\":10994},{\"path\":\"/_studio/looks-BqpIwk5u.js\",\"bytes\":3428},{\"path\":\"/_studio/transitions-Bpqe6uo9.js\",\"bytes\":2026},{\"path\":\"/api/ease-templates\",\"bytes\":2},{\"path\":\"/api/openfilm\",\"bytes\":159},{\"path\":\"/api/keys/0\",\"bytes\":103},{\"path\":\"/api/sfx/hum.webm\",\"bytes\":14064},{\"path\":\"/_openfilm/catalog\",\"bytes\":2},{\"path\":\"/_studio/ibm-plex-mono-latin-400-normal-DMJ8VG8y.woff2\",\"bytes\":14708},{\"path\":\"/_studio/ibm-plex-mono-latin-600-normal-BgSNZQsw.woff2\",\"bytes\":15620},{\"path\":\"/_studio/source-serif-4-latin-wght-normal-DMe4EKeb.woff2\",\"bytes\":50936},{\"path\":\"/_studio/instrument-sans-latin-wght-normal-BbzFLZTg.woff2\",\"bytes\":30092},{\"path\":\"/_studio/schibsted-grotesk-latin-wght-normal-Bb8VGrTG.woff2\",\"bytes\":46752},{\"path\":\"/_studio/host-grotesk-latin-wght-normal-CBa0fl4q.woff2\",\"bytes\":20296},{\"path\":\"/_studio/funnel-display-latin-wght-normal-h7i3A3FI.woff2\",\"bytes\":17740},{\"path\":\"/_studio/funnel-sans-latin-wght-normal-zzU05adE.woff2\",\"bytes\":17440},{\"path\":\"/_studio/mona-sans-latin-wght-normal-Pz49MTQZ.woff2\",\"bytes\":39788},{\"path\":\"/_studio/hanken-grotesk-latin-wght-normal-CaVRRdDk.woff2\",\"bytes\":34704},{\"path\":\"/_studio/geist-latin-wght-normal-BgDaEnEv.woff2\",\"bytes\":29400},{\"path\":\"/_studio/dm-sans-latin-wght-normal-Xz1IZZA0.woff2\",\"bytes\":36932},{\"path\":\"/_studio/manrope-latin-wght-normal-DHIcAJRg.woff2\",\"bytes\":24836},{\"path\":\"/_studio/bricolage-grotesque-latin-wght-normal-DLoelf7F.woff2\",\"bytes\":41344},{\"path\":\"/_studio/geist-mono-latin-wght-normal-XN7g48iV.woff2\",\"bytes\":23128},{\"path\":\"/api/note-img/n1abc.jpg\",\"bytes\":6773},{\"path\":\"/api/mix_small.webm\",\"bytes\":42209},{\"path\":\"/custom-title.html\",\"bytes\":547}]}",
+      "POST http://127.0.0.1:<full port>/api/contract {\"problems\":[]}"
     ],
     "effects": [
       {
@@ -85,7 +86,7 @@
         "change": "created",
         "content": {
           "bytes": 42209,
-          "sha256": "74ca05df007c90713521a77ff71096df"
+          "sha256": "66da9b3beb6a01ccc07125578ece7ac6"
         }
       },
       {
@@ -93,7 +94,7 @@
         "change": "created",
         "content": {
           "bytes": 14064,
-          "sha256": "827a58f0f274f3bec13aa12205384a36"
+          "sha256": "af59345aa64deb28fc01ce5f72e44c6a"
         }
       },
       {
@@ -101,7 +102,7 @@
         "change": "created",
         "content": {
           "bytes": 6253,
-          "sha256": "1c10dafd9318722e829aabaeaf76720a"
+          "sha256": "680550a19f3ae82f00dee4a9d38ccbc8"
         }
       },
       {
@@ -109,7 +110,7 @@
         "change": "created",
         "content": {
           "bytes": 2856,
-          "sha256": "9ab510b50e098a276bdea8bfd600f035"
+          "sha256": "a431d82e7dd31df453e57b0fccff9eb9"
         }
       }
     ]
@@ -126,11 +127,7 @@
       "  text \"The cube is too dark\" @ 23,6 101x15",
       "  slider \"Playhead\" value=3.5999999046325684 focused=true orientation=horizontal valuemin=0 valuemax=6 @ 45,221 243x30",
       "  text \"0:03\" @ 293,229 21x15",
-      "          text \"Saved\" @ 342,257 38x16",
       "  region \"Notifications\" live=polite @ 37,886 360x0"
-    ],
-    "sent": [
-      "POST http://127.0.0.1:<full port>/api/contract {\"problems\":[]}"
     ],
     "effects": []
   },

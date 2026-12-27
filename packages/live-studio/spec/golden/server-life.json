@@ -60,7 +60,8 @@
     "exit": 0,
     "stdout": [
       "studio running at http://localhost:<full port>",
-      "pid: unknown (lockfile missing)",
+      "creator's link: https://spec-pc.tail0000.ts.net:8443",
+      "pid: <int>",
       "project: <film>",
       "log: <film>\\renders\\live\\studio.log"
     ],
@@ -81,7 +82,7 @@
   "state": {
     "files": {
       "film/renders/live/studio.json": [
-        "{\"port\":<full port>,\"project\":\"E:\\\\mc-webgpu\\\\scratch\\\\live-studio-spec\\\\original\\\\films\\\\spec-film\",\"pid\":<int>,\"tailscale\":[\"https://spec-pc.tail0000.ts.net:8443\"],\"openedTailscalePorts\":[8443]}",
+        "{\"port\":<full port>,\"project\":\"<film>\",\"pid\":<int>,\"tailscale\":[\"https://spec-pc.tail0000.ts.net:8443\"],\"openedTailscalePorts\":[8443]}",
         "<no newline at the end>"
       ],
       "tailscale/calls.log": [
@@ -134,7 +135,7 @@
   "lite-state": {
     "files": {
       "film/renders/live/studio-lite.json": [
-        "{\"port\":<lite port>,\"project\":\"E:\\\\mc-webgpu\\\\scratch\\\\live-studio-spec\\\\original\\\\films\\\\spec-film\",\"pid\":<int>,\"mode\":\"lite\",\"tailscale\":[\"https://spec-pc.tail0000.ts.net:8444\"],\"openedTailscalePorts\":[8444]}",
+        "{\"port\":<lite port>,\"project\":\"<film>\",\"pid\":<int>,\"mode\":\"lite\",\"tailscale\":[\"https://spec-pc.tail0000.ts.net:8444\"],\"openedTailscalePorts\":[8444]}",
         "<no newline at the end>"
       ]
     }

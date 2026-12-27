@@ -22,30 +22,29 @@
   },
   "cam-file": {
     "heard": {
-      "failed": "no `cam` event within 8000 ms",
-      "events": []
+      "events": [
+        {
+          "event": "activity",
+          "data": {
+            "surface": "cam",
+            "say": "Edited the camera keys",
+            "id": 1,
+            "when": "<now-ms>"
+          }
+        },
+        {
+          "event": "cam",
+          "data": ""
+        }
+      ]
     },
     "effects": [
       {
-        "path": "film/.studio/collaboration/.a0708e340bcb6b48ca340986c1877056632f7b826390c3ad304b2a488a6d1594.json.tmp.15688.3.ddb6082f",
-        "change": "created",
+        "path": "film/.studio/collaboration/a0708e340bcb6b48ca340986c1877056632f7b826390c3ad304b2a488a6d1594.json",
+        "change": "changed",
         "content": [
           "{\"guards\":[],\"notices\":[],\"versions\":[{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]},{\"version\":\"TI-Xs1EdKs62FyEEbUNhJQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-a\"},{\"t\":2.5,\"p\":[1,2,6],\"l\":[0,0.2,0],\"fov\":35,\"id\":\"cam-b\",\"cut\":true}]}],\"latest\":{\"version\":\"TI-Xs1EdKs62FyEEbUNhJQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-a\"},{\"t\":2.5,\"p\":[1,2,6],\"l\":[0,0.2,0],\"fov\":35,\"id\":\"cam-b\",\"cut\":true}]},\"acknowledgedNoticeId\":null}",
           "<no newline at the end>"
-        ]
-      },
-      {
-        "path": "film/.studio/collaboration/.a0708e340bcb6b48ca340986c1877056632f7b8_3ec9a6f6.lock",
-        "change": "created",
-        "content": [
-          "{\"pid\":15688,\"startedAt\":\"<now-iso>\",\"host\":\"DESKTOP-E3SPQAA\",\"target\":\"a0708e340bcb6b48ca340986c1877056632f7b826390c3ad304b2a488a6d1594.json\",\"token\":\"a3cf925b6054\"}"
-        ]
-      },
-      {
-        "path": "film/src/timeline/.cam.json.lock",
-        "change": "created",
-        "content": [
-          "{\"pid\":15688,\"startedAt\":\"<now-iso>\",\"host\":\"DESKTOP-E3SPQAA\",\"target\":\"cam.json\",\"token\":\"f8d6459c4ae6\"}"
         ]
       },
       {
@@ -60,7 +59,12 @@
   },
   "broken-json": {
     "heard": {
-      "events": []
+      "events": [
+        {
+          "event": "contract",
+          "data": ""
+        }
+      ]
     },
     "effects": [
       {
@@ -75,55 +79,16 @@
   },
   "cam-broken": {
     "request": "GET /api/cam",
-    "status": 200,
+    "status": 500,
     "headers": {
-      "vary": "accept-encoding",
-      "etag": "\"5050b5ad90d3114b\"",
-      "cache-control": "no-cache",
-      "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
       "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
       "x-content-type-options": "nosniff",
       "date": "<http-date>",
-      "content-length": "168"
+      "content-length": "0"
     },
     "framing": "length",
-    "body": {
-      "version": "TI-Xs1EdKs62FyEEbUNhJQ",
-      "data": [
-        {
-          "t": 0,
-          "p": [
-            4,
-            2,
-            5
-          ],
-          "l": [
-            0,
-            0,
-            0
-          ],
-          "fov": 45,
-          "id": "cam-a"
-        },
-        {
-          "t": 2.5,
-          "p": [
-            1,
-            2,
-            6
-          ],
-          "l": [
-            0,
-            0.2,
-            0
-          ],
-          "fov": 35,
-          "id": "cam-b",
-          "cut": true
-        }
-      ]
-    }
+    "body": ""
   },
   "contract-broken": {
     "request": "GET /api/contract.json",
@@ -150,23 +115,6 @@
     "heard": {
       "events": [
         {
-          "event": "activity",
-          "data": {
-            "surface": "cam",
-            "say": "Edited the camera keys",
-            "id": 1,
-            "when": "<now-ms>"
-          }
-        },
-        {
-          "event": "cam",
-          "data": ""
-        },
-        {
-          "event": "contract",
-          "data": ""
-        },
-        {
           "event": "contract",
           "data": ""
         }
@@ -186,9 +134,6 @@
   "notes-file": {
     "heard": {
       "events": [
-        {
-          "comment": ": alive"
-        },
         {
           "event": "notes",
           "data": ""

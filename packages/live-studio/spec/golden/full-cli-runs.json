@@ -19428,7 +19428,7 @@
       "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
       "x-content-type-options": "nosniff",
       "date": "<http-date>",
-      "content-length": "3763"
+      "content-length": "3762"
     },
     "framing": "length",
     "body": {
@@ -19700,7 +19700,7 @@
       "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
       "x-content-type-options": "nosniff",
       "date": "<http-date>",
-      "content-length": "3758"
+      "content-length": "3757"
     },
     "framing": "length",
     "body": {

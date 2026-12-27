@@ -931,7 +931,7 @@
       "  bun run help --json — all command IDs; bun run help <id> --json — arguments, flags, cost and effects",
       "",
       "A film's own commands (beats, tools:trees, tools:map, tools:physics, check, studio, studio:lite, render, notes, at, note, voice:gen, voice:align, voice:lips, voice:tighten, voice:assemble, voice:cues, sfx:get, mix, listen, sheet, framecheck, sweep, pace, deliver): cd films/<name> && bun run help",
-      "The films: spec-film (a new one: bun run new-film <name> --template real-film). The packages: AGENTS.md; new-machine setup: bun run skills get core --ref setup / INSTALL.md"
+      "The films: other-film, spec-film (a new one: bun run new-film <name> --template real-film). The packages: AGENTS.md; new-machine setup: bun run skills get core --ref setup / INSTALL.md"
     ],
     "stderr": [],
     "effects": []
@@ -1161,7 +1161,7 @@
     "exit": 2,
     "stdout": [],
     "stderr": [
-      "check works on one film: bun run --cwd films/<name> check --help (the films: spec-film)"
+      "check works on one film: bun run --cwd films/<name> check --help (the films: other-film, spec-film)"
     ],
     "effects": []
   },
@@ -1170,7 +1170,7 @@
     "exit": 2,
     "stdout": [],
     "stderr": [
-      "studio works on one film: bun run --cwd films/<name> studio --help (the films: spec-film)"
+      "studio works on one film: bun run --cwd films/<name> studio --help (the films: other-film, spec-film)"
     ],
     "effects": []
   },

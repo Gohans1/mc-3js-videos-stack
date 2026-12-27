@@ -545,10 +545,15 @@
   "sweep": {
     "command": "sweep",
     "exit": "<token>",
-    "stdout": [],
-    "stderr": [
-      "renders/draft_video.mp4 has no readable picture"
+    "stdout": [
+      "sweeping renders/draft_video.mp4: framecheck",
+      "sweep of renders/draft_video.mp4: 1 to look at, heaviest first",
+      "  1. 0.00-6.00 FROZEN: the same picture for 6.00 s (a still the film means?)",
+      "note: no reference video in references/ (bun run reference add <video>): pops are not weighed, focus, light and cuts not swept",
+      "wrote renders/sweep.json",
+      "next: bun run sheet renders/draft_video.mp4 frames 0-6/6 (number 1; fix it, render again, then bun run sweep)"
     ],
+    "stderr": [],
     "effects": [
       {
         "path": "film/renders/draft_video.mp4",
@@ -557,24 +562,7 @@
           "bytes": "<token>",
           "sha256": "c2b3ae5e9dfd38cb66e1084dcf58e376"
         }
-      }
-    ]
-  },
-  "sweep-json": {
-    "command": "sweep renders/draft_video.mp4 --json",
-    "exit": "<token>",
-    "stdout": [
-      "{\"video\":\"renders/draft_video.mp4\",\"reference\":null,\"study\":null,\"framecheck\":\"renders/framecheck_<token 1>/index.json\",\"notes\":[\"no reference video in references/ (bun run reference add <video>): pops are not weighed, focus, light and cuts not swept\"],\"items\":[{\"rank\":1,\"from\":0,\"to\":6,\"kind\":\"FROZEN\",\"weight\":2,\"say\":\"the same picture for 6.00 s (a still the film means?)\",\"look\":\"bun run sheet renders/draft_video.mp4 frames 0-6/6\"}],\"gone\":[]}"
-    ],
-    "stderr": [
-      "sweeping renders/draft_video.mp4: framecheck",
-      "sweep of renders/draft_video.mp4: 1 to look at, heaviest first",
-      "  1. 0.00-6.00 FROZEN: the same picture for 6.00 s (a still the film means?)",
-      "note: no reference video in references/ (bun run reference add <video>): pops are not weighed, focus, light and cuts not swept",
-      "wrote renders/sweep.json",
-      "next: bun run sheet renders/draft_video.mp4 frames 0-6/6 (number 1; fix it, render again, then bun run sweep)"
-    ],
-    "effects": [
+      },
       {
         "path": "film/renders/framecheck_<token 1>/frames_0_FROZEN_0.00.jpg",
         "change": "created",
@@ -641,6 +629,98 @@
           "      \"kind\": \"FROZEN\",",
           "      \"weight\": 2,",
           "      \"say\": \"the same picture for 6.00 s (a still the film means?)\",",
+          "      \"look\": \"bun run sheet renders/draft_video.mp4 frames 0-6/6\"",
+          "    }",
+          "  ],",
+          "  \"gone\": []",
+          "}"
+        ]
+      }
+    ]
+  },
+  "sweep-json": {
+    "command": "sweep renders/draft_video.mp4 --json",
+    "exit": "<token>",
+    "stdout": [
+      "{\"video\":\"renders/draft_video.mp4\",\"reference\":null,\"study\":null,\"framecheck\":\"renders/framecheck_<token 2>/index.json\",\"notes\":[\"no reference video in references/ (bun run reference add <video>): pops are not weighed, focus, light and cuts not swept\"],\"items\":[{\"rank\":1,\"from\":0,\"to\":6,\"kind\":\"FROZEN\",\"weight\":2,\"say\":\"the same picture for 6.00 s (a still the film means?)\",\"new\":false,\"look\":\"bun run sheet renders/draft_video.mp4 frames 0-6/6\"}],\"gone\":[]}"
+    ],
+    "stderr": [
+      "sweeping renders/draft_video.mp4: framecheck",
+      "sweep of renders/draft_video.mp4: 1 to look at, heaviest first",
+      "  1. 0.00-6.00 FROZEN: the same picture for 6.00 s (a still the film means?)",
+      "since the last sweep: 0 new, none gone",
+      "note: no reference video in references/ (bun run reference add <video>): pops are not weighed, focus, light and cuts not swept",
+      "wrote renders/sweep.json",
+      "next: bun run sheet renders/draft_video.mp4 frames 0-6/6 (number 1; fix it, render again, then bun run sweep)"
+    ],
+    "effects": [
+      {
+        "path": "film/renders/framecheck_<token 2>/frames_0_FROZEN_0.00.jpg",
+        "change": "created",
+        "content": {
+          "bytes": "<token>",
+          "sha256": "c97e55a5172e6cbb6be3288df1059c68"
+        }
+      },
+      {
+        "path": "film/renders/framecheck_<token 2>/index.json",
+        "change": "created",
+        "content": [
+          "{",
+          "  \"source\": {",
+          "    \"path\": \"<film>\\\\renders\\\\draft_video.mp4\",",
+          "    \"clock\": \"film\",",
+          "    \"start\": 0,",
+          "    \"fpsHint\": 30,",
+          "    \"frames\": 180,",
+          "    \"pictureFrom\": 0,",
+          "    \"lastFrame\": 5.966666666666667",
+          "  },",
+          "  \"timeline\": \"current\",",
+          "  \"stale\": null,",
+          "  \"cuts\": {",
+          "    \"status\": \"missing\",",
+          "    \"reason\": \"no cut metadata; bun run render clip records it\"",
+          "  },",
+          "  \"reference\": null,",
+          "  \"cutsUsed\": [],",
+          "  \"findings\": [",
+          "    {",
+          "      \"kind\": \"FROZEN\",",
+          "      \"fileTime\": 0,",
+          "      \"time\": 0,",
+          "      \"fileEnd\": 6,",
+          "      \"end\": 6,",
+          "      \"detail\": \"the same picture for 6.00 s (a still the film means?)\",",
+          "      \"strip\": \"renders/framecheck_<token 2>/frames_0_FROZEN_0.00.jpg\"",
+          "    }",
+          "  ],",
+          "  \"artifactErrors\": [],",
+          "  \"index\": \"renders/framecheck_<token 2>/index.json\"",
+          "}"
+        ]
+      },
+      {
+        "path": "film/renders/sweep.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"video\": \"renders/draft_video.mp4\",",
+          "  \"reference\": null,",
+          "  \"study\": null,",
+          "  \"framecheck\": \"renders/framecheck_<token 2>/index.json\",",
+          "  \"notes\": [",
+          "    \"no reference video in references/ (bun run reference add <video>): pops are not weighed, focus, light and cuts not swept\"",
+          "  ],",
+          "  \"items\": [",
+          "    {",
+          "      \"rank\": 1,",
+          "      \"from\": 0,",
+          "      \"to\": 6,",
+          "      \"kind\": \"FROZEN\",",
+          "      \"weight\": 2,",
+          "      \"say\": \"the same picture for 6.00 s (a still the film means?)\",",
+          "      \"new\": false,",
           "      \"look\": \"bun run sheet renders/draft_video.mp4 frames 0-6/6\"",
           "    }",
           "  ],",

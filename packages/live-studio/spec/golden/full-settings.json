@@ -182,8 +182,48 @@
       }
     ]
   },
-  "step 6": {
-    "failed": "`{{ease:body/0/id}}` found nothing"
+  "ease-same-id": {
+    "request": "POST /api/ease-templates",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "81"
+    },
+    "framing": "length",
+    "body": {
+      "id": "<uuid 2>",
+      "name": "Snap 2",
+      "curve": [
+        0.3,
+        0,
+        0,
+        1
+      ]
+    },
+    "effects": [
+      {
+        "path": "home/AppData/Roaming/live-studio/ease-templates.json",
+        "change": "changed",
+        "content": [
+          "[",
+          " {",
+          "  \"id\": \"<uuid 2>\",",
+          "  \"name\": \"Snap 2\",",
+          "  \"curve\": [",
+          "   0.3,",
+          "   0,",
+          "   0,",
+          "   1",
+          "  ]",
+          " }",
+          "]"
+        ]
+      }
+    ]
   },
   "ease-bad": {
     "request": "POST /api/ease-templates",
@@ -216,15 +256,15 @@
       "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
       "x-content-type-options": "nosniff",
       "date": "<http-date>",
-      "content-length": "81"
+      "content-length": "83"
     },
     "framing": "length",
     "body": [
       {
         "id": "<uuid 2>",
-        "name": "Snap",
+        "name": "Snap 2",
         "curve": [
-          0.2,
+          0.3,
           0,
           0,
           1
@@ -926,7 +966,7 @@
       "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
       "x-content-type-options": "nosniff",
       "date": "<http-date>",
-      "content-length": "182"
+      "content-length": "348"
     },
     "framing": "length",
     "body": {
@@ -942,6 +982,16 @@
           "seconds": 0.12,
           "source": "vault",
           "score": 0.75
+        },
+        {
+          "name": "mc-alexs-caves-spec-moth-idle",
+          "title": "Spec Moth Idle",
+          "category": "mobs",
+          "kitCategory": null,
+          "kind": "mc",
+          "seconds": 0.12,
+          "source": "alexs-caves",
+          "score": 0.15
         }
       ]
     }
@@ -1129,7 +1179,7 @@
       "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
       "x-content-type-options": "nosniff",
       "date": "<http-date>",
-      "content-length": "239"
+      "content-length": "1245"
     },
     "framing": "length",
     "body": {
@@ -1144,7 +1194,69 @@
         "paidModel": "typesafe/jev-1.14",
         "spendCapUsd": 0.05
       },
-      "runs": []
+      "runs": [
+        {
+          "id": "jev_spec00000001",
+          "cacheKey": "8150e319d44234e2ce524c48b4a2b7b80c487582",
+          "query": "cave",
+          "scope": {
+            "mode": "library",
+            "group": "mc",
+            "edition": "vanilla",
+            "label": "All Minecraft · Vanilla 26.3"
+          },
+          "scanMode": "full",
+          "limit": 30,
+          "createdAt": "<now-iso>",
+          "createdAtMs": 4102444800000,
+          "expiresAtMs": null,
+          "pinned": true,
+          "pinnedAt": "<now-iso>",
+          "stats": {
+            "totalInScope": 3,
+            "uniqueCandidates": 2,
+            "candidatesScanned": 2,
+            "apiCalls": 2,
+            "routeUsed": "OpenCode Zen free",
+            "modelUsed": "jev-1.13-free",
+            "reportedCostUsd": 0,
+            "inputTokens": 420,
+            "outputTokens": 40,
+            "durationMs": 1200
+          },
+          "results": [
+            {
+              "rank": 1,
+              "id": "mc-ambient-cave-1",
+              "title": "Ambient Cave 1",
+              "kind": "mc",
+              "category": "horror",
+              "source": "minecraft",
+              "seconds": 0.5,
+              "variantCount": 2,
+              "fit": 0.92,
+              "vote": 0.92,
+              "score": 92,
+              "tier": "high",
+              "family": "mc-ambient-cave"
+            },
+            {
+              "rank": 2,
+              "id": "mc-block-chest-open",
+              "title": "Block Chest Open",
+              "kind": "mc",
+              "category": "blocks",
+              "source": "minecraft",
+              "seconds": 0.2,
+              "variantCount": 1,
+              "fit": 0.12,
+              "vote": 0.12,
+              "score": 12,
+              "tier": "low"
+            }
+          ]
+        }
+      ]
     }
   },
   "jev-estimate": {
@@ -1625,6 +1737,16 @@
   "all-heard": {
     "heard": {
       "events": [
+        {
+          "comment": ": alive"
+        },
+        {
+          "comment": ": alive"
+        },
+        {
+          "event": "ease-templates",
+          "data": ""
+        },
         {
           "event": "ease-templates",
           "data": ""

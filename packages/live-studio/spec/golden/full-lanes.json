@@ -459,22 +459,55 @@
   },
   "text-write": {
     "request": "POST /api/text",
-    "status": 400,
+    "status": 200,
     "headers": {
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
       "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
       "x-content-type-options": "nosniff",
       "date": "<http-date>",
-      "content-length": "241"
+      "content-length": "185"
     },
     "framing": "length",
     "body": {
-      "problems": [
-        "src/timeline/text.json\n✖ screen-space text must use a built-in preset (set top-level \"preset\": \"default\" for subtitles, or explicitly set \"preset\": null only for non-subtitle titles/labels)\n  → at items[0].preset"
-      ]
+      "version": "QFwA00nPbmUzxUbGJonrQA",
+      "data": {
+        "items": [
+          {
+            "kind": "text",
+            "from": 1,
+            "to": 2,
+            "text": "Hi",
+            "x": 0.5,
+            "y": 0.5,
+            "size": 96,
+            "color": "#ffffff",
+            "preset": null,
+            "id": "text-a"
+          }
+        ]
+      },
+      "retained": []
     },
-    "effects": []
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/1b417dd96463229bb8899cb717752ecd896e3c7ae9232273834b8c189bb321fb.json",
+        "change": "created",
+        "content": [
+          "{\"guards\":[{\"path\":[\"items\"],\"value\":[{\"kind\":\"text\",\"from\":1,\"to\":2,\"text\":\"Hi\",\"x\":0.5,\"y\":0.5,\"size\":96,\"color\":\"#ffffff\",\"preset\":null,\"id\":\"text-a\"}]}],\"notices\":[],\"versions\":[{\"version\":\"hq-iTYTv_HDKIW3E5-Hwsw\",\"data\":{\"items\":[{\"kind\":\"text\",\"preset\":null,\"from\":0,\"to\":6,\"text\":\"Human edited native text\",\"x\":0.5,\"y\":0.8,\"size\":128,\"color\":\"#fffcf0\",\"bold\":true,\"scale\":0.8001427433749052,\"rotate\":13}]}},{\"version\":\"QFwA00nPbmUzxUbGJonrQA\",\"data\":{\"items\":[{\"kind\":\"text\",\"from\":1,\"to\":2,\"text\":\"Hi\",\"x\":0.5,\"y\":0.5,\"size\":96,\"color\":\"#ffffff\",\"preset\":null,\"id\":\"text-a\"}]}}],\"latest\":{\"version\":\"QFwA00nPbmUzxUbGJonrQA\",\"data\":{\"items\":[{\"kind\":\"text\",\"from\":1,\"to\":2,\"text\":\"Hi\",\"x\":0.5,\"y\":0.5,\"size\":96,\"color\":\"#ffffff\",\"preset\":null,\"id\":\"text-a\"}]}},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/src/timeline/text.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"items\": [{\"kind\": \"text\", \"from\": 1, \"to\": 2, \"text\": \"Hi\", \"x\": 0.5, \"y\": 0.5, \"size\": 96, \"color\": \"#ffffff\", \"preset\": null, \"id\": \"text-a\"}]",
+          "}"
+        ]
+      }
+    ]
   },
   "text-write-stale": {
     "request": "POST /api/text",
@@ -490,8 +523,24 @@
     "body": "",
     "effects": []
   },
-  "step 16": {
-    "failed": "`{{text-write:body/version}}` found nothing"
+  "text-write-bad": {
+    "request": "POST /api/text",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "192"
+    },
+    "framing": "length",
+    "body": {
+      "problems": [
+        "src/timeline/text.json\n✖ to must come after from\n  → at items[0]\n✖ expected \"kind\" (e.g. \"text\"), or set top-level \"preset\": \"default\"\n  → at items[0].kind"
+      ]
+    },
+    "effects": []
   },
   "text-write-shapeless": {
     "request": "POST /api/text",
@@ -519,33 +568,31 @@
     "status": 200,
     "headers": {
       "vary": "accept-encoding",
-      "etag": "\"8e228b72fcee40e3\"",
+      "etag": "\"73bd7549b5ba8761\"",
       "cache-control": "no-cache",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
       "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
       "x-content-type-options": "nosniff",
       "date": "<http-date>",
-      "content-length": "231"
+      "content-length": "171"
     },
     "framing": "length",
     "body": {
-      "version": "hq-iTYTv_HDKIW3E5-Hwsw",
+      "version": "QFwA00nPbmUzxUbGJonrQA",
       "data": {
         "items": [
           {
             "kind": "text",
-            "preset": null,
-            "from": 0,
-            "to": 6,
-            "text": "Human edited native text",
+            "from": 1,
+            "to": 2,
+            "text": "Hi",
             "x": 0.5,
-            "y": 0.8,
-            "size": 128,
-            "color": "#fffcf0",
-            "bold": true,
-            "scale": 0.8001427433749052,
-            "rotate": 13
+            "y": 0.5,
+            "size": 96,
+            "color": "#ffffff",
+            "preset": null,
+            "id": "text-a"
           }
         ]
       }
@@ -1157,14 +1204,14 @@
     "status": 200,
     "headers": {
       "vary": "accept-encoding",
-      "etag": "\"4ff89cc61c255f27\"",
+      "etag": "\"2e2d3472cf744d37\"",
       "cache-control": "no-cache",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
       "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
       "x-content-type-options": "nosniff",
       "date": "<http-date>",
-      "content-length": "488"
+      "content-length": "1924"
     },
     "framing": "length",
     "body": {
@@ -1201,8 +1248,69 @@
       },
       "library": [
         {
+          "name": "bgm-alexs-caves-spec-boss",
+          "seconds": 6,
+          "title": "Spec Boss — Alex's Caves",
+          "license": "LGPL-3.0-only",
+          "url": "https://modrinth.com/mod/alexs-caves",
+          "for": "Boss soundtrack (alexscaves:music/spec_boss)",
+          "kind": "bgm",
+          "origin": "real",
+          "category": "boss",
+          "source": "alexs-caves"
+        },
+        {
           "name": "hum",
           "seconds": 1
+        },
+        {
+          "name": "mc-alexs-caves-spec-moth-idle",
+          "seconds": 0.12,
+          "title": "Spec Moth Idle",
+          "license": "LGPL-3.0-only",
+          "url": "https://modrinth.com/mod/alexs-caves",
+          "for": "Alex's Caves mobs — spec moth idle (alexscaves:entity/spec_moth/idle)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "mobs",
+          "source": "alexs-caves"
+        },
+        {
+          "name": "mc-ambient-cave-1",
+          "seconds": 1,
+          "title": "Ambient Cave 1",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 1
+        },
+        {
+          "name": "mc-ambient-cave-2",
+          "seconds": 0.613,
+          "title": "Ambient Cave 2",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave2)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 2
+        },
+        {
+          "name": "mc-block-chest-open",
+          "seconds": 0.2,
+          "title": "Block Chest Open",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft blocks — Chest opens; block chest open (minecraft:block/chest/open)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "blocks",
+          "source": "minecraft"
         },
         {
           "name": "narration",
@@ -1355,14 +1463,14 @@
     "status": 200,
     "headers": {
       "vary": "accept-encoding",
-      "etag": "\"3e55cb1e367ca528\"",
+      "etag": "\"99e04cd6e779f7cd\"",
       "cache-control": "no-cache",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
       "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
       "x-content-type-options": "nosniff",
       "date": "<http-date>",
-      "content-length": "384"
+      "content-length": "1820"
     },
     "framing": "length",
     "body": {
@@ -1385,8 +1493,69 @@
       },
       "library": [
         {
+          "name": "bgm-alexs-caves-spec-boss",
+          "seconds": 6,
+          "title": "Spec Boss — Alex's Caves",
+          "license": "LGPL-3.0-only",
+          "url": "https://modrinth.com/mod/alexs-caves",
+          "for": "Boss soundtrack (alexscaves:music/spec_boss)",
+          "kind": "bgm",
+          "origin": "real",
+          "category": "boss",
+          "source": "alexs-caves"
+        },
+        {
           "name": "hum",
           "seconds": 1
+        },
+        {
+          "name": "mc-alexs-caves-spec-moth-idle",
+          "seconds": 0.12,
+          "title": "Spec Moth Idle",
+          "license": "LGPL-3.0-only",
+          "url": "https://modrinth.com/mod/alexs-caves",
+          "for": "Alex's Caves mobs — spec moth idle (alexscaves:entity/spec_moth/idle)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "mobs",
+          "source": "alexs-caves"
+        },
+        {
+          "name": "mc-ambient-cave-1",
+          "seconds": 1,
+          "title": "Ambient Cave 1",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 1
+        },
+        {
+          "name": "mc-ambient-cave-2",
+          "seconds": 0.613,
+          "title": "Ambient Cave 2",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave2)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "horror",
+          "source": "minecraft",
+          "family": "mc-ambient-cave",
+          "variant": 2
+        },
+        {
+          "name": "mc-block-chest-open",
+          "seconds": 0.2,
+          "title": "Block Chest Open",
+          "license": "Minecraft 26.3 Assets",
+          "for": "Minecraft blocks — Chest opens; block chest open (minecraft:block/chest/open)",
+          "kind": "mc",
+          "origin": "real",
+          "category": "blocks",
+          "source": "minecraft"
         },
         {
           "name": "narration",
@@ -1752,9 +1921,6 @@
           "comment": ": alive"
         },
         {
-          "comment": ": alive"
-        },
-        {
           "event": "cam",
           "data": ""
         },
@@ -1784,6 +1950,10 @@
         },
         {
           "event": "sound-start",
+          "data": ""
+        },
+        {
+          "event": "text",
           "data": ""
         },
         {

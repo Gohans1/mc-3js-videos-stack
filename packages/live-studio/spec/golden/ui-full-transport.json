@@ -564,7 +564,9 @@
       "  button \"Compare camera angles\" @ 1219,578 32x32"
     ],
     "new": [
+      "    text \"Snapshot taken at 00:00.000. Make the change, then hold \\ to compare\" @ 430,17 375x16",
       "  button \"AI idle — What the AI is doing\" hasPopup=dialog expanded=false @ 949,578 96x32",
+      "  status \"\" live=polite @ 996,594 1x1",
       "  button \"Export clip (MP4)\" hasPopup=dialog expanded=false @ 1117,578 32x32",
       "  button \"Take snapshot\" @ 1151,578 32x32",
       "  button \"Compare camera angles\" @ 1185,578 32x32",

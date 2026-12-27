@@ -1,0 +1,421 @@
+{
+  "help": {
+    "command": "help",
+    "exit": 0,
+    "stdout": [
+      "The repo's commands: bun run <command> [--help]",
+      "",
+      "Start here",
+      "  skills            Start here (for AI): bun run skills get core — version-matched workflow, clocks, costs and --ref topics",
+      "  gap               keep a missing capability and what you tried (or why blocked): bun run gap \"<need>\" --did \"<outcome>\"; bare, historical reports",
+      "",
+      "Make the film",
+      "  camera-lab        launch the Camera Lab framing, lighting & dance preview workbench (repo root; bun run camera-lab)",
+      "  script-desk       build and serve the Script Desk web app for authoring scripts and voice lines (repo root; CLI via packages/script-desk/cli.ts)",
+      "  film              AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, domain shortcuts; narration: voice cut/removePauses, captions: text fromVoice (--help)",
+      "  collab            read/write protected Studio edits (--offline, --dry-run, --diff), bridge status, and event journal (--help)",
+      "  history           named versions and autosaves for one film; restore with a recovery version kept first (--help)",
+      "  find              native/imported assets and code helpers; --kind face,particle,biome,recipe searches expressions and vanilla effects, climates and crafting; --kind object searches 3D; --kit searches Core Sound Kit",
+      "  assets:semantic   incremental multimodal search: plan, build/resume, query, remove/redo or backup; API only with --yes (--help)",
+      "  asset             pick/unpick pack blocks & items, preview 3D models beside Steve, place/edit 2D lanes & placed objects, or copy Global props to src/props/",
+      "  real-asset        photoreal assets: search/info/get (--kind aliases --type) Poly Haven models, HDRIs, textures, ambientCG materials/decals (pack-surface normalizes ambientCG maps), CC Sketchfab GLBs, free Fab Megascans (fab:<uid>) and Mixamo motions (mixamo:<id>, --in-place; logged-in Chrome on CDP 9334 via login fab|mixamo) into assets/public with SOURCES.json; compress <in.glb> shrinks textures+meshopt/ktx2; stock fills the shared shelf on the externalRoot drive (E:/mc_vault/real, or vault/external when E: is absent), shelf searches it offline (HDRIs with their sun, Mixamo clips with their measured length, direction, pace, loop, posture and turn; facts measures new ones), get copies from it (HDRIs 4k, --slim lightens a heavy model); --look on search or shelf lays the pictures on numbered contact sheets, motions as 4-pose stick figures; parts <file.glb|.gltf|.fbx> lists a local model's part names as three.js gives them, sizes in metres, materials, bones and clips; sun <file.hdr|id> gives an HDRI's sun as the lights.json key (azimuth, elevation, intensity, colour); credits prints attributions",
+      "  real-cast         realistic people: build MakeHuman (CC0) men and women of any age, or any of 115 ready Microsoft Rocketbox people (MIT: police, medics, firefighters, soldiers, pilots, children...) with rocketbox:<Name>, as rigged GLBs with ARKit face shapes and visemes into assets/public/cast via Blender; --list, --assets/--wardrobe (clothes|hair|skins|eyebrows|teeth|all), --look, --all, --texture, --setup",
+      "  baku              optional headless Blender 5.3 (ba) bridge: setup, status/doctor, RTX 2060 6GB init-config, clean-room Psychoscript recipes (hero-prop, lightmap-bake, delight-pbr, lint-glb), and daemon shutdown",
+      "  shader            query, extract, bundle and validate GLSL helpers + 547 MIT studies in vault/glsl-studies (modules, search, examples, snippet, bundle, check, studies); prefer film-stage/{shaders,sky,surfaces,water-fft,volumetric-fx,grass,pbr-presets} built-ins first",
+      "",
+      "Narration",
+      "  voice:playground  GenVoice casting, Project/Global archives, templates and section editing; --help then schema <command>; paid actions preview until --yes",
+      "  voice:mobile      lightweight GenVoice TTS and playback on a phone; saves to the Global archive (bun run voice:mobile --help)",
+      "",
+      "Sound",
+      "  sound:kit         curate the 8 popular SFX/BGM categories, run A/B picks, find similar sounds, or get Top-N core recommendations (--help)",
+      "  earshot           ears, its own CLI (earshot <command> -h): which sound fits, what plays when, hits on the cuts; which call for what: bun run skills get core --ref sound",
+      "",
+      "Look and review",
+      "  scenes            suggest cuts in a local reference video (PySceneDetect, optional CPU tool): JSON, CSV, scene images and HTML; file seconds",
+      "  media             local media/AI tools (media list / doctor): audio stems/beats/locate/VAD/denoise, OCR/vision/tracking, OTIO, QC and FFmpeg (media --help)",
+      "  qc                inspect an encoded video, camera motion, an image region (box), or pixel changes (compare); --help for checks",
+      "  reference         add a reference; timecode, sidebyside and frames make review media; inspect frames and captions, study timing, compare timing and per-shot look, or solve a shot's camera; advisory (--help)",
+      "",
+      "Set up",
+      "  new-film          create a photoreal starter (default, no Minecraft vault): bun run new-film <name> [port] [--ratio 16:9|9:16] [--template real-film|film]; --template film uses the legacy Minecraft template (prepared vault required)",
+      "  setup             a new machine in one go: --profile real-film runs bun install, optional --real-zip restore, uv pip install, setup:chrome, setup:optics, setup:real, optional setup:baku, and setup:check; default/minecraft runs bun install, setup:vault, and link (--vault-zip <core.zip> --vault-zip <heavy.zip>)",
+      "  setup:check       verify machine binaries, Python packages, Chrome, vault directories, and API keys (--profile real-film|minecraft|full, --json)",
+      "  setup:chrome      install or verify Chrome for Testing Stable chrome-headless-shell under vault/tools/chrome-headless-shell/ (--check, --force, --json)",
+      "  setup:optics      download and verify MIT/CC0 gobos, IES profiles, spectral film LUTs, lens dirt optics, and MIT glsl-studies into vault/ (--only, --check, --json)",
+      "  pack:vault        pack pure static vault assets into split private core (~1.2 GB) + heavy (~13.8 GB) zips (excludes tools/ and cache/; --part real packs externalRoot/real + vault/tools/mpfb)",
+      "  pack:sound        every sound and the complete OpenFilm source in one private zip, for setup --sound-zip on another machine",
+      "  setup:vault       fill the vault on a new machine (downloads, verified)",
+      "  setup:real        realistic assets on a new machine: MPFB + packs, files and the shelf from scripts/real-asset/stock, then reminds the Fab and Mixamo stock commands (resumable, --only <step>)",
+      "  setup:baku        fresh-machine Baku setup: install signed ba binary, write safe 17-key RTX 2060 6GB host config, set BAKU_RUNTIME_DIR=C:\\baku on Windows, and sync Baku skills to Claude + Antigravity (--skip-install, --force, --dry-run, --json)",
+      "  setup:sound       rebuild vault/sound/{bgm,sfx} with credits and peaks",
+      "  setup:mc-sound    rebuild the Minecraft sound vault from the game and packs",
+      "  setup:voices      sync the English voice catalogue to vault/voices/shared-en.json (network, no voice credits)",
+      "  fetch:sfx         download the Mixkit sound effects",
+      "  fetch:sound-raw   download the raw sound packs (Kenney) into the external vault",
+      "  fetch:openfilm    import all OpenFilm audio as native WAVs and keep editable visual source; resumable, --verify checks coverage",
+      "  openfilm          compatibility alias for asset with the OpenFilm source selected; use asset for the shared workflow",
+      "  link              reconnect the prepared vault and rebuild picks for every film (or those named); no install or download",
+      "",
+      "Code",
+      "  test              every package's tests; accepts native Bun test flags",
+      "  test:parallel     the full suite with 2 isolated Bun workers; supports timings and shards",
+      "  ci                lint, typecheck and the full parallel test suite together; includes Studio build tests",
+      "  doctor            React Doctor source diagnostics (advisory, 120s budget); --json for structured results",
+      "  camera-lab:build  build the Camera Lab web app into packages/camera-lab/dist (repo root)",
+      "  verify            lint and typecheck together",
+      "  lint              oxlint, comments.mjs ratchet --check, and test-guard.mjs ratchet --check",
+      "  test:guard        audit and ratchet test file quality and <= 500 LOC ceiling (repo root)",
+      "  comments          list, measure, safely strip and ratchet code comments (bun run comments --help)",
+      "  typecheck         bun check; inside a film it checks that film's own code",
+      "  eval:find         search diagnostics; --mode dual checks BM25/OpenFilm separately without Jev, cached-only unless --live (--help)",
+      "  eval:lessons      how well notes ID picks the lessons for a note (Jev)",
+      "  eval:load         how fast the studio page loads, desk and phone",
+      "  eval:shelf        how well real-asset shelf ranks the real shelf, words vs meaning (local model)",
+      "",
+      "Direct maintenance scripts",
+      "  mocap catalogue, sweep, review/eval; asset pick/unpick; timeline formatting",
+      "  bun run help direct — paths, working directory and workflow: bun run skills get core --ref film",
+      "  bun run help --json — all command IDs; bun run help <id> --json — arguments, flags, cost and effects",
+      "",
+      "A film's own commands (beats, tools:trees, tools:map, tools:physics, check, studio, studio:lite, render, notes, at, note, voice:gen, voice:align, voice:lips, voice:tighten, voice:assemble, voice:cues, sfx:get, mix, listen, sheet, framecheck, sweep, pace, deliver): cd films/<name> && bun run help",
+      "The films: other-film, spec-film (a new one: bun run new-film <name> --template real-film). The packages: AGENTS.md; new-machine setup: bun run skills get core --ref setup / INSTALL.md"
+    ],
+    "stderr": []
+  },
+  "wrong-place": {
+    "command": "wrong-place check",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "check works on one film: bun run --cwd films/<name> check --help (the films: other-film, spec-film)"
+    ]
+  },
+  "no-film": {
+    "command": "check",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "<root> is not a film (no src/scene.ts): cd films/<name> first (the films: ls films) or pass --film <name>"
+    ]
+  },
+  "check-name": {
+    "command": "check --film other-film",
+    "exit": 0,
+    "stdout": [
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"postinstall\":\"bun ../../packages/mc-assets/vendor.mjs\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "⚠ src/timeline/lights.json key \"field-sun\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig",
+      "ok: the film's data is what the studio expects",
+      "next: look at it: bun run render stills --at <seconds>, or bun run studio"
+    ],
+    "stderr": []
+  },
+  "collab-name": {
+    "command": "collab --film other-film read cam --offline",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "other-film is not a film (no src/scene.ts): cd films/<name> first (the films: ls films) or pass --film <name>"
+    ]
+  },
+  "collab-status-name": {
+    "command": "collab --film other-film status --offline",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "other-film is not a film (no src/scene.ts): cd films/<name> first (the films: ls films) or pass --film <name>"
+    ]
+  },
+  "history-name": {
+    "command": "history --film other-film list",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "<root>\\other-film is not a film (no src/scene.ts): cd films/<name> first (the films: ls films) or pass --film <name>"
+    ]
+  },
+  "film-name": {
+    "command": "film --film other-film shots",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "film: Unknown command or domain \"shots\". Run \"bun run film commands\" or \"bun run film --help\"."
+    ]
+  },
+  "check-path": {
+    "command": "check --film films/other-film",
+    "exit": 0,
+    "stdout": [
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"postinstall\":\"bun ../../packages/mc-assets/vendor.mjs\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "⚠ src/timeline/lights.json key \"field-sun\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig",
+      "ok: the film's data is what the studio expects",
+      "next: look at it: bun run render stills --at <seconds>, or bun run studio"
+    ],
+    "stderr": []
+  },
+  "collab-path": {
+    "command": "collab --film films/other-film read cam --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}],\"exists\":true,\"protected\":[],\"protectedLabels\":[],\"notices\":[],\"humanDraftActive\":false,\"rel\":\"src/timeline/cam.json\",\"revision\":\"9f0f3be8aac3037bd1e239ded4fade8295e75c952f2da42d52cb2ea3eda33dd2\"}"
+    ],
+    "stderr": []
+  },
+  "collab-status-path": {
+    "command": "collab --film films/other-film status --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"mode\":\"offline\",\"studioRunning\":false,\"port\":null,\"activeDrafts\":[],\"docs\":{\"sound\":{\"exists\":true,\"version\":\"wNyOQrJ_NzdjFrxzyNcOxQ\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/audio.json\"},\"cam\":{\"exists\":true,\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/cam.json\"},\"lights\":{\"exists\":true,\"version\":\"-NpMkvZ5jeOhOu6K_0mngg\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/lights.json\"},\"shots\":{\"exists\":true,\"version\":\"kK0RXUStvTa46mbdu3BW-Q\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/shots.json\"},\"text\":{\"exists\":true,\"version\":\"hq-iTYTv_HDKIW3E5-Hwsw\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/text.json\"},\"adjustment\":{\"exists\":true,\"version\":\"NreOAZTuD9UGXt549daByw\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/adjust.json\"},\"timing\":{\"exists\":true,\"version\":\"ioBVTJHZ_KisuC8CPeAvEQ\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/timing.json\"},\"openfilm\":{\"exists\":false,\"version\":null,\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/openfilm.json\"},\"markers\":{\"exists\":true,\"version\":\"dtp12wehl_aySxoYWfwRTA\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/markers.json\"},\"keys/0\":{\"exists\":true,\"version\":\"D1HwcznXq1zp7NSfJ9TOXA\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/fx.json\"}},\"eventsCount\":0}"
+    ],
+    "stderr": []
+  },
+  "history-path": {
+    "command": "history --film films/other-film list",
+    "exit": 0,
+    "stdout": [
+      "{",
+      "  \"project\": \"<other-film>\",",
+      "  \"current\": {",
+      "    \"fingerprint\": \"ee66d1cc4b114a15cff6099fe8d7e2d8cfc6aeeda5604cc5cd47fee2d20e0976\",",
+      "    \"files\": 13",
+      "  },",
+      "  \"revisions\": []",
+      "}"
+    ],
+    "stderr": []
+  },
+  "film-path": {
+    "command": "film --film films/other-film shots",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "film: Unknown command or domain \"shots\". Run \"bun run film commands\" or \"bun run film --help\"."
+    ]
+  },
+  "check-full-path": {
+    "command": "check --film {root}/films/other-film",
+    "exit": 0,
+    "stdout": [
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"postinstall\":\"bun ../../packages/mc-assets/vendor.mjs\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "⚠ src/timeline/lights.json key \"field-sun\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig",
+      "ok: the film's data is what the studio expects",
+      "next: look at it: bun run render stills --at <seconds>, or bun run studio"
+    ],
+    "stderr": []
+  },
+  "collab-full-path": {
+    "command": "collab --film {root}/films/other-film read cam --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}],\"exists\":true,\"protected\":[],\"protectedLabels\":[],\"notices\":[],\"humanDraftActive\":false,\"rel\":\"src/timeline/cam.json\",\"revision\":\"9f0f3be8aac3037bd1e239ded4fade8295e75c952f2da42d52cb2ea3eda33dd2\"}"
+    ],
+    "stderr": []
+  },
+  "collab-status-full-path": {
+    "command": "collab --film {root}/films/other-film status --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"mode\":\"offline\",\"studioRunning\":false,\"port\":null,\"activeDrafts\":[],\"docs\":{\"sound\":{\"exists\":true,\"version\":\"wNyOQrJ_NzdjFrxzyNcOxQ\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/audio.json\"},\"cam\":{\"exists\":true,\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/cam.json\"},\"lights\":{\"exists\":true,\"version\":\"-NpMkvZ5jeOhOu6K_0mngg\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/lights.json\"},\"shots\":{\"exists\":true,\"version\":\"kK0RXUStvTa46mbdu3BW-Q\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/shots.json\"},\"text\":{\"exists\":true,\"version\":\"hq-iTYTv_HDKIW3E5-Hwsw\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/text.json\"},\"adjustment\":{\"exists\":true,\"version\":\"NreOAZTuD9UGXt549daByw\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/adjust.json\"},\"timing\":{\"exists\":true,\"version\":\"ioBVTJHZ_KisuC8CPeAvEQ\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/timing.json\"},\"openfilm\":{\"exists\":false,\"version\":null,\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/openfilm.json\"},\"markers\":{\"exists\":true,\"version\":\"dtp12wehl_aySxoYWfwRTA\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/markers.json\"},\"keys/0\":{\"exists\":true,\"version\":\"D1HwcznXq1zp7NSfJ9TOXA\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/fx.json\"}},\"eventsCount\":0}"
+    ],
+    "stderr": []
+  },
+  "history-full-path": {
+    "command": "history --film {root}/films/other-film list",
+    "exit": 0,
+    "stdout": [
+      "{",
+      "  \"project\": \"<other-film>\",",
+      "  \"current\": {",
+      "    \"fingerprint\": \"ee66d1cc4b114a15cff6099fe8d7e2d8cfc6aeeda5604cc5cd47fee2d20e0976\",",
+      "    \"files\": 13",
+      "  },",
+      "  \"revisions\": []",
+      "}"
+    ],
+    "stderr": []
+  },
+  "film-full-path": {
+    "command": "film --film {root}/films/other-film shots",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "film: Unknown command or domain \"shots\". Run \"bun run film commands\" or \"bun run film --help\"."
+    ]
+  },
+  "check-joined": {
+    "command": "check --film=other-film",
+    "exit": 0,
+    "stdout": [
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"postinstall\":\"bun ../../packages/mc-assets/vendor.mjs\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "⚠ src/timeline/lights.json key \"field-sun\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig",
+      "ok: the film's data is what the studio expects",
+      "next: look at it: bun run render stills --at <seconds>, or bun run studio"
+    ],
+    "stderr": []
+  },
+  "check-empty": {
+    "command": "check --film",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--film needs a value: --film <name|path> (--help for everything)"
+    ]
+  },
+  "check-from-film": {
+    "command": "check --film other-film",
+    "exit": 0,
+    "stdout": [
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"postinstall\":\"bun ../../packages/mc-assets/vendor.mjs\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "⚠ src/timeline/lights.json key \"field-sun\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig",
+      "ok: the film's data is what the studio expects",
+      "next: look at it: bun run render stills --at <seconds>, or bun run studio"
+    ],
+    "stderr": []
+  },
+  "check-first-word": {
+    "command": "check --film other-film --json",
+    "exit": 0,
+    "stdout": [
+      "{\"ok\":true,\"problems\":[],\"warnings\":[\"⚠ package.json lacks scripts the template film has (bun run says only \\\"Script not found\\\"): add to its \\\"scripts\\\" \\\"assets:semantic\\\":\\\"bun ../../scripts/asset-search.ts\\\",\\\"film\\\":\\\"bun ../../packages/live-studio/film.mjs\\\",\\\"history\\\":\\\"bun node_modules/live-studio/history.mjs\\\",\\\"collab\\\":\\\"bun node_modules/live-studio/collab.mjs\\\",\\\"help\\\":\\\"bun node_modules/live-studio/help.mjs\\\",\\\"skills\\\":\\\"bun ../../packages/live-studio/skills.mjs\\\",\\\"shader\\\":\\\"bun ../../scripts/shader.ts\\\",\\\"find\\\":\\\"bun ../../scripts/find.ts\\\",\\\"reference\\\":\\\"bun ../../scripts/review/reference.mjs\\\",\\\"openfilm\\\":\\\"bun ../../scripts/openfilm-use.mjs\\\",\\\"asset\\\":\\\"bun ../../scripts/asset.mjs\\\",\\\"real-asset\\\":\\\"bun ../../scripts/real-asset.ts\\\",\\\"real-cast\\\":\\\"bun ../../scripts/real-cast.ts\\\",\\\"baku\\\":\\\"bun ../../scripts/baku.ts\\\",\\\"gap\\\":\\\"bun ../../scripts/gap.ts\\\",\\\"beats\\\":\\\"bun ../../scripts/beats.ts\\\",\\\"tools:trees\\\":\\\"bun ../../scripts/tools/bake-trees.ts\\\",\\\"tools:map\\\":\\\"python ../../scripts/tools/bake-map.py\\\",\\\"tools:physics\\\":\\\"bun ../../scripts/tools/bake-physics.ts\\\",\\\"postinstall\\\":\\\"bun ../../packages/mc-assets/vendor.mjs\\\",\\\"at\\\":\\\"bun ../../scripts/at.ts\\\",\\\"qc\\\":\\\"bun node_modules/live-studio/qc.mjs\\\",\\\"framecheck\\\":\\\"bun node_modules/live-studio/framecheck.mjs\\\",\\\"sweep\\\":\\\"bun node_modules/live-studio/sweep.mjs\\\",\\\"voice:gen\\\":\\\"bun ../../scripts/voice/gen.ts\\\",\\\"voice:playground\\\":\\\"bun ../../scripts/voice/playground.mjs\\\",\\\"voice:align\\\":\\\"bun ../../scripts/voice/align.ts\\\",\\\"voice:lips\\\":\\\"bun ../../scripts/voice/lips.ts\\\",\\\"voice:tighten\\\":\\\"python ../../scripts/voice/tighten.py\\\",\\\"voice:assemble\\\":\\\"bun ../../scripts/voice/assemble.ts\\\",\\\"voice:cues\\\":\\\"bun ../../scripts/voice/cues.ts\\\",\\\"media\\\":\\\"bun ../../scripts/media.mjs\\\",\\\"scenes\\\":\\\"python ../../scripts/review/scenes.py\\\",\\\"sheet\\\":\\\"python ../../scripts/review/sheet.py\\\",\\\"pace\\\":\\\"bun ../../scripts/review/pace.ts\\\",\\\"deliver\\\":\\\"python ../../scripts/review/deliver.py\\\",\\\"sfx:get\\\":\\\"python ../../scripts/sound/get_sfx.py\\\",\\\"sound:kit\\\":\\\"bun ../../scripts/sound-kit.ts\\\",\\\"mix\\\":\\\"python ../../scripts/sound/mix.py\\\",\\\"listen\\\":\\\"python ../../scripts/sound/listen.py\\\"\",\"⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json\",\"⚠ src/timeline/lights.json key \\\"field-sun\\\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig\"]}"
+    ],
+    "stderr": []
+  },
+  "collab-write": {
+    "command": "collab --film films/other-film write cam {root}/films/other-film/tools/cam.json --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"ok\":true,\"version\":\"ST-UX_zre95fmJ95upifaA\",\"revision\":\"31a53ea843304a36b544958b32a5e35b580eeab8650870d5c2346b39dbd491a2\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":50,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}],\"retained\":[],\"warnings\":[]}"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "other-film/.studio/collaboration/a0708e340bcb6b48ca340986c1877056632f7b826390c3ad304b2a488a6d1594.json",
+        "change": "changed",
+        "content": [
+          "{\"guards\":[],\"notices\":[],\"versions\":[{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]},{\"version\":\"ST-UX_zre95fmJ95upifaA\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":50,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]}],\"latest\":{\"version\":\"ST-UX_zre95fmJ95upifaA\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":50,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "other-film/.studio/collaboration/events.jsonl",
+        "change": "created",
+        "content": [
+          "{\"seq\":1,\"at\":\"<now-iso>\",\"type\":\"write\",\"doc\":\"cam\",\"actor\":\"agent\",\"summary\":\"Updated cam\",\"count\":1}"
+        ]
+      },
+      {
+        "path": "other-film/src/timeline/cam.json",
+        "change": "changed",
+        "content": [
+          "[",
+          " {\"t\": 0, \"p\": [4, 2, 5], \"l\": [0, 0, 0], \"fov\": 50, \"id\": \"cam-one\"},",
+          " {\"t\": 3, \"p\": [-4, 2, 5], \"l\": [0, 0, 0], \"fov\": 45, \"id\": \"cam-two\"}",
+          "]"
+        ]
+      },
+      {
+        "path": "other-film/tools/cam.json",
+        "change": "created",
+        "content": [
+          "{\"base\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":50,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "history-save": {
+    "command": "history --film films/other-film save Other",
+    "exit": 0,
+    "stdout": [
+      "{",
+      "  \"seq\": 1,",
+      "  \"id\": \"<uuid 1>\",",
+      "  \"name\": \"Other\",",
+      "  \"kind\": \"named\",",
+      "  \"at\": \"<now-iso>\",",
+      "  \"fingerprint\": \"075999a3f918bc3ceccb16e7a919ddcfb07dea91850d21c7def5e082c2440146\"",
+      "}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "history-after": {
+    "command": "history --film films/other-film list",
+    "exit": 0,
+    "stdout": [
+      "{",
+      "  \"project\": \"<other-film>\",",
+      "  \"current\": {",
+      "    \"fingerprint\": \"075999a3f918bc3ceccb16e7a919ddcfb07dea91850d21c7def5e082c2440146\",",
+      "    \"files\": 13",
+      "  },",
+      "  \"revisions\": [",
+      "    {",
+      "      \"seq\": 1,",
+      "      \"id\": \"<uuid 1>\",",
+      "      \"name\": \"Other\",",
+      "      \"kind\": \"named\",",
+      "      \"at\": \"<now-iso>\",",
+      "      \"fingerprint\": \"075999a3f918bc3ceccb16e7a919ddcfb07dea91850d21c7def5e082c2440146\"",
+      "    }",
+      "  ]",
+      "}"
+    ],
+    "stderr": []
+  },
+  "notes-variable": {
+    "command": "notes",
+    "exit": 0,
+    "stdout": [
+      "0 notes of 0, oldest first. Film now: local-b7508a99. Detail: bun run notes ID ...",
+      "Page 1/1, 0 of 0 matching notes",
+      ""
+    ],
+    "stderr": []
+  },
+  "check-variable": {
+    "command": "check",
+    "exit": 0,
+    "stdout": [
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"postinstall\":\"bun ../../packages/mc-assets/vendor.mjs\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "⚠ src/timeline/lights.json key \"field-sun\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig",
+      "ok: the film's data is what the studio expects",
+      "next: look at it: bun run render stills --at <seconds>, or bun run studio"
+    ],
+    "stderr": []
+  },
+  "sound-of-other": {
+    "command": "check",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "src/timeline/audio.json",
+      "✖ \"spec-near\" (sfx[0]) is no sound the studio has: ../other-film/sound/sfx/spec-near.wav has it (another film's own: copy the file and its SOURCES.json row into sound/sfx/) (bun run find spec near)",
+      "  1 name. A sound lives in sound/sfx/ (the film's own: bun run sfx:get fetches the CC0 ones it pins) or the vault; pick another: bun run find <words>",
+      "  replace a name: its \"name\" in src/timeline/audio.json (the row named above) with an id bun run find prints, or swap the clip in the studio's Sound panel",
+      "✖ \"voice\": true with \"narration\": \"narration\", but sfx[] has no active unmuted \"narration\" clip: mix.py only plays narration via an sfx row named \"narration\" (run bun run voice:assemble, add { \"name\": \"narration\", \"at\": 0, \"gain\": 0, \"dialogue\": true } to sfx, or set \"voice\": false)",
+      "",
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"postinstall\":\"bun ../../packages/mc-assets/vendor.mjs\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ references/ref_clip.mp4 has no study, so check can neither match its cuts nor count coverage: bun run reference study references/ref_clip.mp4",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "⚠ src/timeline/lights.json key \"field-sun\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig",
+      "",
+      "every other file is as the studio expects (1 with problems above)",
+      "next: fix each ✖ as it says, then bun run check"
+    ]
+  },
+  "sound-of-other-json": {
+    "command": "check --json",
+    "exit": 1,
+    "stdout": [
+      "{\"ok\":false,\"problems\":[{\"where\":\"src/timeline/audio.json\",\"issue\":\"✖ \\\"spec-near\\\" (sfx[0]) is no sound the studio has: ../other-film/sound/sfx/spec-near.wav has it (another film's own: copy the file and its SOURCES.json row into sound/sfx/) (bun run find spec near)\\n  1 name. A sound lives in sound/sfx/ (the film's own: bun run sfx:get fetches the CC0 ones it pins) or the vault; pick another: bun run find <words>\\n  replace a name: its \\\"name\\\" in src/timeline/audio.json (the row named above) with an id bun run find prints, or swap the clip in the studio's Sound panel\\n✖ \\\"voice\\\": true with \\\"narration\\\": \\\"narration\\\", but sfx[] has no active unmuted \\\"narration\\\" clip: mix.py only plays narration via an sfx row named \\\"narration\\\" (run bun run voice:assemble, add { \\\"name\\\": \\\"narration\\\", \\\"at\\\": 0, \\\"gain\\\": 0, \\\"dialogue\\\": true } to sfx, or set \\\"voice\\\": false)\"}],\"warnings\":[\"⚠ package.json lacks scripts the template film has (bun run says only \\\"Script not found\\\"): add to its \\\"scripts\\\" \\\"assets:semantic\\\":\\\"bun ../../scripts/asset-search.ts\\\",\\\"film\\\":\\\"bun ../../packages/live-studio/film.mjs\\\",\\\"history\\\":\\\"bun node_modules/live-studio/history.mjs\\\",\\\"collab\\\":\\\"bun node_modules/live-studio/collab.mjs\\\",\\\"help\\\":\\\"bun node_modules/live-studio/help.mjs\\\",\\\"skills\\\":\\\"bun ../../packages/live-studio/skills.mjs\\\",\\\"shader\\\":\\\"bun ../../scripts/shader.ts\\\",\\\"find\\\":\\\"bun ../../scripts/find.ts\\\",\\\"reference\\\":\\\"bun ../../scripts/review/reference.mjs\\\",\\\"openfilm\\\":\\\"bun ../../scripts/openfilm-use.mjs\\\",\\\"asset\\\":\\\"bun ../../scripts/asset.mjs\\\",\\\"real-asset\\\":\\\"bun ../../scripts/real-asset.ts\\\",\\\"real-cast\\\":\\\"bun ../../scripts/real-cast.ts\\\",\\\"baku\\\":\\\"bun ../../scripts/baku.ts\\\",\\\"gap\\\":\\\"bun ../../scripts/gap.ts\\\",\\\"beats\\\":\\\"bun ../../scripts/beats.ts\\\",\\\"tools:trees\\\":\\\"bun ../../scripts/tools/bake-trees.ts\\\",\\\"tools:map\\\":\\\"python ../../scripts/tools/bake-map.py\\\",\\\"tools:physics\\\":\\\"bun ../../scripts/tools/bake-physics.ts\\\",\\\"postinstall\\\":\\\"bun ../../packages/mc-assets/vendor.mjs\\\",\\\"at\\\":\\\"bun ../../scripts/at.ts\\\",\\\"qc\\\":\\\"bun node_modules/live-studio/qc.mjs\\\",\\\"framecheck\\\":\\\"bun node_modules/live-studio/framecheck.mjs\\\",\\\"sweep\\\":\\\"bun node_modules/live-studio/sweep.mjs\\\",\\\"voice:gen\\\":\\\"bun ../../scripts/voice/gen.ts\\\",\\\"voice:playground\\\":\\\"bun ../../scripts/voice/playground.mjs\\\",\\\"voice:align\\\":\\\"bun ../../scripts/voice/align.ts\\\",\\\"voice:lips\\\":\\\"bun ../../scripts/voice/lips.ts\\\",\\\"voice:tighten\\\":\\\"python ../../scripts/voice/tighten.py\\\",\\\"voice:assemble\\\":\\\"bun ../../scripts/voice/assemble.ts\\\",\\\"voice:cues\\\":\\\"bun ../../scripts/voice/cues.ts\\\",\\\"media\\\":\\\"bun ../../scripts/media.mjs\\\",\\\"scenes\\\":\\\"python ../../scripts/review/scenes.py\\\",\\\"sheet\\\":\\\"python ../../scripts/review/sheet.py\\\",\\\"pace\\\":\\\"bun ../../scripts/review/pace.ts\\\",\\\"deliver\\\":\\\"python ../../scripts/review/deliver.py\\\",\\\"sfx:get\\\":\\\"python ../../scripts/sound/get_sfx.py\\\",\\\"sound:kit\\\":\\\"bun ../../scripts/sound-kit.ts\\\",\\\"mix\\\":\\\"python ../../scripts/sound/mix.py\\\",\\\"listen\\\":\\\"python ../../scripts/sound/listen.py\\\"\",\"⚠ references/ref_clip.mp4 has no study, so check can neither match its cuts nor count coverage: bun run reference study references/ref_clip.mp4\",\"⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json\",\"⚠ src/timeline/lights.json key \\\"field-sun\\\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig\"]}"
+    ],
+    "stderr": []
+  }
+}

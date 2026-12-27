@@ -197,15 +197,15 @@
     "new": [
       "    button \"Choose video\" tip=\"ref_vs_draft.mp4\" hasPopup=menu expanded=false @ 376,4 1384x32",
       "  button \"Playback speed 1x\" tip=\"Playback speed\" hasPopup=menu expanded=true @ 1840,1049 32x26",
-      "  menu \"Playback speed\" focused=true orientation=vertical @ 1744,805 128x240",
-      "    group \"\" @ 1748,809 120x232",
-      "      menuitemradio \"0.25×\" checked=false @ 1748,809 120x33",
-      "      menuitemradio \"0.5×\" checked=false @ 1748,842 120x33",
-      "      menuitemradio \"0.75×\" checked=false @ 1748,875 120x33",
-      "      menuitemradio \"1×\" checked=true @ 1748,908 120x33",
-      "      menuitemradio \"1.25×\" checked=false @ 1748,942 120x33",
-      "      menuitemradio \"1.5×\" checked=false @ 1748,975 120x33",
-      "      menuitemradio \"2×\" checked=false @ 1748,1008 120x33"
+      "  menu \"Playback speed\" focused=true orientation=vertical @ 1749,815 123x230",
+      "    group \"\" @ 1753,819 115x223",
+      "      menuitemradio \"0.25×\" checked=false @ 1753,819 115x32",
+      "      menuitemradio \"0.5×\" checked=false @ 1753,850 115x32",
+      "      menuitemradio \"0.75×\" checked=false @ 1753,882 115x32",
+      "      menuitemradio \"1×\" checked=true @ 1753,914 115x32",
+      "      menuitemradio \"1.25×\" checked=false @ 1753,946 115x32",
+      "      menuitemradio \"1.5×\" checked=false @ 1753,978 115x32",
+      "      menuitemradio \"2×\" checked=false @ 1753,1009 115x32"
     ],
     "effects": []
   },
@@ -214,17 +214,29 @@
       "  slider \"Playhead\" value=0 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32",
       "  text \"0:00\" @ 1779,1053 22x16",
       "  button \"Playback speed 1x\" tip=\"Playback speed\" hasPopup=menu expanded=true @ 1840,1049 32x26",
-      "  menu \"Playback speed\" focused=true orientation=vertical @ 1744,805 128x240",
-      "      menuitemradio \"0.25×\" checked=false @ 1748,809 120x33",
-      "      menuitemradio \"1×\" checked=true @ 1748,908 120x33"
+      "  menu \"Playback speed\" focused=true orientation=vertical @ 1749,815 123x230",
+      "    group \"\" @ 1753,819 115x223",
+      "      menuitemradio \"0.25×\" checked=false @ 1753,819 115x32",
+      "      menuitemradio \"0.5×\" checked=false @ 1753,850 115x32",
+      "      menuitemradio \"0.75×\" checked=false @ 1753,882 115x32",
+      "      menuitemradio \"1×\" checked=true @ 1753,914 115x32",
+      "      menuitemradio \"1.25×\" checked=false @ 1753,946 115x32",
+      "      menuitemradio \"1.5×\" checked=false @ 1753,978 115x32",
+      "      menuitemradio \"2×\" checked=false @ 1753,1009 115x32"
     ],
     "new": [
       "  slider \"Playhead\" value=0 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1322x32",
       "  text \"0:00\" @ 1758,1053 22x16",
       "  button \"Playback speed 0.25x\" tip=\"Playback speed\" hasPopup=menu expanded=true @ 1819,1049 53x26",
       "  menu \"Playback speed\" orientation=vertical @ 1744,805 128x240",
+      "    group \"\" @ 1748,809 120x232",
       "      menuitemradio \"0.25×\" focused=true checked=true @ 1748,809 120x33",
-      "      menuitemradio \"1×\" checked=false @ 1748,908 120x33"
+      "      menuitemradio \"0.5×\" checked=false @ 1748,842 120x33",
+      "      menuitemradio \"0.75×\" checked=false @ 1748,875 120x33",
+      "      menuitemradio \"1×\" checked=false @ 1748,908 120x33",
+      "      menuitemradio \"1.25×\" checked=false @ 1748,942 120x33",
+      "      menuitemradio \"1.5×\" checked=false @ 1748,975 120x33",
+      "      menuitemradio \"2×\" checked=false @ 1748,1008 120x33"
     ],
     "storage": {},
     "effects": []

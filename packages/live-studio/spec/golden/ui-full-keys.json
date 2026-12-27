@@ -345,12 +345,10 @@
   },
   "home-2": {
     "gone": [
-      "  text \"−∞\" @ 1840,666 17x15",
       "  text \"−∞\" @ 1840,1051 17x15"
     ],
     "new": [
-      "  text \"-15.9\" @ 1840,666 25x15",
-      "  text \"-15.8\" @ 1840,1051 25x15"
+      "  text \"-15.9\" @ 1840,1051 25x15"
     ],
     "effects": []
   },
@@ -368,12 +366,12 @@
   },
   "shuttle-stop": {
     "gone": [
-      "  text \"-15.9\" @ 1840,666 25x15",
-      "  text \"-15.8\" @ 1840,1051 25x15"
+      "  text \"−∞\" @ 1840,666 17x15",
+      "  text \"-15.9\" @ 1840,1051 25x15"
     ],
     "new": [
-      "  text \"−∞\" @ 1840,666 17x15",
-      "  text \"−∞\" @ 1840,1051 17x15"
+      "  text \"-21.8\" @ 1840,666 25x15",
+      "  text \"-16.2\" @ 1840,1051 25x15"
     ],
     "effects": []
   },
@@ -399,14 +397,15 @@
   },
   "note-before": {
     "gone": [],
-    "new": [],
+    "new": [
+      "    text \"No open note before the playhead\" @ 430,17 184x16"
+    ],
     "effects": []
   },
   "in": {
     "gone": [],
     "new": [
       "    text \"In to Out: 0:01.2–0:06.0. A note written inside it is about all of it. Alt+X clears it\" @ 430,17 412x16",
-      "  status \"\" live=polite @ 1013,594 1x1",
       "    button \"Clear In and Out, 0:01.2–0:06.0\" @ 871,630 107x28"
     ],
     "effects": []
@@ -532,6 +531,8 @@
       "    button \"Auto snapping on\" pressed=true @ 1625,628 32x32"
     ],
     "new": [
+      "    text \"Auto snapping off\" @ 430,17 96x16",
+      "  status \"\" live=polite @ 1013,594 1x1",
       "    button \"Auto snapping off\" pressed=false @ 1625,628 32x32"
     ],
     "storage": {
@@ -548,7 +549,6 @@
     ],
     "new": [
       "    text \"Auto snapping on\" @ 430,17 95x16",
-      "  status \"\" live=polite @ 1013,594 1x1",
       "    button \"Auto snapping on\" pressed=true @ 1625,628 32x32"
     ],
     "effects": []
@@ -750,10 +750,10 @@
       "      button \"FX, 1 row\" tip=\"src/timeline/fx.json\" expanded=true @ 424,1130 139x26",
       "    listitem \"\" @ 424,1156 139x22",
       "  Canvas \"Keyframe tracks for Steve and props: click a diamond to edit it, drag to retime, drag on empty space to select several\" @ 564,1130 1251x48",
-      "  text \"−∞\" @ 1840,666 17x15",
+      "  text \"-21.8\" @ 1840,666 25x15",
       "  image \"Master meter: left and right peaks, short-term loudness and the target line\" @ 1838,685 64x362",
       "  button \"Clear the clip lights\" @ 1838,685 18x10",
-      "  text \"−∞\" @ 1840,1051 17x15",
+      "  text \"-16.2\" @ 1840,1051 25x15",
       "  text \"I\" @ 1897,1051 3x15",
       "  complementary \"Library\" @ 6,6 400x1068",
       "    tablist \"Libraries\" orientation=horizontal @ 6,6 400x57",
@@ -991,10 +991,10 @@
       "      button \"FX, 1 row\" tip=\"src/timeline/fx.json\" expanded=true @ 424,1130 139x26",
       "    listitem \"\" @ 424,1156 139x22",
       "  Canvas \"Keyframe tracks for Steve and props: click a diamond to edit it, drag to retime, drag on empty space to select several\" @ 564,1130 1251x48",
-      "  text \"−∞\" @ 1840,666 17x15",
+      "  text \"-21.8\" @ 1840,666 25x15",
       "  image \"Master meter: left and right peaks, short-term loudness and the target line\" @ 1838,685 64x362",
       "  button \"Clear the clip lights\" @ 1838,685 18x10",
-      "  text \"−∞\" @ 1840,1051 17x15",
+      "  text \"-16.2\" @ 1840,1051 25x15",
       "  text \"I\" @ 1897,1051 3x15",
       "  complementary \"Library\" @ 6,6 400x1068",
       "    tablist \"Libraries\" orientation=horizontal @ 6,6 400x57",
@@ -1303,10 +1303,10 @@
       "      button \"FX, 1 row\" tip=\"src/timeline/fx.json\" expanded=true @ 424,1130 139x26",
       "    listitem \"\" @ 424,1156 139x22",
       "  Canvas \"Keyframe tracks for Steve and props: click a diamond to edit it, drag to retime, drag on empty space to select several\" @ 564,1130 1251x48",
-      "  text \"−∞\" @ 1840,666 17x15",
+      "  text \"-21.8\" @ 1840,666 25x15",
       "  image \"Master meter: left and right peaks, short-term loudness and the target line\" @ 1838,685 64x362",
       "  button \"Clear the clip lights\" @ 1838,685 18x10",
-      "  text \"−∞\" @ 1840,1051 17x15",
+      "  text \"-16.2\" @ 1840,1051 25x15",
       "  text \"I\" @ 1897,1051 3x15",
       "  complementary \"Library\" @ 6,6 400x1068",
       "    tablist \"Libraries\" orientation=horizontal @ 6,6 400x57",
@@ -1727,10 +1727,10 @@
       "      button \"FX, 1 row\" tip=\"src/timeline/fx.json\" expanded=true @ 424,1130 139x26",
       "    listitem \"\" @ 424,1156 139x22",
       "  Canvas \"Keyframe tracks for Steve and props: click a diamond to edit it, drag to retime, drag on empty space to select several\" @ 564,1130 1251x48",
-      "  text \"−∞\" @ 1840,666 17x15",
+      "  text \"-21.8\" @ 1840,666 25x15",
       "  image \"Master meter: left and right peaks, short-term loudness and the target line\" @ 1838,685 64x362",
       "  button \"Clear the clip lights\" @ 1838,685 18x10",
-      "  text \"−∞\" @ 1840,1051 17x15",
+      "  text \"-16.2\" @ 1840,1051 25x15",
       "  text \"I\" @ 1897,1051 3x15",
       "  complementary \"Library\" @ 6,6 400x1068",
       "    tablist \"Libraries\" orientation=horizontal @ 6,6 400x57",
@@ -2148,6 +2148,7 @@
       "  Canvas \"\" @ 515,6 951x535",
       "  text \"The cube is too dark\" @ 543,56 111x16",
       "  Canvas \"\" @ 515,6 951x535",
+      "    text \"Disabled 3 clips. Ctrl+Z to undo\" @ 430,17 167x16",
       "  group \"Unconfirmed Studio changes\" @ 412,541 1156x33",
       "    text \"audio draft\" @ 436,548 66x17",
       "    button \"Copy pending changes\" @ 1341,545 60x24",
@@ -2250,7 +2251,6 @@
       "  text \"The cube is too dark\" @ 513,56 111x16",
       "  Canvas \"\" @ 485,6 1010x568",
       "    text \"Undone\" @ 430,17 42x16",
-      "  status \"\" live=polite @ 1030,594 1x1",
       "    button \"Undo\" disabled=true @ 503,628 32x32",
       "    button \"Redo\" @ 537,628 32x32",
       "        text \"All changes saved\" @ 1588,65 113x16",
@@ -2898,8 +2898,7 @@
   "save-view": {
     "gone": [],
     "new": [
-      "    text \"Turn on Free camera (F) and frame the shot first\" @ 430,17 252x16",
-      "  status \"\" live=polite @ 1030,594 1x1"
+      "    text \"Turn on Free camera (F) and frame the shot first\" @ 430,17 252x16"
     ],
     "effects": []
   },

@@ -290,8 +290,22 @@
       "error": "Video changed. Refresh the catalog to reload it."
     }
   },
-  "step 14": {
-    "failed": "`{{list:body/videos/0/version}}` found nothing"
+  "preview": {
+    "request": "GET /api/compare-videos/preview?path=renders/draft_video.mp4&v=58102-1764547200000",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "17"
+    },
+    "framing": "length",
+    "body": {
+      "preview": false
+    }
   },
   "preview-file-stale": {
     "request": "GET /api/compare-videos/file?path=renders/draft_video.mp4&preview=1&v=old",

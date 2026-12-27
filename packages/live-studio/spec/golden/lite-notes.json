@@ -456,6 +456,9 @@
         {
           "event": "notes",
           "data": ""
+        },
+        {
+          "comment": ": alive"
         }
       ]
     }
