@@ -162,3 +162,38 @@ Blood 0.0.23 (#5451f8f8), Windows 11, `BLOOD_JOBS=1` in quiet hours. Newest last
 - Output: `Test-First` treated the ticket as a waiter and the queue never started.
 - Expected: the ticket check verifies the PID command line contains `heavy.ps1`.
 - Did instead: checked the command line and removed the stale ticket.
+
+## 24. `ui` has no absolute positioning, so the HUD cannot be placed inside each viewport rect
+
+- Code: the old `ViewfinderHud` positioned guides and labels inside `layout.cameraA`, `cameraB` and `director` with CSS percentages.
+- Output: `ui.Box` only has row/col/stack/grid/scroll layout; no `position: absolute` or per-child offset.
+- Expected: a way to place a child at a rect or offset inside a stack.
+- Did instead: guides span the whole stage; A/B/Director labels and optics use two-cell rows (left half / right half) and the roll horizon rotates with `Style.rotation`.
+
+## 25. `ui` has no double-click event
+
+- Code: the old sidebar resize handle reset its width on double-click.
+- Output: `View.on_click` / `on_drag` have no click count or double-click phase.
+- Expected: a double-click event or click count on `on_click`.
+- Did instead: drag, arrow keys (16 px, Shift 40 px) and Home to reset; double-click reset is not wired.
+
+## 26. `image.webp_encode` has no quality parameter
+
+- Code: `image.webp_encode(resized)` in `render_thumbs.blood`.
+- Output: lossless WebP only; the old `sharp` call used `quality: 82`.
+- Expected: a quality option for lossy WebP.
+- Did instead: kept lossless WebP; thumbnails are valid but larger than the old ones.
+
+## 27. No process-tree kill in `std.sys`
+
+- Code: `child.abort()` after `render_all` in `render_thumbs.blood`.
+- Output: `IoChild.abort` kills the spawned Chrome process; the old script used `kill-process-raw` `killProcessTree` and `attachChildToKillOnExit`.
+- Expected: a tree-kill helper or documented `abort` semantics.
+- Did instead: `child.abort()`; Chrome child processes exit with the browser process, and the temp profile is removed.
+
+## 28. `sync-assets` compares parsed JSON and writes only when changed
+
+- Code: `sync_assets.blood` `--check` parses both manifests and compares `lab.json_pretty`; the write path skips `files.write` when the parsed JSON is equal.
+- Output: formatting-only differences in `public/assets.json` no longer fail `--check`, and an unchanged file is not rewritten.
+- Expected: the old script compared the exact string and always wrote.
+- Did instead: kept the semantic compare and skip-if-equal; the generated JSON is the same when the file is in sync.
