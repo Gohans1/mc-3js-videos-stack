@@ -2,7 +2,7 @@ import { addMaterialHook } from "film-stage/material-hooks";
 import { type ActSpec, castPerson, type Cue, type Feet, motionLibrary, perform, type Performer } from "real-actor/perform";
 import { disposePersonClone } from "real-actor/person";
 import { getCanvasDrawableImage } from "real-actor/skin";
-import { matchSkinTone, paintClothes, type RgbColor, swapHead } from "real-actor/wardrobe";
+import { paintClothes, type RgbColor, swapHead } from "real-actor/wardrobe";
 import * as THREE from "three";
 
 import type { HandSide } from "real-actor/ik";
@@ -168,84 +168,169 @@ interface Civil {
 const bodyScale = (person: THREE.Object3D) => (meshYRange(person, /_body$/)?.[1] ?? 1.6) / 1.6;
 const headTop = (person: THREE.Object3D) => meshYRange(person, /_head$/)?.[1] ?? 1.81;
 
-// Warm skin, including dark and muted tones (the old test missed Business_Female_02's hands).
+// Warm skin test for the neck column (hands and forearms are classified by skin weights in armInfo).
 const warmSkin = ([r, g, b]: RgbColor) => r > 30 && r > g + 6 && g > b + 2 && r - b > 10;
 
-interface Arm {
-  elbow: THREE.Vector3;
-  wrist: THREE.Vector3;
-  tip: THREE.Vector3;
+// Strict skin colour: green well above blue and red not far above green. Rejects red/brown cloth and plaid shirts.
+const skinTexel = ([r, g, b]: RgbColor) => r > g * 1.02 && g > b * 1.15 && r < g * 1.8;
+
+// Rest-pose voxel grid of the body's hand (1) and forearm (2) vertices, classified by skin weights, not colour.
+interface ArmGrid {
+  data: Uint8Array;
+  nx: number;
+  ny: number;
+  nz: number;
+  cell: number;
+  min: THREE.Vector3;
 }
 
-function armSegments(person: THREE.Object3D): Arm[] {
-  person.updateMatrixWorld(true);
-  const arms: Arm[] = [];
-  for (const side of ["Left", "Right"]) {
-    const elbow = person.getObjectByName(`mixamorig${side}ForeArm`)?.getWorldPosition(new THREE.Vector3());
-    const hand = person.getObjectByName(`mixamorig${side}Hand`)?.getWorldPosition(new THREE.Vector3());
-    if (!elbow || !hand) continue;
-    const dir = hand.clone().sub(elbow).normalize();
-    arms.push({ elbow: elbow.clone().addScaledVector(dir, 0.04), wrist: hand.clone().addScaledVector(dir, -0.03), tip: hand.clone().addScaledVector(dir, 0.12) });
+const ARM_CELL = 0.02;
+const ARM_MIN = new THREE.Vector3(-0.75, 0, -0.35);
+const ARM_NX = 75;
+const ARM_NY = 95;
+const ARM_NZ = 35;
+
+// Grow cells of value `from` into 6-neighbours of value `to`, one snapshot per pass so it cannot flood.
+function growCells(data: Uint8Array, from: number, to: number, passes: number) {
+  for (let pass = 0; pass < passes; pass++) {
+    const src = data.slice();
+    for (let z = 1; z < ARM_NZ - 1; z++)
+      for (let y = 1; y < ARM_NY - 1; y++)
+        for (let x = 1; x < ARM_NX - 1; x++) {
+          const i = (z * ARM_NY + y) * ARM_NX + x;
+          if (src[i] !== to) continue;
+          if (src[i - 1] === from || src[i + 1] === from || src[i - ARM_NX] === from || src[i + ARM_NX] === from || src[i - ARM_NX * ARM_NY] === from || src[i + ARM_NX * ARM_NY] === from) data[i] = from;
+        }
   }
-  return arms;
 }
 
-function distToSegment(p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3): number {
-  const ab = b.clone().sub(a);
-  const t = clamp(p.clone().sub(a).dot(ab) / Math.max(1e-9, ab.lengthSq()), 0, 1);
-  return p.distanceTo(a.clone().addScaledVector(ab, t));
-}
-
-// True when the forearm texels have the same colour as the hand texels (rolled sleeves, bare skin) rather than sleeve cloth.
-function bareForearm(person: THREE.Object3D, arms: Arm[]): boolean {
+// Hands (always bare skin) and whether the forearms are bare too (rolled sleeves: forearm texels are skin-coloured).
+function armInfo(person: THREE.Object3D): { grid?: ArmGrid; bare: boolean } {
   const body = (person.getObjectsByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh[]).find((o) => /_body$/.test((o.material as THREE.Material).name));
-  const map = body ? (body.material as THREE.MeshStandardMaterial).map : null;
+  const si = body?.geometry.getAttribute("skinIndex");
+  const sw = body?.geometry.getAttribute("skinWeight");
+  const uv = body?.geometry.getAttribute("uv");
+  if (!body || !si || !sw || !uv) return { bare: false };
+  const bones = body.skeleton.bones;
+  const isHand = bones.map((b) => /Hand/.test(b.name));
+  const isFore = bones.map((b) => /ForeArm$/.test(b.name));
+  const data = new Uint8Array(ARM_NX * ARM_NY * ARM_NZ);
+  person.updateMatrixWorld(true);
+  const toPerson = person.matrixWorld.clone().invert();
+  const v = new THREE.Vector3();
+  const foreVerts: number[] = [];
+  for (let i = 0; i < si.count; i++) {
+    let hw = 0;
+    let fw = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = sw.getComponent(i, k);
+      if (w <= 0) continue;
+      const b = si.getComponent(i, k);
+      if (isHand[b]) hw += w;
+      else if (isFore[b]) fw += w;
+    }
+    if (hw <= 0.5 && fw <= 0.5) continue;
+    body.getVertexPosition(i, v).applyMatrix4(body.matrixWorld).applyMatrix4(toPerson);
+    const ix = Math.floor((v.x - ARM_MIN.x) / ARM_CELL);
+    const iy = Math.floor((v.y - ARM_MIN.y) / ARM_CELL);
+    const iz = Math.floor((v.z - ARM_MIN.z) / ARM_CELL);
+    if (ix < 0 || iy < 0 || iz < 0 || ix >= ARM_NX || iy >= ARM_NY || iz >= ARM_NZ) continue;
+    const idx = (iz * ARM_NY + iy) * ARM_NX + ix;
+    if (hw > 0.5) data[idx] = 1;
+    else {
+      if (data[idx] !== 1) data[idx] = 2;
+      foreVerts.push(i);
+    }
+  }
+  // hand grows 1 cell into the forearm (wrist texels); forearm grows 2 cells into empty space so triangle centres land inside
+  growCells(data, 1, 2, 1);
+  growCells(data, 2, 0, 2);
+  const grid: ArmGrid = { data, nx: ARM_NX, ny: ARM_NY, nz: ARM_NZ, cell: ARM_CELL, min: ARM_MIN };
+  const map = (body.material as THREE.MeshStandardMaterial).map;
   const image = getCanvasDrawableImage(map);
-  if (!body || !map || !image || !arms.length) return false;
+  if (!map || !image || !foreVerts.length) return { grid, bare: false };
   const canvas = document.createElement("canvas");
   canvas.width = image.width;
   canvas.height = image.height;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return false;
+  if (!ctx) return { grid, bare: false };
   ctx.drawImage(image, 0, 0);
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-  const uv = body.geometry.getAttribute("uv");
-  const v = new THREE.Vector3();
-  const handCols: RgbColor[] = [];
-  const foreCols: RgbColor[] = [];
-  for (let i = 0; i < uv.count; i++) {
-    body.getVertexPosition(i, v).applyMatrix4(body.matrixWorld);
-    const isHand = arms.some((a) => distToSegment(v, a.wrist, a.tip) < 0.06);
-    const isFore = !isHand && arms.some((a) => distToSegment(v, a.elbow, a.wrist) < 0.055);
-    if (!isHand && !isFore) continue;
+  const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  let skin = 0;
+  for (const i of foreVerts) {
     const x = Math.min(canvas.width - 1, Math.max(0, Math.floor(uv.getX(i) * canvas.width)));
     const y = Math.min(canvas.height - 1, Math.max(0, Math.floor((map.flipY ? 1 - uv.getY(i) : uv.getY(i)) * canvas.height)));
     const k = (y * canvas.width + x) * 4;
-    (isHand ? handCols : foreCols).push([data[k]!, data[k + 1]!, data[k + 2]!]);
+    if (skinTexel([px[k]!, px[k + 1]!, px[k + 2]!])) skin++;
   }
-  if (!handCols.length || !foreCols.length) return false;
-  const median = (cols: RgbColor[], c: number) => cols.map((x) => x[c]).sort((p, q) => p - q)[cols.length >> 1]!;
-  const d = Math.hypot(median(handCols, 0) - median(foreCols, 0), median(handCols, 1) - median(foreCols, 1), median(handCols, 2) - median(foreCols, 2));
-  return d < 50;
+  return { grid, bare: skin / foreVerts.length > 0.6 };
+}
+
+function armCell(g: ArmGrid, p: THREE.Vector3): number {
+  const ix = Math.floor((p.x - g.min.x) / g.cell);
+  const iy = Math.floor((p.y - g.min.y) / g.cell);
+  const iz = Math.floor((p.z - g.min.z) / g.cell);
+  if (ix < 0 || iy < 0 || iz < 0 || ix >= g.nx || iy >= g.ny || iz >= g.nz) return 0;
+  return g.data[(iz * g.ny + iy) * g.nx + ix]!;
+}
+
+// Median skin colour of the face texture (strict skin predicate, so hair and lips are ignored).
+function faceTone(person: THREE.Object3D): RgbColor | undefined {
+  const head = (person.getObjectsByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh[]).find((o) => /_head$/.test((o.material as THREE.Material).name));
+  const map = head ? (head.material as THREE.MeshStandardMaterial).map : null;
+  const image = getCanvasDrawableImage(map);
+  const uv = head?.geometry.getAttribute("uv");
+  if (!head || !map || !image || !uv) return undefined;
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return undefined;
+  ctx.drawImage(image, 0, 0);
+  const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const cols: RgbColor[] = [];
+  for (let i = 0; i < uv.count; i++) {
+    const x = Math.min(canvas.width - 1, Math.max(0, Math.floor(uv.getX(i) * canvas.width)));
+    const y = Math.min(canvas.height - 1, Math.max(0, Math.floor((map.flipY ? 1 - uv.getY(i) : uv.getY(i)) * canvas.height)));
+    const k = (y * canvas.width + x) * 4;
+    const c: RgbColor = [px[k]!, px[k + 1]!, px[k + 2]!];
+    if (c[0] > 60 && skinTexel(c)) cols.push(c);
+  }
+  if (!cols.length) return undefined;
+  const med = (n: number) => cols.map((c) => c[n]!).sort((a, b) => a - b)[cols.length >> 1]!;
+  return [med(0), med(1), med(2)];
+}
+
+// Repaint the hand texels to the face's skin tone. Replaces real-actor's matchSkinTone, whose warm-skin test counts
+// red and brown cloth as skin, skews the body median and turns hands silver-white.
+function matchHands(person: THREE.Object3D) {
+  const face = faceTone(person);
+  const { grid } = armInfo(person);
+  if (!face || !grid) return;
+  const tint: RgbColor = [face[0] / 255, face[1] / 255, face[2] / 255];
+  paintClothes(person, (p, rgb) => {
+    const arm = armCell(grid, p);
+    // hands always; forearms only where the texel is bare skin, so sleeves are left for the outfit paint
+    if (arm === 1 || (arm === 2 && skinTexel(rgb))) return tone(tint, clamp(0.55 + lum(rgb) / 150, 0.6, 1.25));
+    return null;
+  });
 }
 
 // Recolours a civilian outfit by body region: arms and torso above the waist are the top, legs below are the bottom.
-// Hands and bare forearms are found from the arm bones, not from colour, so dark skin is never dyed with the top.
+// Hands and bare forearms are found from the body's skin weights, not from colour, so dark skin is never dyed with the top.
 function civilian(person: THREE.Object3D, o: Civil = {}) {
   const seed = o.seed ?? 0;
   const wearAmt = o.wear ?? 0.1;
   const dirt = o.dirt ?? 0;
   const s = bodyScale(person);
-  const arms = armSegments(person);
-  const bare = bareForearm(person, arms);
-  const inHand = (p: THREE.Vector3) => arms.some((a) => distToSegment(p, a.wrist, a.tip) < 0.042);
-  const inForearm = (p: THREE.Vector3) => arms.some((a) => distToSegment(p, a.elbow, a.wrist) < 0.055);
+  const { grid, bare } = armInfo(person);
   paintClothes(person, (p, rgb) => {
     const ax = Math.abs(p.x);
     const l = lum(rgb);
     if (p.y < 0.115 * s) return o.shoes ? tone(o.shoes, clamp(0.6 + l / 180, 0.6, 1.3)) : null;
-    if (inHand(p)) return null;
-    if (bare && inForearm(p)) return null;
+    const arm = grid ? armCell(grid, p) : 0;
+    if (arm === 1) return null;
+    if (arm === 2 && bare) return null;
     // neck column only, so a warm fur collar or scarf is still recoloured
     if (warmSkin(rgb) && p.y > 1.42 * s && ax < 0.07 * s && Math.abs(p.z) < 0.07 * s) return null;
     const isTop = p.y > 1.0 * s || ax > 0.27 * s;
@@ -618,7 +703,7 @@ export async function makePerson(name: RoleName, size = 1024): Promise<Performer
   if (role.head) {
     swapHead(person, await castPerson(worldUrl(`cast/${role.head}.glb`), look));
     fixSwappedHair(person);
-    if (!role.ownHands) matchSkinTone(person);
+    if (!role.ownHands) matchHands(person);
   }
   const drop = new Set<string>(role.without ?? []);
   if (role.hair === false) drop.add("opacity");
