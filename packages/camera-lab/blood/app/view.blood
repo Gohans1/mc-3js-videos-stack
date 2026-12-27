@@ -42,7 +42,6 @@ priv struct Palette {
     scrim: ui.StyleId
     guide_frame: ui.StyleId
     guide_safe: ui.StyleId
-    loading_thumb: ui.StyleId
     loading_scrim: ui.StyleId
     loading_badge: ui.StyleId
     hud_badge: ui.StyleId
@@ -141,7 +140,6 @@ priv fn palette(mut v: ui.View<Msg>) -> Palette {
         scrim: v.style(ui.Style { bg: .Some(rgb(0x08080A, 0.45)) })
         guide_frame: v.style(ui.Style { border_w: 1.0, border: .Some(rgb(0xFFFCF0, 0.34)), radius: 2.0 })
         guide_safe: v.style(ui.Style { border_w: 1.0, border: .Some(rgb(0x45B8AD, 0.55)), radius: 2.0 })
-        loading_thumb: v.style(ui.Style { opacity: 0.35 })
         loading_scrim: v.style(ui.Style { bg: .Some(rgb(0x0B0B0C, 0.72)) })
         loading_badge: v.style(ui.Style { bg: .Some(rgb(0x121214, 0.92)), color: .Some(text), radius: 10.0, border_w: 1.0, border: .Some(border_strong), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), text_align: .Some(.Center), shadow_blur: 32.0, shadow_dy: 12.0, shadow_alpha: 0.55 })
         hud_badge: v.style(ui.Style { bg: .Some(rgb(0x1A1A1D, 0.82)), color: .Some(text), radius: 6.0, border_w: 1.0, border: .Some(border), font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD), pad: ui.Insets.xy(8.0, 3.0) })
@@ -650,62 +648,73 @@ priv fn top_bar(s: Model, mut v: ui.View<Msg>, look: Palette) {
     })
 }
 
+priv fn camera_guides(s: Model, mut v: ui.View<Msg>, look: Palette) {
+            let has_thirds = false
+            let has_center = false
+            let has_horizon = false
+            let has_safe = false
+            for g in s.state.guides {
+                if g == "thirds" { has_thirds = true }
+                if g == "center" { has_center = true }
+                if g == "horizon" { has_horizon = true }
+                if g == "safe" { has_safe = true }
+            }
+            if has_thirds {
+                v.row("thirds_v", ui.Box { w: .Fill, h: .Fill, justify: .Center }, |mut v| {
+                    v.rect("v1", ui.Box { w: .Fixed(1.0), h: .Fill, style: look.guide })
+                    v.spacer("gap", .Fill, .Fixed(1.0))
+                    v.rect("v2", ui.Box { w: .Fixed(1.0), h: .Fill, style: look.guide })
+                })
+                v.col("thirds_h", ui.Box { w: .Fill, h: .Fill, justify: .Center }, |mut v| {
+                    v.rect("h1", ui.Box { w: .Fill, h: .Fixed(1.0), style: look.guide })
+                    v.spacer("gap", .Fill, .Fixed(1.0))
+                    v.rect("h2", ui.Box { w: .Fill, h: .Fixed(1.0), style: look.guide })
+                })
+            }
+            if has_safe {
+                v.stack("safe", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(28.0) }, |mut v| {
+                    v.stack("safe_outer", ui.Box { w: .Fill, h: .Fill, style: look.guide_frame }, |mut v| {
+                        v.stack("safe_inner", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(12.0) }, |mut v| {
+                            v.rect("frame", ui.Box { w: .Fill, h: .Fill, style: look.guide_safe })
+                        })
+                    })
+                })
+            }
+            if has_center {
+                v.row("center_h", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }, |mut v| {
+                    v.rect("h", ui.Box { w: .Fixed(20.0), h: .Fixed(2.0), style: look.guide_strong })
+                })
+                v.col("center_v", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }, |mut v| {
+                    v.rect("v", ui.Box { w: .Fixed(2.0), h: .Fixed(20.0), style: look.guide_strong })
+                })
+            }
+            if has_horizon {
+                let roll = s.telemetry.roll_deg
+                let level = std.f64.abs(roll) < 0.5
+                let bar_style = v.style(ui.Style { rotation: (-roll).to_f32(), anchor_x: 0.5, anchor_y: 0.5 })
+                let deg = if roll >= 0.0 { "+${fixed(roll, 1)}°" } else { "${fixed(roll, 1)}°" }
+                v.col("horizon", ui.Box { w: .Fill, h: .Fill, justify: .Center, align: .Center }, |mut v| {
+                    v.row("bar", ui.Box { w: .Fixed(128.0), h: .Fixed(18.0), align: .Center, justify: .Center, gap: 6.0, style: bar_style }, |mut v| {
+                        v.rect("line_l", ui.Box { w: .Fixed(36.0), h: .Fixed(2.0), style: if level { look.guide_strong } else { look.guide } })
+                        v.text_box("deg", deg, .Fixed(40.0), .Fixed(16.0), if level { look.horizon_text } else { look.horizon_text_off })
+                        v.rect("line_r", ui.Box { w: .Fixed(36.0), h: .Fixed(2.0), style: if level { look.guide_strong } else { look.guide } })
+                    })
+                })
+            }
+}
+
 priv fn stage(s: Model, mut v: ui.View<Msg>, look: Palette) {
     v.stack("stage", ui.Box { w: .Fill, h: .Fill }, |mut v| {
         if s.state.domain == "camera" {
             let show_guides = s.state.view_mode != "director"
             if show_guides {
-                let has_thirds = false
-                let has_center = false
-                let has_horizon = false
-                let has_safe = false
-                for g in s.state.guides {
-                    if g == "thirds" { has_thirds = true }
-                    if g == "center" { has_center = true }
-                    if g == "horizon" { has_horizon = true }
-                    if g == "safe" { has_safe = true }
-                }
-                if has_thirds {
-                    v.row("thirds_v", ui.Box { w: .Fill, h: .Fill, justify: .Center }, |mut v| {
-                        v.rect("v1", ui.Box { w: .Fixed(1.0), h: .Fill, style: look.guide })
-                        v.spacer("gap", .Fill, .Fixed(1.0))
-                        v.rect("v2", ui.Box { w: .Fixed(1.0), h: .Fill, style: look.guide })
+                if s.state.view_mode == "split" || s.state.compare_enabled {
+                    v.row("guides_row", ui.Box { w: .Fill, h: .Fill }, |mut v| {
+                        v.stack("guides_a", ui.Box { w: .Fill, h: .Fill }, |mut v| { camera_guides(s, mut v, look) })
+                        v.spacer("guides_b", .Fill, .Fill)
                     })
-                    v.col("thirds_h", ui.Box { w: .Fill, h: .Fill, justify: .Center }, |mut v| {
-                        v.rect("h1", ui.Box { w: .Fill, h: .Fixed(1.0), style: look.guide })
-                        v.spacer("gap", .Fill, .Fixed(1.0))
-                        v.rect("h2", ui.Box { w: .Fill, h: .Fixed(1.0), style: look.guide })
-                    })
-                }
-                if has_safe {
-                    v.stack("safe", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(28.0) }, |mut v| {
-                        v.stack("safe_outer", ui.Box { w: .Fill, h: .Fill, style: look.guide_frame }, |mut v| {
-                            v.stack("safe_inner", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(12.0) }, |mut v| {
-                                v.rect("frame", ui.Box { w: .Fill, h: .Fill, style: look.guide_safe })
-                            })
-                        })
-                    })
-                }
-                if has_center {
-                    v.row("center_h", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }, |mut v| {
-                        v.rect("h", ui.Box { w: .Fixed(20.0), h: .Fixed(2.0), style: look.guide_strong })
-                    })
-                    v.col("center_v", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }, |mut v| {
-                        v.rect("v", ui.Box { w: .Fixed(2.0), h: .Fixed(20.0), style: look.guide_strong })
-                    })
-                }
-                if has_horizon {
-                    let roll = s.telemetry.roll_deg
-                    let level = std.f64.abs(roll) < 0.5
-                    let bar_style = v.style(ui.Style { rotation: (-roll).to_f32(), anchor_x: 0.5, anchor_y: 0.5 })
-                    let deg = if roll >= 0.0 { "+${fixed(roll, 1)}°" } else { "${fixed(roll, 1)}°" }
-                    v.col("horizon", ui.Box { w: .Fill, h: .Fill, justify: .Center, align: .Center }, |mut v| {
-                        v.row("bar", ui.Box { w: .Fixed(128.0), h: .Fixed(18.0), align: .Center, justify: .Center, gap: 6.0, style: bar_style }, |mut v| {
-                            v.rect("line_l", ui.Box { w: .Fixed(36.0), h: .Fixed(2.0), style: if level { look.guide_strong } else { look.guide } })
-                            v.text_box("deg", deg, .Fixed(40.0), .Fixed(16.0), if level { look.horizon_text } else { look.horizon_text_off })
-                            v.rect("line_r", ui.Box { w: .Fixed(36.0), h: .Fixed(2.0), style: if level { look.guide_strong } else { look.guide } })
-                        })
-                    })
+                } else {
+                    camera_guides(s, mut v, look)
                 }
             }
             let compare = s.state.compare_enabled
@@ -792,9 +801,7 @@ priv fn stage(s: Model, mut v: ui.View<Msg>, look: Palette) {
                 error = a.error.clone() ?? ""
             }
             if loading {
-                let slot = SLOT_ASSETS + asset_index(s, s.state.asset_id)
                 v.stack("loading_overlay", ui.Box { w: .Fill, h: .Fill, style: look.loading_scrim }, |mut v| {
-                    v.surface_styled("loading_thumb", slot, .Fill, .Fill, look.loading_thumb)
                     v.row("loading_center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }, |mut v| {
                         v.text_box("loading", "Loading ${label}…", .Fixed(220.0), .Fixed(36.0), look.loading_badge)
                     })
@@ -831,11 +838,12 @@ priv fn scrub_bar(s: Model, mut v: ui.View<Msg>, look: Palette) {
         return
     }
     let dur = std.num.max(0.1, scrub_duration(s))
+    let t = if s.state.playing && s.telemetry.domain == s.state.domain { s.telemetry.t } else { s.state.t }
     let slider_w = std.num.max(120.0, w - 260.0)
     v.row("scrub", ui.Box { h: .Fixed(48.0), align: .Center, gap: 10.0, pad: ui.Insets.xy(12.0, 0.0), style: look.chrome }, |mut v| {
         icon_button(mut v, look, "play", if s.state.playing { "⏸" } else { "▶" }, "Play or Pause", .Fixed(32.0), 32.0, look.button, .TogglePlay)
-        ui.kit.slider(mut v, "scrub_slider", "Timeline Scrubber", (s.state.t * 1000.0).to_f32(), ui.kit.SliderSpec { min: 0.0, max: 1000.0, step: 1.0, width: slider_w }, ui.tokens.Theme.Dark, |val| .Seek(val.to_f64() / 1000.0))
-        v.text_box("time", "${fixed(s.state.t * dur, 2)}s / ${fixed(dur, 1)}s", .Fixed(96.0), .Fixed(18.0), look.mono)
+        ui.kit.slider(mut v, "scrub_slider", "Timeline Scrubber", (t * 1000.0).to_f32(), ui.kit.SliderSpec { min: 0.0, max: 1000.0, step: 1.0, width: slider_w }, ui.tokens.Theme.Dark, |val| .Seek(val.to_f64() / 1000.0))
+        v.text_box("time", "${fixed(t * dur, 2)}s / ${fixed(dur, 1)}s", .Fixed(96.0), .Fixed(18.0), look.mono)
         icon_button(mut v, look, "rate", "${js.number(s.state.playback_rate)}×", "Playback Rate", .Fixed(56.0), 32.0, look.button, .CycleRate)
     })
 }

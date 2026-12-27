@@ -108,7 +108,11 @@ pub fn resolve_initial_sky_state(preset: Option<str>, az: Option<f64>, el: Optio
             exposure: if has_exp { clamp_exposure(exp ?? base.exposure) } else { base.exposure }
         }
     }
-    let base = stored ?? default_sky_state_for_preset(DEFAULT_SKY_PRESET)
+    let base = if stored is .Some(s) {
+        resolve_sky_state(.Some(s.sky_preset.clone()), .Some(s.sun_azimuth), .Some(s.sun_elevation), .Some(s.exposure))
+    } else {
+        default_sky_state_for_preset(DEFAULT_SKY_PRESET)
+    }
     SkyState {
         sky_preset: base.sky_preset
         sun_azimuth: if has_az { normalize_sun_azimuth(az ?? base.sun_azimuth) } else { base.sun_azimuth }
@@ -178,7 +182,7 @@ pub fn default_state(presets: PresetsManifest, hash: HashState, stored_sky: Opti
         asset_cutaway: hash.asset_cutaway ?? true
         asset_loading: false
         fly_speed: 10.89
-        move_mode: "creative"
+        move_mode: "spectator"
         sky_preset: sky.sky_preset
         sun_azimuth: sky.sun_azimuth
         sun_elevation: sky.sun_elevation

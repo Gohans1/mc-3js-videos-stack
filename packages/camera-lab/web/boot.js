@@ -1,6 +1,6 @@
 import { start } from './host.js'
 import { EV } from './abi.js'
-import { createCameraLabEngine } from './engine.js'
+import { createCameraLabEngine, serializeSkyManifest } from './engine.js'
 import { createPortals } from './portals.js'
 import { createBridge } from './bridge.js'
 
@@ -351,7 +351,7 @@ function scheduleTelemetry() {
   telemetryTimer = setTimeout(() => {
     telemetryTimer = null
     if (engine) push({ Telemetry: { telemetry: engine.getTelemetry() } })
-  }, 80)
+  }, 50)
 }
 
 function ndcFromLayout(localX, localY, cssWidth, cssHeight, layout, compareEnabled, viewMode) {
@@ -474,11 +474,15 @@ function readStoredSky() {
     if (!raw) return null
     const parsed = JSON.parse(raw)
     if (!parsed || typeof parsed !== 'object') return null
+    const manifest = serializeSkyManifest()
+    const preset = manifest.presets.find(p => p.id === parsed.skyPreset)
+    const base = preset ?? manifest.presets.find(p => p.id === manifest.defaultPreset) ?? manifest.presets[0]
+    if (!base) return null
     return {
-      skyPreset: typeof parsed.skyPreset === 'string' ? parsed.skyPreset : 'morning',
-      sunAzimuth: Number.isFinite(parsed.sunAzimuth) ? parsed.sunAzimuth : 42,
-      sunElevation: Number.isFinite(parsed.sunElevation) ? parsed.sunElevation : 38,
-      exposure: Number.isFinite(parsed.exposure) ? parsed.exposure : 1.08,
+      skyPreset: base.id,
+      sunAzimuth: Number.isFinite(parsed.sunAzimuth) ? parsed.sunAzimuth : base.sunAzimuth,
+      sunElevation: Number.isFinite(parsed.sunElevation) ? parsed.sunElevation : base.sunElevation,
+      exposure: Number.isFinite(parsed.exposure) ? parsed.exposure : base.exposure,
     }
   } catch {
     return null
@@ -562,6 +566,7 @@ async function main() {
       sidebar_collapsed: readSidebarCollapsed(),
     },
   })
+  pushState(engine.getState())
 
   addEventListener('hashchange', () => {
     push({ Hash: { raw: location.hash } })
