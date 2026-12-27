@@ -42,6 +42,8 @@ pub struct Pen {
     pub live: Option<ink.Mark> = .None
 }
 
+pub fn Pen.new() -> ink.Pen { Pen {} }
+
 /// What the app does after a pointer moved.
 @derive(Eq, Show)
 pub enum Did {

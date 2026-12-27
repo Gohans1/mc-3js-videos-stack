@@ -40,6 +40,9 @@ pub struct Sheet {
     priv taken: Vec<Taken> = []
 }
 
+/// An empty one.
+pub fn Sheet.new(width: f64, height: f64, now: f64, colors: ink.Colors) -> ink.Sheet { Sheet { width, height, now, colors: colors.clone() } }
+
 /// How long a mark that is over stays to be seen, in seconds of the film.
 pub const FADE: f64 = 3.0
 

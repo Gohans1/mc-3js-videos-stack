@@ -49,6 +49,25 @@ pub fn Sides.at(s: ink.Sides, p: ink.Point) -> str {
     "Compare video"
 }
 
+/// Width and height of `9:16`; of what is no ratio, those of a wide film.
+pub fn sides_of(ratio: str) -> (f64, f64) {
+    let sides = [std.num.parse_f64(part) ?? 0.0 for part in ratio.split(":")]
+    if sides.len() == 2 && sides[0] > 0.0 && sides[1] > 0.0 { (sides[0], sides[1]) } else { (16.0, 9.0) }
+}
+
+/// Which way two pictures are put side by side when nothing says so: tall ones beside each other.
+pub fn usual_layout(category: str, ratio: str) -> str {
+    let (w, h) = sides_of(ratio)
+    if category != "compare" { "single" } else if h >= w { "hstack" } else { "vstack" }
+}
+
+/// The layout two pictures of the film's ratio must have to fill `width` by `height`.
+pub fn layout_of(category: str, ratio: str, width: f64, height: f64) -> str {
+    if category != "compare" { return "single" }
+    let (w, h) = sides_of(ratio)
+    if width / height / (w / h) >= 1.0 { "hstack" } else { "vstack" }
+}
+
 priv fn point(v: std.json.Value) -> Option<ink.Point> {
     let at = numbers(v)
     if at.len() < 2 { .None } else { .Some(Point { x: at[0], y: at[1] }) }
