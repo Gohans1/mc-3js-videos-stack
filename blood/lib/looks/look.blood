@@ -1,0 +1,193 @@
+/// The look of each half second of a video.
+///
+/// Of a pair of pictures, corners are followed from one to the next and one motion is fitted to them. What stands still while the
+/// rest moves (captions) is left out; when less than half the picture changes, the still background decides alone, and what moves
+/// in front of it is the subject. Estimates: a foreground that fills the picture reads as the camera, and a plain sky has no
+/// edges to read blur on.
+namespace looks
+
+pub const BIN: f64 = 0.5
+/// Every second picture is read.
+const STEP: u64 = 2
+const LONG_SIDE: f64 = 360.0
+const FOCUS_SIDE: f64 = 720.0
+/// Pictures over which a pixel that does not change counts as still.
+const STILL: u64 = 8
+/// The least share of corners that must agree on the camera, and of the picture they must span.
+const AGREE: f64 = 0.5
+const SPAN: f64 = 0.2
+
+/// What a half second adds up to.
+struct Bin {
+    t: f64
+    frames: f64 = 0.0
+    tried: f64 = 0.0
+    pairs: f64 = 0.0
+    camera: tracking.Point = tracking.Point { x: 0.0, y: 0.0 }
+    log_zoom: f64 = 0.0
+    turn: f64 = 0.0
+    subject: tracking.Point = tracking.Point { x: 0.0, y: 0.0 }
+    share: f64 = 0.0
+    light: Light = Light { l: 0.0, a: 0.0, b: 0.0 }
+    focus: Option<Focus> = .None
+}
+
+/// A video that cannot be looked at, in words for the user.
+pub struct Unseen { why: str }
+
+priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let out = std.json.object()
+    for (key, value) in members { out.push(key, value.clone()) }
+    out.finish()
+}
+
+priv fn rounded(x: f64, places: u64) -> std.json.Value { py.real(py.round(x, places)) }
+
+priv fn Bin.row(b: Bin) -> std.json.Value {
+    if b.frames == 0.0 { return .Null }
+    let is_followed = b.tried > 0.0 && b.pairs * 2.0 >= b.tried
+    object([
+        ("t", py.real(b.t)), ("frames", py.int(b.frames.to_i64())), ("pairs", py.int(b.pairs.to_i64())), ("tried", py.int(b.tried.to_i64()))
+        ("camera", if is_followed { object([("dx", rounded(b.camera.x, 5)), ("dy", rounded(b.camera.y, 5)), ("zoom", rounded(b.log_zoom.exp(), 5)), ("turn", rounded(b.turn, 3))]) } else { .Null })
+        ("subject", if is_followed { object([("dx", rounded(b.subject.x, 5)), ("dy", rounded(b.subject.y, 5)), ("share", rounded(b.share / b.pairs, 4))]) } else { .Null })
+        ("light", object([("L", rounded(b.light.l / b.frames, 2)), ("a", rounded(b.light.a / b.frames, 2)), ("b", rounded(b.light.b / b.frames, 2))]))
+        ("focus", if b.focus is .Some(f) { object([("centre", py.real(f.centre)), ("top", py.real(f.top))]) } else { .Null })
+    ])
+}
+
+/// The pictures a pair is judged by.
+priv struct Eye { width: u64, height: u64, recent: Vec<Vec<u8>>, window: tracking.Window, before: Option<tracking.Frame> }
+
+priv fn Eye.of(width: u64, height: u64) -> Eye { Eye { width, height, recent: [], window: tracking.Window.of(width * height), before: .None } }
+
+/// The camera's motion as the corners in the open pixels show it.
+priv fn Eye.camera(e: Eye, a: tracking.Frame, b: tracking.Frame, open: [bool]) -> Option<tracking.Fit> {
+    let pairs = tracking.follow_corners(a, b, tracking.mask(open, e.width, e.height), 4) ?? return .None
+    let fit = tracking.fit(pairs) ?? return .None
+    if fit.share() < AGREE { return .None }
+    let (left, top, right, bottom): (f64, f64, f64, f64) = (1e9, 1e9, -1e9, -1e9)
+    for i in 0..fit.pairs.len() {
+        if !fit.agrees[i] { continue }
+        let p = fit.pairs[i].from
+        left = std.num.min(left, p.x)
+        right = std.num.max(right, p.x)
+        top = std.num.min(top, p.y)
+        bottom = std.num.max(bottom, p.y)
+    }
+    if (right - left) / e.width.to_f64() * ((bottom - top) / e.height.to_f64()) < SPAN { return .None }
+    .Some(fit)
+}
+
+/// Adds the motion from the picture before to `now`, the newest of `recent`.
+priv fn Eye.pair(e: Eye, a: tracking.Frame, b: tracking.Frame, mut bin: Bin) {
+    bin.tried += 1.0
+    let n = e.recent.len()
+    if is_cut(e.recent[n - 2], e.recent[n - 1]) { return }
+    let moving = e.window.moving()
+    let changes = tracking.share_of(moving)
+    let still: Vec<bool> = [!m for m in moving]
+    let behind: Option<tracking.Fit> = if changes < 0.5 { e.camera(a, b, still) } else { .None }
+    let is_behind = behind.is_some()
+    if !is_behind && changes >= 0.02 { behind = e.camera(a, b, moving) }
+    let .Some(fit) = behind else { return }
+    let m = fit.motion
+    let shift = m.shift(e.width, e.height)
+    bin.camera = tracking.Point { x: bin.camera.x + shift.x, y: bin.camera.y + shift.y }
+    bin.log_zoom += m.zoom().ln()
+    bin.turn += m.turn()
+    bin.pairs += 1.0
+    let (pairs, tracked) = (fit.pairs.clone(), fit.pairs.len())
+    if is_behind {
+        if changes < 0.02 { return }
+        pairs = tracking.follow_corners(a, b, tracking.mask(moving, e.width, e.height)) ?? return
+        tracked += pairs.len()
+    }
+    // What travels, and not with the camera.
+    let (own, dx, dy): (f64, f64, f64) = (0.0, 0.0, 0.0)
+    for p in pairs {
+        if tracking.far(m.of(p.from), p.to) < 1.0 || tracking.far(p.from, p.to) < 1.0 { continue }
+        own += 1.0
+        dx += p.to.x - p.from.x
+        dy += p.to.y - p.from.y
+    }
+    bin.share += own / tracked.to_f64()
+    if own >= 4.0 { bin.subject = tracking.Point { x: bin.subject.x + dx / own / e.width.to_f64(), y: bin.subject.y + dy / own / e.height.to_f64() } }
+}
+
+/// Takes the next grey picture in.
+priv fn Eye.see(mut e: Eye, grey: Vec<u8>, mut bin: Bin) {
+    let now = tracking.frame(grey, e.width, e.height)
+    e.window.add(grey)
+    e.recent.push(grey.clone())
+    if e.recent.len() > STILL { if e.recent.try_remove(0) is .Some(old) { e.window.drop(old) } }
+    if e.before is .Some(before) { e.pair(before, now, mut bin) }
+    e.before = .Some(now)
+}
+
+/// `{fps, bin, bins}`: one bin per half second, `null` when no picture was read in it.
+pub fn look(source: str) -> std.json.Value needs { std.sys.Clock, std.sys.Process } fails { Unseen } {
+    let reel = try { ffmpeg.reel(source)? } catch { ffmpeg.NoFacts { why } => fail Unseen { why }, f => fail Unseen { why: f.last_line(f.text()) } }
+    let long = std.num.max(reel.width, reel.height).to_f64()
+    let (wide, high) = if long > FOCUS_SIDE { fitted(reel.width, reel.height, FOCUS_SIDE) } else { (reel.width, reel.height) }
+    let (w, h) = fitted(reel.width, reel.height, LONG_SIDE)
+    let bins: Vec<Bin> = []
+    let eye = Eye.of(w, h)
+    let words: Vec<str> = ["-vf", "select=not(mod(n\\,$STEP)),scale=$wide:$high:flags=area:in_color_matrix=bt601,format=rgb24", "-pix_fmt", "rgb24"]
+    let child = ffmpeg.play(source, reel, 0, .None, words) catch { std.sys.IoError { kind, .. } => fail Unseen { why: "cannot run ffmpeg: ${kind.message()}" } }
+    let held = std.bytes.Bytes.new()
+    let count: u64 = 0
+    while (ffmpeg.picture(mut child, mut held, wide * high * 3) ?? .None) is .Some(data) {
+        let k = ((count * STEP).to_f64() / reel.fps / BIN + 1e-9).to_u64()
+        count += 1
+        while bins.len() <= k { bins.push(Bin { t: py.round(bins.len().to_f64() * BIN, 3) }) }
+        let picture = Picture { width: wide, height: high, channels: 3, data }
+        let small = picture.smaller(w, h)
+        let light = small.light()
+        if bins[k].frames == 0.0 { bins[k].focus = focus(picture.grey(), wide, high) }
+        bins[k].frames += 1.0
+        bins[k].light = Light { l: bins[k].light.l + light.l, a: bins[k].light.a + light.a, b: bins[k].light.b + light.b }
+        eye.see(small.grey(), mut bins[k])
+    }
+    let done = child.close() catch { std.sys.IoError { kind, .. } => fail Unseen { why: "ffmpeg: ${kind.message()}" } }
+    if !(done.status is .Code { code: 0 }) && count == 0 { fail Unseen { why: done.stderr.trim().clone() } }
+    if count < 2 { fail Unseen { why: "fewer than ${STEP + 1} frames in the video" } }
+    let rows = [b.row() for b in bins]
+    object([("fps", py.real(reel.fps)), ("bin", py.real(BIN)), ("bins", js.json.array(rows))])
+}
+
+/// A picture made of random greys, always the same for the same seed.
+priv fn noise(seed: u64, count: u64, low: u64, high: u64) -> Vec<u8> {
+    let rng = std.rand.seeded(seed)
+    [(low + rng.below(high - low)).to_u8() for _ in 0..count]
+}
+
+test "a pan is seen behind a caption that stands still" {
+    let plate: Vec<f32> = [v.to_f32() for v in noise(41, 600 * 202, 0, 256)]
+    let smooth = plate
+    let (bin, eye) = (Bin { t: 0.0 }, Eye.of(360, 202))
+    for i in 0..30 {
+        let grey: Vec<u8> = Vec.with_capacity(360 * 202)
+        for y in 0..202 { for x in 0..360 {
+            // Bars stand in for the letters of a caption.
+            let is_letter = y >= 150 && y < 184 && x >= 8 && x < 300 && (x / 5 % 3 == 0 || (y > 164 && y < 168))
+            grey.push(if is_letter { 245 } else { smooth[y * 600 + x + 3 * i].to_u8() })
+        } }
+        bin.frames += 1.0
+        eye.see(grey, mut bin)
+    }
+    assert bin.pairs * 2.0 >= bin.tried && (bin.camera.x + 87.0 / 360.0).abs() < 0.05
+}
+
+test "a subject that crosses a still background keeps its own direction" {
+    let (back, front) = (noise(7, 360 * 202, 117, 134), noise(8, 68 * 68, 30, 220))
+    for step in [3i64, -3i64] {
+        let (bin, eye) = (Bin { t: 0.0 }, Eye.of(360, 202))
+        for i in 0..45 {
+            let left: i64 = (if step > 0 { 30 } else { 230 }) + step * i.to_i64()
+            let grey = back.clone()
+            for y in 0..68 { for x in 0..68 { grey[(54 + y) * 360 + left.to_u64() + x] = front[y * 68 + x] } }
+            eye.see(grey, mut bin)
+        }
+        assert bin.pairs * 2.0 >= bin.tried && bin.camera.x.abs() < 0.02 && bin.subject.x * step.to_f64() > 0.5
+    }
+}

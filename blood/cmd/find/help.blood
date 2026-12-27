@@ -1,0 +1,111 @@
+/// What `--help` prints.
+namespace find
+
+const HELP: str = """
+    Usage: bun run find <words> [options]     (works from a film folder too, and then also searches the film's own sounds)
+           bun run find --show <id[,id]>      files/licence, settings, and timeline placement or source adaptation
+
+    Finds what a film can name: vault sounds, mocap clips, reusable real-film acting beats, native/imported transitions, effects, stickers, templates,
+    camera anims and curves, text and shape voices, fonts, adjust sliders, beat effects, and camera eases.
+    One line per hit: kind/category  id-to-write  length  title —
+    description  [source], then where that id goes in the film's src/timeline and what to try next.
+
+    Options:
+      --kind <k[,k]>   sfx, bgm, mc (Minecraft) or sound (all three); mocap; transition anim text shape font adjust look lens shake velocity ease vfx; asset (editable source);
+                       beat: reusable real-film acting beats (real-actor/beats); --show prints Mixamo IDs, paired set, and snippet
+                       prop (opt-in; alias object, 3d): film-props, film-worlds, Global and this film's own props, each with /<category-or-scope> (prop/global)
+                       transition, text, look/filter and shape/sticker include native and imported visuals;
+                       effect and template select imported visuals (asset/<category> also works)
+                       each with /<category>, the studio's groups: --kind sfx/typing, mc/horror, transition/wipe, text/pop
+                       (a word of the group is enough, and plain names work: music is bgm, titles is text, camera is anim;
+                       the output says how a loose one was read). --kind <kind> alone: its groups with counts, then
+                       every entry when 60 or fewer; --kind <kind>/<category>: that group, and the words its entries are
+                       named by when it is long
+      --source <s[,s]> where it comes from: minecraft and each mod pack by name (alexs-caves, dusty-decorations ...), global, this-film,
+                       film-props, film-worlds, earshot, mixkit, mixamo, openfilm, film-stage or film-kit, or one preset file;
+                       builtin is film-stage
+      --group <name>   one native category or imported visual group (e.g. Basic, fade, ambience); alone lists groups
+      --offset <N>     skip N entries in offline lists or word results; start at 0 and combine with -n
+      --origin <o>     sfx and bgm: real (recordings), synth (made in code), unknown (unverified origin)
+      --edition <e>    Minecraft sounds: vanilla (the game itself) or modded (mod packs)
+      --license <l>    sounds: free (nothing), credit (CC BY), claim (Content ID), minecraft, mod; or a word of a licence's own name: --license mit, --license lgpl
+      --dur <min-max>  length in seconds, sounds and mocap clips: --dur 0-1 a short hit, --dur 120-600 a long track
+      --fav [list]     only what the creator starred (the studio's star; rows tagged starred): the default list, or a named
+                       one (--fav horror). Lists live in favorites/<list>.json, for every film; an answer names the others.
+                       When the creator says "use my favourites", add --fav to every search. --favorites, --starred work too
+      --kit [cat]      only approved Core Sound Kit sounds (sound-kit/core.json; rows tagged kit:<cat>): all categories or one
+                       (bgm, whoosh, pop-ui, impact, riser, ambience, foley-core, comedy-glitch). Manage with bun run sound:kit or Studio's Audio Core Kit sidebar
+      --min-rating <N> only sounds rated at least N stars (0-5) by the creator in sound-kit/core.json; creator notes and ratings
+                       are always shown on sound rows and --show
+      --include-banned include sounds marked ban in sound-kit/core.json (excluded from normal sound searches by default)
+      --star <id[,id]> star for the creator, when asked (--unstar takes it off); into a named list: --star boom --fav horror
+                       (a new name makes the list). An id in several kinds needs --kind
+      Any filter without a value lists its values with counts: bun run find --source lists every source and mod pack.
+      Other names work and the output says how they were read: --licence, --type/--category (--kind), --pack/--mod
+      (--source), --length/--duration (--dur), --limit (-n); values too: --origin recorded, --edition mods, --license cc-by
+      -n <N>           hits per block (default 12, at most 200); BM25 and OpenFilm semantic have independent limits
+      --offline        no OpenFilm requests: use its saved responses (24 h cache), else show BM25 with a cache-miss note
+      --json           ordinary search schemaVersion 2: {mode,query,notes,keyword:{results},semantic:{scope,categories,results}}
+                       keyword results are full records. A semantic hit with alsoKeyword:true has only key/rank/similarity;
+                       find its full record in keyword.results by key. Other semantic hits include their full records.
+                       The two blocks keep independent ranks. Similarity is not confidence; --semantic below keeps its old schema.
+      --jev            rank by meaning with Jev, a small AI judge that reads any language: 1-3 s, under $$0.01 a search. With
+                       --kind it reads every entry of those kinds; without, it only reorders the word matches. Up to 12 shown hits
+                       get "fits" 0-1, Jev's own yes that it is what you asked for. Rows without fits are unchecked.
+                       The next: line then says
+                       FOUND (use the first), UNSURE (--show it first) or NOT IN THE VAULT (do not use them: make it)
+      --semantic       hybrid local vectors + keywords; requires a prepared assets:semantic index. Cached queries
+                       are offline; --yes permits a query API call. Failure falls back to keywords.
+                       --db PATH and --dimensions 768|1536|3072 select a compatible index. Each audio take is separate.
+                       --provider gemini (default), auto (Gemini alias) or explicitly openrouter. No failover.
+                       MC_SEMANTIC_DB selects the shared index; live queries share its configured daily request budget.
+                       --json returns {mode,query,notes,results}, including semantic input type and source chunk seconds;
+                       keyword fallback stays JSON. Vector score is similarity, not confidence; inspect/listen before use.
+                       Keeps kind/source/origin/edition/license/dur/fav filters; body filters and --jev are separate calls.
+      --show <id>      the entry in full (ids are the second column; any take of a family); --kind/--source disambiguate
+                       usable assets include the full recipe, source, exampleProps, units and asset use command
+                       canonical recipe IDs (text/in/fade, openfilm:effects/snow, sound/<name>) also work
+      mocap by body:   --from <posture> (at its start) --to <posture> (at its end) --has <posture> (anywhere in it)
+                       --still (stays within 0.3 m) | --moves, --loop, --energy 10-40 (deg/s: idle ~10, walk ~30,
+                       jump 200), --dur; hands: --head (at his head) --up (above it) --ground (on the floor), --bend
+                       (bent over), --air yes|no, --look 45 (head turn, deg); --mood scared, --prop chair, --style natural (clips checked
+                       by eye only; a wrong one lists them); --fights keeps weapons and fights (left out by default).
+                       With words or --jev "<scene>"; a wrong posture lists them
+      Any filter alone (--kind, --source, --group, --origin, --edition, --license, --dur, --fav) lists what it keeps.
+
+    Ordinary search returns BM25 first, then independent OpenFilm semantic candidates when those assets pass your filters.
+    OpenFilm receives only query text/category/limit, no files or keys; each category waits at most 2.5 s, two at a time.
+    Responses are cached for 24 h in MC_FIND_CACHE or .studio/openfilm-search.sqlite; --offline makes no requests.
+    API/cache errors keep BM25 intact. No prepared embedding index, Gemini, OpenRouter or Jev is used by default.
+    MC_FIND_CACHE paths start at the repo root; --offline uses fresh cache entries only. --kind mc never calls OpenFilm.
+    The semantic service always returns nearest candidates, even for nonsense: listen/view; no result is a fit guarantee.
+    BM25 searches English; OpenFilm accepts other languages but cannot search local-only Minecraft.
+    Name the thing for precise keywords ("whoosh"); describe the scene for semantic alternatives. Minecraft sounds also
+    match the game's subtitles ("creeper hisses", "door creaks"). A sound
+    ask without --kind also meets mocap clips and presets: add --kind sound. No hit: other plain words, then browse the
+    groups (--kind sfx, then --kind sfx/<group>). Music has no tags beyond its group: for another mood, list a bgm group
+    and rank it by ear (earshot rank). --jev (paid) last, when the cue is a feeling or a moment ("the moment he realises
+    the door is locked") and words and groups miss it.
+    Every vault sound may be used on YouTube: a row tagged credit needs the author (or the mod) named in the video
+    description, one tagged Content ID gets the video claimed (--license free keeps neither); Minecraft's own sounds are
+    fine in a Minecraft video. Mixamo and Quaternius (ual1, ual2) clips are free to use in videos. --show <id> ends with
+    where to make your own of that kind when no built-in fits.
+
+    Examples:
+      bun run find creaky door
+      bun run find impact --kind sfx -n 20
+      bun run find --kind sfx                  its groups, with counts and filters
+      bun run find --kind sfx/whoosh           one group whole (whoosh is in sfx/transitions)
+      bun run find cave --kind mc/horror --edition vanilla
+      bun run find --kind bgm --origin real
+      bun run find whoosh --kind sfx --dur 0-1 --license free
+      bun run find --jev --kind transition "a memory slipping away"
+      bun run find --kind transition --source openfilm --group fade -n 20 --offset 20
+      bun run find --show text/in/fade
+      bun run find --kind beat
+      bun run find "feet on desk" --offline
+      bun run find --show beat/feet-on-desk-phone-call
+      bun run find --jev --kind mocap "he searches the floor for something hidden"
+      bun run find sit --from stand --to sitFloor
+      bun run find --show dissolve
+    """

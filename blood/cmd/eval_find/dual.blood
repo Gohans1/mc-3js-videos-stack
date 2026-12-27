@@ -1,0 +1,358 @@
+/// `mc eval:find --mode dual`: how the two blocks of an ordinary `find` do on the cases of
+/// `scripts/evals/semantic`. A stopped run goes on from the lines kept beside its report.
+namespace eval_find
+
+const SLOTS: u64 = 12
+
+/// One case as it is asked: its kind is that of its target, its targets are sound families.
+@derive(std.Json)
+pub struct Asked { id: str, query: str, language: str, relevant: Vec<str>, kind: Option<str>, group: str }
+
+@derive(std.Json)
+pub struct Blocks { keyword: Vec<str>, semantic: Vec<str> }
+
+@derive(std.Json)
+pub struct DualRow {
+    id: str
+    query: str
+    language: str
+    relevant: Vec<str>
+    @std.Json(omit_empty: true) kind: Option<str>
+    group: str
+    milliseconds: f64
+    notes: Vec<str>
+    @std.Json(rename: "missingCatalog") missing: Vec<str>
+    /// The keyword block is what the shared search gives.
+    @std.Json(rename: "keywordUnchanged") unchanged: bool
+    /// Keys the kind should have kept out.
+    leaked: Vec<str>
+    keyword: semantic.Metrics
+    semantic: semantic.Metrics
+    @std.Json(rename: "unionHit") either: bool
+    @std.Json(rename: "newCandidates") added: u64
+    top: Blocks
+}
+
+@derive(std.Json)
+priv struct Averages { hit1: Option<f64>, hit5: Option<f64>, hit10: Option<f64>, mrr10: Option<f64>, recall10: Option<f64>, ndcg10: Option<f64> }
+
+@derive(std.Json, Copy)
+priv struct Latency { p50: Option<f64>, p95: Option<f64> }
+
+@derive(std.Json)
+priv struct DualSummary {
+    cases: u64
+    @std.Json(rename: "uniqueTargets") targets: u64
+    @std.Json(rename: "keywordUnchanged") unchanged: u64
+    @std.Json(rename: "filterLeaks") leaks: u64
+    unavailable: u64
+    @std.Json(rename: "missingTargets") missing: u64
+    keyword: Averages
+    semantic: Averages
+    @std.Json(rename: "unionHit") either: Option<f64>
+    @std.Json(rename: "meanNewCandidates") added: Option<f64>
+    @std.Json(rename: "latencyMs") latency: Latency
+}
+
+@derive(std.Json, Copy)
+priv struct Sizes { folded: u64, unfolded: u64 }
+
+@derive(std.Json)
+priv struct DualPlan {
+    fingerprint: str
+    catalog: Sizes
+    cases: u64
+    @std.Json(rename: "labelMethods") labels: Vec<str>
+    @std.Json(rename: "uniqueTargets") targets: u64
+}
+
+@derive(std.Json)
+priv struct DualReport {
+    @std.Json(flatten: true) plan: DualPlan
+    at: str
+    complete: bool
+    lookup: str
+    @std.Json(rename: "requestsThisRun") requests: u64
+    @std.Json(rename: "resumedCases") resumed: u64
+    @std.Json(rename: "jevRequests") jev: u64 = 0
+    @std.Json(rename: "embeddingRequests") embeddings: u64 = 0
+    summary: DualSummary
+    @std.Json(rename: "byGroup") by_group: Map<str, DualSummary>
+    @std.Json(rename: "byLanguage") by_language: Map<str, DualSummary>
+    notes: Vec<str>
+    rows: Vec<DualRow>
+}
+
+@derive(std.Json)
+priv struct Told { report: str, checkpoint: str, complete: bool, @std.Json(rename: "requestsThisRun") requests: u64, summary: DualSummary }
+
+@derive(std.Json)
+priv struct Head { fingerprint: str }
+
+/// The catalogue, and which family each take belongs to.
+priv struct Shelf { all: Vec<entries.Entry>, folded: u64, family: Map<str, str>, kinds: Map<str, (str, str)> }
+
+priv fn json<T: std.Json>(x: T) -> str { js.stringify(x, 2) ?? "null" }
+
+priv fn key_of(x: entries.Entry, id: str) -> str { std.json.encode<Vec<str>>([x.kind.clone(), x.src.clone(), id.clone()]) }
+
+priv fn shelf(all: Vec<entries.Entry>) -> Shelf {
+    let folded = entries.fold(all)
+    let family: Map<str, str> = Map.new()
+    for x in folded {
+        family.insert(x.key(), x.key())
+        for take in x.takes { family.insert(key_of(x, take), x.key()) }
+    }
+    let kinds: Map<str, (str, str)> = Map.new()
+    for x in all { kinds.insert(x.key(), (x.kind.clone(), x.cat.clone())) }
+    Shelf { all: all.clone(), folded: folded.len(), family, kinds }
+}
+
+priv fn Shelf.families(s: Shelf, keys: Vec<str>) -> Vec<str> { entries.unique([s.family.lookup(key) ?? key.clone() for key in keys]) }
+
+priv fn asked(s: Shelf, c: semantic.Case, set: str) -> Asked {
+    let target = s.kinds.lookup(c.relevant[0])
+    let kind = c.kind.clone()
+    if target is .Some(found) { kind = .Some(if entries.is_sound(found.0) { "sound" } else if found.0 == "asset" { "asset/${found.1}" } else { found.0.clone() }) }
+    let name = if target is .Some(found) { found.0.clone() } else { "missing" }
+    Asked { id: c.id.clone(), query: c.query.clone(), language: c.language.clone(), relevant: s.families(c.relevant), kind, group: "$set/$name" }
+}
+
+priv fn keys_in(v: std.json.Value, block: str) -> Vec<str> {
+    [openfilm.text(row, "key") for row in openfilm.list_of(js.json.get(js.json.get(v, block), "results")) ?? []]
+}
+
+/// Scores the JSON `find` gave for a case.
+priv fn judged(s: Shelf, item: Asked, eligible: Vec<entries.Entry>, answer: std.json.Value, ms: f64) -> DualRow {
+    let kinds: Vec<str> = if item.kind is .Some(kind) { [kind.clone()] } else { [] }
+    let expected = entries.search(eligible, item.query, kinds, false).matches
+    expected.truncate(SLOTS)
+    let words = keys_in(answer, "keyword")
+    let near = keys_in(answer, "semantic")
+    let allowed: Set<str> = Set.new()
+    for x in eligible { allowed.insert(x.key()) }
+    let wanted: Set<str> = Set.new()
+    for key in allowed.items() { wanted.insert(s.family.lookup(key) ?? key.clone()) }
+    let leaked = [key.clone() for key in words if !allowed.contains(key)]
+    for key in near { if !allowed.contains(key) { leaked.push(key.clone()) } }
+    let keyword = s.families(words)
+    let nearby = s.families(near)
+    DualRow {
+        id: item.id.clone(), query: item.query.clone(), language: item.language.clone(), relevant: item.relevant.clone(), kind: item.kind.clone(), group: item.group.clone()
+        milliseconds: ms
+        notes: entries.list(answer, "notes")
+        missing: [key.clone() for key in item.relevant if !wanted.contains(key)]
+        unchanged: words == [x.key() for x in expected]
+        leaked
+        keyword: semantic.metrics(keyword, item.relevant)
+        semantic: semantic.metrics(nearby, item.relevant)
+        either: item.relevant.any { key => keyword.contains(key) || nearby.contains(key) }
+        added: [key.clone() for key in nearby if !keyword.contains(key)].len()
+        top: Blocks { keyword, semantic: nearby }
+    }
+}
+
+priv fn is_late(row: DualRow) -> bool { row.notes.any { note => note.starts_with("OpenFilm") } }
+
+priv fn mean(xs: Vec<f64>) -> Option<f64> {
+    if xs.is_empty() { return .None }
+    let sum: f64 = 0.0
+    for x in xs { sum = sum + x }
+    .Some(sum / xs.len().to_f64())
+}
+
+priv fn averages(ms: Vec<semantic.Metrics>) -> Averages {
+    Averages {
+        hit1: mean([m.hit1 for m in ms]), hit5: mean([m.hit5 for m in ms]), hit10: mean([m.hit10 for m in ms])
+        mrr10: mean([m.mrr10 for m in ms]), recall10: mean([m.recall10 for m in ms]), ndcg10: mean([m.ndcg10 for m in ms])
+    }
+}
+
+priv fn part_of(sorted: Vec<f64>, part: f64) -> Option<f64> {
+    if sorted.is_empty() { .None } else { .Some(sorted[(sorted.len().to_f64() * part).ceil().to_u64() - 1]) }
+}
+
+priv fn summary(rows: Vec<DualRow>) -> DualSummary {
+    let targets: Set<str> = Set.new()
+    let leaks: u64 = 0
+    for row in rows {
+        for key in row.relevant { targets.insert(key.clone()) }
+        leaks += row.leaked.len()
+    }
+    let times = [row.milliseconds for row in rows]
+    times.sort_by { (a: f64, b: f64) -> std.Ordering => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+    DualSummary {
+        cases: rows.len(), targets: targets.len(), leaks
+        unchanged: [row.id.clone() for row in rows if row.unchanged].len()
+        unavailable: [row.id.clone() for row in rows if is_late(row)].len()
+        missing: [row.id.clone() for row in rows if !row.missing.is_empty()].len()
+        keyword: averages([row.keyword for row in rows]), semantic: averages([row.semantic for row in rows])
+        either: mean([if row.either { 1.0 } else { 0.0 } for row in rows])
+        added: mean([row.added.to_f64() for row in rows])
+        latency: Latency { p50: part_of(times, 0.5), p95: part_of(times, 0.95) }
+    }
+}
+
+priv fn by(rows: Vec<DualRow>, name: |DualRow| -> str) -> Map<str, DualSummary> {
+    let out: Map<str, DualSummary> = Map.new()
+    for one in entries.unique([name(row) for row in rows]) { out.insert(one.clone(), summary([row.clone() for row in rows if name(row) == one])) }
+    out
+}
+
+/// Refuses to go on with a report that is finished, or was made from another catalogue.
+priv fn check_report(v: std.json.Value, fingerprint: str) fails { args.Halt } {
+    if !(js.json.get(v, "complete") is .Bool(false)) { fail halt(2, "Existing report is complete or unrecognized; choose a new --out") }
+    if openfilm.text(v, "fingerprint") != fingerprint { fail halt(2, "Report catalog/cases changed; choose a different --out") }
+}
+
+/// The rows kept beside a report. A last line cut short by a crash is taken off the file.
+priv fn checkpoint(file: str, fingerprint: str) -> Vec<DualRow> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, std.sys.IoError } {
+    if !openfilm.is_there(file) { return [] }
+    let text = files.read(file) ?? ""
+    let at: Option<u64> = try text.rfind("\n")
+    let end = if at is .Some(last) { last + 1 } else { fail halt(2, "Incomplete checkpoint header; choose a new --out") }
+    let lines = text[..end].trim().split("\n")
+    if openfilm.text(std.json.Value.parse(lines[0]) ?? std.json.Value.Null, "fingerprint") != fingerprint { fail halt(2, "Checkpoint catalog/cases changed; choose a new --out") }
+    let out: Vec<DualRow> = []
+    for i in 1..lines.len() {
+        out.push(std.json.decode<DualRow>(lines[i]) catch { std.json.Bad { .. } => fail halt(2, "$file:${i + 1}: not a row of this evaluation; choose a new --out") })
+    }
+    if end < text.len() { files.write(file, text[..end])? }
+    out
+}
+
+/// Runs it; 0 when every case has an answer.
+pub fn dual(root: str, argv: Vec<str>) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, std.sys.IoError } {
+    let g = args.read(args.Rules { help: DUAL_HELP, options: ["--mode NAME", "--live", "--out PATH", "--max-seconds N", "--max-requests N", "--plan"], words: .Some(0) }, argv)?
+    let max_seconds = args.number("--max-seconds", g.value("--max-seconds") ?? "600", args.Range { min: 1.0, max: 3600.0 })?
+    let max_requests = args.number("--max-requests", g.value("--max-requests") ?? "1000", args.Range { min: 1.0, max: 5000.0, whole: true })?.to_u64()
+    let here = std.sys.Fs.resolve(".") ?? root.clone()
+    let v = vault.open_in(root, here) catch { vault.Broken { why } => fail halt(2, why) }
+    let p = entries.Place { root: v.root.clone(), local: v.local.clone(), film: v.root.clone() }
+    let sets: Vec<semantic.Cases> = []
+    let fights: Vec<str> = []
+    let s = try {
+        for name in ["known-item.json", "scenes-pilot.json"] { sets.push(semantic.read_cases(openfilm.read_json(js.path.resolve(root, "scripts/evals/semantic/$name"))?)?) }
+        fights = entries.fight_words(p)?
+        shelf(entries.everything(p, entries.presets(p)?)?)
+    } catch {
+        entries.Broken { why } => fail halt(2, why),
+        openfilm.Broken { why } => fail halt(2, why),
+        semantic.Broken { why } => fail halt(2, why),
+    }
+    let cases: Vec<Asked> = []
+    for i in 0..sets.len() { for c in sets[i].cases { cases.push(asked(s, c, if i == 0 { "known-item" } else { "scene-pilot" })) } }
+    let targets: Set<str> = Set.new()
+    for c in cases { for key in c.relevant { targets.insert(key.clone()) } }
+    let words = std.text.join(["${x.key()}${x.title}|${x.cat}|${x.about}" for x in s.all], "\n")
+    let plan = DualPlan {
+        fingerprint: semantic.hash("$words${std.json.encode(cases)}"), catalog: Sizes { folded: s.folded, unfolded: s.all.len() }
+        cases: cases.len(), labels: [set.label_method.clone() for set in sets], targets: targets.len()
+    }
+    if g.has("--plan") { std.sys.Stdio.write_out("${json(plan)}\n")?; return 0 }
+
+    let out = js.path.absolute(g.value("--out") ?? js.path.resolve(root, ".studio/evals/dual-${std.sys.Clock.wall().ns / 1000000}.json"))?
+    if openfilm.is_there(out) { check_report(openfilm.read_json(out) catch { openfilm.Broken { why } => fail halt(2, why) }, plan.fingerprint)? }
+    std.sys.Fs.make_dir_all(js.path.parent(out))?
+    let kept_in = "$out.jsonl"
+    let done: Map<str, DualRow> = Map.new()
+    for row in checkpoint(kept_in, plan.fingerprint)? { done.insert(row.id.clone(), row.clone()) }
+    if !openfilm.is_there(kept_in) { append(kept_in, std.json.encode(Head { fingerprint: plan.fingerprint.clone() }))? }
+    let resumed = done.len()
+    let searched = [x.clone() for x in s.all if x.kind != "mocap" || !entries.is_fight(x.id, fights)]
+    let start = std.sys.Clock.now()
+    let until = start + (max_seconds * SECOND.to_f64()).to_u64()
+    let wall_deadline = std.sys.Clock.wall().ns / 1000000 + (max_seconds * 1000.0).to_i64()
+    let live = g.has("--live")
+    let requests: u64 = 0
+    let used_file = "$kept_in.used"
+    for item in cases {
+        if done.lookup(item.id) is .Some(before) { if !is_late(before) { continue } }
+        if std.sys.Clock.now() >= until { break }
+        let eligible = if item.kind is .Some(kind) { entries.kinds([kind.clone()], searched).keep(searched) } else { searched.clone() }
+        let ask: Vec<str> = [item.query.clone(), "--json", "-n", "$SLOTS"]
+        if item.kind is .Some(kind) { ask.append_move(["--kind", kind.clone()]) }
+        if !live { ask.push("--offline") }
+        // The original counted only real OpenFilm fetches: a saved answer costs nothing, and when the
+        // budget is spent the remaining categories get a note while the run goes on to the next case.
+        let env: Option<Vec<str>> = if live {
+            let left = if requests >= max_requests { 0 } else { max_requests - requests }
+            let built = try {
+                let p0 = v.inherited()?
+                let p1 = p0.set("MC_FIND_EVAL_LEFT", "$left")?
+                let p2 = p1.set("MC_FIND_EVAL_DEADLINE", "$wall_deadline")?
+                let p3 = p2.set("MC_FIND_EVAL_USED", used_file.clone())?
+                proc.env_with(p3)?
+            } catch { std.Malformed { .. } => fail halt(2, "this environment or the .env files hold a value that cannot be passed on") }
+            .Some(built)
+        } else {
+            let built = try { proc.env_with(v.inherited()?)? } catch { std.Malformed { .. } => fail halt(2, "this environment or the .env files hold a value that cannot be passed on") }
+            .Some(built)
+        }
+        let began = std.sys.Clock.now()
+        let said = find(root, ask, 60, env)
+        let ms = (std.sys.Clock.now() - began).to_f64() / 1000000.0
+        if !said.ok { fail halt(2, "find failed on ${item.id}: ${if said.trouble.is_empty() { said.err.trim().clone() } else { said.trouble.clone() }}") }
+        let answer = std.json.Value.parse(said.out) catch { std.json.Bad { .. } => fail halt(2, "find gave no JSON for ${item.id}") }
+        if live {
+            requests += std.num.parse_u64((files.read(used_file) ?? "0").trim()) ?? 0
+            files.remove_quiet(used_file)
+        }
+        let row = judged(s, item, eligible, answer, ms)
+        append(kept_in, std.json.encode(row))?
+        done.insert(item.id.clone(), row)
+        if done.len() % 25 == 0 { std.sys.Stdio.eprintln("dual eval: ${done.len()}/${cases.len()}; $requests OpenFilm requests; progress saved") }
+    }
+    let rows: Vec<DualRow> = []
+    for item in cases { if done.lookup(item.id) is .Some(row) { rows.push(row) } }
+    let complete = rows.len() == cases.len() && rows.all { row => row.missing.is_empty() && !is_late(row) }
+    let report = DualReport {
+        plan, at: js.iso(std.sys.Clock.wall()), complete, lookup: if live { "live-or-cache" } else { "cache-only" }, requests, resumed
+        summary: summary(rows), by_group: by(rows, { row => row.group.clone() }), by_language: by(rows, { row => row.language.clone() })
+        notes: [
+            "Catalog-label diagnostics, not blind listening/viewing relevance. Unjudged alternatives can be valid."
+            "Two independent blocks have up to 12 slots each; union exposure uses up to 24, not a fused top12 ranking."
+            "Scene language pairs and family variants are correlated; unique targets are not independent scene judgments."
+            "Keyword retention is an exact per-case comparison against the same shared keyword pipeline; semantic never reorders it."
+        ]
+        rows
+    }
+    files.write(out, "${json(report)}\n")?
+    std.sys.Stdio.write_out("${json(Told { report: out, checkpoint: kept_in, complete, requests, summary: report.summary.clone() })}\n")?
+    if complete { 0 } else { 1 }
+}
+
+priv fn sound(kind: str, src: str, id: str, family: str, variant: u64, title: str) -> entries.Entry {
+    entries.Entry { kind: kind.clone(), src: src.clone(), id: id.clone(), title: title.clone(), cat: "foley", family: family.clone(), variant, takes: [id.clone()] }
+}
+
+test "both blocks are measured, and takes count as their family" {
+    let stone = sound("mc", "minecraft", "stone", "", 0, "Stone step")
+    let step = sound("sfx", "openfilm", "footstep", "", 0, "Footsteps")
+    let s = shelf([stone.clone(), step.clone(), sound("sfx", "x", "door-1", "door", 1, "Door slam"), sound("sfx", "x", "door-2", "door", 2, "Door slam")])
+    let c = semantic.Case { id: "step", query: "stone", language: "en", relevant: [stone.key()] }
+    let item = asked(s, c, "known-item")
+    assert item.kind == Option.Some("sound") && item.group == "known-item/mc"
+    let answer = std.json.Value.parse("{\"notes\":[],\"keyword\":{\"results\":[{\"key\":${std.json.encode(stone.key())}}]},\"semantic\":{\"results\":[{\"key\":${std.json.encode(step.key())}}]}}")?
+    let r = judged(s, item, s.all, answer, 1.0)
+    assert r.unchanged && r.keyword.hit1 == 1.0 && r.semantic.hit1 == 0.0 && r.either && r.added == 1 && r.leaked.is_empty()
+    assert s.families([key_of(step, "none"), "[\"sfx\",\"x\",\"door-2\"]", "[\"sfx\",\"x\",\"door-1\"]"]) == [key_of(step, "none"), "[\"sfx\",\"x\",\"door-1\"]"]
+}
+
+test "a checkpoint drops the line a crash cut short" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess, std.sys.Random.Live } {
+        std.sys.Fs.make_dir_all("C:\\q")?
+        let s = shelf([sound("mc", "minecraft", "stone", "", 0, "Stone")])
+        let item = asked(s, semantic.Case { id: "done", query: "tiếng mưa", language: "vi", relevant: ["[\"mc\",\"minecraft\",\"stone\"]"] }, "known-item")
+        let whole = "{\"fingerprint\":\"catalog\"}\n${std.json.encode(judged(s, item, s.all, std.json.Value.Null, 1.0))}\n"
+        std.sys.write_text("C:\\q\\rows.jsonl", "$whole{\"id\":\"interrupted")?
+        assert checkpoint("C:\\q\\rows.jsonl", "catalog")?[0].query == "tiếng mưa"
+        assert files.read("C:\\q\\rows.jsonl")? == whole
+        let other: Option<Vec<DualRow>> = try checkpoint("C:\\q\\rows.jsonl", "other")
+        assert other is .None
+    }
+    let half = std.json.Value.parse("{\"complete\":false,\"fingerprint\":\"same\"}")?
+    assert (try check_report(half, "same")) is .Ok(_) && (try check_report(half, "old")) is .Err(_)
+    assert (try check_report(std.json.Value.parse("{\"complete\":true,\"fingerprint\":\"same\"}")?, "same")) is .Err(_)
+}

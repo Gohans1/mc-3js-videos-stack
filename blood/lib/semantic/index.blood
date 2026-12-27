@@ -1,0 +1,205 @@
+/// The database of vectors: `assets` as they were last indexed, `jobs` for each part of one with
+/// its state, `cache` with the vectors, `asset_errors` for files that could not be read. A removed
+/// asset keeps its vectors, so adding it again costs nothing.
+namespace semantic
+
+/// Something to find by meaning.
+pub struct Asset { key: str, title: str, text: str, media: Option<Media> = .None }
+
+/// `audio`, `video` or `image`, with the file as a whole path.
+pub struct Media { kind: str, file: str }
+
+/// Seconds of a sound or video; both 0 for a text or picture.
+@derive(Copy)
+pub struct Segment { from: f64, to: f64 }
+
+/// One asset near a query, by its nearest part.
+pub struct Hit { key: str, score: f64, part: u64, segment: Segment }
+
+const TABLES: [str; 5] = ["meta", "assets", "jobs", "cache", "asset_errors"]
+const WAIT_MS: u64 = 5000
+
+/// The model, size and recipe all vectors of one file share, as JSON.
+pub fn space(dimensions: u64) -> str { "{\"model\":\"$MODEL\",\"dimensions\":$dimensions,\"recipe\":\"$RECIPE\"}" }
+
+pub fn Segment.json(s: Segment) -> str { "{\"from\":${js.number(s.from)},\"to\":${js.number(s.to)}}" }
+
+pub fn segment_of(json: str) -> Segment {
+    let v = std.json.Value.parse(json) ?? std.json.Value.Null
+    Segment { from: js.json.number(v, "from") ?? 0.0, to: js.json.number(v, "to") ?? 0.0 }
+}
+
+pub fn Asset.json(a: Asset) -> str {
+    let media = if a.media is .Some(m) { ",\"media\":{\"kind\":\"${m.kind}\",\"file\":${std.json.encode(m.file)}}" } else { "" }
+    "{\"key\":${std.json.encode(a.key)},\"title\":${std.json.encode(a.title)},\"text\":${std.json.encode(a.text)}$media}"
+}
+
+pub fn asset_of(v: std.json.Value) -> Asset {
+    let m = js.json.get(v, "media")
+    let media: Option<Media> = if m.is_object() { .Some(Media { kind: openfilm.text(m, "kind"), file: openfilm.text(m, "file") }) } else { .None }
+    Asset { key: openfilm.text(v, "key"), title: openfilm.text(v, "title"), text: openfilm.text(v, "text"), media }
+}
+
+/// Changes when the asset or its file does. `source` is the hash of the file, or `text`.
+pub fn input_hash(a: Asset, source: str) -> str {
+    let kind = if a.media is .Some(m) { m.kind.clone() } else { "text" }
+    hash(std.json.encode<Vec<str>>([source.clone(), document_text(a.title, a.text, a.media.is_some()), kind]))
+}
+
+/// Names the vector of one part in the cache.
+pub fn fingerprint(dimensions: u64, input: str, s: Segment) -> str { hash("[${std.json.encode(space(dimensions))},\"$input\",${s.json()}]") }
+
+pub fn rows_of(mut db: bsqlite.Database, sql: str, params: Vec<bsqlite.OwnedVal>) -> bsqlite.RowSet needs { std.sys.Fs } fails { Broken } {
+    db.query_params(sql, params.view_of()) catch { e => fail broken(store.broken(e)) }
+}
+
+pub fn run(mut db: bsqlite.Database, sql: str, params: Vec<bsqlite.OwnedVal>) needs { std.sys.Fs } fails { Broken } {
+    let _ = db.exec_params(sql, params.view_of()) catch { e => fail broken(store.broken(e)) }
+}
+
+pub fn texts(xs: Vec<str>) -> Vec<bsqlite.OwnedVal> { [bsqlite.OwnedVal.text(x) for x in xs] }
+
+priv fn not_ours() -> Broken { Broken { why: "Database is not an embedding index; choose a separate --db" } }
+
+/// Refuses a database that is no index, or one of another model or size. Answers whether it is
+/// complete.
+priv fn check(mut db: bsqlite.Database, dimensions: u64) -> bool needs { std.sys.Fs } fails { Broken } {
+    let tables = store.tables(mut db) catch { e => fail broken(e) }
+    if tables.is_empty() { return false }
+    if !tables.contains("meta") { fail not_ours() }
+    let rows = db.query("SELECT space FROM meta LIMIT 1") catch { _ => fail not_ours() }
+    if rows.is_empty() {
+        if tables.any({ name => !TABLES.any { own => own == name } }) { fail not_ours() }
+        return false
+    }
+    if store.text(rows, 0, 0) != space(dimensions) { fail Broken { why: "Embedding space differs; use a separate --db for another model, dimension or recipe" } }
+    TABLES.all { own => tables.contains(own) }
+}
+
+/// Opens `file` to read, or to write, and creates what is missing. Close it soon: a writer keeps
+/// every other program out.
+pub fn open_index(file: str, dimensions: u64, writes: bool) -> bsqlite.Database needs { std.sys.Clock, std.sys.Fs } fails { Broken } {
+    if !is_dimension(dimensions) { fail Broken { why: "Dimensions must be 768, 1536 or 3072" } }
+    let db = store.open(file, writes, WAIT_MS) catch { e => fail broken(e) }
+    match try check(mut db, dimensions) {
+        .Ok(true) => return db,
+        .Ok(false) => {},
+        .Err(e) => { db.close(); fail Broken { why: e.why.clone() } },
+    }
+    if !writes {
+        db.close()
+        open_index(file, dimensions, true)?.close()
+        return open_index(file, dimensions, false)?
+    }
+    let made = try create(mut db, dimensions)
+    if made is .Err(e) { db.close(); fail Broken { why: e.why.clone() } }
+    db
+}
+
+priv fn create(mut db: bsqlite.Database, dimensions: u64) needs { std.sys.Fs } fails { Broken } {
+    for sql in [
+        "CREATE TABLE IF NOT EXISTS meta(space TEXT NOT NULL)"
+        "CREATE TABLE IF NOT EXISTS assets(key TEXT PRIMARY KEY, inputHash TEXT NOT NULL, definition TEXT NOT NULL)"
+        "CREATE TABLE IF NOT EXISTS jobs(asset TEXT, part INTEGER, fingerprint TEXT NOT NULL, spec TEXT NOT NULL, state TEXT NOT NULL, error TEXT, PRIMARY KEY(asset,part))"
+        "CREATE TABLE IF NOT EXISTS cache(key TEXT, fingerprint TEXT, vector BLOB NOT NULL, usage TEXT NOT NULL, PRIMARY KEY(key,fingerprint))"
+        "CREATE TABLE IF NOT EXISTS asset_errors(key TEXT PRIMARY KEY,error TEXT NOT NULL)"
+    ] { run(mut db, sql, [])? }
+    if rows_of(mut db, "SELECT space FROM meta LIMIT 1", [])?.is_empty() { run(mut db, "INSERT INTO meta VALUES (?)", texts([space(dimensions)]))? }
+}
+
+/// The asset as it was indexed, after the hash of what went in.
+pub fn indexed(mut db: bsqlite.Database, key: str) -> Option<(str, Asset)> needs { std.sys.Fs } fails { Broken } {
+    let rows = rows_of(mut db, "SELECT inputHash,definition FROM assets WHERE key=?", texts([key.clone()]))?
+    if rows.is_empty() { return .None }
+    let v = std.json.Value.parse(store.text(rows, 0, 1)) catch { std.json.Bad { .. } => fail Broken { why: "Corrupt asset definition: $key" } }
+    .Some((store.text(rows, 0, 0), asset_of(v)))
+}
+
+priv fn encode(xs: Vec<f64>) -> std.bytes.Bytes {
+    let out = std.bytes.Bytes.with_capacity(xs.len() * 4)
+    for x in xs { out.push_u32_le(x.to_f32().to_bits()) }
+    out
+}
+
+priv fn decode(bytes: Vec<u8>, dimensions: u64) -> Vec<f64> fails { Broken } {
+    if bytes.len() != dimensions * 4 { fail Broken { why: "Corrupt cached embedding dimensions" } }
+    let out: Vec<f64> = Vec.with_capacity(dimensions)
+    for i in 0..dimensions {
+        let at = i * 4
+        let bits = bytes[at].to_u32() | (bytes[at + 1].to_u32() << 8u32) | (bytes[at + 2].to_u32() << 16u32) | (bytes[at + 3].to_u32() << 24u32)
+        out.push(std.f32.from_bits(bits).to_f64())
+    }
+    normalize(out, dimensions)?
+}
+
+/// The saved vector of one input.
+pub fn cached(mut db: bsqlite.Database, key: str, fingerprint: str, dimensions: u64) -> Option<Vec<f64>> needs { std.sys.Fs } fails { Broken } {
+    let rows = rows_of(mut db, "SELECT vector FROM cache WHERE key=? AND fingerprint=?", texts([key.clone(), fingerprint.clone()]))?
+    if rows.is_empty() { .None } else { .Some(decode(store.blob(rows, 0, 0), dimensions)?) }
+}
+
+pub fn put(mut db: bsqlite.Database, key: str, fingerprint: str, e: Embedding, dimensions: u64) needs { std.sys.Fs } fails { Broken } {
+    let bytes = encode(normalize(e.vector, dimensions)?)
+    run(mut db, "INSERT OR REPLACE INTO cache VALUES (?,?,?,?)", [bsqlite.OwnedVal.text(key), bsqlite.OwnedVal.text(fingerprint), bsqlite.OwnedVal.blob(bytes.view_of()), bsqlite.OwnedVal.text(e.usage)])?
+}
+
+/// Assets whose file could not be read; every search leaves them out.
+pub fn broken_assets(mut db: bsqlite.Database) -> Set<str> needs { std.sys.Fs } fails { Broken } {
+    let rows = rows_of(mut db, "SELECT key FROM asset_errors", [])?
+    let out: Set<str> = Set.new()
+    for i in 0..rows.len() { out.insert(store.text(rows, i, 0)) }
+    out
+}
+
+/// Assets with a finished part and a file that could be read.
+pub fn ready(mut db: bsqlite.Database) -> Vec<str> needs { std.sys.Fs } fails { Broken } {
+    let bad = broken_assets(mut db)?
+    let rows = rows_of(mut db, "SELECT DISTINCT asset FROM jobs WHERE state='done'", [])?
+    let all = [store.text(rows, i, 0) for i in 0..rows.len()]
+    [key.clone() for key in all if !bad.contains(key)]
+}
+
+/// The assets of `eligible` nearest to `query`, one hit each.
+pub fn nearest(mut db: bsqlite.Database, query: Vec<f64>, eligible: Set<str>, dimensions: u64, limit: u64) -> Vec<Hit> needs { std.sys.Fs } fails { Broken } {
+    let q = normalize(query, dimensions)?
+    let bad = broken_assets(mut db)?
+    let rows = rows_of(mut db, "SELECT j.asset,j.part,j.spec,c.vector FROM jobs j JOIN cache c ON c.key=j.asset AND c.fingerprint=j.fingerprint WHERE j.state='done'", [])?
+    let best: Map<str, Hit> = Map.new()
+    for i in 0..rows.len() {
+        let key = store.text(rows, i, 0)
+        if !eligible.contains(key) || bad.contains(key) { continue }
+        let own = decode(store.blob(rows, i, 3), dimensions)?
+        let score: f64 = 0.0
+        for k in 0..dimensions { score = score + own[k] * q[k] }
+        if best.lookup(key) is .Some(hit) { if score <= hit.score { continue } }
+        best.insert(key.clone(), Hit { key: key.clone(), score, part: store.number(rows, i, 1).to_u64(), segment: segment_of(store.text(rows, i, 2)) })
+    }
+    let out = best.values()
+    out.sort_by { (a: Hit, b: Hit) -> std.Ordering => if a.score > b.score { .Less } else if a.score < b.score { .Greater } else { js.text.compare(a.key, b.key) } }
+    out.truncate(limit)
+    out
+}
+
+priv fn axis(at: u64, more: f64) -> Vec<f64> { [if i == at { more } else { 0.0 } for i in 0..768] }
+
+test "vectors come back as they went in, and the nearest asset leads" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("C:\\q")?
+        {
+            let db = open_index("C:\\q\\v.sqlite", 768, true)?
+            defer db.close()
+            for row in [("near", 0u64), ("far", 1)] {
+                put(mut db, row.0, "f", Embedding { vector: axis(row.1, 3.0), usage: "{}" }, 768)?
+                run(mut db, "INSERT INTO jobs VALUES (?,0,'f','{\"from\":0,\"to\":2.5}','done',NULL)", texts([row.0.clone()]))?
+            }
+            let q = axis(0, 2.0)
+            q[1] = 1.0
+            let all: Set<str> = Set.new()
+            for key in ready(mut db)? { all.insert(key.clone()) }
+            let hits = nearest(mut db, q, all, 768, 10)?
+            assert hits.len() == 2 && hits[0].key == "near" && hits[0].segment.to == 2.5 && (hits[0].score - 0.8944271909999159).abs() < 0.0000000001
+        }
+        let refused = try { open_index("C:\\q\\v.sqlite", 1536, false)?.close(); false } catch { Broken { .. } => true }
+        assert refused
+    }
+}

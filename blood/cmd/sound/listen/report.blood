@@ -1,0 +1,218 @@
+/// `renders/listen.json`, what `listen` prints, and `listen --at`.
+namespace sound
+
+const MORE: str = "more (every one, with what plays: renders/listen.json)"
+
+priv fn names(rows: Vec<str>) -> std.json.Value { listed([text(row) for row in rows]) }
+
+/// Asks at once for every second the report names.
+priv fn Listen.ask_all(mut l: Listen, got: Heeded, mono: Mono) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    let seconds: Vec<f64> = [(p.from + p.to) / 2.0 for p in got.phrases if p.is_bad()]
+    for x in got.louder { seconds.push((x.from + x.to) / 2.0) }
+    for f in got.buried { seconds.push(f.at + 0.05) }
+    for f in got.quiet { seconds.push(f.at + 0.05) }
+    for c in mono.stretches { seconds.push((c.from + c.to) / 2.0) }
+    l.playing.ask(seconds)
+}
+
+/// Everything found, for programs.
+pub fn Listen.report(mut l: Listen, got: Heeded, peaks: Option<Peaks>, mono: Mono, phone: Phone, has_cuts: bool) -> std.json.Value
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    l.ask_all(got, mono)
+    let length = std.json.Value.parse(l.duration_shown) ?? std.json.Value.Null
+    let out: Vec<(str, std.json.Value)> = [("basis", text("current-film-pre-master-stems")), ("clock", text("film")), ("duration", length.clone())]
+    if l.asked.final { out.push(("video", text(FINAL))) }
+    out.push(("cutsChecked", boolean(has_cuts && peaks.is_none())))
+    if peaks is .Some(p) {
+        out.push(("shortWindow", object([("from", py.int(0)), ("to", length), ("voicePeakDbtp", finite(p.voice)), ("restPeakDbtp", finite(p.rest))])))
+    }
+    let voice: Vec<std.json.Value> = []
+    for p in got.phrases {
+        if !p.is_bad() { continue }
+        voice.push(object([
+            ("from", real(p.from)), ("to", real(p.to)), ("voice", real(p.voice)), ("rest", real(p.rest)), ("margin", real(p.margin))
+            ("verdict", text(p.verdict)), ("playing", names(l.playing.at((p.from + p.to) / 2.0)))
+        ]))
+    }
+    out.push(("voice", listed(voice)))
+    let louder: Vec<std.json.Value> = []
+    for x in got.louder {
+        louder.push(object([("from", real(x.from)), ("to", real(x.to)), ("peak", real(x.peak)), ("speaking", boolean(x.speaking)), ("playing", names(l.playing.during(x.from, x.to)))]))
+    }
+    out.push(("louder", listed(louder)))
+    out.push(("buried", l.faint_rows(got.buried, "rise")))
+    out.push(("quiet", l.faint_rows(got.quiet, "under")))
+    let hits: Vec<std.json.Value> = []
+    for h in got.hits() {
+        let row: Vec<(str, std.json.Value)> = [("name", text(h.name)), ("at", real(h.at)), ("lands", real(h.lands))]
+        if h.is_late { row.push(("late", boolean(true))); row.push(("skip", if h.skip is .Some(x) { real(x) } else { std.json.Value.Null })) }
+        hits.push(object(row))
+    }
+    out.push(("hits", listed(hits)))
+    out.push(("jumps", listed([object([("at", real(j.at)), ("change", real(j.change))]) for j in got.jumps])))
+    out.push(("dead", listed([object([("from", real(d.from)), ("to", real(d.to))]) for d in got.dead])))
+    out.push(("abrupt_end", boolean(got.ends_abruptly && !l.asked.may_end_abruptly)))
+    if got.ends_abruptly && l.asked.may_end_abruptly { out.push(("abrupt_end_allowed", boolean(true))) }
+    let stretches: Vec<std.json.Value> = []
+    for c in mono.stretches {
+        stretches.push(object([("stem", text(c.stem)), ("from", real(c.from)), ("to", real(c.to)), ("loss", real(c.loss)), ("playing", names(l.playing.at((c.from + c.to) / 2.0)))]))
+    }
+    out.push(("mono", listed(stretches)))
+    out.push(("phone", phone.json()))
+    object(out)
+}
+
+priv fn Listen.faint_rows(mut l: Listen, all: Vec<Faint>, by: str) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    let out: Vec<std.json.Value> = []
+    for f in all { out.push(object([("at", real(f.at)), ("name", text(f.name)), (by.clone(), real(f.by)), ("playing", names(l.playing.at(f.at + 0.05)))])) }
+    listed(out)
+}
+
+/// Prints the first `most` lines and how many more there are.
+priv fn say_some(lines: Vec<str>, most: u64) needs { std.sys.Stdio } {
+    for i in 0..std.num.min(lines.len(), most) { say(lines[i]) }
+    if lines.len() > most { say("  and ${lines.len() - most} $MORE") }
+}
+
+priv fn with_rows(line: str, rows: Vec<str>, lead: str = "playing: ") -> str {
+    if rows.is_empty() { line.clone() } else { "$line ($lead${std.text.join(rows, ", ")})" }
+}
+
+/// Prints what was found and answers the studio's last line, with the stretches to look at.
+pub fn Listen.tell(mut l: Listen, got: Heeded, mono: Mono, phone: Phone, has_cuts: bool, has_sheet: bool) -> Finished
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let rel = l.score.sound_rel.clone()
+    let is_silent = get(l.score.audio, "voice").as_bool() == Option.Some(false) && l.score.heard_rows("beds")?.is_empty() && l.score.heard_rows("sfx")?.is_empty()
+    say(if is_silent { "silent draft track (no voice/beds/sfx configured in $rel; ${l.duration_shown} s)" } else {
+        "mix ${py.number(got.loudness)} LUFS before the master ($rel sets the target), narration ${py.number(got.voice)} LUFS, ${l.duration_shown} s"
+    })
+    let drive = num_at(l.score.audio, "drive") ?? 0.0
+    let most = py.general(DRIVE_MAX)
+    if drive > DRIVE_MAX { say("WARN drive is +${py.general(drive)} dB in $rel (over $most dB): heavy limiting crushes loud impacts into snare-like pops; lower drive to <= $most dB") }
+    let bad = got.phrases.filter { p => p.is_bad() }
+    let all = got.phrases.len()
+    let thin = bad.filter({ p => p.verdict == "thin" }).len()
+    say(if all == 0 { "voice: no narration heard in the mix (bun run voice:cues says whether it is laid on the film)" } else {
+        "voice over the rest, $all phrases: ${all - bad.len()} above target (15 LU or more), $thin thin (8-15), ${bad.len() - thin} high masking risk (under 8)"
+    })
+    let lines: Vec<str> = []
+    for p in bad { lines.push(with_rows("  ${p.said("")}", l.playing.at((p.from + p.to) / 2.0))) }
+    say_some(lines, 8)
+    lines = []
+    for x in got.louder { lines.push(with_rows(x.said(), l.playing.during(x.from, x.to), "")) }
+    say_some(lines, 5)
+    lines = []
+    for f in got.buried { lines.push(with_rows(f.buried(), l.playing.at(f.at + 0.05))) }
+    say_some(lines, 8)
+    lines = []
+    for f in got.quiet { lines.push(with_rows(f.quiet(), l.playing.at(f.at + 0.05))) }
+    say_some(lines, 8)
+    let late = got.hits().filter { h => h.is_late }
+    say_some([h.late() for h in late], 8)
+    if !got.jumps.is_empty() {
+        let n = got.jumps.len()
+        let shown: Vec<str> = ["${a2(got.jumps[i].at)} ${py.signed(got.jumps[i].change, 1)}" for i in 0..std.num.min(n, 6)]
+        say("level jumps at $n cut(s), more than 6 LU, fine when the story calls for it: ${std.text.join(shown, ", ")}${if n > 6 { " and ${n - 6} $MORE" } else { "" }}")
+    }
+    if !has_cuts {
+        say(if l.asked.final { "cuts: no cut metadata bound to $FINAL; level jumps at cuts were skipped" } else { "cuts: no renders/cuts.json usable for a current render; level jumps at cuts were skipped (bun run render clip)" })
+    }
+    for d in got.dead { say("near silence ${a2(d.from)}-${a2(d.to)} (30 LU under the mix): dead air, unless meant") }
+    if got.ends_abruptly && !l.asked.may_end_abruptly {
+        say("abrupt end: music or effects are still loud in the last 0.3 s (a voice ending on its last word is fine). Check the encoded ending with earshot (or pass --allow-abrupt-end for intentional hard endings).")
+    }
+    lines = []
+    for c in mono.stretches { lines.push(with_rows(c.said(), l.playing.at((c.from + c.to) / 2.0))) }
+    say_some(lines, 5)
+    if mono.stretches.is_empty() { say("mono (one speaker, as a phone plays it): the narration ${py.signed(-mono.voice, 1)} dB, the rest ${py.signed(-mono.rest, 1)} dB, nothing cancels") }
+    if phone.why is .Some(why) { say("PHONE-BAND: $why") }
+    if has_sheet { say("sheet: $SHEET (open it to look; its LUFS and peaks are the stems before the master limiter and the loudness pass, so they run hotter than the upload: bun run mix prints the upload's)") }
+    let again = if l.asked.final { "bun run mix renders/final_video.mp4, then bun run listen --final --at <second>" } else { "bun run listen --at <second>" }
+    say("next: a buried, quiet or loud stretch: bun run at <second> names its rows; lower a bed's or a sound's gain in $rel (a buried hit: raise its gain, or duck the bed under it; a quiet hit: raise its gain or its track's), then $again shows what it did there")
+    finished(got, bad, late, mono, phone)
+}
+
+/// The studio lights the worst stretches first.
+priv fn finished(got: Heeded, bad: Vec<Phrase>, late: Vec<Struck>, mono: Mono, phone: Phone) -> Finished {
+    let marks: Vec<studio.Mark> = [studio.Mark { at: p.from, to: .Some(p.to), say: "${std.text.upper(p.verdict)} voice ${py.signed(p.margin, 1)} LU" } for p in bad]
+    for x in got.louder { if x.speaking { marks.push(studio.Mark { at: x.from, to: .Some(x.to), say: "LOUDER than the voice" }) } }
+    for f in got.buried { marks.push(studio.Mark { at: f.at, say: "BURIED ${f.name}" }) }
+    for f in got.quiet { marks.push(studio.Mark { at: f.at, say: "QUIET ${f.name}" }) }
+    for h in late { marks.push(studio.Mark { at: h.lands, say: "LATE HIT ${h.name}" }) }
+    for c in mono.stretches { marks.push(studio.Mark { at: c.from, to: .Some(c.to), say: "MONO: cancels on a phone" }) }
+    if phone.why.is_some() { marks.push(studio.Mark { at: 0.0, say: "PHONE-BAND: sub-bass vanishes on phone speakers" }) }
+    for x in got.louder { if !x.speaking { marks.push(studio.Mark { at: x.from, to: .Some(x.to), say: "LOUD with no voice" }) } }
+    for d in got.dead { marks.push(studio.Mark { at: d.from, to: .Some(d.to), say: "near silence" }) }
+    let n = marks.len()
+    if n == 0 { return Finished { say: "Pre-master measurements found no flagged mix stretches", about: studio.About { level: .Some(.Ok) } } }
+    let words = "Measured the mix: $n stretch${if n != 1 { "es" } else { "" }} to look at${if n > 20 { " (the worst 20 lit)" } else { "" }}"
+    Finished { say: words, about: studio.About { level: .Some(.Warn), marks } }
+}
+
+/// `listen --at`: one second up close.
+pub fn Listen.focus(mut l: Listen, got: Heeded, peaks: Option<Peaks>, at: f64, last: Vec<Moment>, cuts: Vec<f64>, has_sheet: bool)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
+    if peaks is .Some(p) { say(p.said()) } else {
+        say("around ${row_time(at)} s heard, every 0.5 s: the voice, the rest (everything but the voice), the voice over the rest${if last.is_empty() { " (no earlier listen to compare with)" } else { ", and the rest at the last listen" }}")
+        say("  LUFS averages rolling 400 ms readings. Earlier sound can contribute to the next row.")
+        for r in rows_around(got.curve, at, last, l.duration) { say(r.said()) }
+    }
+    let soon_at: Vec<f64> = [at + k.to_f64() / 10.0 for k in 0..6]
+    l.playing.ask(soon_at)
+    let rows = l.playing.at(at)
+    say("timeline rows at ${row_time(at)}: ${if rows.is_empty() { "nothing from ${l.score.sound_rel}" } else { std.text.join(rows, ", ") }}")
+    let soon: Vec<str> = []
+    for k in 1..6 { for row in l.playing.at(soon_at[k]) { if !rows.contains(row) && !soon.contains(row) { soon.push(row.clone()) } } }
+    if !soon.is_empty() { say("  starting by ${a2(at + 0.5)}: ${std.text.join(soon, ", ")}") }
+    for p in got.phrases { if p.is_bad() && is_near(at, p.from, p.to) { say("  ${p.said(" line")}") } }
+    for x in got.louder { if is_near(at, x.from, x.to) { say("  ${x.said()}") } }
+    for f in got.buried { if is_near(at, f.at, f.at) { say("  ${f.buried()}") } }
+    for f in got.quiet { if is_near(at, f.at, f.at) { say("  ${f.quiet()}") } }
+    let hits = got.hits().filter { h => is_near(at, h.at, h.lands) }
+    for h in hits { say("  ${h.name} starts ${a2(h.at)}, hit lands ${a2(h.lands)} (+${a2(h.lands - h.at)} s)") }
+    for h in hits { if h.is_late { say("  ${h.late()}") } }
+    for c in cuts { if is_near(at, c, c) { say("  cut at ${a2(c)}") } }
+    if has_sheet { say("sheet: $SHEET (pre-master stems; open it to inspect the window)") }
+    let shown = py.general(at)
+    let again = if l.asked.final { "bun run mix renders/final_video.mp4, then bun run listen --final --at $shown" } else { "bun run listen --at $shown" }
+    say("next: change a row there (bun run at $shown names each file and row), then $again shows it next to this run")
+    say("      ${l.encoded(at, cuts)}")
+}
+
+/// Whether `a..b` touches the two seconds either side of `at`.
+priv fn is_near(at: f64, a: f64, b: f64) -> bool { a <= at + 2.0 && b >= at - 2.0 }
+
+/// How to hear the same window in the encoded file.
+priv fn Listen.encoded(l: Listen, at: f64, cuts: Vec<f64>) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if std.sys.which("earshot", .BinaryOnly).is_none() { return "earshot is not on PATH: INSTALL.md sets it up, earshot doctor checks it" }
+    let video = l.video()
+    let length = l.duration
+    if !l.asked.final {
+        let home = l.score.home.clone()
+        length = try { sound_length(home, video, studio.render_context(home.root, video))? } catch { f => return "Rendered audio follow-up unavailable: ${f.why}" }
+    }
+    let (a, b) = (std.num.max(0.0, at - 2.0), std.num.min(length, at + 2.0))
+    if at > length || b <= a { return "$video audio ends at ${py.general(length)} s; mix the current cut and retry" }
+    let inside: Vec<str> = [py.general(c) for c in cuts if a < c && c < b]
+    let cues = if inside.is_empty() { "" } else { " --cues ${std.text.join(inside, ",")}" }
+    "Encoded ${if l.asked.final { "final" } else { "draft" }} in this window: earshot timeline $video$cues --from ${py.general(a)} --to ${py.general(b)} --detail low"
+}
+
+priv fn shown_level_at(x: Option<f64>) -> str { if x is .Some(level) { if level <= -70.0 { "silent" } else { a1(level) } } else { "unmeasured" } }
+
+pub fn Row.said(r: Row) -> str {
+    let (voice, rest) = (shown_level_at(r.voice), shown_level_at(r.rest))
+    let was = ""
+    if r.was is .Some(before) { if r.rest is .Some(now) { if (before - now).abs() >= 0.5 { was = " (was ${a1(before)})" } } }
+    let margin = if voice == "unmeasured" || voice == "silent" || rest == "unmeasured" { "" } else if rest == "silent" { "  voice alone" } else {
+        "  ${py.signed(py.round((r.voice ?? 0.0) - (r.rest ?? 0.0), 1), 1)} LU"
+    }
+    let line = "  ${js.text.pad_start(row_time(r.from), 6)}-${row_time(r.to)}  voice ${js.text.pad_start(voice, 6)}  rest ${js.text.pad_start(rest, 6)}${js.text.pad_end(was, 13)}$margin"
+    line.trim_end().clone()
+}
+
+test "a row of the close look" {
+    assert Row { from: 0.5, to: 1.0, voice: .Some(-20.0), rest: .Some(-35.0), was: .Some(-40.0) }.said() == "     0.5-1  voice  -20.0  rest  -35.0 (was -40.0)   +15.0 LU"
+    assert Row { from: 0.0, to: 0.5, voice: .Some(-120.0), rest: .None, was: .None }.said() == "       0-0.5  voice silent  rest unmeasured"
+    assert Row { from: 1.0, to: 1.5, voice: .Some(-20.0), rest: .Some(-120.0), was: .None }.said() == "       1-1.5  voice  -20.0  rest silent               voice alone"
+}

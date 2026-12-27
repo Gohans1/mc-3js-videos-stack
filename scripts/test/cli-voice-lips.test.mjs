@@ -19,7 +19,7 @@ import { mouthCues } from "../../packages/live-studio/src/lips.ts";
 import { MOUTH_MAP, mouthFaults, rhubarbPath } from "../../packages/live-studio/src/mouth-map.mjs";
 
 const REPO = resolve(import.meta.dir, "../..");
-const LIPS_CLI = join(REPO, "scripts/voice/lips.ts");
+const VOICE = join(REPO, "dist/bin/voice.exe");
 const REAL_RHUBARB = rhubarbPath();
 
 let suiteRoot = "";
@@ -68,7 +68,7 @@ function makeFilm(prefix = "cli-voice-lips-") {
 
 const writeEdit = (film, edit) => writeFileSync(join(film, "src/edit.json"), JSON.stringify(edit));
 const runLips = (args = [], opts = {}) =>
-  spawnSync(process.execPath, [LIPS_CLI, ...args], { cwd: opts.cwd ?? REPO, env: { ...process.env, ...opts.env }, encoding: "utf8" });
+  spawnSync(VOICE, ["lips", ...args], { cwd: opts.cwd ?? REPO, env: { ...process.env, ...opts.env }, encoding: "utf8" });
 
 async function withStudioServer(film, fn) {
   const events = [];
@@ -173,7 +173,7 @@ describe("voice:lips guards, preflight, and activity", () => {
     await withStudioServer(film, async (events) => {
       writeEdit(film, { takes: [{ id: "01", by: "steve", start: 0, text: "Hi" }] });
       const res = await new Promise((done) => {
-        const c = spawn(process.execPath, [LIPS_CLI], { cwd: film, env: { ...process.env, ...stubEnv() } });
+        const c = spawn(VOICE, ["lips"], { cwd: film, env: { ...process.env, ...stubEnv() } });
         c.on("close", (status) => done(status));
       });
       expect(res).toBe(0);

@@ -91,7 +91,7 @@ describe("cli-guard hook", () => {
   it("does not block new-film commands", () => {
     expect(verdict("bun run new-film my-short | tee setup.log")).toBeUndefined();
     expect(verdict("bun run new-film my-short > scaffold.log")).toBeUndefined();
-    expect(verdict("bun scripts/new_film.ts my-short | head")).toBeUndefined();
+    expect(verdict("dist/bin/mc.exe new-film my-short | head")).toBeUndefined();
   });
 
   it("blocks a loop, block or subshell whose output is piped or redirected", () => {

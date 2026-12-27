@@ -1,0 +1,125 @@
+/// `mc films:commands [FILMS] [--write]`.
+namespace films_commands
+
+const HELP: str = """
+    Point the command lines of existing films at the programs that took over: in films/<name>/package.json, a script
+    that ran a file which is gone (bun ../../scripts/asset-search.ts) runs its command (../../dist/bin/mc.exe assets:semantic).
+      dist/bin/mc.exe films:commands [FILMS] [--write]
+      FILMS      the folder that holds the films (default: films/ of this repository)
+      --write    change the files; without it nothing is written, only shown
+    Only lines under "scripts" change, every other byte stays. The old text is kept beside the file, in
+    package.before-mc.json; a second run never writes over that copy.
+    Exit 1: a line names a gone program in a way this command does not know, or a package.json cannot be read.
+    """
+
+const KEPT: str = "package.before-mc.json"
+
+/// One script line of a film.
+priv struct Change { script: str, from: str, to: str }
+
+/// The scripts of `doc` whose line changes.
+priv fn changes(doc: std.json.Value, table: Vec<Moved>) -> Vec<Change> {
+    let out: Vec<Change> = []
+    if js.json.get(doc, "scripts") is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if values.get(i) is .Str(line) {
+                let to = moved_line(line, table)
+                if to != line { out.push(Change { script: keys.get(i).clone(), from: line.clone(), to }) }
+            }
+        }
+    }
+    out
+}
+
+/// `text` with the changed lines in place; `None` when that is not all that would change.
+priv fn rewritten(text: str, doc: std.json.Value, all: Vec<Change>) -> Option<str> {
+    let out = text.clone()
+    let left = std.json.encode(doc)
+    for one in all {
+        out = out.replace(std.json.encode(one.from), std.json.encode(one.to))
+        left = left.replace(std.json.encode(one.from), std.json.encode(one.to))
+    }
+    let read = std.json.Value.parse(out) ?? return .None
+    if std.json.encode(read) != left || !changes(read, moved()).is_empty() { return .None }
+    .Some(out)
+}
+
+priv struct Report { text: str, films: u64, lines: u64, trouble: u64 }
+
+/// Reads every film in `home`, writes what changes when asked, and says it.
+priv fn walk(home: str, write: bool) -> Report
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError }
+{
+    let r = Report { text: "", films: 0, lines: 0, trouble: 0 }
+    let names: Vec<str> = [entry.name.clone() for entry in std.sys.Fs.list(home)?]
+    names.sort()
+    for name in names {
+        let file = js.path.resolve(home, "$name/package.json")
+        if !(std.sys.Fs.exists(file)?) { continue }
+        r.films += 1
+        let read: Option<(str, std.json.Value)> = try {
+            let text = files.read(file)?
+            let doc = std.json.Value.parse(text)?
+            (text, doc)
+        }
+        let .Some((text, doc)) = read else {
+            r.trouble += 1
+            r.text.push("$name: package.json cannot be read as JSON; nothing changed\n")
+            continue
+        }
+        let found = changes(doc, moved())
+        if !found.is_empty() {
+            let next = rewritten(text, doc, found)
+            if next is .Some(new) {
+                if write {
+                    let kept = js.path.resolve(home, "$name/$KEPT")
+                    if !(std.sys.Fs.exists(kept)?) { files.create(kept, text)? }
+                    files.write(file, new)?
+                }
+                r.lines += found.len()
+                r.text.push("$name\n")
+                for one in found { r.text.push("  ${one.script}\n    - ${one.from}\n    + ${one.to}\n") }
+            } else {
+                r.trouble += 1
+                r.text.push("$name: the lines ${std.text.join([one.script.clone() for one in found], ", ")} cannot be changed alone; change them by hand\n")
+            }
+        }
+        if js.json.get(doc, "scripts") is .Object { keys, values } {
+            for i in 0..keys.len() {
+                if values.get(i) is .Str(line) {
+                    for old in left_in(moved_line(line, moved()), moved()) {
+                        r.trouble += 1
+                        r.text.push("$name: ${keys.get(i)} names $old, which is gone, in a way to change by hand: $line\n")
+                    }
+                }
+            }
+        }
+    }
+    r
+}
+
+/// The exit code and what to print.
+priv fn answer(root: str, argv: Vec<str>) -> (u8, str)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, std.sys.IoError }
+{
+    let given = args.read(args.Rules { help: HELP, options: ["--write"], words: .Some(1) }, argv)?
+    let home = js.path.resolve(root, given.words.get_cloned(0) ?? "films")
+    if !(std.sys.Fs.exists(home)?) { fail args.Halt { code: 1, err: "no folder $home: name the one that holds the films\n" } }
+    let write = given.has("--write")
+    let r = walk(home, write)?
+    let done = if write { "changed; the old text is in $KEPT beside each" } else { "would change; --write changes them" }
+    let end = if r.lines == 0 { "nothing to change" } else { "${r.lines} line${if r.lines == 1 { "" } else { "s" }} $done" }
+    (if r.trouble > 0 { 1u8 } else { 0u8 }, "${r.text}${r.films} film${if r.films == 1 { "" } else { "s" }} read, $end\n")
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        let root = try { repo.root()? } catch { repo.Missing { tried } => fail args.Halt { code: 1, err: "${repo.Missing { tried: tried.clone() }.text()}\n" } }
+        let (code, said) = answer(root, std.os.args())?
+        std.sys.Stdio.write_out(said)?
+        code
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

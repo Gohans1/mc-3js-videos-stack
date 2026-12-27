@@ -4,11 +4,11 @@
 
 Before building, read the script, voice words, reference, brief and notes against each other, and tell the creator where they contradict, one line each with your pick.
 
-On a new machine for photoreal films (`templates/real-film`, no Minecraft vault needed), run `bun run setup --profile real-film` (or `bun run setup:real`, see `--ref setup`). For legacy Minecraft films, run `bun run setup` at the root (a missing local vault exits 1 with recovery instructions). On a prepared machine run `bun run new-film my-film` (`--template real-film` is default; pass `bun run new-film cave-escape 47920 --template film` for legacy Minecraft), enter `films/<name>`, then run `bun run check` and `bun run studio:lite --detach` (lightweight desktop/mobile MP4 review + notes, `--status`/`--stop`; use `bun run studio --detach` when you need the full 3D Studio).
+On a new machine for photoreal films (`templates/real-film`, no Minecraft vault needed), run `bun run setup --profile real-film` (or `bun run setup:real`, see `--ref setup`). For legacy Minecraft films, run `bun run setup` at the root (a missing local vault exits 1 with recovery instructions). On a prepared machine run `bun run new-film my-film`, enter `films/<name>`, then run `bun run check` and `bun run studio:lite --detach` (lightweight desktop/mobile MP4 review + notes, `--status`/`--stop`; use `bun run studio --detach` when you need the full 3D Studio).
 
 Studio detach waits up to 60 seconds for a cold start. If it times out, read the printed log tail and use `bun run studio --status` (or `bun run studio:lite --status`) before retrying. **Windows Job Object warning:** inside harnesses that run commands inside a Job Object (`exebox-*`), a child spawned by `--detach` can be reaped as soon as the command exits (or after long-running session limits); always confirm with `bun run studio:lite --status`, and run Studio as an explicit daemon/background task or separate terminal if the status check shows it exited.
 
-new-film copies the template, installs dependencies, copies vault assets and builds picked.zip; setup:vault and link need not run again. The port is optional and defaults above assigned film ports; verify by opening the Studio URL and seeing the scene.
+new-film copies the template and installs dependencies. The port is optional and defaults above assigned film ports; verify by opening the Studio URL and seeing the scene.
 
 The starter is a 9:16 Zack D-style technique demo with Alex, a meadow, and a float valve. Use `--ratio 16:9` for wide framing. Repo-root `../../CAPABILITIES.md` maps the runnable labs to source and timeline files. Run `bun run render stills --entry lab/showcase.ts --lab demo=list --keep` from the new film to list the cases.
 
@@ -65,7 +65,7 @@ Call `applySurfaceWeathering(material, { topCoat: {…}, edgeWear: {…} })` onc
 
 ### Photoreal films (`templates/real-film`)
 
-Run `bun run new-film <name> --template real-film` for photoreal films: a Poly Haven HDRI, barrel and rock starter with no Minecraft vault or picks.
+Run `bun run new-film <name>` for photoreal films: a Poly Haven HDRI, barrel and rock starter with no Minecraft vault or picks.
 
 Add `--world grand-buffet|office-tower|savanna-highway` when the story happens in a buffet restaurant, an office building or a dry savanna by a freeway: the film opens inside the finished place of a delivered film (`packages/film-worlds`), with its light, look, people and files. Change it through the options in `src/world.ts` (areas to leave out, people, words on signs). To take one object into any film: `bun run find <word> --kind prop`, `bun run find --show film-worlds:<place>:<part>`, then the two lines it prints (`real-asset pack install <place> --part <part>` and `loadPart`). `real-asset credits --used` lists the attributions of the place once the film imports it. In `savanna-highway`, `PRESETS.savanna` is the land alone and `PRESETS.freeway` adds the road before any crossing work; both leave out the story's animals and builder. The bounce light of `grand-buffet` and `office-tower` is baked from the place's own light keys: editing `lights.json` changes playback, not the bake. To compare a world with its source film, render both at the same film clock: the grain is seeded by it, and oak leaf pixels differ between two runs of the film itself.
 
@@ -159,7 +159,7 @@ Add `--world grand-buffet|office-tower|savanna-highway` when the story happens i
 | bun run setup                             | Prepare a legacy Minecraft machine: bun install, setup:vault and link (--vault-zip <core.zip> --vault-zip <heavy.zip> restores private vault archives)                 |
 | bun run pack:vault                        | Pack pure static vault assets into split private core + heavy zips (excludes tools/ and cache/) for setup --vault-zip on a new machine                                 |
 | bun run setup:vault                       | Download/build only the legacy Minecraft vault; install dependencies with bun install first                                                                            |
-| bun run new-film my-film                  | Create a complete photoreal film from `templates/real-film` (`--template film` creates a legacy Minecraft film) without replacing an existing film                     |
+| bun run new-film my-film                  | Create a complete photoreal film from `templates/real-film` without replacing an existing film                     |
 | bun run link cave-escape                  | Refresh real asset copies and picks after changing the vault or pack/picks.json; no installs or downloads                                                              |
 | bun packages/live-studio/init.mjs PROJECT | Connect a new/existing project to Studio and install dependencies; does not copy vault assets or build picks. Preview with --dry-run; prefer new-film within this repo |
 
@@ -234,10 +234,7 @@ After every JSON edit run `bun run check`: the studio's own schemas, every sound
 ```bash
 bun run find impact --kind sfx -n 20         # BM25, then OpenFilm meaning; --offline for cached-only search
 bun run find --kind look                     # named grades (teal-amber, noir-slate); --kind lens, --kind shake too
-bun run find chair --kind object             # 3D blocks, items, mobs & props (--variants, --broken; --kind block|item|mob|prop)
-bun run find smoke --kind particle            # one spawn or a timed event; --show particle/event/campfire prints a call
-bun run find snow --kind biome                # climates from the vanilla archive; --show biome/snowy_plains prints setup
-bun run find "iron ingot" --kind recipe/smelting # crafting and cooking from the vanilla archive; --show recipe/<id> prints setup
+bun run find chair --kind prop               # 3D props of film-props, film-worlds, the vault and this film
 bun run find --show dissolve                 # one entry in full, with a line to paste
 bun run asset pick block:decor:oak_chair --film films/<name>   # add to pack/picks.json & build picked.zip
 bun run asset preview --film films/<name>                      # 3D Front + 3/4 sheet of pack/picks.json (or explicit unpicked vault IDs, optional --source) beside 1.875m Steve (defaults to SwiftShader)
@@ -348,8 +345,6 @@ For a shaped craft, use `minecraft:wooden_pickaxe` and stage a crafting table. T
 
 ## Toon face acting
 
-Start with `bun run find mad --kind face --offline`. Use `--kind face/<group>`, `face/ramp`, or `face/mark` to narrow. `bun run find --show face/angry` shows the aliases, intensity family, copyable code and a PNG from the local headless Chrome.
-
 Use `tasting` for a bite being judged, then `scowl` for a sour reaction. Blend `oh` into `horrified` for a surprise that turns to fear, or `unconscious` into `dazed` as a character comes round. All five work as plain stock names in `face.json`.
 
 The film template has a Face timeline. In Studio, open Objects → Expressions, choose a preset or ramp and strength, then use Add face key at playhead. Select a diamond in Face to edit the name, intensity or blend, or clear the face to resume the film's original look.
@@ -375,7 +370,7 @@ Paths below are relative to a film. bun run help direct lists catalog IDs and he
 | Inspect one clip         | bun run render stills --lab clip=lib/name --entry lab/clip.ts, then python ../../packages/clip-catalog/sheet_clip.py                                                                                                                                                                                   |
 | Pick assets              | bun run asset pick <block/item-id> --film films/<name> updates pack/picks.json and builds picked.zip (unpick reverses). Manual edits can rebuild via bun ../../packages/mc-assets/pick.mjs or bun run link <film>; keep licensed picked.zip files out of Git unless permitted                          |
 | Runtime renderer files   | bun ../../packages/mc-assets/vendor.mjs copies installed WASM/entity packs to assets/public; film postinstall calls it. Rerun after upgrading block-model-renderer instead of editing vendor files                                                                                                     |
-| Optional formatting      | bun ../../scripts/timeline_fmt.ts [stem\|path ...] keeps compact 140-column rows and parses all JSON before atomic writes; zero-arg mode skips Studio-protected files automatically (explicit args warn on stderr). Their load/save/dump APIs and open schemas remain available                        |
+| Optional formatting      | bun run timeline:fmt [stem\|path ...] keeps compact 140-column rows and parses all JSON before atomic writes; zero-arg mode skips Studio-protected files automatically (explicit args warn on stderr).                                                                                                        |
 | Film-specific commands   | bun run help reads the film's own scripts; inspect help and source before running a custom bake. A bake must name its written files and scene/narration/heard clock; it is preparation for that film                                                                                                   |
 | Scripts that write data  | A script that writes the film's keys or scene data lives in its tools/, never a temp folder: it rebuilds them when a set moves, and bun run check counts it among the film's own tools (the camera bake's tools/camera.ts excepted). Keys that follow a set or an actor use anchors {target, offset} (Camera anchors) instead of copied coordinates |
 | Data and dependencies    | The vault is outside Git; copy old motion to real vault/motion on C: then run link, as motion is not auto-downloaded. Image tools need Pillow in the active venv via uv pip install pillow; Jev evaluation needs the route/key described in jev.py                                                     |

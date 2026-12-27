@@ -1,0 +1,9 @@
+/// Asking servers for JSON and files, with the retries and messages every download command shares.
+Package {
+    name: "web"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "proc", source: .Path { path: "../proc" }, allow_ffi: true },
+    ]
+}

@@ -1,0 +1,120 @@
+namespace unpack
+
+priv struct Made { name: str, plain: str, deflated: bool }
+
+priv fn made(name: str, plain: str) -> Made { Made { name: name.clone(), plain: plain.clone(), deflated: true } }
+
+priv fn le(mut out: Vec<u8>, value: u64, width: u64) { for i in 0..width { out.push(((value >> (8 * i)) & 255).to_u8()) } }
+
+/// An archive of `files`; `wide` writes its numbers the 64-bit way.
+priv fn zipped(files: Vec<Made>, wide: bool) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let list: Vec<u8> = []
+    for file in files {
+        let plain = std.bytes.of_str(file.plain)
+        let packed = if file.deflated { std.compress.deflate.deflate(plain) } else { plain.clone() }
+        let at = out.len()
+        let about: Vec<u8> = []
+        le(mut about, 0x0800, 2)
+        le(mut about, if file.deflated { 8 } else { 0 }, 2)
+        le(mut about, 0, 4)
+        le(mut about, std.hash.crc32(plain).to_u64(), 4)
+        let full: Vec<u8> = about.clone()
+        for size in [packed.len(), plain.len()] { le(mut about, size, 4); le(mut full, if wide { FULL } else { size }, 4) }
+        le(mut out, LOCAL, 4)
+        le(mut out, 20, 2)
+        out.push_bytes(about)
+        le(mut out, file.name.len(), 2)
+        le(mut out, 0, 2)
+        out.push_bytes(file.name)
+        out.push_bytes(packed)
+        le(mut list, DIRECTORY, 4)
+        le(mut list, 20, 2)
+        le(mut list, 20, 2)
+        list.push_bytes(full)
+        le(mut list, file.name.len(), 2)
+        le(mut list, if wide { 28 } else { 0 }, 2)
+        le(mut list, 0, 10)
+        le(mut list, if wide { FULL } else { at }, 4)
+        list.push_bytes(file.name)
+        if wide {
+            le(mut list, 1, 2)
+            le(mut list, 24, 2)
+            for value in [plain.len(), packed.len(), at] { le(mut list, value, 8) }
+        }
+    }
+    let start = out.len()
+    out.push_bytes(list)
+    if wide {
+        let end = out.len()
+        le(mut out, EOCD64, 4)
+        le(mut out, 44, 8)
+        le(mut out, 0, 12)
+        for value in [files.len(), files.len(), list.len(), start] { le(mut out, value, 8) }
+        le(mut out, LOCATOR64, 4)
+        le(mut out, 0, 4)
+        le(mut out, end, 8)
+        le(mut out, 1, 4)
+    }
+    le(mut out, EOCD, 4)
+    le(mut out, 0, 4)
+    for _ in 0..2 { le(mut out, if wide { 65535 } else { files.len() }, 2) }
+    le(mut out, if wide { FULL } else { list.len() }, 4)
+    le(mut out, if wide { FULL } else { start }, 4)
+    le(mut out, 3, 2)
+    out.push_bytes("end")
+    out
+}
+
+/// The names unpacked from `bytes`, or why not.
+priv fn unpacked(bytes: Vec<u8>, dir: str, label: str) -> (Vec<str>, str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(dir)?
+    std.sys.Fs.write("$dir/$label", bytes)?
+    try { (to_folder("$dir/$label", "$dir/out", label)?, "") } catch { Bad { why } => ([], why), _ => ? }
+}
+
+test "files keep their folders and their bytes, and folder entries are dropped" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("unpack-")?
+        defer dir.close_quiet()
+        for wide in [false, true] {
+            let at = "${dir.path()}/$wide"
+            let files: Vec<Made> = [made("standard/", ""), made("standard/é.gltf", "ab".repeat(70000)), Made { name: "stored.bin", plain: "s", deflated: false }, made("empty.txt", ""), made("..valid.txt", "ok")]
+            let (names, why) = unpacked(zipped(files, wide), at, "pack.zip")?
+            assert why == ""
+            assert names == ["standard/é.gltf", "stored.bin", "empty.txt", "..valid.txt"]
+            assert std.sys.Fs.read_text("$at/out/standard/é.gltf")? == "ab".repeat(70000)
+            assert std.sys.Fs.read_text("$at/out/..valid.txt")? == "ok"
+            assert std.sys.Fs.stat("$at/out/empty.txt")?.len == 0
+        }
+    }
+}
+
+test "an entry that climbs out or has its own root refuses the archive" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("unpack-")?
+        defer dir.close_quiet()
+        for name in ["../evil.js", "a/../../evil.js", "a\\..\\evil.js", "C:/evil.js", "/evil.js", "\\evil.js"] {
+            let (_, why) = unpacked(zipped([made(name, "x")], false), "${dir.path()}/in", "Rock")?
+            assert why == "Rock: zip entry $name points outside its folder"
+        }
+        assert !std.sys.Fs.exists("${dir.path()}/evil.js")? && !std.sys.Fs.exists("${dir.path()}/in/evil.js")?
+    }
+}
+
+test "a cut or damaged archive says so and leaves no half file" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("unpack-")?
+        defer dir.close_quiet()
+        let whole = zipped([made("big.bin", "A".repeat(65536))], false)
+        let (_, cut) = unpacked(whole.slice(0, whole.len() / 2), "${dir.path()}/a", "cut.zip")?
+        assert cut == "cut.zip: invalid zip data (missing end of central directory)"
+        let (_, small) = unpacked([1, 2, 3], "${dir.path()}/b", "small.zip")?
+        assert small == "small.zip: invalid zip data (file too small)"
+        let damaged = whole.clone()
+        damaged[45] = damaged[45] ^ 255
+        let (_, bad) = unpacked(damaged, "${dir.path()}/c", "bad.zip")?
+        assert bad == "bad.zip: truncated zip archive"
+        assert !std.sys.Fs.exists("${dir.path()}/c/out/big.bin")?
+    }
+}

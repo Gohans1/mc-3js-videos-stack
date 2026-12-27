@@ -1,0 +1,245 @@
+/// The plain words people use for kinds, categories and values.
+namespace entries
+
+/// Words that answer a search for a kind besides its name.
+priv fn kind_words(key: str) -> str {
+    match key {
+        "bgm" => "music song track score"
+        "sfx" => "sound effect"
+        "mc" => "minecraft sound"
+        "prop" => "3d object custom prop ts glb library"
+        "velocity" => "beat sync"
+        "vfx" => "visual effect gun shot fire bullet shell"
+        "beat" => "acting beat character pose gesture ik expression arkit"
+        "ease" => "camera curve"
+        "lens" => "camera focal fov dof bokeh focus aperture framing"
+        "shake" => "camera handheld trauma impact hit"
+        "look" => "grade color lut palette cinema mood"
+        "adjust" => "grade color look"
+        "font" => "typeface"
+        "text-preset" => "subtitle caption preset style default narration"
+        "text-in" | "text-out" => "title caption"
+        "shape" => "annotation mark callout"
+        "shape-in" | "shape-out" => "annotation mark callout arrow circle box bracket underline"
+        _ => ""
+    }
+}
+
+/// What a category holds, in the words people type; `key` is `kind/category`.
+pub fn category_words(key: str) -> str {
+    match key {
+        "sfx/transitions" => "whoosh swoosh swish whip riser downlifter sweep pass"
+        "sfx/clicks" => "click tap ui interface button hover tick"
+        "sfx/notifications" => "ding chime notification alert ping success message"
+        "sfx/typing" => "keyboard keystroke typewriter"
+        "sfx/glitch" => "digital error static stutter corrupt buzz"
+        "sfx/impacts" => "hit boom punch thud slam blast bang explosion crash debris"
+        "sfx/weapons" => "gun gunshot shot rifle pistol reload sword blade melee arrow combat"
+        "sfx/creatures" => "monster zombie growl roar alien beast dragon"
+        "sfx/spells" => "magic spell enchant sparkle cast fairy"
+        "sfx/nature" => "weather rain thunder water fire animal bird dog wind"
+        "sfx/sci-fi" => "laser phaser zap spaceship space engine thruster futuristic robot"
+        "sfx/game" => "arcade retro 8bit chiptune powerup coin pickup jump blip level"
+        "sfx/voices" => "voice announcer callout spoken shout narrator countdown"
+        "sfx/footsteps" | "mc/footsteps" => "step walk"
+        "sfx/comedy" => "funny meme joke gag fail cartoon silly awkward reaction"
+        "sfx/crowd" => "audience people applause clap cheer laugh boo"
+        "sfx/shutter" => "photo snapshot picture"
+        "sfx/foley" => "everyday object"
+        "sfx/musical" => "note instrument tone mallet pluck sparkle drip bubble bell sting stinger fanfare"
+        "bgm/boss" => "fight battle intense epic"
+        "bgm/chill" => "calm relaxed lofi peaceful soft"
+        "bgm/cinematic" => "orchestral trailer score epic dramatic"
+        "bgm/electronic" => "edm synth dance"
+        "mc/ambience" => "ambient atmosphere background environment"
+        "mc/combat" => "fight weapon attack damage"
+        "mc/horror" => "scary creepy spooky"
+        "mc/machines" => "redstone mechanism"
+        "mc/magic" => "spell enchant"
+        "mc/mobs" => "creature animal monster"
+        "mc/vehicles" => "ride"
+        "transition/wipe-split" => "slide push"
+        "transition/mask-iris" => "circle reveal shape"
+        "transition/light-focus" => "glow blur"
+        "transition/speed-glitch" => "fast energetic"
+        "text/build-mask" => "reveal"
+        "text/pop-scale" => "bouncy playful"
+        "text/colour-ink" => "color tint"
+        "text/decode-split" => "hacker cipher"
+        "adjust/color" => "colour white balance"
+        "adjust/lightness" => "brightness tone"
+        "ease/arrive" => "land stop"
+        "ease/leave" => "exit accelerate"
+        "ease/reposition" => "reframe"
+        _ => ""
+    }
+}
+
+/// Stems that mean the same as the stem `key`.
+priv fn same(key: str) -> str {
+    match key {
+        "crossfad" => "dissolv"
+        "desaturat" | "monochrom" | "grayscal" | "greyscal" => "saturation"
+        "sepia" => "saturation temp"
+        "brighten" => "exposur brightness"
+        "darken" => "exposur"
+        "die" | "dead" | "kill" => "death"
+        "death" => "die"
+        "monospac" => "mono"
+        "warmer" => "warm"
+        "cooler" => "cool"
+        "dof" | "bokeh" | "unfocu" => "defocu blur"
+        "jumpscar" => "scar"
+        "subtitl" => "caption"
+        "slowmo" => "slow"
+        _ => ""
+    }
+}
+
+/// `--kind music` is bgm: the kind the stem `key` stands for.
+pub fn kind_alias(key: str) -> Option<str> {
+    match key {
+        "music" | "song" | "soundtrack" => .Some("bgm")
+        "audio" => .Some("sound")
+        "sfx" | "effect" => .Some("sfx")
+        "minecraft" => .Some("mc")
+        "titl" | "caption" | "subtitl" => .Some("text")
+        "typefac" => .Some("font")
+        "camera" | "animation" | "mov" => .Some("anim")
+        "eas" | "curv" => .Some("ease")
+        "grad" | "color" | "colour" => .Some("adjust")
+        "lut" | "palett" => .Some("look")
+        "dof" | "bokeh" | "focal" | "focu" | "apertur" | "fstop" | "fov" | "fram" => .Some("lens")
+        "handheld" | "trauma" | "rumbl" | "jolt" => .Some("shake")
+        "motion" | "clip" => .Some("mocap")
+        "act" => .Some("beat")
+        "puls" => .Some("velocity")
+        "3d" | "object" | "model" | "prop" | "custom" => .Some("prop")
+        _ => .None
+    }
+}
+
+/// The kind a searched word names, by its stem.
+pub fn kind_named(key: str) -> Option<str> {
+    match key {
+        "music" | "song" | "soundtrack" | "bgm" => .Some("bgm")
+        "sfx" => .Some("sfx")
+        "transition" => .Some("transition")
+        "font" | "typefac" => .Some("font")
+        "mocap" => .Some("mocap")
+        "minecraft" => .Some("mc")
+        "titl" | "caption" | "subtitl" => .Some("text")
+        "dof" | "bokeh" => .Some("lens")
+        "handheld" => .Some("shake")
+        _ => .None
+    }
+}
+
+/// What a loose `--kind` was taken for.
+priv fn alias_note(key: str) -> str {
+    match key {
+        "anim" => "camera moves and shot animations; camera curves are --kind ease"
+        "beat" => "reusable real-film acting beats (real-actor/beats)"
+        "bgm" => "background music"
+        "lens" => "prime lenses, framing and DOF helpers"
+        "look" => "named film-stage color looks"
+        "prop" => "custom Global (vault/props) and Film (src/props) props"
+        "shake" => "handheld presets and procedural impact trauma"
+        "sound" => "sfx, bgm and mc together"
+        "text" => "title and caption animations"
+        "transition" => "the cut between two shots"
+        "velocity" => "effects that pulse on each beat of the music"
+        "vfx" => "3D effect builders from film-stage (gunfire)"
+        _ => ""
+    }
+}
+
+priv fn sound_heading(key: str) -> Option<str> {
+    match key {
+        "film" => .Some("This film")
+        "other" => .Some("Other")
+        "magic" => .Some("Magic & UI")
+        "boss" => .Some("Boss")
+        "musical" => .Some("Jingles & tones")
+        "shutter" => .Some("Camera shutter")
+        "sci-fi" => .Some("Sci-fi & lasers")
+        "game" => .Some("Game & arcade")
+        "comedy" => .Some("Comedy & memes")
+        _ => .None
+    }
+}
+
+priv fn minecraft_heading(key: str) -> Option<str> {
+    match key {
+        "ambience" => .Some("Ambience & weather")
+        "blocks" => .Some("Blocks & mechanisms")
+        "combat" => .Some("Combat & explosions")
+        "footsteps" => .Some("Footsteps")
+        "horror" => .Some("Horror & caves")
+        "items" => .Some("Items & gear")
+        "machines" => .Some("Machines & alarms")
+        "magic" => .Some("Magic, UI & notes")
+        "mobs" => .Some("Mobs & creatures")
+        "vehicles" => .Some("Vehicles & boats")
+        _ => .None
+    }
+}
+
+pub fn license_alias(key: str) -> Option<str> {
+    match key {
+        "none" | "nothing" | "no-credit" | "royalty-free" => .Some("free")
+        "attribution" | "cc-by" | "ccby" => .Some("credit")
+        "contentid" | "content-id" | "cid" | "claimed" => .Some("claim")
+        "mojang" | "vanilla" => .Some("minecraft")
+        "mods" | "modded" | "code" | "open-source" => .Some("mod")
+        _ => .None
+    }
+}
+
+pub fn origin_alias(key: str) -> Option<str> {
+    match key {
+        "recorded" | "recording" | "studio" => .Some("real")
+        "synthesized" | "synthetic" | "code" | "codegen" | "code-gen" | "generated" | "procedural" => .Some("synth")
+        _ => .None
+    }
+}
+
+pub fn edition_alias(key: str) -> Option<str> {
+    match key {
+        "minecraft" | "mojang" | "base" => .Some("vanilla")
+        "mod" | "mods" | "pack" | "packs" => .Some("modded")
+        _ => .None
+    }
+}
+
+/// Every stem that names the kind `key`: `kind_alias` and `kind_named` read backwards.
+priv fn stems_for(key: str) -> str {
+    match key {
+        "bgm" => "music song soundtrack bgm"
+        "sound" => "audio"
+        "sfx" => "sfx effect"
+        "mc" => "minecraft"
+        "text" => "titl caption subtitl"
+        "font" => "typefac font"
+        "anim" => "camera animation mov"
+        "ease" => "eas curv"
+        "adjust" => "grad color colour"
+        "look" => "lut palett"
+        "lens" => "dof bokeh focal focu apertur fstop fov fram"
+        "shake" => "handheld trauma rumbl jolt"
+        "mocap" => "motion clip mocap"
+        "beat" => "act"
+        "velocity" => "puls"
+        "prop" => "3d object model prop custom"
+        "transition" => "transition"
+        _ => ""
+    }
+}
+
+test "stems_for is the two alias tables backwards" {
+    for kind in ["bgm", "sfx", "text", "lens", "shake", "look", "adjust", "prop", "mocap", "anim", "ease", "mc", "font", "velocity", "beat", "sound", "transition"] {
+        for word in stems_for(kind).split(" ") {
+            assert kind_alias(word) == Option.Some(kind.clone()) || kind_named(word) == Option.Some(kind.clone())
+        }
+    }
+}

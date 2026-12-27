@@ -1,13 +1,84 @@
 path	disposition	state	note
+blood/cmd/assets_semantic/build.blood	blood	done	
+blood/cmd/assets_semantic/catalog.blood	blood	done	
+blood/cmd/assets_semantic/evaluate.blood	blood	done	
+blood/cmd/assets_semantic/help.blood	blood	done	
+blood/cmd/assets_semantic/jobs.blood	blood	done	
+blood/cmd/assets_semantic/main.blood	blood	done	
+blood/cmd/assets_semantic/media.blood	blood	done	
+blood/cmd/assets_semantic/package.blood	blood	done	
+blood/cmd/eval_find/cases.blood	blood	done	
+blood/cmd/eval_find/dual.blood	blood	done	
+blood/cmd/eval_find/help.blood	blood	done	
+blood/cmd/eval_find/main.blood	blood	done	
+blood/cmd/eval_find/package.blood	blood	done	
+blood/cmd/find/advice.blood	blood	done	
+blood/cmd/find/clips.blood	blood	done	
+blood/cmd/find/detail.blood	blood	done	
+blood/cmd/find/facets.blood	blood	done	
+blood/cmd/find/help.blood	blood	done	
+blood/cmd/find/jev.blood	blood	done	
+blood/cmd/find/list.blood	blood	done	
+blood/cmd/find/main.blood	blood	done	
+blood/cmd/find/options.blood	blood	done	
+blood/cmd/find/output.blood	blood	done	
+blood/cmd/find/outside.blood	blood	done	
+blood/cmd/find/package.blood	blood	done	
+blood/cmd/find/prose.blood	blood	done	
+blood/cmd/find/python.blood	blood	done	
+blood/cmd/find/scope.blood	blood	done	
+blood/cmd/find/stars.blood	blood	done	
+blood/cmd/find/text.blood	blood	done	
+blood/cmd/find/verdict.blood	blood	done	
+blood/cmd/find/words.blood	blood	done	
+blood/cmd/openfilm_fetch/convert.blood	blood	done	
+blood/cmd/openfilm_fetch/download.blood	blood	done	
+blood/cmd/openfilm_fetch/import.blood	blood	done	
+blood/cmd/openfilm_fetch/main.blood	blood	done	
+blood/cmd/openfilm_fetch/openfilm_fetch_tests.blood	blood	done	
+blood/cmd/openfilm_fetch/package.blood	blood	done	
+blood/cmd/openfilm_fetch/verify.blood	blood	done	
+blood/lib/bm25/package.blood	blood	done	
+blood/lib/bm25/rank.blood	blood	done	
+blood/lib/bm25/terms.blood	blood	done	
+blood/lib/entries/entry.blood	blood	done	
+blood/lib/entries/filter.blood	blood	done	
+blood/lib/entries/load.blood	blood	done	
+blood/lib/entries/marks.blood	blood	done	
+blood/lib/entries/package.blood	blood	done	
+blood/lib/entries/presets.json	data	done	transitions, titles, looks and film-props tables for find; scripts/find-presets.ts writes it
+blood/lib/entries/recipes.blood	blood	done	
+blood/lib/entries/search.blood	blood	done	
+blood/lib/entries/sounds.blood	blood	done	
+blood/lib/entries/tables.blood	blood	done	
+blood/lib/openfilm/catalog.blood	blood	done	
+blood/lib/openfilm/entries.blood	blood	done	
+blood/lib/openfilm/package.blood	blood	done	
+blood/lib/proc/feed.blood	blood	done	
+blood/lib/semantic/budget.blood	blood	done	
+blood/lib/semantic/cases.blood	blood	done	
+blood/lib/semantic/hybrid.blood	blood	done	
+blood/lib/semantic/index.blood	blood	done	
+blood/lib/semantic/model.blood	blood	done	
+blood/lib/semantic/package.blood	blood	done	
+blood/lib/semantic/settings.blood	blood	done	
+blood/lib/store/package.blood	blood	done	
+blood/lib/store/store.blood	blood	done	
+blood/lib/vault/dotenv.blood	blood	done	
+blood/lib/vault/package.blood	blood	done	
+blood/lib/vault/vault.blood	blood	done	
+blood/lib/wav/convert.blood	blood	done	
+blood/lib/wav/info.blood	blood	done	
+blood/lib/wav/package.blood	blood	done	
+blood/lib/wav/peaks.blood	blood	done	
+blood/lib/wav/sample.blood	blood	done	
+docs/port/friction/scripts-find.md	docs	done	
 docs/port/ledger/scripts-find.tsv	data	done	
 favorites/default.json	data	done	
-scripts/asset-search.ts	blood	todo	leave out the block, item and mob kinds
-scripts/asset.mjs	blood	todo	leave out pick, blocks, items and mobs
-scripts/at.ts	blood	todo	
+scripts/asset.mjs	blood	todo	waits for the live-studio categories: assets.mjs, asset-preview-*, placed-lane.mjs, asset-recipes.mjs; leave out pick, blocks, items and mobs; films run it by path: a line in removed-names.md before it goes
+scripts/at.ts	blood	todo	waits for the live-studio categories: timing, notes, sound and contract modules, and the camera of film-stage; imported by framecheck.mjs, note.mjs and notes.mjs; films run it by path: a line in removed-names.md before it goes
 scripts/evals/find/cases/dev.tsv	data	done	
 scripts/evals/find/cases/holdout-a.tsv	data	done	
-scripts/evals/find/dual.ts	blood	todo	
-scripts/evals/find/run.ts	blood	todo	leave out the Minecraft kinds
 scripts/evals/find/runs/dev.jev.jsonl	data	done	
 scripts/evals/find/runs/dev.words.jsonl	data	done	
 scripts/evals/find/runs/history.jsonl	data	done	
@@ -30,59 +101,51 @@ scripts/evals/lessons/lessons/text.md	docs	done
 scripts/evals/lessons/lessons/voice.md	docs	done	
 scripts/evals/lessons/lessons/walk.md	docs	done	
 scripts/evals/lessons/lessons/world.md	docs	done	
-scripts/evals/lessons/run.ts	blood	todo	
+scripts/evals/lessons/run.ts	blood	todo	waits for the live-studio categories: tests lessonsFor of lessons.mjs
 scripts/evals/lessons/runs/history.jsonl	data	done	
-scripts/evals/load/cdp-helpers.ts	blood	todo	
-scripts/evals/load/compare.mjs	blood	todo	
+scripts/evals/load/cdp-helpers.ts	blood	todo	waits for the live-studio categories: the DevTools client of run.ts; the render needs the same one in Blood
+scripts/evals/load/compare.mjs	blood	todo	waits for the live-studio categories: reads the run files that run.ts writes, moves with it
 scripts/evals/load/fixture/.gitignore	data	done	
 scripts/evals/load/fixture/package.json	data	done	
 scripts/evals/load/fixture/src/edit.json	data	done	
 scripts/evals/load/fixture/src/edit.ts	ts-host	done	the edit of the load-test film, imported by its scene.ts
-scripts/evals/load/fixture/src/scene.ts	webgpu	todo	
-scripts/evals/load/frame-page.ts	webgpu	todo	leave out --objects, which places Minecraft blocks
-scripts/evals/load/frame.mjs	blood	todo	leave out --objects, which places Minecraft blocks
-scripts/evals/load/grade.mjs	blood	todo	
-scripts/evals/load/profile.ts	blood	todo	
-scripts/evals/load/run.ts	blood	todo	
-scripts/evals/semantic/known-item.json	data	done	about 300 of its cases look for Minecraft items; leave those out
-scripts/evals/semantic/scenes-pilot.json	data	todo	still holds the Minecraft cases
+scripts/evals/load/fixture/src/scene.ts	picture	done	
+scripts/evals/load/frame-page.ts	ts-host	todo	times the film's WebGL renderer in the page with EXT_disjoint_timer_query; leave out --objects, which places Minecraft blocks
+scripts/evals/load/frame.mjs	blood	todo	waits for the live-studio categories: bundles a page with the film's scene and takes gpu-lock.mjs; leave out --objects, which places Minecraft blocks
+scripts/evals/load/grade.mjs	blood	todo	waits for the live-studio categories: opens a page through packages/film-stage/test/gpu.ts
+scripts/evals/load/profile.ts	blood	todo	waits for the live-studio categories: Chrome profile of run.ts, built on scripts/webview-profile.ts (scripts-ops)
+scripts/evals/load/run.ts	blood	todo	waits for the live-studio categories: starts live.mjs and shares gpu-lock.mjs, kill-process.mjs and chrome-path.mjs with the render
+scripts/evals/semantic/known-item.json	data	done	read by the port; its Minecraft block and item cases go with the Minecraft removal
+scripts/evals/semantic/scenes-pilot.json	data	done	read by the port; its Minecraft block and item cases go with the Minecraft removal
 scripts/evals/shelf/cases/dev.tsv	data	done	
 scripts/evals/shelf/cases/holdout.tsv	data	done	
-scripts/evals/shelf/run.ts	blood	todo	
-scripts/find.ts	blood	todo	leave out block, item, mob, recipe, vanilla effect, toon face and mc sound sources
-scripts/openfilm-use.mjs	blood	todo	
-scripts/openfilm.mjs	blood	todo	
-scripts/openfilm/audio.mjs	blood	todo	
-scripts/openfilm/catalog.d.mts	delete	todo	types of a module that moves to Blood
-scripts/openfilm/catalog.mjs	blood	todo	
-scripts/openfilm/fetch.mjs	blood	todo	
-scripts/openfilm/native.mjs	blood	todo	
-scripts/openfilm/verify.mjs	blood	todo	
-scripts/search/openfilm.ts	blood	todo	
-scripts/search/output.ts	blood	todo	leave out the Minecraft hint
-scripts/semantic/budget.ts	blood	todo	
-scripts/semantic/catalog.ts	blood	todo	
-scripts/semantic/engine.ts	blood	todo	
-scripts/semantic/evaluate.ts	blood	todo	
-scripts/semantic/media.ts	blood	todo	
-scripts/semantic/model.ts	blood	todo	
-scripts/semantic/search.ts	blood	todo	
-scripts/semantic/settings.ts	blood	todo	
-scripts/semantic/store.ts	blood	todo	
-scripts/test/asset.test.mjs	blood	todo	
-scripts/test/at.test.mjs	blood	todo	
-scripts/test/dual-eval.test.ts	blood	todo	use another source in place of the Minecraft entry
-scripts/test/embedding-provider.test.ts	blood	todo	
-scripts/test/find-dual.test.ts	blood	todo	leave out the Minecraft source
-scripts/test/find.test.ts	blood	todo	leave out the Minecraft sources
-scripts/test/jev-keys.test.ts	blood	todo	
-scripts/test/jev-rank.test.ts	blood	todo	
-scripts/test/mc-asset-placed.test.mjs	blood	todo	keep the cases that copy a Global prop; the rest is Minecraft
-scripts/test/openfilm-native.test.mjs	blood	todo	
-scripts/test/openfilm-search.test.ts	blood	todo	leave out the Minecraft source
-scripts/test/openfilm-verify.test.mjs	blood	todo	
-scripts/test/openfilm.test.mjs	blood	todo	
-scripts/test/semantic-budget.test.ts	blood	todo	
-scripts/test/semantic-eval.test.ts	blood	todo	
-scripts/test/semantic-workflow.test.ts	blood	todo	
-scripts/test/semantic.test.ts	blood	todo	leave out the Minecraft source
+scripts/evals/shelf/run.ts	blood	todo	waits for scripts-assets: tests real-asset/ledger, meaning and shelf
+scripts/find-presets.ts	ts-host	done	imports the TypeScript tables of film-stage and film-props, which films import too, to write blood/lib/entries/presets.json
+scripts/find.ts	blood	todo	ported: blood/cmd/find with blood/lib/entries. The file stays while blood-studio/tools/export.ts, scripts/sound-kit.ts, scripts/asset.mjs, scripts/search/{faces,recipes,vanilla-effects}.ts and the Minecraft template import or run it; films run it by path: a line in removed-names.md before it goes
+scripts/openfilm-use.mjs	blood	todo	waits for the live-studio categories: openfilm-recipes.ts and the timeline writers of src/openfilm.mjs; films run it by path: a line in removed-names.md before it goes
+scripts/openfilm/catalog.d.mts	delete	todo	ported: blood/lib/openfilm; stays while live-studio/src/openfilm-assets.mjs, native.mjs and scripts/find.ts import it
+scripts/openfilm/catalog.mjs	blood	todo	ported: blood/lib/openfilm; stays while live-studio/src/openfilm-assets.mjs, native.mjs and scripts/find.ts import it
+scripts/openfilm/native.mjs	blood	todo	waits for the live-studio categories: imported by src/openfilm.mjs
+scripts/search/openfilm.ts	blood	todo	ported: blood/cmd/find/outside.blood; goes with scripts/find.ts, which imports it
+scripts/search/output.ts	blood	todo	ported: blood/cmd/find/output.blood; goes with scripts/find.ts, which imports it
+scripts/semantic/budget.ts	blood	todo	ported: blood/lib/semantic; goes with scripts/find.ts, which imports it through search.ts
+scripts/semantic/catalog.ts	blood	todo	ported: blood/cmd/assets_semantic/catalog.blood and Entry.key of blood/lib/entries; goes with scripts/find.ts, which imports it
+scripts/semantic/model.ts	blood	todo	ported: blood/lib/semantic; goes with scripts/find.ts, which imports it through search.ts
+scripts/semantic/search.ts	blood	todo	ported: blood/lib/semantic; goes with scripts/find.ts, which imports it through search.ts
+scripts/semantic/settings.ts	blood	todo	ported: blood/lib/semantic; goes with scripts/find.ts, which imports it through search.ts
+scripts/semantic/store.ts	blood	todo	ported: blood/lib/semantic; goes with scripts/find.ts, which imports it through search.ts
+scripts/test/asset.test.mjs	blood	todo	tests scripts/asset.mjs, which waits for the live-studio categories
+scripts/test/at.test.mjs	blood	todo	tests scripts/at.ts, which waits for the live-studio categories
+scripts/test/embedding-provider.test.ts	blood	todo	ported: tests of blood/lib/semantic and blood/cmd/assets_semantic; what is left tests scripts/semantic, which goes with scripts/find.ts
+scripts/test/find-dual.test.ts	blood	todo	ported: tests of blood/lib/entries and blood/cmd/find; goes with scripts/find.ts, which it tests
+scripts/test/find-presets.test.ts	ts-host	done	imports scripts/find-presets.ts and compares presets.json with the TypeScript tables of film-stage
+scripts/test/find.test.ts	blood	todo	ported: tests of blood/lib/entries and blood/cmd/find; goes with scripts/find.ts, which it tests
+scripts/test/jev-keys.test.ts	blood	todo	tests packages/clip-catalog/jev.py and jev.ts, which category clip-catalog ports; moves with them
+scripts/test/jev-rank.test.ts	blood	todo	tests packages/clip-catalog/jev.py and jev.ts, which category clip-catalog ports; moves with them
+scripts/test/mc-asset-placed.test.mjs	blood	todo	tests scripts/asset.mjs, which waits for the live-studio categories; keep the cases that copy a Global prop; the rest is Minecraft
+scripts/test/openfilm-native.test.mjs	blood	todo	tests scripts/openfilm/native.mjs, which waits for live-studio's openfilm.mjs
+scripts/test/openfilm-search.test.ts	blood	todo	ported: tests of blood/lib/entries and blood/cmd/find; goes with scripts/find.ts, which it tests
+scripts/test/openfilm.test.mjs	blood	todo	ported: tests of blood/lib/openfilm; what is left tests scripts/openfilm/catalog.mjs, which live-studio imports
+scripts/test/semantic-budget.test.ts	blood	todo	ported: tests of blood/lib/semantic and blood/cmd/assets_semantic; what is left tests scripts/semantic, which goes with scripts/find.ts
+scripts/test/semantic-workflow.test.ts	blood	todo	ported: tests of blood/lib/semantic and blood/cmd/assets_semantic; what is left tests scripts/semantic, which goes with scripts/find.ts
+scripts/test/semantic.test.ts	blood	todo	ported: tests of blood/lib/semantic and blood/cmd/assets_semantic; what is left tests scripts/semantic, which goes with scripts/find.ts

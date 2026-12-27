@@ -1,0 +1,386 @@
+/// Reading what is not a sound: presets, mocap clips, imported assets and props.
+namespace entries
+
+/// A file that cannot be used, said for the person who runs the command.
+pub struct Broken { why: str }
+
+/// Where to look.
+pub struct Place {
+    root: str
+    /// The vault folder that holds the sounds, props and clips.
+    local: str
+    /// Where the caller is; its own sounds and props count when it is a film.
+    film: str
+}
+
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } { openfilm.is_there(path) }
+
+/// A path as a message shows it, from where the caller is.
+pub fn Place.shown(p: Place, path: str) -> str { js.path.posix(js.path.relative(p.film, path)) }
+
+priv fn broken_file(p: Place, path: str, why: str) -> Broken {
+    Broken { why: "${p.shown(path)}: $why. Fix the file; bun run check names the fault in a film." }
+}
+
+priv fn read_text(p: Place, path: str) -> str needs { std.sys.Fs } fails { Broken } {
+    try { files.read(path)? } catch {
+        std.sys.IoError { kind, .. } => fail broken_file(p, path, "cannot be read ($kind)"),
+        std.Malformed { .. } => fail broken_file(p, path, "not UTF-8 text"),
+    }
+}
+
+/// `{}` when the file is missing or holds something else than an object.
+pub fn read_object(p: Place, path: str) -> std.json.Value needs { std.sys.Fs } fails { Broken } {
+    let empty = std.json.object().finish()
+    if !is_there(path) { return empty }
+    let text = read_text(p, path)?
+    let v = std.json.Value.parse(text) catch { std.json.Bad { .. } => fail broken_file(p, path, "not valid JSON") }
+    if v.is_object() { v } else { empty }
+}
+
+/// The film's `live-studio` settings; empty outside a film.
+pub fn film_config(p: Place) -> std.json.Value needs { std.sys.Fs } fails { Broken } {
+    js.json.get(read_object(p, js.path.resolve(p.film, "package.json"))?, "live-studio")
+}
+
+/// What `scripts/find-presets.ts` wrote from the TypeScript tables.
+pub struct Presets {
+    entries: Vec<Entry>
+    /// The catalogued props of `film-props`.
+    props: Vec<Entry>
+    title_eases: Vec<str>
+}
+
+priv fn entry_of(v: std.json.Value) -> Entry {
+    Entry {
+        kind: openfilm.text(v, "kind")
+        id: openfilm.text(v, "id")
+        cat: openfilm.text(v, "cat")
+        title: openfilm.text(v, "title")
+        about: openfilm.text(v, "about")
+        src: openfilm.text(v, "src")
+        secs: js.json.number(v, "secs")
+        data: js.json.get(v, "data")
+    }
+}
+
+priv fn entries_of(v: std.json.Value) -> Vec<Entry> { [entry_of(row) for row in openfilm.list_of(v) ?? []] }
+
+pub fn presets(p: Place) -> Presets needs { std.sys.Fs } fails { Broken } {
+    let v = read_object(p, js.path.resolve(p.root, "blood/lib/entries/presets.json"))?
+    Presets { entries: entries_of(js.json.get(v, "entries")), props: entries_of(js.json.get(v, "props")), title_eases: list(v, "titleEases") }
+}
+
+/// The imported OpenFilm visuals.
+pub fn assets(p: Place) -> Vec<Entry> needs { std.sys.Fs, std.tasks.Tasks } fails { Broken } {
+    let rows = openfilm.read_assets(js.path.resolve(p.local, "openfilm")) catch { openfilm.Broken { why } => fail Broken { why } }
+    [entry_of(row) for row in rows]
+}
+
+/// Whether a clip's name says weapons or fights: a word of it starts with one of `fights`.
+pub fn is_fight(name: str, fights: Vec<str>) -> bool {
+    let own = name.split("/")
+    let last = own[own.len() - 1].clone()
+    let small = lower(last)
+    for i in 0..last.len() {
+        let c = last.byte(i)
+        if !std.text.is_ascii_alpha(c) { continue }
+        let before = if i == 0 { '_' } else { last.byte(i - 1) }
+        let starts = !std.text.is_ascii_alpha(before) || (std.text.is_ascii_lower(before) && !std.text.is_ascii_lower(c))
+        if starts && fights.any({ word => small[i..].starts_with(word) }) { return true }
+    }
+    false
+}
+
+pub fn fight_words(p: Place) -> Vec<str> needs { std.sys.Fs } fails { Broken } {
+    list(read_object(p, js.path.resolve(p.root, "packages/clip-catalog/screen.json"))?, "fights")
+}
+
+/// `null` counts as missing, as `??` reads it.
+priv fn either(a: std.json.Value, b: std.json.Value, key: str) -> std.json.Value {
+    let own = js.json.get(a, key)
+    if own.is_null() { js.json.get(b, key) } else { own }
+}
+
+/// `{ ...a, ...b }`
+priv fn merged(a: std.json.Value, b: std.json.Value) -> std.json.Value {
+    let out = a.clone()
+    if b is .Object { keys, values } { for i in 0..keys.len() { out = openfilm.with(out, keys.get(i), values.get(i)) } }
+    out
+}
+
+priv fn strings(xs: Vec<str>) -> std.json.Value { std.json.Value.parse(std.json.encode(xs)) ?? std.json.Value.Null }
+
+priv fn clip_title(name: str) -> str {
+    let cut = name.len()
+    if name.len() > 9 && name.byte(name.len() - 9) == '_' {
+        let hex = true
+        for i in name.len() - 8..name.len() { if !"0123456789abcdef".contains(name[i..i + 1]) { hex = false } }
+        if hex { cut = name.len() - 9 }
+    }
+    name[..cut].clone().replace("_", " ")
+}
+
+priv fn clip(row: std.json.Value, lib: str, review: std.json.Value) -> Entry {
+    let id = openfilm.text(row, "ref")
+    let seen = js.json.get(review, id)
+    let secs = either(seen, row, "dur").as_f64()
+    let start = either(seen, row, "start").as_str() ?? ""
+    let end = either(seen, row, "end").as_str() ?? ""
+    let props = [prop.clone() for prop in list(seen, "prop") if prop != "none"]
+    let tags: Vec<str> = [std.text.join(list(seen, "mood"), ", "), std.text.join(list(seen, "style"), ", ")]
+    if !props.is_empty() { tags.push("touches ${std.text.join(props, ", ")}") }
+    tags.retain { tag => !tag.is_empty() }
+    let about: Vec<str> = [openfilm.text(seen, "desc")]
+    if !tags.is_empty() { about.push("(${std.text.join(tags, "; ")})") }
+    about.retain { part => !part.is_empty() }
+    let flaw = openfilm.text(seen, "flaw")
+    let body = list(seen, "seq")
+    if body.is_empty() {
+        let whole: Vec<str> = [start.clone()]
+        whole.append_move(list(row, "seq"))
+        whole.push(end.clone())
+        for posture in whole {
+            if !posture.is_empty() && (body.is_empty() || body[body.len() - 1] != posture) { body.push(posture.clone()) }
+        }
+    }
+    let data = openfilm.with(merged(row, seen), "seq", strings(body))
+    data = openfilm.with(data, "reviewed", std.json.Value.Bool { value: !js.json.get(seen, "seq").is_null() })
+    data = openfilm.with(data, "checked", std.json.Value.Bool { value: is_member(review, id) })
+    let parts = id.split("/")
+    Entry {
+        kind: "mocap"
+        cat: if start == end { start } else { "$start>$end" }
+        title: clip_title(parts.get_cloned(1) ?? "")
+        about: std.text.join(about, " ")
+        src: lib.clone()
+        secs
+        note: if !flaw.is_empty() { "flaw: $flaw" } else if (secs ?? 1.0) < 0.1 { "one frame: a still pose" } else { "" }
+        data
+        id
+    }
+}
+
+/// The motion capture clips of the three libraries; a row written twice counts as its last one.
+pub fn clips(p: Place) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
+    let dir = js.path.resolve(p.local, "motion/catalog")
+    let review = read_object(p, js.path.resolve(dir, "review.json"))?
+    let out: Vec<Entry> = []
+    for lib in ["mixamo", "ual1", "ual2"] {
+        let file = js.path.resolve(dir, "$lib.jsonl")
+        if !is_there(file) { continue }
+        let rows: Map<str, std.json.Value> = Map.new()
+        let at: u64 = 0
+        for line in read_text(p, file)?.split("\n") {
+            at += 1
+            if line.trim().is_empty() { continue }
+            let where = "${p.shown(file)}:$at"
+            let row = std.json.Value.parse(line) catch { std.json.Bad { .. } => fail Broken { why: "$where: not valid JSON. Fix the row or rebuild this catalogue, then run find again." } }
+            let .Some(id) = js.json.str(row, "ref") else { fail Broken { why: "$where: catalogue row needs a string \"ref\". Fix the row or rebuild this catalogue, then run find again." } }
+            rows.insert(id, row)
+        }
+        for row in rows.values() { if !is_member(row, "error") { out.push(clip(row, lib, review)) } }
+    }
+    out
+}
+
+/// Everything but props, each take of a sound on its own: presets, sounds, clips, then OpenFilm.
+pub fn everything(p: Place, made: Presets) -> Vec<Entry> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { Broken } {
+    let out = made.entries.clone()
+    let found = std.tasks.for_n_bounded<std.Result<Vec<Entry>, Broken>>(3, 3) { i =>
+        if i == 0 { try sounds(p) } else if i == 1 { try clips(p) } else { try assets(p) }
+    }
+    for part in move found { out.append_move(part?) }
+    out
+}
+
+/// Props of every film and place, then those of the vault and of this film.
+pub fn props(p: Place, catalogued: Vec<Entry>) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
+    let out = catalogued.clone()
+    out.append_move(prop_makers(p, catalogued)?)
+    out.append_move(world_parts(p)?)
+    out.append_move(own_props("global", js.path.resolve(p.local, "props")))
+    if is_there(js.path.resolve(p.film, "src/scene.ts")) { out.append_move(own_props("film", js.path.resolve(p.film, "src/props"))) }
+    out
+}
+
+priv fn listed(dir: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } {
+    let found = std.sys.Fs.list(dir) ?? []
+    found.sort_by { (a: std.sys.DirEntry, b: std.sys.DirEntry) -> std.Ordering => js.text.compare(a.name, b.name) }
+    found
+}
+
+/// Files under `dir` as slashed paths, a folder's own files before those of its folders.
+priv fn below(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let waiting: Vec<str> = [""]
+    let next: u64 = 0
+    while next < waiting.len() {
+        let at = waiting[next].clone()
+        next += 1
+        for entry in listed(js.path.resolve(dir, at)) {
+            let path = if at.is_empty() { entry.name.clone() } else { "$at/${entry.name}" }
+            if entry.kind is .Dir { waiting.push(path) } else if entry.kind is .File { out.push(path) }
+        }
+    }
+    out
+}
+
+/// `createDeskLamp` to `Desk Lamp`.
+priv fn spaced(name: str) -> str {
+    let out = ""
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let splits = i > 0 && c >= 'A' && c <= 'Z' && name.byte(i - 1) != '_' && !(name.byte(i - 1) >= 'A' && name.byte(i - 1) <= 'Z')
+        if splits { out.push(" ") }
+        out.push_byte(c & 127)
+    }
+    out
+}
+
+/// The names of `export function createXyz(` in TypeScript source.
+priv fn makers(code: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in code.lines() {
+        let .Some(at) = (try line.find("export function create")).ok() else { continue }
+        let rest = line[at + 16..].clone()
+        let end: u64 = 0
+        while end < rest.len() && (std.text.is_ascii_alnum(rest.byte(end)) || rest.byte(end) == '_') { end += 1 }
+        if end > 6 && rest.byte(6) >= 'A' && rest.byte(6) <= 'Z' && rest[end..].trim().starts_with("(") { out.push(rest[..end].clone()) }
+    }
+    out
+}
+
+priv fn object(pairs: Vec<(str, str)>) -> std.json.Value {
+    let o = std.json.object()
+    for pair in pairs { o.push(pair.0, std.json.Value.Str { value: pair.1.clone() }) }
+    o.finish()
+}
+
+/// The factories in `film-props` that its catalog does not list.
+priv fn prop_makers(p: Place, catalogued: Vec<Entry>) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
+    let dir = js.path.resolve(p.root, "packages/film-props/src")
+    let seen: Set<str> = Set.new()
+    for x in catalogued { seen.insert("${x.text("subpath")}#${x.text("factory")}") }
+    let skipped: Vec<str> = ["assets.d.ts", "materials.ts", "shared.ts", "types.ts", "index.ts"]
+    let out: Vec<Entry> = []
+    for path in below(dir) {
+        if !path.ends_with(".ts") || skipped.contains(js.path.name(path)) { continue }
+        let sub = path[..path.len() - 3].clone()
+        for factory in makers(read_text(p, js.path.resolve(dir, path))?) {
+            if !seen.insert("$sub#$factory") { continue }
+            let label = spaced(factory[6..].clone())
+            out.push(Entry {
+                kind: "prop"
+                id: "film-props:$sub:${lower(label).replace(" ", "-")}"
+                cat: sub.split("/")[0].clone()
+                title: label
+                about: "real-film procedural prop via $factory from film-props/$sub"
+                src: "film-props"
+                data: object([("source", "film-props"), ("scope", "film-props"), ("subpath", sub.clone()), ("factory", factory.clone())])
+            })
+        }
+    }
+    out
+}
+
+priv fn world_parts(p: Place) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
+    let dir = js.path.resolve(p.root, "packages/film-worlds/src")
+    let out: Vec<Entry> = []
+    if !is_there(dir) { return out }
+    for world in listed(dir) {
+        let file = js.path.resolve(dir, "${world.name}/parts.json")
+        if !(world.kind is .Dir) || !is_there(file) { continue }
+        if read_object(p, file)? is .Object { keys, values } {
+            for i in 0..keys.len() {
+                let part = keys.get(i).clone()
+                let v = values.get(i)
+                let size = [std.text.fmt_f64_fixed(n.as_f64() ?? 0.0, 2) for n in openfilm.list_of(js.json.get(v, "size")) ?? []]
+                out.push(Entry {
+                    kind: "prop"
+                    id: "film-worlds:${world.name}:$part"
+                    cat: world.name.clone()
+                    title: openfilm.text(v, "label")
+                    about: "${part.replace("-", " ")}, ${openfilm.text(v, "area")}, ${std.text.join(size, " x ")} m, from film-worlds/${world.name}"
+                    src: "film-worlds"
+                    data: object([("source", "film-worlds"), ("scope", "film-worlds"), ("world", world.name.clone()), ("part", part.clone())])
+                })
+            }
+        }
+    }
+    out
+}
+
+@derive(std.Default)
+priv struct PropFiles { source: str = "", model: str = "", image: str = "" }
+
+/// The props a person put in `vault/props` or a film's `src/props`: files of one name are one prop.
+priv fn own_props(scope: str, dir: str) -> Vec<Entry> needs { std.sys.Fs } {
+    let found: Map<str, PropFiles> = Map.new()
+    for path in below(dir) {
+        if path.split("/").any({ part => part.starts_with(".") || part.contains(":") }) { continue }
+        let low = lower(path)
+        let .Some(dot) = (try path.rfind(".")).ok() else { continue }
+        let ext = low[dot..].clone()
+        let is_code = (ext == ".ts" || ext == ".tsx") && !low.ends_with(".d.ts")
+        let is_image = ".avif .jpeg .jpg .png .webp".split(" ").contains(ext)
+        if !is_code && !is_image && ext != ".glb" { continue }
+        let at = found.ensure_default(path[..dot].clone())
+        found.with_value_mut(at) { f =>
+            if is_code { if f.source.is_empty() { f.source = path.clone() } } else if is_image { if f.image.is_empty() { f.image = path.clone() } } else if f.model.is_empty() { f.model = path.clone() }
+        }
+    }
+    let src = if scope == "global" { "global" } else { "this-film" }
+    let out: Vec<Entry> = []
+    for row in found.entries() {
+        let f = row.1
+        let formats: Vec<str> = []
+        let pairs: Vec<(str, str)> = [("scope", scope.clone()), ("source", src.clone()), ("rawId", row.0.clone())]
+        if !f.source.is_empty() { formats.push("ts"); pairs.push(("sourceFile", f.source.clone())) }
+        if !f.model.is_empty() { formats.push("glb"); pairs.push(("model", f.model.clone())) }
+        if !f.image.is_empty() { formats.push("image"); pairs.push(("image", f.image.clone())) }
+        out.push(Entry {
+            kind: "prop"
+            id: "prop:$scope:${row.0}"
+            cat: scope.clone()
+            title: row.0.replace("_", " ").replace("/", " ")
+            about: "${std.text.join(formats, ", ")} $scope custom prop"
+            src: src.clone()
+            data: object(pairs)
+        })
+    }
+    out.sort_by { (a: Entry, b: Entry) -> std.Ordering => js.text.compare(a.id, b.id) }
+    out
+}
+
+test "a fight is a word of the clip's name" {
+    let fights: Vec<str> = ["punch", "arrow"]
+    assert is_fight("mixamo/Quad_Punch", fights) && is_fight("ual1/PunchCross", fights) && is_fight("ual1/narrowPunching", fights)
+    assert !is_fight("mixamo/Narrow_walk", fights)
+}
+
+test "props of one name are one prop, and film-props factories are found in the source" {
+    provide { std.sys.MemFs } {
+        for dir in ["C:\\r\\packages\\film-props\\src\\desk", "C:\\r\\vault\\props\\big"] { std.sys.Fs.make_dir_all(dir)? }
+        std.sys.write_text("C:\\r\\packages\\film-props\\src\\desk\\lamp.ts", "export function createDeskLamp(a) {}\nexport function creator() {}\n")?
+        std.sys.write_text("C:\\r\\vault\\props\\big\\old_chair.glb", "x")?
+        std.sys.write_text("C:\\r\\vault\\props\\big\\old_chair.png", "x")?
+        let found = props(Place { root: "C:/r", local: "C:\\r\\vault", film: "C:/r" }, [])?
+        assert [x.id.clone() for x in found] == ["film-props:desk/lamp:desk-lamp", "prop:global:big/old_chair"]
+        assert found[1].about == "glb, image global custom prop" && found[1].title == "big old chair"
+    }
+}
+
+test "a clip keeps what a person saw over what was measured" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("C:\\v\\motion\\catalog")?
+        std.sys.write_text("C:\\v\\motion\\catalog\\ual1.jsonl", "{\"ref\":\"ual1/Sit_Down_0a1b2c3d\",\"dur\":2.5,\"start\":\"stand\",\"seq\":[\"stand\"],\"end\":\"sit\"}\n{\"ref\":\"ual1/Bad\",\"error\":\"x\"}\n")?
+        std.sys.write_text("C:\\v\\motion\\catalog\\review.json", "{\"ual1/Sit_Down_0a1b2c3d\":{\"desc\":\"sits\",\"mood\":[\"tired\"],\"prop\":[\"none\",\"chair\"]}}")?
+        let found = clips(Place { root: "C:/r", local: "C:\\v", film: "C:/r" })?
+        assert found.len() == 1
+        assert found[0].title == "Sit Down" && found[0].cat == "stand>sit" && found[0].about == "sits (tired; touches chair)"
+        assert list(found[0].data, "seq") == ["stand", "sit"]
+        std.sys.write_text("C:\\v\\motion\\catalog\\ual1.jsonl", "{\"dur\":1}")?
+        assert (try clips(Place { root: "C:/r", local: "C:\\v", film: "C:/r" })) is .Err(_)
+    }
+}

@@ -10,7 +10,7 @@ import { runAssemble } from "../voice/assemble.ts";
 import { buildVoiceCues } from "../voice/cues.ts";
 
 const ROOT = resolve(import.meta.dirname, "../..");
-const MIX = join(ROOT, "scripts/sound/mix.py");
+const SOUND = join(ROOT, "dist/bin/sound.exe");
 
 const makeTinyWavBuffer = (secs = 0.25, rate = 8000) => {
   const n = Math.max(1, Math.floor(rate * secs));
@@ -230,7 +230,7 @@ test("buildVoiceCues handles .ogg duration, voice:false, choices.json try swaps,
   assert.deepEqual(buildVoiceCues(dir).unplaced, ["02"]);
 });
 
-test("mix.py rejects non-allowlisted ffmpeg audio filters", (t) => {
+test("mix rejects non-allowlisted ffmpeg audio filters", (t) => {
   const dir = mkTemp(t, "voice-mix-sec-");
   mkdirSync(join(dir, "src/timeline"), { recursive: true });
   mkdirSync(join(dir, "sound/sfx"), { recursive: true });
@@ -250,7 +250,7 @@ test("mix.py rejects non-allowlisted ffmpeg audio filters", (t) => {
       sfx: [{ name: "hit", at: 0, gain: 0, filters: ["firequalizer=dumpfile=/tmp/x"] }],
     }),
   );
-  const res = spawnSync("python", [MIX, "--raw", "out.wav"], { cwd: dir, encoding: "utf8" });
+  const res = spawnSync(SOUND, ["mix", "--raw", "out.wav"], { cwd: dir, encoding: "utf8" });
   assert.notEqual(res.status, 0);
   assert.match(res.stderr, /disallowed|allow|filter/i);
 });

@@ -1,6 +1,8 @@
 # Blood friction: blood-core
 
-Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
+Blood 0.0.23 (#5451f8f8), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
+
+Entries 1 to 22 were found on 0.0.22 (#bf91a928) and tried again on 0.0.23 with the reproductions below: entry 1 is fixed (`blood build good` builds `good.main`). Entries 2, 5 to 10, 13, 14 and 17 to 22 behave as written. For 11 see its last line. 3, 4, 12, 15 and 16 were not tried again.
 
 ## 1. `blood build <package>` works for minutes before it refuses a wrong entry
 
@@ -111,7 +113,8 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 
 - `gpu_lock.with_gpu(ask, body: |..| -> R from { body } fails E) .. needs { std.tasks.Tasks }` is refused in 0.0.22 with `undeclared_failure` at the call of `body`, although `E` is declared. Without `std.tasks.Tasks` in `needs` the same function is accepted (`files.with_lock`).
 - The message names the failure, not the service that causes the refusal, so it reads like a missing `fails`.
-- Did instead: the body returns a `Result`, and `with_gpu` hands it back.
+- Did instead, at first: the body returned a `Result`.
+- Solved: `@inline` on the function makes the compiler accept it, and `defer` still runs when the body fails (tested). Only the hint of another refusal, the one of entry 20, says so. The message here should name `@inline` too.
 
 ## 12. A missing `ffi` field shows up only when another package is added
 
@@ -178,3 +181,18 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 - Reproduction: a workspace with members `good` and `broken`, where `good` does not import `broken`, and `broken/main.blood` holds `pub fn main( -> u8 { 0 }`. `blood build good.main` is refused with the error in `broken`. With a type error in `broken` instead of a syntax error, `good` builds.
 - In a shared checkout one unfinished file stops everyone.
 - Expected: only the packages the entry reaches have to parse.
+
+## 23. A cold release build of 0.0.23 takes about twice as long as one of 0.0.22
+
+- The same source, two rounds each in turn, `BLOOD_JOBS=2`, empty cache, Idle priority, Windows 11:
+
+  | Step | 0.0.22 | 0.0.23 |
+  | --- | --- | --- |
+  | `blood check`, cold | 20.6, 17.7 s | 21.5, 22.9 s |
+  | `blood check`, one library edited | 1.9, 1.8 s | 2.1, 2.3 s |
+  | `blood build mc.main --release`, after that check | 9.0, 7.6 s | 15.3, 16.3 s |
+  | the same after an edit | 2.4, 2.5 s | 2.4, 2.4 s |
+  | `blood build server.main --release` (Blood Studio's server) | 18.2, 16.3 s | 40.1, 40.6 s |
+  | cache afterwards | 393 MB | 475 MB |
+- The programs are 0.4 and 0.2 % smaller. Work after an edit is as fast as before.
+- Did instead: nothing; a cold build is rare.

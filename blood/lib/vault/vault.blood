@@ -1,0 +1,131 @@
+/// The vault folders. `vault.json` names them, `MC_VAULT_ROOT` and `MC_VAULT_EXTERNAL` override it.
+namespace vault
+
+pub struct Vault {
+    /// The repository, with forward slashes.
+    root: str
+    /// `vault/`: sounds, props, models.
+    local: str
+    /// The big downloads, on another drive when there is one.
+    external: str
+    priv settings: Map<str, str>
+}
+
+pub struct Broken { why: str }
+
+@derive(std.Json)
+priv struct Config { root: str, @std.Json(rename: "externalRoot", omit_empty: true) external_root: Option<str> }
+
+/// `.env` files of the root, weakest first.
+priv fn env_files(mode: str) -> Vec<str> {
+    if mode == "test" { [".env", ".env.test", ".env.test.local"] } else { [".env", ".env.$mode", ".env.local", ".env.$mode.local"] }
+}
+
+priv fn environment() -> Map<str, str> needs { std.sys.Env } {
+    let out: Map<str, str> = Map.new()
+    for pair in std.sys.Env.vars() { out.insert(pair.0.clone(), pair.1.clone()) }
+    out
+}
+
+/// A setting: the environment first, then the root `.env`. Blank is none.
+pub fn Vault.setting(v: Vault, name: str) -> Option<str> needs { std.sys.Env } {
+    let found = std.sys.Env.var(name) ?? (v.settings.lookup_str(name) ?? "")
+    let value = found.trim()
+    if value.is_empty() { .None } else { .Some(value) }
+}
+
+/// What the root `.env` adds to the environment of a program started from here. A name that is set
+/// already keeps its value, a blank one too.
+pub fn Vault.inherited(v: Vault) -> std.sys.EnvPatch needs { std.sys.Env } fails { std.Malformed } {
+    let out = std.sys.EnvPatch.new()
+    for row in v.settings.entries() { if std.sys.Env.var(row.0).is_none() { out = out.set(row.0, row.1)? } }
+    out
+}
+
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+priv fn env_texts(dir: str, mode: str) -> Vec<str> needs { std.sys.Fs } fails { Broken } {
+    let texts: Vec<str> = []
+    for name in env_files(mode) {
+        let path = js.path.resolve(dir, name)
+        if !is_there(path) { continue }
+        texts.push(try { files.read(path)? } catch {
+            std.sys.IoError { kind, .. } => fail Broken { why: "cannot read $path: $kind" },
+            std.Malformed { .. } => fail Broken { why: "$path is not UTF-8" },
+        })
+    }
+    texts
+}
+
+/// Reads `vault.json` and the root `.env` files.
+pub fn open(root: str) -> Vault needs { std.sys.Env, std.sys.Fs } fails { Broken } { open_in(root, "")? }
+
+/// Reads `vault.json`, the `.env` files of `film` (where the caller is) and the root's. Bun loaded
+/// the film's first, so a film value wins over the root's; the process environment wins over both.
+pub fn open_in(root: str, film: str) -> Vault needs { std.sys.Env, std.sys.Fs } fails { Broken } {
+    let own = environment()
+    let named = own.lookup_str("NODE_ENV") ?? ""
+    let mode = if named.is_empty() { "development" } else { named }
+    let film_texts = if film.is_empty() { [] } else { env_texts(film, mode)? }
+    let film_own: Map<str, str> = Map.new()
+    for pair in own.entries() { film_own.insert(pair.0.clone(), pair.1.clone()) }
+    let film_settings = parse_dotenv(film_texts, film_own)
+    let with_film = own
+    for pair in film_settings.entries() { with_film.insert(pair.0.clone(), pair.1.clone()) }
+    let settings = parse_dotenv(env_texts(root, mode)?, with_film)
+    for pair in film_settings.entries() { settings.insert(pair.0.clone(), pair.1.clone()) }
+    let v = Vault { root: root.clone(), local: "", external: "", settings }
+    let file = js.path.resolve(root, "vault.json")
+    let config = try { std.json.decode<Config>(files.read(file)?)? } catch {
+        std.sys.IoError { kind, .. } => fail Broken { why: "cannot read $file: $kind" },
+        std.Malformed { .. } => fail Broken { why: "$file is not UTF-8" },
+        std.json.Bad { .. } => fail Broken { why: "$file is not the JSON it should be" },
+    }
+    v.local = js.path.resolve(root, v.setting("MC_VAULT_ROOT") ?? config.root.clone())
+    v.external = external(v, (config.external_root ?? "").trim())
+    v
+}
+
+/// The configured folder, or `vault/external` while its whole drive is missing.
+priv fn external(v: Vault, configured: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    if v.setting("MC_VAULT_EXTERNAL") is .Some(set) { return js.path.resolve(v.root, set) }
+    if configured.is_empty() { return v.local.clone() }
+    let path = js.path.resolve(v.root, configured)
+    let has_drive = path.len() > 1 && path.byte(1) == ':'
+    if is_there(path) || !has_drive || is_there("${path[..2]}\\") { return path }
+    js.path.resolve(v.local, "external")
+}
+
+test "the folders come from vault.json, and a missing drive falls back into the vault" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Fs.make_dir_all("C:\\repo")?
+        std.sys.write_text("C:\\repo\\vault.json", "{\"root\":\"./vault\",\"externalRoot\":\"Q:/big\",\"requiredFiles\":[]}")?
+        let v = open("C:/repo")?
+        assert v.local == "C:\\repo\\vault"
+        assert v.external == "C:\\repo\\vault\\external"
+        std.sys.write_text("C:\\repo\\.env", "MC_VAULT_ROOT=other\nMC_VAULT_EXTERNAL=D:/there")?
+        let moved = open("C:/repo")?
+        assert moved.local == "C:\\repo\\other"
+        assert moved.external == "D:\\there"
+    }
+}
+
+test "a film's .env wins over the root's, and the process environment wins over both" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Fs.make_dir_all("C:\\repo\\films\\one")?
+        std.sys.write_text("C:\\repo\\vault.json", "{\"root\":\"./vault\"}")?
+        std.sys.write_text("C:\\repo\\.env", "MC_VAULT_ROOT=rootvault\nMC_FIND_CACHE=root.sqlite\nONLY_ROOT=yes")?
+        std.sys.write_text("C:\\repo\\films\\one\\.env", "MC_VAULT_ROOT=filmvault\nONLY_FILM=yes")?
+        std.sys.write_text("C:\\repo\\films\\one\\.env.local", "MC_FIND_CACHE=film-local.sqlite")?
+        let root_only = open("C:/repo")?
+        assert root_only.local == "C:\\repo\\rootvault" && root_only.setting("ONLY_FILM").is_none()
+        let v = open_in("C:/repo", "C:/repo/films/one")?
+        assert v.local == "C:\\repo\\filmvault"
+        assert v.setting("MC_FIND_CACHE") == Option.Some("film-local.sqlite")
+        assert v.setting("ONLY_ROOT") == Option.Some("yes") && v.setting("ONLY_FILM") == Option.Some("yes")
+        std.sys.Env.Test.set("MC_VAULT_ROOT", "envvault")
+        let w = open_in("C:/repo", "C:/repo/films/one")?
+        assert w.local == "C:\\repo\\envvault"
+        assert w.setting("MC_FIND_CACHE") == Option.Some("film-local.sqlite")
+    }
+}

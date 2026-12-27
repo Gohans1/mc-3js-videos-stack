@@ -1,0 +1,116 @@
+/// JSON and files from a server that may be busy: two tries, then a message that says what to do.
+namespace web
+
+const TRIES_MS: [u64; 2] = [20000, 60000]
+const PAUSE_MS: i64 = 250
+
+/// The server answered, and not with what was asked for.
+pub struct Refused { url: str, status: u64, reason: str }
+
+pub fn Refused.text(r: Refused) -> str { "${r.url} answered ${r.status} ${r.reason}" }
+
+priv fn is_passing(status: u64) -> bool { status == 429 || (status >= 502 && status <= 504) }
+
+priv fn pause() needs { std.sys.Clock } { std.sys.Clock.sleep(std.time.millis(PAUSE_MS)) }
+
+/// The document at `url`. `Down` says whom to wait for and what works without a network.
+pub fn get_json(url: str, headers: Vec<(str, str)>) -> std.json.Value needs { Net, std.sys.Clock } fails { Refused, Down } {
+    let last = ""
+    for i in 0..TRIES_MS.len {
+        let more = i + 1 < TRIES_MS.len
+        let answer = try { Net.ask(Ask { url: url.clone(), headers: headers.clone(), timeout_ms: TRIES_MS[i], to: .None })? } catch {
+            Down { why } => { last = why; continue },
+        }
+        if !answer.ok() {
+            let refused = Refused { url: url.clone(), status: answer.status, reason: answer.reason.clone() }
+            if !is_passing(answer.status) { fail refused }
+            last = refused.text()
+            if more { pause() }
+            continue
+        }
+        match (try std.json.Value.parse(answer.body)) {
+            .Ok(value) => return value,
+            .Err(bad) => last = not_json(answer.body, bad),
+        }
+    }
+    fail Down {
+        why: "${host(url)} did not answer in ${TRIES_MS.len} tries ($last). Try again in a minute; what is already downloaded needs no network: bun run real-asset shelf <words>"
+    }
+}
+
+/// A web page in place of JSON is the usual case, and reads as it did in JavaScript.
+priv fn not_json(body: str, bad: std.json.Bad) -> str {
+    let start = body.trim()
+    if start.is_empty() { return "JSON Parse error: Unexpected EOF" }
+    if start.starts_with("<") { "JSON Parse error: Unrecognized token '<'" } else { "JSON Parse error: ${bad.format()}" }
+}
+
+pub struct Wanted {
+    headers: Vec<(str, str)>
+    /// What the file must weigh, when the source says.
+    size: Option<u64>
+    timeout_ms: u64
+}
+
+/// How long a big file may take.
+pub fn Wanted.of(headers: Vec<(str, str)>, size: Option<u64>) -> Wanted {
+    Wanted { headers: headers.clone(), size, timeout_ms: 600000 }
+}
+
+/// A new name beside `target` for what is not in its place yet: `<target>.<pid>.<id><ending>`.
+pub fn beside(target: str, ending: str) -> str needs { std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let id = try { std.Uuid.v4()?.text() } catch { std.os.Errno { code } => fail std.sys.io_of(code, target) }
+    "$target.${std.sys.Process.pid()}.$id$ending"
+}
+
+/// Puts the file at `url` in `to`, whole or not at all.
+pub fn download(url: str, to: str, wanted: Wanted)
+    needs { Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Down, std.sys.IoError } {
+    std.sys.Fs.make_dir_all(js.path.parent(to))?
+    let last = ""
+    for i in 0..TRIES_MS.len {
+        if i > 0 { pause() }
+        let part = beside(to, ".part")?
+        defer files.remove_quiet(part)
+        let answer = try {
+            Net.ask(Ask { url: url.clone(), headers: wanted.headers.clone(), timeout_ms: wanted.timeout_ms, to: .Some(part.clone()) })?
+        } catch { Down { why } => { last = why; continue } }
+        if !answer.ok() {
+            last = "download failed (${answer.status}): $url"
+            if is_passing(answer.status) { continue }
+            fail Down { why: last }
+        }
+        // curl makes no file for an empty body.
+        let bytes = if std.sys.Fs.exists(part)? { std.sys.Fs.stat(part)?.len } else { files.create(part, "")?; 0 }
+        if wanted.size is .Some(size) && size != bytes {
+            last = "$url: got $bytes bytes, expected $size"
+            continue
+        }
+        files.rename(part, to)?
+        return
+    }
+    fail Down { why: last }
+}
+
+/// Puts the file at `url` in `target` unless a valid one is there; whether it did. For the many
+/// small files of sound libraries, whose servers want curl's own retries and at times a `referer`.
+pub fn bring(url: str, target: str, referer: Option<str>, is_valid: |str| -> bool from { is_valid }) -> bool
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Down, std.sys.IoError } {
+    if std.sys.Fs.exists(target)? && is_valid(target) { return false }
+    std.sys.Fs.make_dir_all(js.path.parent(target))?
+    let partial = "$target.${std.sys.Process.pid()}.part"
+    defer files.remove_quiet(partial)
+    let cmd = std.sys.command("curl.exe")
+    cmd.args = [
+        "--fail", "--location", "--proto", "=https,http", "--proto-redir", "=https,http", "--max-filesize", "209715200", "--silent", "--show-error"
+        "--retry", "2", "--retry-max-time", "60", "--connect-timeout", "15", "--max-time", "120"
+    ]
+    if referer is .Some(page) { cmd.args.push("--referer"); cmd.args.push(page.clone()) }
+    cmd.args.append_move(["--output", partial.clone(), url.clone()])
+    cmd.timeout_ns = 180000000000
+    let done = std.sys.Process.run_status(cmd)?
+    if !(done.status is .Code { code: 0 }) { fail Down { why: "Command failed: curl.exe ${std.text.join(cmd.args, " ")}\n${done.stderr}" } }
+    if !is_valid(partial) { fail Down { why: "Invalid downloaded asset: $url" } }
+    files.rename(partial, target)?
+    true
+}

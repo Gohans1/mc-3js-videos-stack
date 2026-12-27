@@ -41,6 +41,33 @@ pub fn run(cmd: std.sys.Command) -> u8 needs { Kernel, std.sys.Process, std.sys.
     exit_code(child.close_exit()?)
 }
 
+pub struct Said {
+    /// `None` when it had to be ended after its time.
+    code: Option<u8>
+    /// What it wrote to stderr.
+    err: str
+}
+
+/// `run` for a child without questions whose stderr this program wants to read, for `seconds` at most. What it prints is
+/// seen at once.
+pub fn run_listening(cmd: std.sys.Command, seconds: u64) -> Said needs { Kernel, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let timed = cmd.clone()
+    timed.timeout_ns = seconds * 1000000000
+    let child = std.sys.spawn_io(timed, std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Capture, own_group: false, reset_sigpipe: false })?
+    let job = tie(child.pid())
+    defer { untie(job) }
+    let done = child.close()?
+    Said { code: if done.timed_out { .None } else { .Some(exit_code(done.status)) }, err: done.stderr }
+}
+
+test "a child's complaints are read, and one that takes too long is ended" {
+    provide { std.sys.Host, Kernel } {
+        let said = run_listening(inherit("cmd", ["/d", "/c", "echo oh no>&2& exit 3"]), 20)?
+        assert said.code == Option.Some(3) && said.err.contains("oh no")
+        assert run_listening(inherit("ping", ["-n", "20", "127.0.0.1"]), 1)?.code is .None
+    }
+}
+
 test "the child's exit code comes back" {
     provide { std.sys.Host, Kernel } {
         assert run(inherit("cmd", ["/d", "/c", "exit 7"]))? == 7

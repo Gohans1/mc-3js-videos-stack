@@ -1,0 +1,203 @@
+/// What the vault and `find` keep of each item: sounds as rows of `SOURCES.json`, the rest as
+/// entries of `openfilm/assets.json`.
+namespace openfilm
+
+priv fn sound_category(group: str) -> Option<str> {
+    match group {
+        "ambience" => .Some("ambience"), "foley" => .Some("foley"), "ui" => .Some("clicks"), "stings" => .Some("musical")
+        "transition" => .Some("transitions"), "tech" => .Some("sci-fi"), "nature" => .Some("nature"), "impact" => .Some("impacts")
+        "people" => .Some("voices"), "cartoon" => .Some("comedy"), "vehicles" => .Some("vehicles"), "animals" => .Some("creatures")
+        _ => .None
+    }
+}
+
+priv fn music_category(group: str) -> Option<str> {
+    let known: Vec<str> = ["warm", "tense", "electronic", "cinematic", "playful", "corporate", "emotional", "lofi", "upbeat", "festive"]
+    if group == "calm" { .Some("chill") } else if known.contains(group) { .Some(group.clone()) } else { .None }
+}
+
+/// The name without its last ending.
+priv fn stem(name: str) -> str {
+    let at = name.rfind(".") ?? name.len()
+    if at + 1 < name.len() { name[..at].clone() } else { name.clone() }
+}
+
+/// What an item is for, in its own words.
+priv fn about(item: std.json.Value) -> str {
+    let words: Vec<str> = [text(item, "about"), text(item, "group")]
+    words.append_move(texts(item, "tags"))
+    words.retain { word => !word.is_empty() }
+    std.text.join(words, "; ")
+}
+
+priv fn put(mut o: std.json.ObjectBuilder, key: str, word: str) { o.push(key, std.json.Value.Str { value: word.clone() }) }
+
+/// What JavaScript takes for a value worth keeping.
+priv fn is_truthy(v: std.json.Value) -> bool {
+    match v {
+        .Null => false, .Bool(b) => b, .Str(s) => !s.is_empty(),
+        .Number(n) => (std.num.parse_f64(n.text) ?? 0.0) != 0.0, _ => true,
+    }
+}
+
+pub struct Sound {
+    name: str
+    kind: str
+    category: str
+    /// Its row in `SOURCES.json`, `name` included.
+    row: std.json.Value
+}
+
+/// Where the converted sound goes under `vault/sound`.
+pub fn Sound.path(s: Sound) -> str { "${s.kind}/${s.category}/${s.name}.wav" }
+
+pub fn sound_of(item: std.json.Value) -> Sound fails { Broken } {
+    let id = text(item, "id")
+    let group = text(item, "group")
+    let music = text(item, "cat") == "music"
+    let kind = if music { "bgm" } else { "sfx" }
+    let .Some(category) = (if music { music_category(group) } else { sound_category(group) }) else {
+        fail Broken { why: "Unmapped OpenFilm audio category: $group ($id)" }
+    }
+    let name = "of-$kind-${stem(js.path.name(id))}"
+    if !is_plain(name) { fail Broken { why: "Invalid audio id: $id" } }
+    let o = std.json.object()
+    put(mut o, "name", name)
+    put(mut o, "title", text(js.json.get(item, "name"), "en"))
+    put(mut o, "kind", kind)
+    put(mut o, "category", category)
+    put(mut o, "source", "openfilm")
+    put(mut o, "origin", if id.starts_with("sounds/") { "synth" } else { "unknown" })
+    put(mut o, "license", "CC0 1.0")
+    put(mut o, "licenseUrl", licence_url())
+    put(mut o, "url", if id.starts_with("audio/") { "$HOST/$id" } else { "https://github.com/openfilm/openfilm/blob/$PIN/packages/openfilm/library/$id" })
+    put(mut o, "for", about(item))
+    put(mut o, "upstreamId", id)
+    put(mut o, "upstreamCommit", PIN)
+    for key in ["bpm", "energy"] { if is_truthy(js.json.get(item, key)) { o.push(key, js.json.get(item, key)) } }
+    if member(item, "loop") is .Some(repeats) { o.push("loop", repeats) }
+    Sound { name, kind, category, row: o.finish() }
+}
+
+/// The search entry of one visual item, whose source is `file`.
+pub fn asset_entry(item: std.json.Value, file: str) -> std.json.Value {
+    let id = text(item, "id")
+    let data = std.json.object()
+    put(mut data, "file", file)
+    put(mut data, "format", "openfilm-${text(item, "kind")}")
+    put(mut data, "upstreamId", id)
+    put(mut data, "upstreamCommit", PIN)
+    put(mut data, "license", if is_emoji(item) { "MIT (Fluent Emoji)" } else { "CC0 1.0" })
+    put(mut data, "url", licence_url())
+    if member(item, "group") is .Some(group) { data.push("group", group) }
+    data.push("definition", item)
+    let o = std.json.object()
+    put(mut o, "kind", "asset")
+    put(mut o, "id", "of-${id.replace("/", "-").replace(".", "-")}")
+    if member(item, "cat") is .Some(cat) { o.push("cat", cat) }
+    put(mut o, "title", text(js.json.get(item, "name"), "en"))
+    put(mut o, "about", about(item))
+    put(mut o, "src", "openfilm")
+    if js.json.number(item, "durationMs") is .Some(ms) { o.push("secs", std.json.Value.parse(js.number(ms / 1000.0)) ?? std.json.Value.Null) }
+    o.push("data", data.finish())
+    o.finish()
+}
+
+/// Where an item's editable source is: its page, or the definition `write_assets` leaves.
+priv fn source_of(item: std.json.Value, root: str) -> str fails { Broken } {
+    let id = text(item, "id")
+    if text(item, "kind") == "page" { safe_path(root, "$id/files/${text(item, "src")}")? } else { safe_path(root, "_definitions/$id.json")? }
+}
+
+priv fn pretty<T: std.Json>(v: T) -> str fails { Broken } {
+    let text = js.stringify(v, 2) catch { std.json.Bad { .. } => fail Broken { why: "an OpenFilm definition is nested too deep" } }
+    "$text\n"
+}
+
+/// Writes the definitions and `assets.json` beside `root`; answers how many entries there are.
+pub fn write_assets(items: Vec<std.json.Value>, root: str) -> u64
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Broken } {
+    let library = js.path.resolve(root, "")
+    let home = js.path.parent(library)
+    let stored: Vec<std.json.Value> = []
+    for item in items {
+        if is_audio(item) { continue }
+        let file = source_of(item, library)?
+        stored.push(asset_entry(item, js.path.posix(js.path.relative(home, file))))
+        if text(item, "kind") == "page" { continue }
+        let own = pretty(item)?
+        if is_there(file) {
+            if (files.read(file) ?? "") != own { fail Broken { why: "Locally changed source definition: $file; preserve it before restoring the pinned source" } }
+            continue
+        }
+        files.write(file, own) catch { std.sys.IoError { kind, path } => fail Broken { why: "$kind: $path" } }
+    }
+    let all = pretty(stored)?
+    files.write(js.path.resolve(home, "assets.json"), all) catch { std.sys.IoError { kind, path } => fail Broken { why: "$kind: $path" } }
+    stored.len()
+}
+
+/// The entries of `assets.json` with whole paths; an edited definition is read again. There are
+/// thousands of definitions, so eight are read at once.
+pub fn read_assets(home: str) -> Vec<std.json.Value> needs { std.sys.Fs, std.tasks.Tasks } fails { Broken } {
+    let file = js.path.resolve(home, "assets.json")
+    if !is_there(file) { return [] }
+    let rows = list_of(read_json(file)?) ?? []
+    let found = std.tasks.for_n_bounded<std.Result<std.json.Value, Broken>>(rows.len(), 8) { i => try read_asset(home, rows[i]) }
+    let out: Vec<std.json.Value> = []
+    for entry in move found { out.push(entry?) }
+    out
+}
+
+priv fn read_asset(home: str, entry: std.json.Value) -> std.json.Value needs { std.sys.Fs } fails { Broken } {
+    let data = js.json.get(entry, "data")
+    let source = safe_path(home, text(data, "file"))?
+    let format = text(data, "format")
+    if format.starts_with("openfilm-") && format != "openfilm-page" && is_there(source) {
+        let item = read_json(source)?
+        if text(item, "id") != text(data, "upstreamId") {
+            fail Broken { why: "Definition ID differs from its catalog entry: ${text(data, "upstreamId")}" }
+        }
+        return asset_entry(item, source)
+    }
+    with(entry, "data", with(data, "file", std.json.Value.Str { value: source }))
+}
+
+/// `{ ...v, [key]: value }`
+pub fn with(v: std.json.Value, key: str, value: std.json.Value) -> std.json.Value {
+    let o = std.json.object()
+    let found = false
+    if v is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys.get(i) == key { found = true; o.push(key, value) } else { o.push(keys.get(i), values.get(i)) }
+        }
+    }
+    if !found { o.push(key, value) }
+    o.finish()
+}
+
+test "a sound keeps its credits and lands in our categories" {
+    let item = std.json.Value.parse("{\"id\":\"audio/sfx/door.slam.mp3\",\"cat\":\"sound\",\"group\":\"ui\",\"name\":{\"en\":\"Door\"},\"about\":\"a door\",\"tags\":[\"wood\"],\"bpm\":0,\"loop\":false}")?
+    let s = sound_of(item)?
+    assert s.path() == "sfx/clicks/of-sfx-door.slam.wav"
+    assert text(s.row, "for") == "a door; ui; wood"
+    assert text(s.row, "origin") == "unknown"
+    assert member(s.row, "bpm") is .None
+    assert member(s.row, "loop").is_some()
+    let odd = std.json.Value.parse("{\"id\":\"audio/x.mp3\",\"cat\":\"music\",\"group\":\"ui\",\"name\":{\"en\":\"X\"}}")?
+    assert (try sound_of(odd)) is .Err(_)
+}
+
+test "a definition someone edited is read back, and never overwritten" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess, std.sys.Random.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
+        let item = std.json.Value.parse("{\"id\":\"looks/warm\",\"cat\":\"filter\",\"kind\":\"look\",\"name\":{\"en\":\"Warm\"},\"durationMs\":1500}")?
+        assert write_assets([item.clone()], "C:/home/library")? == 1
+        let file = "C:\\home\\library\\_definitions\\looks\\warm.json"
+        std.sys.write_text(file, files.read(file)?.replace("Warm", "Warmer"))?
+        let entry = read_assets("C:/home")?[0].clone()
+        assert text(entry, "title") == "Warmer" && text(entry, "id") == "of-looks-warm"
+        assert text(js.json.get(entry, "data"), "file") == file
+        assert js.json.number(entry, "secs") == Option.Some(1.5)
+        assert (try write_assets([item], "C:/home/library")) is .Err(_)
+    }
+}

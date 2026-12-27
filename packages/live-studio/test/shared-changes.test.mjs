@@ -62,7 +62,7 @@ test("a package no film can import is not watched", () => {
   const watched = workspacePackageSources().map((dir) => dir.replaceAll("\\", "/"));
   assert.ok(watched.some((dir) => dir.endsWith("packages/film-stage/src")));
   assert.deepEqual(
-    watched.filter((dir) => /packages\/(?:camera-lab|script-desk)\/src$/.test(dir)),
+    watched.filter((dir) => dir.endsWith("packages/camera-lab/src")),
     [],
   );
 });

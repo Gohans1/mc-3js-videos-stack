@@ -1,0 +1,434 @@
+/// Text in pictures and video frames. This picks and cuts the frames, joins captions and keeps the evidence;
+/// `scripts/media/ocr.py` reads one image at a time.
+namespace media
+
+const OCR_HELP: str = """
+    Read text from local images or sampled video frames with CPU RapidOCR.
+
+      bun run media ocr image.png
+      bun run media ocr reference.mp4 --at 0:05,0:10
+      bun run media ocr reference.mp4 --from 10 --to 30 --frames 12
+      bun run media ocr image.png --language vi --config config.yaml
+      bun run media ocr reference.mp4 --from 0 --to 60 --frames 120 --crop 0,0.7,1,0.2
+      bun run media ocr reference.mp4 --captions --crop 0,0.7,1,0.17 --minutes 15
+      bun run media ocr reference.mp4 --captions --crop 0,0.7,1,0.17 --resume <previous-run-dir> --minutes 15
+      bun run media ocr reference.mp4 --captions --crop 0,0.7,1,0.17 --snap-fps 30 --text-out src/timeline/text.json --preset default
+
+    --at, --from and --to use input-file seconds, without film offsets or speed changes.
+    Default: 12 evenly spaced video frames; images have no timestamp. Source frames,
+    text boxes and model scores are retained in frames.jsonl and result.json.
+    Scores are model estimates, not verified correctness. No uploads or paid APIs.
+    First inference may download official model files; later runs use the kept cache.
+    --config preserves RapidOCR's native model/engine options; --language selects the
+    recognizer language route; --score sets its lowest text score (0 to 1). Models/default routes follow RapidOCR 3.10.0.
+    --crop x,y,w,h (fractions of the picture) reads only that band, as a caption strip: a full 1080x1920
+    frame takes about 2.4 s, the band about 1 s. Text boxes stay in the whole picture's pixels.
+    Omit --to to scan to the exact probed duration. Studio draft MP4s carry a bottom metadata strip
+    (not auto-stripped): pass --crop 0,0,1,0.946 for 9:16 (720x1352) or 0,0,1,<picH/totalH> for other ratios.
+    --captions (with --crop) reads burnt-in captions: the band every 0.25 s (--frames sets how many), keeping the
+    caption's own line (a label on a prop or a watermark is left out). Similar reads join and change times are estimated.
+    --snap-fps <fps> snaps caption from/to boundaries to the nearest frame grid (e.g. 30) and drops zero-length spans.
+    --close-gap <sec> closes accidental 1-2 frame blank gaps between consecutive captions (default 0.07 with --snap-fps/--text-out; 0 to disable).
+    --text-out <path> writes a ready-to-use film text.json ({ preset, items }) directly from --captions (--preset defaults to default, punctuation stripped; only built-in subtitle presets are allowed).
+    For frame-accurate cues, verify the boundary on source frames with bun run sheet <video> frames <A-B/N>.
+    captions.json lists {from, to, text, score} in input-file seconds, rewritten after every
+    read ("complete": false and "readUntil" until the frames are read); a caption shown under 0.25 s can fall between
+    reads. About 2 s a read, some 13 minutes for a minute of video: pass --minutes 15 for each minute.
+    --dry-run validates and prints the plan without loading OCR or writing files.
+    --resume <run-dir> reuses saved sample and change-boundary reads with the same source, sampling and OCR settings.
+    Repeat the original input options and use the run folder printed by media ocr. The new run keeps its own evidence.
+    An older checkpoint without sampling metadata can resume an image or a caption scan with the default OCR config.
+    """
+const PICTURES: [str; 7] = [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"]
+
+priv struct OcrAsk {
+    source: str, is_image: bool, is_captions: bool, has_pins: bool, start: f64, end: f64
+    /// Seconds of the frames to read; one `None` for an image.
+    times: Vec<Option<f64>>
+    crop: Vec<f64>, language: Option<str>, config: Option<str>, score: Option<f64>
+    snap: Option<f64>, close: f64, text_out: Option<str>, resume: Option<str>
+}
+
+priv fn crop_of(raw: str) -> Vec<f64> fails { args.Halt } {
+    let v: Vec<f64> = []
+    for part in raw.split(",") { if py.float(part) is .Some(x) { v.push(x) } }
+    if v.len() != 4 || raw.split(",").len() != 4 { fail args.wrong("--crop takes x,y,w,h fractions of the picture, e.g. 0,0.7,1,0.2") }
+    let is_inside = v[0] >= 0.0 && v[0] < 1.0 && v[1] >= 0.0 && v[1] < 1.0 && v[2] > 0.0 && v[2] <= 1.0 - v[0] + 1e-9 && v[3] > 0.0 && v[3] <= 1.0 - v[1] + 1e-9
+    if !is_inside { fail args.wrong("--crop $raw leaves the picture: x+w and y+h must stay within 1") }
+    v
+}
+
+/// The seconds to read: the named ones in order, or `count` in the middles of equal parts.
+priv fn frame_times(start: f64, end: f64, count: u64, pins: Vec<f64>, duration: f64) -> Vec<f64> fails { args.Halt } {
+    if !(start >= 0.0 && start < end && end <= duration) { fail args.wrong("range must be inside the input video and --to must be after --from") }
+    if pins.is_empty() { return [start + (end - start) * (i.to_f64() + 0.5) / count.to_f64() for i in 0..count] }
+    if pins.any({ t => t < start || t >= end }) { fail args.wrong("--at times must be inside the source range, before its end") }
+    let out: Vec<f64> = []
+    for t in sorted(pins) { if out.is_empty() || out[out.len() - 1] != t { out.push(t) } }
+    if out.len() > count { fail args.wrong("more --at times than --frames; raise --frames") }
+    out
+}
+
+priv fn above_zero(g: args.Given, flag: str, why: str) -> Option<f64> fails { args.Halt } {
+    let raw = g.value(flag) ?? return .None
+    if !g.has("--captions") { fail args.wrong("$flag requires --captions") }
+    let x = py.float(raw) ?? std.f64.NAN
+    if !x.is_finite() || x < 0.0 || (x == 0.0 && flag == "--snap-fps") { fail args.wrong("$flag must be a $why") }
+    .Some(x)
+}
+
+priv fn ocr_ask(argv: Vec<str>) -> OcrAsk needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let options: Vec<str> = [
+        "--at TIMES", "--from S", "--to S", "--frames N", "--captions", "--snap-fps FPS", "--close-gap S", "--text-out FILE", "--preset NAME", "--score N", "--language CODE", "--config FILE", "--crop x,y,w,h"
+        "--resume DIR", "--dry-run"
+    ]
+    let g = args.read(args.Rules { help: OCR_HELP, options, words: .Some(1) }, argv)?
+    let source = source_of(g)?
+    let pins = if g.value("--at") is .Some(raw) { seconds("--at", raw)? } else { [] }
+    let crop = if g.value("--crop") is .Some(raw) { crop_of(raw)? } else { [] }
+    let is_captions = g.has("--captions")
+    if is_captions && (!pins.is_empty() || crop.is_empty()) { fail args.wrong("--captions reads a --crop band (the caption strip) over a span, not --at seconds") }
+    let snap = above_zero(g, "--snap-fps", "positive finite number")?
+    let close = above_zero(g, "--close-gap", "non-negative finite number")?
+    let text_out: Option<str> = if g.value("--text-out") is .Some(path) { .Some(js.path.absolute(path)?) } else { .None }
+    if text_out.is_some() && !is_captions { fail args.wrong("--text-out requires --captions") }
+    if (g.value("--preset") ?? "default") != "default" { fail args.wrong("unsupported subtitle preset '${g.value("--preset") ?? ""}'; allowed: default") }
+    let score: Option<f64> = if g.value("--score") is .Some(raw) { .Some(args.number("--score", raw, args.Range { min: 0.0, max: 1.0 })?) } else { .None }
+    let config: Option<str> = if g.value("--config") is .Some(path) { .Some(js.path.absolute(path)?) } else { .None }
+    if config is .Some(path) { if !files.is_file(path) { fail args.wrong("--config must be a local RapidOCR YAML file") } }
+    let resume: Option<str> = if g.value("--resume") is .Some(path) { .Some(js.path.absolute(path)?) } else { .None }
+    if resume is .Some(old) {
+        if !files.is_file(js.path.resolve(old, "result.json")) || !files.is_file(js.path.resolve(old, "frames.jsonl")) { fail args.wrong("--resume needs an OCR run folder with result.json and frames.jsonl") }
+        if text_out is .Some(path) { if files.is_under(old, path) { fail args.wrong("--text-out must be outside the previous OCR run") } }
+    }
+    let count = count(g, "--frames", 12)?
+    let is_image = PICTURES.any({ s => s == suffix(source) })
+    let has_pins = !pins.is_empty()
+    let start = if g.value("--from") is .Some(raw) { second("--from", raw)? } else { 0.0 }
+    let end = 0.0
+    let times: Vec<Option<f64>> = [.None]
+    if is_image {
+        if has_pins || start != 0.0 || g.has("--to") || is_captions { fail args.wrong("images do not take video times") }
+    } else {
+        let facts = try { ffmpeg.probe(source, ["-show_entries", "format=duration"], 15)? } catch { ffmpeg.NoFacts { why } => fail args.wrong(why), f => fail args.wrong(f.last_line(f.text())) }
+        let duration = py.float(text(js.json.get(facts, "format"), "duration")) ?? std.f64.NAN
+        if !duration.is_finite() { fail args.wrong("video duration is not finite") }
+        end = if g.value("--to") is .Some(raw) { second("--to", raw)? } else { duration }
+        if is_captions && !g.has("--frames") { count = std.num.max(1.0, ((end - start) * 4.0).ceil()).to_u64() }
+        times = [.Some(py.round(t, 3)) for t in frame_times(start, end, count, pins, duration)?]
+    }
+    OcrAsk {
+        source, is_image, is_captions, has_pins, start, end, times, crop, language: g.value("--language"), config, score, snap
+        close: if close is .Some(s) { s } else if snap.is_some() || text_out.is_some() { 0.07 } else { 0.0 }, text_out, resume
+    }
+}
+
+priv fn reals(items: Vec<f64>) -> std.json.Value { row([py.real(x) for x in items]) }
+
+priv fn ocr_plan(argv: Vec<str>) -> Plan needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let a = ocr_ask(argv)?
+    let mode: Vec<(str, std.json.Value)> = [("mode", .Str(if a.is_image { "image" } else if a.has_pins { "pins" } else { "span" }))]
+    if !a.is_image && !a.has_pins { mode.push(("range", reals([a.start, a.end]))) }
+    let about = Doc.of([
+        ("source", .Str(a.source.clone())), ("clock", .Str("input-file seconds; images have null time")), ("times", row([some_real(t) for t in a.times])), ("sampling", object(mode))
+        ("language", some_str(a.language)), ("config", some_str(a.config)), ("configSha256", if a.config is .Some(path) { .Str(digest(path)?) } else { .Null })
+        ("scoreThreshold", some_real(a.score)), ("crop", if a.crop.is_empty() { .Null } else { reals(a.crop) }), ("snapFps", some_real(a.snap)), ("closeGap", if a.is_captions { py.real(a.close) } else { .Null })
+        ("textOut", some_str(a.text_out)), ("preset", if a.text_out.is_some() { .Str("default") } else { .Null })
+    ])
+    if argv.contains("--dry-run") { if a.resume is .Some(old) { about.set("resume", .Str(old)) } }
+    Plan { about }
+}
+
+// ---- frames
+
+priv fn band_filter(crop: Vec<f64>) -> str { "crop=w=trunc(iw*${py.number(crop[2])}):h=trunc(ih*${py.number(crop[3])}):x=trunc(iw*${py.number(crop[0])}):y=trunc(ih*${py.number(crop[1])})" }
+
+/// The band's corner in the picture as FFmpeg shows it: a turned phone video has its width and height swapped.
+priv fn crop_corner(source: str, crop: Vec<f64>) -> (f64, f64) needs { std.sys.Clock, std.sys.Process } fails { Fault, ffmpeg.Failed } {
+    if crop.is_empty() { return (0.0, 0.0) }
+    let facts = try { ffmpeg.probe(source, ["-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation"], 15)? } catch { ffmpeg.NoFacts { why } => fail Fault { why }, _ => ? }
+    let s = js.json.list(js.json.get(facts, "streams")).get_cloned(0) ?? std.json.Value.Null
+    let turns: Vec<f64> = [js.json.number(d, "rotation") ?? 0.0 for d in js.json.list(js.json.get(s, "side_data_list")) if js.json.has(d, "rotation")]
+    let (width, height) = (js.json.number(s, "width") ?? 0.0, js.json.number(s, "height") ?? 0.0)
+    if !turns.is_empty() && turns[0].abs() % 180.0 == 90.0 { ((height * crop[0]).trunc(), (width * crop[1]).trunc()) } else { ((width * crop[0]).trunc(), (height * crop[1]).trunc()) }
+}
+
+priv fn one_frame(source: str, to: str, seek: Option<f64>, crop: Vec<f64>) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    let words: Vec<str> = ["-v", "error", "-nostdin", "-y"]
+    if seek is .Some(s) { words.append_move(["-ss", py.number(s)]) }
+    words.append_move(["-i", source.clone()])
+    if !crop.is_empty() { words.append_move(["-vf", band_filter(crop)]) }
+    words.append_move(["-frames:v", "1", "-update", "1", to.clone()])
+    // A busy disk makes the first seek into a long file slow; the second try finds it read.
+    if (try ffmpeg.run("ffmpeg", words, 90)) is .Err(f) { if f.how is .Late { .. } { let _ = ffmpeg.run("ffmpeg", words, 120)? } else { fail f } }
+}
+
+priv fn frame_name(index: u64, ending: str) -> str {
+    let n = "$index"
+    "frame-${"0".repeat(4 - std.num.min(4, n.len()))}$n$ending"
+}
+
+/// Evenly spaced frames in one pass of FFmpeg instead of one start each. A frame it left out is cut by itself later.
+priv fn all_frames(a: OcrAsk, folder: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    let fps = a.times.len().to_f64() / (a.end - a.start)
+    let first = a.start + 0.5 / fps
+    let filters: Vec<str> = ["setpts=PTS-STARTPTS"]
+    if !a.crop.is_empty() { filters.push(band_filter(a.crop)) }
+    filters.push("fps=${py.general(fps, 12)}")
+    let seconds = std.num.clamp(((a.end - a.start) * 4.0).to_u64() + 60, 120, 600)
+    let words: Vec<str> = [
+        "-v", "error", "-nostdin", "-y", "-ss", py.number(first), "-i", a.source.clone(), "-t", py.number(std.num.max(0.001, a.end - first)), "-vf", std.text.join(filters, ",")
+        "-frames:v", "${a.times.len()}", "-start_number", "0", "${folder.replace("%", "%%")}/frame-%04d.png"
+    ]
+    if (try ffmpeg.run("ffmpeg", words, seconds)) is .Err(_) { for e in std.sys.Fs.list(folder) ?? [] { if e.name.starts_with("frame-") { files.remove_quiet(js.path.resolve(folder, e.name)) } } }
+}
+
+/// Each frame's second and how much the band differs from the frame before it, 0 to 255.
+priv fn band_changes(source: str, crop: Vec<f64>, start: f64, end: f64) -> Vec<(f64, f64)> needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    let filters = "${band_filter(crop)},scale=160:-2,format=gray,tblend=all_mode=difference,signalstats,metadata=print:key=lavfi.signalstats.YAVG:file=-"
+    let out = std.text.from_utf8_lossy(ffmpeg.run("ffmpeg", ["-v", "error", "-nostdin", "-ss", py.number(start), "-i", source.clone(), "-t", py.number(end - start), "-vf", filters, "-f", "null", "-"], 240)?.out)
+    let changes: Vec<(f64, f64)> = []
+    let at: Option<f64> = .None
+    for line in out.lines() {
+        if line.contains("pts_time:") {
+            at = .Some(py.round(start + (std.num.parse_f64(line[(line.find("pts_time:") ?? 0) + 9..].split_whitespace().get_cloned(0) ?? "") ?? 0.0), 3))
+        } else if line.contains("YAVG=") { if at is .Some(t) { changes.push((t, std.num.parse_f64(line[(line.find("YAVG=") ?? 0) + 5..].trim()) ?? 0.0)) } }
+    }
+    changes
+}
+
+// ---- a run that stopped
+
+/// A frame read before.
+priv struct Kept { is_change: bool, at: Option<f64>, file: str, row: std.json.Value }
+
+/// Whether two documents say the same; numbers by value, so 1 is 1.0.
+priv fn is_same(a: std.json.Value, b: std.json.Value) -> bool {
+    match (a, b) {
+        (.List { .. }, .List { .. }) => {
+            let (x, y) = (js.json.list(a), js.json.list(b))
+            x.len() == y.len() && [i for i in 0..x.len()].all { i => is_same(x[i], y[i]) }
+        },
+        (.Object { .. }, .Object { .. }) => {
+            let x = js.json.entries(a)
+            x.len() == js.json.entries(b).len() && x.all { p => js.json.has(b, p.0) && is_same(p.1, js.json.get(b, p.0)) }
+        },
+        _ => if a.as_f64() is .Some(x) { b.as_f64() == Option.Some(x) } else { std.json.encode(a) == std.json.encode(b) },
+    }
+}
+
+/// The reads in the run folder `old`, when it read the same source in the same way.
+priv fn kept_reads(old: str, plan: std.json.Value, hash: str, backend: std.json.Value) -> Vec<Kept> needs { std.sys.Fs } fails { Fault, std.sys.IoError } {
+    let saved = read_json(js.path.resolve(old, "result.json"))?
+    let before = js.json.get(saved, "plan")
+    let mode = text(js.json.get(plan, "sampling"), "mode")
+    let times = js.json.list(js.json.get(plan, "times"))
+    let old_times = js.json.list(js.json.get(before, "times"))
+    let is_sampled = if js.json.get(before, "sampling") is .Null {
+        (mode == "image" && old_times.len() == 1 && old_times[0] is .Null) || (mode == "span" && !(js.json.get(before, "closeGap") is .Null))
+    } else { is_same(js.json.get(before, "sampling"), js.json.get(plan, "sampling")) }
+    let is_like = js.json.whole(saved, "schemaVersion") == Option.Some(1) && text(saved, "sourceSha256") == hash && is_sampled
+        && ["source", "times", "language", "config", "configSha256", "scoreThreshold", "crop"].all({ key => is_same(js.json.get(before, key), js.json.get(plan, key)) })
+        && js.json.entries(backend).all({ m => is_same(js.json.get(js.json.get(saved, "backend"), m.0), m.1) })
+    if !is_like { fail Fault { why: "--resume needs the same source bytes, sampling and OCR settings as the previous run" } }
+    let folder = files.real_of(js.path.resolve(old, "frames"))
+    let out: Vec<Kept> = []
+    let journal = std.sys.Fs.read(js.path.resolve(old, "frames.jsonl"))?
+    let from: u64 = 0
+    for to in 0..journal.len() {
+        // A last line without its end was cut off when the run stopped.
+        if journal[to] != '\n' { continue }
+        let row = std.json.Value.parse(std.text.from_utf8_lossy(journal[from..to])) ?? .Null
+        from = to + 1
+        let path = text(row, "frame")
+        let .Some(index) = frame_index(path) else { fail Fault { why: "invalid frame entry in the prior OCR journal" } }
+        if !js.json.get(row, "text").is_array() { fail Fault { why: "invalid frame entry in the prior OCR journal" } }
+        let file = files.real_of(js.path.resolve(old, path))
+        if js.path.parent(file) != folder { fail Fault { why: "a frame in the prior OCR journal leaves its frames folder" } }
+        let at = js.json.number(row, "sourceSecond")
+        let is_change = index >= times.len()
+        if is_change { if !((at ?? -1.0) >= 0.0) { fail Fault { why: "invalid change-boundary time in the prior OCR journal" } } } else if at != times[index].as_f64() { fail Fault { why: "a frame in the prior OCR journal does not match its sample time" } }
+        if files.is_file(file) { out.push(Kept { is_change, at, file, row }) }
+    }
+    out
+}
+
+/// The number in `frames/frame-0012.png`.
+priv fn frame_index(path: str) -> Option<u64> {
+    let ending = suffix(path)
+    if !PICTURES.any({ s => s == ending }) || !path.starts_with("frames/frame-") { return .None }
+    let digits = path["frames/frame-".len()..path.len() - ending.len()]
+    if digits.is_empty() || !std.bytes.of_str(digits).all({ c => c >= '0' && c <= '9' }) { return .None }
+    try std.num.parse_u64(digits)
+}
+
+// ---- the reader
+
+/// The next line of the reader's answers; `held` is what came after it.
+priv fn answer(mut child: std.sys.IoChild, mut held: std.bytes.Bytes) -> std.json.Value fails { Fault, std.sys.IoError } {
+    let looked: u64 = 0
+    loop {
+        let end = looked
+        while end < held.len() && held.view_of()[end] != '\n' { end += 1 }
+        if end < held.len() {
+            let said = std.json.Value.parse(std.text.from_utf8_lossy(held.view_of()[..end])) ?? std.json.Value.Null
+            held.consume(end + 1)
+            if js.json.str(said, "error") is .Some(why) { fail Fault { why } }
+            return said
+        }
+        looked = end
+        if child.read_stdout_some(mut held)? == 0 { fail Fault { why: "the text reader stopped; process.log says why" } }
+    }
+}
+
+priv fn asked(mut child: std.sys.IoChild, mut held: std.bytes.Bytes, question: std.json.Value) -> std.json.Value fails { Fault, std.sys.IoError } {
+    child.write_all(std.bytes.of_str("${py.dumps(question) ?? "{}"}\n"))?
+    answer(mut child, mut held)?
+}
+
+/// What the run knows while it reads.
+pub struct Reading { a: OcrAsk, kept: Vec<Kept>, corner: (f64, f64), reused: u64, held: std.bytes.Bytes }
+
+/// Reads frame number `index`, of the second `at`, or takes what an earlier run read; its row is in the journal then.
+pub fn Reading.frame(mut r: Reading, mut child: std.sys.IoChild, mut k: Keep, index: u64, at: Option<f64>, seek: Option<f64>) -> std.json.Value
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, ffmpeg.Failed, std.sys.IoError }
+{
+    let name = frame_name(index, if r.a.is_image { suffix(r.a.source) } else { ".png" })
+    let file = k.at("frames/$name")
+    let is_change = index >= r.a.times.len()
+    let row = if r.kept.find_index({ x => x.is_change == is_change && x.at == at }) is .Some(n) {
+        let _ = std.sys.Fs.copy_file(r.kept[n].file, file)?
+        r.reused += 1
+        js.json.set(r.kept[n].row, "frame", .Str("frames/$name"))
+    } else {
+        if r.a.is_image && r.a.crop.is_empty() { let _ = std.sys.Fs.copy_file(r.a.source, file)? } else if is_change || !files.is_file(file) || (std.sys.Fs.stat(file)?.len == 0) { one_frame(r.a.source, file, seek, r.a.crop)? }
+        let said = asked(mut child, mut r.held, object([("image", .Str(file))]))?
+        k.report.set("backend", js.json.set(js.json.get(k.report.v, "backend"), "config", js.json.get(said, "config")))
+        let words: Vec<std.json.Value> = []
+        for w in js.json.list(js.json.get(said, "text")) {
+            let points = [js.json.list(p) for p in js.json.list(js.json.get(w, "box"))]
+            let box = [reals([(p[0].as_f64() ?? 0.0) + r.corner.0, (p[1].as_f64() ?? 0.0) + r.corner.1]) for p in points if p.len() == 2]
+            words.push(object([("text", js.json.get(w, "text")), ("score", js.json.get(w, "score")), ("box", row(box))]))
+        }
+        object([("sourceSecond", some_real(at)), ("frame", .Str("frames/$name")), ("text", row(words)), ("secondsElapsed", js.json.get(said, "secondsElapsed"))])
+    }
+    let journal = std.sys.Fs.open(k.at("frames.jsonl"), .Append)?
+    defer std.sys.Fs.close_quiet(move journal)
+    std.sys.Fs.write_all(journal, "${py.dumps(row, py.Json { ascii: false }) ?? "{}"}\n")?
+    row
+}
+
+priv fn write_captions(a: OcrAsk, k: Keep, captions: Vec<Caption>, is_whole: bool, until: f64) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let rows = [object([("from", py.real(c.from)), ("to", py.real(c.to)), ("text", .Str(c.text.clone())), ("score", py.real(c.score))]) for c in captions]
+    write_doc(k.at("captions.json"), object([
+        ("source", .Str(a.source.clone())), ("clock", .Str("input-file seconds")), ("crop", reals(a.crop)), ("complete", .Bool(is_whole)), ("readUntil", py.real(until)), ("captions", row(rows))
+    ]))?
+}
+
+priv fn finished(a: OcrAsk, captions: Vec<Caption>) -> Vec<Caption> { without_gaps(if a.snap is .Some(fps) { snapped(captions, fps) } else { captions.clone() }, a.close) }
+
+/// The captions as the film's subtitles, through the one writer that guards a timeline somebody is editing.
+priv fn write_text(root: str, path: str, captions: Vec<Caption>) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    let items: Vec<std.json.Value> = []
+    for c in captions {
+        let words = without_marks(c.text)
+        if !words.is_empty() { items.push(object([("from", py.real(c.from)), ("to", py.real(c.to)), ("text", .Str(words))])) }
+    }
+    let doc = object([("preset", .Str("default")), ("items", row(items))])
+    let text = "${py.dumps(doc, py.Json { indent: 2, ascii: false }) ?? "{}"}\n"
+    let _ = ffmpeg.feed("bun", [js.path.resolve(root, "packages/live-studio/src/tool-write.ts"), path.clone()], std.bytes.of_str(text), 120)?
+}
+
+priv fn ocr(root: str, t: Tool, argv: Vec<str>, mut k: Keep)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError }
+{
+    let cmd = std.sys.command(t.python())
+    cmd.args = ["-B", js.path.resolve(root, "scripts/media/ocr.py")]
+    read_text(root, cmd, ocr_ask(argv)?, mut k)?
+}
+
+/// How the reading ended; the reader is closed before a failure goes on.
+priv enum Ending { Read, Wrong(Fault), Disk(std.sys.IoError), Tool(ffmpeg.Failed) }
+
+/// `reader` starts the program that reads images.
+priv fn read_text(root: str, reader: std.sys.Command, a: OcrAsk, mut k: Keep)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, ffmpeg.Failed, std.sys.IoError }
+{
+    std.sys.Fs.make_dir_all(k.at("frames"))?
+    k.report.set("frames", row([]))
+    k.save()?
+    let child = std.sys.spawn_io(reader, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Inherit, own_group: false, reset_sigpipe: false })?
+    let end = try { read_with(root, mut child, a, mut k)?; Ending.Read } catch {
+        Fault { why } => Ending.Wrong(Fault { why }),
+        std.sys.IoError { kind, path } => Ending.Disk(std.sys.IoError { kind, path }),
+        f => Ending.Tool(f),
+    }
+    if end is .Read { child.close_stdin(); let _ = child.close_exit()? } else { child.abort() }
+    match end {
+        .Read => {},
+        .Wrong(f) => fail f,
+        .Disk(f) => fail f,
+        .Tool(f) => fail f,
+    }
+}
+
+priv fn read_with(root: str, mut child: std.sys.IoChild, a: OcrAsk, mut k: Keep)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, ffmpeg.Failed, std.sys.IoError }
+{
+    let r = Reading { a: a.clone(), kept: [], corner: (0.0, 0.0), reused: 0, held: std.bytes.Bytes.new() }
+    let versions = answer(mut child, mut r.held)?
+    let params: Vec<(str, std.json.Value)> = []
+    if a.config.is_none() { params.append_move([("EngineConfig.onnxruntime.intra_op_num_threads", whole(2)), ("EngineConfig.onnxruntime.inter_op_num_threads", whole(2))]) }
+    if a.score is .Some(least) { params.push(("Global.text_score", py.real(least))) }
+    if a.config.is_none() { if std.sys.Env.var("MC_MEDIA_MODELS_DIR") is .Some(models) { params.push(("Global.model_root_dir", .Str(models))) } }
+    if a.language is .Some(code) { params.push(("Rec.lang_type", .Str(code.clone()))) }
+    let backend = object([("name", .Str("RapidOCR")), ("version", js.json.get(versions, "version")), ("onnxruntime", js.json.get(versions, "onnxruntime")), ("params", object(params))])
+    let hash = digest(a.source)?
+    if a.resume is .Some(old) { r.kept = kept_reads(old, js.json.get(k.report.v, "plan"), hash, backend)? }
+    k.report.set("backend", backend)
+    k.report.set("sourceSha256", .Str(hash))
+    if a.resume is .Some(old) { k.report.set("resumedFrom", .Str(old.clone())); k.report.set("reusedReads", whole(0)) }
+    k.save()?
+    let models = text(asked(mut child, mut r.held, object([("config", some_str(a.config)), ("params", object(params))]))?, "modelRoot")
+    let changes = if a.is_captions { band_changes(a.source, a.crop, a.start, a.end)? } else { [] }
+    let is_missing = a.times.any { at => r.kept.find_index({ x => !x.is_change && x.at == at }).is_none() }
+    if !a.is_image && !a.has_pins && a.times.len() > 1 && is_missing { all_frames(a, k.at("frames")) }
+    if !a.crop.is_empty() && is_missing { r.corner = crop_corner(a.source, a.crop)? }
+
+    let rows: Vec<std.json.Value> = []
+    let reads: Vec<Read> = []
+    for i in 0..a.times.len() {
+        let one = r.frame(mut child, mut k, i, a.times[i], a.times[i])?
+        reads.push(read_of(one))
+        say("frame ${i + 1}/${a.times.len()}: ${js.json.list(js.json.get(one, "text")).len()} text regions")
+        rows.push(one)
+        k.report.set("frames", row(rows))
+        if a.resume.is_some() { k.report.set("reusedReads", whole(r.reused)) }
+        k.save()?
+        if a.is_captions {
+            let until = a.times[i] ?? 0.0
+            write_captions(a, k, finished(a, captions_of(reads, changes, a.start, until, { _ => .None })), false, until)?
+        }
+    }
+    if a.is_captions {
+        if !is_missing { r.corner = crop_corner(a.source, a.crop)? }
+        let extra: Vec<Read> = []
+        let captions = finished(a, captions_of(reads, changes, a.start, a.end, { at =>
+            if extra.find({ x => x.at == at }) is .Some(known) { Option.Some(known.words) } else {
+                let one = read_of(r.frame(mut child, mut k, a.times.len() + extra.len(), .Some(at), .Some(std.num.max(0.0, at - 0.002)))?)
+                extra.push(one.clone())
+                .Some(one.words)
+            }
+        })?)
+        write_captions(a, k, captions, true, a.end)?
+        if a.text_out is .Some(path) { write_text(root, path, captions)? }
+        k.report.set("changeReads", whole(extra.len()))
+        for c in captions { say("${py.fixed(c.from, 3)}-${py.fixed(c.to, 3)} ${c.text}") }
+        say(k.at("captions.json"))
+        if a.text_out is .Some(path) { say(path) }
+    }
+    let hashes: Vec<(str, std.json.Value)> = []
+    for e in std.sys.Fs.list(models) ?? [] { if suffix(e.name) == ".onnx" { hashes.push((e.name.clone(), .Str(digest(js.path.resolve(models, e.name))?))) } }
+    k.report.set("backend", js.json.set(js.json.get(k.report.v, "backend"), "cachedModelSha256", object(hashes)))
+    if a.resume is .Some(old) { k.report.set("reusedReads", whole(r.reused)); say("reused ${r.reused} OCR reads from $old") }
+}

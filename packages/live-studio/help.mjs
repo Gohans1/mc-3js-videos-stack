@@ -25,8 +25,6 @@ const GROUPS = [
         "lightweight desktop & mobile video review & notes (MP4 playback, zero watchers, zero 3D; bun run studio:lite [port] [--detach|--status|--stop|--lan])",
       "camera-lab":
         "launch the Camera Lab framing, lighting & dance preview workbench (repo root; bun run camera-lab)",
-      "script-desk":
-        "build and serve the Script Desk web app for authoring scripts and voice lines (repo root; CLI via packages/script-desk/cli.ts)",
       beats:
         "lock rows to script words: a row with cue + dt follows its word before a voice exists and re-snaps when it lands (init, estimate, voice, retime [--from-dt], show; script prints the narration to paste into a voice generator)",
       film: "AI-first timeline engine & scopes CLI: commands, describe, exec, run (--atomic/--dry-run/--diff/--expected-revision), inspect, scopes, domain shortcuts; narration: voice cut/removePauses, captions: text fromVoice (--help)",
@@ -37,7 +35,7 @@ const GROUPS = [
       check:
         "validate film data offline after editing timelines, src/edit.json or pack/picks.json; inspect motion with render stills --check pops",
       at: "what the film has at one heard second, each with its file and row: shot, camera (optics), word, sounds, text, moving keys, notes",
-      find: "native/imported assets and code helpers; --kind face,particle,biome,recipe searches expressions and vanilla effects, climates and crafting; --kind object searches 3D; --kit searches Core Sound Kit",
+      find: "native/imported assets and code helpers; --kind prop searches 3D; --kit searches Core Sound Kit",
       "assets:semantic":
         "incremental multimodal search: plan, build/resume, query, remove/redo or backup; API only with --yes (--help)",
       asset:
@@ -72,6 +70,8 @@ const GROUPS = [
         "cut the pauses between a take's words to 0.05 s without changing speed or pitch; writes the new take and its word timings",
       "voice:lips":
         'lip sync: mouth shapes for the takes a character says on screen ("by"; Rhubarb, local and free)',
+      "voice:genvoice":
+        "GenVoice and ElevenLabs without a film: search voices, list models, credits, one speech from a text file, one voice changed (tts and sts spend credits)",
       "voice:assemble":
         "lays the takes onto the film: full_voice.wav, voice.lines, Phrase Bricks",
       "voice:cues":
@@ -125,7 +125,7 @@ const GROUPS = [
     "Set up",
     {
       "new-film":
-        "create a photoreal starter (default, no Minecraft vault): bun run new-film <name> [port] [--ratio 16:9|9:16] [--template real-film|film]; --template film uses the legacy Minecraft template (prepared vault required)",
+        "create a photoreal starter: bun run new-film <name> [port] [--ratio 16:9|9:16] [--world <place>]",
       setup:
         "a new machine in one go: --profile real-film runs bun install, optional --real-zip restore, uv pip install, setup:chrome, setup:optics, setup:real, optional setup:baku, and setup:check; default/minecraft runs bun install, setup:vault, and link (--vault-zip <core.zip> --vault-zip <heavy.zip>)",
       "setup:check":
@@ -462,6 +462,6 @@ console.log(
                 .filter((f) => existsSync(join("films", f, "src/scene.ts")))
                 .join(", ") || "none yet"
             : "none yet"
-        } (a new one: bun run new-film <name> --template real-film). The packages: AGENTS.md; new-machine setup: bun run skills get core --ref setup / INSTALL.md`
+        } (a new one: bun run new-film <name>). The packages: AGENTS.md; new-machine setup: bun run skills get core --ref setup / INSTALL.md`
   }`,
 );

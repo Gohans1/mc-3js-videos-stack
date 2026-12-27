@@ -1,0 +1,129 @@
+/// Reading and writing licence books. An entry holds who made a file, its licence and where it came
+/// from; losing one loses the right to publish.
+namespace sources
+
+/// What is there forbids what was asked: exit code 2, as for a wrong word.
+pub struct Taken { why: str }
+
+/// A book that is not JSON. It is never written over.
+pub struct Unreadable { path: str, why: str }
+
+pub fn Unreadable.text(u: Unreadable) -> str { "${u.path}: ${u.why}" }
+
+@derive(std.Eq)
+pub enum Kind { Assets, Sound }
+
+const SOUND_EXTS: [str; 6] = [".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"]
+
+pub fn read_file(path: str) -> std.json.Value needs { std.sys.Fs } fails { Unreadable, std.sys.IoError } {
+    let text = try { files.read(path)? } catch { std.Malformed { .. } => fail Unreadable { path: path.clone(), why: "not UTF-8" }, _ => ? }
+    std.json.Value.parse(text) catch { bad => fail Unreadable { path: path.clone(), why: bad.format() } }
+}
+
+/// The book of `dir`; a folder without one has an empty book.
+pub fn read(dir: str) -> std.json.Value needs { std.sys.Fs } fails { Unreadable, std.sys.IoError } {
+    let path = js.path.join(dir, "SOURCES.json")
+    if std.sys.Fs.exists(path)? { read_file(path)? } else { std.json.object().finish() }
+}
+
+/// Every book under `dir`.
+pub fn books_in(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    if !std.sys.Fs.exists(dir)? { return out }
+    for entry in files.list(dir)? {
+        let path = js.path.join(dir, entry.name)
+        if entry.kind == .Dir { for book in books_in(path)? { out.push(book.clone()) } } else if entry.name == "SOURCES.json" { out.push(path) }
+    }
+    out
+}
+
+/// A member in a message; `undefined` when it is not there.
+priv fn shown(entry: std.json.Value, key: str) -> str {
+    let .Ok(value) = (try entry.get(key)) else { return "undefined" }
+    if value is .Str(text) { text.clone() } else { js.stringify(value, 0) ?? "" }
+}
+
+/// Refuses a name that holds another source, or a file nobody wrote down. `label` is the file in messages.
+pub fn check_slot(dir: str, file: str, label: str, url: str) needs { std.sys.Fs } fails { Taken, Unreadable, std.sys.IoError } {
+    let held = js.json.get(read(dir)?, file)
+    if js.json.truthy(held) {
+        if js.json.str(held, "url") == Option.Some(url.clone()) { return }
+        fail Taken { why: "$label already holds \"${shown(held, "title")}\" (${shown(held, "url")}); pass --as <another name>" }
+    }
+    if std.sys.Fs.exists(js.path.join(dir, file))? {
+        fail Taken { why: "$label is already there but no SOURCES.json records it (placed by hand?); record it there, or pass --as <another name>" }
+    }
+}
+
+/// `animal` when a source files the model under animals.
+pub fn kind_from(categories: Vec<str>) -> Option<str> {
+    for category in categories {
+        let low = std.text.lower(category)
+        if low.starts_with("animals") && (low.len() == 7 || !is_word(low.byte(7))) { return .Some("animal") }
+    }
+    .None
+}
+
+priv fn is_word(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' }
+
+/// `entry` with the `kind` and `origin` a person declared: the first of `from` that says one.
+pub fn declare(entry: std.json.Value, from: Vec<std.json.Value>) -> std.json.Value {
+    let out = entry.clone()
+    for field in ["kind", "origin"] {
+        for one in from {
+            let value = js.json.get(one, field)
+            if js.json.truthy(value) { out = js.json.set(out, field, value); break }
+        }
+    }
+    out
+}
+
+/// Writes `entry` for `file` into the book of `dir`. What a person wrote there about changes, kind
+/// and origin stays.
+pub fn write_entry(dir: str, file: str, entry: std.json.Value)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Unreadable, std.sys.IoError } {
+    let book = read(dir)?
+    let held = js.json.get(book, file)
+    let changes = js.json.get(held, "changes")
+    let next = if js.json.truthy(changes) { js.json.set(entry, "changes", changes) } else { entry.clone() }
+    write(dir, js.json.set(book, file, declare(next, [held, entry.clone()])))?
+}
+
+/// Writes the whole book of `dir`.
+pub fn write(dir: str, book: std.json.Value)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let path = js.path.join(dir, "SOURCES.json")
+    let text = js.stringify(book, 2) catch { std.json.Bad { .. } => fail std.sys.io(.Invalid, path) }
+    files.write(path, "$text\n")?
+}
+
+/// Whether the file a book names is there. Sounds are written down without their ending.
+pub fn is_there(dir: str, file: str, kind: Kind) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let path = js.path.join(dir, file)
+    if std.sys.Fs.exists(path)? { return true }
+    if kind == .Sound { for ext in SOUND_EXTS { if std.sys.Fs.exists("$path$ext")? { return true } } }
+    false
+}
+
+pub struct Held {
+    /// Seen from the film, with `/`.
+    file: str
+    entry: std.json.Value
+}
+
+/// What the books under `root` say about files that are there.
+pub fn live(film: str, root: str, kind: Kind) -> Vec<Held> needs { std.sys.Fs } fails { Unreadable, std.sys.IoError } {
+    let out: Vec<Held> = []
+    for path in books_in(root)? {
+        let dir = js.path.parent(path)
+        for (file, entry) in js.json.entries(read_file(path)?) {
+            if is_there(dir, file, kind)? { out.push(Held { file: js.path.posix(js.path.relative(film, js.path.join(dir, file))), entry: entry.clone() }) }
+        }
+    }
+    out
+}
+
+/// The licence of each file of the film's public folder that is there; `""` when its entry names none.
+pub fn live_licenses(film: str) -> Vec<str> needs { std.sys.Fs } fails { Unreadable, std.sys.IoError } {
+    [js.json.str(held.entry, "license") ?? "" for held in live(film, js.path.join(film, "assets/public"), .Assets)?]
+}

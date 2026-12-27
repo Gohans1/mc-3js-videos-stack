@@ -1,0 +1,71 @@
+/// WAV files of 32-bit floats.
+namespace samples
+
+const HEAD: u64 = 58
+
+/// The file `scipy.io.wavfile.write` makes of 32-bit floats, byte for byte.
+pub fn encode_wav(s: Sound) -> Vec<u8> {
+    let bytes = s.data.len() * 4
+    let out = std.bytes.Bytes.with_capacity(HEAD + bytes)
+    let channels = s.channels.to_u16()
+    out.push_str("RIFF")
+    out.push_u32_le((HEAD - 8 + bytes).to_u32())
+    out.push_str("WAVEfmt ")
+    out.push_u32_le(18)
+    out.push_u16_le(3)
+    out.push_u16_le(channels)
+    out.push_u32_le(s.rate)
+    out.push_u32_le(s.rate * 4 * channels.to_u32())
+    out.push_u16_le(4 * channels)
+    out.push_u16_le(32)
+    out.push_u16_le(0)
+    out.push_str("fact")
+    out.push_u32_le(4)
+    out.push_u32_le(s.frames().to_u32())
+    out.push_str("data")
+    out.push_u32_le(bytes.to_u32())
+    for x in s.data { out.push_u32_le(x.to_bits()) }
+    out.into_vec()
+}
+
+priv fn u16_at(b: [u8], at: u64) -> u64 { b[at].to_u64() | (b[at + 1].to_u64() << 8u64) }
+
+priv fn is_at(b: [u8], at: u64, word: str) -> bool { at + word.len() <= b.len() && std.bytes.eq(b[at..at + word.len()], word) }
+
+/// Reads a WAV of 32-bit floats, as FFmpeg's `pcm_f32le` writes it. Any other sample type goes through
+/// `ffmpeg.decode`.
+pub fn decode_wav(b: [u8]) -> Sound fails { Unreadable } {
+    if !is_at(b, 0, "RIFF") || !is_at(b, 8, "WAVE") { fail Unreadable { why: "not a WAV file" } }
+    let at: u64 = 12
+    let channels: u64 = 0
+    let rate: u32 = 0
+    while at + 8 <= b.len() {
+        let len = std.bytes.load_u32_le(b, at + 4).to_u64()
+        let body = at + 8
+        // A writer that could not go back leaves the length open; the samples then run to the end.
+        let end = std.num.min(b.len(), body + len)
+        if is_at(b, at, "fmt ") && end - body >= 16 {
+            let tag = u16_at(b, body)
+            if tag == 0xfffe && end - body >= 26 { tag = u16_at(b, body + 24) }
+            if tag != 3 || u16_at(b, body + 14) != 32 { fail Unreadable { why: "not 32-bit floats" } }
+            channels = u16_at(b, body + 2)
+            rate = std.bytes.load_u32_le(b, body + 4)
+        }
+        if is_at(b, at, "data") {
+            if channels == 0 || rate == 0 { fail Unreadable { why: "samples before their format" } }
+            let whole = (end - body) / (4 * channels) * (4 * channels)
+            return Sound { rate, channels, data: from_bytes(b[body..body + whole]) }
+        }
+        at = body + len + len % 2
+    }
+    fail Unreadable { why: "no samples" }
+}
+
+test "a sound comes back from its file" {
+    let s = Sound { rate: 48000, channels: 2, data: [0.0, 1.5, -0.25, 1e-20] }
+    let file = encode_wav(s)
+    assert file.len() == HEAD + 16
+    let back = decode_wav(file)?
+    assert back.rate == 48000 && back.channels == 2 && back.data == s.data && back.frames() == 2
+    assert (try decode_wav(b"RIFF....WAVEdata")) is .Err(_)
+}

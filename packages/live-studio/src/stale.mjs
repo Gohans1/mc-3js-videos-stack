@@ -1,23 +1,20 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
+import { bloodProgram } from "./blood-program.mjs";
 import { parseFileJson } from "./file-json.ts";
 import { seenSound } from "./narration.ts";
 import { changedRenderAsset } from "./render-assets.mjs";
 import { drawnCuts, filmVideo, readRenderEvidence, renderIdentity } from "./video.mjs";
 
-const mixer = fileURLToPath(new URL("../../../scripts/sound/mix.py", import.meta.url));
-
 const currentAudioSources = (root, names) => {
-  const result = spawnSync("python", [mixer, "--resolve-audio"], {
+  const result = spawnSync(bloodProgram("sound"), ["mix", "--resolve-audio"], {
     cwd: root,
     input: JSON.stringify({ names }),
     encoding: "utf8",
     timeout: 30_000,
     windowsHide: true,
-    env: { ...process.env, PYTHONIOENCODING: "utf-8" },
   });
   if (result.status !== 0) return null;
   try {

@@ -1,0 +1,76 @@
+/// Which render of the film a video is.
+namespace studio
+
+const TIMELINE_NS: u64 = 30_000_000_000
+
+/// What `packages/live-studio/src/stale.mjs --json` knows of a video.
+pub struct Render {
+    /// `{ start, kind, final, mixed, span }`; null for a file that is no render of the film.
+    render: std.json.Value
+    /// `{ file, message }` when the film changed after it.
+    stale: std.json.Value
+    /// `{ status, times, runsOn, file }`, or a `reason`.
+    cuts: std.json.Value
+    has_mix_evidence: bool
+    /// Why none of this is known.
+    trouble: Option<str>
+}
+
+priv fn nothing(why: str) -> Render { Render { render: .Null, stale: .Null, cuts: .Null, has_mix_evidence: false, trouble: .Some("cannot check film render context: $why") } }
+
+/// The render, clock and known freshness of `video` in the film `project`. Still asks `stale.mjs`, which goes to Blood
+/// with the renderer.
+pub fn render_context(project: str, video: str) -> Render needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let root = (try repo.root()).ok() ?? return nothing("this repository was not found")
+    let env: Option<Vec<str>> = try { proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?)? }
+    if env is .None { return nothing("the environment is not UTF-8") }
+    let cmd = std.sys.command("bun")
+    cmd.args = [js.path.resolve(root, "packages/live-studio/src/stale.mjs"), js.path.resolve(project, video), "--json"]
+    cmd.cwd = project.clone()
+    cmd.env = env
+    cmd.timeout_ns = TIMELINE_NS
+    let done = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => return nothing(kind.message()) }
+    if !(done.status is .Code { code: 0 }) { return nothing(if done.timed_out { "stale.mjs took more than 30 seconds" } else { done.stderr.trim().clone() }) }
+    let doc = std.json.Value.parse(done.stdout) ?? return nothing("stale.mjs wrote no JSON")
+    Render {
+        render: js.json.get(doc, "render"),
+        stale: js.json.get(doc, "stale"),
+        cuts: js.json.get(doc, "cuts"),
+        has_mix_evidence: js.json.get(doc, "hasMixEvidence") is .Bool(true),
+        trouble: .None,
+    }
+}
+
+pub fn Render.is_render(r: Render) -> bool { r.render is .Object }
+
+/// `chunk` or `span` when the video is a piece of the film.
+pub fn Render.kind(r: Render) -> Option<str> { js.json.str(r.render, "kind") }
+
+/// Where the film's clock stands at the video's first picture.
+pub fn Render.start(r: Render) -> f64 { js.json.number(r.render, "start") ?? 0.0 }
+
+/// Why the video no longer shows the film as it is.
+pub fn Render.why_stale(r: Render) -> Option<str> { js.json.str(r.stale, "message") }
+
+/// The seconds of the cuts, rising, without the edits the picture runs on through; `None` when they are not known.
+pub fn Render.cut_times(r: Render) -> Option<Vec<f64>> {
+    let .List { items } = js.json.get(r.cuts, "times") else { return .None }
+    let on: Vec<f64> = numbers(js.json.get(r.cuts, "runsOn"))
+    let out: Vec<f64> = []
+    for i in 0..items.len() {
+        if items.get(i) is .Number(n) {
+            let t = std.num.parse_f64(n.text) ?? continue
+            if !on.contains(t) && !out.contains(t) { out.push(t) }
+        }
+    }
+    out.sort_by { (a: f64, b: f64) -> std.Ordering => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+    .Some(out)
+}
+
+priv fn numbers(v: std.json.Value) -> Vec<f64> {
+    let out: Vec<f64> = []
+    if v is .List { items } {
+        for i in 0..items.len() { if items.get(i) is .Number(n) { out.push(std.num.parse_f64(n.text) ?? 0.0) } }
+    }
+    out
+}

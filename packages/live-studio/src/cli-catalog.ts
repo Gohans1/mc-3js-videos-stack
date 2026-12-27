@@ -14,12 +14,15 @@ export type CliCost = "free" | "optional-paid" | "paid";
 export type CliSpeed = "instant" | "short" | "long";
 export type CliHelpMode = "flag" | "subcommand" | "none";
 export type CliCwdMode = "film" | "root";
+export const MC = "dist/bin/mc.exe";
+
 export type CliRunnerKind =
   | "bun-script"
   | "earshot"
   | "bun-file"
   | "python-file"
   | "bash-file"
+  | "mc"
   | "package-script";
 
 export type CliChoiceSource =
@@ -1210,7 +1213,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "find",
     category: "daily",
     summary:
-      "Find native and imported assets, toon faces, vanilla particles, biomes and recipes, and 3D objects. Inspect previews and scene or placement commands.",
+      "Find sounds, mocap clips, native and imported visuals, and 3D props. Inspect previews and scene or placement commands.",
     runner: "bun-script",
     target: "find",
     cwdModes: ["film", "root"],
@@ -1221,7 +1224,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "string",
         multi: true,
         placeholder: "creaky door",
-        hint: "Keywords then OpenFilm meaning candidates. Toon faces also match common Vietnamese aliases.",
+        hint: "Keywords then OpenFilm meaning candidates.",
       },
     ],
     flags: [
@@ -1234,7 +1237,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         ...bareListCopy("kinds & groups"),
         choiceSource: "findKinds",
         tier: "common",
-        hint: "Examples include face, face/ramp, particle, particle/event, biome, recipe, recipe/smelting, sound, mocap, object (3D), transition, text, and filter. Omit value to list groups.",
+        hint: "Examples include sound, sfx/clicks, mocap, object (3D), transition, text, and filter. Omit value to list groups.",
       },
       {
         key: "--source",
@@ -1389,25 +1392,10 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             "sound",
             "sounds",
             "audio",
-            "block",
-            "blocks",
-            "item",
-            "items",
-            "mob",
-            "mobs",
-            "object",
-            "objects",
-            "3d",
-            "entity",
-            "entities",
-            "creature",
-            "creatures",
-            "model",
-            "models",
           ],
         },
         tier: "advanced",
-        hint: "Minecraft sounds and 3D objects: vanilla or modded packs",
+        hint: "Minecraft sounds: vanilla or modded packs",
       },
       {
         key: "--license",
@@ -1772,8 +1760,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     category: "setup",
     summary:
       "Prepare incremental local multimodal embeddings; preview first, API only with --yes.",
-    runner: "bun-file",
-    target: "scripts/asset-search.ts",
+    runner: "bun-script",
+    target: "assets:semantic",
     cwdModes: ["root", "film"],
     flags: [
       {
@@ -3054,9 +3042,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "voice:genvoice",
     category: "voice",
     summary:
-      "Direct ElevenLabs / GenVoice v4 client: search voices, list models, inspect credits, or run single-shot TTS/STS (scripts/voice/genvoice.ts).",
-    runner: "bun-file",
-    target: "scripts/voice/genvoice.ts",
+      "Direct ElevenLabs / GenVoice v4 client: search voices, list models, inspect credits, or run single-shot TTS/STS.",
+    runner: "bun-script",
+    target: "voice:genvoice",
     cwdModes: ["root"],
     subcommandRequired: true,
     meta: {
@@ -7429,110 +7417,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
   {
-    id: "script-desk",
-    label: "script-desk",
-    category: "dev",
-    summary:
-      "Build and serve the Script Desk web app (packages/script-desk) until stopped.",
-    runner: "bun-script",
-    target: "script-desk",
-    cwdModes: ["root"],
-    meta: {
-      effect: "read",
-      cost: "free",
-      speed: "long",
-      cancellable: true,
-      helpMode: "none",
-    },
-  },
-  {
-    id: "script-desk:build",
-    label: "script-desk:build",
-    category: "dev",
-    summary:
-      "Build the Script Desk web app into packages/script-desk/dist (`vite build`).",
-    runner: "package-script",
-    target: "build",
-    packageDir: "packages/script-desk",
-    cwdModes: ["root"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "none",
-    },
-  },
-  {
-    id: "script-desk:start",
-    label: "script-desk:start",
-    category: "dev",
-    summary:
-      "Build and serve Script Desk from packages/script-desk until stopped.",
-    runner: "package-script",
-    target: "start",
-    packageDir: "packages/script-desk",
-    cwdModes: ["root"],
-    meta: {
-      effect: "read",
-      cost: "free",
-      speed: "long",
-      cancellable: true,
-      helpMode: "none",
-    },
-  },
-  {
-    id: "script-desk:test",
-    label: "script-desk:test",
-    category: "dev",
-    summary: "Run tests inside packages/script-desk (`bun test`).",
-    runner: "package-script",
-    target: "test",
-    packageDir: "packages/script-desk",
-    cwdModes: ["root"],
-    meta: {
-      effect: "read",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "none",
-    },
-  },
-  {
-    id: "script-desk:typecheck",
-    label: "script-desk:typecheck",
-    category: "dev",
-    summary: "Typecheck packages/script-desk (`bun check --no-script`).",
-    runner: "package-script",
-    target: "typecheck",
-    packageDir: "packages/script-desk",
-    cwdModes: ["root"],
-    meta: {
-      effect: "read",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "none",
-    },
-  },
-  {
-    id: "script-desk:cli",
-    label: "script-desk:cli",
-    category: "dev",
-    summary:
-      "Script Desk from the terminal: list, read, export, draft or propose script changes (packages/script-desk/cli.ts --help).",
-    runner: "bun-file",
-    target: "packages/script-desk/cli.ts",
-    cwdModes: ["root"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
     id: "studio:perf",
     label: "studio:perf",
     category: "dev",
@@ -9441,7 +9325,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "new-film",
     category: "setup",
     summary:
-      "Scaffold films/<name> from templates/real-film (default photoreal) or templates/film (legacy Minecraft), install links, and assign studio port.",
+      "Scaffold films/<name> from templates/real-film, install dependencies, and assign studio port.",
     runner: "bun-script",
     target: "new-film",
     cwdModes: ["root"],
@@ -9471,22 +9355,13 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         hint: "Set live-studio.ratio on creation (default 9:16; use 16:9 for landscape).",
       },
       {
-        key: "--template",
-        flag: "--template",
-        label: "Template",
-        type: "enum",
-        options: ["real-film", "film"],
-        tier: "common",
-        hint: "real-film: photoreal GLB/HDRI starter, no vault (default). film: Minecraft blocks, mobs and vault (legacy).",
-      },
-      {
         key: "--world",
         flag: "--world",
         label: "Finished Place",
         type: "enum",
         options: ["grand-buffet", "office-tower", "savanna-highway"],
         tier: "common",
-        hint: "Open a real-film inside a finished place of packages/film-worlds, with its light, look and files.",
+        hint: "Open the film inside a finished place of packages/film-worlds, with its light, look and files.",
       },
     ],
     meta: {
@@ -11447,8 +11322,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     category: "pipeline",
     summary:
       "Format src/timeline/*.json files using compactJson (skips Studio-protected files when no targets are passed).",
-    runner: "bun-file",
-    target: "scripts/timeline_fmt.ts",
+    runner: "mc",
+    target: "timeline:fmt",
     cwdModes: ["film"],
     args: [
       {
@@ -11459,23 +11334,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         placeholder: "cast lights or src/timeline/cast.json",
       },
     ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "instant",
-      cancellable: false,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "timeline:fmt-py",
-    label: "timeline:fmt-py",
-    category: "pipeline",
-    summary:
-      "Legacy Python timeline JSON formatter superseded by timeline:fmt (scripts/timeline_fmt.py).",
-    runner: "python-file",
-    target: "scripts/timeline_fmt.py",
-    cwdModes: ["film"],
     meta: {
       effect: "write",
       cost: "free",
@@ -12806,6 +12664,12 @@ export function buildCliInvocation(
       : command.target;
   let baseParts: readonly string[];
   switch (command.runner) {
+    case "mc":
+      baseParts = [
+        cwdMode === "film" ? `${context?.repoRoot ?? "../.."}/${MC}` : MC,
+        command.target,
+      ];
+      break;
     case "bun-script":
     case "package-script":
       baseParts = ["bun", "run", command.target];
