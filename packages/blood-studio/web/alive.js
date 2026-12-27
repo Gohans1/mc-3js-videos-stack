@@ -50,6 +50,31 @@ export function watchServer(push) {
   return { begin: seen, ask, wake }
 }
 
+const BOX = 'blood-studio'
+/** More letters than this go to the database. */
+const LARGE = 200_000
+
+let box = null
+function openBox() {
+  box ??= new Promise((resolve, reject) => {
+    const request = indexedDB.open(BOX, 1)
+    request.onupgradeneeded = () => request.result.createObjectStore('drafts')
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+  return box
+}
+
+async function inBox(mode, use) {
+  const database = await openBox()
+  return new Promise((resolve, reject) => {
+    const work = database.transaction('drafts', mode)
+    const request = use(work.objectStore('drafts'))
+    work.oncomplete = () => resolve(request.result)
+    work.onabort = work.onerror = () => reject(work.error)
+  })
+}
+
 const lockOf = tab => `blood-studio tab ${tab}`
 
 /** Holds a name for as long as this tab lives; false when another tab has it. */
@@ -72,20 +97,44 @@ async function ownName() {
 
 /**
  * Drafts by tab, so that two tabs do not write over each other. `restore` gives back this tab's own
- * and those of tabs that are gone. A browser that stores nothing still holds them on the page.
+ * and those of tabs that are gone. A browser that stores nothing still holds them on the page. Those with
+ * pictures in them are too large for `localStorage` and lie in a database; `notKept` hears of one that
+ * found no room there either.
  */
-export async function openDrafts() {
+export async function openDrafts(notKept = () => {}) {
   let tab = ''
   try { tab = await ownName() } catch {}
+  /** Keys known to lie in the database. */
+  const boxed = new Set()
   const keyOf = id => `${PREFIX}${tab}/${id}`
 
   function keep({ id, draft }) {
+    const key = keyOf(id)
+    const kept = { at: Date.now(), draft }
+    const large = draft.length > LARGE
     try {
-      if (draft) localStorage.setItem(keyOf(id), JSON.stringify({ at: Date.now(), draft }))
-      else localStorage.removeItem(keyOf(id))
+      if (draft && !large) localStorage.setItem(key, JSON.stringify(kept))
+      else localStorage.removeItem(key)
     } catch (error) {
       console.warn(`This browser keeps no drafts: ${error.message}`)
     }
+    if (large) inBox('readwrite', box => box.put(kept, key)).catch(() => notKept(id))
+    else if (boxed.has(key)) inBox('readwrite', box => box.delete(key)).catch(() => {})
+    if (large) boxed.add(key)
+    else boxed.delete(key)
+  }
+
+  /** Every draft there is, by its key. */
+  async function all() {
+    const out = Object.keys(localStorage).filter(key => key.startsWith(PREFIX)).map(key => [key, JSON.parse(localStorage.getItem(key))])
+    if (!(await indexedDB.databases()).some(({ name }) => name === BOX)) return out
+    const keys = await inBox('readonly', box => box.getAllKeys())
+    const values = await inBox('readonly', box => box.getAll())
+    keys.forEach((key, i) => {
+      boxed.add(key)
+      out.push([key, values[i]])
+    })
+    return out
   }
 
   async function abandoned(owner, at) {
@@ -96,19 +145,20 @@ export async function openDrafts() {
 
   async function restore(take) {
     try {
-      for (const key of Object.keys(localStorage)) {
-        if (!key.startsWith(PREFIX)) continue
+      const found = await all()
+      const own = new Set(found.map(([key]) => key))
+      for (const [key, { at, draft }] of found) {
         const [owner, ...rest] = key.slice(PREFIX.length).split('/')
-        const { at, draft } = JSON.parse(localStorage.getItem(key))
+        const id = rest.join('/')
         if (owner !== tab) {
           if (!await abandoned(owner, at)) continue
-          const id = rest.join('/')
           // Two drafts of one note: this tab's own stays, the other waits for the next start.
-          if (localStorage.getItem(keyOf(id))) continue
+          if (own.has(keyOf(id))) continue
           keep({ id, draft })
           localStorage.removeItem(key)
+          if (boxed.delete(key)) await inBox('readwrite', box => box.delete(key))
         }
-        take(draft)
+        take(draft, id)
       }
     } catch (error) {
       console.warn(`The drafts of before could not be read: ${error.message}`)

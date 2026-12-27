@@ -8,7 +8,7 @@ const stillness = matchMedia('(prefers-reduced-motion: reduce)')
 
 const meets = ([ax, ay, aw, ah], [bx, by, bw, bh]) => ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah
 
-function place(element, { rect: [x, y, w, h], clip: [cx, cy, cw, ch], radii }) {
+export function place(element, { rect: [x, y, w, h], clip: [cx, cy, cw, ch], radii }) {
   const { style, dataset } = element
   const size = `${w}x${h}`
   if (dataset.size !== size) {

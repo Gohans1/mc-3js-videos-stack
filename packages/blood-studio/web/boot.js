@@ -1,5 +1,5 @@
 import { start } from './host.js'
-import { createPortals } from './portals.js'
+import { createPortals, place } from './portals.js'
 import { openDrafts, watchServer } from './alive.js'
 import { bindTouchScroll, bindShortcuts } from './input.js'
 
@@ -178,6 +178,54 @@ async function open({ uid }) {
 
 const hashOf = path => `#/${encodeURIComponent(path).replaceAll('%2F', '/').replaceAll('%3A', ':')}`
 
+/** Marks a draft of a film's room; the others are notes on items. */
+const ROOM = 'room:'
+const ROOM_SETTINGS = 'blood-studio/room'
+let room = null
+let opened = null
+const tellRoom = news => push({ Film: { news } })
+
+/** Carries out what the room of a film asks for, in its order. The first order brings the part that plays videos. */
+function inRoom(order) {
+  if (order.Keep) return drafts.keep({ ...order.Keep, id: ROOM + order.Keep.id })
+  if (order.Settings) {
+    try { localStorage.setItem(ROOM_SETTINGS, JSON.stringify(order.Settings.settings)) } catch (error) { console.warn(`This browser keeps no settings: ${error.message}`) }
+    return
+  }
+  if (room) return room.perform(order)
+  opened ??= import('./room.js').then(({ createRoom }) => createRoom({
+    under: document.getElementById('portals'),
+    over: document.getElementById('portals-over'),
+    place, tell: tellRoom, wake: () => server.wake(), reasonIn,
+  }))
+  opened.then(made => {
+    room = made
+    room.perform(order)
+    app.send()
+  }).catch(error => {
+    opened = null
+    report(error)
+  })
+}
+
+async function loadFilms() {
+  try {
+    push({ Films: { films: await readJson('api/films') } })
+  } catch (error) {
+    if (error instanceof TypeError) server.wake()
+    push({ FilmsFailed: { why: error instanceof TypeError ? 'The studio does not answer.' : error.message } })
+  }
+}
+
+/** What this browser knows of every room, before the first one opens. */
+function enterRooms() {
+  let settings = null
+  try { settings = JSON.parse(localStorage.getItem(ROOM_SETTINGS)) } catch {}
+  if (settings) tellRoom({ Settings: { settings } })
+  const seed = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+  tellRoom({ Entered: { zone_ms: -new Date().getTimezoneOffset() * 60_000, seed, phone: matchMedia('(pointer:coarse)').matches } })
+}
+
 const PERFORM = {
   Load: load,
   Open: open,
@@ -196,6 +244,9 @@ const PERFORM = {
     wear(look)
     try { localStorage.setItem('blood-studio/look', look) } catch (error) { console.warn(`This browser keeps no choice of colours: ${error.message}`) }
   },
+  Film: ({ order }) => inRoom(order),
+  LoadFilms: loadFilms,
+  Download: ({ address, name }) => Object.assign(document.createElement('a'), { href: address, download: name }).click(),
   Copy: ({ text }) => navigator.clipboard.writeText(text).then(() => push('Copied'), () => report(Error(NO_CLIPBOARD))),
   Visit: ({ url }) => { window.open(url, '_blank', 'noopener') },
   Address({ path }) {
@@ -203,19 +254,21 @@ const PERFORM = {
   },
 }
 
-const drafts = await openDrafts()
+const drafts = await openDrafts(id => id.startsWith(ROOM) && tellRoom({ NotKept: { id: id.slice(ROOM.length) } }))
 
 app = await start({
   onFrame(frame) {
     for (const control of frame.controls) control.name ||= control.value
     portals.sync(frame)
+    room?.sync(frame)
     queueMicrotask(() => app && drain())
   },
 })
 
 const server = watchServer(push)
 server.begin()
-await drafts.restore(draft => push({ Restored: { draft } }))
+enterRooms()
+await drafts.restore((draft, id) => id.startsWith(ROOM) ? tellRoom({ Restored: { id: id.slice(ROOM.length), draft } }) : push({ Restored: { draft } }))
 
 // The browser keeps showing where the keyboard is after a click that follows typing.
 const usesPointer = yes => {
@@ -225,8 +278,8 @@ const usesPointer = yes => {
 addEventListener('pointerdown', () => usesPointer(true), { capture: true })
 addEventListener('keydown', () => usesPointer(false), { capture: true })
 if (document.activeElement === document.body) surface.focus({ preventScroll: true })
-bindTouchScroll(surface, app.send)
-bindShortcuts(surface, app.send)
+bindTouchScroll(surface, app.send, (x, y) => room?.isStage(x, y) ?? false)
+bindShortcuts(surface, app.send, () => byPointer && location.hash.startsWith('#/film/'))
 /** An address nobody can read opens the start, like one that names nothing. */
 function route() {
   let path = ''
@@ -280,6 +333,7 @@ document.documentElement.dataset.ready = 'true'
 function listen() {
   const events = new EventSource('api/events')
   events.addEventListener('mark', marked)
+  events.addEventListener('notes', event => tellRoom({ NotesChanged: JSON.parse(event.data) }))
   events.addEventListener('hello', event => catalogChanged(JSON.parse(event.data).version).catch(report))
   events.addEventListener('catalog', event => catalogChanged(JSON.parse(event.data).version).catch(report))
   events.onopen = () => server.wake()

@@ -4,7 +4,8 @@ const SLOP_PX = 8
 const FRICTION_MS = 325
 const STOP_PX_PER_MS = 0.02
 
-export function bindTouchScroll(surface, send) {
+/** A finger scrolls, except where `isDrawnOn` says that it draws. */
+export function bindTouchScroll(surface, send, isDrawnOn) {
   let touch = null
   let momentum = 0
 
@@ -30,7 +31,7 @@ export function bindTouchScroll(surface, send) {
 
   addEventListener('pointerdown', event => {
     cancelAnimationFrame(momentum)
-    if (!owns(event) || !event.isPrimary) return
+    if (!owns(event) || !event.isPrimary || isDrawnOn(event.clientX, event.clientY)) return
     const { pointerId: id, clientX: x, clientY: y, timeStamp } = event
     touch = { id, x, y, lastY: y, scrolling: false, samples: [[timeStamp, y]] }
   }, { capture: true })
@@ -67,11 +68,15 @@ export function bindTouchScroll(surface, send) {
 
 const KEY_CODES = { ArrowLeft: 63234, ArrowRight: 63235, ArrowUp: 63232, ArrowDown: 63233, PageUp: 63276, PageDown: 63277, Home: 63273, End: 63275 }
 const MOD_CMD = 1
+const MOD_SHIFT = 2
 
 const isSearch = field => field.getAttribute('aria-label')?.startsWith('Search') ?? false
 
-/** The surface must hold the focus for the host to pass it on to the card Blood chooses. */
-export function bindShortcuts(surface, send) {
+/**
+ * The surface must hold the focus for the host to pass it on to the card Blood chooses. While `takesLetters`,
+ * a button that was only clicked does not keep the letters and the space bar from Blood.
+ */
+export function bindShortcuts(surface, send, takesLetters) {
   addEventListener('keydown', event => {
     if (event.isComposing) return
     const typing = event.target.matches?.('input, textarea, select')
@@ -87,10 +92,17 @@ export function bindShortcuts(surface, send) {
     const code = searching ? 'k'.codePointAt(0)
       : !command && !event.altKey && !typing ? KEY_CODES[event.key]
       : undefined
+    const letter = !command && !event.altKey && event.key.length === 1 && event.target.matches?.('button') && takesLetters()
+    if (letter || (command && event.key.toLowerCase() === 'z' && !typing && takesLetters())) {
+      event.preventDefault()
+      event.stopPropagation()
+      send(EV.key, letter ? (event.shiftKey ? MOD_SHIFT : 0) : MOD_CMD, event.key.toLowerCase().codePointAt(0))
+      return
+    }
     if (code === undefined) return
     event.preventDefault()
     event.stopPropagation()
     if (document.activeElement === document.body) surface.focus({ preventScroll: true })
-    send(EV.key, searching ? MOD_CMD : 0, code)
+    send(EV.key, searching ? MOD_CMD : event.shiftKey ? MOD_SHIFT : 0, code)
   }, { capture: true })
 }
