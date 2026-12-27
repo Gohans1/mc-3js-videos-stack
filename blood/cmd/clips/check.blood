@@ -95,7 +95,7 @@ priv fn checked(rows: Vec<std.json.Value>, fights: Vec<str>) -> (str, u64) {
 priv fn check(argv: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
     let (g, d) = begin(CHECK_HELP, ["--fights"], .Some(0), argv)?
     let (out, odd) = checked(measured(d)?, if g.has("--fights") { [] } else { fights(d)? })
-    std.sys.Stdio.write_out("${out}next: look at a flagged clip with bun run render stills --entry lab/clips.ts --lab clips=<lib/name>; correct its tags with bun run clips review --fix\n")?
+    std.sys.Stdio.write_out("${out}next: look at a flagged clip with bun run render stills --entry lab/clips.ts --lab clips=<lib/name> (a film without its file: copy it from vault/motion into assets/public/motion); correct its tags with bun run clips review --fix\n")?
     if odd > 0 { 1 } else { 0 }
 }
 

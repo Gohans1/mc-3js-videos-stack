@@ -6,12 +6,10 @@ import { DEG, loadBody, loadClip } from "./stage";
 const COLUMNS = 4;
 const ROWS = 2;
 const POSES = COLUMNS * ROWS;
+const WIDTH = 1280;
+const HEIGHT = 720;
 
-const { W, H, lab = {} } = (await config()) as {
-  W: number;
-  H: number;
-  lab?: Record<string, string>;
-};
+const { lab = {} } = (await config()) as { lab?: Record<string, string> };
 const lib = lab.lib ?? "mixamo";
 if (!lab.clips) throw new Error("name the clips: --lab lib=ual1 --lab clips=Walk_Loop,Idle_Loop");
 const element = canvas();
@@ -21,7 +19,7 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true,
   preserveDrawingBuffer: true,
 });
-renderer.setSize(W, H, false);
+renderer.setSize(WIDTH, HEIGHT, false);
 renderer.setScissorTest(true);
 
 const scene = new THREE.Scene();
@@ -45,7 +43,7 @@ scene.add(
   body.person,
 );
 
-const [wide, high] = [W / COLUMNS, H / ROWS];
+const [wide, high] = [WIDTH / COLUMNS, HEIGHT / ROWS];
 const camera = new THREE.PerspectiveCamera(32, wide / high, 0.05, 60);
 const up = new THREE.Vector3(0, 1, 0);
 
@@ -59,7 +57,7 @@ function frameHim() {
   from.normalize().applyAxisAngle(up, Math.PI / 4);
   camera.position
     .copy(look)
-    .addScaledVector(from, (0.5 * size) / Math.tan(camera.fov / 2 / DEG))
+    .addScaledVector(from, (0.5 * size) / camera.aspect / Math.tan(camera.fov / 2 / DEG))
     .addScaledVector(up, 0.25 * size);
   camera.lookAt(look);
 }
