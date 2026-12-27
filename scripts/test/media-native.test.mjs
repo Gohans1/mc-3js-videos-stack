@@ -19,10 +19,10 @@ test("native workers and CLI reject overwrite flags, existing artifacts, and par
   const source = join(out, "result.json");
   writeFileSync(source, "original media bytes");
 
-  const r = spawnSync(MEDIA, ["denoise", source, "--out", out], {
+  const r = spawnSync(MEDIA, ["work", "denoise", source], {
     encoding: "utf8",
     timeout: 15000,
-    env: { ...process.env, MC_MEDIA_HOME: home },
+    env: { ...process.env, MC_MEDIA_HOME: home, MC_MEDIA_RUN_DIR: out },
   });
   assert.equal(r.status, 2, r.stderr);
   assert.equal(readFileSync(source, "utf8"), "original media bytes");

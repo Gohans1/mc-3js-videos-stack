@@ -79,6 +79,10 @@ priv fn work(root: str, t: Tool, argv: Vec<str>)  -> u8
 {
     let plan = planned(root, t, argv)?
     let folder = std.sys.Env.var("MC_MEDIA_RUN_DIR") ?? fail Fault { why: "run via bun run media" }
+    if files.exists(folder) {
+        let entries = try { std.sys.Fs.list(folder)? } catch { std.sys.IoError { .. } => [] }
+        if entries.any({ e => e.name != "job.json" && e.name != "process.log" }) { fail args.Halt { code: 2, err: "--out must be empty; existing source/artifacts are kept intact\n" } }
+    }
     let k = Keep { folder, report: Doc.of([("schemaVersion", whole(1)), ("status", .Str("partial")), ("plan", plan.about.v.clone())]) }
     let failed: Option<str> = try {
         match t.id {
