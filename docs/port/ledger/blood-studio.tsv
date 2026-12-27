@@ -50,6 +50,7 @@ packages/blood-studio/catalog/sources/motion.blood	blood	done
 packages/blood-studio/catalog/sources/people.blood	blood	done	
 packages/blood-studio/catalog/sources/sound.blood	blood	done	its Minecraft sources go with minecraft-removal
 packages/blood-studio/catalog/sources/tools.blood	blood	done	
+packages/blood-studio/catalog/sources/wardrobe.blood	blood	done	
 packages/blood-studio/catalog/store.blood	blood	done	
 packages/blood-studio/cli/cli.blood	blood	done	
 packages/blood-studio/cli/package.blood	blood	done	
@@ -65,31 +66,31 @@ packages/blood-studio/perf/baseline/run1/react-slowed.pc.json	data	done
 packages/blood-studio/perf/baseline/run1/react-slowed.pixel6.json	data	done	
 packages/blood-studio/perf/baseline/run1/react.pc.json	data	done	
 packages/blood-studio/perf/baseline/run1/react.pixel6.json	data	done	
-packages/blood-studio/perf/bench.ts	blood	todo	
+packages/blood-studio/perf/bench.ts	keep	done	the instrument behind perf/baseline: the React page it measured is gone, so a rewritten one could not be checked against those numbers
 packages/blood-studio/perf/calibration.json	data	done	
-packages/blood-studio/perf/cdp.ts	blood	todo	
-packages/blood-studio/perf/limits.test.ts	blood	todo	
-packages/blood-studio/perf/limits.ts	blood	todo	
-packages/blood-studio/perf/metrics.ts	blood	todo	
-packages/blood-studio/perf/page.ts	blood	todo	
-packages/blood-studio/perf/report.ts	blood	todo	
-packages/blood-studio/perf/screen/fixture.cpp	blood	todo	
+packages/blood-studio/perf/cdp.ts	keep	done	bench.ts's line to Chrome; its timing is part of every recorded number
+packages/blood-studio/perf/limits.test.ts	keep	done	tests limits.ts and stats.ts of the bench, which stay
+packages/blood-studio/perf/limits.ts	keep	done	the budgets bench.ts holds a result against, over its own metric names
+packages/blood-studio/perf/metrics.ts	keep	done	what each number of the bench means and which way is better
+packages/blood-studio/perf/page.ts	keep	done	JavaScript that runs inside the measured page
+packages/blood-studio/perf/report.ts	keep	done	the record around a run of the bench: machine, idle check, turn on the graphics card
+packages/blood-studio/perf/screen/fixture.cpp	keep	done	a window of known cost that proves probe.cpp, built with it by screen.ts
 packages/blood-studio/perf/screen/probe.cpp	keep	done	reads the screen with DXGI over COM, through tables of function pointers; Blood calls C functions by name only
 packages/blood-studio/perf/screen/refs/fixture-slow/usable.bmp	data	done	
 packages/blood-studio/perf/screen/refs/fixture/usable.bmp	data	done	
 packages/blood-studio/perf/screen/refs/react-chrome/assets.bmp	data	done	
 packages/blood-studio/perf/screen/refs/react-chrome/usable.bmp	data	done	
-packages/blood-studio/perf/screen/screen.ts	blood	todo	
-packages/blood-studio/perf/screen/targets/fixture-slow.ts	blood	todo	
-packages/blood-studio/perf/screen/targets/fixture.ts	blood	todo	
-packages/blood-studio/perf/screen/targets/native-sound.ts	blood	todo	
-packages/blood-studio/perf/screen/targets/native.ts	blood	todo	
-packages/blood-studio/perf/screen/types.ts	blood	todo	
-packages/blood-studio/perf/session.ts	blood	todo	
-packages/blood-studio/perf/stats.ts	blood	todo	
-packages/blood-studio/perf/targets/blood.ts	blood	todo	
-packages/blood-studio/perf/targets/sound.ts	blood	todo	
-packages/blood-studio/perf/targets/types.ts	blood	todo	
+packages/blood-studio/perf/screen/screen.ts	keep	done	runs probe.cpp for bench.ts screen, on its records and its idle rules
+packages/blood-studio/perf/screen/targets/fixture-slow.ts	keep	done	the plan for the slow fixture window
+packages/blood-studio/perf/screen/targets/fixture.ts	keep	done	the plan for the fixture window
+packages/blood-studio/perf/screen/targets/native-sound.ts	keep	done	the plan that plays a sound in the desktop window
+packages/blood-studio/perf/screen/targets/native.ts	keep	done	the plan for the desktop window
+packages/blood-studio/perf/screen/types.ts	keep	done	what a plan of screen.ts holds
+packages/blood-studio/perf/session.ts	keep	done	one measured visit of a page over cdp.ts; its waits are part of the recorded numbers
+packages/blood-studio/perf/stats.ts	keep	done	the medians and intervals the baseline was compared with
+packages/blood-studio/perf/targets/blood.ts	keep	done	the plan for the page of Blood Studio, in JavaScript that runs there
+packages/blood-studio/perf/targets/sound.ts	keep	done	the plan that listens for a sound in the page
+packages/blood-studio/perf/targets/types.ts	keep	done	what a plan of session.ts holds
 packages/blood-studio/protocol/package.blood	blood	done	
 packages/blood-studio/protocol/protocol.blood	blood	done	
 packages/blood-studio/protocol/records.blood	blood	done	
@@ -123,33 +124,33 @@ packages/blood-studio/sound/samples/tone.mp3	data	done
 packages/blood-studio/sound/samples/tone.ogg	data	done	
 packages/blood-studio/sound/samples/tone.wav	data	done	
 packages/blood-studio/sound/sound.blood	blood	done	
-packages/blood-studio/tools/animals.test.ts	blood	todo	
-packages/blood-studio/tools/animals.ts	blood	todo	
-packages/blood-studio/tools/export.test.ts	blood	todo	leave out the Minecraft cases
-packages/blood-studio/tools/export.ts	blood	todo	leave out the minecraft() items and the toon-face group
-packages/blood-studio/tools/pictures/plan.ts	blood	todo	leave out the minecraft, mob and toon-face recipes
-packages/blood-studio/tools/pictures/run.ts	blood	todo	
-packages/blood-studio/tools/pictures/sound.ts	blood	todo	
+packages/blood-studio/tools/animals.test.ts	ts-host	done	tests animals.ts on small TypeScript modules
+packages/blood-studio/tools/animals.ts	ts-host	done	imports the TypeScript modules of films and packages to read the animals they declare
+packages/blood-studio/tools/export.test.ts	ts-host	done	tests what export.ts lists; leave out the Minecraft cases
+packages/blood-studio/tools/export.ts	ts-host	done	reads tables that exist only as TypeScript (sky, people, faces, beats, props, looks), and the voice takes from the WAL database Live Studio keeps open; leave out the minecraft() items and the toon-face group
+packages/blood-studio/tools/pictures/plan.ts	ts-host	done	asks the viewer's own KINDS which items it can show, by import; leave out the minecraft, mob and toon-face recipes
+packages/blood-studio/tools/pictures/run.ts	ts-host	done	draws the plan of plan.ts with sharp and the three.js page; Blood Studio starts it
+packages/blood-studio/tools/pictures/sound.ts	ts-host	done	sound waves as SVG for sharp, in the process of run.ts
 packages/blood-studio/tools/pictures/stage/code.ts	picture	done	
-packages/blood-studio/tools/pictures/stage/page.ts	ts-host	todo	defines window.draw in the drawing page, which calls the three.js stages by recipe; leave out the minecraft, mob and toon-face cases
+packages/blood-studio/tools/pictures/stage/page.ts	ts-host	done	defines window.draw in the drawing page, which calls the three.js stages by recipe; leave out the minecraft, mob and toon-face cases
 packages/blood-studio/tools/pictures/stage/preset.ts	ts-host	done	Blood Studio's own preview scene, changed on purpose for its look: draws each preset with three.js scenes, materials and passes
-packages/blood-studio/tools/pictures/stage/recipe.ts	blood	todo	leave out the minecraft, mob and toon-face recipes
-packages/blood-studio/tools/pictures/stage/request.ts	blood	todo	leave out the minecraft, mob and toon-face recipes
-packages/blood-studio/tools/pictures/stage/server.ts	blood	todo	leave out the Minecraft archives
+packages/blood-studio/tools/pictures/stage/recipe.ts	ts-host	done	chooses the three.js stage for an item, by import; leave out the minecraft, mob and toon-face recipes
+packages/blood-studio/tools/pictures/stage/request.ts	ts-host	done	the types plan.ts and the drawing page share; leave out the minecraft, mob and toon-face recipes
+packages/blood-studio/tools/pictures/stage/server.ts	ts-host	done	serves the drawing page and bundles it with Bun's own bundler; leave out the Minecraft archives
 packages/blood-studio/tools/pictures/stage/settle.ts	ts-host	done	settled works on live three.js DefaultLoadingManager
-packages/blood-studio/tools/pictures/stage/stage.ts	blood	todo	drives Chrome over its debugging protocol and reads the drawn pictures back; no three.js here
+packages/blood-studio/tools/pictures/stage/stage.ts	ts-host	done	opens the drawing page in Chrome for run.ts and hands the pixels to sharp; no three.js here
 packages/blood-studio/tools/pictures/stage/view.ts	ts-host	done	opens createViewer of the three.js viewer inside the drawing page
-packages/blood-studio/tools/pictures/still.ts	blood	todo	
-packages/blood-studio/tools/pictures/store.ts	blood	todo	
-packages/blood-studio/tools/pictures/tile.ts	blood	todo	leave out the Minecraft colour
-packages/blood-studio/tools/pictures/turn.ts	blood	todo	
-packages/blood-studio/tools/presets.test.ts	blood	todo	
-packages/blood-studio/tools/presets.ts	blood	todo	
+packages/blood-studio/tools/pictures/still.ts	ts-host	done	shrinks pictures with sharp; other shrinking would redraw every tile there is
+packages/blood-studio/tools/pictures/store.ts	ts-host	done	writes the WebP files with sharp and their index
+packages/blood-studio/tools/pictures/tile.ts	ts-host	done	the plain card as SVG for sharp; leave out the Minecraft colour
+packages/blood-studio/tools/pictures/turn.ts	ts-host	done	lets one run.ts draw at a time, inside it
+packages/blood-studio/tools/presets.test.ts	ts-host	done	tests presets.ts on a small TypeScript module
+packages/blood-studio/tools/presets.ts	ts-host	done	imports each module of film-stage to read its preset tables
 packages/blood-studio/viewer/assets.d.ts	ts-host	done	types of the files the viewer imports, read only by the TypeScript compiler
-packages/blood-studio/viewer/build.ts	blood	todo	starts the Bun bundler on src/blood-viewer.ts; naming, copying and the size report are Blood
-packages/blood-studio/viewer/decoders.ts	blood	todo	copies the Draco and Basis decoder files out of three
+packages/blood-studio/viewer/build.ts	ts-host	done	calls Bun's bundler on src/blood-viewer.ts
+packages/blood-studio/viewer/decoders.ts	ts-host	done	copies the Draco and Basis decoders out of three for build.ts
 packages/blood-studio/viewer/fixture/harness.html	ts-host	done	the page that tests load the three.js viewer in
-packages/blood-studio/viewer/fixture/server.ts	blood	todo	
+packages/blood-studio/viewer/fixture/server.ts	ts-host	done	shows the viewer alone with sample items, on the types of the viewer
 packages/blood-studio/viewer/src/blood-viewer.ts	ts-host	done	createViewer, connectWebView: called in the page by blood-studio/tools/pictures/stage/view.ts, on its document
 packages/blood-studio/viewer/src/clock.ts	ts-host	done	Clock: called in the page by blood-studio/viewer/src/kinds/character.ts, blood-studio/viewer/src/kinds/shader.ts and 1 more
 packages/blood-studio/viewer/src/contact-shadow.ts	picture	done	
@@ -181,7 +182,7 @@ packages/blood-studio/viewer/src/surroundings.ts	ts-host	done	sky, sun and fligh
 packages/blood-studio/viewer/src/toolbar.ts	ts-host	done	createToolbar: called in the page by blood-viewer.ts, on its document
 packages/blood-studio/viewer/src/transport.ts	ts-host	done	createTransport: called in the page by blood-viewer.ts, on its document
 packages/blood-studio/viewer/test/follower.test.ts	ts-host	done	tests Follower of blood-studio/viewer/src/follower.ts, by import
-packages/blood-studio/viewer/test/logic.test.ts	ts-host	todo	tests Clock of blood-studio/viewer/src/clock.ts; fetchBytes, fileUrl of blood-studio/viewer/src/files.ts; fitDistance of blood-studio/viewer/src/framing.ts and 2 more modules, by import; leave out the Minecraft case
+packages/blood-studio/viewer/test/logic.test.ts	ts-host	done	tests Clock of blood-studio/viewer/src/clock.ts; fetchBytes, fileUrl of blood-studio/viewer/src/files.ts; fitDistance of blood-studio/viewer/src/framing.ts and 2 more modules, by import; leave out the Minecraft case
 packages/blood-studio/viewer/test/look.test.ts	ts-host	done	tests LOOK of viewer/src/look.ts against app/flexoki.blood
 packages/blood-studio/viewer/test/page.test.ts	ts-host	done	tests what web/index.html and the viewer's imports load, by reading them
 packages/blood-studio/viewer/test/session.test.ts	ts-host	done	tests createSession, Kind, Surfaces and 2 more of blood-studio/viewer/src/session.ts; the Blood half gets the same cases

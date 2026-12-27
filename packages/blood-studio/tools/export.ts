@@ -1,5 +1,4 @@
 import { Database } from "bun:sqlite";
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ROOT } from "../../../scripts/vault.mjs";
@@ -31,7 +30,6 @@ type Out = {
   records: Item[];
   inputs: string[];
   problems: { source: string; severity: "error" | "warning"; message: string; path: string }[];
-  roots?: { repo: string; local: string; external: string };
 };
 
 const slashed = (path: string) => path.replaceAll("\\", "/");
@@ -101,41 +99,6 @@ async function characters(out: Out) {
     import_path: "real-actor/perform castPerson(url, { mannequin: true })",
     preview: { loader: "character" },
   });
-}
-
-async function wardrobe(out: Out) {
-  const ask = (...args: string[]) => {
-    const run = spawnSync(join(ROOT, "dist/bin/mc.exe"), ["real-cast", "--assets", ...args, "--json"], { encoding: "utf8", maxBuffer: 64e6 });
-    if (run.error) throw run.error;
-    return run.status === 0 ? JSON.parse(run.stdout) : undefined;
-  };
-  type Garment = { kind: string; name: string; tags: string[]; author: string; license?: string; thumb?: string };
-  const all: { dataDir: string; kinds: { kind: string }[] } | undefined = ask();
-  if (!all) {
-    out.problems.push({
-      source: "export-wardrobe",
-      severity: "warning",
-      message: "no MPFB data folder found; set MPFB_DATA or run bun run setup:real",
-      path: "",
-    });
-    return;
-  }
-  out.inputs.push(slashed(all.dataDir), ...all.kinds.map(({ kind }) => slashed(join(all.dataDir, kind))));
-  for (const asset of ask("all").items as Garment[]) {
-    out.records.push({
-      uid: `wardrobe:${asset.kind}/${asset.name}`,
-      kind: "wardrobe",
-      path: `People/Wardrobe/${words(asset.kind)}`,
-      title: words(asset.name),
-      tags: asset.tags,
-      aliases: [asset.name],
-      origin: "downloaded",
-      author: asset.author,
-      license: asset.license!,
-      cli: `bun run real-cast assets ${asset.name}`,
-      preview: asset.thumb ? { thumb: slashed(asset.thumb) } : {},
-    });
-  }
 }
 
 async function faceAndHands(out: Out) {
@@ -345,17 +308,9 @@ async function minecraft(out: Out) {
   }
 }
 
-async function paths(out: Out) {
-  const { LOCAL, EXTERNAL } = await import("../../../scripts/vault.mjs");
-  out.roots = { repo: slashed(ROOT), local: slashed(LOCAL), external: slashed(EXTERNAL) };
-  out.inputs.push(repoPath("vault.json"), repoPath(".env.local"), repoPath("scripts/vault.mjs"));
-}
-
 const REGISTRIES: Record<string, (out: Out) => Promise<void>> = {
-  paths,
   sky,
   characters,
-  wardrobe,
   "face-and-hands": faceAndHands,
   beats,
   animals,

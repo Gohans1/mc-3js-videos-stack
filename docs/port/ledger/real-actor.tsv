@@ -213,7 +213,7 @@ packages/real-actor/test/vram-wave17-actors.test.ts	picture	done
 packages/real-actor/test/vram-wave18-actors.test.ts	picture	done	
 packages/real-actor/test/vram-wave19-actors.test.ts	picture	done	
 packages/real-actor/test/vram-wave2-actors.test.ts	ts-host	done	tests optimizeCastDocument of scripts/real-cast/person.ts on a loaded person, by import
-packages/real-actor/test/vram-wave2-split-parity.test.ts	ts-host	todo	tests dullScalp, groomHair of real-actor/src/hair.ts; dressPerson, splitStaticMorphMesh of real-actor/src/person.ts; swapHead of real-actor/src/wardrobe.ts, by import
+packages/real-actor/test/vram-wave2-split-parity.test.ts	ts-host	done	tests dullScalp, groomHair of real-actor/src/hair.ts; dressPerson, splitStaticMorphMesh of real-actor/src/person.ts; swapHead of real-actor/src/wardrobe.ts, by import
 packages/real-actor/test/vram-wave3-actors.test.ts	picture	done	
 packages/real-actor/test/vram-wave4-actors.test.ts	picture	done	
 packages/real-actor/test/vram-wave5-actors.test.ts	picture	done	

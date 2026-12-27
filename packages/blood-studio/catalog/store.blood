@@ -27,12 +27,6 @@ priv struct Exported {
     records: Vec<protocol.Record>
     inputs: Vec<str>
     problems: Vec<protocol.Problem>
-    roots: Option<catalog.Roots>
-}
-
-pub struct Export {
-    pub set: catalog.Snapshot
-    pub roots: Option<catalog.Roots> = .None
 }
 
 pub fn cache_file(cache: str, name: str) -> str { "$cache/$name.json" }
@@ -68,7 +62,7 @@ pub fn new_set(name: str) -> catalog.Snapshot { catalog.Snapshot { schema: SCHEM
 
 /// Runs one registry of `tools/export.ts`. A failed run is a set holding the reason, so the
 /// dashboard shows it instead of losing the source.
-pub fn run_export(config: catalog.Config, registry: str) -> catalog.Export
+pub fn run_export(config: catalog.Config, registry: str) -> catalog.Snapshot
     needs { std.sys.Fs, std.sys.Process }
 {
     let set = catalog.new_set("export-$registry")
@@ -87,7 +81,7 @@ pub fn run_export(config: catalog.Config, registry: str) -> catalog.Export
         for i in 0..exported.inputs.len() { set.stamps.push(catalog.stamp_of(exported.inputs[i])) }
         set.records = exported.records.clone()
         set.problems = exported.problems.clone()
-        return catalog.Export { set: move set, roots: exported.roots.clone() }
+        return set
     } catch {
         std.sys.Nonzero { output } => failure = catalog.last_lines(output),
         std.sys.IoError { kind, path, .. } => failure = "cannot run or read $path: $kind",
@@ -96,7 +90,7 @@ pub fn run_export(config: catalog.Config, registry: str) -> catalog.Export
     }
     set.stamps.push(catalog.stamp_of(script))
     set.problems.push(protocol.Problem { source: set.name.clone(), severity: "error", message: "export failed: $failure", path: script })
-    catalog.Export { set: move set }
+    set
 }
 
 /// The end of what a failed command printed: the part that names the fault.
