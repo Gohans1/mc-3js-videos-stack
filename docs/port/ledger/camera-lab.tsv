@@ -232,6 +232,7 @@ packages/camera-lab/public/thumbs/dances/renegade.webp	data	done
 packages/camera-lab/public/thumbs/dances/scenario.webp	data	done	
 packages/camera-lab/public/thumbs/dances/smooth-moves.webp	data	done	
 packages/camera-lab/public/thumbs/dances/take-the-l.webp	data	done	
+packages/camera-lab/scripts/sample-assets.ts	ts-host	done	prints serializeAssetsManifest() JSON for the Blood sync-assets command
 packages/camera-lab/scripts/sample-dances.ts	ts-host	done	samples the TypeScript dances through three.js and prints JSON for the Blood bake-dances command
 packages/camera-lab/src/assets/AssetsStageController.ts	picture	done	
 packages/camera-lab/src/assets/assets-streaming.test.ts	picture	done	

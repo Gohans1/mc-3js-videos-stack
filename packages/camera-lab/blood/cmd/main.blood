@@ -6,7 +6,7 @@ const HELP: str = """
       mc camera-lab:serve [--help]             serve dist/ on 127.0.0.1:4395 (PORT overrides)
       mc camera-lab:build [--help]             build surface.wasm, the ui.web host and the Vite page
       mc camera-lab:dev [--help]               build the surface and page, then serve dist with Vite preview
-      mc camera-lab:sync-assets [--check]      verify public/assets.json against film-props
+      mc camera-lab:sync-assets [--check]      sync public/assets.json from the catalog and verify film-props
       mc camera-lab:bake-dances [--help]       sample the dances and write DNC1 files and catalog
       mc camera-lab:render-thumbs [options]    render WebP thumbnails through headless Chrome
     """

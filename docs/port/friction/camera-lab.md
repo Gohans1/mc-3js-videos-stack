@@ -191,9 +191,3 @@ Blood 0.0.23 (#5451f8f8), Windows 11, `BLOOD_JOBS=1` in quiet hours. Newest last
 - Expected: a tree-kill helper or documented `abort` semantics.
 - Did instead: `child.abort()`; Chrome child processes exit with the browser process, and the temp profile is removed.
 
-## 28. `sync-assets` compares parsed JSON and writes only when changed
-
-- Code: `sync_assets.blood` `--check` parses both manifests and compares `lab.json_pretty`; the write path skips `files.write` when the parsed JSON is equal.
-- Output: formatting-only differences in `public/assets.json` no longer fail `--check`, and an unchanged file is not rewritten.
-- Expected: the old script compared the exact string and always wrote.
-- Did instead: kept the semantic compare and skip-if-equal; the generated JSON is the same when the file is in sync.

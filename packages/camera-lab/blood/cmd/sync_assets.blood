@@ -112,18 +112,28 @@ priv fn entry_for(src: str, subpath: str) -> Option<str> needs { std.sys.Fs } {
     .None
 }
 
+priv fn sample_assets(pkg: str) -> str needs { std.sys.Process, proc.Kernel } fails { args.Halt } {
+    let cmd = proc.inherit("bun", ["scripts/sample-assets.ts"])
+    cmd.cwd = pkg.clone()
+    cmd.stdout = .Capture
+    let out = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot run sample-assets.ts: $kind\n" } }
+    if proc.exit_code(out.status) != 0 {
+        fail args.Halt { code: proc.exit_code(out.status), err: "sample-assets.ts failed:\n${out.stderr}" }
+    }
+    out.stdout
+}
+
 pub fn run_sync_assets(argv: Vec<str>) -> () needs {
-    std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio
+    proc.Kernel, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio
 } fails { args.Halt, std.sys.IoError } {
     let given = args.read(args.Rules { help: SYNC_HELP, options: ["--check"], words: .Some(0) }, argv)?
     let check_only = given.has("--check")
     let pkg = package_dir()?
     let src = js.path.resolve(pkg, "../film-props/src")
     let output_path = js.path.join(pkg, "public/assets.json")
-    let manifest = try { lab.parse_assets(std.sys.Fs.read_text(output_path)?)? } catch {
-        std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot read $output_path: $kind\n" },
-        std.Malformed { .. } => fail args.Halt { code: 1, err: "$output_path is not UTF-8\n" },
-        std.json.Bad { .. } => fail args.Halt { code: 1, err: "$output_path is not valid JSON\n" },
+    let raw = sample_assets(pkg)?
+    let manifest = try { std.json.decode<lab.AssetsManifest>(raw.clone())? } catch {
+        std.json.Bad { .. } => fail args.Halt { code: 1, err: "sample-assets.ts printed invalid JSON\n" },
     }
     let paths = try { subpaths(src)? } catch {
         std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot read film-props: $kind\n" },
@@ -187,27 +197,17 @@ pub fn run_sync_assets(argv: Vec<str>) -> () needs {
         }
     }
 
-    let next_json = "${lab.json_pretty(manifest.clone())}\n"
     if check_only {
         let current = std.sys.Fs.read_text(output_path) ?? ""
-        let same = if current.is_empty() { false } else {
-            let parsed = lab.parse_assets(current) catch { _ => return fail args.Halt { code: 1, err: "public/assets.json is out of sync with src/assets/catalog.ts. Run bun run sync:assets.\n" } }
-            lab.json_pretty(parsed) == lab.json_pretty(manifest.clone())
-        }
-        if !same {
+        if current != raw {
             fail args.Halt { code: 1, err: "public/assets.json is out of sync with src/assets/catalog.ts. Run bun run sync:assets.\n" }
         }
     } else {
-        let current = std.sys.Fs.read_text(output_path) ?? ""
-        let same = if current.is_empty() { false } else {
-            let parsed = lab.parse_assets(current) catch { std.json.Bad { .. } => manifest.clone() }
-            lab.json_pretty(parsed) == lab.json_pretty(manifest.clone())
-        }
-        if !same { files.write(output_path, next_json)? }
+        files.write(output_path, raw)?
     }
 
     std.sys.Stdio.write_out("[sync-assets] verified ${manifest.count} assets (${manifest.sets_count} sets, ${manifest.props_count} props) across ${paths.len()} film-props subpaths.\n")?
-    std.sys.Stdio.write_out("[sync-assets] ${if check_only { "checked" } else { "wrote" }} $output_path (${next_json.len()} bytes).\n")?
+    std.sys.Stdio.write_out("[sync-assets] ${if check_only { "checked" } else { "wrote" }} $output_path (${raw.len()} bytes).\n")?
     if uncataloged_count > 0u64 {
         std.sys.Stdio.write_out("[sync-assets] ${uncataloged_count} additional create* exports available in film-props:\n")?
         for (subpath, factories) in uncataloged {
