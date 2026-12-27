@@ -73,7 +73,6 @@ blood/lib/sheets/package.blood	blood	done
 blood/lib/sheets/sheets.blood	blood	done	
 docs/port/friction/scripts-assets.md	docs	done	
 docs/port/ledger/scripts-assets.tsv	data	done	
-scripts/download.mjs	blood	todo	ported: blood/lib/web. Goes with its importers build_sound_vault, fetch_mixkit, fetch_sound_raw (scripts-sound) and setup_vault (scripts-ops)
 scripts/real-asset/atomic.ts	ts-host	done	writes a file whole, for the TypeScript modules here and for setup_chrome.ts and setup_optics.ts
 scripts/real-asset/browser.ts	ts-host	done	drives the owner's signed-in Chrome over CDP, one socket for a whole run; the port may not sign in, so a rewrite could not be compared
 scripts/real-asset/check.ts	ts-host	done	opens each model with glTF-Transform and meshoptimizer's decoder, and imports film-stage's page check
@@ -151,12 +150,8 @@ scripts/test/real-cast-license.test.ts	keep	done	runs build.py, which stays Pyth
 scripts/test/real-cast-rocketbox.test.ts	keep	done	runs rocketbox.py, which stays Python because it runs inside Blender (bpy), with stand-ins for bpy
 scripts/test/stream5-cast-and-tools.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test stream5-cast-and-tools
 scripts/test/stream5-real-asset.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test stream5-real-asset
-scripts/test/tools.test.mjs	blood	todo	tests scripts/tools.mjs (scripts-ops)
 scripts/tools/host.ts	ts-host	done	the one process mc tools starts for trees, physics and pixels: Rapier, meshoptimizer, sharp
 scripts/tools/physics.ts	ts-host	done	calls film-physics (Rapier, a WebAssembly module Blood cannot load), the code films bake with
 scripts/tools/pose-hand.py	keep	done	bends finger bones and exports a GLB with bpy, only inside Blender; the pose table and arguments go to Blood
 scripts/tools/rig-canine.py	keep	done	skins any four-legged mesh and bakes its walk with bpy, only inside Blender; Blood takes the arguments and starts Blender
 scripts/tools/trees.ts	ts-host	done	simplifies trees with MeshoptSimplifier and glTF-Transform; other bytes would be another film
-scripts/torrent.mjs	blood	todo	ported by scripts-sound: blood/cmd/sound_vault/torrent.blood. Goes with fetch_sound_raw.mjs
-scripts/zip-close.d.mts	delete	todo	goes with zip-close.mjs
-scripts/zip-close.mjs	blood	todo	ported: blood/lib/unpack. Goes with sound_zip.mjs (scripts-sound) and setup_chrome.ts (scripts-ops)

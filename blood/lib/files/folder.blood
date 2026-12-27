@@ -1,0 +1,29 @@
+/// Folders with names nobody else has.
+namespace files
+
+const LETTERS: str = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+/// Makes a folder `<prefix><eight random letters>` in `parent`, and `parent` when it is missing.
+pub fn fresh_folder(parent: str, prefix: str) -> str needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(parent)?
+    for _ in 0..20 {
+        let id = ""
+        let some: Vec<u8> = std.sys.Random.bytes(8) ?? []
+        for b in some {
+            let at = (b % 36).to_u64()
+            id.push(LETTERS[at..at + 1])
+        }
+        let path = "$parent/$prefix$id"
+        if (try std.sys.Fs.create_dir(path)) is .Ok(_) { return path }
+    }
+    fail std.sys.io(.Exists, "$parent/$prefix*")
+}
+
+test "two fresh folders are two folders" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-files-")?
+        defer box.close_quiet()
+        let (a, b) = (fresh_folder("${box.path()}/new", "run-")?, fresh_folder("${box.path()}/new", "run-")?)
+        assert a != b && a.contains("/new/run-") && std.sys.Fs.list(b)?.is_empty()
+    }
+}

@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { defaultBlender } from "../setup_check_probes.ts";
 import { bakePhysicsConfig, trimSettledPoses } from "../tools/physics.ts";
 import { MC } from "./mc";
 import { computeVoxelAo, groundRoots, simplifySoup, type TreeSoup } from "../tools/trees.ts";
@@ -63,27 +62,6 @@ function makeCylinderSoup(rings = 8, segs = 12): TreeSoup {
 }
 
 describe("Stream 5A real-cast & 5B shared tools", () => {
-  test("defaultBlender auto-discovers Blender >= 4.2 including 5.x and skips < 4.2", () => {
-    const root = makeTempDir("s5-blender-");
-    const bf = join(root, "Blender Foundation");
-    for (const ver of ["Blender 3.6", "Blender 4.1", "Blender 4.2", "Blender 5", "Blender 5.2"]) {
-      const dir = join(bf, ver);
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, "blender.exe"), "");
-    }
-    const best = defaultBlender({ env: {}, platform: "win32", which: () => null, programFiles: root });
-    expect(best).toBe(join(bf, "Blender 5.2", "blender.exe"));
-
-    const rootOnly5 = makeTempDir("s5-blender5-");
-    const bf5 = join(rootOnly5, "Blender Foundation");
-    mkdirSync(join(bf5, "Blender 5"), { recursive: true });
-    writeFileSync(join(bf5, "Blender 5", "blender.exe"), "");
-    mkdirSync(join(bf5, "Blender 4.1"), { recursive: true });
-    writeFileSync(join(bf5, "Blender 4.1", "blender.exe"), "");
-    const five = defaultBlender({ env: {}, platform: "win32", which: () => null, programFiles: rootOnly5 });
-    expect(five).toBe(join(bf5, "Blender 5", "blender.exe"));
-  });
-
   test("cast.json East Asian presets (bj_m1..bj_m9, bj_w1..bj_w5) are strictly CC0 with zero CC-BY garments", () => {
     const cast = JSON.parse(readFileSync("scripts/real-cast/cast.json", "utf8")) as Record<
       string,

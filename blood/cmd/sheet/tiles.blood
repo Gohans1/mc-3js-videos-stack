@@ -1,0 +1,185 @@
+/// Pictures under each other with a caption, on as many pages as asked.
+namespace sheet
+
+const CAPTION: u64 = 34
+const GAP: u64 = 4
+const PAPER: canvas.Color = canvas.Color { r: 10, g: 10, b: 12 }
+const PLATE: canvas.Color = canvas.Color { r: 18, g: 18, b: 22 }
+/// What lies behind a see-through image.
+const BEHIND: canvas.Color = canvas.Color { r: 20, g: 20, b: 24 }
+const INK: canvas.Color = canvas.Color { r: 240, g: 240, b: 240 }
+const ZOOM: str = "; --crop x0,y0,x1,y1 zooms one area"
+
+/// What is cut off one side of a pair before it is shown.
+priv enum Cut {
+    Nothing
+    /// The time and shot strip under a draft; `tall` is the film's height for a width of 1.
+    Strip { tall: f64 }
+    /// Whatever makes it taller than the other side's shape.
+    LikeLeft
+}
+
+pub struct Side { path: str, cut: Cut, crop: Option<Crop> = .None, name: str }
+
+pub struct Pair { left: Side, right: Side, panel: u64, tags: (str, str) }
+
+priv enum Tile { Whole { path: str, crop: Option<Crop> }, Two { pair: Pair } }
+
+pub struct Page {
+    tiles: Vec<Tile>
+    captions: Vec<str>
+    /// How a message names each tile.
+    names: Vec<str>
+    out: str
+    per_sheet: Option<u64> = .None
+    tile_width: u64 = 640
+    columns: Option<u64> = .None
+    is_cropped: bool = false
+}
+
+/// The film's picture in a frame of this size: all of a final, a draft without its strip of 2.8 % (BAR in
+/// render/page.ts); `None` when it is no whole frame.
+priv fn picture_height(width: u64, height: u64, tall: f64) -> Option<u64> {
+    let own = (width.to_f64() * tall / 2.0).to_u64() * 2
+    if height == own || height == own + 2 * py.whole(own.to_f64() * 0.028).to_u64() { .Some(own) } else { .None }
+}
+
+priv fn opened(path: str) -> image.Image needs { std.sys.Fs } fails { args.Halt } {
+    canvas.open(path, .Some(BEHIND)) catch { canvas.Unusable { why } => fail stop("could not read image $why") }
+}
+
+priv fn top(i: image.Image, height: u64) -> image.Image { canvas.crop(i, canvas.Box { x0: 0, y0: 0, x1: canvas.wide(i), y1: height }) }
+
+pub fn Side.open(s: Side, left: Option<image.Image>) -> image.Image needs { std.sys.Fs } fails { args.Halt } {
+    let i = opened(s.path)?
+    let (w, h) = (canvas.wide(i), canvas.high(i))
+    match s.cut {
+        .Nothing => {},
+        .Strip(tall) => { if picture_height(w, h, tall) is .Some(own) { if own < h { i = top(i, own) } } },
+        .LikeLeft => {
+            if left is .Some(other) {
+                let like = py.whole((w * canvas.high(other)).to_f64() / canvas.wide(other).to_f64()).to_u64()
+                if h > like + 8 { i = top(i, like) }
+            }
+        },
+    }
+    if s.crop is .Some(c) { i = canvas.crop(i, c.box(canvas.wide(i), canvas.high(i), s.name)?) }
+    i
+}
+
+/// The size of `i` fitted into `width` by `height`.
+priv fn fitted(i: image.Image, width: u64, height: u64) -> (u64, u64) {
+    let (w, h) = (canvas.wide(i).to_f64(), canvas.high(i).to_f64())
+    let scale = std.num.min(width.to_f64() / w, height.to_f64() / h)
+    (std.num.max(1, py.whole(w * scale)).to_u64(), std.num.max(1, py.whole(h * scale)).to_u64())
+}
+
+priv fn within(value: i64, low: i64, high: i64) -> u64 { std.num.max(low, std.num.min(high, value)).to_u64() }
+
+/// The two sides next to each other in the left one's shape, each with its tag.
+pub fn Pair.open(p: Pair) -> image.Image needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, canvas.Unusable } {
+    let left = p.left.open(.None)?
+    let right = p.right.open(.Some(left.clone()))?
+    let (w, h) = (canvas.wide(left).to_f64(), canvas.high(left).to_f64())
+    let height = within(py.whole(p.panel.to_f64() * h / w), 120, 960)
+    let width = std.num.min(p.panel, std.num.max(1, py.whole(height.to_f64() * w / h)).to_u64())
+    let out = canvas.blank(width * 2 + GAP, height, PAPER)
+    let (first, second) = p.tags
+    let labels: Vec<canvas.Label> = [lay(mut out, left, 0, width, first)?, lay(mut out, right, width + GAP, width, second)?]
+    canvas.with_words(out, labels)?
+}
+
+/// Puts `side` in the middle of the `width` from `x` on, and answers its tag.
+priv fn lay(mut out: image.Image, side: image.Image, x: u64, width: u64, tag: str) -> canvas.Label fails { canvas.Unusable } {
+    let height = canvas.high(out)
+    let (w, h) = fitted(side, width, height)
+    canvas.paste(mut out, canvas.scaled(side, w, h)?, x + (width - w) / 2, (height - h) / 2)
+    canvas.Label { text: tag.clone(), x: x + 7, y: 9, size: 16, color: INK, plate: .Some(3) }
+}
+
+priv fn columns_for(count: u64) -> u64 {
+    if count <= 3 { return count }
+    if count == 4 { return 2 }
+    if count <= 9 { return 3 }
+    if count <= 16 { return 4 }
+    std.num.min(6, count.to_f64().sqrt().ceil().to_u64())
+}
+
+/// One page as a picture: the first tile gives all of them their height.
+priv fn drawn(p: Page, from: u64, to: u64) -> image.Image needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, canvas.Unusable } {
+    let columns = p.columns ?? columns_for(to - from)
+    let rows = (to - from + columns - 1) / columns
+    let width = p.tile_width
+    let height: u64 = 0
+    let out = canvas.blank(1, 1, PAPER)
+    let labels: Vec<canvas.Label> = []
+    for n in from..to {
+        let i = match p.tiles[n] {
+            .Two(pair) => pair.open()?,
+            .Whole { path, crop } => {
+                let whole = opened(path)?
+                if crop is .Some(c) { canvas.crop(whole, c.box(canvas.wide(whole), canvas.high(whole), p.names[n])?) } else { whole }
+            },
+        }
+        if n == from {
+            height = within(py.whole(width.to_f64() * canvas.high(i).to_f64() / canvas.wide(i).to_f64() / 2.0) * 2, 120, 960)
+            out = canvas.blank(columns * width + (columns + 1) * GAP, rows * (height + CAPTION) + (rows + 1) * GAP, PAPER)
+        }
+        let x = GAP + (n - from) % columns * (width + GAP)
+        let y = GAP + (n - from) / columns * (height + CAPTION + GAP)
+        canvas.fill(mut out, canvas.Box { x0: x, y0: y, x1: x + width, y1: y + height + CAPTION }, PLATE)
+        let (w, h) = fitted(i, width, height)
+        canvas.paste(mut out, canvas.scaled(i, w, h)?, x + (width - w) / 2, y + (height - h) / 2)
+        labels.push(canvas.Label { text: canvas.fitted(p.captions[n], 18, width - 16), x: x + 8, y: y + height, row: .Some(CAPTION), size: 18, color: INK })
+    }
+    canvas.with_words(out, labels)?
+}
+
+/// Writes every page and says where.
+pub fn Page.write(p: Page, here: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let total = p.tiles.len()
+    let size = p.per_sheet ?? total
+    let pages = (total + size - 1) / size
+    let first = ""
+    for n in 0..pages {
+        let (from, to) = (n * size, std.num.min(total, (n + 1) * size))
+        let file = if pages == 1 { p.out.clone() } else { numbered(p.out, "$n") }
+        let shown = shown_path(file, here)
+        let sheet = drawn(p, from, to) catch { canvas.Unusable { why } => fail stop("could not draw $shown: $why", 1), args.Halt { code, out, err } => fail args.Halt { code, out: out.clone(), err: err.clone() } }
+        canvas.save(sheet, file) catch { canvas.Unusable { why } => fail stop("could not write $shown: $why", 1) }
+        std.sys.Stdio.write_out("$shown  ${std.text.join([p.captions[i].clone() for i in from..to], ", ")}\n")?
+        if n == 0 { first = shown }
+    }
+    let zoom = if p.is_cropped { "" } else { ZOOM }
+    let where = if pages == 1 { first } else { "$pages sheets" }
+    let _ = studio.tell(here, "Laid out $total image${if total == 1 { "" } else { "s" }} ${if pages == 1 { "to $first" } else { "across $pages sheets" }}")
+    std.sys.Stdio.write_out("$total picture${if total == 1 && pages == 1 { "" } else { "s" }} -> $where\nnext: open ${if pages == 1 { "it" } else { "them" }} to look$zoom\n")?
+}
+
+test "a draft's strip is told from the picture" {
+    assert picture_height(90, 160, 16.0 / 9.0) == Option.Some(160) && picture_height(90, 168, 16.0 / 9.0) == Option.Some(160)
+    assert picture_height(160, 96, 9.0 / 16.0) == Option.Some(90) && picture_height(90, 100, 16.0 / 9.0) is .None
+    assert [columns_for(n) for n in [1u64, 3, 4, 5, 9, 10, 16, 17, 40]] == [1, 3, 2, 3, 3, 4, 4, 5, 6]
+}
+
+test "a sheet holds its pictures in order, cropped and side by side" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-")?
+        defer box.close_quiet()
+        let red = canvas.Color { r: 220, g: 30, b: 30 }
+        let blue = canvas.Color { r: 30, g: 60, b: 230 }
+        let i = canvas.blank(200, 100, red)
+        canvas.fill(mut i, canvas.Box { x0: 100, y0: 0, x1: 200, y1: 100 }, blue)
+        canvas.save(i, "${box.path()}/split.png")?
+        canvas.save(canvas.blank(90, 168, blue), "${box.path()}/draft.png")?
+        let split = Tile.Whole { path: "${box.path()}/split.png", crop: .None }
+        let right = Tile.Whole { path: "${box.path()}/split.png", crop: .Some(crop_of("100,0,300,150")?) }
+        let page = Page { tiles: [split, right], captions: ["split", "right half"], names: ["a", "b"], out: "x.jpg", tile_width: 200 }
+        let sheet = drawn(page, 0, 2)?
+        assert sheet.w == 2 * 200 + 3 * 4 && sheet.h == 120 + 34 + 2 * 4
+        assert canvas.at(sheet, 50, 50) == red && canvas.at(sheet, 160, 50) == blue && canvas.at(sheet, 308, 60) == blue
+        let ours = Side { path: "${box.path()}/draft.png", cut: .Strip { tall: 16.0 / 9.0 }, name: "ours" }
+        let pair = Pair { left: ours.clone(), right: ours, panel: 100, tags: ("REF", "OURS") }.open()?
+        assert pair.w == 2 * 100 + 4 && pair.h == 178 && canvas.at(pair, 150, 170) == blue
+    }
+}

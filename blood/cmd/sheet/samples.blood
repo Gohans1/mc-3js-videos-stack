@@ -1,0 +1,109 @@
+/// The seconds asked for: `10,20-21/8`, or a spread over the whole film.
+namespace sheet
+
+/// At most this many pictures a run.
+const MOST: u64 = 96
+const A_PAGE: u64 = 16
+
+/// What a second counts from.
+@derive(Copy, Eq)
+pub enum Clock { Film, File, Manual }
+
+pub fn Clock.word(c: Clock) -> str { match c { .Film => "film", .File => "file", .Manual => "manual" } }
+
+/// The picture on the clock in use.
+@derive(Copy)
+pub struct Span { from: f64, to: f64, clock: Clock }
+
+pub struct Refused { why: str }
+
+/// `65`, `65s`, `1:05` or `01:05.250`.
+priv fn second_of(text: str) -> Option<f64> { (try args.second("", text, "", 0.0, 1e12)).ok() }
+
+pub fn Span.text(s: Span) -> str { "${pictures.second_text(s.from)}-${pictures.second_text(s.to)}" }
+
+/// A word for someone who counted from the clip's own start.
+pub fn Span.hint(s: Span, asked: Vec<Option<f64>>) -> str {
+    let known = [a ?? 0.0 for a in asked if a.is_some()]
+    let long = s.to - s.from
+    if s.from <= 0.0 || long <= 0.0 || known.is_empty() || !known.all({ t => t <= long + 1e-9 }) { return "" }
+    " (looks like clip-relative seconds: add +${py.general(s.from)} for ${s.clock.word()} seconds ${s.text()}, or pass --start 0)"
+}
+
+/// `count` seconds spread evenly from `from` to `to`, each in the middle of its part.
+priv fn spread(from: f64, to: f64, count: u64) -> Vec<f64> { [from + (to - from) * (i.to_f64() + 0.5) / count.to_f64() for i in 0..count] }
+
+/// `A-B[/N]`; a range that ends a little late ends with the picture.
+priv fn Span.range(s: Span, item: str, usual: u64, most: u64) -> Vec<f64> fails { Refused } {
+    let bad = Refused { why: "bad range ${py.quoted(item)}: use A-B/N, e.g. 10-20/8" }
+    let halves = item.split("/")
+    let dash = halves[0].find("-") ?? fail bad
+    if halves.len() > 2 || dash == 0 || dash + 1 == halves[0].len() || (halves.len() == 2 && !is_digits(halves[1])) { fail bad }
+    let count = if halves.len() == 2 { std.num.parse_u64(halves[1]) ?? most + 1 } else { usual }
+    if count < 1 || count > most { fail Refused { why: "range count must be 1-$most, got $count" } }
+    let (a, b) = (second_of(halves[0][..dash].clone()), second_of(halves[0][dash + 1..].clone()))
+    let outside = Refused { why: "range ${py.quoted(item)} must increase inside ${s.clock.word()} seconds ${s.text()}${s.hint([a, b])}" }
+    let from = a ?? fail outside
+    let to = b ?? fail outside
+    if from < s.from || from >= to { fail outside }
+    if to > s.to {
+        if from >= s.to || to > s.to + 1.0 { fail outside }
+        to = s.to
+    }
+    spread(from, to, count)
+}
+
+/// The seconds of `overview [A-B[/N]]`.
+pub fn Span.overview(s: Span, asked: Option<str>) -> Vec<f64> fails { Refused } {
+    let .Some(item) = asked else {
+        let pages = std.num.max(1.0, std.num.min(6.0, ((s.to - s.from) / 160.0 + 0.5).floor())).to_u64()
+        return spread(s.from, s.to, A_PAGE * pages)
+    }
+    if item.contains(",") { fail Refused { why: "overview takes one range A-B[/N]" } }
+    if !item.contains("-") { fail Refused { why: "${py.quoted(item)}: overview needs A-B[/N]" } }
+    s.range(item, A_PAGE, MOST)?
+}
+
+/// The seconds of `frames 10,20-21/8`, rising and each once.
+pub fn Span.frames(s: Span, asked: str) -> Vec<f64> fails { Refused } {
+    let out: Vec<f64> = []
+    for item in asked.split(",") {
+        if item.contains("-") { out.append_move(s.range(item, 4, 40)?) } else {
+            let t = second_of(item)
+            let outside = Refused { why: "${py.quoted(item)}: give ${s.clock.word()} seconds inside ${s.text()}${s.hint([t])}" }
+            let at = t ?? fail outside
+            if at < s.from || at > s.to { fail outside }
+            out.push(if at == s.to { py.next_down(at) } else { at })
+        }
+        if out.len() > MOST { fail Refused { why: "at most 96 samples per run: narrow the range or split the request" } }
+    }
+    rising(out)
+}
+
+/// In order, each once.
+priv fn rising(all: Vec<f64>) -> Vec<f64> {
+    let sorted = all.clone()
+    sorted.sort_by { (a: f64, b: f64) -> std.Ordering => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+    let out: Vec<f64> = []
+    for t in sorted { if out.is_empty() || out[out.len() - 1] != t { out.push(t) } }
+    out
+}
+
+test "seconds are taken from single ones and from ranges" {
+    let film = Span { from: 0.0, to: 2.0, clock: .Film }
+    assert film.frames("0.5,1-2/2")? == [0.5, 1.25, 1.75]
+    assert film.frames("2,0:01,1")? == [1.0, py.next_down(2.0)]
+    assert film.frames("0-2.5/4")? == [0.25, 0.75, 1.25, 1.75] && film.overview(.Some("0-2.5/4"))?.len() == 4
+    assert film.overview(.None)?.len() == 16 && Span { from: 0.0, to: 400.0, clock: .Film }.overview(.None)?.len() == 48
+    for bad in ["1-0/4", "0-2/41", "0-2/0", "0:75", "0-3.5/4", "2.1-2.5/4", "2.5", "1-2/x", "-1", "1-", "x"] { assert (try film.frames(bad)) is .Err(_) }
+    for bad in ["1", "0-1,1-2", "0-2/97"] { assert (try film.overview(.Some(bad.clone()))) is .Err(_) }
+    assert (try film.frames("0-2/40,0-2/40,0-2/40")) is .Err(_)
+}
+
+test "seconds from the start of a clip are pointed out" {
+    let chunk = Span { from: 60.0, to: 90.0, clock: .Film }
+    let why = match (try chunk.frames("2")) { .Err(e) => e.why, .Ok(_) => "" }
+    assert why == "'2': give film seconds inside 60-90 (looks like clip-relative seconds: add +60 for film seconds 60-90, or pass --start 0)"
+    let far = match (try chunk.frames("200")) { .Err(e) => e.why, .Ok(_) => "" }
+    assert far == "'200': give film seconds inside 60-90"
+}

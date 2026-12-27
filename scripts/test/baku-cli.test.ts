@@ -5,16 +5,30 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { runMachineCheck } from "../setup_check.ts";
 import { MC } from "./mc";
-import {
-  BAKU_CANONICAL_HOST_CONFIG,
-  findBaku,
-  inspectBakuHostConfig,
-} from "../setup_check_probes.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../..");
+const BAKU_CANONICAL_HOST_CONFIG = {
+  gpu: "auto",
+  default_engine: "CYCLES",
+  cycles_device: "AUTO",
+  gpu_slots: 1,
+  max_gpu_sessions: 1,
+  gpu_min_free_mib: 1024,
+  gpu_slots_for_cpu_renders: false,
+  idle_shutdown_secs: 180,
+  render_stall_secs: 300,
+  default_timeout_ms: 600000,
+  max_parked_bytes: 2147483648,
+  parked_ttl_secs: 21600,
+  shader_cache_size: 2147483648,
+  cache_dir: "C:\\baku\\shader-cache",
+  script_max_source_bytes: 67108864,
+  file_rollback_max_bytes: 1073741824,
+  tasks: true,
+} as const;
+
 const temps: string[] = [];
 
 const mkTemp = (prefix: string): string => {
@@ -184,7 +198,7 @@ describe("baku recipes", () => {
   });
 });
 
-describe("baku status, shutdown & setup probes", () => {
+describe("baku status, shutdown & setup", () => {
   test("status names what is missing, and asks a bare ba gpu status without --json", () => {
     const none = machine(false);
     const lockPath = join(none.home, "held.lock");
@@ -216,95 +230,6 @@ describe("baku status, shutdown & setup probes", () => {
     expect(m.run("shutdown", "--all", "--kill").status).toBe(0);
     expect(m.calls()).toEqual(["--session shot1 session.shutdown", "daemon stop --all --kill"]);
     expect(machine(false).run("shutdown", "--all").stdout).toBe("baku shutdown skipped: ba binary not found\n");
-  });
-
-  test("findBaku and inspectBakuHostConfig catch gpu_slots > 1, long runtime path, and missing binary safely", () => {
-    const dir = mkTemp("baku-probes-");
-    const repoRoot = join(dir, "repo");
-    const vaultRoot = join(dir, "vault");
-    mkdirSync(repoRoot, { recursive: true });
-    mkdirSync(vaultRoot, { recursive: true });
-
-    const localBa = join(dir, "AppData", "Local", "baku", "current", "bin", "ba.exe");
-    mkdirSync(dirname(localBa), { recursive: true });
-    writeFileSync(localBa, "");
-
-    const foundFallback = findBaku(
-      { LOCALAPPDATA: join(dir, "AppData", "Local") },
-      { platform: "win32", homeDir: dir, probeTool: () => null },
-    );
-    expect(foundFallback?.path).toBe(localBa);
-
-    const shim = join(dir, "AppData", "Local", "baku", "bin", "ba.cmd");
-    const foundBehindShim = findBaku(
-      { LOCALAPPDATA: join(dir, "AppData", "Local") },
-      { platform: "win32", homeDir: dir, probeTool: () => ({ path: shim, version: "ba 0.7.5" }) },
-    );
-    expect(foundBehindShim).toEqual({ path: localBa, version: "ba 0.7.5" });
-
-    const badCfgPath = join(dir, "bad-baku-config.json");
-    writeFileSync(
-      badCfgPath,
-      JSON.stringify({ gpu_slots: 2, max_gpu_sessions: 2, gpu_min_free_mib: 256 }),
-    );
-    const longRuntime = join(dir, "a".repeat(85));
-
-    const inspected = inspectBakuHostConfig(
-      { BAKU_CONFIG: badCfgPath, BAKU_RUNTIME_DIR: longRuntime },
-      { platform: "win32", homeDir: dir },
-    );
-    expect(inspected.ok).toBe(false);
-    expect(inspected.runtimePathTooLong).toBe(true);
-    expect(inspected.unsafeReasons.length).toBeGreaterThanOrEqual(3);
-
-    const report = runMachineCheck({
-      profile: "real-film",
-      repoRoot,
-      vaultRoot,
-      externalRoot: vaultRoot,
-      homeDir: dir,
-      platform: "win32",
-      env: {
-        BAKU_CONFIG: badCfgPath,
-        BAKU_RUNTIME_DIR: longRuntime,
-        LOCALAPPDATA: join(dir, "empty-lad"),
-        APPDATA: join(dir, "empty-app"),
-      },
-      probeTool: () => null,
-      probePythonModules: () => ({}),
-    });
-
-    const optMap = new Map(report.sections.optionalTools.map((i) => [i.id, i]));
-    expect(optMap.get("baku")?.blocking).toBe(false);
-    expect(optMap.get("baku")?.status).toBe("warn");
-    expect(optMap.get("baku-config")?.blocking).toBe(false);
-    expect(optMap.get("baku-config")?.status).toBe("warn");
-    expect(optMap.get("baku-config")?.autoFix).toBeUndefined();
-    expect(optMap.get("baku-runtime-path")?.blocking).toBe(false);
-    expect(optMap.get("baku-runtime-path")?.status).toBe("warn");
-    expect(optMap.get("baku-skill")?.blocking).toBe(false);
-
-    const withBaReport = runMachineCheck({
-      profile: "real-film",
-      repoRoot,
-      vaultRoot,
-      externalRoot: vaultRoot,
-      homeDir: dir,
-      platform: "win32",
-      env: {
-        BAKU_CONFIG: badCfgPath,
-        BAKU_RUNTIME_DIR: "C:\\baku",
-        LOCALAPPDATA: join(dir, "empty-lad"),
-        APPDATA: join(dir, "empty-app"),
-      },
-      probeTool: (name) =>
-        name === "ba" ? { path: "/bin/ba", version: "0.7.4", exitCode: 0 } : null,
-      probePythonModules: () => ({}),
-    });
-    const withBaOptMap = new Map(withBaReport.sections.optionalTools.map((i) => [i.id, i]));
-    expect(withBaOptMap.get("baku-config")?.autoFix).toBe("bun run baku init-config");
-    expect(optMap.get("baku")?.autoFix).toBe("bun run setup:baku");
-    expect(optMap.get("baku-skill")?.autoFix).toBe("bun run setup:baku");
   });
 
   test("setup writes the host config and syncs skills to Claude + Antigravity, and a dry run does nothing", () => {

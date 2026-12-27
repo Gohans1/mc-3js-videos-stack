@@ -15,8 +15,6 @@ import { selectPython } from "../review/qc";
 import { MC } from "./mc";
 
 const SCRIPTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const LISTEN_PY = join(SCRIPTS_DIR, "sound/listen.py");
-const SHEET_PY = join(SCRIPTS_DIR, "review/sheet.py");
 const QC_TS = join(SCRIPTS_DIR, "review/qc.ts");
 const CLEAN_RM = { recursive: true, force: true, maxRetries: 3 };
 
@@ -71,34 +69,10 @@ describe("t3 CLI upgrades", () => {
     }
   });
 
-  test("listen.py exposes DRIVE_MAX == 6, warns on drive > 6, accepts --allow-abrupt-end, and hints --final on video path", () => {
+  test("listen warns on drive > 6, accepts --allow-abrupt-end, and hints --final on video path", () => {
     const dir = mkdtempSync(join(tmpdir(), "listen-t3-"));
     try {
-      const wav = join(dir, "mix.wav");
-      const gen = spawnSync(
-        "ffmpeg",
-        ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=0.1*sin(2*PI*440*t):s=48000:d=2", wav],
-        { encoding: "utf8", timeout: 20_000 },
-      );
-      expect(gen.status).toBe(0);
-
-      const pyCheck = spawnSync(
-        "python",
-        [
-          "-c",
-          `import sys, json; sys.path.insert(0, sys.argv[1]); import listen
-print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sys.argv[2], -14, drive=7)}))`,
-          join(SCRIPTS_DIR, "sound"),
-          wav,
-        ],
-        { encoding: "utf8", timeout: 20_000 },
-      );
-      expect(pyCheck.status).toBe(0);
-      const parsed = JSON.parse(pyCheck.stdout);
-      expect(parsed.driveMax).toBe(6);
-      expect(parsed.rep.join("\n")).toContain("keep drive <= 6 dB");
-
-      const strayPath = spawnSync("python", [LISTEN_PY, "renders/final_video.mp4"], {
+      const strayPath = spawnSync(MC, ["listen", "renders/final_video.mp4"], {
         cwd: dir,
         encoding: "utf8",
         timeout: 20_000,
@@ -123,7 +97,7 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
         JSON.stringify({ lufs: -14, drive: 0, voice: false, beds: [{ name: "hit", from: 0, to: 2, gain: 0, fadeIn: 0, fadeOut: 0 }], sfx: [] }),
       );
 
-      const allowEnd = spawnSync("python", [LISTEN_PY, "--allow-abrupt-end"], {
+      const allowEnd = spawnSync(MC, ["listen", "--allow-abrupt-end"], {
         cwd: dir,
         encoding: "utf8",
         timeout: 30_000,
@@ -132,6 +106,13 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
       expect(allowEnd.stdout).not.toContain("abrupt end:");
       const listenJson = JSON.parse(readFileSync(join(dir, "renders/listen.json"), "utf8"));
       expect(listenJson.abrupt_end).toBe(false);
+
+      writeFileSync(
+        join(dir, "src/timeline/audio.json"),
+        JSON.stringify({ lufs: -14, drive: 7, voice: false, beds: [{ name: "hit", from: 0, to: 2, gain: 0, fadeIn: 0, fadeOut: 0 }], sfx: [] }),
+      );
+      const driven = spawnSync(MC, ["listen", "--allow-abrupt-end"], { cwd: dir, encoding: "utf8", timeout: 30_000 });
+      expect(driven.stdout).toContain("lower drive to <= 6 dB");
     } finally {
       rmSync(dir, CLEAN_RM);
     }
@@ -179,7 +160,7 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
   }, 20_000);
 
   test("sheet.py documents and validates normalized --crop and --compare flags", async () => {
-    const help = spawnSync("python", [SHEET_PY, "--help"], { encoding: "utf8", timeout: 15_000 });
+    const help = spawnSync(MC, ["sheet", "--help"], { encoding: "utf8", timeout: 15_000 });
     expect(help.status).toBe(0);
     expect(help.stdout).toContain("--compare");
     expect(help.stdout).toContain("--crop");
@@ -195,28 +176,28 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
         .toFile(imgPath);
 
       const normCrop = spawnSync(
-        "python",
-        [SHEET_PY, "renders/still_1s.png", "--crop", "0.25,0.25,0.5,0.5", "--out", "renders/cropped.jpg"],
+        MC,
+        ["sheet", "renders/still_1s.png", "--crop", "0.25,0.25,0.5,0.5", "--out", "renders/cropped.jpg"],
         { cwd: dir, encoding: "utf8", timeout: 20_000 },
       );
       expect(normCrop.status).toBe(0);
       expect(existsSync(join(dir, "renders/cropped.jpg"))).toBe(true);
 
       const badCrop = spawnSync(
-        "python",
-        [SHEET_PY, "renders/still_1s.png", "--crop", "1.2,0,0.5,0.5"],
+        MC,
+        ["sheet", "renders/still_1s.png", "--crop", "1.2,0,0.5,0.5"],
         { cwd: dir, encoding: "utf8", timeout: 15_000 },
       );
       expect(badCrop.status).toBe(2);
       expect(badCrop.stderr).toContain("normalized --crop");
 
       const compareOnImg = spawnSync(
-        "python",
-        [SHEET_PY, "renders/still_1s.png", "--compare", "references/ref.mp4"],
+        MC,
+        ["sheet", "renders/still_1s.png", "--compare", "references/ref.mp4"],
         { cwd: dir, encoding: "utf8", timeout: 15_000 },
       );
       expect(compareOnImg.status).toBe(2);
-      expect(compareOnImg.stderr).toContain("--compare goes with a video");
+      expect(compareOnImg.stderr).toContain("--compare and --vs go with a video");
     } finally {
       rmSync(dir, CLEAN_RM);
     }
@@ -311,8 +292,8 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
 
       const cmpOut = join(dir, "renders/cmp.jpg");
       const ok = spawnSync(
-        "python",
-        [SHEET_PY, vid, "0.1,0.3", "--compare", ref, "--crop", "0.1,0.1,0.8,0.8", "--out", cmpOut],
+        MC,
+        ["sheet", vid, "0.1,0.3", "--compare", ref, "--crop", "0.1,0.1,0.8,0.8", "--out", cmpOut],
         { cwd: dir, encoding: "utf8", timeout: 30_000 },
       );
       expect(ok.status).toBe(0);
@@ -324,8 +305,8 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
 
       const overviewOut = join(dir, "renders/overview.jpg");
       const overview = spawnSync(
-        "python",
-        [SHEET_PY, vid, "overview", "0-1/1", "--compare", ref, "--out", overviewOut],
+        MC,
+        ["sheet", vid, "overview", "0-1/1", "--compare", ref, "--out", overviewOut],
         { cwd: dir, encoding: "utf8", timeout: 90_000 },
       );
       expect(overview.status, overview.stderr).toBe(0);

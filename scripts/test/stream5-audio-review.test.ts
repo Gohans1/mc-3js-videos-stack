@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { annotateLightingResult, collectIntentionalDeltaWindows } from "../review/qc.ts";
+import { MC } from "./mc.ts";
 
 const NO_FFMPEG =
   spawnSync("ffmpeg", ["-version"]).status === 0
@@ -19,30 +20,6 @@ function makeTempDir(prefix: string): string {
   return dir;
 }
 
-function writeMonoWav(filePath: string, sampleRate: number, durationSec: number, renderSample: (t: number) => number): void {
-  const numSamples = Math.floor(sampleRate * durationSec);
-  const dataSize = numSamples * 2;
-  const buf = Buffer.alloc(44 + dataSize);
-  buf.write("RIFF", 0, "ascii");
-  buf.writeUInt32LE(36 + dataSize, 4);
-  buf.write("WAVE", 8, "ascii");
-  buf.write("fmt ", 12, "ascii");
-  buf.writeUInt32LE(16, 16);
-  buf.writeUInt16LE(1, 20);
-  buf.writeUInt16LE(1, 22);
-  buf.writeUInt32LE(sampleRate, 24);
-  buf.writeUInt32LE(sampleRate * 2, 28);
-  buf.writeUInt16LE(2, 32);
-  buf.writeUInt16LE(16, 34);
-  buf.write("data", 36, "ascii");
-  buf.writeUInt32LE(dataSize, 40);
-  for (let i = 0; i < numSamples; i++) {
-    const sample = Math.max(-1, Math.min(1, renderSample(i / sampleRate)));
-    buf.writeInt16LE(Math.round(sample * 32767), 44 + i * 2);
-  }
-  writeFileSync(filePath, buf);
-}
-
 afterEach(() => {
   while (tempDirs.length) {
     const dir = tempDirs.pop();
@@ -51,7 +28,7 @@ afterEach(() => {
 });
 
 describe("Stream 5A sound & review upgrades", () => {
-  test.skipIf(!!NO_FFMPEG)("sheet.py --exact-frames records exactFrame indices and extracts exact frames", () => {
+  test.skipIf(!!NO_FFMPEG)("sheet --exact-frames records exactFrame indices and extracts exact frames", () => {
     const dir = makeTempDir("s5-sheet-exact-");
     const videoPath = join(dir, "sample.mp4");
     const mkVid = spawnSync(
@@ -72,12 +49,10 @@ describe("Stream 5A sound & review upgrades", () => {
     );
     expect(mkVid.status).toBe(0);
 
-    const sheetScript = join(process.cwd(), "scripts", "review", "sheet.py");
-    const run = spawnSync(
-      "python",
-      [sheetScript, videoPath, "frames", "0.1,0.3", "--exact-frames"],
-      { cwd: dir, encoding: "utf8" },
-    );
+    const run = spawnSync(MC, ["sheet", videoPath, "frames", "0.1,0.3", "--exact-frames"], {
+      cwd: dir,
+      encoding: "utf8",
+    });
     expect(run.status).toBe(0);
 
     const indexLine = run.stdout

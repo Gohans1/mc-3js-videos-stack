@@ -1,0 +1,127 @@
+/// Which keys and logins are set. Only whether, and where: never the key.
+namespace setup
+
+pub struct Key {
+    id: str
+    label: str
+    is_login: bool = false
+    /// Where it was found; `None` when it is not set.
+    source: Option<str> = .None
+    unlocks: str
+    how: str
+}
+
+pub fn Key.json(k: Key) -> std.json.Value {
+    let is_set = k.source.is_some()
+    object([
+        ("id", .Str(k.id.clone())), ("label", .Str(k.label.clone())), ("kind", .Str(if k.is_login { "chrome-profile" } else { "api-key" })), ("configured", .Bool(is_set))
+        ("set", .Bool(is_set)), ("source", or_null(k.source)), ("unlocks", .Str(k.unlocks.clone())), ("howToGet", .Str(k.how.clone()))
+    ])
+}
+
+priv fn text_in(path: str) -> str needs { std.sys.Fs } { std.sys.Fs.read_text(path) ?? "" }
+
+/// Whether an `.env` text gives one of `names` a value.
+priv fn gives(text: str, names: Vec<str>) -> bool {
+    let own: Map<str, str> = Map.new()
+    let all = vault.parse_dotenv([text.clone()], own)
+    names.any { n => !(all.lookup_str(n) ?? "").trim().is_empty() }
+}
+
+/// Whether a file of secrets holds the key, by name or as a line of its own.
+priv fn holds(path: str, names: Vec<str>) -> bool needs { std.sys.Fs } {
+    let text = text_in(path)
+    if gives(text, names) { return true }
+    for raw in text.split("\n") {
+        let line = raw.replace("\u{feff}", "").trim()
+        if !line.is_empty() && !line.starts_with("#") && !line.contains("=") && line.split_whitespace().len() == 1 { return true }
+    }
+    false
+}
+
+/// Whether a list or table has an entry that is not empty.
+priv fn has_entry(v: std.json.Value) -> bool {
+    match v {
+        .List { items } => { for i in 0..items.len() { if items.get(i) is .Object { keys, .. } { if keys.len() > 0 { return true } } else if items.get(i) is .Str(text) { if !text.trim().is_empty() { return true } } else if items.get(i) is .List { items: more } { if more.len() > 0 { return true } } } },
+        .Object { values, .. } => {
+            for i in 0..values.len() {
+                match values.get(i) { .Str(text) => if !text.trim().is_empty() { return true }, .Null => {}, .Bool(on) => if on { return true }, .Number(n) => if n.text != "0" { return true }, _ => return true }
+            }
+        },
+        _ => {},
+    }
+    false
+}
+
+/// The pool of Gemini keys of `gmn`.
+priv fn has_pool(path: str) -> bool needs { std.sys.Fs } {
+    let doc = read_json(path)
+    if doc is .List { .. } { return has_entry(doc) }
+    has_entry(js.json.get(doc, "keys")) || has_entry(js.json.get(doc, "accounts"))
+}
+
+/// Whether somebody has used the Chrome profile in `folder`.
+priv fn is_used_profile(folder: str) -> bool needs { std.sys.Fs } {
+    for sub in ["Preferences", "Cookies", "Network/Cookies", "Local Storage"] { if there(js.path.join(folder, "Default/$sub")) { return true } }
+    false
+}
+
+priv fn keys_of(v: vault.Vault) -> Vec<Key> needs { std.sys.Env, std.sys.Fs } {
+    let own = text_in(js.path.join(v.root, ".env.local"))
+    let secrets = js.path.join(home(), ".secrets")
+    let rows: Vec<(str, str, Vec<str>, str, str, str)> = [
+        ("SKETCHFAB_API_TOKEN", "Sketchfab API token", ["SKETCHFAB_API_TOKEN"], "", "473 Sketchfab 3D models in setup:real & bun run real-asset --source sketchfab"
+            "Copy API token from https://sketchfab.com/settings/password and add SKETCHFAB_API_TOKEN=... to .env.local")
+        ("GENVOICE_API_KEY", "GenVoice API key", ["GENVOICE_API_KEY"], "genvoice.env", "bun run voice:gen, bun run setup:voices, Voice Playground, voice:mobile"
+            "Get API key from https://genvoice.pro and set GENVOICE_API_KEY in .env.local (recommended for all commands; ~/.secrets/genvoice.env is read by Voice Playground / voice:mobile)")
+        ("ELEVENLABS_API_KEY", "ElevenLabs API key", ["ELEVENLABS_API_KEY"], "", "Direct ElevenLabs TTS and bun run voice:gen --guide (Speech-to-Speech)"
+            "Create API key at https://elevenlabs.io/app/settings/api-keys and set ELEVENLABS_API_KEY in .env.local")
+        ("GEMINI_API_KEY", "Gemini / Google API key (or gmn pool)", ["GEMINI_API_KEY", "GOOGLE_API_KEY"], "", "bun run assets:semantic, Gemini TTS, aistudio-tts --backend api, channel-dna"
+            "Create key at https://aistudio.google.com/apikey and set GEMINI_API_KEY in .env.local (or key pool in ~/.config/gmn/config.json)")
+        ("OPENCODE_API_KEY", "OpenCode Zen API key", ["OPENCODE_API_KEY"], "opencode_zen.env", "Free Jev ranking in bun run find --jev and clip-catalog"
+            "Create key at https://opencode.ai/auth and set OPENCODE_API_KEY in .env.local or ~/.secrets/opencode_zen.env")
+        ("OPENROUTER_API_KEY", "OpenRouter API key", ["OPENROUTER_API_KEY"], "openrouter.env", "Paid Jev fallback and OpenRouter semantic embeddings"
+            "Create key at https://openrouter.ai/keys and set OPENROUTER_API_KEY in .env.local or ~/.secrets/openrouter.env")
+    ]
+    let out: Vec<Key> = []
+    for (id, label, names, file, unlocks, how) in rows {
+        let source: Option<str> = .None
+        if id == "GEMINI_API_KEY" && has_pool(js.path.join(v.setting("GMN_CONFIG_DIR") ?? js.path.join(home(), ".config/gmn"), "config.json")) { source = .Some("~/.config/gmn/config.json") }
+        if !file.is_empty() && holds(js.path.join(secrets, file), names) { source = .Some("~/.secrets/$file") }
+        if names.any({ n => v.setting(n).is_some() }) { source = .Some("env") }
+        if gives(own, names) { source = .Some(".env.local") }
+        out.push(Key { id: id.clone(), label: label.clone(), source, unlocks: unlocks.clone(), how: how.clone() })
+    }
+    let profiles = js.path.join(home(), ".agent-browser/profiles")
+    let assets = v.setting("REAL_BROWSER_PROFILE") ?? js.path.join(profiles, "assets")
+    let studio = js.path.join(profiles, "aistudio")
+    out.push(Key {
+        id: "chrome-profile-assets", label: "Chrome profile: assets (Fab + Mixamo, port 9334)", is_login: true, source: if is_used_profile(assets) { .Some(assets) } else { .None }
+        unlocks: "86 Fab Megascans (fab.json) and 1,632 Mixamo clips (mixamo.json)", how: "Run bun run real-asset login fab and bun run real-asset login mixamo, then sign in once in Chrome"
+    })
+    out.push(Key {
+        id: "chrome-profile-aistudio", label: "Chrome profile: aistudio (Google AI Studio, port 9333)", is_login: true, source: if is_used_profile(studio) { .Some(studio) } else { .None }
+        unlocks: "aistudio, aistudio-tts --backend web, analyze-ref-video, compare-video, channel-dna"
+        how: "Run bun .claude/skills/aistudio/scripts/studio.ts chrome --show, sign in to Google AI Studio, and set UI language to English"
+    })
+    out
+}
+
+test "a key is found where commands look for it, and its value is never told" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        for folder in ["C:\\repo", "C:\\me\\.secrets", "C:\\me\\.config\\gmn", "C:\\me\\.agent-browser\\profiles\\assets\\Default"] { std.sys.Fs.make_dir_all(folder)? }
+        std.sys.Env.Test.set("USERPROFILE", "C:\\me")
+        std.sys.Env.Test.set("OPENROUTER_API_KEY", "hidden-value")
+        std.sys.write_text("C:\\repo\\vault.json", "{\"root\":\"./vault\"}")?
+        std.sys.write_text("C:\\repo\\.env.local", "SKETCHFAB_API_TOKEN=hidden-value\nELEVENLABS_API_KEY= # none\n")?
+        std.sys.write_text("C:\\me\\.secrets\\genvoice.env", "# note\nhidden-value\n")?
+        std.sys.write_text("C:\\me\\.secrets\\opencode_zen.env", "OTHER=hidden-value\n")?
+        std.sys.write_text("C:\\me\\.config\\gmn\\config.json", "{\"keys\":[{\"key\":\"hidden-value\"}]}")?
+        std.sys.write_text("C:\\me\\.agent-browser\\profiles\\assets\\Default\\Preferences", "{}")?
+        let all = keys_of(vault.open("C:/repo")?)
+        let sources = [k.source.clone() ?? "-" for k in all]
+        assert sources[..6] == [".env.local", "~/.secrets/genvoice.env", "-", "~/.config/gmn/config.json", "-", "env"][..6]
+        assert all[6].source.is_some() && all[7].source.is_none()
+        for k in all { assert !std.json.encode(k.json()).contains("hidden-value") }
+    }
+}

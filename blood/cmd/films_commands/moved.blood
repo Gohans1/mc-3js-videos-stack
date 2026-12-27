@@ -21,8 +21,15 @@ priv fn moved() -> Vec<Moved> {
         Moved { old: "scripts/media.mjs", name: "media" },
         Moved { old: "scripts/real-asset.ts", name: "real-asset" },
         Moved { old: "scripts/real-cast.ts", name: "real-cast" },
+        Moved { old: "scripts/review/deliver.py", name: "deliver" },
+        Moved { old: "scripts/review/pace.ts", name: "pace" },
+        Moved { old: "scripts/review/reference.mjs", name: "reference" },
+        Moved { old: "scripts/review/scenes.py", name: "scenes" },
+        Moved { old: "scripts/review/sheet.py", name: "sheet" },
         Moved { old: "scripts/shader.ts", name: "shader" },
         Moved { old: "scripts/sound/get_sfx.py", name: "sfx:get" },
+        Moved { old: "scripts/sound/listen.py", name: "listen" },
+        Moved { old: "scripts/sound/mix.py", name: "mix" },
         Moved { old: "scripts/timeline_fmt.ts", name: "timeline:fmt" },
         Moved { old: "scripts/tools/bake-map.py", name: "tools:map" },
         Moved { old: "scripts/tools/bake-physics.ts", name: "tools:physics" },
@@ -37,7 +44,7 @@ priv fn moved() -> Vec<Moved> {
 /// How a film reaches a file of the repository: `../../` from `films/<name>`, or the package's link.
 priv fn spellings(old: str) -> Vec<str> {
     let studio = "packages/live-studio/"
-    let all = ["../../$old"]
+    let all: Vec<str> = ["../../$old"]
     if old.starts_with(studio) { all.push("node_modules/live-studio/${old[studio.len()..]}") }
     all
 }
@@ -57,7 +64,7 @@ priv fn moved_line(line: str, table: Vec<Moved>) -> str {
             if at is .Some(i) {
                 out.truncate(i)
                 out.push("../../dist/bin/mc.exe")
-                out.push(command)
+                out.push(command.clone())
                 continue
             }
         }
@@ -80,7 +87,7 @@ priv fn runner_of(before: Vec<str>) -> Option<u64> {
 /// The gone programs `line` still names.
 priv fn left_in(line: str, table: Vec<Moved>) -> Vec<str> {
     let shown = line.replace("\\", "/")
-    [row.old.clone() for row in table if spellings(row.old).any { path => shown.contains(path) }]
+    [row.old.clone() for row in table if spellings(row.old).any({ path => shown.contains(path) })]
 }
 
 test "a call becomes the command and keeps its words" {
