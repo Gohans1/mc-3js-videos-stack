@@ -23,13 +23,8 @@ templates/real-film/lab/relight.ts	picture	done
 templates/real-film/lab/scout.ts	picture	done	
 templates/real-film/lab/vram.ts	picture	done	
 templates/real-film/lessons/.gitkeep	picture	done	
-<<<<<<< HEAD
 templates/real-film/package.json	data	done	
-templates/real-film/sound.py	blood	todo	
-=======
-templates/real-film/package.json	data	todo	its scripts start films with bun; they become mc commands, without setup:mc-sound
 templates/real-film/sound.py	keep	done	Live Studio, which stays, starts each film's sound.py with python; all it does is call the Blood mixer
->>>>>>> t3/studio-sources
 templates/real-film/sound/sfx/SOURCES.json	picture	done	
 templates/real-film/sound/sfx_list.json	picture	done	
 templates/real-film/src/edit.json	picture	done	
