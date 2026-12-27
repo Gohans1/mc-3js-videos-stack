@@ -1,0 +1,11 @@
+/// The room of a film: its video, its notes and the note being written. Pure: the host plays the
+/// video, asks the server and keeps what this hands it, and `app` draws it.
+Package {
+    name: "room"
+    deps: [
+        Dep { name: "protocol", source: .Path { path: "../protocol" } },
+        Dep { name: "notes", source: .Path { path: "../../../blood/lib/notes" } },
+        Dep { name: "ink", source: .Path { path: "../../../blood/lib/ink" } },
+        Dep { name: "js", source: .Path { path: "../../../blood/lib/js" } },
+    ]
+}

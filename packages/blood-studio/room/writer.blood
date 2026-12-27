@@ -1,0 +1,305 @@
+/// The note being written: words, a pin, marks, pictures and choices.
+namespace room
+
+pub const MOST_PICTURES: u64 = 6
+
+@derive(Copy, Eq, Show)
+pub enum Mode {
+    Closed
+    New
+    /// A new note whose pictures are being taken.
+    Saving
+    /// The words of a note that is there.
+    Edit
+}
+
+@derive(Eq)
+pub struct Writer {
+    pub mode: room.Mode = .Closed
+    /// The note whose words these are.
+    pub id: str = ""
+    pub was: str = ""
+    /// Its moment in the film, and the video it is on.
+    pub t: f64 = 0.0
+    pub path: str = ""
+    pub words: str = ""
+    pub pin: Option<notes.Pin> = .None
+    pub marks: Vec<ink.Mark> = []
+    pub refs: Vec<str> = []
+    pub feedback: notes.Feedback = notes.Feedback {}
+    pub tool: Option<ink.Kind> = .None
+    /// The video played when it was begun, and goes on once it is closed.
+    pub was_playing: bool = false
+    pub resume: bool = false
+}
+
+pub fn Writer.is_new(w: room.Writer) -> bool { w.mode == .New || w.mode == .Saving }
+
+/// Whether closing it would lose anything.
+pub fn Writer.is_dirty(w: room.Writer) -> bool {
+    let words = w.words.trim()
+    match w.mode {
+        .Closed => false
+        .Edit => !words.is_empty() && words != w.was.trim()
+        .New | .Saving => !words.is_empty() || !w.marks.is_empty() || !w.refs.is_empty() || !w.feedback.is_empty()
+    }
+}
+
+/// As the device keeps it, without the pictures.
+pub fn Writer.kept(w: room.Writer) -> str {
+    if !w.is_dirty() { return "" }
+    let out = std.json.object()
+    out.push("id", .Str(w.id.clone()))
+    out.push("was", .Str(w.was.clone()))
+    out.push("t", js.json.of(w.t))
+    out.push("path", .Str(w.path.clone()))
+    out.push("words", .Str(w.words.clone()))
+    if w.pin is .Some(pin) {
+        let at = std.json.object()
+        at.push("x", js.json.of(pin.at.x))
+        at.push("y", js.json.of(pin.at.y))
+        out.push("pin", at.finish())
+    }
+    out.push("marks", js.json.array([m.json() for m in w.marks]))
+    let feedback = std.json.object()
+    let f: view notes.Feedback = w.feedback
+    feedback.push("purpose", .Str(f.purpose.clone()))
+    feedback.push("refTemplate", .Str(f.template.clone()))
+    feedback.push("refDirection", .Str(f.direction.clone()))
+    feedback.push("types", js.json.of(f.topics))
+    feedback.push("rating", js.json.of(f.rating))
+    feedback.push("keyAction", .Bool(f.key_action))
+    out.push("feedback", feedback.finish())
+    std.json.encode(out.finish())
+}
+
+pub fn Writer.read(kept: str) -> Option<room.Writer> {
+    let v = std.json.Value.parse(kept) ?? return .None
+    let id = js.json.text(v, "id")
+    let marks: Vec<ink.Mark> = []
+    for item in js.json.list(js.json.get(v, "marks")) { if ink.Mark.read(item) is .Some(m) { marks.push(m) } }
+    let pin = js.json.get(v, "pin")
+    let out = Writer {
+        mode: if id.is_empty() { .New } else { .Edit }
+        id
+        was: js.json.text(v, "was")
+        t: js.json.number(v, "t") ?? 0.0
+        path: js.json.text(v, "path")
+        words: js.json.text(v, "words")
+        marks
+        feedback: notes.Feedback.read(js.json.get(v, "feedback"))
+    }
+    if js.json.number(pin, "x") is .Some(x) && js.json.number(pin, "y") is .Some(y) { out.pin = .Some(notes.Pin { at: ink.Point { x, y }, what: "" }) }
+    .Some(out)
+}
+
+/// Opens a new note, or moves the one that is open to this place and moment.
+pub fn Room.begin(mut r: room.Room, pin: Option<notes.Pin>, focus: bool) {
+    if r.tape.path.is_empty() || !r.can_write { return }
+    if r.writer.mode == .Saving || r.writer.mode == .Edit { return }
+    let was_playing = r.tape.playing
+    r.pause()
+    if r.writer.mode == .Closed { r.writer = Writer { mode: .New, was_playing, resume: was_playing } }
+    r.writer.t = r.tape.t
+    r.writer.path = r.tape.path.clone()
+    r.writer.pin = pin.clone()
+    if focus { r.focus_on("note") }
+}
+
+/// Opens the words of a note that is there.
+pub fn Room.edit(mut r: room.Room, id: str) {
+    if r.writer.mode == .Saving || !r.can_write { return }
+    let i = r.book.find(id) ?? return
+    let was_playing = r.tape.playing
+    r.pause()
+    r.put_aside("Note discarded")
+    let n: view notes.Note = r.book.notes[i]
+    r.writer = Writer { mode: .Edit, id: n.id.clone(), was: n.text.clone(), words: n.text.clone(), t: n.t, path: r.tape.path.clone(), was_playing, resume: was_playing }
+    r.focus_on("note")
+}
+
+/// Closes it. What was in it can come back for as long as the notice shows.
+pub fn Room.put_aside(mut r: room.Room, title: str) {
+    if r.writer.mode == .Closed || r.writer.mode == .Saving { return }
+    let old = std.mem.replace(mut r.writer, Writer {})
+    r.pen = ink.Pen.new()
+    if old.is_dirty() {
+        let title = if old.mode == .Edit { "Edit at ${ink.stamp(old.t)} discarded" } else { title.clone() }
+        r.offer(title, .Draft { writer: old })
+    }
+}
+
+pub fn Room.cancel(mut r: room.Room) {
+    let resume = r.writer.resume
+    if r.writer.mode == .Saving { return }
+    r.put_aside("Note discarded")
+    if resume { r.play() }
+}
+
+/// Puts back what `put_aside` took, at its video and moment.
+pub fn Room.take_up(mut r: room.Room, old: room.Writer) {
+    if r.writer.mode == .Saving { return }
+    r.pause()
+    r.go_to(old.path, old.t)
+    r.writer = old.clone()
+    r.writer.mode = if old.id.is_empty() { .New } else { .Edit }
+    r.writer.resume = false
+    r.writer.tool = .None
+    r.focus_on("note")
+}
+
+/// Shows the moment `t` of the film on the video `path`. Whether that video is there.
+pub fn Room.go_to(mut r: room.Room, path: str, t: f64) -> bool {
+    r.pause()
+    if path == r.tape.path && r.tape.show != .Broken { r.seek(t); return true }
+    let i = r.videos.find_index { v => v.path == path } ?? return false
+    r.tape.failed_at = .None
+    r.take_video(i, .Some(t))
+    true
+}
+
+/// Another video for the picture. A note that was open stays with its own.
+pub fn Room.pick(mut r: room.Room, path: str) {
+    if r.writer.mode == .Saving { return }
+    let i = r.videos.find_index { v => v.path == path } ?? return
+    if path == r.tape.path && r.tape.show != .Broken { return }
+    if r.writer.is_new() { r.put_aside("Note discarded on video switch") }
+    r.pause()
+    r.tape.failed_at = .None
+    r.take_video(i, .None)
+}
+
+/// Takes back the newest stroke, or the newest point of a path.
+pub fn Writer.undo(mut w: room.Writer) -> bool {
+    if w.mode != .New || w.marks.is_empty() { return false }
+    let last = w.marks.len() - 1
+    if w.marks[last].kind == .Path && w.marks[last].pts.len() > 1 {
+        let path = w.marks[last].clone()
+        let left = path.pts.len() - 1
+        path.pts.truncate(left)
+        path.ts.truncate(left)
+        path.hits.truncate(left)
+        w.marks[last] = path
+    } else { w.marks.truncate(last) }
+    true
+}
+
+/// The pointer is on the picture, which is `width` by `height` pixels of the window.
+pub fn Room.point(mut r: room.Room, kind: room.Hand, touch: ink.Touch, width: f64, height: f64) {
+    if r.tape.path.is_empty() || r.tape.show == .Broken || r.writer.mode == .Saving || r.writer.mode == .Edit || !r.can_write {
+        let _ = r.pen.cancel()
+        return
+    }
+    let paper = ink.Paper { width, height, t: r.tape.t, sides: r.sides(), tool: r.writer.tool }
+    let did = match kind {
+        .Down => r.pen.down(paper, touch)
+        .Move => r.pen.move_to(paper, touch)
+        .Up => r.pen.up(paper, touch, r.writer.marks)
+        .Cancel => r.pen.cancel()
+    }
+    match did {
+        .Nothing | .Drew => {}
+        .Began => if r.writer.mode == .Closed { r.begin(.None, false) }
+        .Marked { marks } => { r.writer.marks = marks.clone() }
+        .Pinned { at, what } => r.begin(.Some(notes.Pin { at, what }), true)
+    }
+}
+
+/// How large the pictures of a note are at most, and what one of them shows.
+const LONG_SIDE: f64 = 1280.0
+const MOST_FRAMES: u64 = 8
+
+priv fn Room.still(r: room.Room, t: f64, width: f64, height: f64, pin: Option<notes.Pin>) -> room.Still {
+    let sheet = ink.Sheet.new(width, height, t, r.colors)
+    let size = sheet.letters()
+    for m in r.writer.marks { sheet.mark(m, r.colors.draft, 1.0, { text => r.width_of(text, size) }) }
+    if pin is .Some(p) {
+        let k = std.num.clamp(std.num.max(width, height) / 960.0, 0.75, 1.4)
+        let (x, y) = (p.at.x * width, p.at.y * height)
+        sheet.items.push(.Dot { x, y, r: 14.0 * k, width: 3.0 * k, stroke: r.accent.clone(), fill: "", alpha: 1.0 })
+        sheet.items.push(.Dot { x, y, r: 16.0 * k, width: std.num.max(1.0, k), stroke: "#100f0f", fill: "", alpha: 1.0 })
+    }
+    let (at, _) = room.in_video(t, r.tape.start, r.tape.duration)
+    Still { t: js.rounded(t, 3), at, items: sheet.items.clone() }
+}
+
+/// Saves what is open: a new note once its pictures are taken.
+pub fn Room.save(mut r: room.Room) {
+    if !r.can_write { return }
+    match r.writer.mode {
+        .Closed | .Saving => {}
+        .Edit => r.save_edit()
+        .New => {
+            if r.writer.words.trim().is_empty() && r.writer.feedback.is_empty() {
+                r.warn("Write a note or select a field", "")
+                return
+            }
+            r.writer.mode = .Saving
+            r.writer.tool = .None
+            r.pen = ink.Pen.new()
+            r.saving = r.note_id()
+            let (w, h) = r.shape()
+            let k = LONG_SIDE / std.num.max(w, h)
+            let k = if r.tape.width > 0.0 { std.num.min(k, 1.0) } else { k }
+            let (width, height) = (std.num.max(js.round(w * k), 2.0), std.num.max(js.round(h * k), 2.0))
+            let more: Vec<room.Still> = []
+            for t in ink.spread(ink.times(r.writer.marks), MOST_FRAMES) {
+                if room.in_video(t, r.tape.start, r.tape.duration).1 { more.push(r.still(t, width, height, .None)) }
+            }
+            let middle: Vec<f64> = if r.writer.pin is .Some(pin) { [pin.at.x, pin.at.y] } else { [] }
+            r.orders.push(.Capture {
+                id: r.saving.clone(), film: r.id.clone(), path: r.tape.path.clone(), version: r.tape.version.clone(), width, height
+                still: r.still(r.writer.t, width, height, r.writer.pin), more, middle
+            })
+        }
+    }
+}
+
+priv fn Room.save_edit(mut r: room.Room) {
+    let old = std.mem.replace(mut r.writer, Writer {})
+    if old.is_dirty() {
+        let text = old.words.trim().clone()
+        let what = std.json.object()
+        what.push("text", .Str(text.clone()))
+        let ok = if r.book.find(old.id).is_some() { r.change(old.id, what.finish(), "") } else {
+            // It was deleted meanwhile: these words bring it back.
+            let back = std.json.object()
+            back.push("restore", .Bool(true))
+            back.push("text", .Str(text))
+            r.post_change(old.id, back.finish())
+            true
+        }
+        if !ok { r.writer = old; return }
+        r.offer("Note at ${ink.stamp(old.t)} updated", .Words { id: old.id.clone(), text: old.was.clone() })
+    }
+    if old.resume { r.play() }
+}
+
+/// The pictures came; the note goes on its way.
+pub fn Room.captured(mut r: room.Room, id: str, frame: str, crop: str, more: Vec<room.Taken>) {
+    if r.writer.mode != .Saving || id != r.saving { return }
+    let old = std.mem.replace(mut r.writer, Writer {})
+    let sides = r.sides()
+    let pin: Option<notes.Pin> = if old.pin is .Some(p) { .Some(notes.Pin { at: p.at, what: sides.at(p.at) }) } else { .None }
+    let draft = notes.Draft {
+        id: id.clone(), at: r.now_iso(), t: old.t
+        text: if old.words.trim().is_empty() { r.summary_of(old.feedback, sides.category) } else { old.words.clone() }
+        feedback: old.feedback.clone()
+        pin
+        marks: [m.on(sides) for m in old.marks]
+        source: .Some(notes.Source { path: old.path.clone(), sides, start: r.tape.start, duration: r.tape.duration })
+        playing: old.was_playing, rate: r.tape.rate, muted: r.settings.muted, volume: r.settings.volume
+        canvas: (r.tape.width, r.tape.height), screen: (r.screen_w, r.screen_h), phone: r.phone
+    }
+    let what = std.json.encode(draft.json(r.shots(), if r.film.duration > 0.0 { r.film.duration } else { r.tape.duration }))
+    let parcel = Parcel { id: r.post.name(), film: r.id.clone(), what, at: draft.at.clone(), frame: frame.clone(), crop: crop.clone(), frames: more.clone(), refs: old.refs.clone() }
+    r.send(parcel)
+    if old.resume { r.play() }
+}
+
+/// The words of a note without words.
+priv fn Room.summary_of(r: room.Room, feedback: notes.Feedback, category: str) -> str {
+    let f = feedback.clone()
+    if f.is_reference(category) { f.purpose = "reference"; f.direction = "" } else { f.template = "" }
+    f.summary()
+}

@@ -1,0 +1,566 @@
+/// The room itself: news from its host and acts of a person go in, orders come out.
+namespace room
+
+pub struct Room {
+    /// The folder of the film; empty while no room is open.
+    pub id: str = ""
+    pub film: protocol.Film = protocol.Film { id: "", name: "", ratio: "16:9" }
+    pub videos: Vec<protocol.Video> = []
+    /// The film was read, or why not.
+    pub known: bool = false
+    pub missing: str = ""
+    pub refreshing: bool = false
+    pub tape: room.Tape = room.Tape {}
+    pub book: room.Book = room.Book {}
+    pub post: room.Post = room.Post {}
+    pub writer: room.Writer = room.Writer {}
+    pub pen: ink.Pen = ink.Pen.new()
+    pub list: room.List = room.List {}
+    pub settings: room.Settings = room.Settings {}
+    pub look: room.Look = .Nothing
+    /// Parts of the view that are open, by their names.
+    pub open: Set<str> = Set.new()
+    /// Words that wait in a card, by their place, and the scores beside them.
+    pub words: Map<str, str> = Map.new()
+    pub judging: Map<str, room.Judging> = Map.new()
+    /// Where the place for words is now: `note`, `answer/<id>` or `details/<id>`.
+    pub focus: str = ""
+    pub notices: Vec<room.Notice> = []
+    /// Said for a moment.
+    pub pill: str = ""
+    /// Nothing may be written while the program that keeps it is away.
+    pub can_write: bool = false
+    pub colors: ink.Colors = ink.Colors { draft: "#ce5d97", saved: "#4385be", shade: "rgba(16,15,15,0.82)", words: "#fffcf0", here: "#fffcf0", hollow: "#100f0f" }
+    pub accent: str = "#4385be"
+    /// The advances of the host's letters at one point, from the space to the tilde.
+    pub letters: Vec<f32> = []
+    pub screen_w: f64 = 0.0
+    pub screen_h: f64 = 0.0
+    pub phone: bool = false
+    pub orders: Vec<room.Order> = []
+    slots: Map<str, u32> = Map.new()
+    held: notes.Held = notes.Held.new()
+    saving: str = ""
+    /// The film played before somebody dragged along its time line.
+    scrubbed: bool = false
+    scrubbing: bool = false
+    /// The note that was visited, and where the video stood before.
+    back: Option<room.Visit> = .None
+    /// Drafts the device kept, by their names there, and what it was given last.
+    drafts: Map<str, str> = Map.new()
+    kept: Map<str, str> = Map.new()
+    told: room.Told = room.Told {}
+    now: i64 = 0
+    pill_until: i64 = 0
+    zone_ms: i64 = 0
+    made: u64 = 0
+}
+
+pub fn Room.new() -> room.Room { Room {} }
+
+@derive(Eq)
+priv struct Visit { note: str, path: str, t: f64, to_path: str, to: f64 }
+
+/// The last `Field`.
+@derive(Eq)
+priv struct Told { id: str = "", hint: str = "", text: str = "", open: bool = false }
+
+@derive(Copy, Eq, Show)
+pub enum Tone { Plain, Warning, Bad }
+
+pub struct Notice {
+    pub id: u64
+    pub title: str
+    pub detail: str = ""
+    pub tone: room.Tone = .Plain
+    pub undo: Option<room.Undo> = .None
+    /// 0 when it stays until somebody closes it.
+    until: i64 = 0
+}
+
+pub enum Undo {
+    Draft { writer: room.Writer }
+    Words { id: str, text: str }
+    Picture { at: u64, url: str }
+    Deleted { id: str }
+}
+
+/// Two moments nearer than this are one frame.
+const FRAME: f64 = 1.0 / 60.0
+const PILL_MS: i64 = 2200
+const NOTICE_MS: i64 = 8000
+const MOST_NOTICES: u64 = 2
+
+/// Letters at `size` points; other than plain ones count as a wide letter.
+pub fn Room.width_of(r: room.Room, text: str, size: f64) -> f64 {
+    let sum: f64 = 0.0
+    for c in text.chars() { sum += if c >= 32 && c < 127 && r.letters.len() == 95 { r.letters[(c - 32).to_u64()].to_f64() } else { 0.6 } }
+    sum * size
+}
+
+pub fn Room.is_open(r: room.Room) -> bool { !r.id.is_empty() }
+
+/// The time of the wall where the person is, for dates.
+pub fn Room.local(r: room.Room, at: str) -> str {
+    let ms = notes.moment(at) ?? return ""
+    js.iso(std.time.Timestamp { ns: (ms + r.zone_ms) * 1000000 })
+}
+
+/// Somebody drags along the time line.
+pub fn Room.is_scrubbing(r: room.Room) -> bool { r.scrubbing }
+
+/// Since when a claimed note is being fixed, in milliseconds.
+pub fn Room.worked(r: room.Room, n: notes.Note) -> i64 { std.num.max(r.now - (notes.moment(n.claimed) ?? r.now), 0) }
+
+/// The time on the wall, in milliseconds.
+pub fn Room.now_ms(r: room.Room) -> i64 { r.now }
+
+pub fn Room.now_iso(r: room.Room) -> str { js.iso(std.time.Timestamp { ns: r.now * 1000000 }) }
+
+pub fn Room.shots(r: room.Room) -> Vec<notes.Shot> { [notes.Shot { t: s.t, name: s.name.clone() } for s in r.film.shots] }
+
+/// An id as Lite made them: the time in base 36. The clock here ticks by the second, so the rest is
+/// filled with what no other device has.
+pub fn Room.note_id(mut r: room.Room) -> str {
+    r.made += 1
+    let salt: u64 = 0
+    for i in 0..r.post.seed.len() { salt = (salt * 31 + r.post.seed.byte(i).to_u64()) % 1000 }
+    let n = (r.now / 1000).to_u64() * 1000 + (salt + r.made * 7) % 1000
+    let out = ""
+    while n > 0 { out = "${"0123456789abcdefghijklmnopqrstuvwxyz"[n % 36..n % 36 + 1]}$out"; n /= 36 }
+    out
+}
+
+priv fn Room.say(mut r: room.Room, text: str) {
+    r.pill = text.clone()
+    r.pill_until = r.now + PILL_MS
+}
+
+priv fn Room.tell(mut r: room.Room, title: str, detail: str, tone: room.Tone, move undo: Option<room.Undo>, stays: bool) {
+    r.made += 1
+    r.notices.push(Notice { id: r.made, title: title.clone(), detail: detail.clone(), tone, undo, until: if stays { 0 } else { r.now + NOTICE_MS } })
+    // What holds words nobody has any more is not pushed out.
+    while r.notices.len() > MOST_NOTICES {
+        let i = r.notices.find_index { n => n.until > 0 } ?? break
+        let _ = try r.notices.remove(i)
+    }
+}
+
+pub fn Room.warn(mut r: room.Room, title: str, detail: str) { r.tell(title, detail, .Warning, .None, false) }
+
+pub fn Room.offer(mut r: room.Room, title: str, move undo: room.Undo) { r.tell(title, "", .Plain, .Some(move undo), false) }
+
+pub fn Room.focus_on(mut r: room.Room, place: str) {
+    r.focus = place.clone()
+    r.told.id = ""
+}
+
+/// Opens the room of a film; the one before keeps its drafts.
+pub fn Room.enter(mut r: room.Room, film: str) {
+    if film == r.id { return }
+    r.leave()
+    r.id = film.clone()
+    r.film.name = film.clone()
+    r.refreshing = true
+    if r.drafts.lookup("film/$film/words") is .Some(kept) {
+        for pair in js.json.entries(std.json.Value.parse(kept) ?? .Null) { if pair.1 is .Str(text) { r.words.insert(pair.0.clone(), text.clone()) } }
+    }
+    if r.drafts.lookup("film/$film/note") is .Some(kept) && Writer.read(kept) is .Some(writer) {
+        r.writer = writer
+        if r.drafts.lookup("film/$film/pictures") is .Some(pictures) { r.writer.refs = js.json.strs(std.json.Value.parse(pictures) ?? .Null) }
+        r.focus = "note"
+        // The draft waits where it was written.
+        r.tape.path = r.writer.path.clone()
+        r.tape.t = r.writer.t
+    }
+    r.orders.push(.Read { film: film.clone(), videos: true })
+    r.settle()
+}
+
+pub fn Room.leave(mut r: room.Room) {
+    if r.id.is_empty() { return }
+    r.pause()
+    if !r.tape.path.is_empty() { r.orders.push(.Unload) }
+    // A note whose pictures were being taken is written again when the room opens again.
+    r.keep_drafts()
+    let turn = r.tape.turn + 1
+    r.id = ""
+    r.known = false
+    r.missing = ""
+    r.refreshing = false
+    r.film = protocol.Film { id: "", name: "", ratio: "16:9" }
+    r.videos = []
+    r.tape = Tape { turn }
+    r.book = Book {}
+    r.writer = Writer {}
+    r.pen = ink.Pen.new()
+    r.list = List {}
+    r.look = .Nothing
+    r.open = Set.new()
+    r.words = Map.new()
+    r.judging = Map.new()
+    r.focus = ""
+    r.held = notes.Held.new()
+    r.back = .None
+    r.settle()
+}
+
+/// Reads the film again, its videos and its notes.
+pub fn Room.read(mut r: room.Room) {
+    r.refreshing = true
+    r.orders.push(.Read { film: r.id.clone(), videos: true })
+}
+
+pub fn Room.renew(mut r: room.Room) {
+    r.book.renew(r.id, r.post)
+    r.name_pictures()
+}
+
+pub fn Room.send(mut r: room.Room, parcel: room.Parcel) {
+    r.post.put(parcel, mut r.orders)
+    r.renew()
+    r.post.push_on(r.now, r.can_write, mut r.orders)
+}
+
+pub fn Room.post_change(mut r: room.Room, id: str, what: std.json.Value) {
+    let parcel = Parcel { id: r.post.name(), film: r.id.clone(), note: id.clone(), what: std.json.encode(what), at: r.now_iso() }
+    r.send(parcel)
+}
+
+/// Changes a note here and on the server; `said` once it is done. False when it cannot be.
+pub fn Room.change(mut r: room.Room, id: str, what: std.json.Value, said: str) -> bool {
+    let why = r.book.refusal(id, what, r.now_iso())
+    if !why.is_empty() { r.warn(why, ""); return false }
+    r.post_change(id, what)
+    if !said.is_empty() { r.say(said) }
+    true
+}
+
+priv fn step_of(key: str, value: std.json.Value) -> std.json.Value {
+    let out = std.json.object()
+    out.push(key, value)
+    out.finish()
+}
+
+/// When in the film a note is, for a message.
+priv fn Room.moment_of(r: room.Room, id: str) -> str { ink.stamp(if r.book.find(id) is .Some(i) { r.book.notes[i].t } else { 0.0 }) }
+
+priv fn Room.visit(mut r: room.Room, id: str, t: f64) {
+    if r.writer.mode == .Saving { return }
+    let i = r.book.find(id) ?? return
+    let from = Visit { note: id.clone(), path: r.tape.path.clone(), t: r.tape.t, to_path: r.tape.path.clone(), to: t }
+    let own = r.book.notes[i].video()
+    if !own.is_empty() { from.to_path = own }
+    if from.to_path != r.tape.path && r.writer.is_new() { r.put_aside("Note discarded on video switch") }
+    if !r.go_to(from.to_path, t) {
+        r.warn("Recorded video is unavailable", "Refresh videos and try again.")
+        return
+    }
+    if r.back is .Some(back) && back.note == id && back.to_path == from.path && (from.t - back.to).abs() < FRAME {
+        // A second look at the same note: still back to where it all began.
+        from.path = back.path.clone()
+        from.t = back.t
+    } else if from.path.is_empty() || (from.path == from.to_path && (from.t - t).abs() < FRAME) { return }
+    r.back = .Some(from)
+}
+
+/// Whether there was anywhere to go back to.
+priv fn Room.go_back(mut r: room.Room) -> bool {
+    let .Some(back) = std.mem.replace(mut r.back, .None) else { return false }
+    if !r.go_to(back.path, back.t) { r.warn("Previous video is unavailable", "Refresh videos and try again.") }
+    true
+}
+
+priv fn Room.next(mut r: room.Room, forward: bool) {
+    let best: Option<u64> = .None
+    let edge: Option<u64> = .None
+    for i in 0..r.book.notes.len() {
+        let n: view notes.Note = r.book.notes[i]
+        if n.state == .Done { continue }
+        let beyond = if forward { n.t > r.tape.t + 0.05 } else { n.t < r.tape.t - 0.05 }
+        if beyond && r.is_nearer(best, i, forward) { best = .Some(i) }
+        if r.is_nearer(edge, i, forward) { edge = .Some(i) }
+    }
+    let i = best ?? edge ?? return
+    let (id, t) = (r.book.notes[i].id.clone(), r.book.notes[i].t)
+    r.visit(id, t)
+}
+
+/// Whether note `i` comes before the one found so far on the way.
+priv fn Room.is_nearer(r: room.Room, found: Option<u64>, i: u64, forward: bool) -> bool {
+    let j = found ?? return true
+    let (a, b): (view notes.Note, view notes.Note) = (r.book.notes[i], r.book.notes[j])
+    let order = if a.t == b.t { a.id.cmp(b.id) } else { a.t.cmp(b.t) }
+    order == (if forward { std.Ordering.Less } else { std.Ordering.Greater })
+}
+
+pub fn Room.act(mut r: room.Room, act: room.Act) {
+    if r.id.is_empty() { return }
+    match act {
+        .Pick { path } => { r.look = .Nothing; r.pick(path) }
+        .TogglePlay => if r.tape.playing { r.pause() } else { r.play() }
+        .Step { by } => { r.pause(); r.seek(r.tape.t + by) }
+        .SeekBy { by } => r.seek(r.tape.t + by)
+        .SeekTo { t } => r.seek(t)
+        .Scrub { hand, t } => {
+            r.scrubbing = hand == .Down || hand == .Move
+            if hand == .Down { r.scrubbed = r.tape.playing; r.pause() }
+            if hand == .Down || hand == .Move { r.seek(t); return }
+            if r.scrubbed { r.play() }
+            r.scrubbed = false
+        }
+        .ToStart => r.seek(r.tape.start)
+        .ToEnd => if r.tape.duration > 0.0 { r.seek(r.tape.start + r.tape.duration) }
+        .Mute => { r.settings.muted = !r.settings.muted; r.sound_changed() }
+        .Volume { volume } => {
+            r.settings.muted = volume <= 0.0
+            if volume > 0.0 { r.settings.volume = std.num.min(volume, 1.0) }
+            r.sound_changed()
+        }
+        .Rate { rate } => { r.tape.rate = rate; r.look = .Nothing; r.orders.push(.Rate { rate }) }
+        .Light { light } => r.use_light(light)
+        .Refresh => if !r.refreshing { r.read() }
+
+        .Point { hand, touch, width, height } => {
+            r.point(hand, touch, width, height)
+            if hand == .Move { return }
+        }
+        .NewNote => { r.begin(r.writer.pin.clone(), true) }
+        .Write => if r.writer.mode != .Closed { r.focus_on("note") }
+        .Draw => if r.writer.tool.is_some() { r.writer.tool = .None } else { r.draw(.Pen) }
+        .Tool { kind } => if kind is .Some(k) { r.draw(k) } else { r.writer.tool = .None }
+        .UndoMark => { let _ = r.writer.undo() }
+        .ClearMarks => if r.writer.mode == .New { r.writer.marks = [] }
+        .Feel { feedback } => if r.writer.mode == .New { r.writer.feedback = feedback.clone() }
+        .Key { key } => if r.writer.mode == .New { let _ = r.writer.feedback.press(key, r.sides().category) }
+        .Choose => if r.writer.mode == .New && r.can_write { r.orders.push(.Choose) }
+        .DropPicture { at } => if r.writer.mode == .New && at < r.writer.refs.len() {
+            let url = r.writer.refs[at].clone()
+            let _ = try r.writer.refs.remove(at)
+            r.offer("Reference picture removed", .Picture { at, url })
+        }
+        .Save => r.save()
+        .Close => if r.look != .Nothing { r.look = .Nothing } else if r.focus.starts_with("answer/") || r.focus.starts_with("details/") { r.focus = "" } else if r.writer.tool.is_some() { r.writer.tool = .None } else if r.writer.mode != .Closed { r.cancel() }
+        .Back => if !r.writer.undo() { let _ = r.go_back() }
+
+        .Edit { id } => r.edit(id)
+        .Delete { id } => {
+            let at = r.moment_of(id)
+            r.post_change(id, step_of("remove", .Bool(true)))
+            if r.writer.mode == .Edit && r.writer.id == id { r.writer = Writer {} }
+            r.offer("Note at $at deleted", .Deleted { id: id.clone() })
+        }
+        .Done { id } => { let _ = r.change(id, step_of("done", .Bool(true)), "Note at ${r.moment_of(id)} marked ready to check") }
+        .Reopen { id } => { let _ = r.change(id, step_of("done", .Bool(false)), "Note at ${r.moment_of(id)} moved back to To fix") }
+        .Release { id } => { let _ = r.change(id, step_of("release", .Bool(true)), "Note at ${r.moment_of(id)} moved back to To fix") }
+        .Remember { id, scope } => {
+            let said = match scope { "all" => "Remember for every film", "film" => "Remember for this film", _ => "No longer marked to remember" }
+            let _ = r.change(id, step_of("remember", if scope.is_empty() { .Null } else { .Str(scope.clone()) }), said)
+        }
+        .Answer { id } => r.focus_on("answer/$id")
+        .Details { id } => r.focus_on("details/$id")
+        .SendAnswer { id } => {
+            let words = (r.words.lookup("answer/$id") ?? "").trim().clone()
+            if words.is_empty() { return }
+            if r.change(id, step_of("again", .Str(words)), "Sent back to AI: note at ${r.moment_of(id)}") { r.drop_words("answer/$id") }
+        }
+        .Judge { id, judging } => { r.judging.insert(id.clone(), judging.clone()) }
+        .SendReview { id } => r.send_review(id)
+
+        .Visit { id, t } => { r.look = .Nothing; r.visit(id, t) }
+        .Next { forward } => r.next(forward)
+        .Hold { id, on } => { if on { r.held.hold(id, r.tape.t) } else { r.held.release(id, r.tape.t) } }
+
+        .List { list } => { r.list = list.clone() }
+        .ShowNotes { on } => { r.settings.show_notes = on; r.orders.push(.Settings { settings: r.settings.clone() }) }
+        .ShowReviews { on } => { r.settings.show_reviews = on; r.orders.push(.Settings { settings: r.settings.clone() }) }
+        .NotesWidth { width } => { r.settings.notes_w = width; r.orders.push(.Settings { settings: r.settings.clone() }) }
+        .Toggle { part } => if !r.open.remove(part) { let _ = r.open.insert(part.clone()) }
+        .Look { look } => { r.look = if r.look == look { .Nothing } else { look.clone() }; r.name_pictures() }
+
+        .TakeBack { notice } => r.take_back(notice)
+        .CloseNotice { notice } => r.notices.retain { n => n.id != notice }
+    }
+    r.settle()
+}
+
+priv fn Room.sound_changed(mut r: room.Room) {
+    r.orders.push(.Volume { volume: r.loudness() })
+    r.orders.push(.Settings { settings: r.settings.clone() })
+}
+
+priv fn Room.draw(mut r: room.Room, kind: ink.Kind) {
+    if r.writer.mode == .Closed { r.begin(.None, false) }
+    if r.writer.mode == .New { r.writer.tool = .Some(kind) }
+}
+
+priv fn Room.drop_words(mut r: room.Room, place: str) {
+    let _ = r.words.remove(place)
+    if r.focus == place { r.focus = "" }
+}
+
+priv fn Room.send_review(mut r: room.Room, id: str) {
+    let judging = r.judging.lookup(id) ?? return
+    let i = r.book.find(id) ?? return
+    let fixes: view Vec<notes.Fix> = r.book.notes[i].fixes
+    if judging.rating == 0 || fixes.is_empty() { return }
+    let review = std.json.object()
+    review.push("rating", js.json.of(judging.rating))
+    review.push("fixAt", .Str(fixes[fixes.len() - 1].at.clone()))
+    if !judging.template.is_empty() { review.push("template", .Str(judging.template.clone())) }
+    let words = (r.words.lookup("details/$id") ?? "").trim().clone()
+    if !words.is_empty() { review.push("text", .Str(words)) }
+    let verdict = if judging.rating.to_f64() >= notes.PASS { "Approved" } else { "Sent back to AI" }
+    let said = "$verdict: ${judging.rating}/10 at ${r.moment_of(id)}"
+    if !r.change(id, step_of("review", review.finish()), said) { return }
+    r.drop_words("details/$id")
+    let _ = r.judging.remove(id)
+    if r.look is .Review { .. } { r.look = .Nothing }
+}
+
+priv fn Room.take_back(mut r: room.Room, notice: u64) {
+    let i = r.notices.find_index { n => n.id == notice } ?? return
+    let undo = std.mem.replace(mut r.notices[i].undo, .None) ?? return
+    r.notices.retain { n => n.id != notice }
+    match move undo {
+        .Draft { writer } => r.take_up(writer)
+        .Words { id, text } => { let _ = r.change(id, step_of("text", .Str(text.clone())), "") }
+        .Deleted { id } => r.post_change(id, step_of("restore", .Bool(true)))
+        .Picture { at, url } => if r.writer.mode == .New && r.writer.refs.len() < MOST_PICTURES { let _ = try r.writer.refs.insert(std.num.min(at, r.writer.refs.len()), url.clone()) }
+    }
+}
+
+/// Whether the screen has to change.
+pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
+    match news {
+        .Entered { zone_ms, seed, phone } => { r.zone_ms = zone_ms; r.post.seed = seed.clone(); r.phone = phone }
+        .Settings { settings } => { r.settings = settings.clone() }
+        .Restored { id, draft } => {
+            r.kept.insert(id.clone(), draft.clone())
+            if id.starts_with("post/") { if r.post.restore(draft) { r.renew() } } else { r.drafts.insert(id.clone(), draft.clone()) }
+        }
+        .Film { film, room } => {
+            if film != r.id { return false }
+            r.film = room.film.clone()
+            r.videos = room.videos.clone()
+            r.known = true
+            r.missing = ""
+            r.refreshing = false
+            r.renew_video(room.first)
+        }
+        .Missing { film, why } => {
+            if film != r.id { return false }
+            r.refreshing = false
+            if r.tape.reading_again { r.tape.reading_again = false; r.tape.show = .Broken }
+            if r.known { r.warn("Couldn’t refresh the film", why) } else { r.missing = why.clone() }
+        }
+        .Notes { film, body } => {
+            if film != r.id || !r.book.read(body) { return false }
+            r.renew()
+        }
+        .NotesChanged { film } => {
+            if film == r.id { r.orders.push(.Read { film: film.clone(), videos: false }) }
+            return false
+        }
+        .Prepared { path, version, ready } => r.prepared(path, version, ready)
+        .Sent { id } => {
+            if r.post.sent(id, mut r.orders) is .Some(parcel) {
+                if parcel.film == r.id { r.book.settle(parcel); r.renew() }
+            }
+        }
+        .Unsent { id } => r.post.unsent(id, r.now)
+        .Refused { id, status, why } => {
+            if r.post.refused(id, status, mut r.orders) is .Some(parcel) {
+                let words = parcel.words()
+                let title = if parcel.note.is_empty() { if status == 413 { "Note was too large to upload." } else { "Couldn’t save note." } } else { "Note update wasn’t sent." }
+                let detail = if words.is_empty() { why.clone() } else { "$words\n\n$why" }
+                r.tell(if words.is_empty() { title } else { "$title Copy your text before closing." }, detail, .Bad, .None, !words.is_empty())
+                if parcel.film == r.id {
+                    r.renew()
+                    r.orders.push(.Read { film: r.id.clone(), videos: false })
+                }
+            }
+        }
+        .Shows { turn, width, height, duration } => { if turn != r.tape.turn { return false }; r.shows(width, height, duration) }
+        .Time { turn, t, playing } => {
+            if turn != r.tape.turn || r.tape.show != .Ready { return false }
+            let next = r.tape.start + t
+            let changed = next != r.tape.t || playing != r.tape.playing
+            r.tape.t = next
+            r.tape.playing = playing
+            return changed
+        }
+        .Waiting { turn, waiting } => { if turn != r.tape.turn || waiting == r.tape.waiting { return false }; r.tape.waiting = waiting; return true }
+        .Failed { turn } => { if turn != r.tape.turn { return false }; r.video_failed() }
+        .Captured { id, frame, crop, more } => r.captured(id, frame, crop, more)
+        .Picked { pictures, unread } => {
+            for name in unread { r.tell("Couldn’t read ${if name.is_empty() { "that picture" } else { name.clone() }}", "", .Bad, .None, false) }
+            if r.writer.mode != .New { return true }
+            if r.writer.refs.len() + pictures.len() > MOST_PICTURES { r.warn("$MOST_PICTURES pictures at most on one note", "") }
+            for url in pictures { if r.writer.refs.len() < MOST_PICTURES { r.writer.refs.push(url.clone()) } }
+            r.name_pictures()
+        }
+        .Wrote { id, text } => {
+            if id == "note" { r.writer.words = text.clone() } else if text.is_empty() { let _ = r.words.remove(id) } else { r.words.insert(id.clone(), text.clone()) }
+            if r.told.id == id { r.told.text = text.clone() }
+        }
+        .Pressed { id, key } => { r.pressed(id, key); return true }
+        .NotKept { id } => r.post.not_kept(id, mut r.orders)
+    }
+    r.settle()
+    true
+}
+
+priv fn Room.pressed(mut r: room.Room, id: str, key: str) {
+    if key == "Escape" { r.act(.Close) } else if key != "Enter" { r.act(.Key { key: key.clone() }) } else if id == "note" { r.act(.Save) } else if id.starts_with("answer/") { r.act(.SendAnswer { id: id[7..].clone() }) } else if id.starts_with("details/") { r.act(.SendReview { id: id[8..].clone() }) }
+}
+
+/// Every second, and after the server was heard or lost. Whether the screen has to change.
+pub fn Room.tick(mut r: room.Room, now: i64, can_write: bool) -> bool {
+    r.now = now
+    let changed = can_write != r.can_write
+    r.can_write = can_write
+    let before = r.post.state()
+    r.post.push_on(now, can_write, mut r.orders)
+    if !r.pill.is_empty() && now >= r.pill_until { r.pill = ""; changed = true }
+    let shown = r.notices.len()
+    r.notices.retain { n => n.until == 0 || now < n.until }
+    if changed { r.settle() }
+    // A note that is being fixed shows for how long.
+    changed || shown != r.notices.len() || before != r.post.state() || r.book.notes.any { n => n.state == .Fixing }
+}
+
+/// Gives the device what is not saved, and moves the place for words to where it is wanted.
+pub fn Room.settle(mut r: room.Room) {
+    if r.writer.mode != .Closed && r.focus.is_empty() { r.focus = "note" }
+    if r.writer.mode == .Closed && r.focus == "note" { r.focus = "" }
+    r.keep_drafts()
+    let text = if r.focus == "note" { r.writer.words.clone() } else { r.words.lookup(r.focus) ?? "" }
+    let hint = if r.focus.starts_with("answer/") { "Your answer" } else if r.focus.starts_with("details/") { "What is still wrong?" } else if r.focus.is_empty() { "" } else { "What should change?" }
+    let next = Told { id: r.focus.clone(), hint, text, open: r.can_write && !(r.focus == "note" && r.writer.mode == .Saving) }
+    if next == r.told { return }
+    let keys = if r.focus == "note" && r.writer.mode == .New { "qwertasdfclg0123456789" } else { "" }
+    r.orders.push(.Field {
+        id: next.id.clone(), label: if next.id == "note" { "Note" } else { next.hint.clone() }, hint: next.hint.clone(), text: next.text.clone()
+        fresh: next.id != r.told.id || next.text != r.told.text, focus: next.id != r.told.id && !next.id.is_empty(), keys, open: next.open
+    })
+    r.told = next
+}
+
+priv fn Room.keep_drafts(mut r: room.Room) {
+    if r.id.is_empty() { return }
+    r.keep("note", r.writer.kept())
+    let pictures = if r.writer.is_new() && !r.writer.refs.is_empty() { std.json.encode(r.writer.refs) } else { "" }
+    r.keep("pictures", pictures)
+    let words = std.json.object()
+    for place in r.words.keys_view() { words.push(place, .Str(r.words.lookup(place) ?? "")) }
+    r.keep("words", if r.words.is_empty() { "" } else { std.json.encode(words.finish()) })
+}
+
+priv fn Room.keep(mut r: room.Room, what: str, draft: str) {
+    let id = "film/${r.id}/$what"
+    if (r.kept.lookup(id) ?? "") == draft { return }
+    r.kept.insert(id.clone(), draft.clone())
+    r.drafts.insert(id.clone(), draft.clone())
+    r.orders.push(.Keep { id, draft: draft.clone() })
+}

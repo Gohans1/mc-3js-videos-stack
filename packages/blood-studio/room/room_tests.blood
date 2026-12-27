@@ -1,0 +1,197 @@
+namespace room
+
+priv const FILM: str = "{\"film\":{\"id\":\"cruise\",\"name\":\"Cruise\",\"ratio\":\"9:16\",\"duration\":30},\"first\":\"renders/a.mp4\",\"videos\":[{\"path\":\"renders/a.mp4\",\"category\":\"render\",\"layout\":\"single\",\"size\":10,\"modified_ms\":5},{\"path\":\"renders/b.mp4\",\"category\":\"compare\",\"layout\":\"vstack\",\"size\":11,\"modified_ms\":5,\"start\":4}]}"
+
+priv fn film() -> protocol.Room { std.json.decode<protocol.Room>(FILM) catch { _ => protocol.Room { film: protocol.Film { id: "", name: "", ratio: "" } } } }
+
+/// The orders since the last look.
+priv fn taken(mut r: room.Room) -> Vec<room.Order> { std.mem.replace(mut r.orders, []) }
+
+/// A room whose video shows, with one note that is open and one whose fix waits.
+priv fn ready() -> room.Room {
+    let r = Room {}
+    let _ = r.tick(1000000, true)
+    let _ = r.hear(.Entered { zone_ms: 0, seed: "0123456789abcdef0123456789abcdef", phone: false })
+    r.enter("cruise")
+    let _ = r.hear(.Film { film: "cruise", room: film() })
+    let body = "{\"notes\":[{\"id\":\"a1\",\"at\":\"2026-12-27T00:00:00.000Z\",\"t\":3,\"shot\":0,\"time\":\"\",\"text\":\"darker\",\"done\":false},{\"id\":\"b2\",\"at\":\"2026-12-27T00:00:01.000Z\",\"t\":9,\"shot\":0,\"time\":\"\",\"text\":\"slower\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"slowed\",\"at\":\"2026-12-27T00:01:00.000Z\",\"rating\":7}]}],\"numbers\":{\"a1\":4,\"b2\":5}}"
+    let _ = r.hear(.Notes { film: "cruise", body })
+    let _ = r.hear(.Prepared { path: "renders/a.mp4", version: "10-5", ready: true })
+    let _ = r.hear(.Shows { turn: r.tape.turn, width: 1080.0, height: 1920.0, duration: 30.0 })
+    let _ = taken(mut r)
+    r
+}
+
+/// The one parcel that went out, by its id and body.
+priv fn went(orders: Vec<room.Order>) -> Option<(str, str)> {
+    for order in orders { if order is .Send { id, body, .. } { return .Some((id.clone(), body.clone())) } }
+    .None
+}
+
+priv fn has(orders: Vec<room.Order>, wanted: room.Order) -> bool { orders.any { order => order == wanted } }
+
+test "entering reads the film, prepares its first video and plays the light copy" {
+    let r = Room {}
+    let _ = r.tick(1000, true)
+    r.enter("cruise")
+    assert has(taken(mut r), .Read { film: "cruise", videos: true })
+    let _ = r.hear(.Film { film: "cruise", room: film() })
+    assert r.tape.show == .Preparing
+    assert has(taken(mut r), .Prepare { film: "cruise", path: "renders/a.mp4", version: "10-5" })
+    let _ = r.hear(.Prepared { path: "renders/a.mp4", version: "10-5", ready: true })
+    assert has(taken(mut r), .Load { turn: 1, film: "cruise", path: "renders/a.mp4", version: "10-5", light: true, at: 0.0, rate: 1.0, volume: 1.0 })
+}
+
+test "a video that fails gives way to the whole file, is tried once more, and then says so" {
+    let r = ready()
+    r.act(.TogglePlay)
+    let _ = r.hear(.Time { turn: r.tape.turn, t: 5.0, playing: true })
+    let _ = taken(mut r)
+    let _ = r.hear(.Failed { turn: r.tape.turn })
+    assert !r.tape.light && r.tape.show == .Loading
+    let _ = r.hear(.Failed { turn: r.tape.turn })
+    assert r.tape.reading_again
+    let _ = r.hear(.Film { film: "cruise", room: film() })
+    let _ = r.hear(.Prepared { path: "renders/a.mp4", version: "10-5", ready: false })
+    let _ = taken(mut r)
+    let _ = r.hear(.Shows { turn: r.tape.turn, width: 1080.0, height: 1920.0, duration: 30.0 })
+    assert r.tape.t == 5.0
+    assert has(taken(mut r), .Play)
+    let _ = r.hear(.Failed { turn: r.tape.turn })
+    assert r.tape.show == .Broken
+    // What an earlier file tells means nothing any more.
+    assert !r.hear(.Time { turn: 1, t: 9.0, playing: true })
+}
+
+test "a tap opens a note at its place, and saving sends it once with its pictures" {
+    let r = ready()
+    r.act(.TogglePlay)
+    let _ = r.hear(.Time { turn: r.tape.turn, t: 6.25, playing: true })
+    let touch = ink.Touch { id: 1, x: 50.0, y: 20.0 }
+    r.act(.Point { hand: .Down, touch, width: 100.0, height: 200.0 })
+    r.act(.Point { hand: .Up, touch, width: 100.0, height: 200.0 })
+    assert r.writer.mode == .New && !r.tape.playing && r.focus == "note"
+    let _ = taken(mut r)
+    let _ = r.hear(.Wrote { id: "note", text: " the arm is stiff " })
+    assert taken(mut r).any { order => order is .Keep { id, draft } && id == "film/cruise/note" && !draft.is_empty() }
+    let _ = r.hear(.Pressed { id: "note", key: "Enter" })
+    let orders = taken(mut r)
+    let id = ""
+    for order in orders { if order is .Capture { id: of, width, height, still, middle, .. } {
+        id = of.clone()
+        assert width == 720.0 && height == 1280.0 && still.at == 6.25 && still.items.len() == 2 && middle == [0.5, 0.1]
+    } }
+    assert !id.is_empty()
+    let _ = r.hear(.Captured { id: id.clone(), frame: "data:image/jpeg;base64,/9j/a", crop: "data:image/jpeg;base64,/9j/b", more: [] })
+    assert r.writer.mode == .Closed && r.book.notes.len() == 3
+    assert r.media(r.book.notes[2]).before == "data:image/jpeg;base64,/9j/a"
+    let orders = taken(mut r)
+    let sent = went(orders) ?? ("", "")
+    let note = js.json.get(std.json.Value.parse(sent.1) ?? .Null, "note")
+    assert js.json.text(note, "text") == "the arm is stiff" && js.json.text(js.json.get(note, "pin"), "what") == "Render video"
+    assert has(orders, .Play)
+    assert has(orders, .Keep { id: "film/cruise/note", draft: "" })
+    // Nothing answered: it goes again, the same one, after a while.
+    let _ = r.hear(.Unsent { id: sent.0.clone() })
+    assert r.post.state() == .Again
+    let _ = r.tick(1001000, true)
+    assert went(taken(mut r)).is_none()
+    let _ = r.tick(1004000, true)
+    assert (went(taken(mut r)) ?? ("", "")).0 == sent.0
+    let _ = r.hear(.Sent { id: sent.0.clone() })
+    assert r.post.state() == .Nothing && r.book.notes.len() == 3
+    assert r.media(r.book.notes[2]).before.ends_with("/picture/$id.jpg")
+}
+
+test "while the program is away nothing can be written, and what waits goes when it is back" {
+    let r = ready()
+    let _ = r.tick(1001000, false)
+    r.act(.NewNote)
+    assert r.writer.mode == .Closed
+    let _ = r.tick(1002000, true)
+    r.act(.NewNote)
+    let _ = r.hear(.Wrote { id: "note", text: "x" })
+    let _ = taken(mut r)
+    let _ = r.tick(1003000, false)
+    assert taken(mut r).any { order => order is .Field { open, .. } && !open }
+    r.act(.Save)
+    assert r.writer.mode == .New && r.writer.words == "x"
+}
+
+test "a draft comes back after a reload, with its place and its marks" {
+    let r = ready()
+    r.act(.SeekTo { t: 7.0 })
+    r.act(.Draw)
+    let steps: Vec<(room.Hand, f64)> = [(.Down, 10.0), (.Move, 60.0), (.Up, 60.0)]
+    for step in steps {
+        r.act(.Point { hand: step.0, touch: ink.Touch { id: 1, x: step.1, y: 10.0 }, width: 100.0, height: 200.0 })
+    }
+    assert r.writer.marks.len() == 1
+    let _ = r.hear(.Wrote { id: "note", text: "follow this" })
+    let kept = [order.clone() for order in taken(mut r) if order is .Keep { .. }]
+    let again = Room {}
+    let _ = again.tick(2000000, true)
+    for order in kept { if order is .Keep { id, draft } { let _ = again.hear(.Restored { id: id.clone(), draft: draft.clone() }) } }
+    again.enter("cruise")
+    let _ = again.hear(.Film { film: "cruise", room: film() })
+    assert again.writer.words == "follow this" && again.writer.marks == r.writer.marks && again.writer.t == 7.0
+    assert again.tape.t == 7.0
+}
+
+test "a refused note gives its words back; one that was too large goes with fewer pictures" {
+    let r = ready()
+    r.act(.NewNote)
+    let _ = r.hear(.Wrote { id: "note", text: "words" })
+    r.act(.Save)
+    let id = r.saving.clone()
+    let _ = r.hear(.Captured { id, frame: "f", crop: "c", more: [] })
+    let first = went(taken(mut r)) ?? ("", "")
+    let _ = r.hear(.Refused { id: first.0.clone(), status: 413, why: "too large" })
+    let _ = r.tick(1001000, true)
+    let second = went(taken(mut r)) ?? ("", "")
+    assert second.0 == first.0 && !second.1.contains("\"crop\"") && second.1.contains("\"img\"")
+    let _ = r.hear(.Refused { id: second.0.clone(), status: 400, why: "no" })
+    assert r.book.notes.len() == 2 && r.notices.len() == 1 && r.notices[0].detail.starts_with("words")
+}
+
+test "changes show at once, and a deleted note can come back" {
+    let r = ready()
+    r.act(.Judge { id: "b2", judging: Judging { rating: 9 } })
+    r.act(.SendReview { id: "b2" })
+    assert r.book.notes[1].state == .Done && r.pill == "Approved: 9/10 at 00:09.000"
+    r.act(.Delete { id: "a1" })
+    assert r.book.notes.len() == 1 && r.notices.len() == 1
+    r.act(.TakeBack { notice: r.notices[0].id })
+    assert r.book.notes.len() == 2 && r.notices.is_empty()
+    assert r.post.waiting.len() == 3
+}
+
+test "a note is visited on its video, and there is a way back" {
+    let r = ready()
+    r.act(.SeekTo { t: 1.0 })
+    r.act(.Next { forward: true })
+    assert r.tape.t == 3.0
+    r.act(.Next { forward: true })
+    assert r.tape.t == 9.0
+    r.act(.Next { forward: true })
+    assert r.tape.t == 3.0
+    r.act(.Back)
+    assert r.tape.t == 9.0
+}
+
+test "another video puts a note aside, and it can be taken up again" {
+    let r = ready()
+    r.act(.NewNote)
+    let _ = r.hear(.Wrote { id: "note", text: "keep me" })
+    r.act(.Pick { path: "renders/b.mp4" })
+    assert r.writer.mode == .Closed && r.tape.path == "renders/b.mp4" && r.tape.t == 4.0
+    r.act(.TakeBack { notice: r.notices[0].id })
+    assert r.writer.words == "keep me" && r.tape.path == "renders/a.mp4"
+}
+
+test "the video of a moment is the one the film means" {
+    assert in_video(5.0, 4.0, 10.0) == (1.0, true)
+    assert in_video(3.0, 4.0, 10.0) == (0.0, false)
+    assert in_video(15.0, 4.0, 10.0) == (9.99, false)
+    assert in_video(5.0, 4.0, 0.0) == (1.0, true)
+}
