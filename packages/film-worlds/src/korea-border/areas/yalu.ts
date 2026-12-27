@@ -105,7 +105,7 @@ export const YALU_EXTRAS: readonly Extra[] = [
   // boatman on the moored tour boat
   { role: "boatman", at: [-50, -1.3, 31.6], yaw: Math.PI / 2, act: "stand", cues: [{ t: 0, at: [-50, -1.3, 31.6], yaw: Math.PI / 2, act: "stand" }, { t: 7, at: [-50, -1.3, 31.6], yaw: Math.PI / 2, act: "reach" }, { t: 12, at: [-50, -1.3, 31.6], yaw: Math.PI / 2, act: "stand" }] },
   // KPA guards on the far bank
-  { role: "kpaSoldier", at: [-8, 0, -82.4], yaw: 0, act: "stand" },
+  { role: "kpaSoldier", at: [-12.5, 0, -91.0], yaw: 0, act: "stand" },
   { role: "kpaSoldierTwo", at: [-22.8, 0, -103.4], yaw: 0.3, act: "stand" },
   // a North Korean villager walking the riverside road
   { role: "northVillager", at: [30, 0, -86.5], yaw: Math.PI / 2, act: "walk", cues: [{ t: 0, at: [30, 0, -86.5], yaw: Math.PI / 2, act: "walk" }, { t: 24.5, at: [52, 0, -86.5], yaw: Math.PI / 2, act: "stand" }] },

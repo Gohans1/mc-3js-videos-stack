@@ -813,19 +813,21 @@ function friendshipApproachNK(k: Kit) {
   const slope = 0.4;
   const rx = -Math.atan(slope);
   const len = Math.hypot(20, 8);
-  // ramp deck from z=-80 (y=8) down to z=-100 (y=0) on the North Korean bank
-  k.box("concrete#8a8882", 8.4, 0.5, len, x, 3.75, -90, { rx, bevel: 0.02 });
-  k.box("asphalt#3d3f42", 7.4, 0.08, len, x, 4.04, -90, { rx, bevel: 0 });
+  // ramp deck from z=-80 (asphalt top y=8.00, flush with the bridge deck) down to z=-100 (y=0)
+  const base = 3.42;
+  const surf = base + 0.58;
+  k.box("concrete#8a8882", 8.4, 0.5, len, x, base, -90, { rx, bevel: 0.02 });
+  k.box("asphalt#3d3f42", 7.4, 0.08, len, x, base + 0.5, -90, { rx, bevel: 0 });
   for (const s of [-1, 1]) {
-    k.box("concrete#9a958a", 0.36, 1.0, len, x + s * 4.1, 4.42, -90, { rx, bevel: 0.03 });
-    k.box("paint#d8d8d0", 0.1, 0.012, len, x + s * 3.4, 4.1, -90, { rx, bevel: 0 });
+    k.box("concrete#9a958a", 0.36, 1.0, len, x + s * 4.1, base + 0.5, -90, { rx, bevel: 0.03 });
+    k.box("paint#d8d8d0", 0.1, 0.012, len, x + s * 3.4, surf, -90, { rx, bevel: 0 });
   }
   for (let z = -84; z >= -96; z -= 4) {
-    const top = 4.0 + (z + 90) * slope - 0.25;
+    const top = base + (z + 90) * slope;
     for (const s of [-1, 1]) k.box("concrete#8a867c", 0.75, top, 0.75, x + s * 2.9, 0, z, { bevel: 0.03 });
     k.box("concrete#8a867c", 6.6, 0.45, 0.7, x, top - 0.45, z, { bevel: 0.03 });
   }
-  k.box("asphalt#3d3f42", 7.4, 0.2, 1.6, x, -0.12, -100.4, { bevel: 0 });
+  k.box("asphalt#3d3f42", 7.4, 0.2, 1.6, x, -0.2, -100.4, { bevel: 0 });
 }
 
 function friendshipApproach(k: Kit) {
@@ -833,21 +835,23 @@ function friendshipApproach(k: Kit) {
   const slope = 0.3925;
   const rx = Math.atan(slope);
   const len = Math.hypot(20, 7.85);
-  // ramp deck from z=60 (y~0.1) up to z=40 (y=8)
-  k.box("concrete#8a8882", 8.4, 0.5, len, x, 3.75, 50, { rx, bevel: 0.02 });
-  k.box("asphalt#3d3f42", 7.4, 0.08, len, x, 4.04, 50, { rx, bevel: 0 });
+  // ramp deck from z=60 (y=0.15) up to z=40 (asphalt top y=8.00, flush with the bridge deck)
+  const base = 3.495;
+  const surf = base + 0.58;
+  k.box("concrete#8a8882", 8.4, 0.5, len, x, base, 50, { rx, bevel: 0.02 });
+  k.box("asphalt#3d3f42", 7.4, 0.08, len, x, base + 0.5, 50, { rx, bevel: 0 });
   for (const s of [-1, 1]) {
-    k.box("concrete#9a958a", 0.36, 1.0, len, x + s * 4.1, 4.42, 50, { rx, bevel: 0.03 });
-    k.box("paint#d8d8d0", 0.1, 0.012, len, x + s * 3.4, 4.1, 50, { rx, bevel: 0 });
+    k.box("concrete#9a958a", 0.36, 1.0, len, x + s * 4.1, base + 0.5, 50, { rx, bevel: 0.03 });
+    k.box("paint#d8d8d0", 0.1, 0.012, len, x + s * 3.4, surf, 50, { rx, bevel: 0 });
   }
-  k.box("asphalt#3d3f42", 7.4, 0.3, 1.4, x, -0.12, 60.2, { bevel: 0 });
-  for (let z = 58; z >= 42; z -= 4) {
-    const top = 4.0 + (50 - z) * slope - 0.25;
+  k.box("asphalt#3d3f42", 7.4, 0.27, 1.4, x, -0.12, 60.2, { bevel: 0 });
+  for (let z = 56; z >= 42; z -= 4) {
+    const top = base + (50 - z) * slope;
     for (const s of [-1, 1]) k.box("concrete#8a867c", 0.75, top, 0.75, x + s * 2.9, 0, z, { bevel: 0.03 });
     k.box("concrete#8a867c", 6.6, 0.45, 0.7, x, top - 0.45, z, { bevel: 0.03 });
   }
-  // gate on the ramp top (z=41.5, deck y~7.4)
-  const gy = 7.35;
+  // gate on the ramp top (z=41.5)
+  const gy = surf + (50 - 41.5) * slope;
   for (const s of [-1, 1]) {
     const px = x + s * 4.2;
     k.box("concrete#9a958a", 1.15, 0.4, 1.15, px, gy, 41.5, { bevel: 0.04 });
@@ -859,7 +863,7 @@ function friendshipApproach(k: Kit) {
   k.print(FRIENDSHIP_KEY, 4.8, 0.95, x, gy + 4.68, 41.73);
   k.print(FRIENDSHIP_KEY, 4.8, 0.95, x, gy + 4.68, 41.27, { ry: Math.PI });
   // boom barrier on the ramp
-  const by = 4.0 + (50 - 43.2) * slope;
+  const by = surf + (50 - 43.2) * slope;
   k.box("steel#7a8084", 0.35, 1.05, 0.35, x - 3.0, by, 43.2, { bevel: 0.02 });
   k.box("paint#d8d4c8", 6.0, 0.12, 0.12, x, by + 0.95, 43.2, { bevel: 0.02 });
   for (let i = 0; i < 4; i++) k.box("paint#b3201c", 0.55, 0.13, 0.13, x - 2.2 + i * 1.45, by + 0.95, 43.2, { bevel: 0.02 });
@@ -1255,13 +1259,13 @@ export function sinuiju(k: Kit) {
   // propaganda boards on roofs: posts stand on the roof inside the parapet, board sits on the parapet
   for (const [px, pz, key, w, h, top] of [[44, -93.4, "print_propaganda", 6, 0.9, 9.75], [-100, -93.4, "print_propaganda2", 5, 0.8, 15.75]] as const) {
     const roofY = top - 0.55;
-    for (const s of [-1, 1]) k.box("steel#5a6064", 0.14, h + 1.05, 0.14, px + s * (w / 2 - 0.4), roofY, pz - 0.3, { bevel: 0.01 });
+    for (const s of [-1, 1]) k.box("steel#5a6064", 0.14, h + 1.05, 0.14, px + s * (w / 2 - 0.4), roofY, pz - 0.2, { bevel: 0.01 });
     k.box("paint#8a1c18", w + 0.2, h + 0.2, 0.16, px, top + 0.3, pz - 0.05, { bevel: 0.02 });
     k.print(key, w, h, px, top + 0.3 + h / 2, pz + 0.04);
   }
   // guard towers + bridgehead post
-  guardTower(k, -8, -84.6, 0, { height: 8.5 });
-  guardTower(k, 72, -85.2, 0, { height: 7.5 });
+  guardTower(k, -12.5, -94.2, 0, { height: 8.5 });
+  guardTower(k, 72, -93.8, 0, { height: 7.5 });
   // NK bridgehead gate + booth at the foot of the ramp (z=-101)
   for (const s of [-1, 1]) {
     const px = -20 + s * 5.6;
@@ -1290,10 +1294,17 @@ export function sinuiju(k: Kit) {
   k.at(38, YALU.waterY, -74.6, -0.15, () => boat(k, 0, 0, 0, { length: 5.4, colour: "paint#6a5a4a", motor: false }));
   // reeds along the bank
   for (let i = 0; i < 8; i++) reeds(k, 100 + i * 14, edge + 0.4, 0, 9, 1.6, 26, 300 + i);
-  // a few dark trees between the blocks
+  // a few dark trees between the blocks (skipping the infill houses)
   for (let i = 0; i < 12; i++) {
     const tx = -200 + i * 36 + ((i * 13) % 11);
+    if (Math.abs(tx + 124) < 8 || Math.abs(tx - 118) < 9 || Math.abs(tx - 168) < 8 || Math.abs(tx + 76) < 7) continue;
     tree(k, tx, -113.5, 0, 0.8 + ((i * 5) % 4) * 0.06, 500 + i, { pit: false, dark: true });
+  }
+  // dark tree line at the foot of the hills
+  for (let i = 0; i < 26; i++) {
+    const tx = -300 + i * 24 + ((i * 7) % 9);
+    if (Math.abs(tx + 20) < 10) continue;
+    tree(k, tx, -197 - ((i * 5) % 7), 0, 1.25 + ((i * 3) % 5) * 0.08, 700 + i, { pit: false, dark: true });
   }
 }
 
@@ -1336,8 +1347,8 @@ function ridge(k: Kit, mat: string, x0: number, x1: number, zNear: number, zFar:
 
 export function hills(k: Kit) {
   // main ridge starts at z=-200 with its foot below the town ground; side ridges start at the bank edge x=+-330 with their foot under the water
-  ridge(k, "grass#44524a", -480, 480, -200, -320, -1, 46, 71, 64, 6);
-  ridge(k, "grass#4e5c54", -580, 580, -300, -440, -2, 92, 72, 56, 5);
-  k.at(330, 0, -30, -Math.PI / 2, () => ridge(k, "grass#46544c", -330, 330, 0, -200, -4, 62, 73, 52, 5));
-  k.at(-330, 0, -30, Math.PI / 2, () => ridge(k, "grass#46544c", -330, 330, 0, -200, -4, 58, 74, 52, 5));
+  ridge(k, "grass#36423a", -480, 480, -200, -320, -1, 46, 71, 64, 6);
+  ridge(k, "grass#3f4c45", -580, 580, -300, -440, -2, 92, 72, 56, 5);
+  k.at(330, 0, -30, -Math.PI / 2, () => ridge(k, "grass#38443c", -330, 330, 0, -200, -4, 62, 73, 52, 5));
+  k.at(-330, 0, -30, Math.PI / 2, () => ridge(k, "grass#38443c", -330, 330, 0, -200, -4, 58, 74, 52, 5));
 }
