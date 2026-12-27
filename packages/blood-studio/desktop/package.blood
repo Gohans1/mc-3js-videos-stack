@@ -1,25 +1,28 @@
 /// The native Windows front end: `pkg/ui` (Direct3D 12 + DirectWrite) over the shared `app` core,
-/// with WebView2 children for the three.js and video panes, and sounds by `studio_sound`.
+/// with a WebView2 child for the three.js and video panes, an edit control for notes, and sounds by `studio_sound`.
 Package {
     name: "desktop"
     entry: "desktop.main"
     deps: [
         Dep { name: "protocol", source: .Path { path: "../protocol" } },
         Dep { name: "app", source: .Path { path: "../app" } },
+        Dep { name: "room", source: .Path { path: "../room" } },
+        Dep { name: "js", source: .Path { path: "../../../blood/lib/js" } },
         Dep { name: "alive", source: .Path { path: "../../../blood/lib/alive" } },
         Dep { name: "studio_sound", source: .Path { path: "../sound" }, allow_ffi: true },
         Dep { name: "ui.tokens", source: .Blood },
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
         Dep { name: "ui.app", source: .Blood, allow_ffi: true },
+        Dep { name: "ui.desktop", source: .Blood, allow_ffi: true },
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
         Dep { name: "image", source: .Blood },
     ]
     ffi: Ffi {
         symbols: ["bsd_*"]
         windows: Link {
-            c_sources: ["native/host.c"]
+            c_sources: ["native/host.c", "native/field.c"]
             c_flags: ["-std=c23", "-DUNICODE", "-D_UNICODE", "-DNOMINMAX", "-DWIN32_LEAN_AND_MEAN"]
-            libs: ["WebView2LoaderStatic", "comctl32", "user32", "ole32", "oleaut32", "advapi32", "shell32", "shlwapi", "version"]
+            libs: ["WebView2LoaderStatic", "comctl32", "user32", "gdi32", "ole32", "oleaut32", "advapi32", "shell32", "shlwapi", "version"]
         }
     }
 }

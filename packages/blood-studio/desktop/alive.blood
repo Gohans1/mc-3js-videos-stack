@@ -81,41 +81,44 @@ priv fn Drafts.file(d: desktop.Drafts, id: str) -> str {
     std.path.join(d.dir, "$name.json")
 }
 
-pub fn Drafts.keep(d: desktop.Drafts, id: str, draft: str) needs { std.sys.Fs, std.sys.Stdio } {
+/// Whether it is kept.
+pub fn Drafts.keep(d: desktop.Drafts, id: str, draft: str) -> bool needs { std.sys.Fs, std.sys.Stdio } {
     let file = d.file(id)
     try {
         if draft.is_empty() {
             if std.sys.Fs.exists(file)? { std.sys.Fs.remove(file)? }
-            return
+            return true
         }
         std.sys.Fs.make_dir_all(d.dir)?
         std.sys.Fs.write_atomic(file, std.bytes.of_str(draft))?
+        true
     } catch {
-        std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("cannot keep a draft in $file: $kind")
+        std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("cannot keep a draft in $file: $kind"); false }
     }
 }
 
-pub fn Drafts.restore(d: desktop.Drafts, mut model: app.Model) needs { std.sys.Fs, std.sys.Stdio } {
+/// Every draft that is kept.
+pub fn Drafts.all(d: desktop.Drafts) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } {
+    let found: Vec<str> = []
     try {
-        if !std.sys.Fs.exists(d.dir)? { return }
+        if !std.sys.Fs.exists(d.dir)? { return found }
         for entry in std.sys.Fs.list(d.dir)? {
-            if entry.name.ends_with(".json") { app.receive(mut model, .Restored { draft: std.sys.Fs.read_text(std.path.join(d.dir, entry.name))? }) }
+            if entry.name.ends_with(".json") { found.push(std.sys.Fs.read_text(std.path.join(d.dir, entry.name))?) }
         }
     } catch {
         std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("cannot read the drafts of before: $kind")
         std.Malformed { .. } => std.sys.Stdio.eprintln("a draft of before is not text")
     }
+    found
 }
 
 test "a draft is there after a restart, and gone once it is saved" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         let drafts = Drafts { dir: "data/drafts" }
-        let model = app.Model.native()
-        drafts.restore(mut model)
-        drafts.keep("prop:a/b", "{\"id\":\"prop:a/b\",\"text\":\"words\",\"base\":\"\"}")
-        drafts.restore(mut model)
-        assert model.desk.text("prop:a/b") == .Some("words")
-        drafts.keep("prop:a/b", "")
+        assert drafts.all().is_empty()
+        assert drafts.keep("prop:a/b", "words")
+        assert drafts.all() == ["words"]
+        assert drafts.keep("prop:a/b", "")
         assert std.sys.Fs.list("data/drafts")?.is_empty()
     }
 }

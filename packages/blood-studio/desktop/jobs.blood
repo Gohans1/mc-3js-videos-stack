@@ -14,6 +14,19 @@ pub enum Job {
     Wave { uid: str, file: str }
     /// Make a wav in `dir` of a sound that Windows does not read; the `turn`th of this window.
     Convert { uid: str, file: str, dir: str, turn: u64 }
+    LoadFilms
+    SetFolder { path: str, remove: bool }
+    Download { address: str, name: str, dir: str }
+    /// `turn` tells an answer from that to an older question.
+    ReadRoom { film: str, turn: u64 }
+    ReadNotes { film: str, turn: u64 }
+    Prepare { film: str, path: str, version: str }
+    Send { id: str, film: str, note: str, body: str }
+    /// Pictures for a note: files, or the bytes of one.
+    TakeFiles { paths: Vec<str> }
+    TakePicture { bytes: Vec<u8> }
+    /// The picture of a note, as large as fits into `w` by `h` pixels.
+    Shot { slot: u32, address: str, w: u32, h: u32 }
 }
 
 pub enum Reply {
@@ -21,6 +34,11 @@ pub enum Reply {
     Picture { name: str, w: u32, h: u32, rgba: Vec<u8>, decode_us: u64 }
     PictureFailed { name: str }
     Converted { uid: str, wav: Option<str> }
+    /// A file is among the downloads, or why it is not.
+    Stored { file: Result<str, desktop.NotStored> }
+    Room { turn: u64, news: room.News }
+    Notes { turn: u64, news: room.News }
+    Shot { slot: u32, address: str, asked: (u32, u32), picture: image.Image }
     /// A `viewer/src/messages.ts` command that shows `uid`.
     Show { uid: str, command: str }
 }
@@ -61,6 +79,12 @@ test "each refusal of a note is told apart" {
 priv struct Marked {
     uid: str
     mine: protocol.Mine
+}
+
+/// The data of the `notes` event.
+@derive(std.Json)
+priv struct NotesChanged {
+    film: str
 }
 
 /// The data of the `hello` and `catalog` events.
@@ -114,7 +138,7 @@ priv fn show_command(detail: protocol.Detail) -> str {
 }
 
 pub fn work(base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
-    needs { http.Client, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, desktop.Waker, studio_sound.Reader }
+    needs { http.Client, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, desktop.Waker, studio_sound.Reader }
 {
     loop {
         let job = try { jobs.recv()? } catch { std.sync.ChannelClosed {} => break }
@@ -183,6 +207,22 @@ pub fn work(base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, replies: 
                 let wav = converted(file, dir, turn)
                 post(replies, .Converted { uid, wav })
             }
+            .LoadFilms => tell(replies, read_films(base))
+            .SetFolder { path, remove } => tell(replies, set_folder(base, path, remove))
+            .Download { address, name, dir } => post(replies, .Stored { file: try download(base, address, name, dir) })
+            .ReadRoom { film, turn } => post(replies, .Room { turn, news: read_room(base, film) })
+            .ReadNotes { film, turn } => post(replies, .Notes { turn, news: read_notes(base, film) })
+            .Prepare { film, path, version } => tell(replies, .Film { news: prepare(base, film, path, version) })
+            .Send { id, film, note, body } => {
+                let news = send_note(base, id, film, note, body)
+                if news is .Unsent { .. } { tell(replies, .Woke { now: wall_ms(zone) }) }
+                tell(replies, .Film { news })
+            }
+            .TakeFiles { paths } => tell(replies, .Film { news: picked_files(paths) })
+            .TakePicture { bytes } => tell(replies, .Film { news: picked_bytes(bytes) })
+            .Shot { slot, address, w, h } => {
+                if shot(base, address, w, h) is .Some(picture) { post(replies, .Shot { slot, address, asked: (w, h), picture }) }
+            }
         }
     }
 }
@@ -211,6 +251,11 @@ priv fn read_events(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std
                         let _ = jobs.try_send(.Index)
                     }
                 }
+                "notes" => {
+                    let changed = std.json.decode<NotesChanged>(event.data)?
+                    tell(replies, .Film { news: .NotesChanged { film: changed.film.clone() } })
+                }
+                "films" => tell(replies, .FilmsMoved)
                 _ => {}
             }
         } catch {
