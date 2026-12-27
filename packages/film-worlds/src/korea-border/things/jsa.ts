@@ -452,7 +452,7 @@ export function freedomHouse(k: Kit) {
   k.box(roofA, lenS, 0.32, 1.1, -12.0, yUm - 0.16, ZC, { rz: aS, bevel: 0.04 });
   k.box(roofB, 19.8, 0.42, 0.72, 0, yU1 - 0.04, ZC, { bevel: 0.1 });
   for (const s of [-1, 1]) {
-    k.box(roofB, 0.55, 0.62, 0.86, s * 9.95, yU1 + 0.02, ZC, { bevel: 0.1 });
+    k.box(roofB, 0.55, 0.62, 0.86, s * 9.86, yU1 + 0.02, ZC, { bevel: 0.1 });
     k.box(roofB, 0.3, 0.42, 0.3, s * 10.2, yU1 + 0.5, ZC, { bevel: 0.06 });
   }
   for (const x of [-8, 8]) {

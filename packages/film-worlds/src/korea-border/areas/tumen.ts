@@ -1,273 +1,214 @@
-import { mulberry32 } from "film-stage/random";
+import { fbm, mulberry32, noise2 } from "film-stage/random";
 import * as THREE from "three";
 
 import { type Area, type AreaSpec, type BuildOptions, Stage } from "../area";
+import { land, lightOf } from "../land";
 import { ATMOSPHERE } from "../lighting";
-import { car } from "../models";
 import type { Extra } from "../people";
-import { barbedWireFence, chainLinkFence, flagpole, guardTower, jerseyBarrier, signPost, woodenWatchtower } from "../things/shared";
-import {
-  boomGate,
-  borderMarker,
-  chinaBooth,
-  conifer,
-  cornPlant,
-  createTumenWater,
-  cutFenceGap,
-  gateLeaf,
-  gravelBar,
-  heightfield,
-  mistCards,
-  nkHouse,
-  northY,
-  onggi,
-  pathRibbon,
-  poleLine,
-  PRINT_TUMEN_SLOGAN,
-  reedPatch,
-  riverY,
-  sloganBoard,
-  southY,
-  woodStack,
-  yardFence,
-  type WaterLook,
-} from "../things/tumen";
+import { bays, fence, type Path, stations } from "../things/fence";
+import { bunker, drum, flagpole, kpaPost, lightPole, stakeSign, utilityPole, wire, woodenTower } from "../things/posts";
+import { cameraPole, cornGeometry, cropsAt, fenceAt, HOMES, north, northFenceAt, northHouse, northRoadAt, registerTumenPrints, riverAt, roadAt, shoreAt, TUMEN, tumenHeight, woodpile } from "../things/tumen";
+import { river } from "../water";
+import { meadow, type Mix, thicket, woods } from "../woods";
+
+const smooth = THREE.MathUtils.smoothstep;
 
 export const TUMEN_SPEC: AreaSpec = {
   name: "tumen",
-  room: { min: [-170, 0, -180], max: [170, 60, 120] },
-  eye: [0, 1.7, 30],
+  room: { min: [-200, -10, -190], max: [200, 60, 90] },
+  eye: [0, 1.7, 26],
   near: 0.1,
-  far: 7000,
+  far: 9000,
   exposure: ATMOSPHERE.tumen.exposure,
-  live: { centre: [0, 0, -10], radius: 170 },
+  live: { centre: [0, 0, -35], radius: 135 },
   outside: ATMOSPHERE.tumen.outside,
 };
 
-const CORN_H = [2.05, 2.3, 2.55] as const;
+const FOCUS = [[0, 28], [-16, 20], [-2, 8], [8, -40], [0, -62], [-12, -96]] as const;
 
-const WATER_LOOK: Record<"day" | "sunset" | "night", WaterLook & { mist: string }> = {
-  day: { sunDir: [0, 1, 0], sunColour: [2.2, 1.75, 1.3], horizon: "#8f8676", zenith: "#5a6b80", shallow: "#5a5a48", deep: "#2e3a36", foam: "#e9e4d6", mist: "#f2e6d8" },
-  sunset: { sunDir: [0, 1, 0], sunColour: [2.6, 1.5, 0.8], horizon: "#a8734e", zenith: "#4e5370", shallow: "#4a4234", deep: "#20282a", foam: "#e6d2bc", mist: "#f0c8a8" },
-  night: { sunDir: [0, 1, 0], sunColour: [0, 0, 0], horizon: "#141b26", zenith: "#080c14", shallow: "#0e1418", deep: "#060a0c", foam: "#2a3238", mist: "#1a2028" },
+const line = (z: (x: number) => number, from: number, to: number, step = 8): Path => {
+  const out: [number, number][] = [];
+  for (let x = from; from < to ? x <= to : x >= to; x += from < to ? step : -step) out.push([x, z(x)]);
+  return out;
 };
 
-function cornField(stage: Stage, x0: number, x1: number, z0: number, z1: number, rowGap: number, plantGap: number, seed: number) {
-  const rnd = mulberry32(seed);
-  const places: [number, number, number, number][][] = [[], [], []];
-  let row = 0;
-  for (let z = z0 + rowGap * 0.5; z < z1; z += rowGap, row++) {
-    for (let x = x0 + plantGap * 0.5 + (row % 2) * plantGap * 0.18; x < x1; x += plantGap) {
-      const v = Math.floor(rnd() * 3);
-      places[v]!.push([x + (rnd() - 0.5) * 0.09, 0, z + (rnd() - 0.5) * 0.09, rnd() * Math.PI * 2]);
-    }
+const inlandAt = (x: number, z: number) => shoreAt(x, z) - 18;
+const onRoad = (x: number, z: number) => Math.max(1 - smooth(Math.abs(z - roadAt(x)), 3.2, 5), north(x, z) ? 1 - smooth(Math.abs(z - northRoadAt(x)), 1.4, 2.6) : 0);
+const home = (x: number, z: number, reach: number) => HOMES.some((h) => Math.abs(h.x - x) < reach && Math.abs(h.z - z) < reach * 0.8);
+
+const slopesAt = (x: number, z: number) => fbm(x * 0.006 + 2, z * 0.006, 3, 78) + 0.16 * smooth(tumenHeight(x, z), 40, 170);
+
+function treesAt(x: number, z: number) {
+  const shore = shoreAt(x, z);
+  if (shore < 3) return 0;
+  const clump = fbm(x * 0.024, z * 0.024, 3, 71);
+  if (!north(x, z)) {
+    const forest = smooth(z, 58, 66) * (0.7 + 0.3 * smooth(clump, 0.35, 0.5));
+    const bank = z < fenceAt(x) - 2 ? 0.3 * smooth(clump, 0.5, 0.62) : 0;
+    return Math.max(forest, bank);
   }
-  for (let v = 0; v < 3; v++) stage.repeat(`Corn ${seed}-${v}`, (k) => cornPlant(k, CORN_H[v]!, seed * 7 + v), places[v]!);
+  const inland = inlandAt(x, z);
+  const fringe = inland < 1 ? 0.42 * smooth(clump, 0.46, 0.58) : 0;
+  const crops = cropsAt(x, z)[0];
+  const village = inland > 3 && inland < 140 && !home(x, z, 6.5) ? 0.09 : 0;
+  const slopes = smooth(inland, 120, 200) * smooth(slopesAt(x, z), 0.42, 0.54);
+  const brush = 0.42 * smooth(inland, 100, 170) * smooth(noise2(x * 0.021, z * 0.021, 79), 0.3, 0.6);
+  return Math.max(fringe, village, slopes * 0.95, brush) * (1 - onRoad(x, z)) * (1 - crops);
 }
 
-function guardHut(k: Stage["kit"], x: number, y: number, z: number, ry: number) {
-  k.at(x, y, z, ry, () => {
-    k.box("concrete#8a857c", 3.6, 0.4, 3.0, 0, -0.3, 0, { bevel: 0.02 });
-    k.box("block#8f8b82", 3.2, 2.5, 2.6, 0, 0.1, 0, { bevel: 0.03 });
-    k.box("concrete#8f8a80", 3.7, 0.16, 3.1, 0, 2.6, 0, { bevel: 0.03 });
-    k.box("roofTile#44464a", 3.9, 0.1, 3.3, 0, 2.76, 0, { bevel: 0.02 });
-    k.box("timber#4a3a2c", 0.95, 1.95, 0.07, -0.6, 0.1, 1.32, { bevel: 0.012 });
-    k.box("paint#cfc9b8", 1.0, 0.8, 0.07, 0.7, 1.35, 1.32, { bevel: 0.012 });
-    k.box("glassDark#26303a", 0.84, 0.64, 0.05, 0.7, 1.43, 1.34, { bevel: 0.006 });
-    k.cyl("rust#6a5a4a", 0.07, 1.3, 1.1, 2.7, -0.7, { sides: 8 });
+function mixAt(x: number, z: number): Mix {
+  if (north(x, z)) {
+    const inland = inlandAt(x, z);
+    if (inland < 1) return { thicket: 4, scrub: 3, alder: 1 };
+    if (inland < 140) return { locust: 3, ash: 2, alder: 2, scrub: 1 };
+    const larch = smooth(noise2(x / 170, z / 170, 41), 0.4, 0.6);
+    const wooded = smooth(slopesAt(x, z), 0.4, 0.55);
+    return { fir: 2.2 * larch * wooded, firYoung: 2.6 * larch * wooded, firThin: 2 * larch * wooded, ash: 1.6 * wooded * (1 - larch), locust: 1.2 * wooded, oak: 2.4 * wooded, scrub: 4 - 3 * wooded, thicket: 3 - 1.6 * wooded, alder: 0.6 };
+  }
+  if (z < 40) return { thicket: 3, scrub: 3, alder: 1.2, locust: 0.6 };
+  const pines = smooth(noise2(x / 95, z / 95, 37), 0.5, 0.68);
+  return { ash: 3 * (1 - pines), locust: 3 * (1 - pines), oak: 2.4, alder: 1.6, thicket: 1.2, zelkova: 0.3, pine: 2.5 * pines, firYoung: 2 * pines, pineTall: 1.6 * pines };
+}
+
+function soilAt(x: number, z: number) {
+  const shore = shoreAt(x, z);
+  const patch = fbm(x * 0.08, z * 0.08, 3, 19);
+  const trees = treesAt(x, z);
+  const beach = 1 - smooth(shore, 3.5, 8 + 3 * patch);
+  const southRoad = 1 - smooth(Math.abs(z - roadAt(x)), 3, 4.6);
+  const track = north(x, z) ? 1 - smooth(Math.abs(z - northRoadAt(x)), 1.3, 2.7) : 0;
+  const crops = cropsAt(x, z)[0];
+  const yards = home(x, z, 7) ? 1 : 0;
+  const land = (1 - beach) * (1 - southRoad) * (1 - track);
+  const scar = north(x, z) ? smooth(inlandAt(x, z), 90, 150) * smooth(noise2(x / 47 + 8, z / 80, 90), 0.66, 0.8) * (1 - trees) : 0;
+  return {
+    pebbles: beach * (0.6 + 1.6 * smooth(patch, 0.42, 0.58)),
+    mud: beach * 0.7 * smooth(patch, 0.6, 0.42) + track * 0.6 + crops * 0.5,
+    gravel: southRoad * 0.8 + track * 0.4,
+    dirt: scar * 1.5 + southRoad * 0.6 + track * 1.4 + yards * 1.4 + crops * 1.2 + land * (north(x, z) ? 0.15 : 0.05),
+    leafy: land * (1 - yards * 0.7) * (0.6 + 1.2 * smooth(patch, 0.4, 0.6)) * (1 - 0.6 * trees),
+    withered: land * (1 - yards * 0.7) * (0.3 + 1.2 * smooth(patch, 0.55, 0.38)) * (1 - 0.6 * trees),
+    forest: trees * land * 1.2,
+    leaves: trees * land * 0.8,
+  };
+}
+
+function southBank(stage: Stage) {
+  const k = stage.kit;
+  const on = (x: number, z: number, ry: number, draw: () => void, sink = 0) => k.stand(x, tumenHeight(x, z) - sink, z, ry, draw);
+  fence(stage, "Chinese fence", "china", line(fenceAt, TUMEN.half, -TUMEN.half), tumenHeight, 6);
+  const slabs = bays(line(roadAt, -TUMEN.half * 1.6, TUMEN.half * 1.6, 5), 5, () => 0);
+  for (let v = 0; v < 4; v++)
+    stage.repeat(`Road slab ${v + 1}`, (s) => {
+      for (const side of [-1, 1]) s.box(["block#9c9484", "block#a29a89", "slab#958d7e", "block#979080"][v]!, 4.985, 0.34, 2.595, 2.5, -0.335 - 0.004 * v, side * 1.303, { bevel: 0.008 });
+    }, slabs.filter((_, i) => (i * 7 + (i >> 2)) % 4 === v));
+
+  const poles = stations(line((x) => roadAt(x) + 5.2, -200, 200, 40), 40, tumenHeight);
+  for (const [i, p] of poles.entries()) on(p.x, p.z, p.ry + Math.PI / 2, () => utilityPole(k, 8.8, i + 3));
+  for (let i = 0; i + 1 < poles.length; i++)
+    for (const [s, y] of [[-0.84, 8.6], [0.84, 8.6], [0.66, 7.95]] as const) wire(k, [poles[i]!.x, poles[i]!.y + y, poles[i]!.z + s], [poles[i + 1]!.x, poles[i + 1]!.y + y, poles[i + 1]!.z + s], 0.9);
+  for (const x of [-94, -38, 23, 78, 132]) on(x, fenceAt(x) + 1.3, Math.PI, () => cameraPole(k));
+  for (const x of [-66, 5, 51, 105]) on(x, fenceAt(x) + 1.5, Math.PI, () => lightPole(k, 6.4, { heads: 1, mat: "paint#b9bab3" }));
+  on(9.5, 25.3, 0.12, () => stakeSign(k, "print_drawn_tumen_warning", 1.2, 1.6, { top: 2.3, posts: 2, back: "paint#9b9c96" }));
+  on(-29, 25.6, 0.5, () => stakeSign(k, "print_drawn_tumen_road", 2.4, 1.5, { top: 3, posts: 2, back: "paint#8f908a", seed: 3 }));
+  for (const [i, x] of [-58, -12, 34, 88].entries()) k.at(x, tumenHeight(x, fenceAt(x)) + 1.9, fenceAt(x) + 0.09, 0.02, () => k.print(i % 2 ? "print_china_warning" : "print_drawn_tumen_warning", i % 2 ? 1 : 0.6, i % 2 ? 0.5 : 0.8, 0, 0, 0));
+  corn(stage);
+}
+
+function corn(stage: Stage) {
+  const random = mulberry32(8);
+  const lists: [number, number, number, number][][] = [[], [], [], []];
+  for (let z = 38.6; z < 57; z += 0.72)
+    for (let x = -62; x < 62; x += 0.33) {
+      if (random() > cropsAt(x, z)[0] * 0.94 || (z > 46 && random() < 0.5)) continue;
+      const [px, pz] = [x + (random() - 0.5) * 0.14, z + (random() - 0.5) * 0.12];
+      lists[Math.floor(random() * 4)]!.push([px, tumenHeight(px, pz) - 0.05, pz, random() * 6.3]);
+    }
+  for (const [v, list] of lists.entries()) stage.repeat(`Corn ${v + 1}`, (k) => k.geo(["leaf#5f7a28", "leaf#6d8432", "leaf#567026", "leaf#80803c"][v]!, cornGeometry([2.2, 2.45, 1.95, 2.3][v]!, v + 3)), list);
+}
+
+function northBank(stage: Stage) {
+  const k = stage.kit;
+  const on = (x: number, z: number, ry: number, draw: () => void, sink = 0) => k.stand(x, tumenHeight(x, z) - sink, z, ry, draw);
+  fence(stage, "Northern fence", "kpa", line(northFenceAt, -TUMEN.half, 2.5), tumenHeight, 7);
+  fence(stage, "Northern fence east", "kpa", line(northFenceAt, 7, TUMEN.half), tumenHeight, 8);
+  for (const x of [-52, 38, 104, -138]) on(x, northFenceAt(x) - 3.2, 0.1 * Math.sin(x), () => (x === 38 || x === -138 ? woodenTower(k, 6.2, Math.abs(x)) : bunker(k, { seed: Math.abs(x), wall: "aged#b9b19c" })), 0.25);
+  on(-22, northFenceAt(-22) - 14.5, 0.05, () => kpaPost(k, { floors: 1, seed: 12 }));
+  const poles = stations(line((x) => northRoadAt(x) - 4, -200, 200, 34), 34, tumenHeight);
+  for (const [i, p] of poles.entries()) on(p.x, p.z, p.ry + Math.PI / 2, () => utilityPole(k, 7.6, i + 21));
+  for (let i = 0; i + 1 < poles.length; i++) for (const s of [-0.84, 0.84]) wire(k, [poles[i]!.x, poles[i]!.y + 7.4, poles[i]!.z + s], [poles[i + 1]!.x, poles[i + 1]!.y + 7.4, poles[i + 1]!.z + s], 0.9);
+  for (let v = 0; v < 5; v++) stage.repeat(`Village house ${v + 1}`, (h) => northHouse(h, v), HOMES.filter((h) => h.kind === v).map((h) => [h.x, tumenHeight(h.x, h.z) + 0.12, h.z, h.ry]));
+  on(26, northRoadAt(26) - 7, -0.05, () => {
+    k.box("paint#8f1d18", 9.2, 1.6, 0.12, 0, 1.9, 0, { bevel: 0.01 });
+    k.print("print_drawn_tumen_slogan", 9, 1.5, 0, 2.7, 0.07);
+    for (const x of [-4, -1.4, 1.4, 4]) k.box("concrete#8d8779", 0.2, 3.9, 0.2, x, -0.4, -0.18, { bevel: 0.015 });
   });
+  on(-8, northRoadAt(-8) - 12, 0, () => flagpole(k, 11, "print_kpa_flag"));
+  for (const [x, dz, r, lying] of [[12, -3.4, 0.3, false], [13, -3.7, 1.4, false], [14.4, -3.2, 0.9, true]] as const) on(x, northRoadAt(x) + dz, 0, () => drum(k, 0, 0, 0, r, "rust#7a5c48", lying), 0.03);
+  on(18, northRoadAt(18) - 3.6, 0.1, () => woodpile(k, 0, 0, 3, 6));
+}
+
+async function wilderness(stage: Stage, renderer: THREE.WebGLRenderer, opts: BuildOptions) {
+  const outside = lightOf(ATMOSPHERE.tumen.outside, opts.daylight);
+  const live = TUMEN_SPEC.live!;
+  const shade = await land(stage, {
+    heightAt: tumenHeight,
+    soilAt,
+    canopyAt: treesAt,
+    cropAt: cropsAt,
+    wetAt: (x, z) => 1 - smooth(shoreAt(x, z), 0.3, 2.4),
+    extent: [-2700, 2700, -3300, 1700],
+    focus: { x: [-46, 46], z: [-66, 34] },
+    fine: 0.42,
+    live,
+    outside,
+    canopy: ["#20301a", "#4f6230"],
+  });
+  river(stage, { heightAt: tumenHeight, level: TUMEN.water, extent: [-1500, 1500, -80, 50], focus: { x: [-60, 60], z: [-40, 14] }, flow: [1.7, 0.1], silt: "#6d6552", murk: 0.45 });
+  await woods(stage, renderer, { heightAt: tumenHeight, shade, densityAt: treesAt, mixAt, extent: [-1500, 1500, -1700, 800], focus: FOCUS, near: 38, most: 200, gap: 4.1, reach: 1700, live, outside, seed: 23 });
+  const open = (x: number, z: number) => smooth(shoreAt(x, z), 3, 8) * (1 - onRoad(x, z)) * (1 - cropsAt(x, z)[0]) * (home(x, z, 6) ? 0.15 : 1);
+  const wire2 = (x: number, z: number) => (Math.abs(z - fenceAt(x) + 0.5) < 0.8 || Math.abs(z - northFenceAt(x) - 0.5) < 0.9 ? 1 : 0);
+  await Promise.all([
+    thicket(stage, { heightAt: tumenHeight, focus: FOCUS, reach: 40, gap: 1.3, densityAt: (x, z) => open(x, z) * 0.75 * smooth(noise2(x * 0.11, z * 0.11, 41), 0.42, 0.66), mix: { bush: 4, bramble: 4, creeper: 3, fern: 1, nettle: 2 }, seed: 31 }),
+    thicket(stage, { heightAt: tumenHeight, focus: [[0, 23], [-28, 23], [28, 23], [6, -57]], reach: 30, gap: 0.55, densityAt: (x, z) => wire2(x, z) * 0.6, mix: { creeper: 4, weed: 3, bramble: 3, nettle: 2, tuft: 3 }, size: 0.95, seed: 32 }),
+    thicket(stage, { heightAt: tumenHeight, focus: FOCUS, reach: 30, gap: 0.42, densityAt: (x, z) => 1.5 * open(x, z) * smooth(noise2(x * 0.4, z * 0.4, 47) * 0.6 + noise2(x * 1.6, z * 1.6, 48) * 0.4, 0.3, 0.52), mix: { tuft: 6, straw: 4, weed: 1, nettle: 0.6 }, seed: 33 }),
+    thicket(stage, { heightAt: tumenHeight, focus: FOCUS, reach: 46, gap: 1.7, densityAt: (x, z) => (shoreAt(x, z) < 6 && shoreAt(x, z) > -14 && tumenHeight(x, z) > TUMEN.water - 0.5 ? 0.6 * smooth(noise2(x * 0.2, z * 0.2, 9), 0.4, 0.62) : 0.03), mix: { rock: 8, log: 0.6, branches: 2 }, size: 0.75, seed: 34 }),
+  ]);
+  const lush = (x: number, z: number) => open(x, z) * (1 - 0.6 * treesAt(x, z));
+  meadow(stage, { heightAt: tumenHeight, focus: [[-6, 25], [20, 24], [-24, 34]], reach: 44, clumps: 60000, tall: 0.55, densityAt: lush, dry: 0.25, seed: 8 });
+  meadow(stage, { heightAt: tumenHeight, focus: [[4, -46], [-6, -62]], reach: 62, clumps: 52000, tall: 0.6, densityAt: lush, dry: 0.45, seed: 9 });
 }
 
 export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
+  registerTumenPrints();
   const stage = new Stage();
-  const k = stage.kit;
-
-  k.geo("mud#6b5b48", heightfield(-170, 170, -15, -7, 68, 4, riverY));
-  k.geo("gravel#8f887a", heightfield(-170, 170, -7, 7, 68, 7, riverY));
-  k.geo("sand#9a8e78", heightfield(-170, 170, 7, 15, 68, 4, riverY));
-  k.geo("field#566040", heightfield(-170, 170, -78, -15, 68, 22, northY));
-  k.geo("turf#8a8270", heightfield(-170, 170, -180, -78, 68, 26, northY));
-  k.geo("field#5d6648", heightfield(-170, 170, 15, 120, 68, 22, southY));
-
-  const bars: [number, number, number, number, number][] = [
-    [-46, 1.2, 15, 3.6, -0.22],
-    [-18, -2.2, 11, 2.8, -0.3],
-    [14, 2.4, 13, 3.2, -0.2],
-    [44, -1.4, 16, 3.8, -0.24],
-    [78, 1.0, 12, 3.0, -0.28],
-    [-82, -1.0, 14, 3.4, -0.25],
-    [112, 0.5, 15, 3.4, -0.22],
-    [-120, 1.5, 13, 3.2, -0.26],
-    [150, -1.0, 12, 3.0, -0.25],
-  ];
-  for (const [i, [x, z, len, wid, top]] of bars.entries()) gravelBar(k, x, z, len, wid, top, 300 + i);
-
-  const reedBeds: [number, number, number, number, number, number][] = [
-    [-34, 10.8, 22, 2.2, 70, 1],
-    [30, 10.9, 20, 2.0, 60, 2],
-    [62, 10.6, 16, 2.4, 50, 3],
-    [-70, 10.7, 18, 2.2, 55, 4],
-    [-8, 11.0, 8, 1.6, 22, 5],
-    [3.0, -11.8, 4.6, 2.4, 34, 6],
-    [9.6, -11.8, 4.6, 2.4, 34, 61],
-    [-14, -11.4, 14, 2.4, 60, 7],
-    [26, -11.5, 16, 2.4, 60, 8],
-    [-44, -11.2, 18, 2.2, 55, 9],
-    [52, -11.4, 16, 2.4, 50, 10],
-    [-76, -11.3, 18, 2.2, 50, 11],
-    [86, -11.4, 16, 2.2, 45, 12],
-  ];
-  for (const [x, z, w, d, n, seed] of reedBeds) reedPatch(k, x, z, w, d, n, seed);
-
-  k.floor("asphalt#4a4a48", -170, 21, 170, 27, 0.02);
-  k.floor("gravel#8a8274", -170, 20.3, 170, 21, 0.015);
-  k.floor("gravel#8a8274", -170, 27, 170, 27.8, 0.015);
-  for (let x = -168; x < 168; x += 9) k.box("paint#d8d4c0", 3.2, 0.012, 0.14, x, 0.026, 24, { bevel: 0 });
-  k.box("paint#d8d4c0", 340, 0.012, 0.12, 0, 0.026, 21.4, { bevel: 0 });
-  k.box("paint#d8d4c0", 340, 0.012, 0.12, 0, 0.026, 26.6, { bevel: 0 });
-  for (const [x, z, len, ry] of [[-58, 23.2, 7, 0.03], [-12, 25.4, 5, -0.04], [34, 22.6, 8, 0.02], [88, 25.2, 6, -0.03], [132, 23.4, 7, 0.04]] as const)
-    k.box("asphalt#2e2e2c", len, 0.01, 0.07, x, 0.03, z, { bevel: 0, ry });
-  for (const [x, z, w, d] of [[-72, 24.6, 5, 2.2], [6, 22.4, 4, 1.8], [58, 25.2, 6, 2.4], [104, 23.0, 4.5, 2.0]] as const) k.floor("asphalt#3c3c3a", x - w / 2, z - d / 2, x + w / 2, z + d / 2, 0.024);
-  for (const x of [-96, -52, -8, 36, 82, 128]) k.stain("stain_tyre", 16, 3.0, x, 24, 0.034);
-  for (const [x, z] of [[-30, 23.2], [22, 25.6], [70, 23.4], [-78, 25.2]]) k.stain("stain_oil", 2.6, 2.6, x, z, 0.035);
-
-  k.floor("mud#6b5b47", -1.3, 15.4, 1.3, 21.2, 0.018);
-  k.geo("mud#6b5b47", heightfield(-1.2, 1.2, 11.0, 15.4, 2, 6, (x, z) => riverY(x, z) + 0.035));
-
-  chainLinkFence(k, -160, 15.5, -2.5, 15.5, { height: 3.0, seed: 11 });
-  chainLinkFence(k, 2.5, 15.5, 160, 15.5, { height: 3.0, seed: 12 });
-  for (const s of [-1, 1]) {
-    k.cyl("steel#7d8588", 0.075, 3.35, s * 2.5, 0, 15.5, { sides: 10 });
-    k.box("steel#7d8588", 0.2, 0.06, 0.2, s * 2.5, 3.33, 15.5, { bevel: 0.01 });
-  }
-  gateLeaf(k, -2.5, 15.5, -1.9, 2.35, 2.9);
-  gateLeaf(k, 2.5, 15.5, -1.25, 2.35, 2.9);
-  barbedWireFence(k, -160, -15.5, 4.3, -15.5, { height: 2.3, seed: 22 });
-  barbedWireFence(k, 7.9, -15.5, 160, -15.5, { height: 2.3, seed: 23 });
-  cutFenceGap(k, 4.3, 7.9, -15.5);
-
-  k.floor("concrete#8f8a80", -8.4, 17.0, -3.6, 20.9, 0.02);
-  k.at(0, 0.02, 0, 0, () => chinaBooth(k, -6.0, 19.1, 0.05));
-  boomGate(k, -2.9, 18.3, 0, 4.4);
-  signPost(k, -1.6, 20.7, 0, "print_china_border", 2.2, 0.7, { height: 2.5 });
-  signPost(k, 4.3, 20.5, 0, "print_road_sign", 1.6, 0.9, { height: 2.5 });
-  for (const [x, ry] of [[-10.5, 0.02], [10.5, -0.02], [30, 0.03], [-32, -0.03], [60, 0.02], [-62, 0.02], [95, -0.02], [-95, 0.02]] as const)
-    signPost(k, x, 15.85, ry, "print_china_warning", 1.8, 0.9, { height: 2.0 });
-  flagpole(k, -9.8, 19.2, 8.5, "print_china_flag", 0);
-  k.at(0, riverY(3.4, 14.3) - 0.04, 0, 0, () => borderMarker(k, 3.4, 14.3, 0.1));
-  jerseyBarrier(k, -3.0, 19.0, 0.1);
-  jerseyBarrier(k, -5.0, 17.2, -0.08);
-  poleLine(k, [-157.2, -127.2, -97.2, -67.2, -37.2, -17.2, 17.2, 37.2, 67.2, 97.2, 127.2, 157.2], 20.3, 9);
-
-  const pickup = await car("pickup", "#e9e9e4");
-  stage.put(pickup, [19.5, 0.02, 25.5], Math.PI / 2 + 0.02);
-
-  k.floor("mud#4a3f30", -56, 16.3, -13.5, 20.7, 0.012);
-  k.floor("mud#4a3f30", 7.5, 16.3, 56, 20.7, 0.012);
-  k.floor("mud#4a3f30", -40, 28.6, -13.5, 31.6, 0.012);
-  k.floor("mud#4a3f30", 7.5, 28.6, 40, 31.6, 0.012);
-  cornField(stage, -56, -13.5, 16.3, 20.7, 0.62, 0.34, 51);
-  cornField(stage, 7.5, 56, 16.3, 20.7, 0.62, 0.34, 52);
-  cornField(stage, -40, -13.5, 28.6, 31.6, 0.6, 0.34, 53);
-  cornField(stage, 7.5, 40, 28.6, 31.6, 0.6, 0.34, 54);
-  k.floor("mud#6b5b47", -12.8, 28.2, -8.2, 36.2, 0.014);
-  k.floor("mud#6b5b47", -12.8, 15.9, -8.2, 20.9, 0.014);
-
-  const bankY = (x: number, z: number) => (z > -15 ? riverY(x, z) : northY(x, z));
-  pathRibbon(k, "mud#6b5b47", [[5.8, -11.0], [6.0, -13.5], [6.1, -15.5], [5.6, -19], [4.2, -24], [2.6, -30], [1.2, -36], [0.6, -41]], 1.7, bankY, 0.035);
-  pathRibbon(k, "mud#6b5b47", [[-48, -41.5], [-36, -41], [-24, -41], [-12, -41.5], [0.6, -41], [10, -41.5], [22, -42], [34, -42.5]], 2.2, northY, 0.035);
-  pathRibbon(k, "mud#6b5b47", [[-24, -41], [-27, -46], [-29, -50]], 1.4, northY, 0.035);
-  pathRibbon(k, "mud#6b5b47", [[10, -41.5], [11.5, -44]], 1.4, northY, 0.035);
-
-  const houses: [number, number, number, Parameters<typeof nkHouse>[5]][] = [
-    [-44, -46, 0.12, { w: 9, d: 5.5, roof: "tile", wall: "whitewash", chimney: "brick", porch: true, seed: 11 }],
-    [-30, -52, -0.08, { w: 8, d: 5, roof: "rust", wall: "plaster", chimney: "pipe", seed: 12 }],
-    [-16, -45, 0.04, { w: 10, d: 5.5, roof: "tile", wall: "whitewash", chimney: "brick", slogan: "print_propaganda", seed: 13 }],
-    [-2, -54, 0.18, { w: 8.5, d: 5.2, roof: "corrugated", wall: "block", chimney: "pipe", seed: 14 }],
-    [12, -46, -0.12, { w: 9, d: 5.4, roof: "tile", wall: "whitewash", chimney: "brick", slogan: "print_propaganda2", porch: true, seed: 15 }],
-    [26, -55, 0.1, { w: 8, d: 5, roof: "rust", wall: "plaster", chimney: "brick", seed: 16 }],
-    [-38, -64, 0.26, { w: 8, d: 5, roof: "tile", wall: "plaster", chimney: "pipe", seed: 17 }],
-    [-20, -68, -0.04, { w: 9, d: 5.2, roof: "corrugated", wall: "whitewash", chimney: "brick", seed: 18 }],
-    [2, -66, 0.1, { w: 8.5, d: 5, roof: "tile", wall: "whitewash", chimney: "pipe", seed: 19 }],
-    [20, -70, -0.18, { w: 8, d: 5, roof: "rust", wall: "block", chimney: "brick", seed: 20 }],
-    [-52, -58, 0.36, { w: 7, d: 4.6, roof: "rust", wall: "plaster", chimney: "none", seed: 21 }],
-    [36, -64, 0.22, { w: 7.5, d: 4.8, roof: "corrugated", wall: "whitewash", chimney: "pipe", seed: 22 }],
-  ];
-  for (const [x, z, ry, o] of houses) nkHouse(k, x, northY(x, z), z, ry, o);
-
-  const yard = (x: number, z: number, ry: number, w: number, d: number, mat: string) => yardFence(k, x, northY(x, z), z, ry, w + 4.6, d + 4.6, mat, 0.92);
-  yard(-44, -46, 0.12, 9, 5.5, "timber#5b4a3a");
-  yard(-16, -45, 0.04, 10, 5.5, "block#8f8b82");
-  yard(12, -46, -0.12, 9, 5.4, "timber#5b4a3a");
-  yard(26, -55, 0.1, 8, 5, "mud#6a5a48");
-  yard(-20, -68, -0.04, 9, 5.2, "timber#5b4a3a");
-  yard(2, -66, 0.1, 8.5, 5, "block#8f8b82");
-  yard(36, -64, 0.22, 7.5, 4.8, "timber#5b4a3a");
-
-  const local = (hx: number, hz: number, ry: number, lx: number, lz: number): [number, number] => [hx + lx * Math.cos(ry) + lz * Math.sin(ry), hz - lx * Math.sin(ry) + lz * Math.cos(ry)];
-  for (const [hx, hz, ry, lx, lz, s] of [[-16, -45, 0.04, -6.6, 0.4, 1], [-16, -45, 0.04, -6.0, 1.1, 0.85], [-16, -45, 0.04, -6.9, 1.3, 0.9], [12, -46, -0.12, 6.4, 0.6, 1], [12, -46, -0.12, 5.8, 1.3, 0.8], [2, -66, 0.1, -5.6, 0.8, 0.95], [-44, -46, 0.12, 6.2, 0.9, 0.9], [26, -55, 0.1, -5.4, 0.6, 0.85]] as const) {
-    const [jx, jz] = local(hx, hz, ry, lx, lz);
-    onggi(k, jx, northY(jx, jz), jz, s);
-  }
-  for (const [hx, hz, ry, lx, lz] of [[-30, -52, -0.08, 5.6, 0.4], [-2, -54, 0.18, -5.4, 0.6], [-38, -64, 0.26, 5.2, 0.8], [20, -70, -0.18, -5.2, 0.5]] as const) {
-    const [wx, wz] = local(hx, hz, ry, lx, lz);
-    woodStack(k, wx, northY(wx, wz), wz, ry + 0.2, 1.5, 4);
-  }
-
-  for (const [x, z, ry, print, w, h, postH] of [
-    [7.5, -39.2, 0.05, PRINT_TUMEN_SLOGAN, 5.2, 1.0, 1.3],
-    [-27, -39.3, -0.06, "print_propaganda2", 5.0, 0.8, 1.25],
-    [23, -40.3, 0.08, "print_propaganda", 6.0, 0.9, 1.3],
-  ] as const)
-    sloganBoard(k, x, northY(x, z), z, ry, print, w, h, postH);
-
-  const towerY = northY(-28, -25.75) - 0.05;
-  k.at(0, towerY, 0, 0, () => guardTower(k, -28, -27, 0.08, { height: 7.5, star: true, light: false }));
-  const woodY = northY(24, -28.75) - 0.05;
-  k.at(0, woodY, 0, 0, () => woodenWatchtower(k, 24, -30, -0.1, { height: 5.5 }));
-  guardHut(k, -21.5, northY(-21.5, -29.0) - 0.05, -30.5, 0.15);
-  const flagY = northY(-24.5, -29.5) - 0.1;
-  k.at(0, flagY, 0, 0, () => flagpole(k, -24.5, -29.5, 7, "print_kpa_flag", 0.1));
-  const bagY = northY(-28, -25.2) - 0.02;
-  for (let i = 0; i < 5; i++) k.box("sandbag#9b8c6d", 0.55, 0.2, 0.36, -28 - 1.4 + i * 0.56, bagY, -25.2, { bevel: 0.06 });
-  for (let i = 0; i < 4; i++) k.box("sandbag#9b8c6d", 0.55, 0.2, 0.36, -28 - 1.1 + i * 0.56, bagY + 0.2, -25.2, { bevel: 0.06 });
-
-  const rnd = mulberry32(404);
-  for (const [cx, cz, n] of [[-112, -122, 20], [-34, -142, 20], [58, -128, 18], [128, -112, 16]] as const) {
-    for (let i = 0; i < n; i++) {
-      const x = cx + (rnd() - 0.5) * 44;
-      const z = cz + (rnd() - 0.5) * 28;
-      conifer(k, x, northY(x, z), z, 6 + rnd() * 7, 1000 + i + cx);
-    }
-  }
-  for (const [cx, cz, n] of [[-90, 104, 12], [70, 106, 12]] as const) {
-    for (let i = 0; i < n; i++) {
-      const x = cx + (rnd() - 0.5) * 46;
-      const z = cz + (rnd() - 0.5) * 22;
-      conifer(k, x, southY(x, z), z, 6 + rnd() * 6, 2000 + i + cx);
-    }
-  }
-  for (const [x, z, h] of [[-62, -72, 8], [-58, -76, 10], [44, -74, 9], [48, -70, 7], [-70, -52, 8], [56, -50, 8], [-88, -40, 9], [92, -38, 8]] as const) conifer(k, x, northY(x, z), z, h, 3000 + x);
-
-  const hour = opts.daylight && ATMOSPHERE.tumen.outside[opts.daylight] ? opts.daylight : "day";
-  const sun = ATMOSPHERE.tumen.outside[hour]?.sun;
-  const look = WATER_LOOK[hour];
-  const water = createTumenWater({ ...look, sunDir: sun?.to ?? [0, 1, 0], sunColour: sun ? look.sunColour : [0, 0, 0] });
-  stage.add(water.mesh);
-  stage.tick(water.update);
-  stage.add(mistCards(look.mist, hour === "night" ? 0.45 : 1));
-
+  southBank(stage);
+  northBank(stage);
+  await wilderness(stage, renderer, opts);
   return stage.finish(renderer, TUMEN_SPEC, opts);
 }
 
-const villageY = (x: number, z: number) => northY(x, z);
+const at = (x: number, z: number): [number, number, number] => [x, tumenHeight(x, z), z];
+const pace = (role: Extra["role"], seed: number, x: number, z: (x: number) => number, y?: number): Extra => ({
+  role,
+  seed,
+  cues: [
+    { t: 0, at: y === undefined ? at(x, z(x)) : [x, y, z(x)], yaw: Math.PI / 2, act: "walk" },
+    { t: 9, at: y === undefined ? at(x + 8.2, z(x + 8.2)) : [x + 8.2, y, z(x + 8.2)], yaw: Math.PI / 2, act: "walk" },
+    { t: 9.86, at: y === undefined ? at(x + 8.6, z(x + 8.6)) : [x + 8.6, y, z(x + 8.6)], yaw: Math.PI / 2, act: "stand" },
+  ],
+});
+const sandbar = (x: number) => riverAt(x) - 19.5;
 
 export const TUMEN_EXTRAS: readonly Extra[] = [
-  { role: "plaSoldier", at: [-2.6, 0.0, 20.2], yaw: 0.15, act: "stand" },
-  { role: "plaSoldierTwo", at: [-2.0, 0.0, 19.8], yaw: Math.PI - 0.3, act: "stand" },
-  { role: "northVillager", at: [-8.6, villageY(-8.6, -40.4), -40.4], yaw: 0.5, act: "stand" },
-  { role: "northVillagerTwo", at: [-7.1, villageY(-7.1, -41.1), -41.1], yaw: -0.45, act: "talk" },
-  { role: "defector", at: [4.2, riverY(4.2, -12.2), -12.2], yaw: 0.25, act: "kneel" },
-  { role: "defectorTwo", at: [8.4, riverY(8.4, -12.3), -12.3], yaw: -0.2, act: "kneel" },
-  { role: "chineseFarmer", at: [6.9, 0.012, 19.2], yaw: 1.5, act: "stand" },
+  pace("plaSoldier", 1, 2.4, (x) => roadAt(x) - 1.3, 0.002),
+  pace("plaSoldierTwo", 2, 0.9, (x) => roadAt(x) - 0.5, 0.002),
+  pace("kpaSoldier", 3, -14, (x) => northRoadAt(x) + 0.3),
+  pace("kpaSoldierThree", 4, -15.6, (x) => northRoadAt(x) - 0.4),
+  { role: "kpaGuardPost", at: at(-19.5, northFenceAt(-22) - 11), yaw: 0.2, act: "stand" },
+  { role: "defector", at: at(5.4, sandbar(5.4) - 5), yaw: 0.2, act: "kneel" },
+  { role: "defectorWoman", at: at(6.7, sandbar(6.7) - 5.6), yaw: -0.1, act: "kneel" },
+  { role: "northVillager", at: at(-6, northRoadAt(-6) - 6), yaw: 0.6, act: "stand" },
+  { role: "northVillagerWoman", at: at(-4.8, northRoadAt(-4.8) - 6.5), yaw: -0.6, act: "talk" },
+  { role: "chineseFarmer", at: at(-13.4, 36.8), yaw: 2.6, act: "stand" },
 ];

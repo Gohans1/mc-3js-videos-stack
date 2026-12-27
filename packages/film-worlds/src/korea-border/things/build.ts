@@ -3,10 +3,10 @@ import * as THREE from "three";
 
 import type { Kit, V3 } from "../kit";
 
-const INDOORS: V3 = [0.42, 0.38, 0.33];
+export const INDOORS: V3 = [0.42, 0.38, 0.33];
 
-type Side = "s" | "e" | "n" | "w";
-const FACE: Record<Side, number> = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 };
+export type Side = "s" | "e" | "n" | "w";
+export const FACE: Record<Side, number> = { s: 0, e: Math.PI / 2, n: Math.PI, w: -Math.PI / 2 };
 
 export interface Opening {
   side: Side;
@@ -67,7 +67,7 @@ export function bulb(k: Kit, x: number, top: number, z: number, power = 9) {
   k.geo(`glow${power}#ffc98a`, new THREE.SphereGeometry(0.036, 12, 8), new THREE.Matrix4().makeTranslation(x, top - 0.47, z));
 }
 
-function opening(k: Kit, q: Opening, thick: number, trim: string, door: string) {
+export function opening(k: Kit, q: Opening, thick: number, trim: string, door: string) {
   const { w, h } = q;
   const kind = q.kind ?? "window";
   if (kind === "gap") return;

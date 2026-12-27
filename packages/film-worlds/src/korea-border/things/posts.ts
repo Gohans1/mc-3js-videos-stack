@@ -2,9 +2,59 @@ import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
 import type { Kit, V3 } from "../kit";
+import { drawnKey } from "../prints";
+import { text } from "../signs";
 import { bulb, flatRoof, gableRoof, guardRoom, homeRoom, type Opening, room, sandbags } from "./build";
 
 export type Local = (x: number, z: number) => number;
+
+const MINE_TRIANGLE = drawnKey("dmz_mine_triangle", {
+  w: 0.3,
+  h: 0.26,
+  pxPerM: 1800,
+  alpha: true,
+  roughness: 0.6,
+  draw(c, w, h) {
+    c.clearRect(0, 0, w, h);
+    c.fillStyle = "#a81d17";
+    c.beginPath();
+    c.moveTo(w * 0.02, h * 0.02);
+    c.lineTo(w * 0.98, h * 0.02);
+    c.lineTo(w * 0.5, h * 0.98);
+    c.closePath();
+    c.fill();
+    text(c, "지뢰", w / 2, h * 0.22, h * 0.26, { align: "center", colour: "#f1ede0", weight: 800 });
+    text(c, "MINE", w / 2, h * 0.48, h * 0.2, { align: "center", colour: "#f1ede0", weight: 800 });
+  },
+});
+
+const KPA_POST_SIGN = drawnKey("dmz_kpa_post", {
+  w: 3.3,
+  h: 0.52,
+  pxPerM: 600,
+  roughness: 0.6,
+  draw(c, w, h) {
+    c.fillStyle = "#b3201c";
+    c.fillRect(0, 0, w, h);
+    text(c, "조선인민군 경계초소", w / 2, h * 0.52, h * 0.56, { align: "center", colour: "#f6e7b0", weight: 800, max: w * 0.94 });
+  },
+});
+
+const ROK_POST_SIGN = drawnKey("dmz_rok_post", {
+  w: 1.3,
+  h: 0.38,
+  pxPerM: 1200,
+  roughness: 0.5,
+  draw(c, w, h) {
+    c.fillStyle = "#2f4a38";
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = "#e9e9e2";
+    c.lineWidth = w * 0.012;
+    c.strokeRect(w * 0.02, h * 0.08, w * 0.96, h * 0.84);
+    text(c, "경계초소 · GOP", w / 2, h * 0.36, h * 0.34, { align: "center", colour: "#f2f2ee", weight: 800, max: w * 0.9 });
+    text(c, "민간인 통제선", w / 2, h * 0.72, h * 0.22, { align: "center", colour: "#f2f2ee", weight: 700, max: w * 0.9 });
+  },
+});
 
 const win = (side: Opening["side"], x: number, w = 1, h = 0.9, sill = 1, more: Partial<Opening> = {}): Opening => ({ side, x, w, h, sill, ...more });
 
@@ -108,7 +158,7 @@ export function gopPost(k: Kit, seed = 1) {
   k.at(-1.6, top, 0.8, 0, () => camoNet(k, 3, 2.9, 2.3, seed));
   k.at(-2.6, 0.9, 2.22, 0, () => {
     k.box("paint#3d4636", 0.72, 0.42, 0.03, 0, 0, 0, { bevel: 0.004 });
-    k.print("print_drawn_dmz_rok_post", 0.66, 0.32, 0, 0.21, 0.02);
+    k.print(ROK_POST_SIGN, 0.66, 0.32, 0, 0.21, 0.02);
   });
   for (const [x, z, r] of [[3.9, -1.8, 0.4], [4.4, -1.2, 1.3]] as const) drum(k, x, 0, z, r, "paint#4c5742");
   crate(k, 2.6, 0, -2.9, 0.2);
@@ -149,7 +199,7 @@ export function kpaPost(k: Kit, o: { floors?: number; seed?: number; flag?: bool
   });
   if (o.slogan !== false) {
     k.box("paint#8f1d18", 3.5, 0.6, 0.07, 0, 2.95, d / 2 + 0.08, { bevel: 0.01 });
-    k.print("print_drawn_dmz_kpa_post", 3.3, 0.5, 0, 3.25, d / 2 + 0.12);
+    k.print(KPA_POST_SIGN, 3.3, 0.5, 0, 3.25, d / 2 + 0.12);
   }
   k.at(0, 0, d / 2 + 1.3, 0, () => sandbags(k, 5.4, 5, { seed, deep: 2 }));
   for (const s of [-1, 1]) k.at(s * 2.9, 0, 1, Math.PI / 2, () => sandbags(k, 3.4, 4, { seed: seed + s }));
@@ -242,9 +292,9 @@ export function lightPole(k: Kit, h = 7.5, o: { heads?: number; mat?: string } =
 export function utilityPole(k: Kit, h = 8.5, seed = 1) {
   const random = mulberry32(seed);
   k.with(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((random() - 0.5) * 0.06, 0, (random() - 0.5) * 0.06)), () => {
-    k.cyl("bark#8f7d68", 0.14, h + 0.4, 0, -0.4, 0, { r2: 0.09, sides: 12, bevel: 0.01 });
+    k.cyl("bark#7d766c", 0.14, h + 0.4, 0, -0.4, 0, { r2: 0.09, sides: 12, bevel: 0.01 });
     for (const [y, w] of [[h - 0.4, 1.9], [h - 1.05, 1.5]] as const) {
-      k.box("timber#66553f", w, 0.1, 0.09, 0, y, 0.09, { bevel: 0.008, rz: (random() - 0.5) * 0.05 });
+      k.box("timber#665c4e", w, 0.1, 0.09, 0, y, 0.09, { bevel: 0.008, rz: (random() - 0.5) * 0.05 });
       for (const s of [-1, 1]) {
         k.lathe("gloss#c9c7ba", [[0.02, 0], [0.05, 0.02], [0.03, 0.05], [0.05, 0.08], [0.02, 0.13], [0, 0.13]], s * w * 0.44, y + 0.1, 0.09, { sides: 10 });
         k.pipe("steel#6d675c", [[0, y - 0.45, 0.09], [s * w * 0.32, y, 0.12]], 0.014, { sides: 5 });
@@ -346,8 +396,8 @@ export function mines(k: Kit, seed = 1) {
 }
 
 export function mineTriangle(k: Kit) {
-  k.print("print_drawn_dmz_mine_triangle", 0.3, 0.26, 0, 0, 0.004);
-  k.print("print_drawn_dmz_mine_triangle", 0.3, 0.26, 0, 0, -0.004, { ry: Math.PI });
+  k.print(MINE_TRIANGLE, 0.3, 0.26, 0, 0, 0.004);
+  k.print(MINE_TRIANGLE, 0.3, 0.26, 0, 0, -0.004, { ry: Math.PI });
 }
 
 export function flagpole(k: Kit, height: number, flag: string, w = height * 0.2, ratio = 0.5) {

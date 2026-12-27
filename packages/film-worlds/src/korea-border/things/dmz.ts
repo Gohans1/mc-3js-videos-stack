@@ -82,25 +82,6 @@ export function registerDmzPrints() {
         for (const [i, line] of lines.entries()) text(c, line, w / 2, h * ((i + 0.6) / (lines.length + 0.2)), h * (i ? 0.2 : 0.3), { align: "center", colour: "#15120c", weight: 800, max: w * 0.9 });
       },
     });
-  drawnKey("dmz_mine_triangle", {
-    w: 0.3,
-    h: 0.26,
-    pxPerM: 1800,
-    alpha: true,
-    roughness: 0.6,
-    draw(c, w, h) {
-      c.clearRect(0, 0, w, h);
-      c.fillStyle = "#a81d17";
-      c.beginPath();
-      c.moveTo(w * 0.02, h * 0.02);
-      c.lineTo(w * 0.98, h * 0.02);
-      c.lineTo(w * 0.5, h * 0.98);
-      c.closePath();
-      c.fill();
-      text(c, "지뢰", w / 2, h * 0.22, h * 0.26, { align: "center", colour: "#f1ede0", weight: 800 });
-      text(c, "MINE", w / 2, h * 0.48, h * 0.2, { align: "center", colour: "#f1ede0", weight: 800 });
-    },
-  });
   drawnKey("dmz_zone", {
     w: 2.6,
     h: 0.9,
@@ -153,32 +134,6 @@ export function registerDmzPrints() {
       text(c, "지뢰지대", w / 2, h * 0.4, h * 0.2, { align: "center", colour: "#17191b", weight: 800 });
       text(c, "출입을 금지한다", w / 2, h * 0.6, h * 0.13, { align: "center", colour: "#17191b", weight: 800 });
       text(c, "조선인민군", w / 2, h * 0.82, h * 0.11, { align: "center", colour: "#b3201c", weight: 800 });
-    },
-  });
-  drawnKey("dmz_kpa_post", {
-    w: 3.3,
-    h: 0.52,
-    pxPerM: 600,
-    roughness: 0.6,
-    draw(c, w, h) {
-      c.fillStyle = "#b3201c";
-      c.fillRect(0, 0, w, h);
-      text(c, "조선인민군 경계초소", w / 2, h * 0.52, h * 0.56, { align: "center", colour: "#f6e7b0", weight: 800, max: w * 0.94 });
-    },
-  });
-  drawnKey("dmz_rok_post", {
-    w: 1.3,
-    h: 0.38,
-    pxPerM: 1200,
-    roughness: 0.5,
-    draw(c, w, h) {
-      c.fillStyle = "#2f4a38";
-      c.fillRect(0, 0, w, h);
-      c.strokeStyle = "#e9e9e2";
-      c.lineWidth = w * 0.012;
-      c.strokeRect(w * 0.02, h * 0.08, w * 0.96, h * 0.84);
-      text(c, "경계초소 · GOP", w / 2, h * 0.36, h * 0.34, { align: "center", colour: "#f2f2ee", weight: 800, max: w * 0.9 });
-      text(c, "민간인 통제선", w / 2, h * 0.72, h * 0.22, { align: "center", colour: "#f2f2ee", weight: 700, max: w * 0.9 });
     },
   });
 }

@@ -10,7 +10,7 @@ import { sandbags } from "../things/build";
 import { DMZ, dmzHeight, northAt, PADS, registerDmzPrints, streamAt } from "../things/dmz";
 import { fence, type Path, stations } from "../things/fence";
 import { bunker, crate, dragonTooth, drum, gopPost, hedgehog, kpaPost, lightPole, mdlMarker, mines, mineTriangle, stakeSign, utilityPole, wire, woodenTower } from "../things/posts";
-import { type Mix, thicket, wildGrass, woods } from "../woods";
+import { meadow, type Mix, thicket, woods } from "../woods";
 
 const smooth = THREE.MathUtils.smoothstep;
 
@@ -165,8 +165,8 @@ async function wilderness(stage: Stage, renderer: THREE.WebGLRenderer, opts: Bui
     thicket(stage, { heightAt: dmzHeight, focus: FOCUS, reach: 50, gap: 3.4, densityAt: (x, z) => 0.7 * low(x, z), mix: { rock: 3, log: 1, stump: 1, branches: 3 }, seed: 13 }),
     thicket(stage, { heightAt: dmzHeight, focus: [[0, 17], [-24, 17]], reach: 34, gap: 0.6, densityAt: (_x, z) => (Math.min(Math.abs(z - 16.3), Math.abs(z - 9.6)) < 0.5 && random() < 0.4 ? 1 : 0), mix: { creeper: 3, weed: 4, bramble: 2, fern: 1 }, size: 0.8, seed: 14 }),
   ]);
-  wildGrass(stage, { heightAt: dmzHeight, centre: [-10, 23], reach: 34, blades: 210000, tall: 0.42, densityAt: (x, z) => (z > 9.5 ? growth(x, z) : 0), dry: 0.45, outside, seed: 6 });
-  wildGrass(stage, { heightAt: dmzHeight, centre: [2, -34], reach: 56, blades: 160000, tall: 0.7, densityAt: (x, z) => growth(x, z) * (1 - smooth(z, 4, 8)), dry: 0.35, outside, seed: 5 });
+  meadow(stage, { heightAt: dmzHeight, focus: [[-4, 23], [-28, 24]], reach: 34, clumps: 90000, tall: 0.42, densityAt: (x, z) => (z > 9 ? Math.min(1, 1.9 * growth(x, z)) : 0), dry: 0.6, seed: 6 });
+  meadow(stage, { heightAt: dmzHeight, focus: [[0, -4], [4, -50], [8, -86]], reach: 46, clumps: 60000, tall: 0.65, densityAt: (x, z) => growth(x, z) * (1 - smooth(z, 6, 9)), dry: 0.35, seed: 5 });
 }
 
 function air(stage: Stage) {

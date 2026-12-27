@@ -1,6 +1,5 @@
 import { loadModel } from "film-stage/assets";
 import { buildImpostorForest, type ImpostorAtlas, type ImpostorSubject } from "film-stage/forest";
-import { createGrassField } from "film-stage/grass";
 import { addMaterialHook } from "film-stage/material-hooks";
 import { applyLeafLighting } from "film-stage/nature";
 import { mulberry32, noise2 } from "film-stage/random";
@@ -50,6 +49,7 @@ function treePhotos() {
 
 function leafy(material: THREE.MeshStandardMaterial, through = 1.4) {
   if (material.name.startsWith("jacaranda")) material.color.setRGB(0.6, 0.86, 0.45);
+  if (/^shrub_0[34]/.test(material.name)) material.color.setRGB(0.66, 0.92, 0.42);
   material.side = THREE.DoubleSide;
   material.shadowSide = THREE.DoubleSide;
   material.transparent = false;
@@ -275,62 +275,107 @@ export async function thicket(stage: Stage, o: ThicketOptions) {
   );
 }
 
-export interface GrassOptions {
+export interface MeadowOptions {
   heightAt: Height;
-  centre: readonly [x: number, z: number];
+  focus: readonly (readonly [x: number, z: number])[];
   reach: number;
-  blades: number;
+  clumps: number;
   tall: number;
   densityAt: (x: number, z: number) => number;
   dry: number;
-  outside: SkyLight | undefined;
   seed?: number;
 }
 
-export function wildGrass(stage: Stage, o: GrassOptions) {
-  const sun = o.outside?.sun;
-  const [root, tip] = [new THREE.Color("#39431f").lerp(new THREE.Color("#6f5c39"), o.dry), new THREE.Color("#75854a").lerp(new THREE.Color("#b3a06f"), o.dry)];
-  const seed = o.seed ?? 3;
-  for (const [layer, share, tall, wide] of [[0, 0.62, 0.6, 0.011], [1, 0.38, 1, 0.014]] as const) {
-    const field = createGrassField({
-      center: [o.centre[0], o.centre[1]],
-      nearRadius: o.reach * 0.42,
-      farRadius: o.reach,
-      nearCount: o.blades * share * 0.5,
-      farCount: o.blades * share * 0.5,
-      nearSegments: 4,
-      farSegments: 2,
-      bladeWidth: wide,
-      bladeHeight: o.tall * tall,
-      heightVariance: 0.75,
-      baseColor: root,
-      tipColor: layer ? tip.clone().lerp(new THREE.Color("#b59c66"), 0.35 + 0.4 * o.dry) : tip,
-      translucencyColor: "#b9b35c",
-      translucency: 0.35,
-      windStrength: 0.3,
-      windSpeed: 1.2,
-      sunDir: sun ? [...sun.to] : [0.3, 0.8, 0.3],
-      sunColor: new THREE.Color(...(sun?.colour ?? ([0.4, 0.45, 0.6] as const))),
-      seed: seed + layer * 101,
-      heightAt: (x, z) => o.heightAt(x, z) - 0.02,
-      maskAt: (x, z) => {
-        const tuft = THREE.MathUtils.smoothstep(noise2(x * 1.7, z * 1.7, seed + layer) * 0.6 + noise2(x * 0.4, z * 0.4, seed + 9) * 0.4, 0.34, 0.62);
-        const away = Math.hypot(x - o.centre[0], z - o.centre[1]) / o.reach;
-        return tuft * o.densityAt(x, z) * (1 - THREE.MathUtils.smoothstep(away, 0.6, 1));
-      },
-    });
-    field.group.traverse((mesh) => void (mesh.userData.noShadow = true));
-    addMaterialHook(field.material, {
-      id: "korea-grass",
-      key: "korea-grass",
-      uniforms: {},
-      onBeforeCompile(shader) {
-        shader.fragmentShader = shader.fragmentShader
-          .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(mix(normal, viewMatrix[1].xyz, 0.72));")
-          .replace("#include <aomap_fragment>", "{ float low = smoothstep(0.0, 0.55, vBladeT); reflectedLight.indirectDiffuse *= mix(0.4, 1.0, low); reflectedLight.directDiffuse *= mix(0.45, 1.0, low); reflectedLight.directSpecular *= 0.3; reflectedLight.indirectSpecular *= 0.3; }");
-      },
-    });
-    stage.add(field.group);
-    stage.tick((t) => field.update(t));
+function clump(blades: number, steps: number, seed: number, spread: number) {
+  const random = mulberry32(seed);
+  const [position, normal, colour, uv, index]: number[][] = [[], [], [], [], []];
+  for (let b = 0; b < blades; b++) {
+    const [turn, from, out] = [random() * 6.283, random() * 6.283, spread * random() ** 0.7];
+    const [dx, dz] = [Math.cos(turn), Math.sin(turn)];
+    const [long, bow, wide] = [0.45 + 0.6 * random(), 0.12 + 0.85 * random() ** 1.6, 0.009 + 0.009 * random()];
+    const twist = (random() - 0.5) * 1.6;
+    for (let j = 0; j <= steps; j++) {
+      const t = j / steps;
+      const [reach, rise] = [long * bow * t * t, long * t * (1 - 0.42 * bow * t)];
+      const [sx, sz] = [-Math.sin(turn + twist * t), Math.cos(turn + twist * t)];
+      const w = wide * (1 - t ** 2.2) + 0.0008;
+      const shade = (0.34 + 0.66 * Math.min(1, t * 1.7)) * (0.82 + 0.36 * ((b * 0.618) % 1));
+      for (const s of [-1, 1]) {
+        position!.push(Math.cos(from) * out + dx * reach + sx * w * s, rise, Math.sin(from) * out + dz * reach + sz * w * s);
+        const n = new THREE.Vector3(-dx * 0.35 + sx * s * 0.25, 1, -dz * 0.35 + sz * s * 0.25).normalize();
+        normal!.push(n.x, n.y, n.z);
+        colour!.push(shade * (1 + 0.12 * t), shade, shade * (1 - 0.1 * t));
+        uv!.push(s, t);
+      }
+      if (j) {
+        const a = position!.length / 3 - 4;
+        index!.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(position!, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(normal!, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(colour!, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv!, 2));
+  g.setIndex(index!);
+  return g;
+}
+
+const GREENS = ["#4f6a24", "#66803a", "#5a7430", "#7a8a42"].map((c) => new THREE.Color(c));
+const STRAWS = ["#a8935a", "#8f8248", "#b8a46c"].map((c) => new THREE.Color(c));
+
+export function meadow(stage: Stage, o: MeadowOptions) {
+  const random = mulberry32(o.seed ?? 3);
+  const time = { value: 0 };
+  const material = new THREE.MeshStandardMaterial({ name: "meadow", vertexColors: true, roughness: 0.75, side: THREE.DoubleSide });
+  applyLeafLighting(material, { transmission: 1.5, undersideMix: 0 });
+  addMaterialHook(material, {
+    id: "korea-meadow",
+    key: "korea-meadow",
+    uniforms: { uMeadowTime: time },
+    onBeforeCompile(shader) {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nuniform float uMeadowTime;")
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+{ vec2 root = instanceMatrix[3].xz; float gust = sin(uMeadowTime * 1.1 + root.x * 0.35 + root.y * 0.21) + 0.45 * sin(uMeadowTime * 2.7 + root.x * 1.7);
+  transformed.xz += vec2(0.05, 0.03) * gust * uv.y * uv.y; }`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace(/#ifdef DOUBLE_SIDED\s+normal \*= faceDirection;\s+#endif/, ""))
+        .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectSpecular *= 0.2; reflectedLight.directSpecular *= 0.35;");
+    },
+  });
+  stage.tick((t) => void (time.value = t));
+  const near = o.reach * 0.3;
+  for (const [from, to, share, blades, steps, size] of [[0, near, 0.38, 22, 4, 1], [near, o.reach, 0.62, 11, 2, 1.45]] as const) {
+    const shapes = [0, 1, 2].map((v) => clump(blades, steps, (o.seed ?? 3) * 10 + v + steps, 0.16));
+    const lists: { m: THREE.Matrix4; c: THREE.Color }[][] = shapes.map(() => []);
+    const total = Math.round(o.clumps * share);
+    for (let i = 0; i < total; i++) {
+      const f = o.focus[i % o.focus.length]!;
+      const [r, a] = [Math.sqrt(from * from + random() * (to * to - from * from)), random() * 6.283];
+      const [x, z] = [f[0] + Math.cos(a) * r, f[1] + Math.sin(a) * r];
+      const [chance, wild, tone, turn] = [random(), random(), random(), random() * 6.283];
+      const tuft = THREE.MathUtils.smoothstep(noise2(x * 0.9, z * 0.9, 91) * 0.5 + noise2(x * 0.23, z * 0.23, 92) * 0.5, 0.28, 0.58);
+      if (chance > o.densityAt(x, z) * (0.25 + 0.75 * tuft) * (1 - THREE.MathUtils.smoothstep(r / o.reach, 0.75, 1))) continue;
+      const tall = o.tall * size ** 0.3 * (0.45 + 0.85 * wild * (0.5 + tuft * 0.7));
+      const dry = THREE.MathUtils.clamp(o.dry * 1.5 * noise2(x * 0.11, z * 0.11, 93) + (tone - 0.5) * 0.5, 0, 1);
+      lists[i % 3]!.push({
+        m: new THREE.Matrix4().compose(new THREE.Vector3(x, o.heightAt(x, z) - 0.03, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(Math.max(tall, 0.32) * 1.25 * size, tall, Math.max(tall, 0.32) * 1.25 * size)),
+        c: GREENS[Math.floor(tone * 3.99)]!.clone().lerp(STRAWS[i % 3]!, dry),
+      });
+    }
+    for (const [v, list] of lists.entries()) {
+      if (!list.length) continue;
+      const mesh = new THREE.InstancedMesh(shapes[v]!, material, list.length);
+      for (const [i, { m, c }] of list.entries()) {
+        mesh.setMatrixAt(i, m);
+        mesh.setColorAt(i, c);
+      }
+      mesh.name = "Meadow";
+      mesh.receiveShadow = true;
+      mesh.userData.noShadow = true;
+      stage.add(mesh);
+    }
   }
 }

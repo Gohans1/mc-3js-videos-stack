@@ -27,7 +27,7 @@ export function stations(path: Path, step: number, heightAt: Height): Station[] 
   return out;
 }
 
-function bays(path: Path, length: number, heightAt: Height) {
+export function bays(path: Path, length: number, heightAt: Height) {
   const spots = stations(path, length, heightAt);
   return spots.slice(0, -1).map((a, i) => {
     const b = spots[i + 1]!;
@@ -61,7 +61,7 @@ export function coil(k: Kit, length: number, y: number, z: number, radius: numbe
   }
   k.geo(mat, new THREE.TubeGeometry(new Helix(), loops * 18, 0.0042, 3, false));
   const blade = new THREE.BufferGeometry();
-  blade.setAttribute("position", new THREE.Float32BufferAttribute([-0.034, 0, 0, 0, 0.011, 0, 0.034, 0, 0, 0, -0.011, 0, -0.034, 0, 0, 0, 0, 0.011, 0.034, 0, 0, 0, 0, -0.011], 3));
+  blade.setAttribute("position", new THREE.Float32BufferAttribute([-0.024, 0, 0, 0, 0.006, 0, 0.024, 0, 0, 0, -0.006, 0, -0.024, 0, 0, 0, 0, 0.006, 0.024, 0, 0, 0, 0, -0.006], 3));
   blade.setIndex([0, 1, 2, 0, 2, 1, 0, 2, 3, 0, 3, 2, 4, 5, 6, 4, 6, 5, 4, 6, 7, 4, 7, 6]);
   blade.computeVertexNormals();
   const count = Math.round(loops * 11);
@@ -139,7 +139,7 @@ const DRAW: Record<FenceKind, (k: Kit, length: number, seed: number) => void> = 
     for (let i = 1; i < 28; i++) k.box(green, 0.006, h - 0.3, 0.006, (i / 28) * length, 0.25, 0.012, { bevel: 0 });
     for (let j = 1; j < 14; j++) k.box(green, length, 0.006, 0.006, length / 2, 0.25 + (j / 14) * (h - 0.3), 0.018, { bevel: 0 });
     for (const s of [-1, 1]) for (const f of [0.5, 1]) strand(k, length, h + 0.42 * f, s * 0.36 * f, 0.02 + random() * 0.03, seed + f * 10);
-    coil(k, length, h + 0.36, 0, 0.33, { seed, mat: "steel#8d8a82" });
+    coil(k, length, h + 0.36, 0, 0.33, { seed, mat: "steel#6f6d68" });
   },
   picket(k, length, seed) {
     const random = mulberry32(seed);

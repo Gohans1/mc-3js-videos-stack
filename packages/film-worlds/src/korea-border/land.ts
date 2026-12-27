@@ -17,7 +17,7 @@ const SOILS = {
   dirt: ["dirt_aerial_02", 9, [0.8, 0.95, 1.02]],
   rock: ["rock_face_03", 2.7, [0.85, 0.83, 0.8]],
   gravel: ["gravel_road", 2, [0.95, 0.92, 0.88]],
-  pebbles: ["ganges_river_pebbles", 2.16, [0.75, 0.74, 0.72]],
+  pebbles: ["ganges_river_pebbles", 2.16, [1.25, 1.16, 1.0]],
 } as const satisfies Record<string, readonly [string, number, readonly [number, number, number]]>;
 export type Soil = keyof typeof SOILS;
 export const SOIL_NAMES = Object.keys(SOILS) as Soil[];
@@ -104,6 +104,7 @@ export interface LandOptions {
   heightAt: Height;
   soilAt: (x: number, z: number, y: number, slope: number) => Partial<Record<Soil, number>>;
   canopyAt?: (x: number, z: number, y: number, slope: number) => number;
+  cropAt?: (x: number, z: number) => readonly [amount: number, rows: number, tone: number];
   wetAt?: (x: number, z: number, y: number) => number;
   extent: readonly [x0: number, x1: number, z0: number, z1: number];
   focus: { x: readonly [number, number]; z: readonly [number, number] };
@@ -130,6 +131,7 @@ export async function land(stage: Stage, o: LandOptions): Promise<LandShade> {
   const mixA = new Float32Array(p.count * 4);
   const mixB = new Float32Array(p.count * 4);
   const mixC = new Float32Array(p.count * 4);
+  const crops = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
     const slope = 1 - n.getY(i);
@@ -142,9 +144,11 @@ export async function land(stage: Stage, o: LandOptions): Promise<LandShade> {
       mixA[i * 4 + k] = share(k);
       mixB[i * 4 + k] = share(k + 4);
     }
+    if (o.cropAt) crops.set(o.cropAt(x, z), i * 3);
     mixC.set([share(8), o.canopyAt?.(x, z, y, slope) ?? 0, shade.values[i]!, o.wetAt?.(x, z, y) ?? 0], i * 4);
   }
   for (const [name, a] of [["aMixA", mixA], ["aMixB", mixB], ["aMixC", mixC]] as const) geometry.setAttribute(name, new THREE.BufferAttribute(a, 4));
+  geometry.setAttribute("aCrop", new THREE.BufferAttribute(crops, 3));
   const { colour, relief } = await loadScans();
   const material = new THREE.MeshStandardMaterial({ name: "land", roughness: 1, metalness: 0 });
   const [dark, light] = (o.canopy ?? ["#1c2a14", "#4d5c2a"]).map((c) => new THREE.Color(c));
@@ -160,8 +164,8 @@ export async function land(stage: Stage, o: LandOptions): Promise<LandShade> {
     },
     onBeforeCompile(shader) {
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec4 aMixA, aMixB, aMixC;\nvarying vec4 vMixA, vMixB, vMixC;\nvarying vec3 vLand, vLandN;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvMixA = aMixA; vMixB = aMixB; vMixC = aMixC;\nvLand = (modelMatrix * vec4(position, 1.0)).xyz;\nvLandN = normalize(mat3(modelMatrix) * objectNormal);");
+        .replace("#include <common>", "#include <common>\nattribute vec4 aMixA, aMixB, aMixC;\nattribute vec3 aCrop;\nvarying vec3 vCrop;\nvarying vec4 vMixA, vMixB, vMixC;\nvarying vec3 vLand, vLandN;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvMixA = aMixA; vMixB = aMixB; vMixC = aMixC; vCrop = aCrop;\nvLand = (modelMatrix * vec4(position, 1.0)).xyz;\nvLandN = normalize(mat3(modelMatrix) * objectNormal);");
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n${LAND_PARS}`)
         .replace("#include <map_fragment>", LAND_COLOUR)
@@ -219,7 +223,7 @@ export const lightOf = (outside: Partial<Record<Daylight, SkyLight>>, hour: Dayl
 
 const LAND_PARS = `
 varying vec4 vMixA, vMixB, vMixC;
-varying vec3 vLand, vLandN;
+varying vec3 vLand, vLandN, vCrop;
 uniform mediump sampler2DArray uColour, uRelief;
 uniform vec4 uLive;
 uniform vec3 uLeafDark, uLeafLight;
@@ -277,8 +281,18 @@ ${layerRows}
   soil *= mix(0.62, 1.38, smoothstep(0.2, 0.8, broad)) * mix(0.78, 1.2, mid);
   soil = mix(soil, soil * vec3(1.05, 1.0, 0.88), smoothstep(0.45, 0.8, landFbm(xz * 0.047 + 90.0)));
   float wet = clamp(vMixC.w + (mid - 0.5) * vMixC.w, 0.0, 1.0);
-  soil *= mix(1.0, 0.5, wet);
+  soil *= mix(1.0, 0.6, wet);
   rough = mix(rough, 0.32, wet * 0.8);
+  float grown = smoothstep(0.35, 0.6, vCrop.x);
+  if (grown > 0.0) {
+    float across = dot(xz, vec2(cos(vCrop.y), sin(vCrop.y))) / 0.8;
+    float seenRow = fwidth(across);
+    float row = mix(0.5 + 0.5 * sin(across * 6.2832), 0.5, smoothstep(0.25, 0.8, seenRow));
+    float stand = smoothstep(0.15, 0.6, row + 0.5 * (landNoise(xz * 2.6) - 0.5)) * (0.75 + 0.5 * landFbm(xz * 0.13 + 50.0));
+    vec3 leafRow = mix(uLeafDark * 1.5, mix(uLeafLight * vec3(1.25, 1.2, 0.8), vec3(0.3, 0.24, 0.1), vCrop.z), landNoise(xz * 1.1) * 0.6 + 0.3);
+    soil = mix(soil, mix(soil * 0.85, leafRow, clamp(stand, 0.0, 1.0)), grown);
+    rough = mix(rough, 0.95, grown);
+  }
   vec3 up = normalize(vLandN);
   vec3 bent = normalize(vec3(up.x + bump.x * 1.15, up.y, up.z - bump.y * 1.15));
   float cover = clamp(vMixC.y, 0.0, 1.0);
@@ -297,7 +311,7 @@ ${layerRows}
   }
   diffuseColor.rgb = soil;
   landNormal = bent;
-  landRough = clamp(rough, 0.2, 1.0);
+  landRough = clamp(rough, mix(0.62, 0.25, wet), 1.0);
   landShut = shut * mix(1.0, 0.5, cover * (1.0 - leafy) * smoothstep(2.0, 20.0, away + 12.0));
   landFar = smoothstep(uLive.w * 0.82, uLive.w * 0.98, length(vLand.xz - uLive.xz));
 }`;

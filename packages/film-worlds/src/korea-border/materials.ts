@@ -1,6 +1,7 @@
 import { applyHexTiling, loadTexture } from "film-stage/assets";
 import { createCanvasTexture } from "film-stage/canvas";
 import { addMaterialHook } from "film-stage/material-hooks";
+import { applyLeafLighting } from "film-stage/nature";
 import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
@@ -60,6 +61,7 @@ const SURFACES: Record<string, Surface> = {
   corrugated: { colour: "corrugated_iron_02/corrugated_iron_02_diff_2k.jpg", normal: "corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg", mean: srgb(88 / 255), tile: 2.7, roughness: 0.6, wear: 0.9, grey: 0.5, rust: 0.5, dust: 0.5 },
   dirt: { ...scan("dirt_aerial_02"), mean: 0.1255, tile: 9, roughness: 0.95, wear: 0.6, hex: true, normalScale: 1.4 },
   field: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 2.2, roughness: 0.95, wear: 1, hex: true, grey: 0.35, contrast: 0.9 },
+  leaf: { colour: "Grass004/Grass004_Color.jpg", mean: 0.1, tile: 1.2, roughness: 0.72, wear: 0.2, grey: 0.7, contrast: 0.5, side: THREE.DoubleSide },
   reed: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 1.1, roughness: 0.92, wear: 1, hex: true, grey: 0.25, contrast: 1.1 },
   sand: { colour: "gravel_ground_01/gravel_ground_01_diff_2k.jpg", normal: "gravel_ground_01/gravel_ground_01_nor_gl_2k.jpg", rough: "gravel_ground_01/gravel_ground_01_arm_2k.jpg", mean: 0.2475, meanRough: 222 / 255, tile: 2.2, roughness: 0.9, wear: 0.8, hex: true, grey: 0.45, contrast: 0.9 },
   rust: { ...scan("rusty_metal_02"), mean: 0.3043, tile: 1, roughness: 0.86, wear: 0.9, grey: 0.3, contrast: 0.8, dust: 0.3 },
@@ -467,6 +469,7 @@ async function makeMaterial(key: string, mood: readonly [number, number, number]
   if (s.turned) for (const t of [map, normalMap, roughnessMap]) if (t) t.rotation = Math.PI / 2;
   if (s.hex) applyHexTiling(m);
   if (s.grey !== undefined || s.contrast !== undefined) applyGrey(m, s.grey ?? 0, s.contrast ?? 1);
+  if (key === "leaf") applyLeafLighting(m, { transmission: 1.3, undersideMix: 0.1 });
   m.userData.plainRoughness = s.roughness;
   applyWear(m, s);
   if (s.mown) applyMowing(m, s.mown);

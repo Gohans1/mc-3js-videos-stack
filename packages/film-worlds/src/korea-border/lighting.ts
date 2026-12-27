@@ -43,7 +43,7 @@ const LOOKS = {
     night: { sky: "night", strength: 0.022, exposure: 2.5, haze: { colour: "#2a3238", density: 0.0012 } },
   },
   tumen: {
-    day: { sky: "golden", strength: 0.75, exposure: 1, sun: { az: -30, irradiance: 5.5, colour: [1, 0.78, 0.54] }, haze: { colour: "#b9bcbc", density: 0.0011 } },
+    day: { sky: "morning", strength: 1.6, exposure: 1.75, sun: { az: -28, irradiance: 7, colour: [1, 0.86, 0.68] }, haze: { colour: "#b4bfc6", density: 0.00075 } },
     sunset: { sky: "sunset", strength: 0.44, exposure: 0.98, sun: { az: -150, irradiance: 3.2, colour: [1, 0.48, 0.24] }, haze: { colour: "#b98a70", density: 0.0018 } },
     night: { sky: "night", strength: 0.022, exposure: 2.5, haze: { colour: "#2a3238", density: 0.0018 } },
   },
