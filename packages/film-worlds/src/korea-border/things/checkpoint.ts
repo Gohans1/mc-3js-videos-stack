@@ -439,7 +439,7 @@ export function signs(k: Kit) {
   bigSign(k, -8.4, 2.6, 0, "print_china_border", 2.2, 0.7, 2.75);
   signPost(k, -8.0, 8.2, 0, "print_china_warning", 1.8, 0.9, { height: 2.15 });
   signPost(k, -6.3, 13.0, 0, "print_road_sign", 1.6, 0.9, { height: 2.5 });
-  signPost(k, -4.95, 15.6, 0, "print_drawn_ck_speed", 0.62, 0.62, { height: 2.0 });
+  signPost(k, -5.0, 10.5, 0, "print_drawn_ck_speed", 0.62, 0.62, { height: 2.0 });
   // border zone board on the back fence, right of the gate
   k.at(8.6, 0, CK.fenceBack + 0.08, 0, () => {
     for (const sx of [-1, 1]) k.cyl("steel#8a9093", 0.045, 2.5, sx * 0.75, 0, 0, { sides: 8 });

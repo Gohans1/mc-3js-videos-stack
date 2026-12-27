@@ -7,7 +7,7 @@ import * as THREE from "three";
 import type { Stage } from "../area";
 import type { Kit } from "../kit";
 import { drawnKey } from "../prints";
-import { pictogram, text } from "../signs";
+import { text } from "../signs";
 
 // ---------------------------------------------------------------------------
 // Prints drawn for the JSA only. Registered at import time so materials.ts can
@@ -83,6 +83,7 @@ drawnKey("jsa_clock", {
   h: 1.7,
   pxPerM: 900,
   roughness: 0.35,
+  alpha: true,
   draw(c, w, h) {
     c.clearRect(0, 0, w, h);
     const cx = w / 2;
@@ -138,20 +139,20 @@ drawnKey("jsa_rok_flag", {
     c.beginPath();
     c.arc(cx, cy, r, Math.PI, 0);
     c.closePath();
-    c.fillStyle = "#c8202a";
+    c.fillStyle = "#cd2e3a";
     c.fill();
     c.beginPath();
     c.arc(cx, cy, r, 0, Math.PI);
     c.closePath();
-    c.fillStyle = "#1c4fa0";
+    c.fillStyle = "#0047a0";
     c.fill();
     c.beginPath();
     c.arc(cx - r / 2, cy, r / 2, 0, 7);
-    c.fillStyle = "#c8202a";
+    c.fillStyle = "#cd2e3a";
     c.fill();
     c.beginPath();
     c.arc(cx + r / 2, cy, r / 2, 0, 7);
-    c.fillStyle = "#1c4fa0";
+    c.fillStyle = "#0047a0";
     c.fill();
     c.restore();
     const trigram = (x: number, y: number, angle: number, broken: readonly boolean[]) => {
@@ -170,10 +171,10 @@ drawnKey("jsa_rok_flag", {
       }
       c.restore();
     };
-    trigram(cx - w * 0.3, cy - h * 0.27, -Math.PI / 4, [false, false, false]);
-    trigram(cx + w * 0.3, cy - h * 0.27, Math.PI / 4, [true, false, true]);
-    trigram(cx - w * 0.3, cy + h * 0.27, Math.PI / 4, [false, true, false]);
-    trigram(cx + w * 0.3, cy + h * 0.27, -Math.PI / 4, [true, true, true]);
+    trigram(cx - w * 0.25, cy - h * 0.25, -Math.PI / 4, [false, false, false]);
+    trigram(cx + w * 0.25, cy - h * 0.25, Math.PI / 4, [true, false, true]);
+    trigram(cx - w * 0.25, cy + h * 0.25, Math.PI / 4, [false, true, false]);
+    trigram(cx + w * 0.25, cy + h * 0.25, -Math.PI / 4, [true, true, true]);
   },
 });
 
@@ -276,7 +277,7 @@ function doorLeaf(k: Kit, x: number, y: number, z: number, ry: number, w: number
 // The three UN-blue conference huts that straddle the MDL
 // ---------------------------------------------------------------------------
 
-export const HUT = { width: 9.8, depth: 5.4, height: 3.3, plinth: 0.08, xs: [-13.2, 0, 13.2] as const };
+export const HUT = { width: 9.4, depth: 5.4, height: 3.3, plinth: 0.08, xs: [-13.5, 0, 13.5] as const };
 
 export function blueHut(k: Kit, cx: number, index: number) {
   const W = HUT.width;
@@ -326,7 +327,7 @@ export function blueHut(k: Kit, cx: number, index: number) {
         k.box("glow3#fff0cf", 0.12, 0.07, 0.06, sx * 1.22, P + 2.34, sz * (D / 2 + 0.13), { bevel: 0.012 });
       }
       // windows: two on each side of the door
-      for (const [wx, ww] of [[-2.45, 1.35], [-3.95, 1.15], [2.45, 1.35], [3.95, 1.15]] as const) {
+      for (const [wx, ww] of [[-2.35, 1.35], [-3.8, 1.15], [2.35, 1.35], [3.8, 1.15]] as const) {
         windowUnit(k, wx, P + 1.78, zf + sz * 0.012, ry, ww, 1.42, { frame: "paint#e8eae8", glass: "glassDark#17262f", curtain: index === 1 && wx > 0 && sz > 0 });
       }
     }
@@ -335,9 +336,9 @@ export function blueHut(k: Kit, cx: number, index: number) {
       const ry = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
       for (const wz of [-1.25, 1.25]) windowUnit(k, sx * (W / 2 + 0.012), P + 1.78, wz, ry, 1.3, 1.42, { frame: "paint#e8eae8", glass: "glassDark#17262f" });
     }
-    // small hut number plate beside the south door
-    k.box("paint#e8eae8", 0.34, 0.22, 0.03, W / 2 - 0.9, P + 2.0, D / 2 + 0.03, { bevel: 0.01 });
-    k.box("paint#1f5590", 0.26, 0.14, 0.02, W / 2 - 0.9, P + 2.04, D / 2 + 0.05, { bevel: 0.006 });
+    // small hut number plate on the blank wall between the door and the right window
+    k.box("paint#e8eae8", 0.34, 0.22, 0.03, 1.3, P + 2.0, D / 2 + 0.03, { bevel: 0.01 });
+    k.box("paint#1f5590", 0.26, 0.14, 0.02, 1.3, P + 2.04, D / 2 + 0.05, { bevel: 0.006 });
   });
 }
 
@@ -371,11 +372,11 @@ export function freedomHouse(k: Kit) {
   }
   // cheek walls either side of the steps
   for (const s of [-1, 1]) {
-    k.box("block#c2beb3", 0.55, 0.72, 2.7, s * 6.5, 0, 20.3, { bevel: 0.04 });
-    k.box(trim, 0.68, 0.1, 2.82, s * 6.5, 0.72, 20.3, { bevel: 0.03 });
-    k.box("block#c2beb3", 0.55, 0.42, 0.55, s * 6.5, 0.82, 19.15, { bevel: 0.04 });
-    k.box("whitewash#e6e2d8", 0.7, 0.14, 0.7, s * 6.5, 1.24, 19.15, { bevel: 0.04 });
-    k.box("field#3c5a2c", 0.42, 0.32, 0.42, s * 6.5, 1.38, 19.15, { bevel: 0.14 });
+    k.box("block#c2beb3", 0.55, 0.95, 2.7, s * 6.5, 0, 20.3, { bevel: 0.04 });
+    k.box(trim, 0.68, 0.1, 2.82, s * 6.5, 0.95, 20.3, { bevel: 0.03 });
+    k.box("block#c2beb3", 0.55, 0.3, 0.55, s * 6.5, 1.05, 19.15, { bevel: 0.04 });
+    k.box("whitewash#e6e2d8", 0.7, 0.1, 0.7, s * 6.5, 1.35, 19.15, { bevel: 0.04 });
+    k.box("field#3c5a2c", 0.42, 0.26, 0.42, s * 6.5, 1.45, 19.15, { bevel: 0.12 });
   }
 
   // main body
@@ -388,7 +389,8 @@ export function freedomHouse(k: Kit) {
   // vertical pilasters on the front and back
   const pilasterX = [-16.7, -12.6, -9.0, -5.4, -1.8, 1.8, 5.4, 9.0, 12.6, 16.7];
   for (const x of pilasterX) {
-    k.box(trim, 0.6, H, 0.42, x, P, Z0 - 0.14, { bevel: 0.04 });
+    const y0 = Math.abs(x) === 1.8 ? P + 3.7 : P;
+    k.box(trim, 0.6, TOP - y0, 0.42, x, y0, Z0 - 0.14, { bevel: 0.04 });
     k.box(trim, 0.6, H, 0.42, x, P, Z1 + 0.14, { bevel: 0.04 });
   }
   // pilasters on the side walls
@@ -401,15 +403,15 @@ export function freedomHouse(k: Kit) {
   for (let f = 0; f < 4; f++) {
     const y = P + f * F + 2.32;
     for (const x of bays) {
-      if (f === 0 && Math.abs(x) <= 3.7) continue; // entrance portal
+      if (f === 0 && (Math.abs(x) <= 3.7 || x === -7.2)) continue; // entrance portal and UN plaque
       if (f === 1 && x === 0) continue; // sign panel
-      windowUnit(k, x, y, Z0 + 0.03, 0, 2.0, 2.5, { frame, glass, curtain: (Math.abs(x) === 7.2 && f % 2 === 1) || (x === -14.4 && f === 2) });
+      windowUnit(k, x, y, Z0 - 0.03, Math.PI, 2.0, 2.5, { frame, glass, curtain: (Math.abs(x) === 7.2 && f % 2 === 1) || (x === -14.4 && f === 2) });
     }
   }
   // back windows
   for (let f = 0; f < 4; f++) {
     const y = P + f * F + 2.32;
-    for (const x of [-12, -8, -4, 0, 4, 8, 12]) windowUnit(k, x, y, Z1 - 0.03, Math.PI, 1.8, 2.3, { frame, glass });
+    for (const x of [-12, -8, -4, 0, 4, 8, 12]) windowUnit(k, x, y, Z1 + 0.03, 0, 1.8, 2.3, { frame, glass });
   }
   // side windows
   for (let f = 0; f < 4; f++) {
@@ -421,12 +423,12 @@ export function freedomHouse(k: Kit) {
   }
 
   // entrance portal (ground floor, centre three bays)
-  k.box("mat#0b0f13", 9.4, 3.62, 0.05, 0, P + 0.02, Z0 + 0.04, { bevel: 0.004 });
-  k.box("glassDark#1b2d39", 9.2, 3.5, 0.03, 0, P + 0.08, Z0 + 0.075, { bevel: 0.004 });
-  for (const x of [-4.6, -2.3, 0, 2.3, 4.6]) k.box("steel#c6c9cb", 0.1, 3.66, 0.14, x, P, Z0 + 0.08, { bevel: 0.02 });
-  k.box("steel#c6c9cb", 9.3, 0.12, 0.14, 0, P + 3.56, Z0 + 0.08, { bevel: 0.02 });
-  k.box("steel#c6c9cb", 9.3, 0.1, 0.14, 0, P + 2.62, Z0 + 0.08, { bevel: 0.02 });
-  for (const x of [-0.28, 0.28]) k.box("steel#d2d5d6", 0.035, 0.5, 0.06, x, P + 1.15, Z0 + 0.16, { bevel: 0.01 });
+  k.box("mat#0b0f13", 9.4, 3.62, 0.05, 0, P + 0.02, Z0 - 0.04, { bevel: 0.004 });
+  k.box("glassDark#1b2d39", 9.2, 3.5, 0.03, 0, P + 0.08, Z0 - 0.075, { bevel: 0.004 });
+  for (const x of [-4.6, -2.3, 0, 2.3, 4.6]) k.box("steel#c6c9cb", 0.1, 3.66, 0.14, x, P, Z0 - 0.08, { bevel: 0.02 });
+  k.box("steel#c6c9cb", 9.3, 0.12, 0.14, 0, P + 3.56, Z0 - 0.08, { bevel: 0.02 });
+  k.box("steel#c6c9cb", 9.3, 0.1, 0.14, 0, P + 2.62, Z0 - 0.08, { bevel: 0.02 });
+  for (const x of [-0.28, 0.28]) k.box("steel#d2d5d6", 0.035, 0.5, 0.06, x, P + 1.15, Z0 - 0.16, { bevel: 0.01 });
   // canopy over the entrance
   k.box(trim, 11.4, 0.32, 3.6, 0, P + 3.72, 22.95, { bevel: 0.05 });
   k.box("steel#8f9598", 11.5, 0.08, 3.7, 0, P + 3.66, 22.95, { bevel: 0.02 });
@@ -436,11 +438,12 @@ export function freedomHouse(k: Kit) {
   }
   for (const x of [-3.6, -1.2, 1.2, 3.6]) k.box("glow4#fff0d4", 0.5, 0.05, 0.2, x, P + 3.64, 22.6, { bevel: 0.012 });
   // sign on the facade above the canopy
-  k.box("paint#16222e", 5.3, 1.05, 0.12, 0, P + 4.42, Z0 + 0.06, { bevel: 0.03 });
-  k.print("print_drawn_jsa_freedom", 5.0, 0.95, 0, P + 4.945, Z0 + 0.13);
+  // the sign stands proud of the facade, in front of the pilasters either side of the entrance
+  k.box("paint#16222e", 5.3, 1.05, 0.12, 0, P + 4.42, Z0 - 0.45, { bevel: 0.03 });
+  k.print("print_drawn_jsa_freedom", 5.0, 0.95, 0, P + 4.945, Z0 - 0.52, { ry: Math.PI });
   // UN command plaque beside the entrance
-  k.box("paint#163f70", 2.7, 0.72, 0.08, -7.2, P + 1.55, Z0 + 0.05, { bevel: 0.02 });
-  k.print("print_drawn_jsa_un_plaque", 2.6, 0.62, -7.2, P + 1.91, Z0 + 0.1);
+  k.box("paint#163f70", 2.7, 0.72, 0.08, -7.2, P + 1.55, Z0 - 0.05, { bevel: 0.02 });
+  k.print("print_drawn_jsa_un_plaque", 2.6, 0.62, -7.2, P + 1.91, Z0 - 0.1, { ry: Math.PI });
 
   // traditional blue-green hip roof
   const roofA = "roofTile#2f5457";
@@ -526,7 +529,7 @@ export function panmungak(k: Kit) {
   for (const y of [P + F, P + F * 2, TOP - 0.12]) k.box(greyLight, W + 0.4, 0.26, D + 0.4, 0, y - 0.13, ZC, { bevel: 0.04 });
 
   // wing pilasters
-  for (const x of [-12.7, -8.6, -4.6, 4.6, 8.6, 12.7]) {
+  for (const x of [-12.7, -8.6, 8.6, 12.7]) {
     k.box(greyLight, 0.55, H, 0.36, x, P, Z0 - 0.12, { bevel: 0.04 });
     k.box(greyLight, 0.55, H, 0.36, x, P, Z1 + 0.12, { bevel: 0.04 });
   }
@@ -542,7 +545,7 @@ export function panmungak(k: Kit) {
   // wing windows, back and sides
   for (let f = 0; f < 3; f++) {
     const y = P + f * F + 2.25;
-    for (const x of [-10.65, -6.6, -2.2, 2.2, 6.6, 10.65]) windowUnit(k, x, y, Z1 - 0.03, Math.PI, 1.9, 2.05, { frame, glass });
+    for (const x of [-10.65, -6.6, 6.6, 10.65]) windowUnit(k, x, y, Z1 - 0.03, Math.PI, 1.9, 2.05, { frame, glass });
     for (const z of [-29.0, -32.5, -36.0]) {
       windowUnit(k, W / 2 + 0.03, y, z, Math.PI / 2, 1.8, 2.0, { frame, glass });
       windowUnit(k, -W / 2 - 0.03, y, z, -Math.PI / 2, 1.8, 2.0, { frame, glass });
@@ -584,20 +587,14 @@ export function panmungak(k: Kit) {
   for (const x of [-2.55, 2.55]) k.cyl("steel#b9bdbf", 0.11, P + 3.3, x, 0, TZ0 + 1.95, { sides: 14 });
   for (const x of [-1.8, 0, 1.8]) k.box("glow4#fff0d4", 0.42, 0.05, 0.18, x, P + 3.23, TZ0 + 0.9, { bevel: 0.012 });
   // name sign above the canopy
-  k.box("paint#1c2226", 3.9, 1.02, 0.12, 0, P + 4.0, TZ0 + 0.05, { bevel: 0.03 });
-  k.print("print_drawn_jsa_panmungak", 3.6, 0.9, 0, P + 4.51, TZ0 + 0.12);
+  k.box("paint#1c2226", 3.9, 1.0, 0.12, 0, P + 4.24, TZ0 + 0.05, { bevel: 0.03 });
+  k.print("print_drawn_jsa_panmungak", 3.6, 0.9, 0, P + 4.74, TZ0 + 0.12);
 
   // tower windows: floors 2 and 3
   for (const x of [-2.55, 0, 2.55]) {
     windowUnit(k, x, P + F + 2.3, TZ0 + 0.03, 0, 1.35, 2.3, { frame, glass });
     windowUnit(k, x, P + F * 2 + 2.3, TZ0 + 0.03, 0, 1.35, 2.3, { frame, glass, curtain: x === 0 });
   }
-  // tower side windows
-  for (const y of [P + F + 2.3, P + F * 2 +2.3]) for (const z of [-28.5, -32.5, -36.5]) {
-    windowUnit(k, TW / 2 + 0.03, y, z, Math.PI / 2, 1.2, 2.0, { frame, glass });
-    windowUnit(k, -TW / 2 - 0.03, y, z, -Math.PI / 2, 1.2, 2.0, { frame, glass });
-  }
-
   // clock below the slogan
   k.cyl("paint#2a2d30", 1.0, 0.14, 0, 16.15, TZ0 + 0.03, { axis: "z", sides: 36 });
   k.print("print_drawn_jsa_clock", 1.7, 1.7, 0, 16.15, TZ0 + 0.11);
@@ -606,7 +603,7 @@ export function panmungak(k: Kit) {
   k.print("print_drawn_jsa_slogan", 7.6, 2.6, 0, 19.98, TZ0 + 0.12);
   // small vertical red banners either side of the slogan
   for (const s of [-1, 1]) {
-    k.box("paint#a81b18", 0.5, 3.4, 0.08, s * 4.05, 18.2, TZ0 + 0.02, { bevel: 0.02 });
+    k.box("paint#a81b18", 0.5, 3.4, 0.08, s * 4.05, 18.2, TZ0 + 0.1, { bevel: 0.02 });
   }
 
   // tower cornice and cap

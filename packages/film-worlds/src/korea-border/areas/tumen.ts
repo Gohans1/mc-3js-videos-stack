@@ -156,14 +156,14 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   k.floor("concrete#8f8a80", -8.4, 17.0, -3.6, 20.9, 0.02);
   k.at(0, 0.02, 0, 0, () => chinaBooth(k, -6.0, 19.1, 0.05));
   boomGate(k, -2.9, 18.3, 0, 4.4);
-  signPost(k, -2.4, 20.6, 0, "print_china_border", 2.2, 0.7, { height: 2.5 });
+  signPost(k, -1.6, 20.7, 0, "print_china_border", 2.2, 0.7, { height: 2.5 });
   signPost(k, 4.3, 20.5, 0, "print_road_sign", 1.6, 0.9, { height: 2.5 });
   for (const [x, ry] of [[-10.5, 0.02], [10.5, -0.02], [30, 0.03], [-32, -0.03], [60, 0.02], [-62, 0.02], [95, -0.02], [-95, 0.02]] as const)
     signPost(k, x, 15.85, ry, "print_china_warning", 1.8, 0.9, { height: 2.0 });
-  flagpole(k, -9.8, 19.6, 8.5, "print_china_flag", 0);
+  flagpole(k, -9.8, 19.2, 8.5, "print_china_flag", 0);
   k.at(0, riverY(3.4, 14.3) - 0.04, 0, 0, () => borderMarker(k, 3.4, 14.3, 0.1));
-  jerseyBarrier(k, -3.5, 19.0, 0.1);
-  jerseyBarrier(k, -3.6, 17.2, -0.08);
+  jerseyBarrier(k, -3.0, 19.0, 0.1);
+  jerseyBarrier(k, -5.0, 17.2, -0.08);
   poleLine(k, [-157.2, -127.2, -97.2, -67.2, -37.2, -17.2, 17.2, 37.2, 67.2, 97.2, 127.2, 157.2], 20.3, 9);
 
   // parked border patrol pickup on the road
@@ -300,5 +300,5 @@ export const TUMEN_EXTRAS: readonly Extra[] = [
   { role: "defector", at: [4.2, riverY(4.2, -12.2), -12.2], yaw: 0.25, act: "kneel" },
   { role: "defectorTwo", at: [8.4, riverY(8.4, -12.3), -12.3], yaw: -0.2, act: "kneel" },
   // farmer at the edge of the corn field
-  { role: "chineseFarmer", at: [7.7, 0.012, 18.2], yaw: 1.5, act: "stand" },
+  { role: "chineseFarmer", at: [6.9, 0.012, 19.2], yaw: 1.5, act: "stand" },
 ];

@@ -112,12 +112,15 @@ export async function jsa(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}
   // -------------------------------------------------------------------------
   // Hedges, low walls, planters, benches, bollards, lamps, cameras, booths
   // -------------------------------------------------------------------------
-  hedge(k, -21.0, 21.0, -8.8, 21.0, 0.75, 1.0);
-  hedge(k, 8.8, 21.0, 21.0, 21.0, 0.75, 1.0);
+  hedge(k, -21.0, 20.8, -8.8, 20.8, 0.75, 1.0);
+  hedge(k, 8.8, 20.8, 21.0, 20.8, 0.75, 1.0);
   hedge(k, -4.7, 12.6, -4.7, 19.4, 0.62, 0.85);
   hedge(k, 4.7, 12.6, 4.7, 19.4, 0.62, 0.85);
-  hedge(k, -23.2, -10.4, -23.2, 10.4, 0.95, 1.1);
-  hedge(k, 23.2, -10.4, 23.2, 10.4, 0.95, 1.1);
+  // side hedges stop either side of the MDL slab so it runs clear between them
+  hedge(k, -23.2, -10.4, -23.2, -1.0, 0.95, 1.1);
+  hedge(k, -23.2, 1.0, -23.2, 10.4, 0.95, 1.1);
+  hedge(k, 23.2, -10.4, 23.2, -1.0, 0.95, 1.1);
+  hedge(k, 23.2, 1.0, 23.2, 10.4, 0.95, 1.1);
   hedge(k, -19.6, -23.2, -9.8, -23.2, 0.75, 1.0);
   hedge(k, 9.8, -23.2, 19.6, -23.2, 0.75, 1.0);
 
@@ -135,8 +138,8 @@ export async function jsa(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}
   bench(k, 15.4, 17.4, Math.PI);
 
   for (const sx of [-1, 1]) for (const z of [13.2, 15.2, 17.2, 19.2]) bollard(k, sx * 3.5, z);
-  for (const x of [-18.5, -14.5, 14.5, 18.5]) bollard(k, x, 21.9, 0.75);
-  for (const x of [-17.5, -13.5, 13.5, 17.5]) bollard(k, x, -24.0, 0.75);
+  for (const x of [-18.5, -14.5, 14.5, 18.5]) bollard(k, x, 20.15, 0.75);
+  for (const x of [-17.5, -13.5, 13.5, 17.5]) bollard(k, x, -23.85, 0.75);
 
   // waste bins beside the benches
   for (const sx of [-1, 1]) {
@@ -153,12 +156,12 @@ export async function jsa(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}
   lampPost(k, -17.6, -15.6, Math.PI / 2);
   lampPost(k, 17.6, -15.6, Math.PI / 2);
 
-  cctvPole(k, -20.6, 8.6, 2.35);
-  cctvPole(k, 20.6, 8.6, -2.35);
-  cctvPole(k, -20.6, -8.6, 0.78);
-  cctvPole(k, 20.6, -8.6, -0.78);
-  cctv(k, -16.4, 16.9, 24.2, 0.35, 0.3);
-  cctv(k, 16.4, 16.9, 24.2, -0.35, 0.3);
+  cctvPole(k, -20.6, 8.2, 2.35);
+  cctvPole(k, 20.6, 8.2, -2.35);
+  cctvPole(k, -20.6, -8.2, 0.78);
+  cctvPole(k, 20.6, -8.2, -0.78);
+  cctv(k, -16.4, 16.9, 24.27, Math.PI - 0.35, 0.3);
+  cctv(k, 16.4, 16.9, 24.27, Math.PI + 0.35, 0.3);
   cctv(k, -12.4, 12.5, -25.2, 0.3, 0.3);
   cctv(k, 12.4, 12.5, -25.2, -0.3, 0.3);
 
@@ -186,13 +189,13 @@ export async function jsa(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}
 // ---------------------------------------------------------------------------
 
 export const JSA_EXTRAS: readonly Extra[] = [
-  // ROK JSA guards: dark uniforms, white helmets, mirrored sunglasses, facing north
+  // ROK JSA guards: dark uniforms, dark navy helmets with a white band, mirrored sunglasses, facing north
   { role: "rokSoldier", at: [-5.55, 1.55], yaw: Math.PI, act: "stand" },
   { role: "rokSoldierTwo", at: [-7.65, 1.55], yaw: Math.PI, act: "stand" },
   { role: "rokSoldier", at: [5.55, 1.55], yaw: Math.PI, act: "stand" },
   { role: "rokSoldierTwo", at: [7.65, 1.55], yaw: Math.PI, act: "stand" },
-  { role: "rokSoldier", at: [-18.75, 1.55], yaw: Math.PI, act: "stand" },
-  { role: "rokSoldierTwo", at: [18.75, 1.55], yaw: Math.PI, act: "stand" },
+  { role: "rokSoldier", at: [-19.0, 1.55], yaw: Math.PI, act: "stand" },
+  { role: "rokSoldierTwo", at: [19.0, 1.55], yaw: Math.PI, act: "stand" },
   { role: "rokOfficer", at: [3.4, 9.6], yaw: Math.PI, act: "stand" },
 
   // KPA guards: olive uniforms on the north side, facing south
@@ -200,8 +203,8 @@ export const JSA_EXTRAS: readonly Extra[] = [
   { role: "kpaSoldierTwo", at: [-7.65, -1.55], yaw: 0, act: "stand" },
   { role: "kpaSoldierThree", at: [5.55, -1.55], yaw: 0, act: "stand" },
   { role: "kpaSoldier", at: [7.65, -1.55], yaw: 0, act: "stand" },
-  { role: "kpaSoldierTwo", at: [-18.75, -1.55], yaw: 0, act: "stand" },
-  { role: "kpaSoldierThree", at: [18.75, -1.55], yaw: 0, act: "stand" },
+  { role: "kpaSoldierTwo", at: [-19.0, -1.55], yaw: 0, act: "stand" },
+  { role: "kpaSoldierThree", at: [19.0, -1.55], yaw: 0, act: "stand" },
   { role: "kpaSoldier", at: [-3.4, -21.8], yaw: 0, act: "stand" },
   { role: "kpaSoldierTwo", at: [3.4, -21.8], yaw: 0, act: "stand" },
 
