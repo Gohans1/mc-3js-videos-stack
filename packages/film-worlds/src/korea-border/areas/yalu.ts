@@ -11,8 +11,8 @@ import { YALU, brokenBridge, dandongSkyline, friendshipBridge, hills, promenade,
 // brightness, so its sunset is held a little lower to keep the sky from clipping.
 const YALU_SUNSET = {
   ...ATMOSPHERE.yalu.outside.sunset,
-  sky: { ...(ATMOSPHERE.yalu.outside.sunset.sky ?? { file: "sky/sunset.hdr", strength: 0.46 }), strength: 0.3 },
-  haze: { colour: "#a8745e", density: 0.0015 },
+  sky: { ...(ATMOSPHERE.yalu.outside.sunset.sky ?? { file: "sky/sunset.hdr", strength: 0.46 }), strength: 0.38 },
+  haze: { colour: "#b07a60", density: 0.0016 },
 };
 
 export const YALU_SPEC: AreaSpec = {
@@ -22,7 +22,7 @@ export const YALU_SPEC: AreaSpec = {
   spacing: 40,
   near: 0.15,
   far: 6000,
-  exposure: { ...ATMOSPHERE.yalu.exposure, sunset: 0.74 },
+  exposure: { ...ATMOSPHERE.yalu.exposure, sunset: 0.76 },
   live: { centre: [0, 0, -40], radius: 260 },
   outside: { ...ATMOSPHERE.yalu.outside, sunset: YALU_SUNSET },
 };
@@ -51,7 +51,7 @@ export async function yalu(renderer: THREE.WebGLRenderer, opts: BuildOptions = {
   hills(k);
 
   // river: planar mirror with procedural current ripples, green-brown body and Fresnel sky/bridge reflections
-  const river = riverMirror(640, 128);
+  const river = riverMirror(680, 128);
   river.position.set(0, YALU.waterY, -20);
   stage.add(river);
   const riverTime = (river.material as THREE.ShaderMaterial).uniforms.uTime!;
@@ -106,7 +106,7 @@ export const YALU_EXTRAS: readonly Extra[] = [
   { role: "boatman", at: [-50, -1.3, 31.6], yaw: Math.PI / 2, act: "stand", cues: [{ t: 0, at: [-50, -1.3, 31.6], yaw: Math.PI / 2, act: "stand" }, { t: 7, at: [-50, -1.3, 31.6], yaw: Math.PI / 2, act: "reach" }, { t: 12, at: [-50, -1.3, 31.6], yaw: Math.PI / 2, act: "stand" }] },
   // KPA guards on the far bank
   { role: "kpaSoldier", at: [-8, 0, -82.4], yaw: 0, act: "stand" },
-  { role: "kpaSoldierTwo", at: [-22.6, 0, -86.0], yaw: 0.4, act: "stand" },
+  { role: "kpaSoldierTwo", at: [-22.8, 0, -103.4], yaw: 0.3, act: "stand" },
   // a North Korean villager walking the riverside road
   { role: "northVillager", at: [30, 0, -86.5], yaw: Math.PI / 2, act: "walk", cues: [{ t: 0, at: [30, 0, -86.5], yaw: Math.PI / 2, act: "walk" }, { t: 24.5, at: [52, 0, -86.5], yaw: Math.PI / 2, act: "stand" }] },
 ];

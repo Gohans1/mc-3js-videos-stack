@@ -2,14 +2,14 @@ import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 import { Reflector } from "three/addons/objects/Reflector.js";
 
-import { bevelledBox, type Kit, type V3 } from "../kit";
+import { bevelledBox, type Kit, polygon, type V3 } from "../kit";
 import { drawnKey } from "../prints";
 import { text } from "../signs";
 import { boat, flagpole, guardTower, reeds, signPost } from "./shared";
 
 export const YALU = {
   waterY: -3,
-  bankX: 300,
+  bankX: 330,
   chinaEdge: 40,
   promenadeBack: 60,
   roadBack: 72,
@@ -136,11 +136,11 @@ const SINUIJU_KEYS = [0, 1, 2].map((v) =>
         const x = (i + 0.5) * (w / bays);
         const ww = w * 0.075;
         const wh = h * 0.42;
-        c.fillStyle = "#cfc9ba";
+        c.fillStyle = "#a39d8f";
         c.fillRect(x - ww - 3, h * 0.24 - 3, ww * 2 + 6, wh + 6);
-        c.fillStyle = r() < 0.2 ? "#4a3f33" : "#161c20";
+        c.fillStyle = r() < 0.22 ? "#4a3f33" : "#131a1d";
         c.fillRect(x - ww, h * 0.24, ww * 2, wh);
-        c.fillStyle = "#c9c3b4";
+        c.fillStyle = "#9a9486";
         c.fillRect(x - 1.5, h * 0.24, 3, wh);
         c.fillRect(x - ww, h * 0.24 + wh * 0.48, ww * 2, 2.5);
         const g = c.createLinearGradient(0, h * 0.66, 0, h);
@@ -148,8 +148,8 @@ const SINUIJU_KEYS = [0, 1, 2].map((v) =>
         g.addColorStop(1, "rgba(35,32,28,0)");
         c.fillStyle = g;
         c.fillRect(x - ww, h * 0.66, ww * 2, h * 0.34);
-        if (r() < 0.3) {
-          c.fillStyle = "rgba(255,255,255,0.18)";
+        if (r() < 0.1) {
+          c.fillStyle = "rgba(210,200,180,0.16)";
           c.fillRect(x - ww, h * 0.24, ww * 2, wh);
         }
       }
@@ -699,8 +699,8 @@ function dock(k: Kit) {
     k.cyl("steel#4a555a", 0.09, 0.42, x, -2.3, 38.25, { sides: 10 });
   }
   railAlong(k, -70, 35.05, -42, 35.05, -2.3, { height: 1.0, spacing: 2.3, post: "steel#4a555a", rail: "steel#4a555a" });
-  // gangplank to the moored boat
-  k.box("timber#9a7a52", 1.5, 0.07, 1.9, -52, -2.32, 34.2, { bevel: 0.01 });
+  // gangplank from the pontoon up to the moored boat deck
+  k.box("timber#9a7a52", 1.5, 0.07, 2.2, -52, -1.82, 34.4, { rx: 0.485, bevel: 0.01 });
   // moored tour boats
   k.at(-56, YALU.waterY, 31.6, 0, () => tourBoat(k, { length: 18 }));
   k.at(-73, YALU.waterY, 31.9, 0.04, () => tourBoat(k, { length: 12, hull: "paint#e6e2d8", stripe: "paint#b3201c", name: false }));
@@ -721,11 +721,11 @@ export function road(k: Kit) {
   for (let i = 0; i < 21; i++) {
     const x = -290 + i * 29;
     if (Math.abs(x + 20) < 5) continue;
-    k.cyl("paint#2c383e", 0.16, 0.6, x, 0, 60.7, { r2: 0.11, sides: 10 });
-    k.cyl("paint#2c383e", 0.09, 8.6, x, 0.5, 60.7, { r2: 0.055, sides: 10 });
-    beam(k, "paint#2c383e", [x, 9.0, 60.7], [x, 9.35, 63.4], 0.08, 0.08, 0.012);
-    k.box("paint#2c383e", 0.36, 0.14, 0.85, x, 9.22, 63.5, { bevel: 0.04 });
-    k.box("glow4#ffe0a8", 0.3, 0.05, 0.7, x, 9.18, 63.5, { bevel: 0.02 });
+    k.cyl("paint#2c383e", 0.16, 0.6, x, -0.12, 60.7, { r2: 0.11, sides: 10 });
+    k.cyl("paint#2c383e", 0.09, 8.6, x, 0.38, 60.7, { r2: 0.055, sides: 10 });
+    beam(k, "paint#2c383e", [x, 8.88, 60.7], [x, 9.23, 63.4], 0.08, 0.08, 0.012);
+    k.box("paint#2c383e", 0.36, 0.14, 0.85, x, 9.1, 63.5, { bevel: 0.04 });
+    k.box("glow4#ffe0a8", 0.3, 0.05, 0.7, x, 9.06, 63.5, { bevel: 0.02 });
   }
   // street trees on the sidewalk
   for (let i = 0; i < 19; i++) {
@@ -760,35 +760,35 @@ export function friendshipBridge(k: Kit) {
   // under-deck girders + cross beams
   for (const s of [-1, 1]) k.box(steelDark, 0.5, 1.15, len, x + s * 2.7, deck - 1.6, zc, { bevel: 0.02 });
   for (let z = z0 - 2.5; z > z1; z -= 5) k.box(steelDark, 7.4, 0.55, 0.22, x, deck - 1.25, z, { bevel: 0.01 });
-  // trusses
-  const top = deck + 7.2;
+  // trusses: 6 spans of 20 m, 3.0 m deep (span/depth 6.7), 5 m panels
+  const top = deck + 3.0;
   for (const s of [-1, 1]) {
     const tx = x + s * 3.85;
-    k.box(steel, 0.55, 0.55, len, tx, deck, zc, { bevel: 0.02 });
-    k.box(steel, 0.55, 0.55, len, tx, top, zc, { bevel: 0.02 });
-    const panels = 48;
+    k.box(steel, 0.5, 0.5, len, tx, deck, zc, { bevel: 0.02 });
+    k.box(steel, 0.5, 0.5, len, tx, top, zc, { bevel: 0.02 });
+    const panels = 24;
     for (let i = 0; i <= panels; i++) {
       const z = z0 - (i / panels) * len;
-      k.box(steel, 0.3, top - deck - 0.55, 0.3, tx, deck + 0.55, z, { bevel: 0.015 });
+      k.box(steel, 0.26, top - deck - 0.5, 0.26, tx, deck + 0.5, z, { bevel: 0.012 });
       if (i < panels) {
         const zn = z0 - ((i + 1) / panels) * len;
         const up = i % 2 === 0;
-        beam(k, steel, [tx, up ? deck + 0.55 : top, z], [tx, up ? top : deck + 0.55, zn], 0.24, 0.24, 0.015);
+        beam(k, steel, [tx, up ? deck + 0.5 : top, z], [tx, up ? top : deck + 0.5, zn], 0.2, 0.2, 0.012);
       }
     }
   }
   for (let i = 0; i <= 24; i++) {
     const z = z0 - (i / 24) * len;
-    k.box(steel, 7.7, 0.26, 0.26, x, top + 0.55, z, { bevel: 0.012 });
+    k.box(steel, 7.7, 0.24, 0.24, x, top + 0.5, z, { bevel: 0.012 });
     if (i < 24) {
       const zn = z0 - ((i + 1) / 24) * len;
-      beam(k, steel, [x - 3.85, top + 0.68, z], [x + 3.85, top + 0.68, zn], 0.16, 0.16, 0.008);
-      beam(k, steel, [x + 3.85, top + 0.68, z], [x - 3.85, top + 0.68, zn], 0.16, 0.16, 0.008);
+      beam(k, steel, [x - 3.85, top + 0.62, z], [x + 3.85, top + 0.62, zn], 0.14, 0.14, 0.008);
+      beam(k, steel, [x + 3.85, top + 0.62, z], [x - 3.85, top + 0.62, zn], 0.14, 0.14, 0.008);
     }
   }
-  // twin-shaft piers (the bank end rests on the approach ramp)
-  for (let i = 1; i <= 12; i++) {
-    const z = z0 - i * 10;
+  // twin-shaft piers every 20 m (bank ends rest on the approach ramps)
+  for (let i = 1; i <= 5; i++) {
+    const z = z0 - i * 20;
     for (const s of [-1, 1]) {
       k.box("concrete#8a867c", 1.9, 10.3, 1.35, x + s * 2.55, -3.6, z, { bevel: 0.04 });
       k.cyl("concrete#8a867c", 0.7, 10.3, x + s * 3.5, -3.6, z, { sides: 14 });
@@ -799,12 +799,33 @@ export function friendshipBridge(k: Kit) {
   }
   // lamps on the east truss
   for (let i = 0; i < 12; i++) {
-    const z = z0 - 5 - i * 10;
-    k.cyl("paint#2c383e", 0.07, 3.4, x + 3.85, top + 0.55, z, { r2: 0.05, sides: 8 });
-    k.box("paint#2c383e", 0.07, 0.07, 1.2, x + 3.85, top + 3.95, z - 0.55, { bevel: 0.01 });
-    k.box("glow4#ffe0a8", 0.34, 0.12, 0.5, x + 3.85, top + 3.82, z - 1.0, { bevel: 0.03 });
+    const z = z0 - 10 - i * 10;
+    k.cyl("paint#2c383e", 0.07, 3.0, x + 3.85, top + 0.5, z, { r2: 0.05, sides: 8 });
+    k.box("paint#2c383e", 0.07, 0.07, 1.2, x + 3.85, top + 3.45, z - 0.55, { bevel: 0.01 });
+    k.box("glow4#ffe0a8", 0.34, 0.12, 0.5, x + 3.85, top + 3.32, z - 1.0, { bevel: 0.03 });
   }
   friendshipApproach(k);
+  friendshipApproachNK(k);
+}
+
+function friendshipApproachNK(k: Kit) {
+  const x = YALU.friendshipX;
+  const slope = 0.4;
+  const rx = -Math.atan(slope);
+  const len = Math.hypot(20, 8);
+  // ramp deck from z=-80 (y=8) down to z=-100 (y=0) on the North Korean bank
+  k.box("concrete#8a8882", 8.4, 0.5, len, x, 3.75, -90, { rx, bevel: 0.02 });
+  k.box("asphalt#3d3f42", 7.4, 0.08, len, x, 4.04, -90, { rx, bevel: 0 });
+  for (const s of [-1, 1]) {
+    k.box("concrete#9a958a", 0.36, 1.0, len, x + s * 4.1, 4.42, -90, { rx, bevel: 0.03 });
+    k.box("paint#d8d8d0", 0.1, 0.012, len, x + s * 3.4, 4.1, -90, { rx, bevel: 0 });
+  }
+  for (let z = -84; z >= -96; z -= 4) {
+    const top = 4.0 + (z + 90) * slope - 0.25;
+    for (const s of [-1, 1]) k.box("concrete#8a867c", 0.75, top, 0.75, x + s * 2.9, 0, z, { bevel: 0.03 });
+    k.box("concrete#8a867c", 6.6, 0.45, 0.7, x, top - 0.45, z, { bevel: 0.03 });
+  }
+  k.box("asphalt#3d3f42", 7.4, 0.2, 1.6, x, -0.12, -100.4, { bevel: 0 });
 }
 
 function friendshipApproach(k: Kit) {
@@ -867,30 +888,30 @@ export function brokenBridge(k: Kit) {
   k.box("timber#8a6a48", 6.4, 0.14, len, x, deck - 0.14, zc, { bevel: 0.01 });
   for (let z = z0 - 0.3; z > zEnd; z -= 0.62) k.box("timber#6f5438", 6.4, 0.025, 0.05, x, deck - 0.012, z, { bevel: 0 });
   for (const s of [-1, 1]) k.box(steelDark, 0.22, 0.22, len, x + s * 3.15, deck, zc, { bevel: 0.02 });
-  // trusses
-  const top = deck + 6.4;
+  // trusses: 4 spans of 15 m, 2.6 m deep (span/depth 5.8), 2.5 m panels
+  const top = deck + 2.6;
   for (const s of [-1, 1]) {
     const tx = x + s * 3.3;
-    k.box(steel, 0.46, 0.46, len, tx, deck, zc, { bevel: 0.02 });
-    k.box(steel, 0.46, 0.46, len, tx, top, zc, { bevel: 0.02 });
+    k.box(steel, 0.34, 0.3, len, tx, deck + 0.15, zc, { bevel: 0.015 });
+    k.box(steel, 0.34, 0.3, len, tx, top, zc, { bevel: 0.015 });
     const panels = 24;
     for (let i = 0; i <= panels; i++) {
       const z = z0 - (i / panels) * len;
-      k.box(steel, 0.26, top - deck - 0.46, 0.26, tx, deck + 0.46, z, { bevel: 0.012 });
+      k.box(steel, 0.2, top - deck - 0.45, 0.2, tx, deck + 0.45, z, { bevel: 0.01 });
       if (i < panels) {
         const zn = z0 - ((i + 1) / panels) * len;
         const up = i % 2 === 0;
-        beam(k, steel, [tx, up ? deck + 0.46 : top, z], [tx, up ? top : deck + 0.46, zn], 0.2, 0.2, 0.012);
+        beam(k, steel, [tx, up ? deck + 0.45 : top, z], [tx, up ? top : deck + 0.45, zn], 0.16, 0.16, 0.01);
       }
     }
   }
   for (let i = 0; i <= 12; i++) {
     const z = z0 - (i / 12) * len;
-    k.box(steel, 6.6, 0.22, 0.22, x, top + 0.46, z, { bevel: 0.01 });
+    k.box(steel, 6.6, 0.18, 0.18, x, top + 0.3, z, { bevel: 0.01 });
     if (i < 12) {
       const zn = z0 - ((i + 1) / 12) * len;
-      beam(k, steel, [x - 3.3, top + 0.58, z], [x + 3.3, top + 0.58, zn], 0.14, 0.14, 0.008);
-      beam(k, steel, [x + 3.3, top + 0.58, z], [x - 3.3, top + 0.58, zn], 0.14, 0.14, 0.008);
+      beam(k, steel, [x - 3.3, top + 0.4, z], [x + 3.3, top + 0.4, zn], 0.12, 0.12, 0.008);
+      beam(k, steel, [x + 3.3, top + 0.4, z], [x - 3.3, top + 0.4, zn], 0.12, 0.12, 0.008);
     }
   }
   // piers (the bank end rests on the entrance stairs)
@@ -963,14 +984,15 @@ export function brokenBridge(k: Kit) {
     beam(k, "steel#3a4448", [x + s * 2.74, 1.05, 43.1], [x + s * 2.74, deck + 1.05, 39.9], 0.07, 0.07, 0.01);
     for (const [pz, py] of [[43.1, 0], [41.5, deck / 2], [39.9, deck]] as const) k.box("steel#3a4448", 0.07, 1.05, 0.07, x + s * 2.74, py, pz, { bevel: 0.008 });
   }
-  // gate at the top of the stairs
+  // gate at the top of the stairs: posts stand on the promenade beside the stair walls
+  const postH = deck + 4.2;
   for (const s of [-1, 1]) {
-    const px = x + s * 3.9;
-    k.box("concrete#9a958a", 1.0, 0.4, 1.0, px, deck, 40.4, { bevel: 0.04 });
-    k.box("concrete#a8a296", 0.8, 4.2, 0.8, px, deck + 0.4, 40.4, { bevel: 0.04 });
-    k.box("concrete#8a857b", 1.0, 0.22, 1.0, px, deck + 4.6, 40.4, { bevel: 0.04 });
+    const px = x + s * 2.95;
+    k.box("concrete#9a958a", 1.0, 0.4, 1.0, px, 0, 40.4, { bevel: 0.04 });
+    k.box("concrete#a8a296", 0.8, postH - 0.4, 0.8, px, 0.4, 40.4, { bevel: 0.04 });
+    k.box("concrete#8a857b", 1.0, 0.22, 1.0, px, postH, 40.4, { bevel: 0.04 });
   }
-  k.box("paint#1f4f9a", 8.6, 1.0, 0.36, x, deck + 4.1, 40.4, { bevel: 0.03 });
+  k.box("paint#1f4f9a", 6.6, 1.0, 0.36, x, deck + 4.1, 40.4, { bevel: 0.03 });
   k.print("print_dandong_sign", 3.2, 0.8, x, deck + 4.6, 40.61);
   k.print("print_dandong_sign", 3.2, 0.8, x, deck + 4.6, 40.19, { ry: Math.PI });
   ticketBooth(k, x + 5.6, 43.2, Math.PI);
@@ -1091,42 +1113,45 @@ interface BlockSpec {
   d: number;
   floors: number;
   seed: number;
+  roof: "gable" | "tin" | "flat";
 }
 
 const BLOCKS: readonly BlockSpec[] = [
-  // row A, facing the river
-  { x: -194, z: -100, w: 36, d: 13, floors: 5, seed: 31 },
-  { x: -150, z: -100, w: 40, d: 13, floors: 4, seed: 32 },
-  { x: -102, z: -100, w: 44, d: 13, floors: 6, seed: 33 },
-  { x: -58, z: -100, w: 34, d: 13, floors: 4, seed: 34 },
-  { x: 4, z: -100, w: 28, d: 13, floors: 5, seed: 35 },
-  { x: 44, z: -100, w: 40, d: 13, floors: 4, seed: 36 },
-  { x: 94, z: -100, w: 44, d: 13, floors: 5, seed: 37 },
-  { x: 146, z: -100, w: 40, d: 13, floors: 4, seed: 38 },
-  { x: 192, z: -100, w: 36, d: 13, floors: 5, seed: 39 },
-  // row B
-  { x: -186, z: -126, w: 38, d: 15, floors: 7, seed: 41 },
-  { x: -136, z: -126, w: 44, d: 15, floors: 8, seed: 42 },
-  { x: -80, z: -126, w: 40, d: 15, floors: 6, seed: 43 },
-  { x: -28, z: -126, w: 30, d: 15, floors: 7, seed: 44 },
-  { x: 22, z: -126, w: 40, d: 15, floors: 7, seed: 45 },
-  { x: 76, z: -126, w: 44, d: 15, floors: 8, seed: 46 },
-  { x: 130, z: -126, w: 40, d: 15, floors: 6, seed: 47 },
-  { x: 182, z: -126, w: 36, d: 15, floors: 7, seed: 48 },
+  // row A, facing the river: low 2-4 storey houses with pitched tin roofs, wide gaps
+  { x: -194, z: -100, w: 32, d: 13, floors: 3, seed: 31, roof: "gable" },
+  { x: -148, z: -100, w: 34, d: 13, floors: 2, seed: 32, roof: "tin" },
+  { x: -100, z: -100, w: 36, d: 13, floors: 4, seed: 33, roof: "gable" },
+  { x: -56, z: -100, w: 30, d: 13, floors: 3, seed: 34, roof: "gable" },
+  { x: 4, z: -100, w: 26, d: 13, floors: 3, seed: 35, roof: "tin" },
+  { x: 44, z: -100, w: 32, d: 13, floors: 2, seed: 36, roof: "gable" },
+  { x: 92, z: -100, w: 34, d: 13, floors: 4, seed: 37, roof: "gable" },
+  { x: 142, z: -100, w: 32, d: 13, floors: 3, seed: 38, roof: "tin" },
+  { x: 190, z: -100, w: 32, d: 13, floors: 2, seed: 39, roof: "gable" },
+  // row B, set back: a few taller 5-9 storey blocks
+  { x: -186, z: -128, w: 34, d: 15, floors: 7, seed: 41, roof: "flat" },
+  { x: -138, z: -128, w: 36, d: 15, floors: 9, seed: 42, roof: "flat" },
+  { x: -88, z: -128, w: 34, d: 15, floors: 5, seed: 43, roof: "flat" },
+  { x: -44, z: -128, w: 30, d: 15, floors: 8, seed: 44, roof: "flat" },
+  { x: 2, z: -128, w: 32, d: 15, floors: 6, seed: 45, roof: "flat" },
+  { x: 50, z: -128, w: 36, d: 15, floors: 9, seed: 46, roof: "flat" },
+  { x: 100, z: -128, w: 34, d: 15, floors: 7, seed: 47, roof: "flat" },
+  { x: 148, z: -128, w: 32, d: 15, floors: 5, seed: 48, roof: "flat" },
+  { x: 192, z: -128, w: 30, d: 15, floors: 8, seed: 49, roof: "flat" },
   // row C
-  { x: -190, z: -154, w: 40, d: 16, floors: 5, seed: 51 },
-  { x: -140, z: -154, w: 36, d: 16, floors: 4, seed: 52 },
-  { x: -92, z: -154, w: 40, d: 16, floors: 6, seed: 53 },
-  { x: -40, z: -154, w: 36, d: 16, floors: 5, seed: 54 },
-  { x: 14, z: -154, w: 40, d: 16, floors: 4, seed: 55 },
-  { x: 70, z: -154, w: 44, d: 16, floors: 6, seed: 56 },
-  { x: 126, z: -154, w: 38, d: 16, floors: 5, seed: 57 },
-  { x: 180, z: -154, w: 40, d: 16, floors: 4, seed: 58 },
-  // small infill houses
-  { x: -118, z: -113, w: 14, d: 10, floors: 2, seed: 61 },
-  { x: 118, z: -113, w: 16, d: 10, floors: 2, seed: 62 },
-  { x: 166, z: -113, w: 14, d: 10, floors: 2, seed: 63 },
-  { x: -64, z: -113, w: 14, d: 10, floors: 2, seed: 64 },
+  { x: -190, z: -158, w: 36, d: 16, floors: 5, seed: 51, roof: "flat" },
+  { x: -142, z: -158, w: 34, d: 16, floors: 4, seed: 52, roof: "tin" },
+  { x: -94, z: -158, w: 36, d: 16, floors: 6, seed: 53, roof: "flat" },
+  { x: -46, z: -158, w: 34, d: 16, floors: 5, seed: 54, roof: "flat" },
+  { x: 2, z: -158, w: 34, d: 16, floors: 4, seed: 55, roof: "tin" },
+  { x: 52, z: -158, w: 38, d: 16, floors: 7, seed: 56, roof: "flat" },
+  { x: 104, z: -158, w: 36, d: 16, floors: 5, seed: 57, roof: "flat" },
+  { x: 154, z: -158, w: 34, d: 16, floors: 4, seed: 58, roof: "tin" },
+  { x: 196, z: -158, w: 28, d: 16, floors: 6, seed: 59, roof: "flat" },
+  // small infill houses between rows A and B
+  { x: -124, z: -114, w: 12, d: 9, floors: 2, seed: 61, roof: "gable" },
+  { x: 118, z: -114, w: 14, d: 9, floors: 2, seed: 62, roof: "tin" },
+  { x: 168, z: -114, w: 12, d: 9, floors: 2, seed: 63, roof: "gable" },
+  { x: -76, z: -114, w: 10, d: 9, floors: 2, seed: 64, roof: "tin" },
 ];
 
 function sinuijuBlock(k: Kit, b: BlockSpec) {
@@ -1141,29 +1166,50 @@ function sinuijuBlock(k: Kit, b: BlockSpec) {
   tilePrint(k, shop, 10, groundH, w, x, groundH / 2, z - d / 2 - 0.02, Math.PI);
   tilePrint(k, shop, 10, groundH, d, x + w / 2 + 0.02, groundH / 2, z, Math.PI / 2);
   tilePrint(k, shop, 10, groundH, d, x - w / 2 - 0.02, groundH / 2, z, -Math.PI / 2);
+  // one window pattern per block
+  const key = SINUIJU_KEYS[Math.floor(r() * SINUIJU_KEYS.length)]!;
   for (let f = 0; f < b.floors; f++) {
     const y = groundH + f * floorH + floorH / 2;
-    const key = SINUIJU_KEYS[Math.floor(r() * SINUIJU_KEYS.length)]!;
     tilePrint(k, key, 10, floorH, w, x, y, z + d / 2 + 0.02, 0);
     tilePrint(k, key, 10, floorH, w, x, y, z - d / 2 - 0.02, Math.PI);
     tilePrint(k, key, 10, floorH, d, x + w / 2 + 0.02, y, z, Math.PI / 2);
     tilePrint(k, key, 10, floorH, d, x - w / 2 - 0.02, y, z, -Math.PI / 2);
     // very few lights at night
-    if (r() < 0.07) {
+    if (r() < 0.06) {
       const lx = x + (r() - 0.5) * (w - 3);
       k.box("glow0.45#ffcf8a", 1.1, 1.0, 0.06, lx, groundH + f * floorH + 1.3, z + d / 2 + 0.08, { bevel: 0 });
     }
   }
-  // flat roof with parapet, bulkhead, water tank
-  k.box("concrete#6f6b62", w + 0.25, 0.55, d + 0.25, x, top, z, { bevel: 0.02 });
-  k.box("concrete#7a766c", w * 0.3, 1.9, d * 0.4, x + w * 0.2, top + 0.55, z + d * 0.1, { bevel: 0.03 });
-  if (r() < 0.55) {
-    const tx = x - w * 0.25;
-    const tz = z - d * 0.1;
-    k.cyl("rust#6a5a4a", 1.1, 2.0, tx, top + 1.4, tz, { sides: 14 });
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box("steel#5a5f62", 0.1, 1.4, 0.1, tx + sx * 0.8, top + 0.55, tz + sz * 0.8, { bevel: 0.01 });
+  if (b.roof === "flat") {
+    // flat roof with parapet, bulkhead, water tank
+    k.box("concrete#6f6b62", w + 0.25, 0.55, d + 0.25, x, top, z, { bevel: 0.02 });
+    k.box("concrete#7a766c", w * 0.3, 1.9, d * 0.4, x + w * 0.2, top + 0.55, z + d * 0.1, { bevel: 0.03 });
+    if (r() < 0.55) {
+      const tx = x - w * 0.25;
+      const tz = z - d * 0.1;
+      k.cyl("rust#6a5a4a", 1.1, 2.0, tx, top + 1.4, tz, { sides: 14 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box("steel#5a5f62", 0.1, 1.4, 0.1, tx + sx * 0.8, top + 0.55, tz + sz * 0.8, { bevel: 0.01 });
+    }
+    if (r() < 0.35) k.cyl("brick#7a5a4a", 0.35, 3.2, x + w * 0.36, top + 0.55, z - d * 0.28, { sides: 10 });
+  } else if (b.roof === "gable") {
+    // pitched tin roof with plastered gable ends
+    const pitch = 0.34;
+    const half = d / 2 + 0.35;
+    const rise = (d / 2) * Math.tan(pitch);
+    const panel = half / Math.cos(pitch);
+    const mat = r() < 0.5 ? "roof#5a5c5e" : "corrugated#7a7c78";
+    for (const s of [-1, 1]) k.box(mat, w + 0.7, 0.14, panel, x, top + rise / 2 - 0.02, z + s * (half / 2 - 0.1), { rx: s * pitch, bevel: 0.02 });
+    k.box("roof#44474a", w + 0.8, 0.16, 0.26, x, top + rise - 0.02, z, { bevel: 0.02 });
+    for (const sx of [-1, 1])
+      k.extrude("plaster#8a857b", polygon([[-d / 2, 0], [d / 2, 0], [0, rise]]), 0.26, {
+        bevel: 0.02,
+        matrix: new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(x + sx * (w / 2 - 0.13), top, z),
+      });
+  } else {
+    // single-pitch corrugated tin roof
+    k.box("corrugated#7d7f7c", w + 0.6, 0.12, d + 0.9, x, top + 0.28, z, { rx: 0.14, bevel: 0.02 });
+    k.box("corrugated#6a6c69", w + 0.6, 0.1, 1.4, x, top + 0.02, z - d / 2 - 0.1, { bevel: 0.02 });
   }
-  if (r() < 0.35) k.cyl("brick#7a5a4a", 0.35, 3.2, x + w * 0.36, top + 0.55, z - d * 0.28, { sides: 10 });
 }
 
 function shed(k: Kit, x: number, z: number, w: number, d: number, h: number) {
@@ -1202,33 +1248,35 @@ export function sinuiju(k: Kit) {
   k.cyl("concrete#9a958a", 4.2, 4.5, -70, 18, -172, { r2: 4.6, sides: 18 });
   k.cyl("roof#4a4d4f", 4.8, 1.2, -70, 22.5, -172, { r2: 0.4, sides: 18 });
   // compound walls along the riverside road
-  for (const [a, b] of [[-176, -170], [-130, -124], [-80, -75], [-41, -28], [18, 24], [64, 72], [116, 126], [166, 174]] as const) {
+  for (const [a, b] of [[-178, -165], [-131, -118], [-82, -71], [17, 28], [60, 75], [109, 126], [158, 174]] as const) {
     k.box("plaster#8a857a", b - a, 1.9, 0.26, (a + b) / 2, 0, -91.6, { bevel: 0.02 });
     k.box("concrete#6f6b62", b - a + 0.1, 0.12, 0.36, (a + b) / 2, 1.9, -91.6, { bevel: 0.02 });
   }
-  // propaganda boards on roofs
-  for (const [px, pz, key, w, h, top] of [[44, -93.4, "print_propaganda", 6, 0.9, 15.75], [-102, -93.4, "print_propaganda2", 5, 0.8, 21.75]] as const) {
-    for (const s of [-1, 1]) k.box("steel#5a6064", 0.14, 2.4, 0.14, px + s * (w / 2 - 0.4), top, pz + 0.4, { bevel: 0.01 });
-    k.box("paint#8a1c18", w + 0.2, h + 0.2, 0.12, px, top + 0.3, pz + 0.36, { bevel: 0.02 });
-    k.print(key, w, h, px, top + 0.3 + h / 2, pz + 0.44);
+  // propaganda boards on roofs: posts stand on the roof inside the parapet, board sits on the parapet
+  for (const [px, pz, key, w, h, top] of [[44, -93.4, "print_propaganda", 6, 0.9, 9.75], [-100, -93.4, "print_propaganda2", 5, 0.8, 15.75]] as const) {
+    const roofY = top - 0.55;
+    for (const s of [-1, 1]) k.box("steel#5a6064", 0.14, h + 1.05, 0.14, px + s * (w / 2 - 0.4), roofY, pz - 0.3, { bevel: 0.01 });
+    k.box("paint#8a1c18", w + 0.2, h + 0.2, 0.16, px, top + 0.3, pz - 0.05, { bevel: 0.02 });
+    k.print(key, w, h, px, top + 0.3 + h / 2, pz + 0.04);
   }
   // guard towers + bridgehead post
   guardTower(k, -8, -84.6, 0, { height: 8.5 });
   guardTower(k, 72, -85.2, 0, { height: 7.5 });
-  // NK bridgehead gate + booth
+  // NK bridgehead gate + booth at the foot of the ramp (z=-101)
   for (const s of [-1, 1]) {
     const px = -20 + s * 5.6;
-    k.box("concrete#8a857b", 1.1, 4.4, 1.1, px, 0, -83.2, { bevel: 0.04 });
-    k.box("concrete#6f6b62", 1.3, 0.25, 1.3, px, 4.4, -83.2, { bevel: 0.04 });
+    k.box("concrete#8a857b", 1.1, 4.4, 1.1, px, 0, -101.2, { bevel: 0.04 });
+    k.box("concrete#6f6b62", 1.3, 0.25, 1.3, px, 4.4, -101.2, { bevel: 0.04 });
   }
-  k.box("concrete#7d786e", 12.4, 0.9, 0.5, -20, 4.65, -83.2, { bevel: 0.03 });
-  k.print("print_dprk_sign", 2.4, 0.7, -20, 5.1, -82.93);
-  k.box("plaster#9a958a", 2.4, 2.7, 2.4, -11.2, 0, -85.2, { bevel: 0.03 });
-  k.box("roof#4a4d4f", 2.8, 0.2, 2.8, -11.2, 2.7, -85.2, { bevel: 0.03 });
-  k.box("glassDark#2c363a", 1.5, 0.95, 0.05, -11.2, 1.35, -83.98, { bevel: 0.01 });
-  k.box("steel#7a8084", 0.3, 1.0, 0.3, -15.2, 0, -84.4, { bevel: 0.02 });
-  k.box("paint#d8d4c8", 5.4, 0.12, 0.12, -17.9, 0.95, -84.4, { bevel: 0.02 });
-  for (let i = 0; i < 3; i++) k.box("paint#b3201c", 0.5, 0.13, 0.13, -19.6 + i * 1.6, 0.95, -84.4, { bevel: 0.02 });
+  k.box("concrete#7d786e", 12.4, 0.9, 0.5, -20, 4.65, -101.2, { bevel: 0.03 });
+  k.print("print_dprk_sign", 2.4, 0.7, -20, 5.1, -100.93);
+  k.print("print_dprk_sign", 2.4, 0.7, -20, 5.1, -101.47, { ry: Math.PI });
+  k.box("plaster#9a958a", 2.4, 2.7, 2.4, -11.2, 0, -102.6, { bevel: 0.03 });
+  k.box("roof#4a4d4f", 2.8, 0.2, 2.8, -11.2, 2.7, -102.6, { bevel: 0.03 });
+  k.box("glassDark#2c363a", 1.5, 0.95, 0.05, -11.2, 1.35, -101.38, { bevel: 0.01 });
+  k.box("steel#7a8084", 0.3, 1.0, 0.3, -15.2, 0, -102.2, { bevel: 0.02 });
+  k.box("paint#d8d4c8", 5.4, 0.12, 0.12, -17.9, 0.95, -102.2, { bevel: 0.02 });
+  for (let i = 0; i < 3; i++) k.box("paint#b3201c", 0.5, 0.13, 0.13, -19.6 + i * 1.6, 0.95, -102.2, { bevel: 0.02 });
   // sparse sodium lamps
   for (const lx of [-140, -60, 10, 80, 150]) {
     k.cyl("concrete#7a766c", 0.11, 6.4, lx, 0, -86.5, { r2: 0.07, sides: 8 });
@@ -1265,7 +1313,7 @@ function ridge(k: Kit, mat: string, x0: number, x1: number, zNear: number, zFar:
       const x = x0 + (x1 - x0) * u;
       const env = Math.sin(Math.PI * Math.min(1, Math.max(0, v))) ** 0.62;
       const h = base + amp * env * (0.46 + 0.28 * Math.sin(u * 7 + ph[0]) + 0.2 * Math.sin(u * 17 + ph[1]) + 0.12 * Math.sin(u * 37 + ph[2]) + 0.06 * Math.sin(u * 71 + ph[3]));
-      pos.push(x, Math.max(0, h), z);
+      pos.push(x, h, z);
       uv.push(x, z);
     }
   }
@@ -1287,8 +1335,9 @@ function ridge(k: Kit, mat: string, x0: number, x1: number, zNear: number, zFar:
 }
 
 export function hills(k: Kit) {
-  ridge(k, "grass#44524a", -460, 460, -215, -325, 4, 46, 71, 64, 6);
-  ridge(k, "grass#4e5c54", -560, 560, -300, -440, 8, 92, 72, 56, 5);
-  k.at(288, 0, -30, -Math.PI / 2, () => ridge(k, "grass#46544c", -300, 300, 0, -190, 3, 62, 73, 52, 5));
-  k.at(-288, 0, -30, Math.PI / 2, () => ridge(k, "grass#46544c", -300, 300, 0, -190, 3, 58, 74, 52, 5));
+  // main ridge starts at z=-200 with its foot below the town ground; side ridges start at the bank edge x=+-330 with their foot under the water
+  ridge(k, "grass#44524a", -480, 480, -200, -320, -1, 46, 71, 64, 6);
+  ridge(k, "grass#4e5c54", -580, 580, -300, -440, -2, 92, 72, 56, 5);
+  k.at(330, 0, -30, -Math.PI / 2, () => ridge(k, "grass#46544c", -330, 330, 0, -200, -4, 62, 73, 52, 5));
+  k.at(-330, 0, -30, Math.PI / 2, () => ridge(k, "grass#46544c", -330, 330, 0, -200, -4, 58, 74, 52, 5));
 }
