@@ -91,7 +91,7 @@ function drain(capacity = 4096) {
 
 async function readJson(path, signal) {
   const response = await fetch(path, { signal })
-  if (!response.ok) throw Error(`Unable to load this (${response.status}). Reload the page to try again.`)
+  if (!response.ok) throw Error(`Unable to load this (${response.status}). Reload the page to try again.`, { cause: response.status })
   if (troubled) tell('')
   return response.json()
 }
@@ -264,6 +264,16 @@ function marked(event) {
   clearTimeout(counting)
   counting = setTimeout(() => readFolders().catch(report), COUNT_AGAIN_MS)
 }
+
+let agent
+/** The page for scripts and agents, read by the first who asks: `(await bloodStudio()).find_items(…)`. */
+globalThis.bloodStudio = () => agent ??= import('./agent.js').then(({ connectAgent }) => connectAgent({
+  viewer: portals.viewer,
+  readJson,
+  goTo: uid => { location.hash = hashOf(`item/${uid}`) },
+  modelContext: document.modelContext,
+}))
+if (document.modelContext) globalThis.bloodStudio().catch(report)
 
 document.documentElement.dataset.ready = 'true'
 

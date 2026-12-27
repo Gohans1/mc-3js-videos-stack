@@ -38,6 +38,14 @@ export function createPortals(layer, { pictureAt, uidAt, onViewerEvent, onFailur
   let latest = []
   let flight = null
   let airborne = false
+  let view = null
+  const listeners = new Set()
+
+  function hear(event) {
+    if (event.type === 'state') view = event.state
+    for (const listener of [...listeners]) listener(event)
+    onViewerEvent(event)
+  }
 
   function land() {
     flight?.remove()
@@ -99,7 +107,7 @@ export function createPortals(layer, { pictureAt, uidAt, onViewerEvent, onFailur
     layer.append(box)
     const mine = box
     import('./blood-viewer.js').then(({ createViewer }) => {
-      viewer = createViewer(mine, { onEvent: onViewerEvent })
+      viewer = createViewer(mine, { onEvent: hear })
       viewer.send({ type: 'visible', visible })
       present()
     }).catch(error => {
@@ -112,6 +120,18 @@ export function createPortals(layer, { pictureAt, uidAt, onViewerEvent, onFailur
 
   return {
     renew: pictures.renew,
+    /** The open item for scripts: what it is set to, a command to change it, and its events. */
+    viewer: {
+      view: () => view,
+      send(command) {
+        if (viewer) viewer.send(command)
+        else hear({ type: 'warning', uid: '', reason: 'nothing is open' })
+      },
+      listen(listener) {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    },
     expect(uid, byPointer) {
       if (broken) {
         box.remove()
