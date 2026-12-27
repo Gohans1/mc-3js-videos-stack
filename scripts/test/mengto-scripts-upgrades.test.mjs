@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { Document, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
@@ -13,35 +13,11 @@ import { auditSurfaceSkinWeights, inspectModel } from "../real-asset/check.ts";
 import { computeRigSignature, simplifyWithAttributes, slimModel } from "../real-asset/glb.ts";
 import { MC } from "./mc.ts";
 
-const REPO = resolve(import.meta.dir, "../..");
-const pyPath = (rel) => join(REPO, rel);
 const tempDirs = [];
 const makeTemp = (prefix) => { const dir = mkdtempSync(join(tmpdir(), prefix)); tempDirs.push(dir); return dir; };
 afterEach(() => { while (tempDirs.length) rmSync(tempDirs.pop(), { recursive: true, force: true, maxRetries: 4, retryDelay: 50 }); });
 
 const runMc = (args) => spawnSync(MC, args, { encoding: "utf8", timeout: 60_000 });
-function runPy(args, cwd = REPO) {
-  return spawnSync("python", ["-X", "utf8", ...args], {
-    cwd,
-    encoding: "utf8",
-    windowsHide: true,
-    timeout: 55_000,
-  });
-}
-
-function writeStereoWav(filePath, sr, durSec, renderFn) {
-  const n = Math.floor(sr * durSec), dataBytes = n * 4, buf = Buffer.alloc(44 + dataBytes);
-  buf.write("RIFF", 0, "ascii"); buf.writeUInt32LE(36 + dataBytes, 4); buf.write("WAVEfmt ", 8, "ascii");
-  buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22);
-  buf.writeUInt32LE(sr, 24); buf.writeUInt32LE(sr * 4, 28); buf.writeUInt16LE(4, 32); buf.writeUInt16LE(16, 34);
-  buf.write("data", 36, "ascii"); buf.writeUInt32LE(dataBytes, 40);
-  for (let i = 0; i < n; i++) {
-    const q = Math.round(Math.max(-1, Math.min(1, renderFn(i / sr))) * 32767);
-    buf.writeInt16LE(q, 44 + i * 4); buf.writeInt16LE(q, 46 + i * 4);
-  }
-  writeFileSync(filePath, buf);
-}
-
 function buildGridDoc({ hairRoughness = 0.2, hairMetal = 0.4, zeroWeight = false, unnormalized = false, badJoint = false } = {}) {
   const doc = new Document();
   const buf = doc.createBuffer();

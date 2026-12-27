@@ -5,6 +5,7 @@ Package {
     deps: [
         Dep { name: "archives", source: .Path { path: "../../lib/archives" } },
         Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "blender", source: .Path { path: "../../lib/blender" } },
         Dep { name: "files", source: .Path { path: "../../lib/files" } },
         Dep { name: "js", source: .Path { path: "../../lib/js" } },
         Dep { name: "repo", source: .Path { path: "../../lib/repo" } },

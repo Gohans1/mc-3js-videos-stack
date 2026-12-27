@@ -15,7 +15,7 @@ priv fn blender_number(folder: str) -> Option<(u64, u64)> {
 }
 
 /// The Blender commands use: the one `BLENDER` names, the one on PATH, or the newest from 4.2 on in Program Files.
-priv fn blender(v: vault.Vault) -> Option<Tool> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+priv fn blender_tool(v: vault.Vault) -> Option<Tool> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     if named_by(v, "BLENDER") is .Some(path) { return .Some(Tool { version: version_of(path), path }) }
     if probe("blender") is .Some(tool) { return .Some(tool) }
     let base = js.path.join(program_folders().0, "Blender Foundation")
@@ -24,17 +24,6 @@ priv fn blender(v: vault.Vault) -> Option<Tool> needs { std.sys.Env, std.sys.Fs,
         if major < 4 || (major == 4 && minor < 2) { continue }
         let exe = js.path.join(base, "$name/blender.exe")
         if there(exe) { return .Some(Tool { path: exe, version: .Some(number_at(name.trim(), 8)) }) }
-    }
-    .None
-}
-
-/// Where Blender keeps MPFB's data, for the newest version that has it.
-priv fn mpfb_data(v: vault.Vault) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
-    if named_by(v, "MPFB_DATA") is .Some(path) { return .Some(path) }
-    let base = js.path.join(std.sys.Env.var("APPDATA") ?? js.path.join(home(), "AppData/Roaming"), "Blender Foundation/Blender")
-    for name in newest_first(names_in(base)) {
-        let folder = js.path.join(base, "$name/extensions/.user/user_default/mpfb/data")
-        if there(folder) { return .Some(folder) }
     }
     .None
 }
@@ -87,11 +76,11 @@ priv fn motion_item(v: vault.Vault) -> Item needs { std.sys.Fs } {
 }
 
 priv fn film_items(v: vault.Vault, chrome_exe: Option<str>) -> Vec<Item> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    let tool = blender(v)
+    let tool = blender_tool(v)
     let (blender_ok, blender_path, blender_version, blender_detail) = if tool is .Some(t) {
         (is_at_least(t.version, 4, 2), Option.Some(t.path.clone()), t.version.clone(), "Blender ${t.shown()} (${t.path})")
     } else { (false, Option<str>.None, Option<str>.None, "Blender not found (needed for real-cast MPFB/Rocketbox builds)") }
-    let data = mpfb_data(v)
+    let data = blender.mpfb_data(v.setting("MPFB_DATA"))
     let packs = js.path.join(v.local, "tools/mpfb")
     let zips = count_ending(packs, ".zip")
     let mpfb_ok = data.is_some() && zips >= 35

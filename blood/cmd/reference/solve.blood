@@ -1,4 +1,4 @@
-/// `reference solve`: one shot's camera from points of our set, by `scripts/media/camera.py`.
+/// `reference solve`: one shot's camera from points of our set, followed and solved by the media program.
 namespace reference
 
 priv fn solve(argv: Vec<str>, here: str)
@@ -15,14 +15,12 @@ priv fn solve(argv: Vec<str>, here: str)
     let name = js.json.str(doc, "name") ?? ""
     if !is_plain_name(name) { fail usage("$typed: name takes letters, digits, - and _") }
     let root = repo.root() catch { m => fail stop(m.text()) }
-    let python = media_python(root, "camera")
-    if !is_file(python) { fail stop("reference solve: needs bun run media setup camera first; nothing was solved") }
 
     let base = js.path.join(project, "renders/reference/solve/$name")
     let out = js.path.join(base, files.fresh_folder(base, "run-${std.sys.Clock.wall().ns / 1_000_000}-")?)
     std.sys.Stdio.eprintln("Solving $name; stops after ${js.number(minutes)} minute(s). Evidence: $out")
     let job = studio.start(project, "reference solve $name", "Matchmoving $name")
-    let w = worker(python, ["-B", js.path.resolve(root, "scripts/media/camera.py"), "solve", video, "--shot", shot, "--out", out.clone()], minutes)
+    let w = worker(media_program(root), ["work", "camera", "solve", video, "--shot", shot], minutes, into_folder(out))
     let file = js.path.join(out, "solve.json")
     let is_solved = w.is_done() && is_file(file)
     let _ = job.end("Matchmove $name ${if is_solved { "solved" } else { "needs attention" }}", studio.About { level: .Some(if is_solved { .Ok } else { .Warn }) })

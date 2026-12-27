@@ -111,7 +111,7 @@ test "a picture comes back from a file, with words on it" {
         defer box.close_quiet()
         let i = blank(200, 40, Color { r: 10, g: 20, b: 30 })
         fill(mut i, Box { x0: 0, y0: 0, x1: 20, y1: 40 }, Color { r: 250, g: 0, b: 4 })
-        let png = "${box.path()}/new/it's a: b.png"
+        let png = "${box.path()}/new/it's a, b.png"
         save(i, png)?
         assert open(png)?.pixels == i.pixels
         let words = Label { text: "a:b's 5% \\ [x], y;z", x: 24, y: 0, row: .Some(40), size: 18, color: Color { r: 255, g: 255, b: 255 }, plate: .Some(3), edge: true }

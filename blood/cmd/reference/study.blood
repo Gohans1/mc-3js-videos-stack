@@ -27,11 +27,6 @@ priv fn text_of(doc: std.json.Value, indent: u64) -> str { js.stringify(doc, ind
 priv fn add_look(out: str, videos: Vec<str>, root: str, minutes: f64)
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError }
 {
-    let python = media_python(root, "camera")
-    if !is_file(python) {
-        std.sys.Stdio.eprintln("reference: each shot's look (camera move, subject motion, light, focus) needs bun run media setup camera; the rest stands")
-        return
-    }
     let compared = report("$out/compare.json")
     let shots: Vec<(f64, f64)> = []
     if js.json.get(js.json.get(compared, "pictures"), "shots") is .List { items } {
@@ -40,7 +35,7 @@ priv fn add_look(out: str, videos: Vec<str>, root: str, minutes: f64)
     if shots.is_empty() { return }
     let tmp = files.fresh_folder(out, "look-")?
     defer { std.sys.Fs.remove_tree(tmp) ?? () }
-    let w = worker(python, ["-B", js.path.resolve(root, "scripts/media/shot_look.py"), videos[0].clone(), videos[1].clone(), "--out", "$tmp/look.json"], minutes)
+    let w = worker(media_program(root), ["look", videos[0].clone(), videos[1].clone(), "--out", "$tmp/look.json"], minutes)
     if !w.is_done() {
         std.sys.Stdio.eprintln("reference: each shot's look was not measured (${if w.stopped { "out of time: give --minutes more" } else { "exit ${w.code}" }}); the rest stands")
         return
@@ -99,15 +94,17 @@ const WHIP_HEAD: str = "The camera moving over 6% of the frame (or zooming 6%) a
 priv fn add_motion(out: str, video: str, root: str, minutes: f64)
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError }
 {
-    let python = media_python(root, "camera")
-    if !is_file(python) {
-        std.sys.Stdio.eprintln("reference: whip pans and camera motion need bun run media setup camera; cuts and changes stand")
-        return
-    }
     let folder = "$out/camera"
     defer { std.sys.Fs.remove_tree(folder) ?? () }
-    let words: Vec<str> = ["-B", js.path.resolve(root, "scripts/media/camera.py"), "motion", video.clone(), "--out", folder.clone()]
-    let why = try { let _ = ffmpeg.run(python, words, std.num.max(1.0, minutes * 60.0).to_u64())?; "it wrote no motion.json" } catch { f => said(f.said, f.text()) }
+    std.sys.Fs.make_dir_all(folder)?
+    let cmd = std.sys.command(media_program(root))
+    cmd.args = ["work", "camera", "motion", video.clone()]
+    cmd.env = into_folder(folder)
+    cmd.timeout_ns = (minutes * 6e10).to_u64()
+    let why = try {
+        let done = std.sys.Process.run_status(cmd)?
+        if done.timed_out { "out of time: give --minutes more" } else { said(done.stderr, "it wrote no motion.json") }
+    } catch { std.sys.IoError { kind, .. } => if kind is .TimedOut { "out of time: give --minutes more" } else { "cannot run ${cmd.program}: ${kind.message()}" } }
     let found = report("$folder/motion.json")
     if !(found is .Object) {
         std.sys.Stdio.eprintln("reference: the camera's motion was not measured ($why); cuts and changes stand")

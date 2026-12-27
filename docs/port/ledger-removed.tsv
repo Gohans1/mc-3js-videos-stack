@@ -124,16 +124,23 @@ packages/script-desk/tsconfig.json	data		the owner dropped Script Desk on 2026-1
 packages/script-desk/validation.ts	blood		the owner dropped Script Desk on 2026-12-26
 scripts/asset-search.ts	blood	blood/cmd/assets_semantic/main.blood	
 scripts/baku.ts	blood	blood/cmd/baku	mc baku
+scripts/build_sound_vault.mjs	blood	blood/cmd/sound_vault/build.blood	
 scripts/ci.mjs	blood	blood/cmd/ci/main.blood	`mc ci`
 scripts/comments.mjs	blood	blood/cmd/comments/main.blood	
+scripts/download.mjs	blood	blood/lib/web	
 scripts/evals/find/dual.ts	blood	blood/cmd/eval_find/dual.blood	
 scripts/evals/find/run.ts	blood	blood/cmd/eval_find/main.blood	
 scripts/evals/shelf/run.ts	blood	blood/cmd/real_asset/score.blood	mc eval:shelf
+scripts/fetch_mixkit.mjs	blood	blood/cmd/sound_vault/mixkit.blood	
+scripts/fetch_sound_raw.mjs	blood	blood/cmd/sound_vault/raw.blood	
 scripts/gap.ts	blood	blood/cmd/gap	
 scripts/lint/comment-nonjs.mjs	blood	blood/cmd/comments/main.blood	
 scripts/media.mjs	blood	blood/cmd/media	
+scripts/media/camera.py	blood	blood/cmd/media/camera.blood	
+scripts/media/camera_solve.py	blood	blood/cmd/media/solve.blood	
 scripts/media/ffmpeg.mjs	blood	blood/cmd/media	
 scripts/media/fs_utils.py	blood	blood/cmd/media	
+scripts/media/home.mjs	blood	blood/cmd/media/tools.blood	
 scripts/media/install.py	blood	blood/cmd/media	
 scripts/media/job.mjs	blood	blood/cmd/media	
 scripts/media/library.py	blood	blood/cmd/media	
@@ -141,11 +148,14 @@ scripts/media/llama.py	blood	blood/cmd/media
 scripts/media/native.py	blood	blood/cmd/media	
 scripts/media/qc.py	blood	blood/cmd/media	
 scripts/media/sdk.py	blood	blood/cmd/media	
+scripts/media/shot_look.py	blood	blood/lib/looks	
 scripts/new_film.ts	blood	blood/cmd/new_film	
 scripts/openfilm.mjs	blood	blood/cmd/openfilm_fetch/main.blood	
 scripts/openfilm/audio.mjs	blood	blood/cmd/openfilm_fetch/convert.blood	
 scripts/openfilm/fetch.mjs	blood	blood/cmd/openfilm_fetch/download.blood	
 scripts/openfilm/verify.mjs	blood	blood/cmd/openfilm_fetch/verify.blood	
+scripts/pack_sound.mjs	blood	blood/cmd/setup/pack.blood	
+scripts/pack_vault.mjs	blood	blood/lib/archives/vault.blood	
 scripts/real-asset.ts	blood	blood/cmd/real_asset	mc real-asset
 scripts/real-asset/ambientcg.ts	blood	blood/cmd/real_asset	mc real-asset
 scripts/real-asset/get-json.ts	blood	blood/lib/web	library web, over curl
@@ -164,15 +174,50 @@ scripts/real-cast/browse.ts	blood	blood/cmd/real_cast	mc real-cast
 scripts/real-cast/license.ts	blood	blood/cmd/real_cast	mc real-cast
 scripts/real-cast/rocketbox.ts	blood	blood/cmd/real_cast	mc real-cast
 scripts/real-cast/setup.ts	blood	blood/cmd/real_cast	mc real-cast
+scripts/render_earshot_bank.py	blood	blood/cmd/sound_vault/bank.blood	
+scripts/review/deliver.py	blood	blood/cmd/deliver	
+scripts/review/look.mjs	blood	blood/cmd/reference/look.blood	
+scripts/review/pace.ts	blood	blood/cmd/pace	
+scripts/review/reference.mjs	blood	blood/cmd/reference	
+scripts/review/reference_inspect.py	blood	blood/cmd/reference/inspect.blood	
+scripts/review/reference_source.py	blood	blood/cmd/reference/download.blood	
+scripts/review/reference_transcript.py	blood	blood/cmd/reference/transcript.blood	
+scripts/review/reference_video.mjs	blood	blood/cmd/reference/media.blood	
+scripts/review/scenes.py	blood	blood/cmd/scenes	
+scripts/review/sheet.py	blood	blood/cmd/sheet	
+scripts/review/sheet_view.py	blood	blood/cmd/sheet/review.blood	
+scripts/review/stale.py	blood	blood/lib/studio/video.blood	
+scripts/seconds.py	blood	blood/lib/studio	
 scripts/semantic/engine.ts	blood	blood/cmd/assets_semantic/build.blood	
 scripts/semantic/evaluate.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
 scripts/semantic/media.ts	blood	blood/cmd/assets_semantic/media.blood	
+scripts/setup.mjs	blood	blood/cmd/setup/all.blood	
+scripts/setup_check.ts	blood	blood/cmd/setup/check.blood	
+scripts/setup_check_probes.ts	blood	blood/cmd/setup/core.blood	
+scripts/setup_chrome.ts	blood	blood/cmd/setup/chrome.blood	
+scripts/setup_optics.ts	blood	blood/cmd/setup/optics.blood	
+scripts/setup_real.ts	blood	blood/cmd/setup/real.blood	
+scripts/setup_vault.mjs	blood	blood/cmd/setup/fill.blood	
 scripts/shader.ts	blood	blood/cmd/shader	
 scripts/sound/get_sfx.py	blood	blood/cmd/sound	
+scripts/sound/ir.py	blood	blood/cmd/sound/dsp/room.blood	
+scripts/sound/listen.py	blood	blood/cmd/sound/listen	
+scripts/sound/match_ref.py	blood	blood/cmd/sound/match	
+scripts/sound/mix.py	blood	blood/cmd/sound/mix	
+scripts/sound/mix_cache.py	blood	blood/cmd/sound/mix/cache.blood	
+scripts/sound/process.py	blood	blood/cmd/sound/mix/process.blood	
+scripts/sound/spatial.py	blood	blood/cmd/sound/dsp/space.blood	
+scripts/sound_zip.mjs	blood	blood/lib/archives	
+scripts/spawn.py	blood	blood/lib/ffmpeg/run.blood	
+scripts/studio_tell.py	blood	blood/lib/studio	
 scripts/test-guard.mjs	blood	blood/cmd/test_guard/main.blood	
 scripts/test/ci.test.mjs	blood	blood/cmd/ci/ci_tests.blood	
 scripts/test/cli-mix-publish-retry.test.mjs	blood	blood/cmd/sound/mix/publish.blood	
+scripts/test/cli-sound-spawn.test.mjs	blood	blood/lib/ffmpeg/run.blood	
 scripts/test/dual-eval.test.ts	blood	blood/cmd/eval_find/dual.blood	
+scripts/test/film-bootstrap.test.mjs	blood	blood/cmd/setup/setup_tests.blood	
+scripts/test/fresh-machine-installers.test.ts	blood	blood/cmd/setup/setup_tests.blood	
+scripts/test/fresh-machine-setup.test.ts	blood	blood/cmd/setup/setup_tests.blood	
 scripts/test/gap.test.ts	blood	blood/cmd/gap	
 scripts/test/media-install.test.mjs	blood	blood/cmd/media/install.blood	
 scripts/test/media-job.test.mjs	blood	blood/cmd/media/job.blood	
@@ -189,10 +234,16 @@ scripts/test/real-asset-pack.test.ts	blood	blood/cmd/real_asset	tests beside the
 scripts/test/real-asset-shelf-rank.test.ts	blood	blood/cmd/real_asset	tests beside the code
 scripts/test/real-asset-surface.test.ts	blood	blood/cmd/real_asset	tests beside the code
 scripts/test/real-asset-unzip.test.ts	blood	blood/lib/unpack/unpack_tests.blood	same cases
+scripts/test/reference-look.test.mjs	blood	blood/cmd/reference/look.blood	
 scripts/test/semantic-eval.test.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
 scripts/test/shader-cli.test.ts	blood	blood/cmd/shader/shader_tests.blood	
+scripts/test/sound-raw.test.mjs	blood	blood/cmd/sound_vault/raw.blood	
+scripts/test/sound-zip.test.mjs	blood	blood/lib/archives/archives_tests.blood	
+scripts/test/studio-tell.test.mjs	blood	blood/lib/studio	
+scripts/test/tools.test.mjs	blood	blood/cmd/setup/setup_tests.blood	
 scripts/timeline_fmt.py	blood	blood/cmd/timeline	
 scripts/timeline_fmt.ts	blood	blood/cmd/timeline	
+scripts/tools.mjs	blood	blood/cmd/setup/tools.blood	
 scripts/tools/audit-glb-motion.py	blood	blood/cmd/tools	mc tools:*
 scripts/tools/bake-map.py	blood	blood/cmd/tools	mc tools:*
 scripts/tools/bake-physics.ts	blood	blood/cmd/tools	mc tools:*
@@ -200,6 +251,7 @@ scripts/tools/bake-spruce.py	blood	blood/cmd/tools	mc tools:*
 scripts/tools/bake-trees.ts	blood	blood/cmd/tools	mc tools:*
 scripts/tools/extract-ink-alpha.py	blood	blood/cmd/tools	mc tools:*
 scripts/tools/timeline-kit.py	blood	blood/cmd/tools	mc tools:*
+scripts/torrent.mjs	blood	blood/cmd/sound_vault/torrent.blood	
 scripts/voice/align.ts	blood	blood/cmd/voice	
 scripts/voice/gen.ts	blood	blood/cmd/voice	
 scripts/voice/genvoice.ts	blood	blood/cmd/voice	
@@ -207,3 +259,5 @@ scripts/voice/lips.ts	blood	blood/cmd/voice
 scripts/voice/sync.ts	blood	blood/cmd/voice	
 scripts/voice/tighten.py	blood	blood/cmd/voice	
 scripts/voice/words-runner.ts	blood	blood/cmd/voice	
+scripts/zip-close.d.mts	blood	blood/lib/archives	
+scripts/zip-close.mjs	blood	blood/lib/archives	

@@ -17,7 +17,6 @@ import { listCompareVideos, probeCompareVideo } from "../../packages/live-studio
 import { readRenderEvidence, renderIdentity } from "../../packages/live-studio/src/video.mjs";
 import { MC } from "./mc.ts";
 
-const ROOT = resolve(import.meta.dirname, "../..");
 
 const run = (cwd, args, env = process.env) =>
   spawnSync(MC, ["reference", ...args], {

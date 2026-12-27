@@ -1,4 +1,4 @@
-/// Running FFmpeg and the kept Python and Bun workers on this command's console, with a deadline.
+/// Running FFmpeg, the media program and the kept Bun workers on this command's console, with a deadline.
 namespace reference
 
 /// How a worker ended.
@@ -13,9 +13,10 @@ priv fn stop(why: str, code: u8 = 1) -> args.Halt { args.Halt { code, err: "$why
 priv fn usage(why: str) -> args.Halt { stop("$why; bun run reference --help", 2) }
 
 /// Runs `program`, which prints where this command prints. After `minutes` it and all it started are ended.
-priv fn worker(program: str, words: Vec<str>, minutes: f64) -> Worked needs { std.sys.Process, std.sys.Stdio } {
+priv fn worker(program: str, words: Vec<str>, minutes: f64, env: Option<Vec<str>> = .None) -> Worked needs { std.sys.Process, std.sys.Stdio } {
     let cmd = std.sys.command(program)
     cmd.args = words.clone()
+    cmd.env = env.clone()
     cmd.stdout = .Inherit
     cmd.stderr = .Inherit
     cmd.timeout_ns = (minutes * 6e10).to_u64()
@@ -56,12 +57,12 @@ priv fn ending(path: str) -> str {
 
 priv fn stem(path: str) -> str { let name = js.path.name(path); name[..name.len() - ending(path).len()].clone() }
 
-/// The Python that `bun run media setup <kit>` made; its folder follows MC_MEDIA_HOME and MC_VAULT_ROOT.
-priv fn media_python(root: str, kit: str) -> str needs { std.sys.Env } {
-    let vault = (std.sys.Env.var("MC_VAULT_ROOT") ?? "").trim()
-    let home = (std.sys.Env.var("MC_MEDIA_HOME") ?? "").trim()
-    let folder = if home.is_empty() { js.path.join(if vault.is_empty() { js.path.join(root, "vault") } else { js.path.resolve(root, vault) }, "tools/media") } else { js.path.resolve(root, home) }
-    js.path.join(folder, "$kit/env/Scripts/python.exe")
+/// The media program, which follows the camera of a video.
+priv fn media_program(root: str) -> str { js.path.resolve(root, "dist/bin/media.exe") }
+
+/// This program's environment, with the folder that a tool of the media program fills.
+priv fn into_folder(out: str) -> Option<Vec<str>> needs { std.sys.Env } {
+    try { Option.Some(proc.env_with(std.sys.EnvPatch.new().set("MC_MEDIA_RUN_DIR", out)?)?) } catch { _ => .None }
 }
 
 /// What a tool said, or `fallback` when it said nothing.

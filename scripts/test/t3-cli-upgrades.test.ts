@@ -15,7 +15,6 @@ import { selectPython } from "../review/qc";
 import { MC } from "./mc";
 
 const SCRIPTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const LISTEN_PY = join(SCRIPTS_DIR, "sound/listen.py");
 const QC_TS = join(SCRIPTS_DIR, "review/qc.ts");
 const CLEAN_RM = { recursive: true, force: true, maxRetries: 3 };
 
@@ -70,34 +69,10 @@ describe("t3 CLI upgrades", () => {
     }
   });
 
-  test("listen.py exposes DRIVE_MAX == 6, warns on drive > 6, accepts --allow-abrupt-end, and hints --final on video path", () => {
+  test("listen warns on drive > 6, accepts --allow-abrupt-end, and hints --final on video path", () => {
     const dir = mkdtempSync(join(tmpdir(), "listen-t3-"));
     try {
-      const wav = join(dir, "mix.wav");
-      const gen = spawnSync(
-        "ffmpeg",
-        ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=0.1*sin(2*PI*440*t):s=48000:d=2", wav],
-        { encoding: "utf8", timeout: 20_000 },
-      );
-      expect(gen.status).toBe(0);
-
-      const pyCheck = spawnSync(
-        "python",
-        [
-          "-c",
-          `import sys, json; sys.path.insert(0, sys.argv[1]); import listen
-print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sys.argv[2], -14, drive=7)}))`,
-          join(SCRIPTS_DIR, "sound"),
-          wav,
-        ],
-        { encoding: "utf8", timeout: 20_000 },
-      );
-      expect(pyCheck.status).toBe(0);
-      const parsed = JSON.parse(pyCheck.stdout);
-      expect(parsed.driveMax).toBe(6);
-      expect(parsed.rep.join("\n")).toContain("keep drive <= 6 dB");
-
-      const strayPath = spawnSync("python", [LISTEN_PY, "renders/final_video.mp4"], {
+      const strayPath = spawnSync(MC, ["listen", "renders/final_video.mp4"], {
         cwd: dir,
         encoding: "utf8",
         timeout: 20_000,
@@ -122,7 +97,7 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
         JSON.stringify({ lufs: -14, drive: 0, voice: false, beds: [{ name: "hit", from: 0, to: 2, gain: 0, fadeIn: 0, fadeOut: 0 }], sfx: [] }),
       );
 
-      const allowEnd = spawnSync("python", [LISTEN_PY, "--allow-abrupt-end"], {
+      const allowEnd = spawnSync(MC, ["listen", "--allow-abrupt-end"], {
         cwd: dir,
         encoding: "utf8",
         timeout: 30_000,
@@ -131,6 +106,13 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
       expect(allowEnd.stdout).not.toContain("abrupt end:");
       const listenJson = JSON.parse(readFileSync(join(dir, "renders/listen.json"), "utf8"));
       expect(listenJson.abrupt_end).toBe(false);
+
+      writeFileSync(
+        join(dir, "src/timeline/audio.json"),
+        JSON.stringify({ lufs: -14, drive: 7, voice: false, beds: [{ name: "hit", from: 0, to: 2, gain: 0, fadeIn: 0, fadeOut: 0 }], sfx: [] }),
+      );
+      const driven = spawnSync(MC, ["listen", "--allow-abrupt-end"], { cwd: dir, encoding: "utf8", timeout: 30_000 });
+      expect(driven.stdout).toContain("keep drive <= 6 dB");
     } finally {
       rmSync(dir, CLEAN_RM);
     }

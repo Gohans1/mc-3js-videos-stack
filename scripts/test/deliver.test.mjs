@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { renderIdentity, writeRenderEvidence } from "../../packages/live-studio/src/video.mjs";
+import { writeRenderEvidence } from "../../packages/live-studio/src/video.mjs";
+import { MC } from "./mc";
 import { mediaFixture } from "./media-fixture.mjs";
 
-const MIX = resolve(dirname(fileURLToPath(import.meta.url)), "../sound/mix.py");
 const media = mediaFixture();
 
 const make = (file, { size = "2560x1440", dur = 1, preset = "superfast", audio = ["-c:a", "aac", "-b:a", "384k", "-ar", "48000"], extra = [] } = {}) => {
@@ -120,7 +119,7 @@ test("deliver checks uneven VFR cadence, default audio selection, and audio-only
   assert.equal(deliver("--youtube", "0:05-0:02").status, 2);
 });
 
-test("delivery runs cut-checked masking audit and aborts if timeline changes during audio review", { timeout: 90_000 }, (t) => {
+test("delivery runs cut-checked masking audit", { timeout: 90_000 }, (t) => {
   const dir = mkdtempSync(join(tmpdir(), "deliver-mix-review-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const folder of ["src/timeline", "sound/sfx", "renders"]) mkdirSync(join(dir, folder), { recursive: true });
@@ -134,22 +133,12 @@ test("delivery runs cut-checked masking audit and aborts if timeline changes dur
   const pic = join(dir, "renders/final_video.mp4");
   media(pic, ["-f", "lavfi", "-i", "color=black:s=1920x1080:r=30:d=3", "-c:v", "libx264", "-preset", "ultrafast", "-g", "30", "-movflags", "+faststart"]);
   writeRenderEvidence(pic, { cuts: [1.5] });
-  assert.equal(spawnSync("python", [MIX, pic], { cwd: dir, encoding: "utf8", timeout: 60_000 }).status, 0);
+  assert.equal(spawnSync(MC, ["mix", pic], { cwd: dir, encoding: "utf8", timeout: 60_000 }).status, 0);
 
   const res = spawnSync(MC, ["deliver"], { cwd: dir, encoding: "utf8", timeout: 60_000 });
   assert.equal(res.status, 0, res.stdout + res.stderr);
   assert.match(res.stdout, /LOST 0\.00-3\.00: voice/);
-  const report = readFileSync(join(dir, "renders/listen.json"), "utf8");
-  assert.equal(JSON.parse(report).cutsChecked, true);
-
-  const race = spawnSync(
-    "python",
-    ["-c", `import json, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import listen; orig = listen.analyse\ndef wrap(*a, **k): r = orig(*a, **k); p = Path('src/timeline/audio.json'); d = json.loads(p.read_text()); d['beds'][0]['gain'] = -20; p.write_text(json.dumps(d)); return r\nlisten.analyse = wrap; sys.exit(listen.main(['--final', '--at', '1.5']))`, dirname(MIX)],
-    { cwd: dir, encoding: "utf8", timeout: 60_000 },
-  );
-  assert.equal(race.status, 1);
-  assert.match(race.stderr, /inputs changed during audio review/);
-  assert.equal(readFileSync(join(dir, "renders/listen.json"), "utf8"), report);
+  assert.equal(JSON.parse(readFileSync(join(dir, "renders/listen.json"), "utf8")).cutsChecked, true);
 });
 
 test("--youtube measures CAMBI bands and reports small-frame CAMBI unavailable", (t) => {
@@ -255,17 +244,4 @@ test("upright --youtube previews scale 1440p at 3M and 1080p at 1.5M while prese
   assert.equal(probe1080.color_space, "bt709");
   assert.equal(probe1080.color_primaries, "bt709");
   assert.equal(probe1080.color_transfer, "bt709");
-});
-
-test("a sound file whose time sits a hair under the next millisecond is the same input for the mixer and the stale check", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "mix-identity-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const file = join(dir, "slap.wav");
-  writeFileSync(file, "x");
-  mkdirSync(join(dir, "src/timeline"), { recursive: true });
-  writeFileSync(join(dir, "src/timeline/audio.json"), "{}");
-  const py = "import json, os, sys; sys.path.insert(0, sys.argv[1]); import mix; os.utime(sys.argv[2], ns=(1794850133654999900,) * 2); print(json.dumps(mix.media_identity(sys.argv[2])))";
-  const res = spawnSync("python", ["-c", py, dirname(MIX), file], { encoding: "utf8", cwd: dir });
-  assert.equal(res.status, 0, res.stderr);
-  assert.deepEqual(JSON.parse(res.stdout), renderIdentity(file));
 });

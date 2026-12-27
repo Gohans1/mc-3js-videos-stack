@@ -34,3 +34,23 @@ Files outside the page that a film's `package.json` or a script could name befor
 | `scripts/voice/gen.ts` | `dist/bin/mc.exe voice:gen` | the `voice:gen` script of films made before the port |
 | `scripts/voice/lips.ts` | `dist/bin/mc.exe voice:lips` | the `voice:lips` script of films made before the port |
 | `scripts/voice/tighten.py` | `dist/bin/mc.exe voice:tighten` | the `voice:tighten` script of films made before the port |
+| `scripts/review/deliver.py` | `dist/bin/mc.exe deliver` | the `deliver` script of films made before the port |
+| `scripts/review/pace.ts` | `dist/bin/mc.exe pace` | the `pace` script of films made before the port |
+| `scripts/review/reference.mjs` | `dist/bin/mc.exe reference` | the `reference` script of films made before the port |
+| `scripts/review/scenes.py` | `dist/bin/mc.exe scenes` | the `scenes` script of films made before the port |
+| `scripts/review/sheet.py` | `dist/bin/mc.exe sheet` | the `sheet` script of films made before the port |
+| `scripts/sound/listen.py` | `dist/bin/mc.exe listen` | the `listen` script of films made before the port |
+| `scripts/sound/mix.py` | `dist/bin/mc.exe mix` | the `mix` script of films made before the port |
+| `scripts/setup.mjs` | `dist/bin/mc.exe setup` | only the root `package.json`; it always sets up the photoreal computer, so `--profile` is gone |
+| `scripts/setup_check.ts` | `dist/bin/mc.exe setup:check` | only the root `package.json`; it always sets up the photoreal computer, so `--profile` is gone |
+| `scripts/setup_chrome.ts` | `dist/bin/mc.exe setup:chrome` | only the root `package.json` |
+| `scripts/setup_optics.ts` | `dist/bin/mc.exe setup:optics` | only the root `package.json` |
+| `scripts/setup_real.ts` | `dist/bin/mc.exe setup:real` | only the root `package.json` |
+| `scripts/setup_vault.mjs` | `dist/bin/mc.exe setup:vault` | only the root `package.json`; the Minecraft game files are left out |
+| `scripts/pack_vault.mjs` | `dist/bin/mc.exe pack:vault` | only the root `package.json`; the Minecraft game files are left out |
+| `scripts/pack_sound.mjs` | `dist/bin/mc.exe pack:sound` | only the root `package.json`; the Minecraft game files are left out |
+| `scripts/build_sound_vault.mjs` | `dist/bin/mc.exe setup:sound` | only the root `package.json` |
+| `scripts/fetch_mixkit.mjs` | `dist/bin/mc.exe fetch:sfx` | only the root `package.json` |
+| `scripts/fetch_sound_raw.mjs` | `dist/bin/mc.exe fetch:sound-raw` | only the root `package.json` |
+| `scripts/render_earshot_bank.py` | `dist/bin/mc.exe setup:sound` | people and agents by its path; `scripts/earshot_bank.py` renders for it |
+| `scripts/sound/match_ref.py` | `dist/bin/mc.exe mix match-ref` | people and agents by its path |

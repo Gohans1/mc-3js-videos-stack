@@ -21,7 +21,7 @@ const HELP: str = """
     inspect --detail transcript skips media download/decoding and never starts a speech model.
     Writes study.json/study.md or compare.json/compare.md with side-by-side PNGs in a fresh run-* subfolder; earlier evidence is kept.
     Cuts and pace are image-change estimates; flashes and equal-luminance cuts can fool them.
-    study also lists whip pans and the camera's move each frame once bun run media setup camera is done (tracked corners, not a solved camera).
+    study also lists whip pans and the camera's move each frame (tracked corners, not a solved camera).
     With that camera setup, compare adds estimates of camera and subject motion, brightness, warmth and focus by shot
     (compare.json look, compare.md "Look per shot"). Motion uses half-second samples. Samples across shot boundaries
     and camera estimates without enough tracking evidence are skipped. Focus compares top-third and center edge blur.
@@ -49,10 +49,10 @@ const SOLVE_HELP: str = """
       bun run reference solve shots/pour.json [--video references/ref.mp4] [--write] [--minutes 10]
     The shot file names reference seconds (from, to), the lens (fov in degrees, or null to fit it) and 4 or more
     points of our set: xyz in world metres and where each shows in the reference, uv {second: [x, y]} in video pixels,
-    followed frame to frame between those seconds. Every field: scripts/media/camera_solve.py.
+    followed frame to frame between those seconds. Every field: bun run media camera --help.
     Read a uv off bun run sheet references/ref.mp4 frames 7.2 --grid 50 --crop 100,500,1000,1600 (the video's own pixels).
     Writes solve.json (cam.json keys, the error of each frame) and sheet.jpg (cyan crosses solved, yellow rings tracked)
-    to a fresh renders/reference/solve/<name>/run-* folder; needs bun run media setup camera.
+    to a fresh renders/reference/solve/<name>/run-* folder.
     --write puts the keys into the film's camera timeline, a reference second as a heard second (a remake keeps the
     reference's timing); the keys between from and to and earlier mm-<name>-* keys are replaced, and listed.
     "to" is the shot's last frame: a span reaching another shot's cut key stops before writing.

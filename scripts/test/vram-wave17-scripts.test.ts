@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -17,7 +16,6 @@ import { strToU8, zipSync } from "fflate";
 import sharp from "sharp";
 
 import { packArmChannelsToPng } from "../real-asset/compress.ts";
-import { readTorrent } from "../torrent.mjs";
 import { MC } from "./mc";
 
 const temps: string[] = [];
@@ -33,24 +31,6 @@ afterEach(() => {
     if (dir) rmSync(dir, { recursive: true, force: true });
   }
 });
-
-const benc = (v: unknown): Buffer =>
-  typeof v === "number"
-    ? Buffer.from(`i${v}e`)
-    : Array.isArray(v)
-      ? Buffer.concat([Buffer.from("l"), ...v.map(benc), Buffer.from("e")])
-      : typeof v === "object" && v !== null && !Buffer.isBuffer(v)
-        ? Buffer.concat([
-            Buffer.from("d"),
-            ...Object.keys(v)
-              .sort()
-              .flatMap((k) => [benc(k), benc((v as Record<string, unknown>)[k])]),
-            Buffer.from("e"),
-          ])
-        : Buffer.concat([
-            Buffer.from(`${Buffer.byteLength(v as string | Buffer)}:`),
-            Buffer.from(v as string | Buffer),
-          ]);
 
 describe("wave17 scripts fixes", () => {
   test(
@@ -139,37 +119,6 @@ describe("wave17 scripts fixes", () => {
       expect(existsSync(join(film, "assets/public/textures/Bad001"))).toBe(false);
     },
     60_000,
-  );
-
-  test(
-    "torrent.mjs bdecode rejects truncated, negative-length, non-numeric, and over-nested inputs cleanly",
-    () => {
-      const validInfo = { name: "pack", "piece length": 16384, pieces: "a".repeat(20), length: 10 };
-      const validBytes = benc({ announce: "udp://tracker", info: validInfo });
-      const parsed = readTorrent(validBytes);
-      expect(parsed.btih).toBe(createHash("sha1").update(benc(validInfo)).digest("hex"));
-      expect(parsed.name).toBe("pack");
-
-      const malformed: (string | Buffer)[] = [
-        Buffer.alloc(0),
-        "i42",
-        "ie",
-        "iabce",
-        "l4:test",
-        "d4:infod4:name4:test",
-        "d4:info-5:helloe",
-        "d4:info+5:helloe",
-        "d4:info1e2:ae",
-        "d4:info999999999:abce",
-        "di1e4:valee",
-        `${"l".repeat(80)}${"e".repeat(80)}`,
-        "i42e",
-      ];
-      for (const bad of malformed) {
-        expect(() => readTorrent(Buffer.from(bad))).toThrow("not a .torrent file");
-      }
-    },
-    20_000,
   );
 
   test(

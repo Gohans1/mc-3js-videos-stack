@@ -18,6 +18,7 @@ import {
   collectIntentionalDeltaWindows,
   describeMissingPythonDeps,
 } from "../review/qc.ts";
+import { MC } from "./mc";
 import { mediaFixture } from "./media-fixture.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");

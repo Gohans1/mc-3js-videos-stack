@@ -1,4 +1,4 @@
-/// How each shot of a remake moves and looks against the reference's, from what `scripts/media/shot_look.py` measured
+/// How each shot of a remake moves and looks against the reference's, from what `media.exe look` measured
 /// every half second.
 namespace reference
 
