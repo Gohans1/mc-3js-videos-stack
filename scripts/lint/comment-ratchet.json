@@ -77,7 +77,6 @@
     "scripts/review/sheet_view.py": 3,
     "scripts/search/openfilm.ts": 1,
     "scripts/setup.mjs": 1,
-    "scripts/sound/get_sfx.py": 2,
     "scripts/sound/listen.py": 3,
     "scripts/sound/mix.py": 2,
     "scripts/sound/process.py": 3,
@@ -85,8 +84,6 @@
     "scripts/sound_zip.mjs": 5,
     "scripts/studio_tell.py": 1,
     "scripts/torrent.mjs": 2,
-    "scripts/voice/align.ts": 2,
-    "scripts/voice/gen.ts": 1,
     "templates/film/src/scene.ts": 1
   }
 }
