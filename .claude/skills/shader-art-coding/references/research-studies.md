@@ -1,6 +1,6 @@
 # Research studies for procedural art
 
-Choose a technique by the change that should remain visible in motion. The offline viewer exposes the camera elevation, wingbeat, optical period, side light, cylinder radius and reaction rates for the relevant studies. Build it from the installed skill with `python3 scripts/build_viewer.py studies.html` and open the file in a WebGL2 browser.
+Choose a technique by the change that should remain visible in motion. The offline viewer exposes the camera elevation, wingbeat, optical period, side light, cylinder radius and reaction rates for the relevant studies. Build it from the installed skill with `bun run shader viewer studies.html` and open the file in a WebGL2 browser.
 
 ## A black hole with a visible far side
 
@@ -48,7 +48,7 @@ Change feed or removal while running. Give the field several hundred steps to re
 
 ## Cache a landscape across camera motion
 
-Use `python3 scripts/build_alpine_cache.py output-directory` to generate the two passes from the alpine scene. Bind Buffer A to its own channel 0 and to Image channel 0. Use linear filtering on Image, clamp wrapping, floating-point storage and no mipmaps. Buffer A saves the world-space height field and copies it on subsequent frames. The offline viewer retains a single texture and skips the copy.
+Use `bun run shader alpine-cache output-directory` to generate the two passes from the alpine scene. Bind Buffer A to its own channel 0 and to Image channel 0. Use linear filtering on Image, clamp wrapping, floating-point storage and no mipmaps. Buffer A saves the world-space height field and copies it on subsequent frames. The offline viewer retains a single texture and skips the copy.
 
 This example uses one fixed rectangle. Inside it, bilinear interpolation changes fine ridges and consequently some normal and shadow samples. Outside it, the image shader evaluates the original terrain. Elevation textures are also the underlying representation in GPU geometry clipmaps, where nested levels update around the camera. For a much longer route, that moving representation would avoid falling back to procedural evaluation. [Asirvatham and Hoppe, GPU-based geometry clipmaps](https://hhoppe.com/proj/gpugcm/)
 
@@ -73,7 +73,7 @@ In Shadertoy, bind **Buffer A to its own channel 0** and to **Image channel 0** 
 
 ## Compare sparse volume estimators on a brick grid
 
-Start with `templates/sparse-fog-transport.glsl` for the single-pass analytic sun-shaft field, and `multipass/sparse-volume-grid/` (assembled via `python3 scripts/build_sparse_volume.py output-directory`) for the baked 64 × 32 × 32 cell lattice (`65 × 33 × 33` samples) and `16 × 8 × 8` `+1`-padded brick majorant atlas. Two narrow fog strands sit at `x ≈ -1.42` and `x ≈ +1.42` with a strictly zero gap across `x ∈ [-0.82, +0.82]`.
+Start with `templates/sparse-fog-transport.glsl` for the single-pass analytic sun-shaft field, and `multipass/sparse-volume-grid/` (assembled via `bun run shader sparse-volume output-directory`) for the baked 64 × 32 × 32 cell lattice (`65 × 33 × 33` samples) and `16 × 8 × 8` `+1`-padded brick majorant atlas. Two narrow fog strands sit at `x ≈ -1.42` and `x ≈ +1.42` with a strictly zero gap across `x ∈ [-0.82, +0.82]`.
 
 Switch `TRANSPORT_MODE` between brick-DDA ratio tracking (`0`), naive global-majorant ratio tracking (`1`), and deterministic fine-step quadrature (`2`), and vary `WORK_CAP` to observe finite-cap bias versus unbiased ratio tracking. Use mode 4 to inspect density evaluation cost and bound-violation/cap-exit flags, mode 5 for optical depth, and mode 6 for estimator error against quadrature. In Shadertoy, bind **Buffer A to its own channel 0** and **Image channel 0** using floating-point `NEAREST` filtering and `CLAMP_TO_EDGE` wrapping.
 
@@ -83,7 +83,7 @@ Select **Terrain Lod** in `gallery/studies.html?scene=terrain-lod` (sources in `
 
 ## Bake a triangle mesh to a 3D SDF with an error budget
 
-Start with `templates/mesh-sdf-baker.glsl` (single-pass isotropic trilinear voxel sampling + exact 8-triangle octahedron via `udTriangle` and `triangleSolidAngle`) or the two-pass `multipass/mesh-sdf-baker/` study (128 × 64 × 64 isotropic mesh SDF baked into a 1024 × 512 `RGBA16F` Z-slice atlas and traced via `sampleSdfAtlas` and `raymarchRefined`). The offline Python baker `scripts/bake_mesh_sdf.py` builds closed outward-oriented torus and hollow thin-walled seed-capsule meshes, accelerates closest-triangle queries with a BVH and angle-weighted pseudonormals, and independently cross-checks signs against 3-axis ray parity and the generalized winding number.
+Start with `templates/mesh-sdf-baker.glsl` (single-pass isotropic trilinear voxel sampling + exact 8-triangle octahedron via `udTriangle` and `triangleSolidAngle`) or the two-pass `multipass/mesh-sdf-baker/` study (128 × 64 × 64 isotropic mesh SDF baked into a 1024 × 512 `RGBA16F` Z-slice atlas and traced via `sampleSdfAtlas` and `raymarchRefined`). The offline baker `bun run shader bake-sdf` builds closed outward-oriented torus and hollow thin-walled seed-capsule meshes, accelerates closest-triangle queries with a BVH and angle-weighted pseudonormals, and independently cross-checks signs against 3-axis ray parity and the generalized winding number.
 
 Compare **Refined stepping** (`STEP_MODE = 1`, conservative narrow-band stepping + 6-step zero-crossing bisection) against naive sphere tracing (`STEP_MODE = 0`), and lower **Wall thickness** below one voxel in view 5 to expose missed walls and sign collapse. Keep 2D Jump Flooding (`multipass/jfa-2d-slice/`, `jfaStep2D` + `jfaDistance2D`) as a 2D slice experiment and inspect view 4 (pixel error heatmap) to characterize seed quantization and jump artifacts. Reproduce the 32³/64³/128³ error sweep, subvoxel offset checks, grazing-ray miss rates, thin-wall expected failure, and 2D JFA error characterization with `python3 tests/check_mesh_sdf.py`. [Garrett Johnson, three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) · [XorDev, GM_JFA](https://github.com/XorDev/GM_JFA)
 

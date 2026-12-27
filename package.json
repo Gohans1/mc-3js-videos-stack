@@ -51,7 +51,7 @@
     "collab": "bun packages/live-studio/collab.mjs",
     "help": "bun packages/live-studio/help.mjs",
     "skills": "dist/bin/mc.exe skills",
-    "shader": "bun scripts/shader.ts",
+    "shader": "dist/bin/mc.exe shader",
     "setup": "bun scripts/setup.mjs",
     "setup:check": "bun scripts/setup_check.ts",
     "setup:chrome": "bun scripts/setup_chrome.ts",

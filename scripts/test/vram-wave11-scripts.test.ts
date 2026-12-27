@@ -21,7 +21,6 @@ import { BrowserBlocked, closeActiveBrowsers, openLoggedInTab } from "../real-as
 import { unzipFileInside, unzipInside } from "../real-asset/unzip.ts";
 import { CliFailError as RealCastCliFailError, runRealCast } from "../real-cast.ts";
 import { writeResponseToFile } from "../real-cast/setup.ts";
-import { CliFailError as ShaderCliFailError, cmdSnippet } from "../shader.ts";
 import { CHROME_HYGIENE_ARGV } from "../webview-profile.ts";
 
 const ROOT = resolve(import.meta.dir, "../..");
@@ -281,43 +280,6 @@ describe("wave11 scripts fixes", () => {
     );
     expect(cliRun.status).toBe(1);
     expect(cliRun.stderr).toContain("no Blender at");
-  });
-
-  test("shader.ts cmdSnippet cleans up mc-shader-snippet-* temp dir on CliFailError", () => {
-    const before = new Set(
-      readdirSync(tmpdir()).filter((name) => name.startsWith("mc-shader-snippet-")),
-    );
-    let callCount = 0;
-    const fakeRunPy = (() => {
-      callCount++;
-      if (callCount === 1) {
-        return {
-          status: 0,
-          stdout: JSON.stringify({ missing: [] }),
-          stderr: "",
-        };
-      }
-      return {
-        status: 2,
-        stdout: "",
-        stderr: "bundle syntax failure",
-      };
-    }) as never;
-
-    let caught: unknown;
-    try {
-      cmdSnippet(["waterWaveD"], fakeRunPy);
-    } catch (err) {
-      caught = err;
-    }
-
-    expect(caught).toBeInstanceOf(ShaderCliFailError);
-    expect((caught as ShaderCliFailError).exitCode).toBe(2);
-    expect((caught as Error).message).toContain("bundle syntax failure");
-    const after = readdirSync(tmpdir()).filter(
-      (name) => name.startsWith("mc-shader-snippet-") && !before.has(name),
-    );
-    expect(after).toEqual([]);
   });
 
   test("real-asset/browser.ts handles detached spawn error event cleanly and releases lock", async () => {

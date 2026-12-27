@@ -1,4 +1,12 @@
 path	was	replaced by	note
+.claude/skills/shader-art-coding/scripts/bake_curled_leaf.py	blood	.claude/skills/shader-art-coding/blood/bake_leaf	
+.claude/skills/shader-art-coding/scripts/bake_mesh_sdf.py	blood	.claude/skills/shader-art-coding/blood/bake_sdf	
+.claude/skills/shader-art-coding/scripts/build_alpine_cache.py	blood	.claude/skills/shader-art-coding/blood/glsl/multipass.blood	
+.claude/skills/shader-art-coding/scripts/build_sparse_volume.py	blood	.claude/skills/shader-art-coding/blood/glsl/multipass.blood	
+.claude/skills/shader-art-coding/scripts/build_viewer.py	blood	.claude/skills/shader-art-coding/blood/viewer	
+.claude/skills/shader-art-coding/scripts/glsl_tools.py	blood	.claude/skills/shader-art-coding/blood/glsl	
+.claude/skills/shader-art-coding/scripts/salt_marsh_solver.js	blood	.claude/skills/shader-art-coding/blood/marsh	the page loads the same solver as WebAssembly through viewer/salt-marsh.js
+.claude/skills/shader-art-coding/scripts/salt_marsh_solver.py	blood	.claude/skills/shader-art-coding/blood/marsh	
 blood-issues/test-hides-error-value.md	docs		a draft that a posted issue covers
 blood-issues/wav-missing-pad-byte.md	docs		a draft that a posted issue covers
 blood-issues/wav-streamed-size.md	docs		a draft that a posted issue covers
@@ -137,6 +145,7 @@ scripts/openfilm/verify.mjs	blood	blood/cmd/openfilm_fetch/verify.blood
 scripts/semantic/engine.ts	blood	blood/cmd/assets_semantic/build.blood	
 scripts/semantic/evaluate.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
 scripts/semantic/media.ts	blood	blood/cmd/assets_semantic/media.blood	
+scripts/shader.ts	blood	blood/cmd/shader	
 scripts/sound/get_sfx.py	blood	blood/cmd/sound	
 scripts/test/ci.test.mjs	blood	blood/cmd/ci/ci_tests.blood	
 scripts/test/cli-mix-publish-retry.test.mjs	blood	blood/cmd/sound/mix/publish.blood	
@@ -150,6 +159,7 @@ scripts/test/media-tracking.test.mjs	blood	blood/cmd/media/tracking_tests.blood
 scripts/test/new-film-ratio.test.mjs	blood	blood/cmd/new_film	
 scripts/test/openfilm-verify.test.mjs	blood	blood/cmd/openfilm_fetch/openfilm_fetch_tests.blood	
 scripts/test/semantic-eval.test.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
+scripts/test/shader-cli.test.ts	blood	blood/cmd/shader/shader_tests.blood	
 scripts/timeline_fmt.py	blood	blood/cmd/timeline	
 scripts/timeline_fmt.ts	blood	blood/cmd/timeline	
 scripts/voice/align.ts	blood	blood/cmd/voice	

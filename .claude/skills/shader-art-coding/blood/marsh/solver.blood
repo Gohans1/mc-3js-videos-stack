@@ -1,0 +1,652 @@
+namespace marsh
+
+pub struct Rng { pub state: u32 }
+
+fn imul(a: u32, b: u32) -> u32 { ((a.to_u64() * b.to_u64()) & 0xFFFFFFFFu64).to_u32() }
+
+pub fn rng_new(seed: u32) -> Rng {
+    let s = seed & 0xFFFFFFFFu32
+    Rng { state: if s == 0 { 1u32 } else { s } }
+}
+
+pub fn rng_next(mut r: Rng) -> f64 {
+    r.state = ((r.state.to_u64() + 0x6D2B79F5u64) & 0xFFFFFFFFu64).to_u32()
+    let s = r.state
+    let t1 = imul(s ^ (s >> 15u32), 1u32 | s)
+    let t2 = (((t1.to_u64() + imul(t1 ^ (t1 >> 7u32), 61u32 | t1).to_u64()) & 0xFFFFFFFFu64).to_u32() ^ t1) & 0xFFFFFFFFu32
+    let t3 = (t2 ^ (t2 >> 14u32)) & 0xFFFFFFFFu32
+    t3.to_f64() / 4294967296.0
+}
+
+pub fn rng_rand_int(mut r: Rng, lo: i32, hi: i32) -> i32 {
+    let span = (hi - lo + 1).to_f64()
+    lo + (rng_next(mut r) * span).floor().to_i32()
+}
+
+pub struct Conflict {
+    pub col: i32
+    pub row: i32
+    pub index: i32
+    pub dir_from_fail: i32
+    pub dir_from_neighbor: i32
+    pub neighbor_edge_key: str
+    pub required_edge_key: str
+    pub neighbor_kind: str
+    pub neighbor_level: i32
+    pub state_name: str
+}
+
+pub struct Failure {
+    pub seed: i32
+    pub col: i32
+    pub row: i32
+    pub index: i32
+    pub constraint: str
+    pub reason: str
+    pub conflicting_neighbors: Vec<Conflict>
+}
+
+pub struct Verification {
+    pub ok: bool
+    pub checked_edges: i32
+    pub socket_errors: i32
+    pub channel_cells: i32
+    pub sink_cells: i32
+    pub levee_cells: i32
+    pub reachable_channel_cells: i32
+    pub unreachable_channels: Vec<i32>
+    pub isolated_open_water: Vec<i32>
+    pub designated_reachable: bool
+    pub drainage_dist: Vec<i32>
+}
+
+pub struct SolveResult {
+    pub ok: bool
+    pub seed: i32
+    pub cols: i32
+    pub rows: i32
+    pub backtracks: i32
+    pub steps: i32
+    pub designated_headwaters: Vec<i32>
+    pub cell_states: Vec<i32>
+    pub verification: Option<Verification>
+    pub failure: Option<Failure>
+    pub textures: Option<Textures>
+}
+
+fn build_failure_report(sv: Solver, seed: i32, fail_idx: i32, domains: Vec<Mask>, forced_cause: str) -> Failure {
+    let col = fail_idx % COLS
+    let row = fail_idx / COLS
+    let conflicting: Vec<Conflict> = []
+    let seen_levels: Set<i32> = Set.new()
+    let seen_kinds: Set<str> = Set.new()
+    for d in 0..6i32 {
+        let n_idx = hex_neighbor(col, row, d)
+        if n_idx < 0 { continue }
+        let opp = (d + 3) % 6
+        let n_list = mask_iter(domains[n_idx.to_u64()])
+        if n_list.is_empty() { continue }
+        let edge_set: Set<str> = Set.new()
+        for sid in n_list {
+            let st = sv.states[sid]
+            edge_set.insert(edge_key(st.edges[opp.to_u64()]))
+        }
+        if edge_set.len() == 1 {
+            let st = sv.states[n_list[0]]
+            let n_edge = st.edges[opp.to_u64()]
+            let req_key = opposite_edge_key(n_edge)
+            seen_levels.insert(edge_level(n_edge))
+            seen_kinds.insert(edge_kind(n_edge))
+            if edge_kind(n_edge) != "mudbank" {
+                conflicting.push(Conflict {
+                    col: n_idx % COLS
+                    row: n_idx / COLS
+                    index: n_idx
+                    dir_from_fail: d
+                    dir_from_neighbor: opp
+                    neighbor_edge_key: edge_key(n_edge)
+                    required_edge_key: req_key
+                    neighbor_kind: edge_kind(n_edge)
+                    neighbor_level: edge_level(n_edge)
+                    state_name: st.proto_name.clone()
+                })
+            }
+        }
+    }
+    let constraint = if forced_cause.is_empty() { "socket_compatibility_conflict" } else { forced_cause }
+    let reason = ""
+    if constraint == "outlet_reachability_blocked" {
+        reason = "Cell (${col},${row}) has no channel state whose outlet can drain to an estuary open-water sink (blocked by dry levee or water-elevation barrier)."
+    } else if seen_levels.len() >= 2 && (seen_kinds.contains("levee") || seen_kinds.contains("open-water")) {
+        constraint = "water_elevation_and_socket_conflict"
+        let parts: Vec<str> = ["dir ${n.dir_from_fail} requires ${n.required_edge_key}" for n in conflicting]
+        reason = "Cell (${col},${row}) faces incompatible neighbor socket kinds and water elevation levels (${std.text.join(parts, "; ")}): no rotated hex state satisfies all paired edge keys."
+    } else if seen_levels.len() >= 2 {
+        constraint = "water_elevation_mismatch"
+        let parts: Vec<str> = [n.required_edge_key.clone() for n in conflicting]
+        reason = "Cell (${col},${row}) requires conflicting water elevation levels across adjacent edges (${std.text.join(parts, ", ")})."
+    } else {
+        constraint = "socket_kind_conflict"
+        let parts: Vec<str> = [n.required_edge_key.clone() for n in conflicting]
+        reason = "Cell (${col},${row}) has incompatible adjacent socket constraints (${std.text.join(parts, ", ")})."
+    }
+    Failure { seed, col, row, index: fail_idx, constraint: constraint.clone(), reason: reason.clone(), conflicting_neighbors: conflicting }
+}
+
+pub fn propagate(sv: Solver, mut domains: Vec<Mask>, mut queue: Vec<i32>) -> (bool, i32, str) {
+    let in_queue: Vec<bool> = []
+    for _ in 0..NUM_CELLS { in_queue.push(false) }
+    for c in queue { in_queue[c.to_u64()] = true }
+    let head: u64 = 0
+    for _round in 0..8 {
+        while head < queue.len() {
+            let cell = queue[head]
+            head += 1
+            in_queue[cell.to_u64()] = false
+            let dom = domains[cell.to_u64()]
+            let nbrs = sv.neighbors[cell.to_u64()]
+            for d in 0..6i32 {
+                let n_idx = nbrs[d.to_u64()]
+                if n_idx < 0 { continue }
+                let union_mask = mask_none()
+                for pair in sv.edge_key_masks[d.to_u64()] {
+                    if !mask_is_empty(mask_and(dom, pair.0)) { union_mask = mask_or(union_mask, pair.1) }
+                }
+                let nxt = mask_and(domains[n_idx.to_u64()], union_mask)
+                if mask_is_empty(nxt) {
+                    domains[n_idx.to_u64()] = mask_none()
+                    return (false, n_idx, "socket_compatibility_conflict")
+                }
+                if !mask_eq(nxt, domains[n_idx.to_u64()]) {
+                    domains[n_idx.to_u64()] = nxt
+                    if !in_queue[n_idx.to_u64()] {
+                        queue.push(n_idx)
+                        in_queue[n_idx.to_u64()] = true
+                    }
+                }
+            }
+        }
+        let num_ports = (NUM_CELLS * 6 * 2).to_u64()
+        let reachable_out: Vec<bool> = []
+        let reachable_in: Vec<bool> = []
+        for _ in 0..num_ports { reachable_out.push(false); reachable_in.push(false) }
+        let bfs_queue: Vec<i32> = []
+        for c in 0..NUM_CELLS {
+            let dom = domains[c.to_u64()]
+            for t in sv.sink_in_masks {
+                if !mask_is_empty(mask_and(dom, t.2)) {
+                    let key = (c * 6 + t.0) * 2 + t.1
+                    if !reachable_in[key.to_u64()] {
+                        reachable_in[key.to_u64()] = true
+                        bfs_queue.push(key)
+                    }
+                }
+            }
+        }
+        let b_head: u64 = 0
+        while b_head < bfs_queue.len() {
+            let in_key = bfs_queue[b_head]
+            b_head += 1
+            let lvl = in_key & 1
+            let tmp = in_key >> 1
+            let in_dir = tmp % 6
+            let cell = tmp / 6
+            let p_idx = sv.neighbors[cell.to_u64()][in_dir.to_u64()]
+            if p_idx < 0 { continue }
+            let out_dir = (in_dir + 3) % 6
+            let out_key = (p_idx * 6 + out_dir) * 2 + lvl
+            if reachable_out[out_key.to_u64()] { continue }
+            reachable_out[out_key.to_u64()] = true
+            let p_dom = domains[p_idx.to_u64()]
+            let transitions = sv.out_to_in_masks.get_cloned(out_dir * 4 + lvl) ?? []
+            for tr in transitions {
+                if !mask_is_empty(mask_and(p_dom, tr.2)) {
+                    let next_key = (p_idx * 6 + tr.0) * 2 + tr.1
+                    if !reachable_in[next_key.to_u64()] {
+                        reachable_in[next_key.to_u64()] = true
+                        bfs_queue.push(next_key)
+                    }
+                }
+            }
+        }
+        let pruned_any = false
+        for c in 0..NUM_CELLS {
+            let dom = domains[c.to_u64()]
+            let nxt = dom
+            let base = c * 6
+            for t in sv.out_state_masks {
+                if !mask_is_empty(mask_and(nxt, t.2)) && !reachable_out[((base + t.0) * 2 + t.1).to_u64()] {
+                    nxt = mask_andnot(nxt, t.2)
+                }
+            }
+            if mask_is_empty(nxt) {
+                domains[c.to_u64()] = mask_none()
+                return (false, c, "outlet_reachability_blocked")
+            }
+            if !mask_eq(nxt, dom) {
+                domains[c.to_u64()] = nxt
+                pruned_any = true
+                if !in_queue[c.to_u64()] {
+                    queue.push(c)
+                    in_queue[c.to_u64()] = true
+                }
+            }
+        }
+        let ow_reach: Vec<bool> = []
+        for _ in 0..(NUM_CELLS * 6).to_u64() { ow_reach.push(false) }
+        let ow_queue: Vec<i32> = []
+        for col in 0..COLS {
+            let dom = domains[col.to_u64()]
+            for d in [4i32, 5i32] {
+                if !mask_is_empty(mask_and(dom, sv.ow_dir_mask[d.to_u64()])) {
+                    let k = col * 6 + d
+                    if !ow_reach[k.to_u64()] {
+                        ow_reach[k.to_u64()] = true
+                        ow_queue.push(k)
+                    }
+                }
+            }
+        }
+        let ow_head: u64 = 0
+        while ow_head < ow_queue.len() {
+            let key = ow_queue[ow_head]
+            ow_head += 1
+            let cell = key / 6
+            let d = key % 6
+            let dom = domains[cell.to_u64()]
+            let nbrs = sv.neighbors[cell.to_u64()]
+            for pair in sv.ow_dir_to_dirs[d.to_u64()] {
+                if !mask_is_empty(mask_and(dom, pair.1)) {
+                    let nk = cell * 6 + pair.0
+                    if !ow_reach[nk.to_u64()] {
+                        ow_reach[nk.to_u64()] = true
+                        ow_queue.push(nk)
+                    }
+                    let n_idx = nbrs[pair.0.to_u64()]
+                    if n_idx >= 0 {
+                        let ok2 = n_idx * 6 + ((pair.0 + 3) % 6)
+                        if !ow_reach[ok2.to_u64()] {
+                            ow_reach[ok2.to_u64()] = true
+                            ow_queue.push(ok2)
+                        }
+                    }
+                }
+            }
+        }
+        for c in 0..NUM_CELLS {
+            let dom = domains[c.to_u64()]
+            let nxt = dom
+            let base = c * 6
+            for d in 0..6i32 {
+                if !mask_is_empty(mask_and(nxt, sv.ow_dir_mask[d.to_u64()])) && !ow_reach[(base + d).to_u64()] {
+                    nxt = mask_andnot(nxt, sv.ow_dir_mask[d.to_u64()])
+                }
+            }
+            if mask_is_empty(nxt) {
+                domains[c.to_u64()] = mask_none()
+                return (false, c, "outlet_reachability_blocked")
+            }
+            if !mask_eq(nxt, dom) {
+                domains[c.to_u64()] = nxt
+                pruned_any = true
+                if !in_queue[c.to_u64()] {
+                    queue.push(c)
+                    in_queue[c.to_u64()] = true
+                }
+            }
+        }
+        if !pruned_any { break }
+    }
+    (true, -1, "")
+}
+
+pub fn verify_solved_grid(sv: Solver, cell_states: Vec<i32>, designated_headwaters: Vec<i32>) -> Verification {
+    let checked_edges: i32 = 0
+    let socket_errors: i32 = 0
+    for r in 0..ROWS {
+        for c in 0..COLS {
+            let idx = r * COLS + c
+            let st = sv.states[cell_states[idx.to_u64()].to_u64()]
+            for d in 0..3i32 {
+                let n_idx = hex_neighbor(c, r, d)
+                if n_idx < 0 { continue }
+                checked_edges += 1
+                let opp = (d + 3) % 6
+                let nst = sv.states[cell_states[n_idx.to_u64()].to_u64()]
+                if !edges_compatible(st.edges[d.to_u64()], nst.edges[opp.to_u64()]) { socket_errors += 1 }
+            }
+        }
+    }
+    let drainage_dist: Vec<i32> = []
+    for _ in 0..NUM_CELLS { drainage_dist.push(-1) }
+    let bfs: Vec<i32> = []
+    let channel_cells: i32 = 0
+    let sink_cells: i32 = 0
+    let levee_cells: i32 = 0
+    for idx in 0..NUM_CELLS {
+        let st = sv.states[cell_states[idx.to_u64()].to_u64()]
+        if st.has_levee { levee_cells += 1 }
+        if st.is_sink {
+            sink_cells += 1
+            if st.has_channel {
+                drainage_dist[idx.to_u64()] = 0
+                bfs.push(idx)
+                channel_cells += 1
+            }
+        } else if st.has_channel {
+            channel_cells += 1
+        }
+    }
+    let head: u64 = 0
+    while head < bfs.len() {
+        let cur = bfs[head]
+        head += 1
+        let st = sv.states[cell_states[cur.to_u64()].to_u64()]
+        let c = cur % COLS
+        let r = cur / COLS
+        for in_dir in st.in_dirs {
+            let p_idx = hex_neighbor(c, r, in_dir)
+            if p_idx < 0 { continue }
+            let p_st = sv.states[cell_states[p_idx.to_u64()].to_u64()]
+            let opp = (in_dir + 3) % 6
+            if p_st.out_dir == opp && edge_level(p_st.edges[opp.to_u64()]) == edge_level(st.edges[in_dir.to_u64()]) {
+                if drainage_dist[p_idx.to_u64()] == -1 {
+                    drainage_dist[p_idx.to_u64()] = drainage_dist[cur.to_u64()] + 1
+                    bfs.push(p_idx)
+                }
+            }
+        }
+    }
+    let reachable: i32 = 0
+    let unreachable: Vec<i32> = []
+    for idx in 0..NUM_CELLS {
+        if sv.states[cell_states[idx.to_u64()].to_u64()].has_channel {
+            if drainage_dist[idx.to_u64()] >= 0 { reachable += 1 } else { unreachable.push(idx) }
+        }
+    }
+    let designated_ok = true
+    for h in designated_headwaters { if drainage_dist[h.to_u64()] < 0 { designated_ok = false } }
+    let ow_vis: Vec<bool> = []
+    for _ in 0..NUM_CELLS { ow_vis.push(false) }
+    let ow_bfs: Vec<i32> = []
+    for col in 0..COLS {
+        if sv.states[cell_states[col.to_u64()].to_u64()].has_open_water {
+            ow_vis[col.to_u64()] = true
+            ow_bfs.push(col)
+        }
+    }
+    let ow_h: u64 = 0
+    while ow_h < ow_bfs.len() {
+        let cur = ow_bfs[ow_h]
+        ow_h += 1
+        let st = sv.states[cell_states[cur.to_u64()].to_u64()]
+        for wd in st.water_dirs {
+            let n_idx = sv.neighbors[cur.to_u64()][wd.to_u64()]
+            if n_idx >= 0 && !ow_vis[n_idx.to_u64()] && sv.states[cell_states[n_idx.to_u64()].to_u64()].has_open_water {
+                ow_vis[n_idx.to_u64()] = true
+                ow_bfs.push(n_idx)
+            }
+        }
+    }
+    let isolated_ow: Vec<i32> = []
+    for idx in 0..NUM_CELLS {
+        if sv.states[cell_states[idx.to_u64()].to_u64()].has_open_water && !ow_vis[idx.to_u64()] { isolated_ow.push(idx) }
+    }
+    let ok = socket_errors == 0 && unreachable.is_empty() && designated_ok && isolated_ow.is_empty() && levee_cells > 0 && channel_cells > 0
+    Verification {
+        ok, checked_edges, socket_errors, channel_cells, sink_cells, levee_cells, reachable_channel_cells: reachable
+        unreachable_channels: unreachable, isolated_open_water: isolated_ow, designated_reachable: designated_ok, drainage_dist
+    }
+}
+
+fn restrict_edge(sv: Solver, mut domains: Vec<Mask>, idx: i32, d: i32, want_key: str) -> bool {
+    let dom = domains[idx.to_u64()]
+    let nxt = dom
+    for s in mask_iter(dom) {
+        if edge_key(sv.states[s].edges[d.to_u64()]) != want_key { nxt = mask_andnot(nxt, mask_bit(s)) }
+    }
+    domains[idx.to_u64()] = nxt
+    !mask_eq(nxt, dom)
+}
+
+fn restrict_not_open_water(sv: Solver, mut domains: Vec<Mask>, idx: i32) -> bool {
+    let dom = domains[idx.to_u64()]
+    let nxt = dom
+    for s in mask_iter(dom) {
+        if sv.states[s].has_open_water { nxt = mask_andnot(nxt, mask_bit(s)) }
+    }
+    domains[idx.to_u64()] = nxt
+    !mask_eq(nxt, dom)
+}
+
+fn restrict_not_levee(sv: Solver, mut domains: Vec<Mask>, idx: i32) -> bool {
+    let dom = domains[idx.to_u64()]
+    let nxt = dom
+    for s in mask_iter(dom) {
+        if sv.states[s].has_levee { nxt = mask_andnot(nxt, mask_bit(s)) }
+    }
+    domains[idx.to_u64()] = nxt
+    !mask_eq(nxt, dom)
+}
+
+fn restrict_category(sv: Solver, mut domains: Vec<Mask>, idx: i32, category: str) -> bool {
+    let dom = domains[idx.to_u64()]
+    let nxt = dom
+    for s in mask_iter(dom) {
+        if sv.states[s].category != category { nxt = mask_andnot(nxt, mask_bit(s)) }
+    }
+    domains[idx.to_u64()] = nxt
+    !mask_eq(nxt, dom)
+}
+
+fn restrict_category_level(sv: Solver, mut domains: Vec<Mask>, idx: i32, category: str, level: i32) -> bool {
+    let dom = domains[idx.to_u64()]
+    let nxt = dom
+    for s in mask_iter(dom) {
+        let st = sv.states[s]
+        if !(st.category == category && st.out_level == level) { nxt = mask_andnot(nxt, mask_bit(s)) }
+    }
+    domains[idx.to_u64()] = nxt
+    !mask_eq(nxt, dom)
+}
+
+fn restrict_proto_edge(sv: Solver, mut domains: Vec<Mask>, idx: i32, proto_name: str, d: i32, want_key: str) -> bool {
+    let dom = domains[idx.to_u64()]
+    let nxt = dom
+    for s in mask_iter(dom) {
+        let st = sv.states[s]
+        if !(st.proto_name == proto_name && edge_key(st.edges[d.to_u64()]) == want_key) { nxt = mask_andnot(nxt, mask_bit(s)) }
+    }
+    domains[idx.to_u64()] = nxt
+    !mask_eq(nxt, dom)
+}
+
+pub fn solve_salt_marsh(sv: Solver, seed: i32, max_backtracks: i32, include_textures: bool, max_attempts: i32) -> SolveResult {
+    let mixed = ((imul(seed.to_u32(), 2654435761u32).to_u64() + 0x9E3779B9u64) & 0xFFFFFFFFu64).to_u32()
+    let rng = rng_new(mixed)
+    let domains: Vec<Mask> = []
+    for _ in 0..NUM_CELLS { domains.push(sv.full_mask) }
+    let init_queue: Vec<i32> = []
+    for r in 0..ROWS {
+        for c in 0..COLS {
+            let idx = r * COLS + c
+            let restricted = false
+            for d in 0..6i32 {
+                if hex_neighbor(c, r, d) >= 0 { continue }
+                let expect_open = r == 0 && (d == 4 || d == 5 || (c == 0 && d == 3) || (c == COLS - 1 && d == 0))
+                let want_key = if expect_open { edge_key(EDGE_W0) } else { edge_key(EDGE_M1) }
+                if restrict_edge(sv, mut domains, idx, d, want_key) { restricted = true }
+            }
+            if r >= 3 { if restrict_not_open_water(sv, mut domains, idx) { restricted = true } }
+            if r == 0 || r == ROWS - 1 || c == 0 || c == COLS - 1 {
+                if restrict_not_levee(sv, mut domains, idx) { restricted = true }
+            }
+            if restricted { init_queue.push(idx) }
+        }
+    }
+    let mouth_col = rng_rand_int(mut rng, 2, COLS - 3)
+    let head_col_a = rng_rand_int(mut rng, 1, 3)
+    let head_col_b = rng_rand_int(mut rng, 5, COLS - 2)
+    let mut_levee_col = rng_rand_int(mut rng, 2, COLS - 4)
+    let levee_row = rng_rand_int(mut rng, 3, 4)
+    if levee_row == 2 && mut_levee_col - mouth_col <= 1 && mouth_col - mut_levee_col <= 1 {
+        mut_levee_col = if mouth_col <= 4 { COLS - 4 } else { 2 }
+    }
+    let levee_col = mut_levee_col
+    let mouth_idx = 1 * COLS + mouth_col
+    restrict_category(sv, mut domains, mouth_idx, "estuary-mouth")
+    init_queue.push(mouth_idx)
+    let head_row = ROWS - 2
+    let head_idx_a = head_row * COLS + head_col_a
+    let head_idx_b = head_row * COLS + head_col_b
+    let designated_headwaters: Vec<i32> = [head_idx_a, head_idx_b]
+    restrict_category_level(sv, mut domains, head_idx_a, "channel-head", 1)
+    restrict_category_level(sv, mut domains, head_idx_b, "channel-head", 1)
+    init_queue.push(head_idx_a)
+    init_queue.push(head_idx_b)
+    let lv_idx_a = levee_row * COLS + levee_col
+    let lv_idx_b = levee_row * COLS + (levee_col + 1)
+    restrict_edge(sv, mut domains, lv_idx_a, 0, edge_key(EDGE_V2))
+    restrict_edge(sv, mut domains, lv_idx_b, 3, edge_key(EDGE_V2))
+    init_queue.push(lv_idx_a)
+    init_queue.push(lv_idx_b)
+    let squeeze_roll = rng_next(mut rng)
+    if squeeze_roll < 0.012 {
+        let squeeze_idx = 2 * COLS + mouth_col
+        let west_nbr = hex_neighbor(mouth_col, 2, 3)
+        let east_nbr = hex_neighbor(mouth_col, 2, 0)
+        let north_nbr = hex_neighbor(mouth_col, 2, 2)
+        let south_nbr = hex_neighbor(mouth_col, 2, 5)
+        if south_nbr >= 0 {
+            restrict_proto_edge(sv, mut domains, south_nbr, "estuary_mouth_wide", 2, edge_key(EDGE_I0))
+            init_queue.push(south_nbr)
+        }
+        if west_nbr >= 0 {
+            restrict_proto_edge(sv, mut domains, west_nbr, "levee_end", 0, edge_key(EDGE_V2))
+            init_queue.push(west_nbr)
+        }
+        if east_nbr >= 0 {
+            restrict_proto_edge(sv, mut domains, east_nbr, "levee_end", 3, edge_key(EDGE_V2))
+            init_queue.push(east_nbr)
+        }
+        if north_nbr >= 0 {
+            restrict_proto_edge(sv, mut domains, north_nbr, "creek_head_L1", 5, edge_key(EDGE_O1))
+            init_queue.push(north_nbr)
+        }
+        init_queue.push(squeeze_idx)
+    }
+    let (ok, fail_idx, cause) = propagate(sv, mut domains, mut init_queue)
+    if !ok {
+        let partial_states: Vec<i32> = []
+        for d in domains { partial_states.push(if mask_count(d) == 1 { mask_single(d) } else { -1 }) }
+        let failure = build_failure_report(sv, seed, fail_idx, domains, cause)
+        let textures: Option<Textures> = if include_textures { .Some(encode_textures(sv, false, partial_states, .None, .Some(failure.clone()))) } else { .None }
+        return SolveResult {
+            ok: false, seed, cols: COLS, rows: ROWS, backtracks: 0, steps: 0, designated_headwaters
+            cell_states: partial_states, verification: .None, failure: .Some(failure), textures
+        }
+    }
+    let base_domains = domains.clone()
+    let backtracks: i32 = 0
+    let steps: i32 = 0
+    let last_fail: Option<(i32, str, Vec<Mask>)> = .None
+    let cur_domains = base_domains.clone()
+    let solved = false
+    let per_attempt = if max_backtracks / max_attempts > 16 { max_backtracks / max_attempts } else { 16 }
+    for _attempt in 0..max_attempts {
+        if solved { break }
+        cur_domains = base_domains.clone()
+        let stack: Vec<(Vec<Mask>, i32)> = []
+        let attempt_backtracks: i32 = 0
+        let attempt_failed = false
+        while true {
+            let best_cell: i32 = -1
+            let best_entropy: f64 = 1e9
+            for c in 0..NUM_CELLS {
+                let dom = cur_domains[c.to_u64()]
+                let cnt = mask_count(dom)
+                if cnt <= 1 { continue }
+                let sum_w = 0.0
+                let sum_w_log_w = 0.0
+                for s in mask_iter(dom) {
+                    let w = sv.states[s].weight
+                    sum_w += w
+                    sum_w_log_w += w * std.f64.ln(w)
+                }
+                let entropy = std.f64.ln(sum_w) - sum_w_log_w / sum_w + rng_next(mut rng) * 1e-4
+                if entropy < best_entropy {
+                    best_entropy = entropy
+                    best_cell = c
+                }
+            }
+            if best_cell == -1 {
+                solved = true
+                break
+            }
+            let candidates = mask_iter(cur_domains[best_cell.to_u64()])
+            let total_w = 0.0
+            for s in candidates { total_w += sv.states[s].weight }
+            let pick = rng_next(mut rng) * total_w
+            let chosen = candidates[candidates.len() - 1]
+            for s in candidates {
+                pick -= sv.states[s].weight
+                if pick <= 0.0 {
+                    chosen = s
+                    break
+                }
+            }
+            if candidates.len() > 1 && attempt_backtracks < per_attempt {
+                let alt = cur_domains.clone()
+                alt[best_cell.to_u64()] = mask_andnot(alt[best_cell.to_u64()], mask_bit(chosen))
+                stack.push((alt, best_cell))
+            }
+            cur_domains[best_cell.to_u64()] = mask_bit(chosen)
+            steps += 1
+            let q1: Vec<i32> = [best_cell]
+            let (ok2, fail_idx2, cause2) = propagate(sv, mut cur_domains, mut q1)
+            if !ok2 {
+                last_fail = .Some((fail_idx2, cause2, cur_domains.clone()))
+                let recovered = false
+                while !stack.is_empty() && attempt_backtracks < per_attempt {
+                    let empty_saved: (Vec<Mask>, i32) = ([], -1)
+                    let saved = stack.pop() ?? empty_saved
+                    attempt_backtracks += 1
+                    backtracks += 1
+                    cur_domains = saved.0.clone()
+                    let q2: Vec<i32> = [saved.1]
+                    let (ok3, f3, c3) = propagate(sv, mut cur_domains, mut q2)
+                    if ok3 {
+                        recovered = true
+                        break
+                    }
+                    last_fail = .Some((f3, c3, cur_domains.clone()))
+                }
+                if !recovered {
+                    attempt_failed = true
+                    break
+                }
+            }
+        }
+        if attempt_failed { continue }
+    }
+    if !solved {
+        let empty_fail: (i32, str, Vec<Mask>) = (-1, "", [])
+        let (f_idx, f_cause, f_doms) = last_fail ?? empty_fail
+        let partial_states: Vec<i32> = []
+        for d in f_doms { partial_states.push(if mask_count(d) == 1 { mask_single(d) } else { -1 }) }
+        let failure = build_failure_report(sv, seed, f_idx, f_doms, f_cause)
+        let textures: Option<Textures> = if include_textures { .Some(encode_textures(sv, false, partial_states, .None, .Some(failure.clone()))) } else { .None }
+        return SolveResult {
+            ok: false, seed, cols: COLS, rows: ROWS, backtracks, steps, designated_headwaters
+            cell_states: partial_states, verification: .None, failure: .Some(failure), textures
+        }
+    }
+    let cell_states: Vec<i32> = []
+    for d in cur_domains { cell_states.push(mask_single(d)) }
+    let verification = verify_solved_grid(sv, cell_states, designated_headwaters)
+    let textures: Option<Textures> = if include_textures { .Some(encode_textures(sv, verification.ok, cell_states, .Some(verification.clone()), .None)) } else { .None }
+    SolveResult {
+        ok: verification.ok, seed, cols: COLS, rows: ROWS, backtracks, steps, designated_headwaters
+        cell_states, verification: .Some(verification), failure: .None, textures
+    }
+}

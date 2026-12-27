@@ -37,6 +37,7 @@ pub fn routes() -> Vec<Route> {
         Route { name: "setup:sound", program: "sound_vault", lead: ["build"] },
         Route { name: "setup:voices", program: "voice", lead: ["setup"] },
         Route { name: "sfx:get", program: "sound", lead: ["get"] },
+        Route { name: "shader", program: "shader" },
         Route { name: "skills", program: "skills" },
         Route { name: "studio:lite", program: "studio_lite", stays: true, studio: true },
         Route { name: "timeline:fmt", program: "timeline" },

@@ -9,7 +9,7 @@
     "collab": "bun node_modules/live-studio/collab.mjs",
     "help": "bun node_modules/live-studio/help.mjs",
     "skills": "../../dist/bin/mc.exe skills",
-    "shader": "bun ../../scripts/shader.ts",
+    "shader": "../../dist/bin/mc.exe shader",
     "find": "bun ../../scripts/find.ts",
     "reference": "bun ../../scripts/review/reference.mjs",
     "openfilm": "bun ../../scripts/openfilm-use.mjs",
