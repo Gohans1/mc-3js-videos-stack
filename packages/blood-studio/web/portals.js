@@ -18,7 +18,8 @@ export function place(element, { rect: [x, y, w, h], clip: [cx, cy, cw, ch], rad
   }
   if (style.display !== 'block') style.display = 'block'
   style.transform = `translate(${x}px, ${y}px)`
-  const inset = [cy - y, x + w - (cx + cw), y + h - (cy + ch), cx - x].map(side => `${Math.max(side, 0)}px`)
+  // Blood says "not cut at all" with a rectangle of nothing at the origin.
+  const inset = (cx || cy || cw || ch ? [cy - y, x + w - (cx + cw), y + h - (cy + ch), cx - x] : [0, 0, 0, 0]).map(side => `${Math.max(side, 0)}px`)
   const clip = `inset(${inset.join(' ')} round ${radii.map(radius => `${radius}px`).join(' ')})`
   if (dataset.clip !== clip) {
     dataset.clip = clip

@@ -116,8 +116,7 @@ pub fn drawer(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, touch: b
     v.stack("drawer", ui.Box { w: .Fill, h: .Fill, style: scrim }, |mut v| {
         v.describe_dialog()
         if s.drawer { v.key(.Escape, ui.Mods {}, .ToggleDrawer) }
-        v.rect("beside", ui.Box.fill())
-        if s.drawer { v.on_click(.ToggleDrawer) }
+        if s.drawer { outside(mut v, .ToggleDrawer) }
         v.row("edge", ui.Box { w: .Fixed(app.SIDEBAR_W * out), h: .Fill, justify: .End, style: edge }, |mut v| {
             app.sidebar(s, mut v, look, touch)
         })

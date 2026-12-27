@@ -1,12 +1,8 @@
 /// Over the video: which one it is and what can be done with it. Under it: where it stands.
 namespace app
 
-/// `Cat vs dog` of `renders/reference/cat_vs_dog.mp4`, which people know by its file.
-priv fn video_name(path: str) -> str { js.path.name(path) }
-
-priv fn video_tag(s: app.Model, x: protocol.Video) -> str {
+priv fn video_tag(x: protocol.Video) -> str {
     if x.category == "compare" { return if x.layout == "vstack" { "REF / OURS" } else { "REF | OURS" } }
-    let _ = s
     if x.category == "reference" { "Reference" } else { "Render" }
 }
 
@@ -77,10 +73,10 @@ pub fn film_bar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: a
             v.describe(0u8, "Choose a video")
             if now is .Some(i) {
                 let x: view protocol.Video = s.room.videos[i]
-                let tag = if roomy { video_tag(s, x) } else { "" }
+                let tag = if roomy { video_tag(x) } else { "" }
                 let old = if x.stale.is_empty() { "" } else { "Outdated" }
-                let taken = s.fonts.width(tag, app.SMALL) + s.fonts.width(old, app.SMALL) + 60.0
-                let name = s.fonts.fitted(video_name(x.path), std.num.max(video_room - taken, 40.0), app.BODY)
+                let taken = s.fonts.width(tag, app.SMALL) + s.fonts.width(old, app.SMALL) + 44.0
+                let name = s.fonts.fitted(js.path.name(x.path), std.num.max(video_room - taken, 40.0), app.BODY)
                 v.text_box("name", name, .Fixed(s.fonts.width(name, app.BODY)), .Fixed(18.0), look.body)
                 if !tag.is_empty() { v.text_box("tag", tag, .Fixed(s.fonts.width(tag, app.SMALL)), .Fixed(16.0), look.small) }
                 if !old.is_empty() { v.text_box("old", old, .Fixed(s.fonts.width(old, app.SMALL)), .Fixed(16.0), look.warning) }
@@ -105,7 +101,7 @@ pub fn film_bar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: a
 }
 
 /// How loud, as a place on a line.
-priv fn loudness(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, w: f32) {
+priv fn loudness(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, w: f32, h: f32) {
     let level = s.room.loudness().to_f32()
     v.stack("level", ui.Box { w: .Fixed(w), h: .Fill }, |mut v| {
         v.col("track place", ui.Box { h: .Fill, justify: .Center }, |mut v| {
@@ -114,7 +110,7 @@ priv fn loudness(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: 
                 v.rect("off", ui.Box { w: .Fill, h: .Fill, style: look.track })
             })
         })
-        v.canvas_static("knob", ui.Size { w, h: 32.0 }, |mut c| { dot(mut c, std.num.clamp(w * level, 6.0, w - 6.0), 16.0, 6.0, own.ink) })
+        v.canvas_static("knob", ui.Size { w, h }, |mut c| { dot(mut c, std.num.clamp(w * level, 6.0, w - 6.0), h / 2.0, 6.0, own.ink) })
     })
     v.on_drag(|ev| if ev.kind == .Start || ev.kind == .Move { .Some(.Film(.Volume { volume: std.num.clamp(ev.ratio_x(), 0.0, 1.0).to_f64() })) } else { .None })
     v.on_key(.Right, ui.Mods {}, .Film(.Volume { volume: s.room.loudness() + 0.05 }))
@@ -201,7 +197,7 @@ pub fn scrub_bar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: 
         v.button_box("rate", rate, .Fixed(rate_w), .Fixed(size), if s.room.tape.rate != 1.0 { look.row_on } else { look.quiet }, .Film(.Look { look: .Menu { name: "rate" } }))
         let quiet = s.room.loudness() <= 0.0
         sign_button(mut v, "sound", if quiet { .Silent } else { .Sound }, if quiet { "Sound on" } else { "Sound off" }, size, look.quiet, own.ink, .Film(.Mute))
-        loudness(s, mut v, look, own, level_w)
+        loudness(s, mut v, look, own, level_w, frame.scrub.h)
     })
 }
 
@@ -258,11 +254,11 @@ priv fn video_row(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, i: u
         let old = if x.stale.is_empty() { "" } else { "Outdated" }
         let old_w = s.fonts.width(old, app.SMALL)
         v.row("top", ui.Box { h: .Fixed(18.0), gap: 8.0 }, |mut v| {
-            v.text_box("name", s.fonts.fitted(video_name(x.path), w - 28.0 - old_w, app.BODY), .Fill, .Fixed(18.0), look.body)
+            v.text_box("name", s.fonts.fitted(js.path.name(x.path), w - 28.0 - old_w, app.BODY), .Fill, .Fixed(18.0), look.body)
             if !old.is_empty() { v.text_box("old", old, .Fixed(old_w), .Fixed(18.0), look.warning) }
         })
         let folder = js.path.parent(x.path)
-        let line = joined([video_tag(s, x), size_words(x.size), ago(s.room.now_ms(), x.modified_ms.to_i64()), if x.start > 0.0 { "from ${ink.clock(x.start)}" } else { "" }, folder.clone()])
+        let line = joined([video_tag(x), size_words(x.size), ago(s.room.now_ms(), x.modified_ms.to_i64()), if x.start > 0.0 { "from ${ink.clock(x.start)}" } else { "" }, folder.clone()])
         v.row("line", ui.Box { h: .Fixed(16.0) }, |mut v| { v.text_box("text", s.fonts.fitted(line, w - 20.0, app.SMALL), .Fill, .Fixed(16.0), if on { look.small_on } else { look.small }) })
     })
 }
@@ -304,10 +300,10 @@ pub fn film_menu(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: 
         _ => rect(std.num.max(frame.bar.x + frame.bar.w - MORE_MENU_W - 8.0, 8.0), frame.bar.y + frame.bar.h - 2.0, std.num.min(MORE_MENU_W, width - 16.0), more_menu_h(s, frame))
     }
     v.stack("menu", ui.Box { w: .Fill, h: .Fill, style: own.away }, |mut v| {
-        v.rect("beside", ui.Box.fill())
-        v.on_click(.Film(.Look { look: .Nothing }))
+        outside(mut v, .Film(.Look { look: .Nothing }))
         put_at(mut v, "menu at", place, own.sheet, |mut v| {
             v.describe_dialog()
+            v.key(.Escape, ui.Mods {}, .Dismiss)
             v.scroll("rows", ui.Box { h: .Fill, pad: ui.Insets.all(6.0) }, |mut v| {
                 match name {
                     "videos" => {

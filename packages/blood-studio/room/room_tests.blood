@@ -4,6 +4,16 @@ priv const FILM: str = "{\"film\":{\"id\":\"cruise\",\"name\":\"Cruise\",\"ratio
 
 priv fn film() -> protocol.Room { std.json.decode<protocol.Room>(FILM) catch { _ => protocol.Room { film: protocol.Film { id: "", name: "", ratio: "" } } } }
 
+test "a note carries the time in UTC, wherever the clock on the wall stands" {
+    let r = Room {}
+    let _ = r.tick(25_200_000, true)
+    let _ = r.hear(.Entered { zone_ms: 25_200_000, seed: "0123456789abcdef0123456789abcdef", phone: false })
+    assert r.now_iso() == "1970-01-01T00:00:00.000Z"
+    let _ = r.tick(25_201_000, true)
+    assert r.now_iso() == "1970-01-01T00:00:01.000Z"
+    assert r.local(r.now_iso()) == "1970-01-01T07:00:01.000Z"
+}
+
 /// The orders since the last look.
 priv fn taken(mut r: room.Room) -> Vec<room.Order> { std.mem.replace(mut r.orders, []) }
 

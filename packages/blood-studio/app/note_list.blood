@@ -65,7 +65,7 @@ priv fn step_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
                 if shut is .Some(is_shut) {
                     v.on_click(.Film(.Toggle { part: part.clone() }))
                     v.describe(0u8, "${if is_shut { "Show" } else { "Hide" }} $title")
-                    sign_view(mut v, "fold", if is_shut { .After } else { .Down }, 14.0, own.soft)
+                    sign_view(mut v, "fold", if is_shut { .Right } else { .Down }, 14.0, own.soft)
                 }
                 v.text_box("title", title, .Fill, .Fixed(16.0), look.label)
                 if !side.is_empty() { v.text_box("side", side, .Fixed(s.fonts.width(side, app.SMALL)), .Fixed(16.0), look.small) }
@@ -105,9 +105,9 @@ priv fn step_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own:
                     v.stack(one.0, ui.Box { w: .Fixed(each), h: .Fill }, |mut v| {
                         v.on_click(.Film(.Look { look: .Pictures { id: id.clone(), at: one.2 } }))
                         v.describe(0u8, "${one.0}: show it large")
-                        note_picture(s, mut v, look, one.1, true)
-                        v.col("name place", ui.Box { h: .Fill, justify: .End, align: .Start, pad: ui.Insets.all(4.0), style: own.over }, |mut v| {
-                            v.row("name", ui.Box { w: .Fixed(s.fonts.width(one.0, app.SMALL) + 10.0), h: .Fixed(18.0), align: .Center, pad: insets(5.0, 0.0, 0.0, 0.0), style: own.video_ground }, |mut v| { v.text_box("label", one.0, .Fill, .Fixed(16.0), own.on_video) })
+                        v.col("over its name", ui.Box { h: .Fill, gap: 3.0 }, |mut v| {
+                            v.stack("picture", ui.Box { h: .Fill }, |mut v| { note_picture(s, mut v, look, one.1, true) })
+                            v.text_box("name", one.0, .Fill, .Fixed(15.0), look.small)
                         })
                     })
                 }

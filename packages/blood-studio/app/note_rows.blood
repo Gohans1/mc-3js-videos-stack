@@ -116,7 +116,7 @@ priv fn covers(s: app.Model, n: notes.Note, media: room.Media, w: f32) -> Option
     for i in 0..all.len() { if all[i].0 == "Before" || all[i].0 == "After" { list.push((all[i].0.clone(), all[i].1[0].clone(), i)) } }
     if list.is_empty() { return .None }
     let each = std.num.min(COVER_H * picture_ratio(s, n), (w - 8.0) / 2.0)
-    .Some(Step { h: std.f32.round(each / picture_ratio(s, n)), piece: .Covers { list, w: each } })
+    .Some(Step { h: std.f32.round(each / picture_ratio(s, n)) + 18.0, piece: .Covers { list, w: each } })
 }
 
 priv fn entry_line(s: app.Model, who: str, at: str, rating: Option<u64>, worked: Option<i64>, checkpoint: str) -> str {

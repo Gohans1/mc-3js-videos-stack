@@ -131,5 +131,7 @@ pub fn draw(s: app.Model, mut v: ui.View<app.Msg>) {
 
 pub fn on(mut s: app.Model, move msg: app.Msg, move cmds: ui.Cmds<app.Msg>) -> ui.Cmds<app.Msg> {
     app.step(mut s, move msg, mut cmds)
+    // The frame that follows this message already needs the new cards.
+    if s.room.is_open() { plan_film(mut s, s.width, s.height) }
     cmds
 }

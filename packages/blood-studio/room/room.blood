@@ -112,7 +112,7 @@ pub fn Room.is_scrubbing(r: room.Room) -> bool { r.scrubbing }
 /// Since when a claimed note is being fixed, in milliseconds.
 pub fn Room.worked(r: room.Room, n: notes.Note) -> i64 { std.num.max(r.now - (notes.moment(n.claimed) ?? r.now), 0) }
 
-/// The time on the wall, in milliseconds.
+/// The time in UTC, in milliseconds.
 pub fn Room.now_ms(r: room.Room) -> i64 { r.now }
 
 pub fn Room.now_iso(r: room.Room) -> str { js.iso(std.time.Timestamp { ns: r.now * 1000000 }) }
@@ -433,7 +433,7 @@ priv fn Room.take_back(mut r: room.Room, notice: u64) {
 /// Whether the screen has to change.
 pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
     match news {
-        .Entered { zone_ms, seed, phone } => { r.zone_ms = zone_ms; r.post.seed = seed.clone(); r.phone = phone }
+        .Entered { zone_ms, seed, phone } => { r.now -= zone_ms - r.zone_ms; r.zone_ms = zone_ms; r.post.seed = seed.clone(); r.phone = phone }
         .Settings { settings } => { r.settings = settings.clone() }
         .Restored { id, draft } => {
             r.kept.insert(id.clone(), draft.clone())
@@ -515,8 +515,10 @@ priv fn Room.pressed(mut r: room.Room, id: str, key: str) {
     if key == "Escape" { r.act(.Close) } else if key != "Enter" { r.act(.Key { key: key.clone() }) } else if id == "note" { r.act(.Save) } else if id.starts_with("answer/") { r.act(.SendAnswer { id: id[7..].clone() }) } else if id.starts_with("details/") { r.act(.SendReview { id: id[8..].clone() }) }
 }
 
-/// Every second, and after the server was heard or lost. Whether the screen has to change.
-pub fn Room.tick(mut r: room.Room, now: i64, can_write: bool) -> bool {
+/// Every second, and after the server was heard or lost. `wall` is the clock where the person is.
+/// Whether the screen has to change.
+pub fn Room.tick(mut r: room.Room, wall: i64, can_write: bool) -> bool {
+    let now = wall - r.zone_ms
     r.now = now
     let changed = can_write != r.can_write
     r.can_write = can_write

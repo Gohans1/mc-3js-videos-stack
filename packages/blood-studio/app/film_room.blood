@@ -9,12 +9,7 @@ priv fn letter_key(mut v: ui.View<app.Msg>, letter: str, act: room.Act) {
 priv fn film_keys(s: app.Model, mut v: ui.View<app.Msg>) {
     v.key(.Escape, ui.Mods {}, .Dismiss)
     v.key(.Char { ch: 122 }, ui.Mods { cmd: true }, .Film(.Back))
-    if s.room.look is .Pictures { id, at } {
-        let last = std.num.max(picture_count(s, id), 1) - 1
-        v.key(.Left, ui.Mods {}, .Film(.Look { look: .Pictures { id: id.clone(), at: if at > 0 { at - 1 } else { last } } }))
-        v.key(.Right, ui.Mods {}, .Film(.Look { look: .Pictures { id: id.clone(), at: if at < last { at + 1 } else { 0 } } }))
-        return
-    }
+
     v.key(.Space, ui.Mods {}, .Film(.TogglePlay))
     v.key(.Left, ui.Mods {}, .Film(.SeekBy { by: -3.0 }))
     v.key(.Right, ui.Mods {}, .Film(.SeekBy { by: 3.0 }))
@@ -42,7 +37,6 @@ priv fn film_keys(s: app.Model, mut v: ui.View<app.Msg>) {
     letter_key(mut v, "]", .Next { forward: true })
 }
 
-priv fn picture_count(s: app.Model, id: str) -> u64 { if s.room.book.find(id) is .Some(i) { pictures_of(s.room.media(s.room.book.notes[i])).len() } else { 0 } }
 
 /// The pictures of a note over the whole window.
 priv fn pictures_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, width: f32, height: f32) {
@@ -58,8 +52,7 @@ priv fn pictures_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, 
     let ratio = picture_ratio(s, n)
     let name = all[at].0.clone()
     v.stack("pictures", ui.Box { w: .Fill, h: .Fill, style: own.scrim }, |mut v| {
-        v.rect("beside", ui.Box.fill())
-        v.on_click(.Film(.Look { look: .Nothing }))
+        outside(mut v, .Film(.Look { look: .Nothing }))
         let area = rect(16.0, bar_h, width - 32.0, height - bar_h - 16.0)
         let shown: view Vec<str> = all[at].1
         // Two tall pictures stand beside each other, two wide ones one over the other.
@@ -73,6 +66,9 @@ priv fn pictures_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, 
         }
         put_at(mut v, "choose", rect(16.0, 10.0, width - 100.0, bar_h - 10.0), own.clear, |mut v| {
             v.describe_dialog()
+            v.key(.Escape, ui.Mods {}, .Dismiss)
+            v.key(.Left, ui.Mods {}, .Film(.Look { look: .Pictures { id: id.clone(), at: if at > 0 { at - 1 } else { all.len() - 1 } } }))
+            v.key(.Right, ui.Mods {}, .Film(.Look { look: .Pictures { id: id.clone(), at: if at + 1 < all.len() { at + 1 } else { 0 } } }))
             choices(s, mut v, look, "list", list, width - 100.0)
         })
         put_at(mut v, "close", rect(width - 52.0, 6.0, 40.0, 40.0), own.clear, |mut v| { sign_button(mut v, "x", .Close, "Close the pictures", 40.0, look.button, own.ink, .Film(.Look { look: .Nothing })) })
@@ -87,10 +83,10 @@ priv fn review_over(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, ow
     let row = app.note_row(s, i, w, true)
     let h = std.num.min(row.h + 32.0, height - 24.0)
     v.stack("review", ui.Box { w: .Fill, h: .Fill, style: own.scrim }, |mut v| {
-        v.rect("beside", ui.Box.fill())
-        v.on_click(.Film(.Look { look: .Nothing }))
+        outside(mut v, .Film(.Look { look: .Nothing }))
         put_at(mut v, "card", rect((width - w) / 2.0, std.num.max((height - h) / 2.0, 12.0), w, h), own.sheet, |mut v| {
             v.describe_dialog()
+            v.key(.Escape, ui.Mods {}, .Dismiss)
             v.col("whole", ui.Box { h: .Fill }, |mut v| {
                 v.row("bar", ui.Box { h: .Fixed(36.0), align: .Center, pad: insets(CARD_IN, 0.0, 4.0, 0.0) }, |mut v| {
                     v.text_box("title", "Note", .Fill, .Fixed(18.0), look.label)

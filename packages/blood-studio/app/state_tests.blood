@@ -34,6 +34,58 @@ priv fn loaded(total: u64) -> app.Model {
     model
 }
 
+const FILM_NOTES: str = "{\"notes\":[{\"id\":\"a1\",\"at\":\"2026-12-27T00:00:00.000Z\",\"t\":3,\"shot\":0,\"time\":\"\",\"text\":\"darker\",\"done\":false},{\"id\":\"b2\",\"at\":\"2026-12-27T00:00:01.000Z\",\"t\":9,\"shot\":0,\"time\":\"\",\"text\":\"slower\",\"state\":\"done\",\"done\":true}],\"numbers\":{\"a1\":4,\"b2\":5}}"
+
+/// A film open in its room, with one note to fix and one that is done.
+priv fn in_a_film(width: f32) -> app.Model {
+    let model = app.Model {}
+    app.plan(mut model, width, HEIGHT)
+    app.receive(mut model, .Route { path: "film/cruise" })
+    let film = protocol.Film { id: "cruise", name: "Cruise", ratio: "9:16" }
+    let _ = app.hear(mut model, .Film { news: .Film { film: "cruise", room: protocol.Room { film } } })
+    let _ = app.hear(mut model, .Film { news: .Notes { film: "cruise", body: FILM_NOTES } })
+    app.plan(mut model, width, HEIGHT)
+    model.outbox.clear()
+    model
+}
+
+priv fn presses(model: app.Model, msg: app.Msg) -> app.Model {
+    let next = model.clone()
+    let _ = app.on(mut next, msg.clone(), ui.Cmds.new())
+    next
+}
+
+test "what a press shows is ready for the very next picture" {
+    let model = in_a_film(WIDTH)
+    assert !model.films.rows.any { row => row.id == "b2" }
+    assert presses(model, .Film(.Toggle { part: "Done" })).films.rows.any { row => row.id == "b2" }
+    let phone = in_a_film(390.0)
+    assert phone.films.rows.is_empty()
+    assert !presses(phone, .Film(.Toggle { part: "notes" })).films.rows.is_empty()
+}
+
+test "a note opens in the list, and over the video where the list is shut" {
+    let wide = presses(in_a_film(WIDTH), .ShowNote("b2"))
+    assert wide.films.near == "b2" && wide.room.look == .Nothing
+    assert presses(in_a_film(390.0), .ShowNote("b2")).room.look == .Review { id: "b2" }
+}
+
+test "the way back from a film leads to the films" {
+    let model = presses(in_a_film(WIDTH), .CloseFilm)
+    assert !model.room.is_open() && model.scope == .Films
+    assert model.outbox.any { effect => effect is .Address { path } && path == "films" }
+}
+
+test "a note beside its pin stays inside the picture" {
+    let stage = ui.Rect { x: 400.0, y: 50.0, w: 1000.0, h: 800.0 }
+    for (x, y) in [(410.0f32, 60.0f32), (1390.0, 840.0), (900.0, 400.0)] {
+        let place = app.beside_pin(stage, x, y, 384.0, 400.0)
+        assert place.x >= stage.x && place.x + place.w <= stage.x + stage.w
+        assert place.y >= stage.y && place.y + place.h <= stage.y + stage.h
+        assert x < place.x || x > place.x + place.w
+    }
+}
+
 test "only the rows near the viewport are asked for, once" {
     let model = app.Model {}
     app.plan(mut model, WIDTH, HEIGHT)

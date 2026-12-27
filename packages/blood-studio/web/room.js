@@ -158,6 +158,7 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
     image.decoding = 'async'
     image.alt = ''
     image.draggable = false
+    image.addEventListener('error', () => { image.style.visibility = 'hidden' })
     image.src = files.get(slot)
     pictures.set(slot, image)
     return image

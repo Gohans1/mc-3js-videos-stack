@@ -15,7 +15,13 @@ priv fn put_at(mut v: ui.View<app.Msg>, key: str, r: ui.Rect, style: ui.StyleId,
 /// A sign drawn with lines on a field of 20 by 20.
 @derive(Copy, Eq)
 pub enum Sign {
-    Back, Play, Pause, Before, After, Sound, Silent, Pen, Arrow, Box, Path, Undo, Trash, Picture, Close, Down, Check, Filter, Sort, Again, Save, More, Note, Eye, Keys, Dot
+    Back, Play, Pause, Before, After, Sound, Silent, Pen, Arrow, Box, Path, Undo, Trash, Picture, Close, Down, Right, Check, Filter, Sort, Again, Save, More, Note, Eye, Keys, Dot
+}
+
+/// The place around a dialog: a press there does `msg`. It is no control, for Escape and a button do the same.
+priv fn outside(mut v: ui.View<app.Msg>, msg: app.Msg) {
+    v.rect("beside", ui.Box.fill())
+    v.on_input(|move ev| match ev.kind { .Down { .. } => .Take, .Up { .. } => .Send(msg.clone()), .Wheel { .. } => .Take, _ => .Pass })
 }
 
 priv fn stroke(ink: ui.Color, width: f32) -> ui.canvas.StrokeStyle { ui.canvas.StrokeStyle { width, ink, caps: 1u32 } }
@@ -84,6 +90,7 @@ priv fn draw_sign(mut c: ui.canvas.Ctx, sign: app.Sign, ink: ui.Color, k: f32) {
             dot(mut c, 12.8 * k, 7.8 * k, 1.3 * k, ink)
         }
         .Close => { path(mut c, k, [5.0, 5.0, 15.0, 15.0], st); path(mut c, k, [15.0, 5.0, 5.0, 15.0], st) }
+        .Right => path(mut c, k, [8.0, 5.5, 12.5, 10.0, 8.0, 14.5], st)
         .Down => path(mut c, k, [5.5, 8.0, 10.0, 12.5, 14.5, 8.0], st)
         .Check => path(mut c, k, [4.0, 10.5, 8.5, 15.0, 16.0, 5.5], st)
         .Filter => { path(mut c, k, [3.5, 6.0, 16.5, 6.0], st); path(mut c, k, [6.0, 10.0, 14.0, 10.0], st); path(mut c, k, [8.5, 14.0, 11.5, 14.0], st) }

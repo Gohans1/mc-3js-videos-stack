@@ -140,7 +140,7 @@ pub fn composer(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: a
 priv fn composer_title(s: app.Model) -> str {
     let r: view room.Writer = s.room.writer
     let shot = ""
-    if s.room.sides().category != "reference" { for i in 0..s.room.film.shots.len() { if s.room.film.shots[i].t <= r.t + 0.001 { shot = "Shot ${i + 1}" } } }
+    if s.room.sides().category != "reference" { for i in 0..s.room.film.shots.len() { if s.room.film.shots[i].t <= r.t + 0.001 { shot = joined(["Shot $i", s.room.film.shots[i].name.clone()]) } } }
     joined([if r.mode == .Edit { "Editing note" } else { "New note" }, ink.clock(r.t), shot])
 }
 
