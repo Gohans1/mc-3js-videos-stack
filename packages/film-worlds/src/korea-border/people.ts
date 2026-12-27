@@ -447,7 +447,7 @@ export const ROLES = {
   },
 
   // --- Chinese tourists ---
-  chineseTourist: { label: "Chinese tourist", body: "Business_Female_02", head: "Business_Female_03", wear: (p) => civilian(p, { top: [0.62, 0.16, 0.14], bottom: [0.1, 0.1, 0.12], seed: 40 }) },
+  chineseTourist: { label: "Chinese tourist", body: "Business_Female_02", head: "Female_Adult_09", wear: (p) => civilian(p, { top: [0.62, 0.16, 0.14], bottom: [0.1, 0.1, 0.12], seed: 40 }) },
   chineseTouristTwo: { label: "Chinese tourist", body: "Male_Adult_06", head: "Business_Male_02", wear: (p) => civilian(p, { top: [0.72, 0.2, 0.14], bottom: [0.12, 0.14, 0.2], seed: 41 }) },
   chineseTouristThree: { label: "Chinese tourist", body: "Female_Adult_05", head: "Business_Female_03", wear: (p) => civilian(p, { top: [0.85, 0.72, 0.3], bottom: [0.16, 0.2, 0.3], seed: 42 }) },
   chineseTouristFour: { label: "Chinese tourist", body: "Male_Adult_16", head: "Male_Adult_11", wear: (p) => civilian(p, { top: [0.16, 0.34, 0.62], bottom: [0.1, 0.11, 0.14], seed: 43 }) },
