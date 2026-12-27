@@ -180,7 +180,7 @@ scripts/test/new-film-ratio.test.mjs	blood	blood/cmd/new_film
 scripts/test/openfilm-verify.test.mjs	blood	blood/cmd/openfilm_fetch/openfilm_fetch_tests.blood	
 scripts/test/real-asset-ambientcg.test.ts	blood	blood/cmd/real_asset	tests beside the code
 scripts/test/real-asset-animal.test.ts	blood	blood/cmd/real_asset	tests beside the code
-scripts/test/real-asset-fab.test.ts	blood	scripts/test/real-asset-gltf-pieces.test.ts	
+scripts/test/real-asset-fab.test.ts	blood	blood/cmd/real_asset/from_fab.blood	its cases about the pieces of a model are in scripts/test/real-asset-gltf-pieces.test.ts
 scripts/test/real-asset-get-json.test.ts	blood	blood/lib/web/web_tests.blood	same cases
 scripts/test/real-asset-pack.test.ts	blood	blood/cmd/real_asset	tests beside the code
 scripts/test/real-asset-shelf-rank.test.ts	blood	blood/cmd/real_asset	tests beside the code
