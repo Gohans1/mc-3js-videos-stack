@@ -1,0 +1,167 @@
+namespace ink
+
+/// A hand going through `turns` in steps of about 4 pixels, off by up to `shake`.
+priv fn stroke(turns: Vec<(f64, f64)>, shake: f64) -> Vec<Point> {
+    let seed: u64 = 1
+    let out: Vec<Point> = []
+    for i in 1..turns.len() {
+        let (a, b) = (turns[i - 1], turns[i])
+        let n = std.num.max(js.round((b.0 - a.0).hypot(b.1 - a.1) / 4.0), 1.0)
+        for k in 0..n.to_u64() {
+            seed = seed * 16807 % 2147483647
+            let dx = (seed.to_f64() / 2147483647.0 - 0.5) * 2.0 * shake
+            seed = seed * 16807 % 2147483647
+            let dy = (seed.to_f64() / 2147483647.0 - 0.5) * 2.0 * shake
+            let u = k.to_f64() / n
+            out.push(Point { x: a.0 + (b.0 - a.0) * u + dx, y: a.1 + (b.1 - a.1) * u + dy })
+        }
+    }
+    let end = turns[turns.len() - 1]
+    out.push(Point { x: end.0, y: end.1 })
+    out
+}
+
+priv fn ring(turns: f64) -> Vec<Point> {
+    let out: Vec<Point> = []
+    for i in 0..90 {
+        let a = i.to_f64() / 89.0 * turns * 2.0 * std.f64.PI
+        out.push(Point { x: 100.0 + 80.0 * a.cos(), y: 100.0 + 80.0 * a.sin() })
+    }
+    out
+}
+
+test "a straight stroke, steady or shaky, is an arrow" {
+    assert shape_of(stroke([(0.0, 0.0), (300.0, 120.0)], 0.0)) == .Arrow
+    assert shape_of(stroke([(40.0, 200.0), (60.0, 20.0)], 5.0)) == .Arrow
+    // A little hook where the button was let go.
+    assert shape_of(stroke([(0.0, 0.0), (200.0, 0.0), (205.0, 4.0)], 2.0)) == .Arrow
+}
+
+test "a stroke that bends, turns back or scribbles stays a pen stroke" {
+    assert shape_of(stroke([(0.0, 0.0), (0.0, 150.0), (150.0, 150.0)], 2.0)) == .Pen
+    assert shape_of(stroke([(0.0, 0.0), (300.0, 0.0), (150.0, 0.0)], 2.0)) == .Pen
+    assert shape_of(stroke([(0.0, 0.0), (40.0, 80.0), (80.0, 0.0), (120.0, 80.0), (160.0, 0.0), (200.0, 80.0)], 3.0)) == .Pen
+    assert shape_of(ring(0.5)) == .Pen
+    assert shape_of(stroke([(0.0, 0.0), (0.0, 120.0), (160.0, 120.0), (160.0, 0.0)], 2.0)) == .Pen
+}
+
+test "a closed stroke with four corners is a box, wherever it starts" {
+    assert shape_of(stroke([(0.0, 0.0), (240.0, 0.0), (240.0, 150.0), (0.0, 150.0), (4.0, 6.0)], 3.0)) == .Box
+    assert shape_of(stroke([(120.0, 0.0), (240.0, 0.0), (240.0, 150.0), (0.0, 150.0), (0.0, 0.0), (110.0, 4.0)], 3.0)) == .Box
+    assert shape_of(stroke([(0.0, 0.0), (0.0, 150.0), (240.0, 150.0), (240.0, 0.0), (12.0, 10.0)], 3.0)) == .Box
+}
+
+test "a circle, a diamond and a triangle stay pen strokes" {
+    assert shape_of(ring(1.02)) == .Pen
+    assert shape_of(stroke([(100.0, 0.0), (200.0, 100.0), (100.0, 200.0), (0.0, 100.0), (100.0, 4.0)], 2.0)) == .Pen
+    assert shape_of(stroke([(0.0, 150.0), (90.0, 0.0), (180.0, 150.0), (4.0, 148.0)], 2.0)) == .Pen
+}
+
+priv fn side_by_side() -> Sides { Sides { category: "compare", layout: "hstack" } }
+
+priv fn paper(t: f64, tool: Option<Kind>) -> Paper { Paper { width: 1000.0, height: 500.0, t, sides: side_by_side(), tool } }
+
+priv fn touch(x: f64, y: f64) -> Touch { Touch { id: 1, x, y } }
+
+test "marks know which side they lie on, and say so in a note" {
+    let box = Mark { kind: .Box, t: 6.25, pts: [Point { x: 0.1, y: 0.2 }, Point { x: 0.4, y: 0.6 }] }.on(side_by_side())
+    assert box.hits == ["REF · left", "REF · left", "REF · left", "REF · left", "REF · left"]
+    let arrow = Mark { kind: .Arrow, t: 7.5, pts: [Point { x: 0.4, y: 0.3 }, Point { x: 0.8, y: 0.5 }] }.on(side_by_side())
+    assert arrow.hits == ["REF · left", "OURS · right"]
+    assert span([arrow.clone(), box.clone()]) == .Some((6.25, 7.5))
+    assert summary([box.clone(), arrow.clone()]) == "2 strokes across 2 moments: 00:06.250 → 00:07.500"
+    assert js.stringify(arrow.json(), 0)? == "{\"kind\":\"arrow\",\"t\":7.5,\"pts\":[[0.4,0.3],[0.8,0.5]],\"hits\":[{\"what\":\"REF · left\"},{\"what\":\"OURS · right\"}]}"
+    assert Mark.read(arrow.json()) == .Some(arrow)
+    assert Mark.read(.Null).is_none()
+}
+
+test "a tap points, a drag draws what it looks like" {
+    let pen = Pen {}
+    assert pen.down(paper(2.0, .None), touch(700.0, 100.0)) == .Nothing
+    assert pen.move_to(paper(2.0, .None), touch(705.0, 103.0)) == .Nothing
+    assert pen.up(paper(2.0, .None), touch(705.0, 103.0), []) == .Pinned { at: Point { x: 0.705, y: 0.206 }, what: "OURS · right" }
+    assert !pen.holds()
+
+    let _ = pen.down(paper(2.0, .None), touch(100.0, 100.0))
+    assert pen.move_to(paper(2.0, .None), touch(120.0, 100.0)) == .Began
+    for x in [160.0f64, 200.0, 300.0] { assert pen.move_to(paper(2.0, .None), touch(x, 101.0)) == .Drew }
+    let did = pen.up(paper(2.0, .None), touch(300.0, 101.0), [])
+    assert did is .Marked(marks) && marks.len() == 1 && marks[0].kind == .Arrow && marks[0].pts == [Point { x: 0.1, y: 0.2 }, Point { x: 0.3, y: 0.202 }]
+}
+
+test "another finger, another button and a lost pointer leave nothing behind" {
+    let pen = Pen {}
+    assert pen.down(paper(0.0, .Some(Kind.Pen)), Touch { button: 2, ..touch(1.0, 1.0) }) == .Nothing
+    assert !pen.holds()
+    assert pen.down(paper(0.0, .Some(Kind.Pen)), touch(1.0, 1.0)) == .Began
+    assert pen.move_to(paper(0.0, .Some(Kind.Pen)), Touch { id: 2, ..touch(90.0, 90.0) }) == .Nothing
+    assert pen.move_to(paper(0.0, .Some(Kind.Pen)), touch(90.0, 90.0)) == .Drew
+    assert pen.cancel() == .Drew
+    assert pen.live.is_none() && !pen.holds()
+    // Too short to be meant.
+    let _ = pen.down(paper(0.0, .Some(Kind.Box)), touch(10.0, 10.0))
+    assert pen.up(paper(0.0, .Some(Kind.Box)), touch(12.0, 12.0), []) == .Drew
+}
+
+test "a path takes a point at each time, in order, and moves the one that is there" {
+    let pen = Pen {}
+    let marks: Vec<Mark> = []
+    for step in [(4.0f64, 400.0f64), (2.0f64, 100.0f64), (4.01f64, 800.0f64)] {
+        assert pen.down(paper(step.0, .Some(Kind.Path)), touch(step.1, 100.0)) == .Began
+        if pen.up(paper(step.0, .Some(Kind.Path)), touch(step.1, 100.0), marks) is .Marked(now) { marks = now.clone() }
+    }
+    assert marks.len() == 1
+    assert marks[0].ts == [2.0, 4.0] && marks[0].t == 2.0
+    assert marks[0].pts == [Point { x: 0.1, y: 0.2 }, Point { x: 0.8, y: 0.2 }]
+    assert marks[0].hits == ["REF · left", "OURS · right"]
+}
+
+priv fn sheet(now: f64) -> Sheet {
+    Sheet { width: 960.0, height: 540.0, now, colors: Colors { draft: "d", saved: "s", shade: "x", words: "w", here: "h", hollow: "o" } }
+}
+
+test "a mark is whole at its moment, and pale, dashed and dated away from it" {
+    let mark = Mark { kind: .Arrow, t: 2.0, pts: [Point { x: 0.0, y: 0.5 }, Point { x: 0.5, y: 0.5 }] }
+    let now = sheet(2.0)
+    now.mark(mark, "s", 1.0, { text => text.len().to_f64() })
+    assert now.items.len() == 3
+    assert now.items[1] == .Line { at: [0.0, 270.0, 480.0, 270.0], closed: false, dash: [], width: 3.0, stroke: "s", fill: "", alpha: 1.0 }
+    let later = sheet(3.0)
+    later.mark(mark, "s", 0.5, { text => text.len().to_f64() })
+    assert later.items.len() == 5
+    assert later.items[1] == .Line { at: [0.0, 270.0, 480.0, 270.0], closed: false, dash: [6.0, 5.0], width: 3.0, stroke: "s", fill: "", alpha: 0.2 }
+    assert later.items[4] == .Words { x: 9.0, y: 258.5, size: 11.0, text: "02.000", fill: "s", alpha: 0.2 }
+}
+
+test "between two points of a path a ring shows where it is" {
+    let path = Mark { kind: .Path, t: 1.0, pts: [Point { x: 0.0, y: 0.0 }, Point { x: 0.5, y: 0.0 }], ts: [1.0, 2.0] }
+    let s = sheet(1.5)
+    s.mark(path, "s", 1.0, { text => text.len().to_f64() })
+    assert s.items[s.items.len() - 1] == .Dot { x: 240.0, y: 0.0, r: 9.0, width: 2.5, stroke: "h", fill: "", alpha: 1.0 }
+}
+
+test "what is over fades, what lasts stays" {
+    assert fade(2.0, 1.9) == 0.0 && fade(2.0, 2.0) == 1.0 && fade(2.0, 5.1) == 0.0
+    assert fade(2.0, 3.5) == 0.5
+    assert fade_between(1.0, 4.0, 3.0) == 1.0 && fade_between(1.0, 4.0, 5.5) == 0.5
+}
+
+test "words are cut to the picture and never cover each other" {
+    assert cut("a  b\nc", 100.0, { text => text.len().to_f64() }) == "a b c"
+    assert cut("abcdefgh", 6.0, { text => text.len().to_f64() }) == "abc…"
+    let s = sheet(0.0)
+    for _ in 0..3 { s.words("the door", Point { x: 0.5, y: 0.5 }, 1.0, { text => text.len().to_f64() * 6.0 }) }
+    let rows: Vec<f64> = []
+    for item in s.items { if item is .Block { y, .. } { assert !rows.contains(y); rows.push(y) } }
+    assert rows.len() == 3
+}
+
+test "dots of one place spread, and words keep inside the picture" {
+    let same = Pin { at: Point { x: 0.5, y: 0.5 }, r: 8.0, w: 100.0, h: 20.0 }
+    let out = place_pins([same, same, Pin { at: Point { x: 0.99, y: 0.95 }, r: 8.0, w: 100.0, h: 20.0 }], 400.0, 300.0)
+    assert (out[0].x, out[0].y, out[0].left, out[0].top) == (200.0, 150.0, 150.0, 164.0)
+    assert (out[1].x - out[0].x).hypot(out[1].y - out[0].y) >= DOTS_APART
+    assert out[1].top != out[0].top
+    assert out[2].left == 296.0 && out[2].top + 20.0 < out[2].y
+    assert place_pins([], 0.0, 0.0).is_empty()
+}

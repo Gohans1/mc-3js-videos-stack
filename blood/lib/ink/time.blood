@@ -1,0 +1,36 @@
+/// Times of a film as people read them.
+namespace ink
+
+pub const FPS: f64 = 30.0
+/// Two times this near are the same moment.
+pub const SAME: f64 = 0.5 / 30.0
+
+/// `01:02.345`
+pub fn stamp(seconds: f64) -> str {
+    let ticks = std.num.max(js.round(seconds * 1000.0), 0.0).to_u64()
+    "${two(ticks / 60000)}:${two(ticks / 1000 % 60)}.${"0".repeat(3 - "${ticks % 1000}".len())}${ticks % 1000}"
+}
+
+priv fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// `1:02.3`
+pub fn clock(seconds: f64) -> str {
+    let minutes = (seconds / 60.0).floor()
+    let rest = js.fixed(seconds - minutes * 60.0, 1)
+    "${js.number(minutes)}:${if rest.len() < 4 { "0" } else { "" }}$rest"
+}
+
+/// One time, or both when they are apart.
+pub fn between(from: f64, to: f64) -> str {
+    if to - from < 0.05 { clock(from) } else { "${clock(from)}–${clock(to)}" }
+}
+
+test "a time is written for a list, a card and a label" {
+    assert stamp(6.25) == "00:06.250"
+    assert stamp(75.0004) == "01:15.000"
+    assert stamp(59.9996) == "01:00.000"
+    assert clock(62.34) == "1:02.3"
+    assert clock(10.0) == "0:10.0"
+    assert between(1.0, 1.04) == "0:01.0"
+    assert between(1.0, 62.0) == "0:01.0–1:02.0"
+}
