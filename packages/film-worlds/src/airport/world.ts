@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { WorldHandle } from "../types";
 import { type Area, type Daylight, leaveGpu } from "./area";
 import { type AreaName, AREAS } from "./areas";
-import { EXTRAS } from "./extras";
+import { peopleOf } from "./extras";
 import { type AreaLight, lightArea, loadOutside } from "./light";
 import type { LookdevHandle } from "./lookdev";
 import { makePeople, type People } from "./people";
@@ -43,7 +43,7 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
     const area = await AREAS[name].build(renderer, hour === "dark" ? { daylight: "night", lampsOff: true } : { daylight: hour });
     area.group.visible = false;
     group.add(area.group);
-    const extras = (people === true || (Array.isArray(people) && people.includes(name))) && EXTRAS[name];
+    const extras = (people === true || (Array.isArray(people) && people.includes(name))) && peopleOf(name, area.daylight);
     const crowd = extras ? await makePeople(extras, area.objects) : undefined;
     if (crowd) area.cast.add(crowd.group);
     built.set(name, { area, sky: await loadOutside(area), people: crowd });

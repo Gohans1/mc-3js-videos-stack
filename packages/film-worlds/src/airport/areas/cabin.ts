@@ -1,14 +1,14 @@
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type BuildOptions, type Daylight, type SkyLight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, type SkyHour, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { type Draw, screen, text } from "../signs";
 import { CABIN, curtain, DECK_DOOR, flightDeckFrame, flightDeckLeaf, mainCabin, partition, READERS, readingLamp, vestibule } from "../things/cabin";
 import { crewStation, galleyWall } from "../things/galley";
-import { SCREEN, screenBay, screenBezel, screenPose, SEAT_ROW, triple } from "../things/seat";
+import { SCREEN, screenBay, screenBezel, screenPose, SEAT_ROW, bench } from "../things/seat";
 
-export const CRUISE: Record<Daylight, SkyLight> = {
+export const CRUISE: Record<SkyHour, SkyLight> = {
   day: { sky: { file: "sky/cruise-day.hdr", strength: 1 }, sun: { irradiance: 5, colour: [1, 0.97, 0.93], to: [-0.62, 0.56, 0.55] } },
   sunset: { sky: { file: "sky/cruise-sunset.hdr", strength: 1 }, sun: { irradiance: 3.4, colour: [1, 0.52, 0.22], to: [-0.93, 0.07, -0.36] }, mood: [0.32, 0.25, 0.2] },
   night: { sky: { file: "sky/cruise-night.hdr", strength: 1 }, mood: [0.022, 0.031, 0.062] },
@@ -53,8 +53,8 @@ function seats(stage: Stage) {
   const places = Array.from({ length: STATES }, (): [number, number, number, number][] => []);
   for (let r = 1; r <= CABIN.rows; r++)
     for (const s of [-1, 1]) if (r !== HERO_SEAT.row || s > 0) places[(r * 3 + (s > 0 ? 2 : 0)) % STATES]!.push([s * 1.015, 0, rowZ(r), 0]);
-  for (const [i, at] of places.entries()) stage.repeat("Seats", (k) => triple(k, i + 3), at);
-  stage.repeat("Seats of row 10", (k) => triple(k, 20, HERO_SEAT.seat), [[-1.015, 0, rowZ(HERO_SEAT.row), 0]]);
+  for (const [i, at] of places.entries()) stage.repeat("Seats", (k) => bench(k, i + 3), at);
+  stage.repeat("Seats of row 10", (k) => bench(k, 20, 3, HERO_SEAT.seat), [[-1.015, 0, rowZ(HERO_SEAT.row), 0]]);
 }
 
 function heroScreen(stage: Stage) {

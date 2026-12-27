@@ -357,7 +357,8 @@ export class Kit {
       const material = materials(key);
       const mesh = new THREE.Mesh(g, material);
       mesh.name = key;
-      mesh.castShadow = !material.transparent;
+      mesh.userData.noShadow = /^(mown|turf|grass)$|\^\d$/.test(key);
+      mesh.castShadow = !material.transparent && !mesh.userData.noShadow;
       mesh.receiveShadow = true;
       return mesh;
     });

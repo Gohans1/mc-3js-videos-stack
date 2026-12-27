@@ -21,8 +21,12 @@ import { BAGS, bag, openCase, padlock } from "./things/luggage";
 import { binders, deskLamp, deskPhone, filingCabinet, keyboard, monitor, mug, workDesk } from "./things/office";
 import * as P from "./things/props";
 import { beltLoader, containerLoader, controlTower, groundPower, lightMast, marshallingWands, pushbackTug, towbar } from "./things/ramp";
-import { screenBay, screenBezel, triple } from "./things/seat";
+import { screenBay, screenBezel, bench } from "./things/seat";
 import { bodyScanner, bottleBin, metalDetector, operatorDesk, rollerBed, stanchion, steelTable, taskChair, tray, trayStack, xray } from "./things/security";
+import { foldedQuilt, pillow } from "./things/bedding";
+import { DOMESTIC_FIRST, PREMIUM, recliners, trayMeal } from "./things/recliner";
+import type { Show } from "./things/screens";
+import { laidTable, pod, POD, type SeatMode, suite, SUITE } from "./things/suites";
 import { simulator } from "./things/simulator";
 import { bagSizer, beamSeats, checkinDesk, kiosk, trolley } from "./things/terminal";
 import { truckBody } from "./things/truck";
@@ -196,7 +200,24 @@ for (const [kind, colour] of Object.entries({ compact: "#a9b4ba", coupe: "#2a2c3
 staged("fuel-truck", "apron", "Aircraft fuel truck with hose reel and rear platform", async (stage) => void (await V.fuelTruck(stage)));
 
 drawn("cargo-net", "aircraft", "Hold divider net", (k) => cargoNet(k, 0));
-drawn("seat-triple", "aircraft", "Row of three economy seats", (k) => triple(k, 6));
+const FRONT_CABIN: readonly (readonly [string, SeatMode, Show, boolean, boolean, number])[] = [
+  ["ready for boarding", "upright", "welcome", false, true, 0],
+  ["leaned back", "lounge", "dish", false, false, 0],
+  ["main course on the table", "upright", "dish", true, false, 0],
+  ["made up as a bed", "bed", "off", false, false, 1],
+  ["quilt over a sleeper", "slept", "map", false, false, 1],
+];
+for (const [i, [state, mode, screen, meal, gifts, door]] of FRONT_CABIN.entries()) {
+  drawn(`business-seat-${i + 1}`, "aircraft", `Business suite, ${state}; aisle side at x 0`, (k) => pod(k, POD.window, { mode, screen, meal, gifts, door, seed: i + 1, place: "4K" }));
+  drawn(`first-suite-${i + 1}`, "aircraft", `First-class suite, ${state}; aisle side at x 0, front wall at z 0`, (k) => suite(k, SUITE.window, { mode, screen, meal, gifts, door, seed: i + 1, place: "1K" }));
+}
+drawn("premium-seats", "aircraft", "Pair of premium economy seats, one leaned back", (k) => recliners(k, PREMIUM, 2, 3, [{ show: "house" }, { show: "map", back: true }]));
+drawn("domestic-first-seats", "aircraft", "Pair of first-class seats of a single-aisle aircraft", (k) => recliners(k, DOMESTIC_FIRST, 2, 5, [{ show: "off" }, { show: "off", ready: true }]));
+drawn("tray-meal", "aircraft", "Economy meal on its tray", (k) => trayMeal(k, 1));
+drawn("laid-table", "aircraft", "Main course as served in the front cabins", (k) => laidTable(k, 1));
+drawn("folded-blanket", "aircraft", "Folded cabin blanket", (k) => foldedQuilt(k, "fabric#54627a", 0.32, 0.24, 0.05, 3));
+drawn("cabin-pillow", "aircraft", "Cabin pillow", (k) => pillow(k, "fabric#c9cdd2", 0.4, 0.28, 0.1, 4));
+drawn("seat-triple", "aircraft", "Row of three economy seats", (k) => bench(k, 6));
 drawn("seat-screen-bezel", "aircraft", "Seatback screen frame", (k) => screenBezel(k));
 drawn("seat-screen-bay", "aircraft", "What lies behind a seatback screen", screenBay);
 drawn("galley-trolley", "aircraft", "Front of a galley trolley", (k) => trolleyFront(k, 0, 0));

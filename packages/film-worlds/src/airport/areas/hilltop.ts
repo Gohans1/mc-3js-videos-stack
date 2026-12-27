@@ -1,7 +1,7 @@
 import { fbm, mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type BuildOptions, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, OUTSIDE, type SkyHour, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
 import { model } from "../models";
 import { groundStation, siteTrailer } from "../things/dish";
@@ -9,13 +9,13 @@ import { lawn, plant, type Spot } from "../things/woods";
 
 export const HILL = { trailer: [8.6, 3.2, -0.5], generator: [5.4, 7.4], fence: 13 } as const;
 
-const MOOD: Record<Daylight, [number, number, number]> = { day: [0.1, 0.1, 0.1], sunset: [0.8, 0.72, 0.62], night: [1, 0.95, 0.88] };
-const HAZE: Record<Daylight, { colour: string; density: number }> = {
+const MOOD: Record<SkyHour, [number, number, number]> = { day: [0.1, 0.1, 0.1], sunset: [0.8, 0.72, 0.62], night: [1, 0.95, 0.88] };
+const HAZE: Record<SkyHour, { colour: string; density: number }> = {
   day: { colour: "#a9bccb", density: 0.0009 },
   sunset: { colour: "#b98f79", density: 0.0011 },
   night: { colour: "#0b0f17", density: 0.0009 },
 };
-const outside = Object.fromEntries(Object.entries(OUTSIDE).map(([d, sky]) => [d, { ...sky, mood: MOOD[d as Daylight], haze: HAZE[d as Daylight] }])) as Record<Daylight, SkyLight>;
+const outside = Object.fromEntries(Object.entries(OUTSIDE).map(([d, sky]) => [d, { ...sky, mood: MOOD[d as SkyHour], haze: HAZE[d as SkyHour] }])) as Record<SkyHour, SkyLight>;
 
 export const HILLTOP_SPEC: AreaSpec = {
   name: "hilltop",

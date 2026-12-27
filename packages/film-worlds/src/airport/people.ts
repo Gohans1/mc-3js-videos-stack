@@ -1,5 +1,6 @@
 import { addMaterialHook } from "film-stage/material-hooks";
 import { type ActSpec, castPerson, type Cue, type Feet, motionLibrary, perform, type Performer } from "real-actor/perform";
+import { setFace } from "real-actor/face";
 import { disposePersonClone } from "real-actor/person";
 import { dyeTop, matchSkinTone, paintClothes, type RgbColor, swapHead } from "real-actor/wardrobe";
 import * as THREE from "three";
@@ -160,6 +161,8 @@ export const ROLES = {
   customs: { label: "Customs officer", body: "Security_Male_01", head: "Male_Adult_16", wear: (p) => serviceShirt(p, [0.62, 0.68, 0.95]), plate: "CUSTOMS" },
   towerController: { label: "Tower controller", body: "Business_Male_06", head: "Male_Adult_12", pass: "S. LINDQVIST", hang: "headset" },
   towerControllerTwo: { label: "Tower controller", body: "Female_Adult_09", head: "Business_Female_04", pass: "E. MARSH", hang: "headset" },
+  towerControllerThree: { label: "Tower controller", body: "Business_Male_03", head: "Male_Adult_16", pass: "P. OKAFOR", hang: "headset" },
+  towerPlanner: { label: "Tower flight planner", body: "Female_Adult_12", pass: "I. VARGA" },
   towerSupervisor: { label: "Tower supervisor", body: "Male_Adult_08", head: "Male_Adult_02" },
   mechanic: { label: "Aircraft mechanic", body: "Construction_Male_08", without: ["helmet"], head: "Male_Adult_04", wear: (p) => (brightVest(p, ORANGE), boots(p)) },
   cleaner: { label: "Cleaner", body: "Construction_Female_01", without: ["helmet"], head: "Female_Adult_09", wear: (p) => (brightVest(p, YELLOW), boots(p)) },
@@ -357,6 +360,9 @@ const blackCloth = (m: THREE.Material) =>
     shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = 0.026 + 0.974 * diffuseColor.rgb;");
   } });
 
+/** Rocketbox heads frown at rest; everybody wears this unless a pose sets another face. */
+export const CALM = { browInnerUp: 0.22, browDownLeft: -0.35, browDownRight: -0.35, mouthSmileLeft: 0.16, mouthSmileRight: 0.16 } as const;
+
 export interface Extra {
   role: RoleName;
   at?: Cue["at"];
@@ -371,6 +377,8 @@ export interface Extra {
   pose?: (body: Puppet, t: number, person: Performer) => void;
   bring?: (person: Performer, parent: THREE.Object3D) => Promise<(body: Puppet, t: number) => void>;
   busy?: HandSide;
+  /** On their back in bed: where the top of the head rests on the mattress, and the way the feet point (a yaw). Pose and `bring` still see them standing at 0, 0. */
+  lying?: { at: V3; feet: number };
 }
 
 export interface People {
@@ -415,6 +423,11 @@ async function onThePhone(person: THREE.Object3D, body: Puppet, parent: THREE.Ob
   };
 }
 
+const layDown = (matrix: THREE.Matrix4, { at, feet }: NonNullable<Extra["lying"]>, tall: number) => {
+  const [up, crown] = [new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Math.sin(feet), 0, -Math.cos(feet))];
+  return matrix.makeBasis(new THREE.Vector3().crossVectors(crown, up), crown, up).setPosition(...at).multiply(new THREE.Matrix4().makeTranslation(0, -tall, 0));
+};
+
 export async function makePeople(extras: readonly Extra[], vehicles: readonly (readonly [THREE.Object3D, string])[] = []): Promise<People> {
   const group = new THREE.Group();
   group.name = "People";
@@ -441,11 +454,17 @@ export async function makePeople(extras: readonly Extra[], vehicles: readonly (r
             seat.matrix.copy(vehicle.matrixWorld);
             seat.matrixWorldNeedsUpdate = true;
           }
+          if (x.lying) seat.matrix.identity();
           playing.at(t);
+          setFace(person, CALM);
           body.begin();
           call?.(cues.findLast((c) => c.t <= t)?.act === "phone");
           x.pose?.(body, t, person);
           brought?.(body, t);
+          if (x.lying) {
+            layDown(seat.matrix, x.lying, body.head.getWorldPosition(new THREE.Vector3()).y + 0.19);
+            seat.matrixWorldNeedsUpdate = true;
+          }
         },
       };
     }),

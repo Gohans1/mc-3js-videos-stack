@@ -48,10 +48,10 @@ export function runwayMarkings(k: Kit, numbers: readonly [string, string] = ["27
   for (const [end, dir] of [[0, 1], [-L, -1]] as const)
     for (let i = 0; i < 3; i++) for (const s of [-1, 1]) mark(k, YELLOW, 0.9, 25, s * 8.7, end + dir * (9 + i * 18), dir * s * 0.785);
   const random = mulberry32(27);
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 620; i++) {
     const d = 170 + random() ** 1.6 * 640;
     const x = (random() < 0.5 ? -1 : 1) * (2.9 + random() * 2.4) + (random() - 0.5) * 3;
-    k.stain("stain_tyre^6", 0.7 + random() * 0.8, 30 + random() * 70, x, -d, 0.016 + i * 0.00002, (random() - 0.5) * 0.006);
+    k.stain("stain_tyre^6", 0.7 + random() * 0.8, 30 + random() * 70, x, -d, 0.016 + i * 0.000006, (random() - 0.5) * 0.006);
   }
 }
 
@@ -268,7 +268,16 @@ export function ridge(k: Kit, z: number, h: number, colour: string, seed: number
     p.setY(i, -4 + ends * flank * (h * crest * spurs + woods * fbm(x / 19 + seed * 3, d / 19, 2, 2)));
   }
   g.computeVertexNormals();
-  k.geo(`turf${colour}`, g, new THREE.Matrix4().setPosition(0, 0, z));
+  const index = g.getIndex()!;
+  const cover = new THREE.Color(colour);
+  const kinds = [[0.5, 0.62, 0.52], [1, 1, 1], [1.35, 1.2, 0.95], [1.6, 1.35, 1.05]].map(([r, gr, b]) => ({ tint: `#${new THREE.Color(cover.r * r!, cover.g * gr!, cover.b * b!).getHexString()}`, faces: [] as number[] }));
+  for (let j = 0; j < deep; j++) for (let i = 0; i < across; i++) {
+    const wooded = fbm(i * 0.11 + seed * 5, j * 0.23, 3, 7) + (0.22 * Math.sin((j / deep) * Math.PI) - 0.1);
+    const plot = fbm(Math.floor(i / 5) * 7.7 + seed, Math.floor(j / 3) * 5.3, 1, 3);
+    const kind = kinds[wooded > 0.52 ? 0 : 1 + Math.min(2, Math.floor(Math.max(0, plot - 0.2) * 5))]!;
+    for (let n = 0; n < 6; n++) kind.faces.push(index.getX((j * across + i) * 6 + n));
+  }
+  for (const { tint, faces } of kinds) if (faces.length) k.geo(`turf${tint}`, g.clone().setIndex(faces), new THREE.Matrix4().setPosition(0, 0, z));
 }
 
 export interface FlightPose {

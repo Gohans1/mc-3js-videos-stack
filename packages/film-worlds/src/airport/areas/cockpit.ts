@@ -1,13 +1,13 @@
 import type * as THREE from "three";
 
-import { type Area, type AreaSpec, type BuildOptions, type Daylight, type SkyLight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, type SkyHour, type SkyLight, Stage } from "../area";
 import { DECK_DOOR, flightDeckFrame, flightDeckLeaf, partition } from "../things/cabin";
 import { cruise, displays, type FlightState } from "../things/displays";
 import { DECK, flightDeck, instruments } from "../things/flightdeck";
 import { CRUISE } from "./cabin";
 
 const { day, sunset, night: dark } = CRUISE;
-const AHEAD: Record<Daylight, SkyLight> = {
+const AHEAD: Record<SkyHour, SkyLight> = {
   day: { ...day, sky: { ...day.sky!, seen: 0.5 }, mood: [1, 0.96, 0.9] },
   sunset: { ...sunset, sky: { ...sunset.sky!, seen: 0.45 } },
   night: { ...dark, screens: 0.35, mood: [0.42, 0.36, 0.28] },

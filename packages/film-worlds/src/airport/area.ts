@@ -6,8 +6,13 @@ import { Reflector } from "three/addons/objects/Reflector.js";
 import { attachBakedLight } from "./baked-light";
 import { Kit } from "./kit";
 import { loadMaterials, type MaterialSet } from "./materials";
+import { polish } from "./shine";
 
-export type Daylight = "day" | "sunset" | "night";
+export type SkyHour = "day" | "sunset" | "night";
+/** Aircraft cabins also have "dawn" (wake-up light, breakfast) and "boarding" (parked at the gate); other areas fall back to the nearest sky. */
+export type Daylight = SkyHour | "dawn" | "boarding";
+
+export const skyHour = (d: Daylight = "day"): SkyHour => (d === "dawn" ? "sunset" : d === "boarding" ? "day" : d);
 
 export interface BuildOptions {
   baked?: boolean;
@@ -22,10 +27,11 @@ export interface SkyLight {
   spots?: { at: [number, number, number]; to: [number, number, number]; candela: number; colour: [number, number, number]; angle: number; shadow?: false; soft?: number }[];
   haze?: { colour: string; density: number };
   mood?: [number, number, number];
+  wash?: [number, number, number];
   screens?: number;
 }
 
-export const OUTSIDE: Record<Daylight, SkyLight> = {
+export const OUTSIDE: Record<SkyHour, SkyLight> = {
   day: { sky: { file: "sky/day.hdr", strength: 1 }, sun: { irradiance: 4.6, colour: [1, 0.97, 0.92], to: [-0.497, 0.743, -0.448] } },
   sunset: { sky: { file: "sky/sunset.hdr", strength: 0.42 }, sun: { irradiance: 3.4, colour: [1, 0.6, 0.3], to: [-0.372, 0.105, -0.922] } },
   night: { sky: { file: "sky/night.hdr", strength: 0.012 } },
@@ -40,7 +46,7 @@ export interface AreaSpec {
   near?: number;
   far?: number;
   spacing?: number;
-  exposure: number | Record<Daylight, number>;
+  exposure: number | (Record<SkyHour, number> & Partial<Record<Daylight, number>>);
   dark?: number;
   live?: { centre: [number, number, number]; radius: number };
   outside: Partial<Record<Daylight, SkyLight>>;
@@ -62,7 +68,7 @@ export interface Area extends Omit<AreaSpec, "exposure"> {
 }
 
 export function levelsOf(spec: AreaSpec, time: Daylight, lampsOff = false) {
-  const exposure = lampsOff ? spec.dark! : typeof spec.exposure === "number" ? spec.exposure : spec.exposure[time];
+  const exposure = lampsOff ? spec.dark! : typeof spec.exposure === "number" ? spec.exposure : (spec.exposure[time] ?? spec.exposure.day);
   return { exposure, screens: spec.outside[time]?.screens ?? Math.min(1, 1.5 / exposure) };
 }
 
@@ -114,9 +120,10 @@ export class Stage {
     group.name = spec.name;
     const looseKeys = new Set([...this.movable, ...this.repeated].flatMap((m) => m.kit.keys));
     const lampsOff = Boolean(opts.lampsOff && spec.dark);
-    const daylight = opts.daylight && spec.outside[opts.daylight] ? opts.daylight : "day";
-    const mood = spec.outside[daylight]?.mood;
-    const [fixedSet, looseSet] = await Promise.all([loadMaterials(this.kit.keys, mood, lampsOff), loadMaterials(looseKeys, mood, lampsOff)]);
+    const wanted = opts.daylight ?? "day";
+    const daylight = [wanted, skyHour(wanted)].find((d) => spec.outside[d]) ?? "day";
+    const lamps = { mood: spec.outside[daylight]?.mood, wash: spec.outside[daylight]?.wash, off: lampsOff };
+    const [fixedSet, looseSet] = await Promise.all([loadMaterials(this.kit.keys, lamps), loadMaterials(looseKeys, lamps)]);
     const fixed = this.kit.build(fixedSet.get);
     for (const { kit, group: g } of this.movable) for (const mesh of kit.build(looseSet.get)) g.add(mesh);
     for (const mesh of fixed) group.add(mesh);
@@ -141,6 +148,7 @@ export class Stage {
       return thing;
     });
     const light = opts.baked === false ? null : await attachBakedLight(renderer, spec.name, fixed, lampsOff ? "-dark" : daylight === "day" ? "" : `-${daylight}`);
+    const dull = polish(fixed);
     for (const mesh of fixed) if (mesh.name.startsWith("glass")) mesh.renderOrder = 5;
     const { exposure, screens } = levelsOf(spec, daylight, lampsOff);
     group.traverse((o) => {
@@ -163,7 +171,10 @@ export class Stage {
       update: (t) => {
         for (const tick of this.ticks) tick(t);
       },
-      dispose: () => disposeArea(group, light?.dispose, [fixedSet, looseSet]),
+      dispose: () => {
+        dull();
+        disposeArea(group, light?.dispose, [fixedSet, looseSet]);
+      },
     };
   }
 }

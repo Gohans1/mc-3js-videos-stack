@@ -3,7 +3,8 @@ import * as THREE from "three";
 
 import { Kit, polygon, roundRect, type V3 } from "../kit";
 import { drawnKey } from "../prints";
-import { type Draw, text } from "../signs";
+import { text } from "../signs";
+import { FILMS, screenKey, type Show } from "./screens";
 
 export const SEAT_ROW = { seat: 0.43, arm: 0.05, pitch: 0.79, width: 1.49, tilt: 0.2 } as const;
 export const SCREEN = { w: 0.225, h: 0.13, y: 0.925 } as const;
@@ -119,45 +120,8 @@ const magazine = (i: number) =>
     text(c, line, w * 0.05, h * 0.42, h * 0.09, { weight: 500 });
   } });
 
-const SCREENS: Record<string, { lit: number; draw: Draw }> = {
-  menu: { lit: 0.55, draw(c, w, h) {
-    const g = c.createLinearGradient(0, 0, w, h);
-    g.addColorStop(0, "#0d2340");
-    g.addColorStop(1, "#1c5273");
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, h);
-    text(c, "Welcome on board", w * 0.06, h * 0.18, h * 0.1);
-    for (const [i, [label, colour]] of ([["Films", "#8f4a40"], ["Music", "#4b7a63"], ["Map", "#a9822f"], ["Games", "#5d547f"]] as const).entries()) {
-      c.fillStyle = colour;
-      c.beginPath();
-      c.roundRect(w * (0.06 + i * 0.225), h * 0.36, w * 0.2, h * 0.36, h * 0.04);
-      c.fill();
-      text(c, label, w * (0.16 + i * 0.225), h * 0.64, h * 0.075, { align: "center" });
-    }
-    text(c, "HXV  ->  KSV     3 h 42 min", w * 0.06, h * 0.88, h * 0.08, { weight: 400 });
-  } },
-  map: { lit: 0.5, draw(c, w, h) {
-    c.fillStyle = "#173f5e";
-    c.fillRect(0, 0, w, h);
-    c.fillStyle = "#6f8a55";
-    for (const [x, y, r] of [[0.08, 0.7, 0.34], [0.92, 0.3, 0.32]] as const) {
-      c.beginPath();
-      for (let a = 0; a < 6.28; a += 0.1) c.lineTo(w * x + Math.cos(a) * h * r * (1 + 0.2 * Math.sin(a * 5)), h * y + Math.sin(a) * h * r * (1 + 0.15 * Math.sin(a * 3)));
-      c.fill();
-    }
-    c.strokeStyle = "#f4f1e4";
-    c.setLineDash([4, 3]);
-    c.beginPath();
-    c.moveTo(w * 0.14, h * 0.66);
-    c.quadraticCurveTo(w * 0.5, h * 0.1, w * 0.86, h * 0.36);
-    c.stroke();
-    c.setLineDash([]);
-    text(c, "3 h 08 min to Kestrel Bay", w * 0.05, h * 0.92, h * 0.08, { weight: 400 });
-  } },
-};
-
 interface SeatState {
-  screen: "menu" | "map" | "off" | "none";
+  screen: Show | "none";
   belt: number;
   tray: boolean;
   lean: number;
@@ -176,7 +140,7 @@ const TIDY: SeatState = { screen: "none", belt: 1, tray: false, lean: 0, raise: 
 function seatState(random: () => number): SeatState {
   const roll = random();
   return {
-    screen: roll < 0.42 ? "menu" : roll < 0.62 ? "map" : "off",
+    screen: roll < 0.24 ? "menu" : roll < 0.4 ? "map" : roll < 0.8 ? FILMS[Math.floor(roll * 40) % FILMS.length]! : "off",
     belt: Math.floor(random() * 3),
     tray: random() < 0.07,
     lean: random() < 0.22 ? 0.05 + random() * 0.07 : (random() - 0.5) * 0.012,
@@ -191,16 +155,19 @@ function seatState(random: () => number): SeatState {
   };
 }
 
-export function triple(k: Kit, seed: number, bare?: number) {
+export const benchWidth = (n: number) => n * (SEAT_ROW.seat + SEAT_ROW.arm) + SEAT_ROW.arm;
+
+/** A row of `n` economy seats joined on one frame; the seat `bare` has no screen of its own, for a loose one. */
+export function bench(k: Kit, seed: number, n = 3, bare?: number) {
   const random = mulberry32(seed * 131 + 7);
   const step = SEAT_ROW.seat + SEAT_ROW.arm;
-  for (const i of [0, 1, 2]) {
+  for (let i = 0; i < n; i++) {
     const state = seatState(random);
-    k.at((i - 1) * step, 0, 0, 0, () => seat(k, i === bare ? TIDY : state));
+    k.at((i - (n - 1) / 2) * step, 0, 0, 0, () => seat(k, i === bare ? TIDY : state));
   }
   const up = random();
-  for (const i of [0, 1, 2, 3]) k.at((i - 1.5) * step, 0, 0, 0, () => armrest(k, i === 0 || i === 3 ? (i ? 1 : -1) : 0, bare === undefined && up < 0.16 && i === 1 + Math.round(up / 0.16)));
-  frame(k);
+  for (let i = 0; i <= n; i++) k.at((i - n / 2) * step, 0, 0, 0, () => armrest(k, i === 0 || i === n ? (i ? 1 : -1) : 0, bare === undefined && up < 0.16 && i === 1 + Math.round(up / 0.16)));
+  frame(k, n);
 }
 
 function seat(k: Kit, o: SeatState) {
@@ -286,8 +253,7 @@ function back(k: Kit, o: SeatState, w: number) {
     k.box("plastic#9da1a2", 0.284, 0.182, 0.01, 0, y - 0.091, 0.0585, { bevel: 0.005 });
     k.box("gloss#121416", 0.262, 0.162, 0.009, 0, y - 0.081, 0.0665, { bevel: 0.004 });
     if (o.screen !== "off") {
-      const { lit, draw } = SCREENS[o.screen]!;
-      k.print(drawnKey(`seat_${o.screen}`, { w: SCREEN.w, h: SCREEN.h, lit, pxPerM: 2200, draw }), SCREEN.w, SCREEN.h, 0, y, 0.0762);
+      k.print(screenKey(o.screen), SCREEN.w, SCREEN.h, 0, y, 0.0762);
     }
   }
   const full = o.reading === "both" ? 1 : o.reading === "none" ? 0.15 : 0.55;
@@ -342,12 +308,12 @@ function armrest(k: Kit, end: number, up = false) {
   k.extrude(SHELL, s, 0.03, { bevel: 0.008, matrix: side.clone().setPosition(end * 0.006, 0, 0) });
 }
 
-function frame(k: Kit) {
-  const l = SEAT_ROW.width - 0.06;
+function frame(k: Kit, n: number) {
+  const l = benchWidth(n) - 0.06;
   for (const [y, z] of [[0.3, -0.07], [0.3, -0.36]] as const) k.cyl("steel#9a9ea0", 0.021, l, 0, y, z, { axis: "x", sides: 18 });
   k.box("paint#4d5356", l, 0.012, 0.38, 0, 0.325, -0.22, { bevel: 0.003 });
   for (const s of [-1, 1]) {
-    const x = s * 0.44;
+    const x = s * (l / 2 - 0.275);
     k.pipe("steel#a5a9ab", [[x, 0.012, 0.13], [x, 0.03, 0.1], [x, 0.3, -0.07]], 0.013, { bend: 0.02, sides: 12 });
     k.pipe("steel#a5a9ab", [[x, 0.3, -0.36], [x, 0.03, -0.3], [x, 0.018, -0.24]], 0.013, { bend: 0.02, sides: 12 });
     k.pipe("steel#a5a9ab", [[x, 0.03, 0.09], [x, 0.29, -0.34]], 0.009, { sides: 10 });
@@ -355,7 +321,7 @@ function frame(k: Kit) {
   }
   k.pipe("steel#a5a9ab", [[-l / 2, 0.29, -0.36], [-l / 2, 0.13, -0.43], [l / 2, 0.13, -0.43], [l / 2, 0.29, -0.36]], 0.009, { bend: 0.06, sides: 10 });
   k.box("paint#2f3336", 0.26, 0.07, 0.2, 0.2, 0.22, -0.2, { bevel: 0.008 });
-  for (const i of [-1, 0, 1]) k.geo("fabric#4a5157", cushion(0.3, 0.06, 0.24, 0.02, [4, 2, 4], () => {}), new THREE.Matrix4().setPosition(i * 0.48, 0.285, -0.24));
+  for (let i = 0; i < n; i++) k.geo("fabric#4a5157", cushion(0.3, 0.06, 0.24, 0.02, [4, 2, 4], () => {}), new THREE.Matrix4().setPosition((i - (n - 1) / 2) * 0.48, 0.285, -0.24));
 }
 
 export const screenPose = (seat: 0 | 1 | 2) => {

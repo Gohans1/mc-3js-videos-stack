@@ -1,17 +1,18 @@
-import { setFace } from "real-actor/face";
-import { type HandSide, legReach } from "real-actor/ik";
+import { legReach } from "real-actor/ik";
 import * as THREE from "three";
 
 import type { Puppet } from "../office-tower/body";
+import type { Daylight } from "./area";
 import type { AreaName } from "./areas";
 import { STAND } from "./areas/apron";
-import { HERO_SEAT, rowZ } from "./areas/cabin";
+import { aboard737, aboardBunk, aboardBusiness, aboardDomestic, aboardFirst, aboardLonghaul, aboardPremium } from "./aboard";
 import { ROWS } from "./areas/lounge";
 import { CHECKIN } from "./areas/checkin";
 import { PIER } from "./areas/concourse";
 import { DEN } from "./areas/den";
 import { SECURITY } from "./areas/security";
 import { type Act, built, type Extra, newHandset, type RoleName, ROLES } from "./people";
+import { AWAY, CLIP_SEAT, grips, handsOn, LEFT, PACE, place, queueing, RIGHT, sits, stands, tows, walks } from "./casting";
 import { boothX, gateX, PASSPORT } from "./areas/passport";
 import { ARRIVE } from "./areas/arrivals";
 import { BRIDGE } from "./areas/bridge";
@@ -20,38 +21,12 @@ import { CAB } from "./areas/tower";
 import { BOOTH } from "./things/border";
 import { STAFF } from "./areas/staffroom";
 import { OFFICE } from "./things/cargo-office";
-import { CABIN } from "./things/cabin";
 import { workingDog } from "./things/dog";
 import { bag, BAGS, type BagSpec } from "./things/luggage";
 import { DECK } from "./things/flightdeck";
-import { SEAT_ROW } from "./things/seat";
 import { DESK } from "./things/terminal";
 import { LANE_TOP, XRAY } from "./things/security";
 import { escalatorTrack, STEP } from "./things/walkways";
-
-type Yaw = number;
-export const [AWAY, LEFT, RIGHT] = [Math.PI, Math.PI / 2, -Math.PI / 2];
-
-const CLIP_SEAT = 0.47;
-export const sits = (role: RoleName, x: number, z: number, yaw: Yaw, seat: number, act: Act = "sit"): Extra => ({ role, at: [x, seat - CLIP_SEAT, z], yaw, act });
-export const stands = (role: RoleName, x: number, z: number, yaw: Yaw, act: Act = "stand", more: Partial<Extra> = {}): Extra => ({ role, at: [x, z], yaw, act, ...more });
-const PACE = 0.9;
-function walks(role: RoleName, from: readonly [number, number], to: readonly [number, number], opts: { act?: Act; speed?: number; delay?: number } = {}): Extra {
-  const far = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  const lasts = far / (opts.speed ?? PACE);
-  const act = opts.act ?? "walk";
-  const cues: Extra["cues"] = [];
-  let t = -(opts.delay ?? 0);
-  let at: readonly [number, number] = from;
-  cues.push({ t, at: [...from], act, jump: true });
-  while (t + lasts < 90) {
-    t += lasts;
-    at = at === from ? to : from;
-    if (t + lasts < 90) cues.push({ t: t - 0.05, at: [...at], act });
-  }
-  cues.push({ t, at: [...at], act: "stand" });
-  return { role, cues };
-}
 
 function downBridge(role: RoleName, x: number, delay = 0): Extra {
   const [top, foot] = [BRIDGE.a[0], BRIDGE.b[1]];
@@ -115,23 +90,6 @@ export const drives = (role: RoleName, rides: string, seat: readonly [number, nu
 export const [CAR_SEAT, BUS_SEAT] = [[0.36, 0.4, -0.12], [0.94, 0.85, 4.42]] as const;
 const tugDriver = (role: RoleName, rides: string): Extra => ({ role, rides, at: [0, 0.39, -0.25], yaw: 0, act: "drive" });
 
-type Way = readonly [number, number, number];
-const place = (b: Puppet, side: HandSide, wrist: Way, along: Way, palm: Way, curl: number) => {
-  b.hands[side].to(new THREE.Vector3(...wrist), new THREE.Vector3(...along), new THREE.Vector3(...palm));
-  b.hands[side].curl(curl);
-};
-
-export const handsOn = (left: Way, right: Way, along: Way, palm: Way = [0, -1, 0], curl = 0.25) => (b: Puppet) => {
-  place(b, "Left", left, along, palm, curl);
-  place(b, "Right", right, along, palm, curl);
-};
-
-const grips = (left: Way, right: Way, along: Way) => (b: Puppet) => {
-  const across = new THREE.Vector3(...right).sub(new THREE.Vector3(...left)).normalize();
-  place(b, "Left", left, along, across.toArray(), 0.35);
-  place(b, "Right", right, along, across.negate().toArray(), 0.35);
-};
-
 const lifts = (role: RoleName, x: number, z: number): Extra => ({
   ...sits(role, x, z - 0.86, 0, 1.01, "drive"),
   pose(b) {
@@ -184,113 +142,9 @@ const leads = (x: Extra, sniff = 0.55): Extra => ({
 
 const CREW_CASE: BagSpec = { kind: "soft", size: [0.36, 0.52, 0.22], colour: "#17191d", seed: 77 };
 
-export const tows = (x: Extra, spec: BagSpec): Extra => ({
-  ...x,
-  busy: "Right",
-  async bring(_, parent) {
-    const PULL = 0.42;
-    const [, h, d] = spec.size;
-    const thing = await built((k) => k.at(0, 0, d / 2 - 0.03, 0, () => bag(k, { ...spec, handle: PULL, tag: false })));
-    parent.add(thing);
-    const reach = h + PULL - 0.02;
-    thing.rotation.order = "YXZ";
-    return (b) => {
-      const back = b.ahead.clone().negate();
-      const down = new THREE.Vector3(0, -1, 0).addScaledVector(back, 0.25).normalize();
-      const wrist = b.at(-0.27, 0.8, -0.14);
-      b.hands.Right.to(wrist, down, back);
-      b.hands.Right.curl(1.35);
-      const grip = wrist.clone().addScaledVector(down, 0.085).addScaledVector(back, 0.03);
-      const floor = b.at(0, 0, 0).y;
-      const lean = Math.acos(Math.min(1, (grip.y - floor) / reach));
-      thing.position.copy(grip).addScaledVector(back, reach * Math.sin(lean)).setY(floor);
-      thing.rotation.set(-lean, Math.atan2(back.x, back.z), 0);
-    };
-  },
-});
-
-type Luggage = `#${string}` | number | undefined;
-type InLine = readonly [x: number, role: RoleName, luggage?: Luggage, act?: Act];
-export const queueing = (z: number, yaw: Yaw, people: readonly InLine[]): Extra[] =>
-  people.map(([x, role, luggage, act], i) => {
-    const wobble = Math.sin(x * 7.3 + z);
-    const person = stands(role, x, z + wobble * 0.12, yaw + wobble * 0.22, act ?? (["stand", "phone", "stand", "arms"] as const)[(i * 3 + Math.round(z)) % 4]!, typeof luggage === "string" ? { pack: luggage } : {});
-    return typeof luggage === "number" ? tows(person, BAGS[luggage]!) : person;
-  });
-
 const handsUp = (b: Puppet) => {
   for (const [side, s] of [["Left", 1], ["Right", -1]] as const) b.hands[side].to(b.at(s * 0.2, 1.93, 0.08), new THREE.Vector3(0, 1, 0).addScaledVector(b.left, -s * 0.25), b.ahead.clone(), 1, b.at(s * 0.62, 1.55, 0.05));
 };
-
-type Mood = "ahead" | "phone" | "window" | "asleep" | "chat" | "screen";
-const MOODS: readonly Mood[] = ["screen", "phone", "ahead", "window", "asleep", "chat", "phone", "screen", "ahead"];
-let kept: Promise<{ belt: THREE.Group; handset: THREE.Group }> | undefined;
-const lapThings = () =>
-  (kept ??= Promise.all([
-    built((k) => {
-      for (const s of [-1, 1]) k.strap("fabric#98a0a6", [[s * 0.19, 0.5, 0], [s * 0.165, 0.6, 0.085], [s * 0.09, 0.645, 0.15], [s * 0.01, 0.65, 0.165]], 0.046, [0, 0.75, 0.65], 0.002);
-      k.at(0, 0.652, 0.169, 0, () => k.box("steel#d5d8d9", 0.062, 0.05, 0.014, 0, -0.025, 0, { rx: -0.85, bevel: 0.004 }));
-    }),
-    newHandset(),
-  ]).then(([belt, handset]) => ({ belt, handset })));
-
-const seatBack = (row: number, y: number) => rowZ(row) - 0.045 + Math.tan(SEAT_ROW.tilt) * (y - 0.43);
-const buckled = (x: Extra, mood: Mood, n: number, window: number, row: number): Extra => ({
-  ...x,
-  async bring(person, parent) {
-    const { belt, handset } = await lapThings();
-    const lap = belt.clone();
-    const held = mood === "phone" ? handset.clone() : null;
-    parent.add(lap);
-    if (held) parent.add(held);
-    const sway = (t: number, rate: number) => Math.sin(t * rate + n * 2.1);
-    return (b, t) => {
-      b.leanTo({ ahead: -0.2, phone: -0.15, window: -0.19, asleep: -0.21, chat: -0.13, screen: -0.2 }[mood] + 0.01 * sway(t, 1.3));
-      const hips = b.hips();
-      person.position.z += seatBack(row, hips.y) - 0.125 - hips.z;
-      person.updateMatrixWorld(true);
-      lap.position.copy(person.position);
-      lap.rotation.y = person.rotation.y;
-      const [yaw, pitch, roll] = {
-        ahead: [0.1 * sway(t, 0.31), -0.08, 0],
-        phone: [-0.06, 0.28 + 0.03 * sway(t, 0.4), 0],
-        window: [(window || 0.4) * 0.95, 0, 0],
-        asleep: [(window || 0.5) * 0.25, -0.06, (window || (n % 2 ? 1 : -1)) * -0.26],
-        chat: [(n % 2 ? 0.6 : -0.6) + 0.08 * sway(t, 0.5), -0.06, 0],
-        screen: [0, 0.03 + 0.02 * sway(t, 0.37), 0],
-      }[mood] as [number, number, number];
-      b.headTo(yaw, pitch, roll, 0.9);
-      if (mood === "asleep") setFace(person, { eyeBlinkLeft: 1, eyeBlinkRight: 1 });
-      const elbow = (s: number) => b.at(s * 0.34, 0.66, -0.12);
-      const rests = (side: HandSide, s: number, over: number) => {
-        b.hands[side].to(b.at(s * over, 0.665, 0.27), b.ahead.clone().addScaledVector(b.left, -s * 0.35).setY(-0.12), new THREE.Vector3(0, -1, 0), 1, elbow(s));
-        b.hands[side].curl(0.4);
-      };
-      const apart = 0.07 + 0.05 * ((n * 7) % 3);
-      if (mood !== "chat") rests("Left", 1, apart);
-      if (!held) {
-        if (mood !== "chat") rests("Right", -1, apart);
-        return;
-      }
-      b.hands.Right.to(b.at(-0.07, 0.82, 0.27), b.ahead.clone().setY(1.1).addScaledVector(b.left, 0.2), b.ahead.clone().negate().setY(0.7), 1, elbow(-1));
-      b.hands.Right.curl([0.5, 0.55, 0.6, 0.6, 0.55]);
-      const { at, along, palm } = b.hands.Right.basis();
-      held.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(along, palm), along, palm));
-      held.position.copy(at).addScaledVector(along, 0.115).addScaledVector(palm, 0.03);
-    };
-  },
-});
-
-const seated = (list: readonly RoleName[]): Extra[] =>
-  Array.from({ length: CABIN.rows * 6 }, (_, i) => [1 + Math.floor(i / 6), i % 6] as const)
-    .filter(([row, seat]) => !(row === HERO_SEAT.row + 1 && seat === HERO_SEAT.seat) && (row * 7 + seat * 5 + (row % 3) * seat) % 9 > 1)
-    .map(([row, seat], n): Extra => {
-      const x = (seat < 3 ? -1.015 : 1.015) + ((seat % 3) - 1) * 0.48;
-      const window = seat === 0 ? 1 : seat === 5 ? -1 : 0;
-      const picked = MOODS[(row * 5 + seat * 4) % MOODS.length]!;
-      const mood = picked === "window" && !window ? "ahead" : picked;
-      return buckled({ ...sits(list[(n * 11 + Math.floor(n / list.length)) % list.length]!, x, rowZ(row) + 0.02, AWAY, 0.45, mood === "chat" ? "chat" : "sit"), size: 512, seed: n * 3 + 1 }, mood, n, window, row);
-    });
 
 export const LANE = SECURITY.lanes[1];
 export const [ENTRY, LEAVE] = [SECURITY.xrayZ + XRAY.length / 2 + 0.28, SECURITY.xrayZ - XRAY.length / 2 - 0.28];
@@ -300,7 +154,15 @@ const TRAVELLERS = (Object.keys(ROLES) as RoleName[]).filter((role) => role.star
 const DESK_X = (i: number) => CHECKIN.width / 2 + (i - (CHECKIN.desks - 1) / 2) * DESK.pitch;
 export const TASK = 0.53;
 
-export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
+type Crowd = readonly Extra[] | ((hour: Daylight) => readonly Extra[]);
+
+/** Who belongs in an area; aboard an airliner that depends on the hour. */
+export const peopleOf = (area: AreaName, hour: Daylight = "day"): readonly Extra[] | undefined => {
+  const crowd: Crowd | undefined = CROWDS[area];
+  return typeof crowd === "function" ? crowd(hour) : crowd;
+};
+
+const CROWDS: Partial<Record<AreaName, Crowd>> = {
   concourse: [
     carried("passenger1", "walk", 22, { side: 0.25 }),
     tows(carried("passenger4", "walk", 40, { act: "walk", side: -0.2 }), BAGS[3]!),
@@ -411,11 +273,13 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("child2", 26.2, 20.25, -0.9),
     stands("passenger20", 23.7, 21.9, 2.6, "phone"),
   ],
-  cabin: [
-    ...seated(TRAVELLERS),
-    buckled({ ...sits("hijacker", HERO_SEAT.x + (HERO_SEAT.seat - 1) * 0.48, rowZ(HERO_SEAT.row + 1) + 0.02, AWAY, 0.45), size: 2048 }, "ahead", 5, 0, HERO_SEAT.row + 1),
-    walks("stewardess", [0, 9], [0, 20], { act: "stroll", speed: 0.8 }),
-  ],
+  bunk: aboardBunk,
+  business: aboardBusiness,
+  domestic: aboardDomestic,
+  first: aboardFirst,
+  longhaul: aboardLonghaul,
+  premium: aboardPremium,
+  cabin: aboard737(TRAVELLERS),
   cockpit: [
     {
       ...sits("captainFlying", -DECK.seatX, DECK.hip[1], AWAY, 0.42, "drive"),
@@ -524,11 +388,12 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   restroom: [walks("cleaner", [1, 7], [4.6, 3.9], { speed: 0.9 })],
   runway: [stands("mechanic", 60, -52.5, RIGHT, "arms", { at: [60, -0.05, -52.5] })],
   tower: [
-    ...(["towerController", "towerControllerTwo"] as const).map((role, i): Extra => {
+    ...(["towerController", "towerControllerTwo", "towerControllerThree"] as const).map((role, i): Extra => {
       const a = -Math.PI / 2 - CAB.seats[i]!;
       return sits(role, Math.sin(a) * 3.1, Math.cos(a) * 3.1, a, TASK, i ? "sit" : "chat");
     }),
     stands("towerSupervisor", 0.7, -0.9, RIGHT, "arms"),
+    stands("towerPlanner", -2.55, 2.75, RIGHT + 0.5, "phone"),
   ],
   hilltop: [stands("agentThree", 5.4, 4.6, AWAY + 0.7, "phone", { at: [5.4, 0.07, 4.6] })],
   house: [walks("handlerOff", [0.9, -10.6], [0.9, -4.9], { speed: 0.9 })],

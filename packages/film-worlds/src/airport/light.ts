@@ -7,6 +7,7 @@ import { Reflector } from "three/addons/objects/Reflector.js";
 
 import { type Area, lampsAtFullPower, lightByProbes } from "./area";
 import { type ContactShade, makeContactShade } from "./contact";
+import { SHINE } from "./shine";
 import { worldUrl } from "./url";
 
 export interface AreaLight {
@@ -131,6 +132,7 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   area.group.traverse((o) => void (o instanceof THREE.Points && glows.push(o)));
   const hidden = [...hide, ...mirrors, ...glows].filter((o) => o.visible);
   for (const o of hidden) o.visible = false;
+  SHINE.value = 0;
   const { sky, haze } = area.outside[area.daylight] ?? {};
   const suns = liveLights(area);
   const lights = suns.flatMap((l) => [l, l.target]);
@@ -199,6 +201,7 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   } finally {
     restore();
     for (const o of hidden) o.visible = true;
+    SHINE.value = 1;
     scene.environment = null;
   }
 }

@@ -108,14 +108,43 @@ function roads(k: Kit) {
   k.floor(ROAD, MOTORWAY, -905, x0, -893, 0.013);
 }
 
+type Plot = { x0: number; z0: number; x1: number; z1: number; kind: "crop" | "pasture" | "wood" | "yard"; tint: string };
+
+/** Farmland beyond the fence, cut into plots of uneven size; the ground and the trees are both read from this list. */
+const PLOTS = (() => {
+  const random = mulberry32(44);
+  const plots: Plot[] = [];
+  const cut = (x0: number, z0: number, x1: number, z1: number, small: number) => {
+    const [w, d] = [x1 - x0, z1 - z0];
+    if (Math.max(w, d) > small) {
+      const at = 0.32 + random() * 0.36;
+      if (w > d) (cut(x0, z0, x0 + w * at, z1, small), cut(x0 + w * at, z0, x1, z1, small));
+      else (cut(x0, z0, x1, z0 + d * at, small), cut(x0, z0 + d * at, x1, z1, small));
+      return;
+    }
+    const r = random();
+    const kind = r < 0.46 ? "crop" : r < 0.76 ? "pasture" : r < 0.96 ? "wood" : "yard";
+    const tints = { crop: ["#7b7a45", "#9a8a55", "#75604a", "#5d6b37", "#a89a62", "#6a7a3c"], pasture: ["#5c6a3a", "#66703f", "#566337"], wood: ["#39432a"], yard: ["#8a8168"] }[kind];
+    plots.push({ x0, z0, x1, z1, kind, tint: tints[Math.floor(random() * tints.length)]! });
+  };
+  cut(-1500, -3700, -246, 1700, 300);
+  cut(-3600, -4400, -1500, 2600, 620);
+  cut(2750, -4400, 5000, 2600, 620);
+  return plots;
+})();
+
 function countryside(k: Kit) {
   k.floor("turf#5f6a3f", -9000, -9000, 9000, 9000, -0.4);
-  const random = mulberry32(44);
-  const crops = ["#6c7440", "#9a8d58", "#7d6c50", "#5a6a3a", "#84854f", "#a39a63"];
-  const field = (x0: number, z0: number, x1: number, z1: number) => k.floor(`turf^1${crops[Math.floor(random() * crops.length)]!}`, x0, z0, x1, z1, -0.3);
-  for (let z = -4200; z < 2600; z += 260 + random() * 60) {
-    for (let x = -3400; x < -260; x += 330 + random() * 90) field(x + 6, z + 6, Math.min(-246, x + 330), z + 252);
-    for (let x = 2750; x < 5000; x += 330 + random() * 90) field(x + 6, z + 6, x + 330, z + 252);
+  for (const p of PLOTS) {
+    const gap = p.kind === "wood" ? 0 : 3.5;
+    k.floor(`${p.kind === "crop" ? "crop" : "turf"}^1${p.tint}`, p.x0 + gap, p.z0 + gap, p.x1 - gap, p.z1 - gap, -0.3);
+    if (p.kind !== "yard") continue;
+    const [x, z] = [(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2];
+    k.at(x, -0.3, z, x % 3, () => {
+      farHouse(k, "paint#d9d2c1", "roof#5b5651", 13);
+      k.at(34, 0, 12, 1.4, () => { k.box("corrugated#7f3a30", 16, 7, 34, 0, 0, 0, { bevel: 0.05 }); k.box("corrugated#8f9596", 17, 0.5, 35, 0, 7, 0, { bevel: 0.05 }); });
+      for (const s of [0, 7]) k.cyl("steel#a7abab", 3, 11, 30 + s, 0, -22, { sides: 24 });
+    });
   }
 }
 
@@ -190,11 +219,26 @@ export function landsideTrees(): Spot[] {
     const h = 4 + random() * 7;
     if (c !== 418 || random() < 0.5) list.push([c + (random() - 0.5) * 6, -0.05 * h, z, h]);
   }
-  for (let i = 0; i < 900; i++) {
-    const [column, row] = [Math.round(random() * 9), Math.round(random() * 24)];
-    const h = 3 + random() * 9;
-    const along = random() < 0.5;
-    list.push([-3400 + column * 345 + (along ? random() * 330 : 0), -0.3 - 0.1 * h, -4200 + row * 285 + (along ? 0 : random() * 270), h]);
+  const tree = (x: number, z: number, h: number) => list.push([x, -0.3 - 0.1 * h, z, h]);
+  for (const p of PLOTS) {
+    const near = p.x0 > -1500 && p.x0 < 0;
+    if (p.kind === "wood") {
+      const every = near ? 105 : 420;
+      for (let i = ((p.x1 - p.x0) * (p.z1 - p.z0)) / every; i > 0; i--) tree(p.x0 + random() * (p.x1 - p.x0), p.z0 + random() * (p.z1 - p.z0), 9 + random() * (near ? 11 : 16));
+      continue;
+    }
+    // A hedge along two sides of every plot: broken, with now and then a grown tree.
+    const step = near ? 7 : 24;
+    for (const [from, to, along] of [[p.x0, p.x1, true], [p.z0, p.z1, false]] as const) {
+      const full = random();
+      for (let u = from; u < to; u += step * (0.5 + random())) {
+        if (random() > full * 1.3) continue;
+        const [h, off] = [random() < 0.14 ? 8 + random() * 9 : 2 + random() * 3, random() * 2 - 1];
+        if (along) tree(u, p.z0 + off, h);
+        else tree(p.x0 + off, u, h);
+      }
+    }
+    if (p.kind === "yard") for (let i = 0; i < 26; i++) tree((p.x0 + p.x1) / 2 + (random() - 0.5) * 130, (p.z0 + p.z1) / 2 + 45 + random() * 40, 5 + random() * 9);
   }
   return list;
 }

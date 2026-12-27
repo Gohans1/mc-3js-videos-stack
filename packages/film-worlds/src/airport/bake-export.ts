@@ -5,7 +5,7 @@ import { geometryChecksum } from "./baked-light";
 const PAPER = 0.4;
 
 function given({ name, material }: THREE.Mesh) {
-  const lamp = /^(?:glow|mood|room)([\d.]+)$/.exec(name);
+  const lamp = /^(?:glow|mood|wash|room)([\d.]+)$/.exec(name);
   const { lit = 0 } = ([material].flat()[0] as THREE.Material).userData as { lit?: number };
   return { radiance: lamp ? Number(lamp[1]) : lit * PAPER, picture: lit > 0 };
 }

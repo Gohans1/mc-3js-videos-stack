@@ -4,11 +4,11 @@ import { type Area, type AreaSpec, type BuildOptions, type SkyLight, Stage } fro
 import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { shellGeometry } from "../things/luggage";
-import { type LaySoft, softGoods } from "../things/soft";
+import { foldedQuilt, pillow, quilt } from "../things/bedding";
 
-export const BUNK = { half: 1.95, length: 6.3, height: 1.32, aisle: 0.34, bed: 1.95 } as const;
+export const BUNK = { half: 1.95, length: 6.3, height: 1.32, aisle: 0.34, bed: 1.95, bedX: 1.115, sleepers: [1, 2, 4] } as const;
 
-const berthAt = (n: number) => 0.22 + Math.floor(n / 2) * (BUNK.bed + 0.06);
+export const berthAt = (n: number) => 0.22 + Math.floor(n / 2) * (BUNK.bed + 0.06);
 const spots: SkyLight["spots"] = [0, 3].map((n) => {
   const side = n % 2 ? 1 : -1;
   return { at: [side * 1.28 - 0.095, 0.7, berthAt(n) + 0.122], to: [side * 1.2, 0.3, berthAt(n) + 0.55], candela: 0.35, colour: [1, 0.85, 0.66], angle: 0.5, shadow: false };
@@ -32,8 +32,7 @@ export async function bunk(renderer: THREE.WebGLRenderer, opts: BuildOptions = {
   const stage = new Stage();
   const k = stage.kit;
   shell(k);
-  const lay = await softGoods();
-  for (let i = 0; i < 3; i++) for (const s of [-1, 1]) berth(k, lay, s, berthAt(i * 2), i * 2 + (s > 0 ? 1 : 0));
+  for (let i = 0; i < 3; i++) for (const s of [-1, 1]) berth(k, s, berthAt(i * 2), i * 2 + (s > 0 ? 1 : 0));
   entry(k);
   return stage.finish(renderer, BUNK_SPEC, opts);
 }
@@ -87,16 +86,18 @@ function shell(k: Kit) {
   k.lathe("plastic#e6e4dc", [[0, -0.035], [0.035, -0.035], [0.052, -0.02], [0.055, 0]], -0.24, H - 0.008, 2.2, { sides: 32 });
 }
 
-function berth(k: Kit, lay: LaySoft, s: number, z0: number, n: number) {
+function berth(k: Kit, s: number, z0: number, n: number) {
   const [x0, x1] = [A, X - 0.06];
   const [cx, w, cz] = [(s * (x0 + x1)) / 2, x1 - x0, z0 + B / 2];
   const lying = (y: number, x = cx, z = cz, ry = 0) => new THREE.Matrix4().makeRotationY(ry).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2)).setPosition(x, y, z);
   k.box("laminate#cfcabd", w, 0.16, B, cx, 0, cz, { bevel: 0.01 });
   k.geo("fabric#3b4d63", shellGeometry(w - 0.03, B - 0.04, 0.12, 0.035, (x, y, face) => (face === 2 ? 0.004 * Math.sin(y * 6.5) * Math.sin(x * 9) : 0), [30, 34, 5]), lying(0.215));
-  const used = n === 3;
-  k.at(s * 1.2, 0.274, used ? z0 + 1.18 : z0 + B - 0.3, n % 2 ? 0.03 : Math.PI - 0.02, () => lay(k, used ? "blanket" : "blanket_folded", "fabric#c9c4b6"));
-  k.at(cx + s * 0.03, 0.274, z0 + 0.27, ((n % 3) - 1) * 0.07 + (n > 3 ? Math.PI : 0), () => lay(k, used ? "pillow_slept" : "pillow", "fabric#e4e1d8"));
-  if (!used) {
+  const asleep = (BUNK.sleepers as readonly number[]).includes(n);
+  const used = asleep || n === 3;
+  k.at(cx, 0.278, z0 + 0.26, Math.PI + ((n % 3) - 1) * 0.07, () => pillow(k, "fabric#e4e1d8", 0.6, 0.38, 0.13, n + 2, used ? 0.05 : 0.01));
+  if (used) k.at(cx + (asleep ? 0 : s * 0.12), 0.276, z0 + 0.07, Math.PI + (asleep ? 0 : 0.16), () => quilt(k, "fabric#7f8ea3", { w: 1.02, from: asleep ? 0.42 : 0.86, to: 1.84, body: asleep, seed: n + 3 }));
+  else {
+    k.at(cx, 0.276, z0 + B - 0.34, 0.04 * s, () => foldedQuilt(k, "fabric#7f8ea3", 0.62, 0.42, 0.1, n + 1));
     k.strap("fabric#22262b", [[s * (x0 + 0.02), 0.284, cz - 0.05], [cx - s * 0.1, 0.3, cz - 0.07], [cx, 0.302, cz - 0.05]], 0.048, [0, 1, 0], 0.002);
     k.strap("fabric#22262b", [[cx + s * 0.02, 0.3, cz - 0.02], [cx + s * 0.3, 0.298, cz + 0.05], [s * (x1 - 0.02), 0.284, cz - 0.02]], 0.048, [0, 1, 0], 0.002);
     k.box("steel", 0.07, 0.016, 0.052, cx + s * 0.01, 0.298, cz - 0.04, { bevel: 0.004, ry: 0.2 });

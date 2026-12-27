@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type BuildOptions, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, OUTSIDE, skyHour, type SkyHour, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
 import { gel } from "../light";
 import { model } from "../models";
@@ -16,15 +16,15 @@ import { type LaySoft, softGoods } from "../things/soft";
 
 export const DEN = { width: 4.4, depth: 3.8, height: 2.45, bench: 0.42, bed: [3.3, 0.54, 1.75] } as const;
 
-const LAMPS: Record<Daylight, [number, number, number]> = { day: [0, 0, 0], sunset: [0.3, 0.27, 0.24], night: [1, 0.95, 0.9] };
-const IN: Record<Daylight, number> = { day: 5, sunset: 2.5, night: 1.5 };
-const GEL: Record<Daylight, number> = { day: 0.8, sunset: 0.5, night: 0 };
+const LAMPS: Record<SkyHour, [number, number, number]> = { day: [0, 0, 0], sunset: [0.3, 0.27, 0.24], night: [1, 0.95, 0.9] };
+const IN: Record<SkyHour, number> = { day: 5, sunset: 2.5, night: 1.5 };
+const GEL: Record<SkyHour, number> = { day: 0.8, sunset: 0.5, night: 0 };
 const outside = Object.fromEntries(
   Object.entries(OUTSIDE).map(([d, { sky, sun }]) => {
-    const more = IN[d as Daylight];
-    return [d, { mood: LAMPS[d as Daylight], sky: { ...sky!, strength: sky!.strength * more }, ...(sun ? { sun: { ...sun, irradiance: sun.irradiance * more * 0.35 } } : {}) }];
+    const more = IN[d as SkyHour];
+    return [d, { mood: LAMPS[d as SkyHour], sky: { ...sky!, strength: sky!.strength * more }, ...(sun ? { sun: { ...sun, irradiance: sun.irradiance * more * 0.35 } } : {}) }];
   }),
-) as Record<Daylight, SkyLight>;
+) as Record<SkyHour, SkyLight>;
 
 const STREET_SPOT = { at: [7, 3.4, -9] as [number, number, number], to: [1.6, 0.6, 2.4] as [number, number, number], candela: 18, colour: [1, 0.78, 0.5] as [number, number, number], angle: 0.26, soft: 0.005 };
 const DESK_SPOT = { at: [0.12, 1.14, 2.6] as [number, number, number], to: [0.12, 0.74, 2.6] as [number, number, number], candela: 3.5, colour: [1, 0.82, 0.6] as [number, number, number], angle: 0.75 };
@@ -57,7 +57,7 @@ export async function den(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}
   bench(stage);
   bed(stage, await softGoods());
   furniture(stage.kit);
-  stage.add(gel(WINDOW.b - WINDOW.a, WINDOW.top - WINDOW.sill, GEL[opts.daylight ?? "day"])).position.set((WINDOW.a + WINDOW.b) / 2, (WINDOW.sill + WINDOW.top) / 2, -0.12);
+  stage.add(gel(WINDOW.b - WINDOW.a, WINDOW.top - WINDOW.sill, GEL[skyHour(opts.daylight)])).position.set((WINDOW.a + WINDOW.b) / 2, (WINDOW.sill + WINDOW.top) / 2, -0.12);
   return stage.finish(renderer, DEN_SPEC, opts);
 }
 

@@ -6,6 +6,7 @@ import { ARRIVALS_SPEC, arrivalsHall } from "./areas/arrivals";
 import { baggage, BAGGAGE_SPEC } from "./areas/baggage";
 import { BRIDGE_SPEC, jetway } from "./areas/bridge";
 import { bunk, BUNK_SPEC } from "./areas/bunk";
+import { business, BUSINESS_SPEC } from "./areas/business";
 import { cabin, CABIN_SPEC } from "./areas/cabin";
 import { cargo, CARGO_SPEC } from "./areas/cargo";
 import { checkin, CHECKIN_SPEC } from "./areas/checkin";
@@ -13,6 +14,10 @@ import { COAST_SPEC, coastline } from "./areas/coast";
 import { cockpit, COCKPIT_SPEC } from "./areas/cockpit";
 import { concourse, CONCOURSE_SPEC } from "./areas/concourse";
 import { control, CONTROL_SPEC } from "./areas/control";
+import { domestic, DOMESTIC_SPEC } from "./areas/domestic";
+import { first, FIRST_SPEC } from "./areas/first";
+import { longhaul, LONGHAUL_SPEC } from "./areas/longhaul";
+import { premium, PREMIUM_SPEC } from "./areas/premium";
 import { den, DEN_SPEC } from "./areas/den";
 import { hangar, HANGAR_SPEC } from "./areas/hangar";
 import { hilltop, HILLTOP_SPEC } from "./areas/hilltop";
@@ -40,6 +45,7 @@ export const AREAS = {
   baggage: { spec: BAGGAGE_SPEC, build: baggage },
   bridge: { spec: BRIDGE_SPEC, build: jetway },
   bunk: { spec: BUNK_SPEC, build: bunk },
+  business: { spec: BUSINESS_SPEC, build: business },
   cabin: { spec: CABIN_SPEC, build: cabin },
   cargo: { spec: CARGO_SPEC, build: cargo },
   checkin: { spec: CHECKIN_SPEC, build: checkin },
@@ -48,6 +54,8 @@ export const AREAS = {
   concourse: { spec: CONCOURSE_SPEC, build: concourse },
   control: { spec: CONTROL_SPEC, build: control },
   den: { spec: DEN_SPEC, build: den },
+  domestic: { spec: DOMESTIC_SPEC, build: domestic },
+  first: { spec: FIRST_SPEC, build: first },
   hangar: { spec: HANGAR_SPEC, build: hangar },
   hilltop: { spec: HILLTOP_SPEC, build: hilltop },
   hold: { spec: HOLD_SPEC, build: hold },
@@ -55,9 +63,11 @@ export const AREAS = {
   interview: { spec: INTERVIEW_SPEC, build: interviewRoom },
   kerb: { spec: KERB_SPEC, build: kerbside },
   lavatory: { spec: LAVATORY_SPEC, build: lavatory },
+  longhaul: { spec: LONGHAUL_SPEC, build: longhaul },
   lounge: { spec: LOUNGE_SPEC, build: lounge },
   office: { spec: OFFICE_SPEC, build: office },
   passport: { spec: PASSPORT_SPEC, build: passportControl },
+  premium: { spec: PREMIUM_SPEC, build: premium },
   reclaim: { spec: RECLAIM_SPEC, build: reclaim },
   restroom: { spec: RESTROOM_SPEC, build: restroom },
   runway: { spec: RUNWAY_SPEC, build: runway },

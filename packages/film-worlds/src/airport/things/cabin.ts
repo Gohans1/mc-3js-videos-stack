@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { type Kit, type Mat, polygon, roundRect, type V3 } from "../kit";
 import { drawnKey } from "../prints";
 import { pictogram, text } from "../signs";
-import { cushion, triple } from "./seat";
+import { cushion, bench } from "./seat";
+import { grid, type Hull, loft, onSide, PANEL, smoothLine, windowBay } from "./shell";
 
 export const CABIN = {
   front: 3.62,
@@ -28,106 +29,13 @@ export const wallX = (y: number) => {
   return a[0] * (2 * t ** 3 - 3 * t * t + 1) + ma * (t ** 3 - 2 * t * t + t) + b[0] * (3 * t * t - 2 * t ** 3) + mb * (t ** 3 - t * t);
 };
 
+export const NARROW: Hull = { x: wallX, window: { ...CABIN.window, low: 0.36, high: 1.6, half: [0.112, 0.168] } };
+
 export const READERS = [[5, 3], [8, 0], [11, 2], [14, 5], [17, 0], [22, 4]] as const;
 const PSU = { x: 1.31, y: 1.575, ahead: 0.5, lens: 0.065 } as const;
 export const readingLamp = (row: number, seat: number): V3 => [(seat < 3 ? -1 : 1) * PSU.x + ((seat % 3) - 1) * PSU.lens, PSU.y - 0.015, CABIN.row1 + (row - 1) * CABIN.pitch - PSU.ahead + 0.03];
 
-const PANEL = "laminate#e4e2dc";
 const GREY = "laminate#b9bcbd";
-
-function grid(k: Kit, mat: Mat, rows: readonly (readonly V3[])[], flip: boolean, closed = false) {
-  const n = rows[0]!.length;
-  const uv: number[] = [];
-  for (const [j, r] of rows.entries()) {
-    let run = 0;
-    for (const [i, p] of r.entries()) {
-      if (i) run += Math.hypot(p[0] - r[i - 1]![0], p[1] - r[i - 1]![1], p[2] - r[i - 1]![2]);
-      const o = rows[0]![i]!;
-      uv.push(run, j ? Math.hypot(p[0] - o[0], p[1] - o[1], p[2] - o[2]) : 0);
-    }
-  }
-  const index: number[] = [];
-  for (let j = 0; j + 1 < rows.length; j++)
-    for (let i = 0; i + 1 < n; i++) {
-      const p = j * n + i;
-      const quad = [p, p + 1, p + n, p + 1, p + n + 1, p + n];
-      index.push(...(flip ? quad.reverse() : quad));
-    }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(rows.flatMap((r) => r.flatMap((p) => [...p])), 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  if (closed) {
-    const normal = g.getAttribute("normal");
-    const [a, b] = [new THREE.Vector3(), new THREE.Vector3()];
-    for (let j = 0; j < rows.length; j++) {
-      const [first, last] = [j * n, j * n + n - 1];
-      a.fromBufferAttribute(normal, first).add(b.fromBufferAttribute(normal, last)).normalize();
-      for (const i of [first, last]) normal.setXYZ(i, a.x, a.y, a.z);
-    }
-  }
-  k.geo(mat, g);
-}
-
-export function loft(k: Kit, mat: Mat, line: readonly (readonly [number, number])[], z0: number, z1: number, side: number, cells = 0.5) {
-  const n = Math.max(1, Math.round((z1 - z0) / cells));
-  grid(k, mat, line.map(([x, y]) => Array.from({ length: n + 1 }, (_, i) => [side * x, y, z0 + ((z1 - z0) * i) / n] as const)), side < 0);
-}
-
-const smoothLine = (points: readonly (readonly [number, number])[], n: number) =>
-  new THREE.CatmullRomCurve3(points.map(([x, y]) => new THREE.Vector3(x, y, 0)), false, "centripetal").getPoints(n).map((p) => [p.x, p.y] as const);
-
-const oval = (angle: number, a: number, b: number) => {
-  const [c, s] = [Math.cos(angle), Math.sin(angle)];
-  const r = (Math.abs(c / a) ** 3 + Math.abs(s / b) ** 3) ** (-1 / 3);
-  return [c * r, s * r] as const;
-};
-
-const onSide = (side: number, y: number, z: number, off = 0) => {
-  const lean = Math.atan2(wallX(y + 0.08) - wallX(y - 0.08), 0.16);
-  return new THREE.Matrix4().makeRotationZ(-side * lean).multiply(new THREE.Matrix4().makeRotationY((-side * Math.PI) / 2)).setPosition(side * (wallX(y) - off), y, z);
-};
-
-function windowBay(k: Kit, side: number, z: number, shade: number) {
-  const { pitch, y: cy } = CABIN.window;
-  const [low, high] = [0.36, 1.6];
-  const [a, b] = [0.112, 0.168];
-  const corners = [[-1, low], [1, low], [1, high], [-1, high]].map(([s, y]) => Math.atan2(y! - cy, (s! * pitch) / 2));
-  const even = Array.from({ length: 80 }, (_, i) => (i / 80) * Math.PI * 2 - Math.PI + 0.013).filter((t) => corners.every((c) => Math.abs(c - t) > 0.04));
-  const angles = [...even, ...corners].sort((p, q) => p - q);
-  angles.push(angles[0]! + Math.PI * 2);
-  const edge = (t: number) => {
-    const [c, s] = [Math.cos(t), Math.sin(t)];
-    const r = Math.min(pitch / 2 / Math.max(1e-9, Math.abs(c)), (s > 0 ? high - cy : cy - low) / Math.max(1e-9, Math.abs(s)));
-    return [c * r, s * r] as const;
-  };
-  const rings = smoothLine([[1, 0.085], [1.06, 0.06], [1.15, 0.032], [1.25, 0.011], [1.33, 0], [1.38, -0.0045], [1.44, -0.003], [1.5, 0]], 12);
-  const point = (dz: number, dy: number, depth: number): V3 => [side * (wallX(cy + dy) + depth), cy + dy, z + dz];
-  const rows = rings.map(([s, depth]) => angles.map((t) => point(...oval(t, a * s, b * s), depth)));
-  for (const f of [0.2, 0.45, 0.72, 1])
-    rows.push(angles.map((t) => {
-      const [p, q] = [oval(t, a * 1.5, b * 1.5), edge(t)];
-      return point(p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, 0);
-    }));
-  grid(k, PANEL, rows, side > 0, true);
-  loft(k, PANEL, [0.16, 0.22, 0.29, 0.36].map((y) => [wallX(y), y] as const), z - pitch / 2, z + pitch / 2, side);
-  const pane = (mat: Mat, s: number, depth: number, cut = -9) => {
-    const shape = new THREE.Shape();
-    for (let i = 0; i <= 64; i++) {
-      const [u, v] = oval((i / 64) * Math.PI * 2, a * s, b * s);
-      if (i) shape.lineTo(u, Math.max(v, cut));
-      else shape.moveTo(u, Math.max(v, cut));
-    }
-    k.extrude(mat, shape, 0.004, { bevel: 0.0008, matrix: onSide(side, cy, z, -depth) });
-  };
-  pane("glass#e2ecee", 1.02, 0.088);
-  if (shade > 0.02) {
-    const cut = b - 2 * b * Math.min(1, shade);
-    pane("plastic#d5d3cb", 1.03, 0.066, cut);
-    if (shade < 0.98) k.box("plastic#c4c2ba", 0.012, 0.014, 0.12, side * (wallX(cy + cut) + 0.058), cy + cut - 0.002, z, { bevel: 0.004 });
-  }
-}
 
 const noBags = () =>
   drawnKey("bin_sign", { w: 0.055, h: 0.055, pxPerM: 4000, draw: (c, w, h) => {
@@ -137,25 +45,25 @@ const noBags = () =>
     pictogram.no!(c, w / 2, h / 2, h * 0.86, "");
   } });
 
-const rowSheet = (side: number) =>
-  drawnKey(`rows_${side < 0 ? "abc" : "def"}`, { w: 0.13, h: 0.03 * 32, pxPerM: 1900, draw: (c, w, h) => {
+const rowSheet = (letters: string) =>
+  drawnKey(`rows_${letters.replaceAll(" ", "").toLowerCase()}`, { w: 0.13, h: 0.03 * 48, pxPerM: 1900, draw: (c, w, h) => {
     c.fillStyle = "#dedcd5";
     c.fillRect(0, 0, w, h);
-    for (let n = 0; n < 32; n++) {
-      const y = (h * (n + 0.54)) / 32;
-      text(c, String(n + 1), w * 0.08, y, (h / 32) * 0.86, { colour: "#1b2329", weight: 700 });
-      text(c, side < 0 ? "C B A" : "D E F", w * 0.5, y, (h / 32) * 0.62, { colour: "#3a444c", weight: 500 });
+    for (let n = 0; n < 48; n++) {
+      const y = (h * (n + 0.54)) / 48;
+      text(c, String(n + 1), w * 0.08, y, (h / 48) * 0.86, { colour: "#1b2329", weight: 700 });
+      text(c, letters, w * 0.5, y, (h / 48) * 0.62, { colour: "#3a444c", weight: 500 });
     }
   } });
 
-function rowPlate(k: Kit, side: number, n: number, matrix: THREE.Matrix4) {
+export function rowPlate(k: Kit, letters: string, n: number, matrix: THREE.Matrix4) {
   const g = new THREE.PlaneGeometry(0.13, 0.03);
   const uv = g.getAttribute("uv") as THREE.BufferAttribute;
-  for (let i = 0; i < 4; i++) uv.setY(i, 1 - (n - uv.getY(i)) / 32);
-  k.geo(rowSheet(side), g, matrix, true);
+  for (let i = 0; i < 4; i++) uv.setY(i, 1 - (n - uv.getY(i)) / 48);
+  k.geo(rowSheet(letters), g, matrix, true);
 }
 
-function bins(k: Kit, z0: number, z1: number) {
+function bins(k: Kit, z0: number, z1: number, rows: readonly CabinRow[]) {
   const front = smoothLine([[1.14, 1.602], [1.05, 1.625], [0.965, 1.72], [0.905, 1.85], [0.885, 1.97], [0.915, 2.055]], 18);
   const n = Math.round((z1 - z0) / 1.016);
   const l = (z1 - z0) / n;
@@ -182,9 +90,9 @@ function bins(k: Kit, z0: number, z1: number) {
         if (i % 2 === 0) k.print(noBags(), 0.055, 0.055, 0.22, 0, 0.004);
       });
     }
-    for (let r = 1; r <= CABIN.rows; r++) {
-      const z = CABIN.row1 + (r - 1) * CABIN.pitch - 0.2;
-      if (z < z1 - 0.1) rowPlate(k, side, r, onFront(side, 3, z).multiply(new THREE.Matrix4().setPosition(0, 0, 0.004)));
+    for (const { n, z, seats } of rows) {
+      const letters = seats === 2 ? (side < 0 ? "B A" : "E F") : side < 0 ? "C B A" : "D E F";
+      rowPlate(k, letters, n, onFront(side, 3, z - 0.2).multiply(new THREE.Matrix4().setPosition(0, 0, 0.004)));
     }
   }
   const arch = smoothLine([[1.17, 2.0], [1.16, 2.08], [1.06, 2.095], [0.97, 2.108], [0.9, 2.135], [0.7, 2.185], [0.4, 2.218], [0.035, 2.232]], 24);
@@ -194,7 +102,7 @@ function bins(k: Kit, z0: number, z1: number) {
   k.box("rubber#2a2c2e", 2.1, 0.01, z1 - z0, 0, 2.245, (z0 + z1) / 2, { bevel: 0 });
 }
 
-const beltSign = () =>
+export const beltSign = () =>
   drawnKey("belt_sign", { w: 0.15, h: 0.05, lit: 1.3, pxPerM: 3000, draw: (c, w, h) => {
     c.fillStyle = "#33373a";
     c.fillRect(0, 0, w, h);
@@ -210,16 +118,16 @@ const beltSign = () =>
     text(c, "FASTEN SEAT BELT", w * 0.4, h * 0.52, h * 0.24, { colour: "#ffb43c", max: w * 0.55 });
   } });
 
-function serviceUnit(k: Kit, side: number, row: number) {
-  k.with(new THREE.Matrix4().makeRotationZ(side * -0.05).setPosition(side * PSU.x, PSU.y, CABIN.row1 + (row - 1) * CABIN.pitch - PSU.ahead), () => {
+function serviceUnit(k: Kit, side: number, { n: row, z, seats }: CabinRow) {
+  k.with(new THREE.Matrix4().makeRotationZ(side * -0.05).setPosition(side * PSU.x, PSU.y, z - PSU.ahead), () => {
     k.box("plastic#cfcdc5", 0.24, 0.012, 0.44, 0, 0, 0, { bevel: 0.004 });
     k.box("plastic#bfbeb8", 0.2, 0.004, 0.13, 0, -0.003, -0.13, { bevel: 0.0015 });
-    for (const [i, x] of [-PSU.lens, 0, PSU.lens].entries()) {
+    for (const [i, x] of (seats === 2 ? [-PSU.lens / 2, PSU.lens / 2] : [-PSU.lens, 0, PSU.lens]).entries()) {
       k.cyl("plastic#26282a", 0.021, 0.008, x, -0.006, 0.12, { sides: 24 });
       k.geo("plastic#d5d4cd", new THREE.SphereGeometry(0.016, 18, 10), new THREE.Matrix4().setPosition(x, -0.006, 0.12));
       k.cyl("rubber#0c0d0e", 0.007, 0.002, x, -0.0232, 0.12, { sides: 14, bevel: 0 });
       k.cyl("plastic#d5d4cd", 0.022, 0.006, x, -0.005, 0.03, { sides: 24 });
-      k.cyl(READERS.some(([r, seat]) => r === row && seat === i + (side > 0 ? 3 : 0)) ? "glow46#fff0da" : "plastic#8d9294", 0.015, 0.002, x, -0.0065, 0.03, { sides: 20, bevel: 0 });
+      k.cyl(seats === 3 && READERS.some(([r, seat]) => r === row && seat === i + (side > 0 ? 3 : 0)) ? "glow46#fff0da" : "plastic#8d9294", 0.015, 0.002, x, -0.0065, 0.03, { sides: 20, bevel: 0 });
       k.box("plastic#e6e4dc", 0.018, 0.004, 0.018, x, -0.005, -0.03, { bevel: 0.002 });
     }
     k.box("plastic#5d87a8", 0.026, 0.005, 0.018, 0, -0.0055, -0.055, { bevel: 0.002 });
@@ -228,14 +136,22 @@ function serviceUnit(k: Kit, side: number, row: number) {
   });
 }
 
-const exitSign = () =>
+export const cabinExit = () =>
   drawnKey("cabin_exit", { w: 0.3, h: 0.1, lit: 1.6, pxPerM: 1800, draw: (c, w, h) => {
     c.fillStyle = "#e9e6dc";
     c.fillRect(0, 0, w, h);
     text(c, "EXIT", w / 2, h * 0.55, h * 0.72, { align: "center", colour: "#b3221c", weight: 800 });
   } });
 
-export function mainCabin(k: Kit, aft: number = CABIN.aft) {
+export interface CabinRow {
+  n: number;
+  /** Where the backrests of the row are hinged. */
+  z: number;
+  seats: 2 | 3;
+}
+export const ECONOMY_ROWS: readonly CabinRow[] = Array.from({ length: CABIN.rows }, (_, i) => ({ n: i + 1, z: CABIN.row1 + i * CABIN.pitch, seats: 3 }));
+
+export function mainCabin(k: Kit, aft: number = CABIN.aft, rows: readonly CabinRow[] = ECONOMY_ROWS.filter(({ z }) => z + CABIN.pitch < aft)) {
   const { entry, window: w } = CABIN;
   const random = mulberry32(8);
   const bays = Math.floor((aft - w.first + w.pitch / 2) / w.pitch);
@@ -246,7 +162,7 @@ export function mainCabin(k: Kit, aft: number = CABIN.aft) {
     for (let i = 0; i < bays; i++) {
       const z = w.first + i * w.pitch;
       const roll = random();
-      windowBay(k, side, z, roll < 0.58 ? 0.04 : roll < 0.75 ? 0.25 + random() * 0.4 : roll < 0.84 ? 1 : 0.1);
+      windowBay(k, NARROW, side, z, roll < 0.58 ? 0.04 : roll < 0.75 ? 0.25 + random() * 0.4 : roll < 0.84 ? 1 : 0.1);
       if (i % 2 === 0) k.pipe("rubber#7f7d77", [0.02, 0.2, 0.4, 0.7, 1, 1.3, 1.58].map((y) => [side * (wallX(y) + 0.0015), y, z - w.pitch / 2] as const), 0.0022, { bend: 0.1, sides: 6 });
     }
     const mid = (z0 + end) / 2;
@@ -255,9 +171,9 @@ export function mainCabin(k: Kit, aft: number = CABIN.aft) {
     loft(k, PANEL, plain, entry, z0, side);
     if (end < aft) loft(k, PANEL, plain, end, aft, side);
   }
-  bins(k, entry, aft);
+  bins(k, entry, aft, rows);
   for (const z of [entry - 0.02, aft + 0.02]) k.box(PANEL, 2.5, 0.2, 0.035, 0, 2.08, z, { bevel: 0 });
-  for (let row = 1; row <= CABIN.rows && CABIN.row1 + row * CABIN.pitch < aft; row++) for (const side of [-1, 1]) serviceUnit(k, side, row);
+  for (const row of rows) for (const side of [-1, 1]) serviceUnit(k, side, row);
   k.floor("carpet#4c5869", -1.7, entry, 1.7, aft, 0);
   for (const side of [-1, 1]) {
     k.box("plastic#c3cfa4", 0.022, 0.0025, aft - entry, side * 0.236, 0, (entry + aft) / 2, { bevel: 0.0008 });
@@ -266,7 +182,7 @@ export function mainCabin(k: Kit, aft: number = CABIN.aft) {
   }
   for (const z of [9.2, 16.6, 24]) if (z < aft) {
     k.box("plastic#dedcd4", 0.32, 0.12, 0.05, 0, 2.105, z, { bevel: 0.012 });
-    for (const s of [-1, 1]) k.print(exitSign(), 0.3, 0.1, 0, 2.165, z + s * 0.0256, { ry: s > 0 ? 0 : Math.PI });
+    for (const s of [-1, 1]) k.print(cabinExit(), 0.3, 0.1, 0, 2.165, z + s * 0.0256, { ry: s > 0 ? 0 : Math.PI });
   }
   for (const z of [11.6, 20.5]) if (z < aft) {
     k.cyl("plastic#d5d3cb", 0.055, 0.022, 0.32, 2.2, z, { sides: 28 });
@@ -277,13 +193,14 @@ export function mainCabin(k: Kit, aft: number = CABIN.aft) {
 export function shortCabin(k: Kit, rows: number) {
   const end = CABIN.row1 + rows * CABIN.pitch + 0.1;
   mainCabin(k, end);
-  for (let r = 0; r < rows; r++) for (const s of [-1, 1]) k.at(s * 1.015, 0, CABIN.row1 + r * CABIN.pitch, 0, () => triple(k, r * 2 + (s > 0 ? 4 : 3)));
+  for (let r = 0; r < rows; r++) for (const s of [-1, 1]) k.at(s * 1.015, 0, CABIN.row1 + r * CABIN.pitch, 0, () => bench(k, r * 2 + (s > 0 ? 4 : 3)));
   return end;
 }
 
-export function partition(k: Kit, x0: number, x1: number, z: number, opts: { h?: number; mat?: Mat; thick?: number } = {}) {
+export function partition(k: Kit, x0: number, x1: number, z: number, opts: { h?: number; mat?: Mat; thick?: number; hull?: Hull } = {}) {
   const h = opts.h ?? 2.108;
-  const clip = (x: number, y: number) => Math.sign(x) * Math.min(Math.abs(x), wallX(y) + 0.02);
+  const hull = opts.hull ?? NARROW;
+  const clip = (x: number, y: number) => Math.sign(x) * Math.min(Math.abs(x), hull.x(y) + 0.02);
   const up = Array.from({ length: 15 }, (_, i) => (h * i) / 14);
   k.extrude(opts.mat ?? "laminate#cfcdc6", polygon([...up.map((y) => [clip(x1, y), y] as const), ...up.reverse().map((y) => [clip(x0, y), y] as const)]), opts.thick ?? 0.035, { bevel: 0.003, matrix: new THREE.Matrix4().setPosition(0, 0, z) });
 }
@@ -330,21 +247,20 @@ export function flightDeckLeaf(k: Kit) {
   for (const y of [0.25, 0.95, 1.65]) k.cyl("steel", 0.01, 0.1, w / 2 + 0.002, y, 0.02, { sides: 12 });
 }
 
-export function cabinDoor(k: Kit, side: number, z: number) {
-  const [w, h] = [0.86, 1.83];
-  const at = (y: number, off = 0) => side * (wallX(y) - off);
+export function cabinDoor(k: Kit, side: number, z: number, hull: Hull = NARROW, [w, h]: readonly [number, number] = [0.86, 1.83]) {
+  const at = (y: number, off = 0) => side * (hull.x(y) - off);
   const ys = [0.02, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.7, h];
-  loft(k, "rubber#26282a", ys.map((y) => [wallX(y) - 0.004, y] as const), z - w / 2 - 0.012, z + w / 2 + 0.012, side);
-  loft(k, "laminate#d3d2cb", ys.map((y) => [wallX(y) - 0.02, y + 0.004] as const), z - w / 2, z + w / 2, side);
+  loft(k, "rubber#26282a", ys.map((y) => [hull.x(y) - 0.004, y] as const), z - w / 2 - 0.012, z + w / 2 + 0.012, side);
+  loft(k, "laminate#d3d2cb", ys.map((y) => [hull.x(y) - 0.02, y + 0.004] as const), z - w / 2, z + w / 2, side);
   k.geo("laminate#c2c3bf", cushion(0.17, 0.46, w - 0.06, 0.05, [6, 10, 12], () => {}), new THREE.Matrix4().setPosition(at(0.3, 0.09), 0.29, z));
   k.box("paint#b3221c", 0.03, 0.03, w - 0.02, at(0.02, 0.1), 0.004, z, { bevel: 0.006 });
-  k.with(onSide(side, 1.36, z, 0.024), () => {
+  k.with(onSide(hull, side, 1.36, z, 0.024), () => {
     const s = roundRect(0.27, 0.34, 0.1);
     s.holes.push(roundRect(0.17, 0.24, 0.07));
     k.extrude("plastic#c9c8c1", s, 0.02, { bevel: 0.006 });
     k.extrude("gloss#5f7282", roundRect(0.18, 0.25, 0.07), 0.004, { bevel: 0 });
   });
-  k.with(onSide(side, 0.92, z, 0.03), () => {
+  k.with(onSide(hull, side, 0.92, z, 0.03), () => {
     k.cyl("plastic#b3b6b7", 0.085, 0.02, 0, 0, 0, { axis: "z", sides: 40 });
     k.cyl("steel", 0.03, 0.045, 0, 0, 0.01, { axis: "z", sides: 24 });
     k.with(new THREE.Matrix4().makeRotationZ(0.55), () => {
@@ -368,9 +284,9 @@ export function cabinDoor(k: Kit, side: number, z: number) {
     const e = z + s * (w / 2 + 0.06);
     k.pipe("steel", [[at(0.85, 0.004), 0.85, e], [at(0.88, 0.06), 0.88, e], [at(1.25, 0.06), 1.25, e], [at(1.28, 0.004), 1.28, e]], 0.011, { bend: 0.03 });
   }
-  k.with(onSide(side, 1.9, z, 0.045), () => {
+  k.with(onSide(hull, side, h + 0.07, z, 0.045), () => {
     k.box("plastic#dedcd4", 0.33, 0.12, 0.05, 0, -0.06, 0, { bevel: 0.012 });
-    k.print(exitSign(), 0.3, 0.1, 0, 0, 0.0256);
+    k.print(cabinExit(), 0.3, 0.1, 0, 0, 0.0256);
   });
 }
 
@@ -392,16 +308,19 @@ export function vestibule(k: Kit, z0: number, z1: number, doors: readonly number
 
 export function curtain(k: Kit, x: number, z: number, width: number, drawn = false) {
   const folds = drawn ? 15 : 7;
-  const rows: V3[][] = [];
-  for (let j = 0; j <= 10; j++) {
-    const y = 0.22 + (j / 10) * 1.72;
-    const pinch = 1 - (drawn ? 0 : 0.35) * Math.exp(-(((y - 0.95) / 0.16) ** 2));
-    rows.push(Array.from({ length: folds * 8 + 1 }, (_, i) => {
-      const u = i / (folds * 8);
-      return [x + (u - 0.5) * width * pinch, y, z + Math.sin(u * folds * Math.PI * 2) * 0.026 * (0.7 + 0.3 * Math.sin(j + i))] as const;
-    }));
-  }
-  grid(k, "fabric#2b4664", rows, false);
-  grid(k, "fabric#2b4664", rows.map((r) => r.map(([a, b, c]) => [a, b, c - 0.002] as const)), true);
+  const columns = folds * 8;
+  // Front and back lie 6 mm apart along the cloth, not along z: a shift along z closes up on the steep sides of the folds and the baked light leaks through there.
+  const side = (off: number) => Array.from({ length: 11 }, (_, j) => {
+    const pinch = 1 - (drawn ? 0 : 0.35) * Math.exp(-((((j / 10) * 1.72 - 0.73) / 0.16) ** 2));
+    const at = (i: number) => [x + (i / columns - 0.5) * width * pinch, z + Math.sin((i / columns) * folds * Math.PI * 2) * (0.02 + 0.008 * Math.sin((i / columns) * 23 + j * 0.35))] as const;
+    return Array.from({ length: columns + 1 }, (_, i): V3 => {
+      const [here, before, after] = [at(i), at(i - 0.1), at(i + 0.1)];
+      const [dx, dz] = [after[0] - before[0], after[1] - before[1]];
+      const l = Math.hypot(dx, dz);
+      return [here[0] - (dz / l) * off, 0.22 + (j / 10) * 1.72, here[1] + (dx / l) * off];
+    });
+  });
+  grid(k, "fabric#2b4664", side(0.003), false);
+  grid(k, "fabric#2b4664", side(-0.003), true);
   if (!drawn) k.strap("fabric#1d3148", [[x - width * 0.34, 0.95, z + 0.034], [x, 0.94, z + 0.045], [x + width * 0.34, 0.95, z + 0.034]], 0.05, [0, 0, 1]);
 }

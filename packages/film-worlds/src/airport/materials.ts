@@ -54,7 +54,8 @@ const SURFACES: Record<string, Surface> = {
   asphalt: { colour: "asphalt_pit_lane/asphalt_pit_lane_diff_1k.jpg", normal: "asphalt_pit_lane/asphalt_pit_lane_nor_gl_1k.jpg", mean: 0.0483, tile: 2, roughness: 0.86, wear: 0.9, hex: true, grey: 1 },
   grass: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 1.4, roughness: 0.95, wear: 1, hex: true, grey: 0.4, contrast: 0.7 },
   mown: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 1.4, roughness: 0.95, wear: 1, hex: true, grey: 0.4, contrast: 0.7, mown: 8.5 },
-  turf: { colour: "aerial_grass_rock/aerial_grass_rock_diff_2k.jpg", normal: "aerial_grass_rock/aerial_grass_rock_nor_gl_2k.jpg", rough: "aerial_grass_rock/aerial_grass_rock_arm_2k.jpg", mean: 0.127, meanRough: 206 / 255, tile: 15, roughness: 0.92, wear: 1, hex: true, normalScale: 1.4 },
+  crop: { colour: "aerial_grass_rock/aerial_grass_rock_diff_2k.jpg", normal: "aerial_grass_rock/aerial_grass_rock_nor_gl_2k.jpg", mean: 0.127, tile: 9, roughness: 0.92, wear: 1, hex: true, grey: 0.75, normalScale: 1.4, mown: 6 },
+  turf: { colour: "aerial_grass_rock/aerial_grass_rock_diff_2k.jpg", normal: "aerial_grass_rock/aerial_grass_rock_nor_gl_2k.jpg", rough: "aerial_grass_rock/aerial_grass_rock_arm_2k.jpg", mean: 0.127, meanRough: 206 / 255, tile: 15, roughness: 0.92, wear: 1, hex: true, grey: 0.75, normalScale: 1.4 },
   gravel: { colour: "gravel_ground_01/gravel_ground_01_diff_2k.jpg", normal: "gravel_ground_01/gravel_ground_01_nor_gl_2k.jpg", rough: "gravel_ground_01/gravel_ground_01_arm_2k.jpg", mean: 0.2475, meanRough: 222 / 255, tile: 3, roughness: 0.92, wear: 0.8, hex: true },
   roof: { colour: "grey_roof_01/grey_roof_01_diff_2k.jpg", normal: "grey_roof_01/grey_roof_01_nor_gl_2k.jpg", rough: "grey_roof_01/grey_roof_01_arm_2k.jpg", mean: 0.107, meanRough: 218 / 255, tile: 5.5, roughness: 0.88, wear: 0.8, normalScale: 1.3 },
   brick: { colour: "red_brick_03/red_brick_03_diff_2k.jpg", normal: "red_brick_03/red_brick_03_nor_gl_2k.jpg", rough: "red_brick_03/red_brick_03_arm_2k.jpg", mean: 0.112, meanRough: 136 / 255, tile: 1, roughness: 0.85, wear: 0.7, grey: 0.55 },
@@ -101,7 +102,7 @@ float foot = smoothstep(0.42, 0.0, vWearPos.y + wornHere * 0.35) * step(-0.05, v
 diffuseColor.rgb *= 1.0 + uWear * (wornHere * 0.3 + broadWear * 0.24);
 diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.71, 0.66), uWear * upright * clamp(foot * 0.75 + runs * 0.16, 0.0, 1.0));`)
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-roughnessFactor = clamp(mix(PLAIN_ROUGHNESS, roughnessFactor, uSmudge) * (1.0 - uWear * (wornHere * 0.6 + broadWear * 0.7)) + uWear * upright * foot * 0.2, 0.04, 1.0);`);
+roughnessFactor = clamp(mix(PLAIN_ROUGHNESS, roughnessFactor, uSmudge) * (1.0 - uWear * (1.0 - smoothstep(0.6, 0.85, PLAIN_ROUGHNESS)) * (wornHere * 0.6 + broadWear * 0.7)) + uWear * upright * foot * 0.2, 0.04, 1.0);`);
     },
   });
 }
@@ -129,11 +130,18 @@ export type MaterialSet = {
   dispose: () => void;
 };
 
-export async function loadMaterials(keys: Iterable<string>, mood: readonly [number, number, number] = WHITE, lampsOff = false): Promise<MaterialSet> {
+type Rgb = readonly [number, number, number];
+export interface Lamps {
+  mood?: Rgb;
+  wash?: Rgb;
+  off?: boolean;
+}
+
+export async function loadMaterials(keys: Iterable<string>, lamps: Lamps = {}): Promise<MaterialSet> {
   const made = new Map<string, THREE.Material>();
   await Promise.all(
     [...new Set(keys)].map(async (key) => {
-      made.set(key, await makeMaterial(key, lampsOff ? OFF : mood, lampsOff));
+      made.set(key, await makeMaterial(key, lamps));
     }),
   );
   return {
@@ -459,18 +467,18 @@ function lightLamp(m: THREE.MeshBasicMaterial, radiance: THREE.Color) {
   m.color.copy(radiance).multiplyScalar(Math.min(1, LAMP_DRAWN / Math.max(peak, 1e-6)));
 }
 
-async function makeMaterial(key: string, mood: readonly [number, number, number], lampsOff: boolean): Promise<THREE.Material> {
+async function makeMaterial(key: string, lamps: Lamps): Promise<THREE.Material> {
   const layer = /^(.+)\^(\d)$/.exec(key);
   if (layer) {
-    const m = await makeMaterial(layer[1]!, mood, lampsOff);
+    const m = await makeMaterial(layer[1]!, lamps);
     m.polygonOffset = true;
     m.polygonOffsetFactor = 0;
     m.polygonOffsetUnits = -2 * Number(layer[2]);
     return m;
   }
-  const lamp = /^(glow|mood|room)([\d.]+)$/.exec(key);
+  const lamp = /^(glow|mood|wash|room)([\d.]+)$/.exec(key);
   if (lamp) {
-    const power = (lamp[1] === "mood" ? mood : lamp[1] === "room" && lampsOff ? OFF : WHITE).map((v) => v * Number(lamp[2])) as [number, number, number];
+    const power = (lamp[1] === "glow" ? WHITE : lamps.off ? OFF : lamp[1] === "mood" ? (lamps.mood ?? WHITE) : lamp[1] === "wash" ? (lamps.wash ?? WHITE) : WHITE).map((v) => v * Number(lamp[2])) as [number, number, number];
     if (!Math.max(...power)) return new THREE.MeshStandardMaterial({ vertexColors: true, name: key, color: "#d9d9d6", roughness: 0.45 });
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, name: key });
     lightLamp(m, new THREE.Color(...power));
@@ -492,7 +500,7 @@ async function makeMaterial(key: string, mood: readonly [number, number, number]
   if (key in STAINS) return makeStain(key);
   if (key.startsWith("print_")) return makePrint(key);
   const s = SURFACES[key];
-  if (!s) throw new Error(`airport: no material "${key}" (${Object.keys(SURFACES).join(", ")}, glass, glassDark, wrap, mesh, glow<n>, mood<n>, room<n>)`);
+  if (!s) throw new Error(`airport: no material "${key}" (${Object.keys(SURFACES).join(", ")}, glass, glassDark, wrap, mesh, glow<n>, mood<n>, wash<n>, room<n>)`);
   const [map, normalMap, roughnessMap] = await Promise.all([
     s.colour ? texture(s.colour, s.tile, true) : null,
     s.normal ? texture(s.normal, s.tile) : null,

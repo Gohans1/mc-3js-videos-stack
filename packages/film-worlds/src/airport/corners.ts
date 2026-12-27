@@ -13,7 +13,8 @@ import { gate, ROWS } from "./areas/lounge";
 import { boothX, PASSPORT } from "./areas/passport";
 import { carousel, CAROUSELS } from "./areas/reclaim";
 import { lane, queue, SECURITY } from "./areas/security";
-import { AWAY, CAR_SEAT, drives, ENTRY, EXTRAS, handsOn, LANE, LEAVE, LEFT, queueing, RIGHT, sits, stands, TASK, tows } from "./extras";
+import { AWAY, handsOn, LEFT, queueing, RIGHT, sits, stands, tows } from "./casting";
+import { CAR_SEAT, drives, ENTRY, LANE, LEAVE, peopleOf, TASK } from "./extras";
 import { car, scannedBag } from "./models";
 import { type Extra, makePeople } from "./people";
 import { airliner, DOORS } from "./things/aircraft";
@@ -40,7 +41,7 @@ interface Corner {
 }
 
 const from = (area: AreaName, x0: number, z0: number, x1: number, z1: number) =>
-  EXTRAS[area]!.filter((extra) => !extra.rides && (extra.cues ?? [extra]).every(({ at }) => {
+  peopleOf(area)!.filter((extra) => !extra.rides && (extra.cues ?? [extra]).every(({ at }) => {
     const [x, z] = [at![0], at!.at(-1)!];
     return x > x0 && x < x1 && z > z0 && z < z1;
   }));
@@ -229,7 +230,7 @@ export const CORNERS: Record<string, Corner> = {
       const { l1 } = DOORS;
       stage.piece("Stairs at the front door", (b) => passengerStairs(b, l1.y0), [STAND.x + 4.02, 0, STAND.noseZ - (l1.s0 + l1.s1) / 2], RIGHT);
     },
-    people: EXTRAS.apron!.filter((x) => !x.rides?.startsWith("Passing")),
+    people: peopleOf("apron")!.filter((x) => !x.rides?.startsWith("Passing")),
   },
   "cabin-rows": {
     label: "Six rows of the aircraft cabin",
@@ -264,7 +265,7 @@ export const CORNERS: Record<string, Corner> = {
       await planting(stage);
       stage.put(await car("wagon", "#5c6266"), [-3.2, 0.02, -5.2], Math.PI, "Parked car");
     },
-    people: EXTRAS.house,
+    people: peopleOf("house"),
   },
   "taxi-dropoff": {
     label: "Taxi at the drop-off kerb",
@@ -306,7 +307,7 @@ export const CORNERS: Record<string, Corner> = {
       k.at(TX + 0.42, 0.752, TZ - 0.18, 0, () => paperCup(k));
       k.at(TX + 0.55, 0.752, TZ + 0.24, 0.7, () => paperCup(k));
     },
-    people: EXTRAS.interview,
+    people: peopleOf("interview"),
   },
   "valuables-cage": {
     label: "Valuables cage",

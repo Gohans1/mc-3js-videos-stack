@@ -1,7 +1,7 @@
-import { fbm } from "film-stage/random";
+import { fbm, mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type BuildOptions, type Daylight, OUTSIDE, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, OUTSIDE, skyHour, type SkyHour, Stage } from "../area";
 import type { Kit } from "../kit";
 import { airliner } from "../things/aircraft";
 import * as F from "../things/airfield";
@@ -21,7 +21,7 @@ export const RUNWAY_SPEC: AreaSpec = {
   exposure: { day: 0.72, sunset: 0.66, night: 2.6 },
   live: { centre: [20, 0, -200], radius: 260 },
   outside: {
-    day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.00035 } },
+    day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.00022 } },
     sunset: { ...OUTSIDE.sunset, haze: { colour: "#a98068", density: 0.0004 } },
     night: { ...OUTSIDE.night, haze: { colour: "#07090d", density: 0.0004 } },
   },
@@ -31,16 +31,16 @@ const { length: L, edge, taxiway: X, taxiwayHalf: W, hold: HOLD } = F.RUNWAY;
 
 export async function runway(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
-  airfield(stage, opts.daylight);
+  airfield(stage, skyHour(opts.daylight));
   await plant(stage, renderer, RUNWAY_TREES);
   stage.piece("", (k) => k.at(TOWER.x, 0, TOWER.z, 0, () => controlTower(k)));
-  grass(stage, opts.daylight ?? "day");
+  grass(stage, skyHour(opts.daylight));
   return stage.finish(renderer, RUNWAY_SPEC, { ...opts, baked: false });
 }
 
 export const TOWER = { x: 372, z: -560 } as const;
 
-export function airfield(stage: Stage, daylight: Daylight = "day", origin: readonly [number, number, number] = [0, 0, 0]) {
+export function airfield(stage: Stage, daylight: SkyHour = "day", origin: readonly [number, number, number] = [0, 0, 0]) {
   const site = new THREE.Group();
   site.position.set(...origin);
   const land = stage.piece("", (k) => {
@@ -191,7 +191,7 @@ function buildings(k: Kit) {
 
 export const RUNWAY_TREES: readonly Spot[] = [
   ...landsideTrees(),
-  ...treeLine(-2100, 2100, 0, 700, 5).map(([x, y, z, h]) => [z - 250, y, -900 - x, h] as const), ...treeLine(-900, 380, -L - 420, 300, 8),
+  ...treeLine(-2100, 2100, 0, 1300, 5).map(([x, y, z, h]) => [z - 250, y, -900 - x, h] as const), ...treeLine(-900, 380, -L - 420, 600, 8),
 ];
 
 function verge(k: Kit) {
@@ -206,7 +206,7 @@ function verge(k: Kit) {
   for (const [x, ry, h, seed] of [[5200, -Math.PI / 2, 190, 14], [-5600, Math.PI / 2, 150, 27]] as const) k.at(x, 0, -L / 2, ry, () => F.ridge(k, 0, h, "#566459", seed, 9000));
 }
 
-function grass(stage: Stage, daylight: Daylight) {
+function grass(stage: Stage, daylight: SkyHour) {
   for (const [i, center] of ([[36, -126], [46, -66], [57, -378]] as const).entries()) lawn(stage, {
     center,
     nearCount: 120000,
@@ -228,4 +228,33 @@ function grass(stage: Stage, daylight: Daylight) {
     },
     seed: 21 + i,
   }, true);
+  // What the mower leaves standing: seed heads and tussocks in patches, thicker away from the pavement.
+  for (const [i, center] of ([[36, -126], [46, -66], [57, -378]] as const).entries()) lawn(stage, {
+    center,
+    nearCount: 9000,
+    farCount: 16000,
+    nearRadius: 12,
+    farRadius: 42,
+    bladeWidth: 0.005,
+    bladeHeight: 0.17,
+    heightVariance: 0.75,
+    baseColor: "#5d6638",
+    tipColor: "#b7ab74",
+    translucency: 0.2,
+    sunDir: RUNWAY_SPEC.outside[daylight]?.sun?.to ?? [0, 1, 0],
+    windStrength: 0.5,
+    maskAt: (x, z) => (z > -44 || x < edge + 2 || x > X - W - 11 ? 0 : THREE.MathUtils.smoothstep(fbm(x * 0.35, z * 0.35, 3, 6), 0.5, 0.68)),
+    seed: 51 + i,
+  }, true);
+  const random = mulberry32(8);
+  const weeds = Array.from({ length: 2600 }, () => {
+    const [cx, cz] = ([[36, -126], [46, -66], [57, -378]] as const)[Math.floor(random() * 3)]!;
+    return [cx + (random() - 0.5) * 60, -0.05, cz + (random() - 0.5) * 60, random() * 6.283] as const;
+  }).filter(([x, , z]) => x > edge + 1 && x < X - W - 10 && z < -44 && fbm(x * 0.2, z * 0.2, 2, 9) > 0.47);
+  stage.repeat("Dandelions", (k) => {
+    for (const [x, z, h, r] of [[0, 0, 0.105, 0.011], [0.11, 0.05, 0.095, 0.014], [-0.09, 0.13, 0.115, 0.009], [0.04, -0.16, 0.09, 0.013], [-0.2, -0.06, 0.1, 0.012]] as const) {
+      k.cyl("turf#5f6a3f", 0.0013, h, x, 0, z, { sides: 5, bevel: 0 });
+      k.lathe("fabric#c9a21a", [[0, 0], [r * 0.8, 0.002], [r, 0.006], [r * 0.5, 0.009], [0, 0.009]], x, h, z, { sides: 10 });
+    }
+  }, weeds);
 }
