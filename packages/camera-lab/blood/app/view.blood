@@ -40,9 +40,54 @@ priv struct Palette {
     row: ui.StyleId
     row_active: ui.StyleId
     scrim: ui.StyleId
+    guide_frame: ui.StyleId
+    guide_safe: ui.StyleId
+    loading_thumb: ui.StyleId
+    loading_scrim: ui.StyleId
+    loading_badge: ui.StyleId
+    hud_badge: ui.StyleId
+    hud_badge_a: ui.StyleId
+    hud_badge_b: ui.StyleId
+    hud_badge_accent: ui.StyleId
+    hud_badge_muted: ui.StyleId
+    hud_hint: ui.StyleId
+    horizon_text: ui.StyleId
+    horizon_text_off: ui.StyleId
+    glyph: ui.StyleId
 }
 
 priv fn rgb(value: u32, alpha: f32) -> ui.Color { ui.Color.from_rgb(value, alpha) }
+
+priv fn hex_color(hex: str) -> ui.Color {
+    let raw = if hex.starts_with("#") { hex[1..].clone() } else { hex.clone() }
+    let bytes = std.text.from_hex(raw) ?? []
+    if bytes.len() >= 3u64 { ui.Color.srgb(bytes[0], bytes[1], bytes[2], 1.0) } else { ui.Color.clear() }
+}
+
+priv fn swatch_style(mut v: ui.View<Msg>, top: str, bottom: str, radius: f32, border: bool) -> ui.StyleId {
+    let bw = if border { 1.0 } else { 0.0 }
+    v.style(ui.Style { gradient: .Some(ui.Gradient { from: hex_color(top), to: hex_color(bottom), vertical: true }), radius, border_w: bw, border: .Some(rgb(0xFFFFFF, 0.25)) })
+}
+
+priv fn sky_glyph(id: str) -> str {
+    if id == "dawn" { "◐" } else if id == "sunset" || id == "golden" { "◑" } else if id == "twilight" || id == "night" { "☾" } else if id == "studio" { "✦" } else { "☀" }
+}
+
+priv fn icon_button(mut v: ui.View<Msg>, look: Palette, key: str, glyph: str, label: str, w: ui.Sizing, h: f32, st: ui.StyleId, move msg: Msg) {
+    v.row(key, ui.Box { w, h: .Fixed(h), align: .Center, justify: .Center, style: st }, |mut v| {
+        v.on_click(move msg)
+        v.describe(ui.SELECTABLE, label)
+        v.text_box("glyph", glyph, .Fill, .Fixed(18.0), look.glyph)
+    })
+}
+
+priv fn menu_button(mut v: ui.View<Msg>, look: Palette, key: str, label: str, aria: str, move msg: Msg) {
+    v.row(key, ui.Box { w: .Fill, h: .Fixed(30.0), align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: look.button }, |mut v| {
+        v.on_click(move msg)
+        v.describe(ui.SELECTABLE, aria)
+        v.text_box("label", label, .Fill, .Fixed(18.0), look.title)
+    })
+}
 
 priv fn palette(mut v: ui.View<Msg>) -> Palette {
     let text = rgb(0xF2F0EA, 1.0)
@@ -92,6 +137,20 @@ priv fn palette(mut v: ui.View<Msg>) -> Palette {
         row: v.style(ui.Style { hover_bg: .Some(rgb(0x26262B, 1.0)), pressed_bg: .Some(rgb(0x2C2C32, 1.0)), radius: 7.0, ..base })
         row_active: v.style(ui.Style { bg: .Some(accent_surface), radius: 7.0, ..base })
         scrim: v.style(ui.Style { bg: .Some(rgb(0x08080A, 0.45)) })
+        guide_frame: v.style(ui.Style { border_w: 1.0, border: .Some(rgb(0xFFFCF0, 0.34)), radius: 2.0 })
+        guide_safe: v.style(ui.Style { border_w: 1.0, border: .Some(rgb(0x45B8AD, 0.55)), radius: 2.0 })
+        loading_thumb: v.style(ui.Style { opacity: 0.35 })
+        loading_scrim: v.style(ui.Style { bg: .Some(rgb(0x0B0B0C, 0.72)) })
+        loading_badge: v.style(ui.Style { bg: .Some(rgb(0x121214, 0.92)), color: .Some(text), radius: 10.0, border_w: 1.0, border: .Some(border_strong), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), text_align: .Some(.Center), shadow_blur: 32.0, shadow_dy: 12.0, shadow_alpha: 0.55 })
+        hud_badge: v.style(ui.Style { bg: .Some(rgb(0x1A1A1D, 0.82)), color: .Some(text), radius: 6.0, border_w: 1.0, border: .Some(border), font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD), pad: ui.Insets.xy(8.0, 3.0) })
+        hud_badge_a: v.style(ui.Style { bg: .Some(rgb(0x1A1A1D, 0.82)), color: .Some(text), radius: 6.0, border_w: 1.0, border: .Some(accent_edge), font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD), pad: ui.Insets.xy(8.0, 3.0) })
+        hud_badge_b: v.style(ui.Style { bg: .Some(rgb(0x1A1A1D, 0.82)), color: .Some(compare), radius: 6.0, border_w: 1.0, border: .Some(compare), font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD), pad: ui.Insets.xy(8.0, 3.0) })
+        hud_badge_accent: v.style(ui.Style { bg: .Some(rgb(0x1A1A1D, 0.82)), color: .Some(accent), radius: 6.0, border_w: 1.0, border: .Some(border), font: ui.Font.sized(11.0, ui.FACE_SEMIBOLD), pad: ui.Insets.xy(8.0, 3.0) })
+        hud_badge_muted: v.style(ui.Style { bg: .Some(rgb(0x1A1A1D, 0.82)), color: .Some(secondary), radius: 6.0, border_w: 1.0, border: .Some(border), font: ui.Font.sized(10.5, ui.FACE_SEMIBOLD), pad: ui.Insets.xy(8.0, 3.0) })
+        hud_hint: v.style(ui.Style { bg: .Some(rgb(0x1A1A1D, 0.82)), color: .Some(muted), radius: 6.0, border_w: 1.0, border: .Some(border), font: ui.Font.sized(10.5, ui.FACE_REGULAR), pad: ui.Insets.xy(8.0, 3.0), text_align: .Some(.Right) })
+        horizon_text: v.style(ui.Style { bg: .Some(rgb(0x1A1A1D, 0.85)), color: .Some(accent), radius: 4.0, font: ui.Font.sized(10.0, ui.FACE_SEMIBOLD), text_align: .Some(.Center) })
+        horizon_text_off: v.style(ui.Style { bg: .Some(rgb(0x1A1A1D, 0.85)), color: .Some(rgb(0xF2F0EA, 0.9)), radius: 4.0, font: ui.Font.sized(10.0, ui.FACE_SEMIBOLD), text_align: .Some(.Center) })
+        glyph: v.style(ui.Style { color: .Some(text), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), text_align: .Some(.Center) })
     }
 }
 
@@ -217,7 +276,7 @@ priv fn catalog_panel(s: Model, mut v: ui.View<Msg>, look: Palette) {
         v.row("search_row", ui.Box { h: .Fixed(32.0), gap: 8.0, align: .Center }, |mut v| {
             search_field(mut v, look, "search", "Search Camera Shots", s.query.clone(), |move text| .SetQuery(move text))
             if !s.query.is_empty() {
-                v.button_box("clear_search", "✕", .Fixed(28.0), .Fixed(28.0), look.button, .SetQuery(""))
+                icon_button(mut v, look, "clear_search", "✕", "Clear Shot Search", .Fixed(28.0), 28.0, look.button, .SetQuery(""))
             }
         })
         segmented_row(mut v, look, "tiers", tier_items(), s.tier.clone(), 52.0, |id| .SetTier(id.clone()))
@@ -246,7 +305,7 @@ priv fn catalog_panel(s: Model, mut v: ui.View<Msg>, look: Palette) {
             if list.is_empty() {
                 v.col("empty", ui.Box { w: .Fill, h: .Fixed(160.0), gap: 8.0, align: .Center, justify: .Center }, |mut v| {
                     v.text("none", "No camera shots match your filters.", look.small)
-                    v.button_box("reset_filters", "Clear filters", .Fixed(110.0), .Fixed(30.0), look.button, .ResetShotFilters)
+                    icon_button(mut v, look, "reset_filters", "Clear filters", "Reset Shot Filters", .Fixed(110.0), 30.0, look.button, .ResetShotFilters)
                 })
                 return
             }
@@ -307,7 +366,7 @@ priv fn catalog_panel(s: Model, mut v: ui.View<Msg>, look: Palette) {
                         }
                     }
                     v.row("reset_row", ui.Box { h: .Fixed(30.0), justify: .End }, |mut v| {
-                        v.button_box("reset_params", "Reset", .Fixed(72.0), .Fixed(28.0), look.button, .ResetParams)
+                        icon_button(mut v, look, "reset_params", "Reset", "Reset Parameters", .Fixed(72.0), 28.0, look.button, .ResetParams)
                     })
                 })
             }
@@ -348,7 +407,7 @@ priv fn dances_panel(s: Model, mut v: ui.View<Msg>, look: Palette) {
         v.row("search_row", ui.Box { h: .Fixed(32.0), gap: 8.0, align: .Center }, |mut v| {
             search_field(mut v, look, "search", "Search Dances", s.dance_query.clone(), |move text| .SetDanceQuery(move text))
             if !s.dance_query.is_empty() {
-                v.button_box("clear_search", "✕", .Fixed(28.0), .Fixed(28.0), look.button, .SetDanceQuery(""))
+                icon_button(mut v, look, "clear_search", "✕", "Clear Dance Search", .Fixed(28.0), 28.0, look.button, .SetDanceQuery(""))
             }
         })
         v.row("tier_row", ui.Box { h: .Fixed(28.0), gap: 8.0, align: .Center }, |mut v| {
@@ -361,7 +420,7 @@ priv fn dances_panel(s: Model, mut v: ui.View<Msg>, look: Palette) {
             if list.is_empty() {
                 v.col("empty", ui.Box { w: .Fill, h: .Fixed(160.0), gap: 8.0, align: .Center, justify: .Center }, |mut v| {
                     v.text("none", "No dances match your search.", look.small)
-                    v.button_box("reset_filters", "Clear filters", .Fixed(110.0), .Fixed(30.0), look.button, .ResetDanceFilters)
+                    icon_button(mut v, look, "reset_filters", "Clear filters", "Reset Dance Filters", .Fixed(110.0), 30.0, look.button, .ResetDanceFilters)
                 })
                 return
             }
@@ -408,7 +467,7 @@ priv fn assets_panel(s: Model, mut v: ui.View<Msg>, look: Palette) {
         v.row("search_row", ui.Box { h: .Fixed(32.0), gap: 8.0, align: .Center }, |mut v| {
             search_field(mut v, look, "search", "Search Assets", s.asset_query.clone(), |move text| .SetAssetQuery(move text))
             if !s.asset_query.is_empty() {
-                v.button_box("clear_search", "✕", .Fixed(28.0), .Fixed(28.0), look.button, .SetAssetQuery(""))
+                icon_button(mut v, look, "clear_search", "✕", "Clear Asset Search", .Fixed(28.0), 28.0, look.button, .SetAssetQuery(""))
             }
         })
         v.row("scale_row", ui.Box { h: .Fixed(28.0), gap: 8.0, align: .Center }, |mut v| {
@@ -432,7 +491,7 @@ priv fn assets_panel(s: Model, mut v: ui.View<Msg>, look: Palette) {
             if list.is_empty() {
                 v.col("empty", ui.Box { w: .Fill, h: .Fixed(160.0), gap: 8.0, align: .Center, justify: .Center }, |mut v| {
                     v.text("none", "No assets match your filters.", look.small)
-                    v.button_box("reset_filters", "Clear filters", .Fixed(110.0), .Fixed(30.0), look.button, .ResetAssetFilters)
+                    icon_button(mut v, look, "reset_filters", "Clear filters", "Reset Asset Filters", .Fixed(110.0), 30.0, look.button, .ResetAssetFilters)
                 })
                 return
             }
@@ -493,26 +552,25 @@ priv fn asset_detail_strip(s: Model, mut v: ui.View<Msg>, look: Palette, asset: 
     if s.from_set_id is .Some(id) && asset.scale == "prop" { from_set = asset_by_id(s.assets, id) }
     v.col("detail", ui.Box { w: .Fill, gap: 4.0, pad: ui.Insets { left: 0.0, top: 8.0, right: 0.0, bottom: 0.0, specified: true } }, |mut v| {
         if from_set is .Some(set_meta) {
-            v.button_box("back_set", "← Back to ${set_meta.label}", .Fixed(180.0), .Fixed(26.0), look.accent_button, .BackToSet(set_meta.id.clone()))
+            icon_button(mut v, look, "back_set", "← Back to ${set_meta.label}", "Back to ${set_meta.label}", .Fixed(180.0), 26.0, look.accent_button, .BackToSet(set_meta.id.clone()))
         }
         v.row("title_row", ui.Box { h: .Fixed(28.0), align: .Center, gap: 8.0 }, |mut v| {
             v.text_box("name", fitted(asset.label, w - 190.0), .Fill, .Fixed(18.0), look.title)
             v.text_box("scale", if asset.scale == "set" { "SET" } else { "PROP" }, .Fixed(44.0), .Fixed(18.0), look.badge)
-            v.button_box("copy_import", if s.copied_prompt { "✓ Copy Import" } else { "Copy Import" }, .Fixed(112.0), .Fixed(28.0), look.accent_button, .CopySnippet { snippet: .Some(snippet.clone()), label: .Some(asset.label.clone()) })
+            icon_button(mut v, look, "copy_import", if s.copied_prompt { "✓ Copy Import" } else { "Copy Import" }, "Copy Import Snippet", .Fixed(112.0), 28.0, look.accent_button, .CopySnippet { snippet: .Some(snippet.clone()), label: .Some(asset.label.clone()) })
         })
         let dims = if bounds is .Some(b) { " · ${format_asset_bounds(b)} m" } else { "" }
         v.text_box("meta", fitted("film-props/${asset.subpath} · ${asset.factory}()$dims", w - 28.0), .Fill, .Fixed(16.0), look.mono)
         if asset.included_item_ids.len() > 0 {
             v.text_box("inside", "Inside this set (${asset.included_item_ids.len()})", .Fill, .Fixed(16.0), look.muted)
-            v.row("items", ui.Box { h: .Fixed(26.0), gap: 4.0 }, |mut v| {
-                let shown: u64 = 0
-                for child_id in asset.included_item_ids {
-                    if shown >= 4 { break }
-                    if asset_by_id(s.assets, child_id) is .Some(child) {
-                        v.button_box("item_${child.id}", fitted(child.label, 96.0), .Fixed(104.0), .Fixed(24.0), look.button, .JumpToProp { id: child.id.clone(), set_id: asset.id.clone() })
-                        shown += 1
+            v.scroll("items_scroll", ui.Box { w: .Fill, h: .Fixed(84.0) }, |mut v| {
+                v.grid("items_grid", ui.Box { w: .Fill, gap: 4.0 }, [ui.GridTrack.fr(1.0), ui.GridTrack.fr(1.0), ui.GridTrack.fr(1.0)], |mut v| {
+                    for child_id in asset.included_item_ids {
+                        if asset_by_id(s.assets, child_id) is .Some(child) {
+                            icon_button(mut v, look, "item_${child.id}", fitted(child.label, 120.0), "Inspect ${child.label} inside set", .Fill, 24.0, look.button, .JumpToProp { id: child.id.clone(), set_id: asset.id.clone() })
+                        }
                     }
-                }
+                })
             })
         }
     })
@@ -523,6 +581,8 @@ priv fn sky_button(s: Model, mut v: ui.View<Msg>, look: Palette) {
     v.row("sky", ui.Box { h: .Fixed(32.0), align: .Center, gap: 6.0, pad: ui.Insets.xy(10.0, 0.0), style: if s.sky_open { look.button_active } else { look.button } }, |mut v| {
         v.on_click(.ToggleSky)
         v.describe(ui.SELECTABLE | if s.sky_open { ui.SELECTED } else { 0u8 }, "Sky and Lighting")
+        let sw = swatch_style(mut v, meta.swatch_top.clone(), meta.swatch_bottom.clone(), 7.0, true)
+        v.rect("swatch", ui.Box { w: .Fixed(14.0), h: .Fixed(14.0), style: sw })
         v.text_box("label", "${meta.label} ▾", .Fixed(96.0), .Fixed(18.0), look.title)
     })
 }
@@ -563,10 +623,10 @@ priv fn top_bar(s: Model, mut v: ui.View<Msg>, look: Palette) {
                     v.text_box("label", fitted(label, 120.0), .Fixed(120.0), .Fixed(18.0), look.title)
                 })
             }
-            v.button_box("copy_prompt", if s.copied_prompt { "✓ Copy" } else { "Copy" }, .Fixed(72.0), .Fixed(32.0), look.accent_button, .CopyPrompt)
+            icon_button(mut v, look, "copy_prompt", if s.copied_prompt { "✓ Copy" } else { "Copy" }, "Copy Prompt", .Fixed(72.0), 32.0, look.accent_button, .CopyPrompt)
         } else if s.state.domain == "dances" {
-            v.button_box("reset_view", "Reset", .Fixed(64.0), .Fixed(32.0), look.button, .ResetStageView)
-            v.button_box("copy_prompt", if s.copied_prompt { "✓ Copy" } else { "Copy" }, .Fixed(72.0), .Fixed(32.0), look.accent_button, .CopyPrompt)
+            icon_button(mut v, look, "reset_view", "Reset", "Reset Stage View", .Fixed(64.0), 32.0, look.button, .ResetStageView)
+            icon_button(mut v, look, "copy_prompt", if s.copied_prompt { "✓ Copy" } else { "Copy" }, "Copy Dance Prompt", .Fixed(72.0), 32.0, look.accent_button, .CopyPrompt)
         } else {
             if asset_supports_cutaway(s) {
                 v.row("cutaway", ui.Box { h: .Fixed(32.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: if s.state.asset_cutaway { look.button_active } else { look.button } }, |mut v| {
@@ -575,8 +635,8 @@ priv fn top_bar(s: Model, mut v: ui.View<Msg>, look: Palette) {
                     v.text_box("label", "Cutaway", .Fixed(64.0), .Fixed(18.0), look.title)
                 })
             }
-            v.button_box("reset_view", "Reset", .Fixed(64.0), .Fixed(32.0), look.button, .ResetStageView)
-            v.button_box("copy_prompt", if s.copied_prompt { "✓ Copy" } else { "Copy" }, .Fixed(72.0), .Fixed(32.0), look.accent_button, .CopyPrompt)
+            icon_button(mut v, look, "reset_view", "Reset", "Reset Stage View", .Fixed(64.0), 32.0, look.button, .ResetStageView)
+            icon_button(mut v, look, "copy_prompt", if s.copied_prompt { "✓ Copy" } else { "Copy" }, "Copy Asset Snippet", .Fixed(72.0), 32.0, look.accent_button, .CopyPrompt)
         }
         v.row("more", ui.Box { w: .Fixed(32.0), h: .Fixed(32.0), align: .Center, justify: .Center, style: if s.more_open { look.button_active } else { look.button } }, |mut v| {
             v.on_click(.ToggleMore)
@@ -615,7 +675,11 @@ priv fn stage(s: Model, mut v: ui.View<Msg>, look: Palette) {
                 }
                 if has_safe {
                     v.stack("safe", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(28.0) }, |mut v| {
-                        v.rect("frame", ui.Box { w: .Fill, h: .Fill, style: look.guide })
+                        v.stack("safe_outer", ui.Box { w: .Fill, h: .Fill, style: look.guide_frame }, |mut v| {
+                            v.stack("safe_inner", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets.all(12.0) }, |mut v| {
+                                v.rect("frame", ui.Box { w: .Fill, h: .Fill, style: look.guide_safe })
+                            })
+                        })
                     })
                 }
                 if has_center {
@@ -627,30 +691,69 @@ priv fn stage(s: Model, mut v: ui.View<Msg>, look: Palette) {
                     })
                 }
                 if has_horizon {
+                    let roll = s.telemetry.roll_deg
+                    let level = std.f64.abs(roll) < 0.5
+                    let bar_style = v.style(ui.Style { rotation: (-roll).to_f32(), anchor_x: 0.5, anchor_y: 0.5 })
+                    let deg = if roll >= 0.0 { "+${fixed(roll, 1)}°" } else { "${fixed(roll, 1)}°" }
                     v.col("horizon", ui.Box { w: .Fill, h: .Fill, justify: .Center, align: .Center }, |mut v| {
-                        v.row("bar", ui.Box { w: .Fixed(128.0), h: .Fixed(18.0), align: .Center, justify: .Center }, |mut v| {
-                            v.rect("line", ui.Box { w: .Fill, h: .Fixed(2.0), style: look.guide_strong })
+                        v.row("bar", ui.Box { w: .Fixed(128.0), h: .Fixed(18.0), align: .Center, justify: .Center, gap: 6.0, style: bar_style }, |mut v| {
+                            v.rect("line_l", ui.Box { w: .Fixed(36.0), h: .Fixed(2.0), style: if level { look.guide_strong } else { look.guide } })
+                            v.text_box("deg", deg, .Fixed(40.0), .Fixed(16.0), if level { look.horizon_text } else { look.horizon_text_off })
+                            v.rect("line_r", ui.Box { w: .Fixed(36.0), h: .Fixed(2.0), style: if level { look.guide_strong } else { look.guide } })
                         })
                     })
                 }
             }
-            v.row("cam_label", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Start, pad: ui.Insets.xy(12.0, 8.0) }, |mut v| {
-                let label = if s.state.compare_enabled { "A · ${active_preset(s).label}" } else { "Camera" }
-                v.text_box("label", label, .Fixed(220.0), .Fixed(20.0), look.title)
-            })
-            v.col("cam_foot", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets.xy(12.0, 10.0) }, |mut v| {
-                v.row("foot_row", ui.Box { h: .Fixed(22.0), align: .Center, gap: 12.0 }, |mut v| {
-                    v.text_box("optics", optics_text(s), .Fixed(120.0), .Fixed(18.0), look.mono)
-                    if s.state.compare_enabled {
-                        if s.telemetry.compare_telemetry is .Some(b) {
-                            v.text_box("optics_b", "B · ${std.f64.round(b.mm).to_u64()}mm · f/${fixed(b.fstop, 1)}", .Fixed(160.0), .Fixed(18.0), look.mono)
+            let compare = s.state.compare_enabled
+            let view_mode = s.state.view_mode.clone()
+            if compare || view_mode == "split" {
+                v.row("cam_labels", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Start, pad: ui.Insets.xy(12.0, 8.0) }, |mut v| {
+                    v.row("label_a_cell", ui.Box { w: .Fill, h: .Fixed(24.0) }, |mut v| {
+                        let label = if compare { "A · ${active_preset(s).label}" } else { "Camera" }
+                        v.text_box("label_a", label, .Fixed(220.0), .Fixed(22.0), if compare { look.hud_badge_a } else { look.hud_badge })
+                    })
+                    v.row("label_b_cell", ui.Box { w: .Fill, h: .Fixed(24.0) }, |mut v| {
+                        if compare {
+                            let b_label = "Compare"
+                            if s.state.compare_id is .Some(id) {
+                                if preset_by_id(s.presets, id) is .Some(p) { b_label = p.label.clone() }
+                            }
+                            v.text_box("label_b", "B · ${b_label}", .Fixed(220.0), .Fixed(22.0), look.hud_badge_b)
+                        } else {
+                            v.text_box("label_dir", "3D Director", .Fixed(160.0), .Fixed(22.0), look.hud_badge_muted)
                         }
+                    })
+                })
+            } else {
+                v.row("cam_label", ui.Box { w: .Fill, h: .Fixed(30.0), align: .Start, pad: ui.Insets.xy(12.0, 8.0) }, |mut v| {
+                    if view_mode == "director" {
+                        v.text_box("label_dir", "3D Director", .Fixed(160.0), .Fixed(22.0), look.hud_badge_muted)
+                    } else {
+                        v.text_box("label_a", "Camera", .Fixed(220.0), .Fixed(22.0), look.hud_badge)
                     }
                 })
+            }
+            v.col("cam_foot", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets.xy(12.0, 10.0) }, |mut v| {
+                if compare {
+                    v.row("foot_row", ui.Box { w: .Fill, h: .Fixed(24.0), align: .Center }, |mut v| {
+                        v.row("optics_a_cell", ui.Box { w: .Fill, h: .Fixed(24.0) }, |mut v| {
+                            v.text_box("optics", optics_text(s), .Fixed(160.0), .Fixed(22.0), look.hud_badge)
+                        })
+                        v.row("optics_b_cell", ui.Box { w: .Fill, h: .Fixed(24.0) }, |mut v| {
+                            if s.telemetry.compare_telemetry is .Some(b) {
+                                v.text_box("optics_b", "${std.f64.round(b.mm).to_u64()}mm · f/${fixed(b.fstop, 1)}", .Fixed(160.0), .Fixed(22.0), look.hud_badge)
+                            }
+                        })
+                    })
+                } else {
+                    v.row("foot_row", ui.Box { h: .Fixed(24.0), align: .Center }, |mut v| {
+                        v.text_box("optics", optics_text(s), .Fixed(160.0), .Fixed(22.0), look.hud_badge)
+                    })
+                }
             })
         } else if s.state.domain == "dances" {
-            v.col("dance_hud", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets.all(12.0) }, |mut v| {
-                v.row("row", ui.Box { h: .Fixed(24.0), align: .Center, gap: 12.0 }, |mut v| {
+            v.col("dance_hud", ui.Box { w: .Fill, h: .Fill, justify: .End, gap: 6.0, pad: ui.Insets.all(12.0) }, |mut v| {
+                v.row("row", ui.Box { h: .Fixed(26.0), align: .Center, gap: 12.0 }, |mut v| {
                     let label = "Dance"
                     let bpm = ""
                     let loading = false
@@ -661,11 +764,13 @@ priv fn stage(s: Model, mut v: ui.View<Msg>, look: Palette) {
                         loading = d.loading
                         error = d.error.clone() ?? ""
                     }
-                    v.text_box("label", "${label}${bpm}", .Fixed(240.0), .Fixed(18.0), look.title)
-                    if loading { v.text_box("loading", "Loading…", .Fixed(80.0), .Fixed(18.0), look.accent) }
-                    if !error.is_empty() { v.text_box("error", error, .Fixed(200.0), .Fixed(18.0), look.accent) }
+                    v.text_box("label", "${label}${bpm}", .Fixed(240.0), .Fixed(22.0), look.hud_badge)
+                    if loading { v.text_box("loading", "Loading…", .Fixed(80.0), .Fixed(22.0), look.hud_badge_accent) }
+                    if !error.is_empty() { v.text_box("error", error, .Fixed(200.0), .Fixed(22.0), look.hud_badge_b) }
                 })
-                v.text_box("hint", "Drag: look · WASD: fly · Space: up · Shift: down · W×2: sprint · R: reset", .Fill, .Fixed(16.0), look.muted)
+                v.row("hint_row", ui.Box { w: .Fill, h: .Fixed(22.0), justify: .End }, |mut v| {
+                    v.text_box("hint", "Drag: look · WASD: fly · Space: up · Shift: down · W×2: sprint · R: reset", .Fixed(360.0), .Fixed(22.0), look.hud_hint)
+                })
             })
         } else {
             let label = "Asset"
@@ -683,21 +788,27 @@ priv fn stage(s: Model, mut v: ui.View<Msg>, look: Palette) {
                 error = a.error.clone() ?? ""
             }
             if loading {
-                v.col("loading_overlay", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }, |mut v| {
-                    v.text_box("loading", "Loading $label…", .Fixed(220.0), .Fixed(22.0), look.heading)
+                let slot = SLOT_ASSETS + asset_index(s, s.state.asset_id)
+                v.stack("loading_overlay", ui.Box { w: .Fill, h: .Fill, style: look.loading_scrim }, |mut v| {
+                    v.surface_styled("loading_thumb", slot, .Fill, .Fill, look.loading_thumb)
+                    v.row("loading_center", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }, |mut v| {
+                        v.text_box("loading", "Loading ${label}…", .Fixed(220.0), .Fixed(36.0), look.loading_badge)
+                    })
                 })
             }
-            v.col("asset_hud", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets.all(12.0) }, |mut v| {
-                v.row("row", ui.Box { h: .Fixed(24.0), align: .Center, gap: 10.0 }, |mut v| {
-                    v.text_box("label", label, .Fixed(200.0), .Fixed(18.0), look.title)
-                    if !bounds.is_empty() && !loading { v.text_box("bounds", bounds, .Fixed(160.0), .Fixed(18.0), look.accent) }
+            v.col("asset_hud", ui.Box { w: .Fill, h: .Fill, justify: .End, gap: 6.0, pad: ui.Insets.all(12.0) }, |mut v| {
+                v.row("row", ui.Box { h: .Fixed(26.0), align: .Center, gap: 10.0 }, |mut v| {
+                    v.text_box("label", label, .Fixed(200.0), .Fixed(22.0), look.hud_badge)
+                    if !bounds.is_empty() && !loading { v.text_box("bounds", bounds, .Fixed(160.0), .Fixed(22.0), look.hud_badge_accent) }
                     if streaming {
-                        let text = if stream_stage.is_empty() { "Streaming detail…" } else { "Streaming $stream_stage…".clone() }
-                        v.text_box("streaming", text, .Fixed(160.0), .Fixed(18.0), look.accent)
+                        let text = if stream_stage.is_empty() { "Streaming detail…" } else { "Streaming ${stream_stage}…".clone() }
+                        v.text_box("streaming", text, .Fixed(160.0), .Fixed(22.0), look.hud_badge_accent)
                     }
-                    if !error.is_empty() { v.text_box("error", error, .Fixed(200.0), .Fixed(18.0), look.accent) }
+                    if !error.is_empty() { v.text_box("error", error, .Fixed(200.0), .Fixed(22.0), look.hud_badge_b) }
                 })
-                v.text_box("hint", "Drag: look · WASD: fly · Space: up · Shift: down · W×2: sprint · R: reset", .Fill, .Fixed(16.0), look.muted)
+                v.row("hint_row", ui.Box { w: .Fill, h: .Fixed(22.0), justify: .End }, |mut v| {
+                    v.text_box("hint", "Drag: look · WASD: fly · Space: up · Shift: down · W×2: sprint · R: reset", .Fixed(360.0), .Fixed(22.0), look.hud_hint)
+                })
             })
         }
     })
@@ -708,20 +819,20 @@ priv fn scrub_bar(s: Model, mut v: ui.View<Msg>, look: Palette) {
     if s.state.domain == "assets" {
         if !asset_has_animation(s) { return }
         v.row("scrub", ui.Box { h: .Fixed(44.0), align: .Center, gap: 10.0, pad: ui.Insets.xy(12.0, 0.0), style: look.chrome }, |mut v| {
-            v.button_box("play", if s.state.playing { "⏸" } else { "▶" }, .Fixed(32.0), .Fixed(32.0), look.button, .TogglePlay)
+            icon_button(mut v, look, "play", if s.state.playing { "⏸" } else { "▶" }, "Play or Pause", .Fixed(32.0), 32.0, look.button, .TogglePlay)
             v.text_box("live", "● Live loop", .Fixed(96.0), .Fixed(20.0), look.small)
             v.spacer("grow", .Fill, .Fixed(1.0))
-            v.button_box("rate", "${js.number(s.state.playback_rate)}×", .Fixed(56.0), .Fixed(32.0), look.button, .CycleRate)
+            icon_button(mut v, look, "rate", "${js.number(s.state.playback_rate)}×", "Playback Rate", .Fixed(56.0), 32.0, look.button, .CycleRate)
         })
         return
     }
     let dur = std.num.max(0.1, scrub_duration(s))
     let slider_w = std.num.max(120.0, w - 260.0)
     v.row("scrub", ui.Box { h: .Fixed(48.0), align: .Center, gap: 10.0, pad: ui.Insets.xy(12.0, 0.0), style: look.chrome }, |mut v| {
-        v.button_box("play", if s.state.playing { "⏸" } else { "▶" }, .Fixed(32.0), .Fixed(32.0), look.button, .TogglePlay)
+        icon_button(mut v, look, "play", if s.state.playing { "⏸" } else { "▶" }, "Play or Pause", .Fixed(32.0), 32.0, look.button, .TogglePlay)
         ui.kit.slider(mut v, "scrub_slider", "Timeline Scrubber", (s.state.t * 1000.0).to_f32(), ui.kit.SliderSpec { min: 0.0, max: 1000.0, step: 1.0, width: slider_w }, ui.tokens.Theme.Dark, |val| .Seek(val.to_f64() / 1000.0))
         v.text_box("time", "${fixed(s.state.t * dur, 2)}s / ${fixed(dur, 1)}s", .Fixed(96.0), .Fixed(18.0), look.mono)
-        v.button_box("rate", "${js.number(s.state.playback_rate)}×", .Fixed(56.0), .Fixed(32.0), look.button, .CycleRate)
+        icon_button(mut v, look, "rate", "${js.number(s.state.playback_rate)}×", "Playback Rate", .Fixed(56.0), 32.0, look.button, .CycleRate)
     })
 }
 
@@ -730,7 +841,7 @@ priv fn sky_popover(s: Model, mut v: ui.View<Msg>, look: Palette) {
         v.col("sky_panel", ui.Box { w: .Fixed(316.0), gap: 8.0, pad: ui.Insets.all(12.0), style: look.popover }, |mut v| {
             v.row("head", ui.Box { h: .Fixed(28.0), align: .Center }, |mut v| {
                 v.text_box("title", "Sky & Atmosphere", .Fill, .Fixed(18.0), look.title)
-                v.button_box("reset_sky", "Reset", .Fixed(64.0), .Fixed(26.0), look.button, .ResetSky)
+                icon_button(mut v, look, "reset_sky", "Reset", "Reset Sky", .Fixed(64.0), 26.0, look.button, .ResetSky)
             })
             v.row("presets", ui.Box { h: .Fixed(56.0), gap: 4.0 }, |mut v| {
                 for p in sky_presets() {
@@ -738,7 +849,14 @@ priv fn sky_popover(s: Model, mut v: ui.View<Msg>, look: Palette) {
                     v.col("preset_${p.id}", ui.Box { w: .Fixed(34.0), h: .Fixed(56.0), style: if on { look.card_active } else { look.card } }, |mut v| {
                         v.on_click(.SetSkyPreset(p.id.clone()))
                         v.describe(ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 }, "Sky Preset ${p.label}")
-                        v.text_box("short", p.short_label.clone(), .Fill, .Fixed(18.0), look.small)
+                        let sw = swatch_style(mut v, p.swatch_top.clone(), p.swatch_bottom.clone(), 0.0, false)
+                        v.stack("swatch_wrap", ui.Box { w: .Fill, h: .Fixed(32.0) }, |mut v| {
+                            v.rect("swatch", ui.Box { w: .Fill, h: .Fill, style: sw })
+                            v.row("glyph_row", ui.Box { w: .Fill, h: .Fill, justify: .End, align: .End, pad: ui.Insets.all(3.0) }, |mut v| {
+                                v.text_box("glyph", sky_glyph(p.id), .Fixed(12.0), .Fixed(12.0), look.ink)
+                            })
+                        })
+                        v.text_box("short", p.short_label.clone(), .Fill, .Fixed(18.0), if on { look.title } else { look.small })
                     })
                 }
             })
@@ -792,7 +910,7 @@ priv fn more_popover(s: Model, mut v: ui.View<Msg>, look: Palette) {
                     ui.kit.slider(mut v, "fly_speed", "Fly Speed", s.state.fly_speed.to_f32(), ui.kit.SliderSpec { min: 2.0, max: 30.0, step: 0.5, width: 220.0 }, ui.tokens.Theme.Dark, |val| .SetFlySpeed(val.to_f64()))
                 })
                 v.text_box("hint", "Free-fly through objects. Double-tap W to sprint 2×.", .Fill, .Fixed(16.0), look.muted)
-                v.button_box("reset_view", "Reset View", .Fill, .Fixed(30.0), look.button, .ResetStageView)
+                menu_button(mut v, look, "reset_view", "Reset View", "Reset Camera View", .ResetStageView)
             }
             if s.state.domain != "assets" {
                 let on = s.state.looping
@@ -804,13 +922,13 @@ priv fn more_popover(s: Model, mut v: ui.View<Msg>, look: Palette) {
                 })
             }
             if s.state.domain == "dances" {
-                v.button_box("copy_id", "Copy Dance ID", .Fill, .Fixed(30.0), look.button, .CopyActiveId)
-                v.button_box("copy_snippet", "Copy Code Snippet", .Fill, .Fixed(30.0), look.button, .CopySnippet { snippet: .None, label: .None })
+                menu_button(mut v, look, "copy_id", "Copy Dance ID", "Copy Dance ID", .CopyActiveId)
+                menu_button(mut v, look, "copy_snippet", "Copy Code Snippet", "Copy Dance Snippet", .CopySnippet { snippet: .None, label: .None })
             }
             if s.state.domain == "assets" {
-                v.button_box("copy_id", "Copy Asset ID", .Fill, .Fixed(30.0), look.button, .CopyActiveId)
+                menu_button(mut v, look, "copy_id", "Copy Asset ID", "Copy Asset ID", .CopyActiveId)
             }
-            v.button_box("copy_json", "Copy JSON Spec", .Fill, .Fixed(30.0), look.button, .CopyJson)
+            menu_button(mut v, look, "copy_json", "Copy JSON Spec", "Copy JSON", .CopyJson)
         })
     })
 }
