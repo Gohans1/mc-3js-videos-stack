@@ -14,14 +14,14 @@ Limits: one orchestrator (Opus 5.6 medium) and the one issue subagent. RAM is th
 
 **Bloodshot trial stopped (2026-12-27):** the owner dropped the comparison renders; no Bloodshot trial runs. Everyone works normally.
 
-**Order of heavy jobs:** Blood first, one branch at a time: blood-studio, Lite inside Blood Studio (both first since the owner's words of 2026-12-27 on the one app), scripts-sound self-review, shader-tool, scripts-assets, scripts-ops, the rest of scripts-find, clip-catalog, skills/docs, third-party. WebGPU after, or in gaps when Blood waits: golden, gpu-core, light-truth, shader-skill, then the rest.
+**Order of heavy jobs:** Blood first, one branch at a time: blood-studio, Lite inside Blood Studio (both first since the owner's words of 2026-12-27 on the one app), scripts-assets, scripts-ops, the rest of scripts-find, clip-catalog, skills/docs, third-party. WebGPU after, or in gaps when Blood waits: golden, gpu-core, light-truth, shader-skill, then the rest.
 
 ## Still missing (owner's list, 2026-12-27)
 
 Blood:
 - Blood Studio: merged. Owed: the speed numbers, pictures to the owner, its helper programs in Blood.
 - Lite inside Blood Studio: merged. Owed: a faster first start of the native video.
-- Then in this order: shader-tool (under review), scripts-assets, scripts-ops, the rest of scripts-find, clip-catalog, the helper programs of Blood Studio.
+- Then in this order: scripts-assets (under review), scripts-ops, the rest of scripts-find, clip-catalog, the helper programs of Blood Studio.
 - Blood and Bloodshot issues of the friction pages: checked and posted by the one subagent, by the rules in the charter.
 - Skills and docs, third-party notices, then the Minecraft removal (sounds stay), then the pull request: last. Push and pull request wait for the owner.
 
@@ -43,7 +43,7 @@ WebGPU (details on its board): three.js still 0.187.0 on the branch, `light-trut
 | scripts-sound | started 2026-12-26 20:20 on `t3/scripts-sound`, on top of `t3/scripts-find`; common brief `E:/mc-webgpu/scratch/owner/briefs/scripts-common.md`; takes the point tracker and the camera pose fit, see `bloodshot-parts.md`. 2026-12-27: `mc blood check` passed, 17/17 package tests, paired proof same bytes/samples, 11/11 old test files pass; round 1 both seats failed (A 7 blockers incl. 1 Critical, B 6 blockers), all 13 fixed in commits up to 4a0b1f3c; round 2 seat A PASS 0 blockers; seat B round 2 could not run (DeepSeek allowance opens 18:40 UTC) | yes (b2bbc80e) |
 | scripts-ops | started 2026-12-26 20:20 on `t3/scripts-ops`, on top of `t3/scripts-find`; common brief `E:/mc-webgpu/scratch/owner/briefs/scripts-common.md`. 2026-12-27: `mc blood check` passed; 7 package tests pass, others fail partly (need node_modules + real bugs), commit 94a5d7f9; build.sh stopped to yield to Jeff SCP | self-check | - |
 | clip-catalog | must still measure new clips after the Minecraft removal, on a realistic body from `real-actor` | - | - |
-| shader-tool | the shader skill's commands in Blood, its GLSL untouched. Started 2026-12-27 on `t3/port-shader-skill-commands`; the WGSL version (19b31674) belongs to `webgpu-port` | self-check | - |
+| shader-tool | **merged** 2026-12-28 (`t3/port-shader-skill-commands`): the shader skill's commands in Blood, its GLSL untouched. Checked: type check 57 refusals to 0; tests shader 8, films_commands 4, py 25, mc 15, skills 12, 14 old bun tests; paired runs: 68 command lines the same and 4 with a better message on purpose, bundle and check 134 the same, 30 of 30 single-shader pages identical, marsh 404 of 404 seeds the same bytes, bakes within 3.4e-13, 6 scenes with 0 different pixels, looked at. Pairing found three real faults, all fixed (the marsh origin, a doubled angle in `jacobi`, the strides of `bvh`). 4 to 5 times faster. `bake-leaf --nu/--nv` now refuses what is no multiple of 8. Left for scripts-ops: `scripts/setup_optics.ts` still writes the old names in the index | self-check, whole diff | yes |
 | camera-lab interface, server and tools | **no app of its own** (owner, 2026-12-27). Its functions are in the viewer of Blood Studio (framing guides, the shot as JSON, props inside a set, free flight, tools for agents); `sync-assets` and `bake-dances` are Blood; the React page, its server and its start script are removed. The earlier Blood version of the page is kept on `keep/camera-lab-app` | self-check | yes, with blood-studio |
 | studio-films, live-lite (Live Studio Lite inside Blood Studio) | **merged** 2026-12-28 (`t3/studio-films`); plan and record in `studio-films.md`. Lite is gone; `bun run studio:lite` opens Blood Studio on the film. Checked: 1,056 answers of the server and notes files the same as Lite, 0 different; tests of room, app, films, server, desktop, studio_lite, notes, ink, films_commands, ledger and mc pass; phone, light colours and the native window looked at; a note survives a film whose disk is away, a dead server, a locked file, a full browser store and two writers. The full Live Studio was started on a new film and shows it; its audio tests pass, and its failing tests are those that fail in the original. Speed, medians of 7 (Lite, Blood Studio): first frame in a browser just started 812 and 1,098 ms, again 117 and 162 ms, note on the disk 116 and 153 ms, main thread while playing 6 and 14 %, page memory 5.8 and 1.7 MB. **Slower than Lite** in a browser just started, because it first starts the graphics card. In the native window the video shows after 4 to 9 s with a new profile. Not tried by hand in the native window: choosing files, download, answer fields, adding folders, 125 to 150 % scale (all tried on the web) | self-check of the whole diff, 2026-12-27 and 28 | yes |
 | studio-rooms (the full Live Studio inside Blood Studio) | **out of scope** (owner, 2026-12-27) | - | - |
@@ -56,13 +56,16 @@ WebGPU (details on its board): three.js still 0.187.0 on the branch, `light-trut
 Merged: `t3/scripts-find` (d0a01646), `t3/scripts-sound` (b2bbc80e; self-check done 2026-12-28: all of it read again, 21 package tests and 21 old test files pass, 56 outputs of the paired run have the same bytes, the 61 differences are program names in messages and how ffmpeg is called; 33 lint notes on style stay), `t3/blood-studio-visual-overhaul` (2026-12-27).
 
 Solo order, one branch finished before the next:
-- `t3/port-shader-skill-commands` (8 ahead): WIP, check4 queued.
-- `t3/scripts-assets` (23 ahead): build3 finished, `mc blood check` failed (1), needs fix + tests + parity.
+- `t3/scripts-assets`: type check clean, whole diff read; the last paired runs are going.
 - `t3/scripts-ops` (48 ahead): `mc blood check` passed; needs remaining package tests, build.sh, parity.
 - rest of scripts-find (38 ledger rows for other categories), clip-catalog, skills/docs, third-party.
 - `t3/plan-minecraft-removal`: separate branch on top of Blood, done last, no push.
 - `t3/live-studio-spec-tests`: not merged, kept at 4c2f6448; its recordings of Lite serve studio-films.
 - `t3/blood-windows-port-prep`: `blood-issues/` drafts; the branch stays local, the drafts are posted by the rules in the charter.
+
+2026-12-28, after the merges: the old bun tests were run on this branch and on the original. The original fails 7 of the same files (tighten FIX-53, asset heard seconds, deliver loudness, init dry run, new-film ports and copies, reference sidebyside). Of what only failed here, one was a real fault (a child's words were lost when its time was up, so the voice aligner could not say why; fixed in `lib/proc`), five were tests of the old programs (rewritten), two wait for scripts-assets, one for scripts-ops.
+
+Drive E: 2026-12-28, about 9 GB of own builds and temp files deleted, 9.8 to 19 GB free.
 
 A merged branch loses its worktree at once (the branch stays). Below 15 GB free on C: clean up before heavy work.
 
