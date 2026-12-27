@@ -47,8 +47,9 @@ function walks(role: RoleName, from: readonly [number, number], to: readonly [nu
   while (t + lasts < 90) {
     t += lasts;
     at = at === from ? to : from;
-    cues.push({ t: t - 0.05, at: [...at], act });
+    if (t + lasts < 90) cues.push({ t: t - 0.05, at: [...at], act });
   }
+  cues.push({ t, at: [...at], act: "stand" });
   return { role, cues };
 }
 
@@ -58,12 +59,15 @@ function downBridge(role: RoleName, x: number, delay = 0): Extra {
   const cues: NonNullable<Extra["cues"]> = [];
   const order = [0, 1, 2, 3, 2, 1];
   let t = -delay;
+  let end = 0;
   for (let k = 0; t < 90; k++) {
     const i = order[k % order.length]!;
     const next = order[(k + 1) % order.length]!;
     cues.push({ t, at: [...line[i]!], act: "walk", jump: k === 0 });
     t += Math.abs(line[i]![2] - line[next]![2]) / PACE;
+    end = next;
   }
+  cues.push({ t, at: [...line[end]!], act: "stand" });
   return { role, cues };
 }
 
@@ -87,15 +91,18 @@ function carried(role: RoleName, belt: "walk" | "back" | "down" | "up", step: nu
   let t = -((step * STEP.pitch) / STEP.speed);
   let dir = 1;
   let first = true;
+  let lastAt: [number, number, number] = place(0);
   while (t < 90) {
-    for (let i = dir > 0 ? 0 : 1; i <= n; i++) {
+    for (let i = 0; i <= n; i++) {
       const u = dir > 0 ? i / n : 1 - i / n;
-      cues.push({ t: t + (i / n) * lasts, at: place((onward ? u : 1 - u) * length), yaw, act, jump: first });
+      lastAt = place((onward ? u : 1 - u) * length);
+      cues.push({ t: t + (i / n) * lasts, at: lastAt, yaw, act, jump: first });
       first = false;
     }
     t += lasts;
     dir = -dir;
   }
+  cues.push({ t, at: lastAt, act: "stand" });
   return { role, cues };
 }
 
@@ -336,7 +343,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("screenerThree", LANE + 1.86, LEAVE - 2.42, RIGHT, "stand", { pose: handsOn([LANE + 1.3, 1.0, LEAVE - 2.56], [LANE + 1.3, 1.0, LEAVE - 2.28], [-1, -0.35, 0]) }),
     sits("officerTwo", SECURITY.lanes[2] + 1.68, SECURITY.xrayZ - 0.05, RIGHT, TASK),
     stands("officerFive", SECURITY.lanes[2] - 2.5, LEAVE + 0.1, 0.35),
-    walks("passenger5", [SECURITY.lanes[2] - 1.62, 20.4], [SECURITY.lanes[2] - 1.62, 9.6], { speed: 1.1 }),
+    walks("passenger5", [SECURITY.lanes[2] - 1.62, 20.4], [SECURITY.lanes[2] - 1.62, 9.6], { speed: 0.9 }),
     atTheTray("passenger20", 2, ENTRY + 1.45),
     atTheTray("passenger26", 2, ENTRY + 2.95, "#2b3f38"),
     atTheTray("passenger27", 2, LEAVE - 1.35),
@@ -524,5 +531,5 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("towerSupervisor", 0.7, -0.9, RIGHT, "arms"),
   ],
   hilltop: [stands("agentThree", 5.4, 4.6, AWAY + 0.7, "phone", { at: [5.4, 0.07, 4.6] })],
-  house: [walks("handlerOff", [0.9, -10.6], [0.9, -4.9], { speed: 1.1 })],
+  house: [walks("handlerOff", [0.9, -10.6], [0.9, -4.9], { speed: 0.9 })],
 };
