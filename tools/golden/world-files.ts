@@ -83,7 +83,8 @@ async function planned(want: Want): Promise<Item> {
     if (!sky) throw new Error(`Poly Haven has no ${res} .hdr of ${id}`);
     return item(want, "sky", [sky], [`${folder}/${files[0]}`]);
   }
-  if (offer.gltf) {
+  // A texture is offered as a glTF ball too.
+  if (offer.gltf && !folder.includes("/textures/")) {
     const model = offer.gltf[res]?.gltf;
     if (!model) throw new Error(`Poly Haven has no ${res} glTF of ${id}`);
     const all = { [`${id}_${res}.gltf`]: model, ...model.include };
