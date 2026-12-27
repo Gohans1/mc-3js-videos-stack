@@ -120,11 +120,11 @@ packages/blood-studio/server/watch.blood	blood	done
 packages/blood-studio/server/watch_tests.blood	blood	done	
 packages/blood-studio/sound/native/sound.c	keep	done	calls Media Foundation and WASAPI over COM, as host.c does WebView2
 packages/blood-studio/sound/package.blood	blood	done	
-packages/blood-studio/sound/samples/tone.flac	data	todo	
-packages/blood-studio/sound/samples/tone.m4a	data	todo	half a second of a made-up tone, the sample of sound/sound.blood in this kind
-packages/blood-studio/sound/samples/tone.mp3	data	todo	
-packages/blood-studio/sound/samples/tone.ogg	data	todo	
-packages/blood-studio/sound/samples/tone.wav	data	todo	
+packages/blood-studio/sound/samples/tone.flac	data	done	
+packages/blood-studio/sound/samples/tone.m4a	data	done	half a second of a made-up tone, the sample of sound/sound.blood in this kind
+packages/blood-studio/sound/samples/tone.mp3	data	done	
+packages/blood-studio/sound/samples/tone.ogg	data	done	
+packages/blood-studio/sound/samples/tone.wav	data	done	
 packages/blood-studio/sound/sound.blood	blood	done	
 packages/blood-studio/tools/animals.test.ts	blood	todo	
 packages/blood-studio/tools/animals.ts	blood	todo	
@@ -139,67 +139,67 @@ packages/blood-studio/tools/pictures/stage/preset.ts	ts-host	done	Blood Studio's
 packages/blood-studio/tools/pictures/stage/recipe.ts	blood	todo	leave out the minecraft, mob and toon-face recipes
 packages/blood-studio/tools/pictures/stage/request.ts	blood	todo	leave out the minecraft, mob and toon-face recipes
 packages/blood-studio/tools/pictures/stage/server.ts	blood	todo	leave out the Minecraft archives
-packages/blood-studio/tools/pictures/stage/settle.ts	ts-host	todo	settled works on live three.js DefaultLoadingManager
+packages/blood-studio/tools/pictures/stage/settle.ts	ts-host	done	settled works on live three.js DefaultLoadingManager
 packages/blood-studio/tools/pictures/stage/stage.ts	blood	todo	drives Chrome over its debugging protocol and reads the drawn pictures back; no three.js here
-packages/blood-studio/tools/pictures/stage/view.ts	ts-host	todo	opens createViewer of the three.js viewer inside the drawing page
+packages/blood-studio/tools/pictures/stage/view.ts	ts-host	done	opens createViewer of the three.js viewer inside the drawing page
 packages/blood-studio/tools/pictures/still.ts	blood	todo	
 packages/blood-studio/tools/pictures/store.ts	blood	todo	
 packages/blood-studio/tools/pictures/tile.ts	blood	todo	leave out the Minecraft colour
 packages/blood-studio/tools/pictures/turn.ts	blood	todo	
 packages/blood-studio/tools/presets.test.ts	blood	todo	
 packages/blood-studio/tools/presets.ts	blood	todo	
-packages/blood-studio/viewer/assets.d.ts	ts-host	todo	types of the files the viewer imports, read only by the TypeScript compiler
+packages/blood-studio/viewer/assets.d.ts	ts-host	done	types of the files the viewer imports, read only by the TypeScript compiler
 packages/blood-studio/viewer/build.ts	blood	todo	starts the Bun bundler on src/blood-viewer.ts; naming, copying and the size report are Blood
 packages/blood-studio/viewer/decoders.ts	blood	todo	copies the Draco and Basis decoder files out of three
-packages/blood-studio/viewer/fixture/harness.html	ts-host	todo	the page that tests load the three.js viewer in
+packages/blood-studio/viewer/fixture/harness.html	ts-host	done	the page that tests load the three.js viewer in
 packages/blood-studio/viewer/fixture/server.ts	blood	todo	
-packages/blood-studio/viewer/src/blood-viewer.ts	ts-host	todo	createViewer, connectWebView: called in the page by blood-studio/tools/pictures/stage/view.ts, on its document
-packages/blood-studio/viewer/src/clock.ts	ts-host	todo	Clock: called in the page by blood-studio/viewer/src/kinds/character.ts, blood-studio/viewer/src/kinds/shader.ts and 1 more
+packages/blood-studio/viewer/src/blood-viewer.ts	ts-host	done	createViewer, connectWebView: called in the page by blood-studio/tools/pictures/stage/view.ts, on its document
+packages/blood-studio/viewer/src/clock.ts	ts-host	done	Clock: called in the page by blood-studio/viewer/src/kinds/character.ts, blood-studio/viewer/src/kinds/shader.ts and 1 more
 packages/blood-studio/viewer/src/contact-shadow.ts	picture	done	
 packages/blood-studio/viewer/src/dispose.ts	picture	done	
-packages/blood-studio/viewer/src/files.ts	ts-host	todo	fileUrl, fetchBytes: called in the page by gltf.ts, blood-studio/viewer/src/kinds/common.ts and 1 more; Blood half for blood-studio/viewer/src/kinds/media.ts
-packages/blood-studio/viewer/src/follower.ts	ts-host	todo	Follower builds three.js Box3, Vector3
-packages/blood-studio/viewer/src/framing.ts	ts-host	todo	fitDistance builds three.js Vector3
+packages/blood-studio/viewer/src/files.ts	ts-host	done	fileUrl, fetchBytes: called in the page by gltf.ts, blood-studio/viewer/src/kinds/common.ts and 1 more; Blood half for blood-studio/viewer/src/kinds/media.ts
+packages/blood-studio/viewer/src/follower.ts	ts-host	done	Follower builds three.js Box3, Vector3
+packages/blood-studio/viewer/src/framing.ts	ts-host	done	fitDistance builds three.js Vector3
 packages/blood-studio/viewer/src/gltf.ts	ts-host	done	Blood Studio's own preview scene, changed on purpose for its look: reads a glb with the three.js GLTFLoader
 packages/blood-studio/viewer/src/kinds/camera.ts	ts-host	done	Blood Studio's own preview scene, changed on purpose for its look: runs camera-lab's CameraLabEngine, three.js, in the page
-packages/blood-studio/viewer/src/kinds/character.ts	ts-host	todo	relaxArms, open build three.js Vector3, Quaternion, AnimationMixer and 1 more
-packages/blood-studio/viewer/src/kinds/common.ts	ts-host	todo	requireStage, download, angleChoices and 8 more build three.js Box3, Vector3
-packages/blood-studio/viewer/src/kinds/finder.ts	ts-host	todo	guides and tap focus drawn over the three.js camera view
-packages/blood-studio/viewer/src/kinds/hdri.ts	ts-host	todo	open builds three.js HDRLoader, DataTexture, Group and 5 more
-packages/blood-studio/viewer/src/kinds/media.ts	ts-host	todo	open: called in the page by blood-studio/viewer/src/registry.ts, on its document; Blood half for blood-studio/viewer/src/registry.ts
-packages/blood-studio/viewer/src/kinds/model.ts	ts-host	todo	open builds three.js Vector3, AnimationMixer
+packages/blood-studio/viewer/src/kinds/character.ts	ts-host	done	relaxArms, open build three.js Vector3, Quaternion, AnimationMixer and 1 more
+packages/blood-studio/viewer/src/kinds/common.ts	ts-host	done	requireStage, download, angleChoices and 8 more build three.js Box3, Vector3
+packages/blood-studio/viewer/src/kinds/finder.ts	ts-host	done	guides and tap focus drawn over the three.js camera view
+packages/blood-studio/viewer/src/kinds/hdri.ts	ts-host	done	open builds three.js HDRLoader, DataTexture, Group and 5 more
+packages/blood-studio/viewer/src/kinds/media.ts	ts-host	done	open: called in the page by blood-studio/viewer/src/registry.ts, on its document; Blood half for blood-studio/viewer/src/registry.ts
+packages/blood-studio/viewer/src/kinds/model.ts	ts-host	done	open builds three.js Vector3, AnimationMixer
 packages/blood-studio/viewer/src/kinds/part-samples.ts	ts-host	done	Blood Studio's own preview scene, changed on purpose for its look: builds the three.js scenes parts are shown in
 packages/blood-studio/viewer/src/kinds/part.ts	ts-host	done	Blood Studio's own preview scene, changed on purpose for its look: puts a three.js object of film-props on the stage
-packages/blood-studio/viewer/src/kinds/plain.ts	ts-host	todo	download, still: called in the page by kinds/media.ts, kinds/common.ts and shader.ts
-packages/blood-studio/viewer/src/kinds/prop.ts	ts-host	todo	open builds three.js Vector3, Box3
+packages/blood-studio/viewer/src/kinds/plain.ts	ts-host	done	download, still: called in the page by kinds/media.ts, kinds/common.ts and shader.ts
+packages/blood-studio/viewer/src/kinds/prop.ts	ts-host	done	open builds three.js Vector3, Box3
 packages/blood-studio/viewer/src/kinds/shader.ts	ts-host	done	Blood Studio's own preview scene, changed on purpose for its look: compiles GLSL in the page's WebGL context
-packages/blood-studio/viewer/src/kinds/texture.ts	ts-host	todo	open builds three.js SphereGeometry, BoxGeometry, PlaneGeometry and 5 more
-packages/blood-studio/viewer/src/look.ts	ts-host	todo	the colours of app/flexoki.blood for the viewer's page, which loads no Blood
-packages/blood-studio/viewer/src/messages.ts	ts-host	todo	parseCommand: called in the page by blood-viewer.ts
-packages/blood-studio/viewer/src/motion.ts	ts-host	todo	loadMotion works on live three.js AnimationClip, Object3D
-packages/blood-studio/viewer/src/registry.ts	ts-host	todo	KINDS: called in the page by blood-viewer.ts; Blood half for blood-studio/tools/pictures/plan.ts
-packages/blood-studio/viewer/src/session.ts	ts-host	todo	ViewerError, createSession: called in the page by blood-studio/viewer/src/kinds/texture.ts, blood-viewer.ts and 11 more; Blood half for files.ts and 1 more
+packages/blood-studio/viewer/src/kinds/texture.ts	ts-host	done	open builds three.js SphereGeometry, BoxGeometry, PlaneGeometry and 5 more
+packages/blood-studio/viewer/src/look.ts	ts-host	done	the colours of app/flexoki.blood for the viewer's page, which loads no Blood
+packages/blood-studio/viewer/src/messages.ts	ts-host	done	parseCommand: called in the page by blood-viewer.ts
+packages/blood-studio/viewer/src/motion.ts	ts-host	done	loadMotion works on live three.js AnimationClip, Object3D
+packages/blood-studio/viewer/src/registry.ts	ts-host	done	KINDS: called in the page by blood-viewer.ts; Blood half for blood-studio/tools/pictures/plan.ts
+packages/blood-studio/viewer/src/session.ts	ts-host	done	ViewerError, createSession: called in the page by blood-studio/viewer/src/kinds/texture.ts, blood-viewer.ts and 11 more; Blood half for files.ts and 1 more
 packages/blood-studio/viewer/src/stage.ts	ts-host	done	Blood Studio's own preview scene, changed on purpose for its look: the three.js renderer, light and OrbitControls of the viewer
-packages/blood-studio/viewer/src/surroundings.ts	ts-host	todo	sky, sun and flight set on the three.js scene of an item
-packages/blood-studio/viewer/src/toolbar.ts	ts-host	todo	createToolbar: called in the page by blood-viewer.ts, on its document
-packages/blood-studio/viewer/src/transport.ts	ts-host	todo	createTransport: called in the page by blood-viewer.ts, on its document
-packages/blood-studio/viewer/test/follower.test.ts	ts-host	todo	tests Follower of blood-studio/viewer/src/follower.ts, by import
+packages/blood-studio/viewer/src/surroundings.ts	ts-host	done	sky, sun and flight set on the three.js scene of an item
+packages/blood-studio/viewer/src/toolbar.ts	ts-host	done	createToolbar: called in the page by blood-viewer.ts, on its document
+packages/blood-studio/viewer/src/transport.ts	ts-host	done	createTransport: called in the page by blood-viewer.ts, on its document
+packages/blood-studio/viewer/test/follower.test.ts	ts-host	done	tests Follower of blood-studio/viewer/src/follower.ts, by import
 packages/blood-studio/viewer/test/logic.test.ts	ts-host	todo	tests Clock of blood-studio/viewer/src/clock.ts; fetchBytes, fileUrl of blood-studio/viewer/src/files.ts; fitDistance of blood-studio/viewer/src/framing.ts and 2 more modules, by import; leave out the Minecraft case
-packages/blood-studio/viewer/test/look.test.ts	ts-host	todo	tests LOOK of viewer/src/look.ts against app/flexoki.blood
-packages/blood-studio/viewer/test/page.test.ts	ts-host	todo	tests what web/index.html and the viewer's imports load, by reading them
-packages/blood-studio/viewer/test/session.test.ts	ts-host	todo	tests createSession, Kind, Surfaces and 2 more of blood-studio/viewer/src/session.ts; the Blood half gets the same cases
+packages/blood-studio/viewer/test/look.test.ts	ts-host	done	tests LOOK of viewer/src/look.ts against app/flexoki.blood
+packages/blood-studio/viewer/test/page.test.ts	ts-host	done	tests what web/index.html and the viewer's imports load, by reading them
+packages/blood-studio/viewer/test/session.test.ts	ts-host	done	tests createSession, Kind, Surfaces and 2 more of blood-studio/viewer/src/session.ts; the Blood half gets the same cases
 packages/blood-studio/viewer/tsconfig.check.json	data	done	
 packages/blood-studio/viewer/tsconfig.json	data	done	
-packages/blood-studio/viewer/viewer.html	ts-host	todo	the page that loads blood-viewer.js, the three.js viewer, on its own
+packages/blood-studio/viewer/viewer.html	ts-host	done	the page that loads blood-viewer.js, the three.js viewer, on its own
 packages/blood-studio/web/THIRD_PARTY_NOTICES.txt	docs	done	
-packages/blood-studio/web/agent.js	keep	todo	tools of the page for agents: awaits fetch and hands them to document.modelContext, which WebAssembly cannot reach itself
-packages/blood-studio/web/agent.test.js	ts-host	todo	tests web/agent.js; bun runs it
+packages/blood-studio/web/agent.js	keep	done	tools of the page for agents: awaits fetch and hands them to document.modelContext, which WebAssembly cannot reach itself
+packages/blood-studio/web/agent.test.js	ts-host	done	tests web/agent.js; bun runs it
 packages/blood-studio/web/alive.js	keep	done	timers, fetch and localStorage of the page for blood/lib/alive; WebAssembly cannot reach the page itself
 packages/blood-studio/web/alive.test.js	ts-host	done	tests the order in which web/alive.js starts; bun runs it
-packages/blood-studio/web/app.webmanifest	data	todo	
+packages/blood-studio/web/app.webmanifest	data	done	
 packages/blood-studio/web/boot.js	keep	done	starts the WebAssembly program in the page and passes search results and pictures to it; WebAssembly cannot reach the page itself
 packages/blood-studio/web/host.patch	data	done	a patch git applies to the JavaScript host files of the ui.web package
-packages/blood-studio/web/icon.svg	data	todo	
+packages/blood-studio/web/icon.svg	data	done	
 packages/blood-studio/web/index.html	keep	done	the page with the canvases that the WebAssembly program draws on; a browser starts from HTML
 packages/blood-studio/web/input.js	keep	done	turns touch events into scroll with momentum; the web host of pkg/ui has no touch momentum
 packages/blood-studio/web/pictures.js	keep	done	a pool of img elements over the canvas; the web host of pkg/ui has no hook for page elements

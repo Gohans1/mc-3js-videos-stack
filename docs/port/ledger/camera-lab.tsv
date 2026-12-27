@@ -5,7 +5,7 @@ packages/camera-lab/blood/cmd/main.blood	blood	done
 packages/camera-lab/blood/cmd/manifest.blood	blood	done	
 packages/camera-lab/blood/cmd/package.blood	blood	done	
 packages/camera-lab/blood/cmd/sync_assets.blood	blood	done	
-packages/camera-lab/package.json	data	todo	depends on React for a page that goes to Blood
+packages/camera-lab/package.json	data	done	depends on React for a page that goes to Blood
 packages/camera-lab/public/assets.json	data	done	
 packages/camera-lab/public/dances.json	data	done	
 packages/camera-lab/public/dances/best-mates.bin	data	done	
@@ -204,8 +204,8 @@ packages/camera-lab/public/thumbs/dances/renegade.webp	data	done
 packages/camera-lab/public/thumbs/dances/scenario.webp	data	done	
 packages/camera-lab/public/thumbs/dances/smooth-moves.webp	data	done	
 packages/camera-lab/public/thumbs/dances/take-the-l.webp	data	done	
-packages/camera-lab/scripts/sample-assets.ts	ts-host	todo	imports film-props and film-worlds, which are three.js in TypeScript, and prints their catalogue for sync-assets
-packages/camera-lab/scripts/sample-dances.ts	ts-host	todo	samples three.js animation clips of real-actor and prints them for bake-dances
+packages/camera-lab/scripts/sample-assets.ts	ts-host	done	imports film-props and film-worlds, which are three.js in TypeScript, and prints their catalogue for sync-assets
+packages/camera-lab/scripts/sample-dances.ts	ts-host	done	samples three.js animation clips of real-actor and prints them for bake-dances
 packages/camera-lab/src/assets/AssetsStageController.ts	picture	done	
 packages/camera-lab/src/assets/assets-streaming.test.ts	picture	done	
 packages/camera-lab/src/assets/assets.test.ts	picture	done	
@@ -217,7 +217,7 @@ packages/camera-lab/src/dances/DanceMannequin.ts	picture	done
 packages/camera-lab/src/dances/DancesStageController.ts	picture	done	
 packages/camera-lab/src/dances/catalog.generated.ts	picture	done	DEFAULT_DANCE_ID, DANCE_CATALOG, DANCE_BY_ID: called in the page by clipLoader.ts, DancesStageController.ts; Blood half for camera-lab/src/App.tsx, camera-lab/scripts/render-thumbs.ts and 3 more
 packages/camera-lab/src/dances/clipLoader.ts	picture	done	
-packages/camera-lab/src/dances/dances.test.ts	ts-host	todo	tests DanceMannequin of DanceMannequin.ts; DancesStageController of DancesStageController.ts; DANCE_BY_ID, DANCE_CATALOG, DEFAULT_DANCE_ID of catalog.generated.ts and 2 more modules, by import; imports domains/registry.ts, which goes to Blood
+packages/camera-lab/src/dances/dances.test.ts	ts-host	done	tests DanceMannequin of DanceMannequin.ts; DancesStageController of DancesStageController.ts; DANCE_BY_ID, DANCE_CATALOG, DEFAULT_DANCE_ID of catalog.generated.ts and 2 more modules, by import; imports domains/registry.ts, which goes to Blood
 packages/camera-lab/src/dances/skeletonSpec.ts	picture	done	DNC1_MAGIC, DNC1_VERSION, DNC1_HEADER_BYTES and 4 more build three.js Group, Bone; camera-lab/scripts/bake-dances.ts goes to Blood and needs DANCE_BONE_NAMES, DNC1_HEADER_BYTES, DNC1_MAGIC and 2 more
 packages/camera-lab/src/domains/types.ts	picture	done	
 packages/camera-lab/src/engine/CameraLabEngine.ts	picture	done	
@@ -230,7 +230,7 @@ packages/camera-lab/src/engine/postfx.ts	picture	done
 packages/camera-lab/src/engine/skyRig.test.ts	picture	done	
 packages/camera-lab/src/engine/skyRig.ts	picture	done	
 packages/camera-lab/src/engine/soundstage.ts	picture	done	
-packages/camera-lab/src/engine/stageFlight.test.ts	ts-host	todo	tests attachStageMouseLook, clampFlySpeed, createStageFlight and 4 more of stageFlight.ts; PRESET_BY_ID, resolveParams of camera-lab/src/presets.ts; CameraLabState, DEFAULT_ASSET_ANGLE, DEFAULT_ASSET_ID and 5 more of camera-lab/src/types.ts, by import; names App.tsx, which goes to Blood
+packages/camera-lab/src/engine/stageFlight.test.ts	ts-host	done	tests attachStageMouseLook, clampFlySpeed, createStageFlight and 4 more of stageFlight.ts; PRESET_BY_ID, resolveParams of camera-lab/src/presets.ts; CameraLabState, DEFAULT_ASSET_ANGLE, DEFAULT_ASSET_ID and 5 more of camera-lab/src/types.ts, by import; names App.tsx, which goes to Blood
 packages/camera-lab/src/engine/stageFlight.ts	picture	done	STAGE_FOV, FLY_SPEED, clampFlySpeed and 12 more build three.js Vector3, Spherical; camera-lab/src/ui/TopBarMoreMenu.tsx goes to Blood and needs FLY_SPEED, prefersTouchOrbit, loadFlySpeed and 1 more
 packages/camera-lab/src/presets.test.ts	picture	done	
 packages/camera-lab/src/presets.ts	picture	done	STAGE_ZONES, CATEGORIES, PARAM_DEFS and 8 more: called in the page by camera-lab/src/engine/director.ts, camera-lab/src/engine/engineMath.ts and 3 more; Blood half for camera-lab/src/ui/TopBar.tsx, App.tsx and 9 more
