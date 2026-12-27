@@ -2,9 +2,21 @@
 
 Whoever works on this port reads this whole file first. The owner's words outrank it.
 
-**Owner's order, 2026-12-27 14:47 — solo mode:** one orchestrator alone owns the whole 3js project (Blood + WebGPU). No subagents, delegates, new threads or reviewers of any kind; the orchestrator does the work and checks it itself. Before each merge it reads the whole diff of the branch as a stranger, runs check, lint and tests, compares the results with the original and tries the real program; it writes briefly what it checked, the numbers, and what it could not check. Nothing is written as done before it was run.
+**Owner's order, 2026-12-27 14:47 — solo mode:** one orchestrator alone owns the whole 3js project (Blood + WebGPU). No delegates, new threads or reviewers; the orchestrator does the work and checks it itself. The one exception is a single subagent (Opus 5.6, medium) that only turns faults of Blood and Bloodshot into issue drafts, see "Blood friction". Before each merge it reads the whole diff of the branch as a stranger, runs check, lint and tests, compares the results with the original and tries the real program; it writes briefly what it checked, the numbers, and what it could not check. Nothing is written as done before it was run.
 
 **Owner's decision on Live Studio, 2026-12-27, after that order:** "everything in 3js is still Blood + WebGPU (WGSL); Live Studio is not needed, leave it as it is; Live Studio Lite is merged into Blood Studio". So the full Live Studio is **not ported**: it stays JavaScript, unchanged, and must keep working (`live-render`, `live-server`, `live-ui`, `live-checks`, `live-studio-spec` and `studio-rooms` are out of scope, their files are `keep`; what was made for them stays on its branch and is not merged). Live Studio Lite is ported into Blood Studio right after blood-studio (`live-lite`, `studio-films`). It shares code with Live Studio: nothing done for Lite may break Live Studio.
+
+## What the owner fears
+
+Read before each decision.
+
+- **WebGPU looks worse, does less or breaks more than WebGL.** Light and shadow come first; the bar is as good as or better than the films on youtube.com/@gohans3d, 93 to 98% the same or better. Without pictures side by side nobody may say it passes.
+- **Blood changes the finished film.** It must not, at all. Two branches, two pull requests, and Blood stays easy to merge.
+- **Notes are lost when the app is dead.** Writing is blocked at once when the server is gone.
+- **The app gets heavy.** Load only what is used; open fast.
+- **Locked in to three.js.** Formulas in WGSL first; TSL is only a thin joint.
+- **Jeff or this computer suffers.** Never touch Jeff's work, never slow the machine.
+- **Something is forgotten.** No corner left out. AI first, easy to maintain.
 
 ## Goal
 
@@ -138,11 +150,11 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 
 ## Blood friction
 
-Write each problem, missing feature or confusing message you hit to `docs/port/friction/<category>.md` when it happens: the command, minimal code, full output and what you did instead. The issue writer turns these into files in `blood-issues/`. By order of the owner (2026-12-27) checked faults of Blood and Bloodshot stay LOCAL in `blood-issues/` and wait for the owner's approval; nothing is posted to GitHub. Security problems are never filed in public.
+Write each problem, missing feature or confusing message you hit to `docs/port/friction/<category>.md` when it happens: the command, minimal code, full output and what you did instead. After each finished category the one issue subagent reads that file, the code and the diff and decides what deserves an issue. It is reused, called only when there is a real problem, does nothing else and opens no agent of its own. Its rules, from the owner: read all issues, pull requests, docs, rules and the roadmap of the Blood repository first; reproduce on the newest version; no duplicates, nothing wrong, nothing superfluous; generous but reasonable, so the maintainer is glad of it; one `.md` per issue in `blood-issues/`, with credit; read again as a stranger until it passes. After approval issues are posted as Gohans1 through `as-gohans.sh` only. By order of the owner (2026-12-27) checked faults of Blood and Bloodshot stay LOCAL in `blood-issues/` and wait for the owner's approval; nothing is posted to GitHub. Security problems are never filed in public.
 
 ## Review (solo mode, owner's order 2026-12-27 14:47)
 
-There are no reviewers and no subagents. Before each merge the orchestrator checks the branch itself:
+There are no reviewers. Before each merge the orchestrator checks the branch itself:
 
 - Reads the whole diff of the branch as a stranger, against the frozen original.
 - Runs check, lint and tests; compares the results with the original; tries the real program (open the picture, drive the UI).
