@@ -35,7 +35,7 @@ export const [AWAY, LEFT, RIGHT] = [Math.PI, Math.PI / 2, -Math.PI / 2];
 const CLIP_SEAT = 0.47;
 export const sits = (role: RoleName, x: number, z: number, yaw: Yaw, seat: number, act: Act = "sit"): Extra => ({ role, at: [x, seat - CLIP_SEAT, z], yaw, act });
 export const stands = (role: RoleName, x: number, z: number, yaw: Yaw, act: Act = "stand", more: Partial<Extra> = {}): Extra => ({ role, at: [x, z], yaw, act, ...more });
-const PACE = 1.15;
+const PACE = 0.9;
 function walks(role: RoleName, from: readonly [number, number], to: readonly [number, number], opts: { act?: Act; speed?: number; delay?: number } = {}): Extra {
   const far = Math.hypot(to[0] - from[0], to[1] - from[1]);
   const lasts = far / (opts.speed ?? PACE);

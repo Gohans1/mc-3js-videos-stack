@@ -91,6 +91,43 @@ Each shot in `src/timeline/shots.json` has an `area`; `src/world.ts` loads the a
 
 Good first cameras for each area are in `views.json` beside this file, as `name:camera x,y,z,target x,y,z,lens degrees`; `name@22.8` is a view worth its moment, in seconds (the airliner touching down). What each thing follows, with its measures, is in `NOTES.md`.
 
+## What an area costs
+
+Measured with `lab/memory.ts` on the software renderer (1920x1080, with its people): seconds to load, megabytes on the graphics card, and megabytes still held after the area is put away. The picture chain itself takes 232 MB. Shared cast and textures are counted in every area that uses them, so the column adds up to more than the pack on disk.
+
+| area | load (s) | VRAM (MB) | kept (MB) |
+| --- | --- | --- | --- |
+| apron | 17.8 | 2009 | 78 |
+| arrivals | 10.5 | 1544 | 0 |
+| baggage | 17.2 | 1339 | 0 |
+| bridge | 12 | 1522 | 0 |
+| bunk | 2.5 | 261 | 0 |
+| cabin | 14.2 | 1292 | 0 |
+| cargo | 18.6 | 1567 | 89 |
+| checkin | 17.4 | 2107 | 14 |
+| coast | 7.4 | 1556 | 0 |
+| cockpit | 6.5 | 1010 | 43 |
+| concourse | 22.7 | 2563 | 28 |
+| control | 3.6 | 501 | 0 |
+| den | 5.6 | 1181 | 0 |
+| hangar | 9.9 | 1620 | 27 |
+| hilltop | 5.7 | 1078 | 36 |
+| hold | 10.7 | 1837 | 27 |
+| house | 58.5 | 1156 | 7 |
+| interview | 4.8 | 676 | 0 |
+| kerb | 11.8 | 1929 | 28 |
+| lavatory | 3.1 | 332 | 0 |
+| lounge | 21.2 | 2681 | 28 |
+| office | 3.8 | 1166 | 0 |
+| passport | 9.9 | 1056 | 0 |
+| reclaim | 21.3 | 1000 | 0 |
+| restroom | 3.5 | 403 | 0 |
+| runway | 11.2 | 1857 | 72 |
+| security | 14.5 | 1319 | 0 |
+| simulator | 5.2 | 902 | 0 |
+| staffroom | 6.2 | 510 | 0 |
+| tower | 30.8 | 2094 | 94 |
+
 ## People
 
 `people.ts` lists the cast in `ROLES`: ground crew, check-in, security, police, customs, crew, agents, tower, medics, firefighters, thirty passengers, two children, the thieving `handler` and the `hijacker`. Your own cast, in place of or beside the area's people:

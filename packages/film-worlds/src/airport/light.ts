@@ -111,7 +111,7 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
       if (skyLit(o)) {
         if (outside) {
           m.envMap = outside;
-          m.envMapIntensity = 1;
+          m.envMapIntensity = area.outside[area.daylight]?.sky?.strength ?? 1;
           m.needsUpdate = true;
         }
         continue;

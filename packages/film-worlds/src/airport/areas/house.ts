@@ -51,7 +51,7 @@ export async function houseFront(renderer: THREE.WebGLRenderer, opts: BuildOptio
   fences(k);
   yard(k);
   lampPost(k);
-  await planting(stage);
+  await planting(stage, opts);
   for (const [kind, colour, x, z, ry] of PARKED) stage.put(await car(kind, colour), [x, z > STREET.kerb || z < STREET.far ? 0.02 : -0.12, z], ry, "Parked car");
   return stage.finish(renderer, HOUSE_SPEC, opts);
 }
@@ -150,7 +150,7 @@ export function lampPost(k: Kit) {
 
 const POTS = [2.3, 2.85, 3.4] as const;
 
-export async function planting(stage: Stage) {
+export async function planting(stage: Stage, opts: BuildOptions = {}) {
   for (const [i, x] of POTS.entries()) stage.put(await model("shrub", 0.42 + (i % 2) * 0.08), [x, 0.53, -1.55], i * 2.1);
   const trees = [[8.4, 9.5, -6.3, 0.4], [-9.5, 8, -5.6, 2.1], [-6, 12, 15, 3.3], [9, 13, 17, 5.2], [24, 10, -6.5, 1.2], [-27, 11, -5.8, 4.1], [-4, 11, -31, 2.7], [15, 10, -21.5, 0.9], [53, 13, -5.6, 3.9], [68.6, 12, -20.5, 0.2], [-54, 13, -5.8, 2.4], [-69, 12, -5, 5.6], [36, 14, 14, 1.7], [-22, 14, 18, 4.9]] as const;
   for (const [x, h, z, ry] of trees) {
@@ -166,6 +166,7 @@ export async function planting(stage: Stage) {
     stage.add(bush);
   }
   const { kerb, drive } = STREET;
+  const night = opts.daylight === "night";
   lawn(stage, {
     nearCount: 70000,
     farCount: 50000,
@@ -175,8 +176,9 @@ export async function planting(stage: Stage) {
     bladeWidth: 0.011,
     bladeHeight: 0.075,
     heightVariance: 0.5,
-    baseColor: "#2f3b17",
-    tipColor: "#7d8d45",
+    baseColor: night ? "#24261a" : "#2f3b17",
+    tipColor: night ? "#4a452c" : "#7d8d45",
+    translucency: night ? 0.05 : 0.55,
     windStrength: 0.05,
     maskAt: (x, z) => {
       const onDrive = x > drive[0] - 0.05 && x < drive[1] + 0.05;
