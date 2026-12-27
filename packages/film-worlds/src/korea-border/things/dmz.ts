@@ -313,16 +313,16 @@ export function rokPost(k: Kit, x: number, z: number, ry = 0, o: { height?: numb
     }
     for (const s of [-0.22, 0.22]) k.box("steel#6f7678", 0.04, h - 0.4, 0.04, 1.52 + s, 0.4, 1.2, { bevel: 0.002 });
     for (let y = 0.62; y < h - 0.3; y += 0.34) k.box("steel#6f7678", 0.46, 0.03, 0.03, 1.52, y, 1.2, { bevel: 0.002 });
-    k.cyl("steel#5d6467", 0.07, 0.5, -0.9, h + 0.8, 0.7, { sides: 10 });
+    k.cyl("steel#5d6467", 0.07, 0.5, -0.9, h + 0.7, 0.7, { sides: 10 });
     k.cyl("steel#4d5457", 0.2, 0.34, -0.9, h + 1.3, 0.7, { axis: "z", sides: 16 });
     k.cyl("glow4#fff1c9", 0.17, 0.03, -0.9, h + 1.3, 0.88, { axis: "z", sides: 16 });
-    k.cyl("steel#5d6467", 0.018, 2.6, 0.9, h + 0.8, -0.9, { sides: 6 });
-    k.box("steel#5d6467", 0.7, 0.025, 0.025, 0.9, h + 3.3, -0.9, { bevel: 0.002 });
-    k.box("steel#5d6467", 0.025, 0.025, 0.7, 0.9, h + 3.3, -0.9, { bevel: 0.002 });
+    k.cyl("steel#5d6467", 0.018, 2.6, 0.9, h + 0.7, 0.9, { sides: 6 });
+    k.box("steel#5d6467", 0.7, 0.025, 0.025, 0.9, h + 3.3, 0.9, { bevel: 0.002 });
+    k.box("steel#5d6467", 0.025, 0.025, 0.7, 0.9, h + 3.3, 0.9, { bevel: 0.002 });
     k.print("print_drawn_dmz_rok_post", 1.3, 0.38, 0, h - 1.25, 1.07);
     k.box("paint#3f5a45", 1.38, 0.44, 0.03, 0, h - 1.47, 1.05, { bevel: 0.006 });
-    for (let i = 0; i < 4; i++) k.box("sandbag#9b8c6d", 0.56, 0.2, 0.36, -1.6 + i * 0.56, 0.35, 2.05, { bevel: 0.06, ry: (i % 2) * 0.06 });
-    for (let i = 0; i < 3; i++) k.box("sandbag#9b8c6d", 0.56, 0.2, 0.36, -1.32 + i * 0.56, 0.55, 2.05, { bevel: 0.06, ry: (i % 2) * 0.06 });
+    for (let i = 0; i < 4; i++) k.box("sandbag#9b8c6d", 0.56, 0.2, 0.36, -1.6 + i * 0.56, 0.35, 1.9, { bevel: 0.06, ry: (i % 2) * 0.06 });
+    for (let i = 0; i < 3; i++) k.box("sandbag#9b8c6d", 0.56, 0.2, 0.36, -1.32 + i * 0.56, 0.55, 1.9, { bevel: 0.06, ry: (i % 2) * 0.06 });
   });
 }
 

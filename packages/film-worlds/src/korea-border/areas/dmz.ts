@@ -120,6 +120,7 @@ function grass(stage: Stage) {
     maskAt: (x, z) => {
       if (z <= 22.3) return 0;
       if (Math.abs(x + 24) < 1.7 && Math.abs(z - 23.8) < 1.5) return 0;
+      for (const px of [-92, -34, 30, 70]) if (Math.abs(x - px) < 2.2 && Math.abs(z - 25.4) < 2.2) return 0;
       return 0.95;
     },
   });
@@ -181,7 +182,7 @@ function markers(k: Stage["kit"]) {
 function posts(k: Stage["kit"]) {
   rokPost(k, -34, 25.4, 0.25, { height: 7.4 });
   rokPost(k, 30, 25.5, -0.2, { height: 7.0 });
-  rokPost(k, 74, 25.4, 0.1, { height: 6.6 });
+  rokPost(k, 70, 25.4, 0.1, { height: 6.6 });
   rokPost(k, -92, 25.4, 0.15, { height: 6.4 });
   kpaPost(k, 14, -25.5, 0.12, { height: 7.6 });
   kpaPost(k, -30, -34, -0.15, { height: 7.0 });
@@ -221,14 +222,14 @@ function obstacles(k: Stage["kit"]) {
     [19.5, 15.5, 0.5, 0.95], [21.1, 15.6, 0.2, 1.0],
   ];
   for (const [x, z, ry, s] of row) antiTankBlock(k, x, z, ry, s);
-  jerseyBarrier(k, -30.8, 22.3, 0.18);
-  jerseyBarrier(k, -28.4, 22.4, 0.12);
-  jerseyBarrier(k, 26.9, 22.4, -0.15);
-  jerseyBarrier(k, 33.1, 22.4, -0.1);
+  jerseyBarrier(k, -30.8, 22.6, 0.18);
+  jerseyBarrier(k, -28.4, 22.6, 0.12);
+  jerseyBarrier(k, 26.9, 22.6, -0.15);
+  jerseyBarrier(k, 33.1, 22.6, -0.1);
 }
 
 function poles(k: Stage["kit"]) {
-  const southX = [-105, -75, -45, -15, 15, 45, 75, 105];
+  const southX = [-105, -75, -45, -15, 15, 38, 75, 105];
   const southZ = 23.6;
   const southH = 9.2;
   for (const x of southX) woodenPole(k, x, southZ, southH, 0.01, 0);
@@ -282,7 +283,7 @@ function planting(k: Stage["kit"]) {
   const trees: [number, number, number][] = [
     [-112, 40, 9.5], [-88, 52, 11], [-64, 38, 8.5], [-52, 62, 12], [-30, 48, 9], [-18, 70, 11.5], [4, 58, 10],
     [22, 42, 8.5], [38, 64, 12], [58, 44, 9.5], [76, 56, 11], [98, 40, 9], [116, 58, 12], [-104, 72, 12.5],
-    [-124, 12, 8.5], [-112, -6, 9.5], [122, 8, 9], [114, -10, 8.5], [-132, 30, 10], [134, 34, 10.5],
+    [-124, 12, 8.5], [-124, -6, 9.5], [122, 8, 9], [126, -10, 8.5], [-132, 30, 10], [134, 34, 10.5],
   ];
   for (const [i, [x, z, h]] of trees.entries()) broadleaf(k, x, z, h, 800 + i);
 }
