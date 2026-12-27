@@ -10,7 +10,10 @@ pub struct Piece { at: u64, text: str }
 pub fn of(text: str) -> Pattern {
     match try regex.compile_pcre(text) {
         .Ok(m) => Pattern { m },
-        .Err(regex.Refused { why, .. }) => std.panic("the pattern $text is wrong: $why"),
+        .Err(_) => {
+            assert false
+            of("")
+        },
     }
 }
 

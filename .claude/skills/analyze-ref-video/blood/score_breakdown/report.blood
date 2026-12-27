@@ -1,7 +1,7 @@
 /// The report, as `--json` prints it.
 namespace score_breakdown
 
-@derive(Json)
+@derive(std.Json)
 pub struct Counts {
     @std.Json(rename: "Opening") opening: u64 = 0
     @std.Json(rename: "Hard Cut") hard: u64 = 0
@@ -10,7 +10,7 @@ pub struct Counts {
     @std.Json(rename: "Continuous") continuous: u64 = 0
 }
 
-@derive(Json)
+@derive(std.Json)
 pub struct Told {
     @std.Json(rename: "Hard Cut") hard: Option<u64>
     @std.Json(rename: "Hidden Cut") hidden: Option<u64>
@@ -18,7 +18,7 @@ pub struct Told {
     @std.Json(rename: "Continuous") continuous: Option<u64>
 }
 
-@derive(Json)
+@derive(std.Json)
 pub struct Contract {
     total: f64
     @std.Json(rename: "structureComplete") structure: u64
@@ -28,7 +28,7 @@ pub struct Contract {
     @std.Json(rename: "signalDensity") density: u64
 }
 
-@derive(Json)
+@derive(std.Json)
 pub struct Metrics {
     @std.Json(rename: "sec2LensPct") lens: f64
     @std.Json(rename: "sec2CurvePct") curve: f64
@@ -48,7 +48,7 @@ pub struct Metrics {
     @std.Json(rename: "transitionMissingSpan") spanless: u64
 }
 
-@derive(Json)
+@derive(std.Json)
 pub struct CutMap {
     available: bool = false
     score: Option<f64> = .None
@@ -57,13 +57,13 @@ pub struct CutMap {
     @std.Json(rename: "unmatchedScenes") unmatched: Vec<f64> = []
 }
 
-@derive(Json)
+@derive(std.Json)
 pub struct Plan {
     @std.Json(rename: "recallSlotsSec") recall: Vec<f64>
     @std.Json(rename: "claimSampleFrames") claims: Vec<u64>
 }
 
-@derive(Json)
+@derive(std.Json)
 pub struct Report {
     file: str
     chars: u64

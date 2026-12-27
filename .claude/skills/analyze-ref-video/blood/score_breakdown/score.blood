@@ -68,7 +68,7 @@ pub fn score(file: str, text: str, found: Option<Vec<f64>>, seconds: Option<f64>
 
     let structure: u64 = 0
     for n in [1u64, 2, 3, 4] { if numbers.contains(n) { structure += 1 } else { issues.push("Missing Section $n") } }
-    if js.length(parts[4].trim()) < 40 {
+    if js.text.length(parts[4].trim()) < 40 {
         if structure > 0 { structure -= 1 }
         issues.push("Section 4 looks truncated or empty")
     }
@@ -147,7 +147,7 @@ pub fn score(file: str, text: str, found: Option<Vec<f64>>, seconds: Option<f64>
     let cut_map = CutMap {}
     if found is .Some(frames) {
         let missed: Vec<f64> = []
-        for at in frames { if !starts2.any({ s => std.num.abs(s.to_f64() - at) <= NEAR }) { missed.push(at) } }
+        for at in frames { if !starts2.any({ s => (s.to_f64() - at).abs() <= NEAR }) { missed.push(at) } }
         let matched = frames.len() - missed.len()
         let ratio = if frames.is_empty() { 1.0 } else { matched.to_f64() / frames.len().to_f64() }
         cut_map = CutMap { available: true, score: .Some(js.rounded(ratio * 25.0, 2)), matched, total: frames.len(), unmatched: missed }
@@ -161,7 +161,7 @@ pub fn score(file: str, text: str, found: Option<Vec<f64>>, seconds: Option<f64>
     let claims: Vec<u64> = if pool.len() <= 8 { pool.clone() } else { [pool[js.round(i.to_f64() * (pool.len() - 1).to_f64() / 7.0).to_u64()] for i in 0u64..8] }
 
     Report {
-        file, chars: js.length(text), lines: lines.len(), sections: numbers, rows2: shots.len(), rows3: deltas.len(), told: summary, counted
+        file, chars: js.text.length(text), lines: lines.len(), sections: numbers, rows2: shots.len(), rows3: deltas.len(), told: summary, counted
         contract: Contract { total: js.rounded(structure.to_f64() + clean + boundaries + taxonomy + density.to_f64(), 2), structure, leaks: clean, boundaries, taxonomy, density }
         metrics: Metrics { lens, curve, shadows, finishing, sauce, audio, leaks, fake_mm, bad_boundaries, bad_categories, disorder2, disorder3, mismatches, catch_all, unlabelled, spanless }
         cut_map, plan: Plan { recall: [js.rounded(long * p, 2) for p in [0.05, 0.35, 0.68, 0.94]], claims }, issues

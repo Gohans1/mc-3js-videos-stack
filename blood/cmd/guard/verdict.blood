@@ -131,11 +131,7 @@ priv fn Shell.cut_group(s: Shell, text: str) -> Option<Group> {
 /// A part of the command on one line, as it was typed.
 priv fn quoted(text: str) -> str {
     let line = std.text.join(std.text.split_whitespace(text), " ")
-    let letters: Vec<char> = [c for c in line.chars()]
-    if letters.len() <= 120 { return "`$line`" }
-    let short = ""
-    for i in 0..117 { short.push_char(letters[i]) }
-    "`${short}...`"
+    if js.text.length(line) <= 120 { "`$line`" } else { "`${js.text.take(line, 117)}...`" }
 }
 
 /// Why `command` is refused.

@@ -3,7 +3,7 @@ namespace rewrite
 
 priv fn read_script(text: str) -> Script fails { args.Halt } {
     provide { std.sys.MemFs } {
-        std.sys.write_text("C:/beats.json", text) catch { _ => std.panic("no memory file") }
+        std.sys.write_text("C:/beats.json", text) catch { _ => fail args.Halt { code: 99 } }
         script("C:/beats.json")?
     }
 }
@@ -124,6 +124,7 @@ test "a take lands on its beats" {
         let r = assemble(lexicon()?, Job { wav: "$here/tts.wav", words: "$here/words.json", beats: "$here/beats.json", out: "$here/new/out" })?
         assert r.ok
         assert r.assembly_metrics.pure_1x_pct == 100.0 && take(r.outputs.words)?.words.len() == 9
-        assert (wav.info(r.outputs.wav)? ?? std.panic("no wav")).seconds == 4.2 && files.exists("$here/new/out_report.json")
+        assert wav.info(r.outputs.wav)? is .Some(sound) && sound.seconds == 4.2
+        assert files.exists("$here/new/out_report.json")
     }
 }
