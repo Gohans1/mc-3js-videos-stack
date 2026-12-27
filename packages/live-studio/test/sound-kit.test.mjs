@@ -6,10 +6,9 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
-import { run as findRun } from "../../../scripts/find.ts";
 import { runSoundKitCli } from "../../../scripts/sound-kit.ts";
 import { createApi } from "../src/api.mjs";
-import { favoriteLists, openFavorites } from "../src/favorites.mjs";
+import { openFavorites } from "../src/favorites.mjs";
 import {
   classifyPopularSound,
   findSimilarSounds,
@@ -840,33 +839,6 @@ test("Favorites boost recommendations, legacy tier removal preserves star, and 0
     assert.deepEqual(
       cliRec.picks.map((p) => p.id),
       ["whoosh-fast-air", "whoosh-soft-air"],
-    );
-
-    const entries = [
-      {
-        kind: "sfx",
-        id: "whoosh-soft-air",
-        cat: "transitions",
-        title: "Soft Air",
-        about: "",
-        src: "mixkit",
-        secs: 0.5,
-        data: { seconds: 0.5 },
-      },
-    ];
-    const found = await findRun(
-      ["Soft Whip", "--kind", "sfx"],
-      entries,
-      undefined,
-      undefined,
-      favoriteLists(join(dir, "no-favs")),
-      undefined,
-      kit,
-    );
-    assert.ok(
-      found.includes("whoosh-soft-air") &&
-        found.includes("Soft Whip (Soft Air)") &&
-        found.includes("#breeze"),
     );
 
     const legacy = kit.setItem({ id: "old", category: "whoosh", status: "core" });

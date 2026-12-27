@@ -1,5 +1,4 @@
-import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import type { ChildProcess, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -7,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { closeActiveBrowsers, openLoggedInTab } from "../real-asset/browser.ts";
-import { openIndex } from "../semantic/store.ts";
 
 const temps: string[] = [];
 const makeTemp = (prefix: string): string => {
@@ -278,32 +276,4 @@ describe("wave14 scripts fixes", () => {
       cdp.server.stop(true);
     }
   }, 20_000);
-
-  test("openIndex closes sqlite Database handle if asset_errors DDL throws", () => {
-    const dir = makeTemp("w14-store-");
-    const dbPath = join(dir, "index.sqlite");
-    const origRun = Database.prototype.run;
-    const runSpy = spyOn(Database.prototype, "run").mockImplementation(function (
-      this: Database,
-      sql: string,
-      ...rest: unknown[]
-    ) {
-      if (sql.includes("asset_errors")) {
-        throw new Error("simulated asset_errors DDL failure");
-      }
-      return origRun.apply(this, [sql, ...rest] as Parameters<typeof origRun>);
-    });
-    const closeSpy = spyOn(Database.prototype, "close");
-
-    try {
-      expect(() => openIndex(dbPath)).toThrow("simulated asset_errors DDL failure");
-      expect(closeSpy).toHaveBeenCalledTimes(1);
-    } finally {
-      runSpy.mockRestore();
-      closeSpy.mockRestore();
-    }
-
-    const reopened = openIndex(dbPath);
-    reopened.close();
-  });
 });

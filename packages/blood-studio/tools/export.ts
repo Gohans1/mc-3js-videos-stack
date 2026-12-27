@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ROOT } from "../../../scripts/vault.mjs";
+import { bloodProgram } from "../../live-studio/src/blood-program.mjs";
 import { collectAnimals } from "./animals.ts";
 import { presetTables } from "./presets.ts";
 
@@ -195,12 +196,14 @@ async function filmStage(out: Out) {
 }
 
 async function vaultProps(out: Out) {
-  const { objectEntries } = await import("../../../scripts/find.ts");
   const { LOCAL, vaultPath } = await import("../../../scripts/vault.mjs");
   const named = process.env.MC_VAULT_ROOT?.trim();
   const vault = slashed(named ? vaultPath(named) : LOCAL);
   out.inputs.push(repoPath("vault.json"), ...folders(`${vault}/props`));
-  for (const entry of (await objectEntries()).filter((e) => e.src === "global")) {
+  const listed = Bun.spawnSync([bloodProgram("mc"), "find", "--kind", "prop", "--json"], { cwd: ROOT });
+  if (!listed.success) throw new Error(`mc find: ${listed.stderr.toString().trim()}`);
+  const props: { id: string; title?: string; about?: string; src?: string }[] = JSON.parse(listed.stdout.toString());
+  for (const entry of props.filter((prop) => prop.src === "global")) {
     out.records.push({
       uid: entry.id,
       kind: "prop",

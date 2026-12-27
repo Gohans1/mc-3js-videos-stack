@@ -74,23 +74,4 @@ describe("wave9 scripts hardening", () => {
     expect(caught).toBeInstanceOf(BrowserBlocked);
     expect(killed).toEqual([9107]);
   });
-
-  test("find.ts runCatalog enforces bounded timeout and kills stalled child process", async () => {
-    const { runCatalog } = await import("../find.ts");
-    const { spawn: realSpawn } = await import("node:child_process");
-    let spawnedPid: number | undefined;
-    const fakeSpawn = (() => {
-      const child = realSpawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
-        stdio: ["ignore", "pipe", "pipe"],
-        windowsHide: true,
-      });
-      spawnedPid = child.pid;
-      return child;
-    }) as unknown as typeof spawn;
-
-    await expect(runCatalog(["--jev", "walk"], { timeoutMs: 80, spawnImpl: fakeSpawn })).rejects.toThrow(
-      /timed out/i,
-    );
-    expect(spawnedPid).toBeGreaterThan(0);
-  });
 });

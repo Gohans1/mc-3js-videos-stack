@@ -67,7 +67,7 @@ priv fn check(a: Asked) -> (u64, u64) fails { args.Halt } {
     let by_meaning = a.has("--semantic")
     if a.has("--offline") && (jev || a.has("--yes")) { fail wrong("--offline cannot be combined with --jev or --yes") }
     let odd = jev || a.query.is_empty() || body
-    if a.has("--json") && odd { fail wrong("--json needs search words; use --jev or mocap body filters in a separate call") }
+    if a.has("--json") && (jev || body) { fail wrong("--json does not combine with --jev or mocap body filters") }
     if by_meaning && odd { fail wrong("--semantic needs scene words and keeps catalog filters; use --jev or mocap body filters in a separate call") }
     if !by_meaning && ["--yes", "--db", "--dimensions", "--provider"].any({ option => a.has(option) }) {
         fail wrong("--yes, --db, --dimensions and --provider apply only to --semantic")
@@ -95,6 +95,8 @@ priv fn dimensions(a: Asked) -> u64 {
     if x >= 1.0 && x <= 4096.0 && x.floor() == x { x.to_u64() } else { 0 }
 }
 
+priv fn named(ids: Vec<str>, pool: Vec<entries.Entry>) -> Vec<entries.Entry> { [x.clone() for x in pool if ids.any { id => x.is_named(id) }] }
+
 /// Options `--show` and `--star` do not take, joined; empty when there is none.
 priv fn others(a: Asked, taken: Vec<str>) -> str {
     let extra: Vec<str> = if a.query.is_empty() { [] } else { [a.query.clone()] }
@@ -119,7 +121,7 @@ priv fn needs_value(d: Desk, a: Asked, asked: Vec<str>, sources: Vec<str>, all: 
 
 priv fn shown(mut s: Stock, a: Asked, ids: Vec<str>, asked: Vec<str>, sources: Vec<str>, wants: Wants) -> str
     needs { std.sys.Env, std.sys.Fs } fails { args.Halt } {
-    let extra = others(a, ["--show", "-n", "--kind", "--source", "--offline"])
+    let extra = others(a, ["--show", "-n", "--kind", "--source", "--offline", "--json"])
     if !extra.is_empty() {
         fail wrong("--show takes ids, --kind and --source only (a comma list for several: --show dissolve,push; --kind text-in for one kind's of a shared id); drop $extra")
     }
@@ -128,9 +130,13 @@ priv fn shown(mut s: Stock, a: Asked, ids: Vec<str>, asked: Vec<str>, sources: V
     if !wants.props && missed { all.append_move(s.marked(s.props()?, true)) }
     if sources.any({ source => !all.any { x => x.is_from(source) } }) { fail wrong("Unknown --source; ${values_said(s.d, "--source", all)}") }
     let pool = from_sources(all, sources)
-    if asked.is_empty() { return noted(a.notes, show(s.d, ids, pool)?) }
+    if asked.is_empty() {
+        if a.has("--json") { return records_json(named(ids, pool)) }
+        return noted(a.notes, show(s.d, ids, pool)?)
+    }
     let k = entries.kinds(asked, pool)
     if !k.bad.is_empty() { fail wrong(std.text.join(k.bad, "\n")) }
+    if a.has("--json") { return records_json(named(ids, k.keep(pool))) }
     noted(a.notes, noted(k.read, show(s.d, ids, k.keep(pool))?))
 }
 
@@ -382,7 +388,7 @@ priv fn answer(argv: Vec<str>) -> str
         return if scope.asked.has("--json") { empty_json(s.d, scope, why) } else { noted(scope.asked.notes, why) }
     }
     if !asked.is_empty() && scope.candidates.is_empty() && !scope.filter().is_empty() { fail wrong(scope.nothing_left()) }
-    if scope.query.is_empty() { return list_all(s.d, scope)? }
+    if scope.query.is_empty() { return if a.has("--json") { records_json(scope.candidates) } else { list_all(s.d, scope)? } }
     searched(v, s.d, mut scope)?
 }
 
@@ -404,7 +410,7 @@ priv fn why_not(argv: Vec<str>) -> str {
 
 test "options that do not go together say so" {
     assert why_not(["door", "--offline", "--jev"]) == "--offline cannot be combined with --jev or --yes\n"
-    assert why_not(["--json"]).starts_with("--json needs search words")
+    assert why_not(["--json", "--jev", "door"]).starts_with("--json does not combine")
     assert why_not(["door", "--yes"]).contains("apply only to --semantic")
     assert why_not(["door", "--semantic", "--dimensions", "5"]) == "--dimensions is 768, 1536 or 3072\n"
     assert why_not(["door", "-n", "0"]).starts_with("-n takes a whole number") && why_not(["door", "-n", "201"]).starts_with("-n 201 would put 201 lines")

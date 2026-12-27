@@ -14,7 +14,7 @@ Use `--ratio 16:9` for wide framing. Repo-root `../../CAPABILITIES.md` maps the 
 
 ### Photoreal films (`templates/real-film`)
 
-Run `bun run new-film <name>` for photoreal films: a Poly Haven HDRI, barrel and rock starter.
+Run `bun run new-film <name>` for photoreal films: a Poly Haven HDRI, barrel and rock starter. `bun run render stills --entry lab/techniques.ts --lab demo=list --keep` from the new film lists small worked cases: a cut hidden by a pillar, a live screen in the scene, a cross-section with X-ray, and captions, arrows and HTML over the picture.
 
 Add `--world grand-buffet|office-tower|savanna-highway` when the story happens in a buffet restaurant, an office building or a dry savanna by a freeway: the film opens inside the finished place of a delivered film (`packages/film-worlds`), with its light, look, people and files. Change it through the options in `src/world.ts` (areas to leave out, people, words on signs). To take one object into any film: `bun run find <word> --kind prop`, `bun run find --show film-worlds:<place>:<part>`, then the two lines it prints (`real-asset pack install <place> --part <part>` and `loadPart`). `real-asset credits --used` lists the attributions of the place once the film imports it. In `savanna-highway`, `PRESETS.savanna` is the land alone and `PRESETS.freeway` adds the road before any crossing work; both leave out the story's animals and builder. The bounce light of `grand-buffet` and `office-tower` is baked from the place's own light keys: editing `lights.json` changes playback, not the bake. To compare a world with its source film, render both at the same film clock: the grain is seeded by it, and oak leaf pixels differ between two runs of the film itself.
 

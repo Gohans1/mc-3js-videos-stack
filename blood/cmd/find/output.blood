@@ -40,6 +40,18 @@ priv fn put_entry(mut o: std.json.ObjectBuilder, x: entries.Entry, about: str) {
     }
 }
 
+/// Whole records: `bun run asset` and Blood Studio's catalogue read them.
+pub fn records_json(xs: Vec<entries.Entry>) -> str {
+    let rows: Vec<std.json.Value> = []
+    for x in xs {
+        let o = std.json.object()
+        put_entry(mut o, x, x.about)
+        o.push("data", x.data.clone())
+        rows.push(o.finish())
+    }
+    std.json.encode(rows)
+}
+
 priv fn put_file(mut o: std.json.ObjectBuilder, d: Desk, x: entries.Entry) {
     put_some(mut o, "file", x.file(d.p.root, d.p.film))
     if js.json.str(x.data, "license") is .Some(licence) { put(mut o, "license", licence) }

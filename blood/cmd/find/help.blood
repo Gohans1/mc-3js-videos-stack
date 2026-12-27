@@ -48,6 +48,7 @@ const HELP: str = """
       --json           ordinary search schemaVersion 2: {mode,query,notes,keyword:{results},semantic:{scope,categories,results}}
                        keyword results are full records. A semantic hit with alsoKeyword:true has only key/rank/similarity;
                        find its full record in keyword.results by key. Other semantic hits include their full records.
+                       With --show or filters alone it is an array of every whole record they keep.
                        The two blocks keep independent ranks. Similarity is not confidence; --semantic below keeps its old schema.
       --jev            rank by meaning with Jev, a small AI judge that reads any language: 1-3 s, under $$0.01 a search. With
                        --kind it reads every entry of those kinds; without, it only reorders the word matches. Up to 12 shown hits

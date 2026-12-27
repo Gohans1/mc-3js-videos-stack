@@ -1,16 +1,15 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
 import { resolveOpenFilmRecipe } from "../packages/film-stage/src/openfilm-recipes.ts";
 import { resolveAsset } from "../packages/live-studio/src/asset-recipes.mjs";
 import { ASSET_LANES, openAssets } from "../packages/live-studio/src/assets.mjs";
+import { bloodProgram } from "../packages/live-studio/src/blood-program.mjs";
 import { cliArgs, numberArg, secondArg } from "../packages/live-studio/src/cli.mjs";
 import { AssetUsageError } from "../packages/live-studio/src/global-prop.mjs";
-import { allEntries, kindFilter } from "./find.ts";
 
 const HELP = `Usage: bun run asset <command> [id-or-target] [options]
 
@@ -230,8 +229,8 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
         `asset ${command} is a compatibility alias; use bun run find${command === "info" ? " --show <id>" : " <words> [filters]"}. Discovery follows find's text output.`,
       );
       const result = spawnSync(
-        process.execPath,
-        [fileURLToPath(new URL("./find.ts", import.meta.url)), ...forwarded],
+        bloodProgram("mc"),
+        ["find", ...forwarded],
         { cwd: project, stdio: "inherit", timeout: 30000, windowsHide: true },
       );
       if (result.error) throw result.error;
@@ -254,16 +253,20 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
           usage("--force applies only to prop:global:<id>");
         }
         if (args.kind === "prop") usage(`a prop is written prop:global:${id}`);
-        const entries = allEntries(false, project),
-          selection = args.kind ? kindFilter(args.kind.split(","), entries) : undefined;
-        if (selection?.bad.length) usage(selection.bad.join("; "));
+        const found = spawnSync(
+          bloodProgram("mc"),
+          ["find", "--json", "--show", id, ...(args.kind ? ["--kind", args.kind] : [])],
+          { cwd: project, encoding: "utf8", timeout: 60000, windowsHide: true, maxBuffer: 2 ** 26 },
+        );
+        if (found.error) throw found.error;
+        if (found.status !== 0) usage(found.stderr.trim());
         const page =
           command === "use" && (!args.source || args.source === "openfilm")
             ? resolveOpenFilmRecipe(id, [])
             : undefined;
         const recipe = page
           ? { source: "openfilm", kind: "asset", upstreamId: page.id }
-          : resolveAsset(id, selection ? entries.filter(selection.test) : entries, args.source);
+          : resolveAsset(id, JSON.parse(found.stdout), args.source);
         if (command === "use" && args.try !== undefined && recipe.render !== "audio") {
           usage("--try applies to audio clips only");
         }

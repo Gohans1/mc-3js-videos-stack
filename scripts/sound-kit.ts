@@ -24,8 +24,7 @@ import {
   SOUND_KIT_FILE,
   summarizeSoundKit,
 } from "../packages/live-studio/src/sound-kit.mjs";
-import { findVaults, openSound } from "../packages/live-studio/src/sound.mjs";
-import { vaultSounds } from "./find";
+import { openSound } from "../packages/live-studio/src/sound.mjs";
 import { ROOT } from "./vault.mjs";
 
 const HELP = `Manage the shared Core Sound Kit (sound-kit/core.json) for both Human curation and AI sound selection.
@@ -311,33 +310,23 @@ const loadDefaultLibrary = (): ClassifiableSound[] => {
       if (raw && typeof raw === "object") studioCfg = raw as Record<string, unknown>;
     }
   } catch {}
-  try {
-    const sound = openSound(cwd, {
-      soundTimeline:
-        typeof studioCfg.soundTimeline === "string"
-          ? studioCfg.soundTimeline
-          : "src/timeline/audio.json",
-      sfx: typeof studioCfg.sfx === "string" ? studioCfg.sfx : "sound/sfx",
-      ...(typeof studioCfg.soundVault === "string" ? { soundVault: studioCfg.soundVault } : {}),
-    });
-    const lib = sound?.library?.() ?? [];
-    if (lib.length > 0) return lib;
-  } catch {}
-  try {
-    const vaults = findVaults(cwd, {});
-    return vaultSounds(vaults.length ? vaults : undefined).map((item) => ({
-      name: item.name,
-      kind: item.kind,
-      category: item.category,
-      title: item.title,
-      for: item.for,
-      seconds: item.seconds,
-      source: item.source,
-      family: item.family,
-    }));
-  } catch {
-    return [];
+  for (const project of [cwd, ROOT]) {
+    try {
+      const lib =
+        openSound(project, {
+          soundTimeline:
+            typeof studioCfg.soundTimeline === "string"
+              ? studioCfg.soundTimeline
+              : "src/timeline/audio.json",
+          sfx: typeof studioCfg.sfx === "string" ? studioCfg.sfx : "sound/sfx",
+          ...(typeof studioCfg.soundVault === "string"
+            ? { soundVault: studioCfg.soundVault }
+            : {}),
+        })?.library() ?? [];
+      if (lib.length > 0) return lib;
+    } catch {}
   }
+  return [];
 };
 
 const loadVerifiedCatalogueIds = (): Map<string, { role: string; real: number; z: number }> => {

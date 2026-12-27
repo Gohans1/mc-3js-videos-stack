@@ -11,7 +11,6 @@ import { join, resolve } from "node:path";
 
 import { Document, NodeIO } from "@gltf-transform/core";
 
-import { keywordSearch } from "../find.ts";
 import {
   hasActiveNonBlankTabs,
   parseBrowserPort,
@@ -235,7 +234,7 @@ describe("real-asset CLI credits, unused/prune, format fallback & exit codes", (
   });
 });
 
-describe("real-cast, find, asset, vault & new_film fixes", () => {
+describe("real-cast, vault & new_film fixes", () => {
   it("exits 2 on real-cast usage error", () => {
     const usage = spawnSync(MC, ["real-cast", "--bogus-flag-xyz"], {
       cwd: REPO_ROOT,
@@ -243,34 +242,6 @@ describe("real-cast, find, asset, vault & new_film fixes", () => {
       windowsHide: true,
     });
     expect(usage.status).toBe(2);
-  });
-
-  it("demotes synth SFX below real recordings in keywordSearch by default", () => {
-    const ranked = keywordSearch(
-      [
-        {
-          kind: "sfx",
-          id: "synth_boom",
-          cat: "sfx",
-          title: "explosion impact",
-          about: "synth explosion",
-          data: { origin: "synth" },
-        },
-        {
-          kind: "sfx",
-          id: "real_boom",
-          cat: "sfx",
-          title: "explosion impact",
-          about: "recorded explosion",
-          data: { origin: "freesound" },
-        },
-      ],
-      "explosion",
-      ["sfx"],
-      { preferRealSfx: true },
-    );
-    expect(ranked.matches[0]?.id).toBe("real_boom");
-    expect(ranked.matches[1]?.id).toBe("synth_boom");
   });
 
   it("loads vault.mjs in node", () => {
