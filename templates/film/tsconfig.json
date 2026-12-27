@@ -1,4 +1,0 @@
-{
-  "extends": "../../tsconfig.film.json",
-  "include": ["src", "lab", "tools"]
-}
