@@ -56,9 +56,9 @@ priv fn grow(doc: std.json.Value, nodes: Vec<std.json.Value>, index: u64, from: 
     if !js.json.truthy(node) || is_lower_detail(node) { return }
     let moved = glb.numbers_of(node, "translation", 3) ?? [0.0, 0.0, 0.0]
     let at = [from[k] + moved[k] for k in 0..3]
-    if js.json.whole(node, "mesh") is .Some(mesh) {
+    if js.json.index(node, "mesh") is .Some(mesh) {
         for one in js.json.list(js.json.get(item_of(doc, "meshes", mesh), "primitives")) {
-            let .Some(position) = js.json.whole(js.json.get(one, "attributes"), "POSITION") else { continue }
+            let .Some(position) = js.json.index(js.json.get(one, "attributes"), "POSITION") else { continue }
             let numbers = item_of(doc, "accessors", position)
             let .Some(low) = glb.numbers_of(numbers, "min", 3) else { continue }
             let .Some(high) = glb.numbers_of(numbers, "max", 3) else { continue }
@@ -115,7 +115,7 @@ priv fn layout_of(doc: std.json.Value) -> Layout fails { args.Halt } {
     let nodes = js.json.list(js.json.get(doc, "nodes"))
     let at: Vec<u64> = []
     let pieces: Vec<str> = []
-    for index in indices(item_of(doc, "scenes", js.json.whole(doc, "scene") ?? 0), "nodes") {
+    for index in indices(item_of(doc, "scenes", js.json.index(doc, "scene") ?? 0), "nodes") {
         let seen: Set<u64> = Set.new()
         if index >= nodes.len() { continue }
         let name = js.json.str(nodes[index], "name") ?? ""

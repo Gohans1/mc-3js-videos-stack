@@ -48,9 +48,8 @@ const answers: Record<string, (ask: any) => unknown> = {
   },
 };
 
-const { write } = console;
 console.log = console.info = console.debug = console.error;
-const say = (it: unknown) => write(`${JSON.stringify(it)}\n`);
+const say = (it: unknown) => console.write(`${JSON.stringify(it)}\n`);
 try {
   const ask = JSON.parse(await Bun.stdin.text());
   say({ answer: await answers[process.argv[2]!]!(ask) });

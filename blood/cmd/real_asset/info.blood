@@ -29,7 +29,7 @@ priv fn haven_both(d: Desk, id: str) -> (std.json.Value, std.json.Value) needs {
     (a, offered)
 }
 
-priv fn haven_kind(a: std.json.Value) -> str { match js.json.whole(a, "type") ?? 2 { 0 => "hdri", 1 => "texture", _ => "model" } }
+priv fn haven_kind(a: std.json.Value) -> str { match js.json.index(a, "type") ?? 2 { 0 => "hdri", 1 => "texture", _ => "model" } }
 
 priv fn haven_info(d: Desk, target: str, id: str) -> Told needs { web.Net, std.sys.Clock, std.sys.Env, std.tasks.Tasks } fails { args.Halt } {
     let (a, offered) = haven_both(d, id)?

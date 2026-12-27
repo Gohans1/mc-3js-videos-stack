@@ -132,7 +132,7 @@ test "the skill goes where agents look, never onto itself" {
         let dry = sync_skills(d, true)
         assert dry.synced.is_empty() && dry.skipped.len() == 2 && dry.skipped[0].ends_with(" (dry-run)")
         let done = sync_skills(d, false)
-        assert done.error.is_empty() && done.synced.len() == 2 && files.read(js.path.join(done.synced[1], "more/a.md"))? == "a"
+        assert done.error.is_empty() && done.synced.len() == 2 && files.read(js.path.join(js.path.absolute(done.synced[1])?, "more/a.md"))? == "a"
     }
 }
 

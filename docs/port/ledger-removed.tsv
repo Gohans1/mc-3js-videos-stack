@@ -123,9 +123,11 @@ packages/script-desk/store.ts	blood		the owner dropped Script Desk on 2026-12-26
 packages/script-desk/tsconfig.json	data		the owner dropped Script Desk on 2026-12-26
 packages/script-desk/validation.ts	blood		the owner dropped Script Desk on 2026-12-26
 scripts/asset-search.ts	blood	blood/cmd/assets_semantic/main.blood	
+scripts/baku.ts	blood	blood/cmd/baku	mc baku
 scripts/ci.mjs	blood	blood/cmd/ci/main.blood	`mc ci`
 scripts/evals/find/dual.ts	blood	blood/cmd/eval_find/dual.blood	
 scripts/evals/find/run.ts	blood	blood/cmd/eval_find/main.blood	
+scripts/evals/shelf/run.ts	blood	blood/cmd/real_asset/score.blood	mc eval:shelf
 scripts/gap.ts	blood	blood/cmd/gap	
 scripts/media.mjs	blood	blood/cmd/media	
 scripts/media/ffmpeg.mjs	blood	blood/cmd/media	
@@ -142,6 +144,24 @@ scripts/openfilm.mjs	blood	blood/cmd/openfilm_fetch/main.blood
 scripts/openfilm/audio.mjs	blood	blood/cmd/openfilm_fetch/convert.blood	
 scripts/openfilm/fetch.mjs	blood	blood/cmd/openfilm_fetch/download.blood	
 scripts/openfilm/verify.mjs	blood	blood/cmd/openfilm_fetch/verify.blood	
+scripts/real-asset.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/ambientcg.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/get-json.ts	blood	blood/lib/web	library web, over curl
+scripts/real-asset/ledger.ts	blood	blood/lib/sources	library sources
+scripts/real-asset/lists.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/look.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/pack.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/polyhaven.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/shelf.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/stream.ts	blood	blood/lib/web	library web, over curl
+scripts/real-asset/surface.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-asset/unzip.ts	blood	blood/lib/unpack	library unpack
+scripts/real-asset/usage.ts	blood	blood/cmd/real_asset	mc real-asset
+scripts/real-cast.ts	blood	blood/cmd/real_cast	mc real-cast
+scripts/real-cast/browse.ts	blood	blood/cmd/real_cast	mc real-cast
+scripts/real-cast/license.ts	blood	blood/cmd/real_cast	mc real-cast
+scripts/real-cast/rocketbox.ts	blood	blood/cmd/real_cast	mc real-cast
+scripts/real-cast/setup.ts	blood	blood/cmd/real_cast	mc real-cast
 scripts/semantic/engine.ts	blood	blood/cmd/assets_semantic/build.blood	
 scripts/semantic/evaluate.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
 scripts/semantic/media.ts	blood	blood/cmd/assets_semantic/media.blood	
@@ -158,10 +178,25 @@ scripts/test/media-ocr.test.mjs	blood	blood/cmd/media/ocr_tests.blood
 scripts/test/media-tracking.test.mjs	blood	blood/cmd/media/tracking_tests.blood	
 scripts/test/new-film-ratio.test.mjs	blood	blood/cmd/new_film	
 scripts/test/openfilm-verify.test.mjs	blood	blood/cmd/openfilm_fetch/openfilm_fetch_tests.blood	
+scripts/test/real-asset-ambientcg.test.ts	blood	blood/cmd/real_asset	tests beside the code
+scripts/test/real-asset-animal.test.ts	blood	blood/cmd/real_asset	tests beside the code
+scripts/test/real-asset-fab.test.ts	blood	scripts/test/real-asset-gltf-pieces.test.ts	
+scripts/test/real-asset-get-json.test.ts	blood	blood/lib/web/web_tests.blood	same cases
+scripts/test/real-asset-pack.test.ts	blood	blood/cmd/real_asset	tests beside the code
+scripts/test/real-asset-shelf-rank.test.ts	blood	blood/cmd/real_asset	tests beside the code
+scripts/test/real-asset-surface.test.ts	blood	blood/cmd/real_asset	tests beside the code
+scripts/test/real-asset-unzip.test.ts	blood	blood/lib/unpack/unpack_tests.blood	same cases
 scripts/test/semantic-eval.test.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
 scripts/test/shader-cli.test.ts	blood	blood/cmd/shader/shader_tests.blood	
 scripts/timeline_fmt.py	blood	blood/cmd/timeline	
 scripts/timeline_fmt.ts	blood	blood/cmd/timeline	
+scripts/tools/audit-glb-motion.py	blood	blood/cmd/tools	mc tools:*
+scripts/tools/bake-map.py	blood	blood/cmd/tools	mc tools:*
+scripts/tools/bake-physics.ts	blood	blood/cmd/tools	mc tools:*
+scripts/tools/bake-spruce.py	blood	blood/cmd/tools	mc tools:*
+scripts/tools/bake-trees.ts	blood	blood/cmd/tools	mc tools:*
+scripts/tools/extract-ink-alpha.py	blood	blood/cmd/tools	mc tools:*
+scripts/tools/timeline-kit.py	blood	blood/cmd/tools	mc tools:*
 scripts/voice/align.ts	blood	blood/cmd/voice	
 scripts/voice/gen.ts	blood	blood/cmd/voice	
 scripts/voice/genvoice.ts	blood	blood/cmd/voice	

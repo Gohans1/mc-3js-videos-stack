@@ -324,7 +324,7 @@ priv fn measure_shapes(g: glb.Glb, most: f64, mut r: Report) fails { Unfit } {
         for p in 0..parts.len() {
             let targets = js.json.list(js.json.get(parts[p], "targets"))
             let place = js.json.get(parts[p], "attributes")
-            if targets.is_empty() || (js.json.whole(parts[p], "mode") ?? 4) != 4 || place.get_view("POSITION").is_none() { continue }
+            if targets.is_empty() || (js.json.index(parts[p], "mode") ?? 4) != 4 || place.get_view("POSITION").is_none() { continue }
             let points = table(g, glb.whole(place, "POSITION"), "VEC3")?
             check(points.is_finite(), "Non-finite base positions on $mesh[$p]")?
             let corners: Vec<u64> = [i for i in 0..points.rows]

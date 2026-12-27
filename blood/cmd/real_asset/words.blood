@@ -51,7 +51,7 @@ test "a whole word in the name counts most" {
     let w = Words { all: words_of("Mossy Rocks grass"), name: words_of("Mossy Rocks") }
     assert w.score(["rock"]) == 1 + 2 + 2 + 3
     assert w.score(["gra"]) == 1
-    assert w.score(["gras", "moss"]) == 1 + 1 + 2
+    assert w.score(["gras", "moss"]) == (1 + 2) + (1 + 2)
     assert w.score(["sand"]) == 0
 }
 
