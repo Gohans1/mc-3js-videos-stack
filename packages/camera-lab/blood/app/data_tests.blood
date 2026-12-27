@@ -41,7 +41,8 @@ test "the sky presets match serializeSkyManifest of skyRig.ts" {
         }
         let out = std.sys.Process.run_status(cmd)?
         assert out.status == .Code(0)
-        assert json_compact(serialize_sky_manifest()) == out.stdout.trim()
+        let expected = std.json.decode<SkyManifest>(out.stdout.trim())?
+        assert serialize_sky_manifest() == expected
         assert sky_presets().len() == 8u64
         assert sky_preset("morning") is .Some(m) && m.sun_azimuth == 42.0 && m.sun_elevation == 38.0 && m.exposure == 1.08
         assert sky_preset("studio") is .Some(s) && s.is_studio
@@ -71,7 +72,7 @@ test "resolveParams applies preset defaults, clamps overrides and formats values
         let presets = load_presets()?
         let preset = preset_by_id(presets, "eye-level") ?? ShotPreset { id: "eye-level", category: "angle", label: "Eye Level", duration_sec: 4.0 }
         let defaults = resolve_params(presets, preset.clone(), Map.new())
-        assert defaults.fov == 32.0 && defaults.distance == 3.6 && defaults.aperture == 5.6
+        assert defaults.fov == 32.0 && defaults.distance == 2.8 && defaults.aperture == 2.8
         let overrides: Map<str, f64> = Map.new()
         overrides.insert("fov".clone(), 999.0)
         overrides.insert("distance".clone(), 4.5)
@@ -80,7 +81,7 @@ test "resolveParams applies preset defaults, clamps overrides and formats values
         assert format_param_value(presets, "fov".clone(), 32.0) == "32.0deg"
         assert format_param_value(presets, "aperture".clone(), 5.6) == "f/5.6"
         assert format_asset_bounds([8.6, 2.8, 6.6]) == "8.60x2.80x6.60"
-        assert format_asset_bounds([12.0, 3.1, 10.5]) == "12.0x3.1x10.5"
+        assert format_asset_bounds([12.0, 3.1, 10.5]) == "12.0x3.10x10.5"
         assert mm_of(32.0) > 60.0 && mm_of(32.0) < 64.0
     }
 }

@@ -370,7 +370,7 @@ priv fn dances_panel(s: Model, mut v: ui.View<Msg>, look: Palette) {
             let i: u64 = 0
             while i < list.len() {
                 let a = list[i]
-                let b: Option<DanceMeta> = if i + 1 < list.len() { .Some(list[i + 1]) } else { .None }
+                let b: Option<DanceMeta> = if i + 1 < list.len() { .Some(list[i + 1].clone()) } else { .None }
                 v.row("row_${row_ix}", ui.Box { h: .Fixed(150.0), gap: 8.0 }, |mut v| {
                     dance_card(s, mut v, look, "a", a.clone(), card_w)
                     if b is .Some(db) { dance_card(s, mut v, look, "b", db.clone(), card_w) }
@@ -463,7 +463,7 @@ priv fn assets_panel(s: Model, mut v: ui.View<Msg>, look: Palette) {
                 let i: u64 = 0
                 while i < list.len() {
                     let a = list[i]
-                    let b: Option<AssetMeta> = if i + 1 < list.len() { .Some(list[i + 1]) } else { .None }
+                    let b: Option<AssetMeta> = if i + 1 < list.len() { .Some(list[i + 1].clone()) } else { .None }
                     v.row("row_${row_ix}", ui.Box { h: .Fixed(150.0), gap: 8.0 }, |mut v| {
                         asset_card(s, mut v, look, "a", a.clone(), card_w)
                         if b is .Some(ab) { asset_card(s, mut v, look, "b", ab.clone(), card_w) }
@@ -532,7 +532,11 @@ priv fn top_bar(s: Model, mut v: ui.View<Msg>, look: Palette) {
     let w = s.width
     v.row("topbar", ui.Box { h: .Fixed(48.0), align: .Center, gap: 8.0, pad: ui.Insets.xy(12.0, 0.0), style: look.chrome }, |mut v| {
         if s.sidebar_collapsed {
-            v.button_box("expand", "Library", .Fixed(72.0), .Fixed(32.0), look.button, .ToggleSidebar)
+            v.row("expand", ui.Box { w: .Fixed(72.0), h: .Fixed(32.0), align: .Center, justify: .Center, style: look.button }, |mut v| {
+                v.on_click(.ToggleSidebar)
+                v.describe(ui.SELECTABLE, "Expand Sidebar")
+                v.text_box("label", "Library", .Fixed(60.0), .Fixed(18.0), look.title)
+            })
         }
         v.text_box("title", fitted(active_item_label(s), 220.0), .Fixed(220.0), .Fixed(20.0), look.heading)
         let badge = active_item_badge(s)

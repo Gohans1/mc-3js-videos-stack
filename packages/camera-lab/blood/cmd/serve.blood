@@ -70,7 +70,7 @@ pub fn percent_decode(raw: [u8]) -> Option<str> {
             i += 1
         }
     }
-    std.bytes.to_str(bytes) catch { _ => return .None }
+    .Some(std.bytes.to_str(bytes) catch { _ => return .None })
 }
 
 pub enum Target {
@@ -129,7 +129,7 @@ layer CameraLabServer(dist: str): http.Exchange needs { std.sys.Fs } {
     }
 }
 
-pub fn port_from_env() -> u16 {
+pub fn port_from_env() -> u16 needs { std.sys.Env } {
     let raw = std.sys.Env.var("PORT") ?? ""
     let n = std.num.parse_u64(raw) catch { _ => return 4395u16 }
     if n >= 1u64 && n <= 65535u64 { n.to_u16() } else { 4395u16 }
@@ -152,7 +152,15 @@ pub fn run_serve(argv: Vec<str>) -> () needs {
         },
     }
     std.sys.Stdio.eprintln("[camera-lab] serving $dist at http://127.0.0.1:$port")
-    provide { CameraLabServer(dist), http.Ticker.None, http.SseHub.None, http.WorkerLane.None, http.PipeLane.None } {
-        listener.run_on_signals(signals)?
+    let outcome: Result<(), str> = try {
+        provide { CameraLabServer(dist), http.Ticker.None, http.SseHub.None, http.WorkerLane.None, http.PipeLane.None } {
+            listener.run_on_signals(signals)?
+        }
+        .Ok(())
+    } catch {
+        std.sys.IoError { kind, .. } => .Err("server stopped: $kind"),
+        _ => .Err("route conflict".clone()),
     }
+    std.sys.Signals.close(move signals) ?? ()
+    if outcome is .Err(message) { fail args.Halt { code: 1, err: "$message\n" } }
 }

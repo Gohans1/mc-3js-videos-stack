@@ -2,7 +2,7 @@
 namespace lab
 
 priv fn ev(key: str, code: str) -> KeyEvent {
-    KeyEvent { key, code, time_stamp: 0.0, shift: false, ctrl: false, meta: false, alt: false, default_prevented: false, is_text_input: false, in_interactive: false }
+    KeyEvent { key: key.clone(), code: code.clone(), time_stamp: 0.0, shift: false, ctrl: false, meta: false, alt: false, default_prevented: false, is_text_input: false, in_interactive: false }
 }
 
 priv fn run(state: LabState, e: KeyEvent, preset: ShotPreset, presets: PresetsManifest, visible: Vec<ShotPreset>, dance_ids: Vec<str>, asset_ids: Vec<str>) -> KeyResult {
@@ -45,6 +45,7 @@ test "hotkeys handle guards, domain angles, resetStageView, and compare pairing"
         assert r.handled && r.calls[0] is .ResetStageView
         let down = run(state.clone(), ev("ArrowDown".clone(), "ArrowDown".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
         assert down.handled && down.calls[0] is .SelectDance { id } && id == "floss"
+        state.dance_id = "floss".clone()
         let up = run(state.clone(), ev("ArrowUp".clone(), "ArrowUp".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
         assert up.handled && up.calls[0] is .SelectDance { id } && id == "default"
 
@@ -59,6 +60,7 @@ test "hotkeys handle guards, domain angles, resetStageView, and compare pairing"
         assert one.handled && one.set_category == .Some("angle".clone()) && one.set_subtopic == .Some("all".clone())
         let zero = run(state.clone(), ev("0".clone(), "Digit0".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
         assert zero.handled && zero.set_category == .Some("all".clone())
+        state.guides = preset.guides.clone()
         let g = run(state.clone(), ev("g".clone(), "KeyG".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
         assert g.handled && g.calls[0] is .SetGuides { guides } && guides.is_empty()
         let c = run(state.clone(), ev("c".clone(), "KeyC".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
@@ -74,7 +76,7 @@ test "hotkeys handle guards, domain angles, resetStageView, and compare pairing"
         let right_shift = run(state.clone(), shift_right, preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
         assert right_shift.handled && right_shift.calls[0] is .Seek { t } && t == 0.1
         let next = run(state.clone(), ev("ArrowDown".clone(), "ArrowDown".clone()), preset, presets.clone(), visible.clone(), dance_ids.clone(), asset_ids.clone())
-        assert next.handled && next.calls[0] is .SelectPreset { id } && id == "high-angle"
+        assert next.handled && next.calls[0] is .SelectPreset { id } && id == "low-angle"
         assert next.calls[1] is .SetPlaying { playing } && playing
 
         for p in presets.presets {

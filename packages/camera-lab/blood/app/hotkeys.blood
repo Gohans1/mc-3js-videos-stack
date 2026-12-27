@@ -15,7 +15,7 @@ pub struct KeyEvent {
     pub in_interactive: bool
 }
 
-@derive(Eq, Show)
+@derive(Eq)
 pub struct KeyResult {
     pub handled: bool
     pub calls: Vec<EngineCall>

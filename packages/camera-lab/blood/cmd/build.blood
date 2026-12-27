@@ -70,14 +70,16 @@ pub fn toolchain(root: str) -> Toolchain needs { std.sys.Env, std.sys.Fs, std.sy
     let libs = "${msvc}/lib/x64;${lib}/ucrt/x64;${lib}/um/x64".replace("/", "\\")
     let includes = "${msvc}/include;${include}/ucrt;${include}/shared;${include}/um;${include}/winrt".replace("/", "\\")
     let bins = "${clang.replace("/", "\\")};${js.path.parent(blood.clone()).replace("/", "\\")}"
-    let changes = std.sys.EnvPatch.new()
-        .set("PATH", "${bins};${std.sys.Env.var("PATH") ?? ""}")?
-        .set("LIB", libs)?
-        .set("INCLUDE", includes)?
-        .set("BLOOD_JOBS", std.sys.Env.var("BLOOD_JOBS") ?? "2")?
-        .set("BLOOD_CACHE_DIR", std.sys.Env.var("BLOOD_CACHE_DIR") ?? "${tools}/cache".replace("/", "\\"))?
+    let changes = try {
+        std.sys.EnvPatch.new()
+            .set("PATH", "${bins};${std.sys.Env.var("PATH") ?? ""}")?
+            .set("LIB", libs)?
+            .set("INCLUDE", includes)?
+            .set("BLOOD_JOBS", std.sys.Env.var("BLOOD_JOBS") ?? "2")?
+            .set("BLOOD_CACHE_DIR", std.sys.Env.var("BLOOD_CACHE_DIR") ?? "${tools}/cache".replace("/", "\\"))?
+    } catch { std.Malformed { .. } => fail args.Halt { code: 1, err: "this environment holds a value that is not UTF-8\n" } }
     let env = try { proc.env_with(changes)? } catch { std.Malformed { .. } => fail args.Halt { code: 1, err: "this environment holds a value that is not UTF-8\n" } }
-    Toolchain { root, blood, env }
+    Toolchain { root: root.clone(), blood, env }
 }
 
 priv fn step(program: str, args: Vec<str>, cwd: str, env: Option<Vec<str>>) needs {
@@ -120,9 +122,9 @@ pub fn build_surface(t: Toolchain) needs {
     let dist = js.path.join(home.clone(), "dist")
     std.sys.Fs.make_dir_all(dist.clone()) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot make $dist: $kind\n" } }
     step(t.blood.clone(), ["build", "packages/camera-lab/blood/app", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "-o", "packages/camera-lab/dist/surface.wasm"], t.root.clone(), .Some(t.env.clone()))?
-    let host = js.path.join(dependency_dir(t.clone(), "ui.web".clone()), "js")
+    let host = js.path.join(dependency_dir(t.clone(), "ui.web".clone())?, "js")
     for name in HOST_FILES { copy(js.path.join(host.clone(), name.clone()), js.path.join(dist.clone(), name.clone()))? }
-    let changes = std.sys.EnvPatch.new().set("GIT_CEILING_DIRECTORIES", home.clone())?
+    let changes = try { std.sys.EnvPatch.new().set("GIT_CEILING_DIRECTORIES", home.clone())? } catch { std.Malformed { .. } => fail args.Halt { code: 1, err: "this environment holds a value that is not UTF-8\n" } }
     let env = try { proc.env_with(changes)? } catch { std.Malformed { .. } => fail args.Halt { code: 1, err: "this environment holds a value that is not UTF-8\n" } }
     step("git".clone(), ["apply", "--ignore-whitespace", "../web/host.patch"], dist.clone(), .Some(env))?
     let web = js.path.join(home.clone(), "web")

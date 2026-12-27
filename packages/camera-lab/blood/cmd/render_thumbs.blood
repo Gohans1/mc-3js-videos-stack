@@ -27,6 +27,11 @@ const TWILIGHT_ASSET_IDS: [str; 7] = [
 
 const ANIMATED_VFX_ASSET_IDS: [str; 1] = ["outdoor-kicked-dust"]
 
+priv fn has_id(ids: [str], id: str) -> bool {
+    for x in ids { if x == id { return true } }
+    false
+}
+
 const CHROME_HYGIENE_ARGV: [str; 8] = [
     "--disable-background-networking", "--disable-component-update", "--disable-sync",
     "--no-first-run", "--no-default-browser-check",
@@ -36,7 +41,7 @@ const CHROME_HYGIENE_ARGV: [str; 8] = [
 
 pub struct ThumbError { message: str }
 
-priv fn thumb_fail(message: str) -> ThumbError { ThumbError { message } }
+priv fn thumb_fail(message: str) -> ThumbError { ThumbError { message: message.clone() } }
 
 struct RenderItem {
     domain: str
@@ -77,7 +82,7 @@ priv fn build_queue(only: Option<str>, presets: lab.PresetsManifest, dances: lab
     }
     if want_assets {
         for a in assets.assets {
-            let sky = if TWILIGHT_ASSET_IDS.contains(a.id.clone()) { "twilight".clone() } else { "morning".clone() }
+            let sky = if has_id(TWILIGHT_ASSET_IDS, a.id.clone()) { "twilight".clone() } else { "morning".clone() }
             all.push(RenderItem {
                 domain: "assets".clone()
                 id: a.id.clone()
@@ -118,7 +123,7 @@ priv fn resolve_chrome(repo_root: str) -> Option<str> needs { std.sys.Env, std.s
     let vault = if vault_root.trim().is_empty() { js.path.join(repo_root.clone(), "vault") } else { js.path.resolve(repo_root.clone(), vault_root.trim()) }
     let vault_shell = js.path.join(vault, "tools/chrome-headless-shell/chrome-headless-shell.exe")
     let candidates: Vec<str> = []
-    if env_chrome is .Some(p) { candidates.push(p) }
+    if env_chrome is .Some(p) { candidates.push(p.clone()) }
     candidates.push(vault_shell)
     if main_checkout(repo_root.clone()) is .Some(main) {
         candidates.push(js.path.join(main, "vault/tools/chrome-headless-shell/chrome-headless-shell.exe"))
@@ -129,7 +134,7 @@ priv fn resolve_chrome(repo_root: str) -> Option<str> needs { std.sys.Env, std.s
         candidates.push(js.path.join(local, "Google/Chrome/Application/chrome.exe"))
     }
     for c in candidates {
-        if thumb_path_exists(c.clone()) { return .Some(c) }
+        if thumb_path_exists(c.clone()) { return .Some(c.clone()) }
     }
     env_chrome
 }
@@ -193,7 +198,7 @@ priv fn wait_devtools_port(mut child: std.sys.IoChild, profile_dir: str) -> Opti
     .None
 }
 
-priv fn cdp_send(mut cdp: Cdp, method: str, params_json: str, timeout_ms: u64) -> std.json.Value fails { ThumbError } {
+priv fn cdp_send(mut cdp: Cdp, method: str, params_json: str, timeout_ms: u64) -> std.json.Value needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } fails { ThumbError } {
     let id = cdp.next_id
     cdp.next_id += 1u64
     let text = "{\"id\":$id,\"method\":${std.json.encode(method)},\"params\":$params_json}"
@@ -211,8 +216,7 @@ priv fn cdp_send(mut cdp: Cdp, method: str, params_json: str, timeout_ms: u64) -
                         if errv.get_view("message") is .Some(mv) && mv.as_str() is .Some(s) { m = s }
                         fail thumb_fail("$m ($method)")
                     }
-                    if parsed.get_view("result") is .Some(r) { return r.clone() }
-                    return std.json.Value.Null
+                    return parsed.get("result") ?? std.json.Value.Null
                 }
             },
             .Closed(_) => fail thumb_fail("CDP WebSocket closed"),
@@ -221,7 +225,7 @@ priv fn cdp_send(mut cdp: Cdp, method: str, params_json: str, timeout_ms: u64) -
     }
 }
 
-priv fn cdp_eval(mut cdp: Cdp, expression: str, timeout_ms: u64) -> std.json.Value fails { ThumbError } {
+priv fn cdp_eval(mut cdp: Cdp, expression: str, timeout_ms: u64) -> std.json.Value needs { std.sys.Clock, std.sys.Net, std.sys.Poll, std.sys.Random } fails { ThumbError } {
     let params = "{\"expression\":${std.json.encode(expression)},\"awaitPromise\":true,\"returnByValue\":true}"
     let result = cdp_send(mut cdp, "Runtime.evaluate".clone(), params, timeout_ms)?
     if result.get_view("exceptionDetails") is .Some(details) {
@@ -230,8 +234,7 @@ priv fn cdp_eval(mut cdp: Cdp, expression: str, timeout_ms: u64) -> std.json.Val
         else if details.get_view("text") is .Some(t) && t.as_str() is .Some(s) { text = s }
         fail thumb_fail(text)
     }
-    if result.get_view("result") is .Some(r) { return r.clone() }
-    std.json.Value.Null
+    result.get("result") ?? std.json.Value.Null
 }
 
 priv fn eval_value_str(result: std.json.Value) -> Option<str> {
@@ -258,7 +261,7 @@ priv fn item_capture_expr(item: RenderItem) -> str {
     if item.domain == "dances" {
         return "(async () => { const api = window.__cameraLab; await api.setDance(${id_json}); api.seek(0.35); await new Promise((resolve, reject) => { let frames = 0; const deadline = performance.now() + ${ITEM_TIMEOUT_MS - 1500u64}; const tick = () => { frames += 1; const dt = api.getTelemetry().danceTelemetry; if (dt && dt.error) return reject(new Error('Dance load failed: ' + dt.error)); if (frames >= 2 && dt && !dt.loading) { if (dt.danceId !== ${id_json}) return reject(new Error('Dance mismatch: expected ' + ${id_json} + ', got ' + dt.danceId)); return resolve(); } if (performance.now() > deadline) return reject(new Error('Dance settle timeout: ' + ${id_json})); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }); return api.captureFrame({ width: ${CAPTURE_WIDTH}, height: ${CAPTURE_HEIGHT}, mime: 'image/png' }); })()".clone()
     }
-    let step_ms: u64 = if ANIMATED_VFX_ASSET_IDS.contains(item.id.clone()) { 350u64 } else { 0u64 }
+    let step_ms: u64 = if has_id(ANIMATED_VFX_ASSET_IDS, item.id.clone()) { 350u64 } else { 0u64 }
     "(async () => { const api = window.__cameraLab; api.setSkyPreset(${sky_json}); await api.setAsset(${id_json}); await new Promise((resolve, reject) => { let frames = 0; const deadline = performance.now() + ${ITEM_TIMEOUT_MS - 1500u64}; const tick = () => { frames += 1; const at = api.getTelemetry().assetTelemetry; if (at && at.error) return reject(new Error('Asset load failed: ' + at.error)); if (frames >= 3 && at && !at.loading && !at.streaming) { if (at.assetId !== ${id_json}) return reject(new Error('Asset mismatch: expected ' + ${id_json} + ', got ' + at.assetId)); return resolve(); } if (performance.now() > deadline) return reject(new Error('Asset settle timeout: ' + ${id_json})); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }); if (${step_ms} > 0) { api.setPlaying(true); await new Promise((r) => setTimeout(r, ${step_ms})); api.setPlaying(false); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); } return api.captureFrame({ width: ${CAPTURE_WIDTH}, height: ${CAPTURE_HEIGHT}, mime: 'image/png' }); })()".clone()
 }
 
@@ -313,7 +316,7 @@ priv fn decode_and_save(item: RenderItem, data_url: str) -> (u64, f64, f64) need
     (webp.len(), max_stdev, mean_lum)
 }
 
-priv fn render_item(mut cdp: Cdp, item: RenderItem) -> (u64, f64, f64) needs { std.sys.Fs } fails { ThumbError } {
+priv fn render_item(mut cdp: Cdp, item: RenderItem) -> (u64, f64, f64) needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Random } fails { ThumbError } {
     let last_err = "".clone()
     let attempt: u64 = 0
     while attempt <= MAX_RETRIES {
@@ -362,6 +365,14 @@ priv fn render_all(mut child: std.sys.IoChild, profile_dir: str, base_url: str, 
         http.WsConn.connect(ws_url, [], .None, ws_config) catch { _ => return .Err(thumb_fail("open CDP WebSocket failed")) }
     }
     let cdp = Cdp { conn, next_id: 1u64 }
+    let result = run_cdp(mut cdp, base_url.clone(), queue.clone())
+    http.WsConn.close(move cdp.conn, http.WsClose.normal(), 1000u64)
+    result
+}
+
+priv fn run_cdp(mut cdp: Cdp, base_url: str, queue: Vec<RenderItem>) -> Result<(), ThumbError> needs {
+    std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Random, std.sys.Stdio
+} {
     cdp_send(mut cdp, "Page.enable".clone(), "{}".clone(), ITEM_TIMEOUT_MS) catch { err => return .Err(err) }
     cdp_send(mut cdp, "Runtime.enable".clone(), "{}".clone(), ITEM_TIMEOUT_MS) catch { err => return .Err(err) }
     let metrics = "{\"width\":${VIEWPORT_WIDTH},\"height\":${VIEWPORT_HEIGHT},\"deviceScaleFactor\":1,\"mobile\":false}"
@@ -395,12 +406,11 @@ priv fn render_all(mut child: std.sys.IoChild, profile_dir: str, base_url: str, 
     }
     let total_ms = std.sys.Clock.now() / 1_000_000u64 - start_ms
     std.sys.Stdio.write_out("[render-thumbs] done: rendered=$rendered totalMB=${total_bytes / 1048576u64} elapsed=${total_ms / 1000u64}s flatWarnings=$flat_warnings\n") catch { _ => () }
-    http.WsConn.close(move cdp.conn, http.WsClose.normal(), 1000u64)
     .Ok(())
 }
 
 pub fn run_render_thumbs(argv: Vec<str>) -> () needs {
-    std.sys.Clock, std.sys.Dns, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio
+    std.sys.Clock, std.sys.Dns, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio, std.tasks.Tasks
 } fails { args.Halt } {
     let given = args.read(args.Rules { help: RENDER_HELP, options: ["--only VALUE", "--limit N", "--force"], words: .Some(0) }, argv)?
     let force = given.has("--force")
@@ -428,21 +438,21 @@ pub fn run_render_thumbs(argv: Vec<str>) -> () needs {
     let all_items = build_queue(only, presets, dances, assets, thumbs_dir.clone())
     let pending: Vec<RenderItem> = []
     if force {
-        for item in all_items { pending.push(item) }
+        for item in all_items { pending.push(item.clone()) }
     } else {
         for item in all_items {
-            if !is_already_valid(item.out_path.clone()) { pending.push(item) }
+            if !is_already_valid(item.out_path.clone()) { pending.push(item.clone()) }
         }
     }
     let queue: Vec<RenderItem> = []
     if limit is .Some(n) {
         let i: u64 = 0
         for item in pending {
-            if i < n { queue.push(item) }
+            if i < n { queue.push(item.clone()) }
             i += 1u64
         }
     } else {
-        for item in pending { queue.push(item) }
+        for item in pending { queue.push(item.clone()) }
     }
     let skipped = all_items.len() - pending.len()
     std.sys.Stdio.write_out("[render-thumbs] total=${all_items.len()} skipped=$skipped queued=${queue.len()}\n") catch { _ => () }
@@ -459,49 +469,68 @@ pub fn run_render_thumbs(argv: Vec<str>) -> () needs {
     let profile_dir = js.path.join(std.sys.Env.var("TEMP") ?? ".", "camera-lab-thumbs-${std.sys.Process.pid()}-${std.sys.Clock.now()}")
     std.sys.Fs.make_dir_all(profile_dir.clone()) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot make profile dir: $kind\n" } }
 
-    let (listener, handle) = http.BoundServer.bind(http.ServerConfig { port: 0u16 }) catch {
-        std.sys.IoError { kind, .. } => {
-            std.sys.Fs.remove_tree(profile_dir.clone()) catch { _ => () }
-            fail args.Halt { code: 1, err: "cannot listen: $kind\n" }
-        },
-    }
-    let port = listener.port()
-    let base_url = "http://127.0.0.1:$port"
-
-    let cmd = std.sys.Command {
-        program: chrome_path.clone()
-        args: chrome_args(chrome_path.clone(), profile_dir.clone())
-        cwd: ""
-        stdout: .Null
-        stderr: .Capture
-        timeout_ns: 0u64
-    }
-    let spawn_opts = std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Capture, own_group: true, reset_sigpipe: true }
-    let child = std.sys.spawn_io(cmd, spawn_opts) catch {
-        std.sys.IoError { kind, .. } => {
-            http.ServerHandle.release(move handle)
-            std.sys.Fs.remove_tree(profile_dir.clone()) catch { _ => () }
-            fail args.Halt { code: 1, err: "cannot start Chrome: $kind\n" }
-        },
-    }
-
+    let port_cell = std.sync.Shared.new_atomic<u64>(0u64)
+    defer std.sync.Shared.release_atomic(move port_cell)
     let outcome: Result<(), ThumbError> = provide { std.tasks.PoolTasks } {
         scope {
             let server = fork {
                 provide { CameraLabServer(dist.clone()), http.Ticker.None, http.SseHub.None, http.WorkerLane.None, http.PipeLane.None } {
-                    listener.run() catch { _ => () }
+                    let bound: Result<(http.BoundServer, http.ServerHandle), ()> = try {
+                        .Ok(http.BoundServer.bind(http.ServerConfig { port: 0u16 })?)
+                    } catch {
+                        _ => .Err(()),
+                    }
+                    match bound {
+                        .Ok((listener, handle)) => {
+                            std.sync.Shared.with(port_cell, { cell => cell.store(listener.port().to_u64(), .Relaxed) })
+                            listener.run() catch { _ => () }
+                            http.ServerHandle.release(move handle)
+                        },
+                        .Err(_) => (),
+                    }
                 }
             }
-            let result = render_all(mut child, profile_dir.clone(), base_url, queue)
+            let deadline = std.sys.Clock.now() + 5_000_000_000u64
+            let port: u64 = 0u64
+            while port == 0u64 && std.sys.Clock.now() < deadline {
+                port = std.sync.Shared.with(port_cell, { cell => cell.load(.Relaxed) })
+                if port == 0u64 { std.sys.Clock.sleep(std.time.millis(10)) }
+            }
+            let result: Result<(), ThumbError> = if port == 0u64 {
+                .Err(thumb_fail("cannot listen on a local port"))
+            } else {
+                let base_url = "http://127.0.0.1:$port"
+                let cmd = std.sys.Command {
+                    program: chrome_path.clone()
+                    args: chrome_args(chrome_path.clone(), profile_dir.clone())
+                    cwd: ""
+                    stdout: .Null
+                    stderr: .Capture
+                    timeout_ns: 0u64
+                }
+                let spawn_opts = std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Capture, own_group: true, reset_sigpipe: true }
+                let spawned: Result<std.sys.IoChild, std.sys.IoError> = try {
+                    .Ok(std.sys.spawn_io(cmd, spawn_opts)?)
+                } catch {
+                    err => .Err(err),
+                }
+                match spawned {
+                    .Ok(child) => {
+                        let r = render_all(mut child, profile_dir.clone(), base_url, queue)
+                        child.abort()
+                        r
+                    },
+                    .Err(err) => .Err(thumb_fail("cannot start Chrome: ${err.kind}")),
+                }
+            }
             std.tasks.Task.cancel(move server)
             result
         }
     }
-    child.abort()
-    http.ServerHandle.release(move handle)
     std.sys.Fs.remove_tree(profile_dir.clone()) catch { _ => () }
     match outcome {
         .Ok(_) => (),
-        .Err(err) => fail args.Halt { code: 1, err: "${err.message}\n" },
+        .Err(err) => fail args.Halt { code: 1, err: "${err.message}
+" },
     }
 }

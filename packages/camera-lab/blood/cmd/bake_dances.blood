@@ -74,7 +74,7 @@ priv fn sample_dances(pkg: str) -> str needs {
 }
 
 pub fn run_bake_dances(argv: Vec<str>) -> () needs {
-    std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio
+    proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio
 } fails { args.Halt, std.sys.IoError } {
     let _ = args.read(args.Rules { help: BAKE_HELP, options: [], words: .Some(0) }, argv)?
     let pkg = package_dir()?

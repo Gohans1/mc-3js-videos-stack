@@ -19,7 +19,7 @@ pub fn main() -> u8 needs {
     let rest: Vec<str> = []
     for i in 1..words.len() { rest.push(words[i].clone()) }
     try {
-        provide { proc.Kernel } {
+        provide { proc.Kernel, std.tasks.PoolTasks } {
         if sub == "serve" { run_serve(rest)? }
         else if sub == "build" { run_build(rest)? }
         else if sub == "dev" { run_dev(rest)? }

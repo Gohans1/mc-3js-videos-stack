@@ -60,7 +60,7 @@ pub fn filter_presets(presets: PresetsManifest, tier: str, category: str, subtop
     out
 }
 
-@derive(Eq, Show)
+@derive(Eq)
 pub struct CategoryGroup {
     pub category: str
     pub order: u64

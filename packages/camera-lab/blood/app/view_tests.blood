@@ -4,7 +4,7 @@ namespace lab
 priv fn booted(presets: PresetsManifest, dances: DancesManifest, assets: AssetsManifest, hash: str, collapsed: bool) -> Model {
     let model = Model {}
     receive(mut model, .Boot {
-        presets, dances, assets, hash, stored_sky: .None, sidebar_width: 480.0, sidebar_collapsed: collapsed,
+        presets: presets.clone(), dances: dances.clone(), assets: assets.clone(), hash: hash.clone(), stored_sky: .None, sidebar_width: 480.0, sidebar_collapsed: collapsed,
     })
     model
 }
@@ -33,7 +33,9 @@ test "renders Camera, Dances, and Assets views with the expected labels" {
         assert cam.contains("Adjust Shot Parameters")
         assert !cam.contains("Expand Sidebar")
 
-        let dance = names_of(booted(presets.clone(), dances.clone(), assets.clone(), "#domain=dances&dance=default".clone(), true))
+        let dance_model = booted(presets.clone(), dances.clone(), assets.clone(), "#domain=dances&dance=default".clone(), true)
+        dance_model.telemetry.dance_telemetry = .Some(DanceTelemetry { dance_id: "default".clone(), title: "Default Dance".clone() })
+        let dance = names_of(dance_model)
         assert dance.contains("Default Dance")
         assert dance.contains("Sky and Lighting")
         assert dance.contains("Expand Sidebar")

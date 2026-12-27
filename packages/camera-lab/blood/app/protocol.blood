@@ -23,7 +23,7 @@ pub enum CompareArg {
 }
 
 /// One call on the engine the page owns.
-@derive(std.Json, Eq, Show)
+@derive(std.Json, Eq)
 pub enum EngineCall {
     SetDomain { domain: str }
     SelectPreset { id: str }
