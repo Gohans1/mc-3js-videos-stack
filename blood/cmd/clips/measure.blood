@@ -84,6 +84,7 @@ priv fn Batch.take_sheets(b: Batch, lines: Vec<str>) -> Results needs { std.sys.
 priv fn Batch.take_rows(b: Batch, lines: Vec<str>, log: str) -> Results needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
     let r = Results {}
     let text = ""
+    let odd: Option<str> = .None
     for line in lines {
         if !line.starts_with("ROW ") { continue }
         let own = line[4..]
@@ -91,11 +92,12 @@ priv fn Batch.take_rows(b: Batch, lines: Vec<str>, log: str) -> Results needs { 
         let row = std.json.Value.parse(own) catch { std.json.Bad { .. } => { continue } }
         let id = js.json.text(row, if b.kind.sweep { "clip" } else { "ref" })
         let name = id.strip_prefix("${b.lib}/") ?? id
-        if !b.names.contains(name) { fail mocap.stop("unexpected ROW in $log: $id") }
+        if !b.names.contains(name) { odd = .Some(id); break }
         text.push("${own.trim_end()}\n")
         if mocap.failed(row) { r.failed.push(name.clone()) } else { r.got.push(name.clone()) }
     }
     append(b.out, text)?
+    if odd is .Some(id) { fail mocap.stop("unexpected ROW in $log: $id") }
     r
 }
 

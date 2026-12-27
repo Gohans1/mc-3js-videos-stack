@@ -42,7 +42,7 @@ afterEach(() => {
   }
 });
 
-function makeApiHarness(filmDir, { repoRoot, probeStudioPort, templatesFile = {}) {
+function makeApiHarness(filmDir, { repoRoot, probeStudioPort, templatesFile } = {}) {
   const events = new Set();
   const send = () => {};
   const noop = () => {};

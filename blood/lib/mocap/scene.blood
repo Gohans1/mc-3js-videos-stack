@@ -68,7 +68,7 @@ priv fn ranked(j: jev.Jev, scene: str, hits: Vec<Hit>, whole: bool, most: u64, m
     notes.push("Jev via ${j.used()}$cost; rank = Choice probability, fits = its own yes/no")
     if (out[0].fit ?? 0.0) < jev.FIT_YES && fit >= jev.FIT_YES {
         let own = out[at].clone()
-        let _ = out.remove(at) ?? own.clone()
+        let _ = try out.remove(at)
         out.insert(0, own) ?? ()
     }
     if fit < jev.FIT_NO {

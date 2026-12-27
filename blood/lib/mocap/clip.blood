@@ -119,12 +119,13 @@ pub fn clips(p: entries.Place, libs: Vec<str>) -> Vec<Clip> needs { std.sys.Fs }
 
 test "a row written twice counts as its last, and a broken one is named" {
     provide { std.sys.MemFs } {
-        std.sys.write_text("C:\\a.jsonl", "{\"ref\":\"ual1/A\",\"error\":\"load\"}\n\n{\"clip\":\"B\"}\n{\"ref\":\"ual1/A\",\"dur\":2}\n")?
-        let rows = read_rows("C:\\a.jsonl")?
+        std.sys.Fs.make_dir_all("C:\\r")?
+        std.sys.write_text("C:\\r\\a.jsonl", "{\"ref\":\"ual1/A\",\"error\":\"load\"}\n\n{\"clip\":\"B\"}\n{\"ref\":\"ual1/A\",\"dur\":2}\n")?
+        let rows = read_rows("C:\\r\\a.jsonl")?
         assert rows.keys() == ["ual1/A", "B"] && number(rows.lookup_str("ual1/A") ?? std.json.Value.Null, "dur") == 2.0
-        std.sys.write_text("C:\\a.jsonl", "{\"ref\":\"ual1/A\"}\n{\"dur\":2}")?
-        assert (try read_rows("C:\\a.jsonl")) is .Err(args.Halt { err, .. }) && err == "C:\\a.jsonl:2: needs ref or clip; repair this JSONL line before resuming\n"
-        assert read_rows("C:\\none.jsonl")?.is_empty()
+        std.sys.write_text("C:\\r\\a.jsonl", "{\"ref\":\"ual1/A\"}\n{\"dur\":2}")?
+        assert (try read_rows("C:\\r\\a.jsonl")) is .Err(args.Halt { err, .. }) && err == "C:\\r\\a.jsonl:2: needs ref or clip; repair this JSONL line before resuming\n"
+        assert read_rows("C:\\r\\none.jsonl")?.is_empty()
     }
 }
 

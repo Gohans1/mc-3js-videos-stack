@@ -79,7 +79,7 @@ test "a refused key goes on to the provider's next one, and all of them spent is
 
 test "a server that stumbles is asked again with the same key" {
     let stumbles: Vec<web.Reply> = [
-        reply("zen", 429, "Wed, 21 Oct 2015 07:28:00 GMT"), reply("zen", 503, ""), reply("zen", 0, "")
+        reply("zen", 429, "Thu, 01 Jan 1970 00:00:00 GMT"), reply("zen", 503, ""), reply("zen", 0, "")
         web.Reply { url: "zen", status: 200, body: "<html>bad gateway</html>" }
     ]
     for first in stumbles {

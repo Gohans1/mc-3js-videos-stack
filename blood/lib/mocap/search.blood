@@ -66,9 +66,11 @@ priv fn starts_a_word(text: str, said: str) -> bool {
 /// `Walk_ForwardFast` as `walk forward fast`.
 priv fn plain_name(name: str) -> str {
     let out = ""
-    for i in 0..name.len() {
-        if i > 0 && std.text.is_ascii_lower(name.byte(i - 1)) && std.text.is_ascii_upper(name.byte(i)) { out.push(" ") }
-        out.push_byte(name.byte(i))
+    let after_small = false
+    for c in name.chars() {
+        if after_small && c >= 'A' && c <= 'Z' { out.push(" ") }
+        out.push_char(std.text.Char(c))
+        after_small = c >= 'a' && c <= 'z'
     }
     std.text.lower(out.replace("_", " "))
 }
