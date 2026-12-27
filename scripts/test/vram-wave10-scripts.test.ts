@@ -228,7 +228,7 @@ print(json.dumps({"calls": calls, "length": length, "timed_out": timed_out, "def
     expect(existsSync(join(folder, "preview.html"))).toBe(false);
   });
 
-  test("tracking.py _load_tapir_frames streams resize without retaining full-res frames and matches reference", () => {
+  test("tracking.py pictures streams resize without retaining full-res frames and matches reference", () => {
     const dir = makeTemp("w10-track-");
     const py = `
 import json, sys, types
@@ -253,14 +253,16 @@ def fake_resize(img, size):
     return img[np.ix_(np.linspace(0, img.shape[0] - 1, h).astype(int), np.linspace(0, img.shape[1] - 1, w).astype(int))]
 
 fake_cv2 = types.SimpleNamespace(COLOR_BGR2RGB=4, imread=fake_imread, cvtColor=fake_cvt_color, resize=fake_resize)
+sys.modules["cv2"] = fake_cv2
+sys.modules["torch"] = types.ModuleType("torch")
 import tracking
 meta = [{"frame": i, "sourceSecond": i * 0.2, "file": f"frame-{i:06d}.png"} for i in range(3)]
-resized, h, w = tracking._load_tapir_frames(fake_cv2, np, frames_dir, meta, 0, [[320.0, 240.0]])
+resized, h, w = tracking.pictures(frames_dir, meta, [[320.0, 240.0]])
 expected_images = [fake_cvt_color(fake_imread(str(frames_dir / row["file"])), 4) for row in meta]
 expected_stack = np.stack([fake_resize(f, (256, 256)) for f in expected_images])
 bad_bounds = False
 try:
-    tracking._load_tapir_frames(fake_cv2, np, frames_dir, meta, 0, [[640.0, 10.0]])
+    tracking.pictures(frames_dir, meta, [[640.0, 10.0]])
 except ValueError:
     bad_bounds = True
 print(json.dumps({"hw": [h, w], "shape": list(resized.shape), "dtype": str(resized.dtype), "exact": bool(np.array_equal(resized, expected_stack)), "bad_bounds": bad_bounds}))
