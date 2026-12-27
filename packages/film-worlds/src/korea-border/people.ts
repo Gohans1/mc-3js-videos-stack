@@ -1,6 +1,7 @@
 import { addMaterialHook } from "film-stage/material-hooks";
 import { type ActSpec, castPerson, type Cue, type Feet, motionLibrary, perform, type Performer } from "real-actor/perform";
 import { disposePersonClone } from "real-actor/person";
+import { getCanvasDrawableImage } from "real-actor/skin";
 import { matchSkinTone, paintClothes, type RgbColor, swapHead } from "real-actor/wardrobe";
 import * as THREE from "three";
 
@@ -167,18 +168,86 @@ interface Civil {
 const bodyScale = (person: THREE.Object3D) => (meshYRange(person, /_body$/)?.[1] ?? 1.6) / 1.6;
 const headTop = (person: THREE.Object3D) => meshYRange(person, /_head$/)?.[1] ?? 1.81;
 
+// Warm skin, including dark and muted tones (the old test missed Business_Female_02's hands).
+const warmSkin = ([r, g, b]: RgbColor) => r > 30 && r > g + 6 && g > b + 2 && r - b > 10;
+
+interface Arm {
+  elbow: THREE.Vector3;
+  wrist: THREE.Vector3;
+  tip: THREE.Vector3;
+}
+
+function armSegments(person: THREE.Object3D): Arm[] {
+  person.updateMatrixWorld(true);
+  const arms: Arm[] = [];
+  for (const side of ["Left", "Right"]) {
+    const elbow = person.getObjectByName(`mixamorig${side}ForeArm`)?.getWorldPosition(new THREE.Vector3());
+    const hand = person.getObjectByName(`mixamorig${side}Hand`)?.getWorldPosition(new THREE.Vector3());
+    if (!elbow || !hand) continue;
+    const dir = hand.clone().sub(elbow).normalize();
+    arms.push({ elbow: elbow.clone().addScaledVector(dir, 0.04), wrist: hand.clone().addScaledVector(dir, -0.03), tip: hand.clone().addScaledVector(dir, 0.12) });
+  }
+  return arms;
+}
+
+function distToSegment(p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3): number {
+  const ab = b.clone().sub(a);
+  const t = clamp(p.clone().sub(a).dot(ab) / Math.max(1e-9, ab.lengthSq()), 0, 1);
+  return p.distanceTo(a.clone().addScaledVector(ab, t));
+}
+
+// True when the forearm texels have the same colour as the hand texels (rolled sleeves, bare skin) rather than sleeve cloth.
+function bareForearm(person: THREE.Object3D, arms: Arm[]): boolean {
+  const body = (person.getObjectsByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh[]).find((o) => /_body$/.test((o.material as THREE.Material).name));
+  const map = body ? (body.material as THREE.MeshStandardMaterial).map : null;
+  const image = getCanvasDrawableImage(map);
+  if (!body || !map || !image || !arms.length) return false;
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return false;
+  ctx.drawImage(image, 0, 0);
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const uv = body.geometry.getAttribute("uv");
+  const v = new THREE.Vector3();
+  const handCols: RgbColor[] = [];
+  const foreCols: RgbColor[] = [];
+  for (let i = 0; i < uv.count; i++) {
+    body.getVertexPosition(i, v).applyMatrix4(body.matrixWorld);
+    const isHand = arms.some((a) => distToSegment(v, a.wrist, a.tip) < 0.06);
+    const isFore = !isHand && arms.some((a) => distToSegment(v, a.elbow, a.wrist) < 0.055);
+    if (!isHand && !isFore) continue;
+    const x = Math.min(canvas.width - 1, Math.max(0, Math.floor(uv.getX(i) * canvas.width)));
+    const y = Math.min(canvas.height - 1, Math.max(0, Math.floor((map.flipY ? 1 - uv.getY(i) : uv.getY(i)) * canvas.height)));
+    const k = (y * canvas.width + x) * 4;
+    (isHand ? handCols : foreCols).push([data[k]!, data[k + 1]!, data[k + 2]!]);
+  }
+  if (!handCols.length || !foreCols.length) return false;
+  const median = (cols: RgbColor[], c: number) => cols.map((x) => x[c]).sort((p, q) => p - q)[cols.length >> 1]!;
+  const d = Math.hypot(median(handCols, 0) - median(foreCols, 0), median(handCols, 1) - median(foreCols, 1), median(handCols, 2) - median(foreCols, 2));
+  return d < 50;
+}
+
 // Recolours a civilian outfit by body region: arms and torso above the waist are the top, legs below are the bottom.
+// Hands and bare forearms are found from the arm bones, not from colour, so dark skin is never dyed with the top.
 function civilian(person: THREE.Object3D, o: Civil = {}) {
   const seed = o.seed ?? 0;
   const wearAmt = o.wear ?? 0.1;
   const dirt = o.dirt ?? 0;
   const s = bodyScale(person);
+  const arms = armSegments(person);
+  const bare = bareForearm(person, arms);
+  const inHand = (p: THREE.Vector3) => arms.some((a) => distToSegment(p, a.wrist, a.tip) < 0.042);
+  const inForearm = (p: THREE.Vector3) => arms.some((a) => distToSegment(p, a.elbow, a.wrist) < 0.055);
   paintClothes(person, (p, rgb) => {
     const ax = Math.abs(p.x);
     const l = lum(rgb);
     if (p.y < 0.115 * s) return o.shoes ? tone(o.shoes, clamp(0.6 + l / 180, 0.6, 1.3)) : null;
-    // bare hands and the neck column only, so a warm fur collar or scarf is still recoloured
-    if (skinLike(rgb) && (ax > 0.45 * s || (p.y > 1.42 * s && ax < 0.07 * s && Math.abs(p.z) < 0.07 * s))) return null;
+    if (inHand(p)) return null;
+    if (bare && inForearm(p)) return null;
+    // neck column only, so a warm fur collar or scarf is still recoloured
+    if (warmSkin(rgb) && p.y > 1.42 * s && ax < 0.07 * s && Math.abs(p.z) < 0.07 * s) return null;
     const isTop = p.y > 1.0 * s || ax > 0.27 * s;
     const tint = isTop ? o.top : o.bottom;
     if (!tint) return null;
@@ -280,7 +349,7 @@ function peakedCap(person: THREE.Object3D, o: { crown: RgbColor; band: RgbColor;
   g.add(band, crown, top, visor);
   const front = at.z + 0.004 + 0.097 * f * 1.06 + 0.004;
   if (o.star) {
-    const star = new THREE.Mesh(starGeometry(0.023 * f, 0.0095 * f, 0.004), clothMat(o.star, 0.55));
+    const star = new THREE.Mesh(starGeometry(0.02 * f, 0.0085 * f, 0.004), clothMat(o.star, 0.55));
     star.position.set(0, at.y + 0.15, front);
     g.add(star);
   }
