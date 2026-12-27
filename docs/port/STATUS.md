@@ -45,7 +45,7 @@ Limits: 15 agents at once, all opencode DeepSeek V4.1 Flash 1214 (orchestrator m
 - `t3/scripts-assets` (52 ahead): needs `mc blood check` pass, tests, parity, then two reviewer seats.
 - `t3/blood-studio-visual-overhaul` (54 ahead): needs `run-all.ps1` (speed, pictures, screens, dead-server, size), two fresh reviewers (`better-interface`), seat C (ordinary user).
 - `t3/live-studio-spec-tests` (25 ahead): needs `run-all.ps1` (behaviour recordings, replay, no-Minecraft, inventory, timings), then two reviewers.
-- `t3/plan-minecraft-removal` (12 ahead): plan reviews passed; needs tests `all.sh` through the queue; owner answers about the 19 Minecraft films and removed names in the other 26 films.
+- `t3/plan-minecraft-removal` (12 ahead): plan reviews passed; tests `all.sh` done 2026-12-27 with 0 new errors; owner answered the films questions (19 films not on this machine, 0 hits for old names); stays a separate branch on top of Blood, after Blood, no push.
 - `t3/port-camera-lab-interface` (1 ahead): just started; needs commits, tests, two reviewers.
 - `t3/port-shader-skill-commands` (0 ahead): just started; needs commits, tests, two reviewers.
 - `t3/blood-windows-port-prep` (6 ahead): local `blood-issues/` drafts only; stays local, waits for the owner's approval.
@@ -60,7 +60,7 @@ Limits: 15 agents at once, all opencode DeepSeek V4.1 Flash 1214 (orchestrator m
 6. Remove `docs/port`, after moving what later agents need (the Blood guide) into the lasting docs.
 7. Show the owner the pull request text. Push only after the owner says so. Push and open it as Gohans1, through `C:/Users/PC/AppData/Local/ultimate-work/as-gohans.sh` (read its head); plain `git` and `gh` on this computer are somebody else's account.
 
-The Minecraft removal is a pull request of its own, on top of Blood: plan on t3/plan-minecraft-removal (e4197641: 253 delete, 182 edit, 3 move, all sounds stay), both plan reviews finished, tests `all.sh` still to run through the queue. 19 Minecraft films in the owner's `films/` break `bun install` after it: ask before moving or deleting them. Before stage 2 the owner answers the question about removed names in the other 26 films. Technique demos in `templates/film/lab` are first written again for `templates/real-film/lab`.
+The Minecraft removal is a pull request of its own, on top of Blood, and is not done earlier than Blood: plan on t3/plan-minecraft-removal (147c789c: 253 delete, 185 edit, 3 move, all sounds stay; tests `all.sh` run 2026-12-27, 0 new errors; not pushed). The owner answered on 2026-12-27: the 19 Minecraft films named in `bun.lock` are not on this machine (searched Desktop, user folders, E: five deep, worktrees; `C:/Users/PC/Desktop/mc-3js-gohans/films` has only airport-world, airtest, korea-border-world, partstest) — nothing to move here; another machine that keeps those films will break `bun install` after the removal. The old names grepped in `mc-3js-gohans/films` (.ts/.json/.mjs, without node_modules, assets, .studio) had 0 hits; the other 26 films are not there either. `C:/Users/PC/Desktop/mc-3js-videos-stack/films` belongs to Jeff: never edit, move or delete it. Technique demos in `templates/film/lab` are first written again for `templates/real-film/lab`.
 
 ## 3D work written in Blood, found 2026-12-25
 
