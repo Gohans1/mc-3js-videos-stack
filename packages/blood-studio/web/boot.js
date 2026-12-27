@@ -204,6 +204,8 @@ function inRoom(order) {
     app.send()
   }).catch(error => {
     opened = null
+    if (order.Send) tellRoom({ Unsent: { id: order.Send.id } })
+    if (order.Read) tellRoom({ Missing: { film: order.Read.film, why: 'The studio does not answer.' } })
     report(error)
   })
 }
@@ -348,7 +350,10 @@ function listen() {
   events.addEventListener('mark', marked)
   events.addEventListener('notes', event => tellRoom({ NotesChanged: JSON.parse(event.data) }))
   events.addEventListener('films', () => push('FilmsMoved'))
-  events.addEventListener('hello', event => catalogChanged(JSON.parse(event.data).version).catch(report))
+  events.addEventListener('hello', event => {
+    push('FilmsMoved')
+    catalogChanged(JSON.parse(event.data).version).catch(report)
+  })
   events.addEventListener('catalog', event => catalogChanged(JSON.parse(event.data).version).catch(report))
   events.onopen = () => server.wake()
   events.onerror = () => {

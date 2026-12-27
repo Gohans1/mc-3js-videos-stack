@@ -91,25 +91,47 @@ test "a note is added once with its pictures, worked on, deleted and brought bac
         add(dir, arrived("a")?)?
         add(dir, arrived("a")?)?
         add(dir, arrived("bb")?)?
-        let first = rows(dir)
+        let first = rows(dir)?
         assert first.len() == 2 && js.json.text(first[0], "img") == "notes/img/a.jpg" && !js.json.has(first[0], "done") && js.json.text(first[0], "version").len() > 6
         assert std.sys.Fs.read("$dir/notes/img/a_r0.jpg")?.len() == 14
 
         change(dir, "a", json("{\"claim\":true}"), "")?
         change(dir, "a", json("{\"fix\":{\"what\":\"lamp up\",\"rating\":9,\"afterData\":\"$JPEG\"}}"), "")?
-        assert js.json.text(js.json.list(js.json.get(rows(dir)[0], "fixes"))[0], "after") == "notes/img/a_fix0.jpg"
+        assert js.json.text(js.json.list(js.json.get(rows(dir)?[0], "fixes"))[0], "after") == "notes/img/a_fix0.jpg"
         let operation = "0123456789abcdef0123456789abcdef"
         for _ in 0..2 { change(dir, "a", json("{\"again\":\"more\"}"), operation)? }
-        assert js.json.list(js.json.get(rows(dir)[0], "asks")).len() == 1
+        assert js.json.list(js.json.get(rows(dir)?[0], "asks")).len() == 1
         let refused = try { change(dir, "a", json("{\"approve\":true}"), "")?; false } catch { _ => true }
         assert refused
 
         change(dir, "a", json("{\"remove\":true}"), "")?
-        assert rows(dir).len() == 1 && notes_json(dir).contains("\"numbers\":{\"bb\":2}")
+        assert rows(dir)?.len() == 1 && notes_json(dir)?.contains("\"numbers\":{\"bb\":2}")
         change(dir, "a", json("{\"restore\":true,\"text\":\"darker\"}"), "")?
-        assert rows(dir).len() == 2 && js.json.text(rows(dir)[1], "text") == "darker" && std.sys.Fs.read("$dir/notes/deleted.jsonl")?.is_empty()
+        assert rows(dir)?.len() == 2 && js.json.text(rows(dir)?[1], "text") == "darker" && std.sys.Fs.read("$dir/notes/deleted.jsonl")?.is_empty()
         let is_unknown = try { change(dir, "zz", json("{\"claim\":true}"), "")?; false } catch { _ => true }
         assert is_unknown
+    }
+}
+
+test "notes that cannot be read now are not written over, and a broken line stays in a backup" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("films-")?
+        defer home.close_quiet()
+        let dir = home.path()
+        film_with(dir, [])?
+        std.sys.Fs.make_dir_all("$dir/notes/notes.jsonl")?
+        assert (try rows(dir)).is_err()
+        assert try { add(dir, arrived("a")?)?; false } catch { _ => true }
+        std.sys.Fs.remove_tree("$dir/notes/notes.jsonl")?
+        add(dir, arrived("a")?)?
+        std.sys.write_text("$dir/notes/notes.jsonl", "{\"id\":\"b\",\"t\":1,\"text\":\"half a li")?
+        add(dir, arrived("cc")?)?
+        assert rows(dir)?.len() == 1
+        let kept = [std.sys.Fs.read_text("$dir/renders/notes_backup/${entry.name}")? for entry in std.sys.Fs.list("$dir/renders/notes_backup")?]
+        assert kept.any({ text => text.contains("half a li") })
+        // The same for the folders the owner added.
+        std.sys.Fs.make_dir_all("$dir/.studio/film-folders.json")?
+        assert try { add_folder(dir, "$dir/src")?; false } catch { _ => true }
     }
 }
 

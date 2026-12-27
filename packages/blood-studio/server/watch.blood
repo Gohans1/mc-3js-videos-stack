@@ -41,7 +41,10 @@ priv fn SeenFilms.look(mut s: SeenFilms, repo: str, handle: http.ServerHandle) n
         s.films_at = .Some(now)
         if places != s.places {
             if !is_first { server.announce(handle, "films", "{}") }
-            s.stamps = [films.notes_stamp(place.dir) for place in places]
+            // A film that was there keeps its old stamp, so notes that changed since are still told.
+            let known: Map<str, str> = Map.new()
+            for i in 0..s.places.len() { known.insert(s.places[i].id.clone(), s.stamps[i].clone()) }
+            s.stamps = [known.lookup(place.id) ?? films.notes_stamp(place.dir) for place in places]
             s.places = move places
         }
     }

@@ -223,7 +223,7 @@ pub enum Inbound {
     Film { news: room.News }
     Films { films: protocol.Films }
     FilmsFailed { why: str }
-    /// A film or a folder of films came or went.
+    /// A film or a folder of films came or went, or events may have been missed.
     FilmsMoved
     /// The answer to `SetFolder`; `why` is empty when it is done.
     FolderSet { why: str }
@@ -760,7 +760,7 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
             model.films.trouble = ""
         }
         .FilmsFailed { why } => { model.films.trouble = why }
-        .FilmsMoved => if model.scope == .Films && !model.room.is_open() { model.outbox.push(.LoadFilms) }
+        .FilmsMoved => if model.room.is_open() { model.room.act(.Refresh) } else if model.scope == .Films { model.outbox.push(.LoadFilms) }
         .FolderSet { why } => {
             model.films.refused = why.clone()
             if why.is_empty() { model.films.folder = ""; model.outbox.push(.LoadFilms) }

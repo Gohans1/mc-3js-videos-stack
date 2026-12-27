@@ -70,7 +70,8 @@ export function createRoom({ under, over, place, tell, wake, reasonIn }) {
       })
       const { status } = response
       if (response.ok) return tell({ Sent: { id } })
-      if (status >= 500 || status === 408 || status === 429) return tell({ Unsent: { id } })
+      // 404: the disk with the film may be away.
+      if (status >= 500 || status === 404 || status === 408 || status === 429) return tell({ Unsent: { id } })
       tell({ Refused: { id, status, why: await reasonIn(response) } })
     } catch {
       wake()

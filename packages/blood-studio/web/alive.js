@@ -111,12 +111,13 @@ export async function openDrafts(notKept = () => {}) {
   function keep({ id, draft }) {
     const key = keyOf(id)
     const kept = { at: Date.now(), draft }
-    const large = draft.length > LARGE
+    let large = draft.length > LARGE
     try {
       if (draft && !large) localStorage.setItem(key, JSON.stringify(kept))
       else localStorage.removeItem(key)
-    } catch (error) {
-      console.warn(`This browser keeps no drafts: ${error.message}`)
+    } catch {
+      // Its small store is full or closed.
+      large = !!draft
     }
     if (large) inBox('readwrite', box => box.put(kept, key)).catch(() => notKept(id))
     else if (boxed.has(key)) inBox('readwrite', box => box.delete(key)).catch(() => {})

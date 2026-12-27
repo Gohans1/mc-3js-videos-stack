@@ -18,9 +18,16 @@ pub struct Place {
 priv fn list_of(repo: str) -> str { "$repo/.studio/film-folders.json" }
 
 /// The folders the owner added, films themselves among them.
-pub fn folders(repo: str) -> Vec<str> needs { std.sys.Fs } {
+pub fn folders(repo: str) -> Vec<str> needs { std.sys.Fs } { (try read_folders(repo)).ok() ?? [] }
+
+/// Fails when the list cannot be read now, so that nobody writes a shorter one in its place.
+priv fn read_folders(repo: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = try { std.sys.Fs.read(list_of(repo))? } catch {
+        std.sys.IoError { kind: .NotFound, .. } => return [],
+        _ => ?,
+    }
     let out: Vec<str> = []
-    for item in js.json.list(json_at(list_of(repo))) { if item is .Str(path) { out.push(path.clone()) } }
+    for item in js.json.list(std.json.Value.parse(std.text.from_utf8_lossy(bytes)) ?? .Null) { if item is .Str(path) { out.push(path.clone()) } }
     out
 }
 
@@ -80,7 +87,7 @@ pub fn add_folder(repo: str, path: str) needs { std.sys.Clock, std.sys.Fs, std.s
     if !files.is_folder(named) { fail .Refused { why: "There is no folder $named" } }
     let dir = js.path.posix(files.real_of(named))
     if is_there(repo, dir) { return }
-    let kept = folders(repo)
+    let kept = read_folders(repo)?
     kept.push(dir)
     keep_folders(repo, kept)?
 }
@@ -95,7 +102,7 @@ priv fn is_there(repo: str, dir: str) -> bool needs { std.sys.Fs } {
 
 /// Films of a removed folder stay as they are; they are only no longer listed.
 pub fn remove_folder(repo: str, path: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
-    keep_folders(repo, [kept.clone() for kept in folders(repo) if kept != path])?
+    keep_folders(repo, [kept.clone() for kept in read_folders(repo)? if kept != path])?
 }
 
 /// The id of the film in the folder `dir`, when it is in the list.

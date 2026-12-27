@@ -245,6 +245,7 @@ priv fn read_events(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std
                     tell(replies, .Marked { uid: marked.uid.clone(), mine: marked.mine.clone() })
                 }
                 "hello" | "catalog" => {
+                    if event.event == "hello" { tell(replies, .FilmsMoved) }
                     let now = std.json.decode<Version>(event.data)?
                     if now.version != version {
                         version = now.version

@@ -164,6 +164,27 @@ test "a refused note gives its words back; one that was too large goes with fewe
     assert r.book.notes.len() == 2 && r.notices.len() == 1 && r.notices[0].detail.starts_with("words")
 }
 
+test "a film that is away holds up no other, and loses nothing" {
+    let p = Post {}
+    let out: Vec<room.Order> = []
+    p.put(Parcel { id: "1", film: "away", what: "{}", at: "1" }, mut out)
+    p.put(Parcel { id: "2", film: "here", what: "{}", at: "2" }, mut out)
+    p.put(Parcel { id: "3", film: "away", what: "{}", at: "3" }, mut out)
+    p.push_on(10, true, mut out)
+    p.unsent("1", 10)
+    assert [w.id.clone() for w in p.waiting] == ["2", "1", "3"] && p.state() == .Again
+}
+
+test "a note is saved even when no picture of the video comes" {
+    let r = ready()
+    r.act(.NewNote)
+    let _ = r.hear(.Wrote { id: "note", text: "too dark" })
+    r.act(.Save)
+    assert r.writer.mode == .Saving && r.post.waiting.is_empty()
+    let _ = r.tick(1031000, true)
+    assert r.writer.mode == .Closed && r.post.waiting.len() == 1 && r.post.waiting[0].words() == "too dark"
+}
+
 test "changes show at once, and a deleted note can come back" {
     let r = ready()
     r.act(.Judge { id: "b2", judging: Judging { rating: 9 } })

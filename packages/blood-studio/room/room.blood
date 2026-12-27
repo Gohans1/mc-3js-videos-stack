@@ -41,6 +41,7 @@ pub struct Room {
     slots: Map<str, u32> = Map.new()
     held: notes.Held = notes.Held.new()
     saving: str = ""
+    saving_since: i64 = 0
     /// The film played before somebody dragged along its time line.
     scrubbed: bool = false
     scrubbing: bool = false
@@ -90,6 +91,9 @@ const FRAME: f64 = 1.0 / 60.0
 const PILL_MS: i64 = 2200
 const NOTICE_MS: i64 = 8000
 const MOST_NOTICES: u64 = 2
+/// A picture of the video that takes longer than this does not come; `web/video-stage.js` gives up before.
+const CAPTURE_MS: i64 = 30000
+const NOT_KEPT: str = "This device cannot keep what you write. Save it before you close."
 
 /// Letters at `size` points; other than plain ones count as a wide letter.
 pub fn Room.width_of(r: room.Room, text: str, size: f64) -> f64 {
@@ -505,7 +509,10 @@ pub fn Room.hear(mut r: room.Room, news: room.News) -> bool {
             if r.told.id == id { r.told.text = text.clone() }
         }
         .Pressed { id, key } => { r.pressed(id, key); return true }
-        .NotKept { id } => r.post.not_kept(id, mut r.orders)
+        .NotKept { id } => {
+            r.post.not_kept(id, mut r.orders)
+            if !id.starts_with("post/") && !r.notices.any({ n => n.title == NOT_KEPT }) { r.warn(NOT_KEPT, "") }
+        }
     }
     r.settle()
     true
@@ -524,6 +531,7 @@ pub fn Room.tick(mut r: room.Room, wall: i64, can_write: bool) -> bool {
     r.can_write = can_write
     let before = r.post.state()
     r.post.push_on(now, can_write, mut r.orders)
+    if r.writer.mode == .Saving && now - r.saving_since > CAPTURE_MS { r.captured(r.saving.clone(), "", "", []); changed = true }
     if !r.pill.is_empty() && now >= r.pill_until { r.pill = ""; changed = true }
     let shown = r.notices.len()
     r.notices.retain { n => n.until == 0 || now < n.until }

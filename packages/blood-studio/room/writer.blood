@@ -238,6 +238,7 @@ pub fn Room.save(mut r: room.Room) {
             r.writer.tool = .None
             r.pen = ink.Pen.new()
             r.saving = r.note_id()
+            r.saving_since = r.now
             let (w, h) = r.shape()
             let k = LONG_SIDE / std.num.max(w, h)
             let k = if r.tape.width > 0.0 { std.num.min(k, 1.0) } else { k }
@@ -294,6 +295,7 @@ pub fn Room.captured(mut r: room.Room, id: str, frame: str, crop: str, more: Vec
     let what = std.json.encode(draft.json(r.shots(), if r.film.duration > 0.0 { r.film.duration } else { r.tape.duration }))
     let parcel = Parcel { id: r.post.name(), film: r.id.clone(), what, at: draft.at.clone(), frame: frame.clone(), crop: crop.clone(), frames: more.clone(), refs: old.refs.clone() }
     r.send(parcel)
+    if frame.is_empty() { r.warn("The note is saved without a picture of the video", "") }
     if old.resume { r.play() }
 }
 

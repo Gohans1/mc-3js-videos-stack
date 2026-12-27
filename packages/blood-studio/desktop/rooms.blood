@@ -188,7 +188,8 @@ pub fn send_note(base: str, id: str, film: str, note: str, body: str) -> room.Ne
         .Sent { id: id.clone() }
     } catch {
         http.ClientError.Response { status, body: said, .. } => {
-            if status >= 500 || status == 408 || status == 429 { return .Unsent { id: id.clone() } }
+            // 404: the disk with the film may be away.
+            if status >= 500 || status == 404 || status == 408 || status == 429 { return .Unsent { id: id.clone() } }
             .Refused { id: id.clone(), status: status.to_u64(), why: reason(status, std.text.from_utf8_lossy(said.view_of())) }
         }
         _ => .Unsent { id: id.clone() }

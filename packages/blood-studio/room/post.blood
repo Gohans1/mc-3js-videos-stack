@@ -123,7 +123,15 @@ pub fn Post.sent(mut p: room.Post, id: str, mut out: Vec<room.Order>) -> Option<
     .Some(done)
 }
 
-pub fn Post.unsent(mut p: room.Post, id: str, now: i64) { if p.took(id).is_some() { p.failed = .Some(now) } }
+/// It goes again after a while. The other films go first then: one whose disk is away holds up nobody.
+pub fn Post.unsent(mut p: room.Post, id: str, now: i64) {
+    let film = (p.took(id) ?? return).film
+    p.failed = .Some(now)
+    if !p.waiting.any({ w => w.film != film }) { return }
+    let own = [w.clone() for w in p.waiting if w.film == film]
+    p.waiting.retain { w => w.film != film }
+    p.waiting.append_move(own)
+}
 
 /// The server will not have it. One that was too large goes again with fewer pictures; any other is
 /// given up and handed back.

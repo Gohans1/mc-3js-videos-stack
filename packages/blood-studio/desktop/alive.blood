@@ -103,12 +103,11 @@ pub fn Drafts.all(d: desktop.Drafts) -> Vec<str> needs { std.sys.Fs, std.sys.Std
     try {
         if !std.sys.Fs.exists(d.dir)? { return found }
         for entry in std.sys.Fs.list(d.dir)? {
-            if entry.name.ends_with(".json") { found.push(std.sys.Fs.read_text(std.path.join(d.dir, entry.name))?) }
+            if !entry.name.ends_with(".json") { continue }
+            // One that cannot be read stays where it is and hides no other.
+            try { found.push(std.sys.Fs.read_text(std.path.join(d.dir, entry.name))?) } catch { _ => std.sys.Stdio.eprintln("cannot read the draft ${entry.name} in ${d.dir}") }
         }
-    } catch {
-        std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("cannot read the drafts of before: $kind")
-        std.Malformed { .. } => std.sys.Stdio.eprintln("a draft of before is not text")
-    }
+    } catch { std.sys.IoError { kind, .. } => std.sys.Stdio.eprintln("cannot read the drafts of before: $kind") }
     found
 }
 

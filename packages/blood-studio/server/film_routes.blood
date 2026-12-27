@@ -75,6 +75,7 @@ priv fn change_note(dir: str, id: str, req: http.Request) -> std.Result<(), film
 
 priv fn small_picture(dir: str, req: http.Request) -> http.Response needs { std.sys.Fs } {
     let name = req.param(1) ?? ""
+    if !films.is_picture(name) { return error_response(404, "no such picture") }
     let width = std.num.min(std.num.max(std.num.parse_u64(asked(req, "w")) ?? LARGEST, SMALLEST), LARGEST)
     match films.small_picture(dir, name, width.to_u32()) {
         .Some(bytes) => http.Response.bytes(200, bytes).with_content_type("image/jpeg").with_header("cache-control", picture_cache(name))
@@ -126,7 +127,9 @@ pub layer FilmRoom(repo: str, gate: server.Gate, memory: std.sync.Shared<std.syn
                     } else { video_changed() }
                 }
             }
-            FILM_NOTES => fresh(json_response(req, films.notes_json(dir)))
+            FILM_NOTES => try { fresh(json_response(req, films.notes_json(dir)?)) } catch {
+                std.sys.IoError { kind, .. } => error_response(503, "the notes cannot be read now: $kind")
+            }
             FILM_NOTE_ADD => note_answer(film, add_note(dir, req))
             FILM_NOTE_CHANGE => note_answer(film, change_note(dir, req.param(1) ?? "", req))
             FILM_SMALL => small_picture(dir, req)

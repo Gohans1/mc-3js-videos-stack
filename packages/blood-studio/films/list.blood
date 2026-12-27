@@ -21,7 +21,7 @@ priv fn film_row(repo: str, place: films.Place) -> protocol.FilmRow needs { std.
     let name = (js.json.str(json_at("$dir/package.json"), "name") ?? "").trim().clone()
     let out = protocol.FilmRow { id: place.id.clone(), name: if name.is_empty() { js.path.name(dir) } else { name }, place: shown(repo, dir) }
     for part in ["notes/notes.jsonl", "renders", "renders/reference", "references"] { out.changed_ms = std.num.max(out.changed_ms, changed("$dir/$part")) }
-    for row in rows(dir) {
+    for row in (try rows(dir)).ok() ?? [] {
         if !notes.is_note(row) || js.json.text(row, "purpose") == "reference" { continue }
         match notes.state_of(row) {
             .Check => out.check += 1
