@@ -1,0 +1,53 @@
+/// The sections and tables of a breakdown.
+namespace score_breakdown
+
+/// The body rows of the first table of a section, a cell each.
+pub fn rows(section: str) -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = []
+    let rule = re.of(r"^:?-+:?\z")
+    let (header, ruled) = (false, false)
+    for line in section.split("\n") {
+        let raw = line.trim()
+        if !raw.starts_with("|") { if ruled { break } else { continue } }
+        let end = if raw.len() > 1 && raw.ends_with("|") { raw.len() - 1 } else { raw.len() }
+        let cells = [c.trim().clone() for c in raw[1..end].split("|")]
+        if !header { header = true } else if !ruled && cells.all({ c => rule.has(c) }) { ruled = true } else if ruled && cells.len() >= 4 { out.push(cells) }
+    }
+    out
+}
+
+/// The numbers of the `### 1. ..` headings in order, and what stands under the first of each.
+pub fn sections(text: str) -> (Vec<u64>, Vec<str>) {
+    let heading = re.of(r"(?m)^###\s+([1-4])\.\s+.+$")
+    let marks = [(hit.lo, digit(heading.group(text[hit.lo..hit.hi], 1) ?? "0")) for hit in heading.all(text)]
+    let bodies: Vec<str> = ["", "", "", "", ""]
+    for i in 0..marks.len() {
+        let n = marks[i].1
+        if bodies[n].is_empty() { bodies[n] = text[marks[i].0..if i + 1 < marks.len() { marks[i + 1].0 } else { text.len() }].clone() }
+    }
+    ([m.1 for m in marks], bodies)
+}
+
+priv fn digit(text: str) -> u64 { std.num.parse_u64(text) ?? 0 }
+
+/// The first frame a time cell names, `f61`.
+pub fn first_frame(cell: str) -> Option<u64> { if re.of(r"(?i)\bf(\d+)\b").group(cell, 1) is .Some(n) { .Some(digit(n)) } else { .None } }
+
+pub fn cell(row: Vec<str>, n: u64) -> str { row.get_cloned(n) ?? "" }
+
+/// How many cuts of a kind the summary says there are.
+pub fn told(summary: str, kind: str) -> Option<u64> {
+    let name = "`?$kind(?:\\s*\\[NO CUT\\])?`?"
+    for form in ["(?i)(\\d+)\\s+$name", "(?i)$name\\s*[:=]\\s*(\\d+)", "(?i)$name\\s*\\((\\d+)\\)"] {
+        if re.of(form).group(summary, 1) is .Some(n) { return .Some(digit(n)) }
+    }
+    .None
+}
+
+test "a table ends at the first line that is none" {
+    let found = rows("### 2\n| A | B | C | D |\n| --- | :-: | --- | --- |\n| 1 | 2 | 3 | 4 |\n| 1 | 2 |\n\n| 5 | 6 | 7 | 8 |")
+    assert found == [["1", "2", "3", "4"]]
+    assert first_frame("00:02 (f61–f120)") == Option.Some(61) && first_frame("x").is_none()
+    assert told("1 `Hard Cut`, Transition: 3 and `Continuous [NO CUT]` (2)", "Hard Cut") == Option.Some(1)
+    assert told("Transition: 3", "Transition") == Option.Some(3) && told("`Continuous [NO CUT]` (2)", "Continuous") == Option.Some(2) && told("", "Hard Cut").is_none()
+}

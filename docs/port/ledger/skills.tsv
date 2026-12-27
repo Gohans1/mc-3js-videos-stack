@@ -1,7 +1,7 @@
 path	disposition	state	note
-.claude/hooks/cli-guard.ts	blood	todo	
-.claude/hooks/detached-render.ts	blood	todo	
-.claude/settings.json	data	todo	starts cli-guard.ts with bun; it becomes a Blood program
+.claude/hooks/cli-guard.ts	blood	todo	blood/cmd/guard does its work; the file is still to be deleted, with its tests in scripts/test/cli-guard*.test.ts
+.claude/hooks/detached-render.ts	blood	todo	blood/cmd/guard does its work; the file is still to be deleted, with its tests in scripts/test/cli-guard*.test.ts
+.claude/settings.json	data	done	starts dist/bin/guard.exe
 .claude/skills/aistudio-tts/SKILL.md	docs	todo	names script files that the port replaces
 .claude/skills/aistudio-tts/references/ui-changes.md	docs	done	
 .claude/skills/aistudio-tts/references/voice-casting-and-direction.md	docs	todo	names script files that the port replaces
@@ -43,8 +43,6 @@ path	disposition	state	note
 .claude/skills/analyze-ref-video/references/eval-baseline.json	data	done	
 .claude/skills/analyze-ref-video/references/eval-guide.md	docs	todo	names script files that the port replaces
 .claude/skills/analyze-ref-video/references/prompt-design.md	docs	todo	names script files that the port replaces
-.claude/skills/analyze-ref-video/scripts/score-breakdown.test.ts	blood	todo	
-.claude/skills/analyze-ref-video/scripts/score-breakdown.ts	blood	todo	
 .claude/skills/analyze-ref-video/system/analyze-ref-video.md	docs	done	
 .claude/skills/baku-handoff/SKILL.md	docs	done	
 .claude/skills/baku/LICENSE	data	done	

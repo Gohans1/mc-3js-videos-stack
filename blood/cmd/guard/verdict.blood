@@ -1,0 +1,164 @@
+/// Film commands print faults, written files and what to do next anywhere in their output: cutting it loses them.
+namespace guard
+
+const NAMES: str = "find|gap|at|check|render|framecheck|qc|notes|note|sheet|pace|deliver|mix|listen|sfx:get|voice:gen|voice:align|voice:lips|voice:assemble|voice:cues"
+const FILES: str = r"\S*(?:live-studio[/\\](?:check|render|framecheck|qc|notes|note)\.mjs|scripts[/\\](?:find|at)\.ts|scripts[/\\]review[/\\]qc\.ts|scripts[/\\]voice[/\\](?:assemble|cues)\.ts)"
+const LEAD: str = r"^[({]?\s*(?:(?:do|then|else|elif|if|while|until|!|time|nohup|timeout\s+(?:-\S+\s+)*\S+|(?:export\s+)?\w+=\S*)\s+)*"
+const BUN_FLAGS: str = r"(?:(?:--(?:cwd|filter|config|env-file|preload|conditions|tsconfig-override)|-[cr])\s+\S+\s+|-\S+\s+)*"
+const END: str = r"(?=[\s>)}]|\z)"
+
+const CUT: str = "Nothing in this command ran, not even the parts before or after the film command: run them again once it is fixed. Refused stage: "
+const WHOLE: str = " Read the repo's film commands whole (find, render, check, framecheck, listen...): never pipe them (head, tail, grep, Select-Object...), send them or their errors to a file, or catch them in a variable. Faults, written files and next: lines sit anywhere; a cut loses them. Narrow with the command's own options (-n, --kind, --at, --check, --quiet, --no-warn), or --json (check, at, find, voice:cues) for a script."
+
+pub fn is_powershell(tool: str) -> bool { ["powershell", "pwsh"].contains(std.text.lower(tool.trim())) }
+
+/// A shell's lists, pipes and groups, and the commands that must stay whole.
+priv struct Shell {
+    powershell: bool
+    lists: re.Pattern
+    pipes: re.Pattern
+    guided: re.Pattern
+    /// `--json` or a call for help: nothing in it can be lost.
+    exempt: re.Pattern
+    assigns: re.Pattern
+    to_file: re.Pattern
+    tee: re.Pattern
+}
+
+priv fn shell(tool: str) -> Shell {
+    let mc = "(?:&\\s*)?(?:[^\\s\"']*[/\\\\])?mc(?:\\.exe|\\.cmd)?\\s+(?:${NAMES})${END}"
+    let by_name = "\\S*bun(?:\\.exe)?\\s+${BUN_FLAGS}run\\s+${BUN_FLAGS}(?:${NAMES})${END}"
+    let by_file = "\\S*(?:bun|node|python3?|py)(?:\\.exe)?\\s+${BUN_FLAGS}${FILES}${END}"
+    Shell {
+        powershell: is_powershell(tool)
+        lists: re.of(r"\|\||&&|;|\r?\n")
+        pipes: re.of(r"\|&?")
+        guided: re.of("${LEAD}(?:${mc}|${by_name}|${by_file})")
+        exempt: re.of("\\s--json${END}|(?:^|\\s)(?:--help|-h|help)${END}")
+        assigns: re.of(r"^\$[\w:]+\s*=\s*")
+        to_file: re.of(r"[12&*]?>>?(?!&)")
+        tee: re.of(r"(?i)^(?:tee|Tee-Object)(?=\s|\z)")
+    }
+}
+
+priv fn Shell.is_guided(s: Shell, text: str) -> bool {
+    let stage = text.trim().clone()
+    if s.assigns.find(stage) is .Some(name) { stage = stage[name.hi..].clone() }
+    s.guided.has(stage) && !s.exempt.has(stage)
+}
+
+/// Whether what the first stage says goes to a file, or through anything but one `tee`.
+priv fn Shell.cuts(s: Shell, stages: [re.Piece]) -> bool {
+    s.to_file.has(stages[0].text) || (stages.len() > 1 && !(stages.len() == 2 && s.tee.has(stages[1].text.trim())))
+}
+
+priv fn Shell.guided_stage(s: Shell, text: str, at: u64 = 0) -> Option<re.Piece> {
+    for list in s.lists.split(text, at) {
+        for stage in s.pipes.split(list.text, list.at) { if s.is_guided(stage.text) { return .Some(stage) } }
+    }
+    .None
+}
+
+/// A comment as spaces, a quoted text as its quotes with `_` between: every byte stays where it was.
+priv fn blank(token: str) -> str {
+    if token.starts_with("#") { return " ".repeat(token.len()) }
+    // The end quote of a PowerShell text can be `'@`.
+    "${token[..1]}${"_".repeat(token.len() - 2)}${token[token.len() - 1..]}"
+}
+
+/// A here-document as its first line and spaces.
+priv fn blank_document(doc: str) -> str {
+    let line = doc[..doc.find("\n") ?? doc.len()].trim_end().clone()
+    "$line${" ".repeat(doc.len() - line.len())}"
+}
+
+/// The command with its texts and comments blanked.
+priv fn Shell.masked(s: Shell, command: str) -> str {
+    if s.powershell {
+        return re.of(r"(?<![^\s;|&(){}])#[^\r\n]*|@'[\s\S]*?\n'@|@\x22[\s\S]*?\n\x22@|'(?:''|[^'])*'|\x22(?:`.|\x22\x22|[^\x22`])*\x22").rewrite(command, blank)
+    }
+    let text = re.of(r"<<-?\s*(['\x22]?)(\w+)\1[^\r\n]*\r?\n(?:[\s\S]*?\r?\n)?[ \t]*\2[ \t]*(?=\r?\n|\z)").rewrite(command, blank_document)
+    re.of(r"(?<![^\s;|&()])#[^\r\n]*|'[^']*'|\x22(?:\\.|[^\x22\\])*\x22").rewrite(text, blank)
+}
+
+/// Bash's `${name#*|}` with what is in it blanked: a `|` there is no pipe.
+priv fn without_expansions(text: str) -> str {
+    re.of(r"\$\{[^{}]*\}").rewrite(text, { x => "$${${"_".repeat(x.len() - 3)}}" })
+}
+
+/// What a group's inside looks like from outside it.
+priv fn outside_nested(text: str) -> str {
+    let nested = re.of(r"\{[^{}()]*\}|\([^{}()]*\)")
+    let out = text.clone()
+    loop {
+        let next = nested.rewrite(out, { x => "_".repeat(x.len()) })
+        if next == out { return out }
+        out = next
+    }
+}
+
+priv fn openers(word: str) -> Vec<str> {
+    match word { ")" => ["("], "}" => ["{"], "done" => ["for", "select", "while", "until"], "fi" => ["if"], "esac" => ["case"], _ => [] }
+}
+
+priv struct Group { stage: re.Piece, tail: str }
+
+/// A film command inside a loop, block or subshell whose output is cut as a whole.
+priv fn Shell.cut_group(s: Shell, text: str) -> Option<Group> {
+    let marks = re.of(if s.powershell { r"[(){}]" } else { r"[()]|(?:for|select|while|until|if|case|done|fi|esac)(?![\w-])|\{(?=\s)|\}" })
+    let branch = re.of(r"(?i)\s(?:else(?:if)?|catch|finally)(?![-\w.])")
+    let open: Vec<(str, u64)> = []
+    let at: u64 = 0
+    while marks.find(text, at) is .Some(hit) {
+        let word = text[hit.lo..hit.hi].clone()
+        if !s.powershell && word != "(" && word != ")" && !starts_here(text, hit.lo, ";&|\n(){", ["do", "then", "else"]) { at = hit.lo + 1; continue }
+        at = hit.hi
+        let opens = openers(word)
+        if opens.is_empty() { open.push((word, hit.hi)); continue }
+        if open.is_empty() || !opens.contains(open[open.len() - 1].0) { continue }
+        let from = open[open.len() - 1].1
+        open.truncate(open.len() - 1)
+        let rest = outside_nested(text[hit.hi..].clone())
+        let after = branch.split(s.lists.split(rest)[0].text)[0].text.clone()
+        if !s.cuts(s.pipes.split(after)) { continue }
+        let body = text[from..hit.lo].clone()
+        if word == "esac" { body = body.replace(")", ";") }
+        if s.guided_stage(body, from) is .Some(stage) { return .Some(Group { stage, tail: text[hit.lo..hit.hi + after.len()].trim().clone() }) }
+    }
+    .None
+}
+
+/// A part of the command on one line, as it was typed.
+priv fn quoted(text: str) -> str {
+    let line = std.text.join(std.text.split_whitespace(text), " ")
+    let letters: Vec<char> = [c for c in line.chars()]
+    if letters.len() <= 120 { return "`$line`" }
+    let short = ""
+    for i in 0..117 { short.push_char(letters[i]) }
+    "`${short}...`"
+}
+
+/// Why `command` is refused.
+pub fn verdict(command: str, tool: str, cwd: str, shared: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let s = shell(tool)
+    let masked = s.masked(command)
+    if stashes(command, masked, cwd, shared) { return .Some(STASHED) }
+    let inner = re.of(if s.powershell { r"\$\([^()]*\)" } else { r"\$\([^()]*\)|`[^`]*`" })
+    for hit in inner.all(masked) {
+        let skip: u64 = if masked.byte(hit.lo) == '$' { 2 } else { 1 }
+        if s.guided_stage(masked[hit.lo + skip..hit.hi - 1].clone()) is .Some(_) { return .Some("${CUT}${quoted(command[hit.lo..hit.hi].clone())}.$WHOLE") }
+    }
+    let text = if s.powershell { masked } else { without_expansions(masked) }
+    for list in s.lists.split(text) {
+        let stages = s.pipes.split(list.text, list.at)
+        for i in 0..stages.len() {
+            if !s.is_guided(stages[i].text) { continue }
+            if s.assigns.has(stages[i].text.trim()) || s.cuts(stages[i..]) {
+                return .Some("${CUT}${quoted(command[stages[i].at..list.at + list.text.len()].clone())}.$WHOLE")
+            }
+            break
+        }
+    }
+    let .Some(group) = s.cut_group(text) else { return .None }
+    .Some("${CUT}${quoted(command[group.stage.at..group.stage.at + group.stage.text.len()].clone())}, whose output goes through `${group.tail}`.$WHOLE")
+}

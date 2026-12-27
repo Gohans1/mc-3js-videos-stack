@@ -1,0 +1,48 @@
+/// A breakdown as the prompt asks for it, whole and spoiled.
+namespace score_breakdown
+
+const GOOD: str = """
+### 1. Global Craft DNA
+- **Edit Rhythm & Hook:** Brisk pacing with 1 `Hard Cut`, 1 `Hidden Cut`, 1 `Transition`, and 1 `Continuous [NO CUT]`.
+- **Camera, Lens & Optics:** Damped gimbal with wide-angle framing; clean render, no optical grit.
+- **Acting, Motion & Look-Dev:** Snappy ease-out motion, soft diffuse shadows, subtle haze.
+- **Soundscape:** Continuous upbeat BGM bed with voiceover pauses and audible J-cut bridge.
+- **Secret-Sauce Cues (Clone-Betrayal):** Subtle 2-frame impact hit-stop right before the latch snaps.
+
+### 2. Shot & Beat Spine (Full Timeline)
+| ID | Time & Frames | Boundary | Camera, Framing & Optical Feel | Action & Staging Beat | Conf |
+| --- | --- | --- | --- | --- | --- |
+| S01 | 00:00.000–00:02.000 (f0–f60) | Opening | Medium-wide low wide-angle, damped push-in | Character enters hallway | High |
+| S02a | 00:02.033–00:04.000 (f61–f120) | Hidden Cut (whip pan right, f59–f62) | High-angle macro, shallow DOF | Hand snaps latch with ease-out settle | High |
+| S02b | 00:04.033–00:06.000 (f121–f180) | Continuous [NO CUT] (dolly push-in) | Smooth dolly push-in, normal lens | Lid lifts with overshoot | High |
+| S03 | 00:06.033–00:08.000 (f181–f240) | Transition (cross-dissolve, f181–f188) | Wide eye-level normal lens | Door opens to room | High |
+| S04 | 00:08.033–00:10.000 (f241–f300) | Hard Cut | Telephoto close-up | Final reaction hold | High |
+
+### 3. Craft & Blind-Spot Delta Ledger (Chronological)
+| Time & Frames | ID | Category | Craft & Observable Behavior | Conf |
+| --- | --- | --- | --- | --- |
+| 00:02.033–00:02.200 (f61–f66) | S02a | Motion, Acting & Prop State | **Snap Latch:** Sharp snap acceleration with slight overshoot settle. | High |
+| 00:06.033–00:06.267 (f181–f188) | S03 | Audio-Visual Sync & Soundscape | **J-Cut Bridge:** Room ambience leads the dissolve by 0.2s. | Med |
+| 00:08.100–00:08.300 (f243–f249) | S04 | Other | **Impact Hit-Stop:** Two-frame freeze hold accents the punchline. | High |
+
+### 4. Pre-Build Traps & Local Verification Watchlist
+- **Ambiguous boundaries:** Check whip smear across f59-f62 on native 30fps frames.
+- **Audio/SFX stem checks:** Verify subtle latch click masked by voiceover at f61.
+"""
+
+test "a clean breakdown gets every mark" {
+    let found = std.json.Value.parse("{\"scenes\":[{\"startFrame\":0},{\"startFrame\":61},{\"startSeconds\":6.03},{\"start\":8.03}]}")?
+    assert cuts(found, 30.0) == [61.0, 181.0, 241.0]
+    let r = score("good.md", GOOD, .Some(cuts(found, 30.0)), .Some(10.0), 30.0)
+    assert r.issues.is_empty(), "${std.text.join(r.issues, "; ")}"
+    assert r.contract.total == 25.0 && r.cut_map.score == Option.Some(25.0) && r.plan.recall == [0.5, 3.5, 6.8, 9.4]
+    assert r.plan.claims == [0, 61, 121, 181, 241, 243]
+}
+
+test "leaks, guessed lenses, wrong counts and order cost marks" {
+    let bad = GOOD.replace("1 `Hard Cut`", "3 `Hard Cut`").replace("wide-angle framing", "35mm Minecraft blocky framing in draw(t)")
+        .replace("00:08.100–00:08.300 (f243–f249)", "00:01.000–00:01.200 (f30–f36)").replace("00:06.033–00:06.267 (f181–f188)", "00:00.000–END (f0–f300)")
+    let r = score("bad.md", bad, .None, .None, 30.0)
+    assert r.contract.total < 20.0 && r.metrics.leaks == ["L3: Minecraft"] && r.metrics.fake_mm == ["L3: 35mm"]
+    assert r.metrics.mismatches == ["Hard Cut: Sec1=3 vs Sec2=1"] && r.metrics.disorder3 >= 1 && r.metrics.catch_all && !r.cut_map.available
+}

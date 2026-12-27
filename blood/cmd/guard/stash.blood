@@ -1,0 +1,67 @@
+/// `git stash` in the checkout that every session shares.
+namespace guard
+
+const STASHED: str = "Nothing in this command ran: this is the shared checkout, and git stash hides other sessions' uncommitted work. To compare with the committed file use git show HEAD:<file>; to try something on a clean tree use a worktree of your own (git worktree add <dir>), where stash is allowed."
+
+/// The folder `to` leads to from `from`; none when it cannot be read from the command.
+priv fn moved(from: Option<str>, to: str) -> Option<str> needs { std.sys.Env } {
+    if to.contains("$$") || to.contains("`") || to.contains("%") { return .None }
+    let path = to.clone()
+    // Git Bash writes C:/ as /c/.
+    if to.len() >= 2 && to.byte(0) == '/' && std.text.is_ascii_alpha(to.byte(1)) && (to.len() == 2 || to.byte(2) == '/') { path = "${to[1..2]}:/${if to.len() > 3 { to[3..].clone() } else { "" }}" }
+    if to == "~" || to.starts_with("~/") || to.starts_with("~\\") { path = "${std.sys.Env.var("USERPROFILE") ?? ""}${to[1..]}" }
+    let whole = path.starts_with("/") || path.starts_with("\\") || (path.len() > 2 && path.byte(1) == ':' && (path.byte(2) == '/' || path.byte(2) == '\\'))
+    if from is .Some(dir) { .Some(js.path.resolve(dir, path)) } else if whole { .Some(js.path.resolve("C:\\", path)) } else { .None }
+}
+
+/// The repository `dir` is in.
+priv fn repo_of(dir: str) -> Option<str> needs { std.sys.Fs } {
+    let at = dir.clone()
+    loop {
+        if files.exists(js.path.join(at, ".git")) { return .Some(at) }
+        let up = js.path.parent(at)
+        if up == at { return .None }
+        at = up
+    }
+}
+
+/// The checkout the worktrees of `root` belong to.
+pub fn shared_checkout(root: str) -> str needs { std.sys.Fs } {
+    let git = js.path.join(root, ".git")
+    if !files.is_file(git) { return root.clone() }
+    for line in (files.read(git) ?? "").split("\n") {
+        if line.starts_with("gitdir:") { return js.path.resolve(js.path.resolve(root, line[7..].trim()), "../../..") }
+    }
+    root.clone()
+}
+
+/// Whether a stash in `command` would hit `shared`. `masked` is the command with its texts blanked, byte for byte.
+pub fn stashes(command: str, masked: str, cwd: str, shared: str) -> bool needs { std.sys.Env, std.sys.Fs } {
+    let stash = re.of("${LEAD}(?:\\S*[/\\\\])?git(?:\\.exe)?(?:\\s+(?:-[Cc]\\s+\\S+|-\\S+))*\\s+stash(?=[\\s)}]|\\z)(?!\\s+(?:list|show|-h|--help)(?=[\\s)}]|\\z))")
+    let change = re.of(r"(?i)^[({]?\s*(?:cd|pushd|Set-Location|sl)(?=\s)")
+    let word = re.of(r"\S+")
+    let dir: Option<str> = .Some(js.path.resolve(cwd, ""))
+    for piece in re.of(r"\|\||&&|\|&?|;|&|\r?\n").split(masked) {
+        let stage = piece.text.trim_start().clone()
+        let offset = piece.at + piece.text.len() - stage.len()
+        let changes = change.has(stage)
+        if !changes && !stash.has(stage) { continue }
+        let words = [unquoted(command[offset + w.lo..offset + w.hi].clone()) for w in word.all(stage)]
+        if changes {
+            for i in 1..words.len() { if !words[i].starts_with("-") { dir = moved(dir, words[i]); break } }
+            continue
+        }
+        let at = dir.clone()
+        for i in 1..words.len() { if words[i - 1] == "-C" { at = moved(at, words[i]) } }
+        let .Some(there) = at else { continue }
+        if repo_of(there) is .Some(own) && js.path.relative(own, shared).is_empty() { return true }
+    }
+    false
+}
+
+/// A word as the program gets it: no closing brackets of a group after it, no quotes around it.
+priv fn unquoted(word: str) -> str {
+    let end = word.len()
+    while end > 0 && word.byte(end - 1) == ')' { end -= 1 }
+    if end > 1 && (word.byte(0) == '"' || word.byte(0) == '\'') && word.byte(end - 1) == word.byte(0) { word[1..end - 1].clone() } else { word[..end].clone() }
+}

@@ -18,7 +18,7 @@ A command that is not in `routes()` yet still runs through `bun run`. There is n
 
 **Which folder it runs in.** `mc` runs a command in the film around the caller when that film's `package.json` has a script of that name, and at the repository root otherwise. So a film command keeps its script in the film's `package.json`, and the root keeps its `wrong-place.mjs` line, which tells people to go into a film. Repository commands work from anywhere. Take the film with `film.need(given.film)`; take the root with `repo.root`, never from the current folder.
 
-**The guard.** `.claude/hooks/cli-guard.ts` refuses to cut the output of the film commands, whether `bun run` or `mc` starts them. It goes by the name, so a moved command stays guarded.
+**The guard.** `dist/bin/guard.exe` (`blood/cmd/guard`), the hook of `.claude/settings.json`, refuses to cut the output of the film commands, whether `bun run` or `mc` starts them. It goes by the name, so a moved command stays guarded.
 
 ## Where code lives
 

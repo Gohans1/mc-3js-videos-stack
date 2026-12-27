@@ -1,0 +1,25 @@
+/// Reads the event Claude Code sends before a Bash or PowerShell call and prints a refusal, or nothing. A command goes
+/// on whenever its event cannot be read (`docs/adr/0006`).
+namespace guard
+
+priv fn refusal(event: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let v = std.json.Value.parse(event) catch { std.json.Bad { .. } => return .None }
+    let command = js.json.str(js.json.get(v, "tool_input"), "command") ?? ""
+    let tool = js.json.str(v, "tool_name") ?? ""
+    try {
+        if detached(command, tool) is .Some(why) { return .Some(why) }
+        let root = js.path.resolve(repo.root()?, "")
+        verdict(command, tool, js.json.str(v, "cwd") ?? std.sys.Fs.resolve(".")?, shared_checkout(root))
+    } catch {
+        repo.Missing { .. } => .None,
+        std.sys.IoError { .. } => .None,
+    }
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let raw = std.bytes.Bytes.with_capacity(65536)
+    while (std.sys.Stdio.read_in(mut raw) ?? 0) > 0 {}
+    if refusal(std.text.from_utf8_lossy(raw.into_vec())) is .Some(why) {
+        std.sys.Stdio.write_out("{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":${std.json.encode(why)}}}\n") ?? ()
+    }
+}

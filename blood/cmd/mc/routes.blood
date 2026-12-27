@@ -45,6 +45,7 @@ pub fn routes() -> Vec<Route> {
         Route { name: "real-cast", program: "real_cast", stays: true },
         Route { name: "reference", program: "reference" },
         Route { name: "scenes", program: "scenes" },
+        Route { name: "score-breakdown", program: "score_breakdown", stays: true },
         Route { name: "setup", program: "setup", lead: ["all"] },
         Route { name: "setup:baku", program: "baku", lead: ["setup"], stays: true },
         Route { name: "setup:check", program: "setup", lead: ["check"] },

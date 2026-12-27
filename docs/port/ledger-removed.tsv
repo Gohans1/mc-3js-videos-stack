@@ -1,4 +1,6 @@
 path	was	replaced by	note
+.claude/skills/analyze-ref-video/scripts/score-breakdown.test.ts	blood	.claude/skills/analyze-ref-video/blood/score_breakdown	
+.claude/skills/analyze-ref-video/scripts/score-breakdown.ts	blood	.claude/skills/analyze-ref-video/blood/score_breakdown	
 .claude/skills/shader-art-coding/scripts/bake_curled_leaf.py	blood	.claude/skills/shader-art-coding/blood/bake_leaf	
 .claude/skills/shader-art-coding/scripts/bake_mesh_sdf.py	blood	.claude/skills/shader-art-coding/blood/bake_sdf	
 .claude/skills/shader-art-coding/scripts/build_alpine_cache.py	blood	.claude/skills/shader-art-coding/blood/glsl/multipass.blood	
