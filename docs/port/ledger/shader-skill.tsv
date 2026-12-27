@@ -185,4 +185,5 @@ blood/cmd/shader/main.blood	blood	done
 blood/cmd/shader/package.blood	blood	done	
 blood/cmd/shader/shader_tests.blood	blood	done	
 blood/lib/py/value.blood	blood	done	
+docs/port/friction/shader-tool.md	docs	done	
 docs/port/ledger/shader-skill.tsv	data	done	
