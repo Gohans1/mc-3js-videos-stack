@@ -1,0 +1,498 @@
+namespace bake_leaf
+
+fn solve_linear(a: Vec<f64>, b: Vec<f64>, n: u64, k: u64) -> Vec<f64> {
+    let m = a.clone()
+    let x = b.clone()
+    for col in 0..n {
+        let piv = col
+        let best = m[col * n + col].abs()
+        for r in (col + 1)..n {
+            let v = m[r * n + col].abs()
+            if v > best { best = v; piv = r }
+        }
+        if piv != col {
+            for c in 0..n {
+                let t = m[col * n + c]
+                m[col * n + c] = m[piv * n + c]
+                m[piv * n + c] = t
+            }
+            for c in 0..k {
+                let t = x[col * k + c]
+                x[col * k + c] = x[piv * k + c]
+                x[piv * k + c] = t
+            }
+        }
+        let diag = m[col * n + col]
+        for r in (col + 1)..n {
+            let f = m[r * n + col] / diag
+            if f != 0.0 {
+                for c in col..n { m[r * n + c] -= f * m[col * n + c] }
+                for c in 0..k { x[r * k + c] -= f * x[col * k + c] }
+            }
+        }
+    }
+    let col = n
+    while col > 0 {
+        col -= 1
+        let diag = m[col * n + col]
+        for c in 0..k {
+            let s = x[col * k + c]
+            for r in (col + 1)..n { s -= m[col * n + r] * x[r * k + c] }
+            x[col * k + c] = s / diag
+        }
+    }
+    x
+}
+
+/// Cyclic Jacobi for a symmetric n x n matrix; returns (eigenvalues, eigenvectors as columns).
+fn jacobi_eigen(g: Vec<f64>, n: u64) -> (Vec<f64>, Vec<f64>) {
+    let a = g.clone()
+    let v: Vec<f64> = []
+    for i in 0..(n * n) { v.push(if i / n == i % n { 1.0 } else { 0.0 }) }
+    for _sweep in 0..100 {
+        let off = 0.0
+        for p in 0..n {
+            for q in (p + 1)..n { off += a[p * n + q] * a[p * n + q] }
+        }
+        if off < 1e-30 { break }
+        for p in 0..n {
+            for q in (p + 1)..n {
+                let apq = a[p * n + q]
+                if apq.abs() < 1e-300 { continue }
+                let app = a[p * n + p]
+                let aqq = a[q * n + q]
+                let tau = (aqq - app) / (2.0 * apq)
+                let t = if tau >= 0.0 { 1.0 / (tau + (tau * tau + 1.0).sqrt()) } else { -1.0 / (-tau + (tau * tau + 1.0).sqrt()) }
+                let c = 1.0 / (t * t + 1.0).sqrt()
+                let s = t * c
+                let cc = c * c - s * s
+                let ss = 2.0 * c * s
+                a[p * n + p] = c * c * app - 2.0 * c * s * apq + s * s * aqq
+                a[q * n + q] = s * s * app + 2.0 * c * s * apq + c * c * aqq
+                a[p * n + q] = 0.0
+                a[q * n + p] = 0.0
+                for r in 0..n {
+                    if r != p && r != q {
+                        let arp = a[r * n + p]
+                        let arq = a[r * n + q]
+                        let np = cc * arp - ss * arq
+                        let nq = ss * arp + cc * arq
+                        a[r * n + p] = np
+                        a[p * n + r] = np
+                        a[r * n + q] = nq
+                        a[q * n + r] = nq
+                    }
+                }
+                for r in 0..n {
+                    let vrp = v[r * n + p]
+                    let vrq = v[r * n + q]
+                    v[r * n + p] = c * vrp - s * vrq
+                    v[r * n + q] = s * vrp + c * vrq
+                }
+            }
+        }
+    }
+    let evals: Vec<f64> = []
+    for i in 0..n { evals.push(a[i * n + i]) }
+    (evals, v)
+}
+
+/// Top-k singular triplets of A (d x m, row-major): returns (u_k (d*k), z (m*k)) where
+/// u_k = U[:, :k] * sqrt(s[:k]) and z = V[:, :k] * sqrt(s[:k]).
+fn svd_top(a: Vec<f64>, d: u64, m: u64, k: u64) -> (Vec<f64>, Vec<f64>) {
+    let g: Vec<f64> = []
+    for _ in 0..(m * m) { g.push(0.0) }
+    for i in 0..m {
+        for j in i..m {
+            let s = 0.0
+            for r in 0..d { s += a[r * m + i] * a[r * m + j] }
+            g[i * m + j] = s
+            g[j * m + i] = s
+        }
+    }
+    let (evals, v) = jacobi_eigen(g, m)
+    let order: Vec<u64> = []
+    for i in 0..m { order.push(i) }
+    order.sort_by { a, b => if evals[a] > evals[b] { .Less } else if evals[a] < evals[b] { .Greater } else { .Equal } }
+    let kk = if k < m { k } else { m }
+    let u_k: Vec<f64> = []
+    let z: Vec<f64> = []
+    for _ in 0..(d * kk) { u_k.push(0.0) }
+    for _ in 0..(m * kk) { z.push(0.0) }
+    for ki in 0..kk {
+        let idx = order[ki]
+        let ev = evals[idx]
+        let s = if ev > 0.0 { ev.sqrt() } else { 0.0 }
+        if s > 0.0 {
+            let inv = 1.0 / s
+            for r in 0..d {
+                let dot = 0.0
+                for j in 0..m { dot += a[r * m + j] * v[j * m + idx] }
+                u_k[r * kk + ki] = dot * inv
+            }
+            for j in 0..m { z[j * kk + ki] = v[j * m + idx] * s }
+        }
+    }
+    (u_k, z)
+}
+
+fn fit_sh(y: Vec<f64>, values: Vec<f64>, m: u64, c: u64, p: u64, ridge: f64) -> Vec<f64> {
+    let n = 2 * p * 3
+    let gram: Vec<f64> = []
+    for _ in 0..(c * c) { gram.push(0.0) }
+    for i in 0..c {
+        for j in i..c {
+            let s = 0.0
+            for mi in 0..m { s += y[mi * c + i] * y[mi * c + j] }
+            gram[i * c + j] = s + if i == j { ridge } else { 0.0 }
+            gram[j * c + i] = s + if i == j { ridge } else { 0.0 }
+        }
+    }
+    let yt: Vec<f64> = []
+    for _ in 0..(c * m) { yt.push(0.0) }
+    for i in 0..c {
+        for mi in 0..m { yt[i * m + mi] = y[mi * c + i] }
+    }
+    let pinv = solve_linear(gram, yt, c, m)
+    let coeffs: Vec<f64> = []
+    for _ in 0..(c * n) { coeffs.push(0.0) }
+    for i in 0..c {
+        for j in 0..n {
+            let s = 0.0
+            for mi in 0..m { s += pinv[i * m + mi] * values[mi * n + j] }
+            coeffs[i * n + j] = s
+        }
+    }
+    coeffs
+}
+
+fn eval_sh(y: Vec<f64>, coeffs: Vec<f64>, m: u64, c: u64, p: u64, window_l2: f64) -> Vec<f64> {
+    let n = 2 * p * 3
+    let w: Vec<f64> = []
+    for i in 0..c {
+        if window_l2 < 1.0 && c >= 9 {
+            if i == 0 { w.push(1.0) }
+            else if i < 4 { w.push(0.5 + 0.5 * window_l2) }
+            else if i < 9 { w.push(window_l2) }
+            else { w.push(window_l2 * window_l2) }
+        } else { w.push(1.0) }
+    }
+    let out: Vec<f64> = []
+    for _ in 0..(m * n) { out.push(0.0) }
+    for mi in 0..m {
+        for j in 0..n {
+            let s = 0.0
+            for k in 0..c { s += y[mi * c + k] * coeffs[k * n + j] * w[k] }
+            out[mi * n + j] = s
+        }
+    }
+    out
+}
+
+fn fit_coarse_proxy_sh(grid: LeafGrid, y: Vec<f64>, values: Vec<f64>, m: u64, c: u64, coarse_nu: i32, coarse_nv: i32) -> (Vec<f64>, u64) {
+    let nu = grid.nu
+    let nv = grid.nv
+    let su = nu / coarse_nu
+    let sv = nv / coarse_nv
+    let cn = (coarse_nu * coarse_nv).to_u64()
+    let c_flat: Vec<f64> = []
+    for _ in 0..(m * 2 * cn * 3) { c_flat.push(0.0) }
+    for mi in 0..m {
+        for side in 0..2u64 {
+            for ci in 0..coarse_nu {
+                for cj in 0..coarse_nv {
+                    for ch in 0..3u64 {
+                        let s = 0.0
+                        for di in 0..su {
+                            for dj in 0..sv {
+                                let iu = ci * su + di
+                                let iv = cj * sv + dj
+                                let o = (((mi * 2 + side) * nu.to_u64() + iu.to_u64()) * nv.to_u64() + iv.to_u64()) * 3 + ch
+                                s += values[o]
+                            }
+                        }
+                        let dst = (((mi * 2 + side) * cn + (ci * coarse_nv + cj).to_u64()) * 3) + ch
+                        c_flat[dst] = s / (su * sv).to_f64()
+                    }
+                }
+            }
+        }
+    }
+    let coeffs = fit_sh(y, c_flat, m, c, cn, 1e-4)
+    let bytes = c * 2 * cn * 3 * 2
+    (coeffs, bytes)
+}
+
+fn eval_coarse_proxy_sh(grid: LeafGrid, y: Vec<f64>, coeffs_coarse: Vec<f64>, m: u64, c: u64, coarse_nu: i32, coarse_nv: i32) -> Vec<f64> {
+    let cnu = coarse_nu.to_u64()
+    let cnv = coarse_nv.to_u64()
+    let cn = cnu * cnv
+    let c_vals: Vec<f64> = []
+    for _ in 0..(m * 2 * cn * 3) { c_vals.push(0.0) }
+    for mi in 0..m {
+        for j in 0..(2 * cn * 3) {
+            let s = 0.0
+            for k in 0..c { s += y[mi * c + k] * coeffs_coarse[k * 2 * cn * 3 + j] }
+            c_vals[mi * 2 * cn * 3 + j] = s
+        }
+    }
+    let p = grid.p
+    let out: Vec<f64> = []
+    for _ in 0..(m * 2 * p * 3) { out.push(0.0) }
+    let fu: Vec<f64> = []
+    let fv: Vec<f64> = []
+    let iu0: Vec<u64> = []
+    let iv0: Vec<u64> = []
+    let iu1: Vec<u64> = []
+    let iv1: Vec<u64> = []
+    let wu: Vec<f64> = []
+    let wv: Vec<f64> = []
+    for pi in 0..p {
+        let f_u = clamp(grid.u[pi] * cnu.to_f64() - 0.5, 0.0, cnu.to_f64() - 1.00001)
+        let f_v = clamp((grid.v[pi] * 0.5 + 0.5) * cnv.to_f64() - 0.5, 0.0, cnv.to_f64() - 1.00001)
+        let a = f_u.floor().to_u64()
+        let b = f_v.floor().to_u64()
+        fu.push(f_u); fv.push(f_v)
+        iu0.push(a); iv0.push(b)
+        iu1.push(if a + 1 < cnu { a + 1 } else { cnu - 1 })
+        iv1.push(if b + 1 < cnv { b + 1 } else { cnv - 1 })
+        wu.push(f_u - a.to_f64())
+        wv.push(f_v - b.to_f64())
+    }
+    for mi in 0..m {
+        for side in 0..2u64 {
+            for pi in 0..p {
+                let a0 = iu0[pi]; let b0 = iv0[pi]; let a1 = iu1[pi]; let b1 = iv1[pi]
+                let w_u = wu[pi]; let w_v = wv[pi]
+                for ch in 0..3u64 {
+                    let v00 = c_vals[(((mi * 2 + side) * cn + a0 * cnv + b0) * 3) + ch]
+                    let v10 = c_vals[(((mi * 2 + side) * cn + a1 * cnv + b0) * 3) + ch]
+                    let v01 = c_vals[(((mi * 2 + side) * cn + a0 * cnv + b1) * 3) + ch]
+                    let v11 = c_vals[(((mi * 2 + side) * cn + a1 * cnv + b1) * 3) + ch]
+                    let interp = (v00 * (1.0 - w_u) + v10 * w_u) * (1.0 - w_v) + (v01 * (1.0 - w_u) + v11 * w_u) * w_v
+                    out[(((mi * 2 + side) * p + pi) * 3) + ch] = interp
+                }
+            }
+        }
+    }
+    out
+}
+
+pub struct Factorized {
+    pub rank: u64
+    pub achromatic: bool
+    pub basis_dirs: Vec<f64>
+    pub kappa: f64
+    pub lamp_weights: Vec<f64>
+    pub spatial_u: Vec<f64>
+    pub color_scale: Vec<f64>
+    pub packed_bytes: u64
+}
+
+fn fit_factorized_residual(train_dirs: Vec<f64>, residual_train: Vec<f64>, grid: LeafGrid, rank: u64, achromatic: bool, kappa: f64, ridge: f64) -> Factorized {
+    let m = train_dirs.len() / 3
+    let p = grid.p
+    let ch_n: u64 = if achromatic { 1 } else { 3 }
+    let d = 2 * p * ch_n
+    let color_scale: Vec<f64> = []
+    let mat: Vec<f64> = []
+    for _ in 0..(d * m) { mat.push(0.0) }
+    if achromatic {
+        for side in 0..2u64 {
+            for pi in 0..p {
+                for c in 0..3u64 {
+                    let o = pi * 3 + c
+                    let rho = if side == 0 { grid.rho_front[o] } else { grid.rho_back[o] }
+                    color_scale.push(fmax(rho + grid.tau[o], 0.04))
+                }
+            }
+        }
+        let lum_w = [0.25, 0.65, 0.10]
+        for mi in 0..m {
+            for side in 0..2u64 {
+                for pi in 0..p {
+                    let s = 0.0
+                    for c in 0..3u64 {
+                        let o = pi * 3 + c
+                        let cs = color_scale[(side * p + pi) * 3 + c]
+                        let res = residual_train[(((mi * 2 + side) * p + pi) * 3) + c]
+                        s += (res / cs) * lum_w[c]
+                    }
+                    mat[(side * p + pi) * m + mi] = s
+                }
+            }
+        }
+    } else {
+        for _ in 0..(2 * p * 3) { color_scale.push(1.0) }
+        for mi in 0..m {
+            for j in 0..d { mat[j * m + mi] = residual_train[mi * d + j] }
+        }
+    }
+    let (u_k, z_train) = svd_top(mat, d, m, rank)
+    let k = if rank < m { rank } else { m }
+    let dots: Vec<f64> = []
+    for _ in 0..(m * m) { dots.push(0.0) }
+    let kmat: Vec<f64> = []
+    for _ in 0..(m * m) { kmat.push(0.0) }
+    for i in 0..m {
+        for j in 0..m {
+            let dot = clamp(train_dirs[i * 3] * train_dirs[j * 3] + train_dirs[i * 3 + 1] * train_dirs[j * 3 + 1] + train_dirs[i * 3 + 2] * train_dirs[j * 3 + 2], -1.0, 1.0)
+            dots[i * m + j] = dot
+            kmat[i * m + j] = std.f64.exp(kappa * (dot - 1.0)) + if i == j { ridge } else { 0.0 }
+        }
+    }
+    let lamp_weights = solve_linear(kmat, z_train, m, k)
+    let spatial_u: Vec<f64> = []
+    for _ in 0..(k * 2 * p * ch_n) { spatial_u.push(0.0) }
+    for ki in 0..k {
+        for side in 0..2u64 {
+            for pi in 0..p {
+                for c in 0..ch_n {
+                    let row = (side * p + pi) * ch_n + c
+                    spatial_u[(((ki * 2 + side) * p + pi) * ch_n) + c] = u_k[row * k + ki]
+                }
+            }
+        }
+    }
+    let packed_bytes = spatial_u.len() * 2 + (train_dirs.len() + lamp_weights.len()).to_u64() * 2
+    Factorized { rank: k, achromatic, basis_dirs: train_dirs.clone(), kappa, lamp_weights, spatial_u, color_scale, packed_bytes }
+}
+
+fn eval_factorized_residual(model: Factorized, dirs: Vec<f64>, mt: u64, p: u64) -> Vec<f64> {
+    let m = model.basis_dirs.len() / 3
+    let k = model.rank
+    let ch_n: u64 = if model.achromatic { 1 } else { 3 }
+    let phi: Vec<f64> = []
+    for _ in 0..(mt * m) { phi.push(0.0) }
+    for i in 0..mt {
+        for j in 0..m {
+            let dot = clamp(dirs[i * 3] * model.basis_dirs[j * 3] + dirs[i * 3 + 1] * model.basis_dirs[j * 3 + 1] + dirs[i * 3 + 2] * model.basis_dirs[j * 3 + 2], -1.0, 1.0)
+            phi[i * m + j] = std.f64.exp(model.kappa * (dot - 1.0))
+        }
+    }
+    let z: Vec<f64> = []
+    for _ in 0..(mt * k) { z.push(0.0) }
+    for i in 0..mt {
+        for ki in 0..k {
+            let s = 0.0
+            for j in 0..m { s += phi[i * m + j] * model.lamp_weights[j * k + ki] }
+            z[i * k + ki] = s
+        }
+    }
+    let out: Vec<f64> = []
+    for _ in 0..(mt * 2 * p * 3) { out.push(0.0) }
+    for i in 0..mt {
+        for side in 0..2u64 {
+            for pi in 0..p {
+                for c in 0..3u64 {
+                    let cc = if model.achromatic { 0 } else { c }
+                    let s = 0.0
+                    for ki in 0..k {
+                        s += z[i * k + ki] * model.spatial_u[(((ki * 2 + side) * p + pi) * ch_n) + cc]
+                    }
+                    let v = if model.achromatic { s * model.color_scale[(side * p + pi) * 3 + c] } else { s }
+                    out[(((i * 2 + side) * p + pi) * 3) + c] = v
+                }
+            }
+        }
+    }
+    out
+}
+
+pub struct CameraCache {
+    pub width: i32
+    pub height: i32
+    pub hit: Vec<bool>
+    pub crease: Vec<bool>
+    pub side_h: Vec<u8>
+    pub u_h: Vec<f64>
+    pub v_h: Vec<f64>
+}
+
+fn trace_camera_cache(cam_pos: (f64, f64, f64), cam_target: (f64, f64, f64), width: i32, height: i32, fov: f64) -> CameraCache {
+    let fx = cam_target.0 - cam_pos.0
+    let fy = cam_target.1 - cam_pos.1
+    let fz = cam_target.2 - cam_pos.2
+    let fl = (fx * fx + fy * fy + fz * fz).sqrt()
+    let fwd = (fx / fl, fy / fl, fz / fl)
+    let rx = fwd.1 * 0.0 - fwd.2 * 1.0
+    let ry = fwd.2 * 0.0 - fwd.0 * 0.0
+    let rz = fwd.0 * 1.0 - fwd.1 * 0.0
+    let rl = (rx * rx + ry * ry + rz * rz).sqrt()
+    let right = (rx / rl, ry / rl, rz / rl)
+    let up = (right.1 * fwd.2 - right.2 * fwd.1, right.2 * fwd.0 - right.0 * fwd.2, right.0 * fwd.1 - right.1 * fwd.0)
+    let w = width.to_u64()
+    let h = height.to_u64()
+    let hit: Vec<bool> = []
+    let crease: Vec<bool> = []
+    for _ in 0..(w * h) { hit.push(false); crease.push(false) }
+    let side_h: Vec<u8> = []
+    let u_h: Vec<f64> = []
+    let v_h: Vec<f64> = []
+    for j in 0..h {
+        let gy = (2.0 * ((height - 1 - j.to_i32()).to_f64() + 0.5) - height.to_f64()) / height.to_f64()
+        for i in 0..w {
+            let gx = (2.0 * (i.to_f64() + 0.5) - width.to_f64()) / height.to_f64()
+            let dx = gx * right.0 + gy * up.0 + fov * fwd.0
+            let dy = gx * right.1 + gy * up.1 + fov * fwd.1
+            let dz = gx * right.2 + gy * up.2 + fov * fwd.2
+            let dl = (dx * dx + dy * dy + dz * dz).sqrt()
+            let res = intersect_leaf_ray(cam_pos.0, cam_pos.1, cam_pos.2, dx / dl, dy / dl, dz / dl, 0.05, 64, 8)
+            let idx = j * w + i
+            if res.hit {
+                hit[idx] = true
+                crease[idx] = res.v.abs() < 0.45 && res.u > 0.15 && res.u < 0.85
+                side_h.push(if res.front { 0u8 } else { 1u8 })
+                u_h.push(res.u)
+                v_h.push(res.v)
+            }
+        }
+    }
+    CameraCache { width, height, hit, crease, side_h, u_h, v_h }
+}
+
+fn shade_camera_cache(grid: LeafGrid, cache: CameraCache, surface_radiance: Vec<f64>) -> Vec<f64> {
+    let w = cache.width.to_u64()
+    let h = cache.height.to_u64()
+    let img: Vec<f64> = []
+    for _ in 0..(h * w * 3) { img.push(0.0) }
+    let nu = grid.nu.to_u64()
+    let nv = grid.nv.to_u64()
+    let hit_i: u64 = 0
+    for idx in 0..(h * w) {
+        if cache.hit[idx] {
+            let hi = hit_i
+            hit_i += 1
+            let f_u = clamp(cache.u_h[hi] * nu.to_f64() - 0.5, 0.0, nu.to_f64() - 1.00001)
+            let f_v = clamp((cache.v_h[hi] * 0.5 + 0.5) * nv.to_f64() - 0.5, 0.0, nv.to_f64() - 1.00001)
+            let a0 = f_u.floor().to_u64()
+            let b0 = f_v.floor().to_u64()
+            let a1 = if a0 + 1 < nu { a0 + 1 } else { nu - 1 }
+            let b1 = if b0 + 1 < nv { b0 + 1 } else { nv - 1 }
+            let w_u = f_u - a0.to_f64()
+            let w_v = f_v - b0.to_f64()
+            let side = cache.side_h[hi].to_u64()
+            for c in 0..3u64 {
+                let c00 = surface_radiance[(((side * nu + a0) * nv + b0) * 3) + c]
+                let c10 = surface_radiance[(((side * nu + a1) * nv + b0) * 3) + c]
+                let c01 = surface_radiance[(((side * nu + a0) * nv + b1) * 3) + c]
+                let c11 = surface_radiance[(((side * nu + a1) * nv + b1) * 3) + c]
+                let sampled = (c00 * (1.0 - w_u) + c10 * w_u) * (1.0 - w_v) + (c01 * (1.0 - w_u) + c11 * w_u) * w_v
+                img[idx * 3 + c] = sampled
+            }
+        }
+    }
+    img
+}
+
+fn tonemap_agx_srgb(hdr: Vec<f64>, exposure: f64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for v in hdr {
+        let x = fmax(v * exposure, 0.0)
+        let y0 = (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)
+        let y = clamp(y0, 0.0, 1.0)
+        let srgb = if y <= 0.0031308 { 12.92 * y } else { 1.055 * std.f64.pow(fmax(y, 1e-8), 1.0 / 2.4) - 0.055 }
+        out.push((clamp(srgb, 0.0, 1.0) * 255.0 + 0.5).to_u8())
+    }
+    out
+}
