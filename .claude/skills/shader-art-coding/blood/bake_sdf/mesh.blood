@@ -18,7 +18,7 @@ pub struct MeshCheck {
 
 pub fn verify_closed_oriented_mesh(verts: Vec<f64>, faces: Vec<i32>) -> MeshCheck {
     let n_verts = (verts.len() / 3).to_i64()
-    let n_faces = (faces.len() / 3).to_u64()
+    let n_faces = faces.len() / 3
     let edges: Vec<(i64, i64)> = []
     for fi in 0..n_faces {
         let a = faces[fi * 3].to_i64()

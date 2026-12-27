@@ -137,7 +137,7 @@ pub fn param_types(params: str) -> Vec<str> {
 }
 
 fn other_item(text: str, doc: Vec<str>, module: str) -> Item {
-    Item { kind: "other", name: "", text, doc, signature: "", key: "", module, deps: [] }
+    Item { kind: "other", name: "", text: text.clone(), doc: doc.clone(), signature: "", key: "", module: module.clone(), deps: [] }
 }
 
 /// Split GLSL source into top-level items, attaching /// doc lines to the item that follows.

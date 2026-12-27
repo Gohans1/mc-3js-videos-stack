@@ -15,7 +15,7 @@ fn under_root(root: str, path: str) -> bool {
     !a.starts_with("..") && !a.contains(":")
 }
 
-pub fn reference_snippets(paths: Vec<str>, root: str) -> Vec<Snippet> fails { args.Halt } {
+pub fn reference_snippets(paths: Vec<str>, root: str) -> Vec<Snippet> needs { std.sys.Fs } fails { args.Halt } {
     let fence = matcher("(?s)```glsl[^\\n]*\\n(.*?)\\n```")
     let main_re = matcher("\\bvoid\\s+mainImage\\b")
     let p = patterns()
@@ -173,7 +173,7 @@ pub fn preset_combinations(src: str) -> Vec<(str, str)> fails { PresetError } {
     out
 }
 
-pub fn all_units(lib: Library, skill_dir: str, root: str) -> (Map<str, str>, Vec<Finding>) fails { args.Halt } {
+pub fn all_units(lib: Library, skill_dir: str, root: str) -> (Map<str, str>, Vec<Finding>) needs { std.sys.Fs } fails { args.Halt } {
     let findings: Vec<Finding> = []
     let units = library_units(lib)
     let ref_dir = js.path.join(skill_dir, "references")
@@ -190,11 +190,11 @@ pub fn all_units(lib: Library, skill_dir: str, root: str) -> (Map<str, str>, Vec
     let by_file: Map<str, str> = Map.new()
     let rules = lint_rules()
     for snip in reference_snippets(paths, root)? {
-        for f in snippet_drift(lib, snip) { findings.push(f) }
+        for f in snippet_drift(lib, snip) { findings.push(f.clone()) }
         let colon = snip.where.find(":") ?? snip.where.len()
         let file_key = snip.where[..colon].clone()
         if snip.kind == "fragment" { continue }
-        for f in lint_shader_with(rules, snip.code, snip.where, snip.kind == "complete") { findings.push(f) }
+        for f in lint_shader_with(rules, snip.code, snip.where, snip.kind == "complete") { findings.push(f.clone()) }
         let prior = by_file.lookup(file_key) ?? ""
         let own: Vec<str> = []
         for it in parse_with(lib.p, snip.code, "") {
@@ -221,10 +221,10 @@ pub fn all_units(lib: Library, skill_dir: str, root: str) -> (Map<str, str>, Vec
     for name in tpl_names {
         let src = read_or_fail(js.path.join(tpl_dir, name))?
         let where = "templates/$name"
-        for f in lint_shader_with(rules, src, where, true) { findings.push(f) }
-        units.insert(where, shader_unit(lib, src, true))
+        for f in lint_shader_with(rules, src, where, true) { findings.push(f.clone()) }
+        units.insert(where.clone(), shader_unit(lib, src, true))
         let stem = name[..name.len() - 5].clone()
-        let variants = try { template_variants(src) } catch { PresetError { message } => fail args.Halt { code: 1, err: "$where: $message\n" } }
+        let variants = try { template_variants(src)? } catch { PresetError { message } => fail args.Halt { code: 1, err: "$where: $message\n" } }
         for pair in variants {
             units.insert("templates/$stem--${pair.0}", shader_unit(lib, pair.1, true))
         }
@@ -232,9 +232,9 @@ pub fn all_units(lib: Library, skill_dir: str, root: str) -> (Map<str, str>, Vec
     for scene in multipass_sources(lib, skill_dir)? {
         for stage in scene.stages {
             let where = "multipass/${scene.name}/${stage.0}.glsl"
-            for f in lint_shader_with(rules, stage.1, where, true) { findings.push(f) }
+            for f in lint_shader_with(rules, stage.1, where, true) { findings.push(f.clone()) }
             let main = if stage.0 == "image" { MAIN_COMPLETE } else { MAIN_BUFFER }
-            units.insert(where, "${viewer_prelude()}${stage.1}$main")
+            units.insert(where.clone(), "${viewer_prelude()}${stage.1}$main")
             if scene.kind == "temporal" {
                 units.insert("$where--viewer", "${viewer_prelude()}#define VIEWER_HOST 1\n${stage.1}$main")
             }
@@ -243,62 +243,50 @@ pub fn all_units(lib: Library, skill_dir: str, root: str) -> (Map<str, str>, Vec
     (units, findings)
 }
 
-fn which_in(dir: str, name: str) -> Option<str> needs { std.sys.Fs } {
-    for candidate in ["$name.exe", name] {
-        let path = js.path.join(dir, candidate)
-        if exists(path) { return .Some(path) }
-    }
-    .None
-}
-
-/// glslangValidator or glslang, in the scoop folders first (as `bun run shader` puts them), then PATH.
+/// glslangValidator or glslang. A scoop folder that PATH does not name comes first.
 pub fn find_glslang() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
     let home = std.sys.home_dir() ?? "."
+    let path = std.sys.Env.var("PATH") ?? ""
+    let lower = std.text.lower(path)
     let dirs: Vec<str> = []
-    if std.sys.Env.var("PATH") is .Some(path) {
-        for part in path.split(";") { if !part.is_empty() { dirs.push(part.clone()) } }
+    for leaf in ["scoop/shims", "scoop/apps/glslang/current/bin"] {
+        let dir = js.path.join(home, leaf)
+        if !lower.contains(std.text.lower(dir)) { dirs.push(dir) }
     }
-    dirs.push(js.path.join(home, "scoop/shims"))
-    dirs.push(js.path.join(home, "scoop/apps/glslang/current/bin"))
-    for dir in dirs {
-        for name in ["glslangValidator", "glslang"] {
-            if which_in(dir, name) is .Some(found) { return .Some(found) }
+    for part in path.split(";") { if !part.is_empty() { dirs.push(part.clone()) } }
+    for name in ["glslangValidator.exe", "glslang.exe"] {
+        for dir in dirs {
+            let exe = js.path.join(dir, name)
+            if files.is_file(exe) { return .Some(exe) }
         }
     }
     .None
 }
 
-pub fn glslang_compile(units: Map<str, str>) -> Option<Vec<Finding>> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+pub fn glslang_compile(units: Map<str, str>) -> Option<Vec<Finding>> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
     let .Some(exe) = find_glslang() else { return .None }
-    let scratch = std.fs_ops.TempFile.create("mc-shader-")?
-    let tmp = scratch.path()
-    std.fs_ops.TempFile.close(move scratch)?
-    std.sys.Fs.remove(tmp)?
+    let salt = try { std.enc.hex_str(std.sys.Random.bytes(6)?) } catch { std.os.Errno { .. } => fail std.sys.io(.Other { code: 0 }, "random numbers") }
+    let tmp = js.path.resolve(std.sys.temp_dir(), "mc-shader-$salt")
     std.sys.Fs.make_dir_all(tmp)?
+    defer std.sys.Fs.remove_tree(tmp) ?? ()
     let out: Vec<Finding> = []
     let names: Vec<str> = []
-    let wheres: Vec<str> = []
-    let keys = units.keys()
-    for i in 0..keys.len() {
+    let wheres = units.keys()
+    for i in 0..wheres.len() {
         let name = "unit$i.frag"
-        py_write(js.path.join(tmp, name), units[keys[i]])?
+        py_write(js.path.join(tmp, name), units.lookup(wheres[i]) ?? "")?
         names.push(name)
-        wheres.push(keys[i].clone())
     }
     let start: u64 = 0
     while start < names.len() {
         let end = std.num.min(start + 64, names.len())
-        let batch: Vec<str> = []
-        for k in start..end { batch.push(names[k].clone()) }
-        validate_batch(exe, tmp, batch, names, wheres, out)?
+        validate_batch(exe, tmp, names[start..end].to_vec(), names, wheres, mut out)?
         start = end
     }
-    for name in names { std.sys.Fs.remove(js.path.join(tmp, name))? }
-    std.sys.Fs.remove_tree(tmp)?
     .Some(out)
 }
 
-fn validate_batch(exe: str, tmp: str, batch: Vec<str>, names: Vec<str>, wheres: Vec<str>, mut out: Vec<Finding>) fails { std.sys.IoError } {
+fn validate_batch(exe: str, tmp: str, batch: Vec<str>, names: Vec<str>, wheres: Vec<str>, mut out: Vec<Finding>) needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = proc.inherit(exe, batch)
     cmd.cwd = tmp.clone()
     cmd.stdout = .Capture

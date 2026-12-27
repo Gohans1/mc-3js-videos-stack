@@ -220,7 +220,7 @@ pub fn bvh_new(verts: Vec<f64>, faces: Vec<i32>, leaf_size: i32) -> Bvh {
     for fi in 0..n_faces { order.push(fi.to_i32()) }
     let bvh = Bvh {
         leaf_size: if leaf_size < 1 { 1 } else { leaf_size }
-        face_n, vert_n, edge_n, order
+        face_n: face_n.clone(), vert_n, edge_n: edge_n.clone(), order
         node_min: [], node_max: [], node_rep: [], node_left: [], node_right: [], node_start: [], node_count: []
         a: [], b: [], c: [], tri_cen_f64: [], tri_cen_norm2: [], tri_rad: [], tri_min_ord: [], tri_max_ord: []
         ord_faces: [], ord_face_n: [], ord_edge_n: []
@@ -297,7 +297,7 @@ fn closest_point_pair(px: f32, py: f32, pz: f32, ax: f32, ay: f32, az: f32, bx: 
     let mut_qx = ax + abx * v_face + acx * w_face
     let mut_qy = ay + aby * v_face + acy * w_face
     let mut_qz = az + abz * v_face + acz * w_face
-    let mut_feature = 6
+    let mut_feature: i32 = 6
     if va <= 0.0f32 && (d4 - d3) >= 0.0f32 && (d5 - d6) >= 0.0f32 {
         let t = (d4 - d3) / fmax32((d4 - d3) + (d5 - d6), 1e-12f32)
         mut_qx = bx + bcx * t; mut_qy = by + bcy * t; mut_qz = bz + bcz * t
@@ -414,7 +414,7 @@ fn eval_box(bvh: Bvh, xs32: Vec<f32>, ys32: Vec<f32>, zs32: Vec<f32>, nx: i32, n
         let s = bvh.node_start[node.to_u64()]
         let c = bvh.node_count[node.to_u64()]
         if c > 0 {
-            for k in s..(s + c) { cand.push(k) }
+            for k in s..(s + c) { cand.push(k.clone()) }
         }
     }
     let cand2: Vec<i32> = []
@@ -703,7 +703,7 @@ pub fn bake_mesh_sdf(verts: Vec<f64>, faces: Vec<i32>, nx: i32, ny: i32, nz: i32
     let final_sign = sign_pseudo.clone()
     let disagree: Vec<u64> = []
     for i in 0..n { if sign_pseudo[i] != sign_parity[i] { disagree.push(i) } }
-    let pseudo_parity_disagreements = disagree.len().to_u64()
+    let pseudo_parity_disagreements = disagree.len()
     if !disagree.is_empty() {
         let dpts: Vec<f64> = []
         for idx in disagree {
@@ -720,7 +720,7 @@ pub fn bake_mesh_sdf(verts: Vec<f64>, faces: Vec<i32>, nx: i32, ny: i32, nz: i32
     }
     let min_h = fmin64(fmin64(sx, sy), sz)
     let away: Vec<u64> = []
-    for i in 0..n { if unsigned[i] > (0.25 * min_h).to_f32() { away.push(i.to_u64()) } }
+    for i in 0..n { if unsigned[i] > (0.25 * min_h).to_f32() { away.push(i) } }
     let audit_count = if gwn_audit_samples.to_u64() < away.len() { gwn_audit_samples.to_u64() } else { away.len() }
     let gwn_audit_disagreements: u64 = 0
     if audit_count > 0 {
@@ -751,8 +751,8 @@ pub fn bake_mesh_sdf(verts: Vec<f64>, faces: Vec<i32>, nx: i32, ny: i32, nz: i32
     let bake_ms = (std.sys.Clock.now() - t0).to_f64() / 1000000.0
     Baked {
         values, bmin, bmax, spacing, bake_ms
-        tri_count: (faces.len() / 3).to_u64()
-        bvh_nodes: (bvh.node_min.len() / 3).to_u64()
+        tri_count: faces.len() / 3
+        bvh_nodes: bvh.node_min.len() / 3
         pseudo_parity_disagreements, gwn_audit_count: audit_count, gwn_audit_disagreements, mesh_check
     }
 }

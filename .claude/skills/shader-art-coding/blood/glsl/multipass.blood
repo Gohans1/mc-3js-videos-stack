@@ -28,13 +28,13 @@ fn fn_text(items: Vec<Item>, name: str) -> str {
     out
 }
 
-pub fn alpine_passes(lib: Library, skill_dir: str) -> Vec<(str, str)> fails { args.Halt } {
+pub fn alpine_passes(lib: Library, skill_dir: str) -> Vec<(str, str)> needs { std.sys.Fs } fails { args.Halt } {
     let folder = js.path.join(skill_dir, "multipass/alpine-cache")
     let scene = read_or_fail(js.path.join(skill_dir, "templates/alpine-valley.glsl"))?
     let items = parse_with(lib.p, scene, "")
     let height = fn_text(items, "alpineHeight")
     let domain = read_or_fail(js.path.join(folder, "domain.glsl"))?
-    let bake = std.text.join([domain, fn_text(items, "alpineValleyMask"), height, read_or_fail(js.path.join(folder, "buffer-a.glsl"))?], "\n")
+    let bake = std.text.join([domain.clone(), fn_text(items, "alpineValleyMask"), height.clone(), read_or_fail(js.path.join(folder, "buffer-a.glsl"))?], "\n")
     let lookup = read_or_fail(js.path.join(folder, "lookup.glsl"))?
     let exact = replace_first(height, "alpineHeight(", "alpineHeightExact(")
     let image = scene.replace(height, "$exact\n$domain$lookup")
@@ -43,7 +43,7 @@ pub fn alpine_passes(lib: Library, skill_dir: str) -> Vec<(str, str)> fails { ar
     [("buffer-a", bundle_source(lib, bake, true)), ("image", bundle_source(lib, marked, true))]
 }
 
-pub fn sparse_volume_passes(lib: Library, skill_dir: str) -> Vec<(str, str)> fails { args.Halt } {
+pub fn sparse_volume_passes(lib: Library, skill_dir: str) -> Vec<(str, str)> needs { std.sys.Fs } fails { args.Halt } {
     let folder = js.path.join(skill_dir, "multipass/sparse-volume-grid")
     let scene = read_or_fail(js.path.join(skill_dir, "templates/sparse-fog-transport.glsl"))?
     let items = parse_with(lib.p, scene, "")
@@ -59,7 +59,7 @@ pub fn sparse_volume_passes(lib: Library, skill_dir: str) -> Vec<(str, str)> fai
         fn_text(items, "strandCenter1"),
         fn_text(items, "strandCenter2"),
         fn_text(items, "sparseFogDensityExact"),
-        domain,
+        domain.clone(),
         read_or_fail(js.path.join(folder, "buffer-a.glsl"))?,
     ], "\n")
     let lookup = read_or_fail(js.path.join(folder, "lookup.glsl"))?
@@ -79,11 +79,11 @@ pub fn sparse_volume_passes(lib: Library, skill_dir: str) -> Vec<(str, str)> fai
     [("buffer-a", bundle_source(lib, bake, true)), ("image", bundle_source(lib, image, true))]
 }
 
-fn read_skill(skill_dir: str, rel: str) -> str fails { args.Halt } {
+fn read_skill(skill_dir: str, rel: str) -> str needs { std.sys.Fs } fails { args.Halt } {
     read_or_fail(js.path.join(skill_dir, rel))?
 }
 
-pub fn multipass_sources(lib: Library, skill_dir: str) -> Vec<Scene> fails { args.Halt } {
+pub fn multipass_sources(lib: Library, skill_dir: str) -> Vec<Scene> needs { std.sys.Fs } fails { args.Halt } {
     let out: Vec<Scene> = []
 
     let reaction_dir = "multipass/reaction-diffusion"
@@ -99,7 +99,7 @@ pub fn multipass_sources(lib: Library, skill_dir: str) -> Vec<Scene> fails { arg
     let image_part = chamber[cut + "void mainImage(".len()..].clone()
     let common = "$geometry${read_skill(skill_dir, "$room_dir/transport.glsl")?}"
     let room: Vec<(str, str)> = [
-        ("image", bundle_source(lib, "#define ROOM_RADIOSITY 1\n$common" + "void mainImage(" + image_part, true))
+        ("image", bundle_source(lib, "#define ROOM_RADIOSITY 1\n${common}void mainImage($image_part", true))
         ("buffer-a", bundle_source(lib, "$common${read_skill(skill_dir, "$room_dir/buffer-a.glsl")?}", true))
     ]
 
@@ -135,7 +135,7 @@ pub fn multipass_sources(lib: Library, skill_dir: str) -> Vec<Scene> fails { arg
     let leaf_img = leaf_tpl[leaf_cut + "void mainImage(".len()..].clone()
     let leaf_common = "$leaf_geom${read_skill(skill_dir, "$leaf_dir/transport.glsl")?}"
     let leaf: Vec<(str, str)> = [
-        ("image", bundle_source(lib, "#define LEAF_TRANSFER_ATLAS 1\n$leaf_common" + "void mainImage(" + leaf_img, true))
+        ("image", bundle_source(lib, "#define LEAF_TRANSFER_ATLAS 1\n${leaf_common}void mainImage($leaf_img", true))
         ("buffer-a", bundle_source(lib, "$leaf_geom${read_skill(skill_dir, "$leaf_dir/buffer-a.glsl")?}", true))
     ]
 

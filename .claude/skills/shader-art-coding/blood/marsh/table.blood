@@ -91,7 +91,7 @@ pub struct Proto {
 }
 
 fn proto(name: str, edges: Vec<u8>, weight: f64, category: str, is_sink: bool) -> Proto {
-    Proto { name, edges, weight, category, is_sink }
+    Proto { name: name.clone(), edges: edges.clone(), weight, category: category.clone(), is_sink }
 }
 
 pub fn prototypes() -> Vec<Proto> {
@@ -191,9 +191,9 @@ pub fn solver_new() -> Solver {
     let states: Vec<HexState> = []
     let seen: Set<str> = Set.new()
     for p in prototypes() {
-        for rot in 0..6 {
+        for rot in 0..6i32 {
             let edges: Vec<u8> = []
-            for d in 0..6 {
+            for d in 0..6i32 {
                 let idx = ((d - rot + 6) % 6).to_u64()
                 edges.push(p.edges[idx])
             }
@@ -206,7 +206,7 @@ pub fn solver_new() -> Solver {
             let out_level: i32 = -1
             let levee_dirs: Vec<i32> = []
             let water_dirs: Vec<i32> = []
-            for d in 0..6 {
+            for d in 0..6i32 {
                 let ek = edge_kind(edges[d.to_u64()])
                 if ek == "inlet" { in_dirs.push(d) }
                 else if ek == "outlet" { out_dir = d; out_level = edge_level(edges[d.to_u64()]) }
@@ -216,7 +216,7 @@ pub fn solver_new() -> Solver {
             if out_dir == 1 || out_dir == 2 { continue }
             let kind_bits: i32 = 0
             let level_bits: i32 = 0
-            for d in 0..6 {
+            for d in 0..6i32 {
                 let e = edges[d.to_u64()]
                 kind_bits |= (edge_kind_id(e) & 7) << (d * 3)
                 level_bits |= (edge_level(e) & 3) << (d * 2)
@@ -242,7 +242,7 @@ pub fn solver_new() -> Solver {
             })
         }
     }
-    let num_states = states.len().to_u64()
+    let num_states = states.len()
     let mut_full = mask_none()
     for s in 0..num_states { mut_full = mask_or(mut_full, mask_bit(s)) }
     let full_mask = mut_full
@@ -251,7 +251,7 @@ pub fn solver_new() -> Solver {
     for _ in 0..6 { states_by_edge.push([]) }
     for s in 0..num_states {
         let st = states[s]
-        for d in 0..6 {
+        for d in 0..6i32 {
             let key = edge_key(st.edges[d.to_u64()])
             let list = states_by_edge[d.to_u64()].clone()
             let found = false
@@ -267,7 +267,7 @@ pub fn solver_new() -> Solver {
     for s in 0..num_states {
         let st = states[s]
         let row: Vec<Mask> = []
-        for d in 0..6 {
+        for d in 0..6i32 {
             let opp = (d + 3) % 6
             let ea = st.edges[d.to_u64()]
             let m = mask_none()
@@ -281,7 +281,7 @@ pub fn solver_new() -> Solver {
     }
 
     let edge_key_masks: Vec<Vec<(Mask, Mask)>> = []
-    for d in 0..6 {
+    for d in 0..6i32 {
         let list: Vec<(Mask, Mask)> = []
         for pair in states_by_edge[d.to_u64()] {
             let sids = pair.1
@@ -342,8 +342,7 @@ pub fn solver_new() -> Solver {
 
     let ow_dir_mask: Vec<Mask> = []
     let ow_dir_to_dirs: Vec<Vec<(i32, Mask)>> = []
-    for _ in 0..6 { ow_dir_mask.push(mask_none()); ow_dir_to_dirs.push([]) }
-    for d in 0..6 {
+    for d in 0..6i32 {
         let sub_ow: Map<i32, Mask> = Map.new()
         let dm = mask_none()
         for s in 0..num_states {
@@ -356,16 +355,16 @@ pub fn solver_new() -> Solver {
                 }
             }
         }
-        ow_dir_mask.insert(d.to_u64(), dm)
+        ow_dir_mask.push(dm)
         let list: Vec<(i32, Mask)> = []
         for od in sub_ow.keys() { list.push((od, sub_ow.get_cloned(od) ?? mask_none())) }
-        ow_dir_to_dirs.insert(d.to_u64(), list)
+        ow_dir_to_dirs.push(list)
     }
 
     let neighbors: Vec<Vec<i32>> = []
     for idx in 0..NUM_CELLS {
         let row: Vec<i32> = []
-        for d in 0..6 { row.push(hex_neighbor(idx % COLS, idx / COLS, d)) }
+        for d in 0..6i32 { row.push(hex_neighbor(idx % COLS, idx / COLS, d)) }
         neighbors.push(row)
     }
 

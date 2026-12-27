@@ -27,7 +27,7 @@ fn dist_quad_bezier(px: f64, pz: f64, ax: f64, az: f64, cx: f64, cz: f64, bx: f6
     let best_t = 0.0
     let prev_x = ax
     let prev_z = az
-    let n = 10
+    let n: i32 = 10
     for i in 1..(n + 1) {
         let t = i.to_f64() / n.to_f64()
         let omt = 1.0 - t
@@ -98,7 +98,7 @@ pub fn eval_cell_analytic(sv: Solver, st: HexState, lx: f64, lz: f64) -> (f64, f
     let sum_w = 0.0
     let water_w = 0.0
     let w_off_num = 0.0
-    for d in 0..6 {
+    for d in 0..6i32 {
         let dv = dir_vec(d)
         let proj = lx * dv.0 + lz * dv.1
         let ed_raw = HEX_APOTHEM - proj

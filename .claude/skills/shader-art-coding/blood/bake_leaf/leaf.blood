@@ -86,14 +86,14 @@ fn leaf_venation_and_optics(u: f64, v: f64) -> Optics {
     let margin_shade = 1.0 - 0.12 * smoothstep(0.62, 0.96, q)
     let mottle = 0.965 + 0.035 * std.f64.sin(uc * 23.0 + v * 17.0) * std.f64.cos(uc * 13.0 - v * 19.0)
     let tint = margin_shade * mottle
-    let base_f = [0.088, 0.39, 0.044]
-    let vein_f = [0.22, 0.45, 0.082]
-    let rim_f = [0.15, 0.41, 0.062]
-    let base_b = [0.15, 0.39, 0.105]
-    let vein_b = [0.25, 0.46, 0.135]
-    let rim_b = [0.19, 0.41, 0.095]
-    let tau_base = [0.17, 0.44, 0.042]
-    let tau_decay = [2.1, 1.55, 2.7]
+    let base_f = [0.088f64, 0.39, 0.044]
+    let vein_f = [0.22f64, 0.45, 0.082]
+    let rim_f = [0.15f64, 0.41, 0.062]
+    let base_b = [0.15f64, 0.39, 0.105]
+    let vein_b = [0.25f64, 0.46, 0.135]
+    let rim_b = [0.19f64, 0.41, 0.095]
+    let tau_base = [0.17f64, 0.44, 0.042]
+    let tau_decay = [2.1f64, 1.55, 2.7]
     let rho_front: Vec<f64> = []
     let rho_back: Vec<f64> = []
     let tau: Vec<f64> = []
@@ -277,7 +277,7 @@ fn sh_basis(dirs: Vec<f64>, n: u64, max_order: i32) -> Vec<f64> {
 
 fn fibonacci_sphere(n: i32, offset: f64, rot_angle: f64) -> Vec<f64> {
     let out: Vec<f64> = []
-    let golden = PI * (3.0 - 5.0.sqrt())
+    let golden = PI * (3.0 - 5.0f64.sqrt())
     for i in 0..n {
         let fi = i.to_f64() + offset
         let z = 1.0 - 2.0 * fi / n.to_f64()
@@ -420,7 +420,7 @@ pub fn gather_build(grid: LeafGrid, n_samples: i32, seed_offset: f64) -> Gather 
                 let rdy = try_ * ldx + bry * ldy + ny * ldz
                 let rdz = trz * ldx + brz * ldy + nz * ldz
                 let hit = intersect_leaf_ray(rox, roy, roz, rdx, rdy, rdz, 0.012, 44, 6)
-                let idx = ((side.to_u64() * p + pi) * k + ki).to_u64()
+                let idx = (side * p + pi) * k + ki
                 if hit.hit {
                     let iu = clamp((hit.u * grid.nu.to_f64()).floor(), 0.0, (grid.nu - 1).to_f64()).to_i64()
                     let iv = clamp(((hit.v * 0.5 + 0.5) * grid.nv.to_f64()).floor(), 0.0, (grid.nv - 1).to_f64()).to_i64()
@@ -481,7 +481,7 @@ pub fn transport_integrate(grid: LeafGrid, gather: Gather, light_dirs: Vec<f64>,
                 b_trans_b.push(grid.tau[o] * ef0)
             }
         }
-        let base = (li * 2 * p * 3).to_u64()
+        let base = li * 2 * p * 3
         for i in 0..(p * 3) {
             direct[base + i] = b_dir_f[i]
             direct[base + p * 3 + i] = b_dir_b[i]

@@ -7,12 +7,6 @@ pub struct Library {
     pub p: Patterns
 }
 
-fn read_text(path: str) -> str needs { std.sys.Fs } fails { args.Halt } {
-    try { files_read(path)? } catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "$path: $kind\n" }, std.Malformed { .. } => fail args.Halt { code: 1, err: "$path: not UTF-8\n" } }
-}
-
-fn files_read(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } { std.sys.Fs.read_text(path) }
-
 pub fn library_new(lib_dir: str) -> Library needs { std.sys.Fs } fails { args.Halt } {
     let p = patterns()
     let items: Vec<Item> = []
@@ -34,11 +28,11 @@ pub fn library_new(lib_dir: str) -> Library needs { std.sys.Fs } fails { args.Ha
     }
     for mod in order {
         if !files.contains(mod) { continue }
-        let src = read_text(js.path.join(lib_dir, "$mod.glsl"))?
+        let src = read_or_fail(js.path.join(lib_dir, "$mod.glsl"))?
         let header: Vec<str> = []
         for line in src.lines() { if line.starts_with("//!") { header.push(line[3..].trim().clone()) } }
         modules.insert(mod.clone(), std.text.join(header, " "))
-        for it in parse_with(p, src, mod) { items.push(it) }
+        for it in parse_with(p, src, mod) { items.push(it.clone()) }
     }
     let by_name: Map<str, Vec<u64>> = Map.new()
     for i in 0..items.len() {
@@ -81,7 +75,7 @@ pub fn closure(lib: Library, names: Vec<str>, exclude: Vec<str>) -> Vec<u64> {
         let name = stack.pop() ?? ""
         if seen.contains(name) { continue }
         seen.push(name.clone())
-        if lib.by_name.get_view(name) is .Some(group) {
+        if lib.by_name.lookup(name) is .Some(group) {
             for idx in group {
                 let deps = lib.items[idx].deps.clone()
                 for d in deps { if !seen.contains(d) && !exclude.contains(d) { stack.push(d.clone()) } }

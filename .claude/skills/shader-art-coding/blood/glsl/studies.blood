@@ -61,11 +61,11 @@ fn files_in(path: str) -> Vec<str> needs { std.sys.Fs } {
 }
 
 pub fn has_study_glsl_files(studies_dir: str) -> bool needs { std.sys.Fs } {
-    if !exists(studies_dir) { return false }
+    if !files.exists(studies_dir) { return false }
     for name in dirs_in(studies_dir) {
         if skip_study_dir(name) { continue }
         let lib_dir = js.path.join(studies_dir, "$name/lib")
-        if !exists(lib_dir) { continue }
+        if !files.exists(lib_dir) { continue }
         for f in files_in(lib_dir) {
             if study_file_ok(f) && !f.starts_with("00_") { return true }
         }
@@ -97,7 +97,7 @@ fn humanize_stem(slug: str) -> str {
 fn extract_titles(studies_dir: str, category: str) -> Map<str, str> needs { std.sys.Fs } {
     let map: Map<str, str> = Map.new()
     let cat_dir = js.path.join(studies_dir, category)
-    if exists(cat_dir) {
+    if files.exists(cat_dir) {
         let md_files: Vec<str> = []
         for f in files_in(cat_dir) {
             if f == "README.md" { md_files.push(f.clone()); continue }
@@ -120,7 +120,7 @@ fn extract_titles(studies_dir: str, category: str) -> Map<str, str> needs { std.
         }
     }
     let root_readme = js.path.join(studies_dir, "README.md")
-    if exists(root_readme) {
+    if files.exists(root_readme) {
         let content = try { std.sys.Fs.read_text(root_readme)? } catch { std.sys.IoError { .. } => "", std.Malformed { .. } => "" }
         let root_re = matcher("\\[!\\[([^\\]]+)\\]\\([^)]+\\)\\]\\(${category}/(?:lib|animated)/(\\d{2}_[a-z0-9_]+)\\.glsl\\)")
         for cap in root_re.captures_all(content) {
@@ -181,13 +181,13 @@ fn extract_tags(category: str, name: str, summary: str) -> Vec<str> {
 pub fn build_studies_index(studies_dir: str) -> StudiesIndex needs { std.sys.Fs } {
     let categories: Vec<str> = []
     let studies: Vec<StudyEntry> = []
-    if exists(studies_dir) {
+    if files.exists(studies_dir) {
         let dirs: Vec<str> = []
         for name in dirs_in(studies_dir) { if !skip_study_dir(name) { dirs.push(name.clone()) } }
         dirs.sort()
         for category in dirs {
             let lib_dir = js.path.join(studies_dir, "$category/lib")
-            if !exists(lib_dir) { continue }
+            if !files.exists(lib_dir) { continue }
             let glsl_files: Vec<str> = []
             for f in files_in(lib_dir) { if study_file_ok(f) && !f.starts_with("00_") { glsl_files.push(f.clone()) } }
             glsl_files.sort()
@@ -202,7 +202,7 @@ pub fn build_studies_index(studies_dir: str) -> StudiesIndex needs { std.sys.Fs 
                 let source = try { std.sys.Fs.read_text(js.path.join(studies_dir, rel_path))? } catch { std.sys.IoError { .. } => "", std.Malformed { .. } => "" }
                 let lines = count_lines(source)
                 let animated_rel = "$category/animated/$file"
-                let standalone = source.trim_start().starts_with("#version") || !exists(js.path.join(studies_dir, animated_rel))
+                let standalone = source.trim_start().starts_with("#version") || !files.exists(js.path.join(studies_dir, animated_rel))
                 let live = if standalone { rel_path.clone() } else { animated_rel.clone() }
                 let live_lines = if live == rel_path { lines } else {
                     let animated = try { std.sys.Fs.read_text(js.path.join(studies_dir, animated_rel))? } catch { std.sys.IoError { .. } => "", std.Malformed { .. } => "" }

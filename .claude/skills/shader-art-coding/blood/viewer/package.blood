@@ -3,6 +3,7 @@ Package {
     name: "viewer"
     deps: [
         Dep { name: "glsl", source: .Path { path: "../glsl" } },
+        Dep { name: "files", source: .Path { path: "../../../../../blood/lib/files" } },
         Dep { name: "js", source: .Path { path: "../../../../../blood/lib/js" } },
         Dep { name: "py", source: .Path { path: "../../../../../blood/lib/py" } },
         Dep { name: "regex", source: .Blood, caps: [] },

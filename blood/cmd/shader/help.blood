@@ -21,6 +21,12 @@ Usage:
   bun run shader studies search <words...> [--json]
   bun run shader studies show <id> [--json]
   bun run shader studies source <id> [--live] [--json]
+  bun run shader index [--check]
+  bun run shader viewer <output.html> [--shader <file.glsl>] [--check]
+  bun run shader alpine-cache|sparse-volume <directory> [--check]
+  bun run shader bake-leaf [--nu N] [--nv N] [--train-lights N] [--test-lights N] [--ref-samples N] [--hi-samples N] [--out-dir <directory>]
+  bun run shader bake-sdf
+  bun run shader salt-marsh [--seed N] [--json]
 
 Commands:
   modules     List all 25 GLSL modules with function counts and summaries
@@ -30,6 +36,13 @@ Commands:
   bundle      Inline transitive library dependencies into a standalone Shadertoy/GLSL file
   check       Lint (and compile via glslangValidator if installed) a GLSL file or the whole skill
   studies     Browse, search, and read MIT GLSL studies in vault/glsl-studies
+  index       Write references/library-index.md; --check only says whether it is up to date
+  viewer      Write one offline WebGL2 page: the whole gallery, or the shader of --shader; --check compares it
+  alpine-cache, sparse-volume
+              Split templates/alpine-valley.glsl or sparse-fog-transport.glsl into buffer-a.glsl and image.glsl
+  bake-leaf   Bake light transport of a curled leaf and compare how well small tables rebuild it
+  bake-sdf    Bake a torus mesh into a 32^3 distance grid and measure the error
+  salt-marsh  Solve one salt-marsh map of the viewer; not every seed has a solution
 
 Examples:
   bun run shader modules --json
@@ -38,13 +51,4 @@ Examples:
   bun run shader snippet waterWaveD fresnelDielectric
   bun run shader check my-pass.glsl --standalone --variants
   bun run shader studies search water --json
-
-Builders and bakers (mc shader):
-  mc shader index [--check]
-  mc shader viewer <output.html> [--shader <file.glsl>] [--check]
-  mc shader alpine-cache <directory> [--check]
-  mc shader sparse-volume <directory> [--check]
-  mc shader bake-leaf [--nu N] [--nv N] [--train-lights N] [--test-lights N] [--ref-samples N] [--hi-samples N] [--out-dir DIR]
-  mc shader bake-sdf
-  mc shader salt-marsh [--seed N] [--json]
 """

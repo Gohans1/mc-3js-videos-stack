@@ -243,8 +243,8 @@ game level, connected cave system or physically valid river network without addi
 From the repository root, bundle a complete shader:
 
 ```sh
-mc shader bundle .claude/skills/shader-art-coding/templates/noise-progression.glsl -o noise-progression.glsl
-mc shader check noise-progression.glsl
+bun run shader bundle .claude/skills/shader-art-coding/templates/noise-progression.glsl -o noise-progression.glsl
+bun run shader check noise-progression.glsl
 ```
 
 Paste the bundled output into Shadertoy. For WebGL 2, use the uniform/main wrapper in the test harness; the

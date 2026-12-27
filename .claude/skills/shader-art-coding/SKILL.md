@@ -31,8 +31,8 @@ including existing uniforms and texture bindings, unless a port requires changin
    Look for ready-to-use examples first in [GLSL Studies](https://github.com/gokayfem/glsl-studies). Match a
    preview by subject, then check the source, license, uniforms and dependencies. For offline work, diagnostics
    or a missing match, use [the bundled examples](references/example-selection.md).
-2. **Find the working code.** Run `mc shader search <words>` and
-   `mc shader examples <exactName>` from the repo root or any film folder. Read the closest
+2. **Find the working code.** Run `bun run shader search <words>` and
+   `bun run shader examples <exactName>` from the repo root or any film folder. Read the closest
    implementation and its actual debug branches. Call the library helpers by name.
 3. **Render early.** Establish aspect ratio, silhouette and lighting first. Inspect a diagnostic for the
    changed feature, then check the final image at the target resolution. Compare multiple frames for motion,
@@ -47,9 +47,9 @@ For a single Shadertoy image pass, run these commands from the repo root or any 
 Keep the editable source separate from the output.
 
 ```sh
-mc shader bundle shader.glsl -o out.glsl
-mc shader check out.glsl --standalone
-mc shader viewer preview.html --shader out.glsl
+bun run shader bundle shader.glsl -o out.glsl
+bun run shader check out.glsl --standalone
+bun run shader viewer preview.html --shader out.glsl
 ```
 
 The commands are built into `mc` (Blood). The checker injects the Shadertoy host wrapper. `--standalone`
@@ -61,7 +61,7 @@ Open the HTML in a WebGL2 browser. Try `preview.html?paused=1&mode=2` for the no
 Use `// @render time=4.0` to choose the initial time. Pair `#define QUALITY 2 // 1 fast | 2 balanced | 3 detailed` with separate
 `// @variant QUALITY=1` and `// @variant QUALITY=3` lines to enable a preset selector.
 The single-file preview has no external textures or feedback. For the bundled multipass studies run
-`mc shader viewer studies.html` and trace the writer, sampler and first frame after reset.
+`bun run shader viewer studies.html` and trace the writer, sampler and first frame after reset.
 
 ## Conventions
 
@@ -115,15 +115,15 @@ Read only what the task needs:
 | `references/formula-code-couples-sdf.md` | equation-to-code for organic and modular SDF features |
 | `references/formula-code-couples-terrain.md` | heightfields, density fields, accumulation, atmosphere |
 | `references/formula-code-couples-materials.md` | masks, palettes, lighting terms, polish, motion |
-| `references/mc-films-threejs-bridge.md` | **using this skill in mc-films / Three.js r187**: `mc shader` CLI, built-in `film-stage` APIs, and linear-HDR / AgX rules |
+| `references/mc-films-threejs-bridge.md` | **using this skill in mc-films / Three.js r187**: `bun run shader` CLI, built-in `film-stage` APIs, and linear-HDR / AgX rules |
 | `references/sota-webgl2-ecosystem-catalog.md` | **complete SOTA WebGL2/Three.js ecosystem ledger**: RTX 2060 weight tiers, all installed/ported modules, `gokayfem` 93-repo audit, gurus, deferred/rejected repos, and r187 pitfalls |
 
 ## mc-films / Three.js r187
 
-When working inside `mc-films`, run `mc shader` from the repo root or any `films/<name>/` directory (`modules`, `search`, `examples`, `snippet`, `bundle`, `check`), and read `references/mc-films-threejs-bridge.md` before writing custom GLSL:
+When working inside `mc-films`, run `bun run shader` from the repo root or any `films/<name>/` directory (`modules`, `search`, `examples`, `snippet`, `bundle`, `check`), and read `references/mc-films-threejs-bridge.md` before writing custom GLSL:
 
 - **Prefer built-ins first:** `film-stage/shaders` (`GLSL_CHUNKS`, `applyStochasticTiling`, `applySurfaceWeathering`, `applyHeightFog`, `applyProceduralRelief`, `applyRealismDefaults`, `createShaderMaterial`), `film-stage/surfaces` (`createAnalyticWater`), and `film-stage/sky` (`createPhysicalSkyDome`, `createVolumetricCloudDome`).
-- **Extract snippets for custom GLSL:** `mc shader snippet <fn1> [fn2...]` emits dependency-ordered GLSL helpers ready for `ShaderMaterial` or `onBeforeCompile`.
+- **Extract snippets for custom GLSL:** `bun run shader snippet <fn1> [fn2...]` emits dependency-ordered GLSL helpers ready for `ShaderMaterial` or `onBeforeCompile`.
 - **Hard rules:** never double-tonemap (`film-stage/post` owns AgX + sRGB + TPDF dither; omit `#include <tonemapping_fragment>`, `#include <colorspace_fragment>`, `tonemapAgX`, `linearToSrgb`, `ditherTPDF`), never use `sin()` hashes, stay within the 16-sampler WebGL2 limit, drive time purely from `t` (`draw(t)`), and compose `onBeforeCompile` + `customProgramCacheKey`.
 
 ## Delivery

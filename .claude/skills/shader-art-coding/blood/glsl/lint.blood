@@ -27,7 +27,6 @@ pub struct LintRules {
     for_re: regex.Matcher
     bound_re: regex.Matcher
     sd_re: regex.Matcher
-    tag_re: regex.Matcher
 }
 
 pub fn lint_rules() -> LintRules {
@@ -54,7 +53,6 @@ pub fn lint_rules() -> LintRules {
         for_re: matcher("\\bfor\\s*\\(([^;]*);([^;]*);")
         bound_re: matcher("<|>")
         sd_re: matcher("^sd[A-Z]")
-        tag_re: matcher("^description:\\s*(?:>-?|\\|-?)?\\s*\\n((?:[ \\t]+.*\\n?)+)|^description:\\s*(.+)$")
     }
 }
 
@@ -140,7 +138,7 @@ pub fn lint_library(lib: Library) -> Vec<Finding> {
             seen.insert(it.key.clone(), true)
             let documented = !it.doc.is_empty()
             if !documented {
-                if lib.by_name.get_view(it.name) is .Some(group) {
+                if lib.by_name.lookup(it.name) is .Some(group) {
                     for idx in group { if !lib.items[idx].doc.is_empty() { documented = true } }
                 }
             }
@@ -148,7 +146,7 @@ pub fn lint_library(lib: Library) -> Vec<Finding> {
                 out.push(Finding { level: "error", where: where.clone(), message: "missing /// doc comment" })
             }
             let has_use = false
-            if lib.by_name.get_view(it.name) is .Some(group) {
+            if lib.by_name.lookup(it.name) is .Some(group) {
                 for idx in group { if tags(lib.items[idx]).contains("use") { has_use = true } }
             }
             if !it.doc.is_empty() && !has_use && !it.name.starts_with("uintToUnit") && !it.name.starts_with("quintic") && !it.name.starts_with("latticeG") {
@@ -156,7 +154,7 @@ pub fn lint_library(lib: Library) -> Vec<Finding> {
             }
             if regex.is_match(rules.sd_re, it.name) {
                 let tiered = false
-                if lib.by_name.get_view(it.name) is .Some(group) {
+                if lib.by_name.lookup(it.name) is .Some(group) {
                     for idx in group {
                         let t = tags(lib.items[idx])
                         if t.contains("exact") || t.contains("bound") || t.contains("approx") { tiered = true }
@@ -165,10 +163,10 @@ pub fn lint_library(lib: Library) -> Vec<Finding> {
                 if !tiered { out.push(Finding { level: "error", where: where.clone(), message: "SDF needs an @exact, @bound or @approx tag" }) }
             }
         }
-        for f in lint_shader_with(rules, it.text, where.clone(), false) { out.push(f) }
+        for f in lint_shader_with(rules, it.text, where.clone(), false) { out.push(f.clone()) }
         let bad: Vec<str> = []
         for d in it.deps {
-            if lib.by_name.get_view(d) is .Some(group) {
+            if lib.by_name.lookup(d) is .Some(group) {
                 for idx in group {
                     if module_index(lib.items[idx].module) > module_index(it.module) { if !bad.contains(d) { bad.push(d.clone()) } }
                 }
@@ -196,9 +194,9 @@ fn dir_names(path: str) -> Vec<str> needs { std.sys.Fs } {
     out
 }
 
-pub fn lint_skill(skill_dir: str) -> Vec<Finding> needs { std.sys.Fs } {
+pub fn lint_skill(skill_dir: str) -> Vec<Finding> needs { std.sys.Fs } fails { args.Halt } {
     let out: Vec<Finding> = []
-    let text = try { py_read(js.path.join(skill_dir, "SKILL.md"))? } catch { std.sys.IoError { .. } => return out, std.Malformed { .. } => return out }
+    let text = read_or_fail(js.path.join(skill_dir, "SKILL.md"))?
     let front_re = matcher("(?s)^---\\n(.*?)\\n---\\n(.*)$")
     let m = front_re.captures(text)
     let front = ""
@@ -244,7 +242,7 @@ pub fn lint_skill(skill_dir: str) -> Vec<Finding> needs { std.sys.Fs } {
         if !body.contains(rel) {
             out.push(Finding { level: "error", where: "SKILL.md", message: "$rel is not linked from SKILL.md" })
         }
-        let ref_text = try { py_read(js.path.join(ref_dir, name))? } catch { std.sys.IoError { .. } => "", std.Malformed { .. } => "" }
+        let ref_text = read_or_fail(js.path.join(ref_dir, name))?
         if count_newlines(ref_text) > 100 && !ref_text.contains("## Contents") {
             out.push(Finding { level: "error", where: rel.clone(), message: "over 100 lines without a '## Contents' section" })
         }
@@ -257,8 +255,7 @@ pub fn lint_skill(skill_dir: str) -> Vec<Finding> needs { std.sys.Fs } {
     }
     links.sort()
     for rel in links {
-        let exists = try { std.sys.Fs.exists(js.path.join(skill_dir, rel))? } catch { std.sys.IoError { .. } => false }
-        if !exists { out.push(Finding { level: "error", where: "SKILL.md", message: "links missing file $rel" }) }
+        if !files.exists(js.path.join(skill_dir, rel)) { out.push(Finding { level: "error", where: "SKILL.md", message: "links missing file $rel" }) }
     }
     out
 }

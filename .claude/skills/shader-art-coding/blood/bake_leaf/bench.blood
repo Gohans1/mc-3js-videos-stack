@@ -1,47 +1,5 @@
 namespace bake_leaf
 
-const HELP: str = """
-usage: bake_curled_leaf.py [-h] [--nu NU] [--nv NV]
-                           [--train-lights TRAIN_LIGHTS]
-                           [--test-lights TEST_LIGHTS]
-                           [--ref-samples REF_SAMPLES]
-                           [--hi-samples HI_SAMPLES] [--out-dir OUT_DIR]
-
-Procedural curled-leaf light transport baker and directional basis evaluator.
-Implements the canonical curled-leaf surface, directly integrated physical
-light transport (self-shadowing, multi-bounce chlorophyll green
-interreflection across the crease, and thin-leaf front/back translucent
-transmission), and fits/compares: 1. Coarse patch/vertex proxy bounce baseline
-(interpolated from a coarse grid) 2. Real Spherical Harmonics order 2 (L=0..2,
-9 coeffs/ch, front & back separate) 3. Higher-order Real SH baselines: order 3
-(16 coeffs/ch) and order 4 (25 coeffs/ch) 4. Optional factorized lamp-
-direction x surface-response residual on top of SH-L2 (trained strictly on
-training light directions from the fixed-budget reference) Uses only Python
-stdlib + NumPy (+ PIL when saving diagnostic images).
-
-options:
-  -h, --help            show this help message and exit
-  --nu NU
-  --nv NV
-  --train-lights TRAIN_LIGHTS
-  --test-lights TEST_LIGHTS
-  --ref-samples REF_SAMPLES
-  --hi-samples HI_SAMPLES
-  --out-dir OUT_DIR
-"""
-
-fn jstr(s: str) -> std.json.Value { std.json.Value.Str { text: s.clone() } }
-fn jint(n: i64) -> std.json.Value { std.json.Value.Number { value: std.json.Number { text: "$n" } } }
-fn jbool(b: bool) -> std.json.Value { std.json.Value.Bool { value: b } }
-fn jreal(x: f64) -> std.json.Value { std.json.Value.Number { value: std.json.Number { text: py.number(x) } } }
-fn jlist(items: Vec<std.json.Value>) -> std.json.Value { std.json.Value.List { items } }
-fn jobj(pairs: Vec<(str, std.json.Value)>) -> std.json.Value {
-    let keys: Vec<str> = []
-    let values: Vec<std.json.Value> = []
-    for p in pairs { keys.push(p.0.clone()); values.push(p.1.clone()) }
-    std.json.Value.Object { keys, values }
-}
-
 fn mean_of(xs: Vec<f64>) -> f64 {
     if xs.is_empty() { return 0.0 }
     let s = 0.0
@@ -119,9 +77,8 @@ fn eval_candidate(name: str, pred_raw: Vec<f64>, n_bytes: u64, grid: LeafGrid, t
     let p = grid.p
     let pred_clamped = clamp_vec(pred_raw, 0.0)
     let err = sub_vec(pred_clamped, target_hi)
-    let err_sq: Vec<f64> = []
     let err_abs: Vec<f64> = []
-    for e in err { err_sq.push(e * e); err_abs.push(e.abs()) }
+    for e in err { err_abs.push(e.abs()) }
     let crease_err: Vec<f64> = []
     for mi in 0..m {
         for pi in 0..p {
@@ -133,8 +90,6 @@ fn eval_candidate(name: str, pred_raw: Vec<f64>, n_bytes: u64, grid: LeafGrid, t
             }
         }
     }
-    let crease_sq: Vec<f64> = []
-    for e in crease_err { crease_sq.push(e * e) }
     let graz_raw: Vec<f64> = []
     let graz_ref: Vec<f64> = []
     let graz_clamped: Vec<f64> = []
@@ -151,8 +106,6 @@ fn eval_candidate(name: str, pred_raw: Vec<f64>, n_bytes: u64, grid: LeafGrid, t
         graz_diff.push(c - t)
         if r < -1e-4 { neg_count += 1 }
     }
-    let graz_sq: Vec<f64> = []
-    for d in graz_diff { graz_sq.push(d * d) }
     let graz_crease: Vec<f64> = []
     for pi in 0..p {
         if grid.crease[pi] {
@@ -190,18 +143,18 @@ fn eval_candidate(name: str, pred_raw: Vec<f64>, n_bytes: u64, grid: LeafGrid, t
         }
     }
     ModelMetrics {
-        name
+        name: name.clone()
         packed_bytes: n_bytes
         packed_kb: py.round(n_bytes.to_f64() / 1024.0, 2)
-        heldout_surface_rmse: rmse_of(err_sq)
+        heldout_surface_rmse: rmse_of(err)
         heldout_surface_mae: mean_of(err_abs)
-        heldout_crease_rmse: rmse_of(crease_sq)
+        heldout_crease_rmse: rmse_of(crease_err)
         heldout_crease_peak: max_abs_of(crease_err)
-        heldout_camera_hdr_rmse: rmse_of(cam_sq)
+        heldout_camera_hdr_rmse: mean_of(cam_sq).sqrt()
         heldout_camera_crease_peak: max_of(cam_crease_peaks)
         grazing_min_raw_lobe: min_of(graz_raw)
         grazing_neg_lobe_fraction: neg_count.to_f64() / graz_raw.len().to_f64()
-        grazing_hdr_rmse: rmse_of(graz_sq)
+        grazing_hdr_rmse: rmse_of(graz_diff)
         grazing_crease_peak: max_abs_of(graz_crease)
         has_eff: false
         surface_rmse_reduction_per_extra_kb: 0.0
@@ -211,35 +164,24 @@ fn eval_candidate(name: str, pred_raw: Vec<f64>, n_bytes: u64, grid: LeafGrid, t
 
 fn metrics_json(m: ModelMetrics) -> std.json.Value {
     let pairs: Vec<(str, std.json.Value)> = [
-        ("packed_bytes", jint(m.packed_bytes.to_i64()))
-        ("packed_kb", jreal(m.packed_kb))
-        ("heldout_surface_rmse", jreal(m.heldout_surface_rmse))
-        ("heldout_surface_mae", jreal(m.heldout_surface_mae))
-        ("heldout_crease_rmse", jreal(m.heldout_crease_rmse))
-        ("heldout_crease_peak", jreal(m.heldout_crease_peak))
-        ("heldout_camera_hdr_rmse", jreal(m.heldout_camera_hdr_rmse))
-        ("heldout_camera_crease_peak", jreal(m.heldout_camera_crease_peak))
-        ("grazing_min_raw_lobe", jreal(m.grazing_min_raw_lobe))
-        ("grazing_neg_lobe_fraction", jreal(m.grazing_neg_lobe_fraction))
-        ("grazing_hdr_rmse", jreal(m.grazing_hdr_rmse))
-        ("grazing_crease_peak", jreal(m.grazing_crease_peak))
+        ("packed_bytes", py.int(m.packed_bytes.to_i64()))
+        ("packed_kb", py.real(m.packed_kb))
+        ("heldout_surface_rmse", py.real(m.heldout_surface_rmse))
+        ("heldout_surface_mae", py.real(m.heldout_surface_mae))
+        ("heldout_crease_rmse", py.real(m.heldout_crease_rmse))
+        ("heldout_crease_peak", py.real(m.heldout_crease_peak))
+        ("heldout_camera_hdr_rmse", py.real(m.heldout_camera_hdr_rmse))
+        ("heldout_camera_crease_peak", py.real(m.heldout_camera_crease_peak))
+        ("grazing_min_raw_lobe", py.real(m.grazing_min_raw_lobe))
+        ("grazing_neg_lobe_fraction", py.real(m.grazing_neg_lobe_fraction))
+        ("grazing_hdr_rmse", py.real(m.grazing_hdr_rmse))
+        ("grazing_crease_peak", py.real(m.grazing_crease_peak))
     ]
     if m.has_eff {
-        pairs.push(("surface_rmse_reduction_per_extra_kb", jreal(m.surface_rmse_reduction_per_extra_kb)))
-        pairs.push(("camera_rmse_reduction_per_extra_kb", jreal(m.camera_rmse_reduction_per_extra_kb)))
+        pairs.push(("surface_rmse_reduction_per_extra_kb", py.real(m.surface_rmse_reduction_per_extra_kb)))
+        pairs.push(("camera_rmse_reduction_per_extra_kb", py.real(m.camera_rmse_reduction_per_extra_kb)))
     }
-    jobj(pairs)
-}
-
-fn crc32(bytes: Vec<u8>) -> u32 {
-    let crc = 0xFFFFFFFFu32
-    for b in bytes {
-        crc = crc ^ b.to_u32()
-        for _ in 0..8 {
-            if (crc & 1u32) != 0 { crc = (crc >> 1u32) ^ 0xEDB88320u32 } else { crc = crc >> 1u32 }
-        }
-    }
-    crc ^ 0xFFFFFFFFu32
+    py.object(pairs)
 }
 
 fn png_chunk(kind: str, data: Vec<u8>) -> Vec<u8> {
@@ -250,10 +192,10 @@ fn png_chunk(kind: str, data: Vec<u8>) -> Vec<u8> {
     out.push(((len >> 8u32) & 255u32).to_u8())
     out.push((len & 255u32).to_u8())
     let body: Vec<u8> = []
-    for b in std.bytes.of_str(kind) { body.push(b) }
+    for b in std.bytes.of_str(kind) { body.push(b.clone()) }
     for b in data { body.push(b) }
     for b in body { out.push(b) }
-    let c = crc32(body)
+    let c = std.hash.crc32(body)
     out.push(((c >> 24u32) & 255u32).to_u8())
     out.push(((c >> 16u32) & 255u32).to_u8())
     out.push(((c >> 8u32) & 255u32).to_u8())
@@ -278,18 +220,23 @@ fn write_png(path: str, rgb: Vec<u8>, w: u64, h: u64) needs { std.sys.Fs } fails
     ihdr.push(((hb >> 24u32) & 255u32).to_u8()); ihdr.push(((hb >> 16u32) & 255u32).to_u8()); ihdr.push(((hb >> 8u32) & 255u32).to_u8()); ihdr.push((hb & 255u32).to_u8())
     ihdr.push(8u8); ihdr.push(2u8); ihdr.push(0u8); ihdr.push(0u8); ihdr.push(0u8)
     let out: Vec<u8> = [137u8, 80u8, 78u8, 71u8, 13u8, 10u8, 26u8, 10u8]
-    for b in png_chunk("IHDR", ihdr) { out.push(b) }
-    for b in png_chunk("IDAT", z) { out.push(b) }
-    for b in png_chunk("IEND", []) { out.push(b) }
+    for b in png_chunk("IHDR", ihdr) { out.push(b.clone()) }
+    for b in png_chunk("IDAT", z) { out.push(b.clone()) }
+    for b in png_chunk("IEND", []) { out.push(b.clone()) }
     std.sys.Fs.write_atomic(path, out)?
 }
 
-pub fn run_benchmark(nu: i32, nv: i32, n_train_in: i32, n_test_in: i32, n_ref_samples: i32, n_hi_samples: i32, out_dir: Option<str>) -> std.json.Value needs { std.sys.Clock, std.sys.Fs } {
+fn report_text(report: std.json.Value) -> str fails { args.Halt } {
+    let text = try { py.dumps(report, py.Json { indent: 2 })? } catch { std.json.Bad { .. } => fail args.Halt { code: 1, err: "the report holds a number JSON cannot write\n" } }
+    text.replace("\n", "\r\n")
+}
+
+pub fn run_benchmark(nu: i32, nv: i32, n_train_in: i32, n_test_in: i32, n_ref_samples: i32, n_hi_samples: i32, out_dir: Option<str>) -> std.json.Value needs { std.sys.Clock, std.sys.Fs } fails { args.Halt, std.sys.IoError } {
     let t_total = std.sys.Clock.now()
     let grid = grid_create(nu, nv)
     let p = grid.p
     let special_test: Vec<f64> = []
-    for phi in [0.82, 1.85, 4.62, 3.14] {
+    for phi in [0.82f64, 1.85, 4.62, 3.14] {
         let d = lamp_dir_orbit(phi)
         special_test.push(d.0); special_test.push(d.1); special_test.push(d.2)
     }
@@ -350,9 +297,8 @@ pub fn run_benchmark(nu: i32, nv: i32, n_train_in: i32, n_test_in: i32, n_ref_sa
     let te_hi = transport_integrate(grid, g_hi, test_dirs, n_test, 3)
 
     let diff_floor = sub_vec(te_ref.total, te_hi.total)
-    let diff_sq: Vec<f64> = []
     let diff_abs: Vec<f64> = []
-    for d in diff_floor { diff_sq.push(d * d); diff_abs.push(d.abs()) }
+    for d in diff_floor { diff_abs.push(d.abs()) }
     let floor_crease: Vec<f64> = []
     for mi in 0..n_test {
         for pi in 0..p {
@@ -364,11 +310,7 @@ pub fn run_benchmark(nu: i32, nv: i32, n_train_in: i32, n_test_in: i32, n_ref_sa
             }
         }
     }
-    let floor_crease_sq: Vec<f64> = []
-    for d in floor_crease { floor_crease_sq.push(d * d) }
     let ind_diff = sub_vec(te_ref.indirect, te_hi.indirect)
-    let ind_sq: Vec<f64> = []
-    for d in ind_diff { ind_sq.push(d * d) }
 
     let y_tr_l2 = sh_basis(train_dirs, n_train, 2)
     let y_te_l2 = sh_basis(test_dirs, n_test, 2)
@@ -447,7 +389,7 @@ pub fn run_benchmark(nu: i32, nv: i32, n_train_in: i32, n_test_in: i32, n_ref_sa
             cam_floor_sq.push(mean_of(d_sq))
         }
     }
-    let heldout_camera_hdr_rmse = rmse_of(cam_floor_sq)
+    let heldout_camera_hdr_rmse = mean_of(cam_floor_sq).sqrt()
 
     let candidates: Vec<(str, Vec<f64>, u64)> = [
         ("coarse_proxy_8x8", pred_coarse_raw.clone(), coarse_bytes)
@@ -486,8 +428,6 @@ pub fn run_benchmark(nu: i32, nv: i32, n_train_in: i32, n_test_in: i32, n_ref_sa
     for item in ind_names {
         let pred_c = clamp_vec(item.1, 0.0)
         let err = sub_vec(pred_c, te_hi.indirect)
-        let err_sq: Vec<f64> = []
-        for e in err { err_sq.push(e * e) }
         let crease_err: Vec<f64> = []
         for mi in 0..n_test {
             for pi in 0..p {
@@ -507,12 +447,12 @@ pub fn run_benchmark(nu: i32, nv: i32, n_train_in: i32, n_test_in: i32, n_ref_sa
             graz_raw.push(r)
             if item.1[gbase + i] < -1e-4 { neg_count += 1 }
         }
-        let val = jobj([
-            ("packed_kb", jreal(py.round(item.2.to_f64() / 1024.0, 2)))
-            ("heldout_indirect_rmse", jreal(rmse_of(err_sq)))
-            ("heldout_indirect_crease_peak", jreal(max_abs_of(crease_err)))
-            ("grazing_min_raw_lobe", jreal(min_of(graz_raw)))
-            ("grazing_neg_lobe_fraction", jreal(neg_count.to_f64() / graz_raw.len().to_f64()))
+        let val = py.object([
+            ("packed_kb", py.real(py.round(item.2.to_f64() / 1024.0, 2)))
+            ("heldout_indirect_rmse", py.real(rmse_of(err)))
+            ("heldout_indirect_crease_peak", py.real(max_abs_of(crease_err)))
+            ("grazing_min_raw_lobe", py.real(min_of(graz_raw)))
+            ("grazing_neg_lobe_fraction", py.real(neg_count.to_f64() / graz_raw.len().to_f64()))
         ])
         ind_models.push((item.0, val))
     }
@@ -526,47 +466,47 @@ pub fn run_benchmark(nu: i32, nv: i32, n_train_in: i32, n_test_in: i32, n_ref_sa
     let model_pairs: Vec<(str, std.json.Value)> = []
     for m in models { model_pairs.push((m.name.clone(), metrics_json(m))) }
     let total_sec = (std.sys.Clock.now() - t_total).to_f64() / 1000000000.0
-    let report = jobj([
-        ("grid", jobj([("nu", jint(nu.to_i64())), ("nv", jint(nv.to_i64())), ("texels", jint(p.to_i64()))]))
-        ("split", jobj([
-            ("train_light_dirs", jint(n_train.to_i64()))
-            ("heldout_light_dirs", jint(n_test.to_i64()))
-            ("min_angular_separation_deg", jreal(py.round(min_angular_sep_deg, 2)))
-            ("heldout_cameras", jlist([jstr("hero_3q"), jstr("crease_closeup"), jstr("grazing_profile"), jstr("backlit_underside")]))
+    let report = py.object([
+        ("grid", py.object([("nu", py.int(nu.to_i64())), ("nv", py.int(nv.to_i64())), ("texels", py.int(p.to_i64()))]))
+        ("split", py.object([
+            ("train_light_dirs", py.int(n_train.to_i64()))
+            ("heldout_light_dirs", py.int(n_test.to_i64()))
+            ("min_angular_separation_deg", py.real(py.round(min_angular_sep_deg, 2)))
+            ("heldout_cameras", py.array([py.string("hero_3q"), py.string("crease_closeup"), py.string("grazing_profile"), py.string("backlit_underside")]))
         ]))
-        ("timings_sec", jobj([
-            ("gather_ref_bake", jreal(py.round(g_ref.bake_sec, 3)))
-            ("gather_hi_bake", jreal(py.round(g_hi.bake_sec, 3)))
-            ("train_transport_total", jreal(py.round(train_bake_sec, 3)))
-            ("sh_fit", jreal(py.round(t_sh_fit, 4)))
-            ("residual_fit", jreal(py.round(t_res_fit, 4)))
-            ("benchmark_total", jreal(py.round(total_sec, 3)))
+        ("timings_sec", py.object([
+            ("gather_ref_bake", py.real(py.round(g_ref.bake_sec, 3)))
+            ("gather_hi_bake", py.real(py.round(g_hi.bake_sec, 3)))
+            ("train_transport_total", py.real(py.round(train_bake_sec, 3)))
+            ("sh_fit", py.real(py.round(t_sh_fit, 4)))
+            ("residual_fit", py.real(py.round(t_res_fit, 4)))
+            ("benchmark_total", py.real(py.round(total_sec, 3)))
         ]))
-        ("reference_noise_floor", jobj([
-            ("fixed_samples", jint(n_ref_samples.to_i64()))
-            ("high_samples", jint(n_hi_samples.to_i64()))
-            ("total_rmse", jreal(rmse_of(diff_sq)))
-            ("total_mae", jreal(mean_of(diff_abs)))
-            ("crease_rmse", jreal(rmse_of(floor_crease_sq)))
-            ("crease_peak", jreal(max_abs_of(floor_crease)))
-            ("indirect_rmse", jreal(rmse_of(ind_sq)))
-            ("heldout_camera_hdr_rmse", jreal(heldout_camera_hdr_rmse))
+        ("reference_noise_floor", py.object([
+            ("fixed_samples", py.int(n_ref_samples.to_i64()))
+            ("high_samples", py.int(n_hi_samples.to_i64()))
+            ("total_rmse", py.real(rmse_of(diff_floor)))
+            ("total_mae", py.real(mean_of(diff_abs)))
+            ("crease_rmse", py.real(rmse_of(floor_crease)))
+            ("crease_peak", py.real(max_abs_of(floor_crease)))
+            ("indirect_rmse", py.real(rmse_of(ind_diff)))
+            ("heldout_camera_hdr_rmse", py.real(heldout_camera_hdr_rmse))
         ]))
-        ("total_transfer_models", jobj(model_pairs))
-        ("indirect_only_models", jobj(ind_models))
-        ("learned_residual_decision", jobj([
-            ("sh3_rmse_reduction_per_extra_kb", jreal(py.round(sh3_eff, 6)))
-            ("achrom6_rmse_reduction_per_extra_kb", jreal(py.round(achrom_eff, 6)))
-            ("achrom6_heldout_rmse", jreal(py.round(achrom_rmse, 6)))
-            ("sh3_heldout_rmse", jreal(py.round(sh3_rmse, 6)))
-            ("ship_residual", jbool(residual_beats))
+        ("total_transfer_models", py.object(model_pairs))
+        ("indirect_only_models", py.object(ind_models))
+        ("learned_residual_decision", py.object([
+            ("sh3_rmse_reduction_per_extra_kb", py.real(py.round(sh3_eff, 6)))
+            ("achrom6_rmse_reduction_per_extra_kb", py.real(py.round(achrom_eff, 6)))
+            ("achrom6_heldout_rmse", py.real(py.round(achrom_rmse, 6)))
+            ("sh3_heldout_rmse", py.real(py.round(sh3_rmse, 6)))
+            ("ship_residual", py.truth(residual_beats))
         ]))
     ])
 
     if out_dir is .Some(dir) {
         std.sys.Fs.make_dir_all(dir)?
-        let text = py.dumps(report, py.Json { indent: 2 }) ?? "{}"
-        std.sys.Fs.write_atomic(js.path.join(dir, "benchmark-report.json"), std.bytes.of_str(text.replace("\n", "\r\n")))?
+        let text = report_text(report)?
+        std.sys.Fs.write_atomic(js.path.join(dir, "benchmark-report.json"), std.bytes.of_str(text))?
         let hero_cache = caches[0]
         let labels: Vec<(str, u64)> = [("hero", n_test - 4), ("grazing", grazing_idx), ("backlit", n_test - 1)]
         let sheet: Vec<u8> = []
@@ -602,58 +542,20 @@ pub fn run_benchmark(nu: i32, nv: i32, n_train_in: i32, n_test_in: i32, n_ref_sa
     report
 }
 
-fn parse_int(text: str, flag: str) -> i32 fails { args.Halt } {
-    let parsed = try { std.num.parse_i64(text) } catch {
-        std.Malformed { .. } | std.Overflow { .. } => fail args.Halt { code: 2, err: "bake_curled_leaf.py: error: argument ${flag}: invalid int value: '${text}'\r\n" }
-    }
-    parsed.to_i32()
+const OPTIONS: [str; 7] = ["--nu N", "--nv N", "--train-lights N", "--test-lights N", "--ref-samples N", "--hi-samples N", "--out-dir DIR"]
+
+fn count(given: args.Given, flag: str, usual: i32) -> i32 fails { args.Halt } {
+    let .Some(text) = given.value(flag) else { return usual }
+    let n = std.num.parse_i64(text) ?? 0
+    if n < 1 || n > 100000 { fail args.wrong("$flag needs a whole number from 1: $text") }
+    n.to_i32()
 }
 
-pub fn run_cli(rest: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
-    let nu: i32 = 32
-    let nv: i32 = 32
-    let train_lights: i32 = 72
-    let test_lights: i32 = 24
-    let ref_samples: i32 = 128
-    let hi_samples: i32 = 512
-    let out_dir: Option<str> = .None
-    let i: u64 = 0
-    while i < rest.len() {
-        let tok = rest[i]
-        if tok == "-h" || tok == "--help" {
-            std.sys.Stdio.write_out(std.bytes.of_str(HELP.replace("\n", "\r\n") + "\r\n"))?
-            return 0
-        }
-        if tok.starts_with("--") {
-            let eq = tok.find("=") ?? tok.len()
-            let name = tok[..eq].clone()
-            let known = name == "--nu" || name == "--nv" || name == "--train-lights" || name == "--test-lights" || name == "--ref-samples" || name == "--hi-samples" || name == "--out-dir"
-            if !known {
-                fail args.Halt { code: 2, err: "usage: bake_curled_leaf.py [-h] [--nu NU] [--nv NV]\r\n                           [--train-lights TRAIN_LIGHTS]\r\n                           [--test-lights TEST_LIGHTS]\r\n                           [--ref-samples REF_SAMPLES]\r\n                           [--hi-samples HI_SAMPLES] [--out-dir OUT_DIR]\r\nbake_curled_leaf.py: error: unrecognized arguments: ${tok}\r\n" }
-            }
-            let value = ""
-            if eq < tok.len() {
-                value = tok[eq + 1..].clone()
-            } else if i + 1 < rest.len() {
-                i += 1
-                value = rest[i].clone()
-            } else {
-                fail args.Halt { code: 2, err: "usage: bake_curled_leaf.py [-h] [--nu NU] [--nv NV]\r\n                           [--train-lights TRAIN_LIGHTS]\r\n                           [--test-lights TEST_LIGHTS]\r\n                           [--ref-samples REF_SAMPLES]\r\n                           [--hi-samples HI_SAMPLES] [--out-dir OUT_DIR]\r\nbake_curled_leaf.py: error: argument ${name}: expected one argument\r\n" }
-            }
-            if name == "--nu" { nu = parse_int(value, name) }
-            else if name == "--nv" { nv = parse_int(value, name) }
-            else if name == "--train-lights" { train_lights = parse_int(value, name) }
-            else if name == "--test-lights" { test_lights = parse_int(value, name) }
-            else if name == "--ref-samples" { ref_samples = parse_int(value, name) }
-            else if name == "--hi-samples" { hi_samples = parse_int(value, name) }
-            else if name == "--out-dir" { out_dir = .Some(value) }
-            i += 1
-            continue
-        }
-        fail args.Halt { code: 2, err: "usage: bake_curled_leaf.py [-h] [--nu NU] [--nv NV]\r\n                           [--train-lights TRAIN_LIGHTS]\r\n                           [--test-lights TEST_LIGHTS]\r\n                           [--ref-samples REF_SAMPLES]\r\n                           [--hi-samples HI_SAMPLES] [--out-dir OUT_DIR]\r\nbake_curled_leaf.py: error: unrecognized arguments: ${tok}\r\n" }
-    }
-    let report = run_benchmark(nu, nv, train_lights, test_lights, ref_samples, hi_samples, out_dir)
-    let text = py.dumps(report, py.Json { indent: 2 }) ?? "{}"
-    std.sys.Stdio.write_out(std.bytes.of_str(text.replace("\n", "\r\n") + "\r\n"))?
+pub fn run_cli(words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let given = args.read(args.Rules { help: "", options: OPTIONS.to_vec(), words: .Some(0), help_word: false }, words)?
+    let report = run_benchmark(
+        count(given, "--nu", 32)?, count(given, "--nv", 32)?, count(given, "--train-lights", 72)?, count(given, "--test-lights", 24)?,
+        count(given, "--ref-samples", 128)?, count(given, "--hi-samples", 512)?, given.value("--out-dir"))?
+    std.sys.Stdio.write_out("${report_text(report)?}\r\n")?
     0
 }

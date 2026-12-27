@@ -307,7 +307,7 @@ fn fit_factorized_residual(train_dirs: Vec<f64>, residual_train: Vec<f64>, grid:
                 }
             }
         }
-        let lum_w = [0.25, 0.65, 0.10]
+        let lum_w = [0.25f64, 0.65, 0.10]
         for mi in 0..m {
             for side in 0..2u64 {
                 for pi in 0..p {
@@ -354,7 +354,7 @@ fn fit_factorized_residual(train_dirs: Vec<f64>, residual_train: Vec<f64>, grid:
             }
         }
     }
-    let packed_bytes = spatial_u.len() * 2 + (train_dirs.len() + lamp_weights.len()).to_u64() * 2
+    let packed_bytes = spatial_u.len() * 2 + (train_dirs.len() + lamp_weights.len()) * 2
     Factorized { rank: k, achromatic, basis_dirs: train_dirs.clone(), kappa, lamp_weights, spatial_u, color_scale, packed_bytes }
 }
 

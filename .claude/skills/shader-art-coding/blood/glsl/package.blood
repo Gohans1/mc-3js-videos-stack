@@ -3,6 +3,7 @@ Package {
     name: "glsl"
     deps: [
         Dep { name: "args", source: .Path { path: "../../../../../blood/lib/args" } },
+        Dep { name: "files", source: .Path { path: "../../../../../blood/lib/files" } },
         Dep { name: "js", source: .Path { path: "../../../../../blood/lib/js" } },
         Dep { name: "py", source: .Path { path: "../../../../../blood/lib/py" } },
         Dep { name: "regex", source: .Blood, caps: [] },

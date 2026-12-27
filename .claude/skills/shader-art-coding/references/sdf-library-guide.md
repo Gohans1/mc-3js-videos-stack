@@ -19,11 +19,11 @@ blending, repetition, deformation, noise, and the WebGL pitfalls that break shad
 
 ## Workflow
 
-1. Find building blocks: `mc shader search petal leaf` or read `references/library-index.md`.
+1. Find building blocks: `bun run shader search petal leaf` or read `references/library-index.md`.
 2. Write the shader against library names (`sdRoundCone`, `smin`, `fbm`, `softShadow`, ...) without pasting them.
-3. Bundle: `mc shader bundle shader.glsl -o out.glsl` inlines the referenced helper families, in
+3. Bundle: `bun run shader bundle shader.glsl -o out.glsl` inlines the referenced helper families, in
    declaration order, so `out.glsl` pastes straight into Shadertoy.
-4. Check: `mc shader check out.glsl --standalone` lints for WebGL1 leftovers, sine hashes, missing `mainImage`,
+4. Check: `bun run shader check out.glsl --standalone` lints for WebGL1 leftovers, sine hashes, missing `mainImage`,
    and compiles with `glslangValidator` when installed.
 
 Scene contract for raymarching: define `vec2 map(vec3 p)` returning `vec2(distance, materialId)`. `raymarch`,

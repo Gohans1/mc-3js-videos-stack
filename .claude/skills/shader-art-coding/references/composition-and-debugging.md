@@ -111,4 +111,4 @@ When presenting a shader, include:
 - Debug controls or intermediate fields.
 - Tuning knobs.
 - Performance notes if raymarching, fbm, shadows, or volumetrics are involved.
-- Whether it was compile-checked (`mc shader check`), and how.
+- Whether it was compile-checked (`bun run shader check`), and how.

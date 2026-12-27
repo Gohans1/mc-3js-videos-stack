@@ -119,7 +119,7 @@ test "shader works from template/film subdirs and bundles/checks GLSL files" {
         let (help_code, help_out, _) = run_shader(["--help"], film)?
         assert help_code == 0
         assert help_out.contains("film-stage/shaders")
-        let (bundle_code, _, _) = run_shader(["bundle", src, "-o", out], film)?
+        let (bundle_code, _, _) = run_shader(["bundle", src, "-o", out.clone()], film)?
         assert bundle_code == 0
         assert std.sys.Fs.exists(out)?
         let bundled = std.sys.Fs.read_text(out)?

@@ -80,7 +80,7 @@ fn build_failure_report(sv: Solver, seed: i32, fail_idx: i32, domains: Vec<Mask>
     let conflicting: Vec<Conflict> = []
     let seen_levels: Set<i32> = Set.new()
     let seen_kinds: Set<str> = Set.new()
-    for d in 0..6 {
+    for d in 0..6i32 {
         let n_idx = hex_neighbor(col, row, d)
         if n_idx < 0 { continue }
         let opp = (d + 3) % 6
@@ -130,7 +130,7 @@ fn build_failure_report(sv: Solver, seed: i32, fail_idx: i32, domains: Vec<Mask>
         let parts: Vec<str> = [n.required_edge_key.clone() for n in conflicting]
         reason = "Cell (${col},${row}) has incompatible adjacent socket constraints (${std.text.join(parts, ", ")})."
     }
-    Failure { seed, col, row, index: fail_idx, constraint, reason, conflicting_neighbors: conflicting }
+    Failure { seed, col, row, index: fail_idx, constraint: constraint.clone(), reason: reason.clone(), conflicting_neighbors: conflicting }
 }
 
 pub fn propagate(sv: Solver, mut domains: Vec<Mask>, mut queue: Vec<i32>) -> (bool, i32, str) {
@@ -145,7 +145,7 @@ pub fn propagate(sv: Solver, mut domains: Vec<Mask>, mut queue: Vec<i32>) -> (bo
             in_queue[cell.to_u64()] = false
             let dom = domains[cell.to_u64()]
             let nbrs = sv.neighbors[cell.to_u64()]
-            for d in 0..6 {
+            for d in 0..6i32 {
                 let n_idx = nbrs[d.to_u64()]
                 if n_idx < 0 { continue }
                 let union_mask = mask_none()
@@ -277,7 +277,7 @@ pub fn propagate(sv: Solver, mut domains: Vec<Mask>, mut queue: Vec<i32>) -> (bo
             let dom = domains[c.to_u64()]
             let nxt = dom
             let base = c * 6
-            for d in 0..6 {
+            for d in 0..6i32 {
                 if !mask_is_empty(mask_and(nxt, sv.ow_dir_mask[d.to_u64()])) && !ow_reach[(base + d).to_u64()] {
                     nxt = mask_andnot(nxt, sv.ow_dir_mask[d.to_u64()])
                 }
@@ -307,7 +307,7 @@ pub fn verify_solved_grid(sv: Solver, cell_states: Vec<i32>, designated_headwate
         for c in 0..COLS {
             let idx = r * COLS + c
             let st = sv.states[cell_states[idx.to_u64()].to_u64()]
-            for d in 0..3 {
+            for d in 0..3i32 {
                 let n_idx = hex_neighbor(c, r, d)
                 if n_idx < 0 { continue }
                 checked_edges += 1
@@ -471,7 +471,7 @@ pub fn solve_salt_marsh(sv: Solver, seed: i32, max_backtracks: i32, include_text
         for c in 0..COLS {
             let idx = r * COLS + c
             let restricted = false
-            for d in 0..6 {
+            for d in 0..6i32 {
                 if hex_neighbor(c, r, d) >= 0 { continue }
                 let expect_open = r == 0 && (d == 4 || d == 5 || (c == 0 && d == 3) || (c == COLS - 1 && d == 0))
                 let want_key = if expect_open { edge_key(EDGE_W0) } else { edge_key(EDGE_M1) }
