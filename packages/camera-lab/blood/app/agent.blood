@@ -92,7 +92,7 @@ pub fn tool_names() -> Vec<str> {
 }
 
 priv fn str_field(input: std.json.Value, key: str) -> Option<str> {
-    if input.get_view(key) is .Some(v) && v.as_str() is .Some(s) { .Some(s.clone()) } else { .None }
+    if input.get_view(key) is .Some(v) && v.as_str() is .Some(s) && !s.is_empty() { .Some(s.clone()) } else { .None }
 }
 
 priv fn num_field(input: std.json.Value, key: str) -> Option<f64> {

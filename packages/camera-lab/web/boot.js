@@ -125,7 +125,7 @@ async function performKind(kind, value) {
       await applyCalls(value.calls)
       break
     case 'Copy':
-      navigator.clipboard?.writeText(value.text).catch(() => {})
+      navigator.clipboard?.writeText(value.text)?.catch(() => {})
       break
     case 'Toast':
       showToast(value.title, value.description)
@@ -229,7 +229,17 @@ async function applyCalls(calls) {
         break
       }
       case 'SetGuides': engine.setGuides(arg.guides); break
-      case 'SetTheme': engine.setTheme(arg.theme); break
+      case 'SetTheme': {
+        const root = document.documentElement
+        root.dataset.themeSwitching = 'true'
+        root.dataset.theme = 'dark'
+        root.style.colorScheme = 'dark'
+        const meta = document.querySelector('meta[name="theme-color"]')
+        if (meta) meta.setAttribute('content', '#100F0F')
+        requestAnimationFrame(() => requestAnimationFrame(() => { delete root.dataset.themeSwitching }))
+        engine.setTheme(arg.theme)
+        break
+      }
       case 'SetSkyState': engine.setSkyState(arg.patch); break
       case 'SetSkyPreset': engine.setSkyPreset(arg.preset); break
       case 'SetSunAzimuth': engine.setSunAzimuth(arg.deg); break
@@ -425,7 +435,9 @@ function keyCodeOf(event) {
 function bindKeys() {
   addEventListener('keydown', event => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return
-    if (isTextTarget(event.target) || inAccess(event.target)) return
+    if (isTextTarget(event.target)) return
+    const nav = event.code === 'Space' || event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown'
+    if (inAccess(event.target) && nav) return
     if (!engine) return
     const state = engine.getState()
     if (state.domain !== 'camera' && FLIGHT.has(event.code)) {
