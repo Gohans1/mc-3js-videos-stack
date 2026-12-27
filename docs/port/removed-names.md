@@ -14,8 +14,6 @@ Files outside the page that a film's `package.json` or a script could name befor
 | `scripts/gap.ts` | `dist/bin/mc.exe gap` | the `gap` script of films made before the port |
 | `scripts/media.mjs` | `dist/bin/mc.exe media` | the `media` script of films made before the port |
 | `scripts/sound/get_sfx.py` | `dist/bin/mc.exe sfx:get` | the `sfx:get` script of films made before the port |
-| `scripts/sound/listen.py` | `dist/bin/mc.exe listen` | the `listen` script of films made before the port |
-| `scripts/sound/mix.py` | `dist/bin/mc.exe mix` | the `mix` script of films made before the port |
 | `scripts/timeline_fmt.ts` | `dist/bin/mc.exe timeline:fmt` | the `timeline:fmt` script of films made before the port |
 | `scripts/voice/align.ts` | `dist/bin/mc.exe voice:align` | the `voice:align` script of films made before the port |
 | `scripts/voice/gen.ts` | `dist/bin/mc.exe voice:gen` | the `voice:gen` script of films made before the port |

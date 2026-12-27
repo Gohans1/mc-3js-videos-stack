@@ -38,3 +38,22 @@ After the names loaded, `mc blood check` listed 289 errors, about one for each f
 - `priv fn Type.f` is seen in its file only, a plain `priv fn` in its whole namespace.
 
 Did instead: one script that lists the errors by rule, one written fix per rule applied to all files, not only where it was reported.
+
+## 5. `std.sys.which` with `.BinaryOnly` skips `.cmd` scripts on Windows
+
+`std.sys.which("earshot", .BinaryOnly)` returned `None` for an `earshot.cmd` on PATH, while Python's `shutil.which` finds it through `PATHEXT`. The old `get_sfx.py` therefore offered `earshot rank` where the Blood port said earshot was not on PATH. `.AllowScripts` matches the old behaviour (and still rejects NTFS ADS and relative PATH entries).
+
+Did instead: `.AllowScripts` for the earshot lookup; `.BinaryOnly` stays for ffmpeg.
+
+## 6. A worker reaching `std.sys.Env` through a helper is refused at the caller
+
+`all { f.saved(links[0]), ... }` failed with `worker_violation: the worker reaches an extern service not declared shareable` pointing at `sound.main`, because `Freesound.saved` needed `std.sys.Env` for `temp_dir()`. `std.sys.Env` is not shareable, so the worker cannot forward it even though the helper only reads `TEMP`.
+
+Did instead: compute `preview_folder()` once outside `all` and pass the folder into a `saved_in` helper that needs no `Env`.
+
+## 7. `BorrowedDef` lowering error on `vec[k] ?? default` and on `vec[k]` passed to `all`
+
+`got[k] ?? "no preview"` and `all { f.saved_in(links[0], ...) }` failed in lowering with `unsupported ownership: BIR ownership rule BorrowedDef: borrowed register defined by a non-borrowing op`. The index expression is a borrowed register, and `??` or a worker capture needs an owned value.
+
+Did instead: `let preview = got.get_cloned(k) ?? Option<str>.None` and `let (l0, l1, l2) = (links.get_cloned(0) ?? ..., ...)`, then pass `l0.clone()` into `all`.
+
