@@ -564,10 +564,6 @@ export function panmungak(k: Kit) {
   for (let f = 0; f < 3; f++) {
     const y = P + f * F + 2.25;
     for (const x of [-10.65, -6.6, 6.6, 10.65]) windowUnit(k, x, y, Z1 - 0.03, Math.PI, 1.9, 2.05, { frame, glass });
-    for (const z of [-29.0, -32.5, -36.0]) {
-      windowUnit(k, W / 2 + 0.03, y, z, Math.PI / 2, 1.8, 2.0, { frame, glass });
-      windowUnit(k, -W / 2 - 0.03, y, z, -Math.PI / 2, 1.8, 2.0, { frame, glass });
-    }
   }
 
   // wing roof decks and parapets
