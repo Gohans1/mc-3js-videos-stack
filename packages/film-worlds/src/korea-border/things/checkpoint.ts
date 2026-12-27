@@ -4,7 +4,7 @@ import * as THREE from "three";
 import type { Kit, V3 } from "../kit";
 import { drawnKey } from "../prints";
 import { pictogram, text } from "../signs";
-import { flagpole, jerseyBarrier, reeds, sandbagWall, signPost, utilityPole } from "./shared";
+import { flagpole, jerseyBarrier, sandbagWall, signPost, utilityPole } from "./shared";
 
 const smooth = THREE.MathUtils.smoothstep;
 
@@ -24,9 +24,9 @@ export const CK = {
   canopy: { x: 11.1, z: -3.2 },
   sandbag: { x: -5.6, z: -3.4 },
   suv: { x: 7.6, z: 9.8, ry: 0, pad: { x0: 5.4, x1: 10.6, z0: 6.6, z1: 13.4 } },
-  pickup: { x: -8.8, z: -11.4, ry: Math.PI / 2 + 0.12 },
-  flag: { x: -8.6, z: -2.5, h: 9.2 },
-  poles: { x: -8.4, zs: [20, 8, -4, -16, -28, -40, -52, -64, -76] },
+  pickup: { x: -9.8, z: -11.0, ry: 0.12 },
+  flag: { x: -11.8, z: -2.5, h: 9.2 },
+  poles: { x: -8.4, zs: [20, 6.5, -4, -17.5, -28, -40, -52, -64, -76] },
   cornL: { x0: -40, x1: -16.6, z0: -44, z1: 7.5 },
   cornR: { x0: 16.6, x1: 40, z0: -44, z1: 7.5 },
   ditch: { x0: -7.45, x1: -6.75 },
@@ -89,23 +89,23 @@ function arrowMark(k: Kit, x: number, z: number, towardMinusZ: boolean) {
 export function road(k: Kit) {
   const R = CK.roadHalf;
   const S = CK.shoulder;
-  k.floor("asphalt#4a4a48", -R, -150, R, 90, 0.02);
-  k.floor("gravel#8a8272", -S, -150, -R, 90, 0.012);
-  k.floor("gravel#8a8272", R, -150, S, 90, 0.012);
+  k.floor("asphalt#4a4a48", -R, -150, R, 170, 0.02);
+  k.floor("gravel#8a8272", -S, -150, -R, 170, 0.012);
+  k.floor("gravel#8a8272", R, -150, S, 170, 0.012);
   // concrete apron in front of the booth and canopy
   k.floor("concrete#9a968c", CK.pad.x0, CK.pad.z0, CK.pad.x1, CK.pad.z1, CK.pad.y);
   k.floor("concrete#8f8b82", CK.suv.pad.x0, CK.suv.pad.z0, CK.suv.pad.x1, CK.suv.pad.z1, 0.028);
   // drainage ditch along the left verge
-  k.floor("mud#3a332a", CK.ditch.x0, -150, CK.ditch.x1, 90, 0.006);
-  for (const x of [CK.ditch.x0 - 0.05, CK.ditch.x1 + 0.05]) k.box("concrete#8a867c", 0.12, 0.07, 240, x, 0, -30, { bevel: 0.012 });
+  k.floor("mud#3a332a", CK.ditch.x0, -150, CK.ditch.x1, 170, 0.006);
+  for (const x of [CK.ditch.x0 - 0.05, CK.ditch.x1 + 0.05]) k.box("concrete#8a867c", 0.12, 0.07, 320, x, 0, 10, { bevel: 0.012 });
   for (let z = -12; z <= 22; z += 4.2) k.box("concrete#8a867c", 0.86, 0.045, 0.5, (CK.ditch.x0 + CK.ditch.x1) / 2, 0.004, z, { bevel: 0.01 });
 
   // lane markings
   const mark = (mat: string, w: number, d: number, x: number, z: number) => k.box(mat, w, 0.006, d, x, 0.026, z, { bevel: 0 });
-  mark("paint#d8b21c", 0.13, 240, -0.16, -30);
-  mark("paint#d8b21c", 0.13, 240, 0.16, -30);
-  mark("paint#d8d8d0", 0.15, 240, -3.9, -30);
-  mark("paint#d8d8d0", 0.15, 240, 3.9, -30);
+  mark("paint#d8b21c", 0.13, 320, -0.16, 10);
+  mark("paint#d8b21c", 0.13, 320, 0.16, 10);
+  mark("paint#d8d8d0", 0.15, 320, -3.9, 10);
+  mark("paint#d8d8d0", 0.15, 320, 3.9, 10);
   mark("paint#d8d8d0", 3.45, 0.4, 2.05, 4.0);
   mark("paint#d8d8d0", 3.45, 0.4, -2.05, 7.4);
   arrowMark(k, 2.0, 11.5, true);
@@ -173,10 +173,10 @@ export function boomGate(k: Kit, x: number, z: number, ry: number, len: number, 
       k.print("print_drawn_ck_stop", 0.56, 0.56, sx, armY - 0.43, 0.016);
       k.print("print_drawn_ck_stop", 0.56, 0.56, sx, armY - 0.43, -0.016, { ry: Math.PI });
     }
-    const rx = 0.42 + L + 0.22;
+    const rx = 0.42 + L + 0.06;
     k.box("concrete#8f8b82", 0.34, 0.1, 0.34, rx, 0, 0, { bevel: 0.02 });
     k.cyl("steel#7a8083", 0.045, 0.9, rx, 0.1, 0, { sides: 10 });
-    k.box("steel#7a8083", 0.18, 0.05, 0.15, rx, 1.0, 0, { bevel: 0.01 });
+    k.box("steel#7a8083", 0.2, 0.05, 0.15, rx, 1.0, 0, { bevel: 0.01 });
     k.box("steel#7a8083", 0.05, 0.16, 0.15, rx - 0.075, 1.0, 0, { bevel: 0.008 });
     k.box("steel#7a8083", 0.05, 0.16, 0.15, rx + 0.075, 1.0, 0, { bevel: 0.008 });
   });
@@ -190,12 +190,12 @@ export function guardBooth(k: Kit, x: number, z: number, ry = 0) {
   const [hw, hd, t] = [W / 2, D / 2, 0.1];
   k.at(x, 0, z, ry, () => {
     k.box("concrete#8f8b82", W + 0.3, P, D + 0.3, 0, 0, 0, { bevel: 0.02 });
-    k.wall("paint#e6e6e0", -hw, hd, hw, hd, P, H, t, [{ u0: 0.42, u1: 1.82, v0: 0.95, v1: 1.95 }]);
+    k.wall("paint#e6e6e0", -hw, hd, hw, hd, P, H, t, [{ u0: 0.55, u1: 1.95, v0: 0.95, v1: 1.95 }]);
     k.wall("paint#e6e6e0", -hw, -hd, -hw, hd, P, H, t, [{ u0: 0.55, u1: 1.75, v0: 0.95, v1: 1.95 }]);
     k.wall("paint#e6e6e0", hw, hd, hw, -hd, P, H, t, [{ u0: 0.7, u1: 1.6, v0: 1.1, v1: 1.9 }]);
     k.wall("paint#e6e6e0", hw, -hd, -hw, -hd, P, H, t, [
-      { u0: 0.2, u1: 1.05, v0: 0, v1: 2.05 },
-      { u0: 1.35, u1: 2.05, v0: 1.0, v1: 1.85 },
+      { u0: 0.2, u1: 1.05, v0: 0, v1: 2.0 },
+      { u0: 0.9, u1: 1.6, v0: 1.0, v1: 1.85 },
     ]);
     // blue lower band and corner pilasters
     const band = (w: number, d: number, px: number, pz: number) => k.box("paint#245a9e", w, 0.86, d, px, P, pz, { bevel: 0.008 });
@@ -242,7 +242,7 @@ export function guardBooth(k: Kit, x: number, z: number, ry = 0) {
     k.box("paint#f0efe8", 2.3, 0.56, 0.05, 0, 2.7, 1.38, { bevel: 0.012 });
     k.box("paint#1f4f9a", 2.22, 0.48, 0.06, 0, 2.74, 1.39, { bevel: 0.012 });
     k.print("print_drawn_ck_booth", 2.1, 0.441, 0, 2.98, 1.425);
-    for (const sx of [-0.8, 0.8]) k.box("steel#7d8487", 0.05, 0.3, 0.05, sx, 2.64, 1.3, { bevel: 0.006 });
+    for (const sx of [-0.8, 0.8]) k.box("steel#7d8487", 0.05, 0.32, 0.05, sx, 2.64, 1.36, { bevel: 0.006 });
 
     // roof strobe, CCTV, AC unit, wall lamp
     k.box("plastic#1c1e20", 0.17, 0.06, 0.17, -1.15, 2.68, 1.1, { bevel: 0.02 });
@@ -314,8 +314,8 @@ export function canopy(k: Kit, x: number, z: number, ry = 0) {
     k.box("paint#f0efe8", 1.3, 0.92, 0.04, 1.55, 1.42, 1.53, { bevel: 0.012 });
     k.print("print_drawn_ck_inspect", 1.24, 0.86, 1.55, 1.88, 1.556);
     // fire extinguisher by the front-left post
-    k.cyl("paint#c8201c", 0.075, 0.46, -2.0, 0.12, 1.72, { sides: 14 });
-    k.cyl("plastic#1c1e20", 0.03, 0.1, -2.0, 0.58, 1.72, { sides: 8 });
+    k.cyl("paint#c8201c", 0.075, 0.46, -2.0, 0.03, 1.72, { sides: 14 });
+    k.cyl("plastic#1c1e20", 0.03, 0.1, -2.0, 0.49, 1.72, { sides: 8 });
   });
 }
 
@@ -438,8 +438,8 @@ function bigSign(k: Kit, x: number, z: number, ry: number, print: string, w: num
 export function signs(k: Kit) {
   bigSign(k, -8.4, 2.6, 0, "print_china_border", 2.2, 0.7, 2.75);
   signPost(k, -8.0, 8.2, 0, "print_china_warning", 1.8, 0.9, { height: 2.15 });
-  signPost(k, -6.0, 13.2, 0, "print_road_sign", 1.6, 0.9, { height: 2.5 });
-  signPost(k, 5.5, 12.2, 0, "print_drawn_ck_speed", 0.62, 0.62, { height: 2.0 });
+  signPost(k, -6.3, 13.0, 0, "print_road_sign", 1.6, 0.9, { height: 2.5 });
+  signPost(k, -4.95, 15.6, 0, "print_drawn_ck_speed", 0.62, 0.62, { height: 2.0 });
   // border zone board on the back fence, right of the gate
   k.at(8.6, 0, CK.fenceBack + 0.08, 0, () => {
     for (const sx of [-1, 1]) k.cyl("steel#8a9093", 0.045, 2.5, sx * 0.75, 0, 0, { sides: 8 });
@@ -567,11 +567,11 @@ export function utilityLine(k: Kit) {
       tube(k, "steel#3a3d3f", pts, 0.011, 4);
     }
   }
-  // street lamp on the pole at z 8, arm over the road
-  const lz = 8;
-  k.pipe("steel#7d8487", [[x, 8.1, lz], [x + 1.2, 8.5, lz], [x + 2.6, 8.55, lz]], 0.035, { bend: 0.25, sides: 8 });
-  k.box("paint#d8d8d2", 0.62, 0.1, 0.26, x + 2.85, 8.46, lz, { bevel: 0.03 });
-  k.box("glow1.4#fff0d0", 0.5, 0.03, 0.2, x + 2.85, 8.44, lz, { bevel: 0.01 });
+  // street lamp on the pole at z 6.5, arm reaching over the road
+  const lz = 6.5;
+  k.pipe("steel#7d8487", [[x, 8.1, lz], [x + 1.5, 8.6, lz], [x + 3.3, 8.7, lz]], 0.035, { bend: 0.25, sides: 8 });
+  k.box("paint#d8d8d2", 0.62, 0.1, 0.26, x + 3.55, 8.61, lz, { bevel: 0.03 });
+  k.box("glow1.4#fff0d0", 0.5, 0.03, 0.2, x + 3.55, 8.59, lz, { bevel: 0.01 });
 }
 
 export function perimeter(k: Kit) {
@@ -586,7 +586,7 @@ export function perimeter(k: Kit) {
     k.box("concrete#8f8b82", 0.68, 0.16, 0.68, px, 2.7, fenceBack, { bevel: 0.03 });
     for (let i = 0; i < 4; i++) k.box(i % 2 ? "paint#f0efe8" : "paint#c8201c", 0.57, 0.3, 0.57, px, 0.25 + i * 0.42, fenceBack, { bevel: 0.01 });
   }
-  boomGate(k, 4.9, fenceBack, Math.PI, 9.0, { stop: false });
+  boomGate(k, 4.55, fenceBack, Math.PI, 9.0, { stop: false });
 }
 
 export function cone(k: Kit, x: number, z: number, ry = 0) {
@@ -600,7 +600,7 @@ export function cone(k: Kit, x: number, z: number, ry = 0) {
 
 export function clutter(k: Kit) {
   // cones marking the outbound lane and the booth corner
-  for (const [x, z] of [[0.55, 2.6], [4.1, 3.2], [4.15, -1.4], [0.6, -1.6], [5.0, 5.4], [8.9, 6.2], [-0.55, 8.6], [-4.1, 9.2]] as const) cone(k, x, z, x * 0.7);
+  for (const [x, z] of [[0.55, 2.6], [4.1, 3.2], [4.15, -1.4], [0.6, -1.6], [5.95, 5.4], [8.9, 6.2], [-0.55, 8.6], [-4.1, 9.2]] as const) cone(k, x, z, x * 0.7);
   // jersey barriers along both road edges, with a gap at the booth
   for (let z = -14; z <= 14; z += 2.06) {
     if (z > -1.2 && z < 3.4) continue;
@@ -611,28 +611,28 @@ export function clutter(k: Kit) {
     jerseyBarrier(k, -5.05, z, Math.PI / 2, "concrete#9a9790");
   }
   // red/white reflective bands on a few barriers
-  for (const [x, z] of [[5.05, -3.0], [5.05, 6.0], [-5.05, 1.0], [-5.05, 10.0]] as const) {
+  for (const [x, z] of [[5.05, -3.7], [5.05, 6.6], [-5.05, 0.42], [-5.05, 10.72]] as const) {
     k.print("print_redwhite", 1.7, 0.16, x - 0.11, 0.86, z, { ry: -Math.PI / 2 });
     k.print("print_redwhite", 1.7, 0.16, x + 0.11, 0.86, z, { ry: Math.PI / 2 });
   }
   // trash bin by the booth
-  k.cyl("paint#2a6a3a", 0.24, 0.72, 5.0, 0.03, 3.6, { r2: 0.28, sides: 16 });
-  k.cyl("plastic#1c1e20", 0.3, 0.06, 5.0, 0.75, 3.6, { sides: 16 });
+  k.cyl("paint#2a6a3a", 0.24, 0.72, 6.2, 0.03, 3.4, { r2: 0.28, sides: 16 });
+  k.cyl("plastic#1c1e20", 0.3, 0.06, 6.2, 0.75, 3.4, { sides: 16 });
   // spare barrier stack on the pad corner
   k.at(12.6, 0.03, 3.6, 0.25, () => {
     jerseyBarrier(k, 0, 0, 0, "concrete#8f8c84");
-    jerseyBarrier(k, 0.1, 0.42, 0.06, "concrete#8f8c84");
+    jerseyBarrier(k, 0.1, 1.0, 0.06, "concrete#8f8c84");
   });
 }
 
 export function patrolKit(k: Kit) {
-  // light bar on the SUV roof (local origin at the SUV centre on the ground, front towards -z)
+  // light bar on the SUV roof (local origin at the SUV centre on the ground, front towards +z)
   k.box("plastic#1c1e20", 1.18, 0.07, 0.26, 0, 1.69, 0.12, { bevel: 0.02 });
   k.box("glow2.6#ff2a20", 0.44, 0.1, 0.22, -0.3, 1.75, 0.12, { bevel: 0.025 });
   k.box("glow2.6#2a6cff", 0.44, 0.1, 0.22, 0.3, 1.75, 0.12, { bevel: 0.025 });
   k.box("plastic#1c1e20", 0.08, 0.12, 0.24, 0, 1.74, 0.12, { bevel: 0.02 });
   k.cyl("steel#3a3d3f", 0.008, 0.5, -0.5, 1.73, 0.55, { sides: 5 });
-  // plates
+  // plates: front at +z, rear at -z
   k.print("print_plate_blue", 0.44, 0.14, 0, 0.62, 2.32);
   k.print("print_plate_blue", 0.44, 0.14, 0, 0.5, -2.32, { ry: Math.PI });
 }

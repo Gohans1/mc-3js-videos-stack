@@ -130,7 +130,7 @@ export function pathRibbon(k: Kit, mat: string, pts: readonly (readonly [number,
     }
     if (i) {
       const a = (i - 1) * 2;
-      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
   }
   const g = new THREE.BufferGeometry();
@@ -141,7 +141,7 @@ export function pathRibbon(k: Kit, mat: string, pts: readonly (readonly [number,
   k.geo(mat, g);
 }
 
-/** One corn plant: 4-sided stalk, 4 arching leaves, tassel. About 36 triangles. */
+/** One corn plant: 4-sided stalk, 8 arching leaves (2 segments each), tassel. About 84 triangles. */
 export function cornGeometry(h: number, seed: number) {
   const rnd = mulberry32(seed);
   const pos: number[] = [];
@@ -159,7 +159,7 @@ export function cornGeometry(h: number, seed: number) {
   const base = pos.length / 3;
   for (let r = 0; r <= rings; r++) {
     const y = (r / rings) * h;
-    const rad = 0.026 - 0.013 * (r / rings);
+    const rad = 0.03 - 0.014 * (r / rings);
     const lean = 0.06 * Math.sin(r * 1.1 + seed) * (r / rings);
     for (let s = 0; s <= sides; s++) {
       const a = (s / sides) * Math.PI * 2 + 0.4;
@@ -171,28 +171,33 @@ export function cornGeometry(h: number, seed: number) {
       const a = base + r * (sides + 1) + s;
       idx.push(a, a + sides + 1, a + 1, a + 1, a + sides + 1, a + sides + 2);
     }
-  for (let i = 0; i < 6; i++) {
-    const y0 = h * (0.24 + 0.125 * i + rnd() * 0.03);
-    const ang = i * 2.35 + rnd() * 0.6 + seed * 0.7;
+  for (let i = 0; i < 8; i++) {
+    const y0 = h * (0.2 + 0.095 * i + rnd() * 0.025);
+    const ang = i * 2.4 + rnd() * 0.5 + seed * 0.7;
     const dx = Math.cos(ang);
     const dz = Math.sin(ang);
     const sx = -dz;
     const sz = dx;
-    const len = 0.62 + rnd() * 0.32;
-    const droop = 0.2 + rnd() * 0.18;
-    const bw = 0.055;
-    const tw = 0.016;
-    const b0: V3 = [dx * 0.02, y0, dz * 0.02];
-    const b1: V3 = [dx * len, y0 + 0.1 - droop, dz * len];
-    const n: V3 = [dx * 0.25, 0.95, dz * 0.25];
-    const nl: V3 = [-dx * 0.25, -0.95, -dz * 0.25];
+    const len = 0.72 + rnd() * 0.34;
+    const rise = 0.16 + rnd() * 0.1;
+    const droop = 0.3 + rnd() * 0.22;
+    const bw = 0.06;
+    const mw = 0.07;
+    const tw = 0.018;
+    const p0: V3 = [dx * 0.025, y0, dz * 0.025];
+    const p1: V3 = [dx * len * 0.55, y0 + rise, dz * len * 0.55];
+    const p2: V3 = [dx * len, y0 + rise - droop, dz * len];
+    const n: V3 = [dx * 0.3, 0.92, dz * 0.3];
+    const nl: V3 = [-dx * 0.3, -0.92, -dz * 0.3];
     for (const [sign, nn] of [[1, n], [-1, nl]] as const) {
-      const a = push([b0[0] - sx * bw, b0[1], b0[2] - sz * bw], nn, 0, -bw);
-      const b = push([b0[0] + sx * bw, b0[1], b0[2] + sz * bw], nn, 0, bw);
-      const c = push([b1[0] - sx * tw, b1[1], b1[2] - sz * tw], nn, len, -tw);
-      const d = push([b1[0] + sx * tw, b1[1], b1[2] + sz * tw], nn, len, tw);
-      if (sign > 0) idx.push(a, c, b, b, c, d);
-      else idx.push(a, b, c, b, d, c);
+      const a = push([p0[0] - sx * bw, p0[1], p0[2] - sz * bw], nn, 0, -bw);
+      const b = push([p0[0] + sx * bw, p0[1], p0[2] + sz * bw], nn, 0, bw);
+      const c = push([p1[0] - sx * mw, p1[1], p1[2] - sz * mw], nn, len * 0.55, -mw);
+      const d = push([p1[0] + sx * mw, p1[1], p1[2] + sz * mw], nn, len * 0.55, mw);
+      const e = push([p2[0] - sx * tw, p2[1], p2[2] - sz * tw], nn, len, -tw);
+      const f = push([p2[0] + sx * tw, p2[1], p2[2] + sz * tw], nn, len, tw);
+      if (sign > 0) idx.push(a, b, c, b, d, c, c, d, e, d, f, e);
+      else idx.push(a, c, b, b, c, d, c, e, d, d, e, f);
     }
   }
   const tb = pos.length / 3;
@@ -211,8 +216,7 @@ export function cornGeometry(h: number, seed: number) {
 }
 
 export function cornPlant(k: Kit, h: number, seed: number) {
-  k.geo("field#6f8a3f", cornGeometry(h, seed));
-  k.cyl("reed#9a9155", 0.014, 0.2, 0, h - 0.02, 0, { r2: 0.004, sides: 4 });
+  k.geo("field#6b7a45", cornGeometry(h, seed));
 }
 
 /** Shallow gravel bar with boulders and driftwood. */
@@ -319,7 +323,7 @@ export function nkHouse(k: Kit, x: number, y: number, z: number, ry: number, o: 
     }
     if (o.porch) {
       k.box(roofMat, w * 0.44, 0.08, 1.15, dx, 2.3, d / 2 + 0.55, { rx: 0.2, bevel: 0.015 });
-      for (const s of [-1, 1]) k.box("timber#4a3a2c", 0.1, 2.2, 0.1, dx + s * w * 0.2, 0.2, d / 2 + 1.02, { bevel: 0.01 });
+      for (const s of [-1, 1]) k.box("timber#4a3a2c", 0.1, 2.0, 0.1, dx + s * w * 0.2, 0.2, d / 2 + 1.02, { bevel: 0.01 });
     }
     if (o.chimney === "brick") {
       k.box("brick#8a6a5a", 0.46, rh + 1.15, 0.46, w * 0.3, top + 0.15, -d * 0.16, { bevel: 0.02 });
@@ -328,19 +332,20 @@ export function nkHouse(k: Kit, x: number, y: number, z: number, ry: number, o: 
       k.cyl("rust#6a5a4a", 0.075, rh + 1.5, w * 0.3, top + 0.1, -d * 0.16, { sides: 8 });
       k.cyl("rust#5a4c40", 0.16, 0.08, w * 0.3, top + rh + 1.55, -d * 0.16, { r2: 0.03, sides: 8 });
     }
-    if (o.slogan) k.print(o.slogan, Math.min(3.8, w * 0.46), 0.46, 0, top - 0.3, d / 2 + 0.045);
+    if (o.slogan) k.print(o.slogan, Math.min(3.8, w * 0.46), 0.46, 0, top - 0.36, d / 2 + 0.045);
   });
 }
 
 export function yardFence(k: Kit, x: number, y: number, z: number, ry: number, w: number, d: number, mat = "timber#5b4a3a", h = 0.95) {
   k.at(x, y, z, ry, () => {
     const t = 0.22;
-    k.box(mat, w, h, t, 0, 0, -d / 2, { bevel: 0.02 });
-    k.box(mat, t, h, d, -w / 2, 0, 0, { bevel: 0.02 });
-    k.box(mat, t, h, d, w / 2, 0, 0, { bevel: 0.02 });
-    k.box(mat, w * 0.36, h, t, -w * 0.32, 0, d / 2, { bevel: 0.02 });
-    k.box(mat, w * 0.36, h, t, w * 0.32, 0, d / 2, { bevel: 0.02 });
-    for (const s of [-1, 1]) k.box("timber#4a3a2c", 0.16, h + 0.35, 0.16, s * w * 0.14, 0, d / 2, { bevel: 0.012 });
+    const foot = 0.3;
+    k.box(mat, w, h + foot, t, 0, -foot, -d / 2, { bevel: 0.02 });
+    k.box(mat, t, h + foot, d, -w / 2, -foot, 0, { bevel: 0.02 });
+    k.box(mat, t, h + foot, d, w / 2, -foot, 0, { bevel: 0.02 });
+    k.box(mat, w * 0.36, h + foot, t, -w * 0.32, -foot, d / 2, { bevel: 0.02 });
+    k.box(mat, w * 0.36, h + foot, t, w * 0.32, -foot, d / 2, { bevel: 0.02 });
+    for (const s of [-1, 1]) k.box("timber#4a3a2c", 0.16, h + foot + 0.35, 0.16, s * w * 0.14, -foot, d / 2, { bevel: 0.012 });
   });
 }
 
@@ -360,7 +365,7 @@ export function woodStack(k: Kit, x: number, y: number, z: number, ry: number, w
 /** Chinese border guard booth with roof sign, windows and eave light. */
 export function chinaBooth(k: Kit, x: number, z: number, ry = 0) {
   k.at(x, 0, z, ry, () => {
-    k.box("concrete#8f8a80", 4.4, 0.16, 3.8, 0, 0, 0, { bevel: 0.02 });
+    k.box("concrete#8f8a80", 3.6, 0.16, 3.0, 0, 0, 0, { bevel: 0.02 });
     k.box("paint#e4e4de", 2.7, 2.55, 2.3, 0, 0.16, 0, { bevel: 0.03 });
     k.box("paint#1f4f9a", 2.74, 0.34, 2.34, 0, 1.02, 0, { bevel: 0.01 });
     k.box("paint#46525c", 2.74, 0.42, 2.34, 0, 0.16, 0, { bevel: 0.01 });
@@ -417,12 +422,8 @@ export function poleLine(k: Kit, xs: readonly number[], z: number, height = 9) {
   for (let i = 0; i + 1 < xs.length; i++) {
     const [a, b] = [xs[i]!, xs[i + 1]!];
     for (const [dy, dz] of [[height - 0.5, -0.85], [height - 0.5, 0.85], [height - 1.15, -0.35], [height - 1.15, 0.35]] as const) {
-      const pts: V3[] = [];
-      for (let s = 0; s <= 8; s++) {
-        const t = s / 8;
-        pts.push([a + (b - a) * t, dy - 0.55 * 4 * t * (1 - t), z + dz]);
-      }
-      k.pipe("plastic#16181a", pts, 0.012, { sides: 4 });
+      const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(a, dy, z + dz), new THREE.Vector3((a + b) / 2, dy - 1.1, z + dz), new THREE.Vector3(b, dy, z + dz));
+      k.geo("plastic#16181a", new THREE.TubeGeometry(curve, 12, 0.012, 4, false));
     }
   }
 }
@@ -485,10 +486,10 @@ float wNoise(vec2 p) {
 float wHeight(vec2 p) {
   float t = uTime;
   float h = 0.0;
-  h += 0.55 * wNoise(p * vec2(0.7, 0.95) + vec2(-t * 0.85, 0.0));
-  h += 0.28 * wNoise(p * vec2(1.6, 2.1) + vec2(-t * 1.9, 0.37));
-  h += 0.13 * wNoise(p * vec2(3.4, 4.3) + vec2(-t * 3.6, 1.7));
-  h += 0.06 * wNoise(p * vec2(7.5, 8.8) + vec2(-t * 5.6, 4.1));
+  h += 0.55 * wNoise(p * vec2(0.5, 1.1) + vec2(-t * 0.85, 0.0));
+  h += 0.28 * wNoise(p * vec2(1.2, 2.4) + vec2(-t * 1.9, 0.37));
+  h += 0.13 * wNoise(p * vec2(2.8, 4.8) + vec2(-t * 3.6, 1.7));
+  h += 0.06 * wNoise(p * vec2(6.5, 9.5) + vec2(-t * 5.6, 4.1));
   return h;
 }
 void main() {
@@ -496,23 +497,23 @@ void main() {
   float e = 0.09;
   float hx = wHeight(p + vec2(e, 0.0)) - wHeight(p - vec2(e, 0.0));
   float hz = wHeight(p + vec2(0.0, e)) - wHeight(p - vec2(0.0, e));
-  vec3 N = normalize(vec3(-hx * 1.7, 1.0, -hz * 1.7));
+  vec3 N = normalize(vec3(-hx * 1.5, 1.0, -hz * 1.5));
   vec3 V = normalize(cameraPosition - vWorld);
   float ndv = max(dot(N, V), 0.0);
   float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
   vec3 R = reflect(-V, N);
-  vec3 sky = mix(uSkyHorizon, uSkyZenith, clamp(R.y * 1.6, 0.0, 1.0));
+  vec3 sky = mix(uSkyHorizon, uSkyZenith, clamp(R.y * 1.6, 0.0, 1.0)) * 0.6;
   float sunDot = max(dot(R, uSunDir), 0.0);
   float spec = pow(sunDot, 260.0) * 6.0 + pow(sunDot, 24.0) * 0.25;
   float depth = smoothstep(11.4, 5.0, abs(p.y));
   vec3 body = mix(uShallow, uDeep, depth);
   float streak = wNoise(vec2(p.x * 0.9 - uTime * 1.6, p.y * 3.2)) * wNoise(vec2(p.x * 2.3 - uTime * 2.6, p.y * 5.5 + 3.0));
   float edge = 1.0 - smoothstep(0.0, 0.55, depth);
-  float foam = smoothstep(0.36, 0.62, streak) * (0.25 + 0.75 * edge);
-  foam += smoothstep(0.55, 0.9, wNoise(vec2(p.x * 0.35 - uTime * 0.9, p.y * 0.8))) * 0.12;
+  float foam = smoothstep(0.55, 0.85, streak) * 0.35 * (0.25 + 0.75 * edge);
+  foam += smoothstep(0.62, 0.92, wNoise(vec2(p.x * 0.35 - uTime * 0.9, p.y * 0.8))) * 0.08;
   vec3 col = mix(body, sky, F) + uSunColor * spec;
-  col = mix(col, uFoam, clamp(foam, 0.0, 0.75));
-  float alpha = clamp(mix(0.62, 0.95, F) + foam * 0.45, 0.0, 0.98);
+  col = mix(col, uFoam, clamp(foam, 0.0, 0.6));
+  float alpha = clamp(mix(0.35, 0.8, F) + foam * 0.35, 0.0, 0.9);
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -584,16 +585,16 @@ export function mistCards(tint = "#f2e6d8", strength = 1) {
     }
   }, { pxPerM: 128, maxPx: 1024 });
   const cards: [number, number, number, number, number, number][] = [
-    [0, 0.8, -10, 130, 3.2, 0.4],
-    [-24, 2.6, -24, 160, 7, 0.34],
-    [30, 4.2, -40, 180, 10, 0.3],
-    [-8, 6.8, -64, 210, 14, 0.28],
+    [0, 1.7, -14, 130, 3.0, 0.4],
+    [-24, 2.8, -25, 160, 7, 0.34],
+    [30, 4.4, -41, 180, 10, 0.3],
+    [-8, 7.0, -65, 210, 14, 0.28],
     [10, 11.5, -100, 260, 22, 0.3],
   ];
   for (const [x, y, z, w, h, opacity] of cards) {
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: opacity * strength, depthWrite: false, fog: true, color: tint }),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: opacity * strength, depthWrite: false, fog: true, color: tint, side: THREE.DoubleSide }),
     );
     m.position.set(x, y, z);
     m.renderOrder = 3;

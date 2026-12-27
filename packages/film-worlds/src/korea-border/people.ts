@@ -29,6 +29,7 @@ const BRASS: RgbColor = [0.5, 0.4, 0.18];
 const SILVER: RgbColor = [0.62, 0.64, 0.66];
 const WHITE: RgbColor = [0.88, 0.88, 0.85];
 const RED: RgbColor = [0.62, 0.07, 0.05];
+const GOLD: RgbColor = [0.82, 0.66, 0.24];
 
 // Uniform colours (sRGB 0..1) read off real uniforms: KPA olive-khaki, ROK JSA military-police navy, PLA forest olive, Chinese police navy.
 const KPA: RgbColor = [0.46, 0.43, 0.27];
@@ -162,23 +163,29 @@ interface Civil {
   seed?: number;
 }
 
+// Rest-pose body height and top of the head, so the same region rules fit adults (~1.6 m) and children (~1.2 m).
+const bodyScale = (person: THREE.Object3D) => (meshYRange(person, /_body$/)?.[1] ?? 1.6) / 1.6;
+const headTop = (person: THREE.Object3D) => meshYRange(person, /_head$/)?.[1] ?? 1.81;
+
 // Recolours a civilian outfit by body region: arms and torso above the waist are the top, legs below are the bottom.
 function civilian(person: THREE.Object3D, o: Civil = {}) {
   const seed = o.seed ?? 0;
   const wearAmt = o.wear ?? 0.1;
   const dirt = o.dirt ?? 0;
+  const s = bodyScale(person);
   paintClothes(person, (p, rgb) => {
     const ax = Math.abs(p.x);
     const l = lum(rgb);
-    if (p.y < 0.115) return o.shoes ? tone(o.shoes, clamp(0.6 + l / 180, 0.6, 1.3)) : null;
-    if (skinLike(rgb) && (ax > 0.45 || (p.y > 1.42 && ax < 0.1))) return null;
-    const isTop = p.y > 1.0 || ax > 0.27;
+    if (p.y < 0.115 * s) return o.shoes ? tone(o.shoes, clamp(0.6 + l / 180, 0.6, 1.3)) : null;
+    // bare hands and the neck column only, so a warm fur collar or scarf is still recoloured
+    if (skinLike(rgb) && (ax > 0.45 * s || (p.y > 1.42 * s && ax < 0.07 * s && Math.abs(p.z) < 0.07 * s))) return null;
+    const isTop = p.y > 1.0 * s || ax > 0.27 * s;
     const tint = isTop ? o.top : o.bottom;
     if (!tint) return null;
     let shade = clamp(0.45 + l / 150, 0.55, 1.2) * (1 - wearAmt + wearAmt * 2 * wear(p, seed));
     let c = tint;
-    if (dirt > 0 && p.y < 0.55) {
-      const k = dirt * (1 - p.y / 0.55) * (0.6 + 0.4 * wear(p, seed + 3));
+    if (dirt > 0 && p.y < 0.55 * s) {
+      const k = dirt * (1 - p.y / (0.55 * s)) * (0.6 + 0.4 * wear(p, seed + 3));
       c = [tint[0] * (1 - k) + 0.2 * k, tint[1] * (1 - k) + 0.16 * k, tint[2] * (1 - k) + 0.11 * k];
       shade *= 1 - 0.25 * k;
     }
@@ -190,7 +197,8 @@ const boots = (person: THREE.Object3D) =>
   void paintClothes(person, (p, rgb) => (p.y < 0.115 ? tone([0.035, 0.033, 0.032], clamp(0.55 + lum(rgb) / 150, 0.6, 1.35)) : null));
 
 const darkHair = (person: THREE.Object3D, c: RgbColor = [0.1, 0.08, 0.065]) => {
-  paintClothes(person, (p, rgb) => (p.y > 1.355 ? tone(c, clamp(0.5 + lum(rgb) / 180, 0.5, 1.4)) : null), { materialMatch: /_head$/ });
+  const hairline = headTop(person) - 0.065;
+  paintClothes(person, (p, rgb) => (p.y > hairline ? tone(c, clamp(0.5 + lum(rgb) / 180, 0.5, 1.4)) : null), { materialMatch: /_head$/ });
   paintClothes(person, (_, rgb) => tone(c, clamp(0.4 + lum(rgb) / 120, 0.4, 1.5)), { materialMatch: /_opacity$/ });
 };
 
@@ -291,8 +299,9 @@ function helmetStar(person: THREE.Object3D, color: RgbColor = RED) {
   if (!head || !range) return;
   person.updateMatrixWorld(true);
   const at = head.getWorldPosition(new THREE.Vector3());
-  const y = range[0] + (range[1] - range[0]) * 0.42;
-  const z = frontZ(person, /_helmet$/, 0, y, 0.035, 0.03) ?? at.z + 0.14;
+  // high on the front dome, above the brow rim, so it never sits over the face
+  const y = range[0] + (range[1] - range[0]) * 0.64;
+  const z = frontZ(person, /_helmet$/, 0, y, 0.035, 0.03) ?? at.z + 0.12;
   const star = new THREE.Mesh(starGeometry(0.026, 0.011, 0.004), clothMat(color, 0.55));
   star.position.set(0, y, z + 0.003);
   const g = new THREE.Group();
@@ -341,8 +350,9 @@ interface Role {
   hair?: boolean;
 }
 
+// Gold star on the red KPA cap band (a red star on the red band vanished).
 const kpaCap = (p: THREE.Object3D, crown: RgbColor = KPA, band: RgbColor = KPA_BAND) =>
-  peakedCap(p, { crown, band, visor: BLACK, star: RED });
+  peakedCap(p, { crown, band, visor: BLACK, star: GOLD });
 
 const rokCap = (p: THREE.Object3D, female = false) => peakedCap(p, { crown: ROK, band: WHITE, visor: BLACK, badge: BRASS, female });
 
@@ -398,6 +408,8 @@ export const ROLES = {
   kpaFemaleOfficer: {
     label: "KPA female officer",
     body: "Military_Female_02",
+    head: "Female_Adult_11",
+    hair: false,
     without: ["helmet", "equipment"],
     wear: (p) => {
       uniform(p, { cloth: KPA_DARK, capMesh: true, tabs: RED, buttons: BRASS, buckle: BRASS, female: true, seed: 8 });
@@ -418,7 +430,7 @@ export const ROLES = {
   plaSoldierTwo: { label: "PLA border guard", body: "Military_Male_06", head: "Male_Adult_16", hair: false, wear: plaCapWear(22) },
   plaSoldierThree: { label: "PLA border guard", body: "Military_Male_04", head: "Male_Adult_09", hair: false, wear: plaWear(23) },
   plaOfficer: { label: "PLA officer", body: "Military_Male_05", head: "Business_Male_02", hair: false, wear: plaCapWear(24, true) },
-  plaFemaleSoldier: { label: "PLA female soldier", body: "Military_Female_02", hair: false, wear: plaWear(25, true) },
+  plaFemaleSoldier: { label: "PLA female soldier", body: "Military_Female_02", head: "Female_Adult_11", hair: false, wear: plaWear(25, true) },
 
   // --- Chinese checkpoint officers (border inspection police) ---
   checkpointOfficer: { label: "Chinese checkpoint officer", body: "Security_Male_01", head: "Business_Male_02", hair: false, wear: policeWear(31) },
@@ -435,7 +447,7 @@ export const ROLES = {
   },
 
   // --- Chinese tourists ---
-  chineseTourist: { label: "Chinese tourist", body: "Business_Female_02" },
+  chineseTourist: { label: "Chinese tourist", body: "Business_Female_02", head: "Business_Female_03", wear: (p) => civilian(p, { top: [0.62, 0.16, 0.14], bottom: [0.1, 0.1, 0.12], seed: 40 }) },
   chineseTouristTwo: { label: "Chinese tourist", body: "Male_Adult_06", head: "Business_Male_02", wear: (p) => civilian(p, { top: [0.72, 0.2, 0.14], bottom: [0.12, 0.14, 0.2], seed: 41 }) },
   chineseTouristThree: { label: "Chinese tourist", body: "Female_Adult_05", head: "Business_Female_03", wear: (p) => civilian(p, { top: [0.85, 0.72, 0.3], bottom: [0.16, 0.2, 0.3], seed: 42 }) },
   chineseTouristFour: { label: "Chinese tourist", body: "Male_Adult_16", head: "Male_Adult_11", wear: (p) => civilian(p, { top: [0.16, 0.34, 0.62], bottom: [0.1, 0.11, 0.14], seed: 43 }) },
@@ -450,7 +462,7 @@ export const ROLES = {
   // --- Chinese farmers, driver, boatman ---
   chineseFarmer: { label: "Chinese farmer", body: "Construction_Male_02", head: "Male_Adult_16", wear: (p) => (civilian(p, { top: [0.2, 0.28, 0.4], bottom: [0.14, 0.16, 0.2], wear: 0.18, seed: 51 }), boots(p)) },
   chineseFarmerTwo: { label: "Chinese farmer", body: "Construction_Male_07", head: "Male_Adult_11", wear: (p) => (civilian(p, { top: [0.3, 0.32, 0.3], bottom: [0.12, 0.13, 0.16], wear: 0.2, seed: 52 }), boots(p)) },
-  chineseFarmerWoman: { label: "Chinese farmer", body: "Female_Adult_14", head: "Female_Adult_11", wear: (p) => civilian(p, { top: [0.28, 0.3, 0.36], bottom: [0.12, 0.12, 0.14], wear: 0.2, seed: 53 }) },
+  chineseFarmerWoman: { label: "Chinese farmer", body: "Female_Adult_14", head: "Female_Adult_11", wear: (p) => (civilian(p, { top: [0.28, 0.3, 0.36], bottom: [0.12, 0.12, 0.14], wear: 0.2, seed: 53 }), boots(p)) },
   chineseFarmerOld: { label: "Chinese farmer", body: "Male_Adult_18", head: "Male_Adult_17", wear: (p) => (civilian(p, { top: [0.34, 0.32, 0.26], bottom: [0.1, 0.1, 0.11], wear: 0.22, seed: 54 }), boots(p)) },
   chineseDriver: { label: "Chinese truck driver", body: "Delivery_Male_01", head: "Male_Adult_17", wear: (p) => (civilian(p, { top: [0.5, 0.16, 0.14], bottom: [0.12, 0.14, 0.2], wear: 0.12, seed: 55 }), boots(p)) },
   chineseBoatman: { label: "Chinese boatman", body: "Construction_Male_07", head: "Male_Adult_11", wear: (p) => (civilian(p, { top: [0.22, 0.24, 0.22], bottom: [0.1, 0.1, 0.11], wear: 0.22, seed: 83 }), boots(p)) },
@@ -510,12 +522,33 @@ async function acts(names: readonly Act[]): Promise<Record<string, ActSpec>> {
   return Object.fromEntries(await Promise.all(entries));
 }
 
+// swapHead clones the donor's hair-card texture with a fresh TextureSource (flipY true, linear); restore the GLB's
+// flipY false + sRGB and the alpha cut-out so swapped hair cards keep their strands instead of a solid black shell.
+function fixSwappedHair(person: THREE.Object3D) {
+  for (const o of person.getObjectsByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh[]) {
+    const m = o.material as THREE.MeshStandardMaterial;
+    if (!/_opacity$/.test(m.name) || !m.map) continue;
+    if (m.map.flipY === false && m.map.colorSpace === THREE.SRGBColorSpace && m.alphaTest > 0) continue;
+    const map = m.map.clone();
+    map.flipY = false;
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.needsUpdate = true;
+    m.map = map;
+    m.alphaTest = 0.35;
+    m.transparent = false;
+    m.depthWrite = true;
+    m.side = THREE.DoubleSide;
+    m.needsUpdate = true;
+  }
+}
+
 export async function makePerson(name: RoleName, size = 1024): Promise<Performer> {
   const role: Role = ROLES[name];
   const look = { realism: { groomHair: true }, maxTextureSize: size };
   const person = await castPerson(worldUrl(`cast/${role.body}.glb`), look);
   if (role.head) {
     swapHead(person, await castPerson(worldUrl(`cast/${role.head}.glb`), look));
+    fixSwappedHair(person);
     if (!role.ownHands) matchSkinTone(person);
   }
   const drop = new Set<string>(role.without ?? []);
@@ -527,7 +560,7 @@ export async function makePerson(name: RoleName, size = 1024): Promise<Performer
     }
   }
   role.wear?.(person);
-  person.name = role.label;
+  person.name = `${role.label} (${name})`;
   person.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     o.castShadow = o.receiveShadow = true;

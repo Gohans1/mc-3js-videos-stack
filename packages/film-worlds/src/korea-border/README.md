@@ -45,7 +45,7 @@ Good first cameras are in `views.json` as `name:camera x,y,z,target x,y,z,lens d
 
 ## People
 
-`people.ts` lists 57 roles in `ROLES`, built from 44 Rocketbox GLBs with East Asian heads and painted uniforms: KPA border guards (male and female) and officer, ROK JSA military police (male and female) and officers, PLA border guards and officer, Chinese checkpoint officers, Chinese tourists and a tourist child, farmers, a driver, a boatman, North Korean villagers (men, women, old), defectors (men, women, a child), children, a guide and a boatman. Your own cast:
+`people.ts` lists 59 roles in `ROLES`, built from 44 Rocketbox GLBs with East Asian heads and painted uniforms: KPA border guards (male and female) and officer, ROK JSA military police (male and female) and officers, PLA border guards and officer, Chinese checkpoint officers, Chinese tourists and a tourist child, farmers, a driver, a boatman, North Korean villagers (men, women, old), defectors (men, women, a child), children, a guide and a boatman. Your own cast:
 
 ```ts
 import { makePeople } from "film-worlds/korea-border/people";

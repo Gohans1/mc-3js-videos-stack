@@ -55,8 +55,8 @@ export async function checkpoint(renderer: THREE.WebGLRenderer, opts: BuildOptio
   clutter(k);
 
   // boom gates: outbound lane at the gate, inbound lane a few metres back, and the border road closed behind
-  boomGate(k, 4.75, CK.gateZ, Math.PI, 4.3);
-  boomGate(k, -4.75, CK.inboundZ, 0, 4.3);
+  boomGate(k, 4.75, CK.gateZ, Math.PI, 3.9);
+  boomGate(k, -4.75, CK.inboundZ, 0, 3.9);
 
   // tilled soil under the corn fields
   for (const f of [CK.cornL, CK.cornR]) k.floor("dirt#5a4a38", f.x0 - 0.5, f.z0 - 0.5, f.x1 + 0.5, f.z1 + 0.5, 0.014);
@@ -117,8 +117,8 @@ function cornField(stage: Stage, field: { x0: number; x1: number; z0: number; z1
 
 export const CHECKPOINT_EXTRAS: readonly Extra[] = [
   { role: "plaSoldier", at: [1.9, 1.55], yaw: 0.12, act: "stand" },
-  { role: "plaSoldierTwo", at: [6.15, -2.45], yaw: -1.05, act: "stand" },
+  { role: "plaSoldierTwo", at: [-5.15, -2.3], yaw: 0.55, act: "stand" },
   { role: "checkpointOfficer", at: [5.25, 2.75], yaw: -0.75, act: "stand" },
-  { role: "chineseDriver", at: [CK.suv.x - 0.38, 0.51, CK.suv.z + 0.25], yaw: Math.PI, act: "drive" },
+  { role: "chineseDriver", at: [CK.suv.x + 0.38, 0.45, CK.suv.z - 0.25], yaw: 0, act: "drive" },
   { role: "chineseFarmer", at: [-15.2, 1.8], yaw: 1.35, act: "stand" },
 ];
