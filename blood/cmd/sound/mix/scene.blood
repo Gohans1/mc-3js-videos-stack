@@ -328,6 +328,11 @@ pub fn Score.scene(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Va
     scene
 }
 
+/// Places are read without the graphics card, which a render may be using.
+priv fn software() -> str needs { std.sys.Env } { std.sys.Env.var("LIVE_CHROME_SWIFTSHADER") ?? "1" }
+
+test "places are read without the graphics card" { provide { std.sys.Env.Test } { assert software() == "1" } }
+
 priv fn draw(film: str, asked: str) -> Scene needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
     if !files.is_file(js.path.resolve(film, "src/scene.ts")) { fail Fault { why: "src/scene.ts is missing" } }
     if std.sys.which("bun", .BinaryOnly).is_none() { fail Fault { why: "Bun is required to sample a film's named scene targets" } }
@@ -335,8 +340,7 @@ priv fn draw(film: str, asked: str) -> Scene needs { std.sys.Env, std.sys.Fs, st
     let cmd = std.sys.command("bun")
     cmd.args = [js.path.resolve(studio, "render.mjs"), "stills", "--entry", js.path.resolve(studio, "render/spatial-samples.ts"), "--check", "spatial-samples", "--lab", "spatial=$asked"]
     cmd.cwd = film.clone()
-    let software = std.sys.Env.var("LIVE_CHROME_SWIFTSHADER") ?? "1"
-    cmd.env = try { .Some(proc.env_with(std.sys.EnvPatch.new().unset("LIVE_PROJECT").set("LIVE_CHROME_SWIFTSHADER", software)?)?) } catch { std.Malformed { .. } => fail Fault { why: "the environment is not UTF-8" } }
+    cmd.env = try { .Some(proc.env_with(std.sys.EnvPatch.new().unset("LIVE_PROJECT").set("LIVE_CHROME_SWIFTSHADER", software())?)?) } catch { std.Malformed { .. } => fail Fault { why: "the environment is not UTF-8" } }
     cmd.timeout_ns = 120000000000
     let done = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => fail Fault { why: kind.message() } }
     if done.timed_out { fail Fault { why: "named scene target render exceeded 120 seconds" } }

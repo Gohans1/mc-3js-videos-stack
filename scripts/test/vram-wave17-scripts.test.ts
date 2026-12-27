@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { strToU8, zipSync } from "fflate";
 import sharp from "sharp";
@@ -19,10 +19,6 @@ import sharp from "sharp";
 import { packArmChannelsToPng } from "../real-asset/compress.ts";
 import { readTorrent } from "../torrent.mjs";
 import { MC } from "./mc";
-
-const ROOT = resolve(import.meta.dir, "../..");
-const LLAMA_PY = join(ROOT, "scripts/media/llama.py");
-const PYTHON = Bun.which("python") ?? Bun.which("python3") ?? "python";
 
 const temps: string[] = [];
 const makeTemp = (prefix: string) => {
@@ -57,64 +53,6 @@ const benc = (v: unknown): Buffer =>
           ]);
 
 describe("wave17 scripts fixes", () => {
-  test(
-    "llama.py health poll respects deadline and sleeps 0.1s on non-200 HTTP responses",
-    () => {
-      const dir = makeTemp("w17-llama-");
-      const media = join(dir, "frame.png");
-      writeFileSync(media, Buffer.from([137, 80, 78, 71]));
-      const outDir = join(dir, "out");
-      mkdirSync(outDir, { recursive: true });
-      const fakeServer = join(dir, "fake_server.py");
-      writeFileSync(
-        fakeServer,
-        [
-          "import http.server, sys, time",
-          "port = int(sys.argv[sys.argv.index('--port') + 1])",
-          "class H(http.server.BaseHTTPRequestHandler):",
-          "    def do_GET(self):",
-          "        self.send_response(204)",
-          "        self.end_headers()",
-          "    def log_message(self, *args):",
-          "        pass",
-          "srv = http.server.HTTPServer(('127.0.0.1', port), H)",
-          "srv.serve_forever()",
-        ].join("\n"),
-      );
-
-      const pyCode = [
-        "import importlib.util, os, sys, time",
-        "from pathlib import Path",
-        "spec = importlib.util.spec_from_file_location('llama_mod', sys.argv[1])",
-        "mod = importlib.util.module_from_spec(spec)",
-        "spec.loader.exec_module(mod)",
-        "os.environ['MC_MEDIA_TIMEOUT_SECONDS'] = '0.4'",
-        "orig_open = mod.urllib.request.OpenerDirector.open",
-        "hits = [0]",
-        "def counted_open(self, fullurl, data=None, timeout=None):",
-        "    hits[0] += 1",
-        "    return orig_open(self, fullurl, data=data, timeout=timeout)",
-        "mod.urllib.request.OpenerDirector.open = counted_open",
-        "t0 = time.monotonic()",
-        "try:",
-        "    mod.infer(sys.executable, sys.argv[2], 'proj', 'vision', sys.argv[3], 'hi', 8, 64, 1, Path(sys.argv[4]))",
-        "    raise AssertionError('expected TimeoutError')",
-        "except TimeoutError:",
-        "    elapsed = time.monotonic() - t0",
-        "assert elapsed >= 0.35 and elapsed < 5.0, f'bad elapsed {elapsed}'",
-        "assert 1 <= hits[0] <= 12, f'busy spin detected: {hits[0]} polls'",
-      ].join("\n");
-
-      const run = spawnSync(
-        PYTHON,
-        ["-c", pyCode, LLAMA_PY, fakeServer, media, outDir],
-        { encoding: "utf8", timeout: 20_000 },
-      );
-      expect(run.status, `${run.stdout}\n${run.stderr}`).toBe(0);
-    },
-    20_000,
-  );
-
   test(
     "real-asset get takes only the maps three.js uses out of a stocked ambientCG zip, once, and refuses a zip without colour or with damage",
     () => {

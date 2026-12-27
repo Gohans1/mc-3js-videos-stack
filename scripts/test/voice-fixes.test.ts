@@ -178,6 +178,7 @@ test("FIX-52: voice:gen --yes aborts before TTS spend on low GenVoice credit bal
   try {
     const gvFilm = makeTemp("gv-balance-");
     mkdirSync(join(gvFilm, "src"), { recursive: true });
+    writeFileSync(join(gvFilm, "src/scene.ts"), "export {};\n");
     writeFileSync(join(gvFilm, "src/edit.json"), JSON.stringify({ takes: [{ id: "01", voice: "v1", text: "More than 3 chars." }] }));
     const poor = await runAsync(VOICE, ["gen", "--yes"], gvFilm, {
       ...process.env,
