@@ -176,110 +176,77 @@ const warmSkin = ([r, g, b]: RgbColor) => r > 30 && r > g + 6 && g > b + 2 && r 
 
 const skinTexel = ([r, g, b]: RgbColor) => r > g * 1.02 && g > b * 1.15 && g < b * 1.7 && r < g * 1.8;
 
-interface ArmGrid {
-  data: Uint8Array;
-  nx: number;
-  ny: number;
-  nz: number;
-  cell: number;
-  min: THREE.Vector3;
+type BareAt = (p: THREE.Vector3, rgb: RgbColor) => boolean;
+
+const arms = new WeakMap<THREE.Object3D, BareAt>();
+
+function bareArms(person: THREE.Object3D): BareAt {
+  let found = arms.get(person);
+  if (!found) arms.set(person, (found = findBareArms(person)));
+  return found;
 }
 
-const ARM_CELL = 0.02;
-const ARM_MIN = new THREE.Vector3(-0.75, 0, -0.35);
-const ARM_NX = 75;
-const ARM_NY = 95;
-const ARM_NZ = 35;
-
-function growCells(data: Uint8Array, from: number, to: number, passes: number) {
-  for (let pass = 0; pass < passes; pass++) {
-    const src = data.slice();
-    for (let z = 1; z < ARM_NZ - 1; z++)
-      for (let y = 1; y < ARM_NY - 1; y++)
-        for (let x = 1; x < ARM_NX - 1; x++) {
-          const i = (z * ARM_NY + y) * ARM_NX + x;
-          if (src[i] !== to) continue;
-          if (src[i - 1] === from || src[i + 1] === from || src[i - ARM_NX] === from || src[i + ARM_NX] === from || src[i - ARM_NX * ARM_NY] === from || src[i + ARM_NX * ARM_NY] === from) data[i] = from;
-        }
-  }
-}
-
-const armCache = new WeakMap<THREE.Object3D, { grid?: ArmGrid; bare: boolean }>();
-
-function armInfo(person: THREE.Object3D): { grid?: ArmGrid; bare: boolean } {
-  let info = armCache.get(person);
-  if (!info) {
-    info = buildArmInfo(person);
-    armCache.set(person, info);
-  }
-  return info;
-}
-
-function buildArmInfo(person: THREE.Object3D): { grid?: ArmGrid; bare: boolean } {
+function findBareArms(person: THREE.Object3D): BareAt {
+  const never = () => false;
   const body = (person.getObjectsByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh[]).find((o) => /_body$/.test((o.material as THREE.Material).name));
-  const si = body?.geometry.getAttribute("skinIndex");
-  const sw = body?.geometry.getAttribute("skinWeight");
+  const map = (body?.material as THREE.MeshStandardMaterial | undefined)?.map;
   const uv = body?.geometry.getAttribute("uv");
-  if (!body || !si || !sw || !uv) return { bare: false };
-  const bones = body.skeleton.bones;
-  const isHand = bones.map((b) => /Hand/.test(b.name));
-  const isFore = bones.map((b) => /ForeArm$/.test(b.name));
-  const data = new Uint8Array(ARM_NX * ARM_NY * ARM_NZ);
+  const image = map && getCanvasDrawableImage(map);
+  if (!body || !uv || !image) return never;
+  const ctx = new OffscreenCanvas(image.width, image.height).getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(image, 0, 0);
+  const px = ctx.getImageData(0, 0, image.width, image.height).data;
   person.updateMatrixWorld(true);
   const toPerson = person.matrixWorld.clone().invert();
+  const joint = (name: string) => person.getObjectByName(name)?.getWorldPosition(new THREE.Vector3()).applyMatrix4(toPerson);
+  const sides = (["Left", "Right"] as const).flatMap((side) => {
+    const [shoulder, elbow, wrist] = [joint(`mixamorig${side}Arm`), joint(`mixamorig${side}ForeArm`), joint(`mixamorig${side}Hand`)];
+    return shoulder && elbow && wrist ? [{ shoulder, elbow, upper: shoulder.distanceTo(elbow), wrist, whole: shoulder.distanceTo(elbow) + elbow.distanceTo(wrist), from: 0 }] : [];
+  });
+  const [axis, foot] = [new THREE.Vector3(), new THREE.Vector3()];
+  const along = (arm: (typeof sides)[number], p: THREE.Vector3) => {
+    if (Math.sign(p.x) !== Math.sign(arm.wrist.x)) return -1;
+    axis.subVectors(arm.wrist, arm.elbow).normalize();
+    let s = foot.subVectors(p, arm.elbow).dot(axis);
+    const beyond = s > 0;
+    if (!beyond) {
+      axis.subVectors(arm.elbow, arm.shoulder).normalize();
+      s = Math.min(0, foot.subVectors(p, arm.elbow).dot(axis));
+    }
+    const apart = foot.copy(axis).multiplyScalar(s).add(arm.elbow).distanceTo(p);
+    return apart < (arm.upper + s > arm.whole - 0.02 ? 0.16 : 0.1) ? Math.max(0, arm.upper + s) : -1;
+  };
+  const step = 0.02;
   const v = new THREE.Vector3();
-  const foreVerts: number[] = [];
-  for (let i = 0; i < si.count; i++) {
-    let hw = 0;
-    let fw = 0;
-    for (let k = 0; k < 4; k++) {
-      const w = sw.getComponent(i, k);
-      if (w <= 0) continue;
-      const b = si.getComponent(i, k);
-      if (isHand[b]) hw += w;
-      else if (isFore[b]) fw += w;
+  const ends = sides.map((arm) => {
+    const seen: [bin: number, rgb: RgbColor][] = [];
+    for (let i = 0; i < uv.count; i++) {
+      const s = along(arm, body.getVertexPosition(i, v).applyMatrix4(body.matrixWorld).applyMatrix4(toPerson));
+      if (s < 0) continue;
+      const [x, y] = [THREE.MathUtils.euclideanModulo(uv.getX(i), 1), THREE.MathUtils.euclideanModulo(map.flipY ? 1 - uv.getY(i) : uv.getY(i), 1)];
+      const k = (Math.min(image.height - 1, Math.floor(y * image.height)) * image.width + Math.min(image.width - 1, Math.floor(x * image.width))) * 4;
+      seen.push([Math.floor(s / step), [px[k]!, px[k + 1]!, px[k + 2]!]]);
     }
-    if (hw <= 0.5 && fw <= 0.5) continue;
-    body.getVertexPosition(i, v).applyMatrix4(body.matrixWorld).applyMatrix4(toPerson);
-    const ix = Math.floor((v.x - ARM_MIN.x) / ARM_CELL);
-    const iy = Math.floor((v.y - ARM_MIN.y) / ARM_CELL);
-    const iz = Math.floor((v.z - ARM_MIN.z) / ARM_CELL);
-    if (ix < 0 || iy < 0 || iz < 0 || ix >= ARM_NX || iy >= ARM_NY || iz >= ARM_NZ) continue;
-    const idx = (iz * ARM_NY + iy) * ARM_NX + ix;
-    if (hw > 0.5) data[idx] = 1;
-    else {
-      if (data[idx] !== 1) data[idx] = 2;
-      foreVerts.push(i);
-    }
-  }
-  growCells(data, 2, 0, 2);
-  const grid: ArmGrid = { data, nx: ARM_NX, ny: ARM_NY, nz: ARM_NZ, cell: ARM_CELL, min: ARM_MIN };
-  const map = (body.material as THREE.MeshStandardMaterial).map;
-  const image = getCanvasDrawableImage(map);
-  if (!map || !image || !foreVerts.length) return { grid, bare: false };
-  const canvas = document.createElement("canvas");
-  canvas.width = image.width;
-  canvas.height = image.height;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) return { grid, bare: false };
-  ctx.drawImage(image, 0, 0);
-  const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-  let skin = 0;
-  for (const i of foreVerts) {
-    const x = Math.min(canvas.width - 1, Math.max(0, Math.floor(uv.getX(i) * canvas.width)));
-    const y = Math.min(canvas.height - 1, Math.max(0, Math.floor((map.flipY ? 1 - uv.getY(i) : uv.getY(i)) * canvas.height)));
-    const k = (y * canvas.width + x) * 4;
-    if (skinTexel([px[k]!, px[k + 1]!, px[k + 2]!])) skin++;
-  }
-  return { grid, bare: skin / foreVerts.length > 0.6 };
-}
-
-function armCell(g: ArmGrid, p: THREE.Vector3): number {
-  const ix = Math.floor((p.x - g.min.x) / g.cell);
-  const iy = Math.floor((p.y - g.min.y) / g.cell);
-  const iz = Math.floor((p.z - g.min.z) / g.cell);
-  if (ix < 0 || iy < 0 || iz < 0 || ix >= g.nx || iy >= g.ny || iz >= g.nz) return 0;
-  return g.data[(iz * g.ny + iy) * g.nx + ix]!;
+    const wristBin = Math.floor(arm.whole / step);
+    const hand = seen.filter(([bin, rgb]) => bin > wristBin && skinTexel(rgb)).map(([, rgb]) => rgb);
+    if (!hand.length) return wristBin;
+    const mid = (n: number) => hand.map((c) => c[n]!).sort((p, q) => p - q)[hand.length >> 1]!;
+    const [r, g, b] = [mid(0), mid(1), mid(2)];
+    const skin = ([cr, cg, cb]: RgbColor) => Math.abs(cr / cg - r / g) < 0.2 && Math.abs(cg / cb - g / b) < 0.25 && cr > r * 0.72;
+    const share = (bin: number) => {
+      const here = seen.filter((q) => q[0] === bin);
+      return here.length ? here.filter((q) => skin(q[1])).length / here.length : 1;
+    };
+    let at = wristBin;
+    while (at > 2 && (share(at - 1) >= 0.55 || (share(at - 2) >= 0.55 && share(at - 3) >= 0.55))) at--;
+    return at;
+  });
+  for (const arm of sides) arm.from = Math.min(...ends) * step;
+  return (p, rgb) => {
+    const arm = sides[p.x * sides[0]!.wrist.x > 0 ? 0 : 1]!;
+    const s = along(arm, p);
+    return s > arm.from + 0.02 || (s > arm.from - 0.03 && skinTexel(rgb));
+  };
 }
 
 function faceTone(person: THREE.Object3D): RgbColor | undefined {
@@ -310,12 +277,11 @@ function faceTone(person: THREE.Object3D): RgbColor | undefined {
 
 function matchHands(person: THREE.Object3D) {
   const face = faceTone(person);
-  const { grid, bare } = armInfo(person);
-  if (!face || !grid) return;
+  const bare = bareArms(person);
+  if (!face) return;
   const tint: RgbColor = [face[0] / 255, face[1] / 255, face[2] / 255];
   paintClothes(person, (p, rgb) => {
-    const arm = armCell(grid, p);
-    if ((arm === 1 || (arm === 2 && bare)) && skinTexel(rgb)) return tone(tint, clamp(0.55 + lum(rgb) / 150, 0.6, 1.25));
+    if (bare(p, rgb) && skinTexel(rgb)) return tone(tint, clamp(0.55 + lum(rgb) / 150, 0.6, 1.25));
     return null;
   });
 }
@@ -325,14 +291,12 @@ function civilian(person: THREE.Object3D, o: Civil = {}) {
   const wearAmt = o.wear ?? 0.1;
   const dirt = o.dirt ?? 0;
   const s = bodyScale(person);
-  const { grid, bare } = armInfo(person);
+  const bare = bareArms(person);
   paintClothes(person, (p, rgb) => {
     const ax = Math.abs(p.x);
     const l = lum(rgb);
     if (p.y < 0.115 * s) return o.shoes ? tone(o.shoes, clamp(0.6 + l / 180, 0.6, 1.3)) : null;
-    const arm = grid ? armCell(grid, p) : 0;
-    if (arm === 1) return null;
-    if (arm === 2 && bare) return null;
+    if (bare(p, rgb)) return null;
     if (warmSkin(rgb) && p.y > 1.42 * s && ax < 0.07 * s && Math.abs(p.z) < 0.07 * s) return null;
     const isTop = p.y > 1.0 * s || ax > 0.27 * s;
     const tint = isTop ? o.top : o.bottom;
@@ -446,9 +410,52 @@ function visorGeometry(r: number): THREE.BufferGeometry {
   return g;
 }
 
+function reshapeHead(person: THREE.Object3D, move: (v: THREE.Vector3) => void) {
+  const head = person.getObjectByName("mixamorigHead");
+  if (!head) return;
+  person.updateMatrixWorld(true);
+  const at = head.getWorldPosition(new THREE.Vector3());
+  const [v, before] = [new THREE.Vector3(), new THREE.Vector3()];
+  for (const o of person.getObjectsByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh[]) {
+    if (!/_(head|opacity)$/.test((o.material as THREE.Material).name)) continue;
+    o.skeleton.update();
+    const bone = o.skeleton.bones.indexOf(head as THREE.Bone);
+    if (bone < 0) continue;
+    const back = head.matrixWorld.clone().multiply(o.skeleton.boneInverses[bone]!).multiply(o.bindMatrix).invert();
+    o.geometry = o.geometry.clone();
+    const position = o.geometry.getAttribute("position");
+    for (let i = 0; i < position.count; i++) {
+      o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).sub(at);
+      move(before.copy(v));
+      if (before.distanceToSquared(v) < 1e-10) continue;
+      before.add(at).applyMatrix4(back);
+      position.setXYZ(i, before.x, before.y, before.z);
+    }
+  }
+}
+
+const cropHair = (person: THREE.Object3D) =>
+  reshapeHead(person, (v) => {
+    if (v.y < 0.085) v.z = Math.max(v.z, -0.058 - 0.045 * clamp((v.y - 0.02) / 0.065, 0, 1));
+  });
+
+const underCap = (person: THREE.Object3D) =>
+  reshapeHead(person, (v) => {
+    if (v.y < 0.095) return;
+    const shut = clamp((v.y - 0.095) / 0.025, 0, 1);
+    const reach = Math.hypot(v.x, v.z / 1.13);
+    const most = 0.115 - 0.025 * shut;
+    if (reach > most) {
+      v.x *= most / reach;
+      v.z *= most / reach;
+    }
+    v.y = Math.min(v.y, 0.182);
+  });
+
 function peakedCap(person: THREE.Object3D, o: { crown: RgbColor; band: RgbColor; visor?: RgbColor; star?: RgbColor; badge?: RgbColor; female?: boolean }) {
   const head = person.getObjectByName("mixamorigHead");
   if (!head) return;
+  underCap(person);
   person.updateMatrixWorld(true);
   const at = head.getWorldPosition(new THREE.Vector3());
   const f = o.female ? 0.93 : 1;
@@ -639,9 +646,10 @@ export const ROLES = {
     label: "Chinese checkpoint officer",
     body: "Security_Female_01",
     head: "Female_Adult_11",
-    without: ["pistol"],
+    without: ["pistol", "hat"],
     wear: (p) => {
-      uniform(p, { cloth: POLICE, hat: POLICE, gear: [0.04, 0.045, 0.055], belt: BLACK, buckle: SILVER, buttons: SILVER, female: true, seed: 34 });
+      uniform(p, { cloth: POLICE, gear: [0.04, 0.045, 0.055], belt: BLACK, buckle: SILVER, buttons: SILVER, female: true, seed: 34 });
+      policeCap(p, true);
     },
   },
 
@@ -657,12 +665,12 @@ export const ROLES = {
   chineseTouristTen: { label: "Chinese tourist", body: "Female_Adult_17", head: "Female_Adult_03", wear: (p) => civilian(p, { top: [0.82, 0.78, 0.68], bottom: [0.14, 0.16, 0.22], seed: 49 }) },
   touristChild: { label: "Chinese tourist's child", body: "Male_Child_01" },
 
-  chineseFarmer: { label: "Chinese farmer", body: "Construction_Male_02", head: "Male_Adult_10", wear: (p) => (civilian(p, { top: [0.2, 0.28, 0.4], bottom: [0.14, 0.16, 0.2], wear: 0.18, seed: 51 }), boots(p)) },
-  chineseFarmerTwo: { label: "Chinese farmer", body: "Construction_Male_07", head: "Male_Adult_09", wear: (p) => (civilian(p, { top: [0.3, 0.32, 0.3], bottom: [0.12, 0.13, 0.16], wear: 0.2, seed: 52 }), boots(p)) },
+  chineseFarmer: { label: "Chinese farmer", body: "Construction_Male_02", head: "Male_Adult_10", without: ["hat", "helmet"], wear: (p) => (civilian(p, { top: [0.2, 0.28, 0.4], bottom: [0.14, 0.16, 0.2], wear: 0.18, seed: 51 }), boots(p)) },
+  chineseFarmerTwo: { label: "Chinese farmer", body: "Construction_Male_07", head: "Male_Adult_09", without: ["hat", "helmet"], wear: (p) => (civilian(p, { top: [0.3, 0.32, 0.3], bottom: [0.12, 0.13, 0.16], wear: 0.2, seed: 52 }), boots(p)) },
   chineseFarmerWoman: { label: "Chinese farmer", body: "Female_Adult_14", head: "Female_Adult_11", wear: (p) => (civilian(p, { top: [0.28, 0.3, 0.36], bottom: [0.12, 0.12, 0.14], wear: 0.2, seed: 53 }), boots(p)) },
   chineseFarmerOld: { label: "Chinese farmer", body: "Male_Adult_18", head: "Male_Adult_14", wear: (p) => (civilian(p, { top: [0.34, 0.32, 0.26], bottom: [0.1, 0.1, 0.11], wear: 0.22, seed: 54 }), boots(p)) },
   chineseDriver: { label: "Chinese truck driver", body: "Delivery_Male_01", head: "Male_Adult_10", wear: (p) => (civilian(p, { top: [0.5, 0.16, 0.14], bottom: [0.12, 0.14, 0.2], wear: 0.12, seed: 55 }), boots(p)) },
-  chineseBoatman: { label: "Chinese boatman", body: "Construction_Male_07", head: "Male_Adult_09", wear: (p) => (civilian(p, { top: [0.22, 0.24, 0.22], bottom: [0.1, 0.1, 0.11], wear: 0.22, seed: 83 }), boots(p)) },
+  chineseBoatman: { label: "Chinese boatman", body: "Construction_Male_07", head: "Male_Adult_09", without: ["hat", "helmet"], wear: (p) => (civilian(p, { top: [0.22, 0.24, 0.22], bottom: [0.1, 0.1, 0.11], wear: 0.22, seed: 83 }), boots(p)) },
 
   northVillager: { label: "North Korean villager", body: "Male_Adult_11", head: "Business_Male_02", wear: (p) => civilian(p, { top: [0.26, 0.24, 0.19], bottom: [0.11, 0.11, 0.11], wear: 0.25, dirt: 0.5, seed: 61 }) },
   northVillagerTwo: { label: "North Korean villager", body: "Female_Adult_09", head: "Female_Adult_03", wear: (p) => civilian(p, { top: [0.3, 0.27, 0.22], bottom: [0.1, 0.1, 0.1], wear: 0.25, dirt: 0.4, seed: 62 }) },
@@ -672,11 +680,11 @@ export const ROLES = {
   northVillagerOld: { label: "North Korean villager", body: "Male_Adult_05", head: "Male_Adult_14", wear: (p) => civilian(p, { top: [0.5, 0.46, 0.38], bottom: [0.14, 0.13, 0.11], wear: 0.25, dirt: 0.5, seed: 66 }) },
   northVillagerOldWoman: { label: "North Korean villager", body: "Female_Adult_11", head: "Female_Adult_11", wear: (p) => civilian(p, { top: [0.26, 0.25, 0.22], bottom: [0.1, 0.1, 0.1], wear: 0.28, dirt: 0.4, seed: 67 }) },
   northVillagerWoman: { label: "North Korean villager", body: "Female_Adult_14", head: "Female_Adult_03", wear: (p) => civilian(p, { top: [0.24, 0.22, 0.2], bottom: [0.1, 0.1, 0.1], wear: 0.25, dirt: 0.4, seed: 68 }) },
-  northVillagerMan: { label: "North Korean villager", body: "Male_Adult_18", head: "Male_Adult_10", wear: (p) => civilian(p, { top: [0.26, 0.23, 0.18], bottom: [0.12, 0.11, 0.1], wear: 0.25, dirt: 0.5, seed: 69 }) },
+  northVillagerMan: { label: "North Korean villager", body: "Male_Adult_18", head: "Business_Male_02", wear: (p) => (underCap(p), civilian(p, { top: [0.26, 0.23, 0.18], bottom: [0.12, 0.11, 0.1], wear: 0.25, dirt: 0.5, seed: 69 })) },
 
   defector: { label: "North Korean defector", body: "Male_Adult_20", head: "Male_Adult_09", wear: (p) => civilian(p, { top: [0.13, 0.13, 0.14], bottom: [0.08, 0.08, 0.085], wear: 0.3, dirt: 0.7, seed: 71 }) },
   defectorTwo: { label: "North Korean defector", body: "Female_Adult_13", head: "Female_Adult_11", wear: (p) => civilian(p, { top: [0.14, 0.13, 0.12], bottom: [0.08, 0.08, 0.08], wear: 0.3, dirt: 0.6, seed: 72 }) },
-  defectorThree: { label: "North Korean defector", body: "Male_Adult_18", head: "Business_Male_02", wear: (p) => civilian(p, { top: [0.12, 0.13, 0.15], bottom: [0.09, 0.09, 0.1], wear: 0.3, dirt: 0.7, seed: 73 }) },
+  defectorThree: { label: "North Korean defector", body: "Male_Adult_18", head: "Business_Male_02", wear: (p) => (underCap(p), civilian(p, { top: [0.12, 0.13, 0.15], bottom: [0.09, 0.09, 0.1], wear: 0.3, dirt: 0.7, seed: 73 })) },
   defectorFour: { label: "North Korean defector", body: "Male_Adult_11", head: "Male_Adult_10", wear: (p) => civilian(p, { top: [0.15, 0.14, 0.12], bottom: [0.08, 0.08, 0.08], wear: 0.3, dirt: 0.7, seed: 74 }) },
   defectorWoman: { label: "North Korean defector", body: "Female_Adult_15", head: "Female_Adult_03", wear: (p) => civilian(p, { top: [0.13, 0.12, 0.12], bottom: [0.08, 0.08, 0.08], wear: 0.3, dirt: 0.6, seed: 75 }) },
   defectorChild: { label: "North Korean child", body: "Male_Child_01", wear: (p) => civilian(p, { top: [0.16, 0.15, 0.14], bottom: [0.09, 0.09, 0.1], wear: 0.3, dirt: 0.6, seed: 76 }) },
@@ -684,7 +692,7 @@ export const ROLES = {
   child: { label: "Child", body: "Male_Child_01" },
   childTwo: { label: "Child", body: "Female_Child_01", wear: (p) => (darkHair(p), civilian(p, { top: [0.55, 0.25, 0.28], bottom: [0.14, 0.16, 0.22], seed: 77 })) },
   touristGuide: { label: "Tour guide", body: "Business_Female_03", head: "Female_Adult_11", wear: (p) => civilian(p, { top: [0.12, 0.3, 0.3], bottom: [0.1, 0.1, 0.12], seed: 81 }) },
-  boatman: { label: "Boatman", body: "Construction_Male_08", head: "Male_Adult_09", wear: (p) => (civilian(p, { top: [0.16, 0.2, 0.26], bottom: [0.1, 0.11, 0.13], wear: 0.2, seed: 82 }), boots(p)) },
+  boatman: { label: "Boatman", body: "Construction_Male_08", head: "Male_Adult_09", without: ["hat", "helmet"], wear: (p) => (civilian(p, { top: [0.16, 0.2, 0.26], bottom: [0.1, 0.11, 0.13], wear: 0.2, seed: 82 }), boots(p)) },
 } as const satisfies Record<string, Role>;
 export type RoleName = keyof typeof ROLES;
 
@@ -741,6 +749,7 @@ export async function makePerson(name: RoleName, size = 1024): Promise<Performer
   if (role.head) {
     swapHead(person, await castPerson(worldUrl(`cast/${role.head}.glb`), look));
     fixSwappedHair(person);
+    if (role.head === "Male_Adult_09") cropHair(person);
   }
   const drop = new Set<string>(role.without ?? []);
   if (role.hair === false) drop.add("opacity");
@@ -750,7 +759,7 @@ export async function makePerson(name: RoleName, size = 1024): Promise<Performer
       for (const w of drop) if (material.name.endsWith(`_${w}`)) o.removeFromParent();
     }
   }
-  armInfo(person);
+  bareArms(person);
   role.wear?.(person);
   if (role.head && !role.ownHands) matchHands(person);
   person.name = `${role.label} (${name})`;
