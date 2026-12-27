@@ -6,8 +6,8 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 
 import { mediaFixture } from "./media-fixture.mjs";
+import { MC } from "./mc.ts";
 
-const SHEET = resolve(import.meta.dirname, "../review/sheet.py");
 const media = mediaFixture();
 
 const fixture = (t, video = "renders/draft_video.mp4", size = "320x180") => {
@@ -16,7 +16,7 @@ const fixture = (t, video = "renders/draft_video.mp4", size = "320x180") => {
   const file = join(dir, video);
   mkdirSync(dirname(file), { recursive: true });
   media(file, ["-f", "lavfi", "-i", `color=red:s=${size}:r=30:d=1`, "-f", "lavfi", "-i", `color=blue:s=${size}:r=30:d=1`, "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0", "-pix_fmt", "yuv420p"]);
-  const run = (...args) => spawnSync("python", [SHEET, video, ...args], { cwd: dir, encoding: "utf8", timeout: 60000 });
+  const run = (...args) => spawnSync(MC, ["sheet", video, ...args], { cwd: dir, encoding: "utf8", timeout: 60000 });
   return { dir, file, video, run };
 };
 
@@ -92,8 +92,8 @@ test("overview grids and --start clocks generate follow-up sheet commands cleanl
   assert.equal(new Set(ov.entries.map((e) => e.sheet)).size, 2);
 
   const custom = fixture(t, "renders/custom.mp4");
-  writeFileSync(join(custom.dir, "package.json"), JSON.stringify({ scripts: { sheet: `python "${SHEET}"` } }));
-  const first = indexOf(spawnSync("python", [SHEET, custom.video, "overview", "60-61/1", "--start", "60"], { cwd: custom.dir, encoding: "utf8" }));
+  writeFileSync(join(custom.dir, "package.json"), JSON.stringify({ scripts: { sheet: `"${MC}" sheet` } }));
+  const first = indexOf(spawnSync(MC, ["sheet", custom.video, "overview", "60-61/1", "--start", "60"], { cwd: custom.dir, encoding: "utf8" }));
   const cmd = first.data.entries[0].commands.frames;
   const next = indexOf(spawnSync(cmd.argv[0], cmd.argv.slice(1), { cwd: custom.dir, encoding: "utf8" }));
   assert.equal(next.data.source.start, 60);
@@ -108,20 +108,19 @@ test("frames preserve geometry across format changes, SAR changes, display rotat
   writeFileSync(join(dir, "seq.txt"), "file 'landscape.mkv'\nfile 'portrait.mkv'\n");
   const change = join(dir, "change.ts");
   media(change, ["-f", "concat", "-i", join(dir, "seq.txt"), "-c", "copy"]);
-  assert.deepEqual(dimensions(indexOf(spawnSync("python", [SHEET, change, "frames", "1.4"], { cwd: dir, encoding: "utf8" })).data.entries[0].frame), [180, 320]);
+  assert.deepEqual(dimensions(indexOf(spawnSync(MC, ["sheet", change, "frames", "1.4"], { cwd: dir, encoding: "utf8" })).data.entries[0].frame), [180, 320]);
 
-  const deliver = resolve(import.meta.dirname, "../review/deliver.py");
-  assert.equal(spawnSync("python", [deliver, change, "--youtube", "0.8-1.36"], { cwd: dir, encoding: "utf8" }).status, 1);
+  assert.equal(spawnSync(MC, ["deliver", change, "--youtube", "0.8-1.36"], { cwd: dir, encoding: "utf8" }).status, 1);
 
   media(join(dir, "wide.mkv"), ["-f", "lavfi", "-i", "color=blue:s=320x180:r=25:d=1", "-vf", "setsar=2/1", "-c:v", "libx264", "-g", "25", "-x264-params", "repeat-headers=1"]);
   writeFileSync(join(dir, "sar.txt"), "file 'landscape.mkv'\nfile 'wide.mkv'\n");
   media(join(dir, "sar.ts"), ["-f", "concat", "-i", join(dir, "sar.txt"), "-c", "copy"]);
-  const sarData = indexOf(spawnSync("python", [SHEET, join(dir, "sar.ts"), "frames", "0.96,1"], { cwd: dir, encoding: "utf8" })).data;
+  const sarData = indexOf(spawnSync(MC, ["sheet", join(dir, "sar.ts"), "frames", "0.96,1"], { cwd: dir, encoding: "utf8" })).data;
   assert.deepEqual(sarData.entries.map((e) => e.sampleAspectRatio), ["1", "2"]);
 
   const rot = join(dir, "rotated.mp4");
   media(rot, ["-display_rotation", "90", "-i", join(dir, "landscape.mkv"), "-c", "copy"]);
-  assert.deepEqual(dimensions(indexOf(spawnSync("python", [SHEET, rot, "overview", "0-1/1"], { cwd: dir, encoding: "utf8" })).data.entries[0].sheet), [720, 1280]);
+  assert.deepEqual(dimensions(indexOf(spawnSync(MC, ["sheet", rot, "overview", "0-1/1"], { cwd: dir, encoding: "utf8" })).data.entries[0].sheet), [720, 1280]);
 });
 
 test("narration context readiness and muted/stale gating", (t) => {

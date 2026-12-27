@@ -7,8 +7,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { mediaFixture } from "./media-fixture.mjs";
+import { MC } from "./mc.ts";
 
-const SHEET = resolve(dirname(fileURLToPath(import.meta.url)), "../review/sheet.py");
 const media = mediaFixture();
 
 const makeFilm = (t, cuts = [], video = "renders/draft_video.mp4") => {
@@ -27,7 +27,7 @@ const makeFilm = (t, cuts = [], video = "renders/draft_video.mp4") => {
   writeFileSync(join(dir, "renders/cuts.json"), JSON.stringify(cuts));
   utimesSync(join(dir, "renders/cuts.json"), 1000, 1000);
   const run = (...args) =>
-    spawnSync("python", [SHEET, ...args], { cwd: dir, encoding: "utf8", timeout: 60000 });
+    spawnSync(MC, ["sheet", ...args], { cwd: dir, encoding: "utf8", timeout: 60000 });
   return Object.assign(run, { dir });
 };
 
@@ -148,7 +148,7 @@ test("sheet vs --pairs crops the DIFF panel and --ref pairs stills beside refere
       "from PIL import Image, ImageDraw; import sys\nim = Image.new('RGB', (294, 196), (24, 24, 28))\nd = ImageDraw.Draw(im)\nd.rectangle([0, 36, 89, 195], fill=(220, 40, 40))\nd.rectangle([102, 36, 191, 195], fill=(40, 40, 220))\nd.rectangle([204, 36, 293, 195], fill=(40, 220, 40))\nim.save(sys.argv[1], quality=95)",
     );
   }
-  const pairs = spawnSync("python", [SHEET, "vs", "--pairs"], {
+  const pairs = spawnSync(MC, ["sheet", "vs", "--pairs"], {
     cwd: dir,
     encoding: "utf8",
     timeout: 30000,
@@ -181,8 +181,8 @@ test("sheet vs --pairs crops the DIFF panel and --ref pairs stills beside refere
   }
 
   const rExt = spawnSync(
-    "python",
-    [SHEET, "renders/still_0.5s.jpg", "renders/still_1.5s.jpg", "--out", "renders/temp_grid"],
+    MC,
+    ["sheet", "renders/still_0.5s.jpg", "renders/still_1.5s.jpg", "--out", "renders/temp_grid"],
     { cwd: dir, encoding: "utf8", timeout: 30000 },
   );
   assert.equal(rExt.status, 0, rExt.stdout + rExt.stderr);
@@ -192,8 +192,8 @@ test("sheet vs --pairs crops the DIFF panel and --ref pairs stills beside refere
   );
 
   const rRef = spawnSync(
-    "python",
-    [SHEET, "--ref", "references/ref.mp4", "--out", "renders/paired_vs.jpg"],
+    MC,
+    ["sheet", "--ref", "references/ref.mp4", "--out", "renders/paired_vs.jpg"],
     { cwd: dir, encoding: "utf8", timeout: 30000 },
   );
   assert.equal(rRef.status, 0, rRef.stdout + rRef.stderr);

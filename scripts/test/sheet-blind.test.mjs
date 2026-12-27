@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { MC } from "./mc.ts";
 
-const SHEET = resolve(import.meta.dirname, "../review/sheet.py");
 const RED = [220, 30, 30];
 const GREEN = [30, 200, 40];
 const BLUE = [30, 60, 220];
@@ -40,7 +40,7 @@ const film = (t, stills, ratio = "9:16") => {
 };
 
 const blind = (dir, ...args) =>
-  spawnSync("python", [SHEET, "blind", "before", ...args], {
+  spawnSync(MC, ["sheet", "blind", "before", ...args], {
     cwd: dir,
     encoding: "utf8",
     timeout: 30000,

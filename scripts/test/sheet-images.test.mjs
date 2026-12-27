@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { MC } from "./mc.ts";
 
-const SHEET = resolve(dirname(fileURLToPath(import.meta.url)), "../review/sheet.py");
 
 const makeImages = (specs) => {
   for (const spec of specs) mkdirSync(dirname(spec.file), { recursive: true });
@@ -40,8 +40,8 @@ test(
       { file: join(dir, "renders/view_yellow_4s.webp"), w: 320, h: 180, color: [235, 220, 30] },
     ]);
     const res = spawnSync(
-      "python",
-      [SHEET, "renders/view_red_4s.png", "renders/view_green_4s.jpg", "renders/view_blue_4s.jpeg", "renders/view_yellow_4s.webp"],
+      MC,
+      ["sheet", "renders/view_red_4s.png", "renders/view_green_4s.jpg", "renders/view_blue_4s.jpeg", "renders/view_yellow_4s.webp"],
       { cwd: dir, encoding: "utf8", timeout: 25000 },
     );
     assert.equal(res.status, 0, res.stderr);
@@ -49,7 +49,7 @@ test(
     assert.equal(info.format, "JPEG");
     assert.ok(info.tl[0] > 160 && info.tr[1] > 170 && info.bl[2] > 180 && info.br[0] > 180);
 
-    const webp = spawnSync("python", [SHEET, "renders/view_red_4s.png", "--out", "renders/grids/solo.webp"], {
+    const webp = spawnSync(MC, ["sheet", "renders/view_red_4s.png", "--out", "renders/grids/solo.webp"], {
       cwd: dir,
       encoding: "utf8",
       timeout: 20000,
@@ -78,7 +78,7 @@ test(
 
     const escapePath = join(outside, "escaped.jpg");
     for (const badOut of ["../escaped.jpg", "renders/../../escaped.jpg", escapePath, "renders"]) {
-      const bad = spawnSync("python", [SHEET, "renders/vs_still_10s.jpg", "--out", badOut], {
+      const bad = spawnSync(MC, ["sheet", "renders/vs_still_10s.jpg", "--out", badOut], {
         cwd: dir,
         encoding: "utf8",
         timeout: 15000,
@@ -88,11 +88,11 @@ test(
     }
     assert.equal(existsSync(escapePath), false);
 
-    const vs = spawnSync("python", [SHEET, "vs"], { cwd: dir, encoding: "utf8", timeout: 20000 });
+    const vs = spawnSync(MC, ["sheet", "vs"], { cwd: dir, encoding: "utf8", timeout: 20000 });
     assert.equal(vs.status, 0, vs.stderr);
     assert.match(vs.stdout, /renders\/sheet_vs_0\.jpg {2}2\.5s, 10s, 46s/);
 
-    const paged = spawnSync("python", [SHEET, "renders/vs_still_*.jpg", "--per-sheet", "2", "--out", "renders/audit.jpg"], {
+    const paged = spawnSync(MC, ["sheet", "renders/vs_still_*.jpg", "--per-sheet", "2", "--out", "renders/audit.jpg"], {
       cwd: dir,
       encoding: "utf8",
       timeout: 20000,
@@ -115,8 +115,8 @@ test(
     assert.equal(spawnSync("python", ["-c", mkSplit, join(dir, "renders/split.png")], { encoding: "utf8" }).status, 0);
 
     const cropped = spawnSync(
-      "python",
-      [SHEET, "renders/split.png", "--crop", "100,0,300,150", "--out", "renders/cropped.jpg"],
+      MC,
+      ["sheet", "renders/split.png", "--crop", "100,0,300,150", "--out", "renders/cropped.jpg"],
       { cwd: dir, encoding: "utf8", timeout: 20000 },
     );
     assert.equal(cropped.status, 0, cropped.stderr);
@@ -124,15 +124,15 @@ test(
     assert.ok(info.tl[2] > 180 && info.tl[0] < 60, `expected blue crop, got ${info.tl}`);
 
     const outside = spawnSync(
-      "python",
-      [SHEET, "renders/split.png", "--crop", "250,0,300,100"],
+      MC,
+      ["sheet", "renders/split.png", "--crop", "250,0,300,100"],
       { cwd: dir, encoding: "utf8", timeout: 20000 },
     );
     assert.equal(outside.status, 2);
 
     const badGrid = spawnSync(
-      "python",
-      [SHEET, "renders/split.png", "--grid", "50"],
+      MC,
+      ["sheet", "renders/split.png", "--grid", "50"],
       { cwd: dir, encoding: "utf8", timeout: 20000 },
     );
     assert.equal(badGrid.status, 2);
@@ -152,7 +152,7 @@ test(
       { file: join(dir, "renders/still_10s.jpg"), w: 200, h: 100, color: [30, 210, 40] },
     ]);
 
-    const custom = spawnSync("python", [SHEET, "--out", "renders/r16/cut_a.jpg"], {
+    const custom = spawnSync(MC, ["sheet", "--out", "renders/r16/cut_a.jpg"], {
       cwd: dir,
       encoding: "utf8",
       timeout: 20000,
@@ -161,7 +161,7 @@ test(
     assert.match(custom.stdout, /renders\/r16\/cut_a\.jpg {2}still_2s, still_10s, still_29s/);
     assert.ok(existsSync(join(dir, "renders/r16/cut_a.jpg")));
 
-    const paged = spawnSync("python", [SHEET, "--per-sheet", "2", "--out", "renders/paged.jpg"], {
+    const paged = spawnSync(MC, ["sheet", "--per-sheet", "2", "--out", "renders/paged.jpg"], {
       cwd: dir,
       encoding: "utf8",
       timeout: 20000,
@@ -169,7 +169,7 @@ test(
     assert.equal(paged.status, 0, paged.stderr);
     assert.ok(existsSync(join(dir, "renders/paged_0.jpg")) && existsSync(join(dir, "renders/paged_1.jpg")));
 
-    const cropped = spawnSync("python", [SHEET, "--crop", "0,0,100,100"], {
+    const cropped = spawnSync(MC, ["sheet", "--crop", "0,0,100,100"], {
       cwd: dir,
       encoding: "utf8",
       timeout: 20000,
@@ -186,7 +186,7 @@ test("sheet --width sets the tile size of an image list", { timeout: 30000 }, (t
     { file: join(dir, "renders/still_1s.jpg"), w: 90, h: 160, color: [200, 40, 40] },
     { file: join(dir, "renders/still_2s.jpg"), w: 90, h: 160, color: [40, 40, 200] },
   ]);
-  const run = (args) => spawnSync("python", [SHEET, ...args], { cwd: dir, encoding: "utf8", timeout: 20000 });
+  const run = (args) => spawnSync(MC, ["sheet", ...args], { cwd: dir, encoding: "utf8", timeout: 20000 });
 
   const res = run(["--width", "200"]);
   assert.equal(res.status, 0, res.stderr);
@@ -200,7 +200,7 @@ test("sheet reads a typed image name from the film subfolder bun was run from", 
   const from = join(dir, "renders", "shots");
   makeImages([{ file: join(from, "frame_000.jpg"), w: 320, h: 180, color: [30, 210, 40] }]);
   const sheet = (file) =>
-    spawnSync("python", [SHEET, file], {
+    spawnSync(MC, ["sheet", file], {
       cwd: dir,
       env: { ...process.env, INIT_CWD: "", npm_config_local_prefix: from },
       encoding: "utf8",

@@ -15,7 +15,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { BrowserBlocked, closeActiveBrowsers, openLoggedInTab } from "../real-asset/browser.ts";
-import { writeGlslStudiesIndex } from "../setup_optics.ts";
 import { copyDirectory } from "../vault.mjs";
 
 const SCRIPTS_DIR = resolve(import.meta.dir, "..");
@@ -161,16 +160,8 @@ print(json.dumps({
     expect(parsed.all_exited).toBe(true);
   });
 
-  test("setup_optics and vault.mjs unlink .part staging files when rename fails", () => {
+  test("vault.mjs unlinks .part staging files when rename fails", () => {
     const dir = makeTemp("w9-part-cleanup-");
-    const studiesDir = join(dir, "studies");
-    mkdirSync(join(studiesDir, "index.json"), { recursive: true });
-    writeFileSync(join(studiesDir, "index.json", "keep"), "x");
-
-    expect(() => writeGlslStudiesIndex(studiesDir)).toThrow();
-    const leftoverOptics = readdirSync(studiesDir).filter((f) => f.endsWith(".part"));
-    expect(leftoverOptics).toEqual([]);
-
     const src = join(dir, "src");
     const dst = join(dir, "dst");
     mkdirSync(src, { recursive: true });

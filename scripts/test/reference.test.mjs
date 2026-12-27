@@ -15,12 +15,12 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { listCompareVideos, probeCompareVideo } from "../../packages/live-studio/src/compare-videos.mjs";
 import { readRenderEvidence, renderIdentity } from "../../packages/live-studio/src/video.mjs";
+import { MC } from "./mc.ts";
 
 const ROOT = resolve(import.meta.dirname, "../..");
-const REFERENCE = join(ROOT, "scripts/review/reference.mjs");
 
 const run = (cwd, args, env = process.env) =>
-  spawnSync(process.execPath, [REFERENCE, ...args], {
+  spawnSync(MC, ["reference", ...args], {
     cwd,
     env,
     encoding: "utf8",

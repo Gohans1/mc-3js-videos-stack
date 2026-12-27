@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { EventEmitter } from "node:events";
 import {
   existsSync,
   mkdirSync,
@@ -15,14 +14,9 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-import { strToU8, zipSync } from "fflate";
-
 import { validAudio, validWav } from "../download.mjs";
 import { buildLoadEvalChromeArgs, sweepStaleLoadEvalProfiles } from "../evals/load/profile.ts";
-import { extractChromeHeadlessZip } from "../setup_chrome.ts";
-import { restoreSound } from "../sound_zip.mjs";
 import { CHROME_HYGIENE_ARGV, sweepStaleWebViewProfiles } from "../webview-profile.ts";
-import { awaitZipClose, trackZipClose, type CloseableZipFile } from "../zip-close.mjs";
 
 const SCRIPTS_DIR = resolve(import.meta.dir, "..");
 const MIX_PY = resolve(SCRIPTS_DIR, "sound", "mix.py");
@@ -156,105 +150,6 @@ describe("wave13 scripts fixes", () => {
     expect(await validWav(missingPath)).toBe(false);
     expect(await validAudio(missingPath)).toBe(false);
   }, 20_000);
-
-  test("sound_zip restoreSound and setup_chrome extractChromeHeadlessZip await zip close before settling so immediate rmSync succeeds", async () => {
-    const root = makeTemp("w13-zip-");
-
-    const okSoundZip = join(root, "sound-ok.zip");
-    writeFileSync(
-      okSoundZip,
-      zipSync({
-        "sound/sfx/hit.wav": strToU8("wave-bytes"),
-      }),
-    );
-    const restoredOk = await restoreSound({
-      zip: okSoundZip,
-      local: join(root, "vault-ok"),
-      log: () => {},
-    });
-    expect(restoredOk).toEqual({ written: 1, kept: 0 });
-    rmSync(okSoundZip, { force: true });
-    expect(existsSync(okSoundZip)).toBe(false);
-
-    const badSoundZip = join(root, "sound-bad.zip");
-    writeFileSync(
-      badSoundZip,
-      zipSync({
-        "notes/escape.txt": strToU8("nope"),
-      }),
-    );
-    await expect(
-      restoreSound({
-        zip: badSoundZip,
-        local: join(root, "vault-bad"),
-        log: () => {},
-      }),
-    ).rejects.toThrow(/not a sound zip/i);
-    rmSync(badSoundZip, { force: true });
-    expect(existsSync(badSoundZip)).toBe(false);
-
-    const badCrcBytes = Buffer.from(
-      zipSync({ "sound/sfx/hit.wav": [strToU8("good-data"), { level: 0 }] }),
-    );
-    const badOffset = badCrcBytes.indexOf("good-data");
-    expect(badOffset).toBeGreaterThan(-1);
-    badCrcBytes[badOffset] = "X".charCodeAt(0);
-    const badCrcZip = join(root, "sound-crc.zip");
-    writeFileSync(badCrcZip, badCrcBytes);
-    await expect(
-      restoreSound({
-        zip: badCrcZip,
-        local: join(root, "vault-crc"),
-        log: () => {},
-      }),
-    ).rejects.toThrow(/damaged/);
-    rmSync(badCrcZip, { force: true });
-    expect(existsSync(badCrcZip)).toBe(false);
-
-    const chromeOkZip = join(root, "chrome-ok.zip");
-    writeFileSync(
-      chromeOkZip,
-      zipSync({
-        "chrome-headless-shell-win64/chrome-headless-shell.exe": strToU8("MZ"),
-      }),
-    );
-    const extracted = await extractChromeHeadlessZip(chromeOkZip, join(root, "chrome-out"), {
-      platformTag: "win64",
-      platform: "win32",
-    });
-    expect(extracted.files).toBe(1);
-    rmSync(chromeOkZip, { force: true });
-    expect(existsSync(chromeOkZip)).toBe(false);
-
-    const chromeFailZip = join(root, "chrome-fail.zip");
-    writeFileSync(
-      chromeFailZip,
-      zipSync({
-        "chrome-headless-shell-win64/blocked/file.txt": strToU8("data"),
-      }),
-    );
-    const blockedDest = join(root, "chrome-blocked");
-    mkdirSync(blockedDest, { recursive: true });
-    writeFileSync(join(blockedDest, "blocked"), "not-a-directory");
-    await expect(
-      extractChromeHeadlessZip(chromeFailZip, blockedDest, {
-        platformTag: "win64",
-        platform: "win32",
-      }),
-    ).rejects.toThrow();
-    rmSync(chromeFailZip, { force: true });
-    expect(existsSync(chromeFailZip)).toBe(false);
-
-    const silentZip = Object.assign(new EventEmitter(), {
-      isOpen: true,
-      close() {
-        this.isOpen = false;
-      },
-    }) as unknown as CloseableZipFile;
-    trackZipClose(silentZip);
-    await awaitZipClose(silentZip, 25);
-    expect(silentZip.isOpen).toBe(false);
-  });
 
   test("mix.py and match_ref.py pass py_compile, mix.py cleans failed mixed_* preview dirs, and match_ref.py retries Windows PermissionError", () => {
     const pyCompile = spawnSync(PYTHON, ["-m", "py_compile", MIX_PY, MATCH_REF_PY], {

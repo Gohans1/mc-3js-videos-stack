@@ -16,7 +16,6 @@ import { MC } from "./mc";
 
 const SCRIPTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const LISTEN_PY = join(SCRIPTS_DIR, "sound/listen.py");
-const SHEET_PY = join(SCRIPTS_DIR, "review/sheet.py");
 const QC_TS = join(SCRIPTS_DIR, "review/qc.ts");
 const CLEAN_RM = { recursive: true, force: true, maxRetries: 3 };
 
@@ -179,7 +178,7 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
   }, 20_000);
 
   test("sheet.py documents and validates normalized --crop and --compare flags", async () => {
-    const help = spawnSync("python", [SHEET_PY, "--help"], { encoding: "utf8", timeout: 15_000 });
+    const help = spawnSync(MC, ["sheet", "--help"], { encoding: "utf8", timeout: 15_000 });
     expect(help.status).toBe(0);
     expect(help.stdout).toContain("--compare");
     expect(help.stdout).toContain("--crop");
@@ -195,24 +194,24 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
         .toFile(imgPath);
 
       const normCrop = spawnSync(
-        "python",
-        [SHEET_PY, "renders/still_1s.png", "--crop", "0.25,0.25,0.5,0.5", "--out", "renders/cropped.jpg"],
+        MC,
+        ["sheet", "renders/still_1s.png", "--crop", "0.25,0.25,0.5,0.5", "--out", "renders/cropped.jpg"],
         { cwd: dir, encoding: "utf8", timeout: 20_000 },
       );
       expect(normCrop.status).toBe(0);
       expect(existsSync(join(dir, "renders/cropped.jpg"))).toBe(true);
 
       const badCrop = spawnSync(
-        "python",
-        [SHEET_PY, "renders/still_1s.png", "--crop", "1.2,0,0.5,0.5"],
+        MC,
+        ["sheet", "renders/still_1s.png", "--crop", "1.2,0,0.5,0.5"],
         { cwd: dir, encoding: "utf8", timeout: 15_000 },
       );
       expect(badCrop.status).toBe(2);
       expect(badCrop.stderr).toContain("normalized --crop");
 
       const compareOnImg = spawnSync(
-        "python",
-        [SHEET_PY, "renders/still_1s.png", "--compare", "references/ref.mp4"],
+        MC,
+        ["sheet", "renders/still_1s.png", "--compare", "references/ref.mp4"],
         { cwd: dir, encoding: "utf8", timeout: 15_000 },
       );
       expect(compareOnImg.status).toBe(2);
@@ -311,8 +310,8 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
 
       const cmpOut = join(dir, "renders/cmp.jpg");
       const ok = spawnSync(
-        "python",
-        [SHEET_PY, vid, "0.1,0.3", "--compare", ref, "--crop", "0.1,0.1,0.8,0.8", "--out", cmpOut],
+        MC,
+        ["sheet", vid, "0.1,0.3", "--compare", ref, "--crop", "0.1,0.1,0.8,0.8", "--out", cmpOut],
         { cwd: dir, encoding: "utf8", timeout: 30_000 },
       );
       expect(ok.status).toBe(0);
@@ -324,8 +323,8 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
 
       const overviewOut = join(dir, "renders/overview.jpg");
       const overview = spawnSync(
-        "python",
-        [SHEET_PY, vid, "overview", "0-1/1", "--compare", ref, "--out", overviewOut],
+        MC,
+        ["sheet", vid, "overview", "0-1/1", "--compare", ref, "--out", overviewOut],
         { cwd: dir, encoding: "utf8", timeout: 90_000 },
       );
       expect(overview.status, overview.stderr).toBe(0);

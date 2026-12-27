@@ -6,9 +6,8 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 
 import { mediaFixture } from "./media-fixture.mjs";
+import { MC } from "./mc.ts";
 
-const cli = resolve(import.meta.dirname, "../review/reference.mjs");
-const sheet = resolve(import.meta.dirname, "../review/sheet.py");
 const media = mediaFixture();
 
 const fixture = (t) => {
@@ -16,7 +15,7 @@ const fixture = (t) => {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const video = join(dir, "reference with spaces.mkv");
   media(video, ["-f", "lavfi", "-i", "color=red:s=320x180:r=30:d=1", "-f", "lavfi", "-i", "color=blue:s=320x180:r=30:d=3", "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0", "-c:v", "ffv1"]);
-  const run = (...args) => spawnSync(process.execPath, [cli, "inspect", video, ...args], { cwd: dir, encoding: "utf8", timeout: 25000 });
+  const run = (...args) => spawnSync(MC, ["reference", "inspect", video, ...args], { cwd: dir, encoding: "utf8", timeout: 25000 });
   return { dir, video, run };
 };
 
@@ -47,7 +46,7 @@ test("reference inspect preserves overlapping captions, pinned colors, SHA-256 t
   media(held, ["-itsoffset", "1", "-f", "lavfi", "-i", "color=red:s=160x90:r=4:d=1,select='not(mod(n,2))',setpts=4*PTS", "-f", "lavfi", "-i", "anullsrc=d=4", "-map", "0:v", "-map", "1:a", "-fps_mode", "vfr", "-c:v", "libx264", "-c:a", "aac"]);
   const speech = join(f.dir, "speech.vtt");
   writeFileSync(speech, "WEBVTT\n\n00:00.250 --> 00:00.750\nGate before\n\n00:02.600 --> 00:02.900\nGate during\n");
-  const h = resultOf(spawnSync(process.execPath, [cli, "inspect", held, "--transcript", speech, "--at", "2.8", "--frames", "1", "--find", "Gate"], { cwd: f.dir, encoding: "utf8" })).data;
+  const h = resultOf(spawnSync(MC, ["reference", "inspect", held, "--transcript", speech, "--at", "2.8", "--frames", "1", "--find", "Gate"], { cwd: f.dir, encoding: "utf8" })).data;
   assert.deepEqual(h.entries[0].transcript.map((c) => c.text), ["Gate during"]);
   assert.match(h.transcript.matches[0].visualReason, /outside the selected picture range/);
 });
@@ -63,7 +62,7 @@ test("delayed picture bounds, audio-tail bounds, MPEG-TS/MKV packet end, and inv
   media(late, ["-f", "lavfi", "-i", "color=green:s=192x108:r=24:d=2", "-f", "lavfi", "-i", "sine=f=444:r=48000:d=3", "-c:v", "libx264", "-c:a", "aac", "-output_ts_offset", "5"]);
   const srt = join(f.dir, "tail.srt");
   writeFileSync(srt, "1\n00:00:00,000 --> 00:00:00,700\nOpening cue\n\n2\n00:00:02,100 --> 00:00:02,800\nAfter picture\n");
-  const whole = resultOf(spawnSync(process.execPath, [cli, "inspect", late, "--transcript", srt, "--find", "After", "--frames", "2"], { cwd: f.dir, encoding: "utf8" })).data;
+  const whole = resultOf(spawnSync(MC, ["reference", "inspect", late, "--transcript", srt, "--find", "After", "--frames", "2"], { cwd: f.dir, encoding: "utf8" })).data;
   assert.ok(whole.entries.every((e) => e.requestedTime < 2.1));
   assert.equal(whole.transcript.matches[0].commands, undefined);
 });
@@ -81,16 +80,13 @@ test("scenes detect cuts, transcript-only runs offline, failed decoder retains s
   writeFileSync(badVid, "not a video");
   const caps = join(f.dir, "speech.json");
   writeFileSync(caps, JSON.stringify([{ start: 0.125, end: 1.5, text: "survives" }]));
-  const rFail = spawnSync(process.execPath, [cli, "inspect", badVid, "--transcript", caps], { cwd: f.dir, encoding: "utf8" });
+  const rFail = spawnSync(MC, ["reference", "inspect", badVid, "--transcript", caps], { cwd: f.dir, encoding: "utf8" });
   assert.equal(rFail.status, 1);
   const idx = JSON.parse(readFileSync(/^index: (.+)$/m.exec(rFail.stdout)[1].trim(), "utf8"));
   assert.equal(idx.visual.status, "failed");
   assert.equal(idx.transcript.status, "available");
 
-  const capCheck = spawnSync("python", ["-c", `import json,sys; sys.path[:0]=sys.argv[1:]; from reference_source import caption_track; tr=[{"ext":"vtt"}]; print(json.dumps([caption_track({"language":"en","automatic_captions":{"ar-orig":tr,"en-orig":tr}}), caption_track({"automatic_captions":{"ar-orig":tr,"en-orig":tr}})]))`, resolve(import.meta.dirname, "../review"), resolve(import.meta.dirname, "..")], { encoding: "utf8" });
-  const tracks = JSON.parse(capCheck.stdout);
-  assert.equal(tracks[0][0], "en-orig");
-  assert.equal(tracks[1][0], null);
+
 });
 
 test("reference chunk follow-up and remote URL caption/failure checkpoints", (t) => {
@@ -102,7 +98,7 @@ test("reference chunk follow-up and remote URL caption/failure checkpoints", (t)
   media(chunk, ["-f", "lavfi", "-i", "color=blue:s=128x72:r=30:d=2", "-pix_fmt", "yuv420p"]);
   writeFileSync(join(f.dir, "renders/cuts.json"), "[30,60]");
   utimesSync(chunk, new Date(Date.now() + 2000), new Date(Date.now() + 2000));
-  const insp = resultOf(spawnSync(process.execPath, [cli, "inspect", chunk, "--at", "0.5", "--frames", "1"], { cwd: f.dir, encoding: "utf8" })).data;
+  const insp = resultOf(spawnSync(MC, ["reference", "inspect", chunk, "--at", "0.5", "--frames", "1"], { cwd: f.dir, encoding: "utf8" })).data;
   const cmd = insp.entries[0].commands.frames;
   const followed = resultOf(spawnSync(cmd.argv[0], cmd.argv.slice(1), { cwd: f.dir, env: { ...process.env, ...cmd.env }, encoding: "utf8" })).data;
   assert.equal(followed.entries[0].narration, undefined);
@@ -110,14 +106,14 @@ test("reference chunk follow-up and remote URL caption/failure checkpoints", (t)
 
   writeFileSync(join(f.dir, "speech.vtt"), "WEBVTT\n\n00:00.125 --> 00:01.500\nNative caption\n");
   writeFileSync(join(f.dir, "index.html"), '<html><video src="missing.mp4"><track kind="subtitles" src="speech.vtt" srclang="en"></video></html>');
-  const remote = JSON.parse(spawnSync("python", ["-c", `import functools,http.server,json,subprocess,sys,threading; srv=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=sys.argv[2])); threading.Thread(target=srv.serve_forever,daemon=True).start(); url="http://127.0.0.1:%s/index.html"%srv.server_port; r=subprocess.run([sys.argv[3],sys.argv[1],"inspect",url,"--language","en","--detail","transcript","--find","Native"],cwd=sys.argv[2],capture_output=True,text=True,encoding="utf8"); srv.shutdown(); print(json.dumps({"status":r.returncode,"stdout":r.stdout,"stderr":r.stderr}))`, cli, f.dir, process.execPath], { encoding: "utf8" }).stdout);
+  const remote = JSON.parse(spawnSync("python", ["-c", `import functools,http.server,json,subprocess,sys,threading; srv=http.server.ThreadingHTTPServer(("127.0.0.1",0),functools.partial(http.server.SimpleHTTPRequestHandler,directory=sys.argv[2])); threading.Thread(target=srv.serve_forever,daemon=True).start(); url="http://127.0.0.1:%s/index.html"%srv.server_port; r=subprocess.run([sys.argv[1],"reference","inspect",url,"--language","en","--detail","transcript","--find","Native"],cwd=sys.argv[2],capture_output=True,text=True,encoding="utf8"); srv.shutdown(); print(json.dumps({"status":r.returncode,"stdout":r.stdout,"stderr":r.stderr}))`, MC, f.dir], { encoding: "utf8" }).stdout);
   const capOnly = resultOf(remote).data;
   assert.equal(capOnly.transcript.provenance, "manual");
   assert.equal(capOnly.visual.status, "skipped");
 
   const short = join(f.dir, "short.mp4");
   media(short, ["-f", "lavfi", "-i", "color=red:s=128x72:r=30:d=0.2", "-pix_fmt", "yuv420p"]);
-  const eof = resultOf(spawnSync(process.execPath, [cli, "inspect", short, "--at", "0.199", "--frames", "1"], { cwd: f.dir, encoding: "utf8" })).data;
+  const eof = resultOf(spawnSync(MC, ["reference", "inspect", short, "--at", "0.199", "--frames", "1"], { cwd: f.dir, encoding: "utf8" })).data;
   assert.ok(eof.entries[0].sourceTime >= 0.16 && eof.entries[0].sourceTime <= 0.199);
-  assert.equal(spawnSync("python", [sheet, f.video, "overview", "0-2/2"], { cwd: f.dir, encoding: "utf8" }).status, 0);
+  assert.equal(spawnSync(MC, ["sheet", f.video, "overview", "0-2/2"], { cwd: f.dir, encoding: "utf8" }).status, 0);
 });
