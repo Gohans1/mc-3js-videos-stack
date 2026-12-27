@@ -11,6 +11,7 @@ interface Bucket {
   normal: number[];
   uv: number[];
   color: number[];
+  foot: number[];
   index: number[];
 }
 
@@ -78,6 +79,8 @@ export class Kit {
   private readonly buckets = new Map<string, Bucket>();
   private readonly stack: THREE.Matrix4[] = [new THREE.Matrix4()];
   private readonly random = mulberry32(7);
+  private level = 0;
+  private light: V3 = [1, 1, 1];
 
   private get top() {
     return this.stack[this.stack.length - 1]!;
@@ -85,6 +88,27 @@ export class Kit {
 
   at(x: number, y: number, z: number, ry: number, draw: () => void) {
     return this.with(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), draw);
+  }
+
+  stand(x: number, y: number, z: number, ry: number, draw: () => void) {
+    const before = this.level;
+    this.level = new THREE.Vector3(x, y, z).applyMatrix4(this.top).y;
+    try {
+      return this.at(x, y, z, ry, draw);
+    } finally {
+      this.level = before;
+    }
+  }
+
+  shaded(light: V3, draw: () => void) {
+    const before = this.light;
+    this.light = [before[0] * light[0], before[1] * light[1], before[2] * light[2]];
+    try {
+      draw();
+    } finally {
+      this.light = before;
+    }
+    return this;
   }
 
   with(matrix: THREE.Matrix4, draw: () => void) {
@@ -112,6 +136,7 @@ export class Kit {
       }
       for (const x of from.uv) b.uv.push(x);
       for (const x of from.color) b.color.push(x);
+      for (const x of from.foot) b.foot.push(x);
       const flip = m.determinant() < 0;
       for (let i = 0; i < from.index.length; i += 3) b.index.push(base + from.index[i]!, base + from.index[i + (flip ? 2 : 1)]!, base + from.index[i + (flip ? 1 : 2)]!);
     }
@@ -121,7 +146,7 @@ export class Kit {
   private bucket(key: string) {
     let b = this.buckets.get(key);
     if (!b) {
-      b = { position: [], normal: [], uv: [], color: [], index: [] };
+      b = { position: [], normal: [], uv: [], color: [], foot: [], index: [] };
       this.buckets.set(key, b);
     }
     return b;
@@ -163,6 +188,7 @@ export class Kit {
   geo(mat: Mat, geometry: THREE.BufferGeometry, matrix?: THREE.Matrix4, ownUv = false) {
     const { key, rgb } = tintOf(mat);
     const b = this.bucket(key);
+    const dim = /^(glow|room|mood)/.test(key) ? ([1, 1, 1] as const) : this.light;
     const m = matrix ? this.top.clone().multiply(matrix) : this.top;
     const nm = new THREE.Matrix3().getNormalMatrix(m);
     const flip = m.determinant() < 0;
@@ -177,10 +203,11 @@ export class Kit {
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).applyMatrix4(m);
       b.position.push(v.x, v.y, v.z);
+      b.foot.push(v.y - this.level);
       v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize();
       b.normal.push(v.x, v.y, v.z);
       b.uv.push((uv ? uv.getX(i) : 0) + ou, (uv ? uv.getY(i) : 0) + ov);
-      b.color.push(rgb[0], rgb[1], rgb[2]);
+      b.color.push(rgb[0] * dim[0], rgb[1] * dim[1], rgb[2] * dim[2]);
     }
     const count = geometry.index ? geometry.index.count : p.count;
     for (let i = 0; i + 2 < count; i += 3) {
@@ -353,6 +380,7 @@ export class Kit {
       g.setAttribute("normal", new THREE.Float32BufferAttribute(b.normal, 3));
       g.setAttribute("uv", new THREE.Float32BufferAttribute(b.uv, 2));
       g.setAttribute("color", new THREE.Float32BufferAttribute(b.color, 3));
+      g.setAttribute("aFoot", new THREE.Float32BufferAttribute(b.foot, 1));
       g.setIndex(b.index);
       const material = materials(key);
       const mesh = new THREE.Mesh(g, material);

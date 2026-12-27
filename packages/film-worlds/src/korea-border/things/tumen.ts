@@ -48,7 +48,6 @@ export const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** River cross-section: gravel bed at |z| < 7, banks rising to y = 0 at |z| = 15. */
 export function riverY(x: number, z: number) {
   const d = Math.abs(z);
   const bed = -1.18 + 0.07 * Math.sin(x * 0.11 + z * 0.4) + 0.05 * Math.sin(x * 0.27 - z * 0.9 + 1.3);
@@ -57,7 +56,6 @@ export function riverY(x: number, z: number) {
   return bed * (1 - t * t * (3 - 2 * t));
 }
 
-/** North bank: rises to a village plateau (~1.85 m) then bare hills to the horizon. */
 export function northY(x: number, z: number) {
   const s = smooth(-40, -15, z);
   const rise = 1 - s;
@@ -71,7 +69,6 @@ export function northY(x: number, z: number) {
   return y;
 }
 
-/** South bank: flat farmland, a low rise far behind the road. */
 export function southY(x: number, z: number) {
   const t = smooth(84, 120, z);
   return t * (9 + 4 * Math.sin(x * 0.03 + 0.5) + 2 * Math.sin(x * 0.08));
@@ -105,7 +102,6 @@ export function heightfield(x0: number, x1: number, z0: number, z1: number, nx: 
   return g;
 }
 
-/** Dirt track ribbon that follows the ground. */
 export function pathRibbon(k: Kit, mat: string, pts: readonly (readonly [number, number])[], width: number, yAt: (x: number, z: number) => number, lift = 0.03) {
   const pos: number[] = [];
   const uv: number[] = [];
@@ -141,7 +137,6 @@ export function pathRibbon(k: Kit, mat: string, pts: readonly (readonly [number,
   k.geo(mat, g);
 }
 
-/** One corn plant: 4-sided stalk, 8 arching leaves (2 segments each), tassel. About 84 triangles. */
 export function cornGeometry(h: number, seed: number) {
   const rnd = mulberry32(seed);
   const pos: number[] = [];
@@ -219,7 +214,6 @@ export function cornPlant(k: Kit, h: number, seed: number) {
   k.geo("field#6b7a45", cornGeometry(h, seed));
 }
 
-/** Shallow gravel bar with boulders and driftwood. */
 export function gravelBar(k: Kit, x: number, z: number, len: number, wid: number, top: number, seed: number) {
   const rnd = mulberry32(seed);
   const bed = riverY(x, z);
@@ -251,7 +245,6 @@ export function reedPatch(k: Kit, x: number, z: number, w: number, d: number, co
   k.at(0, y, 0, 0, () => reeds(k, x, z, 0, w, d, count, seed));
 }
 
-/** Low-poly conifer for the bare hills. */
 export function conifer(k: Kit, x: number, y: number, z: number, h: number, seed: number) {
   const rnd = mulberry32(seed);
   const mat = rnd() < 0.5 ? "field#2f3a2a" : "field#3a4430";
@@ -288,7 +281,6 @@ export interface HouseOptions {
   seed?: number;
 }
 
-/** A low, weathered North Korean village house facing +z (the river). */
 export function nkHouse(k: Kit, x: number, y: number, z: number, ry: number, o: HouseOptions = {}) {
   const w = o.w ?? 8.5;
   const d = o.d ?? 5.2;
@@ -362,7 +354,6 @@ export function woodStack(k: Kit, x: number, y: number, z: number, ry: number, w
   });
 }
 
-/** Chinese border guard booth with roof sign, windows and eave light. */
 export function chinaBooth(k: Kit, x: number, z: number, ry = 0) {
   k.at(x, 0, z, ry, () => {
     k.box("concrete#8f8a80", 3.6, 0.16, 3.0, 0, 0, 0, { bevel: 0.02 });
@@ -416,7 +407,6 @@ export function sloganBoard(k: Kit, x: number, y: number, z: number, ry: number,
   });
 }
 
-/** A line of utility poles along x with sagging wires. */
 export function poleLine(k: Kit, xs: readonly number[], z: number, height = 9) {
   for (const x of xs) utilityPole(k, x, z, Math.PI / 2, { height });
   for (let i = 0; i + 1 < xs.length; i++) {
@@ -428,7 +418,6 @@ export function poleLine(k: Kit, xs: readonly number[], z: number, height = 9) {
   }
 }
 
-/** One leaf of a chain-link gate, hinged at (x, z) and extending along local +x. */
 export function gateLeaf(k: Kit, x: number, z: number, ry: number, w: number, h: number) {
   k.at(x, 0, z, ry, () => {
     k.box("steel#7d8588", w, 0.06, 0.06, w / 2, 0.08, 0, { bevel: 0.008 });
@@ -440,7 +429,6 @@ export function gateLeaf(k: Kit, x: number, z: number, ry: number, w: number, h:
   });
 }
 
-/** Cut concertina and dangling wire at the hole in the north fence. */
 export function cutFenceGap(k: Kit, x0: number, x1: number, z: number) {
   const mid = (x0 + x1) / 2;
   const lean = (x: number, rz: number) => k.with(new THREE.Matrix4().makeRotationZ(rz).setPosition(x, 0, z), () => k.cyl("timber#5b4a3a", 0.055, 2.3, 0, 0, 0, { sides: 8, bevel: 0.004 }));
@@ -458,7 +446,7 @@ export function cutFenceGap(k: Kit, x0: number, x1: number, z: number) {
   k.with(new THREE.Matrix4().makeRotationZ(0.9).setPosition(mid, 0.9, z + 0.2), () => k.cyl("steel#8a9093", 0.004, 1.4, 0, -0.7, 0, { sides: 4 }));
 }
 
-const WATER_VERT = /* glsl */ `
+const WATER_VERT =  `
 varying vec3 vWorld;
 #include <common>
 #include <fog_pars_vertex>
@@ -470,7 +458,7 @@ void main() {
   #include <fog_vertex>
 }`;
 
-const WATER_FRAG = /* glsl */ `
+const WATER_FRAG =  `
 uniform float uTime;
 uniform vec3 uSunDir, uSunColor, uSkyHorizon, uSkyZenith, uShallow, uDeep, uFoam;
 varying vec3 vWorld;
@@ -535,7 +523,6 @@ export interface WaterLook {
   foam: string;
 }
 
-/** Flowing river surface: fresnel sky reflection, sun glint, foam streaks, fog. */
 export function createTumenWater(look: WaterLook): TumenWater {
   const geo = new THREE.PlaneGeometry(340, 23.6, 1, 1);
   geo.rotateX(-Math.PI / 2);
@@ -559,7 +546,6 @@ export function createTumenWater(look: WaterLook): TumenWater {
   return { mesh, update: (t) => void (uniforms.uTime.value = t) };
 }
 
-/** Soft low mist cards drifting over the river and the village. */
 export function mistCards(tint = "#f2e6d8", strength = 1) {
   const group = new THREE.Group();
   group.name = "Mist";

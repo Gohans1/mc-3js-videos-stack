@@ -37,7 +37,6 @@ export const TUMEN_SPEC: AreaSpec = {
   name: "tumen",
   room: { min: [-170, 0, -180], max: [170, 60, 120] },
   eye: [0, 1.7, 30],
-  spacing: 22,
   near: 0.1,
   far: 7000,
   exposure: ATMOSPHERE.tumen.exposure,
@@ -83,7 +82,6 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   const stage = new Stage();
   const k = stage.kit;
 
-  // ---------- terrain: river channel, north bank, bare hills, south farmland ----------
   k.geo("mud#6b5b48", heightfield(-170, 170, -15, -7, 68, 4, riverY));
   k.geo("gravel#8f887a", heightfield(-170, 170, -7, 7, 68, 7, riverY));
   k.geo("sand#9a8e78", heightfield(-170, 170, 7, 15, 68, 4, riverY));
@@ -91,7 +89,6 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   k.geo("turf#8a8270", heightfield(-170, 170, -180, -78, 68, 26, northY));
   k.geo("field#5d6648", heightfield(-170, 170, 15, 120, 68, 22, southY));
 
-  // ---------- river: gravel bars, boulders, reeds ----------
   const bars: [number, number, number, number, number][] = [
     [-46, 1.2, 15, 3.6, -0.22],
     [-18, -2.2, 11, 2.8, -0.3],
@@ -122,7 +119,6 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   ];
   for (const [x, z, w, d, n, seed] of reedBeds) reedPatch(k, x, z, w, d, n, seed);
 
-  // ---------- Chinese side: border road, markings, shoulder ----------
   k.floor("asphalt#4a4a48", -170, 21, 170, 27, 0.02);
   k.floor("gravel#8a8274", -170, 20.3, 170, 21, 0.015);
   k.floor("gravel#8a8274", -170, 27, 170, 27.8, 0.015);
@@ -135,11 +131,9 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   for (const x of [-96, -52, -8, 36, 82, 128]) k.stain("stain_tyre", 16, 3.0, x, 24, 0.034);
   for (const [x, z] of [[-30, 23.2], [22, 25.6], [70, 23.4], [-78, 25.2]]) k.stain("stain_oil", 2.6, 2.6, x, z, 0.035);
 
-  // dirt track from the road through the gate and down the bank to the water
   k.floor("mud#6b5b47", -1.3, 15.4, 1.3, 21.2, 0.018);
   k.geo("mud#6b5b47", heightfield(-1.2, 1.2, 11.0, 15.4, 2, 6, (x, z) => riverY(x, z) + 0.035));
 
-  // ---------- fences: Chinese chain-link + concertina, gate, North Korean barbed wire with a cut gap ----------
   chainLinkFence(k, -160, 15.5, -2.5, 15.5, { height: 3.0, seed: 11 });
   chainLinkFence(k, 2.5, 15.5, 160, 15.5, { height: 3.0, seed: 12 });
   for (const s of [-1, 1]) {
@@ -152,7 +146,6 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   barbedWireFence(k, 7.9, -15.5, 160, -15.5, { height: 2.3, seed: 23 });
   cutFenceGap(k, 4.3, 7.9, -15.5);
 
-  // ---------- Chinese checkpoint: booth, boom gate, signs, flag, border marker, barriers ----------
   k.floor("concrete#8f8a80", -8.4, 17.0, -3.6, 20.9, 0.02);
   k.at(0, 0.02, 0, 0, () => chinaBooth(k, -6.0, 19.1, 0.05));
   boomGate(k, -2.9, 18.3, 0, 4.4);
@@ -166,11 +159,9 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   jerseyBarrier(k, -5.0, 17.2, -0.08);
   poleLine(k, [-157.2, -127.2, -97.2, -67.2, -37.2, -17.2, 17.2, 37.2, 67.2, 97.2, 127.2, 157.2], 20.3, 9);
 
-  // parked border patrol pickup on the road
   const pickup = await car("pickup", "#e9e9e4");
   stage.put(pickup, [19.5, 0.02, 25.5], Math.PI / 2 + 0.02);
 
-  // ---------- corn fields (Chinese side) ----------
   k.floor("mud#4a3f30", -56, 16.3, -13.5, 20.7, 0.012);
   k.floor("mud#4a3f30", 7.5, 16.3, 56, 20.7, 0.012);
   k.floor("mud#4a3f30", -40, 28.6, -13.5, 31.6, 0.012);
@@ -179,11 +170,9 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   cornField(stage, 7.5, 56, 16.3, 20.7, 0.62, 0.34, 52);
   cornField(stage, -40, -13.5, 28.6, 31.6, 0.6, 0.34, 53);
   cornField(stage, 7.5, 40, 28.6, 31.6, 0.6, 0.34, 54);
-  // farm track between the corn plots, kept clear for the village view from the road
   k.floor("mud#6b5b47", -12.8, 28.2, -8.2, 36.2, 0.014);
   k.floor("mud#6b5b47", -12.8, 15.9, -8.2, 20.9, 0.014);
 
-  // ---------- North Korean side: paths, village, guard posts, propaganda ----------
   const bankY = (x: number, z: number) => (z > -15 ? riverY(x, z) : northY(x, z));
   pathRibbon(k, "mud#6b5b47", [[5.8, -11.0], [6.0, -13.5], [6.1, -15.5], [5.6, -19], [4.2, -24], [2.6, -30], [1.2, -36], [0.6, -41]], 1.7, bankY, 0.035);
   pathRibbon(k, "mud#6b5b47", [[-48, -41.5], [-36, -41], [-24, -41], [-12, -41.5], [0.6, -41], [10, -41.5], [22, -42], [34, -42.5]], 2.2, northY, 0.035);
@@ -225,7 +214,6 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
     woodStack(k, wx, northY(wx, wz), wz, ry + 0.2, 1.5, 4);
   }
 
-  // propaganda boards along the village street, facing the river
   for (const [x, z, ry, print, w, h, postH] of [
     [7.5, -39.2, 0.05, PRINT_TUMEN_SLOGAN, 5.2, 1.0, 1.3],
     [-27, -39.3, -0.06, "print_propaganda2", 5.0, 0.8, 1.25],
@@ -233,7 +221,6 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   ] as const)
     sloganBoard(k, x, northY(x, z), z, ry, print, w, h, postH);
 
-  // concrete guard tower with red star, wooden watchtower, guard hut, KPA flag
   const towerY = northY(-28, -25.75) - 0.05;
   k.at(0, towerY, 0, 0, () => guardTower(k, -28, -27, 0.08, { height: 7.5, star: true, light: false }));
   const woodY = northY(24, -28.75) - 0.05;
@@ -241,12 +228,10 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   guardHut(k, -21.5, northY(-21.5, -29.0) - 0.05, -30.5, 0.15);
   const flagY = northY(-24.5, -29.5) - 0.1;
   k.at(0, flagY, 0, 0, () => flagpole(k, -24.5, -29.5, 7, "print_kpa_flag", 0.1));
-  // sandbags around the concrete tower base, on the ground at their own z
   const bagY = northY(-28, -25.2) - 0.02;
   for (let i = 0; i < 5; i++) k.box("sandbag#9b8c6d", 0.55, 0.2, 0.36, -28 - 1.4 + i * 0.56, bagY, -25.2, { bevel: 0.06 });
   for (let i = 0; i < 4; i++) k.box("sandbag#9b8c6d", 0.55, 0.2, 0.36, -28 - 1.1 + i * 0.56, bagY + 0.2, -25.2, { bevel: 0.06 });
 
-  // ---------- trees on the bare hills and the far south rise ----------
   const rnd = mulberry32(404);
   for (const [cx, cz, n] of [[-112, -122, 20], [-34, -142, 20], [58, -128, 18], [128, -112, 16]] as const) {
     for (let i = 0; i < n; i++) {
@@ -264,7 +249,6 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   }
   for (const [x, z, h] of [[-62, -72, 8], [-58, -76, 10], [44, -74, 9], [48, -70, 7], [-70, -52, 8], [56, -50, 8], [-88, -40, 9], [92, -38, 8]] as const) conifer(k, x, northY(x, z), z, h, 3000 + x);
 
-  // ---------- water, mist: follow the hour the area is built for ----------
   const hour = opts.daylight && ATMOSPHERE.tumen.outside[opts.daylight] ? opts.daylight : "day";
   const sun = ATMOSPHERE.tumen.outside[hour]?.sun;
   const look = WATER_LOOK[hour];
@@ -273,32 +257,17 @@ export async function tumen(renderer: THREE.WebGLRenderer, opts: BuildOptions = 
   stage.tick(water.update);
   stage.add(mistCards(look.mist, hour === "night" ? 0.45 : 1));
 
-  const area = await stage.finish(renderer, TUMEN_SPEC, { ...opts, baked: false });
-  // light.ts zeroes IBL diffuse on every MeshStandardMaterial because it expects a baked lightmap; this area is built with baked:false, so put the IBL back after lightArea() has run.
-  stage.tick(() => {
-    area.group.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      for (const m of [o.material].flat()) {
-        const ibl = (m as THREE.MeshStandardMaterial).userData?.iblDiffuse as { value: number } | undefined;
-        if (ibl && ibl.value !== 1) ibl.value = 1;
-      }
-    });
-  });
-  return area;
+  return stage.finish(renderer, TUMEN_SPEC, opts);
 }
 
 const villageY = (x: number, z: number) => northY(x, z);
 
 export const TUMEN_EXTRAS: readonly Extra[] = [
-  // PLA border guards at the Chinese checkpoint
   { role: "plaSoldier", at: [-2.6, 0.0, 20.2], yaw: 0.15, act: "stand" },
   { role: "plaSoldierTwo", at: [-2.0, 0.0, 19.8], yaw: Math.PI - 0.3, act: "stand" },
-  // North Korean villagers on the village street
   { role: "northVillager", at: [-8.6, villageY(-8.6, -40.4), -40.4], yaw: 0.5, act: "stand" },
   { role: "northVillagerTwo", at: [-7.1, villageY(-7.1, -41.1), -41.1], yaw: -0.45, act: "talk" },
-  // defectors crouching in the reeds on the north bank
   { role: "defector", at: [4.2, riverY(4.2, -12.2), -12.2], yaw: 0.25, act: "kneel" },
   { role: "defectorTwo", at: [8.4, riverY(8.4, -12.3), -12.3], yaw: -0.2, act: "kneel" },
-  // farmer at the edge of the corn field
   { role: "chineseFarmer", at: [6.9, 0.012, 19.2], yaw: 1.5, act: "stand" },
 ];

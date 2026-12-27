@@ -149,12 +149,10 @@ export function woodenWatchtower(k: Kit, x: number, z: number, ry = 0, opts: { h
   k.at(x, 0, z, ry, () => {
     const wood = "timber#5b4a3a";
     const plank = "timber#7a6448";
-    // four round posts, slightly splayed, on concrete footings
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       k.box("concrete#8f8b82", 0.5, 0.3, 0.5, sx * 1.25, 0, sz * 1.25, { bevel: 0.02 });
       k.cyl(wood, 0.13, h + 0.15, sx * 1.25, 0.3, sz * 1.25, { r2: 0.1, sides: 8 });
     }
-    // cross braces on all four sides
     for (const s of [-1, 1]) {
       for (const y of [h * 0.32, h * 0.62]) {
         k.box(wood, 2.6, 0.1, 0.1, 0, y, s * 1.25, { bevel: 0.01 });
@@ -165,10 +163,8 @@ export function woodenWatchtower(k: Kit, x: number, z: number, ry = 0, opts: { h
       k.box(wood, 0.09, 0.09, 3.1, s * 1.25, h * 0.32, 0, { bevel: 0.01, rx: 0.62 });
       k.box(wood, 0.09, 0.09, 3.1, s * 1.25, h * 0.32, 0, { bevel: 0.01, rx: -0.62 });
     }
-    // plank deck and joists
     k.box(wood, 3.3, 0.14, 3.3, 0, h, 0, { bevel: 0.02 });
     for (let i = -3; i <= 3; i++) k.box(plank, 0.42, 0.05, 3.2, i * 0.46, h + 0.14, 0, { bevel: 0.01 });
-    // plank railing on three sides, open towards the ladder (+z)
     for (const s of [-1, 1]) {
       k.box(plank, 0.06, 1.0, 3.2, s * 1.6, h + 0.19, 0, { bevel: 0.01 });
       k.box(wood, 0.09, 0.09, 3.3, s * 1.6, h + 1.2, 0, { bevel: 0.01 });
@@ -177,13 +173,10 @@ export function woodenWatchtower(k: Kit, x: number, z: number, ry = 0, opts: { h
     k.box(plank, 3.2, 1.0, 0.06, 0, h + 0.19, -1.6, { bevel: 0.01 });
     k.box(wood, 3.3, 0.09, 0.09, 0, h + 1.2, -1.6, { bevel: 0.01 });
     k.box(wood, 3.3, 0.09, 0.09, 0, h + 0.72, -1.6, { bevel: 0.01 });
-    // corner posts up to the roof
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(wood, 0.11, 2.3, 0.11, sx * 1.55, h + 0.19, sz * 1.55, { bevel: 0.01 });
-    // pitched corrugated tin roof
     k.box("corrugated#8a8f92", 3.9, 0.06, 2.1, 0, h + 2.55, 0.95, { bevel: 0.01, rx: 0.42 });
     k.box("corrugated#8a8f92", 3.9, 0.06, 2.1, 0, h + 2.55, -0.95, { bevel: 0.01, rx: -0.42 });
     k.box(wood, 3.9, 0.1, 0.1, 0, h + 3.0, 0, { bevel: 0.01 });
-    // wooden ladder up the +z face
     for (const s of [-1, 1]) k.box(wood, 0.07, h + 0.4, 0.07, s * 0.28, 0, 1.72, { bevel: 0.01, rx: -0.12 });
     for (let y = 0.4; y < h; y += 0.36) k.box(plank, 0.62, 0.05, 0.06, 0, y, 1.72 - (y / h) * 0.42, { bevel: 0.008 });
   });

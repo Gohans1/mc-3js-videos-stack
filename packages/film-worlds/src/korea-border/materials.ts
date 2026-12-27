@@ -22,67 +22,70 @@ interface Surface {
   hex?: boolean;
   turned?: boolean;
   mown?: number;
-  tiled?: number;
+  rust?: number;
+  dust?: number;
+  blotches?: boolean;
   grey?: number;
   contrast?: number;
   side?: THREE.Side;
-  sheen?: number;
 }
 
 const srgb = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const PLASTIC = "Plastic013A/Plastic013A_NormalGL.jpg";
 const SMUDGE = { rough: "Fingerprints008/Fingerprints008_Roughness.jpg", meanRough: 71 / 255, smudge: 0.3 };
 
+const scan = (id: string) => ({ colour: `${id}/${id}_diff_1k.jpg`, normal: `${id}/${id}_nor_gl_1k.jpg`, rough: `${id}/${id}_arm_1k.jpg`, meanRough: 205 / 255 });
+
 const SURFACES: Record<string, Surface> = {
-  paint: { normal: PLASTIC, ...SMUDGE, tile: 0.55, roughness: 0.42, normalScale: 0.25, wear: 0.45 },
+  paint: { normal: PLASTIC, ...SMUDGE, tile: 0.55, roughness: 0.55, normalScale: 0.35, wear: 0.9, rust: 0.55, dust: 0.6 },
   gloss: { ...SMUDGE, tile: 0.9, roughness: 0.2, wear: 0.3 },
-  airframe: { ...SMUDGE, tile: 0.9, roughness: 0.24, wear: 0.3 },
   plastic: { normal: PLASTIC, ...SMUDGE, tile: 0.3, roughness: 0.5, normalScale: 0.5, wear: 0.35 },
-  laminate: { normal: PLASTIC, ...SMUDGE, tile: 0.7, roughness: 0.38, normalScale: 0.15, wear: 0.3 },
-  wall: { normal: PLASTIC, tile: 0.6, roughness: 0.82, normalScale: 0.6, wear: 0.5 },
-  steel: { normal: "Metal009/Metal009_NormalGL.jpg", rough: "Metal009/Metal009_Roughness.jpg", meanRough: 120 / 255, tile: 0.6, roughness: 0.34, metalness: 1, normalScale: 0.7, wear: 0.6 },
+  steel: { normal: "Metal009/Metal009_NormalGL.jpg", rough: "Metal009/Metal009_Roughness.jpg", meanRough: 120 / 255, tile: 0.6, roughness: 0.5, metalness: 0.75, normalScale: 0.7, wear: 0.9, rust: 0.8, dust: 0.4 },
   alu: { rough: "Metal012/Metal012_Roughness.jpg", meanRough: 22 / 255, tile: 0.8, roughness: 0.36, metalness: 1, wear: 0.3, smudge: 0.25 },
-  chrome: { ...SMUDGE, tile: 0.6, roughness: 0.1, metalness: 1, wear: 0.2 },
   rubber: { normal: PLASTIC, ...SMUDGE, tile: 0.4, roughness: 0.72, normalScale: 0.6, wear: 0.7 },
   mat: { normal: "Rubber004/Rubber004_NormalGL.jpg", rough: "Rubber004/Rubber004_Roughness.jpg", meanRough: 151 / 255, tile: 0.75, roughness: 0.75, wear: 0.8 },
-  tread: { normal: "DiamondPlate008C/DiamondPlate008C_NormalGL.jpg", rough: "DiamondPlate008C/DiamondPlate008C_Roughness.jpg", meanRough: 119 / 255, tile: 0.6, roughness: 0.45, metalness: 0.9, normalScale: 1.4, wear: 0.8 },
   wood: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.83, roughness: 0.42, normalScale: 0.5, wear: 0.25, grey: 0.45, contrast: 0.75 },
   timber: { colour: "plywood/plywood_diff_1k.jpg", normal: "plywood/plywood_nor_gl_1k.jpg", mean: 0.137, tile: 0.5, turned: true, roughness: 0.85, normalScale: 1.2, wear: 0.9, grey: 0.75, contrast: 0.85 },
   concrete: { colour: "concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg", normal: "concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg", rough: "concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg", mean: srgb(86 / 255), meanRough: 138 / 255, tile: 3, roughness: 0.55, wear: 1, hex: true, grey: 0.6 },
-  slab: { colour: "hangar_concrete_floor/hangar_concrete_floor_diff_2k.jpg", normal: "hangar_concrete_floor/hangar_concrete_floor_nor_gl_2k.jpg", rough: "hangar_concrete_floor/hangar_concrete_floor_arm_2k.jpg", mean: srgb(48 / 255), meanRough: 197 / 255, tile: 2.6, roughness: 0.8, wear: 1, hex: true, grey: 0.7 },
+  slab: { ...scan("cracked_concrete"), mean: 0.1509, tile: 2, roughness: 0.88, wear: 1, hex: true, grey: 0.3, dust: 0.5, normalScale: 1.2 },
   block: { colour: "concrete_wall_008/concrete_wall_008_diff_2k.jpg", normal: "concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg", rough: "concrete_wall_008/concrete_wall_008_arm_2k.jpg", mean: srgb(131 / 255), meanRough: 188 / 255, tile: 2.71, roughness: 0.85, wear: 0.8, grey: 0.7 },
-  asphalt: { colour: "asphalt_pit_lane/asphalt_pit_lane_diff_1k.jpg", normal: "asphalt_pit_lane/asphalt_pit_lane_nor_gl_1k.jpg", mean: 0.0483, tile: 2, roughness: 0.86, wear: 0.9, hex: true, grey: 1 },
+  asphalt: { ...scan("road_damaged"), mean: 0.0452, tile: 2.2, roughness: 0.9, wear: 0.9, hex: true, grey: 0.6, dust: 0.75, normalScale: 1.2 },
   grass: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 1.4, roughness: 0.95, wear: 1, hex: true, grey: 0.4, contrast: 0.7 },
   mown: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 1.4, roughness: 0.95, wear: 1, hex: true, grey: 0.4, contrast: 0.7, mown: 8.5 },
   turf: { colour: "aerial_grass_rock/aerial_grass_rock_diff_2k.jpg", normal: "aerial_grass_rock/aerial_grass_rock_nor_gl_2k.jpg", rough: "aerial_grass_rock/aerial_grass_rock_arm_2k.jpg", mean: 0.127, meanRough: 206 / 255, tile: 15, roughness: 0.92, wear: 1, hex: true, normalScale: 1.4 },
   gravel: { colour: "gravel_ground_01/gravel_ground_01_diff_2k.jpg", normal: "gravel_ground_01/gravel_ground_01_nor_gl_2k.jpg", rough: "gravel_ground_01/gravel_ground_01_arm_2k.jpg", mean: 0.2475, meanRough: 222 / 255, tile: 3, roughness: 0.92, wear: 0.8, hex: true },
   roof: { colour: "grey_roof_01/grey_roof_01_diff_2k.jpg", normal: "grey_roof_01/grey_roof_01_nor_gl_2k.jpg", rough: "grey_roof_01/grey_roof_01_arm_2k.jpg", mean: 0.107, meanRough: 218 / 255, tile: 5.5, roughness: 0.88, wear: 0.8, normalScale: 1.3 },
   brick: { colour: "red_brick_03/red_brick_03_diff_2k.jpg", normal: "red_brick_03/red_brick_03_nor_gl_2k.jpg", rough: "red_brick_03/red_brick_03_arm_2k.jpg", mean: 0.112, meanRough: 136 / 255, tile: 1, roughness: 0.85, wear: 0.7, grey: 0.55 },
-  terrazzo: { colour: "Terrazzo013/Terrazzo013_Color.jpg", rough: "Terrazzo013/Terrazzo013_Roughness.jpg", mean: srgb(204 / 255), meanRough: 57 / 255, tile: 0.45, roughness: 0.2, wear: 0.5, hex: true, grey: 0.7, contrast: 0.4 },
-  carpet: { colour: "Carpet016/Carpet016_Color.jpg", normal: "Carpet016/Carpet016_NormalGL.jpg", mean: srgb(174 / 255), tile: 1.1, roughness: 0.95, normalScale: 1.2, wear: 0.7, hex: true, grey: 1, contrast: 1.6 },
-  carpetTile: { colour: "Carpet016/Carpet016_Color.jpg", normal: "Carpet016/Carpet016_NormalGL.jpg", mean: srgb(174 / 255), tile: 1.1, roughness: 0.95, normalScale: 1.2, wear: 0.7, hex: true, grey: 1, contrast: 1.6, tiled: 0.16 },
-  carpetStreak: { colour: "Carpet016/Carpet016_Color.jpg", normal: "Carpet016/Carpet016_NormalGL.jpg", mean: srgb(174 / 255), tile: 1.1, roughness: 0.95, normalScale: 1.2, wear: 0.7, hex: true, grey: 1, contrast: 1.6, tiled: 0.55 },
   fabric: { colour: "Fabric026/Fabric026_Color.jpg", normal: "Fabric026/Fabric026_NormalGL.jpg", mean: srgb(74 / 255), tile: 0.16, roughness: 0.9, wear: 0.3, grey: 1, contrast: 0.7 },
-  leather: { normal: "leather_white/leather_white_nor_gl_2k.jpg", rough: "leather_white/leather_white_arm_2k.jpg", meanRough: 157 / 255, tile: 0.3, roughness: 0.52, normalScale: 1.3, wear: 0.35 },
-  corrugated: { colour: "corrugated_iron_02/corrugated_iron_02_diff_2k.jpg", normal: "corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg", mean: srgb(88 / 255), tile: 2.7, roughness: 0.55, wear: 0.5, grey: 0.8 },
-  dirt: { colour: "aerial_grass_rock/aerial_grass_rock_diff_2k.jpg", normal: "aerial_grass_rock/aerial_grass_rock_nor_gl_2k.jpg", rough: "aerial_grass_rock/aerial_grass_rock_arm_2k.jpg", mean: 0.127, meanRough: 206 / 255, tile: 5, roughness: 0.94, wear: 1, hex: true, normalScale: 1.5, grey: 0.55, contrast: 1.1 },
-  mud: { colour: "aerial_grass_rock/aerial_grass_rock_diff_2k.jpg", normal: "aerial_grass_rock/aerial_grass_rock_nor_gl_2k.jpg", rough: "aerial_grass_rock/aerial_grass_rock_arm_2k.jpg", mean: 0.127, meanRough: 206 / 255, tile: 3.5, roughness: 0.82, wear: 1, hex: true, normalScale: 1.8, grey: 0.35, contrast: 1.2 },
+  corrugated: { colour: "corrugated_iron_02/corrugated_iron_02_diff_2k.jpg", normal: "corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg", mean: srgb(88 / 255), tile: 2.7, roughness: 0.6, wear: 0.9, grey: 0.5, rust: 0.5, dust: 0.5 },
+  dirt: { ...scan("dirt_aerial_02"), mean: 0.1255, tile: 9, roughness: 0.95, wear: 0.6, hex: true, normalScale: 1.4 },
   field: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 2.2, roughness: 0.95, wear: 1, hex: true, grey: 0.35, contrast: 0.9 },
   reed: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 1.1, roughness: 0.92, wear: 1, hex: true, grey: 0.25, contrast: 1.1 },
   sand: { colour: "gravel_ground_01/gravel_ground_01_diff_2k.jpg", normal: "gravel_ground_01/gravel_ground_01_nor_gl_2k.jpg", rough: "gravel_ground_01/gravel_ground_01_arm_2k.jpg", mean: 0.2475, meanRough: 222 / 255, tile: 2.2, roughness: 0.9, wear: 0.8, hex: true, grey: 0.45, contrast: 0.9 },
-  rust: { colour: "corrugated_iron_02/corrugated_iron_02_diff_2k.jpg", normal: "corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg", mean: srgb(88 / 255), tile: 1.4, roughness: 0.78, wear: 0.9, grey: 0.35, contrast: 1.2 },
-  plaster: { colour: "concrete_wall_008/concrete_wall_008_diff_2k.jpg", normal: "concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg", rough: "concrete_wall_008/concrete_wall_008_arm_2k.jpg", mean: srgb(131 / 255), meanRough: 188 / 255, tile: 2.2, roughness: 0.9, wear: 0.8, grey: 0.55, contrast: 0.9 },
-  whitewash: { colour: "concrete_wall_008/concrete_wall_008_diff_2k.jpg", normal: "concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg", rough: "concrete_wall_008/concrete_wall_008_arm_2k.jpg", mean: srgb(131 / 255), meanRough: 188 / 255, tile: 2.5, roughness: 0.88, wear: 0.7, grey: 0.25, contrast: 0.5 },
-  roofTile: { colour: "grey_roof_01/grey_roof_01_diff_2k.jpg", normal: "grey_roof_01/grey_roof_01_nor_gl_2k.jpg", rough: "grey_roof_01/grey_roof_01_arm_2k.jpg", mean: 0.107, meanRough: 218 / 255, tile: 1.4, roughness: 0.86, wear: 0.8, normalScale: 1.5, grey: 0.55, contrast: 1.1 },
-  sandbag: { colour: "Fabric026/Fabric026_Color.jpg", normal: "Fabric026/Fabric026_NormalGL.jpg", mean: srgb(74 / 255), tile: 0.32, roughness: 0.96, wear: 0.7, grey: 0.55, contrast: 0.8 },
-  camo: { colour: "Fabric026/Fabric026_Color.jpg", normal: "Fabric026/Fabric026_NormalGL.jpg", mean: srgb(74 / 255), tile: 0.22, roughness: 0.92, wear: 0.5, grey: 0.65, contrast: 0.7 },
-  bark: { colour: "plywood/plywood_diff_1k.jpg", normal: "plywood/plywood_nor_gl_1k.jpg", mean: 0.137, tile: 0.7, roughness: 0.92, wear: 0.9, grey: 0.55, contrast: 1.1 },
+  rust: { ...scan("rusty_metal_02"), mean: 0.3043, tile: 1, roughness: 0.86, wear: 0.9, grey: 0.3, contrast: 0.8, dust: 0.3 },
+  tin: { ...scan("rusty_corrugated_iron"), mean: 0.085, tile: 2, roughness: 0.86, wear: 0.8, grey: 0.45, contrast: 0.7, normalScale: 1.2, dust: 0.3 },
+  aged: { ...scan("concrete_wall_003"), mean: 0.5174, tile: 3, roughness: 0.93, wear: 1, grey: 0.35, dust: 0.5, normalScale: 1.4 },
+  tiles: { ...scan("rectangular_facade_tiles"), mean: 0.0929, tile: 2, roughness: 0.5, wear: 0.9, dust: 0.35 },
+  plaster: { ...scan("painted_plaster_wall"), mean: 0.3732, tile: 2, roughness: 0.9, wear: 1, grey: 0.3, dust: 0.5, normalScale: 1.4 },
+  whitewash: { ...scan("white_rough_plaster"), mean: 0.482, tile: 1.7, roughness: 0.92, wear: 1, contrast: 1.15, dust: 0.5, normalScale: 1.3 },
+  roofTile: { ...scan("grey_roof_tiles_02"), mean: 0.1972, tile: 1.5, roughness: 0.88, wear: 1, normalScale: 1.6, grey: 0.5, dust: 0.35 },
+  sandbag: { ...scan("hessian_230"), mean: 0.2089, tile: 0.27, roughness: 0.97, wear: 1, grey: 0.7, dust: 0.7, normalScale: 1.6 },
+  camo: { colour: "Fabric026/Fabric026_Color.jpg", normal: "Fabric026/Fabric026_NormalGL.jpg", mean: srgb(74 / 255), tile: 0.22, roughness: 0.92, wear: 0.5, grey: 1, contrast: 0.7 },
+  bark: { ...scan("bark_brown_02"), mean: 0.1032, tile: 1, roughness: 0.94, wear: 0.6, normalScale: 1.4 },
+  forest: { ...scan("forest_ground_04"), mean: 0.102, tile: 3.15, roughness: 0.95, wear: 1, hex: true, normalScale: 1.4 },
+  mud: { ...scan("brown_mud_03"), mean: 0.0684, tile: 1.3, roughness: 0.85, wear: 1, hex: true, normalScale: 1.6 },
+  gravelRoad: { ...scan("gravel_road"), mean: 0.1137, tile: 2, roughness: 0.92, wear: 0.9, hex: true, normalScale: 1.4 },
+  leaves: { ...scan("dry_decay_leaves"), mean: 0.0939, tile: 2, roughness: 0.95, wear: 1, hex: true, normalScale: 1.3 },
+  camoWall: { ...scan("painted_plaster_wall"), mean: 0.3732, tile: 2, roughness: 0.94, wear: 1, grey: 0.5, contrast: 1.2, blotches: true, dust: 0.4, normalScale: 1.6 },
+  peeling: { ...scan("red_plaster_weathered"), mean: 0.1678, tile: 2, roughness: 0.92, wear: 1, grey: 0.5, dust: 0.4, normalScale: 1.4 },
+  pebbles: { ...scan("ganges_river_pebbles"), mean: 0.1984, tile: 2.16, roughness: 0.85, wear: 0.5, hex: true, normalScale: 1.4 },
 };
 
 export const LAMP_DRAWN = 5;
 
 const WEAR_NOISE = `
-varying vec3 vWearPos;
+varying vec4 vWear;
+uniform vec2 uGrime;
 uniform float uWear;
 uniform float uSmudge;
 float wearHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -93,27 +96,52 @@ float wearNoise(vec3 x) {
 }
 float wearAt(vec3 p) { return wearNoise(p * 0.7) * 0.6 + wearNoise(p * 3.1) * 0.4; }`;
 
-function applyWear(material: THREE.MeshStandardMaterial, wear: number, smudge: number) {
+function applyWear(material: THREE.MeshStandardMaterial, { wear = 0, smudge = 1, rust = 0, dust = 0, blotches = false }: Surface) {
   addMaterialHook(material, {
-    id: "airport-wear",
-    key: `airport-wear-${material.userData.plainRoughness}`,
-    uniforms: { uWear: { value: wear }, uSmudge: { value: smudge } },
+    id: "korea-wear",
+    key: `korea-wear-${material.userData.plainRoughness}-${blotches}`,
+    uniforms: { uWear: { value: wear }, uSmudge: { value: smudge }, uGrime: { value: new THREE.Vector2(rust, dust) } },
     onBeforeCompile(shader) {
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vWearPos;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWearPos = position;");
+        .replace("#include <common>", "#include <common>\nattribute float aFoot;\nvarying vec4 vWear;")
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+vWear = vec4(position, aFoot);
+#ifdef USE_INSTANCING
+  vWear.xyz += vec3(instanceMatrix[3].x, 0.0, instanceMatrix[3].z);
+#endif`);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n#define PLAIN_ROUGHNESS ${material.userData.plainRoughness.toFixed(3)}\n${WEAR_NOISE}`)
         .replace("#include <color_fragment>", `#include <color_fragment>
+vec3 vWearPos = vWear.xyz;
+vec3 wearFace = normalize(cross(dFdx(vWearPos), dFdy(vWearPos)));
+float wearSize = length(fwidth(vWearPos));
 float wornHere = wearAt(vWearPos) - 0.5;
 float broadWear = wearNoise(vWearPos * 0.17) * 0.6 + wearNoise(vWearPos * 0.47 + 9.0) * 0.4 - 0.5;
-float upright = 1.0 - abs(normalize(cross(dFdx(vWearPos), dFdy(vWearPos))).y);
-float runs = smoothstep(0.55, 0.95, wearNoise(vec3(vWearPos.x * 5.0, vWearPos.y * 0.35, vWearPos.z * 5.0)));
-float foot = smoothstep(0.42, 0.0, vWearPos.y + wornHere * 0.35) * step(-0.05, vWearPos.y);
-diffuseColor.rgb *= 1.0 + uWear * (wornHere * 0.3 + broadWear * 0.24);
-diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.71, 0.66), uWear * upright * clamp(foot * 0.75 + runs * 0.16, 0.0, 1.0));`)
+float upright = 1.0 - abs(wearFace.y);
+float runs = smoothstep(0.5, 0.9, wearNoise(vec3(vWearPos.x * 5.0, vWearPos.y * 0.35, vWearPos.z * 5.0)));
+float foot = smoothstep(0.55, 0.0, vWear.w + wornHere * 0.5) * step(-0.1, vWear.w);
+${blotches ? `{ float a = wearNoise(vWearPos * 1.25 + 3.0) * 0.7 + wearNoise(vWearPos * 2.7) * 0.3, b = wearNoise(vWearPos * 1.05 + 41.0) * 0.7 + wearNoise(vWearPos * 2.3 + 5.0) * 0.3;
+  vec3 raw = diffuseColor.rgb / max(vColor.rgb, vec3(0.02));
+  diffuseColor.rgb = mix(diffuseColor.rgb, raw * vec3(0.25, 0.195, 0.1), smoothstep(0.52, 0.56, a));
+  diffuseColor.rgb = mix(diffuseColor.rgb, raw * vec3(0.088, 0.062, 0.04), smoothstep(0.58, 0.61, b));
+  diffuseColor.rgb = mix(diffuseColor.rgb, raw * vec3(0.028, 0.034, 0.022), smoothstep(0.36, 0.33, b) * 0.9); }` : ""}
+diffuseColor.rgb *= 1.0 + uWear * (wornHere * 0.36 + broadWear * 0.4);
+diffuseColor.rgb *= mix(vec3(1.0), vec3(0.62, 0.55, 0.46), uWear * upright * clamp(foot * 0.85 + runs * 0.32, 0.0, 1.0));
+float chipped = 0.0;
+if (uGrime.x > 0.0) {
+  float grainy = mix(wearNoise(vWearPos * 34.0), 0.5, smoothstep(0.01, 0.05, wearSize));
+  float eaten = wearNoise(vWearPos * 7.0) * 0.45 + grainy * 0.3 + wearNoise(vWearPos * 1.3 + 17.0) * 0.45;
+  chipped = smoothstep(0.86 - uGrime.x * 0.24, 0.92 - uGrime.x * 0.24, eaten + foot * 0.12);
+  vec3 oxide = mix(vec3(0.058, 0.021, 0.009), vec3(0.19, 0.075, 0.026), grainy) * clamp(dot(vColor.rgb, vec3(0.33)) * 2.5 + 0.35, 0.2, 1.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, oxide, chipped * 0.92);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.5, 0.34), smoothstep(0.62, 0.8, eaten + runs * 0.14) * upright * uGrime.x * 0.7);
+}
+float dusty = uGrime.y * clamp(smoothstep(0.55, 0.95, abs(wearFace.y)) * (0.5 + wornHere) + smoothstep(1.3, 0.0, vWear.w + wornHere) * step(-0.1, vWear.w) * 0.55, 0.0, 0.85);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.155, 0.105) * clamp(dot(vColor.rgb, vec3(0.33)) * 2.0 + 0.45, 0.25, 1.0), dusty);`)
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-roughnessFactor = clamp(mix(PLAIN_ROUGHNESS, roughnessFactor, uSmudge) * (1.0 - uWear * (wornHere * 0.6 + broadWear * 0.7)) + uWear * upright * foot * 0.2, 0.04, 1.0);`);
+roughnessFactor = clamp(mix(PLAIN_ROUGHNESS, roughnessFactor, uSmudge) * (1.0 - uWear * (wornHere * 0.6 + broadWear * 0.7)) + uWear * upright * foot * 0.2, 0.04, 1.0);
+roughnessFactor = mix(roughnessFactor, 0.95, max(chipped, dusty));`)
+        .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - max(chipped, dusty);");
     },
   });
 }
@@ -141,11 +169,11 @@ export type MaterialSet = {
   dispose: () => void;
 };
 
-export async function loadMaterials(keys: Iterable<string>, mood: readonly [number, number, number] = WHITE, lampsOff = false): Promise<MaterialSet> {
+export async function loadMaterials(keys: Iterable<string>, mood: readonly [number, number, number] = WHITE): Promise<MaterialSet> {
   const made = new Map<string, THREE.Material>();
   await Promise.all(
     [...new Set(keys)].map(async (key) => {
-      made.set(key, await makeMaterial(key, lampsOff ? OFF : mood, lampsOff));
+      made.set(key, await makeMaterial(key, mood));
     }),
   );
   return {
@@ -172,7 +200,10 @@ async function makePrint(key: string): Promise<THREE.Material> {
     m.userData.lit = p.lit;
     return m;
   }
-  return new THREE.MeshStandardMaterial({ name: key, map, vertexColors: true, roughness: p.roughness ?? 0.5, transparent: Boolean(p.alpha), alphaTest: p.alpha ? 0.5 : 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const m = new THREE.MeshStandardMaterial({ name: key, map, vertexColors: true, roughness: p.roughness ?? 0.5, transparent: Boolean(p.alpha), alphaTest: p.alpha ? 0.5 : 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  m.userData.plainRoughness = p.roughness ?? 0.5;
+  if (!key.includes("flag")) applyWear(m, { tile: 1, roughness: 0.6, wear: 0.8, rust: 0.35, dust: 0.45 });
+  return m;
 }
 
 async function picture(file: string) {
@@ -352,70 +383,6 @@ function makeMesh() {
   return new THREE.MeshStandardMaterial({ name: "mesh", vertexColors: true, alphaMap, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.6 });
 }
 
-export const SKIN_ROUND = 1.9;
-const AIRFRAME = { s: 1.016, v: 0.95 } as const;
-
-function airframeNormals() {
-  const n = 1024;
-  const [du, dv] = [AIRFRAME.s / n, AIRFRAME.v / n];
-  const height = new Float32Array(n * n);
-  const near = (x: number, pitch: number) => Math.abs(x - Math.round(x / pitch) * pitch);
-  const [frame, stringer, inch] = [AIRFRAME.s / 2, AIRFRAME.v / 4, 0.0254];
-  const rivet = (d: number) => (d < 0.004 ? -0.00009 * Math.exp(-(((d - 0.0022) / 0.0008) ** 2)) : 0);
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const [s, v] = [i * du, j * dv];
-      const bay = Math.floor(s / frame) + 2 * Math.floor(v / stringer);
-      let h = 0.00028 * Math.sin((s / frame) * Math.PI) ** 2 * Math.sin((v / stringer) * Math.PI) ** 2 * (0.5 + ((bay * 37) % 11) / 11) * (bay % 3 ? 1 : -1);
-      h += rivet(Math.hypot(near(s, inch), near(v, stringer)));
-      h += rivet(Math.hypot(near(s, frame), near(v, inch * (AIRFRAME.v / 0.9652))));
-      height[j * n + i] = h;
-    }
-  const data = new Uint16Array(n * n * 4);
-  const half = THREE.DataUtils.toHalfFloat;
-  const one = half(1);
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const at = (x: number, y: number) => height[((y + n) % n) * n + ((x + n) % n)]!;
-      const [x, y] = [-(at(i + 1, j) - at(i - 1, j)) / (2 * du), -(at(i, j + 1) - at(i, j - 1)) / (2 * dv)];
-      const l = Math.hypot(x, y, 1);
-      data.set([half(x / l / 2 + 0.5), half(y / l / 2 + 0.5), half(1 / l / 2 + 0.5), one], (j * n + i) * 4);
-    }
-  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(1 / AIRFRAME.s, 1 / AIRFRAME.v);
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 8;
-  t.needsUpdate = true;
-  return t;
-}
-
-function applySkinDirt(material: THREE.MeshStandardMaterial) {
-  addMaterialHook(material, {
-    id: "airport-skin",
-    key: "airport-skin",
-    uniforms: {},
-    onBeforeCompile(shader) {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <normal_fragment_maps>",
-        `#include <normal_fragment_maps>
-{ vec2 sk = vNormalMapUv * vec2(${AIRFRAME.s}, ${(AIRFRAME.v / SKIN_ROUND).toFixed(4)});
-  float sheet = wearHash(vec3(floor(sk.x / 2.032), floor(sk.y / 0.5), 7.0)) - 0.5;
-  float under = smoothstep(1.7, 2.8, abs(sk.y));
-  float streak = wearNoise(vec3(sk.x * 0.5, sk.y * 30.0, 2.0)) * 0.6 + wearNoise(vec3(sk.x * 1.7, sk.y * 80.0, 5.0)) * 0.4;
-  float aft = smoothstep(5.0, 20.0, sk.x);
-  streak = mix(0.5, streak, 1.0 - smoothstep(0.35, 1.0, fwidth(sk.y) * 30.0));
-  diffuseColor.rgb *= 1.0 + sheet * 0.035;
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.80, 0.77, 0.72), under * (0.12 + 0.5 * aft) * smoothstep(0.25, 0.8, streak));
-  diffuseColor.rgb *= 1.0 - 0.03 * smoothstep(0.55, 0.9, streak);
-  roughnessFactor = clamp(roughnessFactor + sheet * 0.05 + under * streak * 0.25, 0.05, 1.0); }`,
-      );
-    },
-  });
-}
-
 function applyMowing(material: THREE.MeshStandardMaterial, width: number) {
   addMaterialHook(material, {
     id: "airport-mown",
@@ -438,32 +405,7 @@ function applyMowing(material: THREE.MeshStandardMaterial, width: number) {
   });
 }
 
-function applyCarpetTiles(material: THREE.MeshStandardMaterial, strength: number) {
-  addMaterialHook(material, {
-    id: "airport-tiled",
-    key: "airport-tiled",
-    uniforms: { uTiled: { value: strength } },
-    onBeforeCompile(shader) {
-      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uTiled;").replace(
-        "#include <roughnessmap_fragment>",
-        `#include <roughnessmap_fragment>
-{ vec2 q = vWearPos.xz / 0.5; vec2 id = floor(q); vec2 f = fract(q);
-  float own = wearHash(vec3(id, 2.0));
-  if (mod(id.x + id.y, 2.0) > 0.5) f = f.yx;
-  float fine = 1.0 - smoothstep(0.25, 0.8, fwidth(f.x * 34.0));
-  float wide = wearNoise(vec3(f.x * 7.0, f.y * 1.1, own * 91.0));
-  float yarn = wearNoise(vec3(f.x * 34.0, f.y * 2.4, own * 53.0));
-  float streak = smoothstep(0.28, 0.72, mix(wide, wide * 0.55 + yarn * 0.45, fine));
-  vec2 rim = min(f, 1.0 - f) * 0.5;
-  float seam = (1.0 - smoothstep(0.0, 0.0022, min(rim.x, rim.y))) * (1.0 - smoothstep(0.002, 0.008, fwidth(vWearPos.x) + fwidth(vWearPos.z)));
-  diffuseColor.rgb *= (1.0 + uTiled * ((streak - 0.5) * 1.5 + (own - 0.5) * 0.5)) * (1.0 - 0.35 * seam); }`,
-      );
-    },
-  });
-}
-
 const WHITE = [1, 1, 1] as const;
-const OFF = [0, 0, 0] as const;
 
 function lightLamp(m: THREE.MeshBasicMaterial, radiance: THREE.Color) {
   m.userData.radiance = radiance;
@@ -471,10 +413,10 @@ function lightLamp(m: THREE.MeshBasicMaterial, radiance: THREE.Color) {
   m.color.copy(radiance).multiplyScalar(Math.min(1, LAMP_DRAWN / Math.max(peak, 1e-6)));
 }
 
-async function makeMaterial(key: string, mood: readonly [number, number, number], lampsOff: boolean): Promise<THREE.Material> {
+async function makeMaterial(key: string, mood: readonly [number, number, number]): Promise<THREE.Material> {
   const layer = /^(.+)\^(\d)$/.exec(key);
   if (layer) {
-    const m = await makeMaterial(layer[1]!, mood, lampsOff);
+    const m = await makeMaterial(layer[1]!, mood);
     m.polygonOffset = true;
     m.polygonOffsetFactor = 0;
     m.polygonOffsetUnits = -2 * Number(layer[2]);
@@ -482,7 +424,7 @@ async function makeMaterial(key: string, mood: readonly [number, number, number]
   }
   const lamp = /^(glow|mood|room)([\d.]+)$/.exec(key);
   if (lamp) {
-    const power = (lamp[1] === "mood" ? mood : lamp[1] === "room" && lampsOff ? OFF : WHITE).map((v) => v * Number(lamp[2])) as [number, number, number];
+    const power = (lamp[1] === "mood" ? mood : WHITE).map((v) => v * Number(lamp[2])) as [number, number, number];
     if (!Math.max(...power)) return new THREE.MeshStandardMaterial({ vertexColors: true, name: key, color: "#d9d9d6", roughness: 0.45 });
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, name: key });
     lightLamp(m, new THREE.Color(...power));
@@ -493,8 +435,8 @@ async function makeMaterial(key: string, mood: readonly [number, number, number]
       name: key,
       vertexColors: true,
       transparent: true,
-      opacity: key === "glass" ? 0.1 : 0.45,
-      roughness: 0.04,
+      opacity: key === "glass" ? 0.13 : 0.4,
+      roughness: 0.07,
       metalness: 0,
       ior: 1.5,
       specularIntensity: 1,
@@ -521,15 +463,12 @@ async function makeMaterial(key: string, mood: readonly [number, number, number]
     side: s.side ?? THREE.FrontSide,
   });
   if (s.colour) m.color.setScalar(1 / s.mean!);
-  if (key === "airframe") m.normalMap = airframeNormals();
   if (normalMap) m.normalScale.setScalar(s.normalScale ?? 1);
   if (s.turned) for (const t of [map, normalMap, roughnessMap]) if (t) t.rotation = Math.PI / 2;
   if (s.hex) applyHexTiling(m);
   if (s.grey !== undefined || s.contrast !== undefined) applyGrey(m, s.grey ?? 0, s.contrast ?? 1);
   m.userData.plainRoughness = s.roughness;
-  applyWear(m, s.wear ?? 0, s.smudge ?? 1);
-  if (key === "airframe") applySkinDirt(m);
+  applyWear(m, s);
   if (s.mown) applyMowing(m, s.mown);
-  if (s.tiled) applyCarpetTiles(m, s.tiled);
   return m;
 }

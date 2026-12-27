@@ -87,7 +87,6 @@ export function rivets(c: Pen, w: number, h: number, inset = 0.04, colour = "rgb
   }
 }
 
-// Sun fade, rain streaks, rust runs and scratches so a print never reads as a flat vector decal.
 export function grime(c: Pen, w: number, h: number, seed = 1, strength = 0.18) {
   const r = mulberry32(seed);
   c.save();

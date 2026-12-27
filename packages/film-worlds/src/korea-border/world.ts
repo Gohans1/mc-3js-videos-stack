@@ -12,11 +12,9 @@ import { orInstall } from "./url";
 
 const ON_GPU = 3;
 
-export type Hour = Daylight | "dark";
-
 export interface KoreaBorderOptions {
   areas: readonly AreaName[];
-  daylight?: Hour | Partial<Record<AreaName, Hour>>;
+  daylight?: Daylight | Partial<Record<AreaName, Daylight>>;
   people?: boolean | readonly AreaName[];
   words?: Readonly<Record<string, string>>;
 }
@@ -40,7 +38,7 @@ export async function buildKoreaBorder(renderer: THREE.WebGLRenderer, { areas: n
   const built = new Map<AreaName, { area: Area; sky: THREE.DataTexture | null; people?: People; light?: AreaLight }>();
   const load = async (name: AreaName) => {
     const hour = typeof daylight === "string" ? daylight : daylight[name];
-    const area = await AREAS[name].build(renderer, hour === "dark" ? { daylight: "night", lampsOff: true } : { daylight: hour });
+    const area = await AREAS[name].build(renderer, { daylight: hour });
     area.group.visible = false;
     group.add(area.group);
     const extras = (people === true || (Array.isArray(people) && people.includes(name))) && EXTRAS[name];
@@ -114,13 +112,12 @@ export async function buildKoreaBorder(renderer: THREE.WebGLRenderer, { areas: n
     },
     afterCamera(camera) {
       if (!shown || !(camera instanceof THREE.PerspectiveCamera)) return;
-      const { area, light } = find(shown);
+      const { area } = find(shown);
       const { near = 0.05, far = 600 } = area;
       if (camera.near !== near || camera.far !== far) {
         Object.assign(camera, { near, far });
         camera.updateProjectionMatrix();
       }
-      light!.follow(camera);
     },
     dispose() {
       for (const { area, light, sky, people: crowd } of built.values()) {

@@ -30,7 +30,6 @@ export const CHECKPOINT_SPEC: AreaSpec = {
   name: "checkpoint",
   room: { min: [-90, 0, -90], max: [90, 32, 90] },
   eye: [0, 1.7, 22],
-  spacing: 14,
   near: 0.08,
   far: 5000,
   exposure: ATMOSPHERE.checkpoint.exposure,
@@ -54,16 +53,13 @@ export async function checkpoint(renderer: THREE.WebGLRenderer, opts: BuildOptio
   sandbagPost(k, CK.sandbag.x, CK.sandbag.z);
   clutter(k);
 
-  // boom gates: outbound lane at the gate, inbound lane a few metres back, and the border road closed behind
   boomGate(k, 4.75, CK.gateZ, Math.PI, 3.9, { catchAt: 4.03 });
   boomGate(k, -4.75, CK.inboundZ, 0, 3.9, { catchAt: 4.03 });
 
-  // tilled soil under the corn fields
   for (const f of [CK.cornL, CK.cornR]) k.floor("dirt#5a4a38", f.x0 - 0.5, f.z0 - 0.5, f.x1 + 0.5, f.z1 + 0.5, 0.014);
   cornField(stage, CK.cornL, 101);
   cornField(stage, CK.cornR, 202);
 
-  // poplars along the field edges and on the low hills
   const trees: [number, number, number][] = [
     [-41.5, 6, 10.5], [-41.8, -3, 9.2], [-41.2, -12, 11.4], [-41.6, -22, 10.2], [-41.4, -32, 11.8], [-41.8, -42, 9.8],
     [41.5, 5, 10.8], [41.8, -5, 9.6], [41.2, -15, 11.2], [41.6, -25, 10.4], [41.4, -35, 11.6], [41.8, -43, 9.4],
@@ -72,7 +68,6 @@ export async function checkpoint(renderer: THREE.WebGLRenderer, opts: BuildOptio
   ];
   for (const [i, [x, z, h]] of trees.entries()) poplar(k, x, z, h, 300 + i * 13);
 
-  // bushes along the fences, ditch and field edges
   const rand = mulberry32(77);
   for (let z = -15; z <= 25; z += 2.3) {
     bush(k, CK.fenceL - 0.55 + (rand() - 0.5) * 0.4, 0, z + (rand() - 0.5) * 0.8, 0.32 + rand() * 0.26, Math.round(z * 10) + 1, "grass#46592f", 1);
@@ -84,18 +79,16 @@ export async function checkpoint(renderer: THREE.WebGLRenderer, opts: BuildOptio
     bush(k, CK.cornL.x1 + 0.5 + (rand() - 0.5) * 0.5, 0, z + (rand() - 0.5) * 1.2, 0.28 + rand() * 0.22, Math.round(z * 10) + 5, "grass#4a5e32", 0);
     bush(k, CK.cornR.x0 - 0.5 + (rand() - 0.5) * 0.5, 0, z + (rand() - 0.5) * 1.2, 0.28 + rand() * 0.22, Math.round(z * 10) + 6, "grass#4a5e32", 0);
   }
-  // weeds along the right verge and the ditch
   for (const [x, z, w, d, n, seed] of [[-7.1, 12, 0.5, 2.2, 14, 5], [-7.1, 2.5, 0.5, 2.6, 16, 6], [-7.1, -7, 0.5, 2.4, 14, 7], [11.5, 14, 1.6, 2.2, 18, 8], [12.4, 6.2, 1.4, 1.8, 14, 9]] as const)
     reeds(k, x, z, 0, w, d, n, seed);
 
-  // vehicles
   const suv = await car("suv", "#e9e9e2");
   stage.put(suv, [CK.suv.x, 0.03, CK.suv.z], CK.suv.ry, "Patrol SUV");
   stage.piece("Patrol light bar", (b) => patrolKit(b), [CK.suv.x, 0.03, CK.suv.z], CK.suv.ry);
   const pickup = await car("pickup", "#4d5a40");
   stage.put(pickup, [CK.pickup.x, 0.02, CK.pickup.z], CK.pickup.ry, "Patrol pickup");
 
-  return stage.finish(renderer, CHECKPOINT_SPEC, { ...opts, baked: false });
+  return stage.finish(renderer, CHECKPOINT_SPEC, opts);
 }
 
 function cornField(stage: Stage, field: { x0: number; x1: number; z0: number; z1: number }, seed: number) {

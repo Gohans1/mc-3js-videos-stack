@@ -87,7 +87,6 @@ function starAt(c: CanvasRenderingContext2D, x: number, y: number, r: number, co
 
 function unEmblem(c: CanvasRenderingContext2D, cx: number, cy: number, r: number, colour = "#ffffff", bg = UN_BLUE) {
   c.save();
-  // Azimuthal equidistant world map centred on the North Pole.
   c.fillStyle = colour;
   c.beginPath();
   c.arc(cx, cy, r, 0, 7);
@@ -111,7 +110,6 @@ function unEmblem(c: CanvasRenderingContext2D, cx: number, cy: number, r: number
     c.stroke();
   }
   c.restore();
-  // Olive wreath: two branches crossing at the bottom and opening at the top.
   const R = r * 1.3;
   const sweep = Math.PI - 0.5;
   c.strokeStyle = colour;
@@ -180,7 +178,6 @@ const PRINTS: Record<string, Print> = {
     },
   },
 
-  // ── DMZ / ROK side ────────────────────────────────────────────────────────
   print_dmz_mines: sign(
     1.2,
     0.8,
@@ -368,7 +365,6 @@ const PRINTS: Record<string, Print> = {
     { pxPerM: 1200 },
   ),
 
-  // ── Flags ────────────────────────────────────────────────────────────────
   print_un_flag: sign(
     1.8,
     1.2,
@@ -489,7 +485,6 @@ const PRINTS: Record<string, Print> = {
     { pxPerM: 900, roughness: 0.75 },
   ),
 
-  // ── DPRK propaganda and village ──────────────────────────────────────────
   print_propaganda: sign(
     6,
     0.9,
@@ -634,7 +629,6 @@ const PRINTS: Record<string, Print> = {
     { pxPerM: 900 },
   ),
 
-  // ── JSA / Panmunjom ──────────────────────────────────────────────────────
   print_jsa_plaque: sign(
     1.6,
     0.5,
@@ -805,7 +799,6 @@ const PRINTS: Record<string, Print> = {
     { pxPerM: 400 },
   ),
 
-  // ── China: border control, roads, Dandong, Tumen ─────────────────────────
   print_china_border: sign(
     2.2,
     0.7,
@@ -827,7 +820,6 @@ const PRINTS: Record<string, Print> = {
       c.fillStyle = "#123f7a";
       c.fillRect(0, 0, w, h);
       frame(c, w, h, "#f2f2ee", 0.022, 0.014);
-      // Stylised customs emblem: winged staff crossed with a key.
       const ex = w * 0.11;
       const ey = h * 0.5;
       const es = h * 0.5;
@@ -1280,7 +1272,6 @@ const PRINTS: Record<string, Print> = {
     { pxPerM: 1000 },
   ),
 
-  // ── Shops and street signs ───────────────────────────────────────────────
   print_shop: sign(
     2.4,
     0.6,
@@ -1452,7 +1443,6 @@ const PRINTS: Record<string, Print> = {
     { pxPerM: 1200 },
   ),
 
-  // ── Vehicle plates ───────────────────────────────────────────────────────
   print_plate_blue: sign(
     0.44,
     0.14,

@@ -3,11 +3,11 @@ import type * as THREE from "three";
 import { PARTS } from "./parts";
 import { orInstall } from "./url";
 
-export { type Area, type Daylight, OUTSIDE } from "./area";
+export { type Area, type Daylight } from "./area";
 export { type AreaName, AREAS } from "./areas";
 export { PARTS } from "./parts";
 export { WORLD_DIR, worldUrl } from "./url";
-export { type Hour, type KoreaBorder, type KoreaBorderOptions, buildKoreaBorder } from "./world";
+export { type KoreaBorder, type KoreaBorderOptions, buildKoreaBorder } from "./world";
 
 export function loadPart(renderer: THREE.WebGLRenderer, id: string, opts: { people?: boolean } = {}) {
   const entry = PARTS[id];

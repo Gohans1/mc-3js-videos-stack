@@ -9,10 +9,6 @@ import type { Kit } from "../kit";
 import { drawnKey } from "../prints";
 import { text } from "../signs";
 
-// ---------------------------------------------------------------------------
-// Prints drawn for the JSA only. Registered at import time so materials.ts can
-// find them before the area builds.
-// ---------------------------------------------------------------------------
 
 drawnKey("jsa_hut_sign", {
   w: 2.0,
@@ -240,9 +236,6 @@ drawnKey("jsa_un_plaque", {
   },
 });
 
-// ---------------------------------------------------------------------------
-// Shared building parts
-// ---------------------------------------------------------------------------
 
 export interface WindowOptions {
   frame?: string;
@@ -253,7 +246,6 @@ export interface WindowOptions {
   curtain?: boolean;
 }
 
-/** A framed window centred on (x, y, z), facing local +z turned by ry. */
 export function windowUnit(k: Kit, x: number, y: number, z: number, ry: number, w: number, h: number, opts: WindowOptions = {}) {
   const frame = opts.frame ?? "paint#e4e6e4";
   const glass = opts.glass ?? "glassDark#182832";
@@ -291,9 +283,6 @@ function doorLeaf(k: Kit, x: number, y: number, z: number, ry: number, w: number
   });
 }
 
-// ---------------------------------------------------------------------------
-// The three UN-blue conference huts that straddle the MDL
-// ---------------------------------------------------------------------------
 
 export const HUT = { width: 9.4, depth: 5.4, height: 3.3, plinth: 0.08, xs: [-13.5, 0, 13.5] as const };
 
@@ -306,53 +295,39 @@ export function blueHut(k: Kit, cx: number, index: number) {
   const blueDark = "paint#1f5590";
   const blueLight = "paint#3479c2";
   k.at(cx, 0, 0, 0, () => {
-    // concrete plinth the hut sits on; the MDL slab meets it flush
     k.box("concrete#b9b6ad", W + 0.8, P, D + 0.8, 0, 0, 0, { bevel: 0.018 });
-    // body
     k.box(blue, W, H, D, 0, P, 0, { bevel: 0.03 });
-    // darker base band and top fascia
     k.box(blueDark, W + 0.05, 0.3, D + 0.05, 0, P, 0, { bevel: 0.022 });
     k.box(blueDark, W + 0.07, 0.18, D + 0.07, 0, P + H - 0.18, 0, { bevel: 0.022 });
-    // corner pilasters
     for (const sx of [-1, 1])
       for (const sz of [-1, 1]) k.box(blueLight, 0.24, H, 0.24, sx * (W / 2 - 0.03), P, sz * (D / 2 - 0.03), { bevel: 0.025 });
-    // vertical panel seams on the long facades
     for (const x of [-3.3, -1.65, 1.65, 3.3])
       for (const sz of [-1, 1]) k.box("paint#2561a2", 0.055, H - 0.48, 0.035, x, P + 0.3, sz * (D / 2 + 0.004), { bevel: 0.005 });
-    // roof: overhanging blue slab with a pale metal gutter edge
     k.box("paint#235a97", W + 0.95, 0.26, D + 0.95, 0, P + H, 0, { bevel: 0.035 });
     k.box("paint#e9e9e4", W + 1.02, 0.075, D + 1.02, 0, P + H + 0.015, 0, { bevel: 0.022 });
     k.box("paint#2a67a8", W + 0.55, 0.06, D + 0.55, 0, P + H + 0.26, 0, { bevel: 0.012 });
-    // roof vents and a small AC box
     k.box("steel#9aa0a3", 0.7, 0.34, 0.55, -W / 2 + 1.6, P + H + 0.32, -1.2, { bevel: 0.03 });
     k.box("steel#7d8487", 0.5, 0.05, 0.5, -W / 2 + 1.6, P + H + 0.66, -1.2, { bevel: 0.02 });
     k.cyl("steel#8a9094", 0.09, 0.5, W / 2 - 1.5, P + H + 0.32, 1.1, { sides: 12 });
     k.cyl("steel#6f7678", 0.14, 0.08, W / 2 - 1.5, P + H + 0.82, 1.1, { sides: 12 });
     k.cyl("steel#8a9094", 0.06, 0.36, W / 2 - 2.1, P + H + 0.32, -1.4, { sides: 10 });
 
-    // south (+z) and north (-z) facades
     for (const sz of [1, -1] as const) {
       const ry = sz > 0 ? 0 : Math.PI;
       const zf = sz * (D / 2);
       doorLeaf(k, 0, P + 0.02, zf + sz * 0.02, ry, 1.7, 2.28);
-      // concrete step in front of the door
       k.box("concrete#c2bfb6", 2.7, 0.045, 0.55, 0, 0, sz * (D / 2 + 0.68), { bevel: 0.012 });
-      // sign above the door
       k.print("print_drawn_jsa_hut_sign", 2.0, 0.44, 0, P + 2.72, sz * (D / 2 + 0.035), { ry });
-      // wall lamps either side of the door
       for (const sx of [-1, 1]) {
         k.box("steel#5a6064", 0.16, 0.11, 0.14, sx * 1.22, P + 2.36, sz * (D / 2 + 0.07), { bevel: 0.02 });
         k.box("glow3#fff0cf", 0.12, 0.07, 0.06, sx * 1.22, P + 2.34, sz * (D / 2 + 0.13), { bevel: 0.012 });
       }
-      // windows: two on each side of the door
       for (const [wx, ww] of [[-2.35, 1.35], [-3.8, 1.15], [2.35, 1.35], [3.8, 1.15]] as const) {
         windowUnit(k, wx, P + 1.78, zf + sz * 0.012, ry, ww, 1.42, { frame: "paint#e8eae8", glass: "glassDark#17262f", curtain: index === 1 && wx > 0 && sz > 0 });
       }
-      // hut number plate on the blank wall between the door and the right window
       k.box("paint#e8eae8", 0.38, 0.26, 0.03, 1.3, P + 2.0, zf + sz * 0.03, { bevel: 0.01 });
       k.print(`print_drawn_jsa_hut_t${index + 1}`, 0.34, 0.22, 1.3, P + 2.13, zf + sz * 0.05, { ry });
     }
-    // east and west end walls
     for (const sx of [1, -1] as const) {
       const ry = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
       for (const wz of [-1.25, 1.25]) windowUnit(k, sx * (W / 2 + 0.012), P + 1.78, wz, ry, 1.3, 1.42, { frame: "paint#e8eae8", glass: "glassDark#17262f" });
@@ -360,35 +335,29 @@ export function blueHut(k: Kit, cx: number, index: number) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Freedom House (south): four storeys of pale stone under a blue-green hip roof
-// ---------------------------------------------------------------------------
 
 export function freedomHouse(k: Kit) {
-  const Z0 = 24.5; // front face
-  const Z1 = 38.5; // back face
+  const Z0 = 24.5;
+  const Z1 = 38.5;
   const ZC = (Z0 + Z1) / 2;
   const D = Z1 - Z0;
   const W = 34;
-  const P = 1.1; // podium height
-  const F = 4.1; // storey height
-  const H = F * 4; // 16.4
-  const TOP = P + H; // 17.5
+  const P = 1.1;
+  const F = 4.1;
+  const H = F * 4;
+  const TOP = P + H;
   const stone = "block#dcd8ce";
   const stoneDark = "block#c7c3b8";
   const trim = "whitewash#eae7de";
   const frame = "paint#dfe2e2";
   const glass = "glassDark#1d2f3b";
 
-  // podium and terrace
   k.box("block#c6c2b7", 38, P, 18.5, 0, 0, 30.75, { bevel: 0.04 });
   k.box(trim, 38.3, 0.12, 18.8, 0, P - 0.02, 30.75, { bevel: 0.03 });
-  // front steps (6 risers) down to the plaza
   for (let i = 0; i < 6; i++) {
     const h = 0.185 * (i + 1);
     k.box("block#c9c5ba", 12.4, h, 0.4, 0, 0, 21.5 - (5 - i) * 0.4 - 0.2, { bevel: 0.02 });
   }
-  // cheek walls either side of the steps
   for (const s of [-1, 1]) {
     k.box("block#c2beb3", 0.55, 0.95, 2.7, s * 6.5, 0, 20.3, { bevel: 0.04 });
     k.box(trim, 0.68, 0.1, 2.82, s * 6.5, 0.95, 20.3, { bevel: 0.03 });
@@ -397,41 +366,34 @@ export function freedomHouse(k: Kit) {
     k.box("field#3c5a2c", 0.42, 0.26, 0.42, s * 6.5, 1.45, 19.15, { bevel: 0.12 });
   }
 
-  // main body
   k.box(stone, W, H, D, 0, P, ZC, { bevel: 0.04 });
   k.box(stoneDark, W + 0.06, F, D + 0.06, 0, P, ZC, { bevel: 0.03 });
 
-  // horizontal cornice bands
   for (const y of [P + F, P + F * 2, P + F * 3, TOP - 0.1]) k.box(trim, W + 0.5, 0.3, D + 0.5, 0, y - 0.15, ZC, { bevel: 0.04 });
 
-  // vertical pilasters on the front and back
   const pilasterX = [-16.7, -12.6, -9.0, -5.4, -1.8, 1.8, 5.4, 9.0, 12.6, 16.7];
   for (const x of pilasterX) {
     const y0 = Math.abs(x) === 1.8 ? P + 3.7 : P;
     k.box(trim, 0.6, TOP - y0, 0.42, x, y0, Z0 - 0.14, { bevel: 0.04 });
     k.box(trim, 0.6, H, 0.42, x, P, Z1 + 0.14, { bevel: 0.04 });
   }
-  // pilasters on the side walls
   for (const z of [25.6, 29.5, 33.5, 37.4]) {
     for (const s of [-1, 1]) k.box(trim, 0.42, H, 0.6, s * (W / 2 + 0.14), P, z, { bevel: 0.04 });
   }
 
-  // front windows: 9 bays, 4 floors; the centre bay carries the entrance and sign
   const bays = [-14.4, -10.8, -7.2, -3.6, 0, 3.6, 7.2, 10.8, 14.4];
   for (let f = 0; f < 4; f++) {
     const y = P + f * F + 2.32;
     for (const x of bays) {
-      if (f === 0 && (Math.abs(x) <= 3.7 || x === -10.8)) continue; // entrance portal and UN plaque
-      if (f === 1 && x === 0) continue; // sign panel
+      if (f === 0 && (Math.abs(x) <= 3.7 || x === -10.8)) continue;
+      if (f === 1 && x === 0) continue;
       windowUnit(k, x, y, Z0 - 0.03, Math.PI, 2.0, 2.5, { frame, glass, curtain: (Math.abs(x) === 7.2 && f % 2 === 1) || (x === -14.4 && f === 2) });
     }
   }
-  // back windows
   for (let f = 0; f < 4; f++) {
     const y = P + f * F + 2.32;
     for (const x of [-12, -8, -4, 0, 4, 8, 12]) windowUnit(k, x, y, Z1 + 0.03, 0, 1.8, 2.3, { frame, glass });
   }
-  // side windows
   for (let f = 0; f < 4; f++) {
     const y = P + f * F + 2.32;
     for (const z of [27.55, 31.5, 35.45]) {
@@ -440,14 +402,12 @@ export function freedomHouse(k: Kit) {
     }
   }
 
-  // entrance portal (ground floor, centre three bays)
   k.box("mat#0b0f13", 9.4, 3.62, 0.05, 0, P + 0.02, Z0 - 0.04, { bevel: 0.004 });
   k.box("glassDark#1b2d39", 9.2, 3.5, 0.03, 0, P + 0.08, Z0 - 0.075, { bevel: 0.004 });
   for (const x of [-4.6, -2.3, 0, 2.3, 4.6]) k.box("steel#c6c9cb", 0.1, 3.66, 0.14, x, P, Z0 - 0.08, { bevel: 0.02 });
   k.box("steel#c6c9cb", 9.3, 0.12, 0.14, 0, P + 3.56, Z0 - 0.08, { bevel: 0.02 });
   k.box("steel#c6c9cb", 9.3, 0.1, 0.14, 0, P + 2.62, Z0 - 0.08, { bevel: 0.02 });
   for (const x of [-0.28, 0.28]) k.box("steel#d2d5d6", 0.035, 0.5, 0.06, x, P + 1.15, Z0 - 0.16, { bevel: 0.01 });
-  // canopy over the entrance
   k.box(trim, 11.4, 0.32, 3.6, 0, P + 3.72, 22.95, { bevel: 0.05 });
   k.box("steel#8f9598", 11.5, 0.08, 3.7, 0, P + 3.66, 22.95, { bevel: 0.02 });
   for (const x of [-5.1, 5.1]) {
@@ -455,27 +415,21 @@ export function freedomHouse(k: Kit) {
     k.cyl("concrete#b5b1a7", 0.24, 0.18, x, 0, 21.45, { sides: 16 });
   }
   for (const x of [-3.6, -1.2, 1.2, 3.6]) k.box("glow4#fff0d4", 0.5, 0.05, 0.2, x, P + 3.64, 22.6, { bevel: 0.012 });
-  // sign on the facade above the canopy
-  // the sign stands proud of the facade, in front of the pilasters either side of the entrance
   k.box("paint#16222e", 5.3, 1.05, 0.12, 0, P + 4.42, Z0 - 0.45, { bevel: 0.03 });
   k.print("print_drawn_jsa_freedom", 5.0, 0.95, 0, P + 4.945, Z0 - 0.52, { ry: Math.PI });
-  // UN command plaque beside the entrance
   k.box("paint#163f70", 2.7, 0.72, 0.08, -10.8, P + 1.55, Z0 - 0.05, { bevel: 0.02 });
   k.print("print_drawn_jsa_un_plaque", 2.6, 0.62, -10.8, P + 1.91, Z0 - 0.1, { ry: Math.PI });
 
-  // traditional blue-green hip roof
   const roofA = "roofTile#2f5457";
   const roofB = "roofTile#24474a";
   k.box("whitewash#e8e4d8", 36.2, 0.5, 16.2, 0, TOP, ZC, { bevel: 0.05 });
   k.box(roofA, 38.4, 0.32, 18.4, 0, TOP + 0.5, ZC, { bevel: 0.06 });
   k.box(roofB, 39.1, 0.14, 19.1, 0, TOP + 0.5, ZC, { bevel: 0.05 });
-  // upturned eave corners
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
       k.box(roofB, 1.0, 0.34, 1.0, sx * 18.9, TOP + 0.62, ZC + sz * 9.1, { bevel: 0.08, rx: sz * -0.28, rz: sx * 0.28 });
       k.box(roofB, 0.34, 0.5, 0.34, sx * 19.35, TOP + 0.86, ZC + sz * 9.55, { bevel: 0.06 });
     }
-  // lower hip (base 38.4 x 18.4 at y 18.32 -> 29.0 x 9.0 at y 20.7)
   const yL0 = TOP + 0.82;
   const yL1 = yL0 + 2.38;
   const yLm = (yL0 + yL1) / 2;
@@ -485,7 +439,6 @@ export function freedomHouse(k: Kit) {
   k.box(roofA, 38.4, 0.32, lenL, 0, yLm - 0.16, ZC - 6.85, { rx: aL, bevel: 0.04 });
   k.box(roofA, lenL, 0.32, 9.0, 16.85, yLm - 0.16, ZC, { rz: -aL, bevel: 0.04 });
   k.box(roofA, lenL, 0.32, 9.0, -16.85, yLm - 0.16, ZC, { rz: aL, bevel: 0.04 });
-  // upper roof (base 29.0 x 9.0 at y 20.7 -> ridge 19.0 x 0.7 at y 23.1)
   const yU0 = yL1;
   const yU1 = yU0 + 2.4;
   const yUm = (yU0 + yU1) / 2;
@@ -497,39 +450,33 @@ export function freedomHouse(k: Kit) {
   const lenS = Math.hypot(2.4, 5.0);
   k.box(roofA, lenS, 0.32, 1.1, 12.0, yUm - 0.16, ZC, { rz: -aS, bevel: 0.04 });
   k.box(roofA, lenS, 0.32, 1.1, -12.0, yUm - 0.16, ZC, { rz: aS, bevel: 0.04 });
-  // ridge and end ornaments
   k.box(roofB, 19.8, 0.42, 0.72, 0, yU1 - 0.04, ZC, { bevel: 0.1 });
   for (const s of [-1, 1]) {
     k.box(roofB, 0.55, 0.62, 0.86, s * 9.95, yU1 + 0.02, ZC, { bevel: 0.1 });
     k.box(roofB, 0.3, 0.42, 0.3, s * 10.2, yU1 + 0.5, ZC, { bevel: 0.06 });
   }
-  // roof vents on the lower slope
   for (const x of [-8, 8]) {
     k.box(roofB, 0.9, 0.5, 0.9, x, yLm + 0.55, ZC + 5.6, { bevel: 0.06, rx: -aL });
   }
 }
 
-// ---------------------------------------------------------------------------
-// Panmungak (north): three grey storeys with a central tower, slogan and clock
-// ---------------------------------------------------------------------------
 
 export function panmungak(k: Kit) {
-  const Z0 = -25.5; // front face (towards the huts)
+  const Z0 = -25.5;
   const Z1 = -39.5;
   const ZC = (Z0 + Z1) / 2;
   const D = Z1 - Z0;
   const W = 26;
   const P = 0.9;
   const F = 4.1;
-  const H = F * 3; // 12.3
-  const TOP = P + H; // 13.2
+  const H = F * 3;
+  const TOP = P + H;
   const grey = "block#9c9c98";
   const greyDark = "block#888884";
   const greyLight = "block#adada8";
   const frame = "paint#6e7376";
   const glass = "glassDark#1c2a32";
 
-  // podium and steps
   k.box("block#8f8d88", 30, P, 17.5, 0, 0, -32.75, { bevel: 0.04 });
   k.box(greyLight, 30.3, 0.1, 17.8, 0, P - 0.02, -32.75, { bevel: 0.03 });
   for (let i = 0; i < 5; i++) {
@@ -541,99 +488,79 @@ export function panmungak(k: Kit) {
     k.box(greyLight, 0.62, 0.1, 2.52, s * 5.05, 0.62, -23.3, { bevel: 0.03 });
   }
 
-  // main body
   k.box(grey, W, H, D, 0, P, ZC, { bevel: 0.04 });
   k.box(greyDark, W + 0.06, F, D + 0.06, 0, P, ZC, { bevel: 0.03 });
   for (const y of [P + F, P + F * 2, TOP - 0.12]) k.box(greyLight, W + 0.4, 0.26, D + 0.4, 0, y - 0.13, ZC, { bevel: 0.04 });
 
-  // wing pilasters
   for (const x of [-12.7, -8.6, 8.6, 12.7]) {
     k.box(greyLight, 0.55, H, 0.36, x, P, Z0 - 0.12, { bevel: 0.04 });
     k.box(greyLight, 0.55, H, 0.36, x, P, Z1 + 0.12, { bevel: 0.04 });
   }
   for (const z of [-27.6, -32.5, -37.4]) for (const s of [-1, 1]) k.box(greyLight, 0.36, H, 0.55, s * (W / 2 + 0.12), P, z, { bevel: 0.04 });
 
-  // wing windows, front
   for (let f = 0; f < 3; f++) {
     const y = P + f * F + 2.25;
     for (const x of [-10.65, -6.6, 6.6, 10.65]) {
       windowUnit(k, x, y, Z0 + 0.03, 0, 2.1, 2.15, { frame, glass, curtain: (x < 0 && f === 1) || (x > 0 && f === 2) });
     }
   }
-  // wing windows, back
   for (let f = 0; f < 3; f++) {
     const y = P + f * F + 2.25;
     for (const x of [-10.65, -6.6, 6.6, 10.65]) windowUnit(k, x, y, Z1 - 0.03, Math.PI, 1.9, 2.05, { frame, glass });
   }
 
-  // wing roof decks and parapets
   k.box("roof#55565a", 25.6, 0.1, 13.6, 0, TOP, ZC, { bevel: 0.01 });
   for (const s of [-1, 1]) {
     k.box(greyDark, 26.4, 0.55, 0.3, 0, TOP, ZC + s * 6.95, { bevel: 0.04 });
     k.box(greyDark, 0.3, 0.55, 14.2, s * 13.05, TOP, ZC, { bevel: 0.04 });
   }
-  // rooftop plant on the wings
   k.box("steel#9aa0a3", 2.2, 1.1, 1.6, -9.5, TOP + 0.1, -35.5, { bevel: 0.05 });
   k.box("steel#7d8487", 1.8, 0.8, 1.4, 9.8, TOP + 0.1, -35.0, { bevel: 0.05 });
   k.cyl("steel#8f9598", 0.75, 1.7, 10.2, TOP + 0.1, -28.6, { sides: 18 });
   k.cyl("steel#6f7678", 0.8, 0.12, 10.2, TOP + 1.8, -28.6, { sides: 18 });
 
-  // central tower: projects 0.6 m forward of the wings
-  const TZ0 = Z0 + 0.6; // -24.9
+  const TZ0 = Z0 + 0.6;
   const TW = 9.2;
-  const TT = 22.9; // tower body top
+  const TT = 22.9;
   k.box(greyLight, TW, TT - P, D + 0.6, 0, P, ZC + 0.3, { bevel: 0.05 });
   k.box(greyDark, TW + 0.06, F, D + 0.66, 0, P, ZC + 0.3, { bevel: 0.03 });
-  // tower pilasters and bands
   for (const x of [-4.45, -2.25, 2.25, 4.45]) k.box(grey, 0.62, TT - P, 0.42, x, P, TZ0 - 0.12, { bevel: 0.04 });
   for (const x of [-4.45, 4.45]) k.box(grey, 0.62, TT - P, 0.42, x, P, Z1 + 0.42, { bevel: 0.04 });
   for (const y of [P + F, P + F * 2, 17.3, TT - 0.2]) k.box(grey, TW + 0.4, 0.28, 0.5, 0, y - 0.14, TZ0 - 0.12, { bevel: 0.04 });
 
-  // tower entrance
   k.box("mat#0b0f13", 3.5, 3.0, 0.05, 0, P + 0.02, TZ0 + 0.04, { bevel: 0.004 });
   k.box("glassDark#1b2d39", 3.3, 2.86, 0.03, 0, P + 0.08, TZ0 + 0.075, { bevel: 0.004 });
   for (const x of [-1.7, 0, 1.7]) k.box("steel#b9bdbf", 0.1, 3.06, 0.14, x, P, TZ0 + 0.08, { bevel: 0.02 });
   k.box("steel#b9bdbf", 3.5, 0.12, 0.14, 0, P + 2.94, TZ0 + 0.08, { bevel: 0.02 });
   for (const x of [-0.24, 0.24]) k.box("steel#d2d5d6", 0.035, 0.46, 0.06, x, P + 1.0, TZ0 + 0.16, { bevel: 0.01 });
-  // entrance canopy
   k.box(greyLight, 5.8, 0.28, 2.4, 0, P + 3.3, TZ0 + 1.0, { bevel: 0.05 });
   k.box("steel#8f9598", 5.9, 0.07, 2.5, 0, P + 3.25, TZ0 + 1.0, { bevel: 0.02 });
   for (const x of [-2.55, 2.55]) k.cyl("steel#b9bdbf", 0.11, P + 3.3, x, 0, TZ0 + 1.95, { sides: 14 });
   for (const x of [-1.8, 0, 1.8]) k.box("glow4#fff0d4", 0.42, 0.05, 0.18, x, P + 3.23, TZ0 + 0.9, { bevel: 0.012 });
-  // name sign above the canopy
   k.box("paint#1c2226", 3.9, 1.0, 0.12, 0, P + 4.24, TZ0 + 0.05, { bevel: 0.03 });
   k.print("print_drawn_jsa_panmungak", 3.6, 0.9, 0, P + 4.74, TZ0 + 0.12);
 
-  // tower windows: floors 2 and 3
   for (const x of [-3.35, 0, 3.35]) {
     windowUnit(k, x, P + F + 2.3, TZ0 + 0.03, 0, 1.2, 2.3, { frame, glass });
     windowUnit(k, x, P + F * 2 + 2.3, TZ0 + 0.03, 0, 1.2, 2.3, { frame, glass, curtain: x === 0 });
   }
-  // clock below the slogan
   k.cyl("paint#2a2d30", 1.0, 0.14, 0, 16.15, TZ0 + 0.03, { axis: "z", sides: 36 });
   k.print("print_drawn_jsa_clock", 1.7, 1.7, 0, 16.15, TZ0 + 0.11);
-  // red slogan panel
   k.box("paint#8f1714", 7.9, 2.86, 0.14, 0, 18.55, TZ0 + 0.04, { bevel: 0.03 });
   k.print("print_drawn_jsa_slogan", 7.6, 2.6, 0, 19.98, TZ0 + 0.12);
-  // small vertical red banners either side of the slogan
   for (const s of [-1, 1]) {
     k.box("paint#a81b18", 0.44, 3.4, 0.08, s * 3.78, 18.2, TZ0 + 0.1, { bevel: 0.02 });
   }
 
-  // tower cornice and cap
   k.box(grey, TW + 0.7, 0.5, D + 1.1, 0, TT, ZC + 0.3, { bevel: 0.06 });
   k.box(greyLight, TW + 0.2, 0.35, D + 0.8, 0, TT + 0.5, ZC + 0.3, { bevel: 0.05 });
   k.box(grey, 5.2, 0.45, 1.2, 0, TT + 0.85, TZ0 + 0.2, { bevel: 0.06 });
-  // flagpole and flag on the tower
   k.cyl("steel#b9bdc0", 0.055, 4.6, 0, TT + 0.85, ZC + 0.3, { sides: 12 });
   k.cyl("steel#8d9295", 0.15, 0.2, 0, TT + 0.85, ZC + 0.3, { sides: 14 });
   k.print("print_kpa_flag", 2.5, 1.25, 1.3, TT + 4.55, ZC + 0.3 + 0.03);
   k.print("print_kpa_flag", 2.5, 1.25, 1.3, TT + 4.55, ZC + 0.3 - 0.03, { ry: Math.PI });
 }
 
-// ---------------------------------------------------------------------------
-// Street furniture
-// ---------------------------------------------------------------------------
 
 export function hedge(k: Kit, x0: number, z0: number, x1: number, z1: number, h = 0.75, d = 1.0, mat = "field#3c5a2c") {
   const len = Math.hypot(x1 - x0, z1 - z0);
@@ -741,9 +668,6 @@ export function mdlMarker(k: Kit, x: number, z: number, ry: number) {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Trees: impostor forest around the enclave (same approach as the airport)
-// ---------------------------------------------------------------------------
 
 export type TreeSpot = readonly [x: number, y: number, z: number, h: number];
 
@@ -769,14 +693,10 @@ export function jsaTreeSpots(): TreeSpot[] {
     const h = min + random() * (max - min);
     spots.push([x, -0.1 * h, z, h]);
   };
-  // south belt behind Freedom House
   for (let i = 0; i < 28; i++) add(-62 + random() * 124, 45 + random() * 22);
-  // north belt behind Panmungak
   for (let i = 0; i < 28; i++) add(-62 + random() * 124, -67 + random() * 22);
-  // east and west flanks
   for (let i = 0; i < 16; i++) add(-68 + random() * 20, -42 + random() * 84);
   for (let i = 0; i < 16; i++) add(48 + random() * 20, -42 + random() * 84);
-  // a few specimen trees on the lawns between the plazas and the belt
   for (const [x, z] of [[-36, 27], [36, 27], [-36, -27], [36, -27], [-45, 15], [45, 15], [-45, -15], [45, -15], [-41, 37], [41, 37], [-41, -37], [41, -37]] as const) {
     add(x + (random() - 0.5) * 2, z + (random() - 0.5) * 2, 8, 12);
   }
