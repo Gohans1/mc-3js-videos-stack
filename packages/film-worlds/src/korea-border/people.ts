@@ -171,8 +171,8 @@ const headTop = (person: THREE.Object3D) => meshYRange(person, /_head$/)?.[1] ??
 // Warm skin test for the neck column (hands and forearms are classified by skin weights in armInfo).
 const warmSkin = ([r, g, b]: RgbColor) => r > 30 && r > g + 6 && g > b + 2 && r - b > 10;
 
-// Strict skin colour: green well above blue and red not far above green. Rejects red/brown cloth and plaid shirts.
-const skinTexel = ([r, g, b]: RgbColor) => r > g * 1.02 && g > b * 1.15 && r < g * 1.8;
+// Strict skin colour: green well above blue (but not yellow cloth), red not far above green. Rejects red/brown cloth, plaid and yellow.
+const skinTexel = ([r, g, b]: RgbColor) => r > g * 1.02 && g > b * 1.15 && g < b * 1.7 && r < g * 1.8;
 
 // Rest-pose voxel grid of the body's hand (1) and forearm (2) vertices, classified by skin weights, not colour.
 interface ArmGrid {
@@ -204,8 +204,20 @@ function growCells(data: Uint8Array, from: number, to: number, passes: number) {
   }
 }
 
+const armCache = new WeakMap<THREE.Object3D, { grid?: ArmGrid; bare: boolean }>();
+
 // Hands (always bare skin) and whether the forearms are bare too (rolled sleeves: forearm texels are skin-coloured).
+// Cached per person: the bare test reads the original body texture, so it must run before any outfit paint.
 function armInfo(person: THREE.Object3D): { grid?: ArmGrid; bare: boolean } {
+  let info = armCache.get(person);
+  if (!info) {
+    info = buildArmInfo(person);
+    armCache.set(person, info);
+  }
+  return info;
+}
+
+function buildArmInfo(person: THREE.Object3D): { grid?: ArmGrid; bare: boolean } {
   const body = (person.getObjectsByProperty("isSkinnedMesh", true) as THREE.SkinnedMesh[]).find((o) => /_body$/.test((o.material as THREE.Material).name));
   const si = body?.geometry.getAttribute("skinIndex");
   const sw = body?.geometry.getAttribute("skinWeight");
@@ -242,8 +254,8 @@ function armInfo(person: THREE.Object3D): { grid?: ArmGrid; bare: boolean } {
       foreVerts.push(i);
     }
   }
-  // hand grows 1 cell into the forearm (wrist texels); forearm grows 2 cells into empty space so triangle centres land inside
-  growCells(data, 1, 2, 1);
+  // forearm grows 2 cells into empty space so triangle centres land inside; the hand is not grown into the forearm,
+  // so sleeve texels next to the wrist stay forearm (2) and are painted with the outfit
   growCells(data, 2, 0, 2);
   const grid: ArmGrid = { data, nx: ARM_NX, ny: ARM_NY, nz: ARM_NZ, cell: ARM_CELL, min: ARM_MIN };
   const map = (body.material as THREE.MeshStandardMaterial).map;
@@ -303,15 +315,16 @@ function faceTone(person: THREE.Object3D): RgbColor | undefined {
 
 // Repaint the hand texels to the face's skin tone. Replaces real-actor's matchSkinTone, whose warm-skin test counts
 // red and brown cloth as skin, skews the body median and turns hands silver-white.
+// Runs after the outfit paint: only texels that are still skin (hands, bare forearms, ungloved hands) are retinted,
+// so sleeves, cuffs and white gloves keep the colour the outfit gave them.
 function matchHands(person: THREE.Object3D) {
   const face = faceTone(person);
-  const { grid } = armInfo(person);
+  const { grid, bare } = armInfo(person);
   if (!face || !grid) return;
   const tint: RgbColor = [face[0] / 255, face[1] / 255, face[2] / 255];
   paintClothes(person, (p, rgb) => {
     const arm = armCell(grid, p);
-    // hands always; forearms only where the texel is bare skin, so sleeves are left for the outfit paint
-    if (arm === 1 || (arm === 2 && skinTexel(rgb))) return tone(tint, clamp(0.55 + lum(rgb) / 150, 0.6, 1.25));
+    if ((arm === 1 || (arm === 2 && bare)) && skinTexel(rgb)) return tone(tint, clamp(0.55 + lum(rgb) / 150, 0.6, 1.25));
     return null;
   });
 }
@@ -703,7 +716,6 @@ export async function makePerson(name: RoleName, size = 1024): Promise<Performer
   if (role.head) {
     swapHead(person, await castPerson(worldUrl(`cast/${role.head}.glb`), look));
     fixSwappedHair(person);
-    if (!role.ownHands) matchHands(person);
   }
   const drop = new Set<string>(role.without ?? []);
   if (role.hair === false) drop.add("opacity");
@@ -714,6 +726,7 @@ export async function makePerson(name: RoleName, size = 1024): Promise<Performer
     }
   }
   role.wear?.(person);
+  if (role.head && !role.ownHands) matchHands(person);
   person.name = `${role.label} (${name})`;
   person.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
