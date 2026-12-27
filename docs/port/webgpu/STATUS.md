@@ -1,8 +1,10 @@
 # WebGPU board
 
-Split off from the Blood port on 2026-12-26, see `CHARTER.md` beside this file. Full effort, no hurry (owner, 2026-12-26): workers go on in every category that is not blocked, and heavy jobs fill each gap in which no Blood job is ready.
+Split off from the Blood port on 2026-12-26, see `CHARTER.md` beside this file. Full effort, no hurry (owner, 2026-12-26): heavy jobs fill each gap in which no Blood job is ready.
 
-**Next steps:** 1 gpu-core finishes its fixes and two fresh reviewers read it; 2 golden finishes; 3 `light-truth` (charter) before any other picture category; 4 shader-skill reviews; 5 the rest below.
+**2026-12-27 14:47, solo mode (owner's order):** one orchestrator alone does everything here too: no subagents, no reviewers. Every place below that asks for workers, seats or reviewers now means the self-check in `docs/port/CHARTER.md` (whole diff read as a stranger, check, lint, tests, comparison with the original, the real program tried). Live Studio is paused, so its stages wait.
+
+**Next steps:** 1 golden: find why 265 scenes fail before another capture; 2 gpu-core: run its 28 steps, then the self-check; 3 `light-truth` (charter) before any other picture category; 4 shader-skill: run, then the self-check; 5 the rest below.
 
 ## Wave 0, started 2026-12-25
 

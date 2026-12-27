@@ -38,7 +38,7 @@ Category `light-truth` runs before any other picture category. The same scenes a
 - every difference is named: from r188, from the renderer, or a fault of ours. A fault is fixed. An r188 change gets one setting in one place that brings today's look back, or is kept because a blind comparison prefers it;
 - the result is one page of pictures for the owner, who has the last word on taste.
 
-A picture category passes only when reviewers who do not know which picture is new do not prefer the old one.
+A picture category passes only when the old picture is not preferred in a comparison where the pictures are shuffled and unlabelled; in solo mode the orchestrator judges the shuffled pairs first and opens the key afterwards.
 
 ## Pictures and speed
 
