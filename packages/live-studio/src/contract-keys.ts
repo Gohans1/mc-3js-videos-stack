@@ -168,9 +168,6 @@ export const TEXT_KEYS = [
 export const TEXT_SLOT_KEYS = ["in", "out"].flatMap((s) =>
   ["fx", "len", "ease", "stagger", "tint", "hold"].map((k) => `${s}.${k}`),
 );
-export const PLACED_OBJECT_KEYS = ["what", "properties", "clip", "rate", "keys"];
-export const PLACED_KEY_KEYS = ["t", "at", "rot", "scale", "visible", "ease", "clip", "rate"];
-export const PICK_KEYS = ["jar", "namespace", "blocks", "items", "licence", "license", "page"];
 
 export const isTimedKey = (k: any): k is { t: number } =>
   !!k && typeof k === "object" && !Array.isArray(k) && Number.isFinite(k.t);
@@ -181,9 +178,6 @@ export const keyRows = (v: any, path: string[] = []): string[][] => {
   const own = path.length > 0 && isTimedKey(v) ? [path] : [];
   return [...own, ...Object.entries(v).flatMap(([k, x]) => keyRows(x, [...path, k]))];
 };
-
-export const keyFileRows = (edit: string, data: object): string[][] =>
-  edit === "face" ? Object.keys(data).map((actor) => [actor]) : keyRows(data);
 
 export const rowAt = (v: any, path: string[]): any => path.reduce((x, k) => x?.[k], v);
 

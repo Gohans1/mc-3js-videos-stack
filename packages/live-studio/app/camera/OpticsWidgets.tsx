@@ -312,7 +312,7 @@ export function FocusControls({
                 key={targetKey}
                 size="sm"
                 aria-label="Focus target name"
-                placeholder="e.g. Steve.head"
+                placeholder="e.g. Alex.head"
                 disabled={disabled}
                 defaultValue={focusState.target}
                 onKeyDown={(e) => {

@@ -147,8 +147,7 @@ export function useStudioHotkeys() {
     free = useStudio((s) => s.free);
   const cameraSide = useStudio((s) => s.side === "cam" || s.side === "speed");
   const cameraSelected = camKey !== null || camPicks > 0;
-  const object = useStudio((s) => s.object),
-    shots = useStudio((s) => s.shots),
+  const shots = useStudio((s) => s.shots),
     blade = useStudio((s) => s.blade),
     timing = useStudio((s) => s.timing);
   const layerPicks = useStudio((s) => s.layerPicks.length);
@@ -294,12 +293,12 @@ export function useStudioHotkeys() {
     {
       hotkey: "Delete",
       callback: deleteSelected,
-      options: { enabled: anyPick || object !== null || transitionPicked },
+      options: { enabled: anyPick || transitionPicked },
     },
     {
       hotkey: "Backspace",
       callback: deleteSelected,
-      options: { enabled: anyPick || object !== null || transitionPicked },
+      options: { enabled: anyPick || transitionPicked },
     },
     { hotkey: "I", callback: setIn },
     { hotkey: "O", callback: setOut },
@@ -406,21 +405,6 @@ export function useStudioHotkeys() {
     },
     { hotkey: "Mod+ArrowUp", callback: () => nudgeVolume(true) },
     { hotkey: "Mod+ArrowDown", callback: () => nudgeVolume(false) },
-    {
-      hotkey: "W",
-      callback: () => engine.setGizmo("translate"),
-      options: { enabled: object !== null && !free && !compareVideoMode },
-    },
-    {
-      hotkey: "E",
-      callback: () => engine.setGizmo("rotate"),
-      options: { enabled: object !== null && !free && !compareVideoMode },
-    },
-    {
-      hotkey: "R",
-      callback: () => engine.setGizmo("scale"),
-      options: { enabled: object !== null && !free && !compareVideoMode },
-    },
     ...escPopups,
     {
       hotkey: "Escape",

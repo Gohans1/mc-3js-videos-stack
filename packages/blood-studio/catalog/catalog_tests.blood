@@ -194,26 +194,6 @@ test "a tool is listed from the manifest that declares it" {
     }
 }
 
-test "what a film picked from a pack is listed with that film, and found by block id" {
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
-        std.sys.Fs.make_dir_all("repo/films/cave/pack")?
-        std.sys.write_text(
-            "repo/films/cave/pack/picks.json",
-            "[{\"jar\":\"m.jar\",\"namespace\":\"mod\",\"blocks\":[\"oven\"],\"items\":[\"fork\"],\"licence\":\"CC-BY-4.0\"}]",
-        )?
-        let c = catalog.Catalog {
-            config: catalog.Config { repo: "repo", cache: "cache" }
-            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
-        }
-        let pass = catalog.Pass { mode: .Fresh }
-        catalog.step<catalog.PackPicks>(mut c, mut pass)?
-        reindex(mut c)
-        let found = c.query(protocol.Query { q: "mod:oven" })
-        assert found.total == 1
-        assert c.get(found.items[0].uid) is .Some(pick) && pick.record.films == ["cave"] && pick.record.license == "CC-BY-4.0"
-    }
-}
-
 test "a person points at the GLB a film built, else says how to build one" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
         for name in ["Built_01", "Raw_01"] {

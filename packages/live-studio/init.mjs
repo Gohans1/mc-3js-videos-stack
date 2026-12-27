@@ -137,7 +137,6 @@ const SCRIPTS = {
   ...Object.fromEntries(
     [
       "new-film",
-      "link",
       "setup",
       "setup:check",
       "setup:chrome",

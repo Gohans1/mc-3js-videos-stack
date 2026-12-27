@@ -8,9 +8,6 @@ import { assetInfo } from "../../packages/live-studio/src/asset-recipes.mjs";
 import { favoriteLists } from "../../packages/live-studio/src/favorites.mjs";
 import { openSoundKit } from "../../packages/live-studio/src/sound-kit.mjs";
 import { openSound } from "../../packages/live-studio/src/sound.mjs";
-import { faceEntries } from "../search/faces.ts";
-import { particleEntries } from "../search/vanilla-effects.ts";
-import { EMITTER_PRESETS, PARTICLE_PRESETS } from "../../packages/film-stage/src/particles.ts";
 import { LOCAL } from "../vault.mjs";
 import {
   actingBeatEntries,
@@ -83,6 +80,21 @@ test("find filters validate unknown kind/source/options, duplicates, and range c
     await assert.rejects(run(args, pool, noJev), FindError);
   }
   expect(await run(["--help"], pool, noJev)).toContain("bun run find");
+});
+
+test("--edition and --license minecraft sort the Minecraft sounds and keep every other sound out", async () => {
+  const mc = (id: string, src: string, license: string): Entry => ({ ...e(id, id, "", "mc", "blocks"), src, data: { source: src, license } });
+  const pool = [mc("mc-chest-open", "minecraft", "Minecraft 26.3 Assets"), mc("mc-cave-drip", "alexs-caves", "LGPL-3.0-only"), e("door-thud", "Door Thud")];
+  const vanilla = await run(["--edition", "vanilla"], pool, noJev);
+  expect(vanilla).toContain("mc-chest-open");
+  expect(vanilla).not.toMatch(/mc-cave-drip|door-thud/);
+  const modded = await run(["--edition", "modded"], pool, noJev);
+  expect(modded).toContain("mc-cave-drip");
+  expect(modded).not.toContain("mc-chest-open");
+  const mojang = await run(["--license", "minecraft"], pool, noJev);
+  expect(mojang).toContain("mc-chest-open");
+  expect(mojang).not.toContain("mc-cave-drip");
+  await assert.rejects(run(["--edition", "nope"], pool, noJev), /vanilla or modded \(Minecraft sounds\)/);
 });
 
 test("--show reveals paste snippets, openfilm-page details, licence vs source URL, unknown provenance, and close ids", async () => {
@@ -164,16 +176,12 @@ test("mocapEntries reads flaw notes, BOM review overrides, skips corrupt JSONL l
       ].join("\n") + "\n",
     );
     writeFileSync(
-      join(dir, "sweep_mixamo.jsonl"),
-      `${JSON.stringify({ clip: "Spin_c9c00000", s: { "spin forearm L": [90, 1.2] } })}\n`,
-    );
-    writeFileSync(
       join(dir, "review.json"),
-      `\uFEFF${JSON.stringify({ "mixamo/Fixed_c9c00002": { seq: ["crouch", "sitFloor"] } })}`,
+      `\uFEFF${JSON.stringify({ "mixamo/Spin_c9c00000": { flaw: "arm twists" }, "mixamo/Fixed_c9c00002": { seq: ["crouch", "sitFloor"] } })}`,
     );
     const clips = mocapEntries(dir);
     expect(clips.map((c) => c.id)).toEqual(["mixamo/Spin_c9c00000", "mixamo/Fixed_c9c00002"]);
-    expect(clips[0].note).toContain("retarget breaks");
+    expect(clips[0].note).toContain("arm twists");
 
     writeFileSync(join(dir, "mixamo.jsonl"), "{broken\n");
     expect(() => mocapEntries(dir)).toThrow(/mixamo\.jsonl/);
@@ -252,9 +260,7 @@ test("render hints pass their flags through the native shell", async () => {
           )
         : spawnSync("sh", ["-c", command], opts);
       expect(res.status, res.stderr).toBe(0);
-      expect(JSON.parse(res.stdout)).toEqual(
-        id === "dissolve" ? { args: "run render stills --at 1.25" } : { args: `run render stills --entry lab/clip.ts --lab clip=${clip.id}` },
-      );
+      expect(JSON.parse(res.stdout)).toEqual({ args: "run render stills --at 1.25" });
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -390,11 +396,6 @@ test("find advises a film by its template marker, not by the files in it", async
   const mark = (conf: Record<string, unknown>) =>
     writeFileSync(join(film, "package.json"), JSON.stringify({ "live-studio": conf }));
   const clip = e("ual2/Walk_Loop", "Walk Loop", "", "mocap", "stand");
-  const block = {
-    ...e("minecraft:stone", "Stone", "", "block"),
-    data: { namespace: "minecraft", name: "stone" },
-  };
-  const face = faceEntries().find((x) => x.id.startsWith("face/"))!;
   const show = (x: Entry) => run(["--show", x.id], [x], noJev);
   try {
     process.chdir(film);
@@ -404,72 +405,12 @@ test("find advises a film by its template marker, not by the files in it", async
     expect(real).not.toContain("lab/clip.ts");
     expect(real).toContain('clip: "Walk_Loop"');
     expect(real).toContain(`${join(LOCAL, "motion/ual2/UAL2_Standard.glb").replaceAll("\\", "/")} into`);
-    const realBlock = await show(block);
-    expect(realBlock).toContain("reads no placed.json");
-    expect(realBlock).not.toContain("bun run asset");
-    expect(realBlock).not.toContain("mc-assets");
-    const realFace = await show(face);
-    expect(realFace).toContain("setFace");
-    expect(realFace).not.toMatch(/wear\.|face\.json/);
-    const mob = { ...block, id: "minecraft:pig", title: "Pig", kind: "mob" };
-    const item = { ...block, id: "minecraft:apple", title: "Apple", kind: "item" };
-    expect(await show(mob)).toContain("real-actor/");
-    const noCatalogue = await run(["walk", "--kind", "mocap"], [block], noJev).catch(String);
+    const noCatalogue = await run(["walk", "--kind", "mocap"], [], noJev).catch(String);
     expect(noCatalogue).toContain("no indexed clips");
-    expect(noCatalogue).not.toContain("steve.json");
-    const particle = particleEntries()[0]!;
-    const biome = { ...e("biome/plains", "Plains", "", "biome"), data: {} };
-    const cooked = { id: "minecraft:stick", type: "minecraft:crafting_shaped", width: 1, height: 1, cells: [], result: { id: "minecraft:stick", count: 4 } };
-    const recipe = { ...e("recipe/minecraft:stick", "Stick", "", "recipe"), data: { recipe: cooked } };
-    const pool = [block, mob, item, face, particle, biome, recipe];
-    const nothing = (kind: string) => run(["zzqqxx", "--kind", kind], pool, noJev);
-    for (const [kind, instead] of [
-      ["mob", "real-actor/{lion"],
-      ["item", "film-props/"],
-      ["face", "setFace"],
-      ["particle", "createParticleEmitter"],
-      ["biome", "createSkyDome"],
-      ["recipe", "film-props/"],
-    ] as const) {
-      const out = await nothing(kind);
-      expect(out, kind).toContain(instead);
-      expect(out, kind).not.toMatch(/mc-assets|mc-actor|mc:mobs/);
-    }
-    for (const x of [particle, biome, recipe]) expect(await show(x), x.kind).not.toContain("mc-assets/");
-    const offered = await nothing("particle");
-    for (const [builder, presets] of [
-      ["createParticleEmitter", EMITTER_PRESETS],
-      ["createParticleField", PARTICLE_PRESETS],
-    ] as const) {
-      const named = new RegExp(`${builder} \\(([^)]+)\\)`).exec(offered)![1]!.split(", ");
-      for (const name of named) expect(Object.keys(presets), builder).toContain(name);
-    }
-
-    mark({});
-    writeFileSync(join(film, "src/timeline/placed.json"), "[]");
-    expect(await show(clip)).toContain("steve.json moves[]");
-    const mcBlock = await show(block);
-    expect(mcBlock).toContain("bun run asset use");
-    expect(mcBlock).not.toContain("reads no placed.json");
-    expect(await show(face)).toContain("wear.");
-    for (const x of [mob, item, face, particle, recipe])
-      expect(await show(x), x.id).not.toContain("Minecraft films only");
-    expect(await show(recipe)).toContain("mc-assets/recipes");
-    expect(await nothing("mob")).not.toContain("Minecraft films only");
-    expect(await show(particle)).toContain("mc-assets/particles");
 
     process.chdir(tmpdir());
-    for (const out of [await show(clip), await run(["walk", "--kind", "mocap"], [clip], noJev)]) {
+    for (const out of [await show(clip), await run(["walk", "--kind", "mocap"], [clip], noJev)])
       expect(out).toContain("perform(");
-      expect(out.indexOf("perform(")).toBeLessThan(out.indexOf("steve.json"));
-    }
-    for (const x of [block, mob, item, face, particle, recipe]) {
-      const out = await show(x);
-      expect(out, x.id).toContain("Minecraft films only");
-      expect(out, x.id).toMatch(/real-asset shelf|film-props|real-actor\/|createParticle/);
-    }
-    for (const kind of ["mob", "item", "face", "particle", "recipe"])
-      expect(await nothing(kind), kind).toContain("Minecraft films only");
   } finally {
     process.chdir(home);
     rmSync(film, { recursive: true, force: true });

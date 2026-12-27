@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import * as C from "../src/contract.ts";
 
-const { CamTimeline, checkFilm, LightsTimeline, PlacedTimeline, ShotsTimeline, TextTimeline } = C;
+const { CamTimeline, checkFilm, LightsTimeline, ShotsTimeline, TextTimeline } = C;
 
 const v3 = () => ({ isVector3: true });
 const film = () => ({
@@ -312,7 +312,7 @@ test("TextTimeline validates word highlight cues and allows highlightColor on de
   }
 });
 
-test("timeline ordering errors pinpoint the inverted index, row id, and timestamps for cam, lights, placed, and shots", () => {
+test("timeline ordering errors pinpoint the inverted index, row id, and timestamps for cam, lights, and shots", () => {
   const camRes = CamTimeline.safeParse([
     { id: "k0", t: 0, p: [0, 1, 3], l: [0, 1, 0] },
     { id: "k1", t: 5.1, p: [0, 1, 3], l: [0, 1, 0] },
@@ -331,22 +331,6 @@ test("timeline ordering errors pinpoint the inverted index, row id, and timestam
   const lightFlat = JSON.stringify(lightErr);
   assert.match(lightFlat, /lighting keys must be in order of time.*1\.5 comes after 2/);
   assert.match(lightFlat, /"path":\[1,"t"\]/);
-
-  const placedRes = PlacedTimeline.safeParse({
-    crate: {
-      what: "block:minecraft:oak_planks",
-      keys: [
-        { t: 1, at: [0, 0, 0] },
-        { t: 0.5, at: [1, 0, 0] },
-      ],
-    },
-  });
-  assert.equal(placedRes.success, false);
-  assert.deepEqual(placedRes.error.issues[0].path, ["crate", "keys", 1, "t"]);
-  assert.match(
-    placedRes.error.issues[0].message,
-    /placed keys must be in order of time.*0\.5 comes after 1/,
-  );
 
   const shotsRes = ShotsTimeline.safeParse([
     { id: "s0", t: 0 },

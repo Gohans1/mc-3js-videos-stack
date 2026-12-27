@@ -1,13 +1,4 @@
 {
   "root": "./vault",
-  "externalRoot": "E:/mc_vault",
-  "requiredDirectories": ["motion", "packs", "mc-sound"],
-  "requiredFiles": ["jar/client_assets.zip", "mcprep/player.glb"],
-  "film_links": {
-    "mc": "jar",
-    "mcasset": "mcasset",
-    "rig": "mcprep",
-    "motion": "motion",
-    "sfx": "sfx/mixkit"
-  }
+  "externalRoot": "E:/mc_vault"
 }

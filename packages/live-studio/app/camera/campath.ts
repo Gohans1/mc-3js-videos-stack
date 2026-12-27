@@ -476,7 +476,6 @@ export const drawCamPath = () => {
       key &&
       !key.locked &&
       Math.abs(S.t - key.t) < SAME &&
-      !state.object &&
       !state.keyPicks.length
     ) {
       if (shownKey !== index && isHandle(shownField)) shownField = "p";
@@ -493,7 +492,7 @@ export const drawCamPath = () => {
       proxy.updateMatrixWorld(true);
       const controls = gizmoFor();
       controls.camera = tools.camera;
-      controls.setTranslationSnap(state.snap ? 1 / 16 : null);
+      controls.setTranslationSnap(1 / 16);
       if (!controls.object) controls.attach(proxy);
     } else if (gizmo?.object) gizmo.detach();
   }

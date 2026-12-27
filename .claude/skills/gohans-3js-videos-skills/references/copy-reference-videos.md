@@ -1,4 +1,4 @@
-> **Precedence:** Prefer `.claude/skills/analyze-ref-video` (ref breakdown) and `.claude/skills/compare-video` (frame-by-frame QA) over this legacy note. Photoreal `templates/real-film` is the default for new films; Minecraft style applies only when explicitly maintaining legacy films.
+> **Precedence:** Prefer `.claude/skills/analyze-ref-video` (ref breakdown) and `.claude/skills/compare-video` (frame-by-frame QA) over this legacy note.
 
 - Dựng phim & Thời gian: duration, thời gian chính xác từng tích tắc, timing, nhịp, transition, tính liên tục giữa các cảnh
 - Camera & Ống kính: góc quay, bố cục & căn khung, tiêu cự, fov, zoom, tốc độ & đường di chuyển camera, focus, blur/DOF, motion blur
@@ -8,9 +8,8 @@
 - Hiệu ứng & Chữ: effects, font, kích thước/vị trí/màu/viền/hiệu ứng chữ, vùng an toàn
 - Âm thanh: voice, sfx, bgm, sound, đồng bộ hình-tiếng & khẩu hình
 - ... Và TẤT TẦN TẬT những gì t chưa nhắc tới
-- giới hạn rig tay chân (cầm nắm ,etc...) của nhân vật Minecraft có thể bỏ qua
 
-Tạo 1 project film mới, remake lại y hệt videos đó với style minecraft yêu cầu giống tới 95-99%. Phải giống y hệt TẤT CẢ mọi thứ, không khác tí gì, chỉ là chuyển sang style Minecraft. 
+Tạo 1 project film mới, remake lại y hệt videos đó yêu cầu giống tới 95-99%. Phải giống y hệt TẤT CẢ mọi thứ, không khác tí gì. 
 
 Vắt kiệt CLI để có full sức mạnh. Công cụ chưa đủ thì tự chế ra mà làm
 

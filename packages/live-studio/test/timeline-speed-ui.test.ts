@@ -34,7 +34,6 @@ const DIRTY: SelectionFields & { side: Side } = {
   clip: { list: "sfx", i: 0 },
   keyPicks: [{ f: 0, path: ["torch", "keys"], i: 0 }],
   textPicks: [3],
-  object: "torch",
   side: "notes",
 };
 
@@ -67,7 +66,6 @@ describe("transitionSelection default Speed tab", () => {
       applyPick(DIRTY, {
         kind: "keys",
         refs: [{ f: 0, path: ["HeroCube", "keys"], i: 0 }],
-        ownObject: "HeroCube",
         side: "objects",
       }).side,
       "objects",
@@ -81,16 +79,11 @@ describe("transitionSelection default Speed tab", () => {
     assert.equal(applyPick(DIRTY, { kind: "clips", clips: [c0, c1] }).side, "audioSpeed");
   });
 
-  test("routes layers, text, keys, and objects to speed", () => {
+  test("routes layers, text, and keys to speed", () => {
     const keyRef = { f: 0, path: ["lamp", "keys"], i: 0 };
     assert.equal(applyPick(DIRTY, { kind: "layers", ids: ["adj-1"] }).side, "speed");
     assert.equal(applyPick(DIRTY, { kind: "text", indices: [0] }).side, "speed");
-    assert.equal(
-      applyPick(DIRTY, { kind: "keys", refs: [keyRef], ownObject: "lamp" }).side,
-      "speed",
-    );
-    assert.equal(applyPick(DIRTY, { kind: "keys", refs: [keyRef], ownObject: null }).side, "speed");
-    assert.equal(applyPick(DIRTY, { kind: "object", name: "chest" }).side, "speed");
+    assert.equal(applyPick(DIRTY, { kind: "keys", refs: [keyRef] }).side, "speed");
   });
 
   test("routes across selections to audioSpeed ONLY when audio is the sole non-empty bucket", () => {
@@ -127,7 +120,6 @@ describe("Side details group, narrow layout, and default tab resolution", () => 
 
   test("resolves narrow-mode tab for side=speed across all track groups without misrouting to camera", () => {
     assert.equal(resolveNarrowTab("speed", "text"), "text");
-    assert.equal(resolveNarrowTab("speed", "objects"), "objects");
     assert.equal(resolveNarrowTab("speed", "keys"), "keys");
     assert.equal(resolveNarrowTab("speed", "openfilm"), "openfilm");
     assert.equal(resolveNarrowTab("speed", "adjustment"), "cam");
@@ -169,10 +161,6 @@ describe("Side details group, narrow layout, and default tab resolution", () => 
       "text",
     );
     assert.equal(
-      resolveDetailsGroup({ ...CLEAR_PICKS, object: "lamp", side: "speed" }, true),
-      "objects",
-    );
-    assert.equal(
       resolveDetailsGroup(
         { ...CLEAR_PICKS, keyPicks: [{ f: 0, path: ["a"], i: 0 }], side: "speed" },
         true,
@@ -188,7 +176,6 @@ describe("Side details group, narrow layout, and default tab resolution", () => 
     assert.equal(resolveDetailsDefaultTab("text", true, true), "speed");
     assert.equal(resolveDetailsDefaultTab("adjustment", true, true), "speed");
     assert.equal(resolveDetailsDefaultTab("openfilm", true, true), "speed");
-    assert.equal(resolveDetailsDefaultTab("objects", true, true), "speed");
     assert.equal(resolveDetailsDefaultTab("keys", true, true), "speed");
     assert.equal(resolveDetailsDefaultTab("across", true, true), "speed");
     assert.equal(resolveDetailsDefaultTab("transition", true, true), "transition");

@@ -2,7 +2,6 @@ import { removeCamKeys, removeKey, splitShot, splitShotWith } from "../camera/ca
 import { layerItems, removeLayers, splitLayers, trimLayers } from "../camera/layers";
 import { setTransition, transitionOf } from "../camera/transitions";
 import { together } from "../core/doc";
-import { engine } from "../core/engine";
 import { S } from "../core/state";
 import { get, say } from "../core/store";
 import { SAME } from "../core/time";
@@ -78,7 +77,6 @@ export const canDelete = () => {
     s.clips.length > 0 ||
     (!s.cameraTrackLocked && (s.camKey !== null || s.camPicks.length > 0)) ||
     s.keyPicks.length > 0 ||
-    s.object !== null ||
     (!s.cameraTrackLocked && s.timing && (s.shotPick !== null || s.shotPicks.length > 0)) ||
     (!s.cameraTrackLocked && s.side === "transition" && s.shotPick !== null && !!transitionOf(s.shotPick))
   );
@@ -95,7 +93,6 @@ export const deleteSelected = () => {
     camKey,
     camPicks,
     keyPicks,
-    object,
     textPicks,
     side,
     shotPick,
@@ -118,7 +115,6 @@ export const deleteSelected = () => {
     !keyPicks.length &&
     !textPicks.length
   ) {
-    if (object) engine.removeObject(object);
     return;
   }
   together(() => {

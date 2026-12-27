@@ -37,18 +37,7 @@ import {
   restoreDraft,
   visibleNoteMarks,
 } from "./notes/notes";
-import {
-  addInFront,
-  cancelPreviewTransform,
-  isGizmoDragging,
-  nativeTransform,
-  previewTransform,
-  removeObject,
-  select as selectObject,
-  setGizmo,
-  shownTransform,
-  startObjectCarry,
-} from "./objects/placed";
+import { nativeTransform, setGizmo } from "./objects/target-gizmo";
 import { readOpenFilm } from "./openfilm/state";
 import { followChips, loadTrials, optionRanges } from "./options/options";
 import { drawCameraMonitor } from "./picture/camera-monitor";
@@ -125,15 +114,7 @@ registerEngine({
   applyPinnedFraming,
   setFov,
   setGizmo,
-  isGizmoDragging,
-  removeObject,
-  selectObject,
-  shownTransform,
-  previewTransform,
-  cancelPreviewTransform,
   nativeTransform,
-  startObjectCarry: (what, e) => startObjectCarry(what, e, lookAtClick),
-  addObjectInFront: (what) => addInFront(what, lookAtClick),
 });
 
 addEventListener("resize", () => {
@@ -496,7 +477,6 @@ export const start = async (el: Elements) => {
       if (S.render) releaseSceneDraw(S.render, S.el?.canvas);
     });
   }
-  set({ placed: !!S.tools.placed });
   await timingReady;
   set({ loading: "Rendering first frame…" });
   await afterPaint();

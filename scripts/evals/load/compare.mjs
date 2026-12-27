@@ -42,7 +42,6 @@ for (const run of [before, after]) {
         assert.deepEqual(v.errors, []);
         assert.deepEqual(v.preloadWarnings, []);
         assert.ok(!v.network.some((r) => r.error || r.status >= 400));
-        assert.equal(v.network.filter((r) => r.path === "/mc/client_assets.zip").length, 1);
       }
     }
     for (const kind of ["cold", "warm"])
@@ -56,7 +55,6 @@ for (const run of [before, after]) {
     run,
     measured: samples.length * 2,
     documentIdentityChecked: true,
-    duplicateJarRequests: 0,
   });
 }
 const a = json(before, "results.json"),

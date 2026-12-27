@@ -269,7 +269,7 @@ Nothing is written outside the film. Options come after the target:
                              touch   sinking into things, hanging just off them (render/touch.ts, 30 fps when targeted):
                                      uses SINK = 6.25 cm, skips isSkinnedMesh and props inside their owner, and cannot report
                                      SINK on DoubleSide/PlaneGeometry (best for thick >=13 cm solids; inspect thin/held props or actor carries via probe/visuals)
-  --check touch, --check touch:20,45  the same for every actor (mc-actor makePlayer) at once, every 0.1 s (10 fps), keeping
+  --check touch, --check touch:20,45  the same for every actor (real-actor perform) at once, every 0.1 s (10 fps), keeping
                              1 worst vertex per actor per frame, an actor off screen or hidden the whole span named but not judged;
                              renders/touch_actors_<from>-<to>_worst.jpg circles the worst moments.
                              Slow (~1 min per actor per film min) with no watchdog heartbeat; prefer targeted touch:<part>,<from>,<to>

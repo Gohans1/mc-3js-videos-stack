@@ -1,6 +1,5 @@
 import type { KeyRef } from "../keys/slice";
 import type {
-  TargetTransform,
   TransformBinding,
   TransformMode as GizmoMode,
 } from "../objects/targets";
@@ -31,15 +30,7 @@ export interface StudioEngine {
   applyPinnedFraming: (view: FreeView) => void;
   setFov: (d: number) => void;
   setGizmo: (mode: GizmoMode) => void;
-  isGizmoDragging: () => boolean;
-  removeObject: (name: string) => void;
-  selectObject: (name: string | null) => void;
-  shownTransform: (name: string) => TargetTransform | null;
-  previewTransform: (name: string, v: Partial<TargetTransform>) => void;
-  cancelPreviewTransform: (name: string) => void;
   nativeTransform: (ref: KeyRef) => TransformBinding | undefined;
-  startObjectCarry: (what: string, e: PointerEvent) => void;
-  addObjectInFront: (what: string) => void;
 }
 
 export const engine: StudioEngine = {
@@ -54,15 +45,7 @@ export const engine: StudioEngine = {
   applyPinnedFraming: () => {},
   setFov: () => {},
   setGizmo: () => {},
-  isGizmoDragging: () => false,
-  removeObject: () => {},
-  selectObject: () => {},
-  shownTransform: () => null,
-  previewTransform: () => {},
-  cancelPreviewTransform: () => {},
   nativeTransform: () => undefined,
-  startObjectCarry: () => {},
-  addObjectInFront: () => {},
 };
 
 export const registerEngine = (impl: Partial<StudioEngine>) => Object.assign(engine, impl);

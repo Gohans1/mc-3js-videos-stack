@@ -1,6 +1,6 @@
 # The film contract: what the studio needs from a film
 
-The studio, `bun run check` and every render read a film through this contract. `templates/real-film/src/scene.ts` and `templates/real-film/src/lookdev.ts` (or `templates/film/src/scene.ts` for legacy Minecraft) keep every part of it working: copy from there, never from another film (`films/*` may carry legacy lighting/composer boilerplate; `sealed-room` is a test film — never copy its scene or `timing.json` into a new one).
+The studio, `bun run check` and every render read a film through this contract. `templates/real-film/src/scene.ts` and `templates/real-film/src/lookdev.ts` keep every part of it working: copy from there, never from another film (`films/*` may carry legacy lighting/composer boilerplate; `sealed-room` is a test film — never copy its scene or `timing.json` into a new one).
 
 ## What a film must have
 
@@ -9,7 +9,7 @@ The studio, `bun run check` and every render read a film through this contract. 
 | `src/scene.ts` exports         | `SHOTS`, `SHOTS_OUT` (the shots as heard), `DURATION`, and `buildScene(canvas, W, H, draft)` returning `draw(t)`. `applyEdit` is required unless the `timingTimeline` wrapper supplies it                                            |
 | `draw(t)`                      | Draws any `t` on its own, never from the frame before: renders split the film into chunks and jump straight to any second                                                                                                            |
 | `src/edit.ts` and data         | `setEdit` merges `src/edit.json` (narration takes and script, `voice.warp`, beats) with the files in `src/timeline/` (cam, shots, keys, text, adjust, audio, timing)                                                                 |
-| `package.json` `"live-studio"` | Names each timeline file (`soundTimeline`, `camTimeline`, `shotsTimeline`, `textTimeline`, `adjustmentTimeline`, `timingTimeline`, optional `markersTimeline`, `keyFiles`), the `sound` folders, `ratio` and `template` (`film` for Minecraft, `real-film` for photoreal; default `film`). `bun run help` in a film prints this film's own map |
+| `package.json` `"live-studio"` | Names each timeline file (`soundTimeline`, `camTimeline`, `shotsTimeline`, `textTimeline`, `adjustmentTimeline`, `timingTimeline`, optional `markersTimeline`, `keyFiles`), the `sound` folders, `ratio` and `template` (`real-film`). `bun run help` in a film prints this film's own map |
 | Open schemas                   | Every schema is a `looseObject`: a film's own fields are kept. Transitions, text voices, callout shapes, eases and velocity effects are named by strings, so a film may add its own. Object timelines honor `$schemaVersion`: unknown newer versions are refused, upgrades save a one-time `.vN.bak`, and array timelines (`cam`, `shots`) stay unversioned |
 
 Film JSON uses UTF-8. Studio, `check`, render and `mix` accept a leading UTF-8 BOM from Windows PowerShell. Use `collab` for timeline edits and preserve existing row IDs.
@@ -50,14 +50,6 @@ Per-shot `shots.json[].adjust` grades each shot before transitions so dissolves 
 
 `shots.json[].id` identifies the editable shot. In films that dispatch staging by ID, use `shot.stageId ?? shot.id` for the set, acting, and lighting. Studio splits carry forward the original `stageId`.
 
-## Actor face keys
-
-Declare `"src/timeline/face.json": "face"` in `"live-studio".keyFiles` and load it into `EDIT.face` in `src/edit.ts`. The document is an actor ID map. A row looks like `{"steve":[{"t":0,"face":null},{"t":3.2,"face":"anger","k":0.6,"blend":0.22}]}`.
-
-Keys are sorted by scene seconds. `face` takes a preset, intensity family, a film-defined `custom/<name>`, or null to resume the original look. `k` is optional intensity from 0 to 1. `blend` is the scene seconds the key eases in over (smoothstep) when the previous face is also toon, `FACE_BLEND` (0.2) when left out; set `0` on a key that sits on a cut. A key holds to the next one.
-
-The starter draws Alex from the `steve` edit track using `toonFaceAt`. For another actor, load its row and pass the film's custom FaceSpecs as the third argument. The resulting Face can be layered with gaze, lips, blink, marks or any custom animation before calling `wear.set`. When switching expressions in code (outside `face.json`), interpolate with `blendFace(from, to, k)` over ~0.15-0.25 s (except on hard cuts) so `--check pops` does not flag a 1-frame landmark pop.
-
 ## Optional hooks on draw
 
 Each hook turns on one part of the studio. The template sets all of these:
@@ -67,7 +59,6 @@ Each hook turns on one part of the studio. The template sets all of these:
 | `draw.describe(t)`                                               | The list over a draft frame (`--list`): what plays at `t` and which file holds it                                                                                                                 |
 | `draw.tools.titles`, `textTimeline`                              | On-screen text and its voices                                                                                                                                                                     |
 | `draw.tools.camera`, `free`, `objects`, `bones`, `rig`, `optics` | The free camera, targets `--check motion/seen/touch` can name, and live camera/DOF/look telemetry (`OpticsTelemetry`) for the studio HUD                                                            |
-| `draw.tools.placed` with a placed key file                       | The Objects panel: placing props                                                                                                                                                                  |
 | `draw.tools.targets[].transform`                                 | Moving a character or prop in the viewport, written back to its keyed rows                                                                                                                        |
 | `draw.tools.renderer`, `composer`                                | The final render's motion blur (sub-frames in the film's own GL)                                                                                                                                  |
 | Camera saving                                                    | `cameraSample` returns the pose before FX; `moveCameraAnchor` updates an anchor's offset when saving a new view                                                                                   |
@@ -108,22 +99,18 @@ The built-ins are a starting kit, not the limit: anything Three.js can draw belo
 
 The creator sees all of the above in the studio's Film tab, view only, under CapCut's kinds (Audio, Text, Stickers, Effects, Transitions, Animation), then 3D, Custom fields, A/B choices, Checks, your own kinds and Other. A `title` and a one-line `tip` on each is what they read there; nothing you hand over is refused or dropped.
 
-`templates/real-film/src/scene.ts` uses strict TypeScript checked by `bun run typecheck` (legacy `templates/film/src/scene.ts` uses JS under `// @ts-nocheck`). `bun run check` validates saved film data offline. Inspect a still after scene edits. The pops check that `render final` runs before encoding requires `draw.tools.scene` and `draw.tools.camera` on the film's draw function. Use `render stills --check pops` to inspect it during drafting.
+`templates/real-film/src/scene.ts` uses strict TypeScript checked by `bun run typecheck`. `bun run check` validates saved film data offline. Inspect a still after scene edits. The pops check that `render final` runs before encoding requires `draw.tools.scene` and `draw.tools.camera` on the film's draw function. Use `render stills --check pops` to inspect it during drafting.
 
-## Objects, placed items, and custom props
+## Custom props
 
 | Library               | Location                                                                           |
 | --------------------- | ---------------------------------------------------------------------------------- |
-| Built-in blocks       | `packages/mc-assets/pack/assets/gohans/` (`block:gohans:<id>`)                     |
-| Vanilla jar           | `vault/jar/client_assets.zip` (`block:minecraft:<id>`, `item:minecraft:<id>`)      |
-| Vetted mod & RP packs | `vault/packs/` (cherry-picked via `pack/picks.json` -> `assets/public/picked.zip`) |
-| Mobs                  | `vault/mcasset/1.21.11/` (`mob:<id>`, with entity animations)                      |
 | Global props          | `vault/props/` across every film (`prop:global:<id>`)                              |
 | Film props            | `src/props/` in the active film (`prop:film:<id>`)                                 |
 
 Studio scans prop subfolders recursively for images, self-contained GLB models and TypeScript files; put a same-stem image or `.glb` beside a `.ts` prop to preview it in Objects without executing source.
 
-`src/timeline/placed.json` (`"live-studio".keyFiles`: `"placed"`) stores 3D blocks and mobs animated in scene seconds (`what`: `"block:<ns>:<id>" | "mob:<id>"`, optional `properties`/`clip`/`rate`, sorted `keys[]` with `t`, `at: [x, y, z]`, `rot: [x, y, z]`, `scale > 0`, `visible`, `ease`, `clip`, `rate`). Items (`item:<ns>:<id>`) do not go in `placed.json`: pick them into `pack/picks.json` (`items[]`) and attach via `loadModel(group, assets, await resolveModelData(assets, { model: "<ns>:item/<id>", type: "item" }), { display: {} })` (`assets = await prepareAssets(sources)`; or `parseItemDefinition(assets, "<ns>:<id>")` for 1.21.4+ defs) in `src/scene.ts`. Custom `.ts`/`.glb` props are copied from `vault/props/` into `src/props/` with `bun run asset use prop:global:<id>`.
+Custom `.ts`/`.glb` props are copied from `vault/props/` into `src/props/` with `bun run asset use prop:global:<id>`.
 
 ## Keyframed lighting and atmosphere
 
@@ -152,17 +139,7 @@ Studio scans prop subfolders recursively for images, self-contained GLB models a
 | Never edit `notes/notes.jsonl` by hand                                                                                                    | The creator's notes and their states go only through `bun run note`                                   |
 | Never draw a fake waveform for a missing WAV or a silence                                                                                 | The creator would trust a sound that is not there                                                     |
 | Dragging or copying a whole shot, and colour keyframes, are unfinished in the studio                                                      | Do them in the JSON, then `bun run check`                                                             |
-| Blocks and textures from `prepareAssets([...], { cache: true })`, made once; a file of the jar by `readFile(path, assets)`                | A raw zip handed to `createScene` unpacks the 5 MB jar again on every call                            |
-| `readMinecraftArchives()` from `mc-assets/scene-assets` loads `picked.zip` and the vanilla archive together                             | Keep `prepareAssets([pack, picked, jar], { cache: true })` in this order so picks override vanilla    |
-| Mocap through one `loadClips(refs, steve)` in `buildScene`                                                                                | It keeps each bake between loads; `loadClip` bakes every time                                         |
-| A loop over many poses that reads only his bones: `steve.updateBones()` and `steve.soleNow()`, then one `g.updateMatrixWorld(true)` after | A full update or `getWorldPosition` per pose walks his whole tree; this was seconds of a phone's load |
 | A change to how the film loads: `bun run eval:load --film <film> --only desk` at the repo root, before and after                           | 1920×1080, first visit and reload; compare requests, bytes, and first picture in the saved samples    |
-
-## Custom actor movement
-
-`makeFeet(steve, () => duration, bodyAt)` from `mc-actor/feet` also works with a custom body sampler. Implement `bodyAt(moves, t, clips)` returning `{ at, yaw, pose, gait? }`; use the same moves array when warming and sampling the bake.
-
-`armTo` targets the lower-arm IK endpoint. `steve.handR` and `steve.handL` sit at the prop attachment points with an offset from that endpoint. For prop contact, check the final attachment position after applying the pose, using `render stills --check probe:<target>,<t>`.
 
 ## Effects library and custom pages
 
@@ -170,12 +147,12 @@ Studio scans prop subfolders recursively for images, self-contained GLB models a
 
 | Task                   | Command and result                                                                                                                                                                                                                                                                                                                                               |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Discover               | `bun run find --kind transition` includes native and imported transitions; use `sound`, `mocap`, `filter`, `text`, `sticker`, `effect`, `template`, or 3D opt-in kinds `block`, `item`, `mob`, `prop`, `object` (`--variants` expands groups, `--broken` shows custom-loader/incomplete models)                                                                  |
-| Select source or group | `--source builtin\|openfilm\|gohans\|global\|<pack-slug>`; bare `--source` or `--group` lists values; `--edition vanilla\|modded` and `--license` also filter MC packs                                                                                                                                                                                           |
-| Read controls          | `bun run find --show <id>` shows full recipe, defaults, pack licence, blockstate properties, mob clips and `asset pick`/`use` commands; prefix `block:`, `item:`, `mob:`, `prop:` if ambiguous                                                                                                                                                                   |
+| Discover               | `bun run find --kind transition` includes native and imported transitions; use `sound`, `mocap`, `filter`, `text`, `sticker`, `effect`, `template`, or the 3D opt-in kinds `prop` and `object`                                                                  |
+| Select source or group | `--source minecraft\|<mod-pack-slug>\|global\|this-film\|film-props\|film-worlds\|earshot\|mixkit\|mixamo\|openfilm\|film-stage\|film-kit`, or one preset file (`builtin` is film-stage); bare `--source` or `--group` lists values; `--edition vanilla\|modded` filters Minecraft sounds, `--license` filters by obligation                                                                                                                                                                                           |
+| Read controls          | `bun run find --show <id>` shows full recipe, defaults, licence and the `asset use` command; prefix `prop:` if ambiguous                                                                                                                                                                   |
 | Continue a page        | Follow the next-page command with the same filters and `--offset N`; `-n N` sets page size, up to 200. Pagination applies to offline lists and word searches                                                                                                                                                                                                     |
-| Pick & place           | `asset pick block:<ns>:<id>,item:<ns>:<id>` updates `pack/picks.json` and rebuilds `picked.zip`; `asset use block:<ns>:<id>` auto-picks unambiguous mod blocks (`--no-pick` skips) and writes `placed.json` at `--from` (no `--to`); `asset use prop:global:<id>` copies into `src/props/`. 2D effects take `--from`/`--to`/`--props-file` (`--shot N` for cuts) |
-| Read or revise         | `asset timeline --lane <lane>` returns heard times and targets across `effects`, `text`, `adjustment`, `transitions`, `audio`, `placed` and `picks`; pass `placed:<name>` with `--from <heard s>` to `asset edit` (multi-key objects require `--from`), or remove with `asset remove` / `asset unpick`                                                           |
+| Place           | `asset use prop:global:<id>` copies into `src/props/`. 2D effects take `--from`/`--to`/`--props-file` (`--shot N` for cuts) |
+| Read or revise         | `asset timeline --lane <lane>` returns heard times and targets across `effects`, `text`, `adjustment`, `transitions`, and `audio`; change with `asset edit`, or remove with `asset remove`                                                           |
 | Keep identity          | New items have UUID targets; older native rows without IDs use their current row index. Read timeline again after reordering those rows; removing a transition preserves its shot                                                                                                                                                                                |
 | Duration in code       | If a film has no edit.end, pass `--duration <scene seconds>` from its exported DURATION for retiming or cuts. Use the same value for placement, timeline, edit and remove; unknown retiming clocks are rejected before writing                                                                                                                                   |
 | Templates              | `asset plan <id>` previews camera slots, overlays and music without writes; `asset use` places overlays/music. Camera slots guide custom 3D staging; they do not replace the scene                                                                                                                                                                               |

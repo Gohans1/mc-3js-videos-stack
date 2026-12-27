@@ -114,7 +114,7 @@ test("find --kit excludes ban/pass, keeps --include-banned/--show/--unstar/--cor
     await findRun(["--unstar", "whoosh-sword-foil"], SAMPLE_ENTRIES, undefined, undefined, favLists, undefined, kit);
     expect(favLists.open("default").read().sounds).toEqual([]);
     expect(await findRun(["--kit", "pop-ui"], SAMPLE_ENTRIES, undefined, undefined, noStars, undefined, kit)).not.toContain("pop-crisp-ui");
-    await assert.rejects(findRun(["--kit", "--kind", "block"], SAMPLE_ENTRIES, undefined, undefined, noStars, undefined, kit), /filters sounds only/);
+    await assert.rejects(findRun(["--kit", "--kind", "prop"], SAMPLE_ENTRIES, undefined, undefined, noStars, undefined, kit), /filters sounds only/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

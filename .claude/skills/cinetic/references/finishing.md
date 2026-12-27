@@ -20,7 +20,7 @@ The numbers here are house defaults with normal ranges. Start from them; change 
 
 ## 1. Render modes at a glance
 
-In Live Studio (`templates/film` / `packages/live-studio`), `bun run render` captures deterministic WebGL frames via headless Chromium and encodes with ffmpeg; standalone Cinetic Python scripts (`scripts/probe.py`, `scripts/check-sync.py`, `scripts/forensics.py`, `scripts/sheet.py`, `scripts/accumulate.py`) gate and finish the output and exit 1 if a check fails.
+In Live Studio (`templates/real-film` / `packages/live-studio`), `bun run render` captures deterministic WebGL frames via headless Chromium and encodes with ffmpeg; standalone Cinetic Python scripts (`scripts/probe.py`, `scripts/check-sync.py`, `scripts/forensics.py`, `scripts/sheet.py`, `scripts/accumulate.py`) gate and finish the output and exit 1 if a check fails.
 
 | Mode                     | Command                                                                                               | What happens                                                                                                                        | Relative cost |
 | ------------------------ | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------- |
@@ -46,7 +46,7 @@ Renders on an ordinary workstation are bounded by WebGL frame capture and readba
 
 | Look or render         | Command                                                     | What makes it fast                                                                                                                |
 | ---------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| New film scaffold      | `bun run new-film <slug>`                                   | clones `templates/film` with workspace links (`film-stage`, `film-kit`, `mc-actor`, `mc-assets`, `live-studio`) ready immediately |
+| New film scaffold      | `bun run new-film <slug>`                                   | clones `templates/real-film` with workspace links (`film-stage`, `film-kit`, `real-actor`, `live-studio`) ready immediately |
 | Spot stills            | `bun run render stills --at 1.0,3.5,8.0`                      | one headless Chromium session seeks to each timestamp `t` deterministically                                                       |
 | Contact sheet from MP4 | `python3 scripts/sheet.py out/film.mp4 --every 30 --out out/qa/sheet.png` | extracts frames directly from the rendered video with frame + timestamp labels                                                    |
 | Automated frame QA     | `bun run framecheck`                                        | checks black frames, NaN transforms and WebGL errors before full master encoding                                                  |

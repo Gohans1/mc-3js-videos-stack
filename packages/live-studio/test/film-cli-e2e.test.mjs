@@ -206,7 +206,7 @@ describe("bun run film CLI E2E", () => {
     expect(filmEntries[0].availableHere).toBe(true);
 
     const tplFilmCmds = runFilm(["commands", "--json"], {
-      cwd: join(REPO_ROOT, "templates/film"),
+      cwd: join(REPO_ROOT, "templates/real-film"),
     });
     expect(tplFilmCmds.status, tplFilmCmds.stderr).toBe(0);
     expect(JSON.parse(tplFilmCmds.stdout).count).toBeGreaterThanOrEqual(130);

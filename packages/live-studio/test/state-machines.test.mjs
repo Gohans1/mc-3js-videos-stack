@@ -28,7 +28,6 @@ const DIRTY = {
   clip: { list: "sfx", i: 0 },
   keyPicks: [{ f: 0, path: ["torch", "keys"], i: 0 }],
   textPicks: [3],
-  object: "torch",
   side: "notes",
 };
 const applyPick = (state, action) => ({ ...state, ...transitionSelection(action, state.side) });
@@ -128,7 +127,7 @@ describe("transitionSelection", () => {
       { kind: "camKey", index: null },
       { kind: "shot", index: null },
       { kind: "clips", clips: [] },
-      { kind: "keys", refs: [], ownObject: null },
+      { kind: "keys", refs: [] },
     ]) {
       assert.equal("side" in transitionSelection(act, "notes"), false);
     }

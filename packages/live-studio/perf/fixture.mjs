@@ -51,7 +51,7 @@ export function resolveChromePath() {
   throw new Error("No Chromium/Chrome executable found.");
 }
 
-export const DEFAULT_FIXTURE_FILM = "empty-pot";
+export const DEFAULT_FIXTURE_FILM = "real-starter";
 export const fixtureDir = (film = DEFAULT_FIXTURE_FILM) => join(PERF_DIR, ".fixture", film);
 export const FIXTURE_DIR = fixtureDir();
 const EXCLUDE_DIRS = new Set(["node_modules", "renders", ".studio", "logs", "__pycache__"]);
@@ -114,8 +114,6 @@ function ensureFixtureNodeModules(fixtureDir, packageRoots) {
     "live-studio",
     "film-stage",
     "film-kit",
-    "mc-actor",
-    "mc-assets",
     "real-actor",
   ]) {
     const target = (pkgName === "live-studio" ? [WORKTREE_ROOT] : packageRoots)
@@ -126,9 +124,6 @@ function ensureFixtureNodeModules(fixtureDir, packageRoots) {
 
   const catalogPkgs = [
     "@dimforge/rapier3d-compat",
-    "block-model-renderer",
-    "fflate",
-    "math",
     "n8ao",
     "postprocessing",
     "three",

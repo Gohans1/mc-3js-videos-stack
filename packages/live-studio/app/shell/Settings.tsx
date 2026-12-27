@@ -445,7 +445,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
             free camera: right-click to pin a note, right-drag to draw, left-click to pick an
             object, left-drag to look (Shift+left-drag: orbit, middle-drag: pan), scroll to move in,{" "}
             <Kbd>-</Kbd>
-            <Kbd>=</Kbd> lens there. Flies like Minecraft: hold <Kbd>W</Kbd>
+            <Kbd>=</Kbd> lens there. Hold <Kbd>W</Kbd>
             <Kbd>A</Kbd>
             <Kbd>S</Kbd>
             <Kbd>D</Kbd>, <Kbd>Space</Kbd> up, <Kbd>Shift</Kbd> down; <Kbd>Q</Kbd> plays and pauses
@@ -453,7 +453,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
           </>
         ),
         search:
-          "f free camera wasd fly orbit pan look scroll lens space shift q e sprint minecraft",
+          "f free camera wasd fly orbit pan look scroll lens space shift q e sprint",
       },
       {
         keys: <Kbd>Shift+K</Kbd>,
@@ -815,8 +815,8 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       },
       {
         keys: <Kbd>Delete</Kbd>,
-        description: "delete selected clips, keyframes or object (a cut: merge its shots)",
-        search: "delete clips keyframes object cut merge shots",
+        description: "delete selected clips or keyframes (a cut: merge its shots)",
+        search: "delete clips keyframes cut merge shots",
       },
       {
         keys: <Kbd>D</Kbd>,
@@ -858,22 +858,6 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
         ),
         description: "select every audio clip (not on locked tracks)",
         search: "ctrl+a select every all audio clip",
-      },
-      {
-        keys: (
-          <>
-            <Kbd>W</Kbd>
-            <Kbd>E</Kbd>
-            <Kbd>R</Kbd>
-          </>
-        ),
-        description: "selected object: move, rotate, scale",
-        search: "w e r selected object move rotate scale gizmo",
-      },
-      {
-        keys: "Drag from Objects",
-        description: "drop a block, prop or mob on the picture",
-        search: "drag objects drop block prop mob picture",
       },
       {
         keys: (
@@ -1450,7 +1434,7 @@ export function Settings() {
                   label="Night vision"
                   checked={s.nightVision}
                   onChange={(on) => setPref("nightVision", on)}
-                  help="Lights up the free camera's view and clears the fog, to find your way round a dark set, as Minecraft's night vision. Only while flying the free camera, only on this screen: the film's own light, its camera corner, drafts and the video stay as they are. Kept in this browser."
+                  help="Lights up the free camera's view and clears the fog, to find your way round a dark set. Only while flying the free camera, only on this screen: the film's own light, its camera corner, drafts and the video stay as they are. Kept in this browser."
                 />
                 <Row>
                   <span className="text-foreground flex items-center gap-1.5 text-sm whitespace-nowrap">

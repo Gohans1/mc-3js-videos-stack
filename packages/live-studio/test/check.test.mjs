@@ -36,33 +36,6 @@ test("a Windows UTF-8 BOM does not hide the film clock or invalidate timeline JS
   assert.equal(readFileSync(edit, "utf8"), contents);
 });
 
-test("a new film can start with an empty face track for a different cast", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "studio-check-template-face-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
-  const template = JSON.parse(
-    readFileSync(join(STUDIO, "../../templates/film/package.json"), "utf8"),
-  );
-  const conf = template["live-studio"];
-  mkdirSync(join(dir, "src/timeline"), { recursive: true });
-  writeFileSync(join(dir, "src/timeline/face.json"), '{"hero":[]}');
-  writeFileSync(
-    join(dir, "package.json"),
-    JSON.stringify({
-      "live-studio": {
-        keyFiles: { "src/timeline/face.json": conf.keyFiles["src/timeline/face.json"] },
-        requiredKeyRows: conf.requiredKeyRows,
-      },
-    }),
-  );
-  const result = spawnSync("bun", [CHECK, "--json"], {
-    cwd: dir,
-    encoding: "utf8",
-    timeout: 15000,
-  });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-});
-
 function writeWav(filePath, seconds = 1, fill = 0) {
   const dataBytes = Math.max(0, Math.round(8000 * seconds)) * 2;
   const buf = Buffer.alloc(44 + dataBytes);

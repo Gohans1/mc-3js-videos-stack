@@ -189,7 +189,7 @@ export async function collectAnimals(root: string) {
           });
         }
 
-        if (!isTable && !/\bloadMob\b/.test(code)) {
+        if (!isTable) {
           for (const found of code.matchAll(/^\s*(?:export\s+)?(?:async\s+)?(?:function\*?|const|class)\s+((?:build|make|create|spawn)[A-Z]\w*)/gm)) {
             const factory = found[1]!;
             if (declared.has(factory) || !makesAnimal(factory)) continue;

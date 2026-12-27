@@ -18,8 +18,8 @@ if (args.includes("--help") || args.includes("-h")) {
   --edits N            Film edits to time after the first load (default 3)
   --studio <checkout>  Time another checkout's src/live.mjs on this fixture (A/B against a base worktree).
                        The fixture's built page is deleted first, so one checkout never boots the other's page
-  --film <name>        Film under films/ in the main repo to copy as the fixture (default empty-pot)
-  --file <rel>         Fixture file to edit (default src/props.ts for empty-pot, src/world.ts otherwise)
+  --film <name>        Film under films/ in the main repo to copy as the fixture (default real-starter)
+  --file <rel>         Fixture file to edit (default src/world.ts)
 Prints JSON: per edit rebuildMs (save → new page html), reloadMs (reload → window.__readyAt),
 wire KB and TBT of the reload. Wall times swing with machine load: interleave A/B runs, compare medians.`);
   process.exit(0);
@@ -41,7 +41,7 @@ if (!existsSync(join(studio, "src/live.mjs"))) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const filmName = flag("--film", "empty-pot");
+const filmName = flag("--film", "real-starter");
 const fixture = prepareFixture({ film: filmName });
 rmSync(join(fixture.projectDir, "node_modules/.vite/live-studio-page"), {
   recursive: true,
@@ -49,7 +49,7 @@ rmSync(join(fixture.projectDir, "node_modules/.vite/live-studio-page"), {
 });
 const target = join(
   fixture.projectDir,
-  flag("--file", filmName === "empty-pot" ? "src/props.ts" : "src/world.ts"),
+  flag("--file", "src/world.ts"),
 );
 const original = readFileSync(target, "utf8");
 const port = await new Promise((done) => {

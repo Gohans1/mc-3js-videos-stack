@@ -22,12 +22,6 @@ import {
 } from "../src/materials";
 import { createTropicalBeachSet } from "../src/sets/tropical-beach";
 import { clearSharedPropCache, disposeObject3D, isMarkedShared } from "../src/shared";
-import {
-  cloudImage,
-  createMinecraftLava,
-  createMinecraftWater,
-} from "../../mc-assets/src/environment";
-import type { ModelRendererApi } from "../../mc-assets/src/model";
 
 interface Spies {
   allocatedGeos: Set<THREE.BufferGeometry>;
@@ -432,43 +426,5 @@ describe("Wave-15 VRAM & lifecycle regression fixes", () => {
     } finally {
       server.stop(true);
     }
-  });
-
-  test("4: mc-assets fluidSurface and cloudImage dispose materials and textures on failure", async () => {
-    await withThreeSpies(async ({ disposedMats, disposedTexs }) => {
-      const failingRenderer: ModelRendererApi = {
-        parseBlockstate: async () => [],
-        parseItemDefinition: async () => [],
-        resolveModelData: async () => ({}),
-        loadModel: async () => new THREE.Group(),
-        readTexture: async () => {
-          throw new Error("Texture load failed");
-        },
-      };
-
-      const matsBefore = disposedMats.size;
-      await expect(
-        createMinecraftWater([], { color: "#3f76e4", renderer: failingRenderer }),
-      ).rejects.toThrow("Texture load failed");
-      expect(disposedMats.size).toBe(matsBefore + 1);
-
-      await expect(createMinecraftLava([], { renderer: failingRenderer })).rejects.toThrow(
-        "Texture load failed",
-      );
-      expect(disposedMats.size).toBe(matsBefore + 2);
-
-      const badImgRenderer: ModelRendererApi = {
-        ...failingRenderer,
-        readTexture: async () => ({
-          image: { width: 4, height: 4 } as unknown as ImageBitmap,
-          frames: null,
-          times: null,
-          interpolate: false,
-        }),
-      };
-      const texsBefore = disposedTexs.size;
-      await expect(cloudImage([], { renderer: badImgRenderer })).rejects.toThrow();
-      expect(disposedTexs.size).toBe(texsBefore + 1);
-    });
   });
 });

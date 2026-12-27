@@ -1,11 +1,8 @@
 import { ChevronRight } from "lucide-react";
-import { useEffect, useRef } from "react";
 
 import { cn } from "@/lib/utils";
 
 import { useActivity } from "../activity/activity";
-import { engine } from "../core/engine";
-import { S } from "../core/state";
 import { useStudio } from "../core/store";
 import {
   files,
@@ -15,7 +12,6 @@ import {
   isFolded,
   labelSteps,
   lines,
-  litRow,
   type Row,
   ROW_H,
   rowsOf,
@@ -37,23 +33,9 @@ function RowName({ row }: { row: Row }) {
 
 export function KeyHeads() {
   useStudio((s) => s.keysRev);
-  const object = useStudio((s) => s.object),
-    list = useRef<HTMLUListElement>(null);
   const activity = useActivity((state) => state.lit);
-  const lit = litRow(),
-    placedFile = files.findIndex((x) => x.edit === S.tools?.placed?.key);
-  const placedFolded = placedFile >= 0 && isFolded(placedFile);
-  useEffect(() => {
-    if (!object || placedFile < 0) return;
-    if (placedFolded) {
-      fold(placedFile, false);
-      return;
-    }
-    list.current?.querySelector('[data-lit="true"]')?.scrollIntoView({ block: "nearest" });
-  }, [object, lit, placedFile, placedFolded]);
   return (
     <ul
-      ref={list}
       aria-label="Keyframe tracks"
       className="border-track-line bg-track-head border-e"
     >
@@ -84,23 +66,6 @@ export function KeyHeads() {
               <span className="text-tag text-muted-foreground flex-none tabular-nums">
                 {rowsOf(l.f).length}
               </span>
-            </button>
-          </li>
-        ) : l.row.f === placedFile && l.row.path.at(-1) === "keys" ? (
-          <li
-            key={l.row.id}
-            data-ai-lit={`keys-row:${l.row.id}` in activity || undefined}
-            data-lit={l.row.id === lit}
-            style={{ "--row-h": `${ROW_H}px` }}
-            className="group data-[lit=true]:bg-tint h-(--row-h)"
-          >
-            <button
-              type="button"
-              title={`${l.row.label}: click to select it on the picture`}
-              onClick={() => engine.selectObject(l.row.path[0])}
-              className="text-label hover:text-foreground focus-visible:ring-ring group-data-[lit=true]:text-primary-text flex h-full w-full items-center ps-5.5 pe-2 text-start text-xs outline-none group-data-[lit=true]:font-semibold focus-visible:ring-2 focus-visible:ring-inset"
-            >
-              <RowName row={l.row} />
             </button>
           </li>
         ) : (

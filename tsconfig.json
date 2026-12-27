@@ -17,8 +17,6 @@
       "film-props/*": ["./packages/film-props/src/*"],
       "film-stage/*": ["./packages/film-stage/src/*"],
       "real-actor/*": ["./packages/real-actor/src/*"],
-      "mc-actor/*": ["./packages/mc-actor/src/*"],
-      "mc-assets/*": ["./packages/mc-assets/src/*"],
       "live-studio/edit": ["./packages/live-studio/src/edit.ts"],
       "live-studio/lips": ["./packages/live-studio/src/lips.ts"],
       "live-studio/beats": ["./packages/live-studio/src/beats.ts"],
@@ -35,10 +33,7 @@
     "packages/film-physics/src",
     "packages/film-props/src",
     "packages/film-stage/src",
-    "packages/mc-actor/src",
-    "packages/mc-assets/src",
     "packages/real-actor/src",
-    "packages/film-kit-demo",
     "scripts"
   ],
   "exclude": ["**/*.test.ts", "node_modules", "vault", ".claude", ".agents", "**/renders/**"]

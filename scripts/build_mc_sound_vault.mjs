@@ -779,6 +779,10 @@ export async function buildMcSoundVault({
   console.log(
     `MC Sound Vault: ${total} sounds (${vanillaCached} from .minecraft, ${vanillaFetched} fetched from CDN)`,
   );
+  if (!existsSync(clientJar))
+    console.log(
+      `Minecraft's subtitle texts are missing, so find cannot match these sounds by what is heard: no ${clientJar}. Next: bun run setup:vault fetches it and builds the sounds again.`,
+    );
   return { outDir, total, vanillaCached, vanillaFetched };
 }
 

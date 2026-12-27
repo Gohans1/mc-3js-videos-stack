@@ -985,7 +985,7 @@ async function main() {
       scope: opts.scope,
       runs: opts.runs,
       apiRuns: opts.apiRuns,
-      fixture: "empty-pot",
+      fixture: "real-starter",
     },
     metrics: {},
   };

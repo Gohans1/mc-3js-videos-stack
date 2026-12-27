@@ -1867,7 +1867,7 @@ export const registerSceneLanesCommands = (registry) => {
   registry.register({
     id: "keys.list",
     namespace: "keys",
-    summary: "List timed key rows in face, steve, placed, or any keyFiles document",
+    summary: "List timed key rows in any keyFiles document",
     effect: "read",
     params: {
       doc: { type: "string", required: true },
@@ -1938,7 +1938,7 @@ export const registerSceneLanesCommands = (registry) => {
   registry.register({
     id: "keys.add",
     namespace: "keys",
-    summary: "Add a timed keyframe to a keyFiles array (e.g. face.steve, steve.moves, placed.<id>.keys)",
+    summary: "Add a timed keyframe to a keyFiles array (e.g. lights.key)",
     effect: "write",
     params: {
       doc: { type: "string", required: true },

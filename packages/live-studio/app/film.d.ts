@@ -52,7 +52,6 @@ declare module "film/scene" {
     home?: { p: [number, number, number]; l: [number, number, number]; fov?: number };
     objects?: (THREE.Object3D | [THREE.Object3D, string])[];
     targets?: import("./objects/targets").SceneTarget[];
-    toonFaces?: Record<string, readonly string[]>;
     renderer?: THREE.WebGLRenderer;
     resizePreview?: (scale: number) => void;
     materials?: [THREE.Material, string][];
@@ -80,8 +79,6 @@ declare module "film/scene" {
     zoomOf?: (shot: number) => number;
     smoother?: (u: number) => number;
     head?: THREE.Vector3;
-    CELL?: number;
-    placed?: Placed;
     titles?: Titles;
     lookdev?: {
       dispose?: () => void;
@@ -135,20 +132,6 @@ declare module "film/scene" {
     shapes?: readonly { id: string; title: string; tip?: string }[];
     anims: { text: { in: TitleFx[]; out: TitleFx[] }; shape: { in: TitleFx[]; out: TitleFx[] } };
     disposeTitles?(): void;
-  }
-  export interface Placed {
-    key: string;
-    root: THREE.Object3D;
-    hold: string | null;
-    sync(): Promise<void>;
-    draw(t: number): void;
-    objectOf(name: string): THREE.Object3D | null;
-    nameOf(o: THREE.Object3D): string | null;
-    clipsOf(name: string): string[];
-    clipAt(name: string, t: number): { clip?: string; from: number; rate: number } | null;
-    pathOf(name: string, fps?: number): { frames: THREE.Vector3[]; keys: THREE.Vector3[] };
-    catalog(): Promise<{ what: string; kind: "block" | "mob" | "custom"; title: string }[]>;
-    icon(what: string, size?: number): Promise<string | null>;
   }
   export interface ReviewSection {
     head: string;

@@ -43,7 +43,7 @@ export const LessonJevConfigSchema = z
     spendCap: z.number().min(0).max(1).default(0.05),
     systemPreamble: prompt.default(""),
     wantedTemplate: prompt.default(
-      "A creator's note on their Minecraft film, for the AI about to fix what it says: {note}",
+      "A creator's note on their film, for the AI about to fix what it says: {note}",
     ),
     choiceInstructions: prompt.default("Which lesson file helps most to fix what the note says?"),
     noulInstructionsTemplate: prompt.default("Is `entry_{index}` what `wanted` asks for?"),

@@ -16,7 +16,6 @@ export interface SelectionFields {
   clip: ClipRef | null;
   keyPicks: KeyRef[];
   textPicks: number[];
-  object: string | null;
 }
 
 export type SelectionPatch = Partial<SelectionFields & { side: Side }>;
@@ -31,9 +30,8 @@ export type SelectionAction =
   | { kind: "layers"; ids: string[] }
   | { kind: "adjustTarget"; target: GradeTarget }
   | { kind: "clips"; clips: ClipRef[] }
-  | { kind: "keys"; refs: KeyRef[]; ownObject: string | null; side?: Side }
+  | { kind: "keys"; refs: KeyRef[]; side?: Side }
   | { kind: "text"; indices: number[] }
-  | { kind: "object"; name: string | null }
   | {
       kind: "across";
       layers: string[];
@@ -55,7 +53,6 @@ export const CLEAR_PICKS: SelectionFields = {
   clip: null,
   keyPicks: [],
   textPicks: [],
-  object: null,
 };
 
 export const hasAnySelection = (s: SelectionFields): boolean =>
@@ -68,8 +65,7 @@ export const hasAnySelection = (s: SelectionFields): boolean =>
   s.clips.length > 0 ||
   s.clip !== null ||
   s.keyPicks.length > 0 ||
-  s.textPicks.length > 0 ||
-  s.object !== null;
+  s.textPicks.length > 0;
 
 export const cameraSelection = (indices: number[]) => ({
   camKey: indices.length === 1 ? indices[0] : null,
@@ -146,10 +142,9 @@ export const transitionSelection = (action: SelectionAction, currentSide: Side):
         ? {
             ...CLEAR_PICKS,
             keyPicks: action.refs,
-            object: action.ownObject,
             side: action.side ?? "speed",
           }
-        : { keyPicks: [], object: null };
+        : { keyPicks: [] };
     case "text":
       return action.indices.length
         ? {
@@ -158,10 +153,6 @@ export const transitionSelection = (action: SelectionAction, currentSide: Side):
             side: "speed",
           }
         : { textPicks: [] };
-    case "object":
-      return action.name !== null
-        ? { ...CLEAR_PICKS, object: action.name, side: "speed" }
-        : { object: null };
     case "across": {
       const hasItems =
         action.layers.length > 0 ||
@@ -227,7 +218,6 @@ export type DetailsGroup =
   | "adjustment"
   | "sound"
   | "text"
-  | "objects"
   | "keys"
   | "cam"
   | "transition"
@@ -240,7 +230,6 @@ export const resolveExplicitDetailsGroup = (
     | "layerPicks"
     | "clips"
     | "textPicks"
-    | "object"
     | "keyPicks"
     | "shotPick"
     | "shotPicks"
@@ -254,7 +243,7 @@ export const resolveExplicitDetailsGroup = (
   const hasAdj = s.layerPicks.length > 0;
   const hasSound = s.clips.length > 0;
   const hasText = s.textPicks.length > 0;
-  const hasObjOrKeys = Boolean(s.object) || s.keyPicks.length > 0;
+  const hasKeys = s.keyPicks.length > 0;
   const hasCam =
     s.shotPick !== null ||
     s.shotPicks.length > 0 ||
@@ -265,13 +254,12 @@ export const resolveExplicitDetailsGroup = (
     (hasAdj ? 1 : 0) +
     (hasSound ? 1 : 0) +
     (hasText ? 1 : 0) +
-    (hasObjOrKeys ? 1 : 0) +
+    (hasKeys ? 1 : 0) +
     (hasCam ? 1 : 0);
   if (bucketCount >= 2) return "across";
   if (hasAdj) return "adjustment";
   if (hasSound) return "sound";
   if (hasText) return "text";
-  if (s.object) return "objects";
   if (s.keyPicks.length) return "keys";
   if (hasCam) return "cam";
   return null;
@@ -284,7 +272,6 @@ export const resolveDetailsGroup = (
     | "layerPicks"
     | "clips"
     | "textPicks"
-    | "object"
     | "keyPicks"
     | "shotPick"
     | "shotPicks"
@@ -311,8 +298,6 @@ export const resolveNarrowTab = (side: Side, group: DetailsGroup): Side => {
     switch (group) {
       case "text":
         return "text";
-      case "objects":
-        return "objects";
       case "keys":
         return "keys";
       case "openfilm":

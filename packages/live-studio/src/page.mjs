@@ -301,11 +301,9 @@ const CORE_VENDOR_UI =
   /[\\/]node_modules[\\/](?:@base-ui[\\/]|@floating-ui[\\/]|@tanstack[\\/]|lucide-react[\\/]|zustand[\\/]|use-sync-external-store[\\/]|class-variance-authority[\\/]|clsx[\\/]|cn[\\/]|bezier-easing[\\/])/;
 const VENDOR_THREE =
   /[\\/]node_modules[\\/](?:three|three-mesh-bvh|postprocessing|n8ao|three-good-godrays|gl-transitions)[\\/]/;
-const VENDOR_MC_RENDER =
-  /[\\/]node_modules[\\/](?:block-model-renderer|minerender|fflate|math|@inventivetalent[\\/]|crypto-js|events|jobqu)[\\/]/;
 const STUDIO_CORE =
   /[\\/]packages[\\/]live-studio[\\/](?:app[\\/](?:core[\\/](?:afterPaint|events|storage|net|time|device|warmup|boot)\.ts|lib[\\/](?:utils|cn-tables)\.ts)|src[\\/](?:frame|contract-keys)\.ts)$/;
-const STUDIO_STAGE = /\/packages\/(?:film-stage|film-kit|mc-assets)\//;
+const STUDIO_STAGE = /\/packages\/(?:film-stage|film-kit)\//;
 const BOOT_ENTRIES =
   /\/app\/(?:main\.tsx|App\.tsx|PhoneApp\.tsx|core\/doc\.ts|start\.ts)$/;
 
@@ -388,11 +386,6 @@ const createBootSplitter = (filmSrc) => {
         priority: 50,
       },
       {
-        name: "vendor-mc-render",
-        test: VENDOR_MC_RENDER,
-        priority: 45,
-      },
-      {
         name: "vendor-ui",
         test: CORE_VENDOR_UI,
         priority: 40,
@@ -401,13 +394,6 @@ const createBootSplitter = (filmSrc) => {
         name: "studio-core",
         test: STUDIO_CORE,
         priority: 35,
-      },
-      // mc-actor (film-free) on its own: its clips.ts keeps mocap bakes under this chunk's bytes, which a film's
-      // edit must not change
-      {
-        name: "mocap",
-        test: /[\\/]packages[\\/]mc-actor[\\/]src[\\/]/,
-        priority: 30,
       },
       {
         debugName: "studio-stage",

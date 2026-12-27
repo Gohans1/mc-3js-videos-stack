@@ -16,8 +16,6 @@
       "film-props/*": ["./packages/film-props/src/*"],
       "film-stage/*": ["./packages/film-stage/src/*"],
       "real-actor/*": ["./packages/real-actor/src/*"],
-      "mc-actor/*": ["./packages/mc-actor/src/*"],
-      "mc-assets/*": ["./packages/mc-assets/src/*"],
       "live-studio/edit": ["./packages/live-studio/src/edit.ts"],
       "live-studio/lips": ["./packages/live-studio/src/lips.ts"],
       "live-studio/beats": ["./packages/live-studio/src/beats.ts"],

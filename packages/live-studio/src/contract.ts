@@ -4,10 +4,8 @@ import {
   PRESET_LOCKED_STYLE_KEYS,
   TEXT_PRESET_IDS,
 } from "film-stage/titles-catalog";
-import { FaceTimeline } from "mc-actor/toon-timeline";
 import * as z from "zod";
 
-import { isMcPackFilename } from "../../mc-assets/src/picks-manifest.ts";
 import { findTarget, targetHelp } from "../render/target.ts";
 import {
   ADJUSTMENT_KEYS,
@@ -15,9 +13,6 @@ import {
   isTimedKey,
   keyRows,
   MAX_FILM_SECONDS,
-  PICK_KEYS,
-  PLACED_KEY_KEYS,
-  PLACED_OBJECT_KEYS,
   rowAt,
   SHOT_KEYS,
   SHOT_SLOT_KEYS,
@@ -33,9 +28,6 @@ export {
   ADJUSTMENT_KEYS,
   CAM_KEYS,
   keyRows,
-  PICK_KEYS,
-  PLACED_KEY_KEYS,
-  PLACED_OBJECT_KEYS,
   rowAt,
   SHOT_KEYS,
   SHOT_SLOT_KEYS,
@@ -270,19 +262,6 @@ export const Tools = z.looseObject({
   moveCameraAnchor: fn.optional(),
   resolveCameraAnchor: fn.optional(),
   cameraAnchors: z.array(z.object({ target: z.string(), label: z.string() })).optional(),
-  placed: z
-    .looseObject({
-      key: z.string().min(1),
-      root: three("isObject3D", "a THREE.Object3D"),
-      sync: fn,
-      draw: fn,
-      objectOf: fn,
-      nameOf: fn,
-      clipsOf: fn,
-      catalog: fn,
-      icon: fn,
-    })
-    .optional(),
 });
 const Look = z.looseObject({ id: z.string().min(1), title: z.string() });
 export const Variant = z.looseObject({
@@ -433,7 +412,7 @@ export const Choices = z.record(
 
 const filePath = z.string().min(1).optional();
 export const StudioConfig = z.looseObject({
-  template: z.enum(["film", "real-film"]).optional(),
+  template: z.literal("real-film").optional(),
   preload: z.array(z.string().min(1)).optional(),
   ratio: z.enum(RATIOS as unknown as [string, ...string[]]).optional(),
   renderFps: z.union([z.literal(30), z.literal(60)]).optional(),
@@ -904,43 +883,6 @@ export const LightsTimeline = z.union([
     keys: lightKeysArray,
   }),
 ]);
-export const PlacedKeySchema = z.looseObject({
-  t: time.refine((x) => x >= 0, "t must be nonnegative"),
-  at: vec3,
-  rot: vec3.optional(),
-  scale: z.number().finite().positive().optional(),
-  visible: z.boolean().optional(),
-  ease: Ease.optional(),
-  clip: z.string().min(1).optional(),
-  rate: z.number().finite().optional(),
-});
-export const PlacedObjectSchema = z.looseObject({
-  what: z.string().regex(/^(?:block:[^:]+:.+|mob:.+)$/, 'expected "block:<ns>:<id>" or "mob:<id>"'),
-  properties: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
-  clip: z.string().min(1).optional(),
-  rate: z.number().finite().optional(),
-  keys: z
-    .array(PlacedKeySchema)
-    .min(1)
-    .superRefine(checkTimeOrder("placed keys must be in order of time")),
-});
-export const PlacedTimeline = z.record(z.string().min(1), PlacedObjectSchema);
-export const PickEntrySchema = z
-  .looseObject({
-    jar: z.string().refine(isMcPackFilename, "expected a .jar or .zip filename in vault/packs"),
-    namespace: z.string().min(1),
-    blocks: z.array(z.string().min(1)).optional(),
-    items: z.array(z.string().min(1)).optional(),
-    licence: z.string().optional(),
-    license: z.string().optional(),
-    page: z.string().optional(),
-  })
-  .refine(
-    (p) => (p.blocks?.length ?? 0) > 0 || (p.items?.length ?? 0) > 0,
-    "each pick entry needs at least one block or item id",
-  );
-export const PicksFile = z.array(PickEntrySchema);
-
 const AnimFx = z.looseObject({
   fx: z.string().min(1),
   len: z.number().positive().optional(),
@@ -1512,8 +1454,6 @@ export const keyFileSchema = (requiredRows: string[][] = [], edit?: string) => {
         });
     }
   });
-  if (edit === "placed") return base.and(PlacedTimeline);
-  if (edit === "face") return base.and(FaceTimeline);
   return base;
 };
 

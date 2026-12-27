@@ -30,7 +30,6 @@ import {
   keysOf,
   lines,
   linesHeight,
-  litRow,
   nameOf,
   pickKeys,
   previewFrom,
@@ -120,7 +119,6 @@ export const drawKeyRows = () => {
   g.font = `12px ${UI_FONT}`;
   g.textBaseline = "middle";
   spots = [];
-  const lit = litRow();
   for (const l of lines()) {
     if (l.kind === "file") {
       g.fillStyle = tone("card");
@@ -148,10 +146,6 @@ export const drawKeyRows = () => {
         }
       }
       continue;
-    }
-    if (l.row.id === lit) {
-      g.fillStyle = tone("tint");
-      g.fillRect(0, l.y, w, ROW_H);
     }
     const ks = keysOf(l.row.f, l.row.path),
       y = l.y + ROW_H / 2;
@@ -187,7 +181,7 @@ export const drawKeyRows = () => {
         g.beginPath();
         g.rect(x + 7, l.y, room, ROW_H);
         g.clip();
-        g.fillStyle = l.row.id === lit ? tone("tint") : tone("track");
+        g.fillStyle = tone("track");
         g.fillRect(x + 6, y - 7, Math.min(room, g.measureText(name).width + 4), 14);
         g.fillStyle = tone("label");
         g.fillText(name, x + 8, y);

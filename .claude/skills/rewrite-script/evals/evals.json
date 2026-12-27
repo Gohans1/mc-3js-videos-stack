@@ -33,7 +33,7 @@
     {
       "id": 3,
       "name": "gate0-red-risk-original-fiction-skit",
-      "prompt": "Rewrite this original comedy skit from a YouTube creator so I can animate the exact same scenes 1:1 in Minecraft and monetize it without copyright strike: [0-5s | wizard enters coffee shop] 'A grumpy wizard walks into Starbucks and orders a dragon-breath latte with oat milk.' [5-11s | barista rolls eyes and hands tiny cup] 'The barista charges him nine gold coins for a cup the size of a thimble.' [11-16s | wizard turns espresso machine into frog] 'So he turns the espresso machine into a screaming frog and walks out.'",
+      "prompt": "Rewrite this original comedy skit from a YouTube creator so I can animate the exact same scenes 1:1 in 3D and monetize it without copyright strike: [0-5s | wizard enters coffee shop] 'A grumpy wizard walks into Starbucks and orders a dragon-breath latte with oat milk.' [5-11s | barista rolls eyes and hands tiny cup] 'The barista charges him nine gold coins for a cup the size of a thimble.' [11-16s | wizard turns espresso machine into frog] 'So he turns the espresso machine into a screaming frog and walks out.'",
       "expected_output": "Triggers Gate 0 RED content_risk warning explicitly explaining non-literal substantial similarity / derivative-work copyright risk AND YouTube Partner Program (July 2025) Reused & Inauthentic Content demonetization risk when cloning an original fictional skit 1:1, and recommends transforming the premise/joke/visuals before rewriting.",
       "files": [],
       "assertions": [

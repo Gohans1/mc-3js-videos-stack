@@ -72,14 +72,12 @@ impl catalog.Source for catalog.Films {
 }
 
 priv fn film_record(name: str, config: str, note_rows: str, videos: Vec<str>, poster: str, base: str, mut out: catalog.Out) {
-    let template = ""
     let ratio = ""
     let studio = ""
     if !config.is_empty() {
         let doc = catalog.Doc { path: "$base/$name/package.json", text: config.clone() }
         if out.json(doc) is .Some(package) {
             if package.get_view("live-studio") is .Some(live) {
-                template = catalog.text(live, "template")
                 ratio = catalog.text(live, "ratio")
             }
             if package.get_view("scripts") is .Some(scripts) { studio = catalog.text(scripts, "studio") }
@@ -112,11 +110,10 @@ priv fn film_record(name: str, config: str, note_rows: str, videos: Vec<str>, po
         tags.push("to fix")
     }
     if counts.done > 0 { facts.push(catalog.fact("notes done", "${counts.done}")) }
-    let top = if template == "real-film" { "Films" } else { "Minecraft legacy/Films" }
     out.add(protocol.Record {
         uid: "film:$name"
         kind: "film"
-        path: "$top/$status"
+        path: "Films/$status"
         title: catalog.words(name)
         tags: move tags
         origin: "home-made"

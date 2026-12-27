@@ -8,7 +8,7 @@ const scripts = (rel) =>
 
 test("every repo command has a stub in a new film, and every film command one at the root", () => {
   const root = scripts("package.json"),
-    film = scripts("templates/film/package.json");
+    film = scripts("templates/real-film/package.json");
   expect(Object.keys(root).filter((k) => !(k in film))).toEqual([]);
   expect(Object.keys(film).filter((k) => !(k in root) && k !== "postinstall")).toEqual([]);
 });

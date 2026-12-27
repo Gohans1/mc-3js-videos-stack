@@ -262,7 +262,7 @@ export const touchCheck = (render, checkHealth = () => {}) => {
     });
     if (!actors.length)
       return [
-        "ERROR --check touch without a target scans every actor (makePlayer from mc-actor); this film has none: --check touch:<target>,<from s>,<to s>",
+        "ERROR --check touch without a target scans every actor (perform from real-actor); this film has none: --check touch:<target>,<from s>,<to s>",
       ];
     const who = actors.map((obj, n) => {
       const name = labelOf(objects, obj) === obj.type ? `actor ${n + 1}` : labelOf(objects, obj);

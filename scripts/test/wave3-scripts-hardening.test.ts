@@ -8,7 +8,6 @@ import { spawn, spawnSync } from "node:child_process";
 import { Document, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 
-import { previewChildEnv, runAsset } from "../asset.mjs";
 import { BrowserBlocked, closeActiveBrowsers, openLoggedInTab } from "../real-asset/browser.ts";
 import { checkModel } from "../real-asset/check.ts";
 
@@ -221,51 +220,6 @@ print(json.dumps([
       expect(emptyEvents[0]?.tensor_alive).toBe(false);
     }
   }, 30_000);
-
-  test("asset.mjs preview defaults LIVE_CHROME_SWIFTSHADER=1 and honors explicit override", async () => {
-    expect(previewChildEnv({ FOO: "bar", LIVE_PROJECT: "/tmp/p" })).toEqual({
-      FOO: "bar",
-      LIVE_CHROME_SWIFTSHADER: "1",
-    });
-    expect(previewChildEnv({ LIVE_CHROME_SWIFTSHADER: "0" })).toEqual({
-      LIVE_CHROME_SWIFTSHADER: "0",
-    });
-
-    const film = makeTemp("asset-preview-env-");
-    mkdirSync(join(film, "src"), { recursive: true });
-    mkdirSync(join(film, "assets/public/mc"), { recursive: true });
-    writeFileSync(join(film, "package.json"), JSON.stringify({ "live-studio": {} }));
-    writeFileSync(join(film, "src/scene.ts"), "export const scene = {};\n");
-    writeFileSync(join(film, "assets/public/mc/client_assets.zip"), "PK\x05\x06" + "\x00".repeat(18));
-
-    const prevSwift = process.env.LIVE_CHROME_SWIFTSHADER;
-    const prevLog = console.log;
-    const capturedEnvs: (string | undefined)[] = [];
-    const spawnPreview = (_cmd: string, _args: string[], opts: { env?: NodeJS.ProcessEnv }) => {
-      capturedEnvs.push(opts.env?.LIVE_CHROME_SWIFTSHADER);
-      return {
-        status: 0,
-        stdout: `ASSET_PREVIEW_JSON:${JSON.stringify({ ok: true, out: "renders/asset_preview.jpg", count: 0 })}\n`,
-        stderr: "",
-      };
-    };
-    console.log = () => undefined;
-    try {
-      delete process.env.LIVE_CHROME_SWIFTSHADER;
-      await runAsset(["preview", "block:minecraft:stone", "--film", film], undefined, {
-        spawnPreview,
-      });
-      process.env.LIVE_CHROME_SWIFTSHADER = "0";
-      await runAsset(["preview", "block:minecraft:stone", "--film", film], undefined, {
-        spawnPreview,
-      });
-    } finally {
-      console.log = prevLog;
-      if (prevSwift === undefined) delete process.env.LIVE_CHROME_SWIFTSHADER;
-      else process.env.LIVE_CHROME_SWIFTSHADER = prevSwift;
-    }
-    expect(capturedEnvs).toEqual(["1", "0"]);
-  });
 
   test("check.ts closes server on WebView constructor throw, times out stalled render, and cleans up on SIGINT", async () => {
     const dir = makeTemp("check-hardening-");

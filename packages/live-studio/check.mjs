@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { ANIMS } from "film-stage/animate";
@@ -18,18 +18,6 @@ import {
 import { TONE_MAPS } from "film-stage/tone";
 import { TRANSITIONS } from "film-stage/transitions";
 
-import { LOCAL, vaultPath } from "../../scripts/vault.mjs";
-import { pickedZipState } from "../mc-assets/pick.mjs";
-import {
-  blockPropertyWarnings,
-  collectVanillaBlockOverrides,
-  collectVanillaItemOverrides,
-  extractBlockstateProps,
-  readPackCatalog,
-  readZipMembers,
-  scanGohansPack,
-  zipJsonReader,
-} from "../mc-assets/src/catalog.ts";
 import { lightingWarnings } from "./checks/lighting.ts";
 import { cliArgs, envTypos, needFilm } from "./src/cli.mjs";
 import { nestedTimedArrayPaths } from "./src/contract-keys.ts";
@@ -43,11 +31,6 @@ import {
   GRADE_KEYS,
   HANDHELD_KEYS,
   HIT_KEYS,
-  PICK_KEYS,
-  PicksFile,
-  PLACED_KEY_KEYS,
-  PLACED_OBJECT_KEYS,
-  PlacedTimeline,
   problems as schemaProblems,
   SHOT_KEYS,
   SHOT_SLOT_KEYS,
@@ -65,7 +48,6 @@ import { ratioOf, sizeOf } from "./src/frame.ts";
 import { lookdevWarnings, staleLookdevWarning } from "./src/lookdev-guard.mjs";
 import { MOUTH_MAP, mouthFaults } from "./src/mouth-map.mjs";
 import { ownToolsWarning } from "./src/own-tools.mjs";
-import { placedRelOf } from "./src/placed-lane.mjs";
 import { isRead, PACE, readFaults, readPace, sizeFaults } from "./src/readable.mjs";
 import { formatCoverage, refCoverage } from "./src/ref-coverage.mjs";
 import { refCutsWarning, referenceCopy, unstudiedWarning } from "./src/ref-cuts.mjs";
@@ -82,21 +64,19 @@ import { cameraCutSeconds, clockForTimeline } from "./src/timing-state.mjs";
 import { assertInsideDir } from "./src/voice-map.mjs";
 
 const HELP = `Checks the film's data the way the studio does, without opening it: run it after editing any file in src/timeline,
-src/edit.json, pack/picks.json or package.json "live-studio". Run inside the film.
+src/edit.json or package.json "live-studio". Run inside the film.
   bun run check           the problems, each under the file it is in, or "ok"
   bun run check --quiet   suppress advisory warnings and hints (keep blocking problems and exit code)
   bun run check --json    {"ok": bool, "problems": [{"where": file, "issue": text}], "warnings": [text], "coverage"?: {...}}
-Checks every timeline file against its schema (src/contract.ts, the studio's own), placed objects (placed.json: gohans/minecraft/mob IDs,
-mob clips) and pack/picks.json entries against the local vault when present, that every other .json in src/ parses,
+Checks every timeline file against its schema (src/contract.ts, the studio's own), that every other .json in src/ parses,
 every "look" and "handheld" preset name and misspelt keys, every sound name in the sound timeline (beds, sfx and their "try"
 options) against the sounds the studio can play (with the nearest names or the other film whose own sound it is), and that
 every take said on screen ("by") has its mouth shapes (bun run voice:lips). Warns (⚠, still exit 0) of camera keys setting
-both "mm" and "fov", shot "hits[].t" outside its shot, unpicked mod blocks, invalid blockstate property values, stale picked.zip,
-and on-screen text too brief to read or too small for a phone, keyFiles arrays hiding nested {t} rows that Studio cannot load,
+both "mm" and "fov", shot "hits[].t" outside its shot, on-screen text too brief to read or too small for a phone, keyFiles arrays hiding nested {t} rows that Studio cannot load,
 and lookdev source-hygiene hazards (deprecated PCFSoftShadowMap, shadow.radius > 4, un-disposed PMREMGenerator, per-frame Fog, shader tone-map/colorspace includes under EffectComposer, unwired lights.json, ad-hoc EffectComposer+N8AO); where text sits and how it reads over the picture: bun run render stills --check text.
 For rendered motion, run bun run render stills --check pops (or pops:20,45 for a range), and bun run render final runs it before encoding.
 Scene code and draw(t) are evaluated by Studio and render commands.
-Exit 0 ok, 1 problems found. Find a sound, 3D object or preset: bun run find <words>.`;
+Exit 0 ok, 1 problems found. Find a sound, prop or preset: bun run find <words>.`;
 
 const RENDER_CHECKS = new Set(["pops", "text", "motion", "seen", "touch", "probe", "order", "lighting", "clearance", "lens", "threshold-seam"]);
 const rawArgv = process.argv.slice(2);
@@ -123,7 +103,10 @@ const jsonPlace = (rel) => {
   );
   return /(line \d+ column \d+)/.exec(r.stderr ?? "")?.[1];
 };
-const TEMPLATES = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "../../templates");
+const TEMPLATE = join(
+  dirname(realpathSync(fileURLToPath(import.meta.url))),
+  "../../templates/real-film",
+);
 const stop = (issue) => {
   if (json)
     console.log(
@@ -146,11 +129,10 @@ try {
 }
 if (!conf || typeof conf !== "object" || Array.isArray(conf))
   stop(
-    `✖ no "live-studio": {...} in it, so the studio knows none of the film's files. Check bun run film recover list / bun run history, or compare with ${join(TEMPLATES, "film/package.json").replaceAll("\\", "/")} (Minecraft) or ${join(TEMPLATES, "real-film/package.json").replaceAll("\\", "/")} (photoreal)`,
+    `✖ no "live-studio": {...} in it, so the studio knows none of the film's files. Check bun run film recover list / bun run history, or compare with ${join(TEMPLATE, "package.json").replaceAll("\\", "/")}`,
   );
 const confFaults = schemaProblems(StudioConfig, conf, "package.json");
 if (confFaults.length) stop(confFaults.map((p) => p.split("\n").slice(1).join("\n")).join("\n"));
-const TEMPLATE = join(TEMPLATES, conf.template ?? "film");
 const template = existsSync(join(TEMPLATE, "package.json"))
   ? (parseFileJson(readFileSync(join(TEMPLATE, "package.json"), "utf8"))["live-studio"] ?? {})
   : {};
@@ -339,7 +321,7 @@ if (lanesFile && existsSync(lanesFile) && soundParses) {
   if (absent)
     found.push({
       where: conf.soundTimeline,
-      issue: `✖ ${missing.size} of the ${used.size} sounds it names are not on this machine (${[...missing.keys()].slice(0, 5).join(", ")}${missing.size > 5 ? ", ..." : ""}): most of the sound files are not here yet, so the names cannot be checked (a typo among them shows once they are). 1. bun run sfx:get fetches the film's own (CC0 from Freesound into ${conf.sfx}/); 2. ${conf.soundVault === false ? 'drop "soundVault": false from package.json to hear the vault' : "cd ../.. && bun run link connects the vault"}; 3. bun run check again`,
+      issue: `✖ ${missing.size} of the ${used.size} sounds it names are not on this machine (${[...missing.keys()].slice(0, 5).join(", ")}${missing.size > 5 ? ", ..." : ""}): most of the sound files are not here yet, so the names cannot be checked (a typo among them shows once they are). 1. bun run sfx:get fetches the film's own (CC0 from Freesound into ${conf.sfx}/); 2. ${conf.soundVault === false ? 'drop "soundVault": false from package.json to hear the vault' : "cd ../.. && bun run setup:vault connects the vault"}; 3. bun run check again`,
     });
   let siblingDirs;
   const elsewhere = (name) => {
@@ -388,7 +370,7 @@ if (lanesFile && existsSync(lanesFile) && soundParses) {
     !vaults.some((v) => v.endsWith("mc-sound"))
   )
     issues.push(
-      "  the Minecraft sounds (vault/mc-sound) are not on this machine: cd ../.. && bun run setup:mc-sound --help",
+      "  the Minecraft sounds (vault/mc-sound) are not on this machine: cd ../.. && bun run setup:vault (setup:mc-sound alone rebuilds them, without fetching the subtitle texts)",
     );
   for (const name of used) {
     if (!known.has(name)) continue;
@@ -1057,324 +1039,7 @@ if (
   }
 }
 
-{
-  const vaultRoot = process.env.MC_VAULT_ROOT?.trim()
-    ? vaultPath(process.env.MC_VAULT_ROOT.trim())
-    : LOCAL;
-  const packsDir = join(vaultRoot, "packs");
-  const hasPacksDir = existsSync(packsDir);
-  const vanillaJarPath = join(vaultRoot, "jar/client_assets.zip");
-  const hasVanillaJar = existsSync(vanillaJarPath);
-  const mcassetModelsDir = join(vaultRoot, "mcasset/1.21.11/entity-models/minecraft");
-  const mcassetAnimsDir = join(vaultRoot, "mcasset/1.21.11/entity-models/animations/minecraft");
-  const hasMobsDir = existsSync(mcassetModelsDir);
-
-  const zipCache = new Map();
-  const zipErrors = new Map();
-  const loadZip = (absPath) => {
-    if (zipCache.has(absPath)) return zipCache.get(absPath);
-    if (!existsSync(absPath)) {
-      zipCache.set(absPath, null);
-      return null;
-    }
-    try {
-      const buf = readFileSync(absPath);
-      const entry = { buf, cd: readPackCatalog(buf) };
-      zipCache.set(absPath, entry);
-      return entry;
-    } catch (error) {
-      zipCache.set(absPath, null);
-      zipErrors.set(absPath, error instanceof Error ? error.message : String(error));
-      return null;
-    }
-  };
-
-  let picksData = null;
-  const picksRel = "pack/picks.json";
-  const picksAbs = join(PROJECT, picksRel);
-  if (existsSync(picksAbs)) {
-    try {
-      const parsed = parseFileJson(readFileSync(picksAbs, "utf8"));
-      const errs = schemaProblems(PicksFile, parsed, picksRel);
-      if (errs.length) {
-        found.push({
-          where: picksRel,
-          issue: errs.map((p) => p.split("\n").slice(1).join("\n")).join("\n"),
-        });
-      } else {
-        picksData = parsed;
-      }
-    } catch (e) {
-      found.push({ where: picksRel, issue: `✖ not valid JSON: ${e.message}` });
-    }
-  }
-
-  const validPicks = [];
-  if (Array.isArray(picksData)) {
-    const vanillaForRp = hasVanillaJar ? loadZip(vanillaJarPath) : null;
-    const vanillaJson = vanillaForRp
-      ? zipJsonReader(vanillaForRp.buf, vanillaForRp.cd)
-      : () => undefined;
-    picksData.forEach((p, i) => {
-      if (!p || typeof p !== "object") return;
-      keyTypos(
-        picksRel,
-        nearKeys(p, PICK_KEYS).map(
-          ([k, near]) => `[${i}] "${k}": no key pick reads; did you mean "${near}"?`,
-        ),
-      );
-      if (hasPacksDir) {
-        const jarAbs = join(packsDir, p.jar);
-        const z = loadZip(jarAbs);
-        if (!z) {
-          const zErr = zipErrors.get(jarAbs);
-          found.push({
-            where: picksRel,
-            issue: zErr
-              ? `✖ [${i}] corrupt archive "${p.jar}" (${zErr})`
-              : `✖ [${i}] jar "${p.jar}" not found in vault/packs`,
-          });
-          return;
-        }
-        validPicks.push(p);
-        const packJson = zipJsonReader(z.buf, z.cd);
-        for (const bid of p.blocks ?? []) {
-          const bs = `assets/${p.namespace}/blockstates/${bid}.json`;
-          if (z.cd.has(bs)) continue;
-          if (p.namespace === "minecraft") {
-            const { models, textures } = collectVanillaBlockOverrides(
-              bid,
-              vanillaJson,
-              packJson,
-              (path) => z.cd.has(path),
-            );
-            if (models.size || textures.size) continue;
-          }
-          found.push({
-            where: picksRel,
-            issue: `✖ [${i}] "${p.jar}" has no blockstate ${bs} or vanilla block override`,
-          });
-        }
-        for (const iid of p.items ?? []) {
-          const def = `assets/${p.namespace}/items/${iid}.json`;
-          const mod = `assets/${p.namespace}/models/item/${iid}.json`;
-          if (z.cd.has(def) || z.cd.has(mod)) continue;
-          if (p.namespace === "minecraft") {
-            const { models, textures } = collectVanillaItemOverrides(
-              iid,
-              vanillaJson,
-              packJson,
-              (path) => z.cd.has(path),
-            );
-            if (models.size || textures.size) continue;
-          }
-          found.push({
-            where: picksRel,
-            issue: `✖ [${i}] "${p.jar}" has no item definition (${def}), model (${mod}) or vanilla item override`,
-          });
-        }
-      } else {
-        validPicks.push(p);
-      }
-    });
-    const zip = pickedZipState(PROJECT, picksData);
-    if (zip.stale)
-      warnings.push(
-        `⚠ ${picksRel}: assets/public/picked.zip ${zip.exists ? "does not match the current picks or needs rebuilding" : "is missing"}; rebuild with bun run link`,
-      );
-  }
-
-  const placedRel = placedRelOf(conf);
-  const placedAbs = join(PROJECT, placedRel);
-  const placedBroken = found.some((p) => p.where === placedRel);
-  const placedParses =
-    !placedBroken ||
-    !/not (valid )?JSON/.test(found.find((p) => p.where === placedRel)?.issue ?? "");
-  if (existsSync(placedAbs) && !Object.values(conf.keyFiles ?? {}).includes("placed")) {
-    warnings.push(
-      `⚠ ${placedRel} exists on disk, but package.json "live-studio".keyFiles does not map "${placedRel}": "placed" (Studio will not load or collaborate on it)`,
-    );
-  }
-  if (existsSync(placedAbs) && placedParses) {
-    const placed = readJson(placedRel);
-    if (placed && typeof placed === "object" && !Array.isArray(placed)) {
-      if (!Object.values(conf.keyFiles ?? {}).includes("placed") && !placedBroken) {
-        const errs = schemaProblems(PlacedTimeline, placed, placedRel);
-        if (errs.length) {
-          found.push({
-            where: placedRel,
-            issue: errs.map((p) => p.split("\n").slice(1).join("\n")).join("\n"),
-          });
-        }
-      }
-      {
-        let gohansMap = null;
-        let vanillaErrReported = false;
-        const getGohans = () =>
-          (gohansMap ??= new Map(scanGohansPack().map((item) => [item.name, item])));
-
-        const readBlockstatePropsFromZip = (zipAbs, bsRel) => {
-          const z = loadZip(zipAbs);
-          if (!z || !z.cd.has(bsRel)) return { exists: false };
-          const raw = readZipMembers(z.buf, z.cd, [bsRel]).get(bsRel);
-          if (!raw) return { exists: true, props: {} };
-          try {
-            return {
-              exists: true,
-              props: extractBlockstateProps(JSON.parse(Buffer.from(raw).toString("utf8"))) ?? {},
-            };
-          } catch {
-            return { exists: true };
-          }
-        };
-
-        const propMismatch = (objName, obj, validProps) => {
-          if (
-            !obj.properties ||
-            typeof obj.properties !== "object" ||
-            Array.isArray(obj.properties) ||
-            validProps === undefined
-          )
-            return;
-          for (const problem of blockPropertyWarnings(obj.properties, validProps)) {
-            warnings.push(`⚠ ${placedRel} "${objName}": ${problem}`);
-          }
-        };
-
-        for (const [objName, obj] of Object.entries(placed)) {
-          if (!obj || typeof obj !== "object") continue;
-          keyTypos(placedRel, [
-            ...nearKeys(obj, PLACED_OBJECT_KEYS).map(
-              ([k, near]) => `"${objName}" "${k}": no key placed reads; did you mean "${near}"?`,
-            ),
-            ...(Array.isArray(obj.keys)
-              ? obj.keys.flatMap((k, i) =>
-                  k && typeof k === "object"
-                    ? nearKeys(k, PLACED_KEY_KEYS).map(
-                        ([key, near]) =>
-                          `"${objName}".keys[${i}] "${key}": no key placed reads; did you mean "${near}"?`,
-                      )
-                    : [],
-                )
-              : []),
-          ]);
-
-          const what = String(obj.what ?? "");
-          if (what.startsWith("block:")) {
-            const parts = what.split(":");
-            const ns = parts[1] ?? "";
-            const id = parts.slice(2).join(":");
-            if (ns === "gohans") {
-              const hit = getGohans().get(id);
-              if (!hit) {
-                found.push({
-                  where: placedRel,
-                  issue: `✖ "${objName}": unknown gohans block "${what}"`,
-                });
-              } else {
-                propMismatch(objName, obj, hit.props ?? {});
-              }
-            } else if (ns === "minecraft") {
-              const rpPick = validPicks.find(
-                (p) => p.namespace === "minecraft" && (p.blocks ?? []).includes(id),
-              );
-              let checkedRp = false;
-              if (rpPick && hasPacksDir) {
-                const bs = readBlockstatePropsFromZip(
-                  join(packsDir, rpPick.jar),
-                  `assets/minecraft/blockstates/${id}.json`,
-                );
-                if (bs.exists) {
-                  if (bs.props) propMismatch(objName, obj, bs.props);
-                  checkedRp = true;
-                }
-              }
-              if (!checkedRp && hasVanillaJar) {
-                const vz = loadZip(vanillaJarPath);
-                const bsRel = `assets/minecraft/blockstates/${id}.json`;
-                const vErr = zipErrors.get(vanillaJarPath);
-                if (vErr) {
-                  if (!vanillaErrReported) {
-                    vanillaErrReported = true;
-                    found.push({
-                      where: placedRel,
-                      issue: `✖ corrupt vanilla client_assets.zip (${vErr})`,
-                    });
-                  }
-                } else if (!vz?.cd.has(bsRel)) {
-                  found.push({
-                    where: placedRel,
-                    issue: `✖ "${objName}": unknown vanilla block "${what}"`,
-                  });
-                } else if (obj.properties) {
-                  const bs = readBlockstatePropsFromZip(vanillaJarPath, bsRel);
-                  if (bs.props) propMismatch(objName, obj, bs.props);
-                }
-              }
-            } else {
-              const anyRow = (picksData ?? []).find(
-                (p) => p.namespace === ns && (p.blocks ?? []).includes(id),
-              );
-              const pickRow = validPicks.find(
-                (p) => p.namespace === ns && (p.blocks ?? []).includes(id),
-              );
-              if (!anyRow) {
-                warnings.push(
-                  `⚠ ${placedRel} "${objName}": ${what} is not in pack/picks.json (add with bun run asset pick ${what} unless loaded custom in src/scene.ts)`,
-                );
-              } else if (pickRow && hasPacksDir && obj.properties) {
-                const bsRel = `assets/${ns}/blockstates/${id}.json`;
-                const bs = readBlockstatePropsFromZip(join(packsDir, pickRow.jar), bsRel);
-                if (bs.exists && bs.props) propMismatch(objName, obj, bs.props);
-              }
-            }
-          } else if (what.startsWith("mob:") && hasMobsDir) {
-            const mobId = what.slice(4);
-            if (!mobId || mobId.includes("..") || mobId.includes("\\") || isAbsolute(mobId)) {
-              found.push({
-                where: placedRel,
-                issue: `✖ "${objName}": invalid mob id "${what}"`,
-              });
-              continue;
-            }
-            const modelPath = join(mcassetModelsDir, `${mobId}.json`);
-            if (!existsSync(modelPath)) {
-              found.push({
-                where: placedRel,
-                issue: `✖ "${objName}": unknown mob "${what}" (missing ${mobId}.json in vault mcasset)`,
-              });
-              continue;
-            }
-            const animPath = join(mcassetAnimsDir, `${mobId}.json`);
-            let validClips = new Set();
-            if (existsSync(animPath)) {
-              try {
-                const raw = parseFileJson(readFileSync(animPath, "utf8"));
-                validClips = new Set(Object.keys(raw?.animations ?? {}));
-              } catch {}
-            }
-            const checkClip = (clipName, slot) => {
-              if (clipName === undefined || clipName === "none") return;
-              if (!validClips.has(clipName)) {
-                found.push({
-                  where: placedRel,
-                  issue: `✖ "${objName}" ${slot}: mob "${mobId}" has no clip "${clipName}" (available: ${[...validClips].join(", ") || "none"})`,
-                });
-              }
-            };
-            checkClip(obj.clip, "clip");
-            if (Array.isArray(obj.keys)) {
-              obj.keys.forEach((k, i) => checkClip(k?.clip, `keys[${i}].clip`));
-            }
-          }
-        }
-      }
-    }
-  }
-}
-
-for (const [rel, editKey] of Object.entries(conf.keyFiles ?? {})) {
-  if (editKey === "placed") continue;
+for (const rel of Object.keys(conf.keyFiles ?? {})) {
   const data = readJson(rel);
   if (!data) continue;
   for (const path of nestedTimedArrayPaths(data)) {
@@ -1480,7 +1145,6 @@ const problems = [...Map.groupBy(found, (p) => p.where)].map(([where, ps]) => ({
   issue: ps.map((p) => p.issue).join("\n"),
 }));
 const shownWarnings = quiet ? [] : [...warnings, ...hints];
-const studioHint = conf.template === "real-film" ? "bun run studio:lite --detach" : "bun run studio";
 if (coverage && !json && !quiet) console.log(formatCoverage(coverage));
 if (json)
   console.log(
@@ -1493,7 +1157,7 @@ if (json)
   );
 else if (!problems.length)
   console.log(
-    `${shownWarnings.length ? `${shownWarnings.join("\n")}\n` : ""}ok: the film's data is what the studio expects\nnext: look at it: bun run render stills --at <seconds>, or ${studioHint}`,
+    `${shownWarnings.length ? `${shownWarnings.join("\n")}\n` : ""}ok: the film's data is what the studio expects\nnext: look at it: bun run render stills --at <seconds>, or bun run studio:lite --detach`,
   );
 else {
   const files = new Set(problems.map((p) => p.where.split(" ")[0]));

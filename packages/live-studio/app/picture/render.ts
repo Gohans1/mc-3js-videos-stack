@@ -15,7 +15,7 @@ import { PREVIEW_RESOLUTION_SCALE } from "../core/prefs";
 import { onWake, S } from "../core/state";
 import { get, invalidatePictures, say, set, showError, studio } from "../core/store";
 import { FPS } from "../core/time";
-import { drawGizmo } from "../objects/placed";
+import { drawGizmo } from "../objects/target-gizmo";
 import { drawPageSelection } from "../openfilm/onpicture";
 import { onSeek, setPlaying } from "../playback/transport";
 import { drawTextSel } from "../text/onpicture";

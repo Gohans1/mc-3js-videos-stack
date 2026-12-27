@@ -1,9 +1,7 @@
-import { EDIT } from "film/edit";
 import { buildScene } from "film/scene";
 
 const canvas = document.body.appendChild(document.createElement("canvas"));
 const draw = await buildScene(canvas, 960, 540, true);
-const edit = EDIT as typeof EDIT & { placed?: Record<string, unknown> };
 const filmRenderer = draw.tools?.renderer;
 if (!filmRenderer) throw new Error("Frame eval needs the film's renderer");
 const renderer = filmRenderer;
@@ -49,46 +47,6 @@ Object.assign(window, {
       gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER,
     ),
     timer: !!timer,
-  },
-  async objectTrial() {
-    const previous = edit.placed,
-      { camera, placed } = draw.tools;
-    if (!placed) throw new Error("Object eval needs the film's placed-object tools");
-    const name = "__perf_cache_probe";
-    const capture = () => {
-      draw(0);
-      gl.finish();
-      return canvas.toDataURL();
-    };
-    capture();
-    const before = capture();
-    const at = camera.position.clone();
-    at.addScaledVector(camera.getWorldDirection(at.clone()), 1.5);
-    const keys = [{ t: 0, at: at.toArray(), rot: [0, 0, 0], scale: 0.5 }];
-    let added, changed, built, rebuilt;
-    try {
-      edit.placed = { ...previous, [name]: { what: "block:minecraft:stone", keys } };
-      await placed.sync();
-      built = !!placed.objectOf(name);
-      added = capture();
-      edit.placed = { ...previous, [name]: { what: "block:minecraft:oak_planks", keys } };
-      await placed.sync();
-      rebuilt = !!placed.objectOf(name);
-      changed = capture();
-    } finally {
-      edit.placed = previous;
-      await placed.sync();
-    }
-    const removed = capture();
-    return {
-      built,
-      rebuilt,
-      removed: !placed.objectOf(name),
-      addedVisible: before !== added,
-      replacementVisible: added !== changed,
-      restoredExact: before === removed,
-      images: { before, added, changed, removed },
-    };
   },
   async shadowTrial() {
     const times = [0.7, 3.1, 5.5, 8.7, 11.4, 13.2];

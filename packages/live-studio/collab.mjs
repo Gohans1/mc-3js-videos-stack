@@ -18,7 +18,7 @@ const HELP = `Read and update Studio documents without undoing the creator's edi
       read or clear the deduplicated collaboration event journal
 --film is optional inside a film folder; pass - with write or write-many to read the JSON payload from stdin.
 Use bun run --silent collab read cam when piping JSON stdout (omits Bun's script banner).
-Names: sound (audio), cam, lights, shots (transitions), text, adjustment (adjust), timing, openfilm (effects), markers, keys/0, or a package.json keyFiles edit name (e.g. cast, placed, steve).
+Names: sound (audio), cam, lights, shots (transitions), text, adjustment (adjust), timing, openfilm (effects), markers, keys/0, or a package.json keyFiles edit name (e.g. cast).
 Direct filesystem writes cannot acknowledge protected units. Cam and shots merge by stable row ID.
 Keep existing IDs when editing or moving rows. Use a new ID for each new row.
 The notices preserve full rejected input in .studio/collaboration/notices.jsonl; read strips incoming by default unless --full is passed.

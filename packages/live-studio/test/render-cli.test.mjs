@@ -305,12 +305,12 @@ test("a clip caches chunks only while used public assets and OpenFilm resources 
   if (!film) return t.skip(NO_CHROME);
   const assets = join(film.dir, "assets/public");
   mkdirSync(assets, { recursive: true });
-  writeFileSync(join(assets, "picked.zip"), "#ff0000");
+  writeFileSync(join(assets, "colors.zip"), "#ff0000");
   writeFileSync(
     join(film.dir, "src/scene.ts"),
     `export const DURATION = 0.1, SHOTS_OUT = [];
 export async function buildScene(canvas) {
-  const color = await (await fetch('/picked.zip')).text();
+  const color = await (await fetch('/colors.zip')).text();
   const ctx = canvas.getContext('2d');
   return () => { ctx.fillStyle = color; ctx.fillRect(0, 0, canvas.width, canvas.height); };
 }`,
@@ -320,8 +320,8 @@ export async function buildScene(canvas) {
   assert.match(film.render("clip").stdout, /chunk 0: unchanged since rendered, kept/);
 
   const { staleVideo } = await import("../src/stale.mjs");
-  writeFileSync(join(assets, "picked.zip"), "#0000ff");
-  assert.equal(staleVideo(film.dir, "renders/draft_video.mp4")?.file, "assets/public/picked.zip");
+  writeFileSync(join(assets, "colors.zip"), "#0000ff");
+  assert.equal(staleVideo(film.dir, "renders/draft_video.mp4")?.file, "assets/public/colors.zip");
   assert.match(film.render("clip").stdout, /chunk 0: \d+ frames/);
   assert.equal(staleVideo(film.dir, "renders/draft_video.mp4"), null);
 

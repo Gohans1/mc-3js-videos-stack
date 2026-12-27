@@ -177,7 +177,6 @@ studio.subscribe((s, was) => {
     (s.layerPicks !== was.layerPicks ||
       s.clips !== was.clips ||
       s.textPicks !== was.textPicks ||
-      s.object !== was.object ||
       s.keyPicks !== was.keyPicks ||
       s.shotPick !== was.shotPick ||
       s.shotPicks !== was.shotPicks ||
@@ -221,12 +220,11 @@ const useEditableParts = () => ({
   cam: useStudio((s) => s.cam),
   lights: useStudio((s) => s.lights),
   keys: useStudio((s) => !!s.keyFiles?.length),
-  placed: useStudio((s) => s.placed),
 });
 
 export const useEditable = () =>
   useStudio(
-    (s) => s.sound || s.text || s.cam || s.lights || !!s.keyFiles?.length || s.placed,
+    (s) => s.sound || s.text || s.cam || s.lights || !!s.keyFiles?.length,
   );
 
 function NotesCount({ open, check, asking }: { open: number; check: number; asking: number }) {
@@ -441,7 +439,7 @@ export const Library = memo(function Library({ lessonsWidthPx }: { lessonsWidthP
                   </div>
                 ) : value === "objects" ? (
                   <div className={panel}>
-                    <ObjectsPanel part="library" />
+                    <ObjectsPanel side />
                   </div>
                 ) : value === "transition" && cam ? (
                   <div className={panel}>
@@ -491,10 +489,6 @@ const GROUPS: Record<Group, { id: SideTab; title: string }[]> = {
     { id: "textAnim", title: "Animation" },
     { id: "speed", title: "Speed" },
   ],
-  objects: [
-    { id: "objects", title: "Object" },
-    { id: "speed", title: "Speed" },
-  ],
   keys: [
     { id: "keys", title: "Keyframes" },
     { id: "speed", title: "Speed" },
@@ -510,7 +504,7 @@ const GROUPS: Record<Group, { id: SideTab; title: string }[]> = {
 };
 
 const Details = memo(function Details() {
-  const { sound, text, cam, lights, keys, placed } = useEditableParts(),
+  const { sound, text, cam, lights, keys } = useEditableParts(),
     side = useStudio((s) => s.side),
     hasOpenFilmSelection = useOpenFilm((s) => s.selection.kind !== "none");
   const aiTab = useAiTabs();
@@ -522,7 +516,6 @@ const Details = memo(function Details() {
     adjustment: cam,
     sound,
     text,
-    objects: placed,
     keys,
   };
   const explicitGroup = useStudio(resolveExplicitDetailsGroup),
@@ -539,7 +532,6 @@ const Details = memo(function Details() {
     value !== "audioSpeed" &&
     value !== "text" &&
     value !== "textAnim" &&
-    value !== "objects" &&
     value !== "keys" &&
     value !== "transition" &&
     value !== "adjust" &&
@@ -591,8 +583,6 @@ const Details = memo(function Details() {
                   />
                 ) : value === "text" || value === "textAnim" ? (
                   <TextPanel part={value} />
-                ) : value === "objects" ? (
-                  <ObjectsPanel part="object" />
                 ) : value === "keys" ? (
                   <KeyPanel />
                 ) : value === "transition" ? (
@@ -671,34 +661,6 @@ function TextTab() {
     <Suspense fallback={null}>
       <TextLibrary />
     </Suspense>
-  );
-}
-
-function ObjectsTab() {
-  const side = useStudio((s) => s.side),
-    picked = useStudio((s) => Boolean(s.object)),
-    part = side === "objects" ? "objects" : "speed";
-  return picked ? (
-    <>
-      <Segmented
-        label="Object part"
-        className="mx-3 mb-2"
-        value={part}
-        onChange={(v) => set({ side: v })}
-        items={GROUPS.objects}
-      />
-      <TabStage
-        activeKey={part}
-        order={GROUPS.objects.map((x) => x.id)}
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        <Suspense fallback={null}>
-          {part === "speed" ? <BlockSpeedPanel group="objects" /> : <ObjectsPanel />}
-        </Suspense>
-      </TabStage>
-    </>
-  ) : (
-    <ObjectsPanel />
   );
 }
 
@@ -840,7 +802,7 @@ export const Side = memo(function Side({
   desktop?: boolean;
   lessonsLockW?: number | null;
 }) {
-  const { sound, text, cam, lights, keys, placed } = useEditableParts(),
+  const { sound, text, cam, lights, keys } = useEditableParts(),
     { open, check, asking } = useNoteCounts(),
     side = useStudio((s) => s.side),
     explicitGroup = useStudio(resolveExplicitDetailsGroup),
@@ -863,9 +825,9 @@ export const Side = memo(function Side({
     const ro = new ResizeObserver(keepSelectedVisible);
     ro.observe(list);
     return () => ro.disconnect();
-  }, [wide, side, sound, text, cam, lights, keys, placed]);
+  }, [wide, side, sound, text, cam, lights, keys]);
   if (wide) return <Details />;
-  const editable = sound || text || cam || lights || keys || placed;
+  const editable = sound || text || cam || lights || keys;
   const activeGroup: Group = explicitGroup ?? (hasOpenFilmSelection ? "openfilm" : "cam");
   const isAcross = activeGroup === "across";
   const raw = resolveNarrowTab(side, activeGroup);
@@ -958,7 +920,7 @@ export const Side = memo(function Side({
               <Terminal aria-hidden />
               CLI
             </Tabs.Tab>
-            {(sound || text || placed || keys || cam || lights) && (
+            {(sound || text || keys || cam || lights) && (
               <Separator orientation="vertical" className="mx-0.5 h-5 data-vertical:self-center" />
             )}
             <Tabs.Tab value="film" {...aiTab("film", value)} className={cn(tab, coreTab)}>
@@ -1013,7 +975,7 @@ export const Side = memo(function Side({
             ) : value === "text" && text ? (
               <TextTab />
             ) : value === "objects" ? (
-              <ObjectsTab />
+              <ObjectsPanel />
             ) : value === "cam" && (cam || lights || isAcross) ? (
               <CameraTab />
             ) : value === "transition" && cam ? (

@@ -189,7 +189,7 @@ test("analyzeKeyFileMotion wraps yaw deltas > 360 and descends into placed.json 
 
   const placed = [
     {
-      what: "mob:cat",
+      what: "prop:cat",
       keys: [
         { t: 0, at: [0, 0, 0] },
         { t: 0.5, at: [4, 0, 0] },
@@ -198,7 +198,7 @@ test("analyzeKeyFileMotion wraps yaw deltas > 360 and descends into placed.json 
   ];
   const out = analyzeKeyFileMotion(placed, "src/timeline/placed.json");
   assert.equal(out.tracks.length, 1);
-  assert.equal(out.tracks[0].path, "[mob:cat].keys");
+  assert.equal(out.tracks[0].path, "[prop:cat].keys");
   assert.ok(Math.abs(out.tracks[0].peakPos.v - 8) < 1e-6);
 });
 

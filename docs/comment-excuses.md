@@ -1,13 +1,11 @@
 # Danh sách comment excuse và trạng thái khắc phục
 
-Tài liệu này ghi nhận toàn bộ 8 lỗi triển khai chắp vá từng bị comment che đậy được phát hiện trong quá trình dọn comment trên mã nguồn. Cả 8 mục đều đã được sửa dứt điểm kèm bài kiểm thử hồi quy xác minh trực tiếp.
+Tài liệu này ghi nhận toàn bộ 6 lỗi triển khai chắp vá từng bị comment che đậy được phát hiện trong quá trình dọn comment trên mã nguồn. Cả 6 mục đều đã được sửa dứt điểm kèm bài kiểm thử hồi quy xác minh trực tiếp.
 
 ## Đợt 1
 
 | Vị trí | Lỗi cũ | Trạng thái và cách đã sửa | Kiểm thử hồi quy |
 | --- | --- | --- | --- |
-| packages/mc-assets/src/catalog.ts (readZipCatalog) | Gọi unzipSync giải nén toàn bộ kho ZIP64 ngay khi lập chỉ mục rồi giải nén lại lần hai khi đọc thành viên. | Đã sửa bằng cách đọc trực tiếp ZIP64 EOCD Locator, EOCD Record 0x06064b50 và Extra Field 0x0001 để giữ chỉ mục và giải nén từng mục. | scripts/test/mc-catalog.test.ts |
-| packages/mc-assets/src/catalog.ts (readZipMembers) | Nuốt lỗi inflateSync và bỏ qua phương thức nén lạ không trả kênh báo lỗi. | Đã sửa bằng tùy chọn onError trên readZipMembers, đưa lý do corrupt ZIP entry vào báo cáo brokenReason trong catalog.ts và báo rõ lỗi trích xuất trong packages/mc-assets/pick.mjs. | scripts/test/mc-catalog.test.ts, scripts/test/mc-pick.test.mjs |
 | packages/film-stage/src/camera.ts (inView) | Lấy mẫu lưới 3x3x3 điểm trên AABB khiến tường hoặc hộp lớn chắn kín ống kính tele trả về sai. | Đã sửa bằng phép kiểm tra giao lồi chính xác giữa chóp nhìn và AABB gồm cắt 6 mặt hộp theo 6 mặt phẳng chóp nhìn và kiểm tra đỉnh chóp nằm trong hộp. | packages/film-stage/test/camera.test.ts |
 | packages/film-stage/src/titles.ts và packages/live-studio/check.mjs | Nhánh mặc định vẽ khung hộp âm thầm che giấu lỗi gõ sai tên kind trong text.json. | Đã tách rõ drawBoxPerimeter cho khung hộp và giữ tương thích shape tùy biến AI, đồng thời bổ sung cảnh báo gõ sai tên kind so với KINDS trong packages/live-studio/check.mjs. | packages/live-studio/test/check.test.mjs |
 

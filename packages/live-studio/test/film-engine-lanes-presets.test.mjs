@@ -60,7 +60,7 @@ const makeTempFilm = () => {
   writeFileSync(join(dir, "src/timeline/steve.json"), JSON.stringify({ moves: [{ t: 0, at: [0, 0, 0], pose: "stand" }] }));
   writeFileSync(
     join(dir, "src/timeline/placed.json"),
-    JSON.stringify({ torch: { what: "block:minecraft:torch", keys: [{ t: 0, at: [1, 1, 1] }] } }),
+    JSON.stringify({ torch: { what: "prop:torch", keys: [{ t: 0, at: [1, 1, 1] }] } }),
   );
   writeFileSync(
     join(dir, "renders/live/voice_map.json"),

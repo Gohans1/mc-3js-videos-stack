@@ -43,14 +43,5 @@
     "kata",
     "sidekick",
     "powershot"
-  ],
-  "broken": {
-    "spin": [45, "a limb flips round"],
-    "jump": [20, "a limb pops"],
-    "direction error upper arm": [90, "an arm points the wrong way"],
-    "direction error forearm": [90, "an arm points the wrong way"],
-    "sink": [10, "sinks into the floor"],
-    "arm below the floor": [10, "an arm goes into the floor"],
-    "float": [20, "hangs above the floor"]
-  }
+  ]
 }

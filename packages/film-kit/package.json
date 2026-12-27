@@ -37,7 +37,6 @@
     "./explore": "./src/explore.ts",
     "./drowsy": "./src/drowsy.ts",
     "./express": "./src/express.ts",
-    "./mcmotion": "./src/mcmotion.ts",
     "./steps": "./src/steps.ts",
     "./yawn": "./src/yawn.ts",
     "./sigh": "./src/sigh.ts",
@@ -46,8 +45,7 @@
     "./hash": "./src/hash.ts"
   },
   "scripts": {
-    "test": "bun test",
-    "demo": "cd ../film-kit-demo && bun run demo"
+    "test": "bun test"
   },
   "peerDependencies": {
     "three": "catalog:"

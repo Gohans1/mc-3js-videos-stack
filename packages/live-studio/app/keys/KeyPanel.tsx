@@ -1,6 +1,5 @@
 import { ChevronLeft, ChevronRight, Plus, Redo2, Trash2, Undo2, X } from "lucide-react";
 import { useState } from "react";
-import { FACE_BLEND, isTimelineFaceName } from "mc-actor/toon-timeline";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -88,8 +87,7 @@ function Typed({
 
 function Field({ r, k, field, optional }: { r: KeyRef; k: Key; field: string; optional: boolean }) {
   useStudio((s) => s.keysRev);
-  const faceLane = files[r.f].edit === "face",
-    v = k[field] ?? (faceLane && field === "k" ? 1 : faceLane && field === "blend" ? FACE_BLEND : k[field]),
+  const v = k[field],
     save = (x: unknown) => setField(r, field, x),
     row = keysOf(r.f, r.path);
   const num = (s: string) => {
@@ -98,31 +96,10 @@ function Field({ r, k, field, optional }: { r: KeyRef; k: Key; field: string; op
       say(`${field} needs a number`);
       return false;
     }
-    if (faceLane && (field === "k" || field === "blend") && (x < 0 || (field === "k" && x > 1))) {
-      say(field === "k" ? "Intensity must be between 0 and 1" : "Blend must be 0 seconds or more");
-      return false;
-    }
     save(x);
   };
   let control;
-  if (faceLane && field === "face") {
-    control = (
-      <Typed
-        name="Face preset or family"
-        value={typeof v === "string" ? v : ""}
-        onSave={(value) => {
-          const name = value.trim();
-          const custom = S.tools?.toonFaces?.[r.path[0]];
-          if (name && (!isTimelineFaceName(name) ||
-            (name.startsWith("custom/") && custom && !custom.includes(name.slice("custom/".length))))) {
-            say("Unknown face. Pick one in Expressions, or use a custom/<name> from this film.");
-            return false;
-          }
-          save(name || null);
-        }}
-      />
-    );
-  } else if (typeof v === "number") control = <Typed name={field} number value={v} onSave={num} />;
+  if (typeof v === "number") control = <Typed name={field} number value={v} onSave={num} />;
   else if (typeof v === "boolean")
     control = <Switch checked={v} onCheckedChange={(on) => save(on)} aria-label={field} />;
   else if (typeof v === "string") {
@@ -205,7 +182,7 @@ function Field({ r, k, field, optional }: { r: KeyRef; k: Key; field: string; op
         {field}
       </span>
       {control}
-      {v !== null && (faceLane && field === "face" || row.some((x) => x[field] === null)) ? (
+      {v !== null && row.some((x) => x[field] === null) ? (
         <Tip label={`Turn ${field} off on this keyframe (null), as on some others in this track`}>
           <Button
             variant="quiet"
@@ -237,9 +214,6 @@ function Field({ r, k, field, optional }: { r: KeyRef; k: Key; field: string; op
           Clips load with the page. Reload to see a new one.
         </p>
       )}
-      {faceLane && field === "face" && v === null && (
-        <p className="text-muted-foreground col-span-3 text-xs">Using the film’s original face.</p>
-      )}
     </div>
   );
 }
@@ -257,10 +231,9 @@ function One({ r }: { r: KeyRef }) {
     (x) => x.edit === files[r.f].edit && x.path.join(".") === r.path.join("."),
   );
   const editable = (f: string) => f !== "t" && f !== "__timing" && !(easing && f === "ease");
-  const faceLane = files[r.f].edit === "face";
-  const fields = faceLane ? ["face", "k", "blend"] : Object.keys(k).filter(editable);
+  const fields = Object.keys(k).filter(editable);
   const everyone = (f: string) => ks.every((x) => f in x);
-  const missing = faceLane ? [] : [...new Set(ks.flatMap((x) => Object.keys(x)))].filter(
+  const missing = [...new Set(ks.flatMap((x) => Object.keys(x)))].filter(
     (f) => editable(f) && !(f in k),
   );
   const lastWith = (f: string) => {
@@ -337,7 +310,7 @@ function One({ r }: { r: KeyRef }) {
       </div>
       <div className="flex flex-col gap-2">
         {fields.map((f) => (
-          <Field key={f} r={r} k={k} field={f} optional={faceLane ? f !== "face" && f in k : !everyone(f)} />
+          <Field key={f} r={r} k={k} field={f} optional={!everyone(f)} />
         ))}
       </div>
       <TargetTransformTools selected={r} />

@@ -1,6 +1,6 @@
 ---
 name: rewrite-script
-description: Rewrite an existing short-form video script (YouTube Shorts, TikTok, Reels, or fixed-picture 3D Minecraft / explainer cuts) into copyright-safe, ultra-plain spoken English locked to real on-screen scenes and viral pacing. Use whenever the user wants to rewrite, adapt, simplify, de-jargon, or re-voice a reference or existing script without copying wording, make every action line match the picture (viết lại script, viết lại kịch bản, khớp cảnh, đơn giản dễ hiểu, không bị dính bản quyền, không khoảng lặng lâu, sửa lời thoại khớp video), or audit rewrite readability, anti-copy scores, syllable pacing, and post-TTS visual anchor drift. For original audio-first scripts with no locked picture, use zack-d-films instead.
+description: Rewrite an existing short-form video script (YouTube Shorts, TikTok, Reels, or fixed-picture 3D / explainer cuts) into copyright-safe, ultra-plain spoken English locked to real on-screen scenes and viral pacing. Use whenever the user wants to rewrite, adapt, simplify, de-jargon, or re-voice a reference or existing script without copying wording, make every action line match the picture (viết lại script, viết lại kịch bản, khớp cảnh, đơn giản dễ hiểu, không bị dính bản quyền, không khoảng lặng lâu, sửa lời thoại khớp video), or audit rewrite readability, anti-copy scores, syllable pacing, and post-TTS visual anchor drift. For original audio-first scripts with no locked picture, use zack-d-films instead.
 ---
 
 # Rewrite Script (Fixed-Picture Viral Shorts)

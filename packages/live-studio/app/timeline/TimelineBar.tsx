@@ -190,7 +190,6 @@ export const TimelineBar = memo(function TimelineBar() {
     void s.camKey;
     void s.camPicks;
     void s.keyPicks;
-    void s.object;
     void s.camRev;
     return (canSplit() ? 1 : 0) | (canDelete() ? 2 : 0);
   });

@@ -9,7 +9,7 @@ Nội suy smoothstep đồng đều làm nhân vật trông cứng như máy, tr
 | Hạng mục | Quy tắc |
 | --- | --- |
 | Cơ sở hành vi và sinh học | packages/film-kit lấy nhịp thời gian và cấu trúc cử động từ nghiên cứu thực nghiệm như Hoffmann 2010, Pollick 2003, Caffier 2003, Evinger 1994, Kwok 2015, Provine 1986, Winter 2009 và Laban Effort. |
-| Đường cong và chuyển pha | Dùng spline đơn điệu PCHIP trong curve.ts để giữ tốc độ không vọt lố, inertialization của Bollo trong transition.ts để nối pha không giật, và vật lý 20 tick gốc trong mcmotion.ts. |
+| Đường cong và chuyển pha | Dùng spline đơn điệu PCHIP trong curve.ts để giữ tốc độ không vọt lố, inertialization của Bollo trong transition.ts để nối pha không giật. |
 | Rung máy và vùng an toàn | Dùng dữ liệu rung tay CC0 Camera Shakify đã khử trôi trung bình trong handheld.ts, chấn động theo trauma bình phương kiểu Eiserloh trong shake.ts và khung an toàn EBU R 95 trong safe.ts. |
 | Xếp hạng clip bằng Jev | packages/clip-catalog/jev.ts trộn vòng loại bằng bộ sinh Park-Miller cố định hạt giống rồi tách bước kiểm tra khớp nhị phân độc lập thay vì thêm phương án không chọn vào vòng bỏ phiếu. |
 

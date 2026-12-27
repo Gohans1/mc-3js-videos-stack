@@ -44,7 +44,7 @@ export const filmPlugin = (film, { deferScene = false, externalFilm = false } = 
     // three/addons, three/webgpu and three/tsl stop resolving
     resolveId: {
       filter: {
-        id: /^(?:virtual:live-studio\/(?:scene|edit)$|film\/(?:scene|edit)$|live-studio\/lab$|(?:block-model-renderer|fflate|mc-assets|mc-actor|three)(?:\/|$))/,
+        id: /^(?:virtual:live-studio\/(?:scene|edit)$|film\/(?:scene|edit)$|live-studio\/lab$|three(?:\/|$))/,
       },
       async handler(source, importer, options) {
         if (source === sceneId || source === editId) return `\0${source}`;
@@ -56,33 +56,6 @@ export const filmPlugin = (film, { deferScene = false, externalFilm = false } = 
             skipSelf: true,
             custom: { ...options?.custom, fromStudio: true },
           });
-        }
-        if (
-          /^(block-model-renderer|fflate|mc-assets|mc-actor)(\/|$)/.test(source) &&
-          importer &&
-          !options?.custom?.fromFilm
-        ) {
-          const direct = await this.resolve(source, importer, {
-            ...options,
-            skipSelf: true,
-            custom: { ...options?.custom, fromFilm: true },
-          });
-          if (direct) return direct;
-          const candidates = [
-            pkgFile,
-            join(STUDIO, "../mc-assets/package.json"),
-            join(STUDIO, "../mc-actor/package.json"),
-            join(STUDIO, "../../templates/film/package.json"),
-          ];
-          for (const basePkg of candidates) {
-            if (!existsSync(basePkg)) continue;
-            const hit = await this.resolve(source, basePkg, {
-              ...options,
-              skipSelf: true,
-              custom: { ...options?.custom, fromFilm: true },
-            });
-            if (hit) return hit;
-          }
         }
         if (!/^three(\/|$)/.test(source) || options?.custom?.oneThree) return null;
         return this.resolve(source, join(film.threeFrom, "package.json"), {

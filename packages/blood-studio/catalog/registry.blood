@@ -25,7 +25,6 @@ pub fn load_sources(mut c: catalog.Catalog, mut pass: catalog.Pass)
     catalog.step<catalog.Shelf>(mut c, mut pass)?
     catalog.step<catalog.FilmAssets>(mut c, mut pass)?
     catalog.step<catalog.Packs>(mut c, mut pass)?
-    catalog.step<catalog.PackPicks>(mut c, mut pass)?
     catalog.step<catalog.Sounds>(mut c, mut pass)?
     catalog.step<catalog.SoundKit>(mut c, mut pass)?
     catalog.step<catalog.Voices>(mut c, mut pass)?
@@ -38,5 +37,5 @@ pub fn load_sources(mut c: catalog.Catalog, mut pass: catalog.Pass)
     catalog.step<catalog.ToolLinks>(mut c, mut pass)?
     catalog.step<catalog.Commands>(mut c, mut pass)?
     catalog.step<catalog.EnvKeys>(mut c, mut pass)?
-    catalog.export(mut c, mut pass, "minecraft")?
+    catalog.export(mut c, mut pass, "vault-props")?
 }

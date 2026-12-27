@@ -37,7 +37,6 @@ describe("which viewer shows a catalog record", () => {
 
   test("code with nothing to show has no viewer", () => {
     expect(kindOf("acting", "code", {}, "gaze.ts")).toBeUndefined();
-    expect(kindOf("item", "minecraft")).toBeUndefined();
     expect(kindOf("avatar", "recipe")).toBeUndefined();
   });
 });

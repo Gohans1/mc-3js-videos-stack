@@ -94,8 +94,6 @@ const TOOLS = new Set([
   "zoomOf",
   "smoother",
   "head",
-  "CELL",
-  "placed",
   "titles",
   "optics",
 ]);

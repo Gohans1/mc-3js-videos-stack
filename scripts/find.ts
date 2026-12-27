@@ -49,26 +49,12 @@ import {
   probeAudio,
   walkAudio,
 } from "../packages/live-studio/src/sound.mjs";
-import { resolveMcAssetBounds } from "../packages/mc-assets/src/bounds.ts";
-import {
-  foldObjectVariants,
-  loadMcAssetsCatalog,
-  loadWarmMcCache,
-  matchesMcPackSource,
-  type McAssetItem,
-} from "../packages/mc-assets/src/catalog.ts";
 import type { WorldPartRecord } from "../packages/film-worlds/src/types";
-import type { BiomeEnvironment } from "../packages/mc-assets/src/environment";
-import type { MinecraftRecipe } from "../packages/mc-assets/src/recipes";
 import { listActingBeats, type ActingBeatMeta } from "../packages/real-actor/src/beats/index.ts";
 import { readAssetCatalog } from "./openfilm/catalog.mjs";
 import { killChildTree, loadKillProcess } from "./kill-process.ts";
-import { facePreview } from "./search/face-preview";
-import { faceAliases, faceDetails, faceEntries, faceEntry, type FaceResult, foldFaceWords } from "./search/faces";
 import { openFilmCategory, type OpenFilmLookup, openFilmSearch } from "./search/openfilm";
 import { displayAbout, dualSearchOutput } from "./search/output";
-import { recipeDetails, recipeEntries } from "./search/recipes";
-import { biomeDetails, biomeEntries, particleDetails, particleEntries } from "./search/vanilla-effects";
 import { assetFile, assetKey } from "./semantic/catalog";
 import { EXTERNAL, LOCAL, ROOT, vaultPath } from "./vault.mjs";
 
@@ -98,8 +84,6 @@ export type Entry = {
   };
 };
 type Detail = {
-  biome?: BiomeEnvironment;
-  recipe?: MinecraftRecipe;
   aliases?: string[];
   format?: string;
   group?: string;
@@ -131,26 +115,15 @@ type Detail = {
   min?: number;
   max?: number;
   imports?: string[];
-  variants?: { id: string; name: string }[];
   [k: string]: unknown;
 };
 
 const SOUND = ["sfx", "bgm", "mc"];
-const OBJECT_KINDS = ["block", "item", "mob", "prop"] as const;
-const isObjectKind = (k: string) => (OBJECT_KINDS as readonly string[]).includes(k);
+const isObjectKind = (k: string) => k === "prop";
 
 const USE: Record<string, string> = {
-  face: "toon expression, ramp, or manga mark: bun run find --show <face/id>; timeline face.json (core --ref film)",
-  particle: "in src/scene.ts, use mc-assets/particles; bun run find --show particle/<id> for a call and setup",
-  biome: "in src/scene.ts, use mc-assets/environment and mc-assets/sky; bun run find --show biome/<id> for colors and weather",
-  recipe:
-    "in src/scene.ts, use mc-assets/recipes; bun run find --show recipe/<id> for the inputs, result and scene call",
   sound:
     'audio.json sfx[] {"at","name","gain"} | beds[] {"name","from","to","gain","fadeIn","fadeOut"}',
-  block:
-    "placed.json objects: bun run asset use block:<ns>:<id> --film films/<name> --from 0 (mod blocks auto-pick into pack/picks.json)",
-  item: 'hand/scene attach: bun run asset pick item:<ns>:<id> --film films/<name>, then await itemModel(assets, "<ns>:<id>") from mc-assets/model (or loadModel(group, assets, await resolveModelData(assets, {model:"<ns>:item/<id>",type:"item"}), {display:{}})) in src/scene.ts (items do not go in placed.json)',
-  mob: "placed.json objects: bun run asset use mob:<id> --film films/<name> --from 0",
   prop: 'Global: bun run asset use prop:global:<id> --film films/<name> (copies to src/props/); Film: import from "./props/<id>"',
   transition: 'shots.json shot.transition {"fx","len"}',
   "transition-ease": "shots.json shot.transition.ease",
@@ -163,54 +136,21 @@ const USE: Record<string, string> = {
   font: "text.json items[].font",
   adjust: "adjust.json items[].grade.basic.<id> or shots.json shot.adjust.basic.<id>",
   look: 'shots.json shot.adjust {"look":"teal-amber"} or adjust.json items[].grade {"look":"teal-amber"}',
-  lens: 'cam.json key {"mm":50,"fstop":2,"focus":"Steve.head"} or film-kit/lens helpers in scene.ts',
+  lens: 'cam.json key {"mm":50,"fstop":2,"focus":"<object name>"} or film-kit/lens helpers in src/world.ts',
   shake:
     'cam.json key.handheld {"preset","amount","speed","move"} or shots.json shot.hits[] {"t","amount","decay","freq","max"}',
   velocity:
     'timing.json velocity[] {"effect","music","beats","from","to","frequency":1|2,"speed":"normal|fast|veryFast","intensity":0-100}',
-  vfx: "src/world.ts or src/scene.ts, set by film second; bun run find --show <id> for the call",
-  beat: 'src/scene.ts / src/world.ts: import from "real-actor/beats"; bun run find --show beat/<id> for Mixamo IDs, paired set, and snippet',
-  ease: "cam.json key.ease, props.json ease",
-  mocap: 'steve.json moves[] {"t","at","yaw","clip"} (+ "from","rate","loop","blend")',
+  vfx: "src/world.ts, set by film second; bun run find --show <id> for the call",
+  beat: 'src/world.ts: import from "real-actor/beats"; bun run find --show beat/<id> for Mixamo IDs, paired set, and snippet',
+  ease: "cam.json key.ease",
+  mocap: 'src/world.ts: perform(person, { act: { motion: await motionLibrary("motion/..."), clip } }, [{ t, at: [x, z], act: "act", yaw }]) from real-actor/perform; bun run find --show <mocap id> names the file',
   asset:
     "GPU texture/transition/LUT recipes; bun run find --show <id>; bun run asset use <id> --film films/<name>",
 };
-const REAL_INSTEAD: Record<string, string> = {
-  face: "a real actor takes setFace(person, {...}) from real-actor/face in src/world.ts (core --ref film)",
-  block: "real scenery: bun run real-asset shelf <words> --type model",
-  mob: "a real animal: real-actor/{lion,canine,kudu,crocodile} (core --ref film) or bun run real-asset shelf <words> --type model; a person: bun run real-cast",
-  item: "a real prop: film-props/<theme>, or bun run real-asset shelf <words> --type model",
-  particle:
-    "real particles: createParticleEmitter (sparks, dust-puff, debris, splash, steam-jet) or createParticleField (rain, snow, dust-motes, embers, smoke-steam) from src/lookdev.ts",
-  biome:
-    'a real place: createSkyDome, createCloudLayer, createHazeLayer, createWetGround, createWaterSurface and createParticleField({ preset: "rain" }) from src/lookdev.ts',
-  recipe: "real ingredients and tools: film-props/<theme>, or bun run real-asset shelf <words> --type model",
-};
-const REAL_USE: Record<string, string> = {
-  face: `these faces are Minecraft-only; ${REAL_INSTEAD.face}`,
-  lens: 'cam.json key {"mm":50,"fstop":2,"focus":"<object name>"} or film-kit/lens helpers in scene.ts',
-  ease: "cam.json key.ease",
-  mocap: 'src/world.ts: perform(person, { act: { motion: await motionLibrary("motion/..."), clip } }, [{ t, at: [x, z], act: "act", yaw }]) from real-actor/perform; bun run find --show <mocap id> names the file',
-  block: `Minecraft-only (this film reads no placed.json); ${REAL_INSTEAD.block}`,
-  mob: `Minecraft-only (this film reads no placed.json); ${REAL_INSTEAD.mob}`,
-  item: `Minecraft-only (this film has no mc-assets); ${REAL_INSTEAD.item}`,
-  particle: `Minecraft-only (this film has no mc-assets); ${REAL_INSTEAD.particle}`,
-  biome: `Minecraft-only (this film has no mc-assets); ${REAL_INSTEAD.biome}`,
-  recipe: `Minecraft-only (this film has no mc-assets); ${REAL_INSTEAD.recipe}`,
-};
-const inRealFilm = () => filmConfig(process.cwd()).template === "real-film";
-const inFilm = () => existsSync(join(process.cwd(), "src/scene.ts"));
-const minecraftNote = (kind: string) =>
-  `Minecraft films only; in a real film (the default), ${REAL_INSTEAD[kind]}`;
-const useFor = (kind: string) => {
-  if (inRealFilm()) return REAL_USE[kind] ?? USE[kind];
-  if (inFilm()) return USE[kind];
-  if (kind === "mocap") return `${REAL_USE.mocap}; Minecraft film: ${USE.mocap}`;
-  return REAL_INSTEAD[kind] ? `${USE[kind]}  (${minecraftNote(kind)})` : USE[kind];
-};
 const useOf = (kind: string) =>
   usageFiles(
-    SOUND.includes(kind) ? USE.sound! : (useFor(kind) ?? useFor(kind.split("-")[0] ?? "") ?? ""),
+    SOUND.includes(kind) ? USE.sound! : (USE[kind] ?? USE[kind.split("-")[0] ?? ""] ?? ""),
   );
 
 const stem = (w: string) => {
@@ -278,8 +218,7 @@ const slotsOf = (query: string) => {
 const kindMatches = (kind: string, asked: string) =>
   kind === asked ||
   kind.startsWith(`${asked}-`) ||
-  (asked === "sound" && SOUND.includes(kind)) ||
-  (asked === "object" && isObjectKind(kind));
+  (asked === "sound" && SOUND.includes(kind));
 const entryMatchesKind = (entry: Entry, asked: string) =>
   kindMatches(entry.kind, asked) ||
   (entry.kind === "asset" &&
@@ -288,32 +227,21 @@ const entryMatchesKind = (entry: Entry, asked: string) =>
   (asked === "sticker" && entry.kind === "shape");
 const fromSource = (entry: Entry, source: string) => {
   const src = entry.src?.toLowerCase();
-  const pack = typeof entry.data?.pack === "string" ? entry.data.pack.toLowerCase() : "";
-  if (isObjectKind(entry.kind)) {
-    return pack ? matchesMcPackSource(source, pack, src) : src === source;
-  }
   const cleanSource = source.replace(/\.(?:jar|zip)$/i, "");
   return Boolean(
-    (src &&
-      (src === source ||
-        src === cleanSource ||
-        src.startsWith(`${source}/`) ||
-        (source === "builtin" && (src.startsWith("film-stage/") || entry.kind === "face")))) ||
-    (pack && (pack === source || pack.replace(/\.(?:jar|zip)$/i, "") === cleanSource)),
+    src &&
+    (src === source ||
+      src === cleanSource ||
+      src.startsWith(`${source}/`) ||
+      (source === "builtin" && src.startsWith("film-stage/"))),
   );
 };
 const groupOf = (entry: Entry) => String(entry.data?.group ?? entry.cat);
 
 const KIND_WORDS: Record<string, string> = {
-  face: "facial expression cartoon toon acting reaction",
-  particle: "minecraft particles",
-  biome: "minecraft biome scenery climate",
   bgm: "music song track score",
   sfx: "sound effect",
   mc: "minecraft sound",
-  block: "3d object minecraft block prop furniture decor",
-  item: "3d object minecraft item tool weapon held",
-  mob: "3d object minecraft entity creature animal mob",
   prop: "3d object custom prop ts glb library",
   velocity: "beat sync",
   vfx: "visual effect gun shot fire bullet shell",
@@ -409,7 +337,6 @@ const fieldWords = (x: Entry, withKind = true) => {
     ...cat,
     ...cat,
     ...words(`${x.about} ${x.kitNote ?? ""}`),
-    ...words(foldFaceWords(faceAliases(x).join(" "))),
     ...kind,
   ];
 };
@@ -429,7 +356,7 @@ export function kindFilter(asked: string[], pool: Entry[]) {
         k === "mocap"
           ? `mocap has no indexed clips on this machine (vault/motion/catalog has no *.jsonl files). Build or sync the mocap catalogue; without it, ${makeMocap()}`
           : k === "prop"
-            ? `prop has no custom props yet (no supported ${propExts} files in vault/props/ or active film src/props/). Add custom props there, or search built-in/mod models with bun run find --kind block,item,mob.`
+            ? `prop has no custom props yet (no supported ${propExts} files in vault/props/ or active film src/props/). Add custom props there.`
             : unknownKind(a, pool),
       );
       return () => false;
@@ -501,10 +428,6 @@ const KIND_ALIAS: Record<string, string> = Object.fromEntries(
     caption: "text",
     subtitle: "text",
     typeface: "font",
-    expression: "face",
-    particles: "particle",
-    biomes: "biome",
-    recipes: "recipe",
     camera: "anim",
     animation: "anim",
     move: "anim",
@@ -531,15 +454,11 @@ const KIND_ALIAS: Record<string, string> = Object.fromEntries(
     clip: "mocap",
     acting: "beat",
     pulse: "velocity",
-    "3d": "object",
-    objects: "object",
-    model: "object",
-    models: "object",
-    blocks: "block",
-    items: "item",
-    mobs: "mob",
-    entity: "mob",
-    entities: "mob",
+    "3d": "prop",
+    object: "prop",
+    objects: "prop",
+    model: "prop",
+    models: "prop",
     props: "prop",
     custom: "prop",
   }).map(([w, k]) => [stem(w), k]),
@@ -548,12 +467,8 @@ const ALIAS_NOTE: Record<string, string> = {
   anim: "camera moves and shot animations; camera curves are --kind ease",
   beat: "reusable real-film acting beats (real-actor/beats)",
   bgm: "background music",
-  block: "Minecraft vanilla, gohans and mod blocks",
-  item: "Minecraft vanilla and mod items",
   lens: "prime lenses, framing and DOF helpers",
   look: "named film-stage color looks",
-  mob: "Minecraft mobs with entity animations",
-  object: "blocks, items, mobs and props together",
   prop: "custom Global (vault/props) and Film (src/props) props",
   shake: "handheld presets and procedural impact trauma",
   sound: "sfx, bgm and mc together",
@@ -568,7 +483,6 @@ const kindOf = (said: string, pool: Entry[]) => {
   const kinds = [
     ...new Set(pool.flatMap((x) => (x.kind === "asset" ? [top(x.kind), x.cat] : [top(x.kind)]))),
     "sound",
-    ...(pool.some((x) => isObjectKind(x.kind)) ? ["object"] : []),
   ];
   const isCat = pool.some((x) => x.cat && catSlug(x.cat) === catSlug(said));
   return kinds.find((k) => stem(k) === s) ?? (isCat ? undefined : KIND_ALIAS[s]) ?? said;
@@ -631,12 +545,7 @@ const originOfEntry = (x: Entry) =>
     source: providerOf(x),
     origin: x.data?.origin as "real" | "synth" | "unknown" | undefined,
   });
-const editionOfEntry = (x: Entry) =>
-  isObjectKind(x.kind)
-    ? x.data?.edition === "vanilla" || x.src === "minecraft"
-      ? "vanilla"
-      : "modded"
-    : editionOf({ source: providerOf(x) });
+const editionOfEntry = (x: Entry) => editionOf({ source: providerOf(x) });
 const LICENSES = {
   free: "nothing to do: no credit, no Content ID claim (CC0, Mixkit, Pixabay, earshot, repo)",
   credit: "CC BY: name the author and licence in the video description",
@@ -652,10 +561,6 @@ const licenseOf = (x: Entry): keyof typeof LICENSES => {
   if (/\bCC[ -]BY\b/i.test(l)) return "credit";
   if (/^Minecraft\b/i.test(l)) return "minecraft";
   if (CODE_LICENSE.test(l)) return "mod";
-  if (isObjectKind(x.kind)) {
-    if (l === "repo" || /\b(?:CC0|Unlicense|Public[- ]?Domain)\b/i.test(l)) return "free";
-    return "mod";
-  }
   return "free";
 };
 const VALUE_ALIAS: Record<string, Record<string, string>> = {
@@ -747,20 +652,7 @@ export const keywordSearch = (
   opts?: { preferRealSfx?: boolean },
 ) => {
   const foreign = isForeign(query);
-  const faceWords = foldFaceWords(query);
-  const accentedWords = (value: string) =>
-    (value.toLowerCase().normalize("NFC").match(/\p{L}+/gu) ?? []).filter(
-      (word) => foldFaceWords(word) !== word,
-    );
-  const localizedWords = new Set(foreign ? accentedWords(query) : []);
-  const localizedFaces = (pool: Entry[]) =>
-    pool.filter((entry) =>
-      faceAliases(entry).some((alias) => accentedWords(alias).some((word) => localizedWords.has(word))),
-    );
   const options = { ownOnly: Boolean(kinds?.length) };
-  const localizedHits = foreign ? rank(localizedFaces(entries), faceWords, options) : [];
-  const localized = localizedHits.length > 0;
-  const matchQuery = localized ? faceWords : query;
   const kindNames = kinds?.map((kind) => kind.split("/")[0]!);
   const kindSaid = new Set(
     (kindNames ?? []).flatMap((kind) =>
@@ -775,36 +667,27 @@ export const keywordSearch = (
     const own = kinds?.length
       ? new Set(pool.flatMap((entry) => fieldWords(entry, false)))
       : undefined;
-    const said = plain(matchQuery).filter((word) => !kindSaid.has(stem(word)) || own?.has(stem(word)));
-    return { said, asks: said.length ? said.join(" ") : matchQuery };
+    const said = plain(query).filter((word) => !kindSaid.has(stem(word)) || own?.has(stem(word)));
+    return { said, asks: said.length ? said.join(" ") : query };
   };
-  const rankIn = (pool: Entry[]) => foreign
-    ? rank(localizedFaces(pool), faceWords, options)
-    : rank(pool, asksOf(pool).asks, options);
+  const rankIn = (pool: Entry[]) => (foreign ? [] : rank(pool, asksOf(pool).asks, options));
   const { said, asks } = asksOf(entries);
-  const ranked = foreign ? localizedHits : rank(entries, asks, options);
+  const ranked = foreign ? [] : rank(entries, asks, options);
   const typed = [...new Set(plain(asks))].filter(
     (word) => !STOP.has(stem(word)) && !/^\d+$/.test(word),
   );
   const named = kinds ? [] : [...new Set(typed.flatMap((word) => KIND_NAMED[stem(word)] ?? []))];
   const whole = plain(query).join(" ");
-  const foldedQuery = plain(faceWords).join(" ");
-  const exactFaceAlias = (entry: Entry) =>
-    faceAliases(entry).some((alias) => plain(foldFaceWords(alias)).join(" ") === foldedQuery);
   const preferRealSfx = opts?.preferRealSfx ?? true;
-  const prefersFaces = ranked.some(exactFaceAlias);
   const first = (entry: Entry) =>
     plain(entry.id).join(" ") === whole
       ? -2
-      : exactFaceAlias(entry)
-        ? -1
       : (entry.kind === "mocap" && (entry.secs ?? 1) < 0.1 ? 2 : 0) +
-        (prefersFaces && entry.kind !== "face" ? 1 : 0) +
         (named.length && !named.includes(top(entry.kind)) ? 1 : 0) +
         (preferRealSfx && entry.kind === "sfx" && originOfEntry(entry) === "synth" ? 3 : 0);
   const wordMatches = ranked.toSorted((a, b) => first(a) - first(b));
   return {
-    foreign: foreign && !localized,
+    foreign,
     said,
     asks,
     ranked,
@@ -938,7 +821,7 @@ type Review = {
   end?: string;
   seq?: string[];
 };
-const SCREEN: { fights: string[]; broken: Record<string, [number, string]> } = JSON.parse(
+const SCREEN: { fights: string[] } = JSON.parse(
   readFileSync(join(ROOT, "packages/clip-catalog/screen.json"), "utf8"),
 );
 export const isFight = (ref: string) => {
@@ -948,37 +831,15 @@ export const isFight = (ref: string) => {
   );
 };
 export const defaultSearchEntry = (entry: Entry) => entry.kind !== "mocap" || !isFight(entry.id);
-const brokenOf = (dir: string, lib: string) => {
-  const f = join(dir, `sweep_${lib}.jsonl`);
-  const out = new Map<string, string>();
-  if (!existsSync(f)) return out;
-  for (const r of readJsonl<{ clip: string; s?: Record<string, [number, number]> }>(f, "clip")) {
-    const seen = new Map<string, number>();
-    for (const [k, [v, t]] of Object.entries(r.s ?? {}))
-      for (const [check, [limit, what]] of Object.entries(SCREEN.broken))
-        if (k.startsWith(check) && v > limit && !seen.has(what)) seen.set(what, t);
-    if (seen.size)
-      out.set(
-        `${lib}/${r.clip}`,
-        `retarget breaks on Steve: ${[...seen]
-          .toSorted((a, b) => a[1] - b[1])
-          .map(([w, t]) => `${w} at ${t} s`)
-          .join("; ")}`,
-      );
-  }
-  return out;
-};
 export function mocapEntries(dir = join(LOCAL, "motion/catalog")): Entry[] {
   const review: Record<string, Review> = readJson(join(dir, "review.json"));
   return ["mixamo", "ual1", "ual2"].flatMap((lib) => {
     const f = join(dir, `${lib}.jsonl`);
     if (!existsSync(f)) return [];
-    const brk = brokenOf(dir, lib);
     return readJsonl<Clip & { error?: unknown }>(f, "ref").flatMap((c) => {
       if ("error" in c) return [];
       const seen = review[c.ref] ?? {},
-        flaw = [seen.flaw, brk.get(c.ref)].filter(Boolean).join("; "),
-        r = { ...seen, ...(flaw && { flaw }) },
+        r = seen,
         dur = r.dur ?? c.dur,
         start = r.start ?? c.start,
         end = r.end ?? c.end,
@@ -1203,7 +1064,6 @@ export function presetEntries(): Entry[] {
     ),
     ...list("ease", eases, "camera-meta"),
     ...list("vfx", vfx, "particles"),
-    ...faceEntries(),
   ];
 }
 
@@ -1439,75 +1299,12 @@ export const allEntries = (
   return [
     ...presetEntries(),
     ...actingBeatEntries(),
-    ...particleEntries(),
     ...soundEntries([...own, ...vault], fold, duration).map((x) =>
       mine.has(x.id) ? { ...x, src: "this-film" } : x,
     ),
     ...mocapEntries(),
     ...readAssetCatalog(join(LOCAL, "openfilm")),
   ];
-};
-
-function readPickedSet(filmRoot?: string): Set<string> {
-  const out = new Set<string>();
-  if (!filmRoot) return out;
-  const p = join(filmRoot, "pack/picks.json");
-  if (!existsSync(p)) return out;
-  try {
-    const picks = parseFileJson(readFileSync(p, "utf8"));
-    if (!Array.isArray(picks)) return out;
-    for (const row of picks) {
-      const ns = typeof row?.namespace === "string" ? row.namespace : "";
-      const jar = typeof row?.jar === "string" ? row.jar : "";
-      if (!ns) continue;
-      for (const b of Array.isArray(row?.blocks) ? row.blocks : []) {
-        out.add(`block:${ns}:${b}`);
-        if (jar) out.add(`${jar}|block:${ns}:${b}`);
-      }
-      for (const it of Array.isArray(row?.items) ? row.items : []) {
-        out.add(`item:${ns}:${it}`);
-        if (jar) out.add(`${jar}|item:${ns}:${it}`);
-      }
-    }
-  } catch {}
-  return out;
-}
-
-const mcItemToEntry = (item: McAssetItem, pickedSet?: Set<string>): Entry => {
-  const isPicked =
-    pickedSet && (item.pack ? pickedSet.has(`${item.pack}|${item.id}`) : pickedSet.has(item.id));
-  const gplWarn =
-    item.license && /\bGPL\b/i.test(item.license) && !/LGPL/i.test(item.license)
-      ? `${item.license} copyleft`
-      : "";
-  const propKeys = item.props ? Object.keys(item.props).join(" ") : "";
-  const clipNames = item.clips ? item.clips.map((c) => c.name).join(" ") : "";
-  const note = [
-    isPicked && "picked",
-    !item.renderable && "non-renderable",
-    gplWarn,
-    !gplWarn && item.license && !["minecraft", "repo"].includes(item.license) && item.license,
-  ]
-    .filter(Boolean)
-    .join(", ");
-  return {
-    kind: item.kind,
-    id: item.id,
-    cat: item.kind === "mob" ? "minecraft" : item.namespace,
-    title: item.title,
-    about: [
-      item.packTitle,
-      item.namespace,
-      propKeys && `props: ${propKeys}`,
-      clipNames && `clips: ${clipNames}`,
-      !item.renderable && item.brokenReason ? `broken: ${item.brokenReason}` : "",
-    ]
-      .filter(Boolean)
-      .join(" "),
-    src: item.source,
-    ...(note && { note }),
-    data: { ...item, source: item.source },
-  };
 };
 
 export const filmPropsEntries = (): Entry[] => {
@@ -1592,9 +1389,7 @@ const filmWorldEntries = (): Entry[] => {
 
 export async function objectEntries(options?: {
   vaultRoot?: string;
-  gohansPackDir?: string;
   filmRoot?: string;
-  quiet?: boolean;
 }): Promise<Entry[]> {
   const envVault = process.env.MC_VAULT_ROOT?.trim()
     ? vaultPath(process.env.MC_VAULT_ROOT.trim())
@@ -1603,13 +1398,7 @@ export async function objectEntries(options?: {
   const filmRoot =
     options?.filmRoot ??
     (existsSync(join(process.cwd(), "src/scene.ts")) ? process.cwd() : undefined);
-  const pickedSet = readPickedSet(filmRoot);
-  const cat = loadMcAssetsCatalog({
-    vaultRoot,
-    gohansPackDir: options?.gohansPackDir,
-    quiet: options?.quiet,
-  });
-  const out = [...cat.items.map((it) => mcItemToEntry(it, pickedSet)), ...filmPropsEntries(), ...filmWorldEntries()];
+  const out = [...filmPropsEntries(), ...filmWorldEntries()];
 
   const propLib = openPropLibrary(filmRoot ?? join(ROOT, "__no_film__"), vaultRoot);
   const propsCat = await propLib.catalog();
@@ -1632,91 +1421,6 @@ export async function objectEntries(options?: {
     }
   }
   return out;
-}
-
-function partitionObjectEntries<T extends Entry>(entries: T[]) {
-  const pos = new Map(entries.map((e, i) => [e, i]));
-  const fixed: T[] = [];
-  const mc: {
-    entry: T;
-    kind: "block" | "item" | "mob";
-    id: string;
-    pack?: string;
-    source: string;
-    namespace?: string;
-    name?: string;
-    title: string;
-  }[] = [];
-  for (const x of entries) {
-    if (x.kind === "block" || x.kind === "item") {
-      mc.push({
-        entry: x,
-        kind: x.kind,
-        id: x.id,
-        pack: typeof x.data?.pack === "string" ? x.data.pack : undefined,
-        source: x.src ?? "",
-        namespace: typeof x.data?.namespace === "string" ? x.data.namespace : undefined,
-        name: typeof x.data?.name === "string" ? x.data.name : undefined,
-        title: x.title,
-      });
-    } else {
-      fixed.push(x);
-    }
-  }
-  return { pos, fixed, mc };
-}
-
-export function foldObjectEntries<T extends Entry>(entries: T[]): T[] {
-  const { pos, fixed, mc } = partitionObjectEntries(entries);
-  type FoldedRow = T & { _orig?: T };
-  const foldedMc: FoldedRow[] = foldObjectVariants(mc).map((group) => {
-    const head = group.entry;
-    return group.variants && group.variants.length > 1
-      ? ({
-          ...head,
-          _orig: head,
-          data: {
-            ...head.data,
-            variants: group.variants.map((v) => ({
-              id: v.id,
-              name: typeof v.entry.data?.name === "string" ? v.entry.data.name : v.id,
-            })),
-          },
-        } as FoldedRow)
-      : head;
-  });
-  return ([...fixed, ...foldedMc] as FoldedRow[])
-    .sort((a, b) => (pos.get(a._orig ?? a) ?? 0) - (pos.get(b._orig ?? b) ?? 0))
-    .map((x) => {
-      if (!("_orig" in x)) return x;
-      const { _orig: _, ...clean } = x;
-      return clean as T;
-    });
-}
-
-const variantKey = (pack: string | undefined, source: string, id: string) =>
-  `${pack ?? source}|${id}`;
-
-function attachObjectVariants<T extends Entry>(entries: T[], includeBroken = false): T[] {
-  const { mc } = partitionObjectEntries(
-    entries.filter((x) => includeBroken || x.data?.renderable !== false),
-  );
-  const byId = new Map<string, { id: string; name: string }[]>();
-  for (const group of foldObjectVariants(mc)) {
-    if (!group.variants || group.variants.length <= 1) continue;
-    const list = group.variants.map((v) => ({
-      id: v.id,
-      name: typeof v.entry.data?.name === "string" ? v.entry.data.name : v.id,
-    }));
-    for (const v of group.variants) byId.set(variantKey(v.pack, v.source, v.id), list);
-  }
-  if (!byId.size) return entries;
-  return entries.map((x) => {
-    const vs = byId.get(
-      variantKey(typeof x.data?.pack === "string" ? x.data.pack : undefined, x.src ?? "", x.id),
-    );
-    return vs ? ({ ...x, data: { ...x.data, variants: vs } } as T) : x;
-  });
 }
 
 const tells = (x: Entry) => {
@@ -1743,7 +1447,6 @@ const line = (x: Entry, lead = "") => {
   ]
     .filter(Boolean)
     .join(", ");
-  const variantCount = Array.isArray(x.data?.variants) ? x.data.variants.length : 0;
   const shownTitle =
     x.kitDisplayName && x.kitDisplayName !== x.title
       ? `${x.kitDisplayName} (${x.title})`
@@ -1752,7 +1455,7 @@ const line = (x: Entry, lead = "") => {
     `${lead}${x.kind}${x.cat ? `/${x.cat}` : ""}`,
     `${x.id}${(x.takes ?? 1) > 1 ? ` (${x.takes} takes)` : ""}`,
     x.secs ? `${x.secs.toFixed(1)}s` : "",
-    `${shownTitle}${variantCount > 1 ? ` (+${variantCount - 1} variants)` : ""}${about && about !== x.title ? ` — ${about}` : ""}`,
+    `${shownTitle}${about && about !== x.title ? ` — ${about}` : ""}`,
     tags ? `[${tags}]` : "",
     x.kitNote ? `note: ${x.kitNote}` : "",
   ]
@@ -1794,19 +1497,14 @@ const HELP = `Usage: bun run find <words> [options]     (works from a film folde
        bun run find --show <id[,id]>      files/licence, settings, and timeline placement or source adaptation
 
 Finds what a film can name: vault sounds, mocap clips, reusable real-film acting beats, native/imported transitions, effects, stickers, templates,
-camera anims and curves, text and shape voices, fonts, adjust sliders, beat effects, camera eases, toon faces,
-and vanilla Minecraft particles, biomes, and recipes.
+camera anims and curves, text and shape voices, fonts, adjust sliders, beat effects, and camera eases.
 One line per hit: kind/category  id-to-write  length  title —
 description  [source], then where that id goes in the film's src/timeline and what to try next.
 
 Options:
   --kind <k[,k]>   sfx, bgm, mc (Minecraft) or sound (all three); mocap; transition anim text shape font adjust look lens shake velocity ease vfx; asset (editable source);
                    beat: reusable real-film acting beats (real-actor/beats); --show prints Mixamo IDs, paired set, and snippet
-                   face: actor expressions, intensity ramps, and manga marks (face/anger, face/ramp, face/mark)
-                   particle: one particle (particle/spawn) or an event (particle/event); --show prints the call
-                   biome: vanilla biomes from the local vault (biome/overworld, biome/the-nether, biome/the-end)
-                   recipe: local vanilla crafting and cooking (opt-in); --show prints ingredients and a scene call
-                   3D assets (opt-in): block, item, mob, prop or object (all four; alias 3d); each with /<namespace-or-scope> (block/decor, prop/global)
+                   prop (opt-in; alias object, 3d): film-props, film-worlds, Global and this film's own props, each with /<category-or-scope> (prop/global)
                    transition, text, look/filter and shape/sticker include native and imported visuals;
                    effect and template select imported visuals (asset/<category> also works)
                    each with /<category>, the studio's groups: --kind sfx/typing, mc/horror, transition/wipe, text/pop
@@ -1814,15 +1512,14 @@ Options:
                    the output says how a loose one was read). --kind <kind> alone: its groups with counts, then
                    every entry when 60 or fewer; --kind <kind>/<category>: that group, and the words its entries are
                    named by when it is long
-  --variants       with object kinds: unfold grouped wood/color/tier variants onto separate lines
-  --broken         with object kinds: include non-renderable models (.geo.json, .obj, custom loaders, missing parent/texture)
-  --source <s[,s]> where it comes from: minecraft and each mod pack by name (alexs-caves, dusty-decorations ...), gohans, global, this-film, earshot,
-                   mixkit, mixamo, openfilm, film-stage, film-kit or mc-actor, or one preset file; builtin includes film-stage and toon faces
+  --source <s[,s]> where it comes from: minecraft and each mod pack by name (alexs-caves, dusty-decorations ...), global, this-film,
+                   film-props, film-worlds, earshot, mixkit, mixamo, openfilm, film-stage or film-kit, or one preset file;
+                   builtin is film-stage
   --group <name>   one native category or imported visual group (e.g. Basic, fade, ambience); alone lists groups
   --offset <N>     skip N entries in offline lists or word results; start at 0 and combine with -n
   --origin <o>     sfx and bgm: real (recordings), synth (made in code), unknown (unverified origin)
-  --edition <e>    Minecraft sounds & 3D objects: vanilla (the game itself) or modded (mod packs)
-  --license <l>    sounds & mod packs: free (nothing), credit (CC BY), claim (Content ID), minecraft, mod; or a word of a licence's own name: --license mit, --license lgpl
+  --edition <e>    Minecraft sounds: vanilla (the game itself) or modded (mod packs)
+  --license <l>    sounds: free (nothing), credit (CC BY), claim (Content ID), minecraft, mod; or a word of a licence's own name: --license mit, --license lgpl
   --dur <min-max>  length in seconds, sounds and mocap clips: --dur 0-1 a short hit, --dur 120-600 a long track
   --fav [list]     only what the creator starred (the studio's star; rows tagged starred): the default list, or a named
                    one (--fav horror). Lists live in favorites/<list>.json, for every film; an answer names the others.
@@ -1873,7 +1570,7 @@ Responses are cached for 24 h in MC_FIND_CACHE or .studio/openfilm-search.sqlite
 API/cache errors keep BM25 intact. No prepared embedding index, Gemini, OpenRouter or Jev is used by default.
 MC_FIND_CACHE paths start at the repo root; --offline uses fresh cache entries only. --kind mc never calls OpenFilm.
 The semantic service always returns nearest candidates, even for nonsense: listen/view; no result is a fit guarantee.
-BM25 searches English and known Vietnamese face aliases (e.g. giận); OpenFilm accepts other languages but cannot search local-only Minecraft.
+BM25 searches English; OpenFilm accepts other languages but cannot search local-only Minecraft.
 Name the thing for precise keywords ("whoosh"); describe the scene for semantic alternatives. Minecraft sounds also
 match the game's subtitles ("creeper hisses", "door creaks"). A sound
 ask without --kind also meets mocap clips and presets: add --kind sound. No hit: other plain words, then browse the
@@ -1896,14 +1593,6 @@ Examples:
   bun run find --jev --kind transition "a memory slipping away"
   bun run find --kind transition --source openfilm --group fade -n 20 --offset 20
   bun run find --show text/in/fade
-  bun run find mad --kind face --offline
-  bun run find --show face/angry,face/ramp/anger,face/mark/question
-  bun run find smoke --kind particle --offline
-  bun run find --show particle/item,particle/event/block-break
-  bun run find snow --kind biome --offline
-  bun run find --show biome/snowy_plains
-  bun run find "iron ingot" --kind recipe/smelting --offline
-  bun run find --show recipe/wooden_pickaxe
   bun run find --kind beat
   bun run find "feet on desk" --offline
   bun run find --show beat/feet-on-desk-phone-call
@@ -1967,8 +1656,6 @@ const KIND_NAMED: Record<string, string> = Object.fromEntries(
     transition: "transition",
     font: "font",
     typeface: "font",
-    expression: "face",
-    facial: "face",
     mocap: "mocap",
     minecraft: "mc",
     title: "text",
@@ -2010,10 +1697,7 @@ const MAKE_MUSIC =
 const makeMocap = () => {
   const real =
     'bun run real-asset search "<words>" --source mixamo finds more Mixamo clips online, get mixamo:<id> exports one';
-  const minecraft =
-    "key Steve's body by hand (steve.json moves[] pose instead of clip), or retarget a new clip into vault/motion";
-  if (inRealFilm()) return `a move: ${real}`;
-  return inFilm() ? `a move: ${minecraft}` : `a move: ${real}; Minecraft film: ${minecraft}`;
+  return `a move: ${real}`;
 };
 const HOOKS = "src/scene.ts (hooks: bun run skills get core --ref contract)";
 const MAKE_LOOK =
@@ -2021,7 +1705,6 @@ const MAKE_LOOK =
 const SOURCE_REPO_PATH: Record<string, string> = {
   "film-props": "packages/film-props/src/",
   "film-worlds": "packages/film-worlds/src/",
-  gohans: "packages/mc-assets/src/",
   global: "vault/props/",
   "this-film": "src/props/",
 };
@@ -2029,20 +1712,11 @@ const make = (kinds: string[] | undefined, entries: Entry[]) => {
   if (!kinds)
     return [`an effect, overlay or look: the film's own, in ${HOOKS}`, MAKE_SOUND, makeMocap()];
   const one = (k: string) => {
-    const instead = REAL_INSTEAD[k];
-    if (!instead) return minecraftOne(k);
-    if (inRealFilm()) {
-      const last = ownOf(k);
-      return last ? `${instead}; last, make it: ${last}` : instead;
-    }
-    return inFilm() ? minecraftOne(k) : `${minecraftOne(k)}  (${minecraftNote(k)})`;
-  };
-  const minecraftOne = (k: string) => {
     if (k === "bgm") return MAKE_MUSIC;
     if (SOUND.includes(k) || k === "sound") return MAKE_SOUND;
     if (k === "mocap") return makeMocap();
     if (k === "adjust" || k === "look") return MAKE_LOOK;
-    if (k === "lens") return useFor("lens")!;
+    if (k === "lens") return USE.lens!;
     if (k === "shake") return USE.shake!;
     const own = ownOf(k);
     if (own) return own;
@@ -2124,7 +1798,7 @@ const timelineFile = (file: string) => {
     : `${timelineDir()}/${file}`;
 };
 const usageFiles = (text: string) =>
-  text.replace(/\b(?:audio|shots|text|adjust|cam|timing|steve|props)\.json\b/g, timelineFile);
+  text.replace(/\b(?:audio|shots|text|adjust|cam|timing)\.json\b/g, timelineFile);
 const num = (v: unknown, d = 2) => (typeof v === "number" ? +v.toFixed(d) : undefined);
 const BARS = "▁▂▃▄▅▆▇█";
 const envelope = (peaks: number[], step = 0.02) => {
@@ -2179,20 +1853,10 @@ const OWN: Record<string, string> = {
     'a curve: a CSS cubic-bezier [x1, y1, x2, y2] in place of the name (x1, x2 in 0-1), e.g. "curve": [0.2, 0, 0, 1]',
   sound: MAKE_SOUND,
   bgm: MAKE_MUSIC,
-  block:
-    "a block/prop model: add blockstate+model JSON to packages/mc-assets/pack/assets/gohans/ and register in packages/mc-assets/src/pack.ts, or custom TypeScript/GLB in src/props/",
-  item: "a custom item: add blockstate/model JSON or custom Mesh/GLB helper in src/props/ attached to player.handR",
-  mob: "Minecraft entity models are mirrored by mc:mobs; custom animated rigs go in src/props/",
-  particle:
-    'a custom burst in src/scene.ts: use fx.burst or fx.emitter from "mc-assets/particles" to combine spawns, or "film-stage/particles" for a film-specific look',
-  biome:
-    'an authored climate in src/scene.ts: read a base with biomeEnvironment from "mc-assets/environment", then pass it with your overrides to createMinecraftSky and createMinecraftWeather',
   prop: "put reusable TypeScript/GLB props in vault/props/ (Global) or film-only props in src/props/",
 };
 const ownOf = (kind: string) => {
   if (kind === "mocap") return makeMocap();
-  if (inRealFilm() && REAL_INSTEAD[kind])
-    return ["block", "item", "mob"].includes(kind) ? OWN.prop : undefined;
   return OWN[
     kind !== "bgm" && SOUND.includes(kind)
       ? "sound"
@@ -2238,17 +1902,6 @@ function detail(x: Entry): string[] {
   ];
 }
 function details(x: Entry): string[] {
-  const face = faceEntry(x);
-  if (inRealFilm() && (face || ["particle", "biome", "recipe"].includes(x.kind)))
-    return [`category: ${x.cat}`, `use: ${REAL_USE[face ? "face" : x.kind]}`];
-  const noted = (kind: string, lines: string[]) =>
-    inFilm() ? lines : [minecraftNote(kind), ...lines];
-  if (face) return noted("face", faceDetails(x, face));
-  if (x.kind === "particle" && typeof x.data?.example === "string")
-    return noted("particle", particleDetails(x));
-  if (x.kind === "biome" && x.data?.biome) return noted("biome", biomeDetails(x.data.biome));
-  if (x.kind === "recipe" && x.data?.recipe)
-    return noted("recipe", recipeDetails(x.data.recipe));
   const d = x.data ?? {},
     side = x.kind.split("-")[1] ?? "in";
   if (x.kind === "beat") {
@@ -2359,17 +2012,7 @@ function details(x: Entry): string[] {
         out.push(`body (checked by eye): ${d.seq.join(" > ")}`);
       else if (tl[k]?.length)
         out.push(`${label}: ${tl[k].map(([a, b, what]) => `${a}-${b} ${what}`).join(" · ")}`);
-    if (inRealFilm()) out.push(...realClipUse(x));
-    else {
-      if (!inFilm()) out.push(...realClipUse(x), "in a Minecraft film instead:");
-      use(
-        "steve.json",
-        `moves[]: {"t": <scene seconds, not heard: bun run at <heard s> gives them>, "at": [x, 0, z], "yaw": 0, "clip": "${x.id}"}  (+ "from" seconds into the clip, "rate" its speed (0 holds the frame at from), "loop": true, "blend" seconds of crossfade into the next key, default 0.4). The next key's at = at + the end offset above turned by yaw`,
-      );
-      out.push(
-        `see it: ${renderStills(["--entry", "lab/clip.ts", "--lab", `clip=${x.id}`])}  (in a film folder)`,
-      );
-    }
+    out.push(...realClipUse(x));
   } else if (x.kind === "transition") {
     const glsl = typeof d.glsl === "string" ? d.glsl : "";
     const knobs = [
@@ -2445,7 +2088,7 @@ function details(x: Entry): string[] {
       const fstop = typeof d.fstop === "number" ? d.fstop : 2.8;
       use(
         "cam.json",
-        `[{"t": 0, "p": [0, 1.6, 4], "l": [0, 1.3, 0], "mm": ${d.mm}, "fstop": ${fstop}, "focus": "Steve.head"}]`,
+        `[{"t": 0, "p": [0, 1.6, 4], "l": [0, 1.3, 0], "mm": ${d.mm}, "fstop": ${fstop}, "focus": "<object name>"}]`,
       );
       out.push(
         `code: import { fovOf, shotSize } from 'film-kit/lens'; shotSize('MCU', { height: 1.8, mm: ${d.mm} })`,
@@ -2489,20 +2132,12 @@ function details(x: Entry): string[] {
       out.push(
         `curve: at 25%, 50%, 75% of the time it has gone ${[0.25, 0.5, 0.75].map((t) => f(t).toFixed(2)).join(", ")}`,
       );
-    use("cam.json", `a key: "ease": "${x.id}"  (the move into that key${inRealFilm() ? "" : "; also a key of props.json"})`);
-  } else if (x.kind === "block" || x.kind === "item" || x.kind === "mob" || x.kind === "prop") {
-    const packName = typeof d.pack === "string" ? d.pack : "";
-    const packTitle = typeof d.packTitle === "string" ? d.packTitle : "";
-    const ns = typeof d.namespace === "string" ? d.namespace : "";
-    const name = typeof d.name === "string" ? d.name : "";
+    use("cam.json", `a key: "ease": "${x.id}"  (the move into that key)`);
+  } else if (x.kind === "prop") {
     const srcName = typeof d.source === "string" ? d.source : "";
     const scopeName = typeof d.scope === "string" ? d.scope : "";
     const sourceFile = typeof d.sourceFile === "string" ? d.sourceFile : "";
     const rawId = typeof d.rawId === "string" ? d.rawId : x.id;
-    const itemType = typeof d.type === "string" ? d.type : "";
-    const brokenReason =
-      typeof d.brokenReason === "string" ? d.brokenReason : "unknown loader or missing files";
-    if (x.kind === "prop") {
       const files = [
         sourceFile && `source: ${sourceFile}`,
         (scopeName || srcName) && `scope: ${scopeName || srcName}`,
@@ -2532,89 +2167,7 @@ function details(x: Entry): string[] {
           `use: use image/texture "./src/props/${(d.image as { path?: string }).path}"  (already in this film's src/props/)`,
         );
       }
-      return out;
-    }
-    if (inRealFilm()) {
-      out.push(`use: ${REAL_USE[x.kind]}`);
-      return out;
-    }
-    if (!inFilm()) out.push(minecraftNote(x.kind));
-    if (x.kind === "mob") {
-      out.push(`source: vault/mcasset/1.21.11  (licence: minecraft)`);
-      const clips = Array.isArray(d.clips)
-        ? (d.clips as { name: string; length?: number; loop?: boolean }[])
-        : [];
-      if (clips.length) {
-        out.push(
-          `clips (${clips.length}): ${clips.map((c) => `${c.name}${c.length ? ` (${c.length}s${c.loop ? " loop" : ""})` : ""}`).join(", ")}`,
-        );
-      } else {
-        out.push('clips: still entity (no animations indexed; use clip: "none")');
-      }
-      out.push(`use: bun run asset use ${x.id} --film films/<name> --from 0`);
-      return out;
-    }
-    if (packName) {
-      out.push(
-        `pack: ${packTitle ? `${packTitle} (${packName})` : packName}${itemType ? ` [${itemType}]` : ""}`,
-      );
-    } else if (x.src) {
-      out.push(`source: ${x.src}`);
-    }
-    if (typeof d.license === "string" && /\bGPL\b/i.test(d.license) && !/LGPL/i.test(d.license)) {
-      out.push(`warning: ${d.license} is copyleft; avoid unless licence terms fit your project`);
-    }
-    if (d.renderable === false) {
-      out.push(`status: non-renderable (${brokenReason})`);
-    } else {
-      const vaultRoot = process.env.MC_VAULT_ROOT?.trim()
-        ? vaultPath(process.env.MC_VAULT_ROOT.trim())
-        : LOCAL;
-      const bounds = resolveMcAssetBounds(
-        {
-          kind: x.kind as "block" | "item",
-          namespace: ns,
-          name,
-          ...(packName ? { pack: packName } : {}),
-        },
-        { vaultRoot },
-      );
-      if (bounds) {
-        const fmt = (n: number) => Number(n.toFixed(3)).toString();
-        const scaleNote = x.kind === "item" ? " [unscaled; itemModel defaults to size=0.42]" : "";
-        out.push(
-          `bounds: ${fmt(bounds.size[0])} x ${fmt(bounds.size[1])} x ${fmt(bounds.size[2])} blocks (x: ${fmt(bounds.min[0])}..${fmt(bounds.max[0])}, y: ${fmt(bounds.min[1])}..${fmt(bounds.max[1])}, z: ${fmt(bounds.min[2])}..${fmt(bounds.max[2])})${scaleNote}`,
-        );
-      }
-    }
-    if (d.props && typeof d.props === "object") {
-      const propText = Object.entries(d.props as Record<string, string[]>)
-        .map(([k, vs]) => `${k}: ${vs.join("|")}`)
-        .join("; ");
-      if (propText) out.push(`properties: ${propText}`);
-    }
-    if (Array.isArray(d.variants) && d.variants.length > 1) {
-      const vs = (d.variants as { name: string }[]).map((v) => v.name);
-      out.push(`variants (${vs.length}): ${vs.join(", ")}`);
-    }
-    const srcFlag = packName ? ` --source ${qArg(packName)}` : "";
-    if (x.kind === "item") {
-      out.push(
-        `note: items pick into assets/public/picked.zip and attach in src/scene.ts via await itemModel(assets, "${ns}:${name}") from mc-assets/model (or low-level loadModel(group, assets, await resolveModelData(assets, {model: "${ns}:item/${name}", type: "item"}), {display: {}}) with assets = await prepareAssets(sources)); items do not go in placed.json.`,
-      );
-      if (!packName) {
-        out.push(
-          `use: vanilla client_assets.zip already ships ${ns}:item/${name}; load with await itemModel(assets, "${ns}:${name}") from mc-assets/model`,
-        );
-      } else {
-        out.push(`pick: bun run asset pick ${x.id} --film films/<name>${srcFlag}`);
-      }
-    } else {
-      if (packName) {
-        out.push(`pick: bun run asset pick ${x.id} --film films/<name>${srcFlag}`);
-      }
-      out.push(`use: bun run asset use ${x.id} --film films/<name> --from 0${srcFlag}`);
-    }
+    return out;
   } else if (x.kind === "shape") {
     const sized =
       x.id === "arrow" || x.id === "underline"
@@ -2690,8 +2243,7 @@ function star(
   ].join("\n");
 }
 
-async function show(ids: string[], pool: Entry[], preview?: (recipes: FaceResult[]) => Promise<string>) {
-  const faces = new Map<string, FaceResult>();
+async function show(ids: string[], pool: Entry[]) {
   const sourceOnly = ids.every((id) =>
     pool.some((x) => x.kind === "asset" && matchesAssetId(x, id)),
   );
@@ -2751,12 +2303,7 @@ async function show(ids: string[], pool: Entry[], preview?: (recipes: FaceResult
         );
       }
       const uniqueKinds = new Set(hits.map((x) => x.kind));
-      for (const x of hits) {
-        const face = faceEntry(x);
-        if (face) faces.set(x.id, face);
-      }
-      const firstPack = hits[0]!.data?.pack;
-      const firstSource = typeof firstPack === "string" ? firstPack : (hits[0]!.src ?? "");
+      const firstSource = hits[0]!.src ?? "";
       const shared =
         hits.length > 1
           ? uniqueKinds.size > 1
@@ -2789,8 +2336,7 @@ async function show(ids: string[], pool: Entry[], preview?: (recipes: FaceResult
         : ["after pasting it in: bun run check (in the film) says whether the file still fits"],
     )
     .join("\n\n");
-  if (!preview || !faces.size) return lines;
-  return `${lines}\n\n${await preview([...faces.values()])}`;
+  return lines;
 }
 
 type Voted = [number, Entry, number?];
@@ -2860,8 +2406,6 @@ const OPTIONS: Record<string, string | null> = {
   "--json": null,
   "--offline": null,
   "--yes": null,
-  "--variants": null,
-  "--broken": null,
   "--db": "--db path.sqlite",
   "--dimensions": "--dimensions 768",
   "--provider": "--provider auto|gemini|openrouter",
@@ -2962,7 +2506,6 @@ const OPTION_ALIAS: Record<string, string> = {
   "--core-kit": "--kit",
   "--min-stars": "--min-rating",
   "--min-star": "--min-rating",
-  "--unrenderable": "--broken",
 };
 const isOption = (a: string) => /^--?[a-z]/i.test(a);
 function parse(argv: string[], lists: string[] = []) {
@@ -3089,7 +2632,7 @@ const sourceList = (pool: Entry[]) => {
     .join("\n  ");
 };
 const hasLicense = (x: Entry) =>
-  SOUND.includes(x.kind) || ["block", "item", "mob"].includes(x.kind);
+  SOUND.includes(x.kind);
 const FACETS: Record<
   string,
   { keep: (x: Entry) => boolean; of: (x: Entry) => string; t: Record<string, string> }
@@ -3100,7 +2643,7 @@ const FACETS: Record<
     t: ORIGINS,
   },
   "--edition": {
-    keep: (x) => x.kind === "mc" || ["block", "item", "mob"].includes(x.kind),
+    keep: (x) => x.kind === "mc",
     of: editionOfEntry,
     t: EDITIONS,
   },
@@ -3153,44 +2696,8 @@ const ENERGY_SAYS =
 const LOOK_SAYS = "the least head turn on the neck in degrees, e.g. --look 45";
 const AIR_SAYS =
   "yes (off the floor a while: a jump, or on furniture) or no (feet down throughout)";
-const objectSourcesSummary = () => {
-  const vRoot = process.env.MC_VAULT_ROOT?.trim()
-    ? vaultPath(process.env.MC_VAULT_ROOT.trim())
-    : LOCAL;
-  const packIndex = readJson(join(vRoot, "packs_index.json"));
-  const slugs = new Set<string>();
-  const warm = loadWarmMcCache(vRoot);
-  if (warm) {
-    for (const p of Object.values(warm.packs)) if (p.meta?.slug) slugs.add(p.meta.slug);
-  }
-  for (const [file, info] of Object.entries(packIndex)) {
-    const slug =
-      (typeof (info as any)?.slug === "string" && (info as any).slug) ||
-      file.replace(/\.(jar|zip)$/i, "");
-    if (slug) slugs.add(slug);
-  }
-  const packsDir = join(vRoot, "packs");
-  if (existsSync(packsDir)) {
-    try {
-      for (const f of readdirSync(packsDir)) {
-        if (!/\.(jar|zip)$/i.test(f)) continue;
-        const info = packIndex[f] as { slug?: unknown } | undefined;
-        const slug =
-          (typeof info?.slug === "string" && info.slug) || f.replace(/\.(jar|zip)$/i, "");
-        if (slug) slugs.add(slug);
-      }
-    } catch {}
-  }
-  const sortedPacks = [...slugs].toSorted();
-  const shownPacks =
-    sortedPacks.length > 20
-      ? [
-          ...sortedPacks.slice(0, 20),
-          `+${sortedPacks.length - 20} more (bun run find --kind object --source)`,
-        ]
-      : sortedPacks;
-  return ["minecraft", "gohans", "global", "this-film", ...shownPacks].join(", ");
-};
+const objectSourcesSummary = () =>
+  "film-props, film-worlds, global, this-film";
 
 const valuesOf = (o: string, pool: Entry[]) => {
   const clips = pool.filter((x) => x.kind === "mocap");
@@ -3205,13 +2712,13 @@ const valuesOf = (o: string, pool: Entry[]) => {
     );
     const objHint = pool.some((x) => isObjectKind(x.kind))
       ? ""
-      : "; 3D objects (opt-in): block, item, mob, prop, or object for all four";
+      : "; 3D props (opt-in): prop";
     return `Kinds: ${kinds}, or sound for sfx+bgm+mc. Each takes /<category> (bun run find --kind <kind> lists them); plain names work too: music is bgm, titles is text, camera is anim${objHint}`;
   }
   if (o === "--source") {
     const objHint = pool.some((x) => isObjectKind(x.kind))
       ? ""
-      : `\n  3D objects (opt-in via --kind object): ${objectSourcesSummary()}`;
+      : `\n  3D props (opt-in via --kind prop): ${objectSourcesSummary()}`;
     return `Sources (a comma list for several):\n  ${sourceList(pool)}${objHint}`;
   }
   if (o === "--group") return `Groups: ${tallyEntries(pool, groupOf)}`;
@@ -3310,76 +2817,21 @@ export async function run(
     : LOCAL;
   let objEntriesCache: Entry[] | undefined;
   const loadObjects = async () =>
-    (objEntriesCache ??= await objectEntries({
-      vaultRoot: resolvedVault,
-      quiet: set.has("--json"),
-    }));
+    (objEntriesCache ??= await objectEntries({ vaultRoot: resolvedVault }));
   const resolveKindBase = (k: string) => {
     const b = k.split("/")[0]!;
     return KIND_ALIAS[stem(b)] ?? b;
   };
-  const selectedIds = ["--show", "--star", "--unstar"].flatMap((flag) => list(set.get(flag)) ?? []);
-  const requiresBiomes =
-    asked?.some((k) => resolveKindBase(k) === "biome") ||
-    selectedIds.some((id) => /^biome\//i.test(id));
-  let biomes: Entry[] = [];
-  if (!given && (requiresBiomes || !asked)) {
-    const archive = join(resolvedVault, "jar/client_assets.zip");
-    try {
-      biomes = await biomeEntries(archive);
-    } catch (err) {
-      const message = `Could not index biomes in ${archive}: ${err instanceof Error ? err.message : err}. Run bun run setup:vault.`;
-      if (requiresBiomes) throw new FindError(message);
-      notes.push(message);
-    }
-    if (requiresBiomes && !biomes.length)
-      throw new FindError(`No vanilla biome definitions in ${archive}. Run bun run setup:vault.`);
-  }
-  const recipeId = (id: string) => /^recipe\//i.test(id);
-  const requiresRecipes =
-    asked?.some((k) => resolveKindBase(k) === "recipe") || selectedIds.some(recipeId);
-  const hasSavedRecipes =
-    !asked && set.has("--fav") && stars.shown().effects.some((id) => id.startsWith("recipe:"));
-  let recipes: Entry[] = [];
-  if (!given && (requiresRecipes || hasSavedRecipes)) {
-    const archive = join(resolvedVault, "jar/client_assets.zip");
-    try {
-      recipes = await recipeEntries(archive);
-    } catch (err) {
-      const message = `Could not index recipes in ${archive}: ${err instanceof Error ? err.message : err}. Run bun run setup:vault.`;
-      if (requiresRecipes) throw new FindError(message);
-      notes.push(message);
-    }
-    if (requiresRecipes && !recipes.length)
-      throw new FindError(`No supported vanilla recipes in ${archive}. Run bun run setup:vault.`);
-  }
-  const localEntries = (fold: boolean) => [...allEntries(fold), ...biomes, ...recipes];
-  const wantsObjects =
-    Boolean(
-      asked?.some((k) => {
-        const r = resolveKindBase(k);
-        return r === "object" || isObjectKind(r);
-      }),
-    ) ||
-    set.has("--variants") ||
-    set.has("--broken");
-  const wantsNonObjects = Boolean(
-    asked?.some((k) => {
-      const r = resolveKindBase(k);
-      return r !== "object" && !isObjectKind(r);
-    }),
-  );
-  if ((set.has("--variants") || set.has("--broken")) && asked && !wantsObjects)
-    throw new FindError(
-      "--variants and --broken apply only to 3D object kinds (block, item, mob, prop, object)",
-    );
+  const localEntries = (fold: boolean) => allEntries(fold);
+  const wantsObjects = Boolean(asked?.some((k) => isObjectKind(resolveKindBase(k))));
+  const wantsNonObjects = Boolean(asked?.some((k) => !isObjectKind(resolveKindBase(k))));
   if (
     (set.has("--kit") || set.has("--min-rating") || set.has("--include-banned")) &&
     wantsObjects &&
     !wantsNonObjects
   )
     throw new FindError(
-      `${set.has("--kit") ? "--kit" : set.has("--min-rating") ? "--min-rating" : "--include-banned"} filters sounds only; 3D object kinds (block, item, mob, prop, object) have none`,
+      `${set.has("--kit") ? "--kit" : set.has("--min-rating") ? "--min-rating" : "--include-banned"} filters sounds only; props have none`,
     );
   const rawMinRating = set.get("--min-rating");
   let minRating: number | undefined;
@@ -3446,7 +2898,7 @@ export async function run(
     if (
       set.has("--fav") &&
       !asked &&
-      stars.shown().effects.some((id) => /^(?:block|item|mob|prop):/i.test(id))
+      stars.shown().effects.some((id) => /^prop:/i.test(id))
     )
       return applySoundKit(
         markStarred([...localEntries(fold), ...(await loadObjects())], stars.shown()),
@@ -3495,7 +2947,7 @@ export async function run(
     const extra = [
       query,
       ...[...set.keys()].filter(
-        (k) => !["--show", "-n", "--kind", "--source", "--broken", "--offline"].includes(k),
+        (k) => !["--show", "-n", "--kind", "--source", "--offline"].includes(k),
       ),
     ];
     if (extra.some(Boolean))
@@ -3517,17 +2969,12 @@ export async function run(
     }
     if (sources?.some((source) => !all.some((entry) => fromSource(entry, source))))
       throw new FindError(`Unknown --source; ${valuesOf("--source", all)}`);
-    const scoped = attachObjectVariants(
-      sources ? all.filter((entry) => sources.some((source) => fromSource(entry, source))) : all,
-      set.has("--broken"),
-    );
+    const scoped = sources
+      ? all.filter((entry) => sources.some((source) => fromSource(entry, source)))
+      : all;
     const kf = asked ? kindFilter(asked, scoped) : undefined;
     if (kf?.bad.length) throw new FindError(kf.bad.join("\n"));
-    return asRead(kf?.read, await show(
-      showIds,
-      kf ? scoped.filter(kf.test) : scoped,
-      given ? undefined : (faces) => facePreview(faces, filmConfig(process.cwd()).chrome),
-    ));
+    return asRead(kf?.read, await show(showIds, kf ? scoped.filter(kf.test) : scoped));
   }
   if (starring) {
     const extra = [
@@ -3545,7 +2992,7 @@ export async function run(
       (wantsObjects ||
         starIds.some(
           (id) =>
-            /^(?:block|item|mob|prop):/i.test(id) ||
+            /^prop:/i.test(id) ||
             !baseEntries.some((x) => x.id.toLowerCase() === id.toLowerCase()),
         ));
     const starPool = needsObjects
@@ -3802,11 +3249,11 @@ export async function run(
     );
   if (edition !== undefined && !(edition in EDITIONS))
     throw new FindError(
-      `--edition is vanilla or modded (Minecraft sounds & 3D objects): ${buckets("--edition", bySource)}`,
+      `--edition is vanilla or modded (Minecraft sounds): ${buckets("--edition", bySource)}`,
     );
   if (origin && edition)
     throw new FindError(
-      `--origin sorts sfx and bgm, --edition sorts mc/objects: together they keep nothing. Give one: --origin ${origin} for sfx/bgm, --edition ${edition} for mc`,
+      `--origin sorts sfx and bgm, --edition sorts mc: together they keep nothing. Give one: --origin ${origin} for sfx/bgm, --edition ${edition} for mc`,
     );
   const namedLicense =
     license !== undefined && !(license in LICENSES)
@@ -3817,7 +3264,7 @@ export async function run(
     !bySource.some((x) => hasLicense(x) && namedLicense.test(String(x.data?.license ?? "")))
   )
     throw new FindError(
-      `--license is ${Object.keys(LICENSES).join(", ")} (sounds & mod packs): ${buckets("--license", bySource)}. Or a word of a licence's own name: ${rawLicenses(bySource)}`,
+      `--license is ${Object.keys(LICENSES).join(", ")} (sounds): ${buckets("--license", bySource)}. Or a word of a licence's own name: ${rawLicenses(bySource)}`,
     );
   const licensed = (x: Entry) =>
     hasLicense(x) &&
@@ -3827,9 +3274,7 @@ export async function run(
       inGroup(x) &&
       (origin === undefined ||
         (SOUND.includes(x.kind) && x.kind !== "mc" && originOfEntry(x) === origin)) &&
-      (edition === undefined ||
-        ((x.kind === "mc" || ["block", "item", "mob"].includes(x.kind)) &&
-          editionOfEntry(x) === edition)) &&
+      (edition === undefined || (x.kind === "mc" && editionOfEntry(x) === edition)) &&
       (license === undefined || licensed(x)) &&
       (!dur || inRange(x.secs, dur)),
   );
@@ -3926,15 +3371,8 @@ export async function run(
     return noted(message);
   }
   kinds = kf?.as;
-  const rawCandidates = kf ? entries.filter(kf.test) : entries;
-  const brokenCandidates = rawCandidates.filter((x) => x.data?.renderable === false);
-  const candidates =
-    set.has("--broken") || !wantsObjects
-      ? rawCandidates
-      : rawCandidates.filter((x) => x.data?.renderable !== false);
-  const rawInKinds = foldSoundEntries(
-    !set.has("--variants") && wantsObjects ? foldObjectEntries(candidates) : candidates,
-  );
+  const candidates = kf ? entries.filter(kf.test) : entries;
+  const rawInKinds = foldSoundEntries(candidates);
   const inKinds =
     !query && (useKit || minRating !== undefined)
       ? rawInKinds.toSorted((a, b) => (b.kitRating ?? 0) - (a.kitRating ?? 0))
@@ -3943,15 +3381,15 @@ export async function run(
     candidates.filter((x) => SOUND.includes(x.kind)),
     (x) => soundKey(x),
   );
-  if (kf && !inKinds.length && !brokenCandidates.length && filter) {
+  if (kf && !inKinds.length && filter) {
     throw new FindError(
-      `${filter} keeps ${counts(entries) || "nothing"}, none of it --kind ${kinds!.join(",")}.${origin ? ` --origin sorts sfx and bgm (bgm has ${bySource.filter((x) => x.kind === "bgm" && originOfEntry(x) === origin).length} ${origin}).` : ""}${edition ? " --edition sorts mc and 3D objects." : ""}${license ? " --license sorts sounds and mod packs." : ""}${dur ? " --dur keeps only what has a length (sounds, mocap clips)." : ""} Drop it, or see what --kind ${kinds!.join(",")} holds: bun run find --kind ${kinds!.join(",")}${sources?.includes("minecraft") && kinds!.some((k) => k.startsWith("bgm")) ? `\n${MC_MUSIC_NOTE}` : ""}`,
+      `${filter} keeps ${counts(entries) || "nothing"}, none of it --kind ${kinds!.join(",")}.${origin ? ` --origin sorts sfx and bgm (bgm has ${bySource.filter((x) => x.kind === "bgm" && originOfEntry(x) === origin).length} ${origin}).` : ""}${edition ? " --edition sorts mc." : ""}${license ? " --license sorts sounds." : ""}${dur ? " --dur keeps only what has a length (sounds, mocap clips)." : ""} Drop it, or see what --kind ${kinds!.join(",")} holds: bun run find --kind ${kinds!.join(",")}${sources?.includes("minecraft") && kinds!.some((k) => k.startsWith("bgm")) ? `\n${MC_MUSIC_NOTE}` : ""}`,
     );
   }
   const readAs = (text: string) => asRead(kf?.read, text);
   const kindNames = kinds?.map((k) => k.split("/")[0]!);
   const narrowing = `${sources ? ` --source ${sources.join(",")}` : ""}${group ? ` --group ${qArg(group)}` : ""}${origin ? ` --origin ${origin}` : ""}${edition ? ` --edition ${edition}` : ""}${license ? ` --license ${license}` : ""}${dur ? ` --dur ${set.get("--dur")}` : ""}${fav ? ` ${favArg}` : ""}${useKit ? ` ${kitArg}` : ""}${minRating !== undefined ? ` --min-rating ${minRating}` : ""}${set.has("--include-banned") ? " --include-banned" : ""}`;
-  const filters = `${kinds ? ` --kind ${qArg(kinds.join(","))}` : ""}${narrowing}${set.has("--variants") ? " --variants" : ""}${set.has("--broken") ? " --broken" : ""}`;
+  const filters = `${kinds ? ` --kind ${qArg(kinds.join(","))}` : ""}${narrowing}`;
   const filtersFor = (xs: Entry[], terse = false, familyMembers = candidateSounds) => {
     const members = xs.flatMap((x) =>
       SOUND.includes(x.kind) ? (familyMembers.get(soundKey(x)) ?? [x]) : [x],
@@ -3992,10 +3430,6 @@ export async function run(
   };
   if (!query) {
     if (!inKinds.length) {
-      if (brokenCandidates.length && !set.has("--broken"))
-        return readAs(
-          `0 renderable matches (${brokenCandidates.length} non-renderable models hidden — .geo.json/.obj, custom loaders, or missing parent/texture).\nnext: include them: bun run find${filters} --broken`,
-        );
       throw new FindError(
         `nothing has${filters}: drop one (bun run find --kind sfx lists the sound filters)`,
       );
@@ -4043,14 +3477,6 @@ export async function run(
           ...(some.some((x) => x.kind === "bgm") ? [BGM_MOOD, MC_MUSIC_NOTE] : []),
           `next: ${cut ? `next page: bun run find${filters} -n ${some.length} --offset ${offset + some.length}; search inside: bun run find <word>${filters} (a word from "named by")${inKinds.length <= LIST_ALL ? `; all ${inKinds.length}: -n ${inKinds.length}` : ""}` : `bun run find <words>${filters} searches these`}; one in full: bun run find --show <id>`,
           `      ${jevHere}`,
-          ...(wantsObjects && !set.has("--broken") && brokenCandidates.length
-            ? [
-                `      ${brokenCandidates.length} non-renderable models hidden; add --broken to include`,
-              ]
-            : []),
-          ...(wantsObjects && some.some((x) => (x.data?.variants?.length ?? 0) > 1)
-            ? [`      (+N variants): add --variants to expand every variant`]
-            : []),
           ...(some.some((x) => x.kind === "mocap")
             ? [`      ${mocapNext(pool, false, [...set.keys()])}`]
             : []),
@@ -4185,15 +3611,9 @@ export async function run(
     typed,
     named,
     wordMatches,
-    matches: rawMatches,
+    matches,
     rankIn,
   } = keywordSearch(candidates, query, kinds, { preferRealSfx: !origin });
-  const matches =
-    !set.has("--variants") && wantsObjects ? foldObjectEntries(rawMatches) : rawMatches;
-  const hiddenBrokenMatches =
-    wantsObjects && !set.has("--broken") && brokenCandidates.length
-      ? keywordSearch(brokenCandidates, query, kinds).matches.length
-      : 0;
   if (
     !jev &&
     !semantic &&
@@ -4400,7 +3820,7 @@ export async function run(
     const scene = typed.length >= 8;
     const PLAIN =
       "entries are named plainly: what it is, not the moment (whoosh, impact, riser, glitch, door creak, chime; Minecraft by mob or block: zombie say, chest open; mocap by action: sit, kneel, look around; transitions and anims by motion: wipe, zoom, spin, blur)";
-    if (foreign && best?.kind !== "face")
+    if (foreign)
       next.push(
         `words match English only: say it again in 1-3 plain English words, ${PLAIN}. e.g. bun run find <english words>${filters}`,
         browse(),
@@ -4565,55 +3985,6 @@ export async function run(
     next.push(
       "(N takes): the id shown plays as is; --show <id> names every take, to vary a sound that repeats.",
     );
-  if (shown.some(([, x]) => Array.isArray(x.data?.variants) && x.data.variants.length > 1))
-    next.push("(+N variants): add --variants to expand every variant; --show <id> lists all.");
-  if (hiddenBrokenMatches > 0)
-    next.push(
-      `${hiddenBrokenMatches} non-renderable match${hiddenBrokenMatches > 1 ? "es" : ""} hidden (.geo.json/.obj, custom loader, or missing parent/texture); add --broken to include.`,
-    );
-  if (
-    !given &&
-    !wantsObjects &&
-    !kinds &&
-    !set.has("--json") &&
-    !semantic &&
-    typed.length &&
-    !foreign
-  ) {
-    const warm = loadWarmMcCache(resolvedVault);
-    if (warm) {
-      const qTokens = typed.map(stem);
-      const warmHits: McAssetItem[] = [];
-      const checkWarm = (items: McAssetItem[]) => {
-        for (const it of items) {
-          if (it.renderable === false) continue;
-          const hay = words(`${it.name} ${it.title}`);
-          if (qTokens.every((t) => hay.includes(t))) {
-            warmHits.push(it);
-            if (warmHits.length >= 12) return;
-          }
-        }
-      };
-      if (warm.vanilla?.entries) checkWarm(warm.vanilla.entries);
-      if (warmHits.length < 12) {
-        for (const p of Object.values(warm.packs)) {
-          checkWarm(p.entries);
-          if (warmHits.length >= 12) break;
-        }
-      }
-      if (warmHits.length) {
-        const folded = foldObjectVariants(warmHits);
-        next.push(
-          `3D vault also matches "${query}" (${folded
-            .slice(0, 3)
-            .map((x) => x.id)
-            .join(
-              ", ",
-            )}${folded.length > 3 ? "…" : ""}): bun run find ${qArg(query)} --kind object`,
-        );
-      }
-    }
-  }
   const narrow =
     !jev && matches.length > 1
       ? filtersFor(

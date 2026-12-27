@@ -17,13 +17,7 @@ import { parseFileJson } from "./file-json.ts";
 import { resetProtectedFiles } from "./edit-protection.mjs";
 import { assertInsideDir } from "./voice-map.mjs";
 
-const ROOT_FILES = [
-  "package.json",
-  "sound.py",
-  "choices.json",
-  "sound_choices.json",
-  "pack/picks.json",
-];
+const ROOT_FILES = ["package.json", "sound.py", "choices.json", "sound_choices.json"];
 const EXCLUDED = ["node_modules", ".studio", ".git", "renders"];
 const SOURCE = /\.(?:[cm]?[jt]sx?|json|css|html|glsl|wgsl|py)$/i;
 const hash = (data) => createHash("sha256").update(data).digest("hex");

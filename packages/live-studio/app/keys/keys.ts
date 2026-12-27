@@ -1,7 +1,6 @@
 import { EDIT } from "film/edit";
-import type { ToonFaceKey } from "mc-actor/toon-timeline";
 
-import { isTimedKey, keyFileRows, keyRows, rowAt } from "../../src/contract-keys.ts";
+import { isTimedKey, keyRows, rowAt } from "../../src/contract-keys.ts";
 import { equalJson } from "../../src/merge-edits.mjs";
 import { clockForTimeline } from "../../src/timing-state.mjs";
 import { lightEdit } from "../activity/activity";
@@ -10,7 +9,7 @@ import { getFile, prefetchFile } from "../core/net";
 import { type Side, transitionSelection } from "../core/selection";
 import { S } from "../core/state";
 import { stored } from "../core/storage";
-import { get, invalidatePictures, say, set } from "../core/store";
+import { get, say, set } from "../core/store";
 import { pasteTargets, r3, stamp } from "../core/time";
 import { createTimedDoc, type TimedDoc, type TimedProjection } from "../core/timed-doc";
 import { type KeyRef } from "./slice";
@@ -108,17 +107,10 @@ export const lines = (): Line[] => {
   });
   return out;
 };
-export const litRow = () => {
-  const p = S.tools?.placed,
-    name = get().object,
-    f = p ? files.findIndex((x) => x.edit === p.key) : -1;
-  return name && f >= 0 ? rowId(f, [name, "keys"]) : null;
-};
 export const rowsOf = (f: number) => rows.filter((r) => r.f === f);
 export const labelSteps = (r: Row) =>
   (r.path.length > 1 && r.path.at(-1) === "keys" ? r.path.slice(0, -1) : r.path).slice(-2);
 export const fileTitle = (f: number) => {
-  if (files[f]?.edit === S.tools?.placed?.key) return "Objects";
   const base = (files[f]?.file.split("/").pop() ?? "").replace(/\.[^.]+$/, "");
   return base
     .split(/[-_.\s]+|(?<=[a-z])(?=[A-Z])/)
@@ -141,14 +133,6 @@ const push = (f: number) => {
   (EDIT as Record<string, unknown>)[x.edit] = structuredClone(x.doc.source);
   S.finalAt = -1;
   S.dirty = true;
-  const placed = S.tools?.placed;
-  if (placed?.key === x.edit)
-    placed.sync().then(() => {
-      S.finalAt = -1;
-      S.dirty = true;
-      set({ keysRev: get().keysRev + 1 });
-      invalidatePictures();
-    });
 };
 type HoldState =
   | { kind: "live" }
@@ -186,7 +170,7 @@ const changed = (f: number, previous?: TimedProjection<object>) => {
   } else push(f);
   rows = files.flatMap((y, g) =>
     y.doc.data
-      ? keyFileRows(y.edit, y.doc.data).map((path) => ({
+      ? keyRows(y.doc.data).map((path) => ({
           f: g,
           path,
           id: rowId(g, path),
@@ -267,16 +251,6 @@ const ensureFiles = () => {
               (row) => !equalJson(rowAt(before, row.path), rowAt(after, row.path)),
             );
             lightEdit("keys", [`keys-file:${f}`, ...changed.map((row) => `keys-row:${row.id}`)]);
-            if (x.edit !== S.tools?.placed?.key) return;
-            const oldObjects = before as Record<string, unknown>;
-            const newObjects = after as Record<string, unknown>;
-            const names = Object.keys(newObjects).filter(
-              (name) => !equalJson(oldObjects[name], newObjects[name]),
-            );
-            lightEdit(
-              "objects",
-              names.map((name) => `object:${name}`),
-            );
           },
           saved: (keysSaved) => set({ keysSaved }),
           replaced: (was) => replaced(f, was),
@@ -306,17 +280,9 @@ export const loadKeys = async (which?: number) => {
 };
 
 export const pickKeys = (refs: KeyRef[], side?: Side) => {
-  const p = S.tools?.placed,
-    pf = p ? files.findIndex((x) => x.edit === p.key) : -1;
-  const own =
-    refs.length > 0 &&
-    refs.every(
-      (r) =>
-        r.f === pf && r.path.length === 2 && r.path[1] === "keys" && r.path[0] === refs[0].path[0],
-    );
   set(
     transitionSelection(
-      { kind: "keys", refs, ownObject: own ? refs[0].path[0] : null, ...(side ? { side } : {}) },
+      { kind: "keys", refs, ...(side ? { side } : {}) },
       get().side,
     ),
   );
@@ -425,24 +391,6 @@ export const snapshot = () => files.map((x) => x.doc.snapshot());
 export const restore = (snaps: string[]) => snaps.forEach((s, f) => files[f].doc.restore(s));
 export const editKeys = editRefs;
 
-export const faceRows = () => rows.filter((row) => files[row.f]?.edit === "face" && row.path.length === 1);
-
-export function putFaceKey(row: Row, t: number, face: ToonFaceKey["face"], k: number) {
-  if (!faceRows().some((current) => current.id === row.id)) return;
-  const time = r3(t);
-  const list = keysOf(row.f, row.path);
-  const at = list.findIndex((key) => key.t > time);
-  const i = at < 0 ? list.length : at;
-  const existing = list[i - 1]?.t === time;
-  const r = { f: row.f, path: row.path, i: existing ? i - 1 : i };
-  editRefs([r], (_, keys) => {
-    if (existing) Object.assign(keys[r.i], { face, k });
-    else keys.splice(r.i, 0, { t: time, face, k });
-  });
-  pickKeys([r]);
-  say(`Face keyframe ${existing ? "updated" : "added"} for ${row.label} at ${stamp(t)}`);
-}
-
 export const setField = (r: KeyRef, field: string, v: unknown) =>
   editRefs([r], (x, ks) => {
     if (v === undefined) delete ks[x.i][field];
@@ -453,7 +401,7 @@ export const removeKeys = (refs: KeyRef[]) => {
   const keep = rows.filter(
     (row) =>
       (isSingleKeyRow(row.f, row.path) ||
-        (files[row.f].edit === "placed" && row.path.length === 2 && row.path[1] === "keys") ||
+        (files[row.f].edit === "objects" && row.path.length === 2 && row.path[1] === "keys") ||
         files[row.f].requiredRows.some((path) => path.join(".") === row.path.join("."))) &&
       keysOf(row.f, row.path).every((_, i) => refs.some((r) => sameKey(r, { ...row, i }))),
   );
@@ -482,11 +430,7 @@ export const addKeyAt = (f: number, path: string[], t: number) => {
   const ks = keysOf(f, path),
     at = ks.findIndex((k) => k.t > t),
     from = ks[(at < 0 ? ks.length : at) - 1] ?? ks[0];
-  if (!from) {
-    const row = faceRows().find((candidate) => candidate.id === rowId(f, path));
-    if (row) putFaceKey(row, t, null, 1);
-    return;
-  }
+  if (!from) return;
   const i = at < 0 ? ks.length : at;
   editRefs([{ f, path, i }], (_, list) => {
     list.splice(i, 0, { ...structuredClone(from), t: r3(t) });

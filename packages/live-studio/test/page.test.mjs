@@ -193,16 +193,21 @@ const builtText = (url) => readFileSync(join(page.dir, url.replace(/^\//, "")), 
 
 test("a film using two shared modules with the same file name gets each one", async () => {
   heard.length = 0;
+  for (const name of ["pair-left", "pair-right"]) {
+    const dep = join(dir, "node_modules", name); mkdirSync(dep, { recursive: true });
+    writeFileSync(join(dep, "package.json"), JSON.stringify({ name, type: "module", main: "twin.js" }));
+    writeFileSync(join(dep, "twin.js"), `export const twin = "${name}-answer";`);
+  }
   await save(
-    `import { SKY_PRESET_IDS } from "film-stage/sky";\nimport { MOON_PHASES } from "mc-assets/sky";\nexport const skies = [SKY_PRESET_IDS, MOON_PHASES];\n${readFileSync(scene, "utf8")}`,
+    `import { twin as left } from "pair-left";\nimport { twin as right } from "pair-right";\nexport const twins = [left, right];\n${readFileSync(scene, "utf8")}`,
   );
   assert.deepEqual(heard, ["change"]);
-  const skyFiles = Object.entries(importMapOf(page.html()))
-    .filter(([specifier]) => /^@live-shared\/\w+\/sky$/.test(specifier))
+  const twins = Object.entries(importMapOf(page.html()))
+    .filter(([specifier]) => /^@live-shared\/\w+\/twin$/.test(specifier))
     .map(([, url]) => builtText(url));
-  assert.equal(skyFiles.length, 2);
-  assert.equal(skyFiles.filter((code) => code.includes("SKY_PRESET_IDS")).length, 1);
-  assert.equal(skyFiles.filter((code) => code.includes("MOON_PHASES")).length, 1);
+  assert.equal(twins.length, 2);
+  assert.equal(twins.filter((code) => code.includes("pair-left-answer")).length, 1);
+  assert.equal(twins.filter((code) => code.includes("pair-right-answer")).length, 1);
   heard.length = 0;
 });
 

@@ -9,7 +9,7 @@ import { get, say, set } from "../core/store";
 import { SAME } from "../core/time";
 import { sketch } from "../notes/ink";
 import { openNote, pointOrigin } from "../notes/notes";
-import { gizmoBusy, hover, pickAt, selectTarget } from "../objects/placed";
+import { gizmoBusy, hover, pickAt, selectTarget } from "../objects/target-gizmo";
 import { pickPageAt, startPageDrag } from "../openfilm/onpicture";
 import { setPlaying } from "../playback/transport";
 import { startTextDrag, textAt, textDoubleClick } from "../text/onpicture";

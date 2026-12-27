@@ -149,7 +149,6 @@ describe("Transitive render-cache graph, orphan sweep & noSound hash invariance"
     );
     const walked = walkTransitiveStudioImports(STUDIO, [
       join(STUDIO, "render/page.ts"),
-      join(STUDIO, "render/asset-preview.ts"),
       join(STUDIO, "render/spatial-samples.ts"),
       join(STUDIO, "src/vite_film.mjs"),
     ]).map((p) => relative(STUDIO, p).replaceAll("\\", "/"));

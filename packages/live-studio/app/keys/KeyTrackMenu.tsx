@@ -11,7 +11,6 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 
-import { timingClock } from "../../src/timing-state.mjs";
 import { setCameraTrackLocked } from "../camera/cam";
 import type { Ease } from "../core/ease";
 import { shotIndex } from "../core/film";
@@ -20,15 +19,6 @@ import type { Bind } from "../core/state";
 import { S } from "../core/state";
 import { get, useStudio } from "../core/store";
 import { FPS } from "../core/time";
-import {
-  fileOf,
-  OBJECT_EASE,
-  placedData,
-  setClipRate,
-  setKeyEase,
-  startedBy,
-  tools,
-} from "../objects/placed-data";
 import { copy, cut, hasCopy, paste } from "../timeline/clipboard";
 import { ContextEaseStrip, ContextSpeedSection } from "../timeline/ContextSpeedSection";
 import { scaleRowKeyTimesBySpeed } from "../timeline/speed-batch";
@@ -76,40 +66,8 @@ export function KeyTrackMenu({ bind }: { bind: Bind }) {
   const activeRefs = livePicks.length > 0 ? livePicks : contextRefs.filter((r) => Boolean(keyOf(r)));
   const primaryRef = activeRefs[0] ?? null;
   const primaryKey = primaryRef ? keyOf(primaryRef) : null;
-  const placedFile = fileOf();
-
-  const isPlacedKey =
+  const canShowEase =
     primaryRef !== null &&
-    placedFile >= 0 &&
-    primaryRef.f === placedFile &&
-    primaryRef.path.length === 2 &&
-    primaryRef.path[1] === "keys";
-  const objName = isPlacedKey ? primaryRef.path[0]! : null;
-  const obj = objName ? placedData()[objName] : null;
-  const objClips = objName ? (tools()?.clipsOf(objName) ?? []) : [];
-  const objRun =
-    objName && primaryKey
-      ? (tools()?.clipAt(objName, timingClock.sourceAt(primaryKey.t + 0.5 / FPS)) ?? null)
-      : null;
-  const objStarted = obj ? startedBy(obj) : null;
-  const activeClip =
-    objRun?.clip ??
-    (obj && primaryRef ? obj.keys[primaryRef.i]?.clip : undefined) ??
-    objStarted?.clip ??
-    obj?.clip ??
-    objClips[0] ??
-    null;
-  const clipRate =
-    objRun?.rate ??
-    (obj && primaryRef ? obj.keys[primaryRef.i]?.rate : undefined) ??
-    objStarted?.rate ??
-    obj?.rate ??
-    1;
-  const hasPlacedClip = Boolean(objName && activeClip && activeClip !== "none");
-
-  const genericEaseSupported =
-    primaryRef !== null &&
-    !isPlacedKey &&
     primaryRef.i > 0 &&
     Boolean(
       S.render?.keyEases?.some(
@@ -118,8 +76,6 @@ export function KeyTrackMenu({ bind }: { bind: Bind }) {
           x.path.join(".") === primaryRef.path.join("."),
       ) || (primaryKey && "ease" in primaryKey),
     );
-  const canShowEase =
-    (isPlacedKey && primaryRef !== null && primaryRef.i > 0) || genericEaseSupported;
   const currentEase = primaryKey ? (primaryKey.ease as Ease | undefined) : undefined;
 
   const shotAtKey =
@@ -128,19 +84,6 @@ export function KeyTrackMenu({ bind }: { bind: Bind }) {
   const keyShotHasCurve = Boolean(keyShotSpeed?.curve);
 
   const applyBatchEase = (ease: Ease) => {
-    if (isPlacedKey && objName && primaryRef) {
-      const placedTargets = activeRefs.filter(
-        (r) => r.f === placedFile && r.path[0] === objName && r.path[1] === "keys" && r.i > 0,
-      );
-      if (placedTargets.length > 1) {
-        editKeys(placedTargets, (r, ks) => {
-          ks[r.i].ease = ease;
-        });
-      } else {
-        setKeyEase(objName, primaryRef.i, ease);
-      }
-      return;
-    }
     if (primaryRef) {
       const targets = activeRefs.filter((r) => r.i > 0);
       if (targets.length > 1) {
@@ -239,7 +182,7 @@ export function KeyTrackMenu({ bind }: { bind: Bind }) {
       >
         <canvas
           ref={bind("keyrows")}
-          aria-label="Keyframe tracks for Steve and props: click a diamond to edit it, drag to retime, drag on empty space to select several"
+          aria-label="Keyframe tracks: click a diamond to edit it, drag to retime, drag on empty space to select several"
           className="block w-full cursor-default touch-none"
         />
       </ContextMenuTrigger>
@@ -255,17 +198,6 @@ export function KeyTrackMenu({ bind }: { bind: Bind }) {
                   : primaryRef.path.join(".")}
               </ContextMenuLabel>
             </ContextMenuGroup>
-            {hasPlacedClip && objName && activeClip && (
-              <>
-                <ContextSpeedSection
-                  key={`anim:${objName}:${activeClip}`}
-                  label="Animation speed"
-                  value={clipRate}
-                  onCommit={(v) => setClipRate(objName, v, activeClip)}
-                />
-                <ContextMenuSeparator />
-              </>
-            )}
             {spanBase && spanBase.span > 1e-4 && (
               <>
                 <ContextSpeedSection
@@ -292,7 +224,7 @@ export function KeyTrackMenu({ bind }: { bind: Bind }) {
                 <ContextEaseStrip
                   label="Keyframe ease"
                   value={currentEase}
-                  fallback={isPlacedKey ? OBJECT_EASE : "smooth"}
+                  fallback="smooth"
                   onPick={applyBatchEase}
                 />
                 <ContextMenuSeparator />

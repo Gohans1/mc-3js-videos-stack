@@ -16,7 +16,6 @@ export const DEFAULT_RENDER_CACHE_KEEP = 4;
 
 const RENDER_SEED_ENTRIES = [
   "render/page.ts",
-  "render/asset-preview.ts",
   "render/spatial-samples.ts",
   "app/openfilm/render.ts",
   "src/edit.ts",

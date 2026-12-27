@@ -11,9 +11,6 @@
     "packages/live-studio/test/activity.test.mjs": {
       "realTimeWait": 3
     },
-    "packages/live-studio/test/asset-preview.test.mjs": {
-      "loc": 550
-    },
     "packages/live-studio/test/audio-search.test.mjs": {
       "loc": 528
     },

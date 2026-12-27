@@ -139,16 +139,15 @@ test("history can recover broken timeline JSON and keeps the broken bytes in its
 test("configured timelines and picks outside src are observed and restored with their original configuration", async (t) => {
   const { project, history } = setup(t);
   mkdirSync(join(project, "timeline"));
-  mkdirSync(join(project, "pack"));
   const pkg = { "live-studio": { camTimeline: "./timeline/camera.json" } };
   const config = `\uFEFF${JSON.stringify(pkg)}`;
   writeFileSync(join(project, "package.json"), config);
   writeFileSync(join(project, "timeline/camera.json"), "45");
-  writeFileSync(join(project, "pack/picks.json"), '["old"]');
+  writeFileSync(join(project, "choices.json"), '["old"]');
   history.start();
   const saved = history.capture("Cold", "named");
   writeFileSync(join(project, "timeline/camera.json"), "60");
-  writeFileSync(join(project, "pack/picks.json"), '["new"]');
+  writeFileSync(join(project, "choices.json"), '["new"]');
   const deadline = Date.now() + 4000;
   while (history.list()[0].fingerprint === saved.fingerprint && Date.now() < deadline)
     await new Promise((done) => setTimeout(done, 25));
@@ -157,7 +156,7 @@ test("configured timelines and picks outside src are observed and restored with 
   const result = history.restore(saved.id, history.current().fingerprint);
   assert.equal(readFileSync(join(project, "package.json"), "utf8"), config);
   assert.equal(readFileSync(join(project, "timeline/camera.json"), "utf8"), "45");
-  assert.equal(readFileSync(join(project, "pack/picks.json"), "utf8"), '["old"]');
+  assert.equal(readFileSync(join(project, "choices.json"), "utf8"), '["old"]');
   history.restore(result.backup.id, history.current().fingerprint);
   assert.equal(readFileSync(join(project, "timeline/camera.json"), "utf8"), "60");
   assert.equal(readFileSync(join(project, "package.json"), "utf8"), "{broken");

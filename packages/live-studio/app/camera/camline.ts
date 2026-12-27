@@ -70,7 +70,7 @@ export const camLine = () => {
   }
   const u = (S.t - shot.t) / (shotEnd(i) - shot.t);
   const k = tools.zoomOf(i) * (tools.smoother(u) - 0.5);
-  const ox = shot.rel && tools.head ? tools.head.x + (shot.off ? (tools.CELL ?? 0) : 0) : 0,
+  const ox = shot.rel && tools.head ? tools.head.x : 0,
     oy = shot.rel && tools.head ? tools.head.y : 0,
     oz = shot.rel && tools.head ? tools.head.z : 0;
   const l: Vec3 = { x: look.x - ox, y: look.y - oy, z: look.z - oz };

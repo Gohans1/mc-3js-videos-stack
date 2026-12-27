@@ -99,12 +99,16 @@ window.checkSceneListener = async (outputClock = false) => {
   EDIT.cam = [{t: 0, p: [0, 1.6, 5], l: outputClock ? [0, 1.6, 0] : {target: "look"}}];
   const shots = [{ t: 0, cameraClock: outputClock ? "output" : "scene" }];
   setFilmSource({ DURATION: 1, SHOTS: shots, SHOTS_OUT: shots, applyEdit() {} });
-  EDIT.placed = { marked: { keys: [{ t: 0, at: target }] } };
   registerEngine({ buildAudioScene: async () => {
     const camera = new PerspectiveCamera();
     camera.position.set(0, 1.6, 5);
     camera.lookAt(...target);
-    return Object.assign(() => {}, { tools: {camera} });
+    const scene = new Scene();
+    const marked = new Object3D();
+    marked.name = "marked";
+    marked.position.set(...target);
+    scene.add(marked);
+    return Object.assign(() => {}, { tools: { camera, scene } });
   } });
   const measure = async (spatial) => {
     const lanes = { beds: [], sfx: [{name: "tone", at: 0, length: 0.5, gain: 0, spatial}] };
@@ -235,7 +239,7 @@ test("named scene mixes fail on a missing anchor unless there is an XYZ fallback
   });
 }, 30000);
 
-test("world coordinates and placed anchors both use the scene-targeted listener", async () => {
+test("world coordinates and scene anchors both use the scene-targeted listener", async () => {
   await withAudioPage(async (browser) => {
     for (const outputClock of [false, true]) {
       const powers = (await browser.evaluate(`window.checkSceneListener(${outputClock})`)) as [

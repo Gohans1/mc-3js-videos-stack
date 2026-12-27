@@ -10,8 +10,6 @@ export function requestFor(item: Item, actors: ReadonlyMap<string, Item>): Pictu
   const name = item.uid.slice(item.uid.indexOf(":") + 1);
   const record = item as ViewerRecord;
   if (VIEWED.includes(loader)) return { recipe: "view", record, at: 0.4 };
-  if (loader === "minecraft") return item.kind === "mob" ? { recipe: "mob", name } : { recipe: "minecraft", kind: item.kind as "item" | "block", id: name };
-  if (loader === "toon-face") return { recipe: "toon-face", name: name.replace(/^face\//, "") };
   if (loader === "expression" || loader === "hand") {
     const actor = actors.get(FACE_ACTOR) as ViewerRecord | undefined;
     if (!actor?.preview?.model) return null;

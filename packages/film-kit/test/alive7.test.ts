@@ -1,46 +1,11 @@
 import { expect, test } from "bun:test";
 
 import { idle } from "../src/idle";
-import { fly, jumpArc, MC, mcBody, TPS } from "../src/mcmotion";
 import { posture } from "../src/posture";
 import { SIGH, sighLength, sighLungs, sighTimes } from "../src/sigh";
 import { contacts, STEP, stepSounds } from "../src/steps";
 import { TOUCH, touches } from "../src/touch";
 import { YAWN, yawnPose, yawns, yawnTimes } from "../src/yawn";
-
-test("mcmotion: jump arc, knockback slide, death tip/removal, arrow stick & item bounce", () => {
-  const j = jumpArc();
-  expect(j.height).toBeCloseTo(1.2522, 3);
-  expect(j.ticks).toBe(12);
-
-  const b = mcBody([0, 0, 0], [{ t: 1, from: [0, -1] }], { end: 5 });
-  expect(b(1 + 9 / TPS).red).toBe(true);
-  expect(b(1 + 11 / TPS).red).toBe(false);
-  expect(b(4).p[2]).toBeGreaterThan(2);
-  expect(b(4).p[2]).toBeLessThan(4);
-
-  const sideHit = mcBody(
-    [0, 0, 0],
-    [
-      { t: 0.5, from: [0, -1] as [number, number] },
-      { t: 3, from: [-1, 0] as [number, number] },
-    ],
-    { end: 6 },
-  );
-  expect(sideHit(5.5).p[0]).toBeGreaterThan(1.5);
-
-  const dead = mcBody([0, 0, 0], [{ t: 1, die: true }], { end: 3 });
-  expect(dead(1 + 6 / TPS).roll).toBeGreaterThan(0);
-  expect(dead(1 + 19 / TPS).gone).toBe(false);
-  expect(dead(1 + MC.death / TPS).gone).toBe(true);
-
-  const a = fly("arrow", [0, 1.5, 0], [0.9, 0.2, 0], { ground: 0 });
-  const land = a.landings[0].t;
-  expect(a(land + 1).p).toEqual(a(land + 3).p);
-  const it = fly("item", [0, 1, 0], [0.05, 0.2, 0], { ground: 0 });
-  expect(it(30).p[1]).toBeCloseTo(0, 6);
-  expect(it(30).p[0]).toBeCloseTo(it(40).p[0], 6);
-});
 
 test("steps: detects sole heel strikes, avoids consecutive repeat variants, layers carpet", () => {
   const sole = (phase: number) => (t: number) => {

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
-import { disposeSceneResources } from "../../../templates/film/lab/dispose";
 import { createSmartphone } from "../src/electronics";
 import { createPaddockFence } from "../src/farm/fence";
 import { clearMaterialCache, setBundledTextureLoaderForTest } from "../src/materials";
@@ -87,7 +86,7 @@ function spriteSingletonGeometry(): THREE.BufferGeometry {
   return geo;
 }
 
-describe("Wave-18 VRAM & lifecycle regression fixes (props & templates)", () => {
+describe("Wave-18 VRAM & lifecycle regression fixes (props)", () => {
   afterEach(() => {
     setBundledTextureLoaderForTest(null);
     clearSharedPropCache();
@@ -132,51 +131,6 @@ describe("Wave-18 VRAM & lifecycle regression fixes (props & templates)", () => 
       expect(disposedGeos.has(singletonGeo)).toBe(false);
       expect(disposedGeos.has(customGeo)).toBe(true);
       expect(disposedMats.has(ownedSpriteMat)).toBe(true);
-    });
-  });
-
-  test("2: disposeSceneResources skips Sprite._geometry singleton and borrowedGeometry while disposing owned geometries and materials", () => {
-    const singletonGeo = spriteSingletonGeometry();
-
-    withThreeSpies(({ disposedGeos, disposedMats }) => {
-      const root = new THREE.Group();
-
-      const defaultSpriteMat = new THREE.SpriteMaterial({ color: "#abcdef" });
-      const defaultSprite = new THREE.Sprite(defaultSpriteMat);
-      expect(defaultSprite.geometry).toBe(singletonGeo);
-      root.add(defaultSprite);
-
-      const ownedGeo = new THREE.BufferGeometry();
-      ownedGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3));
-      const ownedSpriteMat = new THREE.SpriteMaterial({ color: "#123456" });
-      const ownedSprite = new THREE.Sprite(ownedSpriteMat);
-      ownedSprite.geometry = ownedGeo;
-      ownedSprite.userData.ownedGeometry = true;
-      root.add(ownedSprite);
-
-      const borrowedGeo = new THREE.BoxGeometry(1, 1, 1);
-      const borrowedMeshMat = new THREE.MeshStandardMaterial({ color: "#445566" });
-      const borrowedMesh = new THREE.Mesh(borrowedGeo, borrowedMeshMat);
-      borrowedMesh.userData.borrowedGeometry = true;
-      root.add(borrowedMesh);
-
-      const regularGeo = new THREE.BoxGeometry(1, 1, 1);
-      const regularMat = new THREE.MeshStandardMaterial({ color: "#778899" });
-      const regularMesh = new THREE.Mesh(regularGeo, regularMat);
-      root.add(regularMesh);
-
-      disposeSceneResources(root);
-
-      expect(disposedGeos.has(singletonGeo)).toBe(false);
-      expect(disposedGeos.has(borrowedGeo)).toBe(false);
-      expect(disposedGeos.has(ownedGeo)).toBe(true);
-      expect(disposedGeos.has(regularGeo)).toBe(true);
-      expect(disposedMats.has(defaultSpriteMat)).toBe(true);
-      expect(disposedMats.has(ownedSpriteMat)).toBe(true);
-      expect(disposedMats.has(borrowedMeshMat)).toBe(true);
-      expect(disposedMats.has(regularMat)).toBe(true);
-
-      borrowedGeo.dispose();
     });
   });
 

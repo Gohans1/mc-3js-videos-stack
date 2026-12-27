@@ -107,7 +107,7 @@ test("one frame deep inside a surface is a sink, the deepest frame shown", () =>
   assert.match(s.lines.join("\n"), /laR 8\.0 cm inside desk/);
 });
 
-test("a touch sinking 2 cm (mc-actor's own) or a 4 cm clip is a touch, not a fault", () => {
+test("a touch sinking 2 cm or a 4 cm clip is a touch, not a fault", () => {
   const s = summarize(
     "Steve",
     frames(30, () => ({ d: -0.04 })),

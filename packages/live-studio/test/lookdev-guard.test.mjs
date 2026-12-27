@@ -10,7 +10,7 @@ import { lookdevWarnings, staleLookdevWarning } from "../src/lookdev-guard.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CHECK_SCRIPT = resolve(HERE, "../check.mjs");
-const TEMPLATE_DIR = resolve(HERE, "../../../templates/film");
+const TEMPLATE_DIR = resolve(HERE, "../../../templates/real-film");
 const LIGHTS_JSON = JSON.stringify({ keys: [{ t: 0, preset: "studio-three-point" }] });
 
 const createTempFilm = (t, files, liveStudioConf = {}) => {
@@ -66,7 +66,7 @@ test("clean modern film using setupLookdev, updateLighting, and film-stage/sky p
   assert.deepEqual(lookdevWarnings(dir, { lightsTimeline: "src/timeline/lights.json" }), []);
 });
 
-test("templates/film itself produces zero lookdev warnings", () => {
+test("templates/real-film itself produces zero lookdev warnings", () => {
   assert.deepEqual(
     lookdevWarnings(TEMPLATE_DIR, { lightsTimeline: "src/timeline/lights.json" }),
     [],

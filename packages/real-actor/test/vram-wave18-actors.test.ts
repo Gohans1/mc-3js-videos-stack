@@ -1,17 +1,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { FBXLoader as JsmFBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
-import { GLTFLoader as JsmGLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-import {
-  clipNames,
-  loadClip,
-  loadSource,
-  releaseSources,
-  withClipSources,
-} from "../../mc-actor/src/clips";
-import { makePlayer } from "../../mc-actor/src/player";
 import { castPerson, releasePeople } from "../src/perform";
 import {
   clearSharedPersonTextures,
@@ -24,23 +14,11 @@ import {
 } from "../src/person";
 import { applyRealisticSkin } from "../src/skin";
 import { swapHead } from "../src/wardrobe";
-import {
-  collectBones,
-  makeBone,
-  makeRocketboxRig,
-  skinGeo,
-  trackDispose,
-} from "./vram-wave8-helpers";
+import { makeRocketboxRig, skinGeo, trackDispose } from "./vram-wave8-helpers";
 
 type GltfResult = Awaited<ReturnType<GLTFLoader["loadAsync"]>>;
 const gltf = (scene: THREE.Object3D): GltfResult =>
   ({ scene, animations: [] }) as unknown as GltfResult;
-
-function yieldMacrotask(): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
-}
 
 function makeBitmapTex(name: string, sharedSource?: THREE.Texture["source"]) {
   const closed = { count: 0 };
@@ -88,100 +66,6 @@ function makeActorRig(prefix: string, opts: { shareHeadBodySource?: boolean } = 
   return { root, bodyMesh, headMesh, hairMesh, bodyMap, bodyNorm, headMap, hairMap };
 }
 
-function makeStubSteveTemplate() {
-  const template = new THREE.Group();
-  const root = makeBone("center", [0, 0.75, 0], template);
-  const body = makeBone("Body", [0, 0, 0], root);
-  const chest = makeBone("Chest", [0, 0.35, 0], body);
-  const head = makeBone("Head", [0, 0.35, 0], chest);
-  const uaL = makeBone("ArmLeftUpper", [0.3, 0.3, 0], chest);
-  const laL = makeBone("ArmLeftLower", [0, -0.35, 0], uaL);
-  const uaR = makeBone("ArmRightUpper", [-0.3, 0.3, 0], chest);
-  const laR = makeBone("ArmRightLower", [0, -0.35, 0], uaR);
-  const ulL = makeBone("LegLeftUpper", [0.12, -0.05, 0], root);
-  const llL = makeBone("LegLeftLower", [0, -0.35, 0], ulL);
-  const ulR = makeBone("LegRightUpper", [-0.12, -0.05, 0], root);
-  const llR = makeBone("LegRightLower", [0, -0.35, 0], ulR);
-  const allBones = [root, body, chest, head, uaL, laL, uaR, laR, ulL, llL, ulR, llR];
-  const geo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
-  const count = geo.attributes.position!.count;
-  const skinIndex = new Uint16Array(count * 4);
-  const skinWeight = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) {
-    skinIndex[i * 4] = i % allBones.length;
-    skinWeight[i * 4] = 1;
-  }
-  geo.setAttribute("skinIndex", new THREE.BufferAttribute(skinIndex, 4));
-  geo.setAttribute("skinWeight", new THREE.BufferAttribute(skinWeight, 4));
-  const mesh = new THREE.SkinnedMesh(geo, new THREE.MeshStandardMaterial());
-  mesh.name = "BodyMesh";
-  mesh.bind(new THREE.Skeleton(allBones));
-  template.add(mesh);
-  return template;
-}
-
-function makeStubCanvas(w = 64, h = 64) {
-  const data = new Uint8ClampedArray(w * h * 4);
-  return {
-    width: w,
-    height: h,
-    getContext: () => ({
-      canvas: { width: w, height: h },
-      fillStyle: "#000000",
-      strokeStyle: "#000000",
-      lineWidth: 1,
-      globalAlpha: 1,
-      save() {},
-      restore() {},
-      clearRect() {},
-      fillRect() {},
-      drawImage() {},
-      getImageData: () => ({ data, width: w, height: h }),
-      putImageData() {},
-    }),
-  };
-}
-
-function makeUal2Bundle() {
-  const scene = new THREE.Group();
-  const names = [
-    "pelvis", "spine_02", "neck_01", "Head",
-    "upperarm_l", "lowerarm_l", "hand_l",
-    "upperarm_r", "lowerarm_r", "hand_r",
-    "thigh_l", "calf_l", "foot_l", "ball_l",
-    "thigh_r", "calf_r", "foot_r", "ball_r",
-  ];
-  let prev: THREE.Object3D = scene;
-  for (const n of names) prev = makeBone(n, [0, 0.1, 0], prev);
-  const mkClip = (name: string) =>
-    new THREE.AnimationClip(name, 0.2, [
-      new THREE.QuaternionKeyframeTrack("pelvis.quaternion", [0, 0.2], [0, 0, 0, 1, 0, 0, 0, 1]),
-    ]);
-  return { scene, animations: [mkClip("ClipA"), mkClip("ClipB")] };
-}
-
-function makeMixamoFbxScene(name: string) {
-  const root = new THREE.Group();
-  const hips = makeBone("mixamorigHips", [0, 95, 0], root);
-  const spine = makeBone("mixamorigSpine", [0, 15, 0], hips);
-  makeBone("mixamorigHead", [0, 45, 0], spine);
-  root.updateMatrixWorld(true);
-  const skel = new THREE.Skeleton(collectBones(root));
-  skel.calculateInverses();
-  const mesh = new THREE.SkinnedMesh(
-    skinGeo(new THREE.BoxGeometry(10, 20, 10), 0),
-    new THREE.MeshStandardMaterial({ name }),
-  );
-  mesh.bind(skel);
-  root.add(mesh);
-  root.animations = [
-    new THREE.AnimationClip(name, 0.2, [
-      new THREE.QuaternionKeyframeTrack("mixamorigHips.quaternion", [0, 0.2], [0, 0, 0, 1, 0, 0, 0, 1]),
-    ]),
-  ];
-  return root;
-}
-
 const prevFetch = globalThis.fetch;
 const prevDoc = (globalThis as { document?: unknown }).document;
 
@@ -192,10 +76,9 @@ afterEach(() => {
   mock.restore();
   releasePeople();
   clearSharedPersonTextures();
-  releaseSources();
 });
 
-describe("Wave-18 actor & clip-catalog VRAM fixes", () => {
+describe("Wave-18 actor VRAM fixes", () => {
   test("Fix 1: loadRawPerson disposes raw GLTF textures and closes bitmaps on disposePersonClone while castPerson cache stays intact", async () => {
     const loadSpy = spyOn(GLTFLoader.prototype, "loadAsync");
     const rawRig = makeActorRig("W18Raw");
@@ -370,87 +253,5 @@ describe("Wave-18 actor & clip-catalog VRAM fixes", () => {
 
     disposePersonClone(donorB);
     disposePersonClone(bodyB);
-  });
-
-  test("Fix 4 & 5: withClipSources keeps UAL sources cached across macrotask yields and releases on exit; Mixamo releaseSources frees FBX per iteration", async () => {
-    (globalThis as { document?: unknown }).document = {
-      createElement: () => makeStubCanvas(64, 64),
-    };
-    const player = await makePlayer(makeStubSteveTemplate(), makeStubCanvas(64, 64), { face: "skin" });
-
-    const fetchCounts = new Map<string, number>();
-    globalThis.fetch = (async (input: string | URL | Request) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      fetchCounts.set(url, (fetchCounts.get(url) ?? 0) + 1);
-      return new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 });
-    }) as unknown as typeof fetch;
-
-    let parseCalls = 0;
-    const parseSpy = spyOn(JsmGLTFLoader.prototype, "parseAsync").mockImplementation(async () => {
-      parseCalls++;
-      return makeUal2Bundle() as unknown as Awaited<ReturnType<JsmGLTFLoader["parseAsync"]>>;
-    });
-    const fbxSpy = spyOn(JsmFBXLoader.prototype, "parse").mockImplementation(() =>
-      makeMixamoFbxScene("MixamoAnim") as unknown as ReturnType<JsmFBXLoader["parse"]>,
-    );
-
-    try {
-      await withClipSources(async () => {
-        expect(await clipNames("ual2")).toEqual(["ClipA", "ClipB"]);
-        await yieldMacrotask();
-        const a = await loadClip("ual2/ClipA", player, 30);
-        await yieldMacrotask();
-        const b = await loadClip("ual2/ClipB", player, 30);
-        expect(a.frames.length).toBeGreaterThan(0);
-        expect(b.frames.length).toBeGreaterThan(0);
-      });
-      const ual2Url = "motion/ual2/UAL2_Standard.glb";
-      expect([fetchCounts.get(ual2Url), parseCalls]).toEqual([1, 1]);
-
-      await yieldMacrotask();
-      await loadClip("ual2/ClipA", player, 30);
-      expect([fetchCounts.get(ual2Url), parseCalls]).toEqual([2, 2]);
-
-      await yieldMacrotask();
-      await expect(
-        withClipSources(async () => {
-          await loadClip("ual2/ClipA", player, 30);
-          throw new Error("batch aborted");
-        }),
-      ).rejects.toThrow(/batch aborted/);
-      expect(fetchCounts.get(ual2Url)).toBe(3);
-      await yieldMacrotask();
-      await loadClip("ual2/ClipA", player, 30);
-      expect(fetchCounts.get(ual2Url)).toBe(4);
-      await yieldMacrotask();
-
-      const mixamoUrlA = "motion/mixamo/WalkA.fbx";
-      const mixamoUrlB = "motion/mixamo/WalkB.fbx";
-      for (const name of ["WalkA", "WalkB", "WalkA"]) {
-        try {
-          await loadSource(`mixamo/${name}`);
-        } finally {
-          releaseSources();
-        }
-      }
-      expect([fetchCounts.get(mixamoUrlA), fetchCounts.get(mixamoUrlB)]).toEqual([2, 1]);
-
-      const ual2BeforeSweep = fetchCounts.get(ual2Url) ?? 0;
-      const parsesBeforeSweep = parseCalls;
-      try {
-        await loadSource("ual2/ClipA");
-        await loadSource("ual2/ClipB");
-        expect([fetchCounts.get(ual2Url), parseCalls]).toEqual([ual2BeforeSweep + 1, parsesBeforeSweep + 1]);
-      } finally {
-        releaseSources();
-      }
-      await loadSource("ual2/ClipA");
-      expect([fetchCounts.get(ual2Url), parseCalls]).toEqual([ual2BeforeSweep + 2, parsesBeforeSweep + 2]);
-      releaseSources();
-    } finally {
-      parseSpy.mockRestore();
-      fbxSpy.mockRestore();
-      player.dispose();
-    }
   });
 });

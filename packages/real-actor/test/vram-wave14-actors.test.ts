@@ -2,9 +2,7 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import * as THREE from "three";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { FBXLoader as JsmFBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 
-import { loadSource, releaseSources } from "../../mc-actor/src/clips";
 import { fbxClipFacts } from "../src/clip-facts";
 import { groomHair } from "../src/hair";
 import {
@@ -142,10 +140,9 @@ afterEach(() => {
   globalThis.fetch = prevFetch;
   mock.restore();
   clearSharedPersonTextures();
-  releaseSources();
 });
 
-describe("Wave-14 real-actor & mc-actor VRAM fixes", () => {
+describe("Wave-14 real-actor VRAM fixes", () => {
   test("Finding 1: loadPerson disposes GLB textures & unshared bitmaps on disposePersonClone (dedup false/true, swapHead, catch)", async () => {
     const unsharedRig = makeLoadPersonRig("Unshared");
     spyOn(GLTFLoader.prototype, "loadAsync").mockResolvedValueOnce(gltf(unsharedRig.root));
@@ -437,44 +434,5 @@ describe("Wave-14 real-actor & mc-actor VRAM fixes", () => {
       expect(mgr).not.toBe(THREE.DefaultLoadingManager);
       expect(mgr.getHandler(".png")).not.toBeNull();
     }
-
-    const mcManagers: THREE.LoadingManager[] = [];
-    const mcStripRig = makeFbxRigWithMesh(true);
-    const mcKeepRig = makeFbxRigWithMesh(true);
-    const mcRigs = [mcStripRig.root, mcKeepRig.root];
-    let mcIdx = 0;
-    const jsmParseSpy = spyOn(JsmFBXLoader.prototype, "parse").mockImplementation(function (
-      this: JsmFBXLoader,
-    ) {
-      mcManagers.push(this.manager);
-      return mcRigs[mcIdx++] as unknown as THREE.Group;
-    });
-
-    const strippedSrc = await loadSource("mixamo/TestWalk", [buf]);
-    expect(strippedSrc.clip.name).toBe("MixamoClip");
-    expect(mcStripRig.mesh.parent).toBeNull();
-    expect(mcStripRig.geoState.count).toBe(1);
-    expect(mcStripRig.tex.state.count).toBe(1);
-    expect(mcManagers[0]).not.toBe(THREE.DefaultLoadingManager);
-    const mcHandler = mcManagers[0]!.getHandler(".png") as unknown as {
-      setPath: (p: string | undefined) => unknown;
-      load: (u: string) => THREE.Texture;
-    };
-    expect(mcHandler).not.toBeNull();
-    const mcBlobUrl = URL.createObjectURL(new Blob([new Uint8Array([9, 8, 7])], { type: "image/png" }));
-    mcHandler.setPath(undefined);
-    const mcTex = mcHandler.load(mcBlobUrl);
-    expect(revoked).toContain(mcBlobUrl);
-    mcTex.dispose();
-
-    const keptSrc = await loadSource("mixamo/TestWalk", [buf], { keepMeshes: true });
-    expect(keptSrc.root).toBe(mcKeepRig.root);
-    expect(mcKeepRig.mesh.parent).toBe(mcKeepRig.root);
-    expect(mcKeepRig.geoState.count).toBe(0);
-    expect(mcKeepRig.tex.state.count).toBe(0);
-    expect(mcManagers[1]).toBe(THREE.DefaultLoadingManager);
-
-    jsmParseSpy.mockRestore();
-    disposePersonClone(mcKeepRig.root);
   });
 });

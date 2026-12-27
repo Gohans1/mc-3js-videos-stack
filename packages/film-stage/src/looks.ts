@@ -129,7 +129,7 @@ export const LOOKS: Record<string, LookSpec> = {
   },
   "neon-pop": {
     title: "Neon Pop",
-    tip: "Punchy saturated contrast tuned for emissive blocks, redstone, and night scenes",
+    tip: "Punchy saturated contrast tuned for neon signs, glowing screens, and night scenes",
     grade: {
       basic: { saturation: 22, brilliance: 8, halation: 14, dither: 20 },
       curves: {

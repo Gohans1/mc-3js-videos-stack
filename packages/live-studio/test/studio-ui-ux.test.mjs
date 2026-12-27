@@ -86,8 +86,8 @@ globalThis.fetch = async (input, init) => {
     if (init?.method === "POST") { soundFixture = JSON.parse(String(init.body)).data; soundVersion++; }
     return Response.json({ version: "s" + soundVersion, data: soundFixture, library: [{ name: "tail-tone", seconds: 2 }], live: true });
   }
-  if (path === "/api/keys") return Response.json([{ file: "src/placed.json", edit: "placed", requiredRows: [] }, { file: "src/props.json", edit: "props", requiredRows: [] }]);
-  if (path === "/api/keys/0") return Response.json({ version: "k1", data: { HeroCube: { what: "minecraft:stone", keys: [{ t: 0, at: [0, 1, 0] }] } } });
+  if (path === "/api/keys") return Response.json([{ file: "src/objects.json", edit: "objects", requiredRows: [] }, { file: "src/props.json", edit: "props", requiredRows: [] }]);
+  if (path === "/api/keys/0") return Response.json({ version: "k1", data: { HeroCube: { what: "stone", keys: [{ t: 0, at: [0, 1, 0] }] } } });
   if (path === "/api/keys/1") {
     if (init?.method === "POST") { propData = JSON.parse(String(init.body)).data; propVer++; }
     return Response.json({ version: "p" + propVer, data: propData });
@@ -104,7 +104,6 @@ testCam.position.set(0, 2, 6); testCam.lookAt(0, 1, 0); testCam.updateMatrixWorl
 S.tools = {
   free: { on: false, fov: 50, roll: 0, wave: 0, p: new Vector3(0, 2, 6), l: new Vector3(0, 1, 0) },
   scene: testScene, camera: testCam, objects: [[testBox, "HeroCube"]], bones: {}, look: new Vector3(0, 1, 0),
-  placed: { key: "placed", root: testScene, hold: null, sync: async () => {}, draw: () => {}, objectOf: (n) => (n === "HeroCube" ? testBox : null), nameOf: (o) => (o === testBox ? "HeroCube" : null), clipsOf: () => [], clipAt: () => null, pathOf: () => ({ frames: [], keys: [] }), catalog: async () => [], icon: async () => null },
 };
 const noop = async () => {};
 const baseEngineRender = async (t, rf, recordedView) => {
@@ -115,7 +114,7 @@ const baseEngineRender = async (t, rf, recordedView) => {
 registerEngine({
   render: baseEngineRender,
   finalCanvas: () => null, setFinal: async (on) => set({ final: on }), setFree, flyFree, applyPinnedFraming,
-  setFov: () => {}, setGizmo: () => {}, cancelPreviewTransform: () => {},
+  setFov: () => {}, setGizmo: () => {},
   loadCam: noop, loadKeys: noop, loadShots: noop, loadSound: noop, loadText: noop, loadLayers: noop, loadTiming: noop, loadTrials: noop, loadFavorites: noop, loadActivity: noop, fit: () => {},
 });
 const mkEl = (tag = "div") => document.createElement(tag);

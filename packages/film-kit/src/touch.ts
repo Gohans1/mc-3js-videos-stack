@@ -7,16 +7,6 @@ export const TOUCH = {
   back: 0.98,
   gap: 6,
 };
-export const SPOT: Record<string, [number, number, number]> = {
-  chin: [0, 0.6, 4.4],
-  mouth: [0, 1.9, 4.5],
-  nose: [0, 3, 4.6],
-  cheek: [2.8, 2.4, 4.2],
-  eye: [2, 3.4, 4.5],
-  forehead: [0.5, 6.3, 4.4],
-  temple: [4.3, 4.5, 2.5],
-  hair: [3, 8.3, 1],
-};
 const AUTO = ["chin", "cheek", "nose", "mouth", "eye", "forehead", "temple", "hair"];
 
 const minJerk = (u: number) => {
@@ -71,13 +61,7 @@ export function touches(
         : u < TOUCH.reach + hold
           ? 1
           : 1 - minJerk((u - TOUCH.reach - hold) / TOUCH.back);
-    const p = SPOT[x.spot] ?? SPOT.chin;
-    return {
-      spot: x.spot,
-      side: x.side,
-      w,
-      at: [x.side === "L" ? p[0] : -p[0], p[1], p[2]] as [number, number, number],
-    };
+    return { spot: x.spot, side: x.side, w };
   };
   return Object.assign(f, { list, spans: list.map((x) => [x.t, x.end] as [number, number]) });
 }

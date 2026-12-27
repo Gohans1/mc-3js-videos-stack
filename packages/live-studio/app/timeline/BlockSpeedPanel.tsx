@@ -23,7 +23,6 @@ import { DURATION } from "../core/filmMeta";
 import { S } from "../core/state";
 import { get, say, useStudio } from "../core/store";
 import { FPS, r3, stamp } from "../core/time";
-import { keyNav } from "../keys/keynav";
 import {
   files,
   hold,
@@ -34,17 +33,7 @@ import {
   setField,
 } from "../keys/keys";
 import type { KeyRef } from "../keys/slice";
-import {
-  OBJECT_EASE,
-  placedData,
-  placedDoc,
-  setClipRate,
-  setKeyEase,
-  startedBy,
-  tools,
-} from "../objects/placed-data";
 import { saveOpenFilm, useOpenFilm } from "../openfilm/state";
-import { seek } from "../playback/transport";
 import {
   edit as editText,
   items as textItems,
@@ -80,7 +69,6 @@ export type BlockSpeedGroup =
   | "text"
   | "adjustment"
   | "openfilm"
-  | "objects"
   | "keys";
 
 function ShotSpeedInline({ atTime }: { atTime: number }) {
@@ -803,155 +791,6 @@ function OpenFilmSpeedView() {
   );
 }
 
-function ObjectSpeedView() {
-  const name = useStudio((s) => s.object);
-  const keyPicks = useStudio((s) => s.keyPicks);
-  const saved = useStudio((s) => s.keysSaved);
-  useStudio((s) => s.keysRev);
-  const [clipDraft, setClipDraft] = useState<number | null>(null);
-  const [lastName, setLastName] = useState<string | null>(name);
-
-  if (lastName !== name) {
-    setLastName(name);
-    setClipDraft(null);
-  }
-
-  if (!name) {
-    return (
-      <EmptyCard title="No object selected" className="mx-3 mt-1">
-        Click an object keyframe on the timeline to adjust its animation speed and easing.
-      </EmptyCard>
-    );
-  }
-  const o = placedData()[name];
-  if (!o) return null;
-
-  const liveKeys = keyPicks.filter((p) => Boolean(keyOf(p)));
-  const clips = tools()?.clipsOf(name) ?? [];
-  const run = tools()?.clipAt(name, timingClock.sourceAt(S.t + 0.5 / FPS)) ?? null;
-  const by = startedBy(o);
-  const activeClip =
-    run?.clip ?? by?.clip ?? o.clip ?? clips.find((c) => /idle/i.test(c)) ?? clips[0] ?? null;
-  const clipRate = run?.rate ?? by?.rate ?? o.rate ?? 1;
-  const shownRate = clipDraft ?? clipRate;
-  const hasClip = Boolean(activeClip && activeClip !== "none");
-
-  const commitClipRate = (v: number) => {
-    setClipDraft(null);
-    if (activeClip) setClipRate(name, v, activeClip);
-  };
-
-  const pickedIndex =
-    keyPicks.length === 1 && keyPicks[0]!.path[0] === name && keyPicks[0]!.path[1] === "keys"
-      ? keyPicks[0]!.i
-      : -1;
-  const nav = keyNav(
-    o.keys.map((k) => k.t),
-    S.t,
-    0.5 / FPS,
-  );
-  const easeIdx = pickedIndex > 0 ? pickedIndex : nav.here > 0 ? nav.here : -1;
-  const k = easeIdx > 0 ? o.keys[easeIdx] : null;
-  const curve = k && Array.isArray(k.ease) ? k.ease : null;
-
-  return (
-    <div
-      data-arrow-scroll
-      className="scroll-fade flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain pb-3 *:shrink-0"
-    >
-      <SaveStatus state={saved} hideWhenIdle className="block px-3 pb-1" />
-      <KeySpanSpeedSection live={liveKeys} />
-      {hasClip && activeClip && (
-        <Section
-          title={`Animation speed · ${name}`}
-          right={
-            <Reset
-              label="Reset animation speed"
-              disabled={Math.abs(shownRate - 1) < 0.005}
-              onClick={() => commitClipRate(1)}
-            />
-          }
-        >
-          <SpeedPresetButtons value={shownRate} onPick={commitClipRate} />
-          <div className="flex items-center gap-2">
-            <Slider
-              className="min-w-0 flex-1"
-              min={0.1}
-              max={10}
-              step={0.05}
-              value={shownRate}
-              aria-label="Animation speed"
-              onValueChange={(v) => setClipDraft(typeof v === "number" ? v : v[0])}
-              onValueCommitted={(v) => commitClipRate(typeof v === "number" ? v : v[0])}
-              onValueCancelled={() => setClipDraft(null)}
-            />
-            <ValueBox
-              name="Animation speed"
-              value={shownRate}
-              min={0.1}
-              max={10}
-              step={0.05}
-              digits={2}
-              unit="x"
-              onSave={commitClipRate}
-            />
-          </div>
-          <p className="text-muted-foreground text-xs">Clip: {activeClip}</p>
-        </Section>
-      )}
-
-      <Section title={`Keyframe easing · ${name}`}>
-        {k && easeIdx > 0 ? (
-          <>
-            <p className="text-muted-foreground text-xs tabular-nums">
-              {stamp(o.keys[easeIdx - 1]!.t)} → {stamp(k.t)}
-            </p>
-            <EaseTiles
-              value={k.ease}
-              fallback={OBJECT_EASE}
-              onPick={(v) => setKeyEase(name, easeIdx, v)}
-            />
-            {curve && (
-              <CurveEditor
-                value={curve}
-                doc={placedDoc}
-                preview={(v) => placedDoc.preview(name, easeIdx, v)}
-                onSave={(v) => setKeyEase(name, easeIdx, v)}
-              />
-            )}
-          </>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <p className="text-muted-foreground text-xs">
-              {o.keys.length > 1
-                ? "Select a keyframe after the first one to shape its easing curve."
-                : "Add a second keyframe to shape motion speed between poses."}
-            </p>
-            {o.keys.length > 1 && (
-              <div className="flex flex-wrap gap-1">
-                {o.keys.slice(1).map((keyItem, idx) => (
-                  <Button
-                    key={keyItem.t}
-                    variant="secondary"
-                    size="xs"
-                    onClick={() => seek(keyItem.t)}
-                  >
-                    <span className="tabular-nums">
-                      Key {idx + 2} · {stamp(keyItem.t)}
-                    </span>
-                  </Button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-      </Section>
-
-      <ShotSpeedInline atTime={k?.t ?? o.keys[0]?.t ?? S.t} />
-    </div>
-  );
-}
-
 function KeysSpeedView() {
   const picks = useStudio((s) => s.keyPicks);
   const saved = useStudio((s) => s.keysSaved);
@@ -1050,8 +889,6 @@ export function BlockSpeedPanel({ group }: { group: BlockSpeedGroup }) {
       return <AdjustmentSpeedView />;
     case "openfilm":
       return <OpenFilmSpeedView />;
-    case "objects":
-      return <ObjectSpeedView />;
     case "keys":
       return <KeysSpeedView />;
   }

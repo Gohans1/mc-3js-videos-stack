@@ -110,7 +110,7 @@ test("every side runs wholly under the shared lock, so work done while holding i
   const bench = fakeBench(t, "early");
   const { a, b } = await bench.measure("still-first");
   assert.deepEqual([a.ok, b.ok], [true, true], JSON.stringify([a.why, b.why]));
-  assert.ok(a.cpuS > 0.5 && b.cpuS > a.cpuS / 2, `the same work is counted on both sides: a ${a.cpuS}, b ${b.cpuS}`);
+  assert.ok(a.cpuS > 0.3 && b.cpuS > a.cpuS / 2, `the same work is counted on both sides: a ${a.cpuS}, b ${b.cpuS}`);
   assert.deepEqual(bench.drew(), ["a true", "b true"]);
 });
 

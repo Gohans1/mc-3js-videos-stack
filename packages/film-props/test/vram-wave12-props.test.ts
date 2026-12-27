@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
-import { disposeSceneResources } from "../../../templates/film/lab/dispose";
 import { createHayFeeder, createPaddockFence, createSheepFlock } from "../src/farm";
 import { createBuffetPan } from "../src/food";
 import { createThreadedFasteners } from "../src/hardware";
@@ -268,117 +267,5 @@ describe("Wave-12 VRAM & disposal regression fixes", () => {
 
     clearSharedPropCache();
     expect(getDoorFallCacheSize()).toBe(0);
-  });
-
-  test("disposeSceneResources disposes uncached material textures, ShaderMaterial uniform textures, and light shadow maps while sparing shared textures", () => {
-    const prevTexDispose = THREE.Texture.prototype.dispose;
-    const prevMatDispose = THREE.Material.prototype.dispose;
-    const prevGeoDispose = THREE.BufferGeometry.prototype.dispose;
-    const disposedTexs = new Set<THREE.Texture>();
-    const disposedMats = new Set<THREE.Material>();
-    const disposedGeos = new Set<THREE.BufferGeometry>();
-
-    THREE.Texture.prototype.dispose = function () {
-      disposedTexs.add(this);
-      return prevTexDispose.call(this);
-    };
-    THREE.Material.prototype.dispose = function () {
-      disposedMats.add(this);
-      return prevMatDispose.call(this);
-    };
-    THREE.BufferGeometry.prototype.dispose = function () {
-      disposedGeos.add(this);
-      return prevGeoDispose.call(this);
-    };
-
-    try {
-      const makeTex = (userData: Record<string, unknown> = {}) => {
-        const tex = new THREE.DataTexture(new Uint8Array([200, 180, 160, 255]), 1, 1, THREE.RGBAFormat);
-        tex.userData = userData;
-        tex.needsUpdate = true;
-        return tex;
-      };
-
-      const ownedMap = makeTex();
-      const ownedNormal = makeTex();
-      const sharedTex = makeTex({ shared: true });
-      const cachedTex = makeTex({ cached: true });
-      const persistentTex = makeTex({ isPersistent: true });
-      const rtTex = makeTex();
-      rtTex.isRenderTargetTexture = true;
-
-      const shaderTex = makeTex();
-      const shaderArrTex = makeTex();
-      const shaderSharedTex = makeTex({ cached: true });
-
-      const stdMat = new THREE.MeshStandardMaterial({ map: ownedMap, normalMap: ownedNormal, envMap: sharedTex });
-      const sharedCarrierMat = new THREE.MeshStandardMaterial({ map: cachedTex, alphaMap: persistentTex, lightMap: rtTex });
-      const shaderMat = new THREE.ShaderMaterial({
-        uniforms: {
-          uMain: { value: shaderTex },
-          uList: { value: [shaderArrTex, shaderSharedTex] },
-        },
-      });
-
-      const geoA = new THREE.BoxGeometry(1, 1, 1);
-      const geoB = new THREE.BoxGeometry(1, 1, 1);
-      const geoC = new THREE.BoxGeometry(1, 1, 1);
-
-      const light = new THREE.DirectionalLight(0xffffff, 1);
-      const shadowMap = new THREE.WebGLRenderTarget(16, 16, { depthTexture: new THREE.DepthTexture(16, 16) });
-      const shadowPass = new THREE.WebGLRenderTarget(16, 16, { depthTexture: new THREE.DepthTexture(16, 16) });
-      let shadowMapDisposed = 0;
-      let shadowPassDisposed = 0;
-      shadowMap.addEventListener("dispose", () => {
-        shadowMapDisposed += 1;
-      });
-      shadowPass.addEventListener("dispose", () => {
-        shadowPassDisposed += 1;
-      });
-      light.shadow.map = shadowMap;
-      light.shadow.mapPass = shadowPass;
-
-      const scene = new THREE.Scene();
-      scene.add(
-        new THREE.Mesh(geoA, stdMat),
-        new THREE.Mesh(geoB, sharedCarrierMat),
-        new THREE.Mesh(geoC, shaderMat),
-        light,
-      );
-
-      disposeSceneResources(scene);
-
-      expect(disposedGeos.has(geoA)).toBe(true);
-      expect(disposedGeos.has(geoB)).toBe(true);
-      expect(disposedGeos.has(geoC)).toBe(true);
-      expect(disposedMats.has(stdMat)).toBe(true);
-      expect(disposedMats.has(sharedCarrierMat)).toBe(true);
-      expect(disposedMats.has(shaderMat)).toBe(true);
-
-      expect(disposedTexs.has(ownedMap)).toBe(true);
-      expect(disposedTexs.has(ownedNormal)).toBe(true);
-      expect(disposedTexs.has(shaderTex)).toBe(true);
-      expect(disposedTexs.has(shaderArrTex)).toBe(true);
-      expect(shadowMapDisposed).toBeGreaterThanOrEqual(1);
-      expect(shadowPassDisposed).toBeGreaterThanOrEqual(1);
-      expect(disposedTexs.has(shadowMap.depthTexture!)).toBe(true);
-      expect(disposedTexs.has(shadowPass.depthTexture!)).toBe(true);
-
-      expect(disposedTexs.has(sharedTex)).toBe(false);
-      expect(disposedTexs.has(cachedTex)).toBe(false);
-      expect(disposedTexs.has(persistentTex)).toBe(false);
-      expect(disposedTexs.has(rtTex)).toBe(false);
-      expect(disposedTexs.has(shaderSharedTex)).toBe(false);
-
-      sharedTex.dispose();
-      cachedTex.dispose();
-      persistentTex.dispose();
-      rtTex.dispose();
-      shaderSharedTex.dispose();
-    } finally {
-      THREE.Texture.prototype.dispose = prevTexDispose;
-      THREE.Material.prototype.dispose = prevMatDispose;
-      THREE.BufferGeometry.prototype.dispose = prevGeoDispose;
-    }
   });
 });

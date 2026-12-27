@@ -1,5 +1,4 @@
 import { cameraAt, type FocusTargetSpec } from "film-stage/camera";
-import { easeOf } from "film-stage/camera-meta";
 import { EDIT } from "film/edit";
 
 import {
@@ -30,12 +29,6 @@ interface SceneKey {
   [k: string]: unknown;
 }
 
-interface PlacedEntry {
-  keys?: { t: number; at?: number[]; ease?: unknown; cut?: boolean }[];
-}
-
-const smoothstep = (x: number) => x * x * (3 - 2 * x);
-
 const num3 = (v: unknown, fallback: Vec3 = [0, 0, 0]): Vec3 =>
   Array.isArray(v) && v.length >= 3 ? [+v[0], +v[1], +v[2]] : fallback;
 
@@ -44,32 +37,6 @@ const editRecord = () => EDIT as Record<string, unknown>;
 const getCamKeys = (): readonly SceneKey[] => {
   const raw = editRecord().cam;
   return Array.isArray(raw) ? (raw as SceneKey[]) : [];
-};
-
-const getPlaced = (): Record<string, PlacedEntry> => {
-  const key = S.tools?.placed?.key ?? "placed";
-  const raw = editRecord()[key] ?? editRecord().placed;
-  return raw && typeof raw === "object" ? (raw as Record<string, PlacedEntry>) : {};
-};
-
-const interpolatePlaced = (
-  keys: readonly { t: number; at?: number[]; ease?: unknown; cut?: boolean }[],
-  t: number,
-): Vec3 => {
-  if (!keys.length) return [0, 0, 0];
-  if (t <= keys[0].t) return num3(keys[0].at);
-  let i = 0;
-  while (i < keys.length - 1 && t >= keys[i + 1].t) i++;
-  if (i >= keys.length - 1) return num3(keys[i].at);
-  const a = keys[i];
-  const b = keys[i + 1];
-  if (b.cut) return num3(a.at);
-  const dt = b.t - a.t;
-  const x = dt <= 1e-9 ? 0 : Math.max(0, Math.min(1, (t - a.t) / dt));
-  const u = b.ease === undefined ? smoothstep(x) : easeOf(b.ease as never)(x);
-  const p0 = num3(a.at);
-  const p1 = num3(b.at);
-  return [p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u, p0[2] + (p1[2] - p0[2]) * u];
 };
 
 const inlinePoint = (obj: Record<string, unknown>): unknown[] | undefined => {
@@ -85,25 +52,14 @@ const needsScenePoint = (point: unknown) =>
   !Array.isArray(point) &&
   !inlinePoint(point as Record<string, unknown>);
 
-const extractPoint = (val: unknown, sourceTime: number): Vec3 => {
+const extractPoint = (val: unknown): Vec3 => {
   if (Array.isArray(val)) return num3(val);
   if (val && typeof val === "object") {
     const obj = val as Record<string, unknown>;
     const point = inlinePoint(obj);
     if (point) return num3(point);
-    const target = obj.target ?? obj.object;
-    if (typeof target === "string" && target) {
-      const placed = getPlaced()[target];
-      const base = placed?.keys?.length
-        ? interpolatePlaced(placed.keys, sourceTime)
-        : ([0, 0, 0] as Vec3);
-      const off = Array.isArray(obj.off)
-        ? num3(obj.off)
-        : Array.isArray(obj.offset)
-          ? num3(obj.offset)
-          : [0, 0, 0];
-      return [base[0] + off[0], base[1] + off[1], base[2] + off[2]];
-    }
+    if (typeof (obj.target ?? obj.object) === "string")
+      return Array.isArray(obj.off) ? num3(obj.off) : num3(obj.offset);
   }
   return [0, 0, 0];
 };
@@ -117,17 +73,11 @@ export const pictureTimeAt = (filmTime: number): number => {
   }
 };
 
-const placedKeys = (name: string) => getPlaced()[name]?.keys;
-
 export const sceneTargetAt = (
   name: string,
-  filmTime: number,
+  _t: number,
   opts?: { offline?: boolean },
-): Vec3 | null => {
-  const keys = placedKeys(name);
-  if (keys?.length) return interpolatePlaced(keys, pictureTimeAt(filmTime));
-  return opts?.offline ? null : sceneSpatialPosition(S.tools, name);
-};
+): Vec3 | null => (opts?.offline ? null : sceneSpatialPosition(S.tools, name));
 
 export interface SceneTargetSpan {
   name?: string;
@@ -154,7 +104,7 @@ export async function prepareSceneTargets(
       (shot) => shot.cameraClock === "output" || Object.keys(shot.camera ?? {}).length > 0,
     );
   for (const { name, from, to, fallback } of spans) {
-    const runtime = name && !placedKeys(name)?.length ? name : undefined;
+    const runtime = name;
     if (!runtime && !cameraInScene) continue;
     if (runtime && !fallback) required.add(runtime);
     for (let frame = Math.floor(from * FPS); frame <= Math.ceil(to * FPS); frame++) {
@@ -269,8 +219,8 @@ export const sceneCameraPoseAt = (filmTime: number, opts?: { offline?: boolean }
       ? camKeys
       : camKeys.map((k) => ({
           ...k,
-          p: extractPoint(k.p, k.t),
-          l: extractPoint(k.l, k.t),
+          p: extractPoint(k.p),
+          l: extractPoint(k.l),
         }));
     const aspect = get().ratio === "9:16" ? 9 / 16 : 16 / 9;
     const c = cameraAt(t, resolved, { aspect });
@@ -284,9 +234,4 @@ export const sceneCameraPoseAt = (filmTime: number, opts?: { offline?: boolean }
   return { p: [0, 1.6, 5], l: [0, 1.6, 0], roll: 0 };
 };
 
-export const availableSpatialTargets = (): string[] => [
-  ...new Set([
-    ...Object.entries(getPlaced()).flatMap(([name, entry]) => (entry?.keys?.length ? [name] : [])),
-    ...sceneSpatialNames(S.tools),
-  ]),
-];
+export const availableSpatialTargets = (): string[] => [...new Set(sceneSpatialNames(S.tools))];

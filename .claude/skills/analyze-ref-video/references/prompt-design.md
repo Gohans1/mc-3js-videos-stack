@@ -68,11 +68,11 @@ Three critics audited `861` shot rows (`801` non-opening boundaries) across 60 Z
 | `Continuous [NO CUT]` camera moves | `60/60` (`540/801` boundaries = `67.4%`) | Already covered by `film-stage/camera` |
 | Brand logos / watermarks to replace | `59/60` (`98.3%`) | Mandatory capture locked in `analyze-ref-video.md` |
 | Motion blur (translational / turn / object-only) | `49/60` (`81.7%`) trans, `45/60` (`75.0%`) turn, `31/60` (`51.7%`) obj | Shipped per-shot `shutter.samples` (`1–64`, commit `3fc274a1`) |
-| Whole-mesh emissive highlight pulse | `47–52/60` (`78%–87%`) | Shipped pure TS `film-stage/highlight` without touching `onBeforeCompile` (`f10ce851`, `1e2cad00`); rejected Fresnel shader (breaks on cubes & collides with `player.ts`) |
+| Whole-mesh emissive highlight pulse | `47–52/60` (`78%–87%`) | Shipped pure TS `film-stage/highlight` without touching `onBeforeCompile` (`f10ce851`, `1e2cad00`); rejected Fresnel shader (breaks on cubes) |
 | 3D Y-axis `cardFlip` transition | `18/60` (`30.0%`, 25 uses, #2 transition) | Shipped built-in GLSL `cardFlip` in `transitions-meta.ts` (`72ad0030`) |
 | Vertical `pushUp` (+ blur) transition | `12/60` (`20.0%`, 14 uses, #3 transition) | Shipped built-in GLSL `pushUp` in `transitions-meta.ts` (`72ad0030`) |
-| Architectural & shell cutaways | `36–46/60` (`60%–77%`) | Enabled `renderer.localClippingEnabled = true` in `templates/film/src/scene.ts` + alpha/clipping recipe in `film.md` (rejected heavy cutaway framework) |
-| Diegetic screens (phones, LCDs, TVs) | `18/60` (`30.0%`) | Documented `CanvasTexture` + `openfilm.json` recipe in `film.md` (kept `mc-assets/screen` scoped to `gohans:computer*`) |
+| Architectural & shell cutaways | `36–46/60` (`60%–77%`) | Enabled `renderer.localClippingEnabled = true` (now in `createFilmRenderer`) + alpha/clipping recipe in `film.md` (rejected heavy cutaway framework) |
+| Diegetic screens (phones, LCDs, TVs) | `18/60` (`30.0%`) | Documented `CanvasTexture` + `openfilm.json` recipe in `film.md` |
 | `Hidden Cut` & `Hard Cut` | `Hidden Cut` `27/60` (`8.2%`); `Hard Cut` `16/60` (`2.9%`) | Already supported |
 | PiP, VHS, split-screen, dip-to-white hold | PiP `8/60` (`13.3%`), VHS `5–9/60`, split `2/60` (`3.3%`), dip `2/60` | Rejected custom engine wrappers to stay lean |
 

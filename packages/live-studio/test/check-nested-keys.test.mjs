@@ -97,31 +97,14 @@ test("check.mjs warns when a keyFile contains an object array hiding nested time
   );
 });
 
-test("check.mjs skips placed keyFile and reports root-level nested arrays cleanly", (t) => {
-  const dir = makeFilm([{ id: "hero", moves: [{ t: 0 }] }], {
-    "src/timeline/placed.json": "placed",
-  });
+test("check.mjs reports root-level nested arrays cleanly", (t) => {
+  const dir = makeFilm([{ id: "hero", moves: [{ t: 0 }] }]);
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(
-    join(dir, "src/timeline/placed.json"),
-    JSON.stringify({
-      chair: {
-        what: "block:gohans:computer_beige",
-        keys: [{ t: 0, at: [0, 0, 0] }],
-        extra: [{ id: "part", moves: [{ t: 1 }] }],
-      },
-    }),
-  );
-
   const res = runCheck(dir, ["--json"]);
   assert.equal(res.status, 0, res.stderr);
   const parsed = JSON.parse(res.stdout);
   assert.ok(
     parsed.warnings.some((w) => w.includes("src/timeline/cast.json (root array)")),
     JSON.stringify(parsed.warnings),
-  );
-  assert.equal(
-    parsed.warnings.some((w) => w.includes("placed.json") && w.includes("keyRows()")),
-    false,
   );
 });

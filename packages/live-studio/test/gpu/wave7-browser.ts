@@ -140,7 +140,6 @@ Object.assign(window, {
       applyEdit() {},
     });
     (EDIT as Record<string, unknown>).cam = [];
-    (EDIT as Record<string, unknown>).placed = {};
 
     const watchEvents: boolean[] = [];
     const offWatch = S.watch("clipExporting", () => {
