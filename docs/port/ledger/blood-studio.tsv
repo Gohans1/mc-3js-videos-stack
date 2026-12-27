@@ -127,23 +127,23 @@ packages/blood-studio/sound/samples/tone.wav	data	done
 packages/blood-studio/sound/sound.blood	blood	done	
 packages/blood-studio/tools/animals.test.ts	ts-host	done	tests animals.ts on small TypeScript modules
 packages/blood-studio/tools/animals.ts	ts-host	done	imports the TypeScript modules of films and packages to read the animals they declare
-packages/blood-studio/tools/export.test.ts	ts-host	done	tests what export.ts lists; leave out the Minecraft cases
-packages/blood-studio/tools/export.ts	ts-host	done	reads tables that exist only as TypeScript (sky, people, faces, film-stage), and the voice takes from the WAL database Live Studio keeps open; leave out the minecraft() items and the toon-face group
-packages/blood-studio/tools/pictures/plan.ts	ts-host	done	asks the viewer's own KINDS which items it can show, by import; leave out the minecraft, mob and toon-face recipes
+packages/blood-studio/tools/export.test.ts	ts-host	done	tests what export.ts lists; the Minecraft removal takes out the Minecraft cases
+packages/blood-studio/tools/export.ts	ts-host	done	reads tables that exist only as TypeScript (sky, people, faces, film-stage), and the voice takes from the WAL database Live Studio keeps open; the Minecraft removal takes out the minecraft() items and the toon-face group
+packages/blood-studio/tools/pictures/plan.ts	ts-host	done	asks the viewer's own KINDS which items it can show, by import; the Minecraft removal takes out the minecraft, mob and toon-face recipes
 packages/blood-studio/tools/pictures/run.ts	ts-host	done	draws the plan of plan.ts with sharp and the three.js page; Blood Studio starts it
 packages/blood-studio/tools/pictures/sound.ts	ts-host	done	sound waves as SVG for sharp, in the process of run.ts
 packages/blood-studio/tools/pictures/stage/code.ts	picture	done	
-packages/blood-studio/tools/pictures/stage/page.ts	ts-host	done	defines window.draw in the drawing page, which calls the three.js stages by recipe; leave out the minecraft, mob and toon-face cases
+packages/blood-studio/tools/pictures/stage/page.ts	ts-host	done	defines window.draw in the drawing page, which calls the three.js stages by recipe; the Minecraft removal takes out the minecraft, mob and toon-face cases
 packages/blood-studio/tools/pictures/stage/preset.ts	ts-host	done	Blood Studio's own preview scene, changed on purpose for its look: draws each preset with three.js scenes, materials and passes
-packages/blood-studio/tools/pictures/stage/recipe.ts	ts-host	done	chooses the three.js stage for an item, by import; leave out the minecraft, mob and toon-face recipes
-packages/blood-studio/tools/pictures/stage/request.ts	ts-host	done	the types plan.ts and the drawing page share; leave out the minecraft, mob and toon-face recipes
-packages/blood-studio/tools/pictures/stage/server.ts	ts-host	done	serves the drawing page and bundles it with Bun's own bundler; leave out the Minecraft archives
+packages/blood-studio/tools/pictures/stage/recipe.ts	ts-host	done	chooses the three.js stage for an item, by import; the Minecraft removal takes out the minecraft, mob and toon-face recipes
+packages/blood-studio/tools/pictures/stage/request.ts	ts-host	done	the types plan.ts and the drawing page share; the Minecraft removal takes out the minecraft, mob and toon-face recipes
+packages/blood-studio/tools/pictures/stage/server.ts	ts-host	done	serves the drawing page and bundles it with Bun's own bundler; the Minecraft removal takes out the Minecraft archives
 packages/blood-studio/tools/pictures/stage/settle.ts	ts-host	done	settled works on live three.js DefaultLoadingManager
 packages/blood-studio/tools/pictures/stage/stage.ts	ts-host	done	opens the drawing page in Chrome for run.ts and hands the pixels to sharp; no three.js here
 packages/blood-studio/tools/pictures/stage/view.ts	ts-host	done	opens createViewer of the three.js viewer inside the drawing page
 packages/blood-studio/tools/pictures/still.ts	ts-host	done	shrinks pictures with sharp; other shrinking would redraw every tile there is
 packages/blood-studio/tools/pictures/store.ts	ts-host	done	writes the WebP files with sharp and their index
-packages/blood-studio/tools/pictures/tile.ts	ts-host	done	the plain card as SVG for sharp; leave out the Minecraft colour
+packages/blood-studio/tools/pictures/tile.ts	ts-host	done	the plain card as SVG for sharp; the Minecraft removal takes out the Minecraft colour
 packages/blood-studio/tools/pictures/turn.ts	ts-host	done	lets one run.ts draw at a time, inside it
 packages/blood-studio/tools/presets.test.ts	ts-host	done	tests presets.ts on a small TypeScript module
 packages/blood-studio/tools/presets.ts	ts-host	done	imports each module of film-stage to read its preset tables
@@ -183,7 +183,7 @@ packages/blood-studio/viewer/src/surroundings.ts	ts-host	done	sky, sun and fligh
 packages/blood-studio/viewer/src/toolbar.ts	ts-host	done	createToolbar: called in the page by blood-viewer.ts, on its document
 packages/blood-studio/viewer/src/transport.ts	ts-host	done	createTransport: called in the page by blood-viewer.ts, on its document
 packages/blood-studio/viewer/test/follower.test.ts	ts-host	done	tests Follower of blood-studio/viewer/src/follower.ts, by import
-packages/blood-studio/viewer/test/logic.test.ts	ts-host	done	tests Clock of blood-studio/viewer/src/clock.ts; fetchBytes, fileUrl of blood-studio/viewer/src/files.ts; fitDistance of blood-studio/viewer/src/framing.ts and 2 more modules, by import; leave out the Minecraft case
+packages/blood-studio/viewer/test/logic.test.ts	ts-host	done	tests Clock of blood-studio/viewer/src/clock.ts; fetchBytes, fileUrl of blood-studio/viewer/src/files.ts; fitDistance of blood-studio/viewer/src/framing.ts and 2 more modules, by import; the Minecraft removal takes out the Minecraft case
 packages/blood-studio/viewer/test/look.test.ts	ts-host	done	tests LOOK of viewer/src/look.ts against app/flexoki.blood
 packages/blood-studio/viewer/test/page.test.ts	ts-host	done	tests what web/index.html and the viewer's imports load, by reading them
 packages/blood-studio/viewer/test/session.test.ts	ts-host	done	tests createSession, Kind, Surfaces and 2 more of blood-studio/viewer/src/session.ts; the Blood half gets the same cases

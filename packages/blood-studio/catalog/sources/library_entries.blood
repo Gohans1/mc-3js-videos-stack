@@ -101,15 +101,15 @@ test "a prop says what it is only when its catalog has words for it" {
 
 test "a look, a beat and a prop come from the same file find reads" {
     provide { std.sys.MemFs } {
-        std.sys.Fs.make_dir_all("repo/blood/lib/entries")?
-        std.sys.Fs.make_dir_all("repo/packages/film-props/src/desk")?
-        std.sys.write_text("repo/packages/film-props/src/desk/lamp.ts", "export function createDeskLamp(a) {}\n")?
-        std.sys.write_text("repo/blood/lib/entries/presets.json", """
+        std.sys.Fs.make_dir_all("C:/repo/blood/lib/entries")?
+        std.sys.Fs.make_dir_all("C:/repo/packages/film-props/src/desk")?
+        std.sys.write_text("C:/repo/packages/film-props/src/desk/lamp.ts", "export function createDeskLamp(a) {}\n")?
+        std.sys.write_text("C:/repo/blood/lib/entries/presets.json", """
             {"entries":[{"kind":"anim-in","id":"zoom","cat":"Basic","title":"Zoom","about":"grows","src":"film-stage/animate-meta.ts"},
             {"kind":"beat","id":"beat/wave","cat":"greet","title":"Wave","data":{"description":"Waves","mood":"","category":"greet","tags":["hand"]}}],
             "props":[{"kind":"prop","id":"film-props:set-office","cat":"sets","title":"Office","about":"set (office) via createOffice from x","data":{"subpath":"sets/office","factory":"createOffice"}}]}
             """)?
-        let roots = catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        let roots = catalog.Roots { repo: "C:/repo", local: "C:/repo/vault", external: "C:/external" }
         let looks = read_entries(roots, LOOKS)
         assert looks.records.len() == 1 && looks.records[0].uid == "in:zoom" && looks.records[0].path == "Look & FX/Animations"
         let beats = read_entries(roots, BEATS)
@@ -117,7 +117,7 @@ test "a look, a beat and a prop come from the same file find reads" {
         let props = read_entries(roots, FILM_PROPS)
         assert props.records.len() == 2 && props.records[0].about == "office" && props.records[0].preview.loader == "film-prop"
         assert props.records[1].uid == "film-props:desk/lamp:desk-lamp" && props.records[1].preview.loader == "prop"
-        for path in ["repo/packages/film-props/src", "repo/packages/film-props/src/desk", "repo/packages/film-props/src/desk/lamp.ts"] {
+        for path in ["C:/repo/packages/film-props/src", "C:/repo/packages/film-props/src/desk", "C:/repo/packages/film-props/src/desk/lamp.ts"] {
             assert props.stamps.any({ s => s.path == path && s.found })
         }
     }
