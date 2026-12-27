@@ -1,1 +1,9 @@
-[]
+[
+  { "id": "film-stage/vdb/smoke", "control": "missing-small-object", "reason": "smoke is a smooth cloud with no small object to remove" },
+  { "id": "film-stage/vdb/smoke", "control": "local-blur", "reason": "smoke has no fine texture for a local blur to change" },
+  { "id": "film-stage/sky/dome/daylight", "control": "missing-small-object", "reason": "a sky dome has no small object to remove" },
+  { "id": "film-stage/sky/dome/daylight", "control": "local-blur", "reason": "a smooth sky gradient has nothing for a local blur to change" },
+  { "id": "film-stage/sky/dome/daylight", "control": "lost-rows", "reason": "removed rows of a smooth sky gradient match their neighbours" },
+  { "id": "film-worlds/savanna-highway/part/dust-puff", "control": "missing-small-object", "reason": "a dust puff has no small object to remove" },
+  { "id": "film-worlds/savanna-highway/part/dust-puff", "control": "local-blur", "reason": "a dust puff has no fine texture for a local blur to change" }
+]

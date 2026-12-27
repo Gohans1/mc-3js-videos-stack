@@ -136,7 +136,9 @@ export const scenes: Scene[] = [
     eye.lookAt(0, 0, 0);
     const solarDepthTexture = sunDepth(things, eye, 160);
     const solarMatrix = new THREE.Matrix4().multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse);
-    const pipeline = await createPostPipeline(renderer, scene, camera, { width, height, profile: "photoreal", volumetricFog: { intensity: 1.4, density: 0.3, noiseStrength: 0, steps: 48, maxDistance: 14, sunDir: sun.position.clone().normalize().toArray(), solarDepthTexture, solarMatrix } });
+    // The solar fields belong to VolumetricFogPassOptions; PostConfigOptions names only VolumetricFogConfig, so pass a variable.
+    const fog = { intensity: 1.4, density: 0.3, noiseStrength: 0, steps: 48, maxDistance: 14, sunDir: sun.position.clone().normalize().toArray(), solarDepthTexture, solarMatrix };
+    const pipeline = await createPostPipeline(renderer, scene, camera, { width, height, profile: "photoreal", volumetricFog: fog });
     return () => pipeline.render(camera);
   }),
   area("film-stage", "dof")("cinema-bokeh", ["CinemaBokehEffect"], async (stage) => {

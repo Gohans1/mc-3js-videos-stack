@@ -59,7 +59,7 @@ export function present(renderer: StageRenderer): HTMLCanvasElement {
 /** Resolves when the GPU has drawn `picture`, by whichever renderer: some scenes bring their own. Throws the GPU
  * errors that the stage's renderer met. */
 export async function finished(renderer: StageRenderer, picture: HTMLCanvasElement): Promise<void> {
-  const own = picture === renderer.domElement ? undefined : picture.getContext("webgpu")?.getConfiguration()?.device;
+  const own = picture === renderer.domElement ? undefined : (picture.getContext("webgpu") as GPUCanvasContext | null)?.getConfiguration()?.device;
   await own?.queue.onSubmittedWorkDone();
   await renderer.settled();
 }

@@ -1,7 +1,7 @@
 namespace golden
 
 test "a scene is a gap only when every missing file is listed" {
-    let gaps = [Gap { reason: "needs a login", files: ["worlds/a/cars/"] }, Gap { reason: "film-made", files: ["worlds/a/sign.jpg"] }]
+    let gaps: Vec<Gap> = [Gap { reason: "needs a login", files: ["worlds/a/cars/"] }, Gap { reason: "film-made", files: ["worlds/a/sign.jpg"] }]
     assert gap_of(["worlds/a/sign.jpg", "worlds/a/cars/van.glb"], gaps) == "film-made"
     assert gap_of(["worlds/a/cars/van.glb", "worlds/a/floor.jpg"], gaps) == ""
     assert gap_of([], gaps) == ""

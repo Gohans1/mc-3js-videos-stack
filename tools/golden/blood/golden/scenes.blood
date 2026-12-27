@@ -47,7 +47,7 @@ pub fn build_page(places: Places, side: str, list: bool) -> str
     ask_leave()?
     let out = "${places.work()}/${if list { "list" } else { "page" }}/$side"
     let cmd = std.sys.command("bun")
-    for arg in ["page/build.ts", "--root", places.root_of(side), "--side", side, "--out", out] { cmd.args.push(arg.clone()) }
+    for arg in ["page/build.ts", "--root", places.root_of(side), "--side", side.clone(), "--out", out.clone()] { cmd.args.push(arg.clone()) }
     if list { cmd.args.push("--list") }
     std.sys.in_dir(mut cmd, places.golden())
     try {

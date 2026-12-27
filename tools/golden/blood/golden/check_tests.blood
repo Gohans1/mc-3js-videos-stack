@@ -55,7 +55,7 @@ test "an export whose scenes all failed is a gap, one never captured is not" {
 test "an export the port dropped needs a reason" {
     let exports = Exports { exports: [], data: [], unknown: [], gone: ["p/a#old", "p/b#one", "p/b#two"] }
     assert coverage(exports, [], [], [], drew("")).gaps.len() == 3
-    let removals = [Removal { reason: "the renderer does it", exports: ["p/a#old", "p/b#*"], scenes: ["p/b/"] }]
+    let removals: Vec<Removal> = [Removal { reason: "the renderer does it", exports: ["p/a#old", "p/b#*"], scenes: ["p/b/"] }]
     let result = coverage(exports, [], removals, [], drew(""))
     assert result.gaps.is_empty()
     assert result.removed == 3
@@ -64,6 +64,6 @@ test "an export the port dropped needs a reason" {
 }
 
 test "a removal of something still there is stale" {
-    let removals = [Removal { reason: "gone", exports: ["p/a#old"], scenes: [] }]
+    let removals: Vec<Removal> = [Removal { reason: "gone", exports: ["p/a#old"], scenes: [] }]
     assert coverage(found([]), [], removals, [], drew("")).gaps == ["removed.json: the port still exports p/a#old"]
 }

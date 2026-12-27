@@ -116,7 +116,7 @@ async function shown(stage: Stage, id: string, object: THREE.Object3D, { times, 
 }
 
 const alone = ({ scene: world, load, moving }: World, id: string): Scene => {
-  const moves = moving.find(([parts]) => parts.test(id))?.[1] ?? {};
+  const moves: Moves = moving.find(([parts]) => parts.test(id))?.[1] ?? { times: [] };
   return world(`part/${id}`, ["loadPart", "PARTS"], async (stage) => shown(stage, id, await (await load()).loadPart(stage.renderer as never, id), moves), moves.times);
 };
 

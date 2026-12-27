@@ -45,6 +45,8 @@ pub fn read_text(path: str) -> str needs { std.sys.Fs } fails { Stop } {
 
 /// Writes whole files only, so a stopped run never leaves half of one.
 pub fn write_whole(path: str, bytes: Vec<u8>) needs { std.sys.Fs } fails { Stop } {
+    // Windows rename refuses a path with backslashes here; forward slashes work everywhere.
+    let path = path.replace("\\", "/")
     let half = "$path.part"
     try {
         std.sys.Fs.make_dir_all(std.path.parent(path)?)?

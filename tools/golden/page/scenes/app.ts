@@ -215,13 +215,16 @@ export const scenes: Scene[] = [
     const { width, height } = stage;
     const made = chart(width, height, { from: 0, to: 6, top: 1, title: "seen", unit: "" });
     const { canvas, g, X, Y } = made;
+    if (!g) throw new Error("chart has no 2d context");
     for (let i = 0; i < 60; i++) {
       const level = 0.5 + 0.45 * Math.sin(i / 7);
       g.fillStyle = hue(level);
       g.fillRect(X(i / 10), Y(level), X(0.08) - X(0), Y(0) - Y(level));
     }
+    // target.ts is @ts-nocheck, so its default `dash = []` is typed never[].
+    const dash = [6, 4] as never[];
     mark(made, 2, "#ffcc33", "cut", 0);
-    mark(made, 4.2, "#66ddff", "hit", 1, [6, 4]);
+    mark(made, 4.2, "#66ddff", "hit", 1, dash);
     return () => canvas;
   }),
 

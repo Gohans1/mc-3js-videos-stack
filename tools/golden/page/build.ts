@@ -19,6 +19,11 @@ const out = resolve(values.out);
 
 const DECODERS = ["basis/basis_transcoder.js", "basis/basis_transcoder.wasm", "draco/gltf/draco_decoder.wasm", "draco/gltf/draco_wasm_wrapper.js", "draco/gltf/draco_decoder.js"];
 const slashed = (path: string) => path.replaceAll("\\", "/");
+/** Bun's metafile names a file on another drive as ../../../E:/..., which resolve() would put under C:. */
+const native = (path: string) => {
+  const other = /^(?:\.\.\/)*\/?([A-Za-z]:\/)/.exec(path);
+  return other ? other[1]! + path.slice(other[0].length) : path;
+};
 
 function withExtension(base: string): string {
   const found = [base, `${base}.ts`, `${base}.tsx`, `${base}.mjs`, `${base}/index.ts`].find((path) => /\.\w+$/.test(path) && existsSync(path));
@@ -160,16 +165,17 @@ function codeHash(inputs: Bun.BuildMetafile["inputs"], from: string[], hashes: M
   const next = [...from];
   for (let at = next.pop(); at; at = next.pop()) {
     if (reached.has(at)) continue;
-    const input = inputs[at];
-    if (!input) throw new Error(`the bundler lists no input ${at}`);
     reached.add(at);
+    // The bundler lists some imported files (three-mesh-bvh's shader) in imports but not as inputs; their own bytes count.
+    const input = inputs[at];
+    if (!input) continue;
     for (const { path, entryPoint, external } of input.imports) {
       if (entryPoint) next.push(entryPoint);
       else if (!external) next.push(path);
     }
   }
   const all = [...reached].map((path) => {
-    const known = hashes.get(path) ?? hashOf(codeOf(resolve(path.replace(/^raw:/, ""))));
+    const known = hashes.get(path) ?? hashOf(codeOf(path));
     hashes.set(path, known);
     return known;
   });
@@ -194,10 +200,12 @@ await bundleAll({ entrypoints: [join(here, "scenes/index.ts")], outdir: listing,
 const { metafile } = await bundle({ entrypoints: [join(here, "main.ts")], target: "browser", metafile: true });
 if (!metafile) throw new Error("this Bun writes no metafile; 1.4 or later is needed");
 
-const inputs = Object.fromEntries(Object.entries(metafile.inputs).map(([path, input]) => [slashed(path), { ...input, imports: input.imports.map((one) => ({ ...one, path: slashed(one.path), entryPoint: one.entryPoint && slashed(one.entryPoint) })) }]));
+/** One name for a file, whether the bundler wrote it relative to the working folder or from another drive. */
+const canon = (path: string) => slashed(resolve(native(path.replace(/^raw:/, ""))));
+const inputs = Object.fromEntries(Object.entries(metafile.inputs).map(([path, input]) => [canon(path), { ...input, imports: input.imports.map((one) => ({ ...one, path: canon(one.path), entryPoint: one.entryPoint && canon(one.entryPoint) })) }]));
 const keyOf = (file: string) => {
-  const key = Object.keys(inputs).find((path) => slashed(resolve(path)) === slashed(file));
-  if (!key) throw new Error(`the bundler lists no input for ${file}`);
+  const key = canon(file);
+  if (!inputs[key]) throw new Error(`the bundler lists no input for ${file}`);
   return key;
 };
 const list = keyOf(join(here, "scenes/index.ts"));
