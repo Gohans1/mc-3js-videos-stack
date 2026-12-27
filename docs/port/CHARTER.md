@@ -1,6 +1,8 @@
 # Blood port: charter
 
-Every worker and reviewer reads this whole file first. The owner's words outrank it.
+Whoever works on this port reads this whole file first. The owner's words outrank it.
+
+**Owner's order, 2026-12-27 14:47 — solo mode:** one orchestrator alone owns the whole 3js project (Blood + WebGPU). No subagents, delegates, new threads or reviewers of any kind; the orchestrator does the work and checks it itself. Before each merge it reads the whole diff of the branch as a stranger, runs check, lint and tests, compares the results with the original and tries the real program; it writes briefly what it checked, the numbers, and what it could not check. Nothing is written as done before it was run. Live Studio is paused (live-studio-spec, live-render, live-server, live-ui, live-lite, live-checks, studio-films, studio-rooms): nothing is deleted, the paused work stays on its branch. Blood Studio outside the Live Studio part continues.
 
 ## Goal
 
@@ -38,7 +40,7 @@ The owner decided on 2026-12-25 not to port Minecraft. This outranks every other
 - Out: `packages/mc-actor`, `packages/mc-assets`, `packages/film-kit-demo`, `templates/film`, `scripts/mc`, Minecraft films, the cartoon face kit, and any command, test, panel, preview or search source that exists only for Minecraft.
 - Exception, decided by the owner on 2026-12-25: the Minecraft **sounds** stay. The files of `vault/mc-sound`, `setup:mc-sound`, and everything that finds, lists, plays or mixes them (sound browser with its Minecraft tab, `find`, `sound-kit`, Blood Studio's list) are in scope, are ported and keep their behaviour and licence labels.
 - Leave that code as it is: do not port, fix, test or optimise it. Its ledger disposition is `minecraft`.
-- The owner wants it deleted from this repository when the port is done. One agent, `minecraft-removal`, does that. Nobody else deletes it.
+- The owner wants it deleted from this repository when the port is done. The orchestrator does that at the end, on a branch of its own, after Blood. Nobody deletes it earlier.
 - Code that serves both keeps its realistic half and is ported without the Minecraft half. List what was left out in your report.
 - Do not use Minecraft scenes as comparison pictures. Use realistic ones.
 
@@ -78,7 +80,7 @@ Install nothing outside this repository: no programs, global packages, drivers, 
   - "Saved" appears only after the server has the text on the disk. While somebody types, it is saved every few seconds, not only at the end. A save that fails (disk full, file locked) blocks in the same way.
   - When the server is back, writing opens by itself. The native window starts a dead server again by itself.
   - One shared piece of code does this for all of them. Tests kill the server, freeze it, cut the network, fill the disk and put the phone to sleep in the middle of a sentence; a reviewer tries each by hand.
-- **Blood Studio** gets a full polish: looks, speed, animation, clarity, grouping, sizing, no visual defects. It needs three reviewers, one of whom uses the app as an ordinary person would.
+- **Blood Studio** gets a full polish: looks, speed, animation, clarity, grouping, sizing, no visual defects. The orchestrator checks it itself, including using the app as an ordinary person would.
 - **Every `better-*` skill of Jakub Krehel is applied to the whole interface of Blood Studio** (owner, 2026-12-26), Films and the "dead app" message included: `better-ui`, `better-motion`, `better-typography`, `better-colors`, `better-accessibility`, `better-layout`, `better-writing`, and `better-interface`, which joins the seven into one ranked report.
   - Read them from `E:\mc-webgpu\ref\jakub-skills\skills\<name>` (commit 2c72762d, MIT). They are a reading copy, **not installed**: the owner does not want skills installed unasked, and nothing of them goes into this repo.
   - The worker reads each `SKILL.md` and the files it points to, goes through every screen and state (empty, loading, error, dead, narrow, phone, light and dark, native window) once per skill, and fixes what fails. The report names the skill, the rule, the place, before and after; a rule left out on purpose gets one sentence saying why.
@@ -123,7 +125,7 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 - GPU work takes the shared lock in `packages/live-studio/src/gpu-lock.mjs` (or its Blood successor). Never bypass it.
 - Before a heavy command, check that 6 GB of RAM is free, else wait. Set `BLOOD_JOBS=2`. Give every long command a timeout and make it resumable.
 - The owner must be able to work on this computer. Heavy work (builds, tests, installs, unpacking or cloning, renders, captures, browsers) runs only while nobody uses it. Before every heavy command, and between the steps of a long script, run `powershell -NoProfile -ExecutionPolicy Bypass -File E:/mc-webgpu/scratch/owner/may-run.ps1`: exit 0 go; exit 1 the owner is present, so stop your own running job; exit 2 memory is low, so wait. Put heavy steps in a resumable run script that ends its whole process tree within seconds when somebody comes back, skips steps that passed on the same source, and writes a log per step; `E:/mc-webgpu/scratch/blood-core/run/run-all.ps1` with its `job.ps1` is the model. The coordinator decides who runs: one heavy job at a time on the whole computer. The queue in `E:/mc-webgpu/scratch/owner/` holds to that by itself: run every compile, test, lint, install and browser with `powershell -NoProfile -ExecutionPolicy Bypass -File E:/mc-webgpu/scratch/owner/heavy.ps1 -Dir <checkout> -Minutes <limit> -Script <file.sh>`; long run scripts take the same queue per step (`queue.ps1`). It waits its turn, asks `may-run.ps1`, runs at Idle priority with `BLOOD_JOBS=2`, and ends the process tree when somebody comes back (exit 91: commit and end your turn). Nothing heavy runs outside it. Priority Idle for the process and its children; Chrome lifts its GPU process above normal, so set that one back to Idle after the start.
-- Quiet hours, 08:15 to 18:00 every day (`C:/Users/PC/AppData/Local/ultimate-work/quiet-hours.txt`), because Jeff works here then: the queue starts nothing and ends what runs, even while the computer looks idle. No GPU, render, browser, benchmark, install, whole-repository build or search over a disk. What must run, the check or test of one package, goes through the runner all sessions share: `powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/PC/AppData/Local/ultimate-work/job.ps1 -Kind light -Minutes 5 -Dir <folder> -Run '<command>'` (it puts its own Blood 0.0.23 first in `PATH`), one waiting job per agent. At most four agents work then.
+- Quiet hours, 08:15 to 18:00 every day (`C:/Users/PC/AppData/Local/ultimate-work/quiet-hours.txt`), because Jeff works here then: the queue starts nothing and ends what runs, even while the computer looks idle. No GPU, render, browser, benchmark, install, whole-repository build or search over a disk. What must run, the check or test of one package, goes through the runner all sessions share: `powershell -NoProfile -ExecutionPolicy Bypass -File C:/Users/PC/AppData/Local/ultimate-work/job.ps1 -Kind light -Minutes 5 -Dir <folder> -Run '<command>'` (it puts its own Blood 0.0.23 first in `PATH`), one waiting job per agent. The orchestrator works alone.
 - Whole films and stills that only somebody looks at go through the shared render tool `rc`: read `C:/Users/PC/AppData/Local/render-cloud/README.md` first. It decides between this computer and a rented machine; never create one or read its key. Pictures that are compared with others (proofs, golden, speed) stay on this computer in our own queue, because fine grain differs on another graphics card. Look at `--show-files` before the first job of a film.
 - Use a named `agent-browser` session of your own and close it when done.
 - Port tests with the code. Never weaken, skip or delete an assertion to get a pass.
@@ -137,13 +139,17 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 
 Write each problem, missing feature or confusing message you hit to `docs/port/friction/<category>.md` when it happens: the command, minimal code, full output and what you did instead. The issue writer turns these into files in `blood-issues/`. By order of the owner (2026-12-27) checked faults of Blood and Bloodshot stay LOCAL in `blood-issues/` and wait for the owner's approval; nothing is posted to GitHub. Security problems are never filed in public.
 
-## Review
+## Review (solo mode, owner's order 2026-12-27 14:47)
 
-Each category has two reviewers (Blood Studio has three). They did not write the code, work separately, and do not see each other's findings. Findings use `Critical`, `Required`, `Optional`, `Nit` or `FYI`. `Critical` and `Required` are blockers.
+There are no reviewers and no subagents. Before each merge the orchestrator checks the branch itself:
 
-Each review seat has its own loop. With two blockers or fewer, that seat is finished. With three or more, the worker fixes them and a fresh reviewer takes the seat, for as many rounds as it takes. A reviewer never reviews the same category twice. A fresh reviewer first forms its own findings, and only then opens the seat's earlier findings to check that each was really fixed. A category passes when every seat is finished. Blockers that remain are still fixed before the merge.
+- Reads the whole diff of the branch as a stranger, against the frozen original.
+- Runs check, lint and tests; compares the results with the original; tries the real program (open the picture, drive the UI).
+- Checks "The finished video does not change" with `git diff master` on the picture layer, and coverage against the ledger.
+- Writes briefly what was checked, the numbers, and what could not be checked. Nothing is written as done before it was run.
+- Findings use `Critical`, `Required`, `Optional`, `Nit` or `FYI`; `Critical` and `Required` are fixed before the merge.
 
-A reviewer first checks "The finished video does not change", with `git diff master` on the picture layer. Then the reviewer runs the code, compares against the frozen original, and checks coverage against the ledger. Reading the diff is not enough.
+Reading the diff is not enough.
 
 ## Report format
 

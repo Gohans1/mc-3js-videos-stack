@@ -1,16 +1,18 @@
 # Blood port status
 
-The orchestrator updates this after every change. Child threads branch from `blood-port` and are merged into it after review. The WebGPU board is `docs/port/webgpu/STATUS.md` on the `webgpu-port` branch.
+The orchestrator updates this after every change. Branches are merged into `blood-port` after the orchestrator's own check (solo mode). The WebGPU board is `docs/port/webgpu/STATUS.md` on the `webgpu-port` branch.
+
+**2026-12-27 14:47 — solo mode (owner's order):** one orchestrator alone owns the whole 3js project (Blood + WebGPU), running Opus 5.6 medium. No subagents, delegates, new threads or reviewers. Before each merge the orchestrator reads the whole diff as a stranger, runs check, lint and tests, compares with the original, tries the real program, and writes what it checked, the numbers and what it could not check. **Live Studio is paused** (live-studio-spec, live-render, live-server, live-ui, live-lite, live-checks, studio-films, studio-rooms): nothing deleted, paused work kept on its branch. Blood Studio outside the Live Studio part continues.
 
 **2026-12-26, split in two:** the owner is sure about Blood and unsure about WebGPU, so each has its own branch and pull request; Blood comes first. See "Two separate scopes" and "The finished video does not change" in the charter. The survey notes, realism guides and picture work that were on the shared branch moved to `webgpu-port`.
 
-Limits: 15 agents at once, all opencode DeepSeek V4.1 Flash 1214 (orchestrator max, workers low), at most four in the quiet hours. RAM is the real limit: read free RAM in one step and start agents in the next, only above 4 GB.
+Limits: one orchestrator alone (Opus 5.6 medium), no subagents. RAM is the real limit: check free RAM before a heavy step, only above 4 GB.
 
 **Heavy work:** one job at a time on the whole computer, through the queue in `E:/mc-webgpu/scratch/owner/`; the rules are in the charter. Since 2026-12-26 it is first come, first served; before, a step could wait 79 minutes while others passed it. Start run scripts detached: a background command of an agent ends after two hours. Blood jobs go before WebGPU jobs. `C:/Users/PC/AppData/Local/ultimate-work/alone.txt` is kept by the owner to yield the computer to Jeff and updates itself; never edit or delete it. Heavy work always goes through the shared queue, which does the yielding; nobody runs heavy work outside the queue.
 
 **Bloodshot trial stopped (2026-12-27):** the owner dropped the comparison renders; no Bloodshot trial runs. Everyone works normally.
 
-**Order of heavy jobs:** 1 Blood 0.0.23; 2 film-physics, scripts-find as they finish; 3 blood-studio; 4 live-studio-spec (5 to 9 hours, resumable); 5 the later categories; WebGPU jobs fill every gap in which no Blood job is ready.
+**Order of heavy jobs:** Blood first, one branch at a time: camera-lab, shader-tool, scripts-assets, scripts-ops, blood-studio, the rest of scripts-find, clip-catalog, skills/docs, third-party (within the part that does not need Live Studio). WebGPU after, or in gaps when Blood waits: golden, gpu-core, light-truth, shader-skill, then the rest. Live Studio jobs are paused.
 
 ## Categories
 
@@ -22,7 +24,7 @@ Limits: 15 agents at once, all opencode DeepSeek V4.1 Flash 1214 (orchestrator m
 | scripts-find | 273537b7: `find`, `assets:semantic`, `eval:find`, `fetch:openfilm` in Blood; `find` 330 of 330 answers equal, 1,265 to 452 ms with 10,334 sounds. 39 rows wait for other categories. After 18:00: `E:/mc-webgpu/scratch/scripts-find/run/evening1.sh`, the full OpenFilm import (sound conversion was slower than the original), `cli-catalog.test.mjs`. Reviewers look closely at: old kit stars no longer taken over, a film's own `.env` no longer read | seat A 2, finished (keys in the root `.env.local` do not reach Jev, a film's own licence note is ignored; old stars are safe, 6,512 converted sounds the same size and the 1,883 hashed ones identical); both fixed at 29894cb1 with tests on 0.0.22, 0.0.23 merged in; the test for the locked index has not passed yet. Evening: clean build, ledger check, tests, 330 comparisons, the checks of the Script Desk removal (`cli-catalog` likely fails for five `earshot` commands, not ours), OpenFilm timing. Then seat B. 2026-12-27: merged blood-port fffae6f3, clean build 0.0.23 done, ledger row fixed be22efc8; check/lint/tests/parity/OpenFilm import done; seat B round 1 PASS with 2 blockers (R1 film .env, R2 eval:find --max-requests), fixed in ed71c5e9; seat B round 2 PASS 0 blockers | yes (d0a01646) |
 | script-desk | **deleted for good by the owner on 2026-12-26** (he uses Notion). Nothing of the app is kept. Its general libraries (`sqlite`, `dom`, `browser`, `js/text`, page build) are on `keep/blood-web-libs`, not built in that combination; copy what a category needs. Still on the disk until after 18:00: `E:/mc-webgpu/scratch/script-desk` and the worktree `t3-d0e8dc03-147fc7b1e61e9207`; delete both with `cmd /c rd /s /q` (they hold links, which `rd` does not follow), then `git worktree prune` | - | removed |
 | blood-studio | done at 2484b80f: 87 Blood and 45 TypeScript tests, lint 0, desktop builds; pictures in `E:/mc-webgpu/scratch/blood-studio/after`. Still owed: speed old against new (`run/run-all.ps1`, needs a calm evening), rows of `blood.ts` and `toolbar.ts`, a folder opened by address can lie outside the visible part of the sidebar, real Minecraft sounds never tried. After the merge its packages get a `studio_` prefix | round 1: seat A 3 (a star or note drops the Content ID warning, "Saved" shown for a note that was lost, wrong card after a search); seat B (looks) 3 (code shown in place of pictures, sounds named by number, the same thing in several folders); both fixed (7e4b1adc and later); Flexoki dark, the "dead app" libraries (`blood/lib/alive`, `alive_server`), loading on demand, guards and budgets (`perf/limits.ts`) are written at 1a76f3bb, finished at 41d120fe with all small tests passed on 0.0.22; `better-*` list comes with the final report. The native window gets sound of its own instead of an embedded browser. Decided: a room is a page of its own inside the app. Evening: `E:/mc-webgpu/scratch/blood-studio/run/run-all.ps1` (0.0.23, clean build, pictures, screens, dead-server trial, speed, size of a room). Check that `tailscale status` at the start holds up nothing on this PC. Then two fresh reviewers, who use `better-interface`. Seat C, an ordinary user, needs the running app: after 18:00. 2026-12-27: run-all.ps1 running (tools passed 03:16, check waiting); uncommitted work being committed; two fresh reviewers + seat C still to do | - |
-| live-studio-spec | 1f48a4da: the proof that a finished video does not change is recorded from the original: draft, 1440p and 1080p final, stills, sound mix and poster repeat exactly (frames to the encoder, sound samples, FFmpeg arguments), both deliberate faults caught; joined spans to record again. Still 5 to 9 hours: the behaviour recordings, their replay, the version without Minecraft, inventory, timings. First place tonight: `E:/mc-webgpu/scratch/live-studio-spec/run/run-all.ps1`. 2026-12-27: run-all.ps1 running; uncommitted work being committed | two reviewers after the run | - |
+| live-studio-spec | **PAUSED 2026-12-27 14:47** (owner's order: Live Studio paused). Work kept on `t3/live-studio-spec-tests` (commit 4c2f6448); background scripts stopped. | - | - |
 | issue-writer | 741dda7c: 22 drafts; the first nine are true on 0.0.23; then the second group, six new drafts, and faults of Bloodshot (`E:/mc-webgpu/bloodshot-trial/FAULTS.md`). By order of the owner (2026-12-27) all issues stay LOCAL in `blood-issues/` and wait for the owner's approval; nothing is posted to GitHub | the first 19 passed in round 3 (seat A 1, seat B 0); the six new ones and all Bloodshot drafts need one fresh reader | - |
 | scripts-assets | started 2026-12-26 20:20 on `t3/scripts-assets`, on top of `t3/scripts-find`; common brief `E:/mc-webgpu/scratch/owner/briefs/scripts-common.md`. 2026-12-27: build3.sh finished, `mc blood check` failed (1), worker fixing | two seats | - |
 | scripts-sound | started 2026-12-26 20:20 on `t3/scripts-sound`, on top of `t3/scripts-find`; common brief `E:/mc-webgpu/scratch/owner/briefs/scripts-common.md`; takes the point tracker and the camera pose fit, see `bloodshot-parts.md`. 2026-12-27: `mc blood check` passed, 17/17 package tests, paired proof same bytes/samples, 11/11 old test files pass; round 1 both seats failed (A 7 blockers incl. 1 Critical, B 6 blockers), all 13 fixed in commits up to 4a0b1f3c; round 2 seat A PASS 0 blockers; seat B round 2 could not run (DeepSeek allowance opens 18:40 UTC) | yes (b2bbc80e) |
@@ -30,24 +32,26 @@ Limits: 15 agents at once, all opencode DeepSeek V4.1 Flash 1214 (orchestrator m
 | clip-catalog | must still measure new clips after the Minecraft removal, on a realistic body from `real-actor` | - | - |
 | shader-tool | the shader skill's commands in Blood, its GLSL untouched. Started 2026-12-27 on `t3/port-shader-skill-commands`; the WGSL version (19b31674) belongs to `webgpu-port` | two seats | - |
 | camera-lab interface, server and tools | what is not picture. Started 2026-12-27 on `t3/port-camera-lab-interface` | two seats | - |
-| studio-films (Live Studio Lite inside Blood Studio) | a category of its own, first of the Live Studio ones, once blood-studio is merged and the `lite-*` and `ui-lite-*` recordings exist (phone included): 35 files, see the charter. Steps: 1 every function of Lite in Blood Studio with one film, web and phone; 2 every film of a folder; 3 the native window; 4 Tailscale and several devices | two seats, one of them on a phone-sized screen and over Tailscale | - |
-| studio-rooms (the full Live Studio inside Blood Studio) | after studio-films. Order: 1 editor without stage, 2 the 3D stage in a page of its own, 3 sound, camera and text tools, one room or panel at a time; each step meets the budgets before the next begins. `packages/live-studio/perf/NOTES.md` says where the time goes today | two seats, one of them only for speed and memory | - |
-| Live Studio: render pipeline, server and CLI, checks | need live-studio-spec | - | - |
+| studio-films (Live Studio Lite inside Blood Studio) | **PAUSED 2026-12-27 14:47** (Live Studio paused). | - | - |
+| studio-rooms (the full Live Studio inside Blood Studio) | **PAUSED 2026-12-27 14:47** (Live Studio paused). | - | - |
+| Live Studio: render pipeline, server and CLI, checks | **PAUSED 2026-12-27 14:47** (Live Studio paused). | - | - |
 | skills and docs | last | - | - |
 | third-party notices | last | - | - |
 
-## Merges into `blood-port` (2026-12-27)
+## Merges into `blood-port` (solo mode, 2026-12-27)
 
-`t3/scripts-find` passed review (seat B round 2 PASS 0 blockers) and was merged at d0a01646 on 2026-12-27; `t3/scripts-sound` passed seat A round 2 (0 blockers) and was merged at b2bbc80e (seat B round 2 blocked by the DeepSeek allowance until 18:40 UTC). What each other branch still needs:
+Merged: `t3/scripts-find` (d0a01646), `t3/scripts-sound` (b2bbc80e; self-check after merge in progress).
 
-- `t3/scripts-ops` (77 ahead): `mc blood check` passed; needs remaining package tests (node_modules + real bugs), build.sh, parity, then two reviewer seats.
-- `t3/scripts-assets` (52 ahead): needs `mc blood check` pass, tests, parity, then two reviewer seats.
-- `t3/blood-studio-visual-overhaul` (54 ahead): needs `run-all.ps1` (speed, pictures, screens, dead-server, size), two fresh reviewers (`better-interface`), seat C (ordinary user).
-- `t3/live-studio-spec-tests` (25 ahead): needs `run-all.ps1` (behaviour recordings, replay, no-Minecraft, inventory, timings), then two reviewers.
-- `t3/plan-minecraft-removal` (12 ahead): plan reviews passed; tests `all.sh` done 2026-12-27 with 0 new errors; owner answered the films questions (19 films not on this machine, 0 hits for old names); stays a separate branch on top of Blood, after Blood, no push.
-- `t3/port-camera-lab-interface` (1 ahead): just started; needs commits, tests, two reviewers.
-- `t3/port-shader-skill-commands` (0 ahead): just started; needs commits, tests, two reviewers.
-- `t3/blood-windows-port-prep` (6 ahead): local `blood-issues/` drafts only; stays local, waits for the owner's approval.
+Solo order, one branch finished before the next:
+- `t3/port-camera-lab-interface` (14 ahead): check/lint/test green; heavy steps (mc.exe, sync-assets, smoke serve, bake-dances, render-thumbs, bun install + browser verify, mc ci) to run.
+- `t3/port-shader-skill-commands` (8 ahead): WIP, check4 queued.
+- `t3/scripts-assets` (23 ahead): build3 finished, `mc blood check` failed (1), needs fix + tests + parity.
+- `t3/scripts-ops` (48 ahead): `mc blood check` passed; needs remaining package tests, build.sh, parity.
+- `t3/blood-studio-visual-overhaul` (54 ahead): needs `run-all.ps1` (speed, pictures, screens, dead-server, size) and self-check with `better-interface`.
+- rest of scripts-find (38 ledger rows for other categories), clip-catalog, skills/docs, third-party (not needing Live Studio).
+- `t3/plan-minecraft-removal`: separate branch on top of Blood, done last, no push.
+- `t3/live-studio-spec-tests`: PAUSED, kept at 4c2f6448.
+- `t3/blood-windows-port-prep`: local `blood-issues/` drafts only; stays local, waits for the owner's approval.
 
 ## Before the pull request
 
