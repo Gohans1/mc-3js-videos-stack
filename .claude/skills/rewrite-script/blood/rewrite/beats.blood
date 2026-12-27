@@ -60,7 +60,7 @@ priv fn trimmed(v: std.json.Value, key: str) -> str { js.json.text(v, key).trim(
 
 /// `0.05-3.52s`.
 priv fn written_slot(time: str) -> Option<(f64, f64)> {
-    let found = re.of(r"(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)").groups(time) else { return .None }
+    let .Some(found) = re.of(r"(\d+(?:\.\d+)?)\s*[-–—]\s*(\d+(?:\.\d+)?)").groups(time) else { return .None }
     let .Some(a) = found[1] else { return .None }
     let .Some(b) = found[2] else { return .None }
     .Some((py.float(time[a.lo..a.hi]) ?? 0.0, py.float(time[b.lo..b.hi]) ?? 0.0))
@@ -149,7 +149,7 @@ pub fn span(words: Vec<Word>, phrase: str, from: u64 = 0, before: u64 = 18446744
         for last in start + std.num.max(1, n - 2) - 1..std.num.min(end, start + n + 3) {
             if heard[last] != want[n - 1] { continue }
             let hits: u64 = 0
-            for t in want { if heard[start..last + 1].any { h => h == t } { hits += 1 } }
+            for t in want { if heard[start..last + 1].any({ h => h == t }) { hits += 1 } }
             if hits >= need { return .Some((start, last)) }
         }
     }

@@ -1,0 +1,105 @@
+/// Takes made of three sines, as a voice has a tone and two above it.
+namespace takes
+
+const RATE: u32 = 24000
+
+/// `spoken` stretches of `each` seconds at `hz`, with `gap` seconds of silence between them.
+priv fn voiced(hz: f64, spoken: u64, each: f64, gap: f64) -> Take {
+    let t = Take { rate: RATE, data: [] }
+    let n = (each * 24000.0).to_u64()
+    for s in 0..spoken {
+        if s > 0 { for _ in 0..(gap * 24000.0).to_u64() { t.data.push(0.0) } }
+        let from = t.data.len()
+        for i in 0..n {
+            let turn = 2.0 * std.f64.PI * hz * i.to_f64() / 24000.0
+            t.data.push((0.35 * std.f64.sin(turn) + 0.15 * std.f64.sin(2.0 * turn) + 0.08 * std.f64.sin(3.0 * turn)).to_f32())
+        }
+        taper(mut t.data, from, from + 240, .Up)
+        taper(mut t.data, from + n - 240, from + n, .Down)
+    }
+    t
+}
+
+/// Joins what `spec` says, with what was wrong in words.
+priv fn join(s: Splice, spec: str) -> (std.json.Value, str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    files.write(s.spec, spec)?
+    try { (splice(s)?, "") } catch {
+        Fault { why } => (std.json.Value.Null, why.clone()),
+        ffmpeg.Failed { said, .. } => (std.json.Value.Null, said.clone()),
+        std.sys.IoError { path, .. } => (std.json.Value.Null, "cannot use $path"),
+    }
+}
+
+test "pitch, silences and an outlier are found" {
+    let a = voiced(148.0, 2, 0.8, 0.25)
+    let .Some(p) = pitch(a.data, RATE) else { assert false; return }
+    assert (p.hz - 148.0).abs() < 3.0 && p.range < 0.5
+    let quiet = troughs(a, 160.0, -42.0)
+    assert quiet.len() == 1 && (quiet[0].middle - 0.925).abs() < 0.03
+    assert pitch([0.0; 24000], RATE).is_none() && pitch([0.1], RATE).is_none()
+}
+
+test "a long pause is shortened once, a natural one stays, nothing gets longer" {
+    let long = tighten(voiced(147.0, 2, 0.5, 0.6), Timing {})?
+    assert long.trimmed == 1
+    let short = voiced(147.0, 2, 0.5, 0.2)
+    let same = tighten(short, Timing {})?
+    assert same.trimmed == 0 && same.take.data.len() <= short.data.len()
+    let wide = tighten(voiced(147.0, 2, 0.5, 0.3), Timing { target: 185.0, tail: 400.0 })?
+    assert wide.trimmed == 0
+    let kept = tighten(voiced(147.0, 4, 0.5, 0.31), Timing { trim_over: 320.0, target: 220.0 })?.take.seconds()
+    assert kept - tighten(voiced(147.0, 4, 0.5, 0.31), Timing {})?.take.seconds() > 0.15
+}
+
+test "silence before the first word goes" {
+    let t = Take { rate: RATE, data: [0.0; 24000] }
+    t.data.extend_from_slice(voiced(147.0, 1, 0.5, 0.0).data)
+    let made = tighten(t, Timing {})?.take
+    assert made.seconds() < 0.6 && made.data[0] == 0.0
+    let silent = Take { rate: RATE, data: [0.0; 24000] }
+    assert tighten(silent, Timing {})?.take.data.len() == 24000
+}
+
+test "timing that makes no sense is refused" {
+    for t in [Timing { trim_over: -1.0 }, Timing { tail: std.f64.NAN }, Timing { trim_over: 200.0, target: 250.0 }] { assert (try t.check()) is .Err(_) }
+}
+
+test "parts are joined with the gap asked for, from the spec's folder" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-films-takes-")?
+        defer dir.close_quiet()
+        let here = js.path.posix(dir.path())
+        std.sys.Fs.make_dir_all("$here/raw")?
+        voiced(148.0, 2, 0.7, 0.25).save("$here/raw/a.wav")?
+        voiced(146.0, 2, 0.7, 0.25).save("$here/raw/b.wav")?
+        voiced(165.0, 2, 0.7, 0.25).save("$here/raw/high.wav")?
+        Take { rate: RATE, data: [0.0; 24000] }.save("$here/raw/silent.wav")?
+        let base = Splice { spec: "$here/spec.json", out: "$here/out/made.wav", gap: 140.0, fade: 20.0, most: 0.9, any_pitch: false, preset: .None, timing: Timing {} }
+        let (made, wrong) = join(base, """{"segments": [{"path": "raw/a.wav", "start_sec": 0.0, "end_sec": 0.82}, {"path": "raw/../raw/b.wav", "start_sec": 0.82}, {"path": "raw/A.wav", "end_sec": 0.5}]}""")?
+        assert wrong == "" && js.json.whole(made, "sources") == Option.Some(2) && ((js.json.number(made, "dur_sec") ?? 0.0) - 2.43).abs() < 0.02
+        let t = load("$here/out/made.wav")?
+        assert t.data[0].abs() < 0.001 && t.data[t.data.len() - 1].abs() < 0.001
+        for (text, why) in [
+            ("[]", "JSON object"), ("""{"segments": ["a.wav"]}""", "JSON object"), ("""{"segments": []}""", "non-empty 'segments'"), ("""{"segments": [{"path": " "}]}""", "non-empty 'path'")
+            ("""{"segments": [{"path": "raw/a.wav", "start_sec": 1.0, "end_sec": 0.5}]}""", "invalid bounds"), ("""{"segments": [{"path": "raw/a.wav", "end_sec": "1"}]}""", "finite number")
+            ("""{"segments": [{"path": "raw/a.wav"}, {"path": "raw/high.wav"}]}""", "F0 mismatch"), ("""{"segments": [{"path": "raw/a.wav"}, {"path": "raw/silent.wav"}]}""", "could not be measured")
+        ] { assert join(base, text)?.1.contains(why) }
+    }
+}
+
+test "a take comes out at 48 kHz in one channel, also over itself, and short or silent ones too" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-films-takes-")?
+        defer dir.close_quiet()
+        let raw = "${js.path.posix(dir.path())}/raw.wav"
+        for t in [voiced(147.0, 2, 0.8, 0.6), voiced(220.0, 1, 0.2, 0.0), Take { rate: RATE, data: [0.0; 24000] }] {
+            t.save(raw)?
+            let _ = finish(load(raw)?, raw, "zeno", Timing {})?
+            let .Some(made) = wav.info(raw)? else { assert false; return }
+            assert made.rate == 48000 && made.channels == 1 && made.seconds > 0.0
+        }
+        Take { rate: RATE, data: [] }.save(raw)?
+        assert (try load(raw)) is .Err(_)
+        assert files.list(js.path.parent(raw))?.len() == 1
+    }
+}

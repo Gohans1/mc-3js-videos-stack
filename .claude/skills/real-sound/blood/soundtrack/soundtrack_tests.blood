@@ -1,0 +1,110 @@
+/// Licences, records and credits as the manifests of a film have them, and a film with its sound.
+namespace soundtrack
+
+priv fn value(text: str) -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
+
+test "a licence text is allowed, forbidden or not known" {
+    for (text, key) in [
+        ("CC BY 4.0", "by4"), ("Attribution 4.0", "by4"), ("https://creativecommons.org/licenses/by/3.0/", "by3"), ("CC-BY 2.5", "by25"), ("Creative Commons 0", "cc0"), ("Public Domain", "pd")
+        ("Mixkit Stock Music Free License", "mixkit-music"), ("Mixkit Sound Effects Free License", "mixkit-sfx"), ("Pixabay Content License", "pixabay")
+    ] {
+        let found = classify(text)
+        assert found.key == key && found.status == "allowed"
+    }
+    for text in ["CC BY-NC 4.0", "cc_by_nd", "CC BY-SA 3.0", "Sampling+", "All rights reserved", "Disputed: CC0 or CC BY-NC"] { assert classify(text).status == "forbidden", text }
+    for text in ["", "CC BY 1.0", "CC BY 4.0, all rights reserved", "Mixkit Restricted License", "see the page"] { assert classify(text).status == "unknown", text }
+    assert (classify("CC BY 4").url ?? "") == "https://creativecommons.org/licenses/by/4.0/" && classify("CC BY 4").attribution && !classify("CC0").attribution
+}
+
+test "ids and addresses that disagree are told" {
+    let ok = "{\"id\":\"fs-346642\",\"author\":\"InspectorJ\",\"page_url\":\"https://freesound.org/people/InspectorJ/sounds/346642/\",\"download_url\":\"https://cdn.freesound.org/previews/346/346642_5121236-hq.ogg\"}"
+    assert url_checks(value(ok)).is_empty()
+    let bad = ok.replace("fs-346642", "fs-1").replace("previews/346/346642", "previews/34/346643").replace("-hq", "-lq").replace("\"InspectorJ\"", "\"Someone\"")
+    assert url_checks(value(bad)).len() == 5
+    assert url_checks(value("{\"id\":\"mk-7\",\"download_url\":\"https://assets.mixkit.co/active_storage/sfx/8/8.wav\"}")) == ["entry id mk-7 but the Mixkit download is item 8"]
+    assert source_name(value(ok)) == "Freesound.org" && source_name(value("{\"source\":\"My shelf (2020)\"}")) == "My shelf"
+}
+
+priv const MANIFEST: str = """
+    [{"id":"fs-1","file":"audio/assets/ui/click.wav","title":"Click","author":"Ann","page_url":"https://freesound.org/people/Ann/sounds/1/","license":"CC BY 4.0","attribution":"\"Click\" by Ann of Freesound.org."},
+     {"id":"mk-2","file":"audio/assets/ui/door.wav","title":"Door","author":"Mixkit","page_url":"https://mixkit.co/free-sound-effects/door/","license":"Mixkit Sound Effects Free License"},
+     {"id":"m","file":"audio/assets/music/song.wav","title":"Song","author":"Zed","page_url":"https://zed.example/song","license":"CC BY 3.0","category":"music"}]
+    """
+
+test "the credits name every recording, and what is missing" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("C:/film/audio/assets/manifests")?
+        std.sys.Fs.make_dir_all("C:/film/out/qa")?
+        std.sys.write_text("C:/film/audio/assets/manifests/ui.json", MANIFEST)?
+        std.sys.write_text("C:/film/audio/assets/manifests/notes.json", "{\"why\":\"a decision\"}")?
+        std.sys.write_text("C:/film/out/qa/mix_report.json", "{\"files_used\":[\"audio/assets/ui/door.wav\",\"C:\\\\film\\\\audio\\\\assets\\\\ui\\\\click.wav\",\"audio/assets/music/song.wav\",\"audio/lost.wav\"]}")?
+        std.sys.write_text("C:/film/part.json", "{\"slices\":{\"keys\":{\"file\":\"k.wav\",\"glide\":2}},\"rules\":[{\"pan\":0.2}]}")?
+        std.sys.write_text("C:/film/design.json", "{\"include\":[\"part.json\"],\"samples\":{\"a\":{\"file\":\"a.wav\"}},\"rules\":[{}],\"buses\":{\"ui\":{\"eq\":[1]}},\"music\":{\"src_bpm\":100,\"target_bpm\":110,\"segments\":[{},{\"tail_fade\":1}]}}")?
+        std.sys.write_text("C:/film/audit.json", "[{\"file_check\":{\"path\":\"audio/assets/ui/click.wav\"},\"licence_confirmed\":true},{\"file_check\":{\"path\":\"audio/assets/ui/door.wav\"}}]")?
+        let c = credits(CreditWish { root: "C:/film", report: "out/qa/mix_report.json", manifests: "audio/assets/manifests", design: .Some("design.json"), audit: .Some("audit.json"), title: .Some("Film") })?
+        assert c.markdown.starts_with("# Credits: Film\n")
+        assert c.markdown.contains("- \"Song\" by Zed (https://zed.example/song), licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).\n  Edited for the film: cut and rearranged at bar lines to fit the picture, time-stretched from 100 to 110 BPM, levels adjusted, a fade at the end.")
+        assert c.description.contains("\"Click\" by Ann of Freesound.org (https://freesound.org/people/Ann/sounds/1/) (https://creativecommons.org/licenses/by/4.0/)")
+        assert c.description.contains("trimmed, cut into single hits, layered, level-adjusted, equalised, panned and pitch-shifted by resampling for the film")
+        assert c.description.contains("More sounds (Mixkit free licence) by: Mixkit")
+        assert c.problems == [
+            "audio/assets/ui/door.wav: audit.json does not confirm this licence (licence_seen / licence_confirmed missing)"
+            "audio/assets/music/song.wav: the licence audit has no record of this file (run mc soundtrack audit, record licence_seen)", "no manifest entry for audio/lost.wav"
+        ]
+        assert (try credits(CreditWish { root: "C:/film", report: "none.json", manifests: "audio/assets/manifests" })) is .Err(args.Halt { code: 2, .. })
+    }
+}
+
+test "what an agent wrote stays, what the program found is found again" {
+    let by_hand = agent_of(value("{\"licence_seen\":\"CC0\",\"licence_confirmed\":true,\"warnings\":[\"quiet\"],\"fix\":\"louder\",\"reader\":\"Ann\",\"file_check\":{\"codec\":\"mp3\",\"heard\":true,\"fetch_note\":\"n\"},\"in_scope\":false}"))
+    assert by_hand.confirmed && by_hand.in_scope == Option.Some(false) && by_hand.notes.len() == 2 && by_hand.more.len() == 1
+    assert py.dumps(by_hand.earlier)? == "{\"heard\": true, \"fetch_note\": \"n\"}"
+    let ours = agent_of(value("{\"audit_tool\":\"x\",\"warnings\":[\"quiet\"],\"agent_notes\":[\"credit as asked\"],\"reader\":\"Ann\",\"duplicate_of\":\"a\",\"file_check\":{\"codec\":\"mp3\"}}"))
+    assert ours.notes.len() == 1 && ours.more.len() == 1 && !is_set(ours.earlier) && ours.in_scope.is_none()
+}
+
+priv fn ff(words: Vec<str>) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    let all: Vec<str> = ["-nostdin", "-v", "error", "-y"]
+    all.append_cloned(words)
+    let _ = ffmpeg.run("ffmpeg", all, 60)?
+}
+
+test "an audit reads the files, and says one recording once" {
+    provide { std.sys.Host, web.Net.Recorded([web.Reply { url: "site.example/a.wav", status: 200, body: "other bytes" }]) } {
+        let box = std.r#test.TempDir.with_prefix("mc-soundtrack-audit-")?
+        defer box.close_quiet()
+        let root = js.path.posix(std.sys.Fs.resolve(box.path())?)
+        std.sys.Fs.make_dir_all("$root/m")?
+        ff(["-f", "lavfi", "-i", "aevalsrc=0.2*sin(2*PI*440*t):s=22050:d=1", "$root/a.wav"])?
+        std.sys.write_text("$root/m/one.json", "[{\"id\":\"a\",\"file\":\"a.wav\",\"title\":\"A\",\"author\":\"Ann\",\"page_url\":\"https://site.example/a\",\"download_url\":\"https://site.example/a.wav\",\"license\":\"CC0\",\"analysis\":{\"duration\":2}},{\"id\":\"gone\",\"file\":\"gone.wav\",\"license\":\"CC BY-NC\"}]")?
+        std.sys.write_text("$root/m/two.json", "{\"items\":[{\"id\":\"b\",\"file\":\"A.WAV\",\"license\":\"CC BY 4.0\"}]}")?
+        std.sys.write_text("$root/old.json", "[{\"id\":\"a\",\"licence_seen\":\"CC0 on the page\",\"licence_confirmed\":true}]")?
+        let a = audit(Wish { root, manifests: "m", existing: "old.json", fetch: true })?
+        let first_one = a.records[0]
+        assert first_one.problems.is_empty() && first_one.severity == "warning"
+        assert first_one.warnings == [
+            "duration 1.0 s differs from the manifest analysis (2 s): file replaced?", "sample rate 22050 Hz (dull above 11 kHz)", "two.json lists this file as by4, not cc0"
+            "local bytes differ from download_url (re-encoded or edited file?)"
+        ]
+        assert a.records[1].severity == "blocker" && a.records[1].problems.contains("file missing")
+        assert a.records[2].warnings == ["duplicate of a in one.json"] && js.json.get(a.records[2].file, "bytes_match_download_url") is .Bool(false)
+        assert !a.is_clean() && a.summary().starts_with("3 manifest entries, 2 in scope: 0 ok, 1 with warnings, 1 blocked. Licences in scope: cc0 1, forbidden 1.")
+        assert a.table().contains("| a | yes | warning | cc0 | yes | n/a | pcm_s16le 22k 1ch 1.0s |")
+    }
+}
+
+test "the sound is cut to the picture, and the old film is kept" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-soundtrack-mux-")?
+        defer box.close_quiet()
+        let root = js.path.posix(std.sys.Fs.resolve(box.path())?)
+        ff(["-f", "lavfi", "-i", "color=red:s=64x64:r=25:d=1", "$root/film.mp4"])?
+        ff(["-f", "lavfi", "-i", "sine=d=2", "$root/long.wav"])?
+        let j = Join { root: root.clone(), video: "film.mp4", audio: "long.wav", out: "film.mp4" }
+        let told = join(j)?
+        assert told.contains("the audio is longer than the picture by 1.000 s (25.0 frames)") && told.contains("previous version kept at out/superseded/film_prev.mp4")
+        assert ((ffmpeg.length("$root/film.mp4")? ?? 0.0) - 1.0).abs() < 0.03 && !files.exists("$root/film.muxing.mp4")
+        assert (try join(j)) is .Err(args.Halt { code: 1, .. })
+        assert ending("a.b.mp4") == ("a.b", ".mp4") && ending(".mp4") == (".mp4", "")
+    }
+}

@@ -1,0 +1,175 @@
+/// Takes side by side, and one narration joined from the best parts of several.
+namespace takes
+
+pub struct Look { path: str, take: Take, pitch: Option<Pitch>, quarters: Vec<Option<Pitch>>, troughs: Vec<Trough>, away: Option<f64>, fits: bool }
+
+pub struct Report { middle: Option<f64>, most: f64, span: f64, looks: Vec<Look> }
+
+/// Measures every take. A take fits when its pitch is in the largest group within `most` semitones.
+pub fn inspect(paths: Vec<str>, least: f64, level: f64, most: f64) -> Report needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
+    let looks: Vec<Look> = []
+    let hz: Vec<(u64, f64)> = []
+    for path in paths {
+        let take = load(path)?
+        let whole = pitch(take.data, take.rate)
+        let part = take.data.len() / 4
+        let quarters: Vec<Option<Pitch>> = [pitch(take.data[q * part..(q + 1) * part], take.rate) for q in 0..4u64]
+        if whole is .Some(p) { hz.push((looks.len(), p.hz)) }
+        looks.push(Look { path: path.clone(), troughs: troughs(take, least, level), take, pitch: whole, quarters, away: .None, fits: false })
+    }
+    let group = together(hz, most)
+    let near = in_order([x.1 for x in hz if group.contains(x.0)])
+    if near.is_empty() { return Report { middle: .None, most, span: 0.0, looks } }
+    let middle = median(near)
+    for (i, own) in hz {
+        looks[i].away = .Some(py.round(semitones(own, middle), 2))
+        looks[i].fits = group.contains(i)
+    }
+    Report { middle: .Some(py.round(middle, 1)), most, span: py.round(semitones(near[near.len() - 1], near[0]), 2), looks }
+}
+
+priv fn real_or_null(x: Option<f64>) -> std.json.Value { if x is .Some(v) { py.real(v) } else { .Null } }
+
+pub fn Report.json(r: Report) -> std.json.Value {
+    let takes: Vec<std.json.Value> = []
+    for l in r.looks {
+        takes.push(py.object([
+            ("path", py.string(l.path)), ("name", py.string(js.path.name(l.path))), ("sr", py.int(l.take.rate.to_i64())), ("dur_sec", py.real(py.round(l.take.seconds(), 2)))
+            ("f0_med_hz", real_or_null(l.pitch.map { p => p.hz })), ("range_st", real_or_null(l.pitch.map { p => p.range }))
+            ("quarter_f0_hz", py.array([real_or_null(q.map { p => p.hz }) for q in l.quarters]))
+            ("troughs", py.array([py.object([("mid_sec", py.real(t.middle)), ("dur_ms", py.int(t.ms))]) for t in l.troughs]))
+            ("delta_st", real_or_null(l.away)), ("f0_compatible", py.truth(l.fits))
+        ]))
+    }
+    py.object([
+        ("reference_f0_hz", real_or_null(r.middle)), ("max_f0_st", py.real(r.most)), ("compatible_span_st", py.real(r.span)), ("takes", py.array(takes))
+    ])
+}
+
+pub fn Report.text(r: Report) -> str {
+    let middle = if r.middle is .Some(hz) { "${py.number(hz)} Hz" } else { "n/a" }
+    let lines: Vec<str> = ["Reference F0: $middle (max span ${py.number(r.most)} st, compatible span ${py.number(r.span)} st)"]
+    for l in r.looks {
+        let (hz, range) = if l.pitch is .Some(p) { ("${py.number(p.hz)}Hz", "${py.number(p.range)}st") } else { ("n/a", "n/a") }
+        let away = if l.away is .Some(d) { "${if d >= 0.0 { "+" } else { "" }}${py.number(d)}st" } else { "n/a" }
+        let flag = js.text.pad_end(if l.fits { "OK" } else { "OUTLIER" }, 7)
+        lines.push("  [$flag] ${js.text.pad_end(js.path.name(l.path), 36)} dur=${js.text.pad_start(py.fixed(py.round(l.take.seconds(), 2), 2), 5)}s  F0=$hz ($away)  range=$range  troughs=${l.troughs.len()}")
+    }
+    std.text.join(lines, "\n")
+}
+
+/// A stretch of a take, in seconds; without an end it runs to the take's last sample.
+priv struct Part { path: str, from: f64, to: Option<f64> }
+
+pub struct Splice { spec: str, out: str, gap: f64, fade: f64, most: f64, any_pitch: bool, preset: Option<str>, timing: Timing }
+
+priv fn second(part: std.json.Value, key: str, name: str) -> Option<f64> fails { Fault } {
+    let v = js.json.get(part, key)
+    if v is .Null { return .None }
+    let .Some(x) = js.json.number(part, key) else { fail Fault { why: "$name.$key must be a finite number, got ${py.repr(v)}." } }
+    .Some(x)
+}
+
+priv fn parts(spec: str) -> Vec<Part> needs { std.sys.Fs } fails { Fault, std.sys.IoError } {
+    let text = files.read(spec) catch { std.Malformed { .. } => fail Fault { why: "$spec is not UTF-8" } }
+    let v = py.loads(text) catch { py.BadJson { why, line, column } => fail Fault { why: "$spec: $why: line $line column $column" } }
+    if !(v is .Object(_)) { fail Fault { why: "comp spec must be a JSON object with a 'segments' list." } }
+    let given = js.json.list(js.json.get(v, "segments"))
+    if given.is_empty() { fail Fault { why: "comp spec must contain a non-empty 'segments' list." } }
+    let folder = js.path.parent(js.path.absolute(spec)?)
+    let out: Vec<Part> = []
+    for i in 0..given.len() {
+        let name = "segment[$i]"
+        if !(given[i] is .Object(_)) { fail Fault { why: "$name must be a JSON object." } }
+        let path = js.json.str(given[i], "path") ?? ""
+        if path.trim().is_empty() { fail Fault { why: "$name must define a non-empty 'path'." } }
+        out.push(Part { path: js.path.resolve(folder, path), from: second(given[i], "start_sec", name)? ?? 0.0, to: second(given[i], "end_sec", name)? })
+    }
+    out
+}
+
+/// A take a part came from.
+priv struct Source { path: str, take: Take, hz: Option<f64> }
+
+/// Refuses voices too far apart to pass for one reading.
+priv fn check_pitch(sources: Vec<Source>, most: f64) fails { Fault } {
+    let unheard: Vec<str> = [js.path.name(s.path) for s in sources if s.hz.is_none()]
+    if sources.len() >= 2 && !unheard.is_empty() {
+        fail Fault { why: "F0 could not be measured for multi-source comp take(s): ${std.text.join(unheard, ", ")}. Drop silent/unvoiced takes or pass --allow-f0-mismatch." }
+    }
+    let (low, high) = (0u64, 0u64)
+    for i in 0..sources.len() {
+        let hz = sources[i].hz ?? 0.0
+        if hz < (sources[low].hz ?? 0.0) { low = i }
+        if hz > (sources[high].hz ?? 0.0) { high = i }
+    }
+    let (l, h) = (sources[low].hz ?? 0.0, sources[high].hz ?? 0.0)
+    let span = semitones(h, l)
+    if span > most + 1e-9 {
+        fail Fault { why: "F0 mismatch across comp sources: ${js.path.name(sources[low].path)} (${py.fixed(l, 1)} Hz) vs ${js.path.name(sources[high].path)} (${py.fixed(h, 1)} Hz) = ${py.fixed(span, 2)} st > ${py.fixed(most, 2)} st limit. Drop outlier takes or pass --allow-f0-mismatch." }
+    }
+}
+
+/// Joins the parts with `gap` ms of silence between them, and answers what was made.
+pub fn splice(s: Splice) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
+    s.timing.check()?
+    let wanted = parts(s.spec)?
+    let sources: Vec<Source> = []
+    let from_source: Vec<u64> = []
+    for p in wanted {
+        let key = std.text.lower(p.path)
+        let at = sources.len()
+        for i in 0..sources.len() { if std.text.lower(sources[i].path) == key { at = i } }
+        from_source.push(at)
+        if at < sources.len() { continue }
+        let take = load(p.path)?
+        if at > 0 && take.rate != sources[0].take.rate { fail Fault { why: "sample rate mismatch: ${js.path.name(p.path)} is ${take.rate} Hz vs ${sources[0].take.rate} Hz." } }
+        let hz = pitch(take.data, take.rate).map { v => v.hz }
+        sources.push(Source { path: p.path.clone(), take, hz })
+    }
+    if !s.any_pitch { check_pitch(sources, s.most)? }
+    let rate = sources[0].take.rate
+    let joined = Take { rate, data: [] }
+    let (gap, fade) = (joined.count(s.gap), joined.count(s.fade))
+    for i in 0..wanted.len() {
+        let t = sources[from_source[i]].take
+        let (from, to) = (wanted[i].from, wanted[i].to ?? t.seconds())
+        if from < 0.0 || to <= from { fail Fault { why: "segment[$i] has invalid bounds [${py.number(from)}, ${py.number(to)}]." } }
+        let first = py.whole(from * rate.to_f64()).to_u64()
+        let last = std.num.min(t.data.len(), py.whole(to * rate.to_f64()).to_u64())
+        if first >= last { fail Fault { why: "segment[$i] produced empty audio." } }
+        if i > 0 { for _ in 0..gap { joined.data.push(0.0) } }
+        let at = joined.data.len()
+        joined.data.extend_from_slice(t.data[first..last])
+        let end = joined.data.len()
+        let bend = std.num.min(fade, (end - at) / 4)
+        taper(mut joined.data, at, at + bend, .Up)
+        taper(mut joined.data, end - bend, end, .Down)
+    }
+    let out = js.path.absolute(s.out)?
+    std.sys.Fs.make_dir_all(js.path.parent(out))?
+    if s.preset is .Some(preset) {
+        let _ = finish(joined.stored(), out, preset, s.timing)?
+    } else {
+        let part = "$out.part.wav"
+        defer files.remove_quiet(part)
+        joined.save(part)?
+        files.rename(part, out)?
+    }
+    let made = wav.info(out)?
+    py.object([
+        ("out", py.string(s.out)), ("dur_sec", py.real(py.round(if made is .Some(m) { m.seconds } else { 0.0 }, 2))), ("segments", py.int(wanted.len().to_i64())), ("sources", py.int(sources.len().to_i64()))
+        ("post_preset", if s.preset is .Some(p) { py.string(p) } else { .Null })
+        ("trim_over_ms", if s.preset.is_some() { py.real(s.timing.trim_over) } else { .Null }), ("target_gap_ms", if s.preset.is_some() { py.real(s.timing.target) } else { .Null })
+    ])
+}
+
+/// Tightens a take and gives it the broadcast sound.
+pub fn finish(t: Take, out: str, preset: str, how: Timing) -> Tightened needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
+    let made = tighten(t, how)?
+    let folder = files.fresh_folder(js.path.parent(js.path.absolute(out)?), ".takes-")?
+    defer std.sys.Fs.remove_dir_all(folder) ?? ()
+    made.take.save("$folder/tight.wav")?
+    broadcast("$folder/tight.wav", out, preset)?
+    made
+}

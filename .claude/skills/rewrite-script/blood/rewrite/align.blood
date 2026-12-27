@@ -111,7 +111,7 @@ pub fn align(l: Lexicon, s: Script, t: Take) -> Alignment fails { args.Halt } {
     let found = places(s, words)
     let beats: Vec<Heard> = []
     let effects: u64 = 0
-    /// Words an effect may play before.
+    // Words an effect may play before.
     let after_effect: Vec<u64> = []
     for i in 0..s.beats.len() {
         let b = s.beats[i]

@@ -14,7 +14,7 @@ time-stretches the music and masters; code never generates a sound.
 The bar is a professional launch film: every sound caused by something on screen, one material palette, the music's
 drop on the hero reveal, restraint everywhere else, a resolved logo, a tail into silence. Rules: `references/sound-design.md` (and upstream earshot repo's `docs/launch-video-sound.md`, not bundled in this monorepo, for the 7-film reference profile).
 
-`<skill>` below is this folder (`.claude/skills/real-sound`). **Windows / `earshot` note:** Use the `earshot` CLI on PATH directly (with `>= 30s` timeout on Windows — first cold import takes ~15s); do NOT run bare `python -m earshot` because system Python does not have `earshot` installed (`~/.local/share/earshot-venv/Scripts/python.exe` is the isolated venv for `{{PY}}`). Run the scripts with `-I` (isolated: downloaded files can never shadow a module); every script except `scripts/licences.py` (the licence policy module that audit.py and credits.py import) prints `--help`.
+`<skill>` below is this folder (`.claude/skills/real-sound`). **Windows / `earshot` note:** Use the `earshot` CLI on PATH directly (with `>= 30s` timeout on Windows — first cold import takes ~15s); do NOT run bare `python -m earshot` because system Python does not have `earshot` installed (`~/.local/share/earshot-venv/Scripts/python.exe` is the isolated venv for `{{PY}}`). Run the scripts with `-I` (isolated: downloaded files can never shadow a module); each prints `--help`. `mc soundtrack` below is `../../dist/bin/mc.exe soundtrack` from a film (audit, credits and mux; `--help` lists everything).
 
 ## The process
 
@@ -23,7 +23,7 @@ drop on the hero reveal, restraint everywhere else, a resolved logo, a tail into
 | 0. cue list | lead | `out/cues.json` | sync frames computed from the picture code |
 | 1. brief | lead | `audio/SOUND_BRIEF.md` | every cue has a sound need (or "nothing") |
 | 2. sourcing (per category, parallel) | sourcing agents | `audio/assets/<cat>/`, manifests | each file measured + earshot `realness` "real or pro-produced" on the trim used (an "uncertain" only with its evidence and a trim-level re-check written in the manifest) |
-| 3. licence audit | auditor | `audit.json` | `audit.py` exit 0 for what the film uses |
+| 3. licence audit | auditor | `audit.json` | `mc soundtrack audit` exit 0 for what the film uses |
 | 4. music edit | music supervisor | `audio/design/music.json` | grid verified, drop on the reveal, splices clean |
 | 5. design fragments (per category, parallel) | designers | `audio/design/<cat>.json` | solo render + qa clean |
 | 6. integrate | lead | soundtrack, stems, report, trace | master gate (+-0.5 LU, <= -1.5 dBTP) |
@@ -65,7 +65,7 @@ The auditor records what each page says (`licence_seen`, `licence_confirmed`) in
 `audio/assets/manifests/audit.json`; the script checks the rest (classification, ids vs URLs, files decode, durations,
 credit lines):
 ```
-{{PY}} -I <skill>/scripts/audit.py --root . --report out/qa/mix_report.json [--fetch]
+../../dist/bin/mc.exe soundtrack audit --report out/qa/mix_report.json [--fetch]
 ```
 Allowed: CC0, public domain, CC BY 2.0-4.0, Mixkit free licences, Pixabay. Forbidden: NC, ND, SA, Sampling+, personal,
 custom, disputed. Unverified = blocked.
@@ -121,13 +121,13 @@ At least one round; a second when levels or the music edit changed.
 ### 10. Master, credits, mux
 `mix.py` masters with `master.py` (-14 LUFS, true-peak limiter, ceiling 0.77 linear; gate +-0.5 LU and <= -1.5 dBTP).
 ```
-{{PY}} -I <skill>/scripts/audit.py --root . --report out/qa/mix_report.json            # exit 0
-{{PY}} -I <skill>/scripts/credits.py --root . --design audio/sounddesign.json --audit audio/assets/manifests/audit.json
-node <skill>/scripts/mux.mjs --video out/film.mp4 --audio out/audio/soundtrack.wav --out out/film_sound.mp4
+../../dist/bin/mc.exe soundtrack audit --report out/qa/mix_report.json            # exit 0
+../../dist/bin/mc.exe soundtrack credits --design audio/sounddesign.json --audit audio/assets/manifests/audit.json
+../../dist/bin/mc.exe soundtrack mux --video out/film.mp4 --audio out/audio/soundtrack.wav --out out/film_sound.mp4
 earshot timeline out/film_sound.mp4 --cues out/qa/cues_sounded.json          # the finished file, heard
 ```
 `CREDITS.md` + `out/CREDITS_description.txt` (paste into the video description: CC BY credits are required there).
-`mux.mjs` stream-copies the picture and cuts the AAC audio to the picture's duration.
+`mux` stream-copies the picture and cuts the AAC audio to the picture's duration.
 
 ## Launch videos: the sound map
 
@@ -155,14 +155,14 @@ Levels: -14 LUFS, true peak <= -1 dBTP after AAC, LRA 5-9 LU, the loudest moment
 | measure recordings (format, floor, bandwidth, onsets, spikes, tempo / key) + spectrogram PNGs | `scripts/analyze.py` |
 | hear recordings: real vs synthesized, what it sounds like, best match, best take inside a long file | `earshot realness / describe / match / rank / find / compare / ab` |
 | levels / brightness / onsets of one file or a stretch of it (`--start --end`) | `earshot measure` (Python in earshot venv: `from earshot import api; api.measure(...)`, likewise `api.find`, `api.realness` ...) |
-| licence + file audit | `scripts/audit.py` (policy in `scripts/licences.py`) |
+| licence + file audit | `mc soundtrack audit` (policy in `references/licences.md`) |
 | music grid, downbeats, bar-line edit draft | `scripts/arrange.py` |
 | render the design (+ solo `--only`, `--dump` trims, `--trace` for QA) | `scripts/mix.py` |
 | master and loudness measurement | `scripts/master.py` (`--measure`) |
 | objective QA tied to placements | `scripts/qa.py` (`--layers`, `--listen`, `--realness`) |
 | critic variants, the fixer's apply | `scripts/variant.py` |
-| credits for CREDITS.md and the video description | `scripts/credits.py` |
-| put the soundtrack on the picture | `scripts/mux.mjs` |
+| credits for CREDITS.md and the video description | `mc soundtrack credits` |
+| put the soundtrack on the picture | `mc soundtrack mux` |
 | listen to a whole mix / film; annotated picture; launch-film scorecard | `earshot timeline / sheet / critique` |
 
 ## Files

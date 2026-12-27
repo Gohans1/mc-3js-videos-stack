@@ -1,0 +1,84 @@
+/// `mc soundtrack mux`: a soundtrack on the finished picture. The picture is copied as it is, the sound becomes AAC.
+namespace soundtrack
+
+pub struct Join {
+    root: str
+    video: str
+    audio: str
+    out: str
+    abr: str = "320k"
+    /// Where the video goes when `out` is the video itself.
+    keep: Option<str> = .None
+}
+
+priv struct Media { video: std.json.Value, audio: std.json.Value, fps: f64, seconds: f64, audio_seconds: f64 }
+
+priv fn stream(v: std.json.Value, kind: str) -> std.json.Value {
+    for s in js.json.list(js.json.get(v, "streams")) { if js.json.str(s, "codec_type") == Option.Some(kind) { return s.clone() } }
+    .Null
+}
+
+/// A stream's own length, or the file's.
+priv fn length_of(s: std.json.Value, whole: f64) -> f64 {
+    let own = py.float(js.json.str(s, "duration") ?? "") ?? 0.0
+    if own > 0.0 { own } else { whole }
+}
+
+priv fn media(path: str) -> Media needs { std.sys.Clock, std.sys.Process } fails { args.Halt, ffmpeg.Failed } {
+    let v = ffmpeg.probe(path, ["-show_entries", "stream=codec_type,codec_name,r_frame_rate,duration:format=duration"]) catch { ffmpeg.NoFacts { why } => fail stop(why) }
+    let (video, audio) = (stream(v, "video"), stream(v, "audio"))
+    let whole = py.float(js.json.str(js.json.get(v, "format"), "duration") ?? "") ?? 0.0
+    let rate = (js.json.str(video, "r_frame_rate") ?? "0/1").split("/")
+    let by = py.float(rate.get_cloned(1) ?? "") ?? 0.0
+    let fps = if by > 0.0 { (py.float(rate[0]) ?? 0.0) / by } else { 0.0 }
+    Media { seconds: length_of(video, whole), audio_seconds: length_of(audio, whole), video, audio, fps }
+}
+
+/// The name of a file without its ending, and the ending with its point.
+pub fn ending(name: str) -> (str, str) {
+    let from = name.rfind(".") ?? 0
+    if from == 0 { (name.clone(), "") } else { (name[..from].clone(), name[from..].clone()) }
+}
+
+/// Puts the sound on the picture and answers what to say.
+pub fn join(j: Join) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, ffmpeg.Failed, std.sys.IoError } {
+    let (audio, video, out) = (at(j.root, j.audio), at(j.root, j.video), at(j.root, j.out))
+    if !files.is_file(audio) { fail stop("no audio $audio (pass --audio)") }
+    if !files.is_file(video) { fail stop("no video $video (pass --video)") }
+    let (name, name_end) = ending(js.path.name(video))
+    let keep = at(j.root, j.keep ?? "out/superseded/${name}_prev$name_end")
+    let is_over = std.text.lower(out) == std.text.lower(video)
+    if is_over && files.exists(keep) { fail stop("refusing to overwrite $keep; pass --keep-old <new path>") }
+    let picture = media(video)?
+    if picture.video is .Null { fail stop("$video has no video stream") }
+    let lines: Vec<str> = []
+    let more = media(audio)?.audio_seconds - picture.seconds
+    let frame = 1.0 / (if picture.fps > 0.0 { picture.fps } else { 60.0 })
+    if more.abs() > frame {
+        let (how, end) = if more > 0.0 { ("longer", "it is cut at the picture's end") } else { ("SHORTER", "the end will be silent") }
+        lines.push("note: the audio is $how than the picture by ${js.fixed(more.abs(), 3)} s (${js.fixed(more.abs() / frame, 1)} frames): $end")
+    }
+    std.sys.Fs.make_dir_all(js.path.parent(out))?
+    let (stem, end) = ending(js.path.name(out))
+    let part = at(js.path.parent(out), "$stem.muxing${if end.is_empty() { ".mp4" } else { end }}")
+    let words: Vec<str> = [
+        "-nostdin", "-v", "error", "-y", "-i", video.clone(), "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", j.abr.clone(), "-ar", "48000", "-ac", "2"
+        "-t", py.fixed(picture.seconds, 6)
+    ]
+    if ["", ".mp4", ".m4v", ".mov"].contains(std.text.lower(end)) { words.append_move(["-movflags", "+faststart"]) }
+    words.push(part.clone())
+    defer files.remove_quiet(part)
+    ffmpeg.run_shown("ffmpeg", words, 300)?
+    let made = media(part)?
+    if made.video is .Null || made.audio is .Null { fail stop("$part lacks a video or audio stream") }
+    if is_over {
+        std.sys.Fs.make_dir_all(js.path.parent(keep))?
+        files.rename(video, keep)?
+        lines.push("previous version kept at ${rel(keep, j.root)}")
+    }
+    files.rename(part, out)?
+    let mb = std.sys.Fs.stat(out)?.size.to_f64() / 1000000.0
+    let copied = "video copied (${said(picture.video, "codec_name")}, ${js.fixed(picture.fps, 3)} fps, ${js.fixed(picture.seconds, 3)} s)"
+    lines.push("wrote ${rel(out, j.root)} (${js.fixed(mb, 1)} MB): $copied, audio ${said(made.audio, "codec_name")} ${j.abr} ${js.fixed(made.audio_seconds, 3)} s")
+    std.text.join(lines, "\n")
+}

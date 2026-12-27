@@ -69,7 +69,7 @@ test "a render sent away with & or nohup is refused" {
         "bun run render &", "bun run render stills --at 1 > out.log 2>&1 & echo started", "nohup bun run render", "bun render stills &"
         "cd films/demo && bun --cwd . run render --final &", "(bun run render) &", "mc render stills --at 1 &", "nohup ../../dist/bin/mc.exe render"
         "for s in 1 2; do bun run render stills --at $$s; done &", "timeout 600 bun ../../packages/live-studio/render.mjs clip &\nsleep 1"
-    ] { assert refused(command), "$command" }
+    ] { assert refused(command) }
 }
 
 test "waiting shells, texts, other commands and PowerShell are left alone" {
@@ -78,6 +78,6 @@ test "waiting shells, texts, other commands and PowerShell are left alone" {
         "bun run render & echo started; wait", "git commit -m \"bun run render &\"", "bun run studio:lite & # then: bun run render &"
         "cat <<'EOF'\nnohup bun run render &\nEOF", "bun run render status & bun run render --help & bun render status &"
         "LIVE_RENDER_OUTLIVE=1 nohup bun run render &"
-    ] { assert !refused(command), "$command" }
+    ] { assert !refused(command) }
     assert detached("bun run render &", "PowerShell") is .None
 }

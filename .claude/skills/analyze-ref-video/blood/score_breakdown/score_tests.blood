@@ -34,7 +34,7 @@ test "a clean breakdown gets every mark" {
     let found = std.json.Value.parse("{\"scenes\":[{\"startFrame\":0},{\"startFrame\":61},{\"startSeconds\":6.03},{\"start\":8.03}]}")?
     assert cuts(found, 30.0) == [61.0, 181.0, 241.0]
     let r = score("good.md", GOOD, .Some(cuts(found, 30.0)), .Some(10.0), 30.0)
-    assert r.issues.is_empty(), "${std.text.join(r.issues, "; ")}"
+    assert r.issues.is_empty()
     assert r.contract.total == 25.0 && r.cut_map.score == Option.Some(25.0) && r.plan.recall == [0.5, 3.5, 6.8, 9.4]
     assert r.plan.claims == [0, 61, 121, 181, 241, 243]
 }

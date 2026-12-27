@@ -1,0 +1,50 @@
+/// The sound of a finished narration: close, even and as loud as Shorts are.
+namespace takes
+
+pub const PRESETS: [str; 3] = ["rasalgethi", "zeno", "koda"]
+const EVEN: str = "acompressor=threshold=-22dB:ratio=3.0:attack=6:release=70:makeup=2,alimiter=limit=0.80:level=false:attack=2:release=40"
+const LOUD: str = "loudnorm=I=-14:TP=-1.5:LRA=20"
+
+priv fn chain(preset: str) -> str {
+    let voice = match preset {
+        "koda" => "highpass=f=90:poles=2,equalizer=f=300:t=q:w=1.3:g=-2.0,equalizer=f=2800:t=q:w=1.1:g=3.2,treble=g=2.2:f=6500",
+        "zeno" => "highpass=f=95:poles=2,equalizer=f=150:t=q:w=1.0:g=2.0,equalizer=f=340:t=q:w=1.4:g=-1.8,equalizer=f=2700:t=q:w=1.2:g=1.5,treble=g=1.2:f=6500",
+        _ => "highpass=f=95:poles=2,equalizer=f=155:t=q:w=1.1:g=1.8,equalizer=f=340:t=q:w=1.4:g=-2.0,equalizer=f=2700:t=q:w=1.2:g=1.8,treble=g=1.5:f=6500",
+    }
+    "$voice,$EVEN"
+}
+
+/// The second pass of loudnorm, told what the first one read. One pass when that is no level: silence, or a sound
+/// under 0.4 s.
+priv fn loudnorm(said: str) -> str {
+    let text = re.of(r#"\{[^{}]*"input_i"[^{}]*\}"#).group(said) ?? "{}"
+    let read = std.json.Value.parse(text) ?? std.json.Value.Null
+    let given: Vec<str> = []
+    for (key, name, low, high) in [
+        ("input_i", "measured_I", -99.0, 0.0), ("input_tp", "measured_TP", -99.0, 99.0), ("input_lra", "measured_LRA", 0.0, 99.0)
+        ("input_thresh", "measured_thresh", -99.0, 0.0), ("target_offset", "offset", -99.0, 99.0)
+    ] {
+        let x = py.float(js.json.str(read, key) ?? "") ?? std.f64.NAN
+        if !(x >= low && x <= high) { return LOUD.to_str() }
+        given.push(":$name=${py.fixed(x, 2)}")
+    }
+    "$LOUD:linear=true${std.text.join(given, "")}"
+}
+
+/// Writes `from` to `to` as 48 kHz, one channel, 16 bits. `to` may be `from` itself.
+pub fn broadcast(from: str, to: str, preset: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError } {
+    let voice = chain(preset)
+    let first = ffmpeg.run("ffmpeg", ["-nostdin", "-v", "info", "-i", from.clone(), "-af", "$voice,$LOUD:print_format=json", "-f", "null", "-"], 600)?
+    let out = js.path.absolute(to)?
+    std.sys.Fs.make_dir_all(js.path.parent(out))?
+    let part = "$out.part.wav"
+    defer files.remove_quiet(part)
+    let _ = ffmpeg.run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", from.clone(), "-af", "$voice,${loudnorm(first.said)}", "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", part.clone()], 600)?
+    files.rename(part, out)?
+}
+
+test "loudnorm goes twice only over a level it could read" {
+    let read = "x\n{\n\"input_i\" : \"-20.10\",\n\"input_tp\" : \"-3.00\",\n\"input_lra\" : \"1.20\",\n\"input_thresh\" : \"-30.1\",\n\"target_offset\" : \"0.05\"\n}\n"
+    assert loudnorm(read) == "$LOUD:linear=true:measured_I=-20.10:measured_TP=-3.00:measured_LRA=1.20:measured_thresh=-30.10:offset=0.05"
+    assert loudnorm(read.replace("-20.10", "-inf")) == LOUD && loudnorm("nothing") == LOUD
+}

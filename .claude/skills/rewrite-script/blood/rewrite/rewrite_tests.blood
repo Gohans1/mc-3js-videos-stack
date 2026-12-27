@@ -33,9 +33,9 @@ test "syllables of words that rules get wrong" {
     provide { std.sys.Host } {
         let l = lexicon()?
         for (word, n) in [("somehow", 2u64), ("started", 2), ("landed", 2), ("branches", 2), ("idea", 3), ("area", 3), ("video", 3), ("six-year-old", 3), ("anticoagulants", 6), ("mid–air", 2), ("1904", 4)] {
-            assert l.syllables(word) == n, "$word: ${l.syllables(word)}"
+            assert l.syllables(word) == n
         }
-        for (word, base) in [("fell", "fall"), ("dropped", "drop"), ("stories", "story"), ("boxes", "box"), ("falls", "fall"), ("glass", "glass"), ("girl's", "girl")] { assert l.lemma(word) == base, "$word: ${l.lemma(word)}" }
+        for (word, base) in [("fell", "fall"), ("dropped", "drop"), ("stories", "story"), ("boxes", "box"), ("falls", "fall"), ("glass", "glass"), ("girl's", "girl")] { assert l.lemma(word) == base }
     }
 }
 
@@ -43,8 +43,8 @@ test "hard short words are flagged and easy long ones pass" {
     provide { std.sys.Host } {
         let l = lexicon()?
         let none: Set<str> = Set.new()
-        for word in ["clot", "shear", "torque", "inert", "wary", "chasm", "suture", "plight", "venomous", "gibberish", "enlistment", "unconscious", "submersible"] { assert !l.knows(word, none), "$word" }
-        for word in ["elephant", "umbrella", "ambulance", "impossible", "mosquito", "skeleton", "six-year-old", "mid-air", "girl's", "dropped", "branches", "suddenly"] { assert l.knows(word, none), "$word" }
+        for word in ["clot", "shear", "torque", "inert", "wary", "chasm", "suture", "plight", "venomous", "gibberish", "enlistment", "unconscious", "submersible"] { assert !l.knows(word, none) }
+        for word in ["elephant", "umbrella", "ambulance", "impossible", "mosquito", "skeleton", "six-year-old", "mid-air", "girl's", "dropped", "branches", "suddenly"] { assert l.knows(word, none) }
         let own: Set<str> = Set.new()
         own.insert("submersible")
         assert l.knows("submersible", own)
@@ -55,11 +55,11 @@ test "a script drafted anew passes, and one with swapped words does not" {
     provide { std.sys.Host } {
         let l = lexicon()?
         let r = audit(l, read_script(CLEAN)?)
-        assert r.ok, "${std.text.join(r.fails, "; ")}"
+        assert r.ok
         assert r.beats[1].time == "4.00-8.00s" && r.summary.after_words == 34
         let spun = read_script("[${beat("Your brain skips every letter and sparks certainty that you read it.", "Your brain skips each letter and brings feeling that you read it.", "4")}]")?
         let copied = audit(l, spun).fails
-        assert holds(copied, "P1_full_jaccard") && holds(copied, "P1_full_rouge_l"), "${std.text.join(copied, "; ")}"
+        assert holds(copied, "P1_full_jaccard") && holds(copied, "P1_full_rouge_l")
         let short = audit(l, read_script("[${beat("She hit the ground hard.", "The ground came up fast.", "3.5")}]")?)
         assert !holds(short.fails, "P1_beat_jaccard")
         assert rouge(["a", "b", "c"], ["a", "c"]) == 0.8
@@ -74,10 +74,10 @@ test "copied films, raw signs, hurry and long lines are named" {
         let told = audit(l, read_script(red.replace("\"film\"", "\"risk_acknowledged\": true, \"film\""))?)
         assert told.ok && holds(told.warns, "GATE0_RED")
         let signs = audit(l, read_script("[${beat("Many miss it.", "45% of people | miss this!", "3")}]")?)
-        for fault in ["P1_unexpanded_tts_symbol", "P1_unexpanded_tts_digit", "P1_exclamation_mark"] { assert holds(signs.fails, fault), "$fault" }
+        for fault in ["P1_unexpanded_tts_symbol", "P1_unexpanded_tts_digit", "P1_exclamation_mark"] { assert holds(signs.fails, fault) }
         assert signs.markdown().contains("people \\| miss") && signs.cards().contains("FAILS:\n  - b1:")
         let plain = read_script("[${beat("Anticoagulants work.", "Stuff that keeps blood thin works.", "2.6")}]")?
-        assert audit(l, plain).ok, "${std.text.join(audit(l, plain).fails, "; ")}"
+        assert audit(l, plain).ok
         assert holds(audit(l, plain, .Some(1)).fails, "P4_optin_word_delta:+4(limit=±1)")
         let fast = audit(l, read_script("[${beat("Short line.", "He ran down the hill and jumped over the wall and grabbed the rope and pulled the boat onto the sand fast.", "4.8")}]")?)
         assert holds(fast.fails, "P2_projected_wpm_flop_cliff")
@@ -96,7 +96,7 @@ test "dead air, a long tail and a late action are named" {
         let s = read_script("{\"total_dur\":6.0,\"target_sps\":3.9,\"beats\":[{\"id\":\"b1\",\"after\":\"She jumped out fast.\",\"anchors\":[{\"at\":0.5,\"phrase\":\"jumped out\"}]},{\"id\":\"b2\",\"after\":\"Then the chute opened.\",\"anchors\":[{\"at\":2.3,\"phrase\":\"chute opened\"}]}]}")?
         let t = Take { seconds: 6.0, words: words_of("She .1 .3,jumped .5 .8,out .8 1,fast. 1 1.3,Then 2.05 2.3,the 2.3 2.5,chute 3.3 3.7,opened. 3.7 4.2") }
         let r = align(lexicon()?, s, t)?
-        for fault in ["P2_hard_dead_air:0.800s", "P2_closing_tail:1.800s", "P3_anchor_drift:b2:'chute opened' target=2.30s actual=3.30s drift=+1.000s"] { assert holds(r.fails, fault), "$fault: ${std.text.join(r.fails, "; ")}" }
+        for fault in ["P2_hard_dead_air:0.800s", "P2_closing_tail:1.800s", "P3_anchor_drift:b2:'chute opened' target=2.30s actual=3.30s drift=+1.000s"] { assert holds(r.fails, fault) }
         assert holds(r.fails, "P2_untagged_dead_air") == false && r.anchors[0].status == "PASS" && r.gaps.len() == 3
         assert r.text().contains("  FAILS:\n    - P2_")
     }
@@ -122,7 +122,7 @@ test "a take lands on its beats" {
         std.sys.write_text("$here/words.json", "{\"dur\":4.0,\"words\":[{\"w\":\"She\",\"s\":0.05,\"e\":0.35},{\"w\":\"jumped\",\"s\":0.36,\"e\":0.85},{\"w\":\"from\",\"s\":0.86,\"e\":1.15},{\"w\":\"the\",\"s\":1.16,\"e\":1.35},{\"w\":\"plane.\",\"s\":1.36,\"e\":1.85},{\"w\":\"Her\",\"s\":2.05,\"e\":2.35},{\"w\":\"chute\",\"s\":2.36,\"e\":2.85},{\"w\":\"opened\",\"s\":2.86,\"e\":3.35},{\"w\":\"fast.\",\"s\":3.36,\"e\":3.80}]}")?
         std.sys.write_text("$here/beats.json", "{\"film\":\"synth\",\"total_dur\":4.2,\"target_sps\":3.9,\"beats\":[{\"id\":\"b1\",\"slot_start\":0.05,\"slot_end\":2.0,\"after\":\"She jumped from the plane.\",\"anchors\":[{\"at\":0.36,\"phrase\":\"jumped\"}]},{\"id\":\"b2\",\"slot_start\":2.0,\"slot_end\":4.0,\"after\":\"Her chute opened fast.\",\"anchors\":[{\"at\":2.36,\"phrase\":\"chute opened\"}]}]}")?
         let r = assemble(lexicon()?, Job { wav: "$here/tts.wav", words: "$here/words.json", beats: "$here/beats.json", out: "$here/new/out" })?
-        assert r.ok, "${std.text.join(r.fails, "; ")}"
+        assert r.ok
         assert r.assembly_metrics.pure_1x_pct == 100.0 && take(r.outputs.words)?.words.len() == 9
         assert (wav.info(r.outputs.wav)? ?? std.panic("no wav")).seconds == 4.2 && files.exists("$here/new/out_report.json")
     }

@@ -1,0 +1,239 @@
+/// `mc soundtrack credits`: a credit for every recording heard in the film, for its page and for the video's description.
+namespace soundtrack
+
+/// The order of the licences in the credits.
+const ORDER: [str; 9] = ["by4", "by3", "by25", "by2", "cc0", "pd", "mixkit-sfx", "mixkit-music", "pixabay"]
+
+pub struct CreditWish {
+    root: str
+    report: str
+    manifests: str
+    design: Option<str> = .None
+    audit: Option<str> = .None
+    title: Option<str> = .None
+}
+
+pub struct Credits { markdown: str, description: str, summary: str, problems: Vec<str> }
+
+/// A recording the film uses.
+priv struct Used { title: str, author: str, url: str, licence: Licence, attribution: str, is_music: bool, source: str }
+
+/// What was done to the recordings, in words.
+pub struct Work { effects: str, music: str, is_stretched: bool }
+
+/// What the credits need of a design.
+priv struct Design { opts: Vec<std.json.Value>, has_slices: bool, rules: Vec<std.json.Value>, place: Vec<std.json.Value>, music: std.json.Value }
+
+/// A design with the fragments it includes.
+priv fn design(root: str, path: str, above: Vec<str>) -> Design needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    let file = at(root, path)
+    if above.contains(file) { fail stop("$file includes itself") }
+    if !files.is_file(file) { fail stop("design file not found: $file") }
+    let d = document(file)?
+    let opts = [value.clone() for (_, value) in members(js.json.get(d, "samples"))]
+    opts.append_move([value.clone() for (_, value) in members(js.json.get(d, "slices"))])
+    let out = Design {
+        opts, has_slices: is_set(js.json.get(d, "slices")), rules: js.json.list(js.json.get(d, "rules")), place: js.json.list(js.json.get(d, "place")), music: js.json.get(d, "music")
+    }
+    let trail = above.clone()
+    trail.push(file)
+    for part in js.json.strs(js.json.get(d, "include")) {
+        let f = design(root, part, trail)?
+        out.opts.append_move(f.opts.clone())
+        out.rules.append_move(f.rules.clone())
+        out.place.append_move(f.place.clone())
+        out.has_slices = out.has_slices || f.has_slices
+        if !is_set(out.music) { out.music = f.music.clone() }
+    }
+    out
+}
+
+priv fn any_has(list: Vec<std.json.Value>, key: str) -> bool {
+    for v in list { if is_set(js.json.get(v, key)) { return true } }
+    false
+}
+
+/// The sentences about the work, from the design or the usual ones.
+pub fn work(root: str, path: Option<str>) -> Work needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    let .Some(file) = path else {
+        return Work { effects: "trimmed, layered, level-adjusted, equalised and panned for the film", music: "Edited for the film: cut to fit the picture and levels adjusted.", is_stretched: false }
+    }
+    let d = design(root, file, [])?
+    let buses = [value.clone() for (_, value) in members(js.json.get(document(at(root, file))?, "buses"))]
+    let did: Vec<str> = ["trimmed"]
+    if d.has_slices { did.push("cut into single hits") }
+    let hits = d.rules.len() + d.place.len()
+    did.push(if hits * 2 > d.opts.len() || d.rules.len() > 1 { "layered" } else { "placed" })
+    did.push("level-adjusted")
+    if any_has(d.opts, "eq") || any_has(buses, "eq") { did.push("equalised") }
+    if any_has(d.rules, "pan") || any_has(d.place, "pan") { did.push("panned") }
+    if any_has(d.opts, "pitch") || any_has(d.opts, "glide") || any_has(d.rules, "pitch") || any_has(d.rules, "pitch_ramp") { did.push("pitch-shifted by resampling") }
+    let effects = "${and_join(did)} for the film"
+    if !is_set(d.music) { return Work { effects, music: "", is_stretched: false } }
+    let segments = js.json.list(js.json.get(d.music, "segments"))
+    let to = js.json.number(d.music, "target_bpm") ?? 120.0
+    let is_stretched = false
+    let parts: Vec<str> = [if segments.len() > 1 { "cut and rearranged at bar lines to fit the picture" } else { "trimmed to the picture" }]
+    if js.json.str(d.music, "stretch") != Option.Some("none") {
+        let .Some(from) = js.json.number(d.music, "src_bpm") else { fail stop("$file: music needs src_bpm") }
+        is_stretched = (to / from - 1.0).abs() > 0.000001
+        if is_stretched { parts.push("time-stretched from ${py.general(from)} to ${py.general(to)} BPM") }
+    }
+    parts.push("levels adjusted")
+    if any_has(segments, "tail_fade") { parts.push("a fade at the end") }
+    Work { effects, music: "Edited for the film: ${std.text.join(parts, ", ")}.", is_stretched }
+}
+
+/// The credit the author asked for, or a built one, with the links CC BY asks for where they are missing.
+priv fn Used.line(r: Used) -> str {
+    let (name, url) = (r.licence.name ?? r.licence.key, r.licence.url ?? "")
+    if !r.licence.attribution || r.attribution.is_empty() {
+        return "\"${r.title}\" by ${r.author} (${r.url}), licensed under $name${if url.is_empty() { "" } else { " ($url)" }}"
+    }
+    let out = r.attribution.trim().trim_end_matches(".").clone()
+    if r.url != "None" && !out.contains("http") && !out.contains("www.") { out.push(" (${r.url})") }
+    if !url.is_empty() && !out.contains("creativecommons.org") { out.push(" ($url)") }
+    out
+}
+
+priv fn rank(key: str) -> u64 {
+    for i in 0..ORDER.len { if ORDER[i] == key { return i } }
+    ORDER.len
+}
+
+/// What the credits call a licence in passing.
+priv fn short(key: str) -> str {
+    if key == "cc0" { "CC0" } else if key == "pd" { "public domain" } else if key.starts_with("mixkit") { "Mixkit free licence" } else if key == "pixabay" { "Pixabay licence" } else { key.clone() }
+}
+
+priv fn by_text(x: str, y: str) -> std.Ordering {
+    let (a, b) = (std.text.lower(x), std.text.lower(y))
+    if a == b { js.text.compare(x, y) } else { js.text.compare(a, b) }
+}
+
+/// Which files an audit confirms, by their names in lower case; `None` without an audit.
+priv fn confirmed(w: CreditWish) -> Option<Map<str, bool>> needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    let .Some(named) = w.audit else { return .None }
+    let path = at(w.root, named)
+    if !files.is_file(path) { return .None }
+    let out: Map<str, bool> = Map.new()
+    for r in js.json.list(document(path)?) {
+        out.insert(std.text.lower(rel(js.json.str(js.json.get(r, "file_check"), "path") ?? "", w.root)), is_set(js.json.get(r, "licence_confirmed")))
+    }
+    .Some(out)
+}
+
+pub fn credits(w: CreditWish) -> Credits needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    let report = at(w.root, w.report)
+    if !files.is_file(report) { fail args.Halt { code: 2, err: "mix report not found: $report (run mix.py first, or pass --report)\n" } }
+    let entries: Map<str, Entry> = Map.new()
+    for e in manifests(at(w.root, w.manifests))?.entries {
+        let name = std.text.lower(rel(e.file, w.root))
+        if !entries.contains_key(name) { entries.insert(name, e.clone()) }
+    }
+    let audited = confirmed(w)?
+    let rows: Vec<Used> = []
+    let problems: Vec<str> = []
+    let by: u64 = 0
+    for path in js.json.strs(js.json.get(document(report)?, "files_used")) {
+        let file = rel(path, w.root)
+        let name = std.text.lower(file)
+        let .Some(e) = entries.lookup(name) else { problems.push("no manifest entry for $file"); continue }
+        let lic = e.licence.clone()
+        if lic.status != "allowed" { problems.push("$file: licence \"${said(e.v, "license")}\" is ${lic.status} (${lic.reason})") }
+        if lic.attribution {
+            by += 1
+            if !(is_set(js.json.get(e.v, "author")) && is_set(js.json.get(e.v, "title")) && is_set(js.json.get(e.v, "page_url"))) {
+                problems.push("$file: CC BY needs author, title and page_url for the credit")
+            }
+        }
+        if audited is .Some(all) {
+            if all.lookup(name) is .Some(yes) {
+                if !yes { problems.push("$file: audit.json does not confirm this licence (licence_seen / licence_confirmed missing)") }
+            } else { problems.push("$file: the licence audit has no record of this file (run mc soundtrack audit, record licence_seen)") }
+        }
+        rows.push(Used {
+            title: said(e.v, "title"), author: said(e.v, "author"), url: said(e.v, "page_url"), licence: lic, attribution: js.json.str(e.v, "attribution") ?? ""
+            is_music: js.json.str(e.v, "category") == Option.Some("music") || "/$name".contains("/music/"), source: source_name(e.v)
+        })
+    }
+    let done = work(w.root, w.design)?
+    let music = [r.clone() for r in rows if r.is_music]
+    let effects = [r.clone() for r in rows if !r.is_music]
+    effects.sort_by { (x: Used, y: Used) -> std.Ordering =>
+        let (own, other) = (rank(x.licence.key), rank(y.licence.key))
+        if own != other { if own < other { .Less } else { .Greater } }
+        else if std.text.lower(x.author) != std.text.lower(y.author) { js.text.compare(std.text.lower(x.author), std.text.lower(y.author)) }
+        else { js.text.compare(x.title, y.title) }
+    }
+    let summary = "${rows.len()} recordings credited (${music.len()} music, ${effects.len()} sound effects / ambience; $by CC BY need the credit in the video description)"
+    summary.push(if problems.is_empty() { "; no problems" } else { "; ${problems.len()} PROBLEM(S) to fix before publishing" })
+    if music.any({ r => r.licence.attribution }) {
+        summary.push(". CC BY music: put the credit in the description; if a Content ID claim appears, dispute it with the licence link (references/licences.md)")
+    }
+    Credits { markdown: page(w.title, music, effects, done, problems), description: description(music, effects, done), summary, problems }
+}
+
+/// `CREDITS.md`
+priv fn page(title: Option<str>, music: Vec<Used>, effects: Vec<Used>, done: Work, problems: Vec<str>) -> str {
+    let out: Vec<str> = ["# Credits${if title is .Some(name) { ": $name" } else { "" }}", "", "All credits live here and in the video description (CC BY credits are required there).", ""]
+    if !music.is_empty() {
+        out.append_move(["## Music", ""])
+        for r in music {
+            out.push("- ${r.line()}.")
+            if !done.music.is_empty() { out.push("  ${done.music}") }
+        }
+        out.push("")
+    }
+    if !effects.is_empty() {
+        let sources: Vec<(str, u64)> = []
+        for r in effects { count(mut sources, r.source) }
+        sources.sort_by { (x: (str, u64), y: (str, u64)) -> std.Ordering => if x.1 > y.1 { .Less } else if x.1 < y.1 { .Greater } else { .Equal } }
+        out.append_move(["## Sound effects and ambience", "", "Real recordings from ${and_join([s.0.clone() for s in sources])}, ${done.effects}. Nothing in the soundtrack is synthesized.", ""])
+        let part = ""
+        for r in effects {
+            if r.licence.key != part {
+                part = r.licence.key.clone()
+                out.append_move(["", "### ${r.licence.name ?? part}", ""])
+            }
+            out.push("- ${r.line()}")
+        }
+    }
+    let tools = "ffmpeg, NumPy/SciPy, soxr, librosa and pyloudnorm${if done.is_stretched { ", Rubber Band (music tempo)" } else { "" }}"
+    out.append_move(["", "## Tools", "", "Edited, mixed and mastered with the real-sound skill (mix.py, master.py) using $tools.", ""])
+    if !problems.is_empty() {
+        out.append_move(["", "## PROBLEMS (fix before publishing)", ""])
+        for p in problems { out.push("- $p") }
+    }
+    "${std.text.join(out, "\n")}\n"
+}
+
+/// Plain text for the video's description. CC BY 4.0 s.3(a)(1)(B) asks to say that a work was modified.
+priv fn description(music: Vec<Used>, effects: Vec<Used>, done: Work) -> str {
+    let out: Vec<str> = []
+    if !music.is_empty() {
+        out.push("Music:")
+        for r in music { out.push(r.line()) }
+        if !done.music.is_empty() { out.push(done.music.clone()) }
+        out.push("")
+    }
+    let by = [r.clone() for r in effects if r.licence.attribution]
+    if !by.is_empty() {
+        out.push("Sound effects (CC BY):")
+        for r in by { out.push(r.line()) }
+        out.append_move(["All sound effects and ambiences were modified: ${done.effects}.", ""])
+    }
+    let authors: Vec<str> = []
+    let kinds: Vec<str> = []
+    for r in effects {
+        if r.licence.attribution { continue }
+        if !authors.contains(r.author) && r.author != "None" { authors.push(r.author.clone()) }
+        let kind = short(r.licence.key)
+        if !kinds.contains(kind) { kinds.push(kind) }
+    }
+    authors.sort_by { (x: str, y: str) -> std.Ordering => by_text(x, y) }
+    kinds.sort_by { (x: str, y: str) -> std.Ordering => js.text.compare(x, y) }
+    if !authors.is_empty() { out.push("More sounds (${std.text.join(kinds, ", ")}) by: ${std.text.join(authors, ", ")}") }
+    if !effects.is_empty() && by.is_empty() { out.push("All sound effects and ambiences were ${done.effects}.") }
+    "${std.text.join(out, "\n")}\n"
+}

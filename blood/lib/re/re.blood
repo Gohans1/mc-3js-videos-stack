@@ -24,7 +24,7 @@ pub fn Pattern.groups(p: Pattern, text: str, from: u64 = 0) -> Option<Vec<Option
 
 /// What group `n` of the first match holds; 0 is the whole match.
 pub fn Pattern.group(p: Pattern, text: str, n: u64 = 0) -> Option<str> {
-    let found = p.groups(text) else { return .None }
+    let .Some(found) = p.groups(text) else { return .None }
     if n < found.len() && found[n] is .Some(hit) { .Some(text[hit.lo..hit.hi].clone()) } else { .None }
 }
 

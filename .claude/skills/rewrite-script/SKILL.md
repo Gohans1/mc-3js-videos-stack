@@ -139,7 +139,7 @@ if they asked to review copy first.
 Delegate voice generation and loudness/silence post-processing to
 `.claude/skills/aistudio-tts` (generate the **entire** script in ONE contiguous
 pass so pitch floor and tone stay uniform; pass `--no-gap-trim` to
-`post-process.py` if preserving an intentional `>260ms` unsliced `[SFX_BEAT]`):
+`mc takes post` if preserving an intentional `>260ms` unsliced `[SFX_BEAT]`):
 - **Production film:** run `bun run voice:align` and `bun run voice:assemble`
   inside the film project.
 - **Isolated scratch preview (fixed MP4, read-only on `films/`):** align with
@@ -168,7 +168,7 @@ pauses feel natural, and every spoken action lands on its visual beat.
 
 ## Skill & Tool Handoff Map (Zero Duplication)
 
-- **Voice generation, presets & `post-process.py`** → `.claude/skills/aistudio-tts`
+- **Voice generation, presets & `mc takes post`** → `.claude/skills/aistudio-tts`
 - **Original Audio-First Shorts (no locked picture)** → `.claude/skills/zack-d-films`
 - **Shot extraction from raw reference MP4** → `.claude/skills/analyze-ref-video`
 - **Production film voice integration** → `bun run voice:align` / `bun run voice:assemble`

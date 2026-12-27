@@ -140,7 +140,7 @@ pub fn Lexicon.knows(l: Lexicon, word: str, allowed: Set<str>) -> bool { cut(wor
 priv fn Lexicon.knows_one(l: Lexicon, w: str, allowed: Set<str>) -> bool {
     let known = { x: str => l.familiar.contains(x) || allowed.contains(x) }
     if is_digits(w) || known(w) || l.plain.contains(w) { return true }
-    if w.find("'") is .Some(at) { let head = w[..at].clone(); if known(head) || l.plain.contains(head) { return true } }
+    if w.contains("'") { let head = w[..w.find("'") ?? 0].clone(); if known(head) || l.plain.contains(head) { return true } }
     let n = w.len()
     let forms: Vec<str> = [l.lemma(w)]
     if n > 5 && w.ends_with("ing") { forms.append_move(stems(w[..n - 3].clone(), false)) }

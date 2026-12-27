@@ -45,7 +45,7 @@ are explained in the prompt that uses them.
    downloads polite (sequential, a pause between requests), each file measured (`analyze.py`, spectrogram PNG) and
    heard through earshot (`realness` gate, `describe` / `match` / `rank` against the need, `find` for the best take),
    ranked per need in the manifest with notes saying exactly what to use and what to avoid.
-4. **Licence audit.** The auditor reads every candidate's page and records `licence_seen`; `audit.py` checks the rest.
+4. **Licence audit.** The auditor reads every candidate's page and records `licence_seen`; `mc soundtrack audit` checks the rest.
    Nothing unconfirmed reaches the design.
 5. **Music supervisor.** Measures every music candidate (`analyze.py --music`, `arrange.py`), verifies the beat grid
    and the downbeats against transients (the beat tracker lags attacks by 20-50 ms; arrange.py corrects the phase),
@@ -66,9 +66,9 @@ are explained in the prompt that uses them.
    avoids lost edits and contradictory fixes.
 10. **Master and gate.** `mix.py` masters (`master.py`): integrated LUFS within 0.5 of the target, true peak at most
     -1.5 dBTP on the WAV; then check again after the AAC encode (about -1 dBTP).
-11. **Credits.** `audit.py --report out/qa/mix_report.json` (exit 0) then `credits.py --audit ...` (exit 0): CREDITS.md
+11. **Credits.** `mc soundtrack audit --report out/qa/mix_report.json` (exit 0) then `mc soundtrack credits --audit ...` (exit 0): CREDITS.md
     and the video-description text.
-12. **Mux.** `mux.mjs` (stream copy of the picture, AAC 320k, cut to the picture's duration); verify the audio track of
+12. **Mux.** `mc soundtrack mux` (stream copy of the picture, AAC 320k, cut to the picture's duration); verify the audio track of
     the MP4 against the WAV (lag 0 samples) and run `earshot timeline film.mp4 --cues out/qa/cues_sounded.json` on the
     finished file.
 

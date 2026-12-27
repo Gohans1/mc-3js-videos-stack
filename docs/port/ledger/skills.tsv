@@ -18,27 +18,27 @@ path	disposition	state	note
 .claude/skills/aistudio-tts/references/zack-d-films/templates/zeno-primary.json	data	done	
 .claude/skills/aistudio-tts/references/zack-d-films/test_comp_takes.py	blood	todo	
 .claude/skills/aistudio-tts/references/zack-d-films/test_post_process.py	blood	todo	
-.claude/skills/aistudio-tts/scripts/audio.test.ts	blood	todo	
-.claude/skills/aistudio-tts/scripts/audio.ts	blood	todo	
-.claude/skills/aistudio-tts/scripts/cli.ts	blood	todo	
-.claude/skills/aistudio-tts/scripts/editor.ts	blood	todo	
-.claude/skills/aistudio-tts/scripts/gemini-api.test.ts	blood	todo	
-.claude/skills/aistudio-tts/scripts/gemini-api.ts	blood	todo	
-.claude/skills/aistudio-tts/scripts/input.test.ts	blood	todo	
-.claude/skills/aistudio-tts/scripts/input.ts	blood	todo	
-.claude/skills/aistudio-tts/scripts/page-map.ts	blood	todo	
-.claude/skills/aistudio-tts/scripts/ui.ts	blood	todo	
-.claude/skills/aistudio-tts/scripts/voices.ts	blood	todo	
+.claude/skills/aistudio-tts/scripts/audio.test.ts	keep	done	tests audio.ts, which stays
+.claude/skills/aistudio-tts/scripts/audio.ts	keep	done	takes the finished speech out of the signed-in page and checks the WAV
+.claude/skills/aistudio-tts/scripts/cli.ts	keep	done	command line of the Generate Speech page; each command but the paid API ones needs the signed-in account
+.claude/skills/aistudio-tts/scripts/editor.ts	keep	done	writes speech blocks into the signed-in page through the aistudio skill's lib.ts
+.claude/skills/aistudio-tts/scripts/gemini-api.test.ts	keep	done	tests gemini-api.ts, which stays
+.claude/skills/aistudio-tts/scripts/gemini-api.ts	keep	done	the paid API path of cli.ts, in its process and on its rules; a real run costs the owner of the key money
+.claude/skills/aistudio-tts/scripts/input.test.ts	keep	done	tests input.ts, which stays
+.claude/skills/aistudio-tts/scripts/input.ts	keep	done	the argument and script rules that cli.ts, editor.ts and gemini-api.ts import; no program of its own
+.claude/skills/aistudio-tts/scripts/page-map.ts	keep	done	selectors of the speech page and the clicks on them
+.claude/skills/aistudio-tts/scripts/ui.ts	keep	done	reads the state of the signed-in speech page
+.claude/skills/aistudio-tts/scripts/voices.ts	keep	done	browses, plays and designs voices on the signed-in page
 .claude/skills/aistudio/SKILL.md	docs	done	
 .claude/skills/aistudio/assets/doctor-2s.mp4	data	done	
 .claude/skills/aistudio/references/development.md	docs	todo	names script files that become Blood commands
 .claude/skills/aistudio/references/ui-changes.md	docs	done	
-.claude/skills/aistudio/scripts/ask.ts	blood	todo	
-.claude/skills/aistudio/scripts/lib.test.ts	blood	todo	
-.claude/skills/aistudio/scripts/lib.ts	blood	todo	
-.claude/skills/aistudio/scripts/page-map.ts	blood	todo	
-.claude/skills/aistudio/scripts/studio.ts	blood	todo	
-.claude/skills/aistudio/scripts/win32.ts	blood	todo	
+.claude/skills/aistudio/scripts/ask.ts	keep	done	the chat commands over lib.ts; every one needs the signed-in page
+.claude/skills/aistudio/scripts/lib.test.ts	keep	done	tests lib.ts, which stays
+.claude/skills/aistudio/scripts/lib.ts	keep	done	drives the live page of AI Studio in a signed-in Chrome; without that account a copy cannot be run, so not proved either
+.claude/skills/aistudio/scripts/page-map.ts	keep	done	the selectors and in-page scripts of AI Studio, JavaScript that runs inside that page
+.claude/skills/aistudio/scripts/studio.ts	keep	done	model, settings, history and tab commands over lib.ts; same signed-in page
+.claude/skills/aistudio/scripts/win32.ts	keep	done	moves the Chrome window that lib.ts opened off the screen, called from its process
 .claude/skills/analyze-ref-video/SKILL.md	docs	done	
 .claude/skills/analyze-ref-video/references/eval-baseline.json	data	done	
 .claude/skills/analyze-ref-video/references/eval-guide.md	docs	todo	names script files that the port replaces
@@ -75,19 +75,19 @@ path	disposition	state	note
 .claude/skills/channel-dna/references/architecture.md	docs	todo	names script files that become Blood commands
 .claude/skills/channel-dna/references/eval-guide.md	docs	done	
 .claude/skills/channel-dna/references/prompt-learn-design.md	docs	done	
-.claude/skills/channel-dna/scripts/aggregate.ts	blood	todo	
-.claude/skills/channel-dna/scripts/catalog-and-collect.test.ts	blood	todo	
-.claude/skills/channel-dna/scripts/catalog-metrics.ts	blood	todo	
-.claude/skills/channel-dna/scripts/channel-dna.test.ts	blood	todo	
-.claude/skills/channel-dna/scripts/cli.ts	blood	todo	
-.claude/skills/channel-dna/scripts/collect.ts	blood	todo	
-.claude/skills/channel-dna/scripts/gemini-api.ts	blood	todo	
-.claude/skills/channel-dna/scripts/key-pool.ts	blood	todo	
-.claude/skills/channel-dna/scripts/mine.ts	blood	todo	
-.claude/skills/channel-dna/scripts/render-summary.ts	blood	todo	
-.claude/skills/channel-dna/scripts/schema.ts	blood	todo	
-.claude/skills/channel-dna/scripts/shot-spine.ts	blood	todo	
-.claude/skills/channel-dna/scripts/types.ts	blood	todo	
+.claude/skills/channel-dna/scripts/aggregate.ts	keep	done	joins the numbers of catalog-metrics.ts and shot-spine.ts, which stay
+.claude/skills/channel-dna/scripts/catalog-and-collect.test.ts	keep	done	tests catalog-metrics.ts and collect.ts, which stay
+.claude/skills/channel-dna/scripts/catalog-metrics.ts	keep	done	counts words and letters with Intl.Segmenter (ICU dictionaries), which Blood lacks; other counts would no longer match the published corpora
+.claude/skills/channel-dna/scripts/channel-dna.test.ts	keep	done	tests the files beside it, which stay
+.claude/skills/channel-dna/scripts/cli.ts	keep	done	command line over the files beside it, which stay
+.claude/skills/channel-dna/scripts/collect.ts	keep	done	cuts titles and transcripts with Intl.Segmenter, like catalog-metrics.ts
+.claude/skills/channel-dna/scripts/gemini-api.ts	keep	done	called by mine.ts in its process, with paid keys
+.claude/skills/channel-dna/scripts/key-pool.ts	keep	done	hands the paid keys to gemini-api.ts
+.claude/skills/channel-dna/scripts/mine.ts	keep	done	mines videos through the aistudio skill or paid keys; neither can be run for a proof
+.claude/skills/channel-dna/scripts/render-summary.ts	keep	done	writes the summary out of the in-memory result of aggregate.ts
+.claude/skills/channel-dna/scripts/schema.ts	keep	done	checks the dossiers for mine.ts and shot-spine.ts, inside their process
+.claude/skills/channel-dna/scripts/shot-spine.ts	keep	done	imports the statistics of catalog-metrics.ts, which stays
+.claude/skills/channel-dna/scripts/types.ts	keep	done	the types the other files of this program share
 .claude/skills/channel-dna/system/learn-channel-video.md	docs	done	
 .claude/skills/channel-dna/system/synthesize-channel-skill.md	docs	done	
 .claude/skills/cinetic/LICENSE.txt	data	done	
@@ -136,67 +136,67 @@ path	disposition	state	note
 .claude/skills/cinetic/assets/three-starter/public/fonts/schibsted-grotesk/OFL.txt	data	done	
 .claude/skills/cinetic/assets/three-starter/public/fonts/schibsted-grotesk/schibsted-grotesk-latin-ext-wght-normal.woff2	data	done	
 .claude/skills/cinetic/assets/three-starter/public/fonts/schibsted-grotesk/schibsted-grotesk-latin-wght-normal.woff2	data	done	
-.claude/skills/cinetic/assets/three-starter/src/blur.ts	ts-host	todo	SHUTTER, declared, policyAt and 3 more: film code over sync.ts, timeline.ts
-.claude/skills/cinetic/assets/three-starter/src/brand/Mark.ts	ts-host	todo	MARK, Mark, placeMark and 7 more: called in the page by src/fx/three/Logo3D.ts
-.claude/skills/cinetic/assets/three-starter/src/brand/tokens.ts	ts-host	todo	C, MASK, FONT and 10 more: called in the page by src/fx/KeyLight.ts, src/lib/measure.ts and 11 more, on its document
-.claude/skills/cinetic/assets/three-starter/src/fx/Barrel.ts	ts-host	todo	BARREL, barrelRows, barrelOpen and 2 more: film code over src/lib/anim.ts, src/lib/film.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/CutFx.ts	ts-host	todo	flashCutFrames, flashCutState, FlashCut and 11 more: film code over src/brand/tokens.ts, Defocus.ts, src/lib/anim.ts and 4 more
-.claude/skills/cinetic/assets/three-starter/src/fx/Defocus.ts	ts-host	todo	DIR_BLUR, dirBlurMix, Defocus and 5 more: called in the page by Seam.ts, CutFx.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/Dive.ts	ts-host	todo	diveFrames, diveState, Dive and 1 more: film code over src/brand/tokens.ts, src/lib/anim.ts, src/lib/defocus.ts and 1 more
-.claude/skills/cinetic/assets/three-starter/src/fx/Exposure.ts	ts-host	todo	exposureFrames, exposureState, Exposure and 3 more: film code over src/lib/anim.ts, src/lib/film.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/FloatDepth.ts	ts-host	todo	FloatCtx, useFloat, T and 1 more: called in the page by Grounds.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/Fringe.ts	ts-host	todo	FRINGE, fringeState, fringeForSpeed and 3 more: film code over src/brand/tokens.ts, src/lib/anim.ts, src/lib/film.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/Gradients.ts	ts-host	todo	GRADIENTS, bayer8, ign and 19 more: called in the page by Grounds.ts, Washes.ts, on its document
-.claude/skills/cinetic/assets/three-starter/src/fx/Grounds.ts	ts-host	todo	GROUND, KEY_GROUND, GROUND_KINDS and 37 more: film code over src/brand/tokens.ts, FloatDepth.ts, Gradients.ts and 8 more, on its window
-.claude/skills/cinetic/assets/three-starter/src/fx/Iris.ts	ts-host	todo	farCorner, IRIS, IRIS_CARRY and 8 more: film code over src/brand/tokens.ts, src/lib/anim.ts, src/lib/film.ts and 1 more, on its document
-.claude/skills/cinetic/assets/three-starter/src/fx/KeyLight.ts	ts-host	todo	KEY, keyLightState, keyLightFrames and 25 more: called in the page by src/sync.ts, Grounds.ts, on its window
-.claude/skills/cinetic/assets/three-starter/src/fx/MatchCut.ts	ts-host	todo	MATCH, matchCutState, matchCutPose and 2 more: film code over src/lib/film.ts, src/lib/handoff.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/Orbit.ts	ts-host	todo	ORBIT, rotationDecay, rotationSpeed and 7 more: film code over src/lib/anim.ts, src/lib/film.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/RackFocus.ts	ts-host	todo	rackState, RackFocus, declares: film code over src/lib/anim.ts, src/lib/defocus.ts, src/lib/film.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/Rush.ts	ts-host	todo	RUSH, rushAlong, rushState and 4 more: film code over src/lib/anim.ts, src/lib/film.ts, src/lib/handoff.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/Seam.ts	ts-host	todo	SEAM, seamSpan, seamState and 3 more: film code over Defocus.ts, src/lib/anim.ts, src/lib/film.ts and 1 more
-.claude/skills/cinetic/assets/three-starter/src/fx/SnapZoom.ts	ts-host	todo	snapZoomFrames, snapZoomState, defocusPulse and 2 more: film code over src/lib/anim.ts, src/lib/defocus.ts, src/lib/film.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/Washes.ts	ts-host	todo	WASH, washStops, washField and 2 more: called in the page by Grounds.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/depth/index.ts	ts-host	todo	film code over math.ts, shots.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/depth/math.ts	ts-host	todo	add, sub, mul and 23 more: called in the page by shots.ts, index.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/depth/shots.ts	ts-host	todo	SHOT, push, pull and 19 more: called in the page by index.ts, on its window
-.claude/skills/cinetic/assets/three-starter/src/fx/light/index.ts	ts-host	todo	film code over light.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/light/light.ts	ts-host	todo	keyAngle, radiusOf, roundRectPath and 11 more: called in the page by index.ts, src/fx/world/worlds.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/plates.ts	ts-host	todo	lab, srgbOf, normStops and 6 more: called in the page by Grounds.ts, Gradients.ts, on its document
+.claude/skills/cinetic/assets/three-starter/src/blur.ts	ts-host	done	SHUTTER, declared, policyAt and 3 more: film code over sync.ts, timeline.ts
+.claude/skills/cinetic/assets/three-starter/src/brand/Mark.ts	ts-host	done	MARK, Mark, placeMark and 7 more: called in the page by src/fx/three/Logo3D.ts
+.claude/skills/cinetic/assets/three-starter/src/brand/tokens.ts	ts-host	done	C, MASK, FONT and 10 more: called in the page by src/fx/KeyLight.ts, src/lib/measure.ts and 11 more, on its document
+.claude/skills/cinetic/assets/three-starter/src/fx/Barrel.ts	ts-host	done	BARREL, barrelRows, barrelOpen and 2 more: film code over src/lib/anim.ts, src/lib/film.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/CutFx.ts	ts-host	done	flashCutFrames, flashCutState, FlashCut and 11 more: film code over src/brand/tokens.ts, Defocus.ts, src/lib/anim.ts and 4 more
+.claude/skills/cinetic/assets/three-starter/src/fx/Defocus.ts	ts-host	done	DIR_BLUR, dirBlurMix, Defocus and 5 more: called in the page by Seam.ts, CutFx.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Dive.ts	ts-host	done	diveFrames, diveState, Dive and 1 more: film code over src/brand/tokens.ts, src/lib/anim.ts, src/lib/defocus.ts and 1 more
+.claude/skills/cinetic/assets/three-starter/src/fx/Exposure.ts	ts-host	done	exposureFrames, exposureState, Exposure and 3 more: film code over src/lib/anim.ts, src/lib/film.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/FloatDepth.ts	ts-host	done	FloatCtx, useFloat, T and 1 more: called in the page by Grounds.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Fringe.ts	ts-host	done	FRINGE, fringeState, fringeForSpeed and 3 more: film code over src/brand/tokens.ts, src/lib/anim.ts, src/lib/film.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Gradients.ts	ts-host	done	GRADIENTS, bayer8, ign and 19 more: called in the page by Grounds.ts, Washes.ts, on its document
+.claude/skills/cinetic/assets/three-starter/src/fx/Grounds.ts	ts-host	done	GROUND, KEY_GROUND, GROUND_KINDS and 37 more: film code over src/brand/tokens.ts, FloatDepth.ts, Gradients.ts and 8 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/fx/Iris.ts	ts-host	done	farCorner, IRIS, IRIS_CARRY and 8 more: film code over src/brand/tokens.ts, src/lib/anim.ts, src/lib/film.ts and 1 more, on its document
+.claude/skills/cinetic/assets/three-starter/src/fx/KeyLight.ts	ts-host	done	KEY, keyLightState, keyLightFrames and 25 more: called in the page by src/sync.ts, Grounds.ts, on its window
+.claude/skills/cinetic/assets/three-starter/src/fx/MatchCut.ts	ts-host	done	MATCH, matchCutState, matchCutPose and 2 more: film code over src/lib/film.ts, src/lib/handoff.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Orbit.ts	ts-host	done	ORBIT, rotationDecay, rotationSpeed and 7 more: film code over src/lib/anim.ts, src/lib/film.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/RackFocus.ts	ts-host	done	rackState, RackFocus, declares: film code over src/lib/anim.ts, src/lib/defocus.ts, src/lib/film.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Rush.ts	ts-host	done	RUSH, rushAlong, rushState and 4 more: film code over src/lib/anim.ts, src/lib/film.ts, src/lib/handoff.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Seam.ts	ts-host	done	SEAM, seamSpan, seamState and 3 more: film code over Defocus.ts, src/lib/anim.ts, src/lib/film.ts and 1 more
+.claude/skills/cinetic/assets/three-starter/src/fx/SnapZoom.ts	ts-host	done	snapZoomFrames, snapZoomState, defocusPulse and 2 more: film code over src/lib/anim.ts, src/lib/defocus.ts, src/lib/film.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Washes.ts	ts-host	done	WASH, washStops, washField and 2 more: called in the page by Grounds.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/depth/index.ts	ts-host	done	film code over math.ts, shots.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/depth/math.ts	ts-host	done	add, sub, mul and 23 more: called in the page by shots.ts, index.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/depth/shots.ts	ts-host	done	SHOT, push, pull and 19 more: called in the page by index.ts, on its window
+.claude/skills/cinetic/assets/three-starter/src/fx/light/index.ts	ts-host	done	film code over light.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/light/light.ts	ts-host	done	keyAngle, radiusOf, roundRectPath and 11 more: called in the page by index.ts, src/fx/world/worlds.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/plates.ts	ts-host	done	lab, srgbOf, normStops and 6 more: called in the page by Grounds.ts, Gradients.ts, on its document
 .claude/skills/cinetic/assets/three-starter/src/fx/three/GlassDome.ts	picture	done	
 .claude/skills/cinetic/assets/three-starter/src/fx/three/GlassTiles.ts	picture	done	
 .claude/skills/cinetic/assets/three-starter/src/fx/three/HeroObject.ts	picture	done	
-.claude/skills/cinetic/assets/three-starter/src/fx/three/Logo3D.ts	ts-host	todo	LOGO3D, RECIPE, logo3DEnd and 2 more: called in the page by index.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/three/Logo3D.ts	ts-host	done	LOGO3D, RECIPE, logo3DEnd and 2 more: called in the page by index.ts
 .claude/skills/cinetic/assets/three-starter/src/fx/three/geo.ts	picture	done	
 .claude/skills/cinetic/assets/three-starter/src/fx/three/gl.ts	picture	done	
-.claude/skills/cinetic/assets/three-starter/src/fx/three/index.ts	ts-host	todo	Logo3D, logo3DEnd, logoPose and 37 more: film code over GlassDome.ts, GlassTiles.ts, HeroObject.ts and 5 more
+.claude/skills/cinetic/assets/three-starter/src/fx/three/index.ts	ts-host	done	Logo3D, logo3DEnd, logoPose and 37 more: film code over GlassDome.ts, GlassTiles.ts, HeroObject.ts and 5 more
 .claude/skills/cinetic/assets/three-starter/src/fx/three/light.ts	picture	done	
 .claude/skills/cinetic/assets/three-starter/src/fx/three/stage.ts	picture	done	
-.claude/skills/cinetic/assets/three-starter/src/fx/world/index.ts	ts-host	todo	film code over worlds.ts
-.claude/skills/cinetic/assets/three-starter/src/fx/world/worlds.ts	ts-host	todo	PLATES, WORLD_DEAL, BUILT and 8 more: called in the page by index.ts, on its window
-.claude/skills/cinetic/assets/three-starter/src/lib/anim.ts	ts-host	todo	tagEase, expOut, expIn and 57 more: called in the page by src/fx/depth/shots.ts, src/fx/Seam.ts and 28 more, on its window
-.claude/skills/cinetic/assets/three-starter/src/lib/cadence.ts	ts-host	todo	stepFrame, onTwos, accel and 10 more: film code over anim.ts, film.ts
-.claude/skills/cinetic/assets/three-starter/src/lib/camera-moves.ts	ts-host	todo	MOVES, peakFrame, swapAt and 13 more: film code over anim.ts, camera.ts, film.ts and 1 more, on its window
-.claude/skills/cinetic/assets/three-starter/src/lib/camera.ts	ts-host	todo	lc, camera, toScreen and 13 more: called in the page by src/fx/Grounds.ts, handoff.ts and 2 more, on its window
-.claude/skills/cinetic/assets/three-starter/src/lib/color.ts	ts-host	todo	mixColor, mixRgb, toOklch and 6 more: called in the page by moves.ts, src/fx/KeyLight.ts and 5 more
-.claude/skills/cinetic/assets/three-starter/src/lib/continuity.ts	ts-host	todo	gateMode, gateIssues, timingFail and 8 more: film code over anim.ts, film.ts
-.claude/skills/cinetic/assets/three-starter/src/lib/defocus.ts	ts-host	todo	DEFOCUS_LEVELS, DEFOCUS_SHARP, DEFOCUS_MAX_COPIES and 4 more: called in the page by src/fx/SnapZoom.ts, src/fx/CutFx.ts and 3 more
-.claude/skills/cinetic/assets/three-starter/src/lib/drift.ts	ts-host	todo	DRIFT, stageMove, stageAt and 9 more: called in the page by src/fx/FloatDepth.ts
-.claude/skills/cinetic/assets/three-starter/src/lib/film.ts	ts-host	todo	strictFilm, filmDefaults, filmField and 11 more: called in the page by src/fx/depth/shots.ts, src/fx/Seam.ts and 33 more
-.claude/skills/cinetic/assets/three-starter/src/lib/handoff.ts	ts-host	todo	SMEAR, fastRanges, smearEdge and 19 more: called in the page by src/fx/Seam.ts, handover.ts and 4 more, on its window
-.claude/skills/cinetic/assets/three-starter/src/lib/handover.ts	ts-host	todo	HANDOVER_LOOK, boxAt, underShot and 15 more: film code over src/brand/tokens.ts, anim.ts, camera.ts and 4 more, on its window
-.claude/skills/cinetic/assets/three-starter/src/lib/light.ts	ts-host	todo	FILM_LIGHT, rotX, rotY and 14 more: called in the page by src/fx/Grounds.ts, src/fx/three/light.ts, on its window
-.claude/skills/cinetic/assets/three-starter/src/lib/look.ts	ts-host	todo	NEUTRAL, COLOUR and RECIPE: the colours and type a film made from this starter imports
-.claude/skills/cinetic/assets/three-starter/src/lib/measure.ts	ts-host	todo	measureTracked, fitSize, inkBox and 3 more: called in the page by src/fx/Iris.ts, on its document
-.claude/skills/cinetic/assets/three-starter/src/lib/moves.ts	ts-host	todo	MOVES, tableAt, snapSettle and 20 more: film code over anim.ts, color.ts, film.ts
-.claude/skills/cinetic/assets/three-starter/src/lib/pace.ts	ts-host	todo	PACE, READ_WPS, wordCount and 3 more: called in the page by src/sync.ts, film.ts and 2 more, on its window
-.claude/skills/cinetic/assets/three-starter/src/lib/registry.ts	ts-host	todo	auditing, setAuditing, record and 1 more: called in the page by anim.ts
-.claude/skills/cinetic/assets/three-starter/src/lib/safe.ts	ts-host	todo	SAFE_PRESETS, presetFor, safeInsets and 1 more: called in the page by src/brand/tokens.ts
-.claude/skills/cinetic/assets/three-starter/src/lib/spine.ts	ts-host	todo	FORMS, PLACES, WORLD_STEPS and 22 more: called in the page by handover.ts, on its window
-.claude/skills/cinetic/assets/three-starter/src/lib/sync.ts	ts-host	todo	peak, delayTo, hit and 2 more: called in the page by src/sync.ts
-.claude/skills/cinetic/assets/three-starter/src/music.ts	ts-host	todo	MUSIC, bar, accentNear: called in the page by src/lib/sync.ts, timeline.ts
-.claude/skills/cinetic/assets/three-starter/src/sync.ts	ts-host	todo	declares, cues: called in the page by blur.ts
-.claude/skills/cinetic/assets/three-starter/src/timeline.ts	ts-host	todo	FPS, BPM, W and 30 more: called in the page by src/brand/tokens.ts, sync.ts and 3 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/fx/world/index.ts	ts-host	done	film code over worlds.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/world/worlds.ts	ts-host	done	PLATES, WORLD_DEAL, BUILT and 8 more: called in the page by index.ts, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/anim.ts	ts-host	done	tagEase, expOut, expIn and 57 more: called in the page by src/fx/depth/shots.ts, src/fx/Seam.ts and 28 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/cadence.ts	ts-host	done	stepFrame, onTwos, accel and 10 more: film code over anim.ts, film.ts
+.claude/skills/cinetic/assets/three-starter/src/lib/camera-moves.ts	ts-host	done	MOVES, peakFrame, swapAt and 13 more: film code over anim.ts, camera.ts, film.ts and 1 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/camera.ts	ts-host	done	lc, camera, toScreen and 13 more: called in the page by src/fx/Grounds.ts, handoff.ts and 2 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/color.ts	ts-host	done	mixColor, mixRgb, toOklch and 6 more: called in the page by moves.ts, src/fx/KeyLight.ts and 5 more
+.claude/skills/cinetic/assets/three-starter/src/lib/continuity.ts	ts-host	done	gateMode, gateIssues, timingFail and 8 more: film code over anim.ts, film.ts
+.claude/skills/cinetic/assets/three-starter/src/lib/defocus.ts	ts-host	done	DEFOCUS_LEVELS, DEFOCUS_SHARP, DEFOCUS_MAX_COPIES and 4 more: called in the page by src/fx/SnapZoom.ts, src/fx/CutFx.ts and 3 more
+.claude/skills/cinetic/assets/three-starter/src/lib/drift.ts	ts-host	done	DRIFT, stageMove, stageAt and 9 more: called in the page by src/fx/FloatDepth.ts
+.claude/skills/cinetic/assets/three-starter/src/lib/film.ts	ts-host	done	strictFilm, filmDefaults, filmField and 11 more: called in the page by src/fx/depth/shots.ts, src/fx/Seam.ts and 33 more
+.claude/skills/cinetic/assets/three-starter/src/lib/handoff.ts	ts-host	done	SMEAR, fastRanges, smearEdge and 19 more: called in the page by src/fx/Seam.ts, handover.ts and 4 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/handover.ts	ts-host	done	HANDOVER_LOOK, boxAt, underShot and 15 more: film code over src/brand/tokens.ts, anim.ts, camera.ts and 4 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/light.ts	ts-host	done	FILM_LIGHT, rotX, rotY and 14 more: called in the page by src/fx/Grounds.ts, src/fx/three/light.ts, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/look.ts	ts-host	done	NEUTRAL, COLOUR and RECIPE: the colours and type a film made from this starter imports
+.claude/skills/cinetic/assets/three-starter/src/lib/measure.ts	ts-host	done	measureTracked, fitSize, inkBox and 3 more: called in the page by src/fx/Iris.ts, on its document
+.claude/skills/cinetic/assets/three-starter/src/lib/moves.ts	ts-host	done	MOVES, tableAt, snapSettle and 20 more: film code over anim.ts, color.ts, film.ts
+.claude/skills/cinetic/assets/three-starter/src/lib/pace.ts	ts-host	done	PACE, READ_WPS, wordCount and 3 more: called in the page by src/sync.ts, film.ts and 2 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/registry.ts	ts-host	done	auditing, setAuditing, record and 1 more: called in the page by anim.ts
+.claude/skills/cinetic/assets/three-starter/src/lib/safe.ts	ts-host	done	SAFE_PRESETS, presetFor, safeInsets and 1 more: called in the page by src/brand/tokens.ts
+.claude/skills/cinetic/assets/three-starter/src/lib/spine.ts	ts-host	done	FORMS, PLACES, WORLD_STEPS and 22 more: called in the page by handover.ts, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/sync.ts	ts-host	done	peak, delayTo, hit and 2 more: called in the page by src/sync.ts
+.claude/skills/cinetic/assets/three-starter/src/music.ts	ts-host	done	MUSIC, bar, accentNear: called in the page by src/lib/sync.ts, timeline.ts
+.claude/skills/cinetic/assets/three-starter/src/sync.ts	ts-host	done	declares, cues: called in the page by blur.ts
+.claude/skills/cinetic/assets/three-starter/src/timeline.ts	ts-host	done	FPS, BPM, W and 30 more: called in the page by src/brand/tokens.ts, sync.ts and 3 more, on its window
 .claude/skills/cinetic/references/brand-and-color.md	docs	todo	names script files that the port replaces
 .claude/skills/cinetic/references/camera.md	docs	todo	names script files that the port replaces
 .claude/skills/cinetic/references/checks.md	docs	todo	names script files that the port replaces
@@ -267,47 +267,47 @@ path	disposition	state	note
 .claude/skills/cinetic/references/three.md	docs	done	
 .claude/skills/cinetic/references/timing-grid.md	docs	todo	names script files that the port replaces
 .claude/skills/cinetic/references/transitions.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/scripts/accumulate.py	blood	todo	
-.claude/skills/cinetic/scripts/assets.mjs	blood	todo	
-.claude/skills/cinetic/scripts/audio/actions.py	blood	todo	
-.claude/skills/cinetic/scripts/audio/credits.py	blood	todo	
-.claude/skills/cinetic/scripts/audio/draft.py	blood	todo	
-.claude/skills/cinetic/scripts/audio/dsp.py	blood	todo	
-.claude/skills/cinetic/scripts/audio/kit.py	blood	todo	
-.claude/skills/cinetic/scripts/audio/library.py	blood	todo	
-.claude/skills/cinetic/scripts/audio/listen.py	blood	todo	
-.claude/skills/cinetic/scripts/audio/master.py	blood	todo	
-.claude/skills/cinetic/scripts/audio/mixkeys.py	blood	todo	
-.claude/skills/cinetic/scripts/audio/plan.py	blood	todo	
-.claude/skills/cinetic/scripts/audio/score.py	blood	todo	
+.claude/skills/cinetic/scripts/accumulate.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, OpenCV
+.claude/skills/cinetic/scripts/assets.mjs	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
+.claude/skills/cinetic/scripts/audio/actions.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
+.claude/skills/cinetic/scripts/audio/credits.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
+.claude/skills/cinetic/scripts/audio/draft.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy
+.claude/skills/cinetic/scripts/audio/dsp.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, scipy
+.claude/skills/cinetic/scripts/audio/kit.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, soundfile, scipy
+.claude/skills/cinetic/scripts/audio/library.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, scipy, soundfile
+.claude/skills/cinetic/scripts/audio/listen.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
+.claude/skills/cinetic/scripts/audio/master.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, scipy, pyloudnorm, soundfile
+.claude/skills/cinetic/scripts/audio/mixkeys.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, scipy
+.claude/skills/cinetic/scripts/audio/plan.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy
+.claude/skills/cinetic/scripts/audio/score.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, soundfile
 .claude/skills/cinetic/scripts/audio/sfx-catalogue.json	data	done	
-.claude/skills/cinetic/scripts/audio/sfx.mjs	blood	todo	
-.claude/skills/cinetic/scripts/audio/track.py	blood	todo	
-.claude/skills/cinetic/scripts/av-audit.py	blood	todo	
-.claude/skills/cinetic/scripts/check-sync.py	blood	todo	
-.claude/skills/cinetic/scripts/detail-pair.py	blood	todo	
-.claude/skills/cinetic/scripts/dither-gradient.py	blood	todo	
-.claude/skills/cinetic/scripts/export-cues.ts	blood	todo	
+.claude/skills/cinetic/scripts/audio/sfx.mjs	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
+.claude/skills/cinetic/scripts/audio/track.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, soundfile, scipy, librosa
+.claude/skills/cinetic/scripts/av-audit.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, soundfile, scipy, librosa
+.claude/skills/cinetic/scripts/check-sync.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, soundfile, scipy, pyloudnorm
+.claude/skills/cinetic/scripts/detail-pair.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on OpenCV, numpy
+.claude/skills/cinetic/scripts/dither-gradient.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, Pillow
+.claude/skills/cinetic/scripts/export-cues.ts	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
 .claude/skills/cinetic/scripts/faces.json	data	done	
-.claude/skills/cinetic/scripts/forensics.py	blood	todo	
-.claude/skills/cinetic/scripts/grab.sh	blood	todo	
-.claude/skills/cinetic/scripts/grammar-score.mjs	blood	todo	
-.claude/skills/cinetic/scripts/grid-check.ts	blood	todo	
-.claude/skills/cinetic/scripts/like.py	blood	todo	
+.claude/skills/cinetic/scripts/forensics.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, OpenCV, Pillow
+.claude/skills/cinetic/scripts/grab.sh	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
+.claude/skills/cinetic/scripts/grammar-score.mjs	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
+.claude/skills/cinetic/scripts/grid-check.ts	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
+.claude/skills/cinetic/scripts/like.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, OpenCV
 .claude/skills/cinetic/scripts/logo-brands.json	data	done	
-.claude/skills/cinetic/scripts/logos.mjs	blood	todo	
-.claude/skills/cinetic/scripts/look-audit.py	blood	todo	
-.claude/skills/cinetic/scripts/measure-speed.py	blood	todo	
-.claude/skills/cinetic/scripts/music.mjs	blood	todo	
-.claude/skills/cinetic/scripts/outline-text.py	blood	todo	
-.claude/skills/cinetic/scripts/palette.py	blood	todo	
-.claude/skills/cinetic/scripts/pick.py	blood	todo	
-.claude/skills/cinetic/scripts/probe.py	blood	todo	
-.claude/skills/cinetic/scripts/py.mjs	blood	todo	
-.claude/skills/cinetic/scripts/requirements.txt	blood	todo	shrinks to the packages the kept model scripts need
-.claude/skills/cinetic/scripts/sheet.py	blood	todo	
-.claude/skills/cinetic/scripts/sound.mjs	blood	todo	
-.claude/skills/cinetic/scripts/trace-logo.py	blood	todo	
+.claude/skills/cinetic/scripts/logos.mjs	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
+.claude/skills/cinetic/scripts/look-audit.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on OpenCV, numpy
+.claude/skills/cinetic/scripts/measure-speed.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, OpenCV, scipy
+.claude/skills/cinetic/scripts/music.mjs	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
+.claude/skills/cinetic/scripts/outline-text.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on fontTools, HarfBuzz
+.claude/skills/cinetic/scripts/palette.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on OpenCV, numpy
+.claude/skills/cinetic/scripts/pick.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
+.claude/skills/cinetic/scripts/probe.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy
+.claude/skills/cinetic/scripts/py.mjs	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
+.claude/skills/cinetic/scripts/requirements.txt	data	done	
+.claude/skills/cinetic/scripts/sheet.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy
+.claude/skills/cinetic/scripts/sound.mjs	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
+.claude/skills/cinetic/scripts/trace-logo.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on OpenCV, numpy
 .claude/skills/compare-video/SKILL.md	docs	done	
 .claude/skills/compare-video/references/eval-baseline.json	data	done	
 .claude/skills/compare-video/references/eval-guide.md	docs	done	
@@ -333,16 +333,16 @@ path	disposition	state	note
 .claude/skills/real-sound/references/process.md	docs	todo	names script files that the port replaces
 .claude/skills/real-sound/references/sound-design.md	docs	todo	names script files that the port replaces
 .claude/skills/real-sound/references/troubleshooting.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/scripts/analyze.py	blood	todo	
-.claude/skills/real-sound/scripts/arrange.py	blood	todo	
+.claude/skills/real-sound/scripts/analyze.py	keep	done	tempo, onsets, key and sections come from librosa, which has no Blood counterpart
+.claude/skills/real-sound/scripts/arrange.py	keep	done	its beat grid is librosa's beat tracker, and its joins are numpy arrays that go straight into mix.py
 .claude/skills/real-sound/scripts/audit.py	blood	todo	
 .claude/skills/real-sound/scripts/credits.py	blood	todo	
 .claude/skills/real-sound/scripts/licences.py	blood	todo	
-.claude/skills/real-sound/scripts/master.py	blood	todo	
-.claude/skills/real-sound/scripts/mix.py	blood	todo	
+.claude/skills/real-sound/scripts/master.py	keep	done	the chain that mix.py ends in, on the same numpy arrays in the same process
+.claude/skills/real-sound/scripts/mix.py	keep	done	cuts slices at the onsets librosa finds, in 32-bit spectra; a copy that moved one by a hop would change a film's sound
 .claude/skills/real-sound/scripts/mux.mjs	blood	todo	
-.claude/skills/real-sound/scripts/qa.py	blood	todo	
-.claude/skills/real-sound/scripts/variant.py	blood	todo	
+.claude/skills/real-sound/scripts/qa.py	keep	done	imports mix.py and master.py to measure the very signal path they use, so it lives where they live
+.claude/skills/real-sound/scripts/variant.py	keep	done	edits a design and starts mix.py and qa.py with its own Python interpreter
 .claude/skills/real-sound/templates/SOUND_BRIEF.md	docs	todo	names script files that the port replaces
 .claude/skills/real-sound/templates/arc.json	data	done	
 .claude/skills/real-sound/templates/audit_entry.json	data	done	
