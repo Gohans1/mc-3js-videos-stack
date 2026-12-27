@@ -13,6 +13,11 @@ blood/cmd/comments/report.blood	blood	done
 blood/cmd/comments/scan.blood	blood	done	
 blood/cmd/comments/script.blood	blood	done	
 blood/cmd/comments/strip.blood	blood	done	
+blood/cmd/dance/dance_tests.blood	blood	done	
+blood/cmd/dance/main.blood	blood	done	
+blood/cmd/dance/package.blood	blood	done	
+blood/cmd/dance/render.blood	blood	done	
+blood/cmd/dance/use.blood	blood	done	
 blood/cmd/deliver/bands.blood	blood	done	
 blood/cmd/deliver/boxes.blood	blood	done	
 blood/cmd/deliver/cadence.blood	blood	done	
@@ -114,7 +119,7 @@ bunfig.toml	data	done
 codegraph.json	data	done	
 docs/port/friction/scripts-ops.md	docs	done	
 docs/port/ledger/scripts-ops.tsv	data	done	
-package.json	data	todo	each script line changes to mc when its command moves; link, setup:mc-sound and the vault scripts go with Minecraft
+package.json	data	done	
 scripts/bun.d.ts	ts-host	done	types of Bun for the TypeScript programs that stay
 scripts/kill-process.ts	ts-host	done	ends programs that kept TypeScript commands start: find.ts, evals/load, lighting.ts, face-preview.ts, real-asset/browser.ts
 scripts/lint/comment-ratchet.json	data	done	
@@ -170,6 +175,6 @@ scripts/test/webview-profile.test.ts	keep	done	tests scripts/webview-profile.ts,
 scripts/vault.d.mts	keep	done	types of scripts/vault.mjs
 scripts/vault.mjs	keep	done	imported by Live Studio and the commands that stay with it; blood/lib/vault answers the same for Blood
 scripts/webview-profile.ts	ts-host	done	Chrome profile of the browser tests; imported by film-stage and live-studio tests, evals/load and real-asset/check.ts
-tsconfig.film.json	data	todo	still maps mc-actor and mc-assets
-tsconfig.json	data	todo	still maps mc-actor and mc-assets
+tsconfig.film.json	data	done	
+tsconfig.json	data	done	
 vault.json	data	done	

@@ -36,7 +36,7 @@ export function picturesDir(): string {
 export function readItems(catalog: string): Item[] {
   const items: Item[] = [];
   for (const name of readdirSync(catalog)) {
-    if (!name.endsWith(".json") || name === "roots.json") continue;
+    if (!name.endsWith(".json")) continue;
     items.push(...(JSON.parse(readFileSync(join(catalog, name), "utf8")).records as Item[]));
   }
   return items;

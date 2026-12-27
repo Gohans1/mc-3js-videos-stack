@@ -1,6 +1,6 @@
 path	disposition	state	note
 docs/port/ledger/film-stage-screen.tsv	data	done	
-packages/film-stage/package.json	data	todo	depends on WebGL-only packages (postprocessing and its passes)
+packages/film-stage/package.json	data	done	depends on WebGL-only packages (postprocessing and its passes)
 packages/film-stage/src/animate-meta.ts	picture	done	ANIM_CATEGORIES, ANIM_CURVES, EMPTY_OPTICS and 2 more: called in the page by blood-studio/tools/pictures/stage/preset.ts, animate.ts; Blood half for live-studio/app/camera/AnimPanel.tsx, live-studio/app/camera/anim-math.ts and 2 more
 packages/film-stage/src/animate.ts	picture	done	animate builds three.js Vector3; live-studio/app/camera/shot-authoring.ts goes to Blood and needs animate
 packages/film-stage/src/annotations.ts	picture	done	

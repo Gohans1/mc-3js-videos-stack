@@ -148,7 +148,13 @@ pub fn open_with(move config: catalog.Config, mode: catalog.Mode) -> catalog.Cat
     let complete = "${c.config.cache}/complete"
     let all = mode != .Held && (mode == .Rebuild || catalog.stamp_of(complete).modified <= built)
     if all { std.sys.Stdio.eprintln("blood-studio: reading every source again, this takes a minute or two") }
-    catalog.load_roots(mut c, mode)?
+    catalog.load_roots(mut c) catch {
+        catalog.Failed { message } => {
+            // The films and their notes open without the vault.
+            if mode != .Held { fail catalog.Failed { message: message.clone() } }
+            std.sys.Stdio.eprintln("blood-studio: $message")
+        },
+    }
     let pass = catalog.Pass { mode }
     catalog.load_sources(mut c, mut pass)?
     c.reread = std.mem.take(mut pass.changed)
@@ -181,49 +187,12 @@ priv fn load_pictures(file: str) -> Map<str, str> needs { std.sys.Fs } {
     found
 }
 
-/// The vault folders, asked of the repo's own resolver (`scripts/vault.mjs`).
-priv fn load_roots(mut c: catalog.Catalog, mode: catalog.Mode)
-    needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed }
-{
-    let file = "${c.config.cache}/roots.json"
-    if mode != .Rebuild && (mode == .Held || catalog.stamp_of(file).modified > c.built) {
-        if catalog.cached_roots(file) is .Some(cached) {
-            if mode != .Fresh || catalog.stamps_fresh(cached.stamps) {
-                c.roots = cached.roots.clone()
-                return
-            }
-        }
+/// Where the vault is, from `vault.json` and the settings of the root `.env`.
+priv fn load_roots(mut c: catalog.Catalog) needs { std.sys.Env, std.sys.Fs } fails { catalog.Failed } {
+    let v = vault.open(c.config.repo) catch {
+        vault.Broken { why } => fail catalog.Failed { message: "cannot resolve the asset vault: $why" },
     }
-    if mode == .Held { return }
-    let exported = catalog.run_export(c.config, "paths")
-    let .Some(roots) = exported.roots.clone() else {
-        let why = if exported.set.problems.is_empty() { "no roots" } else { exported.set.problems[0].message.clone() }
-        fail catalog.Failed { message: "cannot resolve the asset vault: $why" }
-    }
-    c.roots = roots.clone()
-    let cached = CachedRoots { roots, stamps: exported.set.stamps.clone() }
-    try {
-        std.sys.Fs.write_atomic(file, std.bytes.of_str(std.json.encode(cached)))?
-    } catch {
-        std.sys.IoError { kind, .. } => fail catalog.Failed { message: "cannot write the cache $file: $kind" },
-    }
-}
-
-@derive(std.Json)
-priv struct CachedRoots {
-    roots: catalog.Roots
-    stamps: Vec<catalog.Stamp>
-}
-
-/// `.None` for a file that cannot be read back: the caller asks the resolver again.
-priv fn cached_roots(file: str) -> Option<CachedRoots> needs { std.sys.Fs } {
-    try {
-        .Some(std.json.decode<CachedRoots>(std.sys.Fs.read_text(file)?)?)
-    } catch {
-        std.sys.IoError { .. } => .None,
-        std.Malformed { .. } => .None,
-        std.json.Bad { .. } => .None,
-    }
+    c.roots = catalog.Roots { repo: c.config.repo.clone(), local: catalog.slashes(v.local), external: catalog.slashes(v.external) }
 }
 
 /// Puts `set` in its place, keeping registry order.
@@ -309,14 +278,25 @@ pub fn step<S: catalog.Source>(mut c: catalog.Catalog, mut pass: catalog.Pass)
 pub fn export(mut c: catalog.Catalog, mut pass: catalog.Pass, registry: str)
     needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed }
 {
-    let name = "export-$registry"
+    if catalog.settled(mut c, mut pass, "export-$registry") { return }
+    catalog.keep(mut c, mut pass, catalog.run_export(c.config, registry))?
+}
+
+/// One of the sources that other programs of the repository know: what people can wear, or what `mc find` lists.
+pub fn shared(mut c: catalog.Catalog, mut pass: catalog.Pass, name: str)
+    needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed }
+{
     if catalog.settled(mut c, mut pass, name) { return }
-    let exported = catalog.run_export(c.config, registry)
-    let set = exported.set.clone()
+    let set = if name == WARDROBE { catalog.read_wardrobe(c.config.repo) } else { catalog.read_entries(c.roots, name) }
+    catalog.keep(mut c, mut pass, move set)?
+}
+
+/// Caches a set just read and puts it among the others.
+priv fn keep(mut c: catalog.Catalog, mut pass: catalog.Pass, move set: catalog.Snapshot) needs { std.sys.Fs } fails { catalog.Failed } {
     catalog.shelve(mut set.records)
     catalog.save_set(c.config.cache, set)?
+    pass.changed.push(set.name.clone())
     catalog.place(mut c, move set)
-    pass.changed.push(name)
 }
 
 /// Whether some item has no picture yet. The picture tool gives every item one, if only a plain card.
@@ -337,7 +317,7 @@ pub fn Catalog.wanted(c: catalog.Catalog) -> Vec<str> {
     for name in c.missing {
         if name == "sounds" || name == "sound-kit" || name == "voices" {
             first.push(name.clone())
-        } else if name.starts_with("export-") {
+        } else if name.starts_with("export-") || name == WARDROBE {
             late.push(name.clone())
         } else {
             soon.push(name.clone())
@@ -348,11 +328,10 @@ pub fn Catalog.wanted(c: catalog.Catalog) -> Vec<str> {
     first
 }
 
-/// Reads one source for `take`. The folders of the vault are looked up before the first.
+/// Reads one source for `take`.
 pub fn Catalog.read_source(mut c: catalog.Catalog, name: str) -> catalog.Snapshot
     needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed }
 {
-    if c.roots.local.is_empty() || !catalog.stamp_of("${c.config.cache}/roots.json").found { catalog.load_roots(mut c, .Fresh)? }
     let pass = catalog.Pass { mode: .Fresh, only: name.clone() }
     catalog.load_sources(mut c, mut pass)?
     let .Some(i) = catalog.current(c, name) else { fail catalog.Failed { message: "no source \"$name\"" } }

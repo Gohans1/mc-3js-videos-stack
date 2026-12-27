@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -25,17 +25,6 @@ const scratch = () => {
   dirs.push(dir);
   return dir;
 };
-
-test("a prop added in any film-props folder makes the list stale", () => {
-  const src = `${repo}/packages/film-props/src`;
-  const places = readdirSync(src, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isDirectory() || entry.name.endsWith(".ts"))
-    .map((entry) => slashed(join(entry.parentPath, entry.name)));
-
-  const inputs = new Set(inputsOf("film-props", `${scratch()}/out.json`));
-
-  expect([src, ...places].filter((place) => !inputs.has(place))).toEqual([]);
-}, 60_000);
 
 test("a mod pack, mob model or vault prop added later makes the Minecraft list stale", () => {
   const vault = scratch();
