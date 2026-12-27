@@ -54,6 +54,8 @@ priv struct Palette {
     horizon_text: ui.StyleId
     horizon_text_off: ui.StyleId
     glyph: ui.StyleId
+    compare_active: ui.StyleId
+    compare_button: ui.StyleId
 }
 
 priv fn rgb(value: u32, alpha: f32) -> ui.Color { ui.Color.from_rgb(value, alpha) }
@@ -151,6 +153,8 @@ priv fn palette(mut v: ui.View<Msg>) -> Palette {
         horizon_text: v.style(ui.Style { bg: .Some(rgb(0x1A1A1D, 0.85)), color: .Some(accent), radius: 4.0, font: ui.Font.sized(10.0, ui.FACE_SEMIBOLD), text_align: .Some(.Center) })
         horizon_text_off: v.style(ui.Style { bg: .Some(rgb(0x1A1A1D, 0.85)), color: .Some(rgb(0xF2F0EA, 0.9)), radius: 4.0, font: ui.Font.sized(10.0, ui.FACE_SEMIBOLD), text_align: .Some(.Center) })
         glyph: v.style(ui.Style { color: .Some(text), font: ui.Font.sized(12.0, ui.FACE_SEMIBOLD), text_align: .Some(.Center) })
+        compare_active: v.style(ui.Style { bg: .Some(compare_surface), hover_bg: .Some(rgb(0xE88642, 0.22)), pressed_bg: .Some(rgb(0xE88642, 0.28)), color: .Some(compare), radius: 8.0, border_w: 1.0, border: .Some(compare), text_align: .Some(.Center), ..base })
+        compare_button: v.style(ui.Style { bg: .Some(compare_surface), hover_bg: .Some(rgb(0xE88642, 0.22)), pressed_bg: .Some(rgb(0xE88642, 0.28)), color: .Some(text), radius: 8.0, border_w: 1.0, border: .Some(compare), text_align: .Some(.Center), ..base })
     }
 }
 
@@ -607,7 +611,7 @@ priv fn top_bar(s: Model, mut v: ui.View<Msg>, look: Palette) {
         if s.state.domain == "camera" {
             let views: Vec<(str, str)> = [("cam", "Cam"), ("split", "Split"), ("director", "3D")]
             segmented_row(mut v, look, "view_modes", views, s.state.view_mode, 48.0, |id| .SetViewMode(id.clone()))
-            v.row("compare", ui.Box { h: .Fixed(32.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: if s.state.compare_enabled { look.button_active } else { look.button } }, |mut v| {
+            v.row("compare", ui.Box { h: .Fixed(32.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: if s.state.compare_enabled { look.compare_active } else { look.button } }, |mut v| {
                 v.on_click(.ToggleCompare)
                 v.describe(ui.SELECTABLE | if s.state.compare_enabled { ui.SELECTED } else { 0u8 }, "Compare A/B")
                 v.text_box("label", "Compare", .Fixed(64.0), .Fixed(18.0), look.title)
@@ -617,7 +621,7 @@ priv fn top_bar(s: Model, mut v: ui.View<Msg>, look: Palette) {
                 let target_label = target.clone()
                 if preset_by_id(s.presets, target) is .Some(p) { target_label = p.label.clone() }
                 let label = if target.is_empty() { "B: Pick B" } else { "B: $target_label" }
-                v.row("compare_target", ui.Box { h: .Fixed(32.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: look.button }, |mut v| {
+                v.row("compare_target", ui.Box { h: .Fixed(32.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: look.compare_button }, |mut v| {
                     v.on_click(.ToggleCompareMenu)
                     v.describe(ui.SELECTABLE, "Choose Compare B")
                     v.text_box("label", fitted(label, 120.0), .Fixed(120.0), .Fixed(18.0), look.title)
@@ -966,7 +970,7 @@ pub fn draw(s: Model, mut v: ui.View<Msg>) {
         })
         if !s.sidebar_collapsed {
             v.row("resize_overlay", ui.Box { w: .Fixed(s.sidebar_width), h: .Fill, justify: .End }, |mut v| {
-                v.col("sidebar_resize", ui.Box { w: .Fixed(6.0), h: .Fill, style: look.divider }, |mut v| {
+                v.col("sidebar_resize", ui.Box { w: .Fixed(6.0), h: .Fill }, |mut v| {
                     v.describe(ui.SELECTABLE, "Resize Sidebar")
                     v.on_drag(|ev| match ev.kind {
                         .Start => .Some(.SidebarResizeStart)
@@ -979,6 +983,9 @@ pub fn draw(s: Model, mut v: ui.View<Msg>) {
                     v.key(.Right, ui.Mods {}, .NudgeSidebarWidth(16.0))
                     v.key(.Right, ui.Mods { shift: true }, .NudgeSidebarWidth(40.0))
                     v.key(.Home, ui.Mods {}, .ResetSidebarWidth)
+                    v.row("line_row", ui.Box { w: .Fill, h: .Fill, justify: .End }, |mut v| {
+                        v.rect("line", ui.Box { w: .Fixed(1.0), h: .Fill, style: look.divider })
+                    })
                 })
             })
         }

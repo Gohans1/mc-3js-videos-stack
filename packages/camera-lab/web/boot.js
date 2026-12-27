@@ -256,6 +256,7 @@ async function applyCalls(calls) {
       case 'TapFocus': engine.tapFocus(arg.x, arg.y); break
     }
   }
+  push({ Telemetry: { telemetry: engine.getTelemetry() } })
 }
 
 function applyUnit(name) {
