@@ -63,16 +63,19 @@ priv fn sheet(video: str, out: str) needs { std.sys.Clock, std.sys.Process, std.
     ffmpeg.run_shown("ffmpeg", ["-y", "-i", video.clone(), "-frames:v", "1", "-vf", filter, "-q:v", "2", out.clone()], 600) catch { f => fail broken("the sheet of 4 frames a second failed: ${f.text()}") }
 }
 
+/// Prints before the next step starts, so its lines come after.
+priv fn say(text: str) needs { std.sys.Stdio } fails { args.Halt } { std.sys.Stdio.write_out(text) catch { e => fail unread(e) } }
+
 priv fn rendered(p: Place, a: Render) -> str
     needs { proc.Kernel, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { args.Halt }
 {
-    std.sys.Stdio.print(point_at(p, a.slug, a.rate, a.yaw)?)
+    say(point_at(p, a.slug, a.rate, a.yaw)?)?
     let clip = film_run(p, ["clip"])?
     if clip != 0 { fail broken("render clip failed with exit $clip") }
     let checks = film_run(p, ["stills", "--check", "pops", "--check", "lighting"])?
     if checks != 0 {
         if !a.may_glide { fail broken("render checks (pops + lighting) failed with exit $checks (bun run render stills --check pops --check lighting)") }
-        std.sys.Stdio.print(only_glides(p, a.slug)?)
+        say(only_glides(p, a.slug)?)?
     }
     let out = keep(p, a.slug)?
     let home = js.path.resolve(p.film, "renders/catalog/${a.slug}")
@@ -91,7 +94,7 @@ priv fn render(p: Place, a: Render) -> str
     needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { args.Halt }
 {
     let patience = files.Patience { timeout_ms: (a.minutes * 60000.0).to_u64(), stale_ms: 90 * 60000 }
-    files.with_lock(js.path.resolve(p.film, "preview"), patience, { rendered(p, a)? }) catch {
+    files.with_lock(js.path.resolve(p.film, "preview"), patience, || { rendered(p, a)? }) catch {
         files.Busy { lock, waited_ms, pid } => fail broken(files.Busy { lock, waited_ms, pid }.text()),
         std.sys.IoError { kind, path } => fail broken("$path: ${kind.message()}"),
         args.Halt { code, out, err } => fail args.Halt { code, out, err },

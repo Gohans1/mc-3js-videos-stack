@@ -25,7 +25,7 @@ pub fn read_wardrobe(repo: str) -> catalog.Snapshot needs { std.sys.Fs, std.sys.
     set.stamps.push(catalog.stamp_of(program))
     try {
         if catalog.ask_wardrobe(repo, [])? is .Some(kinds) {
-            if out.json(catalog.Doc { path: program.clone(), text: kinds }) is .Some(root) { set.stamps.append(mut catalog.wardrobe_folders(root)) }
+            if out.json(catalog.Doc { path: program.clone(), text: kinds }) is .Some(root) { set.stamps.append_move(catalog.wardrobe_folders(root)) }
             let items = (catalog.ask_wardrobe(repo, ["all"])?) ?? ""
             if out.json(catalog.Doc { path: program.clone(), text: items }) is .Some(root) { catalog.wardrobe_records(root, mut out) }
         } else {

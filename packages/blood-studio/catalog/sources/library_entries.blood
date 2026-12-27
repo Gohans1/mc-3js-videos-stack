@@ -24,7 +24,7 @@ pub fn read_entries(roots: catalog.Roots, name: str) -> catalog.Snapshot needs {
         } else {
             let scanned = catalog.Scanned {}
             scanned.expand("${roots.repo}/packages/film-props/src/**/*.ts", true)
-            set.stamps.append(mut scanned.stamps)
+            set.stamps.append_move(std.mem.take(mut scanned.stamps))
             set.records = [catalog.prop_record(x, "film-prop") for x in made.props]
             for x in entries.prop_makers(place, made.props)? { set.records.push(catalog.prop_record(x, "prop")) }
         }
@@ -73,7 +73,7 @@ priv fn prop_record(x: entries.Entry, loader: str) -> protocol.Record {
         license: "MIT"
         cli: "bun run find --show ${x.id}"
         import_path: "film-props/${x.text("subpath")} ${x.text("factory")}"
-        preview: protocol.Preview { loader }
+        preview: protocol.Preview { loader: loader.clone() }
     }
 }
 

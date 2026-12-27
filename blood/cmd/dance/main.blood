@@ -73,7 +73,7 @@ priv fn answer(argv: Vec<str>) -> str
         return point_at(place()?, slug_of(rest[0])?, number_at(rest, 1, "rate", 1.0)?, number_at(rest, 2, "yaw", 0.0)?)?
     }
     if part == "save" {
-        let given = args.read(args.Rules { help: HELP, words: .Some(1) }, rest)?
+        let given = args.read(args.Rules { help: HELP, options: [], words: .Some(1) }, rest)?
         let p = place()?
         let slug = given.words.get_cloned(0) ?? js.json.text(read_json(js.path.resolve(p.film, "src/active-dance.json"))?, "id")
         return keep(p, slug_of(slug)?)?
