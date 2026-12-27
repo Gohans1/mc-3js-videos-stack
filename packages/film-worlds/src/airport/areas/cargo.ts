@@ -26,7 +26,20 @@ export const CARGO_SPEC: AreaSpec = {
   exposure: { day: 1, sunset: 1.1, night: 1.25 },
   dark: 2.2,
   live: { centre: [20, 2, 28], radius: 34 },
-  outside: OUTSIDE,
+  outside: {
+    ...OUTSIDE,
+    night: {
+      ...OUTSIDE.night,
+      spots: [
+        ...[6.5, 16.5].flatMap((x) => [
+          { at: [x, 5.2, -1.5] as [number, number, number], to: [x, 0, 5] as [number, number, number], candela: 1800, colour: [1, 0.92, 0.8] as [number, number, number], angle: 0.85 },
+          { at: [x, 5.2, -1.5] as [number, number, number], to: [x, 0, -7] as [number, number, number], candela: 1500, colour: [1, 0.92, 0.8] as [number, number, number], angle: 0.9 },
+        ]),
+        ...[-2, 9, 20, 31].map((x) => ({ at: [x, 5.8, 58.5] as [number, number, number], to: [x + 1, 0, 32] as [number, number, number], candela: 2400, colour: [1, 0.93, 0.8] as [number, number, number], angle: 0.8 })),
+      ],
+      haze: { colour: "#07090d", density: 0.0014 },
+    },
+  },
 };
 
 const { width: W, depth: D, height: H, yard: YARD } = CARGO;
