@@ -1,0 +1,153 @@
+/// `mc gap`.
+namespace gap
+
+const HELP: str = """
+    Keep a missing capability (a view, a measure, a filter, a fact) and what you tried. Built-ins do not limit the film:
+    use custom code or tools as needed. If blocked, --did "stopped: <why>" records that too; do not invent a successful workaround.
+      bun run gap "<what you needed, in words>" --did "<what you did instead>" [--cmd <the command that lacked it>]
+      bun run gap      historical reports, grouped by command and count, newest first in each group
+    e.g. bun run gap "zoom into one region of a still" --did "cropped renders/still_12s.jpg with ffmpeg" --cmd render
+    Runs at the root or in a film. Appends to scripts/gaps.jsonl in this checkout (tracked by git; commit/sync separately).
+    In a film folder its name is kept too. Reports may already be resolved: verify current code before adding a command.
+    """
+
+const UNNAMED: str = "(no command named)"
+
+@derive(std.Json)
+priv struct Gap {
+    at: str
+    need: str
+    did: str
+    @std.Json(omit_empty: true) cmd: Option<str>
+    @std.Json(omit_empty: true) film: Option<str>
+}
+
+priv fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
+
+priv fn is_text(v: std.json.Value, key: str) -> bool { !(js.json.str(v, key) ?? "").trim().is_empty() }
+
+priv fn is_text_or_missing(v: std.json.Value, key: str) -> bool {
+    js.json.get(v, key) is .Null || js.json.str(v, key).is_some()
+}
+
+priv fn record(line: str) -> Option<Gap> {
+    let v = std.json.Value.parse(line) ?? std.json.Value.Null
+    if !is_text(v, "at") || !is_text(v, "need") || !is_text(v, "did") { return .None }
+    if !is_text_or_missing(v, "cmd") || !is_text_or_missing(v, "film") { return .None }
+    .Some(Gap {
+        at: js.json.str(v, "at") ?? "", need: js.json.str(v, "need") ?? "", did: js.json.str(v, "did") ?? ""
+        cmd: js.json.str(v, "cmd"), film: js.json.str(v, "film")
+    })
+}
+
+priv fn parse(text: str, file: str) -> Vec<Gap> fails { args.Halt } {
+    let out: Vec<Gap> = []
+    let at: u64 = 0
+    for line in text.split("\n") {
+        at += 1
+        if line.trim().is_empty() { continue }
+        let .Some(row) = record(line) else {
+            fail wrong("$file, line $at: invalid gap record; fix that JSONL row before retrying (nothing appended)")
+        }
+        out.push(row)
+    }
+    out
+}
+
+priv fn plural(n: u64) -> str { "$n gap${if n > 1 { "s" } else { "" }}" }
+
+priv fn report(gaps: Vec<Gap>) -> str {
+    if gaps.is_empty() {
+        return "no gaps yet. When a command lacks something: bun run gap \"<what you needed>\" --did \"<what you did instead>\""
+    }
+    let by: Map<str, Vec<str>> = Map.new()
+    for i in 0..gaps.len() {
+        let g = gaps[gaps.len() - 1 - i].clone()
+        let name = g.cmd.clone() ?? UNNAMED
+        let lines = by.get_cloned(name) ?? []
+        let film = if g.film is .Some(f) && !f.is_empty() { "; $f" } else { "" }
+        lines.push("  ${g.need} (did: ${g.did}$film; ${js.text.take(g.at, 10)})")
+        by.insert(name, lines)
+    }
+    let names = by.keys()
+    names.sort_by { a, b => (by.get_cloned(b) ?? []).len().cmp((by.get_cloned(a) ?? []).len()) }
+    let out: Vec<str> = ["${plural(gaps.len())}, by the command they were missing from:"]
+    for name in names {
+        let lines = by.get_cloned(name) ?? []
+        out.push("$name ${lines.len()}:")
+        for line in lines { out.push(line.clone()) }
+    }
+    out.push("Historical reports, not verified open issues; counts are reports per command, not repeated needs. Check current help/code first.")
+    out.push("next: bun run help   reuse or extend existing tools when useful; custom code is always an option")
+    std.text.join(out, "\n")
+}
+
+priv struct Ask { need: str, did: Option<str>, cmd: Option<str> }
+
+priv fn read_ask(argv: Vec<str>) -> Ask fails { args.Halt } {
+    let ask = Ask { need: "", did: .None, cmd: .None }
+    let words: Vec<str> = []
+    let i: u64 = 0
+    while i < argv.len() {
+        let word = argv[i].clone()
+        i += 1
+        if word == "--did" || word == "--cmd" {
+            let value = (argv.get_cloned(i) ?? "")
+            i += 1
+            if value.trim().is_empty() || value.starts_with("--") { fail wrong("$word needs a value (bun run gap --help)") }
+            let twice = if word == "--did" { ask.did.is_some() } else { ask.cmd.is_some() }
+            if twice { fail wrong("$word was given twice; give it once (bun run gap --help)") }
+            if word == "--did" { ask.did = .Some(value.trim()) } else { ask.cmd = .Some(value.trim()) }
+        } else if word.starts_with("-") {
+            fail wrong("unknown option $word: gap takes --did and --cmd (bun run gap --help)")
+        } else { words.push(word) }
+    }
+    ask.need = std.text.join(words, " ").trim()
+    ask
+}
+
+priv fn answer(argv: Vec<str>, file: str, film_name: Option<str>) -> str
+    needs { std.sys.Clock, std.sys.Fs } fails { args.Halt, std.sys.IoError }
+{
+    let ask = read_ask(argv)?
+    let there = std.sys.Fs.exists(file)?
+    if argv.is_empty() { return report(parse(if there { files.read(file) ?? "" } else { "" }, file)?) }
+    if ask.need.is_empty() {
+        fail wrong("say what you needed, in words: bun run gap \"<what you needed>\" --did \"<what you did instead>\"")
+    }
+    let .Some(did) = ask.did else {
+        fail wrong("add --did \"<what you did instead>\" (or \"stopped: <why>\"): the next agent learns the way round, and the creator what to build")
+    }
+    let cmd: Option<str> = if ask.cmd is .Some(c) { .Some(c.strip_prefix("bun run ") ?? c.clone()) } else { .None }
+    let row = Gap { at: js.iso(std.sys.Clock.wall()), need: ask.need, did, cmd: cmd.clone(), film: film_name.clone() }
+    let text = if there { files.read(file) ?? "" } else { "" }
+    let gaps = parse(text, file)?
+    gaps.push(row.clone())
+    let lead = if text.is_empty() || text.ends_with("\n") { "" } else { "\n" }
+    let fd = std.sys.Fs.open(file, .Append)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, "$lead${js.stringify(row, 0)}\n")?
+    let about = if cmd is .Some(c) {
+        let same: u64 = 0
+        for g in gaps { if (g.cmd ?? "") == c { same += 1 } }
+        ", $same about $c"
+    } else { "" }
+    "noted: ${plural(gaps.len())} so far$about (scripts/gaps.jsonl).\nnext: bun run gap   historical reports; verify current capabilities before adding tools"
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    try {
+        let argv = std.os.args()
+        for i in 0..argv.len() {
+            if argv[i] == "-h" || argv[i] == "--help" || (i == 0 && argv[i] == "help") { fail args.Halt { code: 0, out: HELP } }
+        }
+        let root = try { repo.root()? } catch { repo.Missing { tried } => fail wrong(repo.Missing { tried: tried.clone() }.text()) }
+        let here = std.sys.Fs.resolve(".")?
+        let name: Option<str> = if film.is_film(here) { .Some(js.path.name(here)) } else { .None }
+        std.sys.Stdio.write_out("${answer(argv, js.path.join(root, "scripts/gaps.jsonl"), name)?}\n")?
+        0
+    } catch {
+        args.Halt { code, out, err } => args.Halt { code, out: out.clone(), err: err.clone() }.report(),
+        std.sys.IoError { kind, path } => wrong("$path: $kind").report(),
+    }
+}

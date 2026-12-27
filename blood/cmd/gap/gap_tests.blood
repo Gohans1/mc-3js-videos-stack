@@ -1,0 +1,32 @@
+namespace gap
+
+test "a gap is kept, appended to a file without a last newline, and listed by command, newest first" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-films-gap-")?
+        defer dir.close_quiet()
+        let file = "${dir.path()}/gaps.jsonl"
+        assert answer([], file, .None)?.starts_with("no gaps yet")
+        let noted = answer(["zoom into a region", "--did", "ffmpeg crop", "--cmd", "render"], file, .Some("sealed-room"))?
+        assert noted.starts_with("noted: 1 gap so far, 1 about render")
+        std.sys.write_text(file, std.sys.Fs.read_text(file)?.trim_end())?
+        let _ = answer(["sound by loudness", "--did", "read PEAKS.json", "--cmd", "find"], file, .None)?
+        let _ = answer(["zoom on a hand", "--did", "ffmpeg crop again", "--cmd", "render"], file, .None)?
+        let out = answer([], file, .None)?
+        assert out.starts_with("3 gaps, by the command they were missing from:\nrender 2:\n  zoom on a hand")
+        assert out.contains("find 1:\n  sound by loudness (did: read PEAKS.json")
+    }
+}
+
+test "a broken log is refused and left as it was" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-films-gap-")?
+        defer dir.close_quiet()
+        let file = "${dir.path()}/gaps.jsonl"
+        for text in ["{\"at\":", "{\"need\":\"missing fields\"}", "null"] {
+            std.sys.write_text(file, text)?
+            let why = try { answer(["new need", "--did", "done"], file, .None)? } catch { args.Halt { err, .. } => err.clone(), _ => ? }
+            assert why.contains("line 1")
+            assert std.sys.Fs.read_text(file)? == text
+        }
+    }
+}

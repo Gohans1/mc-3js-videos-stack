@@ -2,6 +2,9 @@ path	disposition	state	note
 blood/cmd/ci/ci_tests.blood	blood	done	
 blood/cmd/ci/main.blood	blood	done	
 blood/cmd/ci/package.blood	blood	done	
+blood/cmd/gap/gap_tests.blood	blood	done	
+blood/cmd/gap/main.blood	blood	done	
+blood/cmd/gap/package.blood	blood	done	
 blood/cmd/ledger/check.blood	blood	done	
 blood/cmd/ledger/ledger_tests.blood	blood	done	
 blood/cmd/ledger/main.blood	blood	done	

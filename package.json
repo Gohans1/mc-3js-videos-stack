@@ -75,7 +75,7 @@
     "baku": "bun scripts/baku.ts",
     "find": "bun scripts/find.ts",
     "reference": "bun scripts/review/reference.mjs",
-    "gap": "bun scripts/gap.ts",
+    "gap": "dist/bin/mc.exe gap",
     "beats": "bun packages/live-studio/wrong-place.mjs beats",
     "tools:trees": "bun packages/live-studio/wrong-place.mjs tools:trees",
     "tools:map": "bun packages/live-studio/wrong-place.mjs tools:map",

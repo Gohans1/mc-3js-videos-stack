@@ -6,7 +6,6 @@ scripts/build_sound_vault.mjs	blood	todo
 scripts/built-words.ts	blood	todo	
 scripts/fetch_mixkit.mjs	blood	todo	
 scripts/fetch_sound_raw.mjs	blood	todo	
-scripts/gap.ts	blood	todo	
 scripts/gaps.jsonl	data	done	
 scripts/media.mjs	blood	todo	
 scripts/media/audio_sdk.py	keep	todo	audio-separator, basic-pitch, beat-this and sherpa-onnx models exist only as Python packages; cut to the model calls, the rest goes to Blood
@@ -64,7 +63,6 @@ scripts/test/cli-voice-cues.test.mjs	blood	todo
 scripts/test/cli-voice-gen.test.mjs	blood	todo	
 scripts/test/cli-voice-lips.test.mjs	blood	todo	
 scripts/test/cli-voice-tighten.test.mjs	blood	todo	
-scripts/test/gap.test.ts	blood	todo	
 scripts/test/listen.test.mjs	blood	todo	
 scripts/test/media-camera.test.mjs	blood	todo	
 scripts/test/media-ffmpeg.test.mjs	blood	todo	
