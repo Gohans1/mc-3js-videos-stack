@@ -1,0 +1,116 @@
+/// Pictures as rows of bytes: read and written by the host, made smaller or larger as Pillow does it.
+namespace tools
+
+pub struct Raw { width: u64, height: u64, channels: u64, data: Vec<u8> }
+
+/// A new folder of its own; the caller removes it.
+priv fn temp_folder() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let dir = web.beside(js.path.join(std.sys.temp_dir(), "mc-tools"), "")?
+    std.sys.Fs.make_dir_all(dir)?
+    dir
+}
+
+pub struct Seen { width: u64, height: u64, rgb: Vec<u8> }
+
+/// The pixels of each picture as red, green and blue.
+priv fn pictures(paths: Vec<str>, temp: str) -> Vec<Seen> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let asks: Vec<std.json.Value> = []
+    for i in 0..paths.len() {
+        let one = std.json.object()
+        one.push("path", .Str(js.path.absolute(paths[i])?))
+        one.push("to", .Str(js.path.join(temp, "$i.rgb")))
+        asks.push(one.finish())
+    }
+    let ask = std.json.object()
+    ask.push("pictures", js.json.array(asks))
+    let sizes = js.json.list(ask_host("pixels", ask.finish())?)
+    let out: Vec<Seen> = []
+    for i in 0..sizes.len() {
+        out.push(Seen { width: js.json.whole(sizes[i], "width") ?? 0, height: js.json.whole(sizes[i], "height") ?? 0, rgb: std.sys.Fs.read(js.path.join(temp, "$i.rgb"))? })
+    }
+    out
+}
+
+/// Writes the picture as PNG, WebP or JPEG, by the name of the file; its size in bytes.
+priv fn save(p: Raw, to: str, quality: u64, temp: str) -> u64 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let from = js.path.join(temp, "out.raw")
+    std.sys.Fs.write(from, p.data.clone())?
+    let ask = std.json.object()
+    ask.push("from", .Str(from))
+    ask.push("to", .Str(to.clone()))
+    for (name, n) in [("width", p.width), ("height", p.height), ("channels", p.channels), ("quality", quality)] { ask.push(name, js.json.of(n)) }
+    js.json.whole(ask_host("picture", ask.finish())?, "bytes") ?? 0
+}
+
+priv fn sinc(x: f64) -> f64 { if x == 0.0 { 1.0 } else { let a = x * std.f64.PI; a.sin() / a } }
+
+priv fn lanczos(x: f64) -> f64 { if x >= -3.0 && x < 3.0 { sinc(x) * sinc(x / 3.0) } else { 0.0 } }
+
+/// The first old pixel under a new one, and the share of each from there on in 22 bits.
+pub struct Cover { from: u64, shares: Vec<i64> }
+
+/// `precompute_coeffs` of Pillow's Resample.c.
+priv fn covers(old: u64, new: u64) -> Vec<Cover> {
+    let scale = old.to_f64() / new.to_f64()
+    let wide = std.num.max(scale, 1.0)
+    let out: Vec<Cover> = []
+    for i in 0..new {
+        let center = (i.to_f64() + 0.5) * scale
+        let from = std.num.max(0.0, (center - 3.0 * wide + 0.5).trunc()).to_u64()
+        let to = std.num.min(old.to_f64(), (center + 3.0 * wide + 0.5).trunc()).to_u64()
+        let raw: Vec<f64> = [lanczos((x.to_f64() - center + 0.5) * (1.0 / wide)) for x in from..to]
+        let sum = 0.0
+        for w in raw { sum += w }
+        let shares: Vec<i64> = []
+        for w in raw {
+            let share = (if sum != 0.0 { w / sum } else { w }) * 4194304.0
+            shares.push((if share < 0.0 { share - 0.5 } else { share + 0.5 }).to_i64())
+        }
+        out.push(Cover { from, shares })
+    }
+    out
+}
+
+priv fn byte_of(sum: i64) -> u8 { std.num.max(0, std.num.min(255, sum >> 22)).to_u8() }
+
+/// `Image.resize((width, height), LANCZOS)`: across first, then down, each rounded to whole bytes.
+pub fn Raw.resized(p: Raw, width: u64, height: u64) -> Raw {
+    let n = p.channels
+    let half: i64 = 2097152
+    let flat = p.data.clone()
+    if width != p.width {
+        flat = Vec.with_capacity(width * p.height * n)
+        let columns = covers(p.width, width)
+        for y in 0..p.height {
+            for cover in columns {
+                for c in 0..n {
+                    let sum = half
+                    let at = (y * p.width + cover.from) * n + c
+                    for share in cover.shares { sum += p.data[at].to_i64() * share; at += n }
+                    flat.push(byte_of(sum))
+                }
+            }
+        }
+    }
+    if height == p.height { return Raw { width, height, channels: n, data: flat } }
+    let data: Vec<u8> = Vec.with_capacity(width * height * n)
+    let line = width * n
+    for cover in covers(p.height, height) {
+        for x in 0..line {
+            let sum = half
+            let at = cover.from * line + x
+            for share in cover.shares { sum += flat[at].to_i64() * share; at += line }
+            data.push(byte_of(sum))
+        }
+    }
+    Raw { width, height, channels: n, data }
+}
+
+test "a picture of one colour keeps it, and a step rings as Lanczos does" {
+    let grey = Raw { width: 9, height: 4, channels: 3, data: [77 for _ in 0..108] }.resized(4, 2)
+    assert grey.data.len() == 24
+    for b in grey.data { assert b == 77 }
+    // Image.fromarray(np.uint8([[0,0,0,0,200,200,200,200]])).resize((4, 1), Image.LANCZOS)
+    let step = Raw { width: 8, height: 1, channels: 1, data: [0, 0, 0, 0, 200, 200, 200, 200] }.resized(4, 1)
+    assert step.data == [0, 10, 190, 203]
+}

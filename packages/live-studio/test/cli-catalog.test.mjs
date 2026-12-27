@@ -294,7 +294,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       "packages/blood-studio/tools/pictures/run.ts",
       ...pList("packages/blood-studio/viewer/", "build fixture/server", ".ts"),
       "scripts/voice/words.py",
-      "scripts/tools/bake-spruce.py",
+      ...pList("scripts/tools/", "pose-hand rig-canine"),
       ...pList("packages/real-actor/scripts/", "lion-skin rig-canine"),
       ...pList(
         "scripts/review/",
@@ -311,6 +311,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       "scripts/fetch_sound_raw.mjs",
       "scripts/voice/fs_utils.py",
       ...pList("scripts/real-cast/", "build rocketbox tailor"),
+      ...pList("scripts/", "real-asset/host real-cast/person tools/host", ".ts"),
       ...pList(
         "packages/real-actor/scripts/",
         "pack-fortnite-dance render-preview-dance save-preview-catalog use-preview-dance",

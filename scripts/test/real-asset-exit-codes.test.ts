@@ -4,10 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { validatePackManifest } from "../real-asset/pack.ts";
-import { UsageError } from "../real-asset/usage-error.ts";
+import { MC } from "./mc";
 
-const CLI = join(import.meta.dir, "../real-asset.ts");
 const CLIP = "c9c68c4c-b96c-11e4-a802-0aaa78deedf9";
 const root = mkdtempSync(join(tmpdir(), "ra-exit-"));
 const film = join(root, "film");
@@ -69,7 +67,7 @@ afterAll(() => {
 
 async function run(args: string[], env: Record<string, string> = {}) {
   const fake = `http://127.0.0.1:${server.port}`;
-  const child = Bun.spawn([process.execPath, CLI, ...args], {
+  const child = Bun.spawn([MC, "real-asset", ...args], {
     cwd: root,
     env: {
       ...process.env,
@@ -121,11 +119,6 @@ describe("real-asset exits 2 for bad input and unmet preconditions", () => {
     expect(res.stderr).toContain(says);
     expect(res.code).toBe(2);
   }, 40_000);
-
-  test("a pack manifest with a restricted local item", () => {
-    const manifest = { name: "p", local: [{ relPath: "models/unlicensed.glb" }] };
-    expect(() => validatePackManifest(manifest, "p")).toThrow(UsageError);
-  });
 
   test("a vault folder that cannot be made", async () => {
     const list = put("list.json", JSON.stringify([{ id: "polyhaven:crate" }]));

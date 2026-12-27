@@ -1,23 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync, type ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { strToU8, zipSync } from "fflate";
 
 import { isChildExited, stopChildProcess, waitForChromePortFile, waitOutput } from "../evals/load/cdp-helpers.ts";
-import type { Tab } from "../real-asset/browser.ts";
-import { fabFetchInto } from "../real-asset/fab.ts";
 import {
   createWebViewProfile,
   flushPendingProfileRemovals,
@@ -120,68 +109,6 @@ describe("wave12 scripts fixes", () => {
     expect(getPendingProfileRemovals()).toContain(stillLocked);
     expect(removeProfileDir(stillLocked)).toBe(true);
   }, 20_000);
-
-  test("fabFetchInto streams zip to disk, extracts via unzipFileInside, and cleans temp zip on error", async () => {
-    const root = makeTemp("w12-fab-");
-    const fakeTab = {
-      evaluate: async () => ({ url: "https://fab.test/download/pack.zip" }),
-    } as unknown as Tab;
-    const listing = { uid: "u1", title: "Mossy Rock" };
-
-    const meshBytes = strToU8('{"asset":{"version":"2.0"}}');
-    const texBytes = strToU8("png-bytes");
-    const validZip = zipSync({
-      "dir/mesh.gltf": [meshBytes, { level: 6 }],
-      "dir/tex.png": [texBytes, { level: 0 }],
-    });
-    const okFolder = join(root, "ok/asset");
-    const okFiles = await fabFetchInto(
-      fakeTab,
-      listing,
-      { name: "rock_high.zip", size: validZip.byteLength, uid: "f1" },
-      okFolder,
-      (async () =>
-        new Response(
-          new ReadableStream<Uint8Array>({
-            start(ctrl) {
-              const mid = Math.floor(validZip.byteLength / 2);
-              ctrl.enqueue(validZip.subarray(0, mid));
-              ctrl.enqueue(validZip.subarray(mid));
-              ctrl.close();
-            },
-          }),
-        )) as unknown as typeof fetch,
-    );
-    expect(okFiles).toEqual(["dir/mesh.gltf", "dir/tex.png"]);
-    expect(readFileSync(join(okFolder, "dir/mesh.gltf"))).toEqual(Buffer.from(meshBytes));
-    expect(readFileSync(join(okFolder, "dir/tex.png"))).toEqual(Buffer.from(texBytes));
-    expect(readdirSync(join(root, "ok")).filter((n) => n.endsWith(".zip") || n.includes(".part"))).toEqual([]);
-
-    const badZipBytes = strToU8("<html>502 Bad Gateway</html>");
-    const badFolder = join(root, "bad/asset");
-    await expect(
-      fabFetchInto(
-        fakeTab,
-        listing,
-        { name: "rock_high.zip", size: badZipBytes.byteLength, uid: "f2" },
-        badFolder,
-        (async () => new Response(badZipBytes)) as unknown as typeof fetch,
-      ),
-    ).rejects.toThrow(/invalid zip/);
-    expect(readdirSync(join(root, "bad")).filter((n) => n.endsWith(".zip") || n.includes(".part"))).toEqual([]);
-
-    const shortFolder = join(root, "short/asset");
-    await expect(
-      fabFetchInto(
-        fakeTab,
-        listing,
-        { name: "rock_high.zip", size: 9999, uid: "f3" },
-        shortFolder,
-        (async () => new Response(strToU8("tiny"))) as unknown as typeof fetch,
-      ),
-    ).rejects.toThrow(/expected 9999/);
-    expect(readdirSync(join(root, "short")).filter((n) => n.endsWith(".zip") || n.includes(".part"))).toEqual([]);
-  });
 
   test("evals/load helpers handle spawn error, signalCode exit, and port file ready", async () => {
     const root = makeTemp("w12-load-");

@@ -1,0 +1,46 @@
+/// The Chrome that is signed in to Fab and Mixamo. `scripts/real-asset/signed-in.ts` drives it; it
+/// starts with the first question and stays until `close`, so a long list opens one window.
+namespace real_asset
+
+pub linear struct Browser {
+    root: str
+    /// The running script; none before the first question.
+    child: Vec<std.sys.IoChild>
+    /// The site cannot be used now: nobody is signed in, or Chrome is gone. Asking again is no use.
+    blocked: bool = false
+}
+
+priv fn browser_of(d: Desk) -> Browser { Browser { root: d.v.root.clone(), child: [] } }
+
+/// Asks for `work`: one line of JSON there, one back.
+pub fn Browser.ask(mut b: Browser, work: str, ask: std.json.Value) -> std.json.Value needs { std.sys.Process } fails { args.Halt } {
+    if b.child.is_empty() {
+        let cmd = std.sys.Command { program: "bun", args: [js.path.join(b.root, "scripts/real-asset/signed-in.ts")], cwd: "", stdout: .Capture, stderr: .Inherit, timeout_ns: 0 }
+        b.child.push(std.sys.spawn_io(cmd, std.sys.SpawnOptions.piped()) catch { e => fail broken("bun did not run (${e.kind.message()})") })
+    }
+    let line = js.stringify(js.json.set(ask, "work", .Str(work.clone())), 0) ?? "{}"
+    b.child[0].write_all("$line\n") catch { _ => fail broken("scripts/real-asset/signed-in.ts ended early") }
+    let said = std.bytes.Bytes.new()
+    while !(std.bytes.to_str(said) ?? "").ends_with("\n") {
+        if (b.child[0].read_stdout_some(mut said) ?? 0) == 0 { fail broken("scripts/real-asset/signed-in.ts ended without an answer") }
+    }
+    let answer = std.json.Value.parse(std.bytes.to_str(said) ?? "") catch { bad => fail broken("scripts/real-asset/signed-in.ts: ${bad.format()}") }
+    if js.json.str(answer, "error") is .Some(why) {
+        if js.json.truthy(js.json.get(answer, "blocked")) { b.blocked = true }
+        if js.json.truthy(js.json.get(answer, "login")) { fail wrong(why) } else { fail broken(why) }
+    }
+    js.json.get(answer, "answer")
+}
+
+/// Lets the script close its tabs, and Chrome when nobody has to sign in there.
+pub fn Browser.close(move b: Browser) needs { std.sys.Process } {
+    let Browser { child, .. } = move b
+    for one in move child { let _ = try one.close() }
+}
+
+/// Asks one thing and closes again.
+priv fn asked_once(d: Desk, work: str, ask: std.json.Value) -> std.json.Value needs { std.sys.Process } fails { args.Halt } {
+    let browser = browser_of(d)
+    defer browser.close()
+    browser.ask(work, ask)?
+}

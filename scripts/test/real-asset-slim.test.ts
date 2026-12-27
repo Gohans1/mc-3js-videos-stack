@@ -14,8 +14,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import sharp from "sharp";
+import { MC } from "./mc";
 
-const CLI = join(import.meta.dir, "../real-asset.ts");
 const DEMO_SKY = resolve(import.meta.dir, "../../templates/real-film/assets/public/demo/sky.hdr");
 const dirs: string[] = [];
 const tempDir = (prefix: string) => {
@@ -131,7 +131,7 @@ test("get --slim on a Fab plant deletes the unused UE glTF and reclaims original
     }),
   );
 
-  const res = Bun.spawnSync(["bun", CLI, "get", `fab:${uid}`, "--slim", "--film", film, "--json"], {
+  const res = Bun.spawnSync([MC, "real-asset", "get", `fab:${uid}`, "--slim", "--film", film, "--json"], {
     env: { ...process.env, MC_VAULT_EXTERNAL: ext },
   });
   expect(res.exitCode, res.stderr.toString()).toBe(0);
@@ -178,7 +178,7 @@ test("get on a Fab texture records its real tile size in SOURCES.json", async ()
     }),
   );
 
-  const res = Bun.spawnSync(["bun", CLI, "get", `fab:${uid}`, "--film", film, "--json"], {
+  const res = Bun.spawnSync([MC, "real-asset", "get", `fab:${uid}`, "--film", film, "--json"], {
     env: { ...process.env, MC_VAULT_EXTERNAL: ext },
   });
   expect(res.exitCode, res.stderr.toString()).toBe(0);
@@ -257,7 +257,7 @@ test("real-asset facts backfills missing Fab texture tile size and decal/materia
     MC_VAULT_ROOT: local,
     REAL_ASSET_MEANING: "off",
   };
-  const runFacts = Bun.spawnSync(["bun", CLI, "facts", "--json"], { env });
+  const runFacts = Bun.spawnSync([MC, "real-asset", "facts", "--json"], { env });
   expect(runFacts.exitCode, runFacts.stderr.toString()).toBe(0);
 
   const updated = JSON.parse(readFileSync(join(ext, "real", "catalog.json"), "utf8"));
@@ -267,7 +267,7 @@ test("real-asset facts backfills missing Fab texture tile size and decal/materia
   expect(updated[`fab:${surfaceUid}`].categories).toEqual(["Vegetation", "material"]);
 
   const shelfRes = Bun.spawnSync(
-    ["bun", CLI, "shelf", "decal", "--type", "texture", "--source", "fab", "--json"],
+    [MC, "real-asset", "shelf", "decal", "--type", "texture", "--source", "fab", "--json"],
     { env },
   );
   expect(shelfRes.exitCode, shelfRes.stderr.toString()).toBe(0);
@@ -306,7 +306,7 @@ test("real-asset info sketchfab:<uid> falls back to shelf catalog offline when S
   }
   env.MC_VAULT_EXTERNAL = ext;
 
-  const hit = Bun.spawnSync(["bun", CLI, "info", `sketchfab:${uid}`, "--json"], { env });
+  const hit = Bun.spawnSync([MC, "real-asset", "info", `sketchfab:${uid}`, "--json"], { env });
   expect(hit.exitCode, hit.stderr.toString()).toBe(0);
   const info = JSON.parse(hit.stdout.toString());
   expect(info).toMatchObject({
@@ -318,7 +318,7 @@ test("real-asset info sketchfab:<uid> falls back to shelf catalog offline when S
     allowed: true,
   });
 
-  const miss = Bun.spawnSync(["bun", CLI, "info", "sketchfab:00000000000000000000000000000000"], {
+  const miss = Bun.spawnSync([MC, "real-asset", "info", "sketchfab:00000000000000000000000000000000"], {
     env,
   });
   expect(miss.exitCode).toBe(2);
@@ -356,16 +356,16 @@ test("real-asset get <hdri> and sun resolve keys[0].id from lights.json and fall
   );
 
   const env = { ...process.env, MC_VAULT_EXTERNAL: ext };
-  const got = Bun.spawnSync(["bun", CLI, "get", "polyhaven:demo_sky", "--film", film], { env });
+  const got = Bun.spawnSync([MC, "real-asset", "get", "polyhaven:demo_sky", "--film", film], { env });
   expect(got.exitCode, got.stderr.toString()).toBe(0);
   expect(got.stdout.toString()).toContain("bun run film lights.edit id=field-sun");
 
-  const sunInFilm = Bun.spawnSync(["bun", CLI, "sun", DEMO_SKY, "--film", film], { env });
+  const sunInFilm = Bun.spawnSync([MC, "real-asset", "sun", DEMO_SKY, "--film", film], { env });
   expect(sunInFilm.exitCode, sunInFilm.stderr.toString()).toBe(0);
   expect(sunInFilm.stdout.toString()).toContain("bun run film lights.edit id=field-sun");
 
   const bareDir = tempDir("ra-sun-key-bare-");
-  const sunNoFilm = Bun.spawnSync(["bun", CLI, "sun", DEMO_SKY], { cwd: bareDir, env });
+  const sunNoFilm = Bun.spawnSync([MC, "real-asset", "sun", DEMO_SKY], { cwd: bareDir, env });
   expect(sunNoFilm.exitCode, sunNoFilm.stderr.toString()).toBe(0);
   expect(sunNoFilm.stdout.toString()).toContain(
     "bun run film lights.edit id=<key id from bun run film lights.list>",
@@ -412,7 +412,7 @@ test("real-asset get on a multi-piece Fab model recommends pickPart instead of g
     }),
   );
 
-  const got = Bun.spawnSync(["bun", CLI, "get", `fab:${uid}`, "--film", film, "--json"], {
+  const got = Bun.spawnSync([MC, "real-asset", "get", `fab:${uid}`, "--film", film, "--json"], {
     env: { ...process.env, MC_VAULT_EXTERNAL: ext },
   });
   expect(got.exitCode, got.stderr.toString()).toBe(0);
@@ -461,7 +461,7 @@ test("real-asset get resumes interrupted multi-file .part staging and wipes mism
   writeFileSync(join(staleStage, "stale.bin"), "old");
 
   const env = { ...process.env, MC_VAULT_EXTERNAL: ext };
-  const resumed = Bun.spawnSync(["bun", CLI, "get", "polyhaven:crate", "--film", film, "--json"], {
+  const resumed = Bun.spawnSync([MC, "real-asset", "get", "polyhaven:crate", "--film", film, "--json"], {
     env,
   });
   expect(resumed.exitCode, resumed.stderr.toString()).toBe(0);
@@ -471,7 +471,7 @@ test("real-asset get resumes interrupted multi-file .part staging and wipes mism
   expect(readFileSync(join(film, "assets/public/models/crate/crate.bin"), "utf8")).toBe("KEEP");
 
   const wiped = Bun.spawnSync(
-    ["bun", CLI, "get", "polyhaven:crate", "--as", "other", "--film", film, "--json"],
+    [MC, "real-asset", "get", "polyhaven:crate", "--as", "other", "--film", film, "--json"],
     { env },
   );
   expect(wiped.exitCode, wiped.stderr.toString()).toBe(0);

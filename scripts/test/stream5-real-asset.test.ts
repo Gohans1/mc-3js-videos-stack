@@ -17,8 +17,7 @@ import {
   shouldKeepRawForReadback,
   wireModelAlphaFiles,
 } from "../real-asset/compress.ts";
-import { RESOLUTIONS } from "../real-asset/lists.ts";
-import { polyhavenModelAlphaFiles } from "../real-asset/polyhaven.ts";
+import { MC } from "./mc";
 
 const tempDirs: string[] = [];
 
@@ -36,36 +35,6 @@ afterEach(() => {
 });
 
 describe("Stream 5A real-asset upgrades", () => {
-  test("RESOLUTIONS includes 16k", () => {
-    expect(RESOLUTIONS).toContain("16k");
-  });
-
-  test("polyhavenModelAlphaFiles detects alpha textures absent from manifest", () => {
-    const files = {
-      gltf: {
-        "2k": {
-          gltf: {
-            url: "https://example.test/fern_2k.gltf",
-            include: {
-              "textures/fern_diff_2k.png": { url: "https://example.test/fern_diff_2k.png" },
-            },
-          },
-        },
-      },
-      Alpha: {
-        "2k": {
-          png: { url: "https://example.test/fern_alpha_2k.png", size: 42 },
-        },
-      },
-      extra: {
-        "textures/fern_leaf_alpha_4k.png": { url: "https://example.test/fern_leaf_alpha_4k.png" },
-      },
-    };
-    const found = polyhavenModelAlphaFiles(files, "2k", new Set(["textures/fern_diff_2k.png"]));
-    expect(found.length).toBeGreaterThanOrEqual(1);
-    expect(found.some((entry) => entry.url.includes("alpha"))).toBe(true);
-  });
-
   test("wireModelAlphaFiles wires foliage alpha mask into glTF material", async () => {
     const dir = makeTempDir("s5-alpha-");
     const gltfPath = join(dir, "leaf.gltf");
@@ -122,18 +91,6 @@ describe("Stream 5A real-asset upgrades", () => {
     expect(baseImg).toBeTruthy();
     const meta = await sharp(baseImg!).metadata();
     expect(meta.hasAlpha).toBe(true);
-  });
-
-  test("polyhavenModelAlphaFiles takes the opacity maps of every texture set", () => {
-    const map = (name: string) => ({ "1k": { png: { url: `https://example.test/${name}` } } });
-    const found = polyhavenModelAlphaFiles(
-      { opacity: map("lamp_opacity_1k.png"), glass_opacity: map("lamp_glass_opacity_1k.png") },
-      "1k",
-    );
-    expect(found.map((f) => f.rel)).toEqual([
-      "textures/lamp_opacity_1k.png",
-      "textures/lamp_glass_opacity_1k.png",
-    ]);
   });
 
   test("wireModelAlphaFiles gives a blended pane its own set's 16-bit map and keeps its colour", async () => {
@@ -347,7 +304,7 @@ describe("Stream 5A real-asset upgrades", () => {
     );
     await new NodeIO().write(inGlb, doc);
 
-    const run = spawnSync("bun", ["run", "scripts/real-asset.ts", "compress", inGlb, outGlb, "--keep-raw-manifest"], {
+    const run = spawnSync(MC, ["real-asset", "compress", inGlb, outGlb, "--keep-raw-manifest"], {
       encoding: "utf8",
     });
     expect(run.status).toBe(0);

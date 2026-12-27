@@ -1,0 +1,343 @@
+/// Sketchfab, ambientCG, Unity Labs: one file each, a model, a zip of maps, a sheet of pictures.
+namespace real_asset
+
+/// The licence page of a Sketchfab model the shelf kept without one.
+priv fn licence_url(license: str, kept: Option<str>) -> str {
+    if kept is .Some(url) { return url.clone() }
+    if std.text.lower(license).contains("cc0") { CC0_URL.clone() } else if shares_alike(license) { "https://creativecommons.org/licenses/by-sa/4.0/" } else { "https://creativecommons.org/licenses/by/4.0/" }
+}
+
+/// What a film needs to know of a Sketchfab model.
+pub struct Found {
+    title: str
+    author: Option<str>
+    url: str
+    license: str
+    licence_url: Option<str>
+    faces: Option<f64>
+    categories: Vec<str>
+    tags: Vec<str> = []
+    alike: bool
+    free: bool
+}
+
+priv fn names_of(v: std.json.Value, key: str) -> Vec<str> { [js.json.str(one, "name") ?? "" for one in js.json.list(js.json.get(v, key))] }
+
+priv fn found_on_shelf(entry: std.json.Value) -> Found {
+    let license = js.json.str(entry, "license") ?? ""
+    Found {
+        title: js.json.str(entry, "name") ?? "", author: js.json.str(entry, "author"), url: js.json.str(entry, "url") ?? "", faces: js.json.number(entry, "polycount")
+        licence_url: .Some(licence_url(license, js.json.str(entry, "licenseUrl"))), categories: js.json.strs(js.json.get(entry, "categories"))
+        alike: shares_alike(license), free: std.text.lower(license).contains("cc0"), license
+    }
+}
+
+priv fn found_online(m: std.json.Value, uid: str) -> Found {
+    let license = js.json.get(m, "license")
+    let slug = js.json.str(license, "slug") ?? ""
+    Found {
+        title: js.json.str(m, "name") ?? "", author: js.json.str(js.json.get(m, "user"), "displayName"), url: js.json.str(m, "viewerUrl") ?? "https://sketchfab.com/3d-models/$uid"
+        license: js.json.str(license, "fullName") ?? (js.json.str(license, "label") ?? ""), licence_url: js.json.str(license, "url"), faces: js.json.number(m, "faceCount")
+        categories: names_of(m, "categories"), tags: names_of(m, "tags"), alike: slug == "by-sa", free: slug == "cc0"
+    }
+}
+
+priv fn label_of(m: std.json.Value) -> str { js.json.str(js.json.get(m, "license"), "label") ?? "an unknown license" }
+
+/// The entry for the shelf's catalogue.
+priv fn sketchfab_entry(uid: str, f: Found, bytes: u64) -> std.json.Value {
+    let o = std.json.object()
+    o.push("id", .Str("sketchfab:$uid"))
+    o.push("name", .Str(f.title.clone()))
+    o.push("type", .Str("model"))
+    o.push("categories", texts(f.categories))
+    o.push("tags", texts(f.tags))
+    if f.faces is .Some(n) { o.push("polycount", number_value(n)) }
+    o.push("license", .Str(f.license.clone()))
+    if f.licence_url is .Some(url) { o.push("licenseUrl", .Str(url.clone())) }
+    if f.author is .Some(name) { o.push("author", .Str(name.clone())) }
+    o.push("url", .Str(f.url.clone()))
+    o.push("files", texts(["sketchfab/$uid.glb"]))
+    o.push("MB", number_value(megabytes(bytes)))
+    o.finish()
+}
+
+priv fn stock_sketchfab(d: Desk, uid: str, share_alike: bool) -> std.json.Value
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let door = sketchfab_door(d)?
+    let m = sketchfab(door, "/models/$uid")?
+    let f = found_online(m, uid)
+    if f.alike && !share_alike { fail broken("${f.title} is CC BY-SA; not shelved unless its list entry has \"shareAlike\": true") }
+    if !allowed(js.json.get(m, "license")) { fail broken("${f.title} is under ${label_of(m)}; not shelved") }
+    let at = js.path.join(d.shelf, "sketchfab/$uid.glb")
+    if !is_there(at) {
+        let glb = js.json.get(sketchfab(door, "/models/$uid/download")?, "glb")
+        let .Some(url) = js.json.str(glb, "url") else { fail broken("${f.title} offers no GLB download") }
+        let _ = shelve(d, url, "sketchfab/$uid.glb", js.json.whole(glb, "size"))?
+    }
+    sketchfab_entry(uid, f, size_of_file(at)?)
+}
+
+/// The size of a model as it came, and whether it stands where it should.
+priv fn size_note(bounds: glb.Bounds) -> str {
+    if bounds.rigged { return "rigged: its bones pose it, so the file's own size says nothing; standModel measures it as posed" }
+    let (low, size) = (bounds.min, bounds.size)
+    let (x, z) = (low[0] + size[0] / 2.0, low[2] + size[2] / 2.0)
+    let off = (x * x + low[1] * low[1] + z * z).sqrt()
+    let far = if off < 0.05 * size[0].max(size[1]).max(size[2]) { "" } else { ", origin far from its base centre" }
+    "as exported: ${std.text.join([short(size[k], 3) for k in 0..3], " x ")} units (x y z, y up)$far"
+}
+
+priv fn get_sketchfab(d: Desk, uid: str, wish: Wish, held: std.json.Value) -> Got
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let from_shelf = is_ready(d, held, .None)
+    let m = if from_shelf { std.json.Value.Null } else { sketchfab(sketchfab_door(d)?, "/models/$uid")? }
+    let f = if from_shelf { found_on_shelf(held) } else { found_online(m, uid) }
+    if !from_shelf && !allowed(js.json.get(m, "license")) {
+        fail wrong("${f.title} is under ${label_of(m)}: only CC0, CC BY and CC BY-SA allow commercial reuse with credit; pick another (bun run real-asset search <words> --source sketchfab)")
+    }
+    if f.alike && !wish.share_alike {
+        fail wrong("${f.title} is CC BY-SA: whether a video using it must itself be CC BY-SA is unsettled, so prefer a CC0 or CC BY model; pass --allow-share-alike to take it anyway")
+    }
+    if f.alike && licences_in(wish.film)?.contains(FAB_LICENSE) {
+        fail wrong("${f.title} is CC BY-SA, and this film already uses Fab content, whose license forbids combining it with ShareAlike material: pick a CC0 or CC BY model")
+    }
+    let piece = if from_shelf { on_hand(d, js.json.strs(js.json.get(held, "files"))[0], "")? } else {
+        let offered = sketchfab(sketchfab_door(d)?, "/models/$uid/download")?
+        let glb = js.json.get(offered, "glb")
+        let .Some(url) = js.json.str(glb, "url") else {
+            fail wrong("${f.title} offers no GLB download (only ${std.text.join([pair.0.clone() for pair in js.json.entries(offered)], ", ")}); pick another")
+        }
+        Piece { rel: "", size: js.json.whole(glb, "size"), url, key: "sketchfab/$uid.glb" }
+    }
+    let folder = folder_name(wish.dir, "models")?
+    let dir = js.path.join(js.path.join(wish.film, "assets/public"), folder)
+    let plain = slug(f.title)
+    let file = "${asset_name(wish.name, if plain.is_empty() { uid } else { plain })?}.glb"
+    let load_path = "$folder/$file"
+    let row = std.json.object()
+    row.push("title", .Str(f.title.clone()))
+    if f.author is .Some(name) { row.push("author", .Str(name.clone())) }
+    row.push("url", .Str(f.url.clone()))
+    row.push("license", .Str(f.license.clone()))
+    if f.licence_url is .Some(url) { row.push("licenseUrl", .Str(url.clone())) }
+    if sources.kind_from(f.categories) is .Some(kind) { row.push("kind", .Str(kind)) }
+    check_slot(dir, file, load_path, f.url)?
+    let to = js.path.join(dir, file)
+    let keep = is_there(d.v.external)
+    let came = bring(d, piece, to, keep)?
+    write_row(dir, file, row.finish())?
+    let converted = to_metal_rough(d, to)?
+    if converted { note_change(dir, file, METAL_ROUGH)? }
+    let notes: Vec<str> = []
+    if (glb.bounds(to) catch { e => fail unread(e) }) is .Some(bounds) {
+        notes.push(size_note(bounds))
+        let clips = bounds.clips.clone()
+        if !clips.is_empty() {
+            let more = if clips.len() > 12 { ", and ${clips.len() - 12} more" } else { "" }
+            notes.push("${clips.len()} clip${if clips.len() == 1 { "" } else { "s" }} for a THREE.AnimationMixer on the loaded model (model.animations): ${std.text.join([clips[i].clone() for i in 0..std.num.min(12, clips.len())], ", ")}$more")
+        }
+    }
+    if converted { notes.push("its spec/gloss materials (three.js draws them white) were converted to metal/rough; SOURCES.json notes the change") }
+    if !f.free { notes.push("credit needed: bun run real-asset credits prints the line for the video description") }
+    if f.alike { notes.push("ShareAlike: whether a video using this model must itself be CC BY-SA is unsettled; prefer CC0 or CC BY for a published video") }
+    let bytes = if !from_shelf && piece.size is .Some(n) { n } else { size_of_file(to)? }
+    let faces = if f.faces is .Some(n) { js.number(n) } else { "?" }
+    let entry: Option<std.json.Value> = if from_shelf || !keep { .None } else { .Some(sketchfab_entry(uid, f, size_of_file(js.path.join(d.shelf, piece.key))?)) }
+    Got {
+        id: "sketchfab:$uid", kind: "model", license: f.license.clone(), files: ["assets/public/$load_path (${js.fixed(bytes.to_f64() / 1000000.0, 1)} MB, $faces faces)"], came, notes, entry
+        next: "in src/world.ts, standModel(await loadModel(\"$load_path\", \"${f.title}\"), <real height in metres>) (film-stage/assets) sizes it, stands it on y=0 and centres it in a group you position", load_path
+    }
+}
+
+const ACG_MAPS: str = "Color NormalGL Roughness AmbientOcclusion Metalness Opacity Displacement Emission"
+
+/// The largest JPG set up to `want`.
+pub struct AcgZip { url: str, size: u64, res: str }
+
+priv fn acg_zip(set: std.json.Value, want: str) -> AcgZip fails { args.Halt } {
+    let offered = js.json.list(js.json.get(set, "downloads"))
+    let rank = res_rank(want)
+    let i = if rank == 0 || rank > 4 { 4 } else { rank }
+    while i > 0 {
+        i -= 1
+        let res = RESOLUTIONS[i].clone()
+        for file in offered {
+            if js.json.str(file, "attributes") == Option.Some("${std.text.upper(res)}-JPG") { return AcgZip { url: js.json.str(file, "url") ?? "", size: js.json.whole(file, "size") ?? 0, res } }
+        }
+    }
+    fail broken("no $want or smaller JPG set on offer; it has ${std.text.join([js.json.str(file, "attributes") ?? "" for file in offered], ", ")}")
+}
+
+/// Its place on the shelf, by the `file` in its address.
+priv fn acg_key(url: str) -> str { "ambientcg/${std.url.query_param(url[std.num.min((url.find("?") ?? url.len()) + 1, url.len())..], "file") ?? "null"}" }
+
+priv fn acg_kinds(set: std.json.Value) -> Vec<str> { [part.clone() for part in acg_kind(set).split(", ")] }
+
+priv fn acg_entry(set: std.json.Value, zip: AcgZip) -> std.json.Value {
+    let o = std.json.object()
+    o.push("id", .Str("ambientcg:${js.json.str(set, "id") ?? ""}"))
+    o.push("name", js.json.get(set, "title"))
+    o.push("type", .Str("texture"))
+    o.push("res", .Str(zip.res.clone()))
+    o.push("categories", texts(acg_kinds(set)))
+    o.push("tags", texts(js.json.strs(js.json.get(set, "tags"))))
+    if acg_tile(set) is .Some(size) { o.push("size", .Str(size)) }
+    o.push("license", .Str("CC0 1.0"))
+    o.push("author", .Str("ambientCG"))
+    o.push("url", js.json.get(set, "url"))
+    o.push("files", texts([acg_key(zip.url)]))
+    o.push("MB", number_value(megabytes(zip.size)))
+    o.finish()
+}
+
+priv fn stock_acg(d: Desk, id: str, want: str) -> std.json.Value needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let set = acg_set(id)?
+    let zip = acg_zip(set, want)?
+    let _ = shelve(d, zip.url, acg_key(zip.url), .Some(zip.size))?
+    acg_entry(set, zip)
+}
+
+/// Unpacks the maps three.js uses into `folder`, unless they are there; their names and whether one
+/// was missing.
+priv fn unpack_maps(path: str, folder: str, name: str, url: str, tile: Option<Tile>, decal: bool) -> (Vec<str>, bool, Surface)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let zip = unpack.open(path, path) catch { unpack.Bad { why } => fail broken(why), std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)) }
+    defer zip.close()
+    let pieces: Vec<Piece> = []
+    let at: Vec<u64> = []
+    for i in 0..zip.entries.len() {
+        let entry = zip.entries[i].name.clone()
+        if !entry.ends_with(".jpg") { continue }
+        let start = entry.rfind("_") ?? 0
+        let map = entry[start..entry.len() - 4].clone()
+        if !map.starts_with("_") || !one_of(map[1..].clone(), ACG_MAPS) { continue }
+        pieces.push(Piece { rel: "$name$map.jpg", size: .Some(zip.entries[i].size) })
+        at.push(i)
+    }
+    if !pieces.any({ p => p.rel == "${name}_Color.jpg" }) { fail broken("the zip holds no Color map, only ${std.text.join([entry.name.clone() for entry in zip.entries], ", ")}") }
+    let names = [p.rel.clone() for p in pieces]
+    if is_whole(folder, pieces) && is_there(js.path.join(folder, "surface.json")) { return (names.clone(), false, write_surface(folder, names, tile, decal)?) }
+    let part = stage(folder, url)?
+    let came = false
+    for i in 0..pieces.len() {
+        let to = js.path.join(part, pieces[i].rel)
+        if has_size(to, pieces[i].size) { continue }
+        let bytes = zip.bytes(zip.entries[at[i]]) catch { unpack.Bad { why } => fail broken(why) }
+        std.sys.Fs.write(to, bytes) catch { e => fail unread(e) }
+        came = true
+    }
+    let surface = write_surface(part, names, tile, decal)?
+    commit(part, folder)?
+    (names, came, surface)
+}
+
+priv fn get_acg(d: Desk, id: str, wish: Wish, held: std.json.Value, want: str) -> Got
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let from_shelf = is_ready(d, held, .Some(want.clone()))
+    let set = if from_shelf { std.json.Value.Null } else { acg_set(id)? }
+    let zip = if from_shelf { AcgZip { url: "", size: 0, res: js.json.str(held, "res") ?? "" } } else { acg_zip(set, want)? }
+    // The entry of the shelf says the same as the one the site would give.
+    let entry = if from_shelf { held.clone() } else { acg_entry(set, zip) }
+    let target = js.json.str(entry, "id") ?? ""
+    let own = if target.starts_with("ambientcg:") { target["ambientcg:".len()..].clone() } else { target.clone() }
+    let kinds = js.json.strs(js.json.get(entry, "categories"))
+    let size = js.json.str(entry, "size")
+    let tile = if from_shelf { tile_in(size.clone() ?? "") } else { acg_sides(set) }
+    let folder = folder_name(wish.dir, "textures")?
+    let dir = js.path.join(js.path.join(wish.film, "assets/public"), folder)
+    let name = asset_name(wish.name, own)?
+    let url = js.json.str(entry, "url") ?? ""
+    let row = std.json.object()
+    row.push("title", .Str("${js.json.str(entry, "name") ?? ""}, ${zip.res}"))
+    row.push("author", .Str("ambientCG"))
+    row.push("url", .Str(url.clone()))
+    row.push("license", .Str("CC0 1.0"))
+    row.push("licenseUrl", .Str(CC0_URL.clone()))
+    if size is .Some(text) { row.push("size", .Str(text.clone())) }
+    check_slot(dir, name, "$folder/$name", url)?
+    let at = js.path.join(dir, name)
+    let has_shelf = is_there(d.v.external)
+    let passing = if has_shelf { "" } else { web.beside(at, ".zip") catch { e => fail unread(e) } }
+    defer { if !passing.is_empty() { files.remove_quiet(passing) } }
+    let from = if from_shelf { js.path.join(d.shelf, js.json.strs(js.json.get(held, "files"))[0]) } else if has_shelf { shelve(d, zip.url, acg_key(zip.url), .Some(zip.size))? } else { fetch(zip.url, passing, .Some(zip.size))?; passing.clone() }
+    let is_decal = kinds.contains("decal")
+    let (names, came, surface) = unpack_maps(from, at, name, url, tile, is_decal)?
+    write_row(dir, name, row.finish())?
+    let load_path = "$folder/$name/"
+    let notes: Vec<str> = ["ambientCG ${std.text.join(kinds, ", ")}"]
+    if size is .Some(text) { notes.push("one tile covers $text") }
+    let next = if surface.decal { decal_next(load_path, tile) } else if is_decal {
+        "await loadSurface(\"$load_path\", { repeat: [1, 1] }) (film-stage/assets) gives an opaque material, not a see-through decal: this set ships no _Opacity map, so it is a whole surface of its own (a strip of road with its lines, a stained metal sheet). Put it on a PlaneGeometry(${sides(tile)}) as a strip or panel, raised a few millimetres so it does not z-fight with what it lies on; for a mark the surface under it shows through, bun run real-asset shelf decal lists the ones not tagged \"no cut-out\""
+    } else if kinds.contains("atlas") {
+        "await loadSurface(\"$load_path\", { repeat: [1, 1], side: THREE.DoubleSide }) (film-stage/assets) on a PlaneGeometry(${sides(tile)}) or cards cut from it: alphaTest cuts the _Opacity edge and DoubleSide draws both sides of leaf cards"
+    } else { surface_next(load_path) }
+    let new_entry: Option<std.json.Value> = if from_shelf || is_below_shelf(d, target, zip.res)? { .None } else { .Some(entry.clone()) }
+    Got { id: target, kind: "texture", license: "CC0 1.0", res: zip.res.clone(), files: ["assets/public/$load_path$file" for file in names], came, load_path, notes, next, entry: new_entry }
+}
+
+/// The sides of a set, in metres.
+priv fn acg_sides(set: std.json.Value) -> Option<Tile> {
+    let size = js.json.get(set, "dimensions")
+    let wide = js.json.number(size, "width") ?? 0.0
+    if wide == 0.0 { .None } else { .Some(Tile { wide: wide / 100.0, high: (js.json.number(size, "height") ?? 0.0) / 100.0 }) }
+}
+
+/// The flipbook of `effect`, however it is written.
+priv fn unity_zip(d: Desk, effect: str) -> Option<UnityZip> needs { std.sys.Fs } fails { args.Halt } {
+    for zip in unity_zips(d)? { if std.text.lower(zip.name) == std.text.lower(effect) { return .Some(zip.clone()) } }
+    .None
+}
+
+priv fn get_unity(d: Desk, effect: str, wish: Wish) -> Got
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let .Some(zip) = unity_zip(d, effect)? else { fail wrong("no Unity flipbook $effect; there are ${std.text.join([one.name.clone() for one in unity_zips(d)?], ", ")}") }
+    let url = js.json.str(zip.data, "url") ?? ""
+    let size = js.json.whole(zip.data, "size")
+    let license = js.json.str(zip.data, "license") ?? ""
+    let folder = folder_name(wish.dir, "vfx")?
+    let dir = js.path.join(js.path.join(wish.film, "assets/public"), folder)
+    let name = asset_name(wish.name, zip.name)?
+    let passing = web.beside(js.path.join(dir, name), ".part") catch { e => fail unread(e) }
+    defer files.remove_quiet(passing)
+    let sheet = web.beside(js.path.join(dir, name), ".zip") catch { e => fail unread(e) }
+    defer files.remove_quiet(sheet)
+    let from = if is_there(d.v.external) { shelve(d, url, zip.to, size)? } else { fetch(url, sheet, size)?; sheet.clone() }
+    std.sys.Fs.make_dir_all(dir) catch { e => fail unread(e) }
+    let ask = std.json.object()
+    ask.push("zip", .Str(from))
+    ask.push("effect", .Str(zip.name.clone()))
+    ask.push("to", .Str(passing.clone()))
+    let made = ask_host(d.v.root, "unity-sheet", ask.finish())?
+    let (cols, rows) = (js.json.whole(made, "cols") ?? 0, js.json.whole(made, "rows") ?? 0)
+    let file = "${name}_${cols}x$rows.webp"
+    let load_path = "$folder/$file"
+    check_slot(dir, file, load_path, url)?
+    let bytes = size_of_file(passing)?
+    let to = js.path.join(dir, file)
+    let came = !has_size(to, .Some(bytes))
+    if came { files.rename(passing, to) catch { e => fail unread(e) } }
+    let row = std.json.object()
+    row.push("title", .Str("${zip.name} flipbook (${cols}x$rows)"))
+    row.push("author", .Str("Thomas Iche, Unity Labs"))
+    row.push("url", .Str(url))
+    row.push("license", .Str(license.clone()))
+    row.push("licenseUrl", .Str(CC0_URL.clone()))
+    row.push("changes", .Str("TGA sheet re-encoded as WebP${if js.json.truthy(js.json.get(made, "madeAlpha")) { ", alpha made from its brightness" } else { "" }}"))
+    write_row(dir, file, row.finish())?
+    let once = zip.name.starts_with("Explosion")
+    let shown = "assets/public/$load_path (${js.json.shown(js.json.get(made, "width"))}x${js.json.shown(js.json.get(made, "height"))}, ${cols * rows} frames, ${js.fixed(bytes.to_f64() / 1000000.0, 1)} MB)"
+    Got {
+        id: "unity:${zip.name}", kind: "texture", license, files: [shown], came, notes: []
+        next: "const fx = createFlipbook(await loadFlipbook(\"$load_path\")${if once { "" } else { ", { loop: true }" }}) (film-stage/flipbook); add fx.sprite and call fx.seek((t - start) / ${if once { "life" } else { "secondsPerLoop" }}) every frame", load_path
+    }
+}
+
+test "an ambientCG set is taken in the largest size up to the one asked for" {
+    let set = doc("{\"id\":\"Wood01\",\"title\":\"Wood 01\",\"type\":\"decal\",\"maps\":[\"color\"],\"url\":\"u\",\"downloads\":[{\"attributes\":\"1K-JPG\",\"url\":\"https://a/get?file=Wood01_1K-JPG.zip\",\"size\":2500000},{\"attributes\":\"4K-JPG\",\"url\":\"b\",\"size\":2},{\"attributes\":\"4K-PNG\",\"url\":\"c\",\"size\":2}]}")
+    let zip = acg_zip(set, "2k")?
+    assert zip.res == "1k" && acg_key(zip.url) == "ambientcg/Wood01_1K-JPG.zip" && acg_zip(set, "16k")?.url == "b"
+    assert js.stringify(acg_entry(set, zip), 0)? == "{\"id\":\"ambientcg:Wood01\",\"name\":\"Wood 01\",\"type\":\"texture\",\"res\":\"1k\",\"categories\":[\"decal\",\"no cut-out\"],\"tags\":[],\"license\":\"CC0 1.0\",\"author\":\"ambientCG\",\"url\":\"u\",\"files\":[\"ambientcg/Wood01_1K-JPG.zip\"],\"MB\":2.5}"
+    let why = match try acg_zip(doc("{\"downloads\":[{\"attributes\":\"1K-PNG\"}]}"), "2k") { .Ok(_) => "", .Err(h) => h.err }
+    assert why == "no 2k or smaller JPG set on offer; it has 1K-PNG\n"
+}

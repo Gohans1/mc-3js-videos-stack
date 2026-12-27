@@ -13,7 +13,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { cliArgs } from "../packages/live-studio/src/cli.mjs";
-import { partPath, renameWithRetrySync, writeAtomic } from "./real-asset/ledger.ts";
+import { partPath, renameWithRetrySync, writeAtomic } from "./real-asset/atomic.ts";
 import { LOCAL } from "./vault.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

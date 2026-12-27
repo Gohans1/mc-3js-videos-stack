@@ -91,9 +91,9 @@ test("help exposes the shared catalog without executing commands, including dire
   expect(JSON.parse(one.stdout).data.commands[0].flags.some((f) => f.flag === "--missing")).toBe(
     true,
   );
-  const direct = spawnSync("bun", [HELP, "timeline:fmt"], { encoding: "utf8", timeout: 10000 });
+  const direct = spawnSync("bun", [HELP, "tools:rig-canine"], { encoding: "utf8", timeout: 10000 });
   expect(direct.status, direct.stderr).toBe(0);
-  expect(direct.stdout).toContain("dist/bin/mc.exe timeline:fmt");
+  expect(direct.stdout).toContain("dist/bin/mc.exe tools:rig-canine");
   expect(direct.stdout).toContain("--help");
 });
 

@@ -2,8 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { MC } from "./mc";
 
-const CLI = join(import.meta.dir, "../real-asset.ts");
 const DEMO_SKY = resolve(import.meta.dir, "../../templates/real-film/assets/public/demo/sky.hdr");
 
 const dirs: string[] = [];
@@ -21,7 +21,7 @@ const runCli = (args: string[], env: Record<string, string | undefined> = {}) =>
   for (const [k, v] of Object.entries({ ...process.env, ...env })) {
     if (v !== undefined) merged[k] = v;
   }
-  return Bun.spawnSync(["bun", CLI, ...args], { env: merged });
+  return Bun.spawnSync([MC, "real-asset", ...args], { env: merged });
 };
 
 const makeFilm = () => {

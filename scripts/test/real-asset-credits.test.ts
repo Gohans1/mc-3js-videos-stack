@@ -1,16 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import {
-  checkLedgerSlot,
-  fabShelfFilesIfSatisfied,
-  liveFilmLicenses,
-  writeLedgerEntry,
-} from "../real-asset/ledger";
+import { MC } from "./mc";
 
-const CLI = join(import.meta.dir, "../real-asset.ts");
 let film: string;
 let vaultRoot: string | undefined;
 afterEach(() => {
@@ -40,7 +34,7 @@ test("credits --used credits only the assets the film's code loads", () => {
     join(film, "assets/public/demo/SOURCES.json"),
     JSON.stringify({ "barrel.glb": cc0("Barrel"), "sky.hdr": cc0("Unused Sky") }),
   );
-  const run = Bun.spawnSync(["bun", CLI, "credits", "--used", "--film", film]);
+  const run = Bun.spawnSync([MC, "real-asset", "credits", "--used", "--film", film]);
   const out = run.stdout.toString();
   expect(run.exitCode).toBe(0);
   expect(out).toContain('"Barrel"');
@@ -62,7 +56,7 @@ test("credits lists the assets whose licence demands attribution first, apart fr
     }),
   );
 
-  const out = Bun.spawnSync(["bun", CLI, "credits", "--film", film]).stdout.toString();
+  const out = Bun.spawnSync([MC, "real-asset", "credits", "--film", film]).stdout.toString();
 
   const must = out.indexOf("must be credited");
   const rest = out.indexOf("no attribution clause");
@@ -72,7 +66,7 @@ test("credits lists the assets whose licence demands attribution first, apart fr
   expect(out.indexOf('"Barrel"')).toBeGreaterThan(rest);
 
   const rows = JSON.parse(
-    Bun.spawnSync(["bun", CLI, "credits", "--json", "--film", film]).stdout.toString(),
+    Bun.spawnSync([MC, "real-asset", "credits", "--json", "--film", film]).stdout.toString(),
   );
   expect(
     rows.map((row: { title: string; mustCredit: boolean }) => [row.title, row.mustCredit]),
@@ -146,7 +140,7 @@ test("credits --used reads Freesound 'by' author and resolves vault sounds from 
     }),
   );
 
-  const run = Bun.spawnSync(["bun", CLI, "credits", "--used", "--film", film], {
+  const run = Bun.spawnSync([MC, "real-asset", "credits", "--used", "--film", film], {
     env: { ...process.env, MC_VAULT_ROOT: vaultRoot },
   });
   const out = run.stdout.toString();
@@ -163,7 +157,7 @@ test("credits --used reads Freesound 'by' author and resolves vault sounds from 
   expect(out.indexOf('"Beauty Flow — Kevin MacLeod"')).toBeGreaterThan(must);
   expect(out.indexOf('"Beauty Flow — Kevin MacLeod"')).toBeLessThan(rest);
 
-  const jsonRun = Bun.spawnSync(["bun", CLI, "credits", "--used", "--json", "--film", film], {
+  const jsonRun = Bun.spawnSync([MC, "real-asset", "credits", "--used", "--json", "--film", film], {
     env: { ...process.env, MC_VAULT_ROOT: vaultRoot },
   });
   const rows = JSON.parse(jsonRun.stdout.toString());
@@ -202,7 +196,7 @@ test("credits --used does not leak prefix-colliding asset folders", () => {
     }),
   );
 
-  const run = Bun.spawnSync(["bun", CLI, "credits", "--used", "--json", "--film", film]);
+  const run = Bun.spawnSync([MC, "real-asset", "credits", "--used", "--json", "--film", film]);
   expect(run.exitCode, run.stderr.toString()).toBe(0);
   const rows = JSON.parse(run.stdout.toString());
   expect(rows.map((r: { title: string }) => r.title)).toEqual(["Lady Fern Slim", "Wood Floor"]);
@@ -238,13 +232,13 @@ test("credits --used matches sound entries via audio.json instead of code identi
     }),
   );
 
-  const run = Bun.spawnSync(["bun", CLI, "credits", "--used", "--json", "--film", film]);
+  const run = Bun.spawnSync([MC, "real-asset", "credits", "--used", "--json", "--film", film]);
   expect(run.exitCode, run.stderr.toString()).toBe(0);
   const rows = JSON.parse(run.stdout.toString());
   expect(rows.map((r: { title: string }) => r.title)).toEqual(["Heavy Hit", "Brass Bell"]);
 });
 
-test("credits and liveFilmLicenses skip missing-on-disk ledger entries; checkLedgerSlot writes nothing before download", () => {
+test("credits skips ledger entries whose file is not there", () => {
   film = mkdtempSync(join(tmpdir(), "credits-ghost-"));
   mkdirSync(join(film, "src"));
   mkdirSync(join(film, "assets/public/models"), { recursive: true });
@@ -267,28 +261,9 @@ test("credits and liveFilmLicenses skip missing-on-disk ledger entries; checkLed
     }),
   );
 
-  expect(liveFilmLicenses(film)).toEqual(["CC BY 4.0"]);
-  const run = Bun.spawnSync(["bun", CLI, "credits", "--json", "--film", film]);
+  const run = Bun.spawnSync([MC, "real-asset", "credits", "--json", "--film", film]);
   expect(run.exitCode, run.stderr.toString()).toBe(0);
   const rows = JSON.parse(run.stdout.toString());
   expect(rows.map((r: { title: string }) => r.title)).toEqual(["Real Prop", "Real SFX"]);
 
-  const targetDir = join(film, "assets/public/fresh");
-  checkLedgerSlot(targetDir, "barrel.glb", "fresh/barrel.glb", "https://polyhaven.com/a/Barrel_01");
-  expect(existsSync(join(targetDir, "SOURCES.json"))).toBe(false);
-  writeLedgerEntry(targetDir, "barrel.glb", cc0("Barrel_01"));
-  expect(existsSync(join(targetDir, "SOURCES.json"))).toBe(true);
-});
-
-test("fabShelfFilesIfSatisfied protects higher-res shelf entries from lower-res overwrites", () => {
-  vaultRoot = mkdtempSync(join(tmpdir(), "fab-shelf-res-"));
-  mkdirSync(join(vaultRoot, "fab/uid1"), { recursive: true });
-  writeFileSync(join(vaultRoot, "fab/uid1/scan.gltf"), "{}");
-
-  expect(
-    fabShelfFilesIfSatisfied({ res: "2k", files: ["fab/uid1/scan.gltf"] }, "1k", vaultRoot),
-  ).toEqual(["fab/uid1/scan.gltf"]);
-  expect(
-    fabShelfFilesIfSatisfied({ res: "1k", files: ["fab/uid1/scan.gltf"] }, "2k", vaultRoot),
-  ).toBeUndefined();
 });

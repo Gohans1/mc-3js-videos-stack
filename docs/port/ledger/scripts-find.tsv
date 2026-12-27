@@ -119,7 +119,6 @@ scripts/evals/semantic/known-item.json	data	done	read by the port; its Minecraft
 scripts/evals/semantic/scenes-pilot.json	data	done	read by the port; its Minecraft block and item cases go with the Minecraft removal
 scripts/evals/shelf/cases/dev.tsv	data	done	
 scripts/evals/shelf/cases/holdout.tsv	data	done	
-scripts/evals/shelf/run.ts	blood	todo	waits for scripts-assets: tests real-asset/ledger, meaning and shelf
 scripts/find-presets.ts	ts-host	done	imports the TypeScript tables of film-stage and film-props, which films import too, to write blood/lib/entries/presets.json
 scripts/find.ts	blood	todo	ported: blood/cmd/find with blood/lib/entries. The file stays while blood-studio/tools/export.ts, scripts/sound-kit.ts, scripts/asset.mjs, scripts/search/{faces,recipes,vanilla-effects}.ts and the Minecraft template import or run it; films run it by path: a line in removed-names.md before it goes
 scripts/openfilm-use.mjs	blood	todo	waits for the live-studio categories: openfilm-recipes.ts and the timeline writers of src/openfilm.mjs; films run it by path: a line in removed-names.md before it goes

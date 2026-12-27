@@ -11231,7 +11231,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:trees",
     category: "pipeline",
     summary:
-      "Generalized glTF foliage/tree LOD, ground-roots locking, WebP compression & voxel AO baker (scripts/tools/bake-trees.ts).",
+      "Generalized glTF foliage/tree LOD, ground-roots locking, WebP compression & voxel AO baker.",
     runner: "bun-script",
     target: "tools:trees",
     cwdModes: ["film"],
@@ -11308,7 +11308,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:map",
     category: "pipeline",
     summary:
-      "Bake AWS Terrarium elevation tiles into heightmap PNG, metadata JSON, and terrain GLB (scripts/tools/bake-map.py).",
+      "Bake AWS Terrarium elevation tiles into heightmap PNG, metadata JSON, and terrain GLB.",
     runner: "bun-script",
     target: "tools:map",
     cwdModes: ["film"],
@@ -11414,7 +11414,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:physics",
     category: "pipeline",
     summary:
-      "Bake a Rapier 3D physics JSON config into a keyframed PhysicsTrack JSON file (scripts/tools/bake-physics.ts).",
+      "Bake a Rapier 3D physics JSON config into a keyframed PhysicsTrack JSON file.",
     runner: "bun-script",
     target: "tools:physics",
     cwdModes: ["film"],
@@ -11485,9 +11485,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:pose-hand",
     category: "pipeline",
     summary:
-      "Pose left/right/both hand finger bones in a Blender character rig and export GLB (scripts/tools/pose-hand.py).",
-    runner: "python-file",
-    target: "scripts/tools/pose-hand.py",
+      "Pose left/right/both hand finger bones in a Blender character rig and export GLB.",
+    runner: "mc",
+    target: "tools:pose-hand",
     cwdModes: ["film", "root"],
     flags: [
       {
@@ -11569,9 +11569,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:audit-glb-motion",
     category: "pipeline",
     summary:
-      "Audit binary GLB 2.0 animations for rest-cut continuity, >90-deg quaternion jumps, and morph strain (scripts/tools/audit-glb-motion.py).",
-    runner: "python-file",
-    target: "scripts/tools/audit-glb-motion.py",
+      "Audit binary GLB 2.0 animations for rest-cut continuity, >90-deg quaternion jumps, and morph strain.",
+    runner: "mc",
+    target: "tools:audit-glb-motion",
     cwdModes: ["film", "root"],
     meta: {
       effect: "read",
@@ -11586,9 +11586,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:extract-ink-alpha",
     category: "pipeline",
     summary:
-      "Extract zero-halo optical-density alpha masks from ink/calligraphy plates (scripts/tools/extract-ink-alpha.py).",
-    runner: "python-file",
-    target: "scripts/tools/extract-ink-alpha.py",
+      "Extract zero-halo optical-density alpha masks from ink/calligraphy plates.",
+    runner: "mc",
+    target: "tools:extract-ink-alpha",
     cwdModes: ["film", "root"],
     meta: {
       effect: "write",
@@ -11603,9 +11603,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:rig-canine",
     category: "pipeline",
     summary:
-      "Auto-rig a quadruped/canine mesh in Blender and bake locomotion GLB (scripts/tools/rig-canine.py).",
-    runner: "python-file",
-    target: "scripts/tools/rig-canine.py",
+      "Auto-rig a quadruped/canine mesh in Blender and bake locomotion GLB.",
+    runner: "mc",
+    target: "tools:rig-canine",
     cwdModes: ["film", "root"],
     flags: [
       {
@@ -11671,9 +11671,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:timeline-kit",
     category: "pipeline",
     summary:
-      "Shared camera framing math, cam.json checker, and starter timeline JSON generator (scripts/tools/timeline-kit.py).",
-    runner: "python-file",
-    target: "scripts/tools/timeline-kit.py",
+      "Shared camera framing math, cam.json checker, and starter timeline JSON generator.",
+    runner: "mc",
+    target: "tools:timeline-kit",
     cwdModes: ["film", "root"],
     subcommandRequired: true,
     subcommands: [

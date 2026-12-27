@@ -1,0 +1,290 @@
+/// `tools:timeline-kit`: where a camera must stand, whether it sees its subject, and a first set of camera keys.
+namespace tools
+
+const TIMELINE_HELP: str = """
+    bun run tools:timeline-kit <frame|check|emit> [options]   camera keys from positions in the scene
+
+      frame --box <x,y,z> <x,y,z>   where the camera stands to see this box whole
+            --dir <x,y,z>           from the box towards the camera (0,0.25,1)
+            --margin <n>            room around it (1.15)
+      check <cam.json>              the path the camera takes at 30 frames a second, and its top speed
+            --subject <x,y,z>       and where this point stands in the picture at each key
+      emit  --out <src/timeline>    cam.json, shots.json and text.json with three keys to start from
+            --duration <s>          8, at least 1
+            --subject <x,y,z>       what the camera looks at (0,1,0)
+      --fov <n>, --aspect <n>       the lens (50) and the shape of the picture (1.7778)
+    """
+
+const WIDE: f64 = 1.7777777777777777
+
+@derive(Copy)
+pub struct Eye { p: [f64; 3], l: [f64; 3], fov: f64 }
+
+pub struct Key { t: f64, eye: Eye, ease: str, cut: bool }
+
+priv fn plus(a: [f64; 3], b: [f64; 3]) -> [f64; 3] { [a[0] + b[0], a[1] + b[1], a[2] + b[2]] }
+priv fn minus(a: [f64; 3], b: [f64; 3]) -> [f64; 3] { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
+priv fn times(v: [f64; 3], s: f64) -> [f64; 3] { [v[0] * s, v[1] * s, v[2] * s] }
+priv fn dot(a: [f64; 3], b: [f64; 3]) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+priv fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
+priv fn size(v: [f64; 3]) -> f64 { dot(v, v).sqrt() }
+
+priv fn unit(v: [f64; 3]) -> [f64; 3] fails { args.Halt } {
+    let long = size(v)
+    if long <= 1e-12 { fail broken("cannot normalize zero-length vector") }
+    [v[0] / long, v[1] / long, v[2] / long]
+}
+
+/// Forward, right and up of a camera at `from` that looks at `to`.
+priv fn basis(from: [f64; 3], to: [f64; 3]) -> ([f64; 3], [f64; 3], [f64; 3]) fails { args.Halt } {
+    let forward = unit(minus(to, from))?
+    let side = cross(forward, [0.0, 1.0, 0.0])
+    if size(side) <= 1e-8 { side = cross(forward, if forward[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 0.0, 1.0] }) }
+    let right = unit(side)?
+    (forward, right, unit(cross(right, forward))?)
+}
+
+priv fn half_height(fov: f64) -> f64 { (fov * std.f64.PI / 180.0 * 0.5).tan() }
+
+priv fn rounded(v: [f64; 3]) -> std.json.Value { reals([py.round(v[0], 4), py.round(v[1], 4), py.round(v[2], 4)]) }
+
+priv fn at_places(x: f64, places: u64) -> std.json.Value { py.real(py.round(x, places)) }
+
+priv fn vector(g: args.Given, flag: str, text: str) -> [f64; 3] fails { args.Halt } {
+    let parts: Vec<f64> = []
+    for part in text.split(",") { if py.float(part) is .Some(x) { if x.is_finite() { parts.push(x) } } }
+    if parts.len() != 3 || text.split(",").len() != 3 { fail wrong("$flag takes x,y,z, got ${std.json.encode(text)}") }
+    [parts[0], parts[1], parts[2]]
+}
+
+/// Where `point` stands in the picture: -1 to 1 across and up, and how far away.
+priv fn seen(eye: Eye, point: [f64; 3], aspect: f64, t: std.json.Value) -> std.json.Value fails { args.Halt } {
+    let (forward, right, up) = basis(eye.p, eye.l)?
+    let way = minus(point, eye.p)
+    let depth = dot(way, forward)
+    let behind = depth <= 1e-6
+    let half = half_height(eye.fov)
+    let x = if behind { 0.0 } else { dot(way, right) / (depth * (half * aspect)) }
+    let y = if behind { 0.0 } else { dot(way, up) / (depth * half) }
+    let o = std.json.object()
+    o.push("t", t.clone())
+    o.push("in_frame", .Bool(!behind && x.abs() <= 1.0 && y.abs() <= 1.0))
+    o.push("behind", .Bool(behind))
+    o.push("ndc_x", at_places(x, 4))
+    o.push("ndc_y", at_places(y, 4))
+    o.push("depth", at_places(depth, 4))
+    o.finish()
+}
+
+priv fn frame(low: [f64; 3], high: [f64; 3], dir: [f64; 3], fov: f64, aspect: f64, margin: f64) -> std.json.Value fails { args.Halt } {
+    let center = times(plus(low, high), 0.5)
+    let toward = unit(dir)?
+    let (_, right, up) = basis(plus(center, toward), center)?
+    let half = half_height(fov)
+    let far = 0.0
+    for x in [low[0], high[0]] {
+        for y in [low[1], high[1]] {
+            for z in [low[2], high[2]] {
+                let way = minus([x, y, z], center)
+                let across = dot(way, right).abs() * margin / (half * aspect)
+                let upward = dot(way, up).abs() * margin / half
+                far = std.num.max(far, dot(way, toward) + std.num.max(across, upward))
+            }
+        }
+    }
+    let o = std.json.object()
+    o.push("p", rounded(plus(center, times(toward, std.num.max(0.2, far)))))
+    o.push("l", rounded(center))
+    o.push("fov", at_places(fov, 2))
+    o.push("distance", at_places(far, 4))
+    o.finish()
+}
+
+priv fn eased(name: str, u: f64) -> f64 {
+    match name {
+        "linear" => u,
+        "in" => u * u,
+        "out" => 1.0 - (1.0 - u) * (1.0 - u),
+        "smooth" => u * u * (3.0 - 2.0 * u),
+        "cubicIn" => u * u * u,
+        "cubicOut" => 1.0 - (1.0 - u).pow(3.0),
+        "cubicInOut" => if u < 0.5 { 4.0 * u * u * u } else { 1.0 - (-2.0 * u + 2.0).pow(3.0) / 2.0 },
+        _ => if u < 0.5 { 2.0 * u * u } else { 1.0 - (-2.0 * u + 2.0).pow(2.0) / 2.0 },
+    }
+}
+
+/// The camera at second `t` of sorted `keys`.
+priv fn pose(keys: Vec<Key>, t: f64) -> Eye {
+    if t <= keys[0].t { return with_lens(keys[0].eye, 50.0) }
+    for i in 1..keys.len() {
+        let (a, b) = (keys[i - 1].clone(), keys[i].clone())
+        if t > b.t || t < a.t { continue }
+        if b.cut || b.t <= a.t { return with_lens(if t >= b.t { b.eye } else { a.eye }, 50.0) }
+        let ease = if !b.ease.is_empty() { b.ease.clone() } else { a.ease.clone() }
+        let u = eased(ease, std.num.max(0.0, std.num.min(1.0, (t - a.t) / (b.t - a.t))))
+        let from = with_lens(a.eye, 50.0)
+        let to = with_lens(b.eye, from.fov)
+        return Eye { p: mixed(from.p, to.p, u), l: mixed(from.l, to.l, u), fov: from.fov + (to.fov - from.fov) * u }
+    }
+    with_lens(keys[keys.len() - 1].eye, 50.0)
+}
+
+priv fn with_lens(eye: Eye, fov: f64) -> Eye { if eye.fov < 0.0 { Eye { p: eye.p, l: eye.l, fov } } else { eye } }
+
+priv fn mixed(a: [f64; 3], b: [f64; 3], u: f64) -> [f64; 3] { [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u] }
+
+/// The path at 30 frames a second, and the most metres a second between two of them.
+priv fn path_of(keys: Vec<Key>) -> std.json.Value {
+    let samples: Vec<std.json.Value> = []
+    let fastest = 0.0
+    if !keys.is_empty() {
+        let before: Option<(f64, [f64; 3])> = .None
+        let t = keys[0].t
+        while t <= keys[keys.len() - 1].t + 1e-6 {
+            let eye = pose(keys, t)
+            let at = py.round(t, 4)
+            let p: [f64; 3] = [py.round(eye.p[0], 4), py.round(eye.p[1], 4), py.round(eye.p[2], 4)]
+            if before is .Some((from, was)) { if at - from > 1e-6 { fastest = std.num.max(fastest, size(minus(p, was)) / (at - from)) } }
+            before = .Some((at, p))
+            let o = std.json.object()
+            o.push("t", py.real(at))
+            o.push("p", rounded(p))
+            o.push("l", rounded(eye.l))
+            o.push("fov", at_places(eye.fov, 2))
+            samples.push(o.finish())
+            t += 1.0 / 30.0
+        }
+    }
+    let o = std.json.object()
+    o.push("samples", js.json.array(samples))
+    o.push("max_speed", at_places(fastest, 4))
+    o.finish()
+}
+
+priv fn point_of(key: std.json.Value, name: str, i: u64) -> [f64; 3] fails { args.Halt } {
+    let .Some(v) = glb.numbers_of(key, name, 3) else { fail broken("key $i has no $name of three numbers") }
+    [v[0], v[1], v[2]]
+}
+
+/// The keys of a camera file as they stand in it. A lens that is missing is `fov`.
+priv fn keys_of(rows: Vec<std.json.Value>, fov: f64) -> Vec<Key> fails { args.Halt } {
+    let out: Vec<Key> = []
+    for i in 0..rows.len() {
+        let .Some(t) = js.json.number(rows[i], "t") else { fail broken("key $i has no t") }
+        let eye = Eye { p: point_of(rows[i], "p", i)?, l: point_of(rows[i], "l", i)?, fov: js.json.number(rows[i], "fov") ?? fov }
+        out.push(Key { t, eye, ease: js.json.str(rows[i], "ease") ?? "", cut: js.json.truthy(js.json.get(rows[i], "cut")) })
+    }
+    out
+}
+
+/// In the order of time; a missing lens is -1, which `pose` fills in.
+priv fn in_order(rows: Vec<std.json.Value>) -> Vec<Key> fails { args.Halt } {
+    let keys = keys_of(rows, -1.0)?
+    keys.sort_by { (a: Key, b: Key) -> std.Ordering => if a.t < b.t { .Less } else if a.t > b.t { .Greater } else { .Equal } }
+    keys
+}
+
+priv fn checked(rows: Vec<std.json.Value>, subject: Option<[f64; 3]>, fov: f64, aspect: f64) -> std.json.Value fails { args.Halt } {
+    let o = std.json.object()
+    o.push("keys", js.json.of(rows.len()))
+    o.push("diagnostics", path_of(in_order(rows)?))
+    if subject is .Some(point) {
+        let keys = keys_of(rows, fov)?
+        let all: Vec<std.json.Value> = []
+        for i in 0..rows.len() { all.push(seen(keys[i].eye, point, aspect, js.json.get(rows[i], "t"))?) }
+        o.push("subject", js.json.array(all))
+    }
+    o.finish()
+}
+
+priv fn first_key(t: f64, subject: [f64; 3], from: [f64; 3], fov: f64, ease: str) -> std.json.Value {
+    let o = std.json.object()
+    o.push("t", at_places(t, 4))
+    o.push("p", rounded(plus(subject, from)))
+    o.push("l", rounded(subject))
+    o.push("fov", at_places(fov, 2))
+    o.push("ease", .Str(ease.clone()))
+    o.finish()
+}
+
+/// The three files, by name.
+priv fn first_files(duration: f64, subject: [f64; 3]) -> Vec<(str, std.json.Value)> {
+    let long = std.num.max(1.0, duration)
+    let mid = py.round(long * 0.5, 3)
+    let keys: Vec<std.json.Value> = [
+        first_key(0.0, subject, [0.0, 0.8, 5.0], 48.0, "out")
+        first_key(mid, subject, [1.4, 0.6, 3.8], 42.0, "inOut")
+        first_key(long, subject, [0.4, 0.5, 3.0], 38.0, "inOut")
+    ]
+    let start = std.json.object()
+    start.push("t", py.real(0.0))
+    start.push("name", .Str("establish"))
+    let push = std.json.object()
+    push.push("t", py.real(mid))
+    push.push("name", .Str("push"))
+    push.push("transition", .Str("dissolve"))
+    [("cam.json", js.json.array(keys)), ("shots.json", js.json.array([start.finish(), push.finish()])), ("text.json", js.json.array([]))]
+}
+
+priv fn timeline(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let fov = number(g, "--fov", 50.0)?
+    let aspect = number(g, "--aspect", WIDE)?
+    match g.words.get_cloned(0) ?? "" {
+        "frame" => {
+            let low = vector(g, "--box", need(g, "--box")?)?
+            let high = vector(g, "--box", g.words.get_cloned(1) ?? "")?
+            python(frame(low, high, vector(g, "--dir", last(g, "--dir") ?? "0,0.25,1")?, fov, aspect, number(g, "--margin", 1.15)?)?)
+        },
+        "check" => {
+            let .Some(path) = g.words.get_cloned(1) else { fail wrong("check takes a cam.json (--help for everything)") }
+            let text = try { files.read(path)? } catch { std.Malformed { .. } => fail broken("$path is not UTF-8 text"), _ => ? }
+            let raw = py.loads(text) catch { bad => fail broken("$path: ${bad.why}: line ${bad.line} column ${bad.column}") }
+            let rows = js.json.list(if raw.get_view("keys").is_some() { js.json.get(raw, "keys") } else { raw.clone() })
+            let subject: Option<[f64; 3]> = if last(g, "--subject") is .Some(point) { .Some(vector(g, "--subject", point)?) } else { .None }
+            python(checked(rows, subject, fov, aspect)?)
+        },
+        "emit" => {
+            let out = need(g, "--out")?
+            let made = first_files(number(g, "--duration", 8.0)?, vector(g, "--subject", last(g, "--subject") ?? "0,1,0")?)
+            std.sys.Fs.make_dir_all(out)?
+            let written: Vec<std.json.Value> = []
+            for (name, data) in made {
+                let path = js.path.join(out, name)
+                write_guarded(js.path.absolute(path)?, python(data))?
+                written.push(.Str(py.path(path)))
+            }
+            let o = std.json.object()
+            o.push("written", js.json.array(written))
+            python(o.finish())
+        },
+        other => fail wrong("timeline-kit takes frame, check or emit, got ${std.json.encode(other)}")
+    }
+}
+
+/// Through the one writer that guards a timeline somebody is editing.
+priv fn write_guarded(path: str, text: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let script = js.path.join(root()?, "packages/live-studio/src/tool-write.ts")
+    let cmd = std.sys.Command { program: "bun", args: [script, path.clone()], cwd: "", stdout: .Capture, stderr: .Inherit, timeout_ns: 120000000000 }
+    let done = proc.feed(cmd, text) catch { e => fail broken("bun did not run (${e.kind.message()})") }
+    if proc.exit_code(done.status) != 0 { fail broken("$path was not written") }
+}
+
+test "a box is seen whole, and a camera path is measured" {
+    let made = frame([-1.0, 0.0, -1.0], [1.0, 2.0, 1.0], [0.0, 0.25, 1.0], 50.0, WIDE, 1.15)?
+    assert js.json.list(js.json.get(made, "l")) == js.json.list(reals([0.0, 1.0, 0.0])) && (js.json.number(made, "distance") ?? 0.0) > 2.0
+    let files = first_files(6.0, [0.0, 1.0, 0.0])
+    let rows = js.json.list(files[0].1)
+    let told = checked(rows, .Some([0.0, 1.0, 0.0]), 50.0, WIDE)?
+    assert js.json.number(told, "keys") == Option.Some(3.0)
+    for one in js.json.list(js.json.get(told, "subject")) { assert js.json.truthy(js.json.get(one, "in_frame")) }
+    let path = js.json.get(told, "diagnostics")
+    assert js.json.list(js.json.get(path, "samples")).len() == 181 && (js.json.number(path, "max_speed") ?? 0.0) > 0.5
+    assert files[1].0 == "shots.json" && py.dumps(files[1].1)? == "[{\"t\": 0.0, \"name\": \"establish\"}, {\"t\": 3.0, \"name\": \"push\", \"transition\": \"dissolve\"}]" && py.dumps(files[2].1)? == "[]"
+}
+
+test "a cut holds the camera until its second" {
+    let still = Eye { p: [0.0, 0.0, 0.0], l: [0.0, 0.0, 1.0], fov: 50.0 }
+    let moved = Eye { p: [2.0, 0.0, 0.0], l: [0.0, 0.0, 1.0], fov: 30.0 }
+    let keys: Vec<Key> = [Key { t: 0.0, eye: still, ease: "", cut: false }, Key { t: 1.0, eye: moved, ease: "linear", cut: false }, Key { t: 2.0, eye: still, ease: "", cut: true }]
+    assert pose(keys, 0.5).p[0] == 1.0 && pose(keys, 0.5).fov == 40.0 && pose(keys, 1.5).p[0] == 2.0 && pose(keys, 2.0).p[0] == 0.0 && pose(keys, 9.0).p[0] == 0.0 && pose(keys, -1.0).p[0] == 0.0
+}

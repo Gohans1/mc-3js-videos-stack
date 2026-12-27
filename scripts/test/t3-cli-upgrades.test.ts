@@ -12,9 +12,9 @@ import sharp from "sharp";
 import { verdict } from "../../.claude/hooks/cli-guard";
 import { beats } from "../beats";
 import { selectPython } from "../review/qc";
+import { MC } from "./mc";
 
 const SCRIPTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const REAL_ASSET = join(SCRIPTS_DIR, "real-asset.ts");
 const LISTEN_PY = join(SCRIPTS_DIR, "sound/listen.py");
 const SHEET_PY = join(SCRIPTS_DIR, "review/sheet.py");
 const QC_TS = join(SCRIPTS_DIR, "review/qc.ts");
@@ -155,7 +155,7 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
         solidPng("Cobble001_Metalness.png", 10, 10, 10),
       ]);
 
-      const run = spawnSync("bun", [REAL_ASSET, "pack-surface", dir, "--json"], {
+      const run = spawnSync(MC, ["real-asset", "pack-surface", dir, "--json"], {
         cwd: dir,
         encoding: "utf8",
         timeout: 30_000,
@@ -255,7 +255,7 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
       const outputGlb = join(dir, "out.glb");
       await io.write(inputGlb, doc);
 
-      const ok = spawnSync("bun", [REAL_ASSET, "compress", inputGlb, outputGlb, "--json"], {
+      const ok = spawnSync(MC, ["real-asset", "compress", inputGlb, outputGlb, "--json"], {
         cwd: dir,
         encoding: "utf8",
         timeout: 30_000,
@@ -268,7 +268,7 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
       expect(parsed.getRoot().listMeshes()).toHaveLength(1);
       expect(parsed.getRoot().listTextures()[0]?.getMimeType()).toBe("image/webp");
 
-      const badExt = spawnSync("bun", [REAL_ASSET, "compress", inputGlb, join(dir, "out.gltf")], {
+      const badExt = spawnSync(MC, ["real-asset", "compress", inputGlb, join(dir, "out.gltf")], {
         cwd: dir,
         encoding: "utf8",
         timeout: 15_000,
@@ -278,7 +278,7 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
 
       const emptyDir = join(dir, "empty-surface");
       mkdirSync(emptyDir);
-      const emptyPack = spawnSync("bun", [REAL_ASSET, "pack-surface", emptyDir], {
+      const emptyPack = spawnSync(MC, ["real-asset", "pack-surface", emptyDir], {
         cwd: dir,
         encoding: "utf8",
         timeout: 15_000,

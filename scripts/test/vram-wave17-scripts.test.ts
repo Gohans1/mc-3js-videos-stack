@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -11,18 +11,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { strToU8, zipSync } from "fflate";
 import sharp from "sharp";
 
-import { packArmChannelsToPng } from "../real-asset";
-import { acgMaps, acgMapsFromFile } from "../real-asset/ambientcg";
-import { downloadToFile } from "../real-asset/get-json";
+import { packArmChannelsToPng } from "../real-asset/compress.ts";
 import { readTorrent } from "../torrent.mjs";
-
-const ROOT = resolve(import.meta.dir, "../..");
-const REAL_ASSET_TS = join(ROOT, "scripts/real-asset.ts");
+import { MC } from "./mc";
 
 const temps: string[] = [];
 const makeTemp = (prefix: string) => {
@@ -58,191 +54,91 @@ const benc = (v: unknown): Buffer =>
 
 describe("wave17 scripts fixes", () => {
   test(
-    "downloadToFile streams with transient retries, size check, fatal 404, and cleans .part files",
-    async () => {
-      const dir = makeTemp("w17-dl-");
-      const okFile = join(dir, "nested", "asset.bin");
-      let tries = 0;
-      const flaky = async () => {
-        tries++;
-        if (tries === 1) return new Response("busy", { status: 503 });
-        if (tries === 2) {
-          return new Response(
-            new ReadableStream<Uint8Array>({
-              start(ctrl) {
-                ctrl.enqueue(strToU8("short"));
-                ctrl.close();
-              },
-            }),
-            { status: 200 },
-          );
-        }
-        return new Response(
-          new ReadableStream<Uint8Array>({
-            start(ctrl) {
-              ctrl.enqueue(strToU8("hello-"));
-              ctrl.enqueue(strToU8("world"));
-              ctrl.close();
-            },
-          }),
-          { status: 200 },
-        );
-      };
-
-      await expect(
-        downloadToFile("https://example.test/a.bin", okFile, {
-          size: 11,
-          ask: flaky,
-          retryDelayMs: 0,
-        }),
-      ).rejects.toThrow(/expected 11/);
-      expect(existsSync(okFile)).toBe(false);
-      expect(readdirSync(join(dir, "nested")).filter((f) => f.includes(".part"))).toEqual([]);
-
-      let retryOkCalls = 0;
-      const recover = async () => {
-        retryOkCalls++;
-        if (retryOkCalls === 1) return new Response("wait", { status: 503 });
-        return new Response(strToU8("hello-world"), { status: 200 });
-      };
-      await downloadToFile("https://example.test/ok.bin", okFile, {
-        size: 11,
-        ask: recover,
-        retryDelayMs: 0,
-      });
-      expect(retryOkCalls).toBe(2);
-      expect(readFileSync(okFile, "utf8")).toBe("hello-world");
-      expect(readdirSync(join(dir, "nested")).filter((f) => f.includes(".part"))).toEqual([]);
-
-      const missingFile = join(dir, "nested", "missing.bin");
-      let missingCalls = 0;
-      await expect(
-        downloadToFile("https://example.test/404.bin", missingFile, {
-          ask: async () => {
-            missingCalls++;
-            return new Response("nope", { status: 404 });
-          },
-          retryDelayMs: 0,
-        }),
-      ).rejects.toThrow(/download failed \(404\)/);
-      expect(missingCalls).toBe(1);
-      expect(existsSync(missingFile)).toBe(false);
-    },
-    20_000,
-  );
-
-  test(
-    "acgMapsFromFile streams only THREE_MAPS from disk, handles alreadyHeld/corrupt zips, and getAmbientCg works off shelf",
-    async () => {
+    "real-asset get takes only the maps three.js uses out of a stocked ambientCG zip, once, and refuses a zip without colour or with damage",
+    () => {
       const dir = makeTemp("w17-acg-");
-      const zipPath = join(dir, "Brick001_1K-JPG.zip");
-      const rawZip = zipSync({
-        "Brick001_1K-JPG_Color.jpg": strToU8("color-bytes"),
-        "Brick001_1K-JPG_NormalGL.jpg": strToU8("normal-gl"),
-        "Brick001_1K-JPG_NormalDX.jpg": strToU8("normal-dx"),
-        "Brick001_1K-JPG_Roughness.jpg": strToU8("rough-bytes"),
-        "Brick001_1K-JPG.blend": strToU8("blend-ignored"),
-        "Brick001_preview.png": strToU8("preview-ignored"),
-      });
-      writeFileSync(zipPath, rawZip);
-
-      const memMaps = acgMaps(rawZip, "brick");
-      expect(Object.keys(memMaps).sort()).toEqual([
-        "brick_Color.jpg",
-        "brick_NormalGL.jpg",
-        "brick_Roughness.jpg",
-      ]);
-
-      const dest = join(dir, "extracted");
-      const res = await acgMapsFromFile(zipPath, dest, "brick");
-      expect(res.downloaded).toBe(true);
-      expect(res.files.sort()).toEqual(["brick_Color.jpg", "brick_NormalGL.jpg", "brick_Roughness.jpg"]);
-      expect(readdirSync(dest).sort()).toEqual(["brick_Color.jpg", "brick_NormalGL.jpg", "brick_Roughness.jpg"]);
-      expect(readFileSync(join(dest, "brick_Color.jpg"), "utf8")).toBe("color-bytes");
-      expect(readFileSync(join(dest, "brick_NormalGL.jpg"), "utf8")).toBe("normal-gl");
-
-      const heldRes = await acgMapsFromFile(zipPath, dest, "brick", {
-        alreadyHeld: (files) => files.length === 3 && files.every((f) => existsSync(join(dest, f.file))),
-      });
-      expect(heldRes.downloaded).toBe(false);
-
-      const noColorZip = join(dir, "NoColor.zip");
-      writeFileSync(noColorZip, zipSync({ "X_1K-JPG_NormalDX.jpg": strToU8("dx") }));
-      await expect(acgMapsFromFile(noColorZip, join(dir, "nocolor"), "x")).rejects.toThrow(
-        /no Color map.*NormalDX/,
-      );
-      expect(existsSync(join(dir, "nocolor"))).toBe(false);
-
-      const corruptBytes = Uint8Array.from(
-        zipSync({
-          "Bad_1K-JPG_Color.jpg": [strToU8("hello-corrupt-".repeat(500)), { level: 0 }],
-        }),
-      );
-      const dataStart = corruptBytes.indexOf(0x68);
-      corruptBytes[dataStart] = (corruptBytes[dataStart]! ^ 0xff) & 0xff;
-      const corruptZip = join(dir, "Corrupt.zip");
-      writeFileSync(corruptZip, corruptBytes);
-      const corruptDest = join(dir, "corrupt-out");
-      await expect(acgMapsFromFile(corruptZip, corruptDest, "bad")).rejects.toThrow(/corrupt zip entry/);
-      expect(readdirSync(corruptDest)).toEqual([]);
-
-      const largeErrZip = join(dir, "LargeErr.zip");
-      writeFileSync(
-        largeErrZip,
-        zipSync({ "Big_1K-JPG_Color.jpg": [randomBytes(256 * 1024), { level: 0 }] }),
-      );
-      const largeErrDest = join(dir, "large-err-out");
-      await expect(acgMapsFromFile(largeErrZip, largeErrDest, "missing_sub/big")).rejects.toThrow(
-        /ENOENT/,
-      );
-      rmSync(largeErrZip);
-      expect(existsSync(largeErrZip)).toBe(false);
-      expect(readdirSync(largeErrDest)).toEqual([]);
-
       const ext = join(dir, "ext");
-      const shelf = join(ext, "real");
-      const shelfRel = "ambientcg/Brick001_1K-JPG.zip";
-      mkdirSync(join(shelf, "ambientcg"), { recursive: true });
-      writeFileSync(join(shelf, shelfRel), rawZip);
-      writeFileSync(
-        join(shelf, "catalog.json"),
-        JSON.stringify({
-          "ambientcg:Brick001": {
-            id: "ambientcg:Brick001",
-            name: "Brick 001",
-            type: "texture",
-            res: "1k",
-            categories: ["material"],
-            tags: ["brick"],
-            size: "1.00 x 1.00 m",
-            license: "CC0 1.0",
-            author: "ambientCG",
-            url: "https://ambientcg.com/view?id=Brick001",
-            files: [shelfRel],
-            MB: 0.1,
-          },
-        }),
-      );
       const film = join(dir, "film");
+      mkdirSync(join(ext, "real/ambientcg"), { recursive: true });
       mkdirSync(join(film, "src"), { recursive: true });
       writeFileSync(join(film, "src/scene.ts"), "");
-      const cli = spawnSync(
-        "bun",
-        [REAL_ASSET_TS, "get", "ambientcg:Brick001", "--film", film, "--json"],
-        {
+
+      const damaged = Uint8Array.from(
+        zipSync({ "Bad001_1K-JPG_Color.jpg": [strToU8("hello-corrupt-".repeat(500)), { level: 0 }] }),
+      );
+      const dataStart = damaged.indexOf(0x68);
+      damaged[dataStart] = (damaged[dataStart]! ^ 0xff) & 0xff;
+      const zips: Record<string, Uint8Array> = {
+        Brick001: zipSync({
+          "Brick001_1K-JPG_Color.jpg": strToU8("color-bytes"),
+          "Brick001_1K-JPG_NormalGL.jpg": strToU8("normal-gl"),
+          "Brick001_1K-JPG_NormalDX.jpg": strToU8("normal-dx"),
+          "Brick001_1K-JPG_Roughness.jpg": strToU8("rough-bytes"),
+          "Brick001_1K-JPG.blend": strToU8("blend-ignored"),
+          "Brick001_preview.png": strToU8("preview-ignored"),
+        }),
+        Bare001: zipSync({ "Bare001_1K-JPG_NormalDX.jpg": strToU8("dx") }),
+        Bad001: damaged,
+      };
+      for (const [name, bytes] of Object.entries(zips))
+        writeFileSync(join(ext, `real/ambientcg/${name}_1K-JPG.zip`), bytes);
+      writeFileSync(
+        join(ext, "real/catalog.json"),
+        JSON.stringify(
+          Object.fromEntries(
+            Object.keys(zips).map((name) => [
+              `ambientcg:${name}`,
+              {
+                id: `ambientcg:${name}`,
+                name,
+                type: "texture",
+                res: "1k",
+                categories: ["material"],
+                tags: ["brick"],
+                size: "1.00 x 1.00 m",
+                license: "CC0 1.0",
+                author: "ambientCG",
+                url: `https://ambientcg.com/view?id=${name}`,
+                files: [`ambientcg/${name}_1K-JPG.zip`],
+                MB: 0.1,
+              },
+            ]),
+          ),
+        ),
+      );
+      const get = (name: string) =>
+        spawnSync(MC, ["real-asset", "get", `ambientcg:${name}`, "--film", film, "--json"], {
           env: { ...process.env, MC_VAULT_EXTERNAL: ext },
           encoding: "utf8",
           timeout: 20_000,
-        },
-      );
-      expect(cli.status, cli.stderr).toBe(0);
-      const report = JSON.parse(cli.stdout);
+        });
+
+      const first = get("Brick001");
+      expect(first.status, first.stderr).toBe(0);
+      const report = JSON.parse(first.stdout);
       expect(report.id).toBe("ambientcg:Brick001");
       expect(report.downloaded).toBe(true);
-      expect(existsSync(join(film, "assets/public/textures/Brick001/Brick001_Color.jpg"))).toBe(true);
-      expect(existsSync(join(film, "assets/public/textures/Brick001/surface.json"))).toBe(true);
+      const at = join(film, "assets/public/textures/Brick001");
+      expect(readdirSync(at).sort()).toEqual([
+        "Brick001_Color.jpg",
+        "Brick001_NormalGL.jpg",
+        "Brick001_Roughness.jpg",
+        "surface.json",
+      ]);
+      expect(readFileSync(join(at, "Brick001_Color.jpg"), "utf8")).toBe("color-bytes");
+      expect(readFileSync(join(at, "Brick001_NormalGL.jpg"), "utf8")).toBe("normal-gl");
+      expect(JSON.parse(get("Brick001").stdout).downloaded).toBe(false);
+
+      const bare = get("Bare001");
+      expect(bare.status).toBe(1);
+      expect(bare.stderr).toMatch(/no Color map.*NormalDX/);
+      const bad = get("Bad001");
+      expect(bad.status).toBe(1);
+      expect(bad.stderr).toContain("corrupt zip entry Bad001_1K-JPG_Color.jpg");
+      expect(existsSync(join(film, "assets/public/textures/Bare001"))).toBe(false);
+      expect(existsSync(join(film, "assets/public/textures/Bad001"))).toBe(false);
     },
-    20_000,
+    60_000,
   );
 
   test(
@@ -318,9 +214,7 @@ describe("wave17 scripts fixes", () => {
       expect(fallbackRaw[1]).toBe(180);
       expect(fallbackRaw[2]).toBe(0);
 
-      const cli = spawnSync(
-        "bun",
-        [REAL_ASSET_TS, "pack-surface", dir, "--max-data-size", "64", "--json"],
+      const cli = spawnSync(MC, ["real-asset", "pack-surface", dir, "--max-data-size", "64", "--json"],
         { encoding: "utf8", timeout: 20_000 },
       );
       expect(cli.status, cli.stderr).toBe(0);

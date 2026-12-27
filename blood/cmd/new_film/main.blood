@@ -100,7 +100,7 @@ priv fn answer(root: str, argv: Vec<str>) -> str
     seed_hosts(films, home, { => tailnet_status() })?
 
     step(root, ["packages/live-studio/init.mjs", home.clone()], again)?
-    if ask.world is .Some(place) { step(root, ["scripts/real-asset.ts", "pack", "install", place.clone(), "--film", home.clone()], again)? }
+    if ask.world is .Some(place) { step(root, ["run", "real-asset", "pack", "install", place.clone(), "--film", home.clone()], again)? }
     farewell(ask, port)
 }
 

@@ -46,11 +46,11 @@ const GROUPS = [
         "realistic people: build MakeHuman (CC0) men and women of any age, or any of 115 ready Microsoft Rocketbox people (MIT: police, medics, firefighters, soldiers, pilots, children...) with rocketbox:<Name>, as rigged GLBs with ARKit face shapes and visemes into assets/public/cast via Blender; --list, --assets/--wardrobe (clothes|hair|skins|eyebrows|teeth|all), --look, --all, --texture, --setup",
       baku: "optional headless Blender 5.3 (ba) bridge, for modelling detailed objects the shelves lack: setup, status/doctor, RTX 2060 6GB init-config, clean-room Psychoscript recipes (hero-prop, lightmap-bake, delight-pbr, lint-glb), and daemon shutdown",
       "tools:trees":
-        "bake foliage/tree LODs, ground-roots locking, WebP textures & voxel AO into a GLB (scripts/tools/bake-trees.ts)",
+        "bake foliage/tree LODs, ground-roots locking, WebP textures & voxel AO into a GLB",
       "tools:map":
-        "bake AWS Terrarium elevation tiles into heightmap PNG, metadata JSON, and terrain GLB (scripts/tools/bake-map.py)",
+        "bake AWS Terrarium elevation tiles into heightmap PNG, metadata JSON, and terrain GLB",
       "tools:physics":
-        "bake a Rapier 3D physics config JSON into a keyframed PhysicsTrack JSON (scripts/tools/bake-physics.ts)",
+        "bake a Rapier 3D physics config JSON into a keyframed PhysicsTrack JSON",
       shader:
         "query, extract, bundle and validate GLSL helpers + 547 MIT studies in vault/glsl-studies (modules, search, examples, snippet, bundle, check, studies); prefer film-stage/{shaders,sky,surfaces,water-fft,volumetric-fx,grass,pbr-presets} built-ins first",
     },

@@ -3,8 +3,6 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-import { defaultBlender } from "./real-cast.ts";
-
 export const CHECK_PROFILES = ["real-film", "minecraft", "full"] as const;
 export type CheckProfile = (typeof CHECK_PROFILES)[number];
 export type CheckStatus = "ok" | "warn" | "fail" | "skip";
@@ -956,4 +954,92 @@ export function collectOptionalTools(opts: {
   );
 
   return items;
+}
+
+function parseBlenderVersion(dirName: string): [number, number] | null {
+  const match = /^Blender\s+(\d+)(?:\.(\d+))?(?:\b|$)/i.exec(dirName.trim());
+  if (!match) return null;
+  const major = Number.parseInt(match[1]!, 10);
+  const minor = match[2] ? Number.parseInt(match[2], 10) : 0;
+  if (!Number.isFinite(major) || !Number.isFinite(minor)) return null;
+  return [major, minor];
+}
+
+export function defaultBlender(opts?: {
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  which?: (cmd: string) => string | null;
+  programFiles?: string;
+}): string {
+  const env = opts?.env ?? process.env;
+  const platform = opts?.platform ?? process.platform;
+  const which = opts?.which ?? Bun.which;
+  const fromEnv = env.BLENDER?.trim();
+  if (fromEnv) return fromEnv;
+  const onPath = which("blender");
+  if (onPath) return onPath;
+  if (platform !== "win32") return "blender";
+  const base = join(opts?.programFiles ?? env.ProgramFiles ?? "C:/Program Files", "Blender Foundation");
+  if (existsSync(base)) {
+    const found = readdirSync(base, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => {
+        const version = parseBlenderVersion(d.name);
+        return version ? { name: d.name, major: version[0], minor: version[1] } : null;
+      })
+      .filter(
+        (entry): entry is { name: string; major: number; minor: number } =>
+          entry !== null && (entry.major > 4 || (entry.major === 4 && entry.minor >= 2)),
+      )
+      .sort((a, b) => b.major - a.major || b.minor - a.minor);
+    for (const entry of found) {
+      const exe = join(base, entry.name, "blender.exe");
+      if (existsSync(exe)) return exe;
+    }
+  }
+  return "C:/Program Files/Blender Foundation/Blender 4.2/blender.exe";
+}
+
+function compareVersionsDesc(a: string, b: string): number {
+  const pa = a.split(".").map((n) => Number.parseInt(n, 10));
+  const pb = b.split(".").map((n) => Number.parseInt(n, 10));
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const na = Number.isFinite(pa[i]) ? pa[i]! : -1;
+    const nb = Number.isFinite(pb[i]) ? pb[i]! : -1;
+    if (na !== nb) return nb - na;
+  }
+  return b.localeCompare(a);
+}
+
+export function findMpfbDataDir(opts?: {
+  env?: NodeJS.ProcessEnv;
+  platform?: NodeJS.Platform;
+  home?: string;
+}): string | undefined {
+  const env = opts?.env ?? process.env;
+  const platform = opts?.platform ?? process.platform;
+  const home = opts?.home ?? homedir();
+
+  if (env.MPFB_DATA && existsSync(env.MPFB_DATA)) return env.MPFB_DATA;
+
+  const blenderBase =
+    platform === "win32"
+      ? join(env.APPDATA ?? join(home, "AppData", "Roaming"), "Blender Foundation", "Blender")
+      : platform === "darwin"
+        ? join(home, "Library", "Application Support", "Blender")
+        : join(env.XDG_CONFIG_HOME ?? join(home, ".config"), "blender");
+
+  if (!existsSync(blenderBase)) return undefined;
+
+  const versions = readdirSync(blenderBase, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort(compareVersionsDesc);
+
+  for (const ver of versions) {
+    const candidate = join(blenderBase, ver, "extensions", ".user", "user_default", "mpfb", "data");
+    if (existsSync(candidate)) return candidate;
+  }
+  return undefined;
 }

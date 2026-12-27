@@ -1,0 +1,277 @@
+/// `credits`: whom the video has to name. Losing a row here loses the right to publish.
+namespace real_asset
+
+priv const SOUND_ENDS: [str; 6] = [".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"]
+
+/// What a licence book says of one file.
+pub struct Row {
+    file: str
+    /// `{ file, ...entry }`, as it is printed.
+    data: std.json.Value
+    /// A sound of the shared vault, by its name there.
+    vault_name: Option<str> = .None
+}
+
+pub struct Credits {
+    must: Vec<Row>
+    /// `(row, whether it must be named)`, in the order of the books.
+    rows: Vec<(Row, bool)>
+    /// Files that may be in use and whose licence asks for a credit, with the reason.
+    maybe: Vec<(Row, str)>
+    warnings: Vec<str>
+    count: u64
+}
+
+priv fn row(file: str, entry: std.json.Value) -> Row {
+    let first = std.json.object()
+    first.push("file", .Str(file.clone()))
+    let data = first.finish()
+    for (key, value) in js.json.entries(entry) { data = js.json.set(data, key, value) }
+    Row { file: js.json.str(data, "file") ?? file.clone(), data }
+}
+
+/// `/attribution|\bCC[ -]BY\b/i`
+priv fn asks_credit(license: str) -> bool {
+    let low = std.text.lower(license)
+    if low.contains("attribution") { return true }
+    for word in ["cc by", "cc-by"] {
+        for at in places_of(low, word) {
+            let end = at + word.len()
+            if (at == 0 || !is_in(low.byte(at - 1), "_")) && (end == low.len() || !is_in(low.byte(end), "_")) { return true }
+        }
+    }
+    false
+}
+
+priv fn licence_of(entry: std.json.Value) -> str {
+    let value = js.json.get(entry, "license")
+    if value is .Null { "" } else { js.json.shown(value) }
+}
+
+/// A sound's name without the ending of a sound file.
+priv fn sound_stem(name: str) -> str {
+    let low = std.text.lower(name)
+    for end in SOUND_ENDS { if low.ends_with(end) { return name[..name.len() - end.len()].clone() } }
+    name.clone()
+}
+
+/// `"Title" by Author (url), licensed under Licence (url), changes: ..`
+priv fn credit_line(r: std.json.Value) -> str {
+    let title = js.json.get(r, "title")
+    let author = "unknown"
+    for key in ["author", "by", "source"] {
+        let value = js.json.get(r, key)
+        if value is .Null { continue }
+        author = js.json.shown(value)
+        break
+    }
+    let url = js.json.text(r, "url")
+    let license = js.json.text(r, "license")
+    let terms = js.json.text(r, "licenseUrl")
+    let changes = js.json.text(r, "changes")
+    let out = "\"${if title is .Null { "undefined" } else { js.json.shown(title) }}\" by $author${if url.is_empty() { "" } else { " ($url)" }}"
+    if !license.is_empty() { out.push(", licensed under $license${if terms.is_empty() { "" } else { " ($terms)" }}") }
+    if !changes.is_empty() { out.push(", changes: $changes") }
+    out
+}
+
+priv fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    sources.read_file(path) catch {
+        sources.Unreadable { path, why } => fail broken("$path: $why"),
+        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+    }
+}
+
+/// The clip that plays for a line of the sound timeline: its own, or the one the creator picked.
+priv fn picked(clip: std.json.Value, choices: std.json.Value) -> str {
+    let name = (js.json.str(clip, "name") ?? "").trim()
+    if name.is_empty() { return "" }
+    let choice = js.json.get(choices, name)
+    if choice is .Null { choice = js.json.get(js.json.get(choices, "sound"), name) }
+    let pick = (js.json.str(choice, "set") ?? "").trim()
+    if pick == "off" { return "" }
+    if !pick.is_empty() && js.json.strs(js.json.get(clip, "try")).contains(pick) { pick.clone() } else { name.clone() }
+}
+
+/// The names of the sounds the film plays, each once.
+priv fn sounds_of(film: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    let out: Vec<str> = []
+    let package = js.path.join(film, "package.json")
+    let settings = if is_there(package) { js.json.get(read_json(package)?, "live-studio") } else { std.json.Value.Null }
+    let own = (js.json.str(settings, "soundTimeline") ?? "").trim()
+    let file = js.path.resolve(film, if own.is_empty() { "src/timeline/audio.json" } else { own })
+    let seen = js.path.relative(film, file)
+    if seen.is_empty() || seen.starts_with("..") || !is_there(file) { return out }
+    let choices = std.json.Value.Null
+    for name in ["choices.json", "sound_choices.json"] {
+        let path = js.path.join(film, name)
+        if is_there(path) { choices = read_json(path)?; break }
+    }
+    let audio = read_json(file)?
+    let narration = js.json.str(audio, "narration") ?? "narration"
+    for part in ["beds", "sfx"] {
+        for clip in js.json.list(js.json.get(audio, part)) {
+            let id = picked(clip, choices)
+            if !id.is_empty() && id != narration && !out.contains(id) { out.push(id) }
+        }
+    }
+    out
+}
+
+/// What the books of `folder` say about files that are there.
+priv fn book_rows(film: str, folder: str, kind: sources.Kind) -> Vec<Row> needs { std.sys.Fs } fails { args.Halt } {
+    let held = sources.live(film, js.path.join(film, folder), kind) catch {
+        sources.Unreadable { path, why } => fail broken("$path: $why"),
+        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+    }
+    [row(one.file, one.entry) for one in held]
+}
+
+/// What the shared vault says about the sounds the film plays from it.
+priv fn vault_rows(local: str, playing: Vec<str>, mut known: Set<str>) -> Vec<Row> needs { std.sys.Fs } fails { args.Halt } {
+    let out: Vec<Row> = []
+    if playing.is_empty() { return out }
+    for name in ["sound", "mc-sound"] {
+        let path = js.path.join(local, "$name/SOURCES.json")
+        if !is_there(path) { continue }
+        let book: Map<str, std.json.Value> = Map.new()
+        for (id, entry) in js.json.entries(read_json(path)?) { book.insert(id.clone(), entry.clone()) }
+        for id in playing {
+            if known.contains(id) { continue }
+            let .Some(entry) = book.lookup(id) else { continue }
+            known.insert(id.clone())
+            let one = row("vault/$name/$id", entry)
+            one.vault_name = .Some(id.clone())
+            out.push(one)
+        }
+    }
+    out
+}
+
+/// The files the books name, as paths of this machine.
+priv fn sourced(film: str, rows: Vec<Row>) -> Vec<str> { [js.path.join(film, one.file) for one in rows] }
+
+/// The rows of the film; with `used`, only those of files its code or its sound timeline plays.
+priv fn credits_of(film: str, d: Desk, used: bool) -> Credits needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let assets = book_rows(film, "assets/public", .Assets)?
+    let sounds = book_rows(film, "sound", .Sound)?
+    let known: Set<str> = Set.new()
+    for one in sounds { known.insert(js.path.name(one.file)); known.insert(sound_stem(js.path.name(one.file))) }
+    let playing = sounds_of(film)?
+    let shared = vault_rows(d.v.local, playing, mut known)?
+    let out = Credits { must: [], rows: [], maybe: [], warnings: [], count: assets.len() + sounds.len() + shared.len() }
+    let usage: Option<Use> = if used { .Some(use_of(film, d.v.root, sourced(film, assets))?) } else { .None }
+    if usage is .Some(u) {
+        for warning in u.warnings { out.warnings.push(warning.clone()) }
+        if !u.unrowed.is_empty() { out.warnings.push("no SOURCES.json row, so not listed (say where they come from): ${some_of(u.unrowed, 10)}") }
+        if !u.reached.is_empty() { out.warnings.push("no SOURCES.json row, and a built path may load them: ${some_of(u.reached, 10)}") }
+    }
+    for one in assets {
+        let credited = asks_credit(licence_of(one.data))
+        if usage is .Some(u) {
+            let s = spot(js.path.join(film, one.file))
+            if !u.code.loads(s) {
+                if credited { if u.doubt(s, true) is .Some(why) { out.maybe.push((one.clone(), why)) } }
+                continue
+            }
+        }
+        out.add(one, credited)
+    }
+    for one in sounds {
+        let name = js.path.name(one.file)
+        let plays = if usage is .Some(u) { playing.contains(name) || playing.contains(sound_stem(name)) || mentions_path(u.code.all, one.file) } else { true }
+        if plays { out.add(one, asks_credit(licence_of(one.data))) }
+    }
+    for one in shared { out.add(one, asks_credit(licence_of(one.data))) }
+    out
+}
+
+pub fn Credits.add(mut c: Credits, one: Row, must: bool) {
+    if must { c.must.push(one.clone()) }
+    c.rows.push((one.clone(), must))
+}
+
+/// The credit lines of `rows`, each once.
+priv fn lines_of(rows: Vec<std.json.Value>) -> Vec<str> {
+    let seen: Set<str> = Set.new()
+    let out: Vec<str> = []
+    for one in rows { let line = credit_line(one); if seen.insert(line.clone()) { out.push(line) } }
+    out
+}
+
+priv fn credits_json(c: Credits) -> str {
+    let rows: Vec<std.json.Value> = [js.json.set(pair.0.data, "mustCredit", .Bool(pair.1)) for pair in c.rows]
+    for pair in c.maybe { rows.push(js.json.set(js.json.set(pair.0.data, "why", .Str(pair.1.clone())), "mustCredit", .Bool(true))) }
+    json(rows)
+}
+
+priv fn credits_text(c: Credits) -> str {
+    if c.rows.is_empty() && c.maybe.is_empty() {
+        return if c.count > 0 { "the film's code names none of the assets in SOURCES.json\n" } else { "no SOURCES.json under assets/public or sound/ yet\n" }
+    }
+    let out: Vec<str> = []
+    if !c.must.is_empty() {
+        out.push("must be credited in the video description (${c.must.len()}, the licence demands attribution):")
+        for line in lines_of([one.data.clone() for one in c.must]) { out.push(line.clone()) }
+    }
+    let rest = [pair.0.data.clone() for pair in c.rows if !pair.1]
+    if !rest.is_empty() {
+        out.push("no attribution clause recorded (${rest.len()}; CC0 asks for none, a credit is a courtesy; read the licence named on each of the others):")
+        for line in lines_of(rest) { out.push(line.clone()) }
+    }
+    let reasons: Vec<str> = []
+    for pair in c.maybe { if !reasons.contains(pair.1) { reasons.push(pair.1.clone()) } }
+    for why in reasons {
+        let lines = lines_of([pair.0.data.clone() for pair in c.maybe if pair.1 == why])
+        out.push("may be used: $why, check (${lines.len()}, the licence demands attribution):")
+        for line in lines { out.push(line.clone()) }
+    }
+    "${std.text.join(out, "\n")}\n"
+}
+
+priv fn warn(warnings: Vec<str>) needs { std.sys.Stdio } { for warning in warnings { std.sys.Stdio.eprintln("warn: $warning") } }
+
+priv fn credits_command(a: Asked, d: Desk) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let film = film_dir(a, d)?
+    let c = credits_of(film, d, a.has("--used"))?
+    warn(c.warnings)
+    if a.json { credits_json(c) } else { credits_text(c) }
+}
+
+test "a licence that asks for a credit is told by its words" {
+    for license in ["CC BY 4.0", "cc-by-sa", "Creative Commons Attribution", "CC BY"] { assert asks_credit(license) }
+    for license in ["CC0 1.0", "", "XCC BY 4", "CC BYE", "Fab Standard License"] { assert !asks_credit(license) }
+}
+
+test "a credit line names who, where, the licence and the changes" {
+    let line: fn(str) -> str = { (text: str) -> str => credit_line(doc(text)) }
+    assert line("{\"title\":\"Barrel\",\"author\":\"Ann\",\"url\":\"https://x\",\"license\":\"CC BY\",\"licenseUrl\":\"https://y\",\"changes\":\"cut\"}")
+        == "\"Barrel\" by Ann (https://x), licensed under CC BY (https://y), changes: cut"
+    assert line("{\"title\":\"Rain\",\"by\":\"Bo\",\"source\":\"mixkit\"}") == "\"Rain\" by Bo"
+    assert line("{\"source\":\"mixkit\",\"license\":\"\"}") == "\"undefined\" by mixkit"
+    assert line("{\"title\":\"x\",\"author\":\"\"}") == "\"x\" by "
+    assert line("{\"title\":\"x\"}") == "\"x\" by unknown"
+}
+
+test "the clip the creator picked is the one that counts" {
+    let clip = doc("{\"name\":\" hit \",\"try\":[\"hit\",\"bang\"]}")
+    assert picked(clip, .Null) == "hit"
+    assert picked(clip, doc("{\"hit\":{\"set\":\"bang\"}}")) == "bang"
+    assert picked(clip, doc("{\"sound\":{\"hit\":{\"set\":\"bang\"}}}")) == "bang"
+    assert picked(clip, doc("{\"hit\":{\"set\":\"boom\"}}")) == "hit"
+    assert picked(clip, doc("{\"hit\":{\"set\":\"off\"}}")) == ""
+}
+
+test "the vault speaks for sounds the film has no row for" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("C:\\f\\src\\timeline")?
+        std.sys.Fs.make_dir_all("C:\\v\\sound")?
+        std.sys.write_text("C:\\f\\src\\timeline\\audio.json", "{\"beds\":[{\"name\":\"beauty\"}],\"sfx\":[{\"name\":\"narration\"},{\"name\":\"bees\"},{\"name\":\"rain\"},{\"name\":\"rain\"}]}")?
+        std.sys.write_text("C:\\v\\sound\\SOURCES.json", "{\"rain\":{\"title\":\"Rain\"},\"bees\":{\"title\":\"No\"},\"beauty\":{\"title\":\"Flow\"},\"other\":{\"title\":\"No\"}}")?
+        let playing = sounds_of("C:\\f")?
+        assert playing == ["beauty", "bees", "rain"]
+        let known: Set<str> = Set.new()
+        known.insert("bees")
+        assert [one.file.clone() for one in vault_rows("C:\\v", playing, mut known)?] == ["vault/sound/beauty", "vault/sound/rain"]
+    }
+}

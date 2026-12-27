@@ -13,7 +13,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { CLI_COMMANDS } from "../../packages/live-studio/src/cli-catalog.ts";
-import { defaultBlender } from "../real-cast.ts";
 import {
   extractNonEmptyEnvKeys,
   gmnConfigHasKeys,
@@ -22,7 +21,9 @@ import {
   secretEnvFileHasKey,
   type ToolProbe,
 } from "../setup_check.ts";
+import { defaultBlender } from "../setup_check_probes.ts";
 import { resolveExternalRoot } from "../vault.mjs";
+import { MC } from "./mc";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, "../..");
@@ -352,18 +353,13 @@ describe("fresh-machine onboarding & setup_check", () => {
   }, 30_000);
 
   test("real-asset login CLI prints help and rejects unknown provider", () => {
-    const realAssetScript = join(REPO_ROOT, "scripts", "real-asset.ts");
-    const loginHelp = spawnSync(
-      process.execPath,
-      [realAssetScript, "login", "--help"],
+    const loginHelp = spawnSync(MC, ["real-asset", "login", "--help"],
       { cwd: REPO_ROOT, encoding: "utf8", timeout: 15_000 },
     );
     expect(loginHelp.status).toBe(0);
     expect(loginHelp.stdout).toContain("login");
 
-    const loginBogus = spawnSync(
-      process.execPath,
-      [realAssetScript, "login", "bogus"],
+    const loginBogus = spawnSync(MC, ["real-asset", "login", "bogus"],
       { cwd: REPO_ROOT, encoding: "utf8", timeout: 15_000 },
     );
     expect(loginBogus.status).toBe(2);
