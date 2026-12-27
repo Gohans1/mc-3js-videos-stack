@@ -43,7 +43,7 @@ scene.add(post);
 | jsa | **JSA at Panmunjom**: the blue and grey huts on the line, furnished conference hut, Freedom House, Panmungak, guards of both sides | 160 x 30 x 160 | south at +z, north at -z, MDL along x at z 0 | 245 MB |
 | yalu | **Yalu River at Dandong**: Dandong promenade and towers facing Sinuiju: Friendship Bridge with lorries, Broken Bridge, tour boats, barges, viewers and stalls | 600 x 123 x 1150 | China at +z, North Korea at -z, river along x | 265 MB |
 | tumen | **Tumen River crossing**: narrow river valley between China and North Korea: border fence and road, old bridge cut off in the water, corn fields, northern village, river posts, farmed hills | 400 x 70 x 280 | China at +z, North Korea at -z, river along x at z 0 | 228 MB |
-| checkpoint | **Chinese border checkpoint**: road crossing on the Chinese side: boom gate, booth, spike strips and barriers, armed guards, waiting lorries, customs hall, bridge gate with the North behind | 220 x 48 x 350 | road along z, gate at z 0, China at +z | 256 MB |
+| checkpoint | **Chinese border checkpoint**: road crossing on the Chinese side: boom gate, booth, spike strips and barriers, armed guards, waiting lorries, customs hall, bridge gate with the North behind | 220 x 48 x 350 | road along z, gate at z 0, China at +z | 270 MB |
 <!-- end -->
 
 Good first cameras are in `views.json` as `name:camera x,y,z,target x,y,z,lens degrees`.

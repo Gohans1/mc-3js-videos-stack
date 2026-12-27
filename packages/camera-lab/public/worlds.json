@@ -13873,29 +13873,29 @@
           "id": "dmz",
           "kind": "area",
           "label": "DMZ fence line",
-          "about": "no-man's land at dawn: double razor-wire fence, minefield signs, concrete and wooden guard posts, overgrown hills and bare northern mountains",
+          "about": "the southern edge: double razor-wire fence with patrols, guard post on the rise, tank traps, mined strip of tall weeds and thicket, northern fence and posts, forest hills",
           "size": [
             280,
-            40,
+            50,
             260
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 211.9,
+          "files": 148,
           "still": "worlds/korea-border/area-dmz.webp",
           "command": "bun run new-film myfilm --world korea-border --area dmz"
         },
         {
           "id": "jsa",
           "kind": "area",
-          "label": "JSA conference row",
-          "about": "Panmunjom truce village: three UN-blue huts straddling the MDL, concrete slab, Freedom House to the south, Panmungak to the north, flags and guards",
+          "label": "JSA at Panmunjom",
+          "about": "the blue and grey huts on the line, furnished conference hut, Freedom House, Panmungak, guards of both sides",
           "size": [
-            140,
-            24,
-            140
+            160,
+            30,
+            160
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 245,
+          "files": 135,
           "still": "worlds/korea-border/area-jsa.webp",
           "command": "bun run new-film myfilm --world korea-border --area jsa"
         },
@@ -13903,14 +13903,14 @@
           "id": "yalu",
           "kind": "area",
           "label": "Yalu River at Dandong",
-          "about": "Dandong promenade and skyline facing Sinuiju across the Yalu: Sino-Korean Friendship Bridge, Broken Bridge, tourist boats, river water and sunset haze",
+          "about": "Dandong promenade and towers facing Sinuiju: Friendship Bridge with lorries, Broken Bridge, tour boats, barges, viewers and stalls",
           "size": [
-            440,
-            90,
-            460
+            600,
+            123,
+            1150
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 265.4,
+          "files": 161,
           "still": "worlds/korea-border/area-yalu.webp",
           "command": "bun run new-film myfilm --world korea-border --area yalu"
         },
@@ -13918,14 +13918,14 @@
           "id": "tumen",
           "kind": "area",
           "label": "Tumen River crossing",
-          "about": "narrow shallow Tumen River between China and North Korea: barbed wire on both banks, corn fields, border road, North Korean village, guard post and mountains",
+          "about": "narrow river valley between China and North Korea: border fence and road, old bridge cut off in the water, corn fields, northern village, river posts, farmed hills",
           "size": [
-            340,
-            60,
-            300
+            400,
+            70,
+            280
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 228.1,
+          "files": 156,
           "still": "worlds/korea-border/area-tumen.webp",
           "command": "bun run new-film myfilm --world korea-border --area tumen"
         },
@@ -13933,241 +13933,331 @@
           "id": "checkpoint",
           "kind": "area",
           "label": "Chinese border checkpoint",
-          "about": "road checkpoint on the Chinese side: boom gate, booth, jersey barriers, PLA guard, warning signs, patrol vehicle, corn fields and mountains",
+          "about": "road crossing on the Chinese side: boom gate, booth, spike strips and barriers, armed guards, waiting lorries, customs hall, bridge gate with the North behind",
           "size": [
-            180,
-            32,
-            180
+            220,
+            48,
+            350
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 269.5,
+          "files": 170,
           "still": "worlds/korea-border/area-checkpoint.webp",
           "command": "bun run new-film myfilm --world korea-border --area checkpoint"
         },
         {
-          "id": "razor-fence",
+          "id": "fence-gop",
           "kind": "object",
-          "label": "Chain-link fence with razor wire, 12 m",
+          "label": "Southern GOP fence: tan mesh, Y arms and three coils, 11 m",
           "area": "fortifications",
           "size": [
-            12,
-            4.2,
-            1.2
+            12.178,
+            3.666,
+            3.114
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 5.5,
+          "files": 7,
           "still": null,
-          "command": "bun run real-asset pack install korea-border --part razor-fence --film films/myfilm"
+          "command": "bun run real-asset pack install korea-border --part fence-gop --film films/myfilm"
         },
         {
-          "id": "barbed-fence",
+          "id": "fence-kpa",
           "kind": "object",
-          "label": "Barbed-wire fence with concertina, 12 m",
+          "label": "North Korean electric fence: concrete posts, insulators and strands, 14 m",
           "area": "fortifications",
           "size": [
-            12,
-            3.2,
-            1.2
+            12.071,
+            3.203,
+            1.246
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 5,
+          "files": 9,
           "still": null,
-          "command": "bun run real-asset pack install korea-border --part barbed-fence --film films/myfilm"
+          "command": "bun run real-asset pack install korea-border --part fence-kpa --film films/myfilm"
         },
         {
-          "id": "guard-tower",
+          "id": "fence-china",
           "kind": "object",
-          "label": "Concrete guard tower with red star and searchlight",
+          "label": "Chinese border fence: green welded mesh with a coil on top, 11 m",
           "area": "fortifications",
           "size": [
-            3.8,
-            10.5,
-            3.8
+            12.041,
+            3.464,
+            0.787
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 5.5,
+          "files": 7,
           "still": null,
-          "command": "bun run real-asset pack install korea-border --part guard-tower --film films/myfilm"
+          "command": "bun run real-asset pack install korea-border --part fence-china --film films/myfilm"
         },
         {
-          "id": "wooden-watchtower",
+          "id": "fence-minefield",
           "kind": "object",
-          "label": "Wooden watchtower",
+          "label": "Minefield wire on iron pickets, 12 m",
           "area": "fortifications",
           "size": [
-            3.8,
-            8.5,
-            3.8
+            12.03,
+            1.143,
+            0.155
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 1.1,
+          "files": 3,
           "still": null,
-          "command": "bun run real-asset pack install korea-border --part wooden-watchtower --film films/myfilm"
+          "command": "bun run real-asset pack install korea-border --part fence-minefield --film films/myfilm"
+        },
+        {
+          "id": "gop-post",
+          "kind": "object",
+          "label": "South Korean guard post with sandbags, camouflage net and a furnished watch room",
+          "area": "fortifications",
+          "size": [
+            8.342,
+            9.91,
+            10.343
+          ],
+          "mb": 24.2,
+          "files": 26,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part gop-post --film films/myfilm"
+        },
+        {
+          "id": "kpa-post",
+          "kind": "object",
+          "label": "North Korean guard post, two floors, furnished, with flag and slogan",
+          "area": "fortifications",
+          "size": [
+            6.235,
+            11.67,
+            6.573
+          ],
+          "mb": 27.3,
+          "files": 32,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part kpa-post --film films/myfilm"
+        },
+        {
+          "id": "kpa-post-small",
+          "kind": "object",
+          "label": "North Korean guard post, one floor",
+          "area": "fortifications",
+          "size": [
+            6.25,
+            6.982,
+            6.57
+          ],
+          "mb": 27.3,
+          "files": 32,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part kpa-post-small --film films/myfilm"
+        },
+        {
+          "id": "river-post",
+          "kind": "object",
+          "label": "White North Korean riverside guard box",
+          "area": "fortifications",
+          "size": [
+            2.9,
+            3.11,
+            3.7
+          ],
+          "mb": 8,
+          "files": 11,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part river-post --film films/myfilm"
+        },
+        {
+          "id": "bunker",
+          "kind": "object",
+          "label": "Concrete bunker with a firing slit and sandbags",
+          "area": "fortifications",
+          "size": [
+            5.373,
+            2.721,
+            3.943
+          ],
+          "mb": 24.8,
+          "files": 26,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part bunker --film films/myfilm"
+        },
+        {
+          "id": "wooden-tower",
+          "kind": "object",
+          "label": "Timber watchtower, 6 m",
+          "area": "fortifications",
+          "size": [
+            3.3,
+            8.903,
+            3.781
+          ],
+          "mb": 9.1,
+          "files": 10,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part wooden-tower --film films/myfilm"
         },
         {
           "id": "sandbag-wall",
           "kind": "object",
-          "label": "Sandbag wall, 4 m",
+          "label": "Sandbag wall, 3.4 m",
           "area": "fortifications",
           "size": [
-            4,
-            0.9,
-            0.5
+            3.783,
+            0.883,
+            0.745
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 3.2,
+          "files": 3,
           "still": null,
           "command": "bun run real-asset pack install korea-border --part sandbag-wall --film films/myfilm"
         },
         {
           "id": "jersey-barrier",
           "kind": "object",
-          "label": "Concrete jersey barrier",
+          "label": "Concrete barrier with warning stripes",
           "area": "fortifications",
           "size": [
-            2,
-            1,
-            0.7
+            2.4,
+            0.825,
+            0.64
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 4.5,
+          "files": 5,
           "still": null,
           "command": "bun run real-asset pack install korea-border --part jersey-barrier --film films/myfilm"
         },
         {
-          "id": "concrete-bunker",
+          "id": "hedgehog",
           "kind": "object",
-          "label": "Concrete bunker with firing slit",
+          "label": "Steel anti-tank hedgehog",
           "area": "fortifications",
           "size": [
-            6.8,
-            3.2,
-            4.8
+            1.458,
+            2.017,
+            1.184
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 1.1,
+          "files": 3,
           "still": null,
-          "command": "bun run real-asset pack install korea-border --part concrete-bunker --film films/myfilm"
+          "command": "bun run real-asset pack install korea-border --part hedgehog --film films/myfilm"
         },
         {
-          "id": "utility-pole",
+          "id": "dragon-tooth",
           "kind": "object",
-          "label": "Timber utility pole with crossarms",
+          "label": "Concrete dragon's tooth",
           "area": "fortifications",
           "size": [
-            2.2,
-            9.2,
-            0.4
-          ],
-          "mb": 286.7,
-          "files": 103,
-          "still": null,
-          "command": "bun run real-asset pack install korea-border --part utility-pole --film films/myfilm"
-        },
-        {
-          "id": "flagpole-un",
-          "kind": "object",
-          "label": "UN flag on a 12 m pole",
-          "area": "flags",
-          "size": [
-            1.8,
-            12.4,
-            0.3
-          ],
-          "mb": 286.7,
-          "files": 103,
-          "still": null,
-          "command": "bun run real-asset pack install korea-border --part flagpole-un --film films/myfilm"
-        },
-        {
-          "id": "flagpole-kpa",
-          "kind": "object",
-          "label": "KPA flag on a 12 m pole",
-          "area": "flags",
-          "size": [
-            1.8,
-            12.4,
-            0.3
-          ],
-          "mb": 286.7,
-          "files": 103,
-          "still": null,
-          "command": "bun run real-asset pack install korea-border --part flagpole-kpa --film films/myfilm"
-        },
-        {
-          "id": "flagpole-china",
-          "kind": "object",
-          "label": "Chinese flag on a 12 m pole",
-          "area": "flags",
-          "size": [
-            1.8,
-            12.4,
-            0.3
-          ],
-          "mb": 286.7,
-          "files": 103,
-          "still": null,
-          "command": "bun run real-asset pack install korea-border --part flagpole-china --film films/myfilm"
-        },
-        {
-          "id": "boat",
-          "kind": "object",
-          "label": "Wooden river boat, 5.2 m",
-          "area": "river",
-          "size": [
-            5.6,
-            1.2,
+            1.5,
+            1.335,
             1.5
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 4.3,
+          "files": 6,
           "still": null,
-          "command": "bun run real-asset pack install korea-border --part boat --film films/myfilm"
+          "command": "bun run real-asset pack install korea-border --part dragon-tooth --film films/myfilm"
         },
         {
-          "id": "tent",
+          "id": "mines",
           "kind": "object",
-          "label": "Canvas tent, 4.5 m",
-          "area": "camp",
+          "label": "Anti-personnel mines breaking the soil",
+          "area": "fortifications",
           "size": [
-            4.8,
-            2.8,
-            3.6
+            5.846,
+            0.52,
+            2.465
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 6.1,
+          "files": 9,
           "still": null,
-          "command": "bun run real-asset pack install korea-border --part tent --film films/myfilm"
+          "command": "bun run real-asset pack install korea-border --part mines --film films/myfilm"
         },
         {
-          "id": "sign-dmz-mines",
+          "id": "mine-triangle",
           "kind": "object",
-          "label": "Korean/English minefield warning sign",
+          "label": "Red MINE triangle that hangs on minefield wire",
+          "area": "fortifications",
+          "size": [
+            0.3,
+            0.26,
+            0.008
+          ],
+          "mb": 0,
+          "files": 0,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part mine-triangle --film films/myfilm"
+        },
+        {
+          "id": "camera-pole",
+          "kind": "object",
+          "label": "Pole with border cameras",
+          "area": "fortifications",
+          "size": [
+            1.546,
+            6.944,
+            0.632
+          ],
+          "mb": 5.5,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part camera-pole --film films/myfilm"
+        },
+        {
+          "id": "mdl-marker",
+          "kind": "object",
+          "label": "Rusted Military Demarcation Line marker, two sided",
           "area": "signs",
           "size": [
-            1.3,
-            2.8,
-            0.2
+            0.937,
+            1.842,
+            0.254
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 3.5,
+          "files": 6,
           "still": null,
-          "command": "bun run real-asset pack install korea-border --part sign-dmz-mines --film films/myfilm"
+          "command": "bun run real-asset pack install korea-border --part mdl-marker --film films/myfilm"
+        },
+        {
+          "id": "sign-mines",
+          "kind": "object",
+          "label": "Red Korean minefield sign",
+          "area": "signs",
+          "size": [
+            0.853,
+            2.279,
+            0.133
+          ],
+          "mb": 3.3,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part sign-mines --film films/myfilm"
         },
         {
           "id": "sign-dmz-warning",
           "kind": "object",
-          "label": "Korean/English civilian control line sign",
+          "label": "Korean and English civilian control sign",
           "area": "signs",
           "size": [
-            1.1,
-            2.7,
-            0.2
+            1.006,
+            2.313,
+            0.134
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 3.3,
+          "files": 5,
           "still": null,
           "command": "bun run real-asset pack install korea-border --part sign-dmz-warning --film films/myfilm"
+        },
+        {
+          "id": "sign-north-warning",
+          "kind": "object",
+          "label": "North Korean warning board",
+          "area": "signs",
+          "size": [
+            1.162,
+            2.399,
+            0.136
+          ],
+          "mb": 3.3,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part sign-north-warning --film films/myfilm"
         },
         {
           "id": "sign-china-warning",
@@ -14175,44 +14265,1004 @@
           "label": "Chinese border warning sign",
           "area": "signs",
           "size": [
-            1.9,
-            3,
-            0.2
+            1.868,
+            2.493,
+            0.138
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 3.3,
+          "files": 5,
           "still": null,
           "command": "bun run real-asset pack install korea-border --part sign-china-warning --film films/myfilm"
         },
         {
           "id": "sign-china-border",
           "kind": "object",
-          "label": "Chinese border checkpoint sign",
+          "label": "Chinese border sign",
           "area": "signs",
           "size": [
-            2.3,
-            3.4,
-            0.2
+            2.256,
+            2.412,
+            0.136
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 3.3,
+          "files": 5,
           "still": null,
           "command": "bun run real-asset pack install korea-border --part sign-china-border --film films/myfilm"
         },
         {
-          "id": "sign-dandong",
+          "id": "sign-yalu",
           "kind": "object",
-          "label": "Dandong Yalu River Broken Bridge sign",
+          "label": "Stone-footed photo board of the Yalu promenade with both flags",
           "area": "signs",
           "size": [
-            3.3,
-            3.6,
-            0.2
+            1.42,
+            1.635,
+            0.36
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 8.2,
+          "files": 4,
           "still": null,
-          "command": "bun run real-asset pack install korea-border --part sign-dandong --film films/myfilm"
+          "command": "bun run real-asset pack install korea-border --part sign-yalu --film films/myfilm"
+        },
+        {
+          "id": "flag-un",
+          "kind": "object",
+          "label": "UN flag on a 12 m pole",
+          "area": "signs",
+          "size": [
+            3.15,
+            12.2,
+            1
+          ],
+          "mb": 3.4,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part flag-un --film films/myfilm"
+        },
+        {
+          "id": "flag-rok",
+          "kind": "object",
+          "label": "South Korean flag on a 12 m pole",
+          "area": "signs",
+          "size": [
+            3.15,
+            12.2,
+            1
+          ],
+          "mb": 3.4,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part flag-rok --film films/myfilm"
+        },
+        {
+          "id": "flag-dprk",
+          "kind": "object",
+          "label": "North Korean flag on a 12 m pole",
+          "area": "signs",
+          "size": [
+            3.15,
+            12.2,
+            1
+          ],
+          "mb": 3.4,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part flag-dprk --film films/myfilm"
+        },
+        {
+          "id": "flag-china",
+          "kind": "object",
+          "label": "Chinese flag on a 12 m pole",
+          "area": "signs",
+          "size": [
+            3.15,
+            12.2,
+            1
+          ],
+          "mb": 3.4,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part flag-china --film films/myfilm"
+        },
+        {
+          "id": "conference-hut",
+          "kind": "object",
+          "label": "Blue JSA conference hut, furnished, door open",
+          "area": "buildings",
+          "size": [
+            20.3,
+            4.98,
+            6.667
+          ],
+          "mb": 15.8,
+          "files": 17,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part conference-hut --film films/myfilm"
+        },
+        {
+          "id": "grey-hut",
+          "kind": "object",
+          "label": "Grey JSA hut",
+          "area": "buildings",
+          "size": [
+            20.788,
+            5.423,
+            8.81
+          ],
+          "mb": 27.4,
+          "files": 21,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part grey-hut --film films/myfilm"
+        },
+        {
+          "id": "freedom-house",
+          "kind": "object",
+          "label": "Freedom House with its sail roof",
+          "area": "buildings",
+          "size": [
+            44,
+            22.5,
+            25.9
+          ],
+          "mb": 22.9,
+          "files": 19,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part freedom-house --film films/myfilm"
+        },
+        {
+          "id": "panmungak",
+          "kind": "object",
+          "label": "Panmungak hall",
+          "area": "buildings",
+          "size": [
+            46,
+            15.76,
+            18.95
+          ],
+          "mb": 13.1,
+          "files": 17,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part panmungak --film films/myfilm"
+        },
+        {
+          "id": "blue-post",
+          "kind": "object",
+          "label": "Blue JSA guard building with a tower",
+          "area": "buildings",
+          "size": [
+            16.355,
+            16.9,
+            10.35
+          ],
+          "mb": 13.6,
+          "files": 17,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part blue-post --film films/myfilm"
+        },
+        {
+          "id": "pavilion",
+          "kind": "object",
+          "label": "Korean pavilion with a painted hip roof",
+          "area": "buildings",
+          "size": [
+            9.896,
+            13.7,
+            9.896
+          ],
+          "mb": 6.4,
+          "files": 11,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part pavilion --film films/myfilm"
+        },
+        {
+          "id": "flag-tower-north",
+          "kind": "object",
+          "label": "Kijong-dong flag tower, 130 m",
+          "area": "buildings",
+          "size": [
+            33.579,
+            143.462,
+            17.758
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part flag-tower-north --film films/myfilm"
+        },
+        {
+          "id": "customs-hall",
+          "kind": "object",
+          "label": "Chinese customs hall, furnished",
+          "area": "buildings",
+          "size": [
+            34.9,
+            9.45,
+            16.15
+          ],
+          "mb": 16.6,
+          "files": 20,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part customs-hall --film films/myfilm"
+        },
+        {
+          "id": "barracks",
+          "kind": "object",
+          "label": "Border guard barracks",
+          "area": "buildings",
+          "size": [
+            23.31,
+            8.673,
+            10.805
+          ],
+          "mb": 14.3,
+          "files": 20,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part barracks --film films/myfilm"
+        },
+        {
+          "id": "port-gate",
+          "kind": "object",
+          "label": "Chinese border port gate",
+          "area": "buildings",
+          "size": [
+            24.955,
+            15.467,
+            6.955
+          ],
+          "mb": 25.8,
+          "files": 27,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part port-gate --film films/myfilm"
+        },
+        {
+          "id": "guard-booth",
+          "kind": "object",
+          "label": "Checkpoint booth, furnished",
+          "area": "buildings",
+          "size": [
+            3.33,
+            3.27,
+            6.3
+          ],
+          "mb": 17.1,
+          "files": 21,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part guard-booth --film films/myfilm"
+        },
+        {
+          "id": "lane-roof",
+          "kind": "object",
+          "label": "Steel roof over the checkpoint lanes",
+          "area": "buildings",
+          "size": [
+            15.5,
+            6.59,
+            9.48
+          ],
+          "mb": 9,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part lane-roof --film films/myfilm"
+        },
+        {
+          "id": "north-house",
+          "kind": "object",
+          "label": "North Korean village house with a furnished room",
+          "area": "buildings",
+          "size": [
+            13.854,
+            5.035,
+            13.758
+          ],
+          "mb": 30.4,
+          "files": 32,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part north-house --film films/myfilm"
+        },
+        {
+          "id": "north-house-two",
+          "kind": "object",
+          "label": "North Korean village house, second kind",
+          "area": "buildings",
+          "size": [
+            17.26,
+            5.123,
+            13.74
+          ],
+          "mb": 39,
+          "files": 35,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part north-house-two --film films/myfilm"
+        },
+        {
+          "id": "mill-shed",
+          "kind": "object",
+          "label": "Sinuiju factory shed",
+          "area": "buildings",
+          "size": [
+            41,
+            11.216,
+            21.691
+          ],
+          "mb": 13,
+          "files": 15,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part mill-shed --film films/myfilm"
+        },
+        {
+          "id": "chimney",
+          "kind": "object",
+          "label": "Brick factory chimney, 44 m",
+          "area": "buildings",
+          "size": [
+            5.25,
+            44.5,
+            5.25
+          ],
+          "mb": 10.5,
+          "files": 9,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chimney --film films/myfilm"
+        },
+        {
+          "id": "disc-block",
+          "kind": "object",
+          "label": "Sinuiju's round apartment block",
+          "area": "buildings",
+          "size": [
+            49,
+            49,
+            17.42
+          ],
+          "mb": 8.3,
+          "files": 10,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part disc-block --film films/myfilm"
+        },
+        {
+          "id": "dandong-tower",
+          "kind": "object",
+          "label": "Dandong residential tower, 26 floors",
+          "area": "buildings",
+          "size": [
+            29.3,
+            91.785,
+            17.3
+          ],
+          "mb": 13.8,
+          "files": 19,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part dandong-tower --film films/myfilm"
+        },
+        {
+          "id": "floating-restaurant",
+          "kind": "object",
+          "label": "Five-tier restaurant on piles in the river",
+          "area": "buildings",
+          "size": [
+            34,
+            31.673,
+            24
+          ],
+          "mb": 13,
+          "files": 18,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part floating-restaurant --film films/myfilm"
+        },
+        {
+          "id": "friendship-panel",
+          "kind": "object",
+          "label": "Friendship Bridge truss, one 7.9 m panel; road deck at y 5.3",
+          "area": "bridges",
+          "size": [
+            12.81,
+            9.985,
+            9.096
+          ],
+          "mb": 9.4,
+          "files": 13,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part friendship-panel --film films/myfilm"
+        },
+        {
+          "id": "friendship-tower",
+          "kind": "object",
+          "label": "Friendship Bridge tower with its curved chords, half a span each way",
+          "area": "bridges",
+          "size": [
+            11.1,
+            22.15,
+            78.655
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part friendship-tower --film films/myfilm"
+        },
+        {
+          "id": "friendship-approach",
+          "kind": "object",
+          "label": "Friendship Bridge approach, one 13 m bay",
+          "area": "bridges",
+          "size": [
+            11.6,
+            6.75,
+            14.05
+          ],
+          "mb": 10.1,
+          "files": 16,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part friendship-approach --film films/myfilm"
+        },
+        {
+          "id": "bridge-pier",
+          "kind": "object",
+          "label": "Oval river pier of the Yalu bridges",
+          "area": "bridges",
+          "size": [
+            16.724,
+            10.67,
+            6.554
+          ],
+          "mb": 4.9,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part bridge-pier --film films/myfilm"
+        },
+        {
+          "id": "broken-span",
+          "kind": "object",
+          "label": "Broken Bridge, one 79 m bow span with its walkway",
+          "area": "bridges",
+          "size": [
+            13.5,
+            14.24,
+            79.676
+          ],
+          "mb": 3.7,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part broken-span --film films/myfilm"
+        },
+        {
+          "id": "broken-end",
+          "kind": "object",
+          "label": "Broken Bridge, the torn last span",
+          "area": "bridges",
+          "size": [
+            14.4,
+            15.821,
+            54.627
+          ],
+          "mb": 4.8,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part broken-end --film films/myfilm"
+        },
+        {
+          "id": "broken-head",
+          "kind": "object",
+          "label": "Broken Bridge stone head with stairs and gate",
+          "area": "bridges",
+          "size": [
+            15.3,
+            13.386,
+            19.5
+          ],
+          "mb": 11.8,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part broken-head --film films/myfilm"
+        },
+        {
+          "id": "old-bridge-bay",
+          "kind": "object",
+          "label": "Tumen port bridge, one concrete bay",
+          "area": "bridges",
+          "size": [
+            8.18,
+            3.05,
+            13.6
+          ],
+          "mb": 7.2,
+          "files": 11,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part old-bridge-bay --film films/myfilm"
+        },
+        {
+          "id": "bridge-lamp",
+          "kind": "object",
+          "label": "Tumen port bridge lamp",
+          "area": "bridges",
+          "size": [
+            0.5,
+            4.37,
+            0.5
+          ],
+          "mb": 2.9,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part bridge-lamp --film films/myfilm"
+        },
+        {
+          "id": "border-gate",
+          "kind": "object",
+          "label": "Chained gate in the middle of the port bridge",
+          "area": "bridges",
+          "size": [
+            7.3,
+            2.9,
+            0.168
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part border-gate --film films/myfilm"
+        },
+        {
+          "id": "boom-gate",
+          "kind": "object",
+          "label": "Boom gate with STOP plate, 3.2 m",
+          "area": "road",
+          "size": [
+            4,
+            1.21,
+            0.66
+          ],
+          "mb": 5.8,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part boom-gate --film films/myfilm"
+        },
+        {
+          "id": "crowd-barrier",
+          "kind": "object",
+          "label": "Steel crowd barrier",
+          "area": "road",
+          "size": [
+            2.142,
+            1.071,
+            0.52
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part crowd-barrier --film films/myfilm"
+        },
+        {
+          "id": "spike-strip",
+          "kind": "object",
+          "label": "Tyre spike strip",
+          "area": "road",
+          "size": [
+            3.47,
+            0.17,
+            0.63
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part spike-strip --film films/myfilm"
+        },
+        {
+          "id": "traffic-cone",
+          "kind": "object",
+          "label": "Traffic cone",
+          "area": "road",
+          "size": [
+            0.36,
+            0.705,
+            0.36
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part traffic-cone --film films/myfilm"
+        },
+        {
+          "id": "light-pole",
+          "kind": "object",
+          "label": "Floodlight pole",
+          "area": "road",
+          "size": [
+            1.476,
+            9.874,
+            0.574
+          ],
+          "mb": 5.9,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part light-pole --film films/myfilm"
+        },
+        {
+          "id": "utility-pole",
+          "kind": "object",
+          "label": "Timber power pole",
+          "area": "road",
+          "size": [
+            1.902,
+            8.802,
+            0.345
+          ],
+          "mb": 5.3,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part utility-pole --film films/myfilm"
+        },
+        {
+          "id": "park-lamp",
+          "kind": "object",
+          "label": "White park lamp",
+          "area": "road",
+          "size": [
+            0.48,
+            3.85,
+            0.48
+          ],
+          "mb": 4.5,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part park-lamp --film films/myfilm"
+        },
+        {
+          "id": "balustrade",
+          "kind": "object",
+          "label": "Yalu promenade balustrade, one 2.7 m bay with the river wall",
+          "area": "riverside",
+          "size": [
+            2.96,
+            5.9,
+            0.95
+          ],
+          "mb": 10.5,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part balustrade --film films/myfilm"
+        },
+        {
+          "id": "viewer",
+          "kind": "object",
+          "label": "Coin viewer looking across the river",
+          "area": "riverside",
+          "size": [
+            0.32,
+            1.52,
+            0.625
+          ],
+          "mb": 2.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part viewer --film films/myfilm"
+        },
+        {
+          "id": "souvenir-stall",
+          "kind": "object",
+          "label": "Souvenir table with a parasol",
+          "area": "riverside",
+          "size": [
+            4.08,
+            2.55,
+            3
+          ],
+          "mb": 7.5,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part souvenir-stall --film films/myfilm"
+        },
+        {
+          "id": "shore-crane",
+          "kind": "object",
+          "label": "North Korean harbour crane",
+          "area": "riverside",
+          "size": [
+            19.783,
+            24.246,
+            5.204
+          ],
+          "mb": 4.2,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part shore-crane --film films/myfilm"
+        },
+        {
+          "id": "tour-boat",
+          "kind": "object",
+          "label": "Dandong tour boat, two decks, seats inside",
+          "area": "riverside",
+          "size": [
+            27.27,
+            9.95,
+            6.38
+          ],
+          "mb": 8.7,
+          "files": 7,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part tour-boat --film films/myfilm"
+        },
+        {
+          "id": "sand-barge",
+          "kind": "object",
+          "label": "North Korean sand barge",
+          "area": "riverside",
+          "size": [
+            30.45,
+            9.45,
+            6.592
+          ],
+          "mb": 22.6,
+          "files": 22,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part sand-barge --film films/myfilm"
+        },
+        {
+          "id": "freighter",
+          "kind": "object",
+          "label": "Rusty North Korean coaster, 62 m",
+          "area": "riverside",
+          "size": [
+            65.85,
+            20.26,
+            10.2
+          ],
+          "mb": 13.9,
+          "files": 21,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part freighter --film films/myfilm"
+        },
+        {
+          "id": "drum",
+          "kind": "object",
+          "label": "Rusted oil drum",
+          "area": "things",
+          "size": [
+            0.606,
+            0.891,
+            0.615
+          ],
+          "mb": 1.1,
+          "files": 3,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part drum --film films/myfilm"
+        },
+        {
+          "id": "crate",
+          "kind": "object",
+          "label": "Ammunition crate",
+          "area": "things",
+          "size": [
+            0.9,
+            0.32,
+            0.46
+          ],
+          "mb": 2.7,
+          "files": 5,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part crate --film films/myfilm"
+        },
+        {
+          "id": "desk",
+          "kind": "object",
+          "label": "Guard-room desk",
+          "area": "things",
+          "size": [
+            1.3,
+            0.855,
+            0.65
+          ],
+          "mb": 9.1,
+          "files": 9,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part desk --film films/myfilm"
+        },
+        {
+          "id": "bunk",
+          "kind": "object",
+          "label": "Steel bunk with bedding",
+          "area": "things",
+          "size": [
+            1.945,
+            1.65,
+            0.85
+          ],
+          "mb": 5.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part bunk --film films/myfilm"
+        },
+        {
+          "id": "stove",
+          "kind": "object",
+          "label": "Iron stove with its pipe",
+          "area": "things",
+          "size": [
+            0.46,
+            2.48,
+            0.46
+          ],
+          "mb": 2.9,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part stove --film films/myfilm"
+        },
+        {
+          "id": "rifle-rack",
+          "kind": "object",
+          "label": "Rifle rack",
+          "area": "things",
+          "size": [
+            0.74,
+            1.014,
+            0.226
+          ],
+          "mb": 8.1,
+          "files": 6,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part rifle-rack --film films/myfilm"
+        },
+        {
+          "id": "field-radio",
+          "kind": "object",
+          "label": "Field radio",
+          "area": "things",
+          "size": [
+            0.46,
+            1.2,
+            0.331
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part field-radio --film films/myfilm"
+        },
+        {
+          "id": "binoculars",
+          "kind": "object",
+          "label": "Tripod binoculars",
+          "area": "things",
+          "size": [
+            0.539,
+            1.402,
+            0.613
+          ],
+          "mb": 3.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part binoculars --film films/myfilm"
+        },
+        {
+          "id": "woodpile",
+          "kind": "object",
+          "label": "Stacked firewood, 2 m",
+          "area": "things",
+          "size": [
+            2.164,
+            0.903,
+            0.57
+          ],
+          "mb": 1.9,
+          "files": 3,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part woodpile --film films/myfilm"
+        },
+        {
+          "id": "army-truck",
+          "kind": "object",
+          "label": "Canvas-topped army lorry, benches inside",
+          "area": "vehicles",
+          "size": [
+            2.73,
+            2.742,
+            6.538
+          ],
+          "mb": 9.9,
+          "files": 12,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part army-truck --film films/myfilm"
+        },
+        {
+          "id": "jeep",
+          "kind": "object",
+          "label": "Open-sided army jeep",
+          "area": "vehicles",
+          "size": [
+            2.2,
+            1.818,
+            3.995
+          ],
+          "mb": 7.1,
+          "files": 8,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part jeep --film films/myfilm"
+        },
+        {
+          "id": "container-lorry",
+          "kind": "object",
+          "label": "Container lorry of the Friendship Bridge queue",
+          "area": "vehicles",
+          "size": [
+            3.02,
+            3.8,
+            12.859
+          ],
+          "mb": 5.5,
+          "files": 4,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part container-lorry --film films/myfilm"
+        },
+        {
+          "id": "bus",
+          "kind": "object",
+          "label": "Dusty country bus",
+          "area": "vehicles",
+          "size": [
+            2.889,
+            3.1,
+            12.384
+          ],
+          "mb": 0.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part bus --film films/myfilm"
+        },
+        {
+          "id": "sedan",
+          "kind": "object",
+          "label": "Dusty sedan",
+          "area": "vehicles",
+          "size": [
+            2.107,
+            1.45,
+            4.923
+          ],
+          "mb": 1,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part sedan --film films/myfilm"
+        },
+        {
+          "id": "suv",
+          "kind": "object",
+          "label": "Dusty SUV",
+          "area": "vehicles",
+          "size": [
+            2.139,
+            1.7,
+            4.649
+          ],
+          "mb": 0.7,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part suv --film films/myfilm"
+        },
+        {
+          "id": "minivan",
+          "kind": "object",
+          "label": "Dusty minivan",
+          "area": "vehicles",
+          "size": [
+            2.281,
+            1.76,
+            5.219
+          ],
+          "mb": 1.2,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part minivan --film films/myfilm"
+        },
+        {
+          "id": "pickup",
+          "kind": "object",
+          "label": "Dusty pickup",
+          "area": "vehicles",
+          "size": [
+            2.21,
+            1.82,
+            5.3
+          ],
+          "mb": 0.9,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part pickup --film films/myfilm"
         },
         {
           "id": "kpa-soldier",
@@ -14220,14 +15270,119 @@
           "label": "KPA border guard",
           "area": "people",
           "size": [
-            0.6,
-            1.78,
-            0.5
+            1.356,
+            1.844,
+            0.444
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 8.9,
+          "files": 2,
           "still": null,
           "command": "bun run real-asset pack install korea-border --part kpa-soldier --film films/myfilm"
+        },
+        {
+          "id": "kpa-soldier-two",
+          "kind": "object",
+          "label": "KPA border guard",
+          "area": "people",
+          "size": [
+            1.348,
+            1.813,
+            0.419
+          ],
+          "mb": 6.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part kpa-soldier-two --film films/myfilm"
+        },
+        {
+          "id": "kpa-soldier-three",
+          "kind": "object",
+          "label": "KPA border guard",
+          "area": "people",
+          "size": [
+            1.356,
+            1.85,
+            0.465
+          ],
+          "mb": 8,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part kpa-soldier-three --film films/myfilm"
+        },
+        {
+          "id": "kpa-soldier-four",
+          "kind": "object",
+          "label": "KPA border guard",
+          "area": "people",
+          "size": [
+            1.356,
+            1.848,
+            0.495
+          ],
+          "mb": 8.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part kpa-soldier-four --film films/myfilm"
+        },
+        {
+          "id": "kpa-officer",
+          "kind": "object",
+          "label": "KPA officer",
+          "area": "people",
+          "size": [
+            1.348,
+            1.81,
+            0.35
+          ],
+          "mb": 5.6,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part kpa-officer --film films/myfilm"
+        },
+        {
+          "id": "kpa-guard-post",
+          "kind": "object",
+          "label": "KPA guard",
+          "area": "people",
+          "size": [
+            1.348,
+            1.813,
+            0.332
+          ],
+          "mb": 5.7,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part kpa-guard-post --film films/myfilm"
+        },
+        {
+          "id": "kpa-female-guard",
+          "kind": "object",
+          "label": "KPA female guard",
+          "area": "people",
+          "size": [
+            1.218,
+            1.777,
+            0.405
+          ],
+          "mb": 9,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part kpa-female-guard --film films/myfilm"
+        },
+        {
+          "id": "kpa-female-officer",
+          "kind": "object",
+          "label": "KPA female officer",
+          "area": "people",
+          "size": [
+            1.218,
+            1.75,
+            0.4
+          ],
+          "mb": 8.9,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part kpa-female-officer --film films/myfilm"
         },
         {
           "id": "rok-soldier",
@@ -14235,14 +15390,134 @@
           "label": "ROK JSA guard",
           "area": "people",
           "size": [
-            0.6,
-            1.78,
-            0.5
+            1.356,
+            1.844,
+            0.444
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 8.9,
+          "files": 2,
           "still": null,
           "command": "bun run real-asset pack install korea-border --part rok-soldier --film films/myfilm"
+        },
+        {
+          "id": "rok-soldier-two",
+          "kind": "object",
+          "label": "ROK JSA guard",
+          "area": "people",
+          "size": [
+            1.356,
+            1.844,
+            0.444
+          ],
+          "mb": 8.5,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part rok-soldier-two --film films/myfilm"
+        },
+        {
+          "id": "rok-soldier-three",
+          "kind": "object",
+          "label": "ROK JSA guard",
+          "area": "people",
+          "size": [
+            1.356,
+            1.844,
+            0.444
+          ],
+          "mb": 8.6,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part rok-soldier-three --film films/myfilm"
+        },
+        {
+          "id": "rok-field-soldier",
+          "kind": "object",
+          "label": "ROK army guard",
+          "area": "people",
+          "size": [
+            1.356,
+            1.844,
+            0.454
+          ],
+          "mb": 8.9,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part rok-field-soldier --film films/myfilm"
+        },
+        {
+          "id": "rok-field-soldier-two",
+          "kind": "object",
+          "label": "ROK army guard",
+          "area": "people",
+          "size": [
+            1.356,
+            1.85,
+            0.465
+          ],
+          "mb": 7.9,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part rok-field-soldier-two --film films/myfilm"
+        },
+        {
+          "id": "rok-field-soldier-three",
+          "kind": "object",
+          "label": "ROK army guard",
+          "area": "people",
+          "size": [
+            1.356,
+            1.848,
+            0.495
+          ],
+          "mb": 7.9,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part rok-field-soldier-three --film films/myfilm"
+        },
+        {
+          "id": "rok-officer",
+          "kind": "object",
+          "label": "ROK officer",
+          "area": "people",
+          "size": [
+            1.348,
+            1.813,
+            0.419
+          ],
+          "mb": 6.6,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part rok-officer --film films/myfilm"
+        },
+        {
+          "id": "rok-officer-two",
+          "kind": "object",
+          "label": "ROK officer",
+          "area": "people",
+          "size": [
+            1.348,
+            1.81,
+            0.35
+          ],
+          "mb": 5.6,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part rok-officer-two --film films/myfilm"
+        },
+        {
+          "id": "rok-female-guard",
+          "kind": "object",
+          "label": "ROK female guard",
+          "area": "people",
+          "size": [
+            1.218,
+            1.777,
+            0.405
+          ],
+          "mb": 9,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part rok-female-guard --film films/myfilm"
         },
         {
           "id": "pla-soldier",
@@ -14250,44 +15525,134 @@
           "label": "PLA border guard",
           "area": "people",
           "size": [
-            0.6,
-            1.78,
-            0.5
+            1.348,
+            1.813,
+            0.419
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 6.3,
+          "files": 2,
           "still": null,
           "command": "bun run real-asset pack install korea-border --part pla-soldier --film films/myfilm"
         },
         {
-          "id": "north-villager",
+          "id": "pla-soldier-two",
           "kind": "object",
-          "label": "North Korean villager",
+          "label": "PLA border guard",
           "area": "people",
           "size": [
-            0.6,
-            1.72,
-            0.5
+            1.348,
+            1.813,
+            0.332
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 6,
+          "files": 2,
           "still": null,
-          "command": "bun run real-asset pack install korea-border --part north-villager --film films/myfilm"
+          "command": "bun run real-asset pack install korea-border --part pla-soldier-two --film films/myfilm"
         },
         {
-          "id": "defector",
+          "id": "pla-soldier-three",
           "kind": "object",
-          "label": "North Korean defector",
+          "label": "PLA border guard",
           "area": "people",
           "size": [
-            0.6,
-            1.72,
-            0.5
+            1.356,
+            1.848,
+            0.495
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 7.8,
+          "files": 2,
           "still": null,
-          "command": "bun run real-asset pack install korea-border --part defector --film films/myfilm"
+          "command": "bun run real-asset pack install korea-border --part pla-soldier-three --film films/myfilm"
+        },
+        {
+          "id": "pla-officer",
+          "kind": "object",
+          "label": "PLA officer",
+          "area": "people",
+          "size": [
+            1.348,
+            1.81,
+            0.35
+          ],
+          "mb": 5.7,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part pla-officer --film films/myfilm"
+        },
+        {
+          "id": "pla-female-soldier",
+          "kind": "object",
+          "label": "PLA female soldier",
+          "area": "people",
+          "size": [
+            1.218,
+            1.777,
+            0.405
+          ],
+          "mb": 8.9,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part pla-female-soldier --film films/myfilm"
+        },
+        {
+          "id": "checkpoint-officer",
+          "kind": "object",
+          "label": "Chinese checkpoint officer",
+          "area": "people",
+          "size": [
+            1.348,
+            1.81,
+            0.35
+          ],
+          "mb": 6.3,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part checkpoint-officer --film films/myfilm"
+        },
+        {
+          "id": "checkpoint-officer-two",
+          "kind": "object",
+          "label": "Chinese checkpoint officer",
+          "area": "people",
+          "size": [
+            1.348,
+            1.81,
+            0.35
+          ],
+          "mb": 5.9,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part checkpoint-officer-two --film films/myfilm"
+        },
+        {
+          "id": "checkpoint-officer-three",
+          "kind": "object",
+          "label": "Chinese checkpoint officer",
+          "area": "people",
+          "size": [
+            1.348,
+            1.81,
+            0.35
+          ],
+          "mb": 5.9,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part checkpoint-officer-three --film films/myfilm"
+        },
+        {
+          "id": "checkpoint-officer-female",
+          "kind": "object",
+          "label": "Chinese checkpoint officer",
+          "area": "people",
+          "size": [
+            1.217,
+            1.739,
+            0.39
+          ],
+          "mb": 6.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part checkpoint-officer-female --film films/myfilm"
         },
         {
           "id": "chinese-tourist",
@@ -14295,14 +15660,539 @@
           "label": "Chinese tourist",
           "area": "people",
           "size": [
-            0.6,
-            1.7,
-            0.5
+            1.217,
+            1.739,
+            0.33
           ],
-          "mb": 286.7,
-          "files": 103,
+          "mb": 8.3,
+          "files": 2,
           "still": null,
           "command": "bun run real-asset pack install korea-border --part chinese-tourist --film films/myfilm"
+        },
+        {
+          "id": "chinese-tourist-two",
+          "kind": "object",
+          "label": "Chinese tourist",
+          "area": "people",
+          "size": [
+            1.348,
+            1.822,
+            0.34
+          ],
+          "mb": 6.7,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-tourist-two --film films/myfilm"
+        },
+        {
+          "id": "chinese-tourist-three",
+          "kind": "object",
+          "label": "Chinese tourist",
+          "area": "people",
+          "size": [
+            1.217,
+            1.741,
+            0.385
+          ],
+          "mb": 8.5,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-tourist-three --film films/myfilm"
+        },
+        {
+          "id": "chinese-tourist-four",
+          "kind": "object",
+          "label": "Chinese tourist",
+          "area": "people",
+          "size": [
+            1.348,
+            1.823,
+            0.334
+          ],
+          "mb": 4.3,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-tourist-four --film films/myfilm"
+        },
+        {
+          "id": "chinese-tourist-five",
+          "kind": "object",
+          "label": "Chinese tourist",
+          "area": "people",
+          "size": [
+            1.217,
+            1.739,
+            0.36
+          ],
+          "mb": 6.5,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-tourist-five --film films/myfilm"
+        },
+        {
+          "id": "chinese-tourist-six",
+          "kind": "object",
+          "label": "Chinese tourist",
+          "area": "people",
+          "size": [
+            1.348,
+            1.83,
+            0.339
+          ],
+          "mb": 5.4,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-tourist-six --film films/myfilm"
+        },
+        {
+          "id": "chinese-tourist-seven",
+          "kind": "object",
+          "label": "Chinese tourist",
+          "area": "people",
+          "size": [
+            1.348,
+            1.822,
+            0.345
+          ],
+          "mb": 5.3,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-tourist-seven --film films/myfilm"
+        },
+        {
+          "id": "chinese-tourist-eight",
+          "kind": "object",
+          "label": "Chinese tourist",
+          "area": "people",
+          "size": [
+            1.217,
+            1.736,
+            0.369
+          ],
+          "mb": 6.7,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-tourist-eight --film films/myfilm"
+        },
+        {
+          "id": "chinese-tourist-nine",
+          "kind": "object",
+          "label": "Chinese tourist",
+          "area": "people",
+          "size": [
+            1.348,
+            1.823,
+            0.349
+          ],
+          "mb": 4.7,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-tourist-nine --film films/myfilm"
+        },
+        {
+          "id": "chinese-tourist-ten",
+          "kind": "object",
+          "label": "Chinese tourist",
+          "area": "people",
+          "size": [
+            1.217,
+            1.739,
+            0.322
+          ],
+          "mb": 5.8,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-tourist-ten --film films/myfilm"
+        },
+        {
+          "id": "tourist-child",
+          "kind": "object",
+          "label": "Chinese tourist's child",
+          "area": "people",
+          "size": [
+            1.065,
+            1.433,
+            0.261
+          ],
+          "mb": 2,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part tourist-child --film films/myfilm"
+        },
+        {
+          "id": "chinese-farmer",
+          "kind": "object",
+          "label": "Chinese farmer",
+          "area": "people",
+          "size": [
+            1.348,
+            1.83,
+            0.363
+          ],
+          "mb": 5.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-farmer --film films/myfilm"
+        },
+        {
+          "id": "chinese-farmer-two",
+          "kind": "object",
+          "label": "Chinese farmer",
+          "area": "people",
+          "size": [
+            1.348,
+            1.822,
+            0.373
+          ],
+          "mb": 5.1,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-farmer-two --film films/myfilm"
+        },
+        {
+          "id": "chinese-farmer-woman",
+          "kind": "object",
+          "label": "Chinese farmer",
+          "area": "people",
+          "size": [
+            1.217,
+            1.741,
+            0.385
+          ],
+          "mb": 8.5,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-farmer-woman --film films/myfilm"
+        },
+        {
+          "id": "chinese-farmer-old",
+          "kind": "object",
+          "label": "Chinese farmer",
+          "area": "people",
+          "size": [
+            1.348,
+            1.813,
+            0.329
+          ],
+          "mb": 4.4,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-farmer-old --film films/myfilm"
+        },
+        {
+          "id": "chinese-driver",
+          "kind": "object",
+          "label": "Chinese truck driver",
+          "area": "people",
+          "size": [
+            1.348,
+            1.83,
+            0.337
+          ],
+          "mb": 5.5,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-driver --film films/myfilm"
+        },
+        {
+          "id": "chinese-boatman",
+          "kind": "object",
+          "label": "Chinese boatman",
+          "area": "people",
+          "size": [
+            1.348,
+            1.822,
+            0.373
+          ],
+          "mb": 5.1,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part chinese-boatman --film films/myfilm"
+        },
+        {
+          "id": "north-villager",
+          "kind": "object",
+          "label": "North Korean villager",
+          "area": "people",
+          "size": [
+            1.348,
+            1.823,
+            0.324
+          ],
+          "mb": 4.6,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part north-villager --film films/myfilm"
+        },
+        {
+          "id": "north-villager-two",
+          "kind": "object",
+          "label": "North Korean villager",
+          "area": "people",
+          "size": [
+            1.217,
+            1.739,
+            0.322
+          ],
+          "mb": 7,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part north-villager-two --film films/myfilm"
+        },
+        {
+          "id": "north-villager-three",
+          "kind": "object",
+          "label": "North Korean villager",
+          "area": "people",
+          "size": [
+            1.348,
+            1.83,
+            0.345
+          ],
+          "mb": 6,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part north-villager-three --film films/myfilm"
+        },
+        {
+          "id": "north-villager-four",
+          "kind": "object",
+          "label": "North Korean villager",
+          "area": "people",
+          "size": [
+            1.217,
+            1.739,
+            0.332
+          ],
+          "mb": 6.5,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part north-villager-four --film films/myfilm"
+        },
+        {
+          "id": "north-villager-five",
+          "kind": "object",
+          "label": "North Korean villager",
+          "area": "people",
+          "size": [
+            1.348,
+            1.822,
+            0.349
+          ],
+          "mb": 5.1,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part north-villager-five --film films/myfilm"
+        },
+        {
+          "id": "north-villager-old",
+          "kind": "object",
+          "label": "North Korean villager",
+          "area": "people",
+          "size": [
+            1.348,
+            1.796,
+            0.368
+          ],
+          "mb": 6.5,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part north-villager-old --film films/myfilm"
+        },
+        {
+          "id": "north-villager-old-woman",
+          "kind": "object",
+          "label": "North Korean villager",
+          "area": "people",
+          "size": [
+            1.217,
+            1.736,
+            0.374
+          ],
+          "mb": 3.6,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part north-villager-old-woman --film films/myfilm"
+        },
+        {
+          "id": "north-villager-woman",
+          "kind": "object",
+          "label": "North Korean villager",
+          "area": "people",
+          "size": [
+            1.217,
+            1.743,
+            0.34
+          ],
+          "mb": 8.3,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part north-villager-woman --film films/myfilm"
+        },
+        {
+          "id": "north-villager-man",
+          "kind": "object",
+          "label": "North Korean villager",
+          "area": "people",
+          "size": [
+            1.348,
+            1.813,
+            0.329
+          ],
+          "mb": 4.4,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part north-villager-man --film films/myfilm"
+        },
+        {
+          "id": "defector",
+          "kind": "object",
+          "label": "North Korean defector",
+          "area": "people",
+          "size": [
+            1.348,
+            1.822,
+            0.349
+          ],
+          "mb": 5.1,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part defector --film films/myfilm"
+        },
+        {
+          "id": "defector-two",
+          "kind": "object",
+          "label": "North Korean defector",
+          "area": "people",
+          "size": [
+            1.217,
+            1.736,
+            0.377
+          ],
+          "mb": 6.7,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part defector-two --film films/myfilm"
+        },
+        {
+          "id": "defector-three",
+          "kind": "object",
+          "label": "North Korean defector",
+          "area": "people",
+          "size": [
+            1.348,
+            1.813,
+            0.329
+          ],
+          "mb": 4.4,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part defector-three --film films/myfilm"
+        },
+        {
+          "id": "defector-four",
+          "kind": "object",
+          "label": "North Korean defector",
+          "area": "people",
+          "size": [
+            1.348,
+            1.83,
+            0.324
+          ],
+          "mb": 4.7,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part defector-four --film films/myfilm"
+        },
+        {
+          "id": "defector-woman",
+          "kind": "object",
+          "label": "North Korean defector",
+          "area": "people",
+          "size": [
+            1.217,
+            1.739,
+            0.324
+          ],
+          "mb": 6.5,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part defector-woman --film films/myfilm"
+        },
+        {
+          "id": "defector-child",
+          "kind": "object",
+          "label": "North Korean child",
+          "area": "people",
+          "size": [
+            1.065,
+            1.433,
+            0.261
+          ],
+          "mb": 2,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part defector-child --film films/myfilm"
+        },
+        {
+          "id": "child",
+          "kind": "object",
+          "label": "Child",
+          "area": "people",
+          "size": [
+            1.065,
+            1.433,
+            0.261
+          ],
+          "mb": 2,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part child --film films/myfilm"
+        },
+        {
+          "id": "child-two",
+          "kind": "object",
+          "label": "Child",
+          "area": "people",
+          "size": [
+            0.991,
+            1.433,
+            0.3
+          ],
+          "mb": 1.8,
+          "files": 1,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part child-two --film films/myfilm"
+        },
+        {
+          "id": "tourist-guide",
+          "kind": "object",
+          "label": "Tour guide",
+          "area": "people",
+          "size": [
+            1.217,
+            1.737,
+            0.388
+          ],
+          "mb": 6.2,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part tourist-guide --film films/myfilm"
+        },
+        {
+          "id": "boatman",
+          "kind": "object",
+          "label": "Boatman",
+          "area": "people",
+          "size": [
+            1.35,
+            1.822,
+            0.373
+          ],
+          "mb": 5.6,
+          "files": 2,
+          "still": null,
+          "command": "bun run real-asset pack install korea-border --part boatman --film films/myfilm"
         }
       ]
     },

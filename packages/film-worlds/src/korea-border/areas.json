@@ -674,9 +674,13 @@
    "cast/Business_Male_02.glb",
    "cast/Delivery_Male_01.glb",
    "cast/Female_Adult_03.glb",
+   "cast/Female_Adult_11.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Male_Adult_08.glb",
    "cast/Male_Adult_09.glb",
    "cast/Male_Adult_10.glb",
    "cast/Male_Adult_14.glb",
+   "cast/Male_Adult_16.glb",
    "cast/Military_Female_02.glb",
    "cast/Military_Male_01.glb",
    "cast/Military_Male_02.glb",
@@ -838,6 +842,6 @@
    "trees/pine_tree_01.glb",
    "trees/tree_small_02.glb"
   ],
-  "mb": 256.0
+  "mb": 269.5
  }
 }
