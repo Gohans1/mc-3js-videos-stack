@@ -1,0 +1,88 @@
+/// The library itself: the pinned archive, then every file its catalog names.
+namespace openfilm_fetch
+
+@derive(std.Json)
+priv struct Source {
+    repo: str
+    commit: str
+    @std.Json(rename: "archiveSha256") archive: str
+    @std.Json(rename: "sourceFiles") files: u64
+    @std.Json(rename: "sourceHashes") hashes: Map<str, str>
+    @std.Json(rename: "downloadedFiles") downloaded: u64
+}
+
+/// Unpacks the library's files. One that is there and differs is somebody's work: it stops the run.
+priv fn unpack(archive: str, library: str) -> Map<str, str>
+    needs { std.sys.Fs } fails { openfilm.Broken } {
+    let bytes = try { std.sys.Fs.read(archive)? } catch { e => fail openfilm.io(e) }
+    let packed = zip.Archive.from_bytes(bytes) catch { _ => fail openfilm.Broken { why: "cannot unpack $archive" } }
+    let prefix = "openfilm-${openfilm.PIN}/packages/openfilm/library/"
+    let hashes: Map<str, str> = Map.new()
+    for i in 0..packed.entries().len() {
+        let name = packed.entries()[i].path.clone()
+        if !name.starts_with(prefix) || name.ends_with("/") { continue }
+        let plain = packed.bytes_at(i, zip.Options.default()) catch { _ => fail openfilm.Broken { why: "cannot unpack $name" } }
+        let path = name[prefix.len()..].clone()
+        let file = openfilm.safe_path(library, path)?
+        let sum = files.sha256(plain)
+        hashes.insert(path, sum.clone())
+        if sha_of(file) is .Some((_, there)) {
+            if there == sum { continue }
+            fail openfilm.Broken { why: "Locally changed upstream asset: $file; preserve it before restoring the pinned source" }
+        }
+        try {
+            std.sys.Fs.make_dir_all(js.path.parent(file))?
+            std.sys.Fs.write(file, plain)?
+        } catch { e => fail openfilm.io(e) }
+    }
+    hashes
+}
+
+/// The files a catalog names beside its own, without the emoji's parts.
+priv fn published(items: Vec<std.json.Value>) -> Vec<str> {
+    let out: Vec<str> = []
+    for item in items { if openfilm.text(item, "id").starts_with("audio/") { out.push(openfilm.text(item, "id")) } }
+    for key in ["cover", "music"] {
+        for item in items { if !openfilm.text(item, key).is_empty() { out.push(openfilm.text(item, key)) } }
+    }
+    for item in items { if openfilm.is_emoji(item) { out.push("${openfilm.text(item, "id")}/files.json") } }
+    for item in items { if openfilm.text(item, "kind") == "group" { out.push("examples/${openfilm.text(item, "id")}.mp4") } }
+    out
+}
+
+/// The parts each emoji's `files.json` names.
+pub fn emoji_parts(items: Vec<std.json.Value>, library: str) -> Vec<str> needs { std.sys.Fs } fails { openfilm.Broken } {
+    let out: Vec<str> = []
+    for item in items {
+        if !openfilm.is_emoji(item) { continue }
+        let id = openfilm.text(item, "id")
+        let .Some(names) = openfilm.list_of(openfilm.read_json(openfilm.safe_path(library, "$id/files.json")?)?) else {
+            fail openfilm.Broken { why: "Invalid bundle: $id" }
+        }
+        for name in names { if name is .Str(part) { let _ = openfilm.safe_path(library, part)?; out.push("$id/$part") } }
+    }
+    out
+}
+
+/// Answers the catalog's items.
+pub fn import(home: str, deadline: u64) -> Vec<std.json.Value>
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { openfilm.Broken } {
+    let archive = js.path.resolve(home, "upstream.zip")
+    let library = js.path.resolve(home, "library")
+    let _ = download("https://codeload.github.com/openfilm/openfilm/zip/${openfilm.PIN}", archive, "upstream.zip", .Some(openfilm.ARCHIVE_SHA256))?
+    let hashes = unpack(archive, library)?
+    let items = openfilm.read_catalog(library)?
+    let checkpoint = js.path.resolve(home, "fetch.jsonl")
+    let paths = published(items)
+    say("OpenFilm ${openfilm.PIN}: ${items.len()} catalog entries, ${hashes.len()} source files")
+    fetch(library, openfilm.HOST, paths, checkpoint, deadline)?
+    let parts = emoji_parts(items, library)?
+    fetch(library, openfilm.HOST, parts, checkpoint, deadline)?
+    let both: Set<str> = Set.new()
+    for path in paths { both.insert(path.clone()) }
+    for path in parts { both.insert(path.clone()) }
+    let source = Source { repo: "openfilm/openfilm", commit: openfilm.PIN, archive: openfilm.ARCHIVE_SHA256, files: hashes.len(), hashes, downloaded: both.len() }
+    let text = js.stringify(source, 2) catch { std.json.Bad { .. } => fail openfilm.Broken { why: "cannot write source.json" } }
+    files.write(js.path.resolve(home, "source.json"), "$text\n") catch { e => fail openfilm.io(e) }
+    items
+}

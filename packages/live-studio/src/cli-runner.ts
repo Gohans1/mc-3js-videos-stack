@@ -20,6 +20,7 @@ import {
   type CliRunRequest,
   type CliRunSnapshot,
   findCliCommand,
+  MC,
 } from "./cli-catalog.ts";
 import { favoriteLists } from "./favorites.mjs";
 import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
@@ -1028,6 +1029,10 @@ export function createCliRunner(
     let exe: string;
     let spawnArgs: string[];
     switch (cmd.runner) {
+      case "mc":
+        exe = resolveRepoScript(MC);
+        spawnArgs = [cmd.target, ...spec.argvTokens];
+        break;
       case "bun-script":
       case "package-script":
         exe = bunBin;

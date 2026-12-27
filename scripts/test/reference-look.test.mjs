@@ -1,12 +1,7 @@
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
-import { mediaPython } from "../media/home.mjs";
 import { compareLooks, lookLines } from "../review/look.mjs";
 
-const mediaDir = fileURLToPath(new URL("../media/", import.meta.url));
 const BIN = 0.5;
 const quiet = {
   frames: 15,
@@ -29,65 +24,14 @@ const during = (from, to, over) => (t) => (t >= from - 1e-9 && t < to - 1e-9 ? o
 const look = (ref, ours, scale = 1) => ({ bin: BIN, scale, ref, ours });
 const oneShot = [{ from: 0, to: 4 }];
 
-test.skipIf(!existsSync(mediaPython("camera")))(
-  "shot_look tracks camera pan behind a fixed caption and isolates moving subject direction",
-  () => {
-    const run = spawnSync(
-      mediaPython("camera"),
-      [
-        "-B",
-        "-c",
-        `
-from collections import deque
-import json, cv2, numpy as np
-from shot_look import STILL_FRAMES, fresh, motion, summary
-
-cv2.setNumThreads(1)
-rng = np.random.default_rng(41)
-plate = cv2.GaussianBlur(rng.integers(0, 256, (202, 600), dtype=np.uint8), (0, 0), 4)
-recent = deque(maxlen=STILL_FRAMES)
-acc = fresh(0)
-for i in range(30):
-    img = plate[:, 3*i:3*i + 360].copy()
-    cv2.putText(img, 'A caption stays here', (8, 184), cv2.FONT_HERSHEY_SIMPLEX, 1.2, 245, 3, cv2.LINE_AA)
-    recent.append(img)
-    acc['frames'] += 1
-    if i: motion(prev, img, recent, acc)
-    prev = img
-
-rng2 = np.random.default_rng(7)
-bg = rng2.integers(117, 134, (202, 360), dtype=np.uint8)
-subj = rng2.integers(30, 220, (68, 68), dtype=np.uint8)
-def measure(start, step):
-    rec = deque(maxlen=STILL_FRAMES)
-    bins = [fresh(i / 2) for i in range(6)]
-    for i in range(45):
-        im = bg.copy()
-        x = start + i * step
-        im[54:122, x:x + 68] = subj
-        b = bins[i * 2 // 15]
-        b["frames"] += 1
-        rec.append(im)
-        if i: motion(p, im, rec, b)
-        p = im
-    return [summary(b) for b in bins]
-
-print(json.dumps({"pan": summary(acc), "ref": measure(30, 3), "ours": measure(230, -3)}))
-`,
-      ],
-      { cwd: mediaDir, encoding: "utf8", timeout: 120000 },
-    );
-    expect(run.status, run.stderr || run.error?.message).toBe(0);
-    const out = JSON.parse(run.stdout);
-    expect(out.pan.camera?.dx).toBeCloseTo(-87 / 360, 1);
-    const [shot] = compareLooks([{ from: 0, to: 3 }], look(out.ref, out.ours));
-    expect(shot.findings.filter((f) => f.kind === "CAMERA")).toEqual([]);
-    expect(shot.findings.map((f) => f.say)).toContainEqual(
-      expect.stringMatching(/reference goes right .* in ours left .*: mirrored/),
-    );
-  },
-  150000,
-);
+test("compareLooks names a subject that crosses the other way", () => {
+  const crossing = (dx) => video(3, () => ({ subject: { dx, dy: 0, share: 0.05 } }));
+  const [shot] = compareLooks([{ from: 0, to: 3 }], look(crossing(0.12), crossing(-0.12)));
+  expect(shot.findings.filter((f) => f.kind === "CAMERA")).toEqual([]);
+  expect(shot.findings.map((f) => f.say)).toContainEqual(
+    expect.stringMatching(/reference goes right .* in ours left .*: mirrored/),
+  );
+});
 
 test("compareLooks reports camera pan/roll/push reversals and ignores sub-threshold drift, cuts, and null gaps", () => {
   const [roll] = compareLooks(

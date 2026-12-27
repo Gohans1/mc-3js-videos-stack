@@ -1,0 +1,52 @@
+/// The help of `mc assets:semantic`.
+namespace assets_semantic
+
+const HELP: str = """
+    Incremental local Gemini Embedding 2 search (Google direct or OpenRouter; evaluate relevance before bulk use).
+      bun run assets:semantic plan                         counts and sample keys; no requests or vector writes
+      bun run assets:semantic build                        same preview; only --yes enables embedding
+      bun run assets:semantic build --yes --key '<key>'     selected asset, saved after every completed chunk
+      bun run assets:semantic status                       catalog coverage, failures and daily budget
+      bun run assets:semantic eval cases.json [--out report.json]  cached-only lexical/semantic/hybrid metrics
+      bun run assets:semantic query "sad farewell"          cached query only; --yes permits one external query
+      bun run assets:semantic remove '<key>'                hide from search; keep cached vectors for re-adding
+      bun run assets:semantic remove '<key>' --purge        also permanently delete that asset's cached vectors
+      bun run assets:semantic backup snapshot.sqlite       consistent SQLite copy; refuses an existing destination
+      bun run assets:semantic redo '<key>' [--part 0]        clear selected completed work; next build retries it
+    Options:
+      --db PATH              MC_SEMANTIC_DB or repo .studio/asset-search.sqlite; one index shared by search/build
+      --manifest JSON        plan/build/status: MC_SEMANTIC_MANIFEST or local [{key,title,text,media?:{kind,file}}]
+      --kind KIND            plan/build/status/eval: prop; indexes 3D prop names and descriptions
+      --key KEY              plan/build: exact key printed by plan/query; omitted means the current catalog
+      --dimensions N         768 (default), 1536 or 3072; each space needs a separate database
+      --provider NAME        gemini (default), auto (Gemini alias), or explicitly openrouter; no provider fallback
+      --rpm N                build: maximum requests/minute, default 60; use your project quota
+      --tpm N                build: estimated input tokens/minute, default 24000, including media
+      --max-requests N       build: default 10, at most 100000 attempts per invocation
+      --max-seconds N        build: default 60, at most 3600; each subprocess/request also has a timeout
+      --retries N            build: default 2, range 0–5; only transient 429/503, respecting retry hints and all limits
+      --purge                remove only: permanently forget that asset's cached vectors
+      --out PATH             eval only: save a new JSON report without overwriting an existing file
+      --yes                  build/query only: allow external requests; project billing/quota determine cost
+    Names/descriptions join media in one vector. Filter metadata stays separate; no paid caption generation.
+    Audio: <=30 s per MP3 chunk, retaining source timestamps; video: <=30 s, 1 fps, no audio track; images: PNG within 768 px.
+    FBX/GLB/presets use text unless a manifest supplies a rendered preview. Only the catalog is included, not all raw vault files.
+    Rerun build after changing assets/metadata: unchanged inputs reuse vectors; append/update never removes absent entries.
+    Failed/interrupted builds keep completed chunks. An interrupted request can be charged and need retry.
+    Every external attempt reserves the shared daily budget first, including failures/retries and new query embeddings.
+    MC_SEMANTIC_DAILY_LIMIT is a local cap (default 1000), not proof of your provider quota; reset is midnight America/Los_Angeles.
+    MC_SEMANTIC_QUOTA_DB or the configured index's .requests.sqlite ledger persists across --db overrides; keep it for the same project.
+    Environment paths start at the repo root; CLI path flags start at cwd. Film commands inherit root dotenv defaults; caller environment wins.
+    Cached queries and previews consume no allowance. Status counts current catalog coverage; media byte hashes are checked by build.
+    Eval cases: {labelMethod,cases:[{id,query,language,relevant:[exactAssetKey],kind?,source?,group?}]}.
+    Eval never sends requests: prepare uncached queries with query --yes, then rerun eval; a partial report exits 1 and still saves results.
+    Use scripts/evals/semantic/known-item.json (400 distinct targets) and scenes-pilot.json (28 bilingual diagnostic queries).
+    Known-item labels come from catalog metadata; they do not establish blind scene relevance. More independent judged scene cases are needed for that claim.
+    Run one builder per database. Use backup to move progress outside a disposable worktree; never copy only an open WAL database file.
+    remove keeps old vectors; re-adding identical inputs reuses them. Remove the source catalog/manifest row as well to exclude it from future builds.
+    --purge explicitly deletes that asset's retained cache; it never refunds request usage.
+    No requests without --yes; no index build is needed for ordinary find. Hybrid: bun run find --semantic "<scene>" (--yes on a new query).
+    Google free-tier content may improve Google's products. Send only assets whose rights permit that; keep restricted/unknown sources out of unpaid cloud uploads.
+    Daily quotas/local budget stop immediately. Other 429s may be capacity failures; bounded retries never switch provider or account.
+    Keys belong in environment variables or ignored .env.local, never manifests. SFX/music relevance needs evaluation; listen/view before choosing an asset.
+    """

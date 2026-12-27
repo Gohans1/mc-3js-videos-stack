@@ -1,0 +1,156 @@
+/// `--jev`: which entries Jev is asked about, and how sure its answer is.
+namespace find
+
+/// Without a kind Jev votes over this many word hits; it checks this many winners.
+const POOL: u64 = 250
+const CHECKED: u64 = 12
+
+/// Whether Jev should not see the entry: curves of a transition or an anim, unless asked for.
+priv fn is_timing(s: Scope, x: entries.Entry) -> bool {
+    if x.kind != "transition-ease" && x.kind != "anim-curve" { return false }
+    for name in s.kinds {
+        let own = entries.lower(name.replace("/", "-"))
+        if own.starts_with(x.kind) || (name.contains("/") && x.kind.starts_with(own)) { return false }
+    }
+    true
+}
+
+/// What Jev reads: one entry per sound and description.
+priv fn jev_pool(s: Scope, f: entries.Found) -> Vec<entries.Entry> {
+    let some = if s.kinds.is_empty() { f.hits.clone() } else { [x.clone() for x in s.candidates if !is_timing(s, x)] }
+    let groups: Map<str, Vec<entries.Entry>> = Map.new()
+    for i in 0..some.len() {
+        let key = if some[i].sound_key() is .Some(sound) { "$sound\n${described(some[i])}" } else { "$i" }
+        groups.push_entry(key, some[i].clone())
+    }
+    let out = [entries.fold(takes)[0].clone() for takes in groups.values()]
+    if s.kinds.is_empty() && out.len() > POOL { [out[i].clone() for i in 0..POOL] } else { out }
+}
+
+/// One vote per sound family: the first take that is what was asked for, else the one that fits best.
+priv fn by_family(votes: Vec<Vote>) -> Vec<Vote> {
+    let groups: Map<str, Vec<u64>> = Map.new()
+    for i in 0..votes.len() { groups.push_entry(votes[i].x.sound_key() ?? "$i", i) }
+    let out: Vec<Vote> = []
+    for members in groups.values() {
+        let best = members[0]
+        for i in members {
+            if (votes[best].fit ?? -1.0) >= FIT_YES { break }
+            if (votes[i].fit ?? -1.0) > (votes[best].fit ?? -1.0) { best = i }
+        }
+        out.push(votes[best].clone())
+    }
+    out.sort_by { (a: Vote, b: Vote) -> std.Ordering => falling(a.share, b.share) }
+    out
+}
+
+priv fn two(x: f64) -> str { std.text.fmt_f64_fixed(x, 2) }
+
+/// How sure Jev is of the first entry, and what to do about it. `was` is the vote's own favourite
+/// when a better fit took its place.
+priv fn verdict(first: Vote, best: Option<Vote>, was: Option<Vote>) -> str {
+    let id = first.x.id.clone()
+    if best is .Some(top) {
+        let fit = top.fit ?? 0.0
+        if fit < FIT_NO { return "NOT IN THE VAULT: Jev says none of these is what you asked for (best fit ${two(fit)}). Do not use one as if it were. Ask once more in other words (what it is, or the feeling it should give), or make it:" }
+        if fit < FIT_YES { return "UNSURE: Jev half-believes the best (fit ${two(fit)}): read it with --show ${top.x.id}, use it only if it really is what the moment needs; else make it:" }
+        let above = if was is .Some(own) { ", moved above the vote's favourite ${own.x.id}, which Jev doubts is what you asked for (fit ${two(own.fit ?? 0.0)})" } else { "" }
+        return "FOUND: $id (fit ${two(first.fit ?? fit)})$above. --show $id gives its settings and the line to paste."
+    }
+    let percent = percent_of(first)
+    if percent < 20 { return "probably not in the vault (the best has only $percent% of the vote). Make it:" }
+    if percent < 50 { return "unsure (the best has $percent% of the vote): several fit about equally, or none does. Compare the top few with --show; if none fits, make it:" }
+    "Jev prefers the first ($percent% of the vote). A vote always picks something, so check it with --show; if none fits, make it:"
+}
+
+priv fn percent_of(v: Vote) -> u64 { (v.share * 100.0 + 0.5).floor().to_u64() }
+
+/// The place of the best fit among the first `count`; `None` when none was checked.
+priv fn best_fit(votes: Vec<Vote>, count: u64) -> Option<u64> {
+    let best: Option<u64> = .None
+    let high = -1.0
+    for i in 0..count {
+        if votes[i].fit is .Some(fit) { if fit > high { best = .Some(i); high = fit } }
+    }
+    best
+}
+
+/// Puts what Jev chose into the answer.
+priv fn take_votes(mut h: Hunt, d: Desk, s: Scope, votes: Vec<Vote>, asked_of: u64) needs { std.sys.Fs } {
+    let voted = by_family(votes)
+    let count = std.num.min(voted.len(), s.n)
+    let best_at = best_fit(voted, count)
+    let was: Option<Vote> = .None
+    if best_at is .Some(at) {
+        if (voted[at].fit ?? 0.0) >= FIT_YES && (voted[0].fit ?? 1.0) < FIT_YES {
+            was = .Some(voted[0].clone())
+            let reordered: Vec<Vote> = [voted[at].clone()]
+            for i in 0..voted.len() { if i != at { reordered.push(voted[i].clone()) } }
+            voted = reordered
+            best_at = .Some(0)
+        }
+    }
+    let best: Option<Vote> = if best_at is .Some(at) { .Some(voted[at].clone()) } else { .None }
+    let fit = if best is .Some(top) { top.fit } else { Option<f64>.None }
+    h.rejected = (fit ?? 1.0) < FIT_NO
+    let kept: Vec<u64> = []
+    for i in 0..count {
+        let fits = if voted[i].fit is .Some(own) { own >= FIT_NO } else { !h.rejected }
+        if i == 0 || best_at == Option.Some(i) || fits { kept.push(i) }
+    }
+    let told = "Jev voted among $asked_of ${if s.kinds.is_empty() { "word matches (add --kind to vote over a whole kind)" } else { "entries" }}; first column = its share of the vote"
+    if best.is_some() { told.push(", then \"fits\" = its own yes/no that the entry is what you asked for (0-1)") }
+    if votes.len() < std.num.min(s.n, asked_of) { told.push("; the other ${asked_of - votes.len()} got none") }
+    if count > kept.len() { told.push("; ${count - kept.len()} it says are not it are left out") }
+    if kept.any({ i => voted[i].fit.is_none() }) { told.push("; rows without fits are unchecked") }
+    h.out.push("$told.")
+    h.judged = true
+    for i in kept {
+        let lead = if voted[i].fit is .Some(own) { "${two(voted[i].share)}  fits ${two(own)}  " } else { "${two(voted[i].share)}  " }
+        h.shown.push((lead, voted[i].x.clone()))
+    }
+    let unsure = if fit is .Some(own) { own < FIT_YES } else { percent_of(voted[0]) < 50 }
+    if unsure && s.kinds.len() == 1 && (s.kind_names()[0] == "sfx" || s.kind_names()[0] == "mc") {
+        h.next.push("also try --kind sound: sfx and Minecraft together (a door creak may be a Minecraft block sound)")
+    }
+    h.next.push(verdict(voted[0], best, was))
+    if (fit ?? 0.0) < FIT_YES { for way in ways(d, s) { h.next.push("  $way") } }
+}
+
+/// Asks Jev; without an answer the word hits are shown and the reason is said.
+pub fn ask_judge(mut h: Hunt, d: Desk, s: Scope) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
+    let pool = jev_pool(s, h.f)
+    if pool.is_empty() {
+        h.next.push(if s.kinds.is_empty() { "--jev without --kind only reorders word matches, and none matched: add --kind <kind>." } else {
+            "nothing left in --kind ${quoted(s.kind_list())} after hiding timing curves; name --kind transition/ease or --kind anim-curve, or drop --jev."
+        })
+        return
+    }
+    let no_words = h.f.matches.is_empty()
+    match try judge(d, s.query, pool, std.num.min(s.n, CHECKED)) {
+        .Ok(votes) => {
+            if votes.is_empty() {
+                h.next.push(if no_words { "Jev found no entry that fits, and no word matches either." } else { "Jev found no entry that fits; word matches below." })
+            } else { take_votes(mut h, d, s, votes, pool.len()) }
+        },
+        .Err(Silent { why }) => {
+            let tail = if no_words { "No word matches either." } else { "Word matches below." }
+            h.next.push(if why.starts_with("Jev:") { "$why. $tail" } else { "Jev did not run: $why. $tail" })
+        },
+    }
+}
+
+priv fn sample(move id: str, move family: str, share: f64, fit: f64) -> Vote { Vote { x: entries.Entry { kind: "sfx", id, family }, share, fit: .Some(fit) } }
+
+test "a family's vote is the take that fits" {
+    let some = by_family([sample("a", "slam", 0.5, 0.2), sample("door", "", 0.3, 0.1), sample("b", "slam", 0.2, 0.9)])
+    assert [vote.x.id.clone() for vote in some] == ["door", "b"]
+    assert best_fit(some, 2) == Option.Some(1)
+}
+
+test "Jev's own doubt is said plainly" {
+    let good = sample("a", "", 0.2, 0.9)
+    assert verdict(good, .Some(good.clone()), .Some(sample("b", "", 0.6, 0.4))).starts_with("FOUND: a (fit 0.90), moved above the vote's favourite b")
+    let poor = sample("a", "", 0.8, 0.1)
+    assert verdict(poor, .Some(poor.clone()), .None).starts_with("NOT IN THE VAULT")
+}

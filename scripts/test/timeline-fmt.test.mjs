@@ -6,12 +6,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { openEditProtection } from "../../packages/live-studio/src/edit-protection.mjs";
-import { dump } from "../timeline_fmt.ts";
 
 const REPO = resolve(import.meta.dir, "../..");
-const FMT = join(REPO, "scripts/timeline_fmt.ts");
-const FMT_PY = join(REPO, "scripts/timeline_fmt.py");
-const runFmt = (args, cwd) => spawnSync("bun", [FMT, ...args], { cwd, encoding: "utf8", timeout: 30_000 });
+const runFmt = (args, cwd) => spawnSync(join(REPO, "dist/bin/timeline.exe"), args, { cwd, encoding: "utf8", timeout: 30_000 });
 const withFilm = (fn) => {
   const dir = mkdtempSync(join(tmpdir(), "timeline-fmt-"));
   try {
@@ -24,6 +21,9 @@ const withFilm = (fn) => {
 
 const MESSY_CAST = '[\n  {\n    "t": 0,\n    "at": [ 1,   2, 3 ]\n  }\n]';
 const MESSY_PROPS = '{\n  "crate":   [\n    { "t": 0,  "at": [0, 0, 0] }\n  ]\n}';
+const CAST_LAID_OUT = '[{"t": 0, "at": [1, 2, 3]}]\n';
+const PROPS_LAID_OUT = '{"crate": [{"t": 0, "at": [0, 0, 0]}]}\n';
+const CAM_LAID_OUT = '[{"t": 0, "p": [0, 2, 5], "l": [0, 1, 0]}]\n';
 const MESSY_CAM = '[\n  {\n    "t": 0,\n    "p": [ 0, 2, 5 ],\n    "l": [ 0, 1, 0 ]\n  }\n]';
 
 test("selective formatting and Studio-protection guards work and fail-closed on corrupt collab state", () => {
@@ -38,7 +38,7 @@ test("selective formatting and Studio-protection guards work and fail-closed on 
     writeFileSync(castFile, MESSY_CAST);
 
     expect(runFmt(["cast"], dir).status).toBe(0);
-    expect(readFileSync(castFile, "utf8")).toBe(`${dump(JSON.parse(MESSY_CAST))}\n`);
+    expect(readFileSync(castFile, "utf8")).toBe(CAST_LAID_OUT);
     expect(readFileSync(propsFile, "utf8")).toBe(MESSY_PROPS);
     writeFileSync(castFile, MESSY_CAST);
 
@@ -56,12 +56,12 @@ test("selective formatting and Studio-protection guards work and fail-closed on 
     expect(zero.stdout).toContain("skipped (Studio-protected): cam.json");
     expect(zero.stdout).toContain("skipped (Studio-protected): shots.json");
     expect(readFileSync(camFile, "utf8")).toBe(MESSY_CAM);
-    expect(readFileSync(propsFile, "utf8")).toBe(`${dump(JSON.parse(MESSY_PROPS))}\n`);
+    expect(readFileSync(propsFile, "utf8")).toBe(PROPS_LAID_OUT);
 
     const explicit = runFmt(["cam"], dir);
     expect(explicit.status, explicit.stderr).toBe(0);
     expect(explicit.stderr).toMatch(/warning:.*cam\.json.*Studio-protected/i);
-    expect(readFileSync(camFile, "utf8")).toBe(`${dump(JSON.parse(MESSY_CAM))}\n`);
+    expect(readFileSync(camFile, "utf8")).toBe(CAM_LAID_OUT);
   });
 });
 
@@ -100,20 +100,15 @@ test("rejects traversal, internal paths, symlink/junction escapes, and malformed
         rmSync(dir2, { recursive: true, force: true });
       }
 
-      for (const [exe, script] of [
-        ["bun", FMT],
-        ["python", FMT_PY],
-      ]) {
-        const d3 = mkdtempSync(join(tmpdir(), "timeline-atomic-"));
-        mkdirSync(join(d3, "src/timeline"), { recursive: true });
-        writeFileSync(join(d3, "src/timeline/a.json"), "[ 1,  2 ]");
-        writeFileSync(join(d3, "src/timeline/z.json"), "{broken");
-        const r = spawnSync(exe, [script], { cwd: d3, encoding: "utf8" });
-        expect(r.status).not.toBe(0);
-        expect(readFileSync(join(d3, "src/timeline/a.json"), "utf8")).toBe("[ 1,  2 ]");
-        expect(r.stderr).toContain("z.json");
-        rmSync(d3, { recursive: true, force: true });
-      }
+      const d3 = mkdtempSync(join(tmpdir(), "timeline-atomic-"));
+      mkdirSync(join(d3, "src/timeline"), { recursive: true });
+      writeFileSync(join(d3, "src/timeline/a.json"), "[ 1,  2 ]");
+      writeFileSync(join(d3, "src/timeline/z.json"), "{broken");
+      const r = runFmt([], d3);
+      expect(r.status).not.toBe(0);
+      expect(readFileSync(join(d3, "src/timeline/a.json"), "utf8")).toBe("[ 1,  2 ]");
+      expect(r.stderr).toContain("z.json");
+      rmSync(d3, { recursive: true, force: true });
     } finally {
       rmSync(outer, { recursive: true, force: true });
     }

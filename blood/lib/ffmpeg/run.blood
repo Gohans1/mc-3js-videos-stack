@@ -1,0 +1,93 @@
+/// Starting a media tool.
+namespace ffmpeg
+
+/// Short of memory, Windows can fail to create the process behind a scoop shim. The shim says so and exits, and the
+/// same start a moment later works.
+const SHIM_FAILED: str = "Shim: Could not create process"
+const SECOND: u64 = 1000000000
+/// Two hours of stereo floats at 48 kHz; `std.sys` alone stops at 128 MB.
+const MOST_BYTES: u64 = 4294967296
+
+pub enum Ending {
+    /// The low byte of the exit code; Windows codes above 255 lose the rest in `std.sys`.
+    Exit { code: u8 }
+    Late { seconds: u64 }
+    NotStarted { kind: std.sys.IoKind }
+}
+
+/// A tool that did not start, took too long or ended with another code than 0.
+pub struct Failed { program: str, args: Vec<str>, how: Ending, said: str }
+
+pub struct Done { out: Vec<u8>, said: str }
+
+/// What Python's `subprocess` errors print: `Command '['ffmpeg', ..]' returned non-zero exit status 1.`
+pub fn Failed.text(f: Failed) -> str {
+    let words: Vec<str> = [f.program.clone()]
+    words.append_cloned(f.args)
+    match f.how {
+        .Exit(code) => "Command '${py.list(words)}' returned non-zero exit status $code.",
+        .Late(seconds) => "Command '${py.list(words)}' timed out after $seconds seconds",
+        .NotStarted(kind) => if kind is .NotFound { "[WinError 2] The system cannot find the file specified" } else { "cannot run ${f.program}: ${kind.message()}" },
+    }
+}
+
+/// The last line the tool wrote, or `fallback` when it wrote none.
+pub fn Failed.last_line(f: Failed, fallback: str) -> str {
+    let lines = [l.clone() for l in f.said.trim().lines()]
+    if lines.is_empty() || f.said.trim().is_empty() { fallback.clone() } else { lines[lines.len() - 1].clone() }
+}
+
+priv fn once(cmd: std.sys.Command, input: Option<[u8]>) -> std.sys.BytesOutput needs { std.sys.Process } fails { std.sys.IoError } {
+    let .Some(bytes) = input else { return std.sys.run_bytes(cmd, MOST_BYTES)? }
+    // Only for a tool that writes a file: its own output is read after all input is written.
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Capture, own_group: false, reset_sigpipe: false })?
+    // A tool that ends early closes its input; its exit code says why.
+    child.write_all(bytes) ?? ()
+    child.close_stdin()
+    let done = child.close()?
+    std.sys.BytesOutput { status: done.status, stdout: std.bytes.of_str(done.stdout), stderr: std.bytes.of_str(done.stderr) }
+}
+
+priv fn start(program: str, args: Vec<str>, seconds: u64, input: Option<[u8]>) -> Done needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    let cmd = std.sys.command(program)
+    cmd.args = args.clone()
+    cmd.timeout_ns = seconds * SECOND
+    let attempt: u64 = 0
+    loop {
+        attempt += 1
+        let done = try { once(cmd, input)? } catch {
+            std.sys.IoError { kind, .. } => {
+                let how = if kind is .TimedOut { Ending.Late { seconds } } else { Ending.NotStarted { kind } }
+                fail Failed { program: program.clone(), args: args.clone(), how, said: "" }
+            },
+        }
+        let said = std.text.from_utf8_lossy(done.stderr)
+        if done.timed_out { fail Failed { program: program.clone(), args: args.clone(), how: .Late { seconds }, said } }
+        if done.status is .Code { code: 0 } { return Done { out: done.stdout, said } }
+        if attempt == 1 && said.contains(SHIM_FAILED) { std.sys.Clock.sleep(std.time.millis(1000)); continue }
+        let code = match done.status { .Code(code) => code, .Signal(number) => 128 | number, .Unknown => 1 }
+        fail Failed { program: program.clone(), args: args.clone(), how: .Exit { code }, said }
+    }
+}
+
+/// Runs a tool to its end and answers its output bytes and what it said on stderr.
+pub fn run(program: str, args: Vec<str>, seconds: u64) -> Done needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    start(program, args, seconds, .None)?
+}
+
+/// `run` with `input` on the tool's standard input. For a tool that writes a file, not to its own output.
+pub fn feed(program: str, args: Vec<str>, input: [u8], seconds: u64) -> Done needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    start(program, args, seconds, .Some(input))?
+}
+
+/// `run` for a tool whose complaints the user should see: they go to stderr, whether it fails or not.
+pub fn run_shown(program: str, args: Vec<str>, seconds: u64) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Failed } {
+    try {
+        std.sys.Stdio.write_err_bytes(run(program, args, seconds)?.said) ?? ()
+    } catch {
+        Failed { program: name, args: words, how, said } => {
+            std.sys.Stdio.write_err_bytes(said) ?? ()
+            fail Failed { program: name, args: words, how, said: "" }
+        },
+    }
+}

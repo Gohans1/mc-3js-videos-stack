@@ -1,0 +1,101 @@
+/// A point followed from one frame to another (Lucas and Kanade): from the smallest picture to the largest, a 21x21 patch is
+/// moved until it looks the same.
+namespace tracking
+
+const RADIUS: u64 = 10
+const SIDE: u64 = 21
+const PATCH: u64 = 441
+/// The patch with one pixel around it, for its gradients.
+const TILE: u64 = 23
+const MOST_STEPS: u64 = 20
+
+@derive(Copy)
+priv struct Texel { grey: f32, gx: f32, gy: f32 }
+
+/// The shares of the four pixels around a place between them.
+@derive(Copy)
+priv struct Shares { a: f32, b: f32, c: f32, d: f32 }
+
+priv fn shares(p: Point) -> Shares {
+    let (x, y) = ((p.x - p.x.floor()).to_f32(), (p.y - p.y.floor()).to_f32())
+    Shares { a: (1.0 - x) * (1.0 - y), b: x * (1.0 - y), c: (1.0 - x) * y, d: x * y }
+}
+
+@inline
+priv fn sample(src: [u8], w: u64, i: u64, s: Shares) -> f32 {
+    src[i].to_f32() * s.a + src[i + 1].to_f32() * s.b + src[i + w].to_f32() * s.c + src[i + w + 1].to_f32() * s.d
+}
+
+priv fn is_inside(l: Level, p: Point, radius: u64) -> bool {
+    let r = radius.to_f64()
+    p.x >= r && p.y >= r && p.x < l.width.to_f64() - r - 1.0 && p.y < l.height.to_f64() - r - 1.0
+}
+
+/// Where the patch around `p` of `from` lies in `to`, both of one size, looking from `guess`.
+priv fn found_in(from: Level, to: Level, p: Point, guess: Point) -> Option<Point> {
+    let w = from.width
+    if !is_inside(from, p, RADIUS + 1) { return .None }
+    let (src, dst) = (from.pixels.view_of(), to.pixels.view_of())
+    let tile: [f32; 529] = [0.0; 529]
+    let start = (p.y.to_u64() - RADIUS - 1) * w + p.x.to_u64() - RADIUS - 1
+    let at = shares(p)
+    for y in 0..TILE { for x in 0..TILE { tile[y * TILE + x] = sample(src, w, start + y * w + x, at) } }
+    let patch: [Texel; 441] = [Texel { grey: 0.0, gx: 0.0, gy: 0.0 }; 441]
+    let (xx, xy, yy): (f32, f32, f32) = (0.0, 0.0, 0.0)
+    let (sum, squares): (f32, f32) = (0.0, 0.0)
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let i = (y + 1) * TILE + x + 1
+            let t = Texel { grey: tile[i], gx: (tile[i + 1] - tile[i - 1]) * 0.5, gy: (tile[i + TILE] - tile[i - TILE]) * 0.5 }
+            patch[y * SIDE + x] = t
+            xx += t.gx * t.gx
+            xy += t.gx * t.gy
+            yy += t.gy * t.gy
+            sum += t.grey
+            squares += t.grey * t.grey
+        }
+    }
+    let (det, trace) = (xx * yy - xy * xy, xx + yy)
+    // A flat patch, or one straight edge, does not say where it went.
+    if det <= 60.0 * trace || det <= 0.0001 * trace * trace { return .None }
+    let count = PATCH.to_f32()
+    let q = guess
+    for step in 0..MOST_STEPS {
+        if !is_inside(to, q, RADIUS) { return .None }
+        let origin = (q.y.to_u64() - RADIUS) * w + q.x.to_u64() - RADIUS
+        let there = shares(q)
+        let (bx, by, off): (f32, f32, f32) = (0.0, 0.0, 0.0)
+        for y in 0..SIDE {
+            for x in 0..SIDE {
+                let t = patch[y * SIDE + x]
+                let r = t.grey - sample(dst, w, origin + y * w + x, there)
+                bx += r * t.gx
+                by += r * t.gy
+                off += r * r
+            }
+        }
+        let (dx, dy) = ((yy * bx - xy * by) / det, (xx * by - xy * bx) / det)
+        q = Point { x: q.x + dx.to_f64(), y: q.y + dy.to_f64() }
+        let moved = dx * dx + dy * dy
+        if moved >= 0.000004 && step + 1 < MOST_STEPS { continue }
+        // What settled on something else differs from the patch by more than most of the patch's own contrast.
+        if moved > 0.04 || off > 0.6 * (squares - sum * sum / count) + count * 16.0 || !is_inside(to, q, RADIUS) { return .None }
+        return .Some(q)
+    }
+    .None
+}
+
+/// Where the point `p` of `a` lies in `b`, or `None` when it is lost.
+pub fn follow(a: Frame, b: Frame, p: Point) -> Option<Point> requires a.width == b.width && a.height == b.height {
+    let margin = MARGIN.to_f64()
+    let from = Point { x: p.x + margin, y: p.y + margin }
+    let q = from
+    for n in 0..SIZES {
+        let size = SIZES - 1 - n
+        let scale = (1u64 << size).to_f64()
+        let at = found_in(a.levels[size], b.levels[size], Point { x: from.x / scale, y: from.y / scale }, Point { x: q.x / scale, y: q.y / scale })
+        // A small picture may lack contrast there or space around it: the next size starts from the same guess.
+        if at is .Some(found) { q = Point { x: found.x * scale, y: found.y * scale } } else if size == 0 { return .None }
+    }
+    .Some(Point { x: q.x - margin, y: q.y - margin })
+}

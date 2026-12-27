@@ -1,0 +1,120 @@
+/// What a sound file's own header says. The rules are those of `wavInfo` and `oggInfo` in
+/// `packages/live-studio/src/sound.mjs`: which files count as readable is part of what commands print.
+namespace wav
+
+@derive(Copy)
+pub struct Info {
+    /// 1 is whole numbers, 3 is floats.
+    tag: u16
+    channels: u16
+    rate: u32
+    bits: u16
+    seconds: f64
+}
+
+@derive(Copy)
+priv struct Span { at: u64, len: u64 }
+
+@derive(Copy)
+priv struct Layout { tag: u16, channels: u16, rate: u32, bits: u16, data: Span }
+
+/// The rest of the GUID that says which sample type `0xfffe` stands for.
+const SUBFORMAT: [u8; 14] = [0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113]
+
+priv fn u16_at(b: [u8], at: u64) -> u16 { b[at].to_u16() | (b[at + 1].to_u16() << 8u16) }
+
+priv fn u32_at(b: [u8], at: u64) -> u32 { u16_at(b, at).to_u32() | (u16_at(b, at + 2).to_u32() << 16u32) }
+
+/// Up to `len` bytes from `at`.
+priv fn bytes_at(fd: std.os.Fd, at: u64, len: u64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out = std.bytes.Bytes.new()
+    while out.len() < len {
+        let got = std.sys.Fs.read_at(fd, at + out.len(), len - out.len(), mut out)?
+        if got == 0 { break }
+    }
+    out.into_vec()
+}
+
+priv fn is_at(b: [u8], at: u64, word: str) -> bool { at + word.len() <= b.len() && std.bytes.eq(b[at..at + word.len()], word) }
+
+/// Where the format and the samples are; `None` when this is no WAV these commands read.
+priv fn layout(fd: std.os.Fd) -> Option<Layout> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let size = std.sys.Fs.size(fd)?
+    if size < 44 { return .None }
+    let head = bytes_at(fd, 0, 12)?
+    if !is_at(head, 0, "RIFF") || !is_at(head, 8, "WAVE") { return .None }
+    let format: Option<Span> = .None
+    let data: Option<Span> = .None
+    let at: u64 = 12
+    while at + 8 <= size {
+        let h = bytes_at(fd, at, 8)?
+        if h.len() < 8 { break }
+        let len = u32_at(h, 4).to_u64()
+        let there = size - at - 8
+        let span = Span { at: at + 8, len: std.num.min(len, there) }
+        if is_at(h, 0, "fmt ") { format = .Some(span) }
+        if is_at(h, 0, "data") { data = .Some(span) }
+        if len > there { break }
+        at += 8 + len + len % 2
+    }
+    let .Some(f) = format else { return .None }
+    let .Some(samples) = data else { return .None }
+    if f.len < 16 { return .None }
+    let b = bytes_at(fd, f.at, std.num.min(f.len, 40))?
+    if b.len() < 16 { return .None }
+    let tag = u16_at(b, 0)
+    if tag == 0xfffe && b.len() == 40 && u16_at(b, 16) >= 22 && std.bytes.eq(b[26..40], SUBFORMAT) { tag = u16_at(b, 24) }
+    let l = Layout { tag, channels: u16_at(b, 2), rate: u32_at(b, 4), bits: u16_at(b, 14), data: samples }
+    let known = l.bits == 8 || l.bits == 16 || l.bits == 24 || l.bits == 32
+    if l.channels < 1 || l.channels > 32 || l.rate < 100 || l.rate > 384000 || !known { return .None }
+    .Some(l)
+}
+
+/// The header of a WAV with whole-number samples or 32-bit floats.
+pub fn info(path: str) -> Option<Info> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let .Some(l) = layout(fd)? else { return .None }
+    if l.tag != 1 && !(l.tag == 3 && l.bits == 32) { return .None }
+    let frames = l.data.len / (l.channels.to_u64() * (l.bits / 8).to_u64())
+    .Some(Info { tag: l.tag, channels: l.channels, rate: l.rate, bits: l.bits, seconds: frames.to_f64() / l.rate.to_f64() })
+}
+
+/// The length of a Vorbis file, from the position its last page states.
+pub fn ogg_info(path: str) -> Option<Info> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let size = std.sys.Fs.size(fd)?
+    if size <= 44 { return .None }
+    let head = bytes_at(fd, 0, std.num.min(size, 512))?
+    if !is_at(head, 0, "OggS") { return .None }
+    let packet = 27 + head[26].to_u64()
+    if packet + 16 > head.len() || head[packet] != 1 || !is_at(head, packet + 1, "vorbis") { return .None }
+    let serial = u32_at(head, 14)
+    let channels = head[packet + 11].to_u16()
+    let rate = u32_at(head, packet + 12)
+    if rate == 0 || channels == 0 { return .None }
+    let tail_len = std.num.min(size, 65536)
+    let tail = bytes_at(fd, size - tail_len, tail_len)?
+    if tail.len() < 27 { return .None }
+    let i = tail.len() - 26
+    while i > 0 {
+        i -= 1
+        if tail[i] != 'O' || !is_at(tail, i, "OggS") || tail[i + 4] != 0 || (tail[i + 5] & 2) != 0 || u32_at(tail, i + 14) != serial { continue }
+        let position = u32_at(tail, i + 6).to_u64() | (u32_at(tail, i + 10).to_u64() << 32u64)
+        // The highest bit is a sign: a page where no packet ends says -1.
+        if position >> 63u64 == 0 { return .Some(Info { tag: 1, channels, rate, bits: 16, seconds: position.to_f64() / rate.to_f64() }) }
+    }
+    .None
+}
+
+test "a header gives rate, channels and length" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.write("/a.wav", sample(2, 48000, [0, 16384, -32768, 5]))?
+        let .Some(a) = info("/a.wav")? else { assert false; return }
+        assert a.channels == 2 && a.rate == 48000 && a.bits == 16 && a.tag == 1
+        assert a.seconds == 2.0 / 48000.0
+        std.sys.Fs.write("/b.wav", b"not a sound, and long enough to have had a header in it")?
+        assert info("/b.wav")? is .None
+    }
+}

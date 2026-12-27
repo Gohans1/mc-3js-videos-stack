@@ -1,0 +1,161 @@
+/// `.env` files as the original commands read them (`parseDotEnv` in `scripts/vault.mjs`).
+namespace vault
+
+/// A `\$` inside double quotes, until every name is replaced.
+const ESCAPED: str = "\u{e000}"
+
+@derive(Copy)
+priv enum Quote { None, Single, Double, Backtick }
+
+priv struct Entry { text: str, quote: Quote }
+
+priv fn is_word(c: u8, first: bool) -> bool {
+    std.text.is_ascii_alpha(c) || c == '_' || (!first && std.text.is_ascii_digit(c))
+}
+
+/// Where the name that starts at `from` ends.
+priv fn name_end(text: str, from: u64) -> u64 {
+    let at = from
+    while at < text.len() && is_word(text.byte(at), at == from) { at += 1 }
+    at
+}
+
+/// `NAME = value`, with or without `export`.
+priv fn assignment(line: str) -> Option<(str, str)> {
+    let rest = line.clone()
+    if rest.starts_with("export ") || rest.starts_with("export\t") { rest = rest[7..].trim() }
+    let end = name_end(rest, 0)
+    if end == 0 { return .None }
+    let after = rest[end..].trim()
+    if !after.starts_with("=") { return .None }
+    .Some((rest[..end].clone(), after[1..].trim()))
+}
+
+/// The text without ` # a comment` at its end.
+priv fn uncommented(raw: str) -> str {
+    if raw.starts_with("#") { return "" }
+    for i in 1..raw.len() {
+        if raw.byte(i) == '#' && std.text.is_ascii_space(raw.byte(i - 1)) { return raw[..i].trim() }
+    }
+    raw.clone()
+}
+
+/// Adds `body` up to the closing quote; whether there was one.
+priv fn quoted_line(body: str, quote: u8, mut out: str) -> bool {
+    let at: u64 = 0
+    while at < body.len() {
+        let c = body.byte(at)
+        if c == '\\' && quote == '"' && at + 1 < body.len() {
+            let next = body.byte(at + 1)
+            at += 1
+            let plain: str = match next { 'n' => "\n", 'r' => "\r", 't' => "\t", '"' => "\"", '\\' => "\\", '$' => ESCAPED.clone(), _ => "" }
+            if plain.is_empty() { out.push("\\"); if next < 128 { out.push_byte(next); at += 1 } } else { out.push(plain); at += 1 }
+            continue
+        }
+        if c == quote { return true }
+        let from = at
+        at += 1
+        while at < body.len() && !body.is_char_boundary(at) { at += 1 }
+        out.push(body[from..at])
+    }
+    false
+}
+
+priv fn entries(text: str) -> Map<str, Entry> {
+    let out: Map<str, Entry> = Map.new()
+    let lines = text.replace("\r\n", "\n").split("\n")
+    let i: u64 = 0
+    while i < lines.len() {
+        let line = lines[i].trim()
+        i += 1
+        if line.is_empty() || line.starts_with("#") { continue }
+        let .Some((name, raw)) = assignment(line) else { continue }
+        let first: u8 = if raw.is_empty() { 0 } else { raw.byte(0) }
+        let quote: Quote = match first { '\'' => .Single, '"' => .Double, '`' => .Backtick, _ => .None }
+        if quote is .None {
+            out.insert(name, Entry { text: uncommented(raw), quote: .None })
+            continue
+        }
+        let value = ""
+        let body = raw[1..].clone()
+        while !quoted_line(body, first, mut value) && i < lines.len() {
+            value.push("\n")
+            body = lines[i].clone()
+            i += 1
+        }
+        out.insert(name, Entry { text: value, quote })
+    }
+    out
+}
+
+/// What `name` stands for: the environment's own value first, else the file's, else nothing.
+priv fn value_of(name: str, all: Map<str, Entry>, own: Map<str, str>, open: Vec<str>) -> str {
+    if own.lookup_str(name) is .Some(set) { return set }
+    if open.contains(name) { return "" }
+    let .Some(entry) = all.get_view_str(name) else { return "" }
+    if entry.quote is .Single { return entry.text.clone() }
+    let inside = open.clone()
+    inside.push(name.clone())
+    expand(entry.text, !(entry.quote is .Double), all, own, inside)
+}
+
+/// Replaces `$NAME` and `${NAME}`; `\$` is a plain dollar where `escapes`.
+priv fn expand(text: str, escapes: bool, all: Map<str, Entry>, own: Map<str, str>, open: Vec<str>) -> str {
+    let out = ""
+    let at: u64 = 0
+    while at < text.len() {
+        let dollar = text.find_from("$$", at) ?? text.len()
+        if escapes && dollar > at && dollar < text.len() && text.byte(dollar - 1) == '\\' {
+            out.push(text[at..dollar - 1])
+            out.push("$$")
+            at = dollar + 1
+            continue
+        }
+        out.push(text[at..dollar])
+        if dollar == text.len() { break }
+        let braced = dollar + 1 < text.len() && text.byte(dollar + 1) == '{'
+        let from = if braced { dollar + 2 } else { dollar + 1 }
+        let end = name_end(text, from)
+        let whole = end > from && (!braced || (end < text.len() && text.byte(end) == '}'))
+        if !whole { out.push("$$"); at = dollar + 1; continue }
+        out.push(value_of(text[from..end].clone(), all, own, open))
+        at = if braced { end + 1 } else { end }
+    }
+    out.replace(ESCAPED, "$$")
+}
+
+/// The values `texts` set, the last file winning; `own` holds what the environment has already.
+pub fn parse_dotenv(texts: Vec<str>, own: Map<str, str>) -> Map<str, str> {
+    let all: Map<str, Entry> = Map.new()
+    for text in texts {
+        for pair in entries(text).into_entries() { all.insert(pair.0.clone(), pair.1.clone()) }
+    }
+    let out: Map<str, str> = Map.new()
+    for name in all.keys_view() { out.insert(name.clone(), value_of(name, all, own, [])) }
+    out
+}
+
+test "quotes, comments, export and names inside values" {
+    let own: Map<str, str> = Map.new()
+    own.insert("HOME_DIR", "/me")
+    let got = parse_dotenv(["""
+        # a comment
+        export A = plain # note
+        B="two\\nlines \\$$A $${A}"
+        C='$$A'
+        D=\\$$A
+        E=$$HOME_DIR/x
+        F=
+        G=#nothing
+        H="open
+        still"
+        1BAD=x
+        LOOP=$$LOOP
+        """, "A=last"], own)
+    let want: Vec<(str, str)> = [
+        ("A", "last"), ("B", "two\nlines $$A last"), ("C", "$$A"), ("D", "$$A"), ("E", "/me/x"), ("F", ""), ("G", ""),
+        ("H", "open\nstill"), ("LOOP", ""),
+    ]
+    for pair in want { assert got.lookup_str(pair.0) == Option.Some(pair.1.clone()) }
+    assert !got.contains_str("1BAD")
+}

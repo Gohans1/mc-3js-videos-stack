@@ -9,9 +9,9 @@ import { fileURLToPath } from "node:url";
 import { mediaFixture } from "./media-fixture.mjs";
 
 const fixture = mediaFixture();
-const CLI = fileURLToPath(new URL("../media.mjs", import.meta.url));
+const MEDIA = fileURLToPath(new URL("../../dist/bin/media.exe", import.meta.url));
 const run = (args) =>
-  spawnSync(process.execPath, [CLI, "ffmpeg", ...args], {
+  spawnSync(MEDIA, ["ffmpeg", ...args], {
     encoding: "utf8",
     timeout: 75_000,
     maxBuffer: 8 * 1024 * 1024,

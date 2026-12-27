@@ -51,36 +51,6 @@ afterEach(() => {
 });
 
 describe("Stream 5A sound & review upgrades", () => {
-  test("listen.py flags sub-bass-heavy mix invisible on phone speakers and passes mid-band mix", () => {
-    const dir = makeTempDir("s5-listen-");
-    const subHeavyWav = join(dir, "sub-heavy.wav");
-    const midCleanWav = join(dir, "mid-clean.wav");
-
-    writeMonoWav(subHeavyWav, 44100, 1.0, (t) => 0.7 * Math.sin(2 * Math.PI * 75 * t) + 0.04 * Math.sin(2 * Math.PI * 1000 * t));
-    writeMonoWav(midCleanWav, 44100, 1.0, (t) => 0.45 * Math.sin(2 * Math.PI * 1000 * t) + 0.05 * Math.sin(2 * Math.PI * 80 * t));
-
-    const pyCode = [
-      "import importlib.util, json, sys",
-      "spec = importlib.util.spec_from_file_location('listen_mod', 'scripts/sound/listen.py')",
-      "mod = importlib.util.module_from_spec(spec)",
-      "spec.loader.exec_module(mod)",
-      "print(json.dumps({'sub': mod.phone_speaker_check(sys.argv[1]), 'mid': mod.phone_speaker_check(sys.argv[2])}))",
-    ].join("; ");
-    const pyRun = spawnSync("python", ["-c", pyCode, subHeavyWav, midCleanWav], { encoding: "utf8" });
-    expect(pyRun.status).toBe(0);
-    const parsed = JSON.parse(pyRun.stdout) as {
-      sub: { subBassDb: number; phoneBandDb: number; marginDb: number; warn: boolean; message: string | null };
-      mid: { subBassDb: number; phoneBandDb: number; marginDb: number; warn: boolean };
-    };
-    expect(parsed.sub.warn).toBe(true);
-    expect(parsed.sub.marginDb).toBeLessThanOrEqual(-6);
-    expect(parsed.sub.message).toContain("phone");
-    expect(parsed.mid.warn).toBe(false);
-
-    const helpRun = spawnSync("python", ["scripts/sound/listen.py", "--help"], { encoding: "utf8" });
-    expect(helpRun.status).toBe(0);
-  });
-
   test.skipIf(!!NO_FFMPEG)("sheet.py --exact-frames records exactFrame indices and extracts exact frames", () => {
     const dir = makeTempDir("s5-sheet-exact-");
     const videoPath = join(dir, "sample.mp4");

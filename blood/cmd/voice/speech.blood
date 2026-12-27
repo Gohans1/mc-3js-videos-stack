@@ -1,0 +1,436 @@
+/// Speech from ElevenLabs, or from genvoice.pro, which sells the same voices as jobs to wait for.
+namespace voice
+
+/// The longest recording sent or taken.
+const MOST_BYTES: u64 = 67108864
+
+const NO_VOICE_CHANGER: str = "Speech-to-Speech (Voice Changer) here requires ELEVENLABS_API_KEY (api.genvoice.pro/v1 returns 405 on /speech-to-speech); with a GenVoice key: bun run voice:playground sources add <recording>, then voice:playground generate voice-changer (schema generate voice-changer shows its input)"
+
+const NO_CREDITS: str = "\nnext: the account is out of credits. Give the creator the take texts with their audio tags to generate by hand, then bun run voice:align <their file>, bun run voice:tighten, bun run voice:assemble and bun run beats voice"
+
+@derive(Copy, Eq)
+priv enum Seller { ElevenLabs, GenVoice }
+
+priv fn Seller.shown(s: Seller) -> str { if s == .ElevenLabs { "ElevenLabs" } else { "GenVoice" } }
+
+/// Who speaks, with what key. `base` has no slash at its end.
+priv struct Speaker { seller: Seller, key: str, base: str }
+
+/// A setting without the spaces around it; `None` when nothing is left.
+priv fn setting(name: str) -> Option<str> needs { std.sys.Env } {
+    let raw = (std.sys.Env.var(name) ?? "").trim().clone()
+    if raw.is_empty() { .None } else { .Some(raw) }
+}
+
+/// The one whose key is set, ElevenLabs first.
+priv fn seller() -> Seller needs { std.sys.Env } { if setting("ELEVENLABS_API_KEY").is_some() { .ElevenLabs } else { .GenVoice } }
+
+priv fn speaker_of(seller: Seller) -> Speaker needs { std.sys.Env } fails { narration.Fault } {
+    let name = if seller == .ElevenLabs { "ELEVENLABS" } else { "GENVOICE" }
+    let key = setting("${name}_API_KEY") ?? fail narration.Fault { why: "Missing API key: set ${name}_API_KEY in environment" }
+    let base = setting("${name}_API_BASE") ?? (if seller == .ElevenLabs { "https://api.elevenlabs.io/v1" } else { "https://api.genvoice.pro/v1" })
+    while base.ends_with("/") { base = base[..base.len() - 1].clone() }
+    let place = place_of(base) ?? fail narration.Fault { why: "Invalid ${name}_API_BASE URL: ${std.json.encode(base)}" }
+    if place.scheme != "http" && place.scheme != "https" { fail narration.Fault { why: "Invalid ${name}_API_BASE protocol: ${place.scheme}:" } }
+    Speaker { seller, key, base }
+}
+
+/// The parts of an address that say where it goes.
+priv struct Place { scheme: str, host: str }
+
+/// `None` for an address that curl and this check could read differently: with a user name, an escaped host, a backslash.
+priv fn place_of(url: str) -> Option<Place> {
+    let at = url.find("://") ?? return .None
+    if at == 0 || !std.bytes.of_str(url[..at]).all({ c => std.text.is_ascii_alnum(c) || c == '+' || c == '-' || c == '.' }) { return .None }
+    if std.bytes.of_str(url).any({ c => c <= ' ' || c == '\\' || c == 127 }) { return .None }
+    let whole = web.host(url)
+    let bare = whole.clone()
+    if whole.starts_with("[") {
+        let close = whole.find("]") ?? return .None
+        bare = whole[1..close].clone()
+        if (try std.sys.Ipv6Addr.parse(bare)) is .Err(_) { return .None }
+        if close + 1 < whole.len() && !is_port(whole[close + 1..].clone()) { return .None }
+    } else {
+        let colon = whole.find(":") ?? whole.len()
+        bare = whole[..colon].clone()
+        if colon < whole.len() && !is_port(whole[colon..].clone()) { return .None }
+        if bare.is_empty() || bare.ends_with(".") || !std.bytes.of_str(bare).all({ c => std.text.is_ascii_alnum(c) || c == '.' || c == '-' || c == '_' }) { return .None }
+    }
+    .Some(Place { scheme: std.text.lower(url[..at]), host: bare })
+}
+
+priv fn is_port(text: str) -> bool { text.starts_with(":") && std.bytes.of_str(text[1..]).all { c => c >= '0' && c <= '9' } }
+
+/// How a finished recording may be fetched.
+priv enum Way { Local, Pinned { address: str } }
+
+/// A server's answer names the address of its recording. It may only lead to the public internet, or to this computer when
+/// the API itself runs here without TLS. curl must use the address found here, so a second look-up cannot change it.
+priv fn way_to(url: str, base: str) -> Way needs { std.sys.Dns } fails { narration.Fault } {
+    let place = place_of(url) ?? fail narration.Fault { why: "invalid audio_url" }
+    let host = place.host.clone()
+    if place.scheme == "http" && base.starts_with("http:") && (host == "localhost" || host == "127.0.0.1" || host == "::1") { return .Local }
+    if place.scheme != "https" { fail narration.Fault { why: "Refusing insecure GenVoice audio URL protocol: ${place.scheme}:" } }
+    if host == "localhost" || host.ends_with(".localhost") { fail narration.Fault { why: "Refusing loopback GenVoice audio URL host: $host" } }
+    if (try std.sys.IpAddr.parse(host)) is .Ok(_) {
+        if !web.is_public(host) { fail narration.Fault { why: "Refusing private or non-global GenVoice audio URL IP: $host" } }
+        return .Pinned { address: host }
+    }
+    let found = try { std.sys.Dns.resolve(host)? } catch { _ => fail narration.Fault { why: "getaddrinfo ENOTFOUND $host" } }
+    if found.is_empty() || found.any({ a => !web.is_public(a) }) {
+        fail narration.Fault { why: "Refusing private or non-global DNS resolution for GenVoice audio URL host: $host" }
+    }
+    .Pinned { address: found[0].clone() }
+}
+
+/// Text from outside without the keys in it: these ones, and whatever follows the usual names of a key.
+priv fn without_keys(text: str, keys: Vec<str>) -> str {
+    let out = hide(text, "bearer", .Spaces)
+    out = hide(out, "xi-api-key", .Sign)
+    for name in ["key", "api_key", "token", "xi-api-key"] {
+        for mark in ["?", "&"] { out = hide(out, "$mark$name=", .Query) }
+    }
+    for key in keys { if key.trim().len() >= 4 { out = out.replace(key.trim(), "[REDACTED]") } }
+    out
+}
+
+/// What stands between the name of a secret and the secret: `Bearer x`, `name: x` or `name=x`, `?name=x`.
+@derive(Copy, Eq)
+priv enum Gap { Spaces, Sign, Query }
+
+priv fn spaces(text: str, from: u64) -> u64 {
+    let at = from
+    while at < text.len() && (text.byte(at) == ' ' || (text.byte(at) >= 9 && text.byte(at) <= 13)) { at += 1 }
+    at
+}
+
+priv fn is_secret(c: u8, gap: Gap) -> bool {
+    match gap {
+        .Spaces => std.text.is_ascii_alnum(c) || c == '.' || c == '_' || c == '~' || c == '+' || c == '/' || c == '=' || c == '-',
+        .Sign => c > ' ' && c != ',' && c != ';' && c != '\'' && c != '"' && c != '}' && c != ']',
+        .Query => c > ' ' && c != '&',
+    }
+}
+
+/// Replaces the secret after each `name`, whatever its case.
+priv fn hide(text: str, name: str, gap: Gap) -> str {
+    // Only ASCII changes, so a position in one is the same in the other.
+    let low = text.ascii_lower_str()
+    let out = ""
+    let at: u64 = 0
+    while at < text.len() {
+        let hit = at + (low[at..].find(name) ?? break)
+        let start = hit + name.len()
+        let from = if gap == .Query { start } else { spaces(text, start) }
+        let is_gap = gap == .Query || (gap == .Spaces && from > start)
+        if gap == .Sign && from < text.len() && (text.byte(from) == ':' || text.byte(from) == '=') { from = spaces(text, from + 1); is_gap = true }
+        let end = from
+        while is_gap && end < text.len() && is_secret(text.byte(end), gap) { end += 1 }
+        if end == from { out.push(text[at..start]); at = start; continue }
+        out.push(text[at..from])
+        out.push("[REDACTED]")
+        at = end
+    }
+    out.push(text[at..])
+    out
+}
+
+/// One request with the speaker's key. A failure of the network is told without it.
+priv fn ask_speaker(who: Speaker, path: str, body: web.Body, seconds: u64, to: Option<str> = .None) -> web.Answer needs { web.Net } fails { narration.Fault } {
+    let most_bytes = if to.is_some() { Option<u64>.Some(MOST_BYTES) } else { Option<u64>.None }
+    let ask = web.Ask { url: "${who.base}/$path", headers: [("xi-api-key", who.key.clone())], timeout_ms: seconds * 1000, to: to.clone(), body: body.clone(), most_bytes }
+    try { web.Net.ask(ask)? } catch { web.Down { why } => fail narration.Fault { why: without_keys(why, [who.key.clone()]) } }
+}
+
+priv fn component(text: str) -> str {
+    let out = ""
+    std.enc.push_percent(mut out, text, std.enc.PercentSet.Component)
+    out
+}
+
+priv fn amount(x: f64) -> std.json.Value { std.json.Value.parse(js.number(x)) ?? std.json.Value.Null }
+
+/// What one take asks for.
+priv struct Wish {
+    voice: str
+    text: str = ""
+    /// The recording whose delivery it takes over.
+    guide: Option<str> = .None
+    model: str = "eleven_v4"
+    language: Option<str> = .None
+    speed: f64 = 1.0
+    stability: f64 = 0.5
+    /// The lines of the same voice before and after it, so its tone continues theirs.
+    before: str = ""
+    after: str = ""
+    ids_before: Vec<str> = []
+    ids_after: Vec<str> = []
+}
+
+/// What was made, as the fields a user sees in their order. `request` names it to ElevenLabs for the neighbours made later.
+pub struct Made { fields: Vec<(str, std.json.Value)>, request: Option<str> }
+
+pub fn Made.json(m: Made) -> std.json.Value {
+    let out = std.json.object()
+    for (name, value) in m.fields { if !(value is .Null) { out.push(name, value.clone()) } }
+    out.finish()
+}
+
+/// Makes the take and writes it to `out`, with its word timings beside it when the seller gives them.
+priv fn speak(who: Speaker, wish: Wish, out: str) -> Made
+    needs { std.sys.Clock, std.sys.Dns, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { narration.Fault }
+{
+    if wish.guide is .Some(guide) { return change_voice(who, wish, guide, out)? }
+    if who.seller == .ElevenLabs { speak_eleven(who, wish, out)? } else { speak_genvoice(who, wish, out)? }
+}
+
+/// The request's JSON. `eleven_v3` knows no neighbours.
+priv fn wish_json(wish: Wish, with_lines: bool, with_ids: bool) -> str {
+    let doc = std.json.object()
+    doc.push("text", .Str(wish.text.clone()))
+    doc.push("model_id", .Str(wish.model.clone()))
+    doc.push("language_code", .Str(wish.language.clone() ?? (if narration.is_vietnamese(wish.text) { "vi" } else { "en" })))
+    let how = std.json.object()
+    how.push("stability", amount(wish.stability))
+    how.push("similarity_boost", amount(0.75))
+    how.push("speed", amount(wish.speed))
+    doc.push("voice_settings", how.finish())
+    if with_lines && !wish.model.starts_with("eleven_v3") {
+        for (name, text) in [("previous_text", wish.before.clone()), ("next_text", wish.after.clone())] {
+            let plain = narration.without_tags(text)
+            if !plain.is_empty() { doc.push(name, .Str(plain)) }
+        }
+        if with_ids {
+            if !wish.ids_before.is_empty() { doc.push("previous_request_ids", js.json.of(wish.ids_before)) }
+            if !wish.ids_after.is_empty() { doc.push("next_request_ids", js.json.of(wish.ids_after)) }
+        }
+    }
+    js.stringify(doc.finish(), 0) ?? "{}"
+}
+
+priv fn refused_by(who: Speaker, what: str, answer: web.Answer, more: str = "") -> narration.Fault {
+    narration.Fault { why: without_keys("${who.seller.shown()} $what failed (${answer.status}): ${js.text.take(answer.body, 300)}$more", [who.key.clone()]) }
+}
+
+priv fn answer_json(answer: web.Answer, what: str) -> std.json.Value fails { narration.Fault } {
+    std.json.Value.parse(answer.body) ?? fail narration.Fault { why: "$what is not valid JSON" }
+}
+
+priv fn request_id(answer: web.Answer) -> Option<str> { if answer.header("request-id") is .Some(id) { .Some(id) } else { answer.header("x-request-id") } }
+
+priv fn optional(text: Option<str>) -> std.json.Value { if text is .Some(t) { .Str(t.clone()) } else { .Null } }
+
+priv fn cannot(kind: std.sys.IoKind, path: str) -> narration.Fault { narration.Fault { why: "$path: ${kind.message()}" } }
+
+priv fn speak_eleven(who: Speaker, wish: Wish, out: str) -> Made
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { narration.Fault }
+{
+    let path = "text-to-speech/${component(wish.voice)}/with-timestamps?output_format=mp3_44100_128"
+    let (full, bare) = (wish_json(wish, true, true), wish_json(wish, true, false))
+    let answer = ask_speaker(who, path, .Json(full.clone()), 90)?
+    // Ids it no longer knows make it refuse the line; the neighbours' texts alone are always fine.
+    if [400u64, 404, 422, 500].any({ s => s == answer.status }) && full != bare { answer = ask_speaker(who, path, .Json(bare), 90)? }
+    if !answer.ok() { fail refused_by(who, "TTS", answer) }
+    let doc = answer_json(answer, "ElevenLabs TTS response")?
+    let sound = js.json.str(doc, "audio_base64") ?? ""
+    if sound.is_empty() { fail narration.Fault { why: "ElevenLabs TTS response missing audio_base64" } }
+    if sound.len() > 89478550 { fail narration.Fault { why: "ElevenLabs audio payload exceeds maximum size limit ($MOST_BYTES bytes)" } }
+    let bytes = loose_base64(sound)
+    if bytes.is_empty() { fail narration.Fault { why: "ElevenLabs TTS response decoded to empty audio (0 bytes)" } }
+    let timed = js.json.get(doc, "alignment")
+    if timed is .Null { timed = js.json.get(doc, "normalized_alignment") }
+    let sheet = words_of_letters(timed)
+    let words = "$out.words.json"
+    try {
+        std.sys.Fs.make_dir_all(js.path.parent(out))?
+        let part = web.beside(out, ".part")?
+        defer files.remove_quiet(part)
+        std.sys.Fs.write_atomic(part, bytes)?
+        files.rename(part, out)?
+        if sheet is .Some(s) { files.write(words, "${js.stringify(s, 1)?}\n")? } else { files.remove_quiet(words) }
+    } catch {
+        std.sys.IoError { kind, path } => fail cannot(kind, path),
+        std.json.Bad { .. } => fail narration.Fault { why: "$words would nest too deep" },
+    }
+    let request = request_id(answer)
+    Made { fields: [("provider", .Str("elevenlabs")), ("requestId", optional(request)), ("wordsFile", if sheet.is_some() { .Str(words) } else { .Null })], request }
+}
+
+/// Base64 as `Buffer.from` reads it: characters that are none are passed over, `=` ends it, both alphabets count.
+priv fn loose_base64(text: str) -> Vec<u8> {
+    let kept: Vec<u8> = []
+    for c in std.bytes.of_str(text) {
+        if c == '=' { break }
+        if std.text.is_ascii_alnum(c) || c == '+' || c == '/' { kept.push(c) } else if c == '-' { kept.push('+') } else if c == '_' { kept.push('/') }
+    }
+    if kept.len() % 4 == 1 { kept.truncate(kept.len() - 1) }
+    std.enc.base64_decode_vec_with(kept, .StandardNoPad, .Lenient) ?? []
+}
+
+/// The second in `times` at `i`, or `other` where none stands that makes sense.
+priv fn time_at(times: Vec<std.json.Value>, i: u64, other: f64) -> f64 {
+    if i >= times.len() { return other }
+    let at = times[i].as_f64() ?? return other
+    if at.is_finite() && at >= 0.0 { at } else { other }
+}
+
+/// The word timings in the letters' timings: `{ text, dur, words }`, without the audio tags; `None` when no word is left.
+priv fn words_of_letters(timed: std.json.Value) -> Option<std.json.Value> {
+    let letters = js.json.list(js.json.get(timed, "characters"))
+    let starts = js.json.list(js.json.get(timed, "character_start_times_seconds"))
+    let ends = js.json.list(js.json.get(timed, "character_end_times_seconds"))
+    let words: Vec<std.json.Value> = []
+    let said: Vec<str> = []
+    let word = ""
+    let (from, to, last): (f64, f64, f64) = (0.0, 0.0, 0.0)
+    let i: u64 = 0
+    // One step past the end closes the last word.
+    while i <= letters.len() {
+        let letter: str = if i < letters.len() { letters[i].as_str() ?? "" } else { "" }
+        let tag_end = if letter == "[" { end_of_tag(letters, i) } else { Option<u64>.None }
+        if letter.trim().is_empty() || tag_end.is_some() {
+            if !word.is_empty() {
+                last = narration.r3(std.num.max(from, to))
+                let row = std.json.object()
+                row.push("w", .Str(word.clone()))
+                row.push("s", amount(narration.r3(from)))
+                row.push("e", amount(last))
+                words.push(row.finish())
+                said.push(word.clone())
+                word = ""
+            }
+            i = (tag_end ?? i) + 1
+            continue
+        }
+        if word.is_empty() { from = time_at(starts, i, 0.0) }
+        word.push(letter)
+        to = time_at(ends, i, from)
+        i += 1
+    }
+    if words.is_empty() { return .None }
+    let length = last
+    for e in ends { if e.as_f64() is .Some(at) { if at > length { length = at } } }
+    let sheet = std.json.object()
+    sheet.push("text", .Str(std.text.join(said, " ")))
+    sheet.push("dur", amount(narration.r3(length)))
+    sheet.push("words", js.json.array(words))
+    .Some(sheet.finish())
+}
+
+/// Where the audio tag that opens at `open` closes: within 400 letters, on the same line, and not at once.
+priv fn end_of_tag(letters: Vec<std.json.Value>, open: u64) -> Option<u64> {
+    for i in open + 1..std.num.min(letters.len(), open + 402) {
+        let letter: str = letters[i].as_str() ?? ""
+        if letter == "\r" || letter == "\n" { return .None }
+        if letter == "]" { return if i > open + 1 { .Some(i) } else { .None } }
+    }
+    .None
+}
+
+priv fn speak_genvoice(who: Speaker, wish: Wish, out: str) -> Made
+    needs { std.sys.Clock, std.sys.Dns, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { narration.Fault }
+{
+    let path = "text-to-speech/${component(wish.voice)}"
+    let (full, bare) = (wish_json(wish, true, false), wish_json(wish, false, false))
+    let answer = ask_speaker(who, path, .Json(full.clone()), 60)?
+    if (answer.status == 400 || answer.status == 422) && full != bare { answer = ask_speaker(who, path, .Json(bare), 60)? }
+    if !answer.ok() { fail refused_by(who, "TTS create", answer, if answer.status == 402 { NO_CREDITS } else { "" }) }
+    let task = js.json.str(answer_json(answer, "GenVoice TTS response")?, "id") ?? ""
+    if task.is_empty() { fail narration.Fault { why: "GenVoice TTS response missing task id" } }
+    let job = wait_for(who, task)?
+    let url = js.json.str(js.json.get(job, "result"), "audio_url") ?? ""
+    if url.is_empty() { fail narration.Fault { why: "GenVoice task $task completed without result.audio_url" } }
+    if place_of(url) is .None { fail narration.Fault { why: "GenVoice task $task returned invalid audio_url" } }
+    let pin = match way_to(url, who.base)? { .Local => Option<str>.None, .Pinned { address } => Option<str>.Some(address) }
+    let part = part_of(out)?
+    defer files.remove_quiet(part)
+    // The recording lies elsewhere: the key does not go there.
+    let ask = web.Ask { url, headers: [], timeout_ms: 120000, to: .Some(part.clone()), pin, most_bytes: .Some(MOST_BYTES) }
+    let got = try { web.Net.ask(ask)? } catch { web.Down { why } => fail too_big_or(why, "GenVoice audio download", who) }
+    if !got.ok() { fail narration.Fault { why: "GenVoice audio download failed (${got.status})" } }
+    keep_part(part, out, "GenVoice audio download")?
+    Made {
+        fields: [("provider", .Str("genvoice")), ("task", .Str(task)), ("characters", js.json.get(job, "characters_used")), ("credits", js.json.get(job, "credits_deducted"))]
+        request: .None
+    }
+}
+
+/// Asks every 2.5 seconds, for three minutes, whether the job is done.
+priv fn wait_for(who: Speaker, task: str) -> std.json.Value needs { std.sys.Clock, web.Net } fails { narration.Fault } {
+    let end = std.sys.Clock.now() + 180000000000
+    let status = "unknown"
+    while std.sys.Clock.now() < end {
+        std.sys.Clock.sleep(std.time.millis(2500))
+        let answer = ask_speaker(who, "history/${component(task)}", .Nothing, 30)?
+        if !answer.ok() { fail narration.Fault { why: "GenVoice history poll failed (${answer.status})" } }
+        let job = answer_json(answer, "GenVoice history")?
+        status = js.json.str(job, "status") ?? "unknown"
+        if status == "completed" { return job }
+        if status == "failed" || status == "error" || status == "cancelled" {
+            fail narration.Fault { why: without_keys("GenVoice task $task $status: ${js.json.str(job, "error") ?? "unknown error"}", [who.key.clone()]) }
+        }
+    }
+    fail narration.Fault { why: "GenVoice task $task timed out after 180s (last status: $status)" }
+}
+
+priv fn too_big_or(why: str, what: str, who: Speaker) -> narration.Fault {
+    narration.Fault { why: if why == web.TOO_BIG { "$what exceeds maximum size limit ($MOST_BYTES bytes)" } else { without_keys(why, [who.key.clone()]) } }
+}
+
+/// A name beside `out` for a recording on its way.
+priv fn part_of(out: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Random } fails { narration.Fault } {
+    try { std.sys.Fs.make_dir_all(js.path.parent(out))?; web.beside(out, ".part")? } catch { std.sys.IoError { kind, path } => fail cannot(kind, path) }
+}
+
+/// The fetched recording takes its place. Timings that lay beside an older one go.
+priv fn keep_part(part: str, out: str, what: str) needs { std.sys.Clock, std.sys.Fs } fails { narration.Fault } {
+    // curl makes no file for an empty answer.
+    let size: u64 = if (try files.followed(part)) is .Ok(s) { s.len } else { 0 }
+    if size == 0 { fail narration.Fault { why: "$what returned empty audio (0 bytes)" } }
+    try { files.rename(part, out)? } catch { std.sys.IoError { kind, path } => fail cannot(kind, path) }
+    files.remove_quiet("$out.words.json")
+}
+
+/// The guide's recording again, in another voice.
+priv fn change_voice(who: Speaker, wish: Wish, guide: str, out: str) -> Made
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { narration.Fault }
+{
+    if who.seller != .ElevenLabs { fail narration.Fault { why: NO_VOICE_CHANGER } }
+    let size = try { files.followed(guide)?.len } catch { std.sys.IoError { kind, path } => fail cannot(kind, path) }
+    if size == 0 { fail narration.Fault { why: "Guide audio file is empty (0 bytes)" } }
+    if size > MOST_BYTES { fail narration.Fault { why: "Guide audio file exceeds maximum size limit ($MOST_BYTES bytes)" } }
+    let how = std.json.object()
+    how.push("stability", amount(wish.stability))
+    how.push("similarity_boost", amount(0.75))
+    let form = web.Body.Form {
+        fields: [("model_id", wish.model.clone()), ("voice_settings", js.stringify(how.finish(), 0) ?? "{}"), ("remove_background_noise", "false")]
+        file: ("audio", js.path.absolute(guide) ?? guide)
+    }
+    let part = part_of(out)?
+    defer files.remove_quiet(part)
+    let answer = try { ask_speaker(who, "speech-to-speech/${component(wish.voice)}?output_format=mp3_44100_128", form, 120, .Some(part.clone()))? } catch {
+        narration.Fault { why } => fail too_big_or(why, "ElevenLabs STS download", who),
+    }
+    if !answer.ok() {
+        answer.body = files.read(part) ?? ""
+        fail refused_by(who, "STS", answer)
+    }
+    keep_part(part, out, "ElevenLabs STS download")?
+    let request = request_id(answer)
+    Made { fields: [("provider", .Str("elevenlabs")), ("requestId", optional(request))], request }
+}
+
+/// The credits left at genvoice.pro; `None` when ElevenLabs speaks or no answer came.
+priv fn balance() -> Option<f64> needs { std.sys.Env, web.Net } {
+    if seller() == .ElevenLabs || setting("GENVOICE_API_KEY").is_none() { return .None }
+    let who = (try speaker_of(.GenVoice)).ok() ?? return .None
+    let answer = (try ask_speaker(who, "user", .Nothing, 5)).ok() ?? return .None
+    if !answer.ok() { return .None }
+    let doc = std.json.Value.parse(answer.body) ?? return .None
+    let left = match js.json.get(doc, "credit_balance") {
+        .Number(n) => js.parse_number(n.text),
+        .Str(text) => if text.trim().is_empty() { return .None } else { js.parse_number(text) },
+        _ => return .None,
+    }
+    if left.is_finite() && left >= 0.0 { .Some(left) } else { .None }
+}

@@ -1,0 +1,103 @@
+/// How loud the finished mix is, and what the user reads about it.
+namespace sound
+
+/// Past this much `drive` the limiter flattens the hits.
+const DRIVE_MAX: f64 = 6.0
+const DRIVE_WASTED_DB: f64 = 2.0
+/// What YouTube plays at.
+const YOUTUBE: f64 = -14.0
+
+pub fn shown_level(l: ffmpeg.Loudness, is_silent_draft: bool) -> str {
+    if l.integrated.is_none() && is_silent_draft { return "silent draft track (no voice/beds/sfx configured)" }
+    let level = if l.integrated is .Some(i) { "${py.fixed(i, 1)} LUFS" } else { "integrated loudness unavailable (EBU gate)" }
+    "$level, peak ${py.signed(l.peak, 1)} dBTP"
+}
+
+pub fn heard(path: str) -> ffmpeg.Loudness needs { std.sys.Clock, std.sys.Process } fails { Fault } {
+    try { ffmpeg.loudness(path)? } catch { n => fail Fault { why: n.why } }
+}
+
+pub fn leveled(raw: str, out: str, target: f64, ceiling: f64 = ffmpeg.CEILING) -> f64 needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Fault } {
+    try { ffmpeg.level(raw, out, target, ceiling)? } catch {
+        ffmpeg.NoLevel { why } => fail Fault { why: why },
+        f => fail Fault { why: f.text() },
+    }
+}
+
+/// What came of `fit_encoded`, in dB.
+pub struct Fit {
+    /// How far under the target the mix stayed.
+    held: f64
+    /// What the codec's overshoot took from it.
+    taken: f64
+    encoded: ffmpeg.Loudness
+}
+
+/// Levels `raw` into `out` and encodes that with `encode`, which answers the file it wrote. A lossy codec can lift the true peak
+/// (AES TD1004), so the file that goes out is the one measured: over the limit, the mix is leveled lower and encoded again.
+pub fn fit_encoded(raw: str, out: str, target: f64, encode: |str| -> str from { encode } fails E) -> Fit needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Fault, E } {
+    let held = leveled(raw, out, target)?
+    let ceiling = ffmpeg.CEILING
+    let taken: f64 = 0.0
+    let encoded = heard(encode(out)?)?
+    for _ in 0..3 {
+        if !encoded.peak.is_finite() || encoded.peak <= ffmpeg.LIMIT { break }
+        let over = encoded.peak - ffmpeg.LIMIT + 0.1
+        ceiling = std.num.min(ceiling, heard(out)?.peak) - over
+        taken = py.round(taken + over, 1)
+        held = leveled(raw, out, target, ceiling)?
+        encoded = heard(encode(out)?)?
+    }
+    Fit { held, taken, encoded }
+}
+
+/// The mix as an upload is judged: what `mix` prints last, without the file's name in front. `held` is what leveling kept back
+/// for the true peak; `about_upload` adds what YouTube will do with it.
+pub fn level_report(l: ffmpeg.Loudness, target: f64, held: f64, drive: f64, about_upload: bool, is_silent_draft: bool) -> Vec<str> {
+    let .Some(i) = l.integrated else { return [shown_level(l, is_silent_draft)] }
+    let out: Vec<str> = ["${py.fixed(i, 1)} LUFS integrated, true peak ${py.fixed(l.peak, 1)} dBTP, loudness range ${py.fixed(l.range, 1)} LU"]
+    let is_short = held > 1.0
+    let most = py.general(DRIVE_MAX)
+    if is_short {
+        let want = std.num.min(DRIVE_MAX, drive + (3.0 * held).ceil())
+        let far = py.fixed(held, 1)
+        let lever = if drive >= DRIVE_MAX {
+            let scope = if about_upload { "the upload plays $far dB under audio.json lufs, nothing else wrong" } else { "the mix is $far dB under audio.json lufs" }
+            "drive is at +${py.general(drive)}, the most before bun run check warns the hits flatten. Either leave it ($scope) or raise drive past $most and listen whether the hits still land"
+        } else {
+            "set audio.json drive to ${py.general(want)} (now ${py.general(drive)})${if want == DRIVE_MAX { ", the most before the hits flatten" } else { "" }}; its limiter takes the peaks, each dB buying a third to a half of one; then bun run mix again"
+        }
+        out.push("  stopped $far dB short so its true peak stays under ${py.general(ffmpeg.CEILING)} dBTP; louder: $lever")
+    } else if (i - target).abs() > 1.0 {
+        out.push("  ${py.fixed((i - target).abs(), 1)} LU ${if i > target { "over" } else { "under" }} audio.json lufs (${py.general(target)})")
+    }
+    let room = ffmpeg.CEILING - l.peak
+    if !is_short && drive > 0.0 && room.is_finite() && room >= DRIVE_WASTED_DB {
+        let better = std.num.max(0.0, (drive - room).round_ties_even())
+        out.push("  true peak is ${py.fixed(room, 1)} dB under the ${py.general(ffmpeg.CEILING)} dBTP ceiling, so drive's limiter has nothing to make room for and only flattens the mix: set audio.json drive to ${py.general(better)} (now +${py.general(drive)}), then bun run mix again")
+    }
+    if drive > DRIVE_MAX { out.push("  warning: audio.json drive is +${py.general(drive)} dB (over $most dB): heavy limiting crushes loud impacts into snare-like pops; keep drive <= $most dB") }
+    if !about_upload { return out }
+    let tube = py.general(YOUTUBE)
+    if i > YOUTUBE + 1.0 {
+        out.push("  YouTube turns it down ${py.fixed(i - YOUTUBE, 1)} dB to $tube LUFS: the loudness bought with limiting is thrown away")
+    } else if i < YOUTUBE - 1.0 {
+        out.push("  YouTube never turns it up: it plays ${py.fixed(YOUTUBE - i, 1)} dB quieter than the videos around it${if is_short { "" } else { " (audio.json lufs $tube is what it plays at)" }}")
+    } else {
+        out.push("  YouTube plays it as made (within 1 LU of $tube LUFS): the loudness is ready, nothing more")
+    }
+    if l.peak > -1.0 { out.push("  true peak over -1 dBTP (${py.signed(l.peak, 1)}): the AAC encode can clip it; the mix should stay at -1 or under") }
+    out
+}
+
+test "the report says what would make the mix louder" {
+    let l = ffmpeg.Loudness { integrated: .Some(-16.2), range: 5.0, peak: -1.5 }
+    let short = level_report(l, -14.0, 2.2, 0.0, false, false)
+    assert short.len() == 2 && short[1].contains("stopped 2.2 dB short") && short[1].contains("set audio.json drive to 6 (now 0), the most before the hits flatten;")
+    let fine = level_report(ffmpeg.Loudness { integrated: .Some(-14.0), range: 5.0, peak: -1.5 }, -14.0, 0.0, 0.0, true, false)
+    assert fine == ["-14.0 LUFS integrated, true peak -1.5 dBTP, loudness range 5.0 LU", "  YouTube plays it as made (within 1 LU of -14 LUFS): the loudness is ready, nothing more"]
+    let wasted = level_report(ffmpeg.Loudness { integrated: .Some(-14.0), range: 5.0, peak: -5.5 }, -14.0, 0.0, 6.0, false, false)
+    assert wasted.len() == 2 && wasted[1].contains("set audio.json drive to 2 (now +6)")
+    let silent = ffmpeg.Loudness { integrated: .None, range: 0.0, peak: -std.f64.INFINITY }
+    assert shown_level(silent, false) == "integrated loudness unavailable (EBU gate), peak -inf dBTP"
+}

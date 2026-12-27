@@ -1,0 +1,14 @@
+/// `mc pace`: how long the shots of a render run and where its picture holds still.
+Package {
+    name: "pace"
+    entry: "pace.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "ffmpeg", source: .Path { path: "../../lib/ffmpeg" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "film", source: .Path { path: "../../lib/film" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "studio", source: .Path { path: "../../lib/studio" }, allow_ffi: true },
+    ]
+}

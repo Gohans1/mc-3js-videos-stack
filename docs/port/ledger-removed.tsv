@@ -62,5 +62,46 @@ packages/script-desk/store.test.ts	blood		the owner dropped Script Desk on 2026-
 packages/script-desk/store.ts	blood		the owner dropped Script Desk on 2026-12-26
 packages/script-desk/tsconfig.json	data		the owner dropped Script Desk on 2026-12-26
 packages/script-desk/validation.ts	blood		the owner dropped Script Desk on 2026-12-26
+scripts/asset-search.ts	blood	blood/cmd/assets_semantic/main.blood	
 scripts/ci.mjs	blood	blood/cmd/ci/main.blood	`mc ci`
+scripts/evals/find/dual.ts	blood	blood/cmd/eval_find/dual.blood	
+scripts/evals/find/run.ts	blood	blood/cmd/eval_find/main.blood	
+scripts/gap.ts	blood	blood/cmd/gap	
+scripts/media.mjs	blood	blood/cmd/media	
+scripts/media/ffmpeg.mjs	blood	blood/cmd/media	
+scripts/media/fs_utils.py	blood	blood/cmd/media	
+scripts/media/install.py	blood	blood/cmd/media	
+scripts/media/job.mjs	blood	blood/cmd/media	
+scripts/media/library.py	blood	blood/cmd/media	
+scripts/media/llama.py	blood	blood/cmd/media	
+scripts/media/native.py	blood	blood/cmd/media	
+scripts/media/qc.py	blood	blood/cmd/media	
+scripts/media/sdk.py	blood	blood/cmd/media	
+scripts/openfilm.mjs	blood	blood/cmd/openfilm_fetch/main.blood	
+scripts/openfilm/audio.mjs	blood	blood/cmd/openfilm_fetch/convert.blood	
+scripts/openfilm/fetch.mjs	blood	blood/cmd/openfilm_fetch/download.blood	
+scripts/openfilm/verify.mjs	blood	blood/cmd/openfilm_fetch/verify.blood	
+scripts/semantic/engine.ts	blood	blood/cmd/assets_semantic/build.blood	
+scripts/semantic/evaluate.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
+scripts/semantic/media.ts	blood	blood/cmd/assets_semantic/media.blood	
+scripts/sound/get_sfx.py	blood	blood/cmd/sound	
 scripts/test/ci.test.mjs	blood	blood/cmd/ci/ci_tests.blood	
+scripts/test/cli-mix-publish-retry.test.mjs	blood	blood/cmd/sound/mix/publish.blood	
+scripts/test/dual-eval.test.ts	blood	blood/cmd/eval_find/dual.blood	
+scripts/test/gap.test.ts	blood	blood/cmd/gap	
+scripts/test/media-install.test.mjs	blood	blood/cmd/media/install.blood	
+scripts/test/media-job.test.mjs	blood	blood/cmd/media/job.blood	
+scripts/test/media-llama.test.mjs	blood	blood/cmd/media	
+scripts/test/media-ocr.test.mjs	blood	blood/cmd/media/ocr_tests.blood	
+scripts/test/media-tracking.test.mjs	blood	blood/cmd/media/tracking_tests.blood	
+scripts/test/openfilm-verify.test.mjs	blood	blood/cmd/openfilm_fetch/openfilm_fetch_tests.blood	
+scripts/test/semantic-eval.test.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
+scripts/timeline_fmt.py	blood	blood/cmd/timeline	
+scripts/timeline_fmt.ts	blood	blood/cmd/timeline	
+scripts/voice/align.ts	blood	blood/cmd/voice	
+scripts/voice/gen.ts	blood	blood/cmd/voice	
+scripts/voice/genvoice.ts	blood	blood/cmd/voice	
+scripts/voice/lips.ts	blood	blood/cmd/voice	
+scripts/voice/sync.ts	blood	blood/cmd/voice	
+scripts/voice/tighten.py	blood	blood/cmd/voice	
+scripts/voice/words-runner.ts	blood	blood/cmd/voice	

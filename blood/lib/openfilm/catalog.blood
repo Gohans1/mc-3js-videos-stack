@@ -1,0 +1,118 @@
+/// The upstream catalog: which items there are and where each one's files live.
+namespace openfilm
+
+/// The commit every file comes from.
+pub const PIN: str = "b353d10e756b6d37eff27384175ba117e9921adf"
+pub const ARCHIVE_SHA256: str = "6273afc926b8f39d81e13215e551064a92a3650958bce661f4688ae522f69295"
+pub const HOST: str = "https://assets.openfilm.dev/library"
+
+/// What is wrong with the library, said for the person who runs the command.
+pub struct Broken { why: str }
+
+pub fn licence_url() -> str { "https://github.com/openfilm/openfilm/blob/$PIN/packages/openfilm/library/LICENSE.md" }
+
+pub fn io(e: std.sys.IoError) -> Broken { Broken { why: "${e.kind}: ${e.path}" } }
+
+/// `path` inside `root`; refuses one that could name a file outside it.
+pub fn safe_path(root: str, path: str) -> str fails { Broken } {
+    let parts = path.split("/")
+    for part in parts {
+        if part.is_empty() || part == "." || part == ".." || !is_plain(part) { fail Broken { why: "Invalid library path: $path" } }
+    }
+    js.path.resolve(root, path)
+}
+
+/// `/^[\w.-]+$/`
+pub fn is_plain(name: str) -> bool {
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if !std.text.is_ascii_alnum(c) && c != '_' && c != '.' && c != '-' { return false }
+    }
+    !name.is_empty()
+}
+
+pub fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } fails { Broken } {
+    let text = try { files.read(path)? } catch {
+        std.sys.IoError { kind, path: at } => fail Broken { why: "$kind: $at" },
+        std.Malformed { .. } => fail Broken { why: "$path is not UTF-8" },
+    }
+    std.json.Value.parse(text) catch { std.json.Bad { .. } => fail Broken { why: "$path is not JSON" } }
+}
+
+/// `{}` when the file is not there.
+pub fn read_json_or_empty(path: str) -> std.json.Value needs { std.sys.Fs } fails { Broken } {
+    if is_there(path) { read_json(path)? } else { std.json.object().finish() }
+}
+
+pub fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+/// The members of a list, or `None` for anything else.
+pub fn list_of(v: std.json.Value) -> Option<Vec<std.json.Value>> {
+    match v { .List(items) => .Some([items.get(i).clone() for i in 0..items.len()]), _ => .None }
+}
+
+pub fn text(v: std.json.Value, key: str) -> str { js.json.str(v, key) ?? "" }
+
+/// A member, whatever it is; `None` when there is none.
+pub fn member(v: std.json.Value, key: str) -> Option<std.json.Value> { (try v.get(key)).ok() }
+
+/// Text and members that are not empty.
+pub fn texts(v: std.json.Value, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for item in list_of(js.json.get(v, key)) ?? [] { if item is .Str(word) { out.push(word.clone()) } }
+    out
+}
+
+pub fn is_audio(item: std.json.Value) -> bool {
+    let cat = text(item, "cat")
+    cat == "sound" || cat == "music"
+}
+
+pub fn is_emoji(item: std.json.Value) -> bool { text(item, "id").starts_with("stickers/emoji/") }
+
+/// Every item of the library's catalog files, in their order.
+pub fn read_catalog(root: str) -> Vec<std.json.Value> needs { std.sys.Fs } fails { Broken } {
+    let names: Vec<str> = ["index.json", "audio.json", "stickers.json"]
+    let more = js.path.resolve(root, "catalogs")
+    if is_there(more) {
+        let found = try { std.sys.Fs.list(more)? } catch { std.sys.IoError { kind, path } => fail Broken { why: "$kind: $path" } }
+        let extra: Vec<str> = ["catalogs/${entry.name}" for entry in found if entry.name.ends_with(".json")]
+        extra.sort()
+        names.append_move(move extra)
+    }
+    let items: Vec<std.json.Value> = []
+    let ids: Set<str> = Set.new()
+    for name in names {
+        let file = js.path.resolve(root, name)
+        if !is_there(file) { continue }
+        let .Some(rows) = list_of(js.json.get(read_json(file)?, "items")) else { fail Broken { why: "No items in $name" } }
+        for item in move rows {
+            let id = text(item, "id")
+            let _ = safe_path(root, id)?
+            if ids.contains(id) { fail Broken { why: "Duplicate OpenFilm id: $id" } }
+            ids.insert(id)
+            items.push(move item)
+        }
+    }
+    items
+}
+
+test "a path that leaves the library is refused" {
+    assert safe_path("C:/lib", "audio/a-1.mp3")? == "C:\\lib\\audio\\a-1.mp3"
+    for bad in ["", "../x", "a/../b", "/a", "a//b", "C:/x", "a b", "a/./b"] {
+        assert (try safe_path("C:/lib", bad)) is .Err(_)
+    }
+}
+
+test "catalog files are read in order and an id counts once" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("C:\\lib\\catalogs")?
+        std.sys.write_text("C:\\lib\\index.json", "{\"items\":[{\"id\":\"a\"}]}")?
+        std.sys.write_text("C:\\lib\\catalogs\\z.json", "{\"items\":[{\"id\":\"z\"}]}")?
+        std.sys.write_text("C:\\lib\\catalogs\\b.json", "{\"items\":[{\"id\":\"b\"}]}")?
+        assert [text(item, "id") for item in read_catalog("C:/lib")?] == ["a", "b", "z"]
+        std.sys.write_text("C:\\lib\\audio.json", "{\"items\":[{\"id\":\"a\"}]}")?
+        let again = try read_catalog("C:/lib")
+        if again is .Err(e) { assert e.why == "Duplicate OpenFilm id: a" } else { assert false }
+    }
+}

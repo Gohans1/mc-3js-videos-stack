@@ -1,0 +1,90 @@
+/// What `mix match-ref` is asked: a reference, candidate lists, and the moments to match.
+namespace sound
+
+/// Numbers keep the text they were written with: they go into the report and into its folder's name.
+pub struct Wish { id: str, pool: str, from: std.json.Value, to: std.json.Value, at: std.json.Value }
+
+pub struct Plan { reference: str, pools: Vec<(str, Vec<str>)>, cues: Vec<Wish> }
+
+pub fn Plan.pool(p: Plan, name: str) -> Vec<str> {
+    for (own, files) in p.pools { if own == name { return files.clone() } }
+    []
+}
+
+pub fn Wish.json(c: Wish) -> Vec<(str, std.json.Value)> { [("pool", text(c.pool)), ("from", c.from.clone()), ("to", c.to.clone()), ("at", c.at.clone())] }
+
+priv fn local_audio(home: Home, v: std.json.Value) -> str needs { std.sys.Fs } fails { Fault } {
+    let path = home.at(v.as_str() ?? "")
+    if (v.as_str() ?? "").trim().is_empty() || !files.is_file(path) { fail Fault { why: "expected a local audio file, got ${py.repr(v)}" } }
+    js.path.posix(files.real_of(path))
+}
+
+priv fn plan_of(home: Home, doc: std.json.Value) -> Plan needs { std.sys.Fs } fails { Fault } {
+    if !get(doc, "pools").is_object() || !get(doc, "cues").is_array() { fail Fault { why: "plan needs reference, pools (object), and cues (array)" } }
+    let reference = local_audio(home, get(doc, "reference"))?
+    let pools: Vec<(str, Vec<str>)> = []
+    for name in keys_of(get(doc, "pools")) {
+        let rows = list_at(get(doc, "pools"), name)
+        if rows.is_empty() || rows.len() > 1000 { fail Fault { why: "pool ${py.quoted(name)} needs 1 to 1000 candidate audio files" } }
+        let all: Vec<str> = []
+        for row in rows { let path = local_audio(home, row)?; if !all.contains(path) { all.push(path) } }
+        if all.contains(reference) { fail Fault { why: "pool ${py.quoted(name)} contains the reference itself" } }
+        pools.push((name.clone(), all))
+    }
+    let rows = list_at(doc, "cues")
+    if rows.is_empty() || rows.len() > 100 { fail Fault { why: "plan needs 1 to 100 cues" } }
+    let cues: Vec<Wish> = []
+    for row in rows {
+        let id = get(row, "id").as_str() ?? ""
+        if id.trim().is_empty() || cues.any({ c => c.id == id }) { fail Fault { why: "each cue needs a unique, non-empty id" } }
+        let pool = get(row, "pool").as_str() ?? ""
+        if !pools.any({ p => p.0 == pool }) { fail Fault { why: "$id: pool must name a candidate list" } }
+        let at = if keys_of(row).contains("at") { get(row, "at") } else { get(row, "from") }
+        let c = Wish { id: id.clone(), pool, from: get(row, "from"), to: get(row, "to"), at }
+        for v in [c.from.clone(), c.to.clone(), c.at.clone()] { if !((num(v) ?? -1.0) >= 0.0 && (num(v) ?? 0.0).is_finite()) { fail Fault { why: "$id: from, to and at must be nonnegative seconds" } } }
+        let length = (num(c.to) ?? 0.0) - (num(c.from) ?? 0.0)
+        if length < 0.02 || length > 10.0 { fail Fault { why: "$id: from must come before to with a duration of 0.02 to 10 seconds" } }
+        cues.push(c)
+    }
+    Plan { reference, pools, cues }
+}
+
+/// What a part of a sound measures.
+@derive(Copy)
+priv struct Facts { silent: bool, peak_at: f64, peak: f64, duration: f64 }
+
+/// Where a candidate goes so that both peaks fall together: later in the film, or without its beginning.
+priv struct Proposal { at: std.json.Value, start: f64, length: f64 }
+
+priv fn proposal(c: Wish, reference: Facts, sound: Facts) -> Proposal {
+    let offset = reference.peak_at - sound.peak_at
+    let (skip, delay) = (std.num.max(0.0, -offset), std.num.max(0.0, offset))
+    let at = num(c.at) ?? 0.0
+    let window = (num(c.to) ?? 0.0) - (num(c.from) ?? 0.0)
+    let is_whole = delay == 0.0 && py.repr(c.at) == "${at.to_i64()}"
+    Proposal { at: if is_whole { c.at.clone() } else { real(py.round(at + delay, 3)) }, start: py.round(skip, 3), length: py.round(std.num.min(sound.duration - skip, window - delay), 3) }
+}
+
+test "longer candidates are aligned inside their cue" {
+    let c = Wish { id: "a", pool: "p", from: real(12.2), to: real(12.9), at: py.int(14) }
+    let reference = Facts { silent: false, peak_at: 0.4, peak: -18.0, duration: 0.7 }
+    let long = proposal(c, reference, Facts { silent: false, peak_at: 1.8, peak: -10.0, duration: 2.5 })
+    assert py.repr(long.at) == "14" && long.start == 1.4 && long.length == 0.7
+    let quick = proposal(c, reference, Facts { silent: false, peak_at: 0.2, peak: -10.0, duration: 2.5 })
+    assert py.repr(quick.at) == "14.2" && quick.start == 0.0 && quick.length == 0.5
+}
+
+priv fn with_cue(cue: str) -> std.json.Value { json_of("{\"reference\":\"ref.wav\",\"pools\":{\"clicks\":[\"a.wav\",\"a.wav\"]},\"cues\":[$cue]}") }
+
+test "a plan with a reversed window is refused" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-match-")?
+        defer dir.close_quiet()
+        let home = Home { root: js.path.resolve(dir.path(), ""), real: js.path.resolve(files.real_of(dir.path()), "") }
+        for name in ["ref.wav", "a.wav"] { std.sys.write_text(home.at(name), "x")? }
+        let good = plan_of(home, with_cue("{\"id\":\"click\",\"pool\":\"clicks\",\"from\":0.2,\"to\":0.4}"))?
+        assert good.pool("clicks").len() == 1 && num(good.cues[0].at) == Option.Some(0.2)
+        if (try plan_of(home, with_cue("{\"id\":\"click\",\"pool\":\"clicks\",\"from\":0.4,\"to\":0.2,\"at\":1}"))) is .Err(f) { assert f.why == "click: from must come before to with a duration of 0.02 to 10 seconds" } else { assert false }
+        assert (try plan_of(home, with_cue("{\"id\":\"click\",\"pool\":\"none\",\"from\":0.2,\"to\":0.4}"))) is .Err(_)
+    }
+}

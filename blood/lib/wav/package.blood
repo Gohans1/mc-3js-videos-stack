@@ -1,0 +1,8 @@
+/// Facts about sound files, their peaks, and conversion to PCM.
+Package {
+    name: "wav"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+    ]
+}

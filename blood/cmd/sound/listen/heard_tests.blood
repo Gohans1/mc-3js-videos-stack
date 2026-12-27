@@ -1,0 +1,108 @@
+/// The judgements of `listen` on real sound files, through FFmpeg's loudness.
+namespace sound
+
+priv fn toned(dir: str, name: str, wave: str, seconds: u64) -> str needs { std.sys.Clock, std.sys.Process } fails { Fault } {
+    let path = js.path.resolve(dir, name)
+    let _ = tool("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=$wave:s=48000:d=$seconds", path.clone()], 60)?
+    path
+}
+
+priv fn hit_at(at: f64, length: f64, name: str) -> Cue { Cue { at, length, name: name.clone(), landing: .None } }
+
+/// `heed` on two files.
+priv fn judged(voice: str, rest: str, cuts: Vec<f64>, cues: Vec<Cue>, seconds: f64) -> Heeded needs { std.sys.Clock, std.sys.Process } fails { Fault } {
+    heed(curve_of(voice, seconds)?, curve_of(rest, seconds)?, cuts, cues, seconds)
+}
+
+priv fn encoded(wav: str) -> str needs { std.sys.Clock, std.sys.Process } fails { Fault } {
+    let out = wav.replace(".wav", ".m4a")
+    let _ = tool("ffmpeg", ["-v", "error", "-y", "-i", wav.clone(), "-c:a", "aac", "-b:a", "96k", out.clone()], 60)?
+    out
+}
+
+test "leveling stops under the peak limit, and lower again when the encoded file passes it" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-listen-loud-")?
+        defer dir.close_quiet()
+        let out = js.path.resolve(dir.path(), "out.wav")
+        let spiky = toned(dir.path(), "spiky.wav", "0.03*sin(2*PI*440*t)+between(t\\,4\\,4.05)*0.6*sin(2*PI*900*t)", 8)?
+        let held = leveled(spiky, out, -14.0)?
+        let l = heard(out)?
+        assert held > 1.0 && l.peak <= -1.4
+        assert std.text.join(level_report(l, -14.0, held, 0.0, false, false), "\n").contains("  stopped ${py.fixed(held, 1)} dB short")
+        let square = toned(dir.path(), "raw.wav", "0.03*sin(2*PI*440*t)+between(t\\,4\\,4.05)*0.6*sgn(sin(2*PI*900*t))", 8)?
+        let fit = fit_encoded(square, out, -14.0, { wav => encoded(wav)? })?
+        assert fit.taken > 0.0 && fit.encoded.peak <= -1.0
+        assert heard(js.path.resolve(dir.path(), "out.m4a"))?.peak <= -1.0
+    }
+}
+
+test "drowned lines, jumps at cuts and buried hits are found in files" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("mc-listen-files-")?
+        defer dir.close_quiet()
+        let voice = toned(dir.path(), "voice.wav", "0.1*sin(2*PI*1000*t)*(between(t\\,1\\,3)+between(t\\,5\\,7))", 8)?
+        let rest = toned(dir.path(), "rest.wav", "0.001*sin(2*PI*300*t)+0.6*sin(2*PI*300*t)*between(t\\,5\\,7)", 8)?
+        let got = judged(voice, rest, [5.0], [hit_at(2.0, 0.5, "thud"), hit_at(5.0, 0.5, "slam")], 8.0)?
+        let verdicts: Vec<str> = [p.verdict.clone() for p in got.phrases]
+        assert verdicts == ["clear", "lost"] && got.jumps.len() == 1
+        let under = toned(dir.path(), "under.wav", "0.05*sin(2*PI*200*t)+0.04*sin(2*PI*90*t)*between(t\\,2\\,2.5)", 8)?
+        let faint = judged(voice, under, [], [hit_at(2.0, 0.5, "thud")], 8.0)?.buried
+        assert faint.len() == 1 && faint[0].name == "thud"
+
+        let wide_voice = toned(dir.path(), "mv.wav", "0.1*sin(2*PI*1000*t)*between(t\\,1\\,3)|0.1*sin(2*PI*1000*t)*between(t\\,1\\,3)", 8)?
+        let wide_rest = toned(dir.path(), "mr.wav", "0.05*sin(2*PI*300*t)+0.1*sin(2*PI*500*t)*between(t\\,4\\,6)|0.05*sin(2*PI*310*t)-0.1*sin(2*PI*500*t)*between(t\\,4\\,6)", 8)?
+        let s = Stems { voice: wide_voice.clone(), rest: wide_rest.clone(), cues: [], is_kept: false }
+        let lost = in_one_speaker(s, curve_of(wide_voice, 8.0)?, curve_of(wide_rest, 8.0)?, dir.path(), 8.0)?.stretches
+        assert lost.len() == 1 && lost[0].stem == "rest" && lost[0].from.round() == 4.0 && lost[0].to.round() == 6.0 && lost[0].loss > 6.0
+    }
+}
+
+test "one buried phrase between short pauses is not averaged away" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-listen-phrases-")?
+        defer dir.close_quiet()
+        let voice = toned(dir.path(), "voice.wav", "0.1*sin(2*PI*1000*t)*not(between(t\\,2.4\\,2.6)+between(t\\,4.9\\,5.1))", 8)?
+        let rest = toned(dir.path(), "rest.wav", "0.001*sin(2*PI*300*t)+0.1*sin(2*PI*300*t)*between(t\\,3\\,4.5)", 8)?
+        let all_said = judged(voice, rest, [], [], 8.0)?.phrases
+        let bad: Vec<Phrase> = [p.clone() for p in all_said if p.is_bad()]
+        assert bad.len() == 1 && bad[0].verdict == "lost" && bad[0].from >= 2.0 && bad[0].to <= 5.5
+        assert all_said.len() >= 3
+    }
+}
+
+test "clear hits close together, and a film that ends on its last word, raise no alarm" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-listen-dense-")?
+        defer dir.close_quiet()
+        let voice = toned(dir.path(), "voice.wav", "0.1*sin(2*PI*1000*t)*between(t\\,1\\,8)", 8)?
+        let steps = toned(dir.path(), "steps.wav", "0.002*sin(2*PI*200*t)+0.1*sin(2*PI*90*t)*(between(t\\,2\\,2.2)+between(t\\,2.6\\,2.8))", 8)?
+        let got = judged(voice, steps, [], [hit_at(2.0, 0.2, "step one"), hit_at(2.6, 0.2, "step two")], 8.0)?
+        assert got.buried.is_empty() && !got.ends_abruptly
+
+        let starts: Vec<f64> = [py.round(2.0 + i.to_f64() * 0.32, 2) for i in 0..8]
+        let struck: Vec<str> = ["between(t\\,${py.number(t)}\\,${py.fixed(t + 0.08, 2)})" for t in starts]
+        let chops = toned(dir.path(), "chops.wav", "0.008*sin(2*PI*200*t)+0.16*sin(2*PI*120*t)*(${std.text.join(struck, "+")})", 6)?
+        assert judged(voice, chops, [], [hit_at(t, 0.08, "chop ${py.number(t)}") for t in starts], 8.0)?.buried.is_empty()
+
+        let music = toned(dir.path(), "music.wav", "0.1*sin(2*PI*200*t)", 8)?
+        assert judged(voice, music, [], [], 8.0)?.ends_abruptly
+    }
+}
+
+test "a clip on a voice track goes to the voice stem" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("mc-listen-stems-")?
+        defer dir.close_quiet()
+        made_film(dir.path(), [
+            ("package.json", "{}")
+            ("src/edit.json", "{'end': 2, 'voice': {'warp': [], 'lines': []}}")
+            ("src/timeline/audio.json", "{'narration': 'narration', 'voice': false, 'lufs': -14, 'drive': 0, 'beds': [], 'sfx': [{'name': 'take', 'at': 0, 'gain': 0, 'track': 'v'}], 'tracks': [{'id': 'v', 'name': 'Voice', 'role': 'voice'}, {'id': 'fx', 'name': 'Custom', 'role': 'custom'}]}")
+        ])?
+        made_sound(dir.path(), "sound/sfx/take.wav", "0.2*sin(2*PI*440*t):s=48000:d=2")?
+        let s = opened(dir.path())?
+        let stems = s.stems()?
+        assert rms(ffmpeg.decode(stems.voice, .None, .None)?, 0.1, 0.3) > 0.05
+        assert rms(ffmpeg.decode(stems.rest, .None, .None)?, 0.1, 0.3) < 1e-5 && stems.cues.is_empty()
+    }
+}

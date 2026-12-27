@@ -1,0 +1,128 @@
+/// Where the voice places each take on the film's clock.
+namespace narration
+
+const DEFAULT_GAP: f64 = 0.4
+
+pub struct Word { said: str, from: f64, to: f64 }
+
+pub struct Placed {
+    id: str
+    file: str
+    start: f64
+    spoken_start: f64
+    spoken_end: f64
+    /// Where the take ends, with up to 0.2 s after its last word.
+    natural_end: f64
+    /// On the film's clock; none when the take is not aligned.
+    words: Vec<Word>
+}
+
+/// `None` when the key is missing: `null` counts as there.
+priv fn number_at(v: std.json.Value, key: str) -> Option<f64> { js.json.number(v, key) }
+
+/// The takes one after the other, `gap` seconds apart, each at its own `start` or first word's second `t` when it has one.
+/// Takes without audio are left out, and one without word timings runs for its whole length.
+pub fn placements(film: str) -> Vec<Placed> needs { std.sys.Fs } {
+    let edit = json_of((try inside(film, "src/edit.json", "src/edit.json")).ok() ?? return []) ?? return []
+    let asked = js.json.number(js.json.get(edit, "voice"), "gap")
+    place(edit, takes(film), if (asked ?? -1.0) >= 0.0 { asked } else { .None })
+}
+
+/// `placements` for laying the voice: whatever would leave a word out is a fault.
+pub fn exact_placements(film: str, gap: Option<f64>) -> Vec<Placed> needs { std.sys.Fs } fails { Fault } {
+    let path = inside(film, "src/edit.json", "src/edit.json")?
+    if !files.exists(path) { fail Fault { why: "Missing src/edit.json in \"$film\"" } }
+    let edit = json_file(film, path)?
+    let listed = js.json.get(edit, "takes")
+    if !(edit is .Object { .. }) || !(listed is .List(_) || listed is .Null) { fail Fault { why: "Invalid src/edit.json in \"$film\": expected an object with a takes array" } }
+    let folder = try { inside(film, "voice/takes", "Voice folders")? } catch { f => fail Fault { why: "Voice folders must stay inside the film directory (${f.why})" } }
+    let rows = js.json.list(listed)
+    let seen: Vec<str> = []
+    for row in rows {
+        let id = js.json.str(row, "id") ?? ""
+        if !is_take_id(id) { fail Fault { why: "Invalid take id \"$id\" in src/edit.json" } }
+        if seen.contains(id) { fail Fault { why: "Duplicate take id \"$id\" in src/edit.json" } }
+        seen.push(id)
+    }
+    let found = takes(film)
+    for id in seen {
+        let .Some(take) = found.find({ t => t.id == id }) else { fail Fault { why: "Missing audio take for \"$id\" in voice/takes/" } }
+        let timings = "${take.audio}.words.json"
+        if files.is_link(timings) { fail Fault { why: "Unsafe word alignment path \"$timings\"" } }
+    }
+    let untimed: Vec<str> = [t.id.clone() for t in found if !t.is_aligned]
+    if !untimed.is_empty() {
+        fail Fault { why: "${untimed.len()} take${if untimed.len() == 1 { " has" } else { "s have" }} no word timings (${std.text.join(untimed, ", ")}): bun run voice:align writes them (seconds a take on a GPU, slower on a CPU; each take is kept as it finishes)" }
+    }
+    let own = js.json.get(js.json.get(edit, "voice"), "gap")
+    let wanted = if gap.is_some() { gap } else { js.json.number(js.json.get(edit, "voice"), "gap") }
+    if gap.is_none() && !(own is .Null) && (wanted ?? -1.0) < 0.0 { fail Fault { why: "Invalid voice gap \"${shown(own)}\": expected a finite number >= 0" } }
+    let placed = place(edit, found, wanted)
+    for i in 1..std.num.max(1, placed.len()) {
+        let (before, now) = (placed[i - 1].clone(), placed[i].clone())
+        if (now.start - before.start).abs() <= 0.01 || now.start < before.spoken_end - 0.01 {
+            let end = js.number(before.spoken_end)
+            fail Fault { why: "Overlapping voice takes \"${before.id}\" (${js.number(before.start)}s..${end}s) and \"${now.id}\" (starts ${js.number(now.start)}s): move \"${now.id}\" after ${end}s or omit its t to pack sequentially" }
+        }
+    }
+    placed
+}
+
+priv fn shown(v: std.json.Value) -> str { if v is .Str(text) { text.clone() } else { std.json.encode(v) } }
+
+priv fn place(edit: std.json.Value, found: Vec<Take>, asked: Option<f64>) -> Vec<Placed> needs { std.sys.Fs } {
+    let gap = asked ?? DEFAULT_GAP
+    let out: Vec<Placed> = []
+    let cursor: f64 = 0.0
+    for row in js.json.list(js.json.get(edit, "takes")) {
+        let id = js.json.str(row, "id") ?? continue
+        let take = found.find({ t => t.id == id }) ?? continue
+        let info = json_of("${take.audio}.words.json") ?? std.json.Value.Null
+        let words = words_of(info)
+        let begins = if words.is_empty() { 0.0 } else { js.json.number(words[0], "s") ?? 0.0 }
+        let start = if number_at(row, "start") is .Some(at) { std.num.max(0.0, at) }
+            else if number_at(row, "t") is .Some(t) { std.num.max(0.0, t - begins) }
+            else { cursor }
+        if words.is_empty() {
+            let seconds = if (try wav.info(take.audio)) is .Ok(.Some(i)) { i.seconds } else { 0.0 }
+            let end = r3(start + std.num.max(0.05, seconds))
+            out.push(Placed { id, file: take.audio.clone(), start: r3(start), spoken_start: r3(start), spoken_end: end, natural_end: end, words: [] })
+            cursor = std.num.max(cursor, r3(end + gap))
+            continue
+        }
+        let last = js.json.number(words[words.len() - 1], "e") ?? 0.0
+        let stated = js.json.number(info, "dur") ?? 0.0
+        let long = std.num.max(last, if stated == 0.0 { last } else { stated })
+        let laid: Vec<Word> = [
+            Word { said: js.json.str(w, "w") ?? "", from: r3((js.json.number(w, "s") ?? 0.0) + start), to: r3((js.json.number(w, "e") ?? 0.0) + start) }
+            for w in words
+        ]
+        let (from, to) = (laid[0].from, laid[laid.len() - 1].to)
+        let end = r3(start + std.num.min(long, last + 0.2))
+        out.push(Placed { id, file: take.audio.clone(), start: r3(start), spoken_start: from, spoken_end: to, natural_end: end, words: laid })
+        cursor = std.num.max(cursor, if asked.is_some() && gap < 0.2 { r3(to + gap) } else { r3(end + gap) })
+    }
+    out.sort_by { (a: Placed, b: Placed) -> std.Ordering => {
+        if a.start != b.start { return if a.start < b.start { .Less } else { .Greater } }
+        if a.spoken_start < b.spoken_start { .Less } else if a.spoken_start > b.spoken_start { .Greater } else { .Equal }
+    } }
+    out
+}
+
+test "takes follow each other, and one with its own second stands there" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("narration-")?
+        defer dir.close_quiet()
+        let film = dir.path()
+        test_film(film, "{\"takes\":[{\"id\":\"a\"},{\"id\":\"b\"},{\"id\":\"c\",\"t\":9}]}", ["a.mp3", "b.mp3", "c.mp3"])?
+        for id in ["a", "b", "c"] { std.sys.write_text("$film/voice/takes/$id.mp3.words.json", "{\"dur\":2,\"words\":[{\"w\":\"hi\",\"s\":0.5,\"e\":1}]}")? }
+        let p = placements(film)
+        assert p.len() == 3 && p[0].start == 0.0 && p[0].natural_end == 1.2 && p[1].start == 1.6 && p[2].start == 8.5
+        assert p[1].words[0].from == 2.1
+        assert exact_placements(film, .Some(0.05))?[1].start == 1.05
+        std.sys.write_text("$film/src/edit.json", "{\"takes\":[{\"id\":\"a\"},{\"id\":\"b\",\"t\":0.6}]}")?
+        if (try exact_placements(film, .None)) is .Err(f) { assert f.why.contains("Overlapping voice takes \"a\"") } else { assert false }
+        std.sys.write_text("$film/src/edit.json", "{\"takes\":[{\"id\":\"a\"},{\"id\":\"d\"}]}")?
+        if (try exact_placements(film, .None)) is .Err(f) { assert f.why.contains("Missing audio take for \"d\"") } else { assert false }
+    }
+}

@@ -1,6 +1,8 @@
 /// Reading JSON another program wrote, where a member may be missing or of another type.
 namespace js.json
 
+pub fn has(v: std.json.Value, key: str) -> bool { v.get_view(key).is_some() }
+
 pub fn get(v: std.json.Value, key: str) -> std.json.Value {
     v.get(key) ?? std.json.Value.Null
 }
