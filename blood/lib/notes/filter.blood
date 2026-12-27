@@ -1,0 +1,102 @@
+/// Which notes are listed, and in which order.
+namespace notes
+
+@derive(Copy, Eq, Show)
+pub enum Order {
+    /// By state: the oldest place of the film first, what is done by when it was done.
+    Usual
+    FilmFirst
+    FilmLast
+    OldFirst
+    NewFirst
+}
+
+/// Empty texts and `.None` let every note through.
+@derive(Eq)
+pub struct Filter {
+    /// `feedback` or `reference`
+    pub purpose: str = ""
+    /// All of them; `normal` stands for none.
+    pub topics: Vec<str> = []
+    pub rating: Option<u64> = .None
+    pub self_score: Option<u64> = .None
+    pub review_score: Option<u64> = .None
+    pub template: str = ""
+    pub direction: str = ""
+    pub key_action: Option<bool> = .None
+    /// The path of a video, or an empty one for notes that name none.
+    pub video: Option<str> = .None
+    pub near: Option<f64> = .None
+    /// How far from `near`, in seconds.
+    pub within: Option<f64> = .None
+    pub from: Option<f64> = .None
+    pub to: Option<f64> = .None
+    /// Days as `2026-12-27`.
+    pub since: str = ""
+    pub until: str = ""
+}
+
+pub const NEAR: f64 = 2.0
+
+/// How many conditions it has.
+pub fn Filter.count(f: notes.Filter) -> u64 {
+    let on: Vec<bool> = [
+        !f.purpose.is_empty(), f.rating.is_some(), f.self_score.is_some(), f.review_score.is_some(), !f.template.is_empty(), !f.direction.is_empty(),
+        f.key_action.is_some(), f.video.is_some(), f.near.is_some(), f.from.is_some(), f.to.is_some(), !f.since.is_empty(), !f.until.is_empty()
+    ]
+    let n = f.topics.len()
+    for yes in on { if yes { n += 1 } }
+    n
+}
+
+pub fn Note.is_reference(n: notes.Note) -> bool { n.feedback.purpose == "reference" }
+
+pub fn Note.video(n: notes.Note) -> str { if n.source is .Some(s) { s.path.clone() } else { "" } }
+
+pub fn Filter.takes(f: notes.Filter, n: notes.Note) -> bool {
+    if !f.purpose.is_empty() && n.is_reference() != (f.purpose == "reference") { return false }
+    for key in f.topics { if !(if key == "normal" { n.feedback.topics.is_empty() } else { n.feedback.topics.contains(key) }) { return false } }
+    if f.rating is .Some(x) && n.feedback.rating != x { return false }
+    if f.self_score.is_some() && n.self_score() != f.self_score { return false }
+    if f.review_score.is_some() && n.review_score() != f.review_score { return false }
+    if !f.template.is_empty() && n.feedback.template != f.template { return false }
+    if !f.direction.is_empty() && n.feedback.direction != f.direction { return false }
+    if f.key_action is .Some(x) && n.feedback.key_action != x { return false }
+    if f.video is .Some(path) && n.video() != path { return false }
+    if f.near is .Some(x) && (n.t - x).abs() > (f.within ?? NEAR) { return false }
+    if f.from is .Some(x) && n.t < x { return false }
+    if f.to is .Some(x) && n.t > x { return false }
+    let day = js.text.take(n.at, 10)
+    (f.since.is_empty() || day >= f.since) && (f.until.is_empty() || day <= f.until)
+}
+
+/// When its newest fix came, else when it was written.
+priv fn touched(n: notes.Note) -> str { if n.fixes.is_empty() { n.at.clone() } else { n.fixes[n.fixes.len() - 1].at.clone() } }
+
+/// Places in `all` of the notes of one state that a filter takes, in their order.
+pub fn listed(all: Vec<notes.Note>, state: notes.State, filter: notes.Filter, order: notes.Order) -> Vec<u64> {
+    let out = [i for i in 0..all.len() if all[i].state == state && filter.takes(all[i])]
+    out.sort_by { (a: u64, b: u64) -> std.Ordering =>
+        let (x, y): (view notes.Note, view notes.Note) = (all[a], all[b])
+        match order {
+            .Usual => if state == .Done { touched(y).cmp(touched(x)) } else { x.t.cmp(y.t) }
+            .FilmFirst => x.t.cmp(y.t)
+            .FilmLast => y.t.cmp(x.t)
+            .OldFirst => x.at.cmp(y.at)
+            .NewFirst => y.at.cmp(x.at)
+        }
+    }
+    out
+}
+
+/// The number people call a note by: its place in time among all notes there ever were. `ids` are
+/// those kept and those deleted, with the time each was written.
+pub fn numbers(ids: Vec<(str, str)>) -> Map<str, u64> {
+    let seen: Set<str> = Set.new()
+    let order: Vec<(str, str)> = []
+    for pair in ids { if seen.insert(pair.0.clone()) { order.push(pair.clone()) } }
+    order.sort_by { (a: (str, str), b: (str, str)) -> std.Ordering => a.1.cmp(b.1) }
+    let out: Map<str, u64> = Map.new()
+    for i in 0..order.len() { out.insert(order[i].0.clone(), i + 1) }
+    out
+}
