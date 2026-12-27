@@ -9469,7 +9469,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "studio:lite",
     category: "dev",
     summary:
-      "Launch a film's lightweight Live Studio Lite server for desktop & mobile MP4 review & notes (guarded in Live Studio UI; --help is safe).",
+      "Open Blood Studio on a film: its videos and notes, on the computer or the phone (guarded in Live Studio UI; --help is safe).",
     runner: "bun-script",
     target: "studio:lite",
     cwdModes: ["film"],
@@ -9478,8 +9478,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         key: "port",
         label: "Port (Optional)",
         type: "number",
-        placeholder: "5330",
-        hint: "Defaults to film studio port + 1000 (fallback 5321)",
+        placeholder: "8787",
+        hint: "One server for every film; default 8787",
       },
     ],
     flags: [
@@ -9509,7 +9509,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         key: "--stop",
         flag: "--stop",
-        label: "Stop Recorded Lite Studio",
+        label: "Stop It for Every Film",
         type: "boolean",
         exclusiveGroup: "studio-lite-mode",
         tier: "common",
@@ -9524,7 +9524,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       guard: {
         disabled: true,
         reason:
-          "Starts a long-lived Live Studio Lite server; run from a terminal instead.",
+          "Starts a long-lived Blood Studio server; run from a terminal instead.",
       },
     },
   },

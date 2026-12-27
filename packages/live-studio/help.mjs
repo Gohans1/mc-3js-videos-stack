@@ -22,7 +22,7 @@ const GROUPS = [
       studio:
         "the live studio: preview, timeline, notes, Compare mode (press V; auto-loads renders/reference/*_vs_*.mp4) (bun run studio --detach; --status, --stop, --lan)",
       "studio:lite":
-        "lightweight desktop & mobile video review & notes (MP4 playback, zero watchers, zero 3D; bun run studio:lite [port] [--detach|--status|--stop|--lan])",
+        "watch the rendered videos and write notes in Blood Studio, on the computer or the phone (zero 3D; bun run studio:lite [port] [--detach|--status|--stop|--lan])",
       "blood-studio":
         "Blood Studio: every asset, person, motion, camera move, sound, look and film of the repo in one window, each to look at, adjust and copy (repo root; bun run blood-studio)",
       beats:

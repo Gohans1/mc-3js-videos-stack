@@ -103,7 +103,7 @@ const ENCODER: str = "mediabunny"
 const FREE_FIELDS: [str; 3] = ["scripts", "blood-studio", "live-studio.sound"]
 const LISTS: [str; 6] = ["live-studio", "exports", "dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]
 /// The exports no page imports: they may go once `NAMES` says what does their work.
-const TOOLS_OUTSIDE: [str; 3] = ["live-studio/camera-bake", "live-studio/src/live.mjs", "live-studio/src/lite.mjs"]
+const TOOLS_OUTSIDE: [str; 2] = ["live-studio/camera-bake", "live-studio/src/live.mjs"]
 
 /// Whether `name` is a package of this repository that a film's page gets.
 priv fn is_ours(name: str) -> bool { name == "live-studio" || PACKAGES.any({ package => package == name }) }

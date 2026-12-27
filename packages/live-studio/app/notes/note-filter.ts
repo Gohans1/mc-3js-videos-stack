@@ -80,19 +80,6 @@ export const metadataFilterCount = (filter: NoteMetadataFilter) =>
       key !== "topics" && key !== "within" && key !== "order" && value !== undefined,
   ).length;
 
-export const orderNoteGroup = <N extends NoteMetadata>(
-  notes: N[],
-  order?: NoteMetadataFilter["order"],
-): N[] => {
-  if (!order) return notes;
-  const byTime = order === "timeline-asc" || order === "timeline-desc";
-  const direction = order.endsWith("asc") ? 1 : -1;
-  return notes.toSorted(
-    (a, b) =>
-      direction * (byTime ? (a.t ?? 0) - (b.t ?? 0) : (a.at ?? "").localeCompare(b.at ?? "")),
-  );
-};
-
 export const awaitingNoteReview = (note: NoteMetadata) =>
   metadataState(note) === "check" && Boolean(note.fixes?.length && !note.fixes.at(-1)?.ask);
 
