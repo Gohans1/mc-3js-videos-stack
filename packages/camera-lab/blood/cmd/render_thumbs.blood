@@ -1,0 +1,507 @@
+/// `mc camera-lab:render-thumbs`: renders WebP thumbnails of the camera presets, dances and assets
+/// through headless Chrome over CDP and encodes them with pkg/image.
+namespace camera_lab
+
+const RENDER_HELP: str = """
+    Render WebP preview thumbnails for camera-lab presets, dances, and assets.
+      mc camera-lab:render-thumbs [options]
+    --only=assets|dances|camera   Render only one domain
+    --limit=N                     Stop after rendering N items
+    --force                       Re-render existing thumbnails (> 800 B)
+    """
+
+const VIEWPORT_WIDTH: u64 = 960u64
+const VIEWPORT_HEIGHT: u64 = 600u64
+const CAPTURE_WIDTH: u64 = 480u64
+const CAPTURE_HEIGHT: u64 = 300u64
+const THUMB_WIDTH: u32 = 360u32
+const THUMB_HEIGHT: u32 = 225u32
+const MIN_VALID_BYTES: u64 = 800u64
+const ITEM_TIMEOUT_MS: u64 = 30_000u64
+const MAX_RETRIES: u64 = 1u64
+
+const TWILIGHT_ASSET_IDS: [str; 7] = [
+    "street-neon-sign", "outdoor-campfire", "outdoor-candles", "home-table-lamp",
+    "home-floor-lamp", "construction-work-lamp", "street-traffic-signal",
+]
+
+const ANIMATED_VFX_ASSET_IDS: [str; 1] = ["outdoor-kicked-dust"]
+
+const CHROME_HYGIENE_ARGV: [str; 8] = [
+    "--disable-background-networking", "--disable-component-update", "--disable-sync",
+    "--no-first-run", "--no-default-browser-check",
+    "--disable-features=OptimizationHints,OptimizationGuideModelDownloading",
+    "--disk-cache-size=1", "--media-cache-size=1",
+]
+
+pub struct ThumbError { message: str }
+
+priv fn thumb_fail(message: str) -> ThumbError { ThumbError { message } }
+
+struct RenderItem {
+    domain: str
+    id: str
+    out_path: str
+    sky_preset: str
+}
+
+struct Cdp {
+    conn: http.WsConn
+    next_id: u64
+}
+
+priv fn build_queue(only: Option<str>, presets: lab.PresetsManifest, dances: lab.DancesManifest, assets: lab.AssetsManifest, thumbs_dir: str) -> Vec<RenderItem> {
+    let all: Vec<RenderItem> = []
+    let want_camera = only is .None || (only is .Some(d) && d == "camera")
+    let want_dances = only is .None || (only is .Some(d) && d == "dances")
+    let want_assets = only is .None || (only is .Some(d) && d == "assets")
+    if want_camera {
+        for p in presets.presets {
+            all.push(RenderItem {
+                domain: "camera".clone()
+                id: p.id.clone()
+                out_path: js.path.join(thumbs_dir.clone(), "camera/${p.id}.webp")
+                sky_preset: "morning".clone()
+            })
+        }
+    }
+    if want_dances {
+        for d in dances.dances {
+            all.push(RenderItem {
+                domain: "dances".clone()
+                id: d.id.clone()
+                out_path: js.path.join(thumbs_dir.clone(), "dances/${d.id}.webp")
+                sky_preset: "golden".clone()
+            })
+        }
+    }
+    if want_assets {
+        for a in assets.assets {
+            let sky = if TWILIGHT_ASSET_IDS.contains(a.id.clone()) { "twilight".clone() } else { "morning".clone() }
+            all.push(RenderItem {
+                domain: "assets".clone()
+                id: a.id.clone()
+                out_path: js.path.join(thumbs_dir.clone(), "assets/${a.id}.webp")
+                sky_preset: sky
+            })
+        }
+    }
+    all
+}
+
+priv fn is_already_valid(path: str) -> bool needs { std.sys.Fs } {
+    let stat = std.sys.Fs.stat(path) catch { _ => return false }
+    stat.kind is .File && stat.len > MIN_VALID_BYTES
+}
+
+priv fn thumb_path_exists(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { _ => false }
+}
+
+priv fn main_checkout(repo_root: str) -> Option<str> needs { std.sys.Fs } {
+    let git_file = js.path.join(repo_root.clone(), ".git")
+    let text = std.sys.Fs.read_text(git_file) catch { _ => return .None }
+    let trimmed = text.trim()
+    if !trimmed.starts_with("gitdir:") { return .None }
+    let rel = trimmed[7..].trim()
+    let git_dir = js.path.resolve(repo_root.clone(), rel.clone())
+    let common = js.path.resolve(js.path.parent(git_dir), "..")
+    if js.path.name(common.clone()) == ".git" { return .Some(js.path.parent(common)) }
+    .None
+}
+
+priv fn resolve_chrome(repo_root: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let cwd = std.sys.Fs.resolve(".") ?? "."
+    let raw = (std.sys.Env.var("CHROME") ?? "").trim()
+    let env_chrome: Option<str> = if raw.is_empty() { .None } else { .Some(js.path.resolve(cwd.clone(), raw.clone())) }
+    let vault_root = std.sys.Env.var("MC_VAULT_ROOT") ?? ""
+    let vault = if vault_root.trim().is_empty() { js.path.join(repo_root.clone(), "vault") } else { js.path.resolve(repo_root.clone(), vault_root.trim()) }
+    let vault_shell = js.path.join(vault, "tools/chrome-headless-shell/chrome-headless-shell.exe")
+    let candidates: Vec<str> = []
+    if env_chrome is .Some(p) { candidates.push(p) }
+    candidates.push(vault_shell)
+    if main_checkout(repo_root.clone()) is .Some(main) {
+        candidates.push(js.path.join(main, "vault/tools/chrome-headless-shell/chrome-headless-shell.exe"))
+    }
+    candidates.push("C:/Program Files/Google/Chrome/Application/chrome.exe".clone())
+    candidates.push("C:/Program Files (x86)/Google/Chrome/Application/chrome.exe".clone())
+    if std.sys.Env.var("LOCALAPPDATA") is .Some(local) {
+        candidates.push(js.path.join(local, "Google/Chrome/Application/chrome.exe"))
+    }
+    for c in candidates {
+        if thumb_path_exists(c.clone()) { return .Some(c) }
+    }
+    env_chrome
+}
+
+priv fn chrome_args(chrome_path: str, profile_dir: str) -> Vec<str> {
+    let is_shell = std.text.lower(js.path.name(chrome_path)).contains("chrome-headless-shell")
+    let args: Vec<str> = []
+    args.push(if is_shell { "--headless".clone() } else { "--headless=new".clone() })
+    args.push("--remote-debugging-port=0".clone())
+    args.push("--window-size=${VIEWPORT_WIDTH},${VIEWPORT_HEIGHT}")
+    args.push("--use-gl=angle".clone())
+    args.push("--use-angle=d3d11".clone())
+    args.push("--enable-gpu".clone())
+    args.push("--ignore-gpu-blocklist".clone())
+    args.push("--disable-gpu-vsync".clone())
+    args.push("--disable-frame-rate-limit".clone())
+    args.push("--disable-background-timer-throttling".clone())
+    args.push("--disable-renderer-backgrounding".clone())
+    args.push("--autoplay-policy=no-user-gesture-required".clone())
+    for a in CHROME_HYGIENE_ARGV { args.push(a.clone()) }
+    args.push("--user-data-dir=${profile_dir}")
+    args.push("about:blank".clone())
+    args
+}
+
+priv fn port_from_stderr(text: str) -> Option<str> {
+    let marker = "DevTools listening on ws://127.0.0.1:"
+    let at = text.find(marker) ?? text.len()
+    if at >= text.len() { return .None }
+    let rest = text[at + marker.len()..].clone()
+    let end = rest.find("/") ?? rest.len()
+    if end == 0u64 { return .None }
+    .Some(rest[..end].clone())
+}
+
+priv fn wait_devtools_port(mut child: std.sys.IoChild, profile_dir: str) -> Option<str> needs { std.sys.Clock, std.sys.Fs } {
+    let port_file = js.path.join(profile_dir, "DevToolsActivePort")
+    let err_bytes = std.bytes.Bytes.new()
+    let err_text = ""
+    let i: u64 = 0
+    while i < 200u64 {
+        let st = child.try_wait() catch { _ => .None }
+        if st is .Some(_) { return .None }
+        if thumb_path_exists(port_file.clone()) {
+            let text = std.sys.Fs.read_text(port_file.clone()) catch { _ => "" }
+            let lines = text.lines()
+            if lines.len() >= 1u64 {
+                let first = lines[0].trim()
+                if !first.is_empty() { return .Some(first.clone()) }
+            }
+        }
+        let n = child.read_stderr_within(mut err_bytes, 0u64) catch { _ => 0u64 }
+        if n > 0u64 {
+            let chunk = try { std.bytes.to_str(err_bytes.view_of())? } catch { _ => "" }
+            if !chunk.is_empty() { err_text.push(chunk) }
+            if port_from_stderr(err_text.clone()) is .Some(p) { return .Some(p) }
+        }
+        std.sys.Clock.sleep(std.time.millis(100))
+        i += 1u64
+    }
+    .None
+}
+
+priv fn cdp_send(mut cdp: Cdp, method: str, params_json: str, timeout_ms: u64) -> std.json.Value fails { ThumbError } {
+    let id = cdp.next_id
+    cdp.next_id += 1u64
+    let text = "{\"id\":$id,\"method\":${std.json.encode(method)},\"params\":$params_json}"
+    let deadline = std.sys.Clock.now() + timeout_ms * 1_000_000u64
+    cdp.conn.send_text(text, deadline) catch { _ => fail thumb_fail("CDP send failed: $method") }
+    loop {
+        let ev = cdp.conn.next_event(deadline) catch { _ => fail thumb_fail("CDP read failed: $method") }
+        let .Some(event) = ev else { fail thumb_fail("Timed out after ${timeout_ms}ms: $method") }
+        match event {
+            .Message(.Text(msg)) => {
+                let parsed = try { std.json.Value.parse(msg)? } catch { _ => continue }
+                if parsed.get_view("id") is .Some(idv) && idv.as_u64() == .Some(id) {
+                    if parsed.get_view("error") is .Some(errv) {
+                        let m = "CDP error".clone()
+                        if errv.get_view("message") is .Some(mv) && mv.as_str() is .Some(s) { m = s }
+                        fail thumb_fail("$m ($method)")
+                    }
+                    if parsed.get_view("result") is .Some(r) { return r.clone() }
+                    return std.json.Value.Null
+                }
+            },
+            .Closed(_) => fail thumb_fail("CDP WebSocket closed"),
+            _ => ()
+        }
+    }
+}
+
+priv fn cdp_eval(mut cdp: Cdp, expression: str, timeout_ms: u64) -> std.json.Value fails { ThumbError } {
+    let params = "{\"expression\":${std.json.encode(expression)},\"awaitPromise\":true,\"returnByValue\":true}"
+    let result = cdp_send(mut cdp, "Runtime.evaluate".clone(), params, timeout_ms)?
+    if result.get_view("exceptionDetails") is .Some(details) {
+        let text = "Runtime.evaluate exception".clone()
+        if details.get_view("exception") is .Some(ex) && ex.get_view("description") is .Some(d) && d.as_str() is .Some(s) { text = s }
+        else if details.get_view("text") is .Some(t) && t.as_str() is .Some(s) { text = s }
+        fail thumb_fail(text)
+    }
+    if result.get_view("result") is .Some(r) { return r.clone() }
+    std.json.Value.Null
+}
+
+priv fn eval_value_str(result: std.json.Value) -> Option<str> {
+    if result.get_view("value") is .Some(v) && v.as_str() is .Some(s) { return .Some(s) }
+    .None
+}
+
+priv fn domain_setup_expr(domain: str) -> str {
+    if domain == "camera" {
+        return "(async () => { const api = window.__cameraLab; await api.setDomain('camera'); api.setViewMode('cam'); api.setCompare(false); api.setPlaying(false); api.setGuides([]); api.setSkyPreset('morning'); return true; })()".clone()
+    }
+    if domain == "dances" {
+        return "(async () => { const api = window.__cameraLab; await api.setDomain('dances'); api.setSkyPreset('golden'); api.setDanceAngle('three-quarter'); api.setPlaying(false); return true; })()".clone()
+    }
+    "(async () => { const api = window.__cameraLab; await api.setDomain('assets'); api.setAssetAngle('three-quarter'); api.setAssetCutaway(true); api.setPlaying(false); api.setSkyPreset('morning'); return true; })()".clone()
+}
+
+priv fn item_capture_expr(item: RenderItem) -> str {
+    let id_json = std.json.encode(item.id.clone())
+    let sky_json = std.json.encode(item.sky_preset.clone())
+    if item.domain == "camera" {
+        return "(async () => { const api = window.__cameraLab; api.setShot(${id_json}); api.seek(0.45); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return api.captureFrame({ width: ${CAPTURE_WIDTH}, height: ${CAPTURE_HEIGHT}, mime: 'image/png' }); })()".clone()
+    }
+    if item.domain == "dances" {
+        return "(async () => { const api = window.__cameraLab; await api.setDance(${id_json}); api.seek(0.35); await new Promise((resolve, reject) => { let frames = 0; const deadline = performance.now() + ${ITEM_TIMEOUT_MS - 1500u64}; const tick = () => { frames += 1; const dt = api.getTelemetry().danceTelemetry; if (dt && dt.error) return reject(new Error('Dance load failed: ' + dt.error)); if (frames >= 2 && dt && !dt.loading) { if (dt.danceId !== ${id_json}) return reject(new Error('Dance mismatch: expected ' + ${id_json} + ', got ' + dt.danceId)); return resolve(); } if (performance.now() > deadline) return reject(new Error('Dance settle timeout: ' + ${id_json})); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }); return api.captureFrame({ width: ${CAPTURE_WIDTH}, height: ${CAPTURE_HEIGHT}, mime: 'image/png' }); })()".clone()
+    }
+    let step_ms: u64 = if ANIMATED_VFX_ASSET_IDS.contains(item.id.clone()) { 350u64 } else { 0u64 }
+    "(async () => { const api = window.__cameraLab; api.setSkyPreset(${sky_json}); await api.setAsset(${id_json}); await new Promise((resolve, reject) => { let frames = 0; const deadline = performance.now() + ${ITEM_TIMEOUT_MS - 1500u64}; const tick = () => { frames += 1; const at = api.getTelemetry().assetTelemetry; if (at && at.error) return reject(new Error('Asset load failed: ' + at.error)); if (frames >= 3 && at && !at.loading && !at.streaming) { if (at.assetId !== ${id_json}) return reject(new Error('Asset mismatch: expected ' + ${id_json} + ', got ' + at.assetId)); return resolve(); } if (performance.now() > deadline) return reject(new Error('Asset settle timeout: ' + ${id_json})); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }); if (${step_ms} > 0) { api.setPlaying(true); await new Promise((r) => setTimeout(r, ${step_ms})); api.setPlaying(false); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); } return api.captureFrame({ width: ${CAPTURE_WIDTH}, height: ${CAPTURE_HEIGHT}, mime: 'image/png' }); })()".clone()
+}
+
+priv fn image_stats(img: image.Image) -> (f64, f64) {
+    let count = img.w * img.h
+    if count == 0u32 { return (0.0, 0.0) }
+    let n = count.to_f64()
+    let sum_r: f64 = 0.0
+    let sum_g: f64 = 0.0
+    let sum_b: f64 = 0.0
+    let sum2_r: f64 = 0.0
+    let sum2_g: f64 = 0.0
+    let sum2_b: f64 = 0.0
+    let i: u64 = 0
+    while i < count.to_u64() {
+        let at = i * 4u64
+        let r = img.pixels[at].to_f64()
+        let g = img.pixels[at + 1u64].to_f64()
+        let b = img.pixels[at + 2u64].to_f64()
+        sum_r += r
+        sum_g += g
+        sum_b += b
+        sum2_r += r * r
+        sum2_g += g * g
+        sum2_b += b * b
+        i += 1u64
+    }
+    let mean_r = sum_r / n
+    let mean_g = sum_g / n
+    let mean_b = sum_b / n
+    let var_r = std.f64.max(0.0, sum2_r / n - mean_r * mean_r)
+    let var_g = std.f64.max(0.0, sum2_g / n - mean_g * mean_g)
+    let var_b = std.f64.max(0.0, sum2_b / n - mean_b * mean_b)
+    let max_stdev = std.f64.max(std.f64.sqrt(var_r), std.f64.max(std.f64.sqrt(var_g), std.f64.sqrt(var_b)))
+    let mean_lum = 0.2126 * mean_r + 0.7152 * mean_g + 0.0722 * mean_b
+    (max_stdev, mean_lum)
+}
+
+priv fn decode_and_save(item: RenderItem, data_url: str) -> (u64, f64, f64) needs { std.sys.Fs } fails { ThumbError } {
+    let comma = data_url.find(",") ?? data_url.len()
+    if comma >= data_url.len() { fail thumb_fail("Invalid dataUrl for ${item.domain}/${item.id}") }
+    let b64 = data_url[comma + 1u64..].clone()
+    let png_bytes = std.enc.base64_decode_vec(std.bytes.of_str(b64), .Standard) catch { _ => fail thumb_fail("Invalid base64 for ${item.domain}/${item.id}") }
+    let decoded = image.decode(png_bytes, image.Caps.default()) catch { _ => fail thumb_fail("PNG decode failed for ${item.domain}/${item.id}") }
+    let resized = image.resize(decoded, THUMB_WIDTH, THUMB_HEIGHT) catch { _ => fail thumb_fail("Resize failed for ${item.domain}/${item.id}") }
+    let webp = image.webp_encode(resized) catch { _ => fail thumb_fail("WebP encode failed for ${item.domain}/${item.id}") }
+    if webp.len() <= MIN_VALID_BYTES { fail thumb_fail("Thumbnail too small (${webp.len()} B) for ${item.domain}/${item.id}") }
+    let (max_stdev, mean_lum) = image_stats(resized)
+    let parent = js.path.parent(item.out_path.clone())
+    std.sys.Fs.make_dir_all(parent) catch { _ => fail thumb_fail("Cannot create folder for ${item.out_path}") }
+    std.sys.Fs.write_atomic(item.out_path.clone(), webp) catch { _ => fail thumb_fail("Cannot write ${item.out_path}") }
+    (webp.len(), max_stdev, mean_lum)
+}
+
+priv fn render_item(mut cdp: Cdp, item: RenderItem) -> (u64, f64, f64) needs { std.sys.Fs } fails { ThumbError } {
+    let last_err = "".clone()
+    let attempt: u64 = 0
+    while attempt <= MAX_RETRIES {
+        if attempt > 0u64 {
+            let _ = cdp_eval(mut cdp, domain_setup_expr(item.domain.clone()), ITEM_TIMEOUT_MS) catch { err => { last_err = err.message; attempt += 1u64; continue } }
+        }
+        let shot = cdp_eval(mut cdp, item_capture_expr(item.clone()), ITEM_TIMEOUT_MS) catch { err => { last_err = err.message; attempt += 1u64; continue } }
+        let data_url = eval_value_str(shot) ?? ""
+        if data_url.is_empty() { last_err = "captureFrame returned no dataUrl".clone(); attempt += 1u64; continue }
+        let saved = decode_and_save(item.clone(), data_url) catch { err => { last_err = err.message; attempt += 1u64; continue } }
+        return saved
+    }
+    fail thumb_fail("Failed ${item.domain}/${item.id} after ${MAX_RETRIES + 1u64} attempts: $last_err")
+}
+
+priv fn render_all(mut child: std.sys.IoChild, profile_dir: str, base_url: str, queue: Vec<RenderItem>) -> Result<(), ThumbError> needs {
+    std.sys.Clock, std.sys.Dns, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.Random, std.sys.Stdio
+} {
+    let .Some(devtools_port) = wait_devtools_port(mut child, profile_dir) else {
+        return .Err(thumb_fail("Chrome failed to open DevTools port within 20s"))
+    }
+    let config = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
+    let targets_text = provide { http.ClientFetch(config), std.sys.TlsRoots.Empty, http.DnsLookup } {
+        let resp = http.Client.get("http://127.0.0.1:$devtools_port/json/list") catch { _ => return .Err(thumb_fail("fetch /json/list failed")) }
+        resp.text() catch { _ => return .Err(thumb_fail("read /json/list failed")) }
+    }
+    let targets = try { std.json.Value.parse(targets_text)? } catch { _ => return .Err(thumb_fail("bad /json/list JSON")) }
+    let ws_url = "".clone()
+    let i: u64 = 0
+    while i < targets.len() {
+        if targets.at_view(i) is .Some(t) {
+            let is_page = t.get_view("type") is .Some(tv) && tv.as_str() == .Some("page")
+            if is_page || ws_url.is_empty() {
+                if t.get_view("webSocketDebuggerUrl") is .Some(wv) && wv.as_str() is .Some(s) {
+                    ws_url = s
+                    if is_page { break }
+                }
+            }
+        }
+        i += 1u64
+    }
+    if ws_url.is_empty() { return .Err(thumb_fail("No page target found in Chrome DevTools")) }
+
+    let ws_config = http.WsDialConfig { allow_insecure: true, allow_private_ips: true }
+    let conn = provide { std.sys.TlsRoots.Empty, http.DnsLookup } {
+        http.WsConn.connect(ws_url, [], .None, ws_config) catch { _ => return .Err(thumb_fail("open CDP WebSocket failed")) }
+    }
+    let cdp = Cdp { conn, next_id: 1u64 }
+    cdp_send(mut cdp, "Page.enable".clone(), "{}".clone(), ITEM_TIMEOUT_MS) catch { err => return .Err(err) }
+    cdp_send(mut cdp, "Runtime.enable".clone(), "{}".clone(), ITEM_TIMEOUT_MS) catch { err => return .Err(err) }
+    let metrics = "{\"width\":${VIEWPORT_WIDTH},\"height\":${VIEWPORT_HEIGHT},\"deviceScaleFactor\":1,\"mobile\":false}"
+    cdp_send(mut cdp, "Emulation.setDeviceMetricsOverride".clone(), metrics, ITEM_TIMEOUT_MS) catch { err => return .Err(err) }
+    let nav = "{\"url\":${std.json.encode("${base_url}/#domain=camera&view=cam&sky=morning")}}"
+    cdp_send(mut cdp, "Page.navigate".clone(), nav, ITEM_TIMEOUT_MS) catch { err => return .Err(err) }
+    let ready_expr = "new Promise((resolve, reject) => { const deadline = performance.now() + 18000; const poll = () => { if (window.__cameraLab) return resolve(true); if (performance.now() > deadline) return reject(new Error('window.__cameraLab ready timeout')); requestAnimationFrame(poll); }; poll(); })"
+    cdp_eval(mut cdp, ready_expr.clone(), 20_000u64) catch { err => return .Err(err) }
+
+    let active_domain = ""
+    let rendered: u64 = 0
+    let flat_warnings: u64 = 0
+    let total_bytes: u64 = 0
+    let start_ms = std.sys.Clock.now() / 1_000_000u64
+    for item in queue {
+        if active_domain != item.domain {
+            cdp_eval(mut cdp, domain_setup_expr(item.domain.clone()), ITEM_TIMEOUT_MS) catch { err => return .Err(err) }
+            active_domain = item.domain.clone()
+        }
+        let saved = render_item(mut cdp, item.clone()) catch { err => return .Err(err) }
+        rendered += 1u64
+        total_bytes += saved.0
+        if saved.1 < 3.0 {
+            flat_warnings += 1u64
+            std.sys.Stdio.write_out("[warn] flat image ${item.domain}/${item.id}: stdev=${saved.1} lum=${saved.2}\n") catch { _ => () }
+        }
+        if rendered % 20u64 == 0u64 || rendered == queue.len() {
+            let elapsed = (std.sys.Clock.now() / 1_000_000u64 - start_ms) / 1000u64
+            std.sys.Stdio.write_out("[render-thumbs] $rendered/${queue.len()} (${item.domain}/${item.id}, ${saved.0 / 1024u64} KB, ${elapsed}s)\n") catch { _ => () }
+        }
+    }
+    let total_ms = std.sys.Clock.now() / 1_000_000u64 - start_ms
+    std.sys.Stdio.write_out("[render-thumbs] done: rendered=$rendered totalMB=${total_bytes / 1048576u64} elapsed=${total_ms / 1000u64}s flatWarnings=$flat_warnings\n") catch { _ => () }
+    http.WsConn.close(move cdp.conn, http.WsClose.normal(), 1000u64)
+    .Ok(())
+}
+
+pub fn run_render_thumbs(argv: Vec<str>) -> () needs {
+    std.sys.Clock, std.sys.Dns, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio
+} fails { args.Halt } {
+    let given = args.read(args.Rules { help: RENDER_HELP, options: ["--only VALUE", "--limit N", "--force"], words: .Some(0) }, argv)?
+    let force = given.has("--force")
+    let only: Option<str> = .None
+    if given.value("--only") is .Some(v) {
+        if v != "assets" && v != "dances" && v != "camera" { fail args.wrong("Invalid --only value: $v") }
+        only = .Some(v)
+    }
+    let limit: Option<u64> = .None
+    if given.value("--limit") is .Some(raw) {
+        let n = std.num.parse_u64(raw.clone()) catch { _ => fail args.wrong("Invalid --limit value: $raw") }
+        if n == 0u64 { fail args.wrong("Invalid --limit value: $raw") }
+        limit = .Some(n)
+    }
+
+    let pkg = package_dir()?
+    let dist = js.path.join(pkg.clone(), "dist")
+    let index_html = js.path.join(dist.clone(), "index.html")
+    if !thumb_path_exists(index_html.clone()) { fail args.Halt { code: 1, err: "Missing $index_html. Run \"mc camera-lab:build\" first.\n" } }
+    let thumbs_dir = js.path.join(pkg.clone(), "public/thumbs")
+    let presets = lab.load_presets() catch { _ => fail args.Halt { code: 1, err: "cannot read presets\n" } }
+    let dances = lab.load_dances() catch { _ => fail args.Halt { code: 1, err: "cannot read dances\n" } }
+    let assets = lab.load_assets() catch { _ => fail args.Halt { code: 1, err: "cannot read assets\n" } }
+
+    let all_items = build_queue(only, presets, dances, assets, thumbs_dir.clone())
+    let pending: Vec<RenderItem> = []
+    if force {
+        for item in all_items { pending.push(item) }
+    } else {
+        for item in all_items {
+            if !is_already_valid(item.out_path.clone()) { pending.push(item) }
+        }
+    }
+    let queue: Vec<RenderItem> = []
+    if limit is .Some(n) {
+        let i: u64 = 0
+        for item in pending {
+            if i < n { queue.push(item) }
+            i += 1u64
+        }
+    } else {
+        for item in pending { queue.push(item) }
+    }
+    let skipped = all_items.len() - pending.len()
+    std.sys.Stdio.write_out("[render-thumbs] total=${all_items.len()} skipped=$skipped queued=${queue.len()}\n") catch { _ => () }
+    if queue.len() == 0u64 { return }
+
+    let repo_root = root()?
+    let .Some(chrome_path) = resolve_chrome(repo_root) else {
+        fail args.Halt { code: 1, err: "No headless Chrome found. Run \"bun run setup:chrome\" or set CHROME.\n" }
+    }
+    if !thumb_path_exists(chrome_path.clone()) {
+        fail args.Halt { code: 1, err: "No headless Chrome found (checked $chrome_path). Run \"bun run setup:chrome\" or set CHROME.\n" }
+    }
+
+    let profile_dir = js.path.join(std.sys.Env.var("TEMP") ?? ".", "camera-lab-thumbs-${std.sys.Process.pid()}-${std.sys.Clock.now()}")
+    std.sys.Fs.make_dir_all(profile_dir.clone()) catch { std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot make profile dir: $kind\n" } }
+
+    let (listener, handle) = http.BoundServer.bind(http.ServerConfig { port: 0u16 }) catch {
+        std.sys.IoError { kind, .. } => {
+            std.sys.Fs.remove_tree(profile_dir.clone()) catch { _ => () }
+            fail args.Halt { code: 1, err: "cannot listen: $kind\n" }
+        },
+    }
+    let port = listener.port()
+    let base_url = "http://127.0.0.1:$port"
+
+    let cmd = std.sys.Command {
+        program: chrome_path.clone()
+        args: chrome_args(chrome_path.clone(), profile_dir.clone())
+        cwd: ""
+        stdout: .Null
+        stderr: .Capture
+        timeout_ns: 0u64
+    }
+    let spawn_opts = std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Capture, own_group: true, reset_sigpipe: true }
+    let child = std.sys.spawn_io(cmd, spawn_opts) catch {
+        std.sys.IoError { kind, .. } => {
+            http.ServerHandle.release(move handle)
+            std.sys.Fs.remove_tree(profile_dir.clone()) catch { _ => () }
+            fail args.Halt { code: 1, err: "cannot start Chrome: $kind\n" }
+        },
+    }
+
+    let outcome: Result<(), ThumbError> = provide { std.tasks.PoolTasks } {
+        scope {
+            let server = fork {
+                provide { CameraLabServer(dist.clone()), http.Ticker.None, http.SseHub.None, http.WorkerLane.None, http.PipeLane.None } {
+                    listener.run() catch { _ => () }
+                }
+            }
+            let result = render_all(mut child, profile_dir.clone(), base_url, queue)
+            std.tasks.Task.cancel(move server)
+            result
+        }
+    }
+    child.abort()
+    http.ServerHandle.release(move handle)
+    std.sys.Fs.remove_tree(profile_dir.clone()) catch { _ => () }
+    match outcome {
+        .Ok(_) => (),
+        .Err(err) => fail args.Halt { code: 1, err: "${err.message}\n" },
+    }
+}

@@ -166,7 +166,7 @@ const GROUPS = [
       doctor:
         "React Doctor source diagnostics (advisory, 120s budget); --json for structured results",
       "camera-lab:build":
-        "build the Camera Lab web app into packages/camera-lab/dist (repo root)",
+        "build the Camera Lab Blood surface, ui.web host and Vite engine bundle into packages/camera-lab/dist (repo root)",
       verify: "lint and typecheck together",
       lint: "oxlint, comments.mjs ratchet --check, and test-guard.mjs ratchet --check",
       "test:guard":

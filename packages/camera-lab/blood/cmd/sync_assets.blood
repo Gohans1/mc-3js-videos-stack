@@ -1,0 +1,217 @@
+/// `mc camera-lab:sync-assets`: checks public/assets.json against the create* exports of
+/// packages/film-props/src, the same drift checks the old script made.
+namespace camera_lab
+
+const SYNC_HELP: str = """
+    Verify packages/camera-lab/public/assets.json against film-props.
+      mc camera-lab:sync-assets [--check]
+    --check  only report whether public/assets.json is in sync (exit 1 when not)
+    """
+
+const PROP_SUBPATHS: [str; 16] = [
+    "office", "home", "food", "electronics", "street", "documents", "hardware", "cloth",
+    "outdoor-kit", "coastal-kit", "swamp", "lab-glassware", "urban", "construction", "farm", "swarm",
+]
+
+priv fn is_ident(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+}
+
+priv fn ident_after(text: str, start: u64) -> str {
+    let end = start
+    while end < text.len() && is_ident(text.byte(end)) { end += 1 }
+    text[start..end].clone()
+}
+
+/// The quoted path after `from` in a re-export line, or `None`.
+priv fn from_target(line: str) -> Option<str> {
+    let at = line.find(" from ") ?? line.find("from ") ?? line.len()
+    if at >= line.len() { return .None }
+    let rest = line[at..].clone()
+    let quote = rest.find("\"") ?? rest.find("'") ?? rest.len()
+    if quote >= rest.len() { return .None }
+    let q = rest.byte(quote)
+    let after = rest[quote + 1..].clone()
+    let close = after.find(if q == '"' { "\"" } else { "'" }) ?? after.len()
+    if close >= after.len() { return .None }
+    .Some(after[..close].clone())
+}
+
+priv fn resolve_import(base_dir: str, rel: str) -> str {
+    if rel.ends_with(".ts") { js.path.resolve(base_dir, rel) } else { js.path.resolve(base_dir, "${rel}.ts") }
+}
+
+priv fn path_exists(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { _ => false }
+}
+
+priv fn collect_exports(src: str, file_path: str, mut visited: Map<str, bool>, mut out: Map<str, bool>) needs { std.sys.Fs } {
+    let abs = js.path.resolve(file_path, ".")
+    if visited.lookup(abs.clone()) is .Some(_) { return }
+    visited.insert(abs.clone(), true)
+    let text = std.sys.Fs.read_text(abs.clone()) catch { _ => return }
+    let base_dir = js.path.parent(abs)
+    for raw in text.lines() {
+        let line = raw.trim()
+        if !line.starts_with("export ") { continue }
+        let rest = line[7..].clone()
+        if rest.starts_with("* from ") {
+            if from_target(line) is .Some(rel) {
+                let target = resolve_import(base_dir.clone(), rel)
+                if path_exists(target.clone()) { collect_exports("", target, mut visited, mut out) }
+            }
+            continue
+        }
+        if rest.starts_with("{") {
+            let close = rest.find("}") ?? rest.len()
+            if close >= rest.len() { continue }
+            let spec = rest[1..close].clone()
+            for raw_name in spec.split(",") {
+                let name = raw_name.trim()
+                if name.starts_with("type ") { name = name[5..].clone() }
+                if name.is_empty() { continue }
+                let parts = name.split(" as ")
+                let exported = parts.get_cloned(parts.len() - 1) ?? ""
+                let exported = exported.trim()
+                if exported.starts_with("create") { out.insert(exported.clone(), true) }
+            }
+            continue
+        }
+        let after = rest.clone()
+        if after.starts_with("async ") { after = after[6..].clone() }
+        if after.starts_with("function ") { after = after[9..].clone() }
+        else if after.starts_with("const ") { after = after[6..].clone() }
+        else { continue }
+        let name = ident_after(after, 0)
+        if name.starts_with("create") { out.insert(name, true) }
+    }
+}
+
+priv fn list_sets(src: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    for entry in std.sys.Fs.list(js.path.join(src.clone(), "sets"))? {
+        if entry.kind is .File && entry.name.ends_with(".ts") && entry.name != "index.ts" && entry.name != "types.ts" {
+            out.push("sets/${entry.name[..entry.name.len() - 3]}".clone())
+        }
+    }
+    out.sort()
+    out
+}
+
+pub fn subpaths(src: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out = list_sets(src)?
+    for name in PROP_SUBPATHS { out.push(name.clone()) }
+    out
+}
+
+priv fn entry_for(src: str, subpath: str) -> Option<str> needs { std.sys.Fs } {
+    let direct = js.path.resolve(src, "${subpath}.ts")
+    if path_exists(direct.clone()) { return .Some(direct) }
+    let index = js.path.resolve(src, "${subpath}/index.ts")
+    if path_exists(index.clone()) { return .Some(index) }
+    .None
+}
+
+pub fn run_sync_assets(argv: Vec<str>) -> () needs {
+    std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio
+} fails { args.Halt, std.sys.IoError } {
+    let given = args.read(args.Rules { help: SYNC_HELP, options: ["--check"], words: .Some(0) }, argv)?
+    let check_only = given.has("--check")
+    let pkg = package_dir()?
+    let src = js.path.resolve(pkg.clone(), "../film-props/src")
+    let output_path = js.path.join(pkg.clone(), "public/assets.json")
+    let manifest = try { lab.parse_assets(std.sys.Fs.read_text(output_path.clone())?)? } catch {
+        std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot read $output_path: $kind\n" },
+        std.Malformed { .. } => fail args.Halt { code: 1, err: "$output_path is not UTF-8\n" },
+        std.json.Bad { .. } => fail args.Halt { code: 1, err: "$output_path is not valid JSON\n" },
+    }
+    let paths = try { subpaths(src.clone())? } catch {
+        std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot read film-props: $kind\n" },
+    }
+    let exports_by_subpath: Map<str, Map<str, bool>> = Map.new()
+    for subpath in paths {
+        let .Some(entry) = entry_for(src.clone(), subpath.clone()) else {
+            fail args.Halt { code: 1, err: "Missing film-props source for subpath \"${subpath}\"\n" }
+        }
+        let found: Map<str, bool> = Map.new()
+        let visited: Map<str, bool> = Map.new()
+        collect_exports("", entry, mut visited, mut found)
+        exports_by_subpath.insert(subpath.clone(), found)
+    }
+
+    let errors: Vec<str> = []
+    let seen_ids: Map<str, bool> = Map.new()
+    let cataloged: Map<str, Map<str, bool>> = Map.new()
+    for subpath in paths.clone() { cataloged.insert(subpath.clone(), Map.new()) }
+    for asset in manifest.assets {
+        if seen_ids.lookup(asset.id.clone()) is .Some(_) { errors.push("Duplicate asset id \"${asset.id}\"") }
+        seen_ids.insert(asset.id.clone(), true)
+        let found = false
+        if exports_by_subpath.lookup(asset.subpath.clone()) is .Some(exports) {
+            if exports.lookup(asset.factory.clone()) is .Some(_) { found = true }
+        }
+        if !found {
+            errors.push("Asset \"${asset.id}\" references missing export \"${asset.factory}\" in film-props/${asset.subpath}")
+        } else if cataloged.lookup(asset.subpath.clone()) is .Some(_) {
+            let by_factory = cataloged.get_cloned(asset.subpath.clone()) ?? Map.new()
+            by_factory.insert(asset.factory.clone(), true)
+            cataloged.insert(asset.subpath.clone(), by_factory)
+        }
+        for child_id in asset.included_item_ids {
+            let target: Option<lab.AssetMeta> = .None
+            for other in manifest.assets { if other.id == child_id { target = .Some(other.clone()) } }
+            if target is .None {
+                errors.push("Set \"${asset.id}\" references unknown includedItemId \"${child_id}\"")
+            } else if target is .Some(t) && t.scale != "prop" {
+                errors.push("Set \"${asset.id}\" includedItemId \"${child_id}\" is not a prop")
+            }
+        }
+    }
+    if !errors.is_empty() {
+        let text = "sync-assets failed with drift errors:\n"
+        for err in errors { text.push("  - $err\n") }
+        fail args.Halt { code: 1, err: text }
+    }
+
+    let uncataloged: Vec<(str, Vec<str>)> = []
+    let uncataloged_count: u64 = 0
+    for subpath in paths.clone() {
+        let all = exports_by_subpath.lookup(subpath.clone()) ?? Map.new()
+        let have = cataloged.lookup(subpath.clone()) ?? Map.new()
+        let missing: Vec<str> = []
+        for name in all.keys() { if have.lookup(name.clone()) is .None { missing.push(name.clone()) } }
+        missing.sort()
+        if !missing.is_empty() {
+            uncataloged_count += missing.len()
+            uncataloged.push((subpath.clone(), missing))
+        }
+    }
+
+    let next_json = "${lab.json_pretty(manifest.clone())}\n"
+    if check_only {
+        let current = std.sys.Fs.read_text(output_path.clone()) catch { _ => "" }
+        let same = if current.is_empty() { false } else {
+            let parsed = lab.parse_assets(current) catch { _ => return fail args.Halt { code: 1, err: "public/assets.json is out of sync with src/assets/catalog.ts. Run bun run sync:assets.\n" } }
+            lab.json_pretty(parsed) == lab.json_pretty(manifest.clone())
+        }
+        if !same {
+            fail args.Halt { code: 1, err: "public/assets.json is out of sync with src/assets/catalog.ts. Run bun run sync:assets.\n" }
+        }
+    } else {
+        let current = std.sys.Fs.read_text(output_path.clone()) catch { _ => "" }
+        let same = if current.is_empty() { false } else {
+            let parsed = lab.parse_assets(current) catch { _ => manifest.clone() }
+            lab.json_pretty(parsed) == lab.json_pretty(manifest.clone())
+        }
+        if !same { files.write(output_path.clone(), next_json.clone())? }
+    }
+
+    std.sys.Stdio.write_out("[sync-assets] verified ${manifest.count} assets (${manifest.sets_count} sets, ${manifest.props_count} props) across ${paths.len()} film-props subpaths.\n")?
+    std.sys.Stdio.write_out("[sync-assets] ${if check_only { "checked" } else { "wrote" }} $output_path (${next_json.len()} bytes).\n")?
+    if uncataloged_count > 0u64 {
+        std.sys.Stdio.write_out("[sync-assets] ${uncataloged_count} additional create* exports available in film-props:\n")?
+        for (subpath, factories) in uncataloged {
+            std.sys.Stdio.write_out("  - film-props/${subpath}: ${std.text.join(factories, ", ")}\n")?
+        }
+    }
+}

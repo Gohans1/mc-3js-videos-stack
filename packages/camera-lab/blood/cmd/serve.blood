@@ -1,0 +1,158 @@
+/// `mc camera-lab:serve`: the built page on 127.0.0.1:4395, with the old server's MIME types,
+/// cache headers, SPA fallback and 400/403/404/405 answers.
+namespace camera_lab
+
+const SERVE_HELP: str = """
+    Serve packages/camera-lab/dist on 127.0.0.1:4395.
+      mc camera-lab:serve
+    PORT sets another port.
+    """
+
+const MIME_TYPES: [(str, str); 17] = [
+    (".html", "text/html; charset=utf-8"),
+    (".js", "application/javascript; charset=utf-8"),
+    (".mjs", "application/javascript; charset=utf-8"),
+    (".css", "text/css; charset=utf-8"),
+    (".json", "application/json; charset=utf-8"),
+    (".svg", "image/svg+xml"),
+    (".bin", "application/octet-stream"),
+    (".png", "image/png"),
+    (".jpg", "image/jpeg"),
+    (".jpeg", "image/jpeg"),
+    (".webp", "image/webp"),
+    (".woff2", "font/woff2"),
+    (".wasm", "application/wasm"),
+    (".txt", "text/plain; charset=utf-8"),
+    (".webmanifest", "application/manifest+json; charset=utf-8"),
+    (".map", "application/json; charset=utf-8"),
+    (".ico", "image/x-icon"),
+]
+
+pub fn mime_type(path: str) -> str {
+    let lower = std.text.lower(path)
+    for (suffix, kind) in MIME_TYPES {
+        if lower.ends_with(suffix) { return kind.clone() }
+    }
+    "application/octet-stream".clone()
+}
+
+pub fn cache_control_for(url_path: str) -> str {
+    if url_path.starts_with("/assets/") || url_path.starts_with("/dances/") {
+        return "public, max-age=31536000, immutable".clone()
+    }
+    if url_path.starts_with("/thumbs/") || url_path == "/icon.svg" || url_path == "/manifest.webmanifest" {
+        return "public, max-age=86400".clone()
+    }
+    "no-cache".clone()
+}
+
+priv fn hex_digit(c: u8) -> Option<u8> {
+    if c >= '0' && c <= '9' { .Some(c - '0') }
+    else if c >= 'a' && c <= 'f' { .Some(c - 'a' + 10) }
+    else if c >= 'A' && c <= 'F' { .Some(c - 'A' + 10) }
+    else { .None }
+}
+
+/// `decodeURIComponent` of a request path: `None` when a `%` is malformed or the bytes are not UTF-8.
+pub fn percent_decode(raw: [u8]) -> Option<str> {
+    let bytes: Vec<u8> = []
+    let i: u64 = 0
+    while i < raw.len() {
+        let c = raw[i]
+        if c == '%' {
+            if i + 2 >= raw.len() { return .None }
+            let .Some(hi) = hex_digit(raw[i + 1]) else { return .None }
+            let .Some(lo) = hex_digit(raw[i + 2]) else { return .None }
+            bytes.push(hi * 16 + lo)
+            i += 3
+        } else {
+            bytes.push(c)
+            i += 1
+        }
+    }
+    std.bytes.to_str(bytes) catch { _ => return .None }
+}
+
+pub enum Target {
+    Status(u16)
+    File { path: str, url_path: str }
+}
+
+priv fn is_regular_file(path: str) -> bool needs { std.sys.Fs } {
+    let stat = std.sys.Fs.stat(path) catch { _ => return false }
+    stat.kind is .File
+}
+
+/// What the request for `raw_path` answers from `dist`.
+pub fn resolve_target(dist: str, raw_path: [u8]) -> Target needs { std.sys.Fs } {
+    let .Some(decoded) = percent_decode(raw_path) else { return .Status(400) }
+    let rel = decoded.clone()
+    while rel.starts_with("/") { rel = rel[1..].clone() }
+    let root = js.path.resolve(dist, ".")
+    let candidate = if rel.is_empty() { js.path.join(root.clone(), "index.html") } else { js.path.resolve(root.clone(), rel.clone()) }
+    let inside = candidate == root || candidate.starts_with("${root}\\") || candidate.starts_with("${root}/")
+    if !inside { return .Status(403) }
+    let url_path = "/$rel"
+    if is_regular_file(candidate.clone()) { return .File { path: candidate, url_path } }
+    if url_path.starts_with("/assets/") || url_path.starts_with("/dances/") || url_path.starts_with("/thumbs/") {
+        return .Status(404)
+    }
+    let index = js.path.join(root, "index.html")
+    if is_regular_file(index.clone()) { return .File { path: index, url_path: "/".clone() } }
+    .Status(404)
+}
+
+pub fn answer(dist: str, raw_path: [u8]) -> http.Response needs { std.sys.Fs } {
+    match resolve_target(dist, raw_path) {
+        .Status(400) => http.Response.text(400u16, "Bad Request")
+        .Status(403) => http.Response.text(403u16, "Forbidden")
+        .Status(404) => http.Response.text(404u16, "Not Found")
+        .Status(code) => http.Response.text(code, "Error")
+        .File { path, url_path } => {
+            let bytes = std.sys.Fs.read(path.clone()) catch { _ => return http.Response.text(404u16, "Not Found") }
+            http.Response.bytes(200u16, bytes)
+                .with_content_type(mime_type(path))
+                .with_header("cache-control", cache_control_for(url_path))
+        }
+    }
+}
+
+layer CameraLabServer(dist: str): http.Exchange needs { std.sys.Fs } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(http.Method.Get, "/*path", 0u32)?
+    }
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        if meta.match_status != 200u16 {
+            return http.Outcome.Reply(http.Response.text(meta.match_status, "Method Not Allowed"))
+        }
+        http.Outcome.Reply(answer(dist.clone(), req.path()))
+    }
+}
+
+pub fn port_from_env() -> u16 {
+    let raw = std.sys.Env.var("PORT") ?? ""
+    let n = std.num.parse_u64(raw) catch { _ => return 4395u16 }
+    if n >= 1u64 && n <= 65535u64 { n.to_u16() } else { 4395u16 }
+}
+
+pub fn run_serve(argv: Vec<str>) -> () needs {
+    std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Process, std.sys.Signals, std.sys.Stdio
+} fails { args.Halt } {
+    let _ = args.read(args.Rules { help: SERVE_HELP, options: [], words: .Some(0) }, argv)?
+    let dist = js.path.resolve(package_dir()?, "dist")
+    let port = port_from_env()
+    let (listener, handle) = try { http.BoundServer.bind(http.ServerConfig { port })? } catch {
+        std.sys.IoError { kind, .. } => fail args.Halt { code: 1, err: "cannot listen on 127.0.0.1:$port ($kind): is another server on it?\n" },
+    }
+    defer http.ServerHandle.release(move handle)
+    let signals = try { std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term])? } catch {
+        std.sys.IoError { kind, .. } => {
+            http.BoundServer.close(move listener)
+            fail args.Halt { code: 1, err: "cannot watch for Ctrl+C: $kind\n" }
+        },
+    }
+    std.sys.Stdio.eprintln("[camera-lab] serving $dist at http://127.0.0.1:$port")
+    provide { CameraLabServer(dist), http.Ticker.None, http.SseHub.None, http.WorkerLane.None, http.PipeLane.None } {
+        listener.run_on_signals(signals)?
+    }
+}

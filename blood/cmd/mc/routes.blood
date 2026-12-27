@@ -15,6 +15,12 @@ pub struct Route {
 /// Sorted by name.
 pub fn routes() -> Vec<Route> {
     [
+        Route { name: "camera-lab:bake-dances", program: "camera_lab", lead: ["bake-dances"] },
+        Route { name: "camera-lab:build", program: "camera_lab", lead: ["build"] },
+        Route { name: "camera-lab:dev", program: "camera_lab", lead: ["dev"] },
+        Route { name: "camera-lab:render-thumbs", program: "camera_lab", lead: ["render-thumbs"] },
+        Route { name: "camera-lab:serve", program: "camera_lab", lead: ["serve"] },
+        Route { name: "camera-lab:sync-assets", program: "camera_lab", lead: ["sync-assets"] },
         Route { name: "ci", program: "ci" },
         Route { name: "ledger", program: "ledger" },
         Route { name: "parity", program: "parity", stays: true },
