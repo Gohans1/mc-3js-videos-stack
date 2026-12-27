@@ -10,11 +10,10 @@ namespace ledger
 ///   what a film's page runs: `render/page.ts` and the page exports, with everything they import.
 ///   `render/touch.ts` is missing because its Minecraft half has to go.
 /// - `free`: it may change.
-const RULES: [(str, str); 77] = [
+const RULES: [(str, str); 76] = [
     ("templates/real-film/package.json", "free")
     ("templates/real-film/sound.py", "free")
     ("packages/film-physics/src/play.test.ts", "free")
-    ("packages/film-kit/src/mcmotion.ts", "same")
     ("packages/film-kit/data/shakify.json", "picture")
     ("packages/film-kit/src/", "picture")
     ("packages/film-physics/src/", "picture")
@@ -275,10 +274,9 @@ pub fn named_faults(removed: Vec<Removed>, said: str, studio: str, names: str) -
 }
 
 test "the charter's folders are picture whatever a row says, and nothing new gets in" {
-    let original: Vec<str> = ["packages/film-stage/src/post.ts", "packages/film-kit/src/mcmotion.ts", "scripts/a.ts"]
+    let original: Vec<str> = ["packages/film-stage/src/post.ts", "scripts/a.ts"]
     let row = Row { path: "packages/film-stage/src/post.ts", category: "c", disposition: "picture", state: "done" }
     assert picture_faults([row.clone()], original, []).is_empty()
-    assert picture_faults([Row { path: "packages/film-kit/src/mcmotion.ts", disposition: "minecraft", ..row.clone() }], original, []).is_empty()
     assert picture_faults([Row { path: "scripts/a.ts", disposition: "blood", ..row.clone() }], original, ["scripts/a.ts"]).is_empty()
     let ported = picture_faults([Row { disposition: "blood", ..row.clone() }], original, ["packages/film-stage/src/post.ts"])
     assert ported.len() == 2 && ported[0].contains("it has to be picture") && ported[1].contains("differs from the original")

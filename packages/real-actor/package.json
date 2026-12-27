@@ -21,6 +21,7 @@
     "./expressions": "./src/expressions.ts",
     "./clips": "./src/clips.ts",
     "./skin": "./src/skin.ts",
+    "./skin-proxy": "./src/skin-proxy.ts",
     "./eyes": "./src/eyes.ts",
     "./hair": "./src/hair.ts",
     "./actor-fx": "./src/actor-fx.ts",

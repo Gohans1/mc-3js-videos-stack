@@ -6,5 +6,12 @@
   "type": "module",
   "exports": {
     "./jev": "./jev.ts"
+  },
+  "dependencies": {
+    "live-studio": "workspace:*",
+    "real-actor": "workspace:*"
+  },
+  "peerDependencies": {
+    "three": "catalog:"
   }
 }

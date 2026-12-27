@@ -200,12 +200,12 @@ test "paths of the original read as paths here" {
 test "a film's command counts as moved from any folder of the film" {
     provide { std.sys.MemFs } {
         std.sys.Fs.make_dir_all("C:\\r\\films\\one\\src")?
-        std.sys.write_text("C:\\r\\package.json", "{\"scripts\":{\"skills\":\"dist/bin/mc.exe skills\",\"find\":\"bun scripts/find.ts\"}}")?
+        std.sys.write_text("C:\\r\\package.json", "{\"scripts\":{\"skills\":\"dist/bin/mc.exe skills\",\"asset\":\"bun scripts/asset.mjs\"}}")?
         std.sys.write_text("C:\\r\\films\\one\\package.json", "{\"scripts\":{\"pace\":\"../../dist/bin/mc.exe pace\"}}")?
         assert has_moved("pace", "C:/r", "C:\\r\\films\\one\\src")
         assert has_moved("skills", "C:/r", "D:\\")
         assert !has_moved("pace", "C:/r", "C:\\r")
-        assert !has_moved("find", "C:/r", "C:\\r")
+        assert !has_moved("asset", "C:/r", "C:\\r")
     }
 }
 

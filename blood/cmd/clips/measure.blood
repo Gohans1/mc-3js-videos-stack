@@ -23,7 +23,7 @@ priv struct Kind { name: str, entry: str, size: u64, sheets: bool = false, sweep
 priv fn kind_named(name: str) -> Option<Kind> {
     match name {
         "catalog" => .Some(Kind { name: name.clone(), entry: "catalog.ts", size: 40 }),
-        "sweep" => .Some(Kind { name: name.clone(), entry: "mocap.ts", size: 20, sweep: true }),
+        "sweep" => .Some(Kind { name: name.clone(), entry: "sweep.ts", size: 20, sweep: true }),
         "sheets" => .Some(Kind { name: name.clone(), entry: "catalog_sheet.ts", size: 40, sheets: true }),
         _ => .None,
     }

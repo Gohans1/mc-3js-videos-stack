@@ -154,12 +154,12 @@ test "the map places each take's shapes where the voice places the take" {
         let dir = std.r#test.TempDir.with_prefix("narration-")?
         defer dir.close_quiet()
         let film = dir.path()
-        test_film(film, "{\"takes\":[{\"id\":\"hi\",\"by\":\"steve\",\"start\":2},{\"id\":\"intro\",\"start\":5}]}", ["hi.mp3", "intro.mp3"])?
+        test_film(film, "{\"takes\":[{\"id\":\"hi\",\"by\":\"guide\",\"start\":2},{\"id\":\"intro\",\"start\":5}]}", ["hi.mp3", "intro.mp3"])?
         std.sys.write_text("$film/voice/takes/hi.mp3.mouth.json", "{\"cues\":[[0,\"X\"],[0.4,\"D\"]]}")?
         assert write_mouth_map(film)? == 1
         assert std.sys.Fs.read_text("$film/$MOUTH_MAP")? == "{\"takes\":[{\"id\":\"hi\",\"at\":2,\"cues\":[[0,\"X\"],[0.4,\"D\"]]}]}\n"
         let said = spoken(film)
-        assert said.len() == 1 && said[0].by == "steve" && said[0].is_fresh
+        assert said.len() == 1 && said[0].by == "guide" && said[0].is_fresh
     }
 }
 
@@ -174,7 +174,7 @@ test "a program that writes no cues leaves no shapes behind" {
         defer dir.close_quiet()
         let audio = "${dir.path()}/hi.wav"
         std.sys.Fs.write_atomic(audio, wav.sample(1, 8000, Vec.filled(2000, 0)))?
-        let take = Spoken { id: "hi", by: "steve", text: "Hello", language: "", audio: audio.clone(), shapes: "$audio.mouth.json", is_fresh: false }
+        let take = Spoken { id: "hi", by: "guide", text: "Hello", language: "", audio: audio.clone(), shapes: "$audio.mouth.json", is_fresh: false }
         // `where` ends with an error; `hostname` succeeds without writing the file it was given.
         if (try shape(take, "where")) is .Err(f) { assert f.why.starts_with("Rhubarb ") } else { assert false }
         assert !files.exists(take.shapes)

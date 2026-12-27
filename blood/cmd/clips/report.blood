@@ -11,17 +11,16 @@ const REPORT_HELP: str = """
       --diff OLD.jsonl       after a change to the retarget: move the old sweep aside, sweep again, then list every clip whose
                              numbers changed at all (an untouched clip measures exactly the same), each check's worst old>new
 
-    A fault of the retarget shows as a cluster: open one with bun run render stills --entry ../../packages/clip-catalog/mocap.ts
-    --lab lib=mixamo --lab clip=<clip> --lab from=<s-0.5> --lab to=<s+0.5>. Spins and jumps also rise on falls and flips: judge
-    those by eye.
+    A fault of the retarget shows as a cluster: open one, in a film, with bun run render stills --entry lab/clips.ts
+    --lab clips=<lib>/<clip>@<s-0.5>@<s+0.5>. "inside" and "direction error" measure the bones, not the clothes: judge by eye.
     """
 
 /// Each check with the value from which a clip is listed.
-const LIMITS: [(str, f64); 19] = [
-    ("not a number", 0.0), ("spin", 20.0), ("jump", 4.0), ("inside hand", 6.0), ("inside elbow", 6.0), ("inside knee", 6.0), ("inside foot", 6.0)
-    ("inside head in legs", 4.0), ("sink", 4.0), ("arm below the floor", 4.0), ("head below the floor", 4.0), ("float", 6.0)
-    ("direction error upper arm", 35.0), ("direction error forearm", 35.0), ("direction error thigh", 35.0), ("direction error shin", 35.0)
-    ("direction error head facing", 25.0), ("direction error chest", 25.0), ("neck turn", 80.0)
+const LIMITS: [(str, f64); 17] = [
+    ("not a number", 0.0), ("spin", 20.0), ("jump", 4.0), ("inside hand", 3.0), ("inside elbow", 3.0), ("inside other leg", 3.0)
+    ("sink", 4.0), ("arm below the floor", 4.0), ("head below the floor", 4.0), ("float", 6.0)
+    ("direction error upper arm", 15.0), ("direction error forearm", 15.0), ("direction error thigh", 15.0), ("direction error shin", 15.0)
+    ("direction error head facing", 15.0), ("direction error chest", 15.0), ("neck turn", 80.0)
 ]
 
 /// One measured fault: which body part, how much and when.
@@ -93,7 +92,7 @@ priv fn report(argv: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pr
     if g.value("--diff") is .Some(path) {
         let old = mocap.read_rows(path)?
         if old.is_empty() { fail mocap.stop("no rows in $path: pass a saved sweep") }
-        std.sys.Stdio.write_out("${compared(rows, old)}next: look at the changed clips with bun run render stills --entry ../../packages/clip-catalog/mocap.ts\n")?
+        std.sys.Stdio.write_out("${compared(rows, old)}next: look at the changed clips with bun run render stills --entry lab/clips.ts --lab clips=$lib/<clip>\n")?
         return 0
     }
     let own = if g.has("--fights") { [] } else { fights(d)? }
@@ -101,7 +100,7 @@ priv fn report(argv: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Pr
     rows.retain { row => !mocap.failed(row) && !entries.is_fight(js.json.text(row, "clip"), own) }
     let out = "${rows.len()} clips, ${lost.len()} failed\n"
     for row in lost { out.push("    ${js.json.text(row, "clip")}: ${js.json.text(row, "error")}\n") }
-    std.sys.Stdio.write_out("$out${ranked(rows, top)}next: look at the listed seconds with mocap.ts; the limits are hints for a review and limit nothing\n")?
+    std.sys.Stdio.write_out("$out${ranked(rows, top)}next: look at the listed seconds with lab/clips.ts; the limits are hints for a review and limit nothing\n")?
     if lost.is_empty() { 0 } else { 1 }
 }
 

@@ -10537,16 +10537,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         meta: { effect: "write" },
       },
       {
-        id: "sheet",
-        label: "sheet",
-        summary:
-          "Put the stills of lab/clip.ts together as renders/clip_sheet_{front,left}.jpg.",
-        meta: {
-          outputsHint:
-            "Writes renders/clip_sheet_front.jpg and renders/clip_sheet_left.jpg",
-        },
-      },
-      {
         id: "eval",
         label: "eval",
         summary:

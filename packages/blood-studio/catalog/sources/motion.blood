@@ -155,8 +155,8 @@ priv fn lifelike() -> [(str, str, str); 26] {
     ]
 }
 
-/// The rest of `film-kit`: curves, camera helpers and Minecraft movement, which nobody can look at.
-const KIT_HELPERS: [str; 12] = ["arc", "curve", "handheld", "hash", "lens", "mcmotion", "pose", "safe", "shake", "spring", "steps", "transition"]
+/// The rest of `film-kit`: curves and camera helpers, which nobody can look at.
+const KIT_HELPERS: [str; 11] = ["arc", "curve", "handheld", "hash", "lens", "pose", "safe", "shake", "spring", "steps", "transition"]
 
 @derive(Copy)
 pub struct ActingModules {}

@@ -11,7 +11,6 @@ const HELP: str = """
       check                 the measured tags against what the clips' own names say
       report [lib]          the faults of a sweep, worst first; --diff compares with an older sweep
       review                pages of sheets for describing clips by eye, and the notes written about them
-      sheet                 renders/clip_*_{front,left}.jpg of lab/clip.ts as two contact sheets
       eval <out.txt>        what search --jev picks for a list of scenes, to compare before and after a change
 
     First time: measure catalog, check, measure sheets, review. Clips stay reviewable whatever the checks say.
@@ -61,10 +60,9 @@ priv fn run(argv: Vec<str>) -> u8
         "check" => check(rest)?,
         "report" => report(rest)?,
         "review" => review(rest)?,
-        "sheet" => sheet(rest)?,
         "eval" => eval(rest)?,
         "jev" => ask_jev()?,
-        _ => fail mocap.stop("no command $name: search, measure, check, report, review, sheet or eval (--help for everything)"),
+        _ => fail mocap.stop("no command $name: search, measure, check, report, review or eval (--help for everything)"),
     }
 }
 

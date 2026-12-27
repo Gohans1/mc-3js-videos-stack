@@ -37,8 +37,8 @@ const HELP: str = """
 const MINECRAFT: [str; 5] = ["packages/mc-actor", "packages/mc-assets", "packages/film-kit-demo", "templates/film", "scripts/mc"]
 
 /// What names files of this repository inside a film: the scripts and tools a new film gets.
-const FILM_FILES: [str; 5] = [
-    "templates/real-film/package.json", "templates/real-film/sound.py", "templates/film/package.json", "templates/film/sound.py"
+const FILM_FILES: [str; 3] = [
+    "templates/real-film/package.json", "templates/real-film/sound.py"
     "packages/live-studio/init.mjs"
 ]
 const STUDIO: str = "packages/live-studio/package.json"

@@ -33,7 +33,7 @@ const REVIEW_HELP: str = """
       flaw   what looks wrong, if anything ("right hand passes through his head at the end")
       any measured field that is wrong, with its right value ("seq": ["stand", "kneel"], "end": "kneel")
     Descriptions are free; the fixed words help the search and never limit a film's acting. Eight sampled seconds can miss a move:
-    look at lab/clip.ts when in doubt. Do not make new pages in the middle of a review.
+    look at lab/clips.ts when in doubt. Do not make new pages in the middle of a review.
     """
 
 priv fn review_file(d: Desk) -> str { js.path.join(d.catalog(), "review.json") }
@@ -209,7 +209,7 @@ priv fn review(argv: Vec<str>) -> u8
     if g.value("--fix") is .Some(clip) {
         let change = object_of(g.words[0], "the correction")?
         save(d, noted(object_in(review_file(d))?, by_clip(d)?, [(clip.clone(), change)], false)?)?
-        say("$clip: corrections saved\nnext: look at it with bun run render stills --entry lab/clip.ts --lab clip=$clip")
+        say("$clip: corrections saved\nnext: look at it with bun run render stills --entry lab/clips.ts --lab clips=$clip")
         return 0
     }
     let .Some(said) = g.value("--page") else {

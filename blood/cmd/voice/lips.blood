@@ -5,7 +5,7 @@ const LIPS_HELP: str = """
     Lip sync: mouth shapes for every take a character speaks on screen (a take with "by": "<character>" in
     src/edit.json; the narrator, off screen, has none). Rhubarb Lip Sync hears each take with its line and writes
     voice/takes/<take>.{mp3,wav}.mouth.json, then src/timeline/mouth.json gathers them where the voice places each take; the scene gives
-    them to a mouth with mouthCues(EDIT, "<character>") from live-studio/lips (the template's Alex uses the "steve" track). Local and free:
+    them to a mouth with mouthCues(EDIT, "<character>") from live-studio/lips (the real-film template's person uses the "person" track). Local and free:
     about a take's own length on a CPU; each take is kept as it finishes, so a stopped run picks up where it was. Run inside the film.
       bun run voice:lips          the takes with no shapes yet, or newer audio than their shapes
       bun run voice:lips 03 07    these takes, again
@@ -132,9 +132,9 @@ pub fn lips(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.
     if !silent.is_empty() { say("note: ${names(silent)} ${if silent.len() == 1 { "has" } else { "have" }} \"by\" in src/edit.json without audio in voice/takes yet (bun run voice:gen)") }
     let edit = files.read(js.path.resolve(film, "src/edit.ts")) ?? "mouth.json"
     if !edit.contains("mouth.json") {
-        let source = js.path.resolve(repo.root() ?? ".", "templates/film/src")
+        let source = js.path.resolve(repo.root() ?? ".", "templates/real-film/src")
         let near = js.path.posix(js.path.relative(film, source))
-        say("src/edit.ts does not import ${narration.MOUTH_MAP}, so no mouth reads it yet: import it as \"mouth\" into setEdit and give each mouth mouthCues(EDIT, \"<character>\") (as ${if near.starts_with("../../../") { js.path.posix(source) } else { near }}/edit.ts and scene.ts do)")
+        say("src/edit.ts does not import ${narration.MOUTH_MAP}, so no mouth reads it yet: import it as \"mouth\" into setEdit and give each mouth mouthCues(EDIT, \"<character>\") (as ${if near.starts_with("../../../") { js.path.posix(source) } else { near }}/world.ts does)")
     }
     if !failed.is_empty() { fail stop("${failed.len()} take${many(failed.len())} without shapes (${names(failed)}): bun run voice:lips again resumes") }
     say("next: bun run render stills --at <a second ${who[0]} speaks> and look at the mouth (bun run voice:cues gives the seconds)")

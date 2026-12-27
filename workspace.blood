@@ -11,8 +11,6 @@ Workspace {
         "packages/film-stage/blood/**"
         "packages/film-worlds/blood/**"
         "packages/live-studio/blood/**"
-        "packages/mc-actor/blood/**"
-        "packages/mc-assets/blood/**"
         "packages/real-actor/blood/**"
         ".claude/skills/aistudio/blood/**"
         ".claude/skills/aistudio-tts/blood/**"

@@ -193,7 +193,7 @@ priv fn free_tries(film: str, id: str, count: u64) -> Vec<str> needs { std.sys.F
 
 priv fn lines_of(film: str) -> Vec<Line> needs { std.sys.Fs } fails { args.Halt } {
     let path = try { narration.inside(film, "src/edit.json", "src/edit.json")? } catch { f => fail ended(f) }
-    if !files.exists(path) { fail stop("Missing src/edit.json: create it with \"takes\": [{\"id\": \"01\", \"text\": \"...\"}] (compare templates/film/src/edit.json)") }
+    if !files.exists(path) { fail stop("Missing src/edit.json: create it with \"takes\": [{\"id\": \"01\", \"text\": \"...\"}] (compare templates/real-film/src/edit.json)") }
     if !files.is_file(path) { fail stop("src/edit.json must be a file, not a directory") }
     let edit = try { narration.json_file(film, path)? } catch { f => fail ended(f) }
     if !(edit is .Object { .. }) { fail stop("src/edit.json must be a JSON object") }

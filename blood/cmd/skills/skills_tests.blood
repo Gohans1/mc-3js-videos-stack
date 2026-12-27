@@ -5,7 +5,7 @@ priv bundle Disk = { std.sys.SystemFs, std.sys.SystemProcess }
 
 priv fn home() -> str needs { std.sys.Fs, std.sys.Process } { js.path.resolve(repo.root() ?? "", ".") }
 
-priv fn film() -> str needs { std.sys.Fs, std.sys.Process } { js.path.resolve(home(), "templates/film") }
+priv fn film() -> str needs { std.sys.Fs, std.sys.Process } { js.path.resolve(home(), "templates/real-film") }
 
 /// What a refused command printed to stderr; a command that worked fails the test.
 priv fn check_refused(line: [str], here: str) -> str needs { std.sys.Fs, std.sys.Process } {

@@ -5,7 +5,7 @@ const CHECK_HELP: str = """
     bun run clips check [--fights]    the catalogue's tags against what the clips' own names say
 
     Run it after bun run clips measure catalog, above all after a change to packages/clip-catalog/catalog.ts. It prints every
-    clip that disagrees, for a look with lab/clip.ts: a name can be wrong too (Kneeling_To_Holding_Down ends lying), so judge
+    clip that disagrees, for a look with lab/clips.ts: a name can be wrong too (Kneeling_To_Holding_Down ends lying), so judge
     by eye. Disagreements are hints and limit nothing. --fights includes weapons and fights.
     Exit 1: disagreements or clips that did not load; exit 2: no catalogue, or a broken one.
     """
@@ -95,7 +95,7 @@ priv fn checked(rows: Vec<std.json.Value>, fights: Vec<str>) -> (str, u64) {
 priv fn check(argv: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
     let (g, d) = begin(CHECK_HELP, ["--fights"], .Some(0), argv)?
     let (out, odd) = checked(measured(d)?, if g.has("--fights") { [] } else { fights(d)? })
-    std.sys.Stdio.write_out("${out}next: look at a flagged clip with bun run render stills --lab clip=<lib/name> --entry lab/clip.ts; correct its tags with bun run clips review --fix\n")?
+    std.sys.Stdio.write_out("${out}next: look at a flagged clip with bun run render stills --entry lab/clips.ts --lab clips=<lib/name>; correct its tags with bun run clips review --fix\n")?
     if odd > 0 { 1 } else { 0 }
 }
 

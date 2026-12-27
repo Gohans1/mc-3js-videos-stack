@@ -5,6 +5,15 @@ import * as THREE from "three";
 const { lab = {} } = (await config()) as { lab?: Record<string, string> };
 if (!lab.clips) throw new Error("name the clips: --lab clips=walking,sitting-idle");
 const names = lab.clips.split(",");
+const LIBRARIES: Record<string, string> = {
+  ual1: "motion/ual1/AnimationLibrary_Godot_Standard.gltf",
+  ual2: "motion/ual2/UAL2_Standard.glb",
+};
+const fileOf = (name: string) => {
+  const [, library = "", own = name] = /^(mixamo|ual1|ual2)\/(.+)$/.exec(name) ?? [];
+  if (LIBRARIES[library]) return [LIBRARIES[library], own];
+  return library || !name.includes("/") ? [`motion/mixamo/${own}.fbx`] : name.split("#");
+};
 const COLS = 9;
 const ROWS = Number(lab.rows ?? Math.min(7, names.length));
 const CELL_W = 1.5;
@@ -32,7 +41,7 @@ for (let page = 0; page * ROWS < names.length; page++) {
   scene.add(sheet);
   for (const [row, spec] of names.slice(page * ROWS, (page + 1) * ROWS).entries()) {
     const [name = "", a, b] = spec.split("@");
-    const [file = "", clip] = (name.includes("/") ? name : `motion/mixamo/${name}.fbx`).split("#");
+    const [file = "", clip] = fileOf(name);
     const motion = await motionLibrary(file);
     for (let col = 0; col < COLS; col++) {
       const person = await castPerson(lab.who ?? "cast/Male_Adult_08.glb");

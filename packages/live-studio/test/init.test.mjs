@@ -22,7 +22,7 @@ test("init dry-run makes no writes and preserves custom project files on rerun",
     cpSync(resolve(STUDIO, "../../scripts/vault.mjs"), join(root, "scripts/vault.mjs"));
     const link = (from, to) => symlinkSync(from, to, process.platform === "win32" ? "junction" : "dir");
     link(join(STUDIO, "node_modules"), join(studio, "node_modules"));
-    for (const workspace of ["film-kit", "film-stage", "mc-actor", "mc-assets", "real-actor"]) link(resolve(STUDIO, "..", workspace), join(root, "packages", workspace));
+    for (const workspace of ["film-kit", "film-stage", "real-actor"]) link(resolve(STUDIO, "..", workspace), join(root, "packages", workspace));
     put(root, "package.json", { name: "fixture-root", private: true, workspaces: ["packages/live-studio", "films/*"] });
     put(root, "vault.json", { root: "./vault", requiredDirectories: ["packs"], film_links: {} });
     put(studio, "package.json", { name: "live-studio", type: "module" });

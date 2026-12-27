@@ -1,4 +1,13 @@
-import type { Entry } from "../../../scripts/find";
+export type Entry = {
+  kind: string;
+  id: string;
+  cat: string;
+  title: string;
+  about: string;
+  src?: string;
+  secs?: number;
+  data?: Record<string, unknown>;
+};
 
 export type AssetRecipe = Record<string, unknown> & {
   id: string;

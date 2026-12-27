@@ -1,4 +1,4 @@
-import type { Entry } from "../find";
+import type { Entry } from "../../packages/live-studio/src/asset-recipes.d.mts";
 
 export type CatalogItem = {
   id: string;

@@ -80,8 +80,7 @@ function newestCatalog(): string {
   return found[0];
 }
 
-const isLegacy = (item: Item) => item.kind !== "mc" && item.path.startsWith("Minecraft legacy");
-const items = readItems(values.catalog ?? newestCatalog()).sort((a, b) => Number(isLegacy(a)) - Number(isLegacy(b)));
+const items = readItems(values.catalog ?? newestCatalog());
 const store = new PictureStore(picturesDir());
 const stage = new PictureStage(items);
 const planner = new Planner(items, resolve(import.meta.dir, "../../../.."), stage);
