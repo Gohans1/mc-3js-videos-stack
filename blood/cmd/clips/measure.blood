@@ -12,7 +12,7 @@ const MEASURE_HELP: str = """
       --limit N    at most this many clips in all
       --timeout S  seconds for each run of the page, 40 clips or 20 of a sweep (600)
 
-    It writes only the vault, never the film's timeline. What is done is kept through a failure or Ctrl-C: the same command goes
+    It writes only the vault, never the film's timeline; motion files the film lacks are copied in for a run and taken out again. What is done is kept through a failure or Ctrl-C: the same command goes
     on with the clips that are missing or failed. To measure afresh after a change to the retarget or the tags, move the old
     <lib>.jsonl away first. Logs: vault/motion/catalog/logs.
     """
@@ -59,7 +59,30 @@ priv fn done_in(rows: Map<str, std.json.Value>) -> Vec<str> {
 }
 
 /// Some clips of one library, and where their results go.
-priv struct Batch { kind: Kind, lib: str, names: Vec<str>, film: str, catalog: str, out: str, seconds: f64, program: Vec<str> }
+priv struct Batch { kind: Kind, lib: str, names: Vec<str>, film: str, motion: str, catalog: str, out: str, seconds: f64, program: Vec<str> }
+
+/// The files of the vault's motion folder that hold a clip.
+priv fn files_of(lib: str, name: str) -> Vec<str> {
+    match lib {
+        "ual1" => ["ual1/AnimationLibrary_Godot_Standard.gltf", "ual1/AnimationLibrary_Godot_Standard.bin"],
+        "ual2" => ["ual2/UAL2_Standard.glb"],
+        _ => ["mixamo/$name.fbx"],
+    }
+}
+
+/// Copies what the page has to load and the film does not hold; what was copied.
+priv fn Batch.bring(b: Batch) -> Vec<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let out: Vec<str> = []
+    for name in b.names {
+        for own in files_of(b.lib, name) {
+            let (from, to) = (js.path.join(b.motion, own), js.path.join(b.film, "assets/public/motion/$own"))
+            if files.exists(to) || !files.exists(from) { continue }
+            files.copy(from, to)?
+            out.push(to)
+        }
+    }
+    out
+}
 
 /// Where the page leaves the sheet of a clip, and where it is kept.
 priv fn Batch.still(b: Batch, name: str) -> str { js.path.join(b.film, "renders/sheet_${b.lib}__$name.jpg") }
@@ -120,7 +143,10 @@ priv fn run_batch(b: Batch) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, 
     cmd.cwd = b.film.clone()
     cmd.stdout = .File { path: log.clone() }
     cmd.stderr = .MergeStdout
-    let ran = proc.watch(cmd, b.seconds)?
+    let brought = b.bring()?
+    let watched = try proc.watch(cmd, b.seconds)
+    for path in brought { files.remove_quiet(path) }
+    let ran = watched?
     let lines: Vec<str> = [line.clone() for line in std.text.from_utf8_lossy(std.sys.Fs.read(log)?).lines()]
     let r = if b.kind.sheets { b.take_sheets(lines)? } else { b.take_rows(lines, log)? }
     let missing = [name.clone() for name in b.names if !r.got.contains(name) && !r.failed.contains(name)].len()
@@ -148,19 +174,20 @@ priv fn measure(argv: Vec<str>) -> u8
     let left = if g.value("--limit") is .Some(said) { args.number("--limit", said, args.Range { min: 1.0, whole: true })?.to_u64() } else { std.u64.MAX }
     let seconds = args.number("--timeout", g.value("--timeout") ?? "600", args.Range { min: 0.001, max: 1e6 })?
     if !(std.sys.Fs.exists(js.path.join(d.p.film, "src/scene.ts")) ?? false) { fail mocap.stop("run it in a film (cd films/<name>, or --film <name>): the clips play on that film's page") }
+    let motion = js.path.join(d.p.local, "motion")
     let jobs: Vec<Batch> = []
     for lib in libs {
         let out = js.path.join(d.catalog(), if kind.sweep { "sweep_$lib.jsonl" } else { "$lib.jsonl" })
         let done = done_in(mocap.read_rows(out)?)
         let b = Batch {
-            kind: Kind { entry: js.path.resolve(d.p.root, "packages/clip-catalog/${kind.entry}"), ..kind.clone() }, lib: lib.clone(), names: [], film: d.p.film.clone()
+            kind: Kind { entry: js.path.resolve(d.p.root, "packages/clip-catalog/${kind.entry}"), ..kind.clone() }, lib: lib.clone(), names: [], film: d.p.film.clone(), motion: motion.clone()
             catalog: d.catalog(), out, seconds, program: ["bun", "run", "render", "stills"]
         }
         let names: Vec<str> = []
         if kind.sheets {
             if done.is_empty() { fail mocap.stop("no measured clips in ${b.out}: run bun run clips measure catalog $lib first") }
             names = [name.clone() for name in done if !(std.sys.Fs.exists(b.kept(name)) ?? false)]
-        } else { names = [name.clone() for name in clip_names(js.path.join(d.p.local, "motion"), lib)? if !done.contains(name)] }
+        } else { names = [name.clone() for name in clip_names(motion, lib)? if !done.contains(name)] }
         names.truncate(std.num.min(names.len(), left))
         left -= names.len()
         b.names = names

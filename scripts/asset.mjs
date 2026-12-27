@@ -87,6 +87,17 @@ const flags = [
   "props-file",
   "try",
 ];
+const entriesNamed = (id, kind, cwd, usage) => {
+  const found = spawnSync(
+    bloodProgram("mc"),
+    ["find", "--json", "--show", id, ...(kind ? ["--kind", kind] : [])],
+    { cwd, encoding: "utf8", timeout: 60000, windowsHide: true, maxBuffer: 2 ** 26 },
+  );
+  if (found.error) throw found.error;
+  if (found.status !== 0) usage(found.stderr.trim());
+  return JSON.parse(found.stdout);
+};
+
 export async function runAsset(input = process.argv.slice(2), defaultSource) {
   const argv = cliArgs(
     HELP,
@@ -253,20 +264,13 @@ export async function runAsset(input = process.argv.slice(2), defaultSource) {
           usage("--force applies only to prop:global:<id>");
         }
         if (args.kind === "prop") usage(`a prop is written prop:global:${id}`);
-        const found = spawnSync(
-          bloodProgram("mc"),
-          ["find", "--json", "--show", id, ...(args.kind ? ["--kind", args.kind] : [])],
-          { cwd: project, encoding: "utf8", timeout: 60000, windowsHide: true, maxBuffer: 2 ** 26 },
-        );
-        if (found.error) throw found.error;
-        if (found.status !== 0) usage(found.stderr.trim());
         const page =
           command === "use" && (!args.source || args.source === "openfilm")
             ? resolveOpenFilmRecipe(id, [])
             : undefined;
         const recipe = page
           ? { source: "openfilm", kind: "asset", upstreamId: page.id }
-          : resolveAsset(id, JSON.parse(found.stdout), args.source);
+          : resolveAsset(id, entriesNamed(id, args.kind, project, usage), args.source);
         if (command === "use" && args.try !== undefined && recipe.render !== "audio") {
           usage("--try applies to audio clips only");
         }

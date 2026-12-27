@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { acquireGpuRenderLock } from "../../perf/report";
 import { type Job, type Lane, Planner } from "./plan";
 import { PictureStage } from "./stage/stage";
-import { type Item, PictureStore, picturesDir, readItems } from "./store";
+import { PictureStore, picturesDir, readItems } from "./store";
 import { takeTurn } from "./turn";
 
 const SLOW_MS = 8_000;

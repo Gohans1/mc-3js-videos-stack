@@ -5802,12 +5802,12 @@
    "id": "neon-pop",
    "cat": "Look Presets",
    "title": "Neon Pop",
-   "about": "Punchy saturated contrast tuned for emissive blocks, redstone, and night scenes",
+   "about": "Punchy saturated contrast tuned for neon signs, glowing screens, and night scenes",
    "data": {
     "id": "neon-pop",
     "cat": "Look Presets",
     "title": "Neon Pop",
-    "tip": "Punchy saturated contrast tuned for emissive blocks, redstone, and night scenes",
+    "tip": "Punchy saturated contrast tuned for neon signs, glowing screens, and night scenes",
     "grade": {
      "basic": {
       "saturation": 22,

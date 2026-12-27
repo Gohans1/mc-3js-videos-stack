@@ -276,7 +276,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
         "qc wrong-place src/cli src/page-build-cli perf/edit-loop",
         ".mjs",
       ),
-      "packages/...pList(
+      ...pList(
         "scripts/",
         "evals/load/compare evals/load/frame",
         ".mjs",

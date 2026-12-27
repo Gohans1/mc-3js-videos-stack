@@ -345,6 +345,19 @@ STAY = [(re.compile(p), re.compile(x), why) for p, x, why in [
     (r"^scripts/test/(?:cli-mix-reuse|real-asset-cast-fixes|sound-zip)\.test", r"vault/mc-sound/|\"mc-sound(?:/SOURCES\.json)?\"|mc-sound credits|mc-sound-zip-|author: \"MC\"|jar/client\.jar|jar/client_assets\.zip(?:\.br)?", "tests of the mix, credits and backup of those folders"),
     (r"^scripts/test/(?:find|new-film-ratio|fresh-machine-setup)\.test", r'not\.toContain\("steve\.json"\)|"Enemy", "mob"|"bad-tpl", "--template", "film"|\["--profile", "minecraft"\]|gates MC checks by profile', "tests: the old option is refused, the old file is gone"),
     (r"^\.claude/skills/analyze-ref-video/references/eval-baseline\.json$", r"mechanism-redstone", "past prompt tests"),
+    # what the port to Blood brought: a program called mc, and the sounds in Blood
+    (r"", r"""\bmc\.(?:exe|cmd)\b|"mc"(?=\)?,? ?\[)|bloodProgram\("mc"\)|`mc[ `]|cmd/mc\b|/\bmc\b(?=["'`$])|\bfrom "[./]+/mc(?:\.ts)?\"""", "the Blood program mc"),
+    (LS + r"|^scripts/test/|^scripts/asset\.mjs$|^\.claude/hooks/", r"""\bMC(?:_CALL)?\b|\brunner: "mc"|runner === "mc"|\| "mc"|case "mc":""", "the Blood program mc"),
+    (r"^blood/|^install-later/|^docs/|^\.claude/|^package\.json$|^INSTALL\.md$", r"""\bmc(?= (?:<command>|[a-z:]+)\b)|\.\\mc\b|\bmc\b(?= \(Blood\))""", "the Blood program mc"),
+    (r"^blood/cmd/ledger/", r".+", "the list of the port, it goes with docs/port"),
+    (r"^blood/(?:cmd/(?:find|eval_find|assets_semantic|setup)|lib/(?:entries|archives))/(?!presets\.json).*\.blood$|^packages/blood-studio/", r"(?i:minecraft|mojang|\"mc\"|`mc`|vanilla|modded|\bmobs?\b|creeper|redstone|mcasset|mcprep|client\.jar|/mc/)", KEPT),
+    (r"^\.claude/skills/analyze-ref-video/blood/", r"(?i:minecraft|voxel|blocky)", "a breakdown that names an engine or style scores lower"),
+    (r"^\.claude/skills/rewrite-script/references/lexicon/", r"\bminecraft\b", "a word list"),
+    (r"^blood/cmd/reference/", r"<v Steve>|\[Steve\]", "a test's made-up speaker"),
+    (r"^blood/cmd/(?:mc|reference)/", r'"mc"', "the Blood program mc"),
+    (r"", r"blood/cmd/mc/", "the Blood program mc"),
+    (r"^blood/cmd/new_film/|^scripts/test/setup-cli", r"--template|--profile", "tests: the old option is refused"),
+    (r"^blood/cmd/real_asset/", r"kit/pack pick one", "a kit of models"),
     # invented names in fixtures
     (STEVE, r"""(?:\b(?i:steve)(?:AfterLift)?\b(?:\\?\.(?:head|Head|hed|json|leftArm|rightArm)\b)?)""", "a test's made-up actor"),
     (LS + "test/", r"src/timeline/placed\.json|descends into placed\.json", "a test's made-up key file"),
@@ -383,14 +396,16 @@ STAY = [(re.compile(p), re.compile(x), why) for p, x, why in [
 ]]
 # `leftovers`: the same, over file names
 NAMES_OK = [(re.compile(p), re.compile(x), why) for p, x, why in [
+    (r"^blood/cmd/mc/", r"/mc/", "the Blood program mc"),
     (r"^\.claude/skills/cinetic/scripts/pick\.py$", r"pick\.py", "cinetic's own picker"),
     (LS + r"test/fixtures/timeline/steve\.json$", r"steve", "a test's made-up actor"),
     (r"^\.claude/skills/gohans-3js-videos-skills/references/", r"gohans-3js-videos-minecraft\.md$", KEPT),
 ]]
 # `links`: the same, over "file: what"
 LINKS_OK = [(re.compile(p), re.compile(x), why) for p, x, why in [
+    (r"^blood/(?:cmd/clips|lib/mocap)/", r"clips\.ts$", "a film's lab/clips.ts"),
     (r"^\.claude/skills/cinetic/", r"deleted file picks\.json", "cinetic's own file"),
-    (LS + "|^scripts/(?:voice/|test/cli-voice-lips)|field-notes", r"deleted file mouth\.json", "a film's file: mouth cues of a real film"),
+    (LS + "|^scripts/(?:voice/|test/cli-voice-lips)|^blood/(?:cmd/voice|lib/narration)/|field-notes", r"deleted file mouth\.json", "a film's file: mouth cues of a real film"),
     (LS + r"test/|^scripts/gaps\.jsonl$", r"deleted file (?:placed|face)\.json", "a test's made-up key file, or the log of past requests"),
     (LS + r"test/(?:lite-cli|tailscale-route)|^reference-repos/", r"deleted file main\.ts", "another project's or a test's own main.ts"),
     (r"^\.claude/skills/analyze-ref-video/references/prompt-design\.md$", r"player\.ts|templates/film/src/scene\.ts", "what a past prompt test read"),

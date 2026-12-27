@@ -41,7 +41,7 @@ priv fn place(root: str) -> Desk needs { std.sys.Env, std.sys.Fs } fails { std.s
 /// Runs `code` with Bun in place of the page.
 priv fn batch(d: Desk, kind: str, names: Vec<str>, code: str, seconds: f64) -> Batch {
     Batch {
-        kind: kind_named(kind) ?? Kind { name: "", entry: "", size: 1 }, lib: "mixamo", names: names.clone(), film: d.p.film.clone(), catalog: d.catalog()
+        kind: kind_named(kind) ?? Kind { name: "", entry: "", size: 1 }, lib: "mixamo", names: names.clone(), film: d.p.film.clone(), motion: js.path.join(d.p.local, "motion"), catalog: d.catalog()
         out: js.path.join(d.catalog(), "mixamo.jsonl"), seconds, program: ["bun", "-e", code.clone(), "--"]
     }
 }
@@ -68,6 +68,24 @@ test "a run that fails keeps what it finished, and names stay whole" {
         let rows = mocap.read_rows(js.path.join(d.catalog(), "mixamo.jsonl"))?
         assert js.json.text(rows.lookup("mixamo/Walk Forward") ?? std.json.Value.Null, "clips") == "Walk Forward,Idle,Bad"
         assert done_in(rows) == ["Walk Forward"]
+    }
+}
+
+test "the film gets the clips it lacks for the run only" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("clips-bring-")?
+        defer dir.close_quiet()
+        let d = place(dir.path())?
+        let own = "${d.p.film}/assets/public/motion/mixamo"
+        std.sys.Fs.make_dir_all(own)?
+        std.sys.Fs.make_dir_all("${d.p.local}/motion/mixamo")?
+        for name in ["Idle", "Walk"] { std.sys.write_text("${d.p.local}/motion/mixamo/$name.fbx", "vault")? }
+        std.sys.write_text("$own/Idle.fbx", "film")?
+        let code = "const fs = require('fs'); for (const n of ['Idle', 'Walk']) console.log('ROW ' + JSON.stringify({ ref: 'mixamo/' + n, from: fs.readFileSync('assets/public/motion/mixamo/' + n + '.fbx', 'utf8') }))"
+        assert stopped(batch(d, "catalog", ["Idle", "Walk"], code, 20.0)) == ""
+        let rows = mocap.read_rows(js.path.join(d.catalog(), "mixamo.jsonl"))?
+        assert [js.json.text(row, "from") for row in rows.values()] == ["film", "vault"]
+        assert std.sys.Fs.read_text("$own/Idle.fbx")? == "film" && !std.sys.Fs.exists("$own/Walk.fbx")?
     }
 }
 

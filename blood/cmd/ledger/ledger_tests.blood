@@ -56,14 +56,14 @@ test "a reason is needed, is one file's own, and leaves nothing out" {
 
 test "a file that is gone says what became of it" {
     let there = set_of(["blood/cmd/find/main.blood", "kept.ts"])
-    let original: Vec<str> = ["kept.ts", "find.ts", "camera.py", "old.ts"]
+    let original: Vec<str> = ["kept.ts", "seek.ts", "camera.py", "old.ts"]
     let removed: Vec<Removed> = [
-        Removed { path: "find.ts", was: "blood", by: "blood/cmd/find" }, Removed { path: "old.ts", was: "ts-host", note: "nothing used it" }
+        Removed { path: "seek.ts", was: "blood", by: "blood/cmd/find" }, Removed { path: "old.ts", was: "ts-host", note: "nothing used it" }
     ]
     let found = removed_faults(removed, [], original, there)
     assert found.len() == 1 && found[0].starts_with("camera.py: gone without a word")
     let wrong: Vec<Removed> = [
-        Removed { path: "find.ts", was: "blood", by: "blood/cmd/fnd" }, Removed { path: "old.ts", was: "blood" }
+        Removed { path: "seek.ts", was: "blood", by: "blood/cmd/fnd" }, Removed { path: "old.ts", was: "blood" }
         Removed { path: "kept.ts", was: "blood", note: "x" }, Removed { path: "camera.py", was: "gone", note: "x" }
     ]
     assert removed_faults(wrong, [], original, there).len() == 4
