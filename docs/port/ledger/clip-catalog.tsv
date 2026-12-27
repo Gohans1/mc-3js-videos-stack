@@ -20,10 +20,10 @@ blood/lib/mocap/scene.blood	blood	done
 blood/lib/mocap/search.blood	blood	done	
 blood/lib/proc/watch.blood	blood	done	
 docs/port/ledger/clip-catalog.tsv	data	done	
-packages/clip-catalog/catalog.ts	ts-host	todo	plays every clip with three.js and measures it; on a real-actor body in place of the Minecraft player
+packages/clip-catalog/catalog.ts	minecraft	done	a three.js page that poses the Minecraft player and measures or draws the clip; the Minecraft removal gives it a real-actor body
 packages/clip-catalog/catalog_eval.txt	data	done	
-packages/clip-catalog/catalog_sheet.ts	ts-host	todo	draws a clip as a contact sheet with three.js; a real-actor body in place of the Minecraft player
+packages/clip-catalog/catalog_sheet.ts	minecraft	done	a three.js page that poses the Minecraft player and measures or draws the clip; the Minecraft removal gives it a real-actor body
 packages/clip-catalog/jev.ts	keep	done	Live Studio and scripts/find.ts rank with it; the question itself goes to mc clips jev
-packages/clip-catalog/mocap.ts	ts-host	todo	loads a clip with the three.js loaders and puts it on a body; real-actor in place of the mc-actor player
-packages/clip-catalog/package.json	data	todo	depends on mc-actor and says the clips are measured on Steve; becomes real-actor
-packages/clip-catalog/screen.json	data	todo	leave out the weapons and wording made for the Minecraft player
+packages/clip-catalog/mocap.ts	minecraft	done	a three.js page that poses the Minecraft player and measures or draws the clip; the Minecraft removal gives it a real-actor body
+packages/clip-catalog/package.json	minecraft	done	the measuring pages it serves pose Steve
+packages/clip-catalog/screen.json	data	done	the settings `mc clips` and `mc find` read

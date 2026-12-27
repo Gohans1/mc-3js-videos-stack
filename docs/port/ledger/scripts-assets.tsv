@@ -123,7 +123,7 @@ scripts/test/fixtures/offline-shelf.ts	keep	done	builds the small shelf that the
 scripts/test/fixtures/parts-fbx.ts	keep	done	the FBX text that the parts and check tests read
 scripts/test/ktx2-pipeline.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test ktx2-pipeline
 scripts/test/mc.ts	ts-host	done	lets bun tests ask a Blood command
-scripts/test/pinhole.mjs	blood	todo	helper of media-camera.test.mjs (scripts-sound)
+scripts/test/pinhole.mjs	keep	done	camera math that media-camera.test.mjs checks `mc media` against; independent of the program on purpose
 scripts/test/real-asset-cast-fixes.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test real-asset-cast-fixes
 scripts/test/real-asset-check-fbx.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test real-asset-check-fbx
 scripts/test/real-asset-check.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test real-asset-check

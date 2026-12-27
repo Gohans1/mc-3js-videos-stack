@@ -57,7 +57,7 @@ Merged: `t3/clip-catalog` and `t3/scripts-ops` (2026-12-28), `t3/scripts-assets`
 
 Solo order, one branch finished before the next:
 - `t3/skills`, `t3/studio-sources`: written; type check, tests and paired runs are going.
-- rest of scripts-find (rows held by Live Studio, which stays, and by Minecraft).
+- rest of scripts-find: settled 2026-12-28. What places and reads through Live Studio (`asset.mjs`, `at.ts`, `openfilm/`, `evals/load`, `evals/lessons`) stays with it. `find.ts`, `search/` and `semantic/` go in the Minecraft removal; there `asset.mjs` and `sound-kit.ts` must first get their lists from `mc find` or Live Studio's own modules, and the pages of clip-catalog get a real-actor body.
 - `t3/plan-minecraft-removal`: separate branch on top of Blood, done last, no push.
 - `t3/live-studio-spec-tests`: not merged, kept at 4c2f6448; its recordings of Lite serve studio-films.
 - `t3/blood-windows-port-prep`: `blood-issues/` drafts; the branch stays local, the drafts are posted by the rules in the charter.
