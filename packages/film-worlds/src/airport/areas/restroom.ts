@@ -22,7 +22,7 @@ export const RESTROOM_SPEC: AreaSpec = {
 };
 
 const { width: W, depth: D, height: H, cubicle: C, wide: WIDE, stalls: N } = RESTROOM;
-const TILE = "gloss#e2e2de";
+const TILE = "wallTile#e2e2de";
 const PANEL = "wood#ad9474";
 const S0 = 0.5;
 const PITCH = C + 0.02;
@@ -70,18 +70,10 @@ function crumpled() {
   return g;
 }
 
-function tiles(k: Kit, l: number, h: number) {
-  k.box("wall#b9b7b0", l, h, 0.05, l / 2, 0, -0.032, { bevel: 0 });
-  for (let r = 0; r * 0.3 < h - 0.01; r++) for (let x = r % 2 ? -0.3 : 0; x < l; x += 0.6) {
-    const [a, b] = [Math.max(0, x), Math.min(l, x + 0.6)];
-    const top = Math.min(h, (r + 1) * 0.3);
-    if (b - a > 0.01) k.box(TILE, b - a - 0.003, top - r * 0.3 - 0.003, 0.008, (a + b) / 2, r * 0.3, -0.004, { bevel: 0.0012 });
-  }
-}
+const tiles = (k: Kit, l: number, h: number) => k.box(TILE, l, h, 0.05, l / 2, 0, -0.025, { bevel: 0 });
 
 function shell(k: Kit) {
-  k.box("rubber#7d7c77", W, 0.02, D, W / 2, -0.024, D / 2, { bevel: 0 });
-  for (let x = 0; x < W - 0.01; x += 0.6) for (let z = 0; z < D - 0.01; z += 0.6) k.box("gloss#8d9094", 0.597, 0.006, 0.597, x + 0.3, -0.006, z + 0.3, { bevel: 0.0012 });
+  k.floor("floorTile#8d9094", 0, 0, W, D, 0);
   tiles(k, W, H);
   k.at(0, 0, D, Math.PI / 2, () => tiles(k, D, H));
   k.at(W, 0, 0, -Math.PI / 2, () => {

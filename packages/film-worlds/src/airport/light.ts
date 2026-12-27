@@ -5,8 +5,10 @@ import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 
+import { breathe, fillAir } from "./air";
 import { type Area, lampsAtFullPower, lightByProbes } from "./area";
 import { type ContactShade, makeContactShade } from "./contact";
+import { PCSS_LIGHT } from "./lookdev";
 import { SHINE } from "./shine";
 import { worldUrl } from "./url";
 
@@ -68,6 +70,8 @@ function liveLights(area: Area): (THREE.DirectionalLight | THREE.SpotLight)[] {
     Object.assign(light.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius, near: away / 8, far: away * 2 });
     const size = radius > 35 ? 8192 : 4096;
     setShadow(light, size, Math.max(0.004, (3.6 * radius) / size));
+    /** The sun is 0.53 degrees wide: its shadows blur by 9 mm for every metre to what throws them. */
+    light.shadow.radius = (0.467 * away * 1.875 * 0.0093) / (2 * radius) / PCSS_LIGHT;
     out.push(light);
   }
   for (const s of spots) {
@@ -79,6 +83,7 @@ function liveLights(area: Area): (THREE.DirectionalLight | THREE.SpotLight)[] {
       const size = s.angle < 0.4 ? 4096 : 2048;
       const reach = light.position.distanceTo(light.target.position);
       setShadow(light, size, Math.min(0.03, (3.6 * Math.tan(s.angle) * reach) / size));
+      light.shadow.radius = (s.soft ?? 0.25) / Math.tan(s.angle) / PCSS_LIGHT;
     }
     out.push(light);
   }
@@ -118,6 +123,7 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
         continue;
       }
       applyBoxProjectedIBL(m, { boxMin, boxMax, probePos: eye });
+      if (area.air) breathe(m);
       m.shadowSide = THREE.DoubleSide;
     }
   });
@@ -138,7 +144,9 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   const lights = suns.flatMap((l) => [l, l.target]);
   const moving = () => area.loose.children.filter((thing) => !(area.still as THREE.Object3D[]).includes(thing));
   let contact: ContactShade | undefined;
+  let clearAir = () => {};
   const dropShadows = () => {
+    clearAir();
     contact?.dispose();
     contact = undefined;
     for (const { shadow } of suns) {
@@ -186,6 +194,7 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
         dress(target);
         target.add(grid.grid, ...lights);
         contact = makeContactShade(renderer, moving);
+        if (area.air) clearAir = fillAir(area.air, new THREE.Box3(boxMin, boxMax), area.mean ?? 0, suns.find((l) => l instanceof THREE.DirectionalLight));
       },
       deactivate(target) {
         target.remove(grid.grid, ...lights);

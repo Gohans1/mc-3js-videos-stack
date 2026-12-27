@@ -40,6 +40,7 @@ export const CONCOURSE_SPEC: AreaSpec = {
   eye: [4, PIER.floor + 1.8, 30],
   spacing: 2.6,
   far: 3000,
+  air: 0.003,
   exposure: { day: 1.3, overcast: 1.5, sunset: 1.4, night: 1.5 },
   live: { centre: [0, 5, 36], radius: 52 },
   outside: {

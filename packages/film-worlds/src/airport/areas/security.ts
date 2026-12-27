@@ -35,7 +35,8 @@ export const SECURITY_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [SECURITY.width, SECURITY.ceiling, SECURITY.depth] },
   eye: [11.8, 1.9, 17],
   spacing: 1.9,
-  exposure: 1.55,
+  air: 0.003,
+  exposure: 1.4,
   outside: { day: { ambient: [0.05, 0.055, 0.06] } },
 };
 

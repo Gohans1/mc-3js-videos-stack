@@ -23,6 +23,8 @@ interface Surface {
   turned?: boolean;
   mown?: number;
   tiled?: number;
+  /** Size in metres of the ceramic tiles drawn on it; walls are laid half over. */
+  ceramic?: number[];
   grey?: number;
   contrast?: number;
   side?: THREE.Side;
@@ -36,6 +38,8 @@ const SMUDGE = { rough: "Fingerprints008/Fingerprints008_Roughness.jpg", meanRou
 const SURFACES: Record<string, Surface> = {
   paint: { normal: PLASTIC, ...SMUDGE, tile: 0.55, roughness: 0.42, normalScale: 0.25, wear: 0.45 },
   gloss: { ...SMUDGE, tile: 0.9, roughness: 0.2, wear: 0.3 },
+  wallTile: { ...SMUDGE, tile: 0.9, roughness: 0.16, wear: 0.25, ceramic: [0.3, 0.1] },
+  floorTile: { ...SMUDGE, tile: 0.9, roughness: 0.34, wear: 0.45, ceramic: [0.6, 0.6] },
   airframe: { ...SMUDGE, tile: 0.9, roughness: 0.24, wear: 0.3 },
   plastic: { normal: PLASTIC, ...SMUDGE, tile: 0.3, roughness: 0.5, normalScale: 0.5, wear: 0.35 },
   laminate: { normal: PLASTIC, ...SMUDGE, tile: 0.7, roughness: 0.38, normalScale: 0.15, wear: 0.3 },
@@ -476,6 +480,35 @@ function applyCarpetTiles(material: THREE.MeshStandardMaterial, strength: number
   });
 }
 
+/** Joints are drawn, not modelled: a light map is too coarse for a 3 mm gap and smears it into a black band. */
+function applyCeramic(material: THREE.MeshStandardMaterial, [w, h]: number[]) {
+  addMaterialHook(material, {
+    id: "airport-ceramic",
+    key: "airport-ceramic",
+    uniforms: { uCeramic: { value: new THREE.Vector2(w, h) } },
+    onBeforeCompile(shader) {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec2 uCeramic;").replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+{ vec3 face = abs(normalize(cross(dFdx(vWearPos), dFdy(vWearPos))));
+  bool flat_ = face.y > 0.7;
+  vec2 at = flat_ ? vWearPos.xz : vec2(face.x > face.z ? vWearPos.z : vWearPos.x, vWearPos.y);
+  vec2 q = at / uCeramic;
+  if (!flat_ && mod(floor(q.y), 2.0) > 0.5) q.x += 0.5;
+  vec2 f = fract(q);
+  vec2 rim = min(f, 1.0 - f) * uCeramic;
+  vec2 px = max(fwidth(at), vec2(1e-5));
+  vec2 line = clamp((0.0015 - rim) / px + 0.5, 0.0, 1.0) * min(vec2(1.0), 0.003 / px + 0.25);
+  float joint = max(line.x, line.y);
+  float own = wearHash(vec3(floor(q), 4.0)) - 0.5;
+  diffuseColor.rgb *= 1.0 + own * 0.05;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5, joint);
+  roughnessFactor = mix(roughnessFactor * (1.0 + own * 0.3), 0.9, joint); }`,
+      );
+    },
+  });
+}
+
 const WHITE = [1, 1, 1] as const;
 const OFF = [0, 0, 0] as const;
 
@@ -535,5 +568,6 @@ async function makeMaterial(key: string, lamps: Lamps): Promise<THREE.Material> 
   if (key === "airframe") applySkinDirt(m);
   if (s.mown) applyMowing(m, s.mown);
   if (s.tiled) applyCarpetTiles(m, s.tiled);
+  if (s.ceramic) applyCeramic(m, s.ceramic);
   return m;
 }

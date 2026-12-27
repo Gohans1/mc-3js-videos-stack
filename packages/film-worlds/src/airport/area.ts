@@ -51,6 +51,8 @@ export interface AreaSpec {
   spacing?: number;
   exposure: number | (Record<ClearHour, number> & Partial<Record<Daylight, number>>);
   dark?: number;
+  /** Haze in the room itself, per metre: 0.003 in a public hall. The sky's own haze is `outside.*.haze`. */
+  air?: number;
   live?: { centre: [number, number, number]; radius: number };
   outside: Partial<Record<Daylight, SkyLight>>;
   darkSpots?: SkyLight["spots"];

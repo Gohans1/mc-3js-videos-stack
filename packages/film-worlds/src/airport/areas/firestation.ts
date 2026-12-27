@@ -32,6 +32,7 @@ export const FIRE_SPEC: AreaSpec = {
   spacing: 3,
   near: 0.1,
   far: 1800,
+  air: 0.0035,
   exposure: { day: 1.05, overcast: 1.8, sunset: 1.2, night: 1.5 },
   dark: 2.2,
   live: { centre: [0, 1, 0], radius: 24 },

@@ -18,6 +18,7 @@ export const PASSPORT_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [PASSPORT.width, PASSPORT.ceiling, PASSPORT.depth] },
   eye: [13, 1.7, 13],
   spacing: 1.9,
+  air: 0.003,
   exposure: 1.6,
   outside: { day: { ambient: [0.05, 0.055, 0.06] } },
 };

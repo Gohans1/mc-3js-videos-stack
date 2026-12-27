@@ -26,6 +26,7 @@ export const CHECKIN_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [CHECKIN.width, CHECKIN.truss, CHECKIN.depth] },
   eye: [24, 1.9, 13],
   spacing: 2.4,
+  air: 0.0035,
   exposure: 1.5,
   live: { centre: [24, 2, 18], radius: 34 },
   outside: OUTSIDE,

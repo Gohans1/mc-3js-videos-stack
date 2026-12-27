@@ -20,6 +20,7 @@ export const BAGGAGE_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [BAGGAGE.width, BAGGAGE.height, BAGGAGE.depth] },
   eye: [20, 1.8, 11],
   spacing: 2.2,
+  air: 0.004,
   exposure: 3.1,
   live: { centre: [24, 2, 10], radius: 32 },
   outside: OUTSIDE,

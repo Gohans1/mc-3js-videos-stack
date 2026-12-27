@@ -16,6 +16,7 @@ export const SIMULATOR_SPEC: AreaSpec = {
   room: { min: [SIM_HALL.x0, 0, SIM_HALL.z0], max: [SIM_HALL.x1, SIM_HALL.height, SIM_HALL.z1] },
   eye: [-5.5, 1.7, -5.5],
   spacing: 1.6,
+  air: 0.003,
   exposure: { day: 1.1, sunset: 1.2, night: 1.3 },
   outside: OUTSIDE,
 };

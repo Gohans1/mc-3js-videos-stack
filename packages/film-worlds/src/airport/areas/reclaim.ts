@@ -22,6 +22,7 @@ export const RECLAIM_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [RECLAIM.width, RECLAIM.height, RECLAIM.depth] },
   eye: [24.5, 1.8, 13.4],
   spacing: 2,
+  air: 0.003,
   exposure: 2,
   outside: { day: { ambient: [0.05, 0.055, 0.06] } },
 };

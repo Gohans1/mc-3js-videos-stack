@@ -30,6 +30,7 @@ export const VIP_SPEC: AreaSpec = {
   eye: [9, Y + 1.5, -3],
   spacing: 1.7,
   far: 2000,
+  air: 0.002,
   exposure: { day: 1.7, overcast: 2, sunset: 1.7, night: 2 },
   live: { centre: [8, 3, -26], radius: 36 },
   outside: APRON_SPEC.outside,

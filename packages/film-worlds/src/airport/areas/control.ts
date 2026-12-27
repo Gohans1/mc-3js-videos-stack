@@ -17,7 +17,7 @@ export const CONTROL_SPEC: AreaSpec = {
   room: { min: [-7.5, 0, 0], max: [7.5, CONTROL.height, CONTROL.depth] },
   eye: [0, 1.6, 5.2],
   spacing: 1.2,
-  exposure: 1.6,
+  exposure: 1.85,
   outside: { day: {} },
 };
 

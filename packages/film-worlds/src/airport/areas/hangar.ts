@@ -29,6 +29,7 @@ export const HANGAR_SPEC: AreaSpec = {
   spacing: 4,
   near: 0.1,
   far: 1500,
+  air: 0.003,
   exposure: { day: 1.4, overcast: 1.7, sunset: 1.35, night: 1.4 },
   dark: 2.2,
   live: { centre: [0, 6, 34], radius: 40 },
