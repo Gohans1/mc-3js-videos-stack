@@ -1,0 +1,259 @@
+/// The notes of a film on the disk, `notes/notes.jsonl`: one JSON object a line, pictures beside it in
+/// `notes/img`, deleted notes in `notes/deleted.jsonl`. The other Studio and `bun run note` write it too.
+namespace films
+
+/// SQLite's own lock bytes. The other writers hold an SQLite transaction on this file while they
+/// write; whoever has these bytes has the file as SQLite sees it.
+const LOCK_AT: u64 = 1073741824
+const LOCK_LEN: u64 = 512
+/// How long a writer waits for another one.
+const PATIENCE_MS: u64 = 1500
+const BACKUP_EVERY_MS: i64 = 300000
+
+pub enum Trouble {
+    /// Another program writes; the same request may work in a moment.
+    Busy
+    Refused { why: str }
+    Disk { why: str }
+}
+
+/// Runs `body` as the only writer of the notes in `dir`.
+priv fn alone<R>(dir: str, body: || -> R from { body } fails E) -> R needs { std.sys.Clock, std.sys.Fs } fails { films.Trouble, std.sys.IoError, E } {
+    for folder in ["notes/img", "renders/notes_backup", ".studio"] { std.sys.Fs.make_dir_all("$dir/$folder")? }
+    let file = std.sys.Fs.open("$dir/.studio/notes-write.sqlite", .ReadWriteCreate)?
+    defer std.sys.Fs.close_quiet(move file)
+    let start = std.sys.Clock.now()
+    while (try std.sys.Fs.lock(file, .RangeExclusive { start: LOCK_AT, len: LOCK_LEN })).is_err() {
+        if (std.sys.Clock.now() - start) / 1000000 >= PATIENCE_MS { fail Trouble.Busy }
+        std.sys.Clock.sleep(std.time.millis(15))
+    }
+    defer std.sys.Fs.lock(file, .RangeUnlock { start: LOCK_AT, len: LOCK_LEN }) ?? ()
+    body()?
+}
+
+/// The lines of a file with their ends, as bytes: what cannot be read is still kept.
+priv fn lines(path: str) -> Vec<Vec<u8>> needs { std.sys.Fs } {
+    let bytes = (try std.sys.Fs.read(path)).ok() ?? return []
+    let out: Vec<Vec<u8>> = []
+    let from: u64 = 0
+    for i in 0..bytes.len() {
+        if bytes[i] != '\n' && i + 1 < bytes.len() { continue }
+        out.push(bytes[from..i + 1].to_vec())
+        from = i + 1
+    }
+    out
+}
+
+priv fn row_of(line: Vec<u8>) -> std.json.Value { std.json.Value.parse(std.text.from_utf8_lossy(line).trim()) ?? .Null }
+
+/// The rows of `notes.jsonl`, whoever wrote them; a line that is no JSON is left out.
+pub fn rows(dir: str) -> Vec<std.json.Value> needs { std.sys.Fs } {
+    [row.clone() for row in [row_of(line) for line in lines("$dir/notes/notes.jsonl")] if !(row is .Null)]
+}
+
+priv fn deleted_file(dir: str) -> str { "$dir/notes/deleted.jsonl" }
+
+priv fn id_of(row: std.json.Value) -> str { js.json.str(row, "id") ?? "" }
+
+/// `GET /api/films/{film}/notes`: the notes as people read them, and the number each is called by.
+pub fn notes_json(dir: str) -> str needs { std.sys.Fs } {
+    let all = rows(dir)
+    let ids: Vec<(str, str)> = [(id_of(row), js.json.text(row, "at")) for row in all if notes.is_note(row)]
+    let kept = ids.len()
+    for line in lines(deleted_file(dir)) {
+        let row = row_of(line)
+        if notes.is_note(row) { ids.push((id_of(row), js.json.text(row, "at"))) }
+    }
+    let by_id = notes.numbers(ids)
+    let numbers = std.json.object()
+    for i in 0..kept { if by_id.lookup(ids[i].0) is .Some(n) { numbers.push(ids[i].0, js.json.of(n)) } }
+    let out = std.json.object()
+    out.push("notes", js.json.array([notes.shown(row) for row in all]))
+    out.push("numbers", numbers.finish())
+    std.json.encode(out.finish())
+}
+
+priv fn now_iso() -> str needs { std.sys.Clock } { js.iso(std.sys.Clock.wall()) }
+
+/// A copy of the notes as they were, at most one in five minutes.
+priv fn back_up(dir: str) needs { std.sys.Clock, std.sys.Fs } {
+    let (from, folder) = ("$dir/notes/notes.jsonl", "$dir/renders/notes_backup")
+    if stat_of(dir, "notes/notes.jsonl").is_none() { return }
+    let newest: i64 = 0
+    for entry in (try std.sys.Fs.list(folder)).ok() ?? [] { if stat_of(folder, entry.name) is .Some(f) { newest = std.num.max(newest, f.made) } }
+    let now = std.sys.Clock.wall()
+    if (now.ns - newest) / MS < BACKUP_EVERY_MS { return }
+    let _ = std.sys.Fs.copy_file(from, "$folder/notes-${js.iso(now).replace(":", "-").replace(".", "-")}.jsonl") ?? 0
+}
+
+priv fn write_rows(dir: str, all: Vec<std.json.Value>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    back_up(dir)
+    let text = ""
+    for row in all { text.push(js.stringify(row, 0) ?? ""); text.push("\n") }
+    files.write("$dir/notes/notes.jsonl", text)?
+}
+
+priv fn archive(dir: str, row: std.json.Value) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let held = lines(deleted_file(dir))
+    let open_end = if held.is_empty() { false } else { let last: view Vec<u8> = held[held.len() - 1]; last[last.len() - 1] != '\n' }
+    let file = std.sys.Fs.open(deleted_file(dir), .Append)?
+    defer std.sys.Fs.close_quiet(move file)
+    std.sys.Fs.write_all(file, "${if open_end { "\n" } else { "" }}${js.stringify(row, 0) ?? ""}\n")?
+    std.sys.Fs.sync(file, .Stable)?
+}
+
+/// The bytes of `data:image/jpeg;base64,…`.
+priv fn picture_bytes(url: str) -> Vec<u8> fails { films.Trouble } {
+    let at: u64 = url.find(",") ?? url.len()
+    let bytes = if at < url.len() { std.enc.base64_decode_vec(std.bytes.of_str(url[at + 1..]), .Standard) ?? [] } else { [] }
+    if bytes.is_empty() { fail Trouble.Refused { why: "a picture is empty or broken" } }
+    bytes
+}
+
+/// Stores a picture and answers how the note names it.
+priv fn keep_picture(dir: str, name: str, url: str) -> std.json.Value needs { std.sys.Fs } fails { films.Trouble, std.sys.IoError } {
+    std.sys.Fs.write("$dir/notes/img/$name", picture_bytes(url)?)?
+    .Str("notes/img/$name")
+}
+
+/// What only later steps write; a new note has none of it.
+const LATER: [str; 15] = ["crop", "strip", "frames", "refs", "fixes", "edits", "done", "state", "claimedAt", "asks", "_appliedOperations", "approved", "remember", "learned", "img"]
+
+/// Adds a note with its pictures. One that is there already, or was deleted, stays as it is.
+pub fn add(dir: str, arrived: notes.Arrived) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { films.Trouble, std.sys.IoError } {
+    let made_of = made_from(dir)
+    alone(dir, { =>
+        let all = rows(dir)
+        let id = id_of(arrived.note)
+        if all.any({ row => id_of(row) == id }) || lines(deleted_file(dir)).any({ line => id_of(row_of(line)) == id }) { return }
+        let row = js.json.without(arrived.note, [key.clone() for key in LATER])
+        if !(js.json.get(row, "staleBuild") is .Bool(true)) { row = js.json.without(row, ["staleBuild"]) }
+        for part in [("img", "$id.jpg", arrived.frame.clone()), ("crop", "${id}_crop.jpg", arrived.crop.clone()), ("strip", "${id}_strip.jpg", arrived.strip.clone())] {
+            if !part.2.is_empty() { row = js.json.set(row, part.0, keep_picture(dir, part.1, part.2)?) }
+        }
+        let frames: Vec<std.json.Value> = []
+        for i in 0..arrived.frames.len() {
+            if arrived.frames[i].1.is_empty() { continue }
+            let frame = std.json.object()
+            frame.push("t", js.json.of(arrived.frames[i].0))
+            frame.push("img", keep_picture(dir, "${id}_f$i.jpg", arrived.frames[i].1)?)
+            frames.push(frame.finish())
+        }
+        if !arrived.frames.is_empty() { row = js.json.set(row, "frames", js.json.array(frames)) }
+        let refs: Vec<std.json.Value> = []
+        for i in 0..arrived.refs.len() { refs.push(keep_picture(dir, "${id}_r$i.jpg", arrived.refs[i])?) }
+        if !refs.is_empty() { row = js.json.set(row, "refs", js.json.array(refs)) }
+        all.push(js.json.set(row, "version", .Str(made_of.clone())))
+        write_rows(dir, all)?
+    })?
+}
+
+const DONE_BEFORE: str = "_appliedOperations"
+
+/// Whether the request named `operation` already changed this note: a page sends one again when it
+/// did not hear the answer.
+priv fn has_done(row: std.json.Value, operation: str) -> bool { !operation.is_empty() && js.json.strs(js.json.get(row, DONE_BEFORE)).contains(operation) }
+
+priv fn with_operation(row: std.json.Value, operation: str) -> std.json.Value {
+    if operation.is_empty() { return row.clone() }
+    let all = js.json.list(js.json.get(row, DONE_BEFORE))
+    all.push(.Str(operation.clone()))
+    js.json.set(row, DONE_BEFORE, js.json.array(all))
+}
+
+priv fn step(row: std.json.Value, asked: std.json.Value) -> std.json.Value needs { std.sys.Clock } fails { films.Trouble } {
+    try { notes.change(row, asked, now_iso())? } catch { notes.Refused { why } => fail Trouble.Refused { why: why.clone() } }
+}
+
+/// Nobody works on a note that goes away or comes back.
+priv fn let_go(row: std.json.Value) -> std.json.Value needs { std.sys.Clock } fails { films.Trouble } {
+    if notes.state_of(row) != .Fixing { return row.clone() }
+    let release = std.json.object()
+    release.push("release", .Bool(true))
+    step(row, release.finish())?
+}
+
+/// The picture that proves a fix, sent along as `afterData`.
+priv fn with_proof(dir: str, row: std.json.Value, fix: std.json.Value) -> std.json.Value needs { std.sys.Fs } fails { films.Trouble, std.sys.IoError } {
+    let url = js.json.str(fix, "afterData") ?? return row.clone()
+    let kind = ""
+    for pair in [("png", "png"), ("jpeg", "jpg"), ("jpg", "jpg"), ("webp", "webp")] { if url.starts_with("data:image/${pair.0};base64,") { kind = pair.1.clone() } }
+    if kind.is_empty() { fail Trouble.Refused { why: "afterData must be a PNG, JPEG, or WebP base64 image URL" } }
+    let fixes = js.json.list(js.json.get(row, "fixes"))
+    let last = fixes.len() - 1
+    fixes[last] = js.json.set(fixes[last], "after", keep_picture(dir, "${id_of(row)}_fix$last.$kind", url)?)
+    if js.json.truthy(js.json.get(fix, "amend")) { fixes[last] = js.json.without(fixes[last], ["noAfterReason"]) }
+    js.json.set(row, "fixes", js.json.array(fixes))
+}
+
+/// Brings a deleted note back, with new words when `asked` has them.
+priv fn restore(dir: str, all: Vec<std.json.Value>, id: str, asked: std.json.Value, operation: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { films.Trouble, std.sys.IoError } {
+    let row = std.json.Value.Null
+    let rest: Vec<u8> = []
+    let is_archived = false
+    for line in lines(deleted_file(dir)) {
+        let old = row_of(line)
+        if id_of(old) == id { row = old; is_archived = true } else { rest.append_cloned(line) }
+    }
+    let here = all.find_index({ one => id_of(one) == id })
+    if here is .Some(i) { row = all[i].clone() }
+    if row is .Null { fail Trouble.Refused { why: "no such note: $id" } }
+    if !has_done(row, operation) {
+        let words = js.json.get(asked, "text")
+        let is_reworded = words is .Str(_) && js.json.str(row, "text") != js.json.str(asked, "text")
+        if here.is_none() || is_reworded || !operation.is_empty() {
+            if here.is_none() { row = let_go(row)? }
+            if words is .Str(_) { row = js.json.set(row, "text", words) }
+            row = with_operation(row, operation)
+            let next = all.clone()
+            if here is .Some(i) { next[i] = row } else { next.push(row) }
+            write_rows(dir, next)?
+        }
+    }
+    if is_archived && (here.is_some() || rows(dir).any({ one => id_of(one) == id })) { std.sys.Fs.write(deleted_file(dir), rest)? }
+}
+
+/// One step on a note: what `notes.change` takes, `{ remove: true }`, or `{ restore: true, text? }`.
+pub fn change(dir: str, id: str, asked: std.json.Value, operation: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { films.Trouble, std.sys.IoError } {
+    alone(dir, { =>
+        let all = rows(dir)
+        if js.json.truthy(js.json.get(asked, "restore")) { restore(dir, all, id, asked, operation)?; return }
+        let gone = js.json.truthy(js.json.get(asked, "remove"))
+        let .Some(i) = all.find_index({ row => id_of(row) == id }) else {
+            if gone { return }
+            fail Trouble.Refused { why: "no such note: $id" }
+        }
+        if has_done(all[i], operation) { return }
+        if gone {
+            archive(dir, with_operation(let_go(all[i])?, operation))?
+            write_rows(dir, [all[k].clone() for k in 0..all.len() if k != i])?
+            return
+        }
+        let row = step(all[i], asked)?
+        all[i] = with_operation(with_proof(dir, row, js.json.get(asked, "fix"))?, operation)
+        write_rows(dir, all)?
+    })?
+}
+
+/// Whether `name` is one a picture of a note has: `<id>.jpg`, `<id>_crop.jpg`, `<id>_f0.jpg`, `<id>_fix2.webp`.
+pub fn is_picture(name: str) -> bool {
+    let parts = name.split(".")
+    if parts.len() != 2 || !(parts[1] == "jpg" || parts[1] == "jpeg" || parts[1] == "png" || parts[1] == "webp") { return false }
+    let stem = parts[0].split("_")
+    if stem.len() > 2 || !notes.is_id(stem[0]) { return false }
+    if stem.len() == 1 || stem[1] == "crop" || stem[1] == "strip" { return true }
+    let digits = stem[1].clone()
+    for start in ["fix", "f", "r"] { if digits.starts_with(start) { digits = digits[start.len()..].clone(); break } }
+    digits.len() < stem[1].len() && is_digits(digits)
+}
+
+/// A picture no wider than `width` as a JPEG; `.None` when the file is no picture or small enough already.
+pub fn small_picture(dir: str, name: str, width: u32) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    if !is_picture(name) { return .None }
+    try {
+        let whole = image.decode(std.sys.Fs.read("$dir/notes/img/$name")?, image.Caps.default())?
+        if whole.w <= width { return .None }
+        let height = std.num.max((whole.h.to_f64() * width.to_f64() / whole.w.to_f64() + 0.5).to_u32(), 1)
+        .Some(image.jpeg_encode_420(image.resize(whole, width, height)?, 85)?)
+    } catch { _ => .None }
+}

@@ -1,0 +1,140 @@
+namespace films
+
+/// A film of three shots with the videos `paths`, the later ones newer.
+priv fn film_with(dir: str, paths: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    for folder in ["src", "renders/reference", "renders/live", "renders/chunks", "renders/review_abc", "references"] { std.sys.Fs.make_dir_all("$dir/$folder")? }
+    std.sys.write_text("$dir/package.json", "{\"name\":\"portrait\",\"live-studio\":{\"ratio\":\"9:16\",\"shotsTimeline\":\"src/shots.json\"}}")?
+    std.sys.write_text("$dir/src/edit.json", "{\"end\":12.5,\"voice\":{\"warp\":[[0,0],[10,11]]}}")?
+    std.sys.write_text("$dir/src/shots.json", "[{\"t\":0,\"name\":\"Opening\"},{\"t\":5},{\"name\":\"no time\"}]")?
+    for i in 0..paths.len() { put(dir, paths[i], "video", 1000 + i.to_i64())? }
+}
+
+priv fn put(dir: str, path: str, text: str, second: i64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text("$dir/$path", text)?
+    let time = std.sys.FileTime.At { value: std.time.Timestamp { ns: second * 1000000000 } }
+    std.sys.Fs.set_times("$dir/$path", time, time)?
+}
+
+test "a film says its name, length and shots, in the time people hear" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("films-")?
+        defer home.close_quiet()
+        film_with(home.path(), [])?
+        let film = read(home.path())
+        assert film.name == "portrait" && film.ratio == "9:16" && film.duration == 13.5
+        assert film.shots == [protocol.Shot { t: 0.0, name: "Opening" }, protocol.Shot { t: 5.5, name: "" }]
+        assert folder(home.path(), "../x") is .None && folder(home.path(), "C:x") is .None && folder(home.path(), "") is .None
+    }
+}
+
+test "the newest comparison comes first, folders of the renderer's own stay closed" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("films-")?
+        defer home.close_quiet()
+        let dir = home.path()
+        film_with(dir, [
+            "references/ref.mp4", "references/cat_vs_dog.mp4", "renders/reference/v1_sbs.mp4", "renders/reference/v2_sbs.mp4", "renders/reference/ref_timecode.mp4",
+            "renders/draft.mp4", "renders/live/small.mp4", "renders/chunks/c000.mp4", "renders/review_abc/clip.mp4", "renders/reference/.x_sbs.mp4", "renders/reference/v3_sbs.new.mp4"
+        ])?
+        let memory = std.sync.Shared.new_mutex<films.Memory>(films.Memory {})
+        defer std.sync.Shared.release_mutex(move memory)
+        let room = films.room(dir, memory, studio.environment() ?? [])
+        let paths = [v.path.clone() for v in room.videos]
+        assert paths == ["renders/reference/v2_sbs.mp4", "renders/reference/v1_sbs.mp4", "renders/draft.mp4", "renders/reference/ref_timecode.mp4", "references/cat_vs_dog.mp4", "references/ref.mp4"]
+        assert room.first == "renders/reference/v2_sbs.mp4" && room.videos[0].layout == "hstack" && room.videos[2].layout == "single"
+        assert version(dir, "renders/draft.mp4") == .Some("5-1005000") && version(dir, "renders/live/small.mp4") is .None && version(dir, "renders/none.mp4") is .None
+    }
+}
+
+test "a comparison says when what it shows was replaced" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("films-")?
+        defer home.close_quiet()
+        let dir = home.path()
+        film_with(dir, ["renders/draft.mp4", "renders/reference/saved.mp4", "renders/reference/ref_vs_draft_10-20.mp4"])?
+        std.sys.write_text("$dir/renders/reference/saved.mp4.review.json", "{\"size\":5,\"mtimeMs\":1001000,\"compareLayout\":\"vstack\",\"start\":3,\"compareReference\":\"references/ref.mp4\",\"compareStudioStart\":2,\"compareAudio\":\"ref\",\"compareOurs\":{\"path\":\"renders/DRAFT.mp4\",\"size\":5,\"mtimeMs\":1000000}}")?
+        put(dir, "renders/draft.mp4", "newer video", 5000)?
+        let memory = std.sync.Shared.new_mutex<films.Memory>(films.Memory {})
+        defer std.sync.Shared.release_mutex(move memory)
+        let room = films.room(dir, memory, studio.environment() ?? [])
+        assert room.first == "renders/draft.mp4"
+        assert room.videos[0].start == 0.0 && room.videos[0].stale == "A newer version of renders/draft.mp4 is available."
+        let saved: view protocol.Video = room.videos[1]
+        assert saved.stale == "Comparison uses a different version of renders/draft.mp4." && saved.layout == "vstack" && saved.layout_exact
+        assert saved.start == 3.0 && saved.ours_start == .Some(2.0) && saved.sound == "ref" && saved.reference == "references/ref.mp4"
+    }
+}
+
+test "a name says where a piece of the film starts" {
+    let cases: Vec<(str, f64)> = [
+        ("renders/reference/ref_vs_span_10-20.mp4", 10.0), ("renders/reference/compare_4.5-9.mp4", 4.5), ("renders/span_10-20_2.mp4", 10.0), ("renders/span_10-10.mp4", 10.0),
+        ("renders/reference/compare_2026-11-24.mp4", 0.0), ("renders/reference/compare_16-9.mp4", 0.0), ("renders/reference/span_10-10.mp4", 0.0), ("renders/draft.mp4", 0.0)
+    ]
+    for one in cases { assert start_in_name(one.0) == one.1 }
+    assert category_of("references/GTA6_vs_GTA5.MP4") == "reference" && category_of("renders/cmp_dive.mp4") == "compare" && category_of("renders/reference/v6_w1.mp4") == "compare" && category_of("renders/refined.mp4") == "render"
+}
+
+const JPEG: str = "data:image/jpeg;base64,/9j/4AAQSkZJRgAB/9k="
+
+priv fn json(text: str) -> std.json.Value { std.json.Value.parse(text) ?? .Null }
+
+priv fn arrived(id: str) -> notes.Arrived fails { notes.Refused } {
+    notes.Arrived.read(json("{\"note\":{\"id\":\"$id\",\"at\":\"2026-01-0${id.len()}\",\"t\":1.5,\"time\":\"0:01.50\",\"shot\":0,\"text\":\"brighter\",\"done\":true},\"img\":\"$JPEG\",\"refs\":[\"$JPEG\"]}"))?
+}
+
+test "a note is added once with its pictures, worked on, deleted and brought back" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("films-")?
+        defer home.close_quiet()
+        let dir = home.path()
+        film_with(dir, [])?
+        add(dir, arrived("a")?)?
+        add(dir, arrived("a")?)?
+        add(dir, arrived("bb")?)?
+        let first = rows(dir)
+        assert first.len() == 2 && js.json.text(first[0], "img") == "notes/img/a.jpg" && !js.json.has(first[0], "done") && js.json.text(first[0], "version").len() > 6
+        assert std.sys.Fs.read("$dir/notes/img/a_r0.jpg")?.len() == 14
+
+        change(dir, "a", json("{\"claim\":true}"), "")?
+        change(dir, "a", json("{\"fix\":{\"what\":\"lamp up\",\"rating\":9,\"afterData\":\"$JPEG\"}}"), "")?
+        assert js.json.text(js.json.list(js.json.get(rows(dir)[0], "fixes"))[0], "after") == "notes/img/a_fix0.jpg"
+        let operation = "0123456789abcdef0123456789abcdef"
+        for _ in 0..2 { change(dir, "a", json("{\"again\":\"more\"}"), operation)? }
+        assert js.json.list(js.json.get(rows(dir)[0], "asks")).len() == 1
+        let refused = try { change(dir, "a", json("{\"approve\":true}"), "")?; false } catch { _ => true }
+        assert refused
+
+        change(dir, "a", json("{\"remove\":true}"), "")?
+        assert rows(dir).len() == 1 && notes_json(dir).contains("\"numbers\":{\"bb\":2}")
+        change(dir, "a", json("{\"restore\":true,\"text\":\"darker\"}"), "")?
+        assert rows(dir).len() == 2 && js.json.text(rows(dir)[1], "text") == "darker" && std.sys.Fs.read("$dir/notes/deleted.jsonl")?.is_empty()
+        let is_unknown = try { change(dir, "zz", json("{\"claim\":true}"), "")?; false } catch { _ => true }
+        assert is_unknown
+    }
+}
+
+test "a picture is asked for by a name notes give, and gets no larger" {
+    for good in ["m1.jpg", "m1_crop.jpg", "m1_strip.jpg", "m1_f0.jpg", "m1_r12.jpg", "m1_fix3.webp"] { assert is_picture(good) }
+    for bad in ["../m1.jpg", "m1", "m1.gif", "m1_f.jpg", "m1_x1.jpg", "m1_fix.jpg", "M1.jpg", "m1_f0_f1.jpg", "m1_12.jpg"] { assert !is_picture(bad) }
+}
+
+test "the list of films starts with what changed last and counts the notes that wait" {
+    provide { std.sys.Host } {
+        let home = std.r#test.TempDir.with_prefix("films-")?
+        defer home.close_quiet()
+        let repo = home.path()
+        film_with("$repo/films/old", ["renders/draft.mp4"])?
+        film_with("$repo/films/new", [])?
+        std.sys.Fs.make_dir_all("$repo/films/none")?
+        std.sys.Fs.make_dir_all("$repo/films/new/notes")?
+        std.sys.write_text("$repo/films/new/notes/notes.jsonl", "{\"id\":\"a\",\"t\":1,\"text\":\"x\",\"shot\":0,\"time\":\"0:01\"}\n{\"id\":\"b\",\"t\":2,\"text\":\"y\",\"shot\":0,\"time\":\"0:02\",\"state\":\"check\"}\n")?
+        for part in ["old/renders", "old/renders/reference", "old/references", "new/renders", "new/renders/reference", "new/references"] {
+            let time = std.sys.FileTime.At { value: std.time.Timestamp { ns: 1000000000 } }
+            std.sys.Fs.set_times("$repo/films/$part", time, time)?
+        }
+        let found = list(repo).films
+        assert [f.id.clone() for f in found] == ["new", "old"]
+        assert found[0].name == "portrait" && found[0].open == 1 && found[0].check == 1 && found[0].asking == 0
+        assert found[1].changed_ms == 1000 && found[1].open == 0
+    }
+}

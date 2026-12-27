@@ -1,0 +1,17 @@
+/// Films on the disk, for the server: what a film is, its videos, its notes with their pictures, and
+/// a light copy of a video for slow connections. The other Studio and the `notes` commands write the
+/// same files, so the names, the lock and the rules here are theirs.
+Package {
+    name: "films"
+    deps: [
+        Dep { name: "protocol", source: .Path { path: "../protocol" } },
+        Dep { name: "notes", source: .Path { path: "../../../blood/lib/notes" } },
+        Dep { name: "ink", source: .Path { path: "../../../blood/lib/ink" } },
+        Dep { name: "js", source: .Path { path: "../../../blood/lib/js" } },
+        Dep { name: "ffmpeg", source: .Path { path: "../../../blood/lib/ffmpeg" } },
+        Dep { name: "files", source: .Path { path: "../../../blood/lib/files" } },
+        Dep { name: "film", source: .Path { path: "../../../blood/lib/film" } },
+        Dep { name: "studio", source: .Path { path: "../../../blood/lib/studio" } },
+        Dep { name: "image", source: .Blood },
+    ]
+}

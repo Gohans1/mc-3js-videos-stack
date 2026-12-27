@@ -17,6 +17,16 @@ const FILM_READ: u32 = 11
 const FILM_WRITE: u32 = 12
 const PICTURE: u32 = 13
 const ALIVE: u32 = 14
+const FILM_ROOM: u32 = 15
+const FILM_FACTS: u32 = 16
+const FILM_PREVIEW: u32 = 17
+const FILM_NOTES: u32 = 18
+const FILM_NOTE_ADD: u32 = 19
+const FILM_NOTE_CHANGE: u32 = 20
+const FILM_SMALL: u32 = 21
+const FILM_PICTURE: u32 = 22
+const FILM_VIDEO: u32 = 23
+const FILM_LIST: u32 = 24
 
 /// Lite takes uploads of up to 24 MB.
 pub const MAX_UPLOAD: u64 = 25_165_824
@@ -91,6 +101,7 @@ pub fn add_routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
     b.add_with_plan(.Post, "/film/{film}/*path", FILM_WRITE, upload)?
     b.add(.Get, "/pic/{name}", PICTURE)?
     b.add(.Get, "/api/alive", ALIVE)?
+    add_film_routes(mut b)?
 }
 
 pub layer Dashboard(
@@ -156,6 +167,8 @@ pub layer Dashboard(
                     let found = picture_file(app.pictures, req.param(0) ?? "")
                     answer_file(mut app.sending, meta, req, found, "private, max-age=31536000, immutable")
                 }
+                FILM_PICTURE => picture_answer(mut app, meta, req)
+                FILM_VIDEO => video_answer(mut app, meta, req)
                 _ => reply(http.Response.status(404))
             }
         })

@@ -8,6 +8,9 @@ priv struct Args {
     @cli.Command(default: "dist", value_name: "DIR", help: "the built app") dir: str,
 }
 
+/// Two may each wait for a light copy of a video, which takes a while.
+const FILM_WORKERS: u64 = 6
+
 priv struct Stop {
     message: str
 }
@@ -44,7 +47,7 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, http.HostLookup, st
     }
     let loopback = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
     try {
-        provide { http.SseHub.Memory(http.SseHubConfig {}), http.Ticker.None, http.WorkerLane.None, http.PipeLane.Live(pipe), http.ClientFetch(loopback) } {
+        provide { http.SseHub.Memory(http.SseHubConfig {}), http.Ticker.None, http.PipeLane.Live(pipe), http.ClientFetch(loopback) } {
             run(args.port, move config, move app, move library)?
         }
     } catch {
@@ -55,9 +58,14 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, http.HostLookup, st
 
 /// Serves until Ctrl+C, with its background tasks beside the request loop.
 priv fn run(port: u16, move config: catalog.Config, move app: server.App, move library: catalog.Catalog)
-    needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, http.SseHub, http.Ticker, http.WorkerLane, http.PipeLane, http.Client }
+    needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, http.SseHub, http.Ticker, http.PipeLane, http.Client }
     fails { Stop }
 {
+    let env = studio.environment() ?? fail Stop { message: "the environment is not UTF-8" }
+    let workers = try { http.WorkerPool.new(http.WorkerConfig { workers: FILM_WORKERS })? } catch {
+        http.WorkerLimitExceeded { limit, .. } => fail Stop { message: "this computer runs $limit tasks at once; the server needs $FILM_WORKERS" },
+    }
+    defer http.WorkerPool.release(move workers)
     let (listener, handle) = try {
         http.BoundServer.bind(http.ServerConfig {
             port
@@ -84,6 +92,10 @@ priv fn run(port: u16, move config: catalog.Config, move app: server.App, move l
     defer std.sync.Shared.release_mutex(move board_state)
     let stopping = std.sync.Shared.new_atomic<u64>(0)
     defer std.sync.Shared.release_atomic(move stopping)
+    let memory = std.sync.Shared.new_mutex<films.Memory>(films.Memory {})
+    defer std.sync.Shared.release_mutex(move memory)
+    let making = std.sync.Shared.new_mutex<films.Making>(films.Making {})
+    defer std.sync.Shared.release_mutex(move making)
     let asks = std.sync.Channel.new<server.StudioAsk>(0)
     defer asks.close_drain({ move _ => {} })
     let sink = asks.sink()
@@ -93,8 +105,9 @@ priv fn run(port: u16, move config: catalog.Config, move app: server.App, move l
         let studios = fork { provide { std.sys.Env.Snapshot } { server.studios_task(repo, logs, asks, board_state, handle) } }
         let watcher = fork { provide { std.sys.Env.Snapshot } { server.watch_task(config, library_state, stopping, handle) } }
         let tailnet = fork { provide { std.sys.Env.Snapshot } { server.tailnet_task(port, app_state, stopping) } }
+        let rooms = fork { provide { server.FilmRoom(repo, memory, making, env) } { workers.run() } }
         let outcome: std.Result<(), str> = try {
-            provide { server.Dashboard(app_state, library_state, board_state, sink) } {
+            provide { http.WorkerLane.FromPool(workers), server.Dashboard(app_state, library_state, board_state, sink) } {
                 listener.run_on_signals(signals)?
             }
             .Ok(())
@@ -107,6 +120,8 @@ priv fn run(port: u16, move config: catalog.Config, move app: server.App, move l
         std.sys.Stdio.eprintln("blood-studio: stopping")
         std.sync.Shared.with(stopping, { flag => flag.store(1, .Relaxed) })
         sink.close()
+        workers.close()
+        rooms.join_ok()
         studios.join_ok()
         watcher.join_ok()
         tailnet.join_ok()

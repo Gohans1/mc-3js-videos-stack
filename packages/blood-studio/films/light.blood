@@ -1,0 +1,91 @@
+/// A light copy of a video, for a phone and for a slow connection: at most 960 pixels wide or high,
+/// with a picture to jump to in every second.
+namespace films
+
+/// Changes with what `encode` does, so older copies are made again.
+const LIGHT: str = "2"
+const MOST_PIXELS: u64 = 960
+const VIDEO_RATE: u64 = 900000
+const SOUND_RATE: u64 = 96000
+/// A longer video would take too long to wait for.
+const LONGEST: f64 = 120.0
+const ENCODE_SECONDS: u64 = 90
+const LEFT_NS: i64 = 180000000000
+
+/// The copies being made now.
+pub struct Making { pub paths: Set<str> = Set.new() }
+
+priv fn folder_of(dir: str) -> str { "$dir/renders/live/lite-preview" }
+
+priv fn prefix_of(path: str) -> str { "${files.sha256(std.bytes.of_str(path))}-" }
+
+/// Where the light copy of a version of a video lies, whether it is there or not.
+pub fn light_file(dir: str, path: str, version: str) -> str { "${folder_of(dir)}/${prefix_of(path)}v$LIGHT-$version.mp4" }
+
+priv fn encode(from: str, to: str) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    let words: Vec<str> = ["-nostdin", "-hide_banner", "-loglevel", "error", "-threads", "4", "-i", from.clone(), "-map", "0:V:0", "-map", "0:a:0?"]
+    words.append_move(["-vf", "scale=w=min(iw\\,$MOST_PIXELS):h=min(ih\\,$MOST_PIXELS):force_original_aspect_ratio=decrease:force_divisible_by=2"])
+    words.append_move(["-c:v", "libx264", "-threads", "4", "-preset", "superfast", "-crf", "21", "-maxrate", "$VIDEO_RATE", "-bufsize", "${VIDEO_RATE / 2}"])
+    words.append_move(["-force_key_frames", "expr:gte(t,n_forced*1)", "-pix_fmt", "yuv420p", "-color_range", "tv", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"])
+    words.append_move(["-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709:fullrange=off"])
+    words.append_move(["-c:a", "aac", "-aac_pns", "disable", "-b:a", "$SOUND_RATE", "-movflags", "+faststart", to.clone()])
+    let _ = ffmpeg.run("ffmpeg", words, ENCODE_SECONDS)?
+}
+
+/// Removes copies of other versions of the video, and what a program that died left behind.
+priv fn sweep(dir: str, path: str, keep: str) needs { std.sys.Clock, std.sys.Fs } {
+    let folder = folder_of(dir)
+    let now = std.sys.Clock.wall().ns
+    for entry in (try std.sys.Fs.list(folder)).ok() ?? [] {
+        let is_part = entry.name.ends_with(".tmp.mp4") || entry.name.contains(".src.")
+        let is_left = is_part && now - (if stat_of(folder, entry.name) is .Some(f) { f.made } else { now }) > LEFT_NS
+        let is_old = !is_part && entry.name.starts_with(prefix_of(path)) && js.path.name(keep) != entry.name
+        if is_left || is_old { files.remove_quiet("$folder/${entry.name}") }
+    }
+}
+
+priv fn make(dir: str, path: str, version: str, target: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } {
+    let .Some(about) = facts(dir, path) else { return false }
+    let size = if stat_of(dir, path) is .Some(f) { f.size } else { return false }
+    if about.duration <= 0.0 || about.duration > LONGEST { return false }
+    let is_light = std.num.max(about.width, about.height) <= MOST_PIXELS && size.to_f64() * 8.0 / about.duration <= (VIDEO_RATE + SOUND_RATE).to_f64()
+    if is_light { return false }
+    let salt = std.sys.Process.pid()
+    let (source, part) = ("$target.$salt.src${extension(path)}", "$target.$salt.tmp.mp4")
+    defer files.remove_quiet(source)
+    defer files.remove_quiet(part)
+    try {
+        std.sys.Fs.make_dir_all(folder_of(dir))?
+        // A render may replace the video while it is read.
+        let _ = std.sys.Fs.copy_file("$dir/$path", source)?
+        encode(source, part)?
+        if films.version(dir, path) != .Some(version.clone()) { return false }
+        files.rename(part, target)?
+        true
+    } catch { _ => false }
+}
+
+/// Whether `path` has a light copy, making it when it is worth one. Two are made at a time; who asks
+/// for a third gets no, and who asks for one that is being made waits for it.
+pub fn light(dir: str, path: str, version: str, making: std.sync.Shared<std.sync.Mutex<films.Making>>) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } {
+    let target = light_file(dir, path, version)
+    loop {
+        if files.is_file(target) { return true }
+        // 0: ours to make, 1: somebody makes it, 2: too many are being made.
+        let state: u64 = std.sync.Shared.with_mutex(making, { mut m =>
+            if m.paths.contains(target) { return 1 }
+            if m.paths.len() >= 2 { return 2 }
+            let _ = m.paths.insert(target.clone())
+            0
+        })
+        if state == 2 { return false }
+        if state == 0 { break }
+        std.sys.Clock.sleep(std.time.millis(100))
+    }
+    let is_made = make(dir, path, version, target)
+    std.sync.Shared.with_mutex(making, { mut m =>
+        let _ = m.paths.remove(target)
+    })
+    if is_made { sweep(dir, path, target) }
+    is_made
+}

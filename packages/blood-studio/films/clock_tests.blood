@@ -1,0 +1,23 @@
+namespace films
+
+priv fn near(a: f64, b: std.json.Value) -> bool { (a - (std.num.parse_f64(js.json.shown(b)) ?? -99.0)).abs() < 1e-6 }
+
+test "an edited film is as long, and shows each moment when, as the studio's own clock says" {
+    let moments: [f64; 12] = [-1.0, 0.0, 1.0, 3.0, 3.5, 4.0, 4.5, 6.9, 7.0, 8.2, 10.0, 11.0]
+    // What `compileTiming` of `timing.mjs` answers for a scene of 10 seconds.
+    let cases = provide { std.sys.Host } { js.json.list(json_at("packages/blood-studio/films/clock_cases.json")) }
+    assert cases.len() == 9
+    for i in 0..cases.len() {
+        let one: view std.json.Value = cases[i]
+        let clock = Clock.of(js.json.get(one, "timing"), 10.0)
+        assert near(clock.duration, js.json.get(one, "duration"))
+        let (after, before) = (js.json.list(js.json.get(one, "after")), js.json.list(js.json.get(one, "before")))
+        for k in 0..moments.len() { assert near(clock.seen(moments[k], false), after[k]) && near(clock.seen(moments[k], true), before[k]) }
+    }
+}
+
+test "a time is carried over by the nearest two points, and past the ends keeps its distance" {
+    let points: Vec<(f64, f64)> = [(1.0, 2.0), (3.0, 3.0), (5.0, 9.0)]
+    assert warped(points, 0.0) == 1.0 && warped(points, 2.0) == 2.5 && warped(points, 4.0) == 6.0 && warped(points, 6.0) == 10.0
+    assert warped([], 4.0) == 4.0
+}

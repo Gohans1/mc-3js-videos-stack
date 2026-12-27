@@ -1,0 +1,90 @@
+/// A film as its room shows it. `film` in a route is the name of its folder.
+namespace protocol
+
+@derive(std.Json, Eq)
+pub struct Shot {
+    pub t: f64
+    pub name: str
+}
+
+@derive(std.Json, Eq)
+pub struct Film {
+    pub id: str
+    pub name: str
+    /// Width to height, as `9:16`.
+    pub ratio: str
+    /// Seconds; 0 when the film does not say.
+    pub duration: f64 = 0.0
+    pub shots: Vec<protocol.Shot> = []
+}
+
+@derive(std.Json, Eq)
+pub struct Video {
+    /// Inside the film's folder, with `/`.
+    pub path: str
+    /// `compare`, `render` or `reference`.
+    pub category: str
+    /// `hstack`, `vstack` or `single`: where the reference and ours lie.
+    pub layout: str
+    /// The program that made the video said so; otherwise it is a guess.
+    pub layout_exact: bool = false
+    pub size: u64
+    pub modified_ms: u64
+    /// The second of the film it starts at.
+    pub start: f64 = 0.0
+    /// Why it no longer shows the film as it is.
+    pub stale: str = ""
+    /// For a comparison: the reference in it, where ours starts, and whose sound it has (`ours`, `ref` or `none`).
+    pub reference: str = ""
+    pub ours_start: Option<f64> = .None
+    pub sound: str = ""
+}
+
+/// Names one state of the file: another one is another video.
+pub fn Video.version(v: protocol.Video) -> str { "${v.size}-${v.modified_ms}" }
+
+/// `GET /api/films/{film}`.
+@derive(std.Json, Eq)
+pub struct Room {
+    pub film: protocol.Film
+    pub videos: Vec<protocol.Video> = []
+    /// The video to open first.
+    pub first: str = ""
+}
+
+/// `GET /api/films/{film}/facts?path=`.
+@derive(std.Json, Eq)
+pub struct Facts {
+    pub path: str
+    pub width: u64
+    pub height: u64
+    pub duration: f64
+    pub fps: f64
+    pub has_sound: bool
+    pub layout: str
+}
+
+/// `GET /api/films/{film}/preview?path=&v=`: whether there is a light copy of the video.
+@derive(std.Json, Eq)
+pub struct Light {
+    pub ready: bool
+}
+
+/// A film in the list, and how many of its notes wait for whom.
+@derive(std.Json, Eq)
+pub struct FilmRow {
+    pub id: str
+    pub name: str
+    /// When a note, a render or a reference last came or went; 0 when there never was one.
+    pub changed_ms: u64 = 0
+    pub check: u64 = 0
+    pub asking: u64 = 0
+    /// Those the AI is fixing are among them.
+    pub open: u64 = 0
+}
+
+/// `GET /api/films`, the newest change first.
+@derive(std.Json, Eq)
+pub struct Films {
+    pub films: Vec<protocol.FilmRow> = []
+}
