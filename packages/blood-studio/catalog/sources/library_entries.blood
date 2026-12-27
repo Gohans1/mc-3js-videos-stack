@@ -11,7 +11,7 @@ const LOOK_GROUPS: [(str, str); 11] = [
 ]
 
 /// Reads one of the three.
-priv fn read_entries(roots: catalog.Roots, name: str) -> catalog.Snapshot needs { std.sys.Fs } {
+pub fn read_entries(roots: catalog.Roots, name: str) -> catalog.Snapshot needs { std.sys.Fs } {
     let set = catalog.new_set(name)
     let place = entries.Place { root: roots.repo.clone(), local: roots.local.clone(), film: roots.repo.clone() }
     set.stamps.push(catalog.stamp_of("${roots.repo}/blood/lib/entries/presets.json"))

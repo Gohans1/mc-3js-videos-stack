@@ -1,5 +1,7 @@
 namespace dance
 
+priv fn read(film: str, name: str) -> str needs { std.sys.Fs } { files.read(js.path.resolve(film, name)) ?? "" }
+
 test "the results of a render are kept, nothing else of the folder is" {
     for name in ["draft_video.mp4", "pops.json", "still_3.5.jpg", "VS_a.PNG", "span_1-2.mp4"] { assert is_result(name) }
     for name in ["cuts.json", "still_3.5.txt", "span_1-2.jpg", "catalog", "my_draft.mp4"] { assert !is_result(name) }
@@ -23,11 +25,10 @@ test "pointing the film at a dance fits its length and names its shot, and leave
         ] { std.sys.write_text(js.path.resolve(root, name), text)? }
         let p = Place { repo: root.clone(), film: film.clone() }
         assert point_at(p, "hop", 2.0, -30.0)? == "Active preview dance set to \"hop\" (The Hop, 3.562s @ rate=2)\n"
-        let read = |name: str| -> str needs { std.sys.Fs } { files.read(js.path.resolve(film, name)) ?? "" }
-        assert read("src/active-dance.json") == "{\n  \"id\": \"hop\",\n  \"rate\": 2,\n  \"yaw\": -30\n}\n"
-        assert read("src/edit.json") == "{\n \"start\": 0,\n \"end\": 3.562,\n \"cuts\": []\n}\n"
-        assert read("src/timeline/cam.json").contains("\"t\": 3.562,\n  \"x\": 2\n")
-        assert read("src/timeline/shots.json").contains("\"name\": \"The Hop\",\n  \"what\": \"Male_Adult_06 performing Fortnite hop\"")
+        assert read(film, "src/active-dance.json") == "{\n  \"id\": \"hop\",\n  \"rate\": 2,\n  \"yaw\": -30\n}\n"
+        assert read(film, "src/edit.json") == "{\n \"start\": 0,\n \"end\": 3.562,\n \"cuts\": []\n}\n"
+        assert read(film, "src/timeline/cam.json").contains("\"t\": 3.562,\n  \"x\": 2\n")
+        assert read(film, "src/timeline/shots.json").contains("\"name\": \"The Hop\",\n  \"what\": \"Male_Adult_06 performing Fortnite hop\"")
         assert keep(p, "hop")? == "Archived 1 render artifact(s) to renders/catalog/hop/: draft_video.mp4\n"
         assert files.is_file(js.path.resolve(film, "renders/catalog/hop/draft_video.mp4"))
     }

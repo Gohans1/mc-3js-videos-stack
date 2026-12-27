@@ -18,7 +18,7 @@ priv fn ask_wardrobe(repo: str, more: Vec<str>) -> Option<str> needs { std.sys.P
     }
 }
 
-priv fn read_wardrobe(repo: str) -> catalog.Snapshot needs { std.sys.Fs, std.sys.Process } {
+pub fn read_wardrobe(repo: str) -> catalog.Snapshot needs { std.sys.Fs, std.sys.Process } {
     let set = catalog.new_set(WARDROBE)
     let out = catalog.Out { source: set.name.clone() }
     let program = "$repo/dist/bin/mc.exe"
@@ -72,7 +72,7 @@ priv fn wardrobe_records(root: std.json.Value, mut out: catalog.Out) {
 }
 
 /// `fluffyBob_02` -> `Fluffy bob 02`.
-priv fn sentence(slug: str) -> str {
+pub fn sentence(slug: str) -> str {
     let spaced = ""
     for i in 0..slug.len() {
         let c = slug.byte(i)
