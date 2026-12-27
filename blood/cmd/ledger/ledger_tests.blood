@@ -42,7 +42,7 @@ test "a reason is needed, is one file's own, and leaves nothing out" {
         row("a.ts", "minecraft", "done"), row("b.py", "data", "done"), row("c.json", "data", "done"), row("d.mjs", "delete", "todo"),
         noted("e.ts", "ts-host", "done", "hard"), noted("f.ts", "ts-host", "done", "hard"),
         noted("g.md", "docs", "done", "Leave out block sounds"),
-        noted("h.ts", "keep", "done", LEFT_AS_IS), noted("i.ts", "keep", "done", LEFT_AS_IS), noted("j.py", "keep", "done", "a pinned release"), noted("k.py", "keep", "done", "a pinned release"),
+        noted("h.ts", "keep", "done", LEFT_AS_IS), noted("i.ts", "keep", "done", LEFT_AS_IS), noted("j.py", "keep", "done", "a pinned release"), noted("k.py", "keep", "done", "a pinned release"), noted("l.py", "keep", "done", "part of the outside skill x"), noted("m.py", "keep", "done", "part of the outside skill x"),
     ]
     let found = faults(rows, set_of([r.path.clone() for r in rows]))
     assert found == [

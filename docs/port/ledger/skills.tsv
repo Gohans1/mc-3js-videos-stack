@@ -2,7 +2,7 @@ path	disposition	state	note
 .claude/hooks/cli-guard.ts	blood	todo	blood/cmd/guard does its work; the file is still to be deleted, with its tests in scripts/test/cli-guard*.test.ts
 .claude/hooks/detached-render.ts	blood	todo	blood/cmd/guard does its work; the file is still to be deleted, with its tests in scripts/test/cli-guard*.test.ts
 .claude/settings.json	data	done	starts dist/bin/guard.exe
-.claude/skills/aistudio-tts/SKILL.md	docs	todo	names script files that the port replaces
+.claude/skills/aistudio-tts/SKILL.md	docs	done	
 .claude/skills/aistudio-tts/blood/takes/broadcast.blood	blood	done	
 .claude/skills/aistudio-tts/blood/takes/gaps.blood	blood	done	
 .claude/skills/aistudio-tts/blood/takes/main.blood	blood	done	
@@ -12,9 +12,9 @@ path	disposition	state	note
 .claude/skills/aistudio-tts/blood/takes/take.blood	blood	done	
 .claude/skills/aistudio-tts/blood/takes/takes_tests.blood	blood	done	
 .claude/skills/aistudio-tts/references/ui-changes.md	docs	done	
-.claude/skills/aistudio-tts/references/voice-casting-and-direction.md	docs	todo	names script files that the port replaces
-.claude/skills/aistudio-tts/references/zack-d-films/README.md	docs	todo	names script files that the port replaces
-.claude/skills/aistudio-tts/references/zack-d-films/eval-report.md	docs	todo	names script files that the port replaces
+.claude/skills/aistudio-tts/references/voice-casting-and-direction.md	docs	done	
+.claude/skills/aistudio-tts/references/zack-d-films/README.md	docs	done	
+.claude/skills/aistudio-tts/references/zack-d-films/eval-report.md	docs	done	
 .claude/skills/aistudio-tts/references/zack-d-films/templates/rasalgethi-balanced.json	data	done	
 .claude/skills/aistudio-tts/references/zack-d-films/templates/rasalgethi-batch-manifest.json	data	done	
 .claude/skills/aistudio-tts/references/zack-d-films/templates/rasalgethi-batch-multiblock.json	data	done	
@@ -35,7 +35,7 @@ path	disposition	state	note
 .claude/skills/aistudio-tts/scripts/voices.ts	keep	done	browses, plays and designs voices on the signed-in page
 .claude/skills/aistudio/SKILL.md	docs	done	
 .claude/skills/aistudio/assets/doctor-2s.mp4	data	done	
-.claude/skills/aistudio/references/development.md	docs	todo	names script files that become Blood commands
+.claude/skills/aistudio/references/development.md	docs	done	
 .claude/skills/aistudio/references/ui-changes.md	docs	done	
 .claude/skills/aistudio/scripts/ask.ts	keep	done	the chat commands over lib.ts; every one needs the signed-in page
 .claude/skills/aistudio/scripts/lib.test.ts	keep	done	tests lib.ts, which stays
@@ -51,8 +51,8 @@ path	disposition	state	note
 .claude/skills/analyze-ref-video/blood/score_breakdown/score_tests.blood	blood	done	
 .claude/skills/analyze-ref-video/blood/score_breakdown/tables.blood	blood	done	
 .claude/skills/analyze-ref-video/references/eval-baseline.json	data	done	
-.claude/skills/analyze-ref-video/references/eval-guide.md	docs	todo	names script files that the port replaces
-.claude/skills/analyze-ref-video/references/prompt-design.md	docs	todo	names script files that the port replaces
+.claude/skills/analyze-ref-video/references/eval-guide.md	docs	done	
+.claude/skills/analyze-ref-video/references/prompt-design.md	docs	done	
 .claude/skills/analyze-ref-video/system/analyze-ref-video.md	docs	done	
 .claude/skills/baku-handoff/SKILL.md	docs	done	
 .claude/skills/baku/LICENSE	data	done	
@@ -82,7 +82,7 @@ path	disposition	state	note
 .claude/skills/blood/references/language.md	docs	done	
 .claude/skills/blood/references/traps.md	docs	done	
 .claude/skills/channel-dna/SKILL.md	docs	done	
-.claude/skills/channel-dna/references/architecture.md	docs	todo	names script files that become Blood commands
+.claude/skills/channel-dna/references/architecture.md	docs	done	
 .claude/skills/channel-dna/references/eval-guide.md	docs	done	
 .claude/skills/channel-dna/references/prompt-learn-design.md	docs	done	
 .claude/skills/channel-dna/scripts/aggregate.ts	keep	done	joins the numbers of catalog-metrics.ts and shot-spine.ts, which stay
@@ -101,12 +101,12 @@ path	disposition	state	note
 .claude/skills/channel-dna/system/learn-channel-video.md	docs	done	
 .claude/skills/channel-dna/system/synthesize-channel-skill.md	docs	done	
 .claude/skills/cinetic/LICENSE.txt	data	done	
-.claude/skills/cinetic/SKILL.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/assets/critics/detail.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/assets/critics/director.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/assets/critics/forensics.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/assets/critics/sound-sync.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/assets/critics/verifier.md	docs	todo	names script files that the port replaces
+.claude/skills/cinetic/SKILL.md	docs	done	
+.claude/skills/cinetic/assets/critics/detail.md	docs	done	
+.claude/skills/cinetic/assets/critics/director.md	docs	done	
+.claude/skills/cinetic/assets/critics/forensics.md	docs	done	
+.claude/skills/cinetic/assets/critics/sound-sync.md	docs	done	
+.claude/skills/cinetic/assets/critics/verifier.md	docs	done	
 .claude/skills/cinetic/assets/directions/directions.json	data	done	
 .claude/skills/cinetic/assets/library/techniques.json	data	done	
 .claude/skills/cinetic/assets/music/shortlist.json	data	done	
@@ -207,19 +207,19 @@ path	disposition	state	note
 .claude/skills/cinetic/assets/three-starter/src/music.ts	ts-host	done	MUSIC, bar, accentNear: called in the page by src/lib/sync.ts, timeline.ts
 .claude/skills/cinetic/assets/three-starter/src/sync.ts	ts-host	done	declares, cues: called in the page by blur.ts
 .claude/skills/cinetic/assets/three-starter/src/timeline.ts	ts-host	done	FPS, BPM, W and 30 more: called in the page by src/brand/tokens.ts, sync.ts and 3 more, on its window
-.claude/skills/cinetic/references/brand-and-color.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/camera.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/checks.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/chromium-rendering.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/clip-match.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/concept-and-story.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/craft-rules.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/devices/INDEX.md	docs	todo	names script files that the port replaces
+.claude/skills/cinetic/references/brand-and-color.md	docs	done	
+.claude/skills/cinetic/references/camera.md	docs	done	
+.claude/skills/cinetic/references/checks.md	docs	done	
+.claude/skills/cinetic/references/chromium-rendering.md	docs	done	
+.claude/skills/cinetic/references/clip-match.md	docs	done	
+.claude/skills/cinetic/references/concept-and-story.md	docs	done	
+.claude/skills/cinetic/references/craft-rules.md	docs	done	
+.claude/skills/cinetic/references/devices/INDEX.md	docs	done	
 .claude/skills/cinetic/references/devices/cadence-and-grammar.md	docs	done	
 .claude/skills/cinetic/references/devices/camera-transitions.md	docs	done	
 .claude/skills/cinetic/references/devices/camera.md	docs	done	
 .claude/skills/cinetic/references/devices/collage-and-composition.md	docs	done	
-.claude/skills/cinetic/references/devices/colour-and-light.md	docs	todo	names script files that the port replaces
+.claude/skills/cinetic/references/devices/colour-and-light.md	docs	done	
 .claude/skills/cinetic/references/devices/cuts-and-seams.md	docs	done	
 .claude/skills/cinetic/references/devices/depth-and-3d.md	docs	done	
 .claude/skills/cinetic/references/devices/glass-glow-and-spectral.md	docs	done	
@@ -233,50 +233,50 @@ path	disposition	state	note
 .claude/skills/cinetic/references/devices/speed-and-rush.md	docs	done	
 .claude/skills/cinetic/references/devices/texture-grids-and-finish.md	docs	done	
 .claude/skills/cinetic/references/devices/type-arrivals.md	docs	done	
-.claude/skills/cinetic/references/devices/type-emphasis.md	docs	todo	names script files that the port replaces
+.claude/skills/cinetic/references/devices/type-emphasis.md	docs	done	
 .claude/skills/cinetic/references/devices/type-exits.md	docs	done	
 .claude/skills/cinetic/references/devices/wipes-masks-and-irises.md	docs	done	
-.claude/skills/cinetic/references/finishing.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/camera-transitions.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/camera.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/collage-and-composition.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/colour-and-light.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/cuts-and-seams.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/depth-and-3d.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/glass-glow-and-spectral.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/icons-and-glyphs.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/lines-layout-and-swaps.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/logo-and-end-card.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/marks-markers-and-annotations.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/morphs-and-object-handoffs.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/openings.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/pacing-and-structure.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/photos-and-footage.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/sound-and-timing.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/speed-and-rush.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/texture-grids-and-finish.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/type-arrivals.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/type-exits.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/library/wipes-masks-and-irises.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/lighting.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/motion-library/README.md	docs	todo	names script files that the port replaces
+.claude/skills/cinetic/references/finishing.md	docs	done	
+.claude/skills/cinetic/references/library/camera-transitions.md	docs	done	
+.claude/skills/cinetic/references/library/camera.md	docs	done	
+.claude/skills/cinetic/references/library/collage-and-composition.md	docs	done	
+.claude/skills/cinetic/references/library/colour-and-light.md	docs	done	
+.claude/skills/cinetic/references/library/cuts-and-seams.md	docs	done	
+.claude/skills/cinetic/references/library/depth-and-3d.md	docs	done	
+.claude/skills/cinetic/references/library/glass-glow-and-spectral.md	docs	done	
+.claude/skills/cinetic/references/library/icons-and-glyphs.md	docs	done	
+.claude/skills/cinetic/references/library/lines-layout-and-swaps.md	docs	done	
+.claude/skills/cinetic/references/library/logo-and-end-card.md	docs	done	
+.claude/skills/cinetic/references/library/marks-markers-and-annotations.md	docs	done	
+.claude/skills/cinetic/references/library/morphs-and-object-handoffs.md	docs	done	
+.claude/skills/cinetic/references/library/openings.md	docs	done	
+.claude/skills/cinetic/references/library/pacing-and-structure.md	docs	done	
+.claude/skills/cinetic/references/library/photos-and-footage.md	docs	done	
+.claude/skills/cinetic/references/library/sound-and-timing.md	docs	done	
+.claude/skills/cinetic/references/library/speed-and-rush.md	docs	done	
+.claude/skills/cinetic/references/library/texture-grids-and-finish.md	docs	done	
+.claude/skills/cinetic/references/library/type-arrivals.md	docs	done	
+.claude/skills/cinetic/references/library/type-exits.md	docs	done	
+.claude/skills/cinetic/references/library/wipes-masks-and-irises.md	docs	done	
+.claude/skills/cinetic/references/lighting.md	docs	done	
+.claude/skills/cinetic/references/motion-library/README.md	docs	done	
 .claude/skills/cinetic/references/motion-library/animations.md	docs	done	
-.claude/skills/cinetic/references/motion-library/backgrounds.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/motion-library/camera-type.md	docs	todo	names script files that the port replaces
+.claude/skills/cinetic/references/motion-library/backgrounds.md	docs	done	
+.claude/skills/cinetic/references/motion-library/camera-type.md	docs	done	
 .claude/skills/cinetic/references/motion-library/content-pacing.md	docs	done	
-.claude/skills/cinetic/references/motion-library/effects.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/motion-library/sound.md	docs	todo	names script files that the port replaces
+.claude/skills/cinetic/references/motion-library/effects.md	docs	done	
+.claude/skills/cinetic/references/motion-library/sound.md	docs	done	
 .claude/skills/cinetic/references/motion-library/transitions.md	docs	done	
-.claude/skills/cinetic/references/motion-tokens.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/music.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/review-loop.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/sound.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/spine.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/taste-and-slop.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/technique-library.md	docs	todo	names script files that the port replaces
+.claude/skills/cinetic/references/motion-tokens.md	docs	done	
+.claude/skills/cinetic/references/music.md	docs	done	
+.claude/skills/cinetic/references/review-loop.md	docs	done	
+.claude/skills/cinetic/references/sound.md	docs	done	
+.claude/skills/cinetic/references/spine.md	docs	done	
+.claude/skills/cinetic/references/taste-and-slop.md	docs	done	
+.claude/skills/cinetic/references/technique-library.md	docs	done	
 .claude/skills/cinetic/references/three.md	docs	done	
-.claude/skills/cinetic/references/timing-grid.md	docs	todo	names script files that the port replaces
-.claude/skills/cinetic/references/transitions.md	docs	todo	names script files that the port replaces
+.claude/skills/cinetic/references/timing-grid.md	docs	done	
+.claude/skills/cinetic/references/transitions.md	docs	done	
 .claude/skills/cinetic/scripts/accumulate.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; works on numpy, OpenCV
 .claude/skills/cinetic/scripts/assets.mjs	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
 .claude/skills/cinetic/scripts/audio/actions.py	keep	done	part of the outside skill cinetic (MIT), carried with its own standalone tools; its commands call each other by path
@@ -321,7 +321,7 @@ path	disposition	state	note
 .claude/skills/compare-video/SKILL.md	docs	done	
 .claude/skills/compare-video/references/eval-baseline.json	data	done	
 .claude/skills/compare-video/references/eval-guide.md	docs	done	
-.claude/skills/compare-video/references/prompt-design.md	docs	todo	names script files that the port replaces
+.claude/skills/compare-video/references/prompt-design.md	docs	done	
 .claude/skills/compare-video/references/qa-workflow.md	docs	done	
 .claude/skills/compare-video/references/stills-field-audit.md	docs	done	
 .claude/skills/compare-video/system/compare-2-video.md	docs	done	
@@ -333,11 +333,11 @@ path	disposition	state	note
 .claude/skills/gohans-3js-videos-skills/references/copy-reference-videos.md	docs	done	
 .claude/skills/gohans-3js-videos-skills/references/gohans-finds-and-implements-similar-things.md	docs	done	
 .claude/skills/gohans-3js-videos-skills/references/gohans-gemini-review-video.md	docs	done	
-.claude/skills/gohans-3js-videos-skills/references/gohans-threejs-stack.md	docs	todo	names script files that the port replaces
+.claude/skills/gohans-3js-videos-skills/references/gohans-threejs-stack.md	docs	done	
 .claude/skills/gohans-3js-videos-skills/references/tools-review-ai-videos-session.md	docs	done	
 .claude/skills/mc-films/SKILL.md	docs	done	
 .claude/skills/real-sound/LICENSE	data	done	
-.claude/skills/real-sound/SKILL.md	docs	todo	names script files that the port replaces
+.claude/skills/real-sound/SKILL.md	docs	done	
 .claude/skills/real-sound/blood/soundtrack/audit.blood	blood	done	
 .claude/skills/real-sound/blood/soundtrack/audit_report.blood	blood	done	
 .claude/skills/real-sound/blood/soundtrack/credits.blood	blood	done	
@@ -347,35 +347,35 @@ path	disposition	state	note
 .claude/skills/real-sound/blood/soundtrack/package.blood	blood	done	
 .claude/skills/real-sound/blood/soundtrack/read.blood	blood	done	
 .claude/skills/real-sound/blood/soundtrack/soundtrack_tests.blood	blood	done	
-.claude/skills/real-sound/references/design-format.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/references/licences.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/references/process.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/references/sound-design.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/references/troubleshooting.md	docs	todo	names script files that the port replaces
+.claude/skills/real-sound/references/design-format.md	docs	done	
+.claude/skills/real-sound/references/licences.md	docs	done	
+.claude/skills/real-sound/references/process.md	docs	done	
+.claude/skills/real-sound/references/sound-design.md	docs	done	
+.claude/skills/real-sound/references/troubleshooting.md	docs	done	
 .claude/skills/real-sound/scripts/analyze.py	keep	done	tempo, onsets, key and sections come from librosa, which has no Blood counterpart
 .claude/skills/real-sound/scripts/arrange.py	keep	done	its beat grid is librosa's beat tracker, and its joins are numpy arrays that go straight into mix.py
 .claude/skills/real-sound/scripts/master.py	keep	done	the chain that mix.py ends in, on the same numpy arrays in the same process
 .claude/skills/real-sound/scripts/mix.py	keep	done	cuts slices at the onsets librosa finds, in 32-bit spectra; a copy that moved one by a hop would change a film's sound
 .claude/skills/real-sound/scripts/qa.py	keep	done	imports mix.py and master.py to measure the very signal path they use, so it lives where they live
 .claude/skills/real-sound/scripts/variant.py	keep	done	edits a design and starts mix.py and qa.py with its own Python interpreter
-.claude/skills/real-sound/templates/SOUND_BRIEF.md	docs	todo	names script files that the port replaces
+.claude/skills/real-sound/templates/SOUND_BRIEF.md	docs	done	
 .claude/skills/real-sound/templates/arc.json	data	done	
 .claude/skills/real-sound/templates/audit_entry.json	data	done	
 .claude/skills/real-sound/templates/cues.json	data	done	
 .claude/skills/real-sound/templates/design_fragment.json	data	done	
 .claude/skills/real-sound/templates/manifest_entry.json	data	done	
-.claude/skills/real-sound/templates/prompts/critic_director.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/templates/prompts/critic_edges.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/templates/prompts/critic_masking.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/templates/prompts/critic_sync.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/templates/prompts/critic_tonal.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/templates/prompts/designer.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/templates/prompts/fixer.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/templates/prompts/licence_audit.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/templates/prompts/music_supervisor.md	docs	todo	names script files that the port replaces
-.claude/skills/real-sound/templates/prompts/sourcing.md	docs	todo	names script files that the port replaces
+.claude/skills/real-sound/templates/prompts/critic_director.md	docs	done	
+.claude/skills/real-sound/templates/prompts/critic_edges.md	docs	done	
+.claude/skills/real-sound/templates/prompts/critic_masking.md	docs	done	
+.claude/skills/real-sound/templates/prompts/critic_sync.md	docs	done	
+.claude/skills/real-sound/templates/prompts/critic_tonal.md	docs	done	
+.claude/skills/real-sound/templates/prompts/designer.md	docs	done	
+.claude/skills/real-sound/templates/prompts/fixer.md	docs	done	
+.claude/skills/real-sound/templates/prompts/licence_audit.md	docs	done	
+.claude/skills/real-sound/templates/prompts/music_supervisor.md	docs	done	
+.claude/skills/real-sound/templates/prompts/sourcing.md	docs	done	
 .claude/skills/real-sound/templates/sounddesign.json	data	done	
-.claude/skills/rewrite-script/SKILL.md	docs	todo	names script files that the port replaces
+.claude/skills/rewrite-script/SKILL.md	docs	done	
 .claude/skills/rewrite-script/blood/rewrite/align.blood	blood	done	
 .claude/skills/rewrite-script/blood/rewrite/assemble.blood	blood	done	
 .claude/skills/rewrite-script/blood/rewrite/audit.blood	blood	done	
@@ -387,10 +387,11 @@ path	disposition	state	note
 .claude/skills/rewrite-script/blood/rewrite/report.blood	blood	done	
 .claude/skills/rewrite-script/blood/rewrite/rewrite_tests.blood	blood	done	
 .claude/skills/rewrite-script/evals/evals.json	data	done	
-.claude/skills/rewrite-script/references/benchmark-results.md	docs	todo	names script files that the port replaces
-.claude/skills/rewrite-script/references/copyright-and-ypp.md	docs	todo	names script files that the port replaces
+.claude/skills/rewrite-script/references/benchmark-results.md	docs	done	
+.claude/skills/rewrite-script/references/copyright-and-ypp.md	docs	done	
 .claude/skills/rewrite-script/references/lexicon/familiar_words_en.txt	data	done	
-.claude/skills/rewrite-script/references/spoken-craft-and-sync.md	docs	todo	names script files that the port replaces
+.claude/skills/rewrite-script/references/lexicon/syllables_en.txt	data	done	syllable counts of English words from the CMU dictionary, read by rewrite
+.claude/skills/rewrite-script/references/spoken-craft-and-sync.md	docs	done	
 .claude/skills/threejs-cinematic-scenes/LICENSE	data	done	
 .claude/skills/threejs-cinematic-scenes/SKILL.md	docs	done	
 .claude/skills/threejs-cinematic-scenes/references/ai-reference-loop.md	docs	done	
@@ -638,13 +639,13 @@ path	disposition	state	note
 .claude/skills/zack-d-films/references/corpus/videos/yudJI1L8jlI/meta.json	data	done	
 .claude/skills/zack-d-films/references/corpus/videos/yudJI1L8jlI/telemetry.json	data	done	
 .claude/skills/zack-d-films/references/examples/gta6-vs-gta5-blueprint.md	docs	done	
-.claude/skills/zack-d-films/references/field-notes.md	docs	todo	names script files that the port replaces
+.claude/skills/zack-d-films/references/field-notes.md	docs	done	
 .claude/skills/zack-d-films/references/hooks-and-openings.md	docs	done	
 .claude/skills/zack-d-films/references/storytelling-and-scripts.md	docs	done	
 AGENTS.md	docs	done	
-CAPABILITIES.md	docs	todo	names script files that the port replaces
+CAPABILITIES.md	docs	done	
 HUMAN.md	docs	done	
-INSTALL.md	docs	todo	names script files that the port replaces
+INSTALL.md	docs	done	
 README.md	docs	done	
 REFERENCE.md	docs	done	
 blood/cmd/guard/detached.blood	blood	done	
@@ -658,47 +659,47 @@ blood/lib/re/package.blood	blood	done
 blood/lib/re/re.blood	blood	done	
 docs/adr/0001-comment-ban-ratchet.md	docs	done	
 docs/adr/0002-pure-time-draw-and-prebake.md	docs	done	
-docs/adr/0003-minecraft-assets-and-vault-boundary.md	docs	todo	names script files that the port replaces
+docs/adr/0003-minecraft-assets-and-vault-boundary.md	docs	done	
 docs/adr/0004-mocap-retargeting-yxz-and-foot-ik.md	docs	done	
-docs/adr/0005-camera-optics-and-postprocessing-order.md	docs	todo	names script files that the port replaces
+docs/adr/0005-camera-optics-and-postprocessing-order.md	docs	done	
 docs/adr/0006-claude-hooks-fail-open.md	docs	done	
 docs/adr/0007-procedural-human-motion-and-ranking.md	docs	done	
-docs/adr/0008-search-find-and-vault-archives.md	docs	todo	names script files that the port replaces
-docs/adr/0009-voice-pipeline-and-film-diagnostics.md	docs	todo	names script files that the port replaces
-docs/adr/0010-studio-server-contract-and-collab.md	docs	todo	names script files that the port replaces
-docs/adr/0011-studio-clocks-and-timeline-model.md	docs	todo	names script files that the port replaces
-docs/adr/0012-studio-render-pipeline-and-qa-checks.md	docs	todo	names script files that the port replaces
-docs/adr/0013-studio-ui-state-audio-engine-and-mobile.md	docs	todo	names script files that the port replaces
-docs/adr/0014-python-media-audio-pipelines-and-studio-tokens.md	docs	todo	names script files that the port replaces
+docs/adr/0008-search-find-and-vault-archives.md	docs	done	
+docs/adr/0009-voice-pipeline-and-film-diagnostics.md	docs	done	
+docs/adr/0010-studio-server-contract-and-collab.md	docs	done	
+docs/adr/0011-studio-clocks-and-timeline-model.md	docs	done	
+docs/adr/0012-studio-render-pipeline-and-qa-checks.md	docs	done	
+docs/adr/0013-studio-ui-state-audio-engine-and-mobile.md	docs	done	
+docs/adr/0014-python-media-audio-pipelines-and-studio-tokens.md	docs	done	
 docs/adr/0015-toon-face-expressions-and-intensity.md	docs	done	
-docs/comment-excuses.md	docs	todo	names script files that the port replaces
+docs/comment-excuses.md	docs	done	
 docs/frameio-decisions.md	docs	done	
 docs/port/ledger/skills.tsv	data	done	
-docs/research/camera-settings.md	docs	todo	names script files that the port replaces
+docs/research/camera-settings.md	docs	done	
 docs/research/ffmpeg-skill.md	docs	done	
-docs/research/media-tools.md	docs	todo	names script files that the port replaces
+docs/research/media-tools.md	docs	done	
 human-note.tldraw	data	done	
 lessons/.gitkeep	data	done	
-lessons/General-rules.md	docs	todo	names script files that the port replaces
-skill-data/core/SKILL.md	docs	todo	names script files that the port replaces
+lessons/General-rules.md	docs	done	
+skill-data/core/SKILL.md	docs	done	
 skill-data/core/references/baku.md	docs	done	
 skill-data/core/references/camera.md	docs	done	
-skill-data/core/references/cli.md	docs	todo	names script files that the port replaces
-skill-data/core/references/contract.md	docs	todo	names script files that the port replaces
-skill-data/core/references/film.md	docs	todo	names script files that the port replaces
+skill-data/core/references/cli.md	docs	done	
+skill-data/core/references/contract.md	docs	done	
+skill-data/core/references/film.md	docs	done	
 skill-data/core/references/notes.md	docs	done	
-skill-data/core/references/render.md	docs	todo	names script files that the port replaces
-skill-data/core/references/review.md	docs	todo	names script files that the port replaces
-skill-data/core/references/setup.md	docs	todo	names script files that the port replaces
-skill-data/core/references/sound.md	docs	todo	names script files that the port replaces
+skill-data/core/references/render.md	docs	done	
+skill-data/core/references/review.md	docs	done	
+skill-data/core/references/setup.md	docs	done	
+skill-data/core/references/sound.md	docs	done	
 skill-data/core/references/voice-providers.md	docs	done	
-skill-data/core/references/voice.md	docs	todo	names script files that the port replaces
-skill-data/lighting/SKILL.md	docs	todo	names script files that the port replaces
+skill-data/core/references/voice.md	docs	done	
+skill-data/lighting/SKILL.md	docs	done	
 skill-data/lighting/references/cg-pbr-physics.md	docs	done	
 skill-data/lighting/references/dp-cinematography.md	docs	done	
 skill-data/lighting/references/qc-and-debugging.md	docs	done	
 skill-data/lighting/references/recipes.md	docs	done	
-skill-data/lighting/references/threejs-webgl2-traps.md	docs	todo	names script files that the port replaces
+skill-data/lighting/references/threejs-webgl2-traps.md	docs	done	
 skill-data/pbr-tables/LICENSE-Apache-2.0.txt	picture	done	
 skill-data/pbr-tables/LICENSE-CC0.txt	picture	done	
 skill-data/pbr-tables/jerlov-water.json	picture	done	
