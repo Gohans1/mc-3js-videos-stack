@@ -14,7 +14,7 @@ Limits: one orchestrator (Opus 5.6 medium) and the one issue subagent. RAM is th
 
 **Bloodshot trial stopped (2026-12-27):** the owner dropped the comparison renders; no Bloodshot trial runs. Everyone works normally.
 
-**Order of heavy jobs:** Blood first, one branch at a time: camera-lab, shader-tool, scripts-assets, scripts-ops, blood-studio, Lite inside Blood Studio, the rest of scripts-find, clip-catalog, skills/docs, third-party. WebGPU after, or in gaps when Blood waits: golden, gpu-core, light-truth, shader-skill, then the rest.
+**Order of heavy jobs:** Blood first, one branch at a time: scripts-sound self-review, shader-tool, scripts-assets, scripts-ops, blood-studio, Lite inside Blood Studio, the rest of scripts-find, clip-catalog, skills/docs, third-party. WebGPU after, or in gaps when Blood waits: golden, gpu-core, light-truth, shader-skill, then the rest.
 
 ## Still missing (owner's list, 2026-12-27)
 
@@ -42,7 +42,7 @@ WebGPU (details on its board): three.js still 0.187.0 on the branch, `light-trut
 | scripts-ops | started 2026-12-26 20:20 on `t3/scripts-ops`, on top of `t3/scripts-find`; common brief `E:/mc-webgpu/scratch/owner/briefs/scripts-common.md`. 2026-12-27: `mc blood check` passed; 7 package tests pass, others fail partly (need node_modules + real bugs), commit 94a5d7f9; build.sh stopped to yield to Jeff SCP | self-check | - |
 | clip-catalog | must still measure new clips after the Minecraft removal, on a realistic body from `real-actor` | - | - |
 | shader-tool | the shader skill's commands in Blood, its GLSL untouched. Started 2026-12-27 on `t3/port-shader-skill-commands`; the WGSL version (19b31674) belongs to `webgpu-port` | self-check | - |
-| camera-lab interface, server and tools | what is not picture. Started 2026-12-27 on `t3/port-camera-lab-interface` | self-check | - |
+| camera-lab interface, server and tools | **no app of its own any more** (owner, 2026-12-27: Blood Studio already shows these items; making it again is double work). The Blood version, nearly equal to the original, is kept on `keep/camera-lab-app`, not merged. The rest is done together with blood-studio: the missing functions go into its viewer (framing guides, copy of the shot as JSON, the props inside a set, free flight, the tools for agents), then the commands (`sync-assets`, `bake-dances`, `render-thumbs`) come over, and only then the React page, its server and `start-hidden.vbs` are removed | self-check | - |
 | studio-films, live-lite (Live Studio Lite inside Blood Studio) | after blood-studio: every function of Lite, on the phone too; nothing of the full Live Studio may break | self-check | - |
 | studio-rooms (the full Live Studio inside Blood Studio) | **out of scope** (owner, 2026-12-27) | - | - |
 | Live Studio: render pipeline, server and CLI, pages, checks | **out of scope** (owner, 2026-12-27: left as it is). Ledger `keep` | - | - |
@@ -54,7 +54,7 @@ WebGPU (details on its board): three.js still 0.187.0 on the branch, `light-trut
 Merged: `t3/scripts-find` (d0a01646), `t3/scripts-sound` (b2bbc80e; self-check after merge in progress).
 
 Solo order, one branch finished before the next:
-- `t3/port-camera-lab-interface` (14 ahead): check/lint/test green; heavy steps (mc.exe, sync-assets, smoke serve, bake-dances, render-thumbs, bun install + browser verify, mc ci) to run.
+- `t3/port-camera-lab-interface`: stopped, see the row above; not merged.
 - `t3/port-shader-skill-commands` (8 ahead): WIP, check4 queued.
 - `t3/scripts-assets` (23 ahead): build3 finished, `mc blood check` failed (1), needs fix + tests + parity.
 - `t3/scripts-ops` (48 ahead): `mc blood check` passed; needs remaining package tests, build.sh, parity.
