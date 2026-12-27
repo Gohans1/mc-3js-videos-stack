@@ -1,0 +1,587 @@
+{
+  "words": {
+    "command": "find cave --kind mc --offline",
+    "exit": 0,
+    "stdout": [
+      "mc/horror  mc-ambient-cave-1 (2 takes)  1.0s  Ambient Cave 1 — Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)  [minecraft]",
+      "mc/mobs  mc-alexs-caves-spec-moth-idle  0.1s  Spec Moth Idle  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "",
+      "where: films/<film>/src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "next: hits by category: mc/horror 1, mc/mobs 1. Narrow to one: --kind mc/horror",
+      "      one in full (settings, a line to paste, how to see it): bun run find --show <id>",
+      "      (N takes): the id shown plays as is; --show <id> names every take, to vary a sound that repeats.",
+      "      narrow these 2: --edition vanilla 1, modded 1 | --license minecraft 1, mod 1 | --source alexs-caves 1, minecraft 1 | --dur 0-1 2, 1-5 1  (a filter named alone, e.g. --license, says what its values mean)",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)",
+      "      hear them (you cannot): earshot rank cave ../run/vault/mc-sound/mc/horror/mc-ambient-cave-1.ogg ../run/vault/mc-sound/mc/mobs/mc-alexs-caves-spec-moth-idle.ogg --top 3  (about 40 s a call; describe the sound, not its job; which earshot command for what: bun run skills get core --ref sound)"
+    ],
+    "stderr": []
+  },
+  "words-anywhere": {
+    "command": "find cave --kind sound --offline",
+    "exit": 0,
+    "stdout": [
+      "mc/horror  mc-ambient-cave-1 (2 takes)  1.0s  Ambient Cave 1 — Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)  [minecraft]",
+      "bgm/boss  bgm-alexs-caves-spec-boss  6.0s  Spec Boss — Alex's Caves  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "mc/mobs  mc-alexs-caves-spec-moth-idle  0.1s  Spec Moth Idle  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "",
+      "where: films/<film>/src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "next: hits by category: bgm/boss 1, mc/horror 1, mc/mobs 1. Narrow to one: --kind bgm/boss",
+      "      one in full (settings, a line to paste, how to see it): bun run find --show <id>",
+      "      (N takes): the id shown plays as is; --show <id> names every take, to vary a sound that repeats.",
+      "      narrow these 3: --edition vanilla 1, modded 1 | --license minecraft 1, mod 2 | --source alexs-caves 2, minecraft 1 | --dur 0-1 2, 1-5 1, 5-30 1  (a filter named alone, e.g. --license, says what its values mean)",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)",
+      "      hear them (you cannot): earshot rank cave ../run/vault/mc-sound/mc/horror/mc-ambient-cave-1.ogg ../run/vault/mc-sound/bgm/boss/bgm-alexs-caves-spec-boss.ogg ../run/vault/mc-sound/mc/mobs/mc-alexs-caves-spec-moth-idle.ogg --top 3  (about 40 s a call; describe the sound, not its job; which earshot command for what: bun run skills get core --ref sound)"
+    ],
+    "stderr": []
+  },
+  "group-vanilla": {
+    "command": "find cave --kind mc/horror --edition vanilla --offline",
+    "exit": 0,
+    "stdout": [
+      "mc/horror  mc-ambient-cave-1 (2 takes)  1.0s  Ambient Cave 1 — Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)  [minecraft]",
+      "",
+      "where: films/<film>/src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "next: one in full (settings, a line to paste, how to see it): bun run find --show <id>",
+      "      (N takes): the id shown plays as is; --show <id> names every take, to vary a sound that repeats.",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)"
+    ],
+    "stderr": []
+  },
+  "modded": {
+    "command": "find --kind mc --edition modded --offline",
+    "exit": 0,
+    "stdout": [
+      "mc/mobs  mc-alexs-caves-spec-moth-idle  0.1s  Spec Moth Idle  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "",
+      "where: films/<film>/src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "filter: --license mod 1 (a mod/pack's assets under a code or custom licence (MIT, Apache, LGPL, GPL, PolyForm Shield, custom): name it and check its licence terms)",
+      "filter: --source alexs-caves 1",
+      "filter: --dur 0-1 1",
+      "next: bun run find <words> --kind mc --edition modded searches these; one in full: bun run find --show <id>",
+      "      by meaning (Jev, paid; reads every entry of the kind or category): bun run find --jev --kind mc --edition modded \"<the scene or feeling>\"",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)"
+    ],
+    "stderr": []
+  },
+  "edition-alone": {
+    "command": "find --edition vanilla --offline",
+    "exit": 0,
+    "stdout": [
+      "categories (--kind <kind>/<category>): mc/blocks 1 (Blocks & mechanisms), mc/horror 1 (Horror & caves)",
+      "mc/blocks  mc-block-chest-open  0.2s  Block Chest Open  [minecraft]",
+      "mc/horror  mc-ambient-cave-1 (2 takes)  1.0s  Ambient Cave 1 — Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)  [minecraft]",
+      "",
+      "where: films/<film>/src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "filter: --license minecraft 2 (Mojang's own game assets: fine in a Minecraft video under Mojang's usage guidelines, not in other videos)",
+      "filter: --source minecraft 2",
+      "filter: --dur 0-1 2, 1-5 1",
+      "next: bun run find <words> --edition vanilla searches these; one in full: bun run find --show <id>",
+      "      by meaning (Jev, paid; reads every entry of the kind or category): bun run find --jev --kind mc --edition vanilla \"<the scene or feeling>\"",
+      "      hear them (you cannot): earshot rank '<what it should sound or feel like>' ../run/vault/mc-sound/mc/blocks/mc-block-chest-open.ogg ../run/vault/mc-sound/mc/horror/mc-ambient-cave-1.ogg --top 3",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)"
+    ],
+    "stderr": []
+  },
+  "editions": {
+    "command": "find --edition --offline",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--edition needs a value, e.g. --edition vanilla. --edition: vanilla 2 (Vanilla Minecraft), modded 1 (Modded packs)"
+    ]
+  },
+  "edition-other-name": {
+    "command": "find --kind mc --edition mods --offline",
+    "exit": 0,
+    "stdout": [
+      "(--edition mods read as modded)",
+      "mc/mobs  mc-alexs-caves-spec-moth-idle  0.1s  Spec Moth Idle  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "",
+      "where: films/<film>/src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "filter: --license mod 1 (a mod/pack's assets under a code or custom licence (MIT, Apache, LGPL, GPL, PolyForm Shield, custom): name it and check its licence terms)",
+      "filter: --source alexs-caves 1",
+      "filter: --dur 0-1 1",
+      "next: bun run find <words> --kind mc --edition modded searches these; one in full: bun run find --show <id>",
+      "      by meaning (Jev, paid; reads every entry of the kind or category): bun run find --jev --kind mc --edition modded \"<the scene or feeling>\"",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)"
+    ],
+    "stderr": []
+  },
+  "edition-wrong": {
+    "command": "find --edition nope --offline",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--edition is vanilla or modded (Minecraft sounds): vanilla 2 (Vanilla Minecraft), modded 1 (Modded packs)"
+    ]
+  },
+  "edition-with-origin": {
+    "command": "find --edition vanilla --origin real --offline",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--origin sorts sfx and bgm, --edition sorts mc: together they keep nothing. Give one: --origin real for sfx/bgm, --edition vanilla for mc"
+    ]
+  },
+  "license-minecraft": {
+    "command": "find --license minecraft --offline",
+    "exit": 0,
+    "stdout": [
+      "categories (--kind <kind>/<category>): mc/blocks 1 (Blocks & mechanisms), mc/horror 1 (Horror & caves)",
+      "mc/blocks  mc-block-chest-open  0.2s  Block Chest Open  [minecraft]",
+      "mc/horror  mc-ambient-cave-1 (2 takes)  1.0s  Ambient Cave 1 — Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)  [minecraft]",
+      "",
+      "where: films/<film>/src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "filter: --edition vanilla 2 (Vanilla Minecraft)",
+      "filter: --source minecraft 2",
+      "filter: --dur 0-1 2, 1-5 1",
+      "next: bun run find <words> --license minecraft searches these; one in full: bun run find --show <id>",
+      "      by meaning (Jev, paid; reads every entry of the kind or category): bun run find --jev --kind mc --license minecraft \"<the scene or feeling>\"",
+      "      hear them (you cannot): earshot rank '<what it should sound or feel like>' ../run/vault/mc-sound/mc/blocks/mc-block-chest-open.ogg ../run/vault/mc-sound/mc/horror/mc-ambient-cave-1.ogg --top 3",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)"
+    ],
+    "stderr": []
+  },
+  "license-mod": {
+    "command": "find --license mod --offline",
+    "exit": 0,
+    "stdout": [
+      "bgm/boss  bgm-alexs-caves-spec-boss  6.0s  Spec Boss — Alex's Caves  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "mc/mobs  mc-alexs-caves-spec-moth-idle  0.1s  Spec Moth Idle  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "",
+      "where: films/<film>/src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "filter: --origin real 1 (Real / Studio: recordings)",
+      "filter: --edition modded 1 (Modded packs)",
+      "filter: --source alexs-caves 2",
+      "filter: --dur 0-1 1, 5-30 1",
+      "a track says no more than its group (bun run find --kind bgm lists the groups): for a mood or genre a group does not name (sad, tense, upbeat), list the nearest group and let earshot rank \"<the mood>\" <its files> choose by ear",
+      "Minecraft's own music (its soundtrack and music discs) is not in the vault: the build leaves music/ and records/ out. Mojang clears only its \"Minecraft Creator-Safe\" playlist for videos (minecraft.net/en-us/article/can-i-use-minecraft-music-), so a track is picked and added by hand, with \"Music courtesy of Mojang Studios\". Minecraft-themed music here: bun run find --kind bgm/boss (the Wither Storm mod soundtrack, credit the mod)",
+      "next: bun run find <words> --license mod searches these; one in full: bun run find --show <id>",
+      "      by meaning (Jev, paid; reads every entry of the kind or category): bun run find --jev --kind bgm,mc --license mod \"<the scene or feeling>\"",
+      "      hear them (you cannot): earshot rank '<what it should sound or feel like>' ../run/vault/mc-sound/bgm/boss/bgm-alexs-caves-spec-boss.ogg ../run/vault/mc-sound/mc/mobs/mc-alexs-caves-spec-moth-idle.ogg --top 3",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)"
+    ],
+    "stderr": []
+  },
+  "license-lgpl": {
+    "command": "find --license lgpl --offline",
+    "exit": 0,
+    "stdout": [
+      "bgm/boss  bgm-alexs-caves-spec-boss  6.0s  Spec Boss — Alex's Caves  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "mc/mobs  mc-alexs-caves-spec-moth-idle  0.1s  Spec Moth Idle  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "",
+      "where: films/<film>/src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "filter: --origin real 1 (Real / Studio: recordings)",
+      "filter: --edition modded 1 (Modded packs)",
+      "filter: --source alexs-caves 2",
+      "filter: --dur 0-1 1, 5-30 1",
+      "a track says no more than its group (bun run find --kind bgm lists the groups): for a mood or genre a group does not name (sad, tense, upbeat), list the nearest group and let earshot rank \"<the mood>\" <its files> choose by ear",
+      "Minecraft's own music (its soundtrack and music discs) is not in the vault: the build leaves music/ and records/ out. Mojang clears only its \"Minecraft Creator-Safe\" playlist for videos (minecraft.net/en-us/article/can-i-use-minecraft-music-), so a track is picked and added by hand, with \"Music courtesy of Mojang Studios\". Minecraft-themed music here: bun run find --kind bgm/boss (the Wither Storm mod soundtrack, credit the mod)",
+      "next: bun run find <words> --license lgpl searches these; one in full: bun run find --show <id>",
+      "      by meaning (Jev, paid; reads every entry of the kind or category): bun run find --jev --kind bgm,mc --license lgpl \"<the scene or feeling>\"",
+      "      hear them (you cannot): earshot rank '<what it should sound or feel like>' ../run/vault/mc-sound/bgm/boss/bgm-alexs-caves-spec-boss.ogg ../run/vault/mc-sound/mc/mobs/mc-alexs-caves-spec-moth-idle.ogg --top 3",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)"
+    ],
+    "stderr": []
+  },
+  "licenses": {
+    "command": "find --license --offline",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--license needs a value, e.g. --license free. --license: free 1 (nothing to do: no credit, no Content ID claim (CC0, Mixkit, Pixabay, earshot, repo)), credit 0 (CC BY: name the author and licence in the video description), claim 0 (YouTube Content ID claims the video when uploaded), minecraft 2 (Mojang's own game assets: fine in a Minecraft video under Mojang's usage guidelines, not in other videos), mod 2 (a mod/pack's assets under a code or custom licence (MIT, Apache, LGPL, GPL, PolyForm Shield, custom): name it and check its licence terms). Or a licence by name (--license mit): LGPL-3.0-only 2, Minecraft 26.3 Assets 2"
+    ]
+  },
+  "sources": {
+    "command": "find --kind mc --source --offline",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--source needs a value, e.g. --source minecraft. Sources (a comma list for several):",
+      "  mc: minecraft 2, alexs-caves 1",
+      "  3D props (opt-in via --kind prop): film-props, film-worlds, global, this-film"
+    ]
+  },
+  "source-pack": {
+    "command": "find --source alexs-caves --offline",
+    "exit": 0,
+    "stdout": [
+      "bgm/boss  bgm-alexs-caves-spec-boss  6.0s  Spec Boss — Alex's Caves  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "mc/mobs  mc-alexs-caves-spec-moth-idle  0.1s  Spec Moth Idle  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "",
+      "where: films/<film>/src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "filter: --origin real 1 (Real / Studio: recordings)",
+      "filter: --edition modded 1 (Modded packs)",
+      "filter: --license mod 2 (a mod/pack's assets under a code or custom licence (MIT, Apache, LGPL, GPL, PolyForm Shield, custom): name it and check its licence terms)",
+      "filter: --dur 0-1 1, 5-30 1",
+      "a track says no more than its group (bun run find --kind bgm lists the groups): for a mood or genre a group does not name (sad, tense, upbeat), list the nearest group and let earshot rank \"<the mood>\" <its files> choose by ear",
+      "Minecraft's own music (its soundtrack and music discs) is not in the vault: the build leaves music/ and records/ out. Mojang clears only its \"Minecraft Creator-Safe\" playlist for videos (minecraft.net/en-us/article/can-i-use-minecraft-music-), so a track is picked and added by hand, with \"Music courtesy of Mojang Studios\". Minecraft-themed music here: bun run find --kind bgm/boss (the Wither Storm mod soundtrack, credit the mod)",
+      "next: bun run find <words> --source alexs-caves searches these; one in full: bun run find --show <id>",
+      "      by meaning (Jev, paid; reads every entry of the kind or category): bun run find --jev --kind bgm,mc --source alexs-caves \"<the scene or feeling>\"",
+      "      hear them (you cannot): earshot rank '<what it should sound or feel like>' ../run/vault/mc-sound/bgm/boss/bgm-alexs-caves-spec-boss.ogg ../run/vault/mc-sound/mc/mobs/mc-alexs-caves-spec-moth-idle.ogg --top 3",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)"
+    ],
+    "stderr": []
+  },
+  "music": {
+    "command": "find boss --kind bgm --offline",
+    "exit": 0,
+    "stdout": [
+      "bgm/boss  bgm-alexs-caves-spec-boss  6.0s  Spec Boss — Alex's Caves  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "",
+      "where: films/<film>/src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "next: one in full (settings, a line to paste, how to see it): bun run find --show <id>",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)"
+    ],
+    "stderr": []
+  },
+  "subtitle": {
+    "command": "find chest opens --kind mc --offline",
+    "exit": 0,
+    "stdout": [
+      "mc/blocks  mc-block-chest-open  0.2s  Block Chest Open  [minecraft]",
+      "",
+      "where: films/<film>/src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "next: one in full (settings, a line to paste, how to see it): bun run find --show <id>",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)"
+    ],
+    "stderr": []
+  },
+  "length": {
+    "command": "find --kind mc --dur 0-0.3 --offline",
+    "exit": 0,
+    "stdout": [
+      "categories (--kind <kind>/<category>): mc/blocks 1 (Blocks & mechanisms), mc/mobs 1 (Mobs & creatures)",
+      "mc/blocks  mc-block-chest-open  0.2s  Block Chest Open  [minecraft]",
+      "mc/mobs  mc-alexs-caves-spec-moth-idle  0.1s  Spec Moth Idle  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "",
+      "where: films/<film>/src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "filter: --edition vanilla 1 (Vanilla Minecraft), modded 1 (Modded packs)",
+      "filter: --license minecraft 1 (Mojang's own game assets: fine in a Minecraft video under Mojang's usage guidelines, not in other videos), mod 1 (a mod/pack's assets under a code or custom licence (MIT, Apache, LGPL, GPL, PolyForm Shield, custom): name it and check its licence terms)",
+      "filter: --source alexs-caves 1, minecraft 1",
+      "next: bun run find <words> --kind mc --dur 0-0.3 searches these; one in full: bun run find --show <id>",
+      "      by meaning (Jev, paid; reads every entry of the kind or category): bun run find --jev --kind mc --dur 0-0.3 \"<the scene or feeling>\"",
+      "      hear them (you cannot): earshot rank '<what it should sound or feel like>' ../run/vault/mc-sound/mc/blocks/mc-block-chest-open.ogg ../run/vault/mc-sound/mc/mobs/mc-alexs-caves-spec-moth-idle.ogg --top 3",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)"
+    ],
+    "stderr": []
+  },
+  "nothing": {
+    "command": "find zzzzqq --kind mc --offline",
+    "exit": 0,
+    "stdout": [
+      "next: no entry of --kind mc has these words. Try other words: entries are named plainly: what it is, not the moment (whoosh, impact, riser, glitch, door creak, chime; Minecraft by mob or block: zombie say, chest open; mocap by action: sit, kneel, look around; transitions and anims by motion: wipe, zoom, spin, blur)",
+      "      browse instead: bun run find --kind mc lists its categories (the studio's groups), --kind mc/<category> one whole category",
+      "      last, by meaning (Jev, a paid call): bun run find --jev --kind mc zzzzqq",
+      "      if none of these has it, make it:",
+      "        a sound, in the film folder: bun run sfx:get find \"<words>\" (a Freesound CC0 recording; pin it, then bun run sfx:get), earshot make \"<words>\" -o sound/sfx/<name>.wav (922 designs, no model; earshot build if missing), or earshot sfx list --kind hit then earshot sfx render <id> -o sound/sfx/<name>.wav (bank); more: the real-sound skill (licensed recordings), the earshot skill (earshot make/build/forge), bun run skills get core --ref sound",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)"
+    ],
+    "stderr": []
+  },
+  "json": {
+    "command": "find cave --kind mc --json --offline",
+    "exit": 0,
+    "stdout": [
+      "{",
+      "  \"schemaVersion\": 2,",
+      "  \"mode\": \"keyword\",",
+      "  \"query\": \"cave\",",
+      "  \"notes\": [],",
+      "  \"keyword\": {",
+      "    \"scope\": \"filtered catalog\",",
+      "    \"total\": 2,",
+      "    \"results\": [",
+      "      {",
+      "        \"key\": \"[\\\"mc\\\",\\\"minecraft\\\",\\\"mc-ambient-cave-1\\\"]\",",
+      "        \"rank\": 1,",
+      "        \"kind\": \"mc\",",
+      "        \"id\": \"mc-ambient-cave-1\",",
+      "        \"cat\": \"horror\",",
+      "        \"title\": \"Ambient Cave 1\",",
+      "        \"about\": \"Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)\",",
+      "        \"src\": \"minecraft\",",
+      "        \"takes\": 2,",
+      "        \"secs\": 1,",
+      "        \"score\": 0.7038537715616648,",
+      "        \"matched\": 1,",
+      "        \"of\": 1,",
+      "        \"file\": \"<vault>\\\\mc-sound\\\\mc\\\\horror\\\\mc-ambient-cave-1.ogg\",",
+      "        \"license\": \"Minecraft 26.3 Assets\"",
+      "      },",
+      "      {",
+      "        \"key\": \"[\\\"mc\\\",\\\"alexs-caves\\\",\\\"mc-alexs-caves-spec-moth-idle\\\"]\",",
+      "        \"rank\": 2,",
+      "        \"kind\": \"mc\",",
+      "        \"id\": \"mc-alexs-caves-spec-moth-idle\",",
+      "        \"cat\": \"mobs\",",
+      "        \"title\": \"Spec Moth Idle\",",
+      "        \"about\": \"Alex's Caves mobs — spec moth idle (alexscaves:entity/spec_moth/idle)\",",
+      "        \"src\": \"alexs-caves\",",
+      "        \"takes\": 1,",
+      "        \"secs\": 0.12,",
+      "        \"note\": \"credit the mod: LGPL-3.0-only\",",
+      "        \"score\": 0.5886776998515741,",
+      "        \"matched\": 1,",
+      "        \"of\": 1,",
+      "        \"file\": \"<vault>\\\\mc-sound\\\\mc\\\\mobs\\\\mc-alexs-caves-spec-moth-idle.ogg\",",
+      "        \"license\": \"LGPL-3.0-only\"",
+      "      }",
+      "    ]",
+      "  },",
+      "  \"semantic\": {",
+      "    \"scope\": \"openfilm\",",
+      "    \"categories\": [],",
+      "    \"scoreMeaning\": \"similarity, not confidence; listen/view before choosing\",",
+      "    \"results\": []",
+      "  }",
+      "}"
+    ],
+    "stderr": []
+  },
+  "show-vanilla": {
+    "command": "find --show mc-ambient-cave-1 --offline",
+    "exit": 0,
+    "stdout": [
+      "mc/horror  mc-ambient-cave-1  1.0s  Ambient Cave 1 — Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)  [minecraft]",
+      "asset recipe: {",
+      "  \"id\": \"sound/mc-ambient-cave-1\",",
+      "  \"source\": \"minecraft\",",
+      "  \"title\": \"Ambient Cave 1\",",
+      "  \"group\": \"horror\",",
+      "  \"about\": \"Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)\",",
+      "  \"sourceFile\": \"../run/vault/mc-sound/mc/horror/mc-ambient-cave-1.ogg\",",
+      "  \"kind\": \"sound\",",
+      "  \"render\": \"audio\",",
+      "  \"durationMs\": 1000,",
+      "  \"sound\": {",
+      "    \"name\": \"mc-ambient-cave-1\",",
+      "    \"kind\": \"mc\",",
+      "    \"seconds\": 1,",
+      "    \"file\": \"../run/vault/mc-sound/mc/horror/mc-ambient-cave-1.ogg\",",
+      "    \"license\": \"Minecraft 26.3 Assets\",",
+      "    \"origin\": \"real\"",
+      "  },",
+      "  \"exampleProps\": {",
+      "    \"gain\": 0",
+      "  },",
+      "  \"units\": \"HEARD seconds; HTML overlay size: scale; see bun run asset --help for placement controls\",",
+      "  \"next\": \"bun run asset use sound/mc-ambient-cave-1 --film films/<name> --from 0 --to 3 --props-file controls.json\"",
+      "}",
+      "licence: Minecraft 26.3 Assets",
+      "takes: mc-ambient-cave-1, mc-ambient-cave-2 (vary a repeated sound across them)",
+      "use: films/<film>/src/timeline/audio.json sfx[]: {\"at\": <scene seconds, not heard: bun run at <heard s> gives the scene second>, \"name\": \"mc-ambient-cave-1\", \"gain\": 0}  (gain in dB; + \"rate\", \"pitch\", \"reverse\", \"fadeIn\", \"fadeOut\")",
+      "hear it: earshot describe ../run/vault/mc-sound/mc/horror/mc-ambient-cave-1.ogg",
+      "make your own: a sound, in the film folder: bun run sfx:get find \"<words>\" (a Freesound CC0 recording; pin it, then bun run sfx:get), earshot make \"<words>\" -o sound/sfx/<name>.wav (922 designs, no model; earshot build if missing), or earshot sfx list --kind hit then earshot sfx render <id> -o sound/sfx/<name>.wav (bank); more: the real-sound skill (licensed recordings), the earshot skill (earshot make/build/forge), bun run skills get core --ref sound (every hook: bun run skills get core --ref contract)",
+      "",
+      "after pasting it in: bun run check (in the film) says whether the file still fits"
+    ],
+    "stderr": []
+  },
+  "show-modded": {
+    "command": "find --show mc-alexs-caves-spec-moth-idle --offline",
+    "exit": 0,
+    "stdout": [
+      "mc/mobs  mc-alexs-caves-spec-moth-idle  0.1s  Spec Moth Idle  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "about: Alex's Caves mobs — spec moth idle (alexscaves:entity/spec_moth/idle)",
+      "asset recipe: {",
+      "  \"id\": \"sound/mc-alexs-caves-spec-moth-idle\",",
+      "  \"source\": \"alexs-caves\",",
+      "  \"title\": \"Spec Moth Idle\",",
+      "  \"group\": \"mobs\",",
+      "  \"about\": \"Alex's Caves mobs — spec moth idle (alexscaves:entity/spec_moth/idle)\",",
+      "  \"sourceFile\": \"../run/vault/mc-sound/mc/mobs/mc-alexs-caves-spec-moth-idle.ogg\",",
+      "  \"kind\": \"sound\",",
+      "  \"render\": \"audio\",",
+      "  \"durationMs\": 120,",
+      "  \"sound\": {",
+      "    \"name\": \"mc-alexs-caves-spec-moth-idle\",",
+      "    \"kind\": \"mc\",",
+      "    \"seconds\": 0.12,",
+      "    \"file\": \"../run/vault/mc-sound/mc/mobs/mc-alexs-caves-spec-moth-idle.ogg\",",
+      "    \"license\": \"LGPL-3.0-only\",",
+      "    \"url\": \"https://modrinth.com/mod/alexs-caves\",",
+      "    \"origin\": \"real\"",
+      "  },",
+      "  \"exampleProps\": {",
+      "    \"gain\": 0",
+      "  },",
+      "  \"units\": \"HEARD seconds; HTML overlay size: scale; see bun run asset --help for placement controls\",",
+      "  \"next\": \"bun run asset use sound/mc-alexs-caves-spec-moth-idle --film films/<name> --from 0 --to 3 --props-file controls.json\"",
+      "}",
+      "licence: LGPL-3.0-only  https://modrinth.com/mod/alexs-caves",
+      "use: films/<film>/src/timeline/audio.json sfx[]: {\"at\": <scene seconds, not heard: bun run at <heard s> gives the scene second>, \"name\": \"mc-alexs-caves-spec-moth-idle\", \"gain\": 0}  (gain in dB; + \"rate\", \"pitch\", \"reverse\", \"fadeIn\", \"fadeOut\")",
+      "hear it: earshot describe ../run/vault/mc-sound/mc/mobs/mc-alexs-caves-spec-moth-idle.ogg",
+      "make your own: a sound, in the film folder: bun run sfx:get find \"<words>\" (a Freesound CC0 recording; pin it, then bun run sfx:get), earshot make \"<words>\" -o sound/sfx/<name>.wav (922 designs, no model; earshot build if missing), or earshot sfx list --kind hit then earshot sfx render <id> -o sound/sfx/<name>.wav (bank); more: the real-sound skill (licensed recordings), the earshot skill (earshot make/build/forge), bun run skills get core --ref sound (every hook: bun run skills get core --ref contract)",
+      "",
+      "after pasting it in: bun run check (in the film) says whether the file still fits"
+    ],
+    "stderr": []
+  },
+  "show-music": {
+    "command": "find --show bgm-alexs-caves-spec-boss --offline",
+    "exit": 0,
+    "stdout": [
+      "bgm/boss  bgm-alexs-caves-spec-boss  6.0s  Spec Boss — Alex's Caves  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "about: Boss soundtrack (alexscaves:music/spec_boss)",
+      "asset recipe: {",
+      "  \"id\": \"sound/bgm-alexs-caves-spec-boss\",",
+      "  \"source\": \"alexs-caves\",",
+      "  \"title\": \"Spec Boss — Alex's Caves\",",
+      "  \"group\": \"boss\",",
+      "  \"about\": \"Boss soundtrack (alexscaves:music/spec_boss)\",",
+      "  \"sourceFile\": \"../run/vault/mc-sound/bgm/boss/bgm-alexs-caves-spec-boss.ogg\",",
+      "  \"kind\": \"sound\",",
+      "  \"render\": \"audio\",",
+      "  \"durationMs\": 6000,",
+      "  \"sound\": {",
+      "    \"name\": \"bgm-alexs-caves-spec-boss\",",
+      "    \"kind\": \"bgm\",",
+      "    \"seconds\": 6,",
+      "    \"file\": \"../run/vault/mc-sound/bgm/boss/bgm-alexs-caves-spec-boss.ogg\",",
+      "    \"license\": \"LGPL-3.0-only\",",
+      "    \"url\": \"https://modrinth.com/mod/alexs-caves\",",
+      "    \"origin\": \"real\"",
+      "  },",
+      "  \"exampleProps\": {",
+      "    \"gain\": 0",
+      "  },",
+      "  \"units\": \"HEARD seconds; HTML overlay size: scale; see bun run asset --help for placement controls\",",
+      "  \"next\": \"bun run asset use sound/bgm-alexs-caves-spec-boss --film films/<name> --from 0 --to 3 --props-file controls.json\"",
+      "}",
+      "licence: LGPL-3.0-only  https://modrinth.com/mod/alexs-caves",
+      "use: films/<film>/src/timeline/audio.json beds[]: {\"name\": \"bgm-alexs-caves-spec-boss\", \"from\": 0, \"to\": 6, \"gain\": 0, \"fadeIn\": 1, \"fadeOut\": 1}  (gain in dB; + \"start\", \"duck\", \"pan\"; a bed shorter than its span loops)",
+      "hear it: earshot describe ../run/vault/mc-sound/bgm/boss/bgm-alexs-caves-spec-boss.ogg",
+      "make your own: music: the real-sound skill (licensed tracks from composer libraries, cut at bar lines), saved in the film's own sound folder under bgm/ (sound/sfx/bgm/<group>/<name>.wav: a bed names it), its licence a row of sound/sfx/SOURCES.json; more: bun run skills get core --ref sound (every hook: bun run skills get core --ref contract)",
+      "",
+      "after pasting it in: bun run check (in the film) says whether the file still fits"
+    ],
+    "stderr": []
+  },
+  "in-the-film": {
+    "command": "find cave --kind mc --offline",
+    "exit": 0,
+    "stdout": [
+      "mc/horror  mc-ambient-cave-1 (2 takes)  1.0s  Ambient Cave 1 — Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)  [minecraft]",
+      "mc/mobs  mc-alexs-caves-spec-moth-idle  0.1s  Spec Moth Idle  [alexs-caves, credit the mod: LGPL-3.0-only]",
+      "",
+      "where: src/timeline/audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}",
+      "next: hits by category: mc/horror 1, mc/mobs 1. Narrow to one: --kind mc/horror",
+      "      one in full (settings, a line to paste, how to see it): bun run find --show <id>",
+      "      (N takes): the id shown plays as is; --show <id> names every take, to vary a sound that repeats.",
+      "      narrow these 2: --edition vanilla 1, modded 1 | --license minecraft 1, mod 1 | --source alexs-caves 1, minecraft 1 | --dur 0-1 2, 1-5 1  (a filter named alone, e.g. --license, says what its values mean)",
+      "      the creator's favourites: default 1 (only those: add --fav, or --fav <list>)",
+      "      hear them (you cannot): earshot rank cave ../../../run/vault/mc-sound/mc/horror/mc-ambient-cave-1.ogg ../../../run/vault/mc-sound/mc/mobs/mc-alexs-caves-spec-moth-idle.ogg --top 3  (about 40 s a call; describe the sound, not its job; which earshot command for what: bun run skills get core --ref sound)"
+    ],
+    "stderr": []
+  },
+  "cue": {
+    "effects": [
+      {
+        "path": "film/src/timeline/audio.json",
+        "change": "changed",
+        "content": [
+          "{\"narration\":\"narration\",\"voice\":true,\"voiceGain\":0,\"beds\":[{\"name\":\"hum\",\"from\":0,\"to\":6,\"gain\":-18,\"id\":\"bed-hum\"},{\"name\":\"bgm-alexs-caves-spec-boss\",\"from\":1,\"to\":3,\"gain\":-20,\"id\":\"bed-boss\"}],\"sfx\":[{\"name\":\"tick\",\"at\":1,\"gain\":-6,\"id\":\"sfx-tick\"},{\"name\":\"thud\",\"at\":3,\"gain\":-3,\"id\":\"sfx-thud\"},{\"name\":\"mc-ambient-cave-1\",\"at\":2,\"gain\":-9,\"id\":\"sfx-cave\"}],\"lufs\":-14,\"drive\":3}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "check-cue": {
+    "command": "check",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "src/timeline/audio.json",
+      "✖ \"voice\": true with \"narration\": \"narration\", but sfx[] has no active unmuted \"narration\" clip: mix.py only plays narration via an sfx row named \"narration\" (run bun run voice:assemble, add { \"name\": \"narration\", \"at\": 0, \"gain\": 0, \"dialogue\": true } to sfx, or set \"voice\": false)",
+      "",
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ references/ref_clip.mp4 has no study, so check can neither match its cuts nor count coverage: bun run reference study references/ref_clip.mp4",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "⚠ src/timeline/lights.json key \"field-sun\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig",
+      "",
+      "every other file is as the studio expects (1 with problems above)",
+      "next: fix each ✖ as it says, then bun run check"
+    ],
+    "effects": []
+  },
+  "check-no-sounds-here": {
+    "command": "check",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "src/timeline/audio.json",
+      "✖ \"bgm-alexs-caves-spec-boss\" (beds[1]) is no sound the studio has (bun run find bgm alexs caves spec boss)",
+      "✖ \"mc-ambient-cave-1\" (sfx[2]) is no sound the studio has (bun run find mc ambient cave 1)",
+      "  2 names. A sound lives in sound/sfx/ (the film's own: bun run sfx:get fetches the CC0 ones it pins) or the vault; pick another: bun run find <words>",
+      "  replace a name: its \"name\" in src/timeline/audio.json (the row named above) with an id bun run find prints, or swap the clip in the studio's Sound panel",
+      "  no vault reaches this film: it is found through vault.json in a folder above the film (the repo root), so a film outside the repo hears only its own sound/sfx/. Keep films in the repo's films/, or set package.json \"live-studio\".soundVault",
+      "✖ \"voice\": true with \"narration\": \"narration\", but sfx[] has no active unmuted \"narration\" clip: mix.py only plays narration via an sfx row named \"narration\" (run bun run voice:assemble, add { \"name\": \"narration\", \"at\": 0, \"gain\": 0, \"dialogue\": true } to sfx, or set \"voice\": false)",
+      "",
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ references/ref_clip.mp4 has no study, so check can neither match its cuts nor count coverage: bun run reference study references/ref_clip.mp4",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "⚠ src/timeline/lights.json key \"field-sun\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig",
+      "",
+      "every other file is as the studio expects (1 with problems above)",
+      "next: fix each ✖ as it says, then bun run check"
+    ],
+    "effects": []
+  },
+  "cue-unknown": {
+    "effects": [
+      {
+        "path": "film/src/timeline/audio.json",
+        "change": "changed",
+        "content": [
+          "{\"narration\":\"narration\",\"voice\":true,\"voiceGain\":0,\"beds\":[{\"name\":\"hum\",\"from\":0,\"to\":6,\"gain\":-18,\"id\":\"bed-hum\"},{\"name\":\"bgm-alexs-caves-spec-boss\",\"from\":1,\"to\":3,\"gain\":-20,\"id\":\"bed-boss\"}],\"sfx\":[{\"name\":\"tick\",\"at\":1,\"gain\":-6,\"id\":\"sfx-tick\"},{\"name\":\"thud\",\"at\":3,\"gain\":-3,\"id\":\"sfx-thud\"},{\"name\":\"mc-spec-nowhere\",\"at\":2,\"gain\":-9,\"id\":\"sfx-cave\"}],\"lufs\":-14,\"drive\":3}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "check-unknown": {
+    "command": "check",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "src/timeline/audio.json",
+      "✖ \"mc-spec-nowhere\" (sfx[2]) is no sound the studio has (bun run find mc spec nowhere)",
+      "  1 name. A sound lives in sound/sfx/ (the film's own: bun run sfx:get fetches the CC0 ones it pins) or the vault; pick another: bun run find <words>",
+      "  replace a name: its \"name\" in src/timeline/audio.json (the row named above) with an id bun run find prints, or swap the clip in the studio's Sound panel",
+      "✖ \"voice\": true with \"narration\": \"narration\", but sfx[] has no active unmuted \"narration\" clip: mix.py only plays narration via an sfx row named \"narration\" (run bun run voice:assemble, add { \"name\": \"narration\", \"at\": 0, \"gain\": 0, \"dialogue\": true } to sfx, or set \"voice\": false)",
+      "",
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ references/ref_clip.mp4 has no study, so check can neither match its cuts nor count coverage: bun run reference study references/ref_clip.mp4",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "⚠ src/timeline/lights.json key \"field-sun\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig",
+      "",
+      "every other file is as the studio expects (1 with problems above)",
+      "next: fix each ✖ as it says, then bun run check"
+    ],
+    "effects": []
+  },
+  "check-unknown-no-vault": {
+    "command": "check",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "src/timeline/audio.json",
+      "✖ \"bgm-alexs-caves-spec-boss\" (beds[1]) is no sound the studio has (bun run find bgm alexs caves spec boss)",
+      "✖ \"mc-spec-nowhere\" (sfx[2]) is no sound the studio has (bun run find mc spec nowhere)",
+      "  2 names. A sound lives in sound/sfx/ (the film's own: bun run sfx:get fetches the CC0 ones it pins) or the vault; pick another: bun run find <words>",
+      "  replace a name: its \"name\" in src/timeline/audio.json (the row named above) with an id bun run find prints, or swap the clip in the studio's Sound panel",
+      "  no vault reaches this film: it is found through vault.json in a folder above the film (the repo root), so a film outside the repo hears only its own sound/sfx/. Keep films in the repo's films/, or set package.json \"live-studio\".soundVault",
+      "✖ \"voice\": true with \"narration\": \"narration\", but sfx[] has no active unmuted \"narration\" clip: mix.py only plays narration via an sfx row named \"narration\" (run bun run voice:assemble, add { \"name\": \"narration\", \"at\": 0, \"gain\": 0, \"dialogue\": true } to sfx, or set \"voice\": false)",
+      "",
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ references/ref_clip.mp4 has no study, so check can neither match its cuts nor count coverage: bun run reference study references/ref_clip.mp4",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "⚠ src/timeline/lights.json key \"field-sun\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig",
+      "",
+      "every other file is as the studio expects (1 with problems above)",
+      "next: fix each ✖ as it says, then bun run check"
+    ],
+    "effects": []
+  }
+}

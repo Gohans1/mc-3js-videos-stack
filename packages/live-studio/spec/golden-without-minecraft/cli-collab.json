@@ -1,0 +1,90 @@
+{
+  "status": {
+    "command": "collab status",
+    "exit": 0,
+    "stdout": [
+      "{\"mode\":\"offline\",\"studioRunning\":false,\"port\":null,\"activeDrafts\":[],\"docs\":{\"sound\":{\"exists\":true,\"version\":\"Lvd4t_jWjbKRXeZC-RKbXw\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/audio.json\"},\"cam\":{\"exists\":true,\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/cam.json\"},\"lights\":{\"exists\":true,\"version\":\"-NpMkvZ5jeOhOu6K_0mngg\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/lights.json\"},\"shots\":{\"exists\":true,\"version\":\"kK0RXUStvTa46mbdu3BW-Q\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/shots.json\"},\"text\":{\"exists\":true,\"version\":\"hq-iTYTv_HDKIW3E5-Hwsw\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/text.json\"},\"adjustment\":{\"exists\":true,\"version\":\"NreOAZTuD9UGXt549daByw\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/adjust.json\"},\"timing\":{\"exists\":true,\"version\":\"ioBVTJHZ_KisuC8CPeAvEQ\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/timing.json\"},\"openfilm\":{\"exists\":true,\"version\":\"ikiXSgbjj6bC2MjVO1E2kQ\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/openfilm.json\"},\"markers\":{\"exists\":true,\"version\":\"dtp12wehl_aySxoYWfwRTA\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/markers.json\"},\"keys/0\":{\"exists\":true,\"version\":\"D1HwcznXq1zp7NSfJ9TOXA\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/fx.json\"}},\"eventsCount\":0}"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/04303e7e81cf20e5e30f9adaad4a91da36f317436f8c3e14cf5cf86bc11befd0.json",
+        "change": "created",
+        "content": [
+          "{\"guards\":[],\"notices\":[],\"versions\":[{\"version\":\"kK0RXUStvTa46mbdu3BW-Q\",\"data\":[{\"t\":0,\"name\":\"Create freely\",\"id\":\"shot-one\",\"lighting\":{\"tint\":\"#3aa99f\",\"enabled\":true}},{\"t\":3,\"name\":\"Adjust by hand\",\"id\":\"shot-two\",\"transition\":{\"fx\":\"own-tint\",\"len\":0.8,\"params\":{\"intensity\":0.7}}}]}],\"latest\":{\"version\":\"kK0RXUStvTa46mbdu3BW-Q\",\"data\":[{\"t\":0,\"name\":\"Create freely\",\"id\":\"shot-one\",\"lighting\":{\"tint\":\"#3aa99f\",\"enabled\":true}},{\"t\":3,\"name\":\"Adjust by hand\",\"id\":\"shot-two\",\"transition\":{\"fx\":\"own-tint\",\"len\":0.8,\"params\":{\"intensity\":0.7}}}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/.studio/collaboration/a0708e340bcb6b48ca340986c1877056632f7b826390c3ad304b2a488a6d1594.json",
+        "change": "created",
+        "content": [
+          "{\"guards\":[],\"notices\":[],\"versions\":[{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]}],\"latest\":{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "read": {
+    "command": "collab read cam --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}],\"exists\":true,\"protected\":[],\"protectedLabels\":[],\"notices\":[],\"humanDraftActive\":false,\"rel\":\"src/timeline/cam.json\",\"revision\":\"b31ece9eba0e302d41b3fd5251e1a76ee40022db8a2b4408294dcdc073cbe459\"}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "read-none": {
+    "command": "collab read nope --offline",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "collab: Unknown document \"nope\""
+    ],
+    "effects": []
+  },
+  "read-online": {
+    "command": "collab read cam",
+    "exit": 0,
+    "stdout": [
+      "{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}],\"exists\":true,\"protected\":[],\"protectedLabels\":[],\"notices\":[],\"humanDraftActive\":false,\"rel\":\"src/timeline/cam.json\",\"revision\":\"b31ece9eba0e302d41b3fd5251e1a76ee40022db8a2b4408294dcdc073cbe459\"}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "events": {
+    "command": "collab events",
+    "exit": 0,
+    "stdout": [
+      "{\"events\":[],\"head\":0,\"total\":0}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "bare": {
+    "command": "collab",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "Read and update Studio documents without undoing the creator's edits (uses running Studio or lock-protected offline fallback).",
+      "  bun run collab [--film films/name] read cam [--full] [--offline]",
+      "      current version, data, protected paths, humanDraftActive and lean notices (--full keeps raw incoming)",
+      "  bun run collab [--film films/name] write cam <file|-> [--quiet] [--dry-run] [--diff] [--offline]",
+      "      JSON payload {\"base\":\"version from read\",\"data\":...}, or read's output with its data edited (--quiet/-q prints compact summary)",
+      "  bun run collab [--film films/name] write-many <file|-> [-q] [--dry-run] [--diff] [--offline]",
+      "      atomic multi-file write via /api/together (or transactional offline commit): {\"writes\":{\"cam\":{\"base\":\"...\",\"data\":...},...}}",
+      "  bun run collab [--film films/name] status [--offline]",
+      "      bridge health, active human drafts, per-document versions/guards/notices and event count",
+      "  bun run collab [--film films/name] events [list|clear] [--since N] [--offline]",
+      "      read or clear the deduplicated collaboration event journal",
+      "--film is optional inside a film folder; pass - with write or write-many to read the JSON payload from stdin.",
+      "Use bun run --silent collab read cam when piping JSON stdout (omits Bun's script banner).",
+      "Names: sound (audio), cam, lights, shots (transitions), text, adjustment (adjust), timing, openfilm (effects), markers, keys/0, or a package.json keyFiles edit name (e.g. cast).",
+      "Direct filesystem writes cannot acknowledge protected units. Cam and shots merge by stable row ID.",
+      "Keep existing IDs when editing or moving rows. Use a new ID for each new row.",
+      "The notices preserve full rejected input in .studio/collaboration/notices.jsonl; read strips incoming by default unless --full is passed.",
+      "Exit codes: 0 ok, 1 operation/conflict/validation error, 2 usage error."
+    ],
+    "effects": []
+  }
+}

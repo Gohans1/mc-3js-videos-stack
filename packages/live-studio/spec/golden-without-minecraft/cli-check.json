@@ -1,0 +1,187 @@
+{
+  "ok": {
+    "command": "check",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "src/timeline/audio.json",
+      "✖ \"voice\": true with \"narration\": \"narration\", but sfx[] has no active unmuted \"narration\" clip: mix.py only plays narration via an sfx row named \"narration\" (run bun run voice:assemble, add { \"name\": \"narration\", \"at\": 0, \"gain\": 0, \"dialogue\": true } to sfx, or set \"voice\": false)",
+      "",
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ references/ref_clip.mp4 has no study, so check can neither match its cuts nor count coverage: bun run reference study references/ref_clip.mp4",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "⚠ src/timeline/lights.json key \"field-sun\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig",
+      "",
+      "every other file is as the studio expects (1 with problems above)",
+      "next: fix each ✖ as it says, then bun run check"
+    ],
+    "effects": []
+  },
+  "ok-json": {
+    "command": "check --json",
+    "exit": 1,
+    "stdout": [
+      "{\"ok\":false,\"problems\":[{\"where\":\"src/timeline/audio.json\",\"issue\":\"✖ \\\"voice\\\": true with \\\"narration\\\": \\\"narration\\\", but sfx[] has no active unmuted \\\"narration\\\" clip: mix.py only plays narration via an sfx row named \\\"narration\\\" (run bun run voice:assemble, add { \\\"name\\\": \\\"narration\\\", \\\"at\\\": 0, \\\"gain\\\": 0, \\\"dialogue\\\": true } to sfx, or set \\\"voice\\\": false)\"}],\"warnings\":[\"⚠ package.json lacks scripts the template film has (bun run says only \\\"Script not found\\\"): add to its \\\"scripts\\\" \\\"assets:semantic\\\":\\\"bun ../../scripts/asset-search.ts\\\",\\\"film\\\":\\\"bun ../../packages/live-studio/film.mjs\\\",\\\"history\\\":\\\"bun node_modules/live-studio/history.mjs\\\",\\\"collab\\\":\\\"bun node_modules/live-studio/collab.mjs\\\",\\\"help\\\":\\\"bun node_modules/live-studio/help.mjs\\\",\\\"skills\\\":\\\"bun ../../packages/live-studio/skills.mjs\\\",\\\"shader\\\":\\\"bun ../../scripts/shader.ts\\\",\\\"find\\\":\\\"bun ../../scripts/find.ts\\\",\\\"real-asset\\\":\\\"bun ../../scripts/real-asset.ts\\\",\\\"real-cast\\\":\\\"bun ../../scripts/real-cast.ts\\\",\\\"baku\\\":\\\"bun ../../scripts/baku.ts\\\",\\\"reference\\\":\\\"bun ../../scripts/review/reference.mjs\\\",\\\"openfilm\\\":\\\"bun ../../scripts/openfilm-use.mjs\\\",\\\"asset\\\":\\\"bun ../../scripts/asset.mjs\\\",\\\"gap\\\":\\\"bun ../../scripts/gap.ts\\\",\\\"beats\\\":\\\"bun ../../scripts/beats.ts\\\",\\\"tools:trees\\\":\\\"bun ../../scripts/tools/bake-trees.ts\\\",\\\"tools:map\\\":\\\"python ../../scripts/tools/bake-map.py\\\",\\\"tools:physics\\\":\\\"bun ../../scripts/tools/bake-physics.ts\\\",\\\"at\\\":\\\"bun ../../scripts/at.ts\\\",\\\"qc\\\":\\\"bun node_modules/live-studio/qc.mjs\\\",\\\"framecheck\\\":\\\"bun node_modules/live-studio/framecheck.mjs\\\",\\\"sweep\\\":\\\"bun node_modules/live-studio/sweep.mjs\\\",\\\"voice:gen\\\":\\\"bun ../../scripts/voice/gen.ts\\\",\\\"voice:playground\\\":\\\"bun ../../scripts/voice/playground.mjs\\\",\\\"voice:align\\\":\\\"bun ../../scripts/voice/align.ts\\\",\\\"voice:lips\\\":\\\"bun ../../scripts/voice/lips.ts\\\",\\\"voice:tighten\\\":\\\"python ../../scripts/voice/tighten.py\\\",\\\"voice:assemble\\\":\\\"bun ../../scripts/voice/assemble.ts\\\",\\\"voice:cues\\\":\\\"bun ../../scripts/voice/cues.ts\\\",\\\"media\\\":\\\"bun ../../scripts/media.mjs\\\",\\\"scenes\\\":\\\"python ../../scripts/review/scenes.py\\\",\\\"sheet\\\":\\\"python ../../scripts/review/sheet.py\\\",\\\"pace\\\":\\\"bun ../../scripts/review/pace.ts\\\",\\\"deliver\\\":\\\"python ../../scripts/review/deliver.py\\\",\\\"sfx:get\\\":\\\"python ../../scripts/sound/get_sfx.py\\\",\\\"sound:kit\\\":\\\"bun ../../scripts/sound-kit.ts\\\",\\\"mix\\\":\\\"python ../../scripts/sound/mix.py\\\",\\\"listen\\\":\\\"python ../../scripts/sound/listen.py\\\"\",\"⚠ references/ref_clip.mp4 has no study, so check can neither match its cuts nor count coverage: bun run reference study references/ref_clip.mp4\",\"⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json\",\"⚠ src/timeline/lights.json key \\\"field-sun\\\": flat frontal key (|deltaAz|=15°, elevation=48°, camera key at 0s) flattens subject depth — move key upstage 95°-125° via lights.upstage / computeUpstageRig\"]}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "ok-quiet": {
+    "command": "check --quiet",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "src/timeline/audio.json",
+      "✖ \"voice\": true with \"narration\": \"narration\", but sfx[] has no active unmuted \"narration\" clip: mix.py only plays narration via an sfx row named \"narration\" (run bun run voice:assemble, add { \"name\": \"narration\", \"at\": 0, \"gain\": 0, \"dialogue\": true } to sfx, or set \"voice\": false)",
+      "",
+      "every other file is as the studio expects (1 with problems above)",
+      "next: fix each ✖ as it says, then bun run check"
+    ],
+    "effects": []
+  },
+  "broken": {
+    "command": "check",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "src/timeline/cam.json",
+      "✖ not valid JSON: JSON Parse error: Expected '}' (at line 1 column 3)",
+      "",
+      "src/timeline/audio.json",
+      "✖ \"voice\": true with \"narration\": \"narration\", but sfx[] has no active unmuted \"narration\" clip: mix.py only plays narration via an sfx row named \"narration\" (run bun run voice:assemble, add { \"name\": \"narration\", \"at\": 0, \"gain\": 0, \"dialogue\": true } to sfx, or set \"voice\": false)",
+      "",
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ references/ref_clip.mp4 has no study, so check can neither match its cuts nor count coverage: bun run reference study references/ref_clip.mp4",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "",
+      "every other file is as the studio expects (2 with problems above)",
+      "next: fix each ✖ as it says, then bun run check"
+    ],
+    "effects": [
+      {
+        "path": "film/src/timeline/cam.json",
+        "change": "changed",
+        "content": [
+          "[{",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "broken-json": {
+    "command": "check --json",
+    "exit": 1,
+    "stdout": [
+      "{\"ok\":false,\"problems\":[{\"where\":\"src/timeline/cam.json\",\"issue\":\"✖ not valid JSON: JSON Parse error: Expected '}' (at line 1 column 3)\"},{\"where\":\"src/timeline/audio.json\",\"issue\":\"✖ \\\"voice\\\": true with \\\"narration\\\": \\\"narration\\\", but sfx[] has no active unmuted \\\"narration\\\" clip: mix.py only plays narration via an sfx row named \\\"narration\\\" (run bun run voice:assemble, add { \\\"name\\\": \\\"narration\\\", \\\"at\\\": 0, \\\"gain\\\": 0, \\\"dialogue\\\": true } to sfx, or set \\\"voice\\\": false)\"}],\"warnings\":[\"⚠ package.json lacks scripts the template film has (bun run says only \\\"Script not found\\\"): add to its \\\"scripts\\\" \\\"assets:semantic\\\":\\\"bun ../../scripts/asset-search.ts\\\",\\\"film\\\":\\\"bun ../../packages/live-studio/film.mjs\\\",\\\"history\\\":\\\"bun node_modules/live-studio/history.mjs\\\",\\\"collab\\\":\\\"bun node_modules/live-studio/collab.mjs\\\",\\\"help\\\":\\\"bun node_modules/live-studio/help.mjs\\\",\\\"skills\\\":\\\"bun ../../packages/live-studio/skills.mjs\\\",\\\"shader\\\":\\\"bun ../../scripts/shader.ts\\\",\\\"find\\\":\\\"bun ../../scripts/find.ts\\\",\\\"real-asset\\\":\\\"bun ../../scripts/real-asset.ts\\\",\\\"real-cast\\\":\\\"bun ../../scripts/real-cast.ts\\\",\\\"baku\\\":\\\"bun ../../scripts/baku.ts\\\",\\\"reference\\\":\\\"bun ../../scripts/review/reference.mjs\\\",\\\"openfilm\\\":\\\"bun ../../scripts/openfilm-use.mjs\\\",\\\"asset\\\":\\\"bun ../../scripts/asset.mjs\\\",\\\"gap\\\":\\\"bun ../../scripts/gap.ts\\\",\\\"beats\\\":\\\"bun ../../scripts/beats.ts\\\",\\\"tools:trees\\\":\\\"bun ../../scripts/tools/bake-trees.ts\\\",\\\"tools:map\\\":\\\"python ../../scripts/tools/bake-map.py\\\",\\\"tools:physics\\\":\\\"bun ../../scripts/tools/bake-physics.ts\\\",\\\"at\\\":\\\"bun ../../scripts/at.ts\\\",\\\"qc\\\":\\\"bun node_modules/live-studio/qc.mjs\\\",\\\"framecheck\\\":\\\"bun node_modules/live-studio/framecheck.mjs\\\",\\\"sweep\\\":\\\"bun node_modules/live-studio/sweep.mjs\\\",\\\"voice:gen\\\":\\\"bun ../../scripts/voice/gen.ts\\\",\\\"voice:playground\\\":\\\"bun ../../scripts/voice/playground.mjs\\\",\\\"voice:align\\\":\\\"bun ../../scripts/voice/align.ts\\\",\\\"voice:lips\\\":\\\"bun ../../scripts/voice/lips.ts\\\",\\\"voice:tighten\\\":\\\"python ../../scripts/voice/tighten.py\\\",\\\"voice:assemble\\\":\\\"bun ../../scripts/voice/assemble.ts\\\",\\\"voice:cues\\\":\\\"bun ../../scripts/voice/cues.ts\\\",\\\"media\\\":\\\"bun ../../scripts/media.mjs\\\",\\\"scenes\\\":\\\"python ../../scripts/review/scenes.py\\\",\\\"sheet\\\":\\\"python ../../scripts/review/sheet.py\\\",\\\"pace\\\":\\\"bun ../../scripts/review/pace.ts\\\",\\\"deliver\\\":\\\"python ../../scripts/review/deliver.py\\\",\\\"sfx:get\\\":\\\"python ../../scripts/sound/get_sfx.py\\\",\\\"sound:kit\\\":\\\"bun ../../scripts/sound-kit.ts\\\",\\\"mix\\\":\\\"python ../../scripts/sound/mix.py\\\",\\\"listen\\\":\\\"python ../../scripts/sound/listen.py\\\"\",\"⚠ references/ref_clip.mp4 has no study, so check can neither match its cuts nor count coverage: bun run reference study references/ref_clip.mp4\",\"⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json\"]}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "shape": {
+    "command": "check",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "src/timeline/cam.json",
+      "✖ seconds as a number, like 50 for 0:50; got the text \"zero\"",
+      "  → at [0].t",
+      "✖ a point [x, y, z], or the film's anchor like {\"eye\": [x, y, z]}",
+      "  → at [0].p",
+      "  a working src/timeline/cam.json to compare with: ../../templates/real-film/src/timeline/cam.json",
+      "",
+      "src/timeline/audio.json",
+      "✖ \"voice\": true with \"narration\": \"narration\", but sfx[] has no active unmuted \"narration\" clip: mix.py only plays narration via an sfx row named \"narration\" (run bun run voice:assemble, add { \"name\": \"narration\", \"at\": 0, \"gain\": 0, \"dialogue\": true } to sfx, or set \"voice\": false)",
+      "",
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ references/ref_clip.mp4 has no study, so check can neither match its cuts nor count coverage: bun run reference study references/ref_clip.mp4",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "",
+      "every other file is as the studio expects (2 with problems above)",
+      "next: fix each ✖ as it says, then bun run check"
+    ],
+    "effects": [
+      {
+        "path": "film/src/timeline/cam.json",
+        "change": "changed",
+        "content": [
+          "[{\"t\":\"zero\",\"p\":[1,2],\"l\":[0,0,0]}]",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "sound-name": {
+    "command": "check",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "src/timeline/cam.json",
+      "✖ Too small: expected array to have >=1 items",
+      "  a working src/timeline/cam.json to compare with: ../../templates/real-film/src/timeline/cam.json",
+      "",
+      "src/timeline/audio.json",
+      "✖ \"tikc\" (sfx[0]) is no sound the studio has: did you mean \"tick\"? (bun run find tikc)",
+      "  1 name. A sound lives in sound/sfx/ (the film's own: bun run sfx:get fetches the CC0 ones it pins) or the vault; pick another: bun run find <words>",
+      "  replace a name: its \"name\" in src/timeline/audio.json (the row named above) with an id bun run find prints, or swap the clip in the studio's Sound panel",
+      "✖ \"voice\": true with \"narration\": \"narration\", but sfx[] has no active unmuted \"narration\" clip: mix.py only plays narration via an sfx row named \"narration\" (run bun run voice:assemble, add { \"name\": \"narration\", \"at\": 0, \"gain\": 0, \"dialogue\": true } to sfx, or set \"voice\": false)",
+      "",
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ references/ref_clip.mp4 has no study, so check can neither match its cuts nor count coverage: bun run reference study references/ref_clip.mp4",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "",
+      "every other file is as the studio expects (2 with problems above)",
+      "next: fix each ✖ as it says, then bun run check"
+    ],
+    "effects": [
+      {
+        "path": "film/src/timeline/audio.json",
+        "change": "changed",
+        "content": [
+          "{\"narration\":\"narration\",\"voice\":true,\"beds\":[],\"sfx\":[{\"name\":\"tikc\",\"at\":1,\"gain\":0}]}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/src/timeline/cam.json",
+        "change": "changed",
+        "content": [
+          "[]",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "missing": {
+    "command": "check",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "src/timeline/cam.json",
+      "✖ Too small: expected array to have >=1 items",
+      "  a working src/timeline/cam.json to compare with: ../../templates/real-film/src/timeline/cam.json",
+      "",
+      "src/timeline/shots.json",
+      "✖ missing: src/edit.ts imports it, so the film does not build. Deleted or moved? Restore via bun run film recover list / bun run history, or write it anew",
+      "  a working src/timeline/shots.json to compare with: ../../templates/real-film/src/timeline/shots.json",
+      "",
+      "src/timeline/audio.json",
+      "✖ \"tikc\" (sfx[0]) is no sound the studio has: did you mean \"tick\"? (bun run find tikc)",
+      "  1 name. A sound lives in sound/sfx/ (the film's own: bun run sfx:get fetches the CC0 ones it pins) or the vault; pick another: bun run find <words>",
+      "  replace a name: its \"name\" in src/timeline/audio.json (the row named above) with an id bun run find prints, or swap the clip in the studio's Sound panel",
+      "✖ \"voice\": true with \"narration\": \"narration\", but sfx[] has no active unmuted \"narration\" clip: mix.py only plays narration via an sfx row named \"narration\" (run bun run voice:assemble, add { \"name\": \"narration\", \"at\": 0, \"gain\": 0, \"dialogue\": true } to sfx, or set \"voice\": false)",
+      "",
+      "⚠ package.json lacks scripts the template film has (bun run says only \"Script not found\"): add to its \"scripts\" \"assets:semantic\":\"bun ../../scripts/asset-search.ts\",\"film\":\"bun ../../packages/live-studio/film.mjs\",\"history\":\"bun node_modules/live-studio/history.mjs\",\"collab\":\"bun node_modules/live-studio/collab.mjs\",\"help\":\"bun node_modules/live-studio/help.mjs\",\"skills\":\"bun ../../packages/live-studio/skills.mjs\",\"shader\":\"bun ../../scripts/shader.ts\",\"find\":\"bun ../../scripts/find.ts\",\"real-asset\":\"bun ../../scripts/real-asset.ts\",\"real-cast\":\"bun ../../scripts/real-cast.ts\",\"baku\":\"bun ../../scripts/baku.ts\",\"reference\":\"bun ../../scripts/review/reference.mjs\",\"openfilm\":\"bun ../../scripts/openfilm-use.mjs\",\"asset\":\"bun ../../scripts/asset.mjs\",\"gap\":\"bun ../../scripts/gap.ts\",\"beats\":\"bun ../../scripts/beats.ts\",\"tools:trees\":\"bun ../../scripts/tools/bake-trees.ts\",\"tools:map\":\"python ../../scripts/tools/bake-map.py\",\"tools:physics\":\"bun ../../scripts/tools/bake-physics.ts\",\"at\":\"bun ../../scripts/at.ts\",\"qc\":\"bun node_modules/live-studio/qc.mjs\",\"framecheck\":\"bun node_modules/live-studio/framecheck.mjs\",\"sweep\":\"bun node_modules/live-studio/sweep.mjs\",\"voice:gen\":\"bun ../../scripts/voice/gen.ts\",\"voice:playground\":\"bun ../../scripts/voice/playground.mjs\",\"voice:align\":\"bun ../../scripts/voice/align.ts\",\"voice:lips\":\"bun ../../scripts/voice/lips.ts\",\"voice:tighten\":\"python ../../scripts/voice/tighten.py\",\"voice:assemble\":\"bun ../../scripts/voice/assemble.ts\",\"voice:cues\":\"bun ../../scripts/voice/cues.ts\",\"media\":\"bun ../../scripts/media.mjs\",\"scenes\":\"python ../../scripts/review/scenes.py\",\"sheet\":\"python ../../scripts/review/sheet.py\",\"pace\":\"bun ../../scripts/review/pace.ts\",\"deliver\":\"python ../../scripts/review/deliver.py\",\"sfx:get\":\"python ../../scripts/sound/get_sfx.py\",\"sound:kit\":\"bun ../../scripts/sound-kit.ts\",\"mix\":\"python ../../scripts/sound/mix.py\",\"listen\":\"python ../../scripts/sound/listen.py\"",
+      "⚠ references/ref_clip.mp4 has no study, so check can neither match its cuts nor count coverage: bun run reference study references/ref_clip.mp4",
+      "⚠ src/timeline/lights.json: timeline has 1 light key, but scene code never reads EDIT.lights, lightsAt, applyLightingRig, or lookdev.updateLighting (breaks Studio LightPanel); wire lighting via src/lookdev.ts or remove src/timeline/lights.json",
+      "",
+      "every other file is as the studio expects (3 with problems above)",
+      "next: fix each ✖ as it says, then bun run check"
+    ],
+    "effects": [
+      {
+        "path": "film/src/timeline/shots.json",
+        "change": "removed"
+      }
+    ]
+  }
+}

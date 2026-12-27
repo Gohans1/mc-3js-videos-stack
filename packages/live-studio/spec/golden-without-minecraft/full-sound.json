@@ -1,0 +1,1247 @@
+{
+  "peaks": {
+    "request": "GET /api/sfx/tick/peaks",
+    "status": 200,
+    "headers": {
+      "etag": "\"dbcrMXyGYQhhJ9FlvYwFaA\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "77"
+    },
+    "framing": "length",
+    "body": {
+      "step": 0.02,
+      "peaks": [
+        0.124969,
+        0.124969,
+        0.124969,
+        0.124969,
+        0.124969,
+        0.124969
+      ]
+    }
+  },
+  "peaks-none": {
+    "request": "GET /api/sfx/nope/peaks",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "peaks-batch": {
+    "request": "POST /api/sfx/peaks",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "319"
+    },
+    "framing": "length",
+    "body": {
+      "peaks": {
+        "nope": null,
+        "tick": {
+          "step": 0.02,
+          "peaks": [
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969
+          ]
+        },
+        "thud": {
+          "step": 0.02,
+          "peaks": [
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969,
+            0.124969
+          ]
+        }
+      }
+    },
+    "effects": [
+      {
+        "path": "film/.studio/peaks-cache.json",
+        "change": "changed",
+        "content": [
+          "{\"version\":1,\"entries\":{\"tick\":{\"file\":\"sound\\\\sfx\\\\tick.wav\",\"size\":5370,\"mtimeMs\":1764547200000,\"step\":0.02,\"peaks\":[0.124969,0.124969,0.124969,0.124969,0.124969,0.124969]},\"thud\":{\"file\":\"sound\\\\sfx\\\\thud.wav\",\"size\":17718,\"mtimeMs\":1764547200000,\"step\":0.02,\"peaks\":[0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969,0.124969]}}}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "peaks-batch-bad": {
+    "request": "POST /api/sfx/peaks",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "65"
+    },
+    "framing": "length",
+    "body": {
+      "error": "names: Invalid input: expected array, received string"
+    },
+    "effects": []
+  },
+  "wav": {
+    "request": "GET /api/sfx/tick.wav",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/wav",
+      "accept-ranges": "bytes",
+      "etag": "\"5370-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 5370,
+      "sha256": "45f19f79ff4080b30b150ac05bf7a947"
+    }
+  },
+  "wav-none": {
+    "request": "GET /api/sfx/nope.wav",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "wav-slice": {
+    "request": "GET /api/sfx/hum.wav?start=0.2&dur=0.1",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/wav",
+      "etag": "\"44178-1764547200000-4410-6616\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-audio-slice-start": "0.2",
+      "x-audio-full-duration": "1",
+      "date": "<http-date>",
+      "content-length": "4456"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 4456,
+      "sha256": "1ee5e6ffaee0f370d0538a9b2e9435b3"
+    }
+  },
+  "wav-slice-bad": {
+    "request": "GET /api/sfx/hum.wav?start=9&dur=-1",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/wav",
+      "accept-ranges": "bytes",
+      "etag": "\"44178-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 44178,
+      "sha256": "ddb375848c5504de1dd8fe9ecd20fc9f"
+    }
+  },
+  "wav-range": {
+    "request": "GET /api/sfx/hum.wav",
+    "status": 206,
+    "headers": {
+      "content-type": "audio/wav",
+      "accept-ranges": "bytes",
+      "etag": "\"44178-1764547200000\"",
+      "cache-control": "no-cache",
+      "content-range": "bytes 0-43/44178",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "44"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 44,
+      "sha256": "68df0859e5fa9da2e286025d4b227970"
+    }
+  },
+  "ogg": {
+    "request": "GET /api/sfx/tick.ogg",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/wav",
+      "accept-ranges": "bytes",
+      "etag": "\"5370-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 5370,
+      "sha256": "45f19f79ff4080b30b150ac05bf7a947"
+    }
+  },
+  "webm": {
+    "request": "GET /api/sfx/tick.webm",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/webm",
+      "accept-ranges": "bytes",
+      "etag": "\"2856-<now-ms>\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 2856,
+      "sha256": "<token 1>"
+    }
+  },
+  "vault": {
+    "request": "GET /api/sfx/vault-tick.wav",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/wav",
+      "accept-ranges": "bytes",
+      "etag": "\"5370-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 5370,
+      "sha256": "45f19f79ff4080b30b150ac05bf7a947"
+    }
+  },
+  "ir": {
+    "request": "GET /api/sound/ir?path=sound/sfx/hum.wav",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/wav",
+      "accept-ranges": "bytes",
+      "etag": "\"44178-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 44178,
+      "sha256": "ddb375848c5504de1dd8fe9ecd20fc9f"
+    }
+  },
+  "ir-name": {
+    "request": "GET /api/sound/ir?path=tick",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/wav",
+      "accept-ranges": "bytes",
+      "etag": "\"5370-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 5370,
+      "sha256": "45f19f79ff4080b30b150ac05bf7a947"
+    }
+  },
+  "ir-none": {
+    "request": "GET /api/sound/ir",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "27"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Invalid IR path"
+    }
+  },
+  "ir-up": {
+    "request": "GET /api/sound/ir?path=../package.json",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "27"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Invalid IR path"
+    }
+  },
+  "ir-kind": {
+    "request": "GET /api/sound/ir?path=package.json",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "ir-missing": {
+    "request": "GET /api/sound/ir?path=sound/none.wav",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "measure": {
+    "request": "POST /api/sound/measure",
+    "status": 422,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "56"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Loudness needs at least 0.4 seconds of audio"
+    },
+    "effects": [
+      {
+        "path": "film/renders/mix_cache/lengths",
+        "change": "created",
+        "content": {
+          "bytes": 74,
+          "sha256": "274b034c1b555dcb238dde681bf37053"
+        }
+      }
+    ]
+  },
+  "measure-none": {
+    "request": "POST /api/sound/measure",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "42"
+    },
+    "framing": "length",
+    "body": {
+      "error": "This sound file is unavailable"
+    },
+    "effects": []
+  },
+  "measure-bad": {
+    "request": "POST /api/sound/measure",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "285"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"beds\",\n      \"sfx\"\n    ],\n    \"path\": [\n      \"list\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"beds\\\"|\\\"sfx\\\"\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "process": {
+    "request": "POST /api/sound/process",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "635"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"duration\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"boolean\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"loop\"\n    ],\n    \"message\": \"Invalid input: expected boolean, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "process-none": {
+    "request": "POST /api/sound/process",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "635"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"duration\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"boolean\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"loop\"\n    ],\n    \"message\": \"Invalid input: expected boolean, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "process-small": {
+    "request": "POST /api/sound/process?small=1",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "635"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"duration\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"boolean\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"loop\"\n    ],\n    \"message\": \"Invalid input: expected boolean, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "process-16": {
+    "request": "POST /api/sound/process?bits=16",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "635"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"duration\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"boolean\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"loop\"\n    ],\n    \"message\": \"Invalid input: expected boolean, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "beats": {
+    "request": "POST /api/sound/beats",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "635"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"start\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"number\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"duration\"\n    ],\n    \"message\": \"Invalid input: expected number, received undefined\"\n  },\n  {\n    \"expected\": \"boolean\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"loop\"\n    ],\n    \"message\": \"Invalid input: expected boolean, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "mix": {
+    "request": "GET /api/mix.wav",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/wav",
+      "accept-ranges": "bytes",
+      "cache-control": "no-store",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 192078,
+      "sha256": "7f3af8c92d8e50b458f441447702cc0c"
+    }
+  },
+  "mix-small": {
+    "request": "GET /api/mix_small.webm",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/webm",
+      "accept-ranges": "bytes",
+      "etag": "\"42209-<now-ms>\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 42209,
+      "sha256": "<token 2>"
+    }
+  },
+  "video": {
+    "request": "GET /api/video.mp4",
+    "status": 200,
+    "headers": {
+      "content-disposition": "attachment; filename=\"spec-film-540p.mp4\"",
+      "content-type": "video/mp4",
+      "accept-ranges": "bytes",
+      "etag": "\"77905-<now-ms>\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 77905,
+      "sha256": "4d0d8bd4cec09b43d082e81547c0ec6f"
+    }
+  },
+  "voice-take": {
+    "request": "GET /api/voice/audio/takes/01.wav",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/wav",
+      "accept-ranges": "bytes",
+      "etag": "\"32078-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 32078,
+      "sha256": "cb6a7ad6ac702dd627c34b8626af5157"
+    }
+  },
+  "voice-try": {
+    "request": "GET /api/voice/audio/try/01_1.wav",
+    "status": 200,
+    "headers": {
+      "content-type": "audio/wav",
+      "accept-ranges": "bytes",
+      "etag": "\"35278-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 35278,
+      "sha256": "f41cff0a88a093990d6d318ee1d605ea"
+    }
+  },
+  "voice-other": {
+    "request": "GET /api/voice/audio/other/01.wav",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "voice-none": {
+    "request": "GET /api/voice/audio/takes/99.wav",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "use-try": {
+    "request": "POST /api/voice/use-try",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "579"
+    },
+    "framing": "length",
+    "body": {
+      "narration": true,
+      "takes": [
+        {
+          "id": "01",
+          "text": "The barrel sits in the sun.",
+          "t": 0.2,
+          "voice": "spec-voice",
+          "file": "01.wav",
+          "seconds": 0.9,
+          "words": 0,
+          "aligned": false,
+          "tries": [
+            "01_1.wav",
+            "01_2.wav",
+            "01_orig.wav"
+          ]
+        },
+        {
+          "id": "02",
+          "text": "Then it falls over.",
+          "t": 2,
+          "file": "02.wav",
+          "seconds": 1,
+          "words": 0,
+          "aligned": false,
+          "tries": []
+        }
+      ],
+      "swapped": {
+        "takeId": "01",
+        "prevStart": 0.2,
+        "prevEnd": 1,
+        "prevSpokenStart": 0.2,
+        "prevSpokenEnd": 0.8,
+        "nextStart": 0.2,
+        "nextEnd": 1.1
+      },
+      "swappedSpans": [
+        {
+          "takeId": "01",
+          "prevStart": 0.2,
+          "prevEnd": 1,
+          "prevSpokenStart": 0.2,
+          "prevSpokenEnd": 0.8,
+          "nextStart": 0.2,
+          "nextEnd": 1.1
+        }
+      ]
+    },
+    "effects": [
+      {
+        "path": "film/assets/public/agent/full_voice.wav",
+        "change": "changed",
+        "content": {
+          "bytes": 576078,
+          "sha256": "31c63f94350ec82a13e9ae950331b31a"
+        }
+      },
+      {
+        "path": "film/renders/live/mix_dry.live",
+        "change": "changed",
+        "content": []
+      },
+      {
+        "path": "film/renders/live/mix_dry.wav",
+        "change": "changed",
+        "content": {
+          "bytes": 192078,
+          "sha256": "7f3af8c92d8e50b458f441447702cc0c"
+        }
+      },
+      {
+        "path": "film/renders/live/voice_map.json",
+        "change": "created",
+        "content": [
+          "{\"step\":0.04,\"peaks\":[0,0,0,0,0,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0.125,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],\"lines\":[],\"placements\":[{\"id\":\"01\",\"start\":0.2,\"spokenEnd\":1.1,\"naturalEnd\":1.1},{\"id\":\"02\",\"start\":2,\"spokenEnd\":3,\"naturalEnd\":3}]}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/src/edit.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"end\": 6,",
+          " \"voice\": {",
+          "  \"edits\": {},",
+          "  \"warp\": [],",
+          "  \"lines\": [",
+          "   [",
+          "    0.2,",
+          "    1.1",
+          "   ],",
+          "   [",
+          "    2,",
+          "    3",
+          "   ]",
+          "  ]",
+          " },",
+          " \"takes\": [",
+          "  {",
+          "   \"id\": \"01\",",
+          "   \"text\": \"The barrel sits in the sun.\",",
+          "   \"t\": 0.2,",
+          "   \"voice\": \"spec-voice\"",
+          "  },",
+          "  {",
+          "   \"id\": \"02\",",
+          "   \"text\": \"Then it falls over.\",",
+          "   \"t\": 2",
+          "  }",
+          " ],",
+          " \"beats\": {}",
+          "}"
+        ]
+      },
+      {
+        "path": "film/voice/takes/01.wav",
+        "change": "changed",
+        "content": {
+          "bytes": 28878,
+          "sha256": "f9d74aa357668796238f74ab710e1d70"
+        }
+      },
+      {
+        "path": "film/voice/takes/01.wav.words.json",
+        "change": "removed"
+      },
+      {
+        "path": "film/voice/try/01_orig.wav",
+        "change": "created",
+        "content": {
+          "bytes": 32078,
+          "sha256": "cb6a7ad6ac702dd627c34b8626af5157"
+        }
+      },
+      {
+        "path": "film/voice/try/01_orig.wav.words.json",
+        "change": "created",
+        "content": [
+          "{\"words\":[{\"w\":\"The\",\"s\":0,\"e\":0.2},{\"w\":\"barrel\",\"s\":0.2,\"e\":0.6}],\"dur\":1}"
+        ]
+      }
+    ]
+  },
+  "use-try-none": {
+    "request": "POST /api/voice/use-try",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "41"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Try audio file is unavailable"
+    },
+    "effects": []
+  },
+  "use-try-bad": {
+    "request": "POST /api/voice/use-try",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "335"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"origin\": \"string\",\n    \"code\": \"invalid_format\",\n    \"format\": \"regex\",\n    \"pattern\": \"/^[A-Za-z0-9_-]{1,80}$/\",\n    \"path\": [\n      \"takeId\"\n    ],\n    \"message\": \"Invalid string: must match pattern /^[A-Za-z0-9_-]{1,80}$/\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "voice-after": {
+    "request": "GET /api/voice",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"7a96c9b452b1959\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "320"
+    },
+    "framing": "length",
+    "body": {
+      "narration": true,
+      "takes": [
+        {
+          "id": "01",
+          "text": "The barrel sits in the sun.",
+          "t": 0.2,
+          "voice": "spec-voice",
+          "file": "01.wav",
+          "seconds": 0.9,
+          "words": 0,
+          "aligned": false,
+          "tries": [
+            "01_1.wav",
+            "01_2.wav",
+            "01_orig.wav"
+          ]
+        },
+        {
+          "id": "02",
+          "text": "Then it falls over.",
+          "t": 2,
+          "file": "02.wav",
+          "seconds": 1,
+          "words": 0,
+          "aligned": false,
+          "tries": []
+        }
+      ]
+    }
+  },
+  "import": {
+    "request": "POST /api/audio-assets/import",
+    "status": 201,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "194"
+    },
+    "framing": "length",
+    "body": {
+      "item": {
+        "name": "import-sfx-My-Hit-3da35fc6531ea725a08955a7",
+        "seconds": 0.4,
+        "title": "My Hit",
+        "kind": "sfx",
+        "category": "imported",
+        "source": "film",
+        "audioAssetKind": "sfx",
+        "importedAt": "<now-ms>"
+      }
+    },
+    "effects": [
+      {
+        "path": "film/sound/sfx/sfx/imported/import-sfx-My-Hit-3da35fc6531ea725a08955a7/.asset.json",
+        "change": "created",
+        "content": [
+          "{\"title\":\"My Hit\",\"filename\":\"My Hit.wav\",\"importedAt\":<now-ms>}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/sound/sfx/sfx/imported/import-sfx-My-Hit-3da35fc6531ea725a08955a7/.original.wav",
+        "change": "created",
+        "content": {
+          "bytes": 17718,
+          "sha256": "3da35fc6531ea725a08955a7c55b3497"
+        }
+      },
+      {
+        "path": "film/sound/sfx/sfx/imported/import-sfx-My-Hit-3da35fc6531ea725a08955a7/import-sfx-My-Hit-3da35fc6531ea725a08955a7.wav",
+        "change": "created",
+        "content": {
+          "bytes": 35372,
+          "sha256": "6a7a56dd93ef313ca9bdcd1ee672c121"
+        }
+      }
+    ]
+  },
+  "import-again": {
+    "request": "POST /api/audio-assets/import",
+    "status": 201,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "194"
+    },
+    "framing": "length",
+    "body": {
+      "item": {
+        "name": "import-sfx-My-Hit-3da35fc6531ea725a08955a7",
+        "seconds": 0.4,
+        "title": "My Hit",
+        "kind": "sfx",
+        "category": "imported",
+        "source": "film",
+        "audioAssetKind": "sfx",
+        "importedAt": "<now-ms>"
+      }
+    },
+    "effects": []
+  },
+  "import-no-kind": {
+    "request": "POST /api/audio-assets/import",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "51"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Choose an audio file and its track type"
+    },
+    "effects": []
+  },
+  "import-not-audio": {
+    "request": "POST /api/audio-assets/import",
+    "status": 422,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "65"
+    },
+    "framing": "length",
+    "body": {
+      "error": "This file has no readable audio in a supported format"
+    },
+    "effects": []
+  },
+  "import-not-form": {
+    "request": "POST /api/audio-assets/import",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "58"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Upload an audio file using multipart form data"
+    },
+    "effects": []
+  },
+  "assets": {
+    "request": "GET /api/audio-assets",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "199"
+    },
+    "framing": "length",
+    "body": {
+      "library": [
+        {
+          "name": "import-sfx-My-Hit-3da35fc6531ea725a08955a7",
+          "seconds": 0.4,
+          "title": "My Hit",
+          "kind": "sfx",
+          "category": "imported",
+          "source": "film",
+          "audioAssetKind": "sfx",
+          "importedAt": "<now-ms>"
+        }
+      ]
+    }
+  },
+  "asset-use": {
+    "request": "POST /api/audio-assets/use",
+    "status": 201,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "199"
+    },
+    "framing": "length",
+    "body": {
+      "item": {
+        "name": "import-voice-Line-one-f9d74aa357668796238f74ab",
+        "seconds": 0.9,
+        "title": "Line one",
+        "kind": "sfx",
+        "category": "voice",
+        "source": "film",
+        "audioAssetKind": "voice",
+        "importedAt": "<now-ms>"
+      }
+    },
+    "effects": [
+      {
+        "path": "film/sound/sfx/voice/imported/import-voice-Line-one-f9d74aa357668796238f74ab/.asset.json",
+        "change": "created",
+        "content": [
+          "{\"title\":\"Line one\",\"filename\":\"01.wav\",\"importedAt\":<now-ms>}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/sound/sfx/voice/imported/import-voice-Line-one-f9d74aa357668796238f74ab/.original.wav",
+        "change": "created",
+        "content": {
+          "bytes": 28878,
+          "sha256": "f9d74aa357668796238f74ab710e1d70"
+        }
+      },
+      {
+        "path": "film/sound/sfx/voice/imported/import-voice-Line-one-f9d74aa357668796238f74ab/import-voice-Line-one-f9d74aa357668796238f74ab.wav",
+        "change": "created",
+        "content": {
+          "bytes": 57692,
+          "sha256": "ce060757cb9e6ab6274ba4e70dd55eda"
+        }
+      }
+    ]
+  },
+  "asset-use-none": {
+    "request": "POST /api/audio-assets/use",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "42"
+    },
+    "framing": "length",
+    "body": {
+      "error": "The voice audio is unavailable"
+    },
+    "effects": []
+  },
+  "promote": {
+    "request": "POST /api/audio-assets/promote-global",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "265"
+    },
+    "framing": "length",
+    "body": {
+      "ok": true,
+      "item": {
+        "name": "import-sfx-My-Hit-3da35fc6531ea725a08955a7",
+        "seconds": 0.4,
+        "title": "My Hit",
+        "kind": "sfx",
+        "origin": "real",
+        "category": "imported",
+        "source": "film",
+        "audioAssetKind": "sfx",
+        "importedAt": "<now-ms>"
+      },
+      "alreadyGlobal": false,
+      "fromFilm": "spec-film"
+    },
+    "effects": [
+      {
+        "path": "vault/sound/SOURCES.json",
+        "change": "created",
+        "content": [
+          "{",
+          "  \"import-sfx-My-Hit-3da35fc6531ea725a08955a7\": {",
+          "    \"title\": \"My Hit\",",
+          "    \"source\": \"imported\",",
+          "    \"kind\": \"sfx\",",
+          "    \"category\": \"imported\",",
+          "    \"origin\": \"real\",",
+          "    \"seconds\": 0.4",
+          "  }",
+          "}"
+        ]
+      },
+      {
+        "path": "vault/sound/sfx/imported/import-sfx-My-Hit-3da35fc6531ea725a08955a7.wav",
+        "change": "created",
+        "content": {
+          "bytes": 35372,
+          "sha256": "6a7a56dd93ef313ca9bdcd1ee672c121"
+        }
+      }
+    ]
+  },
+  "promote-none": {
+    "request": "POST /api/audio-assets/promote-global",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "90"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Could not find this sound file in this film or any sibling film folder on disk"
+    },
+    "effects": []
+  },
+  "reveal-lan": {
+    "request": "POST /api/audio-assets/reveal",
+    "status": 403,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "57"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Open folders from the Studio on this computer"
+    },
+    "effects": []
+  },
+  "reveal-unknown": {
+    "request": "POST /api/audio-assets/reveal",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "32"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Unknown asset folder"
+    },
+    "effects": []
+  },
+  "(stop)": 0
+}

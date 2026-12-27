@@ -1,0 +1,98 @@
+answer   none                                 full-wire         clean pass
+answer   one header missing                   full-wire         noticed
+           /page/headers/x-content-type-options: missing, expected "nosniff"
+           /host-localhost/headers/x-content-type-options: missing, expected "nosniff"
+answer   one header's value                   full-wire         noticed
+           /host-localhost/headers/cache-control: "no-cache", expected "no-store"
+           /host-v6/headers/cache-control: "no-cache", expected "no-store"
+answer   one header more                      full-wire         noticed
+           /page/headers/x-powered-by: unexpected "blood"
+           /host-evil/headers/x-powered-by: unexpected "blood"
+answer   header order                         full-wire         noticed
+           /page/headers: the keys come in another order
+answer   status 404 to 200                    full-wire         noticed
+           /uri-up/status: 200, expected 404
+           /uri-up-escaped/status: 200, expected 404
+answer   an error message                     full-wire         noticed
+           /method-put/body/0: "404 Not Foun!", expected "404 Not Found"
+           /method-options/body/0: "404 Not Foun!", expected "404 Not Found"
+answer   a field renamed                      full-wire         noticed
+           /origin-evil/headers/content-length: "329", expected "328"
+           /origin-evil/body/ratio: missing, expected "16:9"
+answer   null instead of absent               full-wire         noticed
+           /origin-evil/headers/content-length: "341", expected "328"
+           /origin-evil/body/extra: unexpected null
+answer   keys in another order                full-wire         noticed
+           /origin-evil/body: the keys come in another order
+           /method-head/status: missing, expected 200
+answer   JSON spacing                         full-wire         noticed
+           /host-evil/status: missing, expected 403
+           /host-evil/headers: missing, expected {"date":"<http-date>","content-length":"0"}
+answer   two rows swapped                     full-wire         noticed
+           /contract-304/body/0: "Adjust by hand", expected "Create freely"
+           /contract-304/body/1: "Create freely", expected "Adjust by hand"
+answer   one byte of a file                   full-wire         noticed
+           /card-304/headers/content-length: unexpected "0"
+           /range-open/body/sha256: "6e496755fce9cd20c931fee8abe8a534", expected "d0d48e78cd86f6a2c6a26347a93e3b43"
+answer   a number off by a hair               full-wire         WRONG (exit 0)
+answer   none                                 full-state        clean pass
+answer   a number as text                     full-state        noticed
+           /voice/headers/content-length: "305", expected "303"
+           /voice/body/takes/0/t: "0.2", expected 0.2
+answer   a time from the fixture              full-state        WRONG (exit 0)
+answer   none                                 full-events       clean pass
+answer   an event's name                      full-events       noticed
+           /cam-file/heard/events/1/event: "cAm", expected "cam"
+           /cam-file/heard/failed: unexpected "no `cam` event within 8000 ms"
+answer   a word in an event                   full-events       noticed
+           /activity-post/heard/events/0/data/say: "Working on the Lights", expected "Working on the lights"
+answer   none                                 full-mc-sound     WRONG (exit 1)
+           /kit/headers/etag: "\"ff796d5e1b3bb0e7\"", expected "\"c1d14804b1f2d567\""
+answer   the Minecraft sounds missing         full-mc-sound     noticed
+           /library/headers/content-length: "468", expected "1624"
+           /library/body/library: 6 items, expected 10
+answer   a mod pack's sound as the game's     full-mc-sound     noticed
+           /library/headers/content-length: "1622", expected "1624"
+           /library/body/library/2/source: "minecraft", expected "alexs-caves"
+answer   a Minecraft sound not suggested      full-mc-sound     noticed
+           /kit/headers/etag: "\"584bf8fc4087a7a9\"", expected "\"c1d14804b1f2d567\""
+           /similar/headers/content-length: "447", expected "446"
+answer   one byte of a Minecraft sound        full-mc-sound     noticed
+           /kit/headers/etag: "\"ac8a664104601bb\"", expected "\"c1d14804b1f2d567\""
+answer   none                                 ui-full-mc-sound  WRONG (exit 1)
+           /open/shows: missing, expected ["RootWebArea \"spec-film · Studio\" focused=true @ 0,0 1920x1080","  Canvas \"\" @ 485,6 1010x568","  text \"00:00.000\" @ 1421,19 127x28","  status \"\" live=polite
+           /open/storage: missing, expected {"easeTemplates":"[]","noteInk":"[]","volume":"1"}
+answer   Include Minecraft missing            ui-full-mc-sound  noticed
+           /open/shows: missing, expected ["RootWebArea \"spec-film · Studio\" focused=true @ 0,0 1920x1080","  Canvas \"\" @ 485,6 1010x568","  text \"00:00.000\" @ 1421,19 127x28","  status \"\" live=polite
+           /open/storage: missing, expected {"easeTemplates":"[]","noteInk":"[]","volume":"1"}
+answer   none                                 ui-lite-desktop   WRONG (exit 1)
+           /open/shows: missing, expected ["RootWebArea \"spec-film · Studio Lite\" focused=true @ 0,0 1920x1080","  complementary \"Feedback panel\" @ 0,0 368x1080","    region \"Notes\" @ 0,0 367x1034","   
+           /open/storage: missing, expected {}
+answer   a button's name                      ui-lite-desktop   noticed
+           /open/shows: missing, expected ["RootWebArea \"spec-film · Studio Lite\" focused=true @ 0,0 1920x1080","  complementary \"Feedback panel\" @ 0,0 368x1080","    region \"Notes\" @ 0,0 367x1034","   
+           /open/storage: missing, expected {}
+answer   three pixels in the layout           ui-lite-desktop   noticed
+           /open/shows: missing, expected ["RootWebArea \"spec-film · Studio Lite\" focused=true @ 0,0 1920x1080","  complementary \"Feedback panel\" @ 0,0 368x1080","    region \"Notes\" @ 0,0 367x1034","   
+           /open/storage: missing, expected {}
+command  none                                 cli-notes         clean pass
+command  exit code                            cli-notes         WRONG (exit 0)
+command  a printed word                       cli-notes         WRONG (exit 0)
+command  a line on the wrong stream           cli-notes         noticed
+           /none/stdout: 1 items, expected 0
+           /none/stderr: 0 items, expected 1
+command  a missing last line                  cli-notes         noticed
+           /list/stdout: 8 items, expected 9
+           /list-json/stdout/0: "", expected "{\"notes\":[{\"id\":\"n1abc\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n
+command  spacing in a stored file             cli-notes         noticed
+           /list/effects: 1 items, expected 0
+           /list-json/effects: 1 items, expected 0
+command  a blank line more in a stored file   cli-notes         noticed
+           /list/effects: 1 items, expected 0
+           /list-json/effects: 1 items, expected 0
+command  a stray file                         cli-notes         noticed
+           /list/effects: 1 items, expected 0
+           /list-json/effects: 1 items, expected 0
+command  a file missing                       cli-notes         noticed
+           /list/effects: 1 items, expected 0
+           /list-json/stdout/0: "{\"notes\":[],\"total\":0,\"page\":1,\"limit\":15,\"pages\":1,\"nextPage\":null,\"previousPage\":null}", expected "{\"notes\":[{\"id\":\"n1abc\",\"shot\":0,\"shotName\":\"Creat
+7 wrong of 39

@@ -1,36 +1,109 @@
-# What the original has and no longer has after the Minecraft removal. The sounds are not among it.
-# Written by hand so far; inventory/left-out.mjs renews it once the changed copy of the original is installed.
+# Written by left-out.mjs: what the original has and no longer has after the Minecraft removal. The sounds are not among it.
 file:asset_preview.jpg
+file:mc-catalog.v1.json
+file:notes.json
+file:packs_index.json
 file:picks.json
 file:placed.json
 file:player.glb
 file:steve.png
+file:template-baseline.jpg
+file:template-freeze-adjust.jpg
+file:template-freeze-after-text.jpg
+file:template-freeze-held.jpg
+file:template-freeze-text.jpg
+file:template-gap-text.jpg
+gesture:full onDragStart app/objects/ObjectsPanel.tsx
 gesture:full onKeyDown app/objects/ExpressionLibrary.tsx
+gesture:full onKeyDown app/objects/ObjectsPanel.tsx
+gesture:full onPointerDown app/objects/ObjectsPanel.tsx
+key:full Enter app/objects/ObjectsPanel.tsx
+key:full Escape app/objects/ObjectsPanel.tsx
+key:full Escape app/objects/placed.ts
+key:full R
+label:full . An edit here adds one at
+label:full . Another one starts here.
+label:full 3D assets
+label:full Add a keyframe here, keeping the object where it is
+label:full Add a second keyframe to shape motion speed between poses.
 label:full Add face key at playhead
-label:full All categories
+label:full Add in the middle of the view
+label:full Add keyframe at {}
+label:full Add {}
+label:full Animation from the playhead on
+label:full Animation speed
+label:full Animation speed · {}
+label:full BLOCK
+label:full Blocks
+label:full Click an object keyframe on the timeline to adjust its animation speed and easing.
+label:full Click an object on the picture, or drag one in from the list below.
+label:full Clip:
 label:full Close eyes
 label:full Couldn't list the film's blocks and mobs
+label:full Delete keyframe at {}
+label:full Delete object (Delete)
+label:full Delete this keyframe
+label:full Drag onto the picture, or click + to add it in the middle of the view.
 label:full Expression category
 label:full Expression intensity (%)
 label:full Expression preview
 label:full Expressions
 label:full Face actor
+label:full Gizmo
+label:full Hide from the playhead on
+label:full In this film
+label:full In this film (
 label:full Intensity ramp
 label:full It needs a placed key file and makePlaced in its scene (bun run skills get core --ref contract).
+label:full Keyframe at
+label:full Keyframe easing · {}
+label:full Keyframe tracks for Steve and props: click a diamond to edit it, drag to retime, drag on empty space to select several
 label:full Loading expressions
 label:full MOB
 label:full Mobs
 label:full No expressions
 label:full No matching expressions
+label:full No object selected
+label:full No {}s match "{}"
+label:full None (stands still)
+label:full Object
+label:full Object name
+label:full Object part
+label:full Objects view
+label:full Pick one to start it at the playhead.
+label:full Reset animation speed
+label:full Reset rotation and scale
+label:full Reset rotation and scale at the playhead
+label:full Rotation
 label:full Search expressions
+label:full Search {} {}s…
+label:full Select a keyframe after the first one to shape its easing curve.
+label:full Selected object
+label:full Show from the playhead on
+label:full Snap is off. Click to move by 1 game pixel and 15°
+label:full Snap is on: 1 game pixel, 15°. Click to move freely
+label:full Started by the keyframe at
+label:full Starts at this keyframe.
+label:full This film can't take objects yet
+label:full This film has no {}s
 label:full Try another search or select All categories.
 label:full Uncategorized
+label:full Using the film’s original face.
+label:full delete selected clips, keyframes or object (a cut: merge its shots)
 label:full drop a block, prop or mob on the picture
+label:full e.g. Steve.head
 label:full expressions and ramps
+label:full face
+label:full keyframe
 label:full lens there. Flies like Minecraft: hold
+label:full library
+label:full object
 label:full preset
 label:full ramp
+label:full selected object: move, rotate, scale
 label:full {} preview at {}% intensity{}
+label:full {}: click to select it on the picture
+message:--force applies only to prop:global:<id>
 message:--from applies to placed objects only; put "from" inside --props for {}
 message:--from cannot be combined with props.keys
 message:--from must be a finite non-negative number
@@ -40,18 +113,23 @@ message:--limit must be an integer from 1 to {}, got {}
 message:--no-pick applies only to blocks
 message:--out must be a filename ending in .jpg or .png
 message:--out must be a simple filename inside renders/ ending in .jpg or .png (e.g. asset_preview.jpg), got {}
+message:--props must be a JSON object
 message:--size must be a number in (0, 4], got {}
 message:--source must be a non-empty pack slug, jar, or source name
 message:--source {} matches multiple picks; choose one archive filename ({})
 message:Ambiguous asset ID {}: prefix with block: or item:, or pass --kind block|item
 message:Ambiguous block "{}" ({}); specify {}{}
 message:Ambiguous {} across packs ({}); pass --source <pack> to preview one
+message:Ambiguous {}:{} in multiple packs ({}): pass --source <pack>
 message:Both block and item exist for {}:{}: prefix block: or item:
 message:Built-in gohans:{} is already bundled in mc-assets/pack and does not need picking
 message:Built-in {} is bundled in mc-assets/pack, not --source {}
 message:Cannot pick non-pack asset {}
 message:Cannot read pack/picks.json: {}
 message:Cannot remove the last keyframe of placed:{}; use bun run asset remove placed:{}
+message:Choose --source <pack> for {} ({})
+message:Concurrent change to {}; read timeline again before retrying
+message:Copies real vault files into target film(s) assets/public and rebuilds picked.zip.
 message:Creates a new film folder in films/, installs it and, for the Minecraft template, links the vault.
 message:Downloads Minecraft entity assets from assets.mcasset.cloud into vault/mcasset/.
 message:Expected block:<ns>:<id> (got "{}")
@@ -63,13 +141,18 @@ message:Items attach in src/scene.ts, not placed.json. Pick it first: bun run as
 message:Mob "{}" has no clip "{}" (available: {})
 message:Mobs load automatically without picking: use bun run asset use {} --film films/<name>
 message:No keyframe near {} s heard ({} s scene) on placed:{}
+message:No pack entry found for {}{}:{}{}
 message:No placed object "{}" in {}
 message:No {} "{}:{}" found in --source {}
 message:Object "{}" has {} keyframes; pass --from <heard s> to edit or add a keyframe
 message:Placed object "{}" already exists
 message:Placed object "{}" already exists; use asset edit placed:{}
+message:Prefix global props as prop:global:{}
 message:Preview asset ID must be a string
 message:Props are not picked into picked.zip: use bun run asset use {} --film films/<name>
+message:Studio has newer unsaved/conflicting changes in {}; read timeline again before retrying
+message:Studio refused write ({})
+message:Template verification exceeded three minutes
 message:Unknown block "{}"{}
 message:Unknown built-in gohans block "{}"
 message:Unknown mob "{}"{}
@@ -84,6 +167,11 @@ message:clip, rate, keyClip, and keyRate apply only to mob:<id> objects
 message:each preview item must be an object or block:/item: ID
 message:failed to stage vault asset
 message:keys must be a non-empty array of keyframes
+message:keys[{}] has unknown field(s): {}
+message:keys[{}] must be an object
+message:keys[{}].at must be [x, y, z] finite numbers
+message:keys[{}].t must be a finite non-negative number
+message:name must be a non-empty string
 message:pack/picks.json entry {}: blocks must be an array
 message:pack/picks.json entry {}: expected a non-empty namespace
 message:pack/picks.json entry {}: invalid block ID
@@ -96,18 +184,36 @@ message:pack/picks.json not found; pass explicit block:/item: IDs (e.g. bun run 
 message:placed objects use keyframe time --from <heard s> (not --to)
 message:placed objects use keyframe time --from <heard s> (pass keys in asset edit after placing), not --to
 message:preview received empty asset IDs; pass valid block:/item: IDs or omit IDs
+message:prop:global:<id> only copies files into src/props/; only --force applies (not --from, --to, --source, --no-pick, or --props)
 message:properties applies only to block:<ns>:<id> objects
+message:properties must be an object mapping property names to strings, numbers, or booleans
+message:props.keys must be in non-decreasing time order
 message:props.keys replaces all keyframes and cannot be combined with single-key fields
+message:removeKey cannot be combined with other controls
+message:removeKey must be a boolean
 message:removeKey requires --from <heard s>
 message:too many preview items ({}); max is {}
+message:{} "{}" is reserved
 message:{} already uses {} for this film; unpick it with --source {} before selecting {}
+message:{} is already inside this film's src/props/; import it in src/scene.ts
+message:{}at must be [x, y, z] finite numbers
+message:{}clip must be a non-empty string
+message:{}ease must be a non-empty name or [x1, y1, x2, y2] with x1/x2 in 0..1
+message:{}ok: the film's data is what the studio expects next: look at it: bun run render stills --at <seconds>, or {}
+message:{}rate must be a non-negative finite number
+message:{}rot must be [rx, ry, rz] finite degrees
+message:{}scale must be a positive finite number
+message:{}visible must be a boolean
+message:✖ no "live-studio": {...} in it, so the studio knows none of the film's files. Check bun run film recover list / bun run history, or compare with {} (Minecraft) or {} (photoreal)
 role:full heading
+toast:full Blend must be 0 seconds or more
+toast:full Face keyframe {} for {} at {}
+toast:full Intensity must be between 0 and 1
 toast:full Keyframe added to {} at {}
 toast:full Keyframe at {} deleted. Ctrl+Z to undo
 toast:full There's already an object called {}
 toast:full This film can't take objects yet: it needs a placed key file (bun run skills get core --ref contract)
 toast:full Unknown face. Pick one in Expressions, or use a custom/<name> from this film.
 toast:full {} added. Drag the arrows to move it
-toast:full {} deleted. Ctrl+Z to undo
 toast:full {} needs at least one keyframe. To take it out of the film, delete the object
 toast:full {}: {} from {}{}. Ctrl+Z to undo

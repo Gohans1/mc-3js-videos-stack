@@ -1,0 +1,952 @@
+{
+  "hello": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      "connection": "keep-alive",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "heard": {
+      "events": [
+        {
+          "event": "hello",
+          "data": "<token 1>"
+        }
+      ]
+    }
+  },
+  "empty": {
+    "request": "GET /api/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "432"
+    },
+    "framing": "length",
+    "body": {
+      "project": "<film>",
+      "revisions": [
+        {
+          "seq": 1,
+          "id": "<uuid 2>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        }
+      ],
+      "current": {
+        "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b",
+        "files": 15
+      },
+      "next": null,
+      "problem": null
+    }
+  },
+  "name": {
+    "request": "POST /api/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "208"
+    },
+    "framing": "length",
+    "body": {
+      "seq": 2,
+      "id": "<uuid 3>",
+      "name": "Before the change",
+      "kind": "named",
+      "at": "<now-iso>",
+      "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+    },
+    "effects": []
+  },
+  "name-blank": {
+    "request": "POST /api/history",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "291"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"origin\": \"string\",\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"inclusive\": true,\n    \"path\": [\n      \"name\"\n    ],\n    \"message\": \"Too small: expected string to have >=1 characters\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "cam": {
+    "request": "GET /api/cam",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"48bb897881cd0b9\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "158"
+    },
+    "framing": "length",
+    "body": {
+      "version": "bstE4nNovQ62WxU85q3KWQ",
+      "data": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-one"
+        },
+        {
+          "t": 3,
+          "p": [
+            -4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-two"
+        }
+      ]
+    }
+  },
+  "change": {
+    "request": "POST /api/cam",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "182"
+    },
+    "framing": "length",
+    "body": {
+      "version": "M6tU0cxnXEcXEqLfXW4Pcw",
+      "data": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-a"
+        },
+        {
+          "t": 2.5,
+          "p": [
+            1,
+            2,
+            6
+          ],
+          "l": [
+            0,
+            0.2,
+            0
+          ],
+          "fov": 35,
+          "id": "cam-b",
+          "cut": true
+        }
+      ],
+      "retained": []
+    },
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/a0708e340bcb6b48ca340986c1877056632f7b826390c3ad304b2a488a6d1594.json",
+        "change": "changed",
+        "content": [
+          "{\"guards\":[{\"path\":[\"@cam-one\"],\"remove\":true},{\"path\":[\"@cam-two\"],\"remove\":true},{\"path\":[\"@cam-a\"],\"value\":{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-a\"},\"ensure\":true},{\"path\":[\"@cam-a\",\"t\"],\"value\":0},{\"path\":[\"@cam-a\",\"p\"],\"value\":[4,2,5]},{\"path\":[\"@cam-a\",\"l\"],\"value\":[0,0,0]},{\"path\":[\"@cam-a\",\"fov\"],\"value\":45},{\"path\":[\"@cam-b\"],\"value\":{\"t\":2.5,\"p\":[1,2,6],\"l\":[0,0.2,0],\"fov\":35,\"id\":\"cam-b\",\"cut\":true},\"ensure\":true},{\"path\":[\"@cam-b\",\"t\"],\"value\":2.5},{\"path\":[\"@cam-b\",\"p\"],\"value\":[1,2,6]},{\"path\":[\"@cam-b\",\"l\"],\"value\":[0,0.2,0]},{\"path\":[\"@cam-b\",\"fov\"],\"value\":35},{\"path\":[\"@cam-b\",\"cut\"],\"value\":true}],\"notices\":[],\"versions\":[{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]},{\"version\":\"M6tU0cxnXEcXEqLfXW4Pcw\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-a\"},{\"t\":2.5,\"p\":[1,2,6],\"l\":[0,0.2,0],\"fov\":35,\"id\":\"cam-b\",\"cut\":true}]}],\"latest\":{\"version\":\"M6tU0cxnXEcXEqLfXW4Pcw\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-a\"},{\"t\":2.5,\"p\":[1,2,6],\"l\":[0,0.2,0],\"fov\":35,\"id\":\"cam-b\",\"cut\":true}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/src/timeline/cam.json",
+        "change": "changed",
+        "content": [
+          "[",
+          " {\"t\": 0, \"p\": [4, 2, 5], \"l\": [0, 0, 0], \"fov\": 45, \"id\": \"cam-a\"},",
+          " {\"t\": 2.5, \"p\": [1, 2, 6], \"l\": [0, 0.2, 0], \"fov\": 35, \"id\": \"cam-b\", \"cut\": true}",
+          "]"
+        ]
+      }
+    ]
+  },
+  "change-heard": {
+    "heard": {
+      "events": [
+        {
+          "event": "history",
+          "data": ""
+        },
+        {
+          "event": "cam",
+          "data": ""
+        }
+      ]
+    }
+  },
+  "list": {
+    "request": "GET /api/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "840"
+    },
+    "framing": "length",
+    "body": {
+      "project": "<film>",
+      "revisions": [
+        {
+          "seq": 3,
+          "id": "<uuid 4>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160"
+        },
+        {
+          "seq": 2,
+          "id": "<uuid 3>",
+          "name": "Before the change",
+          "kind": "named",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        },
+        {
+          "seq": 1,
+          "id": "<uuid 2>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        }
+      ],
+      "current": {
+        "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160",
+        "files": 15
+      },
+      "next": null,
+      "problem": null
+    }
+  },
+  "list-later": {
+    "request": "GET /api/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "840"
+    },
+    "framing": "length",
+    "body": {
+      "project": "<film>",
+      "revisions": [
+        {
+          "seq": 3,
+          "id": "<uuid 4>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160"
+        },
+        {
+          "seq": 2,
+          "id": "<uuid 3>",
+          "name": "Before the change",
+          "kind": "named",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        },
+        {
+          "seq": 1,
+          "id": "<uuid 2>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        }
+      ],
+      "current": {
+        "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160",
+        "files": 15
+      },
+      "next": null,
+      "problem": null
+    }
+  },
+  "cursor-bad": {
+    "request": "GET /api/history?before=x",
+    "status": 400,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "34"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Invalid history cursor"
+    }
+  },
+  "cursor": {
+    "request": "GET /api/history?before=1",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "234"
+    },
+    "framing": "length",
+    "body": {
+      "project": "<film>",
+      "revisions": [],
+      "current": {
+        "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160",
+        "files": 15
+      },
+      "next": null,
+      "problem": null
+    }
+  },
+  "restore-bad": {
+    "request": "POST /api/history/restore",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "687"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"origin\": \"string\",\n    \"code\": \"invalid_format\",\n    \"format\": \"uuid\",\n    \"pattern\": \"/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|<uuid 5>|<uuid 6>)$/\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid UUID\"\n  },\n  {\n    \"origin\": \"string\",\n    \"code\": \"invalid_format\",\n    \"format\": \"regex\",\n    \"pattern\": \"/^[a-f0-9]{64}$/\",\n    \"path\": [\n      \"base\"\n    ],\n    \"message\": \"Invalid string: must match pattern /^[a-f0-9]{64}$/\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "restore-unknown": {
+    "request": "POST /api/history/restore",
+    "status": 404,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "30"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Revision not found"
+    },
+    "effects": []
+  },
+  "restore": {
+    "request": "POST /api/history/restore",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "500"
+    },
+    "framing": "length",
+    "body": {
+      "backup": {
+        "seq": 4,
+        "id": "<uuid 7>",
+        "name": "Before restoring Before the change",
+        "kind": "before-restore",
+        "at": "<now-iso>",
+        "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160"
+      },
+      "revision": {
+        "seq": 5,
+        "id": "<uuid 8>",
+        "name": "Restored Before the change",
+        "kind": "restore",
+        "at": "<now-iso>",
+        "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+      },
+      "restartRequired": false
+    },
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/04303e7e81cf20e5e30f9adaad4a91da36f317436f8c3e14cf5cf86bc11befd0.json",
+        "change": "changed",
+        "content": [
+          "{\"guards\":[{\"path\":[],\"value\":[{\"t\":0,\"name\":\"Create freely\",\"id\":\"shot-one\",\"lighting\":{\"tint\":\"#3aa99f\",\"enabled\":true}},{\"t\":3,\"name\":\"Adjust by hand\",\"id\":\"shot-two\",\"transition\":{\"fx\":\"own-tint\",\"len\":0.8,\"params\":{\"intensity\":0.7}}}],\"whole\":true}],\"notices\":[],\"versions\":[{\"version\":\"kK0RXUStvTa46mbdu3BW-Q\",\"data\":[{\"t\":0,\"name\":\"Create freely\",\"id\":\"shot-one\",\"lighting\":{\"tint\":\"#3aa99f\",\"enabled\":true}},{\"t\":3,\"name\":\"Adjust by hand\",\"id\":\"shot-two\",\"transition\":{\"fx\":\"own-tint\",\"len\":0.8,\"params\":{\"intensity\":0.7}}}]}],\"latest\":{\"version\":\"kK0RXUStvTa46mbdu3BW-Q\",\"data\":[{\"t\":0,\"name\":\"Create freely\",\"id\":\"shot-one\",\"lighting\":{\"tint\":\"#3aa99f\",\"enabled\":true}},{\"t\":3,\"name\":\"Adjust by hand\",\"id\":\"shot-two\",\"transition\":{\"fx\":\"own-tint\",\"len\":0.8,\"params\":{\"intensity\":0.7}}}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/.studio/collaboration/a0708e340bcb6b48ca340986c1877056632f7b826390c3ad304b2a488a6d1594.json",
+        "change": "changed",
+        "content": [
+          "{\"guards\":[{\"path\":[],\"value\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}],\"whole\":true}],\"notices\":[],\"versions\":[{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]}],\"latest\":{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/package.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"name\": \"spec-film\",",
+          "  \"private\": true,",
+          "  \"type\": \"module\",",
+          "  \"scripts\": {",
+          "    \"studio\": \"bun node_modules/live-studio/src/live.mjs 4811\",",
+          "    \"studio:lite\": \"bun node_modules/live-studio/src/lite.mjs\",",
+          "    \"check\": \"bun node_modules/live-studio/check.mjs\",",
+          "    \"notes\": \"bun node_modules/live-studio/notes.mjs\",",
+          "    \"note\": \"bun node_modules/live-studio/note.mjs\",",
+          "    \"render\": \"bun node_modules/live-studio/render.mjs\"",
+          "  },",
+          "  \"live-studio\": {",
+          "    \"ratio\": \"16:9\",",
+          "    \"sound\": [\"sound.py\", \"sound/sfx\", \"src/timeline/audio.json\"],",
+          "    \"soundSources\": { \"narration\": \"assets/public/agent/full_voice.wav\" },",
+          "    \"soundTimeline\": \"src/timeline/audio.json\",",
+          "    \"camTimeline\": \"src/timeline/cam.json\",",
+          "    \"lightsTimeline\": \"src/timeline/lights.json\",",
+          "    \"shotsTimeline\": \"src/timeline/shots.json\",",
+          "    \"textTimeline\": \"src/timeline/text.json\",",
+          "    \"adjustmentTimeline\": \"src/timeline/adjust.json\",",
+          "    \"timingTimeline\": \"src/timeline/timing.json\",",
+          "    \"markersTimeline\": \"src/timeline/markers.json\",",
+          "    \"openfilmTimeline\": \"src/timeline/openfilm.json\",",
+          "    \"keyFiles\": { \"src/timeline/fx.json\": \"fx\" },",
+          "    \"sfx\": \"sound/sfx\",",
+          "    \"liveLanes\": true",
+          "  }",
+          "}"
+        ]
+      },
+      {
+        "path": "film/renders/live/mix_dry.live",
+        "change": "changed",
+        "content": []
+      },
+      {
+        "path": "film/renders/live/mix_dry.wav",
+        "change": "changed",
+        "content": {
+          "bytes": 192078,
+          "sha256": "7f3af8c92d8e50b458f441447702cc0c"
+        }
+      },
+      {
+        "path": "film/sound.py",
+        "change": "changed",
+        "content": [
+          "\"\"\"The fixture's mix: the same bytes every time, with no packages, so a recording depends on the studio alone.\"\"\"",
+          "import shutil",
+          "import sys",
+          "from pathlib import Path",
+          "",
+          "ROOT = Path(__file__).resolve().parent",
+          "shutil.copyfile(ROOT / \"sound/mix_fixture.wav\", sys.argv[1])"
+        ]
+      },
+      {
+        "path": "film/src/edit.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"end\": 6,",
+          " \"voice\": {\"edits\": {}, \"warp\": [], \"lines\": [[0.2, 1.2], [2, 3]]},",
+          " \"takes\": [",
+          "  {\"id\": \"01\", \"text\": \"The barrel sits in the sun.\", \"t\": 0.2, \"voice\": \"spec-voice\"},",
+          "  {\"id\": \"02\", \"text\": \"Then it falls over.\", \"t\": 2}",
+          " ],",
+          " \"beats\": {}",
+          "}"
+        ]
+      },
+      {
+        "path": "film/src/edit.ts",
+        "change": "changed",
+        "content": [
+          "import { setEdit } from \"live-studio/edit\";",
+          "",
+          "import data from \"./edit.json\";",
+          "import adjustments from \"./timeline/adjust.json\";",
+          "import cam from \"./timeline/cam.json\";",
+          "import fx from \"./timeline/fx.json\";",
+          "import shots from \"./timeline/shots.json\";",
+          "import text from \"./timeline/text.json\";",
+          "setEdit({ ...data, cam, shots, text, adjustments, fx });",
+          "export * from \"live-studio/edit\";"
+        ]
+      },
+      {
+        "path": "film/src/scene.ts",
+        "change": "changed",
+        "content": [
+          "import { makeLayerAdjustments } from \"film-stage/grade\";",
+          "import { makeTitles } from \"film-stage/titles\";",
+          "import { makeTransitions } from \"film-stage/transitions\";",
+          "import * as THREE from \"three\";",
+          "",
+          "import { EDIT } from \"./edit\";",
+          "",
+          "export const SHOTS: { t: number; name?: string; transition?: { fx: string; len: number } }[] = [];",
+          "export const SHOTS_OUT = SHOTS;",
+          "export let DURATION = 6;",
+          "export function applyEdit() {",
+          "  SHOTS.splice(0, SHOTS.length, ...EDIT.shots);",
+          "  DURATION = EDIT.end;",
+          "}",
+          "applyEdit();",
+          "",
+          "export async function buildScene(canvas: HTMLCanvasElement, width: number, height: number) {",
+          "  const renderer = new THREE.WebGLRenderer({",
+          "    canvas,",
+          "    antialias: true,",
+          "    preserveDrawingBuffer: true,",
+          "  });",
+          "  renderer.setPixelRatio(1);",
+          "  renderer.setSize(width, height, false);",
+          "  const scene = new THREE.Scene();",
+          "  scene.background = new THREE.Color(0x182333);",
+          "  const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);",
+          "  const look = new THREE.Vector3();",
+          "  const free = { on: false, p: new THREE.Vector3(4, 2, 5), l: new THREE.Vector3(), fov: 45 };",
+          "  const material = new THREE.MeshStandardMaterial({ color: 0xe3aa46, roughness: 0.3 });",
+          "  const cube = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.8, 1.8), material);",
+          "  cube.name = \"Cube\";",
+          "  scene.add(cube);",
+          "  const ground = new THREE.Mesh(",
+          "    new THREE.PlaneGeometry(30, 30),",
+          "    new THREE.MeshStandardMaterial({ color: 0x344354, roughness: 1 }),",
+          "  );",
+          "  ground.rotation.x = -Math.PI / 2;",
+          "  ground.position.y = -1;",
+          "  scene.add(ground);",
+          "  scene.add(new THREE.HemisphereLight(0xcce8ff, 0x3b2519, 2));",
+          "  const light = new THREE.DirectionalLight(0xffe5bf, 3);",
+          "  light.position.set(4, 6, 3);",
+          "  scene.add(light);",
+          "  const grade = makeLayerAdjustments(renderer),",
+          "    titles = makeTitles(renderer, width, height);",
+          "  await titles.ready;",
+          "  await grade.prepare(EDIT.adjustments.items.map((it: { grade: unknown }) => it.grade));",
+          "  const composite = makeTransitions(",
+          "    renderer,",
+          "    (t, forced) => {",
+          "      const shot = forced ?? (t >= 3 ? 1 : 0),",
+          "        key = EDIT.cam[shot];",
+          "      cube.rotation.set(0.15, t * 0.5, 0);",
+          "      material.color.set(EDIT.fx[0].look.color);",
+          "      camera.position.fromArray(free.on ? free.p.toArray() : key.p);",
+          "      look.fromArray(free.on ? free.l.toArray() : key.l);",
+          "      camera.fov = free.on ? free.fov : key.fov;",
+          "      camera.lookAt(look);",
+          "      camera.updateProjectionMatrix();",
+          "      renderer.setRenderTarget(null);",
+          "      renderer.render(scene, camera);",
+          "    },",
+          "    () => SHOTS,",
+          "    () => DURATION,",
+          "    free,",
+          "    (t) => {",
+          "      grade(",
+          "        EDIT.adjustments.items.filter(",
+          "          (it: { from: number; to: number }) => t >= it.from && t < it.to,",
+          "        ),",
+          "        t,",
+          "      );",
+          "      titles(EDIT.text.items, t, camera);",
+          "    },",
+          "    undefined,",
+          "    [",
+          "      {",
+          "        id: \"own-tint\",",
+          "        title: \"AI tint\",",
+          "        category: \"This film\",",
+          "        tip: \"A custom shader with editable intensity\",",
+          "        uniforms: { intensity: 0.25 },",
+          "        glsl: \"uniform float intensity; vec4 transition(vec2 uv){ return mix(mix(getFromColor(uv),getToColor(uv),progress), vec4(0.1,0.7,0.5,1.),intensity); }\",",
+          "      },",
+          "    ],",
+          "  );",
+          "  const draw = Object.assign((t: number) => composite(t), composite);",
+          "  return Object.assign(draw, {",
+          "    tools: {",
+          "      renderer,",
+          "      scene,",
+          "      camera,",
+          "      look,",
+          "      free,",
+          "      titles,",
+          "      objects: [[cube, \"Cube\"]],",
+          "      materials: [[material, \"Cube\"]],",
+          "    },",
+          "    adjustments: { prepare: grade.prepare },",
+          "  });",
+          "}"
+        ]
+      },
+      {
+        "path": "film/src/timeline/adjust.json",
+        "change": "changed",
+        "content": [
+          "{\"items\":[]}"
+        ]
+      },
+      {
+        "path": "film/src/timeline/audio.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"narration\": \"narration\",",
+          " \"voice\": true,",
+          " \"voiceGain\": 0,",
+          " \"beds\": [",
+          "  {\"name\": \"hum\", \"from\": 0, \"to\": 6, \"gain\": -18, \"id\": \"bed-hum\"}",
+          " ],",
+          " \"sfx\": [",
+          "  {\"name\": \"tick\", \"at\": 1, \"gain\": -6, \"id\": \"sfx-tick\"},",
+          "  {\"name\": \"thud\", \"at\": 3, \"gain\": -3, \"id\": \"sfx-thud\"}",
+          " ],",
+          " \"lufs\": -14,",
+          " \"drive\": 3",
+          "}"
+        ]
+      },
+      {
+        "path": "film/src/timeline/cam.json",
+        "change": "changed",
+        "content": [
+          "[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]"
+        ]
+      },
+      {
+        "path": "film/src/timeline/fx.json",
+        "change": "changed",
+        "content": [
+          "[{\"t\":0,\"look\":{\"color\":\"#d0a215\",\"roughness\":0.3},\"flags\":[true,false]}]"
+        ]
+      },
+      {
+        "path": "film/src/timeline/lights.json",
+        "change": "changed",
+        "content": [
+          "{\r",
+          " \"target\": [\r",
+          "  0,\r",
+          "  0.5,\r",
+          "  0\r",
+          " ],\r",
+          " \"keys\": [\r",
+          "  {\r",
+          "   \"id\": \"field-sun\",\r",
+          "   \"t\": 0,\r",
+          "   \"ease\": \"smooth\",\r",
+          "   \"exposure\": 1,\r",
+          "   \"key\": {\r",
+          "    \"enabled\": true,\r",
+          "    \"color\": \"#fefff5\",\r",
+          "    \"intensity\": 4.58,\r",
+          "    \"azimuth\": 54,\r",
+          "    \"elevation\": 48,\r",
+          "    \"shadowRadius\": 2,\r",
+          "    \"castShadow\": true\r",
+          "   },\r",
+          "   \"fill\": {\r",
+          "    \"enabled\": false,\r",
+          "    \"color\": \"#bdd6f2\",\r",
+          "    \"intensity\": 0,\r",
+          "    \"azimuth\": -55,\r",
+          "    \"elevation\": 24,\r",
+          "    \"negativeFill\": false\r",
+          "   },\r",
+          "   \"rim\": {\r",
+          "    \"enabled\": false,\r",
+          "    \"color\": \"#eef4ff\",\r",
+          "    \"intensity\": 0,\r",
+          "    \"azimuth\": 155,\r",
+          "    \"elevation\": 30\r",
+          "   },\r",
+          "   \"world\": {\r",
+          "    \"skyColor\": \"#dfe6f0\",\r",
+          "    \"groundColor\": \"#6b6a52\",\r",
+          "    \"ambientIntensity\": 0,\r",
+          "    \"environmentIntensity\": 1,\r",
+          "    \"background\": null\r",
+          "   },\r",
+          "   \"fog\": {\r",
+          "    \"mode\": \"none\",\r",
+          "    \"color\": \"#c9d6e6\",\r",
+          "    \"near\": 20,\r",
+          "    \"far\": 80,\r",
+          "    \"density\": 0.01\r",
+          "   },\r",
+          "   \"practicals\": []\r",
+          "  }\r",
+          " ]\r",
+          "}\r"
+        ]
+      },
+      {
+        "path": "film/src/timeline/markers.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"items\": [",
+          "  {\"id\": \"m1\", \"t\": 1.5, \"label\": \"Beat drop\", \"color\": \"#d0a215\"}",
+          " ]",
+          "}"
+        ]
+      },
+      {
+        "path": "film/src/timeline/openfilm.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"items\": [",
+          "  {",
+          "   \"elements\": [{\"selector\": \"#page-title\", \"text\": \"Human polished this \", \"style\": {\"color\": \"#ff6b6b\"}}],",
+          "   \"id\": \"own-page\",",
+          "   \"asset\": \"/custom-title.html\",",
+          "   \"from\": 0,",
+          "   \"to\": 6",
+          "  }",
+          " ]",
+          "}"
+        ]
+      },
+      {
+        "path": "film/src/timeline/shots.json",
+        "change": "changed",
+        "content": [
+          "[",
+          " {\"t\": 0, \"name\": \"Create freely\", \"id\": \"shot-one\", \"lighting\": {\"tint\": \"#3aa99f\", \"enabled\": true}},",
+          " {\"t\": 3, \"name\": \"Adjust by hand\", \"id\": \"shot-two\", \"transition\": {\"fx\": \"own-tint\", \"len\": 0.8, \"params\": {\"intensity\": 0.7}}}",
+          "]"
+        ]
+      },
+      {
+        "path": "film/src/timeline/text.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"items\": [",
+          "  {",
+          "   \"kind\": \"text\",",
+          "   \"preset\": null,",
+          "   \"from\": 0,",
+          "   \"to\": 6,",
+          "   \"text\": \"Human edited native text\",",
+          "   \"x\": 0.5,",
+          "   \"y\": 0.8,",
+          "   \"size\": 128,",
+          "   \"color\": \"#fffcf0\",",
+          "   \"bold\": true,",
+          "   \"scale\": 0.8001427433749052,",
+          "   \"rotate\": 13",
+          "  }",
+          " ]",
+          "}"
+        ]
+      },
+      {
+        "path": "film/src/timeline/timing.json",
+        "change": "changed",
+        "content": [
+          "{}"
+        ]
+      }
+    ]
+  },
+  "cam-after": {
+    "request": "GET /api/cam",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"48bb897881cd0b9\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "158"
+    },
+    "framing": "length",
+    "body": {
+      "version": "bstE4nNovQ62WxU85q3KWQ",
+      "data": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-one"
+        },
+        {
+          "t": 3,
+          "p": [
+            -4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-two"
+        }
+      ]
+    }
+  },
+  "list-after": {
+    "request": "GET /api/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "1295"
+    },
+    "framing": "length",
+    "body": {
+      "project": "<film>",
+      "revisions": [
+        {
+          "seq": 5,
+          "id": "<uuid 8>",
+          "name": "Restored Before the change",
+          "kind": "restore",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        },
+        {
+          "seq": 4,
+          "id": "<uuid 7>",
+          "name": "Before restoring Before the change",
+          "kind": "before-restore",
+          "at": "<now-iso>",
+          "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160"
+        },
+        {
+          "seq": 3,
+          "id": "<uuid 4>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160"
+        },
+        {
+          "seq": 2,
+          "id": "<uuid 3>",
+          "name": "Before the change",
+          "kind": "named",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        },
+        {
+          "seq": 1,
+          "id": "<uuid 2>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        }
+      ],
+      "current": {
+        "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b",
+        "files": 15
+      },
+      "next": null,
+      "problem": null
+    }
+  },
+  "(stop)": 0
+}

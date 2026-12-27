@@ -1,0 +1,481 @@
+{
+  "full-help": {
+    "command": "full --help",
+    "exit": 0,
+    "stdout": [
+      "The studio for one film: a live preview the creator watches and edits, with the timeline, notes and render. Run",
+      "inside the film (or set LIVE_PROJECT); package.json's studio script carries the film's port.",
+      "  bun run studio            then open http://localhost:<port>, or the Tailscale link it prints",
+      "  bun run studio --detach   start in the background, wait up to 60s for readiness, print URLs, pid and log path (already running: the same, exit 0)",
+      "  bun run studio --status   check whether this film's studio is running and print its URL and pid",
+      "  bun run studio --stop     stop this film's recorded studio process",
+      "  bun run studio --lan      reachable from other machines on the network too (combinable with --detach)",
+      "Saving the film's code offers \"New version\" on the page, never reloading it unasked; saving sound.py or anything",
+      "package.json lists under \"live-studio\".sound remixes. Press V (or click Compare) in Studio to watch REF|OURS side-by-side",
+      "renders from renders/reference/*_vs_*.mp4 (auto-discovered via /api/compare-videos). Problems with the film's data print here (offline: bun run check).",
+      "Ctrl+C or --stop stops it; a port still taken after that belongs to a studio left running."
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "full-two-modes": {
+    "command": "full --status --stop",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "choose only one of --stop, --status (--help for more)"
+    ],
+    "effects": []
+  },
+  "full-lan-stop": {
+    "command": "full --stop --lan",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--lan only applies when starting the studio (--help for more)"
+    ],
+    "effects": []
+  },
+  "full-port-word": {
+    "command": "full --port 5000",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "the film's port is 4811, set in package.json's \"studio\" script: change it there, not here (bun run studio)"
+    ],
+    "effects": []
+  },
+  "full-unknown": {
+    "command": "full --odd",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "unknown option --odd: this command takes --lan, --detach, --stop, --status (--help for everything)"
+    ],
+    "effects": []
+  },
+  "lite-port-high": {
+    "command": "lite 99999",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "port must be a number from 1024 to 65535, got 99999"
+    ],
+    "effects": []
+  },
+  "full-no-film": {
+    "command": "full --status",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "<root> has no src/scene.ts: run this inside a film, or try bun run demo"
+    ],
+    "effects": []
+  },
+  "full-unreadable": {
+    "effects": [
+      {
+        "path": "film/renders/live/studio.json",
+        "change": "created",
+        "content": [
+          "{",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "full-unreadable-status": {
+    "command": "full --status",
+    "exit": 1,
+    "stdout": [
+      "studio is not running (<film>)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "full-unreadable-stop": {
+    "command": "full --stop",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "renders/live/studio.json is unreadable: refusing to stop anything"
+    ],
+    "effects": []
+  },
+  "full-other-film": {
+    "effects": [
+      {
+        "path": "film/renders/live/studio.json",
+        "change": "changed",
+        "content": [
+          "{\"port\":<full port>,\"pid\":999999996,\"project\":\"E:/nowhere/other-film\"}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "full-other-film-status": {
+    "command": "full --status",
+    "exit": 1,
+    "stdout": [
+      "studio is not running (<film>)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "full-other-film-stop": {
+    "command": "full --stop",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "renders/live/studio.json belongs to another film (E:/nowhere/other-film): refusing to stop pid 999999996"
+    ],
+    "effects": []
+  },
+  "full-no-pid": {
+    "effects": [
+      {
+        "path": "film/renders/live/studio.json",
+        "change": "changed",
+        "content": [
+          "{\"port\":<full port>,\"project\":\"<film>\"}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "full-no-pid-stop": {
+    "command": "full --stop",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "renders/live/studio.json has no valid pid: cannot stop safely"
+    ],
+    "effects": []
+  },
+  "full-stale": {
+    "effects": [
+      {
+        "path": "film/renders/live/studio.json",
+        "change": "changed",
+        "content": [
+          "{\"port\":<full port>,\"pid\":999999996,\"project\":\"<film>\"}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "full-stale-status": {
+    "command": "full --status",
+    "exit": 1,
+    "stdout": [
+      "studio is not running (<film>)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "full-stale-stop": {
+    "command": "full --stop",
+    "exit": 0,
+    "stdout": [
+      "studio is not running (cleared stale pid 999999996)"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/renders/live/studio.json",
+        "change": "removed"
+      }
+    ]
+  },
+  "full-removed": {
+    "effects": []
+  },
+  "lite-help": {
+    "command": "lite --help",
+    "exit": 0,
+    "stdout": [
+      "Live Studio Lite for one film: lightweight desktop & mobile video review & notes with zero file watchers and zero Three.js.",
+      "Run inside the film (or set LIVE_PROJECT). Defaults to the film's studio port + 1000 (fallback 5321).",
+      "  bun run studio:lite [port]            start in the foreground and open http://localhost:<port> (or Tailscale link)",
+      "  bun run studio:lite [port] --detach   start in the background, wait for readiness, print URLs, pid and log path (already running: the same, exit 0)",
+      "  bun run studio:lite --status          check whether this film's lite studio is running and print its URL and pid",
+      "  bun run studio:lite --stop            stop this film's recorded lite studio process",
+      "  bun run studio:lite [port] --lan      reachable from other machines on the network too (combinable with --detach)",
+      "Pass the film's studio port explicitly (when full studio is stopped) to reuse an existing Tailscale Serve route.",
+      "Process state is stored in renders/live/studio-lite.json (separate from full studio's studio.json)."
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "lite-two-modes": {
+    "command": "lite --status --stop",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "choose only one of --stop, --status (--help for more)"
+    ],
+    "effects": []
+  },
+  "lite-lan-stop": {
+    "command": "lite --stop --lan",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--lan only applies when starting studio:lite (--help for more)"
+    ],
+    "effects": []
+  },
+  "lite-port-word": {
+    "command": "lite --port 5000",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "pass at most one positional port (bun run studio:lite [port] [--detach|--lan]); do not use --port"
+    ],
+    "effects": []
+  },
+  "lite-unknown": {
+    "command": "lite --odd",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "unknown option --odd: this command takes --lan, --detach, --stop, --status (--help for everything)"
+    ],
+    "effects": []
+  },
+  "lite-port-low": {
+    "command": "lite 80",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "port must be a number from 1024 to 65535, got 80"
+    ],
+    "effects": []
+  },
+  "lite-no-film": {
+    "command": "lite --status",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "<root> has no src/scene.ts: run this inside a film, or try bun run demo"
+    ],
+    "effects": []
+  },
+  "lite-unreadable": {
+    "effects": [
+      {
+        "path": "film/renders/live/studio-lite.json",
+        "change": "created",
+        "content": [
+          "{",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "lite-unreadable-status": {
+    "command": "lite --status",
+    "exit": 1,
+    "stdout": [
+      "studio:lite is not running (<film>)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "lite-unreadable-stop": {
+    "command": "lite --stop",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "renders/live/studio-lite.json is unreadable: refusing to stop anything"
+    ],
+    "effects": []
+  },
+  "lite-other-film": {
+    "effects": [
+      {
+        "path": "film/renders/live/studio-lite.json",
+        "change": "changed",
+        "content": [
+          "{\"port\":<lite port>,\"pid\":999999996,\"project\":\"E:/nowhere/other-film\"}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "lite-other-film-status": {
+    "command": "lite --status",
+    "exit": 1,
+    "stdout": [
+      "studio:lite is not running (<film>)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "lite-other-film-stop": {
+    "command": "lite --stop",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "renders/live/studio-lite.json belongs to another film (E:/nowhere/other-film): refusing to stop pid 999999996"
+    ],
+    "effects": []
+  },
+  "lite-no-pid": {
+    "effects": [
+      {
+        "path": "film/renders/live/studio-lite.json",
+        "change": "changed",
+        "content": [
+          "{\"port\":<lite port>,\"project\":\"<film>\"}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "lite-no-pid-stop": {
+    "command": "lite --stop",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "renders/live/studio-lite.json has no valid pid: cannot stop safely"
+    ],
+    "effects": []
+  },
+  "lite-stale": {
+    "effects": [
+      {
+        "path": "film/renders/live/studio-lite.json",
+        "change": "changed",
+        "content": [
+          "{\"port\":<lite port>,\"pid\":999999996,\"project\":\"<film>\"}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "lite-stale-status": {
+    "command": "lite --status",
+    "exit": 1,
+    "stdout": [
+      "studio:lite is not running (<film>)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "lite-stale-stop": {
+    "command": "lite --stop",
+    "exit": 0,
+    "stdout": [
+      "studio:lite is not running (cleared stale pid 999999996)"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/renders/live/studio-lite.json",
+        "change": "removed"
+      }
+    ]
+  },
+  "lite-removed": {
+    "effects": []
+  },
+  "full-start": {
+    "command": "full --detach",
+    "exit": 0,
+    "stdout": [
+      "live at http://localhost:<full port>",
+      "creator's link: https://spec-pc.tail0000.ts.net:8443",
+      "pid: 38960",
+      "log: <film>\\renders\\live\\studio.log"
+    ],
+    "stderr": []
+  },
+  "full-twice": {
+    "command": "full",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "this film's studio already runs at http://localhost:<full port> (pid 38960): use that one, or stop it first (bun run studio --stop)"
+    ],
+    "effects": []
+  },
+  "lite-on-full-port": {
+    "command": "lite 4811 --detach",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "studio:lite exited early (code 1)",
+      "port <full port> is already in use: stop the other process or pass a different port (bun run studio:lite <port>)"
+    ]
+  },
+  "log": {
+    "files": {
+      "film/renders/live/studio-lite.log": [
+        "port <full port> is already in use: stop the other process or pass a different port (bun run studio:lite <port>)"
+      ]
+    }
+  },
+  "full-no-info": {
+    "effects": [
+      {
+        "path": "film/renders/live/spare.json",
+        "change": "created",
+        "content": [
+          "{\"port\":<full port>,\"project\":\"<film>\",\"pid\":38960,\"tailscale\":[\"https://spec-pc.tail0000.ts.net:8443\"],\"openedTailscalePorts\":[8443]}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/renders/live/studio.json",
+        "change": "removed"
+      }
+    ]
+  },
+  "full-no-info-status": {
+    "command": "full --status",
+    "exit": 0,
+    "stdout": [
+      "studio running at http://localhost:<full port>",
+      "pid: unknown (lockfile missing)",
+      "project: <film>",
+      "log: <film>\\renders\\live\\studio.log"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "full-no-info-start": {
+    "command": "full --detach",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "studio exited early (code 1)",
+      "port <full port> is already in use: stop the other process or change the studio port in package.json"
+    ]
+  },
+  "full-info-back": {
+    "effects": [
+      {
+        "path": "film/renders/live/spare.json",
+        "change": "removed"
+      },
+      {
+        "path": "film/renders/live/studio.json",
+        "change": "created",
+        "content": [
+          "{\"port\":<full port>,\"project\":\"<film>\",\"pid\":38960,\"tailscale\":[\"https://spec-pc.tail0000.ts.net:8443\"],\"openedTailscalePorts\":[8443]}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "full-stop": {
+    "command": "full --stop",
+    "exit": 0,
+    "stdout": [
+      "stopped studio (pid 38960, port <full port>)"
+    ],
+    "stderr": []
+  }
+}

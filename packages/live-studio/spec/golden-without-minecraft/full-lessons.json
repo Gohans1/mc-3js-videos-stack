@@ -1,0 +1,512 @@
+{
+  "list": {
+    "request": "GET /api/lessons",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"fda556af3fc496d5\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "453"
+    },
+    "framing": "length",
+    "body": {
+      "dir": "<root-lessons>",
+      "projectDir": "<film>/lessons",
+      "files": [
+        {
+          "path": "spec-lesson.md",
+          "tag": "A4SqgqztJH-XjH_lDkM_DQ",
+          "text": "# Spec lesson\n\n## Light\n\n- Keep the key light warm.\n",
+          "scope": "film"
+        },
+        {
+          "path": "General-rules.md",
+          "tag": "LEVmhXcl-0RjX4mJR5aNgA",
+          "text": "# General rules\n\n- One rule that applies to every film.\n",
+          "scope": "all"
+        }
+      ]
+    }
+  },
+  "write-film": {
+    "request": "POST /api/lessons",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "47"
+    },
+    "framing": "length",
+    "body": {
+      "tag": "XOQ9EUa5b64JQDxIDOMJYA",
+      "scope": "film"
+    },
+    "effects": [
+      {
+        "path": "film/lessons/deep/one.md",
+        "change": "created",
+        "content": [
+          "# One"
+        ]
+      }
+    ]
+  },
+  "write-exists": {
+    "request": "POST /api/lessons",
+    "status": 409,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "80"
+    },
+    "framing": "length",
+    "body": {
+      "conflict": true,
+      "tag": "XOQ9EUa5b64JQDxIDOMJYA",
+      "text": "# One\n",
+      "scope": "film"
+    },
+    "effects": []
+  },
+  "write-all": {
+    "request": "POST /api/lessons",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "46"
+    },
+    "framing": "length",
+    "body": {
+      "tag": "r3GVJDMaH9YV4ffpHObCTg",
+      "scope": "all"
+    },
+    "effects": [
+      {
+        "path": "root-lessons/shared.md",
+        "change": "created",
+        "content": [
+          "# Shared"
+        ]
+      }
+    ]
+  },
+  "write-up": {
+    "request": "POST /api/lessons",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "97"
+    },
+    "framing": "length",
+    "body": {
+      "error": "not a lesson file name: ../x.md (letters, digits, - and _, ending .md)",
+      "scope": "film"
+    },
+    "effects": []
+  },
+  "write-kind": {
+    "request": "POST /api/lessons",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "95"
+    },
+    "framing": "length",
+    "body": {
+      "error": "not a lesson file name: x.txt (letters, digits, - and _, ending .md)",
+      "scope": "film"
+    },
+    "effects": []
+  },
+  "list-after": {
+    "request": "GET /api/lessons",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"9d55f9cdcec639f7\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "625"
+    },
+    "framing": "length",
+    "body": {
+      "dir": "<root-lessons>",
+      "projectDir": "<film>/lessons",
+      "files": [
+        {
+          "path": "deep/one.md",
+          "tag": "XOQ9EUa5b64JQDxIDOMJYA",
+          "text": "# One\n",
+          "scope": "film"
+        },
+        {
+          "path": "spec-lesson.md",
+          "tag": "A4SqgqztJH-XjH_lDkM_DQ",
+          "text": "# Spec lesson\n\n## Light\n\n- Keep the key light warm.\n",
+          "scope": "film"
+        },
+        {
+          "path": "General-rules.md",
+          "tag": "LEVmhXcl-0RjX4mJR5aNgA",
+          "text": "# General rules\n\n- One rule that applies to every film.\n",
+          "scope": "all"
+        },
+        {
+          "path": "shared.md",
+          "tag": "r3GVJDMaH9YV4ffpHObCTg",
+          "text": "# Shared\n",
+          "scope": "all"
+        }
+      ]
+    }
+  },
+  "delete-stale": {
+    "request": "DELETE /api/lessons",
+    "status": 409,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "80"
+    },
+    "framing": "length",
+    "body": {
+      "conflict": true,
+      "tag": "XOQ9EUa5b64JQDxIDOMJYA",
+      "text": "# One\n",
+      "scope": "film"
+    },
+    "effects": []
+  },
+  "delete-none": {
+    "request": "DELETE /api/lessons",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "47"
+    },
+    "framing": "length",
+    "body": {
+      "removed": false,
+      "missing": true,
+      "scope": "film"
+    },
+    "effects": []
+  },
+  "delete-bad": {
+    "request": "DELETE /api/lessons",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "436"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"path\"\n    ],\n    \"message\": \"Invalid input: expected string, received number\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"base\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "inspect": {
+    "request": "GET /api/lessons/inspect",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "6572"
+    },
+    "framing": "length",
+    "body": {
+      "defaults": {
+        "enabled": true,
+        "wordsLimit": 2000,
+        "extractMode": "headers",
+        "frontmatterMode": "all",
+        "filmPrefix": "[this film] ",
+        "allPrefix": "[every film] ",
+        "scopeFilter": "both",
+        "dedupe": true,
+        "show": 5,
+        "fitNo": 0.3,
+        "fitYes": 0.7,
+        "choiceMax": 255,
+        "heat": 200,
+        "keep": 8,
+        "route": "auto",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCap": 0.05,
+        "systemPreamble": "",
+        "wantedTemplate": "A creator's note on their film, for the AI about to fix what it says: {note}",
+        "choiceInstructions": "Which lesson file helps most to fix what the note says?",
+        "noulInstructionsTemplate": "Is `entry_{index}` what `wanted` asks for?",
+        "noulYes": "The file is about what the note asks for or complains of: reading it helps fix this note",
+        "noulNo": "The file is about something else",
+        "sectionLabel": "lesson",
+        "maybeLabel": "maybe",
+        "sureLabel": "",
+        "filmLabel": "this film",
+        "allLabel": "every film",
+        "showLines": true,
+        "showScope": true,
+        "headingsLabel": ", its headings by line:",
+        "footer": "lessons above return only the file name and headings by line — read those files directly for the full rules and details.",
+        "fileTemplate": "{section}{kind}: {path}{headingsLabel}",
+        "headingTemplate": "  {line}{head}",
+        "emptyTemplate": "{default}",
+        "errorTemplate": "{default}",
+        "learnTemplate": "{default}"
+      },
+      "config": {
+        "enabled": true,
+        "wordsLimit": 2000,
+        "extractMode": "headers",
+        "frontmatterMode": "all",
+        "filmPrefix": "[this film] ",
+        "allPrefix": "[every film] ",
+        "scopeFilter": "both",
+        "dedupe": true,
+        "show": 5,
+        "fitNo": 0.3,
+        "fitYes": 0.7,
+        "choiceMax": 255,
+        "heat": 200,
+        "keep": 8,
+        "route": "auto",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCap": 0.05,
+        "systemPreamble": "",
+        "wantedTemplate": "A creator's note on their film, for the AI about to fix what it says: {note}",
+        "choiceInstructions": "Which lesson file helps most to fix what the note says?",
+        "noulInstructionsTemplate": "Is `entry_{index}` what `wanted` asks for?",
+        "noulYes": "The file is about what the note asks for or complains of: reading it helps fix this note",
+        "noulNo": "The file is about something else",
+        "sectionLabel": "lesson",
+        "maybeLabel": "maybe",
+        "sureLabel": "",
+        "filmLabel": "this film",
+        "allLabel": "every film",
+        "showLines": true,
+        "showScope": true,
+        "headingsLabel": ", its headings by line:",
+        "footer": "lessons above return only the file name and headings by line — read those files directly for the full rules and details.",
+        "fileTemplate": "{section}{kind}: {path}{headingsLabel}",
+        "headingTemplate": "  {line}{head}",
+        "emptyTemplate": "{default}",
+        "errorTemplate": "{default}",
+        "learnTemplate": "{default}"
+      },
+      "fields": {
+        "enabled": "CLI: permit Jev on cache misses. Cached answers remain available when off.",
+        "wordsLimit": "Characters per file, despite the legacy name; path and scope prefix are extra.",
+        "extractMode": "headers: frontmatter + ATX headings; full: entire Markdown. Never selects folders.",
+        "frontmatterMode": "Used in headers mode: all frontmatter lines, only when: lines, or none.",
+        "filmPrefix": "Prefix sent to Jev for this film in dual scope.",
+        "allPrefix": "Prefix sent to Jev for every film in dual scope.",
+        "scopeFilter": "Which lesson files enter Jev's candidate pool.",
+        "dedupe": "Identical extracted inputs share one Choice vote.",
+        "show": "Maximum candidates checked by Noul; not a promise that any fit.",
+        "fitNo": "Fit below this value is omitted.",
+        "fitYes": "Fit at or above this value is sure; the middle range is maybe.",
+        "choiceMax": "Maximum candidates in the final Choice (API maximum: 255).",
+        "heat": "Candidates in each qualifying heat; must be <= choiceMax.",
+        "keep": "Winners per heat; must be less than heat so the tournament converges.",
+        "route": "auto: free then paid, quota-exhausted routes last; free/paid: only that provider.",
+        "freeModel": "Model on OpenCode Zen's /zen/v1/systemone endpoint.",
+        "paidModel": "Model on OpenRouter's /api/v1/systemone endpoint.",
+        "spendCap": "USD charge threshold per engine request, checked after billing. One run can bill several requests.",
+        "systemPreamble": "Prepended to wanted inside state. No HTTP system role exists.",
+        "wantedTemplate": "{note} = note text followed by every ask/reply text, separated by newlines.",
+        "choiceInstructions": "Choice pick.instructions, shared by heats and final.",
+        "noulInstructionsTemplate": "{index} = 1-based candidate number in the Noul request.",
+        "noulYes": "Noul criteria.true.",
+        "noulNo": "Noul criteria.false.",
+        "sectionLabel": "CLI label before each chosen file.",
+        "maybeLabel": "CLI label for uncertain fits.",
+        "sureLabel": "CLI label for sure fits; empty by default.",
+        "filmLabel": "CLI scope name for this film.",
+        "allLabel": "CLI scope name for every film.",
+        "showLines": "Include heading line numbers in the CLI output.",
+        "showScope": "Include scope in each CLI file label.",
+        "headingsLabel": "Text between a file path and its heading list.",
+        "footer": "Instruction after selected files.",
+        "fileTemplate": "{section}, {kind} (parenthesized scope/fit), {path}, {headingsLabel}.",
+        "headingTemplate": "{line} includes a trailing space when enabled; {head} is the ATX heading.",
+        "emptyTemplate": "{default} is the normal no-fit message; {globalPath} also available.",
+        "errorTemplate": "{default} is the normal failure/no-run message; {why}, {globalPath} also available.",
+        "learnTemplate": "{default} = complete standard learn instruction; {globalPath}, {filmTopics}, {globalTopics} also available."
+      },
+      "keys": {
+        "free": false,
+        "paid": false
+      },
+      "cache": {
+        "inspector": 0,
+        "cli": 0,
+        "limit": 100
+      },
+      "engine": {
+        "wire": "{model, state, questions}; no separate system role",
+        "freeEndpoint": "https://opencode.ai/zen/v1/systemone",
+        "paidEndpoint": "https://openrouter.ai/api/v1/systemone",
+        "quota": "~/.cache/mc-films/jev-quota.json; exhausted routes tried last",
+        "timeout": "180 seconds shared across the whole Jev run; each subprocess gets the remaining time",
+        "retries": "5, 10, 20, 40, 80, 160 seconds; timeout bounds the whole subprocess",
+        "concurrency": "4 heats",
+        "seed": 7,
+        "cost": "Provider-reported response cost only; null means unknown. Caps are checked after billing per request."
+      },
+      "notes": [
+        {
+          "id": "n1abc",
+          "t": 1.2,
+          "time": "0:01",
+          "shot": 0,
+          "shotName": "Create freely",
+          "text": "The cube is too dark",
+          "at": "2026-12-01T10:00:00.000Z",
+          "img": "notes/img/n1abc.jpg",
+          "state": "open",
+          "done": false
+        },
+        {
+          "id": "n2abc",
+          "t": 3.4,
+          "time": "0:03",
+          "shot": 1,
+          "shotName": "Adjust by hand",
+          "text": "Slow this move down",
+          "at": "2026-12-01T10:05:00.000Z",
+          "state": "check",
+          "done": true,
+          "fixes": [
+            {
+              "what": "Eased the move over one second",
+              "at": "2026-12-01T11:00:00.000Z",
+              "rating": 7,
+              "noAfterReason": "motion only"
+            }
+          ]
+        },
+        {
+          "id": "n3abc",
+          "t": 5,
+          "time": "0:05",
+          "shot": 1,
+          "shotName": "Adjust by hand",
+          "text": "Good ending",
+          "at": "2026-12-01T10:09:00.000Z",
+          "state": "done",
+          "done": true,
+          "approved": "2026-12-02T09:00:00.000Z"
+        }
+      ]
+    }
+  },
+  "inspect-bad": {
+    "request": "POST /api/lessons/inspect",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "406"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"note\"\n    ],\n    \"message\": \"Invalid input: expected object, received undefined\"\n  },\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"x\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized key: \\\"x\\\"\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "config-bad": {
+    "request": "PUT /api/lessons/inspect",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "217"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"x\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized key: \\\"x\\\"\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "cache-clear": {
+    "request": "DELETE /api/lessons/inspect-cache",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "16"
+    },
+    "framing": "length",
+    "body": {
+      "cleared": true
+    },
+    "effects": []
+  },
+  "(stop)": 0
+}

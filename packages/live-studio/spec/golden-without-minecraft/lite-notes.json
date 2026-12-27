@@ -1,0 +1,661 @@
+{
+  "hello": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      "connection": "keep-alive",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "heard": {
+      "events": [
+        {
+          "event": "hello",
+          "data": {
+            "name": "spec-film",
+            "ratio": "16:9",
+            "project": "<film>",
+            "port": ":<lite port>",
+            "lite": true,
+            "duration": 6,
+            "shots": [
+              {
+                "t": 0,
+                "name": "Create freely"
+              },
+              {
+                "t": 3,
+                "name": "Adjust by hand"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "add-broken": {
+    "request": "POST /api/notes",
+    "status": 400,
+    "headers": {
+      "content-type": "text/plain; charset=UTF-8",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "14"
+    },
+    "framing": "length",
+    "body": [
+      "Malformed JSON",
+      "<no newline at the end>"
+    ],
+    "effects": []
+  },
+  "add-empty": {
+    "request": "POST /api/notes",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "250"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"note\"\n    ],\n    \"message\": \"Invalid input: expected object, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "add": {
+    "request": "POST /api/notes",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": [
+      {
+        "path": "film/notes/img/lite1.jpg",
+        "change": "created",
+        "content": {
+          "bytes": 10,
+          "sha256": "45ae705277879f7f01d778f7c95a065b"
+        }
+      },
+      {
+        "path": "film/notes/notes.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\"}]}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}",
+          "{\"id\":\"lite1\",\"t\":2,\"text\":\"Hold this longer\",\"compareVideo\":{\"path\":\"renders/draft_video.mp4\",\"category\":\"render\",\"layout\":\"single\"},\"img\":\"notes/img/lite1.jpg\",\"version\":\"local-e7717bf4\"}"
+        ]
+      },
+      {
+        "path": "film/renders/notes_backup/notes-<now-iso-dashed>.jsonl",
+        "change": "created",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\"}]}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}"
+        ]
+      }
+    ]
+  },
+  "add-heard": {
+    "heard": {
+      "events": [
+        {
+          "event": "notes",
+          "data": ""
+        }
+      ]
+    }
+  },
+  "one": {
+    "request": "GET /api/notes/lite1",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "189"
+    },
+    "framing": "length",
+    "body": {
+      "id": "lite1",
+      "t": 2,
+      "text": "Hold this longer",
+      "compareVideo": {
+        "path": "renders/draft_video.mp4",
+        "category": "render",
+        "layout": "single"
+      },
+      "img": "notes/img/lite1.jpg",
+      "version": "local-e7717bf4"
+    }
+  },
+  "text": {
+    "request": "POST /api/notes/lite1",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": [
+      {
+        "path": "film/notes/notes.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\"}]}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}",
+          "{\"id\":\"lite1\",\"t\":2,\"text\":\"Hold this much longer\",\"compareVideo\":{\"path\":\"renders/draft_video.mp4\",\"category\":\"render\",\"layout\":\"single\"},\"img\":\"notes/img/lite1.jpg\",\"version\":\"local-e7717bf4\",\"edits\":[{\"at\":\"<now-iso>\",\"was\":\"Hold this longer\"}],\"state\":\"open\",\"done\":false}"
+        ]
+      }
+    ]
+  },
+  "done": {
+    "request": "POST /api/notes/lite1",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": [
+      {
+        "path": "film/notes/notes.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\"}]}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}",
+          "{\"id\":\"lite1\",\"t\":2,\"text\":\"Hold this much longer\",\"compareVideo\":{\"path\":\"renders/draft_video.mp4\",\"category\":\"render\",\"layout\":\"single\"},\"img\":\"notes/img/lite1.jpg\",\"version\":\"local-e7717bf4\",\"edits\":[{\"at\":\"<now-iso>\",\"was\":\"Hold this longer\"}],\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"marked done\",\"at\":\"<now-iso>\"}]}"
+        ]
+      }
+    ]
+  },
+  "undone": {
+    "request": "POST /api/notes/lite1",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": [
+      {
+        "path": "film/notes/notes.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\"}]}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}",
+          "{\"id\":\"lite1\",\"t\":2,\"text\":\"Hold this much longer\",\"compareVideo\":{\"path\":\"renders/draft_video.mp4\",\"category\":\"render\",\"layout\":\"single\"},\"img\":\"notes/img/lite1.jpg\",\"version\":\"local-e7717bf4\",\"edits\":[{\"at\":\"<now-iso>\",\"was\":\"Hold this longer\"}],\"state\":\"open\",\"done\":false,\"fixes\":[{\"what\":\"marked done\",\"at\":\"<now-iso>\"}]}"
+        ]
+      }
+    ]
+  },
+  "review": {
+    "request": "POST /api/notes/n2abc",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": [
+      {
+        "path": "film/notes/notes.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"done\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\",\"review\":{\"rating\":10,\"at\":\"<now-iso>\"}}],\"approved\":\"<now-iso>\"}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}",
+          "{\"id\":\"lite1\",\"t\":2,\"text\":\"Hold this much longer\",\"compareVideo\":{\"path\":\"renders/draft_video.mp4\",\"category\":\"render\",\"layout\":\"single\"},\"img\":\"notes/img/lite1.jpg\",\"version\":\"local-e7717bf4\",\"edits\":[{\"at\":\"<now-iso>\",\"was\":\"Hold this longer\"}],\"state\":\"open\",\"done\":false,\"fixes\":[{\"what\":\"marked done\",\"at\":\"<now-iso>\"}]}"
+        ]
+      }
+    ]
+  },
+  "change-broken": {
+    "request": "POST /api/notes/lite1",
+    "status": 400,
+    "headers": {
+      "content-type": "text/plain; charset=UTF-8",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "14"
+    },
+    "framing": "length",
+    "body": [
+      "Malformed JSON",
+      "<no newline at the end>"
+    ],
+    "effects": []
+  },
+  "change-none": {
+    "request": "POST /api/notes/zzz",
+    "status": 409,
+    "headers": {
+      "content-type": "text/plain; charset=UTF-8",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "17"
+    },
+    "framing": "length",
+    "body": [
+      "no such note: zzz",
+      "<no newline at the end>"
+    ],
+    "effects": []
+  },
+  "operation-bad": {
+    "request": "POST /api/notes/lite1",
+    "status": 400,
+    "headers": {
+      "content-type": "text/plain; charset=UTF-8",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "25"
+    },
+    "framing": "length",
+    "body": [
+      "Invalid note operation ID",
+      "<no newline at the end>"
+    ],
+    "effects": []
+  },
+  "remove": {
+    "request": "POST /api/notes/lite1",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": [
+      {
+        "path": "film/notes/deleted.jsonl",
+        "change": "created",
+        "content": [
+          "{\"id\":\"lite1\",\"t\":2,\"text\":\"Hold this much longer\",\"compareVideo\":{\"path\":\"renders/draft_video.mp4\",\"category\":\"render\",\"layout\":\"single\"},\"img\":\"notes/img/lite1.jpg\",\"version\":\"local-e7717bf4\",\"edits\":[{\"at\":\"<now-iso>\",\"was\":\"Hold this longer\"}],\"state\":\"open\",\"done\":false,\"fixes\":[{\"what\":\"marked done\",\"at\":\"<now-iso>\"}]}"
+        ]
+      },
+      {
+        "path": "film/notes/notes.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"done\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\",\"review\":{\"rating\":10,\"at\":\"<now-iso>\"}}],\"approved\":\"<now-iso>\"}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}"
+        ]
+      }
+    ]
+  },
+  "restore": {
+    "request": "POST /api/notes/lite1",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": [
+      {
+        "path": "film/notes/deleted.jsonl",
+        "change": "changed",
+        "content": []
+      },
+      {
+        "path": "film/notes/notes.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"done\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\",\"review\":{\"rating\":10,\"at\":\"<now-iso>\"}}],\"approved\":\"<now-iso>\"}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}",
+          "{\"id\":\"lite1\",\"t\":2,\"text\":\"Hold this much longer\",\"compareVideo\":{\"path\":\"renders/draft_video.mp4\",\"category\":\"render\",\"layout\":\"single\"},\"img\":\"notes/img/lite1.jpg\",\"version\":\"local-e7717bf4\",\"edits\":[{\"at\":\"<now-iso>\",\"was\":\"Hold this longer\"}],\"state\":\"open\",\"done\":false,\"fixes\":[{\"what\":\"marked done\",\"at\":\"<now-iso>\"}]}"
+        ]
+      }
+    ]
+  },
+  "old-address": {
+    "request": "POST /notes/lite1",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": [
+      {
+        "path": "film/notes/notes.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"done\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\",\"review\":{\"rating\":10,\"at\":\"<now-iso>\"}}],\"approved\":\"<now-iso>\"}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}",
+          "{\"id\":\"lite1\",\"t\":2,\"text\":\"Old address\",\"compareVideo\":{\"path\":\"renders/draft_video.mp4\",\"category\":\"render\",\"layout\":\"single\"},\"img\":\"notes/img/lite1.jpg\",\"version\":\"local-e7717bf4\",\"edits\":[{\"at\":\"<now-iso>\",\"was\":\"Hold this longer\"},{\"at\":\"<now-iso>\",\"was\":\"Hold this much longer\"}],\"state\":\"open\",\"done\":false,\"fixes\":[{\"what\":\"marked done\",\"at\":\"<now-iso>\"}]}"
+        ]
+      }
+    ]
+  },
+  "heard": {
+    "heard": {
+      "events": [
+        {
+          "event": "notes",
+          "data": ""
+        },
+        {
+          "event": "notes",
+          "data": ""
+        },
+        {
+          "event": "notes",
+          "data": ""
+        },
+        {
+          "event": "notes",
+          "data": ""
+        },
+        {
+          "event": "notes",
+          "data": ""
+        },
+        {
+          "event": "notes",
+          "data": ""
+        },
+        {
+          "event": "notes",
+          "data": ""
+        }
+      ]
+    }
+  },
+  "list": {
+    "request": "GET /api/notes",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "<token 1>",
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-note-numbers": "{\"n1abc\":1,\"n2abc\":2,\"n3abc\":3}",
+      "x-note-counts": "{\"open\":2,\"done\":2,\"total\":4}",
+      "date": "<http-date>",
+      "content-length": "1173"
+    },
+    "framing": "length",
+    "body": [
+      {
+        "id": "n1abc",
+        "t": 1.2,
+        "time": "0:01",
+        "shot": 0,
+        "shotName": "Create freely",
+        "text": "The cube is too dark",
+        "at": "2026-12-01T10:00:00.000Z",
+        "img": "notes/img/n1abc.jpg",
+        "state": "open",
+        "done": false
+      },
+      {
+        "id": "n2abc",
+        "t": 3.4,
+        "time": "0:03",
+        "shot": 1,
+        "shotName": "Adjust by hand",
+        "text": "Slow this move down",
+        "at": "2026-12-01T10:05:00.000Z",
+        "state": "done",
+        "done": true,
+        "fixes": [
+          {
+            "what": "Eased the move over one second",
+            "at": "2026-12-01T11:00:00.000Z",
+            "rating": 7,
+            "noAfterReason": "motion only",
+            "review": {
+              "rating": 10,
+              "at": "<now-iso>"
+            }
+          }
+        ],
+        "approved": "<now-iso>"
+      },
+      {
+        "id": "n3abc",
+        "t": 5,
+        "time": "0:05",
+        "shot": 1,
+        "shotName": "Adjust by hand",
+        "text": "Good ending",
+        "at": "2026-12-01T10:09:00.000Z",
+        "state": "done",
+        "done": true,
+        "approved": "2026-12-02T09:00:00.000Z"
+      },
+      {
+        "id": "lite1",
+        "t": 2,
+        "text": "Old address",
+        "compareVideo": {
+          "path": "renders/draft_video.mp4",
+          "category": "render",
+          "layout": "single"
+        },
+        "img": "notes/img/lite1.jpg",
+        "version": "local-e7717bf4",
+        "edits": [
+          {
+            "at": "<now-iso>",
+            "was": "Hold this longer"
+          },
+          {
+            "at": "<now-iso>",
+            "was": "Hold this much longer"
+          }
+        ],
+        "state": "open",
+        "done": false,
+        "fixes": [
+          {
+            "what": "marked done",
+            "at": "<now-iso>"
+          }
+        ]
+      }
+    ]
+  },
+  "outside": {
+    "heard": {
+      "events": [
+        {
+          "event": "notes",
+          "data": ""
+        }
+      ]
+    },
+    "effects": [
+      {
+        "path": "film/notes/notes.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"id\":\"n9abc\",\"t\":1,\"text\":\"From another program\",\"at\":\"2026-12-01T10:00:00.000Z\"}"
+        ]
+      }
+    ]
+  },
+  "video-file": {
+    "heard": {
+      "events": [
+        {
+          "comment": ": alive"
+        }
+      ]
+    },
+    "effects": [
+      {
+        "path": "film/renders/span_1-2.mp4",
+        "change": "created",
+        "content": {
+          "bytes": 58102,
+          "sha256": "c2b3ae5e9dfd38cb66e1084dcf58e376"
+        }
+      }
+    ]
+  },
+  "videos-after": {
+    "request": "GET /api/compare-videos",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "<token 2>",
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "742"
+    },
+    "framing": "length",
+    "body": {
+      "videos": [
+        {
+          "path": "renders/reference/ref_vs_draft.mp4",
+          "name": "ref_vs_draft.mp4",
+          "category": "compare",
+          "size": 267482,
+          "mtimeMs": 1764547200000,
+          "startSec": 0,
+          "layout": "vstack"
+        },
+        {
+          "path": "renders/span_1-2.mp4",
+          "name": "span_1-2.mp4",
+          "category": "render",
+          "size": 58102,
+          "mtimeMs": "<now-ms>",
+          "startSec": 1,
+          "layout": "single"
+        },
+        {
+          "path": "renders/draft_video.mp4",
+          "name": "draft_video.mp4",
+          "category": "render",
+          "size": 58102,
+          "mtimeMs": 1764547200000,
+          "startSec": 0,
+          "layout": "single"
+        },
+        {
+          "path": "references/ref_clip.mp4",
+          "name": "ref_clip.mp4",
+          "category": "reference",
+          "size": 476143,
+          "mtimeMs": 1764547200000,
+          "startSec": 0,
+          "layout": "single"
+        }
+      ],
+      "defaultPath": "renders/reference/ref_vs_draft.mp4",
+      "canBuild": {
+        "ref": "references/ref_clip.mp4",
+        "ours": "renders/draft_video.mp4"
+      }
+    }
+  },
+  "(stop)": 0
+}

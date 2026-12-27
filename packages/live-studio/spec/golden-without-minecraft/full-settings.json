@@ -1,0 +1,1798 @@
+{
+  "hello": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      "connection": "keep-alive",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "heard": {
+      "events": [
+        {
+          "event": "hello",
+          "data": "<token 1>"
+        }
+      ]
+    }
+  },
+  "fav-on": {
+    "request": "POST /api/favorites",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "32"
+    },
+    "framing": "length",
+    "body": {
+      "sounds": [
+        "tick"
+      ],
+      "effects": []
+    },
+    "effects": [
+      {
+        "path": "root-favorites/default.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"sounds\": [",
+          "  \"tick\"",
+          " ],",
+          " \"effects\": [],",
+          " \"kitStarsImported\": true",
+          "}"
+        ]
+      }
+    ]
+  },
+  "fav-off": {
+    "request": "POST /api/favorites",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "26"
+    },
+    "framing": "length",
+    "body": {
+      "sounds": [],
+      "effects": []
+    },
+    "effects": [
+      {
+        "path": "root-favorites/default.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"sounds\": [],",
+          " \"effects\": [],",
+          " \"kitStarsImported\": true",
+          "}"
+        ]
+      }
+    ]
+  },
+  "fav-effect": {
+    "request": "POST /api/favorites",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "43"
+    },
+    "framing": "length",
+    "body": {
+      "sounds": [],
+      "effects": [
+        "transition:fade"
+      ]
+    },
+    "effects": [
+      {
+        "path": "root-favorites/default.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"sounds\": [],",
+          " \"effects\": [",
+          "  \"transition:fade\"",
+          " ],",
+          " \"kitStarsImported\": true",
+          "}"
+        ]
+      }
+    ]
+  },
+  "fav-bad": {
+    "request": "POST /api/favorites",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "297"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"sounds\",\n      \"effects\"\n    ],\n    \"path\": [\n      \"kind\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"sounds\\\"|\\\"effects\\\"\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "ease": {
+    "request": "POST /api/ease-templates",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "79"
+    },
+    "framing": "length",
+    "body": {
+      "id": "<uuid 2>",
+      "name": "Snap",
+      "curve": [
+        0.2,
+        0,
+        0,
+        1
+      ]
+    },
+    "effects": [
+      {
+        "path": "home/AppData/Roaming/live-studio/ease-templates.json",
+        "change": "created",
+        "content": [
+          "[",
+          " {",
+          "  \"id\": \"<uuid 2>\",",
+          "  \"name\": \"Snap\",",
+          "  \"curve\": [",
+          "   0.2,",
+          "   0,",
+          "   0,",
+          "   1",
+          "  ]",
+          " }",
+          "]"
+        ]
+      }
+    ]
+  },
+  "ease-same-id": {
+    "request": "POST /api/ease-templates",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "81"
+    },
+    "framing": "length",
+    "body": {
+      "id": "<uuid 2>",
+      "name": "Snap 2",
+      "curve": [
+        0.3,
+        0,
+        0,
+        1
+      ]
+    },
+    "effects": [
+      {
+        "path": "home/AppData/Roaming/live-studio/ease-templates.json",
+        "change": "changed",
+        "content": [
+          "[",
+          " {",
+          "  \"id\": \"<uuid 2>\",",
+          "  \"name\": \"Snap 2\",",
+          "  \"curve\": [",
+          "   0.3,",
+          "   0,",
+          "   0,",
+          "   1",
+          "  ]",
+          " }",
+          "]"
+        ]
+      }
+    ]
+  },
+  "ease-bad": {
+    "request": "POST /api/ease-templates",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "515"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"origin\": \"string\",\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"inclusive\": true,\n    \"path\": [\n      \"name\"\n    ],\n    \"message\": \"Too small: expected string to have >=1 characters\"\n  },\n  {\n    \"origin\": \"number\",\n    \"code\": \"too_big\",\n    \"maximum\": 1,\n    \"inclusive\": true,\n    \"path\": [\n      \"curve\",\n      0\n    ],\n    \"message\": \"Too big: expected number to be <=1\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "eases": {
+    "request": "GET /api/ease-templates",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "83"
+    },
+    "framing": "length",
+    "body": [
+      {
+        "id": "<uuid 2>",
+        "name": "Snap 2",
+        "curve": [
+          0.3,
+          0,
+          0,
+          1
+        ]
+      }
+    ]
+  },
+  "ease-delete": {
+    "request": "DELETE /api/ease-templates/<uuid 2>",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "55"
+    },
+    "framing": "length",
+    "body": {
+      "ok": true,
+      "id": "<uuid 2>"
+    },
+    "effects": [
+      {
+        "path": "home/AppData/Roaming/live-studio/ease-templates.json",
+        "change": "changed",
+        "content": [
+          "[]"
+        ]
+      }
+    ]
+  },
+  "ease-delete-none": {
+    "request": "DELETE /api/ease-templates/none",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "23"
+    },
+    "framing": "length",
+    "body": {
+      "ok": true,
+      "id": "none"
+    },
+    "effects": []
+  },
+  "lut-bad": {
+    "request": "POST /api/adjust/lut",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "62"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Use a 3D LUT with 2–65 samples per color channel"
+    },
+    "effects": []
+  },
+  "lut": {
+    "request": "POST /api/adjust/lut",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "110"
+    },
+    "framing": "length",
+    "body": {
+      "name": "two.cube",
+      "url": "/studio-luts/c8bce4299c8606d5ca59a4724f46e484e430c42d506cfc2a3f30bbe84d5199cc.cube"
+    },
+    "effects": [
+      {
+        "path": "film/assets/public/studio-luts/c8bce4299c8606d5ca59a4724f46e484e430c42d506cfc2a3f30bbe84d5199cc.cube",
+        "change": "created",
+        "content": [
+          "LUT_3D_SIZE 2",
+          "0 0 0",
+          "1 0 0",
+          "0 1 0",
+          "1 1 0",
+          "0 0 1",
+          "1 0 1",
+          "0 1 1",
+          "1 1 1"
+        ]
+      },
+      {
+        "path": "film/assets/public/studio-luts/index.json",
+        "change": "created",
+        "content": [
+          "[",
+          " {",
+          "  \"name\": \"two.cube\",",
+          "  \"url\": \"/studio-luts/c8bce4299c8606d5ca59a4724f46e484e430c42d506cfc2a3f30bbe84d5199cc.cube\"",
+          " }",
+          "]"
+        ]
+      }
+    ]
+  },
+  "preset": {
+    "request": "POST /api/adjust/preset",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "59"
+    },
+    "framing": "length",
+    "body": {
+      "id": "<uuid 3>",
+      "name": "Warm"
+    },
+    "effects": [
+      {
+        "path": "home/AppData/Roaming/live-studio/adjust-presets.json",
+        "change": "created",
+        "content": [
+          "[",
+          " {",
+          "  \"name\": \"Warm\",",
+          "  \"grade\": {",
+          "   \"exposure\": 0.2",
+          "  },",
+          "  \"id\": \"<uuid 3>\"",
+          " }",
+          "]"
+        ]
+      }
+    ]
+  },
+  "preset-bad": {
+    "request": "POST /api/adjust/preset",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "481"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"origin\": \"string\",\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"inclusive\": true,\n    \"path\": [\n      \"name\"\n    ],\n    \"message\": \"Too small: expected string to have >=1 characters\"\n  },\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"grade\"\n    ],\n    \"message\": \"Invalid input: expected object, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "looks": {
+    "request": "GET /api/adjust",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "193"
+    },
+    "framing": "length",
+    "body": {
+      "luts": [
+        {
+          "name": "two.cube",
+          "url": "/studio-luts/c8bce4299c8606d5ca59a4724f46e484e430c42d506cfc2a3f30bbe84d5199cc.cube"
+        }
+      ],
+      "presets": [
+        {
+          "id": "<uuid 3>",
+          "name": "Warm"
+        }
+      ]
+    }
+  },
+  "preset-apply": {
+    "request": "POST /api/adjust/preset/<uuid 3>/apply",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "16"
+    },
+    "framing": "length",
+    "body": {
+      "exposure": 0.2
+    },
+    "effects": []
+  },
+  "preset-apply-none": {
+    "request": "POST /api/adjust/preset/nope/apply",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "40"
+    },
+    "framing": "length",
+    "body": {
+      "error": "This preset no longer exists"
+    },
+    "effects": []
+  },
+  "kit": {
+    "request": "GET /api/sound-kit",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"ddb514f73f354494\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "2285"
+    },
+    "framing": "length",
+    "body": {
+      "categories": [
+        {
+          "id": "bgm",
+          "title": "BGM",
+          "hint": "Music beds (tense pulse, playful, lofi, cinematic, warm)",
+          "suggestedTags": [
+            "tense",
+            "playful",
+            "lofi",
+            "cinematic",
+            "upbeat",
+            "warm",
+            "loopable"
+          ]
+        },
+        {
+          "id": "whoosh",
+          "title": "Whoosh",
+          "hint": "Transitions, whip-pans, camera pass-bys, swipes",
+          "suggestedTags": [
+            "short",
+            "medium",
+            "long",
+            "whip",
+            "airy",
+            "spin",
+            "soft"
+          ]
+        },
+        {
+          "id": "pop-ui",
+          "title": "Pop & UI",
+          "hint": "Pops, clicks, chimes, sparkles, shutters, typing, alerts",
+          "suggestedTags": [
+            "pop",
+            "click",
+            "chime",
+            "sparkle",
+            "shutter",
+            "typing",
+            "notification"
+          ]
+        },
+        {
+          "id": "impact",
+          "title": "Impact",
+          "hint": "Thuds, sub booms, hits, slams, drops, crashes",
+          "suggestedTags": [
+            "thud",
+            "boom",
+            "hit",
+            "slam",
+            "sub",
+            "crash",
+            "soft-hit"
+          ]
+        },
+        {
+          "id": "riser",
+          "title": "Riser",
+          "hint": "Risers, reverse swells, tension builds, drones, downlifters",
+          "suggestedTags": [
+            "riser",
+            "swell",
+            "reverse",
+            "tension",
+            "drone",
+            "downlifter"
+          ]
+        },
+        {
+          "id": "ambience",
+          "title": "Ambience",
+          "hint": "Background beds: room tone, wind, rain, water, fire, city, forest",
+          "suggestedTags": [
+            "room-tone",
+            "wind",
+            "rain",
+            "water",
+            "fire",
+            "city",
+            "forest",
+            "crowd"
+          ]
+        },
+        {
+          "id": "foley-core",
+          "title": "Foley Core",
+          "hint": "Everyday physical hits: footsteps, bite, pour, paper, door, cloth, glass, metal",
+          "suggestedTags": [
+            "footsteps",
+            "bite",
+            "pour",
+            "paper",
+            "door",
+            "cloth",
+            "glass",
+            "metal"
+          ]
+        },
+        {
+          "id": "comedy-glitch",
+          "title": "Comedy & Glitch",
+          "hint": "Cartoon accents (boing, squeak, bonk, scratch) and digital glitches/zaps",
+          "suggestedTags": [
+            "boing",
+            "squeak",
+            "bonk",
+            "scratch",
+            "glitch",
+            "zap",
+            "stutter",
+            "fail"
+          ]
+        }
+      ],
+      "reasons": [
+        "clean",
+        "punchy",
+        "signature",
+        "fits-vibe",
+        "too-cheesy",
+        "harsh",
+        "wrong-material",
+        "too-long",
+        "repetitive",
+        "noisy"
+      ],
+      "allTags": [],
+      "summary": {
+        "totals": {
+          "inbox": 0,
+          "core": 0,
+          "pass": 0,
+          "ban": 0,
+          "total": 0
+        },
+        "byCategory": {
+          "bgm": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "whoosh": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "pop-ui": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "impact": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "riser": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "ambience": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "foley-core": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "comedy-glitch": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          }
+        },
+        "abCount": 0,
+        "decisionCount": 0
+      },
+      "state": {
+        "version": 1,
+        "items": {},
+        "abSlots": [],
+        "decisions": [],
+        "customViews": []
+      }
+    }
+  },
+  "kit-item": {
+    "request": "POST /api/sound-kit/item",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "521"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"bgm\",\n      \"whoosh\",\n      \"pop-ui\",\n      \"impact\",\n      \"riser\",\n      \"ambience\",\n      \"foley-core\",\n      \"comedy-glitch\"\n    ],\n    \"path\": [\n      \"category\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"bgm\\\"|\\\"whoosh\\\"|\\\"pop-ui\\\"|\\\"impact\\\"|\\\"riser\\\"|\\\"ambience\\\"|\\\"foley-core\\\"|\\\"comedy-glitch\\\"\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "kit-item-bad": {
+    "request": "POST /api/sound-kit/item",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "637"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"code\": \"custom\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid sound id\"\n  },\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"bgm\",\n      \"whoosh\",\n      \"pop-ui\",\n      \"impact\",\n      \"riser\",\n      \"ambience\",\n      \"foley-core\",\n      \"comedy-glitch\"\n    ],\n    \"path\": [\n      \"category\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"bgm\\\"|\\\"whoosh\\\"|\\\"pop-ui\\\"|\\\"impact\\\"|\\\"riser\\\"|\\\"ambience\\\"|\\\"foley-core\\\"|\\\"comedy-glitch\\\"\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "kit-batch": {
+    "request": "POST /api/sound-kit/batch",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "549"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"bgm\",\n      \"whoosh\",\n      \"pop-ui\",\n      \"impact\",\n      \"riser\",\n      \"ambience\",\n      \"foley-core\",\n      \"comedy-glitch\"\n    ],\n    \"path\": [\n      \"items\",\n      0,\n      \"category\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"bgm\\\"|\\\"whoosh\\\"|\\\"pop-ui\\\"|\\\"impact\\\"|\\\"riser\\\"|\\\"ambience\\\"|\\\"foley-core\\\"|\\\"comedy-glitch\\\"\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "kit-ab": {
+    "request": "POST /api/sound-kit/ab",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "82"
+    },
+    "framing": "length",
+    "body": {
+      "version": 1,
+      "items": {},
+      "abSlots": [
+        "tick",
+        "thud"
+      ],
+      "decisions": [],
+      "customViews": []
+    },
+    "effects": [
+      {
+        "path": "root-sound-kit/core.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": {},",
+          "  \"abSlots\": [",
+          "    \"tick\",",
+          "    \"thud\"",
+          "  ],",
+          "  \"decisions\": [],",
+          "  \"customViews\": []",
+          "}"
+        ]
+      }
+    ]
+  },
+  "kit-use": {
+    "request": "POST /api/sound-kit/use",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "82"
+    },
+    "framing": "length",
+    "body": {
+      "version": 1,
+      "items": {},
+      "abSlots": [
+        "tick",
+        "thud"
+      ],
+      "decisions": [],
+      "customViews": []
+    },
+    "effects": []
+  },
+  "kit-view": {
+    "request": "POST /api/sound-kit/views",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "311"
+    },
+    "framing": "length",
+    "body": {
+      "version": 1,
+      "items": {},
+      "abSlots": [
+        "tick",
+        "thud"
+      ],
+      "decisions": [],
+      "customViews": [
+        {
+          "id": "quiet",
+          "name": "Quiet",
+          "icon": "✨",
+          "scope": "core",
+          "tags": [],
+          "categories": [],
+          "sources": [],
+          "minRating": 0,
+          "groupMode": "none",
+          "sortBy": "stars-desc",
+          "createdAt": "<now-iso>",
+          "updatedAt": "<now-iso>"
+        }
+      ]
+    },
+    "effects": [
+      {
+        "path": "root-sound-kit/core.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": {},",
+          "  \"abSlots\": [",
+          "    \"tick\",",
+          "    \"thud\"",
+          "  ],",
+          "  \"decisions\": [],",
+          "  \"customViews\": [",
+          "    {",
+          "      \"id\": \"quiet\",",
+          "      \"name\": \"Quiet\",",
+          "      \"icon\": \"✨\",",
+          "      \"scope\": \"core\",",
+          "      \"tags\": [],",
+          "      \"categories\": [],",
+          "      \"sources\": [],",
+          "      \"minRating\": 0,",
+          "      \"groupMode\": \"none\",",
+          "      \"sortBy\": \"stars-desc\",",
+          "      \"createdAt\": \"<now-iso>\",",
+          "      \"updatedAt\": \"<now-iso>\"",
+          "    }",
+          "  ]",
+          "}"
+        ]
+      }
+    ]
+  },
+  "kit-view-delete": {
+    "request": "DELETE /api/sound-kit/views/none",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "311"
+    },
+    "framing": "length",
+    "body": {
+      "version": 1,
+      "items": {},
+      "abSlots": [
+        "tick",
+        "thud"
+      ],
+      "decisions": [],
+      "customViews": [
+        {
+          "id": "quiet",
+          "name": "Quiet",
+          "icon": "✨",
+          "scope": "core",
+          "tags": [],
+          "categories": [],
+          "sources": [],
+          "minRating": 0,
+          "groupMode": "none",
+          "sortBy": "stars-desc",
+          "createdAt": "<now-iso>",
+          "updatedAt": "<now-iso>"
+        }
+      ]
+    },
+    "effects": []
+  },
+  "kit-similar": {
+    "request": "GET /api/sound-kit/similar?name=tick&limit=2",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "348"
+    },
+    "framing": "length",
+    "body": {
+      "target": "tick",
+      "mode": "metadata",
+      "hits": [
+        {
+          "name": "vault-tick",
+          "title": "vault-tick",
+          "category": "",
+          "kitCategory": "pop-ui",
+          "kind": "sfx",
+          "seconds": 0.12,
+          "source": "vault",
+          "score": 0.75
+        },
+        {
+          "name": "mc-alexs-caves-spec-moth-idle",
+          "title": "Spec Moth Idle",
+          "category": "mobs",
+          "kitCategory": null,
+          "kind": "mc",
+          "seconds": 0.12,
+          "source": "alexs-caves",
+          "score": 0.15
+        }
+      ]
+    }
+  },
+  "kit-similar-bad": {
+    "request": "GET /api/sound-kit/similar?name=",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "41"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Missing or invalid sound name"
+    }
+  },
+  "kit-recommend": {
+    "request": "GET /api/sound-kit/recommend?q=tick&top=2",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "72"
+    },
+    "framing": "length",
+    "body": {
+      "category": null,
+      "query": "tick",
+      "mode": "empty",
+      "totalCore": 0,
+      "picks": []
+    }
+  },
+  "kit-recommend-bad": {
+    "request": "GET /api/sound-kit/recommend?category=zzz",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Unknown category \"zzz\""
+    }
+  },
+  "kit-recommend-range": {
+    "request": "GET /api/sound-kit/recommend?durMin=3&durMax=1",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "durMin must be <= durMax"
+    }
+  },
+  "kit-item-delete": {
+    "request": "DELETE /api/sound-kit/item/tick",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "304"
+    },
+    "framing": "length",
+    "body": {
+      "version": 1,
+      "items": {},
+      "abSlots": [
+        "thud"
+      ],
+      "decisions": [],
+      "customViews": [
+        {
+          "id": "quiet",
+          "name": "Quiet",
+          "icon": "✨",
+          "scope": "core",
+          "tags": [],
+          "categories": [],
+          "sources": [],
+          "minRating": 0,
+          "groupMode": "none",
+          "sortBy": "stars-desc",
+          "createdAt": "<now-iso>",
+          "updatedAt": "<now-iso>"
+        }
+      ]
+    },
+    "effects": [
+      {
+        "path": "root-sound-kit/core.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": {},",
+          "  \"abSlots\": [",
+          "    \"thud\"",
+          "  ],",
+          "  \"decisions\": [],",
+          "  \"customViews\": [",
+          "    {",
+          "      \"id\": \"quiet\",",
+          "      \"name\": \"Quiet\",",
+          "      \"icon\": \"✨\",",
+          "      \"scope\": \"core\",",
+          "      \"tags\": [],",
+          "      \"categories\": [],",
+          "      \"sources\": [],",
+          "      \"minRating\": 0,",
+          "      \"groupMode\": \"none\",",
+          "      \"sortBy\": \"stars-desc\",",
+          "      \"createdAt\": \"<now-iso>\",",
+          "      \"updatedAt\": \"<now-iso>\"",
+          "    }",
+          "  ]",
+          "}"
+        ]
+      }
+    ]
+  },
+  "kit-restore": {
+    "request": "POST /api/sound-kit/restore",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "69"
+    },
+    "framing": "length",
+    "body": {
+      "version": 1,
+      "items": {},
+      "abSlots": [],
+      "decisions": [],
+      "customViews": []
+    },
+    "effects": [
+      {
+        "path": "root-sound-kit/core.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": {},",
+          "  \"abSlots\": [],",
+          "  \"decisions\": [],",
+          "  \"customViews\": []",
+          "}"
+        ]
+      }
+    ]
+  },
+  "jev": {
+    "request": "GET /api/sound-jev/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "1245"
+    },
+    "framing": "length",
+    "body": {
+      "retentionDays": 30,
+      "provider": {
+        "freeKeyPresent": false,
+        "paidKeyPresent": false,
+        "freeCooldownUntil": null,
+        "paidCooldownUntil": null,
+        "activeRoute": "none",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCapUsd": 0.05
+      },
+      "runs": [
+        {
+          "id": "jev_spec00000001",
+          "cacheKey": "8150e319d44234e2ce524c48b4a2b7b80c487582",
+          "query": "cave",
+          "scope": {
+            "mode": "library",
+            "group": "mc",
+            "edition": "vanilla",
+            "label": "All Minecraft · Vanilla 26.3"
+          },
+          "scanMode": "full",
+          "limit": 30,
+          "createdAt": "<now-iso>",
+          "createdAtMs": 4102444800000,
+          "expiresAtMs": null,
+          "pinned": true,
+          "pinnedAt": "<now-iso>",
+          "stats": {
+            "totalInScope": 3,
+            "uniqueCandidates": 2,
+            "candidatesScanned": 2,
+            "apiCalls": 2,
+            "routeUsed": "OpenCode Zen free",
+            "modelUsed": "jev-1.13-free",
+            "reportedCostUsd": 0,
+            "inputTokens": 420,
+            "outputTokens": 40,
+            "durationMs": 1200
+          },
+          "results": [
+            {
+              "rank": 1,
+              "id": "mc-ambient-cave-1",
+              "title": "Ambient Cave 1",
+              "kind": "mc",
+              "category": "horror",
+              "source": "minecraft",
+              "seconds": 0.5,
+              "variantCount": 2,
+              "fit": 0.92,
+              "vote": 0.92,
+              "score": 92,
+              "tier": "high",
+              "family": "mc-ambient-cave"
+            },
+            {
+              "rank": 2,
+              "id": "mc-block-chest-open",
+              "title": "Block Chest Open",
+              "kind": "mc",
+              "category": "blocks",
+              "source": "minecraft",
+              "seconds": 0.2,
+              "variantCount": 1,
+              "fit": 0.12,
+              "vote": 0.12,
+              "score": 12,
+              "tier": "low"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "jev-estimate": {
+    "request": "POST /api/sound-jev/estimate",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "69"
+    },
+    "framing": "length",
+    "body": {
+      "error": "scope: Invalid input: expected object, received undefined"
+    },
+    "effects": []
+  },
+  "jev-estimate-bad": {
+    "request": "POST /api/sound-jev/estimate",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "69"
+    },
+    "framing": "length",
+    "body": {
+      "error": "query: Invalid input: expected string, received undefined"
+    },
+    "effects": []
+  },
+  "jev-pin-none": {
+    "request": "PATCH /api/sound-jev/history/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "JEV search run not found"
+    },
+    "effects": []
+  },
+  "jev-delete-none": {
+    "request": "DELETE /api/sound-jev/history/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "JEV search run not found"
+    },
+    "effects": []
+  },
+  "ratio": {
+    "request": "POST /api/film",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": [
+      {
+        "path": "film/package.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"name\": \"spec-film\",",
+          "  \"private\": true,",
+          "  \"type\": \"module\",",
+          "  \"scripts\": {",
+          "    \"studio\": \"bun node_modules/live-studio/src/live.mjs 4811\",",
+          "    \"studio:lite\": \"bun node_modules/live-studio/src/lite.mjs\",",
+          "    \"check\": \"bun node_modules/live-studio/check.mjs\",",
+          "    \"notes\": \"bun node_modules/live-studio/notes.mjs\",",
+          "    \"note\": \"bun node_modules/live-studio/note.mjs\",",
+          "    \"render\": \"bun node_modules/live-studio/render.mjs\"",
+          "  },",
+          "  \"live-studio\": {",
+          "    \"ratio\": \"9:16\",",
+          "    \"sound\": [",
+          "      \"sound.py\",",
+          "      \"sound/sfx\",",
+          "      \"src/timeline/audio.json\"",
+          "    ],",
+          "    \"soundSources\": {",
+          "      \"narration\": \"assets/public/agent/full_voice.wav\"",
+          "    },",
+          "    \"soundTimeline\": \"src/timeline/audio.json\",",
+          "    \"camTimeline\": \"src/timeline/cam.json\",",
+          "    \"lightsTimeline\": \"src/timeline/lights.json\",",
+          "    \"shotsTimeline\": \"src/timeline/shots.json\",",
+          "    \"textTimeline\": \"src/timeline/text.json\",",
+          "    \"adjustmentTimeline\": \"src/timeline/adjust.json\",",
+          "    \"timingTimeline\": \"src/timeline/timing.json\",",
+          "    \"markersTimeline\": \"src/timeline/markers.json\",",
+          "    \"openfilmTimeline\": \"src/timeline/openfilm.json\",",
+          "    \"keyFiles\": {",
+          "      \"src/timeline/fx.json\": \"fx\"",
+          "    },",
+          "    \"sfx\": \"sound/sfx\",",
+          "    \"liveLanes\": true",
+          "  }",
+          "}"
+        ]
+      }
+    ]
+  },
+  "ratio-bad": {
+    "request": "POST /api/film",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "288"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"16:9\",\n      \"9:16\"\n    ],\n    \"path\": [\n      \"ratio\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"16:9\\\"|\\\"9:16\\\"\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "film-after": {
+    "request": "GET /api/film.json",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"daa14a5bd35f81bd\"",
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "334"
+    },
+    "framing": "length",
+    "body": {
+      "name": "spec-film",
+      "ratio": "9:16",
+      "video": true,
+      "project": "<film>",
+      "port": ":<full port>",
+      "has": {
+        "cam": true,
+        "lights": true,
+        "shots": true,
+        "text": true,
+        "adjustment": true,
+        "timing": true,
+        "keys": true,
+        "sound": true,
+        "voice": true,
+        "voiceMap": false,
+        "trials": false,
+        "choices": false,
+        "mix": true
+      }
+    }
+  },
+  "choose-none": {
+    "request": "POST /api/choose",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": [
+      {
+        "path": "film/choices.json",
+        "change": "created",
+        "content": [
+          "{",
+          " \"x\": {",
+          "  \"set\": \"a\"",
+          " }",
+          "}"
+        ]
+      }
+    ]
+  },
+  "page-problems": {
+    "request": "POST /api/contract",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": []
+  },
+  "contract": {
+    "request": "GET /api/contract.json",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"6208190b01224325\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "12"
+    },
+    "framing": "length",
+    "body": {
+      "files": []
+    }
+  },
+  "page-problems-none": {
+    "request": "POST /api/contract",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": []
+  },
+  "weight": {
+    "request": "POST /api/weight",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": []
+  },
+  "weight-bad": {
+    "request": "POST /api/weight",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "246"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"array\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"files\"\n    ],\n    \"message\": \"Invalid input: expected array, received number\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "templates": {
+    "request": "GET /api/cli/templates",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "31"
+    },
+    "framing": "length",
+    "body": {
+      "templates": [],
+      "warning": null
+    }
+  },
+  "template": {
+    "request": "POST /api/cli/templates",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "366"
+    },
+    "framing": "length",
+    "body": {
+      "template": {
+        "id": "tpl-one",
+        "name": "Check it",
+        "commandId": "check",
+        "subcommandPath": [],
+        "args": {},
+        "flags": {},
+        "targetFilm": "active",
+        "createdAt": "<now-ms>",
+        "updatedAt": "<now-ms>"
+      },
+      "templates": [
+        {
+          "id": "tpl-one",
+          "name": "Check it",
+          "commandId": "check",
+          "subcommandPath": [],
+          "args": {},
+          "flags": {},
+          "targetFilm": "active",
+          "createdAt": "<now-ms>",
+          "updatedAt": "<now-ms>"
+        }
+      ]
+    },
+    "effects": [
+      {
+        "path": "home/AppData/Roaming/live-studio/cli-templates.json",
+        "change": "created",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"templates\": [",
+          "    {",
+          "      \"id\": \"tpl-one\",",
+          "      \"name\": \"Check it\",",
+          "      \"commandId\": \"check\",",
+          "      \"subcommandPath\": [],",
+          "      \"args\": {},",
+          "      \"flags\": {},",
+          "      \"targetFilm\": \"active\",",
+          "      \"createdAt\": <now-ms>,",
+          "      \"updatedAt\": <now-ms>",
+          "    }",
+          "  ]",
+          "}"
+        ]
+      }
+    ]
+  },
+  "template-bad": {
+    "request": "POST /api/cli/templates",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "62"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Invalid input: expected string, received undefined"
+    },
+    "effects": []
+  },
+  "template-unknown": {
+    "request": "POST /api/cli/templates",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "37"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Unknown CLI command: nope"
+    },
+    "effects": []
+  },
+  "template-delete": {
+    "request": "DELETE /api/cli/templates/tpl-one",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "26"
+    },
+    "framing": "length",
+    "body": {
+      "ok": true,
+      "templates": []
+    },
+    "effects": [
+      {
+        "path": "home/AppData/Roaming/live-studio/cli-templates.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"templates\": []",
+          "}"
+        ]
+      }
+    ]
+  },
+  "template-delete-none": {
+    "request": "DELETE /api/cli/templates/tpl-one",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "30"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Template not found"
+    },
+    "effects": []
+  },
+  "all-heard": {
+    "heard": {
+      "events": [
+        {
+          "comment": ": alive"
+        },
+        {
+          "comment": ": alive"
+        },
+        {
+          "event": "ease-templates",
+          "data": ""
+        },
+        {
+          "event": "ease-templates",
+          "data": ""
+        },
+        {
+          "event": "ease-templates",
+          "data": ""
+        },
+        {
+          "event": "ease-templates",
+          "data": ""
+        },
+        {
+          "event": "favorites",
+          "data": ""
+        },
+        {
+          "event": "favorites",
+          "data": ""
+        },
+        {
+          "event": "favorites",
+          "data": ""
+        },
+        {
+          "event": "film",
+          "data": ""
+        },
+        {
+          "event": "sound-kit",
+          "data": ""
+        },
+        {
+          "event": "sound-kit",
+          "data": ""
+        },
+        {
+          "event": "sound-kit",
+          "data": ""
+        },
+        {
+          "event": "sound-kit",
+          "data": ""
+        }
+      ]
+    }
+  },
+  "(stop)": 0
+}
