@@ -46,14 +46,8 @@ test("direct help also locates repo tools from a standalone film outside the mon
   }
 });
 
-test("package and legacy help run in their stated directory in the caller's native shell", () => {
-  const ids = [
-    "film-kit:test",
-    ...(process.platform === "win32"
-      ? ["catalog:tag-sh", "catalog:review-sh", "catalog:sweep-sh"]
-      : []),
-  ];
-  for (const id of ids) {
+test("package help runs in its stated directory in the caller's native shell", () => {
+  for (const id of ["film-kit:test"]) {
     const result = spawnSync("bun", [HELP, id], { encoding: "utf8", timeout: 10000 });
     expect(result.status, result.stderr).toBe(0);
     const [, cwd, command] = result.stdout.match(/run in ([^:]+): (.+)/) ?? [];
@@ -80,17 +74,16 @@ test("help exposes the shared catalog without executing commands, including dire
   expect(list.status, list.stderr).toBe(0);
   const { data } = JSON.parse(list.stdout);
   expect(data.scope).toBe("root");
-  expect(data.commands.some((c) => c.id === "catalog:review")).toBe(true);
+  expect(data.commands.some((c) => c.id === "clips")).toBe(true);
   expect(data.commands.find((c) => c.id === "render").availableHere).toBe(false);
   expect(data.commands.find((c) => c.id === "find").flags).toBeUndefined();
-  const one = spawnSync("bun", [HELP, "catalog:review", "--json"], {
+  const one = spawnSync("bun", [HELP, "clips", "--json"], {
     encoding: "utf8",
     timeout: 10000,
   });
   expect(one.status, one.stderr).toBe(0);
-  expect(JSON.parse(one.stdout).data.commands[0].flags.some((f) => f.flag === "--missing")).toBe(
-    true,
-  );
+  const review = JSON.parse(one.stdout).data.commands[0].subcommands.find((s) => s.id === "review");
+  expect(review.flags.some((f) => f.flag === "--missing")).toBe(true);
   const direct = spawnSync("bun", [HELP, "tools:rig-canine"], { encoding: "utf8", timeout: 10000 });
   expect(direct.status, direct.stderr).toBe(0);
   expect(direct.stdout).toContain("dist/bin/mc.exe tools:rig-canine");

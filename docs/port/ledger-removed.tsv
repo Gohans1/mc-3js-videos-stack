@@ -10,6 +10,7 @@ path	was	replaced by	note
 blood-issues/test-hides-error-value.md	docs		a draft that a posted issue covers
 blood-issues/wav-missing-pad-byte.md	docs		a draft that a posted issue covers
 blood-issues/wav-streamed-size.md	docs		a draft that a posted issue covers
+blood/cmd/find/python.blood	blood	blood/lib/mocap/search.blood	The search ran a Python program; it is a package now.
 packages/blood-studio/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio`
 packages/blood-studio/desktop/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio --desktop`
 packages/blood-studio/package.lock	data	package.lock	one lock for the whole repository
@@ -63,6 +64,18 @@ packages/camera-lab/src/ui/useLabHotkeys.ts	blood	packages/blood-studio/app
 packages/camera-lab/src/urlState.ts	blood	packages/blood-studio/app	
 packages/camera-lab/start-hidden.vbs	blood		Blood Studio is the one app; the Studio Hub shortcut in the Windows Startup folder of the owner starts nothing any more
 packages/camera-lab/vite.config.ts	ts-host		the page is no longer built
+packages/clip-catalog/batch.py	blood	blood/cmd/clips	
+packages/clip-catalog/catalog.py	blood	blood/lib/mocap	
+packages/clip-catalog/catalog.sh	blood	blood/cmd/clips	
+packages/clip-catalog/catalog_check.py	blood	blood/cmd/clips	
+packages/clip-catalog/catalog_eval.py	blood	blood/cmd/clips	
+packages/clip-catalog/catalog_review.py	blood	blood/cmd/clips	
+packages/clip-catalog/catalog_review.sh	blood	blood/cmd/clips	
+packages/clip-catalog/jev.py	blood	blood/lib/jev	
+packages/clip-catalog/sheet_clip.py	blood	blood/cmd/clips	
+packages/clip-catalog/sweep.sh	blood	blood/cmd/clips	
+packages/clip-catalog/sweep_report.py	blood	blood/cmd/clips	
+packages/clip-catalog/test_tools.py	blood	blood/cmd/clips	
 packages/live-studio/app/lite/ComposeDock.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
 packages/live-studio/app/lite/FrameDrawTools.tsx	blood	blood/lib/ink	gestures and shapes
 packages/live-studio/app/lite/LiteApp.tsx	blood	packages/blood-studio/app	views of a film in Blood Studio
@@ -214,11 +227,13 @@ scripts/test-guard.mjs	blood	blood/cmd/test_guard/main.blood
 scripts/test/ci.test.mjs	blood	blood/cmd/ci/ci_tests.blood	
 scripts/test/cli-mix-publish-retry.test.mjs	blood	blood/cmd/sound/mix/publish.blood	
 scripts/test/cli-sound-spawn.test.mjs	blood	blood/lib/ffmpeg/run.blood	
+scripts/test/direct-tools.test.mjs	blood	blood/cmd/clips	
 scripts/test/dual-eval.test.ts	blood	blood/cmd/eval_find/dual.blood	
 scripts/test/film-bootstrap.test.mjs	blood	blood/cmd/setup/setup_tests.blood	
 scripts/test/fresh-machine-installers.test.ts	blood	blood/cmd/setup/setup_tests.blood	
 scripts/test/fresh-machine-setup.test.ts	blood	blood/cmd/setup/setup_tests.blood	
 scripts/test/gap.test.ts	blood	blood/cmd/gap	
+scripts/test/jev-keys.test.ts	blood	blood/lib/jev	
 scripts/test/media-install.test.mjs	blood	blood/cmd/media/install.blood	
 scripts/test/media-job.test.mjs	blood	blood/cmd/media/job.blood	
 scripts/test/media-llama.test.mjs	blood	blood/cmd/media	

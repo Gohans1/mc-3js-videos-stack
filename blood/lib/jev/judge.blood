@@ -1,0 +1,117 @@
+/// Ranking texts by how well they fit: heats of a long list, a final, then a yes or no for the best.
+namespace jev
+
+/// The most options one vote takes, and the size of a heat before the final.
+const VOTE: u64 = 255
+const HEAT: u64 = 200
+
+/// From `FIT_YES` up the text is what was asked for, under `FIT_NO` it is not.
+pub const FIT_YES: f64 = 0.7
+pub const FIT_NO: f64 = 0.3
+
+/// How the question is put. In `fits_ask`, `#` is the number of the text.
+pub struct Question {
+    /// What the vote reads, and what it is asked to pick.
+    vote: str
+    pick: str
+    /// The wish as the yes or no reads it, under its name, and what a text is called beside it.
+    wish: str
+    wish_name: str = "wanted"
+    item: str = "entry"
+    fits_ask: str
+    yes: str
+    no: str
+    /// How many of a heat go on.
+    keep: u64 = 8
+}
+
+/// A text that got votes: its place in the list, its share, and for the first few whether it fits.
+@derive(Copy)
+pub struct Row { at: u64, share: f64, fit: Option<f64> = .None }
+
+priv fn choice(q: Question, group: Vec<str>) -> (str, str) {
+    let rows = ["\"c$i\":${std.json.encode(group[i])}" for i in 0..group.len()]
+    (std.json.encode(q.vote), "{\"pick\":{\"type\":\"choice\",\"instructions\":${std.json.encode(q.pick)},\"criteria\":{${std.text.join(rows, ",")}}}}")
+}
+
+/// The shares each group gives its members that got any, best first. Four votes run at once.
+priv fn votes(j: Jev, q: Question, texts: Vec<str>, groups: Vec<Vec<u64>>) -> Vec<Vec<(f64, u64)>>
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks, web.Net } fails { Stopped }
+{
+    let asks = [choice(q, [texts[i].clone() for i in group]) for group in groups]
+    let heard = std.tasks.for_n_bounded<std.Result<std.json.Value, Stopped>>(asks.len(), 4) { i => try j.ask(asks[i].0, asks[i].1) }
+    let out: Vec<Vec<(f64, u64)>> = []
+    let g: u64 = 0
+    for one in move heard {
+        let shares = js.json.get(js.json.get(one?, "pick"), "probabilities")
+        let rows = [(js.json.number(shares, "c$i") ?? 0.0, groups[g][i]) for i in 0..groups[g].len()]
+        let some = [(row.0, row.1) for row in rows if row.0 > 0.0]
+        some.sort_by { (a: (f64, u64), b: (f64, u64)) -> std.Ordering => if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { .Equal } }
+        out.push(some)
+        g += 1
+    }
+    out
+}
+
+/// The same shuffle every time, so a repeated question meets the same heats. Without it texts that are alike, which
+/// stand together in most lists, would knock each other out in one heat.
+priv fn shuffled(xs: Vec<u64>) -> Vec<u64> {
+    let out = xs.clone()
+    let seed: u64 = 7
+    let i = out.len()
+    while i > 1 {
+        i -= 1
+        seed = seed * 16807 % 2147483647
+        let k = seed % (i + 1)
+        let own = out[i]
+        out[i] = out[k]
+        out[k] = own
+    }
+    out
+}
+
+/// Whether each text is what was asked for, 0 to 1. A vote always picks something, even when nothing fits.
+priv fn fits(j: Jev, q: Question, xs: Vec<str>) -> Vec<f64> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { Stopped } {
+    let state = ["\"${q.item}_${i + 1}\":${std.json.encode(xs[i])}" for i in 0..xs.len()]
+    let criteria = "{\"true\":${std.json.encode(q.yes)},\"false\":${std.json.encode(q.no)}}"
+    let questions = ["\"fit_${i + 1}\":{\"type\":\"noul\",\"instructions\":${std.json.encode(q.fits_ask.replace("#", "${i + 1}"))},\"criteria\":$criteria}" for i in 0..xs.len()]
+    let v = j.ask("{${std.json.encode(q.wish_name)}:${std.json.encode(q.wish)},${std.text.join(state, ",")}}", "{${std.text.join(questions, ",")}}")?
+    [js.json.number(js.json.get(v, "fit_${i + 1}"), "noul") ?? 0.0 for i in 0..xs.len()]
+}
+
+/// The texts that got votes, best first; the first `most` also with a fit. Texts that read the same vote as one and
+/// come back together.
+pub fn Jev.judge(j: Jev, q: Question, texts: Vec<str>, most: u64) -> Vec<Row>
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks, web.Net } fails { Stopped }
+{
+    let owners: Map<str, Vec<u64>> = Map.new()
+    for i in 0..texts.len() { owners.push_entry(texts[i].clone(), i) }
+    let own = owners.keys()
+    let left: Vec<u64> = [i for i in 0..own.len()]
+    while left.len() > VOTE {
+        let mixed = shuffled(left)
+        let heats: Vec<Vec<u64>> = []
+        let from: u64 = 0
+        while from < mixed.len() {
+            heats.push([mixed[i] for i in from..std.num.min(from + HEAT, mixed.len())])
+            from += HEAT
+        }
+        left = []
+        for some in votes(j, q, own, heats)? { for i in 0..std.num.min(some.len(), q.keep) { left.push(some[i].1) } }
+    }
+    let out: Vec<Row> = []
+    if left.is_empty() { return out }
+    for row in votes(j, q, own, [left])?[0] {
+        for at in owners.lookup(own[row.1]) ?? [] { out.push(Row { at, share: row.0 }) }
+    }
+    let checked = std.num.min(out.len(), most)
+    if checked == 0 { return out }
+    let answers = fits(j, q, [texts[out[i].at].clone() for i in 0..checked])?
+    for i in 0..checked { out[i].fit = .Some(answers[i]) }
+    out
+}
+
+test "heats are the same for the same question" {
+    // [...Array(5).keys()] through the shuffle of packages/clip-catalog/jev.ts
+    assert shuffled([0, 1, 2, 3, 4]) == [2, 1, 0, 3, 4]
+}

@@ -21,7 +21,6 @@ export type CliRunnerKind =
   | "earshot"
   | "bun-file"
   | "python-file"
-  | "bash-file"
   | "mc"
   | "package-script";
 
@@ -10541,455 +10540,432 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
   {
-    id: "catalog:search",
-    label: "catalog:search",
+    id: "clips",
+    label: "clips",
     category: "pipeline",
     summary:
-      "Direct Python mocap catalog query & optional Jev rerank (packages/clip-catalog/catalog.py).",
-    runner: "python-file",
-    target: "packages/clip-catalog/catalog.py",
-    cwdModes: ["root"],
-    args: [
-      { key: "words", label: "Search Words", type: "string", multi: true },
-    ],
-    flags: [
+      "Search, measure and review the motion clips of vault/motion.",
+    runner: "bun-script",
+    target: "clips",
+    cwdModes: ["film", "root"],
+    subcommandRequired: true,
+    subcommands: [
       {
-        key: "--lib",
-        flag: "--lib",
-        label: "Libraries",
-        type: "string",
-        placeholder: "mixamo,ual1,ual2",
-        tier: "common",
+        id: "search",
+        label: "search",
+        summary:
+          "Find clips by words, by how the body moves, or by meaning (--jev).",
+        args: [
+          { key: "words", label: "Search Words", type: "string", multi: true },
+        ],
+        flags: [
+          {
+            key: "--lib",
+            flag: "--lib",
+            label: "Libraries",
+            type: "string",
+            placeholder: "mixamo,ual1,ual2",
+            tier: "common",
+          },
+          {
+            key: "--jev",
+            flag: "--jev",
+            label: "Jev Scene Rerank",
+            type: "string",
+            tier: "common",
+            placeholder: "he searches the floor",
+          },
+          {
+            key: "--timeline",
+            flag: "--timeline",
+            label: "Include Measured Timeline (~5x quota)",
+            type: "boolean",
+            tier: "advanced",
+          },
+          {
+            key: "-n",
+            flag: "-n",
+            label: "Limit",
+            type: "number",
+            placeholder: "30",
+            tier: "common",
+          },
+          {
+            key: "--from",
+            flag: "--from",
+            label: "Start Posture",
+            type: "choice",
+            choiceSource: "postures",
+            tier: "advanced",
+          },
+          {
+            key: "--to",
+            flag: "--to",
+            label: "End Posture",
+            type: "choice",
+            choiceSource: "postures",
+            tier: "advanced",
+          },
+          {
+            key: "--has",
+            flag: "--has",
+            label: "Has Posture",
+            type: "choice",
+            choiceSource: "postures",
+            tier: "advanced",
+          },
+          {
+            key: "--still",
+            flag: "--still",
+            label: "Still",
+            type: "boolean",
+            exclusiveGroup: "cat-motion",
+            tier: "advanced",
+          },
+          {
+            key: "--moves",
+            flag: "--moves",
+            label: "Moves",
+            type: "boolean",
+            exclusiveGroup: "cat-motion",
+            tier: "advanced",
+          },
+          {
+            key: "--loop",
+            flag: "--loop",
+            label: "Loop",
+            type: "boolean",
+            tier: "advanced",
+          },
+          {
+            key: "--dur",
+            flag: "--dur",
+            label: "Duration MIN-MAX",
+            type: "string",
+            tier: "advanced",
+          },
+          {
+            key: "--energy",
+            flag: "--energy",
+            label: "Energy MIN-MAX",
+            type: "string",
+            tier: "advanced",
+          },
+          {
+            key: "--head",
+            flag: "--head",
+            label: "Hand at Head",
+            type: "boolean",
+            tier: "advanced",
+          },
+          {
+            key: "--up",
+            flag: "--up",
+            label: "Hand Up",
+            type: "boolean",
+            tier: "advanced",
+          },
+          {
+            key: "--ground",
+            flag: "--ground",
+            label: "Hand Ground",
+            type: "boolean",
+            tier: "advanced",
+          },
+          {
+            key: "--bend",
+            flag: "--bend",
+            label: "Bent Over",
+            type: "boolean",
+            tier: "advanced",
+          },
+          {
+            key: "--air",
+            flag: "--air",
+            label: "Airborne",
+            type: "enum",
+            options: ["yes", "no"],
+            tier: "advanced",
+          },
+          {
+            key: "--look",
+            flag: "--look",
+            label: "Head Turn Deg",
+            type: "number",
+            tier: "advanced",
+          },
+          {
+            key: "--mood",
+            flag: "--mood",
+            label: "Mood",
+            type: "string",
+            tier: "advanced",
+          },
+          {
+            key: "--prop",
+            flag: "--prop",
+            label: "Prop",
+            type: "string",
+            tier: "advanced",
+          },
+          {
+            key: "--style",
+            flag: "--style",
+            label: "Style",
+            type: "string",
+            tier: "advanced",
+          },
+          {
+            key: "--fights",
+            flag: "--fights",
+            label: "Include Fights",
+            type: "boolean",
+            tier: "advanced",
+          },
+        ],
+        meta: {
+          effect: "read",
+          cost: "optional-paid",
+          costHint: "Free offline; --jev sends scene ranking query to Jev.",
+          speed: "instant",
+          envAnyOf: [["OPENCODE_API_KEY", "OPENROUTER_API_KEY"]],
+        },
       },
       {
-        key: "--jev",
-        flag: "--jev",
-        label: "Jev Scene Rerank",
-        type: "string",
-        tier: "common",
-        placeholder: "he searches the floor",
+        id: "measure",
+        label: "measure",
+        summary:
+          "Measure clips, look for faults or draw contact sheets on a film's page; run again to go on.",
+        args: [
+          {
+            key: "mode",
+            label: "Mode",
+            type: "enum",
+            options: ["catalog", "sweep", "sheets"],
+            required: true,
+          },
+          {
+            key: "libs",
+            label: "Libraries",
+            type: "string",
+            multi: true,
+            placeholder: "mixamo ual1 ual2",
+          },
+        ],
+        flags: [
+          {
+            key: "--limit",
+            flag: "--limit",
+            label: "Clip limit",
+            type: "number",
+            tier: "common",
+          },
+          {
+            key: "--timeout",
+            flag: "--timeout",
+            label: "Seconds per chunk",
+            type: "number",
+            tier: "common",
+            default: "600",
+          },
+        ],
+        meta: { speed: "long" },
       },
       {
-        key: "--timeline",
-        flag: "--timeline",
-        label: "Include Measured Timeline (~5x quota)",
-        type: "boolean",
-        tier: "advanced",
+        id: "check",
+        label: "check",
+        summary:
+          "Compare the measured tags with what the clips' names say.",
+        flags: [
+          {
+            key: "--fights",
+            flag: "--fights",
+            label: "Include Weapons & Fights",
+            type: "boolean",
+            tier: "common",
+          },
+        ],
+        meta: { effect: "read" },
       },
       {
-        key: "-n",
-        flag: "-n",
-        label: "Limit",
-        type: "number",
-        placeholder: "30",
-        tier: "common",
+        id: "report",
+        label: "report",
+        summary:
+          "Show the faults of a sweep, worst first, or against an older sweep.",
+        args: [
+          {
+            key: "lib",
+            label: "Library (Optional)",
+            type: "string",
+            placeholder: "mixamo",
+          },
+        ],
+        flags: [
+          {
+            key: "--top",
+            flag: "--top",
+            label: "Top N",
+            type: "number",
+            tier: "common",
+          },
+          {
+            key: "--only",
+            flag: "--only",
+            label: "Only Field",
+            type: "string",
+            tier: "common",
+          },
+          {
+            key: "--fights",
+            flag: "--fights",
+            label: "Include Fights",
+            type: "boolean",
+            tier: "common",
+          },
+          {
+            key: "--diff",
+            flag: "--diff",
+            label: "Diff Old Report",
+            type: "string",
+            tier: "advanced",
+          },
+        ],
+        meta: { effect: "read", speed: "instant" },
       },
       {
-        key: "--from",
-        flag: "--from",
-        label: "Start Posture",
-        type: "choice",
-        choiceSource: "postures",
-        tier: "advanced",
+        id: "review",
+        label: "review",
+        summary:
+          "Make review pages of contact sheets or write down notes on clips.",
+        flags: [
+          {
+            key: "--page",
+            flag: "--page",
+            label: "Page Number (stdin or --notes)",
+            type: "number",
+            exclusiveGroup: "catalog-review-mode",
+            tier: "advanced",
+            placeholder: "0",
+            hint: "Read JSON slot verdicts from stdin or --notes for review page N",
+          },
+          {
+            key: "--notes",
+            flag: "--notes",
+            label: "Page Notes JSON File",
+            type: "string",
+            visibleWhen: { field: "--page", nonEmpty: true },
+            tier: "common",
+            placeholder: "notes.json",
+            hint: "PowerShell-friendly verdict JSON file for --page; omits stdin.",
+          },
+          {
+            key: "--missing",
+            flag: "--missing",
+            label: "Pages Missing Field",
+            type: "enum",
+            options: ["desc", "mood", "prop", "style", "flaw"],
+            exclusiveGroup: "catalog-review-mode",
+            tier: "common",
+            placeholder: "style",
+          },
+          {
+            key: "--fix",
+            flag: "--fix",
+            label: "Fix REF JSON (2 tokens)",
+            type: "string",
+            multi: true,
+            multiStyle: "args",
+            exclusiveGroup: "catalog-review-mode",
+            tier: "advanced",
+            placeholder: 'mixamo/X {"end":"kneel"}',
+          },
+        ],
+        meta: { effect: "write" },
       },
       {
-        key: "--to",
-        flag: "--to",
-        label: "End Posture",
-        type: "choice",
-        choiceSource: "postures",
-        tier: "advanced",
+        id: "sheet",
+        label: "sheet",
+        summary:
+          "Put the stills of lab/clip.ts together as renders/clip_sheet_{front,left}.jpg.",
+        meta: {
+          outputsHint:
+            "Writes renders/clip_sheet_front.jpg and renders/clip_sheet_left.jpg",
+        },
       },
       {
-        key: "--has",
-        flag: "--has",
-        label: "Has Posture",
-        type: "choice",
-        choiceSource: "postures",
-        tier: "advanced",
-      },
-      {
-        key: "--still",
-        flag: "--still",
-        label: "Still",
-        type: "boolean",
-        exclusiveGroup: "cat-motion",
-        tier: "advanced",
-      },
-      {
-        key: "--moves",
-        flag: "--moves",
-        label: "Moves",
-        type: "boolean",
-        exclusiveGroup: "cat-motion",
-        tier: "advanced",
-      },
-      {
-        key: "--loop",
-        flag: "--loop",
-        label: "Loop",
-        type: "boolean",
-        tier: "advanced",
-      },
-      {
-        key: "--dur",
-        flag: "--dur",
-        label: "Duration MIN-MAX",
-        type: "string",
-        tier: "advanced",
-      },
-      {
-        key: "--energy",
-        flag: "--energy",
-        label: "Energy MIN-MAX",
-        type: "string",
-        tier: "advanced",
-      },
-      {
-        key: "--head",
-        flag: "--head",
-        label: "Hand at Head",
-        type: "boolean",
-        tier: "advanced",
-      },
-      {
-        key: "--up",
-        flag: "--up",
-        label: "Hand Up",
-        type: "boolean",
-        tier: "advanced",
-      },
-      {
-        key: "--ground",
-        flag: "--ground",
-        label: "Hand Ground",
-        type: "boolean",
-        tier: "advanced",
-      },
-      {
-        key: "--bend",
-        flag: "--bend",
-        label: "Bent Over",
-        type: "boolean",
-        tier: "advanced",
-      },
-      {
-        key: "--air",
-        flag: "--air",
-        label: "Airborne",
-        type: "enum",
-        options: ["yes", "no"],
-        tier: "advanced",
-      },
-      {
-        key: "--look",
-        flag: "--look",
-        label: "Head Turn Deg",
-        type: "number",
-        tier: "advanced",
-      },
-      {
-        key: "--mood",
-        flag: "--mood",
-        label: "Mood",
-        type: "string",
-        tier: "advanced",
-      },
-      {
-        key: "--prop",
-        flag: "--prop",
-        label: "Prop",
-        type: "string",
-        tier: "advanced",
-      },
-      {
-        key: "--style",
-        flag: "--style",
-        label: "Style",
-        type: "string",
-        tier: "advanced",
-      },
-      {
-        key: "--fights",
-        flag: "--fights",
-        label: "Include Fights",
-        type: "boolean",
-        tier: "advanced",
-      },
-    ],
-    meta: {
-      effect: "read",
-      cost: "optional-paid",
-      costHint: "Free offline; --jev sends scene ranking query to Jev.",
-      speed: "instant",
-      cancellable: true,
-      helpMode: "flag",
-      envAnyOf: [["OPENCODE_API_KEY", "OPENROUTER_API_KEY"]],
-    },
-  },
-  {
-    id: "catalog:eval",
-    label: "catalog:eval",
-    category: "pipeline",
-    summary:
-      "Run mocap eval scenes through catalog.py --jev and write ranked output file.",
-    runner: "python-file",
-    target: "packages/clip-catalog/catalog_eval.py",
-    cwdModes: ["root"],
-    args: [
-      {
-        key: "out",
-        label: "Output File (.txt)",
-        type: "string",
-        required: true,
-        placeholder: "out.txt",
-      },
-    ],
-    flags: [
-      {
-        key: "-n",
-        flag: "-n",
-        label: "Top N",
-        type: "number",
-        placeholder: "5",
-        tier: "common",
-      },
-      {
-        key: "--timeline",
-        flag: "--timeline",
-        label: "Include Timeline",
-        type: "boolean",
-        tier: "common",
-      },
-      {
-        key: "--scenes",
-        flag: "--scenes",
-        label: "Scenes File",
-        type: "string",
-        placeholder: "catalog_eval.txt",
-        tier: "advanced",
-      },
-      {
-        key: "--limit",
-        flag: "--limit",
-        label: "Max Pending Scenes",
-        type: "number",
-        tier: "common",
-      },
-      {
-        key: "--timeout",
-        flag: "--timeout",
-        label: "Seconds per Scene",
-        type: "number",
-        placeholder: "180",
-        tier: "advanced",
-      },
-      {
-        key: "--resume",
-        flag: "--resume",
-        label: "Resume Checkpoint",
-        type: "boolean",
-        tier: "common",
+        id: "eval",
+        label: "eval",
+        summary:
+          "Write down what search --jev picks for a list of scenes.",
+        args: [
+          {
+            key: "out",
+            label: "Output File (.txt)",
+            type: "string",
+            required: true,
+            placeholder: "out.txt",
+          },
+        ],
+        flags: [
+          {
+            key: "-n",
+            flag: "-n",
+            label: "Top N",
+            type: "number",
+            placeholder: "5",
+            tier: "common",
+          },
+          {
+            key: "--timeline",
+            flag: "--timeline",
+            label: "Include Timeline",
+            type: "boolean",
+            tier: "common",
+          },
+          {
+            key: "--scenes",
+            flag: "--scenes",
+            label: "Scenes File",
+            type: "string",
+            placeholder: "catalog_eval.txt",
+            tier: "advanced",
+          },
+          {
+            key: "--limit",
+            flag: "--limit",
+            label: "Max Pending Scenes",
+            type: "number",
+            tier: "common",
+          },
+          {
+            key: "--timeout",
+            flag: "--timeout",
+            label: "Seconds per Scene",
+            type: "number",
+            placeholder: "180",
+            tier: "advanced",
+          },
+          {
+            key: "--resume",
+            flag: "--resume",
+            label: "Resume Checkpoint",
+            type: "boolean",
+            tier: "common",
+          },
+        ],
+        meta: {
+          cost: "paid",
+          speed: "long",
+          envAnyOf: [["OPENCODE_API_KEY", "OPENROUTER_API_KEY"]],
+          confirm: {
+            mode: "always",
+            message: "Asks Jev about every scene of the list and writes the picks to a file.",
+          },
+        },
       },
     ],
     meta: {
       effect: "write",
-      cost: "paid",
-      speed: "long",
-      cancellable: true,
-      helpMode: "flag",
-      envAnyOf: [["OPENCODE_API_KEY", "OPENROUTER_API_KEY"]],
-      confirm: {
-        mode: "always",
-        message:
-          "Runs catalog.py --jev across all eval scenes and writes output file.",
-      },
-    },
-  },
-  {
-    id: "catalog:batch",
-    label: "catalog:batch",
-    category: "pipeline",
-    summary:
-      "Resume mocap tagging, retarget checks or contact sheets from a film.",
-    runner: "python-file",
-    target: "packages/clip-catalog/batch.py",
-    cwdModes: ["film"],
-    args: [
-      {
-        key: "mode",
-        label: "Mode",
-        type: "enum",
-        options: ["catalog", "sweep", "sheets"],
-        required: true,
-      },
-      {
-        key: "libs",
-        label: "Libraries",
-        type: "string",
-        multi: true,
-        placeholder: "mixamo ual1 ual2",
-      },
-    ],
-    flags: [
-      {
-        key: "--limit",
-        flag: "--limit",
-        label: "Clip limit",
-        type: "number",
-        tier: "common",
-      },
-      {
-        key: "--timeout",
-        flag: "--timeout",
-        label: "Seconds per chunk",
-        type: "number",
-        tier: "common",
-        default: "600",
-      },
-    ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "long",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "catalog:sweep-report",
-    label: "catalog:sweep-report",
-    category: "pipeline",
-    summary:
-      "Summarize clip catalog tag distribution and diff against an older report.",
-    runner: "python-file",
-    target: "packages/clip-catalog/sweep_report.py",
-    cwdModes: ["root"],
-    args: [
-      {
-        key: "lib",
-        label: "Library (Optional)",
-        type: "string",
-        placeholder: "mixamo",
-      },
-    ],
-    flags: [
-      {
-        key: "--top",
-        flag: "--top",
-        label: "Top N",
-        type: "number",
-        tier: "common",
-      },
-      {
-        key: "--only",
-        flag: "--only",
-        label: "Only Field",
-        type: "string",
-        tier: "common",
-      },
-      {
-        key: "--fights",
-        flag: "--fights",
-        label: "Include Fights",
-        type: "boolean",
-        tier: "common",
-      },
-      {
-        key: "--diff",
-        flag: "--diff",
-        label: "Diff Old Report",
-        type: "string",
-        tier: "advanced",
-      },
-    ],
-    meta: {
-      effect: "read",
-      cost: "free",
-      speed: "instant",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "catalog:review",
-    label: "catalog:review",
-    category: "pipeline",
-    summary:
-      "Generate mocap review pages or patch clip verdict fields (--fix / --missing).",
-    runner: "python-file",
-    target: "packages/clip-catalog/catalog_review.py",
-    cwdModes: ["root"],
-    flags: [
-      {
-        key: "--page",
-        flag: "--page",
-        label: "Page Number (stdin or --notes)",
-        type: "number",
-        exclusiveGroup: "catalog-review-mode",
-        tier: "advanced",
-        placeholder: "0",
-        hint: "Read JSON slot verdicts from stdin or --notes for review page N",
-      },
-      {
-        key: "--notes",
-        flag: "--notes",
-        label: "Page Notes JSON File",
-        type: "string",
-        visibleWhen: { field: "--page", nonEmpty: true },
-        tier: "common",
-        placeholder: "notes.json",
-        hint: "PowerShell-friendly verdict JSON file for --page; omits stdin.",
-      },
-      {
-        key: "--missing",
-        flag: "--missing",
-        label: "Pages Missing Field",
-        type: "enum",
-        options: ["desc", "mood", "prop", "style", "flaw"],
-        exclusiveGroup: "catalog-review-mode",
-        tier: "common",
-        placeholder: "style",
-      },
-      {
-        key: "--fix",
-        flag: "--fix",
-        label: "Fix REF JSON (2 tokens)",
-        type: "string",
-        multi: true,
-        multiStyle: "args",
-        exclusiveGroup: "catalog-review-mode",
-        tier: "advanced",
-        placeholder: 'mixamo/X {"end":"kneel"}',
-      },
-    ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "catalog:check",
-    label: "catalog:check",
-    category: "pipeline",
-    summary: "Run consistency checks on the mocap clip catalog.",
-    runner: "python-file",
-    target: "packages/clip-catalog/catalog_check.py",
-    cwdModes: ["root"],
-    flags: [
-      {
-        key: "--fights",
-        flag: "--fights",
-        label: "Include Weapons & Fights",
-        type: "boolean",
-        tier: "common",
-      },
-    ],
-    meta: {
-      effect: "read",
       cost: "free",
       speed: "short",
       cancellable: true,
@@ -11035,94 +11011,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         message:
           "Modifies target project's package.json and scaffolds starter files (unless --dry is checked).",
       },
-    },
-  },
-  {
-    id: "catalog:tag-sh",
-    label: "catalog:tag-sh",
-    category: "pipeline",
-    summary:
-      "Resumable batch mocap tagging script (packages/clip-catalog/catalog.sh) writing vault/motion/catalog/<lib>.jsonl.",
-    runner: "bash-file",
-    target: "packages/clip-catalog/catalog.sh",
-    cwdModes: ["film"],
-    args: [
-      {
-        key: "libs",
-        label: "Libraries (Optional)",
-        type: "string",
-        multi: true,
-        placeholder: "mixamo ual1 ual2",
-      },
-    ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "long",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "catalog:review-sh",
-    label: "catalog:review-sh",
-    category: "pipeline",
-    summary:
-      "Resumable contact-sheet batch renderer for catalog review pages (packages/clip-catalog/catalog_review.sh).",
-    runner: "bash-file",
-    target: "packages/clip-catalog/catalog_review.sh",
-    cwdModes: ["film"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "long",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "catalog:sweep-sh",
-    label: "catalog:sweep-sh",
-    category: "pipeline",
-    summary:
-      "Resumable retarget-health batch sweep script (packages/clip-catalog/sweep.sh) writing sweep_<lib>.jsonl.",
-    runner: "bash-file",
-    target: "packages/clip-catalog/sweep.sh",
-    cwdModes: ["film"],
-    args: [
-      {
-        key: "libs",
-        label: "Libraries (Optional)",
-        type: "string",
-        multi: true,
-        placeholder: "mixamo",
-      },
-    ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "long",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "catalog:sheet-clip",
-    label: "catalog:sheet-clip",
-    category: "pipeline",
-    summary:
-      "Assemble renders/clip_*_{front,left}* stills from lab/clip.ts into renders/clip_sheet_{front,left}.jpg (packages/clip-catalog/sheet_clip.py).",
-    runner: "python-file",
-    target: "packages/clip-catalog/sheet_clip.py",
-    cwdModes: ["film"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
-      outputsHint:
-        "Writes renders/clip_sheet_front.jpg and renders/clip_sheet_left.jpg",
     },
   },
   {
@@ -12063,7 +11951,7 @@ function computeEffectiveMeta(
     } else {
       next.cost = "paid";
     }
-  } else if (commandId === "catalog:search") {
+  } else if (commandId === "clips" && subcommandPath[0] === "search") {
     if (isActiveValue(flags["--jev"]) && flags["--jev"] !== "false") {
       next.cost = "paid";
     } else {
@@ -12406,12 +12294,13 @@ export function buildCliInvocation(
     }
     if (
       !guardReason &&
-      command.id === "catalog:review" &&
+      command.id === "clips" &&
+      chain.resolvedPath[0] === "review" &&
       isActiveValue(flags["--page"]) &&
       !isActiveValue(flags["--notes"])
     ) {
       guardReason =
-        "catalog:review --page N without --notes requires verdict JSON on piped stdin; pass --notes <file>, use --missing or --fix from Studio, or pipe stdin in a terminal.";
+        "clips review --page N without --notes requires verdict JSON on piped stdin; pass --notes <file>, use --missing or --fix from Studio, or pipe stdin in a terminal.";
     }
     if (
       !guardReason &&
@@ -12508,9 +12397,6 @@ export function buildCliInvocation(
       break;
     case "python-file":
       baseParts = ["python", targetToken];
-      break;
-    case "bash-file":
-      baseParts = ["bash", targetToken];
       break;
   }
 

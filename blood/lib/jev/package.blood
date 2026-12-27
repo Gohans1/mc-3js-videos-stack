@@ -1,0 +1,11 @@
+/// Jev, a small model that judges texts: which option of up to 255 fits best, and yes or no.
+Package {
+    name: "jev"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "py", source: .Path { path: "../py" } },
+        Dep { name: "vault", source: .Path { path: "../vault" } },
+        Dep { name: "web", source: .Path { path: "../web" } },
+    ]
+}

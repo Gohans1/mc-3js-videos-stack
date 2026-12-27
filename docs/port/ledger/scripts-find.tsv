@@ -25,7 +25,6 @@ blood/cmd/find/output.blood	blood	done
 blood/cmd/find/outside.blood	blood	done	
 blood/cmd/find/package.blood	blood	done	
 blood/cmd/find/prose.blood	blood	done	
-blood/cmd/find/python.blood	blood	done	
 blood/cmd/find/scope.blood	blood	done	
 blood/cmd/find/stars.blood	blood	done	
 blood/cmd/find/text.blood	blood	done	
@@ -139,8 +138,7 @@ scripts/test/embedding-provider.test.ts	blood	todo	ported: tests of blood/lib/se
 scripts/test/find-dual.test.ts	blood	todo	ported: tests of blood/lib/entries and blood/cmd/find; goes with scripts/find.ts, which it tests
 scripts/test/find-presets.test.ts	ts-host	done	imports scripts/find-presets.ts and compares presets.json with the TypeScript tables of film-stage
 scripts/test/find.test.ts	blood	todo	ported: tests of blood/lib/entries and blood/cmd/find; goes with scripts/find.ts, which it tests
-scripts/test/jev-keys.test.ts	blood	todo	tests packages/clip-catalog/jev.py and jev.ts, which category clip-catalog ports; moves with them
-scripts/test/jev-rank.test.ts	blood	todo	tests packages/clip-catalog/jev.py and jev.ts, which category clip-catalog ports; moves with them
+scripts/test/jev-rank.test.ts	keep	done	tests packages/clip-catalog/jev.ts, which stays with Live Studio
 scripts/test/mc-asset-placed.test.mjs	blood	todo	tests scripts/asset.mjs, which waits for the live-studio categories; keep the cases that copy a Global prop; the rest is Minecraft
 scripts/test/openfilm-native.test.mjs	blood	todo	tests scripts/openfilm/native.mjs, which waits for live-studio's openfilm.mjs
 scripts/test/openfilm-search.test.ts	blood	todo	ported: tests of blood/lib/entries and blood/cmd/find; goes with scripts/find.ts, which it tests

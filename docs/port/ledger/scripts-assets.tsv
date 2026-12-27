@@ -118,7 +118,6 @@ scripts/real-cast/rocketbox.py	keep	done	renames bones and repairs materials of 
 scripts/real-cast/tailor.py	keep	done	cuts a garment onto a body with the Blender dependency graph (bpy); imported by a script that runs inside Blender
 scripts/test/baku-asset-qa.test.ts	keep	done	tests the measurements of real-asset/check.ts, which stay with the glTF-Transform host
 scripts/test/baku-cli.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test baku-cli
-scripts/test/direct-tools.test.mjs	blood	todo	runs packages/clip-catalog/test_tools.py: goes with the clip-catalog category
 scripts/test/fixtures/film-assets.ts	ts-host	done	the small film those tests use
 scripts/test/fixtures/offline-shelf.ts	keep	done	builds the small shelf that the real-asset tests run the Blood programs on
 scripts/test/fixtures/parts-fbx.ts	keep	done	the FBX text that the parts and check tests read
