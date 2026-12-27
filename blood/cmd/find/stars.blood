@@ -3,7 +3,7 @@ namespace find
 
 /// Stars what `ids` names in `list`, or takes the star off, and says what changed.
 pub fn star(d: Desk, ids: str, on: bool, kinds: Option<Vec<str>>, pool: Vec<entries.Entry>, list: str) -> str
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
     let only = if kinds is .Some(asked) {
         let k = entries.kinds(asked, pool)
         if !k.bad.is_empty() { fail wrong(std.text.join(k.bad, "\n")) }

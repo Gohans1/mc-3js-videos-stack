@@ -118,7 +118,7 @@ priv fn lacking_filter(s: Scope, x: entries.Entry) -> str {
 }
 
 /// How many hits each other favourites list has: `horror 2`.
-priv fn other_favourites(d: Desk, s: Scope) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+priv fn other_favourites(d: Desk, s: Scope) -> Vec<str> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
     let out: Vec<str> = []
     for own in s.other_lists() {
         let xs = s.unstarred()
@@ -130,7 +130,7 @@ priv fn other_favourites(d: Desk, s: Scope) -> Vec<str> needs { std.sys.Env, std
 }
 
 /// Why nothing matched, and where the words are instead.
-priv fn explain_nothing(mut h: Hunt, d: Desk, s: Scope) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+priv fn explain_nothing(mut h: Hunt, d: Desk, s: Scope) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
     let query = quoted(s.query)
     let is_filtered = !s.sources.is_empty() || !s.origin.is_empty() || !s.edition.is_empty() || !s.licence.is_empty() || s.dur.is_some()
     let without: Vec<entries.Entry> = if is_filtered { hits_in(s, s.pool) } else { [] }
@@ -241,7 +241,7 @@ priv fn held_by_category(f: entries.Found, s: Scope, missing: Vec<str>) -> Vec<s
 }
 
 /// The word hits of this page, with what to try next.
-priv fn take_words(mut h: Hunt, d: Desk, s: Scope) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+priv fn take_words(mut h: Hunt, d: Desk, s: Scope) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
     let all = h.f.matches.len()
     let page = [h.f.matches[i].clone() for i in std.num.min(s.offset, all)..std.num.min(s.offset + s.n, all)]
     let part = h.f.typed.len() > 1
@@ -317,7 +317,7 @@ priv fn note_clips(mut h: Hunt, s: Scope) {
 
 /// The answer to a search by words, or by Jev.
 pub fn search_words(d: Desk, s: Scope, move found: entries.Found) -> str
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
     let h = Hunt { f: found }
     let all = h.f.matches.len()
     if s.offset > 0 && s.offset >= all { return s.told(past_the_end(s.offset, all)) }
