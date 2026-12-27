@@ -92,7 +92,7 @@ const card = () =>
     c.fillStyle = "#16304f";
     c.fillRect(0, 0, w, h * 0.3);
     text(c, "Safety on board", w * 0.05, h * 0.17, h * 0.17);
-    text(c, "737-800", w * 0.05, h * 0.42, h * 0.12, { colour: "#b3221c" });
+    text(c, "What to do and where to go", w * 0.05, h * 0.42, h * 0.1, { colour: "#b3221c" });
     text(c, "Please leave this card on the aircraft", w * 0.05, h * 0.55, h * 0.07, { colour: "#33404c", weight: 400 });
     c.strokeStyle = "#8a96a0";
     for (let i = 0; i < 4; i++) c.strokeRect(w * (0.05 + i * 0.235), h * 0.66, w * 0.2, h * 0.3);

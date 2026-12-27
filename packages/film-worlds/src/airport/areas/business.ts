@@ -12,6 +12,7 @@ export const BUSINESS = { rows: 6, row1: 1.42, aisle: 1.345, back: 8, number: 4 
 export const wideLight = (spots: (hour: Daylight) => SkyLight["spots"]): Record<Daylight, SkyLight> => ({
   day: { ...CRUISE.day, mood: [1, 0.95, 0.88], wash: [0.85, 0.88, 0.95], spots: spots("day") },
   boarding: { ...OUTSIDE.day, mood: [1, 0.96, 0.9], wash: [1, 0.97, 0.93], spots: spots("boarding") },
+  overcast: { ...OUTSIDE.overcast, mood: [1, 0.96, 0.9], wash: [1, 0.97, 0.93], spots: spots("overcast") },
   sunset: { ...CRUISE.sunset, mood: [0.36, 0.25, 0.15], wash: [0.22, 0.13, 0.085], spots: spots("sunset") },
   night: { ...CRUISE.night, mood: [0.006, 0.011, 0.034], wash: [0.004, 0.009, 0.03], spots: spots("night") },
   dawn: { ...CRUISE.sunset, mood: [0.38, 0.27, 0.22], wash: [0.3, 0.17, 0.19], spots: spots("dawn") },
@@ -45,7 +46,7 @@ export const BUSINESS_SPEC: AreaSpec = {
   room: { min: [-2.94, 0, -SERVICE], max: [2.94, 2.49, BUSINESS.back] },
   eye: [0, 1.75, 4],
   spacing: 0.9,
-  exposure: { day: 2.6, boarding: 2, sunset: 4, night: 14, dawn: 3.4 },
+  exposure: { day: 2.6, boarding: 2, overcast: 2.3, sunset: 4, night: 10, dawn: 3.4 },
   outside: wideLight((hour) => readingSpots(businessSeats(hour), hour, 2.3)),
 };
 

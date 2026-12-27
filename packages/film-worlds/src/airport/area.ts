@@ -8,8 +8,9 @@ import { Kit } from "./kit";
 import { loadMaterials, type MaterialSet } from "./materials";
 import { polish } from "./shine";
 
-export type SkyHour = "day" | "sunset" | "night";
-/** Aircraft cabins also have "dawn" (wake-up light, breakfast) and "boarding" (parked at the gate); other areas fall back to the nearest sky. */
+export type ClearHour = "day" | "sunset" | "night";
+export type SkyHour = ClearHour | "overcast";
+/** Aircraft cabins also have "dawn" (wake-up light, breakfast) and "boarding" (parked at the gate, as "overcast" is too); other areas fall back to the nearest sky. */
 export type Daylight = SkyHour | "dawn" | "boarding";
 
 export const skyHour = (d: Daylight = "day"): SkyHour => (d === "dawn" ? "sunset" : d === "boarding" ? "day" : d);
@@ -25,7 +26,8 @@ export interface SkyLight {
   sun?: { irradiance: number; colour: [number, number, number]; to: [number, number, number] };
   ambient?: [number, number, number];
   spots?: { at: [number, number, number]; to: [number, number, number]; candela: number; colour: [number, number, number]; angle: number; shadow?: false; soft?: number }[];
-  haze?: { colour: string; density: number };
+  /** `up`: degrees above the horizon to which it veils the sky, 9 unless given. */
+  haze?: { colour: string; density: number; up?: number };
   mood?: [number, number, number];
   wash?: [number, number, number];
   screens?: number;
@@ -35,6 +37,7 @@ export const OUTSIDE: Record<SkyHour, SkyLight> = {
   day: { sky: { file: "sky/day.hdr", strength: 1 }, sun: { irradiance: 4.6, colour: [1, 0.97, 0.92], to: [-0.497, 0.743, -0.448] } },
   sunset: { sky: { file: "sky/sunset.hdr", strength: 0.42 }, sun: { irradiance: 3.4, colour: [1, 0.6, 0.3], to: [-0.372, 0.105, -0.922] } },
   night: { sky: { file: "sky/night.hdr", strength: 0.012 } },
+  overcast: { sky: { file: "sky/overcast.hdr", strength: 0.35 }, haze: { colour: "#8e9194", density: 0.0011 } },
 };
 
 export interface AreaSpec {
@@ -46,7 +49,7 @@ export interface AreaSpec {
   near?: number;
   far?: number;
   spacing?: number;
-  exposure: number | (Record<SkyHour, number> & Partial<Record<Daylight, number>>);
+  exposure: number | (Record<ClearHour, number> & Partial<Record<Daylight, number>>);
   dark?: number;
   live?: { centre: [number, number, number]; radius: number };
   outside: Partial<Record<Daylight, SkyLight>>;
@@ -148,7 +151,7 @@ export class Stage {
       return thing;
     });
     const light = opts.baked === false ? null : await attachBakedLight(renderer, spec.name, fixed, lampsOff ? "-dark" : daylight === "day" ? "" : `-${daylight}`);
-    const dull = polish(fixed);
+    const dull = polish(fixed.filter((m) => m.name === "terrazzo"));
     for (const mesh of fixed) if (mesh.name.startsWith("glass")) mesh.renderOrder = 5;
     const { exposure, screens } = levelsOf(spec, daylight, lampsOff);
     group.traverse((o) => {

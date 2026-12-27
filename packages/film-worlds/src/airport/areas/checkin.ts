@@ -13,6 +13,7 @@ import { binStation, domeCamera, downlight, fireExtinguisher, serviceDoor, skirt
 import { cone } from "../things/carts";
 import { belt, polyline, ridingBags } from "../things/conveyor";
 import { bag, BAGS } from "../things/luggage";
+import { bikeBox, golfBag, guitarCase, oversizeCounter, skiBag, stroller } from "../things/oversize";
 import { exitSign, hangingSign } from "../things/overhead";
 import { passage } from "../things/passage";
 import { beltLine, taskChair } from "../things/security";
@@ -71,7 +72,7 @@ function shell(k: Kit) {
   for (const x of [10.5, 37.5]) exitSign(k, x, 3.07, D - 0.18, { ry: Math.PI });
   exitSign(k, 2.2, 2.3, 0.07);
   serviceDoor(k, 2.2, 0.06, { colour: "#c9c8c2" });
-  k.at(0.16, 0.14, 20.5, Math.PI / 2, () => fireExtinguisher(k));
+  k.at(0.16, 0.14, 19.35, Math.PI / 2, () => fireExtinguisher(k));
 }
 
 function backWall(k: Kit) {
@@ -227,7 +228,7 @@ function desks(stage: Stage) {
     k.print(plateKey(`CHECK-IN ${String(n).padStart(2, "0")}`, 1.3, 0.24, "#1d3a5c", "#ffffff"), 1.3, 0.24, x, 3.43, hz + 0.182);
     k.box("plastic#141517", 1.06, 0.6, 0.05, x, 2.24, hz + 0.02, { bevel: 0.006 });
     for (const s of [-0.3, 0.3]) k.cyl("steel", 0.012, 0.1, x + s, 2.82, hz + 0.02, { sides: 10 });
-    const open = i > 1 && i < 14;
+    const open = i < 14;
     stage.add(
       panel(1, 0.54, (c, w, h) => {
         if (!open) {
@@ -236,14 +237,21 @@ function desks(stage: Stage) {
           text(c, "CLOSED", w / 2, h * 0.5, h * 0.18, { align: "center", colour: "#c9d2da" });
           return;
         }
-        const f = DEPARTURES[[6, 8, 6, 8, 6, 11, 8, 13, 6, 11, 8, 13][i - 2]!]!;
+        const f = DEPARTURES[[8, 6, 6, 8, 6, 8, 6, 11, 8, 13, 6, 11, 8, 13][i]!]!;
+        if (i < PRIORITY.desks) {
+          c.fillStyle = "#1a1c1f";
+          c.fillRect(0, 0, w, h);
+          text(c, i ? "First" : "Business", w / 2, h * 0.4, h * 0.27, { align: "center", colour: "#e6cf98", weight: 500, font: "Georgia, serif" });
+          text(c, "Northway Meridian members", w / 2, h * 0.7, h * 0.1, { align: "center", colour: "#c9c2b2", weight: 500 });
+          return;
+        }
         airlineMark()(c, w, h * 0.34);
         c.fillStyle = "#f3f5f6";
         c.fillRect(0, h * 0.34, w, h * 0.66);
         text(c, f.flight, w * 0.04, h * 0.49, h * 0.15, { colour: "#16304f", weight: 700 });
         text(c, f.time, w * 0.96, h * 0.49, h * 0.15, { colour: "#16304f", weight: 700, align: "right" });
         text(c, i % 4 === 1 ? "Bag drop" : f.to, w * 0.04, h * 0.72, h * 0.19, { colour: "#1b242c", weight: 700, max: w * 0.9 });
-        text(c, i % 4 === 1 ? "Checked in online" : i === 2 ? "Priority" : "All passengers", w * 0.04, h * 0.91, h * 0.09, { colour: "#5c6974", weight: 500 });
+        text(c, i % 4 === 1 ? "Checked in online" : "All passengers", w * 0.04, h * 0.91, h * 0.09, { colour: "#5c6974", weight: 500 });
       }, { x, y: 2.54, z: hz + 0.048 }, { lit: 0.95 }),
       `Desk screen ${n}`,
     );
@@ -253,8 +261,47 @@ function desks(stage: Stage) {
   k.box("paint#16304f", 6.06, 1.26, 0.08, W / 2, 4.87, 0.045, { bevel: 0.01 });
 }
 
+/** The two desks at the left end are for first and business: a carpet, brass posts and a sign over its foot. */
+export const PRIORITY = { desks: 2, x0: 4.7, x1: 7.6, z0: 5.2, z1: 11.4 } as const;
+
+function priorityLane(k: Kit) {
+  const { x0, x1, z0, z1 } = PRIORITY;
+  const x = (x0 + x1) / 2;
+  k.box("carpet#27364a", x1 - x0, 0.009, z1 - z0, x, 0, (z0 + z1) / 2, { bevel: 0.003 });
+  for (const e of [x0 + 0.06, x1 - 0.06]) k.box("carpet#a5885a", 0.05, 0.0095, z1 - z0 - 0.1, e, 0, (z0 + z1) / 2, { bevel: 0.002 });
+  const posts = [7, 8.4, 9.8, 11.2];
+  for (const e of [x0 + 0.14, x1 - 0.14]) for (const [i, z] of posts.entries()) {
+    k.lathe("steel#b9975a", [[0, 0.009], [0.16, 0.009], [0.165, 0.02], [0.05, 0.05], [0.024, 0.07], [0.024, 0.9], [0.034, 0.91], [0.034, 0.94], [0.02, 0.955], [0.03, 0.985], [0.018, 1.01], [0, 1.015]], e, 0, z, { sides: 32 });
+    if (i) k.pipe("fabric#1d2b3f", Array.from({ length: 9 }, (_, j) => [e, 0.9 - 0.17 * (1 - (j / 4 - 1) ** 2), z - 1.4 + 0.03 + (j / 8) * 1.34] as const), 0.02, { bend: 0.05, sides: 14 });
+  }
+  for (const s of [-1, 1]) k.box("paint#1a1c1f", 0.09, 2.7, 0.09, x + s * 1.3, 0, z1, { bevel: 0.01 });
+  k.box("paint#1a1c1f", 2.69, 0.44, 0.1, x, 2.4, z1, { bevel: 0.01 });
+  for (const s of [1, -1]) k.print(drawnKey("priority_sign", { w: 2.5, h: 0.36, lit: 0.95, pxPerM: 420, draw: (c, w, h) => {
+    c.fillStyle = "#1a1c1f";
+    c.fillRect(0, 0, w, h);
+    text(c, "First  ·  Business", w / 2, h * 0.38, h * 0.48, { align: "center", colour: "#e6cf98", weight: 500, font: "Georgia, serif" });
+    text(c, "Priority check-in", w / 2, h * 0.8, h * 0.22, { align: "center", colour: "#d7d1c3", weight: 500 });
+  } }), 2.5, 0.36, x, 2.62, z1 + s * 0.052, { ry: s > 0 ? 0 : Math.PI });
+}
+
+/** Oversize baggage at the left wall, with the things people bring to it. */
+export const OVERSIZE = { x: 0.03, z: 21.7 } as const;
+
+function oversize(stage: Stage) {
+  const k = stage.kit;
+  k.at(OVERSIZE.x, 0, OVERSIZE.z, Math.PI / 2, () => oversizeCounter(k));
+  stage.piece("Skis on the roller table", (b) => b.at(0.98, 0.53, OVERSIZE.z + 1, 0.12, () => skiBag(b)));
+  stage.piece("Bicycle in its box", (b) => bikeBox(b), [2.9, 0, 23.3], 0.15);
+  stage.piece("Golf bag", (b) => golfBag(b), [2.35, 0, 22.55], 1.2);
+  stage.piece("Guitar case", (b) => b.with(new THREE.Matrix4().makeRotationX(-0.16), () => guitarCase(b)), [3.3, 0.02, 23], Math.PI);
+}
+
 async function hall(stage: Stage) {
   const k = stage.kit;
+  priorityLane(k);
+  oversize(stage);
+  stage.piece("Pushchair with a baby asleep", (b) => stroller(b), [28.7, 0, 15.6], -2.2);
+  stage.piece("Pushchair at the oversize counter", (b) => stroller(b, { cloth: "#5b2f33", baby: false }), [2.6, 0, 20.1], 2);
   for (const [x0, x1] of [[8, 20], [28, 40]] as const) {
     for (const [n, z] of [7.4, 8.9, 10.4, 11.9].entries()) beltLine(k, n % 2 ? [[x0 + 1.4, z], [x1, z]] : [[x0, z], [x1 - 1.4, z]]);
     beltLine(k, [[x0, 7.4], [x0, 11.9]]);

@@ -4,6 +4,7 @@ import type { Area, AreaSpec, BuildOptions } from "./area";
 import { apron, APRON_SPEC } from "./areas/apron";
 import { ARRIVALS_SPEC, arrivalsHall } from "./areas/arrivals";
 import { baggage, BAGGAGE_SPEC } from "./areas/baggage";
+import { BRIEFING_SPEC, briefingRoom } from "./areas/briefing";
 import { BRIDGE_SPEC, jetway } from "./areas/bridge";
 import { bunk, BUNK_SPEC } from "./areas/bunk";
 import { business, BUSINESS_SPEC } from "./areas/business";
@@ -19,6 +20,8 @@ import { first, FIRST_SPEC } from "./areas/first";
 import { longhaul, LONGHAUL_SPEC } from "./areas/longhaul";
 import { premium, PREMIUM_SPEC } from "./areas/premium";
 import { den, DEN_SPEC } from "./areas/den";
+import { FREIGHTER_SPEC, freighter } from "./areas/freighter";
+import { FIRE_SPEC, firestation } from "./areas/firestation";
 import { hangar, HANGAR_SPEC } from "./areas/hangar";
 import { hilltop, HILLTOP_SPEC } from "./areas/hilltop";
 import { hold, HOLD_SPEC } from "./areas/hold";
@@ -29,6 +32,7 @@ import { lavatory, LAVATORY_SPEC } from "./areas/lavatory";
 import { lounge, LOUNGE_SPEC } from "./areas/lounge";
 import { office, OFFICE_SPEC } from "./areas/office";
 import { PASSPORT_SPEC, passportControl } from "./areas/passport";
+import { RADAR_SPEC, radarRoom } from "./areas/radar";
 import { reclaim, RECLAIM_SPEC } from "./areas/reclaim";
 import { restroom, RESTROOM_SPEC } from "./areas/restroom";
 import { runway, RUNWAY_SPEC } from "./areas/runway";
@@ -36,6 +40,7 @@ import { security, SECURITY_SPEC } from "./areas/security";
 import { simulatorHall, SIMULATOR_SPEC } from "./areas/simulator";
 import { STAFF_SPEC, staffroom } from "./areas/staffroom";
 import { towerCab, TOWER_SPEC } from "./areas/tower";
+import { VIP_SPEC, vipLounge } from "./areas/vip";
 
 export type AreaBuilder = (renderer: THREE.WebGLRenderer, opts?: BuildOptions) => Promise<Area>;
 
@@ -44,6 +49,7 @@ export const AREAS = {
   arrivals: { spec: ARRIVALS_SPEC, build: arrivalsHall },
   baggage: { spec: BAGGAGE_SPEC, build: baggage },
   bridge: { spec: BRIDGE_SPEC, build: jetway },
+  briefing: { spec: BRIEFING_SPEC, build: briefingRoom },
   bunk: { spec: BUNK_SPEC, build: bunk },
   business: { spec: BUSINESS_SPEC, build: business },
   cabin: { spec: CABIN_SPEC, build: cabin },
@@ -55,6 +61,8 @@ export const AREAS = {
   control: { spec: CONTROL_SPEC, build: control },
   den: { spec: DEN_SPEC, build: den },
   domestic: { spec: DOMESTIC_SPEC, build: domestic },
+  freighter: { spec: FREIGHTER_SPEC, build: freighter },
+  firestation: { spec: FIRE_SPEC, build: firestation },
   first: { spec: FIRST_SPEC, build: first },
   hangar: { spec: HANGAR_SPEC, build: hangar },
   hilltop: { spec: HILLTOP_SPEC, build: hilltop },
@@ -68,6 +76,7 @@ export const AREAS = {
   office: { spec: OFFICE_SPEC, build: office },
   passport: { spec: PASSPORT_SPEC, build: passportControl },
   premium: { spec: PREMIUM_SPEC, build: premium },
+  radar: { spec: RADAR_SPEC, build: radarRoom },
   reclaim: { spec: RECLAIM_SPEC, build: reclaim },
   restroom: { spec: RESTROOM_SPEC, build: restroom },
   runway: { spec: RUNWAY_SPEC, build: runway },
@@ -75,6 +84,7 @@ export const AREAS = {
   simulator: { spec: SIMULATOR_SPEC, build: simulatorHall },
   staffroom: { spec: STAFF_SPEC, build: staffroom },
   tower: { spec: TOWER_SPEC, build: towerCab },
+  vip: { spec: VIP_SPEC, build: vipLounge },
 } as const satisfies Record<string, { spec: AreaSpec; build: AreaBuilder }>;
 
 export type AreaName = keyof typeof AREAS;

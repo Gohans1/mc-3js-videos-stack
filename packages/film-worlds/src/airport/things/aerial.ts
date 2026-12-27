@@ -126,15 +126,36 @@ if (wall > 0.0) {
 }`)
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.17, roughnessFactor, land), 0.1, pane);")
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+vec2 seaSlope; float pix;
 { vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   float bend = mix(0.3, 1.0, max(wall, smoothstep(0.35, 0.65, vHouse)));
   vec3 solid = normalize(mix(up, normal, bend));
-  vec2 g = vec2(0.0); float pix = length(fwidth(vLand.xz));
+  vec2 g = vec2(0.0); pix = length(fwidth(vLand.xz));
   if (land < 0.99) for (int o = 0; o < 4; o++) { float k = 0.02 * pow(3.1, float(o)); vec2 dir = vec2(cos(float(o) * 1.3 + 0.4), sin(float(o) * 1.3 + 0.4));
     g += seaNoise(vLand.xz * k + dir * uSeaTime * (0.25 + 0.2 * float(o))).yz * 0.05 * (1.0 - smoothstep(0.25, 0.9, pix * k)); }
   vec3 wave = normalize((viewMatrix * vec4(normalize(vec3(-g.x, 1.0, -g.y)), 0.0)).xyz);
+  seaSlope = g;
   normal = normalize(mix(wave, solid, land)); }`)
-        .replace("#include <tonemapping_fragment>", `gl_FragColor.rgb = mix(uWater, gl_FragColor.rgb, land);
+        .replace("#include <tonemapping_fragment>", `if (land < 0.99) {
+  vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  vec3 toEye = normalize(vViewPosition);
+  vec2 wind = vec2(0.82, 0.57);
+  vec2 along = vec2(dot(vLand.xz, wind), dot(vLand.xz, vec2(-wind.y, wind.x)));
+  float gusts = seaNoise(along * vec2(0.0009, 0.0026) + 3.0).x * 0.6 + seaNoise(along * vec2(0.0034, 0.0098) + 17.0 - uSeaTime * 0.004).x * 0.4;
+  float slicks = smoothstep(0.62, 0.78, seaNoise(along * vec2(0.0006, 0.0052) + 41.0).x);
+  float chop = dot(seaSlope, wind);
+  float fresnel = 0.03 + 0.97 * pow(1.0 - clamp(dot(normalize(mix(normal, up, 0.35)), toEye), 0.0, 1.0), 4.0);
+  vec3 sea = uWater * (0.62 + 0.62 * gusts + chop * 3.2 * (1.0 - 0.7 * slicks)) * mix(vec3(1.0), vec3(1.12, 1.22, 1.08), smoothstep(0.0, 0.5, land));
+  sea = mix(sea, uWater * vec3(2.5, 2.1, 2.15), clamp(fresnel * 0.62 + slicks * 0.09, 0.0, 0.8));
+#if NUM_DIR_LIGHTS > 0
+  vec3 mid = normalize(directionalLights[0].direction + toEye);
+  float level = max(dot(mid, up), 0.05);
+  float steep = (1.0 - level * level) / (level * level);
+  float sparkle = mix(1.0, smoothstep(0.55, 0.95, seaNoise(vLand.xz * 0.35 + uSeaTime * 0.6).x + chop * 1.5) * 3.2, 1.0 - smoothstep(0.6, 3.0, pix));
+  sea += directionalLights[0].color * 0.055 * exp(-steep / 0.035) * sparkle * (0.6 + 0.8 * gusts);
+#endif
+  gl_FragColor.rgb = mix(sea, gl_FragColor.rgb, land);
+}
 #include <tonemapping_fragment>`)
         .replace("#include <emissivemap_fragment>", `#ifdef USE_EMISSIVEMAP
 totalEmissiveRadiance *= texture2D(emissiveMap, vEmissiveMapUv).rgb * (diffuseColor.rgb * 1.4 + 0.05) * (1.0 - wall);

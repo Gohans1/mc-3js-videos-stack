@@ -16,15 +16,17 @@ export interface ContactShade {
 }
 
 export function makeContactShade(renderer: THREE.WebGLRenderer, things: () => THREE.Object3D[]): ContactShade {
-  const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  target.depthTexture = new THREE.DepthTexture(SIZE, SIZE, THREE.UnsignedIntType);
-  const outline = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, colorWrite: false });
+  // Heights go to a filtered colour map: read from the depth buffer, which cannot be filtered, the shade came out in square blocks.
+  renderer.getContext().getExtension("OES_texture_float_linear");
+  const target = new THREE.WebGLRenderTarget(SIZE, SIZE, { format: THREE.RedFormat, type: THREE.FloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  const outline = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide, blending: THREE.NoBlending });
   const view = new THREE.Scene();
   view.overrideMaterial = outline;
   const upwards = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, BELOW + ABOVE);
   upwards.layers.set(LAYER);
   upwards.up.set(0, 0, 1);
   const ahead = new THREE.Vector3();
+  const clear = new THREE.Color();
   return {
     follow(camera) {
       const half = 6.5 / Math.tan(THREE.MathUtils.degToRad(Math.min(camera.fov, 100)) / 2);
@@ -41,18 +43,21 @@ export function makeContactShade(renderer: THREE.WebGLRenderer, things: () => TH
       for (const thing of view.children) thing.traverse((o) => void (o.castShadow && o.layers.enable(LAYER)));
       const before = renderer.getRenderTarget();
       const { autoClear } = renderer;
+      const alpha = renderer.getClearAlpha();
+      renderer.getClearColor(clear);
+      renderer.setClearColor(0x000000, 0);
       renderer.autoClear = true;
       renderer.setRenderTarget(target);
       renderer.render(view, upwards);
       renderer.setRenderTarget(before);
+      renderer.setClearColor(clear, alpha);
       renderer.autoClear = autoClear;
-      uniforms.uContact.value = target.depthTexture;
+      uniforms.uContact.value = target.texture;
       uniforms.uContactBox.value.set(x - half, z - half, 1 / (half * 2), low);
     },
     dispose() {
       uniforms.uContact.value = null;
       uniforms.uContactBox.value.set(0, 0, 0, 0);
-      target.depthTexture!.dispose();
       target.dispose();
       outline.dispose();
     },
@@ -81,7 +86,7 @@ float contactShade() {
     float top = 0.0;
     float foot = 1.0;
     for (int k = 0; k < 6; k++) {
-      float high = uContactBox.w + ${(BELOW + ABOVE).toFixed(1)} * textureLod(uContact, at + way * reach, 0.0).r - vContactAt.y;
+      float high = uContactBox.w + ${(BELOW + ABOVE).toFixed(1)} * (1.0 - textureLod(uContact, at + way * reach, 0.0).r) - vContactAt.y;
       if (high > -0.015) {
         high = max(high, 0.0);
         float across = reach * reach;

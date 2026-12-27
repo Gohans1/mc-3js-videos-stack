@@ -4,6 +4,7 @@ import { type Area, type AreaSpec, type BuildOptions, type Daylight, Stage } fro
 import { AWAY } from "../casting";
 import { foldedQuilt, pillow } from "../things/bedding";
 import { type FrontSeat, guestAt, readingSpots } from "../things/guests";
+import { bassinet } from "../things/oversize";
 import { armTable, trayMeal, trayTable } from "../things/recliner";
 import { bench, SEAT_ROW } from "../things/seat";
 import { aisleStrips, cabinEnd, SERVICE, serviceStrip, wideCabin, wideExit, wideRowPlates, wideService } from "../things/widebody";
@@ -29,7 +30,7 @@ export const LONGHAUL_SPEC: AreaSpec = {
   room: { min: [-2.94, 0, 0], max: [2.94, 2.35, LONGHAUL.back + SERVICE] },
   eye: [0, 1.6, 5],
   spacing: 0.9,
-  exposure: { day: 3.8, boarding: 3, sunset: 5.5, night: 16, dawn: 4.6 },
+  exposure: { day: 3.8, boarding: 3, overcast: 3.4, sunset: 5.5, night: 16, dawn: 4.6 },
   outside: wideLight((hour) => readingSpots(longhaulSeats(hour).filter(({ n }) => n % 4 === 1), hour, 1.6)),
 };
 
@@ -65,5 +66,6 @@ export async function longhaul(renderer: THREE.WebGLRenderer, opts: BuildOptions
     p.at(0, 0.485, -0.2, 0.1, () => foldedQuilt(p, "fabric#54627a", 0.32, 0.24, 0.05, 3));
     p.at(0.01, 0.535, -0.2, -0.12, () => pillow(p, "fabric#c9cdd2", 0.34, 0.24, 0.08, 4));
   }, spots(({ guest }) => guest === "absent"));
+  if (hour !== "boarding" && hour !== "overcast") stage.piece("Bassinet", (b) => bassinet(b), [0.27, 0.88, 0.09]);
   return stage.finish(renderer, LONGHAUL_SPEC, opts);
 }

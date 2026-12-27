@@ -16,9 +16,9 @@ import { type LaySoft, softGoods } from "../things/soft";
 
 export const DEN = { width: 4.4, depth: 3.8, height: 2.45, bench: 0.42, bed: [3.3, 0.54, 1.75] } as const;
 
-const LAMPS: Record<SkyHour, [number, number, number]> = { day: [0, 0, 0], sunset: [0.3, 0.27, 0.24], night: [1, 0.95, 0.9] };
-const IN: Record<SkyHour, number> = { day: 5, sunset: 2.5, night: 1.5 };
-const GEL: Record<SkyHour, number> = { day: 0.8, sunset: 0.5, night: 0 };
+const LAMPS: Record<SkyHour, [number, number, number]> = { day: [0, 0, 0], overcast: [0.3, 0.28, 0.26], sunset: [0.3, 0.27, 0.24], night: [1, 0.95, 0.9] };
+const IN: Record<SkyHour, number> = { day: 5, overcast: 5, sunset: 2.5, night: 1.5 };
+const GEL: Record<SkyHour, number> = { day: 0.8, overcast: 0.6, sunset: 0.5, night: 0 };
 const outside = Object.fromEntries(
   Object.entries(OUTSIDE).map(([d, { sky, sun }]) => {
     const more = IN[d as SkyHour];
@@ -35,7 +35,7 @@ export const DEN_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [DEN.width, DEN.height, DEN.depth] },
   eye: [2, 1.4, 2.4],
   spacing: 0.75,
-  exposure: { day: 12, sunset: 5.5, night: 2.4 },
+  exposure: { day: 12, overcast: 9, sunset: 5.5, night: 2.4 },
   dark: 10,
   live: { centre: [2, 0, -14], radius: 26 },
   outside: { ...outside, night: { ...outside.night, sky: { ...OUTSIDE.night.sky!, strength: 0.05 }, spots: [STREET_SPOT, DESK_SPOT] } },

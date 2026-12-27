@@ -26,7 +26,7 @@ export const LOUNGE_SPEC: AreaSpec = {
   eye: [10, Y + 1.8, -3],
   spacing: 2.4,
   far: 2000,
-  exposure: { day: 1.45, sunset: 1.5, night: 1.5 },
+  exposure: { day: 1.45, overcast: 1.67, sunset: 1.5, night: 1.5 },
   live: { centre: [10, 3, -28], radius: 44 },
   outside: APRON_SPEC.outside,
 };
@@ -152,8 +152,28 @@ export function gate(k: Kit) {
     k.box("plastic#141517", 1.12, 0.66, 0.05, 0.78, 1.68, 0.1, { bevel: 0.006 });
   });
   for (const x of [GATE_X - 0.95, GATE_X, GATE_X + 0.95]) k.at(x, 0, -8.6, 0, () => boardingGate(k));
-  beltLine(k, [[GATE_X - 1.4, -7.4], [GATE_X - 1.4, -3.4], [GATE_X + 1.6, -3.4]]);
-  beltLine(k, [[GATE_X + 1.4, -7.4], [GATE_X + 1.4, -4.8]]);
+  for (const x of [-1.42, 0, 1.42]) beltLine(k, [[GATE_X + x, -7.5], [GATE_X + x, -4.8], [GATE_X + x, -2.1]]);
+  k.box("carpet#1d3a5c", 1.12, 0.012, 5.5, GATE_X + 0.71, 0, -4.8, { bevel: 0.003 });
+  for (const s of [-1, 1]) k.box("carpet#a98a3c", 0.05, 0.0135, 5.5, GATE_X + 0.71 + s * 0.51, 0, -4.8, { bevel: 0.002 });
+  laneSign(k, GATE_X + 1.42, -1.75, "priority", ["Priority", "First  |  Business", "Families with infants"], "#1d3a5c", AIRLINE.gold);
+  laneSign(k, GATE_X - 1.42, -1.75, "general", ["General boarding", "Groups 3 - 4 - 5", "Have your boarding pass ready"], "#e9e9e4", "#15202b");
+}
+
+function laneSign(k: Kit, x: number, z: number, name: string, [title, who, note]: readonly [string, string, string], ground: string, ink: string) {
+  k.cyl("steel", 0.17, 0.014, x, 0, z, { sides: 36 });
+  k.cyl("steel", 0.02, 1.32, x, 0.014, z, { sides: 18 });
+  k.box("steel", 0.4, 0.54, 0.024, x, 1.3, z, { bevel: 0.006 });
+  const face = drawnKey(`lane_${name}`, { w: 0.37, h: 0.51, pxPerM: 1400, roughness: 0.4, draw: (c, w, h) => {
+    c.fillStyle = ground;
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = ink;
+    c.fillRect(w * 0.08, h * 0.36, w * 0.84, h * 0.008);
+    text(c, title, w * 0.08, h * 0.22, h * 0.1, { colour: ink, weight: 700, max: w * 0.84 });
+    text(c, who, w * 0.08, h * 0.5, h * 0.075, { colour: ink, weight: 600, max: w * 0.84 });
+    text(c, note, w * 0.08, h * 0.63, h * 0.048, { colour: ink, weight: 400, max: w * 0.84 });
+    text(c, "NW 0412  Kestrel Bay", w * 0.08, h * 0.88, h * 0.055, { colour: ink, weight: 500, max: w * 0.84 });
+  } });
+  k.print(face, 0.37, 0.51, x, 1.57, z + 0.0125);
 }
 
 function boardingGate(k: Kit) {

@@ -154,7 +154,9 @@ function shareOf(chart, { min, max }) {
       near = Math.min(near, d);
     }
   chart.inside = near < 0.16;
-  return (1 + Math.min(1, chart.bend * 8)) / (1 + Math.max(0, Math.sqrt(near) - 0.4) / 5);
+  // A pleat of cloth is a long strip a few texels wide: at the common density its light comes out as specks.
+  const strip = chart.h < 0.06 && chart.h * chart.w > 0.015 ? 2.5 : 1;
+  return (strip * (1 + Math.min(1, chart.bend * 8))) / (1 + Math.max(0, Math.sqrt(near) - 0.4) / 5);
 }
 
 const densityOf = (c, size, density) => Math.min(density * c.share, (size - 6) / Math.max(c.w, 1e-6));

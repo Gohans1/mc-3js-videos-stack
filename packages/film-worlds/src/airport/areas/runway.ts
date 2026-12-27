@@ -18,10 +18,11 @@ export const RUNWAY_SPEC: AreaSpec = {
   spacing: 60,
   near: 0.2,
   far: 12000,
-  exposure: { day: 0.72, sunset: 0.66, night: 2.6 },
+  exposure: { day: 0.72, overcast: 1.8, sunset: 0.66, night: 2.6 },
   live: { centre: [20, 0, -200], radius: 260 },
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.00022 } },
+    overcast: { ...OUTSIDE.overcast, haze: { colour: "#8e9194", density: 0.0004 } },
     sunset: { ...OUTSIDE.sunset, haze: { colour: "#a98068", density: 0.0004 } },
     night: { ...OUTSIDE.night, haze: { colour: "#07090d", density: 0.0004 } },
   },
@@ -56,8 +57,8 @@ export function airfield(stage: Stage, daylight: SkyHour = "day", origin: readon
   site.add(
     land,
     landside(stage, origin),
-    F.fieldLights([...F.runwayLights(), ...taxiLamps()], { day: 1.6, sunset: 5, night: 5 }[daylight]),
-    ...(daylight === "day" ? [] : [F.fieldLights(landsideLamps(), { sunset: 1.5, night: 5 }[daylight])]),
+    F.fieldLights([...F.runwayLights(), ...taxiLamps()], { day: 1.6, overcast: 4, sunset: 5, night: 5 }[daylight]),
+    ...(daylight === "day" ? [] : [F.fieldLights(landsideLamps(), { overcast: 1, sunset: 1.5, night: 5 }[daylight])]),
     F.flyer(stage, "Landing airliner", 30, F.arrival),
     F.flyer(stage, "Departing airliner", 5, (t) => F.departure(t % F.CYCLE)),
   );

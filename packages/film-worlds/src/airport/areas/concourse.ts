@@ -40,10 +40,11 @@ export const CONCOURSE_SPEC: AreaSpec = {
   eye: [4, PIER.floor + 1.8, 30],
   spacing: 2.6,
   far: 3000,
-  exposure: { day: 1.3, sunset: 1.4, night: 1.5 },
+  exposure: { day: 1.3, overcast: 1.5, sunset: 1.4, night: 1.5 },
   live: { centre: [0, 5, 36], radius: 52 },
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.0006 } },
+    overcast: OUTSIDE.overcast,
     sunset: { ...OUTSIDE.sunset, haze: { colour: "#c98f6a", density: 0.0009 } },
     night: { ...OUTSIDE.night, haze: { colour: "#07090d", density: 0.0008 } },
   },

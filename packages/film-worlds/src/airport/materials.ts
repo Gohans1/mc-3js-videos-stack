@@ -130,6 +130,24 @@ export type MaterialSet = {
   dispose: () => void;
 };
 
+/** Opacity is only the film of dust on the pane; the mirror image keeps its full strength and hides what is behind by as much as the glass reflects. */
+function clearGlass() {
+  const m = new THREE.MeshPhysicalMaterial({ name: "glass", vertexColors: true, transparent: true, opacity: 0.025, roughness: 0.04, ior: 1.5, depthWrite: false });
+  addMaterialHook(m, {
+    id: "airport-glass",
+    key: "airport-glass",
+    onBeforeCompile(shader) {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
+float mirrored = 0.06 + 0.94 * pow(1.0 - saturate(abs(dot(normal, normalize(vViewPosition)))), 5.0);
+float film = diffuseColor.a;
+diffuseColor.a = film + (1.0 - film) * mirrored;
+outgoingLight = (totalDiffuse * film + totalSpecular) / diffuseColor.a;
+#include <opaque_fragment>`);
+    },
+  });
+  return m;
+}
+
 type Rgb = readonly [number, number, number];
 export interface Lamps {
   mood?: Rgb;
@@ -174,7 +192,7 @@ async function makePrint(key: string): Promise<THREE.Material> {
 async function picture(file: string) {
   const image = new Image();
   image.src = worldUrl(file);
-  await image.decode();
+  await image.decode().catch(() => { throw new Error(`airport: no picture ${worldUrl(file)}`); });
   return image;
 }
 
@@ -194,12 +212,12 @@ const STAINS: Record<string, { opacity: number; draw: (c: CanvasRenderingContext
     },
   },
   stain_tyre: {
-    opacity: 0.6,
+    opacity: 0.8,
     draw(c, s, random) {
       for (let i = 0; i < 46; i++) {
         const [x, w] = [s * (0.1 + random() * 0.74), s * (0.02 + random() * 0.1)];
         const [y, h] = [s * random() * 0.35, s * (0.35 + random() * 0.3)];
-        const a = 0.05 + random() ** 2 * 0.22;
+        const a = 0.06 + random() ** 2 * 0.3;
         const g = c.createLinearGradient(0, y, 0, y + h);
         for (const [at, v] of [[0, 0], [0.3, a], [0.75, a * 0.8], [1, 0]] as const) g.addColorStop(at, `rgba(255,255,255,${v})`);
         c.fillStyle = g;
@@ -208,7 +226,7 @@ const STAINS: Record<string, { opacity: number; draw: (c: CanvasRenderingContext
     },
   },
   stain_scuff: {
-    opacity: 0.42,
+    opacity: 0.52,
     draw(c, s, random) {
       for (let i = 0; i < 46; i++) {
         const [x, y, a] = [s * (0.15 + random() * 0.7), s * (0.15 + random() * 0.7), random() * 1.1 - 0.2];
@@ -484,18 +502,8 @@ async function makeMaterial(key: string, lamps: Lamps): Promise<THREE.Material> 
     lightLamp(m, new THREE.Color(...power));
     return m;
   }
-  if (key === "glass" || key === "glassDark")
-    return new THREE.MeshPhysicalMaterial({
-      name: key,
-      vertexColors: true,
-      transparent: true,
-      opacity: key === "glass" ? 0.1 : 0.45,
-      roughness: 0.04,
-      metalness: 0,
-      ior: 1.5,
-      specularIntensity: 1,
-      depthWrite: false,
-    });
+  if (key === "glass") return clearGlass();
+  if (key === "glassDark") return new THREE.MeshPhysicalMaterial({ name: key, vertexColors: true, transparent: true, opacity: 0.45, roughness: 0.04, ior: 1.5, depthWrite: false });
   if (key === "wrap" || key === "mesh") return key === "wrap" ? makeWrap() : makeMesh();
   if (key in STAINS) return makeStain(key);
   if (key.startsWith("print_")) return makePrint(key);

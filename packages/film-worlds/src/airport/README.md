@@ -48,11 +48,14 @@ Each shot in `src/timeline/shots.json` has an `area`; `src/world.ts` loads the a
 `buildAirport(renderer, options)` in `src/world.ts`:
 
 - `areas`: the list to load.
-- `daylight`: `"day"`, `"sunset"` or `"night"` for all, or `{ apron: "night", lounge: "sunset" }`. Rooms without a window look the same at every hour. `"dark"` is night with the room's own lamps switched off, for den, office, hold, cargo and hangar: what is left comes through windows and doors, from screens and from small indicator lights; bring a torch.
+- `daylight`: `"day"`, `"overcast"`, `"sunset"` or `"night"` for all, or `{ apron: "night", lounge: "sunset" }`. Rooms without a window look the same at every hour. `"dark"` is night with the room's own lamps switched off, for den, office, hold, cargo and hangar: what is left comes through windows and doors, from screens and from small indicator lights; bring a torch. Aboard a wide-body or the domestic cabin two more exist: `"boarding"` (parked, bright, people finding their seats) and `"dawn"` (waking up over the clouds); day is the meal service, night the hours of sleep, and passengers, screens, blinds and beds follow.
+- `weather`: `"rain"`, `"snow"` or `"fog"`, for all or per area as with `daylight`. It wets or whitens every surface that has open sky above it, runs drops down outer panes, and keeps halls, cabins and canopies dry. Without a `daylight` of its own a rainy area gets the overcast sky.
 - `people`: `true` for the staff and passengers that belong to each area, `["checkin"]` for some, `false` to cast your own.
 - `words`: other words on any sign, screen or label, by the exact line drawn now: `{ "Kestrel Bay": "Boston", "NORTHWAY": "SKYLARK" }`.
 
 ## Areas
+
+Sitting aboard, by class: `first` (suites with doors), `business` (lie-flat, 1-2-1), `premium` (2-4-2) and `longhaul` (3-4-3) are one wide-body with two aisles; `domestic` (2-2 first, then 3-3) and `cabin` are the 737. Waiting, by class: `vip` and `lounge`. A baby sleeps in the pushchairs of `checkin` and in the cot of `longhaul`; both are parts too (`stroller-baby`, `bassinet`).
 
 <!-- areas.json -->
 | Area | What happens there | Size x, y, z (m) | Orientation | On disk |
@@ -130,7 +133,7 @@ Measured with `lab/memory.ts` on the software renderer (1920x1080, with its peop
 
 ## People
 
-`people.ts` lists the cast in `ROLES`: ground crew, check-in, security, police, customs, crew, agents, tower, medics, firefighters, thirty passengers, two children, the thieving `handler` and the `hijacker`. Your own cast, in place of or beside the area's people:
+`people.ts` lists the cast in `ROLES`: ground crew, check-in, security, police, customs, crew, agents, tower, medics, firefighters, fifty passengers from their twenties to their seventies, two children, the thieving `handler` and the `hijacker`. Your own cast, in place of or beside the area's people:
 
 ```ts
 import { makePeople } from "film-worlds/airport/people";

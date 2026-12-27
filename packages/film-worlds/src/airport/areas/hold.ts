@@ -16,7 +16,7 @@ export const HOLD_SPEC: AreaSpec = {
   spacing: 0.7,
   near: 0.03,
   far: 2000,
-  exposure: { day: 2.1, sunset: 2.2, night: 2.4 },
+  exposure: { day: 2.1, overcast: 2.42, sunset: 2.2, night: 2.4 },
   dark: 3,
   live: { centre: [6, 0, -42], radius: 46 },
   outside: APRON_SPEC.outside,

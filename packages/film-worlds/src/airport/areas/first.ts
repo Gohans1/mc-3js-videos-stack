@@ -29,7 +29,7 @@ export const FIRST_SPEC: AreaSpec = {
   room: { min: [-2.94, 0, -SERVICE], max: [2.94, 2.49, FIRST.back] },
   eye: [0, 1.75, 2.2],
   spacing: 0.8,
-  exposure: { day: 2.6, boarding: 2.2, sunset: 4, night: 14, dawn: 3.4 },
+  exposure: { day: 2.6, boarding: 2.2, overcast: 2.5, sunset: 4, night: 10, dawn: 3.4 },
   outside: wideLight((hour) => readingSpots(firstSeats(hour), hour, 2.3)),
 };
 

@@ -6,6 +6,7 @@ import { orInstall } from "./url";
 export { type Area, type Daylight, OUTSIDE } from "./area";
 export { type AreaName, AREAS } from "./areas";
 export { PARTS } from "./parts";
+export type { Weather } from "./weather";
 export { WORLD_DIR, worldUrl } from "./url";
 export { type Airport, type AirportOptions, buildAirport, type Hour } from "./world";
 

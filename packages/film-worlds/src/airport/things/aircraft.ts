@@ -26,6 +26,7 @@ export const AIRCRAFT = {
 
 export const DOORS = {
   l1: { s0: 4.25, s1: 5.11, y0: 2.69, y1: 4.52, side: -1 },
+  main: { s0: 6, s1: 9.4, y0: 2.72, y1: 4.8, side: -1 },
   holdFront: { s0: 7.94, s1: 9.16, y0: 1.4, y1: 2.29, side: 1 },
   holdAft: { s0: 27.36, s1: 28.58, y0: 1.5, y1: 2.34, side: 1 },
 } as const satisfies Record<string, Opening>;
@@ -541,7 +542,7 @@ export const PANES: readonly (readonly (readonly [number, number])[])[] = [
   ([[2.44, 3.595], [2.99, 3.81], [3.02, 4], [2.62, 4.02]] as const).map(([st, y]) => [st, angleOf(st, y) / DEG] as const),
 ];
 
-function details(k: Kit, openings: readonly Opening[]) {
+function details(k: Kit, openings: readonly Opening[], cargo: boolean) {
   const cutAt = (side: number, s: number) => openings.some((o) => o.side === side && s > o.s0 - 0.05 && s < o.s1 + 0.05);
   const w = AIRCRAFT.seatWindows;
   for (const side of [-1, 1]) {
@@ -574,6 +575,10 @@ function details(k: Kit, openings: readonly Opening[]) {
       if (!cutAt(side, s)) for (let i = 0; i < 3; i++) onSkin(k, `paint${colour}`, outlineOf(s, y + i * sh * 0.4, s + sw * (i === 1 ? 0.7 : 1), y + (i + 0.55) * sh * 0.4, 0.002), side, 0.003);
     for (const [s, y, sw, sh] of [[5.9, 1.58, 0.5, 0.34], [9.9, 1.9, 0.42, 0.3], [11.6, 1.83, 0.5, 0.36], [24.1, 1.73, 0.44, 0.32], [29.2, 2.2, 0.5, 0.36], [31, 2.6, 0.32, 0.32]] as const) if (!cutAt(side, s)) seam(k, outlineOf(s, y, s + sw, y + sh, 0.05), side, 0.005, "paint#9da1a2");
     for (let s: number = w.first; s < w.last; s += w.pitch) {
+      if (cargo) {
+        if (!cutAt(side, s)) seam(k, outlineOf(s - 0.13, w.y - 0.18, s + 0.13, w.y + 0.18, 0.11), side, 0.004, "paint#b9bdbd");
+        continue;
+      }
       onSkin(k, "alu#c6c9cb", outlineOf(s - 0.15, w.y - 0.2, s + 0.15, w.y + 0.2, 0.12), side, 0.002);
       onSkin(k, "paint#e8eaea", outlineOf(s - 0.135, w.y - 0.185, s + 0.135, w.y + 0.185, 0.11), side, 0.003);
       onSkin(k, "gloss#15191d", outlineOf(s - 0.115, w.y - 0.165, s + 0.115, w.y + 0.165, 0.095), side, 0.004);
@@ -599,8 +604,10 @@ function details(k: Kit, openings: readonly Opening[]) {
     for (const s0 of [16.46, 17.55]) seam(k, outlineOf(s0, 3.05, s0 + 0.51, 4.02, 0.09), side, 0.009, "paint#7b7f82");
     const sweep = ([[27.4, 5.23], [28.8, 4.6], [30, 4.1], [31.2, 3.55], [32.3, 3], [33.2, 2.62]] as const).map(([st, y]) => [st, angleOf(st, y)] as const);
     onSkin(k, "gloss#1d3a5c", [...sweep, [34, Math.PI * 0.86], [34.6, Math.PI * 0.999], [37.7, Math.PI * 0.999], [37.7, 0.001]], side, 0.007, { cells: 0.16, polar: true });
-    onSkin(k, "gloss#e8a81c", [[5.3, 2.95], [31.4, 2.95], [31.4, 3], [5.3, 3]], side, 0.0026, { cells: 0.3 });
-    lettering(k, "aircraft_name", 5.6, 0.8, 10.6, 4.5, side, airlineMark("", "#e8eaea", "#16304f"));
+    const line = cargo && side === DOORS.main.side ? DOORS.main.s1 + 0.2 : 5.3;
+    onSkin(k, "gloss#e8a81c", [[line, 2.95], [31.4, 2.95], [31.4, 3], [line, 3]], side, 0.0026, { cells: 0.3 });
+    if (cargo) lettering(k, "aircraft_cargo", 7.4, 1.35, 14.6, 4.12, side, airlineMark("C A R G O", "#e8eaea", "#16304f"));
+    else lettering(k, "aircraft_name", 5.6, 0.8, 10.6, 4.5, side, airlineMark("", "#e8eaea", "#16304f"));
     lettering(k, "aircraft_reg", 1.2, 0.28, 33.6, 3.9, side, (c, pw, ph) => {
       c.fillStyle = "#1d3a5c";
       c.fillRect(0, 0, pw, ph);
@@ -675,6 +682,28 @@ export interface AirlinerOptions {
   open?: readonly (keyof typeof DOORS)[];
   gear?: boolean;
   flaps?: number;
+  cargo?: boolean;
+}
+
+function mainDoorLeaf(k: Kit, open: number) {
+  const o = DOORS.main;
+  const hinge = skin((o.s0 + o.s1) / 2, o.side * angleOf((o.s0 + o.s1) / 2, o.y1));
+  const swing = new THREE.Matrix4().makeTranslation(hinge.x, hinge.y, 0).multiply(new THREE.Matrix4().makeRotationZ(o.side * open)).multiply(new THREE.Matrix4().makeTranslation(-hinge.x, -hinge.y, 0));
+  k.with(swing, () => {
+    const outline = outlineOf(o.s0 + 0.01, o.y0 + 0.01, o.s1 - 0.01, o.y1 - 0.01, 0.06);
+    onSkin(k, "airframe#e8eaea", outline, o.side, 0);
+    onSkin(k, "laminate#dcd8c8", outline, o.side, -0.12, { inside: true });
+    reveal(k, o, 0.12, "alu#b9bcbe", true);
+    for (let s = o.s0 + 0.2; s < o.s1; s += 0.5) onSkin(k, "alu#a9adaf", outlineOf(s - 0.03, o.y0 + 0.08, s + 0.03, o.y1 - 0.08, 0.004), o.side, -0.135, { inside: true });
+    for (const y of [3.1, 3.7, 4.3]) onSkin(k, "alu#a9adaf", outlineOf(o.s0 + 0.06, y - 0.025, o.s1 - 0.06, y + 0.025, 0.004), o.side, -0.137, { inside: true });
+    for (let s = o.s0 + 0.25; s < o.s1; s += 0.42) onSkin(k, "steel#6c7174", outlineOf(s - 0.05, o.y0 + 0.02, s + 0.05, o.y0 + 0.12, 0.01), o.side, -0.15, { inside: true });
+  });
+  for (const s of [o.s0 + 0.35, o.s1 - 0.35]) {
+    const from = skin(s, o.side * angleOf(s, 4.35));
+    const to = skin(s, o.side * angleOf(s, 4.05)).applyMatrix4(swing);
+    k.pipe("steel#c5c8ca", [[from.x + 0.1, from.y, s], [to.x, to.y, s]], 0.022, { sides: 14 });
+    k.pipe("steel#5d6164", [[from.x + 0.1, from.y, s], [(from.x + 0.1 + to.x) / 2, (from.y + to.y) / 2, s]], 0.036, { sides: 16 });
+  }
 }
 
 export function airliner(k: Kit, opts: AirlinerOptions = {}) {
@@ -683,6 +712,7 @@ export function airliner(k: Kit, opts: AirlinerOptions = {}) {
   belly(k);
   for (const o of openings) reveal(k, o, 0.12, "alu#b9bcbe");
   if (opts.open?.includes("l1")) doorLeaf(k, DOORS.l1);
+  if (opts.open?.includes("main")) mainDoorLeaf(k, 2.5);
   for (const s of [-1, 1]) {
     wing(k, s);
     engine(k, s);
@@ -693,5 +723,5 @@ export function airliner(k: Kit, opts: AirlinerOptions = {}) {
     for (const s of [-1, 1]) k.at(s * AIRCRAFT.track, 0, AIRCRAFT.main, 0, () => mainGear(k, s));
   }
   if (opts.flaps) for (const s of [-1, 1]) flaps(k, s, opts.flaps);
-  details(k, openings);
+  details(k, openings, opts.cargo === true);
 }

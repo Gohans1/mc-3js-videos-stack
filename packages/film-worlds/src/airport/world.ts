@@ -9,6 +9,7 @@ import type { LookdevHandle } from "./lookdev";
 import { makePeople, type People } from "./people";
 import { reword } from "./signs";
 import { orInstall } from "./url";
+import { letItWeather, type Weather } from "./weather";
 
 const ON_GPU = 3;
 
@@ -17,6 +18,8 @@ export type Hour = Daylight | "dark";
 export interface AirportOptions {
   areas: readonly AreaName[];
   daylight?: Hour | Partial<Record<AreaName, Hour>>;
+  /** What falls outside; without an hour of its own the area is then under an overcast sky. */
+  weather?: Weather | Partial<Record<AreaName, Weather>>;
   people?: boolean | readonly AreaName[];
   words?: Readonly<Record<string, string>>;
 }
@@ -33,14 +36,16 @@ export interface Airport extends WorldHandle {
   dispose: () => void;
 }
 
-export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names, daylight = "day", people = false, words = {} }: AirportOptions): Promise<Airport> {
+export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names, daylight, weather, people = false, words = {} }: AirportOptions): Promise<Airport> {
   reword(words);
   const group = new THREE.Group();
   group.name = "Airport";
   const built = new Map<AreaName, { area: Area; sky: THREE.DataTexture | null; people?: People; light?: AreaLight }>();
   const load = async (name: AreaName) => {
-    const hour = typeof daylight === "string" ? daylight : daylight[name];
+    const falls = typeof weather === "string" ? weather : weather?.[name];
+    const hour = (typeof daylight === "string" ? daylight : daylight?.[name]) ?? (falls ? "overcast" : "day");
     const area = await AREAS[name].build(renderer, hour === "dark" ? { daylight: "night", lampsOff: true } : { daylight: hour });
+    if (falls) letItWeather(renderer, area, falls);
     area.group.visible = false;
     group.add(area.group);
     const extras = (people === true || (Array.isArray(people) && people.includes(name))) && peopleOf(name, area.daylight);

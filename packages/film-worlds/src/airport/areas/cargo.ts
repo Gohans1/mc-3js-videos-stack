@@ -36,7 +36,7 @@ export const CARGO_SPEC: AreaSpec = {
   spacing: 2,
   probes: { min: [0, -1, 0], max: [40, 8, 44] },
   far: 1500,
-  exposure: { day: 1, sunset: 1.1, night: 1.25 },
+  exposure: { day: 1, overcast: 1.15, sunset: 1.1, night: 1.25 },
   dark: 2.2,
   live: { centre: [20, 2, 28], radius: 34 },
   darkSpots: DARK_SPOTS,

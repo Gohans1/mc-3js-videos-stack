@@ -271,8 +271,8 @@ export async function makeup(stage: Stage) {
   const carts = [26, 29.7, 33.4];
   for (const [i, x] of carts.entries()) k.at(x, 0, 3.3, 0, () => baggageCart(k, { covered: i === 1, number: 214 + i }));
   stage.piece("Bags on carts", (b) => {
-    for (const [i, x] of [carts[0]!, carts[2]!].entries())
-      for (let n = 0; n < 5; n++)
+    for (const [i, x] of carts.entries())
+      for (let n = 0; n < 5 - (i % 2) * 2; n++)
         b.at(x - 0.95 + (n % 3) * 0.95, 0.52 + (n > 2 ? 0.29 : 0), 3.3 + (n % 2 ? 0.12 : -0.1), Math.PI / 2 + n * 0.05, () => lyingBag(b, { ...BAGS[(n * 3 + i * 5) % 14]!, seed: n + i * 9 }));
   });
   for (const [i, x] of [15.7, 21.3].entries()) {
@@ -305,6 +305,7 @@ export function handStation(stage: Stage) {
   for (const [i, x] of [4.6, 8.7].entries()) k.at(x, 0, 4.2, 0, () => baggageCart(k, { number: 118 + i }));
   stage.piece("Bags on the rollers", (b) => {
     for (const [n, x] of [4.5, 5.6, 6.9, 9.4].entries()) b.at(x, 0.748, 7.4, 0.06 * n, () => lyingBag(b, { ...BAGS[[0, 5, 2, 11][n]!]!, seed: n + 80, padlock: n === 1 }));
+    for (let n = 0; n < 3; n++) b.at(7.9 + n * 0.8, 0.52, 4.2 - (n % 2) * 0.1, Math.PI / 2, () => lyingBag(b, { ...BAGS[(n * 4 + 6) % 14]!, seed: n + 190 }));
     for (let n = 0; n < 4; n++) b.at(3.6 + n * 0.75, 0.52, 4.2 + (n % 2) * 0.1, Math.PI / 2, () => lyingBag(b, { ...BAGS[(n * 5 + 3) % 14]!, seed: n + 90 }));
     b.at(11.6, 0, 6.2, 0.4, () => bag(b, { ...BAGS[1]!, seed: 99 }));
   });
@@ -403,7 +404,7 @@ function inUse(stage: Stage) {
   wornFloor(k, 1, 0.5, W - 1, 13, 5, 1.3);
   wornFloor(k, 11, 13, 40, 31, 6, 0.6);
   for (const [x, z, s] of [[6, 3, 1.1], [9.4, 4.6, 0.7], [27.4, 3.8, 0.9], [32, 2.2, 1.3], [42.8, 8.6, 0.8]] as const) k.stain("stain_oil", s, s * 0.8, x, z, 0.0034, x);
-  for (const [x, z, l, ry] of [[7, 1.8, 7, 1.45], [21, 2, 8, 1.6], [33, 2.2, 8, 1.55], [22.2, 12, 9, 1.6], [35.6, 12.2, 7, 1.5], [14, 11.8, 8, 1.52]] as const)
+  for (const [x, z, l, ry] of [[7, 1.8, 7, 1.45], [12, 1.6, 9, 1.6], [26, 1.7, 10, 1.54], [40, 1.9, 9, 1.6], [2.6, 7, 9, 0.08], [30, 12.6, 9, 1.55], [44, 11.8, 7, 1.62], [21, 2, 8, 1.6], [33, 2.2, 8, 1.55], [22.2, 12, 9, 1.6], [35.6, 12.2, 7, 1.5], [14, 11.8, 8, 1.52]] as const)
     for (const s of [-0.55, 0.55]) k.stain("stain_tyre", 0.26, l, x + Math.cos(ry) * s, z - Math.sin(ry) * s, 0.0036, ry);
   k.at(31, 0, 4.55, 0, () => standMat(k, 9, 0.9));
   k.at(7.2, 0, 9.6, 0, () => {

@@ -5,7 +5,7 @@ import { insideOut, type Kit, roundRect, type V3 } from "../kit";
 import { drawnKey } from "../prints";
 import { pictogram, text } from "../signs";
 import { downlight, skirting, sprinkler } from "../things/building";
-import { wasteBin, wornFloor } from "../things/clutter";
+import { paperCup, wasteBin, wornFloor } from "../things/clutter";
 import { mirror } from "../things/mirror";
 import { exitSign } from "../things/overhead";
 
@@ -17,13 +17,13 @@ export const RESTROOM_SPEC: AreaSpec = {
   eye: [4.6, 1.6, 3.6],
   near: 0.03,
   spacing: 1.1,
-  exposure: 1.7,
+  exposure: 1.9,
   outside: { day: { ambient: [0.05, 0.052, 0.055] } },
 };
 
 const { width: W, depth: D, height: H, cubicle: C, wide: WIDE, stalls: N } = RESTROOM;
 const TILE = "gloss#e2e2de";
-const PANEL = "laminate#93a3a8";
+const PANEL = "wood#ad9474";
 const S0 = 0.5;
 const PITCH = C + 0.02;
 const LAST = S0 + (N - 1) * PITCH;
@@ -49,14 +49,29 @@ export async function restroom(renderer: THREE.WebGLRenderer, opts: BuildOptions
   cubicles(stage);
   for (let i = 0; i < RESTROOM.basins; i++) k.at(W, 0, 1.15 + i * 0.86, -Math.PI / 2, () => basin(k));
   counter(k);
+  for (const [x, z] of [[W - 0.34, 1.6], [W - 0.4, 2.46], [W - 0.3, 3.31], [W - 0.42, 4.2]] as const) for (let i = 0; i < 9; i++) k.lathe("glass#e8f2f4", [[0, 0.0016], [0.6 * (0.004 + (i % 4) * 0.003), 0.0012], [0.004 + (i % 4) * 0.003, 0]], x + Math.sin(i * 2.7 + z) * 0.13, TOP + 0.0152, z + Math.cos(i * 1.9 + x) * 0.11, { sides: 14 });
+  k.at(W - 0.16, TOP + 0.015, 4.95, 0.3, () => paperCup(k));
+  for (const [x, z, r] of [[W - 1.1, 2.2, 0.4], [W - 0.95, 3.7, 1.9], [3.1, 2.4, 2.6], [W - 2.7, D - 0.7, 0.9]] as const) k.with(new THREE.Matrix4().makeRotationY(r).setPosition(x, 0.004, z), () => k.geo("paint#efeee9", crumpled(), new THREE.Matrix4()));
   k.at(W - 3, 0, D - 0.28, Math.PI, () => wasteBin(k));
   stage.put(mirror(4.34, 1.14), [W - 0.0185, 1.695, 2.875], -Math.PI / 2, "Mirrors");
   stage.piece("Wet floor sign", wetFloor, [5.4, 0, 3.1], 0.5);
   return stage.finish(renderer, RESTROOM_SPEC, opts);
 }
 
+function crumpled() {
+  const g = new THREE.IcosahedronGeometry(0.035, 2);
+  const p = g.getAttribute("position");
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const s = 1 + 0.28 * Math.sin(x * 190 + 1) * Math.sin(y * 170) + 0.2 * Math.sin(z * 230 + 2);
+    p.setXYZ(i, x * s * 1.3, (y + 0.03) * s * 0.6, z * s);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 function tiles(k: Kit, l: number, h: number) {
-  k.box("wall#8f8e88", l, h, 0.05, l / 2, 0, -0.032, { bevel: 0 });
+  k.box("wall#b9b7b0", l, h, 0.05, l / 2, 0, -0.032, { bevel: 0 });
   for (let r = 0; r * 0.3 < h - 0.01; r++) for (let x = r % 2 ? -0.3 : 0; x < l; x += 0.6) {
     const [a, b] = [Math.max(0, x), Math.min(l, x + 0.6)];
     const top = Math.min(h, (r + 1) * 0.3);
@@ -65,8 +80,8 @@ function tiles(k: Kit, l: number, h: number) {
 }
 
 function shell(k: Kit) {
-  k.box("rubber#6f6d68", W, 0.02, D, W / 2, -0.024, D / 2, { bevel: 0 });
-  for (let x = 0; x < W - 0.01; x += 0.6) for (let z = 0; z < D - 0.01; z += 0.6) k.box("gloss#a5a49f", 0.597, 0.006, 0.597, x + 0.3, -0.006, z + 0.3, { bevel: 0.0012 });
+  k.box("rubber#7d7c77", W, 0.02, D, W / 2, -0.024, D / 2, { bevel: 0 });
+  for (let x = 0; x < W - 0.01; x += 0.6) for (let z = 0; z < D - 0.01; z += 0.6) k.box("gloss#8d9094", 0.597, 0.006, 0.597, x + 0.3, -0.006, z + 0.3, { bevel: 0.0012 });
   tiles(k, W, H);
   k.at(0, 0, D, Math.PI / 2, () => tiles(k, D, H));
   k.at(W, 0, 0, -Math.PI / 2, () => {
@@ -91,7 +106,7 @@ function shell(k: Kit) {
   } }), 0.7, 0.9, 0.86, 1.7, D + 1.845, { ry: Math.PI });
   k.floor("paint#2b2d2f", 0, 0, W, D, H + 0.06, true);
   for (let x = 0; x < W - 0.01; x += 0.2) k.box("paint#e4e4df", 0.192, 0.02, D, x + 0.1, H, D / 2, { bevel: 0.004 });
-  for (let i = 0; i * PITCH < W - 1; i++) for (const z of [0.75, 2.6, 4.5]) if (z > 1 || i < N) downlight(k, S0 + (i + 0.5) * PITCH, H - 0.002, z, 34);
+  for (let i = 0; i * PITCH < W - 1; i++) for (const z of [0.75, 2.6, 4.5]) if (z > 1 || i < N) downlight(k, S0 + (i + 0.5) * PITCH, H - 0.002, z, 75);
   k.box("alu#c4c7c9", 0.12, 0.06, 4.6, W - 0.3, H - 0.06, 2.9, { bevel: 0.004 });
   k.box("glow14#fff2e0", 0.08, 0.006, 4.54, W - 0.3, H - 0.067, 2.9, { bevel: 0 });
   for (const x of [2.4, 6]) sprinkler(k, x, H, 3.6);

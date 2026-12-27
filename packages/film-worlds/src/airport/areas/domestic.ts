@@ -32,10 +32,11 @@ export const DOMESTIC_SPEC: AreaSpec = {
   room: { min: [-1.8, 0, CABIN.front], max: [1.8, 2.24, DOMESTIC.back] },
   eye: [0, 1.6, 9],
   spacing: 0.8,
-  exposure: { day: 4, boarding: 3.1, sunset: 5.6, night: 16, dawn: 4.8 },
+  exposure: { day: 4, boarding: 3.1, overcast: 3.6, sunset: 5.6, night: 16, dawn: 4.8 },
   outside: {
     day: { ...CRUISE.day, spots: spots("day") },
     boarding: { ...OUTSIDE.day, spots: spots("boarding") },
+    overcast: { ...OUTSIDE.overcast, spots: spots("overcast") },
     sunset: { ...CRUISE.sunset, mood: [0.34, 0.25, 0.16], spots: spots("sunset") },
     night: { ...CRUISE.night, mood: [0.012, 0.017, 0.036], spots: spots("night") },
     dawn: { ...CRUISE.sunset, mood: [0.34, 0.26, 0.24], spots: spots("dawn") },

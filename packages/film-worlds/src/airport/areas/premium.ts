@@ -26,7 +26,7 @@ export const PREMIUM_SPEC: AreaSpec = {
   room: { min: [-2.94, 0, -SERVICE], max: [2.94, 2.35, PREMIUM_CABIN.back] },
   eye: [0, 1.6, 3],
   spacing: 0.8,
-  exposure: { day: 3.8, boarding: 3, sunset: 5.5, night: 16, dawn: 4.6 },
+  exposure: { day: 3.8, boarding: 3, overcast: 3.4, sunset: 5.5, night: 16, dawn: 4.6 },
   outside: wideLight((hour) => readingSpots(premiumSeats(hour), hour, 1.6)),
 };
 

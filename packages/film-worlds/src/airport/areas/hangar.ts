@@ -29,11 +29,12 @@ export const HANGAR_SPEC: AreaSpec = {
   spacing: 4,
   near: 0.1,
   far: 1500,
-  exposure: { day: 1.4, sunset: 1.35, night: 1.4 },
+  exposure: { day: 1.4, overcast: 1.7, sunset: 1.35, night: 1.4 },
   dark: 2.2,
   live: { centre: [0, 6, 34], radius: 40 },
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.0009 } },
+    overcast: OUTSIDE.overcast,
     sunset: { ...OUTSIDE.sunset, haze: { colour: "#c98f6a", density: 0.0014 } },
     night: { ...OUTSIDE.night, spots: MASTS.map(([x, z]) => ({ at: [x, 17.6, z + 0.4], to: [x * 0.2, 0, 8], candela: 2200, colour: [1, 0.93, 0.8], angle: 0.8 })), haze: { colour: "#07090d", density: 0.0014 } },
   },
@@ -103,7 +104,9 @@ function shell(k: Kit) {
     k.box("print_hazard", w, 0.14, 0.004, x, 1.15, z + 0.155, { bevel: 0 });
   };
   for (const [x, z, w] of [[19.7, -0.25, 8.6], [18.9, -0.65, 8.6], [18.2, -1.05, 8.6], [-21.6, -0.25, 4.8]] as const) leaf(x, z, w);
-  wornFloor(k, -20, 3, 20, D - 3, 71, 0.5);
+  wornFloor(k, -20, 3, 20, D - 3, 71, 0.9);
+  for (const x of [-3.15, -2.55, -0.2, 0.2, 2.55, 3.15]) k.stain("stain_tyre", 0.5, 20, x, 10 + Math.abs(x), 0.0042, 0);
+  for (const [x, z, l, ry] of [[-12, 12, 12, 0.5], [9, 34, 14, 0.1], [-9, 42, 12, 1.3], [14, 8, 10, -0.4]] as const) for (const s of [-0.6, 0.6]) k.stain("stain_tyre", 0.3, l, x + Math.cos(ry) * s, z - Math.sin(ry) * s, 0.0043, ry);
   for (const [x, z, s] of [[-5, 25, 1.1], [4.6, 25.4, 0.8], [0.6, 13.4, 0.5], [-14, 40, 1.4], [15, 18, 0.9]] as const) k.stain("stain_oil", s, s, x, z, 0.004, x);
 }
 

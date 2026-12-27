@@ -9,9 +9,10 @@ import { lawn, plant, type Spot } from "../things/woods";
 
 export const HILL = { trailer: [8.6, 3.2, -0.5], generator: [5.4, 7.4], fence: 13 } as const;
 
-const MOOD: Record<SkyHour, [number, number, number]> = { day: [0.1, 0.1, 0.1], sunset: [0.8, 0.72, 0.62], night: [1, 0.95, 0.88] };
+const MOOD: Record<SkyHour, [number, number, number]> = { day: [0.1, 0.1, 0.1], overcast: [0.4, 0.37, 0.33], sunset: [0.8, 0.72, 0.62], night: [1, 0.95, 0.88] };
 const HAZE: Record<SkyHour, { colour: string; density: number }> = {
   day: { colour: "#a9bccb", density: 0.0009 },
+  overcast: { colour: "#8e9194", density: 0.0014 },
   sunset: { colour: "#b98f79", density: 0.0011 },
   night: { colour: "#0b0f17", density: 0.0009 },
 };
@@ -23,7 +24,7 @@ export const HILLTOP_SPEC: AreaSpec = {
   eye: [4, 1.7, 9],
   spacing: 3,
   far: 3600,
-  exposure: { day: 0.62, sunset: 0.95, night: 3.6 },
+  exposure: { day: 0.62, overcast: 1.6, sunset: 0.95, night: 3.6 },
   live: { centre: [0, 3, 0], radius: 30 },
   outside,
 };
@@ -230,6 +231,10 @@ async function planting(stage: Stage) {
     const bush = await model("shrub", 0.5 + random() * 0.7);
     bush.position.set(x, hillAt(x, z) - 0.03, z);
     bush.rotation.y = random() * 6;
+    const dry = 0.6 + random() * 0.4;
+    bush.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) (o.material = o.material.clone()).color.multiply(new THREE.Color(dry, dry * 0.8, dry * 0.5));
+    });
     stage.add(bush);
   }
   lawn(stage, {

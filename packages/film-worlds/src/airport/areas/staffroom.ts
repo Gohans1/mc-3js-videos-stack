@@ -11,6 +11,8 @@ import { cupStack } from "../things/galley";
 import { mug, papers, tileCeiling, workDesk } from "../things/office";
 import { earDefenders, newspaper } from "../things/props";
 import { type LaySoft, softGoods } from "../things/soft";
+import { pinBoard, sofa, vendingMachine, waterCooler } from "../things/breakroom";
+import { cartonStack } from "../things/goods";
 import { plainChair } from "./interview";
 
 export const STAFF = { width: 9, depth: 6.5, height: 2.7, locker: { w: 0.3, d: 0.48, h: 1.8, count: 14, z0: 0.9 }, table: [5.2, 3.1] } as const;
@@ -38,6 +40,7 @@ export async function staffroom(renderer: THREE.WebGLRenderer, opts: BuildOption
   briefing(stage, lay);
   kitchen(k);
   middle(k);
+  rest(k);
   return stage.finish(renderer, STAFF_SPEC, opts);
 }
 
@@ -45,16 +48,20 @@ function shell(k: Kit) {
   k.floor("rubber#7b827f", 0, 0, W, D, 0);
   tileCeiling(k, 0, 0, W, D, H);
   for (const x of [1.8, 4.8, 7.8]) for (const z of [1.8, 4.8]) panelLamp(k, 0.58, 1.16, x, H, z, 11);
-  k.box("block#cfccc2", W + 0.4, H, 0.2, W / 2, 0, -0.1, { bevel: 0 });
-  k.box("block#cfccc2", 0.2, H, D, -0.1, 0, D / 2, { bevel: 0 });
-  k.box("block#cfccc2", 0.2, H, D, W + 0.1, 0, D / 2, { bevel: 0 });
-  k.wall("block#cfccc2", 0, D + 0.1, W, D + 0.1, 0, H, 0.2, [{ u0: 6.2, u1: 7.3, v0: 0, v1: 2.12 }]);
-  k.box("paint#51758f", W, 0.12, 0.004, W / 2, 1.12, 0.002, { bevel: 0 });
-  k.box("paint#51758f", 0.004, 0.12, D, W - 0.002, 1.12, D / 2, { bevel: 0 });
+  k.box("wall#dcdad0", W + 0.4, H, 0.2, W / 2, 0, -0.1, { bevel: 0 });
+  k.box("wall#dcdad0", 0.2, H, D, -0.1, 0, D / 2, { bevel: 0 });
+  k.box("wall#dcdad0", 0.2, H, D, W + 0.1, 0, D / 2, { bevel: 0 });
+  k.wall("wall#dcdad0", 0, D + 0.1, W, D + 0.1, 0, H, 0.2, [{ u0: 6.2, u1: 7.3, v0: 0, v1: 2.12 }]);
+  k.box("wall#8ea3af", W, 1.12, 0.003, W / 2, 0, 0.0015, { bevel: 0 });
+  k.box("wall#8ea3af", 0.003, 1.12, D, W - 0.0015, 0, D / 2, { bevel: 0 });
+  k.box("wall#8ea3af", 0.003, 1.12, D, 0.0015, 0, D / 2, { bevel: 0 });
+  k.box("wall#8ea3af", 6.15, 1.12, 0.003, 3.075, 0, D - 0.0015, { bevel: 0 });
+  k.box("wall#8ea3af", W - 7.35, 1.12, 0.003, (W + 7.35) / 2, 0, D - 0.0015, { bevel: 0 });
+  for (const [x, z, l, along] of [[W / 2, 0.006, W, 0], [W - 0.006, D / 2, D, 1], [0.006, D / 2, D, 1], [3.075, D - 0.006, 6.15, 0]] as const) k.box("wood#9a7a52", along ? 0.022 : l, 0.09, along ? l : 0.022, x, 1.1, z, { bevel: 0.005 });
   skirting(k, "rubber#2f3335", 0, 0.012, W, 0.012, 0.1);
   skirting(k, "rubber#2f3335", W - 0.012, 0, W - 0.012, D, 0.1);
   serviceDoor(k, 6.75, D + 0.04, { ry: Math.PI, w: 1, colour: "#6d7a82", vision: true });
-  k.box("block#a9a69d", 2.6, 2.7, 0.1, 6.75, 0, D + 1.9);
+  k.box("wall#c9c7bd", 2.6, 2.7, 0.1, 6.75, 0, D + 1.9);
   k.at(7.75, 0, D - 0.02, Math.PI, () => fireExtinguisher(k));
   k.print("print_exit", 0.6, 0.2, 6.75, 2.32, D - 0.004, { ry: Math.PI });
   for (const x of [3.3, 6.3]) sprinkler(k, x, H, 3.3);
@@ -215,4 +222,23 @@ function middle(k: Kit) {
     k.at(0.55, 0.741, 0.24, 0.5, () => newspaper(k));
   });
   k.at(W - 0.35, 0, 4.7, -Math.PI / 2, () => wasteBin(k));
+}
+
+function rest(k: Kit) {
+  k.at(5.55, 0, D - 0.04, Math.PI, () => vendingMachine(k, "snacks", 5));
+  k.at(4.58, 0, D - 0.04, Math.PI, () => vendingMachine(k, "drinks", 8));
+  k.at(3.86, 0, D - 0.03, Math.PI, () => waterCooler(k));
+  k.at(2.15, 0, D - 0.44, Math.PI, () => sofa(k, 3, "fabric#5d6b4e", { worn: 1, seed: 3 }));
+  k.at(1.7, 0.46, D - 0.42, Math.PI + 0.3, () => newspaper(k));
+  k.at(2.2, 1.78, D - 0.012, Math.PI, () => pinBoard(k, 2.4, 1.0, 21));
+  k.at(2.1, 0, D - 1.45, 0.06, () => {
+    k.box("laminate#a98a62", 1.05, 0.028, 0.52, 0, 0.4, 0, { bevel: 0.008 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.cyl("steel#3b3e41", 0.016, 0.4, sx * 0.46, 0, sz * 0.2, { sides: 12 });
+    k.at(-0.28, 0.428, 0.05, 0.4, () => newspaper(k));
+    k.at(0.2, 0.428, -0.1, 0, () => mug(k, "#3f7d43"));
+    k.at(0.36, 0.428, 0.12, 0, () => paperCup(k));
+    k.at(0.02, 0.428, 0.14, 1.1, () => paperCup(k, true));
+  });
+  k.at(0.62, 0, D - 0.4, Math.PI - 0.5, () => sofa(k, 1, "leather#4b3a2c", { worn: 0.9, seed: 6 }));
+  k.at(8.55, 0, 0.42, -0.3, () => cartonStack(k, 0.7, 31));
 }

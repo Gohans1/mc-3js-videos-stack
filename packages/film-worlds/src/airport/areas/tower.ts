@@ -14,7 +14,7 @@ import { airfield, RUNWAY_SPEC, RUNWAY_TREES, TOWER } from "./runway";
 
 export const CAB = { sides: 12, foot: 5.2, sill: 1, glass: 2.75, lean: 0.24, ceiling: 3.55, desk: 3.95, height: 31.6, seats: [0.62, 0, -0.62] } as const;
 
-const MOOD: Record<SkyHour, [number, number, number]> = { day: [2.6, 2.3, 1.9], sunset: [1, 0.86, 0.68], night: [0.85, 0.78, 0.68] };
+const MOOD: Record<SkyHour, [number, number, number]> = { day: [2.6, 2.3, 1.9], overcast: [1.6, 1.4, 1.15], sunset: [1, 0.86, 0.68], night: [0.85, 0.78, 0.68] };
 
 export const TOWER_SPEC: AreaSpec = {
   name: "tower",
@@ -23,7 +23,7 @@ export const TOWER_SPEC: AreaSpec = {
   spacing: 1.6,
   near: 0.1,
   far: 12000,
-  exposure: { day: 2.1, sunset: 1.9, night: 2.4 },
+  exposure: { day: 2.1, overcast: 2.6, sunset: 1.9, night: 2.4 },
   live: { centre: [-160, -20, 0], radius: 250 },
   outside: Object.fromEntries(Object.entries(RUNWAY_SPEC.outside).map(([d, sky]) => [d, { ...sky, mood: MOOD[d as SkyHour] }])) as Record<SkyHour, SkyLight>,
 };
@@ -79,7 +79,7 @@ function shell(k: Kit) {
         k.cyl("alu#8f9497", 0.028, w + 0.36, 0, 0, 0, { axis: "x", sides: 14 });
         if (!down) return;
         k.with(new THREE.Matrix4().makeRotationX(CAB.lean), () => {
-          k.sheet("glass#4a5a4c", w + 0.3 - down * 0.2, down, 0, -down / 2, 0, { ry: Math.PI });
+          k.sheet("mesh#2c3134", w + 0.3 - down * 0.2, down, 0, -down / 2, 0, { ry: Math.PI });
           k.box("alu#8f9497", w + 0.3 - down * 0.2, 0.02, 0.012, 0, -down, 0, { bevel: 0.003 });
         });
       });

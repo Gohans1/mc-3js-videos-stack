@@ -142,7 +142,7 @@ export function groundPower(k: Kit) {
   k.print(plateKey("GPU 90 kVA", 0.8, 0.2, "#dca413", "#15181b"), 0.8, 0.2, 0, 1.2, 1.313);
 }
 
-export function containerLoader(k: Kit) {
+export function containerLoader(k: Kit, { bridge = 2.1, platform = 0.95 } = {}) {
   for (const z of [2.9, 0.6, -2.6]) axle(k, z, 1.35, 0.42, 0.3);
   k.box(YELLOW, 2.3, 0.4, 8.4, 0, 0.4, 0, { bevel: 0.03 });
   for (const s of [-1, 1]) k.print("print_hazard", 8.2, 0.14, s * 1.153, 0.5, 0, { ry: (s * Math.PI) / 2, repeat: 10 });
@@ -157,13 +157,38 @@ export function containerLoader(k: Kit) {
       k.box("tread", 0.36, 0.02, l, s * 1.46, y - 0.12, (z0 + z1) / 2, { bevel: 0.004 });
     }
   };
-  deck(-4.3, 1.5, 0.95);
-  deck(1.7, 4.3, 2.1);
-  for (const s of [-1, 1]) for (const d of [-1, 1]) k.box(DARK, 0.08, 2.35, 0.12, s * 1.02, -0.02, 3, { rx: d * 0.9, bevel: 0.01 });
-  k.box(WHITE, 0.8, 1.9, 1, -1.75, 2, 3.7, { bevel: 0.03 });
-  k.box("glassDark#4d5b61", 0.7, 0.8, 0.02, -1.75, 2.85, 4.205, { bevel: 0.004 });
-  k.box("glassDark#4d5b61", 0.02, 0.8, 0.8, -2.155, 2.85, 3.7, { bevel: 0.004 });
-  beacon(k, -1.75, 3.9, 3.7);
+  deck(-4.3, 1.5, platform);
+  deck(1.7, 4.3, bridge);
+  /** Bridge scissor: the arms open with the height, always from the chassis top to the bridge's underside. */
+  const lift = bridge - 1.05;
+  const arm = Math.max(2.35, Math.hypot(lift, 1.5));
+  for (const s of [-1, 1]) for (const d of [-1, 1]) k.box(DARK, 0.08, arm, 0.12, s * 1.02, 0.8 + lift / 2 - arm / 2, 3, { rx: d * Math.acos(Math.min(1, lift / arm)), bevel: 0.01 });
+  k.cyl("steel", 0.045, 2.1, 0, 0.8 + lift / 2, 3, { axis: "x", sides: 16 });
+  if (platform > 1.5) {
+    const rise = platform - 0.95;
+    for (const s of [-1, 1]) for (const d of [-1, 1]) k.box(DARK, 0.08, 4.4, 0.14, s * 0.94, (0.65 + platform) / 2 - 2.27, -1.5, { rx: d * Math.acos(rise / 4.4), bevel: 0.01 });
+    k.cyl("steel", 0.05, 2.1, 0, (0.65 + platform) / 2 - 0.07, -1.5, { axis: "x", sides: 16 });
+  }
+  const cab = bridge - 0.1;
+  k.at(-1.95, cab, 3.7, 0, () => {
+    k.box("tread", 0.86, 0.04, 1.1, 0, 0, 0, { bevel: 0.006 });
+    for (const x of [-0.4, 0.4]) k.box(WHITE, 0.03, 0.82, 1.04, x, 0.04, 0, { bevel: 0.008 });
+    k.box(WHITE, 0.8, 0.82, 0.03, 0, 0.04, 0.51, { bevel: 0.008 });
+    for (const x of [-0.39, 0.39]) for (const z of [-0.5, 0.5]) k.box(DARK, 0.05, 1.96, 0.05, x, 0.04, z, { bevel: 0.006 });
+    for (const x of [-0.4, 0.4]) k.box("glass#cfdcd8", 0.008, 1.06, 0.95, x, 0.87, 0, { bevel: 0 });
+    k.box("glass#cfdcd8", 0.73, 1.06, 0.008, 0, 0.87, 0.51, { bevel: 0 });
+    k.box(WHITE, 0.92, 0.07, 1.16, 0, 2, 0, { bevel: 0.02 });
+    k.box(DARK, 0.7, 0.05, 0.3, 0, 0.96, 0.33, { rx: 0.35, bevel: 0.012 });
+    for (const [i, c] of ["#c42a20", "#2f8a4a", "#d8a512", "#e8e8e4"].entries()) k.cyl(`gloss${c}`, 0.018, 0.03, -0.24 + i * 0.09, 1.01, 0.3, { sides: 16, bevel: 0.006 });
+    for (const x of [0.16, 0.26]) {
+      k.cyl("steel", 0.008, 0.12, x, 1, 0.3, { sides: 10 });
+      k.cyl("rubber", 0.02, 0.04, x, 1.11, 0.3, { sides: 16, bevel: 0.008 });
+    }
+    k.box("rubber#1d1f21", 0.42, 0.07, 0.38, 0, 0.6, -0.26, { bevel: 0.025 });
+    k.box("rubber#1d1f21", 0.42, 0.44, 0.07, 0, 0.68, -0.45, { bevel: 0.025 });
+    k.cyl("steel", 0.03, 0.56, 0, 0.04, -0.26, { sides: 14 });
+  });
+  beacon(k, -1.95, cab + 2.07, 3.7);
 }
 
 export function lightMast(k: Kit, h = 18, radiance = 900) {

@@ -23,10 +23,11 @@ export const KERB_SPEC: AreaSpec = {
   room: { min: [-14, 0, 24], max: [62, 7.2, 46] },
   eye: [24, 1.8, 35],
   spacing: 3.2,
-  exposure: { day: 2.4, sunset: 2, night: 3 },
+  exposure: { day: 2.4, overcast: 2.8, sunset: 2, night: 3 },
   live: { centre: [24, 0, 38], radius: 44 },
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.0009 } },
+    overcast: OUTSIDE.overcast,
     sunset: { ...OUTSIDE.sunset, haze: { colour: "#c98f6a", density: 0.0014 } },
     night: { ...OUTSIDE.night, haze: { colour: "#07090d", density: 0.0014 } },
   },

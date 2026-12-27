@@ -163,7 +163,7 @@ export const sleeps = (role: RoleName, at: readonly [x: number, z: number], yaw:
 
 const TRAVELLERS: readonly RoleName[] = ["passenger30", "passenger10", "passenger4", "passenger21", "passenger27", "passenger9", "agentThree", "passenger24", "passenger15", "passenger13", "passenger28", "passenger19", "passenger1", "passenger22", "passenger29", "passenger11", "passenger16", "passenger25", "passenger6", "passenger8", "passenger26", "passenger18", "passenger12", "passenger17"];
 
-const CROWD: readonly RoleName[] = Array.from({ length: 30 }, (_, i) => `passenger${i + 1}` as RoleName);
+const CROWD: readonly RoleName[] = Array.from({ length: 50 }, (_, i) => `passenger${i + 1}` as RoleName);
 
 interface Couch {
   /** Seat height of the sitter. */

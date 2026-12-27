@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type BuildOptions, type SkyHour, type SkyLight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, type ClearHour, OUTSIDE, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { type Draw, screen, text } from "../signs";
@@ -8,7 +8,7 @@ import { CABIN, curtain, DECK_DOOR, flightDeckFrame, flightDeckLeaf, mainCabin, 
 import { crewStation, galleyWall } from "../things/galley";
 import { SCREEN, screenBay, screenBezel, screenPose, SEAT_ROW, bench } from "../things/seat";
 
-export const CRUISE: Record<SkyHour, SkyLight> = {
+export const CRUISE: Record<ClearHour, SkyLight> = {
   day: { sky: { file: "sky/cruise-day.hdr", strength: 1 }, sun: { irradiance: 5, colour: [1, 0.97, 0.93], to: [-0.62, 0.56, 0.55] } },
   sunset: { sky: { file: "sky/cruise-sunset.hdr", strength: 1 }, sun: { irradiance: 3.4, colour: [1, 0.52, 0.22], to: [-0.93, 0.07, -0.36] }, mood: [0.32, 0.25, 0.2] },
   night: { sky: { file: "sky/cruise-night.hdr", strength: 1 }, mood: [0.022, 0.031, 0.062] },
@@ -31,8 +31,8 @@ export const CABIN_SPEC: AreaSpec = {
   room: { min: [-1.8, 0, CABIN.front], max: [1.8, 2.24, CABIN.back] },
   eye: [0, 1.6, 12],
   spacing: 0.9,
-  exposure: { day: 3, sunset: 2, night: 7 },
-  outside: { day: { ...CRUISE.day, spots }, sunset: { ...CRUISE.sunset, spots }, night: { ...CRUISE.night, spots } },
+  exposure: { day: 3, overcast: 3, sunset: 2, night: 7 },
+  outside: { day: { ...CRUISE.day, spots }, overcast: { ...OUTSIDE.overcast, spots }, sunset: { ...CRUISE.sunset, spots }, night: { ...CRUISE.night, spots } },
 };
 
 export async function cabin(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {

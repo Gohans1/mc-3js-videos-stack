@@ -33,10 +33,11 @@ export const APRON_SPEC: AreaSpec = {
   near: 0.1,
   far: 2000,
   spacing: 5,
-  exposure: { day: 0.72, sunset: 1, night: 0.8 },
+  exposure: { day: 0.72, overcast: 1.8, sunset: 1, night: 0.8 },
   live: { centre: [6, 0, -42], radius: 46 },
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.0011 } },
+    overcast: OUTSIDE.overcast,
     sunset: { ...OUTSIDE.sunset, haze: { colour: "#c98f6a", density: 0.0016 } },
     night: { ...OUTSIDE.night, spots: MASTS.map(mast), haze: { colour: "#07090d", density: 0.0014 } },
   },
@@ -144,7 +145,7 @@ export function terminalFront(k: Kit, lounge: boolean, gate?: number) {
     for (const dz of [4, 8]) k.box("glow18#fff6ea", 2.4, 0.05, 0.14, x, 4.6, z + dz, { bevel: 0 });
   }
   for (const x of [-26, 20, 33, 60]) serviceDoor(k, x, z + 1.82, { ry: Math.PI, colour: "#6f7d86" });
-  k.box("paint#d9dad5", w, 0.55, 9, cx, 4.85, z + 4.5, { bevel: 0.02 });
+  k.box("paint#d9dad5", w, 0.5, 9, cx, 4.85, z + 4.5, { bevel: 0.02 });
   for (let x = x0 + 4; x < x1; x += 8) k.box("concrete#b0ada5", 0.6, 4.9, 0.6, x, 0, z + 0.7, { bevel: 0.03 });
   const parts: [number, number][] = lounge ? [[x0, LOUNGE.x0], [LOUNGE.x1, x1]] : gate === undefined ? [[x0, x1]] : [[x0, gate - 6], [gate + 6, x1]];
   for (const [a, b] of parts) k.at((a + b) / 2, 5.4, z, 0, () => curtainWall(k, b - a, 5.4, { module: 2, transoms: [2.7], sill: 0.4, frame: "paint#4b5257" }));

@@ -126,12 +126,12 @@ export function lamp(k: Kit, x: number, y: number, z: number, glow = 26) {
   k.lathe(`glow${glow}#ffc98a`, [[0.026, 0.1], [0.04, 0.1], [0.036, 0.2], [0.024, 0.2]], x, y, z, { sides: 30 });
 }
 
-const glassOf = (k: Kit, x: number, y: number, z: number, wine?: string) => {
+export const glassOf = (k: Kit, x: number, y: number, z: number, wine?: string) => {
   k.lathe("glass#eef4f5", [[0.032, 0], [0.03, 0.003], [0.004, 0.008], [0.004, 0.075], [0.026, 0.1], [0.036, 0.135], [0.031, 0.185]], x, y, z, { sides: 28 });
   if (wine) k.lathe(`gloss${wine}`, [[0, 0.088], [0.02, 0.095], [0.031, 0.118], [0.033, 0.13], [0, 0.13]], x, y, z, { sides: 24 });
 };
 
-const plate = (k: Kit, x: number, z: number, r: number) =>
+export const plate = (k: Kit, x: number, z: number, r: number) =>
   k.lathe("gloss#f1efe9", [[0, 0.004], [r * 0.6, 0.004], [r * 0.7, 0.009], [r, 0.016], [r, 0.0185], [r * 0.68, 0.012], [r * 0.58, 0.007], [0, 0.007]], x, 0, z, { sides: 48 });
 
 /** Table laid for the main course as served in the front cabins; y 0 is the table top, 0.5 x 0.36 m. */

@@ -5,6 +5,7 @@ import { aerial } from "../things/aerial";
 
 const HAZE: Record<SkyHour, { colour: string; density: number }> = {
   day: { colour: "#a4b6c6", density: 0.00006 },
+  overcast: { colour: "#8e9194", density: 0.00012 },
   sunset: { colour: "#8f8290", density: 0.00004 },
   night: { colour: "#090d15", density: 0.00006 },
 };
@@ -16,7 +17,7 @@ export const COAST_SPEC: AreaSpec = {
   spacing: 3000,
   near: 2,
   far: 70000,
-  exposure: { day: 0.66, sunset: 1.1, night: 1.4 },
+  exposure: { day: 0.66, overcast: 1.7, sunset: 1.1, night: 1.4 },
   live: { centre: [633, 0, -812], radius: 2200 },
   outside: Object.fromEntries(Object.entries(OUTSIDE).map(([d, sky]) => [d, { ...sky, haze: HAZE[d as SkyHour] }])) as Record<SkyHour, SkyLight>,
 };

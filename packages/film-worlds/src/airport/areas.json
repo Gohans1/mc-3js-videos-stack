@@ -84,7 +84,7 @@
  },
  "checkin": {
   "label": "Check-in hall",
-  "about": "sixteen check-in desks with scales and belts, baggage drop, queues, self check-in kiosks, departures board",
+  "about": "sixteen check-in desks with scales and belts, priority desks for business and first, oversize baggage counter, queues, self check-in kiosks, departures board",
   "size": [
    48,
    6.6,
@@ -249,7 +249,7 @@
  },
  "lounge": {
   "label": "Gate lounge",
-  "about": "waiting for boarding: seats, gate 12 with desk and boarding lanes, shops, coffee bar, aircraft behind the glass",
+  "about": "waiting for boarding: seats, gate 12 with desk, priority and general boarding lanes, shops, coffee bar, aircraft behind the glass",
   "size": [
    60,
    5,
@@ -369,6 +369,20 @@
    "textures/oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg"
   ],
   "mb": 309.9
+ },
+ "vip": {
+  "label": "Business and first lounge",
+  "about": "waiting in comfort: reception, armchairs, bar with barista, buffet, workplaces, first-class corner, aircraft behind the glass",
+  "size": [
+   28,
+   3.7,
+   15
+  ],
+  "faces": "glass and apron at -z",
+  "view": "wide",
+  "still": "stills/area-vip.webp",
+  "files": [],
+  "mb": 0
  },
  "concourse": {
   "label": "Pier with moving walkways",
@@ -922,6 +936,20 @@
   ],
   "mb": 61.3
  },
+ "briefing": {
+  "label": "Crew briefing room",
+  "about": "pilots and cabin crew before the flight: table, route on the screen, whiteboard, crew bags, glass corridor",
+  "size": [
+   9.2,
+   2.75,
+   6.4
+  ],
+  "faces": "screen on -x, window over the apron at -z",
+  "view": "table",
+  "still": "stills/area-briefing.webp",
+  "files": [],
+  "mb": 0
+ },
  "cargo": {
   "label": "Cargo shed",
   "about": "cargo counter, racking, pallets, forklift, valuables cage, truck docks and yard",
@@ -1127,6 +1155,20 @@
   ],
   "mb": 205.0
  },
+ "freighter": {
+  "label": "Freighter main deck",
+  "about": "cargo aircraft: main deck with ball mats, rollers, containers and netted pallets, open side door with a raised loader, cargo sheds outside",
+  "size": [
+   3.2,
+   2.14,
+   23.8
+  ],
+  "faces": "x and z as on the apron, floor at 0; side door on +x",
+  "view": "deck",
+  "still": "stills/area-freighter.webp",
+  "files": [],
+  "mb": 0
+ },
  "runway": {
   "label": "Runway",
   "about": "a landing and a take-off, taxiway, lamps, signs",
@@ -1261,6 +1303,34 @@
    "textures/red_brick_03/red_brick_03_nor_gl_2k.jpg"
   ],
   "mb": 171.5
+ },
+ "radar": {
+  "label": "Radar control room",
+  "about": "controllers in the dark: five radar consoles with live traffic, flight strips, supervisor, overhead screens",
+  "size": [
+   12,
+   3.2,
+   8.6
+  ],
+  "faces": "consoles at z 0",
+  "view": "row",
+  "still": "stills/area-radar.webp",
+  "files": [],
+  "mb": 0
+ },
+ "firestation": {
+  "label": "Airport fire station",
+  "about": "three bays with crash tenders and ambulance, kit wall, watch room with a view of the apron",
+  "size": [
+   27.8,
+   6.6,
+   28
+  ],
+  "faces": "doors at z 0 towards -z",
+  "view": "hall",
+  "still": "stills/area-firestation.webp",
+  "files": [],
+  "mb": 0
  },
  "hangar": {
   "label": "Maintenance hangar",
@@ -1399,6 +1469,76 @@
    "textures/leather_white/leather_white_nor_gl_2k.jpg"
   ],
   "mb": 214.4
+ },
+ "first": {
+  "label": "First class cabin",
+  "about": "inside a wide-body: suites with sliding doors, bed made up, dinner on the table, wardrobe, desk lamp",
+  "size": [
+   5.9,
+   2.35,
+   4.5
+  ],
+  "faces": "nose at -z",
+  "view": "suite",
+  "still": "stills/area-first.webp",
+  "files": [],
+  "mb": 0
+ },
+ "business": {
+  "label": "Business class cabin",
+  "about": "inside a wide-body: lie-flat suites 1-2-1, aisle access for all, galley, meals, sleepers by night",
+  "size": [
+   5.9,
+   2.35,
+   11
+  ],
+  "faces": "nose at -z",
+  "view": "seat",
+  "still": "stills/area-business.webp",
+  "files": [],
+  "mb": 0
+ },
+ "premium": {
+  "label": "Premium economy cabin",
+  "about": "inside a wide-body: wide recliners 2-4-2, leg rests, bigger screens",
+  "size": [
+   5.9,
+   2.35,
+   5.6
+  ],
+  "faces": "nose at -z",
+  "view": "seat",
+  "still": "stills/area-premium.webp",
+  "files": [],
+  "mb": 0
+ },
+ "longhaul": {
+  "label": "Long-haul economy cabin",
+  "about": "inside a wide-body: 3-4-3 seats on two aisles, front row with a baby's cot, galley and lavatories at the back",
+  "size": [
+   5.9,
+   2.35,
+   12
+  ],
+  "faces": "nose at -z",
+  "view": "over",
+  "still": "stills/area-longhaul.webp",
+  "files": [],
+  "mb": 0
+ },
+ "domestic": {
+  "label": "Domestic front cabin",
+  "about": "inside a 737: first class 2-2, divider and curtain, economy behind",
+  "size": [
+   3.6,
+   2.24,
+   10
+  ],
+  "faces": "nose at -z",
+  "view": "first",
+  "still": "stills/area-domestic.webp",
+  "files": [],
+  "mb": 0
  },
  "lavatory": {
   "label": "Aircraft lavatory",

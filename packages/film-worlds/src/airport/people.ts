@@ -11,7 +11,8 @@ import { AIRLINE } from "./flights";
 import { Kit, type V3 } from "./kit";
 import { loadMaterials } from "./materials";
 import { bag } from "./things/luggage";
-import { plateKey } from "./prints";
+import { drawnKey, plateKey } from "./prints";
+import { text } from "./signs";
 import { badge, earDefenders, headset, type Holder } from "./things/props";
 import { worldUrl } from "./url";
 
@@ -114,6 +115,8 @@ interface Role {
 const YELLOW: RgbColor = [214, 226, 42];
 const ORANGE: RgbColor = [238, 104, 34];
 
+const top = (colour: string) => (p: THREE.Object3D) => void dyeTop(p, { top: colour, contrast: 0.8 });
+
 export const ROLES = {
   handler: { label: "The dishonest baggage handler", body: "Construction_Male_08", head: "Male_Adult_09", wear: (p) => (brightVest(p, YELLOW), boots(p)), hang: "ears" },
   handlerOff: { label: "The dishonest baggage handler, off duty", body: "Male_Adult_09" },
@@ -133,6 +136,14 @@ export const ROLES = {
   checkinAgent: { label: "Check-in agent", body: "Business_Female_02", without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "M. SOLBERG" },
   checkinAgentTwo: { label: "Check-in agent", body: "Business_Female_02", head: "Female_Adult_09", ownHands: true, without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "L. HARTE" },
   checkinAgentThree: { label: "Check-in agent", body: "Business_Male_06", head: "Male_Adult_13", pass: "D. PETIT" },
+  checkinAgentFour: { label: "Check-in agent", body: "Business_Female_03", head: "Female_Adult_09", ownHands: true, wear: navySkirt },
+  barista: { label: "Coffee bar staff", body: "Female_Adult_08", head: "Female_Adult_07", ownHands: true, wear: top("#23352c") },
+  baristaTwo: { label: "Coffee bar staff", body: "Male_Adult_06", head: "Male_Adult_05", ownHands: true, wear: top("#23352c") },
+  shopkeeper: { label: "Shop assistant", body: "Business_Female_02", head: "Female_Adult_13", ownHands: true },
+  shopkeeperTwo: { label: "Shop assistant", body: "Male_Adult_16", head: "Male_Adult_09", ownHands: true, wear: top("#1f2226") },
+  shopkeeperThree: { label: "Shop assistant", body: "Female_Adult_04", head: "Female_Adult_17", ownHands: true, wear: top("#7c4a1a") },
+  hireAgent: { label: "Car hire agent", body: "Business_Male_06", head: "Male_Adult_03", ownHands: true },
+  hireAgentTwo: { label: "Car hire agent", body: "Business_Female_03", head: "Female_Adult_09", ownHands: true },
   gateAgent: { label: "Gate agent", body: "Business_Male_06", pass: "J. ABARA" },
   agent: { label: "Federal agent", body: "Business_Male_05" },
   agentTwo: { label: "Federal agent", body: "Business_Female_04" },
@@ -162,7 +173,7 @@ export const ROLES = {
   towerController: { label: "Tower controller", body: "Business_Male_06", head: "Male_Adult_12", pass: "S. LINDQVIST", hang: "headset" },
   towerControllerTwo: { label: "Tower controller", body: "Female_Adult_09", head: "Business_Female_04", pass: "E. MARSH", hang: "headset" },
   towerControllerThree: { label: "Tower controller", body: "Business_Male_03", head: "Male_Adult_16", pass: "P. OKAFOR", hang: "headset" },
-  towerPlanner: { label: "Tower flight planner", body: "Female_Adult_12", pass: "I. VARGA" },
+  towerPlanner: { label: "Tower flight planner", body: "Business_Female_04", head: "Female_Adult_12", pass: "I. VARGA" },
   towerSupervisor: { label: "Tower supervisor", body: "Male_Adult_08", head: "Male_Adult_02" },
   mechanic: { label: "Aircraft mechanic", body: "Construction_Male_08", without: ["helmet"], head: "Male_Adult_04", wear: (p) => (brightVest(p, ORANGE), boots(p)) },
   cleaner: { label: "Cleaner", body: "Construction_Female_01", without: ["helmet"], head: "Female_Adult_09", wear: (p) => (brightVest(p, YELLOW), boots(p)) },
@@ -197,6 +208,26 @@ export const ROLES = {
   passenger28: { label: "Passenger", body: "Male_Adult_20" },
   passenger29: { label: "Passenger", body: "Male_Adult_13" },
   passenger30: { label: "Passenger", body: "Business_Male_03" },
+  passenger31: { label: "Passenger", body: "Male_Adult_02", head: "Male_Adult_01", ownHands: true, wear: top("#5b6b52") },
+  passenger32: { label: "Passenger", body: "Male_Adult_14", head: "Male_Adult_06", ownHands: true, wear: top("#7a3f36") },
+  passenger33: { label: "Passenger", body: "Male_Adult_03", head: "Male_Adult_13", ownHands: true, wear: top("#c9c2b2") },
+  passenger34: { label: "Passenger", body: "Male_Adult_06", head: "Male_Adult_05", ownHands: true, wear: top("#2f4a63") },
+  passenger35: { label: "Passenger", body: "Male_Adult_20", head: "Male_Adult_08", ownHands: true, wear: top("#8a7a5c") },
+  passenger36: { label: "Passenger", body: "Male_Adult_16", head: "Male_Adult_09", ownHands: true, wear: top("#46505a") },
+  passenger37: { label: "Passenger", body: "Male_Adult_08", head: "Male_Adult_20", ownHands: true, wear: top("#a8573a") },
+  passenger38: { label: "Passenger", body: "Business_Male_06", head: "Male_Adult_03", ownHands: true },
+  passenger39: { label: "Passenger", body: "Business_Male_02", head: "Male_Adult_06", ownHands: true },
+  passenger40: { label: "Passenger", body: "Female_Adult_01", head: "Female_Adult_02", ownHands: true, wear: top("#a34b4b") },
+  passenger41: { label: "Passenger", body: "Female_Adult_02", head: "Female_Adult_12", ownHands: true, wear: top("#3f5d6b") },
+  passenger42: { label: "Passenger", body: "Female_Adult_04", head: "Female_Adult_17", ownHands: true, wear: top("#d2c7b0") },
+  passenger43: { label: "Passenger", body: "Female_Adult_05", head: "Female_Adult_11", ownHands: true, wear: top("#5a4a63") },
+  passenger44: { label: "Passenger", body: "Female_Adult_08", head: "Female_Adult_07", ownHands: true, wear: top("#6f7f56") },
+  passenger45: { label: "Passenger", body: "Female_Adult_09", head: "Female_Adult_03", ownHands: true, wear: top("#2e3d4f") },
+  passenger46: { label: "Passenger", body: "Female_Adult_11", head: "Female_Adult_15", ownHands: true, wear: top("#b9835a") },
+  passenger47: { label: "Passenger", body: "Female_Adult_13", head: "Female_Adult_01", ownHands: true, wear: top("#7b8c94") },
+  passenger48: { label: "Passenger", body: "Business_Female_02", head: "Female_Adult_13", ownHands: true },
+  passenger49: { label: "Passenger", body: "Business_Female_03", head: "Female_Adult_09", ownHands: true },
+  passenger50: { label: "Passenger", body: "Female_Adult_12", head: "Business_Female_02", ownHands: true, wear: top("#4d6a5a") },
   child1: { label: "Child", body: "Female_Child_01" },
   child2: { label: "Child", body: "Male_Child_01" },
 } as const satisfies Record<string, Role>;
@@ -389,12 +420,48 @@ export interface People {
   dispose: () => void;
 }
 
+function chat(c: CanvasRenderingContext2D, w: number, h: number) {
+  c.fillStyle = "#e9edf1";
+  c.fillRect(0, 0, w, h);
+  c.fillStyle = "#24486e";
+  c.fillRect(0, 0, w, h * 0.13);
+  text(c, "14:22", w * 0.05, h * 0.03, h * 0.026);
+  text(c, "Family", w * 0.24, h * 0.085, h * 0.038, { weight: 700 });
+  c.fillStyle = "#d9a37c";
+  c.beginPath();
+  c.arc(w * 0.13, h * 0.085, h * 0.028, 0, 7);
+  c.fill();
+  for (const [i, [mine, lines, wide]] of ([[0, 2, 0.62], [1, 1, 0.44], [0, 3, 0.7], [1, 2, 0.6], [0, 1, 0.36], [1, 1, 0.52]] as const).entries()) {
+    const y = h * [0.16, 0.265, 0.34, 0.49, 0.605, 0.68][i]!;
+    c.fillStyle = mine ? "#cfe6c9" : "#ffffff";
+    c.beginPath();
+    c.roundRect(mine ? w * (0.95 - wide) : w * 0.05, y, w * wide, h * (0.026 + lines * 0.032), w * 0.03);
+    c.fill();
+    c.fillStyle = "#5b6670";
+    for (let l = 0; l < lines; l++) c.fillRect((mine ? w * (0.95 - wide) : w * 0.05) + w * 0.03, y + h * (0.02 + l * 0.032), w * (wide - 0.06) * (l === lines - 1 ? 0.7 : 1), h * 0.012);
+  }
+  c.fillStyle = "#ffffff";
+  c.fillRect(0, h * 0.9, w, h * 0.1);
+  c.fillStyle = "#dfe4e8";
+  c.beginPath();
+  c.roundRect(w * 0.05, h * 0.92, w * 0.74, h * 0.05, h * 0.025);
+  c.fill();
+}
+
 let handset: Promise<THREE.Group> | undefined;
 export const newHandset = async () =>
   (await (handset ??= built((k) => {
     k.box("gloss#15171a", 0.074, 0.152, 0.008, 0, -0.076, 0, { bevel: 0.003 });
-    k.box("glow1#bfcbdc", 0.066, 0.142, 0.0004, 0, -0.071, 0.0042, { bevel: 0 });
+    k.print(drawnKey("handset_chat", { w: 0.068, h: 0.146, lit: 0.7, pxPerM: 3400, roughness: 0.12, draw: chat }), 0.068, 0.146, 0, -0.076, 0.0044);
   }))).clone();
+
+/** The idle clip holds the arms well away from the body, like somebody ready to run; people who wait let them hang. */
+function hangs(body: Puppet, side: HandSide, s: number) {
+  const { at } = body.hands[side].basis();
+  const wrist = body.at(s * 0.245, 0, 0.03).setY(at.y - 0.02);
+  body.hands[side].to(wrist, new THREE.Vector3(0, -1, 0).addScaledVector(body.ahead, 0.18), body.left.clone().multiplyScalar(-s).addScaledVector(body.ahead, -0.25), 1, body.at(s * 0.42, 1.1, -0.18));
+  body.hands[side].curl([0.25, 0.4, 0.45, 0.5, 0.55]);
+}
 
 const SIDES: readonly [HandSide, number][] = [["Left", 1], ["Right", -1]];
 
@@ -443,6 +510,7 @@ export async function makePeople(extras: readonly Extra[], vehicles: readonly (r
       const cues = x.cues ?? [{ t: 0, at: x.at ?? [0, 0], yaw: x.yaw ?? 0, act: x.act ?? "stand" }];
       const playing = perform(person, await acts([...new Set(cues.map((c) => c.act as Act))]), cues, { seed: x.seed ?? i + 1 });
       const body = puppet(person);
+      const now = (t: number) => (cues.findLast((c) => c.t <= t) ?? cues[0])?.act;
       const call = cues.some((c) => c.act === "phone") ? await onThePhone(person, body, group, x.busy) : undefined;
       const brought = await x.bring?.(person, group);
       return {
@@ -458,7 +526,9 @@ export async function makePeople(extras: readonly Extra[], vehicles: readonly (r
           playing.at(t);
           setFace(person, CALM);
           body.begin();
-          call?.(cues.findLast((c) => c.t <= t)?.act === "phone");
+          if (!x.pose && x.busy !== "Left" && now(t) === "stand") hangs(body, "Left", 1);
+          if (!x.pose && x.busy !== "Right" && now(t) === "stand") hangs(body, "Right", -1);
+          call?.(now(t) === "phone");
           x.pose?.(body, t, person);
           brought?.(body, t);
           if (x.lying) {

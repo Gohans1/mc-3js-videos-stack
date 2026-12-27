@@ -23,21 +23,21 @@ export async function loadOutside(area: Area): Promise<THREE.DataTexture | null>
   if (!sky) return null;
   const texture = await new HDRLoader().loadAsync(worldUrl(sky.file));
   texture.mapping = THREE.EquirectangularReflectionMapping;
-  if (haze) mistTheHorizon(texture, new THREE.Color(haze.colour).multiplyScalar(1 / (sky.strength * (sky.strength < 0.2 ? Math.max(1, area.exposure) : 1))));
+  if (haze) mistTheHorizon(texture, haze.up, new THREE.Color(haze.colour).multiplyScalar(1 / (sky.strength * (sky.strength < 0.2 ? Math.max(1, area.exposure) : 1))));
   return texture;
 }
 
-function mistTheHorizon(texture: THREE.DataTexture, haze: THREE.Color) {
+function mistTheHorizon(texture: THREE.DataTexture, top = 9, haze: THREE.Color) {
   const { data, width, height } = texture.image as unknown as { data: Uint16Array; width: number; height: number };
   const { fromHalfFloat, toHalfFloat } = THREE.DataUtils;
   for (let j = 0; j < height; j++) {
     const up = 90 - ((j + 0.5) / height) * 180;
-    if (up > 9) continue;
-    const [veil, under] = [1 - THREE.MathUtils.smoothstep(up, 0, 9), 1 - THREE.MathUtils.smoothstep(up, -1, 0)];
+    if (up > top) continue;
+    const [veil, under] = [1 - THREE.MathUtils.smoothstep(up, 0, top), 1 - THREE.MathUtils.smoothstep(up, -1, 0)];
     for (let i = j * width; i < (j + 1) * width; i++)
       for (const [c, far] of haze.toArray().entries()) {
         const seen = fromHalfFloat(data[i * 4 + c]!);
-        const lifted = seen + (Math.max(seen, far) - seen) * veil;
+        const lifted = seen + ((top > 9 ? far : Math.max(seen, far)) - seen) * veil;
         data[i * 4 + c] = toHalfFloat(lifted + (far - lifted) * under);
       }
   }
@@ -90,7 +90,7 @@ export function gel(w: number, h: number, hold: number) {
   sheet.visible = hold > 0;
   sheet.renderOrder = 4;
   sheet.name = "Window gel";
-  Object.assign(sheet.userData, { gel: true, noBake: true, noShadow: true });
+  Object.assign(sheet.userData, { offProbes: true, noBake: true, noShadow: true });
   return sheet;
 }
 
@@ -127,7 +127,7 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   lightByProbes(area.group, area.mean);
   const restore = lampsAtFullPower(area.group);
   const mirrors: THREE.Object3D[] = [];
-  area.group.traverse((o) => void ((o instanceof Reflector || o.userData.gel) && mirrors.push(o)));
+  area.group.traverse((o) => void ((o instanceof Reflector || o.userData.offProbes) && mirrors.push(o)));
   const glows: THREE.Points[] = [];
   area.group.traverse((o) => void (o instanceof THREE.Points && glows.push(o)));
   const hidden = [...hide, ...mirrors, ...glows].filter((o) => o.visible);

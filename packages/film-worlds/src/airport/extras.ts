@@ -7,18 +7,26 @@ import type { AreaName } from "./areas";
 import { STAND } from "./areas/apron";
 import { aboard737, aboardBunk, aboardBusiness, aboardDomestic, aboardFirst, aboardLonghaul, aboardPremium } from "./aboard";
 import { ROWS } from "./areas/lounge";
-import { CHECKIN } from "./areas/checkin";
+import { CHECKIN, OVERSIZE } from "./areas/checkin";
 import { PIER } from "./areas/concourse";
 import { DEN } from "./areas/den";
 import { SECURITY } from "./areas/security";
 import { type Act, built, type Extra, newHandset, type RoleName, ROLES } from "./people";
-import { AWAY, CLIP_SEAT, grips, handsOn, LEFT, PACE, place, queueing, RIGHT, sits, stands, tows, walks } from "./casting";
+import { AWAY, beside, CLIP_SEAT, gathers, grips, handsOn, LEFT, onLevel, PACE, place, queueing, RIGHT, sits, stands, texts, tows, walks } from "./casting";
 import { boothX, gateX, PASSPORT } from "./areas/passport";
 import { ARRIVE } from "./areas/arrivals";
+import { BRIEFING_SEATS } from "./areas/briefing";
+import { CONTROL } from "./areas/control";
+import { FIRE, pegX } from "./areas/firestation";
+import { FREIGHTER } from "./areas/freighter";
+import { consoleX, RADAR } from "./areas/radar";
+import { BAR, LOOP_CHAIRS, RECEPTION, SOFAS, STOOLS, TABLES, TUB_CHAIRS } from "./areas/vip";
+import { RESTROOM } from "./areas/restroom";
 import { BRIDGE } from "./areas/bridge";
 import { INTERVIEW } from "./areas/interview";
 import { CAB } from "./areas/tower";
 import { BOOTH } from "./things/border";
+import { SIM } from "./things/simulator";
 import { STAFF } from "./areas/staffroom";
 import { OFFICE } from "./things/cargo-office";
 import { workingDog } from "./things/dog";
@@ -162,7 +170,45 @@ export const peopleOf = (area: AreaName, hour: Daylight = "day"): readonly Extra
   return typeof crowd === "function" ? crowd(hour) : crowd;
 };
 
+const inSeat = (role: RoleName, [x, z, yaw]: readonly [number, number, number], seat: number, act: Act = "sit", side = 0): Extra => sits(role, x + side * Math.cos(yaw), z - side * Math.sin(yaw), yaw, seat, act);
+
 const CROWDS: Partial<Record<AreaName, Crowd>> = {
+  radar: [
+    ...(["towerController", "controller", "towerControllerTwo", "passenger38"] as const).map((role, i) => sits(role, consoleX(i) + [0.08, -0.1, 0.05, 0.12][i]! - 0.12, RADAR.chair - 0.04, AWAY, TASK, i === 1 ? "chat" : "drive")),
+    sits("towerSupervisor", 0.05, 5.36, AWAY, TASK + RADAR.step, "sit"),
+    stands("towerPlanner", consoleX(3) + 0.95, 2.15, AWAY - 0.5, "talk"),
+    stands("towerControllerThree", 4.2, 7.3, 0.2, "arms"),
+  ],
+  briefing: [
+    ...([["captain", 0, "chat"], ["copilot", 1, "sit"], ["steward", 2, "sit"], ["stewardess", 4, "sit"], ["checkinAgentFour", 5, "chat"], ["passenger39", 6, "sit"]] as const).map(([role, n, act]) => inSeat(role, BRIEFING_SEATS[n]!, TASK, act)),
+    stands("hireAgentTwo", 3.4, -0.4, RIGHT, "arms"),
+    walks("gateAgent", [-5.4, 4.3], [5.4, 4.3], { delay: 4 }),
+  ],
+  firestation: [
+    stands("firefighter", pegX(2), FIRE.depth - 0.95, AWAY),
+    stands("firefighterTwo", -3.7, 13.2, LEFT + 0.4, "talk"),
+    stands("medic", 4.6, 9.2, RIGHT, "arms"),
+    walks("medicTwo", [9.6, 4], [9.7, 13], { delay: 3 }),
+    sits("towerSupervisor", (FIRE.watch.x0 + FIRE.watch.x1) / 2, FIRE.watch.z0 + 1.42, AWAY, TASK + FIRE.watch.floor),
+  ],
+  vip: [
+    stands("checkinAgentFour", RECEPTION.x - 0.45, RECEPTION.z + 0.55, LEFT),
+    stands("checkinAgentThree", RECEPTION.x - 0.45, RECEPTION.z - 0.6, LEFT, "talk"),
+    tows(stands("passenger38", RECEPTION.x + 1.15, RECEPTION.z - 0.6, RIGHT), CREW_CASE),
+    stands("barista", BAR.x + 0.5, BAR.z + 0.75, AWAY),
+    stands("steward", BAR.x - 1.6, BAR.z + 0.85, 0.2),
+    ...([["passenger30", LOOP_CHAIRS[0]!, "chat"], ["passenger25", LOOP_CHAIRS[1]!, "sit"], ["passenger16", LOOP_CHAIRS[6]!, "sit"], ["passenger39", LOOP_CHAIRS[9]!, "sit"], ["passenger20", TUB_CHAIRS[0]!, "chat"], ["passenger27", TUB_CHAIRS[1]!, "sit"], ["passenger28", TUB_CHAIRS[3]!, "sit"], ["passenger1", TUB_CHAIRS[4]!, "chat"], ["passenger22", TUB_CHAIRS[5]!, "sit"]] as const).map(([role, seat, act]) => inSeat(role, seat, 0.44, act)),
+    inSeat("passenger12", SOFAS[0]!, 0.44, "chat", -0.6),
+    inSeat("passenger26", SOFAS[0]!, 0.44, "sit", 0.05),
+    inSeat("passenger24", SOFAS[2]!, 0.44, "sit", 0.6),
+    ...([["passenger4", 0, -1, "chat"], ["passenger42", 0, 1, "sit"], ["passenger17", 2, 1, "sit"], ["passenger13", 4, -1, "sit"], ["passenger47", 4, 1, "chat"]] as const).map(([role, n, side, act]) => sits(role, TABLES[n]![0] + side * 0.7, TABLES[n]![1], side < 0 ? LEFT : RIGHT, 0.475, act)),
+    ...([["passenger34", 0, "sit"], ["passenger50", 1, "chat"], ["passenger46", 4, "sit"]] as const).map(([role, n, act]) => inSeat(role, STOOLS[n]!, 0.785, act)),
+    sits("passenger33", 11.75, -9.4, LEFT, 0.475, "drive"),
+    stands("passenger31", -3.2, 1.95, 0),
+    stands("shopkeeper", -6.6, 1.9, 0.3),
+    beside(stands("passenger5", 3.9, -11.1, AWAY, "phone"), BAGS[0]!),
+    walks("passenger44", [10.9, -10.6], [10.9, -1.6], { delay: 6 }),
+  ],
   concourse: [
     carried("passenger1", "walk", 22, { side: 0.25 }),
     tows(carried("passenger4", "walk", 40, { act: "walk", side: -0.2 }), BAGS[3]!),
@@ -189,6 +235,30 @@ const CROWDS: Partial<Record<AreaName, Crowd>> = {
     carried("passenger30", "back", 85, { act: "walk", side: -0.2 }),
     stands("passenger23", 14.3, 43.2, AWAY),
     stands("passenger29", 15.1, 43, AWAY + 0.15, "arms"),
+    ...gathers(9, 33, ["passenger31", "passenger41", "passenger34"], 1),
+    beside(texts(stands("passenger42", 14.6, 25.8, LEFT + 0.3)), BAGS[6]!),
+    beside(stands("passenger33", 14.5, 53.4, RIGHT, "phone"), BAGS[1]!),
+    tows(walks("passenger35", [9.4, 72], [9.2, 8], { delay: 5, speed: 1.3 }), BAGS[2]!),
+    tows(walks("passenger46", [9.8, 8], [9.6, 72], { delay: 14, speed: 1.2 }), BAGS[7]!),
+    walks("passenger37", [11.4, 72], [11.6, 8], { delay: 40, speed: 1.1 }),
+    tows(walks("passenger47", [3.3, 72], [3.2, 6], { delay: 28, speed: 1.35 }), BAGS[4]!),
+    walks("passenger36", [2.9, 8], [3, 72], { delay: 2, speed: 1.1 }),
+    tows(walks("passenger48", [5, 8], [5.1, 72], { delay: 46, speed: 1.25 }), BAGS[0]!),
+    walks("passenger44", [9.75, 20], [9.75, 66], { delay: 25 }),
+    carried("passenger39", "walk", 28, { side: -0.2 }),
+    carried("passenger45", "walk", 55, { side: 0.2 }),
+    carried("passenger38", "back", 12, { side: -0.2, act: "walk" }),
+    carried("passenger43", "down", 23, { side: -0.12 }),
+    carried("passenger50", "up", 16, { side: 0.12 }),
+    ...[
+      tows(walks("passenger14", [11.2, 83], [11.6, 63], { delay: 3, speed: 1.2 }), BAGS[9]!),
+      walks("passenger32", [13, 64], [12.6, 83], { delay: 7, speed: 1.1 }),
+      tows(walks("passenger49", [9, 63.5], [9.3, 83], { delay: 15, speed: 1.25 }), BAGS[11]!),
+      tows(walks("steward", [8, 82], [7.8, 63], { delay: 1 }), CREW_CASE),
+      beside(texts(stands("passenger40", 6.7, 71.4, LEFT)), BAGS[5]!),
+      ...gathers(15.8, 69.5, ["passenger2", "passenger6"], 2),
+      stands("officerTwo", 17.4, 76.6, RIGHT, "arms"),
+    ].map((x) => onLevel(-PIER.floor, x)),
     stands("passenger3", 2.75, 10.35, RIGHT),
     stands("passenger8", 3.7, 10.6, RIGHT, "phone"),
   ],
@@ -223,21 +293,49 @@ const CROWDS: Partial<Record<AreaName, Crowd>> = {
     stands("loaderTwo", 32.4, 4.45, AWAY, "lift"),
     stands("sorterTwo", 18.6, 8.68, 0, "stand", { pose: grips([18.86, 1.1, 9.26], [18.34, 1.1, 9.26], [0, -0.1, 1]) }),
     walks("driver", [25.5, 12.55], [43, 12.55]),
+    walks("firefighterTwo", [1.6, 12], [23, 11.6], { delay: 9 }),
+    stands("mechanic", 24.4, 5.6, LEFT + 0.5, "arms"),
+    stands("cleaner", 37.6, 7.9, LEFT, "talk"),
+    stands("collector", 43.2, 5.9, 0.4),
     stands("agent", 5.3, 27.25, AWAY, "arms"),
     sits("officer", 1.3, 30.42, 0.05, TASK),
   ],
   checkin: [
     sits("checkinAgent", DESK_X(7) + DESK.counterX, CHECKIN.deskZ - 1.35, 0, TASK, "chat"),
     sits("gateAgent", DESK_X(5) + DESK.counterX, CHECKIN.deskZ - 1.35, 0, TASK),
-    stands("passenger13", DESK_X(7) + DESK.counterX, CHECKIN.deskZ + 0.5, AWAY, "stand", { pose: handsOn([DESK_X(7) + DESK.counterX - 0.13, DESK.top + 0.02, CHECKIN.deskZ - 0.06], [DESK_X(7) + DESK.counterX + 0.2, DESK.top + 0.02, CHECKIN.deskZ - 0.02], [0.05, -0.1, -1]) }),
+    stands("passenger13", DESK_X(7) + DESK.counterX, CHECKIN.deskZ + 0.36, AWAY, "stand", { pose: handsOn([DESK_X(7) + DESK.counterX - 0.15, DESK.top + 0.03, CHECKIN.deskZ - 0.01], [DESK_X(7) + DESK.counterX + 0.17, DESK.top + 0.03, CHECKIN.deskZ - 0.03], [0.05, -0.1, -1]) }),
     stands("passenger6", DESK_X(5) + DESK.counterX, CHECKIN.deskZ + 0.75, AWAY),
     sits("checkinAgentTwo", DESK_X(9) + DESK.counterX, CHECKIN.deskZ - 1.35, 0, TASK),
     stands("passenger27", DESK_X(9) + DESK.counterX - 0.05, CHECKIN.deskZ + 0.62, AWAY + 0.1),
     sits("checkinAgentThree", DESK_X(11) + DESK.counterX, CHECKIN.deskZ - 1.35, 0, TASK, "chat"),
-    stands("passenger20", DESK_X(11) + DESK.counterX + 0.08, CHECKIN.deskZ + 0.58, AWAY - 0.12, "stand", { pose: handsOn([DESK_X(11) + DESK.counterX - 0.05, DESK.top + 0.02, CHECKIN.deskZ - 0.04], [DESK_X(11) + DESK.counterX + 0.25, DESK.top + 0.02, CHECKIN.deskZ - 0.02], [0.05, -0.1, -1]) }),
+    stands("passenger20", DESK_X(11) + DESK.counterX + 0.08, CHECKIN.deskZ + 0.37, AWAY - 0.12, "stand", { pose: handsOn([DESK_X(11) + DESK.counterX - 0.15, DESK.top + 0.03, CHECKIN.deskZ - 0.01], [DESK_X(11) + DESK.counterX + 0.17, DESK.top + 0.03, CHECKIN.deskZ - 0.03], [0.05, -0.1, -1]) }),
+    sits("checkinAgentFour", DESK_X(13) + DESK.counterX, CHECKIN.deskZ - 1.35, 0, TASK, "chat"),
+    beside(stands("passenger31", DESK_X(13) + DESK.counterX, CHECKIN.deskZ + 0.62, AWAY + 0.08, "talk"), BAGS[5]!),
+    sits("hireAgent", DESK_X(3) + DESK.counterX, CHECKIN.deskZ - 1.35, 0, TASK),
+    beside(stands("passenger40", DESK_X(3) + DESK.counterX - 0.06, CHECKIN.deskZ + 0.64, AWAY - 0.1), BAGS[9]!, 1),
+    sits("shopkeeper", DESK_X(0) + DESK.counterX, CHECKIN.deskZ - 1.35, 0, TASK, "chat"),
+    beside(stands("passenger38", DESK_X(0) + DESK.counterX - 0.05, CHECKIN.deskZ + 0.64, AWAY + 0.08), BAGS[4]!),
+    sits("hireAgentTwo", DESK_X(1) + DESK.counterX, CHECKIN.deskZ - 1.35, 0, TASK),
+    tows(stands("passenger5", 6.1, 7.9, AWAY + 0.1), BAGS[7]!),
+    stands("steward", 4.35, 11.7, 0.5),
+    stands("loaderTwo", 1.15, OVERSIZE.z - 1.15, LEFT, "stand"),
+    stands("passenger50", 2.75, OVERSIZE.z - 0.75, RIGHT + 0.1, "talk"),
+    ...gathers(27.4, 14.9, ["passenger32", "passenger41", "passenger37", "passenger46"], 1),
+    ...gathers(13.2, 15.6, ["passenger34", "passenger42"], 2),
+    ...gathers(36.6, 15.8, ["passenger33", "passenger47"], 3),
+    beside(texts(stands("passenger36", 20.8, 16.3, 0.5)), BAGS[1]!),
+    beside(texts(stands("passenger45", 31.2, 12.9, AWAY - 0.4)), BAGS[6]!, 1),
+    beside(stands("passenger23", 8.6, 13.2, RIGHT + 0.3, "phone"), BAGS[4]!),
+    tows(walks("passenger44", [18, 22.4], [22.2, 9.4], { delay: 3 }), BAGS[2]!),
+    tows(walks("passenger39", [33, 22.6], [29.6, 8.4], { delay: 7, speed: 1.25 }), BAGS[10]!),
+    walks("passenger43", [42, 14.4], [6, 14.7], { delay: 12, speed: 1.1 }),
+    walks("passenger35", [6, 20.1], [43, 19.7], { delay: 21, speed: 1.15 }),
+    tows(walks("passenger48", [44, 16.9], [9, 17.1], { delay: 26, speed: 1.2 }), BAGS[7]!),
+    beside(texts(stands("passenger49", 40.4, 9.6, LEFT + 0.4)), BAGS[0]!),
+    walks("cleaner", [45, 12], [40, 18], { speed: 0.6, delay: 4 }),
     ...queueing(9.65, RIGHT, [[9.7, "passenger15", 8], [11.1, "passenger24"], [11.8, "child1"], [13.2, "passenger29", 3], [14.7, "passenger22", "#26303f"], [16.2, "passenger17", 10], [17.6, "passenger21", 0]]),
     ...queueing(11.15, LEFT, [[17.9, "passenger26", 10], [16.3, "passenger19", "#4a2430"], [14.7, "passenger30", 8], [13.1, "passenger25", 3]]),
-    ...queueing(8.15, LEFT, [[38.4, "passenger28", 10], [36.8, "passenger14", 8], [35.2, "passenger16", "#2f3a2c"], [33.9, "passenger18", 3], [32.4, "passenger23", 0]]),
+    ...queueing(8.15, LEFT, [[38.4, "passenger28", 10], [36.8, "passenger14", 8], [35.2, "passenger16", "#2f3a2c"], [33.9, "passenger18", 3]]),
     stands("passenger10", 24.6, 7.2, AWAY),
     stands("child2", 25.3, 7.35, AWAY + 0.4),
     stands("passenger4", 23.1, 8.4, LEFT, "phone"),
@@ -246,12 +344,36 @@ const CROWDS: Partial<Record<AreaName, Crowd>> = {
     walks("passenger2", [8, 13.6], [34, 13.4], { act: "stroll", delay: 6 }),
     stands("passenger3", 6.95, 17.35, AWAY, "reach"),
     tows(walks("captain", [40, 21.4], [12, 21.2], { delay: 9 }), CREW_CASE),
-    tows(walks("stewardess", [40.9, 22], [12.9, 21.8], { delay: 9 }), CREW_CASE),
+    tows(walks("stewardess", [40.9, 20.7], [12.9, 20.5], { delay: 9 }), CREW_CASE),
   ],
   lounge: [
     stands("gateAgent", 24.35, -7.95, 0, "talk"),
     stands("stewardess", 25.5, -7.95, 0),
-    ...([[1, 1, "passenger1"], [1, 2, "passenger18", "chat"], [2, 3, "passenger16"], [3, 0, "passenger24"], [4, 3, "passenger20"], [5, 1, "passenger5"], [7, 3, "passenger21", "chat"], [7, 4, "passenger2"], [8, 1, "passenger28"], [9, 2, "passenger17"], [11, 0, "passenger8"], [11, 1, "passenger26"], [12, 3, "passenger22"], [13, 2, "passenger12"], [13, 3, "child1"], [14, 1, "passenger3"], [15, 1, "passenger6"], [16, 2, "passenger10"], [17, 1, "passenger15", "chat"], [18, 0, "passenger14"], [19, 2, "passenger9"], [19, 3, "passenger7", "chat"], [21, 1, "passenger13"], [22, 2, "passenger29"]] as const).map(([row, seat, role, act]) => waits(role, row, seat, act)),
+    ...([[1, 1, "passenger1"], [1, 2, "passenger18", "chat"], [2, 3, "passenger16"], [3, 0, "passenger24"], [4, 3, "passenger20"], [5, 1, "passenger5"], [7, 3, "passenger21", "chat"], [7, 4, "passenger2"], [8, 1, "passenger28"], [11, 0, "passenger8"], [12, 3, "passenger22"], [13, 2, "passenger12"], [13, 3, "child1"], [14, 1, "passenger3"], [15, 1, "passenger6"], [16, 2, "passenger10"], [17, 1, "passenger15", "chat"], [18, 0, "passenger14"], [19, 2, "passenger9"], [19, 3, "passenger7", "chat"], [21, 1, "passenger13"], [22, 2, "passenger29"]] as const).map(([row, seat, role, act]) => waits(role, row, seat, act)),
+    ...([[-0.72, -7.45, "passenger19", "stand"], [-0.64, -6.55, "passenger25", "stand"], [-0.78, -5.6, "passenger17", "arms"], [-0.68, -4.7, "passenger26", "phone"], [-0.74, -3.7, "passenger47", "stand"], [0.7, -7.3, "passenger23", "stand"], [0.74, -6.2, "passenger39", "stand"]] as const).map(([x, z, role, act], i) => {
+      const person = stands(role, 27 + x, z, AWAY + Math.sin(i * 2.1) * 0.16, act);
+      return i % 3 === 0 ? tows(person, BAGS[(i * 3 + 1) % 14]!) : person;
+    }),
+    stands("barista", 0.9, 12.15, AWAY, "talk"),
+    stands("baristaTwo", 4.2, 12.2, AWAY + 0.2),
+    ...queueing(10.35, LEFT, [[1.1, "passenger31"], [-0.1, "passenger40", 3], [-1.2, "passenger37", undefined, "arms"]]),
+    ...([[-2.18, 9.9, RIGHT, "passenger42", "chat"], [-3.42, 9.9, LEFT, "passenger34", "sit"], [7.02, 9.9, LEFT, "passenger47", "sit"], [8.62, 10.05, RIGHT, "passenger39", "sit"]] as const).slice(0, 2).map(([x, z, yaw, role, act]) => sits(role, x + 3, z, yaw, 0.44, act)),
+    stands("shopkeeper", -11, 13.65, AWAY),
+    stands("passenger41", -13.2, 10.7, 0.1),
+    texts(stands("passenger33", -9, 10.6, 0.25)),
+    stands("shopkeeperTwo", 17.5, 13.65, AWAY, "arms"),
+    stands("passenger46", 15, 10.7, 0.15),
+    stands("passenger36", 20.2, 10.8, -0.2),
+    stands("shopkeeperThree", 33, 13.65, AWAY),
+    stands("passenger44", 32.4, 12.2, 0.15),
+    stands("passenger32", 35.6, 10.7, 0.1),
+    ...gathers(12.3, 4.6, ["passenger35", "passenger45", "passenger43"], 2),
+    beside(texts(stands("passenger38", 19.4, 1.3, 0.4)), BAGS[4]!),
+    beside(stands("passenger50", 27.3, 1.2, AWAY - 0.3), BAGS[1]!),
+    tows(walks("passenger48", [38, 5.6], [-14, 5.9], { delay: 11, speed: 1.2 }), BAGS[2]!),
+    walks("passenger49", [-15, 6.9], [37, 6.6], { delay: 17, speed: 1.1 }),
+    tows(walks("passenger30", [-12, 2.4], [36, 2.7], { delay: 24, speed: 1.3 }), BAGS[7]!),
+    walks("passenger27", [36, 7.6], [-12, 7.7], { delay: 31 }),
     stands("passenger4", 8.4, -11.2, AWAY, "phone"),
     tows(walks("passenger11", [-4, -0.6], [22, -0.9]), BAGS[10]!),
     tows(walks("copilot", [30, 0.4], [4, 0.2], { delay: 5 }), CREW_CASE),
@@ -300,10 +422,17 @@ const CROWDS: Partial<Record<AreaName, Crowd>> = {
     stands("collector", 2.3, OFFICE.counter + 0.72, AWAY, "stand", { size: 2048, pose: handsOn([2.05, 1.07, 25.5], [2.55, 1.07, 25.5], [0, -0.15, -1]) }),
     lifts("loader", 19.1, 23.6),
     walks("driver", [30, 17], [10, 17.4]),
+    stands("sorter", 24.6, 21.6, LEFT + 0.6, "talk"),
+    stands("loaderTwo", 25.6, 22.1, AWAY + 0.9, "arms"),
+    stands("handler", 14.4, 27, 0.2),
+    walks("sorterTwo", [28, 27.6], [9, 27.9], { delay: 8 }),
   ],
   control: [
-    ...([[0, "controller"], [1, "agentThree"], [2, "agentTwo"]] as const).map(([i, role]) => sits(role, [-3.2, 0, 3.2][i]!, 4.3, AWAY, TASK)),
-    stands("agent", 1.2, 7.9, AWAY, "arms", { size: 2048 }),
+    ...([[0, "controller", "drive"], [1, "agentThree", "chat"], [2, "agentTwo", "drive"], [4, "towerSupervisor", "sit"], [5, "passenger39", "drive"], [6, "policewoman", "sit"], [8, "passenger38", "chat"]] as const).map(([n, role, act]) =>
+      sits(role, CONTROL.seats[n % 3]! + [0.1, -0.12, 0.05][n % 3]!, CONTROL.rows[Math.floor(n / 3)]! + 0.93 + (n % 4) * 0.05, AWAY, TASK + (n > 5 ? CONTROL.step : 0), act)),
+    stands("agent", 1.9, 5.35, AWAY, "arms", { size: 2048 }),
+    stands("police", -1.8, 7.95, AWAY + 0.5, "talk"),
+    stands("passenger49", -2.35, 7.35, 0.9, "stand"),
   ],
   office: [
     stands("agent", 1.35, 2.2, RIGHT, "arms", { size: 2048 }),
@@ -348,6 +477,26 @@ const CROWDS: Partial<Record<AreaName, Crowd>> = {
     stands("passenger2", 11.2, 19.6, AWAY + 0.3, "phone"),
     ...([[12.3, 26.62, 0, "passenger22"], [13.5, 28.08, AWAY, "passenger17"], [17.7, 26.62, 0, "passenger12"], [18.3, 26.62, 0, "passenger7"], [16.5, 28.08, AWAY, "passenger24"]] as const).map(([x, z, yaw, role], i) => sits(role, x, z, yaw, 0.44, i === 3 ? "chat" : "sit")),
     tows(walks("passenger25", [ARRIVE.green - 0.6, 12.6], [15.2, 33], { delay: 11 }), BAGS[8]!),
+    stands("hireAgent", ARRIVE.width - 1.55, 22.0, RIGHT, "talk"),
+    beside(stands("passenger31", ARRIVE.width - 3.4, 22.3, LEFT), BAGS[5]!),
+    stands("hireAgentTwo", ARRIVE.width - 1.55, 26.5, RIGHT),
+    beside(stands("passenger40", ARRIVE.width - 3.4, 26.1, LEFT, "arms"), BAGS[9]!, 1),
+    beside(texts(stands("passenger37", ARRIVE.width - 4.6, 26.5, LEFT + 0.3)), BAGS[1]!),
+    beside(stands("passenger41", 1.35, 21.1, RIGHT), BAGS[3]!),
+    beside(texts(stands("passenger33", 2.5, 22.2, RIGHT - 0.2)), BAGS[7]!, 1),
+    ...gathers(8, 24.4, ["passenger34", "passenger42", "passenger46", "child2"], 1),
+    ...gathers(21.8, 29.6, ["passenger32", "passenger47"], 2),
+    beside(texts(stands("passenger36", 9.3, 30.6, 0.3)), BAGS[6]!),
+    tows(walks("passenger44", [ARRIVE.green + 0.7, 2], [22.4, 33], { delay: 4, speed: 1.2 }), BAGS[10]!),
+    tows(walks("passenger35", [ARRIVE.green - 0.3, 0], [8.4, 33], { delay: 19, speed: 1.25 }), BAGS[2]!),
+    walks("passenger45", [24, 32], [5, 31.6], { delay: 9, speed: 1.05 }),
+    stands("officerTwo", ARRIVE.green + 2.4, 5.4, LEFT, "arms"),
+    stands("borderTwo", 3.6, 6.85, 0, "talk"),
+    beside(stands("passenger43", 3.5, 8.75, AWAY, "arms"), BAGS[8]!),
+    stands("officerThree", 5.4, 3.2, RIGHT),
+    tows(walks("passenger48", [ARRIVE.red, 0.4], [ARRIVE.red - 1, 8.4], { delay: 5, act: "stroll" }), BAGS[4]!),
+    beside(stands("passenger49", ARRIVE.red - 1.1, 7.6, RIGHT, "talk"), BAGS[1]!),
+    tows(walks("passenger27", [ARRIVE.green + 1.5, 0], [ARRIVE.green + 0.6, 19], { delay: 24, speed: 1.2 }), BAGS[6]!),
     walks("passenger1", [6, 29.5], [24, 29.9], { delay: 3 }),
   ],
   bridge: [
@@ -363,11 +512,23 @@ const CROWDS: Partial<Record<AreaName, Crowd>> = {
   kerb: [
     stands("passenger2", 21.6, 30.2, 0.4, "talk"),
     stands("passenger10", 20.2, 29.5, RIGHT + 0.6),
-    tows(walks("passenger5", [30, 29.2], [12, 25.4], { act: "stroll" }), BAGS[0]!),
+    tows(walks("passenger5", [31, 26.2], [12, 25.4], { act: "stroll" }), BAGS[0]!),
     walks("passenger12", [44, 27.4], [12, 26.6], { delay: 8 }),
     stands("handler", 28, 28.45, 0, "stand", { indoors: true }),
     stands("passenger7", 28.5, 30.2, AWAY),
     stands("passenger3", 25.4, 43.4, 0, "phone"),
+    ...gathers(17.2, 29.3, ["passenger31", "passenger41", "passenger37"], 1),
+    ...gathers(34.6, 29.8, ["passenger34", "passenger42"], 2),
+    beside(texts(stands("passenger36", 24.2, 28.8, AWAY + 0.4)), BAGS[6]!),
+    beside(texts(stands("passenger45", 38.8, 29.6, 0.3)), BAGS[1]!),
+    beside(stands("passenger33", 13.6, 30.1, 0.2, "phone"), BAGS[5]!),
+    tows(walks("passenger44", [8, 28.2], [42, 28.4], { delay: 12, speed: 1.25 }), BAGS[2]!),
+    tows(walks("passenger46", [40, 26], [6, 26.1], { delay: 22, speed: 1.2 }), BAGS[7]!),
+    walks("passenger35", [12, 15.4], [40, 15.6], { delay: 9, speed: 1.1 }),
+    tows(walks("passenger47", [36, 17.6], [9, 17.3], { delay: 17, speed: 1.15 }), BAGS[4]!),
+    ...gathers(24, 14.2, ["passenger32", "passenger43", "passenger50"], 3),
+    ...queueing(8.5, LEFT, [[19.2, "passenger38", 3], [17.8, "passenger48"], [16.4, "passenger39", 8], [14.9, "passenger49", "#26303f"]]),
+    ...queueing(8.5, RIGHT, [[29.4, "passenger40", 0], [30.9, "passenger29"], [32.5, "passenger21", 10]]),
     stands("policewoman", 8.2, 30, 0, "arms"),
     drives("passenger6", "Passing car", CAR_SEAT),
     drives("passenger4", "Taxi 214", CAR_SEAT),
@@ -378,14 +539,43 @@ const CROWDS: Partial<Record<AreaName, Crowd>> = {
   hangar: [
     stands("mechanic", 6.8, 24.6, LEFT, "arms", { at: [6.8, 1.05, 24.6] }),
     stands("driver", -21.9, 30.6, LEFT, "stand"),
+    stands("handler", -7.6, 23.2, 0.7, "stand"),
+    stands("sorter", 6.2, 26.4, 2.6, "talk"),
+    stands("loaderTwo", 7.3, 27.5, AWAY + 0.6, "arms"),
+    walks("sorterTwo", [15.5, 12], [15.5, 44], { delay: 9 }),
     walks("loader", [-15, 46], [-15, 8]),
+  ],
+  freighter: [
+    stands("loader", 8.95, -34.7, 0.5, "talk", { size: 2048 }),
+    stands("sorterTwo", 7.15, -33.9, LEFT + 0.35, "arms"),
+    stands("driver", 6.55, -38.3, 0.15),
+    ...[
+      stands("mechanic", 14.6, -27.4, AWAY + 0.4, "arms"),
+      stands("loaderTwo", FREIGHTER.loader[0] + 6.7, FREIGHTER.loader[2] + 2.7, RIGHT, "stand"),
+      stands("marshaller", 12.6, -23.2, 0.4, "talk"),
+      stands("captain", 13.5, -22.6, RIGHT - 0.5, "arms"),
+      tugDriver("handler", "Cargo tug"),
+    ].map((x) => (x.rides ? x : onLevel(-FREIGHTER.floor, x))),
   ],
   staffroom: [
     { ...sits("handler", STAFF.table[0] - 0.7, STAFF.table[1] + 1, AWAY, 0.46, "chat"), size: 2048, indoors: true },
     { ...sits("sorter", STAFF.table[0] + 0.55, STAFF.table[1] - 0.58, 0.15, 0.46), indoors: true },
     stands("loader", 1.05, 2.7, RIGHT, "stand", { indoors: true }),
+    { ...sits("driver", 1.55, STAFF.depth - 0.5, AWAY, 0.42), indoors: true },
+    stands("sorterTwo", 5.5, 5.1, 0, "stand", { indoors: true }),
+    texts(stands("loaderTwo", 7.7, 3.4, RIGHT)),
   ],
-  restroom: [walks("cleaner", [1, 7], [4.6, 3.9], { speed: 0.9 })],
+  restroom: [
+    walks("cleaner", [1, 7], [4.6, 3.9], { speed: 0.9 }),
+    stands("passenger34", RESTROOM.width - 0.78, 1.17, LEFT, "stand", { pose: grips([RESTROOM.width - 0.38, 1.0, 1.1], [RESTROOM.width - 0.38, 1.0, 1.22], [1, -0.35, 0]) }),
+    beside(stands("passenger31", RESTROOM.width - 0.95, 2.87, LEFT), BAGS[1]!),
+    texts(stands("passenger37", 2.7, 4.7, 0.6)),
+  ],
+  simulator: [
+    stands("captain", -1.2, 5.6, RIGHT + 0.5, "talk", { at: [-1.2, SIM.floor, 7.4] }),
+    stands("copilot", -2.1, 5.6, LEFT + 0.2, "arms", { at: [-2.1, SIM.floor, 7.2] }),
+    stands("mechanic", -5.2, 2.2, RIGHT),
+  ],
   runway: [stands("mechanic", 60, -52.5, RIGHT, "arms", { at: [60, -0.05, -52.5] })],
   tower: [
     ...(["towerController", "towerControllerTwo", "towerControllerThree"] as const).map((role, i): Extra => {
