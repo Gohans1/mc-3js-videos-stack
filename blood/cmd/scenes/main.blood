@@ -198,7 +198,7 @@ priv fn answer(argv: Vec<str>) -> u8
         if ask.to is .Some(end) { if end <= b.first { fail args.wrong("--to must be after the first picture") } }
         if ask.from >= b.stop { fail args.wrong("--from must be before the picture ends") }
     }
-    let run = files.fresh_folder(js.path.absolute(ask.out)?, "run-")?
+    let run = js.path.resolve(files.fresh_folder(js.path.absolute(ask.out)?, "run-")?, "")
     std.sys.write_text(js.path.resolve(run, "scenedetect.cfg"), "[global]\n")?
     let report = js.path.resolve(run, "result.json")
     let r = begin(ask, run, picture_from)?

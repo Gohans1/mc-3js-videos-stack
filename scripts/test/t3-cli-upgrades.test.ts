@@ -112,7 +112,7 @@ describe("t3 CLI upgrades", () => {
         JSON.stringify({ lufs: -14, drive: 7, voice: false, beds: [{ name: "hit", from: 0, to: 2, gain: 0, fadeIn: 0, fadeOut: 0 }], sfx: [] }),
       );
       const driven = spawnSync(MC, ["listen", "--allow-abrupt-end"], { cwd: dir, encoding: "utf8", timeout: 30_000 });
-      expect(driven.stdout).toContain("keep drive <= 6 dB");
+      expect(driven.stdout).toContain("lower drive to <= 6 dB");
     } finally {
       rmSync(dir, CLEAN_RM);
     }
@@ -197,7 +197,7 @@ describe("t3 CLI upgrades", () => {
         { cwd: dir, encoding: "utf8", timeout: 15_000 },
       );
       expect(compareOnImg.status).toBe(2);
-      expect(compareOnImg.stderr).toContain("--compare goes with a video");
+      expect(compareOnImg.stderr).toContain("--compare and --vs go with a video");
     } finally {
       rmSync(dir, CLEAN_RM);
     }

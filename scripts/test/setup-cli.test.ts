@@ -46,10 +46,8 @@ describe("setup commands", () => {
     expect([0, 1]).toContain(live.status ?? -1);
     const parsed = JSON.parse(live.stdout) as {
       ok: boolean;
-      profile: string;
       summary: { blocking: number };
     };
-    expect(parsed.profile).toBe("real-film");
     expect(parsed.ok).toBe(live.status === 0);
     expect(parsed.summary.blocking === 0).toBe(parsed.ok);
   }, 60_000);

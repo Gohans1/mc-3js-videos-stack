@@ -39,6 +39,9 @@ blood/lib/args/args_tests.blood	blood	done
 blood/lib/args/env_typos.blood	blood	done	
 blood/lib/args/package.blood	blood	done	
 blood/lib/args/values.blood	blood	done	
+blood/lib/ffmpeg/graph.blood	blood	done	
+blood/lib/ffmpeg/track.blood	blood	done	
+blood/lib/files/folder.blood	blood	done	
 blood/lib/files/inside.blood	blood	done	
 blood/lib/files/list.blood	blood	done	
 blood/lib/files/lock.blood	blood	done	

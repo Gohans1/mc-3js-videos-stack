@@ -115,7 +115,7 @@ priv fn single(ask: Ask, typed: str, here: str)
     if sampling < fps { filters.push("fps=fps=$sampling:round=up") }
     let words: Vec<str> = ["-v", "error", "-nostdin", "-y"]
     let seek = if ask.range.is_some() { start - origin } else { 0.0 }
-    if seek > 0.0 { words.append_move(["-ss", js.fixed(seek, 6)]) }
+    if seek > 0.0 { words.append_move(["-ss", py.fixed(seek, 6)]) }
     words.append_move(["-i", video.clone(), "-map", "0:V:0", "-vf", std.text.join(filters, ",")])
     write_batches(words, out, ask, sampling)?
     if own.warning(video) is .Some(line) { std.sys.Stdio.eprintln(line) }
