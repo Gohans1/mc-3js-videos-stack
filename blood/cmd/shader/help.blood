@@ -1,0 +1,50 @@
+namespace shader
+
+pub const HELP: str = """
+Query, extract, bundle, and validate MIT-licensed GLSL helpers from .claude/skills/shader-art-coding.
+Works from the repo root or any films/<name>/ directory.
+
+Built-in mc-films Three.js APIs (prefer these before authoring custom GLSL):
+  film-stage/shaders   GLSL_CHUNKS, applyStochasticTiling, applySurfaceWeathering,
+                       applyHeightFog, applyProceduralRelief, applyRealismDefaults, createShaderMaterial
+  film-stage/surfaces  createAnalyticWater
+  film-stage/sky       createPhysicalSkyDome, createVolumetricCloudDome
+
+Usage:
+  bun run shader modules [--json]
+  bun run shader search <words...>
+  bun run shader examples <exactName>
+  bun run shader snippet <fn1> [fn2...] [--no-docs] [--json]
+  bun run shader bundle <file.glsl> [-o <out.glsl>] [--no-docs]
+  bun run shader check [file.glsl...] [--standalone] [--variants] [--defs] [--require-compiler]
+  bun run shader studies list [category] [--json]
+  bun run shader studies search <words...> [--json]
+  bun run shader studies show <id> [--json]
+  bun run shader studies source <id> [--live] [--json]
+
+Commands:
+  modules     List all 25 GLSL modules with function counts and summaries
+  search      Search library functions by name, summary, or @use tags
+  examples    Locate template and multipass call sites for an exact function name
+  snippet     Extract transitive dependency-ordered GLSL helpers ready for ShaderMaterial / onBeforeCompile
+  bundle      Inline transitive library dependencies into a standalone Shadertoy/GLSL file
+  check       Lint (and compile via glslangValidator if installed) a GLSL file or the whole skill
+  studies     Browse, search, and read MIT GLSL studies in vault/glsl-studies
+
+Examples:
+  bun run shader modules --json
+  bun run shader search water fresnel
+  bun run shader examples waterWaveD
+  bun run shader snippet waterWaveD fresnelDielectric
+  bun run shader check my-pass.glsl --standalone --variants
+  bun run shader studies search water --json
+
+Builders and bakers (mc shader):
+  mc shader index [--check]
+  mc shader viewer <output.html> [--shader <file.glsl>] [--check]
+  mc shader alpine-cache <directory> [--check]
+  mc shader sparse-volume <directory> [--check]
+  mc shader bake-leaf [--nu N] [--nv N] [--train-lights N] [--test-lights N] [--ref-samples N] [--hi-samples N] [--out-dir DIR]
+  mc shader bake-sdf
+  mc shader salt-marsh [--seed N] [--json]
+"""

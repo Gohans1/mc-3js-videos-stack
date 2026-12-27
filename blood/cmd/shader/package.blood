@@ -1,0 +1,17 @@
+/// `mc shader`: the shader skill's GLSL library tools, viewer builder, bakers and solver.
+Package {
+    name: "shader"
+    entry: "shader.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "py", source: .Path { path: "../../lib/py" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "glsl", source: .Path { path: "../../../.claude/skills/shader-art-coding/blood/glsl" } },
+        Dep { name: "viewer", source: .Path { path: "../../../.claude/skills/shader-art-coding/blood/viewer" } },
+        Dep { name: "marsh", source: .Path { path: "../../../.claude/skills/shader-art-coding/blood/marsh" } },
+        Dep { name: "bake_leaf", source: .Path { path: "../../../.claude/skills/shader-art-coding/blood/bake_leaf" } },
+        Dep { name: "bake_sdf", source: .Path { path: "../../../.claude/skills/shader-art-coding/blood/bake_sdf" } },
+        Dep { name: "proc", source: .Path { path: "../../lib/proc" }, allow_ffi: true },
+    ]
+}
