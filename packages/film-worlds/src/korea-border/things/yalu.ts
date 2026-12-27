@@ -1,5 +1,6 @@
 import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
+import { Reflector } from "three/addons/objects/Reflector.js";
 
 import { bevelledBox, type Kit, type V3 } from "../kit";
 import { drawnKey } from "../prints";
@@ -346,6 +347,78 @@ const SHOP_SIGN_KEY = drawnKey("yalu_shop_sign", {
     text(c, "朝鲜特产 · 纪念品 · 冷饮", w * 0.5, h * 0.5, h * 0.34, { align: "center", colour: "#f6e7b0", weight: 800, max: w * 0.94 });
   },
 });
+
+// ---------------------------------------------------------------- river
+
+const RIVER_SHADER = {
+  name: "YaluRiver",
+  uniforms: {
+    color: { value: null },
+    tDiffuse: { value: null },
+    textureMatrix: { value: null },
+    uTime: { value: 0 },
+    uDeep: { value: new THREE.Color("#16261f") },
+    uShallow: { value: new THREE.Color("#3a5544") },
+  },
+  vertexShader: `
+    uniform mat4 textureMatrix;
+    varying vec4 vSeen;
+    varying vec3 vWorld;
+    void main() {
+      vSeen = textureMatrix * vec4(position, 1.0);
+      vec4 w = modelMatrix * vec4(position, 1.0);
+      vWorld = w.xyz;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+  fragmentShader: `
+    uniform vec3 color;
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform vec3 uDeep;
+    uniform vec3 uShallow;
+    varying vec4 vSeen;
+    varying vec3 vWorld;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) {
+      vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    void main() {
+      vec2 p = vWorld.xz;
+      vec2 q = vec2(p.x * 0.08 - uTime * 0.06, p.y * 0.36);
+      float n1 = noise(q) - 0.5;
+      float n2 = noise(q * 2.4 + vec2(3.1, 7.7)) - 0.5;
+      float n3 = noise(q * 5.3 + vec2(-1.7, 2.3)) - 0.5;
+      vec2 ripple = vec2(n1 * 0.55 + n2 * 0.3 + n3 * 0.15, n2 * 0.5 + n3 * 0.35);
+      float dist = length(cameraPosition - vWorld);
+      float fade = 1.0 / (1.0 + dist * 0.01);
+      vec2 base = vSeen.xy / max(vSeen.w, 0.0001);
+      vec2 uv = clamp(base + ripple * vec2(0.03, 0.055) * fade, 0.002, 0.998);
+      vec3 refl = texture2D(tDiffuse, uv).rgb;
+      vec3 viewDir = normalize(cameraPosition - vWorld);
+      float fres = pow(1.0 - clamp(viewDir.y, 0.0, 1.0), 3.0);
+      float mixR = mix(0.3, 0.9, fres);
+      vec3 deep = mix(uDeep, uShallow, clamp(0.5 + n1 * 1.6 + n2 * 0.9, 0.0, 1.0));
+      vec3 col = mix(deep, refl * color, mixR);
+      gl_FragColor = vec4(col, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+};
+
+export function riverMirror(width: number, depth: number) {
+  const river = new Reflector(new THREE.PlaneGeometry(width, depth), {
+    color: 0xffffff,
+    textureWidth: 1024,
+    textureHeight: 1024,
+    clipBias: 0.003,
+    shader: RIVER_SHADER,
+  });
+  river.name = "Yalu river";
+  river.rotation.x = -Math.PI / 2;
+  river.userData.noBake = true;
+  return river;
+}
 
 // ---------------------------------------------------------------- helpers
 

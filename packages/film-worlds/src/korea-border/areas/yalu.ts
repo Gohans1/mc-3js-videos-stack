@@ -1,4 +1,3 @@
-import { createWaterSurface } from "film-stage/surfaces";
 import * as THREE from "three";
 
 import { type Area, type AreaSpec, type BuildOptions, Stage } from "../area";
@@ -6,7 +5,15 @@ import { ATMOSPHERE } from "../lighting";
 import { car, type CarKind, model } from "../models";
 import type { Extra } from "../people";
 import { boat } from "../things/shared";
-import { YALU, brokenBridge, dandongSkyline, friendshipBridge, hills, promenade, road, sinuiju, tourBoat } from "../things/yalu";
+import { YALU, brokenBridge, dandongSkyline, friendshipBridge, hills, promenade, riverMirror, road, sinuiju, tourBoat } from "../things/yalu";
+
+// The shared sunset look is tuned for the whole world; Yalu's river mirror doubles the sky
+// brightness, so its sunset is held a little lower to keep the sky from clipping.
+const YALU_SUNSET = {
+  ...ATMOSPHERE.yalu.outside.sunset,
+  sky: { ...(ATMOSPHERE.yalu.outside.sunset.sky ?? { file: "sky/sunset.hdr", strength: 0.46 }), strength: 0.3 },
+  haze: { colour: "#a8745e", density: 0.0015 },
+};
 
 export const YALU_SPEC: AreaSpec = {
   name: "yalu",
@@ -15,9 +22,9 @@ export const YALU_SPEC: AreaSpec = {
   spacing: 40,
   near: 0.15,
   far: 6000,
-  exposure: ATMOSPHERE.yalu.exposure,
+  exposure: { ...ATMOSPHERE.yalu.exposure, sunset: 0.74 },
   live: { centre: [0, 0, -40], radius: 260 },
-  outside: ATMOSPHERE.yalu.outside,
+  outside: { ...ATMOSPHERE.yalu.outside, sunset: YALU_SUNSET },
 };
 
 const PARKED: readonly (readonly [CarKind, string, number, number, number])[] = [
@@ -43,24 +50,14 @@ export async function yalu(renderer: THREE.WebGLRenderer, opts: BuildOptions = {
   sinuiju(k);
   hills(k);
 
-  // river: wide, green-brown, with current and reflections
-  const water = createWaterSurface({
-    preset: "river",
-    size: [640, 128],
-    y: YALU.waterY,
-    color: "#1e332b",
-    roughness: 0.2,
-    clearcoat: 0.8,
-    clearcoatRoughness: 0.16,
-    envMapIntensity: 0.7,
-    normalStrength: 1.0,
-    waveScale: 0.3,
-    flowSpeed: [0.004, 0.03],
+  // river: planar mirror with procedural current ripples, green-brown body and Fresnel sky/bridge reflections
+  const river = riverMirror(640, 128);
+  river.position.set(0, YALU.waterY, -20);
+  stage.add(river);
+  const riverTime = (river.material as THREE.ShaderMaterial).uniforms.uTime!;
+  stage.tick((t) => {
+    riverTime.value = t;
   });
-  water.mesh.position.set(0, YALU.waterY, -20);
-  water.mesh.name = "Yalu river";
-  stage.add(water.mesh);
-  stage.tick((t) => water.update(t));
 
   // small boats drifting on the river
   k.at(46, YALU.waterY, 20, 0.4, () => boat(k, 0, 0, 0, { length: 6, colour: "paint#3d5a6b" }));
@@ -75,10 +72,10 @@ export async function yalu(renderer: THREE.WebGLRenderer, opts: BuildOptions = {
     cruise.rotation.z = Math.sin(t * 0.6) * 0.008;
     cruise.rotation.y = Math.cos(t * 0.018) * 0.03;
   });
-  const speed = stage.piece("Speedboat", (b) => boat(b, 0, 0, 0, { length: 5.6, colour: "paint#d8d4c8" }), [-40, YALU.waterY, 6], 0.2);
+  const speed = stage.piece("Speedboat", (b) => boat(b, 0, 0, 0, { length: 5.6, colour: "paint#3d5a6b" }), [-70, YALU.waterY, -8], 0.2);
   stage.tick((t) => {
-    speed.position.x = -40 + Math.sin(t * 0.035 + 1) * 30;
-    speed.position.z = 6 + Math.sin(t * 0.05) * 4;
+    speed.position.x = -70 + Math.sin(t * 0.035 + 1) * 25;
+    speed.position.z = -8 + Math.sin(t * 0.05) * 4;
     speed.position.y = YALU.waterY + Math.sin(t * 1.3) * 0.05;
     speed.rotation.y = 0.2 + Math.cos(t * 0.035 + 1) * 0.25;
   });
