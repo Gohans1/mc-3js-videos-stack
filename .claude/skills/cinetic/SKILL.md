@@ -1,6 +1,6 @@
 ---
 name: cinetic
-description: Direct, build and render premium 3D motion films from code — Three.js cinema, Minecraft 3D films, launch films, feature shorts, looping 3D animations, logo stings, teasers and promo clips. Use whenever the user wants a 3D video, camera choreography, optical transitions, typography motion, audio scoring, colour grading, or film forensics — supplying Cinetic's 11-point cinematic standard, role-based eases, log-zoom camera physics, optical seams, rotating text voices, licensed music + recorded SFX mastering (-14 LUFS / -1.5 dBTP), TPDF anti-banding dither, and pixel-level QA gates.
+description: Direct, build and render premium 3D motion films from code — Three.js cinema, launch films, feature shorts, looping 3D animations, logo stings, teasers and promo clips. Use whenever the user wants a 3D video, camera choreography, optical transitions, typography motion, audio scoring, colour grading, or film forensics — supplying Cinetic's 11-point cinematic standard, role-based eases, log-zoom camera physics, optical seams, rotating text voices, licensed music + recorded SFX mastering (-14 LUFS / -1.5 dBTP), TPDF anti-banding dither, and pixel-level QA gates.
 license: MIT
 compatibility: Works natively with Three.js + packages/film-stage + packages/live-studio (Bun 1.4+) and includes standalone Node/Python 3.11+ tools (numpy, scipy, soundfile, pyloudnorm, opencv-python, librosa, fonttools, pillow) plus earshot for audio verification.
 ---

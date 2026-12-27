@@ -15,14 +15,14 @@ test("JSON lookup can describe the help command itself", () => {
 });
 
 test("a direct tool's printed help command runs from the stated film directory", () => {
-  const cwd = join(import.meta.dir, "../../../templates/film");
-  const result = spawnSync("bun", [HELP, "mc:slim-jar"], { cwd, encoding: "utf8", timeout: 10000 });
+  const cwd = join(import.meta.dir, "../../../templates/real-film");
+  const result = spawnSync("bun", [HELP, "timeline:fmt-py"], { cwd, encoding: "utf8", timeout: 10000 });
   expect(result.status, result.stderr).toBe(0);
   const command = result.stdout.match(/run in film[^:]*: (.+)/)?.[1];
   expect(command).toBeTruthy();
   const help = spawnSync("bun", ["exec", command], { cwd, encoding: "utf8", timeout: 10000 });
   expect(help.status, help.stderr).toBe(0);
-  expect(help.stdout).toContain("slim Minecraft asset ZIP");
+  expect(help.stdout).toContain("usage: timeline_fmt.py");
 });
 
 test("direct help also locates repo tools from a standalone film outside the monorepo", () => {
@@ -30,7 +30,7 @@ test("direct help also locates repo tools from a standalone film outside the mon
   try {
     mkdirSync(join(cwd, "src"));
     writeFileSync(join(cwd, "src/scene.ts"), "");
-    const result = spawnSync("bun", [HELP, "mc:slim-jar"], {
+    const result = spawnSync("bun", [HELP, "timeline:fmt-py"], {
       cwd,
       encoding: "utf8",
       timeout: 10000,
@@ -40,7 +40,7 @@ test("direct help also locates repo tools from a standalone film outside the mon
     expect(command).toBeTruthy();
     const help = spawnSync("bun", ["exec", command], { cwd, encoding: "utf8", timeout: 10000 });
     expect(help.status, help.stderr).toBe(0);
-    expect(help.stdout).toContain("slim Minecraft asset ZIP");
+    expect(help.stdout).toContain("usage: timeline_fmt.py");
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
@@ -59,7 +59,7 @@ test("package help runs in its stated directory in the caller's native shell", (
       cwd: join(
         import.meta.dir,
         "../../..",
-        cwd === "root" ? "" : cwd === "film" ? "templates/film" : cwd,
+        cwd === "root" ? "" : cwd === "film" ? "templates/real-film" : cwd,
       ),
       encoding: "utf8",
       timeout: 10000,
@@ -83,7 +83,7 @@ test("help exposes the shared catalog without executing commands, including dire
   });
   expect(one.status, one.stderr).toBe(0);
   const review = JSON.parse(one.stdout).data.commands[0].subcommands.find((s) => s.id === "review");
-  expect(review.flags.some((f) => f.flag === "--missing")).toBe(true);
+  expect(review.flags.some((f) => f.flag === "--fix")).toBe(true);
   const direct = spawnSync("bun", [HELP, "tools:rig-canine"], { encoding: "utf8", timeout: 10000 });
   expect(direct.status, direct.stderr).toBe(0);
   expect(direct.stdout).toContain("dist/bin/mc.exe tools:rig-canine");
@@ -251,8 +251,8 @@ test("cli-catalog builds commands for claiming, releasing, and listing active no
   expect(assembleGap.argvTokens).toEqual(["--gap", "0.05"]);
 });
 
-test("film help lists ../../CAPABILITIES.md in Where things are for both real-film and legacy templates", () => {
-  for (const template of ["templates/real-film", "templates/film"]) {
+test("film help lists ../../CAPABILITIES.md in Where things are", () => {
+  for (const template of ["templates/real-film"]) {
     const cwd = join(import.meta.dir, "../../..", template);
     const result = spawnSync("bun", [HELP], { cwd, encoding: "utf8", timeout: 10000 });
     expect(result.status, result.stderr).toBe(0);

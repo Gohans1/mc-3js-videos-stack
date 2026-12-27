@@ -2,18 +2,9 @@
   "name": "clip-catalog",
   "version": "0.1.0",
   "private": true,
-  "description": "The motion clip catalogue (Mixamo, UAL) measured on Steve, eye-reviewed, searched with filters or ranked by Jev; `bun run clips` works on it, data in vault/motion/catalog. The measuring pages render through a film.",
+  "description": "The motion clip catalogue (Mixamo, UAL) measured once, eye-reviewed, searched with filters or ranked by Jev; `bun run clips` works on it, data in vault/motion/catalog.",
   "type": "module",
   "exports": {
-    "./jev": "./jev.ts",
-    "./catalog": "./catalog.ts"
-  },
-  "dependencies": {
-    "fflate": "catalog:",
-    "live-studio": "workspace:*",
-    "mc-actor": "workspace:*"
-  },
-  "peerDependencies": {
-    "three": "catalog:"
+    "./jev": "./jev.ts"
   }
 }

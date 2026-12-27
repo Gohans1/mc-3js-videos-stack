@@ -34,7 +34,7 @@ class TestMixEndToEnd(unittest.TestCase):
             tl.mkdir(parents=True)
             (root / "package.json").write_text(json.dumps({
                 "name": "spatial-fixture",
-                "live-studio": {"duration": 5.0, "soundVault": False, "chrome": "no-chrome.exe", "keyFiles": {"src/timeline/objects.json": "placed"}},
+                "live-studio": {"duration": 5.0, "soundVault": False, "chrome": "no-chrome.exe"},
             }), encoding="utf8")
             (root / "src/edit.json").write_text('{"end":5}', encoding="utf8")
             (tl / "cam.json").write_text(json.dumps([
@@ -42,9 +42,6 @@ class TestMixEndToEnd(unittest.TestCase):
                 {"t": 5.0, "p": [0, 1.6, 5], "l": [0, 1.6, 0], "wave": 0},
             ]), encoding="utf8")
             (tl / "timing.json").write_text('{"speeds":[{"from":0,"to":2,"rate":2}],"freezes":[{"at":1,"duration":1,"frame":0.5}]}', encoding="utf8")
-            (tl / "objects.json").write_text(json.dumps({
-                "mob": {"keys": [{"t": 0, "at": [-8, 1.6, 5], "ease": "linear"}, {"t": 1, "at": [-8, 1.6, 5], "ease": "linear"}, {"t": 2, "at": [8, 1.6, 5]}]},
-            }), encoding="utf8")
             tone = 0.5 * np.sin(2.0 * np.pi * 520.0 * np.arange(int(2.2 * sr)) / sr)
             self._write_wav(str(root / "sound/sfx/tone.wav"), np.column_stack((tone, tone)), sr)
             ir_t = np.arange(int(0.5 * sr)) / sr
@@ -52,7 +49,7 @@ class TestMixEndToEnd(unittest.TestCase):
             self._write_wav(str(root / "assets/ir/custom.wav"), custom_ir, sr)
             (tl / "audio.json").write_text(json.dumps({
                 "beds": [],
-                "sfx": [{"at": 0.1, "name": "tone", "gain": -6, "reverb": {"space": "assets/ir/custom.wav", "wet": 0.3}, "spatial": {"target": "mob", "refDistance": 2, "maxDistance": 40}}],
+                "sfx": [{"at": 0.1, "name": "tone", "gain": -6, "reverb": {"space": "assets/ir/custom.wav", "wet": 0.3}, "spatial": {"at": [-8, 1.6, 5], "refDistance": 2, "maxDistance": 40}}],
             }), encoding="utf8")
             res = subprocess.run([SOUND, "mix", "--raw", "sound/out.wav"], cwd=root, capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, res.stderr)
@@ -60,7 +57,7 @@ class TestMixEndToEnd(unittest.TestCase):
             self.assertEqual(out_sr, 48000)
             rms = lambda a, b, ch: float(np.sqrt(np.mean(out[int(a * sr) : int(b * sr), ch] ** 2)))
             self.assertGreater(rms(0.55, 1.35, 0), rms(0.55, 1.35, 1) * 1.5)
-            self.assertGreater(rms(1.85, 2.20, 1), rms(1.85, 2.20, 0) * 1.5)
+            self.assertGreater(rms(1.85, 2.20, 0), rms(1.85, 2.20, 1) * 1.5)
 
             (tl / "audio.json").write_text(json.dumps({"beds": [], "sfx": [{"at": 0.2, "name": "tone", "reverb": {"space": "../outside.wav"}}]}))
             self.assertNotEqual(subprocess.run([SOUND, "mix"], cwd=root, capture_output=True).returncode, 0)

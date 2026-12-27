@@ -57,7 +57,7 @@ Python uses its existing parser for the same guarantees. Test root and film invo
 | skill-data/core                         | Only affected workflow/reference sections; route any new reference from SKILL.md                  |
 | .claude/skills/mc-films/SKILL.md        | Discovery stub pointing to skills get core                                                        |
 
-Keep AI-facing CLI guidance in concise English and match each file's structure. Compatibility wrappers such as openfilm, pick.py and the catalog shell scripts forward to canonical implementations; prefer find for 2D/3D discovery and asset (pick/unpick/use/edit) for pack cherry-picking, 3D prop copy and timeline placement.
+Keep AI-facing CLI guidance in concise English and match each file's structure. Compatibility wrappers such as openfilm forward to canonical implementations; prefer find for 2D/3D discovery and asset (use/edit) for 3D prop copy and timeline placement.
 
 ## Verify
 
@@ -83,10 +83,8 @@ PreToolUse blocks guided film commands (`find`, `gap`, `at`, `check`, `render`, 
 
 ## Preserve Studio edits
 
-In a film with the face key file, use `bun run collab read face` before writing edits.
-
 Studio protects human-edited fields against unacknowledged direct file writes; arrays without stable IDs are protected as a whole, and withheld input is retained in .studio/collaboration/notices.jsonl.
 A Studio audio draft or audio save is scoped to the audio file. Continue writing camera, shots, and other picture files as needed. Read and merge `sound` when your task changes audio.
-Use bun run collab read cam (or a package.json keyFiles edit name such as cast, placed, or steve; add --film films/<name> outside a film folder, --full to include raw incoming notice snapshots, --offline to bypass running Studio via file locks, or bun run --silent collab read cam when piping JSON stdout), then bun run collab write cam <file|-> [--quiet] [--dry-run] [--diff] with base and data, or the read output itself with its data edited (pass - to read JSON from stdin), for intentional changes.
+Use bun run collab read cam (or a package.json keyFiles edit name such as cast; add --film films/<name> outside a film folder, --full to include raw incoming notice snapshots, --offline to bypass running Studio via file locks, or bun run --silent collab read cam when piping JSON stdout), then bun run collab write cam <file|-> [--quiet] [--dry-run] [--diff] with base and data, or the read output itself with its data edited (pass - to read JSON from stdin), for intentional changes.
 For atomic multi-file updates (such as shifting a cut across cam and shots together), pass {"writes":{"cam":{"base":"...","data":...},"shots":{"base":"...","data":...}}} to bun run collab write-many <file|-> [--quiet] [--dry-run] [--diff] (uses /api/together when Studio is live or transactional locked writes offline). Use bun run collab status for bridge health and humanDraftActive flags, and bun run collab events [list|clear] [--since N] for the deduplicated event journal.
 For ergonomic timeline operations, use bun run film <domain> <action> across `cam`, `shots`, `timing`, `edit` (`copy`/`paste`/`pasteInsert`/`find`/`removeAttributes`/`rippleDeleteHead`/`removeUnused`/`label`), `clip`, `timeline`, `trim`, `sequence`, `audio`, `voice`, `script`, `text` (`charStyle`/`preset.*`/`audit`/`upgradeToOverlay`), `lights`, `adjust` (`match`/`exportCube`/`lut.*`), `openfilm`, `keys`, `markers`, `presets`, `project`, `metadata`, `colors`, `perf`, `jobs`, and `export` (or `bun run film exec <id>` / `bun run film run <script.jsonl|-> --atomic --dry-run --diff --expected-revision <sha256> --no-wait`) with deterministic exit codes (0 ok, 1 op/data/offline/CAS error, 2 usage), `bun run film inspect revision` for CAS digests, `bun run film recover [list|snapshot|restore <id>|undo|prune]` for `.studio/recovery/` snapshots (auto-captured before writes), and `bun run film scopes [read|consistency] <image|video> --json` (works standalone outside a film dir).

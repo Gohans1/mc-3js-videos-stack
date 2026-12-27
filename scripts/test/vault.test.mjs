@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
@@ -7,21 +7,16 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
-  rmdirSync,
-  symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { zipSync, unzipSync } from "fflate";
-import { slimJar } from "../mc/slim_jar.mjs";
 import { parseDotEnv } from "../vault.mjs";
 import { openSound } from "../../packages/live-studio/src/sound.mjs";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../..");
-const SCRIPTS = join(REPO_ROOT, "scripts");
 
 const mkTemp = (t, prefix) => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -29,97 +24,20 @@ const mkTemp = (t, prefix) => {
   return dir;
 };
 
-const linkFixture = (t) => {
-  const root = mkTemp(t, "vault-link-");
+const fetchFixture = (t) => {
+  const root = mkTemp(t, "vault-fetch-");
   mkdirSync(join(root, "scripts"), { recursive: true });
-  mkdirSync(join(root, "vault/jar"), { recursive: true });
-  mkdirSync(join(root, "films/demo"), { recursive: true });
-  symlinkSync(join(REPO_ROOT, "packages"), join(root, "packages"), "junction");
-  t.after(() => {
-    try {
-      rmdirSync(join(root, "packages"));
-    } catch {}
-  });
-  for (const f of ["link.ts", "vault.mjs"]) {
-    if (existsSync(join(SCRIPTS, f))) copyFileSync(join(SCRIPTS, f), join(root, "scripts", f));
-  }
+  mkdirSync(join(root, "vault"), { recursive: true });
   writeFileSync(
     join(root, "vault.json"),
-    JSON.stringify({ root: "vault", film_links: { mc: "jar" }, requiredDirectories: [], requiredFiles: [] }),
+    JSON.stringify({ root: "vault", requiredDirectories: [], requiredFiles: [] }),
   );
   writeFileSync(join(root, "package.json"), JSON.stringify({ name: "root", private: true }));
-  writeFileSync(join(root, "films/demo/package.json"), JSON.stringify({ name: "demo" }));
-  writeFileSync(join(root, "vault/jar/model.txt"), "local");
-  writeFileSync(
-    join(root, "scripts/vault-assets.json"),
-    JSON.stringify({ links: [{ from: "jar", to: "assets/public/mc" }] }),
-  );
-  const run = (args = []) =>
-    spawnSync(process.execPath, [join(root, "scripts/link.ts"), ...args], {
-      cwd: root,
-      env: { ...process.env, MC_VAULT_ROOT: join(root, "vault") },
-      encoding: "utf8",
-    });
-  return { root, run };
+  return { root };
 };
 
-test("link copies assets, refreshes untouched copies, guards modified files & junctions, and stops on directory collision", (t) => {
-  const { root, run } = linkFixture(t);
-  const dest = join(root, "films/demo/assets/public/mc/model.txt");
-
-  assert.equal(run().status, 0);
-  assert.equal(readFileSync(dest, "utf8"), "local");
-
-  writeFileSync(dest, "custom");
-  assert.notEqual(run().status, 0);
-  assert.equal(readFileSync(dest, "utf8"), "custom");
-
-  const fresh = linkFixture(t);
-  const freshSrc = join(fresh.root, "vault/jar/model.txt");
-  const freshDest = join(fresh.root, "films/demo/assets/public/mc/model.txt");
-  assert.equal(fresh.run().status, 0);
-  rmSync(freshSrc);
-  assert.equal(fresh.run().status, 0);
-  writeFileSync(freshSrc, "returned");
-  assert.equal(fresh.run().status, 0);
-  assert.equal(readFileSync(freshDest, "utf8"), "returned");
-
-  const repair = linkFixture(t);
-  mkdirSync(join(repair.root, "old-jar"));
-  writeFileSync(join(repair.root, "old-jar/model.txt"), "old");
-  mkdirSync(join(repair.root, "films/demo/assets/public"), { recursive: true });
-  symlinkSync(join(repair.root, "old-jar"), join(repair.root, "films/demo/assets/public/mc"), "junction");
-  assert.equal(repair.run().status, 0);
-  assert.equal(readFileSync(join(repair.root, "films/demo/assets/public/mc/model.txt"), "utf8"), "local");
-  assert.equal(readFileSync(join(repair.root, "old-jar/model.txt"), "utf8"), "old");
-
-  const col = linkFixture(t);
-  mkdirSync(join(col.root, "films/demo/assets/public/mc"), { recursive: true });
-  writeFileSync(join(col.root, "films/demo/assets/public/mc/keep.txt"), "user asset");
-  assert.notEqual(col.run().status, 0);
-  assert.equal(readFileSync(join(col.root, "films/demo/assets/public/mc/keep.txt"), "utf8"), "user asset");
-});
-
-test("link leaves real-film films without Minecraft vault copies", (t) => {
-  const { root, run } = linkFixture(t);
-  mkdirSync(join(root, "films/photoreal"), { recursive: true });
-  writeFileSync(
-    join(root, "films/photoreal/package.json"),
-    JSON.stringify({ name: "photoreal", "live-studio": { template: "real-film" } }),
-  );
-
-  const all = run();
-  assert.equal(all.status, 0, all.stderr);
-  assert.equal(readFileSync(join(root, "films/demo/assets/public/mc/model.txt"), "utf8"), "local");
-  assert.equal(existsSync(join(root, "films/photoreal/assets/public/mc")), false);
-
-  const named = run(["photoreal"]);
-  assert.equal(named.status, 0, named.stderr);
-  assert.equal(existsSync(join(root, "films/photoreal/assets/public/mc")), false);
-});
-
 test("fetch:sfx fails cleanly on 404 and overwrites invalid HTML responses with valid WAV", async (t) => {
-  const f = linkFixture(t);
+  const f = fetchFixture(t);
   let mode = "404";
   const wav = Buffer.alloc(48);
   wav.write("RIFF", 0);
@@ -183,27 +101,6 @@ test("fetch:sfx fails cleanly on 404 and overwrites invalid HTML responses with 
   const ok = await runFetch();
   assert.equal(ok.status, 0, ok.output);
   assert.deepEqual(readFileSync(outWav), wav);
-});
-
-test("slimJar strips .class/META-INF, writes stored zip + .br, and detects corrupt jars", (t) => {
-  const dir = mkTemp(t, "vault-slim-");
-  const jarPath = join(dir, "client.jar");
-  writeFileSync(
-    jarPath,
-    zipSync({
-      "net/minecraft/Foo.class": new Uint8Array([1, 2, 3]),
-      "META-INF/MANIFEST.MF": Buffer.from("Manifest-Version: 1.0\n"),
-      "assets/minecraft/textures/block/dirt.png": Buffer.from("png"),
-    }),
-  );
-  slimJar({ mcDir: dir, force: true });
-  assert.equal(existsSync(join(dir, "client_assets.zip")), true);
-  assert.equal(existsSync(join(dir, "client_assets.zip.br")), true);
-  const files = Object.keys(unzipSync(readFileSync(join(dir, "client_assets.zip"))));
-  assert.deepEqual(files, ["assets/minecraft/textures/block/dirt.png"]);
-
-  writeFileSync(jarPath, Buffer.from("not-a-zip"));
-  assert.throws(() => slimJar({ mcDir: dir, force: true }));
 });
 
 test("openSound resolves vault SOURCES metadata and parseDotEnv preserves pre-set overrides & quotes", (t) => {

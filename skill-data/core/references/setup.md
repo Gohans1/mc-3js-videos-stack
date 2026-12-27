@@ -1,6 +1,6 @@
 # New machine setup (AI-first playbook)
 
-New films default to photoreal (`templates/real-film`, no Minecraft vault required). Always inspect the machine first, run everything auto-installable, then batch every remaining human action into one numbered list and re-verify.
+Always inspect the machine first, run everything auto-installable, then batch every remaining human action into one numbered list and re-verify.
 
 ## Step 1: Check machine state first
 
@@ -22,11 +22,11 @@ Read `ok`, `summary.blocking`, `autoFixCommands`, `humanActions`, and `sections.
    bun run pack:vault --part real          # writes <externalRoot>/real + vault/tools/mpfb
    ```
    Also copy `.env.local` (and `~/.secrets/*.env`, `~/.config/gmn/config.json` if used).
-2. On the new PC, `vault.mjs` automatically falls back `EXTERNAL` to `vault/external` on single-drive PCs when `E:` does not exist (or set `MC_VAULT_EXTERNAL` in `.env.local` for a custom drive/folder). Restore the `--part real` zip and run photoreal setup (or restore legacy MC zips via `bun run setup --vault-zip <core.zip> --vault-zip <heavy.zip> --real-zip <real.zip>`):
+2. On the new PC, `vault.mjs` automatically falls back `EXTERNAL` to `vault/external` on single-drive PCs when `E:` does not exist (or set `MC_VAULT_EXTERNAL` in `.env.local` for a custom drive/folder). Restore the `--part real` zip and run photoreal setup (add `--vault-zip <core.zip> --vault-zip <heavy.zip>` for sounds and motion):
    ```bash
    bun run setup --real-zip <real.zip>
    ```
-   `setup` restores `--real-zip`, auto-installs `scripts/requirements.txt` via `uv pip install --system -r scripts/requirements.txt` when `uv` + `python` exist, and runs `setup:chrome` (Chrome for Testing Stable `chrome-headless-shell`), `setup:optics`, `setup:real --only mpfb,files,shelf`, and `setup:check`. If `uv` or `python` were installed later, run explicitly:
+   `setup` restores `--real-zip`, auto-installs `scripts/requirements.txt` via `uv pip install --system -r scripts/requirements.txt` when `uv` + `python` exist, and runs `setup:chrome` (Chrome for Testing Stable `chrome-headless-shell`), `setup:optics`, `setup:real --only mpfb,files,shelf`, `setup:vault` (sound vaults, Minecraft sounds included), and `setup:check`. If `uv` or `python` were installed later, run explicitly:
    ```bash
    uv pip install --system -r scripts/requirements.txt
    ```
@@ -44,7 +44,7 @@ Read `ok`, `summary.blocking`, `autoFixCommands`, `humanActions`, and `sections.
    bun run setup
    bun run setup:check --json
    ```
-   `setup` runs `bun install`, attempts `uv pip install --system -r scripts/requirements.txt` when `uv` + `python` exist, and runs `setup:chrome` (Chrome for Testing Stable `chrome-headless-shell`), `setup:optics` (MIT/CC0 `gobos`, `ies`, `luts/spectral-film`, `optics`, `glsl-studies`), `setup:real --only mpfb,files,shelf` (MPFB 2.0.18 + 35 packs, Unity VFX/Solar System/Three.js `files`, and the Poly Haven / ambientCG / Sketchfab `shelf`), and `setup:check`.
+   `setup` runs `bun install`, attempts `uv pip install --system -r scripts/requirements.txt` when `uv` + `python` exist, and runs `setup:chrome` (Chrome for Testing Stable `chrome-headless-shell`), `setup:optics` (MIT/CC0 `gobos`, `ies`, `luts/spectral-film`, `optics`, `glsl-studies`), `setup:real --only mpfb,files,shelf` (MPFB 2.0.18 + 35 packs, Unity VFX/Solar System/Three.js `files`, and the Poly Haven / ambientCG / Sketchfab `shelf`), `setup:vault` (Mixkit, the sound vault, the Minecraft sounds), and `setup:check`.
 
 ## Step 3: Complete 3rd-party matrix
 
@@ -69,7 +69,6 @@ Read `ok`, `summary.blocking`, `autoFixCommands`, `humanActions`, and `sections.
 | Baku (`ba` CLI, optional headless Blender 5.3)                                          | Automated (`bun run setup:baku`)                    | `bun run setup:baku` (also auto-run best-effort by `bun run setup`): installs signed `ba`, writes 17-key config, sets `BAKU_RUNTIME_DIR=C:\baku` on Windows, syncs `.claude/skills/baku` -> `~/.claude/skills/baku` + `~/.gemini/config/skills/baku`                     | Verify with `bun run baku doctor` (17-key RTX 2060 6GB safe config; stock Blender 4.2+ stays required for `real-cast`; always run `bun run baku shutdown` before `bun run render` to avoid `gohans-gpu-render.lock` / `ba gpu` contention) |
 | Rhubarb Lip Sync (`voice:lips`)                                                         | Manual zip extract                                  | `https://github.com/DanielSWolf/rhubarb-lip-sync/releases` -> `vault/tools/Rhubarb-Lip-Sync-<ver>-Windows/` (or `RHUBARB`)                                                                                                            | Needed only for character lip sync                                                                                                                                                                     |
 | Cohere Transcribe 2 Nano ASR (`voice:align`)                                            | Manual venv + 0.9 GB HF model                       | `uv venv --python 3.11 vault/tools/asr-venv` (or `<THREEJS_LAB>/py/asr-venv` / `ASR_PYTHON`), `torch==2.8.0` + `torchaudio==2.8.0` + `accelerate` + `transformers[audio]==5.27.0`                                                     | `HF_HUB_DISABLE_XET=1` if Xet download fails                                                                                                                                                           |
-| 15 unscripted legacy MC packs & `vault/references/`                                     | Copy / `--vault-zip`                                | `bun run pack:vault` (`core` + `heavy`) from existing machine                                                                                                                                                                         | Only needed for legacy `templates/film` Minecraft work                                                                                                                                                 |
 
 ## Step 4: Rule for the fresh-machine AI
 

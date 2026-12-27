@@ -33,13 +33,13 @@ const GROUPS = [
       history:
         "named versions and autosaves for one film; restore with a recovery version kept first (--help)",
       check:
-        "validate film data offline after editing timelines, src/edit.json or pack/picks.json; inspect motion with render stills --check pops",
+        "validate film data offline after editing timelines, src/edit.json; inspect motion with render stills --check pops",
       at: "what the film has at one heard second, each with its file and row: shot, camera (optics), word, sounds, text, moving keys, notes",
       find: "native/imported assets and code helpers; --kind prop searches 3D; --kit searches Core Sound Kit",
       "assets:semantic":
         "incremental multimodal search: plan, build/resume, query, remove/redo or backup; API only with --yes (--help)",
       asset:
-        "pick/unpick pack blocks & items, preview 3D models beside Steve, place/edit 2D lanes & placed objects, or copy Global props to src/props/",
+        "place/edit 2D lanes, or copy Global props to src/props/",
       "real-asset":
         "photoreal assets: search/info/get (--kind aliases --type) Poly Haven models, HDRIs, textures, ambientCG materials/decals (pack-surface normalizes ambientCG maps), CC Sketchfab GLBs, free Fab Megascans (fab:<uid>) and Mixamo motions (mixamo:<id>, --in-place; logged-in Chrome on CDP 9334 via login fab|mixamo) into assets/public with SOURCES.json; compress <in.glb> shrinks textures+meshopt/ktx2; stock fills the shared shelf on the externalRoot drive (E:/mc_vault/real, or vault/external when E: is absent), shelf searches it offline (HDRIs with their sun, Mixamo clips with their measured length, direction, pace, loop, posture and turn; facts measures new ones), get copies from it (HDRIs 4k, --slim lightens a heavy model); --look on search or shelf lays the pictures on numbered contact sheets, motions as 4-pose stick figures; parts <file.glb|.gltf|.fbx> lists a local model's part names as three.js gives them, sizes in metres, materials, bones and clips; sun <file.hdr|id> gives an HDRI's sun as the lights.json key (azimuth, elevation, intensity, colour); credits prints attributions",
       "real-cast":
@@ -127,9 +127,9 @@ const GROUPS = [
       "new-film":
         "create a photoreal starter: bun run new-film <name> [port] [--ratio 16:9|9:16] [--world <place>]",
       setup:
-        "a new machine in one go: --profile real-film runs bun install, optional --real-zip restore, uv pip install, setup:chrome, setup:optics, setup:real, optional setup:baku, and setup:check; default/minecraft runs bun install, setup:vault, and link (--vault-zip <core.zip> --vault-zip <heavy.zip>)",
+        "a new machine in one go: bun install, optional --real-zip restore, uv pip install, setup:chrome, setup:optics, setup:real, optional setup:baku, setup:vault, and setup:check; --vault-zip / --sound-zip restore packed archives in setup:vault",
       "setup:check":
-        "verify machine binaries, Python packages, Chrome, vault directories, and API keys (--profile real-film|minecraft|full, --json)",
+        "verify machine binaries, Python packages, Chrome, vault directories, and API keys (--json)",
       "setup:chrome":
         "install or verify Chrome for Testing Stable chrome-headless-shell under vault/tools/chrome-headless-shell/ (--check, --force, --json)",
       "setup:optics":
@@ -155,7 +155,6 @@ const GROUPS = [
         "import all OpenFilm audio as native WAVs and keep editable visual source; resumable, --verify checks coverage",
       openfilm:
         "compatibility alias for asset with the OpenFilm source selected; use asset for the shared workflow",
-      link: "reconnect the prepared vault and rebuild picks for every film (or those named); no install or download",
     },
   ],
   [
@@ -355,7 +354,7 @@ if (rest.length)
   out.push("\nOther", ...rest.map((k) => `  ${k.padEnd(18)}${scripts[k]}`));
 out.push(
   "\nDirect maintenance scripts",
-  "  mocap catalogue, sweep, review/eval; asset pick/unpick; timeline formatting",
+  "  mocap catalogue, sweep, review/eval; timeline formatting",
   "  bun run help direct — paths, working directory and workflow: bun run skills get core --ref film",
   "  bun run help --json — all command IDs; bun run help <id> --json — arguments, flags, cost and effects",
 );
@@ -374,34 +373,24 @@ if (film) {
     timingTimeline: "speed ramps, freezes, velocity",
     markersTimeline: "point and range markers",
   };
-  const photoreal = conf.template === "real-film";
   const files = [
     [
       "../../CAPABILITIES.md",
-      "full atlas of package exports (film-stage, film-kit, film-physics, film-props, real-actor, mc-actor, mc-assets, live-studio), shaders, physics and skills (one shared file at the repo root)",
+      "full atlas of package exports (film-stage, film-kit, film-physics, film-props, real-actor, live-studio), shaders, physics and skills (one shared file at the repo root)",
     ],
-    ...(photoreal
-      ? [
-          ["src/scene.ts", "the film's code: buildScene, draw(t)"],
-          [
-            "src/world.ts",
-            "the set, returning objects (the studio's labels and camera anchors): film-stage/assets (loadModel, standModel to real height on y=0, scatterModel for instanced ground cover, loadSky with sun: key so the lights.json key is the only sun, loadSurface, metreBox, metreUv), film-stage/set-kit, film-props/* (electronics, office, home, cloth, street, documents, hardware, swarm, food, urban, outdoor-kit, construction, farm, materials, shared, sets/*) and a person on timed cues (real-actor/perform: castPerson, motionLibrary, perform, hold; real-actor/face: setFace, mouthFromCues for ARKit and viseme faces)",
-          ],
-          [
-            "src/lookdev.ts",
-            "1-import lookdev hub (renderer, sun rig, Frame-1 NanScrub/ContactShadow/PhysicalHalation/AgX-CDL/CAS/OpticalFinish post pipeline, indoor box-projected GI, and SOTA film-stage/* builders); lights.json world.environmentIntensity is the HDRI light strength",
-          ],
-          [
-            "assets/public/",
-            "downloaded models, HDRIs and textures, each folder with its SOURCES.json license ledger (bun run real-asset); a new film's cast/ holds only the template lead Male_Adult_08 (Rocketbox, MIT), bun run real-cast adds people (rocketbox:<Name>, or CC0 MakeHuman recipes), motion/ual1 46 CC0 clips",
-          ],
-        ]
-      : [
-          [
-            "src/scene.ts",
-            "the film's code: buildScene, draw(t); vanilla look: bun run skills get core --ref film",
-          ],
-        ]),
+      ["src/scene.ts", "the film's code: buildScene, draw(t)"],
+      [
+        "src/world.ts",
+        "the set, returning objects (the studio's labels and camera anchors): film-stage/assets (loadModel, standModel to real height on y=0, scatterModel for instanced ground cover, loadSky with sun: key so the lights.json key is the only sun, loadSurface, metreBox, metreUv), film-stage/set-kit, film-props/* (electronics, office, home, cloth, street, documents, hardware, swarm, food, urban, outdoor-kit, construction, farm, materials, shared, sets/*) and a person on timed cues (real-actor/perform: castPerson, motionLibrary, perform, hold; real-actor/face: setFace, mouthFromCues for ARKit and viseme faces)",
+      ],
+      [
+        "src/lookdev.ts",
+        "1-import lookdev hub (renderer, sun rig, Frame-1 NanScrub/ContactShadow/PhysicalHalation/AgX-CDL/CAS/OpticalFinish post pipeline, indoor box-projected GI, and SOTA film-stage/* builders); lights.json world.environmentIntensity is the HDRI light strength",
+      ],
+      [
+        "assets/public/",
+        "downloaded models, HDRIs and textures, each folder with its SOURCES.json license ledger (bun run real-asset); a new film's cast/ holds only the template lead Male_Adult_08 (Rocketbox, MIT), bun run real-cast adds people (rocketbox:<Name>, or CC0 MakeHuman recipes), motion/ual1 46 CC0 clips",
+      ],
     [
       "src/edit.json",
       "narration takes and script, voice warp, beats, the film's own settings",
@@ -415,17 +404,8 @@ if (film) {
     ],
     ...Object.entries(conf.keyFiles ?? {}).map(([f, name]) => [
       f,
-      `${name}: keyed rows (moves, poses, placed objects, values over time)`,
+      `${name}: keyed rows (moves, poses, values over time)`,
     ]),
-    ...(photoreal
-      ? []
-      : [
-          [
-            "pack/picks.json",
-            "cherry-picked mod/RP blocks & items for assets/public/picked.zip",
-          ],
-          ["src/props/", "custom TypeScript/GLB props for this film"],
-        ]),
     ["renders/", "what render, sheet, framecheck write"],
     ["notes/", "the creator's notes (read them with bun run notes)"],
     [

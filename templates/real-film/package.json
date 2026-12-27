@@ -51,7 +51,6 @@
     "mix": "../../dist/bin/mc.exe mix",
     "listen": "../../dist/bin/mc.exe listen",
     "new-film": "bun node_modules/live-studio/wrong-place.mjs new-film",
-    "link": "bun node_modules/live-studio/wrong-place.mjs link",
     "setup:vault": "bun node_modules/live-studio/wrong-place.mjs setup:vault",
     "setup:check": "bun node_modules/live-studio/wrong-place.mjs setup:check",
     "setup:chrome": "bun node_modules/live-studio/wrong-place.mjs setup:chrome",

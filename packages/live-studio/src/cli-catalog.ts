@@ -286,7 +286,7 @@ export const CLI_CATEGORIES: readonly CliCategory[] = [
     id: "setup",
     label: "Setup and assets",
     description:
-      "Bootstrap vaults, download external sound packs, scaffold new films, and link assets.",
+      "Bootstrap vaults, download external sound packs, and scaffold new films.",
   },
   {
     id: "dev",
@@ -298,7 +298,7 @@ export const CLI_CATEGORIES: readonly CliCategory[] = [
     id: "pipeline",
     label: "Asset utilities",
     description:
-      "Standalone asset picking, JAR slimming, mocap catalog search/review, and studio init scripts.",
+      "Global props, mocap catalog search and studio init scripts.",
   },
 ];
 
@@ -428,7 +428,7 @@ const semanticObjectKindFlag: CliFlagDef = {
   flag: "--kind",
   label: "3D asset kind",
   type: "enum",
-  options: ["object", "block", "item", "mob", "prop"],
+  options: ["prop"],
 };
 const assetSelectionFlags: readonly CliFlagDef[] = [
   assetManifestFlag,
@@ -1236,7 +1236,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         ...bareListCopy("kinds & groups"),
         choiceSource: "findKinds",
         tier: "common",
-        hint: "Examples include sound, sfx/clicks, mocap, object (3D), transition, text, and filter. Omit value to list groups.",
+        hint: "Examples include sound, sfx/clicks, mocap, beat, prop (3D), transition, text, and filter. Omit value to list groups.",
       },
       {
         key: "--source",
@@ -1405,68 +1405,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         optionalValue: true,
         ...bareListCopy("license values"),
         tier: "advanced",
-      },
-      {
-        key: "--variants",
-        flag: "--variants",
-        label: "Expand Variants",
-        type: "boolean",
-        visibleWhen: {
-          field: "--kind",
-          unsetOrStartsWith: [
-            "block",
-            "blocks",
-            "item",
-            "items",
-            "mob",
-            "mobs",
-            "prop",
-            "props",
-            "custom",
-            "object",
-            "objects",
-            "3d",
-            "entity",
-            "entities",
-            "creature",
-            "creatures",
-            "model",
-            "models",
-          ],
-        },
-        tier: "advanced",
-        hint: "With 3D object kinds: unfold grouped wood/color/tier variants onto separate lines",
-      },
-      {
-        key: "--broken",
-        flag: "--broken",
-        label: "Include Broken",
-        type: "boolean",
-        visibleWhen: {
-          field: "--kind",
-          unsetOrStartsWith: [
-            "block",
-            "blocks",
-            "item",
-            "items",
-            "mob",
-            "mobs",
-            "prop",
-            "props",
-            "custom",
-            "object",
-            "objects",
-            "3d",
-            "entity",
-            "entities",
-            "creature",
-            "creatures",
-            "model",
-            "models",
-          ],
-        },
-        tier: "advanced",
-        hint: "With 3D object kinds: include non-renderable models (.geo.json, .obj, custom loaders, missing parent/texture)",
       },
       {
         key: "--fav",
@@ -2539,7 +2477,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             label: "Your Question",
             type: "string",
             required: true,
-            placeholder: "Should Steve stay sitting?",
+            placeholder: "Should Alex stay sitting?",
           },
         ],
         flags: [
@@ -5203,6 +5141,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       },
     ],
   },
+
   {
     id: "sound:mc-peaks",
     label: "sound:mc-peaks",
@@ -5230,7 +5169,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       outputsHint: "Writes <vaultDir>/PEAKS.json and .peaks-cache.json",
     },
   },
-
   {
     id: "reference",
     label: "reference",
@@ -7118,7 +7056,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "setup",
     category: "setup",
     summary:
-      "Machine bootstrap: installs deps, chrome-headless-shell, optics, the real-film shelf and the sound vault, and verifies with setup:check.",
+      "Machine bootstrap: installs deps, chrome-headless-shell, optics, the real-film shelf and the sound vaults (or restores the vault archives given), and verifies with setup:check.",
     runner: "bun-script",
     target: "setup",
     cwdModes: ["root"],
@@ -8498,7 +8436,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "asset",
     category: "daily",
     summary:
-      "Pick/unpick MC pack assets, preview 3D models beside Steve, place and edit 2D lanes or 3D placed objects, or copy Global props into src/props/.",
+      "Place and edit 2D timeline lanes, or copy Global props into src/props/.",
     runner: "bun-script",
     target: "asset",
     cwdModes: ["root", "film"],
@@ -8529,7 +8467,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         id: "timeline",
         label: "timeline",
-        summary: "Read one placed, picks, or 2D lane in heard/output seconds",
+        summary: "Read one 2D lane in heard/output seconds",
         inheritFlags: true,
         flags: [
           {
@@ -8543,8 +8481,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
               "adjustment",
               "transitions",
               "audio",
-              "placed",
-              "picks",
             ],
           },
           {
@@ -8559,109 +8495,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "validate",
         label: "validate",
         summary:
-          "Validate configured lanes, placed.json, and pack/picks.json schemas",
+          "Validate configured lanes",
         inheritFlags: true,
-      },
-      ...(["pick", "unpick"] as const).map((id) => ({
-        id,
-        label: id,
-        summary: `${id} pack blocks/items into pack/picks.json & picked.zip`,
-        inheritFlags: true,
-        args: [
-          {
-            key: "id",
-            label: "Block/Item ID(s)",
-            type: "string" as const,
-            required: true,
-          },
-        ],
-        flags: [
-          {
-            key: "--kind",
-            flag: "--kind",
-            label: "Asset type",
-            type: "enum" as const,
-            options: ["block", "item"],
-          },
-          {
-            key: "--source",
-            flag: "--source",
-            label: "Source / Pack",
-            type: "string" as const,
-          },
-          {
-            key: "--no-build",
-            flag: "--no-build",
-            label: "Skip zip build",
-            type: "boolean" as const,
-          },
-          {
-            key: "--dry-run",
-            flag: "--dry-run",
-            label: "Dry Run (Preview JSON)",
-            type: "boolean" as const,
-            tier: "common" as const,
-          },
-        ],
-        meta: { effect: "write" as const },
-      })),
-      {
-        id: "preview",
-        label: "preview",
-        summary:
-          "Render a labelled 3D Front + 3/4 sheet of blocks/items beside a 1.875m Steve scale figure",
-        inheritFlags: true,
-        args: [
-          {
-            key: "id",
-            label: "Block/Item ID(s) (optional; defaults to pack/picks.json)",
-            type: "string" as const,
-            multi: true,
-            placeholder: "block:minecraft:oak_stairs item:minecraft:iron_sword",
-          },
-        ],
-        flags: [
-          {
-            key: "--kind",
-            flag: "--kind",
-            label: "Asset type filter / default",
-            type: "enum" as const,
-            options: ["block", "item"],
-          },
-          {
-            key: "--source",
-            flag: "--source",
-            label: "Pack slug or jar (disambiguate unpicked vault assets)",
-            type: "string" as const,
-            placeholder: "modern-furniture",
-          },
-          {
-            key: "--out",
-            flag: "--out",
-            label: "Output filename in renders/",
-            type: "string" as const,
-            placeholder: "asset_preview.jpg",
-          },
-          {
-            key: "--size",
-            flag: "--size",
-            label: "Item scale (default 0.42)",
-            type: "number" as const,
-          },
-          {
-            key: "--limit",
-            flag: "--limit",
-            label: "Max assets per sheet (1-36)",
-            type: "number" as const,
-          },
-          {
-            key: "--no-scale",
-            flag: "--no-scale",
-            label: "Hide 1.875m Steve scale figure",
-            type: "boolean" as const,
-          },
-        ],
-        meta: { effect: "write" as const, speed: "short" as const },
       },
       {
         id: "plan",
@@ -8740,9 +8575,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
               "sticker",
               "template",
               "sound",
-              "block",
-              "item",
-              "mob",
               "prop",
             ],
           },
@@ -8777,12 +8609,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             type: "number",
           },
           {
-            key: "--no-pick",
-            flag: "--no-pick",
-            label: "Skip auto-pick",
-            type: "boolean",
-          },
-          {
             key: "--force",
             flag: "--force",
             label: "Overwrite existing",
@@ -8815,12 +8641,12 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         id: "edit",
         label: "edit",
-        summary: "Edit a saved asset target or placed object keyframe",
+        summary: "Edit a saved asset target",
         inheritFlags: true,
         args: [
           {
             key: "id",
-            label: "Saved target (e.g. placed:NAME)",
+            label: "Saved target (from asset timeline)",
             type: "string" as const,
             required: true,
           },
@@ -8865,12 +8691,12 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         id: "remove",
         label: "remove",
-        summary: "Remove a saved asset or placed object",
+        summary: "Remove a saved asset",
         inheritFlags: true,
         args: [
           {
             key: "id",
-            label: "Saved target (e.g. placed:NAME)",
+            label: "Saved target (from asset timeline)",
             type: "string" as const,
             required: true,
           },
@@ -8945,8 +8771,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
               "adjustment",
               "transitions",
               "audio",
-              "placed",
-              "picks",
             ],
           },
           {
@@ -9314,38 +9138,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       confirm: {
         mode: "always",
         message:
-          "Creates a new film folder in films/, installs it and, for the Minecraft template, links the vault.",
-      },
-    },
-  },
-  {
-    id: "link",
-    label: "link",
-    category: "setup",
-    summary:
-      "Copy vault assets into all films (or selected films) and build pack picks ZIPs.",
-    runner: "bun-script",
-    target: "link",
-    cwdModes: ["root"],
-    args: [
-      {
-        key: "films",
-        label: "Film(s) (Omit = All)",
-        type: "string",
-        multi: true,
-        choiceSource: "films",
-      },
-    ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
-      confirm: {
-        mode: "always",
-        message:
-          "Copies real vault files into target film(s) assets/public and rebuilds picked.zip.",
+          "Creates a new film folder in films/ and installs it.",
       },
     },
   },
@@ -10332,48 +10125,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
   {
-    id: "film-kit:demo",
-    label: "film-kit:demo",
-    category: "dev",
-    summary: "Start film-kit Vite demo server (guarded).",
-    runner: "package-script",
-    target: "demo",
-    packageDir: "packages/film-kit",
-    cwdModes: ["root"],
-    meta: {
-      effect: "daemon",
-      cost: "free",
-      speed: "long",
-      cancellable: false,
-      helpMode: "none",
-      guard: {
-        disabled: true,
-        reason: "Starts a Vite dev server; run in terminal.",
-      },
-    },
-  },
-  {
-    id: "film-kit-demo:demo",
-    label: "film-kit-demo:demo",
-    category: "dev",
-    summary: "Setup & start film-kit-demo Vite server (guarded).",
-    runner: "package-script",
-    target: "demo",
-    packageDir: "packages/film-kit-demo",
-    cwdModes: ["root"],
-    meta: {
-      effect: "daemon",
-      cost: "free",
-      speed: "long",
-      cancellable: false,
-      helpMode: "none",
-      guard: {
-        disabled: true,
-        reason: "Starts a Vite dev server; run in terminal.",
-      },
-    },
-  },
-  {
     id: "film-physics:test",
     label: "film-physics:test",
     category: "dev",
@@ -10425,23 +10176,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
   {
-    id: "mc-actor:test",
-    label: "mc-actor:test",
-    category: "dev",
-    summary: "Run tests inside packages/mc-actor.",
-    runner: "package-script",
-    target: "test",
-    packageDir: "packages/mc-actor",
-    cwdModes: ["root"],
-    meta: {
-      effect: "read",
-      cost: "free",
-      speed: "instant",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
     id: "real-actor:test",
     label: "real-actor:test",
     category: "dev",
@@ -10459,86 +10193,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
 
-  {
-    id: "mc:pick",
-    label: "mc:pick",
-    category: "pipeline",
-    summary:
-      "Build a film's block & item picks zip from pack/picks.json using packages/mc-assets/pick.mjs (prefer bun run asset pick).",
-    runner: "bun-file",
-    target: "packages/mc-assets/pick.mjs",
-    cwdModes: ["film"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "mc:mobs",
-    label: "mc:mobs",
-    category: "pipeline",
-    summary:
-      "Download Minecraft mob models/textures into vault/mcasset/<version> via packages/mc-assets/mobs.ts.",
-    runner: "bun-file",
-    target: "packages/mc-assets/mobs.ts",
-    cwdModes: ["root"],
-    args: [
-      {
-        key: "version",
-        label: "MC Version",
-        type: "string",
-        placeholder: "1.21.11",
-      },
-    ],
-    meta: {
-      effect: "install",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
-      confirm: {
-        mode: "always",
-        message:
-          "Downloads Minecraft entity assets from assets.mcasset.cloud into vault/mcasset/.",
-      },
-    },
-  },
-  {
-    id: "mc:slim-jar",
-    label: "mc:slim-jar",
-    category: "pipeline",
-    summary:
-      "Strip non-client textures/assets from Minecraft jar into slim brotli zip (scripts/mc/slim_jar.mjs).",
-    runner: "bun-file",
-    target: "scripts/mc/slim_jar.mjs",
-    cwdModes: ["film", "root"],
-    flags: [
-      {
-        key: "--mc-dir",
-        flag: "--mc-dir",
-        label: "Minecraft Dir",
-        type: "string",
-        tier: "common",
-      },
-      {
-        key: "--force",
-        flag: "--force",
-        label: "Force Rebuild",
-        type: "boolean",
-        tier: "common",
-      },
-    ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
   {
     id: "clips",
     label: "clips",
@@ -11011,23 +10665,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         message:
           "Modifies target project's package.json and scaffolds starter files (unless --dry is checked).",
       },
-    },
-  },
-  {
-    id: "mc:pick-py",
-    label: "mc:pick-py",
-    category: "pipeline",
-    summary:
-      "Legacy Python resource-pack cherry-picker superseded by mc:pick (packages/mc-assets/pick.py).",
-    runner: "python-file",
-    target: "packages/mc-assets/pick.py",
-    cwdModes: ["film"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
     },
   },
   {

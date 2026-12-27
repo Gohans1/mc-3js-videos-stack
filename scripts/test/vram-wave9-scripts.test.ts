@@ -1,12 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { type ChildProcess, type spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { createHash } from "node:crypto";
 import {
-  chmodSync,
-    mkdirSync,
   mkdtempSync,
-  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -14,7 +10,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { BrowserBlocked, closeActiveBrowsers, openLoggedInTab } from "../real-asset/browser.ts";
-import { copyDirectory } from "../vault.mjs";
 
 
 const temps: string[] = [];
@@ -78,31 +73,6 @@ describe("wave9 scripts hardening", () => {
 
     expect(caught).toBeInstanceOf(BrowserBlocked);
     expect(killed).toEqual([9107]);
-  });
-
-  test("vault.mjs unlinks .part staging files when rename fails", () => {
-    const dir = makeTemp("w9-part-cleanup-");
-    const src = join(dir, "src");
-    const dst = join(dir, "dst");
-    mkdirSync(src, { recursive: true });
-    mkdirSync(dst, { recursive: true });
-    writeFileSync(join(src, "asset.bin"), "payload");
-    const oldHash = createHash("sha256").update("old").digest("hex");
-    writeFileSync(join(dst, ".vault-copy.json"), JSON.stringify({ "asset.bin": oldHash }));
-    const targetFile = join(dst, "asset.bin");
-    writeFileSync(targetFile, "old");
-    chmodSync(targetFile, 0o444);
-
-    let copyFailed = false;
-    try {
-      copyDirectory(dst, src);
-    } catch {
-      copyFailed = true;
-    }
-    chmodSync(targetFile, 0o666);
-    expect(copyFailed).toBe(true);
-    const leftoverVault = readdirSync(dst).filter((f) => f.endsWith(".part"));
-    expect(leftoverVault).toEqual([]);
   });
 
   test("find.ts runCatalog enforces bounded timeout and kills stalled child process", async () => {

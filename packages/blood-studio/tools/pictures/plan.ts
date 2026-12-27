@@ -31,13 +31,13 @@ type Peaks = Record<string, { peaks: number[] }>;
 const PICTURE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 const MAP_NAME = /[_-](nor|normal|nor_gl|normalgl|normaldx|rough|roughness|arm|orm|ao|disp|height|metal|metalness|opacity|alpha)([_.-]|$)/i;
 const STUDY_PREVIEWS = "https://raw.githubusercontent.com/gokayfem/glsl-studies/main/previews";
-const VERSION: Record<PictureRequest["recipe"], number> = { view: 1, minecraft: 1, mob: 1, "toon-face": 1, code: 2, preset: 4 };
+const VERSION: Record<PictureRequest["recipe"], number> = { view: 1, code: 2, preset: 4 };
 
 const keyOf = (recipe: string, input: string) => createHash("sha1").update(`${recipe}\n${input}`).digest("hex").slice(0, 16);
 
 type Drawn = Omit<Job, "large">;
 
-const lacksViewer = (item: Item) => item.kind !== "item" && item.kind !== "block" && !KINDS.some((kind) => kind.matches(item as ViewerRecord));
+const lacksViewer = (item: Item) => !KINDS.some((kind) => kind.matches(item as ViewerRecord));
 
 const thumbOf = ({ kind, file, preview }: Item): string => {
   if (preview?.thumb && existsSync(preview.thumb)) return preview.thumb;

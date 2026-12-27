@@ -168,7 +168,6 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
           .map((d) => d.name)
       : [];
     const templateScriptMaps = [
-      pkgScripts("templates/film"),
       pkgScripts("templates/real-film"),
     ];
     const filmScriptMaps = [
@@ -277,8 +276,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
         "qc wrong-place src/cli src/page-build-cli perf/edit-loop",
         ".mjs",
       ),
-      "packages/mc-assets/vendor.mjs",
-      ...pList(
+      "packages/...pList(
         "scripts/",
         "evals/load/compare evals/load/frame",
         ".mjs",
@@ -513,9 +511,6 @@ describe("cli-catalog resolver rules", () => {
       inv({ commandId: "find", flags: { "-n": "abc" } }).validationErrors,
     ).toContain('Invalid number for Limit (-n): "abc"');
     expect(tok("find", { "-n": "12" })).toEqual(["-n", "12"]);
-    expect(
-      inv({ commandId: "clips", subcommandPath: ["sheet"] }).displayCommand,
-    ).toBe("bun run clips sheet");
     expect(tok("studio", { "--detach": true, "--lan": true })).toEqual([
       "--lan",
       "--detach",

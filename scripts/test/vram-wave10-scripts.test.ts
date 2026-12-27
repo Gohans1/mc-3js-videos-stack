@@ -2,16 +2,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
-  readdirSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 
-import { facePreview } from "../search/face-preview.ts";
 import {
   createWebViewProfile,
   flushPendingProfileRemovals,
@@ -126,104 +122,6 @@ print(json.dumps({"calls": calls, "length": length, "timed_out": timed_out, "def
     expect(parsed.calls[0]![1]).toBe(15);
     expect(parsed.length).toBe(1);
     expect(parsed.timed_out).toBe(true);
-  });
-
-  test("facePreview kills Chrome process tree and deletes gohans-face-* folder on failures, keeping faces.png on success", async () => {
-    const dir = makeTemp("w10-face-");
-    const fakeChrome = join(dir, "chrome.exe");
-    writeFileSync(fakeChrome, "");
-
-    const before = new Set(readdirSync(tmpdir()).filter((n) => n.startsWith("gohans-face-")));
-
-    const okBuild = (async () => ({
-      success: true,
-      outputs: [{ text: async () => "console.log(1);" }],
-      logs: [],
-    })) as never;
-    const newFaceDirs = () =>
-      readdirSync(tmpdir()).filter((n) => n.startsWith("gohans-face-") && !before.has(n));
-
-    const bundleFail = await facePreview([{ name: "smile", type: "pose" }] as never[], fakeChrome, {
-      buildImpl: (async () => ({ success: false, outputs: [], logs: [] })) as never,
-    });
-    expect(bundleFail).toContain("could not bundle");
-    expect(newFaceDirs()).toEqual([]);
-
-    const attached: number[] = [];
-    const killed: number[] = [];
-    const profileExistedAtKill: boolean[] = [];
-    let currentProfileDir = "";
-    const timedOutMsg = await facePreview([{ name: "smile", type: "pose" }] as never[], fakeChrome, {
-      timeoutMs: 25,
-      buildImpl: okBuild,
-      attachKillImpl: (pid) => {
-        attached.push(pid);
-        return true;
-      },
-      killTreeImpl: (pid, fallback) => {
-        killed.push(pid);
-        profileExistedAtKill.push(existsSync(dirname(currentProfileDir)));
-        fallback();
-      },
-      spawnImpl: ((argv) => {
-        const userData = (argv as string[]).find((a) => a.startsWith("--user-data-dir=")) ?? "";
-        currentProfileDir = userData.slice("--user-data-dir=".length);
-        mkdirSync(currentProfileDir, { recursive: true });
-        let resolveExited!: (code: number) => void;
-        const exited = new Promise<number>((r) => {
-          resolveExited = r;
-        });
-        const proc = {
-          pid: 44102,
-          exitCode: null as number | null,
-          exited,
-          kill: () => {
-            proc.exitCode = 1;
-            resolveExited(1);
-          },
-        };
-        return proc;
-      }) as never,
-    });
-    expect(timedOutMsg).toContain("timed out");
-    expect(attached).toEqual([44102]);
-    expect(killed).toContain(44102);
-    expect(profileExistedAtKill[0]).toBe(true);
-    expect(newFaceDirs()).toEqual([]);
-
-    const missingPng = await facePreview([{ name: "smile", type: "pose" }] as never[], fakeChrome, {
-      buildImpl: okBuild,
-      attachKillImpl: () => true,
-      killTreeImpl: (_pid, fallback) => fallback(),
-      spawnImpl: ((argv) => {
-        const userData = (argv as string[]).find((a) => a.startsWith("--user-data-dir=")) ?? "";
-        mkdirSync(userData.slice("--user-data-dir=".length), { recursive: true });
-        return { pid: 44103, exitCode: 0, exited: Promise.resolve(0), kill: () => {} };
-      }) as never,
-    });
-    expect(missingPng).toContain("did not capture");
-    expect(newFaceDirs()).toEqual([]);
-
-    const okMsg = await facePreview([{ name: "smile", type: "pose" }] as never[], fakeChrome, {
-      buildImpl: okBuild,
-      attachKillImpl: () => true,
-      killTreeImpl: () => {},
-      spawnImpl: ((argv) => {
-        const argList = argv as string[];
-        const userData = argList.find((a) => a.startsWith("--user-data-dir=")) ?? "";
-        const shot = argList.find((a) => a.startsWith("--screenshot=")) ?? "";
-        mkdirSync(userData.slice("--user-data-dir=".length), { recursive: true });
-        writeFileSync(shot.slice("--screenshot=".length), "PNG");
-        return { pid: 44104, exitCode: 0, exited: Promise.resolve(0), kill: () => {} };
-      }) as never,
-    });
-    expect(okMsg.startsWith("preview PNG: ")).toBe(true);
-    const pngPath = okMsg.slice("preview PNG: ".length);
-    const folder = dirname(pngPath);
-    temps.push(folder);
-    expect(existsSync(pngPath)).toBe(true);
-    expect(existsSync(join(folder, "chrome"))).toBe(false);
-    expect(existsSync(join(folder, "preview.html"))).toBe(false);
   });
 
   test("tracking.py pictures streams resize without retaining full-res frames and matches reference", () => {

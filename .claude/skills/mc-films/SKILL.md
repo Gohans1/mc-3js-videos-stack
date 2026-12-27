@@ -1,12 +1,12 @@
 ---
 name: mc-films
-description: CLI for making photoreal Three.js films (templates/real-film) and maintaining legacy Minecraft films in the mc-films monorepo (bun run at the repo root and in films/<name>). Use when making, editing, reviewing, rendering or delivering a film; fetching HDRIs/GLBs/Megascans/Mixamo or finding/placing 3D blocks, items, mobs or custom props, casting realistic actors, placing shots, camera moves, transitions, narration, sound effects or music; studying, breaking down or remaking reference videos (frames, captions, cuts, whip pans, audio stems, beats, sound localization, OCR, point/object tracking, matchmoving a shot's camera, FFmpeg finishing/QC); answering the creator's notes; finding what plays at a second; measuring a buried voice, a popping frame or YouTube banding; or adding a command to the repo's CLI. Triggers include "make a film", "find block/item/mob/prop", "fix this shot", "render a draft", "mix the sound", "generate the voice", "answer the notes", "what is at 35s", "is it ready for YouTube", "analyze a video", "separate stems", "detect cuts or beats", "read text or track objects in video", "match the reference's camera", "add a CLI command". Read it before running any of this repo's commands.
+description: CLI for making photoreal Three.js films (templates/real-film) in the mc-films monorepo (bun run at the repo root and in films/<name>). Use when making, editing, reviewing, rendering or delivering a film; fetching HDRIs/GLBs/Megascans/Mixamo or finding/placing custom props, casting realistic actors, placing shots, camera moves, transitions, narration, sound effects or music; studying, breaking down or remaking reference videos (frames, captions, cuts, whip pans, audio stems, beats, sound localization, OCR, point/object tracking, matchmoving a shot's camera, FFmpeg finishing/QC); answering the creator's notes; finding what plays at a second; measuring a buried voice, a popping frame or YouTube banding; or adding a command to the repo's CLI. Triggers include "make a film", "find a prop", "fix this shot", "render a draft", "mix the sound", "generate the voice", "answer the notes", "what is at 35s", "is it ready for YouTube", "analyze a video", "separate stems", "detect cuts or beats", "read text or track objects in video", "match the reference's camera", "add a CLI command". Read it before running any of this repo's commands.
 allowed-tools: Bash(bun run:*)
 ---
 
-# mc-films (Core Film CLI Skill — Photoreal `real-film` Default; Minecraft Legacy-Only)
+# mc-films (Core Film CLI Skill)
 
-Photoreal (`templates/real-film`, default) and legacy Minecraft (`templates/film`) films built in Three.js and driven entirely by `bun run`: the repo's commands at the root, a film's commands in `films/<name>`.
+Photoreal films (`templates/real-film`) built in Three.js and driven entirely by `bun run`: the repo's commands at the root, a film's commands in `films/<name>`.
 
 ## Start here
 

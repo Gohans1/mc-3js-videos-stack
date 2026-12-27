@@ -181,8 +181,16 @@ test("Studio isolates active project and rejects other films or hidden spending 
     JSON.stringify({ name: "current-demo", scripts: { help: "bun echo.mjs" } }),
   );
   writeFileSync(join(project, "echo.mjs"), 'console.log("CURRENT_PROJECT=" + process.cwd())');
+  mkdirSync(join(root, "scripts"), { recursive: true });
+  writeFileSync(
+    join(root, "scripts/mc-sound-packs.json"),
+    JSON.stringify({ packs: [{ source: "presence-footsteps" }, { source: "alexs-caves" }] }),
+  );
   const context = await scanCliContext({ PROJECT: project }, { repoRoot: root });
   expect(context.films).toEqual([context.activeFilm]);
+  expect(context.choices.findSources).toEqual(
+    expect.arrayContaining(["minecraft", "alexs-caves", "presence-footsteps"]),
+  );
 
   const runner = createCliRunner({ PROJECT: project }, { repoRoot: root });
   cleanups.push(() => runner.stopActive());

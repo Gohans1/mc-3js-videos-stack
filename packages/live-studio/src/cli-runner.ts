@@ -29,21 +29,12 @@ import { noteNumbers } from "./notes.mjs";
 const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 const POSTURES = ["stand", "crouch", "kneel", "sitSeat", "sitFloor", "allFours", "lie"];
 const FIND_KINDS = [
-  "face",
-  "particle",
-  "biome",
-  "recipe",
   "sfx",
   "bgm",
   "mc",
   "sound",
   "mocap",
-  "block",
-  "item",
-  "mob",
   "prop",
-  "object",
-  "3d",
   "transition",
   "anim",
   "text",
@@ -60,9 +51,7 @@ const FIND_KINDS = [
   "ease",
 ];
 const FIND_SOURCES = [
-  "mc-actor",
   "minecraft",
-  "gohans",
   "global",
   "this-film",
   "earshot",
@@ -284,7 +273,6 @@ const filmChoicesCache = new Map<
     };
   }
 >();
-const packSourcesCache = new Map<string, { stamp: string; value: string[] }>();
 const favListsCache = new Map<string, { stamp: string; lists: string[] }>();
 const probePortCache = new Map<string, { at: number; ok: boolean }>();
 const notesChoiceCache = new WeakMap<object, string[]>();
@@ -307,10 +295,28 @@ const cliContextCache = new Map<
   }
 >();
 
+const packSourcesCache = new Map<string, { stamp: string; value: string[] }>();
+
 const quickStatStamp = (file: string): string => {
   const st = statSync(file, { throwIfNoEntry: false });
   return st ? `${st.size}:${st.mtimeMs}:${st.ctimeMs}` : "missing";
 };
+
+function listPackSources(repoRoot: string): string[] {
+  const file = join(repoRoot, "scripts", "mc-sound-packs.json");
+  const stamp = quickStatStamp(file);
+  const cached = packSourcesCache.get(file);
+  if (cached && cached.stamp === stamp) return cached.value;
+  const packs = safeReadJson(file)?.packs;
+  const value = Array.isArray(packs)
+    ? packs
+        .map((p: { source?: unknown } | null) => p?.source)
+        .filter((s): s is string => typeof s === "string")
+        .toSorted()
+    : EMPTY_STRINGS;
+  packSourcesCache.set(file, { stamp, value });
+  return value;
+}
 
 function listSkillChoices(repoRoot: string): { skills: string[]; skillRefs: string[] } {
   const cached = skillChoicesCache.get(repoRoot);
@@ -456,7 +462,6 @@ function listFilmChoices(filmDir: string | null): {
   return { base: baseChoices, notes };
 }
 
-const EMPTY_PACK_SOURCES: string[] = [];
 const DEFAULT_FAV_LISTS: string[] = ["default"];
 
 export async function scanCliContext(
@@ -523,6 +528,7 @@ export async function scanCliContext(
   const { base: baseChoices, notes } = listFilmChoices(targetDir);
   const { skills, skillRefs } = listSkillChoices(repoRoot);
   const packages = listWorkspacePackages(repoRoot);
+  const packSources = listPackSources(repoRoot);
 
   let favLists = DEFAULT_FAV_LISTS;
   try {
@@ -541,50 +547,6 @@ export async function scanCliContext(
     }
   } catch {
     favLists = DEFAULT_FAV_LISTS;
-  }
-
-  let packSources = EMPTY_PACK_SOURCES;
-  try {
-    const rawVault = process.env.MC_VAULT_ROOT?.trim();
-    const vaultJson = safeReadJson(join(repoRoot, "vault.json"));
-    const vaultRootRel = typeof vaultJson?.root === "string" ? vaultJson.root : "vault";
-    const vaultRoot = rawVault ? resolve(repoRoot, rawVault) : join(repoRoot, vaultRootRel);
-    const packsDir = join(vaultRoot, "packs");
-    const packIdxFile = join(vaultRoot, "packs_index.json");
-    const warmMcFile = join(vaultRoot, "cache/mc-catalog.v1.json");
-    const stamp = `${quickStatStamp(packsDir)}|${quickStatStamp(packIdxFile)}|${quickStatStamp(warmMcFile)}`;
-    const cachedPacks = packSourcesCache.get(vaultRoot);
-    if (cachedPacks && cachedPacks.stamp === stamp) {
-      packSources = cachedPacks.value;
-    } else if (existsSync(packsDir)) {
-      const packIdx = safeReadJson(packIdxFile);
-      const warmMc = safeReadJson(warmMcFile);
-      const warmPacks =
-        warmMc?.packs && typeof warmMc.packs === "object"
-          ? (warmMc.packs as Record<string, { entries?: unknown[]; meta?: { slug?: string } }>)
-          : undefined;
-      const slugSet = new Set<string>();
-      for (const f of readdirSync(packsDir)) {
-        if (!/\.(jar|zip)$/i.test(f)) continue;
-        const cached = warmPacks?.[f];
-        if (cached && Array.isArray(cached.entries) && cached.entries.length === 0) continue;
-        const idxEntry =
-          packIdx && typeof packIdx[f] === "object" && packIdx[f] !== null
-            ? (packIdx[f] as { slug?: unknown })
-            : undefined;
-        const slug =
-          typeof cached?.meta?.slug === "string" && cached.meta.slug
-            ? cached.meta.slug
-            : typeof idxEntry?.slug === "string" && idxEntry.slug
-              ? idxEntry.slug
-              : f.replace(/\.(jar|zip)$/i, "");
-        slugSet.add(slug);
-      }
-      packSources = [...slugSet].toSorted();
-      packSourcesCache.set(vaultRoot, { stamp, value: packSources });
-    }
-  } catch {
-    packSources = EMPTY_PACK_SOURCES;
   }
 
   const envStatus = readEnvStatus();

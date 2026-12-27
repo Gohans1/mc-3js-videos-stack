@@ -194,39 +194,21 @@ async function filmStage(out: Out) {
   }
 }
 
-async function minecraft(out: Out) {
-  const { objectEntries, foldObjectEntries } = await import("../../../scripts/find.ts");
+async function vaultProps(out: Out) {
+  const { objectEntries } = await import("../../../scripts/find.ts");
   const { LOCAL, vaultPath } = await import("../../../scripts/vault.mjs");
   const named = process.env.MC_VAULT_ROOT?.trim();
   const vault = slashed(named ? vaultPath(named) : LOCAL);
-  const blockstates = repoPath("packages/mc-assets/pack/assets/gohans/blockstates");
-  out.inputs.push(
-    repoPath("vault.json"),
-    blockstates,
-    ...filesIn(blockstates, /\.json$/),
-    `${vault}/jar/client_assets.zip`,
-    `${vault}/packs_index.json`,
-    `${vault}/packs`,
-    ...filesIn(`${vault}/packs`, /\.(jar|zip)$/i),
-    `${vault}/mcasset`,
-    ...filesIn(`${vault}/mcasset`, /./).flatMap((version) => folders(`${version}/entity-models/minecraft`)),
-    ...folders(`${vault}/props`),
-  );
-  const groups: Record<string, string> = { block: "Blocks", item: "Items", mob: "Mobs", prop: "Props" };
-  const own = (await objectEntries({ quiet: true })).filter(
-    (entry) => entry.src !== "film-props" && entry.src !== "film-worlds" && entry.data?.renderable !== false,
-  );
-  for (const entry of foldObjectEntries(own)) {
-    const variants = (entry.data?.variants ?? []) as { id: string }[];
+  out.inputs.push(repoPath("vault.json"), ...folders(`${vault}/props`));
+  for (const entry of (await objectEntries()).filter((e) => e.src === "global")) {
     out.records.push({
       uid: entry.id,
-      kind: entry.kind,
-      path: `Minecraft legacy/${groups[entry.kind] ?? words(entry.kind)}`,
+      kind: "prop",
+      path: "Assets/Props/Vault props",
       title: entry.title || words(entry.id),
       about: entry.about,
-      aliases: variants.map((v) => v.id).filter((id) => id !== entry.id),
       cli: `bun run find --show ${entry.id}`,
-      preview: { loader: "minecraft" },
+      preview: {},
     });
   }
 }
@@ -238,7 +220,7 @@ const REGISTRIES: Record<string, (out: Out) => Promise<void>> = {
   animals,
   takes,
   "film-stage": filmStage,
-  minecraft,
+  "vault-props": vaultProps,
 };
 
 function loadedSources(): string[] {

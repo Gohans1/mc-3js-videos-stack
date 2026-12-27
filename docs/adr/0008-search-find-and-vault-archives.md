@@ -12,7 +12,7 @@ Agent cần tìm nhanh âm thanh, hiệu ứng và clip mocap trong kho lớn m�
 | Lọc và báo lỗi CLI | Lỗi dùng sai cờ hoặc giá trị trả mã thoát 2 mà không làm gì; các hàm ease bị loại khỏi vòng bỏ phiếu Jev chung trừ khi chỉ định rõ qua --kind. |
 | Phân nhóm bản quyền | Bộ lọc --license phân chia theo nghĩa vụ khi tải YouTube như hướng dẫn Mojang, CC0 và ghi nguồn; phụ đề âm thanh Minecraft được ghép từ sounds.json và en_us.json. |
 | Chuẩn hóa âm thanh | blood/cmd/sound_vault chuẩn hóa đỉnh về -1 dBFS có giới hạn khuếch đại, thêm fade khử tiếng tách và tự cắt nhiều lượt thu dài theo khoảng lặng 5 ms. |
-| Kho lưu trữ riêng tư | blood/lib/archives dùng ZIP64 và kiểm tra CRC32 từng tệp, còn scripts/mc/slim_jar.mjs lược bỏ mã Java khỏi client.jar và tạo kèm bản nén Brotli; liên kết kho riêng chỉ truyền lúc chạy và không ghi vào Git. |
+| Kho lưu trữ riêng tư | blood/lib/archives dùng ZIP64 và kiểm tra CRC32 từng tệp; liên kết kho riêng chỉ truyền lúc chạy và không ghi vào Git. |
 
 ## Hệ quả
 

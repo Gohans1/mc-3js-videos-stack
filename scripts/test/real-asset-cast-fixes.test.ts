@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import {
-  existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -274,22 +273,7 @@ describe("real-cast, find, asset, vault & new_film fixes", () => {
     expect(ranked.matches[1]?.id).toBe("synth_boom");
   });
 
-  it("supports asset --dry-run, loadRootEnv, and single-interpreter python qc check", () => {
-    const tmp = makeTempDir("ra-tools-");
-    const film = join(tmp, "film");
-    mkdirSync(join(film, "src"), { recursive: true });
-    writeFileSync(join(film, "src/scene.ts"), "export {};\n");
-    const pkgPath = join(film, "package.json");
-    writeFileSync(pkgPath, JSON.stringify({ name: "film" }));
-    const dry = spawnSync(
-      "bun",
-      ["scripts/asset.mjs", "pick", "block:minecraft:stone", "--film", film, "--dry-run"],
-      { cwd: REPO_ROOT, encoding: "utf8", windowsHide: true },
-    );
-    expect(dry.status, dry.stderr).toBe(0);
-    expect(JSON.parse(dry.stdout).dryRun).toBe(true);
-    expect(existsSync(join(film, "pack/picks.json"))).toBe(false);
-
+  it("loads vault.mjs in node", () => {
     const vaultUrl = new URL("../vault.mjs", import.meta.url).href;
     const nodeVault = spawnSync(
       "node",
