@@ -1,21 +1,29 @@
 path	disposition	state	note
+blood/cmd/clips/check.blood	blood	done	
+blood/cmd/clips/clips_tests.blood	blood	done	
+blood/cmd/clips/eval.blood	blood	done	
+blood/cmd/clips/jev.blood	blood	done	
+blood/cmd/clips/main.blood	blood	done	
+blood/cmd/clips/measure.blood	blood	done	
+blood/cmd/clips/package.blood	blood	done	
+blood/cmd/clips/report.blood	blood	done	
+blood/cmd/clips/review.blood	blood	done	
+blood/cmd/clips/sheet.blood	blood	done	
+blood/lib/jev/ask.blood	blood	done	
+blood/lib/jev/jev_tests.blood	blood	done	
+blood/lib/jev/judge.blood	blood	done	
+blood/lib/jev/keys.blood	blood	done	
+blood/lib/jev/package.blood	blood	done	
+blood/lib/mocap/clip.blood	blood	done	
+blood/lib/mocap/package.blood	blood	done	
+blood/lib/mocap/scene.blood	blood	done	
+blood/lib/mocap/search.blood	blood	done	
+blood/lib/proc/watch.blood	blood	done	
 docs/port/ledger/clip-catalog.tsv	data	done	
-packages/clip-catalog/batch.py	blood	todo	runs the measuring and drawing jobs, now on a real-actor body; read_rows also serves catalog.py
-packages/clip-catalog/catalog.py	blood	todo	leave out the weapons and wording made for the Minecraft player
-packages/clip-catalog/catalog.sh	blood	todo	starts the measuring run, now on a real-actor body
 packages/clip-catalog/catalog.ts	ts-host	todo	plays every clip with three.js and measures it; on a real-actor body in place of the Minecraft player
-packages/clip-catalog/catalog_check.py	blood	todo	checks the measured numbers, now those of a real-actor body
-packages/clip-catalog/catalog_eval.py	blood	todo	
 packages/clip-catalog/catalog_eval.txt	data	done	
-packages/clip-catalog/catalog_review.py	blood	todo	reviews sheets that show a real-actor body in place of the Minecraft player
-packages/clip-catalog/catalog_review.sh	blood	todo	starts the review of the sheets of a real-actor body
 packages/clip-catalog/catalog_sheet.ts	ts-host	todo	draws a clip as a contact sheet with three.js; a real-actor body in place of the Minecraft player
-packages/clip-catalog/jev.py	blood	todo	
-packages/clip-catalog/jev.ts	blood	todo	
+packages/clip-catalog/jev.ts	keep	done	Live Studio and scripts/find.ts rank with it; the question itself goes to mc clips jev
 packages/clip-catalog/mocap.ts	ts-host	todo	loads a clip with the three.js loaders and puts it on a body; real-actor in place of the mc-actor player
 packages/clip-catalog/package.json	data	todo	depends on mc-actor and says the clips are measured on Steve; becomes real-actor
 packages/clip-catalog/screen.json	data	todo	leave out the weapons and wording made for the Minecraft player
-packages/clip-catalog/sheet_clip.py	blood	todo	makes the sheet of one clip, on a real-actor body
-packages/clip-catalog/sweep.sh	blood	todo	measures clips over many settings, on a real-actor body
-packages/clip-catalog/sweep_report.py	blood	todo	reports the sweep measured on a real-actor body
-packages/clip-catalog/test_tools.py	blood	todo	leave out the tests of the measuring jobs

@@ -274,18 +274,11 @@ if (argv.includes("--json")) {
   process.exit(0);
 }
 const describe = (command) => {
-  const helpId =
-    process.platform === "win32" &&
-    ["catalog:tag-sh", "catalog:review-sh", "catalog:sweep-sh"].includes(
-      command.id,
-    )
-      ? "catalog:batch"
-      : command.id;
   const invocation =
     command.meta.helpMode === "none"
       ? null
       : buildCliInvocation(
-          { commandId: helpId, mode: "help" },
+          { commandId: command.id, mode: "help" },
           {
             activeFilm: film ? "." : null,
             repoRoot: fileURLToPath(new URL("../..", import.meta.url))

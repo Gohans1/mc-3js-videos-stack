@@ -1,20 +1,8 @@
-/// Jev, the paid judge: it votes for the entry that fits a scene best, then says of each of the
-/// first few whether it is what was asked for. `packages/clip-catalog/jev.py` makes the calls.
+/// Jev votes for the entry that fits a scene best, then says of each of the first few whether it is
+/// what was asked for.
 namespace find
 
-/// The most entries one vote takes, the size of a heat before it, and how many each heat keeps.
-const VOTE: u64 = 255
-const HEAT: u64 = 200
-const KEEP: u64 = 8
-const RUN_NS: u64 = 180000000000
-
-/// From `FIT_YES` up the entry is what was asked for, under `FIT_NO` it is not.
-pub const FIT_YES: f64 = 0.7
-pub const FIT_NO: f64 = 0.3
-
 pub struct Vote { x: entries.Entry, share: f64, fit: Option<f64> = .None }
-
-pub struct Silent { why: str }
 
 /// The entry as Jev reads it.
 pub fn described(x: entries.Entry) -> str {
@@ -23,147 +11,22 @@ pub fn described(x: entries.Entry) -> str {
     "${x.kind} ${x.cat}: ${shown_title(x)}. ${x.about}$tags$note".trim().clone()
 }
 
-priv enum Heard { Answers { v: std.json.Value, notes: str }, Nothing { why: str } }
-
-priv fn last_line(text: str) -> str {
-    let lines = text.trim().split("\n")
-    lines[lines.len() - 1].trim().clone()
-}
-
-/// One call. `questions` is JSON.
-priv fn ask_jev(script: str, python: Python, until: u64, wanted: str, questions: str) -> Heard needs { std.sys.Clock, std.sys.Process } {
-    let now = std.sys.Clock.now()
-    if now >= until { return .Nothing { why: "Jev run stopped after 180 seconds." } }
-    let cmd = std.sys.command(python.program)
-    cmd.args = [script.clone()]
-    cmd.env = python.env.clone()
-    cmd.timeout_ns = until - now
-    let done = proc.feed(cmd, "{\"state\":$wanted,\"questions\":$questions,\"options\":{},\"trace\":true}") catch { std.sys.IoError { kind, .. } => {
-        return .Nothing { why: match kind {
-            .TimedOut => "Jev stopped after 180 seconds; try again."
-            .NotFound => "Python was not found. Install Python or add it to PATH, then restart Studio or your terminal."
-            _ => "Studio could not start Python. Check your Python installation and try again."
-        } }
-    } }
-    if proc.exit_code(done.status) != 0 {
-        let said = last_line(done.stderr)
-        return .Nothing { why: if said.is_empty() { "Jev stopped before returning a result. Try again." } else { said } }
-    }
-    let v = std.json.Value.parse(done.stdout) catch { std.json.Bad { .. } => { return .Nothing { why: "Jev returned an unreadable response. Try again." } } }
-    .Answers { v: js.json.get(v, "answers"), notes: done.stderr.clone() }
-}
-
-/// The run of one question: how to call, until when, and what Python has already said.
-priv struct Run { script: str, python: Python, until: u64, wanted: str, texts: Vec<str>, told: Set<str> = Set.new() }
-
-priv fn Run.tell(mut r: Run, notes: str) needs { std.sys.Stdio } {
-    for line in notes.split("\n") {
-        let own = line.trim_end().clone()
-        if !own.trim().is_empty() && r.told.insert(own.clone()) { std.sys.Stdio.eprintln(own) }
-    }
-}
-
-priv fn choice(wanted: str, group: Vec<str>) -> (str, str) {
-    let rows = ["\"c$i\":${std.json.encode(group[i])}" for i in 0..group.len()]
-    (std.json.encode(wanted), "{\"pick\":{\"type\":\"choice\",\"instructions\":\"Which entry fits best?\",\"criteria\":{${std.text.join(rows, ",")}}}}")
-}
-
-/// The shares each group gives its members that got any, best first. Four votes run at once.
-priv fn votes(mut r: Run, groups: Vec<Vec<u64>>) -> Vec<Vec<(f64, u64)>>
-    needs { std.sys.Clock, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Silent } {
-    let asks = [choice(r.wanted, [r.texts[i].clone() for i in group]) for group in groups]
-    let script = r.script.clone()
-    let python = r.python.clone()
-    let until = r.until
-    let heard = std.tasks.for_n_bounded<Heard>(asks.len(), 4) { i => ask_jev(script, python, until, asks[i].0, asks[i].1) }
-    let out: Vec<Vec<(f64, u64)>> = []
-    for g in 0..groups.len() {
-        match heard[g] {
-            .Nothing { why } => fail Silent { why: why.clone() },
-            .Answers { v, notes } => {
-                r.tell(notes)
-                let shares = js.json.get(js.json.get(v, "pick"), "probabilities")
-                let rows = [(js.json.number(shares, "c$i") ?? 0.0, groups[g][i]) for i in 0..groups[g].len()]
-                let some = [(row.0, row.1) for row in rows if row.0 > 0.0]
-                some.sort_by { (a: (f64, u64), b: (f64, u64)) -> std.Ordering => falling(a.0, b.0) }
-                out.push(some)
-            },
-        }
-    }
-    out
-}
-
-/// The same shuffle every time, so a repeated question meets the same heats.
-priv fn shuffled(xs: Vec<u64>) -> Vec<u64> {
-    let out = xs.clone()
-    let seed: u64 = 7
-    let i = out.len()
-    while i > 1 {
-        i -= 1
-        seed = seed * 16807 % 2147483647
-        let j = seed % (i + 1)
-        let own = out[i]
-        out[i] = out[j]
-        out[j] = own
-    }
-    out
-}
-
-/// Whether each of `xs` is what was asked for, 0 to 1.
-priv fn fits(mut r: Run, xs: Vec<str>) -> Vec<f64> needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Silent } {
-    let state = ["\"entry_${i + 1}\":${std.json.encode(xs[i])}" for i in 0..xs.len()]
-    let criteria = "{\"true\":\"The editor would use this entry as it is: it is the thing, sound, look or motion asked for\",\"false\":\"It is a different thing, or only loosely related to what was asked\"}"
-    let questions = ["\"fit_${i + 1}\":{\"type\":\"noul\",\"instructions\":\"Is `entry_${i + 1}` what `wanted` asks for?\",\"criteria\":$criteria}" for i in 0..xs.len()]
-    match ask_jev(r.script, r.python, r.until, "{\"wanted\":${std.json.encode(r.wanted)},${std.text.join(state, ",")}}", "{${std.text.join(questions, ",")}}") {
-        .Nothing { why } => fail Silent { why: why.clone() },
-        .Answers { v, notes } => {
-            r.tell(notes)
-            [js.json.number(js.json.get(v, "fit_${i + 1}"), "noul") ?? 0.0 for i in 0..xs.len()]
-        },
-    }
-}
-
 /// The entries of `pool` that got votes for `scene`, best first; the first `most` also with a fit.
 pub fn judge(d: Desk, scene: str, pool: Vec<entries.Entry>, most: u64) -> Vec<Vote>
-    needs { std.sys.Clock, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { Silent } {
-    let owners: Map<str, Vec<u64>> = Map.new()
-    for i in 0..pool.len() { owners.push_entry(described(pool[i]), i) }
-    let r = Run {
-        script: js.path.resolve(d.p.root, "packages/clip-catalog/jev.py"), python: d.python.clone()
-        until: std.sys.Clock.now() + RUN_NS, wanted: "What a film editor is looking for: $scene", texts: owners.keys()
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks, web.Net } fails { jev.Stopped } {
+    let wanted = "What a film editor is looking for: $scene"
+    let q = jev.Question {
+        vote: wanted.clone(), pick: "Which entry fits best?", wish: wanted, fits_ask: "Is `entry_#` what `wanted` asks for?"
+        yes: "The editor would use this entry as it is: it is the thing, sound, look or motion asked for", no: "It is a different thing, or only loosely related to what was asked"
     }
-    let left: Vec<u64> = [i for i in 0..r.texts.len()]
-    while left.len() > VOTE {
-        let mixed = shuffled(left)
-        let heats: Vec<Vec<u64>> = []
-        let from: u64 = 0
-        while from < mixed.len() {
-            heats.push([mixed[i] for i in from..std.num.min(from + HEAT, mixed.len())])
-            from += HEAT
-        }
-        left = []
-        for some in votes(mut r, heats)? { for i in 0..std.num.min(some.len(), KEEP) { left.push(some[i].1) } }
-    }
-    let out: Vec<Vote> = []
-    if left.is_empty() { return out }
-    for row in votes(mut r, [left])?[0] {
-        for at in owners.lookup(r.texts[row.1]) ?? [] { out.push(Vote { x: pool[at].clone(), share: row.0 }) }
-    }
-    if out.is_empty() { return out }
-    let checked = std.num.min(out.len(), most)
-    let answers = fits(mut r, [described(out[i].x) for i in 0..checked])?
-    for i in 0..checked { out[i].fit = .Some(answers[i]) }
-    out
+    let j = jev.open(d.v, jev.Options {})
+    defer j.close()
+    let rows = try j.judge(q, [described(x) for x in pool], most)
+    for note in j.notes() { std.sys.Stdio.eprintln(note) }
+    [Vote { x: pool[row.at].clone(), share: row.share, fit: row.fit } for row in rows?]
 }
 
 test "Jev reads the name, what it is and what the creator said" {
     let x = entries.Entry { kind: "sfx", id: "a", cat: "impact", title: "Boom", about: "low hit", kit: entries.Kit { name: "Big one", tags: ["deep"], note: "for falls" } }
     assert described(x) == "sfx impact: Big one (Boom). low hit Tags: deep. Note: for falls."
-    let (state, questions) = choice("a fall", ["one", "two"])
-    assert state == "\"a fall\"" && questions == "{\"pick\":{\"type\":\"choice\",\"instructions\":\"Which entry fits best?\",\"criteria\":{\"c0\":\"one\",\"c1\":\"two\"}}}"
-}
-
-test "heats are the same for the same question" {
-    // [...Array(5).keys()] through the shuffle of packages/clip-catalog/jev.ts
-    assert shuffled([0, 1, 2, 3, 4]) == [2, 1, 0, 3, 4]
 }

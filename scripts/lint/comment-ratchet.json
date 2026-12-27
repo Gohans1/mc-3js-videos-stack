@@ -1,10 +1,7 @@
 {
   "version": 1,
   "files": {
-    "packages/clip-catalog/catalog.py": 1,
-    "packages/clip-catalog/catalog_check.py": 1,
     "packages/clip-catalog/catalog_sheet.ts": 2,
-    "packages/clip-catalog/jev.py": 2,
     "packages/clip-catalog/mocap.ts": 1,
     "packages/film-kit/src/handheld.ts": 1,
     "packages/film-kit/src/lens.ts": 4,

@@ -22,6 +22,7 @@ pub fn routes() -> Vec<Route> {
         Route { name: "camera-lab:bake-dances", program: "camera_lab", lead: ["bake-dances"] },
         Route { name: "camera-lab:sync-assets", program: "camera_lab", lead: ["sync-assets"] },
         Route { name: "ci", program: "ci" },
+        Route { name: "clips", program: "clips", stays: true },
         Route { name: "comments", program: "comments" },
         Route { name: "dance:render", program: "dance", lead: ["render"] },
         Route { name: "dance:save", program: "dance", lead: ["save"] },

@@ -57,3 +57,4 @@ Files outside the page that a film's `package.json` or a script could name befor
 | `scripts/fetch_sound_raw.mjs` | `dist/bin/mc.exe fetch:sound-raw` | only the root `package.json` |
 | `scripts/render_earshot_bank.py` | `dist/bin/mc.exe setup:sound` | people and agents by its path; `scripts/earshot_bank.py` renders for it |
 | `scripts/sound/match_ref.py` | `dist/bin/mc.exe mix match-ref` | people and agents by its path |
+| `packages/clip-catalog/*.py` and `*.sh` | `dist/bin/mc.exe clips`: `catalog.py` is `search`, `batch.py` and the shell files `measure`, `catalog_check.py` `check`, `sweep_report.py` `report`, `catalog_review.py` `review`, `sheet_clip.py` `sheet`, `catalog_eval.py` `eval` | people and agents by their paths; `catalog.py` was also run by `find` |

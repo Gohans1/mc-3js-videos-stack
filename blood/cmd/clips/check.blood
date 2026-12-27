@@ -1,0 +1,113 @@
+/// `clips check`: a clip named Kneeling must kneel somewhere.
+namespace clips
+
+const CHECK_HELP: str = """
+    bun run clips check [--fights]    the catalogue's tags against what the clips' own names say
+
+    Run it after bun run clips measure catalog, above all after a change to packages/clip-catalog/catalog.ts. It prints every
+    clip that disagrees, for a look with lab/clip.ts: a name can be wrong too (Kneeling_To_Holding_Down ends lying), so judge
+    by eye. Disagreements are hints and limit nothing. --fights includes weapons and fights.
+    Exit 1: disagreements or clips that did not load; exit 2: no catalogue, or a broken one.
+    """
+
+/// What a clip with one of these words in its name must show.
+priv enum Must { Hold { postures: Vec<str> }, LeaveTheFloor, Travel }
+
+priv fn rules() -> Vec<(Vec<str>, Must)> {
+    [
+        (["kneel", "kneeling"], .Hold { postures: ["kneel"] })
+        (["seated", "sit", "sitting"], .Hold { postures: ["sitFloor", "sitSeat"] })
+        (["laying", "lying", "prone", "sleeping"], .Hold { postures: ["lie"] })
+        (["crawl", "crawling"], .Hold { postures: ["allFours", "lie", "sitFloor"] })
+        (["crouch", "crouched", "crouching"], .Hold { postures: ["crouch"] })
+        (["jump", "jumping"], .LeaveTheFloor)
+        (["jog", "run", "running", "sprint", "walk", "walking"], .Travel)
+    ]
+}
+
+priv fn Must.text(m: Must) -> str {
+    match m { .Hold(postures) => "no ${std.text.join(postures, "/")}", .LeaveTheFloor => "never off the floor", .Travel => "goes under 0.3 m" }
+}
+
+/// The loops of the glTF libraries play in place: only Mixamo's walks travel.
+priv fn Must.is_met(m: Must, row: std.json.Value) -> bool {
+    match m {
+        .Hold(postures) => {
+            let own = js.json.strs(js.json.get(row, "seq"))
+            own.append_move([js.json.text(row, "start"), js.json.text(row, "end")])
+            postures.any { name => own.contains(name) }
+        },
+        .LeaveTheFloor => mocap.number(row, "air") >= 0.1,
+        .Travel => !js.json.text(row, "ref").starts_with("mixamo/") || mocap.number(row, "reach") >= 0.3,
+    }
+}
+
+/// The words of a name, at every sign that is no letter or digit.
+priv fn words_of(name: str) -> Vec<str> {
+    let out: Vec<str> = [""]
+    for c in std.text.lower(name).chars() {
+        if std.text.is_alphanumeric(std.text.Char(c)) { out[out.len() - 1].push_char(std.text.Char(c)) } else { out.push("") }
+    }
+    out
+}
+
+/// The rows of every library, without the sweeps.
+pub fn measured(d: Desk) -> Vec<std.json.Value> needs { std.sys.Fs } fails { args.Halt } {
+    let out: Vec<std.json.Value> = []
+    for entry in files.list(d.catalog()) ?? [] {
+        if !entry.name.ends_with(".jsonl") || entry.name.starts_with("sweep_") { continue }
+        out.append_move(mocap.read_rows(js.path.join(d.catalog(), entry.name))?.values())
+    }
+    if out.is_empty() { fail mocap.stop("no measured clips in ${d.catalog()}: in a film, run bun run clips measure catalog first") }
+    out
+}
+
+pub fn fights(d: Desk) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    entries.fight_words(d.p) catch { entries.Broken { why } => fail mocap.stop(why) }
+}
+
+pub fn s(row: std.json.Value, key: str) -> str { js.number(mocap.number(row, key)) }
+
+/// What `rows` say, and how many disagree or did not load.
+priv fn checked(rows: Vec<std.json.Value>, fights: Vec<str>) -> (str, u64) {
+    let lost = [row.clone() for row in rows if mocap.failed(row)]
+    let own = [row.clone() for row in rows if !mocap.failed(row) && !entries.is_fight(js.json.text(row, "ref"), fights)]
+    let names = [words_of(js.path.name(js.json.text(row, "ref"))) for row in own]
+    let out = ""
+    let total: u64 = 0
+    let wrong: u64 = 0
+    for (words, must) in rules() {
+        let hit = [i for i in 0..own.len() if words.any({ word => names[i].contains(word) })]
+        let bad = [i for i in hit if !must.is_met(own[i])]
+        total += hit.len()
+        wrong += bad.len()
+        out.push("${std.text.join(words, "/")}: ${hit.len()} clips, ${bad.len()} ${must.text()}\n")
+        for i in bad {
+            let row = own[i]
+            out.push("    ${js.json.text(row, "ref")}  ${s(row, "dur")}s  ${std.text.join(js.json.strs(js.json.get(row, "seq")), ">")}  reach ${s(row, "reach")} air ${s(row, "air")} hips ${js.json.shown(js.json.get(row, "hips"))}\n")
+        }
+    }
+    out.push("$wrong of $total named clips disagree; ${lost.len()} clips failed to load\n")
+    for row in lost { out.push("    ${js.json.text(row, "ref")}: ${js.json.text(row, "error")}\n") }
+    (out, wrong + lost.len())
+}
+
+priv fn check(argv: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let (g, d) = begin(CHECK_HELP, ["--fights"], .Some(0), argv)?
+    let (out, odd) = checked(measured(d)?, if g.has("--fights") { [] } else { fights(d)? })
+    std.sys.Stdio.write_out("${out}next: look at a flagged clip with bun run render stills --lab clip=<lib/name> --entry lab/clip.ts; correct its tags with bun run clips review --fix\n")?
+    if odd > 0 { 1 } else { 0 }
+}
+
+test "a clip that does not do what its name says is told, and one that failed counts" {
+    let read: fn(str) -> std.json.Value = { text => std.json.Value.parse(text) ?? std.json.Value.Null }
+    let rows: Vec<std.json.Value> = [
+        read("{\"ref\":\"mixamo/Kneeling_Down\",\"dur\":2,\"seq\":[\"stand\"],\"start\":\"stand\",\"end\":\"kneel\"}")
+        read("{\"ref\":\"mixamo/Sitting_Idle\",\"dur\":1.5,\"seq\":[\"stand\"],\"start\":\"stand\",\"end\":\"stand\",\"reach\":0,\"air\":0,\"hips\":[1,2]}")
+        read("{\"ref\":\"ual1/Walk_Loop\",\"reach\":0}"), read("{\"ref\":\"mixamo/Walk\",\"reach\":0.1,\"seq\":[]}"), read("{\"ref\":\"mixamo/Punch_Jump\"}"), read("{\"ref\":\"ual2/X\",\"error\":\"load\"}")
+    ]
+    let (out, odd) = checked(rows, ["punch"])
+    assert odd == 3 && out.contains("seated/sit/sitting: 1 clips, 1 no sitFloor/sitSeat\n    mixamo/Sitting_Idle  1.5s  stand  reach 0 air 0 hips [1,2]\n")
+    assert out.contains("kneel/kneeling: 1 clips, 0 no kneel\n") && out.contains("jump/jumping: 0 clips") && out.contains("2 clips, 1 goes under 0.3 m\n    mixamo/Walk ")
+    assert out.ends_with("2 of 4 named clips disagree; 1 clips failed to load\n    ual2/X: load\n")
+}
