@@ -1,0 +1,373 @@
+namespace marsh
+
+pub const SQRT3: f64 = 1.7320508075688772
+pub const COLS: i32 = 9
+pub const ROWS: i32 = 7
+pub const NUM_CELLS: i32 = 63
+pub const HEX_SPACING: f64 = 12.0
+pub const HEX_APOTHEM: f64 = 6.0
+pub const HEX_RADIUS: f64 = 6.928203230275509
+pub const ORIGIN_X: f64 = 51.0
+pub const ORIGIN_Z: f64 = 41.569219381653056
+pub const FIELD_W: i32 = 384
+pub const FIELD_H: i32 = 384
+pub const WORLD_MIN_X: f64 = -60.0
+pub const WORLD_MAX_X: f64 = 60.0
+pub const WORLD_MIN_Z: f64 = -42.0
+pub const WORLD_MAX_Z: f64 = 42.0
+pub const PUBLISHED_FAILED_SEED: i32 = 664
+
+pub const H_BED_L0: f64 = -0.86
+pub const H_BED_L1: f64 = -0.68
+pub const H_OPEN: f64 = -0.62
+pub const H_SHOAL: f64 = -0.10
+pub const H_BANK: f64 = 0.86
+pub const H_LEVEE_CREST: f64 = 1.48
+pub const TEST_TIDE: f64 = 0.18
+pub const DEFAULT_TIDE: f64 = 0.10
+pub const FLOOD_TIDE: f64 = 0.60
+pub const CH_FLOOR_W_L0: f64 = 0.55
+pub const CH_HALF_W_L0: f64 = 2.85
+pub const CH_FLOOR_W_L1: f64 = 0.42
+pub const CH_HALF_W_L1: f64 = 2.35
+pub const LV_CROWN_W: f64 = 0.65
+pub const LV_HALF_W: f64 = 2.85
+
+pub const EDGE_M1: u8 = 0
+pub const EDGE_I0: u8 = 1
+pub const EDGE_O0: u8 = 2
+pub const EDGE_I1: u8 = 3
+pub const EDGE_O1: u8 = 4
+pub const EDGE_V2: u8 = 5
+pub const EDGE_W0: u8 = 6
+
+pub fn edge_kind_id(e: u8) -> i32 {
+    if e == EDGE_M1 { 0 } else if e == EDGE_I0 || e == EDGE_I1 { 1 } else if e == EDGE_O0 || e == EDGE_O1 { 2 } else if e == EDGE_V2 { 3 } else { 4 }
+}
+
+pub fn edge_level(e: u8) -> i32 {
+    if e == EDGE_I0 || e == EDGE_O0 || e == EDGE_W0 { 0 } else if e == EDGE_M1 || e == EDGE_I1 || e == EDGE_O1 { 1 } else { 2 }
+}
+
+pub fn edge_kind(e: u8) -> str {
+    if e == EDGE_M1 { "mudbank" } else if e == EDGE_I0 || e == EDGE_I1 { "inlet" } else if e == EDGE_O0 || e == EDGE_O1 { "outlet" } else if e == EDGE_V2 { "levee" } else { "open-water" }
+}
+
+pub fn edge_flow(e: u8) -> str {
+    if e == EDGE_I0 || e == EDGE_I1 { "in" } else if e == EDGE_O0 || e == EDGE_O1 { "out" } else { "none" }
+}
+
+pub fn edge_key(e: u8) -> str {
+    if e == EDGE_M1 { "mudbank:none:L1" }
+    else if e == EDGE_I0 { "inlet:in:L0" }
+    else if e == EDGE_O0 { "outlet:out:L0" }
+    else if e == EDGE_I1 { "inlet:in:L1" }
+    else if e == EDGE_O1 { "outlet:out:L1" }
+    else if e == EDGE_V2 { "levee:none:L2" }
+    else { "open-water:none:L0" }
+}
+
+pub fn edges_compatible(a: u8, b: u8) -> bool {
+    if edge_level(a) != edge_level(b) { return false }
+    let ka = edge_kind(a)
+    if ka == "inlet" { return edge_kind(b) == "outlet" && edge_flow(a) == "in" && edge_flow(b) == "out" }
+    if ka == "outlet" { return edge_kind(b) == "inlet" && edge_flow(a) == "out" && edge_flow(b) == "in" }
+    ka == edge_kind(b) && edge_flow(a) == "none" && edge_flow(b) == "none"
+}
+
+pub fn opposite_edge_key(e: u8) -> str {
+    let k = edge_kind(e)
+    if k == "inlet" { "outlet:out:L${edge_level(e)}" }
+    else if k == "outlet" { "inlet:in:L${edge_level(e)}" }
+    else { edge_key(e) }
+}
+
+pub struct Proto {
+    name: str
+    edges: Vec<u8>
+    weight: f64
+    category: str
+    is_sink: bool
+}
+
+fn proto(name: str, edges: Vec<u8>, weight: f64, category: str, is_sink: bool) -> Proto {
+    Proto { name, edges, weight, category, is_sink }
+}
+
+pub fn prototypes() -> Vec<Proto> {
+    [
+        proto("open_water", [EDGE_W0, EDGE_W0, EDGE_W0, EDGE_W0, EDGE_W0, EDGE_W0], 1.6, "open-water", true)
+        proto("shore_straight", [EDGE_W0, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_W0, EDGE_W0], 2.2, "submerged-bank", false)
+        proto("shore_cove", [EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_W0, EDGE_W0], 2.0, "submerged-bank", false)
+        proto("shore_point", [EDGE_W0, EDGE_M1, EDGE_M1, EDGE_W0, EDGE_W0, EDGE_W0], 1.8, "submerged-bank", false)
+        proto("shore_bay", [EDGE_W0, EDGE_M1, EDGE_W0, EDGE_W0, EDGE_W0, EDGE_W0], 1.2, "submerged-bank", false)
+        proto("estuary_mouth_wide", [EDGE_W0, EDGE_M1, EDGE_I0, EDGE_M1, EDGE_W0, EDGE_W0], 3.4, "estuary-mouth", true)
+        proto("estuary_mouth_cove", [EDGE_M1, EDGE_M1, EDGE_I0, EDGE_M1, EDGE_W0, EDGE_W0], 3.0, "estuary-mouth", true)
+        proto("estuary_mouth_side", [EDGE_W0, EDGE_I0, EDGE_M1, EDGE_M1, EDGE_W0, EDGE_W0], 2.8, "estuary-mouth", true)
+        proto("estuary_mouth_fork", [EDGE_W0, EDGE_I0, EDGE_M1, EDGE_I0, EDGE_W0, EDGE_W0], 2.2, "estuary-mouth", true)
+        proto("estuary_mouth_ptL", [EDGE_W0, EDGE_M1, EDGE_I0, EDGE_W0, EDGE_W0, EDGE_W0], 2.0, "estuary-mouth", true)
+        proto("estuary_mouth_ptR", [EDGE_W0, EDGE_I0, EDGE_M1, EDGE_W0, EDGE_W0, EDGE_W0], 2.0, "estuary-mouth", true)
+        proto("estuary_mouth_open", [EDGE_W0, EDGE_W0, EDGE_I0, EDGE_W0, EDGE_W0, EDGE_W0], 1.5, "estuary-mouth", true)
+        proto("creek_straight_L0", [EDGE_M1, EDGE_M1, EDGE_I0, EDGE_M1, EDGE_M1, EDGE_O0], 3.2, "channel", false)
+        proto("creek_bend120_L0_L", [EDGE_M1, EDGE_I0, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_O0], 3.0, "channel", false)
+        proto("creek_bend120_L0_R", [EDGE_M1, EDGE_M1, EDGE_M1, EDGE_I0, EDGE_M1, EDGE_O0], 3.0, "channel", false)
+        proto("creek_bend60_L0_L", [EDGE_I0, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_O0], 1.5, "channel", false)
+        proto("creek_bend60_L0_R", [EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_I0, EDGE_O0], 1.5, "channel", false)
+        proto("creek_fork_L0", [EDGE_M1, EDGE_I0, EDGE_M1, EDGE_I0, EDGE_M1, EDGE_O0], 2.4, "channel-fork", false)
+        proto("creek_fork_adjL_L0", [EDGE_M1, EDGE_I0, EDGE_I0, EDGE_M1, EDGE_M1, EDGE_O0], 1.8, "channel-fork", false)
+        proto("creek_fork_adjR_L0", [EDGE_M1, EDGE_M1, EDGE_I0, EDGE_I0, EDGE_M1, EDGE_O0], 1.8, "channel-fork", false)
+        proto("creek_head_L0", [EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_O0], 0.4, "channel-head", false)
+        proto("creek_step_straight", [EDGE_M1, EDGE_M1, EDGE_I1, EDGE_M1, EDGE_M1, EDGE_O0], 3.4, "channel-step", false)
+        proto("creek_step_bendL", [EDGE_M1, EDGE_I1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_O0], 3.2, "channel-step", false)
+        proto("creek_step_bendR", [EDGE_M1, EDGE_M1, EDGE_M1, EDGE_I1, EDGE_M1, EDGE_O0], 3.2, "channel-step", false)
+        proto("creek_step_fork", [EDGE_M1, EDGE_I1, EDGE_M1, EDGE_I1, EDGE_M1, EDGE_O0], 2.6, "channel-step", false)
+        proto("creek_step_mixL", [EDGE_M1, EDGE_I1, EDGE_M1, EDGE_I0, EDGE_M1, EDGE_O0], 2.4, "channel-step", false)
+        proto("creek_step_mixR", [EDGE_M1, EDGE_I0, EDGE_M1, EDGE_I1, EDGE_M1, EDGE_O0], 2.4, "channel-step", false)
+        proto("creek_straight_L1", [EDGE_M1, EDGE_M1, EDGE_I1, EDGE_M1, EDGE_M1, EDGE_O1], 2.8, "channel", false)
+        proto("creek_bend120_L1_L", [EDGE_M1, EDGE_I1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_O1], 2.6, "channel", false)
+        proto("creek_bend120_L1_R", [EDGE_M1, EDGE_M1, EDGE_M1, EDGE_I1, EDGE_M1, EDGE_O1], 2.6, "channel", false)
+        proto("creek_bend60_L1_L", [EDGE_I1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_O1], 1.2, "channel", false)
+        proto("creek_bend60_L1_R", [EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_I1, EDGE_O1], 1.2, "channel", false)
+        proto("creek_fork_L1", [EDGE_M1, EDGE_I1, EDGE_M1, EDGE_I1, EDGE_M1, EDGE_O1], 2.0, "channel-fork", false)
+        proto("creek_head_L1", [EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_O1], 0.7, "channel-head", false)
+        proto("mudbank_plain", [EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1], 15.0, "mudbank", false)
+        proto("levee_straight", [EDGE_V2, EDGE_M1, EDGE_M1, EDGE_V2, EDGE_M1, EDGE_M1], 1.6, "levee", false)
+        proto("levee_bend120", [EDGE_V2, EDGE_M1, EDGE_V2, EDGE_M1, EDGE_M1, EDGE_M1], 1.4, "levee", false)
+        proto("levee_end", [EDGE_V2, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1, EDGE_M1], 2.6, "levee", false)
+        proto("levee_flank_L0", [EDGE_V2, EDGE_M1, EDGE_I0, EDGE_M1, EDGE_M1, EDGE_O0], 1.8, "levee-flank", false)
+        proto("levee_flank_L1", [EDGE_V2, EDGE_M1, EDGE_I1, EDGE_M1, EDGE_M1, EDGE_O1], 1.6, "levee-flank", false)
+        proto("levee_flank_step", [EDGE_V2, EDGE_M1, EDGE_I1, EDGE_M1, EDGE_M1, EDGE_O0], 1.6, "levee-flank", false)
+    ]
+}
+
+pub struct HexState {
+    pub id: i32
+    pub proto_name: str
+    pub rotation: i32
+    pub weight: f64
+    pub category: str
+    pub is_sink: bool
+    pub edges: Vec<u8>
+    pub in_dirs: Vec<i32>
+    pub out_dir: i32
+    pub out_level: i32
+    pub levee_dirs: Vec<i32>
+    pub water_dirs: Vec<i32>
+    pub has_channel: bool
+    pub has_levee: bool
+    pub has_open_water: bool
+    pub edge_kind_bits: i32
+    pub edge_level_bits: i32
+}
+
+pub fn hex_center(col: i32, row: i32) -> (f64, f64) {
+    let x = (col.to_f64() + 0.5 * (row & 1).to_f64()) * HEX_SPACING - ORIGIN_X
+    let z = row.to_f64() * HEX_SPACING * (SQRT3 * 0.5) - ORIGIN_Z
+    (x, z)
+}
+
+pub fn hex_neighbor(col: i32, row: i32, direction: i32) -> i32 {
+    let odd = row & 1
+    let nc = if direction == 0 { col + 1 } else if direction == 1 { col + odd } else if direction == 2 { col - 1 + odd } else if direction == 3 { col - 1 } else if direction == 4 { col - 1 + odd } else { col + odd }
+    let nr = if direction == 0 || direction == 3 { row } else if direction == 1 || direction == 2 { row + 1 } else { row - 1 }
+    if nc < 0 || nc >= COLS || nr < 0 || nr >= ROWS { return -1 }
+    nr * COLS + nc
+}
+
+pub struct Solver {
+    pub states: Vec<HexState>
+    pub compat: Vec<Vec<Mask>>
+    pub full_mask: Mask
+    pub edge_key_masks: Vec<Vec<(Mask, Mask)>>
+    pub sink_in_masks: Vec<(i32, i32, Mask)>
+    pub out_to_in_masks: Map<i32, Vec<(i32, i32, Mask)>>
+    pub out_state_masks: Vec<(i32, i32, Mask)>
+    pub ow_dir_mask: Vec<Mask>
+    pub ow_dir_to_dirs: Vec<Vec<(i32, Mask)>>
+    pub neighbors: Vec<Vec<i32>>
+}
+
+pub fn solver_new() -> Solver {
+    let states: Vec<HexState> = []
+    let seen: Set<str> = Set.new()
+    for p in prototypes() {
+        for rot in 0..6 {
+            let edges: Vec<u8> = []
+            for d in 0..6 {
+                let idx = ((d - rot + 6) % 6).to_u64()
+                edges.push(p.edges[idx])
+            }
+            let keys: Vec<str> = [edge_key(e) for e in edges]
+            let sig = "${p.category}|${std.text.join(keys, ",")}"
+            if seen.contains(sig) { continue }
+            seen.insert(sig)
+            let in_dirs: Vec<i32> = []
+            let out_dir: i32 = -1
+            let out_level: i32 = -1
+            let levee_dirs: Vec<i32> = []
+            let water_dirs: Vec<i32> = []
+            for d in 0..6 {
+                let ek = edge_kind(edges[d.to_u64()])
+                if ek == "inlet" { in_dirs.push(d) }
+                else if ek == "outlet" { out_dir = d; out_level = edge_level(edges[d.to_u64()]) }
+                else if ek == "levee" { levee_dirs.push(d) }
+                else if ek == "open-water" { water_dirs.push(d) }
+            }
+            if out_dir == 1 || out_dir == 2 { continue }
+            let kind_bits: i32 = 0
+            let level_bits: i32 = 0
+            for d in 0..6 {
+                let e = edges[d.to_u64()]
+                kind_bits |= (edge_kind_id(e) & 7) << (d * 3)
+                level_bits |= (edge_level(e) & 3) << (d * 2)
+            }
+            states.push(HexState {
+                id: states.len().to_i32()
+                proto_name: p.name.clone()
+                rotation: rot
+                weight: p.weight
+                category: p.category.clone()
+                is_sink: p.is_sink
+                edges
+                in_dirs
+                out_dir
+                out_level
+                levee_dirs
+                water_dirs
+                has_channel: !in_dirs.is_empty() || out_dir != -1
+                has_levee: !levee_dirs.is_empty()
+                has_open_water: !water_dirs.is_empty()
+                edge_kind_bits: kind_bits
+                edge_level_bits: level_bits
+            })
+        }
+    }
+    let num_states = states.len().to_u64()
+    let mut_full = mask_none()
+    for s in 0..num_states { mut_full = mask_or(mut_full, mask_bit(s)) }
+    let full_mask = mut_full
+
+    let states_by_edge: Vec<Vec<(str, Vec<i32>)>> = []
+    for _ in 0..6 { states_by_edge.push([]) }
+    for s in 0..num_states {
+        let st = states[s]
+        for d in 0..6 {
+            let key = edge_key(st.edges[d.to_u64()])
+            let list = states_by_edge[d.to_u64()].clone()
+            let found = false
+            for k in 0..list.len() {
+                if list[k].0 == key { list[k].1.push(s.to_i32()); found = true; break }
+            }
+            if !found { list.push((key, [s.to_i32()])) }
+            states_by_edge[d.to_u64()] = list
+        }
+    }
+
+    let compat: Vec<Vec<Mask>> = []
+    for s in 0..num_states {
+        let st = states[s]
+        let row: Vec<Mask> = []
+        for d in 0..6 {
+            let opp = (d + 3) % 6
+            let ea = st.edges[d.to_u64()]
+            let m = mask_none()
+            for n in 0..num_states {
+                let nst = states[n]
+                if edges_compatible(ea, nst.edges[opp.to_u64()]) { m = mask_or(m, mask_bit(n)) }
+            }
+            row.push(m)
+        }
+        compat.push(row)
+    }
+
+    let edge_key_masks: Vec<Vec<(Mask, Mask)>> = []
+    for d in 0..6 {
+        let list: Vec<(Mask, Mask)> = []
+        for pair in states_by_edge[d.to_u64()] {
+            let sids = pair.1
+            let smask = mask_none()
+            for s in sids { smask = mask_or(smask, mask_bit(s.to_u64())) }
+            let cmask = compat[sids[0].to_u64()][d.to_u64()]
+            list.push((smask, cmask))
+        }
+        edge_key_masks.push(list)
+    }
+
+    let tmp_sink: Map<i32, Mask> = Map.new()
+    let tmp_o2i: Map<i32, Map<i32, Mask>> = Map.new()
+    let tmp_out: Map<i32, Mask> = Map.new()
+    for s in 0..num_states {
+        let st = states[s]
+        let bit = mask_bit(s)
+        if st.is_sink && !st.in_dirs.is_empty() {
+            for in_d in st.in_dirs {
+                let lvl = edge_level(st.edges[in_d.to_u64()])
+                if lvl <= 1 {
+                    let key = in_d * 4 + lvl
+                    tmp_sink.insert(key, mask_or(tmp_sink.get_cloned(key) ?? mask_none(), bit))
+                }
+            }
+        } else if !st.is_sink && st.out_dir != -1 {
+            let ok = st.out_dir * 4 + st.out_level
+            tmp_out.insert(ok, mask_or(tmp_out.get_cloned(ok) ?? mask_none(), bit))
+            let sub = tmp_o2i.get_cloned(ok) ?? Map.new()
+            for in_d in st.in_dirs {
+                let lvl = edge_level(st.edges[in_d.to_u64()])
+                if lvl <= 1 {
+                    let k2 = in_d * 4 + lvl
+                    sub.insert(k2, mask_or(sub.get_cloned(k2) ?? mask_none(), bit))
+                }
+            }
+            tmp_o2i.insert(ok, sub)
+        }
+    }
+
+    let sink_in_masks: Vec<(i32, i32, Mask)> = []
+    for key in tmp_sink.keys() {
+        sink_in_masks.push((key / 4, key % 4, tmp_sink.get_cloned(key) ?? mask_none()))
+    }
+    let out_to_in_masks: Map<i32, Vec<(i32, i32, Mask)>> = Map.new()
+    for ok in tmp_o2i.keys() {
+        let sub = tmp_o2i.get_cloned(ok) ?? Map.new()
+        let list: Vec<(i32, i32, Mask)> = []
+        for k2 in sub.keys() {
+            list.push((k2 / 4, k2 % 4, sub.get_cloned(k2) ?? mask_none()))
+        }
+        out_to_in_masks.insert(ok, list)
+    }
+    let out_state_masks: Vec<(i32, i32, Mask)> = []
+    for ok in tmp_out.keys() {
+        out_state_masks.push((ok / 4, ok % 4, tmp_out.get_cloned(ok) ?? mask_none()))
+    }
+
+    let ow_dir_mask: Vec<Mask> = []
+    let ow_dir_to_dirs: Vec<Vec<(i32, Mask)>> = []
+    for _ in 0..6 { ow_dir_mask.push(mask_none()); ow_dir_to_dirs.push([]) }
+    for d in 0..6 {
+        let sub_ow: Map<i32, Mask> = Map.new()
+        let dm = mask_none()
+        for s in 0..num_states {
+            let st = states[s]
+            if edge_kind(st.edges[d.to_u64()]) == "open-water" {
+                let bit = mask_bit(s)
+                dm = mask_or(dm, bit)
+                for od in st.water_dirs {
+                    sub_ow.insert(od, mask_or(sub_ow.get_cloned(od) ?? mask_none(), bit))
+                }
+            }
+        }
+        ow_dir_mask.insert(d.to_u64(), dm)
+        let list: Vec<(i32, Mask)> = []
+        for od in sub_ow.keys() { list.push((od, sub_ow.get_cloned(od) ?? mask_none())) }
+        ow_dir_to_dirs.insert(d.to_u64(), list)
+    }
+
+    let neighbors: Vec<Vec<i32>> = []
+    for idx in 0..NUM_CELLS {
+        let row: Vec<i32> = []
+        for d in 0..6 { row.push(hex_neighbor(idx % COLS, idx / COLS, d)) }
+        neighbors.push(row)
+    }
+
+    Solver { states, compat, full_mask, edge_key_masks, sink_in_masks, out_to_in_masks, out_state_masks, ow_dir_mask, ow_dir_to_dirs, neighbors }
+}
