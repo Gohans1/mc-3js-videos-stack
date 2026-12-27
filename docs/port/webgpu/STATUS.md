@@ -6,6 +6,8 @@ Split off from the Blood port on 2026-12-26, see `CHARTER.md` beside this file. 
 
 **2026-12-27, the owner on Live Studio:** it stays as it is (JavaScript, WebGL stage) and nobody ports it. If rendering films with WebGPU cannot work without a change in Live Studio, the change is not made: this board gets the place, the reason and the smallest fix, and the owner is told in the thread. Formulas are written in WGSL; light, shadow, material and post in TSL; no GLSL stays on this branch.
 
+**2026-12-28, why 265 golden scenes failed:** not the pictures but the tool. 77 parts that do not move were asked to move (an empty list of times counted as times); 168 waited for free files that nobody had fetched, and for textures the fetcher took the sample ball instead of the maps; 6 film looks had no LUT files in the vault; 18 said only `[object Event]` because a picture did not load; four had a bad eye or moment. All fixed on `t3/build-golden-visual-comparison-tool`, the 434 MB of CC0 files are fetched. Every saved picture was looked at: they show what they should, except the apartment and the corridor, whose eye stood behind a wall. Those pictures had passed, so a saved picture alone proves nothing; look at the sheets after each capture.
+
 **Next steps:** 1 golden: find why 265 scenes fail before another capture; 2 gpu-core: run its 28 steps, then the self-check; 3 `light-truth` (charter) before any other picture category; 4 shader-skill: run, then the self-check; 5 the rest below.
 
 **Still missing (owner's list, 2026-12-27):**
