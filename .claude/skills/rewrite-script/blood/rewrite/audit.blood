@@ -80,7 +80,7 @@ priv fn shared_runs(a: Vec<str>, b: Vec<str>, n: u64) -> Vec<str> {
     let own: Set<str> = Set.new()
     for run in runs(a, n) { own.insert(run.clone()) }
     let out: Vec<str> = []
-    for run in runs(b, n) { if own.contains(run) && !out.contains(run) { out.push(run) } }
+    for run in runs(b, n) { if own.contains(run) && !out.contains(run) { out.push(run.clone()) } }
     out
 }
 

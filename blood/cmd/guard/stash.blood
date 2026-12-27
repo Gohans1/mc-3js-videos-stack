@@ -8,7 +8,7 @@ priv fn moved(from: Option<str>, to: str) -> Option<str> needs { std.sys.Env } {
     if to.contains("$$") || to.contains("`") || to.contains("%") { return .None }
     let path = to.clone()
     // Git Bash writes C:/ as /c/.
-    if to.len() >= 2 && to.byte(0) == '/' && std.text.is_ascii_alpha(to.byte(1)) && (to.len() == 2 || to.byte(2) == '/') { path = "${to[1..2]}:/${if to.len() > 3 { to[3..].clone() } else { "" }}" }
+    if to.len() >= 2 && to.byte(0) == '/' && std.text.is_ascii_alpha(to.byte(1)) && (to.len() == 2 || to.byte(2) == '/') { path = "${std.text.upper(to[1..2])}:/${if to.len() > 3 { to[3..].clone() } else { "" }}" }
     if to == "~" || to.starts_with("~/") || to.starts_with("~\\") { path = "${std.sys.Env.var("USERPROFILE") ?? ""}${to[1..]}" }
     let whole = path.starts_with("/") || path.starts_with("\\") || (path.len() > 2 && path.byte(1) == ':' && (path.byte(2) == '/' || path.byte(2) == '\\'))
     if from is .Some(dir) { .Some(js.path.resolve(dir, path)) } else if whole { .Some(js.path.resolve("C:\\", path)) } else { .None }

@@ -3,8 +3,9 @@ namespace rewrite
 
 priv fn read_script(text: str) -> Script fails { args.Halt } {
     provide { std.sys.MemFs } {
-        std.sys.write_text("C:/beats.json", text) catch { _ => fail args.Halt { code: 99 } }
-        script("C:/beats.json")?
+        std.sys.Fs.make_dir_all("C:/film") catch { _ => fail args.Halt { code: 98 } }
+        std.sys.write_text("C:/film/beats.json", text) catch { _ => fail args.Halt { code: 99 } }
+        script("C:/film/beats.json")?
     }
 }
 

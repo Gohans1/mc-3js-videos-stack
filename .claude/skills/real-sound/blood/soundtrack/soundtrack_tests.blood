@@ -26,7 +26,7 @@ test "ids and addresses that disagree are told" {
 }
 
 priv const MANIFEST: str = """
-    [{"id":"fs-1","file":"audio/assets/ui/click.wav","title":"Click","author":"Ann","page_url":"https://freesound.org/people/Ann/sounds/1/","license":"CC BY 4.0","attribution":"\"Click\" by Ann of Freesound.org."},
+    [{"id":"fs-1","file":"audio/assets/ui/click.wav","title":"Click","author":"Ann","page_url":"https://freesound.org/people/Ann/sounds/1/","license":"CC BY 4.0","attribution":"\\"Click\\" by Ann of Freesound.org."},
      {"id":"mk-2","file":"audio/assets/ui/door.wav","title":"Door","author":"Mixkit","page_url":"https://mixkit.co/free-sound-effects/door/","license":"Mixkit Sound Effects Free License"},
      {"id":"m","file":"audio/assets/music/song.wav","title":"Song","author":"Zed","page_url":"https://zed.example/song","license":"CC BY 3.0","category":"music"}]
     """
