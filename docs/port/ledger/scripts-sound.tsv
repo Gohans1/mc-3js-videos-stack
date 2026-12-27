@@ -126,6 +126,8 @@ blood/lib/tracking/tracking_tests.blood	blood	done
 docs/port/bloodshot-parts.md	docs	done	
 docs/port/friction/scripts-sound.md	docs	done	
 docs/port/ledger/scripts-sound.tsv	data	done	
+packages/live-studio/src/blood-program.mjs	keep	done	live-studio JS helper that names dist/bin/<program>.exe; imported by audio-process.mjs, film.mjs, stale.mjs and tests while live-studio is JS
+packages/live-studio/src/voice-alignment.ts	keep	done	live-studio TS helper alignmentToWords; imported by voice-playground-connections.mjs while live-studio is JS/TS
 scripts/beats-fit.ts	keep	done	not ported yet: imported by scripts/beats.ts; waits for live-studio JS port
 scripts/beats.ts	keep	done	not ported yet: films run it by path and scripts/beats-fit.ts imports it; waits for live-studio JS port
 scripts/build_sound_vault.mjs	keep	done	still started by scripts/setup_vault.mjs until scripts-ops replaces it; blood/cmd/sound_vault/build.blood does the work
