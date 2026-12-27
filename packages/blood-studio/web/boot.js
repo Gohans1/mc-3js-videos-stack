@@ -1,21 +1,18 @@
 import { start } from './host.js'
-import { createPortals } from './portals.js'
+import { createPortals, place } from './portals.js'
 import { openDrafts, watchServer } from './alive.js'
 import { bindTouchScroll, bindShortcuts } from './input.js'
 
 const RETRY_MS = 2000
-/** What `push_inbox` answers; anything else was taken and changes nothing on the screen. */
 const REJECTED = 0
 const CHANGED = 2
 const COUNT_AGAIN_MS = 300
-/** Longer than the server waits for a file that another program holds. */
 const SAVE_WITHIN_MS = 8000
 const NO_CLIPBOARD = 'Nothing was copied. Allow this page to use the clipboard, then copy again.'
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 const surface = document.getElementById('surface')
 let app = null
-// What is at each place of the results; a place out of date is one no card shows.
 const pictures = []
 const uids = []
 let asked = { generation: -1, answered: false, abort: new AbortController() }
@@ -54,14 +51,12 @@ function push(inbound) {
 }
 
 let troubled = false
-/** Stays until somebody closes it or something loads again. */
 function tell(text) {
   troubled = text !== ''
   push({ Trouble: { text } })
 }
 
 function report(error) {
-  // `fetch` throws this when nothing answers at all.
   if (error instanceof TypeError) return server.wake()
   tell(error.message)
 }
@@ -96,7 +91,6 @@ async function readJson(path, signal) {
   return response.json()
 }
 
-/** The server's own words when it has some. */
 async function reasonIn(response) {
   const said = await response.json().catch(() => null)
   return said?.message ?? `the server answers ${response.status}`
@@ -178,6 +172,65 @@ async function open({ uid }) {
 
 const hashOf = path => `#/${encodeURIComponent(path).replaceAll('%2F', '/').replaceAll('%3A', ':')}`
 
+const ROOM = 'room:'
+const ROOM_SETTINGS = 'blood-studio/room'
+let room = null
+let opened = null
+const tellRoom = news => push({ Film: { news } })
+
+function inRoom(order) {
+  if (order.Keep) return drafts.keep({ ...order.Keep, id: ROOM + order.Keep.id })
+  if (order.Settings) {
+    try { localStorage.setItem(ROOM_SETTINGS, JSON.stringify(order.Settings.settings)) } catch (error) { console.warn(`This browser keeps no settings: ${error.message}`) }
+    return
+  }
+  if (room) return room.perform(order)
+  opened ??= import('./room.js').then(({ createRoom }) => createRoom({
+    under: document.getElementById('portals'),
+    over: document.getElementById('portals-over'),
+    place, tell: tellRoom, wake: () => server.wake(), reasonIn,
+  }))
+  opened.then(made => {
+    room = made
+    room.perform(order)
+    app.send()
+  }).catch(error => {
+    opened = null
+    if (order.Send) tellRoom({ Unsent: { id: order.Send.id } })
+    if (order.Read) tellRoom({ Missing: { film: order.Read.film, why: 'The studio does not answer.' } })
+    report(error)
+  })
+}
+
+async function loadFilms() {
+  try {
+    push({ Films: { films: await readJson('api/films') } })
+  } catch (error) {
+    if (error instanceof TypeError) server.wake()
+    push({ FilmsFailed: { why: error instanceof TypeError ? 'The studio does not answer.' : error.message } })
+  }
+}
+
+async function setFolder(change) {
+  let why = ''
+  try {
+    const response = await fetch('api/folders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change), signal: AbortSignal.timeout(SAVE_WITHIN_MS) })
+    if (!response.ok) why = await reasonIn(response)
+  } catch {
+    server.wake()
+    why = 'The studio does not answer.'
+  }
+  push({ FolderSet: { why } })
+}
+
+function enterRooms() {
+  let settings = null
+  try { settings = JSON.parse(localStorage.getItem(ROOM_SETTINGS)) } catch {}
+  if (settings) tellRoom({ Settings: { settings } })
+  const seed = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+  tellRoom({ Entered: { zone_ms: -new Date().getTimezoneOffset() * 60_000, seed, phone: matchMedia('(pointer:coarse)').matches } })
+}
+
 const PERFORM = {
   Load: load,
   Open: open,
@@ -196,6 +249,10 @@ const PERFORM = {
     wear(look)
     try { localStorage.setItem('blood-studio/look', look) } catch (error) { console.warn(`This browser keeps no choice of colours: ${error.message}`) }
   },
+  Film: ({ order }) => inRoom(order),
+  LoadFilms: loadFilms,
+  SetFolder: setFolder,
+  Download: ({ address, name }) => Object.assign(document.createElement('a'), { href: address, download: name }).click(),
   Copy: ({ text }) => navigator.clipboard.writeText(text).then(() => push('Copied'), () => report(Error(NO_CLIPBOARD))),
   Visit: ({ url }) => { window.open(url, '_blank', 'noopener') },
   Address({ path }) {
@@ -203,21 +260,22 @@ const PERFORM = {
   },
 }
 
-const drafts = await openDrafts()
+const drafts = await openDrafts(id => id.startsWith(ROOM) && tellRoom({ NotKept: { id: id.slice(ROOM.length) } }))
 
 app = await start({
   onFrame(frame) {
     for (const control of frame.controls) control.name ||= control.value
     portals.sync(frame)
+    room?.sync(frame)
     queueMicrotask(() => app && drain())
   },
 })
 
 const server = watchServer(push)
 server.begin()
-await drafts.restore(draft => push({ Restored: { draft } }))
+enterRooms()
+await drafts.restore((draft, id) => id.startsWith(ROOM) ? tellRoom({ Restored: { id: id.slice(ROOM.length), draft } }) : push({ Restored: { draft } }))
 
-// The browser keeps showing where the keyboard is after a click that follows typing.
 const usesPointer = yes => {
   byPointer = yes
   surface.toggleAttribute('data-pointer', yes)
@@ -225,9 +283,8 @@ const usesPointer = yes => {
 addEventListener('pointerdown', () => usesPointer(true), { capture: true })
 addEventListener('keydown', () => usesPointer(false), { capture: true })
 if (document.activeElement === document.body) surface.focus({ preventScroll: true })
-bindTouchScroll(surface, app.send)
-bindShortcuts(surface, app.send)
-/** An address nobody can read opens the start, like one that names nothing. */
+bindTouchScroll(surface, app.send, (x, y) => room?.isStage(x, y) ?? false)
+bindShortcuts(surface, app.send, () => byPointer && location.hash.startsWith('#/film/'))
 function route() {
   let path = ''
   try {
@@ -246,8 +303,6 @@ async function readFolders() {
 push({ Look: { light: document.documentElement.dataset.look === 'light' } })
 measureFonts()
 if (location.hash) route()
-// Nothing here waits for the folders. Without an answer, the first event names a version that is not
-// this one, and they are read then.
 let version
 const firstFolders = readFolders().then(read => { version = read }).catch(report)
 
@@ -266,7 +321,6 @@ function marked(event) {
 }
 
 let agent
-/** The page for scripts and agents, read by the first who asks: `(await bloodStudio()).find_items(…)`. */
 globalThis.bloodStudio = () => agent ??= import('./agent.js').then(({ connectAgent }) => connectAgent({
   viewer: portals.viewer,
   readJson,
@@ -280,12 +334,16 @@ document.documentElement.dataset.ready = 'true'
 function listen() {
   const events = new EventSource('api/events')
   events.addEventListener('mark', marked)
-  events.addEventListener('hello', event => catalogChanged(JSON.parse(event.data).version).catch(report))
+  events.addEventListener('notes', event => tellRoom({ NotesChanged: JSON.parse(event.data) }))
+  events.addEventListener('films', () => push('FilmsMoved'))
+  events.addEventListener('hello', event => {
+    push('FilmsMoved')
+    catalogChanged(JSON.parse(event.data).version).catch(report)
+  })
   events.addEventListener('catalog', event => catalogChanged(JSON.parse(event.data).version).catch(report))
   events.onopen = () => server.wake()
   events.onerror = () => {
     server.wake()
-    // The browser tries again by itself, but not after an answer that was no event stream.
     if (events.readyState === EventSource.CLOSED) setTimeout(listen, RETRY_MS)
   }
 }

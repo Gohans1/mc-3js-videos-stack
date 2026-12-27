@@ -1,0 +1,63 @@
+/// The pictures of a note, as addresses a host can load.
+namespace room
+
+/// The first slot of `View.surface` for a picture of the room; below are the results of the grid.
+pub const PICTURES: u32 = 0x2000_0000
+
+pub struct Media {
+    /// The video when the note was written, and the part around the pin.
+    pub before: str = ""
+    pub crop: str = ""
+    /// After the fix, or why there is no picture of it.
+    pub after: str = ""
+    pub no_after: str = ""
+    pub after_t: Option<f64> = .None
+    pub refs: Vec<str> = []
+}
+
+/// One not sent yet still has its pictures here.
+pub fn Room.media(r: room.Room, n: notes.Note) -> room.Media {
+    let out = Media {}
+    for parcel in r.post.waiting {
+        if !parcel.note.is_empty() || parcel.about() != n.id { continue }
+        return Media { before: parcel.frame.clone(), crop: parcel.crop.clone(), refs: parcel.refs.clone() }
+    }
+    if n.has_frame { out.before = r.address("${n.id}.jpg") }
+    if n.has_crop { out.crop = r.address("${n.id}_crop.jpg") }
+    for file in n.refs { out.refs.push(r.address(js.path.name(file))) }
+    if n.proof() is .Some(fix) {
+        if !fix.after.is_empty() { out.after = r.address(js.path.name(fix.after)) }
+        if out.after.is_empty() { out.no_after = fix.no_after.clone() }
+        out.after_t = fix.t
+    }
+    out
+}
+
+priv fn Room.address(r: room.Room, name: str) -> str { "api/films/${r.id}/picture/$name" }
+
+/// The address of the same picture for a small place; one not sent yet is what it is.
+pub fn small(address: str) -> str {
+    if address.starts_with("data:") { address.clone() } else { "${address.replace("/picture/", "/small/")}?w=320" }
+}
+
+/// Where a picture shows; `.None` until the host knows it.
+pub fn Room.slot(r: room.Room, address: str) -> Option<u32> { r.slots.lookup(address) }
+
+/// Tells the host the pictures it does not know yet.
+pub fn Room.name_pictures(mut r: room.Room) {
+    let fresh: Vec<str> = []
+    let wanted: Vec<str> = []
+    for n in r.book.notes {
+        let media = r.media(n)
+        for one in [media.before.clone(), media.after.clone()] { if !one.is_empty() { wanted.push(room.small(one)) } }
+        if r.look is .Pictures { id, .. } && id == n.id { for one in [media.before.clone(), media.crop.clone(), media.after.clone()] { wanted.push(one.clone()) }; for one in media.refs { wanted.push(one.clone()) } }
+    }
+    for one in r.writer.refs { wanted.push(one.clone()) }
+    let first = PICTURES + r.slots.len().to_u32()
+    for address in wanted {
+        if address.is_empty() || r.slots.contains(address) { continue }
+        r.slots.insert(address.clone(), PICTURES + r.slots.len().to_u32())
+        fresh.push(address.clone())
+    }
+    if !fresh.is_empty() { r.orders.push(.Pictures { first, files: fresh }) }
+}

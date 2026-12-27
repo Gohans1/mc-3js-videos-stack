@@ -67,7 +67,6 @@ class Pane {
   }
 }
 
-/** Where in the camera's own picture somebody pressed, from -1 to 1, or `null` outside it. */
 export function inPicture(x: number, y: number, width: number, height: number, layout: ViewportLayout): [number, number] | null {
   const { cameraA: pane } = layout;
   const across = ((x / width) * layout.width - pane.x) / pane.w;
@@ -75,7 +74,6 @@ export function inPicture(x: number, y: number, width: number, height: number, l
   return across >= 0 && across <= 1 && up >= 0 && up <= 1 ? [across * 2 - 1, up * 2 - 1] : null;
 }
 
-/** Lines, lens and focus over the picture of a camera, as a viewfinder shows them. */
 export function createFinder(host: HTMLElement, canvas: HTMLCanvasElement, engine: Engine, changed: () => void) {
   const root = document.createElement("div");
   root.className = "bv-finder";

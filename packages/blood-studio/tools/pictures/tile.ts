@@ -2,7 +2,6 @@ import sharp from "sharp";
 
 import { BACKGROUND, HEIGHT, type Item, WIDTH } from "./store";
 
-/** Line drawings on a field of 24 by 24. */
 const SYMBOLS = {
   person: "M12 4a3.5 3.5 0 1 1 0 7a3.5 3.5 0 1 1 0-7M5 20c0-4 3-6 7-6s7 2 7 6",
   motion: "M14.5 3.5a1.8 1.8 0 1 1 0 3.6a1.8 1.8 0 1 1 0-3.6M6 11l4-2.5 3.5 1.5-2 5 3 2.5V21M11 15l-2 3-4 .5M13.5 10.5l2 2.5h3",
@@ -25,7 +24,6 @@ const PLACES: [RegExp, Tile["symbol"]][] = [
 ];
 const HEARD = ["sfx", "bgm", "mc", "kit", "voice", "take"];
 
-/** What stands where nothing can be seen: a sign for the kind of thing, and why there is no picture. */
 export function tileOf(item: Item): Tile {
   if (item.kind === "tool" || item.kind === "setting") return { symbol: item.kind, words: "" };
   const symbol = PLACES.find(([where]) => where.test(item.path))?.[1] ?? "picture";

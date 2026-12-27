@@ -7,6 +7,7 @@ Files outside the page that a film's `package.json` or a script could name befor
 | Gone | Now | Who named it |
 | --- | --- | --- |
 | `packages/live-studio/skills.mjs` | `dist/bin/mc.exe skills` | the `skills` script of every film made before the port: `bun ../../packages/live-studio/skills.mjs`. Opening, playing and rendering do not use it, but `bun run skills` in such a film fails until its line is `../../dist/bin/mc.exe skills` |
+| `packages/live-studio/src/lite.mjs` | `dist/bin/mc.exe studio:lite` | imported as `live-studio/src/lite.mjs`; the `studio:lite` script of films made before the port. It opens Blood Studio on the film, one for all films, on port 8787 instead of one port for each film |
 | `scripts/ci.mjs` | `dist/bin/mc.exe ci` | only the root `package.json` |
 | `scripts/asset-search.ts` | `dist/bin/mc.exe assets:semantic` | the `assets:semantic` script of films made before the port: `bun ../../scripts/asset-search.ts`. Opening, playing and rendering do not use it, but `bun run assets:semantic` in such a film fails until its line is `../../dist/bin/mc.exe assets:semantic` |
 | `scripts/openfilm.mjs` | `dist/bin/mc.exe fetch:openfilm` | only the root `package.json` |

@@ -6,12 +6,7 @@ const number = description => ({ type: 'number', description })
 const flag = description => ({ type: 'boolean', description })
 const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false })
 
-/**
- * What an agent needs to drive the page: find an item, open it, set its view and look at it. A
- * browser with WebMCP lists these as tools; any other script calls them as functions.
- */
 export function connectAgent({ viewer, readJson, goTo, modelContext }) {
-  /** Sends `act` and answers with the first event `wanted` knows. */
   function hear(wanted, act, within) {
     return new Promise((resolve, reject) => {
       const stop = viewer.listen(event => {

@@ -97,7 +97,7 @@
     "verify": "bun run --parallel lint typecheck",
     "studio": "bun packages/live-studio/wrong-place.mjs studio",
     "blood-studio": "./dist/bin/mc.exe blood studio --serve",
-    "studio:lite": "bun packages/live-studio/wrong-place.mjs studio:lite",
+    "studio:lite": "dist/bin/mc.exe studio:lite",
     "render": "bun packages/live-studio/wrong-place.mjs render",
     "notes": "bun packages/live-studio/wrong-place.mjs notes",
     "at": "bun packages/live-studio/wrong-place.mjs at",

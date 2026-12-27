@@ -27,13 +27,11 @@ import type { Stage } from "./stage";
 
 const STUDIO = "studio";
 
-/** The viewer has a studio of its own, at the exposure its pictures were taken with. */
 function lightOf(sky: SkyPresetId): SkyState {
   const light = defaultSkyStateForPreset(sky);
   return sky === STUDIO ? { ...light, exposure: 1 } : light;
 }
 
-/** The sky somebody chose stays while they look at one thing after another in the same light. */
 let chosen = lightOf(STUDIO);
 
 class Sky {
@@ -101,7 +99,6 @@ class Sky {
   }
 }
 
-/** W A S D, space and shift carry the camera through the scene, and dragging looks around. */
 class Flight {
   private readonly keys = createStageFlight();
   private speed = loadFlySpeed();
@@ -168,7 +165,6 @@ class Flight {
   }
 }
 
-/** What every 3D view shares and no kind has to know of: the light it stands in, and flying through it. */
 export const inSurroundings =
   (open: Opener, { sky: hasSky }: { sky: boolean }): Opener =>
   async (context) => {

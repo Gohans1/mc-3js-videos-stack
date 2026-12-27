@@ -4,14 +4,12 @@ import type { Target } from "./types";
 const label = (text: string) => `$q('#access [aria-label^="${text}"]')`;
 const field = `$q('#access input')`;
 
-/** Only a sound: open the app, find it, hear it. Needs a vault with the sound "Chest open". */
 const sound: Target = {
   id: "sound",
   url: "http://127.0.0.1:8792/",
   screen: `document.documentElement.dataset.ready && ${field}`,
   usable: `document.documentElement.dataset.ready && ${field}`,
   appReady: `document.documentElement.dataset.ready`,
-  // The element that plays is never in the page, so nothing in the page can be asked about it.
   inject: `${CONTEXTS} (() => {
     window.__sounding = 0;
     const play = HTMLMediaElement.prototype.play;

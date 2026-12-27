@@ -1,0 +1,141 @@
+/// What a note is about, besides its words.
+namespace notes
+
+pub struct Topic {
+    pub key: str
+    pub label: str
+    /// The key that chooses it while a note is written.
+    pub letter: str
+    /// Its colour on the time line.
+    pub color: str
+}
+
+/// In the order in which they are offered.
+pub fn topics() -> Vec<notes.Topic> {
+    [
+        Topic { key: "acting", label: "Acting", letter: "q", color: "#fbbf24" },
+        Topic { key: "camera-movement", label: "Camera movement", letter: "w", color: "#2dd4bf" },
+        Topic { key: "blur", label: "Focus / blur", letter: "e", color: "#94a3b8" },
+        Topic { key: "emotion", label: "Emotion", letter: "r", color: "#f472b6" },
+        Topic { key: "transition", label: "Transition", letter: "t", color: "#a78bfa" },
+        Topic { key: "sfx", label: "SFX", letter: "s", color: "#22d3ee" },
+        Topic { key: "camera-angle", label: "Camera angle", letter: "a", color: "#38bdf8" },
+        Topic { key: "motion-blur", label: "Motion blur", letter: "d", color: "#67e8f9" },
+        Topic { key: "assets-sets", label: "Assets & sets", letter: "f", color: "#4ade80" },
+        Topic { key: "clipping", label: "Clipping", letter: "c", color: "#fb7185" },
+        Topic { key: "lighting", label: "Lighting", letter: "l", color: "#facc15" },
+    ]
+}
+
+/// What to take from a reference, as `(key, label)`.
+pub fn reference_templates() -> Vec<(str, str)> {
+    [
+        ("match-transition", "Match the transition"), ("match-framing", "Match the framing"), ("match-movement", "Match the camera movement"),
+        ("match-acting", "Match the pose and acting"), ("match-assets", "Recreate the asset or set"), ("match-lighting", "Match the lighting"),
+        ("match-focus", "Match the focus and blur"), ("match-sound", "Match the sound cue"), ("match-timing", "Match the action timing")
+    ]
+}
+
+pub fn directions() -> Vec<(str, str)> { [("more", "More like ref"), ("less", "Less like ref")] }
+
+/// The choices beside the words. Empty texts and a rating of 0 are not chosen.
+@derive(Eq, Show)
+pub struct Feedback {
+    /// `reference`, `feedback`, or empty for what the video asks for.
+    pub purpose: str = ""
+    pub template: str = ""
+    pub topics: Vec<str> = []
+    /// From 1 to 10.
+    pub rating: u64 = 0
+    /// `more` or `less` like the reference.
+    pub direction: str = ""
+    /// The narration belongs to the action at this frame.
+    pub key_action: bool = false
+}
+
+priv fn topic(key: str) -> Option<notes.Topic> {
+    for t in topics() { if t.key == key { return .Some(t.clone()) } }
+    .None
+}
+
+priv fn topics_of(row: std.json.Value) -> Vec<str> {
+    let named = js.json.get(row, "types")
+    let all: Vec<str> = if named is .List { .. } { js.json.strs(named) } else { [js.json.text(row, "type")] }
+    let out: Vec<str> = []
+    for key in all { if topic(key).is_some() && !out.contains(key) { out.push(key.clone()) } }
+    out
+}
+
+/// The choices of a note, or of one that was being written; what is unknown is left out.
+pub fn Feedback.read(row: std.json.Value) -> notes.Feedback {
+    let (purpose, template, direction) = (js.json.text(row, "purpose"), js.json.text(row, "refTemplate"), js.json.text(row, "refDirection"))
+    let rating = js.json.whole(row, "rating") ?? 0
+    Feedback {
+        purpose: if purpose == "reference" || purpose == "feedback" { purpose } else { "" }
+        template: if label_of(reference_templates(), template).is_empty() { "" } else { template }
+        topics: topics_of(row)
+        rating: if rating > 10 { 0 } else { rating }
+        direction: if label_of(directions(), direction).is_empty() { "" } else { direction }
+        key_action: js.json.get(row, "keyAction") is .Bool(true)
+    }
+}
+
+/// Whether it is about the reference: as chosen, else by the video it is written on.
+pub fn Feedback.is_reference(f: notes.Feedback, category: str) -> bool {
+    if f.purpose.is_empty() { category == "reference" } else { f.purpose == "reference" }
+}
+
+pub fn Feedback.is_empty(f: notes.Feedback) -> bool {
+    f.topics.is_empty() && f.rating == 0 && f.direction.is_empty() && !f.key_action && f.purpose != "reference" && f.template.is_empty()
+}
+
+/// `Transition · 8/10 · More like ref`: the words of a note without words.
+pub fn Feedback.summary(f: notes.Feedback) -> str {
+    let out: Vec<str> = []
+    let reference = f.purpose == "reference"
+    if reference { out.push("Reference focus") }
+    if !f.template.is_empty() { out.push(label_of(reference_templates(), f.template)) }
+    for key in f.topics { if topic(key) is .Some(t) { out.push(t.label.clone()) } }
+    if f.rating > 0 { out.push("${if reference { "Priority " } else { "" }}${f.rating}/10") }
+    if !f.direction.is_empty() { out.push(label_of(directions(), f.direction)) }
+    if f.key_action { out.push("Key action") }
+    std.text.join(out, " · ")
+}
+
+pub fn Feedback.toggle_topic(mut f: notes.Feedback, key: str) {
+    if f.topics.contains(key) { f.topics.retain { held => held != key } } else { f.topics.push(key.clone()) }
+}
+
+pub fn Feedback.toggle_reference(mut f: notes.Feedback, category: str) {
+    if f.is_reference(category) { f.purpose = "feedback"; f.template = "" } else { f.purpose = "reference"; f.direction = "" }
+}
+
+pub fn Feedback.toggle_rating(mut f: notes.Feedback, rating: u64) { f.rating = if f.rating == rating { 0 } else { rating } }
+
+/// Takes a key pressed while a note is written: a letter chooses its topic, a digit rates (0 is 10)
+/// and `g` turns to the reference. Whether it meant anything.
+pub fn Feedback.press(mut f: notes.Feedback, key: str, category: str) -> bool {
+    if key.len() != 1 { return false }
+    let c = key.byte(0)
+    if c >= '0' && c <= '9' {
+        f.toggle_rating(if c == '0' { 10 } else { (c - '0').to_u64() })
+        return true
+    }
+    let letter = std.text.ascii_lower_str(key)
+    if letter == "g" { f.toggle_reference(category); return true }
+    for t in topics() { if t.letter == letter { f.toggle_topic(t.key); return true } }
+    false
+}
+
+/// The members a note keeps of it.
+pub fn Feedback.members(f: notes.Feedback, category: str) -> Vec<(str, std.json.Value)> {
+    let out: Vec<(str, std.json.Value)> = []
+    if !f.topics.is_empty() { out.push(("types", js.json.of(f.topics))) }
+    if f.rating > 0 { out.push(("rating", js.json.of(f.rating))) }
+    if f.key_action { out.push(("keyAction", .Bool(true))) }
+    if f.is_reference(category) {
+        out.push(("purpose", .Str("reference")))
+        if !f.template.is_empty() { out.push(("refTemplate", .Str(f.template.clone()))) }
+    } else if !f.direction.is_empty() { out.push(("refDirection", .Str(f.direction.clone()))) }
+    out
+}

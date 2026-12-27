@@ -83,6 +83,15 @@ pub fn draw(s: app.Model, mut v: ui.View<app.Msg>) {
     let height = v.height()
     let frame = app.frame_of(s, width)
 
+    if s.room.is_open() {
+        v.stack("root", ui.Box { w: .Fill, h: .Fill, style: look.ink }, |mut v| {
+            v.col("window", ui.Box.fill(), |mut v| { banner(s, mut v, look, width) })
+            app.film_room(s, mut v, look, width, height)
+            toast(s, mut v, look)
+        })
+        return
+    }
+
     v.key(.Escape, ui.Mods {}, .Dismiss)
     v.key(.Char { ch: 107 }, ui.Mods { cmd: true }, .FocusSearch)
     v.key(.Right, ui.Mods {}, .Go { way: .Right })
@@ -102,6 +111,7 @@ pub fn draw(s: app.Model, mut v: ui.View<app.Msg>) {
                 if frame.side { app.sidebar(s, mut v, look, false) }
                 if !frame.alone {
                     v.col("main", ui.Box { w: .Fill, h: .Fill, style: look.screen }, |mut v| {
+                        if s.scope == .Films { app.film_list(s, mut v, look, frame); return }
                         app.head(s, mut v, look, frame)
                         let grid = app.grid_of(s, frame, height)
                         v.stack("results", ui.Box.fill(), |mut v| {
@@ -121,5 +131,7 @@ pub fn draw(s: app.Model, mut v: ui.View<app.Msg>) {
 
 pub fn on(mut s: app.Model, move msg: app.Msg, move cmds: ui.Cmds<app.Msg>) -> ui.Cmds<app.Msg> {
     app.step(mut s, move msg, mut cmds)
+    // The frame that follows this message already needs the new cards.
+    if s.room.is_open() { plan_film(mut s, s.width, s.height) }
     cmds
 }

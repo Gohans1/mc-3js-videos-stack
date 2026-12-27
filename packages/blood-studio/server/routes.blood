@@ -1,5 +1,5 @@
 /// The route table and the request loop. Every handler runs on the reactor thread and only reads
-/// memory, apart from the file it serves, a mark it saves and the loopback probe before a proxy.
+/// memory, apart from the file it serves and a mark it saves; what takes longer is in `film_routes`.
 namespace server
 
 const STATIC: u32 = 0
@@ -9,14 +9,21 @@ const ITEM: u32 = 3
 const MARK: u32 = 4
 const THUMB: u32 = 5
 const FILE: u32 = 6
-const STUDIOS: u32 = 7
-const STUDIO_START: u32 = 8
-const STUDIO_STOP: u32 = 9
+const SERVER: u32 = 7
+const FOLDERS: u32 = 8
 const EVENTS: u32 = 10
-const FILM_READ: u32 = 11
-const FILM_WRITE: u32 = 12
 const PICTURE: u32 = 13
 const ALIVE: u32 = 14
+const FILM_ROOM: u32 = 15
+const FILM_FACTS: u32 = 16
+const FILM_PREVIEW: u32 = 17
+const FILM_NOTES: u32 = 18
+const FILM_NOTE_ADD: u32 = 19
+const FILM_NOTE_CHANGE: u32 = 20
+const FILM_SMALL: u32 = 21
+const FILM_PICTURE: u32 = 22
+const FILM_VIDEO: u32 = 23
+const FILM_LIST: u32 = 24
 
 /// Lite takes uploads of up to 24 MB.
 pub const MAX_UPLOAD: u64 = 25_165_824
@@ -32,13 +39,12 @@ const SECURITY_HEADERS: [(str, str); 4] = [
     ("content-security-policy", "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"),
 ]
 
-/// The server's own state, apart from the catalog and the studios board.
+/// The server's own state, apart from the catalog.
 pub struct App {
     pub gate: server.Gate
     pub repo: str
     pub assets: Map<str, server.Asset>
     pub pictures: str
-    pub pulse: alive_server.Pulse
     /// The compressed `/api/index` of catalog version `index_version`.
     pub index: Option<server.Asset> = .None
     pub index_version: u64 = 0
@@ -74,7 +80,6 @@ priv fn refusal_response(refusal: server.Refusal) -> http.Response {
 }
 
 pub fn add_routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
-    let upload = http.BodyPlan.Buffer { max_bytes: .Some(MAX_UPLOAD) }
     let json = http.BodyPlan.Buffer { max_bytes: .Some(MAX_JSON) }
     b.add(.Get, "/*path", STATIC)?
     b.add(.Get, "/api/index", INDEX)?
@@ -83,23 +88,19 @@ pub fn add_routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
     b.add_with_plan(.Post, "/api/mark", MARK, json)?
     b.add(.Get, "/api/thumb", THUMB)?
     b.add(.Get, "/api/file", FILE)?
-    b.add(.Get, "/api/studios", STUDIOS)?
-    b.add_with_plan(.Post, "/api/studios/start", STUDIO_START, json)?
-    b.add_with_plan(.Post, "/api/studios/stop", STUDIO_STOP, json)?
+    b.add(.Get, "/api/server", SERVER)?
     b.add(.Get, "/api/events", EVENTS)?
-    b.add(.Get, "/film/{film}/*path", FILM_READ)?
-    b.add_with_plan(.Post, "/film/{film}/*path", FILM_WRITE, upload)?
     b.add(.Get, "/pic/{name}", PICTURE)?
     b.add(.Get, "/api/alive", ALIVE)?
+    add_film_routes(mut b)?
 }
 
 pub layer Dashboard(
     app_state: std.sync.Shared<std.sync.Mutex<server.App>>,
     library_state: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
-    board_state: std.sync.Shared<std.sync.Mutex<server.Board>>,
-    asks: std.sync.Sink<server.StudioAsk>,
+    pulse: std.sync.Shared<std.sync.Mutex<alive_server.Pulse>>,
 ): http.Exchange
-    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, http.SseHub, http.Client }
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Process, http.SseHub }
 {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { add_routes(mut b)? }
 
@@ -120,6 +121,11 @@ pub layer Dashboard(
             let _ = http.SseHub.push_to(meta.conn_id, http.SseFrame { event: "hello", data: std.json.encode(Hello { version }) })
             return http.Outcome.Sse { head: http.ResponseHead.sse(), config: http.SseConfig { heartbeat_ms: HEARTBEAT_MS } }
         }
+        if meta.route_id == ALIVE {
+            let now = std.sys.Clock.now().to_i64()
+            let beat = std.sync.Shared.with_mutex(pulse, { mut p => p.ask(now) })
+            return reply(http.Response.json(200, beat).with_header("cache-control", "no-store"))
+        }
         std.sync.Shared.with_mutex(app_state, { mut app =>
             match meta.route_id {
                 STATIC => {
@@ -131,7 +137,6 @@ pub layer Dashboard(
                     let .Some(file) = world_file(app.repo, own) else { return reply(http.Response.status(404)) }
                     answer_file(mut app.sending, meta, req, .Ok(file), "private, no-cache")
                 }
-                ALIVE => reply(http.Response.json(200, app.pulse.beat()).with_header("cache-control", "no-store"))
                 INDEX => std.sync.Shared.with_mutex(library_state, { mut library => reply(index_response(mut app, library, req)) })
                 ITEMS => std.sync.Shared.with_mutex(library_state, { mut library => reply(items_response(library, req)) })
                 ITEM => std.sync.Shared.with_mutex(library_state, { mut library => reply(item_response(library, app.pictures, req)) })
@@ -144,18 +149,13 @@ pub layer Dashboard(
                     let found = std.sync.Shared.with_mutex(library_state, { mut library => record_file(library, req, "") })
                     answer_file(mut app.sending, meta, req, found, "private, no-cache")
                 }
-                STUDIOS => std.sync.Shared.with_mutex(board_state, { mut board => reply(studios_response(mut board, asks, req)) })
-                STUDIO_START => std.sync.Shared.with_mutex(board_state, { mut board =>
-                    reply(studio_action_response(mut board, asks, req, true))
-                })
-                STUDIO_STOP => std.sync.Shared.with_mutex(board_state, { mut board =>
-                    reply(studio_action_response(mut board, asks, req, false))
-                })
-                FILM_READ | FILM_WRITE => std.sync.Shared.with_mutex(board_state, { mut board => proxy_film(mut board, app.repo, asks, req) })
+                SERVER => reply(http.Response.json(200, protocol.Server { repo: app.repo.clone(), pid: std.sys.Process.pid().to_u64(), lan: app.gate.lan }))
                 PICTURE => {
                     let found = picture_file(app.pictures, req.param(0) ?? "")
                     answer_file(mut app.sending, meta, req, found, "private, max-age=31536000, immutable")
                 }
+                FILM_PICTURE => picture_answer(mut app, meta, req)
+                FILM_VIDEO => video_answer(mut app, meta, req)
                 _ => reply(http.Response.status(404))
             }
         })

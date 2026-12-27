@@ -1,8 +1,3 @@
-/**
- * Writes `blood/lib/entries/presets.json`: what `mc find` lists from TypeScript tables (transitions,
- * anims, titles, lenses, eases, acting beats, film-props). Run `bun scripts/find-presets.ts` after
- * changing one of those tables; `scripts/test/find-presets.test.ts` fails while the file is behind.
- */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
@@ -356,7 +351,6 @@ const STAR_PREFIX: Record<string, string> = {
   "shape-in": "text:shape:in:",
   "shape-out": "text:shape:out:",
 };
-/** The id Studio stars an effect under. */
 export const starOf = (x: { kind: string; id: string }) => ({
   kind: "effects" as const,
   id: x.kind === "prop" ? x.id : `${STAR_PREFIX[x.kind] ?? `${x.kind}:`}${x.id}`,

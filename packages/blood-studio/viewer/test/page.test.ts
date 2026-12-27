@@ -7,7 +7,6 @@ import { createPictures, LOADS_AT_ONCE } from "../../web/pictures.js";
 const HOME = resolve(import.meta.dir, "../..");
 const transpiler = new Bun.Transpiler({ loader: "ts" });
 
-/** Every module that has to be there before `entry` runs; what it imports later is not followed. */
 function startOf(entry: string): string[] {
   const seen = new Set<string>();
   const visit = (path: string) => {
@@ -77,11 +76,9 @@ test("pictures that never arrive leave the server free, and one that fails makes
     pictures.keepOnly(slots);
     const asked = () => FakeImage.all.filter((image) => image.src);
     expect(asked().length).toBe(LOADS_AT_ONCE);
-    // Six connections: one hears the server's news, and a search and a sound need one each.
     expect(LOADS_AT_ONCE).toBeLessThanOrEqual(3);
     asked()[0]!.dispatchEvent(new Event("error"));
     expect(asked().length).toBe(LOADS_AT_ONCE + 1);
-    // Cards that left the screen no longer hold a place.
     pictures.keepOnly(new Set());
     pictures.at(99, "late");
     pictures.keepOnly(new Set([99]));

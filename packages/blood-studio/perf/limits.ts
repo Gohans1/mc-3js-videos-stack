@@ -7,10 +7,6 @@ export interface Limit {
   why: string;
 }
 
-/**
- * What the app may take, on this PC, as the median of 15 warm starts. "The full Live Studio becomes
- * a part of Blood Studio too" in docs/port/CHARTER.md sets these; loosen one only there, with a reason.
- */
 export const LIMITS: Limit[] = [
   { metric: /^load\.warm\.screenMs$/, most: 300, why: "the first screen can be used" },
   { metric: /^screen\.launch\.usableMs$/, most: 500, why: "the native window can be used" },
@@ -18,10 +14,8 @@ export const LIMITS: Limit[] = [
   { metric: /^screen\.input\.playSound\.heardMs$/, most: 100, why: "a sound is heard after the press, in the native window" },
   { metric: /^input\.playSound\.heardMs$/, most: 100, why: "a sound is heard after the press" },
   { metric: /^input\..*\.(feedbackMs|eventTimingMs)$/, most: 50, why: "every press is answered" },
-  // The 3D stage may block longer; everything before an item is opened, and a sound, may not.
   { metric: /^load\.warm\.longestTaskMs$/, most: 50, why: "nothing blocks the page" },
   { metric: /^input\.(switchCategory|search|findSound|playSound)\.longestTaskMs$/, most: 50, why: "nothing blocks the page" },
-  // The charter says 0 %. Of twelve threads this is 0.04 %: what no tool shows, not what may be used.
   { metric: /^idle\.default\.cpuMsPerS$/, most: 5, why: "at rest nothing runs" },
   { metric: /^screen\.idle\.cpuMsPerS$/, most: 5, why: "at rest nothing runs" },
   { metric: /^screen\.mem\.afterSound\.processes$/, most: 1, why: "a sound in the native window starts no browser" },
@@ -36,7 +30,6 @@ export interface Verdict {
   sessions: number;
 }
 
-/** One row per limited number, and one without a number for a limit nothing was measured for. */
 export const verdicts = (files: Pick<RunFile, "summary">[]): Verdict[] =>
   LIMITS.flatMap((limit): Verdict[] => {
     const rows = files.flatMap((file) =>
@@ -49,7 +42,6 @@ export const verdicts = (files: Pick<RunFile, "summary">[]): Verdict[] =>
 
 export const kept = ({ median, limit }: Verdict) => median !== null && median <= limit.most;
 
-/** Prints every limit; whether all of them were measured and kept. */
 export function checkLimits(files: RunFile[]): boolean {
   const rows = verdicts(files);
   for (const row of rows) {

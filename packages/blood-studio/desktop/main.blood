@@ -13,16 +13,22 @@ const PICTURES_IN_FLIGHT: u64 = 8
 priv struct Args {
     @cli.Command(default: "8787", help: "port of the server on 127.0.0.1") port: u16,
     @cli.Command(default: "", value_name: "UID", help: "item to open") show: str,
+    @cli.Command(default: "", value_name: "ID", help: "film to open") film: str,
     @cli.Command(help: "print timings to stderr") timing: bool,
 }
 
-/// Events are `viewer/src/messages.ts`; a `captured` or `state` line longer than this is dropped.
-const PAGE_LINE: u64 = 65536
 const CLEAR: str = "{\"type\":\"clear\"}"
 
+/// What the one web view shows.
+@derive(Copy, Eq)
+priv enum Page { Viewer, Stage }
+
+/// Loopback, so the page is same-origin with `/api/file`.
+priv fn Page.address(p: Page, base: str) -> str { if p == .Stage { "$base/stage.html" } else { "$base/viewer.html" } }
+
 priv struct Viewer {
-    line: std.bytes.Bytes
-    /// The page has a place to be and is kept, hidden, while no item is open.
+    page: Page = .Viewer
+    /// A page has a place to be and is kept, hidden, while neither an item nor a film is open.
     made: bool = false
     /// The page answered and takes commands.
     ready: bool = false
@@ -61,54 +67,101 @@ priv fn report(mut bench: Bench, gallery: Gallery) needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("pictures ${gallery.decodes} (${gallery.failed} failed): decode+scale avg ${gallery.decode_us / d} us, upload avg ${gallery.upload_us / d} us max ${gallery.upload_max_us} us, live ${gallery.seen.len()}")
 }
 
-/// Applies page messages (`page\t<event>` or `failed\t<reason>`); true when the model changed.
-priv fn drain_page(mut model: app.Model, mut viewer: Viewer, timing: bool) -> bool
+/// What the page of a film's video says; true when the model changed.
+priv fn hear_stage(mut model: app.Model, mut viewer: Viewer, body: str, timing: bool) -> bool needs { desktop.Glue, std.sys.Stdio } {
+    if body == "\"ready\"" {
+        let _ = model.live.insert(app.STAGE_SLOT)
+        viewer.ready = true
+        if timing { std.sys.Stdio.eprintln("stage ready at ${desktop.Glue.uptime_us() / 1000} ms") }
+        return true
+    }
+    match (try std.json.decode<room.News>(body)) {
+        .Ok(news) => {
+            if timing && news is .Shows { .. } { std.sys.Stdio.eprintln("video shows at ${desktop.Glue.uptime_us() / 1000} ms") }
+            app.hear(mut model, .Film { news })
+        }
+        .Err(_) => { std.sys.Stdio.eprintln("film: a message this version does not read"); false }
+    }
+}
+
+/// What the page of an item says, in the words of `viewer/src/messages.ts`; true when the model changed.
+priv fn hear_viewer(mut model: app.Model, mut viewer: Viewer, body: str, timing: bool) -> bool needs { desktop.Glue, std.sys.Stdio } {
+    let source = std.bytes.of_str(body)
+    let event = std.json.Cursor.new(source.view_of())
+    let kind = try { event.opt_str("type")? ?? "" } catch {
+        std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("viewer: a message this version does not read")
+            return false
+        }
+    }
+    if kind == "ready" {
+        let _ = model.live.insert(app.VIEWER_SLOT)
+        viewer.ready = true
+        if timing { std.sys.Stdio.eprintln("viewer ready at ${desktop.Glue.uptime_us() / 1000} ms") }
+        return true
+    }
+    if kind == "error" || kind == "warning" {
+        let reason = try { event.opt_str("reason")? ?? "" } catch { std.json.Bad { .. } => "no reason given" }
+        // The page itself says so where the item would be.
+        std.sys.Stdio.eprintln("viewer $kind: $reason")
+    }
+    false
+}
+
+/// Takes in what the page, the field and the clipboard say, as `native/host.c` hands it: `<kind>\t<body>`;
+/// true when the model changed.
+priv fn drain_page(mut model: app.Model, mut viewer: Viewer, rooms: desktop.Rooms, slow: std.sync.Channel<desktop.Job>, timing: bool) -> bool
     needs { desktop.Glue, std.sys.Stdio }
 {
     let changed = false
+    let files: Vec<str> = []
     loop {
-        let len = desktop.Glue.web_next(mut viewer.line.slice_mut(0, PAGE_LINE))
+        let len = desktop.Glue.web_waits()
         if len == 0 { break }
-        let line = std.text.from_utf8_lossy(viewer.line.view_of()[0..len])
-        let tab = line.find("\t") ?? 0
-        let body = line[tab + 1..line.len()].clone()
-        if line.starts_with("failed") {
-            std.sys.Stdio.eprintln("viewer did not start: $body")
-            app.receive(mut model, .Trouble { text: "The preview did not start. Close this window and open it again." })
-            changed = true
+        let line: Vec<u8> = []
+        line.resize_u8(len, 0)
+        desktop.Glue.web_next(mut line.slice_mut(0, len))
+        let tab: u64 = 0
+        while line[tab] != '\t' { tab += 1 }
+        let kind = std.text.from_utf8_lossy(line.view_of()[0..tab])
+        let takes_pictures = rooms.words.id == "note"
+        if kind == "image" {
+            if takes_pictures { let _ = slow.try_send(.TakePicture { bytes: line.view_of()[tab + 1..len].to_vec() }) }
             continue
         }
-        let source = std.bytes.of_str(body)
-        let event = std.json.Cursor.new(source.view_of())
-        let kind = try { event.opt_str("type")? ?? "" } catch {
-            std.json.Bad { .. } => {
-                std.sys.Stdio.eprintln("viewer: a message this version does not read")
-                continue
+        let body = std.text.from_utf8_lossy(line.view_of()[tab + 1..len])
+        match kind {
+            "failed" => {
+                std.sys.Stdio.eprintln("viewer did not start: $body")
+                app.receive(mut model, .Trouble { text: "The preview did not start. Close this window and open it again." })
+                changed = true
             }
-        }
-        if kind == "ready" {
-            let _ = model.live.insert(app.VIEWER_SLOT)
-            viewer.ready = true
-            changed = true
-            if timing { std.sys.Stdio.eprintln("viewer ready at ${desktop.Glue.uptime_us() / 1000} ms") }
-        } else if kind == "error" || kind == "warning" {
-            let reason = try { event.opt_str("reason")? ?? "" } catch { std.json.Bad { .. } => "no reason given" }
-            // The page itself says so where the item would be.
-            std.sys.Stdio.eprintln("viewer $kind: $reason")
+            "file" => if takes_pictures { files.push(body.clone()) }
+            "wrote" => if !rooms.words.id.is_empty() { changed = app.hear(mut model, .Film { news: .Wrote { id: rooms.words.id.clone(), text: body.clone() } }) || changed }
+            "pressed" => if !rooms.words.id.is_empty() { changed = app.hear(mut model, .Film { news: .Pressed { id: rooms.words.id.clone(), key: body.clone() } }) || changed }
+            _ => changed = (if viewer.page == .Stage { hear_stage(mut model, mut viewer, body, timing) } else { hear_viewer(mut model, mut viewer, body, timing) }) || changed
         }
     }
+    if !files.is_empty() { let _ = slow.try_send(.TakeFiles { paths: files }) }
     changed
 }
 
-/// Places the web view on the viewer slot of the committed frame, or hides it.
-priv fn sync_web(model: app.Model, mut viewer: Viewer, url: str, surfaces: [ui.engine.SurfacePlacement])
+/// Places the web view on the slot of the committed frame that wants it, or hides it.
+priv fn sync_web(mut model: app.Model, mut viewer: Viewer, base: str, surfaces: [ui.engine.SurfacePlacement])
     needs { desktop.Glue }
 {
-    let address = std.bytes.of_str(url)
-    let input = if model.drawer { 0u32 } else { desktop.WEB_INPUT }
     for p in surfaces {
-        if p.slot_id != app.VIEWER_SLOT { continue }
+        let page: Page = if p.slot_id == app.STAGE_SLOT { .Stage } else if p.slot_id == app.VIEWER_SLOT { .Viewer } else { continue }
+        // The pointer on a film is Blood's, which draws there.
+        let input = if model.drawer || page == .Stage { 0u32 } else { desktop.WEB_INPUT }
         let flags = if p.visible { desktop.WEB_VISIBLE | input } else { 0u32 }
+        if page != viewer.page {
+            viewer.page = page
+            viewer.ready = false
+            let _ = model.live.remove(app.STAGE_SLOT)
+            let _ = model.live.remove(app.VIEWER_SLOT)
+        }
+        let address = std.bytes.of_str(page.address(base))
         desktop.Glue.web_sync(
             address.view_of(), p.rect.x, p.rect.y, p.rect.w, p.rect.h,
             p.clip.x, p.clip.y, p.clip.w, p.clip.h, flags,
@@ -116,14 +169,24 @@ priv fn sync_web(model: app.Model, mut viewer: Viewer, url: str, surfaces: [ui.e
         viewer.made = true
         return
     }
+    let address = std.bytes.of_str(viewer.page.address(base))
     if viewer.made { desktop.Glue.web_sync(address.view_of(), 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0u32) }
 }
 
-/// Sends the newest command once the page takes it.
-priv fn command_page(mut viewer: Viewer) needs { desktop.Glue } {
-    if !viewer.ready || viewer.command.is_empty() { return }
-    let command = std.bytes.of_str(viewer.command)
-    if desktop.Glue.web_post(command.view_of()) != 0 { viewer.command = "" }
+/// Sends the newest command for an item, or every order for a film, once the page takes it.
+priv fn command_page(mut viewer: Viewer, mut rooms: desktop.Rooms) needs { desktop.Glue } {
+    if !viewer.ready { return }
+    if viewer.page == .Viewer {
+        if viewer.command.is_empty() { return }
+        let command = std.bytes.of_str(viewer.command)
+        if desktop.Glue.web_post(command.view_of()) != 0 { viewer.command = "" }
+        return
+    }
+    for order in rooms.orders {
+        let bytes = std.bytes.of_str(order)
+        let _ = desktop.Glue.web_post(bytes.view_of())
+    }
+    rooms.orders.clear()
 }
 
 /// Stores a decoded picture, releasing the longest unseen one once `PICTURE_SLOTS` are taken.
@@ -178,10 +241,11 @@ priv fn request_pictures(
 }
 
 /// Hands the app's effects to the workers and the page; returns the text to put on the clipboard.
-priv fn perform(mut model: app.Model, mut viewer: Viewer, mut speaker: desktop.Speaker, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>, asks: std.sync.Channel<()>, drafts: desktop.Drafts, choice: desktop.Choice) -> Option<str>
-    needs { desktop.Glue, std.sys.Fs, std.sys.Stdio, studio_sound.Player }
+priv fn perform(mut model: app.Model, mut viewer: Viewer, mut speaker: desktop.Speaker, mut rooms: desktop.Rooms, mut shots: desktop.Shots, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>, slow: std.sync.Channel<desktop.Job>, asks: std.sync.Channel<()>, drafts: desktop.Drafts, choice: desktop.Choice) -> Option<str>
+    needs { desktop.Glue, std.sys.Env, std.sys.Fs, std.sys.Stdio, studio_sound.Player, ui.desktop.Host }
 {
     let copied: Option<str> = .None
+    let answers: Vec<app.Inbound> = []
     for effect in model.outbox {
         match effect {
             .Load { generation, path, q, fav, noted, offset, limit } => {
@@ -199,7 +263,7 @@ priv fn perform(mut model: app.Model, mut viewer: Viewer, mut speaker: desktop.S
                 let _ = jobs.try_send(.Mark { change: protocol.MarkChange { uid: uid.clone(), note: .Some(note.clone()), base: .Some(base.clone()) } })
             }
             .Ask => { let _ = asks.try_send(()) }
-            .Keep { id, draft } => drafts.keep(id, draft)
+            .Keep { id, draft } => { let _ = drafts.keep(id, draft) }
             .KeepLook { light } => choice.keep(light)
             .PlaySound { uid, file, volume } => speaker.play(uid, file, volume, jobs, wishes)
             .SetSound { playing, seek, volume } => speaker.set(playing, seek, volume, jobs, wishes)
@@ -213,21 +277,29 @@ priv fn perform(mut model: app.Model, mut viewer: Viewer, mut speaker: desktop.S
             .Address { .. } => {}
             // The window keeps its name: it is found by it.
             .Title { .. } | .Announce { .. } => {}
+            .Film { order } => if rooms.perform(order, mut shots, jobs, slow) is .Some(answer) { answers.push(answer) }
+            .LoadFilms => { let _ = jobs.try_send(.LoadFilms) }
+            .SetFolder { path, remove } => { let _ = jobs.try_send(.SetFolder { path: path.clone(), remove }) }
+            .Download { address, name } => { let _ = slow.try_send(.Download { address: address.clone(), name: name.clone(), dir: std.path.join(std.sys.Env.var("USERPROFILE") ?? ".", "Downloads") }) }
         }
     }
     model.outbox.clear()
+    for answer in move answers { app.receive(mut model, answer) }
     copied
 }
 
-priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>, asks: std.sync.Channel<()>, replies: std.sync.Channel<desktop.Reply>) -> u8
-    needs { ui.WindowHost, desktop.Glue, studio_sound.Player, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio }
+priv fn window_loop(args: Args, base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>, slow: std.sync.Channel<desktop.Job>, asks: std.sync.Channel<()>, replies: std.sync.Channel<desktop.Reply>) -> u8
+    needs { ui.WindowHost, desktop.Glue, studio_sound.Player, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Random, std.sys.Stdio, ui.desktop.Host }
 {
     let r = ui.app.Runner.open<ui.app.Main, app.Msg>()
     defer r.close()
     let model = app.Model.native()
     let home = std.path.join(std.sys.Env.var("LOCALAPPDATA") ?? ".", "blood-studio-desktop")
     let drafts = desktop.Drafts { dir: std.path.join(home, "drafts") }
-    drafts.restore(mut model)
+    for draft in drafts.all() { app.receive(mut model, .Restored { draft: draft.clone() }) }
+    let rooms = desktop.Rooms { dir: home.clone() }
+    let shots = desktop.Shots {}
+    rooms.enter(mut model, zone)
     let choice = desktop.Choice { dir: home.clone() }
     model.light = choice.light()
     // The frame of the window, which Windows draws.
@@ -236,10 +308,7 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, wishes: std
     let speaker = desktop.Speaker { dir: std.path.join(home, "sounds") }
     defer studio_sound.Player.close()
     let bench = Bench { on: args.timing }
-    let viewer = Viewer { line: std.bytes.Bytes.with_capacity(PAGE_LINE) }
-    for _ in 0..PAGE_LINE { viewer.line.push_byte(0) }
-    // Loopback, so the page is same-origin with `/api/file`.
-    let page = "http://127.0.0.1:${args.port}/viewer.html"
+    let viewer = Viewer {}
     let attached = false
     loop {
         let alive = r.next(
@@ -257,8 +326,9 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, wishes: std
             if args.timing { std.sys.Stdio.eprintln("first turn done at ${desktop.Glue.uptime_us() / 1000} ms") }
             let data = std.bytes.of_str(std.path.join(home, "webview2"))
             if desktop.Glue.attach(handle, data.view_of()) == 0 { return 2 }
-            if !args.show.is_empty() {
-                app.receive(mut model, .Route { path: "item/${args.show}" })
+            let open = if !args.film.is_empty() { "film/${args.film}" } else if !args.show.is_empty() { "item/${args.show}" } else { "" }
+            if !open.is_empty() {
+                app.receive(mut model, .Route { path: open })
                 changed = true
             }
             attached = true
@@ -269,10 +339,11 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, wishes: std
             bench.last_us = now
             bench.last_scroll = model.scroll
         }
-        if drain_page(mut model, mut viewer, args.timing) { changed = true }
+        if drain_page(mut model, mut viewer, rooms, slow, args.timing) { changed = true }
         if r.window(ui.app.MAIN) is .Some(info) { app.plan(mut model, info.w, info.h) }
-        let copied = perform(mut model, mut viewer, mut speaker, jobs, wishes, asks, drafts, choice)
+        let copied = perform(mut model, mut viewer, mut speaker, mut rooms, mut shots, jobs, wishes, slow, asks, drafts, choice)
         if speaker.news(jobs, args.timing) is .Some(heard) { if app.hear(mut model, heard) { changed = true } }
+        let scale = if r.window(ui.app.MAIN) is .Some(info) { info.scale } else { 1.0 }
         if r.find_slot(ui.app.MAIN) is .Some(ix) {
             let leased = r.take_slot(ix)
             if move leased is .Some(lw) {
@@ -303,18 +374,30 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, wishes: std
                         .Converted { uid, wav } => {
                             if speaker.made_of(uid, wav, wishes) is .Some(failed) { app.receive(mut model, failed) }
                         }
+                        .Stored { file } => match file {
+                            .Ok(path) => ui.desktop.reveal_file(path) catch { _ => {} }
+                            .Err(NotStored { why }) => app.receive(mut model, .Trouble { text: why })
+                        }
+                        .Room { turn, news } => if turn == rooms.asked_room { app.receive(mut model, .Film { news }) }
+                        .Notes { turn, news } => if turn == rooms.asked_notes { app.receive(mut model, .Film { news }) }
+                        .Shot { slot, address, asked, picture } => shots.take(mut model, mut lw.sh, slot, address, asked, picture, scale)
                         .Show { uid, command } => {
                             // A sound plays here already.
                             if model.sound.is_none() && model.selected is .Some(open) && open.row.uid == uid { viewer.command = move command }
                         }
                     }
                 }
-                sync_web(model, mut viewer, page, lw.session.scene.surfaces())
-                command_page(mut viewer)
+                let surfaces = lw.session.scene.surfaces()
+                sync_web(mut model, mut viewer, base, surfaces)
+                command_page(mut viewer, mut rooms)
+                rooms.sync_words(model, surfaces)
+                shots.sync(mut model, mut lw.sh, surfaces, gallery.turn, scale, slow)
             }
         }
         if r.window(ui.app.MAIN) is .Some(info) { request_pictures(model, mut gallery, info, wishes) }
         if changed {
+            // What came in may change where things are.
+            if r.window(ui.app.MAIN) is .Some(info) { app.plan(mut model, info.w, info.h) }
             r.invalidate(ui.app.MAIN)
             r.wake_now()
         } else if !model.outbox.is_empty() {
@@ -329,13 +412,15 @@ pub fn main() -> u8 needs { std.sys.Host } {
     let args: Args = try { cli.try_parse_env_as<Args>("blood-studio-desktop", "")? } catch { u => return cli.report(u) }
     let base = "http://127.0.0.1:${args.port}"
     let config = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
-    provide { desktop.Glue, desktop.Waker, studio_sound.Player, studio_sound.Reader, ui.WindowHost, http.DnsLookup, std.tasks.PoolTasks } {
+    provide { desktop.Glue, desktop.Waker, studio_sound.Player, studio_sound.Reader, ui.WindowHost, ui.desktop.DesktopSys, http.DnsLookup, std.tasks.PoolTasks } {
         let title = std.bytes.of_str(TITLE)
         if desktop.Glue.single_instance(title.view_of()) == 0 { return 0 }
-        provide { http.ClientFetch(config), http.TlsNone } {
+        provide { http.ClientFetch(config), http.TlsNone, ui.desktop.Host.Live } {
             let jobs = std.sync.Channel.unbounded<desktop.Job>()
             // Pictures have workers of their own: however slow they are, a search or a sound waits for none.
             let wishes = std.sync.Channel.unbounded<desktop.Job>()
+            // What takes long: a light copy being made, a dialog, a download, the pictures of notes.
+            let slow = std.sync.Channel.unbounded<desktop.Job>()
             let replies = std.sync.Channel.unbounded<desktop.Reply>()
             let asks = std.sync.Channel.unbounded<()>()
             let wanted = std.sync.Channel.unbounded<()>()
@@ -346,13 +431,17 @@ pub fn main() -> u8 needs { std.sys.Host } {
                 let second = fork { desktop.work(base, zone, jobs, replies) }
                 let third = fork { desktop.work(base, zone, wishes, replies) }
                 let fourth = fork { desktop.work(base, zone, wishes, replies) }
+                let fifth = fork { desktop.work(base, zone, slow, replies) }
+                let sixth = fork { desktop.work(base, zone, slow, replies) }
+                let seventh = fork { desktop.work(base, zone, slow, replies) }
                 let events = fork { desktop.listen(base, zone, jobs, replies) }
                 let clock = fork { desktop.tick(zone, replies) }
                 let asking = fork { desktop.ask(base, zone, asks, wanted, replies) }
                 let keeping = fork { desktop.keep_server(args.port, wanted) }
-                code = window_loop(args, jobs, wishes, asks, replies)
+                code = window_loop(args, base, zone, jobs, wishes, slow, asks, replies)
                 std.sync.Channel.close(jobs)
                 std.sync.Channel.close(wishes)
+                std.sync.Channel.close(slow)
                 std.sync.Channel.close(asks)
                 std.sync.Channel.close(wanted)
                 std.tasks.Task.cancel(move events)
@@ -363,9 +452,13 @@ pub fn main() -> u8 needs { std.sys.Host } {
                 let _ = std.tasks.Task.join(move second)
                 let _ = std.tasks.Task.join(move third)
                 let _ = std.tasks.Task.join(move fourth)
+                let _ = std.tasks.Task.join(move fifth)
+                let _ = std.tasks.Task.join(move sixth)
+                let _ = std.tasks.Task.join(move seventh)
             }
             std.sync.Channel.release(move jobs)
             std.sync.Channel.release(move wishes)
+            std.sync.Channel.release(move slow)
             std.sync.Channel.release(move asks)
             std.sync.Channel.release(move wanted)
             std.sync.Channel.release(move replies)

@@ -67,7 +67,6 @@ export interface Fact {
   value: string;
 }
 
-/** Something to paste into a chat with an AI that depends on how the item is set right now. */
 export interface CopyText {
   id: string;
   label: string;
@@ -80,7 +79,6 @@ export interface ViewSnapshot extends Playback {
   controls: Control[];
   facts: Fact[];
   copies?: CopyText[];
-  /** How fast the camera is, 0 to 1, at even steps from start to end. */
   curve?: number[];
 }
 
@@ -102,7 +100,6 @@ export type ViewerEvent =
   | { type: "progress"; uid: string; stage: "download" | "prepare"; loaded: number; total: number }
   | { type: "state"; state: ViewerState | null }
   | { type: "time"; uid: string; time: number; playing: boolean }
-  /** The item has only its picture, which nothing can change. */
   | { type: "still"; uid: string }
   | { type: "error"; uid: string; reason: string }
   | { type: "warning"; uid: string; reason: string }

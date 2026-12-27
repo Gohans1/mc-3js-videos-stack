@@ -11,7 +11,6 @@ import type {
 import { NOT_RUNNING } from "./files";
 import type { Stage } from "./stage";
 
-/** Its message is for the person looking; `cause` is what a developer would want to copy. */
 export class ViewerError extends Error {}
 
 export type SurfaceName = "stage" | "own" | "dom";
@@ -27,7 +26,6 @@ export interface Surfaces {
   setVisible(visible: boolean): void;
   notice(text: string | null, details?: string): void;
   poster(url: string | null): void;
-  /** Nothing is looked at that needs a graphics card: what holds one goes, unless somebody comes back soon. */
   rest(): void;
   stats(): ViewerStats;
   dispose(): void;
@@ -97,7 +95,6 @@ type Slot =
 
 const THROTTLE_MS = 100;
 
-/** The file a loader did not find: three throws a message for a fetch and a bare event for a picture. */
 function missingFile(error: unknown, message: string): string | null {
   const address = message.match(/fetch for "([^"]+)" responded with 404/)?.[1] ?? (error instanceof Event && error.target instanceof HTMLImageElement ? error.target.src : null);
   return address && decodeURIComponent(new URL(address, "http://localhost").pathname.slice(1));
@@ -110,7 +107,6 @@ interface Reason {
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** A part of the page that no longer loads: either the server is gone, or it serves a newer build. */
 const isLostPart = (error: unknown) => /dynamically imported module|module script failed/i.test(messageOf(error));
 
 function reasonOf(error: unknown): Reason {

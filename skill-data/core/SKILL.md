@@ -16,7 +16,7 @@ Get a rough version of the whole film running first, then spend most of the time
 **Real-Film Asset Acquisition & Baku Handoff (zero-prompt default)**: Start with `bun run real-asset shelf|search|get` and `film-props/*`; model what the shelves lack in Blender, not as hand-written Three.js geometry (which objects, and the exceptions: the asset ladder in `--ref film`); for detailed props, machinery, furniture, custom architectural sets, multi-bounce Cycles GPU UV2 indirect lightmaps (`loadBakedLightmap` + `attachBakedLightmap`), or photo-to-PBR delighting, automatically use optional `bun run baku` (`--ref baku` and `bun run skills path baku-handoff`) — keep `bun run real-cast` on stock Blender 4.2+ and always run `bun run baku shutdown` before `bun run render`.
 
 ```bash
-bun run studio:lite --detach        # 1. lightweight MP4 review + notes (--status / --stop; full 3D: studio --detach; check --status on Windows if Job Object reaps detached children)
+bun run studio:lite --detach        # 1. MP4 review + notes in Blood Studio, one server for every film (--status / --stop; full 3D: studio --detach; check --status on Windows if Job Object reaps detached children)
 bun run find <words>                # 2. discover sounds, 2D/3D (real-film Mixamo: real-asset shelf <words> --type motion)
 bun run check                       # 3. validate timelines/assets after any JSON edit
 bun run render stills --at 12,30      # 4. render stills and inspect the printed images (--no-bake: quick pose/framing check, no bounce light)

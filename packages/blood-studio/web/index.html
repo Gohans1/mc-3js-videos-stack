@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta name="theme-color" content="#100f0f">
 <title>Blood Studio</title>
 <link rel="icon" href="icon.svg">
@@ -19,16 +19,17 @@
 <link rel="modulepreload" href="render.js">
 <link rel="modulepreload" href="trap.js">
 <link rel="preload" href="surface.wasm" as="fetch" crossorigin>
+<link rel="preload" href="ui.wgsl" as="fetch" crossorigin>
 <link rel="preload" href="api/index" as="fetch" crossorigin>
 <style>
   /* The colours of app/style.blood that the page itself needs. */
-  :root { color-scheme:dark; --ground:#100f0f; --ink:#cecdc3; --focus:#92bfdb; --warning:#f89a8a; --backdrop:#1d1e22 }
-  :root[data-look=light] { color-scheme:light; --ground:#fffcf0; --ink:#100f0f; --focus:#1a4f8c; --warning:#942822 }
+  :root { color-scheme:dark; --ground:#100f0f; --ink:#cecdc3; --focus:#92bfdb; --faint:#9f9d96; --warning:#f89a8a; --backdrop:#1d1e22 }
+  :root[data-look=light] { color-scheme:light; --ground:#fffcf0; --ink:#100f0f; --focus:#1a4f8c; --faint:#575653; --warning:#942822 }
   * { box-sizing:border-box }
   html,body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; background:var(--ground); font:13px system-ui,sans-serif }
   body { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
   #surface { position:relative; width:100%; height:100%; overflow:hidden; user-select:none; touch-action:none; outline:none }
-  #surface > canvas,#access,#access-overlay,:is(#access,#access-overlay) button,#portals { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+  #surface > canvas,#access,#access-overlay,:is(#access,#access-overlay) button,#portals,#portals-over { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
   :is(#access,#access-overlay) input { position:absolute; top:0; left:0; pointer-events:auto; user-select:text; touch-action:auto;
     background:transparent; border:0; padding:0 10px; font:13px system-ui; color:var(--ink); caret-color:var(--focus); border-radius:6px; min-width:0 }
   :is(#access,#access-overlay) button { background:none; padding:0; border:none; color:var(--ink); -webkit-tap-highlight-color:transparent }
@@ -39,11 +40,20 @@
   #surface :is(#access,#access-overlay) input:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; border-radius:7px }
   #surface[data-pointer] :is(#access,#access-overlay) button { outline:none }
   #surface:not([data-pointer]) :is(#access,#access-overlay) button:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; border-radius:8px }
-  #portals { overflow:hidden }
-  #portals > * { position:absolute; top:0; left:0; margin:0; display:block; will-change:transform }
+  #portals,#portals-over { overflow:hidden }
+  /* Above what Blood paints over everything, under the controls it lays there. */
+  #portals-over { z-index:1 }
+  #access-overlay { z-index:2 }
+  :is(#portals,#portals-over) > * { position:absolute; top:0; left:0; margin:0; display:block; will-change:transform }
   #portals img { object-fit:cover; outline:1px solid rgb(255 255 255 / .1); outline-offset:-1px; transition:opacity .16s ease }
   #portals > div { background:var(--backdrop); touch-action:none }
   #portals > div:fullscreen { clip-path:none !important }
+  :is(#portals,#portals-over) .note-picture { object-fit:contain; outline:none }
+  #portals video { object-fit:fill; background:#000 }
+  .words { pointer-events:auto; user-select:text; touch-action:auto; resize:none; border:0; outline:0; padding:8px 10px; background:transparent; color:var(--ink); caret-color:var(--focus); font:14px/20px system-ui,sans-serif }
+  .words::placeholder { color:var(--faint); opacity:1 }
+  .words:read-only { opacity:.7 }
+  @media (pointer:coarse) { .words { font-size:16px } }
   #error { position:fixed; left:12px; bottom:12px; color:var(--warning) }
   #status, #counter, #stats, #renderer { display:none }
 </style>
@@ -54,6 +64,10 @@
     document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.documentElement).getPropertyValue('--ground').trim()
   }
   try { wear(localStorage.getItem('blood-studio/look') === 'light' ? 'light' : 'dark') } catch {}
+  // The browser needs longest for its first graphics adapter; meanwhile the rest arrives.
+  navigator.gpu?.requestAdapter()
+  // A link to a film needs its room as well, and only then.
+  if (location.hash.startsWith('#/film/')) for (const href of ['room.js', 'video-stage.js', 'paint.js']) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href }))
 </script>
 <div id="surface" data-manual="true" data-capture-scroll="true" role="group" aria-label="Blood Studio">
   <canvas id="back" aria-hidden="true"></canvas>
@@ -61,6 +75,7 @@
   <!-- Above #labels: the renderer paints base shapes onto #labels when a frame interleaves them with text. -->
   <div id="portals"></div>
   <div id="access"></div>
+  <div id="portals-over"></div>
 </div>
 <p id="error" role="alert" hidden></p>
 <span id="status"></span><span id="counter"></span><span id="stats"></span><span id="renderer"></span>

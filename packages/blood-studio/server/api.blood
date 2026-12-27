@@ -1,11 +1,9 @@
-/// The dashboard's JSON routes. Each is a thin reading of the catalog or the studios board.
+/// The dashboard's JSON routes. Each is a thin reading of the catalog.
 namespace server
 
 const PAGE_LIMIT: u64 = 500
 /// Below this a gzip header costs more than it saves.
 const GZIP_FROM: u64 = 1024
-/// A studios answer older than this is scanned again, in the background.
-const SCAN_STALE_MS: u64 = 5000
 
 @derive(std.Json)
 priv struct Problem {
@@ -17,11 +15,6 @@ priv struct Problem {
 priv struct Clash {
     message: str
     theirs: str
-}
-
-@derive(std.Json)
-priv struct StudioBody {
-    film: str
 }
 
 @derive(std.Json)
@@ -174,29 +167,4 @@ pub fn mark_response(mut library: catalog.Catalog, req: http.Request) -> http.Re
         catalog.Failed { message } => error_response(409, message),
         catalog.Changed { theirs } => http.Response.json(412, Clash { message: "somebody else changed this note", theirs }),
     }
-}
-
-/// `GET /api/studios`: the last scan at once, and a new one when it is old.
-pub fn studios_response(mut board: server.Board, asks: std.sync.Sink<server.StudioAsk>, req: http.Request) -> http.Response
-    needs { std.sys.Clock }
-{
-    let now_ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000
-    if !board.scan_queued && now_ms > board.scanned_at_ms + SCAN_STALE_MS {
-        if asks.try_send(.Scan).is_ok() { board.scan_queued = true }
-    }
-    json_response(req, std.json.encode(server.Board.overview(board)))
-}
-
-/// `POST /api/studios/start` and `/stop` with `{"film": name}`. The work happens on the studios
-/// task; `202` says it was taken on, and the `studios` event says when the list changed.
-pub fn studio_action_response(mut board: server.Board, asks: std.sync.Sink<server.StudioAsk>, req: http.Request, start: bool) -> http.Response
-    needs { http.SseHub }
-{
-    let text = std.bytes.to_str(req.body_bytes()) catch { std.Malformed { .. } => return error_response(400, "the body is not UTF-8") }
-    let body = std.json.decode<StudioBody>(text) catch { std.json.Bad { .. } => return error_response(422, "the body is not {\"film\": name}") }
-    if !board.seen.films.contains(body.film) { return error_response(404, "no such film") }
-    let .Some(ask) = server.Board.ask(mut board, body.film, start) else { return http.Response.status(204) }
-    if asks.try_send(move ask).is_err() { return error_response(503, "the server is stopping") }
-    let _ = http.SseHub.publish(TOPIC, http.SseFrame { event: "studios", data: "{}" })
-    http.Response.status(202)
 }

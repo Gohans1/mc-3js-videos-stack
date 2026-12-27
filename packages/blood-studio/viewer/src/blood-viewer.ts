@@ -12,7 +12,6 @@ export type * from "./messages";
 export interface ViewerOptions {
   apiBase?: string;
   transport?: boolean;
-  /** Offer to fill the screen; not inside a WebView2, whose window would not follow. */
   canFill?: boolean;
   onEvent(event: ViewerEvent): void;
 }
@@ -22,7 +21,6 @@ export interface Viewer {
   dispose(): void;
 }
 
-/** Going back to a 3D item within this time does not start 3D again. */
 const RETURN_WITHIN_MS = 10_000;
 
 const NO_STATS: ViewerStats = {
@@ -54,7 +52,6 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
     image.style.cssText = `position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none;${css}`;
     return image;
   };
-  // The same picture, blurred, fills what the picture's own shape leaves empty.
   const surround = still("object-fit:cover;filter:blur(28px);transform:scale(1.2)");
   const poster = still("object-fit:contain");
   root.append(host, surround, poster, notice);

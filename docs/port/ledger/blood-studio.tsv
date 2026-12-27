@@ -5,6 +5,7 @@ blood/lib/alive/line.blood	blood	done
 blood/lib/alive/package.blood	blood	done	
 blood/lib/alive_server/package.blood	blood	done	
 blood/lib/alive_server/pulse.blood	blood	done	
+docs/adr/0016-blood-studio-browser-side.md	docs	done	
 docs/port/friction/blood-studio.md	docs	done	
 docs/port/ledger/blood-studio.tsv	data	done	
 packages/blood-studio/.gitignore	data	done	
@@ -104,16 +105,12 @@ packages/blood-studio/server/guard_tests.blood	blood	done
 packages/blood-studio/server/package.blood	blood	done	
 packages/blood-studio/server/pictures.blood	blood	done	
 packages/blood-studio/server/pictures_tests.blood	blood	done	
-packages/blood-studio/server/proxy.blood	blood	done	
 packages/blood-studio/server/related.blood	blood	done	
 packages/blood-studio/server/related_tests.blood	blood	done	
 packages/blood-studio/server/routes.blood	blood	done	
 packages/blood-studio/server/routes_tests.blood	blood	done	
 packages/blood-studio/server/server.blood	blood	done	
 packages/blood-studio/server/streaming_tests.blood	blood	done	
-packages/blood-studio/server/studio_service.blood	blood	done	
-packages/blood-studio/server/studios.blood	blood	done	
-packages/blood-studio/server/studios_tests.blood	blood	done	
 packages/blood-studio/server/tailnet.blood	blood	done	
 packages/blood-studio/server/tailnet_tests.blood	blood	done	
 packages/blood-studio/server/watch.blood	blood	done	

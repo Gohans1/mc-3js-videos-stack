@@ -8,7 +8,7 @@ const stillness = matchMedia('(prefers-reduced-motion: reduce)')
 
 const meets = ([ax, ay, aw, ah], [bx, by, bw, bh]) => ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah
 
-function place(element, { rect: [x, y, w, h], clip: [cx, cy, cw, ch], radii }) {
+export function place(element, { rect: [x, y, w, h], clip: [cx, cy, cw, ch], radii }) {
   const { style, dataset } = element
   const size = `${w}x${h}`
   if (dataset.size !== size) {
@@ -18,7 +18,7 @@ function place(element, { rect: [x, y, w, h], clip: [cx, cy, cw, ch], radii }) {
   }
   if (style.display !== 'block') style.display = 'block'
   style.transform = `translate(${x}px, ${y}px)`
-  const inset = [cy - y, x + w - (cx + cw), y + h - (cy + ch), cx - x].map(side => `${Math.max(side, 0)}px`)
+  const inset = (cx || cy || cw || ch ? [cy - y, x + w - (cx + cw), y + h - (cy + ch), cx - x] : [0, 0, 0, 0]).map(side => `${Math.max(side, 0)}px`)
   const clip = `inset(${inset.join(' ')} round ${radii.map(radius => `${radius}px`).join(' ')})`
   if (dataset.clip !== clip) {
     dataset.clip = clip
@@ -93,14 +93,12 @@ export function createPortals(layer, { pictureAt, uidAt, onViewerEvent, onFailur
   function present() {
     if (!viewer || !shown) return
     const { record, picture, large } = shown
-    // Building a 3D scene would make the flight stutter; a sound or a film starts at once.
     if (airborne && !record.preview?.audio && !record.preview?.video) return
     const options = picture ? { poster: `pic/${picture}.webp`, large: large ? `pic/${picture}-2x.webp` : undefined } : {}
     viewer.send({ type: 'show', record, options })
     shown = null
   }
 
-  /** The first item opened brings the viewer; the page starts without it. */
   function embed() {
     if (box) return box
     box = document.createElement('div')
@@ -111,7 +109,6 @@ export function createPortals(layer, { pictureAt, uidAt, onViewerEvent, onFailur
       viewer.send({ type: 'visible', visible })
       present()
     }).catch(error => {
-      // Tried again with the next item, not with every frame.
       broken = true
       onFailure(error)
     })
@@ -120,7 +117,6 @@ export function createPortals(layer, { pictureAt, uidAt, onViewerEvent, onFailur
 
   return {
     renew: pictures.renew,
-    /** The open item for scripts: what it is set to, a command to change it, and its events. */
     viewer: {
       view: () => view,
       send(command) {

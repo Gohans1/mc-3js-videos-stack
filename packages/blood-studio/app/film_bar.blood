@@ -1,0 +1,336 @@
+/// Over the video: which one it is and what can be done with it. Under it: where it stands.
+namespace app
+
+priv fn video_tag(x: protocol.Video) -> str {
+    if x.category == "compare" { return if x.layout == "vstack" { "REF / OURS" } else { "REF | OURS" } }
+    if x.category == "reference" { "Reference" } else { "Render" }
+}
+
+/// A part of the film, by the seconds at the end of its name.
+priv fn is_part(path: str) -> bool {
+    let name = js.path.name(path)
+    let end = name.len()
+    for i in 0..name.len() { if name.byte(i) == '.' { end = i } }
+    let from = end
+    let dash = false
+    while from > 0 {
+        let b = name.byte(from - 1)
+        if b == '-' && !dash { dash = true } else if !(b >= '0' && b <= '9' || b == '.') { break }
+        from -= 1
+    }
+    dash && from > 0 && name.byte(from - 1) == '_'
+}
+
+priv fn is_whole(x: protocol.Video) -> bool { x.category == "compare" && x.stale.is_empty() && x.start == 0.0 && !is_part(x.path) }
+
+priv fn is_ours(x: protocol.Video, names: Vec<str>) -> bool { x.category == "render" && x.stale.is_empty() && names.contains(js.path.name(x.path)) }
+
+priv fn newest(s: app.Model, takes: |protocol.Video| -> bool) -> Option<u64> {
+    let all: view Vec<protocol.Video> = s.room.videos
+    let best: Option<u64> = .None
+    for i in 0..all.len() { if takes(all[i]) && (best.is_none() || all[i].modified_ms > all[best ?? 0].modified_ms) { best = .Some(i) } }
+    best
+}
+
+/// The videos somebody opens most: the newest whole comparison, our newest film, and the reference.
+priv fn main_videos(s: app.Model) -> Vec<u64> {
+    let all: view Vec<protocol.Video> = s.room.videos
+    let out: Vec<u64> = []
+    let usual = newest(s, { x => is_whole(x) && x.path.starts_with("renders/reference/") && x.path.contains("_vs_") })
+    if usual.is_none() { usual = newest(s, { x => is_whole(x) }) }
+    if usual is .Some(i) { out.push(i) }
+
+    let ours = newest(s, { x => is_ours(x, ["final.mp4", "draft.mp4"]) })
+    if ours.is_none() { ours = newest(s, { x => is_ours(x, ["final_video.mp4", "draft_video.mp4"]) }) }
+    if ours is .Some(i) { out.push(i) }
+    let reference = all.find_index { x => x.path == "references/ref.mp4" }
+    if reference.is_none() { reference = newest(s, { x => x.category == "reference" }) }
+    if reference is .Some(i) { out.push(i) }
+    out
+}
+
+const MENU_W: f32 = 380.0
+const VIDEO_H: f32 = 46.0
+
+priv fn icon_size(s: app.Model) -> f32 { if s.room.phone { 40.0 } else { 32.0 } }
+
+pub fn film_bar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, frame: app.FilmFrame) {
+    let size = icon_size(s)
+    let w = frame.bar.w
+    let roomy = w >= 720.0
+    v.row("film bar", ui.Box { w: .Fixed(w), h: .Fixed(frame.bar.h), align: .Center, gap: 4.0, pad: insets(8.0, 0.0, 8.0, 0.0), style: look.side }, |mut v| {
+        if frame.wide { word_button(mut v, "back", .Back, "Films", s.fonts.width("Films", app.BODY) + 40.0, size, look.quiet, look.body, own.ink, .CloseFilm) } else { sign_button(mut v, "back", .Back, "Back to the films", size, look.quiet, own.ink, .CloseFilm) }
+        let note_w = s.fonts.width("Note", app.STRONG) + 42.0
+        let notes_w = s.fonts.width("Notes ${s.room.book.notes.len()}", app.BODY) + 22.0
+        let right = note_w + size + 8.0 + (if roomy { size * 4.0 + 16.0 } else { 0.0 }) + (if frame.wide { 0.0 } else { notes_w + 4.0 })
+        let left = if frame.wide { s.fonts.width("Films", app.BODY) + 40.0 } else { size }
+        let name_w = if roomy { std.num.min(s.fonts.width(s.room.film.name, app.STRONG), w * 0.25) } else { 0.0 }
+        if roomy { v.text_box("film", s.fonts.fitted(s.room.film.name, name_w, app.STRONG), .Fixed(name_w + 8.0), .Fixed(18.0), look.strong) }
+        let video_room = w - left - right - (if roomy { name_w + 12.0 } else { 0.0 }) - 28.0
+        v.row("video", ui.Box { w: .Fill, h: .Fixed(size), align: .Center, gap: 8.0, pad: insets(10.0, 0.0, 8.0, 0.0), style: look.quiet }, |mut v| {
+            v.on_click(.Film(.Look { look: .Menu { name: "videos" } }))
+            let now = s.room.videos.find_index { x => x.path == s.room.tape.path }
+            v.describe(0u8, "Choose a video")
+            if now is .Some(i) {
+                let x: view protocol.Video = s.room.videos[i]
+                let tag = if roomy { video_tag(x) } else { "" }
+                let old = if x.stale.is_empty() { "" } else { "Outdated" }
+                let taken = s.fonts.width(tag, app.SMALL) + s.fonts.width(old, app.SMALL) + 44.0
+                let name = s.fonts.fitted(js.path.name(x.path), std.num.max(video_room - taken, 40.0), app.BODY)
+                v.text_box("name", name, .Fixed(s.fonts.width(name, app.BODY)), .Fixed(18.0), look.body)
+                if !tag.is_empty() { v.text_box("tag", tag, .Fixed(s.fonts.width(tag, app.SMALL)), .Fixed(16.0), look.small) }
+                if !old.is_empty() { v.text_box("old", old, .Fixed(s.fonts.width(old, app.SMALL)), .Fixed(16.0), look.warning) }
+            } else { v.text_box("name", if s.room.known { "No video" } else { "Loading videos…" }, .Fixed(110.0), .Fixed(18.0), look.soft) }
+            sign_view(mut v, "open", .Down, 14.0, own.soft)
+            v.spacer("rest", .Fill, .Fill)
+        })
+        if roomy {
+            sign_button(mut v, "before", .Before, "Note before this moment", size, look.quiet, own.ink, .Film(.Next { forward: false }))
+            sign_button(mut v, "after", .After, "Next note", size, look.quiet, own.ink, .Film(.Next { forward: true }))
+            sign_button(mut v, "refresh", .Again, "Look for new videos and notes", size, look.quiet, if s.room.refreshing { own.quiet_line } else { own.ink }, .Film(.Refresh))
+            sign_button(mut v, "download", .Save, "Download this video", size, look.quiet, own.ink, .Download)
+        }
+        sign_button(mut v, "more", .More, "More", size, look.quiet, own.ink, .Film(.Look { look: .Menu { name: "more" } }))
+        if !frame.wide { v.button_box("notes", "Notes ${s.room.book.notes.len()}", .Fixed(notes_w), .Fixed(size), if frame.notes.w > 0.0 { look.row_on } else { look.button }, .Film(.Toggle { part: "notes" })) }
+        if s.room.can_write && s.room.tape.show == .Ready {
+            word_button(mut v, "note", .Note, "Note", note_w, size, look.accent, own.on_accent_words, own.on_accent, .Film(.NewNote))
+        } else {
+            v.row("note", ui.Box { w: .Fixed(note_w), h: .Fixed(size), align: .Center, style: look.closed }, |mut v| { v.text_box("label", "Note", .Fill, .Fixed(18.0), look.closed_text) })
+        }
+    })
+}
+
+/// How loud, as a place on a line.
+priv fn loudness(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, w: f32, h: f32) {
+    let level = s.room.loudness().to_f32()
+    v.stack("level", ui.Box { w: .Fixed(w), h: .Fill }, |mut v| {
+        v.col("track place", ui.Box { h: .Fill, justify: .Center }, |mut v| {
+            v.row("track", ui.Box { h: .Fixed(4.0) }, |mut v| {
+                v.rect("on", ui.Box { w: .Fixed(w * level), h: .Fill, style: look.track_on })
+                v.rect("off", ui.Box { w: .Fill, h: .Fill, style: look.track })
+            })
+        })
+        v.canvas_static("knob", ui.Size { w, h }, |mut c| { dot(mut c, std.num.clamp(w * level, 6.0, w - 6.0), h / 2.0, 6.0, own.ink) })
+    })
+    v.on_drag(|ev| if ev.kind == .Start || ev.kind == .Move { .Some(.Film(.Volume { volume: std.num.clamp(ev.ratio_x(), 0.0, 1.0).to_f64() })) } else { .None })
+    v.on_key(.Right, ui.Mods {}, .Film(.Volume { volume: s.room.loudness() + 0.05 }))
+    v.on_key(.Left, ui.Mods {}, .Film(.Volume { volume: std.num.max(s.room.loudness() - 0.05, 0.0) }))
+    v.describe(0u8, "Volume")
+}
+
+/// `1×`, `0.25×`
+priv fn rate_name(rate: f64) -> str { "${js.number(rate)}×" }
+
+/// Colours of the marks along the time line.
+priv fn mark_ink(s: app.Model, n: notes.Note) -> ui.Color {
+    // Somebody who looks for topics sees them apart.
+    if !s.room.list.filter.topics.is_empty() { for t in notes.topics() { if s.room.list.filter.topics.contains(t.key) && n.feedback.topics.contains(t.key) { return color_named(t.color) } } }
+    ink_of(s, app.tone_of(n.state))
+}
+
+/// Where the video stands, with the notes on it; a pointer drags it anywhere.
+priv fn time_line(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, w: f32, h: f32) {
+    let (start, long) = (s.room.tape.start, s.room.tape.duration)
+    let done = if long > 0.0 { std.num.clamp((s.room.tape.t - start) / long, 0.0, 1.0).to_f32() } else { 0.0f32 }
+    let marks: Vec<(f32, ui.Color)> = []
+    if long > 0.0 {
+        let filter: view notes.Filter = s.room.list.filter
+        for n in s.room.book.notes {
+            if !n.is_on(s.room.tape.path) || !filter.takes(n) || n.t < start - 0.01 || n.t > start + long + 0.01 { continue }
+            if s.room.list.tab.state() is .Some(only) && only != n.state { continue }
+            marks.push((std.num.clamp((n.t - start) / long, 0.0, 1.0).to_f32() * w, mark_ink(s, n)))
+        }
+    }
+    v.stack("line", ui.Box { w: .Fixed(w), h: .Fixed(h) }, |mut v| {
+        v.col("track place", ui.Box { h: .Fill, justify: .Center }, |mut v| {
+            v.row("track", ui.Box { h: .Fixed(4.0) }, |mut v| {
+                v.rect("on", ui.Box { w: .Fixed(w * done), h: .Fill, style: look.track_on })
+                v.rect("off", ui.Box { w: .Fill, h: .Fill, style: look.track })
+            })
+        })
+        // A canvas holds 256 strokes.
+        let k: u64 = 0
+        while k * 240 < marks.len() {
+            let from = k * 240
+            v.canvas_static("marks $k", ui.Size { w, h }, |mut c| {
+                for i in from..std.num.min(from + 240, marks.len()) {
+                    c.line(ui.canvas.Pt.new(marks[i].0, h / 2.0 - 9.0), ui.canvas.Pt.new(marks[i].0, h / 2.0 - 3.0), ui.canvas.StrokeStyle { width: 3.0, ink: marks[i].1, caps: 1u32 })
+                }
+            })
+            k += 1
+        }
+        v.canvas_static("knob", ui.Size { w, h }, |mut c| { dot(mut c, std.num.clamp(w * done, 6.0, w - 6.0), h / 2.0, 6.5, own.ink) })
+    })
+    v.on_input(|move ev| {
+        let t = start + std.num.clamp(ev.x / std.num.max(ev.rect.w, 1.0), 0.0, 1.0).to_f64() * long
+        match ev.kind {
+            .Down { button, .. } => if button == .Left { .Send(.Film(.Scrub { hand: .Down, t })) } else { .Pass }
+            .Move => if s.room.is_scrubbing() { .Send(.Film(.Scrub { hand: .Move, t })) } else { .Pass }
+            .Up { .. } => .Send(.Film(.Scrub { hand: .Up, t }))
+            .Cancel => .Send(.Film(.Scrub { hand: .Cancel, t }))
+            _ => .Pass
+        }
+    })
+    v.on_key(.Up, ui.Mods {}, .Film(.SeekBy { by: 1.0 }))
+    v.on_key(.Down, ui.Mods {}, .Film(.SeekBy { by: -1.0 }))
+    v.on_key(.PageUp, ui.Mods {}, .Film(.SeekBy { by: 10.0 }))
+    v.on_key(.PageDown, ui.Mods {}, .Film(.SeekBy { by: -10.0 }))
+    v.describe(0u8, "Time in the video")
+}
+
+pub fn scrub_bar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, frame: app.FilmFrame) {
+    let size = icon_size(s)
+    let w = frame.scrub.w
+    let roomy = w >= 560.0
+    let (now, end) = (ink.clock(s.room.tape.t), ink.clock(s.room.tape.end()))
+    let says = if s.room.tape.duration > 0.0 { if roomy { "$now / $end" } else { now } } else { "–" }
+    let says_w = s.fonts.width(if s.room.tape.duration > 0.0 { if roomy { "$end / $end" } else { end } } else { "0:00.0" }, app.SMALL) + 6.0
+    let rate = rate_name(s.room.tape.rate)
+    let rate_w: f32 = 46.0
+    let level_w: f32 = 74.0
+    let rest = w - 16.0 - size - says_w - 20.0 - (if roomy { rate_w + size + level_w + 24.0 } else { 0.0 })
+    v.row("scrub", ui.Box { w: .Fixed(w), h: .Fixed(frame.scrub.h), align: .Center, gap: 8.0, pad: insets(8.0, 0.0, 8.0, 0.0), style: look.side }, |mut v| {
+        sign_button(mut v, "play", if s.room.tape.playing { .Pause } else { .Play }, if s.room.tape.playing { "Pause" } else { "Play" }, size, look.quiet, own.ink, .Film(.TogglePlay))
+        v.text_box("time", says, .Fixed(says_w), .Fixed(16.0), look.small_ink)
+        time_line(s, mut v, look, own, std.num.max(rest, 40.0), frame.scrub.h)
+        if !roomy { return }
+        v.button_box("rate", rate, .Fixed(rate_w), .Fixed(size), if s.room.tape.rate != 1.0 { look.row_on } else { look.quiet }, .Film(.Look { look: .Menu { name: "rate" } }))
+        let quiet = s.room.loudness() <= 0.0
+        sign_button(mut v, "sound", if quiet { .Silent } else { .Sound }, if quiet { "Sound on" } else { "Sound off" }, size, look.quiet, own.ink, .Film(.Mute))
+        loudness(s, mut v, look, own, level_w, frame.scrub.h)
+    })
+}
+
+priv fn menu_row(mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, h: f32, key: str, sign: app.Sign, label: str, on: bool, act: app.Msg) {
+    v.row(key, ui.Box { h: .Fixed(h), align: .Center, gap: 10.0, pad: insets(10.0, 0.0, 10.0, 0.0), style: look.row }, |mut v| {
+        v.on_click(act.clone())
+        v.describe(ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 }, label)
+        sign_view(mut v, "sign", sign, 16.0, own.soft)
+        v.text_box("label", label, .Fill, .Fixed(18.0), look.body)
+        if on { sign_view(mut v, "on", .Check, 14.0, own.accent) }
+    })
+}
+
+/// Everything else, where there is no room for buttons, and what is seldom changed.
+priv fn more_menu(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, frame: app.FilmFrame) {
+    let roomy = frame.bar.w >= 720.0
+    let h: f32 = if s.room.phone { 44.0 } else { 32.0 }
+    menu_row(mut v, look, own, h, "show notes", .Eye, "Notes on the picture", s.room.settings.show_notes, .Film(.ShowNotes { on: !s.room.settings.show_notes }))
+    menu_row(mut v, look, own, h, "show reviews", .Eye, "Fixes to score on the picture", s.room.settings.show_reviews, .Film(.ShowReviews { on: !s.room.settings.show_reviews }))
+    if s.room.tape.has_light || !s.room.settings.light { menu_row(mut v, look, own, h, "light", .Down, "Data saver", s.room.tape.light, .Film(.Light { light: !s.room.tape.light })) }
+    if !roomy {
+        menu_row(mut v, look, own, h, "before", .Before, "Note before this moment", false, .Film(.Next { forward: false }))
+        menu_row(mut v, look, own, h, "after", .After, "Next note", false, .Film(.Next { forward: true }))
+        menu_row(mut v, look, own, h, "refresh", .Again, "Look for new videos and notes", false, .Film(.Refresh))
+        menu_row(mut v, look, own, h, "download", .Save, "Download this video", false, .Download)
+    }
+    if frame.scrub.w < 560.0 {
+        menu_row(mut v, look, own, h, "sound", if s.room.loudness() > 0.0 { .Sound } else { .Silent }, "Sound", s.room.loudness() > 0.0, .Film(.Mute))
+        v.row("rates", ui.Box { h: .Hug, pad: insets(10.0, 6.0, 10.0, 6.0) }, |mut v| { choices(s, mut v, look, "list", rate_choices(s), MORE_MENU_W - 20.0) })
+    }
+    if !s.room.phone { menu_row(mut v, look, own, h, "keys", .Keys, "Keyboard", false, .Film(.Look { look: .Menu { name: "keys" } })) }
+}
+
+priv fn rate_choices(s: app.Model) -> Vec<app.Choice> { [Choice { label: rate_name(x), on: s.room.tape.rate == x, act: .Rate { rate: x } } for x in room.rates()] }
+
+const MORE_MENU_W: f32 = 270.0
+
+priv fn more_menu_h(s: app.Model, frame: app.FilmFrame) -> f32 {
+    let h: f32 = if s.room.phone { 44.0 } else { 32.0 }
+    let rows: f32 = 2.0
+    if s.room.tape.has_light || !s.room.settings.light { rows += 1.0 }
+    if frame.bar.w < 720.0 { rows += 4.0 }
+    if !s.room.phone { rows += 1.0 }
+    let rates = if frame.scrub.w < 560.0 { h + choices_h(s, rate_choices(s), MORE_MENU_W - 20.0) + 12.0 } else { 0.0 }
+    rows * h + rates + 12.0
+}
+
+priv fn video_row(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, i: u64, w: f32) {
+    let x: view protocol.Video = s.room.videos[i]
+    let on = x.path == s.room.tape.path
+    v.col_ix(i, ui.Box { h: .Fixed(VIDEO_H), justify: .Center, gap: 1.0, pad: insets(10.0, 0.0, 10.0, 0.0), style: if on { look.row_on } else { look.row } }, |mut v| {
+        v.on_click(.Film(.Pick { path: x.path.clone() }))
+        v.describe(ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 }, x.path)
+        let old = if x.stale.is_empty() { "" } else { "Outdated" }
+        let old_w = s.fonts.width(old, app.SMALL)
+        v.row("top", ui.Box { h: .Fixed(18.0), gap: 8.0 }, |mut v| {
+            v.text_box("name", s.fonts.fitted(js.path.name(x.path), w - 28.0 - old_w, app.BODY), .Fill, .Fixed(18.0), look.body)
+            if !old.is_empty() { v.text_box("old", old, .Fixed(old_w), .Fixed(18.0), look.warning) }
+        })
+        let folder = js.path.parent(x.path)
+        let line = joined([video_tag(x), size_words(x.size), ago(s.room.now_ms(), x.modified_ms.to_i64()), if x.start > 0.0 { "from ${ink.clock(x.start)}" } else { "" }, folder.clone()])
+        v.row("line", ui.Box { h: .Fixed(16.0) }, |mut v| { v.text_box("text", s.fonts.fitted(line, w - 20.0, app.SMALL), .Fill, .Fixed(16.0), if on { look.small_on } else { look.small }) })
+    })
+}
+
+/// The videos in the order of the menu, under their headings.
+priv fn video_groups(s: app.Model) -> Vec<(str, Vec<u64>)> {
+    let first = main_videos(s)
+    let out: Vec<(str, Vec<u64>)> = [("", first.clone())]
+    for pair in [("compare", "Other comparisons"), ("render", "Other renders"), ("reference", "Other references")] {
+        let list = [i for i in 0..s.room.videos.len() if s.room.videos[i].category == pair.0 && !first.contains(i)]
+        if !list.is_empty() { out.push((pair.1.clone(), list)) }
+    }
+    out
+}
+
+const KEYS: [(str, str); 15] = [
+    ("Play or pause", "Space  K"), ("3 seconds", "←  →"), ("1 second", "Shift ←  →"), ("2 seconds", "J  L"), ("One frame", ",  ."), ("Start, end", "Home  End"), ("Sound", "M"), ("New note", "N"),
+    ("Draw", "D"), ("Next note", "]"), ("Note before", "["), ("Look for new videos", "R"), ("Take back", "Ctrl Z"), ("Save a note", "Enter"), ("Close", "Esc")
+]
+
+/// The menu that is open, over everything else.
+pub fn film_menu(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, frame: app.FilmFrame, width: f32, height: f32) {
+    let .Menu { name } = s.room.look else { return }
+    let size = icon_size(s)
+    let place = match name {
+        "videos" => {
+            let tall: f32 = 12.0
+            for g in video_groups(s) { tall += g.1.len().to_f32() * VIDEO_H + (if g.0.is_empty() { 0.0 } else { 30.0 }) }
+            let w = std.num.min(MENU_W, width - 16.0)
+            let x = std.num.clamp(frame.bar.x + (if frame.wide { 96.0 } else { 8.0 }), 8.0, width - w - 8.0)
+            rect(x, frame.bar.y + frame.bar.h - 2.0, w, std.num.min(std.num.max(tall, 60.0), height - frame.bar.y - frame.bar.h - 12.0))
+        }
+        "rate" => {
+            let h = room.rates().len().to_f32() * 30.0 + 12.0
+            rect(frame.scrub.x + frame.scrub.w - 230.0, frame.scrub.y - h + 2.0, 92.0, h)
+        }
+        "order" => rect(std.num.max(frame.notes.x + frame.notes.w - 214.0, 8.0), frame.notes.y + NOTES_BAR_H - 4.0, 206.0, 5.0 * size + 12.0)
+        "keys" => rect(std.num.max((width - 300.0) / 2.0, 8.0), std.num.max((height - 390.0) / 2.0, 8.0), std.num.min(300.0, width - 16.0), std.num.min(390.0, height - 16.0))
+        _ => rect(std.num.max(frame.bar.x + frame.bar.w - MORE_MENU_W - 8.0, 8.0), frame.bar.y + frame.bar.h - 2.0, std.num.min(MORE_MENU_W, width - 16.0), more_menu_h(s, frame))
+    }
+    v.stack("menu", ui.Box { w: .Fill, h: .Fill, style: own.away }, |mut v| {
+        outside(mut v, .Film(.Look { look: .Nothing }))
+        put_at(mut v, "menu at", place, own.sheet, |mut v| {
+            v.describe_dialog()
+            v.key(.Escape, ui.Mods {}, .Dismiss)
+            v.scroll("rows", ui.Box { h: .Fill, pad: ui.Insets.all(6.0) }, |mut v| {
+                match name {
+                    "videos" => {
+                        if s.room.videos.is_empty() { v.row("none", ui.Box { h: .Fixed(44.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }, |mut v| { v.text_box("text", "No rendered videos yet", .Fill, .Fixed(18.0), look.soft) }) }
+                        for g in video_groups(s) {
+                            if !g.0.is_empty() { v.row(g.0, ui.Box { h: .Fixed(30.0), align: .End, pad: insets(10.0, 0.0, 10.0, 6.0) }, |mut v| { v.text_box("title", g.0, .Fill, .Fixed(14.0), look.label) }) }
+                            for i in g.1 { video_row(s, mut v, look, i, place.w - 12.0) }
+                        }
+                    }
+                    "rate" => for x in room.rates() {
+                        v.button_box(rate_name(x), rate_name(x), .Fill, .Fixed(30.0), if x == s.room.tape.rate { look.row_on } else { look.quiet }, .Film(.Rate { rate: x }))
+                    }
+                    "order" => {
+                        let orders: Vec<(notes.Order, str)> = [(.Usual, "By state"), (.FilmFirst, "Start of the film first"), (.FilmLast, "End of the film first"), (.OldFirst, "Oldest first"), (.NewFirst, "Newest first")]
+                        for o in orders {
+                            v.button_box(o.1, o.1, .Fill, .Fixed(size), if o.0 == s.room.list.order { look.row_on } else { look.quiet }, .OrderNotes(o.0))
+                        }
+                    }
+                    "keys" => for (does, key) in KEYS {
+                        v.row(does, ui.Box { h: .Fixed(25.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }, |mut v| {
+                            v.text_box("does", does, .Fill, .Fixed(18.0), look.body)
+                            v.text_box("key", key, .Fixed(110.0), .Fixed(16.0), look.small_right)
+                        })
+                    }
+                    _ => more_menu(s, mut v, look, own, frame)
+                }
+            })
+        })
+    })
+}

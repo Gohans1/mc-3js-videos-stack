@@ -9,7 +9,6 @@ import { LOOK } from "./look";
 import type { Choice, Theme, ViewerStats } from "./messages";
 import type { Capture } from "./session";
 
-/** The lamps of the scene; the vectors point from the scene to the light. */
 export interface SkyLight {
   readonly keyDir: THREE.Vector3;
   readonly keyColor: THREE.Color;
@@ -43,7 +42,6 @@ const FOV = 30;
 const ENVIRONMENT_INTENSITY = 0.75;
 const KEY_FROM = new THREE.Vector3(-0.9, 1.5, 1.1);
 const RIM_FROM = new THREE.Vector3(1.1, 0.7, -1.4);
-/** How far a lamp stands from what it lights, in radiuses of that. */
 const KEY_REACH = KEY_FROM.length() * 2;
 const RIM_REACH = RIM_FROM.length() * 2;
 const STUDIO_LIGHT: SkyLight = {
@@ -72,7 +70,6 @@ export class Stage {
   private light = STUDIO_LIGHT;
   private readonly lit = new THREE.Box3();
   private relight: (() => void) | null = null;
-  /** Moves the camera instead of the orbit controls, and says whether it still moves. */
   drive: ((seconds: number) => boolean) | null = null;
   private readonly contact: ContactShadow;
   private studio: THREE.WebGLRenderTarget | null = null;
@@ -194,7 +191,6 @@ export class Stage {
     this.invalidate();
   }
 
-  /** The lamps of a sky, whose owner sets the surroundings and rebuilds them with `again` when the graphics card came back; `null` is the studio again. */
   lightWith(sky: SkyLight | null, again: (() => void) | null = null) {
     this.relight = again;
     this.useLight(sky ?? STUDIO_LIGHT);

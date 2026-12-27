@@ -197,7 +197,7 @@ priv fn note(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, row: prot
     let whole = s.fonts.wrapped(text, inner - 24.0, app.BODY, note_lines(s))
     v.col("note box", ui.Box { style: look.box }, |mut v| {
         v.row("note row", ui.Box { h: .Fixed(app.INPUT_H), align: .Center, gap: 4.0 }, |mut v| {
-            app.input(s, mut v, look, look.ink, "note", .Fill, "✎", "Write a note for the AI", text, inner - state_w, |move text| .Note(move text))
+            app.input(s, mut v, look, look.ink, "note", .Fill, "✎", "Write a note for the AI", text, inner - state_w, .None, |move text| .Note(move text))
             if state_w > 0.0 { v.text_box("state", state, .Fixed(state_w), .Fixed(16.0), look.small_right) }
             v.spacer("end", .Fixed(6.0), .Fill)
         })
