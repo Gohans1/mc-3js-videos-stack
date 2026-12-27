@@ -54,7 +54,7 @@ priv fn is_folder(path: str) -> bool needs { std.sys.Fs } { try { std.sys.Fs.sta
 priv fn read(argv: Vec<str>) -> Asked needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let options = [option.clone() for option in OPTIONS.split("|")]
     let words: Option<u64> = if argv.contains("get") { .None } else { .Some(16) }
-    let given = args.read(args.Rules { help: HELP, options, words }, argv)?
+    let given = args.read(args.Rules { help: if argv.get_cloned(0) == Option.Some("login") { LOGIN_HELP } else { HELP }, options, words }, argv)?
     let rest = given.words.clone()
     let command = if rest.is_empty() { "" } else { rest.remove(0) ?? "" }
     let a = Asked { argv: argv.clone(), command, rest, json: given.has("--json"), given }
@@ -148,6 +148,8 @@ priv fn why_not(argv: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } {
 test "words that do not go together say so" {
     provide { std.sys.MemFs, std.sys.SystemProcess } {
         assert why_not(["shelf", "--type", "model", "--kind", "hdri"]) == "2 pass --type or --kind, not both"
+        let login = try read(["login", "--help"])
+        assert login is .Err(args.Halt { code: 0, out, .. }) && out.starts_with("Usage: bun run real-asset login <fab|mixamo>")
         assert why_not(["credits", "a", "b"]) == "2 credits takes no words, got a b"
         assert why_not(["stock", "a", "b"]) == "2 stock takes one list file, got a b"
         assert why_not(["get", "a", "b", "--as", "c"]) == "2 --as names one asset: get those ids one at a time"

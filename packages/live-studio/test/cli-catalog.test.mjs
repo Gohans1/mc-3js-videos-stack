@@ -311,6 +311,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       "scripts/fetch_sound_raw.mjs",
       "scripts/voice/fs_utils.py",
       ...pList("scripts/real-cast/", "build rocketbox tailor"),
+      ...pList("scripts/", "real-asset/host real-cast/person tools/host", ".ts"),
       ...pList(
         "packages/real-actor/scripts/",
         "pack-fortnite-dance render-preview-dance save-preview-catalog use-preview-dance",

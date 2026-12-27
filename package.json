@@ -115,6 +115,7 @@
     "sound:kit": "bun scripts/sound-kit.ts",
     "mix": "bun packages/live-studio/wrong-place.mjs mix",
     "listen": "bun packages/live-studio/wrong-place.mjs listen",
+    "timeline:fmt": "bun packages/live-studio/wrong-place.mjs timeline:fmt",
     "media": "dist/bin/mc.exe media",
     "scenes": "dist/bin/mc.exe scenes",
     "sheet": "bun packages/live-studio/wrong-place.mjs sheet",

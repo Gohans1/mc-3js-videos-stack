@@ -221,3 +221,17 @@ const HELP: str = """
     scatterModel (hundreds of copies as one instanced mesh: grass, stones, litter), loadSky, loadSurface, metreBox
     and metreUv; real-actor/perform moves people. Look at the result: bun run render stills --at <seconds>.
     """
+
+const LOGIN_HELP: str = """
+    Usage: bun run real-asset login <fab|mixamo> [--json]
+
+    Opens an interactive visible Chrome window on CDP port 9334 (REAL_BROWSER_PORT changes it), with the profile that
+    keeps the sign-ins, at https://www.fab.com or https://www.mixamo.com so you can sign in once per machine.
+
+      bun run real-asset login fab
+      bun run real-asset login mixamo
+
+    After signing in, close the Chrome window (or keep it open) and run:
+      bun run real-asset stock scripts/real-asset/stock/fab.json
+      bun run real-asset stock scripts/real-asset/stock/mixamo.json
+    """
