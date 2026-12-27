@@ -25,7 +25,7 @@ priv fn code(command: str) -> str {
         let .Some(all) = found[0] else { break }
         bare.push(joined[from..all.lo])
         bare.push("<<")
-        for i in [2, 3] { if found[i] is .Some(part) { bare.push(joined[part.lo..part.hi]) } }
+        for i in [2u64, 3] { if found[i] is .Some(part) { bare.push(joined[part.lo..part.hi]) } }
         from = all.hi
     }
     bare.push(joined[from..])
@@ -56,7 +56,7 @@ pub fn detached(command: str, tool: str) -> Option<str> {
             },
             ";" | "\n" => start = hit.hi,
             "(" | "{" | "do" | "then" => { groups.push(start); start = hit.hi },
-            _ => if groups.pop() is .Some(from) { start = from },
+            _ => start = groups.pop() ?? start,
         }
     }
     .None

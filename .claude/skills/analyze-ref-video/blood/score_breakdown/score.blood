@@ -164,6 +164,6 @@ pub fn score(file: str, text: str, found: Option<Vec<f64>>, seconds: Option<f64>
         file, chars: js.text.length(text), lines: lines.len(), sections: numbers, rows2: shots.len(), rows3: deltas.len(), told: summary, counted
         contract: Contract { total: js.rounded(structure.to_f64() + clean + boundaries + taxonomy + density.to_f64(), 2), structure, leaks: clean, boundaries, taxonomy, density }
         metrics: Metrics { lens, curve, shadows, finishing, sauce, audio, leaks, fake_mm, bad_boundaries, bad_categories, disorder2, disorder3, mismatches, catch_all, unlabelled, spanless }
-        cut_map, plan: Plan { recall: [js.rounded(long * p, 2) for p in [0.05, 0.35, 0.68, 0.94]], claims }, issues
+        cut_map, plan: Plan { recall: [js.rounded(long * p, 2) for p in [0.05f64, 0.35, 0.68, 0.94]], claims }, issues
     }
 }

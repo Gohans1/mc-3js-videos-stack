@@ -79,17 +79,17 @@ pub fn tighten(t: Take, how: Timing) -> Tightened fails { Fault } {
             trimmed += 1
             taper(mut out, from - std.num.min(fade, std.num.min(before.to - before.last, piece)), from, .Down)
             for _ in 0..silence { out.push(0.0) }
-            out.extend_from_slice(t.data[now.from..now.to])
+            out.append_move(t.data[now.from..now.to].to_vec())
             piece = now.to - now.from
             taper(mut out, from + silence, from + silence + std.num.min(fade, std.num.min(now.first - now.from, piece)), .Up)
         } else {
-            out.extend_from_slice(t.data[before.to..now.to])
+            out.append_move(t.data[before.to..now.to].to_vec())
             piece = now.to - before.to
         }
     }
     let end = found[found.len() - 1].to
     let rest = t.data[end..std.num.min(t.data.len(), end + t.count(140.0))]
-    out.extend_from_slice(rest)
+    out.append_move(rest.to_vec())
     taper(mut out, out.len() - std.num.min(fade, rest.len()), out.len(), .StraightDown)
     Tightened { take: Take { rate: t.rate, data: out }, trimmed }
 }

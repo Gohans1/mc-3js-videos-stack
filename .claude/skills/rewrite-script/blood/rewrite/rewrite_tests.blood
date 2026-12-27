@@ -115,7 +115,7 @@ test "fades are flat at both ends and a pause is never pure zeros" {
 test "a take lands on its beats" {
     provide { std.sys.Host } {
         let box = std.r#test.TempDir.with_prefix("mc-rewrite-")?
-        defer box.remove() ?? ()
+        defer box.close_quiet()
         let here = js.path.posix(box.path())
         let tone: Vec<i16> = [((i.to_f64() * 0.0288).sin() * 6500.0).to_i16() for i in 0u64..192000]
         std.sys.Fs.write("$here/tts.wav", wav.sample(1, 48000, tone))?

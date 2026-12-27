@@ -72,9 +72,8 @@ priv fn sample_at(seconds: f64, rate: f64) -> u64 { std.num.max(0, py.whole(seco
 pub fn faded(sound: Vec<f64>, rate: f64) -> Vec<f64> {
     let out = sound.clone()
     let n = out.len()
-    let count = { ms: f64 => std.num.min((rate * ms / 1000.0).to_u64(), n / 4) }
-    let (rise, fall) = (count(6.0), count(10.0))
-    let curve = { i: u64, of: u64 => 0.5 * (1.0 - (std.f64.PI * i.to_f64() / (of - 1).to_f64()).cos()) }
+    let (rise, fall) = (std.num.min((rate * 0.006).to_u64(), n / 4), std.num.min((rate * 0.01).to_u64(), n / 4))
+    let curve: fn(u64, u64) -> f64 = { i, of => 0.5 * (1.0 - (std.f64.PI * i.to_f64() / (of - 1).to_f64()).cos()) }
     if rise > 1 { for i in 0..rise { out[i] *= curve(i, rise) } }
     if fall > 1 { for i in 0..fall { out[n - 1 - i] *= curve(i, fall) } }
     out
@@ -115,6 +114,7 @@ priv fn stretched(sound: Vec<f64>, rate: u32, tempo: f64, part: str) -> Vec<f64>
 priv fn video_info(path: str) -> Video needs { std.sys.Clock, std.sys.Process } fails { args.Halt, ffmpeg.Failed } {
     let v = ffmpeg.probe(path, ["-select_streams", "v:0", "-show_entries", "stream=width,height", "-show_entries", "format=duration"]) catch {
         ffmpeg.NoFacts { why } => fail args.wrong(why),
+        _ => ?,
     }
     let streams = js.json.list(js.json.get(v, "streams"))
     if streams.is_empty() { fail args.wrong("$path has no picture") }
@@ -205,7 +205,7 @@ pub fn assemble(l: Lexicon, j: Job) -> Assembly
             at = std.num.max(ended + least - lead, std.num.min(target - lead, ended + most - lead))
         }
 
-        let (next, reserve) = if i + 1 < beats.len() { (beats[i + 1].from ?? total, room_before(beats[i + 1], j.gap).0) } else { (total - 0.35, 0.10) }
+        let (next, reserve): (f64, f64) = if i + 1 < beats.len() { (beats[i + 1].from ?? total, room_before(beats[i + 1], j.gap).0) } else { (total - 0.35, 0.10) }
         let spoken = std.num.max(0.05, stops - starts)
         let room = std.num.max(0.35, next - (at + lead) - reserve)
         let tempo = 1.0
@@ -285,7 +285,8 @@ pub fn assemble(l: Lexicon, j: Job) -> Assembly
 }
 
 pub fn Assembly.text(a: Assembly) -> str {
-    let (p, m) = (a.assembly_metrics, a.alignment.metrics)
+    let p = a.assembly_metrics.clone()
+    let m = a.alignment.metrics.clone()
     let head = "ASSEMBLE [${a.film}] -> ${mark(a.ok)} | 1.00x=${py.number(p.pure_1x_pct)}% max_tempo=${py.number(p.max_tempo)}x | open=${py.number(m.opening_attack_sec)}s tail=${py.number(m.closing_tail_sec)}s max_gap=${py.number(m.max_untagged_gap_sec)}s wpm=${py.number(m.spoken_wpm)} max_drift=${py.number(m.max_anchor_drift_sec)}s"
     "$head${listed("FAILS", a.fails, "")}${listed("WARNS", a.warns, "")}"
 }

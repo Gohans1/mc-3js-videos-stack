@@ -49,7 +49,7 @@ priv fn run(argv: Vec<str>) -> Said
     let (text, ok) = if kind == "audit" {
         let .Some(file) = g.words.get_cloned(0) else { fail args.wrong("audit needs a beats.json") }
         let format = g.value("--format") ?? "cards"
-        if !["cards", "markdown", "json"].contains(format) { fail args.wrong("--format is cards, markdown or json, not $format") }
+        if format != "cards" && format != "markdown" && format != "json" { fail args.wrong("--format is cards, markdown or json, not $format") }
         let limit: Option<u64> = if g.value("--strict-word-delta") is .Some(typed) { .Some(args.number("--strict-word-delta", typed, args.Range { min: 0.0, whole: true })?.to_u64()) } else { .None }
         let s = script(file)?
         s.pace = number_of(g, "--target-sps", s.pace, args.Range { min: 0.001 })?
@@ -71,7 +71,7 @@ priv fn run(argv: Vec<str>) -> Said
     Said { text, ok: ok || !g.has("--strict") }
 }
 
-pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
     try {
         let r = run(std.os.args())?
         std.sys.Stdio.write_out("${r.text}\n")?

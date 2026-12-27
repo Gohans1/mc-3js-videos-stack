@@ -86,11 +86,11 @@ pub fn work(root: str, path: Option<str>) -> Work needs { std.sys.Fs } fails { a
 
 /// The credit the author asked for, or a built one, with the links CC BY asks for where they are missing.
 priv fn Used.line(r: Used) -> str {
-    let (name, url) = (r.licence.name ?? r.licence.key, r.licence.url ?? "")
+    let (name, url) = (r.licence.name.clone() ?? r.licence.key.clone(), r.licence.url.clone() ?? "")
     if !r.licence.attribution || r.attribution.is_empty() {
         return "\"${r.title}\" by ${r.author} (${r.url}), licensed under $name${if url.is_empty() { "" } else { " ($url)" }}"
     }
-    let out = r.attribution.trim().trim_end_matches(".").clone()
+    let out = re.of(r"\.+\z").rewrite(r.attribution.trim(), { _ => "" })
     if r.url != "None" && !out.contains("http") && !out.contains("www.") { out.push(" (${r.url})") }
     if !url.is_empty() && !out.contains("creativecommons.org") { out.push(" ($url)") }
     out
@@ -129,7 +129,7 @@ pub fn credits(w: CreditWish) -> Credits needs { std.sys.Fs } fails { args.Halt,
     let entries: Map<str, Entry> = Map.new()
     for e in manifests(at(w.root, w.manifests))?.entries {
         let name = std.text.lower(rel(e.file, w.root))
-        if !entries.contains_key(name) { entries.insert(name, e.clone()) }
+        if !entries.contains(name) { entries.insert(name, e.clone()) }
     }
     let audited = confirmed(w)?
     let rows: Vec<Used> = []

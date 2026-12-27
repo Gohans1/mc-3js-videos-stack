@@ -15,7 +15,7 @@ priv fn run(argv: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } fails {
     let .Some(file) = g.words.get_cloned(0) else { fail args.Halt { code: 0, out: HELP } }
     let fps = if g.value("--fps") is .Some(typed) { args.number("--fps", typed, args.Range { min: 0.001 })? } else { 30.0 }
     let seconds: Option<f64> = if g.value("--duration") is .Some(typed) { .Some(args.number("--duration", typed, args.Range { min: 0.001 })?) } else { .None }
-    let found: Option<Vec<f64>> = if g.value("--scenes") is .Some(path) { .Some(cuts(std.json.Value.parse(text_of(path)?) catch { std.json.Bad { .. } => fail args.wrong("$path is not valid JSON") }, fps)) } else { .None }
+    let found: Option<Vec<f64>> = if g.value("--scenes") is .Some(path) { .Some(cuts(std.json.Value.parse(text_of(path)?) catch { std.json.Bad { .. } => fail args.wrong("$path is not valid JSON"), _ => ? }, fps)) } else { .None }
     let r = score(js.path.name(file), text_of(file)?.replace("\r\n", "\n"), found, seconds, fps)
     if g.has("--json") { return js.stringify(r, 2)? }
     let second = if r.cut_map.score is .Some(mark) { " | Pillar2=${js.number(mark)}/25" } else { "" }
@@ -23,7 +23,7 @@ priv fn run(argv: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } fails {
     "${r.file}: Pillar1=${js.number(r.contract.total)}/25$second | Sec2=${r.rows2} rows, Sec3=${r.rows3} rows, ${r.chars} chars\n$issues"
 }
 
-pub fn main() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     try {
         std.sys.Stdio.write_out("${run(std.os.args())?}\n")?
         0

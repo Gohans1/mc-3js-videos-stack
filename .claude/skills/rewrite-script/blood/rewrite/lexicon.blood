@@ -39,7 +39,7 @@ pub fn lexicon() -> Lexicon needs { std.sys.Fs, std.sys.Process } fails { args.H
     let root = repo.root() catch { m => fail args.Halt { code: 1, err: "${m.text()}\n" } }
     let folder = "$root/.claude/skills/rewrite-script/references/lexicon"
     let l = Lexicon { plain: Set.new(), familiar: Set.new(), irregular: Map.new(), counts: Map.new() }
-    for word in PLAIN.split_whitespace() { l.plain.insert(word) }
+    for word in PLAIN.split_whitespace() { l.plain.insert(word.clone()) }
     for line in text_of("$folder/familiar_words_en.txt")?.split("\n") {
         if !line.starts_with("#") && !line.trim().is_empty() { l.familiar.insert(std.text.lower(line.trim())) }
     }
@@ -52,7 +52,7 @@ pub fn lexicon() -> Lexicon needs { std.sys.Fs, std.sys.Process } fails { args.H
     for entry in IRREGULAR.replace("\n", ";").split(";") {
         let parts = entry.split(":")
         if parts.len() < 2 { continue }
-        for form in parts[1].split_whitespace() { l.irregular.insert(form, parts[0].trim().clone()) }
+        for form in parts[1].split_whitespace() { l.irregular.insert(form.clone(), parts[0].trim().clone()) }
     }
     l
 }
@@ -78,7 +78,7 @@ pub fn tokens(text: str) -> Vec<str> { cut(text, true) }
 /// One written word without its marks.
 pub fn token(word: str) -> str { std.text.join(cut(word, false), "") }
 
-priv fn is_digits(w: str) -> bool { !w.is_empty() && w.as_bytes().all { b => std.text.is_ascii_digit(b) } }
+priv fn is_digits(w: str) -> bool { !w.is_empty() && std.bytes.of_str(w).all { b => std.text.is_ascii_digit(b) } }
 
 priv const SILENT_INSIDE: str = r"(?:some|home|safe|life|time|side|wide|fire|wire|base|case|care|bare|lone|love|live|move|make|take|wake|give|hide|ride|rope|nose|rose|hole|pole|bone|tone|note|gate|late|mate|rate|date|name|same|game|came|flame|shame|blame|frame|place|space|grace|trace|stage|page|cage|face|race|pace|line|fine|mine|nine|pine|vine|wine|shine|spine|store|shore|score|more|core|fore|bore|sore|wore|tore|pure|sure|cure|fire|tire|hire|wire)(?:how|where|one|body|thing|time|times|made|work|sick|less|full|ful|ly|ment|ness|ward|way|ball|board|book|box|man|men|room|house|yard|land|line|light|fall|out|in|up|down|off|over|back|side|step|walk|run|fly|drop|cut|set|top|end|day|night)"
 
@@ -137,10 +137,11 @@ pub fn Lexicon.lemma(l: Lexicon, word: str) -> str {
 /// Whether everybody knows `word`, or the film says it may be used. `allowed` holds words and their plain forms.
 pub fn Lexicon.knows(l: Lexicon, word: str, allowed: Set<str>) -> bool { cut(word, false).all { w => l.knows_one(w, allowed) } }
 
+priv fn Lexicon.known(l: Lexicon, w: str, allowed: Set<str>) -> bool { l.familiar.contains(w) || allowed.contains(w) }
+
 priv fn Lexicon.knows_one(l: Lexicon, w: str, allowed: Set<str>) -> bool {
-    let known = { x: str => l.familiar.contains(x) || allowed.contains(x) }
-    if is_digits(w) || known(w) || l.plain.contains(w) { return true }
-    if w.contains("'") { let head = w[..w.find("'") ?? 0].clone(); if known(head) || l.plain.contains(head) { return true } }
+    if is_digits(w) || l.known(w, allowed) || l.plain.contains(w) { return true }
+    if w.contains("'") { let head = w[..w.find("'") ?? 0].clone(); if l.known(head, allowed) || l.plain.contains(head) { return true } }
     let n = w.len()
     let forms: Vec<str> = [l.lemma(w)]
     if n > 5 && w.ends_with("ing") { forms.append_move(stems(w[..n - 3].clone(), false)) }
@@ -153,7 +154,7 @@ priv fn Lexicon.knows_one(l: Lexicon, w: str, allowed: Set<str>) -> bool {
     if n > 3 && w.ends_with("s") { forms.push(w[..n - 1].clone()) }
     if n > 5 && w.ends_with("ly") { forms.push(w[..n - 2].clone()); if w.ends_with("ily") { forms.push("${w[..n - 3]}y") } }
     if n > 4 && w.ends_with("y") { forms.push(w[..n - 1].clone()); forms.push("${w[..n - 1]}e") }
-    forms.any { f => known(f) }
+    forms.any { f => l.known(f, allowed) }
 }
 
 /// What a word may have been before its ending: `hop` and `hope` for `hopp`, `happy` for `happi`.

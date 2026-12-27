@@ -73,7 +73,7 @@ priv fn beat_of(v: std.json.Value, place: u64) -> Beat fails { args.Halt } {
     let b = Beat {
         id: if id.is_empty() { "b${place + 1}" } else { id }
         from: number_in(v, "slot_start"), to: number_in(v, "slot_end"), time, scene: trimmed(v, "scene"), before: trimmed(v, "before")
-        after, spoken: after.clone(), after_effect: js.json.truthy(js.json.get(v, "sfx_beat_before")), anchors: []
+        after: after.clone(), spoken: after, after_effect: js.json.truthy(js.json.get(v, "sfx_beat_before")), anchors: []
     }
     if b.from.is_none() || b.to.is_none() { let slot = written_slot(b.time); b.from = if slot is .Some(s) { .Some(s.0) } else { .None }; b.to = if slot is .Some(s) { .Some(s.1) } else { .None } }
     let spoken = trimmed(v, "tts_text")

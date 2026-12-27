@@ -54,7 +54,7 @@ priv fn run_audit(g: args.Given, root: str, folder: str) -> Said
 {
     let out = at(root, g.value("--out") ?? "$folder/audit.json")
     let how = g.value("--decode") ?? "scope"
-    if !["scope", "all", "none"].contains(how) { fail args.wrong("--decode is scope, all or none, not $how") }
+    if how != "scope" && how != "all" && how != "none" { fail args.wrong("--decode is scope, all or none, not $how") }
     let decode: Decode = if how == "scope" { .Scope } else if how == "all" { .All } else { .Nothing }
     let a = audit(Wish {
         root: root.clone(), manifests: folder.clone(), report: g.value("--report"), existing: g.value("--existing") ?? out.clone()
@@ -108,7 +108,7 @@ priv fn run(argv: Vec<str>) -> Said
     Said { text, ok: true }
 }
 
-pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
     provide { web.Net.Curl } {
         try {
             let r = run(std.os.args())?

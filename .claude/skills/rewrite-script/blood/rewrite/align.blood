@@ -127,7 +127,7 @@ pub fn align(l: Lexicon, s: Script, t: Take) -> Alignment fails { args.Halt } {
     if effects > 2 { odd.push("P2_too_many_sfx_beats:$effects>2") }
 
     let gaps: Vec<Gap> = []
-    let (plain_gap, effect_gap) = (0.0, 0.0)
+    let (plain_gap, effect_gap): (f64, f64) = (0.0, 0.0)
     for i in 1..words.len() {
         let gap = py.round(words[i].s - words[i - 1].e, 3)
         if gap <= 0.0 { continue }
@@ -149,7 +149,7 @@ pub fn align(l: Lexicon, s: Script, t: Take) -> Alignment fails { args.Halt } {
     for i in 0..s.beats.len() {
         for a in s.beats[i].anchors {
             let id = s.beats[i].id
-            let own = if found[i] is .Some(f) { span(words, a.phrase, f.0, f.1 + 1) } else { .None }
+            let own: Option<(u64, u64)> = if found[i] is .Some(f) { span(words, a.phrase, f.0, f.1 + 1) } else { .None }
             let r = AnchorHeard { beat_id: id.clone(), phrase: a.phrase.clone(), target_at: a.at, tolerance_sec: a.tolerance, status: "FAIL_NOT_FOUND" }
             if (if own.is_some() { own } else { nearest(words, a.phrase, a.at) }) is .Some(hit) {
                 let heard = py.round(words[hit.0].s, 3)

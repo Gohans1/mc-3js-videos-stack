@@ -10,7 +10,7 @@ pub fn rows(section: str) -> Vec<Vec<str>> {
         let raw = line.trim()
         if !raw.starts_with("|") { if ruled { break } else { continue } }
         let end = if raw.len() > 1 && raw.ends_with("|") { raw.len() - 1 } else { raw.len() }
-        let cells = [c.trim().clone() for c in raw[1..end].split("|")]
+        let cells: Vec<str> = [c.trim().clone() for c in raw[1..end].clone().split("|")]
         if !header { header = true } else if !ruled && cells.all({ c => rule.has(c) }) { ruled = true } else if ruled && cells.len() >= 4 { out.push(cells) }
     }
     out

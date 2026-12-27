@@ -35,8 +35,8 @@ pub fn Report.json(r: Report) -> std.json.Value {
     for l in r.looks {
         takes.push(py.object([
             ("path", py.string(l.path)), ("name", py.string(js.path.name(l.path))), ("sr", py.int(l.take.rate.to_i64())), ("dur_sec", py.real(py.round(l.take.seconds(), 2)))
-            ("f0_med_hz", real_or_null(l.pitch.map { p => p.hz })), ("range_st", real_or_null(l.pitch.map { p => p.range }))
-            ("quarter_f0_hz", py.array([real_or_null(q.map { p => p.hz }) for q in l.quarters]))
+            ("f0_med_hz", real_or_null(l.pitch.map { move p => p.hz })), ("range_st", real_or_null(l.pitch.map { move p => p.range }))
+            ("quarter_f0_hz", py.array([real_or_null(q.map { move p => p.hz }) for q in l.quarters]))
             ("troughs", py.array([py.object([("mid_sec", py.real(t.middle)), ("dur_ms", py.int(t.ms))]) for t in l.troughs]))
             ("delta_st", real_or_null(l.away)), ("f0_compatible", py.truth(l.fits))
         ]))
@@ -71,16 +71,16 @@ priv fn second(part: std.json.Value, key: str, name: str) -> Option<f64> fails {
 }
 
 priv fn parts(spec: str) -> Vec<Part> needs { std.sys.Fs } fails { Fault, std.sys.IoError } {
-    let text = files.read(spec) catch { std.Malformed { .. } => fail Fault { why: "$spec is not UTF-8" } }
+    let text = files.read(spec) catch { std.Malformed { .. } => fail Fault { why: "$spec is not UTF-8" }, _ => ? }
     let v = py.loads(text) catch { py.BadJson { why, line, column } => fail Fault { why: "$spec: $why: line $line column $column" } }
-    if !(v is .Object(_)) { fail Fault { why: "comp spec must be a JSON object with a 'segments' list." } }
+    if !(v is .Object { .. }) { fail Fault { why: "comp spec must be a JSON object with a 'segments' list." } }
     let given = js.json.list(js.json.get(v, "segments"))
     if given.is_empty() { fail Fault { why: "comp spec must contain a non-empty 'segments' list." } }
     let folder = js.path.parent(js.path.absolute(spec)?)
     let out: Vec<Part> = []
     for i in 0..given.len() {
         let name = "segment[$i]"
-        if !(given[i] is .Object(_)) { fail Fault { why: "$name must be a JSON object." } }
+        if !(given[i] is .Object { .. }) { fail Fault { why: "$name must be a JSON object." } }
         let path = js.json.str(given[i], "path") ?? ""
         if path.trim().is_empty() { fail Fault { why: "$name must define a non-empty 'path'." } }
         out.push(Part { path: js.path.resolve(folder, path), from: second(given[i], "start_sec", name)? ?? 0.0, to: second(given[i], "end_sec", name)? })
@@ -124,7 +124,7 @@ pub fn splice(s: Splice) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, st
         if at < sources.len() { continue }
         let take = load(p.path)?
         if at > 0 && take.rate != sources[0].take.rate { fail Fault { why: "sample rate mismatch: ${js.path.name(p.path)} is ${take.rate} Hz vs ${sources[0].take.rate} Hz." } }
-        let hz = pitch(take.data, take.rate).map { v => v.hz }
+        let hz = pitch(take.data, take.rate).map { move v => v.hz }
         sources.push(Source { path: p.path.clone(), take, hz })
     }
     if !s.any_pitch { check_pitch(sources, s.most)? }
@@ -140,7 +140,7 @@ pub fn splice(s: Splice) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, st
         if first >= last { fail Fault { why: "segment[$i] produced empty audio." } }
         if i > 0 { for _ in 0..gap { joined.data.push(0.0) } }
         let at = joined.data.len()
-        joined.data.extend_from_slice(t.data[first..last])
+        joined.data.append_move(t.data[first..last].to_vec())
         let end = joined.data.len()
         let bend = std.num.min(fade, (end - at) / 4)
         taper(mut joined.data, at, at + bend, .Up)
@@ -168,7 +168,7 @@ pub fn splice(s: Splice) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, st
 pub fn finish(t: Take, out: str, preset: str, how: Timing) -> Tightened needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
     let made = tighten(t, how)?
     let folder = files.fresh_folder(js.path.parent(js.path.absolute(out)?), ".takes-")?
-    defer std.sys.Fs.remove_dir_all(folder) ?? ()
+    defer std.sys.Fs.remove_tree(folder) ?? ()
     made.take.save("$folder/tight.wav")?
     broadcast("$folder/tight.wav", out, preset)?
     made

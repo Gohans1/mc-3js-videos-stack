@@ -19,7 +19,7 @@ pub fn load(path: str) -> Take needs { std.sys.Clock, std.sys.Fs, std.sys.Proces
 }
 
 priv fn mono(data: Vec<f32>, channels: u64) -> Vec<f32> {
-    if channels == 1 { return data }
+    if channels == 1 { return data.clone() }
     let out: Vec<f32> = Vec.with_capacity(data.len() / channels)
     for i in 0..data.len() / channels {
         let sum: f32 = 0.0
@@ -49,9 +49,11 @@ pub fn percentile(sorted: [f64], percent: f64) -> f64 {
     if t >= 0.5 { b - (b - a) * (1.0 - t) } else { a + (b - a) * t }
 }
 
+priv fn by_size(a: f64, b: f64) -> std.Ordering { if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+
 pub fn in_order(x: [f64]) -> Vec<f64> {
     let out = x.to_vec()
-    out.sort_by { a, b => a.total_cmp(b) }
+    out.sort_by { (a: f64, b: f64) -> std.Ordering => by_size(a, b) }
     out
 }
 

@@ -10,7 +10,7 @@ const END: str = r"(?=[\s>)}]|\z)"
 const CUT: str = "Nothing in this command ran, not even the parts before or after the film command: run them again once it is fixed. Refused stage: "
 const WHOLE: str = " Read the repo's film commands whole (find, render, check, framecheck, listen...): never pipe them (head, tail, grep, Select-Object...), send them or their errors to a file, or catch them in a variable. Faults, written files and next: lines sit anywhere; a cut loses them. Narrow with the command's own options (-n, --kind, --at, --check, --quiet, --no-warn), or --json (check, at, find, voice:cues) for a script."
 
-pub fn is_powershell(tool: str) -> bool { ["powershell", "pwsh"].contains(std.text.lower(tool.trim())) }
+pub fn is_powershell(tool: str) -> bool { ["powershell", "pwsh"].any({ x => x == std.text.lower(tool.trim()) }) }
 
 /// A shell's lists, pipes and groups, and the commands that must stay whole.
 priv struct Shell {
@@ -54,7 +54,7 @@ priv fn Shell.cuts(s: Shell, stages: [re.Piece]) -> bool {
 
 priv fn Shell.guided_stage(s: Shell, text: str, at: u64 = 0) -> Option<re.Piece> {
     for list in s.lists.split(text, at) {
-        for stage in s.pipes.split(list.text, list.at) { if s.is_guided(stage.text) { return .Some(stage) } }
+        for stage in s.pipes.split(list.text, list.at) { if s.is_guided(stage.text) { return .Some(stage.clone()) } }
     }
     .None
 }

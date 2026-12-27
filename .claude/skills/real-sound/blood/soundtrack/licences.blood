@@ -46,7 +46,7 @@ pub fn classify(text: str) -> Licence {
     let named = Option.Some(text.clone())
     if s.is_empty() { return Licence { key: "none", status: "unknown", reason: "no licence recorded" } }
     for (pattern, why) in FORBIDDEN {
-        if re.of(pattern).has(s.replace("_", " ")) { return Licence { key: "forbidden", status: "forbidden", name: named, reason: why } }
+        if re.of(pattern).has(s.replace("_", " ")) { return Licence { key: "forbidden", status: "forbidden", name: named, reason: why.clone() } }
     }
     if s.contains("restricted") {
         return Licence { key: "restricted", status: "unknown", name: named, reason: "a restricted licence (e.g. Mixkit Restricted): read its terms for this use" }
@@ -98,9 +98,10 @@ pub fn manifests(folder: str) -> Manifests needs { std.sys.Fs } fails { args.Hal
         let doc = try { py.loads(files.read(path)?)? } catch {
             py.BadJson { why, line, column } => { out.notes.push("$name: not valid JSON ($why: line $line column $column)"); continue },
             std.Malformed { .. } => { out.notes.push("$name: not valid JSON (not UTF-8)"); continue },
+            _ => ?,
         }
         if doc is .Object { .. } { doc = if is_set(js.json.get(doc, "entries")) { js.json.get(doc, "entries") } else { js.json.get(doc, "items") } }
-        if !(doc is .List(_)) { out.notes.push("$name: not a list of entries (a decision record?), skipped"); continue }
+        if !(doc is .List { .. }) { out.notes.push("$name: not a list of entries (a decision record?), skipped"); continue }
         for v in js.json.list(doc) {
             let file = js.json.str(v, "file") ?? ""
             if !file.is_empty() { out.entries.push(Entry { v: v.clone(), file, licence: classify(js.json.str(v, "license") ?? ""), manifest: path.clone() }) }

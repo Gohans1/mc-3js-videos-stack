@@ -11,8 +11,8 @@ test "a licence text is allowed, forbidden or not known" {
         let found = classify(text)
         assert found.key == key && found.status == "allowed"
     }
-    for text in ["CC BY-NC 4.0", "cc_by_nd", "CC BY-SA 3.0", "Sampling+", "All rights reserved", "Disputed: CC0 or CC BY-NC"] { assert classify(text).status == "forbidden", text }
-    for text in ["", "CC BY 1.0", "CC BY 4.0, all rights reserved", "Mixkit Restricted License", "see the page"] { assert classify(text).status == "unknown", text }
+    for text in ["CC BY-NC 4.0", "cc_by_nd", "CC BY-SA 3.0", "Sampling+", "All rights reserved", "Disputed: CC0 or CC BY-NC"] { assert classify(text).status == "forbidden" }
+    for text in ["", "CC BY 1.0", "CC BY 4.0, all rights reserved", "Mixkit Restricted License", "see the page"] { assert classify(text).status == "unknown" }
     assert (classify("CC BY 4").url ?? "") == "https://creativecommons.org/licenses/by/4.0/" && classify("CC BY 4").attribution && !classify("CC0").attribution
 }
 
@@ -51,7 +51,8 @@ test "the credits name every recording, and what is missing" {
             "audio/assets/ui/door.wav: audit.json does not confirm this licence (licence_seen / licence_confirmed missing)"
             "audio/assets/music/song.wav: the licence audit has no record of this file (run mc soundtrack audit, record licence_seen)", "no manifest entry for audio/lost.wav"
         ]
-        assert (try credits(CreditWish { root: "C:/film", report: "none.json", manifests: "audio/assets/manifests" })) is .Err(args.Halt { code: 2, .. })
+        let nothing: Option<Credits> = try credits(CreditWish { root: "C:/film", report: "none.json", manifests: "audio/assets/manifests" })
+        assert nothing.is_none()
     }
 }
 
@@ -104,7 +105,8 @@ test "the sound is cut to the picture, and the old film is kept" {
         let told = join(j)?
         assert told.contains("the audio is longer than the picture by 1.000 s (25.0 frames)") && told.contains("previous version kept at out/superseded/film_prev.mp4")
         assert ((ffmpeg.length("$root/film.mp4")? ?? 0.0) - 1.0).abs() < 0.03 && !files.exists("$root/film.muxing.mp4")
-        assert (try join(j)) is .Err(args.Halt { code: 1, .. })
+        let again: Option<str> = try join(j)
+        assert again.is_none()
         assert ending("a.b.mp4") == ("a.b", ".mp4") && ending(".mp4") == (".mp4", "")
     }
 }

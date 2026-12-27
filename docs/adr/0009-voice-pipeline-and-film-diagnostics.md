@@ -11,7 +11,7 @@ Sinh giọng nói tự động tốn chi phí tín dụng và cần ngữ điệ
 | Cổng chi phí và ngữ điệu | voice:gen và voice:genvoice sinh từng câu theo thứ tự kể chuyện để truyền ngữ cảnh câu trước sau, chỉ cho phép tiêu tín dụng khi có cờ --yes và tự bỏ trường mở rộng nếu proxy GenVoice từ chối. |
 | Ghép thoại và khẩu hình | scripts/voice/assemble.ts ghép full_voice.wav, chia Phrase Bricks kéo thả được và đồng bộ khẩu hình Rhubarb, còn cues.ts tính mốc từ và khoảng lặng theo đồng hồ của timing.json. |
 | Thanh tra theo giây nghe | scripts/at.ts tổng hợp toàn bộ sự kiện âm thanh, máy quay, chuyển cảnh và ghi chú tại một giây nghe qua đồng hồ chuẩn của studio mà không thực thi mã cảnh của phim. |
-| Đo nhịp và đối chiếu mẫu | scripts/review/pace.ts đo thời lượng giữ khung theo điểm cắt và ngưỡng biến thiên hình ảnh; scripts/review/reference.mjs quy đổi chuyển động quay từ video mẫu qua đồng hồ dựng vào camTimeline. |
+| Đo nhịp và đối chiếu mẫu | blood/cmd/pace đo thời lượng giữ khung theo điểm cắt và ngưỡng biến thiên hình ảnh; blood/cmd/reference quy đổi chuyển động quay từ video mẫu qua đồng hồ dựng vào camTimeline. |
 | Đánh giá độc lập | Các bộ eval trong scripts/evals/find và scripts/evals/load chạy trên ngữ cảnh trình duyệt hoặc CLI tách biệt để đo độ chính xác tìm kiếm và thời gian tải lạnh ấm. |
 
 ## Hệ quả

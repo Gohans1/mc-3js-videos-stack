@@ -20,7 +20,7 @@ pub fn said(v: std.json.Value, key: str) -> str {
 
 /// The JSON in `path`. A fault names the file and the place in it.
 pub fn document(path: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
-    let text = files.read(path) catch { std.Malformed { .. } => fail stop("$path is not UTF-8") }
+    let text = files.read(path) catch { std.Malformed { .. } => fail stop("$path is not UTF-8"), _ => ? }
     try { py.loads(text)? } catch { py.BadJson { why, line, column } => fail stop("$path is not valid JSON ($why: line $line column $column)") }
 }
 
@@ -32,7 +32,7 @@ pub fn at(root: str, path: str) -> str { js.path.posix(js.path.resolve(root, pat
 /// `path` as the project names it: without the root in front, whatever its case, and with forward slashes.
 pub fn rel(path: str, root: str) -> str {
     let p = js.path.posix(path)
-    let head = "${js.path.posix(root).trim_end_matches("/")}/"
+    let head = "${re.of(r"/+\z").rewrite(js.path.posix(root), { _ => "" })}/"
     if std.text.lower(p).starts_with(std.text.lower(head)) { p[head.len()..].clone() } else { p }
 }
 

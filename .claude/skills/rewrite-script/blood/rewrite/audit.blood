@@ -70,13 +70,17 @@ pub struct Audit {
     beats: Vec<Row>
 }
 
+/// Every `n` words that follow one another.
+priv fn runs(words: Vec<str>, n: u64) -> Vec<str> {
+    if words.len() < n { [] } else { [std.text.join(words[i..i + n].to_vec(), " ") for i in 0..words.len() - n + 1] }
+}
+
 /// Every run of `n` words of `a` that `b` holds too, once each, in the order of `b`.
 priv fn shared_runs(a: Vec<str>, b: Vec<str>, n: u64) -> Vec<str> {
-    let runs = { words: Vec<str> => if words.len() < n { [] } else { [std.text.join(words[i..i + n].to_vec(), " ") for i in 0..words.len() - n + 1] } }
     let own: Set<str> = Set.new()
-    for run in runs(a) { own.insert(run) }
+    for run in runs(a, n) { own.insert(run.clone()) }
     let out: Vec<str> = []
-    for run in runs(b) { if own.contains(run) && !out.contains(run) { out.push(run) } }
+    for run in runs(b, n) { if own.contains(run) && !out.contains(run) { out.push(run) } }
     out
 }
 
@@ -119,10 +123,16 @@ priv fn first_five(found: Vec<str>) -> str {
     py.repr(py.array(shown))
 }
 
+/// The syllables of all `words`.
+priv fn Lexicon.count(l: Lexicon, words: Vec<str>) -> u64 {
+    let n: u64 = 0
+    for w in words { n += l.syllables(w) }
+    n
+}
+
 priv fn row_of(l: Lexicon, s: Script, b: Beat, is_first: bool, allowed: Set<str>, word_limit: Option<u64>) -> Row {
     let (old, new) = (tokens(b.before), tokens(b.after))
     let spoken = tokens(b.spoken)
-    let count = { words: Vec<str> => { let n: u64 = 0; for w in words { n += l.syllables(w) }; n } }
     let (bad, odd): (Vec<str>, Vec<str>) = ([], [])
 
     let strange: Vec<str> = []
@@ -149,11 +159,11 @@ priv fn row_of(l: Lexicon, s: Script, b: Beat, is_first: bool, allowed: Set<str>
         if !want.is_empty() && !std.text.join(spoken, " ").contains(want) { bad.push("P3_anchor_missing_in_text:'${a.phrase}'") }
     }
 
-    let syllables = count(spoken)
+    let syllables = l.count(spoken)
     let r = Row {
         id: b.id.clone(), time: b.time.clone(), slot_dur: .None, usable_sec: .None, scene: b.scene.clone(), before: b.before.clone()
         after: b.after.clone(), tts_text: b.spoken.clone(), before_words: old.len(), after_words: new.len()
-        word_delta: new.len().to_i64() - old.len().to_i64(), before_syl: count(old), after_syl: syllables, est_sec: .None
+        word_delta: new.len().to_i64() - old.len().to_i64(), before_syl: l.count(old), after_syl: syllables, est_sec: .None
         fill_ratio: .None, beat_sps: .None, beat_jaccard: py.round(alike, 3), shared_content_words: shared, fails: [], warns: []
     }
     if b.from is .Some(from) { if b.to is .Some(to) {
@@ -195,7 +205,7 @@ priv fn burst(lengths: Vec<f64>) -> Option<f64> {
 
 pub fn audit(l: Lexicon, s: Script, word_limit: Option<u64> = .None) -> Audit {
     let allowed: Set<str> = Set.new()
-    for phrase in s.allowed { for t in tokens(phrase) { allowed.insert(l.lemma(t)); allowed.insert(t) } }
+    for phrase in s.allowed { for t in tokens(phrase) { allowed.insert(l.lemma(t)); allowed.insert(t.clone()) } }
     let (bad, odd): (Vec<str>, Vec<str>) = ([], [])
     if s.risk == "red" {
         let why = "GATE0_RED_CONTENT_RISK: original fiction/visual-clone risk — warn user about copyright & YPP Reused Content"

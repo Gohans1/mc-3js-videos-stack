@@ -57,7 +57,7 @@ priv fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
 
 /// The captions as an ASS file for a picture of `width` by `height`.
 pub fn ass(captions: Vec<Caption>, width: f64, height: f64) -> str {
-    let share = { x: f64, least: i64 => std.num.max(least, py.whole(x)) }
+    let share: fn(f64, i64) -> i64 = { x, least => std.num.max(least, py.whole(x)) }
     let (size, outline, side) = (share(width * 0.062, 36), share(width * 0.0055, 3), share(width * 0.06, 0))
     let out = """
         [Script Info]

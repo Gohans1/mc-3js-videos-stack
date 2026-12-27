@@ -17,13 +17,13 @@ pub fn of(text: str) -> Pattern {
     }
 }
 
-pub fn Pattern.has(p: Pattern, text: str) -> bool { p.m.is_match(text.as_bytes()) }
+pub fn Pattern.has(p: Pattern, text: str) -> bool { p.m.is_match(std.bytes.of_str(text)) }
 
 /// The first match from byte `from` on; a look behind sees what is before it.
-pub fn Pattern.find(p: Pattern, text: str, from: u64 = 0) -> Option<regex.Span> { p.m.find_at(text.as_bytes(), from) }
+pub fn Pattern.find(p: Pattern, text: str, from: u64 = 0) -> Option<regex.Span> { p.m.find_at(std.bytes.of_str(text), from) }
 
 /// The first match from `from` on, whole and then each group.
-pub fn Pattern.groups(p: Pattern, text: str, from: u64 = 0) -> Option<Vec<Option<regex.Span>>> { p.m.captures_at(text.as_bytes(), from) }
+pub fn Pattern.groups(p: Pattern, text: str, from: u64 = 0) -> Option<Vec<Option<regex.Span>>> { p.m.captures_at(std.bytes.of_str(text), from) }
 
 /// What group `n` of the first match holds; 0 is the whole match.
 pub fn Pattern.group(p: Pattern, text: str, n: u64 = 0) -> Option<str> {

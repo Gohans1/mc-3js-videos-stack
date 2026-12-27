@@ -80,7 +80,7 @@ priv fn stash_hits(command: str, cwd: str, tool: str = "Bash") -> bool fails { s
 
 test "git stash is refused in the shared checkout only" {
     for command in ["git stash", "git stash push scripts/a.ts && bun test x; git stash pop", "git --no-pager stash apply", "git -c core.autocrlf=false stash -u"] {
-        assert stash_hits(command
+        assert stash_hits(command, "$MAIN/films")?
     }
     assert stash_hits("git stash; bun run check", MAIN, "PowerShell")?
     for command in ["cd \"$MAIN\" && git stash", "git -C \"$MAIN/films\" stash", "cd \"$$X\" && cd \"$MAIN\" && git stash", "cd \"/c/r/main checkout\" && git stash"] {

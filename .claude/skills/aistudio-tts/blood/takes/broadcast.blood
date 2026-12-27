@@ -20,12 +20,13 @@ priv fn loudnorm(said: str) -> str {
     let text = re.of(r#"\{[^{}]*"input_i"[^{}]*\}"#).group(said) ?? "{}"
     let read = std.json.Value.parse(text) ?? std.json.Value.Null
     let given: Vec<str> = []
-    for (key, name, low, high) in [
+    let bounds: Vec<(str, str, f64, f64)> = [
         ("input_i", "measured_I", -99.0, 0.0), ("input_tp", "measured_TP", -99.0, 99.0), ("input_lra", "measured_LRA", 0.0, 99.0)
         ("input_thresh", "measured_thresh", -99.0, 0.0), ("target_offset", "offset", -99.0, 99.0)
-    ] {
+    ]
+    for (key, name, low, high) in bounds {
         let x = py.float(js.json.str(read, key) ?? "") ?? std.f64.NAN
-        if !(x >= low && x <= high) { return LOUD.to_str() }
+        if !(x >= low && x <= high) { return LOUD.clone() }
         given.push(":$name=${py.fixed(x, 2)}")
     }
     "$LOUD:linear=true${std.text.join(given, "")}"

@@ -14,7 +14,7 @@ pub struct Join {
 priv struct Media { video: std.json.Value, audio: std.json.Value, fps: f64, seconds: f64, audio_seconds: f64 }
 
 priv fn stream(v: std.json.Value, kind: str) -> std.json.Value {
-    for s in js.json.list(js.json.get(v, "streams")) { if js.json.str(s, "codec_type") == Option.Some(kind) { return s.clone() } }
+    for s in js.json.list(js.json.get(v, "streams")) { if js.json.text(s, "codec_type") == kind { return s.clone() } }
     .Null
 }
 
@@ -25,7 +25,7 @@ priv fn length_of(s: std.json.Value, whole: f64) -> f64 {
 }
 
 priv fn media(path: str) -> Media needs { std.sys.Clock, std.sys.Process } fails { args.Halt, ffmpeg.Failed } {
-    let v = ffmpeg.probe(path, ["-show_entries", "stream=codec_type,codec_name,r_frame_rate,duration:format=duration"]) catch { ffmpeg.NoFacts { why } => fail stop(why) }
+    let v = ffmpeg.probe(path, ["-show_entries", "stream=codec_type,codec_name,r_frame_rate,duration:format=duration"]) catch { ffmpeg.NoFacts { why } => fail stop(why), _ => ? }
     let (video, audio) = (stream(v, "video"), stream(v, "audio"))
     let whole = py.float(js.json.str(js.json.get(v, "format"), "duration") ?? "") ?? 0.0
     let rate = (js.json.str(video, "r_frame_rate") ?? "0/1").split("/")
@@ -65,7 +65,7 @@ pub fn join(j: Join) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, 
         "-nostdin", "-v", "error", "-y", "-i", video.clone(), "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", j.abr.clone(), "-ar", "48000", "-ac", "2"
         "-t", py.fixed(picture.seconds, 6)
     ]
-    if ["", ".mp4", ".m4v", ".mov"].contains(std.text.lower(end)) { words.append_move(["-movflags", "+faststart"]) }
+    if re.of(r"(?i)^(?:\.(?:mp4|m4v|mov))?\z").has(end) { words.append_move(["-movflags", "+faststart"]) }
     words.push(part.clone())
     defer files.remove_quiet(part)
     ffmpeg.run_shown("ffmpeg", words, 300)?
@@ -77,7 +77,7 @@ pub fn join(j: Join) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, 
         lines.push("previous version kept at ${rel(keep, j.root)}")
     }
     files.rename(part, out)?
-    let mb = std.sys.Fs.stat(out)?.size.to_f64() / 1000000.0
+    let mb = std.sys.Fs.stat(out)?.len.to_f64() / 1000000.0
     let copied = "video copied (${said(picture.video, "codec_name")}, ${js.fixed(picture.fps, 3)} fps, ${js.fixed(picture.seconds, 3)} s)"
     lines.push("wrote ${rel(out, j.root)} (${js.fixed(mb, 1)} MB): $copied, audio ${said(made.audio, "codec_name")} ${j.abr} ${js.fixed(made.audio_seconds, 3)} s")
     std.text.join(lines, "\n")
