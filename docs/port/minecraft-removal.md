@@ -127,6 +127,8 @@ Without running the code, on the plan as it is now:
 - Planted in that tree and all reported: `minecraft-mobs.ts` and `minecraft-creeper.png` by name, `steve-rig.test.ts`, `--no-pick`, `edition: "modded"`, `picked.zip`, `client.jar`, `redstone`, `wearToon`, `--source gohans`, `<pack-slug>`, `--kind block`, a line about Minecraft blocks and `"mob"` in `find.ts`, "Vanilla blocks" in `app/sound/groups.ts`, `touch.SPOT` through a namespace import, an HTML `<script src>` to a missing file. After the review also: a changed `mc-sound-packs.json`, and a line about Minecraft blocks in `build_mc_sound_vault.mjs` and in the sound guide.
 - All 121 changed JavaScript and TypeScript files parse, except `scripts/vault.d.mts`: it holds declarations only, which Bun's parser refuses. Every changed JSON and Python file parses.
 
+After the plan branch merged `blood-port` (c1d12fbe, commit f4e58be1), `drift` reports 23 changed planned files, 2 gone and 24 new files or lines to give a row or a reason: the Blood port's own files (`blood/`, `workspace.blood`, `install-later/`, shared docs). Step 2 refreshes them before the patch is applied; the patch still applies to `1496d981`.
+
 Tests on the plan as it is now (2026-12-27, one at a time, before and after on clones of `1496d981`; `bash E:/mc-webgpu/scratch/minecraft-removal/all.sh`):
 
 - All 612 checks and test files ran on both sides (611 files; `scripts/test/asset-global-prop.test.mjs` is new, so it has no before row). 586 pass on both, 21 fail on both with the same failure, 2 that failed before now pass (`page.test.mjs` after its rewrite, `new-film-ratio.test.mjs` without `--template film`), and 1 was fixed in the plan (`render-bench-run.test.mjs`, see below).
