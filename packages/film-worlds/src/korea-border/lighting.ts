@@ -28,7 +28,7 @@ const rad = (deg: number) => (deg * Math.PI) / 180;
 
 const LOOKS = {
   dmz: {
-    day: { sky: "morning", strength: 1.6, exposure: 1.65, sun: { az: 5, irradiance: 6.4, colour: [1, 0.84, 0.64] }, haze: { colour: "#b3bcc4", density: 0.0008 } },
+    day: { sky: "morning", strength: 1.6, exposure: 1.65, sun: { az: 5, irradiance: 6.4, colour: [1, 0.84, 0.64] }, haze: { colour: "#a6b1ba", density: 0.0008 } },
     sunset: { sky: "sunset", strength: 0.44, exposure: 0.98, sun: { az: -150, irradiance: 3.2, colour: [1, 0.46, 0.22] }, haze: { colour: "#b98a6e", density: 0.0016 } },
     night: { sky: "night", strength: 0.022, exposure: 2.4, haze: { colour: "#2a3238", density: 0.0016 } },
   },
@@ -43,12 +43,12 @@ const LOOKS = {
     night: { sky: "night", strength: 0.022, exposure: 2.5, haze: { colour: "#2a3238", density: 0.0012 } },
   },
   tumen: {
-    day: { sky: "morning", strength: 1.6, exposure: 1.75, sun: { az: -28, irradiance: 7, colour: [1, 0.86, 0.68] }, haze: { colour: "#b4bfc6", density: 0.00075 } },
+    day: { sky: "morning", strength: 1.6, exposure: 1.75, sun: { az: -28, irradiance: 7, colour: [1, 0.86, 0.68] }, haze: { colour: "#a6b2bb", density: 0.00075 } },
     sunset: { sky: "sunset", strength: 0.44, exposure: 0.98, sun: { az: -150, irradiance: 3.2, colour: [1, 0.48, 0.24] }, haze: { colour: "#b98a70", density: 0.0018 } },
     night: { sky: "night", strength: 0.022, exposure: 2.5, haze: { colour: "#2a3238", density: 0.0018 } },
   },
   checkpoint: {
-    day: { sky: "day", strength: 1, exposure: 0.78, sun: { az: 52, irradiance: 4, colour: [1, 0.95, 0.88] }, haze: { colour: "#bfc9cf", density: 0.0008 } },
+    day: { sky: "morning", strength: 1.6, exposure: 1.65, sun: { az: 28, irradiance: 7, colour: [1, 0.87, 0.7] }, haze: { colour: "#a3afb9", density: 0.0008 } },
     sunset: { sky: "sunset", strength: 0.44, exposure: 0.98, sun: { az: 150, irradiance: 3.2, colour: [1, 0.5, 0.26] }, haze: { colour: "#b98c74", density: 0.0013 } },
     night: { sky: "night", strength: 0.02, exposure: 2.4, haze: { colour: "#2a3238", density: 0.0014 } },
   },

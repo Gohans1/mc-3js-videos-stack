@@ -235,7 +235,7 @@ float landNoise(vec2 p) {
   return mix(mix(landHash(i), landHash(i + vec2(1, 0)), f.x), mix(landHash(i + vec2(0, 1)), landHash(i + vec2(1, 1)), f.x), f.y);
 }
 float landFbm(vec2 p) { return landNoise(p) * 0.5 + landNoise(p * 2.13 + 7.1) * 0.27 + landNoise(p * 4.41 + 3.7) * 0.15 + landNoise(p * 9.2) * 0.08; }
-// Tree crowns seen from afar: rounded domes on a jittered grid. xy = slope, z = height, w = which tree.
+
 vec4 landCrowns(vec2 p) {
   vec2 cell = floor(p); vec2 f = fract(p);
   vec4 best = vec4(0.0);
@@ -296,7 +296,7 @@ ${layerRows}
   vec3 up = normalize(vLandN);
   vec3 bent = normalize(vec3(up.x + bump.x * 1.15, up.y, up.z - bump.y * 1.15));
   float cover = clamp(vMixC.y, 0.0, 1.0);
-  float leafy = smoothstep(0.25, 0.55, cover + (landFbm(xz * 0.06) - 0.5) * 0.7) * smoothstep(140.0, 330.0, away);
+  float leafy = smoothstep(0.25, 0.55, cover + (landFbm(xz * 0.06) - 0.5) * 0.7) * smoothstep(80.0, 190.0, away);
   if (leafy > 0.0) {
     vec4 big = landCrowns(xz * 0.15), small = landCrowns(xz * 0.31 + 19.0);
     float fine = 1.0 - smoothstep(500.0, 1700.0, away);
@@ -304,6 +304,10 @@ ${layerRows}
     float lit = mix(0.55, clamp(big.z * 0.75 + small.z * 0.4 * fine, 0.0, 1.0), mix(0.55, 1.0, fine));
     vec3 leaf = mix(uLeafDark, uLeafLight, lit * (0.55 + 0.75 * broad));
     leaf *= mix(vec3(0.78, 0.9, 0.85), vec3(1.3, 1.08, 0.72), big.w * 0.6 + 0.4 * mid);
+    float near = 1.0 - smoothstep(260.0, 620.0, away);
+    vec2 tuft = vec2(landNoise(xz * 1.7), landNoise(xz * 1.7 + 57.0)) - 0.5, sprig = vec2(landNoise(xz * 4.3 + 11.0), landNoise(xz * 4.3 + 83.0)) - 0.5;
+    leaf *= 1.0 + near * (0.9 * tuft.x + 0.9 * sprig.x);
+    dome = normalize(dome + near * vec3(tuft.x + sprig.x, 0.0, tuft.y + sprig.y) * 1.1);
     soil = mix(soil, leaf, leafy);
     bent = normalize(mix(bent, dome, leafy));
     rough = mix(rough, 0.95, leafy);

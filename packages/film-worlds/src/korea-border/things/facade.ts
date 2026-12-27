@@ -84,7 +84,8 @@ function pane(k: Kit, g: NonNullable<FacadeOptions["window"]>, trim: string, thi
     const colour = cloth[Math.floor(random() * cloth.length)]!;
     const share = random() < 0.25 ? 0.5 : 0.16 + random() * 0.22;
     k.shaded([0.72, 0.68, 0.62], () => {
-      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) k.box(colour, (w * share) / 4 + 0.01, h, 0.012, s * (w / 2 - ((i + 0.5) * w * share) / 4), 0, -thick + 0.03 + (i % 2) * 0.03, { bevel: 0, ry: i % 2 ? 0.35 : -0.35 });
+      const folds = Math.max(3, Math.round((w * share) / 0.075));
+      for (const s of [-1, 1]) for (let i = 0; i < folds; i++) k.shaded(i % 2 ? [1, 1, 1] : [0.62, 0.6, 0.58], () => void k.box(colour, (w * share) / folds + 0.012, h, 0.008, s * (w / 2 - ((i + 0.5) * w * share) / folds), 0, -thick + 0.03 + (i % 2) * 0.025, { bevel: 0, ry: i % 2 ? 0.6 : -0.6 }));
     });
   }
   if (o.coolers && random() < o.coolers)

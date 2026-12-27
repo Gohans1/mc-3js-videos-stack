@@ -39,6 +39,7 @@ const scan = (id: string) => ({ colour: `${id}/${id}_diff_1k.jpg`, normal: `${id
 
 const SURFACES: Record<string, Surface> = {
   paint: { normal: PLASTIC, ...SMUDGE, tile: 0.55, roughness: 0.55, normalScale: 0.35, wear: 0.9, rust: 0.55, dust: 0.6 },
+  army: { normal: PLASTIC, ...SMUDGE, tile: 0.55, roughness: 0.68, normalScale: 0.35, wear: 1, rust: 0.12, dust: 0.85 },
   gloss: { ...SMUDGE, tile: 0.9, roughness: 0.2, wear: 0.3 },
   plastic: { normal: PLASTIC, ...SMUDGE, tile: 0.3, roughness: 0.5, normalScale: 0.5, wear: 0.35 },
   steel: { normal: "Metal009/Metal009_NormalGL.jpg", rough: "Metal009/Metal009_Roughness.jpg", meanRough: 120 / 255, tile: 0.6, roughness: 0.5, metalness: 0.75, normalScale: 0.7, wear: 0.9, rust: 0.8, dust: 0.4 },
@@ -67,6 +68,7 @@ const SURFACES: Record<string, Surface> = {
   rust: { ...scan("rusty_metal_02"), mean: 0.3043, tile: 1, roughness: 0.86, wear: 0.9, grey: 0.3, contrast: 0.8, dust: 0.3 },
   tin: { ...scan("rusty_corrugated_iron"), mean: 0.085, tile: 2, roughness: 0.86, wear: 0.8, grey: 0.45, contrast: 0.7, normalScale: 1.2, dust: 0.3 },
   aged: { ...scan("concrete_wall_003"), mean: 0.5174, tile: 3, roughness: 0.93, wear: 1, grey: 0.35, dust: 0.5, normalScale: 1.4 },
+  render: { ...scan("concrete_wall_003"), mean: 0.5174, tile: 4, roughness: 0.93, wear: 1, grey: 0.4, contrast: 0.42, dust: 0.4, normalScale: 1.2 },
   tiles: { ...scan("rectangular_facade_tiles"), mean: 0.0929, tile: 2, roughness: 0.5, wear: 0.9, dust: 0.35 },
   plaster: { ...scan("painted_plaster_wall"), mean: 0.3732, tile: 2, roughness: 0.9, wear: 1, grey: 0.3, dust: 0.5, normalScale: 1.4 },
   whitewash: { ...scan("white_rough_plaster"), mean: 0.482, tile: 1.7, roughness: 0.92, wear: 1, contrast: 1.15, dust: 0.5, normalScale: 1.3 },
