@@ -84,7 +84,7 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 ## Waiting on wave 0
 
 - gpu-core decision: our own SMAA (`060fb51d`) stays, because three.js `SMAANode` does not say when its lookup tables are loaded and the first frame could miss its smoothing. Condition: a test shows it equals `SMAANode` once those tables are loaded; without that proof the commit is reverted.
-- For the film-stage and film-worlds workers, still reaching into three.js or shared globals: `nature.ts` (`_listeners`, `__gohansKtx2Loader`), `grass.ts` (`_renderer`), `bc3.ts` (backend), `assets.ts`, `bounce.ts`, `lookdev.ts` (`__gohansKtx2Loader`), and the checks for replaced methods in `shadows.ts`, `assets.ts`, `set-kit.ts`. Replace them with public interfaces; ADR 0016 lists what gpu-core keeps and why.
+- For the film-stage and film-worlds workers, still reaching into three.js or shared globals: `nature.ts` (`_listeners`, `__gohansKtx2Loader`), `grass.ts` (`_renderer`), `bc3.ts` (backend), `assets.ts`, `bounce.ts`, `lookdev.ts` (`__gohansKtx2Loader`), and the checks for replaced methods in `shadows.ts`, `assets.ts`, `set-kit.ts`. Replace them with public interfaces; ADR 0017 lists what gpu-core keeps and why.
 - Needs gpu-core and golden: film-stage (materials, nature, water / lights, shadows, sky, volumetrics / transitions, titles, grade), film-props, film-worlds, real-actor, camera-lab, templates/real-film, blood-studio viewer.
 - The 3D views of Blood Studio draw with WebGPU: after its Blood version is merged. How films reach Live Studio's renderer with WebGPU: see the owner's rule at the top.
 - Last: skills and docs.

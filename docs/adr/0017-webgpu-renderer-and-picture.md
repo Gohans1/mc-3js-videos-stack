@@ -1,4 +1,4 @@
-# ADR 0016: Renderer WebGPU duy nhất và khung hình thành phẩm
+# ADR 0017: Renderer WebGPU duy nhất và khung hình thành phẩm
 
 ## Bối cảnh
 

@@ -45,7 +45,7 @@ A picture category passes only when the old picture is not preferred in a compar
 - Ported pictures match the original by 93 to 98 %, or look better, shown side by side.
 - Faster than before, with numbers from the same scene. Slower is a finding, not a footnote.
 - `WebGPURenderer` silently falls back to WebGL 2. Code fails loudly instead.
-- No reaching into three.js internals where a public way exists; ADR 0016 lists the exceptions, to be checked at every three.js update.
+- No reaching into three.js internals where a public way exists; ADR 0017 lists the exceptions, to be checked at every three.js update.
 - Do not use Minecraft scenes as comparison pictures.
 
 ## Measured on this computer

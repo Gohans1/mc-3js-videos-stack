@@ -1,5 +1,5 @@
 path	disposition	state	note
-docs/adr/0016-webgpu-renderer-and-picture.md	docs	done	
+docs/adr/0017-webgpu-renderer-and-picture.md	docs	done	
 docs/port/glsl-to-wgsl.ts	delete	todo	porting helper; goes when the last GLSL is gone
 docs/port/ledger/gpu-core.tsv	data	done	
 docs/port/webgpu-guide.md	docs	done	

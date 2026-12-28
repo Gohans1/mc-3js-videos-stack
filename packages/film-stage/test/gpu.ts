@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { attachChildToKillOnExit, killProcessTree } from "../../live-studio/src/kill-process.mjs";
+import { loadKillProcess } from "../../../scripts/kill-process.ts";
 import {
   CHROME_HYGIENE_ARGV,
   createWebViewProfile,
@@ -44,6 +44,7 @@ function readPort(file: string): string[] {
 }
 
 async function launchChrome(): Promise<string> {
+  const { attachChildToKillOnExit, killProcessTree } = await loadKillProcess();
   const profileDir = createWebViewProfile("film-stage-chrome-");
   const chrome = Bun.spawn([resolveChromePath(), `--user-data-dir=${profileDir}`, ...CHROME_ARGV], {
     stdio: ["ignore", "ignore", "ignore"],

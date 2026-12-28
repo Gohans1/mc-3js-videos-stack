@@ -95,9 +95,12 @@ describe("Wave-4 deadline, retry, and GPU lock races (#133-1)", () => {
     const lockPath = join(dir, "gpu.lock");
     const holder = await acquireGpuRenderLock({ lockPath, film: "holder", what: "clip" });
     try {
-      let checks = 0;
+      let stopped = false;
       const t0 = Date.now();
       let errorMsg = "";
+      setTimeout(() => {
+        stopped = true;
+      }, 50);
       try {
         await acquireGpuRenderLock({
           lockPath,
@@ -105,7 +108,7 @@ describe("Wave-4 deadline, retry, and GPU lock races (#133-1)", () => {
           what: "stills",
           pollMs: 15,
           timeoutMs: 30_000,
-          isStopped: () => ++checks > 2,
+          isStopped: () => stopped,
           log: () => {},
         });
       } catch (err) {
