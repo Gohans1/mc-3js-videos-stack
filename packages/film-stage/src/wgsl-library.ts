@@ -39,15 +39,15 @@ export function wgslLibrary<const S extends string>(source: S, ...uses: object[]
   const parts = new Map<string, Part>();
   const functions: Record<string, Part> = {};
   const text = source.replace(/\r/g, "").trim();
-  for (const block of text.split(/\n(?=(?:fn|struct|const) )/)) {
-    const name = /^(?:fn|struct|const) (\w+)/.exec(block)?.[1];
+  for (const block of text.split(/\n(?=(?:fn|struct|const|var<private>) )/)) {
+    const name = /^(?:fn|struct|const|var<private>) (\w+)/.exec(block)?.[1];
     if (!name) throw new Error(`Not a WGSL declaration: ${block.slice(0, 60)}`);
     const needs = new Set<Part>();
     for (const [word] of block.matchAll(WORD)) {
       const part = parts.get(word) ?? known.get(word);
       if (part && word !== name) needs.add(part);
     }
-    const isFunction = block.startsWith("fn ");
+    const isFunction = /^fn [^{]*->/.test(block);
     const part = (isFunction ? wgslFn : wgsl)(block, [...needs] as never) as Part;
     parts.set(name, part);
     if (isFunction) functions[name] = part;
@@ -82,4 +82,38 @@ class SamplerNode extends THREE.Node {
   }
 }
 
+export const textureIn = (node: THREE.Node, builder: THREE.NodeBuilder): THREE.TextureNode | null => {
+  if (isTextureNode(node)) return node;
+  const { resolve } = node as { resolve?(builder: THREE.NodeBuilder): THREE.Node };
+  return resolve ? textureIn(resolve.call(node, builder), builder) : null;
+};
+
 export const samplerOf = (map: THREE.Node): THREE.Node => new SamplerNode(map);
+
+const WGSL_TYPE: Record<string, string> = {
+  float: "f32",
+  int: "i32",
+  uint: "u32",
+  vec2: "vec2f",
+  vec3: "vec3f",
+  color: "vec3f",
+  vec4: "vec4f",
+  mat3: "mat3x3f",
+  mat4: "mat4x4f",
+};
+
+export const textureType = (node: THREE.TextureNode): string => {
+  const { isTexture3DNode, isCubeTextureNode, value } = node as THREE.TextureNode & {
+    isTexture3DNode?: boolean;
+    isCubeTextureNode?: boolean;
+  };
+  const shape = isTexture3DNode ? "3d" : isCubeTextureNode ? "cube" : "2d";
+  const { isDepthTexture, isArrayTexture } = value as THREE.DepthTexture;
+  const layered = isArrayTexture ? "_array" : "";
+  return isDepthTexture ? `texture_depth_${shape}${layered}` : `texture_${shape}${layered}<f32>`;
+};
+
+export const wgslTypeOf = (node: THREE.Node): string | undefined => {
+  const { nodeType, value } = node as unknown as { nodeType: string | null; value: unknown };
+  return WGSL_TYPE[nodeType ?? String(THREE.NodeUtils.getValueType(value))];
+};

@@ -14,7 +14,14 @@ import * as THREE from "three/webgpu";
 import type { Painter } from "./painter";
 import type { Picture } from "./picture";
 import type { FilmRenderer } from "./renderer";
-import { isTextureNode, samplerOf, wgslLibrary, wgslParts } from "./wgsl-library";
+import {
+  isTextureNode,
+  samplerOf,
+  textureType,
+  wgslLibrary,
+  wgslParts,
+  wgslTypeOf,
+} from "./wgsl-library";
 
 export type Color = THREE.Node<"vec4">;
 export type Inputs = Record<string, THREE.Node>;
@@ -104,33 +111,6 @@ export interface ScreenPixel {
   view: ScreenView;
 }
 
-const WGSL_TYPE: Record<string, string> = {
-  float: "f32",
-  int: "i32",
-  uint: "u32",
-  vec2: "vec2f",
-  vec3: "vec3f",
-  color: "vec3f",
-  vec4: "vec4f",
-  mat3: "mat3x3f",
-  mat4: "mat4x4f",
-};
-
-const textureType = (node: THREE.TextureNode): string => {
-  const { isTexture3DNode, isCubeTextureNode, value } = node as THREE.TextureNode & {
-    isTexture3DNode?: boolean;
-    isCubeTextureNode?: boolean;
-  };
-  const shape = isTexture3DNode ? "3d" : isCubeTextureNode ? "cube" : "2d";
-  const isDepth = (value as THREE.DepthTexture).isDepthTexture === true;
-  return isDepth ? `texture_depth_${shape}` : `texture_${shape}<f32>`;
-};
-
-const typeOf = (node: THREE.Node): string => {
-  const { nodeType, value } = node as unknown as { nodeType: string | null; value: unknown };
-  return nodeType ?? String(THREE.NodeUtils.getValueType(value));
-};
-
 export type ScreenShader = (pixel: ScreenPixel, inputs?: Inputs) => Color;
 
 export function screenShader(name: string, body: string, ...uses: object[]): ScreenShader {
@@ -144,10 +124,9 @@ export function screenShader(name: string, body: string, ...uses: object[]): Scr
           const declared = `${key}: ${textureType(node)}`;
           return filtered.has(key) ? [declared, `${key}Sampler: sampler`] : [declared];
         }
-        const fixed = { color: "vec4", aspect: "float" }[key] ?? "vec2";
-        const kind = key in inputs ? typeOf(node) : fixed;
-        const type = WGSL_TYPE[kind];
-        if (!type) throw new Error(`${name}: ${key} has no WGSL type (${kind})`);
+        const fixed = { color: "vec4f", aspect: "f32" }[key] ?? "vec2f";
+        const type = key in inputs ? wgslTypeOf(node) : fixed;
+        if (!type) throw new Error(`${name}: ${key} has no WGSL type`);
         return [`${key}: ${type}`];
       });
       const text = `fn ${name}(${params.join(", ")}) -> vec4f {\n${body.trim()}\n}`;

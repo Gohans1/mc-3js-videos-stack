@@ -1,6 +1,12 @@
-import * as THREE from "three";
+import * as TSL from "three/tsl";
+import * as THREE from "three/webgpu";
 
-import { copyOntoShadowMaterial, uniformsThreeCopiesFromMaterial } from "./three-draw-writes";
+import { getMaterialHookUniforms, listMaterialHookIds } from "./material-hooks";
+import type { FilmRenderer } from "./renderer";
+
+declare const GPUTextureUsage: Record<"COPY_DST" | "COPY_SRC" | "RENDER_ATTACHMENT", number>;
+declare const GPUBufferUsage: Record<"COPY_DST" | "MAP_READ", number>;
+declare const GPUMapMode: Record<"READ", number>;
 
 export class BakeUnreadable extends Error {}
 
@@ -77,107 +83,70 @@ function createHash128() {
 
 type Hash = ReturnType<typeof createHash128>;
 
-export function readAtlas(renderer: THREE.WebGLRenderer, texture: THREE.Texture): Float32Array {
-  const { width, height, depth } = texture.image as { width: number; height: number; depth: number };
-  const copy = new THREE.WebGL3DRenderTarget(width, height, depth, {
-    type: texture.type,
-    depthBuffer: false,
-  });
-  const previous = renderer.getRenderTarget();
-  const atlas = new Float32Array(width * height * depth * 4);
-  const layer = width * height * 4;
-  try {
-    renderer.initRenderTarget(copy);
-    const whole = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(width, height, depth));
-    renderer.copyTextureToTexture(texture, copy.texture, whole);
-    for (let z = 0; z < depth; z++) {
-      renderer.setRenderTarget(copy, z);
-      const into = atlas.subarray(z * layer, (z + 1) * layer);
-      renderer.readRenderTargetPixels(copy, 0, 0, width, height, into);
-    }
-  } finally {
-    renderer.setRenderTarget(previous);
-    copy.dispose();
-  }
-  return atlas;
+export async function readTarget(
+  renderer: THREE.WebGPURenderer,
+  texture: THREE.Texture,
+): Promise<ArrayBufferView[]> {
+  const target = texture.renderTarget ?? unreadable("a render target texture without its target");
+  const index = target.textures.indexOf(texture);
+  const { width, height } = target;
+  const layers = (texture as THREE.CubeTexture).isCubeTexture ? 6 : target.depth;
+  return Promise.all(
+    Array.from({ length: layers }, (_, layer) =>
+      renderer.readRenderTargetPixelsAsync(target, 0, 0, width, height, index, layer),
+    ),
+  );
 }
 
-function hashTargetTexture(h: Hash, renderer: THREE.WebGLRenderer, texture: any) {
-  const gl = renderer.getContext() as WebGL2RenderingContext;
-  const bytes = texture.type === THREE.UnsignedByteType;
-  const floats = texture.type === THREE.HalfFloatType || texture.type === THREE.FloatType;
-  if ((!bytes && !floats) || texture.format !== THREE.RGBAFormat)
-    unreadable("a render target whose pixels cannot be read back");
-  if (texture.isData3DTexture && texture.type === THREE.FloatType) {
-    h.bytes(readAtlas(renderer, texture));
-    return;
-  }
-  if (texture.isData3DTexture || texture.isArrayTexture) unreadable("a layered render target");
-  const handle =
-    (renderer.properties.get(texture) as any).__webglTexture ??
-    unreadable("a render target that was never drawn");
-  const { width, height } = texture.isCubeTexture ? texture.image[0] : texture.image;
-  const frame = gl.createFramebuffer();
-  const previous = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
-  try {
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frame);
-    for (let level = 0; level < Math.max(1, texture.mipmaps.length); level++)
-      for (let face = 0; face < (texture.isCubeTexture ? 6 : 1); face++) {
-        const kind = texture.isCubeTexture ? gl.TEXTURE_CUBE_MAP_POSITIVE_X + face : gl.TEXTURE_2D;
-        gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, kind, handle, level);
-        if (gl.checkFramebufferStatus(gl.READ_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
-          unreadable("a render target whose pixels cannot be read back");
-        const w = Math.max(1, width >> level);
-        const hh = Math.max(1, height >> level);
-        const pixels = bytes ? new Uint8Array(w * hh * 4) : new Float32Array(w * hh * 4);
-        gl.readPixels(0, 0, w, hh, gl.RGBA, bytes ? gl.UNSIGNED_BYTE : gl.FLOAT, pixels);
-        h.bytes(pixels);
-      }
-  } finally {
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, previous);
-    gl.deleteFramebuffer(frame);
-  }
-}
-
-let pixelReader: WebGL2RenderingContext | null = null;
-
-function sourcePixels(image: any): Uint8Array {
-  pixelReader ??= new OffscreenCanvas(1, 1).getContext("webgl2");
-  const gl = pixelReader ?? unreadable("image pixels: no second WebGL context");
+async function sourcePixels(device: GPUDevice, image: any): Promise<Uint8Array> {
   const width: number = image.naturalWidth ?? image.width;
   const height: number = image.naturalHeight ?? image.height;
-  const texture = gl.createTexture();
-  const frame = gl.createFramebuffer();
+  const bytesPerRow = Math.ceil((width * 4) / 256) * 256;
+  const texture = device.createTexture({
+    size: [width, height],
+    format: "rgba8unorm",
+    usage:
+      GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.RENDER_ATTACHMENT,
+  });
+  const buffer = device.createBuffer({
+    size: bytesPerRow * height,
+    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+  });
   try {
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-    const pixels = new Uint8Array(width * height * 4);
-    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    if (gl.getError() !== gl.NO_ERROR) unreadable(`the pixels of a ${width}x${height} image`);
-    return pixels;
+    device.queue.copyExternalImageToTexture({ source: image }, { texture }, [width, height]);
+    const encoder = device.createCommandEncoder();
+    encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow }, [width, height]);
+    device.queue.submit([encoder.finish()]);
+    await buffer.mapAsync(GPUMapMode.READ);
+    return new Uint8Array(buffer.getMappedRange()).slice();
   } finally {
-    gl.deleteTexture(texture);
-    gl.deleteFramebuffer(frame);
+    buffer.destroy();
+    texture.destroy();
   }
 }
 
 interface Kept {
   stamp: string;
   from: unknown;
-  value: string;
+  value: Promise<string>;
 }
 const keptDigests = new WeakMap<object, Kept>();
 
-const remember = (owner: object, stamp: string, from: unknown, fill: (h: Hash) => void): string => {
+const digestOf = async (fill: (h: Hash) => void | Promise<void>): Promise<string> => {
+  const h = createHash128();
+  await fill(h);
+  return h.hex();
+};
+
+const remember = (
+  owner: object,
+  stamp: string,
+  from: unknown,
+  fill: (h: Hash) => void | Promise<void>,
+): Promise<string> => {
   const known = keptDigests.get(owner);
   if (known && known.stamp === stamp && known.from === from) return known.value;
-  const h = createHash128();
-  fill(h);
-  const value = h.hex();
+  const value = digestOf(fill);
   keptDigests.set(owner, { stamp, from, value });
   return value;
 };
@@ -193,48 +162,26 @@ const LIGHT_KINDS = [
   "isLightProbe",
   "isSunLight",
 ];
-const HOOK_FUNCTIONS = new Set([
-  "onBeforeCompile",
-  "customProgramCacheKey",
-  "onBeforeRender",
-  "clone",
-]);
 const UNDRAWN_MATERIAL_KEYS = new Set(["uuid", "name", "userData", "version", "_listeners"]);
-const sceneUniforms = () =>
-  new Set([...Object.keys(THREE.UniformsLib.lights), ...Object.keys(THREE.UniformsLib.fog)]);
-const RENDERER_UNIFORMS = [
-  "sunLights",
-  "sunLightShadows",
-  "sunShadowMatrix",
-  "sunShadowCascade",
-  "probesSH",
-  "probesMin",
-  "probesMax",
-  "probesResolution",
-  "transmissionSamplerMap",
-  "transmissionSamplerSize",
-  "envMap",
-  "envMapRotation",
-  "flipEnvMap",
-  "dfgLUT",
-  "clippingPlanes",
-  "toneMappingExposure",
-];
-
-const sourceDigests = new WeakMap<object, string>();
+const UNDRAWN_NODE_KEYS = new Set(["uuid", "id", "version", "parents", "stackTrace"]);
+const THREE_NODES = new Map<unknown, string>(Object.entries(TSL).map(([name, node]) => [node, name]));
 
 const describe = (o: any) => `${o.type}${o.name ? ` "${o.name}"` : ""}`;
 
-export function bakeDigest(
-  renderer: THREE.WebGLRenderer,
+export async function bakeDigest(
+  renderer: FilmRenderer,
   scene: THREE.Scene,
   skip: THREE.Object3D,
   options: unknown,
-): string {
+): Promise<string> {
   const h = createHash128();
+  const later: Promise<string>[] = [];
+  const defer = (part: Promise<string>) => {
+    part.catch(() => {});
+    later.push(part);
+  };
   const materials = new Map<any, string>();
-  const hooked = new Map<any, THREE.Object3D>();
-  const byRenderer = new Set([...sceneUniforms(), ...RENDERER_UNIFORMS]);
+  const nodes = new Map<any, string>();
 
   const texture = (t: any) => {
     if (
@@ -273,22 +220,41 @@ export function bakeDigest(
       t.compareFunction,
     ]);
     if (t.isRenderTargetTexture) {
-      hashTargetTexture(h, renderer, t);
+      if (t.isArrayTexture) unreadable("a layered render target");
+      defer(
+        digestOf(async (own) => {
+          for (const layer of await readTarget(renderer, t)) own.bytes(layer);
+        }),
+      );
       return;
     }
     const stamp = `${t.source.version}:${t.version}`;
-    h.str(
-      remember(t, stamp, t.image, (own) => {
+    defer(
+      remember(t, stamp, t.image, async (own) => {
         const faces = t.isCubeTexture ? t.image : t.isCompressedTexture ? [] : [t.image];
         for (const image of [...faces, ...(t.mipmaps ?? [])].flat()) {
           if (image?.isTexture) unreadable("a cube made of textures");
           const size = [image?.width ?? 0, image?.height ?? 0, image?.depth ?? 0];
           for (const n of size) own.num(n);
           if (image?.data && ArrayBuffer.isView(image.data)) own.bytes(image.data);
-          else if (size[0] && size[1]) own.bytes(sourcePixels(image));
+          else if (size[0] && size[1]) own.bytes(await sourcePixels(renderer.device, image));
         }
       }),
     );
+  };
+
+  const node = (n: any, where: string, depth: number) => {
+    const known = THREE_NODES.get(n) ?? nodes.get(n);
+    if (known !== undefined) return h.str(known);
+    const id = `node ${nodes.size}`;
+    nodes.set(n, id);
+    h.str(id);
+    h.str(n.type);
+    for (const key of Object.keys(n).sort()) {
+      if (key.startsWith("_") || UNDRAWN_NODE_KEYS.has(key)) continue;
+      h.str(key);
+      value(n[key], `${where}.${key}`, depth);
+    }
   };
 
   const value = (v: any, where = "a value", depth = 0): void => {
@@ -299,6 +265,7 @@ export function bakeDigest(
     }
     if (typeof v === "string") return h.str(v);
     if (typeof v !== "object") unreadable(`${where} is a ${typeof v}`);
+    if (v.isNode) return node(v, where, depth);
     if (depth > 8) unreadable(`${where} nests too deep`);
     const next = (item: unknown) => value(item, where, depth + 1);
     if (ArrayBuffer.isView(v)) return h.bytes(v);
@@ -334,35 +301,26 @@ export function bakeDigest(
     const base = THREE.Material.prototype as any;
     if (m.onBeforeRender !== base.onBeforeRender)
       unreadable(`onBeforeRender of ${describe(m)} on ${describe(object)}`);
-    if (
-      m.onBeforeCompile !== base.onBeforeCompile ||
-      m.customProgramCacheKey !== base.customProgramCacheKey
-    ) {
-      hooked.set(m, object);
-      h.str(m.customProgramCacheKey());
-    }
+    if (m.onBeforeCompile !== base.onBeforeCompile) unreadable(`onBeforeCompile of ${describe(m)}`);
     h.str(m.type);
-    const skipUniforms = new Set([
-      ...(m.lights ? Object.keys(THREE.UniformsLib.lights) : []),
-      ...(m.fog ? Object.keys(THREE.UniformsLib.fog) : []),
-    ]);
+    const hooked = listMaterialHookIds(m).length > 0;
+    if (hooked) {
+      h.str(m.customProgramCacheKey());
+      const uniforms = getMaterialHookUniforms(m) as Record<string, any>;
+      for (const name of Object.keys(uniforms).sort()) {
+        const entry = uniforms[name];
+        h.str(name);
+        value(entry.isNode ? entry : entry.value, `uniform ${name} of ${describe(m)}`);
+      }
+    }
     for (const key of Object.keys(m).sort()) {
       if (UNDRAWN_MATERIAL_KEYS.has(key)) continue;
       if (typeof m[key] === "function") {
-        if (!HOOK_FUNCTIONS.has(key)) unreadable(`${key}() of ${describe(m)}`);
+        if (!hooked) unreadable(`${key}() of ${describe(m)}`);
         continue;
       }
       h.str(key);
-      if (key === "uniforms") uniforms(m[key], skipUniforms, describe(m));
-      else value(m[key], `${key} of ${describe(m)}`);
-    }
-  };
-
-  const uniforms = (table: Record<string, any>, skipped: Set<string>, owner: string) => {
-    for (const name of Object.keys(table).sort()) {
-      if (skipped.has(name)) continue;
-      h.str(name);
-      value(table[name]?.value, `uniform ${name} of ${owner}`);
+      value(m[key], `${key} of ${describe(m)}`);
     }
   };
 
@@ -371,7 +329,7 @@ export function bakeDigest(
     if (a.isGLBufferAttribute) unreadable("a GL buffer attribute");
     const data = a.isInterleavedBufferAttribute ? a.data : a;
     value([a.itemSize, a.offset, data.stride, a.normalized, a.gpuType, data.meshPerAttribute]);
-    h.str(remember(data, String(data.version), data.array, (own) => own.bytes(data.array)));
+    defer(remember(data, String(data.version), data.array, (own) => own.bytes(data.array)));
   };
 
   const geometry = (g: any) => {
@@ -425,12 +383,6 @@ export function bakeDigest(
     }
     const drawn = [o.material].flat().filter(Boolean);
     for (const m of drawn) material(m, o);
-    for (const own of [o.customDepthMaterial, o.customDistanceMaterial]) {
-      if (own && drawn.length && o.castShadow)
-        copyOntoShadowMaterial(own, drawn.at(-1), renderer.shadowMap.type);
-      if (own) material(own, o);
-      else h.str("-");
-    }
   };
 
   const light = (l: any) => {
@@ -440,6 +392,7 @@ export function bakeDigest(
       l.matrixWorld,
       l.layers.mask,
       l.color,
+      l.colorNode,
       l.intensity,
       l.distance,
       l.decay,
@@ -486,42 +439,33 @@ export function bakeDigest(
       value([o.autoUpdate, o.matrixWorld, o.levels.map((l: any) => [l.distance, l.hysteresis])]);
     if (o.isLightProbeGrid) {
       value([o.resolution, o.boundingBox]);
-      if (o.texture) h.bytes(readAtlas(renderer, o.texture));
+      value([o.intensity, o.priority]);
+      value(o.texture);
     } else if (o.isLight) light(o);
     else if (o.isMesh || o.isPoints || o.isLine || o.isSprite) renderable(o);
     for (const child of o.children) walk(child, levels?.has(child));
   };
 
   if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld(true);
-  if (renderer.shadowMap.type === THREE.PCFSoftShadowMap)
-    renderer.shadowMap.type = THREE.PCFShadowMap;
-  const gl = renderer.getContext();
-  const info = gl.getExtension("WEBGL_debug_renderer_info");
-  const capabilities = renderer.capabilities as any;
+  const { vendor, architecture, device, description } = renderer.device.adapterInfo;
   value([
     options,
-    info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "",
+    [vendor, architecture, device, description],
     THREE.REVISION,
     THREE.ColorManagement.enabled,
     THREE.ColorManagement.workingColorSpace,
     renderer.shadowMap.enabled,
     renderer.shadowMap.type,
+    (renderer.contextNode.value as { shadowFilterKey?: string }).shadowFilterKey,
     renderer.toneMapping,
     renderer.toneMappingExposure,
     renderer.outputColorSpace,
-    renderer.localClippingEnabled,
-    renderer.clippingPlanes,
     renderer.sortObjects,
-    renderer.transmissionResolutionScale,
-    capabilities.precision,
-    capabilities.logarithmicDepthBuffer,
-    capabilities.reversedDepthBuffer,
+    renderer.logarithmicDepthBuffer,
+    renderer.reversedDepthBuffer,
     renderer.getClearColor(new THREE.Color()),
     renderer.getClearAlpha(),
   ]);
-  value(THREE.ShaderChunk as unknown as Record<string, string>);
-  for (const [name, shader] of Object.entries(THREE.ShaderLib))
-    value([name, shader.vertexShader, shader.fragmentShader]);
   value([
     scene.background,
     scene.backgroundBlurriness,
@@ -536,42 +480,6 @@ export function bakeDigest(
   if (scene.overrideMaterial) material(scene.overrideMaterial, scene);
   walk(scene);
 
-  if (hooked.size) {
-    const eye = new THREE.PerspectiveCamera();
-    const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
-    const previous = renderer.getRenderTarget();
-    try {
-      renderer.setRenderTarget(target);
-      for (const [m, object] of hooked) {
-        const mesh = object as THREE.Mesh;
-        const drawn = [mesh.material].flat().includes(m)
-          ? mesh
-          : new THREE.Mesh(mesh.geometry, m);
-        renderer.compile(drawn, eye, scene);
-        const compiled = (renderer as any).properties.get(m);
-        const program = compiled.currentProgram;
-        let source = program && sourceDigests.get(program);
-        if (!source) {
-          const texts = [program?.vertexShader, program?.fragmentShader].map((shader) =>
-            shader ? gl.getShaderSource(shader) : null,
-          );
-          if (texts.some((text) => !text))
-            unreadable(`the shader of ${describe(m)}: it was drawn before this bake`);
-          const own = createHash128();
-          for (const text of texts) own.str(text!);
-          source = own.hex();
-          sourceDigests.set(program, source);
-        }
-        h.str(source);
-        if (!m.isShaderMaterial) {
-          const copied = uniformsThreeCopiesFromMaterial(m);
-          uniforms(compiled.uniforms, new Set([...byRenderer, ...copied]), describe(m));
-        }
-      }
-    } finally {
-      renderer.setRenderTarget(previous);
-      target.dispose();
-    }
-  }
+  for (const part of await Promise.all(later)) h.str(part);
   return h.hex();
 }

@@ -43,6 +43,12 @@ fn fsParabola(x: f32, k: f32) -> f32 {
 `,
 );
 
+export const floored = wgslLibrary(`
+fn floorMod(a: f32, b: f32) -> f32 { return a - b * floor(a / b); }
+fn floorMod2d(a: vec2f, b: vec2f) -> vec2f { return a - b * floor(a / b); }
+fn floorMod3d(a: vec3f, b: vec3f) -> vec3f { return a - b * floor(a / b); }
+`);
+
 export const hash = wgslLibrary(
   `
 fn fsPcg1d(v: u32) -> u32 {
@@ -266,6 +272,27 @@ fn fsFbmOf3(pIn: vec3f, octaves: i32, lacunarity: f32, persistence: f32) -> f32 
 
 fn fsFbm3(p: vec3f, octaves: i32) -> f32 { return fsFbmOf3(p, octaves, 2.02, 0.5); }
 
+fn fsFbmLod3(pIn: vec3f, octaves: i32, footprint: f32) -> f32 {
+  var p = pIn;
+  const rotation = mat3x3f(
+    0.00, 0.80, 0.60,
+    -0.80, 0.36, -0.48,
+    -0.60, -0.48, 0.64
+  );
+  let count = clamp(octaves, 1, 6);
+  var width = max(footprint, 0.0);
+  var sum = 0.0;
+  var amp = 1.0;
+  for (var i = 0; i < count; i++) {
+    if (width >= 0.5) { break; }
+    sum += amp * (1.0 - smoothstep(0.25, 0.5, width)) * fsGradientNoise3(p);
+    p = 2.02 * (rotation * p) + vec3f(17.13, -3.71, 5.29);
+    amp *= 0.5;
+    width *= 2.02;
+  }
+  return sum / (2.0 * (1.0 - exp2(-f32(count))));
+}
+
 fn fsRidgedFbm(pIn: vec2f, octaves: i32) -> f32 {
   var p = pIn;
   const octaveRotation = mat2x2f(0.8, 0.6, -0.6, 0.8);
@@ -459,6 +486,21 @@ fn fsBeerPowder(d: f32) -> f32 {
   return 2.0 * exp(-d) * (1.0 - exp(-2.0 * d));
 }
 
+fn fsRaySphere(ro: vec3f, rd: vec3f, center: vec3f, radius: f32) -> vec2f {
+  let oc = ro - center;
+  let b = dot(oc, rd);
+  let q = oc - b * rd;
+  let h = radius * radius - dot(q, q);
+  if (h < 0.0) { return vec2f(-1.0); }
+  return vec2f(-b - sqrt(h), -b + sqrt(h));
+}
+
+fn fsStepShare(tau: vec3f) -> vec3f {
+  let x = min(tau, vec3f(0.05));
+  let thin = 1.0 + x * (x * (1.0 / 6.0 - x / 24.0) - 0.5);
+  return mix(thin, (1.0 - exp(-tau)) / max(tau, vec3f(0.05)), step(vec3f(0.05), tau));
+}
+
 fn fsHeightFogOpticalDepth(ro: vec3f, rd: vec3f, t: f32, baseY: f32, density: f32, heightFalloff: f32) -> f32 {
   if (density <= 0.0 || t <= 0.0) { return 0.0; }
   let k = max(heightFalloff, 0.0);
@@ -468,6 +510,37 @@ fn fsHeightFogOpticalDepth(ro: vec3f, rd: vec3f, t: f32, baseY: f32, density: f3
   let mean = select((1.0 - exp(-x)) / x, 1.0 - x * (0.5 - x * (1.0 / 6.0)), x < 1e-4);
   let peak = density * exp(-clamp(k * y0 + min(rise, 0.0), -60.0, 60.0));
   return peak * t * mean;
+}
+`,
+);
+
+export const volume = wgslLibrary(
+  `
+fn fsUnitBox(ro: vec3f, rd: vec3f) -> vec2f {
+  let inv = 1.0 / select(rd, vec3f(1e-7), rd == vec3f(0.0));
+  let a = (-0.5 - ro) * inv;
+  let b = (0.5 - ro) * inv;
+  let near = min(a, b);
+  let far = max(a, b);
+  return vec2f(max(max(max(near.x, near.y), near.z), 0.0), min(min(far.x, far.y), far.z));
+}
+
+fn fsInterleavedNoise(p: vec2f) -> f32 {
+  return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715))));
+}
+`,
+);
+
+export const softDepth = wgslLibrary(
+  `
+fn fsViewDepth(depth: f32, near: f32, far: f32) -> f32 {
+  return near * far / max(far - depth * (far - near), 1e-5);
+}
+
+fn fsSoftDepthFade(depthTex: texture_depth_2d, screenUv: vec2f, viewDepth: f32, near: f32, far: f32, softness: f32) -> f32 {
+  let size = vec2f(textureDimensions(depthTex));
+  let depth = textureLoad(depthTex, vec2i(clamp(screenUv, vec2f(0.001), vec2f(0.999)) * size), 0);
+  return smoothstep(0.0, max(softness, 1e-4), fsViewDepth(depth, near, far) - viewDepth);
 }
 `,
 );

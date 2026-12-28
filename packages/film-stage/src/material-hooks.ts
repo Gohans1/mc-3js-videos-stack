@@ -8,6 +8,7 @@ import {
   Fn,
   materialAO,
   materialEmissive,
+  materialLightMap,
   materialMetalness,
   materialOpacity,
   materialReference,
@@ -17,6 +18,7 @@ import {
   normalMap,
   normalWorld,
   positionLocal,
+  positionWorld,
   referenceAttribute,
   texture,
   texture3D,
@@ -101,11 +103,15 @@ export interface MaterialStages {
   ao?(ao: Float): Float;
   surface?(): void;
   environment?(direction: Vec3): Vec3;
+  environmentDiffuse?(irradiance: Vec3): Vec3;
+  lightMap?(irradiance: Vec3): Vec3;
+  probePosition?(position: Vec3): Vec3;
   lighting?(model: THREE.LightingModel): void;
   direct?(light: DirectLight, next: (light?: Partial<DirectLight>) => void): void;
   indirect?(light: IndirectLight, next: () => void): void;
   lights?(light: ReflectedLight): void;
   output?(color: Vec4): Vec4;
+  depth?(): Float;
 }
 
 export type HookNodes = Record<string, any>;
@@ -166,6 +172,7 @@ interface LightingModel {
 interface NodeSurface extends THREE.Material {
   opacityNode: THREE.Node | null;
   maskNode: THREE.Node | null;
+  depthNode: THREE.Node | null;
   colorNode: THREE.Node | null;
   roughnessNode?: THREE.Node | null;
   metalnessNode?: THREE.Node | null;
@@ -175,9 +182,11 @@ interface NodeSurface extends THREE.Material {
   setup(builder: Builder): void;
   setupPosition(builder: Builder): THREE.Node;
   setupVertex(builder: Builder): THREE.Node;
+  setupDepth(builder: Builder): void;
   setupDiffuseColor(builder: Builder): void;
   setupVariants(builder: Builder): void;
   setupEnvironment(builder: Builder): THREE.Node | null;
+  setupLightMap(builder: Builder): THREE.Node | null;
   setupNormal(builder: Builder): THREE.Node;
   setupAmbientOcclusion(builder: Builder): void;
   setupLighting(builder: Builder): THREE.Node;
@@ -306,13 +315,16 @@ class HookedEnvironment extends THREE.PMREMNode {
     const context = (builder as unknown as { context: { getUV: (...args: unknown[]) => Vec3 } })
       .context;
     const { getUV } = context;
+    let diffuse = false;
     context.getUV = (...args) => {
       const direction = getUV(...args);
-      if ((direction as unknown) === normalWorld) return direction;
+      diffuse = (direction as unknown) === normalWorld;
+      if (diffuse) return direction;
       return this.stages.reduce((d, s) => s.environment?.(d) ?? d, direction);
     };
     try {
-      return super.setup(builder) as unknown as THREE.Node;
+      const light = super.setup(builder) as unknown as Vec3;
+      return diffuse ? chain(this.stages, "environmentDiffuse", light) : light;
     } finally {
       context.getUV = getUV;
     }
@@ -362,7 +374,16 @@ function stagesFor(layer: HookLayer, builder: Builder, depthOnly: boolean): Mate
 }
 
 type ValueStage = "normalLocal" | "position" | "positionPlaced" | "clip" | "color" | "metalness";
-type AnyStage = ValueStage | "roughness" | "normal" | "emissive" | "ao" | "output";
+type AnyStage =
+  | ValueStage
+  | "roughness"
+  | "normal"
+  | "emissive"
+  | "ao"
+  | "environmentDiffuse"
+  | "lightMap"
+  | "probePosition"
+  | "output";
 
 function chain<T extends THREE.Node>(stages: MaterialStages[], stage: AnyStage, value: T): T {
   let current = value;
@@ -463,7 +484,8 @@ type Swappable =
   | "metalnessNode"
   | "emissiveNode"
   | "aoNode"
-  | "normalNode";
+  | "normalNode"
+  | "depthNode";
 
 function swapped<T>(
   surface: NodeSurface,
@@ -495,6 +517,16 @@ function placeVertices(
       chain(stages, "positionPlaced", positionLocal as unknown as Vec3) as never,
     );
   return placed;
+}
+
+function writeDepth(
+  surface: NodeSurface,
+  stages: MaterialStages[],
+  builder: Builder,
+  base: NodeSurface["setupDepth"],
+): void {
+  const own = stages.findLast((s) => s.depth);
+  swapped(surface, own ? { depthNode: own.depth!() } : {}, () => base.call(surface, builder));
 }
 
 function paintDiffuse(
@@ -572,6 +604,9 @@ function surfaceOverrides(layer: HookLayer): Overrides {
     setupPosition(builder: Builder) {
       return placeVertices(this, stages(builder), builder, proto(this).setupPosition);
     },
+    setupDepth(builder: Builder) {
+      writeDepth(this, stages(builder), builder, proto(this).setupDepth);
+    },
     setupDiffuseColor(builder: Builder) {
       paintDiffuse(this, stages(builder), builder, proto(this).setupDiffuseColor, true);
     },
@@ -622,13 +657,21 @@ function surfaceOverrides(layer: HookLayer): Overrides {
     setupEnvironment(builder: Builder) {
       const plain = proto(this).setupEnvironment.call(this, builder);
       const all = stages(builder);
-      if (!plain || !has(all, "environment")) return plain;
+      if (!plain || !has(all, "environment", "environmentDiffuse")) return plain;
       const map =
         (builder.material as THREE.MeshStandardMaterial).envMap ??
         (builder as unknown as { scene: THREE.Scene }).scene.environment;
       if (!map)
         throw new Error("An environment hook bends lookups into an envMap or scene.environment");
       return new THREE.EnvironmentNode(new HookedEnvironment(map, all) as never) as never;
+    },
+    setupLightMap(builder: Builder) {
+      const plain = proto(this).setupLightMap.call(this, builder);
+      const all = stages(builder);
+      if (!plain || !has(all, "lightMap")) return plain;
+      return new THREE.IrradianceNode(
+        chain(all, "lightMap", vec3(materialLightMap as never) as Vec3) as never,
+      ) as never;
     },
     setupLightingModel(builder: Builder) {
       const model = proto(this).setupLightingModel.call(this, builder);
@@ -639,6 +682,12 @@ function surfaceOverrides(layer: HookLayer): Overrides {
       return proto(this).setupOutput.call(this, builder, color);
     },
   };
+}
+
+export function probePositionOf(builder: THREE.NodeBuilder): Vec3 {
+  const layer = HOOK_LAYERS.get(sourceMaterial(builder as Builder));
+  const at = positionWorld as unknown as Vec3;
+  return layer ? chain(stagesFor(layer, builder as Builder, false), "probePosition", at) : at;
 }
 
 function hooksCacheKey(layer: HookLayer): string {
@@ -812,6 +861,9 @@ export function withDepthHooks(
     hookRefreshNode: alwaysRefresh,
     setupPosition(this: NodeSurface, builder: Builder) {
       return placeVertices(this, stages(builder), builder, proto(this).setupPosition);
+    },
+    setupDepth(this: NodeSurface, builder: Builder) {
+      writeDepth(this, stages(builder), builder, proto(this).setupDepth);
     },
     setupVertex(this: NodeSurface, builder: Builder) {
       return chain(stages(builder), "clip", proto(this).setupVertex.call(this, builder) as Vec4);
