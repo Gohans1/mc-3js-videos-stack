@@ -1,0 +1,102 @@
+/// `bun run find --kind sfx` without words: the entries themselves, or their categories when there
+/// are many.
+namespace find
+
+/// Lists longer than this are cut or told by category.
+const SHORT: u64 = 60
+const CUT: u64 = 40
+/// The most lines one answer may take.
+pub const LIST_ALL: u64 = 200
+const CATEGORIES: u64 = 20
+
+pub fn list_all(d: Desk, s: Scope) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let all = entries.fold(s.candidates)
+    if all.is_empty() { fail wrong("nothing has${s.filters()}: drop one (bun run find --kind sfx lists the sound filters)") }
+    if !s.kit.is_empty() || s.min_rating.is_some() { all.sort_by { (a: entries.Entry, b: entries.Entry) -> std.Ordering => b.kit.rating.cmp(a.kit.rating) } }
+    let narrowed = s.kinds.any { name => name.contains("/") }
+    let paged = s.asked.has("-n") || s.asked.has("--offset")
+    s.told(if all.len() <= SHORT || narrowed || paged { page_of(d, s, all, narrowed) } else { by_category(s, all) })
+}
+
+priv fn page_of(d: Desk, s: Scope, all: Vec<entries.Entry>, narrowed: bool) -> str needs { std.sys.Fs } {
+    if s.offset >= all.len() { return past_the_end(s.offset, all.len()) }
+    let count = if s.asked.has("-n") || s.asked.has("--offset") { s.n } else if all.len() <= SHORT { SHORT } else { CUT }
+    let some = [all[i].clone() for i in s.offset..std.num.min(s.offset + count, all.len())]
+    let end = s.offset + some.len()
+    let cut = end < all.len()
+    let kinds = entries.unique([entries.top(x.kind) for x in all])
+    let out: Vec<str> = []
+    if s.fav() {
+        let others = s.lists_line()
+        out.push("${all.len()} starred by the creator in the ${s.list} favourites${if others.is_empty() { "" } else { "; $others" }}:")
+    }
+    if !narrowed && kinds.any({ kind => entries.category_list([x.clone() for x in s.candidates if entries.top(x.kind) == kind]).contains(",") }) {
+        out.push("categories (--kind <kind>/<category>): ${entries.category_list(s.candidates)}")
+    }
+    if cut { out.push(if s.offset > 0 { "entries ${s.offset + 1}-$end of ${all.len()}:" } else { "first ${some.len()} of ${all.len()}:" }) }
+    for x in some { out.push(line(x)) }
+    out.append_move(where_they_go(d, some))
+    for filter in filters_for(s.asked, s.candidates, all.len(), false) { out.push("filter: $filter") }
+    if cut { out.push("named by: ${named_by(all)}") }
+    if some.any({ x => x.kind == "bgm" }) {
+        out.push(BGM_MOOD.clone())
+        out.push(MC_MUSIC_NOTE.clone())
+    }
+    let filters = s.filters()
+    let next = if cut {
+        let whole = if all.len() <= LIST_ALL { "; all ${all.len()}: -n ${all.len()}" } else { "" }
+        "next page: bun run find$filters -n ${some.len()} --offset $end; search inside: bun run find <word>$filters (a word from \"named by\")$whole"
+    } else { "bun run find <words>$filters searches these" }
+    out.push("next: $next; one in full: bun run find --show <id>")
+    let of = if s.kinds.is_empty() { std.text.join(kinds, ",") } else { s.kind_list() }
+    out.push("      by meaning (Jev, paid; reads every entry of the kind or category): bun run find --jev --kind ${quoted(of)}${s.narrowing()} \"<the scene or feeling>\"")
+    if some.any({ x => x.kind == "mocap" }) { out.push("      ${clip_filters(clips_of(s.pool), false, s.asked)}") }
+    let files = d.sound_paths(some)
+    if files.len() > 1 && files.len() <= 20 { out.push("      ${hear_them("<what it should sound or feel like>", files)}") }
+    if !s.favs_line().is_empty() { out.push("      ${s.favs_line()}") }
+    std.text.join(out, "\n")
+}
+
+pub fn past_the_end(offset: u64, count: u64) -> str { "0 entries at offset $offset; $count entries match. Reduce --offset." }
+
+/// Entries under their category as `--kind` takes it, in the order they come.
+pub fn by_kind(xs: Vec<entries.Entry>) -> Map<str, Vec<entries.Entry>> {
+    let one = entries.only_kind(xs)
+    let out: Map<str, Vec<entries.Entry>> = Map.new()
+    for x in xs { out.push_entry(if x.cat.is_empty() { x.kind.clone() } else { x.category_in(one) }, x.clone()) }
+    out
+}
+
+/// Examples from the game come first, sounds made in code last.
+priv fn example_place(x: entries.Entry) -> u64 {
+    if x.src == "minecraft" { 0 } else if entries.is_sound(x.kind) && x.origin() == "synth" { 2 } else { 1 }
+}
+
+priv fn by_category(s: Scope, all: Vec<entries.Entry>) -> str {
+    let rows = by_kind(all).entries()
+    rows.sort_by { (a: (str, Vec<entries.Entry>), b: (str, Vec<entries.Entry>)) -> std.Ordering => if a.1.len() == b.1.len() { js.text.compare(a.0, b.0) } else { b.1.len().cmp(a.1.len()) } }
+    let out: Vec<str> = ["${all.len()} ${if s.fav() { "starred in the ${s.list} favourites" } else { "entries" }} by category, as --kind takes them (the studio's heading, a few ids):"]
+    let others = s.lists_line()
+    if s.fav() && !others.is_empty() { out.push(others) }
+    for i in 0..std.num.min(rows.len(), CATEGORIES) {
+        let key = rows[i].0.clone()
+        let sorted = rows[i].1.clone()
+        let label = sorted[0].heading()
+        let told = if label.is_empty() || entries.slug(label) == (key.split("/").get_cloned(1) ?? "") { "" } else { " \"$label\"" }
+        sorted.sort_by { (a: entries.Entry, b: entries.Entry) -> std.Ordering => example_place(a).cmp(example_place(b)) }
+        let ids = std.text.join([sorted[k].id.clone() for k in 0..std.num.min(sorted.len(), 3)], ", ")
+        out.push("  $key ${sorted.len()}$told  ($ids${if sorted.len() > 3 { "…" } else { "" }})")
+    }
+    if rows.len() > CATEGORIES {
+        out.push("  and ${rows.len() - CATEGORIES} smaller: ${std.text.join(["${rows[i].0} ${rows[i].1.len()}" for i in CATEGORIES..rows.len()], ", ")}")
+    }
+    for filter in filters_for(s.asked, s.candidates, all.len(), false) { out.push("filter: $filter") }
+    let example = if rows.find({ row => row.0.contains("/") }) is .Some(row) { row.0.clone() } else { "<kind>/<category>" }
+    let narrowing = s.narrowing()
+    out.push("next: one category: bun run find --kind $example$narrowing")
+    out.push("      search inside it: bun run find <english words> --kind $example$narrowing; one in full: bun run find --show <id>")
+    out.push("      by meaning inside one (Jev, paid): bun run find --jev --kind $example$narrowing \"<the scene or feeling>\"")
+    if all.any({ x => x.kind == "mocap" }) { out.push("      ${clip_filters(clips_of(s.pool), false, s.asked)}") }
+    if !s.favs_line().is_empty() { out.push("      ${s.favs_line()}") }
+    std.text.join(out, "\n")
+}

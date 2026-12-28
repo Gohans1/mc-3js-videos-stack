@@ -1,0 +1,171 @@
+/// Getting sounds off Freesound: previews to hear, and the ones a film uses.
+namespace sound
+
+const FREESOUND: str = "https://freesound.org"
+const WAIT_MS: u64 = 30000
+
+/// Where Freesound is. `FREESOUND_BASE` puts another server in its place, for tests.
+pub struct Freesound { base: str, is_real: bool }
+
+priv fn freesound() -> Freesound needs { std.sys.Env } fails { args.Halt } {
+    let own = (std.sys.Env.var("FREESOUND_BASE") ?? "").trim().clone()
+    if own.is_empty() { return Freesound { base: FREESOUND, is_real: true } }
+    if !own.starts_with("http://") && !own.starts_with("https://") || web.host(own).is_empty() { fail bad_use("FREESOUND_BASE must be an http(s) URL, got ${py.quoted(own)}") }
+    while own.ends_with("/") { own = own[..own.len() - 1].clone() }
+    Freesound { base: own, is_real: false }
+}
+
+/// The address `url` as text, or into the file `to`.
+priv fn asked(url: str, to: Option<str>) -> str needs { web.Net } fails { Fault } {
+    let answer = try { web.Net.ask(web.Ask { url: url.clone(), headers: [("User-Agent", "Mozilla/5.0")], timeout_ms: WAIT_MS, to: to.clone() })? } catch {
+        web.Down { why } => fail Fault { why: "cannot reach Freesound ($url): $why" },
+    }
+    if !answer.ok() { fail Fault { why: "Freesound HTTP ${answer.status} for $url" } }
+    answer.body
+}
+
+/// The better preview behind a page's `data-mp3`, which must be one of Freesound's own.
+priv fn Freesound.preview(f: Freesound, listed: str) -> str fails { Fault } {
+    let mp3 = if listed.ends_with("-lq.mp3") { "${listed[..listed.len() - 7]}-hq.mp3" } else { listed.clone() }
+    if mp3.starts_with("https://cdn.freesound.org/previews/") || (!f.is_real && mp3.starts_with("${f.base}/previews/")) { return mp3 }
+    fail Fault { why: "unexpected preview audio URL: $mp3" }
+}
+
+/// Where previews are kept between runs, outside the film.
+pub fn preview_folder() -> str needs { std.sys.Env } { js.path.resolve(std.sys.temp_dir(), "sfx-previews") }
+
+/// Where a preview is kept between runs, outside the film.
+priv fn preview_file(mp3: str) -> str needs { std.sys.Env } fails { Fault } {
+    preview_file_in(mp3, preview_folder())?
+}
+
+priv fn preview_file_in(mp3: str, folder: str) -> str fails { Fault } {
+    let name = js.path.name(mp3)
+    if !is_pin_name(name) { fail Fault { why: "unexpected preview audio name: $mp3" } }
+    js.path.resolve(folder, name)
+}
+
+priv fn has_bytes(path: str) -> bool needs { std.sys.Fs } { try { stamp_of(path)?.size > 0 } catch { std.sys.IoError { .. } => false } }
+
+/// Downloads `url` to `to`, whole or not at all; whether there was anything in it.
+priv fn bring(url: str, to: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process, web.Net } fails { Fault } {
+    let part = js.path.resolve(js.path.parent(to), ".${js.path.name(to)}.${std.sys.Process.pid()}.tmp")
+    defer files.remove_quiet(part)
+    try { std.sys.Fs.make_dir_all(js.path.parent(to))? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+    let _ = asked(url, .Some(part.clone()))?
+    if !has_bytes(part) { return false }
+    replace(part, to)?
+    true
+}
+
+/// The saved preview of a hit, or `None` when it cannot be had.
+pub fn Freesound.saved(f: Freesound, listed: Option<str>) -> Option<str> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, web.Net } {
+    f.saved_in(listed, preview_folder())
+}
+
+/// The saved preview of a hit in `folder`, or `None` when it cannot be had; no `Env`, so workers may call it.
+pub fn Freesound.saved_in(f: Freesound, listed: Option<str>, folder: str) -> Option<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, web.Net } {
+    let .Some(link) = listed else { return .None }
+    try {
+        let mp3 = f.preview(link)?
+        let to = preview_file_in(mp3, folder)?
+        if has_bytes(to) || bring(mp3, to)? { .Some(js.path.posix(to)) } else { .None }
+    } catch { Fault { .. } => .None }
+}
+
+/// CC0 sounds for `words`, up to `longest` seconds, the most downloaded first.
+pub fn Freesound.search(f: Freesound, words: str, longest: f64) -> Vec<Hit> needs { web.Net } fails { Fault } {
+    let url = "${f.base}/search/?q=${form_text(words)}&f=license%3A%22Creative+Commons+0%22&s=Downloads+%28most+first%29"
+    hits(asked(url, .None)?).filter { h => h.seconds >= 0.0 && h.seconds <= longest }
+}
+
+/// Text in an address, as `urllib.parse.quote_plus` writes it.
+priv fn form_text(text: str) -> str {
+    let out = ""
+    for c in std.bytes.of_str(text) {
+        if c == ' ' { out.push("+"); continue }
+        if std.text.is_ascii_alnum(c) || c == '_' || c == '.' || c == '-' || c == '~' { out.push_char(std.text.Char(c.to_u32())); continue }
+        out.push("%${std.text.upper(std.enc.hex_str([c]))}")
+    }
+    out
+}
+
+/// Where the sounds of a run go.
+pub struct Shelf { out: str, raw: str, shown: str }
+
+/// How a sound was cut, kept beside its credit: another cut makes it again.
+pub fn Pinned.processing(p: Pinned) -> std.json.Value {
+    object([("keep", if p.keep is .Some(x) { real(x) } else { std.json.Value.Null }), ("bed", boolean(p.bed)), ("music", boolean(p.music))])
+}
+
+pub fn Shelf.wav(s: Shelf, p: Pinned) -> str { js.path.resolve(s.out, "${p.name}.wav") }
+
+/// Gets a sound, cuts it and answers its credit. Its page must still say CC0.
+pub fn Freesound.fetch(f: Freesound, p: Pinned, shelf: Shelf) -> std.json.Value
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, web.Net } fails { Fault } {
+    let url = "${f.base}/s/${p.id}/"
+    let page = sound_page(asked(url, .None)?)
+    if !page.is_cc0 { fail Fault { why: "${p.name}: sound ${p.id} is not CC0" } }
+    let .Some(listed) = page.mp3 else { fail Fault { why: "${p.name}: missing preview audio URL on sound ${p.id}" } }
+    let mp3 = f.preview(listed)?
+    let .Some(title) = page.title else { fail Fault { why: "${p.name}: missing sound title on sound ${p.id}" } }
+    let .Some(author) = page.author else { fail Fault { why: "${p.name}: missing author on sound ${p.id}" } }
+    let raw = js.path.resolve(shelf.raw, "${p.id}.mp3")
+    let heard = preview_file(mp3)?
+    if !has_bytes(raw) {
+        if has_bytes(heard) { try { put(raw, std.sys.Fs.read(heard)?)? } catch { std.sys.IoError { kind, path } => fail disk(kind, path), _ => ? } } else if !bring(mp3, raw)? {
+            fail Fault { why: "${p.name}: empty preview download from $mp3" }
+        }
+    }
+    let part = js.path.resolve(shelf.out, ".${p.name}.${std.sys.Process.pid()}.tmp.wav")
+    defer files.remove_quiet(part)
+    cut(p, raw, part, heard)?
+    replace(part, shelf.wav(p))?
+    object([("id", py.int(p.id.to_i64())), ("title", text(title)), ("by", text(author)), ("url", text(url)), ("license", text("CC0 1.0")), ("processing", p.processing())])
+}
+
+const LEAD_IN: str = "silenceremove=start_periods=1:start_threshold=-45dB,"
+const FADES: str = "afade=t=in:d=0.004,areverse,afade=t=in:d=0.03,areverse"
+
+/// Takes the silence off the front, keeps the asked seconds and fades both ends, so a cut does not click. A download that does not
+/// decode is thrown away, so the next run gets it again.
+priv fn cut(p: Pinned, raw: str, to: str, heard: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault } {
+    let trim = if p.keep is .Some(x) { "atrim=duration=${py.general(x)},asetpts=PTS-STARTPTS," } else { "" }
+    let leads: Vec<str> = if p.bed { [""] } else { [LEAD_IN, ""] }
+    let again = "dropped the cached mp3, run again to fetch it"
+    for lead in leads {
+        try { let _ = ffmpeg.run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", raw.clone(), "-ac", if p.bed { "2" } else { "1" }, "-ar", "48000", "-af", "$lead$trim$FADES", to.clone()], 120)? } catch {
+            f => {
+                if f.how is .Late { .. } { fail Fault { why: "${p.name}: ffmpeg timed out decoding sound ${p.id}" } }
+                files.remove_quiet(raw)
+                files.remove_quiet(heard)
+                fail Fault { why: "${p.name}: ffmpeg failed (${f.last_line(f.text())}); $again" }
+            },
+        }
+        if sound_facts(to) is .Some(_) {
+            if lead.is_empty() && !p.bed { std.sys.Stdio.eprintln("note: ${p.name} stayed below -45dB; kept without silenceremove") }
+            return
+        }
+    }
+    files.remove_quiet(raw)
+    files.remove_quiet(heard)
+    fail Fault { why: "${p.name}: decoded 0 audio frames for sound ${p.id}; $again" }
+}
+
+/// `None` for a file without samples, and for one that is missing or no WAV.
+priv fn sound_facts(path: str) -> Option<wav.Info> needs { std.sys.Fs } {
+    let found = try { wav.info(path)? } catch { std.sys.IoError { .. } => return .None }
+    if found is .Some(facts) { if facts.seconds > 0.0 { return .Some(facts) } }
+    .None
+}
+
+test "text in an address" {
+    assert form_text("cat meow \"é\"") == "cat+meow+%22%C3%A9%22"
+}
+
+test "only Freesound's own previews" {
+    let f = Freesound { base: FREESOUND, is_real: true }
+    assert f.preview("https://cdn.freesound.org/previews/1/1_2-lq.mp3")? == "https://cdn.freesound.org/previews/1/1_2-hq.mp3"
+    assert (try f.preview("https://freesound.org/previews/1.mp3")) is .Err(_)
+    assert (Freesound { base: "http://127.0.0.1:9", is_real: false }).preview("http://127.0.0.1:9/previews/1.mp3")? == "http://127.0.0.1:9/previews/1.mp3"
+}

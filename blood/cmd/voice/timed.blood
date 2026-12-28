@@ -1,0 +1,68 @@
+/// Word timings from the speech model. Only the model runs in Python (`scripts/voice/words.py`): it needs PyTorch.
+namespace voice
+
+const NO_PYTHON: str = "set ASR_PYTHON to the python INSTALL.md (the ASR row) makes, then bun run voice:align again"
+
+/// The Python that has the model: `ASR_PYTHON`, the vault's, or the one of `THREEJS_LAB`. It may be missing.
+priv fn model_python() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let own = (std.sys.Env.var("ASR_PYTHON") ?? "").trim().clone()
+    if !own.is_empty() { return own }
+    let ours = js.path.resolve(narration.vault(), "tools/asr-venv/Scripts/python.exe")
+    if files.exists(ours) { return ours }
+    let lab = (std.sys.Env.var("THREEJS_LAB") ?? "").trim().clone()
+    if !lab.is_empty() { return js.path.resolve(lab, "py/asr-venv/Scripts/python.exe") }
+    let old = js.path.resolve("E:/threejs_lab", "py/asr-venv/Scripts/python.exe")
+    if !files.exists(old) { return ours }
+    std.sys.Stdio.eprintln("warning: vault/tools/asr-venv not found; falling back to legacy ASR python at $old")
+    old
+}
+
+/// A program named by its path or found in `Path`.
+priv fn program_at(name: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if name.contains("/") || name.contains("\\") { return if files.is_file(name) { .Some(name.clone()) } else { .None } }
+    std.sys.which(name, .BinaryOnly)
+}
+
+/// Why no timings came, or that they did.
+priv enum Timing {
+    Done
+    NoPython { path: str }
+    /// It ran and failed: `why` as `failed (exit 1)`, `said` the end of what it wrote.
+    Failed { why: str, said: str }
+}
+
+priv struct Job { audio: Vec<str>, lang: Option<str>, langs: Vec<(str, str)> }
+
+priv fn unfinished(why: str) -> Timing { .Failed { why: "did not finish ($why)", said: "" } }
+
+/// Times the words of `job.audio` when it is this program's turn on the GPU. `python` is what `model_python` answered.
+priv fn time_words(film: str, job: Job, python: str) -> Timing
+    needs { gpu_lock.Caller, gpu_lock.Machine, proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks }
+{
+    let program = program_at(python) ?? return .NoPython { path: python.clone() }
+    let minutes = 20 + 3 * job.audio.len()
+    let on_cpu = std.text.lower((std.sys.Env.var("ASR_DEVICE") ?? "").trim()) == "cpu"
+    let ask = gpu_lock.Ask { film: js.path.name(film), what: "voice:align", min_free_vram_mb: .Some(2000), bypass: on_cpu }
+    let said = try {
+        let langs = std.json.object()
+        for (path, lang) in job.langs { langs.push(path, .Str(lang.clone())) }
+        let words: Vec<str> = [js.path.resolve(repo.root()?, "scripts/voice/words.py")]
+        if job.lang is .Some(l) { words.append_move(["--lang", l.clone()]) }
+        words.append_cloned(job.audio)
+        let cmd = proc.inherit(program, words)
+        cmd.env = .Some(proc.env_with(std.sys.EnvPatch.new().set("ASR_LANGS", if job.langs.is_empty() { "" } else { std.json.encode(langs.finish()) })?.set("PYTHONUTF8", "1")?.set("PYTHONIOENCODING", "utf-8")?)?)
+        gpu_lock.with_gpu(ask, { _ => proc.run_listening(cmd, minutes * 60)? })?
+    } catch {
+        gpu_lock.NoTurn { text, .. } => return unfinished(text),
+        std.sys.IoError { kind, .. } => return unfinished("$program: ${kind.message()}"),
+        std.Malformed { .. } => return unfinished("the environment is not UTF-8"),
+        m => return unfinished(m.text()),
+    }
+    if said.code == Option.Some(0) { return .Done }
+    let lines: Vec<str> = [l.clone() for l in said.err.trim().lines()]
+    let from = if lines.len() > 15 { lines.len() - 15 } else { 0 }
+    Timing.Failed {
+        why: if said.code is .Some(code) { "failed (exit $code)" } else { "did not finish (timed out after ${minutes * 60}s)" }
+        said: std.text.join(lines[from..].to_vec(), "\n").trim().clone()
+    }
+}

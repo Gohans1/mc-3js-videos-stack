@@ -1,0 +1,4 @@
+/// Text exactly as JavaScript writes it, for files and output other programs already read.
+Package {
+    name: "js"
+}

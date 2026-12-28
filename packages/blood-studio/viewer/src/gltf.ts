@@ -15,8 +15,8 @@ export function gltfHeader(data: ArrayBuffer): GltfHeader {
     const binary = data.byteLength > 20 && view.getUint32(0, true) === 0x46546c67;
     const bytes = binary ? new Uint8Array(data, 20, view.getUint32(12, true)) : new Uint8Array(data);
     return JSON.parse(new TextDecoder().decode(bytes)) as GltfHeader;
-  } catch {
-    throw new ViewerError("the file is damaged or is not glTF");
+  } catch (error) {
+    throw new ViewerError("This model could not be read: the file may be damaged.", { cause: error });
   }
 }
 
@@ -93,8 +93,8 @@ export async function parseGltf(data: ArrayBuffer, source: GltfSource): Promise<
       source.warn(`${missing.size} file(s) of this model are missing: ${[...missing].slice(0, 3).join(", ")}`);
     return gltf;
   } catch (error) {
-    const reason = missing.size > 0 ? `missing ${[...missing].join(", ")}` : (error as Error).message;
-    throw new ViewerError(`this model cannot be read: ${reason}`);
+    if (missing.size > 0) throw new ViewerError("Some files of this model are not on this computer.", { cause: [...missing].join("\n") });
+    throw new ViewerError("This model could not be read: the file may be damaged.", { cause: error });
   } finally {
     for (const finish of finishers) finish();
   }

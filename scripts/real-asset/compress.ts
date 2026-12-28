@@ -1,11 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { basename, dirname, extname, join, resolve } from "node:path";
 
 import sharp from "sharp";
 
-import { partPath, renameWithRetrySync } from "./ledger";
+import { partPath, renameWithRetrySync } from "./atomic";
+import { UsageError } from "./usage-error";
 
 export function bleedRgba(
   data: Uint8Array | Buffer,
@@ -380,4 +382,83 @@ export function shouldKeepRawForReadback(
   if (manifestKeepSet?.has(lower)) return true;
   if (keepPatterns.some((p) => p && lower.includes(p.toLowerCase()))) return true;
   return false;
+}
+
+export const scratchDir = (start: string) => {
+  const dir = mkdtempSync(join(tmpdir(), start));
+  process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
+
+export async function needKtx2(advice = "") {
+  const hasToktx = hasToktxBinary();
+  if (!hasToktx && !(await canUseKtx2Fallback()))
+    throw new UsageError(
+      `--ktx2 requires toktx (KTX-Software) on PATH or ktx2-encoder installed${advice}`,
+    );
+  return hasToktx;
+}
+
+export async function packArmChannelsToPng(
+  sources: { ao?: string; rough?: string; metal?: string },
+  maxDataSize: number,
+): Promise<{ png: Buffer; width: number; height: number }> {
+  const probeSrc = sources.ao ?? sources.rough ?? sources.metal!;
+  const probeMeta = await sharp(probeSrc).metadata();
+  const srcW = probeMeta.width ?? 1024;
+  const srcH = probeMeta.height ?? 1024;
+  const scale = Math.min(1, maxDataSize / srcW, maxDataSize / srcH);
+  const targetW = Math.max(1, Math.round(srcW * scale));
+  const targetH = Math.max(1, Math.round(srcH * scale));
+  const loadChan = async (src: string | undefined, fallback: number) => {
+    if (!src) return new Uint8Array(targetW * targetH).fill(fallback);
+    const { data } = await sharp(src)
+      .resize(targetW, targetH, { fit: "fill" })
+      .greyscale()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return new Uint8Array(data.buffer, data.byteOffset, targetW * targetH);
+  };
+  const [ao, rough, metal] = await Promise.all([
+    loadChan(sources.ao, 255),
+    loadChan(sources.rough, 255),
+    loadChan(sources.metal, 0),
+  ]);
+  const rgb = new Uint8Array(targetW * targetH * 3);
+  for (let i = 0; i < targetW * targetH; i++) {
+    rgb[i * 3] = ao[i]!;
+    rgb[i * 3 + 1] = rough[i]!;
+    rgb[i * 3 + 2] = metal[i]!;
+  }
+  const png = await sharp(rgb, { raw: { width: targetW, height: targetH, channels: 3 } })
+    .png()
+    .toBuffer();
+  return { png, width: targetW, height: targetH };
+}
+
+export type MapCoding = {
+  name: string;
+  from?: string;
+  ao?: string;
+  rough?: string;
+  metal?: string;
+  to: string;
+  srgb: boolean;
+  maxPx: number;
+};
+
+export async function codeMaps(maps: MapCoding[], form: { ktx2: boolean; light: boolean }) {
+  const hasToktx = form.ktx2 && (await needKtx2());
+  const scratch = form.ktx2 ? scratchDir("ra-surf-ktx2-") : "";
+  for (const [i, map] of maps.entries()) {
+    const { maxPx, srgb, to } = map;
+    const raw = map.from ? readFileSync(map.from) : (await packArmChannelsToPng(map, maxPx)).png;
+    if (form.ktx2) {
+      const opts = { maxPx, srgb, hasToktx, scratchDir: scratch, tag: `map_${i}` };
+      writeFileSync(to, (await encodeImageToKtx2(raw, opts)).bytes);
+      continue;
+    }
+    const pic = sharp(raw).resize(maxPx, maxPx, { fit: "inside", withoutEnlargement: true });
+    await (form.light ? pic.webp({ quality: 88 }) : pic.removeAlpha().jpeg({ quality: 94 })).toFile(to);
+  }
 }

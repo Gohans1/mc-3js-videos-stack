@@ -1,4 +1,4 @@
-// The Blood code of tool/src/geometry.blood, as WebAssembly. Arrays cross by copy and come back as it left them.
+// The Blood code of blood/shader_geometry/geometry.blood, as WebAssembly. Arrays cross by copy and come back as it left them.
 const wasm = (await WebAssembly.instantiateStreaming(fetch('data:application/wasm;base64,' + document.getElementById('geometry').textContent))).instance.exports;
 
 function geometry(name, ...args) {

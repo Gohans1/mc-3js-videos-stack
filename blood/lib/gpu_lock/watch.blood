@@ -1,0 +1,38 @@
+/// Telling a program that stands still from one we were not awake to see move.
+namespace gpu_lock
+
+@derive(Copy)
+priv struct Mark { value: u64, at_ms: u64, watched_ms: u64 }
+
+/// How long each value has stayed still, counting at most `step_ms` between two looks: time this
+/// program slept itself proves nothing about the other.
+pub struct StillWatch { priv needed_ms: u64, priv step_ms: u64, priv moved_by: u64, priv marks: Map<str, Mark> }
+
+pub fn StillWatch.new(needed_ms: u64, step_ms: u64, moved_by: u64) -> StillWatch {
+    StillWatch { needed_ms, step_ms, moved_by, marks: Map.new() }
+}
+
+pub fn StillWatch.is_still(mut w: StillWatch, key: str, value: u64) -> bool needs { std.sys.Clock } {
+    let at = std.sys.Clock.now() / 1000000
+    let mark = w.marks.lookup(key) ?? Mark { value, at_ms: at, watched_ms: 0 }
+    let gap = if value >= mark.value { value - mark.value } else { mark.value - value }
+    if gap >= w.moved_by { mark = Mark { value, at_ms: at, watched_ms: 0 } }
+    mark.watched_ms += std.num.min(at - mark.at_ms, w.step_ms)
+    mark.at_ms = at
+    w.marks.insert(key.clone(), mark)
+    mark.watched_ms >= w.needed_ms
+}
+
+test "only time spent looking counts, and any move starts it again" {
+    provide { std.sys.Clock.Test } {
+        let w = StillWatch.new(100, 40, 10)
+        assert !w.is_still("a", 5)
+        std.sys.Clock.sleep(std.time.millis(5000))
+        assert !w.is_still("a", 5)
+        std.sys.Clock.sleep(std.time.millis(40))
+        assert !w.is_still("a", 9)
+        std.sys.Clock.sleep(std.time.millis(20))
+        assert w.is_still("a", 5)
+        assert !w.is_still("a", 15)
+    }
+}

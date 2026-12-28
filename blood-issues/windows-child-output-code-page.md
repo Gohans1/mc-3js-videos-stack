@@ -1,5 +1,6 @@
 # [docs] `std.sys.Output` does not say that a child's output is read as UTF-8; on Windows, `é` from `cmd` becomes `�`
 
+- **Posted:** https://github.com/anomalyco/blood/issues/7547, 26 December 2026 20:15
 - **Labels:** documentation
 - **Template:** none (documentation)
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026

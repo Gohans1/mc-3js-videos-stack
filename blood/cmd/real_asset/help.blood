@@ -1,0 +1,237 @@
+/// The help of `mc real-asset`.
+namespace real_asset
+
+const HELP: str = """
+    Usage: bun run real-asset <command> [id-or-query] [options]
+
+    Find and download photoreal assets into the film, with a license ledger. Run inside a film, or pass --film.
+    Sources: Poly Haven (CC0 models, HDRIs, PBR textures; no key), ambientCG (CC0 materials, decals and leaf/foliage
+    atlases; no key), Sketchfab (GLB; SKETCHFAB_API_TOKEN in the root .env.local), Fab (free Quixel Megascans scans,
+    glTF), Mixamo (character motions, FBX) and Unity Labs VFX flipbooks (CC0, get unity:<effect>). Fab downloads and every Mixamo call drive a logged-in Chrome (CDP port
+    9334, profile ~/.agent-browser/profiles/assets), launched and closed for you; log in there once per machine.
+    REAL_BROWSER_PORT, REAL_BROWSER_PROFILE and REAL_BROWSER_CHROME change the port, the profile and the Chrome executable.
+
+      bun run real-asset login fab
+      bun run real-asset login mixamo
+      bun run real-asset search "oil barrel" --type model
+      bun run real-asset search "overcast field" --type hdri
+      bun run real-asset search "fire hydrant" --source sketchfab
+      bun run real-asset info polyhaven:Barrel_01
+      bun run real-asset get polyhaven:Barrel_01 --res 2k
+      bun run real-asset get polyhaven:kloofendal_48d_partly_cloudy
+      bun run real-asset search "wallpaper" --type texture
+      bun run real-asset get ambientcg:Carpet016 --res 2k
+      bun run real-asset get sketchfab:7f9164e6018c4ec7a3585bbf6e6d70df --as hydrant
+      bun run real-asset search "mossy rock" --source fab
+      bun run real-asset get fab:<listing uid> --res 2k
+      bun run real-asset search "drunk walk" --source mixamo
+      bun run real-asset get mixamo:<uuid> --in-place
+      bun run real-asset get unity:Explosion02HD
+      bun run real-asset shelf rock
+      bun run real-asset shelf "office chair" --look
+      bun run real-asset shelf sneak --type motion
+      bun run real-asset sun assets/public/hdri/kloofendal_48d_partly_cloudy_1k.hdr
+      bun run real-asset parts assets/public/models/street/street.glb
+      bun run real-asset check assets/public/models/street/street.glb
+      bun run real-asset pack-surface assets/public/textures/Ground080
+      bun run real-asset compress assets/public/models/prop.glb --max-data-size 512
+      bun run real-asset pack list
+      bun run real-asset pack export lion-stare --from films/lion-stare
+      bun run real-asset pack install lion-stare --film films/my-film
+      bun run real-asset pack install grand-buffet --part lobster-platter --film films/my-film
+      bun run real-asset credits
+
+    login <fab|mixamo>  Open Fab (https://www.fab.com) or Mixamo (https://www.mixamo.com) in a visible Chrome window
+                        on CDP port 9334 using profile ~/.agent-browser/profiles/assets (override with REAL_BROWSER_PORT /
+                        REAL_BROWSER_PROFILE / REAL_BROWSER_CHROME) so you can sign in once before running stock fab.json
+                        or stock mixamo.json.
+    search <query>      Ranked matches with likes (Sketchfab), downloads (Poly Haven, ambientCG) or rating (Fab). Poly Haven matches id, name, tags and categories; ambientCG its own search (textures:
+                        materials, decals, atlases); Sketchfab lists only downloadable
+                        models under CC0 or CC BY by default (add --allow-share-alike for CC BY-SA; commercial use allowed); Fab lists free listings with a
+                        glTF download (only Quixel Megascans, the listings get can read); Mixamo (only with --source
+                        mixamo) lists motions and whether an in-place
+                        version exists. Ids print as source:id.
+                        Without a Sketchfab token a model search leaves Sketchfab out.
+    info <id>           License, author, real-world size, polycount and the resolutions on offer.
+    get <id> [<id>...]  Download into assets/public/<dir>/ and record source, author and license in <dir>/SOURCES.json.
+                        Several ids share the flags (not --as); one that fails is listed at the end, the rest still come.
+                        Poly Haven model: <dir>/<id>/<id>_<res>.gltf with its .bin and textures (load it with loadModel).
+                        Opacity maps the glTF leaves out are wired into its colour textures (a shelved copy without them is fetched again).
+                        Poly Haven HDRI: <dir>/<id>_<res>.hdr, with where its sun is (loadSky from film-stage/assets: image-based
+                        light plus a grounded, far or no backdrop).
+                        Poly Haven texture: <dir>/<id>/ diff (or one col_1, col_2... per colour variant: loadSurface variant N picks col_N), nor_gl, arm (AO/rough/metal)
+                        and disp JPGs, plus surface.json (each map's role and the tile's real size) for loadSurface.
+                        ambientCG: <dir>/<id>/<id>_Color, _NormalGL, _Roughness and, when made, _AmbientOcclusion, _Metalness,
+                        _Opacity, _Displacement JPGs and surface.json (the zip's DirectX normals and other engines' files are left out).
+                        Real sizes (a model's, a texture tile's) also go into SOURCES.json as "size".
+                        An animal model is marked "kind": "animal" there from the source's category (add it by hand when it has none,
+                        plus "origin": "edited" once you reshape one): that lists it under Animals in blood-studio.
+                        Sketchfab: <dir>/<name>.glb; spec/gloss materials (drawn white by three.js) are converted to
+                        metal/rough and SOURCES.json "changes" says so. NonCommercial, NoDerivs, Standard and Editorial licenses are refused.
+                        CC BY-SA needs --allow-share-alike: whether a video using it must itself be CC BY-SA is unsettled,
+                        and the Fab license forbids mixing it with Fab content, so get refuses one film holding both.
+                        Fab: <dir>/<dashed-lowercase-title>/ with the glTF, .bin and textures (default 2k); plants
+                        load standard/*_nonUE.gltf. Megascans surfaces and decals (listing type material, decal or atlas)
+                        go to the texture folder with surface.json (_B colour, _N OpenGL normal, _ORM ao/rough/metal, tile
+                        from the scan size); a decal's colour carries its cut-out, so loadSurface makes it a see-through
+                        layer for a plane laid on the surface it marks. A free listing not yet in the account's library is claimed first.
+                        Fab Standard License: the rendered video is fine, the raw files must never be committed or
+                        shared, so get refuses a folder git does not ignore (films/ is ignored, templates/ is not). Without the shelf drive a
+                        Fab get downloads the whole zip again.
+                        Mixamo: motion/mixamo/<name>_<id8>.fbx, kept once in the vault's motion/mixamo with its ledger
+                        (the travelling and the in-place version are separate files); move people with perform from
+                        real-actor/perform, which plays a travelling clip along timed cues at its measured pace (a
+                        looping travel clip under plain actOut jumps back each cycle). Same rule and the same git check: never share the raw FBX.
+                        Unity Labs VFX flipbooks (unity:<effect>, CC0; search explosion|fire|smoke|cloud finds them, shelf lists the
+                        downloaded ones): vfx/<effect>_<cols>x<rows>.webp,
+                        played by createFlipbook from film-stage/flipbook. No --res.
+                        Multi-file assets stage into <name>.part and rename into place once complete, before writing
+                        SOURCES.json; files already at the expected size are kept, so a rerun resumes an interrupted get.
+                        A name already recorded for a different asset, or a file there that no ledger records, is refused;
+                        pick another with --as.
+    stock <list.json>   Fill the shared shelf (<externalRoot>/real: original downloads shared by every film, on the
+                        vault.json "externalRoot" drive or MC_VAULT_EXTERNAL) without touching a film:
+                        a JSON array of {"id": "<source>:<id>", "res"?: "1k", "inplace"?: true, "shareAlike"?: true}
+                        ("shareAlike" lets a CC BY-SA Sketchfab model in, like --allow-share-alike; the same with
+                        {source, id, resolution} works) or {"url", "to", "size"?} for a plain file at <shelf>/<to>.
+                        Mixamo clips go to the vault's motion/mixamo instead. Reruns skip what is already there at the
+                        right size, so an interrupted stock resumes. get copies from the shelf when the file is there,
+                        and shelves what it downloads; with that drive unplugged, get downloads straight into the film.
+                        Every id stocked or fetched by get, and every Mixamo clip, is also added to the restore lists in
+                        scripts/real-asset/stock/ (shelf.json, fab.json, mixamo.json; commit them): bun run setup:real
+                        rebuilds the shelf from them on a new machine and prints the Fab and Mixamo stock commands ({"url", "to"} files stay in files.json by hand;
+                        a lower resolution never replaces a higher one there). A login error stops the run with Chrome
+                        left open.
+    shelf [words]       What is on the shelf, offline: id, name, type, categories, real size, polycount; words filter it,
+                        best match first (more words matched, then words in the name), blended with a local meaning
+                        model (Snowflake arctic-embed-m, CPU) so "couch" also finds Sofa 01 and "frisk" the clip
+                        Searching Front And Back Pockets. A row that holds none of your words ends with "close in meaning, no query
+                        word" (--json "match": "meaning"; word rows say "words"): look before you trust it. The first
+                        query on a machine downloads the model (about 110 MB) and indexes the shelf once (about 2 min,
+                        progress kept); later ones take a second. REAL_ASSET_MEANING=off ranks by words only, as does
+                        any model error. The first column is what get
+                        takes (in-place Mixamo clips print with --in-place; CC BY-SA Sketchfab models with --allow-share-alike). HDRIs print their sun (where, or soft
+                        light). Mixamo clips print their facts: length (or a held pose), in place or which way it
+                        travels at what pace, loops or once, start and end posture (stand, low, lying), rise or drop and net turn;
+                        the words match those too (shelf forward loop stand --type motion, shelf hard sun --type hdri).
+    facts               Measure every vault Mixamo clip not measured yet (or measured without its rise) into
+                        motion/mixamo/_tools/facts.json, every shelf HDRI's sun into the shelf catalog, and backfill
+                        missing Fab texture tile sizes and decal/material categories offline (get and stock measure new
+                        ones themselves); saves as it goes, so an interrupted run resumes.
+    sun <file.hdr|id>   An HDRI's sun (a file, or a shelf id such as polyhaven:<id>) as lights.json key azimuth, elevation, intensity and colour (get prints it for an
+                        HDRI), or that it is soft sky light. loadSky(..., { sun: "key" }) takes the same sun out of the
+                        sky light, so the key light is not a second sun that greys the shadows. A sky turned with
+                        loadSky rotationDeg moves the sun's azimuth by the same degrees (most Poly Haven HDRIs
+                        put the sun near azimuth 54, so turn the sky to light the set from another side). A Poly Haven pure sky
+                        (_puresky, no ground in the photo) wants backdrop "sphere" under your own ground; sun and get say
+                        which id has the same sky with its ground.
+    parts <file>        What a local .glb, .gltf or .fbx holds, read offline: each named part under the name three.js gives
+                        it (spaces become _, dots go: pass it to pickPart) with its size in metres, the materials
+                        and their texture slots, the skin's bone count and root, and every clip with its length and,
+                        for a rigged body, travel, rise and posture (the template's motion/ual1 library lists its 46
+                        clips this way). --all lifts the 80-part limit.
+    check <file|dir|id> Inspect a .glb, .gltf, .fbx (or surface texture folder / shelved model id) before placing it:
+                        renders a 6-panel neutral studio contact sheet (front, right, back, left, top 3/4, and side-by-side
+                        with a 1.8 m human figure on a 1 m grid) via headless WebGL and flags broken scale, off-ground or
+                        off-center pivots, missing textures/clay materials, spec/gloss, unlit, high polycount, heavy VRAM
+                        textures, near-zero ARM green-channel roughness, probable DirectX inverted normal-Y, and stacked variant kits.
+                        Also writes <sheet>-maps.jpg, every colour map with its pixel size and material names: read it for
+                        printed brands and atlas regions.
+                        --no-render skips Chrome for instant structural checks; --out <path> sets where the JPG sheet is saved.
+    pack-surface <dir>  Normalize an ambientCG texture folder (*_Color, *_NormalGL, *_AmbientOcclusion, *_Roughness,
+                        *_Metalness, *_Displacement) into Poly Haven / loadSurface layout (*_diff.jpg, *_nor_gl.jpg,
+                        *_arm.jpg packing AO->R, Roughness->G, Metalness->B, *_disp.jpg, and surface.json; add --ktx2
+                        for UASTC KTX2 output without unused Displacement).
+    compress <in> [out] Compress a .glb/.gltf model or surface.json texture folder with dedup, prune, alpha-bleed,
+                        texture capping (--max-size, --max-data-size), and meshopt (or --ktx2 UASTC KTX2 via toktx or
+                        ktx2-encoder WASM). --triangles <n> also cuts a model to about n triangles (LODs, instanced
+                        crowds, far copies). Overwrites in place if [out] omitted, so --triangles needs an [out] other than <in>.
+    metalrough <file>   Convert KHR_materials_pbrSpecularGlossiness materials in a .glb to metal/rough in place.
+    pack list           List shared binary asset packs in scripts/real-asset/packs/ with counts & shelf readiness.
+    pack export <pack> --from <film>
+                        Copy local pack files from <film>/assets/public/ into <shelf>/packs/<pack>/ (refuses restricted/Fab Personal licenses).
+    pack install <pack> [--part <id>] [--film <dir>] [--skip-fab]
+                        Install a pack's API/shelf assets, Rocketbox MIT cast GLBs, and local files into <film>/assets/public/ and merge SOURCES.json.
+    unused              List assets/public entries no string in the film names: its src/, lab/, tools/ and the
+                        workspace modules they import are read; a file stem or folder name counts, and so does a
+                        $${x} path whose file name starts with its own text (cast/runner_$${x}.glb), and every
+                        file under a worlds/<place>/ folder that code declares.
+    prune [--dry-run]   Delete those entries and their SOURCES.json rows (--dry-run previews only). While the code
+                        builds asset paths at run time or has an import that does not resolve, it deletes nothing
+                        without --force (exit 2). Listed apart as
+                        "cannot tell" and never deleted: a file such a path reaches, and, while a loaded model has no
+                        SOURCES.json row, a CC BY file nothing names (it may be that model's source).
+    credits             Every SOURCES.json under assets/public and sound/ as attribution lines for the video description:
+                        title, author, source and license link, plus "changes" when an entry records edits. The ones
+                        whose licence demands attribution (CC BY) come first under their own heading.
+                        --used keeps only what the film's code names, by the same rule as unused, then lists under
+                        "may be used" the CC BY ones unused calls "cannot tell", each with why.
+
+    --source <s>        polyhaven, ambientcg, sketchfab, fab, mixamo, unity or all (search, or shelf without all; search default all for
+                        models and textures, polyhaven for HDRIs; all leaves Mixamo out).
+    --type <t>          (alias --kind) model, hdri, texture or motion (search: default model, ambientcg -> texture, mixamo -> motion, with
+                        --type motion only for --source mixamo; shelf: default every type). Sketchfab has models only,
+                        ambientCG textures only, Fab both (texture: Megascans surfaces, decals and atlases), Mixamo motion
+                        clips only.
+    -n <count>          (alias --limit) Results per source (search; default 8, at most 100), or rows (shelf; default 30, at most 10000).
+    --limit <count>     Alias for -n.
+    --skip-existing     Skip get if the target asset already exists in the film.
+    --dry-run           With prune: list unused assets without deleting them (alias --dry).
+    --again             Measure every clip again (facts), after the measuring rules change.
+    --res <r>           1k, 2k, 4k, 8k or 16k (get, Poly Haven, ambientCG and Fab; 16k for Poly Haven HDRIs/skies; default the shelved
+                        resolution, else 1k, Fab 2k, HDRIs 4k, since a grounded backdrop smears below that; falls back to largest offered below it).
+    --as <name>         File or folder name: letters, digits, dot, dash, underscore (get; default the asset id,
+                        or the model name for Sketchfab; not for Mixamo, whose name carries the clip id).
+    --dir <dir>         Folder under assets/public, such as models/street (get; default models, hdri or textures by type).
+    --allow-share-alike Include CC BY-SA Sketchfab models in search, and let get download one.
+    --in-place          get a Mixamo clip that stays on the spot instead of travelling.
+    --slim              get a model lighter (Poly Haven, Sketchfab, Fab): weld, simplify within 0.1% of its size,
+                        textures to WebP at most 2048 px, meshopt-compressed (glTF-Transform); loadModel reads it.
+                        The film copy changes and SOURCES.json "changes" says so; the shelf keeps the original.
+    --used              credits only what the film's code names, by the same rule as unused.
+    --all               List every part (parts; lifts the default 80-part limit).
+    --out <path>        Where check writes its studio contact sheet JPG (default in the system temp folder).
+    --no-render         Skip headless WebGL rendering in check (structural and texture diagnostics only).
+    --max-size <px>     Max color texture resolution for compress (default 1024).
+    --max-data-size <px> Max data map (normal/roughness/AO/metalness) resolution for compress (default 512).
+    --triangles <n>     Triangle budget for compress, over all meshes (a mesh drawn by many nodes counts once;
+                        lower LODs are dropped). Hard normal edges are smoothed over, UV seams are kept, so a
+                        mesh with many UV islands stops above n (the report gives the count). No error
+                        limit: look at the result with check.
+    --ktx2              Encode textures as UASTC KTX2 in compress (uses toktx on PATH or ktx2-encoder WASM fallback).
+    --keep-raw-manifest Export raw PNG copies + <out>.raw-manifest.json for CPU readback and skip KTX2 on flagged textures.
+    --keep-raw <list>   Comma-separated texture names/URIs/slots to keep raw (non-KTX2) in compress.
+    --film <path>       Film folder (default the current folder).
+    --from <path>       Source film folder for pack export.
+    --part <id>         Only what one part of a film-worlds place loads (pack install; bun run find <word> --kind prop
+                        lists them as film-worlds:<place>:<part>).
+    --skip-fab          Skip Fab Standard License assets during pack install.
+    --look              Download each result's picture and lay them out numbered in list order on contact sheets
+                        (search and shelf; at most 36, 12 per sheet, in the system temp folder; open the printed sheet
+                        to look before you get). Shelf pictures are kept in <shelf>/_pictures; a Mixamo clip is drawn
+                        as a stick figure at its start, thirds and end (blue left limbs, orange right, from the front
+                        right), kept in motion/mixamo/_tools/pictures. With --json the output is {rows, sheets}.
+    --json              Machine-readable output (search, info, get, stock, shelf, facts, parts, check, sun, credits).
+
+    The shelf holds Poly Haven, ambientCG, Sketchfab and free Megascans (ground cover, rocks, logs, rubble, food, doors),
+    and the vault about 1,600 everyday Mixamo clips: bun run real-asset shelf <words> finds them offline
+    before you search online.
+    Load in code: film-stage/assets has loadModel (cached, a clone per call), pickPart (one named piece from a kit or slim
+    model, keeping its cm scale, orientation and quantization), standModel (any download to real height on y=0),
+    scatterModel (hundreds of copies as one instanced mesh: grass, stones, litter), loadSky, loadSurface, metreBox
+    and metreUv; real-actor/perform moves people. Look at the result: bun run render stills --at <seconds>.
+    """
+
+const LOGIN_HELP: str = """
+    Usage: bun run real-asset login <fab|mixamo> [--json]
+
+    Opens an interactive visible Chrome window on CDP port 9334 (REAL_BROWSER_PORT changes it), with the profile that
+    keeps the sign-ins, at https://www.fab.com or https://www.mixamo.com so you can sign in once per machine.
+
+      bun run real-asset login fab
+      bun run real-asset login mixamo
+
+    After signing in, close the Chrome window (or keep it open) and run:
+      bun run real-asset stock scripts/real-asset/stock/fab.json
+      bun run real-asset stock scripts/real-asset/stock/mixamo.json
+    """

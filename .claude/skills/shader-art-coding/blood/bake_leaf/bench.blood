@@ -1,0 +1,566 @@
+namespace bake_leaf
+
+fn mean_of(xs: Vec<f64>) -> f64 {
+    if xs.is_empty() { return 0.0 }
+    let s = 0.0
+    for x in xs { s += x }
+    s / xs.len().to_f64()
+}
+fn rmse_of(xs: Vec<f64>) -> f64 {
+    if xs.is_empty() { return 0.0 }
+    let s = 0.0
+    for x in xs { s += x * x }
+    (s / xs.len().to_f64()).sqrt()
+}
+fn max_abs_of(xs: Vec<f64>) -> f64 {
+    let m = 0.0
+    for x in xs { let a = x.abs(); if a > m { m = a } }
+    m
+}
+fn min_of(xs: Vec<f64>) -> f64 {
+    let m = xs[0]
+    for x in xs { if x < m { m = x } }
+    m
+}
+fn max_of(xs: Vec<f64>) -> f64 {
+    let m = xs[0]
+    for x in xs { if x > m { m = x } }
+    m
+}
+
+fn slice_light(arr: Vec<f64>, li: u64, p: u64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    let base = li * 2 * p * 3
+    for i in 0..(2 * p * 3) { out.push(arr[base + i]) }
+    out
+}
+
+fn sub_vec(a: Vec<f64>, b: Vec<f64>) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for i in 0..a.len() { out.push(a[i] - b[i]) }
+    out
+}
+
+fn add_vec(a: Vec<f64>, b: Vec<f64>) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for i in 0..a.len() { out.push(a[i] + b[i]) }
+    out
+}
+
+fn clamp_vec(a: Vec<f64>, lo: f64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for v in a { out.push(fmax(v, lo)) }
+    out
+}
+
+struct ModelMetrics {
+    name: str
+    packed_bytes: u64
+    packed_kb: f64
+    heldout_surface_rmse: f64
+    heldout_surface_mae: f64
+    heldout_crease_rmse: f64
+    heldout_crease_peak: f64
+    heldout_camera_hdr_rmse: f64
+    heldout_camera_crease_peak: f64
+    grazing_min_raw_lobe: f64
+    grazing_neg_lobe_fraction: f64
+    grazing_hdr_rmse: f64
+    grazing_crease_peak: f64
+    has_eff: bool
+    surface_rmse_reduction_per_extra_kb: f64
+    camera_rmse_reduction_per_extra_kb: f64
+}
+
+fn eval_candidate(name: str, pred_raw: Vec<f64>, n_bytes: u64, grid: LeafGrid, target_hi: Vec<f64>, grazing_idx: u64, grazing_gain: f64, caches: Vec<CameraCache>, hi_cam_imgs: Vec<Vec<f64>>, eval_lights: Vec<u64>) -> ModelMetrics {
+    let m = target_hi.len() / (2 * grid.p * 3)
+    let p = grid.p
+    let pred_clamped = clamp_vec(pred_raw, 0.0)
+    let err = sub_vec(pred_clamped, target_hi)
+    let err_abs: Vec<f64> = []
+    for e in err { err_abs.push(e.abs()) }
+    let crease_err: Vec<f64> = []
+    for mi in 0..m {
+        for pi in 0..p {
+            if grid.crease[pi] {
+                for c in 0..3u64 {
+                    let o = (((mi * 2) * p + pi) * 3) + c
+                    crease_err.push(err[o])
+                }
+            }
+        }
+    }
+    let graz_raw: Vec<f64> = []
+    let graz_ref: Vec<f64> = []
+    let graz_clamped: Vec<f64> = []
+    let graz_diff: Vec<f64> = []
+    let gbase = grazing_idx * 2 * p * 3
+    let neg_count: u64 = 0
+    for i in 0..(2 * p * 3) {
+        let r = pred_raw[gbase + i] * grazing_gain
+        let t = target_hi[gbase + i] * grazing_gain
+        let c = fmax(r, 0.0)
+        graz_raw.push(r)
+        graz_ref.push(t)
+        graz_clamped.push(c)
+        graz_diff.push(c - t)
+        if r < -1e-4 { neg_count += 1 }
+    }
+    let graz_crease: Vec<f64> = []
+    for pi in 0..p {
+        if grid.crease[pi] {
+            for c in 0..3u64 {
+                let o = pi * 3 + c
+                graz_crease.push(graz_diff[o])
+            }
+        }
+    }
+    let cam_sq: Vec<f64> = []
+    let cam_crease_peaks: Vec<f64> = []
+    for ci in 0..4u64 {
+        for li_i in 0..4u64 {
+            let li = eval_lights[li_i]
+            let rad = slice_light(pred_clamped, li, p)
+            let img_p = shade_camera_cache(grid, caches[ci], rad)
+            let hi_img = hi_cam_imgs[ci * 4 + li_i]
+            let diff = sub_vec(img_p, hi_img)
+            let cache = caches[ci]
+            let hit_sq: Vec<f64> = []
+            let crease_abs: Vec<f64> = []
+            let w = cache.width.to_u64()
+            let h = cache.height.to_u64()
+            for idx in 0..(h * w) {
+                if cache.hit[idx] {
+                    for c in 0..3u64 {
+                        let d = diff[idx * 3 + c]
+                        hit_sq.push(d * d)
+                        if cache.crease[idx] { crease_abs.push(d.abs()) }
+                    }
+                }
+            }
+            cam_sq.push(mean_of(hit_sq))
+            if !crease_abs.is_empty() { cam_crease_peaks.push(max_of(crease_abs)) }
+        }
+    }
+    ModelMetrics {
+        name: name.clone()
+        packed_bytes: n_bytes
+        packed_kb: py.round(n_bytes.to_f64() / 1024.0, 2)
+        heldout_surface_rmse: rmse_of(err)
+        heldout_surface_mae: mean_of(err_abs)
+        heldout_crease_rmse: rmse_of(crease_err)
+        heldout_crease_peak: max_abs_of(crease_err)
+        heldout_camera_hdr_rmse: mean_of(cam_sq).sqrt()
+        heldout_camera_crease_peak: max_of(cam_crease_peaks)
+        grazing_min_raw_lobe: min_of(graz_raw)
+        grazing_neg_lobe_fraction: neg_count.to_f64() / graz_raw.len().to_f64()
+        grazing_hdr_rmse: rmse_of(graz_diff)
+        grazing_crease_peak: max_abs_of(graz_crease)
+        has_eff: false
+        surface_rmse_reduction_per_extra_kb: 0.0
+        camera_rmse_reduction_per_extra_kb: 0.0
+    }
+}
+
+fn metrics_json(m: ModelMetrics) -> std.json.Value {
+    let pairs: Vec<(str, std.json.Value)> = [
+        ("packed_bytes", py.int(m.packed_bytes.to_i64()))
+        ("packed_kb", py.real(m.packed_kb))
+        ("heldout_surface_rmse", py.real(m.heldout_surface_rmse))
+        ("heldout_surface_mae", py.real(m.heldout_surface_mae))
+        ("heldout_crease_rmse", py.real(m.heldout_crease_rmse))
+        ("heldout_crease_peak", py.real(m.heldout_crease_peak))
+        ("heldout_camera_hdr_rmse", py.real(m.heldout_camera_hdr_rmse))
+        ("heldout_camera_crease_peak", py.real(m.heldout_camera_crease_peak))
+        ("grazing_min_raw_lobe", py.real(m.grazing_min_raw_lobe))
+        ("grazing_neg_lobe_fraction", py.real(m.grazing_neg_lobe_fraction))
+        ("grazing_hdr_rmse", py.real(m.grazing_hdr_rmse))
+        ("grazing_crease_peak", py.real(m.grazing_crease_peak))
+    ]
+    if m.has_eff {
+        pairs.push(("surface_rmse_reduction_per_extra_kb", py.real(m.surface_rmse_reduction_per_extra_kb)))
+        pairs.push(("camera_rmse_reduction_per_extra_kb", py.real(m.camera_rmse_reduction_per_extra_kb)))
+    }
+    py.object(pairs)
+}
+
+fn png_chunk(kind: str, data: Vec<u8>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let len = data.len().to_u32()
+    out.push(((len >> 24u32) & 255u32).to_u8())
+    out.push(((len >> 16u32) & 255u32).to_u8())
+    out.push(((len >> 8u32) & 255u32).to_u8())
+    out.push((len & 255u32).to_u8())
+    let body: Vec<u8> = []
+    for b in std.bytes.of_str(kind) { body.push(b) }
+    for b in data { body.push(b) }
+    for b in body { out.push(b) }
+    let c = std.hash.crc32(body)
+    out.push(((c >> 24u32) & 255u32).to_u8())
+    out.push(((c >> 16u32) & 255u32).to_u8())
+    out.push(((c >> 8u32) & 255u32).to_u8())
+    out.push((c & 255u32).to_u8())
+    out
+}
+
+fn write_png(path: str, rgb: Vec<u8>, w: u64, h: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw: Vec<u8> = []
+    for y in 0..h {
+        raw.push(0u8)
+        for x in 0..w {
+            let o = (y * w + x) * 3
+            raw.push(rgb[o]); raw.push(rgb[o + 1]); raw.push(rgb[o + 2])
+        }
+    }
+    let z = std.compress.deflate.deflate_zlib_level(raw, 6u8)
+    let ihdr: Vec<u8> = []
+    let wb = w.to_u32()
+    let hb = h.to_u32()
+    ihdr.push(((wb >> 24u32) & 255u32).to_u8()); ihdr.push(((wb >> 16u32) & 255u32).to_u8()); ihdr.push(((wb >> 8u32) & 255u32).to_u8()); ihdr.push((wb & 255u32).to_u8())
+    ihdr.push(((hb >> 24u32) & 255u32).to_u8()); ihdr.push(((hb >> 16u32) & 255u32).to_u8()); ihdr.push(((hb >> 8u32) & 255u32).to_u8()); ihdr.push((hb & 255u32).to_u8())
+    ihdr.push(8u8); ihdr.push(2u8); ihdr.push(0u8); ihdr.push(0u8); ihdr.push(0u8)
+    let out: Vec<u8> = [137u8, 80u8, 78u8, 71u8, 13u8, 10u8, 26u8, 10u8]
+    for b in png_chunk("IHDR", ihdr) { out.push(b) }
+    for b in png_chunk("IDAT", z) { out.push(b) }
+    for b in png_chunk("IEND", []) { out.push(b) }
+    std.sys.Fs.write_atomic(path, out)?
+}
+
+fn report_text(report: std.json.Value) -> str fails { args.Halt } {
+    let text = try { py.dumps(report, py.Json { indent: 2 })? } catch { std.json.Bad { .. } => fail args.Halt { code: 1, err: "the report holds a number JSON cannot write\n" } }
+    text.replace("\n", "\r\n")
+}
+
+pub fn run_benchmark(nu: i32, nv: i32, n_train_in: i32, n_test_in: i32, n_ref_samples: i32, n_hi_samples: i32, out_dir: Option<str>) -> std.json.Value needs { std.sys.Clock, std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    let t_total = std.sys.Clock.now()
+    let grid = grid_create(nu, nv)
+    let p = grid.p
+    let special_test: Vec<f64> = []
+    for phi in [0.82f64, 1.85, 4.62, 3.14] {
+        let d = lamp_dir_orbit(phi)
+        special_test.push(d.0); special_test.push(d.1); special_test.push(d.2)
+    }
+    let held_pool = fibonacci_sphere(n_test_in * 2, 0.23, 1.137)
+    let cos_min_sep = std.f64.cos(8.5 * PI / 180.0)
+    let held_sphere: Vec<f64> = []
+    let n_hp = held_pool.len() / 3
+    for i in 0..n_hp {
+        let mut_max = -2.0
+        for j in 0..4u64 {
+            let dot = held_pool[i * 3] * special_test[j * 3] + held_pool[i * 3 + 1] * special_test[j * 3 + 1] + held_pool[i * 3 + 2] * special_test[j * 3 + 2]
+            if dot > mut_max { mut_max = dot }
+        }
+        if mut_max < cos_min_sep {
+            held_sphere.push(held_pool[i * 3]); held_sphere.push(held_pool[i * 3 + 1]); held_sphere.push(held_pool[i * 3 + 2])
+        }
+    }
+    let keep_n = if n_test_in - 4 > 4 { (n_test_in - 4).to_u64() } else { 4u64 }
+    let test_dirs: Vec<f64> = []
+    let held_count = held_sphere.len() / 3
+    let take = if held_count < keep_n { held_count } else { keep_n }
+    for i in 0..take {
+        test_dirs.push(held_sphere[i * 3]); test_dirs.push(held_sphere[i * 3 + 1]); test_dirs.push(held_sphere[i * 3 + 2])
+    }
+    for v in special_test { test_dirs.push(v) }
+    let n_test = test_dirs.len() / 3
+    let train_pool = fibonacci_sphere((n_train_in.to_f64() * 1.45).to_i32(), 0.5, 0.0)
+    let train_dirs: Vec<f64> = []
+    let n_tp = train_pool.len() / 3
+    for i in 0..n_tp {
+        if train_dirs.len() / 3 >= n_train_in.to_u64() { break }
+        let mut_max = -2.0
+        for j in 0..n_test {
+            let dot = train_pool[i * 3] * test_dirs[j * 3] + train_pool[i * 3 + 1] * test_dirs[j * 3 + 1] + train_pool[i * 3 + 2] * test_dirs[j * 3 + 2]
+            if dot > mut_max { mut_max = dot }
+        }
+        if mut_max < cos_min_sep {
+            train_dirs.push(train_pool[i * 3]); train_dirs.push(train_pool[i * 3 + 1]); train_dirs.push(train_pool[i * 3 + 2])
+        }
+    }
+    let n_train = train_dirs.len() / 3
+    let mut_max_dot = -2.0
+    for i in 0..n_train {
+        for j in 0..n_test {
+            let dot = train_dirs[i * 3] * test_dirs[j * 3] + train_dirs[i * 3 + 1] * test_dirs[j * 3 + 1] + train_dirs[i * 3 + 2] * test_dirs[j * 3 + 2]
+            if dot > mut_max_dot { mut_max_dot = dot }
+        }
+    }
+    let min_angular_sep_deg = std.f64.acos(clamp(mut_max_dot, -1.0, 1.0)) * 180.0 / PI
+
+    let g_ref = gather_build(grid, n_ref_samples, 0.0)
+    let g_hi = gather_build(grid, n_hi_samples, 0.3719)
+
+    let t_tr0 = std.sys.Clock.now()
+    let tr_ref = transport_integrate(grid, g_ref, train_dirs, n_train, 3)
+    let train_bake_sec = g_ref.bake_sec + (std.sys.Clock.now() - t_tr0).to_f64() / 1000000000.0
+    let te_ref = transport_integrate(grid, g_ref, test_dirs, n_test, 3)
+    let te_hi = transport_integrate(grid, g_hi, test_dirs, n_test, 3)
+
+    let diff_floor = sub_vec(te_ref.total, te_hi.total)
+    let diff_abs: Vec<f64> = []
+    for d in diff_floor { diff_abs.push(d.abs()) }
+    let floor_crease: Vec<f64> = []
+    for mi in 0..n_test {
+        for pi in 0..p {
+            if grid.crease[pi] {
+                for c in 0..3u64 {
+                    let o = (((mi * 2) * p + pi) * 3) + c
+                    floor_crease.push(diff_floor[o])
+                }
+            }
+        }
+    }
+    let ind_diff = sub_vec(te_ref.indirect, te_hi.indirect)
+
+    let y_tr_l2 = sh_basis(train_dirs, n_train, 2)
+    let y_te_l2 = sh_basis(test_dirs, n_test, 2)
+    let y_tr_l3 = sh_basis(train_dirs, n_train, 3)
+    let y_te_l3 = sh_basis(test_dirs, n_test, 3)
+    let y_tr_l4 = sh_basis(train_dirs, n_train, 4)
+    let y_te_l4 = sh_basis(test_dirs, n_test, 4)
+
+    let t_fit0 = std.sys.Clock.now()
+    let (coarse_coeffs, coarse_bytes) = fit_coarse_proxy_sh(grid, y_tr_l2, tr_ref.total, n_train, 9, 8, 8)
+    let sh2_coeffs = fit_sh(y_tr_l2, tr_ref.total, n_train, 9, p, 1e-4)
+    let sh3_coeffs = fit_sh(y_tr_l3, tr_ref.total, n_train, 16, p, 1e-4)
+    let sh4_coeffs = fit_sh(y_tr_l4, tr_ref.total, n_train, 25, p, 1e-4)
+    let t_sh_fit = (std.sys.Clock.now() - t_fit0).to_f64() / 1000000000.0
+
+    let sh2_ind_coeffs = fit_sh(y_tr_l2, tr_ref.indirect, n_train, 9, p, 1e-4)
+    let sh3_ind_coeffs = fit_sh(y_tr_l3, tr_ref.indirect, n_train, 16, p, 1e-4)
+    let sh2_dir_coeffs = fit_sh(y_tr_l2, tr_ref.direct, n_train, 9, p, 1e-4)
+    let sh3_dir_coeffs = fit_sh(y_tr_l3, tr_ref.direct, n_train, 16, p, 1e-4)
+    let (coarse_ind_coeffs, coarse_ind_bytes) = fit_coarse_proxy_sh(grid, y_tr_l2, tr_ref.indirect, n_train, 9, 8, 8)
+
+    let pred_coarse_raw = eval_coarse_proxy_sh(grid, y_te_l2, coarse_coeffs, n_test, 9, 8, 8)
+    let pred_sh2_raw = eval_sh(y_te_l2, sh2_coeffs, n_test, 9, p, 1.0)
+    let pred_sh2_win_raw = eval_sh(y_te_l2, sh2_coeffs, n_test, 9, p, 0.82)
+    let pred_sh2_split_clamped = add_vec(clamp_vec(eval_sh(y_te_l2, sh2_dir_coeffs, n_test, 9, p, 1.0), 0.0), clamp_vec(eval_sh(y_te_l2, sh2_ind_coeffs, n_test, 9, p, 1.0), 0.0))
+    let pred_sh3_raw = eval_sh(y_te_l3, sh3_coeffs, n_test, 16, p, 1.0)
+    let pred_sh3_split_clamped = add_vec(clamp_vec(eval_sh(y_te_l3, sh3_dir_coeffs, n_test, 16, p, 1.0), 0.0), clamp_vec(eval_sh(y_te_l3, sh3_ind_coeffs, n_test, 16, p, 1.0), 0.0))
+    let pred_sh4_raw = eval_sh(y_te_l4, sh4_coeffs, n_test, 25, p, 1.0)
+
+    let t_res0 = std.sys.Clock.now()
+    let tr_sh2 = eval_sh(y_tr_l2, sh2_coeffs, n_train, 9, p, 1.0)
+    let tr_residual = sub_vec(tr_ref.total, tr_sh2)
+    let res_achrom = fit_factorized_residual(train_dirs, tr_residual, grid, 6, true, 5.0, 1e-2)
+    let res_rgb = fit_factorized_residual(train_dirs, tr_residual, grid, 6, false, 5.0, 1e-2)
+    let t_res_fit = (std.sys.Clock.now() - t_res0).to_f64() / 1000000000.0
+
+    let pred_sh2_res_achrom_raw = add_vec(pred_sh2_raw, eval_factorized_residual(res_achrom, test_dirs, n_test, p))
+    let pred_sh2_res_rgb_raw = add_vec(pred_sh2_raw, eval_factorized_residual(res_rgb, test_dirs, n_test, p))
+
+    let sh2_bytes = 9 * 2 * p * 3 * 2
+    let sh3_bytes = 16 * 2 * p * 3 * 2
+    let sh4_bytes = 25 * 2 * p * 3 * 2
+
+    let grazing_idx = n_test - 3
+    let grazing_gain = 3.5
+
+    let cam_pos: Vec<(f64, f64, f64)> = [(0.62, 1.05, 1.48), (0.18, 0.98, 0.78), (1.45, 0.45, 0.50), (-0.55, -0.58, 1.28)]
+    let cam_tgt: Vec<(f64, f64, f64)> = [(0.0, 0.16, 0.0), (0.0, 0.12, 0.04), (0.0, 0.18, 0.0), (0.0, 0.12, 0.0)]
+    let eval_lights: Vec<u64> = [n_test - 4, n_test - 3, n_test - 2, n_test - 1]
+    let caches: Vec<CameraCache> = []
+    for ci in 0..4u64 { caches.push(trace_camera_cache(cam_pos[ci], cam_tgt[ci], 192, 144, 1.65)) }
+    let ref_cam_imgs: Vec<Vec<f64>> = []
+    let hi_cam_imgs: Vec<Vec<f64>> = []
+    for ci in 0..4u64 {
+        for li_i in 0..4u64 {
+            let li = eval_lights[li_i]
+            ref_cam_imgs.push(shade_camera_cache(grid, caches[ci], slice_light(te_ref.total, li, p)))
+            hi_cam_imgs.push(shade_camera_cache(grid, caches[ci], slice_light(te_hi.total, li, p)))
+        }
+    }
+    let cam_floor_sq: Vec<f64> = []
+    for ci in 0..4u64 {
+        for li_i in 0..4u64 {
+            let cache = caches[ci]
+            let w = cache.width.to_u64()
+            let h = cache.height.to_u64()
+            let d_sq: Vec<f64> = []
+            for idx in 0..(h * w) {
+                if cache.hit[idx] {
+                    for c in 0..3u64 {
+                        let d = ref_cam_imgs[ci * 4 + li_i][idx * 3 + c] - hi_cam_imgs[ci * 4 + li_i][idx * 3 + c]
+                        d_sq.push(d * d)
+                    }
+                }
+            }
+            cam_floor_sq.push(mean_of(d_sq))
+        }
+    }
+    let heldout_camera_hdr_rmse = mean_of(cam_floor_sq).sqrt()
+
+    let candidates: Vec<(str, Vec<f64>, u64)> = [
+        ("coarse_proxy_8x8", pred_coarse_raw.clone(), coarse_bytes)
+        ("sh_order2_raw", pred_sh2_raw.clone(), sh2_bytes)
+        ("sh_order2_windowed", pred_sh2_win_raw.clone(), sh2_bytes)
+        ("sh_order2_split_clamped", pred_sh2_split_clamped.clone(), sh2_bytes + (9 * 2 * p) * 2)
+        ("sh_order3", pred_sh3_raw.clone(), sh3_bytes)
+        ("sh_order3_split_clamped", pred_sh3_split_clamped.clone(), sh3_bytes + (16 * 2 * p) * 2)
+        ("sh_order4", pred_sh4_raw.clone(), sh4_bytes)
+        ("sh2_plus_factorized_achrom6", pred_sh2_res_achrom_raw.clone(), sh2_bytes + res_achrom.packed_bytes)
+        ("sh2_plus_factorized_rgb6", pred_sh2_res_rgb_raw.clone(), sh2_bytes + res_rgb.packed_bytes)
+    ]
+    let models: Vec<ModelMetrics> = []
+    for cand in candidates {
+        models.push(eval_candidate(cand.0, cand.1, cand.2, grid, te_hi.total, grazing_idx, grazing_gain, caches, hi_cam_imgs, eval_lights))
+    }
+    let base_rmse = models[1].heldout_surface_rmse
+    let base_cam_rmse = models[1].heldout_camera_hdr_rmse
+    let base_bytes = models[1].packed_bytes
+    for i in 0..models.len() {
+        let nm = models[i].name
+        if nm == "sh_order3" || nm == "sh_order4" || nm == "sh2_plus_factorized_achrom6" || nm == "sh2_plus_factorized_rgb6" {
+            let extra_kb = fmax((models[i].packed_bytes.to_f64() - base_bytes.to_f64()) / 1024.0, 1e-6)
+            models[i].surface_rmse_reduction_per_extra_kb = (base_rmse - models[i].heldout_surface_rmse) / extra_kb
+            models[i].camera_rmse_reduction_per_extra_kb = (base_cam_rmse - models[i].heldout_camera_hdr_rmse) / extra_kb
+            models[i].has_eff = true
+        }
+    }
+
+    let ind_names: Vec<(str, Vec<f64>, u64)> = [
+        ("coarse_proxy_8x8_indirect", eval_coarse_proxy_sh(grid, y_te_l2, coarse_ind_coeffs, n_test, 9, 8, 8), coarse_ind_bytes)
+        ("sh_order2_indirect", eval_sh(y_te_l2, sh2_ind_coeffs, n_test, 9, p, 1.0), sh2_bytes)
+        ("sh_order3_indirect", eval_sh(y_te_l3, sh3_ind_coeffs, n_test, 16, p, 1.0), sh3_bytes)
+    ]
+    let ind_models: Vec<(str, std.json.Value)> = []
+    for item in ind_names {
+        let pred_c = clamp_vec(item.1, 0.0)
+        let err = sub_vec(pred_c, te_hi.indirect)
+        let crease_err: Vec<f64> = []
+        for mi in 0..n_test {
+            for pi in 0..p {
+                if grid.crease[pi] {
+                    for c in 0..3u64 {
+                        let o = (((mi * 2) * p + pi) * 3) + c
+                        crease_err.push(err[o])
+                    }
+                }
+            }
+        }
+        let gbase = grazing_idx * 2 * p * 3
+        let graz_raw: Vec<f64> = []
+        let neg_count: u64 = 0
+        for i in 0..(2 * p * 3) {
+            let r = item.1[gbase + i] * grazing_gain
+            graz_raw.push(r)
+            if item.1[gbase + i] < -1e-4 { neg_count += 1 }
+        }
+        let val = py.object([
+            ("packed_kb", py.real(py.round(item.2.to_f64() / 1024.0, 2)))
+            ("heldout_indirect_rmse", py.real(rmse_of(err)))
+            ("heldout_indirect_crease_peak", py.real(max_abs_of(crease_err)))
+            ("grazing_min_raw_lobe", py.real(min_of(graz_raw)))
+            ("grazing_neg_lobe_fraction", py.real(neg_count.to_f64() / graz_raw.len().to_f64()))
+        ])
+        ind_models.push((item.0, val))
+    }
+
+    let sh3_eff = models[4].surface_rmse_reduction_per_extra_kb
+    let achrom_eff = models[7].surface_rmse_reduction_per_extra_kb
+    let achrom_rmse = models[7].heldout_surface_rmse
+    let sh3_rmse = models[4].heldout_surface_rmse
+    let residual_beats = achrom_eff > sh3_eff && achrom_rmse < base_rmse
+
+    let model_pairs: Vec<(str, std.json.Value)> = []
+    for m in models { model_pairs.push((m.name.clone(), metrics_json(m))) }
+    let total_sec = (std.sys.Clock.now() - t_total).to_f64() / 1000000000.0
+    let report = py.object([
+        ("grid", py.object([("nu", py.int(nu.to_i64())), ("nv", py.int(nv.to_i64())), ("texels", py.int(p.to_i64()))]))
+        ("split", py.object([
+            ("train_light_dirs", py.int(n_train.to_i64()))
+            ("heldout_light_dirs", py.int(n_test.to_i64()))
+            ("min_angular_separation_deg", py.real(py.round(min_angular_sep_deg, 2)))
+            ("heldout_cameras", py.array([py.string("hero_3q"), py.string("crease_closeup"), py.string("grazing_profile"), py.string("backlit_underside")]))
+        ]))
+        ("timings_sec", py.object([
+            ("gather_ref_bake", py.real(py.round(g_ref.bake_sec, 3)))
+            ("gather_hi_bake", py.real(py.round(g_hi.bake_sec, 3)))
+            ("train_transport_total", py.real(py.round(train_bake_sec, 3)))
+            ("sh_fit", py.real(py.round(t_sh_fit, 4)))
+            ("residual_fit", py.real(py.round(t_res_fit, 4)))
+            ("benchmark_total", py.real(py.round(total_sec, 3)))
+        ]))
+        ("reference_noise_floor", py.object([
+            ("fixed_samples", py.int(n_ref_samples.to_i64()))
+            ("high_samples", py.int(n_hi_samples.to_i64()))
+            ("total_rmse", py.real(rmse_of(diff_floor)))
+            ("total_mae", py.real(mean_of(diff_abs)))
+            ("crease_rmse", py.real(rmse_of(floor_crease)))
+            ("crease_peak", py.real(max_abs_of(floor_crease)))
+            ("indirect_rmse", py.real(rmse_of(ind_diff)))
+            ("heldout_camera_hdr_rmse", py.real(heldout_camera_hdr_rmse))
+        ]))
+        ("total_transfer_models", py.object(model_pairs))
+        ("indirect_only_models", py.object(ind_models))
+        ("learned_residual_decision", py.object([
+            ("sh3_rmse_reduction_per_extra_kb", py.real(py.round(sh3_eff, 6)))
+            ("achrom6_rmse_reduction_per_extra_kb", py.real(py.round(achrom_eff, 6)))
+            ("achrom6_heldout_rmse", py.real(py.round(achrom_rmse, 6)))
+            ("sh3_heldout_rmse", py.real(py.round(sh3_rmse, 6)))
+            ("ship_residual", py.truth(residual_beats))
+        ]))
+    ])
+
+    if out_dir is .Some(dir) {
+        std.sys.Fs.make_dir_all(dir)?
+        let text = report_text(report)?
+        std.sys.Fs.write_atomic(js.path.join(dir, "benchmark-report.json"), std.bytes.of_str(text))?
+        let hero_cache = caches[0]
+        let labels: Vec<(str, u64)> = [("hero", n_test - 4), ("grazing", grazing_idx), ("backlit", n_test - 1)]
+        let sheet: Vec<u8> = []
+        for lab in labels {
+            let li = lab.1
+            let rads: Vec<Vec<f64>> = [
+                slice_light(te_hi.direct, li, p)
+                slice_light(te_hi.indirect, li, p)
+                clamp_vec(slice_light(pred_coarse_raw, li, p), 0.0)
+                clamp_vec(slice_light(pred_sh2_raw, li, p), 0.0)
+                clamp_vec(slice_light(pred_sh3_raw, li, p), 0.0)
+                clamp_vec(slice_light(pred_sh2_res_achrom_raw, li, p), 0.0)
+                slice_light(te_hi.total, li, p)
+            ]
+            let exposure = if lab.0 != "grazing" { 2.2 } else { 3.2 }
+            let row_panels: Vec<Vec<u8>> = []
+            for rad in rads {
+                let hdr = shade_camera_cache(grid, hero_cache, rad)
+                row_panels.push(tonemap_agx_srgb(hdr, exposure))
+            }
+            let row_bytes = 192u64 * 3
+            for y in 0..144u64 {
+                for panel in row_panels {
+                    let start = y * row_bytes
+                    for k in 0..row_bytes { sheet.push(panel[start + k]) }
+                }
+            }
+        }
+        let w = 192u64 * 7
+        let h = 144u64 * 3
+        write_png(js.path.join(dir, "baker-comparison-sheet.png"), sheet, w, h)?
+    }
+    report
+}
+
+pub struct Sizes {
+    pub nu: u32, pub nv: u32, pub train_lights: u32, pub test_lights: u32, pub ref_samples: u32, pub hi_samples: u32,
+}
+
+fn count(flag: str, n: u32) -> i32 fails { args.Halt } {
+    if n < 1 || n > 100000 { fail args.wrong("$flag needs a whole number from 1 to 100000: $n") }
+    n.to_i32()
+}
+
+/// The coarse model averages the grid into 8 × 8 patches.
+fn cells(flag: str, n: u32) -> i32 fails { args.Halt } {
+    if n % 8 != 0 { fail args.wrong("$flag needs a multiple of 8: $n") }
+    count(flag, n)?
+}
+
+pub fn compare(sizes: Sizes, out_dir: Option<str>) -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let report = run_benchmark(
+        cells("--nu", sizes.nu)?, cells("--nv", sizes.nv)?, count("--train-lights", sizes.train_lights)?, count("--test-lights", sizes.test_lights)?,
+        count("--ref-samples", sizes.ref_samples)?, count("--hi-samples", sizes.hi_samples)?, out_dir)?
+    std.sys.Stdio.write_out("${report_text(report)?}\r\n")?
+    0
+}

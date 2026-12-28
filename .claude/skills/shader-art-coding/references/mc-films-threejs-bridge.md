@@ -1,4 +1,4 @@
-# Library WGSL in Three.js r187
+# Library WGSL in Three.js r188
 
 ## Contents
 

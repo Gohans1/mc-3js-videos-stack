@@ -34,6 +34,58 @@ priv fn loaded(total: u64) -> app.Model {
     model
 }
 
+const FILM_NOTES: str = "{\"notes\":[{\"id\":\"a1\",\"at\":\"2026-12-27T00:00:00.000Z\",\"t\":3,\"shot\":0,\"time\":\"\",\"text\":\"darker\",\"done\":false},{\"id\":\"b2\",\"at\":\"2026-12-27T00:00:01.000Z\",\"t\":9,\"shot\":0,\"time\":\"\",\"text\":\"slower\",\"state\":\"done\",\"done\":true}],\"numbers\":{\"a1\":4,\"b2\":5}}"
+
+/// A film open in its room, with one note to fix and one that is done.
+priv fn in_a_film(width: f32) -> app.Model {
+    let model = app.Model {}
+    app.plan(mut model, width, HEIGHT)
+    app.receive(mut model, .Route { path: "film/cruise" })
+    let film = protocol.Film { id: "cruise", name: "Cruise", ratio: "9:16" }
+    let _ = app.hear(mut model, .Film { news: .Film { film: "cruise", room: protocol.Room { film } } })
+    let _ = app.hear(mut model, .Film { news: .Notes { film: "cruise", body: FILM_NOTES } })
+    app.plan(mut model, width, HEIGHT)
+    model.outbox.clear()
+    model
+}
+
+priv fn presses(model: app.Model, msg: app.Msg) -> app.Model {
+    let next = model.clone()
+    let _ = app.on(mut next, msg.clone(), ui.Cmds.new())
+    next
+}
+
+test "what a press shows is ready for the very next picture" {
+    let model = in_a_film(WIDTH)
+    assert !model.films.rows.any { row => row.id == "b2" }
+    assert presses(model, .Film(.Toggle { part: "Done" })).films.rows.any { row => row.id == "b2" }
+    let phone = in_a_film(390.0)
+    assert phone.films.rows.is_empty()
+    assert !presses(phone, .Film(.Toggle { part: "notes" })).films.rows.is_empty()
+}
+
+test "a note opens in the list, and over the video where the list is shut" {
+    let wide = presses(in_a_film(WIDTH), .ShowNote("b2"))
+    assert wide.films.near == "b2" && wide.room.look == .Nothing
+    assert presses(in_a_film(390.0), .ShowNote("b2")).room.look == .Review { id: "b2" }
+}
+
+test "the way back from a film leads to the films" {
+    let model = presses(in_a_film(WIDTH), .CloseFilm)
+    assert !model.room.is_open() && model.scope == .Films
+    assert model.outbox.any { effect => effect is .Address { path } && path == "films" }
+}
+
+test "a note beside its pin stays inside the picture" {
+    let stage = ui.Rect { x: 400.0, y: 50.0, w: 1000.0, h: 800.0 }
+    for (x, y) in [(410.0f32, 60.0f32), (1390.0, 840.0), (900.0, 400.0)] {
+        let place = app.beside_pin(stage, x, y, 384.0, 400.0)
+        assert place.x >= stage.x && place.x + place.w <= stage.x + stage.w
+        assert place.y >= stage.y && place.y + place.h <= stage.y + stage.h
+        assert x < place.x || x > place.x + place.w
+    }
+}
+
 test "only the rows near the viewport are asked for, once" {
     let model = app.Model {}
     app.plan(mut model, WIDTH, HEIGHT)
@@ -84,7 +136,7 @@ test "clicking a card opens that card's item" {
     assert model.outbox == [.Open { uid: "item-3" }, .Address { path: "item/item-3" }]
     assert model.selected is .Some(open) && open.row.title == "Item 3"
     model.outbox.clear()
-    app.update(mut model, .Neighbor(true))
+    app.update(mut model, .Go { way: .Right })
     assert model.outbox == [.Open { uid: "item-4" }, .Address { path: "item/item-4" }]
 }
 
@@ -112,6 +164,7 @@ test "details of an item that is no longer open are ignored" {
 
 test "a favourite shows on the card at once and is sent to the server" {
     let model = loaded(300)
+    alive_at(mut model, 100_000)
     app.update(mut model, .Open(3))
     model.outbox.clear()
     app.update(mut model, .ToggleFavorite)
@@ -119,30 +172,54 @@ test "a favourite shows on the card at once and is sent to the server" {
     assert model.outbox == [.SetFavorite { uid: "item-3", favorite: true }]
 }
 
+/// The server answers that it can write.
+priv fn alive_at(mut model: app.Model, now: i64) {
+    app.receive(mut model, .Tick { now })
+    app.receive(mut model, .Heard { now, beat: alive.Beat { ok: true } })
+}
+
+/// What was sent to the server and to the device's own store, without the questions between.
+priv fn sent(mut model: app.Model) -> Vec<app.Effect> {
+    let out: Vec<app.Effect> = []
+    for effect in std.mem.take(mut model.outbox) { if effect is .SetNote { .. } || effect is .SetFavorite { .. } { out.push(effect.clone()) } }
+    out
+}
+
+priv fn kept(mut model: app.Model) -> str {
+    let last = ""
+    for effect in std.mem.take(mut model.outbox) { if effect is .Keep { draft, .. } { last = draft.clone() } }
+    last
+}
+
 test "a note is saved once after typing stops, or when the item closes" {
     let model = loaded(300)
+    alive_at(mut model, 100_000)
     app.update(mut model, .Open(3))
-    model.outbox.clear()
     app.update(mut model, .Note("wide"))
     let first = model.edits
     app.update(mut model, .Note("wide shot"))
     app.update(mut model, .SaveNote(first))
-    assert model.outbox.is_empty()
+    assert sent(mut model).is_empty()
     app.update(mut model, .SaveNote(model.edits))
-    assert model.outbox == [.SetNote { uid: "item-3", note: "wide shot" }]
+    assert sent(mut model) == [.SetNote { uid: "item-3", base: "", note: "wide shot" }]
+    app.receive(mut model, .Marked { uid: "item-3", mine: protocol.Mine { note: "wide shot" } })
     app.update(mut model, .Note("closer"))
-    model.outbox.clear()
     app.update(mut model, .CloseDetail)
-    assert model.outbox == [.SetNote { uid: "item-3", note: "closer" }, .Closed, .Address { path: "all" }]
+    assert sent(mut model) == [.SetNote { uid: "item-3", base: "wide shot", note: "closer" }]
 }
 
-test "someone else's note does not overwrite the one being typed" {
+test "someone else's note does not overwrite the one being typed, and a person chooses" {
     let model = loaded(300)
+    alive_at(mut model, 100_000)
     app.update(mut model, .Open(3))
     app.update(mut model, .Note("mine"))
     app.receive(mut model, .Marked { uid: "item-3", mine: protocol.Mine { lists: ["default"], note: "theirs" } })
-    assert model.selected is .Some(open) && open.draft == "mine" && open.row.favorite
+    assert model.selected is .Some(open) && app.note_of(model, open.row) == "mine" && open.row.favorite
+    assert app.locked(model, "item-3") is .Some(asks) && asks.choice
     assert model.rows.at(3) is .Some(card) && card.note == "theirs"
+    let _ = sent(mut model)
+    app.update(mut model, .ChooseNote(.Both))
+    assert sent(mut model) == [.SetNote { uid: "item-3", base: "theirs", note: "theirs / mine" }]
 }
 
 test "an address opens its folder or its item" {
@@ -153,6 +230,12 @@ test "an address opens its folder or its item" {
     assert model.selected is .Some(open) && open.row.uid == "animal:a#b"
     app.receive(mut model, .Route { path: "" })
     assert model.scope == .All && model.selected.is_none()
+}
+
+test "going back to an item on screen selects its card" {
+    let model = loaded(300)
+    app.receive(mut model, .Route { path: "item/item-5" })
+    assert model.selected is .Some(open) && open.at == .Some(5)
 }
 
 test "messages have the shapes boot.js sends and reads" {
@@ -184,21 +267,338 @@ test "down and up open the card in the next and the previous row" {
     let model = loaded(500)
     app.update(mut model, .Open(1))
     let cols = app.grid_in(model, WIDTH, HEIGHT).cols
-    app.update(mut model, .Row(true))
+    app.update(mut model, .Go { way: .Down })
     assert model.selected is .Some(below) && below.at == .Some(1 + cols)
-    app.update(mut model, .Row(false))
-    app.update(mut model, .Row(false))
+    app.update(mut model, .Go { way: .Up })
+    app.update(mut model, .Go { way: .Up })
     assert model.selected is .Some(first) && first.at == .Some(1)
 }
 
-test "the copy button confirms a copy until the newest one has been shown long enough" {
+test "a button confirms its own copy until the newest one has been shown long enough" {
     let model = app.Model {}
-    app.update(mut model, .Copy("first"))
+    app.update(mut model, .Copy { of: "all", text: "first" })
     assert !model.copied
     app.receive(mut model, .Copied)
-    app.update(mut model, .Copy("second"))
+    app.update(mut model, .Copy { of: "Command", text: "second" })
+    assert !model.copied && model.copy_of == "Command"
+    app.receive(mut model, .Copied)
     app.update(mut model, .CopyShown(1))
     assert model.copied
     app.update(mut model, .CopyShown(2))
     assert !model.copied
+}
+
+test "typing a search keeps the cards on screen until the answer is here" {
+    let model = loaded(300)
+    model.outbox.clear()
+    app.update(mut model, .Query("door"))
+    assert model.rows.at(0).is_some()
+    app.plan(mut model, WIDTH, HEIGHT)
+    serve(mut model, 1)
+    assert model.rows.total == 1 && model.rows.at(1).is_none()
+}
+
+test "the arrow keys start at the first card in view and stop at the edges" {
+    let model = loaded(500)
+    app.update(mut model, .Go { way: .Down })
+    assert model.cursor == 0
+    app.update(mut model, .Go { way: .Left, from: .Some(0) })
+    assert model.cursor == 0
+    let cols = app.grid_in(model, WIDTH, HEIGHT).cols
+    app.update(mut model, .Go { way: .Down, from: .Some(0) })
+    assert model.cursor == cols && model.selected.is_none()
+}
+
+test "a search in a folder can be taken to every folder" {
+    let model = loaded(500)
+    app.update(mut model, .Pick(.Folder { path: "Sound" }))
+    app.update(mut model, .Query("door"))
+    app.update(mut model, .SearchEverywhere)
+    assert model.scope == .All && model.query == "door"
+}
+
+test "the panel never leaves the results too narrow, and a phone shows one thing" {
+    let model = loaded(500)
+    for width in [2560.0f32, 1920.0, 1280.0, 900.0] {
+        app.plan(mut model, width, HEIGHT)
+        app.update(mut model, .Open(0))
+        let frame = app.frame_of(model, width)
+        assert !frame.alone && frame.main_w >= 440.0
+        app.update(mut model, .CloseDetail)
+        assert app.frame_of(model, width).side
+    }
+    app.update(mut model, .Open(0))
+    assert app.frame_of(model, 412.0).alone
+}
+
+test "folder chips fit their row, and the rest are a click away" {
+    let model = loaded(500)
+    let children: Vec<protocol.Node> = []
+    for i in 0..40u64 { children.push(protocol.Node { path: "Sound/Folder $i", title: "Folder $i", count: i }) }
+    app.receive(mut model, .Folders { tree: [protocol.Node { path: "Sound", title: "Sound", count: 780, children }], favorites: 0, noted: 0, reading: false })
+    app.update(mut model, .Pick(.Folder { path: "Sound" }))
+    let frame = app.frame_of(model, WIDTH)
+    let shown: u64 = 0
+    for row in frame.chips.rows {
+        let w: f32 = 0.0
+        for chip in row { w += chip.w + app.CHIP_GAP }
+        assert w - app.CHIP_GAP <= frame.main_w
+        shown += row.len()
+    }
+    assert frame.chips.rows.len() == 2 && shown + frame.chips.hidden == 41
+    app.update(mut model, .MoreChips)
+    assert app.frame_of(model, WIDTH).chips.hidden == 0
+    app.update(mut model, .Pick(.Folder { path: "Sound/Folder 3" }))
+    assert app.frame_of(model, WIDTH).chips.rows[0][4].on
+}
+
+test "a note is called saved only once the server answers with it" {
+    let model = loaded(50)
+    alive_at(mut model, 100_000)
+    app.update(mut model, .Open(3))
+    app.update(mut model, .Note("keep me"))
+    app.update(mut model, .SaveNote(model.edits))
+    app.receive(mut model, .Marked { uid: "item-3", mine: protocol.Mine { note: "older" } })
+    assert app.progress(model, "item-3") == "Saving…"
+    assert model.selected is .Some(waiting) && app.note_of(model, waiting.row) == "keep me"
+    app.receive(mut model, .Marked { uid: "item-3", mine: protocol.Mine { note: "keep me" } })
+    assert app.progress(model, "item-3") == "Saved" && kept(mut model) == ""
+    assert model.rows.at(3) is .Some(card) && card.note == "keep me"
+}
+
+test "a dead server closes the note and the star, keeps the words, and takes them once it is back" {
+    let model = loaded(50)
+    alive_at(mut model, 100_000)
+    app.update(mut model, .Open(3))
+    app.update(mut model, .Note("keep me"))
+    app.update(mut model, .SaveNote(model.edits))
+    let _ = sent(mut model)
+    app.receive(mut model, .NoteLost { uid: "item-3" })
+    app.receive(mut model, .Tick { now: 101_000 })
+    app.receive(mut model, .Missed { now: 101_010 })
+    app.receive(mut model, .Missed { now: 101_020 })
+    // The tick sent it again before anybody knew, and that got lost too.
+    app.receive(mut model, .NoteLost { uid: "item-3" })
+    let _ = sent(mut model)
+    assert app.locked(model, "item-3").is_some() && app.locked(model, "item-9").is_some()
+    app.update(mut model, .ToggleFavorite)
+    assert sent(mut model).is_empty()
+    assert model.selected is .Some(open) && !open.row.favorite && app.note_of(model, open.row) == "keep me"
+    alive_at(mut model, 130_000)
+    assert sent(mut model) == [.SetNote { uid: "item-3", base: "", note: "keep me" }]
+    app.receive(mut model, .Marked { uid: "item-3", mine: protocol.Mine { note: "keep me" } })
+    assert app.locked(model, "item-3").is_none()
+}
+
+test "a full disk says so in place of the field, and the words stay on the device" {
+    let model = loaded(50)
+    alive_at(mut model, 100_000)
+    app.update(mut model, .Open(3))
+    app.update(mut model, .Note("keep me"))
+    let stored = kept(mut model)
+    app.update(mut model, .SaveNote(model.edits))
+    app.receive(mut model, .NoteRefused { uid: "item-3", why: "the disk is full" })
+    assert app.locked(model, "item-3") is .Some(says) && says.title.contains("the disk is full")
+    // The page is loaded again.
+    let again = loaded(50)
+    app.receive(mut again, .Restored { draft: stored })
+    app.update(mut again, .Open(3))
+    assert again.selected is .Some(open) && app.note_of(again, open.row) == "keep me"
+    alive_at(mut again, 200_000)
+    assert sent(mut again) == [.SetNote { uid: "item-3", base: "", note: "keep me" }]
+}
+
+test "a favourite the server refused goes back to what it was" {
+    let model = loaded(50)
+    alive_at(mut model, 100_000)
+    app.update(mut model, .Open(3))
+    app.update(mut model, .ToggleFavorite)
+    app.receive(mut model, .FavoriteFailed { uid: "item-3", favorite: true, why: "the disk is full" })
+    assert model.selected is .Some(open) && !open.row.favorite
+    assert model.rows.at(3) is .Some(card) && !card.favorite
+    assert !model.desk.can_write()
+}
+
+/// Answers the waiting search with `items`.
+priv fn answer(mut model: app.Model, total: u64, items: Vec<protocol.Row>) {
+    app.plan(mut model, WIDTH, HEIGHT)
+    for effect in std.mem.take(mut model.outbox) {
+        if effect is .Load { generation, offset: 0, .. } {
+            app.receive(mut model, .Rows { generation, offset: 0, total, items: items.clone() })
+        }
+    }
+}
+
+test "the open item has its own place in new results, or none" {
+    let model = loaded(50)
+    app.update(mut model, .Open(5))
+    app.update(mut model, .Query("item"))
+    answer(mut model, 2, [row(30), row(5)])
+    assert model.selected is .Some(found) && found.row.uid == "item-5" && found.at == .Some(1) && model.cursor == 1
+    app.update(mut model, .Query("thirty"))
+    answer(mut model, 200, [row(30)])
+    assert model.selected is .Some(gone) && gone.at.is_none()
+}
+
+priv fn told_now(mut model: app.Model) -> Vec<str> {
+    app.plan(mut model, WIDTH, HEIGHT)
+    let out: Vec<str> = []
+    for effect in std.mem.take(mut model.outbox) {
+        if effect is .Announce { text, .. } { out.push(text.clone()) }
+        if effect is .Title { text } { out.push(text.clone()) }
+    }
+    out
+}
+
+test "the window is named after what is open, and what changes by itself is said once" {
+    let model = loaded(50)
+    alive_at(mut model, 100_000)
+    let _ = told_now(mut model)
+    app.update(mut model, .Open(3))
+    assert told_now(mut model) == ["Item 3 – Blood Studio"]
+    app.receive(mut model, .Missed { now: 101_000 })
+    app.receive(mut model, .Missed { now: 101_010 })
+    assert told_now(mut model) == ["Not connected: nothing can be written now"]
+    assert told_now(mut model).is_empty()
+    alive_at(mut model, 102_000)
+    assert told_now(mut model) == ["Connected. Writing is open again."]
+}
+
+test "a note whose item is gone stays until the clipboard has it" {
+    let model = loaded(50)
+    alive_at(mut model, 100_000)
+    app.update(mut model, .Open(3))
+    app.update(mut model, .Note("words"))
+    app.update(mut model, .CloseDetail)
+    app.receive(mut model, .NoteGone { uid: "item-3" })
+    app.update(mut model, .Rescue("item-3"))
+    assert model.desk.text("item-3") == .Some("words")
+    app.receive(mut model, .Copied)
+    assert model.desk.text("item-3").is_none() && kept(mut model) == ""
+}
+
+test "it is dark until somebody chooses light, and the choice is kept" {
+    let model = loaded(3)
+    assert !model.light
+    app.update(mut model, .ToggleLight)
+    assert model.light && model.outbox.contains(.KeepLook { light: true })
+    app.update(mut model, .ToggleLight)
+    assert !model.light && model.outbox.contains(.KeepLook { light: false })
+    app.receive(mut model, .Look { light: true })
+    assert model.light
+}
+
+test "an item opened while nothing answered is read once the server is back" {
+    let model = loaded(50)
+    alive_at(mut model, 100_000)
+    app.receive(mut model, .Missed { now: 100_500 })
+    app.receive(mut model, .Missed { now: 100_510 })
+    app.update(mut model, .Open(3))
+    model.outbox.clear()
+    alive_at(mut model, 101_000)
+    assert model.outbox.contains(.Open { uid: "item-3" })
+    model.outbox.clear()
+    alive_at(mut model, 102_000)
+    assert !model.outbox.contains(.Open { uid: "item-3" })
+}
+
+test "a sign of life draws nothing, and its end does" {
+    let model = loaded(50)
+    alive_at(mut model, 100_000)
+    assert !app.hear(mut model, .Tick { now: 101_000 })
+    assert !app.hear(mut model, .Heard { now: 101_010, beat: alive.Beat { ok: true } })
+    assert !app.hear(mut model, .Tick { now: 102_000 })
+    assert !app.hear(mut model, .Missed { now: 102_010 })
+    assert app.hear(mut model, .Missed { now: 102_020 })
+    // The minutes since then stand on the screen, the seconds do not.
+    assert !app.hear(mut model, .Tick { now: 103_000 })
+    assert app.hear(mut model, .Heard { now: 104_000, beat: alive.Beat { ok: true } })
+}
+
+priv fn sound_open(native: bool) -> app.Model {
+    let model = app.Model { native }
+    let record = protocol.Record { uid: "door", kind: "sfx", path: "Sound/Effects", title: "Door", preview: protocol.Preview { audio: "C:/s/door.wav" } }
+    app.receive(mut model, .Route { path: "item/door" })
+    app.receive(mut model, .Item { detail: protocol.Detail { record } })
+    model
+}
+
+priv fn sound_asks(mut model: app.Model) -> Vec<app.Effect> {
+    let out: Vec<app.Effect> = []
+    for effect in std.mem.take(mut model.outbox) { if effect is .PlaySound { .. } || effect is .SetSound { .. } || effect is .StopSound { out.push(effect.clone()) } }
+    out
+}
+
+test "a native window plays a sound itself, and a page leaves it to its viewer" {
+    let page = sound_open(false)
+    assert sound_asks(mut page).is_empty() && page.sound.is_none()
+    let model = sound_open(true)
+    assert sound_asks(mut model) == [.PlaySound { uid: "door", file: "C:/s/door.wav", volume: 1.0 }]
+    // The answer to a favourite brings the item again: the sound does not start again.
+    if model.selected is .Some(open) && open.detail is .Some(detail) { app.receive(mut model, .Item { detail: detail.clone() }) }
+    assert sound_asks(mut model).is_empty()
+}
+
+test "a sound is paused, moved and made quieter, and ends with its item" {
+    let model = sound_open(true)
+    let _ = sound_asks(mut model)
+    assert app.hear(mut model, .Sound { playing: true, time: 0.5, duration: 4.0 })
+    assert !app.hear(mut model, .Sound { playing: true, time: 0.5, duration: 4.0 })
+    app.update(mut model, .TogglePlay)
+    app.update(mut model, .SeekTo(0.5))
+    app.update(mut model, .SeekBy(1.0))
+    app.update(mut model, .Volume(-0.2))
+    assert sound_asks(mut model) == [
+        .SetSound { playing: false, seek: .None, volume: 1.0 }
+        .SetSound { playing: false, seek: .Some(2.0), volume: 1.0 }
+        .SetSound { playing: false, seek: .Some(4.0), volume: 1.0 }
+        .SetSound { playing: false, seek: .None, volume: 0.0 }
+    ]
+    app.update(mut model, .CloseDetail)
+    assert sound_asks(mut model) == [.StopSound] && model.sound.is_none()
+    // It was on its way.
+    app.receive(mut model, .Sound { playing: true, time: 0.6, duration: 4.0 })
+    assert model.sound.is_none()
+}
+
+test "a sound that cannot be played says why until it is tried again" {
+    let model = sound_open(true)
+    app.receive(mut model, .SoundFailed { why: "No loudspeaker" })
+    assert model.sound is .Some(sound) && sound.trouble == "No loudspeaker" && !sound.playing
+    app.update(mut model, .TogglePlay)
+    assert model.sound is .Some(again) && again.trouble.is_empty() && again.playing
+}
+
+test "the time of a sound reads as the page writes it" {
+    assert clock(0.44, true) == "0.4 s"
+    assert clock(65.9, false) == "1:05"
+}
+
+test "a part of a set opens at an address of its own, so that going back works" {
+    let model = loaded(50)
+    app.update(mut model, .Open(3))
+    model.outbox.clear()
+    app.update(mut model, .Show("film-props:desk"))
+    assert model.outbox.contains(.Open { uid: "film-props:desk" })
+    assert model.outbox.contains(.Address { path: "item/film-props:desk" })
+}
+
+/// The note that goes to the server now.
+priv fn on_its_way(mut model: app.Model) -> str {
+    for effect in std.mem.take(mut model.outbox) { if effect is .Film { order } && order is .Send { id, .. } { return id.clone() } }
+    ""
+}
+
+test "a note that waits goes again while nothing on the screen moves" {
+    let model = in_a_film(WIDTH)
+    alive_at(mut model, 100_000)
+    let kept = std.json.encode(room.Parcel { id: "f0", film: "cruise", what: "{\"id\":\"n1\",\"text\":\"warmer\"}", at: "2026-12-27T00:00:02.000Z" })
+    let _ = app.hear(mut model, .Film { news: .Restored { id: "post/f0", draft: kept } })
+    let _ = app.hear(mut model, .Tick { now: 101_000 })
+    assert on_its_way(mut model) == "f0"
+    let _ = app.hear(mut model, .Film { news: .Unsent { id: "f0" } })
+    app.receive(mut model, .Heard { now: 104_000, beat: alive.Beat { ok: true } })
+    assert on_its_way(mut model).is_empty()
+    assert !app.hear(mut model, .Tick { now: 105_000 })
+    assert on_its_way(mut model) == "f0"
 }

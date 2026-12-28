@@ -1,0 +1,102 @@
+/// The rows of `docs/port/ledger/<category>.tsv`.
+namespace ledger
+
+const HEADER: str = "path\tdisposition\tstate\tnote"
+
+pub fn dispositions() -> Vec<str> { ["blood", "picture", "ts-host", "data", "docs", "delete", "keep", "minecraft"] }
+
+/// Whether the port leaves such files alone, so they are never work to do.
+pub fn is_outside(disposition: str) -> bool { disposition == "minecraft" || disposition == "picture" }
+
+pub fn states() -> Vec<str> { ["todo", "done"] }
+
+@derive(std.Json)
+pub struct Row {
+    path: str
+    category: str
+    disposition: str
+    state: str
+    @std.Json(omit_empty: true) note: str = ""
+}
+
+priv fn Row.line(r: Row) -> str { "${r.path}\t${r.disposition}\t${r.state}\t${r.note}" }
+
+pub fn dir(root: str) -> str { js.path.resolve(root, "docs/port/ledger") }
+
+pub fn parse(category: str, text: str) -> Vec<Row> fails { args.Halt } {
+    let rows: Vec<Row> = []
+    let at: u64 = 0
+    for line in text.lines() {
+        at += 1
+        if at == 1 && line == HEADER { continue }
+        let cells = line.split("\t")
+        if at == 1 || cells.len() != 4 {
+            fail wrong("$category.tsv line $at: expected ${if at == 1 { "the header" } else { "4 columns" }}")
+        }
+        rows.push(Row {
+            path: cells[0].clone(), category: category.clone(), disposition: cells[1].clone(),
+            state: cells[2].clone(), note: cells[3].clone(),
+        })
+    }
+    rows
+}
+
+pub fn text_of(rows: Vec<Row>) -> str {
+    let sorted = rows.clone()
+    sorted.sort_by { a, b => a.path.cmp(b.path) }
+    let out = "$HEADER\n"
+    for row in sorted { out.push("${row.line()}\n") }
+    out
+}
+
+pub fn load(root: str) -> Vec<Row> needs { std.sys.Fs } fails { args.Halt } {
+    let rows: Vec<Row> = []
+    for category in categories(root)? {
+        let path = js.path.resolve(dir(root), "$category.tsv")
+        let text = try { files.read(path)? } catch { _ => fail wrong("cannot read $path") }
+        rows.append_move(move parse(category, text)?)
+    }
+    rows
+}
+
+pub fn categories(root: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    let entries = try { std.sys.Fs.list(dir(root))? } catch { std.sys.IoError { kind, path } => fail wrong("cannot read $path: $kind") }
+    let names: Vec<str> = []
+    for entry in entries {
+        if entry.name.ends_with(".tsv") { names.push(entry.name[..entry.name.len() - 4].clone()) }
+    }
+    names.sort()
+    names
+}
+
+/// `rows` with one row in each category file for that file itself.
+pub fn with_own_files(rows: Vec<Row>) -> Vec<Row> {
+    let out: Vec<Row> = [row.clone() for row in rows if row.path != own_file(row.category)]
+    let names: Set<str> = Set.new()
+    for row in out { names.insert(row.category.clone()) }
+    for name in names.items_view() {
+        out.push(Row { path: own_file(name), category: name.clone(), disposition: "data", state: "done" })
+    }
+    out
+}
+
+priv fn own_file(category: str) -> str { "docs/port/ledger/$category.tsv" }
+
+/// Writes each category file that `rows` changes and removes those left without a row.
+pub fn save(root: str, rows: Vec<Row>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, std.sys.IoError } {
+    let by: Map<str, Vec<Row>> = Map.new()
+    for category in categories(root)? { by.insert(category.clone(), []) }
+    for row in rows {
+        let list = by.get_cloned(row.category) ?? []
+        list.push(row.clone())
+        by.insert(row.category.clone(), list)
+    }
+    for category in by.keys() {
+        let path = js.path.resolve(dir(root), "$category.tsv")
+        let list = by.get_cloned(category) ?? []
+        if list.is_empty() { std.sys.Fs.remove(path)?; continue }
+        let text = text_of(list)
+        let now = files.read(path) ?? ""
+        if now != text { files.write(path, text)? }
+    }
+}

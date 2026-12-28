@@ -5,8 +5,21 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 import { ContactShadow } from "./contact-shadow";
 import { fitDistance } from "./framing";
+import { LOOK } from "./look";
 import type { Choice, Theme, ViewerStats } from "./messages";
 import type { Capture } from "./session";
+
+export interface SkyLight {
+  readonly keyDir: THREE.Vector3;
+  readonly keyColor: THREE.Color;
+  readonly keyIntensity: number;
+  readonly rimDir: THREE.Vector3;
+  readonly rimColor: THREE.Color;
+  readonly rimIntensity: number;
+  readonly hemiSky: THREE.Color;
+  readonly hemiGround: THREE.Color;
+  readonly hemiIntensity: number;
+}
 
 export interface StageView {
   tick?(seconds: number): boolean;
@@ -24,8 +37,24 @@ export const ANGLES: readonly (Choice & { from: readonly [number, number, number
 export const angleDirection = (id: string) =>
   new THREE.Vector3(...(ANGLES.find((a) => a.id === id) ?? ANGLES[0]!).from).normalize();
 
-const BACKGROUND: Record<Theme, number> = { dark: 0x1d1e22, light: 0xe6e7ea };
+const BACKGROUND: Record<Theme, string> = { dark: LOOK.backdrop, light: LOOK.light.backdrop };
 const FOV = 30;
+const ENVIRONMENT_INTENSITY = 0.75;
+const KEY_FROM = new THREE.Vector3(-0.9, 1.5, 1.1);
+const RIM_FROM = new THREE.Vector3(1.1, 0.7, -1.4);
+const KEY_REACH = KEY_FROM.length() * 2;
+const RIM_REACH = RIM_FROM.length() * 2;
+const STUDIO_LIGHT: SkyLight = {
+  keyDir: KEY_FROM.normalize(),
+  keyColor: new THREE.Color(0xfff4e8),
+  keyIntensity: 2.1,
+  rimDir: RIM_FROM.normalize(),
+  rimColor: new THREE.Color(0xdfe8ff),
+  rimIntensity: 1.2,
+  hemiSky: new THREE.Color(0xffffff),
+  hemiGround: new THREE.Color(0x000000),
+  hemiIntensity: 0,
+};
 const SCALES = [1, 0.8, 0.65, 0.5];
 const SLOW_FRAME_MS = 24;
 
@@ -35,8 +64,13 @@ export class Stage {
   readonly camera = new THREE.PerspectiveCamera(FOV, 1, 0.01, 200);
   readonly controls: OrbitControls;
   readonly content = new THREE.Group();
-  private readonly key = new THREE.DirectionalLight(0xfff4e8, 2.1);
-  private readonly rim = new THREE.DirectionalLight(0xdfe8ff, 1.2);
+  private readonly key = new THREE.DirectionalLight();
+  private readonly rim = new THREE.DirectionalLight();
+  private readonly hemisphere = new THREE.HemisphereLight();
+  private light = STUDIO_LIGHT;
+  private readonly lit = new THREE.Box3();
+  private relight: (() => void) | null = null;
+  drive: ((seconds: number) => boolean) | null = null;
   private readonly contact: ContactShadow;
   private studio: THREE.WebGLRenderTarget | null = null;
   private equirect: THREE.Texture | null = null;
@@ -74,10 +108,11 @@ export class Stage {
     host.append(canvas);
 
     this.contact = new ContactShadow(this.coarse ? 256 : 512);
+    this.useLight(STUDIO_LIGHT);
     this.key.castShadow = true;
     this.key.shadow.mapSize.setScalar(this.coarse ? 1024 : 2048);
     this.key.shadow.radius = 3;
-    this.scene.add(this.key, this.key.target, this.rim, this.rim.target, this.content, this.contact.group);
+    this.scene.add(this.key, this.key.target, this.rim, this.rim.target, this.hemisphere, this.content, this.contact.group);
     this.buildStudio();
 
     this.controls = new OrbitControls(this.camera, canvas);
@@ -107,7 +142,7 @@ export class Stage {
     this.view = null;
     this.content.clear();
     this.setEnvironment(null);
-    this.scene.environmentIntensity = 0.75;
+    this.scene.environmentIntensity = ENVIRONMENT_INTENSITY;
     this.scene.environmentRotation.set(0, 0, 0);
     this.scene.backgroundRotation.set(0, 0, 0);
     this.scene.backgroundBlurriness = 0;
@@ -154,6 +189,28 @@ export class Stage {
     } else this.scene.background = new THREE.Color(BACKGROUND[this.theme]);
     this.scene.environment = (this.equirectTarget ?? this.studio!).texture;
     this.invalidate();
+  }
+
+  lightWith(sky: SkyLight | null, again: (() => void) | null = null) {
+    this.relight = again;
+    this.useLight(sky ?? STUDIO_LIGHT);
+    if (!sky) {
+      this.scene.environment = (this.equirectTarget ?? this.studio!).texture;
+      this.scene.environmentIntensity = ENVIRONMENT_INTENSITY;
+    }
+    if (!this.lit.isEmpty()) this.placeLights();
+    this.invalidateShadow();
+  }
+
+  private useLight(light: SkyLight) {
+    this.light = light;
+    this.key.color.copy(light.keyColor);
+    this.key.intensity = light.keyIntensity;
+    this.rim.color.copy(light.rimColor);
+    this.rim.intensity = light.rimIntensity;
+    this.hemisphere.color.copy(light.hemiSky);
+    this.hemisphere.groundColor.copy(light.hemiGround);
+    this.hemisphere.intensity = light.hemiIntensity;
   }
 
   setFloor(shown: boolean) {
@@ -206,6 +263,7 @@ export class Stage {
     for (const object of [this.camera, this.contact.group, this.key, this.key.target, this.rim, this.rim.target])
       object.position.add(offset);
     this.controls.target.add(offset);
+    this.lit.translate(offset);
   }
 
   placeFloorShadow(box: THREE.Box3) {
@@ -214,13 +272,19 @@ export class Stage {
   }
 
   fitLights(box: THREE.Box3) {
-    const center = box.getCenter(new THREE.Vector3());
-    const radius = box.getSize(new THREE.Vector3()).length() / 2 || 1;
     this.contact.place(box);
+    this.lit.copy(box);
+    this.placeLights();
+    this.invalidateShadow();
+  }
+
+  private placeLights() {
+    const center = this.lit.getCenter(new THREE.Vector3());
+    const radius = this.lit.getSize(new THREE.Vector3()).length() / 2 || 1;
     this.key.target.position.copy(center);
-    this.key.position.copy(center).add(new THREE.Vector3(-0.9, 1.5, 1.1).multiplyScalar(radius * 2));
+    this.key.position.copy(center).addScaledVector(this.light.keyDir, radius * KEY_REACH);
     this.rim.target.position.copy(center);
-    this.rim.position.copy(center).add(new THREE.Vector3(1.1, 0.7, -1.4).multiplyScalar(radius * 2));
+    this.rim.position.copy(center).addScaledVector(this.light.rimDir, radius * RIM_REACH);
     const shadow = this.key.shadow;
     shadow.camera.left = shadow.camera.bottom = -radius * 1.2;
     shadow.camera.right = shadow.camera.top = radius * 1.2;
@@ -229,7 +293,6 @@ export class Stage {
     shadow.camera.updateProjectionMatrix();
     shadow.bias = -0.0002;
     shadow.normalBias = radius * 0.004;
-    this.invalidateShadow();
   }
 
   private pixelRatio() {
@@ -272,8 +335,9 @@ export class Stage {
     this.frameRequest = 0;
     const elapsed = this.lastFrameMs ? now - this.lastFrameMs : 0;
     this.lastFrameMs = now;
-    const animating = this.view?.tick?.(Math.min(0.1, elapsed / 1000)) ?? false;
-    const moving = this.controls.enabled && !this.view?.render && this.controls.update();
+    const seconds = Math.min(0.1, elapsed / 1000);
+    const animating = this.view?.tick?.(seconds) ?? false;
+    const moving = this.drive ? this.drive(seconds || 1 / 60) : this.controls.enabled && !this.view?.render && this.controls.update();
     this.adapt(elapsed);
     this.draw();
     if (animating || moving) this.invalidate();
@@ -329,6 +393,7 @@ export class Stage {
     this.studio = null;
     this.equirectTarget = null;
     this.buildStudio();
+    this.relight?.();
     this.hooks.restored();
     this.invalidate();
   };

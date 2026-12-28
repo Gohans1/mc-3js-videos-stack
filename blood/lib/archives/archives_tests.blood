@@ -1,0 +1,135 @@
+namespace archives
+
+/// Runs `body` in a folder of its own, on the real disk: links and rights matter here.
+priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(js.path.parent(path))?
+    std.sys.write_text(path, text)?
+}
+
+priv fn why_not(zip: str, local: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    try { let _ = restore_vault(zip, local, .Nowhere)?; "" } catch { Bad { why } => why, std.sys.IoError { kind, path } => "$path ${kind.message()}" }
+}
+
+/// An archive with one file of any name.
+priv fn odd(path: str, name: str, source: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let w = writer(path)?
+    defer w.close()
+    let _ = w.add(source, name, false)?
+    w.finish()?
+}
+
+test "a vault packed and put back is the same vault, without what must stay out" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-archives-")?
+        defer dir.close_quiet()
+        let (from, to, zip) = (js.path.resolve(dir.path(), "from"), js.path.resolve(dir.path(), "to"), js.path.resolve(dir.path(), "out/core.zip"))
+        put("$from/props/a/one.json", "{\"a\": [1, 2, 3]}\n".repeat(200))?
+        put("$from/props/b.PNG", "stored as it is")?
+        put("$from/sfx/é 🎬.wav", "sound")?
+        put("$from/favorites.json", "{}")?
+        put("$from/props/.hidden/x.txt", "no")?
+        put("$from/props/half.glb.part", "no")?
+        put("$from/props/half.part.7z", "no")?
+        put("$from/tools/secret.txt", "no")?
+        let made = pack_vault(from, zip, .Core, .Nowhere)?
+        assert made.files == 4 && made.parts == ["favorites.json", "props", "sfx"]
+        let first = restore_vault(zip, to, .Nowhere)?
+        assert first.written == 4 && first.kept == 0 && first.parts == made.parts
+        for name in ["props/a/one.json", "props/b.PNG", "sfx/é 🎬.wav", "favorites.json"] { assert std.sys.Fs.read("$from/$name")? == std.sys.Fs.read("$to/$name")? }
+        assert !(std.sys.Fs.exists("$to/tools")?) && !(std.sys.Fs.exists("$to/props/.hidden")?)
+        put("$to/props/b.PNG", "stored as it IS")?
+        let second = restore_vault(zip, to, .Nowhere)?
+        assert second.written == 1 && second.kept == 3 && std.sys.Fs.read_text("$to/props/b.PNG")? == "stored as it is"
+        assert std.sys.Fs.list("$to/props")?.len() == 2 && std.sys.Fs.list(js.path.parent(zip))?.len() == 1
+    }
+}
+
+test "names that lead elsewhere, folders in the way and damaged files are refused before harm is done" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-archives-")?
+        defer dir.close_quiet()
+        let (root, zip) = (js.path.resolve(dir.path(), ""), js.path.resolve(dir.path(), "odd.zip"))
+        put("$root/one.txt", "one")?
+        for name in ["../one.txt", "/props/one.txt", "C:/one.txt", "props\\one.txt", "tools/one.txt", "cache/one.txt", "loose.txt", "props//one.txt", "props/../../one.txt"] {
+            odd(zip, name, "$root/one.txt")?
+            assert why_not(zip, "$root/to") == "$zip is not a vault archive: $name lies outside allowed vault asset paths (tools and cache are excluded; bun run pack:vault makes one)"
+        }
+        assert !(std.sys.Fs.exists("$root/to")?)
+        odd(zip, "props/one.txt", "$root/one.txt")?
+        std.sys.Fs.make_dir_all("$root/to/props/one.txt")?
+        assert why_not(zip, js.path.resolve(root, "to")).starts_with("Refusing to overwrite directory ")
+        put("$root/file/props", "a file where a folder should be")?
+        assert why_not(zip, js.path.resolve(root, "file")).starts_with("Refusing to restore through symlink/junction or non-directory ancestor: ")
+        let bytes = std.sys.Fs.read(zip)?
+        bytes[30 + "props/one.txt".len()] = 'X'
+        std.sys.Fs.write(zip, bytes)?
+        assert why_not(zip, "$root/new") == "props/one.txt is damaged in $zip (a download cut short or changed): download it again"
+        assert !(std.sys.Fs.exists("$root/new/props/one.txt")?)
+    }
+}
+
+test "a junction is neither packed nor written through" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-archives-")?
+        defer dir.close_quiet()
+        let root = js.path.resolve(dir.path(), "")
+        put("$root/away/secret.txt", "secret")?
+        put("$root/from/props/own.txt", "own")?
+        std.sys.Fs.make_dir_all("$root/to")?
+        for link in ["$root/from/props/link", "$root/from/sfx", "$root/to/props"] {
+            let cmd = std.sys.command("cmd.exe")
+            cmd.args = ["/c", "mklink", "/J", link.replace("/", "\\"), "$root/away".replace("/", "\\")]
+            assert std.sys.Process.run_status(cmd)?.status is .Code { code: 0 }
+        }
+        let zip = js.path.resolve(root, "core.zip")
+        let made = pack_vault(js.path.resolve(root, "from"), zip, .Core, .Nowhere)?
+        assert made.files == 1 && made.parts == ["props"]
+        assert why_not(zip, js.path.resolve(root, "to")).starts_with("Refusing to restore through symlink/junction")
+        assert std.sys.Fs.list("$root/away")?.len() == 1
+    }
+}
+
+test "other programs read the archive" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-archives-")?
+        defer dir.close_quiet()
+        let root = js.path.resolve(dir.path(), "")
+        put("$root/v/sound/a.json", "x".repeat(5000))?
+        put("$root/v/sound/é.wav", "wave")?
+        let zip = js.path.resolve(root, "s.zip")
+        let _ = pack_vault(js.path.resolve(root, "v"), zip, .Sound, .Nowhere)?
+        let cmd = std.sys.command("python")
+        cmd.args = ["-c", "import sys, zipfile\nz = zipfile.ZipFile(sys.argv[1])\nassert z.testzip() is None\nprint(ascii([(i.filename, i.file_size, i.compress_type) for i in z.infolist()]))", zip]
+        let done = std.sys.Process.run_status(cmd)?
+        assert done.stdout.trim() == "[('sound/a.json', 5000, 8), ('sound/\\xe9.wav', 4, 0)]"
+        assert pack_vault("$root/none", "$root/none.zip", .Sound, .Nowhere)?.files == 0
+        let empty = try { let _ = pack_vault("$root/none", "$root/none.zip", .Heavy, .Nowhere)?; "" } catch { Bad { why } => why, _ => "io" }
+        assert empty == "No matching vault assets found in $root/none to pack into $root/none.zip"
+    }
+}
+
+test "the realistic films' assets go to their two places and back, and nothing else is taken for them" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-archives-")?
+        defer dir.close_quiet()
+        let root = js.path.resolve(dir.path(), "")
+        put("$root/out/real/catalog.json", "{\"items\":1}")?
+        put("$root/in/tools/mpfb/pack1.zip", "zipbytes")?
+        for name in ["gobos", "ies", "luts", "optics", "glsl-studies"] { put("$root/in/$name/sample.txt", name)? }
+        let zip = js.path.resolve(root, "real.zip")
+        let made = pack_real("$root/in", "$root/out", zip, .Nowhere)?
+        assert made.files == 2 && made.parts == ["mpfb", "real"]
+        let first = restore_real(zip, "$root/to", "$root/far", .Nowhere)?
+        assert first.written == 2 && first.kept == 0 && first.parts == ["mpfb", "real"]
+        assert std.sys.Fs.read_text("$root/far/real/catalog.json")? == "{\"items\":1}" && std.sys.Fs.read_text("$root/to/tools/mpfb/pack1.zip")? == "zipbytes"
+        let second = restore_real(zip, "$root/to", "$root/far", .Nowhere)?
+        assert second.written == 0 && second.kept == 2
+        for name in ["real/../../escape.txt", "notes/escape.txt"] {
+            odd(js.path.resolve(root, "odd.zip"), name, "$root/in/ies/sample.txt")?
+            let why = try { let _ = restore_real(js.path.resolve(root, "odd.zip"), "$root/bad", "$root/worse", .Nowhere)?; "" } catch { Bad { why } => why, _ => "io" }
+            assert why.contains("is not a real-film vault archive")
+        }
+        assert !(std.sys.Fs.exists("$root/bad")?) && !(std.sys.Fs.exists("$root/worse")?)
+        assert pack_vault("$root/in", js.path.resolve(root, "core.zip"), .Core, .Nowhere)?.parts == ["glsl-studies", "gobos", "ies", "luts", "optics"]
+    }
+}

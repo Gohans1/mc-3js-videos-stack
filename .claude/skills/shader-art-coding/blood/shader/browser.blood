@@ -1,0 +1,148 @@
+/// Runs a page in the installed Chrome without a window, where WebGPU gets the real graphics card.
+/// The page answers over loopback: `/line` prints a line, `/file/NAME` saves a file, `/end` ends
+/// the run with `ok` or anything else. One connection at a time is enough for one page.
+namespace browser
+
+pub struct Error { pub message: str }
+
+const SECOND: u64 = 1_000_000_000
+
+priv fn because(what: str, kind: std.sys.IoKind) -> Error { Error { message: "$what: ${kind.message()}" } }
+
+priv fn chrome() -> str needs { std.sys.Fs, std.sys.Env } fails { Error } {
+    if std.sys.Env.var("CHROME") is .Some(path) { return path }
+    let local = std.sys.Env.var("LOCALAPPDATA") ?? ""
+    for path in [
+        "C:/Program Files/Google/Chrome/Application/chrome.exe",
+        "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+        "$local/Google/Chrome/Application/chrome.exe",
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/usr/bin/google-chrome",
+        "/usr/bin/google-chrome-stable",
+    ] {
+        if std.sys.Fs.exists(path) ?? false { return path.clone() }
+    }
+    fail Error { message: "Chrome is not installed where it usually is; set CHROME to its path" }
+}
+
+priv fn spawn(program: str, args: Vec<str>) -> std.sys.IoChild needs { std.sys.Process } fails { Error } {
+    let cmd = std.sys.command(program)
+    for a in args { cmd.args.push(a.clone()) }
+    let how = std.sys.SpawnOptions.piped()
+    how.stdout = .Null
+    how.stderr = .Null
+    try { std.sys.spawn_io(cmd, how)? } catch { std.sys.IoError { kind, .. } => fail because("cannot start $program", kind) }
+}
+
+/// One request, or nothing when the connection stays silent, as Chrome's spare ones do.
+priv struct Request { path: str, body: std.bytes.Bytes }
+
+priv fn read_request(fd: std.os.Fd) -> Option<Request> needs { std.sys.Net, std.sys.Clock } {
+    let got = std.bytes.Bytes.new()
+    let head: u64 = 0
+    let want: u64 = 0
+    let path = ""
+    let deadline = std.sys.Clock.now() + SECOND / 5
+    loop {
+        let n = try { std.sys.Net.recv_upto(fd, mut got, 1 << 20)? } catch {
+            std.sys.IoError { kind, .. } => {
+                if !(kind is .WouldBlock) || std.sys.Clock.now() > deadline { return .None }
+                std.sys.Clock.sleep(std.time.millis(1))
+                continue
+            },
+        }
+        if n == 0 { return .None }
+        deadline = std.sys.Clock.now() + 30 * SECOND
+        if head == 0 {
+            let text = std.text.from_utf8_lossy(got.view_of())
+            let end = text.find("\r\n\r\n") catch { NotFound {} => continue }
+            head = end + 4
+            let lines = text[..end].clone().split("\r\n")
+            let words = lines[0].split(" ")
+            if words.len() < 2 { return .None }
+            path = words[1].clone()
+            for line in lines {
+                if std.text.lower(line.clone()).starts_with("content-length:") { want = std.text.parse_u64(line[15..].trim().clone()) ?? 0 }
+            }
+        }
+        if got.len() >= head + want {
+            let body = std.bytes.Bytes.new()
+            body.push_bytes(got.view_of()[head..head + want])
+            return .Some(Request { path, body })
+        }
+    }
+}
+
+priv fn answer(fd: std.os.Fd, body: str) needs { std.sys.Net } {
+    let head = "HTTP/1.1 200 OK\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: ${body.len()}\r\nconnection: close\r\n\r\n"
+    try {
+        std.sys.Net.set_nonblocking(fd, false)?
+        std.sys.Net.send(fd, std.bytes.of_str("$head$body"))?
+        std.sys.Net.shutdown_write(fd)?
+    } catch { std.sys.IoError { .. } => {} }
+}
+
+pub struct Job {
+    pub page: str
+    /// Where `/file/NAME` goes.
+    pub folder: str
+    /// Silence after which the page counts as stuck.
+    pub quiet_s: u64
+}
+
+pub fn run(job: Job) -> bool needs { std.sys.Host } fails { Error } {
+    let program = chrome()?
+    let listener = try { std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})? } catch {
+        std.sys.IoError { kind, .. } => fail because("cannot listen on 127.0.0.1", kind),
+    }
+    defer std.sys.Net.close_quiet(move listener)
+    let port = try {
+        std.sys.Net.set_nonblocking(listener, true)?
+        std.sys.Net.local_port(listener)?
+    } catch { std.sys.IoError { kind, .. } => fail because("cannot listen on 127.0.0.1", kind) }
+    let temp = (std.sys.Env.var("TEMP") ?? "/tmp").replace("\\", "/")
+    let profile = "$temp/shader-chrome-$port-${std.sys.Clock.now()}"
+    let page = spawn(program, [
+        "--headless", "--no-first-run", "--no-default-browser-check", "--disable-background-timer-throttling",
+        "--disable-renderer-backgrounding", "--force-color-profile=srgb", "--user-data-dir=$profile", "http://127.0.0.1:$port/",
+    ])?
+    let result: std.Result<bool, str> = try { .Ok(answer_page(job, listener)?) } catch { Error { message } => .Err(message) }
+    page.abort()
+    // Chrome's helpers let go of the profile a moment after it ends.
+    for _ in 0..20 {
+        let gone = try { std.sys.Fs.remove_tree(profile)?; true } catch { std.sys.IoError { kind, .. } => kind is .NotFound }
+        if gone { break }
+        std.sys.Clock.sleep(std.time.millis(150))
+    }
+    match result {
+        .Ok(ok) => ok,
+        .Err(message) => fail Error { message },
+    }
+}
+
+priv fn answer_page(job: Job, listener: std.os.Fd) -> bool needs { std.sys.Host } fails { Error } {
+    let last = std.sys.Clock.now()
+    loop {
+        if std.sys.Clock.now() - last > job.quiet_s * SECOND { fail Error { message: "the page said nothing for ${job.quiet_s} s" } }
+        let fd = try { std.sys.Net.accept_nonblocking(listener)? } catch {
+            std.sys.IoError { .. } => {
+                std.sys.Clock.sleep(std.time.millis(2))
+                continue
+            },
+        }
+        defer std.sys.Net.close_quiet(move fd)
+        let Some(Request { path, body }) = read_request(fd) else { continue }
+        last = std.sys.Clock.now()
+        if path == "/" { answer(fd, job.page); continue }
+        answer(fd, "")
+        if path == "/line" { std.sys.Stdio.eprintln(std.text.from_utf8_lossy(body.view_of())) }
+        if path == "/end" { return std.text.from_utf8_lossy(body.view_of()) == "ok" }
+        if path.starts_with("/file/") {
+            let name = path[6..].clone()
+            if name.contains("/") || name.contains("\\") { fail Error { message: "bad file name `$name`" } }
+            try { std.sys.Fs.write_atomic("${job.folder}/$name", body)? } catch {
+                std.sys.IoError { kind, .. } => fail because("cannot write ${job.folder}/$name", kind),
+            }
+        }
+    }
+}

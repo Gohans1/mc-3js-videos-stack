@@ -1,0 +1,83 @@
+/// BM25: a word counts more the rarer it is, and less in a long text.
+namespace bm25
+
+const K1: f64 = 1.2
+const B: f64 = 0.75
+
+@derive(Copy)
+pub struct Hit {
+    /// Its place in the list that was searched.
+    index: u64
+    score: f64
+    /// How many of the slots it answers.
+    matched: u64
+}
+
+pub struct Query {
+    /// One slot per word asked for, holding the words that answer it; the best one counts.
+    slots: Vec<Vec<str>>
+    /// Words that only add to a text some slot already found.
+    extra: Vec<str> = []
+}
+
+/// How often each word of the query is in `doc`.
+priv fn counts(doc: Vec<str>, places: Map<str, u64>) -> Vec<f64> {
+    let out: Vec<f64> = Vec.filled(places.len(), 0.0)
+    for word in doc { if places.index_of_str_opt(word) is .Some(at) { out[at] += 1.0 } }
+    out
+}
+
+/// The texts that answer `query`, best first; equal ones keep their order. A text that answers
+/// half the slots gets half its score.
+pub fn rank(docs: Vec<Vec<str>>, query: Query) -> Vec<Hit> {
+    let places: Map<str, u64> = Map.new()
+    for slot in query.slots { for word in slot { places.insert(word.clone(), 0) } }
+    for word in query.extra { places.insert(word.clone(), 0) }
+    if docs.is_empty() || places.is_empty() { return [] }
+    let found: Vec<Vec<f64>> = [counts(doc, places) for doc in docs]
+    let with_word: Vec<f64> = Vec.filled(places.len(), 0.0)
+    let total: f64 = 0.0
+    for i in 0..docs.len() {
+        total += docs[i].len().to_f64()
+        for w in 0..places.len() { if found[i][w] > 0.0 { with_word[w] += 1.0 } }
+    }
+    let average = total / docs.len().to_f64()
+    let rarity: Vec<f64> = [(1.0 + (docs.len().to_f64() - n + 0.5) / (n + 0.5)).ln() for n in with_word]
+    let out: Vec<Hit> = []
+    for i in 0..docs.len() {
+        let long = K1 * (1.0 - B + B * docs[i].len().to_f64() / average)
+        let sum: f64 = 0.0
+        let matched: u64 = 0
+        for slot in query.slots {
+            let best: f64 = 0.0
+            for word in slot { best = best.max(worth(found[i], rarity, places, word, long)) }
+            sum += best
+            if best > 0.0 { matched += 1 }
+        }
+        if matched == 0 { continue }
+        let more: f64 = 0.0
+        for word in query.extra { more += worth(found[i], rarity, places, word, long) }
+        out.push(Hit { index: i, score: (sum + more) * matched.to_f64() / query.slots.len().to_f64(), matched })
+    }
+    out.sort_by { (a: Hit, b: Hit) -> std.Ordering => if a.score > b.score { .Less } else if a.score < b.score { .Greater } else { .Equal } }
+    out
+}
+
+priv fn worth(found: Vec<f64>, rarity: Vec<f64>, places: Map<str, u64>, word: str, long: f64) -> f64 {
+    let .Some(at) = places.index_of_str_opt(word) else { return 0.0 }
+    if found[at] == 0.0 { 0.0 } else { rarity[at] * found[at] * (K1 + 1.0) / (found[at] + long) }
+}
+
+test "rare words, short texts and whole answers come first" {
+    let docs: Vec<Vec<str>> = [words("a wooden door closes slowly in the old house"), words("door slam"), words("glass breaks"), words("door creak")]
+    let hits = rank(docs, Query { slots: [["door"], ["slam"]] })
+    assert [h.index for h in hits] == [1, 3, 0]
+    assert hits[0].matched == 2 && hits[1].matched == 1
+    assert rank(docs, Query { slots: [["zebra"]] }).is_empty()
+    assert rank([], Query { slots: [["door"]] }).is_empty()
+}
+
+test "an extra word lifts what was found and finds nothing itself" {
+    let docs: Vec<Vec<str>> = [["walk"], ["walk", "into"], ["into"]]
+    assert [h.index for h in rank(docs, Query { slots: [["walk"]], extra: ["into"] })] == [1, 0]
+}

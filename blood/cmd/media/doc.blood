@@ -1,0 +1,71 @@
+/// The JSON reports a run keeps.
+namespace media
+
+/// Why a run stops, in words for the user.
+pub struct Fault { why: str }
+
+/// A JSON object whose members are set as they become known; they keep that order.
+pub struct Doc { v: std.json.Value }
+
+pub fn Doc.of(members: Vec<(str, std.json.Value)>) -> Doc {
+    let out = std.json.object()
+    for (key, value) in members { out.push(key, value.clone()) }
+    Doc { v: out.finish() }
+}
+
+pub fn Doc.set(mut d: Doc, key: str, value: std.json.Value) { d.v = js.json.set(d.v, key, value) }
+
+pub fn Doc.text(d: Doc) -> str { js.stringify(d.v, 2) ?? "{}" }
+
+/// Readers see the old report or the new one, never half of it.
+pub fn Doc.save(d: Doc, path: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } { files.write(path, "${d.text()}\n")? }
+
+priv fn num(x: f64) -> std.json.Value { std.json.Value.parse(js.number(x)) ?? std.json.Value.Null }
+
+priv fn some_num(x: Option<f64>) -> std.json.Value { if x is .Some(n) { num(n) } else { .Null } }
+
+priv fn some_str(x: Option<str>) -> std.json.Value { if x is .Some(s) { .Str(s.clone()) } else { .Null } }
+
+priv fn row(items: Vec<std.json.Value>) -> std.json.Value { js.json.array(items) }
+
+priv fn strings(items: Vec<str>) -> std.json.Value { row([.Str(s.clone()) for s in items]) }
+
+priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value { Doc.of(members).v }
+
+priv fn text(v: std.json.Value, key: str) -> str { js.json.str(v, key) ?? "" }
+
+priv fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$line\n") ?? () }
+
+priv fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } fails { Fault } {
+    try { std.json.Value.parse(files.read(path)?)? } catch {
+        std.sys.IoError { kind, .. } => fail Fault { why: "$path: ${kind.message()}" },
+        std.Malformed { .. } => fail Fault { why: "$path is not UTF-8" },
+        bad => fail Fault { why: "$path is not valid JSON (${bad.format()})" },
+    }
+}
+
+/// The SHA-256 of a file of any size.
+priv fn digest(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let sum = std.crypto.Sha256.new()
+    let fd = std.sys.Fs.open(path, .Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let part = std.bytes.Bytes.new()
+    loop {
+        part.clear()
+        if std.sys.Fs.read_some(fd, mut part)? == 0 { break }
+        sum.update(part.view_of())
+    }
+    let out = ""
+    std.enc.push_hex(mut out, sum.finish(), 32)
+    out
+}
+
+/// What a second of a file may look like on a command line: `65`, `65s`, `1:05.250`.
+priv fn second(name: str, raw: str) -> f64 fails { args.Halt } { args.second(name, raw, "file", 0.0, std.f64.INFINITY)? }
+
+/// The words of `--at` and the like.
+priv fn seconds(name: str, raw: str) -> Vec<f64> fails { args.Halt } { [second(name, part)? for part in raw.split(",")] }
+
+priv fn count(g: args.Given, flag: str, usual: u64) -> u64 fails { args.Halt } {
+    if g.value(flag) is .Some(raw) { args.number(flag, raw, args.Range { min: 1.0, whole: true })?.to_u64() } else { usual }
+}

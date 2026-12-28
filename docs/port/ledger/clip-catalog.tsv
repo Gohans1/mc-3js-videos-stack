@@ -1,0 +1,29 @@
+path	disposition	state	note
+blood/cmd/clips/check.blood	blood	done	
+blood/cmd/clips/clips_tests.blood	blood	done	
+blood/cmd/clips/eval.blood	blood	done	
+blood/cmd/clips/jev.blood	blood	done	
+blood/cmd/clips/main.blood	blood	done	
+blood/cmd/clips/measure.blood	blood	done	
+blood/cmd/clips/package.blood	blood	done	
+blood/cmd/clips/report.blood	blood	done	
+blood/cmd/clips/review.blood	blood	done	
+blood/cmd/clips/sheet.blood	blood	done	
+blood/lib/jev/ask.blood	blood	done	
+blood/lib/jev/jev_tests.blood	blood	done	
+blood/lib/jev/judge.blood	blood	done	
+blood/lib/jev/keys.blood	blood	done	
+blood/lib/jev/package.blood	blood	done	
+blood/lib/mocap/clip.blood	blood	done	
+blood/lib/mocap/package.blood	blood	done	
+blood/lib/mocap/scene.blood	blood	done	
+blood/lib/mocap/search.blood	blood	done	
+blood/lib/proc/watch.blood	blood	done	
+docs/port/ledger/clip-catalog.tsv	data	done	
+packages/clip-catalog/catalog.ts	minecraft	done	a three.js page that poses the Minecraft player and measures or draws the clip; the Minecraft removal gives it a real-actor body
+packages/clip-catalog/catalog_eval.txt	data	done	
+packages/clip-catalog/catalog_sheet.ts	minecraft	done	a three.js page that poses the Minecraft player and measures or draws the clip; the Minecraft removal gives it a real-actor body
+packages/clip-catalog/jev.ts	keep	done	Live Studio and scripts/find.ts rank with it; the question itself goes to mc clips jev
+packages/clip-catalog/mocap.ts	minecraft	done	a three.js page that poses the Minecraft player and measures or draws the clip; the Minecraft removal gives it a real-actor body
+packages/clip-catalog/package.json	minecraft	done	the measuring pages it serves pose Steve
+packages/clip-catalog/screen.json	data	done	the settings `mc clips` and `mc find` read

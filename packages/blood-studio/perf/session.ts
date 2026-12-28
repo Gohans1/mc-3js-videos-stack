@@ -75,7 +75,7 @@ export async function runSession({ browser, target, profile, loadOnly, attached 
   let lastNetworkAt = Date.now();
   const offs = [
     cdp.on("Network.requestWillBeSent", (p, from) => {
-      if (!ours(from) || p.request.url.startsWith("data:") || p.request.url.startsWith("blob:")) return;
+      if (!ours(from) || p.type === "EventSource" || p.request.url.startsWith("data:") || p.request.url.startsWith("blob:")) return;
       requests.set(p.requestId, { mime: "", url: p.request.url, wire: 0, body: 0, done: false });
       inflight.add(p.requestId);
       lastNetworkAt = Date.now();
@@ -301,7 +301,7 @@ export async function runSession({ browser, target, profile, loadOnly, attached 
     await fire();
     const result = await evaluate("__bench.pending", STEP_TIMEOUT_MS + 10_000);
     if (result.timedOut) throw new Error(`never became true: ${result.timedOut}`);
-    return result as { at: Record<string, number>; eventTimingMs: number | null; blockingMs: number };
+    return result as { at: Record<string, number>; eventTimingMs: number | null; blockingMs: number; longestTaskMs: number };
   };
 
   const loadPage = async (label: "cold" | "warm") => {
@@ -321,6 +321,8 @@ export async function runSession({ browser, target, profile, loadOnly, attached 
     await networkIdle();
     const cpu1 = await cpuByType();
     set(`load.${label}.fcpMs`, load.marks.fcp);
+    set(`load.${label}.screenMs`, load.marks.screen);
+    set(`load.${label}.longestTaskMs`, load.longestTask);
     set(`load.${label}.usableMs`, load.marks.usable);
     set(`load.${label}.interactiveMs`, load.interactive);
     set(`load.${label}.tbtMs`, load.tbt);
@@ -382,8 +384,7 @@ export async function runSession({ browser, target, profile, loadOnly, attached 
     };
   };
 
-  const scroll = async () => {
-    const { region, position, max, prepare: steps } = target.scroll;
+  const scroll = async ({ region, position, max, prepare: steps }: NonNullable<Target["scroll"]>) => {
     await prepare(steps);
     await networkIdle();
     const point = await evaluate<{ x: number; y: number } | null>(`__bench.resolvePoint(${region})`);
@@ -443,7 +444,7 @@ export async function runSession({ browser, target, profile, loadOnly, attached 
     }
     if (profile) await emulate(send, profile);
     else await evaluate(`(${benchmarkIndex})(100)`);
-    for (const source of [PAGE_HELPERS, target.inject, benchInitScript(target.usable, target.appReady)]) {
+    for (const source of [PAGE_HELPERS, target.inject, benchInitScript(target.screen ?? target.usable, target.usable, target.appReady)]) {
       if (source) await send("Page.addScriptToEvaluateOnNewDocument", { source });
     }
 
@@ -476,6 +477,7 @@ export async function runSession({ browser, target, profile, loadOnly, attached 
             for (const [name, ms] of Object.entries(result.at)) push(`${name}Ms`, ms);
             push("eventTimingMs", result.eventTimingMs ?? 16);
             push("blockingMs", result.blockingMs);
+            push("longestTaskMs", result.longestTaskMs);
           }
           for (const [name, list] of Object.entries(samples)) {
             const sorted = [...list].sort((a, b) => a - b);
@@ -485,11 +487,12 @@ export async function runSession({ browser, target, profile, loadOnly, attached 
               sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2,
             );
           }
+          for (const [name, expr] of Object.entries(scenario.after ?? {})) set(`input.${scenario.id}.${name}`, await evaluate(expr));
           if (scenario.reps > 1) set(`input.${scenario.id}.firstResultMs`, samples.resultMs[0]);
           raw[`input.${scenario.id}`] = samples;
         });
       }
-      await guard("scroll", scroll);
+      if (target.scroll) await guard("scroll", () => scroll(target.scroll!));
       await guard("memory after use", () => memory("afterUse"));
     }
     await networkIdle();

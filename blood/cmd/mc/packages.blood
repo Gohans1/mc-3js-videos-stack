@@ -1,0 +1,95 @@
+/// The Blood packages of the workspace, read from their manifests.
+namespace mc
+
+/// Blood Studio's programs have their own output folder; `mc blood studio` builds them.
+const STUDIO: str = "packages/blood-studio"
+
+pub struct Package {
+    name: str
+    /// Repository-relative, with `/`.
+    dir: str
+    /// The function a program starts at, or `<name>.root` for a WebAssembly module; empty for a library.
+    entry: str
+}
+
+/// What `mc blood build` makes of it; empty for a library and for the parts of Blood Studio.
+pub fn Package.target(p: Package) -> str {
+    if p.entry.is_empty() || p.dir.starts_with(STUDIO) { return "" }
+    "dist/bin/${p.name}${if p.entry.ends_with(".root") { ".wasm" } else { ".exe" }}"
+}
+
+/// The value of the first line that reads `field: "value"`.
+priv fn field(manifest: str, name: str) -> str {
+    let start = "$name: \""
+    for line in manifest.lines() {
+        let text = line.trim()
+        if text.starts_with(start) {
+            let rest = text[start.len()..]
+            return rest[..rest.find("\"") ?? 0].clone()
+        }
+    }
+    ""
+}
+
+priv fn collect(root: str, dir: str, mut out: Vec<Package>) needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(std.path.join(root, dir))? } catch { std.sys.IoError { .. } => return }
+    for entry in entries {
+        let path = "$dir/${entry.name}"
+        if entry.kind is .Dir {
+            if entry.name != "node_modules" && entry.name != ".blood" && entry.name != "dist" { collect(root, path, mut out) }
+            continue
+        }
+        if entry.name != "package.blood" { continue }
+        let text = try { std.sys.Fs.read_text(std.path.join(root, path))? } catch {
+            std.sys.IoError { .. } => continue,
+            std.Malformed { .. } => continue,
+        }
+        out.push(Package { name: field(text, "name"), dir: dir.clone(), entry: field(text, "entry") })
+    }
+}
+
+/// The folders the `members` patterns of `workspace.blood` start from.
+priv fn member_roots(workspace: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let inside = false
+    for line in workspace.lines() {
+        let text = line.trim()
+        if text.starts_with("members:") { inside = true } else if inside && text.starts_with("]") { break }
+        if !inside { continue }
+        let quoted = text.split("\"")
+        // Every second piece between quotes is a pattern.
+        for i in 0..quoted.len() { if i % 2 == 1 { out.push(quoted[i].replace("/**", "").replace("/*", "")) } }
+    }
+    out
+}
+
+/// Every package, sorted by name.
+pub fn packages(root: str) -> Vec<Package> needs { std.sys.Fs } {
+    let out: Vec<Package> = []
+    let workspace = try { std.sys.Fs.read_text(std.path.join(root, "workspace.blood"))? } catch {
+        std.sys.IoError { .. } => return out,
+        std.Malformed { .. } => return out,
+    }
+    for dir in member_roots(workspace) { collect(root, dir, mut out) }
+    out.sort_by { a, b => a.name.cmp(b.name) }
+    out
+}
+
+test "packages come from manifests, and only a program or a module has an entry" {
+    provide { std.sys.MemFs } {
+        for dir in ["/r/blood/cmd/ledger", "/r/blood/cmd/page", "/r/blood/lib/repo", "/r/packages/x/blood/node_modules/y", "/r/packages/blood-studio/cli"] {
+            std.sys.Fs.make_dir_all(dir)?
+        }
+        std.sys.write_text("/r/workspace.blood", "Workspace {\n    members: [\"blood/**\", \"packages/blood-studio/*\"\n        \"packages/x/blood/**\"\n    ]\n    toolchain: \"1\"\n}\n")?
+        std.sys.write_text("/r/blood/cmd/ledger/package.blood", "Package {\n    deps: [Dep { name: \"repo\" }]\n    name: \"ledger\"\n    entry: \"ledger.main\"\n}\n")?
+        std.sys.write_text("/r/blood/lib/repo/package.blood", "Package {\n    name: \"repo\"\n}\n")?
+        std.sys.write_text("/r/packages/x/blood/node_modules/y/package.blood", "Package {\n    name: \"y\"\n}\n")?
+        std.sys.write_text("/r/blood/cmd/page/package.blood", "Package {\n    name: \"page\"\n    entry: \"page.root\"\n}\n")?
+        std.sys.write_text("/r/packages/blood-studio/cli/package.blood", "Package {\n    name: \"cli\"\n    entry: \"cli.main\"\n}\n")?
+        let found = packages("/r")
+        assert [p.name.clone() for p in found] == ["cli", "ledger", "page", "repo"]
+        assert found[1].dir == "blood/cmd/ledger"
+        assert found[1].entry == "ledger.main"
+        assert [p.target() for p in found] == ["", "dist/bin/ledger.exe", "dist/bin/page.wasm", ""]
+    }
+}

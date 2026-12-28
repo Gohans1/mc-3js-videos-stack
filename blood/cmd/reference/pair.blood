@@ -1,0 +1,266 @@
+/// `reference sidebyside` and `reference frames <reference> <remake>`: two videos in one picture on the film's clock.
+namespace reference
+
+/// Pixels between the two pictures.
+const SEAM: u64 = 4
+
+/// A stretch of the film's clock.
+@derive(Copy)
+pub struct Range { from: f64, to: f64 }
+
+pub fn Range.text(r: Range, between: str) -> str { "${js.number(r.from)}$between${js.number(r.to)}" }
+
+/// What was asked of either command.
+priv struct Ask {
+    out: Option<str>
+    range: Option<Range> = .None
+    /// The reference's second at the remake's first picture.
+    start: Option<f64> = .None
+    layout: str
+    audio: str = "none"
+    short: Option<u64>
+    crf: u64 = 22
+    minutes: f64
+    /// Pictures a second; `None` keeps all.
+    fps: Option<u64> = .None
+    batch: u64 = 450
+    label: str = ""
+    allows_sharp: bool = false
+}
+
+priv fn read_range(typed: str) -> Range fails { args.Halt } {
+    let parts = typed.split(",")
+    if parts.len() != 2 || parts.any({ p => p.trim().is_empty() }) { fail usage("--range takes from,to in film seconds") }
+    let r = Range { from: args.second("--range", parts[0].trim(), "heard", 0.0, std.f64.INFINITY)?, to: args.second("--range", parts[1].trim(), "heard", 0.0, std.f64.INFINITY)? }
+    if r.from >= r.to { fail usage("--range requires from before to") }
+    r
+}
+
+priv fn compare_two(is_frames: bool, argv: Vec<str>, here: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let options: Vec<str> = ["--out file", "--start sec", "--range from,to", "--layout mode", "--short-edge px", "--full", "--minutes N"]
+    options.append_move(if is_frames { ["--fps N|native", "--batch-size N", "--label text", "--relist file"] } else { ["--audio mode", "--crf N", "--allow-no-blur"] })
+    let given = args.read(args.Rules { help: if is_frames { FRAMES_HELP } else { SIDEBYSIDE_HELP }, options, words: .Some(2) }, argv)?
+    let batch = BATCH
+    if is_frames {
+        let fallback = if given.has("--relist") { RELIST } else { BATCH }
+        batch = args.number("--batch-size", given.value("--batch-size") ?? "$fallback", args.Range { min: 1.0, max: BATCH.to_f64(), whole: true })?.to_u64()
+    }
+    if given.value("--relist") is .Some(list) {
+        if !given.words.is_empty() || given.options.any({ o => !["--relist", "--batch-size", "--out"].any({ w => w == o.flag }) }) { fail usage("--relist takes only --batch-size and --out") }
+        relist(list, given.value("--out"), batch, here)?
+        return
+    }
+    let is_single = is_frames && given.words.len() == 1
+    if !is_single && given.words.len() != 2 { fail usage(if is_frames { "Choose frames <video> or frames <reference> <remake>" } else { "Choose sidebyside <reference> <remake>" }) }
+    if !is_single && given.has("--label") { fail usage("--label applies only to single-video reference frames <video>") }
+    if is_single && given.has("--layout") { fail usage("--layout applies only to two-video reference frames <reference> <remake>") }
+    if is_single && given.has("--start") { fail usage("Use --range <from,to> for single-video reference frames <video>") }
+    if given.has("--full") && given.has("--short-edge") { fail usage("Use either --full or --short-edge, not both") }
+    let audio = if is_frames { "none" } else { given.value("--audio") ?? "ours" }
+    if !["ours", "ref", "none"].any({ w => w == audio }) { fail usage("--audio takes ours, ref, or none") }
+    let layout = given.value("--layout") ?? (if is_frames { "hstack" } else { "auto" })
+    if !["auto", "hstack", "vstack"].any({ w => w == layout }) { fail usage("--layout takes auto, hstack, or vstack") }
+    let ask = Ask { out: given.value("--out"), layout, audio, batch, short: short_edge(given)?, crf: quality(given)?, minutes: minutes_of(given, 10.0)?, label: label_of(given), allows_sharp: given.has("--allow-no-blur") }
+    if is_frames {
+        let typed = given.value("--fps") ?? "15"
+        if typed != "native" { ask.fps = .Some(args.number("--fps", typed, args.Range { min: 1.0, max: 60.0, whole: true })?.to_u64()) }
+    }
+    if given.value("--start") is .Some(typed) { ask.start = .Some(args.second("--start", typed, "heard", 0.0, std.f64.INFINITY)?) }
+    if given.value("--range") is .Some(typed) {
+        if ask.start.is_some() { fail usage("Use either --range or --start, not both") }
+        ask.range = .Some(read_range(typed)?)
+    }
+    if is_single { single(ask, given.words[0], here)? } else { both(is_frames, ask, given.words[0], given.words[1], here)? }
+}
+
+/// The two videos on one clock.
+priv struct Two {
+    theirs: str
+    ours: str
+    r: Media
+    o: Media
+    own: Made
+    /// The film's second at the first picture shown, and the remake's own second there.
+    start: f64
+    seek: f64
+    /// Seconds shown of each, and frames a second.
+    their_length: f64
+    our_length: f64
+    fps: u64
+}
+
+/// Where a video's picture begins and ends on its own clock, and how far past the end a range may reach.
+priv fn picture_span(file: str, m: Media) -> (f64, f64, f64) needs { std.sys.Clock, std.sys.Process } fails { args.Halt } {
+    let own = stated(m.video, "duration") ?? 0.0
+    if own > 0.0 { return (m.origin - m.file_start, m.origin - m.file_start + own, 0.0) }
+    let b = pictures.bounds(file) catch { _ => fail usage("--range could not establish the picture duration of both sources") }
+    (b.first, b.stop, rate(js.json.str(m.video, "time_base")))
+}
+
+/// Fails when the range is not within both pictures.
+priv fn check_range(range: Range, theirs: str, r: Media, ours: str, o: Media, origin: f64) needs { std.sys.Clock, std.sys.Process } fails { args.Halt } {
+    let (a, b, reach) = picture_span(theirs, r)?
+    let (c, d, more) = picture_span(ours, o)?
+    let first = std.num.max(a, origin + c)
+    if rounded(range.from * 1e6) < rounded(first * 1e6) || rounded(range.to * 1e6) > rounded(std.num.min(b + reach, origin + d + more) * 1e6) {
+        fail usage("--range ${range.text(",")} is outside the shared video window (${js.fixed(first, 2)}-${js.fixed(std.num.min(b, origin + d), 2)}s)")
+    }
+}
+
+/// A video's sound, unless none of it falls into the range.
+priv fn heard_in(m: Media, range: Option<Range>, seek: f64) -> Option<std.json.Value> {
+    let track = m.audio.clone() ?? return .None
+    let r = range ?? return .Some(track)
+    let length = stated(track, "duration") ?? 0.0
+    if !(length > 0.0) { return .Some(track) }
+    let start = stated(track, "start_time") ?? m.file_start
+    let from = m.file_start + seek
+    if from < start + length && from + (r.to - r.from) > start { .Some(track) } else { .None }
+}
+
+/// How the panels lie, and the bar under them.
+pub struct Board { is_beside: bool, width: u64, height: u64, head: u64, bar: Bar, first: u64, total: u64 }
+
+priv fn Board.wide(b: Board) -> u64 { if b.is_beside { b.width * 2 + SEAM } else { b.width } }
+priv fn Board.high(b: Board) -> u64 { b.head + b.height + b.bar.height + (if b.is_beside { 0 } else { b.height + SEAM + b.head }) }
+pub fn Board.name(b: Board) -> str { if b.is_beside { "REF | OURS" } else { "REF / OURS" } }
+
+/// One video scaled into its panel, `total` pictures long.
+priv fn panel(input: str, crop: Option<str>, b: Board, fps: u64, pad: Option<f64>) -> str {
+    let (w, h) = (b.width, b.height)
+    let parts: Vec<str> = if crop is .Some(cut) { [cut.clone()] } else { [] }
+    parts.append_move(["scale=$w:$h:force_original_aspect_ratio=decrease:flags=lanczos", "pad=$w:$h:(ow-iw)/2:(oh-ih)/2:black", "setsar=1", "setpts=PTS-STARTPTS", "fps=$fps"])
+    if pad is .Some(seconds) { parts.push("tpad=stop_mode=add:stop_duration=${js.fixed(seconds, 3)}:color=black") }
+    parts.append_move(["trim=end_frame=${b.total}", "setpts=PTS-STARTPTS"])
+    "$input${std.text.join(parts, ",")}"
+}
+
+/// The filter graph that ends in `[outv]`. `pad` holds a shorter video black to the end; a range needs none.
+priv fn graph(b: Board, two: Two, pad: Option<f64>, letters: str, tag: Option<str>) -> str {
+    let (w, h, head) = (b.width, b.height, b.head)
+    let size = std.num.max(12.0, rounded(head.to_f64() * 0.62)).to_u64()
+    let shortest = if pad is .None { ":shortest=1" } else { "" }
+    let name = "drawtext=$letters:text='"
+    let look = "fontcolor=#e6e4dc:fontsize=$size"
+    let foot = "${b.bar.clock(letters, if two.start > 0.0 { .Some(two.start) } else { .None }, b.first)}${if tag is .Some(t) { ",$t" } else { "" }}[outv]"
+    let left = panel("[0:V:0]", .None, b, two.fps, pad)
+    let right = panel("[1:V:0]", two.own.crop(), b, two.fps, pad)
+    if b.is_beside {
+        return std.text.join([
+            "$left,pad=${w + SEAM}:$h:0:0:#141414[left]", "$right[right]"
+            "[left][right]hstack=inputs=2$shortest,pad=${b.wide()}:${b.high()}:0:$head:black,${name}REF':$look:x=($w-tw)/2:y=($head-text_h)/2,${name}OURS':$look:x=${w + SEAM}+($w-tw)/2:y=($head-text_h)/2,$foot"
+        ], ";")
+    }
+    std.text.join([
+        "$left,pad=$w:${head + h + SEAM}:0:$head:black,drawbox=x=0:y=${head + h}:w=$w:h=$SEAM:color=#141414:t=fill[top]"
+        "$right,pad=$w:${head + h + b.bar.height}:0:$head:black[bot]"
+        "[top][bot]vstack=inputs=2$shortest,${name}REF':$look:x=($w-tw)/2:y=($head-text_h)/2,${name}OURS':$look:x=($w-tw)/2:y=${head + h + SEAM}+($head-text_h)/2,$foot"
+    ], ";")
+}
+
+/// A video as Studio names it: its path in the film and its version; null for one Studio cannot open.
+priv fn named(file: str, here: str) -> std.json.Value needs { std.sys.Fs } {
+    let path = js.path.posix(js.path.relative(here, file))
+    let is_plain = [path.byte(i) for i in 0..path.len()].all { c => c >= 32 && c != 127 && c != ':' }
+    if !is_plain || path != path.trim() || path.split("/").any({ part => part.is_empty() || part.starts_with(".") }) { return .Null }
+    let v = studio.version(file) ?? return .Null
+    let out = std.json.object()
+    out.push("path", .Str(path))
+    out.push("size", std.json.Value.from_u64(v.size))
+    out.push("mtimeMs", std.json.Value.from_i64(v.mtime_ms))
+    out.finish()
+}
+
+priv fn both(is_frames: bool, ask: Ask, first: str, second: str, here: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let command = if is_frames { "reference frames" } else { "reference sidebyside" }
+    let (theirs, ours) = (source(first, here)?, source(second, here)?)
+    let pair = "renders/reference/${stem(theirs)}_vs_${stem(ours)}"
+    let out = if is_frames { folder_out(ask.out, "${pair}_frames", here)? } else {
+        let part = if ask.range is .Some(r) { "_${r.text("-")}" } else { "" }
+        mp4_out(ask.out, "$pair$part.mp4", [theirs.clone(), ours.clone()], "--out must differ from both inputs: keep sources untouched", here)?
+    }
+    // Before anything is decoded, so that a render that changes meanwhile shows as another version.
+    let (their_name, our_name) = (named(theirs, here), named(ours, here))
+    let r = media(theirs) catch { args.Halt { code, err, .. } => fail args.Halt { code, err: "$command: $err" } }
+    let o = media(ours) catch { args.Halt { code, err, .. } => fail args.Halt { code, err: "$command: $err" } }
+    let own = made(ours, o, here)
+    if own.samples is .Some(n) {
+        if !is_frames && !ask.allows_sharp && n < REVIEW_SAMPLES {
+            fail usage("${js.path.name(ours)} was rendered with --samples $n: a side-by-side is for the creator to watch, so OURS needs the final's motion blur like the reference. Render it again with ${own.again()}, or pass --allow-no-blur for a quick look")
+        }
+    }
+    let origin = own.window() ?? 0.0
+    let start = if ask.range is .Some(range) { range.from } else { ask.start ?? origin }
+    if ask.range is .Some(range) { check_range(range, theirs, r, ours, o, origin)? } else if start >= r.duration {
+        fail usage("--start ${js.number(start)}s is at or past <reference> duration (${js.fixed(r.duration, 2)}s)")
+    }
+    let is_window = ask.start.is_some() || own.window().is_some()
+    let their_length = if ask.range is .Some(range) { range.to - start } else if is_window { std.num.min(std.num.max(0.0, r.duration - start), o.duration) } else { r.duration }
+    let our_length = if ask.range.is_some() { their_length } else { o.duration }
+    let two = Two { theirs, ours, r, o, own, start, seek: if ask.range.is_some() { start - origin } else { 0.0 }, their_length, our_length, fps: steady(o.fps) }
+    let most = std.num.max(their_length, our_length)
+    if !(most > 0.0) { fail stop("$command: inputs report zero duration; nothing was written") }
+    let length = std.num.max(most, 1.0 / two.fps.to_f64())
+
+    let their_sound = if ask.audio == "ref" { heard_in(two.r, ask.range, start) } else { Option<std.json.Value>.None }
+    let our_sound = if ask.audio == "ours" { heard_in(two.o, ask.range, two.seek) } else { Option<std.json.Value>.None }
+    let sound = if their_sound.is_some() || our_sound.is_some() { ask.audio.clone() } else { "none" }
+
+    let f = fit(two.r.width, two.r.height, ask.short)
+    let is_beside = if ask.layout == "auto" { f.height >= f.width } else { ask.layout == "hstack" }
+    let shown_from = rounded(start * two.fps.to_f64()).to_u64()
+    let total = std.num.max(1.0, rounded(length * two.fps.to_f64())).to_u64()
+    let high = bar_height(f.height)
+    let wide = if is_beside { f.width * 2 + SEAM } else { f.width }
+    let b = Board {
+        is_beside, width: f.width, height: f.height, head: std.num.max(24, even(f.height.to_f64() * 0.024)), first: shown_from, total
+        bar: bar(wide, high, 15 + "${shown_from + total}".len(), "${if is_beside { "REF | OURS" } else { "REF / OURS" }}  audio:$sound")
+    }
+    let tmp = files.fresh_folder(std.sys.temp_dir(), "ref-sbs-")?
+    defer { std.sys.Fs.remove_tree(tmp) ?? () }
+    let letters = font()
+    let filters = graph(b, two, if ask.range.is_some() { .None } else { .Some(length + 0.5) }, letters, b.bar.tag(letters, tmp)?)
+    let words: Vec<str> = ["-v", "error", "-nostdin", "-y"]
+    if start > 0.0 { words.append_move(["-ss", py.fixed(start, 6)]) }
+    words.append_move(["-i", two.theirs.clone()])
+    if two.seek > 0.0 { words.append_move(["-ss", py.fixed(two.seek, 6)]) }
+    words.append_move(["-i", two.ours.clone(), "-filter_complex"])
+    if is_frames {
+        let sampling = std.num.min(ask.fps ?? two.fps, two.fps)
+        if sampling < two.fps { words.append_move(["$filters;[outv]fps=fps=$sampling:round=up[stills]", "-map", "[stills]"]) } else { words.append_move([filters, "-map", "[outv]"]) }
+        write_batches(words, out, ask, sampling)?
+        if two.own.warning(two.ours) is .Some(line) { std.sys.Stdio.eprintln(line) }
+        return
+    }
+    words.append_move([filters, "-map", "[outv]"])
+    if sound == "none" { words.push("-an") } else {
+        words.append_move(["-map", if sound == "ours" { "1:a:0" } else { "0:a:0" }])
+        let coded: Vec<str> = ["-c:a", "aac", "-b:a", "256k"]
+        if ask.range.is_some() { words.append_move(["-af", "atrim=end=${py.fixed(their_length, 6)}"]); words.append_move(coded) }
+        else if is_window && sound == "ref" { words.append_move(["-t", py.fixed(length, 6)]); words.append_move(coded) }
+        else { words.append_move(sound_words(if sound == "ours" { our_sound } else { their_sound })) }
+    }
+    words.append_move(picture_words(ask.crf, .Some(two.fps)))
+    let doc = std.json.object()
+    let from_here = js.path.posix(js.path.relative(here, two.theirs))
+    let layout = if is_beside { "hstack" } else { "vstack" }
+    doc.push("start", std.json.Value.from_f64(start))
+    doc.push("compareLayout", .Str(layout.clone()))
+    doc.push("compareAudio", .Str(sound.clone()))
+    doc.push("compareOurs", our_name)
+    doc.push("compareReferenceInput", their_name)
+    doc.push("compareStudioStart", std.json.Value.from_f64(origin + two.seek))
+    doc.push("compareReference", if from_here.contains(":") || from_here.starts_with("..") { std.json.Value.Null } else { .Str(from_here) })
+    make(Making {
+        command, start: "Tiling ${js.path.name(two.theirs)} vs ${js.path.name(two.ours)}", done: "Side-by-side video", out: out.clone(), words, minutes: ask.minutes, needs_picture: ask.range.is_some()
+    }, .Some(doc.finish()), here)?
+    let shown = shown_path(out, here)
+    let said = if two.own.warning(two.ours) is .Some(line) { "$line\n" } else { "" }
+    said.push("wrote $shown (${b.wide()}x${b.high()}, $layout ${b.name()}, ${two.fps}fps, ref ${js.fixed(their_length, 2)}s vs ours ${js.fixed(our_length, 2)}s${if start > 0.0 { ", start ${js.fixed(start, 2)}s" } else { "" }}, audio:$sound${if two.own.picture.is_some() { ", stripped draft bar" } else { "" }}; sources untouched)\n")
+    said.push("next: press V (or click Compare) in Studio — auto-loads $shown. For AI review, run reference frames on the two sources.\n")
+    std.sys.Stdio.write_out(said)?
+}

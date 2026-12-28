@@ -90,9 +90,8 @@ test(
     );
     const jobs = join(out, "jobs");
     const result = spawnSync(
-      process.execPath,
+      join(root, "dist/bin/media.exe"),
       [
-        join(root, "scripts/media.mjs"),
         "foley",
         "index",
         "--config",

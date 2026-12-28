@@ -1,0 +1,13 @@
+/// `mc comments`: lists, counts, takes out and caps the prose comments of the source.
+Package {
+    name: "comments"
+    entry: "comments.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "oxlint", source: .Path { path: "../../lib/oxlint" } },
+        Dep { name: "proc", source: .Path { path: "../../lib/proc" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+    ]
+}

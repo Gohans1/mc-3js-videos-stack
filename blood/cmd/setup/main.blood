@@ -1,0 +1,32 @@
+/// Each command of this program is one file of this folder; `blood/cmd/mc/routes.blood` puts its first word before the
+/// user's own.
+namespace setup
+
+priv fn answer(argv: Vec<str>) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio }
+    fails { archives.Bad, args.Halt, std.sys.IoError, vault.Broken }
+{
+    let v = vault.open(repo.root() catch { m => fail stop(m.text()) })?
+    let rest: Vec<str> = [argv[i].clone() for i in 1..argv.len()]
+    provide { web.Net.Curl } {
+        match argv.get_cloned(0) ?? "" {
+            "all" => everything(v, rest)?,
+            "check" => check(v, rest)?,
+            "chrome" => chrome(v, rest)?,
+            "optics" => optics(v, rest)?,
+            "real" => real(v, rest)?,
+            "vault" => fill(v, rest)?,
+            "pack" => pack(v, rest)?,
+            other => fail stop("setup: no part named $other", 2),
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try { answer(std.os.args())? } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        archives.Bad { why } => args.halted(1, "", "$why\n"),
+        vault.Broken { why } => args.halted(1, "", "$why\n"),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

@@ -1,0 +1,64 @@
+/// What the user reads about a stretch of the mix.
+namespace sound
+
+priv fn a1(x: f64) -> str { py.fixed(x, 1) }
+priv fn a2(x: f64) -> str { py.fixed(x, 2) }
+
+pub fn Phrase.is_bad(p: Phrase) -> bool { p.verdict != "clear" }
+
+pub fn Phrase.said(p: Phrase, name: str) -> str {
+    "${std.text.upper(p.verdict)}$name ${a2(p.from)}-${a2(p.to)}: voice ${py.signed(p.margin, 1)} LU over the rest"
+}
+
+pub fn Louder.said(x: Louder) -> str {
+    let when = "${a2(x.from)}-${a2(x.to)}: ${py.signed(x.peak, 1)} LU over"
+    if x.speaking { "LOUDER than the narration $when the voice as it speaks" } else { "LOUD with no voice $when the narration's usual level (lower the rest here; the voice is not the problem)" }
+}
+
+pub fn Faint.buried(f: Faint) -> str {
+    "BURIED ${f.name} at ${a2(f.at)}: only ${py.signed(f.by, 1)} dB over the quiet of the second before it (a hit needs about +${py.general(BURIED)})"
+}
+
+pub fn Faint.quiet(f: Faint) -> str {
+    "QUIET ${f.name} at ${a2(f.at)}: ${a1(f.by)} LU under the narration's usual level (a hit lands within about ${py.general(QUIET)}; keep it only when meant to be faint)"
+}
+
+/// A one-shot with a known landing.
+pub struct Struck { name: str, at: f64, lands: f64, is_late: bool, skip: Option<f64> }
+
+/// Every effect whose hit was found, in the film's order.
+pub fn Heeded.hits(h: Heeded) -> Vec<Struck> {
+    let out: Vec<Struck> = []
+    for c in h.cues {
+        if c.landing is .Some(l) { out.push(Struck { name: c.name.clone(), at: py.round(c.at, 2), lands: py.round(c.at + l.off, 2), is_late: l.late, skip: l.skip }) }
+    }
+    out
+}
+
+pub fn Struck.late(h: Struck) -> str {
+    let by = a2(h.lands - h.at)
+    let trim = if (h.skip ?? 0.0) == 0.0 { "" } else { ", or raise its `start` by ${a2(h.skip ?? 0.0)} to skip the lead-in" }
+    "LATE HIT ${h.name} at ${a2(h.at)}: quiet until its hit at ${a2(h.lands)} (+$by s). If ${a2(h.at)} is the moment on the picture, move its `at` $by s earlier$trim"
+}
+
+pub fn Cancelled.said(c: Cancelled) -> str {
+    "MONO ${a2(c.from)}-${a2(c.to)}: ${if c.stem == "voice" { "the narration" } else { "the rest" }} loses ${a1(c.loss)} dB in one speaker (a phone, a laptop): its sides cancel. Usually a stereowiden/extrastereo filter on a row (audio.json filters) or a recording with a flipped side: drop the widening or swap the sound; a rest driven far over 0 dBFS (the mix line above near 0 LUFS) does it too: lower the gains"
+}
+
+/// The film is shorter than one loudness reading, so only the peaks are known.
+pub struct Peaks { to: f64, voice: f64, rest: f64 }
+
+priv fn shown_peak(x: f64) -> str { if x.is_finite() { "${py.signed(x, 1)} dBTP" } else { "silent" } }
+
+pub fn Peaks.said(p: Peaks) -> str {
+    "0-${row_time(p.to)} s, 400 ms loudness window unavailable; measured peaks: voice ${shown_peak(p.voice)}, rest ${shown_peak(p.rest)}"
+}
+
+test "findings say what to do" {
+    let h = Struck { name: "fall", at: 1.0, lands: 1.3, is_late: true, skip: .Some(0.24) }
+    assert h.late() == "LATE HIT fall at 1.00: quiet until its hit at 1.30 (+0.30 s). If 1.00 is the moment on the picture, move its `at` 0.30 s earlier, or raise its `start` by 0.24 to skip the lead-in"
+    assert Faint { at: 2.0, name: "thud", by: 3.0 }.buried() == "BURIED thud at 2.00: only +3.0 dB over the quiet of the second before it (a hit needs about +6)"
+    assert Faint { at: 2.0, name: "tick", by: 20.0 }.quiet().contains("20.0 LU under the narration's usual level (a hit lands within about 14;")
+    assert Louder { from: 1.0, to: 2.0, peak: 3.0, speaking: true }.said() == "LOUDER than the narration 1.00-2.00: +3.0 LU over the voice as it speaks"
+    assert Peaks { to: 0.3, voice: -std.f64.INFINITY, rest: -12.0 }.said() == "0-0.3 s, 400 ms loudness window unavailable; measured peaks: voice silent, rest -12.0 dBTP"
+}

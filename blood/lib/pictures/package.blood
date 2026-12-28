@@ -1,0 +1,9 @@
+/// When the pictures of a video are shown, and the exact picture of a second.
+Package {
+    name: "pictures"
+    deps: [
+        Dep { name: "ffmpeg", source: .Path { path: "../ffmpeg" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "py", source: .Path { path: "../py" } },
+    ]
+}

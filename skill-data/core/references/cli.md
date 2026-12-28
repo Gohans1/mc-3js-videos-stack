@@ -75,19 +75,15 @@ Keep AI-facing CLI guidance in concise English and match each file's structure. 
 | React diagnostics | bun run doctor scans Studio locally, advisory with a 120-second budget and no telemetry or supply-chain requests. Confirm diagnostics in source/runtime before edits; --json exposes project complete/skippedChecks, --blocking error enables a failure gate |
 | Requested review  | Independent reviewers verify results; resolve Critical and Required findings                                                                                                                                                                                 |
 
-packages/live-studio/test/skills.test.mjs checks reference routing and named commands. It cannot prove every example or workflow; compare the implementation and run the relevant command.
+blood/cmd/skills/skills_tests.blood checks how `bun run skills` finds guides and references. It cannot prove every example or workflow; compare the implementation and run the relevant command.
 
-## Command guard hook (`.claude/hooks/cli-guard.ts`)
+## Command guard hook (`dist/bin/guard.exe`, source `blood/cmd/guard`)
 
 PreToolUse blocks guided film commands (`find`, `gap`, `at`, `check`, `render`, `framecheck`, `qc`, `notes`, `note`, `sheet`, `pace`, `deliver`, `mix`, `listen`, `sfx:get`, `voice:gen|align|lips|assemble|cues` and their underlying script paths) whenever stdout/stderr is redirected (`>`, `>>`, `2>`, etc.), captured in `$var = ...` / `$(...)` / backticks, or piped to anything other than a single `tee` / `Tee-Object` stage. When rejected, nothing in the shell line runs; pass `--json` or `--help`/`-h`/`help` to bypass the guard, or narrow output using the command's own flags (`-n`, `--kind`, `--at`, `--check`, `--quiet`, `--no-warn`).
 
 ## Preserve Studio edits
 
-For toon faces, find a preset, ramp or manga mark with `bun run find <words> --kind face`. Inspect the exact ID and PNG with `bun run find --show face/angry`. In a film with the face key file, use `bun run collab read face` before writing edits.
-
-Use `bun run find <words> --kind particle` for vanilla spawns and timed particle events. `bun run find --show particle/flame,particle/event/campfire` prints their scene calls, required imports and the load and draw steps. Use `bun run find snow --kind biome` for vanilla climates and `bun run find --show biome/snowy_plains` for sky, weather and tint inputs from the local vault.
-
-Use `bun run find "iron ingot" --kind recipe/smelting` for local vanilla recipes. `bun run find --show recipe/wooden_pickaxe` prints the ingredients, arrangement, output count and a scene call. Recipe results are opt-in.
+In a film with the face key file, use `bun run collab read face` before writing edits.
 
 Studio protects human-edited fields against unacknowledged direct file writes; arrays without stable IDs are protected as a whole, and withheld input is retained in .studio/collaboration/notices.jsonl.
 A Studio audio draft or audio save is scoped to the audio file. Continue writing camera, shots, and other picture files as needed. Read and merge `sound` when your task changes audio.

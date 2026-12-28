@@ -9,26 +9,6 @@ const PLAIN_JS_RE = /\.[cm]?js$/i;
 const JSX_EXT_RE = /\.[jt]sx$/i;
 const TYPE_TAG_RE =
   /^@(?:type|typedef|param|returns|return|template|satisfies|overload|import|callback)\b/;
-const IDENT_CHAR_RE = /[A-Za-z0-9_$]/;
-const DIGIT_RE = /[0-9]/;
-const MERGEABLE_OPS = new Set([
-  "++",
-  "--",
-  "//",
-  "/*",
-  "==",
-  "!=",
-  "<=",
-  ">=",
-  "<<",
-  ">>",
-  "&&",
-  "||",
-  "??",
-  "?.",
-  "**",
-  "=>",
-]);
 
 export const normalizeRelPath = (filePath, rootDir) =>
   relative(rootDir, filePath).replaceAll("\\", "/");
@@ -215,68 +195,4 @@ export const groupProseBlocks = (source, comments, filename = "", jsxEmptyRanges
   }
 
   return blocks;
-};
-
-const needsSeparatorSpace = (leftChar, rightChar) => {
-  if (!leftChar || !rightChar) return false;
-  if (IDENT_CHAR_RE.test(leftChar) && IDENT_CHAR_RE.test(rightChar)) return true;
-  if (DIGIT_RE.test(leftChar) && rightChar === ".") return true;
-  if (MERGEABLE_OPS.has(leftChar + rightChar)) return true;
-  return false;
-};
-
-export const applyStrips = (source, blocks) => {
-  if (blocks.length === 0) return source;
-  const sorted = [...blocks].sort((a, b) => b.start - a.start);
-  const eol = source.includes("\r\n") ? "\r\n" : "\n";
-  let out = source;
-
-  for (const block of sorted) {
-    const curStarts = getLineStarts(out);
-    const firstBounds = lineBounds(out, curStarts, block.line);
-    const lastBounds = lineBounds(out, curStarts, block.end);
-    const before = out.slice(firstBounds.start, block.start).trim();
-    const after = out.slice(block.stop, lastBounds.contentEnd).trim();
-
-    if (before.length === 0 && after.length === 0) {
-      let delStart = firstBounds.start;
-      let delEnd = lastBounds.nextStart;
-      if (delEnd === out.length && lastBounds.contentEnd === lastBounds.nextStart && delStart > 0) {
-        if (out.charCodeAt(delStart - 1) === 10) delStart--;
-        if (delStart > 0 && out.charCodeAt(delStart - 1) === 13) delStart--;
-      }
-      out = out.slice(0, delStart) + out.slice(delEnd);
-    } else if (block.kind === "line" && after.length === 0) {
-      let delStart = block.start;
-      while (
-        delStart > firstBounds.start &&
-        (out[delStart - 1] === " " || out[delStart - 1] === "\t")
-      ) {
-        delStart--;
-      }
-      out = out.slice(0, delStart) + out.slice(block.stop);
-    } else {
-      let delStart = block.start;
-      let delEnd = block.stop;
-      if (after.length === 0) {
-        while (
-          delStart > firstBounds.start &&
-          (out[delStart - 1] === " " || out[delStart - 1] === "\t")
-        ) {
-          delStart--;
-        }
-      }
-      const preserveLineBreak = block.line !== block.end && before.length > 0 && after.length > 0;
-      const leftChar = delStart > 0 ? out[delStart - 1] : "";
-      const rightChar = delEnd < out.length ? out[delEnd] : "";
-      const replacement = preserveLineBreak
-        ? eol
-        : needsSeparatorSpace(leftChar, rightChar)
-          ? " "
-          : "";
-      out = out.slice(0, delStart) + replacement + out.slice(delEnd);
-    }
-  }
-
-  return out;
 };

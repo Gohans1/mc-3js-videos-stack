@@ -1,0 +1,32 @@
+/// Jev votes for the entry that fits a scene best, then says of each of the first few whether it is
+/// what was asked for.
+namespace find
+
+pub struct Vote { x: entries.Entry, share: f64, fit: Option<f64> = .None }
+
+/// The entry as Jev reads it.
+pub fn described(x: entries.Entry) -> str {
+    let tags = if x.kit.tags.is_empty() { "" } else { " Tags: ${std.text.join(x.kit.tags, ", ")}." }
+    let note = if x.kit.note.is_empty() { "" } else { " Note: ${x.kit.note}." }
+    "${x.kind} ${x.cat}: ${shown_title(x)}. ${x.about}$tags$note".trim().clone()
+}
+
+/// The entries of `pool` that got votes for `scene`, best first; the first `most` also with a fit.
+pub fn judge(d: Desk, scene: str, pool: Vec<entries.Entry>, most: u64) -> Vec<Vote>
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks, web.Net } fails { jev.Stopped } {
+    let wanted = "What a film editor is looking for: $scene"
+    let q = jev.Question {
+        vote: wanted.clone(), pick: "Which entry fits best?", wish: wanted, fits_ask: "Is `entry_#` what `wanted` asks for?"
+        yes: "The editor would use this entry as it is: it is the thing, sound, look or motion asked for", no: "It is a different thing, or only loosely related to what was asked"
+    }
+    let j = jev.open(d.v, jev.Options {})
+    defer j.close()
+    let rows = try j.judge(q, [described(x) for x in pool], most)
+    for note in j.notes() { std.sys.Stdio.eprintln(note) }
+    [Vote { x: pool[row.at].clone(), share: row.share, fit: row.fit } for row in rows?]
+}
+
+test "Jev reads the name, what it is and what the creator said" {
+    let x = entries.Entry { kind: "sfx", id: "a", cat: "impact", title: "Boom", about: "low hit", kit: entries.Kit { name: "Big one", tags: ["deep"], note: "for falls" } }
+    assert described(x) == "sfx impact: Big one (Boom). low hit Tags: deep. Note: for falls."
+}

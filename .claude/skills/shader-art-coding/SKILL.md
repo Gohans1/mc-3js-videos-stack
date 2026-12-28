@@ -28,14 +28,14 @@ including existing uniforms and texture bindings, unless a port requires changin
 
 ## The tool
 
-Every command below is `tool/dist/shader.exe`, written `shader` in these documents. Build it once, from this folder:
+Every command below is `bun run shader`, written `shader` in these documents. It works from the repo root and from any film folder. Build it once, from the repo root:
 
 ```sh
-powershell -File tool/build.ps1        # -Test runs the tests first
-tool/dist/shader.exe --help
+.\mc.cmd blood build shader shader_geometry
+bun run shader --help
 ```
 
-It finds this folder from its own place, from the current folder or from `--root`. It is written in Blood (`tool/src/`) and needs an installed Chrome.
+It is written in Blood (`blood/`) and needs an installed Chrome.
 
 | Command | Does |
 |---|---|
@@ -47,15 +47,17 @@ It finds this folder from its own place, from the current folder or from `--root
 | `shoot` | draw scenes into PNG files: `--mode all`, `--time`, `--steps`, `--set NAME=VALUE`, `--bench 60` |
 | `view` | build one HTML file with live scenes and controls |
 | `sdf` | bake a closed mesh into a distance field |
+| `studies list`, `search`, `show`, `source` | read the 547 MIT GLSL studies in `vault/glsl-studies`; `port` brings one here |
+| `salt-marsh`, `bake-leaf` | solve one marsh of the `salt-marsh` scene; compare tables of light transport for a leaf |
 
-`shoot` waits for the film repository's graphics card lock; `check` does not draw and takes no lock.
+`shoot` waits for its turn on the graphics card, as every render does; `check` does not draw and takes no lock.
 
 ## Workflow
 
 1. **Choose a representation.** For a new visual, identify its subject, framing, material, lighting and motion.
    Match it with [the bundled examples](references/example-selection.md). For more, look in
-   [GLSL Studies](https://github.com/gokayfem/glsl-studies), check the source, licence and dependencies, and
-   port what you take.
+   the GLSL studies (`shader studies search <words>`), check the source, licence and dependencies, and port
+   what you take.
 2. **Find the working code.** Run `shader search <words>` and `shader examples <exactName>`. Read the closest
    implementation and its actual debug branches. Call the library helpers by name.
 3. **Render early.** Establish aspect ratio, silhouette and lighting first. Inspect a diagnostic for the

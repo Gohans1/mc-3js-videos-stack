@@ -1,0 +1,85 @@
+/// `mc <command> [args]`: finds the command's program and becomes it: same console, same exit code. `mc blood ..` is the build tool.
+namespace mc
+
+const USAGE: str = """
+    usage: mc <command> [args]
+           mc blood <build|check|lint|test|verify|studio|pkg|setup|list> [args]   (mc blood --help)
+
+    Runs one command of this repository. `mc help` lists them all. A film's command
+    runs in the film you are in, every other one at the root of the repository, or
+    where you are when that is outside it.
+
+    """
+
+pub struct Stop {
+    message: str
+    code: u8 = 1
+}
+
+priv fn stop(message: str) -> Stop { Stop { message: message.clone() } }
+
+priv fn is_built(root: str, name: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(std.path.join(root, "dist/bin/$name.exe"))? } catch { std.sys.IoError { .. } => false }
+}
+
+/// Refuses a program whose source changed after it was built: it would answer with old code.
+priv fn need_current(root: str, program: str) needs { std.sys.Fs } fails { Stop } {
+    let stale: Vec<str> = []
+    for name in ["mc", program.clone()] {
+        if !is_built(root, name) { fail stop("$name is not built yet; run: mc blood build $name") }
+        if !is_current(root, name) { stale.push(name.clone()) }
+    }
+    if stale.is_empty() { return }
+    let names = std.text.join(stale, " ")
+    fail stop("built before the source changed: $names; run: mc blood build $names")
+}
+
+priv fn dispatch(root: str, here: str, name: str, rest: Vec<str>) -> u8
+    needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Stop }
+{
+    let known = route(name)
+    let dir = if known is .Some(row) && row.stays { here.clone() } else { place(root, here, name, known is .Some(_))? }
+    let program = "bun"
+    let args: Vec<str> = ["run", name.clone()]
+    if route(name) is .Some(row) {
+        need_current(root, row.program)?
+        program = std.path.join(root, "dist/bin/${row.program}.exe")
+        args = row.lead.clone()
+    } else {
+        let .Some(line) = script(dir, name)? else {
+            let newer = if is_built(root, "mc") && !is_current(root, "mc") { "; mc is older than its source, which may know it: mc blood build mc" } else { "" }
+            fail Stop { message: "unknown command: $name (`mc help` lists them)$newer", code: 2 }
+        }
+        if line.contains("dist/bin/mc.exe") {
+            fail stop("package.json sends $name to Blood, but this mc has no route for it; run: mc blood build mc")
+        }
+    }
+    for word in rest { args.push(word.clone()) }
+    let cmd = proc.inherit(program, args)
+    cmd.cwd = dir
+    if route(name) is .Some(row) && row.studio && !is_current(root, STUDIO_STAMP) {
+        cmd.env = try { .Some(proc.env_with(std.sys.EnvPatch.new().set("MC_STUDIO_STALE", "1")?)?) } catch { std.Malformed { .. } => fail stop("this environment holds a value that is not UTF-8") }
+    }
+    try { proc.run(cmd)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot run $program: $kind") }
+}
+
+pub fn main() -> u8 needs {
+    std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio
+} {
+    let words = std.os.args()
+    try {
+        if words.is_empty() || words[0] == "--help" || words[0] == "-h" {
+            std.sys.Stdio.write_out(USAGE)?
+            return 0
+        }
+        let name = words.remove(0) ?? ""
+        let root = repo.root()?
+        provide { proc.Kernel } {
+            if name == "blood" { tool(root, words)? } else { dispatch(root, std.sys.Fs.resolve(".")?, name, words)? }
+        }
+    } catch {
+        repo.Missing { tried } => args.halted(1, "", "mc: ${repo.Missing { tried: tried.clone() }.text()}\n"),
+        Stop { message, code } => args.halted(code, "", "mc: $message\n"),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

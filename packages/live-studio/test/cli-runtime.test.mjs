@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -41,7 +42,7 @@ afterEach(() => {
   }
 });
 
-function makeApiHarness(filmDir, { repoRoot, probeStudioPort, templatesFile, bashBin } = {}) {
+function makeApiHarness(filmDir, { repoRoot, probeStudioPort, templatesFile } = {}) {
   const events = new Set();
   const send = () => {};
   const noop = () => {};
@@ -89,7 +90,6 @@ function makeApiHarness(filmDir, { repoRoot, probeStudioPort, templatesFile, bas
   const cliContextOpts = {
     ...(repoRoot ? { repoRoot } : {}),
     ...(probeStudioPort ? { probeStudioPort } : {}),
-    ...(bashBin ? { bashBin } : {}),
   };
   const cliRunner = createCliRunner(film, cliContextOpts);
   cleanups.push(() => cliRunner.stopActive());
@@ -116,13 +116,12 @@ function makeFixtureRepo() {
   };
   for (const d of ["renders/live", "src"]) mkdirSync(join(filmDir, d), { recursive: true });
   for (const d of ["skills", "favorites"]) mkdirSync(join(root, d), { recursive: true });
-  const ansiStub = `bun ${JSON.stringify(join(root, "emit_ansi.mjs"))}`;
-  const wr = (rel, body) => wf(join(root, rel), body);
+  const ansiStub = `bun ${JSON.stringify(join(root, "emit_ansi.mjs"))}`; const wr = (rel, body) => wf(join(root, rel), body);
   wr(
     "packages/live-studio/init.mjs",
     'console.log("stub-init " + JSON.stringify(process.argv.slice(2)));\n',
   );
-  wr("scripts/timeline_fmt.ts", 'console.log("timeline-cwd=" + process.cwd());\n');
+  mkdirSync(join(root, "dist/bin"), { recursive: true }); copyFileSync(process.execPath, join(root, "dist/bin/mc.exe")); wr("cwd.ts", 'console.log("timeline-cwd=" + process.cwd());\n');
   wr(
     "emit_render.mjs",
     'const a = process.argv.slice(2), f = (n) => (a.indexOf(n) < 0 ? "" : a[a.indexOf(n) + 1]);\nif (f("--lab") === "view=mb-overflow") process.stdout.write("a" + "😀".repeat(600000)); else { console.log("render-entry=" + f("--entry")); console.log("render-views=" + f("--views")); }\n',
@@ -148,7 +147,7 @@ function makeFixtureRepo() {
   });
   wf(join(filmDir, "package.json"), {
     name: "test-film",
-    scripts: { at: ansiStub, render: `bun ${JSON.stringify(join(root, "emit_render.mjs"))}` },
+    scripts: { at: ansiStub, render: `bun ${JSON.stringify(join(root, "emit_render.mjs"))}`, "timeline:fmt": `bun ${JSON.stringify(join(root, "cwd.ts"))}` },
   });
   return { root, filmDir };
 }
@@ -595,7 +594,7 @@ describe("/api/cli routes, security & process runtime", () => {
 
     const okFmt = await runSse(api, { commandId: "timeline:fmt" });
     expect(okFmt.run.displayCommand).toBe(
-      "bun " + join(root, "scripts/timeline_fmt.ts").replaceAll("\\", "/"),
+      join(root, "dist/bin/mc.exe").replaceAll("\\", "/") + " timeline:fmt",
     );
     expect([
       okFmt.done?.exitCode,
@@ -684,36 +683,6 @@ describe("/api/cli routes, security & process runtime", () => {
     expect((await loserRes.json()).code).toBe("BUSY");
     const winner = await winnerRes.json();
     await (await req(api, `/api/cli/runs/${winner.runId}/stream`)).text();
-  });
-
-  test("supports bash-file runner validation, forward-slash script args on win32, and bashBin execution", async () => {
-    const { root, filmDir } = makeFixtureRepo();
-    const { api: missingApi } = makeApiHarness(filmDir, { repoRoot: root, bashBin: "python" });
-    const missingRes = await runSse(missingApi, { commandId: "catalog:tag-sh" });
-    expect([missingRes.status, missingRes.body.code]).toEqual([404, "UNKNOWN_COMMAND"]);
-
-    const outsideDir = tempDir("cli-bash-outside-");
-    writeFileSync(join(outsideDir, "catalog.sh"), 'print("escape")\n');
-    symlinkSync(outsideDir, join(root, "packages", "clip-catalog"), "junction");
-    expect((await runSse(missingApi, { commandId: "catalog:tag-sh" })).status).toBe(404);
-
-    rmSync(join(root, "packages", "clip-catalog"), { recursive: true, force: true });
-    mkdirSync(join(root, "packages", "clip-catalog"), { recursive: true });
-    const bashRel = "packages/clip-catalog/catalog.sh";
-    writeFileSync(
-      join(root, bashRel),
-      'import os, sys\nprint("MOCK-BASH-SCRIPT=" + sys.argv[0])\nprint("MOCK-BASH-ARGS=" + ",".join(sys.argv[1:]))\nprint("MOCK-BASH-CWD=" + os.getcwd())\n',
-    );
-    const { api } = makeApiHarness(filmDir, { repoRoot: root, bashBin: "python" });
-    const r = await runSse(api, { commandId: "catalog:tag-sh", args: { libs: "mixamo ual1" } });
-    expect(r.run.displayCommand).toBe(
-      "bash " + join(root, bashRel).replaceAll("\\", "/") + " mixamo ual1",
-    );
-    expect([r.run.cwd, r.done?.exitCode]).toEqual(["films/test-film", 0]);
-    expect(r.text).toContain("MOCK-BASH-ARGS=mixamo,ual1");
-    if (process.platform === "win32")
-      expect(r.text).not.toContain("packages\\clip-catalog\\catalog.sh");
-    expect(r.text).toContain(`MOCK-BASH-CWD=${realpathSync(filmDir)}`);
   });
 
   test("strips inherited LIVE_PROJECT so child CLIs resolve targetFilm from authoritative cwd", async () => {

@@ -30,7 +30,7 @@
 | many "bright" notes | a tiny-object palette (plastic, glass, bells) is bright by nature | fine when it is the film's palette; otherwise a `highshelf` cut or a darker take |
 | `--listen` says earshot is not importable | earshot is not installed in this Python | use `earshot` CLI directly (or `~/.local/share/earshot-venv/Scripts/python.exe -m earshot`), or run `qa.py` without `--listen` and call `earshot ...` separately |
 
-## audit.py / credits.py
+## mc soundtrack audit / credits
 
 | symptom | fix |
 |---|---|
@@ -54,8 +54,8 @@
 | symptom | fix |
 |---|---|
 | true peak over -1 dBTP after AAC | lower `master.ceiling` (0.77 -> 0.72) and re-render; measure the MP4's decoded audio with `earshot measure film.mp4` (`master.py --measure` reads WAV / FLAC only) |
-| the audio ends early | the soundtrack is shorter than the picture: set `duration` to the picture's length (mux.mjs reports the mismatch) |
-| sync looks off | `mux.mjs` stream-copies the picture and cuts the audio to the picture's duration; cross-correlate the MP4's decoded audio with the WAV (lag must be 0) and check the cue frames; never re-time the audio to fix a picture-side offset |
+| the audio ends early | the soundtrack is shorter than the picture: set `duration` to the picture's length (`mc soundtrack mux` reports the mismatch) |
+| sync looks off | `mc soundtrack mux` stream-copies the picture and cuts the audio to the picture's duration; cross-correlate the MP4's decoded audio with the WAV (lag must be 0) and check the cue frames; never re-time the audio to fix a picture-side offset |
 
 ## Platform
 

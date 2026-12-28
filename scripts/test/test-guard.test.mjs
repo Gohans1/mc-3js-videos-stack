@@ -8,7 +8,7 @@ const REPO_ROOT = resolve(import.meta.dir, "../..");
 const OXLINT_CLI = join(REPO_ROOT, "node_modules/oxlint/dist/cli.js");
 const TEST_GUARD_PLUGIN = join(REPO_ROOT, "scripts/lint/oxlint-test-guard.mjs");
 const COMMENT_GUARD_PLUGIN = join(REPO_ROOT, "scripts/lint/oxlint-comment-guard.mjs");
-const TEST_GUARD_CLI = join(REPO_ROOT, "scripts/test-guard.mjs");
+const MC = join(REPO_ROOT, "dist/bin/mc.exe");
 
 const runOxlint = (cfgPath, targets, env = {}) =>
   spawnSync(process.execPath, [OXLINT_CLI, "-c", cfgPath, "--disable-nested-config", ...targets], {
@@ -19,7 +19,7 @@ const runOxlint = (cfgPath, targets, env = {}) =>
   });
 
 const runCli = (args, cwd = REPO_ROOT, env = {}) =>
-  spawnSync(process.execPath, [TEST_GUARD_CLI, ...args], {
+  spawnSync(MC, ["test:guard", ...args], {
     cwd,
     env: { ...process.env, ...env },
     encoding: "utf8",

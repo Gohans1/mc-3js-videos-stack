@@ -1,0 +1,90 @@
+/// What a hand meant to draw.
+namespace ink
+
+/// How far `p` is from the line between `a` and `b`.
+priv fn off_line(p: ink.Point, a: ink.Point, b: ink.Point) -> f64 {
+    let (dx, dy) = (b.x - a.x, b.y - a.y)
+    let l = dx * dx + dy * dy
+    let u = if l > 0.0 { std.num.clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / l, 0.0, 1.0) } else { 0.0 }
+    (p.x - a.x - u * dx).hypot(p.y - a.y - u * dy)
+}
+
+/// The points without which the line would be off by more than `eps`.
+priv fn corners(pts: Vec<ink.Point>, eps: f64) -> Vec<ink.Point> {
+    if pts.len() < 3 { return pts.clone() }
+    let far = 0.0
+    let at: u64 = 0
+    for i in 1..pts.len() - 1 {
+        let d = off_line(pts[i], pts[0], pts[pts.len() - 1])
+        if d > far { far = d; at = i }
+    }
+    if far <= eps { return [pts[0], pts[pts.len() - 1]] }
+    let out = corners(pts.slice(0, at + 1), eps)
+    out.truncate(out.len() - 1)
+    out.append_move(corners(pts.slice(at, pts.len()), eps))
+    out
+}
+
+/// The few points that tell the shape of a pen stroke: 6 at most.
+pub fn simplify(pts: Vec<ink.Point>) -> Vec<ink.Point> {
+    let out = corners(pts, 0.015)
+    while out.len() > 6 {
+        let least = std.f64.INFINITY
+        let at: u64 = 1
+        for i in 1..out.len() - 1 {
+            let d = off_line(out[i], out[i - 1], out[i + 1])
+            if d < least { least = d; at = i }
+        }
+        let _ = try out.remove(at)
+    }
+    out
+}
+
+/// An arrow for a stroke that goes straight, a box for a closed one with four corners along the
+/// picture's edges, else what was drawn. In pixels: a picture is seldom square.
+pub fn shape_of(pts: Vec<ink.Point>) -> ink.Kind {
+    if pts.len() < 3 { return .Pen }
+    let (left, right, top, bottom) = bounds(pts)
+    let (w, h) = (right - left, bottom - top)
+    let size = w.hypot(h)
+    if size < 1.0 { return .Pen }
+    let eps = size * 0.08
+    let (a, b) = (pts[0], pts[pts.len() - 1])
+    let ab = (b.x - a.x).hypot(b.y - a.y)
+    if ab >= size * 0.25 {
+        if corners(pts, eps).len() != 2 { return .Pen }
+        for p in pts {
+            let along = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (ab * ab)
+            if along <= -0.1 || along >= 1.1 { return .Pen }
+        }
+        return .Arrow
+    }
+    let turns = corners(pts, eps)
+    turns.truncate(turns.len() - 1)
+    let i: u64 = 0
+    while turns.len() > 3 && i < turns.len() {
+        let n = turns.len()
+        if off_line(turns[i], turns[(i + n - 1) % n], turns[(i + 1) % n]) <= eps {
+            let _ = try turns.remove(i)
+            i = 0
+        } else { i += 1 }
+    }
+    let twice = 0.0
+    for k in 0..pts.len() {
+        let q = pts[(k + 1) % pts.len()]
+        twice += pts[k].x * q.y - q.x * pts[k].y
+    }
+    if turns.len() == 4 && twice.abs() / 2.0 >= 0.85 * w * h { .Box } else { .Pen }
+}
+
+/// Left, right, top and bottom.
+priv fn bounds(pts: Vec<ink.Point>) -> (f64, f64, f64, f64) {
+    let (left, right, top, bottom) = (pts[0].x, pts[0].x, pts[0].y, pts[0].y)
+    for p in pts {
+        left = std.num.min(left, p.x)
+        right = std.num.max(right, p.x)
+        top = std.num.min(top, p.y)
+        bottom = std.num.max(bottom, p.y)
+    }
+    (left, right, top, bottom)
+}

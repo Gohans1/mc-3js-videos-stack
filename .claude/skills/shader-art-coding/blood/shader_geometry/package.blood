@@ -1,0 +1,8 @@
+/// The scenes' geometry as a WebAssembly module for the preview page.
+Package {
+    name: "shader_geometry"
+    entry: "shader_geometry.root"
+    deps: [Dep { name: "shader_shapes", source: .Path { path: "../shader_shapes" } }]
+    caps: []
+    ffi: Ffi { symbols: ["solve_marsh", "terrain_*", "forest_*", "geometry_root"] }
+}

@@ -136,7 +136,7 @@ const computeVerifyHash = (sourceCode, ast, jsxEmptyRanges) => {
 const extractRule = {
   meta: {
     type: "suggestion",
-    docs: { description: "Internal comment and AST/token extractor for scripts/comments.mjs." },
+    docs: { description: "Internal comment and AST/token extractor for `mc comments`." },
   },
   create(context) {
     return {

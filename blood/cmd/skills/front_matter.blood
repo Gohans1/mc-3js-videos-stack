@@ -1,0 +1,93 @@
+/// The one or two values a skill's YAML header is read for. The headers are written for Claude's
+/// loose reader, and not all are YAML: `channel-dna/SKILL.md` has a value with a bare `: ` in it, which
+/// `pkg/yaml` refuses.
+namespace skills
+
+/// The header between the `---` lines, or the whole text without one.
+priv fn front_matter(text: str) -> str {
+    let norm = text.replace("\r\n", "\n").replace("\r", "\n")
+    if !norm.starts_with("---\n") { return norm }
+    let at: u64 = 4
+    loop {
+        let end = norm.find_from("\n---", at) ?? norm.len()
+        if end >= norm.len() { return norm }
+        let after = end + 4
+        if after == norm.len() || norm.byte(after) == '\n' { return norm[4..end].clone() }
+        at = end + 1
+    }
+}
+
+priv fn is_indented(line: str) -> bool { line.starts_with(" ") || line.starts_with("\t") }
+
+priv fn is_blank(line: str) -> bool { line.trim().is_empty() }
+
+priv fn indent_of(line: str) -> u64 {
+    let n: u64 = 0
+    while n < line.len() && (line.byte(n) == ' ' || line.byte(n) == '\t') { n += 1 }
+    n
+}
+
+/// `>`, `|-`, `>+2`: how a block's lines join and whether its last newline stays.
+@derive(Copy)
+priv struct BlockStyle { folded: bool, keep: bool }
+
+priv fn block_style(raw: str) -> Option<BlockStyle> {
+    if !raw.starts_with(">") && !raw.starts_with("|") { return .None }
+    let rest = raw[1..].clone()
+    let keep = rest.starts_with("+")
+    if keep || rest.starts_with("-") { rest = rest[1..].clone() }
+    for i in 0..rest.len() { if rest.byte(i) < '0' || rest.byte(i) > '9' { return .None } }
+    .Some(BlockStyle { folded: raw.starts_with(">"), keep })
+}
+
+/// Lines of one paragraph become one line; an indented line stays on its own.
+priv fn fold(lines: Vec<str>) -> str {
+    let paragraphs: Vec<str> = []
+    let current: Vec<str> = []
+    for line in lines {
+        let plain = !line.is_empty() && !is_indented(line)
+        if plain { current.push(line.clone()); continue }
+        let open = !current.is_empty()
+        if open { paragraphs.push(std.text.join(current, " ")); current = [] }
+        if !open || !line.is_empty() { paragraphs.push(line.clone()) }
+    }
+    if !current.is_empty() { paragraphs.push(std.text.join(current, " ")) }
+    std.text.join(paragraphs, "\n").trim()
+}
+
+priv fn yaml_value(front: str, key: str) -> str {
+    let lines = front.split("\n")
+    let start = "$key:"
+    let at = lines.find_index { line => line.starts_with(start) }
+    let .Some(first) = at else { return "" }
+    let raw = lines[first][start.len()..].trim()
+    let .Some(style) = block_style(raw) else { return raw }
+    let block: Vec<str> = []
+    for i in first + 1..lines.len() {
+        if is_blank(lines[i]) { block.push(""); continue }
+        if !is_indented(lines[i]) { break }
+        block.push(lines[i].clone())
+    }
+    while !style.keep && !block.is_empty() && block[block.len() - 1].is_empty() { block.truncate(block.len() - 1) }
+    let least: u64 = 1000000
+    for line in block { if !line.is_empty() { least = std.num.min(least, indent_of(line)) } }
+    let stripped: Vec<str> = [if line.len() >= least { line[least..].clone() } else { "" } for line in block]
+    if style.folded { return fold(stripped) }
+    let text = std.text.join(stripped, "\n")
+    if style.keep { "$text\n" } else { text }
+}
+
+test "an empty header is not one: the search goes on to the next line of dashes" {
+    assert front_matter("---\n---\nname: a\n---\nbody") == "---\nname: a"
+    assert front_matter("---\n---\nname: a\n") == "---\n---\nname: a\n"
+    assert front_matter("---\n\n---\nbody") == ""
+}
+
+test "a header value is read on its line, folded and literal" {
+    let front = front_matter("---\r\nname: a\r\ndescription: >-\r\n  one\r\n  two\r\n\r\n  three\r\n    code\r\nlit: |\r\n  x\r\n   y\r\nend: z\r\n---\r\nbody: no\r\n")
+    assert yaml_value(front, "name") == "a"
+    assert yaml_value(front, "description") == "one two\nthree\n  code"
+    assert yaml_value(front, "lit") == "x\n y"
+    assert yaml_value(front, "end") == "z"
+    assert yaml_value(front, "body") == ""
+}

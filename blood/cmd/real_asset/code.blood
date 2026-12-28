@@ -1,0 +1,277 @@
+/// What a film's code says about its files: the names it holds and the paths it builds while it runs.
+namespace real_asset
+
+const LOADERS: [str; 6] = ["loadModel", "loadSky", "loadSurface", "castPerson", "motionLibrary", "fetch"]
+const FOLDERS: str = "cast|demo|hdri|models|motion|textures|vfx"
+const MODEL_ENDS: [str; 6] = [".glb", ".gltf", ".fbx", ".hdr", ".exr", ".ktx2"]
+
+/// A path in backticks with `$${..}` in it.
+pub struct Template {
+    text: str
+    /// What stands between the placeholders.
+    parts: Vec<str>
+    /// It is given straight to one of `LOADERS`.
+    loads: bool
+}
+
+/// The paths a template can become.
+pub struct Reach {
+    /// The template as written, for messages.
+    by: str
+    parts: Vec<str>
+    /// The last part ends the path.
+    to_end: bool
+}
+
+pub struct Code {
+    /// Of the film itself.
+    own: str
+    /// With what it imports and its choices.
+    all: str
+    names: Vec<Vec<str>>
+    reaches: Vec<Reach>
+    /// `/assets/public/worlds/<place>/` of the places it holds.
+    places: Vec<str>
+}
+
+priv fn pattern(text: str) -> regex.Matcher fails { regex.Refused } { regex.Matcher.compile(text, regex.CompileOptions { budget: .Runtime })? }
+
+priv fn is_one_of(c: u8, marks: [u8]) -> bool {
+    for mark in marks { if c == mark { return true } }
+    false
+}
+
+/// A letter, a digit or one of `marks`.
+priv fn is_in(c: u8, marks: [u8]) -> bool { std.text.is_ascii_alnum(c) || is_one_of(c, marks) }
+
+/// `extname`.
+priv fn ending(path: str) -> str {
+    let name = js.path.name(path)
+    let dot = name.rfind(".") ?? 0
+    if dot == 0 { "" } else { name[dot..].clone() }
+}
+
+/// The name without its ending.
+priv fn stem(path: str) -> str {
+    let name = js.path.name(path)
+    name[..name.len() - ending(name).len()].clone()
+}
+
+/// Every place `word` stands in `text`, overlapping ones too.
+priv fn places_of(text: str, word: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    if word.is_empty() { return out }
+    let from: u64 = 0
+    while from < text.len() {
+        let at = std.bytes.find(text, from, text.len(), word)
+        if at == text.len() { break }
+        out.push(at)
+        from = at + 1
+    }
+    out
+}
+
+/// Whether nothing of a path stands before `at`.
+priv fn starts_at(code: str, at: u64) -> bool { at == 0 || !is_in(code.byte(at - 1), "._/-") }
+
+/// Whether `code` holds the path `rel`, whole: `./`, `/` or `assets/public/` may stand before it.
+priv fn mentions_path(code: str, rel: str) -> bool {
+    let raw = std.bytes.of_str(code)
+    for at in places_of(code, rel) {
+        let end = at + rel.len()
+        if end < code.len() && is_in(code.byte(end), "._-") { continue }
+        if starts_at(code, at) { return true }
+        for lead in ["./", "/", "assets/public/"] {
+            if at >= lead.len() && raw[at - lead.len()..at] == std.bytes.of_str(lead) && starts_at(code, at - lead.len()) { return true }
+        }
+    }
+    false
+}
+
+/// Whether `code` holds the name of the file or folder at `path` in a text of its own; a file may
+/// stand there without its ending.
+priv fn names_asset(code: str, path: str, folder: bool) -> bool {
+    let name = if folder { js.path.name(path) } else { stem(path) }
+    for at in places_of(code, name) {
+        let end = at + name.len()
+        if at == 0 || end >= code.len() || !is_one_of(code.byte(at - 1), "\"'`/}") { continue }
+        let c = code.byte(end)
+        if is_one_of(c, "\"'`/") || (c == '.' && end + 1 < code.len() && std.text.is_ascii_alnum(code.byte(end + 1))) { return true }
+    }
+    false
+}
+
+/// Where the text that starts at the backtick `at` ends: just after the closing one, on the same line.
+priv fn template_end(code: str, at: u64) -> Option<u64> {
+    let i = at + 1
+    while i < code.len() {
+        match code.byte(i) {
+            '`' => return .Some(i + 1),
+            '\n' => return .None,
+            '\\' => { if i + 1 >= code.len() || code.byte(i + 1) == '\n' { return .None }; i += 2 },
+            _ => i += 1,
+        }
+    }
+    .None
+}
+
+/// Whether a loader is called with what starts at `at`. The call starts at `from` or later.
+priv fn is_loaded(code: str, at: u64, from: u64) -> bool {
+    let i = at
+    while i > from && std.text.is_ascii_space(code.byte(i - 1)) { i -= 1 }
+    if i == from || code.byte(i - 1) != '(' { return false }
+    i -= 1
+    while i > from && std.text.is_ascii_space(code.byte(i - 1)) { i -= 1 }
+    let raw = std.bytes.of_str(code)
+    for name in LOADERS { if i >= from + name.len() && raw[i - name.len()..i] == std.bytes.of_str(name) { return true } }
+    false
+}
+
+/// Where the placeholder that starts at `at` ends. One pair of braces may stand in it.
+priv fn placeholder_end(text: str, at: u64) -> Option<u64> {
+    let i = at + 2
+    let inner = false
+    while i < text.len() {
+        let c = text.byte(i)
+        i += 1
+        if c == '{' { if inner { return .None }; inner = true }
+        if c == '}' { if !inner { return .Some(i) }; inner = false }
+    }
+    .None
+}
+
+/// `text` cut at its placeholders.
+priv fn cut(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let from: u64 = 0
+    let i: u64 = 0
+    while i + 1 < text.len() {
+        if text.byte(i) == '$' && text.byte(i + 1) == '{' {
+            if placeholder_end(text, i) is .Some(end) {
+                out.push(text[from..i].clone())
+                from = end
+                i = end
+                continue
+            }
+        }
+        i += 1
+    }
+    out.push(text[from..].clone())
+    out
+}
+
+/// `text` without the first of `leads` it starts with.
+priv fn after_lead(text: str, leads: Vec<str>) -> str {
+    for lead in leads { if text.starts_with(lead) { return text[lead.len()..].clone() } }
+    text.clone()
+}
+
+priv fn templates(code: str) -> Vec<Template> {
+    let out: Vec<Template> = []
+    let from: u64 = 0
+    for at in places_of(code, "`") {
+        if at < from { continue }
+        let .Some(end) = template_end(code, at) else { continue }
+        let text = after_lead(code[at + 1..end - 1].clone(), ["./", "/", "assets/public/"])
+        let parts = cut(text)
+        if parts.len() > 1 { out.push(Template { loads: is_loaded(code, at, from), text, parts }) }
+        from = end
+    }
+    out
+}
+
+/// Whether `text` ends as a file does: a dot and letters or digits.
+priv fn has_ending(text: str) -> bool {
+    let i = text.len()
+    while i > 0 && std.text.is_ascii_alnum(text.byte(i - 1)) { i -= 1 }
+    i < text.len() && i > 0 && text.byte(i - 1) == '.'
+}
+
+/// Whether the name in a template starts with enough of its own text to tell files apart.
+priv fn has_own_name(t: Template) -> bool {
+    // Placeholders become one character that no path holds, so a `/` in them does not count.
+    let shown = std.text.join(t.parts, "\u{1}")
+    let name = if shown.contains("/") { shown[(shown.rfind("/") ?? 0) + 1..].clone() } else { shown.clone() }
+    if has_ending(name) { name = name[..name.rfind(".") ?? name.len()].clone() }
+    js.text.length(name.split("\u{1}")[0]) >= 3
+}
+
+priv fn is_asset_path(text: str) -> bool {
+    let low = std.text.lower(text)
+    for folder in FOLDERS.split("|") { if low.starts_with("$folder/") { return true } }
+    for end in MODEL_ENDS { if low.ends_with(end) { return true } }
+    false
+}
+
+/// Whether `parts` follow each other in `text` from `at`, with anything between them; without
+/// `across`, anything but a `/`.
+priv fn fits(text: [u8], at: u64, parts: Vec<str>, i: u64, across: bool, to_end: bool) -> bool {
+    let part = std.bytes.of_str(parts[i])
+    if at + part.len() > text.len() || text[at..at + part.len()] != part { return false }
+    let next = at + part.len()
+    if i + 1 == parts.len() { return !to_end || next == text.len() }
+    for start in next..text.len() + 1 {
+        if fits(text, start, parts, i + 1, across, to_end) { return true }
+        if start < text.len() && !across && text[start] == '/' { break }
+    }
+    false
+}
+
+/// Whether `path` ends with a name built of `parts`, from the start of a folder's or file's name on.
+priv fn ends_as(path: str, parts: Vec<str>) -> bool {
+    let raw = std.bytes.of_str(path)
+    for at in 0..raw.len() + 1 {
+        if (at == 0 || raw[at - 1] == '/') && fits(raw, at, parts, 0, false, true) { return true }
+    }
+    false
+}
+
+pub fn Reach.holds(r: Reach, path: str) -> bool { fits(std.bytes.of_str(path), 0, r.parts, 0, true, r.to_end) }
+
+priv fn read_code(own: str, all: str) -> Code fails { regex.Refused } {
+    let found = templates(own)
+    let names = [t.parts.clone() for t in found if has_own_name(t)]
+    let reaches = [Reach { by: t.text.clone(), parts: t.parts.clone(), to_end: has_ending(t.text) } for t in found if t.loads || is_asset_path(t.text)]
+    let folder = pattern("[\"'`](?:assets/public/)?((?:$FOLDERS)/(?:[^\"'`$$\\n]*/)?)[\"'`]")?
+    for hit in folder.captures_all(own) {
+        let by = hit.text(own, 1) ?? ""
+        reaches.push(Reach { by: by.clone(), parts: [by], to_end: false })
+    }
+    let place = pattern("[\"'`](worlds/[a-z0-9-]+/)[\"'`]")?
+    let places = ["/assets/public/${hit.text(all, 1) ?? ""}" for hit in place.captures_all(all)]
+    Code { own: own.clone(), all: all.clone(), names, reaches, places }
+}
+
+/// Whether the code puts paths together while it runs, so that a file it does not name may be in use.
+priv fn builds_paths(own: str) -> bool fails { regex.Refused } {
+    let loaders = std.text.join([name.clone() for name in LOADERS], "|")
+    let ends = "\\.(?:glb|gltf|fbx|hdr|exr|ktx2)"
+    pattern("(?:$loaders)\\s*\\(\\s*(?:`[^`]*\\$$\\{|[^,)\\n]*\\+)|`(?:$FOLDERS)/[^`\\n]*\\$$\\{|\\$$\\{[^`\\n]*$ends|\\+\\s*[\"'`][^\"'`\\n]*$ends[\"'`]")?.is_match_bytes_at(own, 0)
+}
+
+test "a name counts in a text of its own, with or without its ending" {
+    let code = "hold(\"canteen.glb\"); [\"Rifle_Idle\"]; `$${F}sushi-platter.glb`; \"models/lady-fern-slim/x\"; hits"
+    for name in ["canteen.glb", "Rifle_Idle.fbx", "sushi-platter.glb"] { assert names_asset(code, "C:\\a\\$name", false) }
+    for name in ["cant.glb", "hits.wav", "Idle.fbx"] { assert !names_asset(code, "C:\\a\\$name", false) }
+    assert names_asset(code, "C:\\a\\lady-fern-slim", true) && !names_asset(code, "C:\\a\\lady-fern", true)
+}
+
+test "a path counts whole" {
+    for code in ["sound/a.wav", "'./sound/a.wav'", "\"/sound/a.wav\"", "assets/public/sound/a.wav "] { assert mentions_path(code, "sound/a.wav") }
+    for code in ["my-sound/a.wav", "sound/a.wave", "x/sound/a.wav", "../sound/a.wav", "xassets/public/sound/a.wav", ""] { assert !mentions_path(code, "sound/a.wav") }
+}
+
+test "a built path reaches the files it can spell" {
+    let own = "loadModel( `cast/$${who}.glb`); `bj_$${who}`; `$${dir}_diff_2k.jpg`; `cast/runner_$${o.map((x) => { return x })}.glb`; \"motion/mixamo/\"; 'worlds/shop/'; `plain`"
+    let c = read_code(own, own)?
+    assert [r.by.clone() for r in c.reaches] == ["cast/$${who}.glb", "cast/runner_$${o.map((x) => { return x })}.glb", "motion/mixamo/"]
+    assert c.reaches[0].holds("cast/a/b.glb") && !c.reaches[0].holds("cast/a.glb.bak") && c.reaches[2].holds("motion/mixamo/Walk.fbx")
+    assert c.names == [["bj_", ""], ["cast/runner_", ".glb"]]
+    assert ends_as("C:/f/cast/runner_tee.glb", c.names[1]) && !ends_as("C:/f/cast/runner_a/b.glb", c.names[1]) && !ends_as("C:/f/xcast/runner_a.glb", c.names[1])
+    assert c.places == ["/assets/public/worlds/shop/"]
+}
+
+test "paths put together while the film runs are seen" {
+    for code in ["loadModel(`a/$${x}`)", "fetch(base + x)", "`motion/mixamo/$${n}.fbx`", "park(\"vehicles/truck_\" + k + \".glb\")"] { assert builds_paths(code)? }
+    for code in ["loadModel(\"a.glb\")", "`$${n} metres`", "a + \"b\"", ""] { assert !builds_paths(code)? }
+}

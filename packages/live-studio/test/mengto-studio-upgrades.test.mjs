@@ -14,7 +14,6 @@ import {
 } from "../checks/frames.mjs";
 import { measureFlatRunBanding, measureShimmerDelta } from "../checks/lighting.ts";
 import { smallVideoFfmpegArgs } from "../src/film.mjs";
-import { litePreviewFfmpegArgs } from "../src/lite-preview.mjs";
 
 const RENDER_MJS = fileURLToPath(new URL("../render.mjs", import.meta.url));
 
@@ -178,11 +177,9 @@ process.exit(1);\n`,
     }
   });
 
-  test("smallVideoFfmpegArgs and litePreviewFfmpegArgs tag BT.709 TV range cleanly in real ffmpeg + ffprobe", () => {
-    for (const args of [
-      smallVideoFfmpegArgs("in.mp4", "out.mp4"),
-      litePreviewFfmpegArgs("in.mp4", "out.mp4"),
-    ]) {
+  test("smallVideoFfmpegArgs tags BT.709 TV range cleanly in real ffmpeg + ffprobe", () => {
+    {
+      const args = smallVideoFfmpegArgs("in.mp4", "out.mp4");
       const idx = args.indexOf("-color_range");
       expect(idx).toBeGreaterThan(0);
       expect(args.slice(idx, idx + 10)).toEqual([
@@ -205,7 +202,6 @@ process.exit(1);\n`,
     try {
       const src = join(dir, "pc-input.mp4");
       const outSmall = join(dir, "small.mp4");
-      const outLite = join(dir, "lite.mp4");
       const gen = spawnSync(
         "ffmpeg",
         [
@@ -224,14 +220,15 @@ process.exit(1);\n`,
       );
       expect(gen.status).toBe(0);
 
-      for (const args of [smallVideoFfmpegArgs(src, outSmall), litePreviewFfmpegArgs(src, outLite)]) {
+      {
+        const args = smallVideoFfmpegArgs(src, outSmall);
         const cleanArgs = args.map((a) => (a === "error" ? "warning" : a));
         const enc = spawnSync("ffmpeg", cleanArgs, { encoding: "utf8", timeout: 20_000 });
         expect(enc.status).toBe(0);
         expect(enc.stderr).not.toMatch(/Error parsing option/i);
       }
 
-      for (const out of [outSmall, outLite]) {
+      {
         const probe = spawnSync(
           "ffprobe",
           [
@@ -243,7 +240,7 @@ process.exit(1);\n`,
             "stream=color_range,color_space,color_primaries,color_transfer",
             "-of",
             "json",
-            out,
+            outSmall,
           ],
           { encoding: "utf8", timeout: 10_000 },
         );

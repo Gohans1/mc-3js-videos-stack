@@ -6,7 +6,13 @@ Package {
     deps: [
         Dep { name: "protocol", source: .Path { path: "../protocol" } },
         Dep { name: "catalog", source: .Path { path: "../catalog" } },
-        Dep { name: "http", source: .Git { url: "https://github.com/anomalyco/blood", rev: "e586e2d8076a789720155edb95ad0f23c80dc050", path: "pkg/http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
-        Dep { name: "watch", source: .Git { url: "https://github.com/anomalyco/blood", rev: "e586e2d8076a789720155edb95ad0f23c80dc050", path: "pkg/watch" }, caps: [.Clock, .Env, .Fs], allow_ffi: true },
+        Dep { name: "films", source: .Path { path: "../films" }, allow_ffi: true },
+        Dep { name: "studio", source: .Path { path: "../../../blood/lib/studio" }, allow_ffi: true },
+        Dep { name: "files", source: .Path { path: "../../../blood/lib/files" } },
+        Dep { name: "notes", source: .Path { path: "../../../blood/lib/notes" } },
+        Dep { name: "alive_server", source: .Path { path: "../../../blood/lib/alive_server" } },
+        Dep { name: "tailnet", source: .Path { path: "../../../blood/lib/tailnet" } },
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
+        Dep { name: "watch", source: .Blood, caps: [.Clock, .Env, .Fs], allow_ffi: true },
     ]
 }

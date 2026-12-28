@@ -1,6 +1,6 @@
 # Live Studio perf notes
 
-Read this before optimizing Live Studio (live.mjs) or studio:lite (lite.mjs). It records what was measured, what changed, what is next and what was rejected, so the next round starts from evidence instead of guesses.
+Read this before optimizing Live Studio (live.mjs), or the video of a film in Blood Studio (`bun run studio:lite`). It records what was measured, what changed, what is next and what was rejected, so the next round starts from evidence instead of guesses.
 
 ## How to measure
 
@@ -143,10 +143,10 @@ The reused stills are byte-identical to the fresh ones. The probes turn slow onl
   - Film-only builds run in one long-lived worker (`page-film-worker.mjs` spawns `page-build-cli.mjs --serve`, Node IPC, one build at a time). The worker is started after the first build so the first edit is warm, is killed with the studio (and exits on IPC disconnect if the studio is killed hard), is recycled above 512 MB RSS, and is restarted after every successful full build so it never runs older build code than the shell. `page-film.mjs`, `page-film-worker.mjs` and `page-build-cli.mjs` are tracked inputs of the page cache.
   - Full builds stay one-shot processes: in one process RSS grew ~150 MB per full build (808 → 1899 MB over 8) but only ~4 MB per film build (125 → 248 MB over 31).
 - `app/picture/render.ts` `precompileFirstFrame`: `renderer.compileAsync` against the composer's input buffer before the first seek. Desktop only, like `scheduleShaderPrewarm`, and unmeasured on phones. After drawing the pose, both compile only the visible objects: `compile` walks hidden ones too, and the idle warm pass visits the other sets with their own lights. Six-set SwiftShader page: 72 programs in 188 ms against 12 in 37 ms; unmeasured on a GPU.
-- `app/lite/playback.ts`: the 260 ms scrub gate and its 180 ms flush timer are gone.
+- Video of a film (then Live Studio Lite, now `packages/blood-studio/web/video-stage.js`): the 260 ms scrub gate and its 180 ms flush timer are gone.
   - One seek is in flight at a time, always to the newest target, and each `seeked` starts the next.
   - The timer used to restart a seek still in flight, which starves the picture on devices where a seek takes longer than 180 ms.
-  - Do not add a time gate back. `test/lite-ui-dom.test.mjs` ("as soon as the last frame has landed") drags the real lite page in Chrome and fails on the old gate.
+  - Do not add a time gate back.
 
 - `film-stage/post.ts` `linkAllBeforeFirstWait`: three links a program and waits for it at its first draw, one after another. `renderer.compile` against the composer's input buffer issues every link first, once per set of visible lights and fog (those rebuild every lit program). It is given only the meshes the frame shows (visible, on the camera's layers, not yet linked under this light and fog set), because `compile` walks everything it is given: the whole scene linked every hidden set once per light set. It runs inside `render`, after the film's update, which is why `prewarmShaders` could not do it: on white-death 54 programs were prewarmed and 52 different ones linked at the first draw (most likely because update() hides groups that hold lights; the light counts were not dumped).
 
@@ -166,7 +166,7 @@ The reused stills are byte-identical to the fresh ones. The probes turn slow onl
    - Decode HDR in a worker; use `MeshoptDecoder.useWorkers`; call `renderer.initTexture` during `precompileFirstFrame`.
    - Unmeasured. Build a real-asset fixture first.
 4. studio:lite scrubbing (the seek gate is done, see above).
-   - Distinct frames per drag are now bounded by the keyframe interval (`render.mjs` draft 2 s, `lite-preview.mjs` 1 s). Denser keyframes (0.25-0.5 s) trade file size for scrub density.
+   - Distinct frames per drag are now bounded by the keyframe interval (`render.mjs` draft 2 s, Blood Studio's light copy 1 s). Denser keyframes (0.25-0.5 s) trade file size for scrub density.
    - A storyboard sprite shown while dragging would make scrubbing instant over Tailscale.
 5. Static assets are downloaded twice on a browser's first visit.
    - `api.mjs` learns a file's `?v=` tag only when it first serves it, so the first page asks for `/mc/client_assets.zip` (no-cache) and the next page for `...zip?v=<size>-<mtime>` (immutable). Different URL, so the bytes come again: 5.8 MB on the fixture's first reload, about 0.1 MB after.

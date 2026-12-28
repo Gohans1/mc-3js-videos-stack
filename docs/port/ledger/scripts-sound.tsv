@@ -1,0 +1,192 @@
+path	disposition	state	note
+blood/cmd/gap/gap.blood	blood	done	
+blood/cmd/gap/package.blood	blood	done	
+blood/cmd/media/camera.blood	blood	done	
+blood/cmd/media/camera_tests.blood	blood	done	
+blood/cmd/media/captions.blood	blood	done	
+blood/cmd/media/captions_tests.blood	blood	done	
+blood/cmd/media/decode.blood	blood	done	
+blood/cmd/media/doc.blood	blood	done	
+blood/cmd/media/foley.blood	blood	done	
+blood/cmd/media/install.blood	blood	done	
+blood/cmd/media/job.blood	blood	done	
+blood/cmd/media/listen.blood	blood	done	
+blood/cmd/media/listen_tests.blood	blood	done	
+blood/cmd/media/look.blood	blood	done	
+blood/cmd/media/main.blood	blood	done	
+blood/cmd/media/model.blood	blood	done	
+blood/cmd/media/native.blood	blood	done	
+blood/cmd/media/ocr.blood	blood	done	
+blood/cmd/media/ocr_tests.blood	blood	done	
+blood/cmd/media/package.blood	blood	done	
+blood/cmd/media/qc.blood	blood	done	
+blood/cmd/media/solve.blood	blood	done	
+blood/cmd/media/solve_tests.blood	blood	done	
+blood/cmd/media/tools.blood	blood	done	
+blood/cmd/media/tracking.blood	blood	done	
+blood/cmd/media/tracking_tests.blood	blood	done	
+blood/cmd/media/vendor.blood	blood	done	
+blood/cmd/media/work.blood	blood	done	
+blood/cmd/sound/dsp/fourier.blood	blood	done	
+blood/cmd/sound/dsp/room.blood	blood	done	
+blood/cmd/sound/dsp/space.blood	blood	done	
+blood/cmd/sound/get/command.blood	blood	done	
+blood/cmd/sound/get/fetch.blood	blood	done	
+blood/cmd/sound/get/page.blood	blood	done	
+blood/cmd/sound/get/pinned.blood	blood	done	
+blood/cmd/sound/listen/command.blood	blood	done	
+blood/cmd/sound/listen/curve.blood	blood	done	
+blood/cmd/sound/listen/heard_tests.blood	blood	done	
+blood/cmd/sound/listen/playing.blood	blood	done	
+blood/cmd/sound/listen/report.blood	blood	done	
+blood/cmd/sound/listen/speakers.blood	blood	done	
+blood/cmd/sound/listen/stems.blood	blood	done	
+blood/cmd/sound/listen/words.blood	blood	done	
+blood/cmd/sound/main.blood	blood	done	
+blood/cmd/sound/match/command.blood	blood	done	
+blood/cmd/sound/match/plan.blood	blood	done	
+blood/cmd/sound/mix/beats.blood	blood	done	
+blood/cmd/sound/mix/build.blood	blood	done	
+blood/cmd/sound/mix/build_tests.blood	blood	done	
+blood/cmd/sound/mix/cache.blood	blood	done	
+blood/cmd/sound/mix/command.blood	blood	done	
+blood/cmd/sound/mix/filters.blood	blood	done	
+blood/cmd/sound/mix/level.blood	blood	done	
+blood/cmd/sound/mix/picture.blood	blood	done	
+blood/cmd/sound/mix/process.blood	blood	done	
+blood/cmd/sound/mix/publish.blood	blood	done	
+blood/cmd/sound/mix/reuse_tests.blood	blood	done	
+blood/cmd/sound/mix/scene.blood	blood	done	
+blood/cmd/sound/package.blood	blood	done	
+blood/cmd/sound/score/check.blood	blood	done	
+blood/cmd/sound/score/choices.blood	blood	done	
+blood/cmd/sound/score/fields.blood	blood	done	
+blood/cmd/sound/score/paths.blood	blood	done	
+blood/cmd/sound/score/score.blood	blood	done	
+blood/cmd/sound/score/sources.blood	blood	done	
+blood/cmd/sound/score/timing.blood	blood	done	
+blood/cmd/sound/score/tools.blood	blood	done	
+blood/cmd/sound_vault/audio.blood	blood	done	
+blood/cmd/sound_vault/bank.blood	blood	done	
+blood/cmd/sound_vault/build.blood	blood	done	
+blood/cmd/sound_vault/main.blood	blood	done	
+blood/cmd/sound_vault/mixkit.blood	blood	done	
+blood/cmd/sound_vault/package.blood	blood	done	
+blood/cmd/sound_vault/packs.blood	blood	done	
+blood/cmd/sound_vault/raw.blood	blood	done	
+blood/cmd/sound_vault/torrent.blood	blood	done	
+blood/cmd/timeline/package.blood	blood	done	
+blood/cmd/timeline/timeline.blood	blood	done	
+blood/cmd/timeline/timeline_tests.blood	blood	done	
+blood/cmd/voice/align.blood	blood	done	
+blood/cmd/voice/gen.blood	blood	done	
+blood/cmd/voice/gen_tests.blood	blood	done	
+blood/cmd/voice/genvoice.blood	blood	done	
+blood/cmd/voice/lips.blood	blood	done	
+blood/cmd/voice/main.blood	blood	done	
+blood/cmd/voice/package.blood	blood	done	
+blood/cmd/voice/shared.blood	blood	done	
+blood/cmd/voice/speech.blood	blood	done	
+blood/cmd/voice/speech_tests.blood	blood	done	
+blood/cmd/voice/tighten/command.blood	blood	done	
+blood/cmd/voice/tighten/cuts.blood	blood	done	
+blood/cmd/voice/timed.blood	blood	done	
+blood/cmd/voice/words.blood	blood	done	
+blood/lib/ffmpeg/decode.blood	blood	done	
+blood/lib/ffmpeg/ffmpeg_tests.blood	blood	done	
+blood/lib/ffmpeg/loudness.blood	blood	done	
+blood/lib/ffmpeg/package.blood	blood	done	
+blood/lib/ffmpeg/reel.blood	blood	done	
+blood/lib/ffmpeg/run.blood	blood	done	
+blood/lib/narration/mouths.blood	blood	done	
+blood/lib/narration/package.blood	blood	done	
+blood/lib/narration/placements.blood	blood	done	
+blood/lib/narration/takes.blood	blood	done	
+blood/lib/pattern/package.blood	blood	done	
+blood/lib/pattern/parse.blood	blood	done	
+blood/lib/pattern/pattern.blood	blood	done	
+blood/lib/py/json.blood	blood	done	
+blood/lib/py/loads.blood	blood	done	
+blood/lib/py/number.blood	blood	done	
+blood/lib/py/package.blood	blood	done	
+blood/lib/py/text.blood	blood	done	
+blood/lib/samples/package.blood	blood	done	
+blood/lib/samples/pcm.blood	blood	done	
+blood/lib/samples/sound.blood	blood	done	
+blood/lib/samples/wav.blood	blood	done	
+blood/lib/studio/cues.blood	blood	done	
+blood/lib/tracking/LICENSE	data	done	
+blood/lib/tracking/corners.blood	blood	done	
+blood/lib/tracking/frame.blood	blood	done	
+blood/lib/tracking/motion.blood	blood	done	
+blood/lib/tracking/package.blood	blood	done	
+blood/lib/tracking/point.blood	blood	done	
+blood/lib/tracking/pose.blood	blood	done	
+blood/lib/tracking/tracking_tests.blood	blood	done	
+docs/port/friction/scripts-sound.md	docs	done	
+docs/port/ledger/scripts-sound.tsv	data	done	
+packages/live-studio/src/blood-program.mjs	keep	done	live-studio JS helper that names dist/bin/<program>.exe; imported by audio-process.mjs, film.mjs, stale.mjs and tests while live-studio is JS
+packages/live-studio/src/voice-alignment.ts	keep	done	live-studio TS helper alignmentToWords; imported by voice-playground-connections.mjs while live-studio is JS/TS
+scripts/beats-fit.ts	keep	done	not ported yet: imported by scripts/beats.ts; waits for live-studio JS port
+scripts/beats.ts	keep	done	not ported yet: films run it by path and scripts/beats-fit.ts imports it; waits for live-studio JS port
+scripts/built-words.ts	keep	done	not ported yet: imported by scripts/voice/assemble.ts and voice tests; waits for live-studio JS port
+scripts/earshot_bank.py	keep	done	Earshot sound-bank synth on NumPy; called by blood/cmd/sound_vault/bank.blood
+scripts/gaps.jsonl	data	done	
+scripts/media/audio_sdk.py	keep	done	calls audio-separator, basic-pitch, beat-this, sherpa-onnx and transformers models, all Python packages; ffmpeg, channel layout and reports go to Blood
+scripts/media/ocr.py	keep	done	calls the RapidOCR model, a Python package; frame picking, caption joining and files go to Blood
+scripts/media/timeline.py	keep	done	OpenTimelineIO handoff called by blood/cmd/media/listen.blood; opentimelineio is a Python package
+scripts/media/tools.json	data	done	
+scripts/media/tracking.py	keep	done	calls TAPNet and RF-DETR on PyTorch, Python packages; frame extraction, arguments and files go to Blood
+scripts/requirements.txt	keep	done	shared Python packages still installed by setup and used by kept scripts and scripts-ops (scenes.py); shrinks with scripts-ops
+scripts/sfx-catalogue.json	data	done	
+scripts/sfx-picks.json	data	done	
+scripts/sound-kit.ts	keep	done	not ported yet: imported by packages/live-studio/test/sound-kit.test.mjs and films run it by path; waits for live-studio JS port
+scripts/sound-raw.json	data	done	
+scripts/sound/beats.py	keep	done	librosa beat tracker called by blood/cmd/sound/mix/beats.blood; librosa is a Python package
+scripts/sound/ears.py	keep	done	Earshot CLAP model runs in Earshot's own Python; called by blood/cmd/sound/match/command.blood
+scripts/sound/requirements.txt	keep	done	librosa for scripts/sound/beats.py, the kept Python beat tracker
+scripts/test/beats-fit.test.ts	keep	done	tests scripts/beats-fit.ts; waits for live-studio JS port
+scripts/test/beats-fixes.test.ts	keep	done	tests scripts/beats.ts size faults; waits for live-studio JS port
+scripts/test/beats.test.ts	keep	done	tests scripts/beats.ts beat tracking; waits for live-studio JS port
+scripts/test/built-words.test.ts	keep	done	tests scripts/built-words.ts and live-studio voice-playground; waits for live-studio JS port
+scripts/test/cli-mix-duck.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-mix-duck
+scripts/test/cli-mix-reuse.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-mix-reuse
+scripts/test/cli-mix-stale.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-mix-stale
+scripts/test/cli-mix-voice-guard.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-mix-voice-guard
+scripts/test/cli-mix.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-mix
+scripts/test/cli-setup-voices.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-setup-voices
+scripts/test/cli-sfx-get.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-sfx-get
+scripts/test/cli-voice-align.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-voice-align
+scripts/test/cli-voice-assemble.test.mjs	keep	done	tests scripts/voice/assemble.ts; waits for live-studio JS port
+scripts/test/cli-voice-cues.test.mjs	keep	done	tests scripts/voice/cues.ts; waits for live-studio JS port
+scripts/test/cli-voice-gen.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-voice-gen
+scripts/test/cli-voice-lips.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-voice-lips
+scripts/test/cli-voice-tighten.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test cli-voice-tighten
+scripts/test/listen.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test listen
+scripts/test/media-camera.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test media-camera
+scripts/test/media-ffmpeg.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test media-ffmpeg
+scripts/test/media-fixture.mjs	keep	done	helper for the media black-box tests; generates fixtures with ffmpeg
+scripts/test/media-library.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test media-library
+scripts/test/media-native.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test media-native
+scripts/test/media-qc.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test media-qc
+scripts/test/media-reference.native.mjs	keep	done	black-box test of dist/bin/media.exe reference; kept as parity test media-reference
+scripts/test/media-sdk.native.mjs	keep	done	black-box test of dist/bin/media.exe sdk; kept as parity test media-sdk
+scripts/test/media-sdk.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test media-sdk
+scripts/test/mix-film.mjs	keep	done	helper for the mix black-box tests; builds a film and starts dist/bin/sound.exe
+scripts/test/narration-bricks.test.ts	keep	done	tests packages/live-studio/src/narration-bricks.ts; waits for live-studio JS port
+scripts/test/sheet-qc-sound-fixes.test.ts	keep	done	tests scripts/review/{sheet,deliver}.py; waits for scripts-ops
+scripts/test/sound-kit-cli.test.ts	keep	done	tests scripts/sound-kit.ts; waits for live-studio JS port
+scripts/test/stream5-audio-review.test.ts	keep	done	tests scripts/review/qc.ts; waits for scripts-ops
+scripts/test/test_spatial_audio.py	keep	done	black-box test of dist/bin/sound.exe mix spatial audio; kept as parity test
+scripts/test/timeline-fmt.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test timeline-fmt
+scripts/test/voice-assemble-cues.test.mjs	keep	done	tests scripts/voice/{assemble,cues}.ts; waits for live-studio JS port
+scripts/test/voice-fixes.test.ts	keep	done	tests scripts/voice/{assemble,cues}.ts and words.py; waits for live-studio JS port
+scripts/test/voice.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test voice
+scripts/voice/assemble.ts	keep	done	not ported yet: films run it by path and scripts/test/voice-fixes.test.ts imports it; waits for live-studio JS port
+scripts/voice/cues.ts	keep	done	not ported yet: packages/live-studio/src/film-engine/{r2-voice-script,scene-lanes}.mjs import it and films run it by path; waits for live-studio JS port
+scripts/voice/fs_utils.py	keep	done	write_json_atomic helper imported by scripts/voice/words.py, the kept Python model script
+scripts/voice/heard.ts	keep	done	not ported yet: packages/live-studio/src/voice.mjs and scripts/beats.ts import it; waits for live-studio JS port
+scripts/voice/playground.mjs	keep	done	not ported yet: films run it by path; waits for live-studio JS port
+scripts/voice/words.py	keep	done	calls a transformers speech model on PyTorch, a Python package; arguments, language choice and word files go to Blood
+sound-kit/core.json	data	done	
+sound-kit/jev-search-history.json	data	done	

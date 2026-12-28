@@ -1,0 +1,52 @@
+/// Where a command runs: a film's command in the film around the caller, any other at the root. Called from outside the
+/// repository, a program runs where the caller is, so `mc sheet clip.mp4` means that folder's clip.
+namespace mc
+
+/// A script that only says the command belongs somewhere else.
+const ELSEWHERE: str = "wrong-place.mjs"
+
+/// The script `name` of the `package.json` in `dir`; `None` when there is no such file or script.
+priv fn script(dir: str, name: str) -> Option<str> needs { std.sys.Fs } fails { Stop } {
+    let path = js.path.join(dir, "package.json")
+    try {
+        let doc = std.json.Cursor.new(std.bytes.of_str(std.sys.Fs.read_text(path)?))
+        if doc.opt_field("scripts")? is .Some(scripts) { scripts.opt_str(name)? } else { .None }
+    } catch {
+        std.sys.IoError { kind: .NotFound, .. } => .None,
+        std.sys.IoError { kind, .. } => fail stop("cannot read $path: $kind"),
+        std.Malformed { .. } => fail stop("$path is not UTF-8"),
+        std.json.Bad { .. } => fail stop("$path is not the JSON this needs"),
+    }
+}
+
+/// Whether `here` is the repository or a folder of it.
+priv fn is_home(root: str, here: str) -> bool { let own = js.path.resolve(root, "."); own == js.path.resolve(here, ".") || files.is_under(own, here) }
+
+/// The folder `mc <name>` runs in: the film at or above `here` when `name` is one of its commands, else the
+/// repository. Outside the repository a `routed` program, one of this repository's own, stays with the caller.
+priv fn place(root: str, here: str, name: str, routed: bool) -> str needs { std.sys.Fs } fails { Stop } {
+    let film_dir = film.above(here)
+    let mine = film_dir.clone() ?? here.clone()
+    if film_dir is .Some(_) && script(mine, name)? is .Some(line) { return if line.contains(ELSEWHERE) { root.clone() } else { mine } }
+    if routed && !is_home(root, mine) { mine } else { root.clone() }
+}
+
+test "a film's commands run in the film, from any folder of it, and the others at the root" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("C:\\r\\films\\one\\src\\shots")?
+        std.sys.write_text("C:\\r\\films\\one\\src\\scene.ts", "")?
+        std.sys.write_text("C:\\r\\films\\one\\package.json", "{\"scripts\":{\"pace\":\"bun ../../scripts/review/pace.ts\",\"ci\":\"bun node_modules/live-studio/wrong-place.mjs ci\"}}")?
+        for here in ["C:\\r\\films\\one", "C:\\r\\films\\one\\src\\shots"] {
+            assert place("C:/r", here, "pace", true)? == "C:\\r\\films\\one"
+            assert place("C:/r", here, "ci", true)? == "C:/r"
+            assert place("C:/r", here, "ledger", true)? == "C:/r"
+        }
+        assert place("C:/r", "C:\\r\\films", "pace", true)? == "C:/r"
+        assert place("C:/r", "D:\\", "ci", false)? == "C:/r" && place("C:/r", "D:\\", "sheet", true)? == "D:\\"
+        std.sys.Fs.make_dir_all("D:\\one\\src")?
+        std.sys.write_text("D:\\one\\src\\scene.ts", "")?
+        std.sys.write_text("D:\\one\\package.json", "{\"scripts\":{\"ci\":\"bun node_modules/live-studio/wrong-place.mjs ci\"}}")?
+        assert place("C:/r", "D:\\one\\src", "mix", true)? == "D:\\one" && place("C:/r", "D:\\one", "ci", true)? == "C:/r"
+        assert is_home("C:/r", "C:\\r") && is_home("C:/r", "C:\\r\\films") && !is_home("C:/r", "C:\\rest") && !is_home("C:/r", "D:\\")
+    }
+}

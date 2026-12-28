@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 
 const ROOT = resolve(import.meta.dirname, "../..");
-const MIX = join(ROOT, "scripts/sound/mix.py");
+const SOUND = join(ROOT, "dist/bin/sound.exe");
 
 const makeWav = (
   path,
@@ -70,7 +70,7 @@ const setupFilm = (t, prefix, files = {}) => {
 };
 
 const runMix = (cwd, args = [], input) =>
-  spawnSync("python", [MIX, ...args], { cwd, input, encoding: "utf8", timeout: 30_000 });
+  spawnSync(SOUND, ["mix", ...args], { cwd, input, encoding: "utf8", timeout: 30_000 });
 
 const readSamples = (wavPath) => {
   const r = spawnSync("ffmpeg", ["-v", "error", "-i", wavPath, "-f", "f32le", "-ac", "2", "-"], {
@@ -89,7 +89,7 @@ const sliceRms = (samples, fromSec, toSec) => {
   return b > a ? Math.sqrt(sum / (b - a)) : 0;
 };
 
-test("mix.py keeps a quiet bed quiet when several cues share one sound file", (t) => {
+test("mix keeps a quiet bed quiet when several cues share one sound file", (t) => {
   const dir = setupFilm(t, "mix-shared-input-", {
     edit: { end: 4, voice: { lines: [], warp: [] } },
     audio: {

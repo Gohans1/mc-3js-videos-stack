@@ -8,15 +8,19 @@
 #include <windows.h>
 #include <objbase.h>
 #include <commctrl.h>
+#include <shellapi.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include "WebView2.h"
+#include "host.h"
 
 // Non-static helpers of pkg/ui/win/shell_win.c (declared in ui_win.h); it has no public accessor.
 void *ui_win_hwnd_for_host(uint64_t host);
 uint64_t ui_win_post_wake(uint64_t host);
+// ../../sound/native/sound.c
+void sound_on(void (*changed)(void), void (*moved)(void));
 
 #define CLIP_CLASS L"BloodStudioWebClip"
 #define INSTANCE_MUTEX L"Local\\BloodStudioDesktop"
@@ -42,7 +46,7 @@ typedef struct Message {
     char text[];
 } Message;
 
-static HWND g_hwnd;
+HWND g_hwnd;
 static uint64_t g_host;
 static Web g_web;
 // Callbacks asked for before a release carry an older number and are dropped.
@@ -51,26 +55,32 @@ static int g_env_creating;
 static wchar_t g_user_data[MAX_PATH];
 static Message *g_head, *g_tail;
 
-static void utf8_to_wide(const uint8_t *src, uint64_t len, wchar_t *dst, int cap) {
+void utf8_to_wide(const uint8_t *src, uint64_t len, wchar_t *dst, int cap) {
     int n = MultiByteToWideChar(CP_UTF8, 0, (const char *)src, (int)len, dst, cap - 1);
     dst[n > 0 ? n : 0] = 0;
 }
 
-static void push_message(const char *kind, const wchar_t *body) {
-    int body_len = body ? WideCharToMultiByte(CP_UTF8, 0, body, -1, NULL, 0, NULL, NULL) - 1 : 0;
+void push_bytes(const char *kind, const void *body, size_t body_len) {
     size_t kind_len = strlen(kind);
-    Message *m = malloc(sizeof(Message) + kind_len + (size_t)body_len + 2);
+    Message *m = malloc(sizeof(Message) + kind_len + 1 + body_len);
     if (!m) return;
     memcpy(m->text, kind, kind_len);
     m->text[kind_len] = '\t';
-    if (body_len > 0) {
-        WideCharToMultiByte(CP_UTF8, 0, body, -1, m->text + kind_len + 1, body_len + 1, NULL, NULL);
-    }
-    m->len = (uint32_t)(kind_len + 1 + (size_t)body_len);
+    memcpy(m->text + kind_len + 1, body, body_len);
+    m->len = (uint32_t)(kind_len + 1 + body_len);
     m->next = NULL;
     if (g_tail) g_tail->next = m; else g_head = m;
     g_tail = m;
     ui_win_post_wake(g_host);
+}
+
+void push_message(const char *kind, const wchar_t *body) {
+    int len = WideCharToMultiByte(CP_UTF8, 0, body, -1, NULL, 0, NULL, NULL);
+    char *text = malloc((size_t)len + 1);
+    if (!text) return;
+    WideCharToMultiByte(CP_UTF8, 0, body, -1, text, len, NULL, NULL);
+    push_bytes(kind, text, len > 0 ? (size_t)len - 1 : 0);
+    free(text);
 }
 
 static void place(void) {
@@ -136,11 +146,14 @@ static HRESULT STDMETHODCALLTYPE on_message(ICoreWebView2WebMessageReceivedEvent
                                             ICoreWebView2WebMessageReceivedEventArgs *args) {
     (void)self;
     (void)sender;
-    LPWSTR text = NULL;
-    if (SUCCEEDED(ICoreWebView2WebMessageReceivedEventArgs_TryGetWebMessageAsString(args, &text)) && text) {
+    LPWSTR text = NULL, from = NULL;
+    // A page that was left may still speak.
+    ICoreWebView2WebMessageReceivedEventArgs_get_Source(args, &from);
+    if (from && !wcscmp(from, g_web.url) && SUCCEEDED(ICoreWebView2WebMessageReceivedEventArgs_TryGetWebMessageAsString(args, &text)) && text) {
         push_message("page", text);
-        CoTaskMemFree(text);
     }
+    CoTaskMemFree(from);
+    CoTaskMemFree(text);
     return S_OK;
 }
 HANDLER_VTBL(g_message_vtbl, ICoreWebView2WebMessageReceivedEventHandler, on_message);
@@ -152,6 +165,10 @@ static HRESULT STDMETHODCALLTYPE on_navigated(ICoreWebView2NavigationCompletedEv
     (void)sender;
     BOOL ok = FALSE;
     ICoreWebView2NavigationCompletedEventArgs_get_IsSuccess(args, &ok);
+    COREWEBVIEW2_WEB_ERROR_STATUS why = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+    ICoreWebView2NavigationCompletedEventArgs_get_WebErrorStatus(args, &why);
+    // Another page was asked for before this one was there.
+    if (!ok && why == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED) return S_OK;
     if (!ok) push_message("failed", L"page did not load");
     return S_OK;
 }
@@ -250,6 +267,8 @@ HANDLER_VTBL(g_environment_vtbl, ICoreWebView2CreateCoreWebView2EnvironmentCompl
 static LRESULT CALLBACK parent_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR id, DWORD_PTR data) {
     (void)id;
     (void)data;
+    LRESULT answer = 0;
+    if (field_message(msg, wp, lp, &answer)) return answer;
     switch (msg) {
     case WM_SETCURSOR:
         // pkg/ui claims the cursor for any HTCLIENT, including a child's; let the child keep its own.
@@ -291,20 +310,27 @@ uint32_t bsd_single_instance(const uint8_t *title, uint64_t title_len) {
     return 0;
 }
 
-uint32_t bsd_attach(uint64_t host, const uint8_t *user_data, uint64_t user_data_len) {
-    g_hwnd = ui_win_hwnd_for_host(host);
-    if (!g_hwnd) return 0;
-    g_host = host;
-    utf8_to_wide(user_data, user_data_len, g_user_data, MAX_PATH);
-    WNDCLASSW wc = {.lpfnWndProc = DefWindowProcW, .hInstance = GetModuleHandleW(NULL), .lpszClassName = CLIP_CLASS};
-    RegisterClassW(&wc);
-    return SetWindowSubclass(g_hwnd, parent_proc, 1, 0) ? 1 : 0;
-}
-
 // Callable from any thread. The host's wake flag, unlike a posted message, survives the message
 // pump that runs before its wait.
 void bsd_wake(void) {
     if (g_host) ui_win_post_wake(g_host);
+}
+
+// For what is only seen: a minimised window draws nothing.
+static void wake_shown(void) {
+    if (g_host && !IsIconic(g_hwnd)) ui_win_post_wake(g_host);
+}
+
+uint32_t bsd_attach(uint64_t host, const uint8_t *user_data, uint64_t user_data_len) {
+    g_hwnd = ui_win_hwnd_for_host(host);
+    if (!g_hwnd) return 0;
+    g_host = host;
+    sound_on(bsd_wake, wake_shown);
+    utf8_to_wide(user_data, user_data_len, g_user_data, MAX_PATH);
+    WNDCLASSW wc = {.lpfnWndProc = DefWindowProcW, .hInstance = GetModuleHandleW(NULL), .lpszClassName = CLIP_CLASS};
+    RegisterClassW(&wc);
+    DragAcceptFiles(g_hwnd, TRUE);
+    return SetWindowSubclass(g_hwnd, parent_proc, 1, 0) ? 1 : 0;
 }
 
 uint64_t bsd_uptime_us(void) {
@@ -316,7 +342,12 @@ uint64_t bsd_uptime_us(void) {
     return (b.QuadPart - a.QuadPart) / 10;
 }
 
-// Geometry is in window points. The first visible placement creates the browser.
+uint64_t bsd_since_input_ms(void) {
+    LASTINPUTINFO last = {.cbSize = sizeof(last)};
+    return GetLastInputInfo(&last) ? GetTickCount() - last.dwTime : 0;
+}
+
+// Geometry is in window points. The first visible placement creates the browser; another address shows another page.
 void bsd_web_sync(const uint8_t *url, uint64_t url_len, float x, float y, float w, float h,
                   float clip_x, float clip_y, float clip_w, float clip_h, uint32_t flags) {
     if (!g_hwnd) return;
@@ -329,10 +360,16 @@ void bsd_web_sync(const uint8_t *url, uint64_t url_len, float x, float y, float 
                   lroundf((clip_y + clip_h) * scale)};
         IntersectRect(&clip, &bounds, &c);
     }
+    wchar_t address[1024];
+    utf8_to_wide(url, url_len, address, 1024);
+    if (web->wanted && wcscmp(address, web->url)) {
+        wcscpy(web->url, address);
+        if (web->view) ICoreWebView2_Navigate(web->view, web->url);
+    }
     if (!web->wanted) {
         if (!(flags & WEB_VISIBLE)) return;
         web->wanted = 1;
-        utf8_to_wide(url, url_len, web->url, 1024);
+        wcscpy(web->url, address);
         web->clip = CreateWindowExW(0, CLIP_CLASS, L"", WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, 0, 0, 0, 0,
                                     g_hwnd, NULL, GetModuleHandleW(NULL), NULL);
     } else if (EqualRect(&bounds, &web->bounds) && EqualRect(&clip, &web->shown) && flags == web->flags) {
@@ -348,8 +385,9 @@ void bsd_web_sync(const uint8_t *url, uint64_t url_len, float x, float y, float 
     } else if (!g_env_creating) {
         g_env_creating = 1;
         // A click on Blood's own play button is not a gesture inside the page.
+        // The page comes from this computer: looking for a proxy first can take seconds.
         SetEnvironmentVariableW(L"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-                                L"--autoplay-policy=no-user-gesture-required");
+                                L"--autoplay-policy=no-user-gesture-required --no-proxy-server");
         Handler *h = handler_new(&g_environment_vtbl);
         HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(
             NULL, g_user_data, NULL, (ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler *)h);
@@ -387,16 +425,24 @@ uint32_t bsd_web_post(const uint8_t *text, uint64_t len) {
     return SUCCEEDED(hr);
 }
 
-// Pops one "kind\tbody" line. Returns its length; a longer line than `cap` is dropped.
-uint64_t bsd_web_next(uint8_t *out, uint64_t cap) {
-    while (g_head) {
-        Message *m = g_head;
-        g_head = m->next;
-        if (!g_head) g_tail = NULL;
-        uint64_t len = m->len;
-        if (len <= cap) memcpy(out, m->text, len);
-        free(m);
-        if (len <= cap) return len;
-    }
-    return 0;
+// How long the message is that `bsd_web_next` gives next; 0 when there is none.
+uint64_t bsd_web_waits(void) { return g_head ? g_head->len : 0; }
+
+// Pops one "kind\tbody" message into `out`, which holds `bsd_web_waits()` bytes.
+void bsd_web_next(uint8_t *out, uint64_t cap) {
+    Message *m = g_head;
+    if (!m || m->len > cap) return;
+    g_head = m->next;
+    if (!g_head) g_tail = NULL;
+    memcpy(out, m->text, m->len);
+    free(m);
+}
+
+// Opens a web page in the person's browser; anything but http and https is left alone.
+void bsd_visit(const uint8_t *url, uint64_t len) {
+    if (len < 8 || (_strnicmp((const char *)url, "http://", 7) && _strnicmp((const char *)url, "https://", 8))) return;
+    wchar_t wide[2048];
+    if (len >= sizeof(wide) / sizeof(*wide)) return;
+    utf8_to_wide(url, len, wide, sizeof(wide) / sizeof(*wide));
+    ShellExecuteW(g_hwnd, L"open", wide, NULL, NULL, SW_SHOWNORMAL);
 }

@@ -43,6 +43,7 @@ import {
   TimingTimeline,
   Trials,
 } from "./contract.ts";
+import { bloodProgram } from "./blood-program.mjs";
 import { parseFileJson } from "./file-json.ts";
 import { filmVersionAsync } from "./film-version.mjs";
 import { ratioOf } from "./frame.ts";
@@ -1354,11 +1355,10 @@ export const openFilm = (projectDir, { send, activity, watchFn = fsWatch }) => {
 
   const measureSound = (list, i, data) =>
     new Promise((done, fail) => {
-      const script = resolve(STUDIO, "../../scripts/sound/mix.py");
       const child = trackChild(
         execFile(
-          PYTHON,
-          [script, "--measure", list, String(i)],
+          bloodProgram("sound"),
+          ["mix", "--measure", list, String(i)],
           {
             cwd: PROJECT,
             windowsHide: true,
@@ -1404,7 +1404,7 @@ export const openFilm = (projectDir, { send, activity, watchFn = fsWatch }) => {
     smallSfx,
     measureSound,
     processSound: (name, settings, small, bits) =>
-      renderAudio(sound.fileOf(name), settings, PYTHON, {
+      renderAudio(sound.fileOf(name), settings, {
         small,
         bits,
         kept: join(WORK, "processed"),

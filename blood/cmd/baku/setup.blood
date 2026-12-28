@@ -1,0 +1,147 @@
+/// `setup`: Baku on a new machine: the program, safe settings, a short folder for its socket, and
+/// its skill where agents look for it.
+namespace baku
+
+const INSTALLER: str = "irm https://anoma.ly/release/baku/cli/stable/install-ps1 | iex"
+const SHORT: str = "C:\\baku"
+
+/// What a step did: it ran, or was left out for `skipped`; `error` when it failed.
+pub struct Step { ran: bool = false, skipped: str = "", command: Vec<str> = [], code: Option<u8> = .Some(0), error: str = "" }
+
+priv fn install(tool: Option<ba.Tool>, leave: bool, force: bool, dry: bool) -> Step needs { std.sys.Process } {
+    if leave { return Step { skipped: "--skip-install" } }
+    if tool is .Some(t) { if !force { return Step { skipped: "already installed (${t.version ?? t.path})" } } }
+    let words: Vec<str> = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", INSTALLER]
+    let line: Vec<str> = ["powershell.exe"]
+    for word in words { line.push(word.clone()) }
+    if dry { return Step { skipped: "dry-run", command: line } }
+    let said = ask("powershell.exe", words, 600)
+    let is_done = said.code == Option.Some(0)
+    let why = if is_done { "" } else if !said.why.is_empty() { said.why.clone() } else { said.words("installer failed") }
+    Step { ran: true, command: line, code: said.code, error: why }
+}
+
+/// The folder of Baku's socket: `now` when it is short enough, else one is set for the user.
+pub struct Folder { dir: str, is_set: bool = false, skipped: str = "", error: str = "" }
+
+priv fn socket_folder(now: str, force: bool, dry: bool) -> Folder needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    if !now.is_empty() && !ba.is_long(now) && !force {
+        if !dry { std.sys.Fs.make_dir_all(now) catch { e => fail unread(e) } }
+        return Folder { dir: now.clone(), skipped: "already set ($now)" }
+    }
+    if dry { return Folder { dir: SHORT.clone(), skipped: "dry-run (would set User env BAKU_RUNTIME_DIR=C:\\baku)" } }
+    std.sys.Fs.make_dir_all(SHORT) catch { e => fail unread(e) }
+    let said = ask("powershell.exe", ["-NoProfile", "-Command", "[Environment]::SetEnvironmentVariable('BAKU_RUNTIME_DIR', '$SHORT', 'User')"], 600)
+    if said.code == Option.Some(0) { Folder { dir: SHORT.clone(), is_set: true } } else { Folder { dir: SHORT.clone(), error: said.words("failed to set User BAKU_RUNTIME_DIR") } }
+}
+
+pub struct Skills { from: str = "", synced: Vec<str> = [], skipped: Vec<str> = [], error: str = "" }
+
+/// Copies Baku's skill, its own or the one of this repository, to where agents read skills.
+priv fn sync_skills(d: Desk, dry: bool) -> Skills needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } {
+    let bundled = js.path.join(ba.folder(d.v), "skills/baku")
+    let ours = js.path.join(d.v.root, ".claude/skills/baku")
+    let has_ours = is_there(js.path.join(ours, "SKILL.md"))
+    let from = if is_there(js.path.join(bundled, "SKILL.md")) { bundled.clone() } else if has_ours { ours.clone() } else { return Skills { error: "no Baku skill source found at $bundled or $ours" } }
+    let s = Skills { from }
+    let targets: Vec<str> = [js.path.join(ba.home(), ".gemini/config/skills/baku"), js.path.join(ba.home(), ".claude/skills/baku")]
+    if !has_ours { targets.push(ours) }
+    for to in targets {
+        if to == s.from { s.skipped.push(to.clone()); continue }
+        if dry { s.skipped.push("$to (dry-run)"); continue }
+        match try copy_folder(s.from, to) { .Ok(_) => s.synced.push(to.clone()), .Err(e) => { s.error = "${e.path}: ${e.kind.message()}" } }
+    }
+    s
+}
+
+priv fn copy_folder(from: str, to: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(to)?
+    for name in files.walk(from)? {
+        let source = js.path.join(from, name)
+        if std.sys.Fs.stat(source)?.kind == .Dir { std.sys.Fs.make_dir_all(js.path.join(to, name))? } else { files.copy(source, js.path.join(to, name))? }
+    }
+}
+
+priv fn setup_command(g: args.Given, d: Desk) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let dry = g.has("--dry-run")
+    let force = g.has("--force")
+    let step = install(ba.program(d.v), g.has("--skip-install"), force, dry)
+    let settings = write_settings(d, config_at(g, d), force, dry)?
+    let folder = socket_folder(d.v.setting("BAKU_RUNTIME_DIR") ?? "", force, dry)?
+    let skills = sync_skills(d, dry)
+    let state = state_with(d, if folder.is_set { folder.dir.clone() } else { ba.runtime_dir(d.v) })
+    let is_ok = step.error.is_empty() && step.code == Option.Some(0) && folder.error.is_empty() && skills.error.is_empty() && (dry || state.is_ready() || g.has("--skip-install"))
+    let said = if g.has("--json") { json(setup_json(is_ok, dry, step, settings, folder, skills, state)) } else { "${setup_text(is_ok, step, settings, folder, skills)}${state.text()}" }
+    if !is_ok { fail args.Halt { code: 1, out: said } }
+    said
+}
+
+priv fn because(error: str) -> str { if error.is_empty() { "" } else { " — $error" } }
+
+priv fn setup_text(is_ok: bool, step: Step, settings: Settings, folder: Folder, skills: Skills) -> str {
+    let ran = if step.ran { "exit ${if step.code is .Some(n) { "$n" } else { "err" }}" } else { "skipped (${step.skipped})" }
+    let set = if folder.is_set { " (User env updated)" } else if folder.skipped.is_empty() { "" } else { " (${folder.skipped})" }
+    let lines: Vec<str> = [
+        "${if settings.dry { "[dry-run] " } else { "" }}baku setup: ${if is_ok { "ready" } else { "incomplete" }}"
+        "  install: $ran${because(step.error)}"
+        "  config: ${if settings.dry { "preview" } else { "written" }} (${settings.path})"
+        "  runtimeDir: ${folder.dir}$set${because(folder.error)}"
+        "  skills: synced=${skills.synced.len()}, source=${if skills.from.is_empty() { "none" } else { skills.from.clone() }}${because(skills.error)}"
+    ]
+    "${std.text.join(lines, "\n")}\n"
+}
+
+priv fn setup_json(is_ok: bool, dry: bool, step: Step, settings: Settings, folder: Folder, skills: Skills, state: State) -> std.json.Value {
+    let i = std.json.object()
+    i.push("ran", .Bool(step.ran))
+    if !step.skipped.is_empty() { i.push("skippedReason", .Str(step.skipped.clone())) }
+    if !step.command.is_empty() { i.push("command", js.json.of(step.command)) }
+    i.push("status", if step.code is .Some(n) { js.json.of(n) } else { .Null })
+    if !step.error.is_empty() { i.push("error", .Str(step.error.clone())) }
+    let r = std.json.object()
+    r.push("dir", .Str(folder.dir.clone()))
+    r.push("configured", .Bool(folder.is_set))
+    if !folder.skipped.is_empty() { r.push("skippedReason", .Str(folder.skipped.clone())) }
+    if !folder.error.is_empty() { r.push("error", .Str(folder.error.clone())) }
+    let k = std.json.object()
+    k.push("sourceDir", or_null(skills.from))
+    k.push("synced", js.json.of(skills.synced))
+    k.push("skipped", js.json.of(skills.skipped))
+    if !skills.error.is_empty() { k.push("error", .Str(skills.error.clone())) }
+    let o = std.json.object()
+    o.push("ok", .Bool(is_ok))
+    o.push("dryRun", .Bool(dry))
+    o.push("install", i.finish())
+    o.push("config", settings.json())
+    o.push("runtimeDir", r.finish())
+    o.push("skills", k.finish())
+    o.push("status", state.json())
+    o.finish()
+}
+
+test "the skill goes where agents look, never onto itself" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Clock.Test, std.sys.SystemProcess, std.sys.Random.Live } {
+        std.sys.Fs.make_dir_all("C:\\r")?
+        std.sys.write_text("C:\\r\\vault.json", "{\"root\":\"./vault\",\"externalRoot\":\"C:/ext\",\"requiredFiles\":[]}")?
+        let d = Desk { v: vault.open("C:/r")?, here: "C:\\r" }
+        assert sync_skills(d, true).error.starts_with("no Baku skill source found at ")
+        let ours = js.path.join(d.v.root, ".claude/skills/baku")
+        std.sys.Fs.make_dir_all(js.path.join(ours, "more"))?
+        std.sys.write_text(js.path.join(ours, "SKILL.md"), "how")?
+        std.sys.write_text(js.path.join(ours, "more/a.md"), "a")?
+        let dry = sync_skills(d, true)
+        assert dry.synced.is_empty() && dry.skipped.len() == 2 && dry.skipped[0].ends_with(" (dry-run)")
+        let done = sync_skills(d, false)
+        assert done.error.is_empty() && done.synced.len() == 2 && files.read(js.path.join(js.path.absolute(done.synced[1])?, "more/a.md"))? == "a"
+    }
+}
+
+test "what is there already is left alone" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        let tool: Option<ba.Tool> = .Some(ba.Tool { path: "p", version: .Some("0.1") })
+        assert install(tool, false, false, false).skipped == "already installed (0.1)" && install(tool, true, true, false).skipped == "--skip-install"
+        let dry = install(tool, false, true, true)
+        assert !dry.ran && dry.skipped == "dry-run" && dry.command[0] == "powershell.exe"
+        assert socket_folder("C:\\b", false, false)?.skipped == "already set (C:\\b)" && is_there("C:\\b") && socket_folder("", false, true)?.dir == "C:\\baku"
+    }
+}

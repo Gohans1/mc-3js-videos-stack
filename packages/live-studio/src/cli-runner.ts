@@ -20,6 +20,7 @@ import {
   type CliRunRequest,
   type CliRunSnapshot,
   findCliCommand,
+  MC,
 } from "./cli-catalog.ts";
 import { favoriteLists } from "./favorites.mjs";
 import { attachChildToKillOnExit, killProcessTree } from "./kill-process.mjs";
@@ -126,31 +127,7 @@ export interface CliRunnerOptions {
   bunBin?: string;
   earshotBin?: string;
   pythonBin?: string;
-  bashBin?: string;
   probeStudioPort?: (port: number) => Promise<boolean>;
-}
-
-function resolveDefaultBashBin(): string {
-  if (process.platform !== "win32") return "bash";
-  const candidates: string[] = [];
-  const git = Bun.which("git");
-  if (git) {
-    candidates.push(
-      join(dirname(dirname(git)), "bin", "bash.exe"),
-      join(dirname(dirname(dirname(git))), "bin", "bash.exe"),
-    );
-  }
-  candidates.push(
-    "C:\\Program Files\\Git\\bin\\bash.exe",
-    "C:\\Program Files (x86)\\Git\\bin\\bash.exe",
-  );
-  const gitBash = candidates.find((p) => existsSync(p));
-  if (gitBash) return gitBash;
-  const onPath = Bun.which("bash");
-  if (onPath && !/[/\\](?:system32|sysnative|windowsapps)[/\\]bash\.exe$/i.test(onPath)) {
-    return onPath;
-  }
-  return "bash";
 }
 
 const safeReadJson = (file: string): Record<string, unknown> | null => {
@@ -818,7 +795,6 @@ export function createCliRunner(
   const bunBin = opts.bunBin ?? process.execPath;
   const earshotBin = opts.earshotBin ?? "earshot";
   const pythonBin = opts.pythonBin ?? "python";
-  const bashBin = opts.bashBin ?? resolveDefaultBashBin();
 
   let slot: RunnerSlot = { kind: "idle" };
   let lastRun: InternalRun | null = null;
@@ -1028,6 +1004,10 @@ export function createCliRunner(
     let exe: string;
     let spawnArgs: string[];
     switch (cmd.runner) {
+      case "mc":
+        exe = resolveRepoScript(MC);
+        spawnArgs = [cmd.target, ...spec.argvTokens];
+        break;
       case "bun-script":
       case "package-script":
         exe = bunBin;
@@ -1041,14 +1021,6 @@ export function createCliRunner(
         exe = pythonBin;
         spawnArgs = [resolveRepoScript(cmd.target), ...spec.argvTokens];
         break;
-      case "bash-file": {
-        const scriptFile = resolveRepoScript(cmd.target);
-        const scriptArg =
-          process.platform === "win32" ? scriptFile.replaceAll("\\", "/") : scriptFile;
-        exe = bashBin;
-        spawnArgs = [scriptArg, ...spec.argvTokens];
-        break;
-      }
       case "earshot":
         exe = earshotBin;
         spawnArgs = [...spec.argvTokens];

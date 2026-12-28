@@ -1,0 +1,6 @@
+/// Follows corners and points through a video and fits a camera to them. The tracker and the fit come from Bloodshot
+/// 0.1.0 (MIT, commit 240b6f8; its notice is in LICENSE), with a wider window, a mirrored margin, a mask per pixel, roll and
+/// priors; docs/port/bloodshot-parts.md has the measurements behind these.
+Package {
+    name: "tracking"
+}

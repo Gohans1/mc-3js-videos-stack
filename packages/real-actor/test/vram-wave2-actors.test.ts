@@ -3,7 +3,7 @@ import { Document } from "@gltf-transform/core";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-import { optimizeCastDocument } from "../../../scripts/real-cast";
+import { optimizeCastDocument } from "../../../scripts/real-cast/person";
 import { addGrin } from "../src/expressions";
 import { setFace } from "../src/face";
 import { castPerson, releasePeople } from "../src/perform";

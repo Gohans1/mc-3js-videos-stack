@@ -1,0 +1,9 @@
+/// The repository's own checks that run inside oxlint: which files they see, how they are run, and their ceilings.
+Package {
+    name: "oxlint"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "proc", source: .Path { path: "../proc" } },
+    ]
+}

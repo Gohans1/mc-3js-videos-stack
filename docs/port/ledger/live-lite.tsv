@@ -1,0 +1,68 @@
+path	disposition	state	note
+blood/cmd/studio_lite/package.blood	blood	done	
+blood/cmd/studio_lite/studio_lite.blood	blood	done	
+blood/lib/ink/draw.blood	blood	done	
+blood/lib/ink/ink_tests.blood	blood	done	
+blood/lib/ink/mark.blood	blood	done	
+blood/lib/ink/package.blood	blood	done	
+blood/lib/ink/pen.blood	blood	done	
+blood/lib/ink/pins.blood	blood	done	
+blood/lib/ink/shape.blood	blood	done	
+blood/lib/ink/time.blood	blood	done	
+blood/lib/notes/feedback.blood	blood	done	
+blood/lib/notes/filter.blood	blood	done	
+blood/lib/notes/note.blood	blood	done	
+blood/lib/notes/note_tests.blood	blood	done	
+blood/lib/notes/package.blood	blood	done	
+blood/lib/notes/stage.blood	blood	done	
+blood/lib/notes/state.blood	blood	done	
+blood/lib/notes/state_tests.blood	blood	done	
+blood/lib/notes/write.blood	blood	done	
+blood/lib/tailnet/package.blood	blood	done	
+blood/lib/tailnet/tailnet.blood	blood	done	
+docs/port/ledger/live-lite.tsv	data	done	
+docs/port/studio-films.md	docs	done	
+packages/blood-studio/app/bits.blood	blood	done	
+packages/blood-studio/app/composer.blood	blood	done	
+packages/blood-studio/app/film_bar.blood	blood	done	
+packages/blood-studio/app/film_frame.blood	blood	done	
+packages/blood-studio/app/film_list.blood	blood	done	
+packages/blood-studio/app/film_room.blood	blood	done	
+packages/blood-studio/app/film_stage.blood	blood	done	
+packages/blood-studio/app/film_state.blood	blood	done	
+packages/blood-studio/app/note_list.blood	blood	done	
+packages/blood-studio/app/note_rows.blood	blood	done	
+packages/blood-studio/app/room_style.blood	blood	done	
+packages/blood-studio/desktop/native/field.c	keep	done	Windows' edit control, pasted and dropped files: a window procedure, which C has to call
+packages/blood-studio/desktop/native/host.h	keep	done	what host.c and field.c share
+packages/blood-studio/desktop/rooms.blood	blood	done	
+packages/blood-studio/desktop/shots.blood	blood	done	
+packages/blood-studio/films/clock.blood	blood	done	
+packages/blood-studio/films/clock_cases.json	data	done	
+packages/blood-studio/films/clock_tests.blood	blood	done	
+packages/blood-studio/films/film.blood	blood	done	
+packages/blood-studio/films/films_tests.blood	blood	done	
+packages/blood-studio/films/light.blood	blood	done	
+packages/blood-studio/films/list.blood	blood	done	
+packages/blood-studio/films/notebook.blood	blood	done	
+packages/blood-studio/films/package.blood	blood	done	
+packages/blood-studio/films/places.blood	blood	done	
+packages/blood-studio/films/places_tests.blood	blood	done	
+packages/blood-studio/films/version.blood	blood	done	
+packages/blood-studio/films/videos.blood	blood	done	
+packages/blood-studio/protocol/films.blood	blood	done	
+packages/blood-studio/room/acts.blood	blood	done	
+packages/blood-studio/room/book.blood	blood	done	
+packages/blood-studio/room/order.blood	blood	done	
+packages/blood-studio/room/package.blood	blood	done	
+packages/blood-studio/room/pictures.blood	blood	done	
+packages/blood-studio/room/post.blood	blood	done	
+packages/blood-studio/room/room.blood	blood	done	
+packages/blood-studio/room/room_tests.blood	blood	done	
+packages/blood-studio/room/tape.blood	blood	done	
+packages/blood-studio/room/writer.blood	blood	done	
+packages/blood-studio/server/film_routes.blood	blood	done	
+packages/blood-studio/web/paint.js	ts-host	done	draws marks on the canvas of a frame, in the page
+packages/blood-studio/web/room.js	ts-host	done	the browser's requests, place for words and pictures for the room of a film
+packages/blood-studio/web/stage.html	ts-host	done	the page around video-stage.js in the native window
+packages/blood-studio/web/video-stage.js	ts-host	done	plays the video and takes its pictures in the page; Blood UI has no video

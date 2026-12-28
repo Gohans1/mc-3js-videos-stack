@@ -1,5 +1,5 @@
 // A quadtree of patches around the camera, on a cube-sphere or a flat map. The tree and the meshes come
-// from tool/src/terrain.blood; this file keeps the meshes and draws the patches in view.
+// from blood/shader_shapes/terrain.blood; this file keeps the meshes and draws the patches in view.
 renderers['terrain-lod'] = async ({ gpu, module }) => {
     const { device } = gpu;
     const POINTS = 33 * 33, MOST_PATCHES = 1024, NUMBERS = 18, DEPTH = 'depth24plus';

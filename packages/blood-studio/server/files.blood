@@ -37,12 +37,12 @@ pub fn asked_range(header: str, len: u64) -> server.ByteRange {
     let first = spec[0..dash].clone()
     let last = spec[dash + 1..].clone()
     if first.is_empty() {
-        let suffix = std.num.parse_u64(last) catch { _ => return .Whole }
+        let suffix = std.num.parse_u64(last) catch { std.Malformed { .. } => return .Whole, std.Overflow { .. } => return .Whole }
         if suffix == 0 || len == 0 { return .Unsatisfiable }
         return .Part { from: len - std.num.min(suffix, len), to: len - 1 }
     }
-    let from = std.num.parse_u64(first) catch { _ => return .Whole }
-    let to = if last.is_empty() { std.u64.MAX } else { std.num.parse_u64(last) catch { _ => return .Whole } }
+    let from = std.num.parse_u64(first) catch { std.Malformed { .. } => return .Whole, std.Overflow { .. } => return .Whole }
+    let to = if last.is_empty() { std.u64.MAX } else { std.num.parse_u64(last) catch { std.Malformed { .. } => return .Whole, std.Overflow { .. } => return .Whole } }
     if to < from { return .Whole }
     if from >= len { return .Unsatisfiable }
     .Part { from, to: std.num.min(to, len - 1) }
@@ -64,7 +64,7 @@ priv fn media_type_of(path: str) -> str {
 }
 
 /// The response for the file at `path`, honouring `Range` and `If-None-Match`.
-pub fn file_answer(path: str, range: str, if_none_match: str, cache: str) -> server.FileAnswer needs { std.sys.Fs } {
+pub fn file_answer(path: str, req: http.Request, cache: str) -> server.FileAnswer needs { std.sys.Fs } {
     try {
         let stat = std.sys.Fs.stat(path)?
         if stat.kind != .File { return .Now(http.Response.status(404)) }
@@ -75,11 +75,11 @@ pub fn file_answer(path: str, range: str, if_none_match: str, cache: str) -> ser
             ("cache-control", cache.clone()),
             ("content-security-policy", FILE_CSP),
         ]
-        if if_none_match == etag { return .Now(with_headers(http.Response.empty(304), headers)) }
+        if (req.header("if-none-match") ?? "") == etag { return .Now(with_headers(http.Response.empty(304), headers)) }
         let code: u16 = 200
         let from: u64 = 0
         let end = stat.len
-        match asked_range(range, stat.len) {
+        match asked_range(req.header("range") ?? "", stat.len) {
             .Whole => {}
             .Part { from: first, to: last } => {
                 code = 206
@@ -99,10 +99,11 @@ pub fn file_answer(path: str, range: str, if_none_match: str, cache: str) -> ser
         }
         headers.push(("content-type", kind))
         let head = http.ResponseHead.new(code)
-        for i in 0..headers.len() { head.headers.set(headers[i].0, headers[i].1) catch { _ => {} } }
+        for i in 0..headers.len() { head.headers.set(headers[i].0, headers[i].1)? }
         .Stream { head: move head, sending: server.Sending { path: path.clone(), at: from, end } }
     } catch {
         std.sys.IoError { .. } => .Now(http.Response.status(404)),
+        invalid => .Now(error_response(500, "$invalid")),
     }
 }
 
@@ -116,7 +117,7 @@ pub fn answer_file(
 ) -> http.Outcome needs { std.sys.Fs } {
     match found {
         .Err(response) => http.Outcome.Reply(response.clone())
-        .Ok(path) => match file_answer(path, req.header("range") ?? "", req.header("if-none-match") ?? "", cache) {
+        .Ok(path) => match file_answer(path, req, cache) {
             .Now(response) => http.Outcome.Reply(response.clone())
             .Stream { head, sending: rest } => {
                 sending.insert(meta.conn_id.raw(), server.Sending { path: rest.path.clone(), at: rest.at, end: rest.end })
@@ -150,7 +151,7 @@ priv fn with_headers(move response: http.Response, headers: Vec<(str, str)>) -> 
 /// Up to `len` bytes from `at`; fewer only when the file ends first.
 pub fn read_slice(path: str, at: u64, len: u64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
     let file = std.sys.Fs.open(path, .Read)?
-    defer std.sys.Fs.close(move file) catch { std.sys.IoError { .. } => {} }
+    defer std.sys.Fs.close(move file) ?? ()
     let into = std.bytes.Bytes.with_capacity(len)
     while into.len() < len {
         if std.sys.Fs.read_at(file, at + into.len(), len - into.len(), mut into)? == 0 { break }

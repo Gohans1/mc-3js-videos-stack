@@ -1,0 +1,94 @@
+/// What the queue asks of the machine and of the program using it; tests answer in their place.
+namespace gpu_lock
+
+@derive(Copy)
+pub enum Seen {
+    Gone,
+    /// It runs. `started_ms` is `None` and `cycles` 0 for a process we may not ask about.
+    Runs { started_ms: Option<u64>, cycles: u64 },
+}
+
+pub service Machine {
+    fn process(pid: u64) -> Seen;
+    /// Free memory of the GPU with the most, or `None` without an answer from the driver.
+    fn free_vram_mb() -> Option<u64>;
+    /// The programs using the GPU, biggest first, for a message.
+    fn gpu_apps() -> str;
+}
+
+pub layer Machine.Live: Machine needs { std.sys.Process, proc.Kernel } {
+    fn process(pid: u64) -> Seen {
+        if !proc.alive(pid) { return .Gone }
+        let .Some(u) = proc.usage(pid) else { return .Runs { started_ms: .None, cycles: 0 } }
+        .Runs { started_ms: .Some(u.started_at_ms), cycles: u.cycles }
+    }
+    fn free_vram_mb() -> Option<u64> { most_free(smi("--query-gpu=memory.free") ?? "") }
+    fn gpu_apps() -> str { list_apps(smi("--query-compute-apps=pid,process_name,used_memory") ?? "") }
+}
+
+/// The program taking the lock: where it writes, and whether it was told to stop waiting.
+pub shareable service Caller default Caller.Plain {
+    fn say(line: str);
+    fn stopped() -> bool;
+}
+
+pub layer Caller.Plain: Caller needs { std.sys.Stdio } {
+    fn say(line: str) { std.sys.Stdio.eprintln(line) }
+    fn stopped() -> bool { false }
+}
+
+priv fn smi(query: str) -> Option<str> needs { std.sys.Process } {
+    let cmd = std.sys.command("nvidia-smi")
+    cmd.args = [query.clone(), "--format=csv,noheader,nounits"]
+    cmd.stderr = .Null
+    cmd.timeout_ns = 5000000000
+    let out = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => return .None }
+    if out.status == .Code(0) { .Some(out.stdout) } else { .None }
+}
+
+priv fn most_free(csv: str) -> Option<u64> {
+    let best: Option<u64> = .None
+    for line in csv.lines() {
+        let mb = try { std.num.parse_u64(line.trim())? } catch { std.Malformed { .. } | std.Overflow { .. } => continue }
+        best = .Some(std.num.max(best ?? 0, mb))
+    }
+    best
+}
+
+priv struct App { pid: u64, name: str, used_mb: Option<u64> }
+
+priv const HEAVY: [str; 7] = ["chrome", "python", "blender", "ba-daemon", "ffmpeg", "bun", "node"]
+
+priv fn weight(app: App) -> u64 {
+    if app.used_mb is .Some(mb) { return mb + 2 }
+    let name = std.text.lower(app.name)
+    for heavy in HEAVY { if name.contains(heavy) { return 1 } }
+    0
+}
+
+priv fn list_apps(csv: str) -> str {
+    let apps: Vec<App> = []
+    for line in csv.lines() {
+        let parts: Vec<str> = [part.trim().clone() for part in line.split(",")]
+        if parts.len() < 2 { continue }
+        let pid = std.num.parse_u64(parts[0]) ?? 0
+        if pid == 0 { continue }
+        let used: Option<u64> = try { .Some(std.num.parse_u64(parts.get_cloned(2) ?? "")?) } catch { std.Malformed { .. } | std.Overflow { .. } => .None }
+        apps.push(App { pid, name: js.path.name(parts[1]), used_mb: used })
+    }
+    apps.sort_by { a, b => weight(b).cmp(weight(a)).then(a.pid.cmp(b.pid)) }
+    let shown: Vec<str> = []
+    for app in apps {
+        if shown.len() == 3 { break }
+        let memory = if app.used_mb is .Some(mb) { ", $mb MB" } else { "" }
+        shown.push("${app.name}(pid ${app.pid}$memory)")
+    }
+    std.text.join(shown, ", ")
+}
+
+test "the driver's answers are read, and nonsense is no answer" {
+    assert most_free("512\r\n4096\r\n") == Option.Some(4096)
+    assert most_free("").is_none() && most_free("No devices were found\n").is_none()
+    let csv = "7, C:\\x\\dwm.exe, [N/A]\n12, C:\\x\\chrome.exe, [N/A]\n9, blender.exe, 300\n5, a.exe, 900\nbad\n"
+    assert list_apps(csv) == "a.exe(pid 5, 900 MB), blender.exe(pid 9, 300 MB), chrome.exe(pid 12)"
+}

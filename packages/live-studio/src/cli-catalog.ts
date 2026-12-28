@@ -14,12 +14,14 @@ export type CliCost = "free" | "optional-paid" | "paid";
 export type CliSpeed = "instant" | "short" | "long";
 export type CliHelpMode = "flag" | "subcommand" | "none";
 export type CliCwdMode = "film" | "root";
+export const MC = "dist/bin/mc.exe";
+
 export type CliRunnerKind =
   | "bun-script"
   | "earshot"
   | "bun-file"
   | "python-file"
-  | "bash-file"
+  | "mc"
   | "package-script";
 
 export type CliChoiceSource =
@@ -1210,7 +1212,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "find",
     category: "daily",
     summary:
-      "Find native and imported assets, toon faces, vanilla particles, biomes and recipes, and 3D objects. Inspect previews and scene or placement commands.",
+      "Find sounds, mocap clips, native and imported visuals, and 3D props. Inspect previews and scene or placement commands.",
     runner: "bun-script",
     target: "find",
     cwdModes: ["film", "root"],
@@ -1221,7 +1223,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "string",
         multi: true,
         placeholder: "creaky door",
-        hint: "Keywords then OpenFilm meaning candidates. Toon faces also match common Vietnamese aliases.",
+        hint: "Keywords then OpenFilm meaning candidates.",
       },
     ],
     flags: [
@@ -1234,7 +1236,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         ...bareListCopy("kinds & groups"),
         choiceSource: "findKinds",
         tier: "common",
-        hint: "Examples include face, face/ramp, particle, particle/event, biome, recipe, recipe/smelting, sound, mocap, object (3D), transition, text, and filter. Omit value to list groups.",
+        hint: "Examples include sound, sfx/clicks, mocap, object (3D), transition, text, and filter. Omit value to list groups.",
       },
       {
         key: "--source",
@@ -1389,25 +1391,10 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             "sound",
             "sounds",
             "audio",
-            "block",
-            "blocks",
-            "item",
-            "items",
-            "mob",
-            "mobs",
-            "object",
-            "objects",
-            "3d",
-            "entity",
-            "entities",
-            "creature",
-            "creatures",
-            "model",
-            "models",
           ],
         },
         tier: "advanced",
-        hint: "Minecraft sounds and 3D objects: vanilla or modded packs",
+        hint: "Minecraft sounds: vanilla or modded packs",
       },
       {
         key: "--license",
@@ -1772,8 +1759,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     category: "setup",
     summary:
       "Prepare incremental local multimodal embeddings; preview first, API only with --yes.",
-    runner: "bun-file",
-    target: "scripts/asset-search.ts",
+    runner: "bun-script",
+    target: "assets:semantic",
     cwdModes: ["root", "film"],
     flags: [
       {
@@ -3054,9 +3041,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "voice:genvoice",
     category: "voice",
     summary:
-      "Direct ElevenLabs / GenVoice v4 client: search voices, list models, inspect credits, or run single-shot TTS/STS (scripts/voice/genvoice.ts).",
-    runner: "bun-file",
-    target: "scripts/voice/genvoice.ts",
+      "Direct ElevenLabs / GenVoice v4 client: search voices, list models, inspect credits, or run single-shot TTS/STS.",
+    runner: "bun-script",
+    target: "voice:genvoice",
     cwdModes: ["root"],
     subcommandRequired: true,
     meta: {
@@ -5217,46 +5204,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     ],
   },
   {
-    id: "sound:render-earshot-bank",
-    label: "sound:render-earshot-bank",
-    category: "sound",
-    summary:
-      "Render Earshot's 252 DSP sound-bank recipes into vault/sound/sfx/<category>/*.wav (48 kHz PCM16).",
-    runner: "python-file",
-    target: "scripts/render_earshot_bank.py",
-    cwdModes: ["root"],
-    args: [
-      {
-        key: "earshotDir",
-        label: "Earshot Repo Dir",
-        type: "string",
-        required: true,
-        placeholder: "../earshot",
-      },
-      {
-        key: "vaultSoundDir",
-        label: "Vault Sound Dir",
-        type: "string",
-        required: true,
-        placeholder: "vault/sound",
-      },
-    ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
-      confirm: {
-        mode: "always",
-        message:
-          "Renders Earshot's 252 DSP bank WAVs into <vaultSoundDir>/sfx/<category>/.",
-      },
-      outputsHint:
-        "Prints JSON render counts + sources map and writes vault/sound/sfx/*.wav",
-    },
-  },
-  {
     id: "sound:mc-peaks",
     label: "sound:mc-peaks",
     category: "sound",
@@ -5619,7 +5566,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       cancellable: true,
       helpMode: "flag",
       outputsHint:
-        "add copies the video into references/ (an H.264 copy beside the untouched source when needed). timecode writes an H.264 review copy with a bottom timecode strip. sidebyside writes a synced REF/OURS MP4 with a shared timecode. frames uses the same alignment to write JPEGs (15 fps by default) and upload lists. From the CLI, reference frames --relist <list.txt> splits a saved list without decoding video. --range cuts sidebyside or frames to one film-time window. solve writes solve.json and sheet.jpg to renders/reference/solve/<shot>/run-*; --write replaces the shot's span in the camera timeline. In a fresh run-* folder, inspect writes index.json, raw captions and frames, and study/compare write JSON and Markdown reports. After bun run media setup camera, compare adds Look per shot (camera and subject motion, brightness, warmth and focus). URL inspection uses yt-dlp. No speech models or paid AI.",
+        "add copies the video into references/ (an H.264 copy beside the untouched source when needed). timecode writes an H.264 review copy with a bottom timecode strip. sidebyside writes a synced REF/OURS MP4 with a shared timecode. frames uses the same alignment to write JPEGs (15 fps by default) and upload lists. From the CLI, reference frames --relist <list.txt> splits a saved list without decoding video. --range cuts sidebyside or frames to one film-time window. solve writes solve.json and sheet.jpg to renders/reference/solve/<shot>/run-*; --write replaces the shot's span in the camera timeline. In a fresh run-* folder, inspect writes index.json, raw captions and frames, and study/compare write JSON and Markdown reports. compare adds Look per shot (camera and subject motion, brightness, warmth and focus). URL inspection uses yt-dlp. No speech models or paid AI.",
     },
   },
   {
@@ -7171,20 +7118,11 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "setup",
     category: "setup",
     summary:
-      "Machine bootstrap: --profile real-film installs deps, chrome-headless-shell, optics, real-film shelf, and verifies with setup:check; default/minecraft runs bun install, setup:vault, and link.",
+      "Machine bootstrap: installs deps, chrome-headless-shell, optics, the real-film shelf and the sound vault, and verifies with setup:check.",
     runner: "bun-script",
     target: "setup",
     cwdModes: ["root"],
     flags: [
-      {
-        key: "--profile",
-        flag: "--profile",
-        label: "Setup Profile",
-        type: "enum",
-        options: ["real-film", "minecraft", "full"],
-        tier: "common",
-        hint: "Choose real-film, minecraft, or full; omit for legacy setup:vault + link flow.",
-      },
       {
         key: "--vault-zip",
         flag: "--vault-zip",
@@ -7205,7 +7143,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         multiStyle: "repeat",
         tier: "common",
         placeholder: "D:/mc-films-vault-real.zip",
-        hint: "Restore externalRoot/real + vault/tools/mpfb from bun run pack:vault --part real (use with --profile real-film or full).",
+        hint: "Restore externalRoot/real + vault/tools/mpfb from bun run pack:vault --part real.",
       },
       {
         key: "--sound-zip",
@@ -7234,20 +7172,11 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "setup:check",
     category: "setup",
     summary:
-      "Verify machine binaries, Python packages, Chrome, vault directories, and API keys for a setup profile.",
+      "Verify machine binaries, Python packages, Chrome, vault directories, and API keys.",
     runner: "bun-script",
     target: "setup:check",
     cwdModes: ["root"],
     flags: [
-      {
-        key: "--profile",
-        flag: "--profile",
-        label: "Profile",
-        type: "enum",
-        options: ["real-film", "minecraft", "full"],
-        tier: "common",
-        hint: "Profile to verify (default: real-film).",
-      },
       {
         key: "--json",
         flag: "--json",
@@ -7426,110 +7355,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         mode: "always",
         message: "Downloads external assets and rebuilds vault directories.",
       },
-    },
-  },
-  {
-    id: "script-desk",
-    label: "script-desk",
-    category: "dev",
-    summary:
-      "Build and serve the Script Desk web app (packages/script-desk) until stopped.",
-    runner: "bun-script",
-    target: "script-desk",
-    cwdModes: ["root"],
-    meta: {
-      effect: "read",
-      cost: "free",
-      speed: "long",
-      cancellable: true,
-      helpMode: "none",
-    },
-  },
-  {
-    id: "script-desk:build",
-    label: "script-desk:build",
-    category: "dev",
-    summary:
-      "Build the Script Desk web app into packages/script-desk/dist (`vite build`).",
-    runner: "package-script",
-    target: "build",
-    packageDir: "packages/script-desk",
-    cwdModes: ["root"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "none",
-    },
-  },
-  {
-    id: "script-desk:start",
-    label: "script-desk:start",
-    category: "dev",
-    summary:
-      "Build and serve Script Desk from packages/script-desk until stopped.",
-    runner: "package-script",
-    target: "start",
-    packageDir: "packages/script-desk",
-    cwdModes: ["root"],
-    meta: {
-      effect: "read",
-      cost: "free",
-      speed: "long",
-      cancellable: true,
-      helpMode: "none",
-    },
-  },
-  {
-    id: "script-desk:test",
-    label: "script-desk:test",
-    category: "dev",
-    summary: "Run tests inside packages/script-desk (`bun test`).",
-    runner: "package-script",
-    target: "test",
-    packageDir: "packages/script-desk",
-    cwdModes: ["root"],
-    meta: {
-      effect: "read",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "none",
-    },
-  },
-  {
-    id: "script-desk:typecheck",
-    label: "script-desk:typecheck",
-    category: "dev",
-    summary: "Typecheck packages/script-desk (`bun check --no-script`).",
-    runner: "package-script",
-    target: "typecheck",
-    packageDir: "packages/script-desk",
-    cwdModes: ["root"],
-    meta: {
-      effect: "read",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "none",
-    },
-  },
-  {
-    id: "script-desk:cli",
-    label: "script-desk:cli",
-    category: "dev",
-    summary:
-      "Script Desk from the terminal: list, read, export, draft or propose script changes (packages/script-desk/cli.ts --help).",
-    runner: "bun-file",
-    target: "packages/script-desk/cli.ts",
-    cwdModes: ["root"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
     },
   },
   {
@@ -8332,7 +8157,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "shader",
     category: "daily",
     summary:
-      "Query, extract, bundle, and validate MIT GLSL helpers and browse 547 MIT studies in vault/glsl-studies.",
+      "Find, print, port, check, and draw MIT WGSL helpers and browse 547 MIT GLSL studies in vault/glsl-studies.",
     runner: "bun-script",
     target: "shader",
     cwdModes: ["root", "film"],
@@ -8348,7 +8173,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         id: "modules",
         label: "modules",
-        summary: "List all 25 GLSL modules with function counts and summaries.",
+        summary: "List all 25 WGSL modules with function counts and summaries.",
         flags: [
           {
             key: "--json",
@@ -8389,7 +8214,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         id: "snippet",
         label: "snippet",
-        summary: "Extract transitive dependency-ordered GLSL helpers.",
+        summary: "Print library functions with everything they use, as WGSL or a three.js TSL module.",
         args: [
           {
             key: "fns",
@@ -8400,6 +8225,12 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
           },
         ],
         flags: [
+          {
+            key: "--tsl",
+            flag: "--tsl",
+            label: "three.js TSL nodes",
+            type: "boolean",
+          },
           {
             key: "--no-docs",
             flag: "--no-docs",
@@ -8415,21 +8246,33 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         ],
       },
       {
-        id: "bundle",
-        label: "bundle",
+        id: "port",
+        label: "port",
         summary:
-          "Inline transitive library dependencies into a standalone Shadertoy/GLSL file.",
+          "Rewrite a Shadertoy or GLSL shader as WGSL; it needs a licence notice.",
         args: [
           { key: "file", label: "GLSL file", type: "string", required: true },
         ],
         flags: [
+          { key: "--with", flag: "--with", label: "GLSL file of names it uses", type: "string" },
+          { key: "--names", flag: "--names", label: "File of overload names", type: "string" },
+          { key: "--licence", flag: "--licence", label: "Author, link, licence", type: "string" },
           { key: "-o", flag: "-o", label: "Output file", type: "string" },
-          {
-            key: "--no-docs",
-            flag: "--no-docs",
-            label: "Omit doc comments",
-            type: "boolean",
-          },
+        ],
+        meta: { effect: "write" },
+      },
+      {
+        id: "bundle",
+        label: "bundle",
+        summary:
+          "Add the library code a WGSL shader uses to it.",
+        args: [
+          { key: "file", label: "WGSL file", type: "string", required: true },
+        ],
+        flags: [
+          { key: "-o", flag: "-o", label: "Output file", type: "string" },
+          { key: "--host", flag: "--host", label: "Uniforms and entry points", type: "boolean" },
+          { key: "--no-docs", flag: "--no-docs", label: "Omit doc comments", type: "boolean" },
         ],
         meta: { effect: "write" },
       },
@@ -8437,36 +8280,63 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "check",
         label: "check",
         summary:
-          "Lint (and compile via glslangValidator if installed) a GLSL file or the whole skill.",
+          "Lint WGSL files or the whole skill and compile them in Chrome's WebGPU.",
         args: [
-          { key: "files", label: "GLSL file(s)", type: "string", multi: true },
+          { key: "files", label: "WGSL file(s)", type: "string", multi: true },
         ],
         flags: [
-          {
-            key: "--standalone",
-            flag: "--standalone",
-            label: "Standalone mode",
-            type: "boolean",
-          },
-          {
-            key: "--variants",
-            flag: "--variants",
-            label: "Compile variants",
-            type: "boolean",
-          },
-          {
-            key: "--defs",
-            flag: "--defs",
-            label: "Check definitions",
-            type: "boolean",
-          },
-          {
-            key: "--require-compiler",
-            flag: "--require-compiler",
-            label: "Require glslangValidator",
-            type: "boolean",
-          },
+          { key: "--standalone", flag: "--standalone", label: "Without library code", type: "boolean" },
+          { key: "--defs", flag: "--defs", label: "Helper functions only", type: "boolean" },
         ],
+      },
+      {
+        id: "shoot",
+        label: "shoot",
+        summary:
+          "Draw scenes or WGSL files into PNG files.",
+        args: [
+          { key: "files", label: "Scene(s) or WGSL file(s)", type: "string", multi: true },
+        ],
+        flags: [
+          { key: "--size", flag: "--size", label: "Size, 1280x720", type: "string" },
+          { key: "--mode", flag: "--mode", label: "Debug view, or all", type: "string" },
+          { key: "--quality", flag: "--quality", label: "Quality level", type: "string" },
+          { key: "--time", flag: "--time", label: "Seconds", type: "string" },
+          { key: "--steps", flag: "--steps", label: "Simulation steps", type: "string" },
+          { key: "--path", flag: "--path", label: "Camera path", type: "string" },
+          { key: "--set", flag: "--set", label: "NAME=VALUE", type: "string" },
+          { key: "--bench", flag: "--bench", label: "Frames to time", type: "string" },
+          { key: "-o", flag: "-o", label: "Output folder", type: "string" },
+        ],
+        meta: { effect: "write" },
+      },
+      {
+        id: "view",
+        label: "view",
+        summary:
+          "Build one HTML page with live scenes and controls.",
+        args: [
+          { key: "files", label: "Scene(s) or WGSL file(s)", type: "string", multi: true },
+        ],
+        flags: [
+          { key: "-o", flag: "-o", label: "Output file", type: "string" },
+        ],
+        meta: { effect: "write" },
+      },
+      {
+        id: "sdf",
+        label: "sdf",
+        summary:
+          "Bake a closed triangle mesh into a signed distance field.",
+        args: [
+          { key: "mesh", label: "OBJ file, torus or cup", type: "string", required: true },
+        ],
+        flags: [
+          { key: "--cells", flag: "--cells", label: "Samples a side", type: "string" },
+          { key: "--padding", flag: "--padding", label: "Space around the mesh", type: "string" },
+          { key: "-o", flag: "-o", label: "Output file", type: "string" },
+        ],
+        meta: { effect: "write" },
       },
       {
         id: "studies",
@@ -9441,7 +9311,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "new-film",
     category: "setup",
     summary:
-      "Scaffold films/<name> from templates/real-film (default photoreal) or templates/film (legacy Minecraft), install links, and assign studio port.",
+      "Scaffold films/<name> from templates/real-film, install dependencies, and assign studio port.",
     runner: "bun-script",
     target: "new-film",
     cwdModes: ["root"],
@@ -9471,22 +9341,13 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         hint: "Set live-studio.ratio on creation (default 9:16; use 16:9 for landscape).",
       },
       {
-        key: "--template",
-        flag: "--template",
-        label: "Template",
-        type: "enum",
-        options: ["real-film", "film"],
-        tier: "common",
-        hint: "real-film: photoreal GLB/HDRI starter, no vault (default). film: Minecraft blocks, mobs and vault (legacy).",
-      },
-      {
         key: "--world",
         flag: "--world",
         label: "Finished Place",
         type: "enum",
         options: ["grand-buffet", "office-tower", "savanna-highway"],
         tier: "common",
-        hint: "Open a real-film inside a finished place of packages/film-worlds, with its light, look and files.",
+        hint: "Open the film inside a finished place of packages/film-worlds, with its light, look and files.",
       },
     ],
     meta: {
@@ -9594,7 +9455,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "studio:lite",
     category: "dev",
     summary:
-      "Launch a film's lightweight Live Studio Lite server for desktop & mobile MP4 review & notes (guarded in Live Studio UI; --help is safe).",
+      "Open Blood Studio on a film: its videos and notes, on the computer or the phone (guarded in Live Studio UI; --help is safe).",
     runner: "bun-script",
     target: "studio:lite",
     cwdModes: ["film"],
@@ -9603,8 +9464,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         key: "port",
         label: "Port (Optional)",
         type: "number",
-        placeholder: "5330",
-        hint: "Defaults to film studio port + 1000 (fallback 5321)",
+        placeholder: "8787",
+        hint: "One server for every film; default 8787",
       },
     ],
     flags: [
@@ -9634,7 +9495,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         key: "--stop",
         flag: "--stop",
-        label: "Stop Recorded Lite Studio",
+        label: "Stop It for Every Film",
         type: "boolean",
         exclusiveGroup: "studio-lite-mode",
         tier: "common",
@@ -9649,7 +9510,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       guard: {
         disabled: true,
         reason:
-          "Starts a long-lived Live Studio Lite server; run from a terminal instead.",
+          "Starts a long-lived Blood Studio server; run from a terminal instead.",
       },
     },
   },
@@ -9996,13 +9857,13 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     ],
   },
   {
-    id: "camera-lab",
-    label: "camera-lab",
+    id: "blood-studio",
+    label: "blood-studio",
     category: "dev",
     summary:
-      "Launch the Camera Lab Vite dev server (packages/camera-lab) until stopped.",
+      "Build Blood Studio (packages/blood-studio) and serve it until stopped.",
     runner: "bun-script",
-    target: "camera-lab",
+    target: "blood-studio",
     cwdModes: ["root"],
     meta: {
       effect: "daemon",
@@ -10012,25 +9873,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       helpMode: "none",
       guard: {
         disabled: true,
-        reason: "Starts a Vite dev server; run in terminal.",
+        reason: "Starts a server; run in terminal.",
       },
-    },
-  },
-  {
-    id: "camera-lab:build",
-    label: "camera-lab:build",
-    category: "dev",
-    summary:
-      "Build the Camera Lab web app into packages/camera-lab/dist (`vite build`).",
-    runner: "bun-script",
-    target: "camera-lab:build",
-    cwdModes: ["root"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "none",
     },
   },
   {
@@ -10354,87 +10198,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
   {
-    id: "camera-lab:dev",
-    label: "camera-lab:dev",
-    category: "dev",
-    summary:
-      "Start Camera Lab Vite dev server inside packages/camera-lab (guarded).",
-    runner: "package-script",
-    target: "dev",
-    packageDir: "packages/camera-lab",
-    cwdModes: ["root"],
-    meta: {
-      effect: "daemon",
-      cost: "free",
-      speed: "long",
-      cancellable: false,
-      helpMode: "none",
-      guard: {
-        disabled: true,
-        reason: "Starts a Vite dev server; run in terminal.",
-      },
-    },
-  },
-  {
-    id: "camera-lab:pkg-build",
-    label: "camera-lab:pkg-build",
-    category: "dev",
-    summary: "Build packages/camera-lab into dist (`vite build`).",
-    runner: "package-script",
-    target: "build",
-    packageDir: "packages/camera-lab",
-    cwdModes: ["root"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "none",
-    },
-  },
-  {
-    id: "camera-lab:preview",
-    label: "camera-lab:preview",
-    category: "dev",
-    summary: "Serve built packages/camera-lab preview server (guarded).",
-    runner: "package-script",
-    target: "preview",
-    packageDir: "packages/camera-lab",
-    cwdModes: ["root"],
-    meta: {
-      effect: "daemon",
-      cost: "free",
-      speed: "long",
-      cancellable: false,
-      helpMode: "none",
-      guard: {
-        disabled: true,
-        reason: "Starts a Vite preview server; run in terminal.",
-      },
-    },
-  },
-  {
-    id: "camera-lab:serve",
-    label: "camera-lab:serve",
-    category: "dev",
-    summary: "Serve built packages/camera-lab dist via Bun server (guarded).",
-    runner: "package-script",
-    target: "serve",
-    packageDir: "packages/camera-lab",
-    cwdModes: ["root"],
-    meta: {
-      effect: "daemon",
-      cost: "free",
-      speed: "long",
-      cancellable: false,
-      helpMode: "none",
-      guard: {
-        disabled: true,
-        reason: "Starts a Bun static server; run in terminal.",
-      },
-    },
-  },
-  {
     id: "camera-lab:typecheck",
     label: "camera-lab:typecheck",
     category: "dev",
@@ -10511,24 +10274,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       speed: "short",
       cancellable: true,
       helpMode: "flag",
-    },
-  },
-  {
-    id: "camera-lab:render-thumbs",
-    label: "camera-lab:render-thumbs",
-    category: "dev",
-    summary:
-      "Render WebP preview thumbnails for packages/camera-lab (`render:thumbs`).",
-    runner: "package-script",
-    target: "render:thumbs",
-    packageDir: "packages/camera-lab",
-    cwdModes: ["root"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "long",
-      cancellable: true,
-      helpMode: "none",
     },
   },
   {
@@ -10840,455 +10585,432 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
   {
-    id: "catalog:search",
-    label: "catalog:search",
+    id: "clips",
+    label: "clips",
     category: "pipeline",
     summary:
-      "Direct Python mocap catalog query & optional Jev rerank (packages/clip-catalog/catalog.py).",
-    runner: "python-file",
-    target: "packages/clip-catalog/catalog.py",
-    cwdModes: ["root"],
-    args: [
-      { key: "words", label: "Search Words", type: "string", multi: true },
-    ],
-    flags: [
+      "Search, measure and review the motion clips of vault/motion.",
+    runner: "bun-script",
+    target: "clips",
+    cwdModes: ["film", "root"],
+    subcommandRequired: true,
+    subcommands: [
       {
-        key: "--lib",
-        flag: "--lib",
-        label: "Libraries",
-        type: "string",
-        placeholder: "mixamo,ual1,ual2",
-        tier: "common",
+        id: "search",
+        label: "search",
+        summary:
+          "Find clips by words, by how the body moves, or by meaning (--jev).",
+        args: [
+          { key: "words", label: "Search Words", type: "string", multi: true },
+        ],
+        flags: [
+          {
+            key: "--lib",
+            flag: "--lib",
+            label: "Libraries",
+            type: "string",
+            placeholder: "mixamo,ual1,ual2",
+            tier: "common",
+          },
+          {
+            key: "--jev",
+            flag: "--jev",
+            label: "Jev Scene Rerank",
+            type: "string",
+            tier: "common",
+            placeholder: "he searches the floor",
+          },
+          {
+            key: "--timeline",
+            flag: "--timeline",
+            label: "Include Measured Timeline (~5x quota)",
+            type: "boolean",
+            tier: "advanced",
+          },
+          {
+            key: "-n",
+            flag: "-n",
+            label: "Limit",
+            type: "number",
+            placeholder: "30",
+            tier: "common",
+          },
+          {
+            key: "--from",
+            flag: "--from",
+            label: "Start Posture",
+            type: "choice",
+            choiceSource: "postures",
+            tier: "advanced",
+          },
+          {
+            key: "--to",
+            flag: "--to",
+            label: "End Posture",
+            type: "choice",
+            choiceSource: "postures",
+            tier: "advanced",
+          },
+          {
+            key: "--has",
+            flag: "--has",
+            label: "Has Posture",
+            type: "choice",
+            choiceSource: "postures",
+            tier: "advanced",
+          },
+          {
+            key: "--still",
+            flag: "--still",
+            label: "Still",
+            type: "boolean",
+            exclusiveGroup: "cat-motion",
+            tier: "advanced",
+          },
+          {
+            key: "--moves",
+            flag: "--moves",
+            label: "Moves",
+            type: "boolean",
+            exclusiveGroup: "cat-motion",
+            tier: "advanced",
+          },
+          {
+            key: "--loop",
+            flag: "--loop",
+            label: "Loop",
+            type: "boolean",
+            tier: "advanced",
+          },
+          {
+            key: "--dur",
+            flag: "--dur",
+            label: "Duration MIN-MAX",
+            type: "string",
+            tier: "advanced",
+          },
+          {
+            key: "--energy",
+            flag: "--energy",
+            label: "Energy MIN-MAX",
+            type: "string",
+            tier: "advanced",
+          },
+          {
+            key: "--head",
+            flag: "--head",
+            label: "Hand at Head",
+            type: "boolean",
+            tier: "advanced",
+          },
+          {
+            key: "--up",
+            flag: "--up",
+            label: "Hand Up",
+            type: "boolean",
+            tier: "advanced",
+          },
+          {
+            key: "--ground",
+            flag: "--ground",
+            label: "Hand Ground",
+            type: "boolean",
+            tier: "advanced",
+          },
+          {
+            key: "--bend",
+            flag: "--bend",
+            label: "Bent Over",
+            type: "boolean",
+            tier: "advanced",
+          },
+          {
+            key: "--air",
+            flag: "--air",
+            label: "Airborne",
+            type: "enum",
+            options: ["yes", "no"],
+            tier: "advanced",
+          },
+          {
+            key: "--look",
+            flag: "--look",
+            label: "Head Turn Deg",
+            type: "number",
+            tier: "advanced",
+          },
+          {
+            key: "--mood",
+            flag: "--mood",
+            label: "Mood",
+            type: "string",
+            tier: "advanced",
+          },
+          {
+            key: "--prop",
+            flag: "--prop",
+            label: "Prop",
+            type: "string",
+            tier: "advanced",
+          },
+          {
+            key: "--style",
+            flag: "--style",
+            label: "Style",
+            type: "string",
+            tier: "advanced",
+          },
+          {
+            key: "--fights",
+            flag: "--fights",
+            label: "Include Fights",
+            type: "boolean",
+            tier: "advanced",
+          },
+        ],
+        meta: {
+          effect: "read",
+          cost: "optional-paid",
+          costHint: "Free offline; --jev sends scene ranking query to Jev.",
+          speed: "instant",
+          envAnyOf: [["OPENCODE_API_KEY", "OPENROUTER_API_KEY"]],
+        },
       },
       {
-        key: "--jev",
-        flag: "--jev",
-        label: "Jev Scene Rerank",
-        type: "string",
-        tier: "common",
-        placeholder: "he searches the floor",
+        id: "measure",
+        label: "measure",
+        summary:
+          "Measure clips, look for faults or draw contact sheets on a film's page; run again to go on.",
+        args: [
+          {
+            key: "mode",
+            label: "Mode",
+            type: "enum",
+            options: ["catalog", "sweep", "sheets"],
+            required: true,
+          },
+          {
+            key: "libs",
+            label: "Libraries",
+            type: "string",
+            multi: true,
+            placeholder: "mixamo ual1 ual2",
+          },
+        ],
+        flags: [
+          {
+            key: "--limit",
+            flag: "--limit",
+            label: "Clip limit",
+            type: "number",
+            tier: "common",
+          },
+          {
+            key: "--timeout",
+            flag: "--timeout",
+            label: "Seconds per chunk",
+            type: "number",
+            tier: "common",
+            default: "600",
+          },
+        ],
+        meta: { speed: "long" },
       },
       {
-        key: "--timeline",
-        flag: "--timeline",
-        label: "Include Measured Timeline (~5x quota)",
-        type: "boolean",
-        tier: "advanced",
+        id: "check",
+        label: "check",
+        summary:
+          "Compare the measured tags with what the clips' names say.",
+        flags: [
+          {
+            key: "--fights",
+            flag: "--fights",
+            label: "Include Weapons & Fights",
+            type: "boolean",
+            tier: "common",
+          },
+        ],
+        meta: { effect: "read" },
       },
       {
-        key: "-n",
-        flag: "-n",
-        label: "Limit",
-        type: "number",
-        placeholder: "30",
-        tier: "common",
+        id: "report",
+        label: "report",
+        summary:
+          "Show the faults of a sweep, worst first, or against an older sweep.",
+        args: [
+          {
+            key: "lib",
+            label: "Library (Optional)",
+            type: "string",
+            placeholder: "mixamo",
+          },
+        ],
+        flags: [
+          {
+            key: "--top",
+            flag: "--top",
+            label: "Top N",
+            type: "number",
+            tier: "common",
+          },
+          {
+            key: "--only",
+            flag: "--only",
+            label: "Only Field",
+            type: "string",
+            tier: "common",
+          },
+          {
+            key: "--fights",
+            flag: "--fights",
+            label: "Include Fights",
+            type: "boolean",
+            tier: "common",
+          },
+          {
+            key: "--diff",
+            flag: "--diff",
+            label: "Diff Old Report",
+            type: "string",
+            tier: "advanced",
+          },
+        ],
+        meta: { effect: "read", speed: "instant" },
       },
       {
-        key: "--from",
-        flag: "--from",
-        label: "Start Posture",
-        type: "choice",
-        choiceSource: "postures",
-        tier: "advanced",
+        id: "review",
+        label: "review",
+        summary:
+          "Make review pages of contact sheets or write down notes on clips.",
+        flags: [
+          {
+            key: "--page",
+            flag: "--page",
+            label: "Page Number (stdin or --notes)",
+            type: "number",
+            exclusiveGroup: "catalog-review-mode",
+            tier: "advanced",
+            placeholder: "0",
+            hint: "Read JSON slot verdicts from stdin or --notes for review page N",
+          },
+          {
+            key: "--notes",
+            flag: "--notes",
+            label: "Page Notes JSON File",
+            type: "string",
+            visibleWhen: { field: "--page", nonEmpty: true },
+            tier: "common",
+            placeholder: "notes.json",
+            hint: "PowerShell-friendly verdict JSON file for --page; omits stdin.",
+          },
+          {
+            key: "--missing",
+            flag: "--missing",
+            label: "Pages Missing Field",
+            type: "enum",
+            options: ["desc", "mood", "prop", "style", "flaw"],
+            exclusiveGroup: "catalog-review-mode",
+            tier: "common",
+            placeholder: "style",
+          },
+          {
+            key: "--fix",
+            flag: "--fix",
+            label: "Fix REF JSON (2 tokens)",
+            type: "string",
+            multi: true,
+            multiStyle: "args",
+            exclusiveGroup: "catalog-review-mode",
+            tier: "advanced",
+            placeholder: 'mixamo/X {"end":"kneel"}',
+          },
+        ],
+        meta: { effect: "write" },
       },
       {
-        key: "--to",
-        flag: "--to",
-        label: "End Posture",
-        type: "choice",
-        choiceSource: "postures",
-        tier: "advanced",
+        id: "sheet",
+        label: "sheet",
+        summary:
+          "Put the stills of lab/clip.ts together as renders/clip_sheet_{front,left}.jpg.",
+        meta: {
+          outputsHint:
+            "Writes renders/clip_sheet_front.jpg and renders/clip_sheet_left.jpg",
+        },
       },
       {
-        key: "--has",
-        flag: "--has",
-        label: "Has Posture",
-        type: "choice",
-        choiceSource: "postures",
-        tier: "advanced",
-      },
-      {
-        key: "--still",
-        flag: "--still",
-        label: "Still",
-        type: "boolean",
-        exclusiveGroup: "cat-motion",
-        tier: "advanced",
-      },
-      {
-        key: "--moves",
-        flag: "--moves",
-        label: "Moves",
-        type: "boolean",
-        exclusiveGroup: "cat-motion",
-        tier: "advanced",
-      },
-      {
-        key: "--loop",
-        flag: "--loop",
-        label: "Loop",
-        type: "boolean",
-        tier: "advanced",
-      },
-      {
-        key: "--dur",
-        flag: "--dur",
-        label: "Duration MIN-MAX",
-        type: "string",
-        tier: "advanced",
-      },
-      {
-        key: "--energy",
-        flag: "--energy",
-        label: "Energy MIN-MAX",
-        type: "string",
-        tier: "advanced",
-      },
-      {
-        key: "--head",
-        flag: "--head",
-        label: "Hand at Head",
-        type: "boolean",
-        tier: "advanced",
-      },
-      {
-        key: "--up",
-        flag: "--up",
-        label: "Hand Up",
-        type: "boolean",
-        tier: "advanced",
-      },
-      {
-        key: "--ground",
-        flag: "--ground",
-        label: "Hand Ground",
-        type: "boolean",
-        tier: "advanced",
-      },
-      {
-        key: "--bend",
-        flag: "--bend",
-        label: "Bent Over",
-        type: "boolean",
-        tier: "advanced",
-      },
-      {
-        key: "--air",
-        flag: "--air",
-        label: "Airborne",
-        type: "enum",
-        options: ["yes", "no"],
-        tier: "advanced",
-      },
-      {
-        key: "--look",
-        flag: "--look",
-        label: "Head Turn Deg",
-        type: "number",
-        tier: "advanced",
-      },
-      {
-        key: "--mood",
-        flag: "--mood",
-        label: "Mood",
-        type: "string",
-        tier: "advanced",
-      },
-      {
-        key: "--prop",
-        flag: "--prop",
-        label: "Prop",
-        type: "string",
-        tier: "advanced",
-      },
-      {
-        key: "--style",
-        flag: "--style",
-        label: "Style",
-        type: "string",
-        tier: "advanced",
-      },
-      {
-        key: "--fights",
-        flag: "--fights",
-        label: "Include Fights",
-        type: "boolean",
-        tier: "advanced",
-      },
-    ],
-    meta: {
-      effect: "read",
-      cost: "optional-paid",
-      costHint: "Free offline; --jev sends scene ranking query to Jev.",
-      speed: "instant",
-      cancellable: true,
-      helpMode: "flag",
-      envAnyOf: [["OPENCODE_API_KEY", "OPENROUTER_API_KEY"]],
-    },
-  },
-  {
-    id: "catalog:eval",
-    label: "catalog:eval",
-    category: "pipeline",
-    summary:
-      "Run mocap eval scenes through catalog.py --jev and write ranked output file.",
-    runner: "python-file",
-    target: "packages/clip-catalog/catalog_eval.py",
-    cwdModes: ["root"],
-    args: [
-      {
-        key: "out",
-        label: "Output File (.txt)",
-        type: "string",
-        required: true,
-        placeholder: "out.txt",
-      },
-    ],
-    flags: [
-      {
-        key: "-n",
-        flag: "-n",
-        label: "Top N",
-        type: "number",
-        placeholder: "5",
-        tier: "common",
-      },
-      {
-        key: "--timeline",
-        flag: "--timeline",
-        label: "Include Timeline",
-        type: "boolean",
-        tier: "common",
-      },
-      {
-        key: "--scenes",
-        flag: "--scenes",
-        label: "Scenes File",
-        type: "string",
-        placeholder: "catalog_eval.txt",
-        tier: "advanced",
-      },
-      {
-        key: "--limit",
-        flag: "--limit",
-        label: "Max Pending Scenes",
-        type: "number",
-        tier: "common",
-      },
-      {
-        key: "--timeout",
-        flag: "--timeout",
-        label: "Seconds per Scene",
-        type: "number",
-        placeholder: "180",
-        tier: "advanced",
-      },
-      {
-        key: "--resume",
-        flag: "--resume",
-        label: "Resume Checkpoint",
-        type: "boolean",
-        tier: "common",
+        id: "eval",
+        label: "eval",
+        summary:
+          "Write down what search --jev picks for a list of scenes.",
+        args: [
+          {
+            key: "out",
+            label: "Output File (.txt)",
+            type: "string",
+            required: true,
+            placeholder: "out.txt",
+          },
+        ],
+        flags: [
+          {
+            key: "-n",
+            flag: "-n",
+            label: "Top N",
+            type: "number",
+            placeholder: "5",
+            tier: "common",
+          },
+          {
+            key: "--timeline",
+            flag: "--timeline",
+            label: "Include Timeline",
+            type: "boolean",
+            tier: "common",
+          },
+          {
+            key: "--scenes",
+            flag: "--scenes",
+            label: "Scenes File",
+            type: "string",
+            placeholder: "catalog_eval.txt",
+            tier: "advanced",
+          },
+          {
+            key: "--limit",
+            flag: "--limit",
+            label: "Max Pending Scenes",
+            type: "number",
+            tier: "common",
+          },
+          {
+            key: "--timeout",
+            flag: "--timeout",
+            label: "Seconds per Scene",
+            type: "number",
+            placeholder: "180",
+            tier: "advanced",
+          },
+          {
+            key: "--resume",
+            flag: "--resume",
+            label: "Resume Checkpoint",
+            type: "boolean",
+            tier: "common",
+          },
+        ],
+        meta: {
+          cost: "paid",
+          speed: "long",
+          envAnyOf: [["OPENCODE_API_KEY", "OPENROUTER_API_KEY"]],
+          confirm: {
+            mode: "always",
+            message: "Asks Jev about every scene of the list and writes the picks to a file.",
+          },
+        },
       },
     ],
     meta: {
       effect: "write",
-      cost: "paid",
-      speed: "long",
-      cancellable: true,
-      helpMode: "flag",
-      envAnyOf: [["OPENCODE_API_KEY", "OPENROUTER_API_KEY"]],
-      confirm: {
-        mode: "always",
-        message:
-          "Runs catalog.py --jev across all eval scenes and writes output file.",
-      },
-    },
-  },
-  {
-    id: "catalog:batch",
-    label: "catalog:batch",
-    category: "pipeline",
-    summary:
-      "Resume mocap tagging, retarget checks or contact sheets from a film.",
-    runner: "python-file",
-    target: "packages/clip-catalog/batch.py",
-    cwdModes: ["film"],
-    args: [
-      {
-        key: "mode",
-        label: "Mode",
-        type: "enum",
-        options: ["catalog", "sweep", "sheets"],
-        required: true,
-      },
-      {
-        key: "libs",
-        label: "Libraries",
-        type: "string",
-        multi: true,
-        placeholder: "mixamo ual1 ual2",
-      },
-    ],
-    flags: [
-      {
-        key: "--limit",
-        flag: "--limit",
-        label: "Clip limit",
-        type: "number",
-        tier: "common",
-      },
-      {
-        key: "--timeout",
-        flag: "--timeout",
-        label: "Seconds per chunk",
-        type: "number",
-        tier: "common",
-        default: "600",
-      },
-    ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "long",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "catalog:sweep-report",
-    label: "catalog:sweep-report",
-    category: "pipeline",
-    summary:
-      "Summarize clip catalog tag distribution and diff against an older report.",
-    runner: "python-file",
-    target: "packages/clip-catalog/sweep_report.py",
-    cwdModes: ["root"],
-    args: [
-      {
-        key: "lib",
-        label: "Library (Optional)",
-        type: "string",
-        placeholder: "mixamo",
-      },
-    ],
-    flags: [
-      {
-        key: "--top",
-        flag: "--top",
-        label: "Top N",
-        type: "number",
-        tier: "common",
-      },
-      {
-        key: "--only",
-        flag: "--only",
-        label: "Only Field",
-        type: "string",
-        tier: "common",
-      },
-      {
-        key: "--fights",
-        flag: "--fights",
-        label: "Include Fights",
-        type: "boolean",
-        tier: "common",
-      },
-      {
-        key: "--diff",
-        flag: "--diff",
-        label: "Diff Old Report",
-        type: "string",
-        tier: "advanced",
-      },
-    ],
-    meta: {
-      effect: "read",
-      cost: "free",
-      speed: "instant",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "catalog:review",
-    label: "catalog:review",
-    category: "pipeline",
-    summary:
-      "Generate mocap review pages or patch clip verdict fields (--fix / --missing).",
-    runner: "python-file",
-    target: "packages/clip-catalog/catalog_review.py",
-    cwdModes: ["root"],
-    flags: [
-      {
-        key: "--page",
-        flag: "--page",
-        label: "Page Number (stdin or --notes)",
-        type: "number",
-        exclusiveGroup: "catalog-review-mode",
-        tier: "advanced",
-        placeholder: "0",
-        hint: "Read JSON slot verdicts from stdin or --notes for review page N",
-      },
-      {
-        key: "--notes",
-        flag: "--notes",
-        label: "Page Notes JSON File",
-        type: "string",
-        visibleWhen: { field: "--page", nonEmpty: true },
-        tier: "common",
-        placeholder: "notes.json",
-        hint: "PowerShell-friendly verdict JSON file for --page; omits stdin.",
-      },
-      {
-        key: "--missing",
-        flag: "--missing",
-        label: "Pages Missing Field",
-        type: "enum",
-        options: ["desc", "mood", "prop", "style", "flaw"],
-        exclusiveGroup: "catalog-review-mode",
-        tier: "common",
-        placeholder: "style",
-      },
-      {
-        key: "--fix",
-        flag: "--fix",
-        label: "Fix REF JSON (2 tokens)",
-        type: "string",
-        multi: true,
-        multiStyle: "args",
-        exclusiveGroup: "catalog-review-mode",
-        tier: "advanced",
-        placeholder: 'mixamo/X {"end":"kneel"}',
-      },
-    ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "catalog:check",
-    label: "catalog:check",
-    category: "pipeline",
-    summary: "Run consistency checks on the mocap clip catalog.",
-    runner: "python-file",
-    target: "packages/clip-catalog/catalog_check.py",
-    cwdModes: ["root"],
-    flags: [
-      {
-        key: "--fights",
-        flag: "--fights",
-        label: "Include Weapons & Fights",
-        type: "boolean",
-        tier: "common",
-      },
-    ],
-    meta: {
-      effect: "read",
       cost: "free",
       speed: "short",
       cancellable: true,
@@ -11337,94 +11059,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
   {
-    id: "catalog:tag-sh",
-    label: "catalog:tag-sh",
-    category: "pipeline",
-    summary:
-      "Resumable batch mocap tagging script (packages/clip-catalog/catalog.sh) writing vault/motion/catalog/<lib>.jsonl.",
-    runner: "bash-file",
-    target: "packages/clip-catalog/catalog.sh",
-    cwdModes: ["film"],
-    args: [
-      {
-        key: "libs",
-        label: "Libraries (Optional)",
-        type: "string",
-        multi: true,
-        placeholder: "mixamo ual1 ual2",
-      },
-    ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "long",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "catalog:review-sh",
-    label: "catalog:review-sh",
-    category: "pipeline",
-    summary:
-      "Resumable contact-sheet batch renderer for catalog review pages (packages/clip-catalog/catalog_review.sh).",
-    runner: "bash-file",
-    target: "packages/clip-catalog/catalog_review.sh",
-    cwdModes: ["film"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "long",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "catalog:sweep-sh",
-    label: "catalog:sweep-sh",
-    category: "pipeline",
-    summary:
-      "Resumable retarget-health batch sweep script (packages/clip-catalog/sweep.sh) writing sweep_<lib>.jsonl.",
-    runner: "bash-file",
-    target: "packages/clip-catalog/sweep.sh",
-    cwdModes: ["film"],
-    args: [
-      {
-        key: "libs",
-        label: "Libraries (Optional)",
-        type: "string",
-        multi: true,
-        placeholder: "mixamo",
-      },
-    ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "long",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "catalog:sheet-clip",
-    label: "catalog:sheet-clip",
-    category: "pipeline",
-    summary:
-      "Assemble renders/clip_*_{front,left}* stills from lab/clip.ts into renders/clip_sheet_{front,left}.jpg (packages/clip-catalog/sheet_clip.py).",
-    runner: "python-file",
-    target: "packages/clip-catalog/sheet_clip.py",
-    cwdModes: ["film"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
-      outputsHint:
-        "Writes renders/clip_sheet_front.jpg and renders/clip_sheet_left.jpg",
-    },
-  },
-  {
     id: "mc:pick-py",
     label: "mc:pick-py",
     category: "pipeline",
@@ -11447,8 +11081,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     category: "pipeline",
     summary:
       "Format src/timeline/*.json files using compactJson (skips Studio-protected files when no targets are passed).",
-    runner: "bun-file",
-    target: "scripts/timeline_fmt.ts",
+    runner: "mc",
+    target: "timeline:fmt",
     cwdModes: ["film"],
     args: [
       {
@@ -11468,28 +11102,11 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
   {
-    id: "timeline:fmt-py",
-    label: "timeline:fmt-py",
-    category: "pipeline",
-    summary:
-      "Legacy Python timeline JSON formatter superseded by timeline:fmt (scripts/timeline_fmt.py).",
-    runner: "python-file",
-    target: "scripts/timeline_fmt.py",
-    cwdModes: ["film"],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "instant",
-      cancellable: false,
-      helpMode: "flag",
-    },
-  },
-  {
     id: "tools:trees",
     label: "tools:trees",
     category: "pipeline",
     summary:
-      "Generalized glTF foliage/tree LOD, ground-roots locking, WebP compression & voxel AO baker (scripts/tools/bake-trees.ts).",
+      "Generalized glTF foliage/tree LOD, ground-roots locking, WebP compression & voxel AO baker.",
     runner: "bun-script",
     target: "tools:trees",
     cwdModes: ["film"],
@@ -11566,7 +11183,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:map",
     category: "pipeline",
     summary:
-      "Bake AWS Terrarium elevation tiles into heightmap PNG, metadata JSON, and terrain GLB (scripts/tools/bake-map.py).",
+      "Bake AWS Terrarium elevation tiles into heightmap PNG, metadata JSON, and terrain GLB.",
     runner: "bun-script",
     target: "tools:map",
     cwdModes: ["film"],
@@ -11672,7 +11289,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:physics",
     category: "pipeline",
     summary:
-      "Bake a Rapier 3D physics JSON config into a keyframed PhysicsTrack JSON file (scripts/tools/bake-physics.ts).",
+      "Bake a Rapier 3D physics JSON config into a keyframed PhysicsTrack JSON file.",
     runner: "bun-script",
     target: "tools:physics",
     cwdModes: ["film"],
@@ -11743,9 +11360,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:pose-hand",
     category: "pipeline",
     summary:
-      "Pose left/right/both hand finger bones in a Blender character rig and export GLB (scripts/tools/pose-hand.py).",
-    runner: "python-file",
-    target: "scripts/tools/pose-hand.py",
+      "Pose left/right/both hand finger bones in a Blender character rig and export GLB.",
+    runner: "mc",
+    target: "tools:pose-hand",
     cwdModes: ["film", "root"],
     flags: [
       {
@@ -11827,9 +11444,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:audit-glb-motion",
     category: "pipeline",
     summary:
-      "Audit binary GLB 2.0 animations for rest-cut continuity, >90-deg quaternion jumps, and morph strain (scripts/tools/audit-glb-motion.py).",
-    runner: "python-file",
-    target: "scripts/tools/audit-glb-motion.py",
+      "Audit binary GLB 2.0 animations for rest-cut continuity, >90-deg quaternion jumps, and morph strain.",
+    runner: "mc",
+    target: "tools:audit-glb-motion",
     cwdModes: ["film", "root"],
     meta: {
       effect: "read",
@@ -11844,9 +11461,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:extract-ink-alpha",
     category: "pipeline",
     summary:
-      "Extract zero-halo optical-density alpha masks from ink/calligraphy plates (scripts/tools/extract-ink-alpha.py).",
-    runner: "python-file",
-    target: "scripts/tools/extract-ink-alpha.py",
+      "Extract zero-halo optical-density alpha masks from ink/calligraphy plates.",
+    runner: "mc",
+    target: "tools:extract-ink-alpha",
     cwdModes: ["film", "root"],
     meta: {
       effect: "write",
@@ -11861,9 +11478,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:rig-canine",
     category: "pipeline",
     summary:
-      "Auto-rig a quadruped/canine mesh in Blender and bake locomotion GLB (scripts/tools/rig-canine.py).",
-    runner: "python-file",
-    target: "scripts/tools/rig-canine.py",
+      "Auto-rig a quadruped/canine mesh in Blender and bake locomotion GLB.",
+    runner: "mc",
+    target: "tools:rig-canine",
     cwdModes: ["film", "root"],
     flags: [
       {
@@ -11929,9 +11546,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "tools:timeline-kit",
     category: "pipeline",
     summary:
-      "Shared camera framing math, cam.json checker, and starter timeline JSON generator (scripts/tools/timeline-kit.py).",
-    runner: "python-file",
-    target: "scripts/tools/timeline-kit.py",
+      "Shared camera framing math, cam.json checker, and starter timeline JSON generator.",
+    runner: "mc",
+    target: "tools:timeline-kit",
     cwdModes: ["film", "root"],
     subcommandRequired: true,
     subcommands: [
@@ -12379,7 +11996,7 @@ function computeEffectiveMeta(
     } else {
       next.cost = "paid";
     }
-  } else if (commandId === "catalog:search") {
+  } else if (commandId === "clips" && subcommandPath[0] === "search") {
     if (isActiveValue(flags["--jev"]) && flags["--jev"] !== "false") {
       next.cost = "paid";
     } else {
@@ -12722,12 +12339,13 @@ export function buildCliInvocation(
     }
     if (
       !guardReason &&
-      command.id === "catalog:review" &&
+      command.id === "clips" &&
+      chain.resolvedPath[0] === "review" &&
       isActiveValue(flags["--page"]) &&
       !isActiveValue(flags["--notes"])
     ) {
       guardReason =
-        "catalog:review --page N without --notes requires verdict JSON on piped stdin; pass --notes <file>, use --missing or --fix from Studio, or pipe stdin in a terminal.";
+        "clips review --page N without --notes requires verdict JSON on piped stdin; pass --notes <file>, use --missing or --fix from Studio, or pipe stdin in a terminal.";
     }
     if (
       !guardReason &&
@@ -12806,6 +12424,12 @@ export function buildCliInvocation(
       : command.target;
   let baseParts: readonly string[];
   switch (command.runner) {
+    case "mc":
+      baseParts = [
+        cwdMode === "film" ? `${context?.repoRoot ?? "../.."}/${MC}` : MC,
+        command.target,
+      ];
+      break;
     case "bun-script":
     case "package-script":
       baseParts = ["bun", "run", command.target];
@@ -12818,9 +12442,6 @@ export function buildCliInvocation(
       break;
     case "python-file":
       baseParts = ["python", targetToken];
-      break;
-    case "bash-file":
-      baseParts = ["bash", targetToken];
       break;
   }
 

@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
 
+import { MC } from "./mc.ts";
+
 const REVIEW_DIR = resolve(import.meta.dir, "../review");
 const temps: string[] = [];
 
@@ -65,64 +67,7 @@ describe("low-RAM review scripts", () => {
     expect(existsSync(vsOut)).toBe(true);
   });
 
-  test("deliver.py picture_cadence and sheet_view.py streaming probes match real MP4 metadata", () => {
-    const dir = makeTempDir("stream-probe-");
-    const vid = join(dir, "sample.mp4");
-    const gen = spawnSync(
-      "ffmpeg",
-      ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=green:s=64x64:d=0.5:r=10", "-c:v", "libx264", "-pix_fmt", "yuv420p", vid],
-      { encoding: "utf8", timeout: 20_000 },
-    );
-    expect(gen.status).toBe(0);
-
-    const py = spawnSync(
-      "python",
-      [
-        "-c",
-        [
-          "import sys, json",
-          `sys.path.insert(0, ${JSON.stringify(REVIEW_DIR)})`,
-          "import deliver, sheet_view",
-          `info = deliver.probe(${JSON.stringify(vid)})`,
-          `pic, _, _ = deliver.streams(info)`,
-          `b = sheet_view.picture_bounds(${JSON.stringify(vid)}, pic, info['format'])`,
-          `gap, varied, formats = deliver.picture_cadence(${JSON.stringify(vid)}, pic, b[1] - b[0], b[2])`,
-          `aspects = sheet_view.sample_aspects(${JSON.stringify(vid)}, b[2], b[1] - b[0])`,
-          `tb, stamps = sheet_view.decoded_picture_stamps(${JSON.stringify(vid)}, 'V:0')`,
-          "print(json.dumps({'bounds': b, 'gap': gap, 'varied': varied, 'formats': len(formats), 'aspects': len(aspects), 'stamps': len(stamps)}))",
-        ].join("\n"),
-      ],
-      { encoding: "utf8", timeout: 20_000 },
-    );
-    expect(py.status).toBe(0);
-    const out = JSON.parse(py.stdout);
-    expect(out.formats).toBe(1);
-    expect(out.varied).toBeNull();
-    expect(out.aspects).toBe(5);
-    expect(out.stamps).toBe(5);
-
-    const earlyPy = spawnSync(
-      "python",
-      [
-        "-c",
-        [
-          "import sys, json",
-          `sys.path.insert(0, ${JSON.stringify(resolve(REVIEW_DIR, ".."))})`,
-          `sys.path.insert(0, ${JSON.stringify(REVIEW_DIR)})`,
-          "import sheet_view",
-          "gen = sheet_view.stream_ffprobe_csv(['ffprobe', '-v', 'error', '-select_streams', 'V:0', '-show_packets', '-show_entries', 'packet=pts,duration,flags', '-of', 'csv=p=0', " + JSON.stringify(vid) + "], timeout=20, label='early')",
-          "first = next(gen)",
-          "gen.close()",
-          "print(json.dumps({'firstLen': len(first)}))",
-        ].join("\n"),
-      ],
-      { encoding: "utf8", timeout: 20_000 },
-    );
-    expect(earlyPy.status).toBe(0);
-    expect(JSON.parse(earlyPy.stdout).firstLen).toBeGreaterThanOrEqual(2);
-  });
-
-  test("sheet.py --ref builds side-by-side contact sheet from JPEG stills without temp pair round-trip", async () => {
+  test("sheet --ref builds side-by-side contact sheet from JPEG stills without temp pair round-trip", async () => {
     const dir = makeTempDir("sheet-ref-");
     mkdirSync(join(dir, "renders"), { recursive: true });
     const refVid = join(dir, "ref.mp4");
@@ -139,7 +84,7 @@ describe("low-RAM review scripts", () => {
       .toFile(stillPath);
 
     const outSheet = join(dir, "renders/vs.jpg");
-    const run = spawnSync("python", [join(REVIEW_DIR, "sheet.py"), stillPath, "--ref", refVid, "--out", outSheet], {
+    const run = spawnSync(MC, ["sheet", stillPath, "--ref", refVid, "--out", outSheet], {
       cwd: dir,
       encoding: "utf8",
       timeout: 20_000,

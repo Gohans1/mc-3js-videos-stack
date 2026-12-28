@@ -1,0 +1,32 @@
+/// Heavy work gives way to the person at the computer.
+namespace proc
+
+const NORMAL: u32 = 0x20
+const BELOW_NORMAL: u32 = 0x4000
+const IDLE: u32 = 0x40
+
+/// Lowers this program below normal priority, and with it every program it starts from now on.
+/// One that already runs that low stays there. Answers the priority to give back to `set_priority`.
+pub fn step_back() -> u32 needs { Kernel } {
+    let before = Kernel.priority(Kernel.this_process())
+    if before != IDLE && before != BELOW_NORMAL { set_priority(BELOW_NORMAL) }
+    before
+}
+
+pub fn set_priority(class: u32) needs { Kernel } { let _ = Kernel.set_priority(Kernel.this_process(), class) }
+
+test "what is started after stepping back runs below normal, and normal comes back" {
+    provide { std.sys.Host, Kernel } {
+        let before = step_back()
+        let cmd = inherit("powershell", ["-NoProfile", "-Command", "(Get-Process -Id $$PID).PriorityClass"])
+        cmd.stdout = .Capture
+        let low = std.sys.Process.run_status(cmd)?.stdout
+        set_priority(NORMAL)
+        // A job around this program, such as a queue that yields to a person, may hold it lower.
+        let allowed = Kernel.priority(Kernel.this_process())
+        let normal = std.sys.Process.run_status(cmd)?.stdout
+        set_priority(before)
+        assert low.trim() == (if before == IDLE { "Idle" } else { "BelowNormal" })
+        assert normal.trim() == (if allowed == IDLE { "Idle" } else if allowed == BELOW_NORMAL { "BelowNormal" } else { "Normal" })
+    }
+}

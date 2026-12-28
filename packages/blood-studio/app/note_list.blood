@@ -1,0 +1,312 @@
+/// The notes of a film: over them the tabs and the filter, below the cards in view.
+namespace app
+
+const NOTES_BAR_H: f32 = 46.0
+
+priv fn tabs_of(s: app.Model) -> Vec<app.Choice> {
+    let r: view room.Room = s.room
+    let out: Vec<app.Choice> = []
+    let tabs: Vec<(room.Tab, str)> = [(.All, "All"), (.Check, "To check"), (.Asking, "AI asks"), (.Fixing, "Fixing"), (.Open, "To fix"), (.Done, "Done")]
+    for tab in tabs {
+        let count: u64 = 0
+        if tab.0.state() is .Some(state) { count = r.count(state) } else { count = r.book.notes.len() }
+        let on = r.list.tab == tab.0
+        // Nobody chooses what is empty.
+        if count == 0 && !on && tab.0 != .All { continue }
+        out.push(Choice { label: "${tab.1} $count", on, act: .List { list: room.List { tab: tab.0, filter: r.list.filter.clone(), order: r.list.order } } })
+    }
+    out
+}
+
+/// What stands over the cards takes this much.
+pub fn notes_head_h(s: app.Model, width: f32) -> f32 { NOTES_BAR_H + choices_h(s, tabs_of(s), width - LIST_PAD * 2.0) + 10.0 }
+
+/// How saving goes.
+priv fn sent_words(s: app.Model) -> (str, bool) {
+    match s.room.post.state() { .Nothing => ("", false), .Saving => ("Saving…", false), .Again => ("Not sent. Trying again…", true) }
+}
+
+priv fn notes_head(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, width: f32) {
+    let size: f32 = if s.room.phone { 40.0 } else { 32.0 }
+    let filters = s.room.list.filter.count()
+    v.row("notes bar", ui.Box { h: .Fixed(NOTES_BAR_H), align: .Center, gap: 4.0, pad: insets(LIST_PAD + 4.0, 0.0, LIST_PAD, 0.0) }, |mut v| {
+        v.text_box("title", "Notes", .Fixed(s.fonts.width("Notes", app.NAME) + 4.0), .Fixed(20.0), look.name)
+        let (says, bad) = sent_words(s)
+        v.text_box("sent", says, .Fill, .Fixed(16.0), if bad { look.warning } else { look.small })
+        let label = if filters > 0 { "Filter ($filters)" } else { "Filter" }
+        word_button(mut v, "filter", .Filter, label, s.fonts.width(label, app.BODY) + 38.0, size, if filters > 0 || s.room.open.contains("filter") { look.row_on } else { look.quiet }, look.body, own.ink, .Film(.Toggle { part: "filter" }))
+        sign_button(mut v, "order", .Sort, "Order of the notes", size, if s.room.list.order != .Usual { look.row_on } else { look.quiet }, own.ink, .Film(.Look { look: .Menu { name: "order" } }))
+    })
+    v.row("tabs place", ui.Box { pad: insets(LIST_PAD, 0.0, LIST_PAD, 10.0) }, |mut v| { choices(s, mut v, look, "tabs", tabs_of(s), width - LIST_PAD * 2.0) })
+}
+
+priv fn style_of(look: app.Palette, own: app.RoomLook, words: app.Words) -> ui.StyleId {
+    match words { .Body => look.body, .Soft => look.soft, .Small => look.small, .Struck => own.struck, .Bad => look.warning, .Strong => look.strong }
+}
+
+/// A place for words: the host's own field while it has the keyboard there, else what is written in it.
+pub fn words_field(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, place: str, hint: str, text: str, w: f32, h: f32, act: room.Act) {
+    let covered = s.room.look is .Pictures { .. }
+    v.stack("field", ui.Box { w: .Fixed(w), h: .Fixed(h), style: if s.room.can_write { look.box } else { look.locked } }, |mut v| {
+        if s.room.focus == place && !covered {
+            if s.native {
+                v.col("cut", ui.Box { w: .Fill, h: .Fill, pad: insets(10.0, 8.0, 10.0, 4.0) }, |mut v| { v.rect("hole", ui.Box { w: .Fill, h: .Fill, style: own.hole }) })
+                if text.is_empty() { v.col("hint", ui.Box { pad: insets(12.0, 8.0, 10.0, 0.0) }, |mut v| { v.text_box("text", hint, .Fill, .Fixed(18.0), look.small_soft) }) }
+            }
+            v.surface_styled("words", app.FIELD_SLOT, .Fill, .Fill, own.clear)
+            return
+        }
+        v.on_click(.Film(act.clone()))
+        v.describe(0u8, hint)
+        let words = if text.is_empty() { hint } else { text }
+        v.col("said", ui.Box { pad: insets(10.0, 8.0, 10.0, 0.0) }, |mut v| {
+            text_lines(mut v, "lines", s.fonts.wrapped(words, w - 20.0, app.BODY, ((h - 12.0) / 19.0).to_u64()), if text.is_empty() { look.small_soft } else { look.body })
+        })
+    })
+}
+
+priv fn step_view(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, id: str, step: app.Step, w: f32) {
+    match step.piece {
+        .Group { part, title, side, shut } => {
+            v.row("group", ui.Box { h: .Fill, align: .End, gap: 6.0, pad: insets(4.0, 0.0, 4.0, 7.0), style: if shut.is_some() { own.clear } else { look.ink } }, |mut v| {
+                if shut is .Some(is_shut) {
+                    v.on_click(.Film(.Toggle { part: part.clone() }))
+                    v.describe(0u8, "${if is_shut { "Show" } else { "Hide" }} $title")
+                    sign_view(mut v, "fold", if is_shut { .Right } else { .Down }, 14.0, own.soft)
+                }
+                v.text_box("title", title, .Fill, .Fixed(16.0), look.label)
+                if !side.is_empty() { v.text_box("side", side, .Fixed(s.fonts.width(side, app.SMALL)), .Fixed(16.0), look.small) }
+            })
+        }
+        .Head { number, tone, state, claimed, t, clock } => {
+            v.row("head", ui.Box { h: .Fill, align: .Center, gap: 8.0 }, |mut v| {
+                if !number.is_empty() { v.text_box("number", number, .Fixed(s.fonts.width(number, app.STRONG)), .Fixed(18.0), look.strong) }
+                let (ground, words) = chip_of(s, mut v, tone)
+                let label_w = s.fonts.width(state, app.LABEL) + 14.0
+                v.col("state", ui.Box { w: .Fixed(label_w), h: .Fixed(20.0), justify: .Center, style: ground }, |mut v| { v.text_box("label", state, .Fill, .Fixed(16.0), words) })
+                if claimed && s.room.book.find(id) is .Some(i) {
+                    let long = notes.lasting(s.room.worked(s.room.book.notes[i]))
+                    v.text_box("since", long, .Fixed(s.fonts.width(long, app.SMALL) + 4.0), .Fixed(16.0), look.small)
+                }
+                v.spacer("middle", .Fill, .Fill)
+                let clock_w = s.fonts.width(clock, app.BODY) + 14.0
+                v.col("time", ui.Box { w: .Fixed(clock_w), h: .Fill, justify: .Center, style: look.quiet }, |mut v| {
+                    v.on_click(.Film(.Visit { id: id.clone(), t }))
+                    v.describe(0u8, "Go to $clock")
+                    v.text_box("clock", clock, .Fill, .Fixed(18.0), own.center)
+                })
+            })
+        }
+        .Lines { lines, words, act } => {
+            v.stack("words", ui.Box { h: .Fill, style: own.clear }, |mut v| {
+                if act is .Some(does) && !id.is_empty() {
+                    v.on_click(.Film(does.clone()))
+                    v.describe(0u8, std.text.join(lines, " "))
+                }
+                text_lines(mut v, "lines", lines, if act is .Some(.Toggle { .. }) { own.link_small } else { style_of(look, own, words) })
+            })
+        }
+        .Covers { list, w: each } => {
+            v.row("covers", ui.Box { h: .Fill, gap: 8.0 }, |mut v| {
+                for one in list {
+                    v.stack(one.0, ui.Box { w: .Fixed(each), h: .Fill }, |mut v| {
+                        v.on_click(.Film(.Look { look: .Pictures { id: id.clone(), at: one.2 } }))
+                        v.describe(0u8, "${one.0}: show it large")
+                        v.col("over its name", ui.Box { h: .Fill, gap: 3.0 }, |mut v| {
+                            v.stack("picture", ui.Box { h: .Fill }, |mut v| { note_picture(s, mut v, look, one.1, true) })
+                            v.text_box("name", one.0, .Fill, .Fixed(15.0), look.small)
+                        })
+                    })
+                }
+            })
+        }
+        .Choices { list, w: wide } => choices(s, mut v, look, "choices", list, wide)
+        .Buttons { list, main, w: wide } => {
+            let h = button_h(s)
+            let widths = [button_w(s, c.label) for c in list]
+            let lines = flow(widths, wide, 6.0)
+            v.col("buttons", ui.Box { gap: 6.0 }, |mut v| {
+                for k in 0..lines.len() {
+                    v.row_ix(k, ui.Box { h: .Fixed(h), gap: 6.0 }, |mut v| {
+                        for i in lines[k] { v.button_box(list[i].label, list[i].label, .Fixed(widths[i]), .Fill, if i < main { look.accent } else { look.button }, .Film(list[i].act.clone())) }
+                    })
+                }
+            })
+        }
+        .Field { place, hint, act } => words_field(s, mut v, look, own, place, hint, s.room.words.lookup(place) ?? "", w, step.h, act)
+        .Rates { rating, acts } => rates(mut v, look, own, "rates", rating, acts, w, step.h)
+    }
+}
+
+/// Ten numbers beside each other.
+priv fn rates(mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, key: str, rating: u64, acts: Vec<room.Act>, w: f32, h: f32) {
+    let each = std.num.min((w - 9.0 * 3.0) / 10.0, 40.0)
+    v.row(key, ui.Box { h: .Fixed(h), gap: 3.0 }, |mut v| {
+        for i in 0..acts.len() {
+            let on = rating == i + 1
+            v.col_ix(i, ui.Box { w: .Fixed(each), h: .Fill, justify: .Center, style: if on { look.accent } else { look.button } }, |mut v| {
+                v.on_click(.Film(acts[i].clone()))
+                v.describe(ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 }, "${i + 1} of 10")
+                v.text_box("n", "${i + 1}", .Fill, .Fixed(18.0), if on { own.rated } else { own.center })
+            })
+        }
+    })
+}
+
+/// The picture of a slot, for hosts that lay one over its place and for the one that draws it with the rest.
+pub fn shot(s: app.Model, mut v: ui.View<app.Msg>, style: ui.StyleId, slot: u32, h: ui.Sizing) {
+    v.surface_styled("picture", slot, .Fill, h, style)
+    let .Some(shot) = s.shots.lookup(slot) else { return }
+    v.col("shot", ui.Box { w: .Fill, h, align: .Center, justify: .Center }, |mut v| { v.image("image", ui.Size { w: shot.w, h: shot.h }, shot.image) })
+}
+
+/// A picture of a note where it is known already; the host draws it over its place.
+pub fn note_picture(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, address: str, small: bool) {
+    let slot = s.room.slot(if small { room.small(address) } else { address.clone() })
+    v.rect("back", ui.Box { w: .Fill, h: .Fill, style: look.picture })
+    if slot is .Some(at) { app.shot(s, mut v, look.picture, at, .Fill) }
+}
+
+/// The steps of a card, from its upper edge.
+pub fn card_steps(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, row: app.NoteRow, w: f32) {
+    v.col("steps", ui.Box { gap: STEP_GAP, pad: ui.Insets.all(CARD_IN) }, |mut v| {
+        for i in 0..row.steps.len() { v.row_ix(i, ui.Box { h: .Fixed(row.steps[i].h) }, |mut v| { step_view(s, mut v, look, own, row.id, row.steps[i], w) }) }
+    })
+}
+
+pub fn note_list(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, own: app.RoomLook, frame: app.FilmFrame) {
+    let width = frame.notes.w
+    v.col("notes", ui.Box { w: .Fixed(width), h: .Fixed(frame.notes.h), style: look.screen }, |mut v| {
+        notes_head(s, mut v, look, own, width)
+        v.rect("line", ui.Box { h: .Fixed(1.0), style: look.line })
+        if s.room.open.contains("filter") { filter_panel(s, mut v, look, width); return }
+        let view_h = frame.notes.h - notes_head_h(s, width)
+        if !s.room.book.loaded {
+            v.col("reading", ui.Box { h: .Fill, pad: ui.Insets.all(20.0) }, |mut v| { v.text_box("text", if s.room.missing.is_empty() { "Reading the notes…" } else { s.room.missing.clone() }, .Fill, .Fixed(18.0), look.soft) })
+            return
+        }
+        let (first, end, top) = s.films.window(view_h)
+        let at = ui.ListAt { first, end, anchor: first, top, sticky: .None, count: s.films.rows.len() }
+        v.stack("list place", ui.Box { h: .Fill, style: own.clip }, |mut v| {
+            v.list("cards", ui.Box.fill(), at, |mut v| {
+                for i in first..end {
+                    let row: view app.NoteRow = s.films.rows[i]
+                    v.col_ix(i, ui.Box { h: .Fixed(row.h), pad: insets(LIST_PAD, 0.0, LIST_PAD, 0.0) }, |mut v| {
+                        if row.id.is_empty() {
+                            for k in 0..row.steps.len() { v.row_ix(k, ui.Box { h: .Fixed(row.steps[k].h) }, |mut v| { step_view(s, mut v, look, own, "", row.steps[k], width - LIST_PAD * 2.0) }) }
+                            return
+                        }
+                        v.col(row.id, ui.Box { h: .Fixed(row.h - CARD_GAP), style: if s.films.near == row.id { own.card_near } else { own.card } }, |mut v| {
+                            card_steps(s, mut v, look, own, row, width - (LIST_PAD + CARD_IN) * 2.0)
+                        })
+                    })
+                }
+            })
+            v.on_input(|move ev| match ev.kind { .Wheel { dy, .. } => .Send(.ScrollNotes(dy)), _ => .Pass })
+            let all = s.films.height() + 24.0
+            if all > view_h {
+                let grip = std.num.max(view_h * view_h / all, 32.0)
+                v.row("bar place", ui.Box { w: .Fill, h: .Fill, justify: .End }, |mut v| {
+                    v.col("bar", ui.Box { w: .Fixed(LIST_PAD), h: .Fill, pad: ui.Insets.xy(2.0, 0.0) }, |mut v| {
+                        v.describe(0u8, "Scroll the notes")
+                        v.spacer("above", .Fill, .Fixed((view_h - grip) * s.films.scroll / (all - view_h)))
+                        v.rect("grip", ui.Box { w: .Fill, h: .Fixed(grip), style: look.grip })
+                    })
+                    v.on_drag(|ev| .Some(.ScrollNotesTo((ev.y - ev.rect.y) / std.num.max(ev.rect.h, 1.0) * (all - view_h))))
+                })
+            }
+        })
+    })
+}
+
+priv fn filter_choice(s: app.Model, label: str, on: bool, change: |mut notes.Filter|) -> app.Choice {
+    let list = s.room.list.clone()
+    let filter = list.filter.clone()
+    change(mut filter)
+    list.filter = move filter
+    Choice { label: label.clone(), on, act: .List { list } }
+}
+
+/// The scores there are among the notes, and no others.
+priv fn scores_of(s: app.Model, of: |notes.Note| -> Option<u64>) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for n in s.room.book.notes { if of(n) is .Some(x) { if !out.contains(x) { out.push(x) } } }
+    out.sort()
+    out
+}
+
+priv fn filter_part(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, title: str, list: Vec<app.Choice>) {
+    if list.is_empty() { return }
+    v.col(title, ui.Box { h: .Fixed(choices_h(s, list, w) + 34.0), gap: 6.0, pad: insets(0.0, 6.0, 0.0, 6.0) }, |mut v| {
+        v.row("title", ui.Box { h: .Fixed(16.0) }, |mut v| { v.text_box("text", title, .Fill, .Fixed(16.0), look.label) })
+        choices(s, mut v, look, "list", list, w)
+    })
+}
+
+@derive(Copy)
+priv enum Score { First, Own, Review }
+
+priv fn score_part(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, title: str, held: Option<u64>, all: Vec<u64>, which: Score) {
+    filter_part(s, mut v, look, w, title, [filter_choice(s, "$x", held == .Some(x), |mut f| {
+        let next: Option<u64> = if held == .Some(x) { .None } else { .Some(x) }
+        match which { .First => f.rating = next, .Own => f.self_score = next, .Review => f.review_score = next }
+    }) for x in all])
+}
+
+priv fn time_fields(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, first: (str, str), second: (str, str)) {
+    let each = (w - 6.0) / 2.0
+    v.row(first.0, ui.Box { h: .Fixed(app.INPUT_H), gap: 6.0 }, |mut v| {
+        app.input(s, mut v, look, look.box, first.0, .Fixed(each), "", first.1, s.films.typed.lookup(first.0) ?? "", each, .None, |move text| .TypeFilter { name: first.0.clone(), text })
+        app.input(s, mut v, look, look.box, second.0, .Fixed(each), "", second.1, s.films.typed.lookup(second.0) ?? "", each, .None, |move text| .TypeFilter { name: second.0.clone(), text })
+    })
+}
+
+/// In place of the cards: everything the list can be narrowed by.
+priv fn filter_panel(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width: f32) {
+    let w = width - LIST_PAD * 2.0 - 8.0
+    let f: view notes.Filter = s.room.list.filter
+    v.scroll("filter panel", ui.Box { h: .Fill, pad: insets(LIST_PAD + 4.0, 8.0, LIST_PAD + 4.0, 16.0) }, |mut v| {
+        v.row("ends", ui.Box { h: .Fixed(38.0), gap: 6.0 }, |mut v| {
+            v.button_box("show", "Show the notes", .Fixed(button_w(s, "Show the notes")), .Fixed(30.0), look.accent, .Film(.Toggle { part: "filter" }))
+            if f.count() > 0 { v.button_box("reset", "Reset", .Fixed(button_w(s, "Reset")), .Fixed(30.0), look.button, .ResetFilter) }
+        })
+        filter_part(s, mut v, look, w, "Purpose", [
+            filter_choice(s, "Fix the film", f.purpose == "feedback", |mut f| { f.purpose = if f.purpose == "feedback" { "" } else { "feedback" } }),
+            filter_choice(s, "Reference focus", f.purpose == "reference", |mut f| { f.purpose = if f.purpose == "reference" { "" } else { "reference" } })
+        ])
+        let topics: Vec<app.Choice> = []
+        let known: Vec<(str, str)> = [(t.key.clone(), t.label.clone()) for t in notes.topics()]
+        known.push(("normal", "No topic"))
+        for pair in known {
+            let there = if pair.0 == "normal" { true } else { s.room.book.notes.any { n => n.feedback.topics.contains(pair.0) } }
+            if there || f.topics.contains(pair.0) {
+                topics.push(filter_choice(s, pair.1, f.topics.contains(pair.0), |mut f| { if f.topics.contains(pair.0) { f.topics.retain { held => held != pair.0 } } else { f.topics.push(pair.0.clone()) } }))
+            }
+        }
+        filter_part(s, mut v, look, w, "Topics", topics)
+        score_part(s, mut v, look, w, "Your first score", f.rating, scores_of(s, { n => if n.feedback.rating > 0 { .Some(n.feedback.rating) } else { .None } }), .First)
+        score_part(s, mut v, look, w, "AI’s own score", f.self_score, scores_of(s, { n => n.self_score() }), .Own)
+        score_part(s, mut v, look, w, "Your score of the fix", f.review_score, scores_of(s, { n => n.review_score() }), .Review)
+        let templates: Vec<app.Choice> = []
+        for pair in notes.reference_templates() {
+            if s.room.book.notes.any({ n => n.feedback.template == pair.0 }) || f.template == pair.0 {
+                templates.push(filter_choice(s, pair.1, f.template == pair.0, |mut f| { f.template = if f.template == pair.0 { "" } else { pair.0.clone() } }))
+            }
+        }
+        filter_part(s, mut v, look, w, "What to take from the reference", templates)
+        filter_part(s, mut v, look, w, "Against the reference", [filter_choice(s, pair.1, f.direction == pair.0, |mut f| { f.direction = if f.direction == pair.0 { "" } else { pair.0.clone() } }) for pair in notes.directions()])
+        filter_part(s, mut v, look, w, "Voice cue", [
+            filter_choice(s, "Has one", f.key_action == .Some(true), |mut f| { f.key_action = if f.key_action == .Some(true) { .None } else { .Some(true) } }),
+            filter_choice(s, "Has none", f.key_action == .Some(false), |mut f| { f.key_action = if f.key_action == .Some(false) { .None } else { .Some(false) } })
+        ])
+        let videos: Vec<str> = []
+        for n in s.room.book.notes { let path = n.video(); if !videos.contains(path) { videos.push(path) } }
+        filter_part(s, mut v, look, w, "Video", [filter_choice(s, if path.is_empty() { "Live (no recorded source)" } else { js.path.name(path) }, f.video == .Some(path.clone()), |mut f| { f.video = if f.video == .Some(path.clone()) { .None } else { .Some(path.clone()) } }) for path in videos])
+        v.col("times", ui.Box { gap: 6.0, pad: insets(0.0, 6.0, 0.0, 6.0) }, |mut v| {
+            v.row("title", ui.Box { h: .Fixed(16.0) }, |mut v| { v.text_box("text", "Time in the film and day written", .Fill, .Fixed(16.0), look.label) })
+            time_fields(s, mut v, look, w, ("from", "From 0:00"), ("to", "To 0:00"))
+            time_fields(s, mut v, look, w, ("near", "Near 0:00"), ("within", "Within 2 s"))
+            time_fields(s, mut v, look, w, ("since", "Since 2026-12-01"), ("until", "Until 2026-12-31"))
+        })
+    })
+}

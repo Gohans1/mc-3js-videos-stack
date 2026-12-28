@@ -1,0 +1,90 @@
+/// The built program, as a person runs it.
+namespace shader
+
+priv fn run_shader(args: Vec<str>, cwd: str) -> (u8, str, str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let words: Vec<str> = ["shader"]
+    words.append_cloned(args)
+    let done = std.sys.Process.run_status(std.sys.Command {
+        program: js.path.join(repo.root() ?? "", "dist/bin/mc.exe")
+        args: words
+        cwd: cwd.clone()
+        stdout: .Capture
+        stderr: .Capture
+        timeout_ns: 0
+    })?
+    let code: u8 = match done.status { .Code(c) => c, _ => 1 }
+    (code, done.stdout.clone(), done.stderr.clone())
+}
+
+test "modules, search and examples find functions, templates and scenes" {
+    provide { std.sys.Host } {
+        let root = repo.root() ?? ""
+        let (code, out, _) = run_shader(["modules"], root)?
+        assert code == 0
+        assert out.contains("25 modules, ")
+        let (_, found, _) = run_shader(["search", "water", "fresnel"], root)?
+        assert found.contains("water: fresnelDielectric(")
+        let (_, used, _) = run_shader(["examples", "waterWaveD"], root)?
+        assert used.contains("wgsl/water.wgsl: waterWaveD(")
+        assert used.contains("templates/coastal-water.wgsl:")
+        let (index_code, _, _) = run_shader(["index", "--check"], root)?
+        assert index_code == 0
+    }
+}
+
+test "snippet brings what a function uses, as WGSL and as TSL nodes" {
+    provide { std.sys.Host } {
+        let root = repo.root() ?? ""
+        let (code, out, err) = run_shader(["snippet", "waterWaveD", "fresnelDielectric"], root)?
+        assert code == 0 && err == ""
+        assert out.contains("const TAU") && out.contains("fn waterDispersion(") && out.contains("fn waterWaveD(")
+        let (_, nodes, _) = run_shader(["snippet", "fresnelDielectric", "--tsl"], root)?
+        assert nodes.contains("export const fresnelDielectric = wgslFn(")
+        let (_, display, why) = run_shader(["snippet", "tonemapAgX"], root)?
+        assert why.contains("film-stage/post") && display.contains("fn tonemapAgX(")
+        let (bad, _, said) = run_shader(["snippet", "noSuchFunction"], root)?
+        assert bad == 1 && said.contains("noSuchFunction")
+    }
+}
+
+test "a GLSL shader is ported and bundled from a film folder" {
+    provide { std.sys.Host } {
+        let film = js.path.join(repo.root() ?? "", "templates/real-film")
+        let dir = std.r#test.TempDir.with_prefix("shader-port-")?
+        defer dir.close_quiet()
+        let glsl = js.path.join(dir.path(), "pass.glsl")
+        let wgsl = js.path.join(dir.path(), "pass.wgsl")
+        let whole = js.path.join(dir.path(), "whole.wgsl")
+        std.sys.write_text(glsl, "void mainImage(out vec4 fragColor, in vec2 fragCoord) {\n  vec2 h = floor(fragCoord);\n  fragColor = vec4(h, 0.0, 1.0);\n}\n")?
+        let (refused, _, why) = run_shader(["port", glsl.clone()], film)?
+        assert refused == 1 && why.contains("no licence notice")
+        let (code, _, _) = run_shader(["port", glsl, "--licence", "test, none, MIT", "-o", wgsl.clone()], film)?
+        assert code == 0
+        assert std.sys.Fs.read_text(wgsl)?.contains("fn mainImage(fragCoord: vec2f) -> vec4f")
+        std.sys.write_text(wgsl, "fn mainImage(fragCoord: vec2f) -> vec4f { return vec4f(hash22(fragCoord), 0.0, 1.0); }\n")?
+        let (bundled, _, _) = run_shader(["bundle", wgsl.clone(), "-o", whole.clone()], film)?
+        assert bundled == 0
+        let text = std.sys.Fs.read_text(whole)?
+        assert text.contains("fn hash22(") && text.contains("fn pcg3d(")
+    }
+}
+
+test "the marsh, the distance field and the leaf agree with their own checks" {
+    provide { std.sys.Host } {
+        let root = repo.root() ?? ""
+        let (_, solved, _) = run_shader(["salt-marsh"], root)?
+        assert solved.contains("Seed 40 solved")
+        let (_, failed, _) = run_shader(["salt-marsh", "--seed", "664"], root)?
+        assert failed.contains("Seed 664 fails")
+        let dir = std.r#test.TempDir.with_prefix("shader-sdf-")?
+        defer dir.close_quiet()
+        let (_, _, signs) = run_shader(["sdf", "torus", "--cells", "16", "-o", js.path.join(dir.path(), "t.f32")], root)?
+        assert signs.contains(", 0 of ")
+        let (leaf_code, leaf, _) = run_shader(["bake-leaf", "--nu", "16", "--nv", "16", "--train-lights", "40", "--test-lights", "10", "--ref-samples", "24", "--hi-samples", "48"], root)?
+        assert leaf_code == 0
+        assert leaf.contains("\"achrom6_heldout_rmse\": 0.038972")
+        let (refused, _, why) = run_shader(["bake-leaf", "--nu", "12"], root)?
+        assert refused == 2
+        assert why.contains("--nu needs a multiple of 8: 12")
+    }
+}

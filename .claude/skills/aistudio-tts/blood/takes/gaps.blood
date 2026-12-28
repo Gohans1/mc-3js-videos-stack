@@ -1,0 +1,95 @@
+/// Long breaths between words made shorter, without touching the words.
+namespace takes
+
+@derive(Copy)
+pub struct Timing {
+    trim_over: f64 = 260.0
+    target: f64 = 185.0
+    lead: f64 = 40.0
+    tail: f64 = 95.0
+    fade: f64 = 20.0
+}
+
+pub fn Timing.check(t: Timing) fails { Fault } {
+    for (name, value) in [("--trim-over-ms", t.trim_over), ("--target-gap-ms", t.target), ("--tail-ms", t.tail)] {
+        if !(value >= 0.0 && value < std.f64.INFINITY) { fail Fault { why: "$name must be a finite number >= 0 (got ${py.number(value)})" } }
+    }
+    if t.target > t.trim_over { fail Fault { why: "--target-gap-ms (${py.number(t.target)}) must be <= --trim-over-ms (${py.number(t.trim_over)})" } }
+}
+
+pub struct Tightened { take: Take, trimmed: u64 }
+
+/// Words that touch: where they start and end with the room around them, and without it.
+@derive(Copy)
+priv struct Island { from: u64, to: u64, first: u64, last: u64 }
+
+/// Where somebody speaks: louder than 27 dB under the loud parts, and than -45 dB.
+priv fn spoken(t: Take) -> Vec<(u64, u64)> {
+    let (hop, win) = (t.count(10.0), t.count(25.0))
+    let level: Vec<f64> = [20.0 * std.f64.log10((samples.mean_square(t.data[i * hop..i * hop + win]) + 1e-12).sqrt().to_f64()) for i in 0..(t.data.len() - win) / hop + 1]
+    let bar = std.num.max(percentile(in_order(level), 90.0) - 27.0, -45.0)
+    let out: Vec<(u64, u64)> = []
+    let start: Option<u64> = .None
+    for i in 0..level.len() {
+        if level[i] > bar { if start.is_none() { start = .Some(i) } }
+        else if start is .Some(s) {
+            out.push((s * hop, std.num.min(t.data.len(), i * hop + win)))
+            start = .None
+        }
+    }
+    if start is .Some(s) { out.push((s * hop, t.data.len())) }
+    out
+}
+
+priv fn islands(t: Take, how: Timing) -> Vec<Island> {
+    let (lead, tail) = (t.count(how.lead), t.count(how.tail))
+    let out: Vec<Island> = []
+    for (first, last) in spoken(t) {
+        let (from, to) = (first.saturating_sub(lead), std.num.min(t.data.len(), last + tail))
+        let n = out.len()
+        if n > 0 && from <= out[n - 1].to {
+            out[n - 1].to = std.num.max(out[n - 1].to, to)
+            out[n - 1].last = std.num.max(out[n - 1].last, last)
+        } else {
+            out.push(Island { from, to, first, last })
+        }
+    }
+    out
+}
+
+/// Pauses over `trim_over` become `target` long, from the last sound to the next. The room before and after a word
+/// stays, for soft endings such as an s. No pause gets longer, and silence before the first word goes.
+pub fn tighten(t: Take, how: Timing) -> Tightened fails { Fault } {
+    how.check()?
+    if t.data.len() < t.count(25.0) || t.count(10.0) == 0 { return Tightened { take: t.clone(), trimmed: 0 } }
+    let found = islands(t, how)
+    if found.is_empty() { return Tightened { take: t.clone(), trimmed: 0 } }
+    let (fade, over, target, floor) = (t.count(how.fade), t.count(how.trim_over), t.count(how.target), t.count(35.0))
+    let out: Vec<f32> = t.data[found[0].from.saturating_sub(t.count(10.0))..found[0].to].to_vec()
+    taper(mut out, 0, std.num.min(t.count(8.0), out.len()), .StraightUp)
+    let piece = out.len()
+    let trimmed: u64 = 0
+    for i in 1..found.len() {
+        let (before, now) = (found[i - 1], found[i])
+        let gap = now.first - before.last
+        let room = (before.to - before.last) + (now.first - now.from)
+        let silence = std.num.max(floor, target.saturating_sub(room))
+        let from = out.len()
+        if gap > over && now.from > before.to && room + silence < gap {
+            trimmed += 1
+            taper(mut out, from - std.num.min(fade, std.num.min(before.to - before.last, piece)), from, .Down)
+            for _ in 0..silence { out.push(0.0) }
+            out.append_move(t.data[now.from..now.to].to_vec())
+            piece = now.to - now.from
+            taper(mut out, from + silence, from + silence + std.num.min(fade, std.num.min(now.first - now.from, piece)), .Up)
+        } else {
+            out.append_move(t.data[before.to..now.to].to_vec())
+            piece = now.to - before.to
+        }
+    }
+    let end = found[found.len() - 1].to
+    let rest = t.data[end..std.num.min(t.data.len(), end + t.count(140.0))]
+    out.append_move(rest.to_vec())
+    taper(mut out, out.len() - std.num.min(fade, rest.len()), out.len(), .StraightDown)
+    Tightened { take: Take { rate: t.rate, data: out }, trimmed }
+}

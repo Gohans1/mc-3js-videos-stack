@@ -1,5 +1,6 @@
 # [compiler] No hint for JavaScript names such as `.startsWith`, `.indexOf`, `v.length`, `Math.sin` and `JSON.stringify`
 
+- **Posted:** https://github.com/anomalyco/blood/issues/7804, 26 December 2026 22:53
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026

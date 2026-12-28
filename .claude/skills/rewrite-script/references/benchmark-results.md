@@ -29,9 +29,9 @@ All 5 benchmark runs were executed **strictly read-only** against existing monor
    - Direct ear inspection of `girl-joined-navy` and `food-eat-more` caught initial `/w/` glide clipping (`"One"` sounding like `"un"`) caused by a tight `35ms` pre-pad + `10ms` fade-in. Expanding adaptive pre-pad to `45–80ms` (`120ms` max at clip start) with a `6ms` cosine fade-in eliminated the clip completely on re-listening.
    - Dynamic `ffprobe` resolution scaling verified cleanly across both **`720x1352`** (`skydiver-unconscious`, `bomb-under-bed`) and **`1080x1920`** (`dreaming-test`, `girl-joined-navy`, `food-eat-more`) preview MP4s.
 6. **Honest Pass-1 Alignment Note (Why 1 Quick Slot-Fill Pass Matters):**
-   - Pass-1 rewrites drafted before the `3.6 syl/s` calibration left under-filled long slots (e.g., `food-eat-more b5` `11.85s` slot finishing `1.8s` early -> `2.41s` closing tail, `max_drift 1.88s`), which `audit_alignment.py --strict` accurately caught and reported. Always tune beats whose `fill_ratio` falls outside `0.82–1.05` at `3.6 syl/s` before final render.
+   - Pass-1 rewrites drafted before the `3.6 syl/s` calibration left under-filled long slots (e.g., `food-eat-more b5` `11.85s` slot finishing `1.8s` early -> `2.41s` closing tail, `max_drift 1.88s`), which `mc rewrite align --strict` accurately caught and reported. Always tune beats whose `fill_ratio` falls outside `0.82–1.05` at `3.6 syl/s` before final render.
 
 ## 3. Adversarial Text Evals (`2/2` Verified)
 
 - **`eval_red_fiction.json` (Original comedy skit cloned 1:1):** Correctly FAILED `--strict` with `GATE0_RED_CONTENT_RISK` warning + caught `exact_4gram` (`so he turns the`) and `content_3gram` (`nine gold coin`).
-- **`eval_rushed_200wpm.json` (Over-stuffed `235 WPM` / `95 syl` in `12s` source):** Successfully distilled to `175.0 WPM` (`41 syl`, `Jaccard=0.039`, `ROUGE-L=0.074`) and PASSED `audit_rewrite.py --strict` with exit code `0`.
+- **`eval_rushed_200wpm.json` (Over-stuffed `235 WPM` / `95 syl` in `12s` source):** Successfully distilled to `175.0 WPM` (`41 syl`, `Jaccard=0.039`, `ROUGE-L=0.074`) and PASSED `mc rewrite audit --strict` with exit code `0`.

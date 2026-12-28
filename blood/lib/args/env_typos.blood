@@ -1,0 +1,43 @@
+/// A setting one letter off the one a command reads would be ignored without a word.
+namespace args
+
+/// Whether one letter added, dropped or changed turns `a` into `b`.
+priv fn one_off(a: str, b: str) -> bool {
+    let (long, short) = if a.len() >= b.len() { (a.len(), b.len()) } else { (b.len(), a.len()) }
+    if long - short > 1 { return false }
+    let i: u64 = 0
+    while i < a.len() && i < b.len() && a.byte(i) == b.byte(i) { i += 1 }
+    let x: view str = if i < a.len() { a[i + 1..] } else { "" }
+    let y: view str = if i < b.len() { b[i + 1..] } else { "" }
+    x == y || a[i..] == y || b[i..] == x
+}
+
+priv fn is_setting(key: str) -> bool {
+    if key.len() < 2 || key.len() > 24 { return false }
+    for i in 0..key.len() {
+        let c = key.byte(i)
+        if c != '_' && (c < 'A' || c > 'Z') { return false }
+    }
+    true
+}
+
+pub struct Typos {
+    /// Lines for stderr, one per setting that looks mistyped.
+    warnings: str
+    /// A setting differs after its first letter, so it is ours and the command exits with 2.
+    stop: bool
+}
+
+pub fn env_typos(known: Vec<str>, keys: Vec<str>) -> Typos {
+    let out = Typos { warnings: "", stop: false }
+    for key in keys {
+        if !is_setting(key) || known.contains(key) { continue }
+        let .Some(at) = known.find_index({ k => one_off(key, k) }) else { continue }
+        let near = known[at].clone()
+        let ours = key.byte(0) == near.byte(0)
+        out.stop = out.stop || ours
+        let tail = if ours { "" } else { " Going on, in case it is the machine's own." }
+        out.warnings.push("$key is set in the environment, one letter off $near that this command reads: did you mean $near?$tail\n")
+    }
+    out
+}

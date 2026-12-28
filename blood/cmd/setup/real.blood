@@ -1,0 +1,108 @@
+/// `setup:real`: what realistic films need, one step after the other; a step that fails does not stop the next.
+namespace setup
+
+const LISTS: str = "scripts/real-asset/stock"
+
+priv struct Part { name: str, what: str, words: Vec<str>, hours: u64 = 1, on_shelf: bool = false }
+
+priv fn parts_of_real() -> Vec<Part> {
+    [
+        Part { name: "chrome", what: "Chrome for Testing chrome-headless-shell into vault/tools/chrome-headless-shell (about 270 MB)", words: ["setup:chrome"] }
+        Part { name: "optics", what: "MIT/CC0 gobos, IES profiles, spectral film LUTs, lens dirt, and GLSL studies index (about 32 MB)", words: ["setup:optics"] }
+        Part { name: "mpfb", what: "MPFB in Blender plus 35 MakeHuman packs (about 2 GB) for bun run real-cast recipe people", words: ["real-cast", "--setup"] }
+        Part { name: "files", what: "Unity VFX flipbooks and misc files (about 120 MB)", words: ["real-asset", "stock", "$LISTS/files.json"], on_shelf: true }
+        Part {
+            name: "shelf", what: "the Poly Haven, ambientCG and Sketchfab assets in shelf.json (~12-24 GB with Rocketbox/Fab; Sketchfab needs SKETCHFAB_API_TOKEN in .env.local)"
+            words: ["real-asset", "stock", "$LISTS/shelf.json"], hours: 4, on_shelf: true
+        }
+    ]
+}
+
+/// The lists that need a login, which nobody but the user can give.
+priv fn logged_in(root: str) -> str needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    for (kind, what) in [("fab", "the free Megascans in fab.json, onto the shelf (about 1.7 GB)"), ("mixamo", "the Mixamo clips in mixamo.json, into vault/motion/mixamo (about 1 GB)")] {
+        let count = items_of(read_json("$root/$LISTS/$kind.json")).len()
+        out.push("  ${js.text.pad_end(kind, 7)} $count items: $what\n          bun run real-asset stock $LISTS/$kind.json")
+    }
+    std.text.join(out, "\n")
+}
+
+priv fn real_help(v: vault.Vault) -> str needs { std.sys.Fs } {
+    let steps = std.text.join(["  ${js.text.pad_end(p.name, 7)} ${p.what}" for p in parts_of_real()], "\n")
+    """
+    Sets up everything realistic films need on a new machine, from the repo root.
+    Every step resumes: files already in place at the right size are kept, so rerun after a failure or a stop.
+      bun run setup:real                 all steps below, in order
+      bun run setup:real --only chrome,optics
+      bun run setup:real --only shelf
+
+    Steps:
+    $steps
+
+    Where things land: the shared shelf ${js.path.join(v.external, "real")} (vault.json "externalRoot" or MC_VAULT_EXTERNAL),
+    ${js.path.join(v.local, "motion/mixamo")}, ${js.path.join(v.local, "tools/chrome-headless-shell")} and ${js.path.join(v.local, "tools/mpfb")}. Rocketbox people download on first use (bun run real-cast rocketbox:<Name>).
+    Fastest move: copy the old machine's <externalRoot>/real, vault/motion/mixamo and vault/tools/mpfb folders over first (or restore bun run pack:vault --part real); this command then only fills the gaps.
+    Each step stops after its time limit (shelf 4 h, others 1 h); rerun to continue.
+
+    Not run here, because they go through a logged-in fab.com or mixamo.com account; the end of every run reminds you
+    of them, to run yourself when a film needs them (copying vault/motion/mixamo from the old machine skips Mixamo):
+    ${logged_in(v.root)}
+    They use the Chrome profile REAL_BROWSER_PROFILE (default ~/.agent-browser/profiles/assets): the first run opens
+    Chrome there, so log in once in that window and rerun.
+
+    --only <steps>  Comma-separated step names.
+    """
+}
+
+/// Makes the folder of big downloads; a drive that is not there is the user's to choose.
+priv fn need_external(folder: str) needs { std.sys.Fs } fails { args.Halt } {
+    if there(folder) { return }
+    let full = js.path.absolute(folder) ?? folder.clone()
+    if full.len() > 1 && full.byte(1) == ':' && !there("${full[..2]}\\") {
+        fail stop("External vault drive ${full[..2]}\\ for $folder does not exist. Set MC_VAULT_EXTERNAL=<existing-drive-path> in .env.local (e.g. MC_VAULT_EXTERNAL=C:/mc_vault) and rerun.")
+    }
+    std.sys.Fs.make_dir_all(folder) catch { std.sys.IoError { kind, .. } => fail stop("Cannot create external vault directory $folder (${kind.message()}). Set MC_VAULT_EXTERNAL=<writable-path> in .env.local and rerun.") }
+}
+
+/// The comma-separated names in `typed`, or all of them, and what stands there that is none.
+priv fn pick(typed: Option<str>, all: Vec<str>) -> (Vec<str>, Option<str>) {
+    let text = typed ?? return (all.clone(), .None)
+    let picked: Vec<str> = []
+    for p in text.split(",") { if !p.trim().is_empty() { picked.push(p.trim().clone()) } }
+    let unknown: Vec<str> = []
+    for p in picked { if !all.contains(p) { unknown.push(p.clone()) } }
+    if unknown.is_empty() && !picked.is_empty() { return (picked, .None) }
+    ([], .Some(if unknown.is_empty() { std.json.encode(text) } else { std.text.join(unknown, ", ") }))
+}
+
+priv fn real(v: vault.Vault, argv: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let given = args.read(args.Rules { help: real_help(v), options: ["--only STEPS"], words: .Some(0) }, argv)?
+    let parts = parts_of_real()
+    let names = [p.name.clone() for p in parts]
+    let (picked, wrong) = pick(given.value("--only"), names)
+    if wrong is .Some(bad) { fail stop("no step $bad: ${std.text.join(names, ", ")}", 2) }
+    if parts.any({ p => p.on_shelf && picked.contains(p.name) }) { need_external(v.external)? }
+    let failed: Vec<str> = []
+    for name in picked {
+        let at = parts.find_index({ p => p.name == name }) ?? continue
+        say("\n== $name: ${parts[at].what}")
+        if !command(v.root, parts[at].words, parts[at].hours * 60).is_ok() { failed.push(name.clone()) }
+    }
+    let login = "Through a logged-in account, when a film needs them:\n${logged_in(v.root)}"
+    if !failed.is_empty() {
+        say("\nNot finished: ${std.text.join(failed, ", ")}. Fix what each one says above (a token, a drive, Blender), then\nnext: bun run setup:real --only ${std.text.join(failed, ",")}\nCheck full machine readiness: bun run setup:check\n$login")
+        return 1
+    }
+    let done = if given.has("--only") { "Done: ${std.text.join(picked, ", ")}." } else { "Done." }
+    say("\n$done\nVerify machine readiness: bun run setup:check\n$login\nnext: bun run new-film <name>")
+    0
+}
+
+test "steps are picked by name, and a wrong or empty list says so" {
+    let all: Vec<str> = ["a", "b", "c"]
+    assert pick(.None, all) == (all.clone(), Option<str>.None)
+    assert pick(.Some(" c, a ,"), all) == (["c", "a"], Option<str>.None)
+    assert pick(.Some("a,x,y"), all).1 == Option.Some("x, y")
+    assert pick(.Some(", "), all).1 == Option.Some("\", \"")
+}

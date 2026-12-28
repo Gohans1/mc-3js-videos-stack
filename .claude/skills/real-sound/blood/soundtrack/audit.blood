@@ -1,0 +1,398 @@
+/// `mc soundtrack audit`: whether each recording of the manifests is allowed, read by somebody, credited and intact.
+namespace soundtrack
+
+const TOOL: str = "mc soundtrack audit"
+/// Sites that block scripted downloads.
+const NO_SCRIPTS: [str; 1] = ["pixabay.com"]
+const AGENT: str = "real-sound-licence-audit/1.0 (polite single-file check; contact: project owner)"
+
+/// What the program itself writes into a `file_check` and into a record: the rest is an agent's.
+const COMPUTED: [str; 12] = [
+    "path", "exists", "codec", "sample_rate", "channels", "kbps", "duration_s", "video", "decodes_clean", "max_volume_db", "bytes_match_download_url", "fetch_note"
+]
+const FETCHED: [str; 2] = ["bytes_match_download_url", "fetch_note"]
+const RECORD: [str; 23] = [
+    "id", "manifest", "need", "rank", "in_scope", "severity", "licence_in_manifest", "licence", "licence_status", "licence_seen", "licence_confirmed"
+    "attribution_required", "attribution_ok", "attribution_in_manifest", "file_ok", "file_check", "earlier_file_check", "problems", "warnings", "agent_notes"
+    "audit_tool", "problem", "fix"
+]
+
+/// A sentence that says somebody read the licence; the point of `4.0` does not end it.
+const READ_NOTE: str = r"(?i)(?:[^.]|\.(?=\d))*\blicen[cs]e(?:[^.]|\.(?=\d)){0,40}\b(read|verified|checked|seen|confirmed)\b(?:[^.]|\.(?=\d))*"
+
+pub enum Decode { Scope, All, Nothing }
+
+pub struct Wish {
+    root: str
+    manifests: str
+    /// The mix report: a recording is in scope when the film uses it.
+    report: Option<str> = .None
+    /// The audit whose agent fields are kept.
+    existing: str
+    fetch: bool = false
+    fetch_all: bool = false
+    decode: Decode = .Scope
+}
+
+/// One record of `audit.json`.
+pub struct Record {
+    id: std.json.Value
+    manifest: Option<str>
+    need: std.json.Value = .Null
+    rank: std.json.Value = .Null
+    in_scope: bool
+    severity: str = ""
+    licence_in_manifest: std.json.Value = .Null
+    licence: Licence
+    seen: std.json.Value = .Null
+    confirmed: bool = false
+    attribution_ok: bool = true
+    attribution: std.json.Value = .Null
+    file: std.json.Value
+    earlier: Option<std.json.Value> = .None
+    problems: Vec<str> = []
+    warnings: Vec<str> = []
+    notes: Vec<std.json.Value> = []
+    /// What an agent wrote beside the fields this program knows.
+    more: Vec<(str, std.json.Value)> = []
+    /// The id and the place of the record that has the same recording.
+    twin: Option<(std.json.Value, u64)> = .None
+    /// Where a scripted check finds the same bytes.
+    download: str = ""
+}
+
+pub struct Audit { records: Vec<Record>, notes: Vec<str>, is_used_known: bool }
+
+/// What an agent wrote into an earlier record: its reading of the licence, its notes, and file checks made by hand. What this
+/// program found is found again.
+priv struct Agent {
+    seen: std.json.Value = .Null
+    confirmed: bool = false
+    in_scope: Option<bool> = .None
+    earlier: std.json.Value = .Null
+    notes: Vec<std.json.Value> = []
+    more: Vec<(str, std.json.Value)> = []
+}
+
+priv fn members(v: std.json.Value) -> Vec<(str, std.json.Value)> {
+    let .Object { keys, values } = v else { return [] }
+    [(keys.get(i).clone(), values.get(i).clone()) for i in 0..keys.len()]
+}
+
+priv fn agent_of(old: std.json.Value) -> Agent {
+    let checked = js.json.get(old, "file_check")
+    let earlier = js.json.get(old, "earlier_file_check")
+    let is_ours = is_set(js.json.get(old, "audit_tool"))
+    let notes = js.json.list(js.json.get(old, "agent_notes"))
+    if !is_ours {
+        // A record written by hand: its warnings, its problem and its fix are the agent's notes.
+        notes = js.json.list(js.json.get(old, "warnings"))
+        for key in ["problem", "fix"] { if is_set(js.json.get(old, key)) { notes.push(js.json.get(old, key)) } }
+    }
+    for (key, value) in members(checked) {
+        let is_known = COMPUTED.any { name => name == key }
+        if FETCHED.any({ name => name == key }) || (!is_ours && !is_known) { earlier = js.json.set(earlier, key, value) }
+    }
+    let scope = js.json.get(old, "in_scope")
+    Agent {
+        seen: js.json.get(old, "licence_seen"), confirmed: is_set(js.json.get(old, "licence_confirmed"))
+        in_scope: if js.json.has(old, "in_scope") { .Some(is_set(scope)) } else { .None }
+        earlier, notes, more: [(key.clone(), value.clone()) for (key, value) in members(old) if key != "duplicate_of" && !RECORD.any({ name => name == key })]
+    }
+}
+
+/// Whether `id` names another recording than `sound` of the site that `mark` stands for.
+priv fn is_other(id: str, mark: str, sound: str) -> bool { re.of("^$mark-[0-9]").has(id) && id[3..] != sound }
+
+/// What disagrees between an entry's id, its page and its download, for the two sites whose addresses hold the id.
+pub fn url_checks(v: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    let (page, download, id) = (js.json.str(v, "page_url") ?? "", js.json.str(v, "download_url") ?? "", js.json.str(v, "id") ?? "")
+    if groups(r"freesound\.org/people/([^/]+)/sounds/(\d+)", page) is .Some(on_page) {
+        let (owner, sound) = (on_page[1].clone(), on_page[2].clone())
+        if is_other(id, "fs", sound) { out.push("entry id $id but the Freesound page is sound $sound") }
+        if groups(r"previews/(\d+)/(\d+)_(\d+)-(hq|lq)\.(ogg|mp3)", download) is .Some(d) {
+            if d[2] != sound { out.push("download_url is sound ${d[2]}, the page is sound $sound") }
+            let folder = "${(std.num.parse_u64(sound) ?? 0) / 1000}"
+            if d[1] != folder { out.push("preview folder ${d[1]} should be $folder") }
+            if d[4] == "lq" { out.push("low-quality Freesound preview (-lq): use the -hq preview") }
+        }
+        let author = js.json.str(v, "author") ?? ""
+        if !author.is_empty() && std.text.lower(author) != std.text.lower(owner) { out.push("author \"$author\" differs from the page owner \"$owner\"") }
+    }
+    if groups(r"assets\.mixkit\.co/active_storage/sfx/(\d+)/(\d+)\.(wav|mp3)", download) is .Some(d) {
+        if d[1] != d[2] { out.push("Mixkit download_url ids disagree") }
+        if is_other(id, "mk", d[1]) { out.push("entry id $id but the Mixkit download is item ${d[1]}") }
+    }
+    out
+}
+
+/// The groups of the first match, `""` for one that took no part.
+priv fn groups(pattern: str, text: str) -> Option<Vec<str>> {
+    let .Some(found) = re.of(pattern).groups(text) else { return .None }
+    .Some([if hit is .Some(span) { text[span.lo..span.hi].clone() } else { "" } for hit in found])
+}
+
+/// The first `count` characters.
+priv fn first(text: str, count: u64) -> str { js.text.take(text, count) }
+
+priv fn whole_in(v: std.json.Value, key: str) -> i64 {
+    match js.json.get(v, key) {
+        .Number(n) => (std.num.parse_f64(n.text) ?? 0.0).to_i64(),
+        .Str(text) => std.num.parse_i64(text) ?? 0,
+        _ => 0,
+    }
+}
+
+/// The first sound stream of `path`, its length, and a picture stream that is no cover. Nothing where ffprobe finds nothing.
+priv fn facts(path: str) -> Vec<(str, std.json.Value)> needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    let asked: Vec<str> = ["-show_entries", "stream=codec_type,codec_name,sample_rate,channels,bit_rate:stream_disposition=attached_pic:format=duration,bit_rate"]
+    let v = try { ffmpeg.probe(path, asked, 120)? } catch {
+        ffmpeg.NoFacts { .. } => .Null,
+        ffmpeg.Failed { program, args: words, how, said } => {
+            if !(how is .Exit { .. }) { fail ffmpeg.Failed { program, args: words, how, said } }
+            .Null
+        },
+    }
+    let streams = js.json.list(js.json.get(v, "streams"))
+    let sound: std.json.Value = .Null
+    let video: std.json.Value = .Null
+    for s in streams {
+        let kind = js.json.str(s, "codec_type") ?? ""
+        if kind == "audio" && sound is .Null { sound = s.clone() }
+        if kind == "video" && video is .Null && !is_set(js.json.get(js.json.get(s, "disposition"), "attached_pic")) { video = js.json.get(s, "codec_name") }
+    }
+    let format = js.json.get(v, "format")
+    let rates = [rate for rate in [whole_in(sound, "bit_rate"), whole_in(format, "bit_rate")] if rate > 0 && rate < 10000000]
+    let long = py.float(js.json.str(format, "duration") ?? "0") ?? 0.0
+    let out = [
+        ("codec", js.json.get(sound, "codec_name")), ("sample_rate", py.int(whole_in(sound, "sample_rate"))), ("channels", py.int(whole_in(sound, "channels")))
+        ("kbps", if rates.is_empty() { std.json.Value.Null } else { py.int(py.whole(rates[0].to_f64() / 1000.0)) }), ("duration_s", py.real(py.round(long, 3)))
+    ]
+    if !(video is .Null) { out.push(("video", video)) }
+    out
+}
+
+/// What one whole decode of the sound says.
+priv struct Decoded { is_clean: bool, fault: str = "None", loudest: Option<f64> = .None }
+
+priv fn decoded(path: str) -> Decoded needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    let words: Vec<str> = ["-hide_banner", "-nostdin", "-loglevel", "level+info", "-i", path.clone(), "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"]
+    let (ended_well, said) = try { let done = ffmpeg.run("ffmpeg", words, 600)?; (true, done.said) } catch {
+        ffmpeg.Failed { program, args: own, how, said } => {
+            if !(how is .Exit { .. }) { fail ffmpeg.Failed { program, args: own, how, said } }
+            (false, said)
+        },
+    }
+    let out = Decoded { is_clean: ended_well }
+    let volume = re.of(r"max_volume: (-?[\d.]+) dB")
+    for line in said.lines() {
+        if out.fault == "None" && (line.contains("[error]") || line.contains("[fatal]")) { out.fault = first(line, 200); out.is_clean = false }
+        if volume.group(line, 1) is .Some(db) { out.loudest = py.float(db) }
+    }
+    out
+}
+
+/// Whether the bytes at `url` are the local file's, or why nobody can say.
+priv fn same_bytes(url: str, path: str) -> (Option<bool>, str)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { std.sys.IoError }
+{
+    let site = host(url)
+    if NO_SCRIPTS.any({ own => site.ends_with(own) }) { return (.None, "$site blocks scripted downloads: compare by hand") }
+    let part = web.beside(path, ".fetched")?
+    defer files.remove_quiet(part)
+    let answer = try { web.Net.ask(web.Ask { url: url.clone(), headers: [("User-Agent", AGENT)], timeout_ms: 60000, to: .Some(part.clone()), most_bytes: .Some(200 * 1024 * 1024) })? } catch {
+        web.Down { why } => return (.None, "fetch failed: ${first(why, 160)}"),
+    }
+    if !answer.ok() { return (.None, "fetch failed: ${answer.status} ${answer.reason}") }
+    (.Some(std.sys.Fs.read(part)? == std.sys.Fs.read(path)?), "")
+}
+
+pub fn Record.judge(mut r: Record) {
+    let found = if !r.problems.is_empty() { "blocker" } else if !r.warnings.is_empty() { "warning" } else { "ok" }
+    r.severity = if r.in_scope || found == "ok" { found } else { "info" }
+}
+
+/// The licence part: may it be used, has somebody read it, is the credit there.
+priv fn check_licence(mut r: Record, e: Entry) {
+    let lic = e.licence
+    if lic.status != "allowed" { r.problems.push("licence ${lic.status}: ${lic.reason}") }
+    let seen = if r.seen is .Str(text) { text.clone() } else { "" }
+    if seen.is_empty() {
+        let note = re.of(READ_NOTE).group(js.json.text(e.v, "notes"))
+        r.problems.push("no licence record in audit.json${if note is .Some(said) {
+            " (the manifest notes say: \"${first(said.trim(), 90)}\"): copy that reading into \"licence_seen\" and set \"licence_confirmed\""
+        } else { ": read the licence on the item page and record \"licence_seen\"" }}")
+    } else {
+        let read = classify(seen).key
+        if read != "unknown" && read != "none" && read != lic.key { r.warnings.push("licence_seen reads as $read but the manifest says ${lic.key}") }
+        if !r.confirmed { r.problems.push("licence_seen recorded but licence_confirmed is not true") }
+    }
+    r.confirmed = r.confirmed && !seen.is_empty()
+    if !lic.attribution { return }
+    let credit = std.text.lower(js.json.str(e.v, "attribution") ?? "")
+    let author = js.json.str(e.v, "author") ?? ""
+    r.attribution_ok = !credit.is_empty() && !author.is_empty() && is_set(js.json.get(e.v, "page_url"))
+    if !r.attribution_ok { r.problems.push("CC BY needs \"attribution\" (a ready-to-paste credit line), \"author\" and \"page_url\""); return }
+    if !credit.contains(std.text.lower(author.split(" (")[0])) { r.warnings.push("the attribution line does not name the author") }
+    if !re.of(r"cc[ -]?by|attribution|creativecommons\.org").has(credit) { r.warnings.push("the attribution line does not name the licence (credits adds the licence link)") }
+}
+
+/// The file part: is it there, does it decode, is it what the manifest measured.
+priv fn check_file(mut r: Record, e: Entry, path: str, whole: bool) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed } {
+    if !files.is_file(path) { r.problems.push("file missing"); return }
+    let read = facts(path)?
+    for (key, value) in read { r.file = js.json.set(r.file, key, value) }
+    if js.json.str(r.file, "video") is .Some(codec) {
+        r.warnings.push("the file carries a $codec video stream: extract the audio to its own file and make sure the licence covers the audio")
+    }
+    if whole {
+        let d = decoded(path)?
+        r.file = js.json.set(r.file, "decodes_clean", py.truth(d.is_clean))
+        r.file = js.json.set(r.file, "max_volume_db", if d.loudest is .Some(db) { py.real(db) } else { .Null })
+        if !d.is_clean { r.problems.push("decode errors: ${d.fault}") }
+        let db = d.loudest ?? 0.0
+        if db <= -90.0 { r.problems.push("the recording is digital silence (max ${py.number(db)} dB)") }
+        else if db < -60.0 { r.warnings.push("the recording is near-silent (max ${py.number(db)} dB): the wrong file?") }
+    }
+    let long = js.json.number(r.file, "duration_s") ?? 0.0
+    let measured = js.json.get(e.v, "analysis")
+    let own = js.json.number(measured, "duration") ?? 0.0
+    if own != 0.0 && long != 0.0 && (own - long).abs() > 0.05 { r.warnings.push("duration ${py.number(long)} s differs from the manifest analysis (${said(measured, "duration")} s): file replaced?") }
+    let rate = whole_in(r.file, "sample_rate")
+    if rate > 0 && rate < 44100 { r.warnings.push("sample rate $rate Hz (dull above ${rate / 2000} kHz)") }
+    let kbps = whole_in(r.file, "kbps")
+    if js.json.str(r.file, "codec") == Option.Some("mp3") && kbps > 0 && kbps < 192 { r.warnings.push("MP3 at $kbps kbps: look for a lossless or higher-rate source") }
+}
+
+priv fn record(e: Entry, w: Wish, used: Option<Set<str>>, old: std.json.Value) -> Record
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed }
+{
+    let path = at(w.root, e.file)
+    let name = rel(e.file, w.root)
+    let a = agent_of(old)
+    let in_scope = if used is .Some(set) { set.contains(std.text.lower(name)) } else { a.in_scope ?? true }
+    let r = Record {
+        id: js.json.get(e.v, "id"), manifest: .Some(e.manifest.clone()), need: js.json.get(e.v, "need"), rank: js.json.get(e.v, "rank"), in_scope
+        licence_in_manifest: js.json.get(e.v, "license"), licence: e.licence.clone(), seen: a.seen.clone(), confirmed: a.confirmed
+        attribution: js.json.get(e.v, "attribution"), file: py.object([("path", py.string(name)), ("exists", py.truth(files.is_file(path)))])
+        earlier: if is_set(a.earlier) { .Some(a.earlier.clone()) } else { .None }, notes: a.notes.clone(), more: a.more.clone()
+        download: js.json.str(e.v, "download_url") ?? ""
+    }
+    for key in ["id", "file", "title", "author", "page_url", "license"] {
+        if is_set(js.json.get(e.v, key)) { continue }
+        if key == "license" { r.problems.push("missing \"$key\"") } else { r.warnings.push("missing \"$key\"") }
+    }
+    check_licence(mut r, e)
+    r.warnings.append_move(url_checks(e.v))
+    let whole = match w.decode { .All => true, .Scope => in_scope, .Nothing => false }
+    check_file(mut r, e, path, whole)?
+    r.judge()
+    r
+}
+
+/// The records of an earlier audit, by id and file, and by id alone for one that names no file.
+priv struct Earlier { root: str, by: Map<str, std.json.Value> }
+
+priv fn earlier(path: str, root: str) -> Earlier needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    let by: Map<str, std.json.Value> = Map.new()
+    if files.is_file(path) {
+        for r in js.json.list(document(path)?) {
+            let name = std.text.lower(rel(js.json.str(js.json.get(r, "file_check"), "path") ?? "", root))
+            let id = said(r, "id")
+            by.insert("$id\n$name", r.clone())
+            by.insert("$id\n", r.clone())
+        }
+    }
+    Earlier { root: root.clone(), by }
+}
+
+priv fn Earlier.of(old: Earlier, e: Entry) -> std.json.Value {
+    let id = said(e.v, "id")
+    old.by.lookup("$id\n${std.text.lower(rel(e.file, old.root))}") ?? old.by.lookup("$id\n") ?? std.json.Value.Null
+}
+
+/// The recordings the film uses, by their names in the project, in lower case.
+priv fn used_in(w: Wish) -> Option<Set<str>> needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    let .Some(report) = w.report else { return .None }
+    let out: Set<str> = Set.new()
+    for file in js.json.strs(js.json.get(document(at(w.root, report))?, "files_used")) { out.insert(std.text.lower(rel(file, w.root))) }
+    .Some(out)
+}
+
+/// A second entry of one recording: it was looked at under the first, which hears of a licence that differs.
+priv fn twin(mut first: Record, at: u64, e: Entry) -> Record {
+    let own = js.path.name(e.manifest)
+    if e.licence.status != "allowed" {
+        first.problems.push("$own (${said(e.v, "id")}) lists this file under a ${e.licence.status} licence \"${said(e.v, "license")}\" (${e.licence.reason}): one recording has one licence; fix the manifest or reject the file")
+    } else if e.licence.key != first.licence.key {
+        first.warnings.push("$own lists this file as ${e.licence.key}, not ${first.licence.key}")
+    }
+    first.judge()
+    let shown = if first.id is .Str(id) { id.clone() } else { py.repr(first.id) }
+    Record {
+        id: js.json.get(e.v, "id"), manifest: .Some(e.manifest.clone()), need: js.json.get(e.v, "need"), rank: js.json.get(e.v, "rank"), in_scope: false, severity: "info"
+        licence_in_manifest: first.licence_in_manifest.clone(), licence: first.licence.clone(), seen: first.seen.clone(), confirmed: first.confirmed
+        attribution_ok: first.attribution_ok, attribution: first.attribution.clone(), file: first.file.clone(), earlier: first.earlier.clone(), problems: []
+        warnings: ["duplicate of $shown in ${js.path.name(first.manifest ?? "")}"], notes: first.notes.clone(), more: first.more.clone(), twin: .Some((first.id.clone(), at))
+        download: js.json.str(e.v, "download_url") ?? ""
+    }
+}
+
+pub fn audit(w: Wish) -> Audit
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { args.Halt, ffmpeg.Failed, std.sys.IoError }
+{
+    let folder = at(w.root, w.manifests)
+    let found = manifests(folder)?
+    if found.entries.is_empty() {
+        let why = if found.notes.is_empty() { "" } else { " (${std.text.join(found.notes, "; ")})" }
+        fail args.Halt { code: 2, err: "no manifest entries in $folder$why\n" }
+    }
+    let used = used_in(w)?
+    let old = earlier(at(w.root, w.existing), w.root)?
+    let out: Vec<Record> = []
+    let places: Map<str, u64> = Map.new()
+    for e in found.entries {
+        let name = std.text.lower(rel(e.file, w.root))
+        if places.lookup(name) is .Some(i) {
+            let same = twin(mut out[i], i, e)
+            out.push(same)
+            continue
+        }
+        places.insert(name, out.len())
+        out.push(record(e, w, used, old.of(e))?)
+    }
+    if w.fetch || w.fetch_all { fetch(mut out, w)? }
+    if used is .Some(set) {
+        let missing = [name.clone() for name in set.items() if !places.contains(name)]
+        missing.sort()
+        for name in missing {
+            out.push(Record {
+                id: .Null, manifest: .None, in_scope: true, severity: "blocker", licence: Licence { key: "none", status: "unknown" }
+                file: py.object([("path", py.string(name))]), problems: ["used in the film but in no manifest"]
+            })
+        }
+    }
+    Audit { records: out, notes: found.notes, is_used_known: used.is_some() }
+}
+
+/// Compares the local bytes with the source's, one file every 1.5 s.
+priv fn fetch(mut records: Vec<Record>, w: Wish) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { std.sys.IoError } {
+    let is_first = true
+    for i in 0..records.len() {
+        let r = records[i].clone()
+        if !(w.fetch_all || r.in_scope) || r.download.is_empty() || !is_set(js.json.get(r.file, "exists")) { continue }
+        if !is_first { std.sys.Clock.sleep(std.time.millis(1500)) }
+        is_first = false
+        let (same, why) = same_bytes(r.download, at(w.root, js.json.str(r.file, "path") ?? ""))?
+        // The file is one, so what is known of it is said under its first entry too.
+        let home = if r.twin is .Some(t) { t.1 } else { i }
+        let known = js.json.set(records[home].file, "bytes_match_download_url", if same is .Some(yes) { py.truth(yes) } else { .Null })
+        if !why.is_empty() { known = js.json.set(known, "fetch_note", py.string(why)) }
+        for j in 0..records.len() { if j == home || (records[j].twin is .Some(t) && t.1 == home) { records[j].file = known.clone() } }
+        if same == Option.Some(false) {
+            records[i].warnings.push("local bytes differ from download_url (re-encoded or edited file?)")
+            records[i].judge()
+        }
+    }
+}

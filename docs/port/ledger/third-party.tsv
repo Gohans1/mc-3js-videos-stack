@@ -1,0 +1,114 @@
+path	disposition	state	note
+docs/port/ledger/third-party.tsv	data	done	
+third-party/ffmpeg-skill/.gitattributes	data	done	
+third-party/ffmpeg-skill/LICENSE	data	done	
+third-party/ffmpeg-skill/adoption.json	data	done	
+third-party/ffmpeg-skill/package.json	data	done	
+third-party/ffmpeg-skill/scripts/_ass_overlay.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/__init__.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/alpha.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/asr.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/color.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/decision.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/drawtext.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/emit.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/emoji.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/fonts.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/probe.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/runner.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/text.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/timeline.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_common/wrap.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_contract.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_platforms.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/_smartcut.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/audio.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/background.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/batch.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/broll.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/caption.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/check.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/color.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/crop.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/cropdetect.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/cut.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/deinterlace.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/denoise.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/export.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/fit.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/freeze.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/graphics.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/grid.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/insert.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/join.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/look.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/loop.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/loudness.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/metadata.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/multicam.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/overlay.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/pad.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/probe.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/proxy.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/redact.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/render.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/report.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/reverse.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/scenes.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/sequence.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/silence.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/speedramp.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/sphere.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/stabilize.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/straighten.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/sync.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/verify.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/scripts/waveform.py	keep	done	a pinned release of another project (upstream.json: commit, hashes, patches); updated from there, started by mc media ffmpeg
+third-party/ffmpeg-skill/templates/audiogram.json	data	done	
+third-party/ffmpeg-skill/templates/facebook.json	data	done	
+third-party/ffmpeg-skill/templates/linkedin.json	data	done	
+third-party/ffmpeg-skill/templates/podcast.json	data	done	
+third-party/ffmpeg-skill/templates/reels.json	data	done	
+third-party/ffmpeg-skill/templates/shorts.json	data	done	
+third-party/ffmpeg-skill/templates/tiktok.json	data	done	
+third-party/ffmpeg-skill/templates/x.json	data	done	
+third-party/ffmpeg-skill/templates/youtube-shorts.json	data	done	
+third-party/ffmpeg-skill/templates/youtube.json	data	done	
+third-party/ffmpeg-skill/upstream.json	data	done	
+third-party/openfilm-replicate/.gitattributes	data	done	
+third-party/openfilm-replicate/LICENSE	data	done	
+third-party/openfilm-replicate/measure.mjs	keep	done	a pinned, unchanged file of another project (upstream.json: commit, hash); updated from there, started by mc reference
+third-party/openfilm-replicate/upstream.json	data	done	
+third-party/qc-skill/.gitattributes	data	done	
+third-party/qc-skill/LICENSE	data	done	
+third-party/qc-skill/pyproject.toml	data	done	
+third-party/qc-skill/src/qc_skill/__init__.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/cache.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/canonical.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/capabilities.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/cli.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/contract.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/engine.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/errors.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/__init__.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/_decode_errors.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/alpha_edge.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/audio.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/frames.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/key_fill.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/loop_seam.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/reference.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/stinger.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/subtitle.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/temporal.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/text_legibility.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/transcript.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/video.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/measurements/video_loop_seam.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/models.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/probe.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/rules.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/runner.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/schemas.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/src/qc_skill/security.py	keep	done	a pinned, unchanged release of another project (upstream.json: commit, hashes); updated from there, started by mc media qc
+third-party/qc-skill/upstream.json	data	done	

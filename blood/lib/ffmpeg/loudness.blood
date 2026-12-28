@@ -1,0 +1,156 @@
+/// Loudness as FFmpeg's ebur128 filter measures it (EBU R128, ITU-R BS.1770). Gains come from these numbers, so no other
+/// meter may take their place.
+namespace ffmpeg
+
+/// What silence reads as.
+pub const FLOOR: f64 = -120.0
+/// The true peak a mix stays under, in dBTP.
+pub const CEILING: f64 = -1.5
+/// The most a file sent out may reach, in dBTP.
+pub const LIMIT: f64 = -1.0
+const QUIET: [str; 3] = ["-nostdin", "-xerror", "-hide_banner"]
+
+/// A measurement that could not be made, in words for the user.
+pub struct NoLevel { why: str }
+
+@derive(Copy)
+pub struct Reading {
+    /// When the 0.1 s block this reading closes ends.
+    at: f64
+    /// The loudness of the 0.4 s before `at`, in LUFS.
+    level: f64
+}
+
+@derive(Copy)
+pub struct Loudness {
+    /// In LUFS; `None` when no 0.4 s was loud enough to count.
+    integrated: Option<f64>
+    /// In LU.
+    range: f64
+    /// True peak in dBTP, 4 times oversampled; minus infinity for silence.
+    peak: f64
+}
+
+priv fn started(duration: Option<f64>) -> str {
+    if duration is .Some(d) { "atrim=duration=${py.fixed(d, 9)}," } else { "" }
+}
+
+priv fn tail(text: str, most: u64) -> str {
+    let letters = [c for c in text.trim().chars()]
+    if letters.len() <= most { return text.trim().clone() }
+    let out = ""
+    for c in letters[letters.len() - most..] { out.push_char(std.text.Char(c)) }
+    out
+}
+
+/// What the user reads when ffmpeg could not measure `path`.
+priv fn no_level(filter: str, path: str, f: Failed) -> NoLevel {
+    if f.how is .Exit(code) {
+        let said = f.said.clone()
+        if filter == "ebur128" && (try said.rfind("Summary:")) is .Ok(at) { said = said[..at].clone() }
+        let shown = tail(said, if filter == "ebur128 " { 300 } else { 500 })
+        return NoLevel { why: "ffmpeg ${filter.trim()} failed on $path: ${if shown.is_empty() { "exit $code" } else { shown }}" }
+    }
+    NoLevel { why: f.text() }
+}
+
+/// The 0.4 s loudness every 0.1 s, never under `FLOOR`. With `duration` the file is cut, or filled with silence, to it.
+pub fn momentary(path: str, duration: Option<f64>) -> Vec<Reading> needs { std.sys.Clock, std.sys.Process } fails { NoLevel } {
+    let window = started(duration)
+    if duration is .Some(d) { window = "${window}apad=whole_dur=${py.general((d * 10.0 - 1e-9).ceil() / 10.0)}," }
+    let words: Vec<str> = [w.clone() for w in QUIET]
+    words.append_move(["-nostats", "-i", path.clone(), "-af", "${window}ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-", "-f", "null", "-"])
+    let done = try { run("ffmpeg", words, 600)? } catch { f => fail no_level("ebur128 ", path, f) }
+    readings(std.text.from_utf8_lossy(done.out), duration)
+}
+
+priv fn readings(printed: str, duration: Option<f64>) -> Vec<Reading> {
+    let out: Vec<Reading> = []
+    let start: Option<f64> = .None
+    for line in printed.lines() {
+        if (try line.find("pts_time:")) is .Ok(at) { start = py.float(line[at + 9..].trim()); continue }
+        if !line.starts_with("lavfi.r128.M=") { continue }
+        let .Some(from) = start else { continue }
+        start = .None
+        let end = from + 0.1
+        if duration is .Some(d) {
+            if from >= d { break }
+            end = std.num.min(end, d)
+        }
+        let level = py.float(line[13..].trim()) ?? FLOOR
+        out.push(Reading { at: py.round(end, 9), level: if level.is_finite() { std.num.max(FLOOR, level) } else { FLOOR } })
+    }
+    out
+}
+
+/// The loudness of a stretch from its readings: the mean of their power, back in LUFS.
+pub fn power_mean(levels: [f64]) -> f64 {
+    if levels.len() == 0 { return FLOOR }
+    let powers: Vec<f64> = [std.f64.pow(10.0, v / 10.0) for v in levels]
+    10.0 * (py.sum(powers) / levels.len().to_f64()).log10()
+}
+
+/// Loudness, range and true peak of a whole file, or of its first `duration` seconds.
+pub fn loudness(path: str, duration: Option<f64> = .None) -> Loudness needs { std.sys.Clock, std.sys.Process } fails { NoLevel } {
+    let words: Vec<str> = [w.clone() for w in QUIET]
+    words.append_move(["-nostats", "-i", path.clone(), "-map", "0:a:0", "-af", "${started(duration)}ebur128=peak=true", "-f", "null", "-"])
+    let done = try { run("ffmpeg", words, 600)? } catch { f => fail no_level("ebur128", path, f) }
+    summary(done.said, path)?
+}
+
+/// The first number after `key:`.
+priv fn level_in(said: str, key: str, path: str) -> f64 fails { NoLevel } {
+    for line in said.lines() {
+        let .Ok(k) = (try line.find("$key:")) else { continue }
+        let word = line[k + key.len() + 1..].trim().split_whitespace().get_cloned(0) ?? ""
+        if word == "-inf" { return -std.f64.INFINITY }
+        if py.float(word) is .Some(x) { return x }
+    }
+    fail NoLevel { why: "ffmpeg ebur128 summary missing $key for $path" }
+}
+
+priv fn summary(said: str, path: str) -> Loudness fails { NoLevel } {
+    let .Ok(at) = (try said.rfind("Summary:")) else { fail NoLevel { why: "ffmpeg ebur128 produced no loudness summary for $path" } }
+    let all = said[at..]
+    let i = level_in(all, "I", path)?
+    let range = level_in(all, "LRA", path)?
+    let peak = level_in(all, "Peak", path)?
+    // FFmpeg prints the absolute gate when no 400 ms block qualified.
+    Loudness { integrated: if i > -70.0 { .Some(i) } else { .None }, range, peak }
+}
+
+
+/// Writes `raw` to `out` as 16-bit PCM at 48 kHz with one gain up to `target` LUFS, or only as far as the true peak
+/// stays under `ceiling` (AES TD1004 6a); never a dynamic loudnorm, which lifts every quiet stretch. Answers the dB it
+/// stopped short of the target.
+pub fn level(raw: str, out: str, target: f64, ceiling: f64 = CEILING) -> f64 needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { NoLevel, Failed } {
+    let l = loudness(raw)?
+    let want = if l.integrated is .Some(i) { target - i } else { 0.0 }
+    let gain = if l.peak.is_finite() { std.num.min(want, ceiling - l.peak) } else { want }
+    run_shown("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", raw.clone(), "-af", "volume=${py.fixed(gain, 3)}dB", "-ar", "48000", "-c:a", "pcm_s16le", out.clone()], 300)?
+    py.round(std.num.max(0.0, want - gain), 1)
+}
+
+test "the readings are timed at the end of their block" {
+    let printed = "frame:0    pts:0       pts_time:0\nlavfi.r128.M=-120.691\nframe:1    pts:4800    pts_time:0.1\nlavfi.r128.M=-23.5\nframe:2    pts:9600    pts_time:0.2\nlavfi.r128.M=nan\n"
+    let all = readings(printed, .None)
+    assert all.len() == 3
+    assert all[0].at == 0.1 && all[0].level == FLOOR && all[1].at == 0.2 && all[1].level == -23.5 && all[2].level == FLOOR
+    let cut = readings(printed, .Some(0.15))
+    assert cut.len() == 2 && cut[1].at == 0.15
+}
+
+test "the summary at the end is what counts" {
+    let said = "[Parsed_ebur128_0] Summary:\n\n  Integrated loudness:\n    I:         -14.3 LUFS\n    Threshold: -24.4 LUFS\n\n  Loudness range:\n    LRA:         5.1 LU\n    Threshold: -34.5 LUFS\n    LRA low:   -18.9 LUFS\n    LRA high:  -13.8 LUFS\n\n  True peak:\n    Peak:       -1.5 dBFS\n"
+    let l = summary(said, "a.wav")?
+    assert l.integrated == Option.Some(-14.3) && l.range == 5.1 && l.peak == -1.5
+    let silent = summary("Summary:\n I: -70.0 LUFS\n LRA: 0.0 LU\n Peak: -inf dBFS\n", "a.wav")?
+    assert silent.integrated.is_none() && silent.peak == -std.f64.INFINITY
+    assert (try summary("nothing", "a.wav")) is .Err(_)
+}
+
+test "a stretch is as loud as its mean power" {
+    assert power_mean([]) == FLOOR
+    assert (power_mean([-20.0, -20.0]) + 20.0).abs() < 1e-9
+    assert (power_mean([-10.0, -120.0]) + 13.0103).abs() < 1e-4
+}

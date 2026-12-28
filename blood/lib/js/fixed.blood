@@ -1,0 +1,21 @@
+/// `Number.prototype.toFixed`.
+namespace js
+
+/// `x.toFixed(places)`, for up to 3 places.
+pub fn fixed(x: f64, places: u64) -> str {
+    if x.is_nan() { return "NaN" }
+    if x < 0.0 { return "-${fixed(-x, places)}" }
+    let shown = number(rounded(x, places))
+    if places == 0 || shown.contains("e") || shown == "Infinity" { return shown }
+    let dot = shown.find(".") ?? shown.len()
+    let held = if dot == shown.len() { 0 } else { shown.len() - dot - 1 }
+    if held > places { return shown }
+    "$shown${if held == 0 { "." } else { "" }}${"0".repeat(places - held)}"
+}
+
+test "a number keeps the places it was asked for" {
+    let cases: Vec<(f64, u64, str)> = [
+        (0.0, 2, "0.00"), (1.5, 2, "1.50"), (1.0, 1, "1.0"), (2.5, 0, "3"), (-0.3, 0, "-0"), (-1.005, 2, "-1.00"), (12.3456, 2, "12.35"), (99.999, 2, "100.00")
+    ]
+    for c in cases { assert fixed(c.0, c.1) == c.2 }
+}

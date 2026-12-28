@@ -1,0 +1,54 @@
+/// The repository a program belongs to: the nearest folder with a `workspace.blood`.
+namespace repo
+
+const MARKER: str = "workspace.blood"
+
+pub struct Missing {
+    /// Every folder the search started from.
+    tried: Vec<str>
+}
+
+pub fn Missing.text(m: Missing) -> str {
+    "no $MARKER above ${std.text.join(m.tried, " or ")}"
+}
+
+/// The nearest folder at or above `start` that holds `workspace.blood`, with forward slashes.
+pub fn above(start: str) -> Option<str> needs { std.sys.Fs } {
+    let dir = js.path.resolve(start, "")
+    loop {
+        let found = try { std.sys.Fs.exists(js.path.resolve(dir, MARKER))? } catch { std.sys.IoError { .. } => false }
+        if found { return .Some(js.path.posix(dir)) }
+        let up = js.path.parent(dir)
+        if up == dir { return .None }
+        dir = up
+    }
+}
+
+/// The repository of the running program, found from its own path (`<root>/dist/bin/x.exe`), so it
+/// does not depend on the folder it was started in. Under `blood test` it falls back to that folder.
+pub fn root() -> str needs { std.sys.Fs, std.sys.Process } fails { Missing } {
+    let tried: Vec<str> = []
+    try {
+        let own = std.sys.Process.self_path()?
+        if above(own) is .Some(found) { return found }
+        tried.push(own)
+    } catch { std.sys.IoError { path, .. } => tried.push(path) }
+    try {
+        let here = std.sys.Fs.resolve(".")?
+        if above(here) is .Some(found) { return found }
+        tried.push(here)
+    } catch { std.sys.IoError { path, .. } => tried.push(path) }
+    fail Missing { tried }
+}
+
+test "above finds the nearest marked folder" {
+    provide { std.sys.MemFs } {
+        for root in ["C:\\work", "\\\\server\\share\\work"] {
+            std.sys.Fs.make_dir_all("$root\\films\\one")?
+            assert above("$root\\films\\one") is .None
+            std.sys.write_text("$root\\workspace.blood", "")?
+            let shown = js.path.posix(root)
+            for start in ["$root\\films\\one", "$shown/films/one/src", root.clone()] { assert above(start) == Option.Some(shown.clone()) }
+        }
+    }
+}

@@ -1,0 +1,33 @@
+/// `mc camera-lab:<command>`: writes the manifests of the dances and props that Blood Studio shows.
+namespace camera_lab
+
+const HELP: str = """
+    What Blood Studio shows of the camera moves, dances and props in packages/camera-
+      mc camera-lab:sync-assets [--check]   write public/assets.json from src/assets/catalog.ts
+      mc camera-lab:bake-dances             bake the dances, public/dances.json and the catalog in src/dances
+    """
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    let words = std.os.args()
+    let sub = words.get_cloned(0) ?? ""
+    let rest: Vec<str> = []
+    for i in 1..words.len() { rest.push(words[i].clone()) }
+    try {
+        provide { proc.Kernel } {
+            if sub == "sync-assets" { sync_assets(rest)? }
+            else if sub == "bake-dances" { bake_dances(rest)? }
+            else if sub == "--help" || sub == "-h" { std.sys.Stdio.write_out(HELP)? }
+            else { fail args.Halt { code: 2, err: "unknown camera-lab command: $sub\n$HELP" } }
+        }
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}
+
+/// The folder of this package in the repository.
+fn package_dir() -> str needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let root = try { repo.root()? } catch { repo.Missing { tried } => fail args.Halt { code: 1, err: "${repo.Missing { tried: tried.clone() }.text()}\n" } }
+    js.path.resolve(root, "packages/camera-lab")
+}

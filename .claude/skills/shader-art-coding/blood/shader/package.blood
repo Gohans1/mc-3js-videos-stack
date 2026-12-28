@@ -1,0 +1,17 @@
+/// `mc shader`: the WGSL library's tools: port, search, bundle, check, draw and preview.
+Package {
+    name: "shader"
+    entry: "shader.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../../../../blood/lib/args" } },
+        Dep { name: "bake_leaf", source: .Path { path: "../bake_leaf" } },
+        Dep { name: "files", source: .Path { path: "../../../../../blood/lib/files" } },
+        Dep { name: "gpu_lock", source: .Path { path: "../../../../../blood/lib/gpu_lock" }, allow_ffi: true },
+        Dep { name: "js", source: .Path { path: "../../../../../blood/lib/js" } },
+        Dep { name: "proc", source: .Path { path: "../../../../../blood/lib/proc" }, allow_ffi: true },
+        Dep { name: "regex", source: .Blood, caps: [] },
+        Dep { name: "repo", source: .Path { path: "../../../../../blood/lib/repo" } },
+        Dep { name: "shader_shapes", source: .Path { path: "../shader_shapes" } },
+        Dep { name: "vault", source: .Path { path: "../../../../../blood/lib/vault" } },
+    ]
+}

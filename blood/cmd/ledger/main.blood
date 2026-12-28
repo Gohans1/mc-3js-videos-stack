@@ -1,0 +1,325 @@
+/// `mc ledger [check | list | set | sync]`.
+namespace ledger
+
+const HELP: str = """
+    What the Blood port does with every file of the repository.
+    The rows are in docs/port/ledger/<category>.tsv: path, disposition, state, note.
+    Files that are gone are in docs/port/ledger-removed.tsv: path, replaced by, note.
+
+    Usage: mc ledger [check | list | set <path...> | removed <path...> | sync] [options]
+
+    Commands:
+      check               Fail when the ledger is wrong; print totals per category (also the default)
+      list                Print the rows, one per line: path, disposition, state, category, note
+      set <path...>       Change rows, or add one for a new file, and print each. A folder means every file in it
+      removed <path...>   Say what became of deleted files and drop their rows. A renamed file's row moves on
+      sync                Add new .blood and .md files to --category, and drop the rows of deleted .blood files
+
+    Options:
+      --category <name>   list: only this category. set: move the rows there. sync: the category that owns the new files
+      --as <disposition>  list: only these. set: blood, picture, ts-host, data, docs, delete, keep or minecraft.
+                          removed: what the file was, only when it has no row
+      --state <state>     list: only these. set: todo or done, one file at a time for done
+      --by <path>         removed: the file or folder that does the work now
+      --note <text>       set: the note. removed: why nothing replaces the file, or how --by does its work
+      --json              check and list: structured output
+
+    ts-host and keep need a note with the blocker that is true of that one file. minecraft, and code
+    that is data, docs or delete, need one too; every ending the ledger does not know is code.
+    picture is the three.js picture layer, which stays as it is: check fails when such a file differs
+    from the original commit, line endings aside, when a file in one of the layer's folders is anything
+    else, and when a version, patch or export that films get is not the original one.
+    A new category starts as an empty file with the header.
+    Files not committed yet count too. minecraft and picture rows are not part of the port and never count as todo.
+    """
+
+/// The charter's folders that belong to Minecraft whole.
+const MINECRAFT: [str; 5] = ["packages/mc-actor", "packages/mc-assets", "packages/film-kit-demo", "templates/film", "scripts/mc"]
+
+/// What names files of this repository inside a film: the scripts and tools a new film gets.
+const FILM_FILES: [str; 5] = [
+    "templates/real-film/package.json", "templates/real-film/sound.py", "templates/film/package.json", "templates/film/sound.py"
+    "packages/live-studio/init.mjs"
+]
+const STUDIO: str = "packages/live-studio/package.json"
+
+/// The last commit before the port. Every file it holds must still be there or say what became of it.
+const ORIGINAL: str = "656263ad5f34549d48d8fd08c3ec169a7ba72be9"
+
+@derive(std.Json)
+priv struct Report { ok: bool, faults: Vec<str>, dispositions: Vec<str>, totals: Vec<Total> }
+
+priv struct Answer { out: str, code: u8 = 0 }
+
+pub fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
+
+/// Every file git knows or would add, without those deleted from the folder.
+priv fn tracked(root: str) -> Set<str> needs { std.sys.Process } fails { args.Halt } {
+    let gone = git(root, ["ls-files", "-z", "--deleted"])?
+    let out: Set<str> = Set.new()
+    for path in git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])? {
+        if !gone.contains(path) { out.insert(path.clone()) }
+    }
+    out
+}
+
+/// The paths a git command prints between zero bytes.
+priv fn git(root: str, words: Vec<str>) -> Vec<str> needs { std.sys.Process } fails { args.Halt } {
+    let text = git_text(root, words)?
+    [path.clone() for path in text.split("\0") if !path.is_empty()]
+}
+
+priv fn git_text(root: str, words: Vec<str>) -> str needs { std.sys.Process } fails { args.Halt } {
+    let cmd = proc.inherit("git", words)
+    cmd.cwd = root.clone()
+    cmd.stdout = .Capture
+    let done = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => fail wrong("cannot run git: $kind") }
+    if !(done.status is .Code { code: 0 }) { fail wrong("git ${words[0]} failed in $root") }
+    done.stdout
+}
+
+/// The files whose content is not that of the commit `original`, line endings aside.
+priv fn changed(root: str, original: str) -> Vec<str> needs { std.sys.Process } fails { args.Halt } {
+    let out: Vec<str> = []
+    // Each entry is "<lines added> TAB <lines removed> TAB <path>"; only this form skips line endings.
+    for line in git(root, ["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--ignore-cr-at-eol", original.clone()])? {
+        if line.split("\t").get_cloned(2) is .Some(path) { out.push(path) }
+    }
+    out
+}
+
+priv fn known(word: str, list: Vec<str>, what: str) fails { args.Halt } {
+    if !list.contains(word) { fail wrong("no $what $word: ${std.text.join(list, ", ")}") }
+}
+
+/// The ledger, and what it is compared with.
+priv struct Books { root: str, rows: Vec<Row>, removed: Vec<Removed>, there: Set<str>, original: Vec<str>, changed: Vec<str>, pairs: Vec<Pair>, said: str, studio: str }
+
+priv fn open(root: str, original: str) -> Books needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let files = git(root, ["ls-tree", "-r", "-z", "--name-only", original.clone()])?
+    let changed = changed(root, original)?
+    let pairs: Vec<Pair> = []
+    for path in manifests() {
+        if !files.contains(path) { continue }
+        let now = std.sys.Fs.read_text(js.path.resolve(root, path)) ?? ""
+        pairs.push(Pair { path: path.clone(), old: if changed.contains(path) { git_text(root, ["show", "$original:$path"])? } else { now.clone() }, now })
+    }
+    let words: Vec<str> = ["show"]
+    for path in FILM_FILES { if files.contains(path) { words.push("$original:$path") } }
+    Books {
+        root: root.clone(), rows: load(root)?, removed: load_removed(root)?, there: tracked(root)?, original: files, changed, pairs
+        said: if words.len() > 1 { git_text(root, words)? } else { "" }
+        studio: if files.contains(STUDIO) { git_text(root, ["show", "$original:$STUDIO"])? } else { "" }
+    }
+}
+
+priv fn check(b: Books, json: bool) -> Answer needs { std.sys.Fs } {
+    let found = faults(b.rows, b.there)
+    found.append_move(move removed_faults(b.removed, b.rows, b.original, b.there))
+    found.append_move(move picture_faults(b.rows, b.original, b.changed))
+    let names = std.sys.Fs.read_text(js.path.resolve(b.root, NAMES)) ?? ""
+    found.append_move(move try { pin_faults(b.pairs, names)? } catch { std.json.Bad { .. } => ["a package.json of the picture packages is not JSON"] })
+    found.append_move(move named_faults(b.removed, b.said, b.studio, names))
+    found.append_move(move content_faults(b.root, b.rows, b.removed))
+    let sums = totals(b.rows)
+    let code: u8 = if found.is_empty() { 0 } else { 1 }
+    if json {
+        return Answer { out: "${std.json.encode(Report { ok: found.is_empty(), faults: found, dispositions: dispositions(), totals: sums })}\n", code }
+    }
+    let out = table(sums)
+    for fault in found { out.push("$fault\n") }
+    let all = sums[sums.len() - 1]
+    out.push(if found.is_empty() {
+        "ok: every file has a row; ${all.todo} still to do; ${b.removed.len()} original files gone and accounted for\n"
+    } else { "${found.len()} problems\n" })
+    Answer { out, code }
+}
+
+/// The files `asked` names: itself, or everything in it.
+priv fn named(asked: str, there: Set<str>) -> Vec<str> {
+    let path = js.path.posix(asked.strip_suffix("/") ?? asked.clone())
+    let out: Vec<str> = [one.clone() for one in there.items_view() if one == path || one.starts_with("$path/")]
+    out.sort()
+    out
+}
+
+/// A folder leaves the port at once only when the charter says so; else each file has its own reason.
+priv fn may_leave(asked: str, how: str, found: Vec<str>) fails { args.Halt } {
+    if found.len() < 2 || !(how == "minecraft" || how == "data" || how == "docs" || how == "delete") { return }
+    let path = js.path.posix(asked)
+    if how == "minecraft" && MINECRAFT.any({ dir => path == dir || path == "$dir/" || path.starts_with("$dir/") }) { return }
+    if how == "minecraft" || found.any({ one => is_code(one) }) { fail wrong("$asked holds ${found.len()} files: $how is said of one file at a time, with its reason") }
+}
+
+/// The row `path` has, or the one of `category` when branches that were merged gave it several.
+priv fn row_of(rows: Vec<Row>, path: str, category: Option<str>) -> Option<Row> fails { args.Halt } {
+    let same: Vec<Row> = [r.clone() for r in rows if r.path == path]
+    if same.len() < 2 { return same.get_cloned(0) }
+    let names = std.text.join([r.category.clone() for r in same], ", ")
+    let .Some(home) = category else { fail wrong("$path has a row in each of $names: give the --category that owns it") }
+    for row in same { if row.category == home { return .Some(row.clone()) } }
+    same.get_cloned(0)
+}
+
+/// Changes the rows `given` names and adds the missing ones, one for each path; answers the rows
+/// it touched.
+priv fn change(mut rows: Vec<Row>, there: Set<str>, paths: Vec<str>, given: args.Given) -> Vec<Row> fails { args.Halt } {
+    if paths.is_empty() { fail wrong("which file? mc ledger set <path...> --as <disposition>") }
+    let how = given.value("--as")
+    let state = given.value("--state")
+    let note = given.value("--note")
+    let category = given.value("--category")
+    if how.is_none() && state.is_none() && note.is_none() && category.is_none() {
+        fail wrong("nothing to change: give --as, --state, --note or --category")
+    }
+    let is_out = is_outside(how.clone() ?? "")
+    let touched: Vec<Row> = []
+    for asked in paths {
+        let found = named(asked, there)
+        if found.is_empty() { fail wrong("no file or folder $asked (paths start at the repository root)") }
+        if how is .Some(x) { may_leave(asked, x, found)? }
+        if state == Option.Some("done") && found.len() > 1 { fail wrong("$asked holds ${found.len()} files: done is said of one file at a time") }
+        for path in found {
+            if row_of(rows, path, category)? is .Some(had) {
+                let now = if is_out { "done" } else { had.state.clone() }
+                let row = Row {
+                    path: path.clone(), category: category.clone() ?? had.category.clone(), disposition: how.clone() ?? had.disposition.clone()
+                    state: state.clone() ?? now, note: note.clone() ?? had.note.clone()
+                }
+                rows.retain({ r => r.path != path })
+                touched.push(row.clone())
+                rows.push(row)
+                continue
+            }
+            let .Some(as_what) = how else { fail wrong("$path is new: give --as too") }
+            let .Some(home) = category else { fail wrong("$path is new: give the --category that owns it too") }
+            let fresh = if path.ends_with(".blood") || is_outside(as_what) { "done" } else { "todo" }
+            let row = Row { path: path.clone(), category: home.clone(), disposition: as_what.clone(), state: state.clone() ?? fresh, note: note.clone() ?? "" }
+            touched.push(row.clone())
+            rows.push(row)
+        }
+    }
+    touched
+}
+
+/// Drops the rows of `paths` and records what became of them.
+priv fn bury(mut b: Books, paths: Vec<str>, given: args.Given) fails { args.Halt } {
+    if paths.is_empty() { fail wrong("which file? mc ledger removed <path...> --by <new path>") }
+    let by = given.value("--by") ?? ""
+    let note = given.value("--note") ?? ""
+    if by.is_empty() && note.is_empty() { fail wrong("give --by <the file or folder that does the work now>, or --note <why nothing replaces it>") }
+    if !by.is_empty() && !stands(b.there, by) { fail wrong("no file or folder $by") }
+    for asked in paths {
+        let path = js.path.posix(asked)
+        if b.there.contains(path) { fail wrong("$path is still there: delete it first") }
+        let had: Option<Row> = .None
+        for row in b.rows { if row.path == path { had = .Some(row.clone()); break } }
+        let was = given.value("--as")
+        let old_note = ""
+        if had is .Some(row) {
+            if was.is_some() { fail wrong("$path has a row: it was ${row.disposition}; leave --as out") }
+            was = .Some(row.disposition.clone())
+            old_note = row.note.clone()
+        } else if was.is_none() {
+            for row in b.removed { if row.path == path { was = .Some(row.was.clone()); old_note = row.note.clone() } }
+        }
+        if had.is_none() && !b.original.contains(path) { fail wrong("$path was never a file of this repository") }
+        let .Some(what) = was else { fail wrong("$path has no row: say with --as what it was") }
+        b.rows = [r.clone() for r in b.rows if r.path != path]
+        b.removed = [r.clone() for r in b.removed if r.path != path]
+        // The note of a file with work says why it was not Blood, not how `by` does its work now.
+        let why = if note.is_empty() && !is_work(what) { old_note } else { note.clone() }
+        if had is .Some(row) {
+            let is_new = b.there.contains(by) && b.rows.find_index({ r => r.path == by }).is_none()
+            if is_new && !by.ends_with(".blood") && !by.ends_with(".md") { b.rows.push(Row { path: by.clone(), ..row.clone() }) }
+        }
+        b.removed.push(Removed { path, was: what, by: by.clone(), note: why })
+    }
+}
+
+/// Adds a row for each new `.blood` and `.md` file and drops those of deleted `.blood` files, which
+/// only the port itself made.
+priv fn sync(mut b: Books, category: Option<str>) fails { args.Halt } {
+    let gone: Vec<str> = [r.path.clone() for r in b.rows if !b.there.contains(r.path) && !r.path.ends_with(".blood")]
+    if !gone.is_empty() { fail wrong("say what became of these first (mc ledger removed <path> --by <new path>):\n  ${std.text.join(gone, "\n  ")}") }
+    b.rows = [r.clone() for r in b.rows if b.there.contains(r.path)]
+    let seen: Set<str> = Set.new()
+    for row in b.rows { seen.insert(row.path.clone()) }
+    let new: Vec<str> = [path.clone() for path in b.there.items_view() if !seen.contains(path) && (path.ends_with(".blood") || path.ends_with(".md"))]
+    if new.is_empty() { return }
+    new.sort()
+    let .Some(home) = category else { fail wrong("give the --category that owns these new files:\n  ${std.text.join(new, "\n  ")}") }
+    for path in new {
+        b.rows.push(Row { path: path.clone(), category: home.clone(), disposition: if path.ends_with(".md") { "docs" } else { "blood" }, state: "done" })
+    }
+}
+
+/// A word that would break the tables: a tab or a line end inside a cell.
+priv fn one_cell(word: str) fails { args.Halt } {
+    for i in 0..word.len() { if word.byte(i) < 32 || word.byte(i) == 127 { fail wrong("a note or path is one line without tabs: ${std.json.encode(word)}") } }
+}
+
+priv fn listed(rows: Vec<Row>) -> str {
+    std.text.join(["${row.path}\t${row.disposition}\t${row.state}\t${row.category}\t${row.note}\n" for row in rows], "")
+}
+
+priv fn answer(argv: Vec<str>, root: str, original: str) -> Answer
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random }
+    fails { args.Halt, std.sys.IoError }
+{
+    let options: Vec<str> = ["--category NAME", "--as DISPOSITION", "--state STATE", "--by PATH", "--note TEXT", "--json"]
+    let given = args.read(args.Rules { help: HELP, options }, argv)?
+    let verb = given.words.get_cloned(0) ?? "check"
+    let paths: Vec<str> = [given.words[i].clone() for i in 1..given.words.len()]
+    let json = given.has("--json")
+    let takes: Vec<str> = match verb {
+        "check" => ["--json"],
+        "list" => ["--category", "--as", "--state", "--json"],
+        "set" => ["--category", "--as", "--state", "--note"],
+        "removed" => ["--by", "--note", "--as"],
+        "sync" => ["--category"],
+        _ => fail wrong("no $verb: mc ledger check, list, set, removed or sync"),
+    }
+    for typed in given.options {
+        known(typed.flag, takes, "option of $verb called")?
+        if typed.value is .Some(value) { one_cell(value)? }
+    }
+    if given.value("--as") is .Some(word) { known(word, dispositions(), "disposition")? }
+    if given.value("--state") is .Some(word) { known(word, states(), "state")? }
+    if given.value("--category") is .Some(word) { known(word, categories(root)?, "category")? }
+    if verb != "set" && verb != "removed" && !paths.is_empty() { fail wrong("$verb takes no path") }
+    if verb == "list" {
+        let picked: Vec<Row> = []
+        for row in load(root)? {
+            if (given.value("--category") ?? row.category.clone()) != row.category { continue }
+            if (given.value("--as") ?? row.disposition.clone()) != row.disposition { continue }
+            if (given.value("--state") ?? row.state.clone()) != row.state { continue }
+            picked.push(row.clone())
+        }
+        return Answer { out: if json { "${std.json.encode(picked)}\n" } else { listed(picked) } }
+    }
+    let books = open(root, original)?
+    if verb == "check" { return check(books, json) }
+    let touched: Vec<Row> = []
+    match verb {
+        "set" => { touched = change(mut books.rows, books.there, paths, given)? },
+        "removed" => bury(mut books, paths, given)?,
+        _ => sync(mut books, given.value("--category"))?,
+    }
+    save(root, with_own_files(books.rows))?
+    if verb == "removed" { save_removed(root, books.removed)? }
+    let done = check(open(root, original)?, false)
+    Answer { out: "${listed(touched)}${done.out}", code: done.code }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        let root = try { repo.root()? } catch { repo.Missing { tried } => fail wrong(repo.Missing { tried: tried.clone() }.text()) }
+        let done = answer(std.os.args(), root, ORIGINAL)?
+        let _ = std.sys.Stdio.write_out_or_broken_pipe(done.out)?
+        done.code
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

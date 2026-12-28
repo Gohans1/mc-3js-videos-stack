@@ -1,0 +1,96 @@
+/// Which program answers each command that has moved to Blood. Moving a command adds its row here
+/// and points its `package.json` script at `dist/bin/mc.exe <name>`.
+namespace mc
+
+pub struct Route {
+    name: str
+    /// The package under `blood/cmd` or a `blood` folder; its program is `dist/bin/<program>.exe`.
+    program: str
+    /// Words passed before the user's own, for a program that answers several commands.
+    lead: Vec<str> = []
+    /// It runs where the caller is, whichever film or folder that is.
+    stays: bool = false
+    /// It starts Blood Studio. MC_STUDIO_STALE tells it that this is not built, or older than its source.
+    studio: bool = false
+}
+
+/// Sorted by name.
+pub fn routes() -> Vec<Route> {
+    [
+        Route { name: "assets:semantic", program: "assets_semantic", stays: true },
+        Route { name: "baku", program: "baku", stays: true },
+        Route { name: "camera-lab:bake-dances", program: "camera_lab", lead: ["bake-dances"] },
+        Route { name: "camera-lab:sync-assets", program: "camera_lab", lead: ["sync-assets"] },
+        Route { name: "ci", program: "ci" },
+        Route { name: "clips", program: "clips", stays: true },
+        Route { name: "comments", program: "comments" },
+        Route { name: "dance:render", program: "dance", lead: ["render"] },
+        Route { name: "dance:save", program: "dance", lead: ["save"] },
+        Route { name: "dance:use", program: "dance", lead: ["use"] },
+        Route { name: "deliver", program: "deliver" },
+        Route { name: "eval:find", program: "eval_find" },
+        Route { name: "eval:shelf", program: "real_asset", lead: ["eval:shelf"] },
+        Route { name: "fetch:openfilm", program: "openfilm_fetch" },
+        Route { name: "fetch:sfx", program: "sound_vault", lead: ["mixkit"] },
+        Route { name: "fetch:sound-raw", program: "sound_vault", lead: ["raw"] },
+        Route { name: "films:commands", program: "films_commands" },
+        Route { name: "find", program: "find", stays: true },
+        Route { name: "gap", program: "gap", stays: true },
+        Route { name: "ledger", program: "ledger" },
+        Route { name: "listen", program: "sound", lead: ["listen"] },
+        Route { name: "media", program: "media" },
+        Route { name: "mix", program: "sound", lead: ["mix"] },
+        Route { name: "new-film", program: "new_film" },
+        Route { name: "pace", program: "pace" },
+        Route { name: "pack:vault", program: "setup", lead: ["pack"] },
+        Route { name: "parity", program: "parity", stays: true },
+        Route { name: "real-asset", program: "real_asset", stays: true },
+        Route { name: "real-cast", program: "real_cast", stays: true },
+        Route { name: "reference", program: "reference" },
+        Route { name: "rewrite", program: "rewrite", stays: true },
+        Route { name: "scenes", program: "scenes" },
+        Route { name: "score-breakdown", program: "score_breakdown", stays: true },
+        Route { name: "setup", program: "setup", lead: ["all"] },
+        Route { name: "setup:baku", program: "baku", lead: ["setup"], stays: true },
+        Route { name: "setup:check", program: "setup", lead: ["check"] },
+        Route { name: "setup:chrome", program: "setup", lead: ["chrome"] },
+        Route { name: "setup:optics", program: "setup", lead: ["optics"] },
+        Route { name: "setup:real", program: "setup", lead: ["real"] },
+        Route { name: "setup:sound", program: "sound_vault", lead: ["build"] },
+        Route { name: "setup:vault", program: "setup", lead: ["vault"] },
+        Route { name: "setup:voices", program: "voice", lead: ["setup"] },
+        Route { name: "sfx:get", program: "sound", lead: ["get"] },
+        Route { name: "shader", program: "shader" },
+        Route { name: "sheet", program: "sheet" },
+        Route { name: "skills", program: "skills" },
+        Route { name: "soundtrack", program: "soundtrack", stays: true },
+        Route { name: "studio:lite", program: "studio_lite", stays: true, studio: true },
+        Route { name: "takes", program: "takes", stays: true },
+        Route { name: "test:guard", program: "test_guard" },
+        Route { name: "timeline:fmt", program: "timeline" },
+        Route { name: "tools:audit-glb-motion", program: "tools", lead: ["audit-glb-motion"], stays: true },
+        Route { name: "tools:bake-spruce", program: "tools", lead: ["bake-spruce"], stays: true },
+        Route { name: "tools:extract-ink-alpha", program: "tools", lead: ["extract-ink-alpha"], stays: true },
+        Route { name: "tools:map", program: "tools", lead: ["map"], stays: true },
+        Route { name: "tools:physics", program: "tools", lead: ["physics"], stays: true },
+        Route { name: "tools:pose-hand", program: "tools", lead: ["pose-hand"], stays: true },
+        Route { name: "tools:rig-canine", program: "tools", lead: ["rig-canine"], stays: true },
+        Route { name: "tools:timeline-kit", program: "tools", lead: ["timeline-kit"], stays: true },
+        Route { name: "tools:trees", program: "tools", lead: ["trees"], stays: true },
+        Route { name: "voice:align", program: "voice", lead: ["align"] },
+        Route { name: "voice:gen", program: "voice", lead: ["gen"] },
+        Route { name: "voice:genvoice", program: "voice", lead: ["genvoice"] },
+        Route { name: "voice:lips", program: "voice", lead: ["lips"] },
+        Route { name: "voice:tighten", program: "voice", lead: ["tighten"] },
+    ]
+}
+
+pub fn route(name: str) -> Option<Route> {
+    for row in routes() { if row.name == name { return .Some(row.clone()) } }
+    .None
+}
+
+test "routes are sorted and unique" {
+    let rows = routes()
+    for i in 1..rows.len() { assert rows[i - 1].name < rows[i].name }
+}

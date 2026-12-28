@@ -2,18 +2,6 @@ import { describe, expect, test } from "bun:test";
 
 import * as THREE from "three";
 
-import { sameReactVisibleState } from "../App";
-import { PRESET_BY_ID, resolveParams } from "../presets";
-import {
-  type CameraLabState,
-  DEFAULT_ASSET_ANGLE,
-  DEFAULT_ASSET_ID,
-  DEFAULT_DANCE_ANGLE,
-  DEFAULT_PRESET_ID,
-  DEFAULT_SKY_PRESET,
-  DEFAULT_VIEW_MODE,
-  SKY_PRESETS,
-} from "../types";
 import {
   attachStageMouseLook,
   clampFlySpeed,
@@ -233,37 +221,4 @@ describe("stage flight", () => {
     }
   });
 
-  test("sameReactVisibleState reacts to flySpeed and moveMode updates while ignoring t ticks", () => {
-    const preset = PRESET_BY_ID[DEFAULT_PRESET_ID];
-    const base: CameraLabState = {
-      domain: "assets",
-      presetId: preset.id,
-      compareEnabled: false,
-      compareId: null,
-      playing: true,
-      loop: true,
-      playbackRate: 1,
-      t: 0,
-      viewMode: DEFAULT_VIEW_MODE,
-      guides: [...preset.guides],
-      theme: "dark",
-      params: resolveParams(preset),
-      danceId: "default",
-      danceAngle: DEFAULT_DANCE_ANGLE,
-      danceLoading: false,
-      assetId: DEFAULT_ASSET_ID,
-      assetAngle: DEFAULT_ASSET_ANGLE,
-      assetCutaway: true,
-      assetLoading: false,
-      flySpeed: 8,
-      moveMode: "creative",
-      skyPreset: DEFAULT_SKY_PRESET,
-      sunAzimuth: SKY_PRESETS[DEFAULT_SKY_PRESET].sunAzimuth,
-      sunElevation: SKY_PRESETS[DEFAULT_SKY_PRESET].sunElevation,
-      exposure: SKY_PRESETS[DEFAULT_SKY_PRESET].exposure,
-    };
-    expect(sameReactVisibleState(base, { ...base, t: 0.5 })).toBe(true);
-    expect(sameReactVisibleState(base, { ...base, flySpeed: 16 })).toBe(false);
-    expect(sameReactVisibleState(base, { ...base, moveMode: "spectator" })).toBe(false);
-  });
 });

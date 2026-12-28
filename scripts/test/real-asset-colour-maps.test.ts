@@ -7,10 +7,10 @@ import { Document, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, KHRTextureBasisu } from "@gltf-transform/extensions";
 import sharp from "sharp";
 
-import { checkText, type ModelCheckReport } from "../real-asset/check";
+import type { ModelCheckReport } from "../real-asset/check";
 import { encodeKtx2Fallback } from "../real-asset/compress";
+import { MC } from "./mc";
 
-const CLI = join(import.meta.dir, "../real-asset.ts");
 const temps: string[] = [];
 const makeTemp = () => {
   const dir = mkdtempSync(join(tmpdir(), "real-asset-maps-test-"));
@@ -37,7 +37,7 @@ const redOverBlue = async (size: number) => {
 };
 
 function check(model: string, out: string): ModelCheckReport {
-  const run = Bun.spawnSync([process.execPath, CLI, "check", model, "--out", out, "--json"], { timeout: 150_000 });
+  const run = Bun.spawnSync([MC, "real-asset", "check", model, "--out", out, "--json"], { timeout: 150_000 });
   const stdout = run.stdout.toString();
   if (!stdout.startsWith("{")) throw new Error(`check printed no report: ${stdout}${run.stderr.toString()}`);
   return JSON.parse(stdout) as ModelCheckReport;
@@ -123,7 +123,6 @@ describe("real-asset check colour-map sheet", () => {
     expect(report.warnings.find((w) => w.code === "unreadable-colour-map")?.message).toContain("rotten");
     expect(report.mapSheet).toBe(join(dir, "kit-maps.jpg"));
     expect((await sharp(report.mapSheet!).metadata()).width).toBeGreaterThan(1500);
-    expect(checkText(report)).toContain(report.mapSheet!);
   }, 180_000);
 
   test("draws a KTX2 map the right way up", async () => {

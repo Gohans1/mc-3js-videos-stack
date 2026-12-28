@@ -1,0 +1,124 @@
+namespace soundtrack
+
+const HELP: str = """
+    dist/bin/mc.exe soundtrack <audit|credits|mux> ...
+    The licences and credits of a film's recordings, and its sound put on the finished picture. Paths are read from --root.
+
+      audit                                   every recording of the manifests: licence allowed and read by somebody, credit
+                                              line, ids and addresses that agree, a file that decodes. Writes audit.json and a
+                                              Markdown table; what an agent wrote in audit.json stays. Exit code 1: a blocker
+          --report out/qa/mix_report.json     only what the film uses is in scope
+          --out FILE                          the audit to write, and to take the agent's fields from (<manifests>/audit.json)
+          --existing FILE                     take the agent's fields from this audit instead
+          --table FILE                        the Markdown table (--out with .md)
+          --fetch, --fetch-all                also compare the bytes with download_url: for what the film uses, or for all
+          --decode scope|all|none             which files to decode from end to end
+          --json                              print everything
+      credits                                 CREDITS.md and the text for the video's description, from the mix report. Exit code 1:
+                                              something to fix before publishing
+          --report out/qa/mix_report.json  --design FILE  --audit FILE  --title NAME
+          --out CREDITS.md  --desc out/CREDITS_description.txt
+      mux --video out/film.mp4                the sound on the picture: the picture is copied, the sound becomes AAC 48 kHz stereo
+                                              and is cut where the picture ends
+          --audio out/audio/soundtrack.wav  --out FILE  --abr 320k
+          --keep-old FILE                     where the old file goes when --out is the video itself
+                                              (out/superseded/<name>_prev.<ending>); never overwritten
+
+      --root .  --manifests audio/assets/manifests
+    The licence policy: .claude/skills/real-sound/references/licences.md
+    """
+
+/// What to print, and whether the checks passed.
+priv struct Said { text: str, ok: bool }
+
+/// Keeps the audit that is about to be overwritten as `<name>.prev.json`, and one written by hand once as `<name>.handwritten.json`.
+priv fn backup(path: str) -> Vec<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    if !files.is_file(path) { return [] }
+    let stem = bare(path)
+    let done: Vec<str> = ["$stem.prev.json"]
+    files.copy(path, done[0])?
+    let rows = js.json.list(std.json.Value.parse(files.read(path) ?? "") ?? std.json.Value.Null)
+    let hand = "$stem.handwritten.json"
+    if !any_has(rows, "audit_tool") && !files.exists(hand) {
+        files.copy(path, hand)?
+        done.push(hand)
+    }
+    done
+}
+
+/// `path` without its ending.
+priv fn bare(path: str) -> str { at(js.path.parent(path), ending(js.path.name(path)).0) }
+
+priv fn run_audit(g: args.Given, root: str, folder: str) -> Said
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { args.Halt, ffmpeg.Failed, std.json.Bad, std.sys.IoError }
+{
+    let out = at(root, g.value("--out") ?? "$folder/audit.json")
+    let how = g.value("--decode") ?? "scope"
+    if how != "scope" && how != "all" && how != "none" { fail args.wrong("--decode is scope, all or none, not $how") }
+    let decode: Decode = if how == "scope" { .Scope } else if how == "all" { .All } else { .Nothing }
+    let a = audit(Wish {
+        root: root.clone(), manifests: folder.clone(), report: g.value("--report"), existing: g.value("--existing") ?? out.clone()
+        fetch: g.has("--fetch"), fetch_all: g.has("--fetch-all"), decode
+    })?
+    let kept = backup(out)?
+    let how_written = py.Json { indent: 1, ascii: false }
+    files.write(out, "${py.dumps(a.records_json(), how_written)?}\n")?
+    let table = at(root, g.value("--table") ?? "${bare(out)}.md")
+    files.write(table, "# Licence and file audit\n\n${a.summary()}\n\n${a.table()}")?
+    let backups = if kept.is_empty() { "" } else { " (previous audit kept as ${std.text.join(kept, ", ")})" }
+    let text = if g.has("--json") { py.dumps(a.json(), how_written)? } else { "${a.lines()}wrote $out and $table$backups" }
+    Said { text, ok: a.is_clean() }
+}
+
+priv fn run_credits(g: args.Given, root: str, folder: str) -> Said
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, std.sys.IoError }
+{
+    let c = credits(CreditWish {
+        root: root.clone(), report: g.value("--report") ?? "out/qa/mix_report.json", manifests: folder.clone(), design: g.value("--design"), audit: g.value("--audit"), title: g.value("--title")
+    })?
+    let (out, desc) = (g.value("--out") ?? "CREDITS.md", g.value("--desc") ?? "out/CREDITS_description.txt")
+    files.write(at(root, out), c.markdown)?
+    files.write(at(root, desc), c.description)?
+    let lines: Vec<str> = [c.summary.clone(), "wrote $out and $desc"]
+    for p in c.problems { lines.push("PROBLEM: $p") }
+    Said { text: std.text.join(lines, "\n"), ok: c.problems.is_empty() }
+}
+
+priv fn run(argv: Vec<str>) -> Said
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, web.Net } fails { args.Halt, ffmpeg.Failed, std.json.Bad, std.sys.IoError }
+{
+    let kind = argv.get_cloned(0) ?? "help"
+    let options: Vec<str> = match kind.clone() {
+        "audit" => ["--manifests DIR", "--report FILE", "--out FILE", "--existing FILE", "--table FILE", "--fetch", "--fetch-all", "--decode WHICH", "--json"],
+        "credits" => ["--manifests DIR", "--report FILE", "--design FILE", "--audit FILE", "--out FILE", "--desc FILE", "--title NAME"],
+        "mux" => ["--video FILE", "--audio FILE", "--out FILE", "--abr RATE", "--keep-old FILE"],
+        "help" | "--help" | "-h" => { fail args.Halt { code: 0, out: HELP } },
+        _ => { fail args.wrong("$kind is not one of audit, credits and mux") },
+    }
+    options.push("--root DIR")
+    let g = args.read(args.Rules { help: HELP, options, words: .Some(0) }, argv[1..].to_vec())?
+    let root = js.path.posix(js.path.absolute(g.value("--root") ?? ".")?)
+    let folder = g.value("--manifests") ?? "audio/assets/manifests"
+    if kind == "audit" { return run_audit(g, root, folder)? }
+    if kind == "credits" { return run_credits(g, root, folder)? }
+    let video = g.value("--video") ?? "out/film.mp4"
+    let text = join(Join {
+        root, out: g.value("--out") ?? video.clone(), video, audio: g.value("--audio") ?? "out/audio/soundtrack.wav", abr: g.value("--abr") ?? "320k", keep: g.value("--keep-old")
+    })?
+    Said { text, ok: true }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    provide { web.Net.Curl } {
+        try {
+            let r = run(std.os.args())?
+            std.sys.Stdio.write_out("${r.text}\n")?
+            if r.ok { 0 } else { 1 }
+        } catch {
+            args.Halt { code, out, err } => args.halted(code, out, err),
+            ffmpeg.Failed { program, args: words, how, said: told } => args.halted(1, "", "${ffmpeg.Failed { program: program.clone(), args: words.clone(), how, said: told.clone() }.text()}\n${told.trim()}\n"),
+            std.sys.IoError { kind, path } => args.io_failed(kind, path),
+            std.json.Bad { .. } => 1,
+        }
+    }
+}

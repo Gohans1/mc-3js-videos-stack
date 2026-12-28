@@ -132,10 +132,10 @@ like `45%` or `1904` that TTS should read as `"forty-five percent"` or
 
 ### Step 3 — Run Deterministic Pre-TTS Audit
 ```bash
-python .claude/skills/rewrite-script/scripts/audit_rewrite.py beats.json --strict
+dist/bin/mc.exe rewrite audit beats.json --strict
 ```
 Fix every `[FAIL]` before generating audio. For human review, inspect the printed
-Before/After sync table (or `--format cards` / `--json`). Present the clean
+Before/After cards (or `--format markdown` / `--format json`). Present the clean
 rewrite and plain spoken paragraph to the user for approval before burning TTS
 if they asked to review copy first.
 
@@ -143,14 +143,14 @@ if they asked to review copy first.
 Delegate voice generation and loudness/silence post-processing to
 `.claude/skills/aistudio-tts` (generate the **entire** script in ONE contiguous
 pass so pitch floor and tone stay uniform; pass `--no-gap-trim` to
-`post-process.py` if preserving an intentional `>260ms` unsliced `[SFX_BEAT]`):
+`mc takes post` if preserving an intentional `>260ms` unsliced `[SFX_BEAT]`):
 - **Production film:** run `bun run voice:align` and `bun run voice:assemble`
   inside the film project.
 - **Isolated scratch preview (fixed MP4, read-only on `films/`):** align with
   `scripts/voice/words.py` (run by the `ASR_PYTHON` interpreter), then run the optional hardened
   scratch builder:
   ```bash
-  python .claude/skills/rewrite-script/scripts/assemble_scene_locked.py \
+  dist/bin/mc.exe rewrite assemble \
     --wav tts_post.wav --words tts_words.json --beats beats.json \
     --out-prefix scratch/preview/film_rw \
     --preview-video films/<name>/renders/draft_video.mp4 --strict
@@ -163,7 +163,7 @@ pass so pitch floor and tone stay uniform; pass `--no-gap-trim` to
 Run the standalone post-TTS verifier on **either** production `words.json` or
 scratch `*_assembled.words.json`:
 ```bash
-python .claude/skills/rewrite-script/scripts/audit_alignment.py \
+dist/bin/mc.exe rewrite align \
   --beats beats.json --words film_rw_assembled.words.json --strict
 ```
 Verify directly with your own ears (listen to the rendered WAV) and eyes
@@ -172,7 +172,7 @@ pauses feel natural, and every spoken action lands on its visual beat.
 
 ## Skill & Tool Handoff Map (Zero Duplication)
 
-- **Voice generation, presets & `post-process.py`** → `.claude/skills/aistudio-tts`
+- **Voice generation, presets & `mc takes post`** → `.claude/skills/aistudio-tts`
 - **Original Audio-First Shorts (no locked picture)** → `.claude/skills/zack-d-films`
 - **Shot extraction from raw reference MP4** → `.claude/skills/analyze-ref-video`
 - **Production film voice integration** → `bun run voice:align` / `bun run voice:assemble`

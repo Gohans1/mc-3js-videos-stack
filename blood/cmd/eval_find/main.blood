@@ -1,0 +1,242 @@
+/// `mc eval:find`: runs each case through `mc find` and keeps the scores of every finished run.
+namespace eval_find
+
+const SECOND: u64 = 1000000000
+const CASE_SECONDS: u64 = 300
+
+pub fn halt(code: u8, why: str) -> args.Halt { args.Halt { code, err: "$why\n" } }
+
+/// What `mc find` said, and how it ended.
+pub struct Said { out: str = "", err: str = "", ok: bool = false, trouble: str = "" }
+
+/// Runs this checkout's own `find`, as `bun run find` does.
+pub fn find(root: str, words: Vec<str>, seconds: u64, env: Option<Vec<str>>) -> Said needs { std.sys.Process } {
+    let cmd = std.sys.command(js.path.resolve(root, "dist/bin/mc.exe"))
+    cmd.args = ["find"]
+    cmd.args.append_move(words.clone())
+    cmd.cwd = root.clone()
+    cmd.env = env.clone()
+    cmd.timeout_ns = seconds * SECOND
+    match try std.sys.Process.run_status(cmd) {
+        .Ok(done) => Said { out: done.stdout.clone(), err: done.stderr.clone(), ok: done.status is .Code { code: 0 } }
+        .Err(std.sys.IoError { kind, .. }) => Said { trouble: if kind is .TimedOut { "timed out after ${seconds}s" } else { "find did not start: $kind" } }
+    }
+}
+
+/// The ids of the keyword block of `find --json`.
+priv fn word_hits(text: str) -> Option<Vec<Hit>> {
+    let v = std.json.Value.parse(text) ?? std.json.Value.Null
+    let .Some(rows) = openfilm.list_of(js.json.get(js.json.get(v, "keyword"), "results")) else { return .None }
+    let out: Vec<Hit> = []
+    for i in 0..std.num.min(rows.len(), 5) {
+        let .Some(id) = js.json.str(rows[i], "id") else { return .None }
+        out.push(Hit { id, share: .None, fits: .None })
+    }
+    .Some(out)
+}
+
+/// `Math.round(ms) / 1000`
+priv fn seconds_since(start: u64) -> f64 needs { std.sys.Clock } { ((std.sys.Clock.now() - start + 500000) / 1000000).to_f64() / 1000.0 }
+
+/// Runs one case.
+pub fn once(root: str, c: Case, mode: str, env: Option<Vec<str>>) -> Row needs { std.sys.Clock, std.sys.Process } {
+    let start = std.sys.Clock.now()
+    let words: Vec<str> = if mode == "jev" { ["--jev"] } else { ["--json", "--offline"] }
+    words.append_move(["--kind", c.kind.clone(), c.query.clone(), "-n", "5"])
+    let said = find(root, words, CASE_SECONDS, env)
+    let hits: Vec<Hit> = []
+    let trouble = ""
+    if mode == "jev" { hits = read_hits("${said.out}\n${said.err}") } else if word_hits(said.out) is .Some(found) { hits = found } else { trouble = "Cannot read keyword JSON" }
+    let silent = mode == "jev" && hits.all { hit => hit.share.is_none() }
+    let scored = match try score(c, mode, hits) {
+        .Ok(s) => s
+        .Err(regex.Refused { why, .. }) => { trouble = "accept is no pattern: $why"; Score { verdict: "-", rank: -1, ok: false } }
+    }
+    let row = Row {
+        id: c.id.clone(), kind: c.kind.clone(), lang: c.lang.clone(), style: c.style.clone(), query: c.query.clone(), accept: c.accept.clone()
+        mode: mode.clone(), hits, verdict: scored.verdict, rank: scored.rank, ok: scored.ok, secs: seconds_since(start)
+    }
+    if !said.ok || silent || !trouble.is_empty() {
+        let lines = "${said.trouble}\n${said.err}\n${said.out}\n$trouble".trim().split("\n")
+        let from = lines.len() - std.num.min(lines.len(), 4)
+        row.err = .Some(js.text.take(std.text.join([lines[i].clone() for i in from..lines.len()], " | "), 600))
+    }
+    row
+}
+
+@derive(std.Json, Copy)
+pub struct Tally { n: u64 = 0, ok: u64 = 0, acc: f64 = 0.0 }
+
+/// Per cent with one decimal.
+priv fn percent(part: u64, all: u64) -> f64 { if all == 0 { 0.0 } else { (1000.0 * part.to_f64() / all.to_f64() + 0.5).floor() / 10.0 } }
+
+priv fn tally(rows: Vec<Row>, key: |Row| -> str) -> Map<str, Tally> {
+    let out: Map<str, Tally> = Map.new()
+    for row in rows {
+        let name = key(row)
+        let t = out.lookup(name) ?? Tally {}
+        let ok = t.ok + (if row.ok { 1 } else { 0 })
+        out.insert(name, Tally { n: t.n + 1, ok, acc: percent(ok, t.n + 1) })
+    }
+    out
+}
+
+@derive(std.Json, Copy)
+priv struct Seconds { mean: f64, max: f64 }
+
+/// One line of `runs/history.jsonl`.
+@derive(std.Json)
+priv struct Summary {
+    at: str
+    set: str
+    mode: str
+    kind: str
+    commit: str
+    dirty: bool
+    @std.Json(omit_empty: true) note: Option<str>
+    n: u64
+    @std.Json(omit_empty: true) failed: Option<u64>
+    accuracy: f64
+    top3: f64
+    none: Option<Tally>
+    @std.Json(rename: "byKind") by_kind: Map<str, Tally>
+    @std.Json(rename: "byLang") by_lang: Map<str, Tally>
+    @std.Json(rename: "byStyle") by_style: Map<str, Tally>
+    secs: Seconds
+}
+
+priv fn git(root: str, words: Vec<str>) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command("git")
+    cmd.args = words.clone()
+    cmd.cwd = root.clone()
+    cmd.timeout_ns = 10 * SECOND
+    if (try std.sys.Process.run_status(cmd)) is .Ok(done) { done.stdout.trim().clone() } else { "" }
+}
+
+/// What a set is run with.
+priv struct Plan { root: str, home: str, kind: str, fresh: bool, finish: bool, note: Option<str>, jobs: u64, env: Option<Vec<str>> }
+
+priv fn append(path: str, line: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .Append)?
+    let done = try std.sys.Fs.write_all(fd, "$line\n")
+    std.sys.Fs.close_quiet(move fd)
+    done?
+}
+
+/// The rows of a stopped run, the last one of each case.
+priv fn kept(path: str) -> Map<str, Row> needs { std.sys.Fs } {
+    let out: Map<str, Row> = Map.new()
+    for line in (files.read(path) ?? "").split("\n") {
+        if line.trim().is_empty() { continue }
+        if (try std.json.decode<Row>(line)) is .Ok(row) { out.insert(row.id.clone(), row) }
+    }
+    out
+}
+
+priv fn missed(r: Row) -> str {
+    let named = std.text.join(["${r.hits[i].id}${if r.hits[i].fits is .Some(x) { " fits ${js.number(x)}" } else { "" }}" for i in 0..std.num.min(r.hits.len(), 3)], ", ")
+    let trouble = if r.err is .Some(why) { "  ERR $why" } else { "" }
+    "  ${if r.ok { "ok  " } else { "MISS" }} ${r.id} ${r.kind} \"${r.query}\" -> ${if named.is_empty() { "nothing" } else { named }}$trouble\n"
+}
+
+priv fn accuracies(by: Map<str, Tally>) -> str { std.text.join(["${row.0} ${js.number(row.1.acc)}" for row in by.entries()], ", ") }
+
+/// Runs one set in one mode; answers without a summary when cases are left to retry.
+priv fn run_set(p: Plan, set: str, all: Vec<Case>, mode: str)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
+    let cases = [c.clone() for c in all if p.kind.is_empty() || c.kind == p.kind]
+    let part = js.path.resolve(p.home, "runs/$set.$mode.partial.jsonl")
+    if p.fresh { files.remove_quiet(part) }
+    let done = kept(part)
+    let todo: Vec<Case> = []
+    for c in cases {
+        if p.finish { break }
+        if done.lookup(c.id) is .Some(r) { if r.err.is_none() && r.query == c.query && r.accept == c.accept && r.kind == c.kind { continue } }
+        todo.push(c.clone())
+    }
+    std.sys.Stdio.write_out("$set $mode: ${cases.len()} cases, ${todo.len()} to run\n")?
+    let at: u64 = 0
+    while at < todo.len() {
+        let count = std.num.min(p.jobs, todo.len() - at)
+        let rows = std.tasks.for_n_bounded<Row>(count, count) { i => once(p.root, todo[at + i], mode, p.env.clone()) }
+        for r in rows {
+            append(part, std.json.encode(r))?
+            if !r.ok || r.err.is_some() { std.sys.Stdio.write_out(missed(r))? }
+            done.insert(r.id.clone(), r.clone())
+        }
+        at += count
+    }
+    let ran: Vec<Row> = []
+    for c in cases { if done.lookup(c.id) is .Some(r) { ran.push(r) } }
+    let errors = cases.len() - [r.id.clone() for r in ran if r.err.is_none()].len()
+    if errors > 0 && !p.finish {
+        std.sys.Stdio.write_out("$set $mode: $errors cases failed to run (kept in $part); run again to retry them\n")?
+        return
+    }
+    let rows = [r.clone() for r in ran if !p.finish || r.err.is_none()]
+    files.write(js.path.resolve(p.home, "runs/$set.$mode.jsonl"), "${std.text.join([std.json.encode(r) for r in rows], "\n")}\n")?
+    files.remove_quiet(part)
+    let ok = [r.id.clone() for r in rows if r.ok].len()
+    let wants = [r.clone() for r in rows if r.accept != "NONE"]
+    let empty = [r.clone() for r in rows if r.accept == "NONE"]
+    let total: f64 = 0.0
+    let most: f64 = 0.0
+    for r in rows { total = total + r.secs; most = most.max(r.secs) }
+    let s = Summary {
+        at: js.iso(std.sys.Clock.wall()), set: set.clone(), mode: mode.clone(), kind: if p.kind.is_empty() { "all" } else { p.kind.clone() }
+        commit: git(p.root, ["rev-parse", "--short", "HEAD"])
+        dirty: !git(p.root, ["status", "--porcelain", "blood/cmd/find", "blood/lib/entries", "blood/lib/jev", "blood/lib/mocap", "packages/clip-catalog", "packages/film-stage/src"]).is_empty()
+        note: p.note.clone(), n: rows.len(), failed: if errors > 0 { .Some(errors) } else { .None }
+        accuracy: percent(ok, rows.len()), top3: percent([r.id.clone() for r in wants if r.rank >= 0 && r.rank < 3].len(), wants.len())
+        none: tally(empty, { _ => "none" }).lookup("none")
+        by_kind: tally(rows, { r => r.kind.clone() }), by_lang: tally(rows, { r => r.lang.clone() }), by_style: tally(rows, { r => r.style.clone() })
+        secs: Seconds { mean: js.rounded(total / std.num.max(rows.len(), 1).to_f64(), 2), max: most }
+    }
+    append(js.path.resolve(p.home, "runs/history.jsonl"), std.json.encode(s))?
+    std.sys.Stdio.write_out("$set $mode: ${js.number(s.accuracy)}% right ($ok/${rows.len()}), top-3 ${js.number(s.top3)}%; by kind ${accuracies(s.by_kind)}; by lang ${accuracies(s.by_lang)}\n")?
+}
+
+priv fn work(argv: Vec<str>) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, std.sys.IoError } {
+    let is_dual = argv.contains("--mode=dual") || argv.find_index({ word => word == "--mode" }) is .Some(i) && argv.get_cloned(i + 1) == Option.Some("dual")
+    let root = repo.root() catch { m => fail halt(1, m.text()) }
+    if is_dual { return dual(root, argv)? }
+    let g = args.read(args.Rules { help: HELP, options: ["--set NAME", "--mode jev|words|both|dual", "--kind KIND", "--fresh", "-j N", "--finish", "--note TEXT"], words: .Some(0) }, argv)?
+    let mode = g.value("--mode") ?? "jev"
+    if !"jev words both".split(" ").contains(mode) { fail halt(2, "--mode takes jev, words, both or dual") }
+    let home = js.path.resolve(root, "scripts/evals/find")
+    let sets: Vec<str> = if g.value("--set") is .Some(one) { [one] } else { ["dev", "holdout-a", "holdout-b"] }
+    let here = std.sys.Fs.resolve(".") ?? root.clone()
+    let v = vault.open_in(root, here) catch { vault.Broken { why } => fail halt(2, why) }
+    let env = try { proc.env_with(v.inherited()?)? } catch { std.Malformed { .. } => fail halt(2, "this environment or the .env files hold a value that cannot be passed on") }
+    let p = Plan {
+        root: root.clone(), home: home.clone(), kind: g.value("--kind") ?? "", fresh: g.has("--fresh"), finish: g.has("--finish"), note: g.value("--note")
+        jobs: if g.value("-j") is .Some(text) { args.number("-j", text, args.Range { min: 1.0, max: 64.0, whole: true })?.to_u64() } else { 3 }
+        env: .Some(env)
+    }
+    std.sys.Fs.make_dir_all(js.path.resolve(home, "runs"))?
+    for set in sets {
+        let file = js.path.resolve(home, "cases/$set.tsv")
+        if !openfilm.is_there(file) {
+            if g.has("--set") { fail halt(2, "no set $set: cases/$set.tsv") }
+            continue
+        }
+        let cases = read_cases(set, files.read(file) ?? "")?
+        for each in (if mode == "both" { "jev words" } else { mode }).split(" ") { run_set(p, set, cases, each)? }
+    }
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try { provide { std.tasks.PoolTasks } { work(std.os.args())? } } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}
+
+test "accuracies are per cent with one decimal" {
+    assert percent(2, 3) == 66.7 && percent(0, 0) == 0.0 && percent(1, 8) == 12.5
+    let hits = word_hits("{\"keyword\":{\"results\":[{\"id\":\"door\"},{\"id\":\"gate\"}]}}") ?? []
+    assert hits.len() == 2 && hits[1].id == "gate"
+    assert word_hits("nothing").is_none()
+}

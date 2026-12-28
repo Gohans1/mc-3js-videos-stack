@@ -1,5 +1,6 @@
 # [compiler] The `ffi` hint for `std.os.Libc` asks for a list of symbols, but `ffi: Ffi {}` is enough
 
+- **Posted:** https://github.com/anomalyco/blood/issues/7626, 26 December 2026 21:16
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026

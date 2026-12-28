@@ -1,0 +1,281 @@
+/// Which images were meant, what they are called on a sheet, and where a sheet may be written.
+namespace sheet
+
+const KINDS: [str; 4] = [".jpg", ".jpeg", ".png", ".webp"]
+
+/// The command ends with this message; 2 is a wrong request, 1 is work that failed.
+priv fn stop(why: str, code: u8 = 2) -> args.Halt { args.Halt { code, err: "$why\n" } }
+
+/// The ending of a file name in small letters, with its dot.
+priv fn ending(path: str) -> str {
+    let name = js.path.name(path)
+    let dot = name.rfind(".") ?? return ""
+    if dot == 0 { "" } else { std.text.lower(name[dot..]) }
+}
+
+/// The file name without its ending.
+priv fn stem(path: str) -> str { let name = js.path.name(path); name[..name.len() - ending(path).len()].clone() }
+
+priv fn is_image(path: str) -> bool { KINDS.any({ w => w == ending(path) }) }
+
+priv fn is_file(path: str) -> bool needs { std.sys.Fs } { let s = try std.sys.Fs.stat(path); if s is .Ok(stat) { stat.kind is .File } else { false } }
+priv fn is_folder(path: str) -> bool needs { std.sys.Fs } { let s = try std.sys.Fs.stat(path); if s is .Ok(stat) { stat.kind is .Dir } else { false } }
+
+/// The number between `_` and `s` that ends a name: `view_a_4.5s`.
+priv fn second_in(name: str) -> Option<f64> {
+    if !name.ends_with("s") { return .None }
+    let at = name.rfind("_") ?? return .None
+    plain_number(name[at + 1..name.len() - 1].clone())
+}
+
+/// `-?\d+(\.\d+)?`
+priv fn plain_number(text: str) -> Option<f64> {
+    let parts = (if text.starts_with("-") { text[1..].clone() } else { text.clone() }).split(".")
+    if parts.len() > 2 || !parts.all({ p => is_digits(p) }) { return .None }
+    .Some(std.num.parse_f64(text) ?? return .None)
+}
+
+priv fn is_digits(text: str) -> bool { !text.is_empty() && [text.byte(i) for i in 0..text.len()].all { b => std.text.is_ascii_digit(b) } }
+
+/// A whole number from 1 without a leading zero.
+priv fn count_of(text: str) -> Option<u64> { if is_digits(text) && !text.starts_with("0") { .Some(std.num.parse_u64(text) ?? return .None) } else { .None } }
+
+priv fn by_second(a: (Option<f64>, str), b: (Option<f64>, str)) -> std.Ordering {
+    if a.0 is .Some(s) {
+        let t = b.0 ?? return .Less
+        if s < t { return .Less }
+        if s > t { return .Greater }
+    } else if b.0.is_some() {
+        return .Greater
+    }
+    if a.1 < b.1 { .Less } else if a.1 > b.1 { .Greater } else { .Equal }
+}
+
+/// `<prefix><second>s.jpg` in `folder`, by their seconds.
+priv fn stills_in(folder: str, prefix: str) -> Vec<str> needs { std.sys.Fs } {
+    let entries = std.sys.Fs.list(folder) ?? return []
+    let found: Vec<(Option<f64>, str)> = []
+    for e in entries {
+        if !e.name.starts_with(prefix) || !e.name.ends_with("s.jpg") || e.name.len() < prefix.len() + 6 { continue }
+        if plain_number(e.name[prefix.len()..e.name.len() - 5].clone()) is .Some(t) { found.push((.Some(t), "$folder/${e.name}")) }
+    }
+    found.sort_by(by_second)
+    [path.clone() for (_, path) in found]
+}
+
+/// Whether `name` fits a pattern of `*`, `?` and `[abc]`, whatever its case.
+priv fn fits(pattern: [u8], name: [u8]) -> bool {
+    if pattern.len() == 0 { return name.len() == 0 }
+    let first = pattern[0]
+    if first == '*' {
+        for from in 0..=name.len() { if fits(pattern[1..], name[from..]) { return true } }
+        return false
+    }
+    if name.len() == 0 { return false }
+    if first == '[' {
+        let end: u64 = 1
+        while end < pattern.len() && pattern[end] != ']' { end += 1 }
+        if end < pattern.len() { return in_set(pattern[1..end], name[0]) && fits(pattern[end + 1..], name[1..]) }
+    }
+    (first == '?' || std.text.ascii_lower(first) == std.text.ascii_lower(name[0])) && fits(pattern[1..], name[1..])
+}
+
+/// `abc`, `a-f` and `!abc`.
+priv fn in_set(set: [u8], byte: u8) -> bool {
+    let not = set.len() > 0 && set[0] == '!'
+    let i: u64 = if not { 1 } else { 0 }
+    let found = false
+    while i < set.len() {
+        if i + 2 < set.len() && set[i + 1] == '-' {
+            found = found || (byte >= set[i] && byte <= set[i + 2])
+            i += 3
+        } else {
+            found = found || byte == set[i]
+            i += 1
+        }
+    }
+    found != not
+}
+
+priv fn has_wildcard(text: str) -> bool { text.contains("*") || text.contains("?") || text.contains("[") }
+
+/// The images a pattern names, seen from `base`; folders may hold wildcards too.
+priv fn images_like(base: str, pattern: str) -> Vec<str> needs { std.sys.Fs } {
+    let parts = js.path.posix(pattern).split("/")
+    let fixed: u64 = 0
+    while fixed < parts.len() && !has_wildcard(parts[fixed]) { fixed += 1 }
+    let start = std.text.join([parts[i].clone() for i in 0..fixed], "/")
+    if pattern.starts_with("/") && start.is_empty() { start = "/" }
+    let places: Vec<str> = [js.path.resolve(base, start)]
+    for i in fixed..parts.len() {
+        let next: Vec<str> = []
+        for place in places {
+            for e in std.sys.Fs.list(place) ?? [] {
+                if e.name.starts_with(".") && !parts[i].starts_with(".") { continue }
+                if fits(parts[i], e.name) { next.push(js.path.join(place, e.name)) }
+            }
+        }
+        places = next
+    }
+    let found: Vec<(Option<f64>, str)> = []
+    for path in places { if is_image(path) && is_file(path) { found.push((second_in(stem(path)), path.clone())) } }
+    found.sort_by(by_second)
+    [path.clone() for (_, path) in found]
+}
+
+/// The folders a typed name is looked up in: the one `bun run` was typed in, then the film.
+priv fn typed_from(name: str, here: str) -> Vec<str> needs { std.sys.Env } {
+    let first = std.sys.Env.var("INIT_CWD") ?? ""
+    if first.is_empty() { first = std.sys.Env.var("npm_config_local_prefix") ?? "" }
+    if first.is_empty() || js.path.relative(here, first).is_empty() || !is_inside(first, here) || std.path.is_abs_in(std.path.host_flavor(), name) { return [here.clone()] }
+    [first, here.clone()]
+}
+
+priv fn is_inside(path: str, folder: str) -> bool {
+    let way = js.path.relative(folder, path)
+    way != ".." && !way.starts_with("..\\") && !(way.len() > 1 && way.byte(1) == ':') && !way.starts_with("\\\\")
+}
+
+/// The files behind typed names and patterns, in the order typed.
+priv fn images_of(typed: Vec<str>, here: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs } fails { args.Halt } {
+    let out: Vec<str> = []
+    for name in typed {
+        let from = typed_from(name, here)
+        let tried = [js.path.resolve(base, name) for base in from]
+        if has_wildcard(name) {
+            let found: Vec<str> = []
+            for base in from { if found.is_empty() { found = images_like(base, name) } }
+            if found.is_empty() { fail stop("no image files match ${std.text.join(tried, " or ")}") }
+            out.append_move(found)
+            continue
+        }
+        let path = tried[tried.len() - 1].clone()
+        for i in 0..tried.len() { if std.sys.Fs.exists(tried[i]) ?? false { path = tried[i].clone(); break } }
+        if !is_image(path) { fail stop("unsupported image $name: expected .jpg, .jpeg, .png, or .webp") }
+        if is_folder(path) { fail stop("$name is a folder, not an image") }
+        if !is_file(path) { fail stop("no image file ${std.text.join(tried, " or ")}") }
+        out.push(path)
+    }
+    out
+}
+
+priv fn times_in(all: Vec<str>, one: str) -> u64 { all.count { x => x == one } }
+
+priv fn folder(path: str) -> str { js.path.name(js.path.parent(path)) }
+
+/// A name for each image that no other has: its stem, else with its folder, else with its ending, else numbered.
+priv fn captions(paths: Vec<str>) -> Vec<str> {
+    let stems = [stem(p) for p in paths]
+    let labels = [if times_in(stems, stems[i]) == 1 { stems[i].clone() } else { "${folder(paths[i])}/${stems[i]}" } for i in 0..paths.len()]
+    let again = labels.clone()
+    for i in 0..paths.len() { if times_in(labels, labels[i]) > 1 { again[i] = "${folder(paths[i])}/${js.path.name(paths[i])}" } }
+    let out: Vec<str> = []
+    for i in 0..again.len() {
+        let before: u64 = 0
+        for j in 0..i { if again[j] == again[i] { before += 1 } }
+        out.push(if times_in(again, again[i]) > 1 { "${again[i]} (${before + 1})" } else { again[i].clone() })
+    }
+    out
+}
+
+/// Where the path really is, with links followed as far as it exists.
+priv fn real(path: str) -> str needs { std.sys.Fs } {
+    let there = path.clone()
+    while !(std.sys.Fs.exists(there) ?? false) {
+        let up = js.path.parent(there)
+        if up == there { return path.clone() }
+        there = up
+    }
+    let base = std.sys.Fs.resolve(there) ?? return path.clone()
+    js.path.resolve(base, js.path.relative(there, path))
+}
+
+/// A path the user may write to: in the folder the command runs in, or in the film around it.
+priv fn writable(typed: str, here: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let shown = py.quoted(typed)
+    if typed.trim().is_empty() { fail stop("--out path cannot be empty") }
+    let path = real(js.path.resolve(here, typed))
+    let roots: Vec<str> = [here.clone()]
+    if film_above(here) is .Some(film) { roots.push(film) }
+    if !roots.any({ root => is_inside(path, root) }) { fail stop("--out must stay inside the current folder ($here), got $shown") }
+    if roots.any({ root => js.path.relative(root, path).is_empty() }) { fail stop("--out must name a file, got $shown") }
+    path
+}
+
+/// The nearest folder at or above `here` whose `package.json` is a film's.
+priv fn film_above(here: str) -> Option<str> needs { std.sys.Fs } {
+    let folder = here.clone()
+    loop {
+        if settings_of(folder) is .Object { return .Some(folder) }
+        let up = js.path.parent(folder)
+        if up == folder { return .None }
+        folder = up
+    }
+}
+
+/// What `package.json` in `folder` says under `live-studio`; null when there is nothing to read.
+priv fn settings_of(folder: str) -> std.json.Value needs { std.sys.Fs } {
+    let doc = json_file(js.path.join(folder, "package.json")) ?? return std.json.Value.Null
+    js.json.get(doc, "live-studio")
+}
+
+priv fn json_file(path: str) -> Option<std.json.Value> needs { std.sys.Fs } {
+    let text = files.read(path) ?? return .None
+    if text.starts_with("\u{feff}") { text = text[3..].clone() }
+    .Some(std.json.Value.parse(text) ?? return .None)
+}
+
+/// The file `--out` names, `.jpg` when it has no ending.
+priv fn out_file(typed: str, here: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let path = writable(typed, here)?
+    if is_folder(path) { fail stop("--out must name a file, got ${py.quoted(typed)}") }
+    if ending(path).is_empty() { path = "$path.jpg" }
+    if !is_image(path) { fail stop("--out must end in .jpg, .jpeg, .png, or .webp, got ${py.quoted(typed)}") }
+    path
+}
+
+/// `sheet.jpg` as `sheet_2.jpg`.
+priv fn numbered(path: str, part: str) -> str {
+    let end = ending(path).len()
+    "${path[..path.len() - end]}_$part${path[path.len() - end..]}"
+}
+
+/// A path as the commands print it: from `here` when it is inside.
+priv fn shown_path(path: str, here: str) -> str { js.path.posix(if is_inside(path, here) { js.path.relative(here, path) } else { path.clone() }) }
+
+test "a pattern names files as a shell does" {
+    assert fits("still_*.jpg", "still_4s.jpg") && fits("*", "") && fits("a?c", "ABC") && fits("[a-c]x", "bx") && fits("[!a]x", "bx")
+    assert !fits("still_*.jpg", "vs_still_4s.jpg") && !fits("a?", "a") && !fits("[!a]x", "ax") && fits("[a", "[a")
+}
+
+test "captions tell files apart" {
+    assert captions(["r/a_1s.jpg", "r/b.jpg"]) == ["a_1s", "b"]
+    assert captions(["r/a.jpg", "s/a.jpg", "s/b.jpg"]) == ["r/a", "s/a", "b"]
+    assert captions(["r/a.jpg", "r/a.png"]) == ["r/a.jpg", "r/a.png"]
+    assert captions(["r/a.jpg", "r/a.jpg"]) == ["r/a.jpg (1)", "r/a.jpg (2)"]
+}
+
+test "a name ends with its second" {
+    assert second_in("view_a_4.5s") == Option.Some(4.5) && second_in("still_-1s") == Option.Some(-1.0)
+    assert second_in("still_4") is .None && second_in("views") is .None && second_in("x_1.s") is .None
+    assert ending("a/b.JPG") == ".jpg" && stem("a/b.c.jpg") == "b.c" && ending(".jpg") == "" && numbered("r/a.jpg", "2") == "r/a_2.jpg"
+    assert is_inside("C:\\f\\r\\a.jpg", "C:\\f") && !is_inside("C:\\g", "C:\\f") && !is_inside("D:\\f", "C:\\f") && !is_inside("C:\\", "C:\\f")
+}
+
+test "images come in the order of their seconds, and nothing is written outside" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-")?
+        defer box.close_quiet()
+        let dir = std.sys.Fs.resolve(box.path())?
+        std.sys.Fs.make_dir_all("$dir/renders/one")?
+        for name in ["still_10s.jpg", "still_2.5s.jpg", "vs_still_1s.jpg", "still_x.jpg", "note.txt", "one/still_1s.png"] { std.sys.write_text("$dir/renders/$name", "x")? }
+        assert [js.path.name(p) for p in stills_in("$dir/renders", "still_")] == ["still_2.5s.jpg", "still_10s.jpg"]
+        assert [js.path.name(p) for p in images_like(dir, "renders/still_*.jpg")] == ["still_2.5s.jpg", "still_10s.jpg", "still_x.jpg"]
+        assert images_like(dir, "renders/o*/*").len() == 1
+        for bad in ["../a.jpg", "renders/../../a.jpg", ".", " "] { assert (try writable(bad, dir)) is .Err(_) }
+        for bad in ["renders", "renders/a.gif"] { assert (try out_file(bad, dir)) is .Err(_) }
+        assert shown_path(out_file("renders/new/grid", dir)?, dir) == "renders/new/grid.jpg"
+        std.sys.write_text("$dir/package.json", "{\"live-studio\":{}}")?
+        assert shown_path(out_file("../a.jpg", "$dir\\renders")?, dir) == "a.jpg"
+    }
+}

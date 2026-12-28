@@ -1,0 +1,111 @@
+/// How high a voice speaks, where it pauses, and which takes are close enough to be joined.
+namespace takes
+
+/// A voice's pitch: the middle one in Hz, and the semitones between its low and high tenth.
+@derive(Copy)
+pub struct Pitch { hz: f64, range: f64 }
+
+pub fn semitones(a: f64, b: f64) -> f64 { 12.0 * std.f64.log2(std.num.max(a, 1.0) / std.num.max(b, 1.0)) }
+
+/// How alike `x` is to itself `lag` samples later.
+priv fn alike(x: [f64], lag: u64) -> f64 {
+    let n = x.len() - lag
+    let (a, b, c, d): (f64, f64, f64, f64) = (0.0, 0.0, 0.0, 0.0)
+    let i: u64 = 0
+    while i + 4 <= n {
+        a += x[i] * x[i + lag]
+        b += x[i + 1] * x[i + 1 + lag]
+        c += x[i + 2] * x[i + 2 + lag]
+        d += x[i + 3] * x[i + 3 + lag]
+        i += 4
+    }
+    while i < n { a += x[i] * x[i + lag]; i += 1 }
+    a + b + c + d
+}
+
+/// Read every 15 ms from 40 ms of sound, between 70 and 320 Hz. `None` with fewer than five voiced places.
+pub fn pitch(data: [f32], rate: u32) -> Option<Pitch> {
+    let r = rate.to_f64()
+    let (win, hop) = ((r * 0.04).to_u64(), (r * 0.015).to_u64())
+    let near = std.num.max(1u64, (r / 320.0).to_u64())
+    if win == 0 || hop == 0 { return .None }
+    let far = std.num.min(win - 1, (r / 70.0).to_u64())
+    if data.len() < win || far <= near { return .None }
+    let heard: Vec<f64> = []
+    let at: u64 = 0
+    while at + win < data.len() {
+        let frame = data[at..at + win]
+        at += hop
+        if rms(frame).to_f64() < 0.015 { continue }
+        let sum = 0.0
+        for x in frame { sum += x.to_f64() }
+        let mean = sum / win.to_f64()
+        let level: Vec<f64> = [x.to_f64() - mean for x in frame]
+        let whole = alike(level, 0)
+        if whole <= 1e-9 { continue }
+        let (best, lag) = (-std.f64.INFINITY, near)
+        for l in near..far {
+            let a = alike(level, l)
+            if a > best { best = a; lag = l }
+        }
+        if best / whole > 0.45 { heard.push(r / lag.to_f64()) }
+    }
+    if heard.len() < 5 { return .None }
+    let sorted = in_order(heard)
+    .Some(Pitch { hz: py.round(percentile(sorted, 50.0), 1), range: py.round(semitones(percentile(sorted, 90.0), percentile(sorted, 10.0)), 2) })
+}
+
+/// A silence a take can be cut in.
+@derive(Copy)
+pub struct Trough { middle: f64, ms: i64 }
+
+/// Silences of at least `least` ms under `level` dB that end before the take does.
+pub fn troughs(t: Take, least: f64, level: f64) -> Vec<Trough> {
+    let (hop, win) = (std.num.max(1u64, t.count(10.0)), std.num.max(1u64, t.count(20.0)))
+    let step = hop.to_f64() / t.rate.to_f64()
+    let bar = std.f64.pow(10.0, level / 20.0)
+    let out: Vec<Trough> = []
+    let start: Option<u64> = .None
+    let i: u64 = 0
+    while i * hop + win < t.data.len() {
+        let quiet = rms(t.data[i * hop..i * hop + win]).to_f64() < bar
+        if quiet { if start.is_none() { start = .Some(i) } }
+        else if start is .Some(s) {
+            let ms = py.whole((i - s).to_f64() * step * 1000.0)
+            if ms.to_f64() >= least && s > 5 { out.push(Trough { middle: py.round((s + i).to_f64() / 2.0 * step, 3), ms }) }
+            start = .None
+        }
+        i += 1
+    }
+    out
+}
+
+/// The most takes whose pitches lie within `most` semitones of one another, as places in `hz`. Of two groups as large,
+/// the closer one; then the one nearer to the middle of all takes.
+pub fn together(hz: [(u64, f64)], most: f64) -> Vec<u64> {
+    let sorted = hz.to_vec()
+    sorted.sort_by { (a: (u64, f64), b: (u64, f64)) -> std.Ordering => by_size(a.1, b.1) }
+    let middle = if sorted.is_empty() { 0.0 } else { median([x.1 for x in sorted]) }
+    let best: Vec<u64> = []
+    let (best_span, best_off) = (std.f64.INFINITY, std.f64.INFINITY)
+    for left in 0..sorted.len() {
+        let right = left
+        while right + 1 < sorted.len() && semitones(sorted[right + 1].1, sorted[left].1) <= most + 1e-9 { right += 1 }
+        let span = semitones(sorted[right].1, sorted[left].1)
+        let off = semitones(median([x.1 for x in sorted[left..right + 1]]), middle).abs()
+        let size = right + 1 - left
+        let closer = span < best_span - 1e-6 || ((span - best_span).abs() <= 1e-6 && off < best_off)
+        if size > best.len() || (size == best.len() && closer) {
+            best = [x.0 for x in sorted[left..right + 1]]
+            best_span = span
+            best_off = off
+        }
+    }
+    best
+}
+
+test "the largest group of close pitches wins, then the closest" {
+    assert together([(0, 148.0), (1, 145.0), (2, 165.0)], 0.9) == [1u64, 0]
+    assert together([(0, 140.4), (1, 151.9)], 1.5).len() == 2 && together([(0, 140.4), (1, 151.9)], 0.9).len() == 1
+    assert together([], 0.9).is_empty()
+}

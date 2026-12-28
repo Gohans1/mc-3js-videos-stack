@@ -1,0 +1,240 @@
+/// The look of everything: two sets of colours, one of corners and motions. A view picks from here
+/// and declares no colour of its own.
+///
+/// Surfaces rise in steps from the ground the pictures lie on. Text has three strengths. The accent
+/// marks what is chosen, what leads somewhere and the one main action; yellow is a favourite, red a
+/// warning. `style_tests.blood` measures every pair that meets on the screen, in both sets.
+namespace app
+
+priv struct Colors {
+    ground: u32
+    panel: u32
+    raised: u32
+    lifted: u32
+    held: u32
+    /// Divides content.
+    line: u32
+    /// Encloses something to press or to write in: 3 to 1 on every surface.
+    edge: u32
+    /// The handle of the scroll bar.
+    grip: u32
+    ink: u32
+    soft: u32
+    faint: u32
+    accent: u32
+    accent_hover: u32
+    accent_held: u32
+    on_accent: u32
+    accent_line: u32
+    accent_ink: u32
+    chosen: u32
+    favorite: u32
+    warning: u32
+    /// Behind words that say writing is closed.
+    warning_ground: u32
+}
+
+const DARK: Colors = Colors {
+    ground: BLACK
+    panel: BASE_950
+    raised: BASE_900
+    lifted: BASE_850
+    held: BASE_800
+    line: BASE_850
+    edge: BASE_500
+    grip: BASE_600
+    ink: BASE_200
+    soft: BASE_300
+    faint: BASE_400
+    accent: BLUE_600
+    accent_hover: BLUE_500
+    accent_held: BLUE_700
+    on_accent: PAPER
+    accent_line: BLUE_400
+    accent_ink: BLUE_200
+    chosen: BLUE_850
+    favorite: YELLOW_300
+    warning: RED_200
+    warning_ground: RED_900
+}
+
+const LIGHT: Colors = Colors {
+    ground: PAPER
+    panel: BASE_50
+    raised: BASE_100
+    lifted: BASE_150
+    held: BASE_200
+    line: BASE_150
+    edge: BASE_600
+    grip: BASE_500
+    ink: BLACK
+    soft: BASE_800
+    faint: BASE_700
+    accent: BLUE_600
+    accent_hover: BLUE_700
+    accent_held: BLUE_800
+    on_accent: PAPER
+    accent_line: BLUE_600
+    accent_ink: BLUE_700
+    chosen: BLUE_100
+    favorite: YELLOW_800
+    warning: RED_700
+    warning_ground: RED_100
+}
+
+/// Words on the ground of the pictures, which is dark in both sets.
+const ON_BACKDROP: u32 = BASE_400
+const SCRIM: u32 = BLACK
+
+const RADIUS: f32 = 7.0
+/// Around the corners of its picture.
+const CARD_RADIUS: f32 = RADIUS + app.CARD_PAD
+
+pub struct Palette {
+    pub screen: ui.StyleId
+    pub ink: ui.StyleId
+    pub side: ui.StyleId
+    pub line: ui.StyleId
+    pub panel: ui.StyleId
+    pub arriving: ui.StyleId
+    pub card: ui.StyleId
+    pub card_on: ui.StyleId
+    pub picture: ui.StyleId
+    pub row: ui.StyleId
+    pub row_on: ui.StyleId
+    pub quiet: ui.StyleId
+    pub button: ui.StyleId
+    pub button_on: ui.StyleId
+    pub accent: ui.StyleId
+    pub chip: ui.StyleId
+    pub chip_on: ui.StyleId
+    pub box: ui.StyleId
+    /// A text field inside a box; without a colour of its own the theme gives it one.
+    pub field: ui.StyleId
+    pub toast: ui.StyleId
+    /// One with something to press on it.
+    pub toast_solid: ui.StyleId
+    /// The box of a note nobody can write in now: outlined, not coloured alone.
+    pub locked: ui.StyleId
+    pub banner: ui.StyleId
+    /// The place of a button that cannot be pressed now.
+    pub closed: ui.StyleId
+    pub closed_text: ui.StyleId
+    pub head: ui.StyleId
+    pub crumb: ui.StyleId
+    pub name: ui.StyleId
+    pub strong: ui.StyleId
+    pub body: ui.StyleId
+    pub soft: ui.StyleId
+    pub small: ui.StyleId
+    pub small_ink: ui.StyleId
+    pub small_soft: ui.StyleId
+    pub small_right: ui.StyleId
+    /// Small text on what is chosen.
+    pub small_on: ui.StyleId
+    pub small_right_on: ui.StyleId
+    /// A small text that leads somewhere.
+    pub small_link: ui.StyleId
+    pub warning: ui.StyleId
+    pub warning_body: ui.StyleId
+    pub small_center: ui.StyleId
+    /// Words where a picture is missing.
+    pub on_picture: ui.StyleId
+    /// Something to press on the ground of the pictures, how far a sound is, and how loud.
+    pub on_dark: ui.StyleId
+    pub time: ui.StyleId
+    pub track: ui.StyleId
+    pub track_on: ui.StyleId
+    /// A letter that stands for a picture.
+    pub sign: ui.StyleId
+    /// What a row does, shown while the pointer is on the row.
+    pub hint: ui.StyleId
+    pub label: ui.StyleId
+    pub star: ui.StyleId
+    pub link: ui.StyleId
+    pub grip: ui.StyleId
+}
+
+priv fn rgb(value: u32) -> ui.Color { ui.Color.from_rgb(value, 1.0) }
+
+priv fn letters(type_: app.Type, color: u32) -> ui.Style {
+    ui.Style { color: .Some(rgb(color)), font: ui.Font.sized(type_.size, if type_.strong { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }) }
+}
+
+/// Something to press, at rest, under the pointer and held. Without a colour at rest it is clear and says so: a button
+/// that names none gets the near-black of Blood's own theme, in both looks.
+priv fn pressable(c: Colors, glide: ui.Transition, rest: Option<u32>, hover: u32, held: u32) -> ui.Style {
+    ui.Style {
+        bg: .Some(if rest is .Some(color) { rgb(color) } else { ui.Color.clear() })
+        hover_bg: .Some(rgb(hover))
+        pressed_bg: .Some(rgb(held))
+        radius: RADIUS
+        transition: glide
+        text_align: .Some(.Center)
+        ..letters(app.BODY, c.ink)
+    }
+}
+
+pub fn palette(s: app.Model, mut v: ui.View<app.Msg>) -> app.Palette {
+    let c = if s.light { LIGHT } else { DARK }
+    let swift: ui.Transition = if s.changing_look { .Snap } else { .Curve(ui.motion.SWIFT.enter) }
+    app.Palette {
+        screen: v.style(ui.Style { bg: .Some(rgb(c.ground)) })
+        ink: v.style(letters(app.BODY, c.ink))
+        side: v.style(ui.Style { bg: .Some(rgb(c.panel)) })
+        line: v.style(ui.Style { bg: .Some(rgb(c.line)) })
+        panel: v.style(ui.Style { clip_children: true, fade_enter: true, transition: swift })
+        arriving: v.style(ui.Style { fade_enter: true, transition: swift })
+        card: v.style(ui.Style { radius: CARD_RADIUS, ..pressable(c, swift, .None, c.raised, c.lifted) })
+        card_on: v.style(ui.Style { radius: CARD_RADIUS, border_w: 2.0, border: .Some(rgb(c.accent_line)), ..pressable(c, swift, .Some(c.chosen), c.chosen, c.chosen) })
+        picture: v.style(ui.Style { bg: .Some(rgb(BACKDROP)), radius: RADIUS })
+        row: v.style(pressable(c, swift, .None, c.raised, c.lifted))
+        row_on: v.style(pressable(c, swift, .Some(c.chosen), c.chosen, c.chosen))
+        quiet: v.style(pressable(c, swift, .None, c.lifted, c.held))
+        button: v.style(pressable(c, swift, .Some(c.lifted), c.held, c.lifted))
+        button_on: v.style(ui.Style { color: .Some(rgb(c.favorite)), ..pressable(c, swift, .Some(c.lifted), c.held, c.lifted) })
+        accent: v.style(ui.Style { color: .Some(rgb(c.on_accent)), font: ui.Font.sized(app.STRONG.size, ui.FACE_SEMIBOLD), ..pressable(c, swift, .Some(c.accent), c.accent_hover, c.accent_held) })
+        chip: v.style(ui.Style { radius: app.CHIP_H / 2.0, ..pressable(c, swift, .Some(c.raised), c.lifted, c.held) })
+        chip_on: v.style(ui.Style { radius: app.CHIP_H / 2.0, ..pressable(c, swift, .Some(c.chosen), c.chosen, c.chosen) })
+        box: v.style(ui.Style { bg: .Some(rgb(c.raised)), radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.edge)), ..letters(app.BODY, c.ink) })
+        field: v.style(ui.Style { bg: .Some(rgb(c.raised)), radius: RADIUS, ..letters(app.BODY, c.ink) })
+        toast: v.style(ui.Style { bg: .Some(rgb(c.held)), radius: RADIUS, overlay: true, blocks_input: false, fade_enter: true, fade_exit: true, shadow_blur: 24.0, shadow_dy: 6.0, shadow_alpha: 0.5, transition: swift })
+        toast_solid: v.style(ui.Style { bg: .Some(rgb(c.held)), radius: RADIUS, overlay: true, blocks_input: true, fade_enter: true, fade_exit: true, shadow_blur: 24.0, shadow_dy: 6.0, shadow_alpha: 0.5, transition: swift })
+        locked: v.style(ui.Style { bg: .Some(rgb(c.ground)), radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.warning)), ..letters(app.BODY, c.ink) })
+        banner: v.style(ui.Style { bg: .Some(rgb(c.warning_ground)) })
+        closed: v.style(ui.Style { radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.edge)) })
+        closed_text: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.BODY, c.faint) })
+        head: v.style(letters(app.HEAD, c.ink))
+        crumb: v.style(ui.Style { hover_color: .Some(rgb(c.ink)), inherit_hover: true, ..letters(app.CRUMB, c.faint) })
+        name: v.style(letters(app.NAME, c.ink))
+        strong: v.style(letters(app.STRONG, c.ink))
+        body: v.style(letters(app.BODY, c.ink))
+        soft: v.style(letters(app.BODY, c.soft))
+        small: v.style(letters(app.SMALL, c.faint))
+        small_ink: v.style(letters(app.SMALL, c.ink))
+        small_soft: v.style(letters(app.SMALL, c.soft))
+        small_on: v.style(letters(app.SMALL, c.soft))
+        small_right_on: v.style(ui.Style { text_align: .Some(.Right), ..letters(app.SMALL, c.soft) })
+        small_link: v.style(ui.Style { hover_color: .Some(rgb(c.ink)), inherit_hover: true, ..letters(app.SMALL, c.faint) })
+        warning: v.style(letters(app.SMALL, c.warning))
+        warning_body: v.style(letters(app.BODY, c.warning))
+        small_right: v.style(ui.Style { text_align: .Some(.Right), ..letters(app.SMALL, c.faint) })
+        small_center: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SMALL, c.faint) })
+        on_picture: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SMALL, ON_BACKDROP) })
+        on_dark: v.style(ui.Style { hover_bg: .Some(rgb(BASE_850)), pressed_bg: .Some(rgb(BASE_800)), radius: RADIUS, transition: swift })
+        time: v.style(letters(app.SMALL, BASE_200))
+        track: v.style(ui.Style { bg: .Some(rgb(BASE_600)), radius: 2.0 })
+        track_on: v.style(ui.Style { bg: .Some(rgb(BLUE_400)), radius: 2.0 })
+        sign: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SIGN, c.faint) })
+        hint: v.style(ui.Style { opacity: 0.0, hover_opacity: .Some(1.0), inherit_hover: true, text_align: .Some(.Right), ..letters(app.SMALL, c.soft) })
+        label: v.style(letters(app.LABEL, c.faint))
+        star: v.style(letters(app.BODY, c.favorite))
+        link: v.style(letters(app.BODY, c.accent_ink))
+        grip: v.style(ui.Style { bg: .Some(rgb(c.grip)), hover_bg: .Some(rgb(c.edge)), inherit_hover: true, radius: 3.0 })
+    }
+}
+
+/// Over everything behind the drawer, `out` of the way open.
+pub fn scrim(mut v: ui.View<app.Msg>, out: f32) -> ui.StyleId {
+    v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(ui.Color.from_rgb(SCRIM, 0.56 * out)) })
+}

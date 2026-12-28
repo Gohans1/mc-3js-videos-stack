@@ -1,0 +1,5 @@
+/// Geometry of the scenes that draw meshes: terrain, forest and salt marsh.
+Package {
+    name: "shader_shapes"
+    caps: []
+}

@@ -8,17 +8,13 @@ import { fileURLToPath } from "node:url";
 
 import { sizeFaults } from "../../packages/live-studio/src/readable.mjs";
 import { wordsCommand } from "../../packages/live-studio/src/voice-map.mjs";
-import { parseAlignArgs } from "../voice/align.ts";
 import { runAssemble } from "../voice/assemble.ts";
 import { CAPTION_MAX_LINE_CHARS } from "../voice/cues.ts";
-import { runGen } from "../voice/gen.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const ALIGN_TS = join(ROOT, "scripts/voice/align.ts");
+const VOICE = join(ROOT, "dist/bin/voice.exe");
 const ASSEMBLE_TS = join(ROOT, "scripts/voice/assemble.ts");
 const WORDS_PY = join(ROOT, "scripts/voice/words.py");
-const TIGHTEN_PY = join(ROOT, "scripts/voice/tighten.py");
-const GEN_TS = join(ROOT, "scripts/voice/gen.ts");
 const CUES_TS = join(ROOT, "scripts/voice/cues.ts");
 const PYTHON = Bun.which("python") ?? Bun.which("python3") ?? "python";
 const runAsync = (cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv) =>
@@ -125,10 +121,6 @@ class AutoModelForSpeechSeq2Seq:
 };
 
 test("FIX-51: voice:align parses --lang=<code>, rejects missing --lang value, and forwards --lang over ASR_LANGS in film mode", () => {
-  expect(parseAlignArgs(["--lang=vi", "01"]).lang).toBe("vi");
-  expect(() => parseAlignArgs(["--lang="])).toThrow(/needs a value/);
-  expect(() => parseAlignArgs(["--lang"])).toThrow(/needs a value/);
-
   const film = makeTemp("align-lang-");
   mkdirSync(join(film, "src"), { recursive: true });
   mkdirSync(join(film, "voice/takes"), { recursive: true });
@@ -138,10 +130,13 @@ test("FIX-51: voice:align parses --lang=<code>, rejects missing --lang value, an
   writeFileSync(wav, makeWav());
 
   const stub = makeAsrStub();
-  const missingVal = spawnSync("bun", [ALIGN_TS, "--lang="], { cwd: film, env: { ...process.env, ...stub.env }, encoding: "utf8" });
-  expect(missingVal.status).toBe(2);
+  for (const word of ["--lang=", "--lang"]) {
+    const missing = spawnSync(VOICE, ["align", word], { cwd: film, env: { ...process.env, ...stub.env }, encoding: "utf8" });
+    expect(missing.status).toBe(2);
+    expect(missing.stderr).toMatch(/needs a value/);
+  }
 
-  const run = spawnSync("bun", [ALIGN_TS, "--lang=vi", "01"], { cwd: film, env: { ...process.env, ...stub.env }, encoding: "utf8" });
+  const run = spawnSync(VOICE, ["align", "--lang=vi", "01"], { cwd: film, env: { ...process.env, ...stub.env }, encoding: "utf8" });
   expect(run.status).toBe(0);
   expect(stub.readTrace().map((e) => e.language)).toEqual(["vi"]);
 
@@ -183,14 +178,16 @@ test("FIX-52: voice:gen --yes aborts before TTS spend on low GenVoice credit bal
   try {
     const gvFilm = makeTemp("gv-balance-");
     mkdirSync(join(gvFilm, "src"), { recursive: true });
+    writeFileSync(join(gvFilm, "src/scene.ts"), "export {};\n");
     writeFileSync(join(gvFilm, "src/edit.json"), JSON.stringify({ takes: [{ id: "01", voice: "v1", text: "More than 3 chars." }] }));
-    await expect(
-      runGen({
-        cwd: gvFilm,
-        args: ["--yes"],
-        env: { GENVOICE_API_KEY: "gv", GENVOICE_API_BASE: `${baseUrl}/v1` },
-      }),
-    ).rejects.toThrow(/balance \(3 credits\) is below/);
+    const poor = await runAsync(VOICE, ["gen", "--yes"], gvFilm, {
+      ...process.env,
+      ELEVENLABS_API_KEY: "",
+      GENVOICE_API_KEY: "gv",
+      GENVOICE_API_BASE: `${baseUrl}/v1`,
+    });
+    expect(poor.status).not.toBe(0);
+    expect(poor.stderr).toMatch(/balance \(3 credits\) is below/);
     expect(ttsCalls).toBe(0);
 
     const jobSrv = createServer(async (req, res) => {
@@ -226,7 +223,7 @@ test("FIX-52: voice:gen --yes aborts before TTS spend on low GenVoice credit bal
         }),
       );
       const stub = makeAsrStub();
-      const cli = await runAsync("bun", [GEN_TS, "--yes"], multiFilm, {
+      const cli = await runAsync(VOICE, ["gen", "--yes"], multiFilm, {
         ...process.env,
         ...stub.env,
         ELEVENLABS_API_KEY: "el_test",
@@ -246,7 +243,7 @@ test("FIX-52: voice:gen --yes aborts before TTS spend on low GenVoice credit bal
   }
 });
 
-test("FIX-53: tighten.py avoids REACH overlap and writes UTF-8 .words.json atomically", () => {
+test("FIX-53: voice:tighten avoids REACH overlap and writes UTF-8 .words.json atomically", () => {
   const dir = makeTemp("tighten-reach-");
   const wav = join(dir, "raw.wav");
   const out = join(dir, "tight.wav");
@@ -268,7 +265,7 @@ test("FIX-53: tighten.py avoids REACH overlap and writes UTF-8 .words.json atomi
     }),
   );
 
-  const run = spawnSync(PYTHON, [TIGHTEN_PY, wav, out, "--keep", "0.05"], { cwd: dir, encoding: "utf8" });
+  const run = spawnSync(VOICE, ["tighten", wav, out, "--keep", "0.05"], { cwd: dir, encoding: "utf8" });
   expect(run.status).toBe(0);
   const rawText = readFileSync(`${out}.words.json`, "utf8");
   expect(rawText).toContain("Chào");
@@ -398,7 +395,7 @@ test("FIX-44: voice:align, voice:gen, and voice:assemble honor --film from repo 
   delete cleanEnv.LIVE_PROJECT;
 
   const stub = makeAsrStub();
-  const alignRes = spawnSync("bun", [ALIGN_TS, "--film", film, "--lang=vi", "01"], {
+  const alignRes = spawnSync(VOICE, ["align", "--film", film, "--lang=vi", "01"], {
     cwd: ROOT,
     env: { ...cleanEnv, ...stub.env },
     encoding: "utf8",
@@ -407,7 +404,7 @@ test("FIX-44: voice:align, voice:gen, and voice:assemble honor --film from repo 
   expect(existsSync(`${wav}.words.json`)).toBe(true);
   expect(stub.readTrace().map((e) => e.language)).toEqual(["vi"]);
 
-  const genRes = spawnSync("bun", [GEN_TS, "--film", film, "--dry-run"], {
+  const genRes = spawnSync(VOICE, ["gen", "--film", film, "--dry-run"], {
     cwd: ROOT,
     env: { ...cleanEnv, ELEVENLABS_API_KEY: "", GENVOICE_API_KEY: "" },
     encoding: "utf8",
@@ -416,7 +413,7 @@ test("FIX-44: voice:align, voice:gen, and voice:assemble honor --film from repo 
   expect(genRes.stdout).toContain("would write voice/takes/02.mp3");
   expect(genRes.stdout).not.toContain("01.mp3");
 
-  const genEqRes = spawnSync("bun", [GEN_TS, `--film=${film}`, "01", "--dry-run"], {
+  const genEqRes = spawnSync(VOICE, ["gen", `--film=${film}`, "01", "--dry-run"], {
     cwd: ROOT,
     env: { ...cleanEnv, ELEVENLABS_API_KEY: "", GENVOICE_API_KEY: "" },
     encoding: "utf8",

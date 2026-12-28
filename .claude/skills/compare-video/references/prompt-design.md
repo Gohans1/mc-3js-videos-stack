@@ -58,7 +58,7 @@ Six independent reviewers across 3 rounds (Round 1 fixed 3 Required, Round 2 fix
 | Component | Shipped Change | Verification |
 | --- | --- | --- |
 | Prompt v1 -> v2 | Added concision budget (1 sentence/row Sec 3, deduplicated globals, max `5` Minors), drift-confounding guard `REF(t-delta)`, Minecraft block-head exemption, Severity decoupled from `Conf`, `>=6f` black-tail threshold, and clean `PASS` template | `4/4` composite runs had `0` truncations, `0` count mismatches, `0` enum/order errors, `0` engine leaks, `0` style noise, `100%` `PASS` on identical clip |
-| CLI `reference sidebyside` | Added `bun run reference sidebyside`, extracted video helpers to `scripts/review/reference_video.mjs`, moved `process.exit(1)` outside `try/finally` in `runAtomicFfmpeg` to avoid temp leaks on FFmpeg timeout, added `exclusiveGroup` for `--short-edge`/`--full` in `cli-catalog.ts` | `53/53` tests pass (`1,556` assertions) covering draft-bar crop pixels, `vstack` frame pixels, audio hash, and timeout cleanup; `bun run verify` 0 warnings/errors |
+| CLI `reference sidebyside` | Added `bun run reference sidebyside`, extracted video helpers (now `blood/cmd/reference/media.blood`), moved `process.exit(1)` outside `try/finally` in `runAtomicFfmpeg` to avoid temp leaks on FFmpeg timeout, added `exclusiveGroup` for `--short-edge`/`--full` in `cli-catalog.ts` | `53/53` tests pass (`1,556` assertions) covering draft-bar crop pixels, `vstack` frame pixels, audio hash, and timeout cleanup; `bun run verify` 0 warnings/errors |
 | CLI `aistudio/scripts/lib.ts` | Updated `waitForAnswer` (including `--collect`) to surface 65k Thoughts exhaustion & AI Studio alerts; updated `openTurnMenu` & `copyTurnMarkdown` (1 retry + safe listener cleanup in `finally`) | `4/4` `lib.test.ts` pass, `tsc --strict` exit `0`, `oxlint` 0 errors, `doctor --quick` `41/41` checks |
 
 ## Shipped v3 Upgrade & 4-Clip A/B Evaluation (`gemini-4-neon`, 2026-11-23)
@@ -76,7 +76,7 @@ Intentional creator overrides (e.g., 2-beat rim glow pulse) remain strictly **ou
 
 ## Open Style-Agnostic Refactor & `gemini-4-hydrogen` Verification (2026-11-23/24)
 
-All hardcoded Minecraft/voxel/blocky/3D-only terms were purged from `compare-2-video.md` and `SKILL.md` (enforced permanently by `packages/live-studio/test/skills.test.mjs`) so AI Studio output stays 100% pure across any visual medium (3D, 2D vector, anime, claymation, voxel, live-action), with all target-style filtering handled locally in `SKILL.md` Step 5. Live verification also uncovered a **model-level central-tendency quirk** in `gemini-4-neon` (collapsing 3-tier enums to `NEEDS POLISH`/`Major`/`Med` even on `0/0/0` identical clips and blackouts), whereas `gemini-4-hydrogen` obeyed all severity and verdict contracts strictly:
+All hardcoded Minecraft/voxel/blocky/3D-only terms were purged from `compare-2-video.md` and `SKILL.md` so AI Studio output stays 100% pure across any visual medium (3D, 2D vector, anime, claymation, voxel, live-action), with all target-style filtering handled locally in `SKILL.md` Step 5. Live verification also uncovered a **model-level central-tendency quirk** in `gemini-4-neon` (collapsing 3-tier enums to `NEEDS POLISH`/`Major`/`Med` even on `0/0/0` identical clips and blackouts), whereas `gemini-4-hydrogen` obeyed all severity and verdict contracts strictly:
 
 | Verification Arm (`compare-2-video.md` open v3) | Model | Verdict & Raw B/M/m | Step-5 Verified Result |
 | --- | --- | --- | --- |
