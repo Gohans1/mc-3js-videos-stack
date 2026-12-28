@@ -1,6 +1,7 @@
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 
 import { easeOf } from "./camera";
+import type { FilmRenderer } from "./renderer";
 
 export interface FadeKey {
   t: number;
@@ -24,7 +25,7 @@ export const blackAt = (keys: readonly FadeKey[] | null | undefined, t: number):
   return keys[keys.length - 1]!.black;
 };
 
-export function makeFade(renderer: THREE.WebGLRenderer): FadePass {
+export function makeFade(renderer: FilmRenderer): FadePass {
   const scene = new THREE.Scene(),
     camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1);
   const geo = new THREE.PlaneGeometry(2, 2);
@@ -43,13 +44,7 @@ export function makeFade(renderer: THREE.WebGLRenderer): FadePass {
     (alpha: number) => {
       if (disposed || !(alpha > 0)) return;
       mat.opacity = Math.min(alpha, 1);
-      const auto = renderer.autoClear;
-      renderer.autoClear = false;
-      try {
-        renderer.render(scene, camera);
-      } finally {
-        renderer.autoClear = auto;
-      }
+      renderer.picture.over(scene, camera);
     },
     {
       dispose() {

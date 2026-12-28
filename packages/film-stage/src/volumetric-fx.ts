@@ -1,6 +1,22 @@
-import * as THREE from "three";
+import {
+  attribute,
+  cameraPosition,
+  modelWorldMatrixInverse,
+  positionGeometry,
+  positionView,
+  positionWorld,
+  screenCoordinate,
+  screenUV,
+  uv,
+  vec4,
+  vertexStage,
+} from "three/tsl";
+import * as THREE from "three/webgpu";
 
 import { mulberry32 } from "./random";
+import { atmosphere, color, hash, noise, softDepth, volume } from "./shader-functions";
+import { wgslLibrary } from "./wgsl-library";
+import { WgslMaterial } from "./wgsl-material";
 
 export type Vec3Like = readonly [number, number, number] | THREE.Vector3;
 
@@ -88,31 +104,17 @@ function periodicFbm2D(u: number, v: number, basePeriod: number, octaves: number
   return clamp(0.5 + (0.75 * sum) / Math.max(norm, 1e-5), 0, 1);
 }
 
-export const DEPTH_FADE_GLSL = `
-float linearizeDepth(float depthSample, float camNear, float camFar) {
-  float zNdc = depthSample * 2.0 - 1.0;
-  return (2.0 * camNear * camFar) / max(camFar + camNear - zNdc * (camFar - camNear), 1e-5);
-}
-
-float softDepthFade(sampler2D depthTex, vec2 screenUv, float fragLinearDepth, float camNear, float camFar, float softness) {
-  float sceneSample = texture(depthTex, clamp(screenUv, vec2(0.001), vec2(0.999))).r;
-  float sceneLinear = linearizeDepth(sceneSample, camNear, camFar);
-  float delta = sceneLinear - fragLinearDepth;
-  return clamp(smoothstep(0.0, max(softness, 1e-4), delta), 0.0, 1.0);
-}
-`;
-
-export const FLOWMAP_ADVECTION_GLSL = `
-vec4 sampleFlowmap2Phase(sampler2D detailTex, sampler2D flowTex, vec2 uv, float time, float flowStrength, float cycleSpeed) {
-  vec2 flow = texture(flowTex, uv).rg * 2.0 - 1.0;
-  float phase0 = fract(time * cycleSpeed);
-  float phase1 = fract(time * cycleSpeed + 0.5);
-  float blend = abs(1.0 - 2.0 * phase0);
-  vec4 s0 = texture(detailTex, uv - flow * (phase0 * flowStrength));
-  vec4 s1 = texture(detailTex, uv - flow * (phase1 * flowStrength));
+export const flowmapAdvection = wgslLibrary(`
+fn fsSampleFlowmap(detailTex: texture_2d<f32>, detailTexSampler: sampler, flowTex: texture_2d<f32>, flowTexSampler: sampler, uv: vec2f, time: f32, flowStrength: f32, cycleSpeed: f32) -> vec4f {
+  let flow = textureSample(flowTex, flowTexSampler, uv).rg * 2.0 - 1.0;
+  let phase0 = fract(time * cycleSpeed);
+  let phase1 = fract(time * cycleSpeed + 0.5);
+  let blend = abs(1.0 - 2.0 * phase0);
+  let s0 = textureSample(detailTex, detailTexSampler, uv - flow * (phase0 * flowStrength));
+  let s1 = textureSample(detailTex, detailTexSampler, uv - flow * (phase1 * flowStrength));
   return mix(s0, s1, blend);
 }
-`;
+`);
 
 export interface ProceduralVfxTexturesOptions {
   size?: number;
@@ -204,78 +206,10 @@ export function createProceduralVfxTextures(
   return { noiseTexture, flowmapTexture, dispose };
 }
 
-const PCG_3D_NOISE_GLSL = `
-uint pcgHash(uint v) {
-  uint state = v * 747796405u + 2891336453u;
-  uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-  return (word >> 22u) ^ word;
-}
-
-float hash13(vec3 p) {
-  uvec3 q = uvec3(ivec3(floor(p)));
-  return float(pcgHash(q.x + pcgHash(q.y + pcgHash(q.z))) >> 8u) * (1.0 / 16777216.0);
-}
-
-float noise3d(vec3 p) {
-  vec3 i = floor(p);
-  vec3 f = fract(p);
-  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-  float n000 = hash13(i + vec3(0.0, 0.0, 0.0));
-  float n100 = hash13(i + vec3(1.0, 0.0, 0.0));
-  float n010 = hash13(i + vec3(0.0, 1.0, 0.0));
-  float n110 = hash13(i + vec3(1.0, 1.0, 0.0));
-  float n001 = hash13(i + vec3(0.0, 0.0, 1.0));
-  float n101 = hash13(i + vec3(1.0, 0.0, 1.0));
-  float n011 = hash13(i + vec3(0.0, 1.0, 1.0));
-  float n111 = hash13(i + vec3(1.0, 1.0, 1.0));
-  float nx00 = mix(n000, n100, u.x);
-  float nx10 = mix(n010, n110, u.x);
-  float nx01 = mix(n001, n101, u.x);
-  float nx11 = mix(n011, n111, u.x);
-  return mix(mix(nx00, nx10, u.y), mix(nx01, nx11, u.y), u.z);
-}
-
-float fbm3d(vec3 p) {
-  float sum = 0.0;
-  float amp = 0.5;
-  for (int i = 0; i < 4; i++) {
-    sum += amp * noise3d(p);
-    p = p * 2.04 + vec3(13.1, 29.7, 7.3);
-    amp *= 0.5;
-  }
-  return sum;
-}
-
-vec3 blackbodyLinear(float kelvin) {
-  float T = clamp(kelvin, 1000.0, 6500.0);
-  float u = (0.860117757 + 1.54118254e-4 * T + 1.28641212e-7 * T * T)
-          / (1.0 + 8.42420235e-4 * T + 7.08145163e-7 * T * T);
-  float v = (0.317398726 + 4.22806245e-5 * T + 4.20481691e-8 * T * T)
-          / (1.0 - 2.89741816e-5 * T + 1.61456053e-7 * T * T);
-  float denom = max(2.0 * u - 8.0 * v + 4.0, 1e-5);
-  float x = 3.0 * u / denom;
-  float y = max(2.0 * v / denom, 1e-5);
-  vec3 xyz = vec3(x / y, 1.0, (1.0 - x - y) / y);
-  vec3 rgb = xyz * mat3(
-    3.2406, -1.5372, -0.4986,
-    -0.9689, 1.8758, 0.0415,
-    0.0557, -0.2040, 1.0570
-  );
-  rgb = max(rgb, vec3(0.0));
-  return rgb / max(max(rgb.r, rgb.g), max(rgb.b, 1e-6));
-}
-
-vec2 intersectUnitBox(vec3 ro, vec3 rd) {
-  vec3 invRd = 1.0 / (rd + vec3(equal(rd, vec3(0.0))) * 1e-7);
-  vec3 t0 = (-0.5 - ro) * invRd;
-  vec3 t1 = (0.5 - ro) * invRd;
-  vec3 tMin = min(t0, t1);
-  vec3 tMax = max(t0, t1);
-  float tNear = max(max(tMin.x, tMin.y), tMin.z);
-  float tFar = min(min(tMax.x, tMax.y), tMax.z);
-  return vec2(max(tNear, 0.0), tFar);
-}
-`;
+const boxRay = () => ({
+  vLocalPos: positionGeometry,
+  vLocalCam: vertexStage(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz),
+});
 
 export interface VolumetricFireOptions {
   width?: number;
@@ -298,9 +232,9 @@ export interface VolumetricFireOptions {
   cameraFar?: number;
 }
 
-export function createVolumetricNoise3DTarget(size = 96): THREE.WebGL3DRenderTarget {
+export function createVolumetricNoise3DTarget(size = 96): THREE.RenderTarget3D {
   const dim = clamp(Math.round(positiveOr(size, 96)), 16, 128);
-  const rt = new THREE.WebGL3DRenderTarget(dim, dim, dim, {
+  const rt = new THREE.RenderTarget3D(dim, dim, dim, {
     type: THREE.HalfFloatType,
     format: THREE.RGBAFormat,
     minFilter: THREE.LinearFilter,
@@ -316,87 +250,40 @@ export function createVolumetricNoise3DTarget(size = 96): THREE.WebGL3DRenderTar
   });
   rt.texture.wrapS = THREE.RepeatWrapping;
   rt.texture.wrapT = THREE.RepeatWrapping;
-  rt.texture.wrapR = THREE.RepeatWrapping;
+  (rt.texture as THREE.Data3DTexture).wrapR = THREE.RepeatWrapping;
   return rt;
 }
 
 export interface VolumetricFireHandle {
-  mesh: THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
+  mesh: THREE.Mesh<THREE.BoxGeometry, WgslMaterial>;
+  material: WgslMaterial;
   update: (t: number) => void;
   setIntensity: (v: number) => void;
   setDepthTexture: (tex: THREE.DepthTexture | null, near?: number, far?: number) => void;
   dispose: () => void;
 }
 
-const VOL_BOX_VERTEX = `
-out vec3 vLocalPos;
-out vec3 vLocalCam;
-out vec4 vClipPos;
-out float vLinearDepth;
-
-void main() {
-  vLocalPos = position;
-  vLocalCam = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vLinearDepth = -mv.z;
-  vClipPos = projectionMatrix * mv;
-  gl_Position = vClipPos;
-}
-`;
-
-const VOL_FIRE_FRAGMENT = `
-precision highp float;
-${PCG_3D_NOISE_GLSL}
-${DEPTH_FADE_GLSL}
-
-uniform float uTime;
-uniform float uSpeed;
-uniform float uIntensity;
-uniform float uTurbulence;
-uniform float uSootExtinction;
-uniform float uMinTempK;
-uniform float uMaxTempK;
-uniform float uBuoyancyY0;
-uniform float uBlueRoot;
-uniform float uSeed;
-uniform int uSteps;
-uniform vec3 uBoxScale;
-uniform sampler3D uNoise3d;
-uniform float uHasNoise3d;
-uniform sampler2D uDepthTex;
-uniform float uHasDepth;
-uniform float uDepthSoftness;
-uniform float uCamNear;
-uniform float uCamFar;
-
-in vec3 vLocalPos;
-in vec3 vLocalCam;
-in vec4 vClipPos;
-in float vLinearDepth;
-out vec4 fragColor;
-
-float fireIgn(vec2 p) {
-  return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
-}
-
-float fireNoiseSample(vec3 p) {
+const volumetricFireShader = {
+  name: "volumetricFire",
+  uses: [color, noise, softDepth, volume],
+  functions: `
+fn fireNoiseSample(p: vec3f) -> f32 {
   if (uHasNoise3d > 0.5) {
-    return textureLod(uNoise3d, p * 0.16, 0.0).r;
+    return textureSampleLevel(uNoise3d, uNoise3dSampler, p * 0.16, 0.0).r;
   }
-  return noise3d(p);
+  return fsValueNoise3(p);
 }
 
-float fbm3dBandLimited(vec3 p, float ppc) {
-  float n0 = fireNoiseSample(p);
-  float w1 = smoothstep(4.0, 9.0, ppc / 2.07);
-  float w2 = smoothstep(5.0, 11.0, ppc / 3.4);
-  float w3 = smoothstep(6.0, 13.0, ppc / 6.8);
-  vec3 p1 = p * 2.07 + vec3(13.1, 29.7, 7.3);
-  vec3 p2 = p1 * 1.64 + vec3(9.1, 17.3, 5.1);
-  vec3 p3 = p2 * 2.0 + vec3(5.2, 11.4, 19.7);
-  float sum = 0.5 * n0;
-  float norm = 0.5;
+fn fbm3dBandLimited(p: vec3f, ppc: f32) -> f32 {
+  let n0 = fireNoiseSample(p);
+  let w1 = smoothstep(4.0, 9.0, ppc / 2.07);
+  let w2 = smoothstep(5.0, 11.0, ppc / 3.4);
+  let w3 = smoothstep(6.0, 13.0, ppc / 6.8);
+  let p1 = p * 2.07 + vec3f(13.1, 29.7, 7.3);
+  let p2 = p1 * 1.64 + vec3f(9.1, 17.3, 5.1);
+  let p3 = p2 * 2.0 + vec3f(5.2, 11.4, 19.7);
+  var sum = 0.5 * n0;
+  var norm = 0.5;
   if (w1 > 0.001) {
     sum += 0.25 * w1 * fireNoiseSample(p1);
     norm += 0.25 * w1;
@@ -409,58 +296,58 @@ float fbm3dBandLimited(vec3 p, float ppc) {
     sum += 0.0625 * w3 * fireNoiseSample(p3);
     norm += 0.0625 * w3;
   }
-  return mix(0.5, sum / max(norm, 1e-4), clamp(norm * 1.07, 0.0, 1.0));
+  return mix(0.5, sum / max(norm, 1e-4), saturate(norm * 1.07));
 }
 
-float fireDensityAt(vec3 p, float timeFlow, float ppc, out float outH, out float outN) {
-  float h = clamp(p.y + 0.5, 0.0, 1.0);
-  float yAdv = uBuoyancyY0 * log(1.0 + max(h, 0.0) / max(uBuoyancyY0, 0.05)) - timeFlow;
-  vec3 q = vec3(p.x * 3.4 + uSeed, yAdv * 3.2, p.z * 3.4 - uSeed * 0.7);
-  float warp = fbm3dBandLimited(q * 1.15, ppc);
-  float warpZ = fbm3dBandLimited(q + 5.2, ppc);
-  vec3 warped = vec3(p.x + (warp - 0.5) * uTurbulence * h, yAdv * 2.6, p.z + (warpZ - 0.5) * uTurbulence * h);
-  float n = fbm3dBandLimited(warped * 2.2, ppc * 0.55);
+fn fireDensityAt(p: vec3f, timeFlow: f32, ppc: f32, outH: ptr<function, f32>, outN: ptr<function, f32>) -> f32 {
+  let h = saturate(p.y + 0.5);
+  let yAdv = uBuoyancyY0 * log(1.0 + max(h, 0.0) / max(uBuoyancyY0, 0.05)) - timeFlow;
+  let q = vec3f(p.x * 3.4 + uSeed, yAdv * 3.2, p.z * 3.4 - uSeed * 0.7);
+  let warp = fbm3dBandLimited(q * 1.15, ppc);
+  let warpZ = fbm3dBandLimited(q + 5.2, ppc);
+  let warped = vec3f(p.x + (warp - 0.5) * uTurbulence * h, yAdv * 2.6, p.z + (warpZ - 0.5) * uTurbulence * h);
+  let n = fbm3dBandLimited(warped * 2.2, ppc * 0.55);
 
-  float taper = mix(0.42, 0.06, pow(max(h, 0.0), 1.15));
-  float radial = length(p.xz + vec2(warp - 0.5, n - 0.5) * 0.16 * h);
-  float coreShape = (1.0 - smoothstep(0.0, max(taper, 1e-4), radial)) * smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(0.48, 1.0, h));
-  outH = h;
-  outN = n;
+  let taper = mix(0.42, 0.06, pow(max(h, 0.0), 1.15));
+  let radial = length(p.xz + vec2f(warp - 0.5, n - 0.5) * 0.16 * h);
+  let coreShape = (1.0 - smoothstep(0.0, max(taper, 1e-4), radial)) * smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(0.48, 1.0, h));
+  *outH = h;
+  *outN = n;
   return coreShape * (0.45 + 1.15 * n) - 0.14;
 }
+`,
+  body: `
+  let ro = vLocalCam;
+  let rawRd = vLocalPos - vLocalCam;
+  let rdLen = length(rawRd);
+  let rd = select(vec3f(0.0, 0.0, -1.0), rawRd / rdLen, rdLen > 1e-6);
+  let pixelAngle = max(length(fwidth(rd)), 1e-5);
+  if (rdLen < 1e-6) { discard; }
+  let hit = fsUnitBox(ro, rd);
+  if (hit.y <= hit.x) { discard; }
 
-void main() {
-  vec3 ro = vLocalCam;
-  vec3 rawRd = vLocalPos - vLocalCam;
-  float rdLen = length(rawRd);
-  vec3 rd = rdLen > 1e-6 ? rawRd / rdLen : vec3(0.0, 0.0, -1.0);
-  float pixelAngle = max(length(fwidth(rd)), 1e-5);
-  if (rdLen < 1e-6) discard;
-  vec2 hit = intersectUnitBox(ro, rd);
-  if (hit.y <= hit.x) discard;
+  let steps = clamp(i32(uSteps), 12, 64);
+  let rayLen = hit.y - hit.x;
+  let ds = rayLen / f32(steps);
+  let jitter = fsInterleavedNoise(pixel + vec2f(uSeed * 13.7));
+  var t = hit.x + jitter * ds;
+  var tPrev = hit.x;
+  var inside = false;
+  let worldPerLocal = max(length(rd * uBoxScale), 1e-4);
 
-  int steps = clamp(uSteps, 12, 64);
-  float rayLen = hit.y - hit.x;
-  float ds = rayLen / float(steps);
-  float jitter = fireIgn(gl_FragCoord.xy + vec2(uSeed * 13.7));
-  float t = hit.x + jitter * ds;
-  float tPrev = hit.x;
-  bool inside = false;
-  float worldPerLocal = max(length(rd * uBoxScale), 1e-4);
+  var accum = vec3f(0.0);
+  var transmittance = 1.0;
+  var blueWeight = 0.0;
+  var coverage = 0.0;
+  let timeFlow = uTime * uSpeed;
 
-  vec3 accum = vec3(0.0);
-  float transmittance = 1.0;
-  float blueWeight = 0.0;
-  float coverage = 0.0;
-  float timeFlow = uTime * uSpeed;
-
-  for (int i = 0; i < 64; i++) {
-    if (i >= steps || transmittance < 0.02) break;
-    vec3 p = ro + rd * t;
-    float ppc = 1.0 / max(t * pixelAngle * 3.4, 1e-5);
-    float h = 0.0;
-    float n = 0.0;
-    float signedD = fireDensityAt(p, timeFlow, ppc, h, n);
+  for (var i = 0; i < 64; i++) {
+    if (i >= steps || transmittance < 0.02) { break; }
+    var p = ro + rd * t;
+    let ppc = 1.0 / max(t * pixelAngle * 3.4, 1e-5);
+    var h = 0.0;
+    var n = 0.0;
+    var signedD = fireDensityAt(p, timeFlow, ppc, &h, &n);
 
     if (signedD <= 0.0) {
       inside = false;
@@ -470,18 +357,17 @@ void main() {
     }
 
     if (!inside) {
-      float ta = tPrev;
-      float tb = t;
-      for (int k = 0; k < 4; k++) {
-        float tm = 0.5 * (ta + tb);
-        float bh = 0.0;
-        float bn = 0.0;
-        if (fireDensityAt(ro + rd * tm, timeFlow, ppc, bh, bn) > 0.0) tb = tm;
-        else ta = tm;
+      var ta = tPrev;
+      var tb = t;
+      for (var k = 0; k < 4; k++) {
+        let tm = 0.5 * (ta + tb);
+        var bh = 0.0;
+        var bn = 0.0;
+        if (fireDensityAt(ro + rd * tm, timeFlow, ppc, &bh, &bn) > 0.0) { tb = tm; } else { ta = tm; }
       }
       t = tb + ds * 0.15;
       p = ro + rd * t;
-      signedD = fireDensityAt(p, timeFlow, ppc, h, n);
+      signedD = fireDensityAt(p, timeFlow, ppc, &h, &n);
       inside = true;
       if (signedD <= 0.0) {
         tPrev = t;
@@ -490,26 +376,26 @@ void main() {
       }
     }
 
-    vec3 edgeDist = vec3(0.5) - abs(p);
-    float boxEdgeFade = smoothstep(0.0, 0.08, min(edgeDist.x, min(edgeDist.y, edgeDist.z)));
-    float lensFade = smoothstep(0.15, 0.65, t * worldPerLocal);
-    float marchEdgeFade = smoothstep(hit.x, hit.x + ds, t) * (1.0 - smoothstep(hit.y - ds, hit.y, t));
-    float density = max(0.0, signedD) * boxEdgeFade * lensFade * mix(0.45, 1.0, marchEdgeFade);
+    let edgeDist = vec3f(0.5) - abs(p);
+    let boxEdgeFade = smoothstep(0.0, 0.08, min(edgeDist.x, min(edgeDist.y, edgeDist.z)));
+    let lensFade = smoothstep(0.15, 0.65, t * worldPerLocal);
+    let marchEdgeFade = smoothstep(hit.x, hit.x + ds, t) * (1.0 - smoothstep(hit.y - ds, hit.y, t));
+    let density = max(0.0, signedD) * boxEdgeFade * lensFade * mix(0.45, 1.0, marchEdgeFade);
 
     if (density > 0.002) {
-      float tempNorm = clamp(density * (1.25 - 0.85 * h), 0.0, 1.0);
-      float kelvin = mix(uMinTempK, uMaxTempK, pow(max(tempNorm, 0.0), 0.75));
-      float emissionPower = pow(max(tempNorm, 0.0), 1.7) * uIntensity * 4.5;
-      vec3 emit = blackbodyLinear(kelvin) * emissionPower;
+      let tempNorm = saturate(density * (1.25 - 0.85 * h));
+      let kelvin = mix(uMinTempK, uMaxTempK, pow(max(tempNorm, 0.0), 0.75));
+      let emissionPower = pow(max(tempNorm, 0.0), 1.7) * uIntensity * 4.5;
+      let emit = fsBlackbody(kelvin) * emissionPower;
 
-      float soot = smoothstep(0.32, 0.92, h) * density * uSootExtinction;
-      float sigmaT = density * 2.4 + soot * 5.0;
-      float stepTrans = exp(-sigmaT * ds);
-      float stepAlpha = 1.0 - stepTrans;
-      float weight = transmittance * stepAlpha / max(sigmaT, 1e-4) * density * 3.0;
+      let soot = smoothstep(0.32, 0.92, h) * density * uSootExtinction;
+      let sigmaT = density * 2.4 + soot * 5.0;
+      let stepTrans = exp(-sigmaT * ds);
+      let stepAlpha = 1.0 - stepTrans;
+      let weight = transmittance * stepAlpha / max(sigmaT, 1e-4) * density * 3.0;
       accum += emit * weight;
       coverage += transmittance * stepAlpha;
-      float skin = clamp(1.0 - density * 1.4, 0.0, 1.0);
+      let skin = saturate(1.0 - density * 1.4);
       blueWeight += uBlueRoot * (1.0 - smoothstep(0.0, 0.14, h)) * skin * skin * stepAlpha * transmittance;
       transmittance *= stepTrans;
     }
@@ -517,28 +403,26 @@ void main() {
     t += ds;
   }
 
-  float blueRatio = blueWeight / max(coverage, 1e-4);
-  float bw = smoothstep(0.18, 0.45, blueRatio * 2.4) * 0.9;
-  accum = mix(accum, vec3(0.05, 0.26, 1.2) * coverage * uIntensity, bw);
+  let blueRatio = blueWeight / max(coverage, 1e-4);
+  let bw = smoothstep(0.18, 0.45, blueRatio * 2.4) * 0.9;
+  accum = mix(accum, vec3f(0.05, 0.26, 1.2) * coverage * uIntensity, bw);
 
-  float alpha = clamp(1.0 - transmittance, 0.0, 1.0);
+  var alpha = saturate(1.0 - transmittance);
   if (uHasDepth > 0.5) {
-    vec2 screenUv = (vClipPos.xy / max(vClipPos.w, 1e-5)) * 0.5 + 0.5;
-    float soft = softDepthFade(uDepthTex, screenUv, vLinearDepth, uCamNear, uCamFar, uDepthSoftness);
+    let soft = fsSoftDepthFade(uDepthTex, screenUV, vLinearDepth, uCamNear, uCamFar, uDepthSoftness);
     accum *= soft;
     alpha *= soft;
   }
-  if (alpha < 0.002 && length(accum) < 0.002) discard;
-  fragColor = vec4(max(accum, vec3(0.0)), alpha);
-}
-`;
+  if (alpha < 0.002 && length(accum) < 0.002) { discard; }
+  return vec4f(max(accum, vec3f(0.0)), alpha);
+`,
+};
 
 export function createVolumetricFire(opts: VolumetricFireOptions = {}): VolumetricFireHandle {
   const width = positiveOr(opts.width, 1.2);
   const height = positiveOr(opts.height, 2.2);
   const depth = positiveOr(opts.depth, width);
-  const fallbackDepth = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-  fallbackDepth.needsUpdate = true;
+  const fallbackDepth = new THREE.DepthTexture(1, 1);
   const fallbackNoise3d = new THREE.Data3DTexture(new Uint16Array([0, 0, 0, 0]), 1, 1, 1);
   fallbackNoise3d.format = THREE.RGBAFormat;
   fallbackNoise3d.type = THREE.HalfFloatType;
@@ -549,9 +433,8 @@ export function createVolumetricFire(opts: VolumetricFireOptions = {}): Volumetr
 
   const geometry = new THREE.BoxGeometry(1, 1, 1);
   const boxScale = new THREE.Vector3(width, height, depth);
-  const material = new THREE.ShaderMaterial({
-    name: "volumetric-fire",
-    glslVersion: THREE.GLSL3,
+  const material = new WgslMaterial({
+    ...volumetricFireShader,
     uniforms: {
       uTime: { value: 0 },
       uSpeed: { value: positiveOr(opts.speed, 1.8) },
@@ -573,13 +456,15 @@ export function createVolumetricFire(opts: VolumetricFireOptions = {}): Volumetr
       uCamNear: { value: positiveOr(opts.cameraNear, 0.1) },
       uCamFar: { value: positiveOr(opts.cameraFar, 500) },
     },
-    vertexShader: VOL_BOX_VERTEX,
-    fragmentShader: VOL_FIRE_FRAGMENT,
-    transparent: true,
-    premultipliedAlpha: true,
-    depthWrite: false,
-    side: THREE.BackSide,
-    blending: THREE.NormalBlending,
+    inputs: () => ({ ...boxRay(), vLinearDepth: positionView.z.negate(), screenUV, pixel: screenCoordinate }),
+    settings: {
+      name: "volumetric-fire",
+      transparent: true,
+      premultipliedAlpha: true,
+      depthWrite: false,
+      side: THREE.BackSide,
+      blending: THREE.NormalBlending,
+    },
   });
 
   const mesh = new THREE.Mesh(geometry, material);
@@ -640,8 +525,8 @@ export interface VolumetricExplosionOptions {
 
 export interface VolumetricExplosionHandle {
   group: THREE.Group;
-  fireballMesh: THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
-  shockwaveMesh: THREE.Mesh<THREE.RingGeometry, THREE.ShaderMaterial>;
+  fireballMesh: THREE.Mesh<THREE.BoxGeometry, WgslMaterial>;
+  shockwaveMesh: THREE.Mesh<THREE.RingGeometry, WgslMaterial>;
   embersMesh: THREE.InstancedMesh;
   at: (t: number) => void;
   update: (t: number) => void;
@@ -649,109 +534,96 @@ export interface VolumetricExplosionHandle {
   dispose: () => void;
 }
 
-const EXPLOSION_FRAGMENT = `
-precision highp float;
-${PCG_3D_NOISE_GLSL}
+const explosionShader = {
+  name: "volumetricExplosion",
+  uses: [color, hash, noise, volume],
+  functions: `
+fn fbm3d(p_in: vec3f) -> f32 {
+  var p = p_in;
+  var sum = 0.0;
+  var amp = 0.5;
+  for (var i = 0; i < 4; i++) {
+    sum += amp * fsValueNoise3(p);
+    p = p * 2.04 + vec3f(13.1, 29.7, 7.3);
+    amp *= 0.5;
+  }
+  return sum;
+}
+`,
+  body: `
+  let u = saturate(uAge / max(uDuration, 0.05));
+  if (uAge < 0.0 || u >= 1.0) { discard; }
 
-uniform float uAge;
-uniform float uDuration;
-uniform float uIntensity;
-uniform float uSmokeDensity;
-uniform float uSeed;
-uniform vec3 uSunDir;
-uniform int uSteps;
+  let ro = vLocalCam;
+  let rawRd = vLocalPos - vLocalCam;
+  let rdLen = length(rawRd);
+  if (rdLen < 1e-6) { discard; }
+  let rd = rawRd / rdLen;
+  let hit = fsUnitBox(ro, rd);
+  if (hit.y <= hit.x) { discard; }
 
-in vec3 vLocalPos;
-in vec3 vLocalCam;
-out vec4 fragColor;
+  let steps = clamp(i32(uSteps), 12, 56);
+  let ds = (hit.y - hit.x) / f32(steps);
+  let jitter = fsHash13(vec3f(pixel, uSeed + floor(uAge * 24.0)));
+  var t = hit.x + jitter * ds;
 
-void main() {
-  float u = clamp(uAge / max(uDuration, 0.05), 0.0, 1.0);
-  if (uAge < 0.0 || u >= 1.0) discard;
+  let blastR = mix(0.06, 0.46, pow(max(u, 1e-4), 0.38));
+  let riseY = u * 0.24;
+  let fireCool = exp(-u * 3.6);
+  let fadeOut = 1.0 - smoothstep(0.68, 1.0, u);
+  let sunDir = normalize(uSunDir);
 
-  vec3 ro = vLocalCam;
-  vec3 rawRd = vLocalPos - vLocalCam;
-  float rdLen = length(rawRd);
-  if (rdLen < 1e-6) discard;
-  vec3 rd = rawRd / rdLen;
-  vec2 hit = intersectUnitBox(ro, rd);
-  if (hit.y <= hit.x) discard;
+  var accum = vec3f(0.0);
+  var trans = 1.0;
 
-  int steps = clamp(uSteps, 12, 56);
-  float ds = (hit.y - hit.x) / float(steps);
-  float jitter = hash13(vec3(gl_FragCoord.xy, uSeed + floor(uAge * 24.0)));
-  float t = hit.x + jitter * ds;
-
-  float blastR = mix(0.06, 0.46, pow(max(u, 1e-4), 0.38));
-  float riseY = u * 0.24;
-  float fireCool = exp(-u * 3.6);
-  float fadeOut = 1.0 - smoothstep(0.68, 1.0, u);
-  vec3 sunDir = normalize(uSunDir);
-
-  vec3 accum = vec3(0.0);
-  float trans = 1.0;
-
-  for (int i = 0; i < 56; i++) {
-    if (i >= steps || trans < 0.02) break;
-    vec3 p = ro + rd * t;
-    vec3 rel = p - vec3(0.0, riseY - 0.1, 0.0);
-    float dist = length(rel);
-    float billow = fbm3d(rel * 4.8 - vec3(0.0, u * 2.2, 0.0) + uSeed);
-    float shell = blastR + (billow - 0.45) * 0.18 * (0.4 + 0.6 * u);
-    float inside = 1.0 - smoothstep(max(shell * 0.2, 0.0), max(shell, 1e-4), dist);
-    float density = inside * (0.55 + 0.9 * billow) * fadeOut;
+  for (var i = 0; i < 56; i++) {
+    if (i >= steps || trans < 0.02) { break; }
+    let p = ro + rd * t;
+    let rel = p - vec3f(0.0, riseY - 0.1, 0.0);
+    let dist = length(rel);
+    let billow = fbm3d(rel * 4.8 - vec3f(0.0, u * 2.2, 0.0) + uSeed);
+    let shell = blastR + (billow - 0.45) * 0.18 * (0.4 + 0.6 * u);
+    let inside = 1.0 - smoothstep(max(shell * 0.2, 0.0), max(shell, 1e-4), dist);
+    let density = inside * (0.55 + 0.9 * billow) * fadeOut;
 
     if (density > 0.004) {
-      float coreMask = 1.0 - smoothstep(0.0, max(shell * 0.85, 1e-4), dist);
-      float tempNorm = clamp(fireCool * (0.45 + 0.85 * coreMask) * (0.6 + 0.6 * billow), 0.0, 1.0);
-      float kelvin = mix(1050.0, 5800.0, tempNorm);
-      vec3 emit = blackbodyLinear(kelvin) * pow(max(tempNorm, 0.0), 2.1) * uIntensity * 6.0;
+      let coreMask = 1.0 - smoothstep(0.0, max(shell * 0.85, 1e-4), dist);
+      let tempNorm = saturate(fireCool * (0.45 + 0.85 * coreMask) * (0.6 + 0.6 * billow));
+      let kelvin = mix(1050.0, 5800.0, tempNorm);
+      let emit = fsBlackbody(kelvin) * pow(max(tempNorm, 0.0), 2.1) * uIntensity * 6.0;
 
-      float lightSample = fbm3d((rel + sunDir * 0.14) * 4.8 - vec3(0.0, u * 2.2, 0.0) + uSeed);
-      float selfShadow = exp(-max(lightSample, 0.0) * uSmokeDensity * 1.4);
-      vec3 smokeLit = vec3(0.11, 0.1, 0.095) * (0.28 + 0.72 * selfShadow);
+      let lightSample = fbm3d((rel + sunDir * 0.14) * 4.8 - vec3f(0.0, u * 2.2, 0.0) + uSeed);
+      let selfShadow = exp(-max(lightSample, 0.0) * uSmokeDensity * 1.4);
+      let smokeLit = vec3f(0.11, 0.1, 0.095) * (0.28 + 0.72 * selfShadow);
 
-      float sigmaT = density * (2.5 + uSmokeDensity * 4.5);
-      float stepTrans = exp(-sigmaT * ds);
-      vec3 source = emit + smokeLit * density * uSmokeDensity * 2.2;
+      let sigmaT = density * (2.5 + uSmokeDensity * 4.5);
+      let stepTrans = exp(-sigmaT * ds);
+      let source = emit + smokeLit * density * uSmokeDensity * 2.2;
       accum += trans * source * (1.0 - stepTrans) / max(sigmaT, 1e-4) * 2.2;
       trans *= stepTrans;
     }
     t += ds;
   }
 
-  float alpha = clamp(1.0 - trans, 0.0, 1.0);
-  if (alpha < 0.002 && length(accum) < 0.002) discard;
-  fragColor = vec4(max(accum, vec3(0.0)), alpha);
-}
-`;
+  let alpha = saturate(1.0 - trans);
+  if (alpha < 0.002 && length(accum) < 0.002) { discard; }
+  return vec4f(max(accum, vec3f(0.0)), alpha);
+`,
+};
 
-const SHOCKWAVE_VERTEX = `
-out vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const SHOCKWAVE_FRAGMENT = `
-precision highp float;
-uniform float uProgress;
-uniform float uIntensity;
-in vec2 vUv;
-out vec4 fragColor;
-
-void main() {
-  if (uProgress <= 0.0 || uProgress >= 1.0) discard;
-  float r = length(vUv - 0.5) * 2.0;
-  float ring = exp(-pow(max(abs(r - 0.86) * 8.5, 0.0), 2.0));
-  float env = (1.0 - smoothstep(0.05, 1.0, uProgress)) * smoothstep(0.0, 0.06, uProgress);
-  float a = clamp(ring * env * 0.8, 0.0, 1.0);
-  if (a < 0.002) discard;
-  vec3 col = mix(vec3(1.0, 0.78, 0.5), vec3(0.72, 0.68, 0.64), uProgress) * uIntensity;
-  fragColor = vec4(col, a);
-}
-`;
+const shockwaveShader = {
+  name: "explosionShockwave",
+  body: `
+  if (uProgress <= 0.0 || uProgress >= 1.0) { discard; }
+  let r = length(vUv - 0.5) * 2.0;
+  let ring = exp(-pow(max(abs(r - 0.86) * 8.5, 0.0), 2.0));
+  let env = (1.0 - smoothstep(0.05, 1.0, uProgress)) * smoothstep(0.0, 0.06, uProgress);
+  let a = saturate(ring * env * 0.8);
+  if (a < 0.002) { discard; }
+  let col = mix(vec3f(1.0, 0.78, 0.5), vec3f(0.72, 0.68, 0.64), uProgress) * uIntensity;
+  return vec4f(col, a);
+`,
+};
 
 export function createVolumetricExplosion(
   opts: VolumetricExplosionOptions = {},
@@ -771,9 +643,8 @@ export function createVolumetricExplosion(
   group.position.copy(toVec3(opts.origin, [0, 0, 0]));
 
   const fireballGeo = new THREE.BoxGeometry(1, 1, 1);
-  const fireballMat = new THREE.ShaderMaterial({
-    name: "volumetric-explosion-fireball",
-    glslVersion: THREE.GLSL3,
+  const fireballMat = new WgslMaterial({
+    ...explosionShader,
     uniforms: {
       uAge: { value: -1 },
       uDuration: { value: duration },
@@ -783,12 +654,14 @@ export function createVolumetricExplosion(
       uSunDir: { value: sunDir },
       uSteps: { value: clamp(Math.round(positiveOr(opts.steps, 32)), 12, 56) },
     },
-    vertexShader: VOL_BOX_VERTEX,
-    fragmentShader: EXPLOSION_FRAGMENT,
-    transparent: true,
-    premultipliedAlpha: true,
-    depthWrite: false,
-    side: THREE.BackSide,
+    inputs: () => ({ ...boxRay(), pixel: screenCoordinate }),
+    settings: {
+      name: "volumetric-explosion-fireball",
+      transparent: true,
+      premultipliedAlpha: true,
+      depthWrite: false,
+      side: THREE.BackSide,
+    },
   });
   const fireballMesh = new THREE.Mesh(fireballGeo, fireballMat);
   fireballMesh.name = "explosion-fireball";
@@ -798,19 +671,20 @@ export function createVolumetricExplosion(
 
   const shockGeo = new THREE.RingGeometry(0.15, 0.5, 48);
   shockGeo.rotateX(-Math.PI / 2);
-  const shockMat = new THREE.ShaderMaterial({
-    name: "volumetric-explosion-shockwave",
-    glslVersion: THREE.GLSL3,
+  const shockMat = new WgslMaterial({
+    ...shockwaveShader,
     uniforms: {
       uProgress: { value: 0 },
       uIntensity: { value: intensity * 0.65 },
     },
-    vertexShader: SHOCKWAVE_VERTEX,
-    fragmentShader: SHOCKWAVE_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
+    inputs: () => ({ vUv: uv() }),
+    settings: {
+      name: "volumetric-explosion-shockwave",
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    },
   });
   const shockwaveMesh = new THREE.Mesh(shockGeo, shockMat);
   shockwaveMesh.name = "explosion-shockwave";
@@ -973,52 +847,28 @@ export interface ElectricalArcOptions {
 }
 
 export interface ElectricalArcHandle {
-  mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
+  mesh: THREE.Mesh<THREE.BufferGeometry, WgslMaterial>;
+  material: WgslMaterial;
   update: (t: number) => void;
   setEndpoints: (start: Vec3Like, end: Vec3Like) => void;
   setIntensity: (v: number) => void;
   dispose: () => void;
 }
 
-const ARC_VERTEX = `
-in float aAcross;
-in float aAlong;
-in float aBranch;
-out float vAcross;
-out float vAlong;
-out float vBranch;
-
-void main() {
-  vAcross = aAcross;
-  vAlong = aAlong;
-  vBranch = aBranch;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const ARC_FRAGMENT = `
-precision highp float;
-uniform vec3 uCoreColor;
-uniform vec3 uGlowColor;
-uniform float uIntensity;
-in float vAcross;
-in float vAlong;
-in float vBranch;
-out vec4 fragColor;
-
-void main() {
-  float d = abs(vAcross);
-  float core = exp(-pow(max(d * 4.8, 0.0), 2.0));
-  float halo = exp(-pow(max(d * 1.85, 0.0), 1.6));
-  float tipFade = smoothstep(0.0, 0.05, vAlong) * (1.0 - smoothstep(0.92, 1.0, vAlong));
-  float branchScale = mix(1.0, 0.62, vBranch);
-  vec3 col = (uCoreColor * core * 1.8 + uGlowColor * halo) * uIntensity * branchScale * tipFade;
-  float alpha = clamp((core + halo * 0.7) * tipFade, 0.0, 1.0);
-  if (alpha < 0.002) discard;
-  fragColor = vec4(max(col, vec3(0.0)), alpha);
-}
-`;
+const arcShader = {
+  name: "electricalArc",
+  body: `
+  let d = abs(vAcross);
+  let core = exp(-pow(max(d * 4.8, 0.0), 2.0));
+  let halo = exp(-pow(max(d * 1.85, 0.0), 1.6));
+  let tipFade = smoothstep(0.0, 0.05, vAlong) * (1.0 - smoothstep(0.92, 1.0, vAlong));
+  let branchScale = mix(1.0, 0.62, vBranch);
+  let col = (uCoreColor * core * 1.8 + uGlowColor * halo) * uIntensity * branchScale * tipFade;
+  let alpha = saturate((core + halo * 0.7) * tipFade);
+  if (alpha < 0.002) { discard; }
+  return vec4f(max(col, vec3f(0.0)), alpha);
+`,
+};
 
 export function createElectricalArc(opts: ElectricalArcOptions = {}): ElectricalArcHandle {
   const mainSegments = clamp(Math.round(positiveOr(opts.segments, 24)), 4, 96);
@@ -1054,23 +904,28 @@ export function createElectricalArc(opts: ElectricalArcOptions = {}): Electrical
   geometry.setAttribute("aBranch", new THREE.BufferAttribute(branchAttr, 1));
   geometry.setIndex(indices);
 
-  const material = new THREE.ShaderMaterial({
-    name: "electrical-arc",
-    glslVersion: THREE.GLSL3,
+  const material = new WgslMaterial({
+    ...arcShader,
     uniforms: {
       uCoreColor: { value: new THREE.Color(opts.coreColor ?? "#eef8ff") },
       uGlowColor: { value: new THREE.Color(opts.glowColor ?? "#42a8ff") },
       uIntensity: { value: Math.max(0, finiteOr(opts.intensity, 3.6)) },
     },
-    vertexShader: ARC_VERTEX,
-    fragmentShader: ARC_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.CustomBlending,
-    blendEquation: THREE.MaxEquation,
-    blendSrc: THREE.SrcAlphaFactor,
-    blendDst: THREE.OneFactor,
+    inputs: () => ({
+      vAcross: attribute("aAcross", "float"),
+      vAlong: attribute("aAlong", "float"),
+      vBranch: attribute("aBranch", "float"),
+    }),
+    settings: {
+      name: "electrical-arc",
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.MaxEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor,
+    },
   });
 
   const mesh = new THREE.Mesh(geometry, material);
@@ -1264,153 +1119,109 @@ export interface UnderwaterGodRaysOptions {
 }
 
 export interface UnderwaterGodRaysHandle {
-  mesh: THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
+  mesh: THREE.Mesh<THREE.BoxGeometry, WgslMaterial>;
+  material: WgslMaterial;
   update: (t: number) => void;
   setSun: (dir: Vec3Like, color?: THREE.ColorRepresentation, intensity?: number) => void;
   setIntensity: (v: number) => void;
   dispose: () => void;
 }
 
-const UNDERWATER_RAYS_VERTEX = `
-out vec3 vWorldPos;
-out vec3 vLocalPos;
-out vec3 vLocalCam;
-
-void main() {
-  vLocalPos = position;
-  vLocalCam = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorldPos = wp.xyz;
-  gl_Position = projectionMatrix * viewMatrix * wp;
-}
-`;
-
-const UNDERWATER_RAYS_FRAGMENT = `
-precision highp float;
-${PCG_3D_NOISE_GLSL}
-
-uniform float uTime;
-uniform float uSpeed;
-uniform float uIntensity;
-uniform float uWaterSurfaceY;
-uniform float uCausticScale;
-uniform float uShaftFloor;
-uniform float uHenyeyG;
-uniform float uSeed;
-uniform vec3 uSunDir;
-uniform vec3 uColor;
-uniform vec3 uExtinction;
-uniform vec3 uBoxScale;
-uniform vec3 uBoxCenter;
-
-in vec3 vWorldPos;
-in vec3 vLocalPos;
-in vec3 vLocalCam;
-out vec4 fragColor;
-
-const float PI = 3.14159265359;
-
-float ign(vec2 p) {
-  return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+const underwaterRaysShader = {
+  name: "underwaterGodRays",
+  uses: [atmosphere, volume],
+  functions: `
+fn swell(p_in: vec2f, t: f32) -> f32 {
+  var p = p_in;
+  p += 0.62 * vec2f(sin(p.y * 0.57 + t * 0.21), sin(p.x * 0.49 - t * 0.17));
+  return (sin(dot(p, vec2f(0.86, 0.51)) + t * 0.29)
+        + sin(dot(p, vec2f(-0.42, 0.91)) * 1.23 - t * 0.24)
+        + sin(dot(p, vec2f(0.13, -0.99)) * 0.87 + t * 0.19)
+        + sin(dot(p, vec2f(-0.97, -0.24)) * 1.41 - t * 0.15)) * 0.25;
 }
 
-float swell(vec2 p, float t) {
-  p += 0.62 * vec2(sin(p.y * 0.57 + t * 0.21), sin(p.x * 0.49 - t * 0.17));
-  return (sin(dot(p, vec2(0.86, 0.51)) + t * 0.29)
-        + sin(dot(p, vec2(-0.42, 0.91)) * 1.23 - t * 0.24)
-        + sin(dot(p, vec2(0.13, -0.99)) * 0.87 + t * 0.19)
-        + sin(dot(p, vec2(-0.97, -0.24)) * 1.41 - t * 0.15)) * 0.25;
+fn acrossSun(p: vec3f, sunDir: vec3f) -> vec2f {
+  let upRef = select(vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0), abs(sunDir.y) > 0.99);
+  let ex = normalize(cross(sunDir, upRef));
+  let ey = cross(ex, sunDir);
+  return vec2f(dot(p, ex), dot(p, ey)) * uCausticScale;
 }
 
-vec2 acrossSun(vec3 p, vec3 sunDir) {
-  vec3 upRef = abs(sunDir.y) > 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
-  vec3 ex = normalize(cross(sunDir, upRef));
-  vec3 ey = cross(ex, sunDir);
-  return vec2(dot(p, ex), dot(p, ey)) * uCausticScale;
-}
-
-float shaftFocus(vec3 p, vec3 sunDir, float t) {
-  float depth = max((uWaterSurfaceY - p.y) / max(abs(sunDir.y), 0.2), 0.0);
-  float s = swell(acrossSun(p, sunDir), t);
-  float focus = smoothstep(uShaftFloor, 1.0, s);
+fn shaftFocus(p: vec3f, sunDir: vec3f, t: f32) -> f32 {
+  let depth = max((uWaterSurfaceY - p.y) / max(abs(sunDir.y), 0.2), 0.0);
+  let s = swell(acrossSun(p, sunDir), t);
+  let focus = smoothstep(uShaftFloor, 1.0, s);
   return focus * focus * exp(-depth * 0.012);
 }
 
-float shaftWeb(vec3 p, vec3 sunDir, float t) {
-  return pow(max(1.0 - abs(swell(acrossSun(p, sunDir) * 2.6 + vec2(3.1, 7.7), t * 1.35)), 0.0), 5.0);
+fn shaftWeb(p: vec3f, sunDir: vec3f, t: f32) -> f32 {
+  return pow(max(1.0 - abs(swell(acrossSun(p, sunDir) * 2.6 + vec2f(3.1, 7.7), t * 1.35)), 0.0), 5.0);
 }
 
-float shaftLight(vec3 p, vec3 sunDir, float t) {
+fn shaftLight(p: vec3f, sunDir: vec3f, t: f32) -> f32 {
   return shaftFocus(p, sunDir, t) * (0.45 + 0.9 * shaftWeb(p, sunDir, t));
 }
+`,
+  body: `
+  let ro = vLocalCam;
+  let rawRd = vLocalPos - vLocalCam;
+  let rdLen = length(rawRd);
+  if (rdLen < 1e-6) { discard; }
+  let rd = rawRd / rdLen;
+  let hit = fsUnitBox(ro, rd);
+  if (hit.y <= hit.x) { discard; }
 
-float hgPhase(float cosTheta, float g) {
-  float g2 = g * g;
-  float denom = max(1.0 + g2 - 2.0 * g * cosTheta, 1e-4);
-  return (1.0 - g2) / (4.0 * PI * pow(denom, 1.5));
-}
+  const NEAR: f32 = 4.0;
+  let worldPerLocal = max(length(rd * uBoxScale), 1e-4);
+  let tStart = max(hit.x * worldPerLocal, NEAR);
+  let tEnd = hit.y * worldPerLocal;
+  if (tEnd <= tStart) { discard; }
 
-void main() {
-  vec3 ro = vLocalCam;
-  vec3 rawRd = vLocalPos - vLocalCam;
-  float rdLen = length(rawRd);
-  if (rdLen < 1e-6) discard;
-  vec3 rd = rawRd / rdLen;
-  vec2 hit = intersectUnitBox(ro, rd);
-  if (hit.y <= hit.x) discard;
+  let sunDir = normalize(uSunDir);
+  let rawVw = vWorldPos - cameraPosition;
+  let vwLen = length(rawVw);
+  let viewWorld = select(vec3f(0.0, 0.0, -1.0), rawVw / vwLen, vwLen > 1e-6);
+  let cosTheta = dot(viewWorld, sunDir);
+  let gPrimary = clamp(uHenyeyG, 0.0, 0.92);
+  let gSecondary = clamp(uHenyeyG * 0.55, 0.0, 0.85);
+  let dualPhase = 0.55 * fsHgPhase(cosTheta, gSecondary) + 0.45 * fsHgPhase(cosTheta, gPrimary);
+  let phase = 0.65 + min(dualPhase, 2.5);
+  let below = mix(0.45, 1.0, smoothstep(-0.45, 0.35, viewWorld.y));
 
-  const float NEAR = 4.0;
-  float worldPerLocal = max(length(rd * uBoxScale), 1e-4);
-  float tStart = max(hit.x * worldPerLocal, NEAR);
-  float tEnd = hit.y * worldPerLocal;
-  if (tEnd <= tStart) discard;
+  const STEPS: i32 = 26;
+  let jitter = fsInterleavedNoise(pixel + vec2f(uSeed * 7.3));
+  let timeAnim = uTime * uSpeed;
 
-  vec3 sunDir = normalize(uSunDir);
-  vec3 rawVw = vWorldPos - cameraPosition;
-  float vwLen = length(rawVw);
-  vec3 viewWorld = vwLen > 1e-6 ? rawVw / vwLen : vec3(0.0, 0.0, -1.0);
-  float cosTheta = dot(viewWorld, sunDir);
-  float gPrimary = clamp(uHenyeyG, 0.0, 0.92);
-  float gSecondary = clamp(uHenyeyG * 0.55, 0.0, 0.85);
-  float dualPhase = 0.55 * hgPhase(cosTheta, gSecondary) + 0.45 * hgPhase(cosTheta, gPrimary);
-  float phase = 0.65 + min(dualPhase, 2.5);
-  float below = mix(0.45, 1.0, smoothstep(-0.45, 0.35, viewWorld.y));
-
-  const int STEPS = 26;
-  float jitter = ign(gl_FragCoord.xy + vec2(uSeed * 7.3));
-  float timeAnim = uTime * uSpeed;
-
-  vec3 scatter = vec3(0.0);
-  float weightSum = 0.0;
-  for (int i = 0; i < STEPS; i++) {
-    float f = (float(i) + jitter) / float(STEPS);
-    float worldT = tStart + (tEnd - tStart) * f * f;
-    float localT = worldT / worldPerLocal;
-    vec3 localP = ro + rd * localT;
-    vec3 worldP = localP * uBoxScale + uBoxCenter;
-    float subDepth = max(uWaterSurfaceY - worldP.y, 0.0);
-    float light = shaftLight(worldP, sunDir, timeAnim);
-    vec3 depthT = exp(-max(uExtinction, vec3(0.0)) * (subDepth / max(abs(sunDir.y), 0.25)));
-    float edgeMask = (1.0 - smoothstep(0.32, 0.5, abs(localP.x)))
+  var scatter = vec3f(0.0);
+  var weightSum = 0.0;
+  for (var i = 0; i < STEPS; i++) {
+    let f = (f32(i) + jitter) / f32(STEPS);
+    let worldT = tStart + (tEnd - tStart) * f * f;
+    let localT = worldT / worldPerLocal;
+    let localP = ro + rd * localT;
+    let worldP = localP * uBoxScale + uBoxCenter;
+    let subDepth = max(uWaterSurfaceY - worldP.y, 0.0);
+    let light = shaftLight(worldP, sunDir, timeAnim);
+    let depthT = exp(-max(uExtinction, vec3f(0.0)) * (subDepth / max(abs(sunDir.y), 0.25)));
+    let edgeMask = (1.0 - smoothstep(0.32, 0.5, abs(localP.x)))
       * (1.0 - smoothstep(0.32, 0.5, abs(localP.z)))
       * smoothstep(-0.5, -0.25, localP.y);
-    float w = exp(-worldT * 0.06) * (0.08 + f);
+    let w = exp(-worldT * 0.06) * (0.08 + f);
     scatter += uColor * depthT * light * edgeMask * w;
     weightSum += w;
   }
 
   scatter /= max(weightSum, 1e-4);
-  float mu = max(cosTheta, 0.0);
-  float coreDepth = max(uWaterSurfaceY - (ro.y * uBoxScale.y + uBoxCenter.y), 0.0);
-  vec3 sunCore = uColor * exp(-max(uExtinction, vec3(0.0)) * (coreDepth / max(abs(sunDir.y), 0.25))) * 0.16;
+  let mu = max(cosTheta, 0.0);
+  let coreDepth = max(uWaterSurfaceY - (ro.y * uBoxScale.y + uBoxCenter.y), 0.0);
+  let sunCore = uColor * exp(-max(uExtinction, vec3f(0.0)) * (coreDepth / max(abs(sunDir.y), 0.25))) * 0.16;
   scatter = mix(scatter, sunCore, pow(mu, 28.0));
 
-  vec3 outCol = scatter * phase * below * uIntensity * 1.4;
-  if (max(outCol.r, max(outCol.g, outCol.b)) < 0.001) discard;
-  fragColor = vec4(max(outCol, vec3(0.0)), 1.0);
-}
-`;
+  let outCol = scatter * phase * below * uIntensity * 1.4;
+  if (max(outCol.r, max(outCol.g, outCol.b)) < 0.001) { discard; }
+  return vec4f(max(outCol, vec3f(0.0)), 1.0);
+`,
+};
 
 export function createUnderwaterGodRays(
   opts: UnderwaterGodRaysOptions = {},
@@ -1426,9 +1237,8 @@ export function createUnderwaterGodRays(
   const boxScale = new THREE.Vector3(width, height, depth);
   const boxCenter = new THREE.Vector3(0, waterSurfaceY - height * 0.5, 0);
 
-  const material = new THREE.ShaderMaterial({
-    name: "underwater-god-rays",
-    glslVersion: THREE.GLSL3,
+  const material = new WgslMaterial({
+    ...underwaterRaysShader,
     uniforms: {
       uTime: { value: 0 },
       uSpeed: { value: positiveOr(opts.speed, 1.1) },
@@ -1444,18 +1254,20 @@ export function createUnderwaterGodRays(
       uBoxScale: { value: boxScale },
       uBoxCenter: { value: boxCenter },
     },
-    vertexShader: UNDERWATER_RAYS_VERTEX,
-    fragmentShader: UNDERWATER_RAYS_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.CustomBlending,
-    blendEquation: THREE.AddEquation,
-    blendSrc: THREE.OneFactor,
-    blendDst: THREE.OneFactor,
-    blendEquationAlpha: THREE.AddEquation,
-    blendSrcAlpha: THREE.ZeroFactor,
-    blendDstAlpha: THREE.OneFactor,
-    side: THREE.BackSide,
+    inputs: () => ({ ...boxRay(), vWorldPos: positionWorld, cameraPosition, pixel: screenCoordinate }),
+    settings: {
+      name: "underwater-god-rays",
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor,
+      blendEquationAlpha: THREE.AddEquation,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneFactor,
+      side: THREE.BackSide,
+    },
   });
 
   const mesh = new THREE.Mesh(geometry, material);

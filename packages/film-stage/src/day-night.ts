@@ -1,4 +1,4 @@
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 
 import type { EnvironmentHandle } from "./lights";
 import { kelvinToHex, type Vec3 } from "./lights-meta";
@@ -75,7 +75,7 @@ export interface SkyProbeCacheOptions {
 }
 
 export type SkyProbeBakeFn = (
-  renderer: THREE.WebGLRenderer,
+  renderer: THREE.WebGPURenderer,
   quantizedElevationDeg: number,
   quantizedAzimuthDeg: number,
 ) => EnvironmentHandle;
@@ -419,7 +419,7 @@ export function createDayNightCycle(opts: DayNightCycleOptions = {}): DayNightCy
 }
 
 export function createSkyProbeCache(
-  renderer: THREE.WebGLRenderer,
+  renderer: THREE.WebGPURenderer,
   bakeFn: SkyProbeBakeFn,
   opts: SkyProbeCacheOptions = {},
 ): SkyProbeCache {
@@ -721,7 +721,7 @@ export function createStormLightning(
       toneMapped: false,
       blending: THREE.CustomBlending,
       blendEquation: THREE.MaxEquation,
-      blendSrc: THREE.SrcAlphaFactor,
+      blendSrc: THREE.OneFactor,
       blendDst: THREE.OneFactor,
     });
 

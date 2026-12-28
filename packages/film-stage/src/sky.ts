@@ -1,8 +1,39 @@
-import * as THREE from "three";
+import {
+  attribute,
+  cameraPosition,
+  cameraProjectionMatrix,
+  cameraViewMatrix,
+  mat3,
+  mod,
+  modelViewMatrix,
+  normalize,
+  positionGeometry,
+  positionWorld,
+  screenCoordinate,
+  screenUV,
+  uniform,
+  uniformTexture,
+  uv,
+  vec3,
+  vec4,
+  vertexStage,
+} from "three/tsl";
+import * as THREE from "three/webgpu";
 
 import { type HdriSun, loadSky } from "./assets";
 import { createCanvas } from "./canvas";
+import { addMaterialHook, type HookNodes, type MaterialHook, type NodeOf } from "./material-hooks";
 import { mulberry32 } from "./random";
+import { atmosphere, hash, noise } from "./shader-functions";
+import {
+  atFarPlane,
+  nodeUniforms,
+  pointCenter,
+  pointClip,
+  pointCoord,
+  pointGeometry,
+  WgslMaterial,
+} from "./wgsl-material";
 
 export type Vec3Tuple = readonly [number, number, number];
 export type Vec2Tuple = readonly [number, number];
@@ -49,8 +80,8 @@ export interface SkyDomeUniforms {
 }
 
 export interface SkyDomeHandle {
-  mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
+  mesh: THREE.Mesh<THREE.SphereGeometry, WgslMaterial>;
+  material: WgslMaterial;
   uniforms: SkyDomeUniforms;
   set: (patch: SkyDomeSpec) => void;
   follow: (camera: THREE.Object3D | THREE.Vector3) => void;
@@ -181,30 +212,18 @@ export const SKY_PRESETS: Record<
 
 export const SKY_PRESET_IDS = Object.keys(SKY_PRESETS) as SkyPresetId[];
 
-const SKY_VERT = `varying vec3 vDir;
-void main() {
-  vDir = normalize(position);
-  vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  gl_Position = p.xyww;
-}`;
-
-const SKY_FRAG = `uniform vec3 zenith;
-uniform vec3 horizon;
-uniform vec3 ground;
-uniform vec3 sunDir;
-uniform float sunGlow;
-uniform vec3 sunColor;
-uniform float horizonPower;
-varying vec3 vDir;
-void main() {
-  vec3 d = normalize(vDir);
-  float up = max(d.y, 0.0);
-  vec3 col = mix(horizon, zenith, pow(up, max(horizonPower, 0.01)));
+const skyDomeShader = {
+  name: "skyDome",
+  body: `
+  let d = normalize(vDir);
+  let up = max(d.y, 0.0);
+  var col = mix(horizon, zenith, pow(up, max(horizonPower, 0.01)));
   col = mix(col, ground, smoothstep(0.0, 0.08, -d.y));
-  float s = max(dot(d, normalize(sunDir)), 0.0);
+  let s = max(dot(d, normalize(sunDir)), 0.0);
   col += sunColor * max(sunGlow, 0.0) * (0.35 * pow(s, 8.0) + 0.9 * pow(s, 64.0));
-  gl_FragColor = vec4(col, 1.0);
-}`;
+  return vec4f(col, 1.0);
+`,
+};
 
 const finiteOr = (v: number | undefined, fallback: number): number =>
   typeof v === "number" && Number.isFinite(v) ? v : fallback;
@@ -240,7 +259,7 @@ export function createSkyDome(opts: SkyDomeOptions = {}): SkyDomeHandle {
     base = SKY_PRESETS[opts.preset];
   }
 
-  const uniforms: SkyDomeUniforms = {
+  const uniforms: SkyDomeUniforms = nodeUniforms({
     zenith: { value: new THREE.Color(opts.zenith ?? base.zenith) },
     horizon: { value: new THREE.Color(opts.horizon ?? base.horizon) },
     ground: {
@@ -253,18 +272,20 @@ export function createSkyDome(opts: SkyDomeOptions = {}): SkyDomeHandle {
     sunGlow: { value: Math.max(0, finiteOr(opts.sunGlow, base.sunGlow)) },
     sunColor: { value: new THREE.Color(opts.sunColor ?? base.sunColor) },
     horizonPower: { value: Math.max(0.05, finiteOr(opts.horizonPower, base.horizonPower)) },
-  };
+  });
   setNormalizedDir(uniforms.sunDir.value, opts.sunDir ?? base.sunDir);
 
-  const material = new THREE.ShaderMaterial({
-    uniforms: uniforms as unknown as Record<string, THREE.IUniform>,
-    side: THREE.BackSide,
-    depthWrite: false,
-    depthTest: true,
-    depthFunc: THREE.LessEqualDepth,
-    fog: false,
-    vertexShader: SKY_VERT,
-    fragmentShader: SKY_FRAG,
+  const material = new WgslMaterial({
+    ...skyDomeShader,
+    uniforms,
+    vertex: atFarPlane,
+    inputs: () => ({ vDir: vertexStage(normalize(positionGeometry)) }),
+    settings: {
+      side: THREE.BackSide,
+      depthWrite: false,
+      depthTest: true,
+      depthFunc: THREE.LessEqualDepth,
+    },
   });
 
   const geometry = new THREE.SphereGeometry(
@@ -423,37 +444,26 @@ export interface StudioBackdropUniforms {
 }
 
 export interface StudioBackdropHandle {
-  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
+  mesh: THREE.Mesh<THREE.PlaneGeometry, WgslMaterial>;
+  material: WgslMaterial;
   uniforms: StudioBackdropUniforms;
   set: (patch: StudioBackdropSpec) => void;
   setAspect: (aspect: number) => void;
   dispose: () => void;
 }
 
-const BACKDROP_VERT = `varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = vec4(position.xy, 0.9999, 1.0);
-}`;
-
-const BACKDROP_FRAG = `uniform vec3 edge;
-uniform vec3 halo;
-uniform vec2 centre;
-uniform float radius;
-uniform float aspect;
-uniform float power;
-uniform float stretch;
-varying vec2 vUv;
-void main() {
-  vec2 p = vec2(vUv.x, 1.0 - vUv.y) - centre;
+const backdropShader = {
+  name: "studioBackdrop",
+  body: `
+  var p = vec2f(vUv.x, 1.0 - vUv.y) - centre;
   p.y *= stretch / max(aspect, 0.0001);
-  float k = clamp(1.0 - length(p) / max(radius, 0.0001), 0.0, 1.0);
-  float s = k * k * (3.0 - 2.0 * k);
+  var k = saturate(1.0 - length(p) / max(radius, 0.0001));
+  let s = k * k * (3.0 - 2.0 * k);
   k = pow(s, max(power, 0.01));
-  vec3 col = mix(edge, halo, clamp(k, 0.0, 1.0));
-  gl_FragColor = vec4(col, 1.0);
-}`;
+  let col = mix(edge, halo, saturate(k));
+  return vec4f(col, 1.0);
+`,
+};
 
 export function createStudioBackdrop(opts: StudioBackdropOptions = {}): StudioBackdropHandle {
   let base = BACKDROP_PRESETS["explainer-cyan"];
@@ -477,7 +487,7 @@ export function createStudioBackdrop(opts: StudioBackdropOptions = {}): StudioBa
           finiteOr(opts.centre?.[1], base.centre[1]),
         );
 
-  const uniforms: StudioBackdropUniforms = {
+  const uniforms: StudioBackdropUniforms = nodeUniforms({
     edge: { value: new THREE.Color(opts.edge ?? base.edge) },
     halo: { value: new THREE.Color(opts.halo ?? base.halo) },
     centre: { value: centre },
@@ -485,15 +495,17 @@ export function createStudioBackdrop(opts: StudioBackdropOptions = {}): StudioBa
     aspect: { value: Math.max(1e-4, finiteOr(opts.aspect, 9 / 16)) },
     power: { value: Math.max(0.01, finiteOr(opts.power, base.power)) },
     stretch: { value: Math.max(0.01, finiteOr(opts.stretch, base.stretch)) },
-  };
+  });
 
-  const material = new THREE.ShaderMaterial({
-    uniforms: uniforms as unknown as Record<string, THREE.IUniform>,
-    depthWrite: false,
-    depthTest: false,
-    fog: false,
-    vertexShader: BACKDROP_VERT,
-    fragmentShader: BACKDROP_FRAG,
+  const material = new WgslMaterial({
+    ...backdropShader,
+    uniforms,
+    vertex: () => vec4(positionGeometry.xy, 0.9999, 1),
+    inputs: () => ({ vUv: uv() }),
+    settings: {
+      depthWrite: false,
+      depthTest: false,
+    },
   });
 
   const geometry = new THREE.PlaneGeometry(2, 2);
@@ -787,32 +799,25 @@ export function createCloudLayer(opts: CloudLayerOptions = {}): CloudLayerHandle
     depthWrite: true,
     transparent: true,
   });
-  const wrapCells = (shader: THREE.WebGLProgramParametersWithUniforms) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        "#include <common>\nattribute vec2 cloudCell;\nuniform vec2 cloudShift;\nuniform vec2 cloudSpan;\nuniform float cloudFade;\nvarying float vCloudFade;",
-      )
-      .replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-        transformed.xz += mod(cloudCell + cloudShift + 0.5 * cloudSpan, cloudSpan) - 0.5 * cloudSpan;
-        vCloudFade = cloudFade > 0.0
-          ? 1.0 - clamp(distance((modelMatrix * vec4(transformed, 1.0)).xyz, cameraPosition) / cloudFade, 0.0, 1.0)
-          : 1.0;`,
-      );
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vCloudFade;")
-      .replace(
-        "#include <color_fragment>",
-        "#include <color_fragment>\ndiffuseColor.a *= vCloudFade;",
-      );
-  };
-  for (const m of [depthMaterial, material]) {
-    m.onBeforeCompile = wrapCells;
-    m.customProgramCacheKey = () => "film-stage-cloud-layer";
-  }
+  const wrapCells = {
+    id: "cloud-layer",
+    key: "cloud-layer",
+    uniforms,
+    nodes: (u) => {
+      const near = positionWorld.distance(cameraPosition).div(u.cloudFade).clamp(0, 1).oneMinus();
+      const fade = vertexStage(u.cloudFade.greaterThan(0).select(near, 1)) as NodeOf<"float">;
+      const half = u.cloudSpan.mul(0.5);
+      const cell = attribute("cloudCell", "vec2").add(u.cloudShift).add(half);
+      return {
+        position: (at) => {
+          const moved = mod(cell, u.cloudSpan).sub(half);
+          return vec3(at.x.add(moved.x), at.y, at.z.add(moved.y));
+        },
+        color: (c) => vec4(c.rgb, c.a.mul(fade)),
+      };
+    },
+  } satisfies MaterialHook;
+  for (const m of [depthMaterial, material]) addMaterialHook(m, wrapCells);
 
   const mesh = new THREE.Mesh(geometry, [depthMaterial, material]);
   mesh.frustumCulled = false;
@@ -875,8 +880,8 @@ export interface StarfieldOptions {
 }
 
 export interface StarfieldHandle {
-  points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
+  points: THREE.Mesh<THREE.InstancedBufferGeometry, WgslMaterial>;
+  material: WgslMaterial;
   follow: (camera: THREE.Object3D | THREE.Vector3) => void;
   setPixelRatio: (pixelRatio: number) => void;
   update: (t: number) => void;
@@ -891,42 +896,36 @@ const STAR_PALETTE: readonly Vec3Tuple[] = [
   [1.0, 0.76, 0.56],
 ];
 
-const STAR_VERT = `attribute float aSize;
-attribute float aPhase;
-attribute vec3 aColor;
-uniform float uTime;
-uniform float uScale;
-uniform float uPixelRatio;
-uniform float uTwinkleSpeed;
-uniform float uTwinkleAmount;
-varying vec3 vColor;
-varying float vTwinkle;
-void main() {
-  vColor = aColor;
-  float tw = 1.0 - uTwinkleAmount * (0.5 + 0.5 * sin(uTime * uTwinkleSpeed + aPhase));
-  vTwinkle = tw;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  if (isOrthographic && mv.z > 0.0) {
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    return;
-  }
-  gl_PointSize = max(1.0, aSize * uScale * uPixelRatio * (0.85 + 0.15 * tw));
-  vec4 p = projectionMatrix * mv;
-  gl_Position = p.xyww;
-}`;
+const starShader = {
+  name: "starfield",
+  body: `
+  let d = pointCoord - vec2f(0.5);
+  let r = length(d) * 2.0;
+  if (r > 1.0) { discard; }
+  let glow = pow(1.0 - r, 2.2);
+  let a = saturate(glow * vTwinkle);
+  if (a < 0.001) { discard; }
+  return vec4f(vColor * uBrightness, a);
+`,
+};
 
-const STAR_FRAG = `uniform float uBrightness;
-varying vec3 vColor;
-varying float vTwinkle;
-void main() {
-  vec2 d = gl_PointCoord - vec2(0.5);
-  float r = length(d) * 2.0;
-  if (r > 1.0) discard;
-  float glow = pow(1.0 - r, 2.2);
-  float a = clamp(glow * vTwinkle, 0.0, 1.0);
-  if (a < 0.001) discard;
-  gl_FragColor = vec4(vColor * uBrightness, a);
-}`;
+const starTwinkle = (u: HookNodes) =>
+  u.uTime
+    .mul(u.uTwinkleSpeed)
+    .add(attribute("aPhase", "float"))
+    .sin()
+    .mul(0.5)
+    .add(0.5)
+    .mul(u.uTwinkleAmount)
+    .oneMinus();
+
+const starClip = () => {
+  const view = modelViewMatrix.mul(vec4(pointCenter(), 1)).toVar();
+  const behindOrtho = (cameraProjectionMatrix as unknown as { element(column: number): THREE.Node<"vec4"> })
+    .element(3)
+    .w.equal(1).and(view.z.greaterThan(0));
+  return behindOrtho.select(vec4(2, 2, 2, 1), cameraProjectionMatrix.mul(view).xyww);
+};
 
 export function createStarfield(opts: StarfieldOptions = {}): StarfieldHandle {
   const count = Math.max(1, Math.round(finiteOr(opts.count, 1200)));
@@ -970,7 +969,8 @@ export function createStarfield(opts: StarfieldOptions = {}): StarfieldHandle {
       : 1;
   const pixelRatio = Math.max(0.5, finiteOr(opts.pixelRatio, defaultDpr));
 
-  const material = new THREE.ShaderMaterial({
+  const material = new WgslMaterial({
+    ...starShader,
     uniforms: {
       uTime: { value: 0 },
       uScale: { value: Math.max(0.5, finiteOr(opts.size, 2.2)) },
@@ -979,17 +979,26 @@ export function createStarfield(opts: StarfieldOptions = {}): StarfieldHandle {
       uTwinkleSpeed: { value: Math.max(0, finiteOr(opts.twinkleSpeed, 1.8)) },
       uTwinkleAmount: { value: Math.min(1, Math.max(0, finiteOr(opts.twinkleAmount, 0.25))) },
     },
-    transparent: true,
-    depthWrite: false,
-    depthTest: true,
-    depthFunc: THREE.LessEqualDepth,
-    fog: false,
-    blending: THREE.AdditiveBlending,
-    vertexShader: STAR_VERT,
-    fragmentShader: STAR_FRAG,
+    vertex: (u) => {
+      const size = attribute("aSize", "float").mul(u.uScale).mul(u.uPixelRatio);
+      const twinkle = starTwinkle(u).mul(0.15).add(0.85);
+      return pointClip(starClip(), size.mul(twinkle).max(1));
+    },
+    inputs: (u) => ({
+      pointCoord: pointCoord(),
+      vColor: vertexStage(attribute("aColor", "vec3")),
+      vTwinkle: vertexStage(starTwinkle(u)),
+    }),
+    settings: {
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      depthFunc: THREE.LessEqualDepth,
+      blending: THREE.AdditiveBlending,
+    },
   });
 
-  const points = new THREE.Points(geometry, material);
+  const points = new THREE.Mesh(pointGeometry(geometry), material);
   points.frustumCulled = false;
   points.renderOrder = -998;
   points.name = "starfield";
@@ -1013,7 +1022,7 @@ export function createStarfield(opts: StarfieldOptions = {}): StarfieldHandle {
       if (disposed) return;
       disposed = true;
       points.removeFromParent();
-      geometry.dispose();
+      points.geometry.dispose();
       material.dispose();
     },
   };
@@ -1293,8 +1302,8 @@ export interface CelestialDiscOptions extends CelestialDiscSpec {
 }
 
 export interface CelestialDiscHandle {
-  mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
+  mesh: THREE.Mesh<THREE.PlaneGeometry, WgslMaterial>;
+  material: WgslMaterial;
   moonTexture?: THREE.CanvasTexture;
   set: (patch: CelestialDiscSpec) => void;
   follow: (camera: THREE.Object3D | THREE.Vector3) => void;
@@ -1317,50 +1326,41 @@ function getFallbackWhiteTex(): THREE.DataTexture {
   return fallbackWhiteTex;
 }
 
-const DISC_VERT = `varying vec2 vUv;
-void main() {
-  vUv = uv;
-  vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  gl_Position = p.xyww;
-}`;
+const discShader = {
+  name: "celestialDisc",
+  functions: `
+@group(0) @binding(0) var uMoonMap: texture_2d<f32>;
 
-const DISC_FRAG = `uniform vec3 uColor;
-uniform float uIntensity;
-uniform float uHalo;
-uniform float uSquare;
-uniform vec3 uPhaseDir;
-uniform float uHasPhase;
-uniform sampler2D uMoonMap;
-uniform float uHasMoonMap;
-varying vec2 vUv;
-float lunarDiskLight(vec2 xy, vec3 lightDirection) {
-  float r2 = dot(xy, xy);
-  if (r2 > 1.0) return 0.0;
-  vec3 normal = vec3(xy, sqrt(max(1.0 - r2, 0.0)));
+fn lunarDiskLight(xy: vec2f, lightDirection: vec3f) -> f32 {
+  let r2 = dot(xy, xy);
+  if (r2 > 1.0) { return 0.0; }
+  let normal = vec3f(xy, sqrt(max(1.0 - r2, 0.0)));
   return max(dot(normal, lightDirection), 0.0);
 }
-void main() {
-  vec2 p = vUv * 2.0 - 1.0;
-  float dist = mix(length(p), max(abs(p.x), abs(p.y)), uSquare);
-  float core = 1.0 - smoothstep(0.36, 0.42, dist);
-  float glow = pow(clamp(1.0 - dist, 0.0, 1.0), 3.0) * max(uHalo, 0.0);
-  float phaseCore = 1.0;
-  float phaseHalo = 1.0;
+`,
+  body: `
+  let p = vUv * 2.0 - 1.0;
+  let dist = mix(length(p), max(abs(p.x), abs(p.y)), uSquare);
+  let core = 1.0 - smoothstep(0.36, 0.42, dist);
+  let glow = pow(saturate(1.0 - dist), 3.0) * max(uHalo, 0.0);
+  var phaseCore = 1.0;
+  var phaseHalo = 1.0;
   if (uHasPhase > 0.5) {
-    float lit = lunarDiskLight(p / 0.42, normalize(uPhaseDir));
+    let lit = lunarDiskLight(p / 0.42, normalize(uPhaseDir));
     phaseCore = mix(0.035, 1.0, lit);
     phaseHalo = mix(0.12, 1.0, lit);
   }
-  vec3 discColor = uColor;
+  var discColor = uColor;
   if (uHasMoonMap > 0.5 && uSquare < 0.5) {
-    vec2 moonUv = clamp((p / 0.42) * 0.5 + 0.5, vec2(0.0), vec2(1.0));
-    vec4 moonSample = texture2D(uMoonMap, moonUv);
-    discColor *= mix(vec3(1.0), moonSample.rgb, core);
+    let moonUv = clamp((p / 0.42) * 0.5 + 0.5, vec2f(0.0), vec2f(1.0));
+    let moonSample = textureSample(uMoonMap, uMoonMapSampler, moonUv);
+    discColor *= mix(vec3f(1.0), moonSample.rgb, core);
   }
-  float a = clamp(core * phaseCore + glow * 0.55 * phaseHalo, 0.0, 1.0);
-  if (a < 0.001) discard;
-  gl_FragColor = vec4(discColor * max(uIntensity, 0.0), a);
-}`;
+  let a = saturate(core * phaseCore + glow * 0.55 * phaseHalo);
+  if (a < 0.001) { discard; }
+  return vec4f(discColor * max(uIntensity, 0.0), a);
+`,
+};
 
 export function createCelestialDisc(opts: CelestialDiscOptions = {}): CelestialDiscHandle {
   const kind: CelestialKind = opts.kind ?? "sun";
@@ -1380,7 +1380,8 @@ export function createCelestialDisc(opts: CelestialDiscOptions = {}): CelestialD
       )
     : undefined;
 
-  const material = new THREE.ShaderMaterial({
+  const material = new WgslMaterial({
+    ...discShader,
     uniforms: {
       uColor: { value: new THREE.Color(opts.color ?? (kind === "moon" ? "#dbe9ff" : "#fff2d6")) },
       uIntensity: { value: Math.max(0, finiteOr(opts.intensity, kind === "moon" ? 1.8 : 4.5)) },
@@ -1391,14 +1392,15 @@ export function createCelestialDisc(opts: CelestialDiscOptions = {}): CelestialD
       uMoonMap: { value: moonTexture ?? getFallbackWhiteTex() },
       uHasMoonMap: { value: moonTexture ? 1 : 0 },
     },
-    transparent: true,
-    depthWrite: false,
-    depthTest: true,
-    depthFunc: THREE.LessEqualDepth,
-    fog: false,
-    blending: THREE.AdditiveBlending,
-    vertexShader: DISC_VERT,
-    fragmentShader: DISC_FRAG,
+    vertex: atFarPlane,
+    inputs: () => ({ vUv: uv() }),
+    settings: {
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      depthFunc: THREE.LessEqualDepth,
+      blending: THREE.AdditiveBlending,
+    },
   });
 
   const geometry = new THREE.PlaneGeometry(size, size);
@@ -1675,8 +1677,8 @@ export interface PhysicalSkyUniforms {
 }
 
 export interface PhysicalSkyDomeHandle {
-  mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
+  mesh: THREE.Mesh<THREE.SphereGeometry, WgslMaterial>;
+  material: WgslMaterial;
   uniforms: PhysicalSkyUniforms;
   set: (patch: PhysicalSkySpec) => void;
   syncWithSun: (sunDir: Vec3Tuple | THREE.Vector3, sunColor?: THREE.ColorRepresentation) => void;
@@ -1684,223 +1686,162 @@ export interface PhysicalSkyDomeHandle {
   dispose: () => void;
 }
 
-const SKY_GLSL3_VERT = `
-out vec3 vDir;
-void main() {
-  vDir = normalize(position);
-  vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  gl_Position = p.xyww;
-}
-`;
+const physicalSkyShader = {
+  name: "physicalSky",
+  uses: [atmosphere, hash],
+  functions: `
+const PI: f32 = 3.14159265359;
+const ATMOSPHERE_GROUND_KM: f32 = 6360.0;
+const ATMOSPHERE_TOP_KM: f32 = 6460.0;
 
-const PHYSICAL_SKY_GLSL3_FRAG = `
-const float PI = 3.14159265359;
-const float ATMOSPHERE_GROUND_KM = 6360.0;
-const float ATMOSPHERE_TOP_KM = 6460.0;
-
-uniform vec3 uSunDir;
-uniform vec3 uSunColor;
-uniform float uSunIntensity;
-uniform float uSunAngularRadius;
-uniform float uSunDiskIntensity;
-uniform float uTurbidity;
-uniform float uRayleigh;
-uniform float uMie;
-uniform float uMieG;
-uniform float uViewHeightKm;
-uniform float uExposure;
-uniform vec3 uGroundAlbedo;
-uniform vec3 uAmbientLift;
-uniform float uStarIntensity;
-uniform float uOvercast;
-
-in vec3 vDir;
-out vec4 fragColor;
-
-uvec3 pcg3d(uvec3 v) {
-  v = v * 1664525u + 1013904223u;
-  v.x += v.y * v.z;
-  v.y += v.z * v.x;
-  v.z += v.x * v.y;
-  v ^= v >> 16u;
-  v.x += v.y * v.z;
-  v.y += v.z * v.x;
-  v.z += v.x * v.y;
-  return v;
-}
-
-vec3 uintToUnit(uvec3 h) { return vec3(h >> 8u) * (1.0 / 16777216.0); }
-
-vec3 hash33(vec3 p) {
-  return uintToUnit(pcg3d(uvec3(ivec3(floor(p)))));
-}
-
-vec2 iSphere(vec3 ro, vec3 rd, vec3 c, float r) {
-  vec3 oc = ro - c;
-  float b = dot(oc, rd);
-  vec3 qc = oc - b * rd;
-  float h = r * r - dot(qc, qc);
-  if (h < 0.0) return vec2(-1.0);
-  h = sqrt(h);
-  return vec2(-b - h, -b + h);
-}
-
-float phaseRayleigh(float mu) {
+fn phaseRayleigh(mu: f32) -> f32 {
   return 3.0 / (16.0 * PI) * (1.0 + mu * mu);
 }
 
-float phaseCornetteShanks(float mu, float g) {
-  float g2 = g * g;
+fn phaseCornetteShanks(mu: f32, g: f32) -> f32 {
+  let g2 = g * g;
   return 3.0 / (8.0 * PI) * (1.0 - g2) * (1.0 + mu * mu)
        / ((2.0 + g2) * pow(max(1.0 + g2 - 2.0 * g * mu, 1e-6), 1.5));
 }
 
-void volumeStep(inout vec3 radiance, inout vec3 transmittance, vec3 sigmaT, vec3 inScatter, float ds) {
-  vec3 tau = sigmaT * ds;
-  vec3 stepT = exp(-tau);
-  vec3 x = min(tau, vec3(0.05));
-  vec3 thin = 1.0 + x * (x * (1.0 / 6.0 - x / 24.0) - 0.5);
-  vec3 weight = mix(thin, (1.0 - stepT) / max(tau, vec3(0.05)), step(vec3(0.05), tau));
-  radiance += transmittance * inScatter * (ds * weight);
-  transmittance *= stepT;
+fn atmosphereDensity(h: f32) -> vec3f {
+  let alt = max(h, 0.0);
+  return vec3f(exp(-alt / 8.0), exp(-alt / 1.2), max(0.0, 1.0 - abs(alt - 25.0) / 15.0));
 }
 
-vec3 atmosphereDensity(float h) {
-  float alt = max(h, 0.0);
-  return vec3(exp(-alt / 8.0), exp(-alt / 1.2), max(0.0, 1.0 - abs(alt - 25.0) / 15.0));
-}
-
-vec3 atmosphereExtinction(vec3 density, float rayleighScale, float mieScale) {
-  const vec3 rayleigh = vec3(5.802, 13.558, 33.1) * 1e-3;
-  const float mie = (3.996 + 4.40) * 1e-3;
-  const vec3 ozone = vec3(0.650, 1.881, 0.085) * 1e-3;
+fn atmosphereExtinction(density: vec3f, rayleighScale: f32, mieScale: f32) -> vec3f {
+  const rayleigh = vec3f(5.802, 13.558, 33.1) * 1e-3;
+  const mie: f32 = (3.996 + 4.40) * 1e-3;
+  const ozone = vec3f(0.650, 1.881, 0.085) * 1e-3;
   return rayleigh * rayleighScale * density.x + mie * mieScale * density.y + ozone * density.z;
 }
 
-vec3 sunTransmittance(float heightKm, vec3 dir, float rayleighScale, float mieScale) {
-  vec3 ro = vec3(0.0, ATMOSPHERE_GROUND_KM + max(heightKm, 0.001), 0.0);
-  if (iSphere(ro, dir, vec3(0.0), ATMOSPHERE_GROUND_KM).x > 0.0) return vec3(0.0);
-  float tl = iSphere(ro, dir, vec3(0.0), ATMOSPHERE_TOP_KM).y;
-  if (tl <= 0.0) return vec3(0.0);
-  vec3 depth = vec3(0.0);
-  float dl = tl / 10.0;
-  for (int i = 0; i < 10; i++) {
-    vec3 q = ro + dir * ((float(i) + 0.5) * dl);
+fn sunTransmittance(heightKm: f32, dir: vec3f, rayleighScale: f32, mieScale: f32) -> vec3f {
+  let ro = vec3f(0.0, ATMOSPHERE_GROUND_KM + max(heightKm, 0.001), 0.0);
+  if (fsRaySphere(ro, dir, vec3f(0.0), ATMOSPHERE_GROUND_KM).x > 0.0) { return vec3f(0.0); }
+  let tl = fsRaySphere(ro, dir, vec3f(0.0), ATMOSPHERE_TOP_KM).y;
+  if (tl <= 0.0) { return vec3f(0.0); }
+  var depth = vec3f(0.0);
+  let dl = tl / 10.0;
+  for (var i = 0; i < 10; i++) {
+    let q = ro + dir * ((f32(i) + 0.5) * dl);
     depth += atmosphereExtinction(atmosphereDensity(length(q) - ATMOSPHERE_GROUND_KM), rayleighScale, mieScale) * dl;
   }
   return exp(-depth);
 }
 
-vec3 atmosphereSky(vec3 rd, vec3 sunDir, float viewHeightKm, float sunIntensity, float rayleighScale, float mieScale, float mieG) {
-  const vec3 rayleighScatter = vec3(5.802, 13.558, 33.1) * 1e-3;
-  const float mieScatter = 3.996e-3;
-  vec3 ro = vec3(0.0, ATMOSPHERE_GROUND_KM + max(viewHeightKm, 0.001), 0.0);
-  vec2 top = iSphere(ro, rd, vec3(0.0), ATMOSPHERE_TOP_KM);
-  if (top.y <= 0.0) return vec3(0.0);
-  vec2 ground = iSphere(ro, rd, vec3(0.0), ATMOSPHERE_GROUND_KM);
-  float tStart = max(top.x, 0.0);
-  float tEnd = (ground.x > 0.0) ? ground.x : top.y;
-  float mu = dot(rd, sunDir);
-  float pR = phaseRayleigh(mu);
-  float pM = phaseCornetteShanks(mu, mieG);
-  const int VIEW_STEPS = 16;
-  const int LIGHT_STEPS = 8;
-  float dt = (tEnd - tStart) / float(VIEW_STEPS);
-  vec3 radiance = vec3(0.0);
-  vec3 transmittance = vec3(1.0);
-  for (int i = 0; i < VIEW_STEPS; i++) {
-    vec3 p = ro + rd * (tStart + (float(i) + 0.5) * dt);
-    vec3 dens = atmosphereDensity(length(p) - ATMOSPHERE_GROUND_KM);
-    vec3 sunT = vec3(0.0);
-    if (iSphere(p, sunDir, vec3(0.0), ATMOSPHERE_GROUND_KM).x < 0.0) {
-      float tl = iSphere(p, sunDir, vec3(0.0), ATMOSPHERE_TOP_KM).y;
-      float dl = tl / float(LIGHT_STEPS);
-      vec3 depth = vec3(0.0);
-      for (int j = 0; j < LIGHT_STEPS; j++) {
-        vec3 q = p + sunDir * ((float(j) + 0.5) * dl);
+fn atmosphereSky(rd: vec3f, sunDir: vec3f, viewHeightKm: f32, sunIntensity: f32, rayleighScale: f32, mieScale: f32, mieG: f32) -> vec3f {
+  const rayleighScatter = vec3f(5.802, 13.558, 33.1) * 1e-3;
+  const mieScatter: f32 = 3.996e-3;
+  let ro = vec3f(0.0, ATMOSPHERE_GROUND_KM + max(viewHeightKm, 0.001), 0.0);
+  let top = fsRaySphere(ro, rd, vec3f(0.0), ATMOSPHERE_TOP_KM);
+  if (top.y <= 0.0) { return vec3f(0.0); }
+  let ground = fsRaySphere(ro, rd, vec3f(0.0), ATMOSPHERE_GROUND_KM);
+  let tStart = max(top.x, 0.0);
+  let tEnd = select(top.y, ground.x, ground.x > 0.0);
+  let mu = dot(rd, sunDir);
+  let pR = phaseRayleigh(mu);
+  let pM = phaseCornetteShanks(mu, mieG);
+  const VIEW_STEPS: i32 = 16;
+  const LIGHT_STEPS: i32 = 8;
+  let dt = (tEnd - tStart) / f32(VIEW_STEPS);
+  var radiance = vec3f(0.0);
+  var transmittance = vec3f(1.0);
+  for (var i = 0; i < VIEW_STEPS; i++) {
+    let p = ro + rd * (tStart + (f32(i) + 0.5) * dt);
+    let dens = atmosphereDensity(length(p) - ATMOSPHERE_GROUND_KM);
+    var sunT = vec3f(0.0);
+    if (fsRaySphere(p, sunDir, vec3f(0.0), ATMOSPHERE_GROUND_KM).x < 0.0) {
+      let tl = fsRaySphere(p, sunDir, vec3f(0.0), ATMOSPHERE_TOP_KM).y;
+      let dl = tl / f32(LIGHT_STEPS);
+      var depth = vec3f(0.0);
+      for (var j = 0; j < LIGHT_STEPS; j++) {
+        let q = p + sunDir * ((f32(j) + 0.5) * dl);
         depth += atmosphereExtinction(atmosphereDensity(length(q) - ATMOSPHERE_GROUND_KM), rayleighScale, mieScale) * dl;
       }
       sunT = exp(-depth);
     }
-    vec3 scatter = sunT * (rayleighScatter * rayleighScale * dens.x * pR + mieScatter * mieScale * dens.y * pM) * sunIntensity;
-    volumeStep(radiance, transmittance, atmosphereExtinction(dens, rayleighScale, mieScale), scatter, dt);
+    let scatter = sunT * (rayleighScatter * rayleighScale * dens.x * pR + mieScatter * mieScale * dens.y * pM) * sunIntensity;
+    let tau = atmosphereExtinction(dens, rayleighScale, mieScale) * dt;
+    radiance += transmittance * scatter * (dt * fsStepShare(tau));
+    transmittance *= exp(-tau);
   }
   return radiance;
 }
 
-vec3 sunDisk(vec3 rd, vec3 sunDir, float angularRadius, float pixelAngle) {
-  float ang = acos(clamp(dot(rd, sunDir), -1.0, 1.0));
-  float edge = 1.0 - smoothstep(max(angularRadius - pixelAngle, 0.0), angularRadius + pixelAngle, ang);
-  float r = clamp(ang / max(angularRadius, 1e-5), 0.0, 1.0);
-  float muLimb = sqrt(max(1.0 - r * r, 0.0));
-  vec3 limb = pow(vec3(max(muLimb, 1e-5)), vec3(0.397, 0.503, 0.652));
+fn sunDisk(rd: vec3f, sunDir: vec3f, angularRadius: f32, pixelAngle: f32) -> vec3f {
+  let ang = acos(clamp(dot(rd, sunDir), -1.0, 1.0));
+  let edge = 1.0 - smoothstep(max(angularRadius - pixelAngle, 0.0), angularRadius + pixelAngle, ang);
+  let r = saturate(ang / max(angularRadius, 1e-5));
+  let muLimb = sqrt(max(1.0 - r * r, 0.0));
+  let limb = pow(vec3f(max(muLimb, 1e-5)), vec3f(0.397, 0.503, 0.652));
   return edge * limb;
 }
 
-vec3 pcgStarfield(vec3 rd, float pixelAngle) {
-  float gridScale = 190.0;
-  vec3 p = rd * gridScale;
-  vec3 cell = floor(p);
-  vec3 f = fract(p);
-  vec3 h = hash33(cell);
-  if (h.x < 0.992) return vec3(0.0);
-  vec3 center = 0.2 + 0.6 * hash33(cell + vec3(19.0, 7.0, 31.0));
-  float dist = length(f - center);
-  float radius = clamp(pixelAngle * gridScale * 0.85, 0.06, 0.28);
-  float star = 1.0 - smoothstep(0.0, radius, dist);
-  float mag = pow(max((h.x - 0.992) / 0.008, 1e-5), 2.2) * 3.5;
-  vec3 tint = mix(vec3(0.74, 0.85, 1.0), vec3(1.0, 0.86, 0.68), h.y);
+fn pcgStarfield(rd: vec3f, pixelAngle: f32) -> vec3f {
+  let gridScale = 190.0;
+  let p = rd * gridScale;
+  let cell = floor(p);
+  let f = fract(p);
+  let h = fsHash33(cell);
+  if (h.x < 0.992) { return vec3f(0.0); }
+  let center = 0.2 + 0.6 * fsHash33(cell + vec3f(19.0, 7.0, 31.0));
+  let dist = length(f - center);
+  let radius = clamp(pixelAngle * gridScale * 0.85, 0.06, 0.28);
+  let star = 1.0 - smoothstep(0.0, radius, dist);
+  let mag = pow(max((h.x - 0.992) / 0.008, 1e-5), 2.2) * 3.5;
+  let tint = mix(vec3f(0.74, 0.85, 1.0), vec3f(1.0, 0.86, 0.68), h.y);
   return tint * star * star * mag * smoothstep(0.02, 0.24, rd.y);
 }
+`,
+  body: `
+  let d = normalize(vDir);
+  let pixelAngle = max(length(fwidth(d)), 1e-4);
+  let sunDir = normalize(uSunDir);
+  let mieScale = max(uMie * uTurbidity, 0.0);
+  let rayleighScale = max(uRayleigh, 0.0);
 
-void main() {
-  vec3 d = normalize(vDir);
-  float pixelAngle = max(length(fwidth(d)), 1e-4);
-  vec3 sunDir = normalize(uSunDir);
-  float mieScale = max(uMie * uTurbidity, 0.0);
-  float rayleighScale = max(uRayleigh, 0.0);
-
-  vec3 sampleDir = vec3(d.x, max(d.y, 0.002), d.z);
+  var sampleDir = vec3f(d.x, max(d.y, 0.002), d.z);
   sampleDir = normalize(sampleDir);
 
-  vec3 sky = atmosphereSky(sampleDir, sunDir, uViewHeightKm, uSunIntensity, rayleighScale, mieScale, uMieG) * uSunColor;
-  float horizonGlow = pow(max(1.0 - clamp(sampleDir.y, 0.0, 1.0), 1e-5), 3.0);
+  var sky = atmosphereSky(sampleDir, sunDir, uViewHeightKm, uSunIntensity, rayleighScale, mieScale, uMieG) * uSunColor;
+  let horizonGlow = pow(max(1.0 - saturate(sampleDir.y), 1e-5), 3.0);
   sky += uAmbientLift * (0.45 + 0.55 * horizonGlow);
 
   if (uOvercast > 0.001) {
-    float lum = dot(sky, vec3(0.2126, 0.7152, 0.0722));
-    vec3 overcastZenith = vec3(0.42, 0.46, 0.51) * max(lum * 1.45, 0.35);
-    vec3 overcastHorizon = vec3(0.62, 0.66, 0.70) * max(lum * 1.55, 0.48);
-    vec3 overcastCol = mix(overcastHorizon, overcastZenith, pow(max(sampleDir.y, 1e-5), 0.6));
-    sky = mix(sky, overcastCol, clamp(uOvercast, 0.0, 1.0));
+    let lum = dot(sky, vec3f(0.2126, 0.7152, 0.0722));
+    let overcastZenith = vec3f(0.42, 0.46, 0.51) * max(lum * 1.45, 0.35);
+    let overcastHorizon = vec3f(0.62, 0.66, 0.70) * max(lum * 1.55, 0.48);
+    let overcastCol = mix(overcastHorizon, overcastZenith, pow(max(sampleDir.y, 1e-5), 0.6));
+    sky = mix(sky, overcastCol, saturate(uOvercast));
   }
 
-  vec3 sunT = sunTransmittance(uViewHeightKm, sunDir, rayleighScale, mieScale);
-  float aboveHorizon = smoothstep(-0.015, 0.015, d.y);
-  vec3 disk = sunDisk(d, sunDir, uSunAngularRadius, pixelAngle) * sunT * uSunColor * uSunDiskIntensity * (1.0 - clamp(uOvercast, 0.0, 1.0));
+  let sunT = sunTransmittance(uViewHeightKm, sunDir, rayleighScale, mieScale);
+  let aboveHorizon = smoothstep(-0.015, 0.015, d.y);
+  let disk = sunDisk(d, sunDir, uSunAngularRadius, pixelAngle) * sunT * uSunColor * uSunDiskIntensity * (1.0 - saturate(uOvercast));
   sky += disk * aboveHorizon;
 
   if (uStarIntensity > 0.001 && d.y > 0.0) {
-    float dayMask = 1.0 - smoothstep(0.05, 0.35, dot(sky, vec3(0.2126, 0.7152, 0.0722)));
-    sky += pcgStarfield(d, pixelAngle) * uStarIntensity * dayMask * (1.0 - clamp(uOvercast, 0.0, 1.0));
+    let dayMask = 1.0 - smoothstep(0.05, 0.35, dot(sky, vec3f(0.2126, 0.7152, 0.0722)));
+    sky += pcgStarfield(d, pixelAngle) * uStarIntensity * dayMask * (1.0 - saturate(uOvercast));
   }
 
   if (d.y < 0.0) {
-    vec3 skyBounce = atmosphereSky(normalize(vec3(d.x, 0.25, d.z)), sunDir, uViewHeightKm, uSunIntensity, rayleighScale, mieScale, uMieG) * uSunColor;
-    vec3 directSun = sunT * max(sunDir.y, 0.0) * uSunColor * (uSunIntensity * 0.14);
-    vec3 groundIrradiance = directSun + skyBounce * 0.65 + uAmbientLift * 1.4;
+    let skyBounce = atmosphereSky(normalize(vec3f(d.x, 0.25, d.z)), sunDir, uViewHeightKm, uSunIntensity, rayleighScale, mieScale, uMieG) * uSunColor;
+    let directSun = sunT * max(sunDir.y, 0.0) * uSunColor * (uSunIntensity * 0.14);
+    var groundIrradiance = directSun + skyBounce * 0.65 + uAmbientLift * 1.4;
     if (uOvercast > 0.001) {
-      vec3 overcastBounce = vec3(0.52, 0.56, 0.60) * max(dot(skyBounce, vec3(0.2126, 0.7152, 0.0722)) * 1.4, 0.35);
-      groundIrradiance = mix(groundIrradiance, overcastBounce + uAmbientLift * 1.2, clamp(uOvercast, 0.0, 1.0));
+      let overcastBounce = vec3f(0.52, 0.56, 0.60) * max(dot(skyBounce, vec3f(0.2126, 0.7152, 0.0722)) * 1.4, 0.35);
+      groundIrradiance = mix(groundIrradiance, overcastBounce + uAmbientLift * 1.2, saturate(uOvercast));
     }
-    vec3 groundLit = uGroundAlbedo * groundIrradiance;
-    float groundMix = smoothstep(0.0, 0.06, -d.y);
+    let groundLit = uGroundAlbedo * groundIrradiance;
+    let groundMix = smoothstep(0.0, 0.06, -d.y);
     sky = mix(sky, groundLit, groundMix);
   }
 
-  fragColor = vec4(max(sky * uExposure, vec3(0.0)), 1.0);
-}
-`;
+  return vec4f(max(sky * uExposure, vec3f(0.0)), 1.0);
+`,
+};
 
 export function createPhysicalSkyDome(opts: PhysicalSkyDomeOptions = {}): PhysicalSkyDomeHandle {
   let base = PHYSICAL_SKY_PRESETS.daylight;
@@ -1913,7 +1854,7 @@ export function createPhysicalSkyDome(opts: PhysicalSkyDomeOptions = {}): Physic
     base = PHYSICAL_SKY_PRESETS[opts.preset];
   }
 
-  const uniforms: PhysicalSkyUniforms = {
+  const uniforms: PhysicalSkyUniforms = nodeUniforms({
     uSunDir: { value: new THREE.Vector3() },
     uSunColor: { value: new THREE.Color(opts.sunColor ?? base.sunColor) },
     uSunIntensity: { value: Math.max(0, finiteOr(opts.sunIntensity, base.sunIntensity)) },
@@ -1933,20 +1874,21 @@ export function createPhysicalSkyDome(opts: PhysicalSkyDomeOptions = {}): Physic
     uAmbientLift: { value: new THREE.Color(opts.ambientLift ?? base.ambientLift) },
     uStarIntensity: { value: Math.max(0, finiteOr(opts.starIntensity, base.starIntensity)) },
     uOvercast: { value: Math.max(0, Math.min(1, finiteOr(opts.overcast, base.overcast))) },
-  };
+  });
   setNormalizedDir(uniforms.uSunDir.value, opts.sunDir ?? base.sunDir);
 
-  const material = new THREE.ShaderMaterial({
-    name: `physical-sky-${opts.preset ?? "daylight"}`,
-    glslVersion: THREE.GLSL3,
-    uniforms: uniforms as unknown as Record<string, THREE.IUniform>,
-    side: THREE.BackSide,
-    depthWrite: false,
-    depthTest: true,
-    depthFunc: THREE.LessEqualDepth,
-    fog: false,
-    vertexShader: SKY_GLSL3_VERT,
-    fragmentShader: PHYSICAL_SKY_GLSL3_FRAG,
+  const material = new WgslMaterial({
+    ...physicalSkyShader,
+    uniforms,
+    vertex: atFarPlane,
+    inputs: () => ({ vDir: vertexStage(normalize(positionGeometry)) }),
+    settings: {
+      name: `physical-sky-${opts.preset ?? "daylight"}`,
+      side: THREE.BackSide,
+      depthWrite: false,
+      depthTest: true,
+      depthFunc: THREE.LessEqualDepth,
+    },
   });
 
   const geometry = new THREE.SphereGeometry(
@@ -2220,8 +2162,8 @@ export interface VolumetricCloudUniforms {
 }
 
 export interface VolumetricCloudDomeHandle {
-  mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
+  mesh: THREE.Mesh<THREE.SphereGeometry, WgslMaterial>;
+  material: WgslMaterial;
   uniforms: VolumetricCloudUniforms;
   update: (t: number) => void;
   set: (patch: VolumetricCloudSpec) => void;
@@ -2230,249 +2172,119 @@ export interface VolumetricCloudDomeHandle {
   dispose: () => void;
 }
 
-const VOLUMETRIC_CLOUD_GLSL3_FRAG = `
-const float PI = 3.14159265359;
-const float R_EARTH = 6360.0;
-const int MAX_STEPS = 72;
-const int MAX_LIGHT_STEPS = 5;
+const volumetricCloudShader = {
+  name: "volumetricCloud",
+  uses: [atmosphere, hash, noise],
+  functions: `
+const PI: f32 = 3.14159265359;
+const R_EARTH: f32 = 6360.0;
+const MAX_STEPS: i32 = 72;
+const MAX_LIGHT_STEPS: i32 = 5;
 
-uniform float uTime;
-uniform float uCoverage;
-uniform float uDensity;
-uniform float uCloudBase;
-uniform float uCloudTop;
-uniform float uScale;
-uniform float uDetail;
-uniform float uWarp;
-uniform vec2 uWind;
-uniform vec3 uSunDir;
-uniform vec3 uSunColor;
-uniform float uSunIntensity;
-uniform vec3 uAmbientColor;
-uniform vec3 uShadowColor;
-uniform float uSilverLining;
-uniform float uHorizonFade;
-uniform float uOpacity;
-uniform int uSteps;
-uniform int uLightSteps;
-uniform int uOctaves;
+fn cloudDensity(p: vec3f, octaves: i32, footprint: f32, heightFrac: ptr<function, f32>) -> f32 {
+  let alt = length(p) - R_EARTH;
+  let thickness = max(uCloudTop - uCloudBase, 0.05);
+  *heightFrac = saturate((alt - uCloudBase) / thickness);
+  let profile = smoothstep(0.0, 0.14, (*heightFrac)) * (1.0 - smoothstep(0.42, 1.0, (*heightFrac)));
+  if (profile <= 1.0 - uCoverage) { return 0.0; }
 
-in vec3 vDir;
-out vec4 fragColor;
-
-uint pcgHash(uint v) {
-  uint state = v * 747796405u + 2891336453u;
-  uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-  return (word >> 22u) ^ word;
-}
-
-uvec3 pcg3d(uvec3 v) {
-  v = v * 1664525u + 1013904223u;
-  v.x += v.y * v.z;
-  v.y += v.z * v.x;
-  v.z += v.x * v.y;
-  v ^= v >> 16u;
-  v.x += v.y * v.z;
-  v.y += v.z * v.x;
-  v.z += v.x * v.y;
-  return v;
-}
-
-float uintToUnit(uint h) { return float(h >> 8u) * (1.0 / 16777216.0); }
-vec3 uintToUnit(uvec3 h) { return vec3(h >> 8u) * (1.0 / 16777216.0); }
-
-float hash12(vec2 p) {
-  uvec2 q = uvec2(ivec2(floor(p)));
-  return uintToUnit(pcgHash(q.x + pcgHash(q.y)));
-}
-
-vec3 hash33(vec3 p) {
-  return uintToUnit(pcg3d(uvec3(ivec3(floor(p)))));
-}
-
-vec3 quinticFade(vec3 f) {
-  return f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-}
-
-float latticeGradDot(vec3 cell, vec3 corner, vec3 f) {
-  vec3 g = hash33(cell + corner) * 2.0 - 1.0;
-  return dot(g, f - corner);
-}
-
-float gradientNoise(vec3 p) {
-  vec3 i = floor(p);
-  vec3 f = fract(p);
-  vec3 u = quinticFade(f);
-  return mix(
-    mix(
-      mix(latticeGradDot(i, vec3(0, 0, 0), f), latticeGradDot(i, vec3(1, 0, 0), f), u.x),
-      mix(latticeGradDot(i, vec3(0, 1, 0), f), latticeGradDot(i, vec3(1, 1, 0), f), u.x),
-      u.y
-    ),
-    mix(
-      mix(latticeGradDot(i, vec3(0, 0, 1), f), latticeGradDot(i, vec3(1, 0, 1), f), u.x),
-      mix(latticeGradDot(i, vec3(0, 1, 1), f), latticeGradDot(i, vec3(1, 1, 1), f), u.x),
-      u.y
-    ),
-    u.z
-  );
-}
-
-float fbmVolumeLod(vec3 p, int octaves, float footprint) {
-  const mat3 rotation = mat3(
-    0.00, 0.80, 0.60,
-    -0.80, 0.36, -0.48,
-    -0.60, -0.48, 0.64
-  );
-  int count = clamp(octaves, 1, 6);
-  float width = max(footprint, 0.0);
-  float sum = 0.0;
-  float amp = 1.0;
-  for (int i = 0; i < 6; i++) {
-    if (i >= count || width >= 0.5) break;
-    float keep = 1.0 - smoothstep(0.25, 0.5, width);
-    sum += amp * keep * gradientNoise(p);
-    p = 2.02 * (rotation * p) + vec3(17.13, -3.71, 5.29);
-    amp *= 0.5;
-    width *= 2.02;
-  }
-  return sum / (2.0 * (1.0 - exp2(-float(count))));
-}
-
-vec2 iSphere(vec3 ro, vec3 rd, vec3 c, float r) {
-  vec3 oc = ro - c;
-  float b = dot(oc, rd);
-  vec3 qc = oc - b * rd;
-  float h = r * r - dot(qc, qc);
-  if (h < 0.0) return vec2(-1.0);
-  h = sqrt(h);
-  return vec2(-b - h, -b + h);
-}
-
-float phaseHG(float mu, float g) {
-  float g2 = g * g;
-  return (1.0 - g2) / (4.0 * PI * pow(max(1.0 + g2 - 2.0 * g * mu, 1e-6), 1.5));
-}
-
-float dualLobePhase(float mu, float gF, float gB, float w) {
-  return mix(phaseHG(mu, gB), phaseHG(mu, gF), w);
-}
-
-float beerPowder(float d) {
-  return 2.0 * exp(-d) * (1.0 - exp(-2.0 * d));
-}
-
-void volumeStep(inout vec3 radiance, inout vec3 transmittance, vec3 sigmaT, vec3 inScatter, float ds) {
-  vec3 tau = sigmaT * ds;
-  vec3 stepT = exp(-tau);
-  vec3 x = min(tau, vec3(0.05));
-  vec3 thin = 1.0 + x * (x * (1.0 / 6.0 - x / 24.0) - 0.5);
-  vec3 weight = mix(thin, (1.0 - stepT) / max(tau, vec3(0.05)), step(vec3(0.05), tau));
-  radiance += transmittance * inScatter * (ds * weight);
-  transmittance *= stepT;
-}
-
-float cloudDensity(vec3 p, int octaves, float footprint, out float heightFrac) {
-  float alt = length(p) - R_EARTH;
-  float thickness = max(uCloudTop - uCloudBase, 0.05);
-  heightFrac = clamp((alt - uCloudBase) / thickness, 0.0, 1.0);
-  float profile = smoothstep(0.0, 0.14, heightFrac) * (1.0 - smoothstep(0.42, 1.0, heightFrac));
-  if (profile <= 1.0 - uCoverage) return 0.0;
-
-  vec3 windShift = vec3(uWind.x, 0.0, uWind.y) * uTime;
-  vec3 q = vec3(p.x, alt, p.z) * uScale + windShift;
+  let windShift = vec3f(uWind.x, 0.0, uWind.y) * uTime;
+  var q = vec3f(p.x, alt, p.z) * uScale + windShift;
   if (uWarp > 0.001) {
-    vec2 w = vec2(
-      gradientNoise(q * 0.45 + vec3(3.1, 0.0, 7.4)),
-      gradientNoise(q * 0.45 + vec3(-6.7, 2.3, 4.9))
+    let w = vec2f(
+      fsGradientNoise3(q * 0.45 + vec3f(3.1, 0.0, 7.4)),
+      fsGradientNoise3(q * 0.45 + vec3f(-6.7, 2.3, 4.9))
     );
-    q.xz += w * uWarp;
+    let lanes1 = q.xz + w * uWarp;
+    q = vec3f(lanes1.x, q.y, lanes1.y);
   }
 
-  float baseN = clamp(0.5 + 0.9 * fbmVolumeLod(q, octaves, footprint * uScale), 0.0, 1.0);
-  float shape = clamp((baseN * profile - (1.0 - uCoverage)) / max(uCoverage, 1e-4), 0.0, 1.0);
-  if (shape <= 0.001) return 0.0;
+  let baseN = saturate(0.5 + 0.9 * fsFbmLod3(q, octaves, footprint * uScale));
+  var shape = saturate((baseN * profile - (1.0 - uCoverage)) / max(uCoverage, 1e-4));
+  if (shape <= 0.001) { return 0.0; }
 
   if (uDetail > 0.001) {
-    float erode = 0.5 + 0.5 * fbmVolumeLod(q * 2.6 - windShift * 0.6, max(octaves - 1, 1), footprint * uScale * 2.6);
-    float edgeMask = 1.0 - shape;
-    shape = clamp(shape - uDetail * edgeMask * (1.0 - erode) * 0.85, 0.0, 1.0);
+    let erode = 0.5 + 0.5 * fsFbmLod3(q * 2.6 - windShift * 0.6, max(octaves - 1, 1), footprint * uScale * 2.6);
+    let edgeMask = 1.0 - shape;
+    shape = saturate(shape - uDetail * edgeMask * (1.0 - erode) * 0.85);
   }
   return shape * uDensity;
 }
-
-void main() {
-  vec3 rd = normalize(vDir);
-  float pixelAngle = max(length(fwidth(rd)), 1e-4);
+`,
+  body: `
+  let rd = normalize(vDir);
+  let pixelAngle = max(length(fwidth(rd)), 1e-4);
 
   if (rd.y <= 0.0 || uCoverage <= 0.001 || uDensity <= 0.001 || uOpacity <= 0.001) {
     discard;
   }
 
-  vec3 ro = vec3(0.0, R_EARTH + 0.05, 0.0);
-  vec2 hitBase = iSphere(ro, rd, vec3(0.0), R_EARTH + uCloudBase);
-  vec2 hitTop = iSphere(ro, rd, vec3(0.0), R_EARTH + uCloudTop);
+  let ro = vec3f(0.0, R_EARTH + 0.05, 0.0);
+  let hitBase = fsRaySphere(ro, rd, vec3f(0.0), R_EARTH + uCloudBase);
+  let hitTop = fsRaySphere(ro, rd, vec3f(0.0), R_EARTH + uCloudTop);
   if (hitBase.y <= 0.0 || hitTop.y <= hitBase.y) {
     discard;
   }
 
-  float t0 = hitBase.y;
-  float maxSpan = max((uCloudTop - uCloudBase) * 14.0, 16.0);
-  float t1 = min(hitTop.y, t0 + maxSpan);
+  let t0 = hitBase.y;
+  let maxSpan = max((uCloudTop - uCloudBase) * 14.0, 16.0);
+  let t1 = min(hitTop.y, t0 + maxSpan);
   if (t1 <= t0) {
     discard;
   }
 
-  int steps = clamp(uSteps, 8, MAX_STEPS);
-  int lightSteps = clamp(uLightSteps, 1, MAX_LIGHT_STEPS);
-  float dt = (t1 - t0) / float(steps);
-  float jitter = mix(0.42, 0.58, hash12(floor(gl_FragCoord.xy)));
-  float t = t0 + dt * jitter;
+  let steps = clamp(i32(uSteps), 8, MAX_STEPS);
+  let lightSteps = clamp(i32(uLightSteps), 1, MAX_LIGHT_STEPS);
+  let dt = (t1 - t0) / f32(steps);
+  let jitter = mix(0.42, 0.58, fsHash12(floor(screenCoordinate)));
+  var t = t0 + dt * jitter;
 
-  vec3 sunDir = normalize(uSunDir);
-  float mu = dot(rd, sunDir);
-  float phase = 4.0 * PI * dualLobePhase(mu, 0.68, -0.25, 0.66);
-  float viewWidth = dt * mix(0.42, 0.72, rd.y);
-  float thickness = max(uCloudTop - uCloudBase, 0.05);
-  float lightDt = (thickness * 0.85) / float(lightSteps);
+  let sunDir = normalize(uSunDir);
+  let mu = dot(rd, sunDir);
+  let phase = 4.0 * PI * fsDualLobePhase(mu, 0.68, -0.25, 0.66);
+  let viewWidth = dt * mix(0.42, 0.72, rd.y);
+  let thickness = max(uCloudTop - uCloudBase, 0.05);
+  let lightDt = (thickness * 0.85) / f32(lightSteps);
 
-  vec3 radiance = vec3(0.0);
-  vec3 transmittance = vec3(1.0);
+  var radiance = vec3f(0.0);
+  var transmittance = vec3f(1.0);
 
-  for (int i = 0; i < MAX_STEPS; i++) {
-    if (i >= steps) break;
-    vec3 p = ro + rd * t;
-    float h;
-    float sigma = cloudDensity(p, uOctaves, max(viewWidth, t * pixelAngle), h);
+  for (var i = 0; i < MAX_STEPS; i++) {
+    if (i >= steps) { break; }
+    let p = ro + rd * t;
+    var h: f32;
+    let sigma = cloudDensity(p, i32(uOctaves), max(viewWidth, t * pixelAngle), &h);
     if (sigma > 0.001) {
-      float opticalDepth = 0.0;
-      for (int j = 0; j < MAX_LIGHT_STEPS; j++) {
-        if (j >= lightSteps) break;
-        vec3 q = p + sunDir * ((float(j) + 0.5) * lightDt);
-        float qh;
-        opticalDepth += cloudDensity(q, 2, lightDt * 0.5, qh) * lightDt;
+      var opticalDepth = 0.0;
+      for (var j = 0; j < MAX_LIGHT_STEPS; j++) {
+        if (j >= lightSteps) { break; }
+        let q = p + sunDir * ((f32(j) + 0.5) * lightDt);
+        var qh: f32;
+        opticalDepth += cloudDensity(q, 2, lightDt * 0.5, &qh) * lightDt;
       }
-      float powderMix = (0.5 - 0.5 * mu) * clamp(uSilverLining, 0.0, 1.0);
-      float directAtten = mix(exp(-opticalDepth), beerPowder(opticalDepth), powderMix);
-      vec3 sunlight = uSunColor * uSunIntensity * phase * directAtten * smoothstep(-0.08, 0.12, sunDir.y);
-      vec3 ambient = mix(uShadowColor, uAmbientColor, 0.25 + 0.75 * h);
-      volumeStep(radiance, transmittance, vec3(sigma), sigma * (sunlight + ambient), dt);
+      let powderMix = (0.5 - 0.5 * mu) * saturate(uSilverLining);
+      let directAtten = mix(exp(-opticalDepth), fsBeerPowder(opticalDepth), powderMix);
+      let sunlight = uSunColor * uSunIntensity * phase * directAtten * smoothstep(-0.08, 0.12, sunDir.y);
+      let ambient = mix(uShadowColor, uAmbientColor, 0.25 + 0.75 * h);
+      let tau = vec3f(sigma * dt);
+      radiance += transmittance * sigma * (sunlight + ambient) * (dt * fsStepShare(tau));
+      transmittance *= exp(-tau);
     }
-    if (transmittance.x < 0.01) break;
+    if (transmittance.x < 0.01) { break; }
     t += dt;
   }
 
-  float op = clamp(1.0 - transmittance.x, 0.0, 1.0);
-  float horizonFade = smoothstep(0.0, 0.14, rd.y) * exp(-max(uHorizonFade, 0.0) * t0 * 0.028);
-  float alpha = clamp(op * horizonFade * uOpacity, 0.0, 1.0);
+  let op = saturate(1.0 - transmittance.x);
+  let horizonFade = smoothstep(0.0, 0.14, rd.y) * exp(-max(uHorizonFade, 0.0) * t0 * 0.028);
+  let alpha = saturate(op * horizonFade * uOpacity);
   if (alpha < 0.001) {
     discard;
   }
 
-  vec3 unpremul = radiance / max(op, 1e-4);
-  fragColor = vec4(max(unpremul, vec3(0.0)), alpha);
-}
-`;
+  let unpremul = radiance / max(op, 1e-4);
+  return vec4f(max(unpremul, vec3f(0.0)), alpha);
+`,
+};
 
 function qualityBudgets(quality: VolumetricCloudQuality): {
   steps: number;
@@ -2515,7 +2327,7 @@ export function createVolumetricCloudDome(
           finiteOr(opts.wind?.[1], base.wind[1]),
         );
 
-  const uniforms: VolumetricCloudUniforms = {
+  const uniforms: VolumetricCloudUniforms = nodeUniforms({
     uTime: { value: 0 },
     uCoverage: { value: Math.max(0, Math.min(1, finiteOr(opts.coverage, base.coverage))) },
     uDensity: { value: Math.max(0, finiteOr(opts.density, base.density)) },
@@ -2538,21 +2350,22 @@ export function createVolumetricCloudDome(
     uSteps: { value: budget.steps },
     uLightSteps: { value: budget.lightSteps },
     uOctaves: { value: budget.octaves },
-  };
+  });
   setNormalizedDir(uniforms.uSunDir.value, opts.sunDir ?? base.sunDir);
 
-  const material = new THREE.ShaderMaterial({
-    name: `volumetric-cloud-${opts.preset ?? "cumulus"}`,
-    glslVersion: THREE.GLSL3,
-    uniforms: uniforms as unknown as Record<string, THREE.IUniform>,
-    side: THREE.BackSide,
-    transparent: true,
-    depthWrite: false,
-    depthTest: true,
-    depthFunc: THREE.LessEqualDepth,
-    fog: false,
-    vertexShader: SKY_GLSL3_VERT,
-    fragmentShader: VOLUMETRIC_CLOUD_GLSL3_FRAG,
+  const material = new WgslMaterial({
+    ...volumetricCloudShader,
+    uniforms,
+    vertex: atFarPlane,
+    inputs: () => ({ vDir: vertexStage(normalize(positionGeometry)), screenCoordinate }),
+    settings: {
+      name: `volumetric-cloud-${opts.preset ?? "cumulus"}`,
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      depthFunc: THREE.LessEqualDepth,
+    },
   });
 
   const geometry = new THREE.SphereGeometry(
@@ -2663,7 +2476,7 @@ export interface HorizonSkirtOptions {
 export interface HorizonSkirtHandle {
   group: THREE.Group;
   ground: THREE.Mesh<THREE.CircleGeometry, THREE.MeshStandardMaterial>;
-  dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  dome: THREE.Mesh<THREE.SphereGeometry, WgslMaterial>;
   update: (
     camera: THREE.Object3D | THREE.Vector3,
     fog?: THREE.Fog | THREE.FogExp2 | null,
@@ -2672,20 +2485,13 @@ export interface HorizonSkirtHandle {
   dispose: () => void;
 }
 
-const HORIZON_SKIRT_VERT = `varying vec3 vDir;
-void main() {
-  vDir = normalize(position);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}`;
-
-const HORIZON_SKIRT_FRAG = `uniform vec3 uColor;
-uniform float uFadeLow;
-uniform float uFadeHigh;
-varying vec3 vDir;
-void main() {
-  vec3 d = normalize(vDir);
-  gl_FragColor = vec4(uColor, 1.0 - smoothstep(uFadeLow, uFadeHigh, d.y));
-}`;
+const horizonSkirtShader = {
+  name: "horizonSkirt",
+  body: `
+  let d = normalize(vDir);
+  return vec4f(uColor, 1.0 - smoothstep(uFadeLow, uFadeHigh, d.y));
+`,
+};
 
 export function createHorizonSkirt(opts: HorizonSkirtOptions = {}): HorizonSkirtHandle {
   const radius = Math.max(10, finiteOr(opts.radius, 800));
@@ -2709,19 +2515,20 @@ export function createHorizonSkirt(opts: HorizonSkirtOptions = {}): HorizonSkirt
   ground.receiveShadow = false;
   ground.frustumCulled = false;
 
-  const hazeMat = new THREE.ShaderMaterial({
-    name: "horizon-haze-band",
+  const hazeMat = new WgslMaterial({
+    ...horizonSkirtShader,
     uniforms: {
       uColor: { value: new THREE.Color(opts.hazeColor ?? 0xb8c6d0) },
       uFadeLow: { value: fadeLow },
       uFadeHigh: { value: fadeHigh },
     },
-    vertexShader: HORIZON_SKIRT_VERT,
-    fragmentShader: HORIZON_SKIRT_FRAG,
-    side: THREE.BackSide,
-    transparent: true,
-    depthWrite: false,
-    fog: false,
+    inputs: () => ({ vDir: vertexStage(normalize(positionGeometry)) }),
+    settings: {
+      name: "horizon-haze-band",
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+    },
   });
   const domeGeo = new THREE.SphereGeometry(radius * 0.98, segments, 24);
   const dome = new THREE.Mesh(domeGeo, hazeMat);
@@ -2813,7 +2620,7 @@ export interface DualHdriSkyMix {
 }
 
 export interface DualHdriSkyHandle {
-  dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  dome: THREE.Mesh<THREE.SphereGeometry, WgslMaterial>;
   sun: HdriSun;
   light: THREE.Color;
   envTint: THREE.Color;
@@ -2825,43 +2632,79 @@ export interface DualHdriSkyHandle {
   dispose: () => void;
 }
 
-const DUAL_SKY_PCG_NOISE = `uint dualSkyPcg(uint v) {
-  uint state = v * 747796405u + 2891336453u;
-  uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-  return (word >> 22u) ^ word;
+const dualSkyShader = {
+  name: "dualSky",
+  uses: [hash],
+  functions: `
+fn dualSkyHash(p: vec2f) -> f32 {
+  let q = vec2i(floor(p));
+  let h = fsPcg1d(u32(q.x) + fsPcg1d(u32(q.y) + 1013904223u));
+  return f32(h >> 8u) * (1.0 / 16777216.0);
 }
-float dualSkyHash(vec2 p) {
-  ivec2 q = ivec2(floor(p));
-  uint h = dualSkyPcg(uint(q.x) + dualSkyPcg(uint(q.y) + 1013904223u));
-  return float(h >> 8u) * (1.0 / 16777216.0);
-}
-float dualSkyValue(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
+fn dualSkyValue(p: vec2f) -> f32 {
+  let i = floor(p);
+  var f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(
-    mix(dualSkyHash(i), dualSkyHash(i + vec2(1.0, 0.0)), f.x),
-    mix(dualSkyHash(i + vec2(0.0, 1.0)), dualSkyHash(i + vec2(1.0, 1.0)), f.x),
+    mix(dualSkyHash(i), dualSkyHash(i + vec2f(1.0, 0.0)), f.x),
+    mix(dualSkyHash(i + vec2f(0.0, 1.0)), dualSkyHash(i + vec2f(1.0, 1.0)), f.x),
     f.y
   );
 }
-float dualSkyFbm(vec2 p) {
-  float s = 0.0;
-  float a = 0.5;
-  for (int i = 0; i < 4; i++) {
+fn dualSkyFbm(p_in: vec2f) -> f32 {
+  var p = p_in;
+  var s = 0.0;
+  var a = 0.5;
+  for (var i = 0; i < 4; i++) {
     s += a * dualSkyValue(p);
-    p = mat2(1.6, -1.2, 1.2, 1.6) * p + 7.7;
+    p = mat2x2f(1.6, -1.2, 1.2, 1.6) * p + 7.7;
     a *= 0.5;
   }
   return s;
-}`;
+}
 
-const DUAL_SKY_VERT = `varying vec3 vDir;
-void main() {
-  vDir = position;
-  vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
-  gl_Position = p.xyww;
-}`;
+fn dualSkyPano(t: texture_2d<f32>, tSampler: sampler, d_in: vec3f, a: f32, crisp: f32) -> vec3f {
+  var d = d_in;
+  let c = cos(a);
+  let s = sin(a);
+  let lanes1 = vec2f(c * d.x - s * d.z, s * d.x + c * d.z);
+  d = vec3f(lanes1.x, d.y, lanes1.y);
+  let uv = vec2f(atan2(d.z, d.x) * 0.15915494309189535 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.3183098861837907 + 0.5);
+  var sky = textureSampleLevel(t, tSampler, uv, 0.0).rgb;
+  if (crisp > 0.0) {
+    sky *= exp2((textureSampleLevel(tCrisp, tCrispSampler, vec2f(uv.x, uv.y * 2.0 - 1.0), 0.0).r - uCrispZero) / uCrispStops * crisp);
+    let blue = smoothstep(0.08, 0.5, 1.0 - sky.r / max(sky.b, 1e-4));
+    sky = mix(vec3f(dot(sky, vec3f(0.3, 0.55, 0.15))), sky, 1.0 + 0.35 * blue) * mix(vec3f(1.1), vec3f(0.6, 0.86, 1.22), blue);
+  }
+  return max(sky, vec3f(0.0));
+}
+`,
+  body: `
+  let d = normalize(vDir);
+  var q = d;
+  q.y = max(q.y, 0.002);
+  let skyA = dualSkyPano(tA, tASampler, q, uTurnA, uCrisp.x);
+  let skyB = dualSkyPano(tB, tBSampler, q, uTurnB, uCrisp.y);
+  var c = mix(skyA * uGainA, skyB * uGainB, uMix);
+  if (uCover > 0.0) {
+    let at = q.xz / (q.y + 0.12);
+    let lumps = dualSkyFbm(at * 1.3 + 4.0) * 0.65 + dualSkyFbm(at * 4.1) * 0.35;
+    let grey = mix(vec3f(0.2, 0.22, 0.26), vec3f(0.78, 0.8, 0.84), smoothstep(0.24, 0.66, lumps));
+    c = mix(c, grey, uCover * smoothstep(0.0, 0.1, q.y + 0.04));
+  }
+  c = mix(c, uHaze, uHazeAmount * exp(-max(d.y, 0.0) * 9.0));
+  if (uDisc.w > 0.0) {
+    let a = acos(clamp(dot(d, uDisc.xyz), -1.0, 1.0));
+    let behind = mix(skyA, skyB, uMix);
+    let cloud = smoothstep(0.62, 0.9, behind.r / max(behind.b, 1e-4)) * uVeil;
+    let side = normalize(vec3f(uDisc.z, 0.0, -uDisc.x) + vec3f(1e-5, 0.0, 0.0));
+    let face = vec2f(dot(d, side), d.y - uDisc.y) / uDisc.w;
+    let seas = 1.0 - uVeil * (0.35 + 0.5 * smoothstep(0.35, 0.65, dualSkyFbm(face * 1.5 + 5.0)));
+    c += uDiscColor * ((1.0 - smoothstep(uDisc.w * 0.86, uDisc.w, a)) * (1.0 - 0.8 * cloud) * seas + uGlow * exp(-a * 9.0) * 0.05 + uGlow * exp(-a * 40.0) * 0.12);
+  }
+  return vec4f(min(c, vec3f(60.0)), 1.0);
+`,
+};
 
 function averageUpperSky(equirect: THREE.DataTexture): THREE.Color {
   const image = equirect.image as unknown as
@@ -2904,7 +2747,7 @@ function averageUpperSky(equirect: THREE.DataTexture): THREE.Color {
 }
 
 export async function createDualHdriSky(
-  renderer: THREE.WebGLRenderer,
+  renderer: THREE.WebGPURenderer,
   opts: DualHdriSkyOptions,
 ): Promise<DualHdriSkyHandle> {
   const names = Object.keys(opts.skies);
@@ -2977,7 +2820,7 @@ export async function createDualHdriSky(
   }
 
   const first = loadedByName[names[0]!]!;
-  const uniforms = {
+  const uniforms = nodeUniforms({
     tA: { value: first.equirect as THREE.Texture },
     tB: { value: first.equirect as THREE.Texture },
     tCrisp: { value: crispTex },
@@ -2994,63 +2837,23 @@ export async function createDualHdriSky(
     uHaze: { value: new THREE.Color() },
     uHazeAmount: { value: 0 },
     uCover: { value: 0 },
-  };
-
-  const fragmentShader = `#include <common>
-${DUAL_SKY_PCG_NOISE}
-varying vec3 vDir;
-uniform sampler2D tA, tB, tCrisp;
-uniform vec2 uCrisp;
-uniform float uTurnA, uTurnB, uMix, uGlow, uVeil, uHazeAmount, uCover;
-uniform vec3 uGainA, uGainB, uDiscColor, uHaze;
-uniform vec4 uDisc;
-vec3 dualSkyPano(sampler2D t, vec3 d, float a, float crisp) {
-  float c = cos(a), s = sin(a);
-  d.xz = vec2(c * d.x - s * d.z, s * d.x + c * d.z);
-  vec2 uv = vec2(atan(d.z, d.x) * RECIPROCAL_PI2 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * RECIPROCAL_PI + 0.5);
-  vec3 sky = textureLod(t, uv, 0.0).rgb;
-  if (crisp > 0.0) {
-    sky *= exp2((textureLod(tCrisp, vec2(uv.x, uv.y * 2.0 - 1.0), 0.0).r - ${crispZero.toFixed(5)}) / ${crispStops.toFixed(5)} * crisp);
-    float blue = smoothstep(0.08, 0.5, 1.0 - sky.r / max(sky.b, 1e-4));
-    sky = mix(vec3(dot(sky, vec3(0.3, 0.55, 0.15))), sky, 1.0 + 0.35 * blue) * mix(vec3(1.1), vec3(0.6, 0.86, 1.22), blue);
-  }
-  return max(sky, vec3(0.0));
-}
-void main() {
-  vec3 d = normalize(vDir);
-  vec3 q = d;
-  q.y = max(q.y, 0.002);
-  vec3 skyA = dualSkyPano(tA, q, uTurnA, uCrisp.x);
-  vec3 skyB = dualSkyPano(tB, q, uTurnB, uCrisp.y);
-  vec3 c = mix(skyA * uGainA, skyB * uGainB, uMix);
-  if (uCover > 0.0) {
-    vec2 at = q.xz / (q.y + 0.12);
-    float lumps = dualSkyFbm(at * 1.3 + 4.0) * 0.65 + dualSkyFbm(at * 4.1) * 0.35;
-    vec3 grey = mix(vec3(0.2, 0.22, 0.26), vec3(0.78, 0.8, 0.84), smoothstep(0.24, 0.66, lumps));
-    c = mix(c, grey, uCover * smoothstep(0.0, 0.1, q.y + 0.04));
-  }
-  c = mix(c, uHaze, uHazeAmount * exp(-max(d.y, 0.0) * 9.0));
-  if (uDisc.w > 0.0) {
-    float a = acos(clamp(dot(d, uDisc.xyz), -1.0, 1.0));
-    vec3 behind = mix(skyA, skyB, uMix);
-    float cloud = smoothstep(0.62, 0.9, behind.r / max(behind.b, 1e-4)) * uVeil;
-    vec3 side = normalize(vec3(uDisc.z, 0.0, -uDisc.x) + vec3(1e-5, 0.0, 0.0));
-    vec2 face = vec2(dot(d, side), d.y - uDisc.y) / uDisc.w;
-    float seas = 1.0 - uVeil * (0.35 + 0.5 * smoothstep(0.35, 0.65, dualSkyFbm(face * 1.5 + 5.0)));
-    c += uDiscColor * ((1.0 - smoothstep(uDisc.w * 0.86, uDisc.w, a)) * (1.0 - 0.8 * cloud) * seas + uGlow * exp(-a * 9.0) * 0.05 + uGlow * exp(-a * 40.0) * 0.12);
-  }
-  gl_FragColor = vec4(min(c, vec3(60.0)), 1.0);
-}`;
+    uCrispZero: { value: crispZero },
+    uCrispStops: { value: crispStops },
+  });
 
   const domeGeo = new THREE.SphereGeometry(1, 48, 32);
-  const domeMat = new THREE.ShaderMaterial({
-    name: "dual-hdri-sky",
+  const domeMat = new WgslMaterial({
+    ...dualSkyShader,
     uniforms,
-    side: THREE.BackSide,
-    depthWrite: false,
-    depthTest: false,
-    vertexShader: DUAL_SKY_VERT,
-    fragmentShader,
+    vertex: () =>
+      cameraProjectionMatrix.mul(vec4(mat3(cameraViewMatrix).mul(positionGeometry), 1)).xyww,
+    inputs: () => ({ vDir: vertexStage(positionGeometry) }),
+    settings: {
+      name: "dual-hdri-sky",
+      side: THREE.BackSide,
+      depthWrite: false,
+      depthTest: false,
+    },
   });
   const dome = new THREE.Mesh(domeGeo, domeMat);
   dome.name = "DualHdriSky";
@@ -3064,13 +2867,14 @@ void main() {
   const scratchB = new THREE.Color();
   const want = new THREE.Color();
   const entryTintScratch = new THREE.Color();
-  const tintedPmremCache = new Map<string, THREE.WebGLRenderTarget>();
-  let tintQuadGeo: THREE.PlaneGeometry | null = null;
-  let tintMat: THREE.ShaderMaterial | null = null;
-  let tintScene: THREE.Scene | null = null;
-  let tintCam: THREE.OrthographicCamera | null = null;
+  const tintedPmremCache = new Map<string, THREE.RenderTarget>();
+  let tint: {
+    quad: THREE.QuadMesh;
+    source: THREE.TextureNode;
+    chroma: THREE.UniformNode<"color", THREE.Color>;
+  } | null = null;
   let tintPmrem: THREE.PMREMGenerator | null = null;
-  let tintPmremRenderer: THREE.WebGLRenderer | null = null;
+  let tintPmremRenderer: THREE.WebGPURenderer | null = null;
   let disposed = false;
 
   const ensureTintedEnv = (
@@ -3105,26 +2909,19 @@ void main() {
       return existing.texture;
     }
 
-    if (!tintMat || !tintQuadGeo || !tintScene || !tintCam) {
-      tintQuadGeo = new THREE.PlaneGeometry(2, 2);
-      tintMat = new THREE.ShaderMaterial({
-        name: "dual-hdri-env-tint",
-        uniforms: {
-          tEnv: { value: srcEquirect },
-          uChroma: { value: new THREE.Color(qR, qG, qB) },
-        },
-        vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-        fragmentShader: `varying vec2 vUv; uniform sampler2D tEnv; uniform vec3 uChroma; void main() { vec4 c = texture2D(tEnv, vUv); gl_FragColor = vec4(c.rgb * uChroma, c.a); }`,
-        depthTest: false,
-        depthWrite: false,
-        toneMapped: false,
-        blending: THREE.NoBlending,
-      });
-      tintScene = new THREE.Scene();
-      tintScene.add(new THREE.Mesh(tintQuadGeo, tintMat));
-      tintCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    if (!tint) {
+      const source = uniformTexture(srcEquirect);
+      const chroma = uniform(new THREE.Color());
+      const material = new THREE.NodeMaterial();
+      material.name = "dual-hdri-env-tint";
+      material.depthTest = false;
+      material.depthWrite = false;
+      material.blending = THREE.NoBlending;
+      const texel = source.sample(screenUV);
+      material.fragmentNode = vec4(texel.rgb.mul(chroma), texel.a);
+      tint = { quad: new THREE.QuadMesh(material), source, chroma };
     }
-    const tintedEquirectTarget = new THREE.WebGLRenderTarget(rtW, rtH, {
+    const tintedEquirectTarget = new THREE.RenderTarget(rtW, rtH, {
       type: THREE.HalfFloatType,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
@@ -3134,14 +2931,14 @@ void main() {
     });
     tintedEquirectTarget.texture.mapping = THREE.EquirectangularReflectionMapping;
     tintedEquirectTarget.texture.colorSpace = THREE.LinearSRGBColorSpace;
-    tintMat.uniforms.tEnv!.value = srcEquirect;
-    (tintMat.uniforms.uChroma!.value as THREE.Color).setRGB(qR, qG, qB);
+    tint.source.value = srcEquirect;
+    tint.chroma.value.setRGB(qR, qG, qB);
     const prevTarget = renderer.getRenderTarget();
     const prevAutoClear = renderer.autoClear;
     try {
       renderer.autoClear = true;
       renderer.setRenderTarget(tintedEquirectTarget);
-      renderer.render(tintScene, tintCam);
+      tint.quad.render(renderer);
       if (!tintPmrem || tintPmremRenderer !== renderer) {
         tintPmrem?.dispose();
         tintPmrem = new THREE.PMREMGenerator(renderer);
@@ -3159,7 +2956,6 @@ void main() {
       return pmremTarget.texture;
     } finally {
       tintedEquirectTarget.dispose();
-      tintMat.uniforms.tEnv!.value = null;
       renderer.setRenderTarget(prevTarget);
       renderer.autoClear = prevAutoClear;
     }
@@ -3284,12 +3080,8 @@ void main() {
       tintPmrem?.dispose();
       tintPmrem = null;
       tintPmremRenderer = null;
-      tintQuadGeo?.dispose();
-      tintMat?.dispose();
-      tintQuadGeo = null;
-      tintMat = null;
-      tintScene = null;
-      tintCam = null;
+      (tint?.quad.material as THREE.Material | undefined)?.dispose();
+      tint = null;
       for (const item of loaded) item.dispose();
     },
   };
@@ -3307,8 +3099,8 @@ export interface DuskDomeOptions {
 }
 
 export interface DuskDomeHandle {
-  mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
+  mesh: THREE.Mesh<THREE.SphereGeometry, WgslMaterial>;
+  material: WgslMaterial;
   uniforms: {
     amount: { value: number };
     low: { value: THREE.Color };
@@ -3320,32 +3112,35 @@ export interface DuskDomeHandle {
   dispose: () => void;
 }
 
+const duskShader = {
+  name: "duskDome",
+  body: `
+  let h = clamp(vDir.y, 0.0, 1.0);
+  return vec4f(mix(low, high, pow(h, exponent)), amount * mix(lowAlpha, highAlpha, h));
+`,
+};
+
 export function createDuskDome(opts: DuskDomeOptions = {}): DuskDomeHandle {
   const radius = Math.max(10, finiteOr(opts.radius, 300));
-  const lowAlpha = Math.min(1, Math.max(0, finiteOr(opts.lowAlpha, 0.85)));
-  const highAlpha = Math.min(1, Math.max(0, finiteOr(opts.highAlpha, 0.8)));
-  const exponent = Math.max(0.1, finiteOr(opts.exponent, 0.6));
-  const uniforms = {
+  const uniforms = nodeUniforms({
     amount: { value: Math.min(1, Math.max(0, finiteOr(opts.amount, 0))) },
     low: { value: new THREE.Color(opts.lowColor ?? "#ffbe7c") },
     high: { value: new THREE.Color(opts.highColor ?? "#6c84b8") },
-  };
+    exponent: { value: Math.max(0.1, finiteOr(opts.exponent, 0.6)) },
+    lowAlpha: { value: Math.min(1, Math.max(0, finiteOr(opts.lowAlpha, 0.85))) },
+    highAlpha: { value: Math.min(1, Math.max(0, finiteOr(opts.highAlpha, 0.8))) },
+  });
   const geometry = new THREE.SphereGeometry(radius, 48, 24);
-  const material = new THREE.ShaderMaterial({
-    name: opts.name ?? "dusk-dome",
+  const material = new WgslMaterial({
+    ...duskShader,
     uniforms,
-    vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float amount;
-uniform vec3 low;
-uniform vec3 high;
-varying vec3 vDir;
-void main() {
-  float h = clamp(vDir.y, 0.0, 1.0);
-  gl_FragColor = vec4(mix(low, high, pow(h, ${exponent.toFixed(4)})), amount * mix(${lowAlpha.toFixed(4)}, ${highAlpha.toFixed(4)}, h));
-}`,
-    side: THREE.BackSide,
-    transparent: true,
-    depthWrite: false,
+    inputs: () => ({ vDir: vertexStage(normalize(positionGeometry)) }),
+    settings: {
+      name: opts.name ?? "dusk-dome",
+      side: THREE.BackSide,
+      transparent: true,
+      depthWrite: false,
+    },
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = opts.name ?? "DuskDome";

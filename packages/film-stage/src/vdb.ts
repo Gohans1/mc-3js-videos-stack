@@ -1,8 +1,12 @@
-import * as THREE from "three";
+import { cameraPosition, modelWorldMatrixInverse, positionGeometry, screenCoordinate, vec4, vertexStage } from "three/tsl";
+import * as THREE from "three/webgpu";
 // @ts-expect-error: three-vdb-loader ships ESM without TypeScript declarations
 import { VDBLoader } from "three-vdb-loader";
 // @ts-expect-error: three-vdb-loader/sequence ships ESM without TypeScript declarations
 import { VDBSequenceLoader } from "three-vdb-loader/sequence";
+
+import { atmosphere, color, hash, volume } from "./shader-functions";
+import { WgslMaterial } from "./wgsl-material";
 
 export type VdbVec3 = readonly [number, number, number] | THREE.Vector3;
 
@@ -85,8 +89,8 @@ export interface VdbVolumeOptions {
 }
 
 export interface VdbVolumeHandle {
-  mesh: THREE.Mesh<THREE.BoxGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
+  mesh: THREE.Mesh<THREE.BoxGeometry, WgslMaterial>;
+  material: WgslMaterial;
   readonly grids: readonly VdbGridInfo[];
   readonly isLoaded: boolean;
   ready: () => Promise<VdbVolumeHandle>;
@@ -137,199 +141,82 @@ function createPlaceholderVolume3D(): THREE.Data3DTexture {
   return tex;
 }
 
-const VDB_VERTEX = `
-uniform vec3 uSunDir;
-out vec3 vLocalPos;
-out vec3 vLocalCam;
-out vec3 vSunLocal;
+const VDB_FUNCTIONS = `
+fn vdbJitter(p: vec2f, t: f32) -> f32 {
+  let q = vec3u(vec3i(floor(vec3f(p, t))));
+  return f32(fsPcg1d(q.x + fsPcg1d(q.y + fsPcg1d(q.z))) >> 8u) * (1.0 / 16777216.0);
+}
 
-void main() {
-  mat4 invModel = inverse(modelMatrix);
-  vLocalPos = position;
-  vLocalCam = (invModel * vec4(cameraPosition, 1.0)).xyz;
-  vSunLocal = (invModel * vec4(uSunDir, 0.0)).xyz;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+fn vdbValue(raw: f32, range: vec2f, isByte: f32) -> f32 {
+  return max(0.0, select(raw, mix(range.x, range.y, raw), isByte > 0.5)) * uPulseGain;
+}
+
+fn vdbDensity(uvw: vec3f) -> f32 {
+  let p = uvw + uDriftOffset;
+  if (uHasDensity < 0.5 || any(p < vec3f(0.0)) || any(p > vec3f(1.0))) { return 0.0; }
+  let raw = textureSampleLevel(uDensityMap, uDensityMapSampler, p, 0.0).r;
+  return vdbValue(raw, uDensityRange, uDensityIsByte) * uDensityScale;
+}
+
+fn vdbEmission(uvw: vec3f) -> f32 {
+  let p = uvw + uDriftOffset;
+  if (uHasEmission < 0.5 || any(p < vec3f(0.0)) || any(p > vec3f(1.0))) { return 0.0; }
+  let raw = textureSampleLevel(uEmissionMap, uEmissionMapSampler, p, 0.0).r;
+  return vdbValue(raw, uEmissionRange, uEmissionIsByte);
 }
 `;
 
 const VDB_FRAGMENT = `
-precision highp float;
-precision highp sampler3D;
+  let away = localPos - localCam;
+  let far = length(away);
+  let rd = away / max(far, 1e-6);
+  let hit = fsUnitBox(localCam, rd);
+  if ((uHasDensity < 0.5 && uHasEmission < 0.5) || far < 1e-6 || hit.y <= hit.x) { discard; }
 
-uniform sampler3D uDensityMap;
-uniform sampler3D uEmissionMap;
-uniform float uHasDensity;
-uniform float uHasEmission;
-uniform vec2 uDensityRange;
-uniform vec2 uEmissionRange;
-uniform float uDensityIsByte;
-uniform float uEmissionIsByte;
-uniform float uDensityScale;
-uniform float uExtinction;
-uniform vec3 uAlbedo;
-uniform float uEmissionScale;
-uniform vec3 uEmissionColor;
-uniform float uBlackbody;
-uniform float uMinTempK;
-uniform float uMaxTempK;
-uniform float uHenyeyG;
-uniform int uSteps;
-uniform int uLightSteps;
-uniform vec3 uSunDir;
-uniform vec3 uSunColor;
-uniform float uSunIntensity;
-uniform vec3 uAmbientColor;
-uniform vec3 uDriftOffset;
-uniform float uTime;
-uniform float uPulseGain;
+  let steps = clamp(i32(uSteps), 8, 96);
+  let lightSteps = clamp(i32(uLightSteps), 1, 12);
+  let ds = (hit.y - hit.x) / f32(steps);
+  var t = hit.x + vdbJitter(pixel, floor(uTime * 24.0)) * ds;
 
-in vec3 vLocalPos;
-in vec3 vLocalCam;
-in vec3 vSunLocal;
-out vec4 fragColor;
+  let sunLength = length(sunLocal);
+  let toSun = select(vec3f(0.0, 1.0, 0.0), sunLocal / sunLength, sunLength > 1e-6);
+  let mu = dot(rd, toSun);
+  let phase = 0.65 * fsHgPhase(mu, clamp(uHenyeyG, -0.8, 0.9)) + 0.35 * fsHgPhase(mu, -0.25);
 
-const float PI = 3.14159265359;
-
-uint pcgHash(uint v) {
-  uint state = v * 747796405u + 2891336453u;
-  uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-  return (word >> 22u) ^ word;
-}
-
-float hash12(vec2 p, float t) {
-  uvec3 q = uvec3(ivec3(floor(p.x), floor(p.y), floor(t)));
-  return float(pcgHash(q.x + pcgHash(q.y + pcgHash(q.z))) >> 8u) * (1.0 / 16777216.0);
-}
-
-vec2 intersectUnitBox(vec3 ro, vec3 rd) {
-  vec3 invRd = 1.0 / (rd + vec3(equal(rd, vec3(0.0))) * 1e-7);
-  vec3 t0 = (-0.5 - ro) * invRd;
-  vec3 t1 = (0.5 - ro) * invRd;
-  vec3 tMin = min(t0, t1);
-  vec3 tMax = max(t0, t1);
-  float tNear = max(max(tMin.x, tMin.y), tMin.z);
-  float tFar = min(min(tMax.x, tMax.y), tMax.z);
-  return vec2(max(tNear, 0.0), tFar);
-}
-
-float hgPhase(float cosTheta, float g) {
-  float g2 = g * g;
-  float denom = max(1.0 + g2 - 2.0 * g * cosTheta, 1e-4);
-  return (1.0 - g2) / (4.0 * PI * pow(denom, 1.5));
-}
-
-vec3 blackbodyLinear(float kelvin) {
-  float T = clamp(kelvin, 1000.0, 6500.0);
-  float u = (0.860117757 + 1.54118254e-4 * T + 1.28641212e-7 * T * T)
-          / (1.0 + 8.42420235e-4 * T + 7.08145163e-7 * T * T);
-  float v = (0.317398726 + 4.22806245e-5 * T + 4.20481691e-8 * T * T)
-          / (1.0 - 2.89741816e-5 * T + 1.61456053e-7 * T * T);
-  float denom = max(2.0 * u - 8.0 * v + 4.0, 1e-5);
-  float x = 3.0 * u / denom;
-  float y = max(2.0 * v / denom, 1e-5);
-  vec3 xyz = vec3(x / y, 1.0, (1.0 - x - y) / y);
-  vec3 rgb = xyz * mat3(
-    3.2406, -1.5372, -0.4986,
-    -0.9689, 1.8758, 0.0415,
-    0.0557, -0.2040, 1.0570
-  );
-  rgb = max(rgb, vec3(0.0));
-  return rgb / max(max(rgb.r, rgb.g), max(rgb.b, 1e-6));
-}
-
-float sampleDensity(vec3 uvw) {
-  if (uHasDensity < 0.5) return 0.0;
-  vec3 p = uvw + uDriftOffset;
-  if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) return 0.0;
-  float raw = texture(uDensityMap, p).r;
-  float val = uDensityIsByte > 0.5 ? mix(uDensityRange.x, uDensityRange.y, raw) : raw;
-  return max(0.0, val) * uDensityScale * uPulseGain;
-}
-
-float sampleEmission(vec3 uvw) {
-  if (uHasEmission < 0.5) return 0.0;
-  vec3 p = uvw + uDriftOffset;
-  if (any(lessThan(p, vec3(0.0))) || any(greaterThan(p, vec3(1.0)))) return 0.0;
-  float raw = texture(uEmissionMap, p).r;
-  float val = uEmissionIsByte > 0.5 ? mix(uEmissionRange.x, uEmissionRange.y, raw) : raw;
-  return max(0.0, val) * uPulseGain;
-}
-
-void main() {
-  if (uHasDensity < 0.5 && uHasEmission < 0.5) discard;
-  vec3 ro = vLocalCam;
-  vec3 rawRd = vLocalPos - vLocalCam;
-  float rdLen = length(rawRd);
-  if (rdLen < 1e-6) discard;
-  vec3 rd = rawRd / rdLen;
-  vec2 hit = intersectUnitBox(ro, rd);
-  if (hit.y <= hit.x) discard;
-
-  int steps = clamp(uSteps, 8, 96);
-  int lSteps = clamp(uLightSteps, 1, 12);
-  float ds = (hit.y - hit.x) / float(steps);
-  float jitter = hash12(gl_FragCoord.xy, floor(uTime * 24.0));
-  float t = hit.x + jitter * ds;
-
-  float sunLen = length(vSunLocal);
-  vec3 sunLocal = sunLen > 1e-6 ? vSunLocal / sunLen : vec3(0.0, 1.0, 0.0);
-  float cosTheta = dot(rd, sunLocal);
-  float phase = 0.65 * hgPhase(cosTheta, clamp(uHenyeyG, -0.8, 0.9))
-              + 0.35 * hgPhase(cosTheta, -0.25);
-
-  vec3 accum = vec3(0.0);
-  float transmittance = 1.0;
-
-  for (int i = 0; i < 96; i++) {
-    if (i >= steps || transmittance < 0.015) break;
-    vec3 p = ro + rd * t;
-    vec3 uvw = p + 0.5;
-    float dens = sampleDensity(uvw);
-    float emVal = sampleEmission(uvw);
-
-    if (dens > 1e-4 || emVal > 1e-4) {
-      float sigmaT = dens * uExtinction;
-      float stepTrans = exp(-sigmaT * ds);
-
-      vec3 inScatter = vec3(0.0);
-      if (dens > 1e-4) {
-        float lightTau = 0.0;
-        float lStepLen = 0.55 / float(lSteps);
-        for (int li = 0; li < 12; li++) {
-          if (li >= lSteps) break;
-          vec3 lp = uvw + sunLocal * (float(li) + 0.5) * lStepLen;
-          lightTau += sampleDensity(lp) * uExtinction * lStepLen;
+  var sum = vec3f(0.0);
+  var clear = 1.0;
+  for (var i = 0; i < steps; i++) {
+    if (clear < 0.015) { break; }
+    let uvw = localCam + rd * t + 0.5;
+    let density = vdbDensity(uvw);
+    let heat = vdbEmission(uvw);
+    if (density > 1e-4 || heat > 1e-4) {
+      let sigma = density * uExtinction;
+      let through = exp(-sigma * ds);
+      var light = vec3f(0.0);
+      if (density > 1e-4) {
+        var tau = 0.0;
+        let step = 0.55 / f32(lightSteps);
+        for (var k = 0; k < lightSteps; k++) {
+          tau += vdbDensity(uvw + toSun * (f32(k) + 0.5) * step) * uExtinction * step;
         }
-        float sunTrans = exp(-lightTau);
-        vec3 direct = uSunColor * uSunIntensity * sunTrans * phase;
-        vec3 amb = uAmbientColor * mix(0.45, 1.0, clamp(uvw.y, 0.0, 1.0));
-        inScatter = uAlbedo * (direct + amb) * dens;
+        let direct = uSunColor * uSunIntensity * exp(-tau) * phase;
+        let ambient = uAmbientColor * mix(0.45, 1.0, saturate(uvw.y));
+        light = uAlbedo * (direct + ambient) * density;
       }
-
-      vec3 emit = vec3(0.0);
-      if (emVal > 1e-4 && uEmissionScale > 0.0) {
-        float normE = clamp((emVal - uEmissionRange.x) / max(uEmissionRange.y - uEmissionRange.x, 1e-4), 0.0, 1.0);
-        vec3 eCol = uBlackbody > 0.5
-          ? blackbodyLinear(mix(uMinTempK, uMaxTempK, normE))
-          : uEmissionColor;
-        emit = eCol * emVal * uEmissionScale;
+      if (heat > 1e-4 && uEmissionScale > 0.0) {
+        let share = saturate((heat - uEmissionRange.x) / max(uEmissionRange.y - uEmissionRange.x, 1e-4));
+        let glow = select(uEmissionColor, fsBlackbody(min(mix(uMinTempK, uMaxTempK, share), 6500.0)), uBlackbody > 0.5);
+        light += glow * heat * uEmissionScale;
       }
-
-      vec3 source = inScatter + emit;
-      if (sigmaT > 1e-5) {
-        accum += transmittance * source * (1.0 - stepTrans) / sigmaT;
-      } else {
-        accum += transmittance * source * ds;
-      }
-      transmittance *= stepTrans;
+      sum += clear * light * select(ds, (1.0 - through) / max(sigma, 1e-5), sigma > 1e-5);
+      clear *= through;
     }
     t += ds;
   }
-
-  float alpha = clamp(1.0 - transmittance, 0.0, 1.0);
-  if (alpha < 0.002 && length(accum) < 0.002) discard;
-  fragColor = vec4(max(accum, vec3(0.0)), alpha);
-}
+  let alpha = saturate(1.0 - clear);
+  if (alpha < 0.002 && length(sum) < 0.002) { discard; }
+  return vec4f(max(sum, vec3f(0.0)), alpha);
 `;
 
 function isArrayBufferLike(source: VdbSource): source is ArrayBuffer | ArrayBufferView {
@@ -362,9 +249,8 @@ export function createVdbVolume(
   const userScale = positiveOr(opts.scale, 1);
 
   const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const material = new THREE.ShaderMaterial({
-    name: "vdb-volume",
-    glslVersion: THREE.GLSL3,
+  const material: WgslMaterial = new WgslMaterial({
+    name: "vdbVolume",
     uniforms: {
       uDensityMap: { value: placeholderTex },
       uEmissionMap: { value: placeholderTex },
@@ -393,12 +279,21 @@ export function createVdbVolume(
       uTime: { value: 0 },
       uPulseGain: { value: 1 },
     },
-    vertexShader: VDB_VERTEX,
-    fragmentShader: VDB_FRAGMENT,
-    transparent: true,
-    premultipliedAlpha: true,
-    depthWrite: false,
-    side: THREE.BackSide,
+    inputs: (u) => ({
+      localPos: positionGeometry,
+      localCam: vertexStage(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz),
+      sunLocal: vertexStage(modelWorldMatrixInverse.mul(vec4(u.uSunDir as never, 0)).xyz),
+      pixel: screenCoordinate,
+    }),
+    functions: VDB_FUNCTIONS,
+    uses: [atmosphere, color, hash, volume],
+    body: VDB_FRAGMENT,
+    settings: {
+      transparent: true,
+      premultipliedAlpha: true,
+      depthWrite: false,
+      side: THREE.BackSide,
+    },
   });
 
   const mesh = new THREE.Mesh(geometry, material);
@@ -508,9 +403,19 @@ const EMISSION_GRID_CANDIDATES = ["temperature", "flames", "flame", "heat", "emi
 
   const syncSequenceRanges = (): void => {
     const { densGrid, emisGrid } = resolveBoundGrids(grids);
-    if (densGrid) material.uniforms.uDensityRange.value.copy(densGrid.valueRange);
+    const rangeOf = (grid: VdbGridInfo): THREE.Vector2 => {
+      if (isByteTex || !sequence) return grid.valueRange;
+      const shown = sequence.cache.get(sequence.current) as
+        | { name: string; valueRange: [number, number] }[]
+        | undefined;
+      const range =
+        sequence.manifest.valueRange?.[grid.name] ??
+        shown?.find(({ name }) => name === grid.name)?.valueRange;
+      return range ? new THREE.Vector2(...range) : grid.valueRange;
+    };
+    if (densGrid) material.uniforms.uDensityRange.value.copy(rangeOf(densGrid));
     if (emisGrid && emisGrid !== densGrid) {
-      material.uniforms.uEmissionRange.value.copy(emisGrid.valueRange);
+      material.uniforms.uEmissionRange.value.copy(rangeOf(emisGrid));
     }
   };
 
