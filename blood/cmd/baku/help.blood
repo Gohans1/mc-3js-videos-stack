@@ -1,0 +1,34 @@
+/// `--help`.
+namespace baku
+
+const HELP: str = """
+    Clean-room wrapper for the optional Baku (ba) headless Blender 5.3 CLI.
+    Works from the repo root or any films/<name>/ directory.
+
+    Detailed objects the shelves lack (machinery, tools, furniture, vehicles, sets) are modelled here and
+    exported as GLB, not written as Three.js geometry. When and how: bun run skills get core --ref film.
+    Without ba, use stock Blender 4.2+: blender -b -P <script.py>.
+
+    Usage:
+      bun run baku setup [--skip-install] [--force] [--dry-run] [--json]
+      bun run baku status [--json]
+      bun run baku doctor [--json]
+      bun run baku init-config [--force] [--dry-run] [--config <path>] [--json]
+      bun run baku recipe <hero-prop|lightmap-bake|delight-pbr|lint-glb> [--film <dir>] [--out <dir>] [--slug <name>] [--write] [--json]
+      bun run baku shutdown [--all | --session <name>] [--kill] [--json]
+
+    Subcommands:
+      setup        Fresh-machine setup (alias: bun run setup:baku): install ba, write 17-key config, set BAKU_RUNTIME_DIR=C:\\baku on Windows, sync skills to Claude + Antigravity
+      status       Report ba binary, session list, bare ba gpu status, host config, skills, and live GPU lock
+      doctor       Full readiness check with warnings and RTX 2060 6GB safety recommendations
+      init-config  Write or merge the safe 17-key RTX 2060 6GB host config (%APPDATA%\\baku\\config.json)
+      recipe       Generate clean-room Psychoscript (.js) + Three.js handoff manifest templates
+      shutdown     Stop running Baku daemon(s) cleanly before starting bun run render
+
+    Examples:
+      bun run setup:baku
+      bun run baku doctor --json
+      bun run baku init-config --dry-run
+      bun run baku recipe lightmap-bake --film my-film --write
+      bun run baku shutdown --all
+    """

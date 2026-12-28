@@ -1,0 +1,32 @@
+/// The tempo and beats of a clip, heard as the timeline plays it.
+namespace sound
+
+const BEATS_HELP: str = """
+    Finds the tempo and the beats of a sound as the timeline plays it.
+      echo '{"duration": <seconds>}' | bun run sound:beats <the bed's sound file>
+    prints {"bpm": <tempo>, "beats": [<seconds into the clip>, ...]}. The settings are a clip's own: start, rate, pitch, loop...
+      --python PATH    the Python that has librosa (python)
+    """
+
+pub fn beats_command(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let given = args.read(args.Rules { help: BEATS_HELP, options: ["--python PATH"], words: .Some(1) }, argv)?
+    if given.words.is_empty() { fail args.wrong("sound:beats needs the sound file") }
+    let source = given.words[0].clone()
+    let settings = try { from_stdin("sound:beats", " on stdin")? } catch { args.Halt { err, .. } => fail args.Halt { code: 2, err } }
+    if !settings.is_object() { fail args.Halt { code: 2, err: "sound:beats: settings JSON must be an object\n" } }
+    if !files.is_file(source) { fail stop("sound:beats: missing source file $source") }
+    try { say(beats_of(source, settings, given.value("--python") ?? "python")?) } catch { f => fail stop("sound:beats: ${f.why}") }
+}
+
+/// One line of JSON.
+priv fn beats_of(source: str, settings: std.json.Value, python: str) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault } {
+    let seconds = shape_of(settings)?.duration
+    if seconds == 0.0 { return "{\"bpm\": 0.0, \"beats\": []}" }
+    let root = try { repo.root()? } catch { m => fail Fault { why: m.text() } }
+    let folder = new_folder("studio-beats-")?
+    defer remove_folder(folder)
+    let clip = js.path.resolve(folder, "clip.wav")
+    process(source, clip, shaping(settings))?
+    let done = try { ffmpeg.run(python, [js.path.resolve(root, "scripts/sound/beats.py"), clip, py.number(seconds)], 120)? } catch { f => fail Fault { why: f.last_line(f.text()) } }
+    std.text.from_utf8_lossy(done.out).trim().clone()
+}

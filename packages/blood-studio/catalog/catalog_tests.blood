@@ -42,6 +42,36 @@ test "pages keep Minecraft legacy last even when its source is read first" {
     assert second.items.len() == 1 && second.items[0].uid == "old"
 }
 
+test "search puts Minecraft after weaker matches, except for an item asked for by its id" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "block:barrel", kind: "block", path: "Minecraft legacy/Blocks", title: "Barrel" },
+        protocol.Record { uid: "prop:rust", kind: "prop", path: "Props/Outdoor", title: "Rusty drum", about: "An oil barrel" },
+    ]
+    c.sets.push(catalog.Snapshot { schema: 1, name: "props", records: move records })
+    reindex(mut c)
+    assert c.query(protocol.Query { q: "barrel", limit: 1 }).items[0].uid == "prop:rust"
+    assert c.query(protocol.Query { q: "block:barrel", limit: 1 }).items[0].uid == "block:barrel"
+}
+
+test "a Minecraft sound is found by how well it matches, with its licence" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "creak", kind: "sfx", path: "Sound/SFX", title: "Old wood", about: "A chest opens", sound: true },
+        protocol.Record { uid: "chest-open", kind: "mc", path: "Minecraft legacy/Sounds/Block", title: "Chest open", license: "Minecraft 1.21.4 Assets", sound: true },
+    ]
+    c.sets.push(catalog.Snapshot { schema: 1, name: "sounds", records: move records })
+    reindex(mut c)
+    let page = c.query(protocol.Query { q: "chest" })
+    assert page.total == 2 && page.items[0].uid == "chest-open" && page.items[0].license == "Minecraft 1.21.4 Assets"
+}
+
 test "unstarring one take of a sound removes every starred take, as find does" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
         std.sys.Fs.make_dir_all("repo/favorites")?
@@ -79,7 +109,7 @@ test "a sound two films fetched is listed once, with its recording and both film
         let pass = catalog.Pass { mode: .Fresh }
         catalog.step<catalog.FilmAssets>(mut c, mut pass)?
         reindex(mut c)
-        let found = c.query(protocol.Query { path: "Assets/Used in films/Audio" })
+        let found = c.query(protocol.Query { path: "Used in films/Sounds" })
         assert found.total == 1
         assert c.get(found.items[0].uid) is .Some(sound) && sound.record.preview.audio == "repo/films/a/sound/sfx/roar.wav"
             && sound.record.author == "Bidone" && sound.record.films == ["a", "b"]
@@ -109,8 +139,8 @@ test "a ledger entry naming a folder opens the asset inside it, and a deleted fi
         let pass = catalog.Pass { mode: .Fresh }
         catalog.step<catalog.FilmAssets>(mut c, mut pass)?
         reindex(mut c)
-        let models = c.query(protocol.Query { path: "Assets/Used in films/Models" })
-        let textures = c.query(protocol.Query { path: "Assets/Used in films/Textures" })
+        let models = c.query(protocol.Query { path: "Used in films/Models" })
+        let textures = c.query(protocol.Query { path: "Used in films/Textures" })
         assert textures.total == 1
         assert c.get(textures.items[0].uid) is .Some(brick) && brick.record.preview.thumb == "$public/brick/brick_diff.jpg"
         let openable: Vec<str> = []
@@ -137,9 +167,9 @@ test "the people of a world sit with the avatars, its other parts with the props
         let pass = catalog.Pass { mode: .Fresh }
         catalog.step<catalog.WorldParts>(mut c, mut pass)?
         reindex(mut c)
-        let people = c.query(protocol.Query { path: "People/World casts" })
+        let people = c.query(protocol.Query { path: "People/People by place" })
         assert people.total == 1 && people.items[0].uid == "film-worlds:buffet:chef"
-        assert c.query(protocol.Query { path: "Assets/Props/Film worlds" }).total == 1
+        assert c.query(protocol.Query { path: "World parts" }).total == 1
     }
 }
 
@@ -149,7 +179,7 @@ test "a tool is listed from the manifest that declares it" {
         std.sys.write_text("repo/package.json", "{\"blood-studio\":{\"tools\":[{\"id\":\"vault\",\"title\":\"Vault\",\"command\":\"bun run setup:check\"}]}}")?
         std.sys.write_text(
             "repo/packages/desk/package.json",
-            "{\"blood-studio\":{\"tools\":[{\"id\":\"desk\",\"title\":\"Desk\",\"port\":4360,\"file\":\"notes.md\"}]}}",
+            "{\"blood-studio\":{\"tools\":[{\"id\":\"desk\",\"title\":\"Desk\",\"port\":4380,\"file\":\"notes.md\"}]}}",
         )?
         let c = catalog.Catalog {
             config: catalog.Config { repo: "repo", cache: "cache" }
@@ -160,7 +190,7 @@ test "a tool is listed from the manifest that declares it" {
         reindex(mut c)
         assert c.get("tool:vault") is .Some(vault) && vault.record.cli == "bun run setup:check"
         assert c.get("tool:desk") is .Some(desk) && desk.record.file == "repo/packages/desk/notes.md"
-        assert c.query(protocol.Query { path: "Tools and settings/Tools" }).total == 2
+        assert c.query(protocol.Query { path: "Tools/Reports" }).total == 2
     }
 }
 
@@ -252,4 +282,274 @@ test "a sound vault's ledger is not listed as a sound" {
         reindex(mut c)
         assert c.len() == 1 && c.get("hit").is_some()
     }
+}
+
+test "a sound YouTube claims says so on its card, in its kit view and in what is copied" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        std.sys.Fs.make_dir_all("repo/vault/mc-sound/bgm")?
+        std.sys.Fs.make_dir_all("repo/vault/mc-sound/mc/block")?
+        std.sys.Fs.make_dir_all("repo/sound-kit")?
+        std.sys.write_text("repo/vault/mc-sound/SOURCES.json", "{\"theme\":{\"kind\":\"bgm\",\"license\":\"CC BY 4.0\",\"contentId\":true},\"chest\":{\"kind\":\"mc\",\"license\":\"Minecraft 1.21.4 Assets\"}}")?
+        std.sys.write_text("repo/vault/mc-sound/bgm/theme.ogg", "")?
+        std.sys.write_text("repo/vault/mc-sound/mc/block/chest.ogg", "")?
+        std.sys.write_text("repo/sound-kit/core.json", "{\"items\":{\"theme\":{\"category\":\"bgm\",\"status\":\"core\"}}}")?
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.Sounds>(mut c, mut pass)?
+        catalog.step<catalog.SoundKit>(mut c, mut pass)?
+        reindex(mut c)
+        assert c.query(protocol.Query { q: "theme" }).items.len() == 2
+        for row in c.query(protocol.Query { q: "theme" }).items { assert row.content_id }
+        assert c.get("theme") is .Some(theme) && theme.record.content_id && theme.copy.contains("YouTube Content ID: claimed if uploaded")
+        assert c.get("kit:theme") is .Some(kit) && kit.record.content_id && kit.record.license == "CC BY 4.0"
+        let marked = c.mark(protocol.MarkChange { uid: "kit:theme", note: .Some("nice") })?
+        assert marked.record.content_id && marked.record.license == "CC BY 4.0" && marked.copy.contains("YouTube Content ID")
+        assert c.get("chest") is .Some(chest) && !chest.record.content_id && chest.record.redistribute == "minecraft"
+    }
+}
+
+test "every place an item can be moved to is on a shelf, and moving twice changes nothing" {
+    let moves = catalog.moves()
+    let shelves = catalog.shelves()
+    for i in 0..moves.len() {
+        let known = false
+        for k in 0..shelves.len() { if catalog.below_node(moves[i].to, shelves[k].0) { known = true } }
+        assert known
+        let once = catalog.placed(moves, "${moves[i].from}/Below", moves[i].kind)
+        assert catalog.placed(moves, once, moves[i].kind) == once
+    }
+}
+
+test "the sidebar's order is the listing's order, under its headings" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "s", kind: "sfx", path: "Sound/SFX", title: "Hit" },
+        protocol.Record { uid: "n", kind: "x", path: "Something new", title: "New" },
+        protocol.Record { uid: "p", kind: "prop", path: "Assets/Props/Film props/Docs", title: "paper" },
+    ]
+    catalog.shelve(mut records)
+    c.sets.push(catalog.Snapshot { schema: 1, name: "all", records: move records })
+    reindex(mut c)
+    let tree = c.tree()
+    assert tree.len() == 3
+    assert tree[0].title == "Props" && tree[0].section == "World" && tree[0].children[0].title == "Documents"
+    assert tree[1].title == "Sound" && tree[1].section == "Edit"
+    assert tree[2].title == "Something new" && tree[2].section == "Project"
+    let page = c.query(protocol.Query {})
+    assert page.items[0].uid == "p" && page.items[0].title == "Paper"
+}
+
+test "a search puts the item named that way before one that only mentions it" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "call", kind: "beat", path: "Motion", title: "Phone call", about: "in an office chair" },
+        protocol.Record { uid: "arm", kind: "prop", path: "Props/Office", title: "Lounge Armchair" },
+        protocol.Record { uid: "old", kind: "prop", path: "Props/Office", title: "Old office chair" },
+        protocol.Record { uid: "one", kind: "prop", path: "Props/Office", title: "Office chair" },
+        protocol.Record { uid: "chair", kind: "prop", path: "Props/Office", title: "Executive Chair" },
+    ]
+    c.sets.push(catalog.Snapshot { schema: 1, name: "all", records: move records })
+    reindex(mut c)
+    let page = c.query(protocol.Query { q: "office chair" })
+    let order: Vec<str> = []
+    for i in 0..page.items.len() { order.push(page.items[i].uid.clone()) }
+    assert order == ["one", "old", "chair", "call", "arm"]
+}
+
+test "facts read as a person writes them" {
+    let records: Vec<protocol.Record> = [protocol.Record { uid: "a", kind: "dance", path: "Motion/Dances", title: "a", facts: [
+        catalog.fact("seconds", "6.83333"), catalog.fact("MB", "4.0"), catalog.fact("rating", "0.0"), catalog.fact("mood", "calm"),
+    ] }]
+    catalog.shelve(mut records)
+    let facts = records[0].facts.clone()
+    assert facts == [catalog.fact("Length", "6.8 s"), catalog.fact("Size on disk", "4 MB"), catalog.fact("Mood", "calm")]
+}
+
+test "a sound of the kit is named without its store, its shelf and its hash" {
+    assert catalog.kit_name("of-bgm-accelerating-toms-alarm-e1adae", "bgm", ["tense"]) == "Accelerating toms alarm"
+    assert catalog.kit_name("bgm-amalgam", "bgm", []) == "Amalgam"
+    assert catalog.kit_name("sfx-card-drop", "comedy-glitch", []) == "Card drop"
+    assert catalog.kit_name("mixkit-1473", "whoosh", ["medium", "whoosh"]) == "Whoosh, medium 1473"
+    assert catalog.kit_name("mixkit-1430", "pop-ui", ["shutter"]) == "Click, shutter 1430"
+    assert catalog.kit_name("mixkit-2608", "whoosh", []) == "Whoosh 2608"
+}
+
+test "an id keeps its letters where a sentence gets a capital" {
+    assert catalog.capitalized("rapid clip-ons: near, then far") == "Rapid clip-ons: near, then far"
+    assert catalog.capitalized("block:oak_log") == "block:oak_log"
+}
+
+test "an id with capitals comes first when it is typed" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "other", kind: "prop", path: "Props", title: "mocap:ual1/Idle" },
+        protocol.Record { uid: "mocap:ual1/Idle", kind: "clip", path: "Motion", title: "Standing" },
+    ]
+    c.sets.push(catalog.Snapshot { schema: 1, name: "all", records: move records })
+    reindex(mut c)
+    assert c.query(protocol.Query { q: "mocap:ual1/Idle" }).items[0].uid == "mocap:ual1/Idle"
+}
+
+test "a claimed track a film downloaded warns there too" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "theme", kind: "bgm", path: "Sound/Music", title: "Theme", url: "https://a/theme", content_id: true, sound: true },
+        protocol.Record { uid: "film-asset:1", kind: "film-asset", path: "Used in films/Sounds", title: "Theme", url: "https://a/theme" },
+        protocol.Record { uid: "film-asset:2", kind: "film-asset", path: "Used in films/Sounds", title: "Rain", url: "https://a/rain" },
+    ]
+    c.sets.push(catalog.Snapshot { schema: 1, name: "all", records: move records })
+    reindex(mut c)
+    for row in c.query(protocol.Query { path: "Used in films" }).items { assert row.content_id == (row.uid == "film-asset:1") }
+    assert c.get("film-asset:1") is .Some(used) && used.copy.contains("YouTube Content ID")
+}
+
+test "everything opens with one picture of every folder" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "a", kind: "prop", path: "Props/Office", title: "Desk" },
+        protocol.Record { uid: "b", kind: "prop", path: "Props/Office", title: "Chair" },
+        protocol.Record { uid: "c", kind: "prop", path: "Props/Food", title: "Bread" },
+        protocol.Record { uid: "old", kind: "block", path: "Minecraft legacy/Blocks", title: "Oak" },
+    ]
+    for uid in ["b", "c", "old"] { c.pictures.insert(uid.clone(), "$uid.webp") }
+    c.sets.push(catalog.Snapshot { schema: 1, name: "all", records: move records })
+    reindex(mut c)
+    let page = c.query(protocol.Query {})
+    let order: Vec<str> = []
+    for i in 0..page.items.len() { order.push(page.items[i].uid.clone()) }
+    assert order == ["b", "c", "a", "old"]
+    assert c.query(protocol.Query { path: "Props" }).items[0].uid == "a"
+}
+
+test "the folders of a shelf stand in the guide's order, with their line" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "agx-look:golden", kind: "agx-look", path: "Look & FX/AgX looks", title: "Golden" },
+        protocol.Record { uid: "gobo:ies-cone", kind: "gobo", path: "Look & FX/Gobos", title: "Ies cone" },
+        protocol.Record { uid: "sky-preset:dusk", kind: "sky-preset", path: "Look & FX/Sky", title: "Dusk" },
+        protocol.Record { uid: "look:noir", kind: "look", path: "Look & FX/Looks", title: "Noir", about: "Deep blacks" },
+    ]
+    catalog.shelve(mut records)
+    assert records[0].path == records[3].path && records[0].about == "Contrast of the film curve alone" && records[3].about == "Deep blacks"
+    assert records[1].title == "Cone of a ceiling lamp"
+    c.sets.push(catalog.Snapshot { schema: 1, name: "all", records: move records })
+    reindex(mut c)
+    let tree = c.tree()
+    assert tree[0].title == "Light & sky" && tree[0].children[0].title == "Skies" && tree[0].children[1].title == "Light patterns"
+    assert tree[0].children[1].about.contains("gobos") && tree[1].children.len() == 1
+}
+
+test "the guide names only shelves there are, each folder once" {
+    let shelves = catalog.shelves()
+    let seen: Set<str> = Set.new()
+    for (path, about) in catalog.guide() {
+        assert !about.is_empty() && seen.insert(path.clone())
+        let known = false
+        for k in 0..shelves.len() { if catalog.below_node(path, shelves[k].0) { known = true } }
+        assert known
+    }
+}
+
+test "acting modules say what one sees, and helpers are left out" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("repo/packages/film-kit/src")?
+        for name in ["blinks", "hash", "newcomer"] { std.sys.write_text("repo/packages/film-kit/src/$name.ts", "")? }
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.ActingModules>(mut c, mut pass)?
+        reindex(mut c)
+        assert c.get("film-kit:blinks") is .Some(blinks) && blinks.record.title == "Blinking" && !blinks.record.about.is_empty()
+        assert c.get("film-kit:hash").is_none() && c.get("film-kit:newcomer").is_some()
+        assert c.sets[0].problems.len() == 1
+    }
+}
+
+/// A catalog on a computer that has cached nothing yet, as the server opens it.
+priv fn first_start() -> catalog.Catalog needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed } {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let pass = catalog.Pass { mode: .Held }
+    catalog.load_sources(mut c, mut pass)?
+    c.missing = std.mem.take(mut pass.missing)
+    c.order = std.mem.take(mut pass.seen)
+    c
+}
+
+test "a sound is found and played while nothing else is read, and after all else failed" {
+    // No program starts here, so every source that needs one fails.
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv, std.sys.Process.Test } {
+        std.sys.Fs.make_dir_all("repo/vault/sound/doors")?
+        std.sys.Fs.make_dir_all("cache")?
+        std.sys.write_text("repo/vault/sound/doors/door-slam.wav", "")?
+        let c = first_start()?
+        let reader = first_start()?
+        assert c.len() == 0 && c.missing.len() == c.order.len()
+        let wanted = c.wanted()
+        assert wanted.len() == c.missing.len() && wanted[0] == "sounds"
+        assert wanted[wanted.len() - 1].starts_with("export-")
+
+        c.take(reader.read_source("sounds")?)
+        assert c.missing.len() == wanted.len() - 1
+        let found = c.query(protocol.Query { q: "door slam" })
+        assert found.total == 1 && found.items[0].audio
+        assert c.get(found.items[0].uid) is .Some(slam) && slam.record.preview.audio == "repo/vault/sound/doors/door-slam.wav"
+
+        for name in c.wanted() { c.take(reader.read_source(name)?) }
+        assert c.missing.is_empty() && c.query(protocol.Query { q: "door slam" }).total == 1
+        let failed: u64 = 0
+        for i in 0..c.sets.len() {
+            // The listing keeps the registry's order, whatever was read first.
+            assert c.sets[i].name == c.order[i]
+            for problem in c.sets[i].problems { if problem.message.starts_with("export failed") { failed += 1 } }
+        }
+        assert failed > 5
+    }
+}
+
+test "a set names its props, and a prop the sets it stands in" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let named: Vec<protocol.Record> = [
+        protocol.Record { uid: "film-props:office", kind: "prop", path: "Sets", title: "Office" },
+        protocol.Record { uid: "film-props:desk", kind: "prop", path: "Props", title: "Desk" },
+    ]
+    let gallery: Vec<protocol.Record> = [
+        protocol.Record { uid: "film-props:office", kind: "prop", path: "Sets", title: "Office", inside: ["film-props:desk", "film-props:gone"] },
+    ]
+    c.sets.push(catalog.Snapshot { schema: 1, name: "film-props", records: move named })
+    c.sets.push(catalog.Snapshot { schema: 1, name: "lab-assets", records: move gallery })
+    reindex(mut c)
+    assert c.get("film-props:office") is .Some(set)
+        && set.inside == [protocol.Link { uid: "film-props:desk", title: "Desk" }] && set.part_of.is_empty()
+        && set.copy.contains("made of: Desk [film-props:desk]")
+    assert c.get("film-props:desk") is .Some(prop)
+        && prop.part_of == [protocol.Link { uid: "film-props:office", title: "Office" }] && prop.inside.is_empty()
 }

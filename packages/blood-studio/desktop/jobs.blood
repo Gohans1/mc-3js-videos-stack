@@ -10,17 +10,69 @@ pub enum Job {
     Mark { change: protocol.MarkChange }
     /// Fetch, decode and scale a card's picture to `w` by `h` pixels.
     Picture { name: str, w: u32, h: u32 }
+    /// Draw how loud a sound is.
+    Wave { uid: str, file: str }
+    /// Make a wav in `dir` of a sound that Windows does not read; the `turn`th of this window.
+    Convert { uid: str, file: str, dir: str, turn: u64 }
+    LoadFilms
+    SetFolder { path: str, remove: bool }
+    Download { address: str, name: str, dir: str }
+    /// `turn` tells an answer from that to an older question.
+    ReadRoom { film: str, turn: u64 }
+    ReadNotes { film: str, turn: u64 }
+    Prepare { film: str, path: str, version: str }
+    Send { id: str, film: str, note: str, body: str }
+    /// Pictures for a note: files, or the bytes of one.
+    TakeFiles { paths: Vec<str> }
+    TakePicture { bytes: Vec<u8> }
+    /// The picture of a note, as large as fits into `w` by `h` pixels.
+    Shot { slot: u32, address: str, w: u32, h: u32 }
 }
 
 pub enum Reply {
     Inbound { data: app.Inbound }
     Picture { name: str, w: u32, h: u32, rgba: Vec<u8>, decode_us: u64 }
     PictureFailed { name: str }
+    Converted { uid: str, wav: Option<str> }
+    /// A file is among the downloads, or why it is not.
+    Stored { file: Result<str, desktop.NotStored> }
+    Room { turn: u64, news: room.News }
+    Notes { turn: u64, news: room.News }
+    Shot { slot: u32, address: str, asked: (u32, u32), picture: image.Image }
     /// A `viewer/src/messages.ts` command that shows `uid`.
     Show { uid: str, command: str }
 }
 
 const RETRY_S: i64 = 2
+/// Longer than the server waits for a file that another program holds.
+const SAVE_WITHIN_MS: u64 = 8000
+
+/// What the server says when it did not take a change.
+@derive(std.Json)
+priv struct Refusal {
+    message: str = ""
+    theirs: str = ""
+}
+
+priv fn refused(change: protocol.MarkChange, status: u16, body: str) -> app.Inbound {
+    let said = std.json.decode<Refusal>(body) catch { std.json.Bad { .. } => Refusal {} }
+    let why = if said.message.is_empty() { "the server answers $status" } else { said.message.clone() }
+    if change.favorite is .Some(favorite) { return .FavoriteFailed { uid: change.uid.clone(), favorite, why } }
+    match status {
+        404 => .NoteGone { uid: change.uid.clone() }
+        412 => .NoteChanged { uid: change.uid.clone(), theirs: said.theirs.clone() }
+        _ => .NoteRefused { uid: change.uid.clone(), why }
+    }
+}
+
+test "each refusal of a note is told apart" {
+    let note = protocol.MarkChange { uid: "a", note: .Some("mine"), base: .Some("") }
+    assert refused(note, 412, "{\"message\":\"changed\",\"theirs\":\"other\"}") is .NoteChanged { theirs: "other", .. }
+    assert refused(note, 409, "{\"message\":\"the disk is full\"}") is .NoteRefused { why: "the disk is full", .. }
+    assert refused(note, 404, "") is .NoteGone { .. }
+    let star = protocol.MarkChange { uid: "a", favorite: .Some(true) }
+    assert refused(star, 500, "not json") is .FavoriteFailed { favorite: true, .. }
+}
 
 /// The data of the `mark` event.
 @derive(std.Json)
@@ -29,8 +81,14 @@ priv struct Marked {
     mine: protocol.Mine
 }
 
-/// The data of the `hello` and `catalog` events.
+/// The data of the `notes` event.
 @derive(std.Json)
+priv struct NotesChanged {
+    film: str
+}
+
+/// The data of the `hello` and `catalog` events.
+@derive(std.Json, Copy)
 priv struct Version {
     version: u64
 }
@@ -55,11 +113,11 @@ priv fn picture(base: str, name: str, w: u32, h: u32) -> desktop.Reply
     try {
         let response = http.Client.execute(http.ClientRequest.get("$base/pic/$name.webp"))?.filter_status_ok()?
         let start = std.sys.Clock.now()
-        let out = scaled(response.body.view_of(), w, h)?
+        let .Ok(out) = try scaled(response.body.view_of(), w, h) else { return .PictureFailed { name: name.clone() } }
         let decode_us = (std.sys.Clock.now() - start) / 1000
         .Picture { name: name.clone(), w: out.w, h: out.h, rgba: out.pixels.clone(), decode_us }
     } catch {
-        _ => .PictureFailed { name: name.clone() }
+        http.ClientError.Request { .. } | http.ClientError.Response { .. } => .PictureFailed { name: name.clone() }
     }
 }
 
@@ -79,8 +137,8 @@ priv fn show_command(detail: protocol.Detail) -> str {
     "{\"type\":\"show\",\"record\":${std.json.encode(detail.record)}$options}"
 }
 
-pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
-    needs { http.Client, std.sys.Clock, desktop.Waker }
+pub fn work(base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
+    needs { http.Client, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, desktop.Waker, studio_sound.Reader }
 {
     loop {
         let job = try { jobs.recv()? } catch { std.sync.ChannelClosed {} => break }
@@ -89,10 +147,10 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                 try {
                     let response = http.Client.execute(http.ClientRequest.get("$base/api/index"))?.filter_status_ok()?
                     let index = response.json<protocol.Index>()?
-                    tell(replies, .Folders { tree: index.tree.clone() })
+                    tell(replies, .Folders { tree: index.tree.clone(), favorites: index.favorites, noted: index.noted, reading: index.reading })
                     tell(replies, .Changed)
                 } catch {
-                    _ => tell(replies, .Status { text: "the sidebar did not load" })
+                    http.ClientError.Request { .. } | http.ClientError.Response { .. } => tell(replies, .Trouble { text: "The folders did not load. They load again as soon as the server answers." })
                 }
             }
             .Load { generation, path, q, fav, noted, offset, limit } => {
@@ -102,7 +160,7 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                     let page = response.json<protocol.Page>()?
                     tell(replies, .Rows { generation, offset, total: page.total, items: page.items.clone() })
                 } catch {
-                    _ => {
+                    http.ClientError.Request { .. } | http.ClientError.Response { .. } => {
                         std.sys.Clock.sleep(std.time.seconds(RETRY_S))
                         tell(replies, .RowsFailed { generation, offset })
                     }
@@ -118,20 +176,53 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                     tell(replies, .Item { detail })
                     post(replies, .Show { uid: uid.clone(), command })
                 } catch {
-                    _ => tell(replies, .Status { text: "no such item" })
+                    http.ClientError.Response { .. } => tell(replies, .Trouble { text: "This item is no longer in the catalogue." })
+                    http.ClientError.Request { .. } => tell(replies, .Woke { now: wall_ms(zone) })
                 }
             }
             .Mark { change } => {
                 try {
-                    let request = http.ClientRequest.post("$base/api/mark").with_json(change)
+                    let timeout = http.ClientTimeout { headers_ms: SAVE_WITHIN_MS, total_ms: SAVE_WITHIN_MS, ..http.ClientTimeout.default() }
+                    let request = http.ClientRequest.post("$base/api/mark").with_json(change).with_timeout(timeout)
                     let response = http.Client.execute(request)?.filter_status_ok()?
                     let detail = response.json<protocol.Detail>()?
                     tell(replies, .Item { detail })
                 } catch {
-                    _ => tell(replies, .Status { text: "not saved" })
+                    http.ClientError.Response { status, body, .. } => tell(replies, refused(change, status, std.text.from_utf8_lossy(body.view_of())))
+                    http.ClientError.Request { .. } => {
+                        if change.favorite is .Some(favorite) {
+                            tell(replies, .FavoriteFailed { uid: change.uid.clone(), favorite, why: "" })
+                        } else {
+                            tell(replies, .NoteLost { uid: change.uid.clone() })
+                        }
+                    }
                 }
             }
             .Picture { name, w, h } => post(replies, picture(base, name, w, h))
+            .Wave { uid, file } => {
+                let peaks = studio_sound.peaks(file, app.WAVE)
+                if !peaks.is_empty() { tell(replies, .Wave { uid, peaks }) }
+            }
+            .Convert { uid, file, dir, turn } => {
+                let wav = converted(file, dir, turn)
+                post(replies, .Converted { uid, wav })
+            }
+            .LoadFilms => tell(replies, read_films(base))
+            .SetFolder { path, remove } => tell(replies, set_folder(base, path, remove))
+            .Download { address, name, dir } => post(replies, .Stored { file: try download(base, address, name, dir) })
+            .ReadRoom { film, turn } => post(replies, .Room { turn, news: read_room(base, film) })
+            .ReadNotes { film, turn } => post(replies, .Notes { turn, news: read_notes(base, film) })
+            .Prepare { film, path, version } => tell(replies, .Film { news: prepare(base, film, path, version) })
+            .Send { id, film, note, body } => {
+                let news = send_note(base, id, film, note, body)
+                if news is .Unsent { .. } { tell(replies, .Woke { now: wall_ms(zone) }) }
+                tell(replies, .Film { news })
+            }
+            .TakeFiles { paths } => tell(replies, .Film { news: picked_files(paths) })
+            .TakePicture { bytes } => tell(replies, .Film { news: picked_bytes(bytes) })
+            .Shot { slot, address, w, h } => {
+                if shot(base, address, w, h) is .Some(picture) { post(replies, .Shot { slot, address, asked: (w, h), picture }) }
+            }
         }
     }
 }
@@ -144,7 +235,6 @@ priv fn read_events(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std
     let config = http.StreamConfig { allow_http: true, allow_private_ips: true }
     let stream = http.HttpStream.open(request, config)?
     defer http.HttpStream.close(move stream)
-    tell(replies, .Status { text: "live" })
     let parser = http.SseParser.new()
     loop {
         let .Some(event) = stream.next_sse(mut parser)? else { break }
@@ -155,27 +245,35 @@ priv fn read_events(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std
                     tell(replies, .Marked { uid: marked.uid.clone(), mine: marked.mine.clone() })
                 }
                 "hello" | "catalog" => {
+                    if event.event == "hello" { tell(replies, .FilmsMoved) }
                     let now = std.json.decode<Version>(event.data)?
                     if now.version != version {
                         version = now.version
                         let _ = jobs.try_send(.Index)
                     }
                 }
+                "notes" => {
+                    let changed = std.json.decode<NotesChanged>(event.data)?
+                    tell(replies, .Film { news: .NotesChanged { film: changed.film.clone() } })
+                }
+                "films" => tell(replies, .FilmsMoved)
                 _ => {}
             }
         } catch {
-            std.json.Bad { .. } => tell(replies, .Status { text: "bad event" })
+            std.json.Bad { .. } => tell(replies, .Trouble { text: "Blood Studio was updated. Close this window and open it again." })
         }
     }
 }
 
 /// Holds the server's event stream open, reconnecting until the scope is cancelled.
-pub fn listen(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
-    needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, http.HostLookup, std.tasks.Tasks, desktop.Waker }
+pub fn listen(base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
+    needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, http.HostLookup, desktop.Waker }
 {
     let version = 0u64
     while !std.tasks.scope_cancelled() {
-        try { read_events(base, jobs, replies, mut version)? } catch { _ => tell(replies, .Status { text: "offline" }) }
+        try { read_events(base, jobs, replies, mut version)? } catch {
+            http.ClientError.Request { .. } | http.ClientError.Response { .. } => tell(replies, .Woke { now: wall_ms(zone) })
+        }
         std.sys.Clock.sleep(std.time.seconds(1))
     }
 }

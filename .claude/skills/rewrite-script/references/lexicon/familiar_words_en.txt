@@ -1,5 +1,5 @@
 # Familiar Everyday Spoken English Lexicon (Empirical wordfreq Zipf >= 4.45 + Grade 4-6 core)
-# Zero runtime dependencies: loaded as a plain set by scripts/audit_rewrite.py.
+# Read by `mc rewrite`.
 # Regular inflections and hyphenated compounds are resolved automatically.
 # Visible domain props (e.g. parachute, mosquito, submarine) can also be added per-film in beats.json allow_words.
 a

@@ -1,0 +1,246 @@
+/// Building people: Blender makes the body, `scripts/real-cast/person.ts` packs it, and the
+/// licence book says who made what.
+namespace real_cast
+
+const NEEDS_SETUP: str = "Blender is missing MPFB or its asset packs: run bun run real-cast --setup"
+
+/// What Blender said of one worn thing.
+pub struct Credit { asset: str, by: str, license: Option<License> }
+
+/// `CAST_CREDIT <folder>/<name>|<maker>|<licence>`
+priv fn credits_in(log: str) -> Vec<Credit> {
+    let out: Vec<Credit> = []
+    for line in log.split("\n") {
+        let at = line.find("CAST_CREDIT ") ?? line.len()
+        if at == line.len() { continue }
+        let rest = line[at + "CAST_CREDIT ".len()..].clone()
+        let parts = rest.split("|")
+        if parts.len() < 3 { continue }
+        // A maker may have a bar in the name; the licence is what follows the last one.
+        let asset = parts[0].clone()
+        let license = parts[parts.len() - 1].trim()
+        let by = rest[asset.len() + 1..rest.len() - parts[parts.len() - 1].len() - 1].trim()
+        out.push(Credit { asset, by: by.clone(), license: license_of(license) })
+    }
+    out
+}
+
+/// The licence row of a person made from a recipe. Everything worn must have been credited, under a
+/// licence a film may use.
+priv fn row_of(p: Person, log: str) -> std.json.Value fails { args.Halt } {
+    let credits = credits_in(log)
+    let worn = ["${one.0}/${one.1}" for one in p.wears()]
+    let bad: Vec<str> = []
+    for asset in worn { if !bad.contains(asset) && !credits.any({ c => c.asset == asset }) { bad.push(asset.clone()) } }
+    for c in credits { if c.license.is_none() && !bad.contains(c.asset) { bad.push(c.asset.clone()) } }
+    if !bad.is_empty() {
+        fail broken("${p.name}: ${std.text.join(bad, ", ")} name no CC0 or CC-BY license in their .mhclo/.mhmat header; check the pack page ($PACKS) and pick another asset")
+    }
+    let makers: Vec<str> = []
+    for c in credits { if c.by != "unknown" && !makers.contains(c.by) { makers.push(c.by.clone()) } }
+    let by = if makers.is_empty() { "" } else { "; clothes, hair and skin by ${std.text.join(makers, ", ")}" }
+    let license = person_license([c.license.clone() ?? cc0() for c in credits])
+    let o = std.json.object()
+    o.push("title", .Str("${p.name}: ${p.who()}"))
+    o.push("author", .Str("MakeHuman community$by (built with MPFB 2)"))
+    o.push("url", .Str(PACKS.clone()))
+    o.push("license", .Str(license.name))
+    if !license.url.is_empty() { o.push("licenseUrl", .Str(license.url)) }
+    o.push("changes", .Str("skin ${worn[0]["skins/".len()..]}; ${std.text.join([worn[i].clone() for i in 1..worn.len()], ", ")}"))
+    o.finish()
+}
+
+priv fn row_of_avatar(a: Avatar) -> std.json.Value {
+    let o = std.json.object()
+    o.push("title", .Str("${a.name}: ${a.who}"))
+    o.push("author", .Str("Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)"))
+    o.push("url", .Str("$ROCKETBOX/tree/$SHA/${a.folder()}"))
+    o.push("license", .Str("MIT"))
+    o.push("licenseUrl", .Str("$ROCKETBOX/blob/$SHA/LICENSE.md"))
+    o.push("changes", .Str("bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"))
+    o.finish()
+}
+
+/// Runs a script of `scripts/real-cast` in Blender; what it said, and why that is no success.
+pub struct Said { log: str, exit: str, is_good: bool }
+
+priv fn in_blender(d: Desk, program: str, script: str, words: Vec<str>, raw: str) -> Said needs { std.sys.Fs, std.sys.Process } {
+    match try blender.run(program, js.path.join(d.v.root, "scripts/real-cast/$script"), words, 300) {
+        .Ok(done) => {
+            let log = blender.log(done)
+            Said { is_good: log.contains("CAST_OK") && is_there(raw), log, exit: "${proc.exit_code(done.status)}" }
+        },
+        .Err(e) => Said { log: "", exit: e.kind.message(), is_good: false },
+    }
+}
+
+priv fn need_good(name: str, said: Said) fails { args.Halt } {
+    if said.is_good { return }
+    let lines = said.log.split("\n")
+    let from = if lines.len() > 25 { lines.len() - 25 } else { 0 }
+    fail broken("$name: Blender failed (exit ${said.exit}):\n${std.text.join([lines[i].clone() for i in from..lines.len()], "\n")}")
+}
+
+/// Makes the body of a recipe at `raw`; its licence row.
+priv fn make_human(d: Desk, program: str, p: Person, raw: str) -> std.json.Value needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let said = in_blender(d, program, "build.py", [js.stringify(p.data, 0) ?? "{}", raw.clone()], raw)
+    if blender.marked(said.log, "CAST_MISSING") is .Some(rest) { fail broken("${p.name}: no ${rest.split(" ")[0]} in MPFB's assets. $NEEDS_SETUP") }
+    if said.log.contains("No module named 'bl_ext.user_default.mpfb") { fail broken("${p.name}: $NEEDS_SETUP") }
+    need_good(p.name, said)?
+    row_of(p, said.log)?
+}
+
+/// Makes a Rocketbox person at `raw` and puts the notice of its licence beside the film's people.
+priv fn make_avatar(d: Desk, program: str, a: Avatar, raw: str, dir: str) -> std.json.Value
+    needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let got = fetch_avatar(a, d.shelf)?
+    let said = in_blender(d, program, "rocketbox.py", [got.fbx.clone(), got.textures.clone(), raw.clone(), "hipoly"], raw)
+    if blender.marked(said.log, "CAST_MISSING") is .Some(rest) { fail broken("${a.name}: no $rest next to ${got.fbx}") }
+    if blender.marked(said.log, "CAST_NO_SHAPES") is .Some(rest) { fail broken("${a.name}: $rest") }
+    need_good(a.name, said)?
+    files.copy(got.license, js.path.join(dir, "LICENSE-rocketbox.txt")) catch { e => fail unread(e) }
+    row_of_avatar(a)
+}
+
+/// Splits still from moving faces, drops empty shapes and packs the GLB: glTF-Transform,
+/// meshoptimizer and sharp have no counterpart in Blood.
+priv fn pack_person(d: Desk, name: str, raw: str, out: str, texture: Option<u64>) needs { std.sys.Process } fails { args.Halt } {
+    let ask = std.json.object()
+    ask.push("raw", .Str(raw.clone()))
+    ask.push("out", .Str(out.clone()))
+    if texture is .Some(side) { ask.push("texture", js.json.of(side)) }
+    let cmd = std.sys.Command { program: "bun", args: [js.path.join(d.v.root, "scripts/real-cast/person.ts")], cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: 0 }
+    let done = proc.feed(cmd, js.stringify(ask.finish(), 0) ?? "{}") catch { e => fail broken("bun did not run (${e.kind.message()})") }
+    if !(done.status is .Code { code: 0 }) { fail broken("$name: scripts/real-cast/person.ts failed: ${done.stderr.trim()}") }
+}
+
+pub struct Built { name: str, file: str, mb: f64, call: str }
+
+pub fn Built.json(b: Built) -> std.json.Value {
+    let o = std.json.object()
+    o.push("name", .Str(b.name.clone()))
+    o.push("file", .Str(b.file.clone()))
+    o.push("MB", std.json.Value.parse(js.number(b.mb)) ?? std.json.Value.Null)
+    if !b.call.is_empty() { o.push("call", .Str(b.call.clone())) }
+    o.finish()
+}
+
+/// How a film loads a Rocketbox person, whose hair needs combing.
+priv fn groomed(file: str) -> str { "castPerson(\"cast/$file\", { realism: { groomHair: true } })" }
+
+/// What to write in the film for the people that were built.
+priv fn next_line(built: Vec<Built>) -> str {
+    let calls: Vec<str> = []
+    let ready = [one.call.clone() for one in built if !one.call.is_empty()]
+    if !ready.is_empty() { calls.push("${ready[0]}${if ready.len() > 1 { " (the same look for each Rocketbox person)" } else { "" }}") }
+    if ready.len() < built.len() { calls.push("castPerson(\"cast/<name>.glb\")") }
+    "next: ${std.text.join(calls, " and ")}, then perform (real-actor/perform); look with bun run render stills"
+}
+
+/// `--texture`, checked.
+priv fn texture_of(a: Asked) -> Option<u64> fails { args.Halt } {
+    let .Some(text) = a.value("--texture") else { return .None }
+    let side = js.parse_number(text)
+    if !(side >= 64.0) || side != side.floor() || side > 1000000.0 { fail wrong("--texture wants a whole number of pixels, 64 or more (got $text)") }
+    .Some(side.to_u64())
+}
+
+priv fn build(a: Asked, d: Desk, book: std.json.Value, people: Vec<Avatar>) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
+    let program = blender_of(d)?
+    let known = [Person { name: pair.0.clone(), data: pair.1.clone() } for pair in js.json.entries(book)]
+    let names = if a.names.is_empty() { [p.name.clone() for p in known] } else { a.names.clone() }
+    let is_known: Set<str> = Set.new()
+    for p in known { let _ = is_known.insert(p.name.clone()) }
+    for one in people { let _ = is_known.insert("$BOX${one.name}") }
+    let unknown = [name.clone() for name in names if !is_known.contains(name)]
+    if !unknown.is_empty() { fail wrong("not in the recipe book or Rocketbox: ${std.text.join(unknown, ", ")} (bun run real-cast --list)") }
+    let texture = texture_of(a)?
+    let home = film.need_quiet(.Some(js.path.resolve(d.here, a.value("--film") ?? "."))) catch { film.Stop { code, message } => fail args.Halt { code, err: "$message\n" } }
+    if blender.mpfb_data(d.v.setting("MPFB_DATA")) is .Some(data) {
+        let problems = problems_of(data, [p.clone() for p in known if names.contains(p.name)]) catch { e => fail unread(e) }
+        if !problems.is_empty() { fail broken("${std.text.join(problems, "\n")}\ncheck the pack page ($PACKS) or pick another asset (bun run real-cast --assets <kind>)") }
+    }
+    let dir = js.path.join(home, "assets/public/cast")
+    std.sys.Fs.make_dir_all(dir) catch { e => fail unread(e) }
+    let built: Vec<Built> = []
+    for name in names {
+        let avatar: Option<Avatar> = .None
+        for one in people { if "$BOX${one.name}" == name { avatar = .Some(one.clone()) } }
+        let file = "${if avatar is .Some(one) { one.name.clone() } else { name.clone() }}.glb"
+        let out = js.path.join(dir, file)
+        let raw = web.beside(out, ".blender.glb") catch { e => fail unread(e) }
+        let packed = web.beside(out, ".glb") catch { e => fail unread(e) }
+        defer { files.remove_quiet(raw); files.remove_quiet(packed) }
+        let row = std.json.Value.Null
+        if avatar is .Some(one) { row = make_avatar(d, program, one, raw, dir)? } else {
+            for p in known { if p.name == name { row = make_human(d, program, p, raw)?; break } }
+        }
+        pack_person(d, name, raw, packed, texture)?
+        if texture is .Some(side) { row = js.json.set(row, "changes", .Str("${js.json.str(row, "changes") ?? ""}; textures shrunk to at most $side px")) }
+        files.rename(packed, out) catch { e => fail unread(e) }
+        write_row(dir, file, row)?
+        let bytes = (std.sys.Fs.stat(out) catch { e => fail unread(e) }).len
+        let mb = js.rounded(bytes.to_f64() / 1000000.0, 1)
+        built.push(Built { name: name.clone(), file: "assets/public/cast/$file", mb, call: if avatar.is_some() { groomed(file) } else { "" } })
+        if !a.json { std.sys.Stdio.write_out("wrote assets/public/cast/$file (${js.number(mb)} MB)\n") catch { e => fail unread(e) } }
+    }
+    if a.json {
+        let o = std.json.object()
+        o.push("built", js.json.of([one.json() for one in built]))
+        o.push("ledger", .Str("assets/public/cast/SOURCES.json"))
+        return "${js.stringify(o.finish(), 0) ?? "{}"}\n"
+    }
+    "${next_line(built)}\n"
+}
+
+/// Puts the row into the film's licence book; a person built again gets a new one.
+priv fn write_row(dir: str, file: str, row: std.json.Value) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let book = sources.read(dir) catch {
+        sources.Unreadable { path, why } => fail broken("$path: $why"),
+        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+    }
+    sources.write(dir, js.json.set(book, file, row)) catch { e => fail unread(e) }
+}
+
+priv const ANN: str = "{\"who\":\"a baker\",\"skin\":\"pale\",\"assets\":[[\"clothes\",\"hat\"],[\"hair\",\"bob\"]]}"
+
+test "a person carries the makers and licences of everything worn" {
+    let ann = Person { name: "ann", data: std.json.Value.parse(ANN)? }
+    let log = "noise\nCAST_CREDIT skins/pale|Joel|CC0\r\nCAST_CREDIT clothes/hat|Mo | Co|CC-BY 4.0\nCAST_CREDIT hair/bob|unknown|CC-BY 3.0\nCAST_OK x"
+    let row = row_of(ann, log)?
+    assert js.stringify(row, 0)? == "{\"title\":\"ann: a baker\",\"author\":\"MakeHuman community; clothes, hair and skin by Joel, Mo | Co (built with MPFB 2)\",\"url\":\"$PACKS\",\"license\":\"CC BY 3.0, CC BY 4.0\",\"licenseUrl\":\"https://creativecommons.org/licenses/by/3.0/ https://creativecommons.org/licenses/by/4.0/\",\"changes\":\"skin pale; clothes/hat, hair/bob\"}"
+    let why = match try row_of(ann, "CAST_CREDIT skins/pale|Joel|CC-BY-SA\nCAST_CREDIT hair/bob|x|CC0") { .Ok(_) => "", .Err(h) => h.err }
+    assert why == "ann: clothes/hat, skins/pale name no CC0 or CC-BY license in their .mhclo/.mhmat header; check the pack page ($PACKS) and pick another asset\n"
+}
+
+priv fn of(call: str) -> Built { Built { name: "a", file: "f", mb: 1.0, call: call.clone() } }
+
+test "the next step names a call for each kind of person" {
+    assert next_line([of("A"), of("B"), of("")]).starts_with("next: A (the same look for each Rocketbox person) and castPerson(\"cast/<name>.glb\"), then perform")
+    assert next_line([of("")]).starts_with("next: castPerson(\"cast/<name>.glb\"), then") && next_line([of("A")]).starts_with("next: A, then")
+    let hair = groomed("Test_Person_01.glb")
+    assert next_line([of(hair)]).starts_with("next: castPerson(\"cast/Test_Person_01.glb\", { realism: { groomHair: true } }), then")
+}
+
+test "a person is booked only when every part names a free licence" {
+    let one: fn(str, str) -> Person = { (skin: str, worn: str) -> Person => Person { name: "p", data: std.json.Value.parse("{\"who\":\"test\",\"skin\":\"$skin\",\"assets\":[$worn]}") ?? std.json.Value.Null } }
+    let shoes = "[\"clothes\",\"shoes02\"]"
+    let plain = row_of(one("young", shoes), "CAST_CREDIT skins/young|unknown|CC0\nCAST_CREDIT clothes/shoes02|MakeHuman|CC0\nCAST_OK out.glb\n")?
+    assert js.json.str(plain, "title") == Option.Some("p: test") && js.json.str(plain, "license") == Option.Some("CC0 1.0") && js.json.str(plain, "changes") == Option.Some("skin young; clothes/shoes02")
+    assert js.json.str(plain, "licenseUrl") == Option.Some("https://creativecommons.org/publicdomain/zero/1.0/")
+    let by = row_of(one("custom", shoes), "CAST_CREDIT skins/custom|Jane Doe|CC BY 4.0\nCAST_CREDIT clothes/shoes02|Bob|CC0\n")?
+    assert js.json.str(by, "author") == Option.Some("MakeHuman community; clothes, hair and skin by Jane Doe, Bob (built with MPFB 2)") && js.json.str(by, "license") == Option.Some("CC BY 4.0")
+    let pants = row_of(one("asian", "[\"clothes\",\"pants\"]"), "CAST_CREDIT skins/asian|unknown|CC0\nCAST_CREDIT clothes/pants|Cortu Johnstone|CC0\n")?
+    assert js.json.str(pants, "author") == Option.Some("MakeHuman community; clothes, hair and skin by Cortu Johnstone (built with MPFB 2)")
+    let refused: Vec<(str, str)> = [
+        ("CAST_CREDIT skins/s|unknown|unknown\nCAST_CREDIT clothes/shoes02|x|CC0\n", "skins/s"),
+        ("CAST_CREDIT clothes/shoes02|MakeHuman|CC0\nCAST_OK out.glb\n", "skins/s"),
+        ("CAST_CREDIT skins/s|unknown|CC0\nCAST_CREDIT clothes/shoes02|Tio Megaman X|AGPL3 (see also http://www.CC0\n", "clothes/shoes02"),
+        ("CAST_CREDIT skins/s|unknown|CC0\nCAST_CREDIT clothes/shoes02|grinsegold|CC-BY-NC-SA\n", "clothes/shoes02"),
+    ]
+    for (log, part) in refused {
+        let why = match try row_of(one("s", shoes), log) { .Ok(_) => "", .Err(h) => h.err }
+        assert why.contains(part) && why.contains(".mhclo/.mhmat header")
+    }
+}

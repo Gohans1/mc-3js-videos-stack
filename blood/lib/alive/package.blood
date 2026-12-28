@@ -1,0 +1,14 @@
+/// Nobody writes into a dead app. A `Desk` stands between somebody who writes and the server that
+/// keeps it: it knows whether the server lives and can write, says when writing is locked and why,
+/// and holds every word until the server has it on the disk.
+///
+/// Pure, so that every app and host shares it. A host supplies four things and decides nothing:
+///   clock       `tick` once a second while the page is seen, `wake` when it is seen again
+///   network     when `tick`, `wake` or `missed` answers true: `GET` the server's beat, given up
+///               after `ANSWER_WITHIN_MS`, then `heard` or `missed`
+///   saving      each `Save` once, then `seen`, `refused`, `lost` or `changed`
+///   storage     `stored(id)` under a key of its own after each change; all of them to `restore`
+/// The server's half is `alive_server`.
+Package {
+    name: "alive"
+}

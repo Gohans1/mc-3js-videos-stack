@@ -1,0 +1,189 @@
+/// The two-part answer of an ordinary search: words first, then OpenFilm's nearest.
+namespace find
+
+priv fn put(mut o: std.json.ObjectBuilder, key: str, value: str) { o.push(key, std.json.Value.Str { value: value.clone() }) }
+
+priv fn put_some(mut o: std.json.ObjectBuilder, key: str, value: str) { if !value.is_empty() { put(mut o, key, value) } }
+
+priv fn put_number(mut o: std.json.ObjectBuilder, key: str, value: f64) { o.push(key, std.json.Value.from_f64(value)) }
+
+priv fn put_on(mut o: std.json.ObjectBuilder, key: str, value: bool) { o.push(key, std.json.Value.Bool { value }) }
+
+pub fn texts_value(xs: Vec<str>) -> std.json.Value { std.json.Value.parse(std.json.encode(xs)) ?? std.json.Value.Null }
+
+/// The members of an entry, in the order readers of `--json` know.
+priv fn put_entry(mut o: std.json.ObjectBuilder, x: entries.Entry, about: str) {
+    put(mut o, "kind", x.kind)
+    let is_preset = x.src.starts_with("film-stage/") || x.src.starts_with("film-kit/")
+    let is_late = x.src == "this-film" && x.text("source").is_empty()
+    if is_preset { put(mut o, "src", x.src) }
+    put(mut o, "id", x.id)
+    put(mut o, "cat", x.cat)
+    put(mut o, "title", x.title)
+    put(mut o, "about", about)
+    if !is_preset && !is_late { put_some(mut o, "src", x.src) }
+    if entries.is_sound(x.kind) { put_number(mut o, "takes", std.num.max(x.takes.len(), 1).to_f64()) }
+    if x.secs is .Some(secs) { put_number(mut o, "secs", secs) }
+    put_some(mut o, "note", x.note)
+    if is_late { put(mut o, "src", x.src) }
+    if x.fav { put_on(mut o, "fav", true) }
+    put_some(mut o, "kitCategory", x.kit.category)
+    if x.kit.rating > 0 { put_number(mut o, "kitRating", x.kit.rating.to_f64()) }
+    put_some(mut o, "kitDisplayName", x.kit.name)
+    if !x.kit.tags.is_empty() { o.push("kitTags", texts_value(x.kit.tags)) }
+    put_some(mut o, "kitNote", x.kit.note)
+    if x.kit.banned { put_on(mut o, "kitBanned", true) }
+    if x.score is .Some(score) {
+        put_number(mut o, "score", score.value)
+        put_number(mut o, "matched", score.matched.to_f64())
+        put_number(mut o, "of", score.of.to_f64())
+    }
+}
+
+priv fn put_file(mut o: std.json.ObjectBuilder, d: Desk, x: entries.Entry) {
+    put_some(mut o, "file", x.file(d.p.root, d.p.film))
+    if js.json.str(x.data, "license") is .Some(licence) { put(mut o, "license", licence) }
+}
+
+/// What an ordinary search found and how to print it.
+pub struct Dual {
+    query: str
+    matches: Vec<entries.Entry> = []
+    outside: Outside = Outside {}
+    limit: u64
+    offset: u64
+    notes: Vec<str>
+    /// The command for the next page; empty when it is not offered.
+    next_page: str = ""
+}
+
+priv fn page<T: std.Clone>(xs: Vec<T>, offset: u64, limit: u64) -> Vec<T> {
+    [xs[i].clone() for i in std.num.min(offset, xs.len())..std.num.min(offset + limit, xs.len())]
+}
+
+priv fn notes_of(s: Dual) -> Vec<str> {
+    let out = s.notes.clone()
+    out.append_move(s.outside.notes.clone())
+    if bm25.is_foreign(s.query) { out.push("BM25 searches English only; translate to include Minecraft and other local-only assets.") }
+    out
+}
+
+pub fn dual_json(d: Desk, s: Dual) -> str {
+    let words = page(s.matches, s.offset, s.limit)
+    let hits = page(s.outside.hits, s.offset, s.limit)
+    let keys: Set<str> = Set.new()
+    for x in words { keys.insert(x.key()) }
+    let found: Vec<std.json.Value> = []
+    for i in 0..words.len() {
+        let o = std.json.object()
+        put(mut o, "key", words[i].key())
+        put_number(mut o, "rank", (s.offset + i + 1).to_f64())
+        put_entry(mut o, words[i], entries.shown_about(words[i].about))
+        put_file(mut o, d, words[i])
+        found.push(o.finish())
+    }
+    let near: Vec<std.json.Value> = []
+    for i in 0..hits.len() {
+        let x: view entries.Entry = hits[i].0
+        let is_told = keys.contains(x.key())
+        let o = std.json.object()
+        put(mut o, "key", x.key())
+        put_number(mut o, "rank", (s.offset + i + 1).to_f64())
+        if !is_told {
+            put_entry(mut o, x, entries.shown_about(x.about))
+            put_file(mut o, d, x)
+        }
+        put_number(mut o, "similarity", hits[i].1)
+        put_on(mut o, "alsoKeyword", is_told)
+        near.push(o.finish())
+    }
+    let keyword = std.json.object()
+    put(mut keyword, "scope", "filtered catalog")
+    put_number(mut keyword, "total", s.matches.len().to_f64())
+    keyword.push("results", list_value(found))
+    let semantic = std.json.object()
+    put(mut semantic, "scope", "openfilm")
+    semantic.push("categories", texts_value(s.outside.categories))
+    put(mut semantic, "scoreMeaning", "similarity, not confidence; listen/view before choosing")
+    semantic.push("results", list_value(near))
+    let o = std.json.object()
+    put_number(mut o, "schemaVersion", 2.0)
+    put(mut o, "mode", if s.outside.categories.is_empty() { "keyword" } else if !s.outside.notes.is_empty() && hits.is_empty() { "keyword-fallback" } else { "dual" })
+    put(mut o, "query", s.query)
+    o.push("notes", texts_value(notes_of(s)))
+    o.push("keyword", keyword.finish())
+    o.push("semantic", semantic.finish())
+    js.stringify(o.finish(), 2) ?? ""
+}
+
+priv fn list_value(xs: Vec<std.json.Value>) -> std.json.Value { std.json.Value.parse(std.json.encode(xs)) ?? std.json.Value.Null }
+
+pub fn dual_text(d: Desk, s: Dual) -> str {
+    let words = page(s.matches, s.offset, s.limit)
+    let hits = page(s.outside.hits, s.offset, s.limit)
+    let keys: Set<str> = Set.new()
+    for x in words { keys.insert(x.key()) }
+    let which = if words.is_empty() { "0 entries at offset ${s.offset}" } else { "entries ${s.offset + 1}-${s.offset + words.len()}" }
+    let out: Vec<str> = ["BM25 — catalog keywords: $which of ${s.matches.len()} matches"]
+    for x in words { out.push(line(x)) }
+    if words.is_empty() { out.push("No keyword matches; this does not establish that the asset is absent.") }
+    out.push("")
+    out.push("OpenFilm semantic — ${hits.len()} nearest candidates; similarity is not confidence")
+    for hit in hits { out.push("${line(hit.0)}${if keys.contains(hit.0.key()) { "  (also BM25)" } else { "" }}") }
+    if hits.is_empty() {
+        out.push(if s.outside.categories.is_empty() { "No OpenFilm assets within these filters; service not called." } else { "No semantic candidates available for these filters." })
+    }
+    let all = words.clone()
+    for hit in hits { all.push(hit.0.clone()) }
+    out.append_move(where_they_go(d, all))
+    for note in notes_of(s) { out.push("note: $note") }
+    if !s.next_page.is_empty() && std.num.max(s.matches.len(), s.outside.hits.len()) > s.offset + s.limit { out.push("next page: ${s.next_page}") }
+    out.push("next: bun run find --show <id> for file, license, settings and usage. Listen/view before choosing; --offline reads saved searches without network.")
+    std.text.join(out, "\n")
+}
+
+/// The lanes of the kinds in `shown`, after an empty line.
+pub fn where_they_go(d: Desk, shown: Vec<entries.Entry>) -> Vec<str> {
+    let uses = entries.unique([d.use_of(x.kind) for x in shown])
+    if uses.is_empty() { [] } else { ["", "where: ${std.text.join(uses, "\n       ")}"] }
+}
+
+/// The JSON of `--semantic`, and of its fall back to words.
+pub fn semantic_json(d: Desk, mode: str, query: str, notes: Vec<str>, xs: Vec<Near>) -> str {
+    let results: Vec<std.json.Value> = []
+    for near in xs {
+        let o = std.json.object()
+        put(mut o, "key", near.x.key())
+        put_entry(mut o, near.x, near.x.about)
+        if !near.meaning.is_null() { o.push("semantic", near.meaning) }
+        put_file(mut o, d, near.x)
+        results.push(o.finish())
+    }
+    let o = std.json.object()
+    put(mut o, "mode", mode)
+    put(mut o, "query", query)
+    o.push("notes", texts_value(notes))
+    o.push("results", list_value(results))
+    js.stringify(o.finish(), 2) ?? ""
+}
+
+/// An entry a semantic search found; `meaning` says how near and by which part, `null` for a word hit.
+pub struct Near { x: entries.Entry, meaning: std.json.Value = std.json.Value.Null }
+
+test "a hit in both lists is told once in full" {
+    let v = provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Fs.make_dir_all("C:\\r")?
+        std.sys.write_text("C:\\r\\vault.json", "{\"root\":\"./vault\"}")?
+        vault.open("C:\\r")?
+    }
+    let d = Desk { p: entries.Place { root: "C:\\r", local: "C:\\r\\vault", film: "C:\\r" }, v, lanes: Map.new(), fights: [], eases: [], curves: [], title_eases: [] }
+    let x = entries.Entry { kind: "sfx", id: "door", cat: "foley", title: "Door", about: "slam; Slam", src: "openfilm", secs: .Some(1.5), takes: ["door"], score: .Some(entries.Score { value: 2.5, matched: 1, of: 1 }) }
+    let s = Dual { query: "door", matches: [x.clone()], outside: Outside { hits: [(x, 0.5)], categories: ["sound"] }, limit: 12, offset: 0, notes: [] }
+    let v = std.json.Value.parse(dual_json(d, s))?
+    assert openfilm.text(v, "mode") == "dual"
+    let words = openfilm.list_of(js.json.get(js.json.get(v, "keyword"), "results")) ?? []
+    assert js.stringify(words[0], 0)? == "{\"key\":\"[\\\"sfx\\\",\\\"openfilm\\\",\\\"door\\\"]\",\"rank\":1,\"kind\":\"sfx\",\"id\":\"door\",\"cat\":\"foley\",\"title\":\"Door\",\"about\":\"slam\",\"src\":\"openfilm\",\"takes\":1,\"secs\":1.5,\"score\":2.5,\"matched\":1,\"of\":1}"
+    let near = openfilm.list_of(js.json.get(js.json.get(v, "semantic"), "results")) ?? []
+    assert js.stringify(near[0], 0)? == "{\"key\":\"[\\\"sfx\\\",\\\"openfilm\\\",\\\"door\\\"]\",\"rank\":1,\"similarity\":0.5,\"alsoKeyword\":true}"
+    assert dual_text(d, s).contains("(also BM25)")
+}

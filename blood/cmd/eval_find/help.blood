@@ -1,0 +1,27 @@
+/// The two helps of `mc eval:find`.
+namespace eval_find
+
+const HELP: str = """
+    Usage: bun run eval:find [--set <name>] [--mode jev|words|both|dual] [--kind <k>] [--fresh] [-j N] [--finish] [--note <t>]
+    --mode dual evaluates the independent BM25/OpenFilm blocks without Jev: --mode dual --help for options.
+    words reads only structured BM25 results with --offline; cached OpenFilm candidates are never scored as words.
+    Runs scripts/evals/find/cases/<set>.tsv (default: every set) through bun run find, scores it, and keeps:
+      runs/<set>.<mode>.jsonl   every case's top 5 hits, fits and verdict (the last run; a stopped run resumes from it)
+      runs/history.jsonl        one line per finished run: accuracy overall, per kind, language and style, commit, time
+    --fresh starts the set over; -j how many cases run at once (default 3; Jev's free route rate-limits bursts).
+    --finish scores a stopped run as it is (cases that failed to run are left out, counted as failed); --note "<what changed>"
+    labels the run in history.jsonl.
+    """
+
+const DUAL_HELP: str = """
+    Usage: bun run eval:find --mode dual [--live] [--out report.json] [--max-seconds 600] [--max-requests 1000]
+    Checks the real find CLI's independent BM25/OpenFilm blocks; never calls Jev or embedding providers.
+    Defaults to cached-only searches. --live permits bounded OpenFilm text queries, saved after each response.
+    Uses existing 400-target known-item and 28-query scene-pilot judgments, folded to current catalog families.
+    Reports each branch at 10, combined exposure across two blocks (up to 24 slots), keyword order retention,
+    filter leakage, missing targets/cache, latency and kind/language groups. Metadata labels are not listening judgments.
+    --out preserves completed reports; incomplete reports resume using their .jsonl checkpoint and the same catalog/cases;
+    failed or uncached rows retry. Each run stops within --max-seconds (1–3600); --max-requests is 1–5000.
+    Cache: MC_FIND_CACHE or .studio/openfilm-search.sqlite. Catalog: MC_VAULT_ROOT/MC_VAULT_EXTERNAL.
+    --plan prints corpus/case counts without queries or writes. Reports and cache remain local; no asset uploads.
+    """

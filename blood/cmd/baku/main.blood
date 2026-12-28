@@ -1,0 +1,142 @@
+/// `mc baku`: reads the words and starts what they ask for.
+namespace baku
+
+const OPTIONS: str = "--config <path>|--film <dir>|--out <dir>|--session <name>|--slug <name>|--json|--force|--dry-run|--write|--all|--kill|--skip-install"
+
+pub struct Desk {
+    v: vault.Vault
+    /// The folder of the caller.
+    here: str
+}
+
+priv fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
+
+priv fn broken(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
+
+priv fn unread(e: std.sys.IoError) -> args.Halt { broken("${e.path}: ${e.kind.message()}") }
+
+priv fn json(x: std.json.Value) -> str { "${js.stringify(x, 2) ?? "null"}\n" }
+
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+/// The text, or null when it is empty.
+priv fn or_null(text: str) -> std.json.Value { if text.is_empty() { .Null } else { .Str(text.clone()) } }
+
+/// The last value given to `flag`.
+priv fn last(g: args.Given, flag: str) -> Option<str> {
+    let all = g.values(flag)
+    if all.is_empty() { .None } else { .Some(all[all.len() - 1].clone()) }
+}
+
+priv fn desk() -> Desk needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let root = repo.root() catch { m => fail wrong(m.text()) }
+    let v = vault.open(root) catch { vault.Broken { why } => fail broken(why) }
+    Desk { v, here: std.sys.Fs.resolve(".") catch { e => fail unread(e) } }
+}
+
+/// The settings file: `--config`, or the one Baku reads.
+priv fn config_at(g: args.Given, d: Desk) -> str needs { std.sys.Env, std.sys.Fs } {
+    if last(g, "--config") is .Some(path) { js.path.resolve(d.here, path) } else { ba.config_path(d.v) }
+}
+
+/// The film for a recipe: `--film`, LIVE_PROJECT, or the folder of the caller; `""` for none.
+priv fn film_of(g: args.Given, d: Desk) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    if last(g, "--film") is .Some(spec) {
+        let .Some(dir) = film.find(spec, d.here) else { fail wrong("film not found for --film $spec (no src/scene.ts)") }
+        return dir
+    }
+    for dir in [std.sys.Env.var("LIVE_PROJECT") ?? "", d.here.clone()] { if !dir.is_empty() && film.is_film(dir) { return dir.clone() } }
+    ""
+}
+
+priv fn recipe_command(g: args.Given, d: Desk) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let name = g.words.get_cloned(1) ?? ""
+    if !is_recipe(name) { fail wrong("unknown recipe ${std.json.encode(name)}: expected ${std.text.join([one.clone() for one in RECIPES], " | ")}") }
+    let home = film_of(g, d)?
+    let given = last(g, "--out")
+    if g.has("--write") && given.is_none() && home.is_empty() { fail wrong("recipe --write outside a film requires --film <name|path> or --out <dir>") }
+    let out = if given is .Some(dir) { js.path.resolve(d.here, dir) } else { js.path.join(if home.is_empty() { js.path.join(d.v.root, "films/example-film") } else { home }, "lab/baku/$name") }
+    let made = recipe(name, out, if home.is_empty() { out } else { home }, last(g, "--slug") ?? "")
+    let written: Vec<str> = []
+    if g.has("--write") {
+        files.write(made.script_path, made.script) catch { e => fail unread(e) }
+        files.write(made.manifest_path, json(made.manifest)) catch { e => fail unread(e) }
+        written = [made.script_path.clone(), made.manifest_path.clone()]
+    }
+    if g.has("--json") { return json(made.json(written)) }
+    let lines: Vec<str> = if written.is_empty() { [] } else { ["wrote ${std.text.join(written, ", ")}"] }
+    lines.push("# ${made.script_path}\n${made.script}")
+    lines.push("# ${made.manifest_path}\n${js.stringify(made.manifest, 2) ?? ""}")
+    lines.push("cli:\n${std.text.join(["  $hint" for hint in made.hints], "\n")}")
+    "${std.text.join(lines, "\n")}\n"
+}
+
+/// Stops the daemons, so that a render has the card to itself.
+priv fn shutdown_command(g: args.Given, d: Desk) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let o = std.json.object()
+    let .Some(tool) = ba.program(d.v) else {
+        if !g.has("--json") { return "baku shutdown skipped: ba binary not found\n" }
+        o.push("ran", .Bool(false))
+        o.push("command", js.json.of(Vec<str>.new()))
+        o.push("status", js.json.of(0u64))
+        o.push("stdout", .Str(""))
+        o.push("stderr", .Str(""))
+        o.push("skippedReason", .Str("ba binary not found"))
+        return json(o.finish())
+    }
+    let words = stop_words(last(g, "--session"), g.has("--kill"))
+    let said = ask(tool.path, words, 10)
+    let code: u8 = said.code ?? 1
+    let line: Vec<str> = [tool.path.clone()]
+    for word in words { line.push(word.clone()) }
+    o.push("ran", .Bool(true))
+    o.push("command", js.json.of(line))
+    o.push("status", if said.code is .Some(n) { js.json.of(n) } else { .Null })
+    o.push("stdout", .Str(said.out.clone()))
+    o.push("stderr", .Str(said.err.clone()))
+    if !said.why.is_empty() { o.push("error", .Str(said.why.clone())) }
+    if g.has("--json") { fail args.Halt { code, out: json(o.finish()) } }
+    fail args.Halt { code, out: a_line(said.out), err: "${a_line(said.err)}${a_line(said.why)}" }
+}
+
+priv fn a_line(text: str) -> str { if text.trim().is_empty() { "" } else { "${text.trim()}\n" } }
+
+priv fn stop_words(session: Option<str>, kill: bool) -> Vec<str> {
+    let out: Vec<str> = if session is .Some(name) {
+        if !kill { return ["--session", name.clone(), "session.shutdown"] }
+        ["daemon", "stop", "--session", name.clone()]
+    } else { ["daemon", "stop", "--all"] }
+    if kill { out.push("--kill") }
+    out
+}
+
+priv fn run(g: args.Given) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    match g.words.get_cloned(0) ?? "" {
+        "" => "${HELP.trim()}\n"
+        "setup" => setup_command(g, desk()?)?
+        "status" | "doctor" => {
+            let state = state_of(desk()?)
+            if g.has("--json") { json(state.json()) } else { state.text() }
+        },
+        "init-config" => config_command(g, desk()?)?
+        "recipe" => recipe_command(g, desk()?)?
+        "shutdown" => shutdown_command(g, desk()?)?
+        other => fail wrong("unknown subcommand ${std.json.encode(other)} (--help for usage)")
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        let given = args.read(args.Rules { help: HELP, options: [option.clone() for option in OPTIONS.split("|")] }, std.os.args())?
+        std.sys.Stdio.write_out(run(given)?)?
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}
+
+test "one session or all of them, asked or forced" {
+    assert stop_words(.None, false) == ["daemon", "stop", "--all"] && stop_words(.None, true) == ["daemon", "stop", "--all", "--kill"]
+    assert stop_words(.Some("a"), false) == ["--session", "a", "session.shutdown"] && stop_words(.Some("a"), true) == ["daemon", "stop", "--session", "a", "--kill"]
+}

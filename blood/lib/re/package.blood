@@ -1,0 +1,5 @@
+/// Patterns with looks behind and ahead, as JavaScript and Python write them, over the standard `regex`.
+Package {
+    name: "re"
+    deps: [Dep { name: "regex", source: .Blood, caps: [] }]
+}

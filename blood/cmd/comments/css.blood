@@ -1,0 +1,166 @@
+/// The comments of a stylesheet. Strings, escapes and bare `url(…)` may hold what looks like one.
+namespace comments
+
+priv struct BadCss { why: str }
+
+priv struct Css { source: Source, opens: u64, closes: u64 }
+
+priv fn is_ident(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c >= 0x80 }
+priv fn is_blank(c: u8) -> bool { c == ' ' || c == '\t' }
+priv fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+/// Where the line of byte `at` begins.
+priv fn line_start(text: str, at: u64) -> u64 { let i = at; while i > 0 && text.byte(i - 1) != '\n' { i -= 1 }; i }
+
+/// Where the line of byte `at` ends, before its line break.
+priv fn line_end(text: str, at: u64) -> u64 {
+    let i = at
+    while i < text.len() && text.byte(i) != '\n' { i += 1 }
+    if i > at && i < text.len() && text.byte(i - 1) == '\r' { i - 1 } else { i }
+}
+
+/// Lines as an editor counts them: a line break at the end starts none.
+priv fn line_count(text: str) -> u64 {
+    if text.is_empty() { return 0 }
+    let n: u64 = 1
+    for i in 0..text.len() - 1 { if text.byte(i) == '\n' { n += 1 } }
+    n
+}
+
+/// Reads `text`, which has no byte order mark.
+priv fn read_css(text: str, file: str) -> Css fails { BadCss } {
+    let n = text.len()
+    let (i, line): (u64, u64) = (0, 1)
+    let (quote, quote_line): (u8, u64) = (0, 0)
+    let out = Css { source: Source { file: file.clone(), lang: "css", loc: line_count(text), tokens: 0, directives: 0, blocks: [] }, opens: 0, closes: 0 }
+    while i < n {
+        let c = text.byte(i)
+        if c == '\n' { line += 1 }
+        if c == '\\' && i + 1 < n {
+            if text.byte(i + 1) == '\n' { line += 1 }
+            i += 2
+            continue
+        }
+        if quote != 0 {
+            if c == quote { quote = 0 }
+            i += 1
+            continue
+        }
+        if c == '"' || c == '\'' { quote = c; quote_line = line; i += 1; continue }
+        if c == '{' { out.opens += 1 }
+        if c == '}' { out.closes += 1 }
+        if (c == 'u' || c == 'U') && i + 4 <= n && std.text.lower(text[i..i + 4]) == "url(" && (i == 0 || !is_ident(text.byte(i - 1))) {
+            let (j, first) = (i + 4, line)
+            while j < n && (is_blank(text.byte(j)) || text.byte(j) == '\r' || text.byte(j) == '\n' || text.byte(j) == 12) { if text.byte(j) == '\n' { line += 1 }; j += 1 }
+            if j < n && text.byte(j) != '"' && text.byte(j) != '\'' {
+                while j < n && text.byte(j) != ')' {
+                    if text.byte(j) == '\\' && j + 1 < n { j += 1 }
+                    if text.byte(j) == '\n' { line += 1 }
+                    j += 1
+                }
+                if j >= n { fail BadCss { why: "Unclosed CSS url() starting at line $first" } }
+                i = j + 1
+                continue
+            }
+            line = first
+        }
+        if c == '/' && i + 1 < n && text.byte(i + 1) == '*' {
+            let stop = (text.find_from("*/", i + 2) ?? fail BadCss { why: "Unclosed CSS comment starting at line $line" }) + 2
+            let end = line
+            for k in i..stop { if text.byte(k) == '\n' { end += 1 } }
+            let is_alone = text[line_start(text, i)..i].trim().is_empty() && text[stop..line_end(text, stop)].trim().is_empty()
+            out.source.tokens += 1
+            out.source.blocks.push(Block {
+                file: file.clone(), line, end, tokens: 1, shed: if is_alone { end - line + 1 } else { end - line }, trailing: !is_alone, kind: "block", text: text[i..stop].clone(), start: i, stop
+            })
+            line = end
+            i = stop
+            continue
+        }
+        i += 1
+    }
+    if quote != 0 { fail BadCss { why: "Unclosed CSS string literal starting at line $quote_line" } }
+    out
+}
+
+/// Whether taking out what stood between them would make one word of `left` and the rest.
+priv fn css_joins(left: str, right: str) -> bool {
+    if left.is_empty() || right.is_empty() { return false }
+    let (a, b) = (left.byte(left.len() - 1), right.byte(0))
+    if is_ident(a) && (is_ident(b) || b == '(') { return true }
+    if (a == '%' || a == ')') && is_ident(b) { return true }
+    if is_digit(a) && b == '.' && right.len() > 1 && is_digit(right.byte(1)) { return true }
+    (a == '/' && b == '*') || (a == '-' && b == '-')
+}
+
+/// The text without `blocks`, or why it must stay as it is.
+priv fn strip_css(whole_text: str, blocks: Vec<Block>, file: str) -> Result<str, str> {
+    let was = bare(whole_text)
+    let before = read_css(was, file) catch { BadCss { why } => return .Err(why) }
+    let text = was.clone()
+    for b in from_the_end(blocks) {
+        let (first, last) = (line_start(text, b.start), line_end(text, b.stop))
+        let (left, right) = (text[first..b.start].clone(), text[b.stop..last].clone())
+        let next = std.num.min(last + (if last < text.len() && text.byte(last) == '\r' { 2 } else { 1 }), text.len())
+        if left.trim().is_empty() && right.trim().is_empty() {
+            text = if last == text.len() { without_break(text[..first].clone()) } else { "${text[..first]}${text[next..]}" }
+        } else if right.trim().is_empty() {
+            text = "${text[..first]}${trim_blanks(left)}${text[last..]}"
+        } else if left.trim().is_empty() {
+            let k = b.stop
+            while k < text.len() && is_blank(text.byte(k)) { k += 1 }
+            text = "${text[..b.start]}${text[k..]}"
+        } else {
+            let (has_left, has_right) = (is_blank(left.byte(left.len() - 1)), is_blank(right.byte(0)))
+            let kept = if has_left && has_right { trim_blanks(left) } else { left.clone() }
+            let gap = if !has_left && !has_right && css_joins(left, text[b.stop..]) { " " } else { "" }
+            text = "${text[..first]}$kept$gap${text[b.stop..]}"
+        }
+    }
+    if was.ends_with("\n") && !text.is_empty() && !text.ends_with("\n") { text.push(if was.contains("\r\n") { "\r\n" } else { "\n" }) }
+    let after = read_css(text, file) catch { BadCss { why } => return .Err(why) }
+    if before.opens != after.opens || before.closes != after.closes { return .Err("CSS brace balance changed after stripping") }
+    if after.source.tokens + blocks.len() != before.source.tokens { return .Err("CSS comment count mismatch after stripping") }
+    .Ok(if whole_text.starts_with(MARK) { "$MARK$text" } else { text })
+}
+
+/// `text` without the spaces and tabs at its end.
+priv fn trim_blanks(text: str) -> str { let n = text.len(); while n > 0 && is_blank(text.byte(n - 1)) { n -= 1 }; text[..n].clone() }
+
+/// `text` without the line break at its end.
+priv fn without_break(text: str) -> str { if text.ends_with("\r\n") { text[..text.len() - 2].clone() } else if text.ends_with("\n") { text[..text.len() - 1].clone() } else { text.clone() } }
+
+/// Last first, so that taking one out moves none of the others.
+priv fn from_the_end(blocks: Vec<Block>) -> Vec<Block> {
+    let out = blocks.clone()
+    out.sort_by { (a: Block, b: Block) -> std.Ordering => b.start.cmp(a.start) }
+    out
+}
+
+test "strings, escapes and addresses hold no comments" {
+    let css = read_css("a { background: url(x/*no*/y); }\nb::after { content: \"/*no*/\"; } /* yes */\n\\/* is one of its own */\n", "a.css")?
+    assert css.source.blocks.len() == 1 && css.source.blocks[0].text == "/* yes */" && css.source.blocks[0].line == 2 && css.source.blocks[0].trailing
+    assert css.source.loc == 3 && css.opens == 2 && css.closes == 2
+    let two = read_css("/* a\n b */\nx{}\n", "a.css")?
+    assert two.source.blocks[0].end == 2 && two.source.shed() == 2
+}
+
+test "a stylesheet that does not close is not touched" {
+    for (text, why) in [("a{}\n/* open", "Unclosed CSS comment starting at line 2"), ("a{b:url(x", "Unclosed CSS url() starting at line 1"), ("\na{b:\"x", "Unclosed CSS string literal starting at line 2")] {
+        let said = ""
+        let _ = read_css(text, "a.css") catch { BadCss { why: w } => { said = w; Css { source: Source { file: "", lang: "", loc: 0, tokens: 0, directives: 0, blocks: [] }, opens: 0, closes: 0 } } }
+        assert said == why
+    }
+}
+
+test "what is left of a stylesheet says the same" {
+    let cases: Vec<(str, str)> = [
+        (".foo/*c*/.bar { background: url(https://a/b/*keep*/c.png); }\n", ".foo.bar { background: url(https://a/b/*keep*/c.png); }\n")
+        ("a{margin:1px/*x*/2px}\n", "a{margin:1px 2px}\n"), ("a{margin:1px /*x*/ 2px}\n", "a{margin:1px 2px}\n")
+        ("a{}\r\n/* x */\r\nb{}\r\n", "a{}\r\nb{}\r\n"), ("a{} /* x */\nb{}\n", "a{}\nb{}\n"), ("a{}\n/* x */", "a{}"), ("/* x */ a{}\n", "a{}\n")
+    ]
+    for (from, to) in cases {
+        let blocks = read_css(from, "a.css")?.source.blocks
+        assert strip_css(from, blocks, "a.css") == Result<str, str>.Ok(to.clone())
+    }
+}

@@ -3,10 +3,11 @@ namespace mc
 
 const USAGE: str = """
     usage: mc <command> [args]
-           mc blood <build|check|lint|test|verify|studio|setup|list> [args]   (mc blood --help)
+           mc blood <build|check|lint|test|verify|studio|pkg|setup|list> [args]   (mc blood --help)
 
     Runs one command of this repository. `mc help` lists them all. A film's command
-    runs in the film you are in, every other one at the root of the repository.
+    runs in the film you are in, every other one at the root of the repository, or
+    where you are when that is outside it.
 
     """
 
@@ -34,9 +35,10 @@ priv fn need_current(root: str, program: str) needs { std.sys.Fs } fails { Stop 
 }
 
 priv fn dispatch(root: str, here: str, name: str, rest: Vec<str>) -> u8
-    needs { proc.Kernel, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Stop }
+    needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Stop }
 {
-    let dir = if route(name) is .Some(row) && row.stays { here.clone() } else { place(root, here, name)? }
+    let known = route(name)
+    let dir = if known is .Some(row) && row.stays { here.clone() } else { place(root, here, name, known is .Some(_))? }
     let program = "bun"
     let args: Vec<str> = ["run", name.clone()]
     if route(name) is .Some(row) {
@@ -55,6 +57,9 @@ priv fn dispatch(root: str, here: str, name: str, rest: Vec<str>) -> u8
     for word in rest { args.push(word.clone()) }
     let cmd = proc.inherit(program, args)
     cmd.cwd = dir
+    if route(name) is .Some(row) && row.studio && !is_current(root, STUDIO_STAMP) {
+        cmd.env = try { .Some(proc.env_with(std.sys.EnvPatch.new().set("MC_STUDIO_STALE", "1")?)?) } catch { std.Malformed { .. } => fail stop("this environment holds a value that is not UTF-8") }
+    }
     try { proc.run(cmd)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot run $program: $kind") }
 }
 

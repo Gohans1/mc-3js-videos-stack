@@ -1,0 +1,188 @@
+/// `clips measure`: plays clips on a film's page, some at a time, and keeps what the page prints.
+namespace clips
+
+pub const LIBRARIES: [str; 3] = ["mixamo", "ual1", "ual2"]
+
+const MEASURE_HELP: str = """
+    bun run clips measure catalog|sweep|sheets [mixamo ual1 ual2] [options]    run it in a film: the clips play on that film's page
+
+      catalog      tags of every clip into vault/motion/catalog/<lib>.jsonl
+      sweep        faults of the retarget into sweep_<lib>.jsonl (mixamo when no library is named)
+      sheets       a contact sheet of each catalogued clip into catalog/sheets
+      --limit N    at most this many clips in all
+      --timeout S  seconds for each run of the page, 40 clips or 20 of a sweep (600)
+
+    It writes only the vault, never the film's timeline. What is done is kept through a failure or Ctrl-C: the same command goes
+    on with the clips that are missing or failed. To measure afresh after a change to the retarget or the tags, move the old
+    <lib>.jsonl away first. Logs: vault/motion/catalog/logs.
+    """
+
+/// What one kind of run needs: its page, how many clips it takes at once, and what it leaves.
+priv struct Kind { name: str, entry: str, size: u64, sheets: bool = false, sweep: bool = false }
+
+priv fn kind_named(name: str) -> Option<Kind> {
+    match name {
+        "catalog" => .Some(Kind { name: name.clone(), entry: "catalog.ts", size: 40 }),
+        "sweep" => .Some(Kind { name: name.clone(), entry: "mocap.ts", size: 20, sweep: true }),
+        "sheets" => .Some(Kind { name: name.clone(), entry: "catalog_sheet.ts", size: 40, sheets: true }),
+        _ => .None,
+    }
+}
+
+priv fn knows(lib: str) -> bool { LIBRARIES.any { own => own == lib } }
+
+/// The document of a glTF, a GLB or a plain JSON file.
+priv fn document(path: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    let own = glb.doc_of(path) catch { std.sys.IoError { kind, .. } => fail mocap.stop("$path: ${kind.message()}") }
+    if own is .Some(doc) { return doc }
+    std.json.Value.parse(files.read(path) ?? "") catch { bad => fail mocap.stop("$path is not valid JSON: ${bad.format()}") }
+}
+
+/// The clips a library holds, each once.
+priv fn clip_names(motion: str, lib: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    let path = js.path.join(motion, match lib { "ual1" => "ual1/AnimationLibrary_Godot_Standard.gltf", "ual2" => "ual2/UAL2_Standard.glb", _ => "mixamo/_tools/clips.json" })
+    let doc = document(path)?
+    let found = if lib == "mixamo" { js.json.list(doc) } else { [js.json.get(clip, "name") for clip in js.json.list(js.json.get(doc, "animations"))] }
+    let out: Vec<str> = []
+    for one in found {
+        let name = if one is .Str(text) { text.clone() } else { "" }
+        // The page takes the names as one comma list.
+        if name.is_empty() || name.contains(",") || name.contains("/") || name.contains("\\") { fail mocap.stop("$path: a clip's name must be plain words without a comma or a slash; got ${js.json.shown(one)}") }
+        if !out.contains(name) { out.push(name) }
+    }
+    out
+}
+
+/// The clips of `rows` that worked, without their library.
+priv fn done_in(rows: Map<str, std.json.Value>) -> Vec<str> {
+    [js.path.name(key) for (key, row) in rows.entries() if !mocap.failed(row)]
+}
+
+/// Some clips of one library, and where their results go.
+priv struct Batch { kind: Kind, lib: str, names: Vec<str>, film: str, catalog: str, out: str, seconds: f64, program: Vec<str> }
+
+/// Where the page leaves the sheet of a clip, and where it is kept.
+priv fn Batch.still(b: Batch, name: str) -> str { js.path.join(b.film, "renders/sheet_${b.lib}__$name.jpg") }
+priv fn Batch.kept(b: Batch, name: str) -> str { js.path.join(b.catalog, "sheets/${b.lib}__$name.jpg") }
+
+/// Which clips came out of a run, and which the page itself gave up.
+priv struct Results { got: Vec<str> = [], failed: Vec<str> = [] }
+
+priv fn Batch.take_sheets(b: Batch, lines: Vec<str>) -> Results needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let r = Results {}
+    for name in b.names {
+        let mark = "SHEET FAIL ${b.lib}/$name:"
+        if lines.any({ line => line.starts_with(mark) }) { r.failed.push(name.clone()); continue }
+        if !(std.sys.Fs.exists(b.still(name)) ?? false) { continue }
+        files.copy(b.still(name), b.kept(name))?
+        files.remove_quiet(b.still(name))
+        r.got.push(name.clone())
+    }
+    r
+}
+
+priv fn Batch.take_rows(b: Batch, lines: Vec<str>, log: str) -> Results needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    let r = Results {}
+    let text = ""
+    let odd: Option<str> = .None
+    for line in lines {
+        if !line.starts_with("ROW ") { continue }
+        let own = line[4..]
+        // A page that is stopped may leave half a line.
+        let row = std.json.Value.parse(own) catch { std.json.Bad { .. } => { continue } }
+        let id = js.json.text(row, if b.kind.sweep { "clip" } else { "ref" })
+        let name = id.strip_prefix("${b.lib}/") ?? id
+        if !b.names.contains(name) { odd = .Some(id); break }
+        text.push("${own.trim_end()}\n")
+        if mocap.failed(row) { r.failed.push(name.clone()) } else { r.got.push(name.clone()) }
+    }
+    append(b.out, text)?
+    if odd is .Some(id) { fail mocap.stop("unexpected ROW in $log: $id") }
+    r
+}
+
+pub fn append(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .Append)?
+    let done = try std.sys.Fs.write_all(fd, text)
+    std.sys.Fs.close_quiet(move fd)
+    done?
+}
+
+/// One run of the page. What it finished is kept even when it fails.
+priv fn run_batch(b: Batch) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals } fails { args.Halt, std.sys.IoError } {
+    let logs = js.path.join(b.catalog, "logs")
+    std.sys.Fs.make_dir_all(logs)?
+    let log = js.path.join(logs, "${b.kind.name}_${b.lib}_${std.sys.Clock.wall().ns}.log")
+    if b.kind.sheets { for name in b.names { files.remove_quiet(b.still(name)) } }
+    let cmd = std.sys.command(b.program[0])
+    cmd.args = b.program[1..].to_vec()
+    cmd.args.append_move(["--entry", b.kind.entry.clone(), "--lab", "lib=${b.lib}", "--lab", "clips=${std.text.join(b.names, ",")}"])
+    cmd.cwd = b.film.clone()
+    cmd.stdout = .File { path: log.clone() }
+    cmd.stderr = .MergeStdout
+    let ran = proc.watch(cmd, b.seconds)?
+    let lines: Vec<str> = [line.clone() for line in std.text.from_utf8_lossy(std.sys.Fs.read(log)?).lines()]
+    let r = if b.kind.sheets { b.take_sheets(lines)? } else { b.take_rows(lines, log)? }
+    let missing = [name.clone() for name in b.names if !r.got.contains(name) && !r.failed.contains(name)].len()
+    if ran.code == Option.Some(0) && missing == 0 && r.failed.is_empty() { return }
+    let how = match ran.stopped ?? "" { "timed_out" => "timed out after ${js.number(b.seconds)} s", "interrupted" => "interrupted", _ => "render exit ${ran.code ?? 1}" }
+    fail args.Halt { code: 1, err: "${b.kind.name}/${b.lib}: $how; $missing missing, ${r.failed.len()} failed. What was finished is kept. Read $log; fix the cause and run the same command again\n" }
+}
+
+/// The libraries named after the kind; all of them when none is, for a sweep Mixamo.
+priv fn chosen(words: Vec<str>, sweep: bool) -> Vec<str> fails { args.Halt } {
+    let libs: Vec<str> = []
+    for i in 1..words.len() {
+        if !knows(words[i]) { fail mocap.stop("libraries are mixamo, ual1 and ual2; got ${words[i]}") }
+        if !libs.contains(words[i]) { libs.push(words[i].clone()) }
+    }
+    if !libs.is_empty() { libs } else if sweep { ["mixamo"] } else { [lib.clone() for lib in LIBRARIES] }
+}
+
+priv fn measure(argv: Vec<str>) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let (g, d) = begin(MEASURE_HELP, ["--limit N", "--timeout S"], .None, argv)?
+    let .Some(kind) = kind_named(g.words.get_cloned(0) ?? "") else { fail mocap.stop("say what to measure: catalog, sweep or sheets (--help for everything)") }
+    let libs = chosen(g.words, kind.sweep)?
+    let left = if g.value("--limit") is .Some(said) { args.number("--limit", said, args.Range { min: 1.0, whole: true })?.to_u64() } else { std.u64.MAX }
+    let seconds = args.number("--timeout", g.value("--timeout") ?? "600", args.Range { min: 0.001, max: 1e6 })?
+    if !(std.sys.Fs.exists(js.path.join(d.p.film, "src/scene.ts")) ?? false) { fail mocap.stop("run it in a film (cd films/<name>, or --film <name>): the clips play on that film's page") }
+    let jobs: Vec<Batch> = []
+    for lib in libs {
+        let out = js.path.join(d.catalog(), if kind.sweep { "sweep_$lib.jsonl" } else { "$lib.jsonl" })
+        let done = done_in(mocap.read_rows(out)?)
+        let b = Batch {
+            kind: Kind { entry: js.path.resolve(d.p.root, "packages/clip-catalog/${kind.entry}"), ..kind.clone() }, lib: lib.clone(), names: [], film: d.p.film.clone()
+            catalog: d.catalog(), out, seconds, program: ["bun", "run", "render", "stills"]
+        }
+        let names: Vec<str> = []
+        if kind.sheets {
+            if done.is_empty() { fail mocap.stop("no measured clips in ${b.out}: run bun run clips measure catalog $lib first") }
+            names = [name.clone() for name in done if !(std.sys.Fs.exists(b.kept(name)) ?? false)]
+        } else { names = [name.clone() for name in clip_names(js.path.join(d.p.local, "motion"), lib)? if !done.contains(name)] }
+        names.truncate(std.num.min(names.len(), left))
+        left -= names.len()
+        b.names = names
+        jobs.push(b)
+    }
+    for b in jobs {
+        say("${b.lib}: ${b.names.len()} pending; at most ${js.number(seconds)} s for each ${kind.size}; logs: ${js.path.join(b.catalog, "logs")}")
+        let from: u64 = 0
+        while from < b.names.len() {
+            let to = std.num.min(from + kind.size, b.names.len())
+            let part = b.clone()
+            part.names = [b.names[i].clone() for i in from..to]
+            run_batch(part)?
+            say("${b.lib}: $to/${b.names.len()} saved")
+            from = to
+        }
+    }
+    for line in next_steps(kind, libs) { say("next: $line") }
+    0
+}
+
+priv fn next_steps(kind: Kind, libs: Vec<str>) -> Vec<str> {
+    if kind.sweep { return ["bun run clips report $lib" for lib in libs] }
+    if kind.sheets { ["bun run clips review"] } else { ["bun run clips check"] }
+}

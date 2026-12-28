@@ -1,0 +1,81 @@
+/// What a rendered video is to the film it lies in: which piece, without the strip under a draft, with how many
+/// shutter samples.
+namespace reference
+
+/// Shutter samples from which a render has the final's motion blur.
+const REVIEW_SAMPLES: u64 = 8
+
+pub struct Made {
+    piece: Option<studio.Piece> = .None
+    /// The part that is the film's picture, when a draft's strip stands under it.
+    picture: Option<pictures.Size> = .None
+    samples: Option<u64> = .None
+}
+
+/// Where the film's clock stands at the first picture of a chunk or span; `None` for any other video.
+pub fn Made.window(m: Made) -> Option<f64> {
+    let p = m.piece.clone() ?? return .None
+    if p.kind is .Whole { .None } else { .Some(p.start) }
+}
+
+/// The filter that cuts the strip off.
+pub fn Made.crop(m: Made) -> Option<str> { if m.picture is .Some(p) { .Some("crop=${p.width}:${p.height}:0:0") } else { .None } }
+
+/// The film's picture in a frame of this size; `None` when it fills the frame.
+priv fn film_picture(project: str, width: u64, height: u64) -> Option<pictures.Size> needs { std.sys.Fs } {
+    let doc = std.json.Value.parse(files.read(js.path.join(project, "package.json")) ?? "") ?? std.json.Value.Null
+    let is_upright = js.json.str(js.json.get(doc, "live-studio"), "ratio") == Option.Some("9:16")
+    let tall = if is_upright { width * 16 / 9 } else { width * 9 / 16 }
+    let own = tall / 2 * 2
+    if own < height { .Some(pictures.Size { width, height: own }) } else { .None }
+}
+
+priv fn samples_in(record: Option<std.json.Value>) -> Option<u64> { js.json.whole(record.clone() ?? std.json.Value.Null, "samples") }
+
+/// Looks for the film from the folder of the command, then from the video's own folder up.
+priv fn made(file: str, m: Media, here: str) -> Made needs { std.sys.Fs } {
+    let folders: Vec<str> = [here.clone()]
+    let folder = js.path.parent(file)
+    for _ in 0..4 {
+        folders.push(folder.clone())
+        let up = js.path.parent(folder)
+        if up == folder { break }
+        folder = up
+    }
+    let out = Made {}
+    for project in folders {
+        if studio.piece(project, file) is .Some(p) {
+            out.piece = .Some(p)
+            out.picture = film_picture(project, m.width, m.height)
+            break
+        }
+    }
+    let own = studio.record(file)
+    out.samples = samples_in(own)
+    let is_mixed = if out.piece is .Some(p) { p.mixed } else { false }
+    if out.samples is .None && is_mixed {
+        // The mixed file's record may name the silent render its picture came from.
+        let silent = js.path.join(js.path.parent(file), if js.path.name(file) == "final.mp4" { "final_video.mp4" } else { "draft_video.mp4" })
+        let record = studio.record(silent)
+        let input = js.json.get(own.clone() ?? std.json.Value.Null, "pictureInput")
+        let theirs = record.clone() ?? std.json.Value.Null
+        let is_same = !(input is .Object) || (js.json.number(input, "size") == js.json.number(theirs, "size") && js.json.number(input, "mtimeMs") == js.json.number(theirs, "mtimeMs"))
+        if is_same { out.samples = samples_in(record) }
+    }
+    out
+}
+
+/// The command that renders this piece again with motion blur.
+pub fn Made.again(m: Made) -> str {
+    let kind = if m.piece is .Some(p) { p.kind.clone() } else { studio.Kind.Whole }
+    match kind {
+        .Span { from, to } => "bun run render clip --span $from,$to --samples $REVIEW_SAMPLES",
+        .Chunk(number) => "bun run render clip --chunks $number --samples $REVIEW_SAMPLES",
+        .Whole => "bun run render clip --samples $REVIEW_SAMPLES, then bun run mix renders/draft_video.mp4",
+    }
+}
+
+pub fn Made.warning(m: Made, file: str) -> Option<str> {
+    if m.samples != Option.Some(1) { return .None }
+    .Some("warning: ${js.path.name(file)} was rendered with --samples 1 (no shutter motion blur); for motion-blur/whip review render with --samples 8")
+}

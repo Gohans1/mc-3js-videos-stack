@@ -17,10 +17,7 @@ blood-issues/new-gitignore-outputs.md	docs	done
 blood-issues/package.blood	blood	done	
 blood-issues/run-file-without-main.md	docs	done	
 blood-issues/string-escape-hint.md	docs	done	
-blood-issues/test-hides-error-value.md	docs	done	
 blood-issues/test-needs-message.md	docs	done	
-blood-issues/wav-missing-pad-byte.md	docs	done	
-blood-issues/wav-streamed-size.md	docs	done	
 blood-issues/windows-batch-program-message.md	docs	done	
 blood-issues/windows-child-output-code-page.md	docs	done	
 blood-issues/windows-winget-hint.md	docs	done	

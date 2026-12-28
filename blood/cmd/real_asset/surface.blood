@@ -1,0 +1,125 @@
+/// The maps of a surface, told by the names of their files.
+namespace real_asset
+
+/// Wide and high, in metres.
+pub struct Tile { wide: f64, high: f64 }
+
+/// `surface.json`, which `loadSurface` reads.
+pub struct Surface { data: std.json.Value, decal: bool, colours: u64 }
+
+/// The member of `surface.json` and the endings that mean it.
+const ROLES: [(str, str); 7] = [
+    ("normalMap", "nor_gl|NormalGL|N"), ("aoMap", "arm|AmbientOcclusion|ORM|ao"), ("roughnessMap", "arm|Roughness|ORM|rough"), ("metalnessMap", "arm|Metalness|ORM")
+    ("alphaMap", "Opacity"), ("displacementMap", "disp|Displacement|D"), ("emissiveMap", "Emission|emit")
+]
+
+/// Files of `names` that end as one of `endings`, with or without a size: `_arm_2k.jpg`.
+priv fn with_role(names: Vec<str>, endings: str) -> Vec<str> fails { args.Halt } {
+    let m = pattern("_(?:$endings)(?:_\\d+[kK])?\\.[^.]+$$") catch { bad => fail broken("bad pattern: ${bad.why}") }
+    [name.clone() for name in names if m.is_match_bytes_at(name, 0)]
+}
+
+/// The numbers in a name, so that `col_10` goes after `col_2`.
+priv fn numbers_in(text: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let i: u64 = 0
+    while i < text.len() {
+        if !std.text.is_ascii_digit(text.byte(i)) { i += 1; continue }
+        let n: u64 = 0
+        while i < text.len() && std.text.is_ascii_digit(text.byte(i)) { n = n % 100000000 * 10 + (text.byte(i) - '0').to_u64(); i += 1 }
+        out.push(n)
+    }
+    out
+}
+
+/// `a.localeCompare(b, "en", { numeric: true })`, for names of one set.
+priv fn by_number(a: str, b: str) -> std.Ordering {
+    let (left, right) = (numbers_in(a), numbers_in(b))
+    for i in 0..std.num.min(left.len(), right.len()) { if left[i] != right[i] { return left[i].cmp(right[i]) } }
+    js.text.compare(a, b)
+}
+
+priv fn surface_of(names: Vec<str>, tile: Option<Tile>, decal: bool) -> Surface fails { args.Halt } {
+    let colours = with_role(names, "diff|coll?_?\\d+|Color|B|B-O")?
+    colours.sort_by { (a: str, b: str) -> std.Ordering => by_number(a, b) }
+    if colours.is_empty() {
+        let gloss = with_role(names, "MR|R|Roughness|rough|Gloss|G")?.len() == names.len()
+        let why = if gloss { ": roughness or gloss only (an imperfection map), loadSurface needs a colour map, so pick another surface (real-asset search <words> --type texture)" } else { "" }
+        fail broken("no colour map among ${std.text.join(names, ", ")}$why")
+    }
+    let o = std.json.object()
+    if tile is .Some(t) { o.push("tile", js.json.array([js.json.of(t.wide), js.json.of(t.high)])) }
+    o.push("map", .Str(colours[0].clone()))
+    if colours.len() > 1 { o.push("colors", texts(colours)) }
+    let has_alpha = false
+    for (role, endings) in ROLES {
+        let found = with_role(names, endings)?
+        if found.is_empty() { continue }
+        if role == "alphaMap" { has_alpha = true }
+        o.push(role, .Str(found[0].clone()))
+    }
+    let is_decal = (decal && has_alpha) || !with_role([colours[0].clone()], "B-O")?.is_empty()
+    if is_decal { o.push("decal", .Bool(true)) }
+    Surface { data: o.finish(), decal: is_decal, colours: colours.len() }
+}
+
+/// Writes `surface.json` into `folder`. A stage without a colour map is thrown away.
+priv fn write_surface(folder: str, names: Vec<str>, tile: Option<Tile>, decal: bool) -> Surface
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let made = surface_of(names, tile, decal) catch { h => {
+        if folder.ends_with(".part") { std.sys.Fs.remove_tree(folder) ?? () }
+        fail h
+    } }
+    files.write(js.path.join(folder, "surface.json"), json(made.data)) catch { e => fail unread(e) }
+    made
+}
+
+/// `2.00 x 1.50 m ..` as numbers.
+priv fn tile_in(size: str) -> Option<Tile> {
+    let parts = size.split(" x ")
+    if parts.len() < 2 { return .None }
+    let wide = std.num.parse_f64(parts[0].trim()) catch { _ => return .None }
+    let rest = parts[1].split(" ")
+    if rest.len() < 2 || rest[1] != "m" { return .None }
+    let high = std.num.parse_f64(rest[0]) catch { _ => return .None }
+    .Some(Tile { wide, high })
+}
+
+/// The tile a Megascans scan says it covers.
+priv fn megascan_tile(meta: std.json.Value) -> Option<Tile> {
+    for one in js.json.list(js.json.get(meta, "maps")) {
+        let size = js.json.str(one, "physicalSize") ?? ""
+        if size.is_empty() { continue }
+        let sides = size.split("x")
+        if sides.len() != 2 { return .None }
+        let wide = std.num.parse_f64(sides[0].trim()) ?? 0.0
+        let high = std.num.parse_f64(sides[1].trim()) ?? 0.0
+        return if wide > 0.0 && high > 0.0 { .Some(Tile { wide, high }) } else { .None }
+    }
+    .None
+}
+
+pub fn Tile.text(t: Tile, between: str) -> str { "${js.number(t.wide)}$between${js.number(t.high)}" }
+
+test "the maps of a surface are found by their names" {
+    let s = surface_of(["w_nor_gl_2k.jpg", "w_diff_2k.jpg", "w_arm_2k.jpg", "w_disp_2k.png"], .Some(Tile { wide: 2.0, high: 1.5 }), false)?
+    assert js.stringify(s.data, 0)? == "{\"tile\":[2,1.5],\"map\":\"w_diff_2k.jpg\",\"normalMap\":\"w_nor_gl_2k.jpg\",\"aoMap\":\"w_arm_2k.jpg\",\"roughnessMap\":\"w_arm_2k.jpg\",\"metalnessMap\":\"w_arm_2k.jpg\",\"displacementMap\":\"w_disp_2k.png\"}"
+    let many = surface_of(["w_col_10_1k.jpg", "w_col_2_1k.jpg", "w_col_1_1k.jpg"], .None, false)?
+    assert js.json.strs(js.json.get(many.data, "colors")) == ["w_col_1_1k.jpg", "w_col_2_1k.jpg", "w_col_10_1k.jpg"]
+}
+
+test "a cut-out makes a decal, and gloss alone makes nothing" {
+    assert surface_of(["Leak_Color.jpg", "Leak_Opacity.jpg"], .None, true)?.decal
+    assert !surface_of(["Road_Color.jpg"], .None, true)?.decal && !surface_of(["Fern_Color.jpg", "Fern_Opacity.jpg"], .None, false)?.decal
+    assert surface_of(["x_2K_B-O.png", "x_2K_N.jpg"], .None, false)?.decal
+    let why = match try surface_of(["a_2K_Gloss.jpg"], .None, false) { .Ok(_) => "", .Err(h) => h.err }
+    assert why == "no colour map among a_2K_Gloss.jpg: roughness or gloss only (an imperfection map), loadSurface needs a colour map, so pick another surface (real-asset search <words> --type texture)\n"
+}
+
+test "the size of a tile" {
+    let t = tile_in("2.00 x 1.50 m (width x height)") ?? Tile { wide: 0.0, high: 0.0 }
+    assert t.text(" x ") == "2 x 1.5"
+    assert tile_in("0.50 x 0.40 x 0.30 m").is_none() && tile_in("").is_none()
+    assert (megascan_tile(doc("{\"maps\":[{\"physicalSize\":null},{\"physicalSize\":\"2x1\"}]}")) ?? t).text("|") == "2|1"
+    assert megascan_tile(doc("{\"maps\":[{\"physicalSize\":\"x\"}]}")).is_none()
+}

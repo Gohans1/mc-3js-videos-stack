@@ -1,0 +1,99 @@
+/// `sun`: what to type into the key light so that it stands where the photo's sun does.
+namespace real_asset
+
+const KEY_ID: str = "<key id from bun run film lights.list>"
+
+/// `polyhaven:Barrel_01` and the like; Unity's flipbooks are not kept in the catalogue.
+priv fn is_shelf_id(word: str) -> bool {
+    for source in ["polyhaven:", "ambientcg:", "sketchfab:", "fab:", "mixamo:"] { if word.starts_with(source) { return true } }
+    false
+}
+
+/// The id of the film's first key light.
+priv fn film_key(film: str) -> str needs { std.sys.Fs } {
+    let path = js.path.join(film, "src/timeline/lights.json")
+    if !is_there(path) { return KEY_ID.clone() }
+    let lights = read_json(path) catch { _ => return KEY_ID.clone() }
+    let keys = js.json.list(js.json.get(lights, "keys"))
+    let id = if keys.is_empty() { "" } else { (js.json.str(keys[0], "id") ?? "").trim().clone() }
+    if id.is_empty() { KEY_ID.clone() } else { id }
+}
+
+/// `+x.toFixed(places)` as text.
+priv fn short(x: f64, places: u64) -> str { js.number(js.parse_number(js.fixed(x, places))) }
+
+priv fn sun_lines(s: Sun, key: str) -> str {
+    let azimuth = js.fixed(s.azimuth, 0)
+    let elevation = js.fixed(s.elevation, 0)
+    let share = js.fixed(s.share * 100.0, 0)
+    let edit = "bun run film lights.edit id=$key"
+    if !s.hard {
+        return """
+            no hard sun (the brightest patch is $share% of the light, at azimuth $azimuth, elevation $elevation): soft light, keep loadSky's default sun: "sky", the key light dim or off, and let the sky light the set
+            key off, in the film: $edit key.enabled=false
+            """.trim_end().clone()
+    }
+    """
+        sun: lights.json key azimuth $azimuth, elevation $elevation, intensity ${js.fixed(s.intensity, 2)}, color ${s.color} ($share% of the light; add the sky's rotationDeg to the azimuth if you turn it). loadSky(..., { sun: "key" }) leaves it out of the sky light so the key alone carries it and its shadows; a ShadowMaterial catcher on the HDRI ground takes opacity sky.sun.groundShadow (${js.fixed(s.ground_shadow, 2)})
+        set it, in the film: $edit key.enabled=true key.azimuth=${short(s.azimuth, 0)} key.elevation=${short(s.elevation, 0)} key.intensity=${short(s.intensity, 2)} key.color=${s.color}
+        """.trim_end().clone()
+}
+
+/// Advice for a sky whose photo has no ground.
+priv fn pure_sky(id: str, categories: Vec<str>) -> Option<str> {
+    if !categories.contains("pure skies") && !id.ends_with("_puresky") { return .None }
+    let whole = if id.ends_with("_puresky") { id[..id.len() - "_puresky".len()].clone() } else { id.clone() }
+    .Some("$id is a pure sky with no ground in the photo: loadSky backdrop \"sphere\" under your own ground, or get polyhaven:$whole for the same sky with its ground for \"grounded\"")
+}
+
+/// `sky_2k.hdr` without its size: `sky`.
+priv fn sky_name(path: str) -> str {
+    let name = js.path.name(path)
+    if !name.ends_with("k.hdr") { return name }
+    let i = name.len() - "k.hdr".len()
+    let digits = i
+    while i > 0 && std.text.is_ascii_digit(name.byte(i - 1)) { i -= 1 }
+    if i == digits || i == 0 || name.byte(i - 1) != '_' { name } else { name[..i - 1].clone() }
+}
+
+/// The sun in the photo at `path`.
+priv fn sun_in(path: str) -> Sun needs { std.sys.Fs } fails { args.Halt } {
+    let raw = std.sys.Fs.read(path) catch { e => fail unread(e) }
+    sun_of(read_hdr(raw) catch { BadHdr { why } => fail broken(why) })
+}
+
+priv fn sun_command(a: Asked, d: Desk) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let target = a.rest.get_cloned(0) ?? ""
+    if target.is_empty() || a.rest.len() > 1 { fail wrong("sun takes one .hdr file or shelf id: bun run real-asset sun assets/public/hdri/<file>.hdr") }
+    let path = ""
+    let pure: Option<str> = .None
+    if is_shelf_id(target) {
+        let entry = js.json.get(read_book(js.path.join(d.shelf, "catalog.json"))?, target)
+        if js.json.str(entry, "type") != Option.Some("hdri") { fail wrong("$target is not an HDRI on the shelf: bun run real-asset shelf --type hdri lists them") }
+        path = js.path.join(d.shelf, js.json.strs(js.json.get(entry, "files")).get_cloned(0) ?? "")
+        pure = pure_sky(target.split(":")[1].clone(), js.json.strs(js.json.get(entry, "categories")))
+    } else {
+        path = asset_file(a, d, target)
+        pure = pure_sky(sky_name(path), [])
+    }
+    if !is_there(path) { fail wrong("no $path") }
+    let s = sun_in(path)?
+    if a.json { s.pure_sky = pure; return json(s) }
+    let lines = sun_lines(s, film_key(js.path.resolve(d.here, a.value("--film") ?? ".")))
+    if pure is .Some(advice) { "$lines\n$advice\n" } else { "$lines\n" }
+}
+
+test "a sun is told as the light to set" {
+    let s = Sun { azimuth: -0.3, elevation: 41.6, share: 0.424, hard: true, intensity: 3.1, color: "#ffeecc", ground_shadow: 0.5 }
+    let said = sun_lines(s, "k1")
+    assert said.starts_with("sun: lights.json key azimuth -0, elevation 42, intensity 3.10, color #ffeecc (42% of the light; ")
+    assert said.ends_with("(0.50)\nset it, in the film: bun run film lights.edit id=k1 key.enabled=true key.azimuth=0 key.elevation=42 key.intensity=3.1 key.color=#ffeecc")
+    s.hard = false
+    assert sun_lines(s, "k1").ends_with("\nkey off, in the film: bun run film lights.edit id=k1 key.enabled=false")
+}
+
+test "a sky without ground is named with the one that has it" {
+    assert (pure_sky("noon_puresky", []) ?? "").contains("get polyhaven:noon for")
+    assert pure_sky("noon", ["pure skies"]).is_some() && pure_sky("noon", ["skies"]).is_none()
+    assert [sky_name(name) for name in ["C:\\a\\noon_puresky_4k.hdr", "noon4k.hdr", "noon.hdr", "_k.hdr"]] == ["noon_puresky", "noon4k.hdr", "noon.hdr", "_k.hdr"]
+}

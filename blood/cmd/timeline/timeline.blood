@@ -1,0 +1,126 @@
+/// The compact layout of `src/timeline/*.json`, without touching what a person edited in Studio.
+namespace timeline
+
+const HELP: str = """
+    Formats src/timeline/*.json (or named stems/paths) with the studio's compact layout.
+      bun run timeline:fmt [stem|path ...]
+    With no arguments, formats unprotected src/timeline/*.json files and skips Studio-protected files.
+    Bare stems resolve to src/timeline/<stem>.json. Paths must stay inside the film folder and end in .json.
+    Formatting is optional; it imposes no schema or creative limits. All JSON is parsed before any file is changed.
+    next: bun run check
+    """
+
+priv struct Fault { why: str }
+
+/// A file to format: where it is, its path in the film as the disk spells it, and its name in messages.
+priv struct Target { path: str, rel: str, label: str, is_guarded: bool }
+
+/// Whether Studio keeps a person's edits of `rel`. A record nobody can read counts as yes.
+priv fn is_guarded(film: str, rel: str) -> bool needs { std.sys.Fs } {
+    for name in [rel.clone(), std.text.lower(rel)] {
+        let record = js.path.resolve(film, ".studio/collaboration/${files.sha256(std.bytes.of_str(name))}.json")
+        if !files.exists(record) { continue }
+        let state = try { std.json.Value.parse(files.read(record)?)? } catch { _ => return true }
+        if !js.json.list(js.json.get(state, "guards")).is_empty() { return true }
+    }
+    false
+}
+
+priv fn in_film(film: str, given: str, what: str) -> str needs { std.sys.Fs } fails { Fault } {
+    try { files.inside(film, given)? } catch {
+        files.Outside { is_link } => fail Fault { why: if is_link { "$what cannot traverse symlink or junction: \"$given\"" } else { "$what escapes film directory: \"$given\"" } }
+    }
+}
+
+/// The path with the case the disk spells each part in; what is not there keeps its case.
+priv fn on_disk(root: str, rel: str) -> str needs { std.sys.Fs } {
+    let at = root.clone()
+    for part in rel.split("/") {
+        let found = part.clone()
+        if (try std.sys.Fs.list(at)) is .Ok(entries) {
+            for e in entries { if std.text.lower(e.name) == std.text.lower(part) { found = e.name.clone(); break } }
+        }
+        at = js.path.resolve(at, found)
+    }
+    at
+}
+
+/// `word` is a bare stem or a path.
+priv fn target_of(film: str, word: str) -> Target needs { std.sys.Fs } fails { Fault } {
+    if word.is_empty() { fail Fault { why: "Invalid timeline argument: \"\"" } }
+    let is_stem = ![ "/", "\\", ":", "." ].any { c => word.contains(c) }
+    let given = if is_stem { "src/timeline/$word.json" } else { word.clone() }
+    let path = in_film(film, given, "Timeline file")?
+    if !path.ends_with(".json") || js.path.name(path) == ".json" { fail Fault { why: "Timeline file must end with .json: \"$word\"" } }
+    if !files.exists(path) { fail Fault { why: "Missing timeline file: \"$given\" (pass a bare stem like \"cast\" or a path like \"src/timeline/cast.json\")" } }
+    if !files.is_file(path) { fail Fault { why: "Timeline path is not a file: \"$given\"" } }
+    let root = files.real_of(film)
+    let rel = js.path.posix(js.path.relative(root, files.real_of(path)))
+    let actual = on_disk(root, rel)
+    let rel = js.path.posix(js.path.relative(root, actual))
+    let top = std.text.lower(rel.split("/")[0])
+    if top == ".studio" || top == "node_modules" { fail Fault { why: "Refusing to format internal file: \"$rel\"" } }
+    let name = js.path.name(rel)
+    Target { path: actual, label: if rel == "src/timeline/$name" { name } else { rel.clone() }, is_guarded: is_guarded(film, rel), rel }
+}
+
+/// Every file of the timeline folder.
+priv fn all_targets(film: str) -> Vec<Target> needs { std.sys.Fs } fails { Fault, std.sys.IoError } {
+    let names: Vec<str> = [e.name.clone() for e in std.sys.Fs.list(in_film(film, "src/timeline", "Timeline directory")?)? if e.name.ends_with(".json") && e.name != ".json"]
+    names.sort_by { (a: str, b: str) -> std.Ordering => js.text.compare(a, b) }
+    let out: Vec<Target> = []
+    for name in names {
+        let rel = "src/timeline/$name"
+        let path = in_film(film, rel, "Timeline file")?
+        if files.is_file(path) { out.push(Target { path, is_guarded: is_guarded(film, rel), rel, label: name.clone() }) }
+    }
+    out
+}
+
+/// The document at `t` in the compact layout.
+priv fn formatted(t: Target) -> str needs { std.sys.Fs } fails { Fault, std.sys.IoError } {
+    let raw = try { files.read(t.path)? } catch { std.Malformed { .. } => fail Fault { why: "${t.rel} is not UTF-8" }, _ => ? }
+    let body = if raw.starts_with("\u{feff}") { raw["\u{feff}".len()..].clone() } else { raw }
+    try { "${js.compact(std.json.Value.parse(body)?)?}\n" } catch { bad => fail Fault { why: "${t.rel} is not valid JSON (${bad.format()})" } }
+}
+
+/// Formats what `words` name in the film `film`, or every file nobody guards.
+pub fn format(film: str, words: Vec<str>)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, std.sys.IoError }
+{
+    let targets: Vec<Target> = []
+    for word in words {
+        let t = target_of(film, word)?
+        if !targets.any({ x => x.rel == t.rel }) { targets.push(t) }
+    }
+    if words.is_empty() {
+        for t in all_targets(film)? {
+            if t.is_guarded { std.sys.Stdio.write_out("skipped (Studio-protected): ${t.label} \u{2014} edit via bun run collab or pass its name explicitly\n") ?? () } else { targets.push(t.clone()) }
+        }
+    }
+    let texts: Vec<str> = [formatted(t)? for t in targets]
+    for i in 0..targets.len() {
+        let t = targets[i].clone()
+        if t.is_guarded { std.sys.Stdio.eprintln("warning: ${t.label} has Studio-protected edits; formatting anyway as explicitly requested") }
+        files.write(t.path, texts[i])?
+        std.sys.Stdio.write_out("${t.label} ${std.bytes.of_str(texts[i]).count({ c => c == '\n' })} lines\n") ?? ()
+    }
+    std.sys.Stdio.write_out("next: bun run check\n") ?? ()
+}
+
+priv fn failed(why: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("$why: fix the named JSON file, or cd films/<name> first")
+    2
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        let given = args.read(args.Rules { help: HELP, options: [], words: .None }, std.os.args())?
+        format(js.path.absolute(".")?, given.words)?
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        Fault { why } => failed(why),
+        std.sys.IoError { kind, path } => failed("$path: ${kind.message()}"),
+    }
+}

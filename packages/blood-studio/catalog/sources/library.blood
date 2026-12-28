@@ -1,6 +1,7 @@
 /// Look and FX data that already lives as JSON: the openfilm library and the shader studies.
 namespace catalog
 
+@derive(Copy)
 pub struct OpenFilm {}
 
 impl catalog.Source for catalog.OpenFilm {
@@ -50,6 +51,7 @@ impl catalog.Source for catalog.OpenFilm {
     }
 }
 
+@derive(Copy)
 pub struct Shaders {}
 
 impl catalog.Source for catalog.Shaders {

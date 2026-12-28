@@ -1,0 +1,103 @@
+/// `result.json`: what was asked, how far the run came and what it found.
+namespace scenes
+
+pub struct Report {
+    source: str
+    bytes: u64
+    modified_ns: i64
+    started: str
+    ask: Ask
+    /// The first picture's second; `None` when the file could not be read.
+    picture_from: Option<f64>
+    clock: str
+    threshold: str
+    python: str
+    version: Option<str> = .None
+    command: Vec<str>
+    status: str = "running"
+    stage: Option<str> = .None
+    found: Option<Vec<Scene>> = .None
+    cuts: Vec<f64> = []
+    error: Option<str> = .None
+    finished: Option<str> = .None
+    artifacts: Vec<str> = []
+}
+
+priv fn text(s: str) -> std.json.Value { .Str(s.clone()) }
+/// A number keeps its form: `5.0` stays `5.0`.
+priv fn raw(shown: str) -> std.json.Value { std.json.Value.parse(shown) ?? std.json.Value.Null }
+priv fn float(x: f64) -> std.json.Value { raw(py.number(x)) }
+priv fn maybe(x: Option<f64>) -> std.json.Value { if x is .Some(v) { float(v) } else { .Null } }
+priv fn list(all: Vec<str>) -> std.json.Value { raw("[${std.text.join(all, ",")}]") }
+priv fn texts(all: Vec<str>) -> std.json.Value { list([std.json.encode(one) for one in all]) }
+
+priv fn image_json(i: Image) -> str {
+    let out = std.json.object()
+    out.push("file", text(i.file))
+    out.push("requestedTime", float(i.requested))
+    out.push("sourceTime", float(i.source))
+    out.push("sampleAspectRatio", if i.aspect is .Some(shape) { text(shape) } else { .Null })
+    std.json.encode(out.finish())
+}
+
+priv fn scene_json(s: Scene) -> str {
+    let out = std.json.object()
+    out.push("scene", raw("${s.number}"))
+    out.push("startFrame", raw("${s.start_frame}"))
+    out.push("endFrame", raw("${s.end_frame}"))
+    out.push("startSeconds", float(s.start))
+    out.push("endSeconds", float(s.end))
+    out.push("startPtsMatched", .Bool(s.start_matched))
+    out.push("endPtsMatched", .Bool(s.end_matched))
+    if s.gallery is .Some(g) {
+        out.push("images", list([image_json(i) for i in g.images]))
+        out.push("imageStatus", text(g.status))
+    }
+    std.json.encode(out.finish())
+}
+
+priv fn Report.doc(r: Report) -> std.json.Value {
+    let source = std.json.object()
+    source.push("path", text(r.source))
+    source.push("bytes", raw("${r.bytes}"))
+    source.push("mtimeNs", raw("${r.modified_ns}"))
+    let detector = std.json.object()
+    detector.push("name", text("PySceneDetect"))
+    detector.push("method", text(r.ask.method))
+    detector.push("threshold", raw(r.threshold))
+    detector.push("minSceneSeconds", float(r.ask.min_scene))
+    detector.push("python", text(r.python))
+    if r.version is .Some(v) { detector.push("version", text(v)) }
+    let range = std.json.object()
+    range.push("fromSeconds", float(r.ask.from))
+    range.push("toSeconds", maybe(r.ask.to))
+    let out = std.json.object()
+    out.push("schemaVersion", raw("1"))
+    out.push("status", text(r.status))
+    out.push("startedAt", text(r.started))
+    out.push("source", source.finish())
+    out.push("clock", text(r.clock))
+    out.push("pictureFrom", maybe(r.picture_from))
+    out.push("detector", detector.finish())
+    out.push("range", range.finish())
+    out.push("deadlineMinutes", float(r.ask.minutes))
+    out.push("command", texts(r.command))
+    if r.stage is .Some(stage) { out.push("stage", text(stage)) }
+    if r.found is .Some(all) {
+        out.push("scenes", list([scene_json(s) for s in all]))
+        out.push("cutsSeconds", list([py.number(c) for c in r.cuts]))
+    }
+    if r.error is .Some(why) { out.push("error", text(why)) }
+    if r.finished is .Some(at) {
+        out.push("finishedAt", text(at))
+        out.push("artifacts", texts(r.artifacts))
+    }
+    out.finish()
+}
+
+pub fn Report.save(r: Report, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let shown = py.dumps(r.doc(), py.Json { indent: 2, ascii: false }) ?? "{}"
+    files.write(file, "$shown\n")?
+}
+
+priv fn now() -> str needs { std.sys.Clock } { js.iso(std.sys.Clock.wall()).replace("Z", "+00:00") }

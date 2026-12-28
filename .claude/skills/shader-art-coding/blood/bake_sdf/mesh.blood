@@ -1,0 +1,196 @@
+namespace bake_sdf
+
+const PI: f64 = 3.141592653589793
+
+pub struct Mesh {
+    pub verts: Vec<f64>
+    pub faces: Vec<i32>
+}
+
+pub struct MeshCheck {
+    pub watertight: bool
+    pub outward_oriented: bool
+    pub signed_volume: f64
+    pub vertices: i64
+    pub triangles: i64
+    pub euler: i64
+}
+
+pub fn verify_closed_oriented_mesh(verts: Vec<f64>, faces: Vec<i32>) -> MeshCheck {
+    let n_verts = (verts.len() / 3).to_i64()
+    let n_faces = faces.len() / 3
+    let edges: Vec<(i64, i64)> = []
+    for fi in 0..n_faces {
+        let a = faces[fi * 3].to_i64()
+        let b = faces[fi * 3 + 1].to_i64()
+        let c = faces[fi * 3 + 2].to_i64()
+        edges.push((a, b)); edges.push((b, c)); edges.push((c, a))
+    }
+    let fwd: Vec<i64> = []
+    let rev: Vec<i64> = []
+    for e in edges { fwd.push(e.0 * n_verts + e.1); rev.push(e.1 * n_verts + e.0) }
+    let fwd_sorted = fwd.clone()
+    let rev_sorted = rev.clone()
+    fwd_sorted.sort()
+    rev_sorted.sort()
+    let unique_fwd = true
+    for i in 1..fwd_sorted.len() { if fwd_sorted[i] == fwd_sorted[i - 1] { unique_fwd = false } }
+    let matched = true
+    if fwd_sorted.len() != rev_sorted.len() { matched = false } else {
+        for i in 0..fwd_sorted.len() { if fwd_sorted[i] != rev_sorted[i] { matched = false } }
+    }
+    let vol_sum = 0.0
+    for fi in 0..n_faces {
+        let i0 = faces[fi * 3].to_u64() * 3
+        let i1 = faces[fi * 3 + 1].to_u64() * 3
+        let i2 = faces[fi * 3 + 2].to_u64() * 3
+        let v0x = verts[i0]; let v0y = verts[i0 + 1]; let v0z = verts[i0 + 2]
+        let v1x = verts[i1]; let v1y = verts[i1 + 1]; let v1z = verts[i1 + 2]
+        let v2x = verts[i2]; let v2y = verts[i2 + 1]; let v2z = verts[i2 + 2]
+        let cx = v1y * v2z - v1z * v2y
+        let cy = v1z * v2x - v1x * v2z
+        let cz = v1x * v2y - v1y * v2x
+        vol_sum += v0x * cx + v0y * cy + v0z * cz
+    }
+    let signed_volume = vol_sum / 6.0
+    let euler = n_verts - (edges.len() / 2).to_i64() + n_faces.to_i64()
+    MeshCheck {
+        watertight: unique_fwd && matched
+        outward_oriented: signed_volume > 0.0
+        signed_volume
+        vertices: n_verts
+        triangles: n_faces.to_i64()
+        euler
+    }
+}
+
+pub fn generate_torus_mesh(major_r: f64, minor_r: f64, n_major: i32, n_minor: i32) -> Mesh {
+    let verts: Vec<f64> = []
+    for i in 0..n_major {
+        let u = i.to_f64() * 2.0 * PI / n_major.to_f64()
+        for j in 0..n_minor {
+            let v = j.to_f64() * 2.0 * PI / n_minor.to_f64()
+            let rr = major_r + minor_r * std.f64.cos(v)
+            verts.push(rr * std.f64.cos(u))
+            verts.push(minor_r * std.f64.sin(v))
+            verts.push(rr * std.f64.sin(u))
+        }
+    }
+    let faces: Vec<i32> = []
+    for i in 0..n_major {
+        let i1 = (i + 1) % n_major
+        for j in 0..n_minor {
+            let j1 = (j + 1) % n_minor
+            let v00 = i * n_minor + j
+            let v01 = i * n_minor + j1
+            let v11 = i1 * n_minor + j1
+            faces.push(v00); faces.push(v01); faces.push(v11)
+        }
+    }
+    for i in 0..n_major {
+        let i1 = (i + 1) % n_major
+        for j in 0..n_minor {
+            let j1 = (j + 1) % n_minor
+            let v00 = i * n_minor + j
+            let v11 = i1 * n_minor + j1
+            let v10 = i1 * n_minor + j
+            faces.push(v00); faces.push(v11); faces.push(v10)
+        }
+    }
+    Mesh { verts, faces }
+}
+
+pub fn analytic_torus_sdf(px: f64, py: f64, pz: f64, major_r: f64, minor_r: f64) -> f64 {
+    let qx = std.f64.hypot(px, pz) - major_r
+    let qy = py
+    std.f64.hypot(qx, qy) - minor_r
+}
+
+pub fn generate_hollow_capsule_mesh(half_h: f64, mid_r: f64, cut_y: f64, wall_thickness: f64, n_phi: i32, n_arc: i32, n_side: i32, n_rim: i32) -> Mesh {
+    let t = 0.5 * wall_thickness
+    let r_out = mid_r + t
+    let r_in = mid_r - t
+    let rings_r: Vec<f64> = []
+    let rings_y: Vec<f64> = []
+    for k in 1..(n_arc + 1) {
+        let th = 0.5 * PI * k.to_f64() / n_arc.to_f64()
+        rings_r.push(r_out * std.f64.sin(th))
+        rings_y.push(-half_h - r_out * std.f64.cos(th))
+    }
+    if cut_y > -half_h {
+        for k in 1..(n_side + 1) {
+            let s = k.to_f64() / n_side.to_f64()
+            rings_r.push(r_out)
+            rings_y.push(-half_h + (cut_y + half_h) * s)
+        }
+    }
+    for k in 1..(n_rim + 1) {
+        let th = PI * k.to_f64() / n_rim.to_f64()
+        rings_r.push(mid_r + t * std.f64.cos(th))
+        rings_y.push(cut_y + t * std.f64.sin(th))
+    }
+    if cut_y > -half_h {
+        for k in 1..(n_side + 1) {
+            let s = k.to_f64() / n_side.to_f64()
+            rings_r.push(r_in)
+            rings_y.push(cut_y - (cut_y + half_h) * s)
+        }
+    }
+    for k in 1..n_arc {
+        let th = 0.5 * PI * (1.0 - k.to_f64() / n_arc.to_f64())
+        rings_r.push(r_in * std.f64.sin(th))
+        rings_y.push(-half_h - r_in * std.f64.cos(th))
+    }
+    let n_rings = rings_r.len().to_i32()
+    let verts: Vec<f64> = []
+    verts.push(0.0); verts.push(-half_h - r_out); verts.push(0.0)
+    for ri in 0..n_rings.to_u64() {
+        let r_val = rings_r[ri]
+        let y_val = rings_y[ri]
+        for j in 0..n_phi {
+            let phi = j.to_f64() * 2.0 * PI / n_phi.to_f64()
+            verts.push(r_val * std.f64.cos(phi))
+            verts.push(y_val)
+            verts.push(r_val * std.f64.sin(phi))
+        }
+    }
+    verts.push(0.0); verts.push(-half_h - r_in); verts.push(0.0)
+    let inner_pole = (verts.len() / 3 - 1).to_i32()
+    let faces: Vec<i32> = []
+    for j in 0..n_phi {
+        let j1 = (j + 1) % n_phi
+        faces.push(0); faces.push(1 + j); faces.push(1 + j1)
+    }
+    for k in 0..(n_rings - 1) {
+        for j in 0..n_phi {
+            let j1 = (j + 1) % n_phi
+            let a0 = 1 + k * n_phi + j
+            let b0 = 1 + (k + 1) * n_phi + j
+            let b1 = 1 + (k + 1) * n_phi + j1
+            faces.push(a0); faces.push(b0); faces.push(b1)
+        }
+        for j in 0..n_phi {
+            let j1 = (j + 1) % n_phi
+            let a0 = 1 + k * n_phi + j
+            let a1 = 1 + k * n_phi + j1
+            let b1 = 1 + (k + 1) * n_phi + j1
+            faces.push(a0); faces.push(b1); faces.push(a1)
+        }
+    }
+    let last_base = 1 + (n_rings - 1) * n_phi
+    for j in 0..n_phi {
+        let j1 = (j + 1) % n_phi
+        faces.push(last_base + j); faces.push(inner_pole); faces.push(last_base + j1)
+    }
+    Mesh { verts, faces }
+}
+
+pub fn analytic_hollow_capsule_sdf(px: f64, py: f64, pz: f64, half_h: f64, mid_r: f64, cut_y: f64, wall_thickness: f64) -> f64 {
+    let qx = std.f64.hypot(px, pz)
+    let qy = py
+    let d_rim = std.f64.hypot(qx - mid_r, qy - cut_y)
+    let d_side = (qx - mid_r).abs()
+    let d_bot = (std.f64.hypot(qx, qy + half_h) - mid_r).abs()
+    let d_center = if qy >= cut_y { d_rim } else if qy >= -half_h { d_side } else { d_bot }
+    d_center - 0.5 * wall_thickness
+}

@@ -1,6 +1,8 @@
 # Blood friction: blood-core
 
-Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
+Blood 0.0.23 (#5451f8f8), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
+
+Entries 1 to 22 were found on 0.0.22 (#bf91a928) and tried again on 0.0.23 with the reproductions below: entry 1 is fixed (`blood build good` builds `good.main`). Entries 2, 5 to 10, 13, 14 and 17 to 22 behave as written. For 11 see its last line. 3, 4, 12, 15 and 16 were not tried again.
 
 ## 1. `blood build <package>` works for minutes before it refuses a wrong entry
 
@@ -55,6 +57,8 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 - Expected: `std.sys.Fs.cwd()`, beside `std.sys.Fs.resolve`.
 - Did instead: `std.sys.Fs.resolve(".")`. It follows links, so it can differ from the folder the user typed.
 
+Issue (27 December 2026): anomalyco/blood#1612, open.
+
 ## 7. `blood test <package>` silently leaves a package out
 
 - A package named `args` with nine tests, in a workspace with `film` and `js`:
@@ -70,6 +74,8 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 - The second run looks green, but it picked seven tests that reach `film` and ran two fewer of `args` than exist. The first at least says so.
 - Expected: an exact package name wins, or every name that selects nothing is refused.
 - Did instead: `mc blood test` always passes folders.
+
+Issue (27 December 2026): anomalyco/blood#7608, ours, and #5238.
 
 ## 8. `std.path.join`, `relative`, `parent` and `file_name` are POSIX on Windows
 
@@ -95,6 +101,8 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
   ```
 - Did instead: `let power = shown[i + 1..].clone()` first.
 
+Issue (27 December 2026): anomalyco/blood#3109, open; still so in 0.0.25.
+
 ## 10. `is` with a bare name gives a message about something else
 
 - Reproduction:
@@ -107,17 +115,24 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 - Expected: that `is` takes a pattern and a name alone is not one, so use `let`.
 - Did instead: a `let` before the `if`.
 
+Issue (27 December 2026): none. 0.0.25 has a clear message for the plain case, `3u64 is at`.
+
 ## 11. A function with a task pool in `needs` refuses every closure that can fail
 
 - `gpu_lock.with_gpu(ask, body: |..| -> R from { body } fails E) .. needs { std.tasks.Tasks }` is refused in 0.0.22 with `undeclared_failure` at the call of `body`, although `E` is declared. Without `std.tasks.Tasks` in `needs` the same function is accepted (`files.with_lock`).
 - The message names the failure, not the service that causes the refusal, so it reads like a missing `fails`.
-- Did instead: the body returns a `Result`, and `with_gpu` hands it back.
+- Did instead, at first: the body returned a `Result`.
+- Solved: `@inline` on the function makes the compiler accept it, and `defer` still runs when the body fails (tested). Only the hint of another refusal, the one of entry 20, says so. The message here should name `@inline` too.
+
+Issue (27 December 2026): anomalyco/blood#2425, open.
 
 ## 12. A missing `ffi` field shows up only when another package is added
 
 - `blood/lib/gpu_lock` tests provide `proc.Kernel`, an `extern service` of another package. Its own tests passed. After a second package depended on it, the check refused the first one: its `package.blood` lacks the foreign-code capability.
 - Expected: the refusal while the package is written, not when an unrelated one appears.
 - Did instead: `ffi: Ffi { symbols: [] }` in the package whose tests provide the layer.
+
+Issue (27 December 2026): anomalyco/blood#2623, open. The cause is a `Dep` without `allow_ffi: true` in the second package; the message blames the first.
 
 ## 13. `std.sys.Host` cannot be combined with a test clock
 
@@ -130,20 +145,28 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 - Expected: one message with every missing field.
 - Did instead: `proc.inherit(program, args)` returns a full `Command`, and callers change its fields.
 
+Issue (27 December 2026): anomalyco/blood#1954, open.
+
 ## 15. A method in another file is reported as absent, not as private
 
 - `priv fn Held.beat(..)` in `hold.blood`, called from `watch.blood` of the same namespace: "no method `.beat` on `Held`". The guide does say such a method is private to its file, but the message sends the reader looking for a typo.
 - Did instead: `pub`.
+
+Issue (27 December 2026): anomalyco/blood#1890, open.
 
 ## 16. Accepting a lint finding is hard to discover
 
 - `blood lint` exits 1 for any finding. `blood lint --help` and the findings themselves do not say how to accept one; `docs/blood-style.md` in the source repository does: `{"allow":["<rule>"]}` in `blood-lint.json` beside the manifest. It switches a rule off for the whole workspace, not at one place.
 - Did instead: rewrote the code until lint was silent.
 
+Issue (27 December 2026): none. `blood lint --help` in 0.0.25 describes `blood-lint.json`; #7775 asks for a rule at one place.
+
 ## 17. `.None` in one arm of an `if` needs a type written out
 
 - `let x = if found { .Some(row) } else { .None }` is refused: "the leading-dot call .Some has no expected type here to name its owner", although `.Some` with a value names it.
 - Did instead: `let x: Option<Row> = ..`.
+
+Issue (27 December 2026): anomalyco/blood#6176, open.
 
 ## 18. No formatter
 
@@ -167,6 +190,8 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 - Reading the environment is safe from several threads, so the service could be shareable. `files.with_lock` reads it for the lock folder, so no task can call it.
 - Did instead: tests that need several waiters start several programs.
 
+Issue (27 December 2026): anomalyco/blood#5610 and #1734, open.
+
 ## 21. A closure's type cannot list which failures it has
 
 - Reproduction: `fn with(body: || -> u64 fails { std.sys.IoError, Stop }) -> u64 fails { std.sys.IoError, Stop } { body()? }`
@@ -178,3 +203,22 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 - Reproduction: a workspace with members `good` and `broken`, where `good` does not import `broken`, and `broken/main.blood` holds `pub fn main( -> u8 { 0 }`. `blood build good.main` is refused with the error in `broken`. With a type error in `broken` instead of a syntax error, `good` builds.
 - In a shared checkout one unfinished file stops everyone.
 - Expected: only the packages the entry reaches have to parse.
+
+Issue (27 December 2026): anomalyco/blood#5673, open, with a comment of ours.
+
+## 23. A cold release build of 0.0.23 takes about twice as long as one of 0.0.22
+
+- The same source, two rounds each in turn, `BLOOD_JOBS=2`, empty cache, Idle priority, Windows 11:
+
+  | Step | 0.0.22 | 0.0.23 |
+  | --- | --- | --- |
+  | `blood check`, cold | 20.6, 17.7 s | 21.5, 22.9 s |
+  | `blood check`, one library edited | 1.9, 1.8 s | 2.1, 2.3 s |
+  | `blood build mc.main --release`, after that check | 9.0, 7.6 s | 15.3, 16.3 s |
+  | the same after an edit | 2.4, 2.5 s | 2.4, 2.4 s |
+  | `blood build server.main --release` (Blood Studio's server) | 18.2, 16.3 s | 40.1, 40.6 s |
+  | cache afterwards | 393 MB | 475 MB |
+- The programs are 0.4 and 0.2 % smaller. Work after an edit is as fast as before.
+- Did instead: nothing; a cold build is rare.
+
+Issue (27 December 2026): none. A small program does not show it (0.0.22 4.9 s, 0.0.23 3.7 to 4.5 s, 0.0.25 2.9 to 4.2 s, cold), so there is nothing to paste yet.

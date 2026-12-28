@@ -1,0 +1,431 @@
+/// The command on small films and stills made here.
+namespace sheet
+
+const RED: canvas.Color = canvas.Color { r: 220, g: 30, b: 30 }
+const GREEN: canvas.Color = canvas.Color { r: 30, g: 200, b: 40 }
+const BLUE: canvas.Color = canvas.Color { r: 30, g: 60, b: 220 }
+
+priv struct Said { code: u8, out: str, err: str }
+
+/// `sheet <words>` typed in the folder `here`.
+priv fn run(here: str, words: Vec<str>) -> Said needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random } fails { std.Malformed } {
+    provide { std.sys.Stdio.Capture } {
+        let (code, more) = try { answer(words, here)?; (0u8, "") } catch {
+            args.Halt { code, out, err } => (code, "$out$err"),
+            std.sys.IoError { path, .. } => (1u8, "could not use $path"),
+        }
+        Said { code, out: std.sys.Stdio.Capture.stdout_text()?, err: "${std.sys.Stdio.Capture.stderr_text()?}$more" }
+    }
+}
+
+priv fn film_of(file: str, words: Vec<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError } {
+    std.sys.Fs.make_dir_all(js.path.parent(file))?
+    let all: Vec<str> = ["-v", "error", "-y"]
+    all.append_cloned(words)
+    all.push(file.clone())
+    let _ = ffmpeg.run("ffmpeg", all, 60)?
+}
+
+/// Three seconds of FFmpeg's test picture.
+priv fn draft_of(file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError } {
+    film_of(file, ["-f", "lavfi", "-i", "testsrc2=s=160x90:r=15:d=3", "-pix_fmt", "yuv420p"])?
+}
+
+priv fn put(file: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(js.path.parent(file))?
+    std.sys.write_text(file, text)?
+}
+
+priv fn set_time(file: str, seconds: i64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let at = std.time.Timestamp { ns: seconds * 1_000_000_000 }
+    std.sys.Fs.set_times(file, std.sys.FileTime.At { value: at }, std.sys.FileTime.At { value: at })?
+}
+
+/// Writes a file older than any render here.
+priv fn put_old(file: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    put(file, text)?
+    set_time(file, 1000)?
+}
+
+priv fn is_near(a: canvas.Color, b: canvas.Color) -> bool {
+    (a.r.to_i64() - b.r.to_i64()).abs() < 12 && (a.g.to_i64() - b.g.to_i64()).abs() < 12 && (a.b.to_i64() - b.b.to_i64()).abs() < 12
+}
+
+/// The colour at a share of the picture's width and height.
+priv fn seen(file: str, x: f64, y: f64) -> canvas.Color needs { std.sys.Fs } fails { canvas.Unusable } {
+    let i = canvas.open(file)?
+    canvas.at(i, (canvas.wide(i).to_f64() * x).to_u64(), (canvas.high(i).to_f64() * y).to_u64())
+}
+
+/// How many pixels of the picture `fits_it` holds for.
+priv fn count_in(file: str, fits_it: fn(canvas.Color) -> bool) -> u64 needs { std.sys.Fs } fails { canvas.Unusable } {
+    let i = canvas.open(file)?
+    let n: u64 = 0
+    for y in 0..canvas.high(i) { for x in 0..canvas.wide(i) { if fits_it(canvas.at(i, x, y)) { n += 1 } } }
+    n
+}
+
+test "a cut is told with its shots, its transition and what comes next" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-cut-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        draft_of("$here/renders/draft_video.mp4")?
+        put_old("$here/renders/cuts.json", "[1,2]")?
+        put_old("$here/src/scene.ts", "export const DURATION = 3;")?
+        let bare = run(here, ["renders/draft_video.mp4", "cut", "1"])?
+        assert bare.code == 0 && bare.out.contains("bun run render stills --at 2 --list") && !bare.out.contains("bun run at 2")
+        put_old("$here/src/edit.json", "{\"end\":3}")?
+        put_old("$here/package.json", "{\"live-studio\":{\"shotsTimeline\":\"src/timeline/shots.json\"}}")?
+        put_old("$here/src/timeline/shots.json", "[{\"t\":0,\"name\":\"wide on the door\"},{\"t\":1,\"name\":\"his hand\"},{\"t\":2,\"name\":\"the hall\",\"transition\":{\"fx\":\"dissolve\",\"len\":0.5}}]")?
+        let cut = run(here, ["renders/draft_video.mp4", "cut", "1"])?
+        assert cut.code == 0
+        assert cut.out.contains("cut 1 at 2.00 s: from shot 1 \"his hand\" into shot 2 \"the hall\", dissolve 0.5 s (src/timeline/shots.json [2].transition)")
+        let lines = cut.out.trim().split("\n")
+        assert lines[lines.len() - 1].starts_with("next: open it to look; bun run at 2 names every row that places it")
+    }
+}
+
+test "a piece of the film counts the film's seconds, any other file its own" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-clock-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        draft_of("$here/renders/chunks/c02.mp4")?
+        put_old("$here/renders/cuts.json", "[10,61,62]")?
+        let shots = run(here, ["renders/chunks/c02.mp4", "shots"])?
+        assert shots.code == 0 && shots.out.contains("60.5s, 61.5s, 62.5s")
+        let _ = std.sys.Fs.copy_file("$here/renders/chunks/c02.mp4", "$here/renders/span_10.0144-13.0144.mp4")?
+        put_old("$here/renders/cuts.json", "[10.1]")?
+        let cut = run(here, ["renders/span_10.0144-13.0144.mp4", "cut", "0"])?
+        assert cut.code == 0 && cut.out.contains("10.0144s, 10.05s, 10.15s, 10.25s, 10.45s")
+        std.sys.Fs.make_dir_all("$here/renders/my_chunks")?
+        let _ = std.sys.Fs.copy_file("$here/renders/chunks/c02.mp4", "$here/renders/my_chunks/c02.mp4")?
+        let own = run(here, ["renders/my_chunks/c02.mp4", "1"])?
+        assert own.code == 0 && !own.out.contains("film seconds from")
+        let typed = run(here, ["renders/my_chunks/c02.mp4", "1:01", "--start", "1:00"])?
+        assert typed.code == 0 && typed.out.contains("manual seconds from 60 s on (--start)")
+    }
+}
+
+test "missing files, bad seconds and broken cuts are refused with their reason" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-no-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        draft_of("$here/renders/draft_video.mp4")?
+        let none = run(here, [])?
+        assert none.code == 2 && none.err.contains("no renders/still_*.jpg")
+        let wrong: Vec<Vec<str>> = [["renders/nope.mp4", "1"], ["renders/draft_video.mp4", "0:75"], ["--start", "60"], ["a.png", "--start", "60"]]
+        for words in wrong { assert run(here, words.clone())?.code == 2 }
+        for cuts in ["[1,", "{\"1\": 2}", "[1, -2]"] {
+            put("$here/renders/cuts.json", cuts)?
+            let r = run(here, ["renders/draft_video.mp4", "shots"])?
+            assert r.code == 1 && r.err.contains("renders/cuts.json is no list of seconds")
+        }
+        put_old("$here/renders/cuts.json", "[1, 2]")?
+        put_old("$here/package.json", "{not-json")?
+        assert run(here, ["renders/draft_video.mp4", "cut", "1"])?.code == 0
+        let _ = std.sys.Fs.copy_file("$here/renders/draft_video.mp4", "$here/renders/span_9999999-9999999.mp4")?
+        assert run(here, ["renders/span_9999999-9999999.mp4", "1"])?.code == 2
+    }
+}
+
+test "a cut the camera runs through is no cut" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-runs-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        let video = "$here/renders/draft_video.mp4"
+        draft_of(video)?
+        put_old("$here/renders/cuts.json", "[]")?
+        let record = std.json.object()
+        record.push("cuts", std.json.Value.parse("[1,2]")?)
+        record.push("runsOn", std.json.Value.parse("[2]")?)
+        studio.write_record(video, record)?
+        let shots = run(here, ["renders/draft_video.mp4", "shots"])?
+        assert shots.code == 0 && "\n${shots.out}".contains("\n2 shots between the render's cuts")
+        assert run(here, ["renders/draft_video.mp4", "cut", "1"])?.err.contains("cut takes a number 0-0 (1 in the render)")
+    }
+}
+
+test "pairs lose the difference panel, and a still stands beside the reference's picture" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-ref-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        let three = canvas.blank(294, 196, canvas.Color { r: 24, g: 24, b: 28 })
+        for (x, color) in [(0u64, canvas.Color { r: 220, g: 40, b: 40 }), (102, canvas.Color { r: 40, g: 40, b: 220 }), (204, canvas.Color { r: 40, g: 220, b: 40 })] {
+            canvas.fill(mut three, canvas.Box { x0: x, y0: 36, x1: x + 90, y1: 196 }, color)
+        }
+        for name in ["vs_still_1s.jpg", "vs_still_2s.jpg"] { canvas.save(three, "$here/renders/$name")? }
+        assert run(here, ["vs", "--pairs"])?.code == 0
+        assert count_in("$here/renders/sheet_vs_0.jpg", { c => c.g > 170 && c.r < 90 && c.b < 90 })? == 0
+        film_of("$here/references/ref.mp4", ["-f", "lavfi", "-i", "color=c=red:s=180x320:r=30:d=3", "-pix_fmt", "yuv420p"])?
+        let ours = canvas.blank(180, 340, canvas.Color { r: 30, g: 80, b: 220 })
+        canvas.fill(mut ours, canvas.Box { x0: 0, y0: 320, x1: 180, y1: 340 }, canvas.Color { r: 10, g: 10, b: 10 })
+        for name in ["still_0.5s.jpg", "still_1.5s.jpg"] { canvas.save(ours, "$here/renders/$name")? }
+        assert run(here, ["renders/still_0.5s.jpg", "renders/still_1.5s.jpg", "--out", "renders/temp_grid"])?.code == 0
+        let _ = canvas.open("$here/renders/temp_grid.jpg")?
+        assert run(here, ["--ref", "references/ref.mp4", "--out", "renders/paired_vs.jpg"])?.code == 0
+        assert count_in("$here/renders/paired_vs.jpg", { c => c.r > 180 && c.g < 80 && c.b < 80 })? > 5000
+        assert count_in("$here/renders/paired_vs.jpg", { c => c.b > 180 && c.r < 80 })? > 5000
+    }
+}
+
+test "a draft compared with a reference loses its strip, so both sides are as wide" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-compare-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        put("$here/package.json", "{\"live-studio\":{\"ratio\":\"9:16\"}}")?
+        film_of("$here/renders/draft_video.mp4", ["-f", "lavfi", "-i", "color=green:s=90x160:r=15,pad=90:168:0:0:white", "-pix_fmt", "yuv420p", "-t", "1"])?
+        film_of("$here/references/ref.mp4", ["-f", "lavfi", "-i", "color=red:s=90x160:r=15", "-pix_fmt", "yuv420p", "-t", "1"])?
+        assert run(here, ["renders/draft_video.mp4", "0.5", "--compare", "references/ref.mp4"])?.code == 0
+        let i = canvas.open("$here/renders/sheet_compare_draft_video.jpg")?
+        let (reference, ours): (i64, i64) = (0, 0)
+        for x in 0..canvas.wide(i) {
+            let c = canvas.at(i, x, canvas.high(i) / 2)
+            if c.r > 150 && c.g < 90 { reference += 1 }
+            if c.g > 80 && c.r < 90 { ours += 1 }
+        }
+        assert reference > 0 && (reference - ours).abs() <= 3
+    }
+}
+
+test "images of every kind lie in a grid, on as many pages as asked" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-grid-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        let glass = canvas.blank(320, 180, RED)
+        for n in 0..320u64 * 180 { glass.pixels[n * 4 + 3] = 220 }
+        canvas.save(glass, "$here/renders/view_red_4s.png")?
+        canvas.save(canvas.blank(320, 180, canvas.Color { r: 30, g: 210, b: 40 }), "$here/renders/view_green_4s.jpg")?
+        canvas.save(canvas.blank(180, 320, canvas.Color { r: 30, g: 60, b: 230 }), "$here/renders/view_blue_4s.jpeg")?
+        canvas.save(canvas.blank(320, 180, canvas.Color { r: 235, g: 220, b: 30 }), "$here/renders/view_yellow_4s.webp")?
+        assert run(here, ["renders/view_red_4s.png", "renders/view_green_4s.jpg", "renders/view_blue_4s.jpeg", "renders/view_yellow_4s.webp"])?.code == 0
+        let sheet = "$here/renders/sheet_custom.jpg"
+        assert std.sys.Fs.read(sheet)?[0] == 0xff
+        assert seen(sheet, 0.25, 0.22)?.r > 160 && seen(sheet, 0.75, 0.22)?.g > 170 && seen(sheet, 0.25, 0.72)?.b > 180 && seen(sheet, 0.75, 0.72)?.r > 180
+        assert run(here, ["renders/view_red_4s.png", "--out", "renders/grids/solo.webp"])?.code == 0
+        assert is_file("$here/renders/grids/solo.webp")
+        for (second, color) in [("10", GREEN), ("2.5", RED), ("46", BLUE)] { canvas.save(canvas.blank(320, 180, color), "$here/renders/vs_still_${second}s.jpg")? }
+        for bad in ["../escaped.jpg", "renders/../../escaped.jpg", "$here/../escaped.jpg", "renders"] {
+            assert run(here, ["renders/vs_still_10s.jpg", "--out", bad.clone()])?.code == 2
+        }
+        assert !is_file("$here/../escaped.jpg")
+        let vs = run(here, ["vs"])?
+        assert vs.code == 0 && vs.out.contains("renders/sheet_vs_0.jpg  2.5s, 10s, 46s")
+        assert run(here, ["renders/vs_still_*.jpg", "--per-sheet", "2", "--out", "renders/audit.jpg"])?.code == 0
+        assert is_file("$here/renders/audit_0.jpg") && is_file("$here/renders/audit_1.jpg") && !is_file("$here/renders/audit.jpg")
+    }
+}
+
+test "a crop of images stays inside them, and a ruler is for video" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-crop-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        let split = canvas.blank(200, 100, RED)
+        canvas.fill(mut split, canvas.Box { x0: 100, y0: 0, x1: 200, y1: 100 }, canvas.Color { r: 30, g: 60, b: 230 })
+        canvas.save(split, "$here/renders/split.png")?
+        assert run(here, ["renders/split.png", "--crop", "100,0,300,150", "--out", "renders/cropped.jpg"])?.code == 0
+        let c = seen("$here/renders/cropped.jpg", 0.25, 0.22)?
+        assert c.b > 180 && c.r < 60
+        assert run(here, ["renders/split.png", "--crop", "250,0,300,100"])?.code == 2
+        let ruled = run(here, ["renders/split.png", "--grid", "50"])?
+        assert ruled.code == 2 && ruled.err.contains("--grid")
+    }
+}
+
+test "without names the stills are laid out by their seconds, as wide as asked" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-stills-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        for (second, color) in [("29", BLUE), ("2", RED), ("10", GREEN)] { canvas.save(canvas.blank(200, 100, color), "$here/renders/still_${second}s.jpg")? }
+        let one = run(here, ["--out", "renders/r16/cut_a.jpg"])?
+        assert one.code == 0 && one.out.contains("renders/r16/cut_a.jpg  still_2s, still_10s, still_29s") && is_file("$here/renders/r16/cut_a.jpg")
+        assert run(here, ["--per-sheet", "2", "--out", "renders/paged.jpg"])?.code == 0
+        assert is_file("$here/renders/paged_0.jpg") && is_file("$here/renders/paged_1.jpg")
+        assert run(here, ["--crop", "0,0,100,100"])?.code == 0 && is_file("$here/renders/sheet_custom.jpg")
+        std.sys.Fs.remove("$here/renders/still_29s.jpg")?
+        assert run(here, ["--width", "200"])?.code == 0
+        assert canvas.wide(canvas.open("$here/renders/sheet_custom.jpg")?) == 2 * 200 + 3 * 4
+        assert run(here, ["--width", "10"])?.code == 2
+    }
+}
+
+test "a name is read from the folder of the film where bun was typed" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-from-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        let from = js.path.resolve(here, "renders/shots")
+        canvas.save(canvas.blank(320, 180, GREEN), js.path.join(from, "frame_000.jpg"))?
+        let patch = std.sys.EnvPatch.new().set("INIT_CWD", "")?.set("npm_config_local_prefix", from)?
+        provide { std.sys.Env.Overlay(patch) } {
+            assert run(here, ["frame_000.jpg"])?.code == 0
+            let none = run(here, ["frame_001.jpg"])?
+            assert none.code == 2 && none.err.contains(js.path.join(from, "frame_001.jpg"))
+        }
+    }
+}
+
+/// Which side is new, by the still's name, from the key the command prints.
+priv fn key_of(out: str) -> Vec<(str, str)> {
+    let found: Vec<(str, str)> = []
+    for word in out.replace(",", "").split_whitespace() {
+        if word.starts_with("new=") && found.len() > 0 && found[found.len() - 1].1.is_empty() { found[found.len() - 1].1 = word[4..].clone() } else { found.push((word.clone(), "")) }
+    }
+    [(pair.0.clone(), pair.1.clone()) for pair in found if !pair.1.is_empty()]
+}
+
+priv fn names_in_key(out: str) -> Vec<str> { [name.clone() for (name, _) in key_of(out)] }
+
+test "a blind sheet shuffles the sides and its key says which is new" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-blind-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        put("$here/package.json", "{\"live-studio\":{\"ratio\":\"9:16\"}}")?
+        let pairs: Vec<(str, canvas.Color, canvas.Color)> = [("1s", GREEN, RED), ("2s", BLUE, GREEN), ("3s", RED, BLUE), ("4s", GREEN, BLUE)]
+        for (name, fresh, old) in pairs {
+            still("$here/renders/still_$name.jpg", fresh, 160, 0)?
+            still("$here/before/still_$name.jpg", old, 160, 0)?
+        }
+        let key: Vec<(str, str)> = []
+        for _ in 0..30 {
+            let r = run(here, ["blind", "before", "--per-sheet", "1"])?
+            assert r.code == 0
+            key = key_of(r.out)
+            if key.any({ pair => pair.1 == "A" }) && key.any({ pair => pair.1 == "B" }) { break }
+        }
+        assert key.any({ pair => pair.1 == "A" }) && key.any({ pair => pair.1 == "B" }) && key.len() == 4
+        for i in 0..pairs.len() {
+            let (name, fresh, old) = pairs[i]
+            assert key[i].0 == name
+            let file = "$here/renders/sheet_blind_$i.jpg"
+            let (a, b) = (seen(file, 0.25, 0.4)?, seen(file, 0.75, 0.4)?)
+            let (new_side, old_side) = if key[i].1 == "A" { (a, b) } else { (b, a) }
+            assert is_near(new_side, fresh) && is_near(old_side, old)
+        }
+    }
+}
+
+test "a blind sheet neither shows nor compares the strip of a draft" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-blind-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        put("$here/package.json", "{\"live-studio\":{\"ratio\":\"9:16\"}}")?
+        still("$here/renders/still_1s.jpg", GREEN, 168, 240)?
+        still("$here/before/still_1s.jpg", RED, 168, 0)?
+        still("$here/renders/still_2s.jpg", BLUE, 168, 240)?
+        still("$here/before/still_2s.jpg", BLUE, 168, 0)?
+        let r = run(here, ["blind", "before"])?
+        assert r.code == 0 && r.out.contains("same as before: 2s") && names_in_key(r.out) == ["1s"]
+        for x in [0.25f64, 0.75] {
+            let c = seen("$here/renders/sheet_blind.jpg", x, 0.95)?
+            assert is_near(c, GREEN) || is_near(c, RED)
+        }
+    }
+}
+
+test "stills that cannot be compared fairly are named" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-blind-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        put("$here/package.json", "{\"live-studio\":{\"ratio\":\"9:16\"}}")?
+        still("$here/renders/still_1s.jpg", GREEN, 160, 0)?
+        still("$here/before/still_1s.jpg", RED, 160, 0)?
+        still("$here/renders/still_2s.jpg", GREEN, 160, 0)?
+        canvas.save(canvas.blank(180, 320, RED), "$here/before/still_2s.jpg")?
+        still("$here/renders/still_3s.jpg", GREEN, 100, 0)?
+        still("$here/before/still_3s.jpg", RED, 100, 0)?
+        still("$here/renders/still_4s.jpg", GREEN, 160, 0)?
+        still("$here/before/still_9s.jpg", RED, 160, 0)?
+        let r = run(here, ["blind", "before"])?
+        assert r.code == 0 && names_in_key(r.out) == ["1s"]
+        assert r.out.contains("not two whole frames of one size (render without --crop at one --res; for a region, sheet blind --crop): 2s, 3s\n")
+        assert r.out.contains("not in before: 4s\n") && r.out.contains("not rendered again: 9s\n")
+    }
+}
+
+test "a refusal leaves no earlier blind sheet, and --out touches nothing" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-blind-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        put("$here/package.json", "{\"live-studio\":{\"ratio\":\"9:16\"}}")?
+        still("$here/renders/still_1s.jpg", RED, 160, 0)?
+        still("$here/before/still_1s.jpg", RED, 160, 0)?
+        for name in ["sheet_blind.jpg", "sheet_blind_1.jpg"] { put("$here/renders/$name", "earlier")? }
+        let r = run(here, ["blind", "before"])?
+        assert r.code == 2 && r.err.contains("every still is the same as before")
+        assert !is_file("$here/renders/sheet_blind.jpg") && !is_file("$here/renders/sheet_blind_1.jpg")
+        still("$here/renders/still_1s.jpg", GREEN, 160, 0)?
+        put("$here/renders/cmp_1.jpg", "not a sheet")?
+        assert run(here, ["blind", "before", "--out", "renders/cmp.jpg"])?.code == 2
+        assert files.read("$here/renders/cmp_1.jpg")? == "not a sheet"
+    }
+}
+
+/// A red or green still with a blue square of 10 at `x`, `y`.
+priv fn marked(path: str, color: canvas.Color, x: u64, y: u64) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { canvas.Unusable } {
+    let i = canvas.blank(90, 160, color)
+    canvas.fill(mut i, canvas.Box { x0: x, y0: y, x1: x + 10, y1: y + 10 }, BLUE)
+    canvas.save(i, path)?
+}
+
+test "a blind crop keeps the region's shape and compares nothing else" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-blind-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        put("$here/package.json", "{\"live-studio\":{\"ratio\":\"9:16\"}}")?
+        marked("$here/renders/still_1s.jpg", GREEN, 40, 72)?
+        marked("$here/before/still_1s.jpg", RED, 40, 72)?
+        assert run(here, ["blind", "before", "--crop", "0.4,0,0.2,1"])?.code == 0
+        let i = canvas.open("$here/renders/sheet_blind.jpg")?
+        let (left, right, low, high) = (canvas.wide(i), 0u64, canvas.high(i), 0u64)
+        for y in 0..canvas.high(i) {
+            for x in 0..canvas.wide(i) / 2 {
+                let c = canvas.at(i, x, y)
+                if c.b > 150 && c.r < 90 && c.g < 110 {
+                    left = std.num.min(left, x)
+                    right = std.num.max(right, x)
+                    low = std.num.min(low, y)
+                    high = std.num.max(high, y)
+                }
+            }
+        }
+        assert right > left && ((right - left + 1).to_f64() / (high - low + 1).to_f64() - 1.0).abs() < 0.15
+        still("$here/renders/still_1s.jpg", RED, 160, 0)?
+        marked("$here/before/still_1s.jpg", RED, 40, 140)?
+        still("$here/renders/still_2s.jpg", RED, 160, 0)?
+        marked("$here/before/still_2s.jpg", RED, 40, 10)?
+        let r = run(here, ["blind", "before", "--crop", "0,0,1,0.25"])?
+        assert r.code == 0 && r.out.contains("same as before: 1s") && names_in_key(r.out) == ["2s"]
+    }
+}
+
+test "a wide film's pairs have a row each, without the strip" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-blind-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        put("$here/package.json", "{\"live-studio\":{\"ratio\":\"16:9\"}}")?
+        for (file, color) in [("renders/still_1s.jpg", GREEN), ("before/still_1s.jpg", RED), ("renders/still_2s.jpg", BLUE), ("before/still_2s.jpg", RED)] {
+            let i = canvas.blank(160, 96, color)
+            canvas.fill(mut i, canvas.Box { x0: 0, y0: 90, x1: 160, y1: 96 }, canvas.Color { r: 220, g: 30, b: 220 })
+            canvas.save(i, "$here/$file")?
+        }
+        let r = run(here, ["blind", "before"])?
+        assert r.code == 0 && names_in_key(r.out) == ["1s", "2s"]
+        assert canvas.wide(canvas.open("$here/renders/sheet_blind.jpg")?) < 1200
+        assert count_in("$here/renders/sheet_blind.jpg", { c => c.r > 150 && c.g < 90 && c.b > 150 })? == 0
+    }
+}

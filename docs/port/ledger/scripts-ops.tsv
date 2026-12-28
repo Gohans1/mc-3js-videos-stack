@@ -4,97 +4,177 @@ path	disposition	state	note
 .gitattributes	data	done	
 .gitignore	data	done	
 .oxlintrc.json	data	done	
+blood/cmd/comments/css.blood	blood	done	
+blood/cmd/comments/main.blood	blood	done	
+blood/cmd/comments/package.blood	blood	done	
+blood/cmd/comments/python.blood	blood	done	
+blood/cmd/comments/ratchet.blood	blood	done	
+blood/cmd/comments/report.blood	blood	done	
+blood/cmd/comments/scan.blood	blood	done	
+blood/cmd/comments/script.blood	blood	done	
+blood/cmd/comments/strip.blood	blood	done	
+blood/cmd/dance/dance_tests.blood	blood	done	
+blood/cmd/dance/main.blood	blood	done	
+blood/cmd/dance/package.blood	blood	done	
+blood/cmd/dance/render.blood	blood	done	
+blood/cmd/dance/use.blood	blood	done	
+blood/cmd/deliver/bands.blood	blood	done	
+blood/cmd/deliver/boxes.blood	blood	done	
+blood/cmd/deliver/cadence.blood	blood	done	
+blood/cmd/deliver/check.blood	blood	done	
+blood/cmd/deliver/deliver_tests.blood	blood	done	
+blood/cmd/deliver/main.blood	blood	done	
+blood/cmd/deliver/package.blood	blood	done	
+blood/cmd/deliver/preview.blood	blood	done	
+blood/cmd/deliver/youtube.blood	blood	done	
+blood/cmd/films_commands/films_commands_tests.blood	blood	done	
+blood/cmd/films_commands/main.blood	blood	done	
+blood/cmd/films_commands/moved.blood	blood	done	
+blood/cmd/films_commands/package.blood	blood	done	
+blood/cmd/new_film/main.blood	blood	done	
+blood/cmd/new_film/make.blood	blood	done	
+blood/cmd/new_film/new_film_tests.blood	blood	done	
+blood/cmd/new_film/package.blood	blood	done	
+blood/cmd/pace/main.blood	blood	done	
+blood/cmd/pace/pace_tests.blood	blood	done	
+blood/cmd/pace/package.blood	blood	done	
+blood/cmd/pace/report.blood	blood	done	
+blood/cmd/reference/add.blood	blood	done	
+blood/cmd/reference/download.blood	blood	done	
+blood/cmd/reference/frames.blood	blood	done	
+blood/cmd/reference/help.blood	blood	done	
+blood/cmd/reference/inspect.blood	blood	done	
+blood/cmd/reference/inspect_tests.blood	blood	done	
+blood/cmd/reference/look.blood	blood	done	
+blood/cmd/reference/main.blood	blood	done	
+blood/cmd/reference/media.blood	blood	done	
+blood/cmd/reference/package.blood	blood	done	
+blood/cmd/reference/pair.blood	blood	done	
+blood/cmd/reference/piece.blood	blood	done	
+blood/cmd/reference/publish.blood	blood	done	
+blood/cmd/reference/reference_tests.blood	blood	done	
+blood/cmd/reference/solve.blood	blood	done	
+blood/cmd/reference/study.blood	blood	done	
+blood/cmd/reference/timecode.blood	blood	done	
+blood/cmd/reference/tool.blood	blood	done	
+blood/cmd/reference/transcript.blood	blood	done	
+blood/cmd/scenes/gallery.blood	blood	done	
+blood/cmd/scenes/main.blood	blood	done	
+blood/cmd/scenes/package.blood	blood	done	
+blood/cmd/scenes/result.blood	blood	done	
+blood/cmd/scenes/scene.blood	blood	done	
+blood/cmd/scenes/scenes_tests.blood	blood	done	
+blood/cmd/setup/all.blood	blood	done	
+blood/cmd/setup/check.blood	blood	done	
+blood/cmd/setup/chrome.blood	blood	done	
+blood/cmd/setup/core.blood	blood	done	
+blood/cmd/setup/extra.blood	blood	done	
+blood/cmd/setup/fill.blood	blood	done	
+blood/cmd/setup/film.blood	blood	done	
+blood/cmd/setup/keys.blood	blood	done	
+blood/cmd/setup/main.blood	blood	done	
+blood/cmd/setup/optics.blood	blood	done	
+blood/cmd/setup/pack.blood	blood	done	
+blood/cmd/setup/package.blood	blood	done	
+blood/cmd/setup/real.blood	blood	done	
+blood/cmd/setup/setup_tests.blood	blood	done	
+blood/cmd/setup/steps.blood	blood	done	
+blood/cmd/setup/studies.blood	blood	done	
+blood/cmd/setup/tools.blood	blood	done	
+blood/cmd/sheet/context.blood	blood	done	
+blood/cmd/sheet/crop.blood	blood	done	
+blood/cmd/sheet/layout.blood	blood	done	
+blood/cmd/sheet/main.blood	blood	done	
+blood/cmd/sheet/names.blood	blood	done	
+blood/cmd/sheet/package.blood	blood	done	
+blood/cmd/sheet/pairs.blood	blood	done	
+blood/cmd/sheet/reel.blood	blood	done	
+blood/cmd/sheet/review.blood	blood	done	
+blood/cmd/sheet/review_tests.blood	blood	done	
+blood/cmd/sheet/samples.blood	blood	done	
+blood/cmd/sheet/sheet_tests.blood	blood	done	
+blood/cmd/sheet/tiles.blood	blood	done	
+blood/cmd/test_guard/main.blood	blood	done	
+blood/cmd/test_guard/package.blood	blood	done	
+blood/cmd/test_guard/ratchet.blood	blood	done	
+blood/cmd/test_guard/stats.blood	blood	done	
+blood/lib/archives/archives_tests.blood	blood	done	
+blood/lib/archives/fetch.blood	blood	done	
+blood/lib/archives/pack.blood	blood	done	
+blood/lib/archives/package.blood	blood	done	
+blood/lib/archives/restore.blood	blood	done	
+blood/lib/archives/vault.blood	blood	done	
+blood/lib/archives/writer.blood	blood	done	
+blood/lib/canvas/draw.blood	blood	done	
+blood/lib/canvas/file.blood	blood	done	
+blood/lib/canvas/package.blood	blood	done	
+blood/lib/oxlint/ceilings.blood	blood	done	
+blood/lib/oxlint/extract.blood	blood	done	
+blood/lib/oxlint/package.blood	blood	done	
+blood/lib/oxlint/scope.blood	blood	done	
+blood/lib/pictures/changes.blood	blood	done	
+blood/lib/studio/video.blood	blood	done	
 bun.lock	data	done	
 bunfig.toml	data	done	
 codegraph.json	data	done	
+docs/port/friction/scripts-ops.md	docs	done	
 docs/port/ledger/scripts-ops.tsv	data	done	
-package.json	data	todo	each script line changes to mc when its command moves; link, setup:mc-sound and the vault scripts go with Minecraft
-scripts/bun.d.ts	delete	todo	types of a module that moves to Blood
-scripts/comments.mjs	blood	todo	
-scripts/kill-process.ts	blood	todo	
-scripts/lint/comment-nonjs.mjs	blood	todo	
+package.json	data	done	
+scripts/bun.d.ts	ts-host	done	types of Bun for the TypeScript programs that stay
+scripts/kill-process.ts	ts-host	done	ends programs that kept TypeScript commands start: find.ts, evals/load, lighting.ts, face-preview.ts, real-asset/browser.ts
 scripts/lint/comment-ratchet.json	data	done	
-scripts/lint/comment-rules.mjs	ts-host	todo	the three comment rules of oxlint import it; comments.mjs, comment-nonjs.mjs and test-guard.mjs go to Blood and need a Blood half
+scripts/lint/comment-rules.mjs	ts-host	done	the three comment rules of oxlint import it; blood/cmd/comments has the same rules for the command
 scripts/lint/oxlint-comment-guard.mjs	ts-host	done	the comment-guard rule: oxlint imports it as a JavaScript module and calls create() for each file
 scripts/lint/oxlint-comments-extract.mjs	ts-host	done	the rule that hands comments to `comments`: oxlint imports it as a JavaScript module and calls create() for each file
 scripts/lint/oxlint-no-comments.mjs	ts-host	done	the comment ratchet rule: oxlint imports it as a JavaScript module and calls create() for each file
 scripts/lint/oxlint-test-guard.mjs	ts-host	done	the mc-test rules: oxlint imports it as a JavaScript module and calls create() for each file
+scripts/lint/python_comments.py	keep	done	Python's own tokenizer and tree say where a comment ends and whether the code changed; blood/cmd/comments starts it
 scripts/lint/test-ratchet.json	data	done	
-scripts/new_film.ts	blood	todo	leave out --template film
-scripts/pack_vault.mjs	blood	todo	leave out the Minecraft archives
-scripts/review/deliver.py	blood	todo	
-scripts/review/frame_metrics.py	blood	todo	
-scripts/review/gemini-video-input.ts	blood	todo	
-scripts/review/lighting.ts	blood	todo	
-scripts/review/look.mjs	blood	todo	
-scripts/review/pace.ts	blood	todo	
-scripts/review/qc.ts	blood	todo	
-scripts/review/reference.mjs	blood	todo	
-scripts/review/reference_inspect.py	blood	todo	
-scripts/review/reference_source.py	blood	todo	
-scripts/review/reference_transcript.py	blood	todo	
-scripts/review/reference_video.mjs	blood	todo	
-scripts/review/requirements.txt	blood	todo	shrinks to the packages the kept model scripts need
-scripts/review/scenes.py	blood	todo	
-scripts/review/sheet.py	blood	todo	
-scripts/review/sheet_view.py	blood	todo	
-scripts/review/stale.py	blood	todo	
-scripts/seconds.py	blood	todo	
-scripts/setup.mjs	blood	todo	keep the real-film profile only
-scripts/setup_check.ts	blood	todo	keep the real-film profile only
-scripts/setup_check_probes.ts	blood	todo	keep the real-film profile only
-scripts/setup_chrome.ts	blood	todo	
-scripts/setup_optics.ts	blood	todo	
-scripts/setup_real.ts	blood	todo	
-scripts/setup_vault.mjs	blood	todo	keep archive restore, Mixkit and the sound vault; leave out the game jar, mobs, player rig and mc sounds
-scripts/spawn.py	blood	todo	
-scripts/studio_tell.py	blood	todo	
-scripts/test-guard.mjs	blood	todo	
-scripts/test/cli-guard-detached.test.ts	blood	todo	
-scripts/test/cli-guard.test.ts	blood	todo	
-scripts/test/comments.test.mjs	blood	todo	
-scripts/test/deliver.test.mjs	blood	todo	
-scripts/test/film-bootstrap.test.mjs	blood	todo	leave out the mc-assets files
-scripts/test/fresh-machine-installers.test.ts	blood	todo	
-scripts/test/fresh-machine-setup.test.ts	blood	todo	keep the real-film profile only
-scripts/test/gemini-video-input.test.ts	blood	todo	
-scripts/test/mengto-scripts-upgrades.test.mjs	blood	todo	
-scripts/test/new-film-ratio.test.mjs	blood	todo	leave out --template film and mc-assets
-scripts/test/pace.test.ts	blood	todo	
-scripts/test/qc-lighting.test.ts	blood	todo	
-scripts/test/qc.test.mjs	blood	todo	
-scripts/test/reference-inspect.test.mjs	blood	todo	
-scripts/test/reference-look.test.mjs	blood	todo	
-scripts/test/reference.test.mjs	blood	todo	
-scripts/test/review-low-ram.test.ts	blood	todo	
-scripts/test/scenes.test.mjs	blood	todo	
-scripts/test/sheet-blind.test.mjs	blood	todo	
-scripts/test/sheet-images.test.mjs	blood	todo	
-scripts/test/sheet-view.test.mjs	blood	todo	
-scripts/test/sheet.test.mjs	blood	todo	
-scripts/test/studio-tell.test.mjs	blood	todo	
-scripts/test/t3-cli-upgrades.test.ts	blood	todo	
-scripts/test/test-guard.test.mjs	blood	todo	
-scripts/test/tool-write.test.ts	blood	todo	
-scripts/test/vault.test.mjs	blood	todo	leave out link and the jar slimming
-scripts/test/vram-wave10-scripts.test.ts	blood	todo	
-scripts/test/vram-wave11-scripts.test.ts	blood	todo	
-scripts/test/vram-wave12-scripts.test.ts	blood	todo	
-scripts/test/vram-wave13-scripts.test.ts	blood	todo	
-scripts/test/vram-wave14-scripts.test.ts	blood	todo	
-scripts/test/vram-wave17-scripts.test.ts	blood	todo	
-scripts/test/vram-wave18-scripts.test.ts	blood	todo	
-scripts/test/vram-wave19-scripts.test.ts	blood	todo	leave out the mc sound vault cases
-scripts/test/vram-wave9-scripts.test.ts	blood	todo	
-scripts/test/wave2-scripts-hardening.test.ts	blood	todo	
-scripts/test/wave3-scripts-hardening.test.ts	blood	todo	leave out the block preview cases
-scripts/test/wave4-scripts-hardening.test.ts	blood	todo	
-scripts/test/wave5-scripts-hardening.test.ts	blood	todo	
-scripts/test/webview-profile.test.ts	blood	todo	
-scripts/tools.mjs	blood	todo	
-scripts/vault.d.mts	delete	todo	types of a module that moves to Blood
-scripts/vault.mjs	blood	todo	leave out the Minecraft folders
-scripts/webview-profile.ts	blood	todo	
-tsconfig.film.json	data	todo	still maps mc-actor and mc-assets
-tsconfig.json	data	todo	still maps mc-actor and mc-assets
+scripts/review/frame_metrics.py	keep	done	NumPy and Pillow half of qc.ts, which stays with Live Studio
+scripts/review/gemini-video-input.ts	ts-host	done	imported by the skills aistudio and channel-dna, which run in Bun
+scripts/review/lighting.ts	keep	done	imports film-engine modules of Live Studio and is started by its render.mjs; owner, 2026-12-27: Live Studio stays as it is
+scripts/review/qc.ts	keep	done	imports the judges of Live Studio and is started by its qc.mjs; owner, 2026-12-27: Live Studio stays as it is
+scripts/review/requirements.txt	data	done	scenedetect for scenes, the others for qc.ts
+scripts/review/solve-keys.mjs	keep	done	writes camera keys through Live Studio's own timeline editor (tool-write.ts), so an open studio sees them; blood/cmd/reference starts it
+scripts/test/cli-guard-detached.test.ts	keep	done	tests .claude/hooks/detached-render.ts
+scripts/test/cli-guard.test.ts	keep	done	tests .claude/hooks/cli-guard.ts
+scripts/test/comments.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test comments
+scripts/test/deliver.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test deliver
+scripts/test/gemini-video-input.test.ts	keep	done	tests scripts/review/gemini-video-input.ts, which stays for the skills
+scripts/test/mengto-scripts-upgrades.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test mengto-scripts-upgrades
+scripts/test/pace.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test pace
+scripts/test/qc-lighting.test.ts	keep	done	tests scripts/review/qc.ts, which stays with Live Studio
+scripts/test/qc.test.mjs	keep	done	tests the frame findings of scripts/review/qc.ts, which stays with Live Studio
+scripts/test/reference-inspect.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test reference-inspect
+scripts/test/reference.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test reference
+scripts/test/review-low-ram.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test review-low-ram
+scripts/test/scenes.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test scenes
+scripts/test/setup-cli.test.ts	keep	done	black-box test of mc setup:all and setup:check; starts dist/bin
+scripts/test/sheet-blind.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test sheet-blind
+scripts/test/sheet-images.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test sheet-images
+scripts/test/sheet-view.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test sheet-view
+scripts/test/sheet.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test sheet
+scripts/test/t3-cli-upgrades.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test t3-cli-upgrades
+scripts/test/test-guard.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test test-guard
+scripts/test/tool-write.test.ts	keep	done	tests packages/live-studio/src/tool-write.ts and starts dist/bin
+scripts/test/vault.test.mjs	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test vault
+scripts/test/vram-wave10-scripts.test.ts	keep	done	tests scripts/webview-profile.ts and scripts/search/face-preview.ts, which stay in TypeScript
+scripts/test/vram-wave11-scripts.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test vram-wave11-scripts
+scripts/test/vram-wave12-scripts.test.ts	keep	done	tests scripts/evals/load and scripts/webview-profile.ts, which stay in TypeScript
+scripts/test/vram-wave13-scripts.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test vram-wave13-scripts
+scripts/test/vram-wave14-scripts.test.ts	keep	done	tests scripts/real-asset/browser.ts and scripts/semantic/store.ts while they stay
+scripts/test/vram-wave17-scripts.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test vram-wave17-scripts
+scripts/test/vram-wave18-scripts.test.ts	keep	done	black-box test of the Blood programs; starts dist/bin; kept as parity test vram-wave18-scripts
+scripts/test/vram-wave19-scripts.test.ts	keep	done	tests scripts/review/qc.ts, which stays; its Minecraft sound vault case goes with Minecraft
+scripts/test/vram-wave9-scripts.test.ts	keep	done	tests scripts/real-asset/browser.ts, scripts/vault.mjs and scripts/find.ts while they stay
+scripts/test/wave2-scripts-hardening.test.ts	keep	done	tests qc.ts, lighting.ts and the scripts/real-asset parts that stay
+scripts/test/wave3-scripts-hardening.test.ts	keep	done	tests scripts/real-asset/{browser,check}.ts, which stay; its Minecraft cases go with Minecraft
+scripts/test/wave4-scripts-hardening.test.ts	keep	done	tests scripts/evals/load, scripts/real-asset/check.ts and scripts/webview-profile.ts, which stay in TypeScript
+scripts/test/wave5-scripts-hardening.test.ts	keep	done	tests scripts/real-asset/browser.ts, which stays in TypeScript
+scripts/test/webview-profile.test.ts	keep	done	tests scripts/webview-profile.ts, which stays in TypeScript
+scripts/vault.d.mts	keep	done	types of scripts/vault.mjs
+scripts/vault.mjs	keep	done	imported by Live Studio and the commands that stay with it; blood/lib/vault answers the same for Blood
+scripts/webview-profile.ts	ts-host	done	Chrome profile of the browser tests; imported by film-stage and live-studio tests, evals/load and real-asset/check.ts
+tsconfig.film.json	data	done	
+tsconfig.json	data	done	
 vault.json	data	done	

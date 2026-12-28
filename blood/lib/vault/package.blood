@@ -1,0 +1,8 @@
+/// Where sounds, props, models and downloads live, and the settings of the root `.env`.
+Package {
+    name: "vault"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+    ]
+}

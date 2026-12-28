@@ -1,8 +1,21 @@
 # WebGPU board
 
-Split off from the Blood port on 2026-12-26, see `CHARTER.md` beside this file. Full effort, no hurry (owner, 2026-12-26): workers go on in every category that is not blocked, and heavy jobs fill each gap in which no Blood job is ready.
+Split off from the Blood port on 2026-12-26, see `CHARTER.md` beside this file. Full effort, no hurry (owner, 2026-12-26): heavy jobs fill each gap in which no Blood job is ready.
 
-**Next steps:** 1 gpu-core finishes its fixes and two fresh reviewers read it; 2 golden finishes; 3 `light-truth` (charter) before any other picture category; 4 shader-skill reviews; 5 the rest below.
+**2026-12-27 14:47, solo mode (owner's order):** one orchestrator alone does everything here too: no reviewers, and one subagent only for Blood and Bloodshot issue drafts. Every place below that asks for workers, seats or reviewers now means the self-check in `docs/port/CHARTER.md` (whole diff read as a stranger, check, lint, tests, comparison with the original, the real program tried).
+
+**2026-12-27, the owner on Live Studio:** it stays as it is (JavaScript, WebGL stage) and nobody ports it. If rendering films with WebGPU cannot work without a change in Live Studio, the change is not made: this board gets the place, the reason and the smallest fix, and the owner is told in the thread. Formulas are written in WGSL; light, shadow, material and post in TSL; no GLSL stays on this branch.
+
+**2026-12-28, why 265 golden scenes failed:** not the pictures but the tool. 77 parts that do not move were asked to move (an empty list of times counted as times); 168 waited for free files that nobody had fetched, and for textures the fetcher took the sample ball instead of the maps; 6 film looks had no LUT files in the vault; 18 said only `[object Event]` because a picture did not load; four had a bad eye or moment. All fixed on `t3/build-golden-visual-comparison-tool`, the 434 MB of CC0 files are fetched. Every saved picture was looked at: they show what they should, except the apartment and the corridor, whose eye stood behind a wall. Those pictures had passed, so a saved picture alone proves nothing; look at the sheets after each capture.
+
+**Next steps:** 1 golden: find why 265 scenes fail before another capture; 2 gpu-core: run its 28 steps, then the self-check; 3 `light-truth` (charter) before any other picture category; 4 shader-skill: run, then the self-check; 5 the rest below.
+
+**Still missing (owner's list, 2026-12-27):**
+
+- `webgpu-port` is still on three.js 0.187.0; 0.188.0 is only on the unmerged gpu-core branch.
+- `light-truth`, the comparison of old and new light, has not run: do it as soon as gpu-core is merged and send the pictures to the owner. Without them nobody says WebGPU passes.
+- About 124 files on `webgpu-port` still hold old GLSL.
+- The reference repositories are surveyed, but most of the items found are not done (they wait for gpu-core). The owner's list ended in "Load more" and may be incomplete: ask this in the final report.
 
 ## Wave 0, started 2026-12-25
 
@@ -33,7 +46,7 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 | studies-refresh | refs-tools 2 | shader-skill | - | - | - |
 | skin | refs-tools 3 | real-actor port; step 0, the bare-skin mask, can start with it | - | - | - |
 | hair-light | refs-tools 4 | real-actor port | - | - | - |
-| small-camera | refs-tools 5 | gpu-core post chain, Live Studio render pipeline | - | - | - |
+| small-camera | refs-tools 5 | gpu-core post chain | - | - | - |
 | baku-ready | refs-tools 6; also measures one detailed prop built both ways, in Blender and in Three.js code (tokens, time, look), because the owner made Blender the default for detailed models on 2026-12-25 | scripts port (setup) | - | - | - |
 | baku-sims | refs-tools 7 | film-stage volumetrics; whoever ports `vdb.ts` must also fix its fire colour, which depends on earlier frames | - | - | - |
 | effects-lessons | refs-tools 8 | film-stage surfaces and volumetrics | - | - | - |
@@ -73,7 +86,7 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 - gpu-core decision: our own SMAA (`060fb51d`) stays, because three.js `SMAANode` does not say when its lookup tables are loaded and the first frame could miss its smoothing. Condition: a test shows it equals `SMAANode` once those tables are loaded; without that proof the commit is reverted.
 - For the film-stage and film-worlds workers, still reaching into three.js or shared globals: `nature.ts` (`_listeners`, `__gohansKtx2Loader`), `grass.ts` (`_renderer`), `bc3.ts` (backend), `assets.ts`, `bounce.ts`, `lookdev.ts` (`__gohansKtx2Loader`), and the checks for replaced methods in `shadows.ts`, `assets.ts`, `set-kit.ts`. Replace them with public interfaces; ADR 0016 lists what gpu-core keeps and why.
 - Needs gpu-core and golden: film-stage (materials, nature, water / lights, shadows, sky, volumetrics / transitions, titles, grade), film-props, film-worlds, real-actor, camera-lab, templates/real-film, blood-studio viewer.
-- Live Studio and Blood Studio stages draw with WebGPU: after their Blood versions are merged.
+- The 3D views of Blood Studio draw with WebGPU: after its Blood version is merged. How films reach Live Studio's renderer with WebGPU: see the owner's rule at the top.
 - Last: skills and docs.
 
 ## Faults in our own picture code, for the category that ports it
@@ -98,7 +111,7 @@ Read only from their README files, nothing run. All were created after 21 Decemb
 
 - `juanpimg/blood.3d` (MIT, Blood 0.0.19): claims the functions of three.js r188, WebGL2 and WebGPU from WebAssembly, same pictures bit for bit. The only one that aims at three.js itself.
 - `spacemandev-git/bones-games-engine` (MIT): AI-first game engine, native and WebGPU, with foliage, terrain, sky and fluid.
-- `tuancookiez-hub/bloodyframes` (MIT, Windows first): videos from code with simple 3D scenes; its 3D drawing is C. Worth reading for the Live Studio render pipeline and sound.
+- `tuancookiez-hub/bloodyframes` (MIT, Windows first): videos from code with simple 3D scenes; its 3D drawing is C. Worth reading for sound.
 - `Joseluk/bgpu` (MIT): port of wgpu to Blood; Vulkan, Direct3D 12, Metal, OpenGL.
 
 ## Reference: a large WebGL city

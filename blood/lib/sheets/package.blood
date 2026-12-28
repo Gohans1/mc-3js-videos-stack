@@ -1,0 +1,8 @@
+/// Contact sheets: numbered pictures side by side, for a person or an agent to choose from.
+Package {
+    name: "sheets"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+    ]
+}

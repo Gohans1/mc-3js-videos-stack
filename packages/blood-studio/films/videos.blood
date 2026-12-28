@@ -1,0 +1,296 @@
+/// The videos of a film: what it rendered, comparisons with a reference, and the references.
+namespace films
+
+/// A file of the film. Programs that made one name its state by its size and its milliseconds, cut and not rounded.
+priv struct Found {
+    /// Inside the film's folder, with `/`.
+    path: str
+    size: u64
+    /// Nanoseconds since 1970 of its last change.
+    made: i64
+}
+
+const MS: i64 = 1000000
+
+/// The state people and pages see.
+priv fn modified_ms(ns: i64) -> u64 { ((ns + MS / 2) / MS).to_u64() }
+
+priv fn stat_of(dir: str, path: str) -> Option<Found> needs { std.sys.Fs } {
+    try {
+        let st = std.sys.Fs.stat("$dir/$path")?
+        if st.kind == .File && st.len > 0 { .Some(Found { path: path.clone(), size: st.len, made: st.modified.ns }) } else { .None }
+    } catch { std.sys.IoError { .. } => .None }
+}
+
+/// The file of a video, when it is one and lies in the film without a link leading out of it.
+pub fn video_file(dir: str, path: str) -> Option<str> needs { std.sys.Fs } {
+    if !notes.is_video(path) { return .None }
+    let (root, file) = (files.real_of(dir), files.real_of("$dir/$path"))
+    if !files.is_under(root, file) || !notes.is_video(js.path.posix(js.path.relative(root, file))) || !files.is_file(file) { return .None }
+    .Some("$dir/$path")
+}
+
+priv fn scan(dir: str, folder: str, deeper: bool, mut out: Vec<Found>) needs { std.sys.Fs } {
+    let entries = (try std.sys.Fs.list("$dir/$folder")).ok() ?? return
+    for entry in entries {
+        let path = "$folder/${entry.name}"
+        if entry.kind == .Dir {
+            if deeper && notes.is_video("$path/x.mp4") { scan(dir, path, false, mut out) }
+            continue
+        }
+        let low = std.text.ascii_lower_str(path)
+        if entry.kind != .File || low.ends_with(".new${extension(low)}") || low.ends_with(".tmp${extension(low)}") { continue }
+        if video_file(dir, path).is_some() && stat_of(dir, path) is .Some(f) { out.push(f.clone()) }
+    }
+}
+
+/// `.mp4`
+priv fn extension(path: str) -> str {
+    let parts = js.path.name(path).split(".")
+    if parts.len() < 2 { "" } else { ".${parts[parts.len() - 1]}" }
+}
+
+/// Whether one of `words` stands in the name by itself: after `_`, `-` or its start, before `_`, `-`, `.` or its end.
+priv fn says(name: str, words: Vec<str>) -> bool {
+    let word = ""
+    let fits = true
+    for c in "${std.text.ascii_lower_str(name)}.".chars() {
+        if c != '_' && c != '-' && c != '.' { word.push_char(std.text.Char(c)); continue }
+        if fits && words.contains(word) { return true }
+        word = ""
+        fits = c != '.'
+    }
+    false
+}
+
+priv fn category_of(path: str) -> str {
+    let low = std.text.ascii_lower_str(path)
+    let name = js.path.name(low)
+    if low.starts_with("references/") || name.contains("_timecode.") && !says(name, ["sbs", "sidebyside"]) { return "reference" }
+    if says(name, ["sbs", "sidebyside", "vs", "compare", "cmp"]) { return "compare" }
+    if name == "ref" || name.starts_with("ref_") || name.starts_with("ref.") || name.starts_with("ref-") || name.starts_with("orig.") { return "reference" }
+    if low.starts_with("renders/reference/") { "compare" } else { "render" }
+}
+
+/// A number at the start of `text`, and what follows it.
+priv fn leading(text: str) -> Option<(f64, str)> {
+    let end: u64 = 0
+    let dot = false
+    while end < text.len() {
+        let c = text.byte(end)
+        let is_dot = c == '.' && !dot && end > 0 && end + 1 < text.len() && text.byte(end + 1) >= '0' && text.byte(end + 1) <= '9'
+        if !(c >= '0' && c <= '9') && !is_dot { break }
+        if is_dot { dot = true }
+        end += 1
+    }
+    if end == 0 { .None } else { .Some((std.num.parse_f64(text[..end]) ?? 0.0, text[end..].clone())) }
+}
+
+/// The second a piece of the film starts at, from a name like `ref_vs_span_10-20.mp4`.
+pub fn start_in_name(path: str) -> f64 {
+    let low = std.text.ascii_lower_str(path)
+    let own = low.starts_with("renders/span_") || low.starts_with("renders/final_spans/span_")
+    for word in ["span", "compare"] {
+        let parts = low.split(word)
+        let before = ""
+        for i in 0..parts.len() - 1 {
+            before.push(parts[i])
+            let (ahead, after) = (before.clone(), parts[i + 1].clone())
+            before.push(word)
+            if !(ahead.is_empty() || ahead.ends_with("/") || ahead.ends_with("_") || ahead.ends_with("-")) || !(after.starts_with("_") || after.starts_with("-")) { continue }
+            let .Some(from) = leading(after[1..]) else { continue }
+            if !from.1.starts_with("-") { continue }
+            let .Some(to) = leading(from.1[1..]) else { continue }
+            let day = to.1.starts_with("-") && leading(to.1[1..]).is_some()
+            let ends = to.1.is_empty() || to.1.starts_with("_") || to.1.starts_with(".") || to.1.starts_with("-")
+            if ends && !day && (to.0 > from.0 || own) { return from.0 }
+        }
+    }
+    0.0
+}
+
+/// What the program that made a video wrote beside it, unless the video changed since; null when
+/// there is nothing.
+priv fn evidence(dir: str, f: Found) -> std.json.Value needs { std.sys.Fs } {
+    let beside = "$dir/${f.path}.review.json"
+    if !files.is_file(beside) { return .Null }
+    let out = json_at(beside)
+    let same = js.json.whole(out, "size") == .Some(f.size) && js.json.number(out, "mtimeMs") == .Some((f.made / MS).to_f64())
+    if same { out } else { std.json.object().finish() }
+}
+
+/// Whether a comparison may name this file as what it was made from.
+priv fn is_source(path: str) -> bool {
+    if path != path.trim() || path.contains("\\") || path.contains(":") { return false }
+    for c in path.chars() { if c < 32 || c == 127 { return false } }
+    for part in path.split("/") { if part.is_empty() || part.starts_with(".") { return false } }
+    true
+}
+
+priv fn is_digits(text: str) -> bool {
+    for c in text.chars() { if c < '0' || c > '9' { return false } }
+    !text.is_empty()
+}
+
+/// `renders/draft.mp4` for a comparison whose name ends in `_vs_draft_10-20.mp4`.
+priv fn ours_in_name(path: str) -> str {
+    let low = js.path.name(std.text.ascii_lower_str(path))
+    if !low.ends_with(".mp4") { return "" }
+    let stem = low[..low.len() - 4].clone()
+    let parts = stem.split("_vs_")
+    let last = parts[parts.len() - 1].clone()
+    if parts.len() < 2 { return "" }
+    for name in ["draft_video", "final_video", "draft", "final"] {
+        if last == name { return "renders/$name.mp4" }
+        if !last.starts_with("${name}_") { continue }
+        let times = last[name.len() + 1..].clone()
+        let range = times.split("-")
+        if range.len() == 2 && is_digits(range[0].replace(".", "0")) && is_digits(range[1].replace(".", "0")) { return "renders/$name.mp4" }
+    }
+    ""
+}
+
+/// What one of its two sources says about a comparison: the file, and why it no longer fits.
+priv fn source_of(dir: str, all: Vec<Found>, saved: std.json.Value, is_saved: bool, named: str, made: Found) -> (Option<Found>, str) needs { std.sys.Fs } {
+    let path = if saved is .Null { if is_saved { "" } else { named.clone() } } else { js.json.str(saved, "path") ?? named }
+    if path.is_empty() || !is_source(path) { return (.None, "") }
+    let low = std.text.ascii_lower_str(path)
+    let now: Option<Found> = .None
+    for f in all { if std.text.ascii_lower_str(f.path) == low { now = .Some(f.clone()) } }
+    if now.is_none() && files.is_under(files.real_of(dir), files.real_of("$dir/$path")) { now = stat_of(dir, low) }
+    let .Some(f) = now else { return (.None, if saved is .Null { "" } else { "Comparison source $path is unavailable." }) }
+    let why = if saved is .Null {
+        if modified_ms(f.made) > modified_ms(made.made) { "A newer version of ${f.path} is available." } else { "" }
+    } else if js.json.whole(saved, "size") != .Some(f.size) || js.json.number(saved, "mtimeMs") != .Some((f.made / MS).to_f64()) {
+        "Comparison uses a different version of ${f.path}."
+    } else { "" }
+    (.Some(f), why)
+}
+
+/// What a comparison says about its freshness by itself, or the render it must be asked of.
+priv enum Freshness { Known { why: str }, Ask { render: str } }
+
+priv fn freshness(dir: str, all: Vec<Found>, made: Found, about: std.json.Value) -> Freshness needs { std.sys.Fs } {
+    let reference = source_of(dir, all, js.json.get(about, "compareReferenceInput"), js.json.has(about, "compareReferenceInput"), js.json.text(about, "compareReference"), made)
+    if !reference.1.is_empty() { return .Known { why: reference.1.clone() } }
+    let ours = source_of(dir, all, js.json.get(about, "compareOurs"), js.json.has(about, "compareOurs"), ours_in_name(made.path), made)
+    if ours.0 is .Some(f) && ours.1.is_empty() { .Ask { render: f.path.clone() } } else { .Known { why: ours.1.clone() } }
+}
+
+/// Answers about renders, kept while nothing they depend on changes. Asking takes a program.
+pub struct Memory { pub known: Map<str, (str, str)> = Map.new() }
+
+/// Everything a render's freshness is told from, by size and time.
+priv fn stamp(dir: str, all: Vec<Found>) -> str needs { std.sys.Fs } {
+    let out = ""
+    for name in ["package.json", "choices.json", "sound_choices.json"] { if stat_of(dir, name) is .Some(f) { out.push("$name ${f.size} ${f.made};") } }
+    for f in all { out.push("${f.path} ${f.size} ${f.made};") }
+    for rel in (try files.walk("$dir/src")).ok() ?? [] { if stat_of(dir, "src/${js.path.posix(rel)}") is .Some(f) { out.push("$rel ${f.size} ${f.made};") } }
+    files.sha256(std.bytes.of_str(out))
+}
+
+priv fn why_stale(dir: str, render: str, stamp: str, memory: std.sync.Shared<std.sync.Mutex<films.Memory>>, env: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } {
+    let key = "$dir $render"
+    let kept = std.sync.Shared.with_mutex(memory, { mut m => m.known.lookup(key) })
+    if kept is .Some(answer) && answer.0 == stamp { return answer.1.clone() }
+    let why = studio.render_context_in(env, dir, render).why_stale() ?? ""
+    std.sync.Shared.with_mutex(memory, { mut m => m.known.insert(key.clone(), (stamp.clone(), why.clone())) })
+    why
+}
+
+priv fn rank(v: protocol.Video) -> u64 { match v.category { "compare" => 0, "render" => 1, _ => 2 } }
+
+/// The newest comparison made on purpose, else the newest video that shows the film as it is.
+priv fn first_of(videos: Vec<protocol.Video>) -> str {
+    for v in videos { if v.category == "compare" && v.stale.is_empty() && (v.layout_exact || says(js.path.name(v.path), ["vs", "sbs", "sidebyside", "compare", "cmp"])) { return v.path.clone() } }
+    for v in videos { if v.stale.is_empty() { return v.path.clone() } }
+    if videos.is_empty() { "" } else { videos[0].path.clone() }
+}
+
+/// The film in `dir` and its videos: comparisons, renders, references, the newest of each first. `env` is
+/// `studio.environment`.
+pub fn room(id: str, dir: str, memory: std.sync.Shared<std.sync.Mutex<films.Memory>>, env: Vec<str>) -> protocol.Room needs { std.sys.Fs, std.sys.Process } {
+    let film = films.read(id, dir)
+    let all: Vec<Found> = []
+    scan(dir, "renders", true, mut all)
+    scan(dir, "references", false, mut all)
+    let state = ""
+    let videos: Vec<protocol.Video> = []
+    for f in all {
+        let about = evidence(dir, f)
+        let made = js.json.text(about, "compareLayout")
+        let exact = made == "hstack" || made == "vstack"
+        let category = if exact { "compare" } else { category_of(f.path) }
+        let stale = ""
+        if category == "compare" {
+            match freshness(dir, all, f, about) {
+                .Known { why } => stale = why.clone()
+                .Ask { render } => {
+                    if state.is_empty() { state = stamp(dir, all) }
+                    stale = why_stale(dir, render, state, memory, env)
+                }
+            }
+        }
+        let start = js.json.number(about, "start") ?? -1.0
+        let ours_start = js.json.number(about, "compareStudioStart") ?? -1.0
+        let reference = js.json.text(about, "compareReference")
+        let sound = js.json.text(about, "compareAudio")
+        videos.push(protocol.Video {
+            path: f.path.clone()
+            layout: if exact { made } else { ink.usual_layout(category, film.ratio) }
+            category
+            layout_exact: exact
+            size: f.size
+            modified_ms: modified_ms(f.made)
+            start: if start >= 0.0 { start } else { start_in_name(f.path) }
+            stale
+            reference: if exact && notes.is_video(reference) { reference } else { "" }
+            ours_start: if exact && ours_start >= 0.0 { .Some(ours_start) } else { .None }
+            sound: if exact && (sound == "ours" || sound == "ref" || sound == "none") { sound } else { "" }
+        })
+    }
+    videos.sort_by { (a: protocol.Video, b: protocol.Video) -> std.Ordering =>
+        if rank(a) != rank(b) { rank(a).cmp(rank(b)) } else if a.modified_ms != b.modified_ms { b.modified_ms.cmp(a.modified_ms) } else { js.text.compare(b.path, a.path) }
+    }
+    protocol.Room { film, first: first_of(videos), videos }
+}
+
+/// `30000/1001`
+priv fn rate(text: str) -> f64 {
+    let parts = [std.num.parse_f64(part) ?? 0.0 for part in text.split("/")]
+    if parts.len() == 2 && parts[0] > 0.0 && parts[1] > 0.0 { parts[0] / parts[1] } else { 0.0 }
+}
+
+/// Size, length and rate of a video; `.None` when it has no picture.
+pub fn facts(dir: str, path: str) -> Option<protocol.Facts> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    let file = video_file(dir, path) ?? return .None
+    let asked: Vec<str> = ["-show_entries", "stream=codec_type,width,height,r_frame_rate,avg_frame_rate,duration:stream_disposition=attached_pic:stream_side_data=rotation:format=duration"]
+    let told = (try ffmpeg.probe(file, asked, 15)).ok() ?? return .None
+    let picture = std.json.Value.Null
+    let has_sound = false
+    for s in js.json.list(js.json.get(told, "streams")) {
+        let kind = js.json.text(s, "codec_type")
+        if kind == "audio" { has_sound = true }
+        if picture is .Null && kind == "video" && js.json.number(js.json.get(s, "disposition"), "attached_pic") != .Some(1.0) { picture = s.clone() }
+    }
+    let (width, height) = (js.json.whole(picture, "width") ?? 0, js.json.whole(picture, "height") ?? 0)
+    if width == 0 || height == 0 { return .None }
+    if js.json.list(js.json.get(picture, "side_data_list")).any({ d => (js.json.number(d, "rotation") ?? 0.0).abs() % 180.0 == 90.0 }) { std.mem.swap(mut width, mut height) }
+    let long = std.num.parse_f64(js.json.text(picture, "duration")) ?? 0.0
+    if !(long > 0.0) { long = std.num.parse_f64(js.json.text(js.json.get(told, "format"), "duration")) ?? 0.0 }
+    let fps = rate(js.json.text(picture, "avg_frame_rate"))
+    if fps == 0.0 { fps = rate(js.json.text(picture, "r_frame_rate")) }
+    let made = if stat_of(dir, path) is .Some(f) { js.json.text(evidence(dir, f), "compareLayout") } else { "" }
+    .Some(protocol.Facts {
+        path: path.clone(), width, height, has_sound
+        duration: std.num.max(long, 0.0)
+        fps: if fps == 0.0 { 30.0 } else { js.rounded(fps, 2) }
+        layout: if made == "hstack" || made == "vstack" { made } else { ink.layout_of(category_of(path), ratio(dir), width.to_f64(), height.to_f64()) }
+    })
+}
+
+/// The version of a video as a page names it; `.None` when it is gone.
+pub fn version(dir: str, path: str) -> Option<str> needs { std.sys.Fs } {
+    if video_file(dir, path).is_none() { return .None }
+    if stat_of(dir, path) is .Some(f) { .Some("${f.size}-${modified_ms(f.made)}") } else { .None }
+}

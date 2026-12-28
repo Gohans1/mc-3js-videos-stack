@@ -7,12 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const SOUND = resolve(dirname(fileURLToPath(import.meta.url)), "../sound");
-
-const tone = (file, expr, dur = 8) => {
-  const r = spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `aevalsrc=${expr}:s=48000:d=${dur}`, file]);
-  assert.equal(r.status, 0, String(r.stderr));
-};
+const SOUND = resolve(dirname(fileURLToPath(import.meta.url)), "../../dist/bin/sound.exe");
 
 const makeWav = (file, expr, dur = 4) => {
   mkdirSync(dirname(file), { recursive: true });
@@ -31,141 +26,7 @@ const writeFilm = (dir, { end = 4, pkg = {}, audio, timing, edit } = {}) => {
 };
 
 const runListen = (cwd, args = [], env = process.env) =>
-  spawnSync("python", [join(SOUND, "listen.py"), ...args], { cwd, encoding: "utf8", env });
-
-test("loudness_report, level peak-headroom limiting, and fit_encoded post-AAC limiting", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "listen-loud-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const spiky = join(dir, "spiky.wav");
-  tone(spiky, "0.03*sin(2*PI*440*t)+between(t\\,4\\,4.05)*0.6*sin(2*PI*900*t)");
-  const r = spawnSync(
-    "python",
-    [
-      "-c",
-      `import sys, json; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import level, loudness, loudness_report
-out = sys.argv[1].replace(".wav", "_out.wav")
-held = level(sys.argv[1], out, -14)
-i, _, tp = loudness(out)
-print(json.dumps({"held": held, "i": i, "tp": tp, "rep": loudness_report(out, -14, held)}))`,
-      spiky,
-    ],
-    { encoding: "utf8" },
-  );
-  assert.equal(r.status, 0, r.stderr);
-  const hit = JSON.parse(r.stdout);
-  assert.ok(hit.held > 1 && hit.tp <= -1.4);
-  assert.match(hit.rep.join("\n"), /stopped \d+\.\d dB short/);
-
-  const raw900 = join(dir, "raw900.wav");
-  tone(raw900, "0.03*sin(2*PI*440*t)+between(t\\,4\\,4.05)*0.6*sgn(sin(2*PI*900*t))");
-  const rFit = spawnSync(
-    "python",
-    [
-      "-c",
-      `import sys, json, subprocess; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import fit_encoded, loudness
-def enc(w): m = w.replace(".wav", ".m4a"); subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", w, "-c:a", "aac", "-b:a", "96k", m], check=True); return m
-out = sys.argv[1].replace("raw", "out")
-_, taken, _, _ = fit_encoded(sys.argv[1], out, -14, enc)
-print(json.dumps({"taken": taken, "tp": loudness(out.replace(".wav", ".m4a"))[2]}))`,
-      raw900,
-    ],
-    { encoding: "utf8" },
-  );
-  const gotFit = JSON.parse(rFit.stdout);
-  assert.ok(gotFit.taken > 0 && gotFit.tp <= -1);
-});
-
-test("analyse detects buried SFX, drowned lines, cuts, speaking-vs-silent masking, and mono phase cancellation", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "listen-analyse-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const voice = join(dir, "voice.wav");
-  const rest = join(dir, "rest.wav");
-  tone(voice, "0.1*sin(2*PI*1000*t)*(between(t\\,1\\,3)+between(t\\,5\\,7))");
-  tone(rest, "0.001*sin(2*PI*300*t)+0.6*sin(2*PI*300*t)*between(t\\,5\\,7)");
-  const r = spawnSync(
-    "python",
-    ["-c", `import json, sys; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import analyse; print(json.dumps(analyse(sys.argv[1], sys.argv[2], [5.0], [(2.0, 0.5, "thud"), (5.0, 0.5, "slam")])))`, voice, rest],
-    { encoding: "utf8" },
-  );
-  const got = JSON.parse(r.stdout);
-  assert.deepEqual(got.lines.map((l) => l.verdict), ["clear", "lost"]);
-  assert.equal(got.jumps.length, 1);
-
-  const buriedRest = join(dir, "buried-rest.wav");
-  tone(buriedRest, "0.05*sin(2*PI*200*t)+0.04*sin(2*PI*90*t)*between(t\\,2\\,2.5)");
-  const rBuried = spawnSync(
-    "python",
-    ["-c", `import json, sys; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import analyse; print(json.dumps(analyse(sys.argv[1], sys.argv[2], [], [(2.0, 0.5, "thud")])))`, voice, buriedRest],
-    { encoding: "utf8" },
-  );
-  assert.deepEqual(JSON.parse(rBuried.stdout).buried.map((b) => b.name), ["thud"]);
-
-  const mVoice = join(dir, "mv.wav");
-  const mRest = join(dir, "mr.wav");
-  tone(mVoice, "0.1*sin(2*PI*1000*t)*between(t\\,1\\,3)|0.1*sin(2*PI*1000*t)*between(t\\,1\\,3)");
-  tone(mRest, "0.05*sin(2*PI*300*t)+0.1*sin(2*PI*500*t)*between(t\\,4\\,6)|0.05*sin(2*PI*310*t)-0.1*sin(2*PI*500*t)*between(t\\,4\\,6)");
-  const rMono = spawnSync("python", ["-c", `import json, sys; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import mono; print(json.dumps(mono(sys.argv[1], sys.argv[2])))`, mVoice, mRest], { encoding: "utf8" });
-  const gotMono = JSON.parse(rMono.stdout);
-  assert.deepEqual(gotMono.stretches.map((s) => [s.stem, Math.round(s.from), Math.round(s.to)]), [["rest", 4, 6]]);
-  assert.ok(gotMono.stretches[0].loss > 6);
-});
-
-test("analyse judges narration with only short pauses phrase by phrase, so one buried phrase is not averaged away", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "listen-phrases-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const voice = join(dir, "voice.wav");
-  const rest = join(dir, "rest.wav");
-  tone(voice, "0.1*sin(2*PI*1000*t)*not(between(t\\,2.4\\,2.6)+between(t\\,4.9\\,5.1))", 8);
-  tone(rest, "0.001*sin(2*PI*300*t)+0.1*sin(2*PI*300*t)*between(t\\,3\\,4.5)", 8);
-  const r = spawnSync(
-    "python",
-    ["-c", `import json, sys; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import analyse; print(json.dumps(analyse(sys.argv[1], sys.argv[2])))`, voice, rest],
-    { encoding: "utf8" },
-  );
-  assert.equal(r.status, 0, r.stderr);
-  const { lines } = JSON.parse(r.stdout);
-  const bad = lines.filter((l) => l.verdict !== "clear");
-  assert.equal(bad.length, 1);
-  assert.equal(bad[0].verdict, "lost");
-  assert.ok(bad[0].from >= 2 && bad[0].to <= 5.5, `${bad[0].from}-${bad[0].to}`);
-  assert.ok(lines.length >= 3);
-});
-
-test("analyse keeps clear back-to-back hits and a film that ends on its last word free of alarms", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "listen-dense-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const analyse = (voice, rest, hits) => {
-    const r = spawnSync(
-      "python",
-      ["-c", `import json, sys; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import analyse; print(json.dumps(analyse(sys.argv[1], sys.argv[2], [], [tuple(h) for h in json.loads(sys.argv[3])])))`, voice, rest, JSON.stringify(hits)],
-      { encoding: "utf8" },
-    );
-    assert.equal(r.status, 0, r.stderr);
-    return JSON.parse(r.stdout);
-  };
-  const voice = join(dir, "voice.wav");
-  const rest = join(dir, "rest.wav");
-  tone(voice, "0.1*sin(2*PI*1000*t)*between(t\\,1\\,8)");
-  tone(rest, "0.002*sin(2*PI*200*t)+0.1*sin(2*PI*90*t)*(between(t\\,2\\,2.2)+between(t\\,2.6\\,2.8))");
-  const got = analyse(voice, rest, [[2.0, 0.2, "step one"], [2.6, 0.2, "step two"]]);
-  assert.deepEqual(got.buried, []);
-  assert.equal(got.abrupt_end, false);
-
-  const rapidRest = join(dir, "rapid-rest.wav");
-  const hitTimes = Array.from({ length: 8 }, (_, i) => +(2.0 + i * 0.32).toFixed(2));
-  const hitExpr = hitTimes.map((t) => `between(t\\,${t}\\,${(t + 0.08).toFixed(2)})`).join("+");
-  tone(rapidRest, `0.008*sin(2*PI*200*t)+0.16*sin(2*PI*120*t)*(${hitExpr})`, 6);
-  const rapid = analyse(
-    voice,
-    rapidRest,
-    hitTimes.map((t, i) => [t, 0.08, `chop-${i + 1}`]),
-  );
-  assert.deepEqual(rapid.buried, []);
-
-  const cutMusic = join(dir, "cut-music.wav");
-  tone(cutMusic, "0.1*sin(2*PI*200*t)");
-  assert.equal(analyse(voice, cutMusic, []).abrupt_end, true);
-});
+  spawnSync(SOUND, ["listen", ...args], { cwd, encoding: "utf8", env });
 
 test("listen CLI validates timelines/flags and tracks stems/partial-alts on choices.json", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "listen-cli-"));
@@ -198,12 +59,12 @@ test("listen CLI validates timelines/flags and tracks stems/partial-alts on choi
   assert.equal(JSON.parse(readFileSync(join(dir, "renders/listen_stems/stamp.json"), "utf8")).hits.length, 0);
 });
 
-test("mix.py and listen fail cleanly on missing video or corrupt edit.json", (t) => {
+test("mix and listen fail cleanly on missing video or corrupt edit.json", (t) => {
   const mixDir = mkdtempSync(join(tmpdir(), "listen-novid-"));
   t.after(() => rmSync(mixDir, { recursive: true, force: true }));
   mkdirSync(join(mixDir, "renders"));
   writeFileSync(join(mixDir, "renders/draft_video.mp4"), "x");
-  assert.match(spawnSync("python", [join(SOUND, "mix.py"), "renders/nope.mp4"], { cwd: mixDir, encoding: "utf8" }).stderr, /draft_video\.mp4/);
+  assert.match(spawnSync(SOUND, ["mix", "renders/nope.mp4"], { cwd: mixDir, encoding: "utf8" }).stderr, /draft_video\.mp4/);
 
   const badJsonDir = mkdtempSync(join(tmpdir(), "listen-badjson-"));
   t.after(() => rmSync(badJsonDir, { recursive: true, force: true }));
@@ -240,7 +101,7 @@ test("listen --fresh retains valid stems on decode failure, reports short-window
   writeFileSync(join(dir, "renders/live/studio.json"), JSON.stringify({ port: srv.address().port }));
 
   const fail = await new Promise((done) => {
-    const c = spawn("python", [join(SOUND, "listen.py")], { cwd: dir });
+    const c = spawn(SOUND, ["listen"], { cwd: dir });
     c.on("close", (status) => done(status));
   });
   assert.equal(fail, 1);
@@ -260,39 +121,6 @@ test("voice-role tracks become voice stems and faint hits trigger QUIET in analy
       lufs: -14,
       drive: 0,
       beds: [],
-      sfx: [{ name: "take", at: 0, gain: 0, track: "v" }],
-      tracks: [
-        { id: "v", name: "Voice", role: "voice" },
-        { id: "fx", name: "Custom", role: "custom" },
-      ],
-    },
-  });
-  const stemProbe = spawnSync(
-    "python",
-    [
-      "-c",
-      `import sys,pathlib,json,subprocess,array,math; sys.path.insert(0,sys.argv[1]); import listen
-out=pathlib.Path('stems'); out.mkdir(); v,r,hits=listen.stems(out)
-def rms(f):
-  b=subprocess.run(['ffmpeg','-v','error','-i',str(f),'-ss','0.1','-t','0.2','-ac','1','-f','f32le','-'],capture_output=True,check=True).stdout
-  a=array.array('f'); a.frombytes(b); return math.sqrt(sum(x*x for x in a)/len(a))
-print(json.dumps({'voice':rms(v),'rest':rms(r),'hits':hits}))`,
-      SOUND,
-    ],
-    { cwd: dir, encoding: "utf8", timeout: 30_000 },
-  );
-  assert.equal(stemProbe.status, 0, stemProbe.stderr);
-  const stems = JSON.parse(stemProbe.stdout);
-  assert.ok(stems.voice > 0.05 && stems.rest < 1e-5 && stems.hits.length === 0);
-
-  writeFileSync(
-    join(dir, "src/timeline/audio.json"),
-    JSON.stringify({
-      narration: "narration",
-      voice: false,
-      lufs: -14,
-      drive: 0,
-      beds: [],
       sfx: [
         { name: "take", at: 0, gain: 0, track: "v" },
         { name: "tick", at: 1, gain: 0, track: "fx" },
@@ -301,8 +129,8 @@ print(json.dumps({'voice':rms(v),'rest':rms(r),'hits':hits}))`,
         { id: "v", name: "Voice", role: "voice" },
         { id: "fx", name: "Custom", role: "custom" },
       ],
-    }),
-  );
+    },
+  });
 
   const r = runListen(dir);
   assert.equal(r.status, 0, r.stderr);
@@ -379,23 +207,3 @@ test("listen says where each effect's hit lands, and warns about a late one", (t
   assert.doesNotMatch(near.stdout, /hit lands 5\./);
 });
 
-test("a drive whose limiter has nothing to make room for is named with the lower value to set", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "listen-drive-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const low = join(dir, "low.wav");
-  const full = join(dir, "full.wav");
-  tone(low, "0.5*sin(2*PI*440*t)");
-  tone(full, "0.8*sin(2*PI*440*t)");
-  const r = spawnSync(
-    "python",
-    ["-c", `import sys, json; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import loudness_report
-low, full = sys.argv[1:]
-print(json.dumps([loudness_report(low, -9, 0.0, 6), loudness_report(low, -9, 0.0, 0), loudness_report(full, -5, 0.0, 6)]))`, low, full],
-    { encoding: "utf8" },
-  );
-  assert.equal(r.status, 0, r.stderr);
-  const [roomy, undriven, atCeiling] = JSON.parse(r.stdout).map((lines) => lines.join("\n"));
-  assert.match(roomy, /true peak is 4\.5 dB under the -1\.5 dBTP ceiling.*set audio\.json drive to [12] /);
-  assert.doesNotMatch(undriven, /under the -1\.5 dBTP ceiling/);
-  assert.doesNotMatch(atCeiling, /under the -1\.5 dBTP ceiling/);
-});

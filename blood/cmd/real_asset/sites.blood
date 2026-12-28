@@ -1,0 +1,226 @@
+/// The sites files come from: how each is asked, and what its answers mean.
+namespace real_asset
+
+const ACG: str = "https://ambientcg.com/api/v3/assets"
+const ACG_FIELDS: str = "downloads,title,tags,type,dimensions,maps,url,thumbnails,downloadStatistics"
+const FAB: str = "https://www.fab.com"
+const FAB_LICENSE: str = "Fab Standard License (Personal tier)"
+const MEGASCANS: str = "Quixel Megascans"
+const MIXAMO_LICENSE: str = "Mixamo (Adobe): royalty free in films and games, raw files never redistributed"
+const RESOLUTIONS: [str; 5] = ["1k", "2k", "4k", "8k", "16k"]
+
+/// `"4k"` and what Fab calls it.
+const FAB_TIERS: [(str, str); 4] = [("1k", "low"), ("2k", "mid"), ("4k", "high"), ("8k", "raw")]
+
+/// `encodeURIComponent`.
+priv fn encoded(text: str) -> str {
+    let out = ""
+    std.url.encode_component(mut out, text)
+    for (code, mark) in [("%21", "!"), ("%27", "'"), ("%28", "("), ("%29", ")"), ("%2A", "*")] { out = out.replace(code, mark) }
+    out
+}
+
+/// The document at `url`. `none` is the advice when there is no such thing; without it a 404 is an
+/// error like any other.
+priv fn ask_site(url: str, headers: Vec<(str, str)>, none: str) -> std.json.Value needs { web.Net, std.sys.Clock } fails { args.Halt } {
+    let all: Vec<(str, str)> = [("User-Agent", "mc-films-real-asset")]
+    for (name, value) in headers { all.push((name.clone(), value.clone())) }
+    web.get_json(url, all) catch {
+        web.Refused { url, status, reason } => {
+            if status == 404 && !none.is_empty() { fail wrong(none) }
+            fail broken(web.Refused { url, status, reason }.text())
+        },
+        web.Down { why } => fail broken(why),
+    }
+}
+
+/// An address from the settings, or the real one.
+priv fn base_of(d: Desk, name: str, normal: str) -> str needs { std.sys.Env } {
+    let base = d.v.setting(name) ?? normal.clone()
+    while base.ends_with("/") { base = base[..base.len() - 1].clone() }
+    if base.is_empty() { normal.clone() } else { base }
+}
+
+priv fn haven(d: Desk) -> str needs { std.sys.Env } { base_of(d, "POLYHAVEN_API_BASE", "https://api.polyhaven.com") }
+
+/// What Poly Haven says of `id`: `info` or `files`.
+priv fn haven_json(base: str, kind: str, id: str) -> std.json.Value needs { web.Net, std.sys.Clock } fails { args.Halt } {
+    ask_site("$base/$kind/$id", [], "Poly Haven has no $id (use the exact case-sensitive id from bun run real-asset search <words>, such as Barrel_01 or barrel_03)")?
+}
+
+/// `0.50 x 1.20 m (width x height)`, from millimetres.
+priv fn metres(size: std.json.Value) -> Option<str> {
+    let sides = [if one is .Number(n) { std.num.parse_f64(n.text) ?? 0.0 } else { 0.0 } for one in js.json.list(size)]
+    if sides.len() != 2 && sides.len() != 3 { return .None }
+    let names = if sides.len() == 3 { "width x depth x height" } else { "width x height" }
+    .Some("${std.text.join([js.fixed(side / 1000.0, 2) for side in sides], " x ")} m ($names)")
+}
+
+priv fn authors(entry: std.json.Value) -> str { std.text.join([pair.0.clone() for pair in js.json.entries(js.json.get(entry, "authors"))], ", ") }
+
+/// The name of a colour map with a number, `col_1` or `Coll1`.
+priv fn is_numbered_colour(key: str) -> bool {
+    let low = std.text.lower(key)
+    let rest = low.strip_prefix("coll") ?? (low.strip_prefix("col") ?? "")
+    rest = rest.strip_prefix("_") ?? rest
+    for i in 0..rest.len() { if !std.text.is_ascii_digit(rest.byte(i)) { return false } }
+    !rest.is_empty()
+}
+
+/// The key of the first colour map of a Poly Haven texture.
+priv fn colour_map(offered: std.json.Value) -> str fails { args.Halt } {
+    let keys = [pair.0.clone() for pair in js.json.entries(offered)]
+    if keys.contains("Diffuse") { return "Diffuse" }
+    for key in keys { if is_numbered_colour(key) { return key.clone() } }
+    fail broken("no colour map on offer; it has ${std.text.join(keys, ", ")}")
+}
+
+priv fn acg_sets(query: str) -> Vec<std.json.Value> needs { web.Net, std.sys.Clock } fails { args.Halt } {
+    js.json.list(js.json.get(ask_site("$ACG?$query&include=$ACG_FIELDS", [], "")?, "assets"))
+}
+
+/// The set `id`, when it is one a film can load.
+priv fn acg_set(id: str) -> std.json.Value needs { web.Net, std.sys.Clock } fails { args.Halt } {
+    let found = acg_sets("id=${encoded(id)}")?
+    if found.is_empty() || std.text.lower(js.json.str(found[0], "id") ?? "") != std.text.lower(id) {
+        fail wrong("ambientCG has no $id: bun run real-asset search <words> --type texture")
+    }
+    let kind = js.json.str(found[0], "type") ?? ""
+    if !one_of(kind, "material decal atlas") { fail wrong("$id is an ambientCG $kind; only material, decal, atlas sets are fetched here") }
+    found[0].clone()
+}
+
+/// What an ambientCG set is; a decal without a cut-out says so.
+priv fn acg_kind(entry: std.json.Value) -> str {
+    let kind = js.json.str(entry, "type") ?? ""
+    if kind == "decal" && !js.json.strs(js.json.get(entry, "maps")).contains("opacity") { "decal, no cut-out" } else { kind }
+}
+
+/// `2.00 x 2.00 m`, from centimetres.
+priv fn acg_tile(entry: std.json.Value) -> Option<str> {
+    let size = js.json.get(entry, "dimensions")
+    let width = js.json.number(size, "width") ?? 0.0
+    if width == 0.0 { return .None }
+    .Some("${js.fixed(width / 100.0, 2)} x ${js.fixed((js.json.number(size, "height") ?? 0.0) / 100.0, 2)} m")
+}
+
+priv fn no_token(d: Desk) -> str { "SKETCHFAB_API_TOKEN is not set: add SKETCHFAB_API_TOKEN=<token> to ${js.path.join(d.v.root, ".env.local")} (token: sketchfab.com/settings/password)" }
+
+priv fn has_token(d: Desk) -> bool needs { std.sys.Env } { d.v.setting("SKETCHFAB_API_TOKEN").is_some() }
+
+/// Where Sketchfab is asked, and with what token.
+pub struct Door { base: str, token: str }
+
+priv fn sketchfab_door(d: Desk) -> Door needs { std.sys.Env } fails { args.Halt } {
+    let .Some(token) = d.v.setting("SKETCHFAB_API_TOKEN") else { fail wrong(no_token(d)) }
+    Door { base: base_of(d, "SKETCHFAB_API_BASE", "https://api.sketchfab.com/v3"), token }
+}
+
+priv fn sketchfab(door: Door, path: str) -> std.json.Value needs { web.Net, std.sys.Clock } fails { args.Halt } {
+    ask_site("${door.base}$path", [("Authorization", "Token ${door.token}")], "Sketchfab has no $path: bun run real-asset search <words>")?
+}
+
+/// A public page of Fab; `None` when it has none.
+priv fn fab_json(path: str) -> Option<std.json.Value> needs { web.Net } fails { args.Halt } {
+    let url = "$FAB$path"
+    let answer = web.Net.ask(web.Ask { url: url.clone(), headers: [("User-Agent", "Mozilla/5.0")], timeout_ms: 60000, to: .None }) catch { web.Down { why } => fail broken(why) }
+    if answer.status == 404 { return .None }
+    if !answer.ok() { fail broken("$url answered ${answer.status}") }
+    .Some(std.json.Value.parse(answer.body) catch { bad => fail broken("$url: ${bad.format()}") })
+}
+
+priv fn fab_listing(uid: str) -> std.json.Value needs { web.Net } fails { args.Halt } {
+    if fab_json("/i/listings/$uid")? is .Some(listing) { listing } else { fail wrong("Fab has no $uid: bun run real-asset search <words> --source fab") }
+}
+
+/// The glTF zips of a listing.
+priv fn fab_zips(uid: str) -> Vec<std.json.Value> needs { web.Net } fails { args.Halt } {
+    if fab_json("/i/listings/$uid/asset-formats/gltf")? is .Some(found) { js.json.list(js.json.get(found, "files")) } else { [] }
+}
+
+/// The zip of exactly the size `res`.
+priv fn fab_zip(zips: Vec<std.json.Value>, res: str) -> Option<std.json.Value> {
+    for (name, tier) in FAB_TIERS {
+        if name != res { continue }
+        for zip in zips { if (js.json.str(zip, "name") ?? "").ends_with("_$tier.zip") { return .Some(zip.clone()) } }
+    }
+    .None
+}
+
+priv fn is_megascan(listing: std.json.Value) -> bool { js.json.str(js.json.get(listing, "user"), "sellerName") == Option.Some(MEGASCANS) }
+
+/// The offer that costs nothing for a person.
+priv fn free_offer(listing: std.json.Value) -> Option<str> {
+    for one in js.json.list(js.json.get(listing, "licenses")) {
+        if js.json.str(one, "slug") == Option.Some("personal") && js.json.number(js.json.get(one, "priceTier"), "price") == Option.Some(0.0) { return js.json.str(one, "offerId") }
+    }
+    .None
+}
+
+/// Whether a listing is a surface; everything else is a model.
+priv fn is_surface(listing: std.json.Value) -> bool { one_of(js.json.str(listing, "listingType") ?? "", "material decal atlas") }
+
+/// The widest picture up to 720 pixels, or the smallest there is.
+priv fn picture(images: std.json.Value) -> Option<str> {
+    let best: Option<(f64, str)> = .None
+    for one in js.json.list(images) {
+        let width = js.json.number(one, "width") ?? 0.0
+        let better = if best is .Some((held, _)) { if width <= 720.0 { held > 720.0 || width >= held } else { width < held } } else { true }
+        if better { best = .Some((width, js.json.str(one, "url") ?? "")) }
+    }
+    if best is .Some((_, url)) { .Some(url) } else { .None }
+}
+
+/// A site and an id on it, `polyhaven:Barrel_01`.
+priv fn site_and_id(id: str) -> (str, str) fails { args.Halt } {
+    let at = id.find(":") ?? id.len()
+    let site = id[..at].clone()
+    let name = if at < id.len() { id[at + 1..].clone() } else { "" }
+    if !one_of(site, "polyhaven ambientcg sketchfab fab mixamo unity") || name.is_empty() || std.text.split_whitespace(name) != [name.clone()] {
+        fail wrong("which asset? ids look like polyhaven:Barrel_01, ambientcg:Carpet016, sketchfab:<uid>, fab:<listing uid> or mixamo:<uuid>, from bun run real-asset search <words>, or unity:<effect> (a VFX flipbook)")
+    }
+    if site == "fab" && !is_uuid(name) { fail wrong("$id is not a Fab id (a listing uuid from bun run real-asset search <words> --source fab)") }
+    if site == "mixamo" && !is_uuid(name) { fail wrong("$id is not a Mixamo id (a uuid from bun run real-asset search <words> --source mixamo)") }
+    (site, name)
+}
+
+/// Small letters only, as both sites write them.
+priv fn is_uuid(text: str) -> bool {
+    if text.len() != 36 { return false }
+    for i in 0..36 {
+        let c = text.byte(i)
+        if i == 8 || i == 13 || i == 18 || i == 23 { if c != '-' { return false } } else if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) { return false }
+    }
+    true
+}
+
+test "an id names its site, and a wrong one says what ids look like" {
+    let said: fn(str) -> str = { (id: str) -> str => match try site_and_id(id) { .Ok(pair) => "${pair.0} ${pair.1}", .Err(h) => h.err } }
+    assert said("polyhaven:Barrel_01") == "polyhaven Barrel_01" && said("unity:a:b") == "unity a:b"
+    for id in ["", "Barrel_01", "polyhaven:", "polyhaven:a b", "nowhere:x"] { assert said(id).starts_with("which asset? ids look like ") }
+    assert said("fab:x") == "fab:x is not a Fab id (a listing uuid from bun run real-asset search <words> --source fab)\n"
+    assert said("mixamo:C9C68C4C-b96c-11e4-a802-0aaa78deedf9").contains("is not a Mixamo id")
+    assert said("mixamo:c9c68c4c-b96c-11e4-a802-0aaa78deedf9") == "mixamo c9c68c4c-b96c-11e4-a802-0aaa78deedf9"
+}
+
+test "a query is encoded as JavaScript does it" { assert encoded("a b&c's (é)*!%21") == "a%20b%26c's%20(%C3%A9)*!%2521" }
+
+test "the picture that fits a contact sheet" {
+    let of: fn(str) -> Option<str> = { (text: str) -> Option<str> => picture(std.json.Value.parse(text) ?? std.json.Value.Null) }
+    assert of("[{\"width\":1920,\"url\":\"big\"},{\"width\":200,\"url\":\"small\"},{\"width\":640,\"url\":\"fits\"}]") == Option.Some("fits")
+    assert of("[{\"width\":1920,\"url\":\"big\"},{\"width\":1000,\"url\":\"less\"}]") == Option.Some("less")
+    assert of("[]").is_none()
+}
+
+test "a texture's first colour map" {
+    let of: fn(str) -> str = { (text: str) -> str => match try colour_map(std.json.Value.parse(text) ?? std.json.Value.Null) { .Ok(key) => key, .Err(h) => h.err } }
+    assert of("{\"arm\":1,\"coll_2\":1,\"Diffuse\":1}") == "Diffuse"
+    assert of("{\"arm\":1,\"Coll1\":1,\"col_02\":1}") == "Coll1"
+    assert of("{\"arm\":1,\"color\":1,\"col\":1}") == "no colour map on offer; it has arm, color, col\n"
+}
+
+test "only a Megascan offer without a price is free" {
+    let of: fn(str) -> std.json.Value = { (price: str) -> std.json.Value => std.json.Value.parse("{\"licenses\":[{\"slug\":\"professional\",\"offerId\":\"p\",\"priceTier\":{\"price\":0}},{\"slug\":\"personal\",\"offerId\":\"o\",\"priceTier\":{\"price\":$price}}]}") ?? std.json.Value.Null }
+    assert free_offer(of("0")) == Option.Some("o")
+    assert free_offer(of("19.99")).is_none() && free_offer(.Null).is_none()
+}

@@ -78,7 +78,7 @@ Three critics audited `861` shot rows (`801` non-opening boundaries) across 60 Z
 
 ## Open Multi-Medium Quantitative Eval (`v4-open`, 2026-11-24)
 
-Broadened Role line 4 from `3D or hybrid pipelines` to `any target medium (3D, 2D, animation, motion graphics, live-action, or hybrid)`, built the deterministic 100-point scorer `scripts/score-breakdown.ts` (Pillar 1 contract/hygiene `25` + Pillar 2 `scenes.py` cut alignment `25` + Pillar 3 12-frame 30fps GT audit `50`), and evaluated 4 diverse mediums live on `gemini-4-hydrogen` (`48/48` native 30fps GT panels verified visually). Initial testing caught a silent-clip assumption bug on captioned videos (`zdf28_grape_plasma` & `food_3dcg`); adding an explicit active-audio-listening guard in Rule 2 fixed it cleanly (verified live on `zdf28_grape_plasma_v4b` catching male VO pauses and ambient hum tail):
+Broadened Role line 4 from `3D or hybrid pipelines` to `any target medium (3D, 2D, animation, motion graphics, live-action, or hybrid)`, built the deterministic 100-point scorer `mc score-breakdown` (Pillar 1 contract/hygiene `25` + Pillar 2 `scenes.py` cut alignment `25` + Pillar 3 12-frame 30fps GT audit `50`), and evaluated 4 diverse mediums live on `gemini-4-hydrogen` (`48/48` native 30fps GT panels verified visually). Initial testing caught a silent-clip assumption bug on captioned videos (`zdf28_grape_plasma` & `food_3dcg`); adding an explicit active-audio-listening guard in Rule 2 fixed it cleanly (verified live on `zdf28_grape_plasma_v4b` catching male VO pauses and ambient hum tail):
 
 | Clip | Medium | Pillar 1 (`/25`) | Pillar 2 (`/25`) | Pillar 3 (`/50`) | Total (`/100`) |
 | --- | --- | --- | --- | --- | --- |

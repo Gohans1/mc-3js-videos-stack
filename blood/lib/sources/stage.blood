@@ -1,0 +1,28 @@
+/// A folder of files that becomes visible whole: it fills up as `<folder>.part` and is renamed at
+/// the end. A download that stopped goes on where it was, as long as it is the same address.
+namespace sources
+
+const MARKER: str = ".source"
+
+/// `<folder>.part`, emptied when it holds another address.
+pub fn stage(folder: str, url: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let part = "$folder.part"
+    let marker = js.path.join(part, MARKER)
+    if std.sys.Fs.exists(part)? && (std.sys.Fs.read_text(marker) ?? "") != url { std.sys.Fs.remove_tree(part)? }
+    files.write(marker, url)?
+    part
+}
+
+/// Puts a filled stage in the folder's place. When that fails, the old folder stays.
+pub fn commit(part: str, folder: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    files.remove_quiet(js.path.join(part, MARKER))
+    let had = std.sys.Fs.exists(folder)?
+    let backup = web.beside("$folder.bak", "")?
+    if had { files.rename(folder, backup)? }
+    if (try files.rename(part, folder)) is .Err(e) {
+        if had { files.rename(backup, folder) ?? () }
+        fail e
+    }
+    // A picture that is open somewhere may keep the backup from going; the new folder is in place.
+    if had { std.sys.Fs.remove_tree(backup) ?? () }
+}

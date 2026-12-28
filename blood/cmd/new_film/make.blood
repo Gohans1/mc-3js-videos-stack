@@ -1,0 +1,138 @@
+/// The film's folder: a free port, the copied template, its `package.json` and the names it answers to.
+namespace new_film
+
+/// What a template leaves behind from its own runs.
+const LEFT_OUT: [str; 4] = ["node_modules", "renders", "__pycache__", ".studio"]
+
+const FIRST_PORT: u64 = 4324
+
+priv fn package_of(root: str, file: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    let shown = js.path.posix(js.path.relative(root, file))
+    try { std.json.Value.parse(files.read(file)?)? } catch {
+        std.sys.IoError { kind, .. } => fail stop(1, "cannot read $shown: $kind"),
+        std.Malformed { .. } => fail stop(1, "$shown is not UTF-8"),
+        std.json.Bad { .. } => fail stop(1, "$shown is not valid JSON: fix it, bun run check says where"),
+    }
+}
+
+/// Every folder of `films/` with a `package.json`.
+priv fn films_of(root: str) -> Vec<str> needs { std.sys.Fs } {
+    let home = js.path.resolve(root, "films")
+    [js.path.resolve(home, name) for name in names_in(home) if is_there(js.path.resolve(home, "$name/package.json"))]
+}
+
+/// The port in `bun node_modules/live-studio/src/live.mjs 4330`.
+priv fn port_in(line: str) -> Option<u64> {
+    let at = line.find("live.mjs ") ?? return .None
+    let tail = line[at + "live.mjs ".len()..].clone()
+    let digits: u64 = 0
+    while digits < tail.len() && std.text.is_ascii_digit(tail.byte(digits)) { digits += 1 }
+    .Some(std.num.parse_u64(tail[..digits]) ?? return .None)
+}
+
+/// The asked port or one above the films' highest; refused when a film has it or the name is a package's.
+priv fn free_port(root: str, films: Vec<str>, ask: Ask) -> u64 needs { std.sys.Fs } fails { args.Halt } {
+    let used: Vec<u64> = []
+    let taken = false
+    for dir in films {
+        let doc = package_of(root, js.path.resolve(dir, "package.json"))?
+        if js.json.str(doc, "name") == Option.Some(ask.name.clone()) { taken = true }
+        if port_in(js.json.str(js.json.get(doc, "scripts"), "studio") ?? "") is .Some(port) { used.push(port) }
+    }
+    let packages = js.path.resolve(root, "packages")
+    let others: Vec<str> = [js.path.resolve(packages, "$name/package.json") for name in names_in(packages)]
+    others.push(js.path.resolve(root, "package.json"))
+    for file in others {
+        if is_there(file) && js.json.str(package_of(root, file)?, "name") == Option.Some(ask.name.clone()) { taken = true }
+    }
+    if taken { fail stop(2, "workspace package \"${ask.name}\" exists already; choose another film name.\nnext: bun run new-film <different-name> [port]") }
+    let port = FIRST_PORT
+    for one in used { port = std.num.max(port, one + 1) }
+    if ask.port is .Some(asked) { port = asked }
+    if port > 65535 || used.contains(port) {
+        let why = if port > 65535 { "exceeds 65535" } else { "is already assigned to a film" }
+        fail stop(2, "studio port $port $why: bun run new-film ${ask.name} <unused port from 1024 to 65535>")
+    }
+    port
+}
+
+/// Copies what is in `from` over `to`, without the leavings of runs.
+priv fn copy_tree(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(to)?
+    for entry in std.sys.Fs.list(from)? {
+        if LEFT_OUT.any({ name => name == entry.name }) { continue }
+        let source = js.path.resolve(from, entry.name)
+        let target = js.path.resolve(to, entry.name)
+        if entry.kind is .Dir { copy_tree(source, target)? } else { let _ = std.sys.Fs.copy_file(source, target)? }
+    }
+}
+
+/// Writes the name, the port and the picture's shape into the film's `package.json`.
+priv fn name_film(file: str, name: str, port: u64, ratio: Option<str>)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, std.sys.IoError }
+{
+    let text = files.read(file) catch {
+        std.sys.IoError { kind, path } => fail std.sys.io(kind, path),
+        std.Malformed { .. } => fail stop(1, "$file is not UTF-8"),
+    }
+    text = text.replace("__NAME__", name).replace("__PORT__", "$port")
+    if ratio is .Some(shape) {
+        text = try { "${js.stringify(with_ratio(std.json.Value.parse(text)?, shape), 2)?}\n" } catch {
+            std.json.Bad { .. } => fail stop(1, "$file is not valid JSON"),
+        }
+    }
+    files.write(file, text)?
+}
+
+/// `doc` with `live-studio.ratio` set, every other member where it was.
+priv fn with_ratio(doc: std.json.Value, ratio: str) -> std.json.Value {
+    with(doc, "live-studio", with(js.json.get(doc, "live-studio"), "ratio", .Str(ratio.clone())))
+}
+
+priv fn with(doc: std.json.Value, key: str, move value: std.json.Value) -> std.json.Value {
+    let out = std.json.object()
+    let found = false
+    if doc is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys.get(i) == key { found = true; out.push(key, value.clone()) } else { out.push(keys.get(i), values.get(i).clone()) }
+        }
+    }
+    if !found { out.push(key, value) }
+    out.finish()
+}
+
+/// `.live_hosts`, the names the studio may be opened under: those of another film, else this
+/// computer's own on Tailscale.
+@inline
+priv fn seed_hosts(films: Vec<str>, home: str, status: () -> str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let target = js.path.resolve(home, ".live_hosts")
+    for dir in films {
+        let hosts = js.path.resolve(dir, ".live_hosts")
+        if is_there(hosts) { let _ = std.sys.Fs.copy_file(hosts, target)?; return }
+    }
+    if tailnet_name(status()) is .Some(host) { std.sys.write_text(target, "$host\n")? }
+}
+
+/// What Tailscale says of itself; "" when it is not here or does not answer in three seconds.
+priv fn tailnet_status() -> str needs { std.sys.Process } {
+    let cmd = std.sys.command("tailscale")
+    cmd.args = ["status", "--json"]
+    cmd.timeout_ns = 3_000_000_000
+    let said = try std.sys.Process.run_status(cmd)
+    if said is .Ok(out) { if out.status is .Code { code: 0 } { return out.stdout.clone() } }
+    ""
+}
+
+/// This computer's name on Tailscale, if it is a plain host name.
+priv fn tailnet_name(status: str) -> Option<str> {
+    let doc = std.json.Value.parse(status) ?? return .None
+    let raw = (js.json.str(js.json.get(doc, "Self"), "DNSName") ?? "").trim()
+    while raw.ends_with(".") { raw = raw[..raw.len() - 1].clone() }
+    let host = std.text.lower(raw)
+    if host.is_empty() || host.starts_with(".") || host.contains("..") { return .None }
+    for i in 0..host.len() {
+        let c = host.byte(i)
+        if !(c == '.' || c == '-' || std.text.is_ascii_alnum(c)) { return .None }
+    }
+    .Some(host)
+}

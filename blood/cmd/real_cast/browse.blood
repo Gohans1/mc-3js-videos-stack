@@ -1,0 +1,89 @@
+/// `--assets`: what MPFB has to wear, without starting Blender.
+namespace real_cast
+
+/// The kind and the words: the word behind `--assets` is the kind, else the first word.
+priv fn kind_and_words(argv: Vec<str>, names: Vec<str>) -> (str, Vec<str>) {
+    let next = ""
+    for i in 0..argv.len() { if argv[i] == "--assets" || argv[i] == "--wardrobe" { next = argv.get_cloned(i + 1) ?? ""; break } }
+    let at: u64 = 0
+    for i in 0..names.len() { if names[i] == next { at = i; break } }
+    if names.is_empty() { return ("", []) }
+    (names[at].clone(), [names[i].clone() for i in 0..names.len() if i != at])
+}
+
+priv fn read_assets(data: str, kinds: Vec<str>) -> Vec<Asset> needs { std.sys.Fs, std.tasks.Tasks } fails { args.Halt } { assets_of(data, kinds) catch { e => fail unread(e) } }
+
+/// How many of each kind there are.
+priv fn kinds_text(a: Asked, data: str) -> str needs { std.sys.Fs, std.tasks.Tasks } fails { args.Halt } {
+    if a.look { fail wrong("--look with --assets needs a kind: bun run real-cast --assets clothes [words] --look") }
+    let lines: Vec<str> = []
+    let rows: Vec<std.json.Value> = []
+    let all = read_assets(data, [kind.clone() for kind in KINDS])?
+    for kind in KINDS {
+        let total = all.count { one => one.kind == kind }
+        let usable = all.count { one => one.kind == kind && one.license.is_some() }
+        lines.push("${js.text.pad_end(kind, 10)} ${js.text.pad_start("$usable", 3)} usable (${total - usable} blocked)")
+        rows.push(js.json.of(Count { kind: kind.clone(), usable, blocked: total - usable, total }))
+    }
+    if a.json {
+        let o = std.json.object()
+        o.push("dataDir", .Str(data.clone()))
+        o.push("kinds", js.json.of(rows))
+        return json(o.finish())
+    }
+    "${std.text.join(lines, "\n")}\nnext: bun run real-cast --assets <kind> [words...] [--look]\n"
+}
+
+@derive(std.Json)
+pub struct Count { kind: str, usable: u64, blocked: u64, total: u64 }
+
+priv fn browse(a: Asked, d: Desk) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { args.Halt } {
+    let .Some(data) = blender.mpfb_data(d.v.setting("MPFB_DATA")) else { fail broken("no MPFB user data folder found: run bun run real-cast --setup first (or set MPFB_DATA)") }
+    let (first, rest) = kind_and_words(with_kind_apart(std.os.args()), a.names)
+    if first.is_empty() { return kinds_text(a, data)? }
+    let kind = std.text.lower(first)
+    let all_kinds: Vec<str> = [one.clone() for one in KINDS]
+    let is_kind = all_kinds.contains(kind)
+    let words: Vec<str> = if is_kind || kind == "all" { [] } else { [first] }
+    for word in rest { words.push(word.clone()) }
+    let terms = terms_of(words)
+    let found = read_assets(data, if is_kind { [kind.clone()] } else { all_kinds })?
+    found.retain { one => has_terms("${one.kind} ${one.name} ${std.text.join(one.tags, " ")} ${one.author}", terms) }
+    let count = found.len()
+    if !a.has("--all") { found.retain { one => one.license.is_some() } }
+    let hidden = count - found.len()
+    let named = ["${if is_kind { "" } else { "${one.kind}/" }}${one.name}" for one in found]
+    let looked: Option<Looked> = .None
+    if a.look {
+        let pictures: Vec<(str, str)> = [(named[i].clone(), found[i].thumb.clone()) for i in 0..found.len() if !found[i].thumb.is_empty()]
+        let shown = std.num.min(pictures.len(), LOOK_MAX)
+        looked = .Some(lay(d, [pictures[i].clone() for i in 0..shown], pictures.len() - shown)?)
+    }
+    if a.json {
+        let o = std.json.object()
+        o.push("items", js.json.of([asset_json(one) for one in found]))
+        o.push("hiddenBlocked", js.json.of(hidden))
+        if looked is .Some(l) { o.push("sheets", js.json.of(l.made)) }
+        return json(o.finish())
+    }
+    if found.is_empty() {
+        let match_text = if words.is_empty() { "" } else { " matching \"${std.text.join(words, " ")}\"" }
+        let more = if hidden > 0 { " ($hidden blocked by license hidden; pass --all to inspect)" } else { "" }
+        return "no usable ${if is_kind { kind } else { "MPFB" }} assets$match_text$more\n"
+    }
+    let lines: Vec<str> = []
+    for i in 0..found.len() {
+        let state = if found[i].license is .Some(l) { l.name.clone() } else { "[blocked: ${found[i].said}]" }
+        let tags = if found[i].tags.is_empty() { "" } else { " | ${std.text.join(found[i].tags, ", ")}" }
+        lines.push("${js.text.pad_end(named[i], 36)} $state$tags")
+    }
+    if hidden > 0 { lines.push("($hidden blocked by license hidden; pass --all to include)") }
+    if looked is .Some(l) { lines.push(if l.pictured > 0 { l.note() } else { "no .thumb previews found for the matched assets" }) }
+    "${std.text.join(lines, "\n")}\n"
+}
+
+test "the word behind --assets is the kind" {
+    assert kind_and_words(["jacket", "--assets", "clothes", "red"], ["jacket", "clothes", "red"]) == ("clothes", ["jacket", "red"])
+    assert kind_and_words(["hair", "bob", "--assets"], ["hair", "bob"]) == ("hair", ["bob"]) && kind_and_words(["--wardrobe", "--all"], []) == ("", [])
+}

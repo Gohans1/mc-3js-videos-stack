@@ -1,0 +1,119 @@
+namespace real_asset
+
+priv fn answers(rows: Vec<(str, str)>) -> Vec<web.Reply> { [web.Reply { url: row.0.clone(), status: 200, body: row.1.clone() } for row in rows] }
+
+/// A command line, run in an empty repository; what it prints, or its code and message.
+priv fn said(line: Vec<str>) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError, vault.Broken } {
+    let d = desk_with([("C:\\r\\scripts\\real-asset\\stock\\files.json", "[{\"to\":\"unity-vfx/Flame02-flipbooks.zip\",\"license\":\"CC0 1.0\"},{\"to\":\"misc/x.jpg\"}]")])?
+    match try answer(line, d) { .Ok(text) => text, .Err(h) => "${h.code} ${h.err}" }
+}
+
+priv fn answer(line: Vec<str>, d: Desk) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } { run(read(line)?, d)? }
+
+test "a source is searched only for what it has" {
+    let of: fn(str, str) -> str = { (source: str, kind: str) -> str =>
+        match try scope_of(if source.is_empty() { .None } else { .Some(source.clone()) }, if kind.is_empty() { .None } else { .Some(kind.clone()) }) { .Ok(s) => "${s.source} ${s.kind}", .Err(h) => h.err.split(":")[0].trim() }
+    }
+    assert of("", "") == "all model" && of("", "hdri") == "polyhaven hdri" && of("", "texture") == "all texture"
+    assert of("ambientcg", "") == "ambientcg texture" && of("unity", "") == "unity texture" && of("mixamo", "") == "mixamo motion"
+    assert of("ambientcg", "model") == "ambientCG is searched for textures only here"
+    assert of("sketchfab", "texture") == "sketchfab is searched for models only"
+    assert of("fab", "hdri") == "fab has no HDRIs here"
+    assert of("mixamo", "model") == "Mixamo has motion clips only"
+    assert of("unity", "hdri") == "Unity Labs flipbooks are textures only"
+    assert of("", "motion") == "--type takes model, hdri or texture, got motion"
+    assert of("", "prop") == "--type takes model, hdri or texture, got prop"
+    assert of("x", "") == "--source takes polyhaven, ambientcg, sketchfab, fab, mixamo, unity, all, got x"
+}
+
+test "Poly Haven rows are ranked, and only a row with a picture brings the look hint" {
+    let list = "{\"mossy_rock\":{\"name\":\"Mossy Rock\",\"tags\":[\"rock\"],\"categories\":[],\"authors\":{\"Tester\":\"All\"},\"download_count\":1,\"dimensions\":[1000,500,250],\"polycount\":1200,\"thumbnail_url\":\"https://e.test/rock.png?width=256&x=1\"},\"bare_stump\":{\"name\":\"Bare Stump\",\"tags\":[\"stump\"],\"authors\":{\"Tester\":\"All\"},\"download_count\":2}}"
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded(answers([("api.polyhaven.com/assets?t=models", list)])) } {
+        assert said(["search", "mossy rock", "--source", "polyhaven"])? == "polyhaven:mossy_rock | Mossy Rock | CC0 | Tester | 1.00 x 0.50 x 0.25 m (width x depth x height) | 1200 polys | 1 downloads\nnext: bun run real-asset info <id>, then bun run real-asset get <id>\nor see the pictures numbered on a contact sheet: bun run real-asset search 'mossy rock' --source polyhaven --look\n"
+        assert !said(["search", "stump", "--source", "polyhaven"])?.contains("--look")
+        assert said(["search", "sofa", "--source", "polyhaven"])? == "nothing for \"sofa\": try fewer or broader words\n"
+        assert said(["search", "rock", "--source", "polyhaven", "--json"])?.contains("\"thumb\": \"https://e.test/rock.png?width=512&x=1&height=512&format=jpg\"")
+        assert web.Asked.asked()[0] == "https://api.polyhaven.com/assets?t=models User-Agent: mc-films-real-asset"
+    }
+}
+
+test "a site that fails is left out, unless it is the one asked for" {
+    let bad: Vec<web.Reply> = [web.Reply { url: "polyhaven", status: 400, body: "" }]
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded(bad) } {
+        assert said(["search", "sky", "--type", "hdri", "--source", "all", "--json"])? == "[]\n"
+        assert said(["search", "sky", "--type", "hdri"])?.starts_with("1 https://api.polyhaven.com/assets?t=hdris answered 400")
+    }
+}
+
+test "without a token Sketchfab is named with where to put one" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded([]) } {
+        let why = "2 SKETCHFAB_API_TOKEN is not set: add SKETCHFAB_API_TOKEN=<token> to C:\\r\\.env.local (token: sketchfab.com/settings/password)\n"
+        assert said(["search", "a", "--source", "sketchfab"])? == why && said(["info", "sketchfab:x"])? == why
+        assert web.Asked.asked().is_empty()
+    }
+}
+
+test "Sketchfab is asked for each licence a film may use, by-sa only when allowed" {
+    let replies: Vec<web.Reply> = [
+        web.Reply { url: "license=cc0", status: 200, body: "{\"results\":[{\"uid\":\"u1\",\"name\":\"Box\",\"license\":{\"label\":\"CC0\"},\"faceCount\":12,\"likeCount\":0,\"archives\":{\"glb\":{\"size\":1540000}}}]}" }
+        web.Reply { url: "license=by&", status: 403, body: "" }
+        web.Reply { url: "license=by-sa", status: 200, body: "{\"results\":[{\"uid\":\"u2\",\"name\":\"Bag\"}]}" }
+    ]
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded(replies) } {
+        std.sys.Fs.make_dir_all("C:\\r")?
+        std.sys.write_text("C:\\r\\.env.local", "SKETCHFAB_API_TOKEN=t0")?
+        assert said(["search", "mail box", "--source", "sketchfab"])?.starts_with("sketchfab:u1 | Box | CC0 | 12 faces | 1.5 MB | 0 likes\n")
+        let asked = web.Asked.asked()
+        assert asked.len() == 2 && asked.contains("https://api.sketchfab.com/v3/search?type=models&downloadable=true&count=8&license=cc0&q=mail%20box User-Agent: mc-films-real-asset Authorization: Token t0")
+        let both = said(["search", "mail box", "--source", "sketchfab", "--allow-share-alike"])?
+        assert both.contains("sketchfab:u1") && both.contains("\nsketchfab:u2 | Bag\n")
+    }
+}
+
+priv fn listing(uid: str, kind: str, seller: str) -> str { "{\"uid\":\"$uid\",\"title\":\"$uid\",\"listingType\":\"$kind\",\"user\":{\"sellerName\":\"$seller\"},\"assetFormats\":[{\"assetFormatType\":{\"code\":\"gltf\"}}]}" }
+
+priv fn ids(rows: Vec<std.json.Value>) -> Vec<str> { [js.json.str(row, "id") ?? "" for row in rows] }
+
+test "Fab gives free Megascans: surfaces and decals in turn, each once" {
+    let q = MEGASCANS
+    let replies = answers([
+        ("listing_types=material", "{\"results\":[${listing("mat-1", "material", q)},${listing("shared", "material", q)},${listing("other", "material", "Someone")}]}"),
+        ("listing_types=decal", "{\"results\":[${listing("dec-1", "decal", q)},${listing("shared", "decal", q)},${listing("dec-2", "decal", q)}]}"),
+        ("listing_types=3d-model", "{\"results\":[${listing("rock", "3d-model", q)}]}"),
+    ])
+    provide { web.Net.Recorded(replies), std.sys.MemFs, std.tasks.PoolTasks } {
+        assert ids(search_fab("brick", "texture", 4)?) == ["fab:mat-1", "fab:dec-1", "fab:shared", "fab:dec-2"]
+        assert ids(search_fab("mossy rock", "model", 4)?) == ["fab:rock"]
+        assert web.Asked.asked()[2] == "https://www.fab.com/i/listings/search?q=mossy%20rock&is_free=1&listing_types=3d-model&seller=Quixel%20Megascans&count=12 User-Agent: Mozilla/5.0"
+    }
+}
+
+test "info names the licence, and offers get only for what a film may have" {
+    let uid = "5e55e9c5-f523-4ce2-a2e1-e2f6af0f68cc"
+    let replies = answers([
+        ("/info/bark", "{\"name\":\"Bark\",\"type\":1,\"authors\":{\"A\":\"All\",\"B\":\"Scan\"},\"dimensions\":[2000,1000],\"description\":\"d\"}"),
+        ("/files/bark", "{\"Diffuse\":{\"1k\":{},\"2k\":{}}}"),
+        ("ambientcg.com", "{\"assets\":[{\"id\":\"Carpet016\",\"title\":\"Carpet 016\",\"type\":\"material\",\"dimensions\":{\"width\":200,\"height\":100},\"maps\":[\"color\",\"normal\"],\"url\":\"https://a\",\"downloads\":[{\"attributes\":\"2K-JPG\",\"size\":30400000},{\"attributes\":\"2K-PNG\",\"size\":1}]}]}"),
+        ("$uid/asset-formats", "{\"files\":[{\"name\":\"x_mid.zip\",\"size\":41000000,\"uid\":\"f\"}]}"),
+        ("/i/listings/$uid", "{\"title\":\"Chair\",\"listingType\":\"3d-model\",\"user\":{\"sellerName\":\"Someone\"},\"licenses\":[{\"slug\":\"personal\",\"offerId\":\"o\",\"priceTier\":{\"price\":0}}]}"),
+    ])
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded(replies) } {
+        assert said(["info", "polyhaven:bark"])? == "id: polyhaven:bark\nname: Bark\ntype: texture\nlicense: CC0 1.0\nauthor: A, B\nsize: 2.00 x 1.00 m (width x height)\nresolutions: 1k, 2k\nurl: https://polyhaven.com/a/bark\ndescription: d\nnext: bun run real-asset get polyhaven:bark\n"
+        assert said(["info", "ambientcg:carpet016"])? == "id: ambientcg:Carpet016\nname: Carpet 016\ntype: texture (material)\nlicense: CC0 1.0\nauthor: ambientCG\nsize: 2.00 x 1.00 m\nmaps: color, normal\nresolutions: 2k (30 MB zip)\nurl: https://a\nnext: bun run real-asset get ambientcg:carpet016\n"
+        assert said(["info", "fab:$uid"])? == "id: fab:$uid\nname: Chair\ntype: 3d-model\nlicense: personal (not a Megascan: get refuses it)\nfree: true\nauthor: Someone\nresolutions: 2k (41 MB zip)\nurl: https://www.fab.com/listings/$uid\n"
+        assert said(["info", "unity:x"])? == "2 info is not for unity: bun run real-asset get unity:<effect> names the grid; effects: Flame02\n"
+        assert said(["info", "polyhaven:nope"])?.starts_with("2 Poly Haven has no nope (use the exact case-sensitive id")
+    }
+}
+
+test "Sketchfab fails only when no licence brought an answer" {
+    let replies: Vec<web.Reply> = [web.Reply { url: "api.sketchfab.com", status: 403, body: "" }]
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null, std.tasks.PoolTasks, web.Net.Recorded(replies) } {
+        std.sys.Fs.make_dir_all("C:\\r")?
+        std.sys.write_text("C:\\r\\.env.local", "SKETCHFAB_API_TOKEN=t0")?
+        let why = said(["search", "box", "--source", "sketchfab"])?
+        assert why.starts_with("1 ") && why.contains("answered 403") && !why.contains("t0")
+    }
+}

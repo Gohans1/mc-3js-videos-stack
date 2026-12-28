@@ -2,15 +2,15 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MC } from "./mc";
 
-const CLI = join(import.meta.dir, "../real-asset.ts");
 const dirs: string[] = [];
 afterEach(() => {
   while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
 });
 
 const run = async (args: string[], env: Record<string, string>) => {
-  const child = Bun.spawn(["bun", CLI, ...args], {
+  const child = Bun.spawn([MC, "real-asset", ...args], {
     env: { ...process.env, ...env },
     stdout: "pipe",
     stderr: "pipe",

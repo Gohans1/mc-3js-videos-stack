@@ -1,0 +1,4 @@
+/// Sound as 32-bit floats in memory: raw bytes, WAV files as scipy writes them, peaks and where a sound begins.
+Package {
+    name: "samples"
+}

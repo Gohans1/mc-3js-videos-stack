@@ -4,8 +4,9 @@ import { disposeTree } from "../dispose";
 import type { ViewerRecord } from "../messages";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
 import { angleDirection } from "../stage";
-import { PART_SAMPLES } from "./part-samples";
-import { angleChoices, applyAngle, castShadows, meshFacts, preciseBox, range, requireStage, sizeFact, still, unknownControl } from "./common";
+import { FACES_DOWN, PART_SAMPLES } from "./part-samples";
+import { angleChoices, applyAngle, castShadows, meshFacts, preciseBox, requireStage, sizeFact } from "./common";
+import { still, unknownControl } from "./plain";
 
 type Module = Record<string, unknown>;
 type LoadPart = (renderer: THREE.WebGLRenderer, id: string) => Promise<THREE.Object3D>;
@@ -56,7 +57,7 @@ function whole(value: unknown, title: string): THREE.Object3D {
   if (surroundings instanceof THREE.Texture && surroundings.isRenderTargetTexture)
     return onSample(new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.12, envMap: surroundings }));
   const roots = [...new Set(objectsIn(value))].filter((object) => object.parent === null);
-  if (roots.length === 0) throw new ViewerError(`"${title}" builds nothing that can be seen on its own`);
+  if (roots.length === 0) throw new ViewerError(`${title} makes nothing that can be seen on its own.`);
   if (roots.length === 1) return roots[0]!;
   return new THREE.Group().add(...roots);
 }
@@ -64,15 +65,17 @@ function whole(value: unknown, title: string): THREE.Object3D {
 async function build(record: ViewerRecord, renderer: THREE.WebGLRenderer): Promise<THREE.Object3D> {
   const [path = "", call = ""] = (record.import_path ?? "").split(" ");
   const load = MODULES[path] ?? MODULES[path.split("/").slice(0, 2).join("/")];
-  if (!load) throw new ViewerError(`the viewer does not know the package "${path}" of "${record.title}"`);
+  if (!load) throw new ViewerError("There is no 3D view of this yet.", { cause: path });
   const module = await load();
   if (record.preview?.loader === "world-part") {
     const id = record.uid.slice(record.uid.lastIndexOf(":") + 1);
     return (module.loadPart as LoadPart)(renderer, id);
   }
   const create = module[call] as ((...sample: unknown[]) => unknown) | undefined;
-  if (typeof create !== "function") throw new ViewerError(`${path} exports no ${call}`);
-  return whole(await create(...((await PART_SAMPLES[call]?.(renderer)) ?? [])), record.title);
+  if (typeof create !== "function") throw new ViewerError("This is no longer in its package.", { cause: `${path} exports no ${call}` });
+  const made = whole(await create(...((await PART_SAMPLES[call]?.(renderer)) ?? [])), record.title);
+  if (FACES_DOWN.has(call)) made.rotation.x = -Math.PI / 2;
+  return made;
 }
 
 export const open: Opener = async (context) => {
@@ -98,17 +101,14 @@ export const open: Opener = async (context) => {
       ...still,
       angle,
       angles: angleChoices(),
-      controls: [range("exposure", "Exposure", stage.renderer.toneMappingExposure, 0.3, 2.5, 0.05)],
+      controls: [],
       facts,
     }),
     command(command: ViewCommand) {
       const applied = applyAngle(command, stage, placed);
       if (applied) angle = applied;
       else if (command.type === "reset") stage.frameBox(placed, angleDirection(angle));
-      else if (command.type === "set") {
-        if (command.id !== "exposure") unknownControl(command.id);
-        stage.renderer.toneMappingExposure = Number(command.value);
-      }
+      else if (command.type === "set") unknownControl(command.id);
       stage.invalidate();
     },
     setTheme: () => {},

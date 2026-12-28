@@ -1,0 +1,83 @@
+/// `mc clips`: finds the part of the work that was asked for.
+namespace clips
+
+const HELP: str = """
+    bun run clips <command> [options]    the motion clips of vault/motion (each command: --help)
+
+      search <words>        clips for a move: by words, by how the body moves, or by meaning (--jev)
+      measure catalog       from a film: plays every clip on the film's page and writes its postures, hands, travel and look
+      measure sweep         the same for faults: limbs that flip, sink or point the wrong way
+      measure sheets        one contact sheet for each clip, for review
+      check                 the measured tags against what the clips' own names say
+      report [lib]          the faults of a sweep, worst first; --diff compares with an older sweep
+      review                pages of sheets for describing clips by eye, and the notes written about them
+      sheet                 renders/clip_*_{front,left}.jpg of lab/clip.ts as two contact sheets
+      eval <out.txt>        what search --jev picks for a list of scenes, to compare before and after a change
+
+    First time: measure catalog, check, measure sheets, review. Clips stay reviewable whatever the checks say.
+    """
+
+/// Where the repository, its vault and the caller are.
+pub struct Desk { v: vault.Vault, p: entries.Place }
+
+/// The folder of the catalogue.
+pub fn Desk.catalog(d: Desk) -> str { js.path.resolve(d.p.local, "motion/catalog") }
+
+priv fn desk(film: Option<str>) -> Desk needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let root = try { repo.root()? } catch { repo.Missing { tried } => fail mocap.stop(repo.Missing { tried: tried.clone() }.text()) }
+    let here = film.clone() ?? (std.sys.Fs.resolve(".") catch { std.sys.IoError { path, .. } => fail mocap.stop("cannot read the folder $path") })
+    let v = vault.open(root) catch { vault.Broken { why } => fail mocap.stop(why) }
+    let p = entries.Place { root: js.path.resolve(root, ""), local: v.local.clone(), film: here }
+    Desk { v, p }
+}
+
+/// Prints a line at once. The work goes on when nobody reads it any more.
+pub fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$line\n") ?? () }
+
+/// What stdin holds.
+pub fn from_stdin() -> str needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let raw = std.bytes.Bytes.with_capacity(65536)
+    while std.sys.Stdio.read_in(mut raw)? > 0 {}
+    std.text.from_utf8_lossy(raw.into_vec())
+}
+
+/// What a command found: 0 when all is well, 1 when something needs a look.
+priv fn run(argv: Vec<str>) -> u8
+    needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio, std.tasks.Tasks, web.Net }
+    fails { args.Halt, std.sys.IoError }
+{
+    let name = argv.get_cloned(0) ?? "--help"
+    if name == "--help" || name == "-h" || name == "help" { say(HELP); return 0 }
+    let rest: Vec<str> = [argv[i].clone() for i in 1..argv.len()]
+    match name {
+        "search" => {
+            let d = desk(.None)?
+            let found = mocap.search(d.v, d.p, rest)?
+            std.sys.Stdio.write_err_bytes(found.err) ?? ()
+            std.sys.Stdio.write_out(found.out)?
+            0
+        },
+        "measure" => measure(rest)?,
+        "check" => check(rest)?,
+        "report" => report(rest)?,
+        "review" => review(rest)?,
+        "sheet" => sheet(rest)?,
+        "eval" => eval(rest)?,
+        "jev" => ask_jev()?,
+        _ => fail mocap.stop("no command $name: search, measure, check, report, review, sheet or eval (--help for everything)"),
+    }
+}
+
+/// Reads the options of a command and finds the place it works in.
+pub fn begin(help: str, options: Vec<str>, words: Option<u64>, argv: Vec<str>) -> (args.Given, Desk) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let g = args.read(args.Rules { help: help.clone(), options: options.clone(), words }, argv)?
+    let d = desk(g.film)?
+    (g, d)
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } {
+    try { provide { proc.Kernel, std.tasks.PoolTasks, web.Net.Curl } { run(std.os.args())? } } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

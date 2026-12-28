@@ -1,0 +1,81 @@
+/// `setup`: a new machine in one go, each step a command of its own.
+namespace setup
+
+const ALL_HELP: str = """
+    Sets up a new machine in one go, from the repo root: bun install, Python deps, setup:chrome, setup:optics, setup:real, optional setup:baku, setup:vault (Mixkit, the sound vault, the Minecraft sounds), setup:check.
+      bun run setup
+      bun run setup --real-zip <real.zip>                          restores a pack:vault --part real archive first, then fills any gaps
+      bun run setup --vault-zip <core.zip> --vault-zip <heavy.zip> also restores private vault archives from bun run pack:vault, so setup:vault builds less
+      bun run setup --sound-zip <zip-or-link>                      also restores a sound zip from bun run pack:sound
+    Options:
+      --real-zip <FILE>                                           real-film archive (pack:vault --part real) or Drive share link (repeatable)
+      --vault-zip <FILE>                                          private vault archive or Drive share link (repeatable)
+      --sound-zip <FILE>                                          sound archive or Drive share link
+    Drive share links ("anyone with the link") work for --real-zip / --vault-zip / --sound-zip; private links explain how to download in a browser.
+    Optional local tools (earshot, Rhubarb, bun run media setup) are installed separately on the new machine (never copied from vault/tools/).
+    externalRoot (or MC_VAULT_EXTERNAL) is only for raw downloads and backups, never runtime asset junctions.
+    A failed step stops it; rerun after fixing it.
+    The dependency install has a 5-minute limit; vault downloads/builds take longer and reuse completed files on rerun.
+    next: bun run new-film <name> after setup succeeds.
+    """
+
+/// The step must succeed, or setup ends with its exit code.
+priv fn must(done: Ended, what: str, rerun: str) fails { args.Halt } {
+    if done.is_ok() { return }
+    let why = if done.why.is_empty() { "" } else { ": ${done.why}" }
+    fail args.Halt { code: std.num.max(1, done.code), err: "$what failed$why: fix what it says above.\nnext: $rerun\n" }
+}
+
+/// Installs the Python packages when uv and a real Python are there; `setup:check` names what is still missing.
+priv fn python_packages(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let wanted = "scripts/requirements.txt"
+    if !is_file("$root/$wanted") || !works("uv") || !works("python") { return }
+    let done = step(root, "uv", ["pip", "install", "--system", "-r", wanted.clone()], 10)
+    if !done.is_ok() { std.sys.Stdio.eprintln("warning: uv pip install --system -r $wanted exited with ${done.code}; setup:check will report any missing Python modules.") }
+    let own = js.path.join(root, ".venv/Scripts/python.exe")
+    if !is_file(own) { return }
+    let more = step(root, "uv", ["pip", "install", "--python", own.clone(), "-r", wanted.clone()], 10)
+    if !more.is_ok() { std.sys.Stdio.eprintln("warning: uv pip install --python $own -r $wanted exited with ${more.code}.") }
+}
+
+priv fn works(name: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } { if probe(name) is .Some(tool) { tool.is_ok() } else { false } }
+
+priv fn restore_real(v: vault.Vault, value: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { archives.Bad, std.sys.IoError } {
+    let (zip, is_mine) = archive(v, value, "--real-zip", "mc-films-real")?
+    defer { if is_mine { files.remove_quiet(zip) } }
+    let _ = archives.restore_real(zip, v.local, v.external, .Out)?
+}
+
+priv fn everything(v: vault.Vault, argv: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    let given = args.read(args.Rules { help: ALL_HELP, options: ["--real-zip FILE", "--vault-zip FILE", "--sound-zip FILE"], words: .Some(0) }, argv)?
+    let real_zips = given.values("--real-zip")
+    for value in real_zips { if no_archive(value, "real-film archive")? is .Some(why) { fail stop(why, 2) } }
+    let rerun = if given.options.is_empty() { "bun run setup" } else { "bun run setup with the same archive flags" }
+
+    must(step(v.root, "bun", ["install"], 5), "bun install", rerun)?
+    for value in real_zips {
+        try { restore_real(v, value)? } catch {
+            archives.Bad { why } => fail stop("--real-zip restore failed: $why\nnext: $rerun"),
+            std.sys.IoError { kind, path } => fail stop("--real-zip restore failed: ${kind.message()}: $path\nnext: $rerun"),
+        }
+    }
+    python_packages(v.root)
+    must(command(v.root, ["setup:chrome"], 15), "bun run setup:chrome", rerun)?
+    must(command(v.root, ["setup:optics"], 15), "bun run setup:optics", rerun)?
+    must(command(v.root, ["setup:real", "--only", "mpfb,files,shelf"], 240), "bun run setup:real", rerun)?
+    let baku = command(v.root, ["setup:baku"], 10)
+    if !baku.is_ok() {
+        let why = if baku.why.is_empty() { "" } else { " (${baku.why})" }
+        std.sys.Stdio.eprintln("warning: optional bun run setup:baku exited with ${baku.code}$why; run bun run setup:baku later to finish Baku setup.")
+    }
+    let words: Vec<str> = ["setup:vault"]
+    for o in given.options { if o.flag != "--real-zip" { words.push(o.flag.clone()); words.push(o.value.clone() ?? "") } }
+    must(command(v.root, words, 60), "bun run setup:vault", rerun)?
+
+    let checked = command(v.root, ["setup:check"], 2)
+    if !checked.why.is_empty() { fail stop("bun run setup:check failed: ${checked.why}") }
+    if checked.code == 1 { say("Remaining setup items are listed above; complete them and re-run bun run setup:check.") }
+    if checked.code != 0 { return checked.code }
+    say("Setup complete.\nBaku status: run bun run baku doctor (or bun run setup:baku to repair).\nOptional local tools (earshot, Rhubarb, bun run media setup) install separately; see INSTALL.md.\nnext: bun run new-film <name>")
+    0
+}

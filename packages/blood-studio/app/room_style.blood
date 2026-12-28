@@ -1,0 +1,132 @@
+/// The look of a film's room, from the same colours as the rest.
+namespace app
+
+/// What a state of a note is told with, besides its words.
+@derive(Copy, Eq)
+pub enum Tone { Plain, Check, Ask, Open, Fixing, Done, Bad }
+
+@derive(Copy)
+priv struct Tint { ink: u32, ground: u32 }
+
+priv fn tint(light: bool, tone: app.Tone) -> Tint {
+    if light {
+        return match tone {
+            .Plain => Tint { ink: BASE_800, ground: BASE_100 }
+            .Check => Tint { ink: YELLOW_800, ground: YELLOW_50 }
+            .Ask => Tint { ink: PURPLE_800, ground: PURPLE_50 }
+            .Open => Tint { ink: BLUE_800, ground: BLUE_50 }
+            .Fixing => Tint { ink: CYAN_800, ground: CYAN_50 }
+            .Done => Tint { ink: GREEN_800, ground: GREEN_50 }
+            .Bad => Tint { ink: RED_700, ground: RED_50 }
+        }
+    }
+    match tone {
+        .Plain => Tint { ink: BASE_300, ground: BASE_850 }
+        .Check => Tint { ink: YELLOW_300, ground: YELLOW_950 }
+        .Ask => Tint { ink: PURPLE_300, ground: PURPLE_950 }
+        .Open => Tint { ink: BLUE_300, ground: BLUE_950 }
+        .Fixing => Tint { ink: CYAN_300, ground: CYAN_950 }
+        .Done => Tint { ink: GREEN_300, ground: GREEN_950 }
+        .Bad => Tint { ink: RED_300, ground: RED_950 }
+    }
+}
+
+pub fn tone_of(state: notes.State) -> app.Tone {
+    match state { .Check => .Check, .Asking => .Ask, .Open => .Open, .Fixing => .Fixing, .Done => .Done }
+}
+
+pub struct RoomLook {
+    /// Colours of lines and dots.
+    pub ink: ui.Color
+    pub soft: ui.Color
+    pub accent: ui.Color
+    pub on_accent: ui.Color
+    pub quiet_line: ui.Color
+    pub stage: ui.StyleId
+    /// Everything that lies on the video; a pointer goes through where nothing is.
+    pub over: ui.StyleId
+    /// The same, cut at its edges.
+    pub over_clip: ui.StyleId
+    /// A card, and the one that was looked for.
+    pub card: ui.StyleId
+    pub card_near: ui.StyleId
+    /// A menu, the note being written or a dialog.
+    pub sheet: ui.StyleId
+    pub scrim: ui.StyleId
+    /// Behind a menu: takes the press that closes it.
+    pub away: ui.StyleId
+    pub split: ui.StyleId
+    /// Words on the picture.
+    pub on_video: ui.StyleId
+    pub video_ground: ui.StyleId
+    pub clip: ui.StyleId
+    pub clear: ui.StyleId
+    pub center: ui.StyleId
+    pub strong_center: ui.StyleId
+    /// The number that was chosen.
+    pub rated: ui.StyleId
+    pub on_accent_words: ui.StyleId
+    pub link_small: ui.StyleId
+    pub struck: ui.StyleId
+    /// Cuts what lies below out of the window, down to what a native host shows there.
+    pub hole: ui.StyleId
+}
+
+pub fn room_look(s: app.Model, mut v: ui.View<app.Msg>) -> app.RoomLook {
+    let c = if s.light { LIGHT } else { DARK }
+    let swift: ui.Transition = if s.changing_look { .Snap } else { .Curve(ui.motion.SWIFT.enter) }
+    app.RoomLook {
+        ink: rgb(c.ink)
+        soft: rgb(c.soft)
+        accent: rgb(c.accent_line)
+        on_accent: rgb(c.on_accent)
+        quiet_line: rgb(c.edge)
+        stage: v.style(ui.Style { bg: .Some(rgb(BLACK)) })
+        over: v.style(ui.Style { overlay: true, blocks_input: false })
+        over_clip: v.style(ui.Style { overlay: true, blocks_input: false, clip_children: true })
+        card: v.style(ui.Style { bg: .Some(rgb(c.panel)), radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.line)) })
+        card_near: v.style(ui.Style { bg: .Some(rgb(c.panel)), radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.accent_line)) })
+        sheet: v.style(ui.Style {
+            overlay: true, blocks_input: true, bg: .Some(rgb(c.panel)), radius: RADIUS + 3.0, border_w: 1.0, border: .Some(rgb(c.held))
+            shadow_blur: 28.0, shadow_dy: 8.0, shadow_alpha: 0.5, clip_children: true
+        })
+        scrim: v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(ui.Color.from_rgb(SCRIM, 0.72)), fade_enter: true, transition: swift })
+        away: v.style(ui.Style { overlay: true, blocks_input: true, bg: .Some(ui.Color.clear()) })
+        split: v.style(ui.Style { bg: .Some(rgb(c.line)), hover_bg: .Some(rgb(c.accent_line)), pressed_bg: .Some(rgb(c.accent_line)), inherit_hover: true })
+        on_video: v.style(letters(app.SMALL, PAPER))
+        video_ground: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(BLACK, 0.82)), radius: 4.0 })
+        clip: v.style(ui.Style { clip_children: true })
+        clear: v.style(ui.Style { bg: .Some(ui.Color.clear()) })
+        center: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.BODY, c.ink) })
+        strong_center: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.STRONG, c.ink) })
+        on_accent_words: v.style(letters(app.STRONG, c.on_accent))
+        rated: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.STRONG, c.on_accent) })
+        link_small: v.style(letters(app.SMALL, c.accent_ink))
+        struck: v.style(letters(app.BODY, c.faint))
+        hole: v.style(ui.Style { vibrancy: true })
+    }
+}
+
+/// The letters and the ground of a place for words, 0xRRGGBB, for a host that draws it.
+pub fn field_colors(s: app.Model) -> (u32, u32) {
+    let c = if s.light { LIGHT } else { DARK }
+    (c.ink, c.raised)
+}
+
+/// The ground of a short word, and the word on it.
+pub fn chip_of(s: app.Model, mut v: ui.View<app.Msg>, tone: app.Tone) -> (ui.StyleId, ui.StyleId) {
+    let t = tint(s.light, tone)
+    (v.style(ui.Style { bg: .Some(rgb(t.ground)), radius: 4.0 }), v.style(ui.Style { text_align: .Some(.Center), ..letters(app.LABEL, t.ink) }))
+}
+
+pub fn ink_of(s: app.Model, tone: app.Tone) -> ui.Color { rgb(tint(s.light, tone).ink) }
+
+/// `#rrggbb`
+pub fn color_named(hex: str) -> ui.Color {
+    let n: u32 = 0
+    for i in 1..hex.len() {
+        let b = std.text.ascii_lower_str(hex).byte(i)
+        n = n * 16u32 + (if b >= 'a' { b - 'a' + 10u8 } else { b - '0' }).to_u32()
+    }
+    rgb(n)
+}

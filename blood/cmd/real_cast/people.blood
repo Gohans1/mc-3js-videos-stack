@@ -1,0 +1,122 @@
+/// Who there is: the recipe book and Rocketbox, listed and looked at.
+namespace real_cast
+
+const BOX: str = "rocketbox:"
+
+/// Someone of a recipe book.
+pub struct Person { name: str, data: std.json.Value }
+
+pub fn Person.who(p: Person) -> str { js.json.str(p.data, "who") ?? "undefined" }
+
+/// The skin and what is worn, as the folder and the name of each asset.
+pub fn Person.wears(p: Person) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = [("skins", js.json.str(p.data, "skin") ?? "undefined")]
+    for one in js.json.list(js.json.get(p.data, "assets")) {
+        let pair = js.json.strs(one)
+        out.push((pair.get_cloned(0) ?? "", pair.get_cloned(1) ?? ""))
+    }
+    out
+}
+
+/// A line of the list; `avatar` is its place among the Rocketbox people.
+pub struct Row { name: str, who: str, group: str = "", avatar: Option<u64> = .None }
+
+/// The rows with every word.
+priv fn matching(rows: Vec<Row>, words: Vec<str>) -> Vec<Row> {
+    let terms = terms_of(words)
+    [row.clone() for row in rows if has_terms("${row.name} ${row.group} ${row.who}", terms)]
+}
+
+/// The sheets of what was looked at, how many pictures, and how many more there are.
+pub struct Looked { made: Vec<str>, pictured: u64, left: u64 }
+
+pub fn Looked.note(l: Looked) -> str {
+    let lines = ["sheet: $path" for path in l.made]
+    let more = if l.left > 0 { "; ${l.left} more not shown, narrow the words" } else { "" }
+    lines.push("${l.pictured} pictures, numbered across shown thumbnails (entries without previews are skipped; each tile carries its id)$more: open the sheet to look")
+    std.text.join(lines, "\n")
+}
+
+/// Lays the pictures of `(id, path)` on sheets.
+priv fn lay(d: Desk, pictures: Vec<(str, str)>, left: u64) -> Looked needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let rows = [sheets.Picture { id: pictures[i].0.clone(), path: pictures[i].1.clone(), row: i + 1 } for i in 0..pictures.len()]
+    let out = js.path.join(js.path.join(std.sys.temp_dir(), "real-cast-look"), "${std.sys.Clock.wall().ns / 1000000}")
+    let made = sheets.lay(d.v.root, rows, out) catch {
+        sheets.Failed { why } => fail broken(why),
+        std.sys.IoError { kind, path } => fail unread(std.sys.io(kind, path)),
+    }
+    Looked { made, pictured: rows.len(), left }
+}
+
+/// A preview that came, or why it did not.
+pub struct Preview { path: str = "", why: str = "" }
+
+priv fn fetch_preview(a: Avatar, shelf: str) -> str needs { web.Net, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let .Some(blob) = a.preview else { return "" }
+    let to = local(shelf, blob)
+    bring(blob.path, to, blob.size)?
+    to
+}
+
+priv fn look_at(d: Desk, rows: Vec<Row>, people: Vec<Avatar>) -> Looked
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let with: Vec<u64> = []
+    for i in 0..rows.len() { if rows[i].avatar is .Some(k) { if people[k].preview.is_some() { with.push(i) } } }
+    let count = std.num.min(with.len(), LOOK_MAX)
+    let shelf = d.shelf.clone()
+    let got = std.tasks.for_n_bounded<Preview>(count, 12) { i =>
+        match try fetch_preview(people[rows[with[i]].avatar ?? 0], shelf) { .Ok(path) => Preview { path }, .Err(h) => Preview { why: h.err.trim() } }
+    }
+    let pictures: Vec<(str, str)> = []
+    for i in 0..count {
+        let name = rows[with[i]].name.clone()
+        if got[i].why.is_empty() { pictures.push((name, got[i].path.clone())) } else { std.sys.Stdio.eprintln("$name: no preview (${got[i].why})") }
+    }
+    lay(d, pictures, with.len() - count)?
+}
+
+/// `--list`.
+priv fn list(a: Asked, d: Desk, book: std.json.Value, people: Vec<Avatar>) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let all: Vec<Row> = []
+    for (name, data) in js.json.entries(book) { all.push(Row { name: name.clone(), who: js.json.str(data, "who") ?? "undefined" }) }
+    for i in 0..people.len() { all.push(Row { name: "$BOX${people[i].name}", who: people[i].who.clone(), group: people[i].group.clone(), avatar: .Some(i) }) }
+    let rows = matching(all, a.names)
+    let looked: Option<Looked> = if a.look { .Some(look_at(d, rows, people)?) } else { .None }
+    if a.json {
+        let o = std.json.object()
+        for row in rows {
+            let one = std.json.object()
+            one.push("who", .Str(row.who.clone()))
+            one.push("group", .Str(row.group.clone()))
+            o.push(row.name, if row.avatar.is_some() { one.finish() } else { js.json.get(book, row.name) })
+        }
+        let .Some(l) = looked else { return json(o.finish()) }
+        let both = std.json.object()
+        both.push("cast", o.finish())
+        both.push("sheets", js.json.of(l.made))
+        return json(both.finish())
+    }
+    if rows.is_empty() { return "no cast entries matching \"${std.text.join(a.names, " ")}\"\n" }
+    let lines = ["${js.text.pad_end(row.name, 14)} ${row.who}" for row in rows]
+    if looked is .Some(l) { lines.push(if l.pictured > 0 { l.note() } else { "no Rocketbox preview pictures among the matched entries" }) }
+    "${std.text.join(lines, "\n")}\n"
+}
+
+test "people are found by name, group and description" {
+    let rows: Vec<Row> = [Row { name: "woman_young", who: "a young woman" }, Row { name: "rocketbox:Chef_Male_01", who: "chef male", group: "Professions", avatar: .Some(0) }]
+    let names: fn(Vec<Row>) -> Vec<str> = { (rows: Vec<Row>) -> Vec<str> => [row.name.clone() for row in rows] }
+    assert names(matching(rows, ["male"])) == ["rocketbox:Chef_Male_01"] && names(matching(rows, ["PROF", "chef"])) == ["rocketbox:Chef_Male_01"] && matching(rows, [" "]).len() == 2 && matching(rows, ["man"]).is_empty()
+    assert Looked { made: ["a"], pictured: 2, left: 3 }.note().starts_with("sheet: a\n2 pictures, ") && Looked { made: [], pictured: 1, left: 0 }.note().ends_with("its id): open the sheet to look")
+}
+
+test "male and man are whole words, not the end of female and woman" {
+    let rows: Vec<Row> = [
+        Row { name: "man_middle", who: "man, about 45, work overalls" }, Row { name: "rocketbox:Construction_Male_01", who: "construction male", group: "Professions" }
+        Row { name: "rocketbox:Police_Female_01", who: "police female", group: "Professions" }, Row { name: "rocketbox:Male_Adult_08", who: "male adult", group: "Adults" }
+        Row { name: "woman_old", who: "woman, about 70" }, Row { name: "rocketbox:Female_Adult_01", who: "female adult" }
+    ]
+    let found: fn(Vec<Row>, str) -> str = { (rows: Vec<Row>, query: str) -> str => std.text.join([row.name.clone() for row in matching(rows, [word.clone() for word in query.split(" ")])], " ") }
+    assert found(rows, "CONSTRUCTION") == "rocketbox:Construction_Male_01" && found(rows, "professions female") == "rocketbox:Police_Female_01" && found(rows, "overalls") == "man_middle"
+    assert found(rows, "construction female") == "" && found(rows, "male adult") == "rocketbox:Male_Adult_08" && found(rows, "man") == "man_middle"
+}

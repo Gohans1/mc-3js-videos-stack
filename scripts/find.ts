@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 
 import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
 import { ASSETS_CATALOG } from "../packages/camera-lab/src/assets/catalog.ts";
+import { bloodProgram } from "../packages/live-studio/src/blood-program.mjs";
 import { FIT_NO, FIT_YES, jevJudge as judgeBy } from "../packages/clip-catalog/jev";
 import { type ShakeName, SHAKES } from "../packages/film-kit/src/handheld";
 import { PRIME_LENSES } from "../packages/film-kit/src/lens";
@@ -2806,7 +2807,7 @@ export async function runCatalog(
   const timeoutMs = opts.timeoutMs ?? CATALOG_TIMEOUT_MS;
   const spawnFn = opts.spawnImpl ?? spawn;
   return new Promise((done, fail) => {
-    const py = spawnFn("python", [join(ROOT, "packages/clip-catalog/catalog.py"), ...args], {
+    const py = spawnFn(bloodProgram("clips"), ["search", ...args], {
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
@@ -2832,9 +2833,9 @@ export async function runCatalog(
     py.on("close", (code) =>
       settle(() =>
         timedOut
-          ? fail(new Error(`catalog.py timed out after ${timeoutMs} ms`))
+          ? fail(new Error(`clips search timed out after ${timeoutMs} ms`))
           : code
-            ? fail(new Error(err.trim() || `catalog.py exited ${code}`))
+            ? fail(new Error(err.trim() || `clips search exited ${code}`))
             : done(`${err}${out}`.trim()),
       ),
     );
@@ -4365,7 +4366,7 @@ export async function run(
         next.push(
           why.startsWith("Jev:")
             ? `${why}. ${tail}`
-            : `Jev did not run: ${why}. ${tail}${/ENOENT|spawn/i.test(why) ? " Jev needs python on PATH (packages/clip-catalog/jev.py)." : ""}`,
+            : `Jev did not run: ${why}. ${tail}${/ENOENT|spawn/i.test(why) ? " Jev needs the Blood programs: ./mc.cmd build." : ""}`,
         );
       }
     }

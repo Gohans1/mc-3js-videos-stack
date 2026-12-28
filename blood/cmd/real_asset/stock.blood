@@ -1,0 +1,133 @@
+/// `stock`: puts a list of assets on the shelf, for a new machine or before a journey.
+namespace real_asset
+
+/// A thing of the list that did not come.
+@derive(std.Json)
+pub struct Missed { id: str, why: str }
+
+@derive(std.Json)
+pub struct StockReport { shelved: u64, failed: Vec<Missed>, shelf: str, @std.Json(rename: "MB") mb: f64 }
+
+/// The things of a list: each has its full `id`, or a `url` and the place `to` on the shelf.
+priv fn stock_items(d: Desk, path: str) -> Vec<std.json.Value> needs { std.sys.Fs } fails { args.Halt } {
+    let file = js.path.resolve(d.here, path)
+    if !is_there(file) { fail wrong("no $path") }
+    if is_folder(file) { fail wrong("$path is a folder: stock takes a list file") }
+    let text = files.read(file) catch {
+        std.Malformed { .. } => fail wrong("$path is not JSON: not UTF-8"),
+        std.sys.IoError { kind, path: at } => fail unread(std.sys.io(kind, at)),
+    }
+    let raw = std.json.Value.parse(text) catch { bad => fail wrong("$path is not JSON: ${bad.format()}") }
+    let is_right = raw is .List { .. }
+    let given = js.json.list(raw)
+    for item in given { if !(item is .Object { .. }) { is_right = false } }
+    if !is_right { fail wrong("$path must hold a JSON array of {\"id\": \"polyhaven:<id>\", \"res\"?: \"1k\", \"inplace\"?: true} or {\"url\", \"to\"}") }
+    [with_full_id(item) for item in given]
+}
+
+/// Lists of old write `source` and `resolution` on their own.
+priv fn with_full_id(item: std.json.Value) -> std.json.Value {
+    if has_url(item) { return item.clone() }
+    let id = js.json.str(item, "id") ?? "undefined"
+    let next = if id.contains(":") { item.clone() } else { js.json.set(item, "id", .Str("${js.json.str(item, "source") ?? "undefined"}:$id")) }
+    if js.json.get(item, "res") is .Null { js.json.set(next, "res", js.json.get(item, "resolution")) } else { next }
+}
+
+priv fn has_url(item: std.json.Value) -> bool { js.json.truthy(js.json.get(item, "url")) }
+
+priv fn label(item: std.json.Value) -> str { js.json.str(item, if has_url(item) { "to" } else { "id" }) ?? "undefined" }
+
+/// Makes the folder for downloads, which a new machine does not have.
+priv fn need_external(d: Desk) needs { std.sys.Fs } fails { args.Halt } {
+    let dir = d.v.external.clone()
+    if is_there(dir) { return }
+    if dir.len() > 1 && dir.byte(1) == ':' && std.text.is_ascii_alpha(dir.byte(0)) && !is_there("${dir[..2]}\\") {
+        fail wrong("$dir is not available: drive ${dir[..2]} does not exist. Set MC_VAULT_EXTERNAL in .env.local (or vault.json \"externalRoot\") to a folder on a drive with room")
+    }
+    std.sys.Fs.make_dir_all(dir) catch { e => fail wrong("could not create $dir (${e.kind.message()}): set MC_VAULT_EXTERNAL in .env.local (or vault.json \"externalRoot\") to a writable folder with room") }
+}
+
+/// Puts one thing on the shelf; how its line names it.
+priv fn stock_one(d: Desk, mut browser: Browser, item: std.json.Value) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let target = label(item)
+    if has_url(item) {
+        for part in target.split("/") { if !is_safe(part) { fail broken("\"to\" must be a path of plain names under the shelf, got $target") } }
+        if js.json.str(item, "to").is_none() { fail broken("\"to\" must be a path of plain names under the shelf, got undefined") }
+        let _ = shelve(d, js.json.str(item, "url") ?? "", target, js.json.whole(item, "size"))?
+        return target
+    }
+    let (site, id) = site_and_id(target)?
+    if site == "unity" { fail broken("$target: the Unity zips are stocked by url, see scripts/real-asset/stock/files.json") }
+    let res = js.json.str(item, "res")
+    if !(js.json.get(item, "res") is .Null) && res_rank(res ?? "") == 0 { fail broken("$target: res takes ${std.text.join([one.clone() for one in RESOLUTIONS], ", ")}") }
+    if site == "mixamo" {
+        let (file, _) = stock_mixamo(d, mut browser, id, stays(item))?
+        return "$target -> ${js.path.posix(js.path.relative(d.v.root, js.path.join(d.motion, file)))}"
+    }
+    let want = usual_res(target, res, .None, false)
+    let entry = match site {
+        "polyhaven" => stock_haven(d, id, res)?,
+        "ambientcg" => stock_acg(d, id, want)?,
+        "fab" => stock_fab(d, mut browser, id, want)?,
+        _ => stock_sketchfab(d, id, js.json.truthy(js.json.get(item, "shareAlike")))?,
+    }
+    save_entry(d, entry)?
+    "${js.json.str(entry, "id") ?? ""} ${fact(entry, "MB")} MB"
+}
+
+priv fn stock_command(a: Asked, d: Desk) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    if a.rest.is_empty() { fail wrong("stock what? bun run real-asset stock <list.json>") }
+    let items = stock_items(d, a.rest[0])?
+    if items.any({ item => has_url(item) || !label(item).starts_with("mixamo:") }) { need_external(d)? }
+    let failed: Vec<Missed> = []
+    let left: Vec<std.json.Value> = []
+    let has_key = has_token(d)
+    for item in items {
+        let id = label(item)
+        if !has_key && !has_url(item) && id.starts_with("sketchfab:") { failed.push(Missed { id, why: "no SKETCHFAB_API_TOKEN" }) } else { left.push(item.clone()) }
+    }
+    if !failed.is_empty() { std.sys.Stdio.eprintln("${failed.len()} Sketchfab items left out: ${no_token(d)}") }
+    let browser = browser_of(d)
+    defer browser.close()
+    let done: u64 = 0
+    for item in left {
+        match try stock_one(d, mut browser, item) {
+            .Ok(shown) => {
+                done += 1
+                if !a.json { std.sys.Stdio.write_out("[${done + failed.len()}/${items.len()}] $shown\n") catch { e => fail unread(e) } }
+            },
+            .Err(h) => {
+                if browser.blocked { fail h.clone() }
+                let why = h.err.trim().clone()
+                failed.push(Missed { id: label(item), why: why.clone() })
+                if !a.json { std.sys.Stdio.eprintln("[${done + failed.len()}/${items.len()}] ${label(item)} skipped: $why") }
+            },
+        }
+    }
+    let all = js.json.entries(catalog_of(d)?)
+    let mb = 0.0
+    for (_, entry) in all { mb += js.json.number(entry, "MB") ?? 0.0 }
+    let count = failed.len()
+    let said = if a.json { json(StockReport { shelved: done, failed, shelf: d.shelf.clone(), mb }) } else {
+        "shelf ${d.shelf}: ${all.len()} assets, ${js.fixed(mb, 0)} MB${if count == 0 { "" } else { "; $count skipped, rerun to retry" }}\n"
+    }
+    if count > 0 { fail args.Halt { code: 1, out: said, err: "" } }
+    said
+}
+
+test "a list is read in its old and its new form" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        let d = desk_with([])?
+        std.sys.write_text("C:\\l.json", "[{\"id\":\"a\",\"source\":\"polyhaven\",\"resolution\":\"2k\"},{\"id\":\"fab:x\",\"res\":\"1k\"},{\"url\":\"u\",\"to\":\"a/b.zip\"}]")?
+        let items = stock_items(d, "C:\\l.json")?
+        assert [label(item) for item in items] == ["polyhaven:a", "fab:x", "a/b.zip"]
+        assert js.json.str(items[0], "res") == Option.Some("2k") && js.json.str(items[1], "res") == Option.Some("1k")
+        for (text, start) in [("{}", "2 C:\\l.json must hold a JSON array"), ("[1]", "2 C:\\l.json must hold a JSON array"), ("[", "2 C:\\l.json is not JSON: ")] {
+            std.sys.write_text("C:\\l.json", text)?
+            let why = match try stock_items(d, "C:\\l.json") { .Ok(_) => "", .Err(h) => "${h.code} ${h.err}" }
+            assert why.starts_with(start)
+        }
+    }
+}

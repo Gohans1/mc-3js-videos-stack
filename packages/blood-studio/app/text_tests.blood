@@ -1,17 +1,37 @@
 namespace app
 
 test "a long title ends in an ellipsis and a short one is left alone" {
-    assert app.fitted("Crow", 150.0) == "Crow"
-    let cut = app.fitted("Did That Thing Get Bigger Ost Version", 150.0)
+    let fonts = app.Fonts.segoe()
+    assert fonts.fitted("Crow", 150.0, app.BODY) == "Crow"
+    let cut = fonts.fitted("Did That Thing Get Bigger Ost Version", 150.0, app.BODY)
     assert cut.ends_with("…") && cut.starts_with("Did That Thing")
-    let accents = app.fitted("ééééééééééééééééééééééééééééé", 60.0)
+    assert fonts.width(cut, app.BODY) <= 151.0
+    let accents = fonts.fitted("ééééééééééééééééééééééééééééé", 60.0, app.BODY)
     assert accents.ends_with("…")
 }
 
 test "long text breaks into lines and loses no word" {
-    let lines = app.wrapped("packages/film-stage/src/lights.ts and packages/film-stage/src/sky.ts", 160.0)
+    let fonts = app.Fonts.segoe()
+    let lines = fonts.wrapped("packages/film-stage/src/lights.ts and packages/film-stage/src/sky.ts", 160.0, app.BODY, 0)
     assert lines.len() > 1
     assert std.text.join(lines, "").replace(" ", "") == "packages/film-stage/src/lights.tsandpackages/film-stage/src/sky.ts"
-    assert app.wrapped("one\ntwo", 160.0) == ["one", "two"]
-    assert app.wrapped("0123456789abcdef0123456789abcdef", 100.0).len() > 1
+    assert fonts.wrapped("one\ntwo", 160.0, app.BODY, 0) == ["one", "two"]
+    assert fonts.wrapped("0123456789abcdef0123456789abcdef", 100.0, app.BODY, 0).len() > 1
+}
+
+test "text cut to a number of lines says that it goes on" {
+    let fonts = app.Fonts.segoe()
+    let text = "A wide shot from the far bank of the river, with the mill and its wheel in the last light"
+    let lines = fonts.wrapped(text, 160.0, app.BODY, 2)
+    assert lines.len() == 2 && lines[1].ends_with("…")
+    assert fonts.wrapped("The Floss", 160.0, app.BODY, 2) == ["The Floss"]
+    for line in fonts.wrapped(text, 160.0, app.BODY, 0) { assert fonts.width(line, app.BODY) <= 161.0 }
+}
+
+test "a long path keeps its file name" {
+    let fonts = app.Fonts.segoe()
+    let path = "E:/vault/real/models/polyhaven/executive_desk_with_drawers/executive_desk.glb"
+    let end = fonts.path_end(path, 200.0, app.BODY)
+    assert end.starts_with("…/") && end.ends_with("/executive_desk.glb")
+    assert fonts.path_end("a/b.glb", 200.0, app.BODY) == "a/b.glb"
 }

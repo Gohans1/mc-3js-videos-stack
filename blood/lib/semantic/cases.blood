@@ -1,0 +1,108 @@
+/// Cases that say which asset a query should find, and how well a list of answers does.
+namespace semantic
+
+/// Only the first ten answers count.
+pub const FIRST: u64 = 10
+
+priv fn wrong(why: str) -> Broken { Broken { why: why.clone() } }
+
+/// `xs` without repeats, in order.
+priv fn unique(xs: Vec<str>) -> Vec<str> {
+    let seen: Set<str> = Set.new()
+    [x.clone() for x in xs if seen.insert(x.clone())]
+}
+
+@derive(std.Json)
+pub struct Case {
+    id: str
+    query: str
+    language: str
+    /// The keys of the assets that would be right.
+    relevant: Vec<str>
+    @std.Json(omit_empty: true) kind: Option<str> = .None
+    @std.Json(omit_empty: true) source: Option<str> = .None
+    @std.Json(omit_empty: true) group: Option<str> = .None
+}
+
+pub struct Cases { label_method: str, cases: Vec<Case> }
+
+/// `None` when the key is not there; fails when it is no text.
+priv fn optional(row: std.json.Value, key: str, i: u64) -> Option<str> fails { Broken } {
+    if openfilm.member(row, key).is_none() { return .None }
+    let text = openfilm.text(row, key)
+    if text.trim().is_empty() { fail wrong("Case $i has invalid $key") }
+    .Some(text)
+}
+
+pub fn read_cases(v: std.json.Value) -> Cases fails { Broken } {
+    if !v.is_object() && !v.is_array() { fail wrong("Expected an evaluation object") }
+    let label_method = openfilm.text(v, "labelMethod")
+    if label_method.trim().is_empty() { fail wrong("Evaluation needs an explicit labelMethod") }
+    let rows = openfilm.list_of(js.json.get(v, "cases")) ?? []
+    if rows.is_empty() || rows.len() > 2000 { fail wrong("Evaluation needs 1–2000 cases") }
+    let ids: Set<str> = Set.new()
+    let cases: Vec<Case> = []
+    for i in 0..rows.len() {
+        let row = rows[i].clone()
+        if !row.is_object() && !row.is_array() { fail wrong("Invalid evaluation case $i") }
+        for field in ["id", "query", "language"] { if openfilm.text(row, field).trim().is_empty() { fail wrong("Case $i needs $field") } }
+        let query = openfilm.text(row, "query")
+        if query.len() > 2048 { fail wrong("Case $i query exceeds 2048 UTF-8 bytes") }
+        let kind = optional(row, "kind", i)?
+        let source = optional(row, "source", i)?
+        let group = optional(row, "group", i)?
+        let wanted = openfilm.list_of(js.json.get(row, "relevant")) ?? []
+        let relevant = [key.as_str() ?? "" for key in wanted]
+        if relevant.is_empty() || relevant.contains("") { fail wrong("Case $i needs relevant asset keys") }
+        let id = openfilm.text(row, "id")
+        if !ids.insert(id.clone()) { fail wrong("Duplicate case id: $id") }
+        cases.push(Case { id, query, language: openfilm.text(row, "language"), relevant: unique(relevant), kind, source, group })
+    }
+    Cases { label_method, cases }
+}
+
+@derive(std.Json, Copy)
+pub struct Metrics { hit1: f64, hit5: f64, hit10: f64, mrr10: f64, recall10: f64, ndcg10: f64 }
+
+/// How high the right assets stand in the first ten.
+pub fn metrics(ranked: Vec<str>, relevant: Vec<str>) -> Metrics {
+    let top = unique(ranked)
+    top.truncate(FIRST)
+    let place = top.find_index({ key => relevant.contains(key) }) ?? FIRST
+    let found: f64 = 0.0
+    let gain: f64 = 0.0
+    for i in 0..top.len() {
+        if !relevant.contains(top[i]) { continue }
+        found = found + 1.0
+        gain = gain + 1.0 / std.f64.log2((i + 2).to_f64())
+    }
+    let ideal: f64 = 0.0
+    for i in 0..std.num.min(relevant.len(), FIRST) { ideal = ideal + 1.0 / std.f64.log2((i + 2).to_f64()) }
+    Metrics {
+        hit1: if place == 0 { 1.0 } else { 0.0 }
+        hit5: if place < 5 { 1.0 } else { 0.0 }
+        hit10: if place < FIRST { 1.0 } else { 0.0 }
+        mrr10: if place < FIRST { 1.0 / (place + 1).to_f64() } else { 0.0 }
+        recall10: found / relevant.len().to_f64()
+        ndcg10: gain / ideal
+    }
+}
+
+priv fn case_error(text: str) -> str {
+    match try read_cases(std.json.Value.parse(text) ?? std.json.Value.Null) { .Ok(_) => "", .Err(Broken { why }) => why.clone() }
+}
+
+test "a right asset counts once, by how high it stands" {
+    let m = metrics(["wrong", "right", "right", "other"], ["right", "missing"])
+    assert m.hit1 == 0.0 && m.hit5 == 1.0 && m.recall10 == 0.5 && m.mrr10 == 0.5
+    let second = 1.0 / std.f64.log2(3.0)
+    assert (m.ndcg10 - second / (1.0 + second)).abs() < 0.00000001
+}
+
+test "cases need labels, targets and their own ids" {
+    let row = "{\"id\":\"rain\",\"query\":\"water\",\"language\":\"en\",\"relevant\":[\"rain\"]}"
+    assert case_error("{\"labelMethod\":\"labels\",\"cases\":[$row]}") == ""
+    assert case_error("{\"labelMethod\":\"labels\",\"cases\":[$row,$row]}") == "Duplicate case id: rain"
+    assert case_error("{\"labelMethod\":\"labels\",\"cases\":[{\"id\":\"rain\",\"query\":\"water\",\"language\":\"en\",\"relevant\":[]}]}") == "Case 0 needs relevant asset keys"
+    assert case_error("{\"cases\":[$row]}") == "Evaluation needs an explicit labelMethod"
+}

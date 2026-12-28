@@ -1,0 +1,13 @@
+/// Text inside a filter graph.
+namespace ffmpeg
+
+/// `text` as the value of one filter option: escaped for the option, then quoted for the graph.
+pub fn graph_text(text: str) -> str {
+    let option = text.replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:")
+    "'${option.replace("'", "'\\''")}'"
+}
+
+test "every letter that means something to a graph is held" {
+    assert graph_text("C:/a b/it's.json") == "'C\\:/a b/it\\'\\''s.json'"
+    assert graph_text("a, b; [c] 50%") == "'a, b; [c] 50%'"
+}

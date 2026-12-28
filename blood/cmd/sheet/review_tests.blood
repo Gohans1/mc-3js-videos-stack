@@ -1,0 +1,206 @@
+/// `overview` and `frames` on small films made here.
+namespace sheet
+
+/// Red for a second, then blue for one, 320 x 180.
+priv fn two_colors(file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError } {
+    film_of(file, ["-f", "lavfi", "-i", "color=red:s=320x180:r=30:d=1", "-f", "lavfi", "-i", "color=blue:s=320x180:r=30:d=1", "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0", "-pix_fmt", "yuv420p"])?
+}
+
+/// The index the command wrote; its place is the line `index: ..`.
+priv fn index_of(r: Said) -> std.json.Value needs { std.sys.Fs } fails { std.Malformed, std.json.Bad, std.sys.IoError } {
+    assert r.code == 0
+    let path = ""
+    for line in r.out.lines() { if line.starts_with("index: ") { path = line[7..].trim().clone() } }
+    std.json.Value.parse(files.read(path)?)?
+}
+
+priv fn entries(index: std.json.Value) -> Vec<std.json.Value> { js.json.list(js.json.get(index, "entries")) }
+
+priv fn numbers(index: std.json.Value, key: str) -> Vec<f64> { [js.json.number(e, key) ?? -1.0 for e in entries(index)] }
+
+priv fn word(v: std.json.Value, key: str) -> str { js.json.str(v, key) ?? "" }
+
+priv fn context_status(index: std.json.Value) -> str { word(js.json.get(index, "context"), "status") }
+
+priv fn size_of(file: str) -> (u64, u64) needs { std.sys.Fs } fails { canvas.Unusable } { let i = canvas.open(file)?; (canvas.wide(i), canvas.high(i)) }
+
+test "seconds and stretches give their pictures, and broken ones nothing" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-frames-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        let video = "renders/draft_video.mp4"
+        two_colors("$here/$video")?
+        let wrong: Vec<Vec<str>> = [["frames", "1-0/4"], ["frames", "0-2/41"], ["overview", "1"], ["frames", "0:75"]]
+        for words in wrong { let all: Vec<str> = [video.clone()]; all.append_cloned(words); assert run(here, all)?.code == 2 }
+        assert [e.name.clone() for e in std.sys.Fs.list("$here/renders")?] == ["draft_video.mp4"]
+        let index = index_of(run(here, [video.clone(), "frames", "0.5,1-2/2"])?)?
+        assert numbers(index, "requestedTime") == [0.5, 1.25, 1.75]
+        let shown = entries(index)
+        assert seen(word(shown[0], "frame"), 0.5, 0.5)?.r > 220 && seen(word(shown[1], "frame"), 0.5, 0.5)?.b > 220
+        for words in [["overview", "0-2.5/4"], ["frames", "0-2.5/4"]] {
+            let inside = numbers(index_of(run(here, [video.clone(), words[0].clone(), words[1].clone()])?)?, "requestedTime")
+            assert inside.len() == 4 && inside.all({ t => t < 2.0 })
+        }
+        for bad in ["0-3.5/4", "2.1-2.5/4", "2.5"] { assert run(here, [video.clone(), "frames", bad.clone()])?.code == 2 }
+    }
+}
+
+test "an overview fills pages, and the command of an entry shows that picture" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-overview-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        two_colors("$here/renders/draft_video.mp4")?
+        let pages: Vec<str> = []
+        let all = entries(index_of(run(here, ["renders/draft_video.mp4", "overview", "1-2/32"])?)?)
+        for e in all { let sheet = word(e, "sheet"); if !pages.contains(sheet) { pages.push(sheet) } }
+        assert all.len() == 32 && pages.len() == 2
+        let _ = std.sys.Fs.copy_file("$here/renders/draft_video.mp4", "$here/renders/custom.mp4")?
+        let first = entries(index_of(run(here, ["renders/custom.mp4", "overview", "60-61/1", "--start", "60"])?)?)
+        let argv = js.json.list(js.json.get(js.json.get(js.json.get(first[0], "commands"), "frames"), "argv"))
+        let words: Vec<str> = []
+        for v in argv { if v is .Str(text) { words.push(text.clone()) } }
+        assert words.len() > 3 && words[0] == "bun" && words[1] == "run" && words[2] == "sheet"
+        let next = index_of(run(here, [words[i].clone() for i in 3..words.len()])?)?
+        assert js.json.number(js.json.get(next, "source"), "start") == Option.Some(60.0) && numbers(next, "time") == [60.5]
+    }
+}
+
+test "pictures keep their own shape where size, pixels or rotation change" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-shape-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        let encode: Vec<str> = ["-c:v", "libx264", "-g", "25", "-x264-params", "repeat-headers=1"]
+        let sources: Vec<(str, str, str)> = [("landscape", "red:s=320x180", "null"), ("portrait", "blue:s=180x320", "null"), ("wide", "blue:s=320x180", "setsar=2/1")]
+        for (name, color, filter) in sources {
+            let words: Vec<str> = ["-f", "lavfi", "-i", "color=$color:r=25:d=1", "-vf", filter.clone()]
+            words.append_cloned(encode)
+            film_of("$here/$name.mkv", words)?
+        }
+        for (name, second) in [("change", "portrait"), ("sar", "wide")] {
+            put("$here/$name.txt", "file 'landscape.mkv'\nfile '$second.mkv'\n")?
+            film_of("$here/$name.ts", ["-f", "concat", "-i", "$here/$name.txt", "-c", "copy"])?
+        }
+        let changed = entries(index_of(run(here, ["change.ts", "frames", "1.4"])?)?)
+        assert size_of(word(changed[0], "frame"))? == (180u64, 320u64)
+        let sar = entries(index_of(run(here, ["sar.ts", "frames", "0.96,1"])?)?)
+        assert [word(e, "sampleAspectRatio") for e in sar] == ["1", "2"]
+        film_of("$here/rotated.mp4", ["-display_rotation", "90", "-i", "$here/landscape.mkv", "-c", "copy"])?
+        let turned = entries(index_of(run(here, ["rotated.mp4", "overview", "0-1/1"])?)?)
+        assert size_of(word(turned[0], "sheet"))? == (720u64, 1280u64)
+    }
+}
+
+/// A film of two shots with a narration of two lines, spoken twice as fast; its render is newer than all of it.
+priv fn narrated(here: str, video: str, is_muted: bool, has_sound: bool) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError } {
+    two_colors("$here/$video")?
+    put("$here/package.json", "{\"live-studio\":{\"soundTimeline\":\"src/timeline/audio.json\",\"soundVault\":false,\"timingTimeline\":\"src/timeline/timing.json\",\"sfx\":\"sound/sfx\"}}")?
+    put("$here/src/scene.ts", "export const scene = {};\n")?
+    put("$here/src/edit.json", "{\"end\":4}")?
+    put("$here/src/timeline/timing.json", "{\"speeds\":[{\"from\":0,\"to\":4,\"rate\":2}]}")?
+    put("$here/src/timeline/audio.json", "{\"narration\":\"narr\",\"beds\":[],\"tracks\":[{\"id\":\"voice\",\"mute\":$is_muted}],\"sfx\":[{\"name\":\"narr\",\"at\":0,\"length\":4,\"track\":\"voice\"}]}")?
+    if has_sound { film_of("$here/sound/sfx/narr.wav", ["-f", "lavfi", "-i", "sine=duration=4"])? }
+    put("$here/renders/live/voice_map.json", "{\"lines\":[{\"text\":\"first\",\"s\":0,\"e\":2,\"words\":[{\"w\":\"first\",\"s\":0,\"e\":2}]},{\"text\":\"second\",\"s\":2,\"e\":4,\"words\":[{\"w\":\"second\",\"s\":2,\"e\":4}]}]}")?
+    put("$here/renders/cuts.json", "[1]")?
+    set_time("$here/$video", std.sys.Clock.wall().ns / 1_000_000_000 + 2)?
+}
+
+test "a frame is told with its shot and the words spoken over it" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-context-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        let video = "renders/draft_video.mp4"
+        narrated("$here/ready", video.clone(), false, true)?
+        let ready = index_of(run("$here/ready", [video.clone(), "frames", "0.99,1.5"])?)?
+        assert context_status(ready) == "ready" && numbers(ready, "shot") == [0.0, 1.0]
+        assert [word(js.json.get(e, "narration"), "text") for e in entries(ready)] == ["first", "second"]
+        narrated("$here/muted", video.clone(), true, true)?
+        assert context_status(index_of(run("$here/muted", [video.clone(), "frames", "0.5"])?)?) == "muted"
+        narrated("$here/stale", video.clone(), false, true)?
+        put("$here/stale/src/scene.ts", "export const changed = true;\n")?
+        set_time("$here/stale/src/scene.ts", std.sys.Clock.wall().ns / 1_000_000_000 + 5)?
+        narrated("$here/missing", video.clone(), false, false)?
+        narrated("$here/foreign", "reference.mp4", false, true)?
+        for (film, file, status) in [("stale", video.clone(), "stale"), ("missing", video.clone(), "unavailable"), ("foreign", "reference.mp4", "foreign")] {
+            let index = index_of(run("$here/$film", [file.clone(), "frames", "0.5"])?)?
+            assert context_status(index) == status && entries(index).all({ e => js.json.get(e, "narration") is .Null })
+        }
+    }
+}
+
+test "late, uneven and unstamped pictures are found at their own times" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-times-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        film_of("$here/delayed.mp4", ["-itsoffset", "1", "-f", "lavfi", "-i", "color=red:s=160x90:r=4:d=1,drawbox=c=blue:t=fill:enable='gte(t,0.5)',select='not(mod(n,2))',setpts=4*PTS", "-f", "lavfi", "-i", "anullsrc=d=4", "-map", "0:v", "-map", "1:a", "-fps_mode", "vfr", "-c:v", "libx264", "-c:a", "aac"])?
+        let late = index_of(run(here, ["delayed.mp4", "frames", "2.8,3"])?)?
+        assert js.json.number(js.json.get(late, "source"), "pictureFrom") == Option.Some(1.0) && numbers(late, "sourceTime") == [1.0, 3.0]
+        film_of("$here/legacy.avi", ["-f", "lavfi", "-i", "testsrc2=r=25:s=160x90:d=2", "-c:v", "mpeg4", "-bf", "2", "-g", "12"])?
+        assert numbers(index_of(run(here, ["legacy.avi", "frames", "0.52,1.995,2.02"])?)?, "sourceTime") == [0.52, 1.96, 2.0]
+        film_of("$here/sparse.mkv", ["-itsoffset", "0.6", "-f", "lavfi", "-i", "color=red:s=160x96:r=4:d=1.5,select='not(eq(n,2))',setpts='if(gte(N,2),PTS+0.5/TB,PTS)'", "-f", "lavfi", "-i", "sine=f=310:r=48000:d=3", "-c:v", "libx264", "-bf", "0", "-fps_mode", "vfr", "-c:a", "pcm_s16le"])?
+        let sparse = index_of(run(here, ["sparse.mkv", "frames", "2.4"])?)?
+        assert js.json.number(js.json.get(sparse, "source"), "pictureTo") == Option.Some(2.5)
+        assert run(here, ["sparse.mkv", "frames", "2.9"])?.code == 2
+    }
+}
+
+test "a reference stands beside a frame, and its side is dark where it is over" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-vs-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        two_colors("$here/renders/draft_video.mp4")?
+        film_of("$here/references/ref.mp4", ["-f", "lavfi", "-i", "color=lime:s=160x90:r=25:d=1", "-pix_fmt", "yuv420p"])?
+        let all = entries(index_of(run(here, ["renders/draft_video.mp4", "frames", "0.5,1.5", "--vs", "references/ref.mp4"])?)?)
+        assert js.json.number(js.json.get(all[0], "reference"), "sourceTime") == Option.Some(0.48) && js.json.get(all[1], "reference") is .Null
+        assert size_of(word(all[0], "vs"))? == (640u64, 180u64)
+        let dark = seen(word(all[1], "vs"), 0.25, 0.9)?
+        assert dark.r < 30 && dark.g < 30 && dark.b < 30 && seen(word(all[1], "vs"), 0.75, 0.5)?.b > 220
+        assert run(here, ["renders/draft_video.mp4", "0.5", "--vs", "references/ref.mp4"])?.code == 2
+    }
+}
+
+test "a ruled crop and a plain one show the same pixels" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-ruled-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        let video = "renders/draft_video.mp4"
+        two_colors("$here/$video")?
+        let ruled = word(entries(index_of(run(here, [video.clone(), "frames", "1.5", "--grid", "50", "--crop", "100,40,300,180"])?)?)[0], "frame")
+        assert size_of(ruled)? == (200u64, 140u64)
+        let i = canvas.open(ruled)?
+        assert canvas.at(i, 50, 100).g.to_u64() > canvas.at(i, 74, 100).g.to_u64() + 40
+        assert run(here, [video.clone(), "frames", "0.5", "--grid", "50", "--crop", "0,0,400,10"])?.code == 2
+        let plain = entries(index_of(run(here, [video.clone(), "frames", "1.5", "--crop", "100,40,300,180"])?)?)[0].clone()
+        assert size_of(word(plain, "frame"))? == (200u64, 140u64)
+        let c = canvas.at(canvas.open(word(plain, "frame"))?, 50, 100)
+        assert c.b > 200 && c.g < 40
+        let argv = std.json.encode(js.json.get(js.json.get(js.json.get(plain, "commands"), "frames"), "argv"))
+        assert !argv.contains("--grid") && argv.contains("--crop")
+    }
+}
+
+test "a crop in shares is told in pixels, and --out takes a folder or a picture" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-sheet-out-")?
+        defer box.close_quiet()
+        let here = std.sys.Fs.resolve(box.path())?
+        let video = "renders/draft_video.mp4"
+        film_of("$here/$video", ["-f", "lavfi", "-i", "testsrc2=s=160x180:r=15:d=2", "-pix_fmt", "yuv420p"])?
+        let ruled = entries(index_of(run(here, [video.clone(), "frames", "0.5", "--grid", "40", "--crop", "0.1,0.1,0.8,0.8"])?)?)
+        assert std.json.encode(js.json.get(js.json.get(ruled[0], "grid"), "crop")) == "[16,18,144,162]"
+        assert run(here, [video.clone(), "overview", "--grid", "40", "--crop", "0.1,0.1,0.8,0.8"])?.code == 2
+        assert run(here, [video.clone(), "frames", "0.5", "1.5", "--out", "renders/out_frames"])?.code == 0
+        assert numbers(std.json.Value.parse(files.read("$here/renders/out_frames/index.json")?)?, "requestedTime") == [0.5, 1.5]
+        assert run(here, [video.clone(), "0.5,2", "--out", "renders/custom/video_sheet.jpg"])?.code == 0 && is_file("$here/renders/custom/video_sheet.jpg")
+        assert run(here, [video.clone(), "overview", "0-2/2", "--out", "renders/ov_out.png"])?.code == 0 && is_file("$here/renders/ov_out.png")
+        let _ = std.sys.Fs.copy_file("$here/$video", "$here/renders/span_10-12.mp4")?
+        let wrong: Vec<Vec<str>> = [["renders/span_10-12.mp4", "frames", "0.5"], ["renders/span_10-12.mp4", "0.5"]]
+        for words in wrong { let r = run(here, words.clone())?; assert r.code == 2 && r.err.contains("clip-relative seconds") }
+    }
+}

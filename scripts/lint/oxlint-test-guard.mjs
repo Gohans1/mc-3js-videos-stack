@@ -627,7 +627,7 @@ const makeRule = (ruleKey, description, ratchetField) => ({
 const extractRule = {
   meta: {
     type: "suggestion",
-    docs: { description: "Internal AST extractor for scripts/test-guard.mjs." },
+    docs: { description: "Internal AST extractor for `mc test:guard`." },
   },
   create(context) {
     const outPath = process.env.MC_TEST_EXTRACT_OUT;

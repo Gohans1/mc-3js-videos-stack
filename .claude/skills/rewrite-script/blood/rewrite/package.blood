@@ -1,0 +1,16 @@
+/// `mc rewrite`: checks a rewritten script before and after it is spoken, and puts the take on the picture's beats.
+Package {
+    name: "rewrite"
+    entry: "rewrite.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../../../../blood/lib/args" } },
+        Dep { name: "ffmpeg", source: .Path { path: "../../../../../blood/lib/ffmpeg" } },
+        Dep { name: "files", source: .Path { path: "../../../../../blood/lib/files" } },
+        Dep { name: "js", source: .Path { path: "../../../../../blood/lib/js" } },
+        Dep { name: "py", source: .Path { path: "../../../../../blood/lib/py" } },
+        Dep { name: "re", source: .Path { path: "../../../../../blood/lib/re" } },
+        Dep { name: "repo", source: .Path { path: "../../../../../blood/lib/repo" } },
+        Dep { name: "samples", source: .Path { path: "../../../../../blood/lib/samples" } },
+        Dep { name: "wav", source: .Path { path: "../../../../../blood/lib/wav" } },
+    ]
+}

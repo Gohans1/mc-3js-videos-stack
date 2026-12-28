@@ -1,0 +1,135 @@
+/// The cases of `scripts/evals/find/cases/*.tsv` and how an answer of `find` is scored.
+namespace eval_find
+
+pub const FIT_YES: f64 = 0.7
+pub const FIT_NO: f64 = 0.3
+/// Only the first five answers count.
+const SHOWN: u64 = 5
+const KINDS: str = "transition anim text shape font adjust look lens shake velocity ease sfx bgm mc mocap sound"
+
+@derive(std.Json)
+pub struct Case {
+    id: str
+    kind: str
+    lang: str
+    style: str
+    query: str
+    /// A pattern for the ids that are right; `NONE` when nothing in the catalogue is.
+    accept: str
+}
+
+@derive(std.Json)
+pub struct Hit { id: str, share: Option<f64>, fits: Option<f64> }
+
+@derive(std.Json)
+pub struct Row {
+    id: str
+    kind: str
+    lang: str
+    style: str
+    query: str
+    accept: str
+    mode: str
+    hits: Vec<Hit>
+    /// `fits`, `unsure`, `none`, or `-` where Jev gave no fit.
+    verdict: str
+    /// The place of the first right answer; -1 without one.
+    rank: i64
+    ok: bool
+    secs: f64
+    @std.Json(omit_empty: true) err: Option<str> = .None
+}
+
+/// Reads a set; the error names the line.
+pub fn read_cases(set: str, text: str) -> Vec<Case> fails { args.Halt } {
+    let out: Vec<Case> = []
+    for raw in text.split("\n") {
+        let line = if raw.ends_with("\r") { raw[..raw.len() - 1].clone() } else { raw.clone() }
+        if line.trim().is_empty() || line.starts_with("#") { continue }
+        let c = line.split("\t")
+        if c.len() != 6 || !KINDS.split(" ").contains(c[1]) {
+            fail args.Halt { code: 2, err: "cases/$set.tsv line ${out.len() + 1}: want 6 tab-separated columns with a known kind, got: $line\n" }
+        }
+        out.push(Case { id: c[0].clone(), kind: c[1].clone(), lang: c[2].clone(), style: c[3].clone(), query: c[4].clone(), accept: c[5].clone() })
+    }
+    out
+}
+
+/// `0.42  rest` after `lead` as the number and the rest.
+priv fn number_first(line: str, lead: str) -> Option<(f64, str)> {
+    if !line.starts_with(lead) { return .None }
+    let text = line[lead.len()..].clone()
+    if text.len() < 6 || text.byte(1) != '.' || text.byte(4) != ' ' || text.byte(5) != ' ' { return .None }
+    for i in [0u64, 2, 3] { if !std.text.is_ascii_digit(text.byte(i)) { return .None } }
+    let rest = text[4..].trim().clone()
+    .Some((std.num.parse_f64(text[..4]) ?? 0.0, rest))
+}
+
+/// `line` in columns: two spaces or more part them.
+priv fn columns(line: str) -> Vec<str> { [part.trim().clone() for part in line.split("  ") if !part.trim().is_empty()] }
+
+priv fn without_takes(id: str) -> str {
+    let at = id.rfind(" (") ?? id.len()
+    if at < id.len() && id.ends_with(" takes)") { id[..at].clone() } else { id.clone() }
+}
+
+/// The hits in what `find --jev` prints.
+pub fn read_hits(text: str) -> Vec<Hit> {
+    let out: Vec<Hit> = []
+    for raw in text.split("\n") {
+        if out.len() == SHOWN { break }
+        let line = raw.trim().clone()
+        let words = line.find(" words ") ?? 0
+        if words > 0 && line[..words].contains("/") && !line[..words].contains(" ") { line = line[words + 7..].trim().clone() }
+        let share: Option<f64> = .None
+        let fits: Option<f64> = .None
+        if number_first(line, "") is .Some(found) { share = .Some(found.0); line = found.1.clone() }
+        if number_first(line, "fits ") is .Some(found) { fits = .Some(found.0); line = found.1.clone() }
+        let parts = columns(line)
+        let first = parts.get_cloned(0) ?? ""
+        let end: u64 = 0
+        while end < first.len() && std.text.is_ascii_alpha(first.byte(end)) { end += 1 }
+        let head = first[..end].clone()
+        if head != "sound" && !head.is_empty() && KINDS.split(" ").contains(head) && parts.len() > 1 {
+            out.push(Hit { id: without_takes(parts[1]), share, fits })
+        } else if share.is_some() && fits.is_some() && !first.is_empty() {
+            out.push(Hit { id: first, share, fits })
+        }
+    }
+    out
+}
+
+pub struct Score { verdict: str, rank: i64, ok: bool }
+
+pub fn score(c: Case, mode: str, hits: Vec<Hit>) -> Score fails { regex.Refused } {
+    let jev = mode == "jev"
+    let best: Option<f64> = .None
+    for hit in hits { if hit.fits is .Some(x) { best = .Some(x.max(best ?? 0.0)) } }
+    let verdict = if best is .Some(x) && jev { if x < FIT_NO { "none" } else if x < FIT_YES { "unsure" } else { "fits" } } else { "-" }
+    if c.accept == "NONE" { return Score { rank: -1, ok: if jev { verdict == "none" || verdict == "unsure" } else { hits.is_empty() }, verdict } }
+    let pattern = regex.compile_pcre(c.accept)?
+    let at = hits.find_index { hit => pattern.is_match(hit.id) }
+    let top = if hits.is_empty() { Option<f64>.None } else { hits[0].fits }
+    Score { rank: if at is .Some(i) { i.to_i64() } else { -1 }, ok: at == Option.Some(0) && !(jev && (top ?? 1.0) < FIT_NO), verdict }
+}
+
+priv fn door(move accept: str) -> Case { Case { id: "D-1", kind: "sfx", lang: "en", style: "use", query: "door", accept } }
+
+test "a set says which line is wrong" {
+    assert read_cases("dev", "# note\nD-1\tsfx\ten\tuse\tdoor\t^door$\r\n\n")?[0].accept == "^door$"
+    assert (try read_cases("dev", "D-1\tblock\ten\tuse\tdoor\t^door$")) is .Err(_)
+}
+
+test "hits are read from the list Jev prints" {
+    let hits = read_hits("2/3 words  sfx/foley  door-slam (3 takes)  a door\n0.62  fits 0.91  bgm/calm  theme  slow\n0.10  fits 0.20  clip  x\nwhere: sound lane\n")
+    assert [hit.id.clone() for hit in hits] == ["door-slam", "theme", "clip"]
+    assert hits[1].share == Option.Some(0.62) && hits[1].fits == Option.Some(0.91) && hits[0].fits.is_none()
+}
+
+test "the first answer has to be right, and a wish without an asset wants none" {
+    let good: Vec<Hit> = [Hit { id: "door", share: .Some(0.5), fits: .Some(0.8) }]
+    let bad: Vec<Hit> = [Hit { id: "trapdoor", share: .Some(0.5), fits: .Some(0.2) }]
+    assert score(door("(?<!trap)door"), "jev", good)?.ok && !score(door("(?<!trap)door"), "words", bad)?.ok
+    assert score(door("NONE"), "jev", bad)?.ok && !score(door("NONE"), "words", good)?.ok
+    assert score(door("trap"), "jev", bad)?.rank == 0 && !score(door("trap"), "jev", bad)?.ok
+}

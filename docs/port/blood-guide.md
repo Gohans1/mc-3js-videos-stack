@@ -1,6 +1,6 @@
 # Porting to Blood here
 
-For a worker moving TypeScript, `.mjs` or Python of this repository to Blood 0.0.22. The language itself is in `.claude/skills/blood/`. Compiler problems and their workarounds are in `friction/blood-core.md`.
+For a worker moving TypeScript, `.mjs` or Python of this repository to Blood 0.0.23. The language itself is in `.claude/skills/blood/`. Compiler problems and their workarounds are in `friction/blood-core.md`.
 
 ## One command to move, step by step
 
@@ -18,7 +18,7 @@ A command that is not in `routes()` yet still runs through `bun run`. There is n
 
 **Which folder it runs in.** `mc` runs a command in the film around the caller when that film's `package.json` has a script of that name, and at the repository root otherwise. So a film command keeps its script in the film's `package.json`, and the root keeps its `wrong-place.mjs` line, which tells people to go into a film. Repository commands work from anywhere. Take the film with `film.need(given.film)`; take the root with `repo.root`, never from the current folder.
 
-**The guard.** `.claude/hooks/cli-guard.ts` refuses to cut the output of the film commands, whether `bun run` or `mc` starts them. It goes by the name, so a moved command stays guarded.
+**The guard.** `dist/bin/guard.exe` (`blood/cmd/guard`), the hook of `.claude/settings.json`, refuses to cut the output of the film commands, whether `bun run` or `mc` starts them. It goes by the name, so a moved command stays guarded.
 
 ## Where code lives
 
@@ -33,7 +33,7 @@ Package names are unique in the whole workspace, so a general word (`app`, `serv
 
 ## Build and test
 
-On a fresh checkout run `.\mc.cmd blood setup`, then `.\mc.cmd blood build` (`./mc.cmd` in Bash; without the dot most shells do not find it). After that `dist\bin\mc.exe` is enough. It sets `LIB`, `INCLUDE` and `PATH` by itself, and runs the compiler below normal priority.
+On a fresh checkout run `.\mc.cmd blood setup`, then `.\mc.cmd blood build` (`./mc.cmd` in Bash; without the dot most shells do not find it). After that `dist\bin\mc.exe` is enough. It finds the compiler `workspace.blood` names in `E:\mc-webgpu\toolchain\blood-<version>`, or says how to get it, sets `LIB`, `INCLUDE` and `PATH` by itself, and runs the compiler below normal priority.
 
 `mc` refuses a program whose source, or a library it uses, changed after the build: "built before the source changed", with the command to run.
 
@@ -52,7 +52,10 @@ On a fresh checkout run `.\mc.cmd blood setup`, then `.\mc.cmd blood build` (`./
 - This computer is shared. Set `BLOOD_JOBS=2`, run one heavy command at a time, and test one package at a time. `mc blood` itself waits until 3 GB of memory is free.
 - `mc blood lint` names the package of each finding. Fix those in yours; leave the others to their owner.
 - `mc ci` builds, checks and tests the Blood code and checks the ledger before lint, typecheck and the JavaScript tests, so a ported test still runs there. It does not run `mc blood lint`, because Blood Studio still has findings: run that yourself.
-- The store in `.blood` grows to several hundred MB. It can be deleted at any time.
+- The `blood` in `Path` is another version and refuses this workspace. Use `mc blood <verb>`: every verb goes to the pinned compiler.
+- `mc.cmd` downloads the packages of `package.lock` before it builds `mc`. After the cache was emptied, or when the compiler says "run blood pkg fetch", run `mc blood pkg fetch`; it needs Git and the network only for what is missing. `mc blood pkg` passes its words to the pinned compiler with the right cache.
+- Compiled work lies in `E:\mc-webgpu\toolchain\cache`, one folder per checkout under `v1\ws` and packages for all checkouts under `v1\pkgs`. Deleting a checkout does not free its folder; the compiler removes the oldest work above 10 GB. A `.blood` folder in a checkout is left from 0.0.22: delete it.
+- To move to another version: unpack it beside the old one, change `toolchain` in `workspace.blood`, run `mc blood pkg lock`, which pins the Git packages in `package.lock` to the same release, and replace `.claude/skills/blood` with the copy in its `share\blood\skill`.
 - Pass folders to a bare `blood test`: a name can silently select nothing. `mc blood test` does that for you.
 - `mc.exe` may be rebuilt while it runs.
 - `package.lock` changes only when you add a dependency. Commit it.
@@ -180,7 +183,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
 - A `const` list is an array without `contains`. Use a function that returns `Vec<str>`.
 - `priv fn T.name` is only for its own file; from another file it "does not exist".
 - `loop` and `test` are keywords: write `std.r#test.TempDir`.
-- A closure that can fail is refused in a function that `needs { std.tasks.Tasks }`. Return a `Result` from the closure.
+- A closure that can fail is refused in a function that `needs { std.tasks.Tasks }`. Put `@inline` on that function, as `gpu_lock.with_gpu` does; `defer` in it still runs when the closure fails.
 - Folder names up to 225 characters worked with the compiler. The old 260-character note was about another tool.
 - `std.sys.write_text` leaves a temporary name that running Studios notice. Use `files.write`.
 
@@ -190,17 +193,21 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
 
 - a file without a row, and a row without a file;
 - a file of the original that is gone without a word in `docs/port/ledger-removed.tsv`, or whose replacement does not exist;
-- a `blood`, `webgpu`, `ts-host` or `keep` file whose replacement is neither Blood nor a file with the same disposition, when no note says how it does the work;
-- `ts-host` or `keep` without a reason, or with the same reason as another file: write what is true of that one file (`createDesk builds three.js Mesh; ..`), not "three.js code" or "hard";
+- a `blood`, `ts-host` or `keep` file whose replacement is neither Blood nor a file with the same disposition, when no note says how it does the work;
+- `ts-host` or `keep` without a reason, or with the same reason as another file: write what is true of that one file (`createDesk builds three.js Mesh; ..`), not "three.js code" or "hard". Only the owner's decision on Live Studio is shared by many files;
 - `minecraft`, and code marked `data`, `docs` or `delete`, without a reason. An ending the ledger does not know counts as code;
 - `done` while the note says "leave out" or a document names a removed file;
-- `done` or `keep` for a `.glsl`, `.frag` or `.vert` file, or for code with one of the words in `WEBGL` of `blood/cmd/ledger/content.blood`, which only WebGL uses. The list cannot know every such word: add one you meet. A finished file that only names one, as a test with a fake renderer does, says why for exactly that word: `--note "names WebGLRenderer: the type of the fake renderer; names WebGLRenderTarget: .."`.
+- a `picture` file whose content differs from the original commit, line endings aside, that is new, or that is gone. Put it back;
+- a file films load that breaks its row in `RULES` (`blood/cmd/ledger/picture.blood`): `picture` keeps both its content and its disposition, `same` keeps its content whatever its row says. The `same` rows of `live-studio` are what a film's page runs; they stay `ts-host` where Blood needs its own half;
+- another version, patch, `bun.lock` build or manifest field for what a film's page gets, indirect dependencies included. Only `live-studio/camera-bake`, `live-studio/src/live.mjs` and `live-studio/src/lite.mjs` may go from the exports, once `docs/port/removed-names.md` names them in backticks;
+- a removed file that films name in their `package.json`, `sound.py` or imports, until `docs/port/removed-names.md` has its path in backticks and says what does its work now.
 
 Each category has its own file in `docs/port/ledger`, so workers do not collide. New files go to the category that owns them, not to `blood-core`.
 
 - `mc ledger set <path> --as ts-host --note "<what blocks it>"` changes a row and prints it. A folder changes every row in it, except to `done`, and to `data`, `docs` or `delete` when it holds code: those are said of one file at a time. So is `minecraft` outside the charter's Minecraft folders. A new file needs `--as` and `--category`.
-- `mc ledger set <path> --state done` when a file that stays (`webgpu`, `ts-host`, `keep`, `docs`) is finished and checked. A `blood` row never becomes `done` on an old file: delete the file.
-- `mc ledger removed <path> --by <new path>`, or `--note "<why nothing replaces it>"`, after you delete an original file. A renamed file goes the same way: its row moves to the new name with its disposition and note. What `data`, `docs`, `delete` and `minecraft` files were stays in the note by itself; a `blood`, `webgpu`, `ts-host` or `keep` file needs a new note when its replacement is of another kind.
+- `mc ledger set <path> --state done` when a file that stays (`ts-host`, `keep`, `docs`) is finished and checked. A `blood` row never becomes `done` on an old file: delete the file.
+- `picture` is the three.js picture layer, which this branch leaves as it is: it never counts as todo and needs no note. A note that is there says which Blood code needs a copy of its maths. `packages/camera-lab/src` is not one of the folders: its drawing files are `picture` by their rows alone, and its interface is `blood`.
+- `mc ledger removed <path> --by <new path>`, or `--note "<why nothing replaces it>"`, after you delete an original file. A renamed file goes the same way: its row moves to the new name with its disposition and note. What `data`, `docs`, `delete` and `minecraft` files were stays in the note by itself; a `blood`, `ts-host` or `keep` file needs a new note when its replacement is of another kind.
 - `mc ledger sync --category <yours>` adds your new `.blood` and `.md` files and drops the rows of deleted `.blood` files.
 - A command is `blood` even when it needs a module only JavaScript has: keep that one call in a script, `ts-host`, and write the rest in Blood.
 - A module that both the film page and Blood code need stays `ts-host` and `todo` until its Blood half exists and a test holds the two equal. Its note names who needs it.

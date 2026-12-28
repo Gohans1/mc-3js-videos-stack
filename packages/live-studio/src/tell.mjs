@@ -41,9 +41,7 @@ const readValidStudioInfo = (project, relFile) => {
   }
 };
 
-export const studioInfo = (project) =>
-  readValidStudioInfo(project, "renders/live/studio.json") ??
-  readValidStudioInfo(project, "renders/live/studio-lite.json");
+export const studioInfo = (project) => readValidStudioInfo(project, "renders/live/studio.json");
 
 export const studioPort = (project) => studioInfo(project)?.port ?? null;
 

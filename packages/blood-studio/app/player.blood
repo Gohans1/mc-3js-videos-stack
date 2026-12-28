@@ -1,0 +1,147 @@
+/// The player of a sound, where the host plays it itself: a native window starts no browser for it.
+/// It is the one of `viewer/src/kinds/media.ts` and `viewer/src/transport.ts` again: the same state,
+/// colours and words.
+namespace app
+
+/// Bars in the picture of a sound.
+pub const WAVE: u64 = 180
+const TRANSPORT_H: f32 = 44.0
+const VOLUME_W: f32 = 96.0
+const KEY_STEP: f32 = 0.05
+
+@derive(Eq, Show)
+pub struct Sound {
+    pub uid: str
+    /// What was asked for; `heard` is what the loudspeaker does.
+    pub playing: bool = true
+    pub heard: bool = false
+    /// In seconds. `duration` is 0 until it is known.
+    pub time: f32 = 0.0
+    pub duration: f32 = 0.0
+    pub peaks: Vec<f32> = []
+    /// Why nothing is heard.
+    pub trouble: str = ""
+}
+
+/// Whether the host, not the web view, shows this item.
+priv fn is_played_here(s: app.Model, row: protocol.Row) -> bool { s.native && row.audio && !row.video }
+
+/// Plays the open item once its file is known, if it is a sound.
+priv fn play_open(mut model: app.Model) {
+    if !model.native || model.sound.is_some() { return }
+    let .Some(open) = model.selected else { return }
+    let .Some(detail) = open.detail else { return }
+    let preview: view protocol.Preview = detail.record.preview
+    if preview.audio.is_empty() || !preview.video.is_empty() { return }
+    let uid = detail.record.uid.clone()
+    model.outbox.push(.PlaySound { uid: uid.clone(), file: preview.audio.clone(), volume: model.volume })
+    model.sound = .Some(app.Sound { uid })
+}
+
+/// Changes the open sound; the closure answers with the place to go on from, if it moves.
+priv fn steer(mut model: app.Model, edit: |mut app.Sound| -> Option<f32>) {
+    let held = std.mem.replace(mut model.sound, .None)
+    let .Some(sound) = move held else { return }
+    let seek = edit(mut sound)
+    if seek is .Some(to) {
+        sound.time = std.num.clamp(to, 0.0, sound.duration)
+        seek = .Some(sound.time)
+    }
+    sound.trouble = ""
+    model.outbox.push(.SetSound { playing: sound.playing, seek, volume: model.volume })
+    model.sound = .Some(move sound)
+}
+
+priv fn sound_now(mut model: app.Model, heard: bool, time: f32, duration: f32) {
+    let held = std.mem.replace(mut model.sound, .None)
+    let .Some(sound) = move held else { return }
+    sound.heard = heard
+    if heard { sound.trouble = "" }
+    sound.time = time
+    sound.duration = duration
+    model.sound = .Some(move sound)
+}
+
+/// `0.4 s` of a short sound, `1:05` of a long one.
+priv fn clock(seconds: f32, tenths: bool) -> str {
+    if tenths {
+        let t = (seconds * 10.0).to_u64()
+        return "${t / 10}.${t % 10} s"
+    }
+    let whole = seconds.to_u64()
+    let rest = whole % 60
+    if rest < 10 { "${whole / 60}:0$rest" } else { "${whole / 60}:$rest" }
+}
+
+/// The picture of the sound, which is also the way to a place in it.
+priv fn wave(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, row: protocol.Row, w: f32, h: f32) {
+    let sound = if s.sound is .Some(open) { open.clone() } else { app.Sound { uid: "" } }
+    let done = if sound.duration > 0.0 { std.num.clamp(sound.time / sound.duration, 0.0, 1.0) } else { 0.0 }
+    v.stack("wave", ui.Box { w: .Fixed(w), h: .Fixed(h) }, |mut v| {
+        if !sound.trouble.is_empty() {
+            let lines = s.fonts.wrapped(sound.trouble, w - 48.0, app.BODY, 4)
+            v.col("trouble", ui.Box { h: .Fill, justify: .Center, pad: ui.Insets.xy(24.0, 0.0) }, |mut v| {
+                for i in 0..lines.len() { v.row_ix(i, ui.Box { h: .Fixed(19.0) }, |mut v| { v.text_box("line", lines[i], .Fill, .Fixed(19.0), look.on_picture) }) }
+            })
+            return
+        }
+        // Until its own picture is there, the one of the card is.
+        if sound.peaks.is_empty() && s.images.lookup(row.picture.clone()) is .Some(id) {
+            let tall = w * 9.0 / 16.0
+            v.col("poster", ui.Box { h: .Fill, justify: .Center }, |mut v| { v.image("picture", ui.Size { w, h: std.num.min(tall, h) }, id) })
+        }
+        v.canvas_static("bars", ui.Size { w, h }, |mut c| {
+            let n = sound.peaks.len()
+            let step = w / std.num.max(n, 1).to_f32()
+            for i in 0..n {
+                let x = (i.to_f32() + 0.5) * step
+                let tall = std.num.max(sound.peaks[i] * h * 0.7, 2.0) / 2.0
+                let ink = rgb(if i.to_f32() / n.to_f32() < done { BLUE_400 } else { BASE_300 })
+                c.line(ui.canvas.Pt.new(x, h / 2.0 - tall), ui.canvas.Pt.new(x, h / 2.0 + tall), ui.canvas.StrokeStyle { width: step * 0.66, ink })
+            }
+            if n == 0 { c.line(ui.canvas.Pt.new(w * done, 0.0), ui.canvas.Pt.new(w * done, h), ui.canvas.StrokeStyle { width: 2.0, ink: rgb(BLUE_400) }) }
+        })
+        v.on_click(.TogglePlay)
+        v.on_drag(|ev| if ev.kind == .Start || ev.kind == .Move { .Some(.SeekTo(ev.ratio_x())) } else { .None })
+        v.on_key(.Right, ui.Mods {}, .SeekBy(KEY_STEP))
+        v.on_key(.Left, ui.Mods {}, .SeekBy(-KEY_STEP))
+        v.describe(0u8, "Position")
+    })
+}
+
+priv fn volume(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette) {
+    v.text_box("volume name", "Volume", .Fixed(s.fonts.width("Volume", app.SMALL)), .Fixed(16.0), look.on_picture)
+    v.stack("volume", ui.Box { w: .Fixed(VOLUME_W), h: .Fill }, |mut v| {
+        v.col("track place", ui.Box { h: .Fill, justify: .Center }, |mut v| {
+            v.row("track", ui.Box { h: .Fixed(4.0) }, |mut v| {
+                v.rect("on", ui.Box { w: .Fixed(VOLUME_W * s.volume), h: .Fill, style: look.track_on })
+                v.rect("off", ui.Box { w: .Fill, h: .Fill, style: look.track })
+            })
+        })
+        v.on_click(.Volume(if s.volume > 0.0 { 0.0 } else { 1.0 }))
+        v.on_drag(|ev| if ev.kind == .Start || ev.kind == .Move { .Some(.Volume(ev.ratio_x())) } else { .None })
+        v.on_key(.Right, ui.Mods {}, .Volume(s.volume + KEY_STEP))
+        v.on_key(.Left, ui.Mods {}, .Volume(s.volume - KEY_STEP))
+        v.describe(0u8, "Volume")
+    })
+}
+
+priv fn player(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, row: protocol.Row, w: f32, h: f32) {
+    let playing = if s.sound is .Some(sound) { sound.playing && sound.trouble.is_empty() } else { true }
+    let time: f32 = if s.sound is .Some(sound) { sound.time } else { 0.0 }
+    let duration: f32 = if s.sound is .Some(sound) { sound.duration } else { 0.0 }
+    let short = duration < 10.0
+    let label = if duration > 0.0 { "${clock(time, short)} / ${clock(duration, short)}" } else { "" }
+    v.col("player", ui.Box { style: look.picture }, |mut v| {
+        wave(s, mut v, look, row, w, h - TRANSPORT_H)
+        v.row("transport", ui.Box { h: .Fixed(TRANSPORT_H), align: .Center, gap: 8.0, pad: ui.Insets { left: 6.0, top: 0.0, right: 14.0, bottom: 0.0, specified: true } }, |mut v| {
+            v.col("play", ui.Box { w: .Fixed(TRANSPORT_H), h: .Fill, align: .Center, justify: .Center, style: look.on_dark }, |mut v| {
+                v.on_click(.TogglePlay)
+                v.describe(0u8, if playing { "Pause" } else { "Play" })
+                v.icon("sign", if playing { "pause.fill" } else { "play.fill" }, ui.Size { w: 20.0, h: 20.0 }, ui.IconSpec { tint: .Color { color: rgb(BASE_200) } })
+            })
+            v.text_box("time", label, .Fill, .Fixed(16.0), look.time)
+            volume(s, mut v, look)
+        })
+    })
+}

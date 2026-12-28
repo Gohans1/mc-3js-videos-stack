@@ -1,0 +1,299 @@
+/// `sfx:get`: CC0 one-shots and beds from Freesound for the film around the caller.
+namespace sound
+
+const GET_HELP: str = """
+    CC0 sound effects from Freesound without an API key (its public search page and preview CDN). Each sound is a Freesound id
+    picked from `find` (most downloaded CC0 first) and pinned in this command, or in the film's own sound/sfx_list.json when it
+    has one ({name: {id, keep, for, bed, music}}, which then replaces them); title, author and link are kept in
+    sound/sfx/SOURCES.json.
+      bun run sfx:get                        fetch every missing sound of the list
+      bun run sfx:get find "cat meow" [max seconds] [-n <count>]   search Freesound: id | title | seconds | downloads | preview, to pin
+                                             one; "cat meow, door slam" runs both searches, -n keeps the top <count> of each.
+                                             Each hit's preview mp3 is saved in <temp folder>/sfx-previews (not in the film)
+                                             and next: ranks them with earshot; pinning a saved one does not download it again
+      bun run sfx:get sweeteners             fetch the cut sweeteners every film shares
+    To pin one: add "name": {"id": <id from find>, "for": "what it is for"} to sound/sfx_list.json, then bun run sfx:get.
+    Beds and music stay stereo, other sounds are folded to mono. A sound is used only if its own page still says Creative Commons 0.
+    Cached sounds with matching processing are skipped. Run inside the film. The vault may have it already: bun run find <words>.
+    """
+
+const GET_USE: str = "bun run sfx:get [find <words...> [max seconds] [-n <count>] | sweeteners] [--out <dir>] (--help for more)"
+const LIST: str = "sound/sfx_list.json"
+const FIND_WHAT: str = "find what? words to search: bun run sfx:get find cat meow (the vault first: bun run find cat meow)"
+
+priv struct Order { words: Vec<str>, out: Option<str>, count: Option<u64> }
+
+priv fn after_signs(word: str, sign: str) -> str {
+    let from: u64 = 0
+    while word[from..].starts_with(sign) { from += 1 }
+    word[from..].clone()
+}
+
+priv fn is_flag(word: str) -> bool {
+    let bare = after_signs(word, "-")
+    word.starts_with("-") && !bare.is_empty() && std.text.is_ascii_alpha(bare.byte(0))
+}
+
+priv fn order_of(argv: Vec<str>) -> Order fails { args.Halt } {
+    let o = Order { words: [], out: .None, count: .None }
+    let i: u64 = 0
+    while i < argv.len() {
+        let word = argv[i].clone()
+        i += 1
+        if word == "--out" || word.starts_with("--out=") {
+            if o.out.is_some() { fail bad_use("--out may only be passed once") }
+            let value = if word == "--out" { i += 1; argv.get_cloned(i - 1) ?? "" } else { word[6..].clone() }
+            if value.trim().is_empty() || (word == "--out" && is_flag(value)) { fail bad_use("--out needs a directory path") }
+            o.out = .Some(value.trim().clone())
+            continue
+        }
+        if word == "-n" {
+            let count = std.num.parse_u64(argv.get_cloned(i) ?? "") ?? 0
+            if count == 0 { fail bad_use("-n needs a count of 1 or more: bun run sfx:get find \"words\" -n 5") }
+            o.count = .Some(count)
+            i += 1
+            continue
+        }
+        if is_flag(word) { fail bad_use("unknown option $word: $GET_USE") }
+        o.words.push(word)
+    }
+    o
+}
+
+/// `sfx:get` with these words.
+pub fn get_sounds(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks, web.Net } fails { args.Halt } {
+    if argv.contains("-h") || argv.contains("--help") || argv.get_cloned(0) == Option.Some("help") { fail args.Halt { code: 0, out: "${GET_HELP.trim()}\n" } }
+    let o = order_of(argv)?
+    try {
+        if o.words.get_cloned(0) == Option.Some("find") { search_all(o.words[1..].to_vec(), o.count)?; return }
+        if o.count.is_some() { fail bad_use("-n only goes with find") }
+        if !o.words.is_empty() && o.words != ["sweeteners"] { fail bad_use("usage: $GET_USE; got ${std.text.join(o.words, " ")}") }
+        fetch_all(o)?
+    } catch { Fault { why } => fail stop(why), _ => ? }
+}
+
+/// What to search for, and the longest sound to show.
+priv struct Search { queries: Vec<str>, longest: f64 }
+
+priv fn is_number(word: str) -> bool {
+    let bare = after_signs(after_signs(word, "+"), "-")
+    !bare.is_empty() && [c for c in bare.chars()].all({ c => c == '.' || (c >= '0' && c <= '9') }) && py.float(word).is_some()
+}
+
+priv fn search_of(typed: Vec<str>) -> Search fails { args.Halt } {
+    let words: Vec<str> = [w.trim().clone() for w in typed if !w.trim().is_empty()]
+    if words.is_empty() { fail bad_use(FIND_WHAT) }
+    let longest: f64 = 60.0
+    let last = words[words.len() - 1].clone()
+    if words.len() > 1 && is_number(last) {
+        longest = py.float(last) ?? 0.0
+        if !(longest > 0.0 && longest < 1e6) { fail bad_use("max seconds is a number above 0, got $last: bun run sfx:get find \"words\" 10") }
+        words.truncate(words.len() - 1)
+    }
+    let queries: Vec<str> = [q.trim().clone() for q in std.text.join(words, " ").split(",") if !q.trim().is_empty()]
+    if queries.is_empty() { fail bad_use(FIND_WHAT) }
+    Search { queries, longest }
+}
+
+/// A path as a word of a command line.
+priv fn shell_word(path: str) -> str {
+    let is_plain = [c for c in path.chars()].all { c => c > 127 || (c >= '+' && c <= ':' && c != ',') || c == '_' || c == '~' || c == '=' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
+    if is_plain { path.clone() } else { "\"$path\"" }
+}
+
+priv fn search_all(typed: Vec<str>, count: Option<u64>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks, web.Net } fails { args.Halt, Fault } {
+    let s = search_of(typed)?
+    let f = freesound()?
+    let previews = preview_folder()
+    let first: Option<u64> = .None
+    let ranks: Vec<str> = []
+    let sample = ""
+    for q in s.queries {
+        if s.queries.len() > 1 { say("# $q") }
+        let found = f.search(q, s.longest)?
+        if count is .Some(most) { found.truncate(most) }
+        if found.is_empty() {
+            std.sys.Stdio.eprintln("no CC0 sound on Freesound for \"$q\" up to ${py.general(s.longest)} s: fewer or other words, or a longer max")
+            continue
+        }
+        if first.is_none() { first = .Some(found[0].id) }
+        let paths: Vec<str> = []
+        let i: u64 = 0
+        while i < found.len() {
+            // Three previews at a time, each line printed as soon as those are there.
+            let links: Vec<Option<str>> = [if k < found.len() { found[k].mp3.clone() } else { Option<str>.None } for k in i..i + 3]
+            let (l0, l1, l2) = (links.get_cloned(0) ?? Option<str>.None, links.get_cloned(1) ?? Option<str>.None, links.get_cloned(2) ?? Option<str>.None)
+            let (a, b, c) = all { f.saved_in(l0.clone(), previews.clone()), f.saved_in(l1.clone(), previews.clone()), f.saved_in(l2.clone(), previews.clone()) }
+            let got: Vec<Option<str>> = [a, b, c]
+            for k in 0..std.num.min(3, found.len() - i) {
+                let h = found[i + k].clone()
+                let preview = got.get_cloned(k) ?? Option<str>.None
+                say("${h.id} | ${h.title} | ${py.number(h.seconds)} | ${h.downloads} | ${preview ?? "no preview"}")
+                if preview is .Some(path) { paths.push(shell_word(path)) }
+            }
+            i += 3
+        }
+        if paths.is_empty() { continue }
+        if sample.is_empty() { sample = paths[0].clone() }
+        ranks.push("earshot rank \"${q.replace("\"", "").replace("$$", "").replace("`", "")}\" ${std.text.join(paths, " ")} --top 3")
+    }
+    let pin = "to $LIST (\"name\": {\"id\": <id>, \"for\": \"what it is for\"}), then bun run sfx:get"
+    if !ranks.is_empty() && std.sys.which("earshot", .AllowScripts).is_some() {
+        say("next: ${std.text.join(ranks, "\n      ")}")
+        say("      then add the winner (its id starts its file name) $pin")
+    } else if !ranks.is_empty() {
+        say("next: earshot is not on PATH (INSTALL.md sets it up): play the saved files, as ffplay -autoexit -nodisp $sample")
+        say("      then add the one you want $pin")
+    } else if first is .Some(id) {
+        say("next: add \"$id\" to $LIST (\"name\": {\"id\": $id, \"for\": \"what it is for\"}), then bun run sfx:get")
+    }
+}
+
+/// A name that is a file name on every system: no path, no leading dot, no Windows device.
+pub fn is_pin_name(name: str) -> bool {
+    if name.contains("..") || !name.is_ascii() || !is_safe_name(name) { return false }
+    let stem = std.text.lower(name.split(".")[0])
+    let is_port = stem.len() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) && stem.byte(3) >= '1' && stem.byte(3) <= '9'
+    !is_port && !["con", "prn", "aux", "nul"].any({ s => s == stem })
+}
+
+/// A JSON file that must hold an object; `None` when it is not there.
+priv fn object_file(path: str, label: str) -> Option<std.json.Value> needs { std.sys.Fs } fails { Fault } {
+    if !files.exists(path) { return .None }
+    let v = try { py.loads(files.read(path)?)? } catch {
+        std.sys.IoError { kind, .. } => fail Fault { why: "cannot read $label: ${kind.message()}" },
+        std.Malformed { .. } => fail Fault { why: "cannot read $label: not UTF-8" },
+        py.BadJson { why, line, column } => fail Fault { why: "$label is not valid JSON (at line $line column $column): $why" },
+    }
+    if !v.is_object() { fail Fault { why: "$label must be a JSON object" } }
+    .Some(v)
+}
+
+/// The film's own list.
+priv fn pins_of(doc: std.json.Value) -> Vec<Pinned> fails { Fault } {
+    let out: Vec<Pinned> = []
+    for name in keys_of(doc) {
+        if !is_pin_name(name) { fail Fault { why: "invalid sound name ${py.quoted(name)}: use letters, numbers, _, -, or . (no paths, leading dot or Windows device names)" } }
+        let row = get(doc, name)
+        let place = "$LIST[${py.quoted(name)}]"
+        if !row.is_object() { fail Fault { why: "$place must be a JSON object" } }
+        let id = if get(row, "id") is .Number(n) { std.num.parse_u64(n.text) ?? 0 } else { 0 }
+        if id == 0 { fail Fault { why: "$place.id must be a positive integer" } }
+        let purpose = (get(row, "for").as_str() ?? "").trim().clone()
+        if purpose.is_empty() { fail Fault { why: "$place is missing a non-empty \"for\" description" } }
+        let keep = num_at(row, "keep")
+        if has(row, "keep") && !((keep ?? 0.0) > 0.0 && (keep ?? 0.0).is_finite()) { fail Fault { why: "$place.keep must be a positive number of seconds" } }
+        for flag in ["bed", "music"] { if has(row, flag) && get(row, flag).as_bool().is_none() { fail Fault { why: "$place.$flag must be true or false" } } }
+        let music = is_true(row, "music")
+        out.push(Pinned { name: name.clone(), id, keep, bed: music || is_true(row, "bed"), music, purpose, role: .None })
+    }
+    out
+}
+
+/// The film's effects folder, or the folder of `--out`.
+priv fn shelf_of(home: Home, out: Option<str>) -> Shelf needs { std.sys.Fs } fails { Fault } {
+    let folder = ""
+    if out is .Some(asked) {
+        folder = home.at(asked)
+        if js.path.parent(folder) == folder { fail Fault { why: "--out cannot be filesystem root: $folder" } }
+        for path in [folder.clone(), js.path.resolve(folder, "raw"), js.path.resolve(folder, "SOURCES.json")] { if files.is_link(path) { fail Fault { why: "--out uses a symlink or junction: $path" } } }
+    } else {
+        let named = "sound/sfx"
+        if object_file(home.inside("package.json", "package.json")?, "package.json")? is .Some(doc) {
+            let own = get(doc, "live-studio")
+            if !own.is_null() && !own.is_object() { fail Fault { why: "package.json \"live-studio\" must be a JSON object" } }
+            if has(own, "sfx") {
+                named = (get(own, "sfx").as_str() ?? "").trim().clone()
+                if named.is_empty() { fail Fault { why: "package.json \"live-studio\".sfx must be a non-empty string" } }
+            }
+        }
+        if named.starts_with("/") || named.starts_with("\\") || named.contains(":") { fail Fault { why: "live-studio.sfx must be relative to the film folder, got $named" } }
+        folder = home.inside(named, named)?
+        for part in ["raw", "SOURCES.json"] { let _ = home.inside("$named/$part", "$named/$part")? }
+    }
+    let shelf = Shelf { out: folder.clone(), raw: js.path.resolve(folder, "raw"), shown: js.path.posix(home.stored(folder)) }
+    for (path, label) in [(shelf.out.clone(), shelf.shown.clone()), (shelf.raw.clone(), "${shelf.shown}/raw")] {
+        if files.exists(path) && !files.is_folder(path) { fail Fault { why: "$label must be a directory, got a file: $path" } }
+    }
+    shelf
+}
+
+/// A place for a file that nothing else takes: no folder, no link.
+priv fn Shelf.check_file(s: Shelf, path: str) needs { std.sys.Fs } fails { Fault } {
+    let label = "${s.shown}/${js.path.posix(js.path.relative(s.out, path))}"
+    if files.is_link(path) { fail Fault { why: "$label uses a symlink or junction: $path" } }
+    if files.is_folder(path) { fail Fault { why: "$label must be a file, got a directory: $path" } }
+}
+
+priv fn fetch_all(o: Order) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, web.Net } fails { args.Halt, Fault } {
+    let home = Home.of(".")?
+    if o.out.is_none() && !files.exists(home.at("src/scene.ts")) && !files.exists(home.at("package.json")) {
+        fail bad_use("${home.root} is not a film (no src/scene.ts or package.json): cd films/<name> first or pass --out <dir>")
+    }
+    if std.sys.which("ffmpeg", .BinaryOnly).is_none() { fail Fault { why: "ffmpeg not found on PATH: install ffmpeg so sfx:get can decode preview mp3s into 48 kHz wav" } }
+    let shelf = shelf_of(home, o.out)?
+    let is_sweet = !o.words.is_empty()
+    let own: Option<std.json.Value> = if is_sweet { .None } else { object_file(home.inside(LIST, LIST)?, LIST)? }
+    let wanted = if is_sweet { sweeteners() } else if own is .Some(doc) { pins_of(doc)? } else { film_pins() }
+    let book_file = js.path.resolve(shelf.out, "SOURCES.json")
+    shelf.check_file(book_file)?
+    if wanted.is_empty() {
+        say("0 sounds in ${shelf.shown}/ ($LIST is empty)")
+        say("next: bun run sfx:get find \"words\"")
+        return
+    }
+    let book = object_file(book_file, "${shelf.shown}/SOURCES.json")? ?? object([])
+    try { std.sys.Fs.make_dir_all(shelf.raw)? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
+    let f = freesound()?
+    let is_changed = false
+    let mono_beds: Vec<str> = []
+    for p in wanted {
+        let wav_file = shelf.wav(p)
+        shelf.check_file(wav_file)?
+        shelf.check_file(js.path.resolve(shelf.raw, "${p.id}.mp3"))?
+        let was = get(book, p.name)
+        let facts = sound_facts(wav_file)
+        let labels: Vec<(str, std.json.Value)> = if p.role is .Some(role) { [("role", text(role)), ("kind", text("sfx"))] } else if p.music { [("kind", text("bgm"))] } else { [] }
+        if py.repr(get(was, "id")) == "${p.id}" && (py.dumps(get(was, "processing")) ?? "") == (py.dumps(p.processing()) ?? "-") && facts.is_some() {
+            for (key, value) in labels { if get(was, key) != value { was = with(was, key, value); is_changed = true } }
+            book = with(book, p.name, was)
+            if p.bed && !p.music { if facts is .Some(w) { if w.channels == 1 { mono_beds.push("${shelf.shown}/${p.name}.wav") } } }
+            continue
+        }
+        let row = with(f.fetch(p, shelf)?, "for", text(p.purpose))
+        for (key, value) in labels { row = with(row, key, value) }
+        book = with(book, p.name, row)
+        put(book_file, book_text(book)?)?
+        is_changed = false
+        say("got ${p.name} ${get(row, "title").as_str() ?? ""}")
+    }
+    if is_changed { put(book_file, book_text(book)?)? }
+    if !mono_beds.is_empty() {
+        say("note: mono from an older run, and the film plays as it did; for stereo move ${std.text.join(mono_beds, ", ")} aside, run bun run sfx:get again, then check the level")
+    }
+    say("${wanted.len()} sounds in ${shelf.shown}/: use them by name in src/timeline/audio.json")
+    say(if is_sweet { "next: bun run studio" } else { "next: bun run check" })
+}
+
+priv fn book_text(book: std.json.Value) -> str fails { Fault } {
+    let body = try { py.dumps(book, py.Json { indent: 1, ascii: false })? } catch { std.json.Bad { .. } => fail Fault { why: "SOURCES.json cannot be written down" } }
+    "$body\n"
+}
+
+test "words of sfx:get" {
+    let o = order_of(["find", "cat meow,", "door slam", "-n", "2"])?
+    assert o.count == Option.Some(2) && o.words == ["find", "cat meow,", "door slam"]
+    let s = search_of(["cat meow,", "door slam", "5"])?
+    assert s.queries == ["cat meow", "door slam"] && s.longest == 5.0
+    let refused: Vec<Vec<str>> = [["-n", "0"], ["--out"], ["--out", "--x"], ["--out=a", "--out=b"], ["--what"]]
+    for bad in refused { if (try order_of(bad)) is .Err(h) { assert h.code == 2 } else { assert false } }
+    let empty: Vec<Vec<str>> = [[""], ["cat", "0"], [","]]
+    for bad in empty { assert (try search_of(bad)) is .Err(_) }
+    assert is_pin_name("a.b-c") && !is_pin_name("../evil") && !is_pin_name("con") && !is_pin_name("COM1.wav") && !is_pin_name(".x") && is_pin_name("com")
+}
+
+test "a film's list is checked before anything is fetched" {
+    let pins = pins_of(json_of("{\"theme\":{\"id\":7,\"music\":true,\"keep\":3,\"for\":\" score \"}}"))?
+    assert pins.len() == 1 && pins[0].bed && pins[0].music && pins[0].keep == Option.Some(3.0) && pins[0].purpose == "score"
+    for bad in ["{\"a\":1}", "{\"a\":{\"id\":true,\"for\":\"x\"}}", "{\"a\":{\"id\":1.5,\"for\":\"x\"}}", "{\"a\":{\"id\":1}}", "{\"a\":{\"id\":1,\"for\":\"x\",\"keep\":0}}", "{\"a\":{\"id\":1,\"for\":\"x\",\"bed\":1}}"] { assert (try pins_of(json_of(bad))) is .Err(_) }
+}

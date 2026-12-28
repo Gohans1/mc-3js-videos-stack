@@ -1,0 +1,230 @@
+/// `tools:map`: a piece of the earth from the open Terrarium elevation tiles, as a model and a height picture.
+namespace tools
+
+const MAP_HELP: str = """
+    bun run tools:map --bbox <minLon,minLat,maxLon,maxLat> [options]   real terrain from the open Terrarium elevation tiles
+
+      --zoom <n>           how fine the tiles are (12)
+      --cols <n>, --rows <n>   points of the grid (128 by 128)
+      --out-glb <file>     the terrain as a model
+      --width-m <n>        its width in the scene (100)
+      --exaggeration <n>   how much taller than true it stands (1.5)
+      --out-heightmap <file>   a grey PNG, black at the lowest point
+      --out-meta <file>    what is printed, as JSON
+      --cache-dir <dir>    keeps the tiles it downloads
+      --tile-dir <dir>     tiles that are here already: <z>/<x>/<y>.png or <z>_<x>_<y>.png; without --cache-dir nothing is downloaded
+    """
+
+const TILES: str = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium"
+const TILE: f64 = 256.0
+const AROUND_EARTH_M: f64 = 40075016.686
+
+pub struct Area { min_lon: f64, min_lat: f64, max_lon: f64, max_lat: f64 }
+
+/// Heights in metres, row after row from the north.
+pub struct Land { cols: u64, rows: u64, zoom: u64, area: Area, low: f64, high: f64, span: (f64, f64), heights: Vec<f64> }
+
+/// The pixel of the Web Mercator picture of the whole earth at `zoom`.
+priv fn pixel_of(lon: f64, lat: f64, zoom: u64) -> (f64, f64) {
+    let across = TILE * std.f64.pow(2.0, zoom.to_f64())
+    let turn = std.num.max(-85.05112878, std.num.min(85.05112878, lat)) * std.f64.PI / 180.0
+    ((lon + 180.0) / 360.0 * across, (1.0 - (turn.tan() + 1.0 / turn.cos()).ln() / std.f64.PI) * 0.5 * across)
+}
+
+pub struct Spot { tile: (i64, i64), at: u64 }
+
+/// The tile a pixel is on, and which of its pixels it is.
+priv fn spot(x: f64, y: f64) -> Spot {
+    let (tx, ty) = ((x / TILE).floor(), (y / TILE).floor())
+    let on: fn(f64, f64) -> f64 = { (v: f64, tile: f64) -> f64 => std.num.max(0.0, std.num.min(255.0, v.floor() - tile * TILE)) }
+    Spot { tile: (tx.to_i64(), ty.to_i64()), at: (on(y, ty) * TILE + on(x, tx)).to_u64() }
+}
+
+priv fn metres(rgb: Vec<u8>, at: u64) -> f64 { (rgb[at * 3].to_f64() * 256.0 + rgb[at * 3 + 1].to_f64() + rgb[at * 3 + 2].to_f64() / 256.0) - 32768.0 }
+
+/// Where the picture of a tile is; it is downloaded when it may be.
+priv fn tile_at(tile: (i64, i64), zoom: u64, here: Option<str>, cache: Option<str>, temp: str) -> str
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { args.Halt, std.sys.IoError } {
+    let deep = "$zoom/${tile.0}/${tile.1}.png"
+    let flat = "${zoom}_${tile.0}_${tile.1}.png"
+    for dir in [here.clone(), cache.clone()] {
+        if dir is .Some(base) {
+            for name in [deep.clone(), flat.clone()] { if std.sys.Fs.exists(js.path.join(base, name))? { return js.path.join(base, name) } }
+        }
+    }
+    if cache.is_none() && here is .Some(dir) { fail broken("Terrarium tile $zoom/${tile.0}/${tile.1} missing in $dir") }
+    let to = js.path.join(cache ?? temp, deep)
+    web.download("$TILES/$deep", to, web.Wanted.of([], .None)) catch { web.Down { why } => fail broken(why), _ => ? }
+    to
+}
+
+priv fn land_of(area: Area, zoom: u64, cols: u64, rows: u64, here: Option<str>, cache: Option<str>, temp: str) -> Land
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { args.Halt, std.sys.IoError } {
+    let (x0, y1) = pixel_of(area.min_lon, area.min_lat, zoom)
+    let (x1, y0) = pixel_of(area.max_lon, area.max_lat, zoom)
+    let spots: Vec<Spot> = []
+    for r in 0..rows {
+        let y = y0 + (y1 - y0) * (r.to_f64() / (rows - 1).to_f64())
+        for c in 0..cols { spots.push(spot(x0 + (x1 - x0) * (c.to_f64() / (cols - 1).to_f64()), y)) }
+    }
+    let places: Map<str, u64> = Map.new()
+    let paths: Vec<str> = []
+    for s in spots {
+        let name = "${s.tile.0}/${s.tile.1}"
+        if !places.contains(name) {
+            let _ = places.insert(name, paths.len())
+            paths.push(tile_at(s.tile, zoom, here, cache, temp)?)
+        }
+    }
+    let tiles = pictures(paths, temp)?
+    let land = Land { cols, rows, zoom, area: area.clone(), low: std.f64.INFINITY, high: -std.f64.INFINITY, span: (0.0, 0.0), heights: [] }
+    for s in spots {
+        let tile = tiles[places.get_cloned("${s.tile.0}/${s.tile.1}") ?? 0]
+        if s.at >= tile.width * tile.height || tile.width != 256 { fail broken("a tile is not 256 by 256 pixels") }
+        let height = metres(tile.rgb, s.at)
+        if height < land.low { land.low = height }
+        if height > land.high { land.high = height }
+        land.heights.push(height)
+    }
+    let middle = 0.5 * (land.area.min_lat + land.area.max_lat)
+    let scale = (middle * std.f64.PI / 180.0).cos() * AROUND_EARTH_M / (TILE * std.f64.pow(2.0, zoom.to_f64()))
+    land.span = (py.round((x1 - x0).abs() * scale, 2), py.round((y1 - y0).abs() * scale, 2))
+    land.low = py.round(land.low, 3)
+    land.high = py.round(land.high, 3)
+    land
+}
+
+/// The terrain as a GLB: one mesh with normals and picture coordinates.
+priv fn model(land: Land, width: f64, taller: f64) -> Vec<u8> {
+    let (cols, rows) = (land.cols, land.rows)
+    let is_wide = land.span.0 > 1e-6
+    let depth = width * (if is_wide { land.span.1 / land.span.0 } else { 1.0 })
+    let per_metre = if is_wide { (width / land.span.0) * taller } else { 0.01 * taller }
+    let points: Vec<[f64; 3]> = Vec.with_capacity(cols * rows)
+    let uvs: Vec<u8> = Vec.with_capacity(cols * rows * 8)
+    for r in 0..rows {
+        let v = r.to_f64() / (rows - 1).to_f64()
+        for c in 0..cols {
+            let u = c.to_f64() / (cols - 1).to_f64()
+            points.push([(u - 0.5) * width, (land.heights[r * cols + c] - land.low) * per_metre, (v - 0.5) * depth])
+            push_single(mut uvs, u)
+            push_single(mut uvs, 1.0 - v)
+        }
+    }
+    let normals: Vec<[f64; 3]> = [[0.0, 0.0, 0.0] for _ in 0..points.len()]
+    let indices: Vec<u8> = Vec.with_capacity((cols - 1) * (rows - 1) * 24)
+    for r in 0..rows - 1 {
+        for c in 0..cols - 1 {
+            let i = r * cols + c
+            for (a, b, d) in [(i, i + cols, i + 1), (i + 1, i + cols, i + cols + 1)] {
+                let normal = cross(minus(points[b], points[a]), minus(points[d], points[a]))
+                for k in [a, b, d] {
+                    indices.push_u32_le(k.to_u32())
+                    normals[k] = plus(normals[k], normal)
+                }
+            }
+        }
+    }
+    let low = points[0]
+    let high = points[0]
+    let bin: Vec<u8> = Vec.with_capacity(points.len() * 32 + indices.len())
+    for p in points {
+        for k in 0..3u64 {
+            if p[k] < low[k] { low[k] = p[k] }
+            if p[k] > high[k] { high[k] = p[k] }
+            push_single(mut bin, p[k])
+        }
+    }
+    for n in normals {
+        let long = size(n)
+        if long == 0.0 { long = 1.0 }
+        for k in 0..3u64 { push_single(mut bin, n[k] / long) }
+    }
+    let count = points.len()
+    let triangles = indices.len() / 4
+    bin.push_bytes(uvs)
+    bin.push_bytes(indices)
+    let ends: fn([f64; 3]) -> str = { (p: [f64; 3]) -> str => "[${py.number(p[0])},${py.number(p[1])},${py.number(p[2])}]" }
+    // `generator` still names the script that wrote these models first, so that they stay the same to the byte.
+    let head = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"scripts/tools/bake-map.py\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"terrain\",\"mesh\":0}],\"meshes\":[{\"name\":\"terrain\",\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2},\"indices\":3,\"material\":0}]}],\"materials\":[{\"name\":\"terrain_mat\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.42,0.44,0.39,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.92}}]"
+    let views = "\"buffers\":[{\"byteLength\":${bin.len()}}],\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":${count * 12},\"target\":34962},{\"buffer\":0,\"byteOffset\":${count * 12},\"byteLength\":${count * 12},\"target\":34962},{\"buffer\":0,\"byteOffset\":${count * 24},\"byteLength\":${count * 8},\"target\":34962},{\"buffer\":0,\"byteOffset\":${count * 32},\"byteLength\":${triangles * 4},\"target\":34963}]"
+    let accessors = "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":$count,\"type\":\"VEC3\",\"min\":${ends(low)},\"max\":${ends(high)}},{\"bufferView\":1,\"componentType\":5126,\"count\":$count,\"type\":\"VEC3\"},{\"bufferView\":2,\"componentType\":5126,\"count\":$count,\"type\":\"VEC2\"},{\"bufferView\":3,\"componentType\":5125,\"count\":$triangles,\"type\":\"SCALAR\"}]"
+    glb.to_bytes("$head,$views,$accessors}", bin)
+}
+
+priv fn push_single(mut out: Vec<u8>, x: f64) { out.push_u32_le(x.to_f32().to_bits()) }
+
+/// The heights from black to white, one byte each.
+priv fn greys(land: Land) -> Vec<u8> {
+    let span = std.num.max(1e-6, land.high - land.low)
+    [std.num.max(0, std.num.min(255, py.whole((h - land.low) / span * 255.0))).to_u8() for h in land.heights]
+}
+
+priv fn summary(land: Land) -> std.json.Value {
+    let o = std.json.object()
+    o.push("cols", js.json.of(land.cols))
+    o.push("rows", js.json.of(land.rows))
+    o.push("zoom", js.json.of(land.zoom))
+    o.push("bbox", reals([land.area.min_lon, land.area.min_lat, land.area.max_lon, land.area.max_lat]))
+    o.push("minElevationM", py.real(land.low))
+    o.push("maxElevationM", py.real(land.high))
+    o.push("spanMeters", reals([land.span.0, land.span.1]))
+    o.finish()
+}
+
+priv fn area_of(text: str) -> Area fails { args.Halt } {
+    let parts: Vec<f64> = []
+    for part in text.split(",") { if py.float(part) is .Some(x) { parts.push(x) } }
+    if parts.len() != 4 || text.split(",").len() != 4 { fail wrong("--bbox must have 4 comma-separated floats: minLon,minLat,maxLon,maxLat") }
+    let area = Area { min_lon: parts[0], min_lat: parts[1], max_lon: parts[2], max_lat: parts[3] }
+    if !(area.min_lon < area.max_lon && area.min_lat < area.max_lat) { fail broken("invalid bbox: the first corner is the south west one, got $text") }
+    area
+}
+
+priv fn map(g: args.Given) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { args.Halt, std.sys.IoError } {
+    let area = area_of(need(g, "--bbox")?)?
+    let zoom = number(g, "--zoom", 12.0, args.Range { min: 0.0, max: 15.0, whole: true })?.to_u64()
+    let cols = std.num.max(2.0, number(g, "--cols", 128.0, args.Range { min: 0.0, whole: true })?).to_u64()
+    let rows = std.num.max(2.0, number(g, "--rows", 128.0, args.Range { min: 0.0, whole: true })?).to_u64()
+    let width = number(g, "--width-m", 100.0)?
+    let taller = number(g, "--exaggeration", 1.5)?
+    let temp = temp_folder()?
+    defer { std.sys.Fs.remove_tree(temp) ?? () }
+    let land = land_of(area, zoom, cols, rows, last(g, "--tile-dir"), last(g, "--cache-dir"), temp)?
+    let told = summary(land)
+    if last(g, "--out-glb") is .Some(out) {
+        let bytes = model(land, width, taller)
+        std.sys.Fs.make_dir_all(js.path.parent(js.path.absolute(out)?))?
+        std.sys.Fs.write(out, bytes)?
+        told = js.json.set(told, "glb", .Str(out.clone()))
+    }
+    if last(g, "--out-heightmap") is .Some(out) {
+        let _ = save(Raw { width: cols, height: rows, channels: 1, data: greys(land) }, js.path.absolute(out)?, 100, temp)?
+        told = js.json.set(told, "heightmap", .Str(out.clone()))
+    }
+    if last(g, "--out-meta") is .Some(out) {
+        files.write(out, python(told))?
+        told = js.json.set(told, "meta", .Str(py.path(out)))
+    }
+    python(told)
+}
+
+test "a place on the earth is a pixel of a tile" {
+    let (x, y) = pixel_of(0.0, 0.0, 1)
+    assert x == 256.0 && (y - 256.0).abs() < 1e-9
+    let s = spot(300.7, 10.2)
+    assert s.tile == (1, 0) && s.at == 10 * 256 + 44
+    assert metres([131, 232, 128], 0) == 1000.5
+    assert (try area_of("1,2,3")) is .Err(_) && (try area_of("3,2,1,4")) is .Err(_)
+}
+
+test "a slope is a model whose normals lean, and a height picture from black to white" {
+    let land = Land { cols: 3, rows: 2, zoom: 1, area: area_of("0,0,1,1")?, low: 10.0, high: 30.0, span: (200.0, 100.0), heights: [10.0, 20.0, 30.0, 10.0, 20.0, 30.0] }
+    assert greys(land) == [0, 128, 255, 0, 128, 255]
+    let made = glb.parse(model(land, 100.0, 1.0))?
+    assert made.numbers(0)?[..6].to_vec() == [-50.0, 0.0, -25.0, 0.0, 5.0, -25.0] && made.numbers(3)?.len() == 12
+    let up = made.numbers(1)?
+    assert up[0] < 0.0 && up[1] > 0.9 && up[2] == 0.0
+    assert js.json.list(js.json.get(js.json.get(summary(land), "bbox"), "x")).is_empty()
+}

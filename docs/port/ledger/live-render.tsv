@@ -1,130 +1,130 @@
 path	disposition	state	note
 docs/port/ledger/live-render.tsv	data	done	
-packages/live-studio/perf/render-bench.mjs	blood	todo	
-packages/live-studio/perf/render-bench/cases.mjs	blood	todo	
-packages/live-studio/perf/render-bench/films.mjs	blood	todo	
-packages/live-studio/perf/render-bench/fingerprint.mjs	blood	todo	
-packages/live-studio/perf/render-bench/home.mjs	blood	todo	
-packages/live-studio/perf/render-bench/job.py	blood	todo	
-packages/live-studio/perf/render-bench/measure.mjs	blood	todo	
-packages/live-studio/perf/render-bench/picture.mjs	blood	todo	
-packages/live-studio/perf/render-bench/plan.mjs	blood	todo	
-packages/live-studio/perf/render-bench/report.mjs	blood	todo	
-packages/live-studio/perf/render-bench/run.mjs	blood	todo	
+packages/live-studio/perf/render-bench.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/perf/render-bench/cases.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/perf/render-bench/films.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/perf/render-bench/fingerprint.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/perf/render-bench/home.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/perf/render-bench/job.py	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/perf/render-bench/measure.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/perf/render-bench/picture.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/perf/render-bench/plan.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/perf/render-bench/report.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/perf/render-bench/run.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
 packages/live-studio/perf/render-bench/tiny/assets/public/wall.txt	data	done	
 packages/live-studio/perf/render-bench/tiny/package.json	data	done	
 packages/live-studio/perf/render-bench/tiny/src/edit.json	data	done	
 packages/live-studio/perf/render-bench/tiny/src/edit.ts	ts-host	done	EDIT: film code over live-studio/src/edit.ts
-packages/live-studio/perf/render-bench/tiny/src/scene.ts	webgpu	todo	
-packages/live-studio/render.mjs	blood	todo	its Chrome flags also change: WebGPU needs a browser with an adapter; --check touch loses its makePlayer half
-packages/live-studio/render/accum.ts	webgpu	todo	
-packages/live-studio/render/clearance.ts	ts-host	todo	runClearanceCheck, clearanceCheck work on live three.js Object3D
-packages/live-studio/render/encode.ts	ts-host	todo	buildVideoSourceConfig, NonEncoderRenderError, isNonEncoderError and 2 more: called in the page by page.ts
-packages/live-studio/render/lab.ts	ts-host	todo	post, log, checkLog and 5 more: called in the page by templates/real-film/lab/photoreal-loop.ts, clip-catalog/catalog_sheet.ts and 27 more, on its window
-packages/live-studio/render/lens.ts	ts-host	todo	lensCheck, draftLens build three.js Vector3
-packages/live-studio/render/lighting.ts	ts-host	todo	pushTopLightingCandidate, lightingCheck: called in the page by page.ts, on its document
-packages/live-studio/render/motion.ts	ts-host	todo	motionCheck builds three.js Vector3, Quaternion
-packages/live-studio/render/order.ts	ts-host	todo	orderCheck: called in the page by page.ts, on its HTMLCanvasElement
-packages/live-studio/render/page.ts	webgpu	todo	
-packages/live-studio/render/pick.ts	ts-host	todo	pickAt, pickCheck build three.js Matrix4, Vector3, Raycaster and 1 more
-packages/live-studio/render/pops-arms.ts	ts-host	todo	armSampler builds three.js Vector3
-packages/live-studio/render/pops-in-view.ts	ts-host	todo	partsInView builds three.js Frustum, Matrix4, Vector3
-packages/live-studio/render/pops-picture.ts	webgpu	todo	
-packages/live-studio/render/pops-rig.ts	ts-host	todo	isBone, isSkinned, rigFinder build three.js Vector3, Sphere
-packages/live-studio/render/pops-support.ts	ts-host	todo	supportSampler builds three.js MeshBVH, Vector3, Matrix4 and 5 more
-packages/live-studio/render/pops.ts	ts-host	todo	popsCheck builds three.js Vector3, Quaternion
-packages/live-studio/render/probe.ts	ts-host	todo	projectBoundsToScreen, collectProbeTargets, computeVisibleBounds and 3 more build three.js Matrix4, Vector4, Box3 and 2 more
-packages/live-studio/render/seen.ts	webgpu	todo	
-packages/live-studio/render/spatial-position.ts	ts-host	todo	sceneSpatialNames, sceneSpatialPosition, sceneSpatialCamera work on live three.js Object3D; live-studio/app/sound/scene-spatial.ts goes to Blood and needs sceneSpatialCamera, sceneSpatialNames, sceneSpatialPosition
-packages/live-studio/render/spatial-samples.ts	ts-host	todo	film code over lab.ts, spatial-position.ts, live-studio/src/frame.ts, on its HTMLCanvasElement
-packages/live-studio/render/target.ts	ts-host	todo	pairOf, findTarget, targetHelp and 6 more work on live three.js Object3D; live-studio/app/camera/camera-framing.ts goes to Blood and needs pairOf, findTarget, targetHelp
-packages/live-studio/render/text.ts	ts-host	todo	textCheck: called in the page by page.ts, on its document
-packages/live-studio/render/threshold-seam.ts	ts-host	todo	runThresholdSeamCheck, thresholdSeamCheck: called in the page by page.ts, on its HTMLCanvasElement
-packages/live-studio/render/touch.ts	ts-host	todo	touchCheck builds three.js Vector3, BufferGeometry, BufferAttribute and 3 more; leave out the makePlayer scan
-packages/live-studio/src/basis-assets.mjs	blood	todo	
-packages/live-studio/src/camera-bake-merge.ts	blood	todo	
-packages/live-studio/src/camera-bake.ts	blood	todo	uses three.js only for a Catmull-Rom curve
-packages/live-studio/src/chrome-path.d.mts	delete	todo	types of a .mjs module that moves to Blood
-packages/live-studio/src/chrome-path.mjs	blood	todo	
-packages/live-studio/src/chrome-profile.mjs	blood	todo	
-packages/live-studio/src/draft-after.mjs	blood	todo	
-packages/live-studio/src/final-ready.mjs	blood	todo	
-packages/live-studio/src/frozen-dissolve.mjs	blood	todo	runs film-stage's TypeScript camera and animation; port those formulas with a cross test
-packages/live-studio/src/gpu-lock.d.mts	delete	todo	types of a .mjs module that moves to Blood
-packages/live-studio/src/gpu-lock.mjs	blood	todo	
-packages/live-studio/src/gpu-queue.mjs	blood	todo	
-packages/live-studio/src/join-spans.mjs	blood	todo	
-packages/live-studio/src/page-build-cli.mjs	blood	todo	
-packages/live-studio/src/page-film-worker.mjs	blood	todo	
-packages/live-studio/src/page-film.mjs	blood	todo	
-packages/live-studio/src/page.mjs	blood	todo	leave out the mc-actor and mc-assets chunks
-packages/live-studio/src/patch-draft.mjs	blood	todo	
-packages/live-studio/src/render-assets.mjs	blood	todo	
-packages/live-studio/src/render-cache.mjs	blood	todo	leave out placed objects and toon-face keys (placed.json, picks.json, face tracks)
-packages/live-studio/src/render-cost.mjs	ts-host	todo	renderCost: called in the page by live-studio/render/page.ts; Blood half for live-studio/src/film-engine/inspect.mjs
-packages/live-studio/src/render-health.mjs	ts-host	todo	PRE_HEARTBEAT_TIMEOUT_MS, HEARTBEAT_QUIET_TIMEOUT_MS, ORDER_CHECK_TIMEOUT_MS and 11 more: called in the page by live-studio/render/lens.ts, live-studio/render/page.ts; Blood half for live-studio/render.mjs
-packages/live-studio/src/render-retry.mjs	blood	todo	
-packages/live-studio/src/render-spent.mjs	blood	todo	
-packages/live-studio/src/render-stamp.mjs	blood	todo	
-packages/live-studio/src/render-state.mjs	ts-host	todo	checkWorkKey, buildPageConfig, pendingWorkFlags: called in the page by live-studio/render/page.ts; Blood half for live-studio/render.mjs
-packages/live-studio/src/scopes-math.ts	ts-host	todo	SKIN_TONE_DEG, VECTOR_EXTENT, DEFAULT_MAX_WIDTH and 5 more: called in the page by live-studio/checks/lighting-qc.ts; Blood half for live-studio/src/film-engine/scopes.mjs
-packages/live-studio/src/shutter.ts	ts-host	todo	SHUTTER_TIMINGS, shutterTimes, shutterBounds and 10 more: called in the page by live-studio/app/film.d.ts, live-studio/app/picture/render.ts and 1 more; Blood half for live-studio/app/camera/CameraShotSettings.tsx
-packages/live-studio/src/stale.d.mts	delete	todo	types of a .mjs module that moves to Blood
-packages/live-studio/src/stale.mjs	blood	todo	
-packages/live-studio/src/still-store.mjs	blood	todo	
-packages/live-studio/src/video.d.mts	delete	todo	types of a .mjs module that moves to Blood
-packages/live-studio/src/video.mjs	blood	todo	
-packages/live-studio/src/vite_film.mjs	ts-host	todo	Vite calls these plugin functions while it bundles a film for the page; leave out mc-actor, mc-assets and block-model-renderer
-packages/live-studio/test/accum-page.ts	webgpu	todo	tests picture code
-packages/live-studio/test/camera-bake-cuts.test.ts	blood	todo	
-packages/live-studio/test/chrome-path.test.mjs	blood	todo	
-packages/live-studio/test/final-ready.test.mjs	blood	todo	
-packages/live-studio/test/frozen-dissolve.test.mjs	blood	todo	
-packages/live-studio/test/gain-render.test.mjs	blood	todo	
-packages/live-studio/test/gpu-lock-and-cli.test.mjs	blood	todo	
-packages/live-studio/test/gpu-lock-fifo.test.mjs	blood	todo	
-packages/live-studio/test/gpu-lock-stalls.test.mjs	blood	todo	
-packages/live-studio/test/gpu-progress.test.ts	blood	todo	
-packages/live-studio/test/helpers/chrome.mjs	blood	todo	
-packages/live-studio/test/helpers/demo-film.mjs	blood	todo	
-packages/live-studio/test/join-spans.test.mjs	blood	todo	
-packages/live-studio/test/join-spans.test.ts	blood	todo	
-packages/live-studio/test/lab-parts-sheet.test.ts	ts-host	todo	tests partsSheet, partsSheet of live-studio/render/lab.ts, by import
-packages/live-studio/test/lens-appear.test.ts	ts-host	todo	tests lensCheck of live-studio/render/lens.ts, by import
-packages/live-studio/test/lens-pass.test.ts	ts-host	todo	tests draftLens, lensCheck of live-studio/render/lens.ts, by import
-packages/live-studio/test/note-ui-primitives.test.mjs	blood	todo	
-packages/live-studio/test/own-tools.test.mjs	blood	todo	
-packages/live-studio/test/patch-draft.test.mjs	blood	todo	
-packages/live-studio/test/pick.test.ts	ts-host	todo	tests pickAt of live-studio/render/pick.ts, by import
-packages/live-studio/test/pops-feet.test.mjs	ts-host	todo	tests live-studio/render/pops-support.ts; live-studio/render/pops.ts, by import
-packages/live-studio/test/probe-print-cap.test.mjs	ts-host	todo	tests probeCheck of live-studio/render/probe.ts, by import
-packages/live-studio/test/render-ack.test.mjs	blood	todo	
-packages/live-studio/test/render-bench-home.test.mjs	blood	todo	
-packages/live-studio/test/render-bench-run.test.mjs	blood	todo	
-packages/live-studio/test/render-bench.test.mjs	blood	todo	
-packages/live-studio/test/render-cli.test.mjs	blood	todo	
-packages/live-studio/test/render-cost.test.mjs	ts-host	todo	tests renderCost of live-studio/src/render-cost.mjs; the Blood half gets the same cases
-packages/live-studio/test/render-encode.test.ts	ts-host	todo	tests buildVideoSourceConfig, encodeChunkFrames, formatEncodeError of live-studio/render/encode.ts, by import
-packages/live-studio/test/render-final-pops.test.mjs	blood	todo	
-packages/live-studio/test/render-gpu-lock-run.test.mjs	blood	todo	
-packages/live-studio/test/render-health.test.ts	ts-host	todo	tests createQuietClock, evaluateWatchdogTick, reportLoads of live-studio/src/render-health.mjs; the Blood half gets the same cases
-packages/live-studio/test/render-patch.test.mjs	blood	todo	
-packages/live-studio/test/render-pipeline-hardening.test.ts	blood	todo	
-packages/live-studio/test/render-pipeline-wave12.test.ts	blood	todo	
-packages/live-studio/test/render-pipeline-wave2.test.ts	blood	todo	
-packages/live-studio/test/render-pipeline-wave3.test.ts	blood	todo	
-packages/live-studio/test/render-pipeline-wave4.test.ts	blood	todo	
-packages/live-studio/test/render-pipeline-wave6.test.ts	blood	todo	
-packages/live-studio/test/render-pipeline-wave9.test.ts	blood	todo	
-packages/live-studio/test/render-poster.test.mjs	blood	todo	
-packages/live-studio/test/render-probe-cache.test.mjs	blood	todo	
-packages/live-studio/test/render-queue.test.mjs	blood	todo	
-packages/live-studio/test/render-res.test.mjs	blood	todo	
-packages/live-studio/test/render-spent.test.ts	blood	todo	
-packages/live-studio/test/render-stamp.test.ts	blood	todo	
-packages/live-studio/test/render-stills-boundary.test.mjs	blood	todo	
-packages/live-studio/test/seen-pass.test.ts	webgpu	todo	tests picture code
-packages/live-studio/test/stale.test.mjs	blood	todo	
-packages/live-studio/test/still-resume-render.test.mjs	blood	todo	
-packages/live-studio/test/still-store.test.mjs	blood	todo	
-packages/live-studio/test/video.test.mjs	blood	todo	
+packages/live-studio/perf/render-bench/tiny/src/scene.ts	picture	done	
+packages/live-studio/render.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/accum.ts	picture	done	
+packages/live-studio/render/clearance.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/encode.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/lab.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/lens.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/lighting.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/motion.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/order.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/page.ts	picture	done	
+packages/live-studio/render/pick.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/pops-arms.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/pops-in-view.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/pops-picture.ts	picture	done	
+packages/live-studio/render/pops-rig.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/pops-support.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/pops.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/probe.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/seen.ts	picture	done	
+packages/live-studio/render/spatial-position.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/spatial-samples.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/target.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/text.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/threshold-seam.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/render/touch.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/basis-assets.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/camera-bake-merge.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/camera-bake.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/chrome-path.d.mts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/chrome-path.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/chrome-profile.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/draft-after.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/final-ready.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/frozen-dissolve.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/gpu-lock.d.mts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/gpu-lock.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/gpu-queue.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/join-spans.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/page-build-cli.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/page-film-worker.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/page-film.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/page.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/patch-draft.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/render-assets.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/render-cache.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/render-cost.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/render-health.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/render-retry.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/render-spent.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/render-stamp.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/render-state.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/scopes-math.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/shutter.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/stale.d.mts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/stale.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/still-store.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/video.d.mts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/video.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/src/vite_film.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/accum-page.ts	picture	done	
+packages/live-studio/test/camera-bake-cuts.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/chrome-path.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/final-ready.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/frozen-dissolve.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/gain-render.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/gpu-lock-and-cli.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/gpu-lock-fifo.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/gpu-lock-stalls.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/gpu-progress.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/helpers/chrome.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/helpers/demo-film.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/join-spans.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/join-spans.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/lab-parts-sheet.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/lens-appear.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/lens-pass.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/note-ui-primitives.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/own-tools.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/patch-draft.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/pick.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/pops-feet.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/probe-print-cap.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-ack.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-bench-home.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-bench-run.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-bench.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-cli.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-cost.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-encode.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-final-pops.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-gpu-lock-run.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-health.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-patch.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-pipeline-hardening.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-pipeline-wave12.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-pipeline-wave2.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-pipeline-wave3.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-pipeline-wave4.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-pipeline-wave6.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-pipeline-wave9.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-poster.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-probe-cache.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-queue.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-res.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-spent.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-stamp.test.ts	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/render-stills-boundary.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/seen-pass.test.ts	picture	done	
+packages/live-studio/test/stale.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/still-resume-render.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/still-store.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is
+packages/live-studio/test/video.test.mjs	keep	done	owner, 2026-12-27: Live Studio stays as it is

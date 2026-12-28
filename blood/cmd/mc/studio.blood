@@ -20,8 +20,9 @@ priv fn dependency_dir(t: Toolchain, name: str) -> str needs { std.sys.Process }
         let out = std.sys.Process.run_status(cmd)?
         std.json.Cursor.new(std.bytes.of_str(out.stdout)).opt_str("cache_path")? ?? ""
     } catch { _ => fail stop("blood pkg info $name gave no answer") }
-    if path.is_empty() { fail stop("package $name is not fetched; run: blood pkg fetch") }
-    std.path.join(t.root, path)
+    if path.is_empty() { fail stop("package $name is not fetched; run: mc blood pkg fetch") }
+    // Absolute or relative to the repository: std.path.join would put a drive behind the root.
+    js.path.posix(js.path.resolve(t.root, path))
 }
 
 priv fn step(program: str, args: Vec<str>, cwd: str, env: Option<Vec<str>>) needs { proc.Kernel, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Stop } {
@@ -39,8 +40,9 @@ pub fn build_studio(t: Toolchain)
 {
     let home = std.path.join(t.root, STUDIO)
     let dist = std.path.join(home, "dist")
+    let stamp = take_stamp(t.root, STUDIO)
     try { std.sys.Fs.make_dir_all(dist)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot make $dist: $kind") }
-    t.run(["build", "app", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "-o", "$STUDIO/dist/surface.wasm"])?
+    t.run(["build", "app", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--release", "--opt", "z", "-o", "$STUDIO/dist/surface.wasm"])?
     build_program(t, "server.main", "$STUDIO/dist/server.exe", false)?
     build_program(t, "cli.main", "$STUDIO/dist/blood-studio.exe", false)?
 
@@ -59,6 +61,9 @@ pub fn build_studio(t: Toolchain)
         }
     }
     step("bun", ["viewer/build.ts", "dist"], home, .None)?
+    let bin = std.path.join(t.root, "dist/bin")
+    try { std.sys.Fs.make_dir_all(bin)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot make $bin: $kind") }
+    write_stamp(t.root, STUDIO_STAMP, stamp)?
 }
 
 /// Builds the native Windows program; it needs the WebView2 SDK.

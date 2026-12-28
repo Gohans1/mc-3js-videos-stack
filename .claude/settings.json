@@ -6,8 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun",
-            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/cli-guard.ts"],
+            "command": "${CLAUDE_PROJECT_DIR}/dist/bin/guard.exe",
+            "args": [],
             "timeout": 20
           }
         ]

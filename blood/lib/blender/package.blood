@@ -1,0 +1,8 @@
+/// Blender on this machine: where it is, where MPFB keeps its people, and how a script runs in it.
+Package {
+    name: "blender"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+    ]
+}

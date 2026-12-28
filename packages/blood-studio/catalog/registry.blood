@@ -11,15 +11,15 @@ pub fn load_sources(mut c: catalog.Catalog, mut pass: catalog.Pass)
     catalog.step<catalog.MakeHuman>(mut c, mut pass)?
     catalog.step<catalog.CustomCast>(mut c, mut pass)?
     catalog.export(mut c, mut pass, "characters")?
-    catalog.export(mut c, mut pass, "wardrobe")?
+    catalog.shared(mut c, mut pass, WARDROBE)?
     catalog.export(mut c, mut pass, "face-and-hands")?
     catalog.step<catalog.Dances>(mut c, mut pass)?
     catalog.step<catalog.Mixamo>(mut c, mut pass)?
     catalog.step<catalog.UalClips>(mut c, mut pass)?
-    catalog.export(mut c, mut pass, "beats")?
+    catalog.shared(mut c, mut pass, BEATS)?
     catalog.step<catalog.ActingModules>(mut c, mut pass)?
     catalog.export(mut c, mut pass, "animals")?
-    catalog.export(mut c, mut pass, "film-props")?
+    catalog.shared(mut c, mut pass, FILM_PROPS)?
     catalog.step<catalog.LabAssets>(mut c, mut pass)?
     catalog.step<catalog.WorldParts>(mut c, mut pass)?
     catalog.step<catalog.Shelf>(mut c, mut pass)?
@@ -30,12 +30,11 @@ pub fn load_sources(mut c: catalog.Catalog, mut pass: catalog.Pass)
     catalog.step<catalog.SoundKit>(mut c, mut pass)?
     catalog.step<catalog.Voices>(mut c, mut pass)?
     catalog.export(mut c, mut pass, "takes")?
-    catalog.export(mut c, mut pass, "looks")?
+    catalog.shared(mut c, mut pass, LOOKS)?
     catalog.export(mut c, mut pass, "film-stage")?
     catalog.step<catalog.OpenFilm>(mut c, mut pass)?
     catalog.step<catalog.Shaders>(mut c, mut pass)?
     catalog.step<catalog.Films>(mut c, mut pass)?
-    catalog.export(mut c, mut pass, "scripts")?
     catalog.step<catalog.ToolLinks>(mut c, mut pass)?
     catalog.step<catalog.Commands>(mut c, mut pass)?
     catalog.step<catalog.EnvKeys>(mut c, mut pass)?

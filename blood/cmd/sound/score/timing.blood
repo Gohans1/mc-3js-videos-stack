@@ -1,0 +1,110 @@
+/// The film's timing edits (speeds, freezes, cuts and gaps) carried over to its sound, by the code the studio itself uses:
+/// `packages/live-studio/src/timing-audio-cli.mjs`.
+namespace sound
+
+const EDITS: [str; 6] = ["speeds", "freezes", "cuts", "gaps", "main", "layerKinds"]
+
+priv fn spans_json(spans: Vec<Span>) -> std.json.Value { listed([listed([real(x.from), real(x.to)]) for x in spans]) }
+
+/// Chooses the options and moves every row to where the timing edits put it. A timeline with a fault stays as it is:
+/// `unfit` says what is wrong with it. `choose` is false for the studio, which wants every option.
+pub fn Score.prepare(mut s: Score, choose: bool, keep_off: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    if s.unfit().is_some() { return }
+    if choose { s.choose(keep_off)? }
+    let named = get(s.config, "timingTimeline")
+    if !truthy(named) { return }
+    let rel = (named.as_str() ?? "").trim().clone()
+    if rel.is_empty() { fail stop("package.json: \"live-studio.timingTimeline\" must be a relative file path") }
+    let path = inside(s.home, rel, "Timing timeline")?
+    if !files.is_file(path) { fail stop("$rel: missing timingTimeline file (set in package.json; restore it, write {}, or remove timingTimeline)") }
+    let timing = read_object(s.home, path, rel, mut s.documents)?
+    if !truthy(get(timing, "layers")) && !EDITS.any({ key => truthy(get(timing, key)) }) { return }
+    let rows = s.rows("sfx")
+    let open: Vec<u64> = [i for i in 0..rows.len() if !has(rows[i], "length")]
+    let durations: Vec<(str, std.json.Value)> = []
+    for i in open {
+        let name = get(rows[i], "name").as_str() ?? ""
+        if durations.any({ d => d.0 == name }) { continue }
+        durations.push((name, real(s.seconds(name)?)))
+    }
+    let payload = object([
+        ("timing", timing)
+        ("duration", real(s.source_end))
+        ("shots", s.shots()?)
+        ("audio", s.audio.clone())
+        ("durations", object(durations))
+        ("voiceIntervals", spans_json(s.speech()?))
+        ("voiceClips", s.voice_clips(rows)?)
+    ])
+    let result = retime(payload, rel)?
+    s.audio = get(result, "audio")
+    s.end = num_at(result, "end") ?? s.source_end
+    s.end_shown = shown_end(get(result, "end"), s.end)
+    if !choose {
+        // The edits write a length into every row; an option of another length still plays to its own end.
+        let moved = s.rows("sfx")
+        for i in open { if i < moved.len() && has(moved[i], "length") { moved[i] = with(moved[i], "_auto_length", boolean(true)) } }
+        s.audio = with(s.audio, "sfx", listed(moved))
+    }
+    s.voice = .Some([span_of(v) for v in list_at(result, "voiceIntervals")])
+    s.legacy_timeline = get(result, "legacyTimeline")
+    s.camera_clock = get(result, "camSegments")
+}
+
+priv fn Score.voice_clips(mut s: Score, rows: Vec<std.json.Value>) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let clips: Vec<std.json.Value> = []
+    for row in rows {
+        if !s.is_voice(row) { continue }
+        let at = num_at(row, "at") ?? 0.0
+        let length = if num_at(row, "length") is .Some(stated) { stated } else { (s.seconds(get(row, "name").as_str() ?? "")? - (num_at(row, "start") ?? 0.0)) / rate_of(row) }
+        clips.push(object([("from", real(at)), ("to", real(at + length)), ("intervals", spans_json(s.clip_speech(row)?))]))
+    }
+    if clips.is_empty() { return std.json.Value.Null }
+    let lines = s.lines()
+    if s.has_voice_file() && !lines.is_empty() {
+        clips.insert(0, object([("from", real(0.0)), ("to", real(s.source_end)), ("intervals", spans_json(lines))])) ?? ()
+    }
+    listed(clips)
+}
+
+/// The shots' starts, and which of them keep the camera on the film's clock.
+pub fn Score.shots(mut s: Score) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    let out: Vec<std.json.Value> = []
+    for shot in list(s.timeline("shotsTimeline", "")?) {
+        let .Some(t) = num_at(shot, "t") else { continue }
+        let one = object([("t", real(warped(s.edit, t)))])
+        out.push(if truthy(get(shot, "cameraClock")) { with(one, "cameraClock", get(shot, "cameraClock")) } else { one })
+    }
+    listed(out)
+}
+
+/// Another timeline of the film, named in `package.json` or at `usual`; null when there is none.
+pub fn Score.timeline(mut s: Score, key: str, usual: str) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+    let rel = if keys_of(s.config).contains(key) { get(s.config, key).as_str() ?? "" } else { usual.clone() }
+    if rel.trim().is_empty() { return std.json.Value.Null }
+    let path = inside(s.home, rel, key)?
+    if !files.is_file(path) { return std.json.Value.Null }
+    read_json(s.home, path, rel, mut s.documents)?
+}
+
+priv fn retime(payload: std.json.Value, rel: str) -> std.json.Value needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let root = try { repo.root()? } catch { m => fail stop(m.text()) }
+    let asked = py.float(std.sys.Env.var("LIVE_TIMING_TIMEOUT_S") ?? "") ?? 60.0
+    let seconds = if asked.is_finite() && asked > 0.0 { asked } else { 60.0 }
+    let cmd = std.sys.command(if std.sys.which("bun", .BinaryOnly).is_some() { "bun" } else { "node" })
+    cmd.args = [js.path.resolve(root, "packages/live-studio/src/timing-audio-cli.mjs")]
+    cmd.timeout_ns = (seconds * 1e9).to_u64()
+    let done = try { proc.feed(cmd, std.json.encode(payload))? } catch { std.sys.IoError { kind, .. } => fail stop("$rel: failed to apply timing (${kind.message()})") }
+    if done.timed_out { fail stop("$rel: failed to apply timing (timed out after ${py.general(seconds)} seconds)") }
+    if !(done.status is .Code { code: 0 }) {
+        let said = (if done.stderr.trim().is_empty() { done.stdout } else { done.stderr }).trim().lines()
+        fail stop("$rel: failed to apply timing (${if said.is_empty() { "no reason given" } else { said[said.len() - 1] }})")
+    }
+    try { std.json.Value.parse(done.stdout)? } catch { std.json.Bad { .. } => fail stop("$rel: failed to apply timing (no JSON came back)") }
+}
+
+/// A stated length as FFmpeg gets it: `60` stays `60`.
+pub fn shown_end(stated: std.json.Value, end: f64) -> str {
+    if stated is .Number(n) { if num(stated) == Option.Some(end) { return py.shown_number(n) } }
+    py.number(end)
+}

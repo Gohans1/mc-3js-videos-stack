@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,7 +9,8 @@ import { ALL_EXTENSIONS, KHRMaterialsPBRSpecularGlossiness } from "@gltf-transfo
 import { MeshoptDecoder } from "meshoptimizer";
 import sharp from "sharp";
 
-import { glbBounds, slimModel, toMetalRough } from "../real-asset/glb";
+import { slimModel, toMetalRough } from "../real-asset/glb";
+import { MC } from "./mc";
 
 const tempDirs: string[] = [];
 const makeTempDir = (prefix: string) => {
@@ -100,7 +101,7 @@ describe("slimModel makes a heavy download light enough to render", () => {
 });
 
 const compress = (...args: string[]) =>
-  spawnSync("bun", [join(import.meta.dir, "../real-asset.ts"), "compress", ...args, "--json"], {
+  spawnSync(MC, ["real-asset", "compress", ...args, "--json"], {
     encoding: "utf8",
     timeout: 60_000,
   });
@@ -323,63 +324,3 @@ describe("slimModel on a glTF with its textures beside it", () => {
   });
 });
 
-const writeRawGlbJson = (dir: string, name: string, payload: unknown) => {
-  const jsonText = JSON.stringify(payload);
-  const pad = (4 - (Buffer.byteLength(jsonText) % 4)) % 4;
-  const jsonBuf = Buffer.from(jsonText + " ".repeat(pad), "utf8");
-  const total = 12 + 8 + jsonBuf.length;
-  const buf = Buffer.alloc(total);
-  buf.writeUInt32LE(0x46546c67, 0);
-  buf.writeUInt32LE(2, 4);
-  buf.writeUInt32LE(total, 8);
-  buf.writeUInt32LE(jsonBuf.length, 12);
-  buf.writeUInt32LE(0x4e4f534a, 16);
-  jsonBuf.copy(buf, 20);
-  const path = join(dir, name);
-  writeFileSync(path, buf);
-  return path;
-};
-
-describe("glbBounds guards malformed or minimal GLBs instead of throwing", () => {
-  test("returns finite min and size for a valid GLB", async () => {
-    const path = await glb(false);
-    const bounds = glbBounds(path);
-    expect(bounds).not.toBeNull();
-    expect(bounds!.min).toEqual([0, 0, 0]);
-    expect(bounds!.size).toEqual([1, 1, 0]);
-  });
-
-  test("returns null cleanly for missing scenes, missing accessors, non-finite bounds, or truncated files", () => {
-    const dir = makeTempDir("glb-bad-");
-    expect(
-      glbBounds(writeRawGlbJson(dir, "no-scenes.glb", { asset: { version: "2.0" } })),
-    ).toBeNull();
-    expect(
-      glbBounds(
-        writeRawGlbJson(dir, "no-pos.glb", {
-          asset: { version: "2.0" },
-          scene: 0,
-          scenes: [{ nodes: [0] }],
-          nodes: [{ mesh: 0 }],
-          meshes: [{ primitives: [{ attributes: {} }] }],
-          accessors: [],
-        }),
-      ),
-    ).toBeNull();
-    expect(
-      glbBounds(
-        writeRawGlbJson(dir, "bad-minmax.glb", {
-          asset: { version: "2.0" },
-          scene: 0,
-          scenes: [{ nodes: [0] }],
-          nodes: [{ mesh: 0 }],
-          meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
-          accessors: [{ min: [0, 0], max: [1, 1, 1] }],
-        }),
-      ),
-    ).toBeNull();
-    const truncated = join(dir, "truncated.glb");
-    writeFileSync(truncated, Buffer.from("glTF"));
-    expect(glbBounds(truncated)).toBeNull();
-  });
-});

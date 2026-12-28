@@ -1,0 +1,176 @@
+/// The pictures of notes: found at their address, made as large as their place, and handed to the renderer.
+namespace desktop
+
+/// Pictures of notes kept at a time, besides those of the cards.
+const MOST_SHOTS: u64 = 48
+const LONG_SIDE: u32 = 1600
+const QUALITY: u32 = 88
+const PIXELS: u64 = 120_000_000
+
+pub struct Shots {
+    files: Map<u32, str> = Map.new()
+    /// The size, in pixels, that was asked for last.
+    asked: Map<u32, (u32, u32)> = Map.new()
+    /// The turn a picture was last on the screen.
+    seen: Map<u32, u64> = Map.new()
+}
+
+/// New addresses of the slots from `first` on; what they showed before is asked for again.
+pub fn Shots.name(mut s: desktop.Shots, first: u32, files: Vec<str>) {
+    for i in 0..files.len() {
+        let slot = first + i.to_u32()
+        s.files.insert(slot, files[i].clone())
+        let _ = s.asked.remove(slot)
+    }
+}
+
+/// Asks for the pictures on the screen and lets go of those unseen for longest.
+pub fn Shots.sync(mut s: desktop.Shots, mut model: app.Model, mut window: ui.Window, surfaces: [ui.engine.SurfacePlacement], turn: u64, scale: f32, slow: std.sync.Channel<desktop.Job>)
+    needs { ui.WindowHost }
+{
+    for p in surfaces {
+        let .Some(file) = s.files.lookup(p.slot_id) else { continue }
+        if !p.visible { continue }
+        s.seen.insert(p.slot_id, turn)
+        if !s.asked.contains(p.slot_id) { if model.shots.remove(p.slot_id) is .Some(old) { window.release_image(old.image) } }
+        let size = (std.f32.round(p.rect.w * scale).to_u64().to_u32(), std.f32.round(p.rect.h * scale).to_u64().to_u32())
+        if size.0 == 0 || size.1 == 0 || s.asked.lookup(p.slot_id) == .Some(size) { continue }
+        s.asked.insert(p.slot_id, size)
+        let _ = slow.try_send(.Shot { slot: p.slot_id, address: file.clone(), w: size.0, h: size.1 })
+    }
+    while model.shots.len() > MOST_SHOTS {
+        let oldest: Option<(u32, u64)> = .None
+        for slot in model.shots.keys_view() {
+            let at = s.seen.lookup(slot) ?? 0
+            if at < turn && (oldest is .None || at < (oldest ?? (0u32, 0)).1) { oldest = .Some((slot, at)) }
+        }
+        let .Some((slot, _)) = oldest else { return }
+        if model.shots.remove(slot) is .Some(old) { window.release_image(old.image) }
+        let _ = s.asked.remove(slot)
+    }
+}
+
+/// Shows a picture that was asked for, unless its place asked for another since.
+pub fn Shots.take(s: desktop.Shots, mut model: app.Model, mut window: ui.Window, slot: u32, address: str, asked: (u32, u32), picture: image.Image, scale: f32)
+    needs { ui.WindowHost }
+{
+    if s.files.lookup(slot) != .Some(address.clone()) || s.asked.lookup(slot) != .Some(asked) { return }
+    if model.shots.remove(slot) is .Some(old) { window.release_image(old.image) }
+    let id = window.upload_image(picture.pixels.view_of(), picture.w.to_u64(), picture.h.to_u64())
+    if id.is_none() { return }
+    model.shots.insert(slot, app.Shot { image: id, w: picture.w.to_f32() / scale, h: picture.h.to_f32() / scale })
+}
+
+priv fn u16_at(bytes: [u8], at: u64, little: bool) -> u64 {
+    if at + 2 > bytes.len() { return 0 }
+    let (a, b) = (bytes[at].to_u64(), bytes[at + 1].to_u64())
+    if little { b * 256 + a } else { a * 256 + b }
+}
+
+/// How a camera was held, as a JPEG says it: 1 to 8, 1 when it says nothing.
+priv fn turned(bytes: [u8]) -> u64 {
+    if u16_at(bytes, 0, false) != 0xffd8 { return 1 }
+    let at: u64 = 2
+    while at + 4 <= bytes.len() && bytes[at] == 0xff && bytes[at + 1] != 0xda {
+        let long = u16_at(bytes, at + 2, false)
+        if bytes[at + 1] == 0xe1 && u16_at(bytes, at + 4, false) == 0x4578 && u16_at(bytes, at + 6, false) == 0x6966 {
+            let tiff = at + 10
+            let little = u16_at(bytes, tiff, false) == 0x4949
+            let table = tiff + (if little { u16_at(bytes, tiff + 4, true) } else { u16_at(bytes, tiff + 6, false) })
+            for i in 0..u16_at(bytes, table, little) {
+                let entry = table + 2 + i * 12
+                if u16_at(bytes, entry, little) == 0x0112 { return u16_at(bytes, entry + 8, little) }
+            }
+            return 1
+        }
+        at += 2 + long
+    }
+    1
+}
+
+/// The picture as it was seen, from how it lies in the file.
+priv fn upright(move source: image.Image, way: u64) -> image.Image {
+    if way < 2 || way > 8 { return source }
+    let (w, h) = if way > 4 { (source.h, source.w) } else { (source.w, source.h) }
+    let (sw, sh) = (source.w.to_u64(), source.h.to_u64())
+    let pixels: Vec<u8> = Vec.with_capacity(source.pixels.len())
+    for y in 0..h.to_u64() {
+        for x in 0..w.to_u64() {
+            let (sx, sy) = match way {
+                2 => (sw - 1 - x, y)
+                3 => (sw - 1 - x, sh - 1 - y)
+                4 => (x, sh - 1 - y)
+                5 => (y, x)
+                6 => (y, sh - 1 - x)
+                7 => (sw - 1 - y, sh - 1 - x)
+                _ => (sw - 1 - y, x)
+            }
+            let at = (sy * sw + sx) * 4
+            for k in 0u64..4 { pixels.push(source.pixels[at + k]) }
+        }
+    }
+    image.Image { w, h, pixels }
+}
+
+test "a photo stands as it was taken" {
+    let source = image.Image { w: 2, h: 1, pixels: [1, 1, 1, 1, 2, 2, 2, 2] }
+    let turned = upright(source, 6)
+    assert turned.w == 1 && turned.h == 2 && turned.pixels[0] == 1 && turned.pixels[4] == 2
+    let other = upright(image.Image { w: 2, h: 1, pixels: [1, 1, 1, 1, 2, 2, 2, 2] }, 8)
+    assert other.pixels[0] == 2 && other.pixels[4] == 1
+}
+
+priv fn fitted(source: image.Image, w: u32, h: u32) -> image.Image fails { image.Error } {
+    let by = std.num.min(w.to_f64() / source.w.to_f64(), h.to_f64() / source.h.to_f64())
+    let (to_w, to_h) = ((source.w.to_f64() * by + 0.5).to_u64().to_u32(), (source.h.to_f64() * by + 0.5).to_u64().to_u32())
+    image.resample(source, std.num.max(to_w, 1u32), std.num.max(to_h, 1u32), .Box)?
+}
+
+const DATA: str = "base64,"
+
+/// A picture of a note, as large as fits into `w` by `h` pixels; nothing when there is none.
+priv fn shot(base: str, address: str, w: u32, h: u32) -> Option<image.Image> needs { http.Client } {
+    let bytes: Vec<u8> = if address.starts_with("data:") {
+        let from = (address.find(DATA) ?? return .None) + DATA.len()
+        try { std.enc.base64_decode_vec(std.bytes.of_str(address[from..address.len()]).view_of(), .Standard)? } catch { std.Malformed { .. } => return .None }
+    } else {
+        try { http.Client.execute(http.ClientRequest.get("$base/$address").with_max_response_bytes(PICTURE_BYTES))?.filter_status_ok()?.body.clone() } catch {
+            http.ClientError.Request { .. } | http.ClientError.Response { .. } => return .None
+        }
+    }
+    try { .Some(fitted(image.decode(bytes.view_of(), image.Caps { max_pixels: PIXELS })?, w, h)?) } catch { image.Error.Malformed | image.Error.Unsupported | image.Error.PixelLimit { .. } => .None }
+}
+
+/// A picture of the person's, small enough to send.
+priv fn shrunk(bytes: [u8]) -> str fails { image.Error } {
+    let source = upright(image.decode(bytes, image.Caps { max_pixels: PIXELS })?, turned(bytes))
+    let small = if std.num.max(source.w, source.h) > LONG_SIDE { fitted(source, LONG_SIDE, LONG_SIDE)? } else { source }
+    let out = "data:image/jpeg;base64,"
+    let jpeg = image.jpeg_encode(image.flatten_rgba(small, 0xffff_ffffu32)?, QUALITY)?
+    std.enc.push_base64(mut out, jpeg.view_of(), jpeg.len(), .Standard)
+    out
+}
+
+/// Pictures that were pasted: the bytes of one.
+pub fn picked_bytes(bytes: Vec<u8>) -> room.News {
+    match (try shrunk(bytes.view_of())) {
+        .Ok(picture) => .Picked { pictures: [picture.clone()], unread: [] }
+        .Err(_) => .Picked { pictures: [], unread: ["The picture"] }
+    }
+}
+
+/// Pictures that were chosen, dropped, or copied as files.
+pub fn picked_files(paths: Vec<str>) -> room.News needs { std.sys.Fs } {
+    let pictures: Vec<str> = []
+    let unread: Vec<str> = []
+    for path in paths {
+        try { pictures.push(shrunk(std.sys.Fs.read(path)?.view_of())?) } catch { _ => unread.push(js.path.name(js.path.posix(path))) }
+    }
+    .Picked { pictures, unread }
+}
+
+/// Lets the person choose pictures of this computer.
+pub fn chosen() -> Vec<str> needs { ui.desktop.Host } {
+    let options = ui.desktop.OpenFileOptions { title: .Some("Pictures for the note"), allows_multiple: true, allowed_extensions: ["jpg", "jpeg", "png", "webp", "gif", "bmp"] }
+    try { ui.desktop.open_files(options)? ?? [] } catch { _ => [] }
+}

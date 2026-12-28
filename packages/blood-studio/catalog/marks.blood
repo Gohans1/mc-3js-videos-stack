@@ -17,11 +17,18 @@ pub struct Note {
     pub at: str = ""
 }
 
+/// Which half of a favourites list an item belongs to.
+@derive(Copy)
+pub enum Half { Sounds, Effects }
+
 pub struct List {
     pub name: str
     pub sounds: Set<str>
     pub effects: Set<str>
 }
+
+/// The note is another one than the change was written on.
+pub struct Changed { pub theirs: str }
 
 pub struct Marks {
     pub lists: Vec<catalog.List> = []
@@ -208,7 +215,7 @@ priv fn lock(file: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { catal
             if held.found && std.sys.Clock.wall().ns - held.modified > LOCK_STALE_NS { catalog.unlock(path) }
         }
         if std.sys.Clock.now() - started > LOCK_DEADLINE_NS {
-            fail catalog.Failed { message: "$file stayed locked for 5 s by another writer; try again" }
+            fail catalog.Failed { message: "another program is writing the same file ($file)" }
         }
         std.sys.Clock.sleep(std.time.millis(8 + (attempt % 14).to_i64()))
         continue(attempt + 1)
@@ -217,18 +224,18 @@ priv fn lock(file: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { catal
 
 priv fn unlock(path: str) needs { std.sys.Fs } {
     // A lock that stays behind goes stale after ten seconds.
-    let _ = try std.sys.Fs.remove(path)
+    std.sys.Fs.remove(path) ?? ()
 }
 
-/// Atomic replace, retried because Windows refuses it while a reader holds the old file open.
+/// Atomic replace, on the disk when it returns: "Saved" is said on the strength of it. Retried because Windows refuses it while a reader holds the old file open.
 priv fn replace_file(file: str, text: str) needs { std.sys.Fs, std.sys.Clock } fails { catalog.Failed } {
     loop (attempt: u64 = 0) {
         try {
-            std.sys.Fs.write_atomic(file, std.bytes.of_str(text))?
+            std.sys.Fs.write_durable(file, std.bytes.of_str(text), .Stable)?
             return
         } catch {
             std.sys.IoError { kind, .. } => {
-                if attempt >= 20 { fail catalog.Failed { message: "cannot write $file: $kind" } }
+                if attempt >= 20 { fail catalog.Failed { message: "${alive_server.words(kind)} ($file)" } }
             },
         }
         std.sys.Clock.sleep(std.time.millis(10))
@@ -237,7 +244,7 @@ priv fn replace_file(file: str, text: str) needs { std.sys.Fs, std.sys.Clock } f
 }
 
 /// Adds or removes `uids` in one bucket of one list.
-pub fn set_favorite(repo: str, list: str, sound: bool, uids: Vec<str>, on: bool)
+pub fn set_favorite(repo: str, list: str, half: catalog.Half, uids: Vec<str>, on: bool)
     needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { catalog.Failed }
 {
     if !catalog.list_name_ok(list) {
@@ -253,12 +260,12 @@ pub fn set_favorite(repo: str, list: str, sound: bool, uids: Vec<str>, on: bool)
     let drop: Set<str> = Set.new()
     for i in 0..uids.len() { let _ = drop.insert(uids[i].clone()) }
     let next: Vec<str> = []
-    let bucket = if sound { stars.sounds.clone() } else { stars.effects.clone() }
+    let bucket = match half { .Sounds => stars.sounds.clone(), .Effects => stars.effects.clone() }
     for i in 0..bucket.len() {
         if !drop.contains(bucket[i]) { next.push(bucket[i].clone()) }
     }
     if on { for i in 0..uids.len() { next.push(uids[i].clone()) } }
-    if sound { stars.sounds = move next } else { stars.effects = move next }
+    match half { .Sounds => stars.sounds = move next, .Effects => stars.effects = move next }
     catalog.replace_file(file, catalog.stars_json(stars))?
 }
 
@@ -269,9 +276,10 @@ priv fn stars_json(stars: catalog.Stars) -> str {
     "$pretty\n"
 }
 
-/// Writes the fields present in `change`; a row left with nothing is removed.
+/// Writes the fields present in `change`; a row left with nothing is removed. A note that is there
+/// already is not written again.
 pub fn set_note(repo: str, change: protocol.MarkChange)
-    needs { std.sys.Fs, std.sys.Clock } fails { catalog.Failed }
+    needs { std.sys.Fs, std.sys.Clock } fails { catalog.Failed, catalog.Changed }
 {
     let file = catalog.notes_file(repo)
     let held = catalog.lock(file)?
@@ -286,7 +294,13 @@ pub fn set_note(repo: str, change: protocol.MarkChange)
             out.push_str("${std.json.encode(rows[i])}\n")
         }
     }
-    if change.note is .Some(text) { row.text = text.clone() }
+    if change.note is .Some(text) {
+        if change.base is .Some(base) {
+            if row.text == text && change.role.is_none() && change.tags.is_none() { return }
+            if row.text != base && row.text != text { fail catalog.Changed { theirs: row.text.clone() } }
+        }
+        row.text = text.clone()
+    }
     if change.role is .Some(role) { row.role = role.clone() }
     if change.tags is .Some(tags) { row.tags = tags.clone() }
     row.by = change.by.clone()

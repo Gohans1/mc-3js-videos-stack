@@ -1,0 +1,51 @@
+namespace glb
+
+priv fn parsed(text: str) -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
+
+/// One triangle under two turned and scaled nodes, with stored whole numbers, a clip without a name and a skin.
+const MODEL: str = r#"{"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0,0,9]}],"nodes":[{"rotation":[0.1,0.7,0,0.7],"scale":[2,1,0.3],"children":[1,2,0]},{"mesh":0,"translation":[1,2,3.5]},{"mesh":1,"matrix":[1,0,0,0,0,1,0,0,0,0,1,0,-3,0,0,1]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}},{"attributes":{}}]},{"primitives":[{"attributes":{"POSITION":1}}]}],"accessors":[{"min":[-0.1,0,0],"max":[1,1.7,0.2]},{"min":[-32767,0,0],"max":[100,32767,5],"normalized":true,"componentType":5122}],"animations":[{"name":"Walk é"},{}],"skins":[{}]}"#
+
+test "a model's bounds are the ones JavaScript measured, to the last digit" {
+    let .Some(b) = bounds_of(parsed(MODEL)) else { fail NotFound {} }
+    assert [js.number(v) for v in b.min] == ["-0.16000000000000103", "-1.1200064088869897", "-3.6399999999999992"]
+    assert [js.number(v) for v in b.size] == ["1.8458000000000012", "5.15900640888699", "11.619999999999997"]
+    assert b.rigged && b.clips == ["Walk é", "clip 1"]
+}
+
+test "a file without a size has no bounds, and never stops the program" {
+    for text in [
+        r#"{"asset":{"version":"2.0"}}"#,
+        r#"{"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{}}]}],"accessors":[]}"#
+        r#"{"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"accessors":[{"min":[0,0],"max":[1,1,1]}]}"#
+        r#"[]"#, "null"
+    ] { assert bounds_of(parsed(text)).is_none() }
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("glb-")?
+        defer dir.close_quiet()
+        std.sys.write_text("${dir.path()}/cut.glb", "glTF")?
+        assert bounds("${dir.path()}/cut.glb")?.is_none()
+        std.sys.Fs.write("${dir.path()}/whole.glb", to_bytes(MODEL, []))?
+        assert bounds("${dir.path()}/whole.glb")?.is_some()
+    }
+}
+
+test "a GLB is written and read back, and its numbers come out as stored" {
+    let doc = r#"{"buffers":[{"byteLength":18}],"bufferViews":[{"buffer":0,"byteLength":18,"byteStride":6}],"accessors":[{"bufferView":0,"componentType":5122,"type":"VEC2","count":3,"normalized":true},{"bufferView":0,"byteOffset":4,"componentType":5121,"type":"SCALAR","count":3},{"bufferView":0,"componentType":5126,"type":"VEC3","count":2},{"componentType":5126,"type":"VEC3","count":1},{"bufferView":0,"byteOffset":4,"componentType":5126,"type":"SCALAR","count":1}]}"#
+    let bin: Vec<u8> = [255, 127, 1, 128, 0, 0, 0, 0, 0, 128, 7, 0, 255, 127, 0, 0, 9, 0]
+    let file = to_bytes(doc, bin)
+    assert file.len() % 4 == 0 && le(file, 8, 4) == file.len()
+    let g = parse(file)?
+    assert g.numbers(0)? == [1.0, -1.0, 0.0, -1.0, 1.0, 0.0]
+    assert g.numbers(1)? == [0.0, 7.0, 9.0]
+    let outside = try { let _ = g.numbers(2)?; "" } catch { Bad { why } => why }
+    assert outside == "accessor 2 points outside the file"
+    assert g.numbers(3)? == [0.0, 0.0, 0.0]
+    let cut = try { let _ = parse(file.slice(0, 60))?; "" } catch { Bad { why } => why }
+    assert cut == "the GLB file is cut short"
+}
+
+test "bounds stored as normalized whole numbers are read as the numbers they stand for" {
+    let doc = r#"{"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"accessors":[{"componentType":5122,"type":"VEC3","normalized":true,"min":[-32767,0,-16383],"max":[32767,32767,16383]}]}"#
+    let .Some(b) = bounds_of(parsed(doc)) else { fail NotFound {} }
+    assert (b.min[0] + 1.0).abs() < 0.001 && (b.size[0] - 2.0).abs() < 0.001 && (b.size[1] - 1.0).abs() < 0.001
+}

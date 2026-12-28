@@ -14,7 +14,6 @@ Workspace {
         "packages/mc-actor/blood/**"
         "packages/mc-assets/blood/**"
         "packages/real-actor/blood/**"
-        "packages/script-desk/blood/**"
         ".claude/skills/aistudio/blood/**"
         ".claude/skills/aistudio-tts/blood/**"
         ".claude/skills/analyze-ref-video/blood/**"
@@ -38,5 +37,5 @@ Workspace {
         Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
         Grant { via: ["watch", "walk"], caps: [.Env, .Fs], allow_ffi: true }
     ]
-    toolchain: "0.0.22"
+    toolchain: "0.0.23"
 }

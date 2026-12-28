@@ -1,0 +1,100 @@
+/// The scenes PySceneDetect lists, laid on the pictures of the file.
+namespace scenes
+
+/// `scenes.csv` rounds seconds to milliseconds.
+const ROUNDED: f64 = 0.000501
+
+priv struct Scene {
+    number: u64
+    start_frame: u64
+    /// Exclusive.
+    end_frame: u64
+    start: f64
+    end: f64
+    /// The bound is the time of a picture in the file, not only what the detector says.
+    start_matched: bool = false
+    end_matched: bool = false
+    gallery: Option<Gallery> = .None
+}
+
+priv struct Gallery { images: Vec<Image>, status: str }
+
+priv struct Image { file: str, requested: f64, source: f64, aspect: Option<str> }
+
+priv struct Unusable { why: str }
+
+/// The number in the column `name`, NaN when there is none.
+priv fn cell(cells: Vec<str>, names: Vec<str>, name: str) -> f64 {
+    std.num.parse_f64(cells.get_cloned(names.find_index({ n => n == name }) ?? cells.len()) ?? "") ?? std.f64.NAN
+}
+
+/// `scenes.csv`, with frames counted from 0 and the end excluded.
+priv fn read_scenes(text: str) -> Vec<Scene> fails { Unusable } {
+    let out: Vec<Scene> = []
+    let names: Vec<str> = []
+    for line in text.lines() {
+        if line.trim().is_empty() { continue }
+        let cells = line.trim().split(",")
+        if names.is_empty() { names = cells; continue }
+        let (number, first, last) = (cell(cells, names, "Scene Number"), cell(cells, names, "Start Frame") - 1.0, cell(cells, names, "End Frame"))
+        let (start, end) = (cell(cells, names, "Start Time (seconds)"), cell(cells, names, "End Time (seconds)"))
+        if first == last && start == end { continue }
+        // NaN fails each comparison.
+        if !(number >= 0.0 && first >= 0.0 && last > first && start >= 0.0 && end > start && end.is_finite()) { fail Unusable { why: "invalid scene bounds in scenes.csv" } }
+        out.push(Scene { number: number.to_u64(), start_frame: first.to_u64(), end_frame: last.to_u64(), start, end })
+    }
+    if out.is_empty() { fail Unusable { why: "no scenes returned; check input/range and detector.log" } }
+    out
+}
+
+/// The only picture that begins within a rounding of `estimate`.
+priv fn picture_near(estimate: f64, stamps: Vec<f64>) -> Option<u64> {
+    let found: Option<u64> = .None
+    for i in 0..stamps.len() {
+        if stamps[i] >= estimate - ROUNDED && stamps[i] <= estimate + ROUNDED {
+            if found.is_some() { return .None }
+            found = .Some(i)
+        }
+    }
+    found
+}
+
+/// Moves each bound onto the picture it means. The detector counts from the first picture, `offset`.
+priv fn align(mut all: Vec<Scene>, times: Vec<f64>, offset: f64, picture_end: f64) {
+    let last = times[times.len() - 1]
+    let edges = times.clone()
+    if picture_end - last > 0.001 { edges.push(picture_end) }
+    for i in 0..all.len() {
+        let (guess_start, guess_end) = (all[i].start + offset, all[i].end + offset)
+        let (from, to) = (picture_near(guess_start, times), picture_near(guess_end, edges))
+        let start = if from is .Some(k) { times[k] } else { guess_start }
+        let end = if to is .Some(k) { edges[k] } else { guess_end }
+        if i + 1 == all.len() && end >= last - ROUNDED { end = picture_end; to = .Some(times.len()) }
+        if start >= end { start = guess_start; end = guess_end; from = .None; to = .None }
+        if from is .Some(k) { all[i].start_frame = k }
+        if to is .Some(k) { all[i].end_frame = k }
+        all[i].start = py.round(start, 9)
+        all[i].end = py.round(end, 9)
+        all[i].start_matched = from.is_some()
+        all[i].end_matched = to.is_some()
+    }
+}
+
+test "frames are counted from zero and a start without a frame is dropped" {
+    let head = "Scene Number,Start Frame,End Frame,Start Time (seconds),End Time (seconds)"
+    let all = read_scenes("$head\n1,1,0,0,0\n2,31,60,1.0,2.0\n")?
+    assert all.len() == 1
+    assert all[0].number == 2 && all[0].start_frame == 30 && all[0].end_frame == 60 && all[0].start == 1.0 && all[0].end == 2.0
+    for bad in ["2,31,20,1.0,2.0", "2,31,60,2.0,1.0", "2,31,60,x,2.0", ""] { assert (try read_scenes("$head\n$bad\n")) is .Err(_) }
+}
+
+test "bounds move onto pictures, and the last one onto the end" {
+    let times: Vec<f64> = [0.0, 0.033333, 0.066667, 0.1]
+    let all: Vec<Scene> = [Scene { number: 1, start_frame: 0, end_frame: 2, start: 0.0, end: 0.067 }, Scene { number: 2, start_frame: 2, end_frame: 4, start: 0.067, end: 0.1 }]
+    align(mut all, times, 0.0, 0.133333)
+    assert all[0].end == 0.066667 && all[0].end_frame == 2 && all[0].end_matched
+    assert all[1].start_frame == 2 && all[1].end == 0.133333 && all[1].end_frame == 4
+    let lost: Vec<Scene> = [Scene { number: 1, start_frame: 0, end_frame: 2, start: 0.0, end: 0.05 }, Scene { number: 2, start_frame: 2, end_frame: 4, start: 0.05, end: 0.1 }]
+    align(mut lost, times, 0.0, 0.133333)
+    assert !lost[0].end_matched && lost[0].end == 0.05 && !lost[1].start_matched
+}

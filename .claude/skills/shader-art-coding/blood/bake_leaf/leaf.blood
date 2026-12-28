@@ -1,0 +1,546 @@
+namespace bake_leaf
+
+const PI: f64 = 3.141592653589793
+const TAU: f64 = 6.283185307179586
+const LEAF_BMIN_X: f64 = -0.56
+const LEAF_BMIN_Y: f64 = -0.18
+const LEAF_BMIN_Z: f64 = -0.81
+const LEAF_BMAX_X: f64 = 0.59
+const LEAF_BMAX_Y: f64 = 0.92
+const LEAF_BMAX_Z: f64 = 0.81
+
+fn clamp(x: f64, lo: f64, hi: f64) -> f64 { if x < lo { lo } else if x > hi { hi } else { x } }
+fn fmax(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+fn fmin(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
+    let t = clamp((x - e0) / (e1 - e0), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn leaf_x_mid(u: f64) -> f64 { 0.035 * std.f64.sin(u * PI * 1.25 - 0.25) }
+fn leaf_y_arch(u: f64) -> f64 { -0.20 * (u - 0.42) * (u - 0.42) + 0.045 * std.f64.sin(u * PI * 1.4) }
+fn leaf_half_width(u: f64) -> f64 {
+    let uc = clamp(u, 0.0, 1.0)
+    let s = std.f64.sin(std.f64.pow(fmax(uc, 1e-7), 0.78) * PI)
+    let sp = fmax(s, 0.0)
+    0.48 * std.f64.pow(sp, 0.80) * (1.0 + 0.03 * std.f64.sin(uc * 12.0))
+}
+fn leaf_curl_factor(u: f64) -> f64 { 0.58 + 0.42 * std.f64.sin(clamp(u, 0.0, 1.0) * PI) }
+fn leaf_y_fold(lx: f64, u: f64, v: f64) -> f64 {
+    let rc = 0.048
+    let curl = leaf_curl_factor(u)
+    let ax = lx.abs()
+    let q = v.abs()
+    let roll = smoothstep(0.74, 1.0, q)
+    let crease = 0.98 * ((lx * lx + rc * rc).sqrt() - rc)
+    let involute = 0.34 * std.f64.pow(fmax(ax / 0.48, 1e-6), 2.7)
+    let asym = 0.045 * (lx / 0.48) * smoothstep(0.0, 0.35, ax)
+    let rim_roll = 0.042 * roll * roll * (1.0 - 0.35 * roll)
+    let sgn = if lx >= 0.0 { 1.0 } else { -1.0 }
+    let wave = 0.018 * std.f64.sin(u * 13.0 + 0.7 * sgn) * (v * v)
+    curl * (crease + involute + asym + rim_roll) + wave
+}
+
+fn leaf_surface_height_xz(x: f64, z: f64) -> (f64, f64, f64, bool) {
+    let u = clamp((z + 0.80) / 1.60, 0.0, 1.0)
+    let w = leaf_half_width(u)
+    let lx = x - leaf_x_mid(u)
+    let v = clamp(lx / fmax(w, 1e-4), -1.0, 1.0)
+    let y = leaf_y_arch(u) + leaf_y_fold(lx, u, v)
+    let inside = z >= -0.80 && z <= 0.80 && lx.abs() <= w && w > 1e-4
+    (y, u, v, inside)
+}
+
+struct Optics {
+    midrib: f64
+    sec_vein: f64
+    vein: f64
+    half_thick: f64
+    rho_front: Vec<f64>
+    rho_back: Vec<f64>
+    tau: Vec<f64>
+}
+
+fn leaf_venation_and_optics(u: f64, v: f64) -> Optics {
+    let w = leaf_half_width(u)
+    let lx = v * w
+    let q = v.abs()
+    let uc = clamp(u, 0.0, 1.0)
+    let blade_env = smoothstep(0.02, 0.11, uc) * (1.0 - smoothstep(0.89, 0.99, uc))
+    let mid_w = 0.032 * (1.0 - std.f64.pow(uc, 0.85)) + 0.0065 * std.f64.pow(uc, 0.85)
+    let mut_midrib = std.f64.exp(-(lx * lx) / fmax(mid_w * mid_w, 1e-8))
+    let midrib = mut_midrib * smoothstep(-0.01, 0.04, uc) * (1.0 - smoothstep(0.94, 1.01, uc))
+    let sgn_v = if v >= 0.0 { 1.0 } else { -1.0 }
+    let arch_phase = uc * 11.0 - 0.92 * std.f64.pow(fmax(q, 1e-6), 1.32) - 0.14 * sgn_v
+    let f_phase = arch_phase - std.f64.floor(arch_phase)
+    let sec_dist = (f_phase - 0.5).abs()
+    let sec_w = 0.056 * (1.0 - q) + 0.024 * q
+    let sec_env = blade_env * smoothstep(0.03, 0.12, q) * (1.0 - smoothstep(0.84, 0.97, q))
+    let sec_vein = std.f64.exp(-(sec_dist * sec_dist) / fmax(sec_w * sec_w, 1e-8)) * sec_env
+    let loop_dist = (q - 0.86 - 0.018 * std.f64.sin(arch_phase * TAU)).abs()
+    let loop_vein = std.f64.exp(-(loop_dist * loop_dist) / 0.00075) * blade_env * 0.24
+    let rim_bead = std.f64.exp(-std.f64.pow((1.0 - q) / 0.072, 2.0)) * smoothstep(0.01, 0.08, uc) * (1.0 - smoothstep(0.94, 1.0, uc))
+    let vein = clamp(fmax(midrib, fmax(0.68 * sec_vein, loop_vein)), 0.0, 1.0)
+    let vein_opt = clamp(midrib * 1.15 + sec_vein * 0.68 + loop_vein * 0.38 + rim_bead * 0.32, 0.0, 1.45)
+    let half_thick = 0.0055 + 0.013 * midrib * (1.0 - 0.75 * uc) + 0.0028 * sec_vein + 0.004 * rim_bead
+    let margin_shade = 1.0 - 0.12 * smoothstep(0.62, 0.96, q)
+    let mottle = 0.965 + 0.035 * std.f64.sin(uc * 23.0 + v * 17.0) * std.f64.cos(uc * 13.0 - v * 19.0)
+    let tint = margin_shade * mottle
+    let base_f = [0.088f64, 0.39, 0.044]
+    let vein_f = [0.22f64, 0.45, 0.082]
+    let rim_f = [0.15f64, 0.41, 0.062]
+    let base_b = [0.15f64, 0.39, 0.105]
+    let vein_b = [0.25f64, 0.46, 0.135]
+    let rim_b = [0.19f64, 0.41, 0.095]
+    let tau_base = [0.17f64, 0.44, 0.042]
+    let tau_decay = [2.1f64, 1.55, 2.7]
+    let rho_front: Vec<f64> = []
+    let rho_back: Vec<f64> = []
+    let tau: Vec<f64> = []
+    for c in 0..3 {
+        let rf = (base_f[c] * (1.0 - vein) + vein_f[c] * vein) * (1.0 - 0.32 * rim_bead) + rim_f[c] * (0.32 * rim_bead)
+        rho_front.push(rf * tint)
+        let rb = (base_b[c] * (1.0 - vein) + vein_b[c] * vein) * (1.0 - 0.28 * rim_bead) + rim_b[c] * (0.28 * rim_bead)
+        rho_back.push(rb * tint)
+        tau.push(tau_base[c] * std.f64.exp(-vein_opt * tau_decay[c]))
+    }
+    Optics { midrib, sec_vein, vein, half_thick, rho_front, rho_back, tau }
+}
+
+fn pos_at(uu: f64, vv: f64) -> (f64, f64, f64) {
+    let w = leaf_half_width(uu)
+    let lx = vv * w
+    let x = leaf_x_mid(uu) + lx
+    let y = leaf_y_arch(uu) + leaf_y_fold(lx, uu, vv)
+    let z = -0.80 + 1.60 * uu
+    (x, y, z)
+}
+
+fn leaf_point_and_normal(u: f64, v: f64) -> ((f64, f64, f64), (f64, f64, f64)) {
+    let p = pos_at(u, v)
+    let eps = 1e-4
+    let pu1 = pos_at(clamp(u + eps, 0.0, 1.0), v)
+    let pu0 = pos_at(clamp(u - eps, 0.0, 1.0), v)
+    let pv1 = pos_at(u, clamp(v + eps, -1.0, 1.0))
+    let pv0 = pos_at(u, clamp(v - eps, -1.0, 1.0))
+    let dux = pu1.0 - pu0.0
+    let duy = pu1.1 - pu0.1
+    let duz = pu1.2 - pu0.2
+    let dvx = pv1.0 - pv0.0
+    let dvy = pv1.1 - pv0.1
+    let dvz = pv1.2 - pv0.2
+    let nx = duy * dvz - duz * dvy
+    let ny = duz * dvx - dux * dvz
+    let nz = dux * dvy - duy * dvx
+    let nl = (nx * nx + ny * ny + nz * nz).sqrt()
+    let d = fmax(nl, 1e-12)
+    (p, (nx / d, ny / d, nz / d))
+}
+
+fn lamp_dir_orbit(phi: f64) -> (f64, f64, f64) {
+    let x = std.f64.sin(phi) * 0.92
+    let y = 0.52 * std.f64.cos(phi) + 0.18
+    let z = 0.38 * std.f64.cos(phi - 0.85)
+    let l = (x * x + y * y + z * z).sqrt()
+    (x / l, y / l, z / l)
+}
+
+fn copysign1e9(x: f64) -> f64 {
+    if (x.to_bits() >> 63u64) != 0u64 { -1e9 } else { 1e9 }
+}
+
+struct RayHit { hit: bool, t: f64, u: f64, v: f64, front: bool }
+
+fn intersect_leaf_ray(rox: f64, roy: f64, roz: f64, rdx: f64, rdy: f64, rdz: f64, t_min: f64, steps: i32, bisect_iters: i32) -> RayHit {
+    let invx = if rdx.abs() > 1e-9 { 1.0 / rdx } else { copysign1e9(rdx) }
+    let invy = if rdy.abs() > 1e-9 { 1.0 / rdy } else { copysign1e9(rdy) }
+    let invz = if rdz.abs() > 1e-9 { 1.0 / rdz } else { copysign1e9(rdz) }
+    let t0x = (LEAF_BMIN_X - rox) * invx
+    let t1x = (LEAF_BMAX_X - rox) * invx
+    let t0y = (LEAF_BMIN_Y - roy) * invy
+    let t1y = (LEAF_BMAX_Y - roy) * invy
+    let t0z = (LEAF_BMIN_Z - roz) * invz
+    let t1z = (LEAF_BMAX_Z - roz) * invz
+    let t_near = fmax(fmax(fmin(t0x, t1x), fmin(t0y, t1y)), fmin(t0z, t1z))
+    let t_far = fmin(fmin(fmax(t0x, t1x), fmax(t0y, t1y)), fmax(t0z, t1z))
+    let t_start = fmax(t_near, t_min)
+    if !(t_far > t_start + 1e-5) { return RayHit { hit: false, t: 1e9, u: 0.0, v: 0.0, front: true } }
+    let dt = (t_far - t_start) / steps.to_f64()
+    let p0x = rox + rdx * t_start
+    let p0y = roy + rdy * t_start
+    let p0z = roz + rdz * t_start
+    let (y0, _, _, _) = leaf_surface_height_xz(p0x, p0z)
+    let g_prev = p0y - y0
+    let t_prev = t_start
+    let found = false
+    let t_lo = 0.0
+    let u_f = 0.0
+    let v_f = 0.0
+    for s in 1..(steps + 1) {
+        if found { break }
+        let t_cur = t_start + dt * s.to_f64()
+        let pcx = rox + rdx * t_cur
+        let pcy = roy + rdy * t_cur
+        let pcz = roz + rdz * t_cur
+        let (yc, _, _, _) = leaf_surface_height_xz(pcx, pcz)
+        let g_cur = pcy - yc
+        let crossed = g_prev * g_cur <= 0.0 || g_cur.abs() < 1e-6
+        if crossed {
+            let a_t = t_prev
+            let b_t = t_cur
+            let ga = g_prev
+            for _ in 0..bisect_iters {
+                let mid = 0.5 * (a_t + b_t)
+                let pmx = rox + rdx * mid
+                let pmy = roy + rdy * mid
+                let pmz = roz + rdz * mid
+                let (ym, _, _, _) = leaf_surface_height_xz(pmx, pmz)
+                let gm = pmy - ym
+                let left = ga * gm <= 0.0
+                if left { b_t = mid } else { a_t = mid; ga = gm }
+            }
+            let tm = 0.5 * (a_t + b_t)
+            let pmx = rox + rdx * tm
+            let pmz = roz + rdz * tm
+            let (_, um, vm, ins) = leaf_surface_height_xz(pmx, pmz)
+            if ins {
+                found = true
+                t_lo = tm
+                u_f = um
+                v_f = vm
+            }
+        }
+        t_prev = t_cur
+        g_prev = g_cur
+    }
+    if !found { return RayHit { hit: false, t: 1e9, u: 0.0, v: 0.0, front: true } }
+    let (_, nf) = leaf_point_and_normal(u_f, v_f)
+    let is_front = rdx * nf.0 + rdy * nf.1 + rdz * nf.2 < 0.0
+    RayHit { hit: true, t: t_lo, u: u_f, v: v_f, front: is_front }
+}
+
+fn visibility_to_dir(grid: LeafGrid, normals: Vec<f64>, ldx: f64, ldy: f64, ldz: f64, eps: f64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for p in 0..grid.p {
+        let o = p * 3
+        let rox = grid.pos[o] + normals[o] * eps
+        let roy = grid.pos[o + 1] + normals[o + 1] * eps
+        let roz = grid.pos[o + 2] + normals[o + 2] * eps
+        let hit = intersect_leaf_ray(rox, roy, roz, ldx, ldy, ldz, 0.008, 48, 6)
+        out.push(if hit.hit { 0.0 } else { 1.0 })
+    }
+    out
+}
+
+fn sh_basis(dirs: Vec<f64>, n: u64, max_order: i32) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for i in 0..n {
+        let x = dirs[i * 3]
+        let y = dirs[i * 3 + 1]
+        let z = dirs[i * 3 + 2]
+        let xx = x * x
+        let yy = y * y
+        let zz = z * z
+        out.push(0.28209479177387814)
+        out.push(0.4886025119029199 * y)
+        out.push(0.4886025119029199 * z)
+        out.push(0.4886025119029199 * x)
+        out.push(1.0925484305920792 * x * y)
+        out.push(1.0925484305920792 * y * z)
+        out.push(0.31539156525252005 * (3.0 * zz - 1.0))
+        out.push(1.0925484305920792 * x * z)
+        out.push(0.5462742152960396 * (xx - yy))
+        if max_order >= 3 {
+            out.push(0.5900435899266435 * y * (3.0 * xx - yy))
+            out.push(2.890611442640554 * x * y * z)
+            out.push(0.4570457994644658 * y * (5.0 * zz - 1.0))
+            out.push(0.3731763325901154 * z * (5.0 * zz - 3.0))
+            out.push(0.4570457994644658 * x * (5.0 * zz - 1.0))
+            out.push(1.445305721320277 * z * (xx - yy))
+            out.push(0.5900435899266435 * x * (xx - 3.0 * yy))
+        }
+        if max_order >= 4 {
+            out.push(2.5033429417967046 * x * y * (xx - yy))
+            out.push(1.7701307697799304 * y * z * (3.0 * xx - yy))
+            out.push(0.9461746957575601 * x * y * (7.0 * zz - 1.0))
+            out.push(0.6690465435572892 * y * z * (7.0 * zz - 3.0))
+            out.push(0.10578554691520431 * (35.0 * zz * zz - 30.0 * zz + 3.0))
+            out.push(0.6690465435572892 * x * z * (7.0 * zz - 3.0))
+            out.push(0.47308734787878004 * (xx - yy) * (7.0 * zz - 1.0))
+            out.push(1.7701307697799304 * x * z * (xx - 3.0 * yy))
+            out.push(0.6258357354491761 * (xx * (xx - 3.0 * yy) - yy * (3.0 * xx - yy)))
+        }
+    }
+    out
+}
+
+fn fibonacci_sphere(n: i32, offset: f64, rot_angle: f64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    let golden = PI * (3.0 - 5.0f64.sqrt())
+    for i in 0..n {
+        let fi = i.to_f64() + offset
+        let z = 1.0 - 2.0 * fi / n.to_f64()
+        let r = fmax(1.0 - z * z, 0.0).sqrt()
+        let phi = golden * fi + rot_angle
+        out.push(r * std.f64.cos(phi))
+        out.push(z)
+        out.push(r * std.f64.sin(phi))
+    }
+    out
+}
+
+fn cosine_hemisphere_samples(n: i32, seed_offset: f64) -> Vec<f64> {
+    let g = 1.32471795724474602596
+    let a1 = 1.0 / g
+    let a2 = 1.0 / (g * g)
+    let out: Vec<f64> = []
+    for i in 1..(n + 1) {
+        let idx = i.to_f64()
+        let u1 = (idx * a1 + seed_offset) - std.f64.floor((idx * a1 + seed_offset) / 1.0) * 1.0
+        let u2 = (idx * a2 + seed_offset * 1.6180339887) - std.f64.floor((idx * a2 + seed_offset * 1.6180339887) / 1.0) * 1.0
+        let r = u1.sqrt()
+        let phi = TAU * u2
+        out.push(r * std.f64.cos(phi))
+        out.push(r * std.f64.sin(phi))
+        out.push(fmax(1.0 - u1, 0.0).sqrt())
+    }
+    out
+}
+
+fn build_tangent_basis(nx: f64, ny: f64, nz: f64) -> ((f64, f64, f64), (f64, f64, f64)) {
+    let upx = if ny.abs() < 0.9 { 0.0 } else { 1.0 }
+    let upy = if ny.abs() < 0.9 { 1.0 } else { 0.0 }
+    let upz = 0.0
+    let tx = upy * nz - upz * ny
+    let ty = upz * nx - upx * nz
+    let tz = upx * ny - upy * nx
+    let tl = fmax((tx * tx + ty * ty + tz * tz).sqrt(), 1e-12)
+    let t = (tx / tl, ty / tl, tz / tl)
+    let bx = ny * t.2 - nz * t.1
+    let by = nz * t.0 - nx * t.2
+    let bz = nx * t.1 - ny * t.0
+    (t, (bx, by, bz))
+}
+
+pub struct LeafGrid {
+    pub nu: i32
+    pub nv: i32
+    pub p: u64
+    pub u: Vec<f64>
+    pub v: Vec<f64>
+    pub pos: Vec<f64>
+    pub n_front: Vec<f64>
+    pub n_back: Vec<f64>
+    pub rho_front: Vec<f64>
+    pub rho_back: Vec<f64>
+    pub tau: Vec<f64>
+    pub vein: Vec<f64>
+    pub crease: Vec<bool>
+}
+
+pub fn grid_create(nu: i32, nv: i32) -> LeafGrid {
+    let p = (nu * nv).to_u64()
+    let u: Vec<f64> = []
+    let v: Vec<f64> = []
+    let pos: Vec<f64> = []
+    let n_front: Vec<f64> = []
+    let n_back: Vec<f64> = []
+    let rho_front: Vec<f64> = []
+    let rho_back: Vec<f64> = []
+    let tau: Vec<f64> = []
+    let vein: Vec<f64> = []
+    let crease: Vec<bool> = []
+    for i in 0..nu {
+        let us = (i.to_f64() + 0.5) / nu.to_f64()
+        for j in 0..nv {
+            let vs = -1.0 + 2.0 * (j.to_f64() + 0.5) / nv.to_f64()
+            u.push(us)
+            v.push(vs)
+            let (pp, nn) = leaf_point_and_normal(us, vs)
+            pos.push(pp.0); pos.push(pp.1); pos.push(pp.2)
+            n_front.push(nn.0); n_front.push(nn.1); n_front.push(nn.2)
+            n_back.push(-nn.0); n_back.push(-nn.1); n_back.push(-nn.2)
+            let opt = leaf_venation_and_optics(us, vs)
+            for c in 0..3 { rho_front.push(opt.rho_front[c]); rho_back.push(opt.rho_back[c]); tau.push(opt.tau[c]) }
+            vein.push(opt.vein)
+            crease.push(vs.abs() < 0.45 && us > 0.15 && us < 0.85)
+        }
+    }
+    LeafGrid { nu, nv, p, u, v, pos, n_front, n_back, rho_front, rho_back, tau, vein, crease }
+}
+
+pub struct Gather {
+    pub k: i32
+    pub hit_idx: Vec<i32>
+    pub hit_side: Vec<u8>
+    pub bake_sec: f64
+}
+
+pub fn gather_build(grid: LeafGrid, n_samples: i32, seed_offset: f64) -> Gather needs { std.sys.Clock } {
+    let t0 = std.sys.Clock.now()
+    let p = grid.p
+    let k = n_samples.to_u64()
+    let local_dirs = cosine_hemisphere_samples(n_samples, seed_offset)
+    let ca: Vec<f64> = []
+    let sa: Vec<f64> = []
+    for pi in 0..p {
+        let cell_hash = ((pi.to_i64() * 1664525 + 1013904223) % 65536).to_f64() / 65536.0
+        let ang = TAU * cell_hash + seed_offset * 3.7
+        ca.push(std.f64.cos(ang))
+        sa.push(std.f64.sin(ang))
+    }
+    let hit_idx: Vec<i32> = []
+    let hit_side: Vec<u8> = []
+    for _ in 0..(2 * p * k) { hit_idx.push(-1); hit_side.push(0) }
+    for side in 0..2 {
+        let nrm = if side == 0 { grid.n_front.clone() } else { grid.n_back.clone() }
+        for pi in 0..p {
+            let o = pi * 3
+            let nx = nrm[o]
+            let ny = nrm[o + 1]
+            let nz = nrm[o + 2]
+            let (tv, bv) = build_tangent_basis(nx, ny, nz)
+            let c = ca[pi]
+            let s = sa[pi]
+            let trx = tv.0 * c + bv.0 * s
+            let try_ = tv.1 * c + bv.1 * s
+            let trz = tv.2 * c + bv.2 * s
+            let brx = -tv.0 * s + bv.0 * c
+            let bry = -tv.1 * s + bv.1 * c
+            let brz = -tv.2 * s + bv.2 * c
+            let rox = grid.pos[o] + nx * 0.010
+            let roy = grid.pos[o + 1] + ny * 0.010
+            let roz = grid.pos[o + 2] + nz * 0.010
+            for ki in 0..k {
+                let ldx = local_dirs[ki * 3]
+                let ldy = local_dirs[ki * 3 + 1]
+                let ldz = local_dirs[ki * 3 + 2]
+                let rdx = trx * ldx + brx * ldy + nx * ldz
+                let rdy = try_ * ldx + bry * ldy + ny * ldz
+                let rdz = trz * ldx + brz * ldy + nz * ldz
+                let hit = intersect_leaf_ray(rox, roy, roz, rdx, rdy, rdz, 0.012, 44, 6)
+                let idx = (side * p + pi) * k + ki
+                if hit.hit {
+                    let iu = clamp((hit.u * grid.nu.to_f64()).floor(), 0.0, (grid.nu - 1).to_f64()).to_i64()
+                    let iv = clamp(((hit.v * 0.5 + 0.5) * grid.nv.to_f64()).floor(), 0.0, (grid.nv - 1).to_f64()).to_i64()
+                    hit_idx[idx] = (iu * grid.nv.to_i64() + iv).to_i32()
+                    hit_side[idx] = if hit.front { 0u8 } else { 1u8 }
+                } else {
+                    hit_idx[idx] = -1
+                    hit_side[idx] = if hit.front { 0u8 } else { 1u8 }
+                }
+            }
+        }
+    }
+    let elapsed = (std.sys.Clock.now() - t0).to_f64() / 1000000000.0
+    Gather { k: n_samples, hit_idx, hit_side, bake_sec: elapsed }
+}
+
+pub struct Transport {
+    pub m: u64
+    pub p: u64
+    pub direct: Vec<f64>
+    pub indirect: Vec<f64>
+    pub total: Vec<f64>
+}
+
+pub fn transport_integrate(grid: LeafGrid, gather: Gather, light_dirs: Vec<f64>, m: u64, bounces: i32) -> Transport {
+    let p = grid.p
+    let k = gather.k.to_u64()
+    let inv_k = 1.0 / k.to_f64()
+    let n = m * 2 * p * 3
+    let direct: Vec<f64> = []
+    let indirect: Vec<f64> = []
+    for _ in 0..n { direct.push(0.0); indirect.push(0.0) }
+    for li in 0..m {
+        let ldx = light_dirs[li * 3]
+        let ldy = light_dirs[li * 3 + 1]
+        let ldz = light_dirs[li * 3 + 2]
+        let ndl_f: Vec<f64> = []
+        let ndl_b: Vec<f64> = []
+        for pi in 0..p {
+            let o = pi * 3
+            ndl_f.push(fmax(grid.n_front[o] * ldx + grid.n_front[o + 1] * ldy + grid.n_front[o + 2] * ldz, 0.0))
+            ndl_b.push(fmax(grid.n_back[o] * ldx + grid.n_back[o + 1] * ldy + grid.n_back[o + 2] * ldz, 0.0))
+        }
+        let vis_f = visibility_to_dir(grid, grid.n_front, ldx, ldy, ldz, 0.012)
+        let vis_b = visibility_to_dir(grid, grid.n_back, ldx, ldy, ldz, 0.012)
+        let b_dir_f: Vec<f64> = []
+        let b_dir_b: Vec<f64> = []
+        let b_trans_f: Vec<f64> = []
+        let b_trans_b: Vec<f64> = []
+        for pi in 0..p {
+            let ef0 = if ndl_f[pi] > 1e-5 { ndl_f[pi] * vis_f[pi] } else { 0.0 }
+            let eb0 = if ndl_b[pi] > 1e-5 { ndl_b[pi] * vis_b[pi] } else { 0.0 }
+            for c in 0..3 {
+                let o = pi * 3 + c
+                b_dir_f.push(grid.rho_front[o] * ef0)
+                b_dir_b.push(grid.rho_back[o] * eb0)
+                b_trans_f.push(grid.tau[o] * eb0)
+                b_trans_b.push(grid.tau[o] * ef0)
+            }
+        }
+        let base = li * 2 * p * 3
+        for i in 0..(p * 3) {
+            direct[base + i] = b_dir_f[i]
+            direct[base + p * 3 + i] = b_dir_b[i]
+        }
+        let b_curr: Vec<f64> = []
+        for i in 0..(p * 3) {
+            b_curr.push(b_dir_f[i] + b_trans_f[i])
+        }
+        for i in 0..(p * 3) {
+            b_curr.push(b_dir_b[i] + b_trans_b[i])
+        }
+        let ind_acc_f = b_trans_f.clone()
+        let ind_acc_b = b_trans_b.clone()
+        for _b in 0..bounces {
+            let e_in: Vec<f64> = []
+            for _ in 0..(2 * p * 3) { e_in.push(0.0) }
+            for side in 0..2u64 {
+                for pi in 0..p {
+                    let eo = (side * p + pi) * 3
+                    let ho = (side * p + pi) * k
+                    for ki in 0..k {
+                        let idx = gather.hit_idx[ho + ki]
+                        if idx >= 0 {
+                            let target = gather.hit_side[ho + ki].to_u64() * p + idx.to_u64()
+                            let to = target * 3
+                            e_in[eo] += b_curr[to]
+                            e_in[eo + 1] += b_curr[to + 1]
+                            e_in[eo + 2] += b_curr[to + 2]
+                        }
+                    }
+                    e_in[eo] *= inv_k
+                    e_in[eo + 1] *= inv_k
+                    e_in[eo + 2] *= inv_k
+                }
+            }
+            let b_next_f: Vec<f64> = []
+            let b_next_b: Vec<f64> = []
+            for pi in 0..p {
+                for c in 0..3 {
+                    let o = pi * 3 + c
+                    let efo = o
+                    let ebo = p * 3 + o
+                    b_next_f.push(grid.rho_front[o] * e_in[efo] + grid.tau[o] * e_in[ebo])
+                    b_next_b.push(grid.rho_back[o] * e_in[ebo] + grid.tau[o] * e_in[efo])
+                }
+            }
+            for i in 0..(p * 3) {
+                ind_acc_f[i] += b_next_f[i]
+                ind_acc_b[i] += b_next_b[i]
+            }
+            b_curr.clear()
+            for i in 0..(p * 3) { b_curr.push(b_next_f[i]) }
+            for i in 0..(p * 3) { b_curr.push(b_next_b[i]) }
+        }
+        for i in 0..(p * 3) {
+            indirect[base + i] = ind_acc_f[i]
+            indirect[base + p * 3 + i] = ind_acc_b[i]
+        }
+    }
+    let total: Vec<f64> = []
+    for i in 0..n { total.push(direct[i] + indirect[i]) }
+    Transport { m, p, direct, indirect, total }
+}

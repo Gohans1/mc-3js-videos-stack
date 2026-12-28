@@ -1,0 +1,91 @@
+/// The words shown over the preview, two to four at a time.
+namespace rewrite
+
+@derive(std.Json)
+pub struct Stroke { color: str, width: u64 }
+
+/// One text of a film's `text.json`.
+@derive(std.Json)
+pub struct Caption {
+    kind: str
+    from: f64
+    to: f64
+    text: str
+    x: f64
+    y: f64
+    size: u64
+    bold: bool
+    font: str
+    color: str
+    stroke: Stroke
+}
+
+priv fn caption(from: f64, to: f64, text: str) -> Caption {
+    Caption {
+        kind: "text", from: py.round(from, 3), to: py.round(std.num.max(from + 0.12, to), 3), text: text.clone(), x: 0.5, y: 0.781, size: 72
+        bold: true, font: "dm-sans", color: "#FFFFFF", stroke: Stroke { color: "#1c1c1c", width: 5 }
+    }
+}
+
+const MOST_WORDS: u64 = 4
+
+/// Cuts a line after four words, or after a mark that ends a clause.
+pub fn pieces(text: str) -> Vec<str> {
+    let words = text.split_whitespace()
+    if words.len() <= MOST_WORDS { return if words.is_empty() { [] } else { [text.trim().clone()] } }
+    let out: Vec<Vec<str>> = []
+    let now: Vec<str> = []
+    for w in words {
+        now.push(w.clone())
+        let ends = [",", ".", "?", ";", ":"].any { m => w.ends_with(m) }
+        if now.len() >= MOST_WORDS || (ends && now.len() >= 2) { out.push(now); now = [] }
+    }
+    if now.len() == 1 && !out.is_empty() && out[out.len() - 1].len() < MOST_WORDS { out[out.len() - 1].push(now[0].clone()) }
+    else if !now.is_empty() { out.push(now) }
+    [std.text.join(p, " ") for p in out]
+}
+
+/// `H:MM:SS.cc`.
+priv fn clock(seconds: f64) -> str {
+    let t = std.num.max(0.0, seconds)
+    let whole = t.floor().to_u64()
+    let rest = py.fixed(t - (whole / 60 * 60).to_f64(), 2)
+    "${whole / 3600}:${two(whole % 3600 / 60)}:${if rest.len() < 5 { "0" } else { "" }}$rest"
+}
+
+priv fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// The captions as an ASS file for a picture of `width` by `height`.
+pub fn ass(captions: Vec<Caption>, width: f64, height: f64) -> str {
+    let share: fn(f64, i64) -> i64 = { x, least => std.num.max(least, py.whole(x)) }
+    let (size, outline, side) = (share(width * 0.062, 36), share(width * 0.0055, 3), share(width * 0.06, 0))
+    let out = """
+        [Script Info]
+        ScriptType: v4.00+
+        PlayResX: ${py.whole(width)}
+        PlayResY: ${py.whole(height)}
+
+        [V4+ Styles]
+        Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+        Style: Cap,Arial,$size,&H00FFFFFF,&H000000FF,&H001C1C1C,&H80000000,-1,0,0,0,100,100,0,0,1,$outline,2,2,$side,$side,${py.whole(height * 0.215)},1
+
+        [Events]
+        Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+
+        """
+    for c in captions {
+        let text = c.text.replace("{", "").replace("}", "").replace("\n", "\\N")
+        out.push("Dialogue: 0,${clock(c.from)},${clock(c.to)},Cap,,0,0,0,,$text\n")
+    }
+    out
+}
+
+test "a line is cut where it is read" {
+    assert pieces("She fell. ") == ["She fell."]
+    assert pieces("One man slid off course, and his boot knocked her out") == ["One man slid off", "course, and his boot", "knocked her out"]
+    assert pieces("When he ran, she fell right down here now.") == ["When he ran,", "she fell right down", "here now."]
+}
+
+test "a caption's time is written in hundredths" {
+    assert clock(3725.5) == "1:02:05.50" && clock(-1.0) == "0:00:00.00" && clock(59.75) == "0:00:59.75"
+}

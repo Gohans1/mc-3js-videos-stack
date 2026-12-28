@@ -1,5 +1,6 @@
 # [compiler] `test "x" needs { std.sys.Fs } {` says "expected braced item body" and does not mention `provide`
 
+- **Posted:** https://github.com/anomalyco/blood/issues/7657, 26 December 2026 21:28
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026

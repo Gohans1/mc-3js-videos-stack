@@ -1,0 +1,9 @@
+/// Folders of the vault packed into one zip of any size, brought to a new machine and put back.
+Package {
+    name: "archives"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "unpack", source: .Path { path: "../unpack" } },
+    ]
+}

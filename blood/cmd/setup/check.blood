@@ -1,0 +1,174 @@
+/// `setup:check`: whether this machine can build, preview and render films, and what to do where it cannot.
+namespace setup
+
+const CHECK_HELP: str = """
+    Checks whether this machine is ready to build, preview, and render films.
+    Reports blocking core tools, real-film assets, 3rd-party API keys/Chrome logins (boolean only, never prints secrets), and optional tools.
+
+    Usage (from the repo root):
+      bun run setup:check          readable report
+      bun run setup:check --json   structured JSON for AI onboarding
+
+    Options:
+      --json   Print structured JSON report to stdout
+    """
+
+/// One thing that was checked.
+pub struct Item {
+    id: str
+    label: str
+    /// `ok`, `warn` or `fail`; what fails blocks.
+    status: str
+    detail: str
+    path: Option<std.json.Value> = .None
+    version: Option<std.json.Value> = .None
+    /// The command that mends it.
+    fix: Option<str> = .None
+    /// What only the user can do.
+    action: Option<str> = .None
+    /// Of the optional tools, whose members stand in another order.
+    is_extra: bool = false
+}
+
+pub fn Item.is_ok(i: Item) -> bool { i.status == "ok" }
+pub fn Item.blocks(i: Item) -> bool { i.status == "fail" }
+
+pub fn Item.json(i: Item) -> std.json.Value {
+    let out: Vec<(str, std.json.Value)> = [("id", .Str(i.id.clone())), ("label", .Str(i.label.clone())), ("status", .Str(i.status.clone())), ("blocking", .Bool(i.blocks()))]
+    if i.is_extra { out.push(("detail", .Str(i.detail.clone()))) }
+    if i.path is .Some(v) { out.push(("path", v.clone())) }
+    if i.version is .Some(v) { out.push(("version", v.clone())) }
+    if !i.is_extra { out.push(("detail", .Str(i.detail.clone()))) }
+    if i.fix is .Some(text) { out.push(("autoFix", .Str(text.clone()))) }
+    if i.action is .Some(text) { out.push(("humanAction", .Str(text.clone()))) }
+    object(out)
+}
+
+/// `text` when something is not right.
+priv fn unless(is_ok: bool, text: str) -> Option<str> { if is_ok { .None } else { .Some(text.clone()) } }
+
+pub struct Report { core: Vec<Item>, film: Vec<Item>, keys: Vec<Key>, extra: Vec<Item> }
+
+priv fn Report.all(r: Report) -> Vec<Item> { let out = r.core.clone(); out.append_cloned(r.film); out.append_cloned(r.extra); out }
+priv fn Report.blocking(r: Report) -> Vec<Item> { [i.clone() for i in r.all() if i.blocks()] }
+priv fn Report.warnings(r: Report) -> Vec<Item> { [i.clone() for i in r.all() if i.status == "warn"] }
+priv fn Report.have_keys(r: Report) -> u64 { r.keys.count { k => k.source.is_some() } }
+
+priv fn Report.fixes(r: Report) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in r.all() { if i.fix is .Some(text) { if !out.contains(text) { out.push(text.clone()) } } }
+    out
+}
+
+/// What only the user can do, as `(id, title, unlocks, action)`.
+priv fn Report.actions(r: Report) -> Vec<(str, str, str, str)> {
+    let out: Vec<(str, str, str, str)> = []
+    for i in r.core { if i.action is .Some(text) { out.push((i.id.clone(), i.label.clone(), i.detail.clone(), text.clone())) } }
+    for i in r.film { if i.action is .Some(text) { out.push((i.id.clone(), i.label.clone(), i.detail.clone(), text.clone())) } }
+    for k in r.keys { if k.source.is_none() { out.push((k.id.clone(), k.label.clone(), k.unlocks.clone(), k.how.clone())) } }
+    out
+}
+
+pub fn Report.json(r: Report) -> std.json.Value {
+    let (blocking, fixes, actions) = (r.blocking().len(), r.fixes(), r.actions())
+    object([
+        ("ok", .Bool(blocking == 0))
+        ("summary", object([
+            ("blocking", whole(blocking)), ("warnings", whole(r.warnings().len())), ("autoFixable", whole(fixes.len()))
+            ("humanActions", whole(actions.len())), ("configuredKeys", whole(r.have_keys())), ("totalKeys", whole(r.keys.len()))
+        ]))
+        ("sections", object([
+            ("core", list([i.json() for i in r.core])), ("realFilm", list([i.json() for i in r.film]))
+            ("accountsAndKeys", list([k.json() for k in r.keys])), ("optionalTools", list([i.json() for i in r.extra]))
+        ]))
+        ("autoFixCommands", texts(fixes))
+        ("humanActions", list([object([("id", .Str(a.0.clone())), ("title", .Str(a.1.clone())), ("unlocks", .Str(a.2.clone())), ("action", .Str(a.3.clone()))]) for a in actions]))
+    ])
+}
+
+priv fn section(name: str, items: Vec<Item>) -> str {
+    let count = ["$s=${items.count({ i => i.status == s })}" for s in ["ok", "warn", "fail"]]
+    "  ${js.text.pad_end(name, 16)} ${std.text.join(count, " ")}"
+}
+
+pub fn Report.text(r: Report) -> str {
+    let (blocking, warnings, fixes, actions) = (r.blocking(), r.warnings(), r.fixes(), r.actions())
+    let keys = "${r.have_keys()}/${r.keys.len()}"
+    let out: Vec<str> = [
+        "setup:check ${if blocking.is_empty() { "READY" } else { "BLOCKED (${blocking.len()} blocking)" }}"
+        "summary: blocking=${blocking.len()} warnings=${warnings.len()} autoFix=${fixes.len()} keys/logins=$keys"
+    ]
+    if !blocking.is_empty() { out.push("\nBLOCKING:") }
+    for i in blocking {
+        out.push("  [FAIL] ${i.label}: ${i.detail}")
+        if i.fix is .Some(text) { out.push("         fix: $text") }
+        if i.action is .Some(text) { out.push("         action: $text") }
+    }
+    if !warnings.is_empty() { out.push("\nWARNINGS:") }
+    for i in warnings { out.push("  [WARN] ${i.label}: ${i.detail}") }
+    if !fixes.is_empty() { out.push("\nAUTO-FIXABLE BY AI:") }
+    for text in fixes { out.push("  - $text") }
+    if !actions.is_empty() { out.push("\nHUMAN ACTIONS NEEDED (login / API key / manual download):") }
+    for n in 0..actions.len() {
+        out.push("  ${n + 1}. ${actions[n].1}")
+        out.push("     unlocks: ${actions[n].2}")
+        out.push("     how:     ${actions[n].3}")
+    }
+    out.push("\nSECTIONS:")
+    out.push(section("core", r.core))
+    out.push(section("realFilm", r.film))
+    out.push("  ${js.text.pad_end("accountsAndKeys", 16)} configured=$keys")
+    out.push(section("optionalTools", r.extra))
+    std.text.join(out, "\n")
+}
+
+priv fn check(v: vault.Vault, argv: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
+    let given = args.read(args.Rules { help: CHECK_HELP, options: ["--json"], words: .Some(0) }, argv)?
+    let chrome_exe = login_chrome(v)
+    let r = Report { core: core_items(v, chrome_exe), film: film_items(v, chrome_exe), keys: keys_of(v), extra: extra_items(v) }
+    say(if given.has("--json") { js.stringify(r.json(), 2) ?? "null" } else { r.text() })
+    if r.blocking().is_empty() { 0 } else { 1 }
+}
+
+test "a report says what blocks, what mends it and what waits for the user" {
+    let r = Report {
+        core: [
+            Item { id: "bun", label: "Bun runtime", status: "ok", detail: "bun 1.4", path: .Some(.Str("b")), version: .Some(.Null) }
+            Item { id: "git", label: "Git", status: "fail", detail: "missing git on PATH", action: .Some("Install Git") }
+        ]
+        film: [Item { id: "mpfb", label: "MPFB", status: "warn", detail: "none", fix: .Some("bun run setup:real") }]
+        keys: [Key { id: "K", label: "A key", unlocks: "things", how: "get one" }]
+        extra: [Item { id: "x", label: "X", status: "warn", detail: "no", path: .Some(.Null), fix: .Some("bun run setup:real"), is_extra: true }]
+    }
+    assert r.text() == """
+        setup:check BLOCKED (1 blocking)
+        summary: blocking=1 warnings=2 autoFix=1 keys/logins=0/1
+
+        BLOCKING:
+          [FAIL] Git: missing git on PATH
+                 action: Install Git
+
+        WARNINGS:
+          [WARN] MPFB: none
+          [WARN] X: no
+
+        AUTO-FIXABLE BY AI:
+          - bun run setup:real
+
+        HUMAN ACTIONS NEEDED (login / API key / manual download):
+          1. Git
+             unlocks: missing git on PATH
+             how:     Install Git
+          2. A key
+             unlocks: things
+             how:     get one
+
+        SECTIONS:
+          core             ok=1 warn=0 fail=1
+          realFilm         ok=0 warn=1 fail=0
+          accountsAndKeys  configured=0/1
+          optionalTools    ok=0 warn=1 fail=0
+        """.trim_end()
+    assert std.json.encode(r.extra[0].json()) == "{\"id\":\"x\",\"label\":\"X\",\"status\":\"warn\",\"blocking\":false,\"detail\":\"no\",\"path\":null,\"autoFix\":\"bun run setup:real\"}"
+    assert std.json.encode(r.core[0].json()) == "{\"id\":\"bun\",\"label\":\"Bun runtime\",\"status\":\"ok\",\"blocking\":false,\"path\":\"b\",\"version\":null,\"detail\":\"bun 1.4\"}"
+}

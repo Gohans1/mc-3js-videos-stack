@@ -1,0 +1,83 @@
+/// Renders that the shell would walk away from.
+namespace guard
+
+const COMMAND: str = r"(?:^|[;&|\n({]|\b(?:do|then|else)\s)[ \t]*"
+const PREFIX: str = r"(?:(?:\w+=\S*|export|time|nohup|setsid|env|exec|timeout(?:\s+-\S+)*\s+\S+)\s+)*"
+const FLAGS: str = r"(?:-\S+\s+(?:[^-\s]\S*\s+)?)*"
+
+const LEFT_ALONE: str = "Nothing in this command ran. A render stops itself once the shell that started it is gone, so `&`, nohup or setsid would lose it: run it without them (and without a redirect) with the tool's own background option, run_in_background: true, which keeps the output. For a render that must outlive the shell, start it with LIVE_RENDER_OUTLIVE=1."
+
+priv fn render_command() -> str {
+    let named = r"(?<![^\s/\\;&|({])mc(?:\.exe|\.cmd)?\s+render(?![\w:.-])"
+    let by_name = "bun(?:\\.exe)?\\s+${FLAGS}(?:run\\s+${FLAGS})?render(?![\\w:.-])"
+    let by_file = "(?:bun|node)(?:\\.exe)?\\s+${FLAGS}(?:run\\s+${FLAGS})?\\S*live-studio[/\\\\]render\\.mjs"
+    "\\S*(?:${named}|${by_name}|${by_file})(?!\\s+(?:status|clean|cancel|help|--help|-h)(?![\\w-]))"
+}
+
+/// The command without its texts: here-documents, quoted words and comments.
+priv fn code(command: str) -> str {
+    let joined = re.of(r"\\\r?\n").rewrite(command, { _ => " " })
+    let bare = ""
+    let from: u64 = 0
+    // <<WORD rest-of-line .. WORD
+    let doc = re.of(r"<<-?\s*(['\x22]?)(\w+)\1([^\r\n]*)\r?\n(?:[\s\S]*?\r?\n)?[ \t]*\2[ \t]*(?=\r?\n|\z)")
+    while doc.groups(joined, from) is .Some(found) {
+        let .Some(all) = found[0] else { break }
+        bare.push(joined[from..all.lo])
+        bare.push("<<")
+        for i in [2u64, 3] { if found[i] is .Some(part) { bare.push(joined[part.lo..part.hi]) } }
+        from = all.hi
+    }
+    bare.push(joined[from..])
+    let words = re.of(r"\\.|'[^']*'|\x22(?:\\.|[^\x22\\])*\x22").rewrite(bare, { _ => "_" })
+    re.of(r"(?:^|\s)#[^\n]*").rewrite(words, { x => if x.starts_with("#") { "" } else { x[..1].clone() } })
+}
+
+/// Why a render that is sent to the background is refused.
+pub fn detached(command: str, tool: str) -> Option<str> {
+    if is_powershell(tool) || re.of(r"\bLIVE_RENDER_OUTLIVE=[\x22']?1").has(command) { return .None }
+    let text = code(command)
+    let render = render_command()
+    if re.of("${COMMAND}(?:\\w+=\\S*\\s+)*(?:nohup|setsid)\\s+${PREFIX}$render").has(text) { return .Some(LEFT_ALONE) }
+    let renders = re.of("${COMMAND}${PREFIX}$render")
+    let waits = re.of("${COMMAND}wait(?![\\w-])")
+    let groups: Vec<u64> = []
+    let start: u64 = 0
+    let boundary = re.of(r"(?:do|then|done|fi)(?![\w-])|[(){}]|;|\n|(?<![&<>|])&(?![&>])")
+    let at: u64 = 0
+    while boundary.find(text, at) is .Some(hit) {
+        let token = text[hit.lo..hit.hi].clone()
+        if std.text.is_ascii_alnum(token.byte(0)) && !starts_here(text, hit.lo, ";&|\n({", []) { at = hit.lo + 1; continue }
+        at = hit.hi
+        match token {
+            "&" => {
+                if renders.has(text[start..hit.lo]) && !waits.has(text[hit.hi..]) { return .Some(LEFT_ALONE) }
+                start = hit.hi
+            },
+            ";" | "\n" => start = hit.hi,
+            "(" | "{" | "do" | "then" => { groups.push(start); start = hit.hi },
+            _ => start = groups.pop() ?? start,
+        }
+    }
+    .None
+}
+
+priv fn refused(command: str) -> bool { detached(command, "Bash") is .Some(_) }
+
+test "a render sent away with & or nohup is refused" {
+    for command in [
+        "bun run render &", "bun run render stills --at 1 > out.log 2>&1 & echo started", "nohup bun run render", "bun render stills &"
+        "cd films/demo && bun --cwd . run render --final &", "(bun run render) &", "mc render stills --at 1 &", "nohup ../../dist/bin/mc.exe render"
+        "for s in 1 2; do bun run render stills --at $$s; done &", "timeout 600 bun ../../packages/live-studio/render.mjs clip &\nsleep 1"
+    ] { assert refused(command) }
+}
+
+test "waiting shells, texts, other commands and PowerShell are left alone" {
+    for command in [
+        "mc render status &", "xmc render &", "bun run render && echo ok", "bun run render stills --at 1 2>&1", "sleep 5 & bun run render"
+        "bun run render & echo started; wait", "git commit -m \"bun run render &\"", "bun run studio:lite & # then: bun run render &"
+        "cat <<'EOF'\nnohup bun run render &\nEOF", "bun run render status & bun run render --help & bun render status &"
+        "LIVE_RENDER_OUTLIVE=1 nohup bun run render &"
+    ] { assert !refused(command) }
+    assert detached("bun run render &", "PowerShell") is .None
+}

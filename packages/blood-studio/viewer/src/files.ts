@@ -8,11 +8,13 @@ export function fileUrl(apiBase: string, uid: string, part: FilePart, rel?: stri
   return `${apiBase}/api/file?${query}`;
 }
 
-const STATUS_REASON: Record<number, string> = {
-  403: "the server refused this file",
-  404: "the server has no file for this item",
-  416: "the file is shorter than the server said",
-};
+export const NOT_RUNNING = "Blood Studio is not running.\nStart it again, then open the item again.";
+
+export function refusal(status: number): string {
+  if (status === 404) return "The file of this item is not on this computer.";
+  if (status === 403) return "This file is outside the folders Blood Studio may read.";
+  return `This file could not be read (answer ${status}).`;
+}
 
 export async function fetchBytes(
   url: string,
@@ -24,10 +26,9 @@ export async function fetchBytes(
     response = await fetch(url, { signal });
   } catch (error) {
     signal.throwIfAborted();
-    throw new ViewerError(`cannot reach the server (${(error as Error).message})`);
+    throw new ViewerError(NOT_RUNNING, { cause: error });
   }
-  if (!response.ok)
-    throw new ViewerError(STATUS_REASON[response.status] ?? `the server answered ${response.status} for this file`);
+  if (!response.ok) throw new ViewerError(refusal(response.status), { cause: url });
   const length = Number(response.headers.get("content-length"));
   const encoded = response.headers.get("content-encoding");
   if (!response.body || !length || encoded) {
@@ -45,6 +46,6 @@ export async function fetchBytes(
     loaded += value.byteLength;
     progress(loaded, length);
   }
-  if (loaded !== length) throw new ViewerError("the download stopped before the end of the file");
+  if (loaded !== length) throw new ViewerError("The file stopped arriving half-way.\nOpen the item again.");
   return bytes.buffer;
 }
