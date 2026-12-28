@@ -8,7 +8,12 @@ Split off from the Blood port on 2026-12-26, see `CHARTER.md` beside this file. 
 
 **2026-12-28, why 265 golden scenes failed:** not the pictures but the tool. 77 parts that do not move were asked to move (an empty list of times counted as times); 168 waited for free files that nobody had fetched, and for textures the fetcher took the sample ball instead of the maps; 6 film looks had no LUT files in the vault; 18 said only `[object Event]` because a picture did not load; four had a bad eye or moment. All fixed on `t3/build-golden-visual-comparison-tool`, the 434 MB of CC0 files are fetched. Every saved picture was looked at: they show what they should, except the apartment and the corridor, whose eye stood behind a wall. Those pictures had passed, so a saved picture alone proves nothing; look at the sheets after each capture.
 
-**Next steps:** 1 golden: find why 265 scenes fail before another capture; 2 gpu-core: run its 28 steps, then the self-check; 3 `light-truth` (charter) before any other picture category; 4 shader-skill: run, then the self-check; 5 the rest below.
+**2026-12-28 07:55, where things stand:**
+
+- golden: 241 of the 265 failed scenes now have a picture, all looked at. 42 scenes of the three film worlds miss files that this computer does not have (paid or made models, Mixamo): they cannot be drawn here. The storm and house scenes got a better light and eye (a1e48433). To do after 18:00: `E:/mc-webgpu/scratch/solo/gold2.sh` draws everything again (the page changed), then look at the sheets and commit `manifest.json`.
+- gpu-core: `webgpu-port` (with all of Blood) is merged into it (3dc522eb). The three failures of the last run are explained: SMAA smoothed pixels without an edge, because a linear sampler lets in a trace of the neighbour, and turned at ties; it now reads texels and equals the CPU at every pixel. The warm-up test drew its quad with `QuadMesh.render`, which has another vertex shader than `drawScene`. The memory test counted a target that is now shared. To do after 18:00: the 28 steps again. Until then the diff is read; the base files, hooks and post chain are read, nothing found.
+
+**Next steps:** 1 golden full capture; 2 gpu-core 28 steps, then merge; 3 `light-truth` (charter) before any other picture category; 4 shader-skill: run, then the self-check; 5 the rest below.
 
 **Still missing (owner's list, 2026-12-27):**
 
