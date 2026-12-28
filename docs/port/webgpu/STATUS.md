@@ -15,6 +15,8 @@ Split off from the Blood port on 2026-12-26, see `CHARTER.md` beside this file. 
 - shader-skill: `webgpu-port` is being merged into it. Blood had meanwhile ported the old GLSL tools (`blood/cmd/shader`); one program is left, `bun run shader`, which works on the WGSL library and keeps `studies`, `salt-marsh` and `bake-leaf`. The Live Studio list of commands (`cli-catalog.ts`, `help.mjs`) describes the new ones; nothing else of it changes.
 - light-truth: its harness is read against the renderer as it is now and fits. One scene was wrong and is fixed: the window of `room-window` stood in front of a second wall, with gaps beside it.
 
+**2026-12-28 08:50, room on E: (order from the boss thread):** the Blood build cache in `E:/mc-webgpu/toolchain/cache` had grown to 31 GB. The caches of 128 workspaces that no longer exist or were tests are removed: 22.5 GB freed, 8.8 GB left, 28 GB free on E:. From now on `E:/mc-webgpu/scratch/solo/trim-cache.py` runs before every queued job and keeps it at 15 GB or less.
+
 **Next steps:** 1 golden full capture; 2 gpu-core 28 steps, then merge; 3 `light-truth` (charter) before any other picture category; 4 shader-skill: run, then the self-check; 5 the rest below.
 
 **Still missing (owner's list, 2026-12-27):**
