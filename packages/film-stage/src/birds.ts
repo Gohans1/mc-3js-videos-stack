@@ -1,10 +1,12 @@
-import * as THREE from "three";
+import { float, max, min, mix, positionGeometry, smoothstep, varying, vec3, vec4 } from "three/tsl";
+import * as THREE from "three/webgpu";
 
 import { loadModel, standModel } from "./assets";
 import { createCanvas } from "./canvas";
 import { addMaterialHook, removeMaterialHook } from "./material-hooks";
 import { markUnderwater } from "./nature";
 import { mulberry32 } from "./random";
+import { texturesOf } from "./wgsl-material";
 
 export const BIRD_ASSETS = {
   crow: {
@@ -90,14 +92,7 @@ function disposeUnsharedResources(
         if (!isSharedResource(mat) && !opts?.skipMaterials?.has(mat)) {
           materials.add(mat);
         }
-        for (const val of Object.values(mat)) {
-          if (val instanceof THREE.Texture) visitTexture(val);
-        }
-        if (mat instanceof THREE.ShaderMaterial) {
-          for (const uniform of Object.values(mat.uniforms)) {
-            if (uniform?.value instanceof THREE.Texture) visitTexture(uniform.value);
-          }
-        }
+        for (const tex of texturesOf(mat)) visitTexture(tex);
       }
     });
   }
@@ -114,13 +109,12 @@ function applyBlackFeathers(m: THREE.MeshStandardMaterial, tracked: Set<THREE.Ma
     addMaterialHook(m, {
       id: "black-feathers",
       key: "film-stage-black-feathers",
-      onBeforeCompile(shader) {
-        if (!shader.fragmentShader.includes("#include <map_fragment>")) return;
-        shader.fragmentShader = shader.fragmentShader.replace(
-          "#include <map_fragment>",
-          "#include <map_fragment>\n{ float l = min(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 0.35); diffuseColor.rgb = vec3(0.84, 0.93, 1.14) * (0.012 + pow(l, 1.45) * 1.7); }",
-        );
-      },
+      nodes: () => ({
+        color: (c) => {
+          const light = min(c.rgb.dot(vec3(0.3, 0.55, 0.15)), 0.35);
+          return vec4(vec3(0.84, 0.93, 1.14).mul(light.pow(1.45).mul(1.7).add(0.012)), c.a);
+        },
+      }),
     });
   }
   m.roughness = 0.36;
@@ -379,19 +373,13 @@ export async function createEgrets(opts: EgretsOptions): Promise<EgretsHandle> {
       addMaterialHook(material, {
         id: "white-plumage",
         key: "film-stage-white-plumage",
-        onBeforeCompile(shader) {
-          if (!shader.vertexShader.includes("#include <begin_vertex>")) return;
-          if (!shader.fragmentShader.includes("#include <map_fragment>")) return;
-          shader.vertexShader = shader.vertexShader
-            .replace("#include <common>", "#include <common>\nvarying float vTall;")
-            .replace("#include <begin_vertex>", "#include <begin_vertex>\nvTall = position.y;");
-          shader.fragmentShader = shader.fragmentShader
-            .replace("#include <common>", "#include <common>\nvarying float vTall;")
-            .replace(
-              "#include <map_fragment>",
-              "#include <map_fragment>\n{ float body = smoothstep(0.78, 0.86, vTall) * (1.0 - smoothstep(1.5, 1.6, vTall)); diffuseColor.rgb = mix(diffuseColor.rgb, max(diffuseColor.rgb, vec3(0.62, 0.62, 0.6)), body); }",
-            );
-        },
+        nodes: () => ({
+          color: (c) => {
+            const tall = varying(positionGeometry.y);
+            const body = smoothstep(0.78, 0.86, tall).mul(float(1).sub(smoothstep(1.5, 1.6, tall)));
+            return vec4(mix(c.rgb, max(c.rgb, vec3(0.62, 0.62, 0.6)), body), c.a);
+          },
+        }),
       });
       hookedPlumage.add(material);
     }

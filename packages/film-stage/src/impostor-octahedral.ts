@@ -1,7 +1,31 @@
-import * as THREE from "three";
+import {
+  attribute,
+  cameraProjectionMatrix,
+  dFdx,
+  dFdy,
+  float,
+  modelViewMatrix,
+  modelViewProjection,
+  modelWorldMatrix,
+  normalWorldGeometry,
+  positionGeometry,
+  positionWorld,
+  referenceAttribute,
+  screenCoordinate,
+  texture,
+  uv,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from "three/tsl";
+import * as THREE from "three/webgpu";
 
 import { createCompressedOrFallbackTexture } from "./bc3";
-import { addMaterialHook, type MaterialHookHandle } from "./material-hooks";
+import { addMaterialHook, type NodeOf } from "./material-hooks";
+import type { FilmRenderer } from "./renderer";
+import { wgslLibrary } from "./wgsl-library";
+import { WgslMaterial, wgslSurface } from "./wgsl-material";
 
 export type OctahedralImpostorSystem = "depth" | "sphere";
 export type OctahedralImpostorPivot = "bounds" | "trunk";
@@ -32,7 +56,7 @@ export interface OctahedralImpostorBakeOptions {
 export interface OctahedralImpostorAtlas {
   pigment: THREE.Texture;
   details: THREE.Texture;
-  target: THREE.WebGLRenderTarget | null;
+  target: THREE.RenderTarget | null;
   center: THREE.Vector3;
   radius: number;
   grid: number;
@@ -82,9 +106,7 @@ export interface OctahedralImpostorForestHandle {
   mesh: THREE.InstancedMesh;
   atlas: OctahedralImpostorAtlas;
   material: THREE.MeshStandardMaterial;
-  customDepthMaterial: THREE.ShaderMaterial;
-  customDistanceMaterial: THREE.ShaderMaterial;
-  uniforms: Record<string, THREE.IUniform>;
+  uniforms: Record<string, { value: any }>;
   update: (t: number, windStrength?: number, windDirection?: number) => void;
   setFade: (fade: number) => void;
   setInstanceVisible: (index: number, visible: boolean, tint?: THREE.ColorRepresentation) => void;
@@ -102,51 +124,86 @@ export interface CanopySkylightOptions {
 
 const UP = new THREE.Vector3(0, 1, 0);
 
-const OCT_ENCODE_GLSL = `vec2 impOct(vec3 n) {
-  n /= max(dot(abs(n), vec3(1.0)), 1e-6);
-  if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * mix(vec2(-1.0), vec2(1.0), step(vec2(0.0), n.xy));
-  return n.xy * 0.5 + 0.5;
-}`;
+const octahedral = wgslLibrary(`
+fn impOct(direction: vec3f) -> vec2f {
+  let n = direction / max(dot(abs(direction), vec3f(1.0)), 1e-6);
+  let folded = (1.0 - abs(n.yx)) * select(vec2f(-1.0), vec2f(1.0), n.xy >= vec2f(0.0));
+  return select(n.xy, folded, n.z < 0.0) * 0.5 + 0.5;
+}
+fn impUnfold(at: vec2f) -> vec3f {
+  let p = at * 2.0 - 1.0;
+  let z = 1.0 - abs(p.x) - abs(p.y);
+  return normalize(vec3f(p - sign(p) * max(0.0, -z), z));
+}
+fn impBasis(d: vec3f) -> mat3x3f {
+  var right = vec3f(1.0, 0.0, 0.0);
+  if (abs(d.y) <= 0.99999) { right = normalize(cross(vec3f(0.0, 1.0, 0.0), d)); }
+  return mat3x3f(right, cross(d, right), d);
+}
+fn impWindLean(place: mat4x4f, time: f32, strength: f32, treeHeight: f32, windDir: vec2f) -> vec2f {
+  if (strength <= 0.0) { return vec2f(0.0); }
+  let phase = dot(place[3].xz, vec2f(0.21, 0.33));
+  let gust = sin(time * 1.72 + phase) + 0.42 * sin(time * 2.45 + phase * 1.7);
+  let sway = strength * min(1.0, treeHeight * 0.55) * (0.084 + 0.112 * gust);
+  let x = place[0].xz;
+  let z = place[2].xz;
+  let det = x.x * z.y - x.y * z.x;
+  if (abs(det) <= 1e-6) { return windDir * sway; }
+  let local = vec2f(dot(windDir, vec2f(z.y, -z.x)), dot(windDir, vec2f(-x.y, x.x)));
+  return normalize(local) * sign(det) * sway;
+}
+fn impLeant(place: mat4x4f, lean: vec2f) -> mat4x4f {
+  return mat4x4f(place[0], place[1] + place[0] * lean.x + place[2] * lean.y, place[2], place[3]);
+}
+fn impLocalEye(view: mat4x4f, center: vec3f, projection: mat4x4f) -> vec3f {
+  let size = max(length(view[0].xyz), 1e-6);
+  let a = view[0].xyz / size;
+  let b = view[1].xyz / size;
+  let c = view[2].xyz / size;
+  let eye = select(-center, vec3f(0.0, 0.0, 1.0), projection[3][3] > 0.5);
+  return vec3f(dot(cross(b, c), eye), dot(cross(c, a), eye), dot(cross(a, b), eye)) / dot(a, cross(b, c));
+}
+fn impPoint(toEye: vec3f, corner: vec2f, center: vec3f, extent: f32, projection: mat4x4f) -> vec3f {
+  var zoom = 1.0;
+  if (projection[3][3] <= 0.5) {
+    zoom = inverseSqrt(max(0.5, 1.0 - extent * extent / max(dot(center, center), 1e-6)));
+  }
+  return impBasis(toEye) * vec3f(corner * zoom, 0.0);
+}
+fn impDetail(view: mat4x4f, center: vec3f, radius: f32, projection: mat4x4f) -> f32 {
+  let size = radius * max(length(view[0].xyz), max(length(view[1].xyz), length(view[2].xyz)));
+  let away = select(max(0.001, length(center)), 1.0, projection[3][3] > 0.5);
+  return smoothstep(0.055, 0.115, size * projection[1][1] / away);
+}
+`);
 
-const OCT_DECODE_GLSL = `vec3 impUnfold(vec2 p) {
-  p = p * 2.0 - 1.0;
-  vec3 n = vec3(p, 1.0 - abs(p.x) - abs(p.y));
-  n.xy -= sign(n.xy) * max(0.0, -n.z);
-  return normalize(n);
-}`;
-
-const RESOLVE_VERT = `out vec2 vTex;
-void main() {
-  vTex = uv;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}`;
-
-const RESOLVE_FRAG = `${OCT_ENCODE_GLSL}
-${OCT_DECODE_GLSL}
-in vec2 vTex;
-uniform sampler2D uBase;
-uniform sampler2D uSurface;
-layout(location = 0) out vec4 outBase;
-layout(location = 1) out vec4 outSurface;
-void main() {
-  ivec2 px = ivec2(vTex * vec2(textureSize(uBase, 0)) / float(SS)) * SS;
-  outBase = vec4(0.0);
-  outSurface = vec4(0.0);
-  vec3 n = vec3(0.0);
-  for (int i = 0; i < SS; i++) {
-    for (int j = 0; j < SS; j++) {
-      vec4 c = texelFetch(uBase, px + ivec2(i, j), 0);
-      vec4 s = texelFetch(uSurface, px + ivec2(i, j), 0);
-      outBase += c;
-      outSurface += s;
+const resolveShader = (samples: number) => ({
+  name: "impostorResolve",
+  result: "mat4x4f" as const,
+  uses: [octahedral],
+  body: `
+  let corner = vec2i(at * vec2f(textureDimensions(uBase)) / ${samples}.0) * ${samples};
+  var base = vec4f(0.0);
+  var surface = vec4f(0.0);
+  var n = vec3f(0.0);
+  for (var i = 0; i < ${samples}; i++) {
+    for (var j = 0; j < ${samples}; j++) {
+      let c = textureLoad(uBase, corner + vec2i(i, j), 0);
+      let s = textureLoad(uSurface, corner + vec2i(i, j), 0) * c.a;
+      base += c;
+      surface += s;
       n += impUnfold(s.xy) * c.a;
     }
   }
-  if (dot(n, n) > 1e-5) outSurface.xy = impOct(n) * outBase.a;
-  float inv = 1.0 / float(SS * SS);
-  outBase *= inv;
-  outSurface *= inv;
-}`;
+  if (dot(n, n) > 1e-5) { surface = vec4f(impOct(n) * base.a, surface.zw); }
+  return mat4x4f(base, surface, vec4f(0.0), vec4f(0.0)) * (1.0 / ${samples ** 2}.0);
+`,
+});
+
+const bothTargets = (columns: { element(index: number): THREE.Node }) => [
+  columns.element(0),
+  columns.element(1),
+];
 
 function captureDirection(i: number, j: number, grid: number, system: OctahedralImpostorSystem): THREE.Vector3 {
   let x = (i + j) / (grid - 1) - 1;
@@ -163,96 +220,62 @@ function captureDirection(i: number, j: number, grid: number, system: Octahedral
   return new THREE.Vector3(x, system === "sphere" ? y : Math.max(0, y), z).normalize();
 }
 
+const captureShader = {
+  name: "impostorCapture",
+  result: "mat4x4f" as const,
+  uses: [octahedral],
+  body: `
+  if (shot.a < uCutoff) { discard; }
+  let facing = normalize(face);
+  let tangent = cross(dy, facing) * du.x + cross(facing, dx) * dv.x;
+  let bitangent = cross(dy, facing) * du.y + cross(facing, dx) * dv.y;
+  let size = inverseSqrt(max(1e-9, max(dot(tangent, tangent), dot(bitangent, bitangent))));
+  let bent = (tangent * bump.x + bitangent * bump.y) * size * uNormalStrength;
+  let n = normalize(facing * max(bump.z, 0.01) + bent);
+  let base = clamp(shot.rgb * uTint * shade, vec3f(0.0), vec3f(1.0));
+  return mat4x4f(
+    vec4f(sqrt(base * mix(1.0, worn.r, uOcclusion)), 1.0),
+    vec4f(impOct(n), far, select(worn.g, uLeaf, uLeaf >= 0.0)),
+    vec4f(0.0),
+    vec4f(0.0),
+  );
+`,
+};
+
 function createCaptureMaterial(
   geo: THREE.BufferGeometry,
   srcMat: THREE.Material,
   opts: Required<Pick<OctahedralImpostorBakeOptions, "captureCutoff" | "normalStrength" | "occlusion" | "leafMask">>,
   isLeaf: boolean,
-): THREE.ShaderMaterial {
-  const std = srcMat as THREE.MeshStandardMaterial;
-  const hasUv = Boolean(geo.getAttribute("uv"));
-  const hasNormal = Boolean(geo.getAttribute("normal"));
-  const hasColor = Boolean(geo.getAttribute("color"));
-  const hasAlbedo = Boolean(std.map);
-  const hasNormals = Boolean(std.normalMap);
-  const hasOrm = Boolean(std.aoMap ?? std.roughnessMap);
-
-  const vert = `out vec2 vCapUv;
-out vec3 vCapN;
-out vec3 vCapTint;
-out vec3 vCapPoint;
-void main() {
-  vCapUv = ${hasUv ? "uv" : "vec2(0.0)"};
-  vec3 capN = ${hasNormal ? "normal" : "vec3(0.0, 1.0, 0.0)"};
-  vCapN = normalize(transpose(inverse(mat3(modelMatrix))) * capN);
-  vCapTint = ${hasColor ? "color.rgb" : "vec3(1.0)"};
-  vCapPoint = (modelMatrix * vec4(position, 1.0)).xyz;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}`;
-
-  const frag = `uniform sampler2D uCapAlbedo;
-uniform sampler2D uCapNormals;
-uniform sampler2D uCapOrm;
-uniform vec3 uCapColor;
-uniform float uCapRoughness;
-uniform float uCapCutoff;
-uniform float uCapNormalStrength;
-uniform float uCapOcclusion;
-uniform bool uCapLeaf;
-in vec2 vCapUv;
-in vec3 vCapN;
-in vec3 vCapTint;
-in vec3 vCapPoint;
-layout(location = 0) out vec4 baseOut;
-layout(location = 1) out vec4 dataOut;
-${OCT_ENCODE_GLSL}
-void main() {
-  vec4 c = ${hasAlbedo ? "texture(uCapAlbedo, vCapUv)" : "vec4(1.0)"};
-  if (uCapLeaf && c.a < uCapCutoff) discard;
-  vec3 mapN = ${hasNormals ? "texture(uCapNormals, vCapUv).xyz * 2.0 - 1.0" : "vec3(0.0, 0.0, 1.0)"};
-  vec2 prop = ${hasOrm ? "texture(uCapOrm, vCapUv).rg" : "vec2(1.0, uCapRoughness)"};
-  vec3 n = normalize(vCapN);
-  ${
-    hasNormals
-      ? `vec3 dx = dFdx(vCapPoint);
-  vec3 dy = dFdy(vCapPoint);
-  vec2 u = dFdx(vCapUv);
-  vec2 v = dFdy(vCapUv);
-  vec3 tx = cross(dy, n);
-  vec3 ty = cross(n, dx);
-  vec3 t = tx * u.x + ty * v.x;
-  vec3 b = tx * u.y + ty * v.y;
-  float inv = inversesqrt(max(1e-9, max(dot(t, t), dot(b, b))));
-  n = normalize(n * max(mapN.z, 0.01) + (t * mapN.x + b * mapN.y) * inv * uCapNormalStrength);`
-      : ""
-  }
-  #ifdef USE_REVERSED_DEPTH_BUFFER
-    float capDepth = 1.0 - gl_FragCoord.z;
-  #else
-    float capDepth = gl_FragCoord.z;
-  #endif
-  vec3 base = clamp(c.rgb * uCapColor * vCapTint, 0.0, 1.0);
-  baseOut = vec4(sqrt(base * mix(1.0, prop.r, uCapOcclusion)), 1.0);
-  dataOut = vec4(impOct(n), capDepth, ${opts.leafMask ? "uCapLeaf ? 1.0 : 0.0" : "prop.g"});
-}`;
-
-  return new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3,
-    side: THREE.DoubleSide,
-    vertexColors: hasColor,
+): WgslMaterial {
+  const { map, normalMap, aoMap, roughnessMap, color, roughness } =
+    srcMat as THREE.MeshStandardMaterial;
+  const worn = aoMap ?? roughnessMap;
+  const at = geo.hasAttribute("uv") ? uv() : vec2(0);
+  const read = (image: THREE.Texture) => vec4(texture(image, at));
+  return new WgslMaterial({
+    ...captureShader,
     uniforms: {
-      uCapAlbedo: { value: std.map ?? null },
-      uCapNormals: { value: std.normalMap ?? null },
-      uCapOrm: { value: std.aoMap ?? std.roughnessMap ?? null },
-      uCapColor: { value: std.color ? std.color.clone() : new THREE.Color(1, 1, 1) },
-      uCapRoughness: { value: typeof std.roughness === "number" ? std.roughness : 0.78 },
-      uCapCutoff: { value: opts.captureCutoff },
-      uCapNormalStrength: { value: opts.normalStrength },
-      uCapOcclusion: { value: opts.occlusion },
-      uCapLeaf: { value: isLeaf },
+      uTint: { value: color?.clone() ?? new THREE.Color(1, 1, 1) },
+      uCutoff: { value: isLeaf ? opts.captureCutoff : 0 },
+      uNormalStrength: { value: opts.normalStrength },
+      uOcclusion: { value: opts.occlusion },
+      uLeaf: { value: opts.leafMask ? Number(isLeaf) : -1 },
     },
-    vertexShader: vert,
-    fragmentShader: frag,
+    inputs: () => ({
+      shot: map ? read(map) : vec4(1),
+      bump: normalMap ? read(normalMap).xyz.mul(2).sub(1) : vec3(0, 0, 1),
+      worn: worn ? read(worn).xy : vec2(1, typeof roughness === "number" ? roughness : 0.78),
+      face: geo.hasAttribute("normal") ? normalWorldGeometry : vec3(0, 1, 0),
+      shade: geo.hasAttribute("color") ? vec4(attribute("color", "vec3")).rgb : vec3(1),
+      dx: dFdx(positionWorld),
+      dy: dFdy(positionWorld).negate(),
+      du: dFdx(at),
+      dv: dFdy(at).negate(),
+      far: varying(modelViewProjection.z),
+    }),
+    outputs: bothTargets,
+    settings: { side: THREE.DoubleSide },
   });
 }
 
@@ -298,11 +321,11 @@ function collectSubjectParts(subject: THREE.Object3D | OctahedralImpostorSubject
   return { parts };
 }
 
-export function bakeOctahedralImpostorAtlas(
-  renderer: THREE.WebGLRenderer,
+export async function bakeOctahedralImpostorAtlas(
+  renderer: FilmRenderer,
   subject: THREE.Object3D | OctahedralImpostorSubject,
   opts: OctahedralImpostorBakeOptions = {},
-): OctahedralImpostorAtlas {
+): Promise<OctahedralImpostorAtlas> {
   const grid = Math.min(13, Math.max(3, Math.round(opts.grid ?? 5)));
   const tile = Math.min(1024, Math.max(32, Math.round(opts.tile ?? 192)));
   const supersample = Math.min(4, Math.max(1, Math.round(opts.supersample ?? 2)));
@@ -315,9 +338,9 @@ export function bakeOctahedralImpostorAtlas(
   const occlusion = Math.min(1, Math.max(0, opts.occlusion ?? 0.55));
   const size = grid * tile;
 
-  const maxTex = renderer.capabilities?.maxTextureSize ?? 4096;
+  const maxTex = renderer.device.limits.maxTextureDimension2D;
   if (size > maxTex || tile * supersample > maxTex) {
-    throw new RangeError(`Impostor atlas exceeds renderer maxTextureSize (${maxTex})`);
+    throw new RangeError(`Impostor atlas exceeds the largest texture of this GPU (${maxTex})`);
   }
 
   const { parts } = collectSubjectParts(subject);
@@ -349,7 +372,7 @@ export function bakeOctahedralImpostorAtlas(
   const radius = (Math.max(0.25, Math.sqrt(maxSq)) * tile) / Math.max(1, tile - 2 * padding);
 
   const captureScene = new THREE.Scene();
-  const captureMats: THREE.ShaderMaterial[] = [];
+  const captureMats: THREE.Material[] = [];
   for (const part of parts) {
     const mat = createCaptureMaterial(
       part.geometry,
@@ -367,45 +390,34 @@ export function bakeOctahedralImpostorAtlas(
   }
 
   const camera = new THREE.OrthographicCamera(-radius, radius, radius, -radius, radius, 3 * radius);
-  const temp = new THREE.WebGLRenderTarget(tile * supersample, tile * supersample, {
+  const temp = new THREE.RenderTarget(tile * supersample, tile * supersample, {
     count: 2,
     minFilter: THREE.NearestFilter,
     magFilter: THREE.NearestFilter,
   });
-  const target = new THREE.WebGLRenderTarget(size, size, {
+  const target = new THREE.RenderTarget(size, size, {
     count: 2,
     depthBuffer: false,
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
     generateMipmaps: false,
   });
-  const resolveMat = new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3,
-    defines: { SS: supersample },
-    depthTest: false,
-    depthWrite: false,
-    uniforms: {
-      uBase: { value: temp.textures[0] },
-      uSurface: { value: temp.textures[1] },
-    },
-    vertexShader: RESOLVE_VERT,
-    fragmentShader: RESOLVE_FRAG,
+  const resolveMat = new WgslMaterial({
+    ...resolveShader(supersample),
+    uniforms: { uBase: { value: temp.textures[0]! }, uSurface: { value: temp.textures[1]! } },
+    inputs: () => ({ at: varying(positionGeometry.xy.mul(0.5).add(0.5)) }),
+    outputs: bothTargets,
+    settings: { depthTest: false, depthWrite: false },
   });
-  const resolveGeo = new THREE.PlaneGeometry(2, 2);
-  const resolveMesh = new THREE.Mesh(resolveGeo, resolveMat);
-  resolveMesh.frustumCulled = false;
+  const resolve = new THREE.QuadMesh(resolveMat);
 
   const oldTarget = renderer.getRenderTarget();
-  const oldFace = renderer.getActiveCubeFace?.() ?? 0;
-  const oldLevel = renderer.getActiveMipmapLevel?.() ?? 0;
   const oldAutoClear = renderer.autoClear;
   const oldClearColor = renderer.getClearColor(new THREE.Color());
   const oldClearAlpha = renderer.getClearAlpha();
-  const oldXr = renderer.xr?.enabled ?? false;
 
   let captureOk = false;
   try {
-    if (renderer.xr) renderer.xr.enabled = false;
     renderer.autoClear = false;
     renderer.setClearColor(0, 0);
     const views = grid * grid;
@@ -424,91 +436,56 @@ export function bakeOctahedralImpostorAtlas(
 
       target.viewport.set(i * tile, j * tile, tile, tile);
       renderer.setRenderTarget(target);
-      renderer.render(resolveMesh, camera);
+      resolve.render(renderer);
     }
     target.viewport.set(0, 0, size, size);
     captureOk = true;
   } finally {
-    if (typeof renderer.setRenderTarget === "function") {
-      if (oldTarget && oldFace !== undefined && oldLevel !== undefined) {
-        renderer.setRenderTarget(oldTarget, oldFace, oldLevel);
-      } else {
-        renderer.setRenderTarget(oldTarget);
-      }
-    }
+    renderer.setRenderTarget(oldTarget);
     renderer.autoClear = oldAutoClear;
     renderer.setClearColor(oldClearColor, oldClearAlpha);
-    if (renderer.xr) renderer.xr.enabled = oldXr;
     for (const m of captureMats) m.dispose();
-    resolveGeo.dispose();
     resolveMat.dispose();
     temp.dispose();
     if (!captureOk) target.dispose();
   }
 
-  const canReadback =
-    opts.compress !== false && typeof renderer.readRenderTargetPixels === "function";
-  if (canReadback) {
-    const rawBytes = size * size * 4;
-    const colourRGBA = new Uint8Array(rawBytes);
-    const surfaceRGBA = new Uint8Array(rawBytes);
-    let pigment: THREE.CompressedTexture | THREE.DataTexture | null = null;
-    let details: THREE.DataTexture | null = null;
-    try {
-      renderer.readRenderTargetPixels(target, 0, 0, size, size, colourRGBA, 0, 0);
-      renderer.readRenderTargetPixels(target, 0, 0, size, size, surfaceRGBA, 0, 1);
-
-      pigment = createCompressedOrFallbackTexture(colourRGBA, size, size, renderer, {
-        premultiplied: true,
-        flipY: false,
-      });
-      details = new THREE.DataTexture(
-        surfaceRGBA,
-        size,
-        size,
-        THREE.RGBAFormat,
-        THREE.UnsignedByteType,
-      );
-      details.minFilter = THREE.LinearFilter;
-      details.magFilter = THREE.LinearFilter;
-      details.generateMipmaps = false;
-      details.flipY = false;
-      details.needsUpdate = true;
-      details.userData = { ...details.userData, owned: true };
-      target.dispose();
-
-      const useBC3 = pigment instanceof THREE.CompressedTexture;
-      const colourBytes =
-        pigment instanceof THREE.CompressedTexture
-          ? pigment.mipmaps[0]!.data.byteLength
-          : colourRGBA.byteLength;
-      const finalPigment = pigment;
-      const finalDetails = details;
-      let disposed = false;
-      return {
-        pigment: finalPigment,
-        details: finalDetails,
-        target: null,
-        center,
-        radius,
-        grid,
-        tile,
-        size,
-        system,
-        colourFormat: useBC3 ? "bc3" : "rgba8",
-        bytes: colourBytes + surfaceRGBA.byteLength,
-        leafMask,
-        dispose() {
-          if (disposed) return;
-          disposed = true;
-          finalPigment.dispose();
-          finalDetails.dispose();
-        },
-      };
-    } catch {
-      pigment?.dispose();
-      details?.dispose();
-    }
+  if (opts.compress !== false) {
+    const [colourRGBA, surfaceRGBA] = (await Promise.all(
+      [0, 1].map((index) => renderer.readRenderTargetPixelsAsync(target, 0, 0, size, size, index)),
+    )) as [Uint8Array, Uint8Array];
+    target.dispose();
+    const pigment = createCompressedOrFallbackTexture(colourRGBA, size, size, renderer, {
+      premultiplied: true,
+      flipY: false,
+    });
+    const details = new THREE.DataTexture(surfaceRGBA, size, size);
+    details.minFilter = THREE.LinearFilter;
+    details.magFilter = THREE.LinearFilter;
+    details.needsUpdate = true;
+    details.userData.owned = true;
+    const mip = pigment instanceof THREE.CompressedTexture ? pigment.mipmaps[0]! : null;
+    let disposed = false;
+    return {
+      pigment,
+      details,
+      target: null,
+      center,
+      radius,
+      grid,
+      tile,
+      size,
+      system,
+      colourFormat: mip ? "bc3" : "rgba8",
+      bytes: (mip?.data ?? colourRGBA).byteLength + surfaceRGBA.byteLength,
+      leafMask,
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        pigment.dispose();
+        details.dispose();
+      },
+    };
   }
 
   let disposed = false;
@@ -533,236 +510,141 @@ export function bakeOctahedralImpostorAtlas(
   };
 }
 
-const IMPOSTOR_SHARED_GLSL = `uniform float uImpGrid, uImpTile, uImpRadius;
-uniform vec3 uImpCenter;
-uniform float uTime, uWindStrength, uTreeHeight;
-uniform vec2 uWindDir;
-varying vec3 vImpPoint;
-flat varying vec3 vImpTowardEye;
-flat varying vec3 vImpLocalEye;
-flat varying mat3 vImpRotation;
-flat varying vec3 vImpEyeCenter;
-flat varying float vImpExtent;
-flat varying vec3 vImpTint;
-#ifdef ADAPTIVE_VIEW
-  flat varying float vImpDetail;
-#endif
-mat3 impBasis(vec3 d) {
-  vec3 right = abs(d.y) > 0.99999 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), d));
-  return mat3(right, cross(d, right), d);
+interface ImpostorVariant {
+  steps: number;
+  sphere: boolean;
+  adaptive: boolean;
+  leafMask: boolean;
+  dither: boolean;
 }
-vec2 impComputeWindLean(mat4 m) {
-  if (uWindStrength <= 0.0) return vec2(0.0);
-  vec3 rootW = m[3].xyz;
-  float ph = dot(rootW.xz, vec2(0.21, 0.33));
-  float gust = sin(uTime * 1.72 + ph) + 0.42 * sin(uTime * 2.45 + ph * 1.7);
-  float sway = uWindStrength * min(1.0, uTreeHeight * 0.55) * (0.084 + 0.112 * gust);
-  vec2 wX = m[0].xz;
-  vec2 wZ = m[2].xz;
-  float det2 = wX.x * wZ.y - wX.y * wZ.x;
-  vec2 localWind = uWindDir;
-  if (abs(det2) > 1e-6) {
-    localWind = normalize(vec2(dot(uWindDir, vec2(wZ.y, -wZ.x)), dot(uWindDir, vec2(-wX.y, wX.x)))) * sign(det2);
-  }
-  return localWind * sway;
-}`;
 
-const IMPOSTOR_FRAG_SAMPLING_GLSL = `${OCT_DECODE_GLSL}
-uniform mat4 projectionMatrix;
-uniform sampler2D uImpPigment, uImpDetails;
-uniform float uImpParallaxScale, uImpCutoff, uImpSoftness, uImpBrightness, uImpSaturation, uImpRoughnessBias, uImpFade;
-vec2 impCoord(vec2 id, vec2 xy) {
-  vec2 uv = xy * 0.5 + 0.5;
-  return (id + clamp(uv, vec2(0.5 / uImpTile), vec2(1.0 - 0.5 / uImpTile))) / uImpGrid;
+const impostorShader = ({ steps, sphere, adaptive, leafMask, dither }: ImpostorVariant) => ({
+  name: "octahedralImpostor",
+  uses: [octahedral],
+  functions: `
+const IMP_STEPS = ${steps};
+const IMP_SPHERE = ${sphere};
+const IMP_ADAPTIVE = ${adaptive};
+const IMP_LEAVES = ${leafMask};
+const IMP_DITHER = ${dither};
+var<private> impColor: vec3f;
+var<private> impNormal: vec3f;
+var<private> impDepth: f32;
+var<private> impRough: f32;
+var<private> impCoverage: f32;
+fn impCoord(id: vec2f, xy: vec2f) -> vec2f {
+  let edge = 0.5 / uImpTile;
+  return (id + clamp(xy * 0.5 + 0.5, vec2f(edge), vec2f(1.0 - edge))) / uImpGrid;
 }
-float impBayer2(vec2 p) {
-  vec2 i = mod(floor(p), 2.0);
+fn impBayer2(p: vec2f) -> f32 {
+  let i = floor(p) - 2.0 * floor(floor(p) * 0.5);
   return 2.0 * i.x + 3.0 * i.y - 4.0 * i.x * i.y;
 }
-struct ImpSample {
-  vec3 colorSum;
-  vec3 normalSum;
-  float depthSum;
-  float coverage;
-  float roughSum;
-};
-void impTap(vec2 id, float weight, vec3 ray, inout ImpSample acc) {
-  if (weight < 0.001) return;
-  #ifdef OCT_VIEW
-    vec3 d = impUnfold(id / (uImpGrid - 1.0)).xzy;
-  #else
-    vec2 k = id / (uImpGrid - 1.0);
-    vec2 h = vec2(k.x + k.y - 1.0, k.x - k.y);
-    vec3 d = normalize(vec3(h.x, max(0.0, 1.0 - abs(h.x) - abs(h.y)), h.y));
-  #endif
-  mat3 frame = transpose(impBasis(d));
-  vec3 q = frame * vImpPoint;
-  vec3 v = frame * ray;
-  vec2 uv = impCoord(id, q.xy);
-  vec4 c = texture2D(uImpPigment, uv);
-  vec4 s = texture2D(uImpDetails, uv);
-  float denom = max(0.35, v.z);
-  #if PARALLAX_STEPS > 0
-    #ifdef ADAPTIVE_VIEW
-      if (vImpDetail > 0.0) {
-    #endif
-    vec2 probe = q.xy;
-    for (int stepIndex = 0; stepIndex < PARALLAX_STEPS; stepIndex++) {
-      float z = c.a > 0.06 ? 1.0 - 2.0 * s.b / c.a : 0.0;
-      vec2 next = q.xy + v.xy * (uImpParallaxScale * (z - q.z) / denom);
-      if (stepIndex > 0) {
-        if (length(next - probe) * uImpTile < 0.5) break;
+fn impRank(pixel: vec2f) -> f32 {
+  return (4.0 * impBayer2(pixel) + impBayer2(floor(pixel * 0.5)) + 0.5) / 16.0;
+}
+fn impView(id: vec2f) -> vec3f {
+  let k = id / (uImpGrid - 1.0);
+  if (IMP_SPHERE) { return impUnfold(k).xzy; }
+  let h = vec2f(k.x + k.y - 1.0, k.x - k.y);
+  return normalize(vec3f(h.x, max(0.0, 1.0 - abs(h.x) - abs(h.y)), h.y));
+}
+fn impTap(id: vec2f, share: f32, ray: vec3f) {
+  if (share < 0.001) { return; }
+  var weight = share;
+  let frame = transpose(impBasis(impView(id)));
+  let q = frame * vImpPoint;
+  let v = frame * ray;
+  let first = impCoord(id, q.xy);
+  var c = textureSampleLevel(uImpPigment, uImpPigmentSampler, first, 0.0);
+  var s = textureSampleLevel(uImpDetails, uImpDetailsSampler, first, 0.0);
+  let away = max(0.35, v.z);
+  if (vImpDetail > 0.0) {
+    var probe = q.xy;
+    for (var tap = 0; tap < IMP_STEPS; tap++) {
+      var z = 0.0;
+      if (c.a > 0.06) { z = 1.0 - 2.0 * s.b / c.a; }
+      var next = q.xy + v.xy * (uImpParallaxScale * (z - q.z) / away);
+      if (tap > 0) {
+        if (length(next - probe) * uImpTile < 0.5) { break; }
         next = mix(probe, next, 0.65);
       }
       probe = next;
-      vec2 corrected = impCoord(id, next);
-      vec4 cc = texture2D(uImpPigment, corrected);
-      vec4 ss = texture2D(uImpDetails, corrected);
+      let at = impCoord(id, next);
+      let cc = textureSampleLevel(uImpPigment, uImpPigmentSampler, at, 0.0);
+      let ss = textureSampleLevel(uImpDetails, uImpDetailsSampler, at, 0.0);
       if (cc.a <= 0.05) {
-        #ifdef ADAPTIVE_VIEW
-          if (stepIndex == 0) weight *= 1.0 - 0.28 * vImpDetail;
-        #else
-          if (stepIndex == 0) weight *= 0.72;
-        #endif
+        if (tap == 0) { weight *= 1.0 - 0.28 * vImpDetail; }
         break;
       }
-      #ifdef ADAPTIVE_VIEW
-        c = mix(c, cc, vImpDetail);
-        s = mix(s, ss, vImpDetail);
-      #else
-        c = cc;
-        s = ss;
-      #endif
+      c = mix(c, cc, vImpDetail);
+      s = mix(s, ss, vImpDetail);
     }
-    #ifdef ADAPTIVE_VIEW
-      }
-    #endif
-  #endif
-  if (c.a < 0.004) return;
-  s /= c.a;
-  float w = c.a * weight;
-  acc.normalSum += impUnfold(s.rg) * w;
-  acc.depthSum += clamp((1.0 - 2.0 * s.b - q.z) / denom, -1.0, 1.0) * w;
-  vec3 albedo = c.rgb / c.a;
-  #ifdef TG_LEAF_MASK
-    float leaves = clamp(s.a, 0.0, 1.0);
-    acc.colorSum += albedo * albedo * w * mix(vec3(1.0), vImpTint, leaves);
-    s.a = mix(0.88, 0.62, leaves);
-  #else
-    acc.colorSum += albedo * albedo * w * vImpTint;
-  #endif
-  acc.roughSum += s.a * w;
-  acc.coverage += w;
-}
-ImpSample impEvaluate() {
-  ImpSample acc = ImpSample(vec3(0.0), vec3(0.0), 0.0, 0.0, 0.0);
-  #ifdef OCT_VIEW
-    vec3 d = vImpTowardEye / max(dot(abs(vImpTowardEye), vec3(1.0)), 1e-6);
-    vec2 fOct = d.xz;
-    if (d.y < 0.0) fOct = (1.0 - abs(fOct.yx)) * mix(vec2(-1.0), vec2(1.0), step(vec2(0.0), fOct));
-    vec2 p = clamp(0.5 + 0.5 * fOct, 0.0, 1.0) * (uImpGrid - 1.0);
-  #else
-    vec3 d = normalize(vec3(vImpTowardEye.x, max(0.0, vImpTowardEye.y), vImpTowardEye.z) + vec3(0.0, 1e-5, 0.0));
-    d /= dot(abs(d), vec3(1.0));
-    vec2 p = (0.5 + 0.5 * vec2(d.x + d.z, d.x - d.z)) * (uImpGrid - 1.0);
-  #endif
-  bool isOrtho = projectionMatrix[3][3] > 0.5;
-  vec3 ray = isOrtho ? vImpTowardEye : normalize(vImpLocalEye - vImpPoint * vImpExtent);
-  #ifdef ADAPTIVE_VIEW
-    if (vImpDetail <= 0.0) {
-      impTap(floor(p + 0.5), 1.0, ray, acc);
-    } else {
-  #endif
-  vec2 a = min(floor(p), vec2(uImpGrid - 2.0));
-  vec2 f = clamp(p - a, 0.0, 1.0);
-  #ifdef ADAPTIVE_VIEW
-    f = mix(floor(f + 0.5), f, vImpDetail);
-  #endif
-  impTap(a, 1.0 - max(f.x, f.y), ray, acc);
-  impTap(a + (f.x > f.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0)), abs(f.x - f.y), ray, acc);
-  impTap(a + 1.0, min(f.x, f.y), ray, acc);
-  #ifdef ADAPTIVE_VIEW
-    }
-  #endif
-  float threshold = uImpCutoff;
-  #ifdef DITHER_VIEW
-    vec2 pixel = floor(gl_FragCoord.xy);
-    float rank = 4.0 * impBayer2(pixel) + impBayer2(floor(pixel * 0.5));
-    threshold = clamp(uImpCutoff + uImpSoftness * ((rank + 0.5) / 16.0 - 0.5), 0.005, 0.995);
-  #endif
-  if (acc.coverage < 0.004 || acc.coverage < threshold) discard;
-  if (uImpFade < 1.0) {
-    vec2 fp = floor(gl_FragCoord.xy);
-    float frank = 4.0 * impBayer2(fp) + impBayer2(floor(fp * 0.5));
-    if ((frank + 0.5) / 16.0 > uImpFade) discard;
   }
-  vec3 hit = vImpEyeCenter + vImpExtent * vImpRotation * (vImpPoint + ray * (acc.depthSum / acc.coverage));
-  vec4 impClip = projectionMatrix * vec4(hit, 1.0);
-  #ifdef USE_REVERSED_DEPTH_BUFFER
-    gl_FragDepth = clamp(impClip.z / impClip.w, 0.0, 1.0);
-  #else
-    gl_FragDepth = clamp(0.5 + 0.5 * impClip.z / impClip.w, 0.0, 1.0);
-  #endif
-  return acc;
-}`;
-
-const SHADOW_VERT = `#include <common>
-${IMPOSTOR_SHARED_GLSL}
-void main() {
-  vImpTint = vec3(1.0);
-  #ifdef USE_INSTANCING_COLOR
-    vImpTint = instanceColor;
-    if (vImpTint.r < 0.0) {
-      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-      return;
-    }
-  #endif
-  mat4 impWorld = modelMatrix;
-  mat4 mv = modelViewMatrix;
-  #ifdef USE_INSTANCING
-    impWorld = impWorld * instanceMatrix;
-    mv = mv * instanceMatrix;
-  #endif
-  vec2 impLean = impComputeWindLean(impWorld);
-  mv[1] += mv[0] * impLean.x + mv[2] * impLean.y;
-  vImpEyeCenter = (mv * vec4(uImpCenter, 1.0)).xyz;
-  float impScale = max(length(mv[0].xyz), 1e-6);
-  vImpExtent = impScale * uImpRadius;
-  vImpRotation = mat3(mv) / impScale;
-  bool impOrtho = projectionMatrix[3][3] > 0.5;
-  vImpLocalEye = inverse(vImpRotation) * (impOrtho ? vec3(0.0, 0.0, 1.0) : -vImpEyeCenter);
-  vImpTowardEye = normalize(vImpLocalEye);
-  #ifdef ADAPTIVE_VIEW
-    float impSize = uImpRadius * max(impScale, max(length(mv[1].xyz), length(mv[2].xyz)));
-    float impFrac = impSize * projectionMatrix[1][1] / (impOrtho ? 1.0 : max(0.001, length(vImpEyeCenter)));
-    vImpDetail = smoothstep(0.055, 0.115, impFrac);
-  #endif
-  float impZoom = impOrtho ? 1.0 : inversesqrt(max(0.5, 1.0 - vImpExtent * vImpExtent / max(dot(vImpEyeCenter, vImpEyeCenter), 1e-6)));
-  vImpPoint = impBasis(vImpTowardEye) * vec3(position.xy * impZoom / uImpRadius, 0.0);
-  gl_Position = projectionMatrix * vec4(vImpEyeCenter + vImpRotation * vImpPoint * vImpExtent, 1.0);
-}`;
-
-const DEPTH_FRAG = `#include <common>
-#include <packing>
-${IMPOSTOR_SHARED_GLSL}
-${IMPOSTOR_FRAG_SAMPLING_GLSL}
-void main() {
-  impEvaluate();
-  #if DEPTH_PACKING == 3201
-    gl_FragColor = packDepthToRGBA(gl_FragDepth);
-  #else
-    gl_FragColor = vec4(vec3(gl_FragDepth), 1.0);
-  #endif
-}`;
-
-const DISTANCE_FRAG = `#include <common>
-#include <packing>
-${IMPOSTOR_SHARED_GLSL}
-${IMPOSTOR_FRAG_SAMPLING_GLSL}
-void main() {
-  impEvaluate();
-  gl_FragColor = packDepthToRGBA(gl_FragDepth);
-}`;
+  if (c.a < 0.004) { return; }
+  s /= c.a;
+  let w = c.a * weight;
+  impNormal += impUnfold(s.rg) * w;
+  impDepth += clamp((1.0 - 2.0 * s.b - q.z) / away, -1.0, 1.0) * w;
+  let albedo = c.rgb / c.a;
+  var tint = vImpTint;
+  var rough = s.a;
+  if (IMP_LEAVES) {
+    let leaves = clamp(s.a, 0.0, 1.0);
+    tint = mix(vec3f(1.0), vImpTint, leaves);
+    rough = mix(0.88, 0.62, leaves);
+  }
+  impColor += albedo * albedo * w * tint;
+  impRough += rough * w;
+  impCoverage += w;
+}
+fn impGridAt() -> vec2f {
+  var d = vImpTowardEye;
+  if (IMP_SPHERE) {
+    d /= max(dot(abs(d), vec3f(1.0)), 1e-6);
+    let folded = (1.0 - abs(d.zx)) * select(vec2f(-1.0), vec2f(1.0), d.xz >= vec2f(0.0));
+    return clamp(0.5 + 0.5 * select(d.xz, folded, d.y < 0.0), vec2f(0.0), vec2f(1.0)) * (uImpGrid - 1.0);
+  }
+  d = normalize(vec3f(d.x, max(0.0, d.y), d.z) + vec3f(0.0, 1e-5, 0.0));
+  d /= dot(abs(d), vec3f(1.0));
+  return (0.5 + 0.5 * vec2f(d.x + d.z, d.x - d.z)) * (uImpGrid - 1.0);
+}
+`,
+  body: `
+  let p = impGridAt();
+  var ray = vImpTowardEye;
+  if (projection[3][3] <= 0.5) { ray = normalize(vImpLocalEye - vImpPoint * vImpExtent); }
+  if (IMP_ADAPTIVE && vImpDetail <= 0.0) {
+    impTap(floor(p + 0.5), 1.0, ray);
+  } else {
+    let a = min(floor(p), vec2f(uImpGrid - 2.0));
+    var f = clamp(p - a, vec2f(0.0), vec2f(1.0));
+    f = mix(floor(f + 0.5), f, vImpDetail);
+    impTap(a, 1.0 - max(f.x, f.y), ray);
+    impTap(a + select(vec2f(0.0, 1.0), vec2f(1.0, 0.0), f.x > f.y), abs(f.x - f.y), ray);
+    impTap(a + 1.0, min(f.x, f.y), ray);
+  }
+  let rank = impRank(floor(pixel));
+  var threshold = uImpCutoff;
+  if (IMP_DITHER) { threshold = clamp(uImpCutoff + uImpSoftness * (rank - 0.5), 0.005, 0.995); }
+  if (impCoverage < 0.004 || impCoverage < threshold) { discard; }
+  if (uImpFade < 1.0 && rank > uImpFade) { discard; }
+  let rotation = mat3x3f(vImpRight, vImpUp, vImpFront);
+  let hit = vImpEyeCenter + vImpExtent * rotation * (vImpPoint + ray * (impDepth / impCoverage));
+  let clip = projection * vec4f(hit, 1.0);
+  let base = impColor / impCoverage;
+  let grey = vec3f(dot(base, vec3f(0.2126, 0.7152, 0.0722)));
+  return mat3x3f(
+    max(vec3f(0.0), mix(grey, base, uImpSaturation)) * uImpBrightness,
+    normalize(rotation * impNormal),
+    vec3f(
+      clamp(impRough / impCoverage + uImpRoughnessBias, 0.12, 1.0),
+      clamp(clip.z / clip.w, 0.0, 1.0),
+      impCoverage,
+    ),
+  );
+`,
+});
 
 function isImpostorAtlas(
   input: THREE.Object3D | OctahedralImpostorSubject | OctahedralImpostorAtlas,
@@ -777,18 +659,18 @@ function isImpostorAtlas(
   );
 }
 
-export function buildOctahedralImpostorForest(
-  renderer: THREE.WebGLRenderer,
+export async function buildOctahedralImpostorForest(
+  renderer: FilmRenderer,
   subjectOrAtlas: THREE.Object3D | OctahedralImpostorSubject | OctahedralImpostorAtlas,
   instances: readonly OctahedralImpostorInstance[] | readonly THREE.Matrix4[] | Float32Array,
   opts: OctahedralImpostorForestOptions = {},
-): OctahedralImpostorForestHandle {
+): Promise<OctahedralImpostorForestHandle> {
   const ownsAtlas = !opts.atlas && !isImpostorAtlas(subjectOrAtlas);
   const atlas =
     opts.atlas ??
     (isImpostorAtlas(subjectOrAtlas)
       ? subjectOrAtlas
-      : bakeOctahedralImpostorAtlas(renderer, subjectOrAtlas, opts));
+      : await bakeOctahedralImpostorAtlas(renderer, subjectOrAtlas, opts));
 
   const count =
     instances instanceof Float32Array ? Math.floor(instances.length / 16) : instances.length;
@@ -802,16 +684,16 @@ export function buildOctahedralImpostorForest(
   const adaptive = opts.adaptive ?? true;
   const dither = opts.dither ?? false;
 
-  const defines: Record<string, number> = {
-    PARALLAX_STEPS: parallaxSteps,
-  };
-  if (atlas.system === "sphere") defines.OCT_VIEW = 1;
-  if (adaptive) defines.ADAPTIVE_VIEW = 1;
-  if (atlas.leafMask) defines.TG_LEAF_MASK = 1;
-  if (dither) defines.DITHER_VIEW = 1;
+  const shader = impostorShader({
+    steps: parallaxSteps,
+    sphere: atlas.system === "sphere",
+    adaptive,
+    leafMask: atlas.leafMask,
+    dither,
+  });
 
   const windDirRad = opts.windDirection ?? 0;
-  const uniforms: Record<string, THREE.IUniform> = {
+  const uniforms: Record<string, { value: any }> = {
     uImpPigment: { value: atlas.pigment },
     uImpDetails: { value: atlas.details },
     uImpCenter: { value: atlas.center },
@@ -839,121 +721,71 @@ export function buildOctahedralImpostorForest(
     side: THREE.FrontSide,
     shadowSide: THREE.DoubleSide,
   });
-  material.defines = { ...material.defines, ...defines };
 
-  const hookHandle: MaterialHookHandle = addMaterialHook(material, {
+  const hookHandle = addMaterialHook(material, {
     id: "octahedral-impostor-pbr",
     key: `film-stage-oct-imp-${atlas.system}-${atlas.grid}-${atlas.tile}-${parallaxSteps}-${adaptive}-${atlas.leafMask}-${dither}`,
     uniforms,
-    onBeforeCompile(shader) {
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", `#include <common>\n${IMPOSTOR_SHARED_GLSL}`)
-        .replace(
-          "#include <project_vertex>",
-          `vImpTint = vec3(1.0);
-#ifdef USE_INSTANCING_COLOR
-  vImpTint = instanceColor;
-  if (vImpTint.r < 0.0) {
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    return;
-  }
-#endif
-mat4 impWorld = modelMatrix;
-mat4 impMv = modelViewMatrix;
-#ifdef USE_INSTANCING
-  impWorld = impWorld * instanceMatrix;
-  impMv = impMv * instanceMatrix;
-#endif
-vec2 impLean = impComputeWindLean(impWorld);
-impMv[1] += impMv[0] * impLean.x + impMv[2] * impLean.y;
-vImpEyeCenter = (impMv * vec4(uImpCenter, 1.0)).xyz;
-float impScale = max(length(impMv[0].xyz), 1e-6);
-vImpExtent = impScale * uImpRadius;
-vImpRotation = mat3(impMv) / impScale;
-vImpLocalEye = inverse(vImpRotation) * (isOrthographic ? vec3(0.0, 0.0, 1.0) : -vImpEyeCenter);
-vImpTowardEye = normalize(vImpLocalEye);
-#ifdef ADAPTIVE_VIEW
-  float impSize = uImpRadius * max(impScale, max(length(impMv[1].xyz), length(impMv[2].xyz)));
-  float impFrac = impSize * projectionMatrix[1][1] / (isOrthographic ? 1.0 : max(0.001, length(vImpEyeCenter)));
-  vImpDetail = smoothstep(0.055, 0.115, impFrac);
-#endif
-float impZoom = isOrthographic ? 1.0 : inversesqrt(max(0.5, 1.0 - vImpExtent * vImpExtent / max(dot(vImpEyeCenter, vImpEyeCenter), 1e-6)));
-vImpPoint = impBasis(vImpTowardEye) * vec3(position.xy * impZoom / uImpRadius, 0.0);
-vec4 mvPosition = vec4(vImpEyeCenter + vImpRotation * vImpPoint * vImpExtent, 1.0);
-gl_Position = projectionMatrix * mvPosition;`,
-        )
-        .replace(
-          "#include <worldpos_vertex>",
-          `#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || defined ( USE_TRANSMISSION ) || NUM_SPOT_LIGHT_COORDS > 0
-  mat4 impWm = modelMatrix;
-  #ifdef USE_INSTANCING
-    impWm = impWm * instanceMatrix;
-  #endif
-  impWm[1] += impWm[0] * impLean.x + impWm[2] * impLean.y;
-  vec3 impWorldCenter = (impWm * vec4(uImpCenter, 1.0)).xyz;
-  float impWScale = max(length(impWm[0].xyz), 1e-6);
-  mat3 impWRot = mat3(impWm) / impWScale;
-  vec4 worldPosition = vec4(impWorldCenter + impWRot * vImpPoint * (impWScale * uImpRadius), 1.0);
-#endif`,
-        );
-
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          "#include <common>",
-          `#include <common>\n${IMPOSTOR_SHARED_GLSL}\n${IMPOSTOR_FRAG_SAMPLING_GLSL}`,
-        )
-        .replace(
-          "#include <map_fragment>",
-          `ImpSample imp = impEvaluate();
-vec3 impBase = imp.colorSum / imp.coverage;
-float impGrey = dot(impBase, vec3(0.2126, 0.7152, 0.0722));
-impBase = max(vec3(0.0), mix(vec3(impGrey), impBase, uImpSaturation)) * uImpBrightness;
-diffuseColor = vec4(impBase, 1.0);`,
-        )
-        .replace("#include <color_fragment>", "")
-        .replace(
-          "#include <roughnessmap_fragment>",
-          `float roughnessFactor = clamp(imp.roughSum / imp.coverage + uImpRoughnessBias, 0.12, 1.0);`,
-        )
-        .replace(
-          "#include <normal_fragment_begin>",
-          `#include <normal_fragment_begin>
-normal = normalize(vImpRotation * imp.normalSum);
-nonPerturbedNormal = normal;`,
-        );
+    nodes(u, { instanceMatrix }) {
+      const projection = cameraProjectionMatrix;
+      const tint = referenceAttribute("instanceColor", "vec3") as unknown as NodeOf<"vec3">;
+      const lean = octahedral.impWindLean(
+        modelWorldMatrix.mul(instanceMatrix),
+        u.uTime,
+        u.uWindStrength,
+        u.uTreeHeight,
+        u.uWindDir,
+      );
+      const leant = octahedral.impLeant(instanceMatrix, lean);
+      const view = modelViewMatrix.mul(leant);
+      const eyeCenter = view.mul(vec4(u.uImpCenter, 1)).xyz;
+      const scale = view.element(0).xyz.length().max(1e-6);
+      const extent = scale.mul(u.uImpRadius);
+      const localEye = octahedral.impLocalEye(view, eyeCenter, projection);
+      const towardEye = localEye.normalize();
+      const corner = positionGeometry.xy.div(u.uImpRadius);
+      const point = octahedral.impPoint(towardEye, corner, eyeCenter, extent, projection);
+      const sample = wgslSurface(shader, {
+        ...u,
+        projection,
+        pixel: screenCoordinate.xy,
+        vImpTint: varying(tint),
+        vImpPoint: varying(point),
+        vImpTowardEye: varying(towardEye),
+        vImpLocalEye: varying(localEye),
+        vImpRight: varying(view.element(0).xyz.div(scale)),
+        vImpUp: varying(view.element(1).xyz.div(scale)),
+        vImpFront: varying(view.element(2).xyz.div(scale)),
+        vImpEyeCenter: varying(eyeCenter),
+        vImpExtent: varying(extent),
+        vImpDetail: adaptive
+          ? varying(octahedral.impDetail(view, eyeCenter, u.uImpRadius, projection))
+          : float(1),
+      });
+      return {
+        positionPlaced: () => {
+          const shown = tint.x.greaterThanEqual(0).select(u.uImpRadius, 0);
+          return leant.mul(vec4(u.uImpCenter.add(point.mul(shown)), 1)).xyz;
+        },
+        depth: () => sample()[2].y,
+        color: () => vec4(sample()[0], 1),
+        roughness: () => sample()[2].x,
+        normal: () => sample()[1],
+      };
     },
-  });
-
-  const shadowDefines = { ...defines, DEPTH_ONLY: 1 };
-  const customDepthMaterial = new THREE.ShaderMaterial({
-    name: `${opts.name ?? "octahedral-impostor"}-depth`,
-    uniforms,
-    defines: { ...shadowDefines, DEPTH_PACKING: THREE.RGBADepthPacking },
-    side: THREE.DoubleSide,
-    vertexShader: SHADOW_VERT,
-    fragmentShader: DEPTH_FRAG,
-  });
-
-  const customDistanceMaterial = new THREE.ShaderMaterial({
-    name: `${opts.name ?? "octahedral-impostor"}-distance`,
-    uniforms,
-    defines: { ...shadowDefines },
-    side: THREE.DoubleSide,
-    vertexShader: SHADOW_VERT,
-    fragmentShader: DISTANCE_FRAG,
   });
 
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
   mesh.name = opts.name ?? "octahedral-impostor-forest";
   mesh.castShadow = opts.castShadow ?? true;
   mesh.receiveShadow = opts.receiveShadow ?? true;
-  mesh.customDepthMaterial = customDepthMaterial;
-  mesh.customDistanceMaterial = customDistanceMaterial;
   mesh.count = count;
 
   if (instances instanceof Float32Array) {
     mesh.instanceMatrix.array.set(instances.subarray(0, count * 16));
     mesh.instanceMatrix.needsUpdate = true;
+    const white = new THREE.Color(1, 1, 1);
+    for (let i = 0; i < count; i++) mesh.setColorAt(i, white);
   } else {
     const dummy = new THREE.Object3D();
     const c = new THREE.Color();
@@ -982,8 +814,6 @@ nonPerturbedNormal = normal;`,
     mesh,
     atlas,
     material,
-    customDepthMaterial,
-    customDistanceMaterial,
     uniforms,
     update(t, windStrength, windDirection) {
       if (disposed) return;
@@ -1016,8 +846,6 @@ nonPerturbedNormal = normal;`,
       hookHandle.dispose();
       geometry.dispose();
       material.dispose();
-      customDepthMaterial.dispose();
-      customDistanceMaterial.dispose();
       if (ownsAtlas) atlas.dispose();
     },
   };

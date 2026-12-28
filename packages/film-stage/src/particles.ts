@@ -1,7 +1,33 @@
-import * as THREE from "three";
+import {
+  attribute,
+  cameraPosition,
+  cameraProjectionMatrix,
+  cameraViewMatrix,
+  cameraWorldMatrix,
+  frontFacing,
+  int,
+  modelViewMatrix,
+  positionGeometry,
+  screenSize,
+  uniformArray,
+  uv,
+  varying,
+  vec4,
+} from "three/tsl";
+import * as THREE from "three/webgpu";
 
-import { addMaterialHook, shadowLike } from "./material-hooks";
+import { addMaterialHook, type HookNodes, type NodeOf } from "./material-hooks";
 import { mulberry32 } from "./random";
+import { floored } from "./shader-functions";
+import { wgslLibrary } from "./wgsl-library";
+import {
+  instancePlace,
+  pointCenter,
+  pointGeometry,
+  type VertexShader,
+  WgslMaterial,
+  WgslShaderNode,
+} from "./wgsl-material";
 
 export * from "./gunfire";
 
@@ -1368,8 +1394,8 @@ export interface RainSheetOptions {
 }
 
 export interface RainSheetHandle {
-  mesh: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
+  mesh: THREE.InstancedMesh<THREE.PlaneGeometry, WgslMaterial>;
+  material: WgslMaterial;
   update: (t: number, camera?: THREE.Camera) => void;
   follow: (camera: THREE.Camera) => void;
   setRoofBoxes: (boxes: readonly (THREE.Box3 | RainRoofBoxInput)[]) => void;
@@ -1380,120 +1406,6 @@ export interface RainSheetHandle {
 
 const MAX_RAIN_ROOFS = 8;
 const MAX_RAIN_HEADLIGHTS = 4;
-
-const RAIN_SHEET_VERTEX = `
-precision highp float;
-uniform float uTime;
-uniform vec3 uCenter;
-uniform vec3 uBounds;
-uniform vec3 uVelocity;
-uniform float uStreakWidth;
-uniform float uStreakLength;
-uniform float uNearHide;
-uniform int uRoofCount;
-uniform vec3 uRoofMin[${MAX_RAIN_ROOFS}];
-uniform vec3 uRoofMax[${MAX_RAIN_ROOFS}];
-
-in vec4 aDropSeed;
-out vec2 vUv;
-out vec3 vWorldPos;
-out float vAlphaMul;
-
-vec3 wrapAround(vec3 p, vec3 c, vec3 b) {
-  return c + mod(p - c + b * 0.5, b) - b * 0.5;
-}
-
-void main() {
-  vUv = uv;
-  float speedMul = 0.78 + 0.44 * aDropSeed.w;
-  vec3 rawPos = aDropSeed.xyz + uVelocity * (speedMul * uTime);
-  vec3 dropCenter = wrapAround(rawPos, uCenter, uBounds);
-
-  float culled = 0.0;
-  for (int r = 0; r < ${MAX_RAIN_ROOFS}; r++) {
-    if (r >= uRoofCount) break;
-    vec3 rMin = uRoofMin[r];
-    vec3 rMax = uRoofMax[r];
-    if (dropCenter.x >= rMin.x && dropCenter.x <= rMax.x &&
-        dropCenter.z >= rMin.z && dropCenter.z <= rMax.z &&
-        dropCenter.y <= rMax.y) {
-      culled = 1.0;
-      break;
-    }
-  }
-
-  vec3 toCam = cameraPosition - dropCenter;
-  float camDist = length(toCam);
-  if (culled > 0.5 || camDist < uNearHide) {
-    vAlphaMul = 0.0;
-    vWorldPos = dropCenter;
-    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-    return;
-  }
-
-  vec3 fallAxis = length(uVelocity) > 1e-4 ? normalize(-uVelocity) : vec3(0.0, 1.0, 0.0);
-  vec3 viewDir = toCam / max(camDist, 1e-4);
-  vec3 side = cross(viewDir, fallAxis);
-  float sideLen = length(side);
-  side = sideLen > 1e-4 ? side / sideLen : vec3(1.0, 0.0, 0.0);
-
-  float lenScale = uStreakLength * speedMul;
-  float widScale = uStreakWidth * (0.8 + 0.4 * aDropSeed.w);
-  vec3 worldPos = dropCenter + side * (position.x * widScale) + fallAxis * (position.y * lenScale);
-  vWorldPos = worldPos;
-  vAlphaMul = smoothstep(uNearHide, uNearHide + 1.2, camDist) * (0.55 + 0.45 * aDropSeed.w);
-  gl_Position = projectionMatrix * viewMatrix * vec4(worldPos, 1.0);
-}
-`;
-
-const RAIN_SHEET_FRAGMENT = `
-precision highp float;
-uniform vec3 uColor;
-uniform float uOpacity;
-uniform float uAmbientIntensity;
-uniform float uIntensity;
-uniform int uLightCount;
-uniform vec4 uLightPosRange[${MAX_RAIN_HEADLIGHTS}];
-uniform vec4 uLightDirCos[${MAX_RAIN_HEADLIGHTS}];
-uniform vec4 uLightColorInt[${MAX_RAIN_HEADLIGHTS}];
-
-in vec2 vUv;
-in vec3 vWorldPos;
-in float vAlphaMul;
-out vec4 fragColor;
-
-void main() {
-  if (vAlphaMul <= 0.001 || uIntensity <= 0.001) discard;
-  vec2 c = vUv * 2.0 - 1.0;
-  float ax = max(0.0, 1.0 - abs(c.x) * 1.4);
-  float ay = max(0.0, 1.0 - abs(c.y));
-  float streak = pow(ax, 1.8) * pow(ay, 1.25);
-
-  vec3 lighting = uColor * uAmbientIntensity;
-  for (int i = 0; i < ${MAX_RAIN_HEADLIGHTS}; i++) {
-    if (i >= uLightCount) break;
-    vec3 lPos = uLightPosRange[i].xyz;
-    float lRange = max(uLightPosRange[i].w, 0.1);
-    vec3 lDir = uLightDirCos[i].xyz;
-    float lCosOuter = uLightDirCos[i].w;
-    vec3 lCol = uLightColorInt[i].rgb;
-    float lInt = uLightColorInt[i].w;
-
-    vec3 toDrop = vWorldPos - lPos;
-    float d = length(toDrop);
-    if (d < lRange && d > 1e-4) {
-      vec3 dir = toDrop / d;
-      float cone = smoothstep(lCosOuter, min(1.0, lCosOuter + 0.18), dot(dir, lDir));
-      float atten = pow(max(1.0 - d / lRange, 0.0), 2.0);
-      lighting += lCol * lInt * cone * atten * 2.4;
-    }
-  }
-
-  float a = clamp(streak * uOpacity * vAlphaMul * uIntensity, 0.0, 1.0);
-  if (a < 0.003) discard;
-  fragColor = vec4(max(lighting, vec3(0.0)), a);
-}
-`;
 
 function toVec3FromInput(v: Vec3Input | undefined, fallback: readonly [number, number, number]): THREE.Vector3 {
   if (v instanceof THREE.Vector3) {
@@ -1512,6 +1424,92 @@ function toVec3FromInput(v: Vec3Input | undefined, fallback: readonly [number, n
   }
   return new THREE.Vector3(fallback[0], fallback[1], fallback[2]);
 }
+
+const rainShader = {
+  name: "rainSheet",
+  vertexShader: {
+    varyings: { vUv: "vec2f", vWorldPos: "vec3f", vAlphaMul: "f32" },
+    inputs: () => ({ projection: cameraProjectionMatrix, view: cameraViewMatrix, eye: cameraPosition, corner: positionGeometry, cornerUv: uv(), aDropSeed: attribute("aDropSeed", "vec4") }),
+    uses: [floored],
+    functions: `
+fn wrapAround(p: vec3f, c: vec3f, b: vec3f) -> vec3f {
+  return c + floorMod3d(p - c + b * 0.5, b) - b * 0.5;
+}
+`,
+    body: `
+  vUv = cornerUv;
+  let speedMul = 0.78 + 0.44 * aDropSeed.w;
+  let rawPos = aDropSeed.xyz + uVelocity * (speedMul * uTime);
+  let dropCenter = wrapAround(rawPos, uCenter, uBounds);
+
+  var culled = 0.0;
+  for (var r = 0; r < 8; r++) {
+    if (r >= i32(uRoofCount)) { break; }
+    let rMin = uRoofMin[r];
+    let rMax = uRoofMax[r];
+    if (dropCenter.x >= rMin.x && dropCenter.x <= rMax.x &&
+        dropCenter.z >= rMin.z && dropCenter.z <= rMax.z &&
+        dropCenter.y <= rMax.y) {
+      culled = 1.0;
+      break;
+    }
+  }
+
+  let toCam = eye - dropCenter;
+  let camDist = length(toCam);
+  if (culled > 0.5 || camDist < uNearHide) {
+    vAlphaMul = 0.0;
+    vWorldPos = dropCenter;
+    clip = vec4f(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
+
+  let fallAxis = select(vec3f(0.0, 1.0, 0.0), normalize(-uVelocity), length(uVelocity) > 1e-4);
+  let viewDir = toCam / max(camDist, 1e-4);
+  var side = cross(viewDir, fallAxis);
+  let sideLen = length(side);
+  side = select(vec3f(1.0, 0.0, 0.0), side / sideLen, sideLen > 1e-4);
+
+  let lenScale = uStreakLength * speedMul;
+  let widScale = uStreakWidth * (0.8 + 0.4 * aDropSeed.w);
+  let worldPos = dropCenter + side * (corner.x * widScale) + fallAxis * (corner.y * lenScale);
+  vWorldPos = worldPos;
+  vAlphaMul = smoothstep(uNearHide, uNearHide + 1.2, camDist) * (0.55 + 0.45 * aDropSeed.w);
+  clip = projection * view * vec4f(worldPos, 1.0);
+`,
+  },
+  body: `
+  if (vAlphaMul <= 0.001 || uIntensity <= 0.001) { discard; }
+  let c = vUv * 2.0 - 1.0;
+  let ax = max(0.0, 1.0 - abs(c.x) * 1.4);
+  let ay = max(0.0, 1.0 - abs(c.y));
+  let streak = pow(ax, 1.8) * pow(ay, 1.25);
+
+  var lighting = uColor * uAmbientIntensity;
+  for (var i = 0; i < 4; i++) {
+    if (i >= i32(uLightCount)) { break; }
+    let lPos = uLightPosRange[i].xyz;
+    let lRange = max(uLightPosRange[i].w, 0.1);
+    let lDir = uLightDirCos[i].xyz;
+    let lCosOuter = uLightDirCos[i].w;
+    let lCol = uLightColorInt[i].rgb;
+    let lInt = uLightColorInt[i].w;
+
+    let toDrop = vWorldPos - lPos;
+    let d = length(toDrop);
+    if (d < lRange && d > 1e-4) {
+      let dir = toDrop / d;
+      let cone = smoothstep(lCosOuter, min(1.0, lCosOuter + 0.18), dot(dir, lDir));
+      let atten = pow(max(1.0 - d / lRange, 0.0), 2.0);
+      lighting += lCol * lInt * cone * atten * 2.4;
+    }
+  }
+
+  let a = saturate(streak * uOpacity * vAlphaMul * uIntensity);
+  if (a < 0.003) { discard; }
+  return vec4f(max(lighting, vec3f(0.0)), a);
+`,
+};
 
 export function createRainSheet(opts: RainSheetOptions = {}): RainSheetHandle {
   const count = clamp(Math.round(positiveOr(opts.count, 2400)), 16, 40000);
@@ -1550,9 +1548,8 @@ export function createRainSheet(opts: RainSheetOptions = {}): RainSheetHandle {
   }
   geometry.setAttribute("aDropSeed", new THREE.InstancedBufferAttribute(dropSeeds, 4));
 
-  const material = new THREE.ShaderMaterial({
-    name: "rain-sheet",
-    glslVersion: THREE.GLSL3,
+  const material = new WgslMaterial({
+    ...rainShader,
     uniforms: {
       uTime: { value: 0 },
       uCenter: { value: center.clone() },
@@ -1573,11 +1570,12 @@ export function createRainSheet(opts: RainSheetOptions = {}): RainSheetHandle {
       uLightDirCos: { value: lightDirCos },
       uLightColorInt: { value: lightColorInt },
     },
-    vertexShader: RAIN_SHEET_VERTEX,
-    fragmentShader: RAIN_SHEET_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
+    settings: {
+      name: "rain-sheet",
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    },
   });
 
   const mesh = new THREE.InstancedMesh(geometry, material, count);
@@ -1671,33 +1669,35 @@ export function createRainSheet(opts: RainSheetOptions = {}): RainSheetHandle {
   };
 }
 
-const BILLOW_NOISE_GLSL = `
-float pnHash(vec2 p) {
-  p = fract(p * vec2(0.1031, 0.1030));
+const billows = wgslLibrary(`
+fn pnHash(p_in: vec2f) -> f32 {
+  var p = p_in;
+  p = fract(p * vec2f(0.1031, 0.1030));
   p += dot(p, p.yx + 33.33);
   return fract((p.x + p.y) * p.x);
 }
-float pnNoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
+fn pnNoise(p: vec2f) -> f32 {
+  let i = floor(p);
+  var f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(
-    mix(pnHash(i), pnHash(i + vec2(1.0, 0.0)), f.x),
-    mix(pnHash(i + vec2(0.0, 1.0)), pnHash(i + vec2(1.0, 1.0)), f.x),
+    mix(pnHash(i), pnHash(i + vec2f(1.0, 0.0)), f.x),
+    mix(pnHash(i + vec2f(0.0, 1.0)), pnHash(i + vec2f(1.0, 1.0)), f.x),
     f.y
   );
 }
-float pnFbm(vec2 p) {
-  float s = 0.0;
-  float a = 0.5;
-  for (int i = 0; i < 5; i++) {
+fn pnFbm(p_in: vec2f) -> f32 {
+  var p = p_in;
+  var s = 0.0;
+  var a = 0.5;
+  for (var i = 0; i < 5; i++) {
     s += a * pnNoise(p);
-    p = mat2(1.6, -1.2, 1.2, 1.6) * p + 7.7;
+    p = mat2x2f(1.6, -1.2, 1.2, 1.6) * p + 7.7;
     a *= 0.5;
   }
   return s;
 }
-`;
+`);
 
 export interface PuffParticle {
   x: number;
@@ -1722,11 +1722,48 @@ export interface PuffCloudOptions {
 
 export interface PuffCloudHandle {
   readonly mesh: THREE.InstancedMesh;
-  readonly material: THREE.ShaderMaterial;
+  readonly material: WgslMaterial;
   readonly light: (camera: THREE.Camera, sun: THREE.Vector3) => void;
   readonly set: (list: readonly PuffParticle[], eye: THREE.Vector3) => void;
   readonly dispose: () => void;
 }
+
+const puffShader = {
+  name: "puffCloud",
+  uses: [billows],
+  vertexShader: {
+    varyings: { vDisc: "vec2f", vPuff: "vec4f", vSoot: "f32", vHeight: "f32", vFar: "f32" },
+    inputs: () => ({ viewInverse: cameraWorldMatrix, projection: cameraProjectionMatrix, modelView: modelViewMatrix, instance: instancePlace(), corner: positionGeometry, aPuff: attribute("aPuff", "vec4"), aSoot: attribute("aSoot", "float") }),
+    body: `
+  vDisc = corner.xy * 2.0;
+  vPuff = aPuff;
+  vSoot = aSoot;
+  var mv = modelView * vec4f(instance[3].xyz, 1.0);
+  mv = vec4f(mv.xy + corner.xy * aPuff.x, mv.zw);
+  vHeight = (viewInverse * mv).y;
+  vFar = max(length(mv.xyz), 0.001);
+  mv = vec4f(mv.xyz * (1.0 - min(0.5 * aPuff.x, 1.6) / vFar), mv.w);
+  clip = projection * mv;
+`,
+  },
+  body: `
+  let l = length(vDisc);
+  if (l > 1.0) { discard; }
+  let q = vDisc * 1.25 + vPuff.z * 23.0;
+  let warp = vec2f(pnFbm(q * 1.3 + vPuff.w * 0.35), pnFbm(q * 1.3 + 5.2 - vPuff.w * 0.3)) - 0.47;
+  let n = pnFbm(q * 1.8 + warp * 2.1 + vec2f(0.0, -vPuff.w * 0.5));
+  let body = 1.0 - smoothstep(0.12, 1.0, l + (0.5 - n) * 1.05);
+  let a = body * (1.0 - smoothstep(0.72, 1.0, l)) * vPuff.y * smoothstep(0.02, 0.5, vHeight);
+  if (a < 0.004) { discard; }
+  let N = normalize(vec3f(vDisc * 1.05 + warp * 1.5, 0.55 + 0.5 * n));
+  let sun = smoothstep(0.1, 0.95, 0.5 + 0.5 * dot(N, uSunView)) * (0.62 + 0.55 * n);
+  let dust = mix(uShade, uLit, sun);
+  let sootCol = mix(vec3f(0.075, 0.078, 0.085), vec3f(0.42, 0.38, 0.34), sun);
+  let c = mix(dust, sootCol, vSoot);
+  let fog = 1.0 - exp(-uThick * uThick * vFar * vFar);
+  return vec4f(mix(c, uHaze, fog), a);
+`,
+};
 
 export function createPuffCloud(options: PuffCloudOptions = {}): PuffCloudHandle {
   const maxCount = Math.max(1, Math.floor(positiveOr(options.maxCount, 256)));
@@ -1739,58 +1776,8 @@ export function createPuffCloud(options: PuffCloudOptions = {}): PuffCloudHandle
   geometry.setAttribute("aSoot", soot);
 
   const sunUniform = { value: new THREE.Vector3(0, 1, 0) };
-  const material = new THREE.ShaderMaterial({
-    name: options.name ?? "Dust and smoke",
-    vertexShader: `
-attribute vec4 aPuff;
-attribute float aSoot;
-varying vec2 vDisc;
-varying vec4 vPuff;
-varying float vSoot;
-varying float vHeight;
-varying float vFar;
-void main() {
-  vDisc = position.xy * 2.0;
-  vPuff = aPuff;
-  vSoot = aSoot;
-  vec4 mv = modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0);
-  mv.xy += position.xy * aPuff.x;
-  vHeight = (inverse(viewMatrix) * mv).y;
-  vFar = max(length(mv.xyz), 0.001);
-  mv.xyz *= 1.0 - min(0.5 * aPuff.x, 1.6) / vFar;
-  gl_Position = projectionMatrix * mv;
-}
-`,
-    fragmentShader: `
-uniform vec3 uSunView;
-uniform vec3 uHaze;
-uniform vec3 uLit;
-uniform vec3 uShade;
-uniform float uThick;
-varying vec2 vDisc;
-varying vec4 vPuff;
-varying float vSoot;
-varying float vHeight;
-varying float vFar;
-${BILLOW_NOISE_GLSL}
-void main() {
-  float l = length(vDisc);
-  if (l > 1.0) discard;
-  vec2 q = vDisc * 1.25 + vPuff.z * 23.0;
-  vec2 warp = vec2(pnFbm(q * 1.3 + vPuff.w * 0.35), pnFbm(q * 1.3 + 5.2 - vPuff.w * 0.3)) - 0.47;
-  float n = pnFbm(q * 1.8 + warp * 2.1 + vec2(0.0, -vPuff.w * 0.5));
-  float body = 1.0 - smoothstep(0.12, 1.0, l + (0.5 - n) * 1.05);
-  float a = body * (1.0 - smoothstep(0.72, 1.0, l)) * vPuff.y * smoothstep(0.02, 0.5, vHeight);
-  if (a < 0.004) discard;
-  vec3 N = normalize(vec3(vDisc * 1.05 + warp * 1.5, 0.55 + 0.5 * n));
-  float sun = smoothstep(0.1, 0.95, 0.5 + 0.5 * dot(N, uSunView)) * (0.62 + 0.55 * n);
-  vec3 dust = mix(uShade, uLit, sun);
-  vec3 sootCol = mix(vec3(0.075, 0.078, 0.085), vec3(0.42, 0.38, 0.34), sun);
-  vec3 c = mix(dust, sootCol, vSoot);
-  float fog = 1.0 - exp(-uThick * uThick * vFar * vFar);
-  gl_FragColor = vec4(mix(c, uHaze, fog), a);
-}
-`,
+  const material = new WgslMaterial({
+    ...puffShader,
     uniforms: {
       uSunView: sunUniform,
       uHaze: { value: hazeColor },
@@ -1798,8 +1785,11 @@ void main() {
       uShade: { value: new THREE.Color(options.shadeColor ?? new THREE.Color(0.34, 0.32, 0.31)) },
       uThick: { value: thick },
     },
-    transparent: true,
-    depthWrite: false,
+    settings: {
+      name: options.name ?? "Dust and smoke",
+      transparent: true,
+      depthWrite: false,
+    },
   });
 
   const mesh = new THREE.InstancedMesh(geometry, material, maxCount);
@@ -1903,6 +1893,32 @@ function buildSplashColumnGeometry(): THREE.LatheGeometry {
   return g;
 }
 
+const splashDropShader = {
+  name: "splashDrop",
+  result: "vec3f" as const,
+  body: `
+
+let age = hit.z - aLaunch.w;
+let k = sqrt(max(hit.w, 0.0));
+let dir = vec2f(cos(aLaunch.x), sin(aLaunch.x));
+let drag = 1.6;
+let gone = (1.0 - exp(-drag * max(age, 0.0))) / drag;
+let at = vec3f(
+  dir.x * (aShape.y + aLaunch.y * gone) * k,
+  aLaunch.z * k * age - 4.9 * age * age,
+  dir.y * (aShape.y + aLaunch.y * gone) * k
+);
+let speed = vec3f(dir.x * aLaunch.y * k, aLaunch.z * k - 9.8 * age, dir.y * aLaunch.y * k);
+let on = step(0.0, age) * step(0.0, at.y) * step(0.001, hit.w);
+let v = length(speed);
+let w = select(vec3f(0.0, 1.0, 0.0), speed / v, v > 0.01);
+let s = select(normalize(cross(w, vec3f(0.0, 1.0, 0.0))), vec3f(1.0, 0.0, 0.0), abs(w.y) > 0.98);
+let u = cross(s, w);
+let size = aShape.x * (0.75 + 0.95 * k) * on;
+return vec3f(hit.x, 0.0, hit.y) + at + (s * corner.x + u * corner.z) * size + w * corner.y * size * (1.0 + v * 0.7);
+`,
+};
+
 export function createWaterSplashes(
   optionsOrMax: number | WaterSplashesOptions = {},
 ): WaterSplashesHandle {
@@ -1968,40 +1984,17 @@ export function createWaterSplashes(
   addMaterialHook(dropMaterial, {
     id: `film-stage-water-splash-${most}`,
     key: splashHookKey,
-    uniforms: { uHits: { value: hits } },
-    onBeforeCompile(shader) {
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          "#include <common>",
-          `#include <common>
-attribute vec4 aLaunch;
-attribute vec4 aShape;
-uniform vec4 uHits[${hitCap}];`,
-        )
-        .replace("#include <beginnormal_vertex>", "vec3 objectNormal = normal;")
-        .replace(
-          "#include <begin_vertex>",
-          `vec4 hit = uHits[int(aShape.z + 0.5)];
-float age = hit.z - aLaunch.w;
-float k = sqrt(max(hit.w, 0.0));
-vec2 dir = vec2(cos(aLaunch.x), sin(aLaunch.x));
-float drag = 1.6;
-float gone = (1.0 - exp(-drag * max(age, 0.0))) / drag;
-vec3 at = vec3(
-  dir.x * (aShape.y + aLaunch.y * gone) * k,
-  aLaunch.z * k * age - 4.9 * age * age,
-  dir.y * (aShape.y + aLaunch.y * gone) * k
-);
-vec3 speed = vec3(dir.x * aLaunch.y * k, aLaunch.z * k - 9.8 * age, dir.y * aLaunch.y * k);
-float on = step(0.0, age) * step(0.0, at.y) * step(0.001, hit.w);
-float v = length(speed);
-vec3 w = v > 0.01 ? speed / v : vec3(0.0, 1.0, 0.0);
-vec3 s = abs(w.y) > 0.98 ? vec3(1.0, 0.0, 0.0) : normalize(cross(w, vec3(0.0, 1.0, 0.0)));
-vec3 u = cross(s, w);
-float size = aShape.x * (0.75 + 0.95 * k) * on;
-vec3 transformed = vec3(hit.x, 0.0, hit.y) + at + (s * position.x + u * position.z) * size + w * position.y * size * (1.0 + v * 0.7);`,
-        );
-    },
+nodes: () => ({
+      position: () => {
+        const shape = attribute("aShape", "vec4");
+        return new WgslShaderNode(splashDropShader, {
+          hit: uniformArray(hits).element(int(shape.z.add(0.5))),
+          aLaunch: attribute("aLaunch", "vec4"),
+          aShape: shape,
+          corner: positionGeometry,
+        }) as unknown as NodeOf<"vec3">;
+      },
+    }),
   });
 
   const dropsMesh = new THREE.Mesh(geometry, dropMaterial);
@@ -2292,10 +2285,8 @@ export function createSandBurst(options: SandBurstOptions): SandBurstHandle {
   quad.setAttribute("aLook", new THREE.InstancedBufferAttribute(lookBuf, 4));
 
   const floor = options.heightAt(options.centre.x, options.centre.z);
-  const dustMat = new THREE.ShaderMaterial({
-    name: "Sand dust",
-    transparent: true,
-    depthWrite: false,
+  const dustMat = new WgslMaterial({
+    ...sandDustShader,
     uniforms: {
       uT: { value: 0 },
       uFloor: { value: floor },
@@ -2303,55 +2294,11 @@ export function createSandBurst(options: SandBurstOptions): SandBurstHandle {
       uLit: { value: new THREE.Color(options.litColor ?? "#e8d6b3") },
       uShade: { value: new THREE.Color(options.shadeColor ?? "#6c5d47") },
     },
-    vertexShader: `
-attribute vec4 aFrom;
-attribute vec3 aSpeed;
-attribute vec4 aLook;
-uniform float uT;
-varying vec2 vP;
-varying float vAge;
-varying vec3 vWorld;
-varying float vSeed;
-varying float vDense;
-void main() {
-  float age = uT - aFrom.w;
-  float life = 0.8 + 0.9 * fract(aLook.z * 7.3);
-  vAge = age / life;
-  vP = position.xy * 2.0;
-  vSeed = aLook.z;
-  vDense = aLook.w;
-  float drag = 4.2;
-  vec3 c = aFrom.xyz + aSpeed * (1.0 - exp(-drag * max(age, 0.0))) / drag + vec3(-0.5, 0.16, 0.5) * max(age, 0.0);
-  float size = mix(aLook.x, aLook.y, 1.0 - exp(-2.6 * max(age, 0.0)));
-  float a = aLook.z + age * 0.35;
-  vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * size;
-  vec4 view = viewMatrix * vec4(c, 1.0);
-  view.xy += q;
-  vWorld = (inverse(viewMatrix) * view).xyz;
-  gl_Position = age < 0.0 || age > life ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * view;
-}
-`,
-    fragmentShader: `
-uniform float uFloor;
-uniform vec3 uLit;
-uniform vec3 uShade;
-varying vec2 vP;
-varying float vAge;
-varying vec3 vWorld;
-varying float vSeed;
-varying float vDense;
-${BILLOW_NOISE_GLSL}
-void main() {
-  float r = length(vP);
-  float body = pnFbm(vP * 1.9 + vSeed);
-  float a = 1.0 - smoothstep(0.1, 1.0, r + (body - 0.5) * 1.1);
-  a *= smoothstep(0.0, 0.03, vAge) * pow(max(1.0 - vAge, 0.0), 1.7) * vDense;
-  a *= smoothstep(-0.02, 0.28, vWorld.y - uFloor);
-  if (a < 0.003) discard;
-  float top = clamp(0.5 + 0.45 * vP.y + (body - 0.5) * 0.9, 0.0, 1.0);
-  gl_FragColor = vec4(mix(uShade, uLit, top), a);
-}
-`,
+    settings: {
+      name: "Sand dust",
+      transparent: true,
+      depthWrite: false,
+    },
   });
   const dust = new THREE.Mesh(quad, dustMat);
   dust.name = "Sand dust";
@@ -2421,6 +2368,42 @@ void main() {
   return { group, update, set: update, setLight, dispose };
 }
 
+const sandDustShader = {
+  name: "sandDust",
+  uses: [billows],
+  vertexShader: {
+    varyings: { vP: "vec2f", vAge: "f32", vWorld: "vec3f", vSeed: "f32", vDense: "f32" },
+    inputs: () => ({ viewInverse: cameraWorldMatrix, projection: cameraProjectionMatrix, view: cameraViewMatrix, corner: positionGeometry, aFrom: attribute("aFrom", "vec4"), aSpeed: attribute("aSpeed", "vec3"), aLook: attribute("aLook", "vec4") }),
+    body: `
+  let age = uT - aFrom.w;
+  let life = 0.8 + 0.9 * fract(aLook.z * 7.3);
+  vAge = age / life;
+  vP = corner.xy * 2.0;
+  vSeed = aLook.z;
+  vDense = aLook.w;
+  let drag = 4.2;
+  let c = aFrom.xyz + aSpeed * (1.0 - exp(-drag * max(age, 0.0))) / drag + vec3f(-0.5, 0.16, 0.5) * max(age, 0.0);
+  let size = mix(aLook.x, aLook.y, 1.0 - exp(-2.6 * max(age, 0.0)));
+  let a = aLook.z + age * 0.35;
+  let q = mat2x2f(cos(a), sin(a), -sin(a), cos(a)) * corner.xy * size;
+  var view = view * vec4f(c, 1.0);
+  view = vec4f(view.xy + q, view.zw);
+  vWorld = (viewInverse * view).xyz;
+  clip = select(projection * view, vec4f(2.0, 2.0, 2.0, 1.0), age < 0.0 || age > life);
+`,
+  },
+  body: `
+  let r = length(vP);
+  let body = pnFbm(vP * 1.9 + vSeed);
+  var a = 1.0 - smoothstep(0.1, 1.0, r + (body - 0.5) * 1.1);
+  a *= smoothstep(0.0, 0.03, vAge) * pow(max(1.0 - vAge, 0.0), 1.7) * vDense;
+  a *= smoothstep(-0.02, 0.28, vWorld.y - uFloor);
+  if (a < 0.003) { discard; }
+  let top = saturate(0.5 + 0.45 * vP.y + (body - 0.5) * 0.9);
+  return vec4f(mix(uShade, uLit, top), a);
+`,
+};
+
 export interface SprayBurst {
   x: number;
   z: number;
@@ -2441,10 +2424,50 @@ export interface WaterSprayHandle {
   readonly group: THREE.Group;
   readonly mesh: THREE.Group;
   readonly beads: THREE.InstancedMesh;
-  readonly mist: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
+  readonly mist: THREE.Mesh<THREE.InstancedBufferGeometry, WgslMaterial>;
   readonly set: (list: readonly SprayBurst[]) => void;
   readonly dispose: () => void;
 }
+
+const sprayMistShader = {
+  name: "sprayMist",
+  uses: [billows],
+  vertexShader: {
+    varyings: { vP: "vec2f", vAge: "f32", vSeed: "f32", vY: "f32", vThin: "f32" },
+    inputs: () => ({ viewInverse: cameraWorldMatrix, projection: cameraProjectionMatrix, view: cameraViewMatrix, corner: positionGeometry, aJet: attribute("aJet", "vec4"), aLook: attribute("aLook", "vec4") }),
+    body: `
+  let b = i32(aLook.x + 0.5);
+  let burst = uBurst[b];
+  let age = burst.z - aLook.y;
+  let life = 0.5 + 0.5 * fract(aLook.z * 7.3);
+  vAge = age / life;
+  vP = corner.xy * 2.0;
+  vSeed = aLook.z;
+  vThin = min(burst.w, 1.0) * (0.45 + 0.75 * fract(aLook.z * 5.1));
+  let t = max(age, 0.0);
+  let out2 = vec2f(cos(aJet.x), sin(aJet.x));
+  let speed = vec3f(out2.x * aJet.y, aJet.z, out2.y * aJet.y) * burst.w + vec3f(uAhead[b].x, 0.0, uAhead[b].y) * 0.5;
+  let c = vec3f(burst.x, 0.02, burst.y) + vec3f(uAhead[b].x, 0.0, uAhead[b].y) * aJet.w + vec3f(out2.x, 0.0, out2.y) * 0.24 + speed * t - vec3f(0.0, 4.4 * t * t, 0.0);
+  let fall = speed - vec3f(0.0, 8.8 * t, 0.0);
+  let along = normalize((view * vec4f(fall, 0.0)).xy + vec2f(1e-4, 0.0));
+  let size = aLook.w * (0.26 + 1.1 * t);
+  let q = along * corner.y * size * (0.85 + 0.6 * fract(aLook.z * 3.7)) + vec2f(along.y, -along.x) * corner.x * size;
+  var view = view * vec4f(c, 1.0);
+  view = vec4f(view.xy + q, view.zw);
+  vY = (viewInverse * view).y;
+  clip = select(projection * view, vec4f(2.0, 2.0, 2.0, 1.0), age < 0.0 || vAge > 1.0 || burst.w <= 0.0);
+`,
+  },
+  body: `
+  let r = length(vP);
+  let body = pnFbm(vP * vec2f(2.6, 1.9) + vSeed);
+  let fine = pnFbm(vP * vec2f(9.0, 7.0) + vSeed * 2.0);
+  var a = (1.0 - smoothstep(0.15, 1.0, r + (body - 0.5) * 1.3)) * smoothstep(0.28 + 0.3 * vAge, 0.75, fine * 0.65 + body * 0.5);
+  a *= smoothstep(0.0, 0.06, vAge) * pow(max(1.0 - vAge, 0.0), 1.3) * 0.75 * vThin * smoothstep(-0.02, 0.1, vY);
+  if (a < 0.004) { discard; }
+  return vec4f(mix(vec3f(0.62, 0.72, 0.74), vec3f(1.55, 1.5, 1.4), saturate(body * 0.9 + 0.3 * vP.y)), a);
+`,
+};
 
 export function createWaterSpray(
   optionsOrMax: number | WaterSprayOptions = {},
@@ -2495,64 +2518,17 @@ export function createWaterSpray(
 
   const uBurst = Array.from({ length: bursts }, () => new THREE.Vector4(0, 0, -1, 0));
   const uAhead = Array.from({ length: bursts }, () => new THREE.Vector2());
-  const mistMat = new THREE.ShaderMaterial({
-    name: "Spray mist",
-    transparent: true,
-    depthWrite: false,
+  const mistMat = new WgslMaterial({
+    ...sprayMistShader,
     uniforms: {
       uBurst: { value: uBurst },
       uAhead: { value: uAhead },
     },
-    vertexShader: `
-attribute vec4 aJet;
-attribute vec4 aLook;
-uniform vec4 uBurst[${bursts}];
-uniform vec2 uAhead[${bursts}];
-varying vec2 vP;
-varying float vAge;
-varying float vSeed;
-varying float vY;
-varying float vThin;
-void main() {
-  int b = int(aLook.x + 0.5);
-  vec4 burst = uBurst[b];
-  float age = burst.z - aLook.y;
-  float life = 0.5 + 0.5 * fract(aLook.z * 7.3);
-  vAge = age / life;
-  vP = position.xy * 2.0;
-  vSeed = aLook.z;
-  vThin = min(burst.w, 1.0) * (0.45 + 0.75 * fract(aLook.z * 5.1));
-  float t = max(age, 0.0);
-  vec2 out2 = vec2(cos(aJet.x), sin(aJet.x));
-  vec3 speed = vec3(out2.x * aJet.y, aJet.z, out2.y * aJet.y) * burst.w + vec3(uAhead[b].x, 0.0, uAhead[b].y) * 0.5;
-  vec3 c = vec3(burst.x, 0.02, burst.y) + vec3(uAhead[b].x, 0.0, uAhead[b].y) * aJet.w + vec3(out2.x, 0.0, out2.y) * 0.24 + speed * t - vec3(0.0, 4.4 * t * t, 0.0);
-  vec3 fall = speed - vec3(0.0, 8.8 * t, 0.0);
-  vec2 along = normalize((viewMatrix * vec4(fall, 0.0)).xy + vec2(1e-4, 0.0));
-  float size = aLook.w * (0.26 + 1.1 * t);
-  vec2 q = along * position.y * size * (0.85 + 0.6 * fract(aLook.z * 3.7)) + vec2(along.y, -along.x) * position.x * size;
-  vec4 view = viewMatrix * vec4(c, 1.0);
-  view.xy += q;
-  vY = (inverse(viewMatrix) * view).y;
-  gl_Position = age < 0.0 || vAge > 1.0 || burst.w <= 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * view;
-}
-`,
-    fragmentShader: `
-varying vec2 vP;
-varying float vAge;
-varying float vSeed;
-varying float vY;
-varying float vThin;
-${BILLOW_NOISE_GLSL}
-void main() {
-  float r = length(vP);
-  float body = pnFbm(vP * vec2(2.6, 1.9) + vSeed);
-  float fine = pnFbm(vP * vec2(9.0, 7.0) + vSeed * 2.0);
-  float a = (1.0 - smoothstep(0.15, 1.0, r + (body - 0.5) * 1.3)) * smoothstep(0.28 + 0.3 * vAge, 0.75, fine * 0.65 + body * 0.5);
-  a *= smoothstep(0.0, 0.06, vAge) * pow(max(1.0 - vAge, 0.0), 1.3) * 0.75 * vThin * smoothstep(-0.02, 0.1, vY);
-  if (a < 0.004) discard;
-  gl_FragColor = vec4(mix(vec3(0.62, 0.72, 0.74), vec3(1.55, 1.5, 1.4), clamp(body * 0.9 + 0.3 * vP.y, 0.0, 1.0)), a);
-}
-`,
+    settings: {
+      name: "Spray mist",
+      transparent: true,
+      depthWrite: false,
+    },
   });
   const mist = new THREE.Mesh(mistGeo, mistMat);
   mist.name = "Spray mist";
@@ -2663,7 +2639,7 @@ export interface MuzzleFlashOptions {
 }
 
 export interface MuzzleFlashHandle {
-  readonly sprite: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  readonly sprite: THREE.Mesh<THREE.PlaneGeometry, WgslMaterial>;
   readonly light: THREE.PointLight;
   readonly set: (
     muzzle: THREE.Vector3,
@@ -2676,52 +2652,58 @@ export interface MuzzleFlashHandle {
   readonly dispose: () => void;
 }
 
-export function createMuzzleFlash(options: MuzzleFlashOptions = {}): MuzzleFlashHandle {
-  const material = new THREE.ShaderMaterial({
-    name: "Muzzle flash",
-    vertexShader: `
-uniform float uSize;
-varying vec2 vAt;
-void main() {
-  vAt = position.xy * 2.0;
-  vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-  vec2 rawUp = (modelViewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy;
-  float upLen = length(rawUp);
-  vec2 up = upLen > 1e-5 ? rawUp / upLen : vec2(0.0, 1.0);
-  mv.xy += (vec2(up.y, -up.x) * position.x + up * (position.y + 0.12)) * uSize;
+const muzzleShader = {
+  name: "muzzleFlash",
+  vertexShader: {
+    varyings: { vAt: "vec2f" },
+    inputs: () => ({ projection: cameraProjectionMatrix, modelView: modelViewMatrix, corner: positionGeometry }),
+    body: `
+  vAt = corner.xy * 2.0;
+  var mv = modelView * vec4f(0.0, 0.0, 0.0, 1.0);
+  let rawUp = (modelView * vec4f(0.0, 1.0, 0.0, 0.0)).xy;
+  let upLen = length(rawUp);
+  let up = select(vec2f(0.0, 1.0), rawUp / upLen, upLen > 1e-5);
+  mv = vec4f(mv.xy + (vec2f(up.y, -up.x) * corner.x + up * (corner.y + 0.12)) * uSize, mv.zw);
   mv.z += 0.03;
-  gl_Position = projectionMatrix * mv;
-}
+  clip = projection * mv;
 `,
-    fragmentShader: `
-uniform float uPower;
-uniform float uSeed;
-varying vec2 vAt;
-float mfHash(float n) { return fract(sin(n * 91.7 + uSeed * 37.3) * 43758.5453); }
-void main() {
-  float l = length(vAt);
-  float a = atan(vAt.x, vAt.y);
-  float spikes = 0.0;
-  for (int i = 0; i < 6; i++) {
-    float f = float(i);
-    float dir = i == 0 ? 0.0 : (mfHash(f) - 0.5) * 5.4;
-    float reach = i == 0 ? 0.95 : 0.3 + 0.35 * mfHash(f + 9.0);
-    float d = atan(sin(a - dir), cos(a - dir));
-    spikes += exp(-d * d * (i == 0 ? 60.0 : 40.0)) * (1.0 - smoothstep(0.0, reach, l));
+  },
+  functions: `
+fn mfHash(n: f32) -> f32 { return fract(sin(n * 91.7 + uSeed * 37.3) * 43758.5453); }
+`,
+  body: `
+  let l = length(vAt);
+  let a = atan2(vAt.x, vAt.y);
+  var spikes = 0.0;
+  for (var i = 0; i < 6; i++) {
+    let f = f32(i);
+    var dir: f32;
+    if (i == 0) { dir = 0.0; } else { dir = (mfHash(f) - 0.5) * 5.4; }
+    var reach: f32;
+    if (i == 0) { reach = 0.95; } else { reach = 0.3 + 0.35 * mfHash(f + 9.0); }
+    let d = atan2(sin(a - dir), cos(a - dir));
+    spikes += exp(-d * d * select(40.0, 60.0, i == 0)) * (1.0 - smoothstep(0.0, reach, l));
   }
-  float core = exp(-l * l * 38.0);
-  float halo = exp(-l * l * 7.0) * 0.16;
-  float v = core * 2.4 + spikes * 1.1 + halo;
-  vec3 c = mix(vec3(1.0, 0.42, 0.1), vec3(1.0, 0.93, 0.74), clamp(v, 0.0, 1.0));
-  float alpha = v * uPower * (1.0 - smoothstep(0.8, 1.0, l));
-  if (alpha < 0.002) discard;
-  gl_FragColor = vec4(c * alpha * 4.0, 1.0);
-}
+  let core = exp(-l * l * 38.0);
+  let halo = exp(-l * l * 7.0) * 0.16;
+  let v = core * 2.4 + spikes * 1.1 + halo;
+  let c = mix(vec3f(1.0, 0.42, 0.1), vec3f(1.0, 0.93, 0.74), saturate(v));
+  let alpha = v * uPower * (1.0 - smoothstep(0.8, 1.0, l));
+  if (alpha < 0.002) { discard; }
+  return vec4f(c * alpha * 4.0, 1.0);
 `,
+};
+
+export function createMuzzleFlash(options: MuzzleFlashOptions = {}): MuzzleFlashHandle {
+  const material = new WgslMaterial({
+    ...muzzleShader,
     uniforms: { uPower: { value: 0 }, uSeed: { value: 0 }, uSize: { value: 0.6 } },
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    settings: {
+      name: "Muzzle flash",
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    },
   });
 
   const geometry = new THREE.PlaneGeometry(1, 1);
@@ -2802,31 +2784,72 @@ export interface GlowingStreaksHandle {
   readonly dispose: () => void;
 }
 
-function createHaloShaderMaterial(
+const streakHalo = {
+  vertexShader: {
+    varyings: { vAt: "vec3f" },
+    inputs: () => ({ projection: cameraProjectionMatrix, modelView: modelViewMatrix, instance: instancePlace(), corner: positionGeometry }),
+    body: `
+  const REACH: f32 = 6.0;
+  let a = (modelView * instance * vec4f(0.0, 0.0, 0.0, 1.0)).xyz;
+  let b = (modelView * instance * vec4f(0.0, 1.0, 0.0, 1.0)).xyz;
+  let r = length(instance[0].xyz) * REACH;
+  let diff = b - a;
+  let diffLen = max(length(diff), 1e-5);
+  let way = diff / diffLen;
+  let mid = a + b;
+  let midNorm = select(vec3f(0.0, 0.0, -1.0), normalize(mid), length(mid) > 1e-5);
+  let cr = cross(way, midNorm);
+  let side = select(vec3f(1.0, 0.0, 0.0), normalize(cr), length(cr) > 1e-5);
+  let end = corner.y * 2.0;
+  let safeR = max(r, 1e-5);
+  vAt = vec3f(corner.x * 2.0, select(-1.0, diffLen / safeR + 1.0, end > 0.0), diffLen / safeR);
+  clip = projection * vec4f(select(a, b, end > 0.0) + way * r * end + side * r * corner.x * 2.0, 1.0);
+`,
+  },
+  distance: "length(vec2f(vAt.x, max(0.0, max(-vAt.y, vAt.y - vAt.z))))",
+};
+
+const hoopHalo = {
+  vertexShader: {
+    varyings: { vAt: "vec3f" },
+    inputs: () => ({ projection: cameraProjectionMatrix, modelView: modelViewMatrix, corner: positionGeometry }),
+    body: `
+  let p = corner.xy * 2.0 * (uHoop.x + uHoop.y);
+  vAt = vec3f(p, 0.0);
+  clip = projection * modelView * vec4f(p.x, 0.0, p.y, 1.0);
+`,
+  },
+  distance: "abs(length(vAt.xy) - uHoop.x) / max(uHoop.y, 1e-5)",
+};
+
+const haloMaterial = (
   name: string,
   color: THREE.Color,
-  vertexShader: string,
-  distanceExpr: string,
+  { vertexShader, distance }: { vertexShader: VertexShader; distance: string },
   spill = 0.32,
   over = false,
-): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    name: `${name} halo`,
+) =>
+  new WgslMaterial({
+    name: "glowHalo",
     vertexShader,
-    fragmentShader: `varying vec3 vAt;
-uniform vec3 uColor;
-void main() {
-  float d = ${distanceExpr};
-  gl_FragColor = vec4(uColor * ${spill.toFixed(3)} * pow(max(0.0, 1.0 - d), 2.2), 1.0);
-}`,
-    uniforms: { uColor: { value: color.clone() } },
-    transparent: true,
-    depthWrite: false,
-    depthTest: !over,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
+    body: `
+  let d = ${distance};
+  return vec4f(uColor * uSpill * pow(max(0.0, 1.0 - d), 2.2), 1.0);
+`,
+    uniforms: {
+      uColor: { value: color.clone() },
+      uSpill: { value: spill },
+      uHoop: { value: new THREE.Vector2() },
+    },
+    settings: {
+      name: `${name} halo`,
+      transparent: true,
+      depthWrite: false,
+      depthTest: !over,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    },
   });
-}
 
 export function createGlowingStreaks(
   name: string,
@@ -2849,33 +2872,8 @@ export function createGlowingStreaks(
   mesh.count = 0;
   mesh.visible = false;
 
-  const haloVert = `varying vec3 vAt;
-void main() {
-  const float REACH = 6.0;
-  vec3 a = (modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-  vec3 b = (modelViewMatrix * instanceMatrix * vec4(0.0, 1.0, 0.0, 1.0)).xyz;
-  float r = length(instanceMatrix[0].xyz) * REACH;
-  vec3 diff = b - a;
-  float diffLen = max(length(diff), 1e-5);
-  vec3 way = diff / diffLen;
-  vec3 mid = a + b;
-  vec3 midNorm = length(mid) > 1e-5 ? normalize(mid) : vec3(0.0, 0.0, -1.0);
-  vec3 cr = cross(way, midNorm);
-  vec3 side = length(cr) > 1e-5 ? normalize(cr) : vec3(1.0, 0.0, 0.0);
-  float end = position.y * 2.0;
-  float safeR = max(r, 1e-5);
-  vAt = vec3(position.x * 2.0, end > 0.0 ? diffLen / safeR + 1.0 : -1.0, diffLen / safeR);
-  gl_Position = projectionMatrix * vec4((end > 0.0 ? b : a) + way * r * end + side * r * position.x * 2.0, 1.0);
-}`;
   const plane = new THREE.PlaneGeometry(1, 1);
-  const haloMat = createHaloShaderMaterial(
-    name,
-    col,
-    haloVert,
-    "length(vec2(vAt.x, max(0.0, max(-vAt.y, vAt.y - vAt.z))))",
-    spill,
-    over,
-  );
+  const haloMat = haloMaterial(name, col, streakHalo, spill, over);
   const halo = new THREE.InstancedMesh(plane, haloMat, most);
   halo.instanceMatrix = mesh.instanceMatrix;
   halo.frustumCulled = false;
@@ -2931,7 +2929,7 @@ void main() {
 
 export interface GlowingHoopHandle {
   readonly mesh: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>;
-  readonly halo: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  readonly halo: THREE.Mesh<THREE.PlaneGeometry, WgslMaterial>;
   readonly tint: (color: THREE.ColorRepresentation) => void;
   readonly set: (
     radius: number,
@@ -2956,21 +2954,7 @@ export function createGlowingHoop(
   mesh.frustumCulled = false;
   mesh.visible = false;
 
-  const haloVert = `varying vec3 vAt;
-uniform vec2 uHoop;
-void main() {
-  vec2 p = position.xy * 2.0 * (uHoop.x + uHoop.y);
-  vAt = vec3(p, 0.0);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x, 0.0, p.y, 1.0);
-}`;
-  const haloMat = createHaloShaderMaterial(
-    name,
-    col,
-    haloVert,
-    "abs(length(vAt.xy) - uHoop.x) / max(uHoop.y, 1e-5)",
-  );
-  haloMat.uniforms.uHoop = { value: new THREE.Vector2() };
-  haloMat.fragmentShader = `uniform vec2 uHoop;\n${haloMat.fragmentShader}`;
+  const haloMat = haloMaterial(name, col, hoopHalo);
   const haloGeo = new THREE.PlaneGeometry(1, 1);
   const halo = new THREE.Mesh(haloGeo, haloMat);
   halo.name = `${name} halo`;
@@ -3157,9 +3141,9 @@ export interface DepthSnowOptions {
 }
 
 export interface DepthSnowHandle {
-  mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
-  material: THREE.ShaderMaterial;
-  uniforms: Record<string, THREE.IUniform>;
+  mesh: THREE.Mesh<THREE.InstancedBufferGeometry, WgslMaterial>;
+  material: WgslMaterial;
+  uniforms: Record<string, { value: any }>;
   update: (t: number, camera?: THREE.Camera) => void;
   setFocus: (meters: number) => void;
   setWind: (wind: number) => void;
@@ -3168,166 +3152,140 @@ export interface DepthSnowHandle {
   dispose: () => void;
 }
 
-const DEPTH_SNOW_VERT = `
-uniform float uTime;
-uniform float uTravel;
-uniform float uWind;
-uniform float uFallSpeed;
-uniform float uShutter;
-uniform float uScale;
-uniform float uFocusDistance;
-uniform vec2 uResolution;
-uniform vec3 uBounds;
-uniform vec2 uDepthRange;
-uniform vec3 uCenter;
-uniform int uUseWorldWrap;
-
-in vec4 aSeed;
-in vec4 aGrain;
-
-out vec2 vCrystal;
-out vec2 vTrail;
-out float vCoc;
-out vec4 vSurface;
-
-vec3 wrapBox(vec3 p, vec3 center, vec3 bounds) {
-  return center + (mod(p - center + bounds * 0.5, bounds) - bounds * 0.5);
+const depthSnowShader = {
+  name: "depthSnow",
+  vertexShader: {
+    varyings: { vCrystal: "vec2f", vTrail: "vec2f", vCoc: "f32", vSurface: "vec4f" },
+    inputs: () => ({ projection: cameraProjectionMatrix, view: cameraViewMatrix, corner: positionGeometry, aSeed: attribute("aSeed", "vec4"), aGrain: attribute("aGrain", "vec4") }),
+    uses: [floored],
+    functions: `
+fn wrapBox(p: vec3f, center: vec3f, bounds: vec3f) -> vec3f {
+  return center + (floorMod3d(p - center + bounds * 0.5, bounds) - bounds * 0.5);
 }
+`,
+    body: `
+  let rate = 0.82 + aSeed.w * 1.87;
+  let phase = aGrain.z + uTime * rate;
+  let lift = phase * 1.63 + aSeed.y * 18.0;
+  let eddy = 0.77 * uTime + aSeed.x * 12.0 + aSeed.z * 8.0;
 
-void main() {
-  float rate = 0.82 + aSeed.w * 1.87;
-  float phase = aGrain.z + uTime * rate;
-  float lift = phase * 1.63 + aSeed.y * 18.0;
-  float eddy = 0.77 * uTime + aSeed.x * 12.0 + aSeed.z * 8.0;
+  let depthSpan = max(uDepthRange.y - uDepthRange.x, 1.0);
+  let depth = uDepthRange.y - depthSpan * aSeed.z + 0.16 * sin(0.48 * lift);
+  let proximity = 1.0 - smoothstep(uDepthRange.x, uDepthRange.y, depth);
 
-  float depthSpan = max(uDepthRange.y - uDepthRange.x, 1.0);
-  float depth = uDepthRange.y - depthSpan * aSeed.z + 0.16 * sin(0.48 * lift);
-  float proximity = 1.0 - smoothstep(uDepthRange.x, uDepthRange.y, depth);
+  let radius = max(0.78, uResolution.y * uScale * aGrain.x * mix(0.82, 1.42, proximity));
+  let speed = (0.064 + 0.092 * aSeed.w) * (0.88 + 0.47 * proximity) * uFallSpeed;
+  let drift = (0.064 + 0.082 * proximity + 0.033 * aSeed.w) * aGrain.w;
+  let flutter = 0.018 + 0.032 * aSeed.z;
 
-  float radius = max(0.78, uResolution.y * uScale * aGrain.x * mix(0.82, 1.42, proximity));
-  float speed = (0.064 + 0.092 * aSeed.w) * (0.88 + 0.47 * proximity) * uFallSpeed;
-  float drift = (0.064 + 0.082 * proximity + 0.033 * aSeed.w) * aGrain.w;
-  float flutter = 0.018 + 0.032 * aSeed.z;
-
-  vec2 unwrappedScreen = vec2(
+  let unwrappedScreen = vec2f(
     aSeed.x - uTravel * drift + flutter * sin(phase) + 0.035 * cos(eddy),
     aSeed.y - uTime * speed + 0.009 * cos(lift) + 0.013 * sin(eddy)
   );
-  vec2 screenVelNorm = vec2(
+  let screenVelNorm = vec2f(
     -uWind * drift + flutter * rate * cos(phase) - 0.035 * 0.77 * sin(eddy),
     -speed - 0.009 * 1.63 * rate * sin(lift) + 0.013 * 0.77 * cos(eddy)
   );
 
-  vec4 projected;
-  vec2 velocityPx;
-  float viewDepth;
+  var projected: vec4f;
+  var velocityPx: vec2f;
+  var viewDepth: f32;
 
-  if (uUseWorldWrap == 1) {
-    vec3 worldBase = (aSeed.xyz - 0.5) * uBounds;
-    vec3 worldUnwrapped = worldBase + vec3(
+  if (i32(uUseWorldWrap) == 1) {
+    let worldBase = (aSeed.xyz - 0.5) * uBounds;
+    let worldUnwrapped = worldBase + vec3f(
       -uTravel * drift * uBounds.x + (flutter * sin(phase) + 0.035 * cos(eddy)) * 3.2,
       -uTime * speed * uBounds.y + (0.009 * cos(lift) + 0.013 * sin(eddy)) * 2.0,
       0.28 * cos(eddy * 0.9 + aSeed.y * 6.28318)
     );
-    vec3 worldPos = wrapBox(worldUnwrapped, uCenter, uBounds);
-    vec3 worldVel = vec3(
+    let worldPos = wrapBox(worldUnwrapped, uCenter, uBounds);
+    let worldVel = vec3f(
       -uWind * drift * uBounds.x + (flutter * rate * cos(phase) - 0.035 * 0.77 * sin(eddy)) * 3.2,
       -speed * uBounds.y + (-0.009 * 1.63 * rate * sin(lift) + 0.013 * 0.77 * cos(eddy)) * 2.0,
       -0.28 * 0.9 * 0.77 * sin(eddy * 0.9 + aSeed.y * 6.28318)
     );
-    vec4 mvPos = viewMatrix * vec4(worldPos, 1.0);
+    let mvPos = view * vec4f(worldPos, 1.0);
     viewDepth = -mvPos.z;
     if (viewDepth <= 0.2) {
-      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-      vCrystal = vec2(0.0);
-      vTrail = vec2(0.0);
+      clip = vec4f(2.0, 2.0, 2.0, 1.0);
+      vCrystal = vec2f(0.0);
+      vTrail = vec2f(0.0);
       vCoc = 0.0;
-      vSurface = vec4(0.0);
+      vSurface = vec4f(0.0);
       return;
     }
-    projected = projectionMatrix * mvPos;
-    vec4 mvNext = viewMatrix * vec4(worldPos + worldVel * max(uShutter, 1e-4), 1.0);
+    projected = projection * mvPos;
+    var mvNext = view * vec4f(worldPos + worldVel * max(uShutter, 1e-4), 1.0);
     mvNext.z = min(mvNext.z, -0.05);
-    vec4 nextProj = projectionMatrix * mvNext;
-    vec2 ndc0 = projected.xy / max(abs(projected.w), 1e-4);
-    vec2 ndc1 = nextProj.xy / max(abs(nextProj.w), 1e-4);
+    let nextProj = projection * mvNext;
+    let ndc0 = projected.xy / max(abs(projected.w), 1e-4);
+    let ndc1 = nextProj.xy / max(abs(nextProj.w), 1e-4);
     velocityPx = ((ndc1 - ndc0) * 0.5 * uResolution) / max(uShutter, 1e-4);
   } else {
-    vec2 wrapped = fract(unwrappedScreen);
+    let wrapped = fract(unwrappedScreen);
     viewDepth = depth;
-    projected = projectionMatrix * vec4(0.0, 0.0, -depth, 1.0);
-    projected.xy = ((wrapped * 2.0 - 1.0) * 1.08) * projected.w;
+    projected = projection * vec4f(0.0, 0.0, -depth, 1.0);
+    projected = vec4f(((wrapped * 2.0 - 1.0) * 1.08) * projected.w, projected.zw);
     velocityPx = screenVelNorm * uResolution * 1.08;
   }
 
-  float velLen = length(velocityPx);
-  vec2 direction = velLen > 1e-4 ? velocityPx / velLen : vec2(0.0, -1.0);
-  vec2 side = vec2(direction.y, -direction.x);
-  float exposure = min(velLen * uShutter, 6.3 * radius);
-  float spin = aSeed.y * 31.0 + uTime * (0.5 + 1.24 * aSeed.x) * (aSeed.x < 0.5 ? -1.0 : 1.0) + 0.33 * sin(lift);
-  mat2 tilt = mat2(cos(spin), -sin(spin), sin(spin), cos(spin));
+  let velLen = length(velocityPx);
+  let direction = select(vec2f(0.0, -1.0), velocityPx / velLen, velLen > 1e-4);
+  let side = vec2f(direction.y, -direction.x);
+  let exposure = min(velLen * uShutter, 6.3 * radius);
+  let spin = aSeed.y * 31.0 + uTime * (0.5 + 1.24 * aSeed.x) * select(1.0, -1.0, aSeed.x < 0.5) + 0.33 * sin(lift);
+  let tilt = mat2x2f(cos(spin), -sin(spin), sin(spin), cos(spin));
 
-  float distanceToFocus = uFocusDistance - viewDepth;
-  float blur = uResolution.y * uScale * (
+  let distanceToFocus = uFocusDistance - viewDepth;
+  let blur = uResolution.y * uScale * (
     0.0045 * smoothstep(0.45, 2.52, distanceToFocus)
     + 0.00112 * smoothstep(1.1, 5.7, -distanceToFocus)
   );
   vCoc = blur / radius;
-  float extent = radius * 1.52 + blur + 0.8;
-  vec2 offset = side * position.x * extent + direction * position.y * (extent + 0.5 * exposure);
+  let extent = radius * 1.52 + blur + 0.8;
+  let offset = side * corner.x * extent + direction * corner.y * (extent + 0.5 * exposure);
   vCrystal = tilt * offset / radius;
   vTrail = tilt * direction * exposure / radius;
 
-  gl_Position = vec4(projected.xy + (2.0 * offset / max(uResolution, vec2(1.0))) * projected.w, projected.zw);
-  float opacity = aGrain.y * (0.67 + 0.33 * abs(sin(phase))) / sqrt(1.0 + 1.6 * vCoc * vCoc);
-  vSurface = vec4(0.16 + 0.52 / radius, 0.42 + 0.43 * abs(cos(lift)), aSeed.x, opacity);
-}
-`;
-
-const DEPTH_SNOW_FRAG = `
-precision highp float;
-
-uniform float uAmount;
-uniform float uNight;
-uniform float uRadianceScale;
-
-in vec2 vCrystal;
-in vec2 vTrail;
-in float vCoc;
-in vec4 vSurface;
-out vec4 fragColor;
-
-float hexPlate(vec2 p) {
+  clip = vec4f(projected.xy + (2.0 * offset / max(uResolution, vec2f(1.0))) * projected.w, projected.zw);
+  let opacity = aGrain.y * (0.67 + 0.33 * abs(sin(phase))) / sqrt(1.0 + 1.6 * vCoc * vCoc);
+  vSurface = vec4f(0.16 + 0.52 / radius, 0.42 + 0.43 * abs(cos(lift)), aSeed.x, opacity);
+`,
+  },
+  functions: `
+fn hexPlate(p_in: vec2f) -> f32 {
+  var p = p_in;
   p = abs(p);
-  return max(p.y, dot(p, vec2(0.866025, 0.5)));
+  return max(p.y, dot(p, vec2f(0.866025, 0.5)));
 }
 
-float flakeSample(vec2 p) {
-  float aperture = mix(length(p), hexPlate(p), 0.35) / (0.82 + vCoc);
-  float bokeh = (1.0 - smoothstep(0.18, 1.04, aperture)) * 0.69;
-  if (vCoc >= 1.55) return bokeh;
+fn flakeSample(p_in: vec2f) -> f32 {
+  var p = p_in;
+  let aperture = mix(length(p), hexPlate(p), 0.35) / (0.82 + vCoc);
+  let bokeh = (1.0 - smoothstep(0.18, 1.04, aperture)) * 0.69;
+  if (vCoc >= 1.55) { return bokeh; }
   p.y /= max(vSurface.y, 0.1);
-  float a = hexPlate(p) - 0.77;
-  float b = hexPlate(p.yx - vec2(0.29, 0.68)) - 0.27 - 0.27 * vSurface.z;
-  float c = hexPlate(p - vec2(-0.54, -0.42)) - 0.42 + 0.21 * vSurface.z;
-  float d = min(a, min(b, c));
-  float edge = vSurface.x + 0.55 * vCoc;
+  let a = hexPlate(p) - 0.77;
+  let b = hexPlate(p.yx - vec2f(0.29, 0.68)) - 0.27 - 0.27 * vSurface.z;
+  let c = hexPlate(p - vec2f(-0.54, -0.42)) - 0.42 + 0.21 * vSurface.z;
+  let d = min(a, min(b, c));
+  let edge = vSurface.x + 0.55 * vCoc;
   return mix(1.0 - smoothstep(-edge, edge, d), bokeh, smoothstep(0.42, 1.55, vCoc));
 }
-
-void main() {
-  if (vSurface.w <= 0.001 || uAmount <= 0.001) discard;
-  float coverage = 0.0;
-  for (int i = 0; i < 9; i++) {
-    float t = (float(i) - 4.0) * 0.125;
+`,
+  body: `
+  if (vSurface.w <= 0.001 || uAmount <= 0.001) { discard; }
+  var coverage = 0.0;
+  for (var i = 0; i < 9; i++) {
+    let t = (f32(i) - 4.0) * 0.125;
     coverage += flakeSample(vCrystal - t * vTrail) * (1.0 + 0.61 * t - 2.8 * t * t);
   }
-  float alpha = (coverage / 6.375) * vSurface.w * uAmount;
-  if (alpha < 0.002) discard;
-  vec3 ice = mix(vec3(3.7, 4.1, 4.65), vec3(1.55, 2.34, 3.55), clamp(uNight, 0.0, 1.0)) * uRadianceScale;
-  fragColor = vec4(ice, clamp(alpha, 0.0, 1.0));
-}
-`;
+  let alpha = (coverage / 6.375) * vSurface.w * uAmount;
+  if (alpha < 0.002) { discard; }
+  let ice = mix(vec3f(3.7, 4.1, 4.65), vec3f(1.55, 2.34, 3.55), saturate(uNight)) * uRadianceScale;
+  return vec4f(ice, saturate(alpha));
+`,
+};
 
 export function createDepthSnowField(opts: DepthSnowOptions = {}): DepthSnowHandle {
   const maxCount = clamp(Math.round(positiveOr(opts.count, 1450)), 16, 20000);
@@ -3370,7 +3328,7 @@ export function createDepthSnowField(opts: DepthSnowOptions = {}): DepthSnowHand
   };
   geo.instanceCount = computeCount(resW, resH, initialWind);
 
-  const uniforms: Record<string, THREE.IUniform> = {
+  const uniforms: Record<string, { value: any }> = {
     uTime: { value: 0 },
     uTravel: { value: 0 },
     uWind: { value: initialWind },
@@ -3394,15 +3352,15 @@ export function createDepthSnowField(opts: DepthSnowOptions = {}): DepthSnowHand
     uRadianceScale: { value: Math.max(0, finiteOr(opts.radianceScale, 0.55)) },
   };
 
-  const material = new THREE.ShaderMaterial({
-    name: "depth-snow-field",
-    glslVersion: THREE.GLSL3,
+  const material = new WgslMaterial({
+    ...depthSnowShader,
     uniforms,
-    vertexShader: DEPTH_SNOW_VERT,
-    fragmentShader: DEPTH_SNOW_FRAG,
-    transparent: true,
-    depthWrite: false,
-    depthTest: true,
+    settings: {
+      name: "depth-snow-field",
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+    },
   });
 
   const mesh = new THREE.Mesh(geo, material);
@@ -3567,15 +3525,9 @@ export function createFallingLeavesField(opts: FallingLeavesOptions = {}): Falli
     hookHandle = addMaterialHook(material, {
       id: "falling-leaves-dual-face",
       key: "falling-leaves-dual-face",
-      onBeforeCompile(shader) {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          "#include <color_fragment>",
-          `#include <color_fragment>
-if (!gl_FrontFacing) {
-  diffuseColor.rgb = diffuseColor.rgb * 0.82 + vec3(46.0 / 255.0);
-}`,
-        );
-      },
+      nodes: () => ({
+        color: (c) => vec4(frontFacing.select(c.rgb, c.rgb.mul(0.82).add(46 / 255)), c.a),
+      }),
     });
 
     geometry = new THREE.PlaneGeometry(leafSize, leafSize);
@@ -3788,7 +3740,7 @@ export interface SurfaceDissolveOptions {
 }
 
 export interface SurfaceDissolveHandle {
-  points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  points: THREE.Mesh<THREE.InstancedBufferGeometry, WgslMaterial>;
   readonly sampleCount: number;
   readonly totalArea: number;
   update: (amount: number, brushPos?: Vec3Input, t?: number) => void;
@@ -3796,15 +3748,45 @@ export interface SurfaceDissolveHandle {
   dispose: () => void;
 }
 
-const SURFACE_EROSION_GLSL = `
-uniform vec3 uDissolveBrush;
-uniform float uDissolveAmount;
-float dissolveErosion(vec3 p) {
-  float grain = 0.038 * sin(dot(p, vec3(19.0, 11.0, 9.0)))
-              + 0.023 * cos(dot(p, vec3(-14.0, 29.0, 23.0)));
-  return clamp(0.08 + distance(p, uDissolveBrush) * 0.69 + grain, 0.04, 1.5);
+const erosion = wgslLibrary(`
+fn dissolveErosion(p: vec3f, brush: vec3f) -> f32 {
+  let grain = 0.038 * sin(dot(p, vec3f(19.0, 11.0, 9.0)))
+              + 0.023 * cos(dot(p, vec3f(-14.0, 29.0, 23.0)));
+  return clamp(0.08 + distance(p, brush) * 0.69 + grain, 0.04, 1.5);
 }
-`;
+`);
+
+const dissolvePointsShader = {
+  name: "surfaceDissolvePoints",
+  vertexShader: {
+    varyings: { vAlpha: "f32", vTone: "f32", vPoint: "vec2f" },
+    inputs: () => ({ projection: cameraProjectionMatrix, modelView: modelViewMatrix, cornerNormal: attribute("normal", "vec3"), aDissolveSeed: attribute("aDissolveSeed", "float"), center: pointCenter(), corner: positionGeometry, screen: screenSize }),
+    uses: [erosion],
+    body: `
+  let d = dissolveErosion(center, uDissolveBrush);
+  let freed = smoothstep(d - 0.045, d + 0.13, uDissolveAmount);
+  vAlpha = freed * smoothstep(0.0, 0.06, uDissolveAmount);
+  vTone = aDissolveSeed;
+  let spread = select(select(0.77, 0.28, aDissolveSeed < 0.91), 0.06, aDissolveSeed < 0.65);
+  let flow = vec3f(
+    sin(center.y * 3.0 + uDissolveTime * 1.3 + aDissolveSeed * 4.0),
+    cos(center.z * 4.0 + uDissolveTime + aDissolveSeed * 3.0),
+    sin(center.x * 3.0 - uDissolveTime)
+  );
+  let nDir = select(vec3f(0.0, 1.0, 0.0), normalize(cornerNormal), length(cornerNormal) > 1e-5);
+  let p = center + freed * spread * (nDir * 0.63 + flow * 0.5 + vec3f(0.46, 0.26, 0.0));
+  
+  let size = uDissolvePixelRatio * uDissolvePointScale * (1.2 + 1.8 * aDissolveSeed); let at = projection * modelView * vec4f(p, 1.0); clip = vec4f(at.xy + size * corner.xy * 2.0 * at.w / screen, at.zw); vPoint = vec2f(corner.x + 0.5, 0.5 - corner.y);
+`,
+  },
+  body: `
+  let r = length(vPoint - 0.5);
+  if (r > 0.5 || vAlpha < 0.01) { discard; }
+  var c = mix(uDissolveColor, uDissolveEdgeColor, vTone);
+  if (vTone > 0.95) { c = uDissolveHotColor; }
+  return vec4f(c, vAlpha * (1.0 - smoothstep(0.28, 0.5, r)));
+`,
+};
 
 let surfaceDissolveSeq = 0;
 
@@ -3926,34 +3908,19 @@ export function createSurfaceDissolve(
     id: dissolveId,
     key: "surface-dissolve-v1",
     uniforms: sharedUniforms,
-    onBeforeCompile(shader: THREE.WebGLProgramParametersWithUniforms) {
-      if (!shader.vertexShader.includes("vDissolveHome")) {
-        shader.vertexShader = shader.vertexShader
-          .replace("#include <common>", "#include <common>\nvarying vec3 vDissolveHome;")
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvDissolveHome = position;");
-      }
-      if (!shader.fragmentShader.includes("dissolveErosion")) {
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            "#include <common>",
-            `#include <common>\nvarying vec3 vDissolveHome;\n${SURFACE_EROSION_GLSL}`,
-          )
-          .replace(
-            "#include <clipping_planes_fragment>",
-            `#include <clipping_planes_fragment>\nif (dissolveErosion(vDissolveHome) < uDissolveAmount) discard;`,
-          );
-      }
-    },
+    nodes: (u: HookNodes) => ({
+      mask: () =>
+        erosion
+          .dissolveErosion(varying(positionGeometry), u.uDissolveBrush)
+          .greaterThanEqual(u.uDissolveAmount),
+    }),
   };
 
   const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   const hookHandles = materials.filter(Boolean).map((m) => addMaterialHook(m, dissolveHook));
-  const primaryMat = materials[0];
-  const shadowSync = primaryMat ? shadowLike(primaryMat, dissolveHook, { target: mesh }) : null;
 
-  const pointsMat = new THREE.ShaderMaterial({
-    name: "surface-dissolve-points",
-    glslVersion: THREE.GLSL3,
+  const pointsMat = new WgslMaterial({
+    ...dissolvePointsShader,
     uniforms: {
       uDissolveBrush: sharedUniforms.uDissolveBrush,
       uDissolveAmount: sharedUniforms.uDissolveAmount,
@@ -3964,54 +3931,14 @@ export function createSurfaceDissolve(
       uDissolveEdgeColor: { value: new THREE.Color(opts.edgeColor ?? "#d6f0f5") },
       uDissolveHotColor: { value: new THREE.Color(opts.hotColor ?? "#fcb570") },
     },
-    vertexShader: `
-${SURFACE_EROSION_GLSL}
-uniform float uDissolveTime;
-uniform float uDissolvePixelRatio;
-uniform float uDissolvePointScale;
-in float aDissolveSeed;
-out float vAlpha;
-out float vTone;
-
-void main() {
-  float d = dissolveErosion(position);
-  float freed = smoothstep(d - 0.045, d + 0.13, uDissolveAmount);
-  vAlpha = freed * smoothstep(0.0, 0.06, uDissolveAmount);
-  vTone = aDissolveSeed;
-  float spread = aDissolveSeed < 0.65 ? 0.06 : (aDissolveSeed < 0.91 ? 0.28 : 0.77);
-  vec3 flow = vec3(
-    sin(position.y * 3.0 + uDissolveTime * 1.3 + aDissolveSeed * 4.0),
-    cos(position.z * 4.0 + uDissolveTime + aDissolveSeed * 3.0),
-    sin(position.x * 3.0 - uDissolveTime)
-  );
-  vec3 nDir = length(normal) > 1e-5 ? normalize(normal) : vec3(0.0, 1.0, 0.0);
-  vec3 p = position + freed * spread * (nDir * 0.63 + flow * 0.5 + vec3(0.46, 0.26, 0.0));
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-  gl_PointSize = uDissolvePixelRatio * uDissolvePointScale * (1.2 + 1.8 * aDissolveSeed);
-}
-`,
-    fragmentShader: `
-precision highp float;
-uniform vec3 uDissolveColor;
-uniform vec3 uDissolveEdgeColor;
-uniform vec3 uDissolveHotColor;
-in float vAlpha;
-in float vTone;
-out vec4 fragColor;
-
-void main() {
-  float r = length(gl_PointCoord - 0.5);
-  if (r > 0.5 || vAlpha < 0.01) discard;
-  vec3 c = mix(uDissolveColor, uDissolveEdgeColor, vTone);
-  if (vTone > 0.95) c = uDissolveHotColor;
-  fragColor = vec4(c, vAlpha * (1.0 - smoothstep(0.28, 0.5, r)));
-}
-`,
-    transparent: true,
-    depthWrite: false,
+    settings: {
+      name: "surface-dissolve-points",
+      transparent: true,
+      depthWrite: false,
+    },
   });
 
-  const points = new THREE.Points(cloud, pointsMat);
+  const points = new THREE.Mesh(pointGeometry(cloud), pointsMat);
   points.name = `${mesh.name || "mesh"}-dissolve-points`;
   points.frustumCulled = false;
   points.visible = sharedUniforms.uDissolveAmount.value > 0;
@@ -4024,15 +3951,6 @@ void main() {
     sharedUniforms.uDissolveAmount.value = clampedAmount;
     if (brushPos !== undefined) {
       sharedUniforms.uDissolveBrush.value.copy(toVec3FromInput(brushPos, [0, 0, 0]));
-    }
-    for (const h of hookHandles) {
-      if (!h.active) continue;
-      const amt = h.uniforms.uDissolveAmount;
-      if (amt && amt !== sharedUniforms.uDissolveAmount) amt.value = clampedAmount;
-      const brush = h.uniforms.uDissolveBrush;
-      if (brushPos !== undefined && brush && brush !== sharedUniforms.uDissolveBrush) {
-        (brush.value as THREE.Vector3).copy(sharedUniforms.uDissolveBrush.value);
-      }
     }
     pointsMat.uniforms.uDissolveTime.value = finiteOr(t, 0);
     points.visible = clampedAmount > 0;
@@ -4049,9 +3967,8 @@ void main() {
     if (disposed) return;
     disposed = true;
     points.removeFromParent();
-    cloud.dispose();
+    points.geometry.dispose();
     pointsMat.dispose();
-    shadowSync?.dispose();
     for (const h of hookHandles) h.dispose();
   };
 

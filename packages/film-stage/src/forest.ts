@@ -1,7 +1,31 @@
-import * as THREE from "three";
+import {
+  attribute,
+  cameraPosition,
+  cameraViewMatrix,
+  diffuseColor,
+  float,
+  max,
+  mix,
+  normalGeometry,
+  normalize,
+  normalView,
+  positionGeometry,
+  positionViewDirection,
+  property,
+  smoothstep,
+  texture,
+  varying,
+  vec2,
+  vec3,
+  vec4,
+} from "three/tsl";
+import * as THREE from "three/webgpu";
 
 import { bakeToStaticTexture } from "./canvas";
-import { addMaterialHook } from "./material-hooks";
+import { addMaterialHook, type HookNodes } from "./material-hooks";
+import type { FilmRenderer } from "./renderer";
+import { wgslLibrary } from "./wgsl-library";
+import { WgslMaterial, wgslSurface } from "./wgsl-material";
 
 const DEFAULT_AROUND = 8;
 const DEFAULT_TILTS: readonly number[] = [4, 26, 58];
@@ -47,38 +71,35 @@ export interface BakeImpostorAtlasOptions {
   clearColor?: THREE.ColorRepresentation;
 }
 
-const CAPTURE_VERTEX = `#include <common>
-attribute vec3 color;
-varying vec2 vUv;
-varying vec3 vN;
-varying float vAo;
-uniform mat3 uMapTransform;
-uniform bool uShaded;
-void main() {
-  vUv = (uMapTransform * vec3(uv, 1.0)).xy;
-  vN = normalize(normal);
-  vAo = uShaded ? color.r : 1.0;
-  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
-}`;
+const captureShader = {
+  name: "treeCapture",
+  body: `
+  if (shot.a < uCutoff) { discard; }
+  if (uNormals > 0.5) { return vec4f(normalize(facing) * 0.5 + 0.5, shade); }
+  return vec4f(sqrt(clamp(shot.rgb * uTint, vec3f(0.0), vec3f(1.0))), 1.0);
+`,
+};
 
-const CAPTURE_FRAGMENT = `varying vec2 vUv;
-varying vec3 vN;
-varying float vAo;
-uniform sampler2D tMap;
-uniform bool uMapped;
-uniform bool uLeaf;
-uniform vec3 uTint;
-uniform bool uNormals;
-void main() {
-  vec4 c = uMapped ? texture2D(tMap, vUv) : vec4(1.0);
-  if (uLeaf && c.a < 0.35) discard;
-  gl_FragColor = uNormals
-    ? vec4(normalize(vN) * 0.5 + 0.5, vAo)
-    : vec4(sqrt(clamp(c.rgb * uTint, 0.0, 1.0)), 1.0);
-}`;
+function captureMaterial(part: ImpostorPart, normals: boolean): WgslMaterial {
+  const { map, alphaTest, color, vertexColors } = part.material as THREE.MeshStandardMaterial;
+  return new WgslMaterial({
+    ...captureShader,
+    uniforms: {
+      uCutoff: { value: alphaTest > 0 ? 0.35 : 0 },
+      uTint: { value: color?.clone() ?? new THREE.Color(1, 1, 1) },
+      uNormals: { value: normals ? 1 : 0 },
+    },
+    inputs: () => ({
+      shot: vec4(map ? texture(map) : vec4(1)),
+      facing: varying(normalize(normalGeometry)),
+      shade: vertexColors && part.geometry.hasAttribute("color") ? vec3(attribute("color", "vec3")).x : float(1),
+    }),
+    settings: { side: THREE.DoubleSide },
+  });
+}
 
 export function bakeTreeImpostorAtlas(
-  renderer: THREE.WebGLRenderer,
+  renderer: FilmRenderer,
   subjects: readonly ImpostorSubject[],
   opts: BakeImpostorAtlasOptions = {},
 ): ImpostorAtlas {
@@ -101,38 +122,25 @@ export function bakeTreeImpostorAtlas(
       width,
       height,
       (rt) => {
-        rt.scissorTest = true;
         const keepAutoClear = renderer.autoClear;
         const keepColor = renderer.getClearColor(new THREE.Color());
         const keepAlpha = renderer.getClearAlpha();
         const camera = new THREE.OrthographicCamera();
         const scene = new THREE.Scene();
         try {
-          renderer.autoClear = true;
           renderer.setClearColor(isNormal ? "#8080ff" : (opts.clearColor ?? "#5c6a3c"), isNormal ? 1 : 0);
+          renderer.setRenderTarget(rt);
+          renderer.clear();
+          renderer.autoClear = false;
+          rt.scissorTest = true;
           subjects.forEach((s, k) => {
             const reach = Math.max(s.height * 0.5, s.width * 0.5, 0.25) * 1.04;
             const centre = new THREE.Vector3(0, s.height * 0.5, 0);
             scene.clear();
-            const materials: THREE.ShaderMaterial[] = [];
+            const materials: THREE.Material[] = [];
             try {
               for (const part of s.parts) {
-                const from = part.material as THREE.MeshStandardMaterial;
-                if (from.map && from.map.matrixAutoUpdate) from.map.updateMatrix();
-                const m = new THREE.ShaderMaterial({
-                  vertexShader: CAPTURE_VERTEX,
-                  fragmentShader: CAPTURE_FRAGMENT,
-                  side: THREE.DoubleSide,
-                  uniforms: {
-                    tMap: { value: from.map ?? null },
-                    uMapped: { value: Boolean(from.map) },
-                    uMapTransform: { value: from.map ? from.map.matrix.clone() : new THREE.Matrix3() },
-                    uLeaf: { value: (from.alphaTest ?? 0) > 0 },
-                    uTint: { value: from.color ? from.color.clone() : new THREE.Color(1, 1, 1) },
-                    uShaded: { value: Boolean(from.vertexColors && part.geometry.getAttribute("color")) },
-                    uNormals: { value: isNormal },
-                  },
-                });
+                const m = captureMaterial(part, isNormal);
                 materials.push(m);
                 const mesh = new THREE.Mesh(part.geometry, m);
                 mesh.frustumCulled = false;
@@ -156,10 +164,9 @@ export function bakeTreeImpostorAtlas(
                     .add(centre);
                   camera.lookAt(centre);
                   const x = i * cellSize;
-                  const y = (k * tilts.length + j) * cellSize;
+                  const y = height - (k * tilts.length + j + 1) * cellSize;
                   rt.viewport.set(x, y, cellSize, cellSize);
                   rt.scissor.set(x, y, cellSize, cellSize);
-                  renderer.setRenderTarget(rt);
                   renderer.render(scene, camera);
                 }
               });
@@ -237,15 +244,69 @@ export interface ImpostorForestHandle {
   dispose: () => void;
 }
 
-function swapChunk(source: string, from: string, to: string): string {
-  if (!source.includes(from)) {
-    throw new Error(`forest shader missing chunk "${from}"`);
-  }
-  return source.replace(from, to);
+const treeCards = wgslLibrary(`
+fn treeCardMiddle(at: vec3f, tree: vec4f, box: vec2f) -> vec3f { return at + vec3f(0.0, box.y * tree.y, 0.0); }
+fn treeCardPlace(c: vec2f, at: vec3f, tree: vec4f, box: vec2f, eye: vec3f, time: f32) -> vec3f {
+  let s = tree.y;
+  let middle = treeCardMiddle(at, tree, box);
+  let to = normalize(eye - middle);
+  let right = normalize(cross(vec3f(0.0, 1.0, 0.0), to) + vec3f(1e-5, 0.0, 0.0));
+  let up = cross(to, right);
+  var placed = middle + (right * c.x + up * c.y) * box.x * s;
+  placed.x += 0.012 * box.x * s * (c.y + 1.0) * sin(time * 0.8 + at.x * 0.05 + at.z * 0.08);
+  return placed;
 }
+fn treeCardPick(at: vec3f, tree: vec4f, box: vec2f, eye: vec3f, tilts: vec4f, shotsAround: f32) -> vec4f {
+  let to = normalize(eye - treeCardMiddle(at, tree, box));
+  let turnAt = fract((atan2(to.x, to.z) - tree.x) / 6.2831853) * shotsAround;
+  let tilt = degrees(asin(saturate(to.y)));
+  var row = 0.0;
+  if (tilts.w > 0.5) {
+    let span0 = max(0.1, tilts.y - tilts.x);
+    let span1 = max(0.1, tilts.z - tilts.y);
+    row = select(1.0 + saturate((tilt - tilts.y) / span1) * max(tilts.w - 1.0, 0.0), saturate((tilt - tilts.x) / span0), tilt < tilts.y);
+  }
+  let r0 = min(floor(row), max(tilts.w - 1.0, 0.0));
+  return vec4f(floor(turnAt), fract(turnAt), r0, select(0.0, saturate(row - r0), tilts.w > 0.5));
+}
+`);
+
+const impostorShader = {
+  name: "impostorShot",
+  functions: `
+var<private> gShot: vec4f;
+var<private> gFacing: vec4f;
+fn shootImpostor(turnAt: f32, row: f32, w: f32, lod: f32) {
+  let cell = vec2f(turnAt - uAround * floor(turnAt / uAround), vKind * uTilts + row);
+  let uv = (cell + clamp(vCard, vec2f(0.02), vec2f(0.98))) / vec2f(uAround, uRows);
+  let c = textureSampleLevel(tShots, tShotsSampler, uv, lod);
+  gShot += vec4f(c.rgb, 1.0) * c.a * w;
+  gFacing += textureSampleLevel(tFacing, tFacingSampler, uv, lod) * c.a * w;
+}
+`,
+  body: `
+  let crossfade = smoothstep(uFade.x, uFade.y, vDist);
+  if (crossfade < 0.01) { discard; }
+  let px = vCard * uCell;
+  let lod = clamp(0.5 * log2(max(1e-8, max(dot(dpdx(px), dpdx(px)), dot(dpdy(px), dpdy(px))))) + 0.1, 0.0, 5.0);
+  let k = smoothstep(0.3, 0.7, vPick.y);
+  gShot = vec4f(0.0);
+  gFacing = vec4f(0.0);
+  shootImpostor(vPick.x, vPick.z, (1.0 - k) * (1.0 - vPick.w), lod);
+  shootImpostor(vPick.x + 1.0, vPick.z, k * (1.0 - vPick.w), lod);
+  shootImpostor(vPick.x, vPick.z + 1.0, (1.0 - k) * vPick.w, lod);
+  shootImpostor(vPick.x + 1.0, vPick.z + 1.0, k * vPick.w, lod);
+  if (gShot.a * (1.0 + lod * 0.22) * crossfade < 0.4) { discard; }
+  var c = gShot.rgb / max(gShot.a, 1e-4);
+  gFacing /= max(gShot.a, 1e-4);
+  c *= c;
+  c.r = mix(c.r, min(c.r, c.g * 0.74), smoothstep(1.15, 1.7, c.g / max(c.b, 1e-3)));
+  return mat3x3f(c * mix(vec3f(0.74, 0.88, 0.74), vec3f(1.14, 1.12, 0.86), vTone), gFacing.xyz, vec3f(gFacing.a));
+`,
+};
 
 export function buildImpostorForest(
-  renderer: THREE.WebGLRenderer,
+  renderer: FilmRenderer,
   subjects: readonly ImpostorSubject[],
   trees: readonly ImpostorTreeInstance[],
   opts: ImpostorForestOptions = {},
@@ -294,136 +355,68 @@ export function buildImpostorForest(
     id: "octahedral-impostor-forest",
     key: `film-stage-impostor-forest-${around}-${tilts.length}-${cell}`,
     uniforms,
-    onBeforeCompile(shader) {
-      let v = swapChunk(
-        shader.vertexShader,
-        "#include <common>",
-        `#include <common>
-attribute vec3 aAt;
-attribute vec4 aTree;
-attribute vec2 aBox;
-varying vec2 vCard;
-varying vec4 vPick;
-varying vec2 vTurn;
-varying float vTone;
-varying float vKind;
-varying float vAO;
-varying float vDist;
-uniform float uTime;
-uniform vec4 uTiltParams;`,
-      );
-      v = swapChunk(
-        v,
-        "#include <begin_vertex>",
-        `vec3 transformed;
-{
-  float s = aTree.y;
-  vec3 middle = aAt + vec3(0.0, aBox.y * s, 0.0);
-  vec3 toEye = cameraPosition - middle;
-  vDist = length(toEye);
-  vec3 to = toEye / max(vDist, 1e-4);
-  vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), to) + vec3(1e-5, 0.0, 0.0));
-  vec3 up = cross(to, right);
-  vec2 c = position.xy;
-  transformed = middle + (right * c.x + up * c.y) * aBox.x * s;
-  transformed.x += 0.012 * aBox.x * s * (c.y + 1.0) * sin(uTime * 0.8 + aAt.x * 0.05 + aAt.z * 0.08);
-  vCard = c * 0.5 + 0.5;
-  float around = atan(to.x, to.z) - aTree.x;
-  float turnAt = fract(around / 6.2831853) * ${around}.0;
-  float tilt = degrees(asin(clamp(to.y, 0.0, 1.0)));
-  float row = 0.0;
-  if (uTiltParams.w > 0.5) {
-    float span0 = max(0.1, uTiltParams.y - uTiltParams.x);
-    float span1 = max(0.1, uTiltParams.z - uTiltParams.y);
-    row = tilt < uTiltParams.y
-      ? clamp((tilt - uTiltParams.x) / span0, 0.0, 1.0)
-      : 1.0 + clamp((tilt - uTiltParams.y) / span1, 0.0, 1.0) * max(uTiltParams.w - 1.0, 0.0);
-  }
-  float maxRow = max(uTiltParams.w - 1.0, 0.0);
-  float r0 = min(floor(row), maxRow);
-  vPick = vec4(floor(turnAt), fract(turnAt), r0, uTiltParams.w > 0.5 ? clamp(row - r0, 0.0, 1.0) : 0.0);
-  vTurn = vec2(cos(aTree.x), sin(aTree.x));
-  vTone = aTree.w;
-  vKind = aTree.z;
-  vAO = smoothstep(-0.95, 0.45, c.y);
-}`,
-      );
-      shader.vertexShader = v;
-
-      let f = swapChunk(
-        shader.fragmentShader,
-        "#include <common>",
-        `#include <common>
-varying vec2 vCard;
-varying vec4 vPick;
-varying vec2 vTurn;
-varying float vTone;
-varying float vKind;
-varying float vAO;
-varying float vDist;
-uniform sampler2D tShots, tFacing;
-uniform float uRows;
-uniform vec2 uFade;
-vec4 gShot;
-vec4 gFacing;
-void shootImpostor(float turnAt, float row, float w, float lod) {
-  vec2 cell = vec2(mod(turnAt, ${around}.0), vKind * ${tilts.length}.0 + row);
-  vec2 uv = (cell + clamp(vCard, 0.02, 0.98)) / vec2(${around}.0, uRows);
-  vec4 c = textureLod(tShots, uv, lod);
-  gShot += vec4(c.rgb, 1.0) * c.a * w;
-  gFacing += textureLod(tFacing, uv, lod) * c.a * w;
-}`,
-      );
-      f = swapChunk(
-        f,
-        "#include <map_fragment>",
-        `{
-  float crossfade = smoothstep(uFade.x, uFade.y, vDist);
-  if (crossfade < 0.01) discard;
-  vec2 px = vCard * ${cell}.0;
-  float lod = clamp(0.5 * log2(max(1e-8, max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))))) + 0.1, 0.0, 5.0);
-  float k = smoothstep(0.3, 0.7, vPick.y);
-  gShot = vec4(0.0);
-  gFacing = vec4(0.0);
-  shootImpostor(vPick.x, vPick.z, (1.0 - k) * (1.0 - vPick.w), lod);
-  shootImpostor(vPick.x + 1.0, vPick.z, k * (1.0 - vPick.w), lod);
-  shootImpostor(vPick.x, vPick.z + 1.0, (1.0 - k) * vPick.w, lod);
-  shootImpostor(vPick.x + 1.0, vPick.z + 1.0, k * vPick.w, lod);
-  if (gShot.a * (1.0 + lod * 0.22) * crossfade < 0.4) discard;
-  vec3 c = gShot.rgb / max(gShot.a, 1e-4);
-  gFacing /= max(gShot.a, 1e-4);
-  c *= c;
-  c.r = mix(c.r, min(c.r, c.g * 0.74), smoothstep(1.15, 1.7, c.g / max(c.b, 1e-3)));
-  diffuseColor.rgb = c * mix(vec3(0.74, 0.88, 0.74), vec3(1.14, 1.12, 0.86), vTone);
-}`,
-      );
-      f = swapChunk(
-        f,
-        "#include <normal_fragment_begin>",
-        `vec3 facing = normalize(gFacing.xyz * 2.0 - 1.0);
-facing.xz = vec2(vTurn.x * facing.x + vTurn.y * facing.z, -vTurn.y * facing.x + vTurn.x * facing.z);
-vec2 dome = (vCard * 2.0 - vec2(1.0, 0.75)) * vec2(1.15, 1.0);
-vec3 crown = vec3(dome, sqrt(max(0.0, 1.0 - dot(dome, dome))));
-vec3 normal = normalize(mix((viewMatrix * vec4(facing, 0.0)).xyz, crown, 0.6));
-vec3 nonPerturbedNormal = normal;`,
-      );
-      f = swapChunk(
-        f,
-        "#include <aomap_fragment>",
-        `{
-  float ao = gFacing.a * vAO;
-  reflectedLight.directDiffuse *= smoothstep(0.08, 0.62, ao);
-  reflectedLight.directSpecular *= 0.15;
-  reflectedLight.indirectDiffuse *= mix(0.2, 1.0, ao);
-  reflectedLight.indirectSpecular *= 0.3 * ao;
-  #if NUM_DIR_LIGHTS > 0
-    vec3 L = directionalLights[0].direction;
-    float through = pow(clamp(dot(normalize(vViewPosition), -L), 0.0, 1.0), 3.0) + 0.25 * clamp(0.5 - 0.5 * dot(normal, L), 0.0, 1.0);
-    reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * vec3(1.3, 1.45, 0.5) * through * ao * RECIPROCAL_PI;
-  #endif
-}`,
-      );
-      shader.fragmentShader = f;
+    nodes: (u) => {
+      const at = attribute("aAt", "vec3");
+      const tree = attribute("aTree", "vec4");
+      const box = attribute("aBox", "vec2");
+      const corner = positionGeometry.xy;
+      const card = varying(corner.mul(0.5).add(0.5));
+      const middle = treeCards.treeCardMiddle(at, tree, box);
+      const sample = wgslSurface(impostorShader, {
+        ...(u as HookNodes),
+        vCard: card,
+        vPick: varying(treeCards.treeCardPick(at, tree, box, cameraPosition, u.uTiltParams, float(around))),
+        vTone: varying(tree.w),
+        vKind: varying(tree.z),
+        vDist: varying(cameraPosition.sub(middle).length()),
+        uAround: float(around),
+        uTilts: float(tilts.length),
+        uCell: float(cell),
+      });
+      const occlusion = () => sample()[2].x.mul(varying(smoothstep(-0.95, 0.45, corner.y)));
+      const through = property("vec3", "treeLightThrough");
+      return {
+        position: () => treeCards.treeCardPlace(corner, at, tree, box, cameraPosition, u.uTime),
+        color: (c) => vec4(sample()[0], c.a),
+        normal: () => {
+          const shot = normalize(sample()[1].mul(2).sub(1));
+          const turn = varying(tree.x);
+          const [cos, sin] = [turn.cos(), turn.sin()];
+          const facing = vec3(
+            cos.mul(shot.x).add(sin.mul(shot.z)),
+            shot.y,
+            cos.mul(shot.z).sub(sin.mul(shot.x)),
+          );
+          const dome = card.mul(2).sub(vec2(1, 0.75)).mul(vec2(1.15, 1));
+          const crown = vec3(dome, max(0, dome.dot(dome).oneMinus()).sqrt());
+          return normalize(mix(cameraViewMatrix.mul(vec4(facing, 0)).xyz, crown, 0.6));
+        },
+        surface: () => {
+          through.assign(vec3(0));
+        },
+        direct: (light, next) => {
+          next();
+          const source = (light.lightNode as THREE.AnalyticLightNode<THREE.Light>).light;
+          if (!(source instanceof THREE.DirectionalLight)) return;
+          const { lightDirection, lightColor } = light;
+          const glow = positionViewDirection
+            .dot(lightDirection.negate())
+            .clamp()
+            .pow(3)
+            .add(normalView.dot(lightDirection).mul(-0.5).add(0.5).clamp().mul(0.25));
+          through.addAssign(lightColor.mul(glow));
+        },
+        lights: (light) => {
+          const ao = occlusion();
+          light.directDiffuse.mulAssign(smoothstep(0.08, 0.62, ao));
+          light.directSpecular.mulAssign(0.15);
+          light.indirectDiffuse.mulAssign(mix(0.2, 1, ao));
+          light.indirectSpecular.mulAssign(ao.mul(0.3));
+          light.directDiffuse.addAssign(
+            through.mul(diffuseColor.rgb).mul(vec3(1.3, 1.45, 0.5)).mul(ao).div(Math.PI),
+          );
+        },
+      };
     },
   });
 
@@ -471,7 +464,7 @@ vec3 nonPerturbedNormal = normal;`,
     const mesh = new THREE.Mesh(g, material);
     mesh.name = `${baseName} ${list.length}`;
     mesh.castShadow = false;
-    mesh.receiveShadow = false;
+    mesh.receiveShadow = true;
     group.add(mesh);
   }
 
